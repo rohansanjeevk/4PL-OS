@@ -34,7 +34,7 @@ module.exports = {
         },
         // the app's grey for secondary text. --muted holds a whole colour, so hsl(var(--muted)) is invalid and
         // the browser drops it: secondary text then shows in full ink (#807)
-        muted: c("--muted"),
+        muted: "var(--muted)",
         accent: {
           DEFAULT: "hsl(var(--accent))",
           foreground: "hsl(var(--accent-foreground))",
