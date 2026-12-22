@@ -26,7 +26,8 @@ test('practising as a shipper uses the practice shipper and hides revenue and ma
   await page.evaluate(() => (location.hash = 'analytics'));
   await page.getByRole('button', { name: 'Peers', exact: true }).click();
   const measure = main.locator('[aria-label="Peers"].scroll-y').getByLabel('Measure');
-  await expect(measure.locator('option', { hasText: 'On time' }).first()).toBeAttached();
+  await expect(measure.locator('option[value="onTime"]')).toBeAttached();
+  await expect(measure.locator('option[value="marginPct"]')).toHaveCount(0);
   await expect(measure.locator('option', { hasText: /margin/i })).toHaveCount(0);
   await page.getByRole('button', { name: 'Workbench', exact: true }).click();
   await expect(main.getByText('A shipper team has no revenue or margin columns.')).toBeVisible();
