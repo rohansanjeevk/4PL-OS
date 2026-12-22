@@ -170,7 +170,7 @@ export function MlBench({ ships }: { ships: Map<string, ShipmentState> }) {
                 <select className={field} value={lead} onChange={(e) => change(() => setLead(Number(e.target.value)))}>
                   {LEADS_D.map((d) => (
                     <option key={d} value={d}>
-                      {cap(ahead(d))} before delivery is due
+                      Up to {ahead(d)} before delivery is due
                     </option>
                   ))}
                 </select>
@@ -228,13 +228,13 @@ export function MlBench({ ships }: { ships: Map<string, ShipmentState> }) {
               </p>
             )}
             <div className="stat-row mt-4 overflow-hidden rounded-card border border-line bg-raise">
-              <Stat label="Shipments to learn from" value={table.t.rows.length.toLocaleString('en-IN')} sub={table.t.finished > table.t.rows.length ? `the newest of ${table.t.finished.toLocaleString('en-IN')} finished` : 'delivered, or past their limit'} />
+              <Stat label="Shipments to learn from" value={table.t.rows.length.toLocaleString('en-IN')} sub={table.t.finished > table.t.rows.length ? `of ${table.t.finished.toLocaleString('en-IN')} finished` : 'delivered, or past their limit'} />
               <Stat label="Of those, late" value={table.t.rows.length ? RISK_FOUND.format(table.t.late / table.t.rows.length) : '—'} sub={`${table.t.late} shipments, by the on-time rule`} />
               <Stat label="Period" value={table.t.rows.length ? `${Math.max(1, Math.round((table.t.rows[table.t.rows.length - 1].at - table.t.rows[0].at) / 864e5))} days` : '—'} sub={table.t.rows.length ? `${day(table.t.rows[0].at)} to ${day(table.t.rows[table.t.rows.length - 1].at)}` : 'nothing finished yet'} />
               <Stat label="To predict now" value={table.t.open.length} sub={`due within ${ahead(lead)}, not late yet`} />
             </div>
             <h2 className="mt-5 text-section font-semibold">What the model may look at</h2>
-            <p className="mt-0.5 text-muted">Only what was known {ahead(lead)} before the planned delivery, or when the shipment was created if the trip is shorter.</p>
+            <p className="mt-0.5 text-muted">Each past shipment is looked at once, at a moment within {ahead(lead)} of its planned delivery while it was still open, using only what was known then.</p>
             <ul className="mt-2 grid max-w-[760px] gap-x-6 gap-y-1 sm:grid-cols-2">
               {RISK_INPUTS.map((i) => (
                 <li key={i.id}>{i.label}</li>
@@ -351,7 +351,7 @@ function Result({ out, open, lead, onOpen, onCheck }: { out: Trained; open: Open
         <p className="mt-3 text-muted">There is nothing to score just now. The past check still shows how well it would have done.</p>
       )}
       <p className="mt-2 text-small text-muted">
-        In the past check, {out.check.bands.map((b) => `${b.late} of ${b.n} shipments ranked ${b.label.toLowerCase()} were late`).join('; ')}. An estimate, made {ahead(lead)} or less before delivery is due.
+        In the past check, {out.check.bands.filter((b) => b.n > 0).map((b) => `${b.late} of ${b.n} shipments ranked ${b.label.toLowerCase()} were late`).join('; ')}. An estimate, made up to {ahead(lead)} before delivery is due.
       </p>
 
       <SectionHead className="mt-3 !px-0" title="What drives it" note="Share of the model’s ranking that rests on each" />
@@ -383,7 +383,7 @@ function PastCheck({ c, lead }: { c: RiskCheck; lead: number }) {
   return (
     <>
       <p>
-        The model was tested on {ships_(c.tested)} it had not learned from, looked at {ahead(lead)} before delivery was due, {day(c.from)} to {day(c.to)}. {c.testedLate} of them were late.
+        The model was tested on {ships_(c.tested)} it had not learned from, looked at within {ahead(lead)} of delivery being due, {day(c.from)} to {day(c.to)}. {c.testedLate} of them were late.
       </p>
       <h2 className="mt-4 text-section font-semibold">
         Checking the riskiest fifth

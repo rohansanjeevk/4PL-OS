@@ -2,7 +2,7 @@
 // its limit and not delivered counts as late, the split is by time with no outcome from the future, the same data
 // trains to the same answer, the model finds a pattern that is there and is not called better when there is none.
 import { ok, done } from './_ok';
-import { bandOf, buildRisk, judgeRisk, outcomeOf, reasons, RISK_INPUTS, riskJob, MAX_ROWS, type RiskTable } from '../../src/kernel/mlrisk';
+import { bandOf, buildRisk, judgeRisk, lookAt, outcomeOf, reasons, RISK_INPUTS, riskJob, MAX_ROWS, type RiskTable } from '../../src/kernel/mlrisk';
 import { auc, fitRisk, rngOf, splitByTime } from '../../src/kernel/work/mlforest';
 import { creationEvent, dueEvents, makePlan } from '../../src/kernel/sim';
 import { project } from '../../src/kernel/projector';
@@ -27,12 +27,16 @@ ok('every row has a value for every input', t.rows.every((r) => r.x.length === R
 ok('rows are in time order', t.rows.every((r, i) => !i || r.at >= t.rows[i - 1].at));
 ok('a row is looked at before its outcome is known', t.rows.every((r) => r.at < r.knownAt));
 const byId = new Map(ships.map((s) => [s.id, s]));
-ok('a row is looked at a week before the planned delivery, or at creation, never from the actual one', t.rows.every((r) => r.at === Math.max(byId.get(r.sid)!.createdAt, byId.get(r.sid)!.plannedEta - 7 * D)));
+const from = (r: { sid: string }) => Math.max(byId.get(r.sid)!.createdAt, byId.get(r.sid)!.plannedEta - 7 * D);
+ok('a row is looked at within a week of the planned delivery, not before creation', t.rows.every((r) => r.at >= from(r)));
+const place = t.rows.map((r) => (r.at - from(r)) / (r.knownAt - from(r)));
+ok('the looks are spread over that time, as open shipments are', place.some((p) => p < 0.1) && place.some((p) => p > 0.5), `${Math.min(...place)} to ${Math.max(...place)}`);
 // what happens after the look must not change the row: cut each log at that moment and build again
 const cut = new Map(t.rows.map((r) => [r.sid, r.at]));
 const seen: number[] = [];
 buildRisk({ ships, now, leadD: 7, project: (e, asOf) => (seen.push(asOf), asOfProject(e, asOf)) });
-ok('the log is only ever read up to the moment of the look', seen.length > 0 && seen.every((x) => [...cut.values()].includes(x)));
+const looks = new Set(ships.map((s) => lookAt(s, 7, outcomeOf(s, now)?.knownAt ?? 0)));
+ok('the log is only ever read up to the moment of the look', seen.length > 0 && seen.every((x) => looks.has(x)) && [...cut.values()].every((x) => looks.has(x)));
 const later = t.rows[t.rows.length - 1];
 const flipped = ships.map((s) => (s.id === later.sid ? { ...s, actualDelivery: later.late ? s.plannedEta : s.plannedEta + 60 * D } : s));
 const t2 = buildRisk({ ships: flipped, now: now + 90 * D, leadD: 7, project: asOfProject });
@@ -78,6 +82,8 @@ ok('a pattern that is there is found and called better', c.change.verdict === 'b
 ok('the input behind it comes first, with its direction', fit.drivers[0].input === 4 && fit.drivers[0].sign === 1 && fit.drivers[0].weight > 0.7, JSON.stringify(fit.drivers[0]));
 ok('the risky open shipment is high and the other is not', bandOf(c, fit.open[0]) === 'high' && bandOf(c, fit.open[1]) !== 'high', fit.open.join());
 ok('its reason names that input', reasons(good.t, fit, good.t.open[0].x)[0] === RISK_INPUTS[4].more && reasons(good.t, fit, good.t.open[1].x).length === 0);
+ok('a reassuring fact is never given as a reason', reasons(good.t, { ...fit, drivers: [{ input: 0, weight: 1, sign: -1 }] }, RISK_INPUTS.map(() => 0)).length === 0);
+ok('high means more likely late than not', c.bands[0].least >= 0.5 && bandOf(c, 0.49) !== 'high');
 const flat = made(false);
 ok('with nothing to learn it is not called better', judgeRisk(flat.t, noise, flat.m).change.verdict !== 'better');
 ok('bands cover every held-back shipment once', c.bands.reduce((a, b) => a + b.n, 0) === c.tested && c.tested === 120);

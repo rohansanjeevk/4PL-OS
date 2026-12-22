@@ -1,8 +1,11 @@
 // ML bench, late shipment risk (#936): the table a model learns from, built from the event log.
 //
-//   one row        a shipment as it stood LEAD days before its planned delivery (or when it was created, for a trip
-//                  shorter than that), replayed from the log, so a row holds only what was known then. Never "x days
-//                  before the actual delivery": that date is the answer
+//   one row        a shipment as it stood at one moment between LEAD days before its planned delivery (or its creation,
+//                  if later) and its limit, replayed from the log, so a row holds only what was known then. The moment
+//                  is spread evenly, fixed by the shipment's id, and a shipment already delivered by then is left out:
+//                  that is how the open shipments it will score are met. Looking at all of them exactly LEAD days out
+//                  taught it nothing about trips under way, and it called nearly every open one high risk.
+//                  Never "x days before the actual delivery": that date is the answer
 //   the answer     late by the catalogue's own on-time rule (analytics.ts onTime: the mode's grace past plan, or the
 //                  order's required date). A shipment counts only once its limit has passed, delivered or not: not
 //                  delivered by then is late. Counting an early delivery sooner than that would fill the newest
@@ -13,6 +16,7 @@
 import type { KernelEvent, ShipmentState } from './types';
 import { onTime, primaryMode } from './analytics';
 import { shipSla } from './sla';
+import { hash, rng } from './ids';
 import { canonicalRef } from './ref';
 import { change, RISK_FOUND, riskRows, type Cell, type Change } from './metrics';
 import type { RiskFit, RiskJob } from './work/mlforest';
@@ -68,7 +72,7 @@ export interface OpenRow {
 export interface RiskTable {
   rows: RiskRow[]; // oldest first
   open: OpenRow[];
-  /** finished shipments in scope before the newest MAX_ROWS were taken */
+  /** finished shipments in scope, before those delivered by their look and any past MAX_ROWS were left out */
   finished: number;
   late: number;
   /** why there is not enough to train on, or null */
@@ -149,6 +153,13 @@ function inputs(then: ShipmentState, t: number, rec: Records): number[] {
 }
 const simpleOf = (then: ShipmentState) => (then.predictedEta - then.plannedEta) / H / Math.max(1, shipSla(then).etaDriftH);
 
+const lookFrom = (s: ShipmentState, leadD: number) => Math.max(s.createdAt, s.plannedEta - leadD * D);
+/** The moment a past shipment is looked at: spread evenly over the time it could be asked about, never read from its outcome. */
+export const lookAt = (s: ShipmentState, leadD: number, limit: number): number => {
+  const from = lookFrom(s, leadD);
+  return Math.floor(from + rng(Number.parseInt(hash(s.id).slice(0, 8), 36) >>> 0)() * (limit - from));
+};
+
 export interface RiskArgs {
   ships: Iterable<ShipmentState>;
   now: number;
@@ -166,21 +177,26 @@ export function buildRisk(a: RiskArgs): RiskTable {
   const all = [...a.ships].filter((s) => s.legs.length > 0);
   // past records come from every shipment; the rows only from those in scope
   const outcomes = all.map((s) => outcomeOf(s, now, required(s.id))).filter((o): o is Outcome => !!o);
-  const lookAt = (s: ShipmentState) => Math.max(s.createdAt, s.plannedEta - leadD * D);
-  const scoped = outcomes.filter((o) => inScope(o.s) && lookAt(o.s) < o.knownAt);
-  const take = [...scoped].sort((x, y) => lookAt(x.s) - lookAt(y.s)).slice(-MAX_ROWS);
+  const scoped = outcomes
+    .filter((o) => inScope(o.s) && lookFrom(o.s, leadD) < o.knownAt)
+    .map((o) => ({ o, at: lookAt(o.s, leadD, o.knownAt) }))
+    .sort((x, y) => y.at - x.at);
+  // newest first until there are enough, then oldest first for the past records
+  const take: { o: Outcome; at: number; then: ShipmentState }[] = [];
+  for (const { o, at } of scoped) {
+    if (take.length >= MAX_ROWS) break;
+    const then = a.project(o.s.events, at);
+    if (then && then.actualDelivery == null && then.legs.length) take.push({ o, at, then });
+  }
   const rec = new Records(outcomes);
   const rows: RiskRow[] = [];
-  for (const o of take) {
-    const at = lookAt(o.s);
-    const then = a.project(o.s.events, at);
-    if (!then || then.actualDelivery != null || !then.legs.length) continue;
+  for (const { o, at, then } of take.reverse()) {
     rec.to(at);
     rows.push({ sid: o.s.id, ref: o.s.plan.ref, at, knownAt: o.knownAt, late: o.late, x: inputs(then, at, rec), simple: simpleOf(then) });
   }
   rec.to(now);
   const open = all
-    .filter((s) => s.actualDelivery == null && inScope(s) && s.createdAt <= now && s.plannedEta - leadD * D <= now && now <= limitOf(s, required(s.id)))
+    .filter((s) => s.actualDelivery == null && inScope(s) && s.createdAt <= now && lookFrom(s, leadD) <= now && now <= limitOf(s, required(s.id)))
     .map((s) => ({ sid: s.id, ref: s.plan.ref, dueAt: s.plannedEta, x: inputs(s, now, rec) }));
   const late = rows.filter((r) => r.late).length;
   const short =
@@ -203,10 +219,11 @@ export const riskJob = (t: RiskTable, seed: number): RiskJob => ({
 });
 
 export type Band = 'high' | 'medium' | 'low';
-export const BANDS: { id: Band; label: string; from: number; to: number }[] = [
-  { id: 'high', label: 'High', from: 0, to: 0.2 },
-  { id: 'medium', label: 'Medium', from: 0.2, to: 0.5 },
-  { id: 'low', label: 'Low', from: 0.5, to: 1 },
+/** High is as risky as the riskiest fifth of past shipments and more likely late than not; medium is the riskier half. */
+export const BANDS: { id: Band; label: string; share: number; floor: number }[] = [
+  { id: 'high', label: 'High', share: 0.2, floor: 0.5 },
+  { id: 'medium', label: 'Medium', share: 0.5, floor: 0 },
+  { id: 'low', label: 'Low', share: 1, floor: 0 },
 ];
 export interface RiskCheck {
   tested: number;
@@ -216,9 +233,10 @@ export interface RiskCheck {
   model: { late: number; n: number; cell: Cell };
   simple: { late: number; n: number; cell: Cell };
   change: Change;
-  /** how often held-back shipments in each band were late; a band is a share of the ranking, riskiest first */
+  /** how often held-back shipments in each band were late, by the same cut-offs the open ones get */
   bands: { id: Band; label: string; late: number; n: number; least: number }[];
 }
+const levelOf = (cuts: { id: Band; least: number }[], score: number): Band => cuts.find((b) => score >= b.least)?.id ?? 'low';
 /** The model beside the simple way of ranking, on the shipments held back. */
 export function judgeRisk(t: RiskTable, fit: RiskFit, ships: Map<string, ShipmentState>): RiskCheck {
   const rows = fit.test.map((p) => ({ r: t.rows[p.row], score: p.score }));
@@ -233,6 +251,7 @@ export function judgeRisk(t: RiskTable, fit: RiskFit, ships: Map<string, Shipmen
   const m = top(ranked);
   const s = top(by((x) => x.r.simple));
   const ats = rows.map((x) => x.r.at);
+  const cuts = BANDS.map((b) => ({ id: b.id, label: b.label, least: b.id === 'low' ? -Infinity : Math.max(b.floor, ranked[cut(b.share) - 1]?.score ?? Infinity) }));
   return {
     tested: rows.length,
     testedLate: rows.filter((x) => x.r.late).length,
@@ -241,20 +260,23 @@ export function judgeRisk(t: RiskTable, fit: RiskFit, ships: Map<string, Shipmen
     model: { late: m.late, n: m.n, cell: m.cell },
     simple: { late: s.late, n: s.n, cell: s.cell },
     change: change(RISK_FOUND, m.rr, s.rr),
-    bands: BANDS.map((b) => {
-      const xs = ranked.slice(cut(b.from), cut(b.to));
-      return { id: b.id, label: b.label, late: xs.filter((x) => x.r.late).length, n: xs.length, least: b.id === 'low' ? -Infinity : (xs[xs.length - 1]?.score ?? Infinity) };
+    bands: cuts.map((b) => {
+      const xs = rows.filter((x) => levelOf(cuts, x.score) === b.id);
+      return { ...b, late: xs.filter((x) => x.r.late).length, n: xs.length };
     }),
   };
 }
 /** The band of a score, by the cut-offs the held-back shipments set. */
-export const bandOf = (c: RiskCheck, score: number): Band => c.bands.find((b) => score >= b.least)?.id ?? 'low';
+export const bandOf = (c: RiskCheck, score: number): Band => levelOf(c.bands, score);
 
+/** inputs where either end can be the risky one; for the rest only the high end is a reason */
+const SHAPE = new Set<RiskInputId>(['planned', 'legs', 'weight']);
 /** Why one open shipment ranks where it does: the inputs the model leans on where this shipment is unusual, at the risky end. */
 export function reasons(t: RiskTable, fit: RiskFit, x: number[], max = 2): string[] {
   const out: string[] = [];
   for (const d of fit.drivers) {
     if (out.length >= max || d.weight < 0.05 || !d.sign) continue;
+    if (d.sign < 0 && !SHAPE.has(RISK_INPUTS[d.input].id)) continue; // "little delay is showing" is no reason to worry
     // unusual means at most a third of past shipments were as far towards the risky end as this one
     const v = x[d.input];
     const asFar = t.rows.filter((r) => (d.sign > 0 ? r.x[d.input] >= v : r.x[d.input] <= v)).length;
