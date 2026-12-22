@@ -2,6 +2,10 @@
 // ranges and changes, estimates apart, the decisions waiting across processes (each opening where it is decided)
 // and one line per live process with its health; the sandbox is labelled simulated.
 import { test, expect, loadDemo } from './fixtures';
+import { PROCESSES } from '../../src/kernel/processes';
+
+// one line per live process, read from the process list itself (the hub turns more live as modules land, #798)
+const LIVE = PROCESSES.filter((d) => d.status === 'live').length;
 
 test('executive home: measures with ranges, decisions waiting and process health', async ({ app }) => {
   const { page } = app;
@@ -31,7 +35,7 @@ test('executive home: measures with ranges, decisions waiting and process health
   await expect(head.getByRole('heading', { name: 'Estimated' })).toBeVisible();
 
   const procs = main.getByRole('region', { name: 'Processes at a glance' });
-  await expect(procs.getByTestId('exec-processes').getByRole('listitem')).toHaveCount(8);
+  await expect(procs.getByTestId('exec-processes').getByRole('listitem')).toHaveCount(LIVE);
   await expect(procs).toContainText('Control tower');
 
   const dec = main.getByRole('region', { name: 'Decisions waiting' });
