@@ -15,6 +15,21 @@
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync } from 'node:fs';
 
+// Arguments are checked before any check runs (#997): --help must not start an audit, and a typo such as
+// --backnd must fail rather than silently skip the access-rule tests and look like a pass.
+let backend = false;
+for (const arg of process.argv.slice(2)) {
+  if (arg === '--help' || arg === '-h') {
+    console.log('Usage: node scripts/security-summary.mjs [--backend]\nWith --backend, the row-level security tests run against a local Supabase; without it they are reported as run by the Backend job in CI.');
+    process.exit(0);
+  } else if (arg === '--backend') {
+    backend = true;
+  } else {
+    console.error(`unknown option ${arg}`);
+    process.exit(2);
+  }
+}
+
 const run = (cmd, args) => {
   const r = spawnSync(cmd, args, { encoding: 'utf8', shell: process.platform === 'win32', maxBuffer: 64 * 1024 * 1024 });
   return { code: r.status ?? 1, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
@@ -57,7 +72,7 @@ const add = (check, result, ok, detail = '') => {
 }
 
 // access rules
-if (process.argv.includes('--backend')) {
+if (backend) {
   const r = run('pnpm', ['test:backend']);
   add('Row-level security tests', r.code === 0 ? 'passed against the local Supabase' : 'failed, or no local Supabase is running', r.code === 0, 'pnpm test:backend');
 } else add('Row-level security tests', 'needs a running local Supabase; run by the Backend job in CI, or here with --backend', undefined, 'pnpm test:backend');
