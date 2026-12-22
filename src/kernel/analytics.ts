@@ -3,7 +3,7 @@ import type { ExceptionState, Mode, ShipmentState } from './types';
 import type { InvoiceState, LegContract } from './audit';
 import type { LoadState, OrderState } from './orders';
 import { conv } from './audit';
-import { shipSla, legSla } from './sla';
+import { shipSla, legOnTime } from './sla';
 import { distanceKm } from './sim';
 import { profileLabel } from './lanes';
 import { D, H } from './ids';
@@ -145,7 +145,7 @@ export function compute(
       const cp = canonicalRef('party', l.partyId); // merged duplicates group under the canonical carrier (#727)
       const r = legRows.get(cp) ?? { mode: l.mode, w: weeks.map(() => ({ n: 0, ok: 0 })), legs: 0, ok: 0 };
       const wi = weeks.findIndex((w) => end.act! >= w && end.act! < w + 7 * D);
-      const good = (end.act - end.plannedAt) / H <= legSla(l).etaDriftH;
+      const good = legOnTime(l);
       if (wi >= 0) {
         r.w[wi].n++;
         if (good) r.w[wi].ok++;

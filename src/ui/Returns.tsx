@@ -6,7 +6,7 @@ import { CLIENT, CLIENTS, LOC, LOCATIONS } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { DISPOSITION_LABEL, REASON_LABEL, STEP_LABEL, chargeFor, costEstimate, dispositionFor, projectGoodsReturns, rateFor, requestErrors, returnLineId, returnRates, returnSla, sampleReturns, suggestSite, type Condition, type Disposition, type RateRow, type ReturnReason, type ReturnState, type Step } from '@/kernel/returns';
 import { projectBilling } from '@/kernel/billing';
-import { Btn, cx, Empty, PageHead, Stat } from './bits';
+import { Btn, cx, Empty, PageHead, Stat, rowOpen } from './bits';
 import { day } from './format';
 import { Def } from './Explore';
 
@@ -197,7 +197,7 @@ export function ReturnsView() {
                 {st.returns.slice(0, 60).map((r) => {
                   const nx = r.steps.find((s) => s.step === r.next);
                   return (
-                    <tr key={r.id} className={cx('cursor-pointer border-t border-line hover:bg-hover', sel === r.id && 'bg-hover')} onClick={() => setSel(r.id)}>
+                    <tr key={r.id} className={cx('cursor-pointer border-t border-line hover:bg-hover', sel === r.id && 'bg-hover')} {...rowOpen(() => setSel(r.id))}>
                       <td className={cell}>{r.rma ?? r.id}</td>
                       <td className={cell}>
                         <span className="whitespace-nowrap">{allShips.get(r.shipmentId)?.plan.ref ?? r.shipmentId}</span> <span className="text-muted">{CLIENT[r.clientId]?.short ?? r.clientId}</span>

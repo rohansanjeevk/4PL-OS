@@ -93,7 +93,7 @@ ok('front and More together are every tab, once', (() => {
 // events: map, permissions
 ok('both events are in the security pack', EVENT_FAMILY.PATHS_CHOSEN === PATH_EVENT_FAMILY.PATHS_CHOSEN && EVENT_FAMILY.PATH_DEFAULT_SET === 'workspace');
 ok('choosing your own paths needs only a contributor', roleFor('PATHS_CHOSEN') === 'contributor');
-ok('a default is admin only, awaiting its database rule', roleFor('PATH_DEFAULT_SET') === 'admin' && ADMIN_ONLY_AWAITING_DB.has('PATH_DEFAULT_SET') && !ADMIN_ONLY.has('PATH_DEFAULT_SET'));
+ok('a default is admin only, in the database too (#1042)', roleFor('PATH_DEFAULT_SET') === 'admin' && ADMIN_ONLY.has('PATH_DEFAULT_SET') && !ADMIN_ONLY_AWAITING_DB.has('PATH_DEFAULT_SET'));
 
 // who sees which path
 let t = 0;

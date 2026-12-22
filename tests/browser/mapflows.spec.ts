@@ -25,6 +25,32 @@ async function scrubTo(app: App, frac: number) {
   await scrub.fill(String(Math.round(min + (max - min) * frac)));
 }
 
+/** Where the 2D canvas has drawn shipment dots the pointer can reach: solid spots in a mode's legend colour. */
+async function drawnDots(app: App) {
+  return app.page.getByTestId('lanemap-flowlayer-canvas').evaluate((el) => {
+    const c = el as HTMLCanvasElement;
+    const colours = [...document.querySelectorAll<HTMLElement>('[data-testid="lanemap-flowlayer"] i')]
+      .map((i) => getComputedStyle(i).backgroundColor.match(/^rgb\((\d+), (\d+), (\d+)\)$/))
+      .flatMap((m) => (m ? [m.slice(1).map(Number)] : []));
+    const { data, width, height } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
+    const box = c.getBoundingClientRect();
+    const solid = (x: number, y: number, [r, g, b]: number[]) => {
+      const i = (y * width + x) * 4;
+      return data[i + 3] === 255 && data[i] === r && data[i + 1] === g && data[i + 2] === b;
+    };
+    const dots: { x: number; y: number }[] = [];
+    for (let y = 2; y < height - 2; y++)
+      for (let x = 2; x < width - 2; x++) {
+        // a trail is see-through and narrower than this; a dot is neither
+        if (!colours.some((k) => [[0, 0], [-2, 0], [2, 0], [0, -2], [0, 2]].every(([dx, dy]) => solid(x + dx, y + dy, k)))) continue;
+        const at = { x: box.left + (x * box.width) / width, y: box.top + (y * box.height) / height };
+        if (dots.some((d) => Math.hypot(d.x - at.x, d.y - at.y) < 10)) continue;
+        if (document.elementFromPoint(at.x, at.y)?.closest('.maplibregl-canvas-container')) dots.push(at);
+      }
+    return dots;
+  });
+}
+
 test('live flows: trails on the GPU, a time slider, colour by status, and the same facts in words', async ({ app }) => {
   const { page } = app;
   test.setTimeout(180_000);
@@ -37,8 +63,8 @@ test('live flows: trails on the GPU, a time slider, colour by status, and the sa
   // playing on open: the clock moves
   await expect(flows).toHaveAttribute('data-playing', '1');
   const t0 = Number(await flows.getAttribute('data-t'));
-  await page.waitForTimeout(800);
-  expect(Number(await flows.getAttribute('data-t'))).not.toBe(t0);
+  // wait for the change, not for a fixed moment: software drawing can take longer than that over one frame
+  await expect.poll(async () => Number(await flows.getAttribute('data-t')), { message: 'the clock moves while playing' }).not.toBe(t0);
   await page.getByTestId('lanemap-flowlayer-play').click();
   await expect(flows).toHaveAttribute('data-playing', '0');
 
@@ -171,15 +197,17 @@ test('live flows drawn in 2D over a working map: hover finds a shipment, and on 
   // the words are for the moment drawn, not a rounded one
   const time = ((await page.getByTestId('lanemap-flowlayer-time').textContent()) ?? '').split(' · ')[0].trim();
   await expect(page.getByTestId('lanemap-flowlayer-summary')).toContainText(`At ${time}:`);
-  const b = (await page.getByTestId('lane-map').boundingBox())!;
+  // point at a dot that is drawn: where the dots are depends on the practice data, and sweeping the map for one took
+  // from seconds to minutes
   const tip = page.getByTestId('lanemap-flowlayer-hover');
-  let hit = false;
-  for (let y = b.y + 300; y < b.y + b.height - 150 && !hit; y += 7)
-    for (let x = b.x + 300; x < b.x + b.width - 20 && !hit; x += 9) {
-      await page.mouse.move(x, y);
-      hit = (await tip.count()) > 0;
-    }
-  expect(hit, 'a dot answers the pointer').toBe(true);
+  let tries = 0;
+  await expect(async () => {
+    const dots = await drawnDots(app);
+    expect(dots.length, 'dots are drawn clear of the controls').toBeGreaterThan(0);
+    const dot = dots[tries++ % dots.length];
+    await page.mouse.move(dot.x, dot.y);
+    await expect(tip, 'a dot answers the pointer').toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
   // one tooltip at a time: the lane or site under the dot holds its own back
   await expect(page.getByTestId('lanemap-hover')).toHaveCount(0);
   await page.mouse.move(5, 5);
@@ -206,9 +234,12 @@ test('a port strike pulses at its port, with the shipments it touches ringed and
   await page.getByRole('button', { name: 'Lanes map', exact: true }).click();
   await page.getByTestId('lanemap-flows').check();
   const flows = page.getByTestId('lanemap-flowlayer');
-  await expect.poll(async () => Number(await flows.getAttribute('data-pulses')), { timeout: 180_000, message: 'the radar finds the strike and it pulses' }).toBeGreaterThan(0);
+  // wait for the strike itself: the practice data can already hold another incident with a pulse of its own
+  const strikeRow = page.getByTestId('lanemap-flowlayer-incidents').getByRole('listitem').filter({ hasText: /at Nhava Sheva.*: \d+ tracked shipments? touched/ });
+  await expect(strikeRow.first(), 'the radar finds the strike').toBeVisible({ timeout: 180_000 });
+  await expect(strikeRow.first(), 'it has a place, so it pulses').not.toContainText('no pulse');
+  expect(Number(await flows.getAttribute('data-pulses'))).toBeGreaterThan(0);
   await page.getByTestId('lanemap-flowlayer-now').click();
-  await expect(page.getByTestId('lanemap-flowlayer-incidents')).toContainText(/at Nhava Sheva.*: \d+ tracked shipments? touched/);
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${shots}/lanes-strike.png` });
 });

@@ -673,8 +673,7 @@ export interface SupplyCommitLinkRow {
   lastAnswerAt?: number;
 }
 export const commitLinkState = (r: SupplyCommitLinkRow, now: number) => (r.revokedAt ? 'revoked' : now > r.expiresAt ? 'expired' : r.answers ? 'answered' : 'open');
-/** The supplier's page; the token goes after the #, so it reaches no server log. */
-export const commitLinkUrl = (base: string, token: string) => `${base.replace(/\/?$/, '/')}supplier-plan.html#t=${encodeURIComponent(token)}`;
+export { commitLinkUrl } from './supplylink';
 
 export const openAfterChoice = (g: Gap) => Math.max(0, g.size - (g.chosen?.covers ?? 0));
 

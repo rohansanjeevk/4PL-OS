@@ -57,6 +57,9 @@ export const NewShipment = on(() => import('./NewShipment'), 'NewShipment');
 // Master data → Import from Excel (#371): the spreadsheet importer (and SheetJS) load only when it is opened
 export const SheetImport = on(() => import('./SheetImport'), 'SheetImport');
 // Freight audit → Prospect audit (#486): a prospect's invoices audited in the page, nothing stored
+// electronic trade documents (#1035): the bill record on a shipment, and the arrivals still waiting for a surrendered bill
+export const ETradeDocs = on(() => import('./ETradeDocs'), 'ETradeDocs');
+export const BillsAtArrival = on(() => import('./BillsAtArrival'), 'BillsAtArrival');
 export const ProspectAudit = on(() => import('./ProspectAudit'), 'ProspectAudit');
 // Analytics → Demand planning (#712): sales history, the statistical forecast, overrides and the consensus plan
 export const DemandPlanning = on(() => import('./DemandPlanning'), 'DemandPlanning');
@@ -79,6 +82,9 @@ export const SecurityPrivacy = on(() => import('./SecurityPrivacy'), 'SecurityPr
 export const Inbox = on(() => import('./Inbox'), 'Inbox');
 // A path's home (#729): what needs the person now for their job, the path's apps, tracks and processes
 export const PathHome = on(() => import('./PathHome'), 'PathHome');
+// What a client user sees after signing in (#12); the team never opens it
+export const ClientPortal = on(() => import('./ClientPortal'), 'ClientPortal');
+
 /**
  * A screen's file that did not arrive (#452). The standalone site is redeployed often; a page opened before a
  * deploy asks for files whose names have since changed, and the host answers with the app's page instead of a

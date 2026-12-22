@@ -1,22 +1,24 @@
 import { useEffect, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useEvolution } from '@/kernel/evolution';
+import type { GatedKind } from '@/kernel/evolve';
 import { AIM_WORDS_MAX, type Spot } from '@/kernel/evoweak';
 import { laneById } from '@/kernel/lanes';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
-import { PARTY } from '@/kernel/ref';
+import { LOC, PARTY } from '@/kernel/ref';
 import { Btn, cx } from './bits';
 import { Def } from './Explore';
 
 const STAGE: Record<string, string> = { early: 'Early in the journey', middle: 'Middle of the journey', late: 'Late in the journey' };
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
-const name = (s: Spot) => (s.by === 'lane' ? (laneById(s.key)?.label ?? s.key) : s.by === 'carrier' ? (PARTY[s.key]?.name ?? s.key) : s.by === 'stage' ? STAGE[s.key] : cap(s.key));
+const KINDS: [GatedKind, string][] = [['eta', 'Arrival times'], ['rule', 'Early warnings'], ['customs', 'Customs clearance']];
+const name = (s: Spot) => (s.by === 'place' ? (LOC[s.key]?.name ?? s.key) : s.by === 'lane' ? (laneById(s.key)?.label ?? s.key) : s.by === 'carrier' ? (PARTY[s.key]?.name ?? s.key) : s.by === 'stage' ? STAGE[s.key] : cap(s.key));
 
 /** Where the live version goes wrong, and a round aimed at one of those places or at a person's own words (#841). */
 export function EvoWeak() {
   const k = useKernel();
   const ev = useEvolution();
-  const [kind, setKind] = useState<'eta' | 'rule'>('eta');
+  const [kind, setKind] = useState<GatedKind>('eta');
   const [spots, setSpots] = useState<Spot[] | null>(null);
   const [words, setWords] = useState('');
   const liveId = k.evo.active[kind]?.id;
@@ -31,7 +33,8 @@ export function EvoWeak() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, liveId, ev.dataset, sets]);
   const busy = !!ev.job && !ev.job.label.endsWith('done');
-  const eta = kind === 'eta';
+  const hours = kind !== 'rule';
+  const things = kind === 'customs' ? 'clearances' : 'deliveries';
   const top = spots?.[0];
   const def = OTHER_DEFINITIONS.evoWeakSpots;
   const th = 'py-1.5 pr-3 text-right font-medium';
@@ -44,15 +47,15 @@ export function EvoWeak() {
           <Def name={def.name} text={def.definition} />
         </h3>
         <div className="flex max-w-full flex-wrap overflow-hidden rounded-[6px] border border-line" role="group" aria-label="Which module">
-          {(['eta', 'rule'] as const).map((x) => (
+          {KINDS.map(([x, label]) => (
             <button key={x} aria-pressed={kind === x} onClick={() => setKind(x)} className={cx('min-h-[26px] px-2.5 text-[12px]', kind === x ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
-              {x === 'eta' ? 'Arrival times' : 'Early warnings'}
+              {label}
             </button>
           ))}
         </div>
       </div>
       <p className="text-[13px]" aria-live="polite">
-        {!spots ? 'Working it out…' : !top ? 'No group is clearly worse than the rest.' : `Biggest loss: ${name(top)}, ${Math.round(top.share * 100)}% of all ${eta ? 'hours of error' : 'wrong calls'}, ${top.times.toFixed(1)} times the average per delivery.`}
+        {!spots ? 'Working it out…' : !top ? 'No group is clearly worse than the rest.' : `Biggest loss: ${name(top)}, ${Math.round(top.share * 100)}% of all ${hours ? 'hours of error' : 'wrong calls'}, ${top.times.toFixed(1)} times the average per ${kind === 'customs' ? 'clearance' : 'delivery'}.`}
       </p>
       {top && (
         <div className="overflow-x-auto">
@@ -60,7 +63,7 @@ export function EvoWeak() {
             <thead className="text-[12px] text-muted">
               <tr>
                 <th className="py-1.5 pr-3 text-left font-medium">Group</th>
-                <th className={th}>{eta ? 'Mean error' : 'Judged wrong'} (99% range)</th>
+                <th className={th}>{hours ? 'Mean error' : 'Judged wrong'} (99% range)</th>
                 <th className={cx(th, 'hidden sm:table-cell')}>Share of all</th>
                 <th className="py-1.5" />
               </tr>
@@ -72,12 +75,12 @@ export function EvoWeak() {
                     {name(s)}
                     <div className="tnum text-[12px] text-muted">
                       {s.by === 'stage' ? '' : `${cap(s.by)}, `}
-                      {s.n.toLocaleString('en-IN')} deliveries
+                      {s.n.toLocaleString('en-IN')} {things}
                     </div>
                   </td>
                   <td className="tnum whitespace-nowrap py-1.5 pr-3 text-right">
-                    {eta ? `${s.each.toFixed(1)} h` : `${Math.round(s.each * 100)}%`}
-                    <div className="text-[12px] text-muted">{eta ? `${s.lo.toFixed(1)}–${s.hi.toFixed(1)} h` : `${Math.round(s.lo * 100)}–${Math.round(s.hi * 100)}%`}</div>
+                    {hours ? `${s.each.toFixed(1)} h` : `${Math.round(s.each * 100)}%`}
+                    <div className="text-[12px] text-muted">{hours ? `${s.lo.toFixed(1)}–${s.hi.toFixed(1)} h` : `${Math.round(s.lo * 100)}–${Math.round(s.hi * 100)}%`}</div>
                   </td>
                   <td className="tnum hidden py-1.5 pr-3 text-right sm:table-cell">{Math.round(s.share * 100)}%</td>
                   <td className="py-1.5 text-right">

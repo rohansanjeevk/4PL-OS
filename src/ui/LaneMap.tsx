@@ -21,7 +21,7 @@ import { LOC, MODE_LABEL } from '@/kernel/ref';
 import { lanesGeoJSON, mapBounds, networkMap, siteCloseUp, sitesGeoJSON, type MapLane, type MapSite } from '@/kernel/netmap';
 import type { HexMeasure } from '@/kernel/spatial';
 import { HEAT_RAMP } from '@/kernel/laneheat';
-import { cx } from './bits';
+import { cx, rowOpen } from './bits';
 import { useUi } from './Shell';
 import { AHEAD_DAYS, REPLAY_DAYS, windowTracks } from '@/kernel/flows';
 import type { FlowPulse } from './FlowLayer';
@@ -462,7 +462,7 @@ export function LaneMap() {
               </thead>
               <tbody>
                 {net.lanes.map((l) => (
-                  <tr key={l.key} className={cx('cursor-pointer border-t border-line2 hover:bg-hover', pick === l.key && 'bg-hover')} onClick={() => focusLane(l)}>
+                  <tr key={l.key} className={cx('cursor-pointer border-t border-line2 hover:bg-hover', pick === l.key && 'bg-hover')} {...rowOpen(() => focusLane(l))}>
                     <td className="py-1 pr-2">
                       <div>{laneName(l)}</div>
                       <div className="text-[11.5px] text-muted">{MODE_LABEL[l.mode]}</div>
@@ -579,7 +579,7 @@ function SiteClose({ close, onBack, onLane, onShipment, pick }: { close: NonNull
           </thead>
           <tbody>
             {list.map((l) => (
-              <tr key={l.key} className={cx('cursor-pointer border-t border-line2 hover:bg-hover', pick === l.key && 'bg-hover')} onClick={() => onLane(l)}>
+              <tr key={l.key} className={cx('cursor-pointer border-t border-line2 hover:bg-hover', pick === l.key && 'bg-hover')} {...rowOpen(() => onLane(l))}>
                 <td className="py-1 pr-2">
                   <div>{LOC[end(l)]?.name ?? end(l)}</div>
                   <div className="text-[11.5px] text-muted">{MODE_LABEL[l.mode]}</div>

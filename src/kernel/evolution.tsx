@@ -43,10 +43,16 @@ import {
   type ModuleState,
   goesBackTo,
   provenReal,
+  gated,
+  GATED,
+  type GatedKind,
+  scoreCustoms,
+  type CustomsItem,
 } from './evolve';
 import { runModule } from './sandbox';
-import { searchEta, searchRule } from './evosearch';
-import { aimText, AIM_WORDS_MAX, etaSpots, inSpot, ruleSpots, type Aim, type Spot } from './evoweak';
+import { CUSTOMS_FN } from './evocustoms';
+import { searchCustoms, searchEta, searchRule } from './evosearch';
+import { aimText, AIM_WORDS_MAX, customsSpots, etaSpots, inSpot, ruleSpots, type Aim, type Spot } from './evoweak';
 import { features, HistCache, NetIndex } from './features';
 import { etaImpact, warnImpact, etaGroups, warnGroups, type EtaImpact, type WarnImpact, type Group } from './evoimpact';
 import { progress as progressOf, PROGRESS_MIN, warned, type Progress } from './evooverview';
@@ -123,7 +129,7 @@ interface EvolutionApi {
   cadenceMin: number;
   setCadenceMin: (n: number) => void;
   deliveredN: number;
-  incumbent: Partial<Record<'eta' | 'rule', { id: string; metrics: Metrics }>>;
+  incumbent: Partial<Record<GatedKind, { id: string; metrics: Metrics }>>;
   job: Job | null;
   error: string | null;
   autonomous: boolean;
@@ -132,11 +138,11 @@ interface EvolutionApi {
   addCycles: (n: number) => void;
   nextCycleAt: number | null;
   /** one round. `by` 'search' uses the built-in search and no AI; a Claude round falls back to it when Claude cannot be reached (#842) */
-  improve: (kind: 'eta' | 'rule', auto?: boolean, by?: 'claude' | 'search', aim?: Aim) => Promise<void>;
+  improve: (kind: GatedKind, auto?: boolean, by?: 'claude' | 'search', aim?: Aim) => Promise<void>;
   /** the live version against the one the OS came with, on real deliveries where there are enough, else the simulated world (#839) */
   standing: () => Promise<{ eta: Progress | null; rule: ReturnType<typeof warned> | null; bench: { label: string; source: 'live' | 'world' } } | null>;
   /** where the live version loses most, on the learning share only (#841) */
-  weakSpots: (kind: 'eta' | 'rule') => Promise<Spot[]>;
+  weakSpots: (kind: GatedKind) => Promise<Spot[]>;
   evaluate: (m: ModuleState) => Promise<void>;
   /** the one check of a held-out winner on the untouched final set (#88) */
   checkFinal: (m: ModuleState) => Promise<void>;
@@ -145,7 +151,7 @@ interface EvolutionApi {
   /** what this version would change on freight in flight, and which groups of held-out deliveries gain or lose (#840). Writes nothing. */
   impact: (m: ModuleState) => Promise<Impact>;
   /** the open final set for a kind on the current bench */
-  finalSet: (kind: 'eta' | 'rule') => FinalSet | undefined;
+  finalSet: (kind: GatedKind) => FinalSet | undefined;
   promote: (m: ModuleState, auto?: boolean) => Promise<void>;
   reject: (m: ModuleState, reason: string) => Promise<void>;
   rollback: (m: ModuleState, reason: string, auto?: boolean) => Promise<void>;
@@ -211,6 +217,10 @@ export function validateSpec(v: unknown): ViewSpec {
   } else throw new Error(`Unknown view kind “${str(kind, 20)}”`);
   return out;
 }
+
+/** arrivals and clearances are both scored on hours, by the frozen test's own scorers (#844) */
+const scoreHours = (kind: GatedKind, code: string, items: Dataset['eta']) => (kind === 'customs' ? scoreCustoms(code, items as CustomsItem[]) : scoreEta(code, items));
+const JOB: Record<GatedKind, string> = { eta: 'Rewriting the ETA predictor', rule: 'Rewriting the early-warning rule', customs: 'Rewriting the customs clearance predictor' };
 
 export function EvolutionProvider({ children }: { children: React.ReactNode }) {
   const k = useKernel();
@@ -388,26 +398,26 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
   // the final set (#88) is cut out first; train and held-out come from what is left
   const evoRef = useRef(evo);
   evoRef.current = evo;
-  const parts = (kind: 'eta' | 'rule', ds: Dataset, fs?: FinalSet | null) => {
-    const items = (kind === 'eta' ? ds.eta : ds.rule) as { deliveredAt: number }[];
+  const parts = (kind: GatedKind, ds: Dataset, fs?: FinalSet | null) => {
+    const items = ds[kind] as { deliveredAt: number }[];
     const { pool, final } = partition(items, fs === undefined ? nextFinal(evoRef.current, kind, benchKey(ds), items) : fs);
-    return { final, ...split(pool, kind === 'eta' ? TEST_CAP.eta : TEST_CAP.rule) };
+    return { final, ...split(pool, TEST_CAP[kind]) };
   };
   /** the open final set for this bench, or a new one from deliveries newer than any earlier final set */
-  const ensureFinal = async (kind: 'eta' | 'rule', ds: Dataset): Promise<FinalSet | null> => {
+  const ensureFinal = async (kind: GatedKind, ds: Dataset): Promise<FinalSet | null> => {
     const bench = benchKey(ds);
     const open = openFinal(evoRef.current, kind, bench);
     if (open) return open;
-    const c = chooseFinal((kind === 'eta' ? ds.eta : ds.rule) as { deliveredAt: number }[], kind, lastFinalUntil(evoRef.current, kind, bench));
+    const c = chooseFinal(ds[kind] as { deliveredAt: number }[], kind, lastFinalUntil(evoRef.current, kind, bench));
     if (!c) return null;
     const key = finalKey(kind, bench, c.after);
     sameWorkspace(ds);
     await write({ type: 'FINAL_SET_CHOSEN', key, kind, bench, ...c, harness: HARNESS }, `final:${key}`);
     return { key, kind, bench, ...c, harness: HARNESS, chosenAt: Date.now(), checks: [], retired: null };
   };
-  const scoreKind = async (kind: 'eta' | 'rule', code: string, items: Dataset) => {
+  const scoreKind = async (kind: GatedKind, code: string, items: Dataset) => {
     const { test } = parts(kind, items);
-    if (kind === 'eta') return (await scoreEta(code, test as Dataset['eta'])).metrics;
+    if (kind !== 'rule') return (await scoreHours(kind, code, test as Dataset['eta'])).metrics;
     return (await scoreRule(code, test as Dataset['rule'])).metrics;
   };
   useEffect(() => {
@@ -415,7 +425,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     let dead = false;
     (async () => {
       const next: EvolutionApi['incumbent'] = {};
-      for (const kind of ['eta', 'rule'] as const) {
+      for (const kind of GATED) {
         const m = evo.active[kind];
         if (!m) continue;
         const metrics = await scoreKind(kind, m.code, dataset);
@@ -427,19 +437,19 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
       dead = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dataset, evo.active.eta?.id, evo.active.rule?.id, evo.finalSets.size]);
+  }, [dataset, evo.active.eta?.id, evo.active.rule?.id, evo.active.customs?.id, evo.finalSets.size]);
 
   // ---------- evaluate / promote / reject / rollback ----------
   const marginFor = (n: number) => +((n >= 800 ? 0.01 : BASE_MARGIN) / evo.trust).toFixed(3);
   const evaluateOn = async (m: ModuleDef, ds: Dataset, fs?: FinalSet | null) => {
-    const kind = m.kind as 'eta' | 'rule';
+    const kind = m.kind as GatedKind;
     const inc = evo.active[kind] ?? (SEED[kind] as ModuleState);
     let metrics: Metrics | null, baseline: Metrics | null, conf: number;
     const held = parts(kind, ds, fs).test;
-    if (kind === 'eta') {
+    if (kind !== 'rule') {
       const test = held as Dataset['eta'];
-      const a = await scoreEta(m.code, test);
-      const b = await scoreEta(inc.code, test);
+      const a = await scoreHours(kind, m.code, test);
+      const b = await scoreHours(kind, inc.code, test);
       metrics = a.metrics;
       baseline = b.metrics;
       conf = a.metrics && b.metrics ? pairedConfidence(b.errs, a.errs, true) : 0;
@@ -467,7 +477,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     const ds = await ensureBench();
     if (!ds) return;
     try {
-      const fs = m.kind === 'eta' || m.kind === 'rule' ? await ensureFinal(m.kind, ds) : null;
+      const fs = gated(m.kind) ? await ensureFinal(m.kind, ds) : null;
       await evaluateOn(m, ds, fs);
     } catch (e) {
       setError((e as Error).message);
@@ -475,13 +485,13 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
   };
   /** score a held-out winner and the live version once on the final set; the result is never shown to the rewriter */
   const finalCheckOn = async (m: ModuleDef, ds: Dataset, fs: FinalSet) => {
-    const kind = m.kind as 'eta' | 'rule';
+    const kind = m.kind as GatedKind;
     const inc = evoRef.current.active[kind] ?? (SEED[kind] as ModuleState);
     const { final } = parts(kind, ds, fs);
     let metrics: Metrics | null, baseline: Metrics | null, conf: number;
-    if (kind === 'eta') {
-      const a = await scoreEta(m.code, final as Dataset['eta']);
-      const b = await scoreEta(inc.code, final as Dataset['eta']);
+    if (kind !== 'rule') {
+      const a = await scoreHours(kind, m.code, final as Dataset['eta']);
+      const b = await scoreHours(kind, inc.code, final as Dataset['eta']);
       metrics = a.metrics;
       baseline = b.metrics;
       conf = a.metrics && b.metrics ? pairedConfidence(b.errs, a.errs, true) : 0;
@@ -502,7 +512,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     return { passed, lift: l, conf, margin, metrics, baseline };
   };
   const checkFinal = async (m: ModuleState) => {
-    if (m.kind !== 'eta' && m.kind !== 'rule') return;
+    if (!gated(m.kind)) return;
     const ds = await ensureBench();
     if (!ds) return;
     try {
@@ -514,7 +524,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     }
   };
   const testReal = async (m: ModuleState) => {
-    if ((m.kind !== 'eta' && m.kind !== 'rule') || kRef.current.workspace !== 'live') return;
+    if (!gated(m.kind) || kRef.current.workspace !== 'live') return;
     setError(null);
     try {
       if (m.final?.passed === false) throw new Error('It already failed a final check, so it cannot go live.');
@@ -538,15 +548,16 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     const [a, b, r] = await Promise.all([scoreEta(mod.code, eta), scoreEta(SEED.eta.code, eta), scoreRule((live.rule ?? SEED.rule).code, rules)]);
     return { eta: a.metrics && b.metrics ? progressOf(mod.id, a.errs, b.errs) : null, rule: r.metrics ? warned(rules.map((i) => i.late), r.fired) : null, bench: { label: ds.label, source: ds.source } };
   };
-  const weakSpots = async (kind: 'eta' | 'rule'): Promise<Spot[]> => {
+  const weakSpots = async (kind: GatedKind): Promise<Spot[]> => {
     const ds = datasetRef.current;
     if (!ds) return [];
     const code = (evoRef.current.active[kind] ?? SEED[kind]).code;
     const { train } = parts(kind, ds); // never held-out or final: an aim goes into the prompt
-    if (kind === 'eta') {
+    if (kind !== 'rule') {
       const items = train.slice(-4000) as Dataset['eta'];
-      const s = await scoreEta(code, items);
-      return s.metrics ? etaSpots(items, s.errs) : [];
+      const s = await scoreHours(kind, code, items);
+      if (!s.metrics) return [];
+      return kind === 'customs' ? customsSpots(items as CustomsItem[], s.errs) : etaSpots(items, s.errs);
     }
     const items = train.slice(-2000) as Dataset['rule'];
     const s = await scoreRule(code, items);
@@ -554,7 +565,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
   };
   // ---------- what a version would change (#840): read-only, for the person who approves ----------
   const impact = async (m: ModuleState): Promise<Impact> => {
-    if (m.kind !== 'eta' && m.kind !== 'rule') return {};
+    if (!gated(m.kind)) return {};
     const kk = kRef.current;
     const live = evoRef.current.active[m.kind] ?? (SEED[m.kind] as ModuleState);
     const all = [...kk.shipments.values(), ...kk.archived.values()];
@@ -577,16 +588,16 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
       const [a, b] = await Promise.all([run(live.code, 'predictDelayH'), run(m.code, 'predictDelayH')]);
       // where a version gives no number, the built-in arrival stands, as it does live
       out.eta = etaImpact(ships, a.map((v, i) => num(v) ?? fs[i].carriedDelayH), b.map((v, i) => num(v) ?? fs[i].carriedDelayH));
-    } else {
+    } else if (m.kind === 'rule') {
       const title = (v: unknown) => (v && typeof v === 'object' ? String((v as { title?: unknown }).title ?? 'Early warning').slice(0, 90) : null);
       const [a, b] = await Promise.all([run(live.code, 'warn'), run(m.code, 'warn')]);
       out.warn = warnImpact(ships, a.map(title), b.map(title));
     }
     if (ds) {
       const held = parts(m.kind, ds).test; // held-out only: the final set stays untouched
-      if (m.kind === 'eta') {
+      if (m.kind !== 'rule') {
         const items = held as Dataset['eta'];
-        const [a, b] = await Promise.all([scoreEta(live.code, items), scoreEta(m.code, items)]);
+        const [a, b] = await Promise.all([scoreHours(m.kind, live.code, items), scoreHours(m.kind, m.code, items)]);
         if (a.metrics && b.metrics) out.groups = etaGroups(items, a.errs, b.errs);
       } else {
         const items = held as Dataset['rule'];
@@ -597,11 +608,11 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     }
     return out;
   };
-  const finalSet = (kind: 'eta' | 'rule') => (dataset ? openFinal(evo, kind, benchKey(dataset)) : undefined);
+  const finalSet = (kind: GatedKind) => (dataset ? openFinal(evo, kind, benchKey(dataset)) : undefined);
   const promote = async (m: ModuleState | ModuleDef, auto = false) => {
     const st = evo.modules.get(m.id);
-    if ((m.kind === 'eta' || m.kind === 'rule') && !(st?.passed && st.harness === HARNESS && st.final?.passed && st.final.harness === HARNESS && !evo.finalSets.get(st.final.key)?.retired)) throw new Error('Only a version that passed the untouched final set can go live.');
-    const inLive = kRef.current.workspace === 'live' && (m.kind === 'eta' || m.kind === 'rule');
+    if (gated(m.kind) && !(st?.passed && st.harness === HARNESS && st.final?.passed && st.final.harness === HARNESS && !evo.finalSets.get(st.final.key)?.retired)) throw new Error('Only a version that passed the untouched final set can go live.');
+    const inLive = kRef.current.workspace === 'live' && gated(m.kind);
     if (inLive && !(st && provenReal(st, evo.finalSets))) throw new Error('Only a version that also passed on real deliveries can run in Live.');
     const expectedLift = inLive ? +st!.real!.held!.lift.toFixed(4) : st?.metrics && st?.baseline ? +lift(st.metrics, st.baseline).toFixed(4) : 0;
     await write({ type: 'MODULE_PROMOTED', moduleId: m.id, kind: m.kind, expectedLift, auto }, `${m.id}:promote:${Date.now()}`);
@@ -617,36 +628,37 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
       .slice(0, 6)
       .map((m) => ({ title: m.title, score: m.outdated ? 'scored only by an earlier, faulty test' : m.metrics ? m.metrics.score : 'not scored', outcome: m.status === 'active' ? 'promoted, live' : m.status === 'rolled_back' ? `rolled back: ${m.rolledBackReason}` : m.passed ? 'passed, awaiting approval' : m.passed === false ? 'failed the test' : m.status }));
 
-  const improve = async (kind: 'eta' | 'rule', auto = false, by: 'claude' | 'search' = 'claude', aim?: Aim) => {
+  const improve = async (kind: GatedKind, auto = false, by: 'claude' | 'search' = 'claude', aim?: Aim) => {
     if (busy.current) return;
     busy.current = true;
     setError(null);
-    setJob({ label: kind === 'eta' ? 'Rewriting the ETA predictor' : 'Rewriting the early-warning rule', steps: [] });
+    setJob({ label: JOB[kind], steps: [] });
     try {
       if (!datasetRef.current) step(source === 'world' ? 'No bench yet: simulating a world first' : 'Replaying live history first');
       const ds = await ensureBench();
       if (!ds || ds.eta.length < 12) throw new Error(source === 'live' ? `Needs at least ${MIN_DELIVERED} delivered shipments. Backfill history in Sim & data, or switch to a simulated world.` : 'The simulated world produced too few deliveries.');
       const inc = evo.active[kind] ?? (SEED[kind] as ModuleState);
-      const items = kind === 'eta' ? ds.eta : ds.rule;
+      const items = ds[kind];
+      if (items.length < 12) throw new Error(`Too few past customs clearances to learn from: ${items.length} so far.`);
       // the final set is reserved before anything is scored, so no attempt or rewrite ever learns from it
       const fs = await ensureFinal(kind, ds);
       const sp = parts(kind, ds, fs);
       step(`${ds.label}: ${items.length.toLocaleString('en-IN')} delivered journeys replayed; ${sp.train.length.toLocaleString('en-IN')} to learn from, ${sp.test.length.toLocaleString('en-IN')} held out to rank attempts, ${fs ? `newest ${sp.final.length.toLocaleString('en-IN')} kept untouched for the final check` : 'no untouched final set available yet'}`);
       let examples: unknown[] = [];
       let incMetrics: Metrics | null = null;
-      if (kind === 'eta') {
+      if (kind !== 'rule') {
         const train = sp.train as Dataset['eta'];
         const test = sp.test as Dataset['eta'];
         // aimed at a weak spot, the examples come from there; still from the learning share only
         const aimed = aim?.spot ? train.filter((i) => inSpot(i.f, aim.spot!)) : train;
         const tsample = (aimed.length ? aimed : train).slice(-2000);
-        const tr = await scoreEta(inc.code, tsample);
-        incMetrics = (await scoreEta(inc.code, test)).metrics;
+        const tr = await scoreHours(kind, inc.code, tsample);
+        incMetrics = (await scoreHours(kind, inc.code, test)).metrics;
         examples = tsample
           .map((it, i) => ({ it, p: tr.preds[i] ?? 0 }))
           .sort((a, b) => Math.abs(b.p - b.it.target) - Math.abs(a.p - a.it.target))
           .slice(0, 10)
-          .map(({ it, p }) => ({ predicted: +p.toFixed(1), actualDelayH: it.target, f: { ...it.f, ref: undefined } }));
+          .map(({ it, p }) => ({ predicted: +p.toFixed(1), [kind === 'customs' ? 'actualHoursToClear' : 'actualDelayH']: it.target, f: { ...it.f, ref: undefined } }));
       } else {
         const train = sp.train as Dataset['rule'];
         const test = sp.test as Dataset['rule'];
@@ -666,7 +678,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
       if (by === 'claude') step(`Live version scores ${incMetrics.label} ${incMetrics.score}. Asking Claude for ${K === 1 ? 'a better version' : `${K} competing versions`} (strategy v${evo.strategy.version})`);
       const benchNote = ds.source === 'world' ? 'The data comes from a simulated world with realistic hidden structure (port congestion that builds and clears, monsoon/festival/Chinese New Year/peak seasons, strikes and outages, customs load, carriers that differ in reliability and in how honestly they report ETAs, and drift over time). The same physics drive live operations, so structure you exploit here pays off live. The network fields expose much of it.' : '';
       const prompt = evolvePrompt(kind, evo.strategy, inc, incMetrics, examples, lineage(kind), K, benchNote, aimText(aim, kind));
-      const fn = kind === 'eta' ? 'predictDelayH' : 'warn';
+      const fn = kind === 'customs' ? CUSTOMS_FN : kind === 'eta' ? 'predictDelayH' : 'warn';
       const goal = [aim?.spot && (aim.spot.name ?? `${aim.spot.by} ${aim.spot.key}`), aim?.words?.trim().slice(0, AIM_WORDS_MAX)].filter(Boolean).join(': ');
       if (goal && by === 'claude') step(`Aimed at ${goal}`);
       const seen = new Set<string>();
@@ -693,11 +705,11 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
       }
       if (author === 'search') {
         step(`Built-in search: tuning a few plain signals on the learning share only${goal ? '. It cannot be aimed, so it looks at every shipment' : ''}`);
-        const f = kind === 'eta' ? await searchEta(sp.train as Dataset['eta'], inc.id) : await searchRule(sp.train as Dataset['rule'], inc.id);
+        const f = kind === 'customs' ? await searchCustoms(sp.train as CustomsItem[], inc.id) : kind === 'eta' ? await searchEta(sp.train as Dataset['eta'], inc.id) : await searchRule(sp.train as Dataset['rule'], inc.id);
         if (!f) return step('Nothing it tried held up from one period to the next, so nothing was sent to the test. More deliveries help: it does best with about a year of them.');
         // the search starts from the built-in version, so a better live version is compared on the learning share first
         const learn = sp.train.slice(-2000);
-        const [mine, live] = kind === 'eta' ? await Promise.all([scoreEta(f.code, learn as Dataset['eta']), scoreEta(inc.code, learn as Dataset['eta'])]) : await Promise.all([scoreRule(f.code, learn as Dataset['rule']), scoreRule(inc.code, learn as Dataset['rule'])]);
+        const [mine, live] = kind !== 'rule' ? await Promise.all([scoreHours(kind, f.code, learn as Dataset['eta']), scoreHours(kind, inc.code, learn as Dataset['eta'])]) : await Promise.all([scoreRule(f.code, learn as Dataset['rule']), scoreRule(inc.code, learn as Dataset['rule'])]);
         if (!mine.metrics || !live.metrics || lift(mine.metrics, live.metrics) <= 0) return step('The best it found is no better than the live version on the learning share, so nothing was sent to the test.');
         cands = pickValid({ candidates: [f] });
         if (!cands.length) return step('It found the same version as before. It has nothing new until the live version or the deliveries change.');
@@ -737,7 +749,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
         step(`Autonomous mode: shipped the winner (${(best.lift * 100).toFixed(1)}% better on held-out). The final set it used is now retired. It is watched on live deliveries and rolled back if it underperforms.`);
       } else if (best && finalPassed) step(k.can('MODULE_PROMOTED') ? 'A winner passed both checks and is waiting for your approval below.' : 'A winner passed both checks and is waiting for an admin to approve it below.');
       // recursive step: every 8 attempts under a strategy, the strategy itself is rewritten
-      const under = [...evo.modules.values()].filter((m) => m.author === 'claude' && m.strategyVersion === evo.strategy.version && (m.kind === 'eta' || m.kind === 'rule')).length + cands.length;
+      const under = [...evo.modules.values()].filter((m) => m.author === 'claude' && m.strategyVersion === evo.strategy.version && gated(m.kind)).length + cands.length;
       if (author === 'claude' && under >= 8) {
         // a contributor cannot adopt a strategy: draft one for an admin and stop drafting while it waits (#6)
         const waiting = [...evo.strategies.keys()].some((v) => v > evo.strategy.version && !evo.strategyHistory.some((h) => h.version === v));
@@ -807,15 +819,15 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!liveBench || !k.canWrite) return;
     (async () => {
-      for (const kind of ['eta', 'rule'] as const) {
+      for (const kind of GATED) {
         const m = evo.active[kind];
         if (!m || !m.promotedAt || m.watch || m.author === 'system') continue;
         const parent = goesBackTo(evo.modules, m) ?? (SEED[kind] as ModuleState); // what would run instead
-        if (kind === 'eta') {
-          const items = liveBench.eta.filter((i) => i.deliveredAt > m.promotedAt!);
+        if (kind !== 'rule') {
+          const items = (liveBench[kind] as Dataset['eta']).filter((i) => i.deliveredAt > m.promotedAt!);
           if (items.length < WATCH_MIN) continue;
-          const a = (await scoreEta(m.code, items)).metrics;
-          const b = (await scoreEta(parent.code, items)).metrics;
+          const a = (await scoreHours(kind, m.code, items)).metrics;
+          const b = (await scoreHours(kind, parent.code, items)).metrics;
           if (!a || !b) continue;
           await closeWatch(m, lift(a, b), items.length);
         } else {
@@ -829,22 +841,22 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
       }
     })().catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [liveBench, evo.active.eta?.id, evo.active.rule?.id]);
+  }, [liveBench, evo.active.eta?.id, evo.active.rule?.id, evo.active.customs?.id]);
   // after the first live check the looks go on, on the latest deliveries, for as long as the version is live (#843)
   useEffect(() => {
     if (!liveBench || !k.canWrite) return;
     (async () => {
-      for (const kind of ['eta', 'rule'] as const) {
+      for (const kind of GATED) {
         const m = evo.active[kind];
         if (!m?.promotedAt || !m.watch || m.author === 'system') continue;
         const parent = goesBackTo(evo.modules, m) ?? (SEED[kind] as ModuleState); // what would run instead
         const last = m.checks?.at(-1)?.until;
         let l: number, confWorse: number, items: { deliveredAt: number }[];
-        if (kind === 'eta') {
-          const it = driftItems(liveBench.eta, m.promotedAt, last);
+        if (kind !== 'rule') {
+          const it = driftItems(liveBench[kind] as Dataset['eta'], m.promotedAt, last);
           if (!it) continue;
           items = it;
-          const [a, b] = await Promise.all([scoreEta(m.code, it), scoreEta(parent.code, it)]);
+          const [a, b] = await Promise.all([scoreHours(kind, m.code, it), scoreHours(kind, parent.code, it)]);
           if (!a.metrics || !b.metrics) continue;
           l = lift(a.metrics, b.metrics);
           confWorse = pairedConfidence(a.errs, b.errs, true); // how sure that the parent is the better one
@@ -868,7 +880,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
       }
     })().catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [liveBench, evo.active.eta?.id, evo.active.rule?.id, evo.active.eta?.watch, evo.active.rule?.watch]);
+  }, [liveBench, evo.active.eta?.id, evo.active.rule?.id, evo.active.customs?.id, evo.active.eta?.watch, evo.active.rule?.watch, evo.active.customs?.watch]);
 
   // ---------- shadow running: waiting versions predict shipments in flight, unused, before the outcome (#843) ----------
   const shadowIds = shadowing(evo.modules.values()).map((m) => m.id).join('|');
@@ -931,7 +943,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
         setNextCycleAt(Date.now() + cadenceMin * 60_000);
         return;
       }
-      const kind = turn.current++ % 2 === 0 ? 'eta' : 'rule';
+      const kind = GATED[turn.current++ % GATED.length];
       setCyclesLeft((c) => c - 1);
       await improveRef.current(kind, true);
       setNextCycleAt(Date.now() + cadenceMin * 60_000);

@@ -2,7 +2,7 @@
 // the worker task that reruns one shipment's futures with levers on the same draws as the run on screen.
 import { ok, done } from './_ok';
 import { dayShares, daysIn, fanChange, fanOf, fanSpan, leverSteps, shownPaths, standsAtH } from '../../src/kernel/futuresfan';
-import { cascade, keyDays, outAt, statusAt } from '../../src/kernel/cascade';
+import { cascade, cascadeSuppliers, keyDays, outAt, statusAt, supplierCascade } from '../../src/kernel/cascade';
 import { gapSurface, loadStep, stepOf, unitsStep } from '../../src/kernel/gapsurface';
 import { resilienceNodes, resilienceStress, type RiskState } from '../../src/kernel/risk';
 import { fitSteps, runTwin, type Quant } from '../../src/kernel/twin';
@@ -11,7 +11,10 @@ import { candidatesFor } from '../../src/kernel/mitigate';
 import { LIVE_WORLD as W } from '../../src/kernel/world';
 import { makePlan, creationEvent, script } from '../../src/kernel/sim';
 import { project } from '../../src/kernel/projector';
-import type { ShipmentState } from '../../src/kernel/types';
+import type { KernelEvent, ShipmentState } from '../../src/kernel/types';
+import { projectSupply, type Stake } from '../../src/kernel/suppliers';
+import type { Position } from '../../src/kernel/inventory';
+import { drawLand } from '../../src/ui/viz/coast';
 import type { SupplyPlan } from '../../src/kernel/supplyplan';
 
 const H = 36e5,
@@ -98,6 +101,36 @@ const longCover = resilienceStress(nodes, state, { shockDays: 2, recoveryDays: 1
 const c2 = cascade(top.node.key, live, longCover, { shockDays: 2, ttrDays: 3 })!;
 ok('cascade: with cover longer than recovery nothing runs out', c2.nodes.every((n) => n.runsOutDay == null) && outAt(c2, 2.5).length === 0);
 ok('cascade: an unknown node gives nothing', cascade('site:NOPE', live, results, { shockDays: 1, ttrDays: 2 }) === null);
+
+// ---- a supplier as the node lost (#1033) ----
+const T1 = 'KES|PNQ';
+const ev = (i: number, x: Record<string, unknown>) => ({ id: `e${i}`, aggregateId: 'x', shipmentId: '_suppliers', occurredAt: i, recordedAt: i, source: 'manual', actor: 'u', ...x }) as unknown as KernelEvent;
+const sNode = (i: number, id: string) => ev(i, { type: 'SUPPLIER_NODE_SET', node: { id, clientId: 'KES', name: id, country: 'IN' } });
+const sLink = (i: number, from: string, to: string, skus: string[]) => ev(i, { type: 'SUPPLIER_LINK_SET', link: { clientId: 'KES', from, to, skus } });
+const smap = projectSupply([sNode(1, 'mill'), sNode(2, 'cast'), sNode(3, 'idle'), sLink(4, 'cast', T1, ['A', 'B']), sLink(5, 'mill', 'cast', [])]);
+const stake = (id: string, inDays: number, site: string, skus: string[]): Stake => ({ kind: 'shipment', id, ref: id, clientId: 'KES', origin: 'PNQ', handover: now + inDays * D, lines: skus.map((sku) => ({ sku, description: sku, qty: 10, needBy: now + 30 * D, site })) }) as Stake;
+const held = new Map([[T1, [stake('s1', 2, 'BHW', ['A', 'B', 'Z']), stake('s2', -1, 'GGN', ['A']), stake('s3', 40, 'BHW', ['A'])]]]);
+const cov = (site: string, sku: string, coverD?: number) => ({ site, sku, onHand: 1, ...(coverD != null ? { coverD, coverLoD: coverD - 1, coverHiD: coverD + 1 } : {}) }) as unknown as Position;
+const at = { shockDays: 14, ttrDays: 17, now };
+ok('supplier: those linked to a site can be lost, with the tier 1 site; one linked to nothing cannot', cascadeSuppliers(smap).join() === [T1, 'cast', 'mill'].join());
+const sc = supplierCascade('mill', smap, held, [cov('BHW', 'A', 6), cov('GGN', 'A')], at)!;
+const by = (key: string) => sc.nodes.find((n) => n.key === key)!;
+ok('supplier: only the items that depend on it, on lines due before it is back, overdue ones included', sc.unit === 'order lines' && sc.lines!.map((l) => l.ref + l.sku).join() === 's2A,s1A,s1B' && sc.failed.shared === 3 && sc.shipments === 2, JSON.stringify(sc.lines));
+ok('supplier: the chain, the receiving sites and the client are behind it', sc.nodes.map((n) => n.key).sort().join() === ['client:KES', 'site:BHW', 'site:GGN', `supplier:${T1}`, 'supplier:cast', 'supplier:mill'].sort().join());
+ok('supplier: every join ends at a drawn node, and every node but the lost one is reached', sc.edges.every((e) => by(e.from) && by(e.to)) && sc.nodes.filter((n) => n.hop > 0).every((n) => sc.edges.some((e) => e.to === n.key)));
+ok('supplier: a site survives on its lowest recorded cover and counts what is not recorded', by('site:BHW').ttsDays === 6 && by('site:BHW').runsOutDay === 6 && by('site:BHW').items === 2 && by('site:BHW').unrecorded === 1);
+ok('supplier: with no rate on record there is no survival time, never the assumed one', by('site:GGN').ttsDays === null && by('site:GGN').coverBasis === null && statusAt(sc, by('site:GGN'), 16) === 'unknown');
+ok('supplier: the client is not known before a site runs out, then out', statusAt(sc, by('client:KES'), 5) === 'unknown' && statusAt(sc, by('client:KES'), 6) === 'out' && statusAt(sc, by('client:KES'), 17) === 'recovered');
+ok('supplier: a line’s cover keeps its range', sc.lines![1].coverLoD === 5 && sc.lines![1].coverHiD === 7 && sc.lines![0].coverD === undefined);
+const lasting = supplierCascade(T1, smap, held, ['A', 'B', 'Z'].flatMap((s) => [cov('BHW', s, 30), cov('GGN', s, 30)]), at)!;
+ok('supplier: a tier 1 site lost takes all its items, and full cover on record lasts', lasting.lines!.length === 4 && lasting.nodes.filter((n) => n.hop === 1).every((n) => statusAt(lasting, n, 16) === 'drawing') && outAt(lasting, 16).length === 0);
+ok('supplier: nothing waiting draws the chain and no client; an unknown one gives nothing', supplierCascade('mill', smap, new Map(), [], at)!.nodes.length === 3 && supplierCascade('nope', smap, held, [], at) === null);
+
+// ---- the land outline on the flat maps (#1033) ----
+const rings: [number, number][][] = [];
+drawLand({ beginPath: () => {}, moveTo: (x, y) => void rings.push([[x, y]]), lineTo: (x, y) => void rings[rings.length - 1].push([x, y]), fill: () => {}, stroke: () => {} }, (lon, lat) => [lon, lat]);
+const onLand = (lon: number, lat: number) => rings.reduce((n, r) => n + (r.reduce((c2, [x, y], i) => { const [px, py] = r[(i + r.length - 1) % r.length]; return y > lat !== py > lat && lon < ((px - x) * (lat - y)) / (py - y) + x ? !c2 : c2; }, false) ? 1 : 0), 0) % 2 === 1;
+ok('coast: Nagpur and Berlin are on land, the Arabian Sea and the mid-Atlantic are not', onLand(79.1, 21.1) && onLand(13.4, 52.5) && !onLand(65, 15) && !onLand(-35, 30));
 
 // ---- supply gap surface ----
 const gap = (site: string, period: string, size: number, lo: number, hi: number, chosen = 0) => ({ id: `${site}${period}${size}`, site, period, constraint: 'supplier' as const, size, lo, hi, cause: '', options: [], ...(chosen ? { chosen: { covers: chosen } as never } : {}) });
