@@ -29,7 +29,7 @@ export function FactorsView({ f, ships }: { f: Filter; ships: Map<string, Shipme
   const key = `${oid}|${f.client ?? ''}|${f.mode ?? ''}|${facts}`;
 
   const picker = (
-    <div className="flex overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Outcome">
+    <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Outcome">
       {OUTCOMES.map((o) => (
         <button key={o.id} onClick={() => setOid(o.id)} className={cx('h-7 px-2.5', oid === o.id ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
           {o.name}

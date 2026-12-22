@@ -150,7 +150,7 @@ export function ReturnsView() {
         )}
       </div>
 
-      <div className="grid grid-cols-2 border-b border-line md:grid-cols-4">
+      <div className="stat-row border-b border-line">
         {[
           ['Open returns', String(open.length), `${overdue.length} with a step overdue`],
           ['Return rate, 90 days', pct(rates.all.rate), rates.all.n ? `${pct(rates.all.lo)} to ${pct(rates.all.hi)} of ${rates.all.n} shipments` : 'no deliveries', 'returnRate'],

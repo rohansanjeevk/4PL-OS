@@ -90,7 +90,7 @@ export function Billing() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="grid grid-cols-2 border-b border-line bg-raise md:grid-cols-5">
+      <div className="stat-row border-b border-line bg-raise">
         <Tile label="Revenue, delivered" value={inr(tot.revenue)} sub="before GST, at client rates" />
         <Tile label="Gross margin" value={inr(tot.margin)} sub={`${pct(tot.margin, tot.marginRev)} of revenue, where cost is known`} />
         <Tile label="Ready to invoice" value={String(tot.ready)} sub="delivered, priced, not yet billed" />
@@ -102,7 +102,7 @@ export function Billing() {
       <section className="border-b border-line">
         <div className="flex flex-wrap items-center gap-3 px-4 pb-1.5 pt-3">
           <h2 className="text-[14px] font-semibold">By client</h2>
-          <div className="flex overflow-hidden rounded-[4px] border border-line text-[12px]" role="group" aria-label="Period">
+          <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line text-[12px]" role="group" aria-label="Period">
             {(
               [
                 ['all', 'All delivered'],

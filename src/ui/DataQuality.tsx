@@ -70,7 +70,7 @@ export function DataQualityView({ ships }: { ships: Map<string, ShipmentState> }
           {dq.source.length} source{dq.source.length === 1 ? '' : 's'}, {dq.client.length} client{dq.client.length === 1 ? '' : 's'} checked
         </span>
       </div>
-      <div className="mt-3 flex gap-1" role="tablist">
+      <div className="mt-3 flex flex-wrap gap-1" role="tablist">
         {(
           [
             ['carrier', 'By carrier'],
