@@ -240,7 +240,7 @@ in step with `SOURCE_MAP` in `sources.ts`.
 
 ## Self-evolution, briefly
 
-Modules (ETA predictor, early-warning rule, file importer, analytics view) are written by the model, run in
+Modules (ETA predictor, early-warning rule, customs clearance predictor, file importer, analytics view) are written by the model, run in
 a blob Web Worker with network and storage blocked, and scored by a harness the model cannot change:
 time-ordered 60/40 split, a required margin over the live module, and 95% confidence. Snapshots are timed from the
 plan, never from the actual delivery, which would give the answer away; the test carries a version (`HARNESS`), and a
