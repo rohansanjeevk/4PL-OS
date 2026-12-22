@@ -9,6 +9,7 @@ import { optimiseNetwork } from '../optimise';
 import { evalTrips, planTrips, type FixedTrip, type TripOrder, type TripPoint, type TripSettings } from '../trips';
 import { roadMatrixByClass, roadRoute, roadsFor, type RoadRoute } from '../roads';
 import type { ByClass } from '../roadtime';
+import { forecastAll } from '../demandfc';
 
 /** road routes for map lines (#705): each pair routed on the network that covers its start, path thinned to at most
  * 400 points; null network → the straight line × 1.3, said so in the note */
@@ -26,6 +27,8 @@ export async function roadPaths(pairs: { a: { lat: number; lon: number; country?
 }
 
 export const TASKS = {
+  /** statistical demand forecasts for every series (#712) */
+  demandForecast: forecastAll,
   /** road routes drawn on the maps (#705) */
   roadPaths,
   /** the staffed warehouse twin: a day, RUNS seeds */

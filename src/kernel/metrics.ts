@@ -482,6 +482,11 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   dataQuality: { name: 'Data quality score', definition: "How far figures can be trusted, per carrier, message source and client, over the last 28 days. Five checks, each counted against the chances it had to go wrong: a step never reported though a later step was; an actual time recorded more than 6 hours after it happened; a step's actual time earlier than the step before it; an open shipment's step more than 48 hours past plan with no actual time and no estimate in the last 24 hours; and two different actual times for one step. Score = 100 × (1 − problems ÷ chances); under 80 is poor. Each check is a share with a 95% Wilson range. A set of shipments warns when more than 30% of them have a main carrier scoring under 80." },
   whatChanged: { name: 'What changed this week', definition: "Each measure that can be tested (on time, median delivery against plan, exceptions per shipment, cost per kg, emission intensity) for the whole book, each client, lane, carrier, mode, origin, destination and each carrier on each lane, comparing shipments delivered in the last 7 days with the 28 days before. A finding needs 8 shipments on each side, a real change by the same test as everywhere else, and must also pass a false discovery control (Benjamini-Hochberg at 10%), since hundreds of slices are tested at once. Ranked by shipments in the slice times the size of the change. A wider finding whose change disappears once a narrower finding's shipments are taken out is shown as explained by it." },
   labourNeed: { name: 'People needed per shift', definition: "For each shift of the next 14 days at a site: the day's work at each step (receive, put away, pick, pack, load), as the warehouse twin counts it, scaled each week by the volume forecast for lanes ending at the site (with the forecast's 10% to 90% range) and each day by that weekday's share of recent arrivals at the site (even with under 50 arrivals), split over the site's shifts by their hours, divided by the shift's minutes at 85% of the time on task and rounded up. Planned is the site's roster or the people entered for that day and shift. Short means planned is below the middle; sure to be short means below the low end. With no forecast for the site's lanes there is no range. An estimate." },
+  demandForecast: { name: 'Statistical demand forecast', definition: 'Per SKU, customer and site, by week (Monday to Sunday, UTC) or calendar month, from imported sales rows (a row counts in the period of its date; order lines in the OS count only for a SKU, customer and site with no imported history, as the order\u2019s client, origin and required date). Four methods: the recent average (last 13 weeks or 3 months), seasonal naive (the same period a season before), exponential smoothing (level, trend damped or not and, given a season plus a quarter of one, an additive season; weights with the smallest one-step squared error over a fixed grid) and Croston with the Syntetos-Boylan correction for series with a quarter or more of periods without demand. The last 13 weeks or 6 months are held out, every method that can be fitted forecasts them, and the smallest mean absolute error wins, refitted on the whole series (the simpler method on a tie; under the holdout plus 8 periods the recent average, said so). The range is the 10th to 90th percentile of the chosen method\u2019s own errors at each horizon from every earlier point of the series (one-period errors widened by the square root of the horizon where under 5), so an 80% range, never below zero; the weights are fitted on the whole series, so it is a little narrow. Under 8 periods: no forecast. An estimate.' },
+  demandConsensus: { name: 'Consensus demand plan', definition: 'For a planning cycle (the calendar month of the forecast\u2019s first period) and grain: the statistical forecast of the latest recorded run, with any override a person recorded (a new figure, a reason, the team it came from, and who) in its place; an override moves the range with it. Draft until someone finalises it; the final plan is recorded as it stood and is not changed afterwards. Feeds the labour plan (next week at a site against its average week over the last 8, ranges added series by series) and is shown beside the lane volume forecast. An estimate.' },
+  demandWmape: { name: 'Forecast error (weighted MAPE)', definition: 'For each SKU, customer and site in each closed period, the plan finalised last before or at the start of that period against what sold: the sum of absolute differences over the sum sold. Lower is better; 0% is perfect. Shown for the final plan and for the statistical forecast alone. The range is a 95% bootstrap interval over the series-periods (2,000 resamples). None when nothing sold.' },
+  demandBias: { name: 'Forecast bias', definition: 'Over the same series-periods as the weighted MAPE: the sum of (final plan − sold) over the sum sold. Above zero the plan was too high, below zero too low. The range is a 95% bootstrap interval over the series-periods.' },
+  demandFva: { name: 'Forecast value added', definition: 'The statistical forecast\u2019s weighted MAPE less the final plan\u2019s, over the same series-periods: above zero, the overrides made the plan more accurate; below zero, they made it worse. By planner, only the periods that person overrode count. The range is a 95% bootstrap interval over the series-periods, paired so each period is compared with itself; a range that spans zero means the effect is not clear.' },
   slotting: { name: 'Slotting', definition: "Where each item sits in a site's racks: every bay at two levels, the floor and an upper level for items up to 20 kg a unit (an item whose weight is not known stays on the floor), one item per location. Picks a day are the item's recent dispatch rate at 12 units a line. The proposal puts the busiest items nearest, and an item's most frequent partner (when the two share at least a fifth of its orders) in the next location. Walking per order is out to its furthest item and back, over the site's own orders of the last 90 days: an estimate. Where no slotting is recorded, items are assumed in item-code order from the nearest location." },
   warehouseTwin: { name: 'Warehouse twin', definition: "A simulation of one day at a site, minute by minute: trucks unloaded at docks into staging, pallets put away, order lines picked, orders packed and loaded onto outbound trucks by their cut-off. People work a step only while rostered on it; a truck being unloaded or loaded holds a dock; staging holds received pallets until put away and packed orders until loaded, and when full it stops unloading and packing. Handling times are the site's own where entered or adopted by an admin from its measured scan pace, typical figures otherwise, and vary by up to a fifth either way. The day's volume comes from the site's stock records (12 units an order line, 48 units an inbound pallet), or typical volumes where the records give under 200 lines a day. Each figure is the middle of 30 runs with the 10% to 90% range across them. The bottleneck is the step where work piles up most, in hours of that step's work. Simulated, never measured." },
   sitePace: { name: 'Site pace from scans', definition: "Minutes per unit at each warehouse step (receive and put away and load per pallet, pick per line, pack per order), measured from the site's WH_SCAN events: one scan stands for one unit done, and the figure is the median time between consecutive scans by the same person on the same step, with its 10% to 90% range and the number of gaps it rests on. Gaps over 30 minutes are breaks and are ignored; sample scans never count. Under 20 gaps at a step there is no measured pace to adopt and the pace in use (typical, unless the site's own was entered) stays. Measured and typical are shown beside each other, never added; the twin uses the measured median only after an admin adopts it into the site setup." },
@@ -739,6 +744,55 @@ function bootRatio(nums: number[], dens: number[] | number, seed: number, b = 20
   if (!out.length) return null;
   out.sort((p, q) => p - q);
   return [out[Math.floor(out.length * 0.025)], out[Math.min(out.length - 1, Math.floor(out.length * 0.975))]];
+}
+// ---------- demand plan accuracy (#712) ----------
+/** One series in one closed period: what was sold, the statistical forecast and the final consensus figure. */
+export interface DemandPair {
+  key: string;
+  sku: string;
+  period: string;
+  /** who overrode the figure, when someone did */
+  planner?: string;
+  actual: number;
+  stat: number;
+  final: number;
+}
+export interface DemandRatio {
+  value: number | null;
+  lo: number | null;
+  hi: number | null;
+}
+export interface DemandAccuracy {
+  /** series-periods counted, and units actually sold over them */
+  n: number;
+  actual: number;
+  /** weighted MAPE of the final plan: sum of |actual − final| over sum of actual */
+  wmape: DemandRatio;
+  /** the same for the statistical forecast alone */
+  statWmape: DemandRatio;
+  /** bias of the final plan: sum of (final − actual) over sum of actual; above zero is over-forecast */
+  bias: DemandRatio;
+  /** forecast value added: statistical weighted MAPE less the final's; above zero means the changes helped */
+  fva: DemandRatio;
+}
+/** Demand plan accuracy (definitions `demandWmape`, `demandBias`, `demandFva`): 95% bootstrap ranges over the series-periods. */
+export function demandAccuracy(pairs: readonly DemandPair[]): DemandAccuracy {
+  const a = pairs.map((p) => p.actual);
+  const sumA = a.reduce((x, y) => x + y, 0);
+  const seed = 712 + pairs.length;
+  const ratio = (nums: number[]): DemandRatio => {
+    if (sumA <= 0) return { value: null, lo: null, hi: null };
+    const r = bootRatio(nums, a, seed);
+    return { value: nums.reduce((x, y) => x + y, 0) / sumA, lo: r?.[0] ?? null, hi: r?.[1] ?? null };
+  };
+  return {
+    n: pairs.length,
+    actual: sumA,
+    wmape: ratio(pairs.map((p) => Math.abs(p.actual - p.final))),
+    statWmape: ratio(pairs.map((p) => Math.abs(p.actual - p.stat))),
+    bias: ratio(pairs.map((p) => p.final - p.actual)),
+    fva: ratio(pairs.map((p) => Math.abs(p.actual - p.stat) - Math.abs(p.actual - p.final))),
+  };
 }
 interface RecoveryLike {
   status: string;
