@@ -4,6 +4,12 @@ The two Claude sessions that work on this repo share no memory. This file is how
 
 **Every session: read this file first, update it last, in the same push as the work.**
 
+**Do not edit the sections below in a pull request to add a note** (#829): a contract note or a session log line goes
+in a file of its own, `docs/status.d/<issue>-<slug>.md`, with front matter `section: must-know` or
+`section: session-log` (format in `docs/status.d/README.md`). The artifact session folds them in with
+`pnpm changes:collect` in the docs commit that records a published version. Changelog entries likewise go in
+`docs/changes/<issue>-<slug>.md`.
+
 - **Artifact session** – Claude in the browser (claude.ai). Builds browser-only slices and publishes the artifact.
 - **Code session** – Claude Code in VS Code. Builds everything that needs a server, a secret or a real external system.
 
@@ -637,7 +643,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 
 ## Session log
 
-Newest first, a few lines each: what was done, what was left, what to do next.
+Newest first, a few lines each: what was done, what was left, what to do next. New lines arrive from
+`docs/status.d/` (`section: session-log`).
 
 - **2026-12-22 · artifact session** – #799 flaky browser tests: found the same two causes as #810/#813 (rate card draft reset on re-projection; test server `close()` hanging on the open page's connections), and also fixed the same hang in the CSP walk's server (`csp.spec`, which failed on the last 4 Security runs). Each reproduced locally (a 15 s pause before publish; one CPU core on Node 24) and passed repeated runs after the fix.
 - **2026-12-22 · artifact session (builder)** – #716 plan in money against budget and #779 its tour step: kernel `planmoney.ts`, screen, metrics definitions, IBP stage live, lesson on the IBP track, unit test `planmoneytest`, browser spec `planmoney.spec.ts`, processes spec extended to the third IBP lesson. Left: working capital in transit (needs goods value on shipments), and pricing #715's saved scenarios once it merges.
