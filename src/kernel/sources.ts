@@ -1,6 +1,7 @@
 // Data-source seams. Everything the OS knows arrives through one of these. Today most are simulated or
 // manual; moving to production means replacing the provider behind a seam, not touching the apps on top.
 // Rule for new code: apps and engines read from `sources`, never from the simulator directly.
+import type { Workspace } from './work';
 import type { ShipmentState } from './types';
 import { buildPanel, resetPanel } from './panel';
 import { LIVE_WORLD, type World } from './world';
@@ -106,6 +107,13 @@ export const sources: {
   practiceEdi: { sample: typeof practiceEdiSample; read: typeof readPracticeEdi };
   /** Sandbox-only Tally XML practice interchange: no transport or credentials. */
   tally: { read: typeof readTallyXml; write: typeof writeTallyXml };
+  /** Recorded VDA 5050 robot messages replayed in the sandbox's 3D warehouse (#281): a file, or the sample. No broker is
+   *  connected (live: false); loaded on demand so the first screen does not carry it. Throws outside the sandbox */
+  practiceRobots: {
+    live: false;
+    read: (ws: Workspace, name: string, text: string) => Promise<import('./robotreplay').Recording>;
+    sample: (ws: Workspace) => Promise<import('./robotreplay').Recording>;
+  };
   /** the simulator's hidden world: an answer key for scoring the radar and the twin. Null in production. */
   truth: World | null;
   /** customs duty and tax rates by HS code (#103). The built-in table holds sample rates; live shipments get no duty estimate from it */
@@ -131,6 +139,14 @@ export const sources: {
   practiceRoadTracking: { enabled: false, samples: roadTrackingSamples, read: readPracticeRoadTracking },
   practiceEdi: { sample: practiceEdiSample, read: readPracticeEdi },
   tally: { read: readTallyXml, write: writeTallyXml },
+  practiceRobots: {
+    live: false,
+    read: async (ws, name, text) => (await import('./robotreplay')).readRecording(ws, name, text),
+    sample: async (ws) => {
+      const m = await import('./robotreplay');
+      return m.readRecording(ws, m.SAMPLE_RECORDING_NAME, m.sampleRecordingText(), { sample: true });
+    },
+  },
   truth: LIVE_WORLD,
   duty: sampleDutyTable,
   tariff: logTariff,

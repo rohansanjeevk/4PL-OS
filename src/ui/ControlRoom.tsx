@@ -19,6 +19,7 @@ import { GlobeScene, type Head, type Pillar, type Ring, type Tone } from './glob
 import { useUi } from './Shell';
 import { useProcessFacts } from './useProcessFacts';
 import { preferredDrawer, reducedMotion, tokenRgba } from './viz/particles';
+import { drawLand } from './viz/coast';
 import { Btn, cx, useDialog } from './bits';
 import { openStageWith } from './openStage';
 import { sevDot } from './RadarBits';
@@ -117,7 +118,7 @@ export function ControlRoom({ onClose }: { onClose: () => void }) {
     if (sc.current.static) sc.current.renderOnce();
   }, [mode, heads, pillars, rings, k.now]);
 
-  // the flat map: the same dots on an equirectangular grid, in the design tokens
+  // the flat map: the same dots over the coastlines on an equirectangular grid, in the design tokens
   useEffect(() => {
     const c = flat.current;
     if (mode !== '2d' || !c) return;
@@ -144,6 +145,16 @@ export function ControlRoom({ onClose }: { onClose: () => void }) {
       const ox = (r.width - (lon1 - lon0) * k) / 2,
         oy = (r.height - (lat1 - lat0) * k) / 2;
       const xy = (lat: number, lon: number) => [ox + (lon - lon0) * k, oy + (lat1 - lat) * k] as const;
+      // the land, kept inside the part of the canvas the map covers
+      g.save();
+      g.beginPath();
+      g.rect(ox, oy, r.width - 2 * ox, r.height - 2 * oy);
+      g.clip();
+      g.fillStyle = css('--raise');
+      g.strokeStyle = css('--faint', 0.6);
+      g.lineWidth = 0.8;
+      drawLand(g, (lon, lat) => xy(lat, lon));
+      g.restore();
       g.strokeStyle = css('--line');
       g.lineWidth = 1;
       for (let lon = Math.ceil(lon0 / 10) * 10; lon <= lon1; lon += 10) {

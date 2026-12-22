@@ -7,7 +7,7 @@ import { browserCache, clearDocCache, clientMemberships, memberships, signUpLink
 import { setSampleProvider } from '@/kernel/ai';
 import { claudeProxy } from '@/kernel/providers/claude-proxy';
 import { Btn, Waiting } from './bits';
-import { ClientPortal } from './ClientPortal';
+import { ClientPortal, Loading } from './screens';
 
 type State =
   | { s: 'checking' }
@@ -86,14 +86,16 @@ export function SignInGate({ children }: { children: (backend?: Backend) => Reac
   if (state.s === 'ready') return <>{children(state.backend)}</>;
   if (state.s === 'portal')
     return (
-      <ClientPortal
-        sb={sb}
-        members={state.members}
-        email={state.email}
-        onSignOut={() => {
-          void sb.auth.signOut().then(() => location.reload());
-        }}
-      />
+      <Loading>
+        <ClientPortal
+          sb={sb}
+          members={state.members}
+          email={state.email}
+          onSignOut={() => {
+            void sb.auth.signOut().then(() => location.reload());
+          }}
+        />
+      </Loading>
     );
   return (
     <div className="flex min-h-screen items-center justify-center bg-bg p-6 text-ink">

@@ -76,6 +76,9 @@ export const SecurityPrivacy = on(() => import('./SecurityPrivacy'), 'SecurityPr
 export const Inbox = on(() => import('./Inbox'), 'Inbox');
 // A path's home (#729): what needs the person now for their job, the path's apps, tracks and processes
 export const PathHome = on(() => import('./PathHome'), 'PathHome');
+// What a client user sees after signing in (#12); the team never opens it
+export const ClientPortal = on(() => import('./ClientPortal'), 'ClientPortal');
+
 /**
  * A screen's file that did not arrive (#452). The standalone site is redeployed often; a page opened before a
  * deploy asks for files whose names have since changed, and the host answers with the app's page instead of a
