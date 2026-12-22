@@ -9,7 +9,7 @@ const ROUTES = ['tower', 'home', 'mywork', 'globe', 'radar', 'twin', 'ops', 'shi
 const TABS: Record<string, string[]> = {
   orders: ['Stock by site', 'Compare landed cost'],
   audit: ['Accruals', 'Demurrage and detention'],
-  analytics: ['Freight budget', 'Peers', 'Emissions'],
+  analytics: ['Freight budget', 'Peers', 'Emissions', 'ML bench'],
   clients: ['Quarterly review'],
   evolution: ['Versions', 'Test data', 'Strategy'],
 };

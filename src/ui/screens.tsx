@@ -61,6 +61,8 @@ export const DemandPlanning = on(() => import('./DemandPlanning'), 'DemandPlanni
 export const SupplyPlanning = on(() => import('./SupplyPlanning'), 'SupplyPlanning');
 // Analytics → Plan in money (#716): the plan's revenue, cost and margin against the freight budget, internal only
 export const PlanMoney = on(() => import('./PlanMoney'), 'PlanMoney');
+// Analytics → ML bench (#935): guided predictions a person trains on the team's own history
+export const MlBench = on(() => import('./MlBench'), 'MlBench');
 // Freight audit → Recoveries (#566): the recovery ledger, chases, the gainshare statement and the value view
 export const Recoveries = on(() => import('./Recoveries'), 'Recoveries');
 
