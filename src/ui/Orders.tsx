@@ -15,6 +15,8 @@ import { AllocationsView } from './Allocations';
 import { LoadingView } from './Loading';
 import { SharedLoadsView } from './SharedLoads';
 import { TripsView } from './Trips';
+import { BidCompare } from './BidCompare';
+import { judge, rowsFromLeg, type Limits } from '@/kernel/bidcompare';
 import { Marketplace } from './Marketplace';
 // Re-planning (#696) loads when its tab is opened
 const ReplanView = lazy(async () => ({ default: (await import('./Replan')).ReplanView }));
@@ -828,6 +830,16 @@ function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load
   const leg = load.legs.find((l) => l.seq === legSeq)!;
   const ranked = useMemo(() => rankLeg(load, legSeq, load.weightKg, load.volumeCbm, k.cards, weights, carbonPrice), [load, legSeq, k.cards, weights, carbonPrice]);
   const minCo2 = Math.min(...ranked.map((r) => r.co2Kg));
+  // the comparison chart (#1078): open on the first leg that still needs a carrier, a button on the others
+  const [compare, setCompare] = useState(() => !disabled && load.legs.find((l) => !l.accepted && !l.live)?.seq === legSeq);
+  const [limits, setLimits] = useState<Limits>({});
+  const compareRows = useMemo(() => rowsFromLeg(ranked, k.cards), [ranked, k.cards]);
+  const out = new Set(compareRows.filter((r) => judge(r, limits).out.length).map((r) => r.id));
+  const openCarrier = (id: string) => {
+    const tr = document.getElementById(`carrier-row-${load.id}-${legSeq}-${id}`);
+    tr?.scrollIntoView({ block: 'center' });
+    (tr?.querySelector<HTMLElement>('button') ?? tr)?.focus({ preventScroll: true });
+  };
   const byParty = new Map(leg.tenders.map((t) => [t.partyId, t]));
   const [replyFor, setReplyFor] = useState<TenderState | null>(null);
   const [mailFor, setMailFor] = useState<TenderState | null>(null);
@@ -852,7 +864,13 @@ function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load
           <span className="rounded-[3px] bg-sel px-1.5 text-[11.5px] text-muted">Not covered</span>
         )}
         <span className="text-[11.5px] text-faint">reply window {TENDER_WINDOW_H[leg.mode]}h</span>
+        {ranked.length > 1 && (
+          <span className="ml-auto">
+            <Btn onClick={() => (setCompare(!compare), setLimits({}))}>{compare ? 'Hide the comparison' : 'Compare carriers'}</Btn>
+          </span>
+        )}
       </div>
+      {compare && ranked.length > 1 && <BidCompare label={`Compare the carriers for leg ${leg.seq}`} rows={compareRows} limits={limits} setLimits={setLimits} onOpen={openCarrier} priceOf="for this leg" note={compareRows.some((r) => r.onTime) && 'The table’s on-time figure pulls a short record towards an average, so it can differ from the plain count here.'} />}
       <table className="mt-2 w-full text-[12.5px]">
         <thead>
           <tr className="text-left text-[11px] text-muted">
@@ -872,7 +890,7 @@ function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load
           {ranked.map((r: Ranked) => {
             const t = byParty.get(r.partyId);
             return (
-              <tr key={r.partyId} className={cx('border-t border-line2 align-top', t?.status === 'accepted' && 'bg-okbg')}>
+              <tr key={r.partyId} id={`carrier-row-${load.id}-${legSeq}-${r.partyId}`} tabIndex={-1} className={cx('border-t border-line2 align-top', out.has(r.partyId) && 'text-faint', t?.status === 'accepted' && 'bg-okbg')}>
                 <td className="tnum py-1 pr-2 text-muted">{r.rank}</td>
                 <td className="py-1 pr-2">
                   {PARTY[r.partyId]?.name}
