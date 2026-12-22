@@ -1,5 +1,6 @@
 // Academy lessons for the features merged since 20 December (#699): on an empty sandbox a learner completes every new
 // lesson by doing the real thing on its practice case; each checked step ticks only after it.
+import { TRACKS } from '../../src/kernel/lessons';
 import { test, expect, type App } from './fixtures';
 
 const nav = (app: App, label: string) => app.page.locator(`nav[aria-label="Apps"] button[title^="${label}"]`).click();
@@ -129,7 +130,7 @@ test('money: findings, tax abroad, the tariff, CBAM, the carrier review and a te
   await answer(app, 'What is the volume in the draft based on', 'Completed legs in the last twelve full months, not a forecast');
   await finish(app, 'Draft a tender from your own history');
 
-  await expect(main(app).getByRole('article', { name: 'Track: Money' })).toContainText('6 of 14');
+  await expect(main(app).getByRole('article', { name: 'Track: Money' })).toContainText(`6 of ${TRACKS.find((t) => t.id === 'money')!.lessons.length}`);
   expect(app.errors).toEqual([]);
 });
 
