@@ -140,7 +140,7 @@ export function NetDesign() {
             {res.evaluated} layouts tried.
           </p>
           <div className="flex flex-wrap items-center gap-3" aria-label="Exact optimum">
-            <Btn disabled={solving} onClick={prove}>
+            <Btn busy={!!solving} disabled={solving} onClick={prove}>
               {solving ? 'Solving…' : 'Prove the cheapest layout'}
             </Btn>
             <span className="text-[11.5px] text-muted">

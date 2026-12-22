@@ -14,7 +14,7 @@ import { sha256 } from '@/kernel/chain';
 import { DOC_LABEL, FIELD_LABEL, mismatches, readDocByRules, sampleDoc, type Doc, type DocKind, type FieldKey, type Mismatch } from '@/kernel/docs';
 import { hsReviewProblem, type HsReviewReason } from '@/kernel/docEvidence';
 import type { ShipmentState } from '@/kernel/types';
-import { Btn, Chevron, cx } from './bits';
+import { Btn, Chevron, cx, Waiting } from './bits';
 import { day } from './format';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -342,7 +342,7 @@ function Attach({ s, onDone }: { s: ShipmentState; onDone: () => void }) {
           Read with rules and attach
         </Btn>
         <Btn onClick={onDone}>Cancel</Btn>
-        {busy && <span className="text-[12px] text-ai">{busy}</span>}
+        {busy && <Waiting inline tone="ai" className="text-[12px]">{busy}</Waiting>}
       </div>
       {note && <p className="text-[12px] text-amber">{note}</p>}
       {k.canSimulate && <p className="text-[11.5px] text-muted">The sample document is built from this shipment with one difference planted in it.</p>}

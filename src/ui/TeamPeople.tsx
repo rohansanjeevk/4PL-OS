@@ -9,7 +9,7 @@ import { CLIENTS, CLIENT } from '@/kernel/ref';
 import type { Role } from '@/kernel/roles';
 import { inviteErrors, leavesNoAdmin, ROLE_WORDS, teamChanges, type TeamPeople as People } from '@/kernel/team';
 import { planRefusal, planUsage, projectPlan } from '@/kernel/plans';
-import { Btn, cx } from './bits';
+import { Btn, cx, Waiting } from './bits';
 import { abs } from './format';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -86,7 +86,7 @@ function Invite({ onInvite }: { onInvite: (x: { email: string; role?: Role; clie
           </select>
         </label>
       )}
-      <Btn kind="solid" type="submit" disabled={busy}>
+      <Btn busy={!!busy} kind="solid" type="submit" disabled={busy}>
         {busy ? 'Inviting…' : 'Invite'}
       </Btn>
       {errs.length > 0 && (
@@ -167,7 +167,7 @@ export function TeamPeople() {
         </p>
       )}
       {!people ? (
-        !err && <p className="mt-2 text-[12px] text-muted">Loading the team…</p>
+        !err && <Waiting className="mt-2 text-[12px]">Loading the team…</Waiting>
       ) : (
         <>
           <table aria-label="Team members" className="mt-3 w-full max-w-[860px] text-[12.5px]">

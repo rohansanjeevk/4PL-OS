@@ -6,7 +6,7 @@ import type { ModuleDef } from '@/kernel/evolve';
 import { getSample } from '@/kernel/ai';
 import { moved, questionView, type Board as BoardT, type Pin } from '@/kernel/boards';
 import { ViewRender } from './Evolution';
-import { Btn, cx, Empty, PageHead } from './bits';
+import { Btn, cx, Empty, PageHead, Waiting } from './bits';
 
 /** Personal board: ask for a chart in plain words, pin it, arrange it, share it read-only. */
 export function BoardView() {
@@ -156,7 +156,7 @@ function PinCard({ p, own, first, last, order }: { p: Pin; own: boolean; first: 
           </span>
         )}
       </div>
-      {p.source.kind === 'query' ? <QueryPin refId={p.source.ref} title={p.title} /> : err ? <div className="text-[12.5px] text-red">{err}</div> : shown ? <ViewRender spec={shown} /> : <div className="text-muted">Running…</div>}
+      {p.source.kind === 'query' ? <QueryPin refId={p.source.ref} title={p.title} /> : err ? <div className="text-[12.5px] text-red">{err}</div> : shown ? <ViewRender spec={shown} /> : <Waiting>Running…</Waiting>}
     </div>
   );
 }

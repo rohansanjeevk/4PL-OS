@@ -44,7 +44,7 @@ export function Precedents({ x, s }: { x: ExceptionState; s: ShipmentState }) {
           </p>
           {k.canSimulate && (
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <Btn
+              <Btn busy={!!busy}
                 kind="line"
                 disabled={busy || !k.canWrite}
                 onClick={async () => {
