@@ -25,6 +25,11 @@ for (const [name, v] of Object.entries(colours))
   }
 ok('secondary text reads --muted as it is', colours.muted === 'var(--muted)', String(colours.muted));
 
+// An opacity on a token (`bg-ink/70`) has to produce a colour: a bare var() made Tailwind drop the class, so bars were blank
+const ink = colours.ink as unknown as (o: { opacityValue?: string }) => string;
+ok('a token with an opacity is mixed with transparent', ink({ opacityValue: '0.7' }) === 'color-mix(in srgb, var(--ink) 70%, transparent)', ink({ opacityValue: '0.7' }));
+ok('a token without one stays as it is', ink({}) === 'var(--ink)' && ink({ opacityValue: 'var(--tw-bg-opacity)' }) === 'var(--ink)');
+
 // Text reads on every surface, light and dark: 4.5:1 or better (#826)
 const pair = (name: string) => /light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\)/i.exec(token(name) ?? '')?.slice(1) ?? [];
 const luminance = (hex: string) => {
