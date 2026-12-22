@@ -35,6 +35,20 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #1165 (artifact session): the app's entry imports `ui/SignInGate.tsx`, which loads `ui/SignIn.tsx`, `providers/supabase.ts`
+  and the Supabase client only when the build carries a Supabase config. Code the first screen loads must not import
+  `providers/supabase.ts` (types are fine): use `supabaseConfig()` from the new `providers/backendconfig.ts` to ask
+  whether there is a backend. `tests/logic/firstscreentest.ts` checks this. No event, seam or `KernelApi` change.
+- #1164 (artifact session): a form about an exception, shipment or claim keeps its text with `useDraft(k, target, field)`
+  from `src/ui/drafts.ts` (in memory, by workspace, person and record), not `useState`, so it cannot be saved on another
+  record. `useStay` and `useGone` keep a record on screen while there is text about it; `useHold` does so while a dialog
+  is open. No event, seam or `KernelApi` change.
+- #1150 (artifact session): `carbon.ts` splits every emission once (`legParts`); `emissions()` and `shipmentCo2()` return
+  `estimatedKg` and `measuredKg` in place of `kg`, and `clientReport` rows carry `estimated` and `measured` beside `total`
+  (for intensity, pathway shares and BRSR only). `Row.co2Kg` is now the estimated part, with `co2MeasuredKg` beside it;
+  new measure `co2Measured`. The feed gains `measured_co2e_kg` and the workbench `co2_measured_kg`. Custody legs and
+  battery passport holders on a sourced factor gain `co2eMeasuredKg`; others are unchanged. Factors do not apply to shared storage yet, so the deployed
+  functions give the same tonnes until they are next bundled. `LaneMap` takes an optional `selection`.
 - #1034 (artifact session): new event `EUA_PRICE_SET` (`kernel/eucarbon.ts`, admin-only, in `ADMIN_ONLY_AWAITING_DB`;
   the database rule is #1104 for the code session). New charge codes `ETS` and `FUELEU`, a new extra-charge unit
   `container` on rate cards, a recovery type `eu-carbon`, and `KernelApi.addPracticeCarbon`. EU rules are dated rows in
@@ -716,6 +730,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797971729-1a25` | `fc791e1e` | 2026-12-23 | Measured and estimated emissions apart everywhere, and a matrix cell selects its lanes (#1150); typed text stays with the record it was started on (#1164); a lighter first screen, 1,513 KB (#1165); everything merged since `1797969192-9878`. 213 files. |
 | `1797969192-9878` | `d6788b54` | 2026-12-23 | App frame with welcome screen, search with a preview and motion (#1073), charts that show the spread (#1077), EU carbon surcharge audit (#1034), practice delivery day and supplier loss (#1153), maps that follow the theme (#1161), light warehouse for 3PL operators (#516), early payment for carriers with a simulated lender (#515), animated loading (#469); everything merged since `1797966293-6e76`. 211 files. |
 | `1797966293-6e76` | `59d3c02f` | 2026-12-23 | The Tower's arrivals river (#1074), exceptions triage field and recovery paths (#1080), money flow (#1076), tender comparison and trucks on one clock (#1078), emissions flows and origin to destination matrix (#1079), battery passport preparation file (#1037); everything merged since `1797964538-cc65`. 204 files. |
 | `1797964538-cc65` | `69f0fd01` | 2026-12-23 | Shipment journey (#1075), electronic trade documents (#1035), ML bench rates and carrier outlook (#941), motion and counting figures (#1073, first part), suppliers in the risk cascade and control room coastlines (#1033), phone fixes (#1025), client forecast in the portal (#1043), robot message replay (#281), a lighter first screen with a budget (#1044); everything merged since `1797958786-02eb`. 198 files. |
@@ -810,6 +825,8 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next. New lines arrive from
 `docs/status.d/` (`section: session-log`).
 
+- **2026-12-23 · artifact session** – #1164 typed text stays with its exception, shipment or claim. Not published. Left:
+  the drawer's document, piece, count, damage and insurance forms are cleared, not kept, when another shipment is opened.
 - **2026-12-23 · artifact session** – #1160: `notes.spec.ts` pins one exception by its reference. A browser test that
   works on an exception should not use "the first" or "the selected" one: it leaves the list when it clears.
 - **2026-12-22 · cloud builder (Claude Duet)** – Six issues from the owner, in order. #1044: closed my #1070 in favour

@@ -2,6 +2,38 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## The first screen downloads about 290 KB less (#1165)
+
+Published artifact version: `1797971729-1a25`. The first screen was at its 1,800 KB budget. It is now 1,513 KB, measured on the same version of `main`. The largest part
+it did not need was the Supabase client with the sign-in page and storage provider that use it: every visitor
+downloaded them, including in the Claude artifact, which never uses them. They now load only in a standalone build that
+carries a Supabase config, behind the same "Checking your sign-in…" card. The Tower's own later files count too: with 100 simulated
+shipments, everything it downloads went from 1,964 KB to 1,689 KB. The budget is unchanged. A unit test keeps the
+Supabase client out of the first screen.
+
+## What you type about an exception, shipment or claim stays with it (#1164)
+
+Text typed about one exception could be saved on another: the side panel in Exceptions kept a half-typed note, comment
+or resolution when the selection changed, and the selection also moves by itself when an exception leaves the list. The
+shipment drawer did the same with notes, references and recorded times.
+
+Now what is typed belongs to the record it was started on, and saves there or not at all. If an exception clears or
+leaves the list while someone is writing about it, it stays on screen, says so and keeps the text. Picking another
+leaves the text behind, and it is there on coming back. A resolution note, or a claim's settlement note, that can no
+longer be saved can be moved to a team note. Unsaved text is held in memory while the page is open, never in browser
+storage. In Exceptions, the j, k, e, m and r keys no longer act on the list behind an open dialog.
+
+## Measured and estimated emissions stand apart everywhere, and a matrix cell shows its lanes (#1150)
+
+Once a carrier figure or an entered GLEC default covers a leg, the Emissions headline, tiles and breakdowns, the client
+emissions report, the report pack, the weekly client email, the quarterly review, the client view and portal, the
+shipment's carbon line, item custody, Explore, the SQL workbench and the analytics feed give estimated and measured
+tonnes apart and never add them. "Measured emissions" is a new measure beside "Estimated emissions". Intensity stays one
+rate for the whole chain. The BRSR pack keeps one total, because SEBI's format asks for "Total Scope 3 emissions", with
+both parts beside it. With no carrier figure entered, the tonnes read as before.
+
+Network → Lanes map: picking a cell in Origin to destination selects its lanes on the map, framed and highlighted.
+
 ## EU carbon surcharges on ocean freight: estimate, audit and recover (#1034)
 
 Freight audit has an **EU carbon** tab. It lists every EU ETS and FuelEU Maritime line on a carrier invoice and checks it
