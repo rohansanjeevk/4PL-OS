@@ -146,7 +146,7 @@ export function Passport({ shipment, lines, index, onIndex }: { shipment: Shipme
           <Btn kind="line" disabled={busy} onClick={() => void prepare(index)}>{busy ? 'Preparing…' : 'Prepare passport file'}</Btn>
           {shown && (
             <>
-              <select className="max-w-full rounded-control border border-line bg-raise text-[16px] sm:text-body" aria-label="Battery category" value={category} onChange={(e) => setCategory(e.target.value as BatteryCategory)}>
+              <select className="h-8 max-w-full rounded-control border border-line bg-raise px-2 text-[16px] sm:text-body" aria-label="Battery category" value={category} onChange={(e) => setCategory(e.target.value as BatteryCategory)}>
                 {(Object.keys(CATEGORY_LABEL) as BatteryCategory[]).map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
               </select>
               <Btn kind="line" onClick={() => void saveFile(file, JSON.stringify({ file: shown.file, digest: shown.digest }, null, 2), 'application/json').then(setNote)}>Passport JSON</Btn>

@@ -146,7 +146,7 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning }: { on
             return (
               <li key={it.id}>
                 {head && <div className="px-4 pb-1 pt-2 text-[11px] font-medium text-faint">{head}</div>}
-                <button onMouseEnter={() => setI(idx)} onClick={() => go(it)} className={cx('flex w-full items-center gap-3 px-4 py-1.5 text-left', idx === i && 'bg-sel')}>
+                <button onMouseMove={() => setI(idx)} /* not enter: a list appearing under a resting pointer must not change what Enter runs */ onClick={() => go(it)} className={cx('flex w-full items-center gap-3 px-4 py-1.5 text-left', idx === i && 'bg-sel')}>
                   <span className={cx('truncate', it.group === 'Shipments' && 'mono')}>{it.label}</span>
                   {it.hint && <span className="truncate text-[12px] text-muted">{it.hint}</span>}
                   {it.status && (
