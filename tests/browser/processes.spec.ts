@@ -100,6 +100,14 @@ test('processes hub: live status, a stage link, a completed track and its certif
   await detail.getByLabel('New figure').fill('4321');
   await detail.getByLabel('Note').fill('Festival promotion agreed');
   await detail.getByRole('button', { name: 'Save the change' }).click();
+  await expect(step).toContainText('client’s forecast proposal', { timeout: 20_000 });
+  const proposals = page.getByTestId('demand-proposals');
+  await proposals.getByLabel('Proposed figure').fill('5000');
+  await proposals.getByLabel('Client comment').fill('Festival listing confirmed');
+  await proposals.getByRole('button', { name: 'Record the client’s comment' }).click();
+  await expect(proposals.getByRole('table', { name: 'Proposals waiting' })).toContainText('Festival listing confirmed');
+  await proposals.getByRole('button', { name: 'Accept' }).click();
+  await expect(proposals).toContainText('accepted by');
   await expect(step).toContainText('Finalise the plan', { timeout: 20_000 });
   await view.getByRole('button', { name: 'Finalise the plan' }).click();
   await expect(step).toContainText('Value added by changes', { timeout: 30_000 });

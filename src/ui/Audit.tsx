@@ -20,7 +20,7 @@ import { Loading, ProspectAudit, Recoveries } from './screens';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, ModeIcon, Stat } from './bits';
-import { MoreTabs, TabSelect, usePathTabs } from './paths';
+import { TabNav, usePathTabs } from './paths';
 import { CHARGE_LABEL, chargeFromText, conv, marketCards, money, simInvoices, type CardState, type ChargeCode, type Invoice, type InvoiceLine, type InvoiceState, type LineStatus, type RateCard } from '@/kernel/audit';
 import { FX_SAMPLE, fxRate, type Ccy } from '@/kernel/orders';
 import { CLIENT, LOC, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
@@ -77,20 +77,9 @@ export function Audit() {
   // the path in view keeps its tabs in front and the rest behind "More" (#729)
   const split = usePathTabs('audit', tabs.map(([t]) => t), tab, setTab);
   return (
-    <div className="flex h-full flex-col">
-      <div className="border-b border-line bg-panel px-3 py-2 md:hidden">
-        <TabSelect front={split.front} more={split.more} open={tab} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} />
-      </div>
-      <div className="flex flex-wrap items-center gap-1 border-b border-line bg-panel px-3 py-2 max-md:hidden">
-        {tabs.filter(([t]) => split.front.includes(t)).map(([t, l]) => (
-          <button key={t} onClick={() => setTab(t)} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', tab === t ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-            {l}
-          </button>
-        ))}
-        <MoreTabs more={split.more} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} />
-        <span className="ml-auto hidden text-[12px] text-muted md:block">Every invoice line is checked against the contract (tender or rate card) and against our own milestone events.</span>
-      </div>
-      <div className="scroll-y min-h-0 flex-1">
+    <div className="flex h-full flex-col xl:flex-row">
+      <TabNav app="audit" name="Audit views" front={split.front} more={split.more} open={tab} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} note="Every invoice line is checked against the contract (tender or rate card) and against our own milestone events." />
+      <div className="scroll-y min-h-0 min-w-0 flex-1">
         {tab === 'invoices' && (k.rateCards.size ? <Invoices /> : <Setup />)}
         {tab === 'accruals' && <Accruals />}
         {tab === 'cards' && <CardsTab />}
