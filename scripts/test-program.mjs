@@ -3,6 +3,7 @@
 //   node scripts/test-program.mjs              (pnpm test:program)     tests/program/nightly.ts
 //   node scripts/test-program.mjs mining       (pnpm test:mining)      tests/program/mining.ts
 //   node scripts/test-program.mjs aftermerge   (pnpm test:aftermerge)  tests/program/aftermerge.ts
+//   node scripts/test-program.mjs pyjobs input|check …                tests/program/pyjobs.ts (#448)
 // Settings are environment variables; see the top of tests/program/nightly.ts.
 import { build } from 'esbuild';
 import { mkdirSync } from 'node:fs';
@@ -13,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'node_modules', '.cache', 'checks');
 mkdirSync(out, { recursive: true });
-const entry = ['nightly', 'mining', 'aftermerge'].includes(process.argv[2]) ? process.argv[2] : 'nightly';
+const entry = ['nightly', 'mining', 'aftermerge', 'pyjobs'].includes(process.argv[2]) ? process.argv[2] : 'nightly';
 const outfile = join(out, `test-program-${entry}.mjs`);
 await build({
   entryPoints: [join(root, 'tests', 'program', `${entry}.ts`)],
@@ -25,5 +26,5 @@ await build({
   tsconfig: join(root, 'tsconfig.app.json'),
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 });
-const r = spawnSync(process.execPath, [outfile], { stdio: 'inherit', cwd: root });
+const r = spawnSync(process.execPath, [outfile, ...process.argv.slice(3)], { stdio: 'inherit', cwd: root });
 process.exit(r.status ?? 1);

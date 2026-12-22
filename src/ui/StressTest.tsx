@@ -14,7 +14,7 @@ import { LOC } from '@/kernel/ref';
 import { STRESS_LIBRARY, busiestCarrier, replaysFromRadar, replaysFromWorld, runStress, type Group, type StressDef, type StressResult } from '@/kernel/stress';
 import { fmtKg } from '@/kernel/carbon';
 import type { ShipmentState } from '@/kernel/types';
-import { Btn, cx, Intro, PageHead } from './bits';
+import { Btn, cx, Intro, PageHead, rowOpen } from './bits';
 
 const D = 864e5;
 const RUNS = 400;
@@ -132,7 +132,7 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
     const r = results[d.id];
     const old = stale(r, d);
     return (
-      <tr key={d.id} className={cx('cursor-pointer hover:bg-hover', sel === d.id && 'bg-sel', old && 'opacity-60')} onClick={() => setSel(sel === d.id ? null : d.id)} aria-selected={sel === d.id}>
+      <tr key={d.id} className={cx('cursor-pointer hover:bg-hover', sel === d.id && 'bg-sel', old && 'opacity-60')} {...rowOpen(() => setSel(sel === d.id ? null : d.id))} aria-selected={sel === d.id}>
         <td className={cell}>
           <div className="font-medium">{d.name}</div>
           <div className="text-[11.5px] text-muted">{d.shape}</div>

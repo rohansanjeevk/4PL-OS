@@ -228,7 +228,7 @@ function DealForm({ pipeline, families, start, disabled, onSave }: { pipeline: {
     <input className={field} type="month" aria-label="First month" value={month} onChange={(e) => setMonth(e.target.value)} />
     <input className={cx(field, 'w-20')} type="number" aria-label="Ramp-up months" value={ramp} onChange={(e) => setRamp(e.target.value)} />
     <BandInputs label="Shipments a month" v={vol} set={setVol} />
-    <input className={field} placeholder="Source of the volume" value={source} onChange={(e) => setSource(e.target.value)} />
+    <input className={field} aria-label="Source of the volume" placeholder="Source of the volume" value={source} onChange={(e) => setSource(e.target.value)} />
     <Btn kind="line" disabled={disabled} onClick={() => onSave({ clientId, laneFamily: family.trim(), startMonth: month, rampMonths: numIn(ramp), perMonth: toBand(vol), source: source.trim() })}>Record volume</Btn>
   </div>;
 }
@@ -237,7 +237,7 @@ function CapacityForm({ disabled, onSave, onError }: { disabled: boolean; onSave
   const [resource, setResource] = useState<Resource>('site'), [key, setKey] = useState(''), [per, setPer] = useState(''), [source, setSource] = useState('');
   return <div className="flex flex-wrap items-center gap-1">
     <select className={field} aria-label="Resource" value={resource} onChange={(e) => setResource(e.target.value as Resource)}>{RESOURCES.map((r) => <option key={r} value={r}>{RESOURCE_LABEL[r]}</option>)}</select>
-    <input className={field} placeholder={resource === 'docks' ? 'Site (replaces its dock setup)' : 'Site or fleet name'} value={key} onChange={(e) => setKey(e.target.value)} />
+    <input className={field} aria-label={resource === 'docks' ? 'Site' : 'Site or fleet name'} placeholder={resource === 'docks' ? 'Site (replaces its dock setup)' : 'Site or fleet name'} value={key} onChange={(e) => setKey(e.target.value)} />
     <input className={cx(field, 'w-28')} type="number" placeholder="Shipments a month" aria-label="Capacity held" value={per} onChange={(e) => setPer(e.target.value)} />
     <input className={field} placeholder="Source" aria-label="Capacity source" value={source} onChange={(e) => setSource(e.target.value)} />
     <Btn kind="line" disabled={disabled} onClick={() => { const v = per.trim() === '' ? null : Number(per); if (!key.trim() || (v != null && (!Number.isFinite(v) || v < 0)) || (v != null && !source.trim())) { onError('Give the site or fleet, shipments a month and the source (leave the figure empty to remove one).'); return; } onSave(resource, key.trim(), v, source.trim() || 'removed'); }}>Record capacity</Btn>
@@ -248,12 +248,12 @@ function InvestmentForm({ start, disabled, onSave }: { start: string; disabled: 
   const [kind, setKind] = useState<InvestKind>('site'), [label, setLabel] = useState(''), [month, setMonth] = useState(start), [cost, setCost] = useState<[string, string, string]>(['', '', '']), [resource, setResource] = useState<Resource>('site'), [adds, setAdds] = useState<[string, string, string]>(['', '', '']), [assumption, setAssumption] = useState('');
   return <div className="flex flex-wrap items-center gap-1">
     <select className={field} aria-label="Investment kind" value={kind} onChange={(e) => { const v = e.target.value as InvestKind; setKind(v); setResource(v === 'fleet' ? 'fleet' : 'site'); }}>{INVEST_KINDS.map((x) => <option key={x}>{x}</option>)}</select>
-    <input className={field} placeholder="Investment name" value={label} onChange={(e) => setLabel(e.target.value)} />
+    <input className={field} aria-label="Investment name" placeholder="Investment name" value={label} onChange={(e) => setLabel(e.target.value)} />
     <input className={field} type="month" aria-label="In service" value={month} onChange={(e) => setMonth(e.target.value)} />
     <BandInputs label="Cost INR" v={cost} set={setCost} />
     <select className={field} aria-label="Capacity added to" value={resource} onChange={(e) => setResource(e.target.value as Resource)}>{RESOURCES.map((r) => <option key={r} value={r}>{RESOURCE_LABEL[r]}</option>)}</select>
     <BandInputs label="Adds shipments a month" v={adds} set={setAdds} />
-    <input className={field} placeholder="Assumption behind cost and capacity" value={assumption} onChange={(e) => setAssumption(e.target.value)} />
+    <input className={field} aria-label="Assumption behind cost and capacity" placeholder="Assumption behind cost and capacity" value={assumption} onChange={(e) => setAssumption(e.target.value)} />
     <Btn kind="line" disabled={disabled} onClick={() => onSave({ id: uid(), kind, label: label.trim(), inService: month, costInr: toBand(cost), adds: { resource, perMonth: toBand(adds) }, assumption: assumption.trim() })}>Record investment</Btn>
   </div>;
 }
@@ -271,7 +271,7 @@ function AssumptionsForm({ a, disabled, onSave }: { a: LongAssumptions; disabled
 function VersionForm({ me, disabled, onSave }: { me: string; disabled: boolean; onSave: (label: string, approver: string) => void }) {
   const [label, setLabel] = useState(''), [approver, setApprover] = useState(me);
   return <div className="flex flex-wrap items-center gap-1">
-    <input className={field} placeholder="Version name" value={label} onChange={(e) => setLabel(e.target.value)} />
+    <input className={field} aria-label="Version name" placeholder="Version name" value={label} onChange={(e) => setLabel(e.target.value)} />
     <input className={field} aria-label="Approver ID" value={approver} onChange={(e) => setApprover(e.target.value)} />
     <Btn kind="solid" disabled={disabled || !label.trim()} onClick={() => onSave(label.trim(), approver.trim())}>Save version</Btn>
   </div>;

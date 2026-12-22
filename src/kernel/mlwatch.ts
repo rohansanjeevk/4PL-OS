@@ -3,7 +3,7 @@
 //
 //   whose          the person's own, like saved views: the event's actor owns it
 //   way used       whatever today's past check supports. For late shipments the model only when change() calls it
-//                  better, otherwise the delay already showing; volume and invoices as their own screens choose
+//                  better, otherwise the delay already showing; volume, invoices and rates as their own screens choose
 //   worth keeping  only when the way used puts more late shipments, or invoices with something found, at the top than
 //                  their share of all. A forecast always has the plain average to fall back on
 //   what is new    today's answer against the one last marked as seen
@@ -11,13 +11,15 @@ import type { MlEngine } from './mlengine';
 import type { FamilyId } from './eventfamily';
 import type { InvoiceState } from './audit';
 import type { ShipmentState } from './types';
+import { judgeRate, rateJob, rateSeries, RATE_WAY, type RateCheck, type RateSeries } from './mlrate';
+import type { PricePoint } from './ownindex';
 import { WEEK } from './allocation';
 import { buildInvoices, judgeInvoices, standouts, type InvoiceCheck, type Standout } from './mlinvoice';
 import { bandOf, buildRisk, judgeRisk, riskJob, type RiskArgs, type RiskCheck, type RiskTable } from './mlrisk';
 import { judgeVolume, METHOD_TEXT, volumeSeries, type VolumeCheck, type VolumeKind, type VolumeSeries } from './mlvolume';
 import type { RiskFit } from './work/mlforest';
 
-export type WatchRecipe = { q: 'risk'; lead: number; client?: string; mode?: string } | { q: 'volume'; kind: VolumeKind; of: string } | { q: 'invoice' };
+export type WatchRecipe = { q: 'risk'; lead: number; client?: string; mode?: string } | { q: 'volume'; kind: VolumeKind; of: string } | { q: 'invoice' } | { q: 'rate'; of: string };
 export interface WeekSeen {
   from: number; // the Monday
   mid: number;
@@ -49,7 +51,7 @@ export interface Watch {
   /** when it was last marked as seen, or kept */
   at: number;
 }
-export const watchKey = (r: WatchRecipe): string => (r.q === 'risk' ? `risk|${r.lead}|${r.client ?? ''}|${r.mode ?? ''}` : r.q === 'volume' ? `volume|${r.kind}|${r.of}` : 'invoice');
+export const watchKey = (r: WatchRecipe): string => (r.q === 'risk' ? `risk|${r.lead}|${r.client ?? ''}|${r.mode ?? ''}` : r.q === 'volume' ? `volume|${r.kind}|${r.of}` : r.q === 'rate' ? `rate|${r.of}` : 'invoice');
 
 /** A person's watches, oldest first. Keeping the same question again replaces what was seen, not its place. */
 export function projectWatches(events: { type: string; recordedAt: number; actor: string }[], owner: string): Watch[] {
@@ -89,6 +91,10 @@ export function volumeRun(s: VolumeSeries, c: VolumeCheck): WatchRun {
   const weeks = c.used.ahead.map((w, i) => ({ from: s.thisWeek + (i + 1) * WEEK, mid: w.mid, lo: w.lo, hi: w.hi }));
   return { way: METHOD_TEXT[c.used.method].plain, model: c.used.method === 'ets', worth: true, score: { value: c.used.miss.value!, n: c.made }, seen: { weeks }, flagged: [] };
 }
+export function rateRun(s: RateSeries, c: RateCheck): WatchRun {
+  const weeks = c.ahead.map((w, i) => ({ from: s.thisWeek + (i + 1) * WEEK, ...w }));
+  return { way: RATE_WAY[c.used.way].plain, model: c.used.way === 'ets', worth: true, score: { value: c.used.miss.value!, n: c.made }, seen: { weeks }, flagged: [] };
+}
 export function invoiceRun(list: Standout[], c: InvoiceCheck): WatchRun {
   const s = c[c.used];
   const flagged = list.map(({ row }) => ({ id: row.id, label: row.number }));
@@ -98,6 +104,8 @@ export function invoiceRun(list: Standout[], c: InvoiceCheck): WatchRun {
 export interface WatchData {
   ships: Map<string, ShipmentState>;
   invoices: InvoiceState[];
+  /** every price on the team's lanes (ownindex.ts); called only for a rate */
+  prices?: () => PricePoint[];
   now: number;
   required: RiskArgs['required'];
   project: RiskArgs['project'];
@@ -114,6 +122,11 @@ export async function runWatch(r: WatchRecipe, d: WatchData, engine: MlEngine, s
     const s = volumeSeries(d.ships.values(), r.kind, d.now).find((x) => x.key === r.of);
     if (!s || s.short) return { short: s?.short ?? 'No shipments to count any more.' };
     return { run: volumeRun(s, judgeVolume(await engine.volume(s.y))) };
+  }
+  if (r.q === 'rate') {
+    const s = rateSeries(d.prices?.() ?? [], d.now).find((x) => x.key === r.of);
+    if (!s || s.short) return { short: s?.short ?? 'No prices on this lane any more.' };
+    return { run: rateRun(s, judgeRate(s, (await engine.series([rateJob(s)]))[0])) };
   }
   const t = buildInvoices(d.invoices, d.ships);
   if (t.short) return { short: t.short };

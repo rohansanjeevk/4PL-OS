@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ExceptionState, Mode, Severity, ShipmentStatus } from '@/kernel/types';
+import { countStep } from './count';
 import { dur } from './format';
 import { slaDue } from '@/kernel/rules';
 
@@ -125,11 +126,54 @@ export function Btn({
       title={title}
       disabled={disabled}
       onClick={onClick}
-      className={cx('inline-flex min-h-7 items-center gap-1.5 rounded-control px-2.5 py-[3px] text-left text-body font-medium disabled:cursor-not-allowed disabled:opacity-40', k, className)}
+      className={cx('inline-flex min-h-7 items-center gap-1.5 rounded-control px-2.5 py-[3px] text-left text-body font-medium active:enabled:scale-[.98] disabled:cursor-not-allowed disabled:opacity-40', k, className)}
     >
       {children}
     </button>
   );
+}
+
+/** True when the person has asked their system for less motion. */
+export const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** A figure that counts from its old value to its new one when the data changes. The first showing never counts, and
+ *  text that is not one plain figure (a date, a range, "2h 10m") changes at once: see countStep. */
+export function Figure({ value }: { value: React.ReactNode }) {
+  const target = typeof value === 'number' || typeof value === 'string' ? String(value) : null;
+  const [mid, setMid] = useState<string | null>(null);
+  const seen = useRef(target); // what is on screen now, so a change part-way carries on from there
+  useLayoutEffect(() => {
+    const from = seen.current;
+    const step = from != null && target != null && from !== target && !document.hidden && !still() ? countStep(from, target) : null;
+    seen.current = target;
+    if (!step) return setMid(null);
+    const show = (text: string) => {
+      seen.current = text;
+      setMid(text);
+    };
+    const end = () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(late);
+      seen.current = target;
+      setMid(null);
+    };
+    const t0 = performance.now();
+    const frame = (t: number) => {
+      const p = Math.max(0, t - t0) / 320; // --t-slow
+      if (p >= 1) return end();
+      show(step(1 - (1 - p) ** 3));
+      raf = requestAnimationFrame(frame);
+    };
+    show(step(0));
+    let raf = requestAnimationFrame(frame);
+    // a tab put in the background gets no frames: the true figure still lands
+    const late = window.setTimeout(end, 500);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(late);
+    };
+  }, [target]);
+  return <>{target == null ? value : (mid ?? target)}</>;
 }
 
 export function Stat({ label, value, sub, tone }: { label: React.ReactNode; value: React.ReactNode; sub?: React.ReactNode; tone?: 'red' | 'amber' | 'ok' }) {
@@ -137,7 +181,7 @@ export function Stat({ label, value, sub, tone }: { label: React.ReactNode; valu
   return (
     <div className="border-r border-line py-3.5 pl-5 pr-3 last:border-r-0 sm:pr-5">
       <div className="text-small text-muted">{label}</div>
-      <div className={cx('tnum mt-1 text-page font-semibold tracking-tight sm:text-figure', c)}>{value}</div>
+      <div className={cx('tnum mt-1 text-page font-semibold tracking-tight sm:text-figure', c)}><Figure value={value} /></div>
       {sub && <div className="mt-0.5 text-small text-muted">{sub}</div>}
     </div>
   );
@@ -193,6 +237,18 @@ export function Chevron({ open, className }: { open?: boolean; className?: strin
   );
 }
 
+/** Spread on a table row that opens something: a click opens it, and so do Enter and Space once the row has focus. */
+export const rowOpen = (open: () => void) => ({
+  onClick: () => open(),
+  tabIndex: 0,
+  onKeyDown: (e: React.KeyboardEvent) => {
+    // a key pressed on a button or a field inside the row belongs to that control
+    if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    open();
+  },
+});
+
 export function Empty({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
     <div className="flex h-full min-h-[240px] flex-col items-center justify-center px-6 py-10 text-center">
@@ -201,7 +257,7 @@ export function Empty({ title, children }: { title: string; children?: React.Rea
           <path d="M2 9.5 4 3h8l2 6.5V13H2zM2 9.5h3.5l1 1.5h3l1-1.5H14" />
         </svg>
       </span>
-      <div className="text-section font-semibold">{title}</div>
+      <h2 className="text-section font-semibold">{title}</h2>
       <div className="mt-1 max-w-[52ch] text-body text-muted">{children}</div>
     </div>
   );
@@ -216,6 +272,15 @@ export function useDialog<T extends HTMLElement = HTMLDivElement>(onClose: () =>
   const ref = useRef<T>(null);
   const close = useRef(onClose);
   close.current = onClose;
+  // it grows from the control that opened it (index.css, --from); from the keyboard, from its own top edge
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const from = document.activeElement;
+    if (!el || !(from instanceof HTMLElement) || from === document.body || el.contains(from)) return;
+    const a = from.getBoundingClientRect();
+    const b = el.getBoundingClientRect();
+    if (a.width && b.width) el.style.setProperty('--from', `${Math.round(a.left + a.width / 2 - b.left)}px ${Math.round(a.top + a.height / 2 - b.top)}px`);
+  }, []);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;

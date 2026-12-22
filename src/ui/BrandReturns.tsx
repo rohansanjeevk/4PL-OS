@@ -20,7 +20,7 @@ import {
   type Grade,
   type ReturnSiteKind,
 } from '@/kernel/brandreturns';
-import { Btn, Empty, PageHead } from './bits';
+import { Btn, Empty, PageHead, rowOpen } from './bits';
 import { day } from './format';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -191,7 +191,7 @@ export function BrandReturnsView() {
               <table className="w-full text-[12.5px]" aria-label="Brand returns list">
                 <tbody>
                   {st.returns.map((r) => (
-                    <tr key={r.id} className="cursor-pointer border-t border-line hover:bg-hover" onClick={() => setSel(r.id)}>
+                    <tr key={r.id} className="cursor-pointer border-t border-line hover:bg-hover" {...rowOpen(() => setSel(r.id))}>
                       <td className="py-1.5 pr-2">
                         {r.brandId} · {r.orderRef}
                         <div className="text-[11.5px] text-muted">
