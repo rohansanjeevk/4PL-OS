@@ -46,7 +46,36 @@ export interface HookStore {
 /** POST a body with these headers; resolves with the HTTP status. Must not follow redirects. */
 export type HookPoster = (url: string, body: string, headers: Record<string, string>) => Promise<number>;
 
+/** An address that is not on the public internet: loopback, private, link-local (cloud metadata), carrier-grade NAT,
+ *  multicast and reserved ranges, IPv4 and IPv6 (#487). */
+export function privateAddress(ip: string): boolean {
+  const v = ip.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(v);
+  if (mapped) return privateAddress(mapped[1]);
+  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(v);
+  if (m) {
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19)) || a >= 224;
+  }
+  if (!v.includes(':')) return true; // not an address we can read: refuse
+  return v === '::' || v === '::1' || /^f[cd]/.test(v) || /^fe[89ab]/.test(v) || /^ff/.test(v) || v.startsWith('64:ff9b:') || v.startsWith('2001:db8:');
+}
+
+type Resolver = (host: string, type: 'A' | 'AAAA') => Promise<string[]>;
+const denoResolve = (globalThis as { Deno?: { resolveDns?: Resolver } }).Deno?.resolveDns;
+
+/** Whether the webhook's host resolves only to public addresses. The database already refuses address literals and
+ *  inside names; this catches a public name that points inside. Where the runtime cannot resolve names, it allows. */
+export async function publicHost(url: string, resolve: Resolver | undefined = denoResolve): Promise<boolean> {
+  if (!resolve) return true;
+  const host = new URL(url).hostname;
+  const found: string[] = [];
+  for (const t of ['A', 'AAAA'] as const) found.push(...(await resolve(host, t).catch(() => [] as string[])));
+  return found.length > 0 && !found.some(privateAddress);
+}
+
 export const fetchHookPoster: HookPoster = async (url, body, headers) => {
+  if (!(await publicHost(url))) throw new Error('The address points to a private or internal network; nothing was sent.');
   const r = await fetch(url, { method: 'POST', headers, body, redirect: 'manual', signal: AbortSignal.timeout(8_000) });
   await r.body?.cancel();
   return r.status;

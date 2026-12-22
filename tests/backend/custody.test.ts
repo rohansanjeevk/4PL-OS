@@ -14,6 +14,25 @@ const ANON = process.env.SUPABASE_ANON_KEY;
 const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const tag = Math.random().toString(36).slice(2, 8);
 
+// The planted price is checked as a value, not as digits inside a timestamp or hash.
+// Financial keys and words remain forbidden at every nesting level.
+const financialWord = /cost|INR|margin|revenue|price/i;
+function hasFinancialLeak(value: unknown): boolean {
+  if (typeof value === 'string') return financialWord.test(value) || /\b900\b/.test(value);
+  if (typeof value === 'number') return value === 900;
+  if (Array.isArray(value)) return value.some(hasFinancialLeak);
+  if (value && typeof value === 'object') return Object.entries(value).some(([key, item]) => financialWord.test(key) || hasFinancialLeak(item));
+  return false;
+}
+
+test('the privacy check rejects financial fields and the planted price without matching timestamps', () => {
+  expect(hasFinancialLeak({ asOf: 1797885100900, digest: 'aa900bb' })).toBe(false);
+  expect(hasFinancialLeak({ record: { cost: 1 } })).toBe(true);
+  expect(hasFinancialLeak({ record: { value: 900 } })).toBe(true);
+  expect(hasFinancialLeak({ record: { value: '900' } })).toBe(true);
+  expect(hasFinancialLeak({ record: { description: 'cost INR 900 a unit' } })).toBe(true);
+});
+
 describe.skipIf(!(URL && ANON && SERVICE))('item custody download in the client portal', () => {
   let admin: SupabaseClient;
   let team = '';
@@ -72,7 +91,7 @@ describe.skipIf(!(URL && ANON && SERVICE))('item custody download in the client 
     expect(Object.keys(r.body).sort()).toEqual(['digest', 'record']);
     expect(r.body.record.kind).toBe('4pl-os/item-custody');
     expect(r.body.record.history.status).toBe('intact');
-    expect(JSON.stringify(r.body)).not.toMatch(/cost|INR|900|margin|revenue|price/i);
+    expect(hasFinancialLeak(r.body)).toBe(false);
   });
 
   test('another client, a team member and no sign-in are refused', async () => {

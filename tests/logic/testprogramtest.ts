@@ -3,7 +3,7 @@
 // caught on the pull request rather than at night.
 import { ok, done } from './_ok';
 import { openRouter, jsonFrom, dailyLimitHit } from '../program/openrouter';
-import { SUITES, context, runSuites, statusFacts } from '../program/aisuites';
+import { SUITES, context, runSuites, statusFacts, captureSyntheticFailures } from '../program/aisuites';
 import { buildSynth4pl } from '../synth/synth4pl';
 
 const reply = (content: string, status = 200, extra: Record<string, unknown> = {}) =>
@@ -118,5 +118,16 @@ const statusSuite = SUITES.find((suite) => suite.suite === 'status.emails')!;
 const callsBeforeEmpty = client.used();
 const emptyStatus = await statusSuite.run(client, emptyContext, 3);
 ok('an empty status sample is skipped without a request or a score', !!emptyStatus.skipped && emptyStatus.metrics.length === 0 && client.used() === callsBeforeEmpty);
+
+// Only bounded, failed, model-generated synthetic inputs enter the replay artifact.
+const replay = captureSyntheticFailures([
+  { input: 'synthetic failure', failed: true },
+  { input: 'synthetic success', failed: false },
+  { input: 'x'.repeat(5001), failed: true },
+  { input: 'second failure', failed: true },
+  { input: 'third failure', failed: true },
+]);
+ok('failed synthetic cases are kept whole and bounded', replay.source === 'synthetic-model-untrusted' && replay.samples.length === 2 && replay.samples[0] === 'synthetic failure' && replay.samples[1] === 'second failure');
+ok('successful and oversized inputs are not retained', !replay.samples.includes('synthetic success') && replay.oversized === 1);
 
 done();
