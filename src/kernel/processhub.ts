@@ -130,3 +130,21 @@ export function riskResilienceCard(health: string, attention: boolean): ProcessC
     attention,
   };
 }
+
+/** Client lifecycle and governance (#720). Health is filled in by the caller from
+ *  `clientLifeViews` (kernel/clientlife.ts): stages, overdue governance, waiting changes. */
+export function clientLifeCard(health: string, attention: boolean): ProcessCard {
+  return {
+    id: 'client-lifecycle',
+    issue: 720,
+    title: 'Client lifecycle and governance',
+    framework: 'Client lifecycle management with stage gates and a governance cadence: design, proposal, contract, implementation with a go-live checklist and hypercare, run, quarterly business reviews, renewal or exit — each stage, review, decision and change an event, so health has named drivers.',
+    what: 'Every client moves design to run through recorded stages with a design baseline and go-live checklist. Steering, operational and QBR cadences flag overdue reviews, KPI/SLA service is reviewed against the contract, change requests carry impact and approval, improvement commitments are tracked to delivery, and the QBR and exit handover packs are assembled from the contract review, value report, carrier reviews and security pack.',
+    stages: ['Solution design', 'Proposal and tender', 'Contract', 'Implementation', 'Hypercare', 'Run', 'QBRs', 'Renewal or exit'],
+    route: 'analytics',
+    click: ['Client lifecycle'],
+    academyTrack: 'admin',
+    health,
+    attention,
+  };
+}

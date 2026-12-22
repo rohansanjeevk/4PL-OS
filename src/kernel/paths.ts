@@ -56,7 +56,7 @@ export const APP_LABEL: Record<AppId, string> = {
 export const APP_TABS: Partial<Record<AppId, readonly string[]>> = {
   audit: ['invoices', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'claims', 'recoveries', 'billing', 'pay', 'acct', 'comply', 'prospect'],
   orders: ['orders', 'loads', 'shared', 'trips', 'replan', 'parcels', 'carriers', 'quotes', 'market', 'space', 'loading', 'stock', 'lanecost', 'landed', 'returns', 'brandreturns', 'instructions'],
-  analytics: ['dash', 'tree', 'digest', 'changes', 'dq', 'fc', 'targets', 'peers', 'providers', 'explore', 'sql', 'explain', 'factors', 'month', 'demand', 'supply', 'stockpolicy', 'quality', 'opps', 'carriers', 'tenders', 'serve', 'spend', 'budget', 'ownindex', 'board', 'process', 'value', 'co2', 'cbam', 'contracts', 'soe', 'report', 'gen'],
+  analytics: ['dash', 'tree', 'digest', 'changes', 'dq', 'fc', 'targets', 'peers', 'providers', 'explore', 'sql', 'explain', 'factors', 'month', 'demand', 'supply', 'stockpolicy', 'quality', 'opps', 'carriers', 'tenders', 'serve', 'spend', 'budget', 'ownindex', 'board', 'process', 'value', 'co2', 'cbam', 'contracts', 'soe', 'lifecycle', 'report', 'gen'],
   network: ['map', 'lanes', 'master', 'docks', 'warehouse', 'partners', 'suppliers'],
   clients: ['tracking', 'notices', 'weekly', 'log', 'contract', 'review'],
 };
@@ -160,7 +160,7 @@ export const PATHS: PathDef[] = [
     blurb: 'Look after clients: updates and reviews, contracts, quotes, tenders and rates, and the value delivered.',
     apps: ['home', 'clients', 'analytics', 'orders', 'audit', 'tower'],
     tabs: {
-      analytics: ['report', 'value', 'contracts', 'tenders', 'carriers', 'serve', 'peers', 'providers'],
+      analytics: ['report', 'value', 'contracts', 'lifecycle', 'tenders', 'carriers', 'serve', 'peers', 'providers'],
       orders: ['quotes', 'market', 'carriers'],
       audit: ['billing', 'cards', 'prospect'],
     },
@@ -170,6 +170,7 @@ export const PATHS: PathDef[] = [
       { label: 'Value delivered', app: 'analytics', tab: 'value' },
       { label: 'Client report pack', app: 'analytics', tab: 'report' },
       { label: 'Contracts: renewals, obligations and missed value', app: 'analytics', tab: 'contracts' },
+      { label: 'Client lifecycle: design to run, QBRs and change requests', app: 'analytics', tab: 'lifecycle' },
     ],
   },
   {
