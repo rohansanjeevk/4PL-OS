@@ -13,6 +13,7 @@ import { rateRequestMarket } from './raterequest';
 import { manualCostInputs, type CostInputFeed } from './shouldcost';
 import type { WeatherWarning } from './weather';
 import type { SharingBatch } from './datasharing';
+import { readPracticeRoadTracking, roadTrackingSamples } from './tracking/practice';
 
 /** Journeys from the wider network (beyond the shipments tracked in this store), as known at a moment. */
 export interface NetworkFeed {
@@ -94,6 +95,8 @@ const simulatedNetwork: NetworkFeed = {
 
 export const sources: {
   network: NetworkFeed;
+  /** Offline sample messages only; no provider is connected or polls without a key. */
+  practiceRoadTracking: { enabled: false; samples: typeof roadTrackingSamples; read: typeof readPracticeRoadTracking };
   /** the simulator's hidden world: an answer key for scoring the radar and the twin. Null in production. */
   truth: World | null;
   /** customs duty and tax rates by HS code (#103). The built-in table holds sample rates; live shipments get no duty estimate from it */
@@ -115,6 +118,7 @@ export const sources: {
   sharing: SharingSink;
 } = {
   network: simulatedNetwork,
+  practiceRoadTracking: { enabled: false, samples: roadTrackingSamples, read: readPracticeRoadTracking },
   truth: LIVE_WORLD,
   duty: sampleDutyTable,
   tariff: logTariff,
