@@ -14,7 +14,7 @@ import { FETCH_10M_AT, loadBasemap, loadNePlaces, scaleAt, scaleRanges, type Bas
 import { AIRPORT_MIN_ZOOM, PORT_MIN_ZOOM, ROAD_CLASS_MIN_ZOOM, ROAD_COLOURS, cityCandidates, layoutLabels, regionsInView, roadLinesGeoJSON, type LabelCandidate } from '@/kernel/maplabels';
 import { loadRoads } from '@/kernel/roads';
 import { loadGazetteer } from '@/kernel/places';
-import { TILES_ATTRIBUTION, TILES_MIN_ZOOM, marketAt, tilesBaseUrl, tilesGlyphsUrl, tilesSourceUrl, tilesSpriteUrl, type TileMarket } from '@/kernel/maptiles';
+import { TILES_ATTRIBUTION, TILES_MIN_ZOOM, lookFor, marketAt, tilesBaseUrl, tilesGlyphsUrl, tilesSourceUrl, tilesSpriteUrl, type TileMarket } from '@/kernel/maptiles';
 
 // MapLibre would look for its worker beside its own file, which bundling moves; point it at the copy the build
 // emits into the folder (both Parcel and Vite turn this into a relative file of their own).
@@ -91,7 +91,7 @@ export function baseStyle(own: { sources?: Record<string, SourceSpecification>; 
   layers.push(...(own.layers ?? []));
   const tiles = tilesBaseUrl();
   // label fonts and icons come from the tile bucket itself (#706); without tiles the style names neither
-  return tiles ? { version: 8, glyphs: tilesGlyphsUrl(tiles), sprite: tilesSpriteUrl(tiles), sources, layers } : { version: 8, sources, layers };
+  return tiles ? { version: 8, glyphs: tilesGlyphsUrl(tiles), sprite: tilesSpriteUrl(tiles, lookFor(cssColour('--bg', '#f2f1ec'))), sources, layers } : { version: 8, sources, layers };
 }
 
 export interface TilesStatus {
@@ -185,6 +185,8 @@ export function useMapExtras(map: maplibregl.Map | null, styled: boolean, sites:
     // pmtiles protocol and the Protomaps style layers arrive in their own files, only when a tile address is
     // configured; a failed bucket leaves the bundled basemap drawing underneath.
     const tileBase = tilesBaseUrl();
+    // the same reading as the basemap's colours and icons in baseStyle(), so the streets never differ from them
+    const look = lookFor(cssColour('--bg', '#f2f1ec'));
     let tileMarket: TileMarket | null = null;
     let tileLayerIds: string[] = [];
     let tileLibs: Promise<typeof import('@protomaps/basemaps')> | null = null;
@@ -229,7 +231,7 @@ export function useMapExtras(map: maplibregl.Map | null, styled: boolean, sites:
           // under the hexagon layer and the bundled roads, so lanes and sites stay on top; no background layer,
           // so the bundled basemap still shows outside the market and if the bucket cannot be read
           const anchor = map.getLayer('hex') ? 'hex' : map.getLayer('roads-3') ? 'roads-3' : undefined;
-          for (const layer of basemaps.layers('tiles', basemaps.namedFlavor('light'), { lang: 'en' })) {
+          for (const layer of basemaps.layers('tiles', basemaps.namedFlavor(look), { lang: 'en' })) {
             if (layer.type === 'background') continue;
             const id = `tiles-${layer.id}`;
             map.addLayer({ ...layer, id } as never, anchor);
