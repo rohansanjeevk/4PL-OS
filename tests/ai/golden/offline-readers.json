@@ -1,0 +1,17 @@
+[
+  {
+    "feature": "status-extract", "id": "status-actual-practice", "facts": "LR KLR123456 delivered at Bhiwandi DC on 20 Dec 2026 11:15.",
+    "shape": "json", "keys": ["docKind", "references", "events"],
+    "fields": [{"path":"docKind","value":"STATUS_UPDATE"}, {"path":"events.0.code","value":"DELIVERED"}, {"path":"events.0.classifier","value":"ACT"}, {"path":"references.lr","value":"KLR123456"}],
+    "refsFromFacts": true,
+    "good": "{\"docKind\":\"STATUS_UPDATE\",\"references\":{\"lr\":\"KLR123456\"},\"events\":[{\"code\":\"DELIVERED\",\"classifier\":\"ACT\",\"datetime\":\"2026-12-20T11:15\",\"location\":\"BHW\",\"confidence\":0.9}]}",
+    "bad": [{"reply":"{\"docKind\":\"STATUS_UPDATE\",\"references\":{\"lr\":\"KLR123456\"},\"events\":[{\"code\":\"DELIVERED\",\"classifier\":\"EST\"}]}","breaks":"field"}, {"reply":"{\"docKind\":\"STATUS_UPDATE\",\"references\":{\"lr\":\"KLR123456\"},\"events\":[]}","breaks":"field"}]
+  },
+  {
+    "feature": "scenario-read", "id": "scenario-port-practice", "facts": "Nhava Sheva closed for 10 days.",
+    "shape": "json", "keys": ["kind", "locs", "days"],
+    "fields": [{"path":"kind","value":"port"}, {"path":"locs.0","value":"INNSA"}, {"path":"days","value":10}],
+    "good": "{\"kind\":\"port\",\"locs\":[\"INNSA\"],\"days\":10}",
+    "bad": [{"reply":"{\"kind\":\"road\",\"locs\":[\"INNSA\"],\"days\":10}","breaks":"field"}, {"reply":"{\"kind\":\"port\",\"locs\":[\"INMUN\"],\"days\":10}","breaks":"field"}]
+  }
+]
