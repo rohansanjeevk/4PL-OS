@@ -270,8 +270,10 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
 
   const step = (s: string) => setJob((j) => (j ? { ...j, steps: [...j.steps, s] } : j));
 
+  const lastWrite = useRef(0);
   const write = useCallback(async (e: EvolveEvent, key: string) => {
-    const t = Date.now();
+    // never the same moment twice: a promotion counts only after the check that allows it, and events are read in time order (#908)
+    const t = (lastWrite.current = Math.max(Date.now(), lastWrite.current + 1));
     const kk = kRef.current;
     await kk.writeRaw({ ...e, id: evtId('evolve', key), aggregateId: 'evolve', shipmentId: '_evolve', occurredAt: t, recordedAt: t, source: 'manual', actor: kk.me } as KernelEvent);
   }, []);

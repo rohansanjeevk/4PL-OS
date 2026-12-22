@@ -72,6 +72,14 @@ const fell = live([...child, back('c', 'live', true)]);
 ok('a rollback in Live never brings in a version proven only on simulated data', live(child).active.eta?.id === 'c' && fell.active.eta?.id === SEEDED && goesBackTo(fell.modules, fell.modules.get('c')!)?.id === SEEDED);
 ok('one that did run in Live comes back', live([...on, propose('d', 'a'), ...real('d'), go('d', 'live'), back('d', 'live', true)]).active.eta?.id === 'a');
 
+// the two workspaces can run different versions, so what a version was built on need not be what it replaced here
+const dropped = [...on, back('a', undefined, true), propose('b', SEEDED), ...real('b'), go('b', 'live')];
+const ran = live(dropped);
+ok('a version is compared with the one it replaced in Live, not the one it was built on', ran.active.eta?.id === 'b' && goesBackTo(ran.modules, ran.modules.get('b')!)?.id === 'a');
+ok('and a rollback brings that one back', live([...dropped, back('b', 'live', true)]).active.eta?.id === 'a');
+const turns = [...on, propose('b', SEEDED), ...real('b'), go('b', 'live'), E({ type: 'FINAL_SET_CHOSEN', key: 'f2', kind: 'eta', bench: 'live', after: 3, until: 4, n: 30, harness: HARNESS }, 'live'), E({ type: 'FINAL_CHECKED', key: 'f2', moduleId: 'a', metrics: met(9), baseline: met(10), conf: 0.99, margin: 0.03, passed: true, harness: HARNESS }, 'live'), go('a', 'live')];
+ok('two versions that replaced each other in turn', live(turns).active.eta?.id === 'a' && live([...turns, back('a', 'live', true)]).active.eta?.id === 'b' && live([...turns, back('a', 'live', true), back('b', 'live', true)]).active.eta?.id === SEEDED);
+
 // ---------- the bar for the next version is never lower for it ----------
 const bar = (evs: KernelEvent[], ws: 'live' | 'sandbox' = 'live') => requiredMargin(see(evs, ws).trust);
 const poor = [...on, watch('a', undefined, 0.03)];

@@ -480,7 +480,7 @@ function ModuleDetail({ m }: { m: ModuleState }) {
         <div className="rounded-[5px] border border-line bg-panel px-3 py-2 text-[12.5px]">
           {m.watch ? (
             <>
-              First live check: {pct(m.watch.realizedLift)} vs its parent on {m.watch.n} new deliveries (backtest promised {pct(m.expectedLift ?? 0)}). Verdict: {m.watch.verdict === 'held' ? 'kept' : 'rolled back'}.
+              First live check: {pct(m.watch.realizedLift)} vs the version before it on {m.watch.n} new deliveries (backtest promised {pct(m.expectedLift ?? 0)}). Verdict: {m.watch.verdict === 'held' ? 'kept' : 'rolled back'}.
               <LiveChecks m={m} />
             </>
           ) : (

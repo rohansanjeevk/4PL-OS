@@ -8,9 +8,10 @@ import { project } from '../../src/kernel/projector';
 import { D, H } from '../../src/kernel/ids';
 
 const KEY = 'fourpl-os-local-v1';
+const NOW = new Date('2026-12-22T09:00:00Z');
 /** Deliveries that always slip two days at the very end, which the version the OS came with cannot foresee. */
 function deliveries(n: number, ws?: 'live') {
-  const now = Math.floor(Date.now() / D) * D;
+  const now = Math.floor(NOW.getTime() / D) * D;
   const W = new World(DEFAULT_WORLD);
   const docs: Record<string, unknown> = {};
   for (let i = 0; i < n; i++) {
@@ -26,6 +27,7 @@ function deliveries(n: number, ws?: 'live') {
 test('Live runs only what passed on real deliveries, and practice cannot take it out', async ({ app }) => {
   test.setTimeout(240_000);
   const { page } = app;
+  await page.clock.install({ time: NOW }); // the simulated year depends on the date, and so does whether the stand-in passes
   await page.addInitScript(
     ([key, docs]) => {
       if (!localStorage.getItem(key)) localStorage.setItem(key, docs);
@@ -104,8 +106,9 @@ test('Live runs only what passed on real deliveries, and practice cannot take it
 
 test('practice deliveries never stand in for real ones after a switch to Live', async ({ app }) => {
   const { page } = app;
+  await page.clock.install({ time: NOW });
   const code = 'function predictDelayH(f) {\n  return f.carriedDelayH + 44;\n}';
-  const t = Date.now() - H;
+  const t = NOW.getTime() - H;
   const base = { aggregateId: 'evolve', shipmentId: '_evolve', occurredAt: t, source: 'manual', actor: 'me' };
   const met = (score: number) => ({ score, higherIsBetter: false, label: 'Mean error (hours)', n: 400, errors: 0, ms: 1, detail: { Bench: 'Live history' } });
   const docs = {

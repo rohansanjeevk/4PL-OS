@@ -45,7 +45,7 @@ export function LiveChecks({ m }: { m: ModuleState }) {
   const def = OTHER_DEFINITIONS.evoLiveCheck;
   return (
     <p className="mt-1" data-testid="live-checks">
-      {last ? `Still ${last.verdict === 'worse' ? 'checked, and found worse' : 'holding'}: ${last.lift >= 0 ? '+' : '−'}${Math.abs(last.lift * 100).toFixed(1)}% against its parent on the latest ${last.n} deliveries, checked ${rel(last.at, Date.now())}.` : `Checked again from ${DRIFT_MIN} deliveries, then every ${DRIFT_EVERY}.`}
+      {last ? `Still ${last.verdict === 'worse' ? 'checked, and found worse' : 'holding'}: ${last.lift >= 0 ? '+' : '−'}${Math.abs(last.lift * 100).toFixed(1)}% against the version before it on the latest ${last.n} deliveries, checked ${rel(last.at, Date.now())}.` : `Checked again from ${DRIFT_MIN} deliveries, then every ${DRIFT_EVERY}.`}
       {last?.verdict === 'worse' && k.workspace === 'sandbox' && ' On practice shipments, so it stays until a person rolls it back.'}
       <Def name={def.name} text={def.definition} />
     </p>

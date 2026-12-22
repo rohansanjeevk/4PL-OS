@@ -137,6 +137,8 @@ export interface ModuleState extends ModuleDef {
   status: 'proposed' | 'active' | 'retired' | 'rejected' | 'rolled_back';
   promotedAt?: number;
   promotedAuto?: boolean;
+  /** what was running in this workspace when it went live (#908) */
+  replaced?: string;
   expectedLift?: number;
   rolledBackReason?: string;
   watch?: { realizedLift: number; n: number; verdict: string };
@@ -208,12 +210,18 @@ export function provenReal(m: Pick<ModuleState, 'real'>, finalSets: EvolveState[
   return !!(h?.passed && f?.passed && h.harness >= FIRST_SOUND_HARNESS && h.harness === f.harness && set && !set.retired);
 }
 
-/** The version that runs again when this one is taken out: the nearest one it was built on that has run here and was
- *  not itself taken out. One still `proposed` never ran in this workspace. Undefined means the built-in version. */
-export function goesBackTo(modules: Map<string, ModuleState>, m: Pick<ModuleDef, 'parentId'>): ModuleState | undefined {
-  let p = m.parentId ? modules.get(m.parentId) : undefined;
-  while (p && (p.status === 'rolled_back' || p.status === 'rejected' || p.status === 'proposed')) p = p.parentId ? modules.get(p.parentId) : undefined;
-  return p;
+/** The version that runs again when this one is taken out, and that its live check compares it with: the one it replaced
+ *  in this workspace, or the nearest one before that which was not itself taken out. What it was built on can differ, as
+ *  the two workspaces can run different versions. One still `proposed` never ran here. Undefined means the built-in one. */
+export function goesBackTo(modules: Map<string, ModuleState>, m: Pick<ModuleState, 'id' | 'parentId' | 'replaced'>): ModuleState | undefined {
+  const seen = new Set([m.id]); // two versions can have replaced each other in turn
+  let p: ModuleState | undefined;
+  for (let id = m.replaced ?? m.parentId; id && !seen.has(id); id = p?.replaced ?? p?.parentId) {
+    seen.add(id);
+    p = modules.get(id);
+    if (p && p.status !== 'rolled_back' && p.status !== 'rejected' && p.status !== 'proposed') return p;
+  }
+  return undefined;
 }
 
 export function projectEvolve(events: KernelEvent[], workspace: Workspace = 'sandbox'): EvolveState {
@@ -251,7 +259,12 @@ export function projectEvolve(events: KernelEvent[], workspace: Workspace = 'san
         if (!m) break;
         // proven only on simulated or practice deliveries: it does not run in Live, and the version there stays (#908)
         if (inLive && (m.kind === 'eta' || m.kind === 'rule') && !provenReal(m, finalSets)) break;
-        if (x.kind === 'eta' || x.kind === 'rule') for (const o of modules.values()) if (o.kind === x.kind && o.status === 'active') o.status = 'retired';
+        if (x.kind === 'eta' || x.kind === 'rule')
+          for (const o of modules.values())
+            if (o.kind === x.kind && o.status === 'active') {
+              if (o !== m) m.replaced = o.id;
+              o.status = 'retired';
+            }
         Object.assign(m, { status: 'active', promotedAt: e.recordedAt, promotedAuto: x.auto, expectedLift: x.expectedLift, checks: [] });
         // the final set that decided this promotion has now been used: retire it
         for (const f of [m.final, m.real?.final]) {

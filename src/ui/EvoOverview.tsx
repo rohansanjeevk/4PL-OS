@@ -100,7 +100,7 @@ export function EvoOverview({ onReview, onData }: { onReview: (id?: string) => v
       {unproven.length > 0 && (
         <section className="px-5 py-4" aria-label="Needs real deliveries">
           <h3 className="mb-1 text-section font-semibold">Not proven on your real deliveries</h3>
-          <p className="mb-1 text-small text-muted">These passed on simulated or practice deliveries only. They do not run in Live until they also pass here.</p>
+          <p className="mb-1 text-small text-muted">These passed the held-out test, but not yet both checks on your own deliveries. They do not run in Live until they do.</p>
           <ul className="max-w-[960px]">
             {unproven.map((m) => (
               <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line2 py-2 text-body">
