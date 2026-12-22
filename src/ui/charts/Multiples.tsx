@@ -50,13 +50,13 @@ function Panel({ g, m, all, allMid, scale, sel, on, onPick }: { g: Group; m: Mea
       aria-pressed={sel}
       onClick={onPick}
       aria-label={`${g.label}: ${c.value == null ? 'no figure' : m.format(c.value)}${rt ? `, likely range ${rt}` : ''}, ${c.n} shipment${c.n === 1 ? '' : 's'}${vs.length > 1 ? `, middle half ${dm.format(q1)} to ${dm.format(q3)}` : ''}`}
-      className={cx('flex w-full flex-col border-b border-line px-3 py-3 text-left', sel ? 'bg-sel' : 'hover:bg-hover')}
+      className={cx('flex w-full flex-col border-b border-line px-2 py-3 sm:px-3 text-left', sel ? 'bg-sel' : 'hover:bg-hover')}
     >
       <span className={cx('flex w-full flex-1 flex-col transition-opacity', !some && 'opacity-40')}>
         <span className="flex-1 text-small text-muted">{g.label}</span>
-        <span className="mt-0.5 flex items-baseline gap-2">
+        <span className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
           <span className={cx('tnum text-section font-semibold', few && 'text-muted')}>{c.value == null ? '—' : m.format(c.value)}</span>
-          <span className="tnum ml-auto whitespace-nowrap text-label text-muted">{c.n} shipment{c.n === 1 ? '' : 's'}</span>
+          <span className="tnum whitespace-nowrap text-label text-muted sm:ml-auto">{c.n} shipment{c.n === 1 ? '' : 's'}</span>
         </span>
         <span className="tnum block text-label text-muted">{rt ? `likely ${rt}` : few ? 'too few for a range' : m.kind === 'count' ? 'a count, so no range' : `middle half ${dm.format(q1)} to ${dm.format(q3)}`}</span>
         {m.kind === 'rate' && <span className="mt-1.5 block">{few || c.value == null ? <span className="block h-3" /> : <RangeBar lo={c.lo!} hi={c.hi!} v={c.value} all={all} dom={[0, 1]} />}</span>}
