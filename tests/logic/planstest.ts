@@ -63,4 +63,6 @@ ok('the database has the same people limits', !!people && +people[1] === PLANS.f
 ok('the database knows the same plans', PLAN_IDS.every((p) => sql.includes(`'${p}'`)));
 ok('sign-up makes a shipper team and writes the Free plan with via signup', /kind\) values \(nm, 'shipper'\)/.test(sql) && /'TEAM_PLAN_SET', 'plan', jsonb_build_object\('plan', 'free', 'via', 'signup'\)/.test(sql));
 ok('sign-up needs a verified email', /email_confirmed_at/.test(sql));
+ok('sign-up is closed until the owner opens it', /open boolean not null default false/.test(sql) && /values \(true, false\)/.test(sql) && /signup_settings o where o\.id/.test(sql));
+ok('no limit is built on a header the client can set', !/x-forwarded-for|request\.headers/i.test(sql));
 done();

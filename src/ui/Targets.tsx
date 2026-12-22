@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { measureShown } from '@/kernel/teamkind';
+import { measureShown, revenueOfFor } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
 import type { ShipmentState } from '@/kernel/types';
@@ -26,11 +26,12 @@ const DIMS: { id: TargetDim; label: string }[] = [
 export function TargetsView({ f, ships }: { f: Filter; ships: Map<string, ShipmentState> }) {
   const k = useKernel();
   const now = k.now;
-  const revenueOf = useMemo(() => (s: ShipmentState) => k.billRow(s).revenueInr, [k.billRow]);
+  const revenueOf = useMemo(() => revenueOfFor<ShipmentState>(k.teamKind, k.billRow), [k.teamKind, k.billRow]);
   const rows = useMemo(() => buildRows({ ...f, from: now - (HISTORY_W + 1) * 7 * D, to: now }, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [f, now, ships, k.exceptions, k.contractFor, k.orders, k.loads, revenueOf]);
   const p = useMemo(() => projectMTargets(k.events), [k.events]);
   const clients = useMemo(() => [...new Set(rows.map((r) => r.s.plan.clientId))].map((c) => ({ clientId: c, ...targetFor(c, k.targets) })), [rows, k.targets]);
-  const list = useMemo(() => views(rows, p.targets, clients.map((c) => ({ clientId: c.clientId, value: c.value, source: c.source })), now), [rows, p.targets, clients, now]);
+  // a target on revenue or margin set while practising as a 4PL is not listed to a shipper team (#494)
+  const list = useMemo(() => views(rows, new Map([...p.targets].filter(([, t]) => measureShown(k.teamKind, t.measure))), clients.map((c) => ({ clientId: c.clientId, value: c.value, source: c.source })), now), [rows, p.targets, clients, now, k.teamKind]);
   const admin = k.can('MEASURE_TARGET_SET');
   const [form, setForm] = useState<{ measure: string; dim: TargetDim; key: string; value: string } | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);

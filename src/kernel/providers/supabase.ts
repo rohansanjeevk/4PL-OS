@@ -82,7 +82,7 @@ export async function teamKind(sb: SupabaseClient, teamId: string): Promise<impo
 /** Sign-up said no (#495): the sign-in service has sign-up off (the owner's setting), or the database has no
  *  `start_shipper_team` yet. The page says sign-up is not open rather than showing the raw error. */
 export const SIGNUP_CLOSED = 'Sign-up is not open yet. Ask the 4PL OS team for an invitation.';
-const closed = (m: string) => /signups? (are )?not allowed|signup is disabled|signups? disabled|email signups|could not find the function|PGRST202|function [^ ]*start_shipper_team[^ ]* does not exist/i.test(m);
+const closed = (m: string) => /sign-up is not open|signup_closed|signups? (are )?not allowed|signup is disabled|signups? disabled|email signups|could not find the function|PGRST202|function [^ ]*start_shipper_team[^ ]* does not exist/i.test(m);
 
 /**
  * Self-serve sign-up (#495), standalone only: email a link that creates the account if it is new. The account is

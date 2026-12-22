@@ -49,7 +49,7 @@ export function Claims() {
     );
   return (
     <div className="flex h-full flex-col">
-      <div className="grid grid-cols-2 border-b border-line bg-panel md:grid-cols-4">
+      <div className="stat-row border-b border-line bg-panel">
         {[
           ['Claims open', String(open.length)],
           ['Claimed', inr(claimed)],
@@ -218,7 +218,7 @@ function ClaimPanel({ c, onShip, onClosed }: { c: ClaimState; onClosed: () => vo
               Withdraw
             </Btn>
           </div>
-          <p className="text-[11.5px] text-muted">Contacting the carrier happens outside the OS; these record that it was done. A recovered amount counts towards the shipment's gross margin.</p>
+          <p className="text-[11.5px] text-muted">Contacting the carrier happens outside the OS; these record that it was done. {k.teamKind === 'shipper' ? 'A recovered amount is money back from the carrier on this shipment.' : "A recovered amount counts towards the shipment's gross margin."}</p>
         </div>
       )}
       {done && (

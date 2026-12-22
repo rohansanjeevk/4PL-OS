@@ -90,7 +90,7 @@ export function Billing() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="grid grid-cols-2 border-b border-line bg-raise md:grid-cols-5">
+      <div className="stat-row border-b border-line bg-raise">
         <Tile label="Revenue, delivered" value={inr(tot.revenue)} sub="before GST, at client rates" />
         <Tile label="Gross margin" value={inr(tot.margin)} sub={`${pct(tot.margin, tot.marginRev)} of revenue, where cost is known`} />
         <Tile label="Ready to invoice" value={String(tot.ready)} sub="delivered, priced, not yet billed" />
@@ -102,7 +102,7 @@ export function Billing() {
       <section className="border-b border-line">
         <div className="flex flex-wrap items-center gap-3 px-4 pb-1.5 pt-3">
           <h2 className="text-[14px] font-semibold">By client</h2>
-          <div className="flex overflow-hidden rounded-[4px] border border-line text-[12px]" role="group" aria-label="Period">
+          <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line text-[12px]" role="group" aria-label="Period">
             {(
               [
                 ['all', 'All delivered'],
@@ -117,6 +117,7 @@ export function Billing() {
           </div>
           {msg && <span className="text-[12px] text-muted">{msg}</span>}
         </div>
+        <div className="max-lg:overflow-x-auto">
         <table className="w-full border-collapse text-[13px]">
           <thead>
             <tr>
@@ -176,6 +177,7 @@ export function Billing() {
             )}
           </tbody>
         </table>
+        </div>
         <div className="flex flex-wrap items-center gap-2 px-4 py-2 text-[12px] text-muted">
           <label className="flex items-center gap-1.5">
             GST on new invoices
@@ -244,7 +246,7 @@ function Tile({ label, value, sub, tone }: { label: string; value: string; sub: 
   return (
     <div className="border-r border-line px-4 py-3 last:border-r-0">
       <div className="text-[11.5px] text-muted">{label}</div>
-      <div className={cx('mt-0.5 text-[22px] font-semibold leading-none', tone === 'amber' && 'text-amber')}>{value}</div>
+      <div className={cx('mt-0.5 text-[18px] sm:text-[22px] font-semibold leading-none', tone === 'amber' && 'text-amber')}>{value}</div>
       <div className="mt-1 text-[11.5px] text-muted">{sub}</div>
     </div>
   );
@@ -281,6 +283,7 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
   return (
     <section className="border-b border-line">
       <h2 className="px-4 pb-1.5 pt-3 text-[14px] font-semibold">Client invoices</h2>
+      <div className="max-lg:overflow-x-auto">
       <table className="w-full border-collapse text-[13px]">
         <thead>
           <tr>
@@ -330,6 +333,7 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
           ))}
         </tbody>
       </table>
+      </div>
       {inv && (
         <div className="border-t border-line bg-raise px-4 py-3">
           <div className="flex flex-wrap items-center gap-3">
@@ -618,6 +622,7 @@ function Rates() {
         <span className="self-center text-[12px] text-muted">A rate applies to shipments delivered on or after its start date. A lane’s own rate is used before the mode’s, and the mode’s before a client’s general one.</span>
       </form>
       {k.clientRates.length > 0 && (
+        <div className="max-lg:overflow-x-auto">
         <table className="w-full border-collapse text-[13px]">
           <thead>
             <tr>
@@ -646,6 +651,7 @@ function Rates() {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </section>
   );
@@ -663,6 +669,7 @@ function CreditNotes({ inv }: { inv: ClientInvoiceState }) {
     <div className="mt-3 border-t border-line pt-2" aria-label="Credit notes">
       <h3 className="text-[13px] font-semibold">Credit notes</h3>
       {inv.credits.length > 0 && (
+        <div className="max-lg:overflow-x-auto">
         <table className="mt-1 w-full max-w-[1100px] border-collapse text-[12.5px]">
           <tbody>
             {inv.credits.map((c) => (
@@ -693,6 +700,7 @@ function CreditNotes({ inv }: { inv: ClientInvoiceState }) {
             ))}
           </tbody>
         </table>
+        </div>
       )}
       {inv.status === 'approved' && (
         <form

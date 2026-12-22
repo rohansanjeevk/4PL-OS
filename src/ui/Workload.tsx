@@ -56,7 +56,7 @@ export function TeamWorkload() {
           ))}
         </div>
       )}
-      <div className="grid grid-cols-2 border-b border-line bg-raise md:grid-cols-4">
+      <div className="stat-row border-b border-line bg-raise">
         <Stat label="Shift now" value={SHIFT_LABEL[w.shift].split(',')[0]} sub={`${now.people} ${now.people === 1 ? 'person' : 'people'} on it`} />
         <Stat label="Team queue" value={w.queue.length} sub="open with no owner" />
         <Stat label="Past the clock" value={pastClock} tone={pastClock ? 'red' : undefined} sub="owned, acknowledge or resolve" />

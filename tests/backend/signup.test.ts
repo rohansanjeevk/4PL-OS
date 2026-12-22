@@ -1,11 +1,11 @@
 // Self-serve sign-up and plans (issue #495) against the local Supabase, with 20261222120000_shipper_signup_plans.sql
-// applied. A person with a verified email and no team starts a NEW shipper team, is its admin, and the team starts on
+// applied. Sign-up is closed until the owner opens it (signup_settings); then a person with a verified email and no team starts a NEW shipper team, is its admin, and the team starts on
 // the Free plan in its live log; a second sign-up, a member of another team and a too-short name are refused; the new
 // admin sees no other team's data, cannot move its own plan, and cannot invite a second person on Free; once the
 // 4PL OS team moves it to Starter (service role), the invitation goes through.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { startShipperTeam, teamKind } from '../../src/kernel/providers/supabase';
+import { SIGNUP_CLOSED, startShipperTeam, teamKind } from '../../src/kernel/providers/supabase';
 import { projectPlan } from '../../src/kernel/plans';
 
 const URL = process.env.SUPABASE_URL;
@@ -59,10 +59,25 @@ describe.skipIf(!(URL && ANON && SERVICE))('shipper sign-up and plans', () => {
     if (w.error) throw w.error;
   }, 60_000);
 
+  const setOpen = async (open: boolean) => {
+    const r = await admin.from('signup_settings').update({ open }).eq('id', true);
+    if (r.error) throw r.error;
+  };
+
   afterAll(async () => {
     if (!admin) return;
+    await setOpen(false);
     for (const t of teams) await admin.from('teams').delete().eq('id', t);
     for (const u of users) await admin.auth.admin.deleteUser(u);
+  });
+
+  test('sign-up is closed by default, and nobody signed in can open it or read it', async () => {
+    await expect(startShipperTeam(sam, `Sam Early ${tag}`)).rejects.toThrow(SIGNUP_CLOSED);
+    expect((await sam.from('signup_settings').select('open')).data ?? []).toEqual([]);
+    await sam.from('signup_settings').update({ open: true }).eq('id', true);
+    await expect(startShipperTeam(sam, `Sam Early ${tag}`)).rejects.toThrow(SIGNUP_CLOSED);
+    expect((await sam.from('memberships').select('team_id').eq('user_id', samId)).data).toEqual([]);
+    await setOpen(true);
   });
 
   test('a too-short company name is refused', async () => {

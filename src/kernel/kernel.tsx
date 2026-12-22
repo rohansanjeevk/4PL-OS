@@ -1,6 +1,7 @@
 import { scheduleErrors } from './freetime';
 import { PRACTICE_KIND_KEY, effectiveKind, type TeamKind } from './teamkind';
 import { planRefusal, planUsage, projectPlan, type PlanAction } from './plans';
+import { practiceShipperPlanning } from './practiceshipper';
 import { validClaimAmount } from './claimamount';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { DisruptionKind, ExceptionState, KernelEvent, ResolutionCode, ShipmentState, StoredDoc, Telemetry } from './types';
@@ -14,7 +15,7 @@ import { evtId, hash, H, D } from './ids';
 import { CLIENT_SENSOR_LIMITS, SAMPLE_LIMITS, cleanLimits, readingsId, sampleReadings, type SensorLimits } from './sensors';
 import { CLIENT, CLIENTS, LOC, PARTIES, PARTY } from './ref';
 import { aiBlock, projectAiSettings } from './aipolicy';
-import { setAiBlock } from './ai';
+import { AiError, setAiBlock, suggestDamage as claudeDamage } from './ai';
 import { toEvents, type Candidate, type StagingItem } from './intake';
 import type { MilestoneCode } from './types';
 import { buildEquipment, oneClient, nextToTender, projectOrders, scorecards, simResponse, tenderEvent, type Equipment, type LoadState, type Order, type OrderState, type Ranked, type Scorecard, type TenderState } from './orders';
@@ -31,7 +32,7 @@ import { makeSeal } from './chain';
 import { docHits, projectDocs, type Doc, type Mismatch } from './docs';
 import { hsReviewProblem, type HsReviewReason } from './docEvidence';
 import { cartonHits, projectCounts } from './cartons';
-import { damageError, damageHits, projectDamage } from './damage';
+import { DAMAGE_PROMPT_VERSION, damageError, damageHits, projectDamage, ruleSuggestion, suggestionText, type DamageSuggestion } from './damage';
 import { projectNotices, type NoticeRecord } from './client';
 import { applySla, type SlaChange, shipSla } from './sla';
 import { gatesFrom, passThroughLines, termsErrors, type DieselEntry, type DieselPrice, type Gate } from './surcharges';
@@ -262,6 +263,9 @@ export interface KernelApi {
   recordReturn: (shipmentId: string, legSeq: number, at: number) => Promise<void>;
   /** a person's decision on whether a driver photo shows damage (#187); the latest one counts */
   decideDamage: (shipmentId: string, captureId: string, damaged: boolean, note?: string) => Promise<void>;
+  /** Claude's suggestion on a driver photo (#187): written as DAMAGE_SUGGESTED, never a decision; with no Claude, the
+   *  rule fallback suggests nothing and writes nothing. */
+  suggestDamage: (shipmentId: string, captureId: string) => Promise<{ suggestion: DamageSuggestion | null; text: string }>;
   /** when the line released a container for collection (#567), from the delivery order or the terminal; the latest wins */
   recordRelease: (shipmentId: string, legSeq: number, at: number, ref?: string) => Promise<void>;
   /** cargo sensor limits (#197): a client's (stored under `_sensor`, admins) or one shipment's (on the shipment); null clears */
@@ -381,6 +385,7 @@ const ACTION_KEYS = [
   'draftGainshareInvoice', 'sealHistories', 'saveView', 'setLateness', 'record', 'rfqWrite', 'awardRfq',
   'boardPin', 'boardUnpin', 'boardOrder', 'boardShare', 'setTarget', 'keepForecast', 'tickStep', 'setSla',
   'approveNotice', 'skipNotice', 'attachDoc', 'decideMismatch', 'reviewDocHs', 'startLesson', 'decideDamage',
+  'suggestDamage',
   'setPracticeKind',
 ] as const;
 export type KernelActions = Pick<KernelApi, (typeof ACTION_KEYS)[number]>;
@@ -523,6 +528,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     ls.set('fourpl.ws', w);
   };
   const [practiceKind, setPracticeKindState] = useState<TeamKind>(ls.get(PRACTICE_KIND_KEY) === 'shipper' ? 'shipper' : '4pl');
+  const practiceKindRef = useRef(practiceKind);
+  practiceKindRef.current = practiceKind;
   const setPracticeKind = (v: TeamKind) => {
     setPracticeKindState(v);
     ls.set(PRACTICE_KIND_KEY, v);
@@ -669,10 +676,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const [customRef, slaLog] = useMemo(() => {
     const c = projectReference(events);
     applyFactors(events, backend?.mode ?? null);
-    applyReference(c, workspace === 'sandbox');
+    applyReference(c, workspace === 'sandbox' && practiceKind); // the practice shipper's plants when practising as one (#494)
     applyLanes(c.lanes, workspace === 'sandbox'); // the lane book: sample lanes in the sandbox, only the team's in live (#370)
     return [c, applySla(events)] as const; // team SLA changes too, before anything reads the thresholds
-  }, [events, workspace, backend?.mode]);
+  }, [events, workspace, backend?.mode, practiceKind]);
   const docIndex = useMemo(() => {
     const m = new Map<string, Set<string>>();
     for (const d of docs) {
@@ -1142,15 +1149,16 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const simGenerate = useCallback(
     async (n: number, onProgress?: (done: number) => void, historyDays = 0) => {
       if (wsRef.current === 'live') throw new Error('The simulator only runs in the sandbox workspace.');
+      const shipper = practiceShipperPlanning({ canSimulate: wsRef.current === 'sandbox', kind: practiceKindRef.current }); // the practice shipper (#494)
       const t = Date.now();
       const batchSeed = Math.floor(Math.random() * 1e9);
       const startNo = shipments.size + 1;
       let done = 0;
       const jobs: Promise<void>[] = [];
       for (let i = 0; i < n; i++) {
-        const { id, plan, createdAt } = makePlan(i, batchSeed, t, historyDays);
+        const { id, plan, createdAt } = makePlan(i, batchSeed, t, historyDays, undefined, shipper);
         const d = new Date(createdAt);
-        plan.ref = `4PL-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(startNo + i).padStart(4, '0')}`;
+        plan.ref = `${shipper?.refPrefix ?? '4PL'}-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(startNo + i).padStart(4, '0')}`;
         const created = creationEvent(id, plan, createdAt);
         const fake = project([created], t).get(id)!;
         const due = dueEvents(fake, new Set(), t);
@@ -1170,6 +1178,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const simScale = useCallback(
     async (n: number, historyDays: number, onProgress?: (done: number) => void) => {
       if (wsRef.current === 'live') throw new Error('The simulator only runs in the sandbox workspace.');
+      const shipper = practiceShipperPlanning({ canSimulate: wsRef.current === 'sandbox', kind: practiceKindRef.current }); // the practice shipper (#494)
       const t = Date.now();
       const batchSeed = Math.floor(Math.random() * 1e9);
       const startNo = shipments.size + 1;
@@ -1177,9 +1186,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       let pending: Promise<void>[] = [];
       let first = 0;
       for (let i = 0; i < n; i++) {
-        const { id, plan, createdAt } = makePlan(i, batchSeed, t, historyDays);
+        const { id, plan, createdAt } = makePlan(i, batchSeed, t, historyDays, undefined, shipper);
         const d = new Date(createdAt);
-        plan.ref = `4PL-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(startNo + i).padStart(5, '0')}`;
+        plan.ref = `${shipper?.refPrefix ?? '4PL'}-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(startNo + i).padStart(5, '0')}`;
         const created = creationEvent(id, plan, createdAt);
         const fake = project([created], t).get(id)!;
         chunk.push(created, ...dueEvents(fake, new Set(), t));
@@ -1438,6 +1447,26 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const cap = s.events.find((e) => e.type === 'POD_CAPTURED' && e.captureId === captureId) as Extract<KernelEvent, { type: 'POD_CAPTURED' }>;
     const t = Date.now();
     await writeEvent({ id: evtId('manual', shipmentId, 'DAMAGE', captureId, t), aggregateId: shipmentId, shipmentId, type: 'DAMAGE_DECIDED', captureId, legSeq: cap.legSeq, damaged, ...(text ? { note: text } : {}), occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+  };
+  const suggestDamage = async (shipmentId: string, captureId: string) => {
+    const s = shipments.get(shipmentId);
+    if (!s) throw new Error('No such shipment.');
+    const err = damageError(s, captureId, undefined);
+    if (err) throw new Error(err);
+    const cap = s.events.find((e) => e.type === 'POD_CAPTURED' && e.captureId === captureId) as Extract<KernelEvent, { type: 'POD_CAPTURED' }>;
+    if (!backend?.pod) return ruleSuggestion("the photo is in the team's private storage, which this view cannot open");
+    let g: DamageSuggestion;
+    try {
+      const r = await fetch(await backend.pod.fileUrl(cap.photo.path));
+      if (!r.ok) throw new Error(`the photo could not be opened (${r.status})`);
+      g = await claudeDamage(await r.blob());
+    } catch (e) {
+      return ruleSuggestion(e instanceof AiError || e instanceof Error ? e.message : String(e));
+    }
+    const t = Date.now();
+    // one suggestion per photo and prompt: asking again for the same photo writes nothing new
+    await writeEvent({ id: evtId('manual', shipmentId, 'DAMAGE_SUGGESTED', captureId, cap.photo.sha256, DAMAGE_PROMPT_VERSION), aggregateId: shipmentId, shipmentId, type: 'DAMAGE_SUGGESTED', captureId, legSeq: cap.legSeq, damaged: g.damaged, confidence: g.confidence, reason: g.reason, by: 'claude', promptVersion: DAMAGE_PROMPT_VERSION, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+    return { suggestion: g, text: suggestionText(g) };
   };
   const recordReturn = (shipmentId: string, legSeq: number, at: number) => {
     const t = Date.now();
@@ -2340,6 +2369,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     recordEmptyRelease,
     recordReturn,
     decideDamage,
+    suggestDamage,
     recordRelease,
     setSensorLimits,
     simSensors,

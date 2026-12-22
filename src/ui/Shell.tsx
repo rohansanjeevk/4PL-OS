@@ -56,6 +56,7 @@ import { InboxBell } from "./InboxBell";
 import { requestPlan } from "@/kernel/inbox";
 import { isBreached } from "@/kernel/rules";
 import { shown, type TeamKind } from "@/kernel/teamkind";
+import { practiceShipperNote } from "@/kernel/practiceshipper";
 import { groupedCount } from "@/kernel/excgroups";
 
 export type Route =
@@ -572,7 +573,7 @@ export function Shell() {
 
           {k.workspace === "sandbox" && k.teamKind === "shipper" && (
             <div className="border-b border-line bg-panel px-4 py-1 text-[12px] text-amber" data-testid="practice-shipper">
-              Practising as a shipper on simulated data: the sample clients stand for your business units, and 4PL screens such as client billing, margin, quotes and client updates are hidden.
+              {practiceShipperNote}
             </div>
           )}
           <div className="flex min-h-0 flex-1">
@@ -849,10 +850,10 @@ const TopBar = memo(function TopBar({
   onOpenPlan: (id: string) => void;
 }) {
   return (
-    <header className="flex h-11 shrink-0 items-center gap-3 border-b border-line bg-panel px-3">
+    <header className="relative flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line bg-panel px-3 py-1.5">
       <button
         onClick={onPalette}
-        className="flex h-7 w-full max-w-[460px] items-center gap-2 rounded-[4px] border border-line bg-raise px-2.5 text-left text-muted hover:border-faint"
+        className="flex h-7 min-w-0 flex-[1_1_170px] items-center gap-2 rounded-[4px] border border-line bg-raise px-2.5 text-left text-muted hover:border-faint md:max-w-[460px]"
       >
         <svg
           width="13"
@@ -871,9 +872,9 @@ const TopBar = memo(function TopBar({
         </span>
         <Kbd>⌘K</Kbd>
       </button>
-      <div className="ml-auto flex items-center gap-3 whitespace-nowrap text-[12px]">
+      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5 whitespace-nowrap text-[12px] sm:gap-x-2 md:ml-auto xl:gap-x-3">
         <div
-          className="flex h-7 items-center overflow-hidden rounded-[4px] border border-line text-[12.5px]"
+          className="flex h-7 shrink-0 items-center overflow-hidden rounded-[4px] border border-line text-[12.5px]"
           role="group"
           aria-label="Workspace"
         >
@@ -913,7 +914,7 @@ const TopBar = memo(function TopBar({
             aria-label="Practise as"
             value={teamKind}
             onChange={(e) => onPracticeKind(e.target.value === "shipper" ? "shipper" : "4pl")}
-            className="h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]"
+            className="h-7 shrink-0 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]"
             title="Practise the sandbox as a 4PL running freight for clients, or as a shipper buying freight for itself (#494). Simulated either way."
           >
             <option value="4pl">Practise as a 4PL</option>
@@ -1023,8 +1024,8 @@ const SyncBadge = memo(function SyncBadge() {
         className="flex items-center gap-1.5 text-amber"
         title="The shared store isn't available here, so data stays in this browser only."
       >
-        <span className="h-2 w-2 rounded-full bg-amber" />
-        This browser only
+        <span className="h-2 w-2 shrink-0 rounded-full bg-amber" />
+        <span className="max-xl:sr-only">This browser only</span>
       </span>
     );
   return (

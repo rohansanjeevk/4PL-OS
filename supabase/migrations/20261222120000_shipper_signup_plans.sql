@@ -4,27 +4,36 @@
 --                                   starts a NEW shipper team and is its admin; the team starts on the Free plan
 --                                   (TEAM_PLAN_SET {plan 'free', via 'signup'} in its live log). It never joins an
 --                                   existing team, so the person sees only their own team's data (the usual
---                                   row-level rules). Rate limits: one sign-up per email address a day and three in
---                                   30 days; five a day from one network when the address is known
+--                                   row-level rules). Refused unless the owner has opened sign-up (signup_settings).
+--                                   Rate limits: one sign-up per email address a day and three in 30 days. No limit
+--                                   per network: the request headers the database sees can be set by the client, so
+--                                   none is trusted for it
+--   signup_settings                 one row, `open`, false until the owner sets it with the service role or the SQL
+--                                   editor; no policies, so nobody signed in reads or changes it
 --   team_signups                    who signed up which team; no policies, read by the functions only. Kept when a
---                                   team is deleted, so the rate limit holds. The network limit is best effort
---                                   (a forwarded address can be set by the client)
+--                                   team is deleted, so the rate limit holds
 --   TEAM_PLAN_SET                   admin-only (admin_event_types). A self-serve team's own admin may not write it:
 --                                   its plan is moved by the 4PL OS team after an invoice, with set_team_plan
 --                                   (service role only). Teams set up by hand: their admin moves the plan in the app
 --   people limits                   with a plan in force, a new team member or member invitation past the plan's
 --                                   limit is refused (Free 1, Starter 3, Growth 10, as in plans.ts). No plan, no limit
 --
--- Once applied, any existing account with a confirmed email and no team can start a shipper team even while sign-up
--- in Supabase Auth is off (team_founders is for 4PL teams and is not needed here).
---
--- Turning on sign-up in Supabase Auth (and the email provider) is the owner's setting: until then the sign-in
--- service refuses to create the account and the page says sign-up is not open. A team left empty for 30 days is
+-- Opening sign-up takes two settings, both the owner's: sign-up in Supabase Auth (and the email provider, #104), so
+-- new accounts can be made, and `update public.signup_settings set open = true`, so start_shipper_team makes teams.
+-- Until both are on, the page says sign-up is not open. A team left empty for 30 days is
 -- purged by a follow-up, not here.
 
 insert into public.admin_event_types (type) values
   ('TEAM_PLAN_SET')
 on conflict (type) do nothing;
+
+create table public.signup_settings (
+  id boolean primary key default true check (id), -- one row only
+  open boolean not null default false
+);
+insert into public.signup_settings (id, open) values (true, false);
+alter table public.signup_settings enable row level security;
+-- no policies: only the service role (the owner) changes it; start_shipper_team reads it
 
 create table public.team_signups (
   id bigint generated always as identity primary key,
@@ -32,11 +41,9 @@ create table public.team_signups (
   team_id uuid unique references public.teams (id) on delete set null,
   user_id uuid references auth.users (id) on delete set null,
   email text not null,
-  network text, -- md5 of the first forwarded address, when the request carried one
   created_at timestamptz not null default now()
 );
 create index team_signups_email on public.team_signups (email, created_at);
-create index team_signups_network on public.team_signups (network, created_at) where network is not null;
 alter table public.team_signups enable row level security;
 -- no policies: only the functions below read or write it
 
@@ -67,11 +74,13 @@ declare
   me uuid := auth.uid();
   addr text;
   confirmed timestamptz;
-  net text;
   nm text := btrim(coalesce(team_name, ''));
   t uuid;
 begin
   if me is null then raise exception 'sign in first' using errcode = '42501'; end if;
+  if not coalesce((select o.open from public.signup_settings o where o.id), false) then
+    raise exception 'Sign-up is not open yet.' using errcode = '42501', hint = 'signup_closed';
+  end if;
   select lower(u.email), u.email_confirmed_at into addr, confirmed from auth.users u where u.id = me;
   if addr is null or confirmed is null then
     raise exception 'Confirm your email address first: open the link we sent you.' using errcode = '42501';
@@ -88,24 +97,12 @@ begin
      or (select count(*) from public.team_signups s where s.email = addr and s.created_at > now() - interval '30 days') >= 3 then
     raise exception 'Too many new workspaces for this email address. Try again tomorrow.' using errcode = '54000';
   end if;
-  -- best effort: Cloudflare's address when present, else the first forwarded one, which a client can set
-  begin
-    net := nullif(btrim(coalesce(current_setting('request.headers', true)::json ->> 'cf-connecting-ip',
-      split_part(current_setting('request.headers', true)::json ->> 'x-forwarded-for', ',', 1))), '');
-  exception when others then net := null;
-  end;
-  if net is not null then
-    net := md5(net);
-    if (select count(*) from public.team_signups s where s.network = net and s.created_at > now() - interval '1 day') >= 5 then
-      raise exception 'Too many new workspaces from this network today. Try again tomorrow.' using errcode = '54000';
-    end if;
-  end if;
 
   insert into public.teams (name, kind) values (nm, 'shipper') returning id into t;
   insert into public.memberships (team_id, user_id, role) values (t, me, 'admin');
   -- the Free plan, in the team's live log (rule 1), before the team is marked self-serve
   perform public.team_event(t, 'TEAM_PLAN_SET', 'plan', jsonb_build_object('plan', 'free', 'via', 'signup'));
-  insert into public.team_signups (team_id, user_id, email, network) values (t, me, addr, net);
+  insert into public.team_signups (team_id, user_id, email) values (t, me, addr);
   return t;
 end $$;
 revoke all on function public.start_shipper_team(text) from public, anon;

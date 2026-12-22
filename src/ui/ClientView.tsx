@@ -46,7 +46,7 @@ export function ClientView() {
             </option>
           ))}
         </select>
-        <div className="flex gap-1" role="tablist">
+        <div className="flex flex-wrap gap-1" role="tablist">
           {tabs.filter(([t]) => split.front.includes(t)).map(([t, label]) => (
             <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', tab === t ? 'bg-sel font-medium' : 'text-muted hover:bg-hover')}>
               {label}
@@ -90,6 +90,7 @@ function Tracking({ rows, clientId }: { rows: TrackRow[]; clientId: string }) {
       {shown.length === 0 ? (
         <Empty title="No shipments">This client has no {showDone ? '' : 'open '}shipments.</Empty>
       ) : (
+        <div className="scroll-x">
         <table className="w-full text-[12.5px]" aria-label="Client tracking view">
           <thead className="text-left text-[11.5px] text-muted">
             <tr className="border-b border-line">
@@ -135,6 +136,7 @@ function Tracking({ rows, clientId }: { rows: TrackRow[]; clientId: string }) {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </div>
   );

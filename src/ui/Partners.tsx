@@ -155,7 +155,7 @@ export function PartnersView() {
                   </button>
                   <div className="text-[11.5px] text-muted">{MODE_LABEL[p.kind]}</div>
                 </td>
-                <td className="py-1.5">
+                <td className="py-1.5 max-sm:min-w-[190px]">
                   {partner?.docs.length ? (
                     partner.docs.map((d) => (
                       <div key={d.id} className={cx(d.state === 'expired' ? 'text-red' : d.state === 'expiring' ? 'text-amber' : '')}>

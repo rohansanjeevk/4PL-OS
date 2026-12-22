@@ -54,7 +54,7 @@ export function OpportunitiesView({ f }: { f: Filter }) {
               </option>
             ))}
           </select>
-          <div className="flex overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Rank by">
+          <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Rank by">
             {(
               [
                 ['inr', 'By INR'],
