@@ -42,6 +42,34 @@ export interface BasemapFile {
   layers: Record<string, FeatureCollection>;
 }
 
+const minMax = (xs: number[]) => xs.reduce(([a, b], x) => [Math.min(a, x), Math.max(b, x)], [Infinity, -Infinity]);
+/**
+ * A land ring that crosses the date line, made safe to fill: a jump from 180 to -180 degrees would be drawn as an edge
+ * right round the world, so the ring carries on past 180 instead (the map wraps it back). A ring round a pole, which
+ * then ends a whole turn from its start, is closed along that pole. The ring keeps the side most of it is on, so a
+ * place in Asia is still inside Asia at its own longitude. Any other ring comes back as it is.
+ */
+export function closeDateLine(ring: [number, number][]): [number, number][] {
+  if (!ring.some((p, i) => i > 0 && Math.abs(p[0] - ring[i - 1][0]) > 180)) return ring;
+  let turn = 0;
+  const on = ring.map(([x], i) => {
+    if (i > 0) {
+      const step = x - ring[i - 1][0];
+      if (step > 180) turn -= 360;
+      else if (step < -180) turn += 360;
+    }
+    return x + turn;
+  });
+  const [west, east] = minMax(on);
+  const back = 360 * Math.round((west + east) / 720);
+  const out = ring.map(([, y], i): [number, number] => [Math.round((on[i] - back) * 1e6) / 1e6, y]);
+  if (turn) {
+    const pole = ring.reduce((a, p) => a + p[1], 0) < 0 ? -90 : 90;
+    out.push([out[out.length - 1][0], pole], [out[0][0], pole], out[0]);
+  }
+  return out;
+}
+
 /** Read the raw (already unzipped) bytes of a basemap file (layout in scripts/basemap-format.mjs). */
 export function decodeBasemap(bytes: Uint8Array): BasemapFile {
   if (String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]) !== 'NEB1') throw new Error('Not a basemap file');
@@ -80,7 +108,7 @@ export function decodeBasemap(bytes: Uint8Array): BasemapFile {
       if (l.type === 'polygon') {
         const rings = v();
         const coords: [number, number][][] = [];
-        for (let r = 0; r < rings; r++) coords.push(pts());
+        for (let r = 0; r < rings; r++) coords.push(closeDateLine(pts()));
         features.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: coords } });
       } else features.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts() } });
     }

@@ -1,8 +1,11 @@
 // What every flat map shares (#705): the basemap at three scales (Natural Earth 1:110m bundled, 1:50m and 1:10m
 // fetched from the app's folder as the view needs them), the main roads of the markets in view from the bundled
-// road networks, and place labels as page elements that never overlap. The style has no glyphs, no sprite and no
-// text layers, and nothing is fetched from outside the app's folder. Used by the lanes map, the place finder's map
-// and the trip map; imported only by those lazily loaded screens.
+// road networks, and place labels as page elements that never overlap. With no tile address configured the style
+// has no glyphs, no sprite and no text layers, and nothing is fetched from outside the app's folder. When the
+// standalone build carries MAP_TILES_URL (#706, kernel/maptiles.ts), street-level OpenStreetMap tiles for the
+// market in view draw over the bundled basemap from the owner's Cloudflare R2 bucket, with label fonts and icons
+// from the same bucket; the pmtiles and basemaps code is fetched only then. Used by the lanes map, the place
+// finder's map and the trip map; imported only by those lazily loaded screens.
 import { useEffect, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import type { GeoJSONSource, LayerSpecification, SourceSpecification, StyleSpecification } from 'maplibre-gl';
@@ -11,6 +14,7 @@ import { FETCH_10M_AT, loadBasemap, loadNePlaces, scaleAt, scaleRanges, type Bas
 import { AIRPORT_MIN_ZOOM, PORT_MIN_ZOOM, ROAD_CLASS_MIN_ZOOM, ROAD_COLOURS, cityCandidates, layoutLabels, regionsInView, roadLinesGeoJSON, type LabelCandidate } from '@/kernel/maplabels';
 import { loadRoads } from '@/kernel/roads';
 import { loadGazetteer } from '@/kernel/places';
+import { TILES_ATTRIBUTION, TILES_MIN_ZOOM, marketAt, tilesBaseUrl, tilesGlyphsUrl, tilesSourceUrl, tilesSpriteUrl, type TileMarket } from '@/kernel/maptiles';
 
 // MapLibre would look for its worker beside its own file, which bundling moves; point it at the copy the build
 // emits into the folder (both Parcel and Vite turn this into a relative file of their own).
@@ -29,9 +33,15 @@ export function cssColour(name: string, fallback: string): string {
 }
 
 const EMPTY = { type: 'FeatureCollection' as const, features: [] };
+/** The pmtiles protocol is registered once per page, the first time a configured map needs it (#706). */
+let protocolOn = false;
 const SCALES: BasemapScale[] = ['110m', '50m', '10m'];
-/** The maximum zoom of every map: the 1:10m coastline and the road links hold up to about here. */
+/** The maximum zoom of every map on the bundled basemap: the 1:10m coastline and the road links hold up to about here. */
 export const MAP_MAX_ZOOM = 10;
+/** With street tiles configured (#706) a map may zoom to street level; detail is capped at the zoom its file was cut to. */
+export function mapMaxZoom(): number {
+  return tilesBaseUrl() ? 15 : MAP_MAX_ZOOM;
+}
 
 /** The basemap and road layers, then the map's own sources and layers on top. */
 export function baseStyle(own: { sources?: Record<string, SourceSpecification>; layers?: LayerSpecification[]; under?: LayerSpecification[] } = {}): StyleSpecification {
@@ -79,7 +89,18 @@ export function baseStyle(own: { sources?: Record<string, SourceSpecification>; 
     { id: 'route', type: 'line', source: 'route', filter: ['==', ['get', 'routed'], 1], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#257de0', 'line-width': 3.5, 'line-opacity': 0.95 } },
   );
   layers.push(...(own.layers ?? []));
-  return { version: 8, sources, layers };
+  const tiles = tilesBaseUrl();
+  // label fonts and icons come from the tile bucket itself (#706); without tiles the style names neither
+  return tiles ? { version: 8, glyphs: tilesGlyphsUrl(tiles), sprite: tilesSpriteUrl(tiles), sources, layers } : { version: 8, sources, layers };
+}
+
+export interface TilesStatus {
+  /** a tile address is configured in this build (#706); false in the artifact and in an unconfigured standalone */
+  configured: boolean;
+  /** off: not configured, zoomed out, or no market under the centre of the view */
+  state: 'off' | 'loading' | 'drawn' | 'failed';
+  /** the market whose tile file is open, when one is */
+  market?: string;
 }
 
 export interface RoadsStatus {
@@ -98,6 +119,7 @@ export interface RoadsStatus {
  */
 export function useMapExtras(map: maplibregl.Map | null, styled: boolean, sites: LabelCandidate[], opts: { roads?: boolean; places?: boolean } = {}) {
   const [scale, setScale] = useState<BasemapScale>('110m');
+  const [tiles, setTiles] = useState<TilesStatus>({ configured: !!tilesBaseUrl(), state: 'off' });
   const [roads, setRoads] = useState<RoadsStatus>({ state: 'off', drawn: [], missing: [] });
   const [labelCount, setLabelCount] = useState(0);
   const [zoom, setZoom] = useState(0);
@@ -157,6 +179,67 @@ export function useMapExtras(map: maplibregl.Map | null, styled: boolean, sites:
       const features = drawn.flatMap((r) => roadData.get(r.id)!.features);
       (map.getSource('roads') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features } as never);
       setRoads({ state: drawn.length ? 'drawn' : 'none', drawn: drawn.map((r) => r.name), missing: regions.filter((r) => !roadData.get(r.id)).map((r) => r.name) });
+    };
+
+    // --- street tiles (#706): the market holding the centre of the view, once zoomed past country level. The
+    // pmtiles protocol and the Protomaps style layers arrive in their own files, only when a tile address is
+    // configured; a failed bucket leaves the bundled basemap drawing underneath.
+    const tileBase = tilesBaseUrl();
+    let tileMarket: TileMarket | null = null;
+    let tileLayerIds: string[] = [];
+    let tileLibs: Promise<typeof import('@protomaps/basemaps')> | null = null;
+    const dropTiles = () => {
+      try {
+        for (const id of tileLayerIds) if (map.getLayer(id)) map.removeLayer(id);
+        if (map.getSource('tiles')) map.removeSource('tiles');
+      } catch {
+        /* the map itself is already gone */
+      }
+      tileLayerIds = [];
+      tileMarket = null;
+    };
+    const onTileError = (e: { sourceId?: string }) => {
+      if (e.sourceId === 'tiles') setTiles((t) => ({ ...t, state: 'failed' }));
+    };
+    if (tileBase) map.on('error', onTileError as never);
+    const updateTiles = () => {
+      if (!tileBase) return;
+      const c = map.getCenter();
+      const want = map.getZoom() >= TILES_MIN_ZOOM ? marketAt(c.lng, c.lat) : null;
+      if (want?.id === tileMarket?.id) return;
+      dropTiles();
+      if (!want) {
+        setTiles({ configured: true, state: 'off' });
+        return;
+      }
+      tileMarket = want;
+      setTiles({ configured: true, state: 'loading', market: want.name });
+      tileLibs ??= (async () => {
+        const [{ Protocol }, basemaps] = await Promise.all([import('pmtiles'), import('@protomaps/basemaps')]);
+        if (!protocolOn) {
+          maplibregl.addProtocol('pmtiles', new Protocol().tile);
+          protocolOn = true;
+        }
+        return basemaps;
+      })();
+      tileLibs
+        .then((basemaps) => {
+          if (!live || tileMarket?.id !== want.id) return;
+          map.addSource('tiles', { type: 'vector', url: tilesSourceUrl(tileBase, want), attribution: TILES_ATTRIBUTION });
+          // under the hexagon layer and the bundled roads, so lanes and sites stay on top; no background layer,
+          // so the bundled basemap still shows outside the market and if the bucket cannot be read
+          const anchor = map.getLayer('hex') ? 'hex' : map.getLayer('roads-3') ? 'roads-3' : undefined;
+          for (const layer of basemaps.layers('tiles', basemaps.namedFlavor('light'), { lang: 'en' })) {
+            if (layer.type === 'background') continue;
+            const id = `tiles-${layer.id}`;
+            map.addLayer({ ...layer, id } as never, anchor);
+            tileLayerIds.push(id);
+          }
+          setTiles({ configured: true, state: 'drawn', market: want.name });
+        })
+        .catch(() => {
+          if (live && tileMarket?.id === want.id) setTiles({ configured: true, state: 'failed', market: want.name });
+        });
     };
 
     // --- labels
@@ -246,6 +329,7 @@ export function useMapExtras(map: maplibregl.Map | null, styled: boolean, sites:
           .catch(() => {});
       }
       void updateRoads();
+      updateTiles();
       schedule();
     };
     map.on('move', onMove);
@@ -258,6 +342,8 @@ export function useMapExtras(map: maplibregl.Map | null, styled: boolean, sites:
       map.off('move', onMove);
       map.off('moveend', onEnd);
       map.off('resize', onMove);
+      if (tileBase) map.off('error', onTileError as never);
+      dropTiles();
       overlay.remove();
     };
   }, [map, styled, opts.roads, opts.places]);
@@ -265,7 +351,7 @@ export function useMapExtras(map: maplibregl.Map | null, styled: boolean, sites:
   // new sites: lay the labels out again
   useEffect(() => redraw.current(), [sites]);
 
-  return { scale, roads, labelCount, zoom };
+  return { scale, roads, tiles, labelCount, zoom };
 }
 
 /** The roads note for a map's toolbar: what is drawn, what is not built yet. */
