@@ -1,5 +1,6 @@
 import { scheduleErrors } from './freetime';
 import { PRACTICE_KIND_KEY, effectiveKind, type TeamKind } from './teamkind';
+import { practiceShipperPlanning } from './practiceshipper';
 import { validClaimAmount } from './claimamount';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { DisruptionKind, ExceptionState, KernelEvent, ResolutionCode, ShipmentState, StoredDoc, Telemetry } from './types';
@@ -526,6 +527,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     ls.set('fourpl.ws', w);
   };
   const [practiceKind, setPracticeKindState] = useState<TeamKind>(ls.get(PRACTICE_KIND_KEY) === 'shipper' ? 'shipper' : '4pl');
+  const practiceKindRef = useRef(practiceKind);
+  practiceKindRef.current = practiceKind;
   const setPracticeKind = (v: TeamKind) => {
     setPracticeKindState(v);
     ls.set(PRACTICE_KIND_KEY, v);
@@ -672,10 +675,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const [customRef, slaLog] = useMemo(() => {
     const c = projectReference(events);
     applyFactors(events, backend?.mode ?? null);
-    applyReference(c, workspace === 'sandbox');
+    applyReference(c, workspace === 'sandbox' && practiceKind); // the practice shipper's plants when practising as one (#494)
     applyLanes(c.lanes, workspace === 'sandbox'); // the lane book: sample lanes in the sandbox, only the team's in live (#370)
     return [c, applySla(events)] as const; // team SLA changes too, before anything reads the thresholds
-  }, [events, workspace, backend?.mode]);
+  }, [events, workspace, backend?.mode, practiceKind]);
   const docIndex = useMemo(() => {
     const m = new Map<string, Set<string>>();
     for (const d of docs) {
@@ -1137,15 +1140,16 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const simGenerate = useCallback(
     async (n: number, onProgress?: (done: number) => void, historyDays = 0) => {
       if (wsRef.current === 'live') throw new Error('The simulator only runs in the sandbox workspace.');
+      const shipper = practiceShipperPlanning({ canSimulate: wsRef.current === 'sandbox', kind: practiceKindRef.current }); // the practice shipper (#494)
       const t = Date.now();
       const batchSeed = Math.floor(Math.random() * 1e9);
       const startNo = shipments.size + 1;
       let done = 0;
       const jobs: Promise<void>[] = [];
       for (let i = 0; i < n; i++) {
-        const { id, plan, createdAt } = makePlan(i, batchSeed, t, historyDays);
+        const { id, plan, createdAt } = makePlan(i, batchSeed, t, historyDays, undefined, shipper);
         const d = new Date(createdAt);
-        plan.ref = `4PL-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(startNo + i).padStart(4, '0')}`;
+        plan.ref = `${shipper?.refPrefix ?? '4PL'}-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(startNo + i).padStart(4, '0')}`;
         const created = creationEvent(id, plan, createdAt);
         const fake = project([created], t).get(id)!;
         const due = dueEvents(fake, new Set(), t);
@@ -1165,6 +1169,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const simScale = useCallback(
     async (n: number, historyDays: number, onProgress?: (done: number) => void) => {
       if (wsRef.current === 'live') throw new Error('The simulator only runs in the sandbox workspace.');
+      const shipper = practiceShipperPlanning({ canSimulate: wsRef.current === 'sandbox', kind: practiceKindRef.current }); // the practice shipper (#494)
       const t = Date.now();
       const batchSeed = Math.floor(Math.random() * 1e9);
       const startNo = shipments.size + 1;
@@ -1172,9 +1177,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       let pending: Promise<void>[] = [];
       let first = 0;
       for (let i = 0; i < n; i++) {
-        const { id, plan, createdAt } = makePlan(i, batchSeed, t, historyDays);
+        const { id, plan, createdAt } = makePlan(i, batchSeed, t, historyDays, undefined, shipper);
         const d = new Date(createdAt);
-        plan.ref = `4PL-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(startNo + i).padStart(5, '0')}`;
+        plan.ref = `${shipper?.refPrefix ?? '4PL'}-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(startNo + i).padStart(5, '0')}`;
         const created = creationEvent(id, plan, createdAt);
         const fake = project([created], t).get(id)!;
         chunk.push(created, ...dueEvents(fake, new Set(), t));

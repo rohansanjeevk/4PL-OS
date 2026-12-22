@@ -126,6 +126,7 @@ export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'STOCK_POLICY_DECIDED', // adopting a target-stock policy feeds the supply plan (#714); same follow-up migration
   'CLIENT_STAGE_SET', // moving a client through its lifecycle stages (#720); database enforcement is a follow-up migration for the code session
   'CLIENT_CHANGE_DECIDED', // approving or rejecting a client change request (#720); same follow-up migration
+  'LONG_ASSUMPTIONS_SET', // the long-horizon plan's stage chances, loss chance and capacity assumptions (#718); database enforcement is a follow-up migration for the code session
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];

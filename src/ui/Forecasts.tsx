@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { measureShown } from '@/kernel/teamkind';
+import { measureShown, revenueOfFor } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
 import type { ShipmentState } from '@/kernel/types';
@@ -97,7 +97,7 @@ export function ForecastsView({ f, ships }: { f: Filter; ships: Map<string, Ship
   const [measure, setMeasure] = useState<string>('onTime');
   const [dim, setDim] = useState<(typeof FC_DIMS)[number]>('carrier');
   const [pick, setPick] = useState<string | null>(null);
-  const revenueOf = useMemo(() => (s: ShipmentState) => k.billRow(s).revenueInr, [k.billRow]);
+  const revenueOf = useMemo(() => revenueOfFor<ShipmentState>(k.teamKind, k.billRow), [k.teamKind, k.billRow]);
   const rows: Row[] = useMemo(() => buildRows({ ...f, from: now - (HISTORY_W + 1) * 7 * D, to: now }, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [f, now, ships, k.exceptions, k.contractFor, k.orders, k.loads, revenueOf]);
   const whole = useMemo(() => forecast(rows, measure, now)!, [rows, measure, now]);
   const slices = useMemo(() => bySlice(rows, measure, dim, now), [rows, measure, dim, now]);

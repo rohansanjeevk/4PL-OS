@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { revenueOfFor } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import type { ShipmentState } from '@/kernel/types';
 import { CLIENT, PARTY } from '@/kernel/ref';
@@ -21,7 +22,7 @@ const L = { carrier: (k: string) => PARTY[k]?.name ?? k, lane: (k: string) => k,
 export function DigestsView({ ships, onOpen }: { ships: Map<string, ShipmentState>; onOpen: (tab: DigestTab) => void }) {
   const k = useKernel();
   const now = k.now;
-  const revenueOf = useMemo(() => (s: ShipmentState) => k.billRow(s).revenueInr, [k.billRow]);
+  const revenueOf = useMemo(() => revenueOfFor<ShipmentState>(k.teamKind, k.billRow), [k.teamKind, k.billRow]);
   const rows = useMemo(() => buildRows({ from: now - (HISTORY_W + 1) * 7 * D, to: now }, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [now, ships, k.exceptions, k.contractFor, k.orders, k.loads, revenueOf]);
   const [role, setRole] = useState<DigestRole>(k.role === 'admin' ? 'leadership' : 'ops');
   const findings = useMemo(() => scan(rows, now, { internal: true }), [rows, now]);
@@ -38,7 +39,7 @@ export function DigestsView({ ships, onOpen }: { ships: Map<string, ShipmentStat
   }, [rows, now]);
   const viewer = k.role === 'viewer';
   const eff: DigestRole = viewer && role === 'leadership' ? 'ops' : role;
-  const d = useMemo(() => buildDigest({ role: eff, now, simulated: k.workspace === 'sandbox', findings, targets, carriers: dq.carrier, clients: dq.client, tree, label: { client: L.client, carrier: L.carrier } }), [eff, now, k.workspace, findings, targets, dq, tree]);
+  const d = useMemo(() => buildDigest({ role: eff, now, simulated: k.workspace === 'sandbox', findings, targets, carriers: dq.carrier, clients: dq.client, tree, label: { client: L.client, carrier: L.carrier }, kind: k.teamKind }), [eff, now, k.workspace, findings, targets, dq, tree, k.teamKind]);
   const facts = digestFacts(d);
   const [claude, setClaude] = useState<{ text: string; key: string } | null>(null);
   const [busy, setBusy] = useState(false);

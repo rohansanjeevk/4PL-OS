@@ -3,6 +3,7 @@
 // too few shipments marked and not ranked; their own reported figures beside, never mixed. For the team itself:
 // never shown in the client portal, so a 4PL's client cannot compare that 4PL with others through it.
 import { useMemo, useState } from 'react';
+import { revenueOfFor } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
 import type { ShipmentState } from '@/kernel/types';
@@ -39,7 +40,7 @@ function Figure({ m, c }: { m: (typeof COMPARE_MEASURES)[number]; c: ProviderCel
 
 export function ProviderCompareView({ f, ships }: { f: Filter; ships: Map<string, ShipmentState> }) {
   const k = useKernel();
-  const revenueOf = useMemo(() => (s: ShipmentState) => k.billRow(s).revenueInr, [k.billRow]);
+  const revenueOf = useMemo(() => revenueOfFor<ShipmentState>(k.teamKind, k.billRow), [k.teamKind, k.billRow]);
   const rows = useMemo(() => buildRows(f, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [f, ships, k.exceptions, k.contractFor, k.orders, k.loads, revenueOf]);
   const reported = useMemo(() => projectReported(k.events), [k.events]);
   const lanes = useMemo(() => compareProviders(rows, reported), [rows, reported]);
