@@ -24,7 +24,7 @@ import { ExcActions } from './ExcActions';
 import { profileLabel } from '@/kernel/lanes';
 import { zonedToUtc } from '@/kernel/intake';
 import { isLate } from '@/kernel/sla';
-import { fmtKg, shipmentCo2 } from '@/kernel/carbon';
+import { fmtKg, isSourced, legParts, partsText, shipmentCo2 } from '@/kernel/carbon';
 import { SEA_SOURCE_LABEL } from '@/kernel/searoutes';
 import { NotesPanel } from './Notes';
 import { TrackingLink } from './TrackingLink';
@@ -238,8 +238,8 @@ function Timeline({ s, now, canRecord }: { s: ShipmentState; now: number; canRec
   return (
     <div className="px-4 py-3">
       <div className="mb-3 flex flex-wrap items-baseline gap-x-2 rounded-[4px] border border-line bg-panel px-3 py-1.5 text-[12.5px]" title="Tonne-km x well-to-wheel intensity per leg, plus hub handling. Current estimates.">
-        <span className="text-muted">Carbon estimate</span>
-        <span className="tnum font-semibold">{fmtKg(co2.kg)} CO2e</span>
+        <span className="text-muted">{co2.measuredKg > 0 ? 'Carbon' : 'Carbon estimate'}</span>
+        <span className="tnum font-semibold">{co2.measuredKg > 0 ? partsText(co2) : fmtKg(co2.estimatedKg)} CO2e</span>
         <span className="tnum text-muted">
           · {co2.tkm.toLocaleString('en-IN')} tonne-km · {co2.intensity} g per tonne-km
         </span>
@@ -264,10 +264,10 @@ function Timeline({ s, now, canRecord }: { s: ShipmentState; now: number; canRec
               {lc && lc.kg > 0 && (
                 <span className="tnum">
                   {' '}
-                  · {fmtKg(lc.kg)} CO2e{lc.km ? ` over ${lc.km.toLocaleString('en-IN')} km` : ''}{lc.seaSource ? ` (${SEA_SOURCE_LABEL[lc.seaSource]})` : ''}
+                  · {isSourced(lc) ? partsText(legParts(lc)) : fmtKg(lc.kg)} CO2e{lc.km ? ` over ${lc.km.toLocaleString('en-IN')} km` : ''}{lc.seaSource ? ` (${SEA_SOURCE_LABEL[lc.seaSource]})` : ''}
                 </span>
               )}
-              {lc?.factor && <div>Estimated · {lc.factor.grams.toLocaleString('en-IN', { maximumFractionDigits: 6 })} g CO2e per tonne-km · {lc.factor.label}</div>}
+              {lc?.factor && <div>{isSourced(lc) ? 'Measured' : 'Estimated'} · {lc.factor.grams.toLocaleString('en-IN', { maximumFractionDigits: 6 })} g CO2e per tonne-km · {lc.factor.label}</div>}
               {det.length > 0 && (
                 <span className="mono">
                   {' '}

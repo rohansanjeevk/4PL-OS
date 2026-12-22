@@ -25,12 +25,22 @@ const plural = (n: number, w: string) => `${n.toLocaleString('en-IN')} ${w}${n =
 const shade = (step: number) => (step ? `color-mix(in srgb, var(--s1) ${step * 12}%, var(--raise))` : 'transparent');
 const SHOW = 8;
 
-export function OdMatrix() {
+/** What the matrix hands the map: the picked flow, or one route in it, and the lanes its shipments travel. */
+export interface OdPick {
+  cell: string;
+  route: string | null;
+  label: string;
+  keys: string[];
+}
+const lanesOf = (ships: ShipmentState[]) => [...new Set(ships.flatMap((s) => s.legs.filter((l) => l.mode !== 'warehouse' && l.from !== l.to).map((l) => `${l.from}>${l.to}|${l.mode}`)))];
+const flowName = (from: string, to: string) => (from === to ? `Within ${country(from)}` : `${country(from)} to ${country(to)}`);
+
+export function OdMatrix({ picked = null, onPick, onMap }: { picked?: OdPick | null; onPick?: (p: OdPick) => void; onMap?: () => void }) {
   const k = useKernel();
   const ui = useUi();
   const [open, setOpen] = useState(false);
-  const [sel, setSel] = useState<string | null>(null);
-  const [route, setRoute] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(picked?.cell ?? null);
+  const [route, setRoute] = useState<string | null>(picked?.route ?? null);
   const [hot, setHot] = useState<{ from?: string; to?: string } | null>(null);
   const grid = useRef<HTMLTableElement>(null);
   const [host, w] = useWidth();
@@ -58,7 +68,16 @@ export function OdMatrix() {
       if (b) return b.focus();
     }
   };
-  const pick = (key: string) => (setSel(key), setRoute(null));
+  /** Selects a flow, or one route in it, here and on the lanes map. */
+  const choose = (key: string, r: string | null) => {
+    setSel(key);
+    setRoute(r);
+    const c = m.cells.get(key);
+    if (!c) return;
+    const ships = c.sids.map((id) => all.get(id)!).filter((s) => !r || odKey(s.plan.origin, s.plan.destination) === r);
+    onPick?.({ cell: key, route: r, label: r ? r.split('>').map(site).join(' → ') : flowName(c.from, c.to), keys: lanesOf(ships) });
+  };
+  const pick = (key: string) => choose(key, null);
   const share = Math.round((busiest.sids.length / m.total) * 100);
 
   return (
@@ -152,16 +171,16 @@ export function OdMatrix() {
             More, up to {m.max}
           </div>
         </div>
-        <Flow key={`${cell.from}>${cell.to}`} from={cell.from} to={cell.to} ships={cell.sids.map((id) => all.get(id)!)} route={route} setRoute={setRoute} onOpen={(ids, label) => (ui.setShipFilter({ ids: ids.join(','), idsLabel: label.slice(0, 40) }), ui.go('shipments'))} onSelect={ui.select} />
+        <Flow key={`${cell.from}>${cell.to}`} from={cell.from} to={cell.to} ships={cell.sids.map((id) => all.get(id)!)} route={route} setRoute={(r) => choose(odKey(cell.from, cell.to), r)} onMap={onMap && (() => (choose(odKey(cell.from, cell.to), route), onMap()))} onOpen={(ids, label) => (ui.setShipFilter({ ids: ids.join(','), idsLabel: label.slice(0, 40) }), ui.go('shipments'))} onSelect={ui.select} />
       </div>
     </div>
   );
 }
 
 /** One flow: how it is doing, the sites it runs between and its shipments. */
-function Flow({ from, to, ships, route, setRoute, onOpen, onSelect }: { from: string; to: string; ships: ShipmentState[]; route: string | null; setRoute: (r: string | null) => void; onOpen: (ids: string[], label: string) => void; onSelect: (id: string) => void }) {
+function Flow({ from, to, ships, route, setRoute, onMap, onOpen, onSelect }: { from: string; to: string; ships: ShipmentState[]; route: string | null; setRoute: (r: string | null) => void; onMap?: () => void; onOpen: (ids: string[], label: string) => void; onSelect: (id: string) => void }) {
   const k = useKernel();
-  const title = from === to ? `Within ${country(from)}` : `${country(from)} to ${country(to)}`;
+  const title = flowName(from, to);
   const routes = useMemo(() => [...odMatrix(ships, (id) => id).cells.values()].sort((a, b) => b.sids.length - a.sids.length), [ships]);
   const on = routes.find((r) => odKey(r.from, r.to) === route) ?? null;
   const shown = on ? ships.filter((s) => on.sids.includes(s.id)) : ships;
@@ -174,7 +193,14 @@ function Flow({ from, to, ships, route, setRoute, onOpen, onSelect }: { from: st
   const max = routes[0]?.sids.length ?? 1;
   return (
     <aside aria-label={title} data-testid="od-flow" className="min-w-0">
-      <h3 className="text-section font-semibold">{title}</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-section font-semibold">{title}</h3>
+        {onMap && (
+          <Btn kind="line" onClick={onMap}>
+            Show on the map
+          </Btn>
+        )}
+      </div>
       <p className="mt-0.5 text-body text-muted">
         {plural(shown.length, 'shipment')} by {modes.join(', ')}. {live.length ? `${live.length} in transit, ${late ? `${late} running late` : 'none running late'}.` : 'None in transit.'}{' '}
         {onTime.value != null ? `${MEASURE.onTime.format(onTime.value)} of ${onTime.n} delivered were on time (likely ${Math.round(onTime.lo! * 100)}% to ${Math.round(onTime.hi! * 100)}%).` : 'None delivered yet.'}

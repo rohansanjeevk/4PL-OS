@@ -6,8 +6,7 @@
 // No factor or range is defined here: tonnes are carbon.ts's per leg and the range is carbonreport.ts's. Every level
 // adds up to the one above it, and both trees to the figures on Analytics → Emissions (tests/logic/emissionflowtest.ts).
 import type { Filter } from './analytics';
-import { legCo2 } from './carbon';
-import { legEstimate, type Est } from './carbonreport';
+import { legSplit, type Est } from './carbonreport';
 import type { ShipmentState } from './types';
 
 export type FlowLevel = 'all' | 'client' | 'mode' | 'lane' | 'shipment';
@@ -66,13 +65,10 @@ export function emissionFlow(ships: Iterable<ShipmentState>, f: Pick<Filter, 'fr
     if (f.client && s.plan.clientId !== f.client) continue;
     if (f.mode && !s.modes.includes(f.mode)) continue;
     for (const l of s.legs) {
-      const c = legCo2(s, l);
       const path = [s.plan.clientId, l.mode, `${l.from}>${l.to}`, s.id];
-      const hub: Est = { kg: c.hubKg, lo: c.hubKg, hi: c.hubKg }; // one factor and no range (carbonreport.ts)
-      const e = legEstimate(s, l);
-      const move: Est = { kg: c.transportKg, lo: Math.min(c.transportKg, e.lo - c.hubKg), hi: Math.max(c.transportKg, e.hi - c.hubKg) };
-      add(c.factor && !c.factor.simulated ? measured : estimated, path, s.id, move);
-      add(estimated, path, s.id, hub);
+      const e = legSplit(s, l);
+      add(estimated, path, s.id, e.estimated);
+      add(measured, path, s.id, e.measured);
     }
   }
   return { estimated: finish('all', estimated), measured: finish('all', measured) };

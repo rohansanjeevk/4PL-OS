@@ -56,7 +56,8 @@ function RecordBody({ client }: { client: CustodyBundle['client'] }) {
           <p>Actual start · {time(l.from)} · Actual end · {time(l.until)}</p>
           {l.milestones.map(m => <p key={m.code}>{m.code.replaceAll('_', ' ')} · {time(m.at)} · {ref(m.link)}</p>)}
           {l.handovers.map(h => <p key={h.link.number}>{h.kind} · {time(h.at)} · {ref(h.link)}</p>)}
-          {l.co2eKg && <p>Estimated shipment emissions · {l.co2eKg.kg.toFixed(1)} kg CO₂e ({l.co2eKg.lo.toFixed(1)}–{l.co2eKg.hi.toFixed(1)} kg) · {l.factorMethod}</p>}
+          {l.co2eKg && <p>Estimated shipment emissions · {l.co2eKg.kg.toFixed(1)} kg CO₂e ({l.co2eKg.lo.toFixed(1)}–{l.co2eKg.hi.toFixed(1)} kg) · {l.co2eMeasuredKg ? 'Hub handling' : l.factorMethod}</p>}
+          {l.co2eMeasuredKg && <p>Measured shipment emissions, not added to the estimate · {l.co2eMeasuredKg.kg.toFixed(1)} kg CO₂e ({l.co2eMeasuredKg.lo.toFixed(1)}–{l.co2eMeasuredKg.hi.toFixed(1)} kg) · {l.factorMethod}</p>}
           {!!l.gaps.length && <p className="text-amber">Gaps · {l.gaps.join(' · ')}</p>}
           {!!l.samples.length && (
             <table className="w-full text-left text-[11.5px]">

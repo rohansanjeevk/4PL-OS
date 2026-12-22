@@ -45,25 +45,24 @@ for (const sourced of [false, true]) {
   ok(`${tag}: every level adds up to the one above, range included`, adds(flow.estimated) && adds(flow.measured));
   ok(`${tag}: each tree is its own series of the decarbonisation programme`, near(flow.estimated.est.kg, split.estimatedKg) && near(flow.measured.est.kg, split.measuredKg), `${flow.estimated.est.kg}/${split.estimatedKg} ${flow.measured.est.kg}/${split.measuredKg}`);
   ok(`${tag}: measured tonnes appear only with a sourced factor`, flow.measured.est.kg > 0 === sourced);
-  // a reconciliation of the split, not a figure anyone is shown
-  const both = (id: string, level: 'client' | 'mode') => {
+  const of = (t: FlowNode, id: string, level: 'client' | 'mode') => {
     let kg = 0;
-    for (const t of [flow.estimated, flow.measured]) walk(t, (x) => void (x.level === level && x.id === id && (kg += x.est.kg)));
+    walk(t, (x) => void (x.level === level && x.id === id && (kg += x.est.kg)));
     return kg;
   };
-  ok(`${tag}: the two trees account for the headline figure`, near(flow.estimated.est.kg + flow.measured.est.kg, em.kg), String(em.kg));
-  ok(`${tag}: client blocks match the client figures on the screen`, em.byClient.every((c) => near(both(c.clientId, 'client'), c.kg)));
-  ok(`${tag}: mode blocks match the mode figures on the screen`, em.byMode.every((m) => near(both(m.mode, 'mode'), m.kg)));
+  ok(`${tag}: each tree is its own headline figure`, near(flow.estimated.est.kg, em.estimatedKg) && near(flow.measured.est.kg, em.measuredKg), `${em.estimatedKg} ${em.measuredKg}`);
+  ok(`${tag}: client blocks match the client figures, part by part`, em.byClient.every((c) => near(of(flow.estimated, c.clientId, 'client'), c.estimatedKg) && near(of(flow.measured, c.clientId, 'client'), c.measuredKg)));
+  ok(`${tag}: mode blocks match the mode figures on the screen, part by part`, em.byMode.every((m) => near(of(flow.estimated, m.mode, 'mode'), m.estimatedKg) && near(of(flow.measured, m.mode, 'mode'), m.measuredKg)));
   const rep = clientReport(ships, 'AUR', f.from, f.to);
   const one = emissionFlow(ships, { ...f, client: 'AUR' });
-  ok(`${tag}: a client’s blocks and range match their emissions report`, (['kg', 'lo', 'hi'] as const).every((k) => near(one.estimated.est[k] + one.measured.est[k], rep.total[k])), JSON.stringify([one.estimated.est, one.measured.est, rep.total]));
+  ok(`${tag}: a client’s blocks and range match their emissions report`, (['kg', 'lo', 'hi'] as const).every((k) => near(one.estimated.est[k], rep.estimated[k]) && near(one.measured.est[k], rep.measured[k])), JSON.stringify([one.estimated.est, one.measured.est, rep.estimated, rep.measured]));
   ok(`${tag}: the range contains the figure at every level`, [flow.estimated, flow.measured].every((t) => { let g = true; walk(t, (x) => void (x.est.lo <= x.est.kg + 1e-6 && x.est.kg <= x.est.hi + 1e-6 || (g = false))); return g; }));
 }
 applyFactors([]);
 
 const flow = emissionFlow(ships, f).estimated;
 ok('open and older shipments are left out', flow.shipments === 24);
-ok('the mode filter keeps whole shipments, as the screen does', near(emissionFlow(ships, { ...f, mode: 'air' }).estimated.est.kg, emissions(ships, { ...f, mode: 'air' }).kg));
+ok('the mode filter keeps whole shipments, as the screen does', near(emissionFlow(ships, { ...f, mode: 'air' }).estimated.est.kg, emissions(ships, { ...f, mode: 'air' }).estimatedKg));
 const path = followPath(flow, ['AUR', 'air', 'MAA>FRA']);
 ok('a path opens client, mode and lane, down to the shipments', path.map((x) => x.level).join() === 'all,client,mode,lane' && path[3].children.length === 9 && path[3].children[0].level === 'shipment');
 ok('a path that is no longer there stops where it can', followPath(flow, ['AUR', 'ocean', 'x']).length === 2);

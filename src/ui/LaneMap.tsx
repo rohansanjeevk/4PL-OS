@@ -95,7 +95,13 @@ const CLOSE_MAX_ZOOM = 8;
 /** Shipment ids listed per group in a close-up before "and n more". */
 const SHOW_IDS = 24;
 
-export function LaneMap() {
+/** Lanes chosen elsewhere (the origin to destination matrix, #1150), keyed as `laneKey` keys them. */
+export interface LaneSelection {
+  label: string;
+  keys: string[];
+}
+
+export function LaneMap({ selection = null, onClear }: { selection?: LaneSelection | null; onClear?: () => void }) {
   const k = useKernel();
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
@@ -235,6 +241,11 @@ export function LaneMap() {
     const range: [number, number] = [flowNow - REPLAY_DAYS * DAY, flowNow + AHEAD_DAYS * DAY];
     return { range, ...windowTracks(k.shipments.values(), range[0], range[1], touched, roadPaths) };
   }, [flows, k.shipments, routes, pulses, flowNow]);
+  const chosen = useMemo(() => {
+    const want = new Set(selection?.keys);
+    return net.lanes.filter((l) => want.has(l.key));
+  }, [net, selection]);
+  const listed = selection ? chosen : net.lanes;
   const drawnNet = useMemo(() => ({ ...net, lanes: net.lanes.map((l) => (l.mode === 'road' && routes[l.key]?.routed ? { ...l, path: routeLonLat(routes[l.key]) } : l)) }), [net, routes]);
 
   // --- labels: the sites in use, always; cities, ports and airports by zoom (mapkit)
@@ -253,6 +264,7 @@ export function LaneMap() {
     (m.getSource('sites') as GeoJSONSource | undefined)?.setData(sitesGeoJSON(net));
     if (!fitted.current && net.lanes.length) {
       fitted.current = true;
+      if (selection) return; // framed below
       m.fitBounds(mapBounds(net), { padding: 30, duration: 0 });
     }
   }, [net, drawnNet, styled]);
@@ -287,9 +299,11 @@ export function LaneMap() {
     m.setPaintProperty(
       'lanes',
       'line-opacity',
-      site ? ['case', ['boolean', ['feature-state', 'hover'], false], 1, ['any', ['==', ['get', 'from'], site], ['==', ['get', 'to'], site]], flows ? 0.3 : 0.9, 0.12] : (lit as never),
+      !site && selection
+        ? (['case', ['boolean', ['feature-state', 'hover'], false], 1, ['in', ['get', 'key'], ['literal', chosen.map((l) => l.key)]], flows ? 0.4 : 1, 0.1] as never)
+        : site ? ['case', ['boolean', ['feature-state', 'hover'], false], 1, ['any', ['==', ['get', 'from'], site], ['==', ['get', 'to'], site]], flows ? 0.3 : 0.9, 0.12] : (lit as never),
     );
-  }, [site, styled, net, flows]);
+  }, [site, styled, net, flows, selection, chosen]);
   const framed = useRef<string | null>(null);
   useEffect(() => {
     const m = map.current;
@@ -317,6 +331,23 @@ export function LaneMap() {
     }
     m.fitBounds([[w, s], [e, n]], { padding: 60, maxZoom: 6, duration: 600 });
   };
+
+  // --- lanes chosen in the matrix: frame them together; the opacity above steps the others back
+  const chosenKey = chosen.map((l) => l.key).join(',');
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !styled || !chosen.length) return;
+    let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
+    for (const l of chosen)
+      for (const [x, y] of l.path) {
+        w = Math.min(w, x);
+        e = Math.max(e, x);
+        s = Math.min(s, y);
+        n = Math.max(n, y);
+      }
+    m.fitBounds([[w, s], [e, n]], { padding: 60, maxZoom: 6, duration: 600 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chosenKey, styled]);
 
   const hl = hover?.kind === 'lane' ? net.lanes.find((l) => l.key === hover.id) : null;
   const hr = hl && hl.mode === 'road' ? routes[hl.key] : null;
@@ -377,7 +408,7 @@ export function LaneMap() {
       <div className="flex min-h-0 flex-1 max-md:flex-col">
         <div className="relative min-w-0 flex-1 max-md:min-h-[45%]" ref={setBox}>
           {/* inline, because MapLibre's stylesheet sets .maplibregl-map to position: relative, which left the box 0 px tall (#366) */}
-          <div ref={host} style={{ position: 'absolute', inset: 0 }} data-testid="lane-map" data-state={state} data-zoom={extras.zoom} data-scale={extras.scale} data-roads={extras.roads.state} data-tiles={extras.tiles.state} data-labels={extras.labelCount} />
+          <div ref={host} style={{ position: 'absolute', inset: 0 }} data-testid="lane-map" data-state={state} data-selected={selection ? chosenKey : undefined} data-zoom={extras.zoom} data-scale={extras.scale} data-roads={extras.roads.state} data-tiles={extras.tiles.state} data-labels={extras.labelCount} />
           {state === 'failed' && (
             <div className="absolute inset-0 grid place-items-center bg-panel p-8 text-center text-muted">
               This browser could not start map graphics (WebGL). The lanes and sites are listed on the right; the Map tab shows a schematic.
@@ -446,6 +477,17 @@ export function LaneMap() {
             <SiteClose close={close} onBack={backToAll} onLane={focusLane} onShipment={(id) => ui.select(id)} pick={pick} />
           ) : (
           <>
+          {selection && (
+            <div className="mb-3 border-b border-line2 pb-3" data-testid="lanemap-selection">
+              <h3 className="text-section font-semibold">{selection.label}</h3>
+              <p className="text-small text-muted">{chosen.length ? `${plural(chosen.length, 'lane')} on the way, highlighted on the map.` : 'None of its lanes can be drawn.'}</p>
+              {onClear && (
+                <button type="button" onClick={onClear} className="mt-1 min-h-7 text-small font-medium text-ai hover:underline">
+                  Show every lane
+                </button>
+              )}
+            </div>
+          )}
           <div className="mb-2 text-muted" data-testid="lanemap-summary">
             {plural(net.lanes.length, 'lane')} · {plural(used, 'site')} in use of {net.sites.length.toLocaleString('en')} in the catalogue
           </div>
@@ -461,7 +503,7 @@ export function LaneMap() {
                 </tr>
               </thead>
               <tbody>
-                {net.lanes.map((l) => (
+                {listed.map((l) => (
                   <tr key={l.key} className={cx('cursor-pointer border-t border-line2 hover:bg-hover', pick === l.key && 'bg-hover')} {...rowOpen(() => focusLane(l))}>
                     <td className="py-1 pr-2">
                       <div>{laneName(l)}</div>

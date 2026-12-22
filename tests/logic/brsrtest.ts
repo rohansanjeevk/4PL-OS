@@ -35,7 +35,7 @@ ok('only the client\'s shipments delivered in the year count', p.report.shipment
 const screen = clientReport(ships, 'AUR', from, to);
 ok('the totals are the emissions report\'s own', p.report.total.kg === screen.total.kg && p.report.tkm === screen.tkm && p.report.intensity.kg === screen.intensity.kg);
 const em = emissions(ships, { from, to, client: 'AUR' });
-ok('and agree with the emissions screen within rounding', Math.abs(p.report.total.kg - em.kg) <= 2, `${p.report.total.kg} vs ${em.kg}`);
+ok('and agree with the emissions screen within rounding', Math.abs(p.report.total.kg - (em.estimatedKg + em.measuredKg)) <= 2, `${p.report.total.kg} vs ${(em.estimatedKg + em.measuredKg)}`);
 ok('modes add up to the total', Math.abs(p.report.byMode.reduce((a, m) => a + m.total.kg, 0) - p.report.total.kg) <= p.report.byMode.length);
 
 const book = brsrPack(ships, '', 2025);
@@ -68,7 +68,7 @@ ok('the workbook is for a customer and marked simulated', sheets.every((s) => s.
 ok('no column is about money', sheets.every((s) => exportColumns(s).every((c) => !INTERNAL_WORDS.test(c.key) && !INTERNAL_WORDS.test(c.label))));
 ok('no answer mentions money', a.every((x) => !/cost|margin|revenue|INR|₹/i.test(x.answer)));
 const byMode = sheets[1].rows;
-ok('the mode sheet\'s totals add up to the pack\'s total in tonnes', Math.abs(byMode.reduce((s, r) => s + (r.total as number), 0) - p.report.total.kg / 1000) < 0.05);
+ok('the mode sheet\'s estimated tonnes add up to the pack\'s estimated part, with no total beside them', Math.abs(byMode.reduce((s, r) => s + (r.estimated as number), 0) - p.report.estimated.kg / 1000) < 0.05 && byMode.every((r) => !('total' in r)));
 ok('the note warns that placeholder figures are not fit to report', /not fit to report/.test(sheets[0].note ?? ''));
 ok('no carrier is named in any sheet', !JSON.stringify(sheets).match(/Maersk|Lufthansa|MAEU|"LH"/));
 

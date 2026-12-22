@@ -46,6 +46,8 @@ export interface PortalView {
   delay: Cell;
   /** an estimate (rule 10): never added to a measured figure */
   co2: Cell;
+  /** on a carrier figure or an entered GLEC default; no value when there is none */
+  co2Measured: Cell;
   updates: PortalUpdate[];
   /** when the newest event in the copy was recorded; 0 with none */
   latestAt: number;
@@ -87,6 +89,7 @@ export function portalView(events: KernelEvent[], clientId: string, now: number,
     onTime: MEASURE.onTime.calc(rows),
     delay: MEASURE.delay.calc(rows),
     co2: MEASURE.co2.calc(rows),
+    co2Measured: MEASURE.co2Measured.calc(rows),
     updates,
     latestAt: evs.reduce((a, e) => Math.max(a, e.recordedAt), 0),
   };

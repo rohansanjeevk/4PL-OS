@@ -3,6 +3,7 @@ import { measureShown, revenueOfFor } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC, PARTY } from '@/kernel/ref';
 import type { Filter } from '@/kernel/analytics';
+import { partsText } from '@/kernel/carbon';
 import { DIMENSION, DIMENSIONS, MEASURE, MEASURES, VERDICT_TEXT, buildRows, change, pivot, previous, type Cell, type Change, type Group, type Measure } from '@/kernel/metrics';
 import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
@@ -394,7 +395,7 @@ export function Drill({ g, title, onClose, onOpenList }: { g: Group; title: stri
                 <td className={cx(cell, 'tnum whitespace-nowrap text-right')}>{MEASURE.delay.format(r.delayH)}</td>
                 <td className={cell}>{r.onTime ? 'Yes' : <span className="font-medium text-red">Late</span>}</td>
                 <td className={cx(cell, 'tnum text-right')}>{r.costInr == null ? '—' : MEASURE.cost.format(r.costInr)}</td>
-                <td className={cx(cell, 'tnum text-right')}>{MEASURE.co2.format(r.co2Kg)}</td>
+                <td className={cx(cell, 'tnum text-right')}>{r.co2MeasuredKg ? partsText({ estimatedKg: r.co2Kg, measuredKg: r.co2MeasuredKg }) : MEASURE.co2.format(r.co2Kg)}</td>
                 <td className={cx(cell, 'tnum text-right')}>{r.exceptions || ''}</td>
               </tr>
             ))}

@@ -289,7 +289,7 @@ export function reviewSummary(r: CarrierReview): { item: string; value: string }
     { item: 'Claims', value: r.claims.opened ? `${r.claims.opened} opened (${r.claims.open} still open): ${r.claims.byKind.map((x) => `${x.kind.toLowerCase()} ${x.n}`).join(', ')}` : 'None opened' },
     {
       item: 'Emissions intensity',
-      value: r.emissions ? `${r.emissions.intensity.kg} g CO2e per tonne-km (likely ${r.emissions.intensity.lo} to ${r.emissions.intensity.hi} g), over ${r.emissions.tkm.toLocaleString('en-IN')} tonne-km. Estimated${r.emissions.placeholder ? ' with placeholder factors and a simulated fleet index, not measured' : ''}` : 'No tonne-km this quarter',
+      value: r.emissions ? `${r.emissions.intensity.kg} g CO2e per tonne-km (likely ${r.emissions.intensity.lo} to ${r.emissions.intensity.hi} g), over ${r.emissions.tkm.toLocaleString('en-IN')} tonne-km. ${r.emissions.placeholder ? 'Estimated with placeholder factors and a simulated fleet index, not measured' : 'On your own figure or an entered GLEC default'}` : 'No tonne-km this quarter',
     },
   ];
 }

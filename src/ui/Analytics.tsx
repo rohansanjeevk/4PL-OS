@@ -78,7 +78,7 @@ import { lineOtif, ordersByShipment, stockAtRisk } from '@/kernel/stock';
 import { buildRows, MEASURE, OTHER_DEFINITIONS, rateText, wilson } from '@/kernel/metrics';
 import { monthOf } from '@/kernel/monthend';
 import { slaBudget, targetFor } from '@/kernel/slabudget';
-import { emissions, fmtKg, HUB_KG_PER_T, INTENSITY, type Emissions } from '@/kernel/carbon';
+import { chainKg, emissions, fmtKg, HUB_KG_PER_T, INTENSITY, partsText, type Co2Parts, type Emissions } from '@/kernel/carbon';
 import { clientReport, modalShift, projectEmissionTargets, targetStatus, trend } from '@/kernel/carbonreport';
 import { electricDefaults, electricModel, savedElectric } from '@/kernel/electric';
 import { DEFAULT_TRUCK } from '@/kernel/shouldcost';
@@ -89,20 +89,24 @@ function EmissionsView({ em, flow, extra }: { em: Emissions; flow: React.ReactNo
   const k = useKernel();
   if (!em.shipments) return <div className="scroll-y h-full"><CarbonFactors /><Empty title="No deliveries in this period">Emissions are counted for shipments delivered in the selected range. Widen the range, or backfill history in Sim &amp; data.</Empty></div>;
   const air = em.byMode.find((m) => m.mode === 'air');
-  const Bars = ({ rows, unit }: { rows: { label: string; value: number; note?: string }[]; unit: string }) => {
-    const max = Math.max(1, ...rows.map((r) => r.value));
+  const both = em.measuredKg > 0;
+  /** Estimated and measured as two bars on one scale, never stacked and never added. */
+  const Bars = ({ rows }: { rows: ({ label: string; note?: string } & Co2Parts)[] }) => {
+    const max = Math.max(1, ...rows.flatMap((r) => [r.estimatedKg, r.measuredKg]));
+    const width = (kg: number) => `${Math.max(0.5, (kg / max) * 100)}%`;
     return (
       <div className="space-y-2.5">
         {rows.map((r) => (
-          <div key={r.label} className="text-body" title={`${r.label}: ${fmtKg(r.value)} ${unit}${r.note ? ` · ${r.note}` : ''}`}>
-            <div className="flex items-baseline justify-between gap-3">
+          <div key={r.label} className="text-body" title={`${r.label}: ${partsText(r)} CO2e${r.note ? ` · ${r.note}` : ''}`}>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
               <span className="truncate">{r.label}</span>
-              <span className="tnum shrink-0">
-                {fmtKg(r.value)}
+              <span className="tnum">
+                {both ? partsText(r) : fmtKg(r.estimatedKg)}
                 {r.note ? <span className="text-muted"> · {r.note}</span> : null}
               </span>
             </div>
-            <div className="mt-1 h-[4px] rounded-full" style={{ width: `${Math.max(0.5, (r.value / max) * 100)}%`, background: 'var(--s1)' }} />
+            {(r.estimatedKg > 0 || !(r.measuredKg > 0)) && <div className="mt-1 h-[4px] rounded-full" style={{ width: width(r.estimatedKg), background: 'var(--s1)' }} />}
+            {r.measuredKg > 0 && <div className="mt-1 h-[4px] rounded-full" style={{ width: width(r.measuredKg), background: 'var(--s2)' }} />}
           </div>
         ))}
       </div>
@@ -110,28 +114,29 @@ function EmissionsView({ em, flow, extra }: { em: Emissions; flow: React.ReactNo
   };
   return (
     <div className="scroll-y h-full">
-      <PageHead title={`About ${fmtKg(em.kg)} CO2e from delivered freight`} sub={<>An estimate, well-to-wheel, for shipments delivered in the dates above.{k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: the shipments are simulated.</div>}</>} />
+      <PageHead title={both ? `About ${fmtKg(em.estimatedKg)} estimated and ${fmtKg(em.measuredKg)} measured CO2e from delivered freight` : `About ${fmtKg(em.estimatedKg)} CO2e from delivered freight`} sub={<>{both ? 'Well-to-wheel, for shipments delivered in the dates above. The two rest on different evidence, so they are never added.' : 'An estimate, well-to-wheel, for shipments delivered in the dates above.'}{k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: the shipments are simulated.</div>}</>} />
       <div className="stat-row border-b border-line bg-panel">
-        <Tile label="Estimated emissions, delivered freight" value={`${fmtKg(em.kg)} CO2e`} sub={`${em.shipments} shipments, well-to-wheel`} />
+        <Tile label="Estimated emissions, delivered freight" value={`${fmtKg(em.estimatedKg)} CO2e`} sub={`${em.shipments} shipments, well-to-wheel`} />
+        {both && <Tile label="Measured emissions, delivered freight" value={`${fmtKg(em.measuredKg)} CO2e`} sub={`${Math.round((em.measuredTkm / em.tkm) * 100)}% of the tonne-km, on a carrier figure or entered default`} />}
         <Tile label="Intensity" value={`${em.intensity} g`} sub="CO2e per tonne-km, whole chain" />
-        <Tile label="Per shipment" value={fmtKg(em.kg / em.shipments)} sub={`${Math.round(em.tkm / 1000).toLocaleString('en-IN')} thousand tonne-km moved`} />
-        <Tile label="Air freight share" value={air ? `${Math.round((air.kg / em.kg) * 100)}%` : '0%'} sub={air ? `from ${Math.round((air.tkm / em.tkm) * 100)}% of the tonne-km` : 'no air legs in this period'} />
+        <Tile label={both ? 'Estimated, per shipment' : 'Per shipment'} value={fmtKg(em.estimatedKg / em.shipments)} sub={`${both ? `and ${fmtKg(em.measuredKg / em.shipments)} measured · ` : ''}${Math.round(em.tkm / 1000).toLocaleString('en-IN')} thousand tonne-km moved`} />
+        <Tile label="Air freight share" value={air ? `${Math.round((chainKg(air) / chainKg(em)) * 100)}%` : '0%'} sub={air ? `from ${Math.round((air.tkm / em.tkm) * 100)}% of the tonne-km` : 'no air legs in this period'} />
       </div>
       {flow}
       <div className="grid gap-px bg-line lg:grid-cols-3">
         <div className="bg-bg">
           <Section title="By mode" note="kg CO2e, with each mode’s own intensity">
-            <Bars unit="CO2e" rows={em.byMode.filter((m) => m.kg > 0).map((m) => ({ label: MODE_LABEL[m.mode], value: m.kg, note: m.tkm ? `${Math.round((m.kg * 1000) / m.tkm)} g/tkm` : 'handling' }))} />
+            <Bars rows={em.byMode.filter((m) => chainKg(m) > 0).map((m) => ({ ...m, label: MODE_LABEL[m.mode], note: m.tkm ? `${Math.round(m.intensity)} g/tkm` : 'handling' }))} />
           </Section>
         </div>
         <div className="bg-bg">
-          <Section title="By route type" note="total, and per shipment">
-            <Bars unit="CO2e" rows={em.byLane.slice(0, 9).map((l) => ({ label: l.lane, value: l.kg, note: `${fmtKg(l.perShipmentKg)} each` }))} />
+          <Section title="By route type" note={both ? 'estimated and measured apart' : 'estimated, and per shipment'}>
+            <Bars rows={em.byLane.slice(0, 9).map((l) => ({ ...l, label: l.lane, note: both ? `${l.shipments} shipment${l.shipments === 1 ? '' : 's'}` : `${fmtKg(l.estimatedKg / l.shipments)} each` }))} />
           </Section>
         </div>
         <div className="bg-bg">
-          <Section title="By carrier" note="total, and intensity per tonne-km">
-            <Bars unit="CO2e" rows={em.byCarrier.slice(0, 9).map((c) => ({ label: c.name, value: c.kg, note: `${c.intensity} g/tkm` }))} />
+          <Section title="By carrier" note={both ? 'estimated and measured apart, and intensity' : 'estimated, and intensity per tonne-km'}>
+            <Bars rows={em.byCarrier.slice(0, 9).map((c) => ({ ...c, label: c.name, note: `${c.intensity} g/tkm` }))} />
           </Section>
         </div>
       </div>
@@ -812,17 +817,19 @@ function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof use
   if (em.shipments) {
     lines.push('');
     lines.push('## Emissions from your freight');
-    lines.push(`Your ${em.shipments} delivered shipments emitted ${fmtKg(em.kg)} CO2e well-to-wheel, or ${em.intensity} g per tonne-km across ${em.tkm.toLocaleString('en-IN')} tonne-km. This is the transport part of your Scope 3 emissions for the period.`);
+    const both = em.measuredKg > 0;
+    lines.push(`Your ${em.shipments} delivered shipments emitted ${both ? `${partsText(em).replace(', ', ' and ')} CO2e` : `an estimated ${fmtKg(em.estimatedKg)} CO2e`} well-to-wheel, at ${em.intensity} g per tonne-km across ${em.tkm.toLocaleString('en-IN')} tonne-km. This is the transport part of your Scope 3 emissions for the period.`);
+    if (both) lines.push('Measured is freight moved on a carrier figure or an entered GLEC default. Estimated is the rest, and all hub handling. They rest on different evidence, so they are shown apart and not added.');
     lines.push('');
-    lines.push('| Mode | CO2e | Share | Tonne-km |');
-    lines.push('| --- | --- | --- | --- |');
-    for (const m of em.byMode.filter((x) => x.kg > 0)) lines.push(`| ${MODE_LABEL[m.mode]} | ${fmtKg(m.kg)} | ${Math.round((m.kg / em.kg) * 100)}% | ${m.tkm.toLocaleString('en-IN')} |`);
+    lines.push(both ? '| Mode | Estimated CO2e | Measured CO2e | Tonne-km |' : '| Mode | Estimated CO2e | Tonne-km |');
+    lines.push(both ? '| --- | --- | --- | --- |' : '| --- | --- | --- |');
+    for (const m of em.byMode.filter((x) => chainKg(x) > 0)) lines.push(`| ${MODE_LABEL[m.mode]} | ${fmtKg(m.estimatedKg)} | ${both ? `${m.measuredKg ? fmtKg(m.measuredKg) : 'none'} | ` : ''}${m.tkm.toLocaleString('en-IN')} |`);
     lines.push('');
-    lines.push('Estimated from tonne-km and well-to-wheel factors, plus hub handling. ' + em.methods.join(' · '));
+    lines.push('Worked out from tonne-km and well-to-wheel factors, plus hub handling. ' + em.methods.join(' · '));
     const shipsAll = k.archived.size ? [...k.archived.values(), ...k.shipments.values()] : [...k.shipments.values()];
     const cr = clientReport(shipsAll, clientId, f.from, f.to);
     lines.push('');
-    lines.push(`With an assumed range for transport factors, the total is between ${fmtKg(cr.total.lo)} and ${fmtKg(cr.total.hi)} CO2e, and the intensity between ${cr.intensity.lo} and ${cr.intensity.hi} g per tonne-km.`);
+    lines.push(`With an assumed range for transport factors, the estimated part is between ${fmtKg(cr.estimated.lo)} and ${fmtKg(cr.estimated.hi)} CO2e${both ? `, the measured part between ${fmtKg(cr.measured.lo)} and ${fmtKg(cr.measured.hi)}` : ''}, and the intensity between ${cr.intensity.lo} and ${cr.intensity.hi} g per tonne-km.`);
     const tgt = projectEmissionTargets(k.events).get(clientId);
     if (tgt) {
       const st = targetStatus(trend(shipsAll, clientId, k.now, tgt), tgt);
@@ -866,7 +873,7 @@ function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof use
   }
   lines.push('');
   lines.push('## How these figures are calculated');
-  for (const id of ['onTime', 'delay', 'co2']) lines.push(`- **${MEASURE[id].name}.** ${MEASURE[id].definition}`);
+  for (const id of ['onTime', 'delay', 'co2', ...(em.measuredKg > 0 ? ['co2Measured'] : [])]) lines.push(`- **${MEASURE[id].name}.** ${MEASURE[id].definition}`);
   if (risk.lines.length) lines.push(`- **${OTHER_DEFINITIONS.stockAtRisk.name}.** ${OTHER_DEFINITIONS.stockAtRisk.definition}`);
   if (lo.lines) lines.push(`- **${OTHER_DEFINITIONS.lineOtif.name}.** ${OTHER_DEFINITIONS.lineOtif.definition}`);
   if (em.shipments) for (const id of ['emissionsReport', 'emissionsTarget', 'modalShift', ...(clientId && projectEmissionTargets(k.events).has(clientId) ? ['carbonPathway'] : [])]) lines.push(`- **${OTHER_DEFINITIONS[id].name}.** ${OTHER_DEFINITIONS[id].definition}`);
