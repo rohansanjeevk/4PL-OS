@@ -103,7 +103,7 @@ The weekly format-mining run now also has the free model write invented carrier 
 
 ## Parcel carriers: rate shopping, labels, manifests and parcel invoice audit (#698)
 
-- Orders → Parcels: parcel services read from one flat rate sheet (a row per carrier, service, zone and weight
+- Published artifact version: `1797899143-4ed7` (with #705, #699, #696 and #712). Orders → Parcels: parcel services read from one flat rate sheet (a row per carrier, service, zone and weight
   slab, with the zone's pincode prefixes and promised days, the volumetric divisor, weight rounding, fuel and COD
   charges) and published by an admin as the next version, like a rate card. The sandbox has a sample sheet of
   three made-up services, marked sample; the live workspace ignores sample services.

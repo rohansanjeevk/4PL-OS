@@ -511,6 +511,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797899143-4ed7` | `027e740e` | 2026-12-22 | Sharper maps (#705), Academy refresh (#699), continuous re-planning (#696), demand planning, IBP part 1 (#712), parcel carriers (#698), plus everything merged since `1797888124-1f59`. 143 files. |
 | `1797888124-1f59` | `6ef2c63d` | 2026-12-22 | Catch-up: click latency work (#675 slices), CBAM pack (#513), HS review (#668), MCP connector (#23), connector migrations and fixes merged since `1797856897-29a8` |
 | `1797856897-29a8` | `0cde0e0` | 2026-12-21 | Catch-up: everything merged since `1797753392-d529` (connectors #550, uptime page #488, exporter pack #512, spot pool #189, alerts #104, warehouse pace #465, learned delays #464, carrier review #498, tenders from history #501 and fixes) |
 | `1797753392-d529` | `0e74b45` | 2026-12-20 | Security and privacy pack, AI off per client (#487); tax and accounting beyond India (#559) |
