@@ -18,7 +18,7 @@ export const SHIPPER_HIDDEN = {
   routes: ['clients'] as readonly string[],
   tabs: {
     audit: ['billing', 'prospect'],
-    analytics: ['serve', 'value', 'report'],
+    analytics: ['serve', 'value', 'report', 'money'],
     orders: ['quotes', 'shared'],
   } as Readonly<Record<string, readonly string[]>>,
   measures: ['revenue', 'margin', 'marginPct'] as readonly string[],
