@@ -163,7 +163,7 @@ test('live map: lanes by a measure, and a look ahead marked as expected', async 
   for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
   await expect(page.getByTestId('livemap-ahead')).toContainText('in 3 days: expected, not actual');
   await expect(summary).toContainText('expected to be moving');
-  await expect(summary).toContainText('delays and exceptions as known now');
+  await expect(summary).toContainText('delays, exceptions and disruptions as known now');
   const t = (await summary.innerText()).replace(/,(?=\d{3})/g, '');
   const parts = /(\d+) shipments? expected to be moving, (\d+) waiting/.exec(t)!;
   const rest = [...t.split('open now')[1].matchAll(/(\d+) (?:not started|due for|at a place)/g)].reduce((a, x) => a + Number(x[1]), 0);

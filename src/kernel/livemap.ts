@@ -14,7 +14,7 @@ import { route, setSeaPaths, whereIs } from './geo';
 import { SEA_PATHS } from '../assets/seapaths';
 import { lanePath, laneKey, toLonLat, unwrap } from './netmap';
 import { isLate } from './sla';
-import { WEATHER_KIND_LABEL, windowText, type WarningView, type WeatherArea } from './weather';
+import { WEATHER_KIND_LABEL, distKm, windowText, type WarningView, type WeatherArea } from './weather';
 import type { Incident } from './radar';
 import type { LaneHeat } from './laneheat';
 import type { Cell } from './metrics';
@@ -293,6 +293,9 @@ export interface LiveAlert {
   area?: WeatherArea;
   /** our open shipments heading in, soonest first; `at` is when each is expected there */
   due: { sid: string; at: number }[];
+  /** when a warning holds; a radar incident is measured now and has no end */
+  from?: number;
+  to?: number;
   /** who issued a warning, as entered */
   source?: string;
   /** worked out from a forecast by the feed, not issued by an authority */
@@ -318,6 +321,8 @@ export function liveAlerts(incidents: readonly Incident[], warnings: readonly Wa
     sites: v.covered.filter((id) => LOC[id]),
     area: v.w.area,
     due: v.due.map((d) => ({ sid: d.sid, at: d.enters })),
+    from: v.w.from,
+    to: v.w.to,
     source: v.w.source,
     feed: isFeed(v.w),
   }));
@@ -333,6 +338,10 @@ export function areaRing(a: WeatherArea, n = 64): LonLat[] {
     return [a.lon + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(la), Math.cos(d) - Math.sin(la) * Math.sin(y)) / R, y / R];
   });
 }
+/** What to draw with the clock moved ahead to `at`: a warning only while it holds. The radar's stay, as known now. */
+export const alertsAt = (alerts: readonly LiveAlert[], at: number) => alerts.filter((a) => a.from == null || (a.from <= at && at < a.to!));
+/** The places to ring: every one touched, less those a drawn area already covers. */
+const ringed = (a: LiveAlert) => a.sites.filter((s) => !a.area || distKm(a.area.lat, a.area.lon, LOC[s].lat, LOC[s].lon) > a.area.km);
 /** Areas as polygons and the places touched as points. A place inside a drawn area is not ringed as well. */
 type AlertShape = { type: 'Feature'; properties: { id: string; kind: LiveAlert['kind'] }; geometry: { type: 'Polygon'; coordinates: LonLat[][] } | { type: 'Point'; coordinates: LonLat } };
 export function alertsGeoJSON(alerts: readonly LiveAlert[]) {
@@ -340,13 +349,13 @@ export function alertsGeoJSON(alerts: readonly LiveAlert[]) {
     type: 'FeatureCollection' as const,
     features: alerts.flatMap((a): AlertShape[] => {
       const properties = { id: a.id, kind: a.kind };
-      if (a.area) return [{ type: 'Feature' as const, properties, geometry: { type: 'Polygon' as const, coordinates: [areaRing(a.area)] } }];
-      return a.sites.map((s) => ({ type: 'Feature' as const, properties, geometry: { type: 'Point' as const, coordinates: [LOC[s].lon, LOC[s].lat] as LonLat } }));
+      const area: AlertShape[] = a.area ? [{ type: 'Feature', properties, geometry: { type: 'Polygon', coordinates: [areaRing(a.area)] } }] : [];
+      return area.concat(ringed(a).map((s) => ({ type: 'Feature' as const, properties, geometry: { type: 'Point' as const, coordinates: [LOC[s].lon, LOC[s].lat] as LonLat } })));
     }),
   };
 }
 /** What to show when an alert is picked: its area, or its places; null when it has neither. */
-export const alertBounds = (a: LiveAlert) => (a.area ? boundsOf(areaRing(a.area), 0.5) : boundsOf(a.sites.map((s): LonLat => [LOC[s].lon, LOC[s].lat]), 1.5));
+export const alertBounds = (a: LiveAlert) => boundsOf([...(a.area ? areaRing(a.area) : []), ...ringed(a).map((s): LonLat => [LOC[s].lon, LOC[s].lat])], a.area ? 0.5 : 1.5);
 
 // ---------- looking ahead, and lanes by a measure (#849) ----------
 /** How far ahead the map can be moved: a week, past which carrier estimates and carried delay say little. */
