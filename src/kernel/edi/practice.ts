@@ -62,13 +62,16 @@ export function readPracticeEdi(workspace: Workspace, name: string, text: string
   const result = ingest(name, text, ships, now);
   if (result.status === 'ok' && (result.format === 'INVOIC' || result.format === 'X12 210')) {
     const invoices = result.events.filter((e): e is Extract<KernelEvent, { type: 'INVOICE_RECEIVED' }> => e.type === 'INVOICE_RECEIVED');
-    const norm = (s: string) => s.trim().toUpperCase();
+    // Audit matches references case-insensitively and ignores spaces and hyphens. Use the same
+    // normalization and include leg references, so an apparently unique match cannot resolve to
+    // another shipment when the invoice is projected into audit.
+    const norm = (s: string) => s.toUpperCase().replace(/[\s-]/g, '');
     const events: KernelEvent[] = [];
     for (const e of invoices) {
       const matched = new Set<string>();
       for (const line of e.invoice.lines) {
         const ref = norm(line.ref || '');
-        const hits = [...ships.values()].filter(s => ref && [s.plan.ref, ...Object.values(s.plan.refs)].some(r => typeof r === 'string' && norm(r) === ref));
+        const hits = [...ships.values()].filter(s => ref && [s.plan.ref, ...Object.values(s.plan.refs), ...s.legs.flatMap(l => [l.details.container, l.details.lr, l.details.ewayBill])].some(r => (typeof r === 'string' || typeof r === 'number') && norm(String(r)) === ref));
         if (hits.length !== 1 || !hits[0].plan.sim || hits[0].events.some(x => x.ws === 'live'))
           return { ...result, status: 'rejected', reason: `Invoice reference ${ref || '(missing)'} does not uniquely match a sandbox shipment.`, events: [], counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
         matched.add(hits[0].id);

@@ -29,6 +29,9 @@ for (const kind of kinds) {
   const duplicate = { ...ship, id: `${ship.id}-other` };
   const ambiguous = sources.practiceEdi.read('sandbox', f.name, f.text, new Map([[ship.id, ship], [duplicate.id, duplicate]]), now);
   ok(`${kind}: ambiguous shipment references are rejected`, ambiguous.status === 'rejected' && ambiguous.events.length === 0);
+  const alias = { ...duplicate, plan: { ...duplicate.plan, ref: 'SAMPLEREF' } };
+  const normalizedCollision = sources.practiceEdi.read('sandbox', f.name, f.text, new Map([[ship.id, ship], [alias.id, alias]]), now);
+  ok(`${kind}: references that audit normalizes to the same value are rejected`, normalizedCollision.status === 'rejected' && normalizedCollision.events.length === 0);
 }
 const denied: KernelEvent = { id: 'denied', aggregateId: ship.id, shipmentId: ship.id, type: 'PRACTICE_EDI_REJECTED', name: 'bad.edi', format: 'X12', reason: 'Envelope is incomplete', occurredAt: now, recordedAt: now, source: 'sim', actor: 'sim' };
 ok('rejection projects its reason, and ignores live events', projectPracticeEdiRejections([denied, { ...denied, id: 'live', ws: 'live' }]).map(e => e.reason).join() === 'Envelope is incomplete');
