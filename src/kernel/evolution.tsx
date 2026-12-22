@@ -538,17 +538,6 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     const [a, b, r] = await Promise.all([scoreEta(mod.code, eta), scoreEta(SEED.eta.code, eta), scoreRule((live.rule ?? SEED.rule).code, rules)]);
     return { eta: a.metrics && b.metrics ? progressOf(mod.id, a.errs, b.errs) : null, rule: r.metrics ? warned(rules.map((i) => i.late), r.fired) : null, bench: { label: ds.label, source: ds.source } };
   };
-  const standing = async () => {
-    const enough = (d: Dataset | null): d is Dataset => !!d && parts('eta', d).test.length >= PROGRESS_MIN;
-    const ds = [liveBench, worldBench].find(enough);
-    if (!ds) return null;
-    const live = evoRef.current.active;
-    const eta = parts('eta', ds).test as Dataset['eta'];
-    const mod = live.eta ?? SEED.eta;
-    const rules = parts('rule', ds).test as Dataset['rule'];
-    const [a, b, r] = await Promise.all([scoreEta(mod.code, eta), scoreEta(SEED.eta.code, eta), scoreRule((live.rule ?? SEED.rule).code, rules)]);
-    return { eta: a.metrics && b.metrics ? progressOf(mod.id, a.errs, b.errs) : null, rule: r.metrics ? warned(rules.map((i) => i.late), r.fired) : null, bench: { label: ds.label, source: ds.source } };
-  };
   const weakSpots = async (kind: 'eta' | 'rule'): Promise<Spot[]> => {
     const ds = datasetRef.current;
     if (!ds) return [];
