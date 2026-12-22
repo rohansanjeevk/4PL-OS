@@ -5,6 +5,7 @@ import { CHARGE_LABEL, money, type ChargeCode } from '@/kernel/audit';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { approvedTotalInr, groupSpend, spendLines, UNMATCHED, type SpendDim } from '@/kernel/spend';
 import { MarketSection } from './MarketSpend';
+import { CategorySection } from './CategorySpend';
 import { RateRequestsSection } from './RateRequests';
 import { cx, Empty } from './bits';
 import { Def } from './Explore';
@@ -171,6 +172,7 @@ export function SpendView() {
           {leaks.length > 40 && <p className="mt-1 text-muted">Showing the 40 largest of {leaks.length}.</p>}
         </>
       )}
+      <CategorySection />
       <MarketSection />
       <RateRequestsSection />
     </div>
