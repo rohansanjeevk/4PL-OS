@@ -4,6 +4,8 @@ import { shown } from '@/kernel/teamkind';
 import { useUi, type Route } from './Shell';
 import { CLIENT, LOC, PARTY } from '@/kernel/ref';
 import { cx, Kbd, Status, useDialog } from './bits';
+import { APP_LABEL, APPS } from '@/kernel/paths';
+import { usePaths } from './paths';
 
 interface Item {
   id: string;
@@ -21,6 +23,7 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning }: { on
   const k = useKernelData();
   const actions = useKernelActions();
   const ui = useUi();
+  const paths = usePaths();
   const [q, setQ] = useState('');
   const deferredQ = useDeferredValue(q); // typing stays instant; the fleet search follows (#675 slice 5)
   const [i, setI] = useState(0);
@@ -40,8 +43,11 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning }: { on
       ['network', 'Go to Network map'],
       ['data', 'Go to Sim & data'],
     ];
+    // every screen stays one search away whatever the path (#729), and every path one command away
+    const more = APPS.filter((a) => !nav.some(([r]) => r === a)).map((a) => [a as Route, `Go to ${APP_LABEL[a]}`] as [Route, string]);
     const cmds: Item[] = [
-      ...nav.filter(([r]) => shown(k.teamKind, r)).map(([r, l]) => ({ id: `nav-${r}`, group: 'Go to', label: l, run: () => ui.go(r) })),
+      ...[...nav, ...more].filter(([r]) => shown(k.teamKind, r)).map(([r, l]) => ({ id: `nav-${r}`, group: 'Go to', label: l, run: () => ui.go(r) })),
+      ...paths.available.map((d) => ({ id: `path-${d.id}`, group: 'Paths', label: `Switch to the ${d.label} path`, run: () => paths.switchTo(d.id) })),
       { id: 'late', group: 'Views', label: 'Show late shipments', run: () => (ui.setShipFilter({ risk: 'late' }), ui.go('shipments')) },
       { id: 'customs', group: 'Views', label: 'Show shipments in customs', run: () => (ui.setShipFilter({ status: 'In customs' }), ui.go('shipments')) },
       ...(k.canWrite
@@ -76,7 +82,7 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning }: { on
     // search by meaning (#315): shipments, exceptions and past cases, by what the words mean
     const seek: Item[] = onMeaning ? [{ id: 'meaning', group: 'Search by meaning', label: t ? `Search by meaning: “${deferredQ.trim()}”` : 'Search shipments, exceptions and past cases by meaning', run: () => onMeaning(deferredQ.trim()) }] : [];
     return question ? [...ask, ...seek, ...ships, ...c] : [...ships, ...c, ...ask, ...seek];
-  }, [deferredQ, k.list, k.canWrite, k.autoSim, k.teamKind, actions, ui, onAsk, onMeaning]);
+  }, [deferredQ, k.list, k.canWrite, k.autoSim, k.teamKind, actions, ui, onAsk, onMeaning, paths]);
 
   useEffect(() => setI(0), [q]);
   const go = (it?: Item) => {
