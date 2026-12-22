@@ -206,7 +206,12 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
   useEffect(() => {
     const m = map.current;
     if (!m || !styled) return;
-    const place = () => setGroups(groupSites(sites, (lon, lat) => m.project([lon, lat])).map((g) => ({ ...g, ...m.project([g.lon, g.lat]) })));
+    // only the markers in view: a button outside it could still be reached by keyboard, with nothing to see
+    const place = () => {
+      const { clientWidth: w, clientHeight: h } = m.getContainer();
+      const at = groupSites(sites, (lon, lat) => m.project([lon, lat])).map((g) => ({ ...g, ...m.project([g.lon, g.lat]) }));
+      setGroups(at.filter((g) => g.x >= 0 && g.x <= w && g.y >= 0 && g.y <= h));
+    };
     place();
     m.on('move', place);
     m.on('resize', place);
@@ -240,7 +245,11 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
     setPick(null);
     setSite(g.sites);
     const b = boundsOf(g.sites.map((id) => [LOC[id].lon, LOC[id].lat]), 0.3);
-    if (b) map.current?.fitBounds(b, { padding: 80, maxZoom: Math.max(6, map.current.getZoom()), duration: 500 });
+    const m = map.current;
+    if (!b || !m) return;
+    // a phone's map is shorter than two wide margins, and MapLibre ignores a fit that leaves no room
+    const { clientWidth: w, clientHeight: h } = m.getContainer();
+    m.fitBounds(b, { padding: Math.min(80, Math.min(w, h) / 5), maxZoom: Math.max(6, m.getZoom()), duration: 500 });
   };
   const clear = () => {
     setClient('');
@@ -315,7 +324,8 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
         <div className="relative min-h-0 flex-1 overflow-hidden">
           {/* inline, because MapLibre's stylesheet sets .maplibregl-map to position: relative (#366) */}
           <div ref={host} style={{ position: 'absolute', inset: 0 }} data-testid="live-map" data-state={state} data-zoom={extras.zoom} data-ships={seen.place.moving} />
-          <div className="pointer-events-none absolute inset-0 overflow-hidden" role="group" aria-label="Shipments waiting at sites">
+          {/* clip, not hidden: focusing a marker at the edge must not scroll the markers off their sites */}
+          <div className="pointer-events-none absolute inset-0 overflow-clip" role="group" aria-label="Shipments waiting at sites">
             {groups.map((g) => (
               <button
                 key={g.sites[0]}

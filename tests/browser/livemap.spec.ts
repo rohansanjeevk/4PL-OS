@@ -48,6 +48,36 @@ test('live map: figures add up, filters, a shipment and a site, no outside reque
   await expect(card.getByRole('list', { name: 'Legs' }).getByRole('listitem').first()).toBeVisible();
   await card.getByRole('button', { name: /Back to the list/ }).click();
 
+  // the map is still zoomed in: markers out of view are not there to be tabbed to, and focusing one never shifts them
+  const layer = page.getByRole('group', { name: 'Shipments waiting at sites' });
+  await expect
+    .poll(() =>
+      layer.evaluate((el) => {
+        const v = el.getBoundingClientRect();
+        const bs = [...el.querySelectorAll('button')];
+        for (const b of bs) b.focus();
+        const out = bs.filter((b) => {
+          const r = b.getBoundingClientRect();
+          const x = r.left + r.width / 2;
+          const y = r.top + r.height / 2;
+          return x < v.left - 1 || x > v.right + 1 || y < v.top - 1 || y > v.bottom + 1;
+        });
+        return out.length + el.scrollLeft + el.scrollTop;
+      }),
+    )
+    .toBe(0);
+  await page.getByRole('button', { name: 'Fit all' }).click();
+  // everything is in view again: the markers add up to the count above (read together, as the demo keeps running)
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const digits = (t: string | null | undefined) => Number((t ?? '').replace(/\D/g, ''));
+        const marks = [...document.querySelectorAll('[data-testid="livemap-site"]')].reduce((a, b) => a + digits(b.textContent), 0);
+        return marks - digits(/([\d,]+) waiting/.exec(document.querySelector('[data-testid="livemap-summary"]')?.textContent ?? '')?.[1]);
+      }),
+    )
+    .toBe(0);
+
   // a site marker lists what waits there
   const site = page.getByTestId('livemap-site').first();
   const at = num(await site.innerText());
