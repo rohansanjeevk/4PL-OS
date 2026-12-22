@@ -1,4 +1,4 @@
-// Supplier update links (issue #497) against the local Supabase, with 20261220133300_supplier_links.sql applied. A
+// Supplier update links (issue #497) against the local Supabase, with 20261222030000_supplier_links.sql applied. A
 // contributor makes a link for an imported purchase order; the supplier opens it with no sign-in, sees its own lines
 // (no price, no other order), answers, and SUPPLIER_UPDATE lands in the live log; a bad answer, a viewer making links,
 // an order not imported, a withdrawn link and an expired link are refused.
