@@ -6,7 +6,7 @@ import { CLIENT, CLIENTS, LOC, LOCATIONS } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { DISPOSITION_LABEL, REASON_LABEL, STEP_LABEL, chargeFor, costEstimate, dispositionFor, projectGoodsReturns, rateFor, requestErrors, returnLineId, returnRates, returnSla, sampleReturns, suggestSite, type Condition, type Disposition, type RateRow, type ReturnReason, type ReturnState, type Step } from '@/kernel/returns';
 import { projectBilling } from '@/kernel/billing';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, PageHead, Stat } from './bits';
 import { day } from './format';
 import { Def } from './Explore';
 
@@ -15,7 +15,7 @@ const place = (id: string) => LOC[id]?.name ?? id;
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const pct = (v: number) => (Number.isFinite(v) ? `${(v * 100).toFixed(v < 0.1 ? 1 : 0)}%` : '—');
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
-const cell = 'px-3 py-1.5';
+const cell = 'px-3 py-1.5 first:pl-5 last:pr-5';
 const CONDITIONS: Condition[] = ['resaleable', 'repairable', 'beyond repair'];
 const DefOf = ({ id }: { id: string }) => <Def name={OTHER_DEFINITIONS[id].name} text={OTHER_DEFINITIONS[id].definition} />;
 
@@ -135,9 +135,15 @@ export function ReturnsView() {
 
   return (
     <section className="scroll-y h-full" aria-label="Returns desk">
-      <div className="flex flex-wrap items-center gap-3 border-b border-line bg-panel px-4 py-2 text-[12.5px]">
-        <span className="font-medium">Returns</span>
-        {(st.hasSample || k.canSimulate) && <span className="rounded bg-raise px-1.5 py-[1px] text-muted">{st.hasSample ? 'Includes sample returns: practice data, not real.' : 'Sandbox: practice data only.'}</span>}
+      <PageHead
+        title={open.length ? `${open.length} return${open.length === 1 ? '' : 's'} open` : 'No return is open'}
+        sub={
+          <>
+            <div>Goods coming back from a delivery: authorised, collected, inspected and settled.</div>
+            {(st.hasSample || k.canSimulate) && <div className="text-small text-amber">{st.hasSample ? 'Includes sample returns: practice data, not real.' : 'Sandbox: practice data only.'}</div>}
+          </>
+        }
+      >
         {k.canSimulate && !st.hasSample && (
           <Btn onClick={useSample} disabled={!k.canWrite || !delivered.length}>
             Add sample returns
@@ -148,25 +154,26 @@ export function ReturnsView() {
             {msg.t}
           </span>
         )}
-      </div>
+      </PageHead>
 
-      <div className="stat-row border-b border-line">
+      <div className="stat-row border-b border-line bg-panel">
         {[
           ['Open returns', String(open.length), `${overdue.length} with a step overdue`],
           ['Return rate, 90 days', pct(rates.all.rate), rates.all.n ? `${pct(rates.all.lo)} to ${pct(rates.all.hi)} of ${rates.all.n} shipments` : 'no deliveries', 'returnRate'],
           ['Returns on time', pct(sla.rate), sla.closed ? `${pct(sla.lo)} to ${pct(sla.hi)} of ${sla.closed} closed` : 'none closed in 90 days', 'returnSla'],
           ['Request to disposal', sla.medianDays == null ? '—' : `${sla.medianDays.toFixed(1)} days`, sla.daysRange ? `median, ${sla.daysRange[0].toFixed(1)} to ${sla.daysRange[1].toFixed(1)} days` : 'median; range from 6 returns', 'returnSla'],
         ].map(([l, v, sub, def]) => (
-          <div key={l} className="border-r border-line px-4 py-3 last:border-r-0">
-            <div className="text-[11.5px] text-muted">
-              {l}
-              {def && <DefOf id={def} />}
-            </div>
-            <div className="mt-0.5 text-[22px] font-semibold leading-none" data-testid={`ret-${l}`}>
-              {v}
-            </div>
-            <div className="mt-1 text-[11.5px] text-muted">{sub}</div>
-          </div>
+          <Stat
+            key={l}
+            label={
+              <>
+                {l}
+                {def && <DefOf id={def} />}
+              </>
+            }
+            value={<span data-testid={`ret-${l}`}>{v}</span>}
+            sub={sub}
+          />
         ))}
       </div>
 
@@ -210,9 +217,9 @@ export function ReturnsView() {
         <div className="bg-bg p-4 text-[12.5px]">
           {cur ? (
             <div data-testid="return-detail">
-              <h3 className="text-[13.5px] font-semibold">
+              <h2 className="text-section font-semibold">
                 {cur.rma ?? cur.id}: {cur.lines.map((l) => `${l.qty} × ${l.description}`).join(', ')}
-              </h3>
+              </h2>
               <p className="mt-0.5 text-muted">
                 From {place(cur.from)} to {place(cur.to)}, for {allShips.get(cur.shipmentId)?.plan.ref ?? cur.shipmentId}. {REASON_LABEL[cur.reason]}. Requested {day(cur.requestedAt)}.
               </p>
@@ -320,10 +327,10 @@ export function ReturnsView() {
 
       <div className="grid gap-px border-t border-line bg-line lg:grid-cols-3">
         <div className="bg-bg p-4">
-          <h3 className="mb-2 text-[13.5px] font-semibold">
+          <h2 className="mb-2 text-section font-semibold">
             Return rates, last 90 days
             <DefOf id="returnRate" />
-          </h3>
+          </h2>
           <div className="space-y-3">
             <Rates title="By client: shipments with a return" rows={rates.byClient} label="Return rate by client" />
             <Rates title="By lane" rows={rates.byLane} label="Return rate by lane" />
@@ -346,7 +353,7 @@ export function ReturnsView() {
               void request();
             }}
           >
-            <h3 className="text-[13.5px] font-semibold">Request a return</h3>
+            <h2 className="text-section font-semibold">Request a return</h2>
             <select aria-label="Delivered shipment" className={cx(input, 'w-full')} value={form.sid} onChange={(e) => setForm({ ...form, sid: e.target.value, sku: '', to: '' })}>
               <option value="">Delivered shipment…</option>
               {delivered.slice(0, 200).map((s) => (
@@ -398,7 +405,7 @@ export function ReturnsView() {
               void saveRate();
             }}
           >
-            <h3 className="text-[13.5px] font-semibold">Client return rate</h3>
+            <h2 className="text-section font-semibold">Client return rate</h2>
             <select aria-label="Client for the rate" className={cx(input, 'w-full')} value={rateForm.clientId} onChange={(e) => setRateForm({ ...rateForm, clientId: e.target.value })}>
               {CLIENTS.map((c) => (
                 <option key={c.id} value={c.id}>

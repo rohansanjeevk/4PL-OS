@@ -11,7 +11,8 @@ import { roadTimeSettings } from '@/kernel/roadtime';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import type { OrderState } from '@/kernel/orders';
 import { approvalSteps, DEFAULT_REPLAN_THRESHOLDS, planGroups, projectReplan, thresholdErrors, tripApproved, truckSet, type PlanGroup, type PlanTotals, type ProposalState, type ProposedTrip, type ReplanThresholds } from '@/kernel/replan';
-import { Btn, cx, Intro } from './bits';
+import { Btn, cx, Intro, PageHead } from './bits';
+import { Def } from './Explore';
 import { abs } from './format';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
@@ -33,16 +34,21 @@ export function ReplanView() {
   const open = st.proposals.filter((p) => p.status === 'open');
   const decided = st.proposals.filter((p) => p.status !== 'open');
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Re-planning">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">Re-planning</h2>
-        {!live && <span className="text-[12px] text-amber">Practice data: these orders and trips are simulated.</span>}
-      </div>
-      <Intro className="mt-1 max-w-[980px] text-muted" more={<>When the facts behind an approved truck trip change (a pickup moves, an order is cancelled or added, road speeds or a city's no-entry hours change, or a weather warning covers one of its places), the trip planner runs again on the new facts. A change is proposed only when it clears the thresholds below. Trips already out to tender are not re-planned here, because changing them means talking to the carrier.</>}>
-        When the facts behind an approved truck trip change, the trip planner runs again and proposes a better one. Nothing changes until a person approves; a proposal turned down is not raised again until the facts change.
-      </Intro>
+    <div className="scroll-y h-full text-body" aria-label="Re-planning">
+      <PageHead
+        title={open.length ? `${open.length} trip change${open.length === 1 ? '' : 's'} to decide` : 'No trip change to decide'}
+        sub={
+          <>
+            <Intro className="" more={<>When the facts behind an approved truck trip change (a pickup moves, an order is cancelled or added, road speeds or a city's no-entry hours change, or a weather warning covers one of its places), the trip planner runs again on the new facts. A change is proposed only when it clears the thresholds below. Trips already out to tender are not re-planned here, because changing them means talking to the carrier.</>}>
+              When the facts behind an approved truck trip change, the trip planner runs again and proposes a better one. Nothing changes until a person approves; a proposal turned down is not raised again until the facts change.
+            </Intro>
+            {!live && <div className="text-small text-amber">Practice data: these orders and trips are simulated.</div>}
+          </>
+        }
+      />
+      <div className="px-5 pb-6 pt-1">
       <section className="mt-3" aria-label="Proposals waiting">
-        <h3 className="font-semibold">Proposals waiting ({open.length})</h3>
+        <h2 className="text-section font-semibold">Proposals waiting ({open.length})</h2>
         {!open.length && <p className="mt-1 text-muted">None. The trips below hold on the facts as they stand, or their check is still running.</p>}
         {open.map((p) => (
           <ProposalCard key={p.id} p={p} stale={fp.get(p.groupKey) !== p.fingerprint} groups={groups} />
@@ -52,7 +58,7 @@ export function ReplanView() {
       <Thresholds th={st.thresholds} set={st.thresholdsSet} />
       {decided.length > 0 && (
         <section className="mt-4" aria-label="Decided proposals">
-          <h3 className="font-semibold">Decided</h3>
+          <h2 className="text-section font-semibold">Decided</h2>
           <table className="mt-1 text-[12.5px]">
             <thead className="text-left text-[11.5px] text-muted">
               <tr>
@@ -80,7 +86,10 @@ export function ReplanView() {
           </table>
         </section>
       )}
-      <p className="mt-4 max-w-[980px] text-[12px] text-muted">{OTHER_DEFINITIONS.replanGain.definition}</p>
+      <p className="mt-4 text-small text-muted">
+        A gain compares one plan with another: an estimate, not a measurement. <Def name={OTHER_DEFINITIONS.replanGain.name} text={OTHER_DEFINITIONS.replanGain.definition} />
+      </p>
+      </div>
     </div>
   );
 }
@@ -238,7 +247,7 @@ function Watched({ groups, openKeys }: { groups: PlanGroup[]; openKeys: Set<stri
   const k = useKernel();
   return (
     <section className="mt-4" aria-label="Trips watched">
-      <h3 className="font-semibold">Trips watched ({groups.length})</h3>
+      <h2 className="text-section font-semibold">Trips watched ({groups.length})</h2>
       {!groups.length ? (
         <p className="mt-1 text-muted">No approved trip is waiting to leave with no tender out. Approve trips in Orders → Trips.</p>
       ) : (
