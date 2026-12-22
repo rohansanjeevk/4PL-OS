@@ -11,7 +11,7 @@ import { roadTimeSettings } from '@/kernel/roadtime';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import type { OrderState } from '@/kernel/orders';
 import { approvalSteps, DEFAULT_REPLAN_THRESHOLDS, planGroups, projectReplan, thresholdErrors, tripApproved, truckSet, type PlanGroup, type PlanTotals, type ProposalState, type ProposedTrip, type ReplanThresholds } from '@/kernel/replan';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro } from './bits';
 import { abs } from './format';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
@@ -38,9 +38,9 @@ export function ReplanView() {
         <h2 className="text-[14px] font-semibold">Re-planning</h2>
         {!live && <span className="text-[12px] text-amber">Practice data: these orders and trips are simulated.</span>}
       </div>
-      <p className="mt-1 max-w-[980px] text-muted">
-        When the facts behind an approved truck trip change (a pickup moves, an order is cancelled or added, road speeds or a city's no-entry hours change, or a weather warning covers one of its places), the trip planner runs again on the new facts. A change is proposed only when it clears the thresholds below. Nothing changes until a person approves; a proposal turned down is not raised again until the facts change. Trips already out to tender are not re-planned here, because changing them means talking to the carrier.
-      </p>
+      <Intro className="mt-1 max-w-[980px] text-muted" more={<>When the facts behind an approved truck trip change (a pickup moves, an order is cancelled or added, road speeds or a city's no-entry hours change, or a weather warning covers one of its places), the trip planner runs again on the new facts. A change is proposed only when it clears the thresholds below. Trips already out to tender are not re-planned here, because changing them means talking to the carrier.</>}>
+        When the facts behind an approved truck trip change, the trip planner runs again and proposes a better one. Nothing changes until a person approves; a proposal turned down is not raised again until the facts change.
+      </Intro>
       <section className="mt-3" aria-label="Proposals waiting">
         <h3 className="font-semibold">Proposals waiting ({open.length})</h3>
         {!open.length && <p className="mt-1 text-muted">None. The trips below hold on the facts as they stand, or their check is still running.</p>}

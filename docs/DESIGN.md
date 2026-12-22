@@ -45,6 +45,7 @@ a repo-wide replacement conflicts with every open pull request.
 ## Parts
 
 - `PageHead` opens a page: its headline, a line under it and its actions. `SectionHead` for a section. `Chevron` for what folds and for what opens a menu, never a typed arrow.
+- `Intro` says what a screen is for: a line or two, the rest behind "How it works". Estimates, assumptions and sandbox notes stay in view.
 - `Btn`: one `solid` button per view, for the main action; `line` for the others; `ghost` in rows; `ai` when Claude does it.
 - `Stat` in a `.stat-row` for headline figures. `Status` and `Sev` for a shipment's status and an exception's severity.
 - `Empty` when there is nothing to show: say what belongs here and how to get it, with the button that does it.

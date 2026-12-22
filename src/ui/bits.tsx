@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { ExceptionState, Mode, Severity, ShipmentStatus } from '@/kernel/types';
 import { dur } from './format';
 import { slaDue } from '@/kernel/rules';
@@ -153,6 +153,23 @@ export function PageHead({ title, sub, eyebrow, children }: { title: React.React
         {sub && <div className="mt-0.5 text-body text-muted">{sub}</div>}
       </div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+    </div>
+  );
+}
+
+/** What a screen is for: a line or two in view, the rest behind "How it works". Anything a reader must not miss (an
+ *  estimate, an assumption, sandbox data, what a person has to approve) goes in the visible part. */
+export function Intro({ children, more, className = 'mt-1 text-muted' }: { children: React.ReactNode; more: React.ReactNode; className?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={cx(className, '!max-w-[90ch]')}>
+      {children}{' '}
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="whitespace-nowrap font-medium text-ai hover:underline">
+        {open ? 'Show less' : 'How it works'}
+      </button>
+      <div hidden={!open} className="mt-1">
+        {more}
+      </div>
     </div>
   );
 }
