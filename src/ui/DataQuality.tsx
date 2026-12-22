@@ -4,7 +4,7 @@ import type { ShipmentState } from '@/kernel/types';
 import { CLIENT, PARTY } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { CHECKS, CHECK_LABEL, POOR, dataQuality, type Score } from '@/kernel/dataquality';
-import { cx, Empty } from './bits';
+import { cx, Empty, Intro, PageHead } from './bits';
 import { Def } from './Explore';
 
 const pct = (v: number) => `${(v * 100).toFixed(v < 0.1 ? 1 : 0)}%`;
@@ -53,16 +53,24 @@ export function DataQualityView({ ships }: { ships: Map<string, ShipmentState> }
     </Fragment>
   );
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Data quality">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">
-          Data quality
-          <Def name={OTHER_DEFINITIONS.dataQuality.name} text={OTHER_DEFINITIONS.dataQuality.definition} />
-        </h2>
-        {sim && <span className="text-[12px] text-amber">Practice data: the messages are simulated.</span>}
-      </div>
-      <p className="mt-1 max-w-[980px] text-muted">How far the figures can be trusted. Every step and status message of the last 28 days is checked; each problem is counted against the chances it had, so a busy carrier is not marked down for being busy. Under {POOR} is poor, and figures resting mostly on poor sources say so.</p>
-      <div className="tnum mt-2 flex flex-wrap gap-x-6" data-testid="dq-summary">
+    <div className="scroll-y h-full text-body" aria-label="Data quality">
+      <PageHead
+        title={
+          <>
+            {!dq.carrier.length ? 'Data quality' : poor.length ? `${poor.length} of ${dq.carrier.length} carriers send${poor.length === 1 ? 's' : ''} poor data` : 'No carrier’s data is poor'} <Def name={OTHER_DEFINITIONS.dataQuality.name} text={OTHER_DEFINITIONS.dataQuality.definition} />
+          </>
+        }
+        sub={
+          <>
+            <Intro className="" more="Each problem is counted against the chances it had, so a busy carrier is not marked down for being busy.">
+              How far the figures can be trusted, from every step and status message of the last 28 days. Under {POOR} is poor, and figures resting mostly on poor sources say so.
+            </Intro>
+            {sim && <div className="text-small text-amber">Practice data: the messages are simulated.</div>}
+          </>
+        }
+      />
+      <div className="px-5 py-4">
+      <div className="tnum flex flex-wrap gap-x-6" data-testid="dq-summary">
         <span className={cx(poor.length > 0 && 'text-amber')}>
           <b>{poor.length}</b> of {dq.carrier.length} carriers under {POOR}
         </span>
@@ -106,6 +114,7 @@ export function DataQualityView({ ships }: { ships: Map<string, ShipmentState> }
         </table>
       )}
       <p className="mt-2 text-[12px] text-muted">Click a name for each check as a share with its range.</p>
+      </div>
     </div>
   );
 }

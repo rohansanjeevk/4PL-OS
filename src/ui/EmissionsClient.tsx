@@ -32,7 +32,7 @@ function Head({ title, def, note }: { title: string; def?: string; note?: string
   const d = def ? defOf(def) : undefined;
   return (
     <div className="mb-2">
-      <h3 className="text-[13.5px] font-semibold">
+      <h3 className="text-section font-semibold">
         {title}
         {d && <Def name={d.name} text={d.definition} />}
       </h3>
