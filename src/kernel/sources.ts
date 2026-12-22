@@ -98,11 +98,11 @@ const simulatedNetwork: NetworkFeed = {
 
 export const sources: {
   network: NetworkFeed;
-  /** Offline, sandbox-only synthetic EDI status messages (#552). */
   /** Illustrative sandbox GST drafts only; no provider is connected. */
   practiceGst: { enabled: false; eway: typeof practiceEway; einvoice: typeof practiceEinvoice };
   /** Offline sample messages only; no provider is connected or polls without a key. */
   practiceRoadTracking: { enabled: false; samples: typeof roadTrackingSamples; read: typeof readPracticeRoadTracking };
+  /** Offline, sandbox-only synthetic EDI status messages (#552). */
   practiceEdi: { sample: typeof practiceEdiSample; read: typeof readPracticeEdi };
   /** Sandbox-only Tally XML practice interchange: no transport or credentials. */
   tally: { read: typeof readTallyXml; write: typeof writeTallyXml };
