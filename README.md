@@ -26,11 +26,13 @@ is where the data lives, how Claude is reached, and what can run with no browser
 | Storage | The artifact's shared store | Supabase (Postgres), each team's data visible only to its members. With no backend configured: the browser's local storage |
 | Claude | Through the artifact, as the person using it | Through a server route, `/api/ai`, with a daily budget per person and a log of every call. No key is ever in the browser |
 | With no Claude | Every AI feature falls back to rules | The same |
-| With no browser open | Nothing runs | A worker every 15 minutes: radar warnings and draft ops plans on the live workspace. It never approves a plan. Every 6 hours, once its key is set, it reads world news near the team's places and carriers from GDELT (internal only) |
+| With no browser open | Nothing runs | A worker every 15 minutes: radar warnings and draft ops plans on the live workspace. It never approves a plan. Every 6 hours, once its key is set, it reads world news near the team's places and carriers from GDELT (internal only). Every 3 hours it fetches rain forecasts from Open-Meteo for the team's sites, ports and road legs and turns heavy rain into warnings (free plan, **non-commercial use only**) |
 | Mail intake | Gmail, through the artifact's connector | Not yet |
 | Files from partners | Paste or upload on the intake screen | EDI and file drops: IFTSTA and X12 214 status, INVOIC, X12 210 and CSV invoices in; IFTMIN booking requests written to an outbox (nothing is sent) |
 | Carrier tracking | Simulated | Connectors to ocean carriers' DCSA Track & Trace APIs, switched on per carrier by its key |
 | Alerts | On screen | Approve and reject links per person (held until an email provider is chosen); a team Slack or Teams channel and each person's own alert settings; a bell in the header with each contributor's and admin's own alerts, unread count and a button that opens the plan (#378), and notes that mention them until they open the note (#408) |
+| Clients | Client updates shows what a client would see | A client user who signs in gets the client portal: their own live shipments, figures and approved updates, from an allowlisted copy of their events, plus the monthly scorecard against their own contract, the value report and the quarterly review an admin shares with them. Carrier pages are still to come (#12) |
+| Alerts | On screen | Approve and reject links per person and radar-warning digests (held until an email provider is chosen); a team Slack or Teams channel and each person's own alert settings; a bell in the header with each contributor's and admin's own alerts, unread count and a button that opens the plan or the radar (#378), and notes that mention them until they open the note (#408) |
 | Clients | Client updates shows what a client would see | A client user who signs in gets the client portal: their own live shipments, figures and approved updates, from an allowlisted copy of their events. Carrier pages are still to come (#12) |
 | Built by | The artifact session (Claude in the browser), which also publishes | The code session (Claude Code), behind the same seams |
 
@@ -40,19 +42,21 @@ standalone form in detail.
 
 ## What is in it
 
-Sixteen apps in the left rail. Each row below is built, tested and in the published artifact unless it says
+Sixteen apps in the left rail, narrowed to the ones a job needs by the path a person picks. Each row below is built, tested and in the published artifact unless it says
 otherwise.
 
 ### Seeing what is happening
 
 | Area | What it does |
 |---|---|
-| Control tower, shipments, exceptions | Ocean, air, road and warehouse shipments on DCSA and IATA-mapped milestones, SLA clocks, escalation, and a My work list with handover notes; team notes with @mentions on shipments, exceptions and claims, shown in My work until opened and never to clients |
+| Paths: views by job | Nine paths (Operations, Planning, Finance, Commercial and client management, Sustainability, Risk and quality, Administration, Executive, and Everything) each show only the apps that job needs in the left rail, keep the tabs it uses in front with the rest behind “More”, and open on a home page with what needs the person now (deadlines passed, approvals, invoices to review and other queues, each opening its screen), the Academy tracks for the job and its process pages. A person ticks the paths they work in and switches between them in one click from the top bar; an admin sets the default per role (from “Start here”) or per person, and a person's own choice wins. The search box, the g-key shortcuts and Everything still reach every screen, and tours and lessons show every app while they are open. A shipper team gets paths without the client layer (#729) |
+| Control tower, shipments, exceptions | Ocean, air, road and warehouse shipments on DCSA and IATA-mapped milestones, SLA clocks, escalation, exceptions one radar warning raises grouped into one row that opens to its shipments, and a My work list with handover notes; team notes with @mentions on shipments, exceptions and claims, shown in My work until opened and never to clients |
+| Speed at scale | Clicks stay responsive as the log grows: screens subscribe only to the data they read, projections re-run only for the event types they use, heavy ones (exceptions, freight audit, scorecards) recompute in background workers on a large fleet, and lists draw their first 100 rows with more on request (#675) |
 | Globe | Every shipment on its sea lane or air arc in 3D (sea lanes on realistic sailing routes between 52 major ports, through Suez and Malacca), with delay building at ports; lanes coloured by delay, on-time rate, exceptions, cost or emissions, each opening its shipments |
-| Lanes map | Network → Lanes map: a flat, zoomable map of every site in the catalogue and every lane shipments travel (ocean, air, road), sized by shipments, with the wider network optional in the sandbox. Pick a site to see it close up: its lanes in and out, its road legs and the shipments there now. The low-detail basemap (Natural Earth) ships with the app, so the map contacts no map service. A hexagon layer (H3) shows shipments now or open exceptions per area, loaded only when switched on |
+| Lanes map | Network → Lanes map: a flat, zoomable map of every site in the catalogue and every lane shipments travel (ocean, air, road), sized by shipments, with the wider network optional in the sandbox. Pick a site to see it close up: its lanes in and out, its road legs and the shipments there now. The basemap (Natural Earth, down to 1:10m as you zoom in) ships with the app, so the map contacts no map service; from zoom 5 the main roads of the markets in view are drawn (simplified, from the road networks shipped with the app), road lanes follow the roads with their km by class of road, and cities, our sites and, close up, ports and airports are labelled without overlapping. A hexagon layer (H3) shows shipments now or open exceptions per area, loaded only when switched on |
 | Cargo sensors | Temperature, humidity, shock and door readings from trackers charted on the shipment against the allowed band, with excursions marked and raised as exceptions; limits set per client by admins or per shipment, and the readings beside a damage or shortage claim. Linking devices and ingest keys on screen are not built yet. In the sandbox, practice readings are marked as such |
 | Carton labels and piece counts | A QR label for every carton and pallet (A4 sheets or 100 x 150 mm), scanned at pickup and delivery by camera, photo or hand scanner; a short count raises an exception and goes into a claim's evidence |
-| Documents on the shipment | Bills of lading, invoices, packing lists and customs papers read by Claude or by rules, each field tied to its passage |
+| Documents on the shipment | Bills of lading, invoices, packing lists and customs papers read by Claude or by rules, each field tied to its passage; exporter pack compares passages and suggests codes from the imported tariff for a person to check; a reviewed replacement document can resolve an unread HS list without deleting the original |
 | Documents made from a shipment | A lorry receipt, delivery challan, shipping instructions and packing list printed on A4 from what the OS holds, with your company details; fields it does not hold are left blank and listed |
 | Daily briefing | At the top of the Tower: what changed since you last read it, what waits on your decision today and what the OS did on its own, for operations, account managers or admins, each figure opening its screen; worded by rules or by Claude, never with a figure that is not in the list |
 | Ask the OS | Questions in plain words answered from the log, with the shipments behind each answer |
@@ -68,6 +72,7 @@ otherwise.
 |---|---|
 | Disruption radar | Finds port congestion, customs outages, rolled sailings and slipping carriers from network signals |
 | Weather warned ahead | Weather warnings (heavy rain, flood, cyclone, fog, heat) typed in or imported from a sheet, matched to the lanes and the shipments due through them days ahead, shown on the radar apart from measured delay and run in the twin's stress test with the delay assumption stated; no weather feed is connected yet |
+| Learned disruption delays | Weather, strike and congestion delays learned from the team's own completed legs, by kind, lane or place and month, shown beside the assumed delay with their range and case counts; nothing changes until an admin adopts a learned figure, and with too little history the assumption stays and the screen says so |
 | Digital twin | Learns delay behaviour from the log and runs Monte Carlo futures for what-if scenarios, a stress test and changes to the network; a scenario room turns a disruption described in your own words into settings you check, then shows the impact with ranges and the recovery moves the ops room would make, and keeps saved runs to compare |
 | Network design | Searches the layout of ports, airports and DCs, and the route each flow takes, for the lowest yearly cost within service and carbon limits, and sets the best few beside today's: cost (internal), on time and CO2e, with the assumptions |
 | Ops room | Five AI agents build a costed recovery plan within capacity limits; decision intelligence compares checking a prerequisite with committing now, accounting for inaccurate or missing replies and showing where the decision changes. A person approves the plan. Approvals share one budget across batches, and each incident is reviewed afterwards. A kind of move can earn the right to be ordered alone, but only below a limit an admin sets, which starts at zero; the header shows it on every screen while it is on, and each move ordered alone is listed |
@@ -81,12 +86,13 @@ otherwise.
 | Area | What it does |
 |---|---|
 | Intake | Orders and documents from pasted text, files and photos (and Gmail, in the artifact) into a queue, read by Claude or by rules |
-| Spreadsheets in and out | Client orders, rate cards and carrier scorecards from Excel or CSV: the OS guesses which column is which, you check the mapping, and every problem is listed by row before anything is written. A carrier's own scorecard figures sit beside the OS's computed score, never mixed into it. Orders, rate cards, carrier scores and a client's shipments export as Excel workbooks that keep numbers as numbers and say whether the data is simulated; a client's workbook never carries margin, revenue or cost |
+| Spreadsheets in and out | Client orders, rate cards and carrier scorecards from Excel or CSV: the OS guesses which column is which, you check the mapping, and every problem is listed by row before anything is written. A carrier's own scorecard figures sit beside the OS's computed score, never mixed into it. Orders, rate cards, carrier scores and a client's shipments export as Excel workbooks that keep numbers as numbers and say whether the data is simulated; a client's workbook never carries margin, revenue or cost. Header names people actually use ("Transit Hrs", "SWS Y/N", "OT%", "Reverse Charge (Y/N)") are recognised from the weekly format-mining run (#649) |
 | Reference data from a spreadsheet | Clients, carriers and warehouses, sites (suppliers among them, as the places orders ship from) and lanes (one row per leg) from Excel or CSV, one sheet at a time or a whole workbook, opened from Master data → Import from Excel. A workbook can bring new sites and the lanes between them in one run. The OS guesses the columns, you check them, and every problem is listed by row first. A second import updates what changed and says how many records were added, changed and left alone. A blank template per kind, and an export of what is there. Admins only. |
 | Reading documents in the browser | Bills of lading, carrier invoices, customs entries and delivery photos read on the page (PDF text, or OCR for scans and photos in browsers with WebAssembly SIMD; otherwise the details are typed in), with how sure each field is; Claude can check them, and a person confirms before milestones or invoices are kept |
-| Place finder | Network → Master data → Places: type a place's name and pick from about 58,000 towns, airports and seaports kept in the app; its position, country, code and time zone fill in, and a small map shows the pin to confirm it or click to correct it. Nothing is looked up online |
+| Place finder | Network → Master data → Places: type a place's name and pick from about 58,000 towns, airports and seaports kept in the app; its position, country, code and time zone fill in, and a small map shows the pin, with the main roads around it and the road leg to the nearest site, to confirm it or click to correct it. Nothing is looked up online |
 | Lanes | Network → Master data → Lanes: the routes the team runs, leg by leg with planned transit hours, checked before they are saved (known places, legs that join up, hours above zero). Orders, quotes and clients' quote requests use them. The sandbox keeps the sample lanes; the live workspace starts with none |
 | Orders, loads and tendering | Orders grouped into loads, tendered to carriers ranked on cost, on-time record, acceptance and carbon |
+| Parcel carriers | Orders → Parcels: courier services from a rate sheet an admin publishes (zones by pincode, weight slabs, volumetric divisor, fuel and COD charges, promised days); an order or a small shipment priced across every service on chargeable weight, with promised days and each service's on-time record and its range; a person chooses and says why. 4 × 6 inch labels with a QR code and a field for the carrier's tracking number, entered by a person, never made up; a daily manifest per carrier. Parcel invoices checked against the sheet, with wrong zones, heavier billed weights and prices above the slab listed as recovery findings. Booking in carriers' own systems is not built yet |
 | Consolidation finder | Orders that could travel together, and what that saves |
 | Shared loads across clients | Orders → Shared loads: part-loads of different clients on the same route and week offered as one load, on a lane that serves them all, with each client's share (by weight, volume or pallet space, an admin's choice), its saving and CO2e, and each order's wait. Goods that cannot travel together (temperature, dangerous goods, a handling instruction) are refused with the reason, a client can opt out in its contract, and a person approves the pool. A client is shown only its own share and saving, never the other client |
 | Container and truck loading | A packing plan per load: fill by volume, weight and floor, axle loads and balance |
@@ -94,7 +100,8 @@ otherwise.
 | Load securing | For each container or truck in a packing plan: the forces the goods put on their securing by the CTU Code's accelerations for road and sea, what friction and the walls hold, and the gaps, dunnage bags, battens, straps and lashing points needed, each with the rule behind it; a checklist the loader ticks |
 | Product master | Each item's real package (size, gross weight, units per package, stacking, this side up, fragile), typed in or imported from Excel with every row checked; where an item has no size, a guess by its type of goods that an admin sets, and every load plan lists the items packed on a guess |
 | Container choice | For sea orders: what 20 ft, 40 ft, high cube and LCL cost from the contract rates, the space left over, the cheapest that fits, and a button that sets a load's container before it is tendered |
-| Lane tenders | A request for quotes per lane, bids compared on cost, service and emissions, comparisons with active contracts in the same mode and unit, verified highlights, counter-offer drafts within admin limits and an award a person approves |
+| Lane tenders | Draft lanes from 12 full months of completed legs, edit volumes and units, enter handling and service requirements, and see contracts ending in 90 days; a request for quotes per lane, bids compared on cost, service and emissions, comparisons with active contracts in the same mode and unit, verified highlights, counter-offer drafts within admin limits and an award a person approves |
+| Spot loads | Analytics → Tenders → Spot loads: one uncovered load leg offered to a pool of carriers at once with a closing time and optional ceiling, bids recorded from carrier replies (practice bids in the sandbox are marked simulated) and ranked on cost, on-time record and estimated emissions, blocked carriers kept out, counter-offer drafts within admin limits, and an award within the admin's limit (which starts at zero) or by an admin, covering the leg through the usual tender |
 | Quotes and pipeline | A client's request priced from contract costs and a target margin, through to won or lost |
 | Self-service quotes | A client asks for a price in the portal (or the team records a request from an email or call); a person prices and approves it, the client sees the price only and accepts, and the order is created |
 | Forecast and space | Volume per lane week by week with its range, space held with carriers and minimum commitments |
@@ -103,10 +110,14 @@ otherwise.
 | Stock and transport cost | For each lane and mode: contract cost, door-to-door transit and its spread, the safety stock that spread needs for a chosen service level and the stock in transit, the cost of holding both, and the total a year, with the value of a unit and the holding rate entered per client or item as assumptions |
 | Dock appointments | A slot on a dock for each delivery, moved when the arrival time moves, with waiting and detention measured at the gate. Explore simulated dock and yard layouts in 3D |
 | Carriers and suppliers | Insurance, licences and certificates with expiry; a carrier with a lapsed document cannot be booked until an admin lifts the block; onboarding checklists and supplier performance |
+| Supplier risk | Each client's suppliers behind its tier 1 sites, entered by hand or pasted from a sheet, with the items that depend on each; a strike, fire, closure, flood or sanctions recorded at a supplier or a region lists the order lines and shipments at risk with days of cover from stock and raises an exception; items that depend on one supplier or one country. Loops in the map are refused. Inbound purchase orders imported from a sheet, line by line, with each supplier updating its own lines through a link with no account; late lines also show under stock at risk |
+| Risk & resilience | A risk register across suppliers, lanes, carriers, sites and IT (likelihood, impact, owner, mitigation, review date, overdue and uncovered risks flagged), continuity playbooks per scenario with trigger and steps, and time-to-recover against time-to-survive stress tests per node — lose a port for two weeks and see which nodes run out before they recover, with their linked playbooks. Cover is counted stock where held, a stated assumption otherwise |
 | Supplier risk | Each client's suppliers behind its tier 1 sites, entered by hand or pasted from a sheet, with the items that depend on each; a strike, fire, closure, flood or sanctions recorded at a supplier or a region lists the order lines and shipments at risk with days of cover from stock and raises an exception; items that depend on one supplier or one country. Loops in the map are refused |
 | Client handling instructions | Written once per client, site, lane or item and shown at the step they apply to; a person ticks each one, and missed instructions are counted |
 | Returns | Reverse flows with their own steps and SLAs, from request and authorisation to inspection and disposal; cost kept internal and the client's return charge billed once |
+| Brand returns | Returns for e-commerce brands, routed by the brand's own rules to a warehouse, repair or liquidation; carrier pickup booked by a person, check-in with photo references and a grade, and the refund or replacement message to the brand's own system held in an outbox (not sent); a lost or damaged return opens as a carrier claim |
 | Warehouse twin | A day at a site simulated minute by minute from receiving to loading: which step runs out first and when, with ranges, and what another shift, more people, fast movers near the dock or a peak day would change; and the site as an automated goods-to-person layout, drawn live in 3D with seeded hours: lines per hour, how busy each machine is, where the flow is held up and what is left waiting, each with its range, beside the staffed site (simulated, by openflow3d) |
+| Warehouse pace from scans | A site records a scan for each unit done at a warehouse step; the measured pace for each step (the median time between one person's consecutive scans, with its range and case count) sits beside the typical pace, and the warehouse twin uses it only once an admin adopts it. With too few scans the pace in use stays |
 | Slotting | Where each item should sit in a site's racks, from how often it is picked and what it is ordered with, with the walking saved; a person approves the re-slot |
 | Labour plan | People needed per shift and step for the next two weeks from forecast volume, with its range, against the people planned, and the cost of closing a gap |
 | Yard twin | A peak day of trucks at a site's gate, yard and doors, simulated: the queue at the gate, waiting per truck, detention and door use with ranges, and what another door, longer receiving hours, a different slot length or tighter arrival windows would change, and how close it came on recent recorded days |
@@ -126,11 +137,17 @@ otherwise.
 | Tax beyond India | Billing entities in the EU, the UK and the US beside the Indian one: VAT at the entity's rate, reverse charge with the required wording for a business client in another country, zero rating for international transport, US freight recorded as not taxed with the reason unless an admin sets a state to tax it, and no withholding on carriers paid abroad; rates are admin-set with their source and date, and the sandbox's sample rates and practice clients are labelled as such. India's GST and TDS are unchanged |
 | Accounting export | Approved invoices, credit notes, carrier invoices and payment runs as Tally Prime vouchers, a journal file for any ERP, or QuickBooks Online, Xero and SAP journal layouts you can edit (each balanced, per entity's books), and a payment run as a bank upload file in your bank's column layout; ledger names set once by an admin; nothing is sent, and every file says whether it is simulated |
 | Month-end forecast and accruals | What the month will close at, and freight delivered but not yet invoiced |
+| Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and separate notice and filing warnings sorted by the earliest outstanding deadline, including Indian road notice rules and clearly marked filing reminders; filing and notice are recorded separately; damage a person confirms on the driver's photo opens an exception and is listed in the claim's evidence |
 | Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and separate notice and filing warnings sorted by the earliest outstanding deadline, including Indian road notice rules and clearly marked filing reminders |
+| Cargo insurance | Practice only: a quote per shipment from a simulated partner, priced on the lane's measured claim record, a policy kept on the shipment, and a damage or shortage claim sent to the insurer with its evidence. No live sale until an IRDAI-licensed partner and the owner's go-ahead |
+| Claims desk | Loss and damage claims against carriers, with Indian and international number grouping for amounts, evidence and separate notice and filing warnings sorted by the earliest outstanding deadline, including Indian road notice rules and clearly marked filing reminders; filing and notice are recorded separately |
+| Marketplace walls | A company that is already a 4PL's client on the platform is never offered to other providers: matched on the server by PAN or by a protected name, without saying which provider manages it, and each block is recorded for both sides |
 | Landed cost and duties | Freight, insurance, duty and tax per shipment and per unit; duty from the Indian customs tariff the team imports (Master data → Customs tariff), looked up at eight digits with the level used and the tariff's date shown, and exemption notifications applied only when the shipment claims them |
-| Cost to serve | What each client, lane, mode and carrier really earns |
+| Landed cost comparison | Before an order: two to five ways of buying one item (supplier, origin, incoterm, lane) costed to your site: price, freight from contract rates, market rates, should-cost or a quote you enter, insurance and duty at stated rates, transit with its spread and the stock it ties up, with the cheapest landed option marked and every estimate labelled (Orders → Compare landed cost) |
+| Cost to serve | What each client, lane, mode, carrier and order profile really earns: measured revenue, freight and contribution, a whale curve of which clients carry the profit, and time-driven activity-based costing (handling, storage, picking, exceptions, claims, admin time) estimated apart from the measured figures, from admin-set times and rates with sources; minimum-order, delivery-frequency and service-level what-ifs, and the price rise that reaches a target margin. Internal only |
 | Trip planning | Orders → Trips: a client's road orders from one site on a day put on as few trucks as make sense, in stop order and on the right truck type, against one truck per order; a person approves each trip as a load, its 3D plan loads the last stop first, and the trip sheet prints; arrival times are estimates from the km on each class of road at admin-set truck speeds, rest stops, an optional night rest and city no-entry hours for the truck's size, each stop showing driving, stops and the wait apart |
-| Road network | Road km for trip planning, emissions, costs and the simulator from main roads (OpenStreetMap, shipped with the app and working offline): India now, with the US, Europe, China, Japan, Southeast Asia, the Gulf, Brazil, Canada, Mexico and Australia ready to build, choosing the route a driver would take; places off the network fall back to the straight line × 1.3, and the plan says which |
+| Re-planning | Orders → Re-planning: when the facts behind an approved trip change (a pickup moves, an order is cancelled or added, road speeds or no-entry hours change, a weather warning covers one of its places), the trip planner runs again in the background and proposes a better plan beside the approved one with the differences in late stops, trucks, km and cost; only gains above admin-set thresholds are proposed, a person approves or turns each down, and one turned down does not come back until the facts change |
+| Road network | Road km for trip planning, emissions, costs and the simulator from main roads (OpenStreetMap, shipped with the app and working offline): India now, with the US, Europe, China, Japan, Southeast Asia, the Gulf, Brazil, Canada, Mexico and Australia ready to build, choosing the route a driver would take; places off the network fall back to the straight line × 1.3, and the plan says which. A planned trip can be shown on a map, drawn along the roads with its km by class of road |
 | Payables and cash | What is owed to carriers and by clients, payment runs a person approves, ageing, cash by week. TDS on carrier payments (section 194C) from each carrier's PAN and transporter declaration: runs show gross, TDS and net, and a quarterly summary per carrier exports to Excel |
 | Value delivered | What the 4PL saved or recovered for a client, measured and estimated kept apart |
 
@@ -154,14 +171,21 @@ otherwise.
 | Explain a change, explore, process map | Where a change came from; any measure by any dimension; the paths shipments actually took |
 | What explains it | Which of carrier, lane, ports, pick-up weekday, mode, order size and booking lead time explain on-time, transit or cost once the others are held fixed, each effect with its range, and a plain summary ("late more because of the port than the carrier") |
 | Prediction quality | How good the arrival estimates and the twin's ranges have been; every shipment in transit gets an 80% arrival range from adaptive conformal prediction, with its record shown. A learned arrival-time model is trained on the page from the log and shown beside the built-in one with its coverage, checked once on the newest deliveries; it replaces the built-in prediction only when the gain is real |
-| Opportunity finder and carrier scorecards | Where money or time is being lost, and how each carrier performs |
-| Emissions | Estimated CO2e per shipment and leg with the selected factor, version and assumptions. Admins can enter authorized GLEC defaults and carrier figures in Analytics → Emissions. Reporting on the ISO 14083 and GLEC structure, for clients and in tenders; a report per client with its range, intensity targets, what moving freight to another mode would save, a pathway to a client's target and an electric truck planner comparing charging stops, time, costs and carbon per road leg |
+| Opportunity finder and carrier scorecards | Where money or time is being lost, and how each carrier performs. A quarterly review pack for one carrier, to hand to them: on time with its range, transit spread by lane, exceptions, claims, invoice accuracy, tender acceptance, emissions intensity, their own rates against market and should-cost, and the actions agreed at earlier reviews carried forward until ticked. Prints on A4 or downloads as Excel, and never shows another carrier |
+| Emissions | Estimated CO2e per shipment and leg with the selected factor, version and assumptions. Admins can enter authorized GLEC defaults and carrier figures in Analytics → Emissions. Reporting on the ISO 14083 and GLEC structure, for clients and in tenders; a report per client with its range, intensity targets, what moving freight to another mode would save, a pathway to a client's target and an electric truck planner comparing charging stops, time, costs and carbon per road leg. A financial year's transport emissions for a listed customer's value chain questionnaire (BRSR), per client or for the whole book, as Excel or PDF, each figure with its range, method and data quality |
+| CBAM pack | For exporters to the EU: a goods line per export shipment (CN code, quantity, origin, producing installation) and the installation's emissions answer with method, period and source, assembled into a pack per importer for a quarter or year. Production emissions only, never transport; defaults marked and kept apart from actuals; nothing shown as verified unless the answer records who verified it and when |
+| Contracts | Analytics → Contracts: one register for client, carrier and warehouse contracts with parties, terms, rates, SLAs, indexation, renewal and notice dates, versions and history; a renewal calendar, obligations on both sides tracked to overdue, and missed value flagged with evidence — expired rates still billed, volume tiers not applied, indexation not passed on — counted once and feeding recovery findings. Its card sits on Analytics → Process map until the processes hub lands, and the Academy's Admin track teaches it |
 | Client report packs | A client's period on one page, created as a document a person shares |
 | What changed this week | Every measure checked across every client, lane, carrier and port each week; only changes too large to be chance are listed, ranked, with the shipments behind them |
 | Data quality | How far the figures can be trusted, per carrier, source and client: steps never reported, late messages, times out of order, shipments gone quiet; findings resting on poor data say so |
+| Master data governance | Network → Master data → Governance: an owner per domain (places, parties, items, rates, contracts), validation rules and a quality score per domain and client with the failing rules named. Likely duplicates are detected and merged through a propose-and-approve workflow (the proposer cannot approve their own change) under one canonical id, without rewriting history; direct admin writes are listed for review. Its card sits on Analytics → Process map until the processes hub lands, and the Academy's Admin track teaches it |
 | Forecasts | The next 8 weeks of on time, delay, exceptions, cost, emissions and volume per client, lane and carrier, with ranges from past errors and how often past ranges held |
+| Demand planning | Analytics → Demand planning (IBP part 1): sales by SKU, customer and site imported from a sheet (or order lines in the OS), a statistical forecast per series by week or month from a recent average, seasonal naive, exponential smoothing with trend and season, or Croston for patchy demand, whichever did best on the latest months held out, each with an 80% range; changes from sales or marketing with a reason and who; a consensus plan finalised as a record; weighted error, bias and value added by changes, by SKU and planner, once a month closes. The labour plan reads it for a site, and the lane volume forecast shows it beside. Practice history in the sandbox, marked simulated |
+| Supply planning | Analytics → Supply planning (IBP part 2): the consensus demand plan turned into what must arrive at and leave each site, period by period, first without limits, then within supplier capacity (less the days a disruption on the supplier map takes), dock capacity and carrier space held; each gap with its size, range, cause and options to close it (spot capacity or expediting, another site, building ahead, a later date) with an estimated cost and its assumption, for a person to choose; the commitments asked of each supplier, with their confirmations or proposed changes recorded by the team, and a proposal moving the plan. Practice supply sources in the sandbox, marked simulated |
 | Targets | A target on any measure for the book, a client, lane or carrier, and whether the forecast says it will be met |
 | Freight spend | Where approved carrier spend goes, charges with no contract basis, and contract rates against the market |
+| Freight budget | A budget per month for the book, a client or plant, a lane or a mode, typed in or from Excel, against approved invoices (measured), accruals and the forecast to year end (estimates, with a range), never added together; each month's variance split into volume, mix and rate |
+| Compare providers | A team's own providers side by side on each lane and mode: on time, delay, exceptions, cost per kg and emissions from the log, each with its range and its rank among the providers on the lane; providers with too few shipments marked and not ranked; their own reported figures beside, never mixed |
 | Own market index | Weekly prices on our own lanes from tender bids, accepted load tenders and paid invoices, kept apart, each a median with its range and count; weeks with too few prices marked and not used; rate cards set against it. Internal |
 | Market rates | Road truckload rates by truck type and per tonne, air per kg, ocean per container and trend indices, typed in or imported from Excel (and in the standalone app, the pooled index from teams that share prices, shown only where 5 teams and 20 prices stand behind a figure), with their history per source and lane; shown beside rate cards, container choice, freight audit and lane tenders, with carriers above the market flagged (internal) |
 | Peers | Each lane, carrier and client ranked among like-for-like peers, with a range |
@@ -174,8 +198,8 @@ otherwise.
 | Area | What it does |
 |---|---|
 | Evolution | The system rewrites its own ETA predictor and warning rule, tests candidates in a sandbox, promotes winners only past a frozen gate, and rolls back regressions |
-| Guide | Tours through every part of the OS and one short tour per app, each step ringing the control it explains, with underlined words explained in plain language; "Start here" asks your role (operations, finance, management or admin) and puts tours and Academy tracks in the order that suits it; a tour ends by offering the lesson that practises it |
-| Academy | Hands-on lessons on practice cases in the sandbox, opened from the top bar: why each lesson matters in plain words, short steps that tick only when really done, hints and "Show me", progress, time taken and a badge per track, a glossary of logistics terms, and the team's progress for admins. Tracks: "First day" (find a shipment, read its timeline, resolve an exception, send the client an update); "Money" (rate cards and tenders, disputing an overbilled invoice, should-cost and the own index, paying carriers with TDS, billing a client with GST, the accounting export); "Clients and carriers" (what the client sees, a price request from the portal, carrier scorecards, a claim before its deadline); "Analytics and planning" (figures and their ranges, network design, carbon, the warehouse twin); "Admin" (a new place, the product master, roles, limits for moves ordered alone, settings, the data-sharing agreement); and "From your team", the playbooks an admin publishes from how experienced colleagues handled cases; "Control tower" (exceptions by severity, escalations, ops room plans, weather warnings, what-if in the twin); "Road operations" (orders, truck trips, loading in 3D, labels and piece counts, papers from a shipment, the driver's proof of delivery); "Ocean and air" (bookings, documents read by rules, differences from the booking, free time and demurrage, landed cost) |
+| Guide | Tours through every part of the OS and one short tour per app, each step ringing the control it explains, with underlined words explained in plain language; "Start here" asks your role (operations, finance, management or admin) and puts tours and Academy tracks in the order that suits it; a tour step offers the lesson that practises it |
+| Academy | Hands-on lessons on practice cases in the sandbox, opened from the top bar: why each lesson matters in plain words, short steps that tick only when really done, hints and "Show me", progress, time taken and a badge per track, a glossary of logistics terms, and the team's progress for admins. Tracks: "First day" (find a shipment, read its timeline, resolve an exception, send the client an update); "Money" (rate cards and tenders, disputing an overbilled invoice, should-cost and the own index, paying carriers with TDS, billing a client with GST, the accounting export, recovery findings, VAT and US sales tax, the customs tariff, a CBAM pack, the carrier review pack, a tender from history); "Clients and carriers" (what the client sees, a price request from the portal, carrier scorecards, a claim before its deadline); "Analytics and planning" (figures and their ranges, network design, carbon, the warehouse twin, warehouse pace from scans); "Admin" (a new place, the product master, roles, limits for moves ordered alone, settings, the data-sharing agreement, connecting an ERP, the security pack and AI off for a client); and "From your team", the playbooks an admin publishes from how experienced colleagues handled cases; "Control tower" (exceptions by severity, escalations, ops room plans, weather warnings, what-if in the twin, delays learned from history); "Road operations" (orders, truck trips, loading in 3D, labels and piece counts, papers from a shipment, the driver's proof of delivery, truck trip times, a spot load offered to a pool, re-planning when the facts change); "Ocean and air" (bookings, documents read by rules, differences from the booking, free time and demurrage, landed cost, an exporter's documents and the HS review) |
 | Sim and data | The simulator, the map of every input and what would replace it with a real feed, and scale to 10,000 shipments |
 
 ## Run it
@@ -216,7 +240,8 @@ pnpm test:browser                    # Browser tests: tests/browser/*.spec.ts ag
   hidden instructions, the contract reader and Ask the OS. Results on the `scorecard` branch
   ([SCORECARD.md](https://github.com/rohansanjeevk/4PL-OS/blob/scorecard/SCORECARD.md)); anything worse opens an
   issue. `TP_AI=off pnpm test:program` runs it locally; details in `docs/TEST_PROGRAM.md`. Two more jobs use the
-  same free model: a weekly format mining run (`format-mining.yml`) that files headers and fields the importers miss,
+  same free model: a weekly format mining run (`format-mining.yml`) that files headers and fields the importers miss
+  and how the rule reader does on invented carrier messages in Hindi, Marathi and Hinglish,
   and after-merge checks (`after-merge.yml`) that rerun only the AI suites for the readers a merge touched. All of
   them together stay under 500 of the key's 1,000 free requests a day, and skip rather than fail past that.
 - `ARTIFACT=path/to/folder pnpm test:browser` tests another copy of the artifact folder; `pnpm serve:artifact`
@@ -419,8 +444,20 @@ uses (`getSample()` and `sampleJson()` in `src/kernel/ai.ts`).
   prompt itself. People read their own calls, and admins read the team's.
 - Model `claude-opus-5-5` with server-side fallbacks on a refusal. The effort is medium, or high for
   Evolution's harder tasks.
+- Routing by tier (#413): each job is simple (classify, extract), default, or complex (ops plans, Evolution).
+  `AI_MODEL_SIMPLE` and `AI_MODEL_DEEP` pick the model for simple and complex jobs, each falling back to
+  `AI_MODEL`, so with neither set nothing changes. Simple jobs run at low effort. Each call is logged with its tier
+  and model and counted at that model's list price (a model the proxy does not know is counted at the dearest
+  price). The refusal fallback is sent only to models that have it, not Haiku. `GET /api/ai` lists the model per tier.
 - With the proxy off (any setting missing), `GET /api/ai` says so, and every feature uses its
   rule-based fallback.
+- Client portal users ask about their own shipments at `/api/portal-ask` (#417). The server builds the facts from
+  the client's own copy of the log, read with their sign-in, so no carrier, note or money reaches the prompt. A
+  question about prices or another client is refused, and an answer that names money, another client or a
+  shipment outside the facts is replaced by the rule-based answer. Budgets are per client user
+  (`AI_PORTAL_USER_DAILY_USD`, default $0.50) and per client (`AI_PORTAL_CLIENT_DAILY_USD`, default $2); calls
+  are logged in `ai_calls` with the client. Without the Claude key the rules answer. A question the data cannot
+  answer can be passed to the account manager: at most ten a day per person, shown in the team's bell.
 
 Switching it on (owner, after #8's hosted project exists): in Cloudflare, open Workers & Pages, then
 `4pl-os`, then Settings, then Variables and secrets. For the **Production** environment only (pull
@@ -433,6 +470,8 @@ request previews must stay off), add:
 | `SUPABASE_URL` | text | the project URL |
 | `SUPABASE_PUBLISHABLE_KEY` | text | the publishable (anon) key |
 | `AI_DAILY_BUDGET_USD` | text | optional, default `5` |
+| `AI_MODEL_SIMPLE`, `AI_MODEL_DEEP` | text | optional, for example `claude-haiku-5-5`; default `AI_MODEL` |
+| `AI_PORTAL_USER_DAILY_USD`, `AI_PORTAL_CLIENT_DAILY_USD` | text | optional, defaults `0.5` and `2` |
 
 The next deploy of `main` picks them up. The tests run the proxy against a stub of the Claude API
 (`pnpm test:backend`), so they spend nothing.
@@ -449,6 +488,12 @@ Function (`supabase/functions/worker`; the logic is in `server/worker`, issue #1
 - looks for disruptions in the team's own tracked shipments (the simulated network is never used);
 - records the first warning about each shipment (`RADAR_RAISED`), so its SLA clock starts even if nobody is
   looking (at most 40 per run);
+- takes a first look at each new open exception (`TRIAGE_NOTE`, at most 12 per run, issue #414): the likely cause
+  with the facts behind it (the radar's incidents, the carrier's record over 90 days, the milestone pattern), the
+  next step from how similar exceptions were closed and how those deliveries turned out, how sure it is, and where a
+  delay notice to the client is due, a **drafted** notice. Rules write it; Claude may reword the summary from the
+  same facts (at most 4 per run), and a rewording with a number not in the facts is dropped. A person approves or
+  skips the notice and accepts, changes or dismisses the note on the exception (`TRIAGE_DECIDED`);
 - convenes the ops room for an incident that puts shipments at risk of going late and has had no plan in three
   days, and saves the plan (`OPS_PLAN`, at most one per run). **It never approves a plan or orders a move**:
   plans wait in the ops room for a person, whatever the autonomy setting in their browser.
@@ -457,6 +502,12 @@ Claude takes part only with `ANTHROPIC_API_KEY` set as an Edge Function secret, 
 daily budget for unattended calls (`WORKER_DAILY_BUDGET_USD`, default $5). Each call is logged in `ai_calls`
 against the team, with no person (`unattended`). Without a key, or past the budget, the room drafts by its
 rules. Evolution does not run here: a run takes minutes, and an Edge Function stops at 150 seconds.
+
+With `OPENROUTER_API_KEY` set (the owner sets it), it also sorts the GDELT news matches with a free model, sending only
+each article's public fields, at most two requests a run (issue #736); without it the rules sort them as before.
+
+It downloads only live documents, never the sandbox's simulator data, and deletes the sandbox's GDELT
+matches after 14 days (keeping any a person reviewed), so it stays within the free plan's egress.
 
 Every run writes one row per team to `worker_runs` (admins read their team's). `GET` on the function is an
 open health check (when the last run was, and whether it failed, with no team data), watched by the
@@ -505,7 +556,9 @@ the Supabase dashboard. An SFTP bridge comes later.
 ### Alerts with approve and reject links
 
 When the worker drafts an ops plan, each contributor and admin in the team gets an alert with their own link
-to approve or reject it (`server/notify`, issue #104). Viewers get nothing.
+to approve or reject it (`server/notify`, issue #104). When it raises radar warnings, each of them gets one
+digest of that run's warnings (no link that decides anything; a plan drafted for a warning comes as its own
+alert). Viewers get nothing, and each person can switch plan alerts and warning digests off separately.
 
 - **The link** opens `act.html` on the app. The token is after the `#`, so it never reaches a server log.
   Opening the page only shows the plan, because mail scanners open links on their own; a decision needs a
@@ -519,8 +572,11 @@ to approve or reject it (`server/notify`, issue #104). Viewers get nothing.
   without the link.
 - **No email provider yet** (owner's decision pending). Until there is one, each alert is recorded in
   `notifications` as `held`, with no link made. Choosing a provider means implementing `senderFrom` in
-  `server/notify/edge.ts`. Quiet hours (`notify_prefs`) hold an alert until they end.
-- **Slack and Teams:** besides the per-person alerts, each drafted plan is posted once to each channel the team
+  `server/notify/edge.ts`; held alerts younger than 72 hours are then sent, older ones closed in the log.
+  Quiet hours (`notify_prefs`) hold an alert until they end, and turning alerts off while one waits stops it.
+  `ALERT_SENDER=simulated` switches on a staging sender that records instead of emailing (the log row says
+  so); it never logs the approve link.
+- **Slack and Teams:** besides the per-person alerts, each drafted plan and each run's warning digest is posted once to each channel the team
   has added, through the channel's incoming webhook (`server/notify/channels.ts`). A channel can hold people
   from outside the team, so the message carries no costs and no approve link: it names the plan, the number of
   moves and the late forecast, and links to the ops room. An admin adds a channel with
@@ -549,6 +605,9 @@ with nothing to install (`pod.html`, the `pod` Edge Function, `server/pod`, issu
   `pod: true`, only through the same rule as carrier tracking. An actual already known is never overwritten,
   and a time in the future or from before the link was made goes to the intake queue for a person. The client
   copy shows the delivery and the proof flag, never the photo, name or location.
+- **Damage** (#187): under each photo, a contributor records "Damage seen" (with a note) or "No damage"
+  (`DAMAGE_DECIDED`, the latest counts). Confirmed damage opens a `DAMAGE` exception, and a damage claim's
+  evidence lists the photos with their decisions. Nothing is judged automatically yet.
 - **One capture per link.** A retry of the same capture returns the stored record and writes nothing; a
   different capture is refused. Uploads never overwrite, and no upload URL is issued once the link is used.
 - **Weak signal:** a capture is kept on the phone until the server has it and sent again when the phone is
@@ -647,6 +706,60 @@ portal, tracking links or anything else a client sees (the portal reads an allow
 - **Trying it locally** with your own Google sign-in (writes nothing):
   `GDELT_TOKEN="$(gcloud auth print-access-token)" GDELT_PROJECT="$(gcloud config get-value project)" pnpm check gdeltlive`.
 
+### Weather forecasts from Open-Meteo
+
+The worker turns rain forecasts from Open-Meteo (https://open-meteo.com/) into weather warnings (`server/weather`,
+`kernel/openmeteo.ts`, issue #425). They appear on the Radar under Weather warned ahead, on the lanes, in Twin →
+Stress test and in the ops room exactly like warnings typed in or imported, marked as forecasts, not official
+warnings, with "Weather data by Open-Meteo.com" linked beside them as its CC BY 4.0 licence asks.
+
+- **Non-commercial use only.** The free plan (no key, no account) is for non-commercial use: under 10,000 calls a
+  day (https://open-meteo.com/en/terms). The owner chose it while the business is not yet commercial. **Before any
+  commercial use it must move to a paid plan or another source.** An admin can switch it off, or record that the team
+  uses 4PL OS commercially, which stops it for that team; each change is an event (`WEATHER_FEED_SET`). The secret
+  `OPEN_METEO=off` stops it for every team.
+- **What it fetches:** the team's own places, both ends of every leg in flight, and points every ~100 km along road
+  legs (straight line), one per 0.2 degree cell, at most 250 a fetch. Only those rounded coordinates are sent: no
+  name, team or client. One fetch every 3 hours for all teams together, at most 2,000 locations a day, each counted
+  as a call; each fetch is recorded in the team's log (`WEATHER_FEED_RUN`), which paces the next. A limit answer
+  from Open-Meteo, or the daily cap, stops the pass with a note in the run's reply; it never fails the run.
+- **From forecast to warning:** a day whose forecast rain reaches 64.5, 115.6 or 204.5 mm (IMD's heavy, very heavy
+  and extremely heavy) becomes a yellow, orange or red heavy rain warning on a 30 km circle, for that day. An admin can
+  change the thresholds. A later forecast updates the same warning; a point fetched again and now under the threshold
+  has its warning withdrawn. Warnings typed in or imported are never touched.
+- **When it is off or down,** warnings typed in or imported from a sheet keep working, and each warning says where it
+  came from. The artifact has no worker, so there it never runs.
+- **Needs a worker redeploy** to start (`pnpm deploy:worker`), and the migration `20261220050000_weather_feed.sql`
+  (both new event types are admin-only).
+## Ask the OS from an AI assistant (MCP connector)
+The standalone app is also a remote MCP server at `/api/mcp` (#23; `server/mcp`, a Cloudflare Pages function), so a
+signed-in person can ask Claude or another assistant about shipments without opening the app. Read-only tools:
+- `find_shipment`: by reference, id, purchase order, place or client name.
+- `list_exceptions`: open and acknowledged exceptions, most severe first (team members only).
+- `forecast_delivery`: expected against planned delivery for one shipment, stated as a forecast.
+- `client_week`: a client's last seven days by the app's own measures, with their ranges, and what is in transit.
+Each call is read with the person's own Supabase access token, so row-level security applies. A client portal user
+gets their own client's copy only, with no exceptions. Only the live workspace is read, and no answer includes prices,
+costs or margin. A person on more than one team passes `team`.
+Contributors and admins can also act (#412), through the same events a click writes, saved with their own token so
+the database's rules apply too:
+- `acknowledge_exception`, `assign_exception` (to "me" or a team member), `comment_on_exception`.
+- `propose_ops_plan`: the ops room, by its rules and without Claude, for the disruption behind a shipment. Moves are
+  ordered without a person only where an admin's limits and earned autonomy allow, exactly as in the app; every other
+  move, and every client notice, waits for a person.
+Viewers and client users are refused. Every acting call is logged as `AGENT_CALL`, with actor `agent:<user id>`, the
+tool, its arguments and what came of it.
+Sign-in uses Supabase Auth's OAuth 2.1 server (in beta, on every plan). An unsigned request gets `401` pointing to
+`/.well-known/oauth-protected-resource`, which names the project's `/auth/v1` as where to sign in. Switching it on is
+the owner's, in the Supabase dashboard:
+1. Authentication → OAuth Server: enable the OAuth 2.1 server, turn on dynamic client registration, and set the
+   authorization path to `/oauth-consent.html`. The Site URL (Authentication → URL Configuration) must be the app's
+   address.
+2. In the assistant, add a custom connector with the address `https://<the app>/api/mcp`.
+The consent page (`oauth-consent.html`) shows which assistant is asking and sends the person back after they approve
+or deny. They must be signed in to the app in the same browser. Until the OAuth server is on, a client that can
+send a header (Claude Code, for example) can use a person's own access token.
+
 ## Analytics feed for BI tools
 
 Power BI, Excel or a client's data warehouse can read a team's live figures as flat tables, with the same
@@ -736,8 +849,8 @@ Authorization: Bearer sk_…
 
 ### Monitoring
 
-The **Monitor** workflow (`.github/workflows/monitor.yml`, issue #108) checks every 30 minutes, through open
-endpoints that carry no team data:
+The **Monitor** workflow (`.github/workflows/monitor.yml`, issues #108 and #488) checks about every 10 minutes
+(when GitHub starts the scheduled run on time), through open endpoints that carry no team data:
 
 - the page answers;
 - the Claude proxy is on and had at most 5 failed calls in the last hour (`GET /api/ai?health=1`);
@@ -745,8 +858,30 @@ endpoints that carry no team data:
 - the worker ran in the last 45 minutes, its last run was fine, and it failed at most twice in 24 hours
   (once the repository variable `WORKER_SCHEDULED` is `true`).
 
+- errors inside the page: at most 20 in the last hour (once the repository variable `PAGE_ERRORS` is `true`).
+
 A failure fails the run, which GitHub emails to the owner, and opens an issue labelled `incident` (or comments
-on the open one), so every session sees it. Errors inside the page itself are not reported yet.
+on the open one), so every session sees it. Running the workflow by hand with **force failure** checks that path;
+that run is recorded as a test, not as downtime.
+
+### Uptime record and status page
+
+Every check is kept: one line per run, each part `up`, `down` or not checked, in `checks/<YYYY-MM>.jsonl` on the
+`status-data` branch (never `main`). `scripts/status-page.mjs` turns that record and the `incident` issues into a
+static page: the current state, the last 90 days per part (the app, the Claude proxy, approve and reject links, the
+scheduled worker), availability by month, and incidents, showing only the lines the Monitor wrote. A part's
+availability is the share of its checks that passed; a check GitHub did not run counts neither way. **The target is
+99.9% a month, about 43 minutes down.** Announced maintenance and problems in a customer's own network are not
+counted. The page is published to GitHub Pages from the same workflow once the repository variable `STATUS_PAGE` is
+`true`; the owner turns on Pages first, with GitHub Actions as its source.
+
+**Errors inside the page.** The standalone build with a backend sends each caught error (uncaught errors, rejected
+promises, a screen that stops) to the `errors` Edge Function (`server/errors`, `src/kernel/errorreport.ts`): at most
+five a page load, each message once. The function keeps the kind, a message with links, addresses, ids, numbers and
+keys removed, the build and the screen, in `page_errors`, which nobody but the function reads. It keeps no person or
+team, and a sender's address is kept only as a hash for the rate limit (five a minute each, 500 an hour in all),
+blanked after an hour. Rows go after 90 days. `GET` on it gives the Monitor the counts. The Claude artifact sends
+nothing. It needs the `…_page_errors.sql` migration and `pnpm deploy:worker`, then `PAGE_ERRORS=true`.
 
 ### Item custody records
 

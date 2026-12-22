@@ -32,6 +32,7 @@ import { MEASURE, change, VERDICT_TEXT, type Row } from './metrics';
 import type { ClientInvoiceState } from './billing';
 import type { ChargeCode } from './audit';
 import { PASS_CODES } from './surcharges';
+import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 const H = 36e5;
@@ -55,6 +56,13 @@ export interface ClientTerms extends ClockTerms {
 }
 /** `evidence` ties a term (keyed as in TERM_KEYS) to the passage of the contract it was read from. */
 export type ClientContractEvent = { type: 'CLIENT_CONTRACT_SET'; clientId: string; terms: ClientTerms | null; evidence?: Record<string, string> };
+
+/** Security-pack family of each ClientContractEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const CLIENT_CONTRACT_EVENT_FAMILY: Record<ClientContractEvent['type'], FamilyId> = {
+  CLIENT_CONTRACT_SET: 'terms',
+};
+
 export interface ContractState {
   clientId: string;
   terms: ClientTerms;
@@ -220,13 +228,18 @@ export interface Renewal {
   days: number; // to the notice deadline while it is ahead, otherwise to the end date (negative once ended)
 }
 /** Contracts with an end date, soonest deadline first. */
+/** One contract's renewal state (#722 reuses this for carrier and warehouse contracts too, so the
+ *  notice arithmetic has one definition): the notice deadline is the end date less the notice period. */
+export function renewalOf(renewalAt: number, noticeDays: number | undefined, now: number): Omit<Renewal, 'clientId'> {
+  const noticeBy = renewalAt - (noticeDays ?? 0) * D;
+  const state: RenewalState = now >= renewalAt ? 'ended' : now >= noticeBy ? 'notice passed' : noticeBy - now <= REMIND_D * D ? 'notice due' : 'ok';
+  return { renewalAt, noticeBy, state, days: Math.ceil(((state === 'ok' || state === 'notice due' ? noticeBy : renewalAt) - now) / D) };
+}
 export function renewals(contracts: Map<string, ContractState>, now: number): Renewal[] {
   const out: Renewal[] = [];
   for (const c of contracts.values()) {
     if (c.terms.renewalAt == null) continue;
-    const noticeBy = c.terms.renewalAt - (c.terms.noticeDays ?? 0) * D;
-    const state: RenewalState = now >= c.terms.renewalAt ? 'ended' : now >= noticeBy ? 'notice passed' : noticeBy - now <= REMIND_D * D ? 'notice due' : 'ok';
-    out.push({ clientId: c.clientId, renewalAt: c.terms.renewalAt, noticeBy, state, days: Math.ceil(((state === 'ok' || state === 'notice due' ? noticeBy : c.terms.renewalAt) - now) / D) });
+    out.push({ clientId: c.clientId, ...renewalOf(c.terms.renewalAt, c.terms.noticeDays, now) });
   }
   return out.sort((a, b) => a.noticeBy - b.noticeBy);
 }

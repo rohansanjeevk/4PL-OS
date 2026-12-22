@@ -13,9 +13,14 @@
 // optional: GDELT_GCP_PROJECT (the project billed, default the key's), GDELT_EVERY_HOURS (default 6),
 // GDELT_MAX_GB_PER_SCAN (default 2) and GDELT_MAX_GB_PER_MONTH (default 200, against BigQuery's free 1 TiB);
 // GDELT_SANDBOX=off stops the scan also watching each team's sandbox (the simulator's sample places, #532).
-import { callClaude, clean, failedUsage, logCall, maxCost, MODEL, parseJson, release, settle, supa, type AiRequest, type Env } from '../ai/handler';
+// Weather forecasts from Open-Meteo (server/weather, #425) need no key: on unless OPEN_METEO=off. Free plan, for
+// non-commercial use only; it must move to a paid plan or another source before any commercial use.
+// OPENROUTER_API_KEY switches on sorting the GDELT matches with a free model (server/gdelt/triage.ts, #736): only the
+// articles' public fields are sent; NEWS_SORT_MODEL picks the model (default openrouter/free).
+import { callClaude, clean, failedUsage, logCall, maxCost, modelFor, parseJson, release, settle, supa, type AiRequest, type Env } from '../ai/handler';
 import type { KernelEvent } from '../../src/kernel/types';
 import { eventDocId } from '../../src/kernel/work';
+import { liveOnly } from '../read/live';
 import type { RawDoc } from '../../src/kernel/store';
 import { carrierClients, type CarrierEnv } from '../carriers/carriers';
 import { restChannelStore, restNotifyStore, senderFrom } from '../notify/edge';
@@ -26,8 +31,10 @@ import { restHookStore } from '../hooks/edge';
 import { fetchHookPoster } from '../hooks/hooks';
 import { bigQueryFromEnv } from '../gdelt/bigquery';
 import type { GdeltOptions } from '../gdelt/scan';
-import { DEFAULT_SCAN_POLICY } from '../../src/kernel/worldnews';
-import { gdeltNote, runAll, type Ask, type RunRow, type WorkerOptions, type WorkerStore } from './run';
+import { DEFAULT_SCAN_POLICY, type NewsSignal } from '../../src/kernel/worldnews';
+import { openRouterAsk, openRouterUsed, type TriageOptions } from '../gdelt/triage';
+import { gdeltNote, runAll, weatherNote, type Ask, type RunRow, type WorkerOptions, type WorkerStore } from './run';
+import type { WeatherOptions } from '../weather/pass';
 
 export interface WorkerEnv extends Env {
   WORKER_SECRET?: string;
@@ -37,16 +44,27 @@ export interface WorkerEnv extends Env {
   /** our EDI interchange id, agreed with the carriers; no booking messages without it */
   EDI_SENDER_ID?: string;
   GDELT_GCP_KEY?: string;
+  /** switches on sorting the GDELT matches with a free model (#736); NEWS_SORT_MODEL picks the model */
+  OPENROUTER_API_KEY?: string;
+  NEWS_SORT_MODEL?: string;
   GDELT_GCP_PROJECT?: string;
   GDELT_EVERY_HOURS?: string;
   GDELT_MAX_GB_PER_SCAN?: string;
   GDELT_MAX_GB_PER_MONTH?: string;
   /** 'off' stops watching the sandbox's sample network (#532) */
   GDELT_SANDBOX?: string;
+  /** 'off' stops the Open-Meteo weather forecasts for every team (#425); on otherwise, with no key */
+  OPEN_METEO?: string;
 }
 
 /** The world news scan's settings from the secrets. With no key the scan is off and says why; a cap that is not a
  *  positive number keeps its default, and no setting can raise a cap past BigQuery's free 1 TiB a month. */
+/** Open-Meteo forecasts (#425): on unless the secret OPEN_METEO is 'off'. Free plan, non-commercial use only; each team
+ *  can also switch it off, or say it uses the OS commercially, which stops it for that team. */
+export function weatherFrom(env: WorkerEnv): WeatherOptions | undefined {
+  return env.OPEN_METEO?.trim().toLowerCase() === 'off' ? undefined : {};
+}
+
 export function gdeltFrom(env: WorkerEnv): GdeltOptions {
   const num = (v: string | undefined, d: number, max: number) => {
     const n = Number(v);
@@ -60,6 +78,13 @@ export function gdeltFrom(env: WorkerEnv): GdeltOptions {
   };
   const sandbox = env.GDELT_SANDBOX?.trim().toLowerCase() !== 'off';
   return typeof bq === 'string' ? { bq: null, off: bq, policy, sandbox } : { bq, policy, sandbox };
+}
+
+/** Sorting the news with a free model, when the owner has set OPENROUTER_API_KEY (#736); off otherwise. */
+export function newsTriageFrom(env: WorkerEnv): TriageOptions | undefined {
+  const key = env.OPENROUTER_API_KEY?.trim();
+  if (!key) return undefined;
+  return { ask: openRouterAsk(key, env.NEWS_SORT_MODEL?.trim() || undefined), usedToday: openRouterUsed(key) };
 }
 
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -86,7 +111,7 @@ export function restStore(env: Env): WorkerStore {
       // timeout and come back as a 500 (#573): read smaller pages, and try a page once more after a server error
       const page = DOCS_PAGE;
       for (let from = 0; ; from += page) {
-        const get = () => supa(env, `/rest/v1/docs?select=id,data&collection=eq.${collection}&team_id=eq.${encodeURIComponent(teamId)}&order=id`, { headers: { range: `${from}-${from + page - 1}`, 'range-unit': 'items' } });
+        const get = () => supa(env, `/rest/v1/docs?select=id,data&collection=eq.${collection}${liveOnly(collection)}&team_id=eq.${encodeURIComponent(teamId)}&order=id`, { headers: { range: `${from}-${from + page - 1}`, 'range-unit': 'items' } });
         let res = await get();
         if (res.status >= 500) {
           await new Promise((done) => setTimeout(done, RETRY_MS));
@@ -102,6 +127,37 @@ export function restStore(env: Env): WorkerStore {
       // the same document id the browser uses for a live event (#303), so one written by both is stored once
       const rows = events.map((e) => ({ team_id: teamId, collection: 'events', id: eventDocId(e), data: { kind: 'event', event: e } }));
       await ok(await supa(env, '/rest/v1/docs?on_conflict=team_id,collection,id', { method: 'POST', headers: { prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify(rows) }), 'docs insert');
+    },
+    async pruneNews(cutoff, keep) {
+      // stories people reviewed keep their signals; reviews are a handful of small documents
+      const r = await ok(await supa(env, `/rest/v1/docs?select=data&collection=eq.events&data->event->>type=eq.NEWS_STORY_REVIEWED`), 'reviews');
+      const ids = keep(((await r.json()) as { data: { event?: { review?: { storyId?: string } } } }[]).map((d) => d.data.event?.review?.storyId ?? '').filter(Boolean));
+      // sandbox only (live ids start live_, and a live event carries ws); recordedAt is milliseconds, 13 digits until the year 2286, so comparing
+      // the text compares the numbers
+      const not = ids.length ? `&id=not.in.(${ids.map((x) => `"${x}"`).join(',')})` : '';
+      const del = await ok(
+        await supa(env, `/rest/v1/docs?collection=eq.events&id=not.like.live_*&data->event->>ws=is.null&data->event->>type=in.(NEWS_SIGNAL,NEWS_ATTENTION,NEWS_TRIAGED)&data->event->>recordedAt=lt.${Math.floor(cutoff)}${not}`, { method: 'DELETE', headers: { prefer: 'return=minimal,count=exact' } }),
+        'news prune',
+      );
+      return Number((del.headers.get('content-range') ?? '').split('/')[1]) || 0;
+    },
+    async newsIds(since) {
+      // ids only: a few dozen per scan, so a run with nothing to sort reads a few KB (egress, #650)
+      const filter = (type: string) => `collection=eq.events&data->event->>type=eq.${type}&data->event->>recordedAt=gte.${Math.floor(since)}&order=id&limit=1000`;
+      const s = await ok(await supa(env, `/rest/v1/docs?select=team_id,id&${filter('NEWS_SIGNAL')}`), 'news ids');
+      const t = await ok(await supa(env, `/rest/v1/docs?select=id&${filter('NEWS_TRIAGED')}`), 'news sorted ids');
+      return {
+        signals: ((await s.json()) as { team_id: string; id: string }[]).map((r) => ({ team: r.team_id, id: r.id })),
+        sorted: ((await t.json()) as { id: string }[]).map((r) => r.id),
+      };
+    },
+    async signalDocs(ids) {
+      if (!ids.length) return [];
+      const list = ids.map((x) => `"${x.replace(/"/g, '')}"`).join(',');
+      const r = await ok(await supa(env, `/rest/v1/docs?select=team_id,id,data&collection=eq.events&id=in.(${encodeURIComponent(list)})&order=id`), 'news docs');
+      return ((await r.json()) as { team_id: string; id: string; data: { event?: KernelEvent & { signal: NewsSignal } } }[])
+        .filter((d) => d.data?.event?.type === 'NEWS_SIGNAL' && d.data.event.signal)
+        .map((d) => ({ team: d.team_id, id: d.id, event: d.data.event! }));
     },
     async recordRun(row: RunRow) {
       await ok(await supa(env, '/rest/v1/worker_runs', { method: 'POST', headers: { prefer: 'return=minimal' }, body: JSON.stringify(row) }), 'worker_runs insert');
@@ -160,10 +216,10 @@ async function unattendedSpentToday(env: Env, teamId: string, now: Date): Promis
 export function unattendedAsk(env: WorkerEnv, teamId: string): Ask | null {
   if (!env.ANTHROPIC_API_KEY) return null;
   const limit = Math.round(Number(env.WORKER_DAILY_BUDGET_USD ?? '5') * 1e6);
-  const model = env.AI_MODEL ?? MODEL;
+  const model = modelFor(env, 'default');
   return async (prompt, signal) => {
     const req: AiRequest = { kind: 'json', prompt, tier: 'default', maxTokens: 8000, images: [] };
-    const id = await logCall(env, { team_id: teamId, user_id: null, unattended: true, kind: 'json', tier: 'default', model, prompt_chars: prompt.length, images: 0, status: 'reserved', cost_micro_usd: maxCost(req) });
+    const id = await logCall(env, { team_id: teamId, user_id: null, unattended: true, kind: 'json', tier: 'default', model, prompt_chars: prompt.length, images: 0, status: 'reserved', cost_micro_usd: maxCost(req, model) });
     if ((await unattendedSpentToday(env, teamId, new Date())) > limit) {
       await release(env, id);
       throw new Error('budget_exceeded');
@@ -187,10 +243,11 @@ export async function releaseStale(env: Env, now = Date.now()) {
   await supa(env, `/rest/v1/ai_calls?unattended=is.true&status=eq.reserved&at=lt.${encodeURIComponent(before)}`, { method: 'PATCH', body: JSON.stringify({ status: 'error', cost_micro_usd: 0 }) });
 }
 
-function sameSecret(a: string, b: string) {
-  if (a.length !== b.length) return false;
-  let d = 0;
-  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+/** Constant-time comparison: the time taken says nothing about the secret, its length included (#487). */
+export function sameSecret(a: string, b: string) {
+  const n = Math.max(a.length, b.length);
+  let d = a.length ^ b.length;
+  for (let i = 0; i < n; i++) d |= (a.charCodeAt(i) | 0) ^ (b.charCodeAt(i) | 0);
   return d === 0;
 }
 
@@ -226,7 +283,7 @@ export async function handleWorker(request: Request, rawEnv: WorkerEnv, opts: Wo
     const sender = rawEnv.EDI_SENDER_ID?.trim();
     const outbox = sender && /^[A-Za-z0-9 ._-]{1,35}$/.test(sender) ? { store: edi, sender } : undefined;
     const hooks = { store: restHookStore(env), post: fetchHookPoster };
-    const rows = await runAll(restStore(env), (team) => unattendedAsk(env, team), { carriers: carrierClients(rawEnv as CarrierEnv), edi, outbox, notify, hooks, gdelt: gdeltFrom(rawEnv), ...opts });
+    const rows = await runAll(restStore(env), (team) => unattendedAsk(env, team), { carriers: carrierClients(rawEnv as CarrierEnv), edi, outbox, notify, hooks, gdelt: gdeltFrom(rawEnv), newsTriage: newsTriageFrom(rawEnv), weather: weatherFrom(rawEnv), ...opts });
     return reply(200, {
       ok: rows.every((r) => r.status === 'ok'),
       teams: rows.length,
@@ -239,6 +296,9 @@ export async function handleWorker(request: Request, rawEnv: WorkerEnv, opts: Wo
       edi_files: rows.reduce((s, r) => s + (r.edi_files ?? 0), 0),
       booking_messages: rows.reduce((s, r) => s + (r.booking_messages ?? 0), 0),
       gdelt: gdeltNote(rows) ?? null,
+      weather: weatherNote(rows) ?? null,
+      pruned: (rows as RunRow[] & { pruned?: string }).pruned ?? null,
+      news_sorting: (rows as RunRow[] & { newsSorting?: string }).newsSorting ?? null,
     });
   } catch (e) {
     return reply(500, { ok: false, reason: String((e as Error)?.message ?? e).replace(/(sb_[a-z]+_|eyJ)[A-Za-z0-9._-]+/g, '[key]').slice(0, 200) });

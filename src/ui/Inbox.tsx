@@ -43,7 +43,7 @@ export function Inbox({
         {error && <p className="px-3 py-2 text-[12px] text-red">Could not read your alerts: {error}</p>}
         {!items && !error && <p className="px-3 py-3 text-[12px] text-muted">Reading your alerts…</p>}
         {items && items.length === 0 && (
-          <p className="px-3 py-3 text-[12px] text-muted">Nothing yet. When the scheduled worker drafts an ops plan for you to decide, or a colleague mentions you in a note, it shows here.</p>
+          <p className="px-3 py-3 text-[12px] text-muted">Nothing yet. When the scheduled worker drafts an ops plan for you to decide, raises a radar warning, or a colleague mentions you in a note, it shows here.</p>
         )}
         {items?.map((x) => {
           const isNew = !read.has(x.key);
@@ -61,6 +61,11 @@ export function Inbox({
                 {x.kind === 'plan' && (
                   <Btn kind="ai" onClick={() => onOpen(x)}>
                     Open the plan
+                  </Btn>
+                )}
+                {x.kind === 'radar' && (
+                  <Btn kind="ai" onClick={() => onOpen(x)}>
+                    Open the radar
                   </Btn>
                 )}
                 {x.kind === 'mention' && (

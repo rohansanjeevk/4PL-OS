@@ -1,17 +1,22 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useProductMaster } from './usePacks';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { QuotesView } from './Quotes';
 import { InventoryView } from './Inventory';
 import { LaneCostView } from './LaneCost';
+import { LandedCompareView } from './LandedCompare';
 import { ReturnsView } from './Returns';
+import { BrandReturnsView } from './BrandReturns';
 import { InstructionsView } from './Instructions';
 import { AllocationsView } from './Allocations';
 import { LoadingView } from './Loading';
 import { SharedLoadsView } from './SharedLoads';
 import { TripsView } from './Trips';
+// Re-planning (#696) loads when its tab is opened
+const ReplanView = lazy(async () => ({ default: (await import('./Replan')).ReplanView }));
 import { Btn, cx, Empty, ModeIcon, useDialog } from './bits';
+import { MoreTabs, usePathTabs } from './paths';
 import { CLIENTS, CLIENT, LOC, LOCATIONS, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
 import { CARBON_PRICE_DEFAULT, fmtKg } from '@/kernel/carbon';
 import { activeWeights, buildEquipment, fmtMoney, loadCost, ORDER_CSV_HEADERS, rankLeg, sampleOrders, TENDER_WINDOW_H, type LoadState, type Order, type OrderState, type Ranked, type TenderState, type Weights } from '@/kernel/orders';
@@ -27,7 +32,10 @@ import { hash } from '@/kernel/ids';
 import { REFERENCE_FILL, WINDOW_D, findConsolidations, type Candidate } from '@/kernel/consolidate';
 import { combineFit } from '@/kernel/loading';
 
-type Tab = 'orders' | 'loads' | 'shared' | 'trips' | 'carriers' | 'quotes' | 'space' | 'loading' | 'stock' | 'lanecost' | 'returns' | 'instructions';
+// Parcels (#698) load when the tab is opened
+const ParcelsView = lazy(async () => ({ default: (await import('./Parcels')).ParcelsView }));
+
+type Tab = 'orders' | 'loads' | 'shared' | 'trips' | 'replan' | 'parcels' | 'carriers' | 'quotes' | 'space' | 'loading' | 'stock' | 'lanecost' | 'landed' | 'returns' | 'brandreturns' | 'instructions';
 const inr = (v: number) => fmtMoney(Math.round(v), 'INR');
 
 export function Orders() {
@@ -41,23 +49,30 @@ export function Orders() {
     ['loads', `Loads & tenders${active ? ` (${active})` : ''}`],
     ['shared', 'Shared loads'],
     ['trips', 'Trips'],
+    ['replan', 'Re-planning'],
+    ['parcels', 'Parcels'],
     ['carriers', 'Carrier scorecards'],
     ['quotes', 'Quotes'],
     ['space', 'Forecast & space'],
     ['loading', 'Loading'],
     ['stock', 'Stock by site'],
     ['lanecost', 'Stock and transport cost'],
+    ['landed', 'Compare landed cost'],
     ['returns', 'Returns'],
+    ['brandreturns', 'Brand returns'],
     ['instructions', 'Handling instructions'],
   ];
+  // the path in view keeps its tabs in front and the rest behind "More" (#729)
+  const split = usePathTabs('orders', tabs.map(([t]) => t), tab, setTab);
   return (
     <div className="flex h-full flex-col">
       <div className="flex flex-wrap items-center gap-1 border-b border-line bg-panel px-3 py-2">
-        {tabs.map(([t, l]) => (
+        {tabs.filter(([t]) => split.front.includes(t)).map(([t, l]) => (
           <button key={t} onClick={() => setTab(t)} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', tab === t ? 'bg-ink text-bg' : 'hover:bg-hover')}>
             {l}
           </button>
         ))}
+        <MoreTabs more={split.more} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} />
         <span className="ml-auto hidden text-[12px] text-muted md:block">Rates are sample figures; FX at sample rates (USD ₹84.5, EUR ₹91.2) until finance enters real ones (Audit, Exchange rates).</span>
       </div>
       <div className="min-h-0 flex-1">
@@ -72,13 +87,25 @@ export function Orders() {
         {tab === 'loads' && <Loads open={openLoad} setOpen={setOpenLoad} />}
         {tab === 'shared' && <SharedLoadsView />}
         {tab === 'trips' && <TripsView />}
+        {tab === 'replan' && (
+          <Suspense fallback={<p className="px-4 py-3 text-muted">Loading…</p>}>
+            <ReplanView />
+          </Suspense>
+        )}
+        {tab === 'parcels' && (
+          <Suspense fallback={<div className="p-6 text-muted">Loading…</div>}>
+            <ParcelsView />
+          </Suspense>
+        )}
         {tab === 'carriers' && <Carriers />}
         {tab === 'quotes' && <QuotesView />}
         {tab === 'space' && <AllocationsView />}
         {tab === 'loading' && <LoadingView />}
         {tab === 'stock' && <InventoryView />}
         {tab === 'lanecost' && <LaneCostView />}
+        {tab === 'landed' && <LandedCompareView />}
         {tab === 'returns' && <ReturnsView />}
+        {tab === 'brandreturns' && <BrandReturnsView />}
         {tab === 'instructions' && <InstructionsView />}
       </div>
     </div>

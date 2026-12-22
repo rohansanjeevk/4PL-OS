@@ -2,12 +2,20 @@ import { RolePreviewChip } from "./RolePanel";
 import { ActingAloneBanner, ActingAloneChip } from "./ActingAlone";
 import React, {
   createContext,
+  memo,
+  useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
+  useTransition,
 } from "react";
-import { useKernel } from "@/kernel/kernel";
+import {
+  useKernelActions,
+  useKernelClock,
+  useKernelData,
+} from "@/kernel/kernel";
 import { getSample } from "@/kernel/ai";
 import { useEvolution } from "@/kernel/evolution";
 import { cx, Kbd, useDialog } from "./bits";
@@ -38,11 +46,15 @@ import {
   NewShipment,
   Loading,
   Later,
+  Palette,
+  PathHome,
 } from "./screens";
-import { Palette } from "./Palette";
+import { PathCtx, PathSwitch, usePathState } from "./paths";
+import { railApps, type AppId } from "@/kernel/paths";
 import { InboxBell } from "./InboxBell";
 import { requestPlan } from "@/kernel/inbox";
 import { isBreached } from "@/kernel/rules";
+import { groupedCount } from "@/kernel/excgroups";
 
 export type Route =
   | "tower"
@@ -61,7 +73,8 @@ export type Route =
   | "ops"
   | "mywork"
   | "clients"
-  | "academy";
+  | "academy"
+  | "home"; // a path's home page (#729)
 const ROUTES: Route[] = [
   "tower",
   "shipments",
@@ -80,6 +93,7 @@ const ROUTES: Route[] = [
   "mywork",
   "clients",
   "academy",
+  "home",
 ];
 
 interface UiApi {
@@ -97,6 +111,9 @@ interface UiApi {
   setShipFilter: (f: UiApi["shipFilter"]) => void;
   excSel: string | null;
   setExcSel: (id: string | null) => void;
+  /** the radar incident to show when the Radar screen opens (#510) */
+  radarSel: string | null;
+  setRadarSel: (id: string | null) => void;
   newShipment: () => void;
   /** the Academy lesson open in the lesson bar (#542), kept in this browser */
   lesson: string | null;
@@ -259,6 +276,14 @@ const NAV: {
   },
 ];
 
+// a path's home (#729): first in the bar on every path but Everything
+const HOME_NAV: (typeof NAV)[number] = {
+  r: "home",
+  label: "Home",
+  key: "h",
+  icon: <path d="M2.5 7.5 8 3l5.5 4.5M4 6.5V13h3V9.5h2V13h3V6.5" />,
+};
+
 const LESSON_KEY = "fourpl-academy-lesson";
 
 const fromHash = (): Route => {
@@ -267,7 +292,11 @@ const fromHash = (): Route => {
 };
 
 export function Shell() {
-  const k = useKernel();
+  // data, commands and clock separately (#675): the rail and header below are memoised on the
+  // counts and flags they actually show, so a clock tick or a selection click does not redraw them
+  const k = useKernelData();
+  const actions = useKernelActions();
+  const now = useKernelClock();
   const [route, setRoute] = useState<Route>(fromHash);
   const [selected, setSelected] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
@@ -282,7 +311,7 @@ export function Shell() {
       return null;
     }
   });
-  const openLesson = (id: string | null) => {
+  const openLesson = useCallback((id: string | null) => {
     setLesson(id);
     if (id) setDemo(false);
     try {
@@ -291,21 +320,30 @@ export function Shell() {
     } catch {
       /* storage unavailable */
     }
-  };
+  }, []);
   const [creating, setCreating] = useState(false);
   const [help, setHelp] = useState(false);
   const [shipFilter, setShipFilter] = useState<UiApi["shipFilter"]>({});
   const [excSel, setExcSel] = useState<string | null>(null);
+  const [radarSel, setRadarSel] = useState<string | null>(null);
   const gPending = useRef(0);
+  // paths (#729): the rail and tabs follow the person's path, except while a tour or lesson needs every control
+  const path = usePathState(demo || !!lesson);
 
-  const go = (r: Route) => {
+  // route changes are transitions (#675 slice 5): the current screen stays interactive while the next
+  // one renders (a heavy screen no longer freezes the click that opened it), and `main` dims briefly
+  const [routePending, startRoute] = useTransition();
+  // Route changes are urgent: a transition would keep the old screen mounted
+  // (and clickable, and matching queries) until the new one is ready, which
+  // reads as the click not having worked. Selection stays a transition.
+  const go = useCallback((r: Route) => {
     setRoute(r);
     try {
       history.replaceState(null, "", `#${r}`);
     } catch {
       location.hash = r;
     }
-  };
+  }, []);
 
   useEffect(() => {
     const onHash = () => setRoute(fromHash());
@@ -346,7 +384,7 @@ export function Shell() {
         return;
       }
       if (Date.now() - gPending.current < 900) {
-        const n = NAV.find((x) => x.key === e.key);
+        const n = [HOME_NAV, ...NAV].find((x) => x.key === e.key);
         if (n) {
           go(n.r);
           gPending.current = 0;
@@ -355,12 +393,15 @@ export function Shell() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [help]);
+  }, [help, go]);
 
-  const openCount = k.exceptions.filter(
-    (x) => x.state === "open" || x.state === "acknowledged",
-  ).length;
-  const breached = k.exceptions.filter((x) => isBreached(x, k.now)).length;
+  // the badge counts rows in the Exceptions list: one radar warning counts once (#510)
+  const openCount = groupedCount(
+    k.exceptions.filter(
+      (x) => x.state === "open" || x.state === "acknowledged",
+    ),
+  );
+  const breached = k.exceptions.filter((x) => isBreached(x, now)).length;
   const ev = useEvolution();
   const evoPending = [...k.evo.modules.values()].filter(
     (m) => m.status === "proposed" && m.passed,
@@ -383,255 +424,101 @@ export function Shell() {
   ).length;
   const stagePending = k.staging.filter((x) => x.status === "pending").length;
 
-  const ui: UiApi = {
-    route,
-    go,
-    selected,
-    select: setSelected,
-    openPalette: () => setPalette(true),
-    shipFilter,
-    setShipFilter,
-    excSel,
-    setExcSel,
-    newShipment: () => setCreating(true),
-    lesson,
-    openLesson,
-    openTour: (id: string) => {
+  const openPalette = useCallback(() => setPalette(true), []);
+  const closePalette = useCallback(() => setPalette(false), []);
+  const onAsk = useCallback((q: string) => setAsking(q), []);
+  const onMeaning = useCallback((q: string) => setSeeking(q), []);
+  const closeHelp = useCallback(() => setHelp(false), []);
+  const showHelp = useCallback(() => setHelp(true), []);
+  const newShipment = useCallback(() => setCreating(true), []);
+  const openTour = useCallback(
+    (id: string) => {
       setDemoTour(`${id}@${Date.now()}`);
       setDemo(true);
       openLesson(null);
     },
-  };
+    [openLesson],
+  );
+  const onWorkspace = useCallback(
+    (w: "live" | "sandbox") => {
+      if (w === k.workspace) return;
+      setDemo(false);
+      setSelected(null);
+      actions.setWorkspace(w);
+    },
+    [k.workspace, actions],
+  );
+  const onDemo = useCallback(() => {
+    setDemoTour(undefined);
+    setDemo(true);
+  }, []);
+  const onOpenPlan = useCallback(
+    (id: string) => {
+      if (k.workspace !== "live") actions.setWorkspace("live");
+      requestPlan(id);
+      go("ops");
+    },
+    [k.workspace, actions, go],
+  );
+  // one identity until a field actually changes, so screens keyed on `ui` do not re-subscribe
+  // their keyboard handlers on every Shell render (#675)
+  const ui = useMemo<UiApi>(
+    () => ({
+      route,
+      go,
+      selected,
+      select: (id: string | null) => startRoute(() => setSelected(id)),
+      openPalette,
+      shipFilter,
+      setShipFilter,
+      excSel,
+      setExcSel,
+      radarSel,
+      setRadarSel,
+      newShipment,
+      lesson,
+      openLesson,
+      openTour,
+    }),
+    [route, go, selected, openPalette, shipFilter, excSel, radarSel, newShipment, lesson, openLesson, openTour],
+  );
 
   return (
     <UiCtx.Provider value={ui}>
+      <PathCtx.Provider value={path}>
       <div className="flex h-full">
-        {/* app rail */}
-        <nav
-          className="flex w-[64px] shrink-0 flex-col items-stretch overflow-y-auto bg-rail py-2 text-railink sm:w-[76px]"
-          style={{ scrollbarWidth: "none" }}
-          aria-label="Apps"
-        >
-          <div className="mb-3 px-2 pt-1 text-center">
-            <div className="mono text-[13px] font-semibold tracking-tight text-white">
-              4PL
-            </div>
-            <div className="text-[10px] text-[#8b8a85]">OS</div>
-          </div>
-          {NAV.map((n) => (
-            <button
-              key={n.r}
-              onClick={() => go(n.r)}
-              title={
-                n.slice
-                  ? `${n.label} — arrives in slice ${n.slice}`
-                  : `${n.label} (g ${n.key})`
-              }
-              className={cx(
-                "relative mx-1.5 mb-0.5 flex flex-col items-center gap-1 rounded-[5px] shrink-0 py-1.5 text-[10.5px]",
-                route === n.r
-                  ? "bg-[#2a2d32] text-white"
-                  : "hover:bg-[#202327]",
-                !!n.slice && "opacity-45",
-              )}
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden
-              >
-                {n.icon}
-              </svg>
-              {n.label}
-              {n.r === "mywork" && myOpen + handoversNew > 0 && (
-                <span
-                  className={cx(
-                    "tnum absolute right-1.5 top-1 rounded-[3px] px-1 text-[10px] font-semibold text-white",
-                    handoversNew ? "bg-amber" : "bg-[#3a3d42]",
-                  )}
-                  title={
-                    handoversNew ? "A handover is waiting for you" : undefined
-                  }
-                >
-                  {myOpen || handoversNew}
-                </span>
-              )}
-              {n.r === "radar" && radarN > 0 && (
-                <span
-                  className={cx(
-                    "tnum absolute right-1.5 top-1 rounded-[3px] px-1 text-[10px] font-semibold text-white",
-                    radarCrit ? "bg-red" : "bg-[#3a3d42]",
-                  )}
-                >
-                  {radarN}
-                </span>
-              )}
-              {n.r === "ops" && plansWaiting > 0 && (
-                <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-white">
-                  {plansWaiting}
-                </span>
-              )}
-              {n.r === "evolution" && evoPending > 0 && (
-                <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-white">
-                  {evoPending}
-                </span>
-              )}
-              {n.r === "evolution" && ev.autonomous && (
-                <span
-                  className="absolute left-2 top-1.5 h-1.5 w-1.5 animate-pulse rounded-full bg-ai"
-                  title="Autonomous evolution is on"
-                />
-              )}
-              {n.r === "intake" && stagePending > 0 && (
-                <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-white">
-                  {stagePending}
-                </span>
-              )}
-              {n.r === "exceptions" && openCount > 0 && (
-                <span
-                  className={cx(
-                    "tnum absolute right-1.5 top-1 rounded-[3px] px-1 text-[10px] font-semibold",
-                    breached ? "bg-red text-white" : "bg-[#3a3d42] text-white",
-                  )}
-                >
-                  {openCount}
-                </span>
-              )}
-            </button>
-          ))}
-          <div className="mt-auto px-2 pb-1 text-center">
-            <button
-              onClick={() => setHelp(true)}
-              className="text-[10.5px] text-[#8b8a85] hover:text-white"
-              title="Keyboard shortcuts (?)"
-            >
-              Keys ?
-            </button>
-          </div>
-        </nav>
+        <NavRail
+          apps={railApps(path.view, path.kind)}
+          route={route}
+          go={go}
+          onHelp={showHelp}
+          myOpen={myOpen}
+          handoversNew={handoversNew}
+          radarN={radarN}
+          radarCrit={radarCrit}
+          plansWaiting={plansWaiting}
+          evoPending={evoPending}
+          evoAutonomous={ev.autonomous}
+          stagePending={stagePending}
+          openCount={openCount}
+          breached={breached}
+        />
 
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* top bar */}
-          <header className="flex h-11 shrink-0 items-center gap-3 border-b border-line bg-panel px-3">
-            <button
-              onClick={() => setPalette(true)}
-              className="flex h-7 w-full max-w-[460px] items-center gap-2 rounded-[4px] border border-line bg-raise px-2.5 text-left text-muted hover:border-faint"
-            >
-              <svg
-                width="13"
-                height="13"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                aria-hidden
-              >
-                <circle cx="7" cy="7" r="4.5" />
-                <path d="m10.5 10.5 3 3" />
-              </svg>
-              <span className="flex-1 truncate">
-                Find a shipment, run a command, or ask a question
-              </span>
-              <Kbd>⌘K</Kbd>
-            </button>
-            <div className="ml-auto flex items-center gap-3 whitespace-nowrap text-[12px]">
-              <div
-                className="flex h-7 items-center overflow-hidden rounded-[4px] border border-line text-[12.5px]"
-                role="group"
-                aria-label="Workspace"
-              >
-                {(["live", "sandbox"] as const).map((w) => (
-                  <button
-                    key={w}
-                    onClick={() => {
-                      if (w === k.workspace) return;
-                      setDemo(false);
-                      setSelected(null);
-                      k.setWorkspace(w);
-                    }}
-                    aria-pressed={k.workspace === w}
-                    title={
-                      w === "live"
-                        ? "Live: your real shipments. The simulator is off and nothing simulated is shown."
-                        : "Sandbox: simulated shipments for practice and demos. Kept apart from live work."
-                    }
-                    className={cx(
-                      "flex h-full items-center gap-1.5 px-2.5",
-                      k.workspace === w
-                        ? w === "live"
-                          ? "bg-okbg font-semibold text-ok"
-                          : "bg-amberbg font-semibold text-amber"
-                        : "text-muted hover:bg-hover",
-                    )}
-                  >
-                    {k.workspace === w && (
-                      <span
-                        className={cx(
-                          "h-1.5 w-1.5 rounded-full",
-                          w === "live" ? "bg-ok" : "bg-amber",
-                        )}
-                      />
-                    )}
-                    {w === "live" ? "Live" : "Sandbox"}
-                  </button>
-                ))}
-              </div>
-              {!demo && k.status === "ready" && k.workspace === "sandbox" && (
-                <button
-                  onClick={() => (setDemoTour(undefined), setDemo(true))}
-                  className="h-7 rounded-[4px] bg-aibg px-2.5 text-[12.5px] font-medium text-ai hover:opacity-90"
-                  title="Tours through every part of the OS, starting with a ten-step story"
-                >
-                  Guided demo
-                </button>
-              )}
-              {k.status === "ready" && (
-                <button
-                  onClick={() => go("academy")}
-                  aria-pressed={route === "academy"}
-                  className={cx(
-                    "h-7 rounded-[4px] border px-2.5 text-[12.5px] font-medium",
-                    route === "academy"
-                      ? "border-transparent bg-aibg text-ai"
-                      : "border-line hover:bg-hover",
-                  )}
-                  title="Hands-on lessons on simulated data, with progress and badges"
-                >
-                  Academy
-                </button>
-              )}
-              {k.status === "ready" && <ActingAloneChip go={go} />}
-              <RolePreviewChip />
-              {k.pendingWrites > 0 && (
-                <span className="tnum text-muted">
-                  Saving {k.pendingWrites}…
-                </span>
-              )}
-              <SyncBadge />
-              <InboxBell
-                onOpenPlan={(id) => {
-                  if (k.workspace !== "live") k.setWorkspace("live");
-                  requestPlan(id);
-                  go("ops");
-                }}
-              />
-              {k.signOut && (
-                <button
-                  onClick={() => void k.signOut!()}
-                  className="text-muted hover:text-ink"
-                  title={`Signed in as ${k.nameOf(k.me)}`}
-                >
-                  Sign out
-                </button>
-              )}
-            </div>
-          </header>
+          <TopBar
+            route={route}
+            go={go}
+            demo={demo}
+            workspace={k.workspace}
+            status={k.status}
+            pendingWrites={k.pendingWrites}
+            signOut={k.signOut}
+            signOutTitle={`Signed in as ${k.nameOf(k.me)}`}
+            onPalette={openPalette}
+            onWorkspace={onWorkspace}
+            onDemo={onDemo}
+            onOpenPlan={onOpenPlan}
+          />
           <PreviewBanner />
           {k.status === "ready" && <ActingAloneBanner go={go} />}
           {demo && (
@@ -666,7 +553,7 @@ export function Shell() {
           )}
 
           <div className="flex min-h-0 flex-1">
-            <main className="min-w-0 flex-1">
+            <main className={cx("min-w-0 flex-1", routePending && "opacity-70 transition-opacity")} aria-busy={routePending}>
               <Loading>
                 {k.status === "connecting" ? (
                   <div className="p-6 text-muted">
@@ -706,6 +593,8 @@ export function Shell() {
                   <SimData />
                 ) : route === "academy" ? (
                   <Academy />
+                ) : route === "home" ? (
+                  <PathHome />
                 ) : (
                   <Future route={route} />
                 )}
@@ -720,11 +609,9 @@ export function Shell() {
         </div>
       </div>
       {palette && (
-        <Palette
-          onClose={() => setPalette(false)}
-          onAsk={(q) => setAsking(q)}
-          onMeaning={(q) => setSeeking(q)}
-        />
+        <Later>
+          <Palette onClose={closePalette} onAsk={onAsk} onMeaning={onMeaning} />
+        </Later>
       )}
       {asking != null && (
         <Later>
@@ -748,16 +635,301 @@ export function Shell() {
           />
         </Later>
       )}
-      {help && <Help onClose={() => setHelp(false)} />}
+      {help && <Help onClose={closeHelp} />}
+      </PathCtx.Provider>
     </UiCtx.Provider>
   );
 }
 
+
+/** The app rail. Memoised on the route and the badge counts, so it redraws only when one of
+ *  those changes, not on every clock tick or selection click (#675). */
+const NavRail = memo(function NavRail({
+  apps,
+  route,
+  go,
+  onHelp,
+  myOpen,
+  handoversNew,
+  radarN,
+  radarCrit,
+  plansWaiting,
+  evoPending,
+  evoAutonomous,
+  stagePending,
+  openCount,
+  breached,
+}: {
+  apps: readonly AppId[] | null;
+  route: Route;
+  go: (r: Route) => void;
+  onHelp: () => void;
+  myOpen: number;
+  handoversNew: number;
+  radarN: number;
+  radarCrit: boolean;
+  plansWaiting: number;
+  evoPending: number;
+  evoAutonomous: boolean;
+  stagePending: number;
+  openCount: number;
+  breached: number;
+}) {
+  return (
+    <nav
+      className="flex w-[64px] shrink-0 flex-col items-stretch overflow-y-auto bg-rail py-2 text-railink sm:w-[76px]"
+      style={{ scrollbarWidth: "none" }}
+      aria-label="Apps"
+    >
+      <div className="mb-3 px-2 pt-1 text-center">
+        <div className="mono text-[13px] font-semibold tracking-tight text-white">
+          4PL
+        </div>
+        <div className="text-[10px] text-[#8b8a85]">OS</div>
+      </div>
+      {(apps ? apps.flatMap((a) => (a === "home" ? [HOME_NAV] : NAV.filter((n) => n.r === a))) : NAV).map((n) => (
+        <button
+          key={n.r}
+          onClick={() => go(n.r)}
+          title={
+            n.slice
+              ? `${n.label} — arrives in slice ${n.slice}`
+              : `${n.label} (g ${n.key})`
+          }
+          className={cx(
+            "relative mx-1.5 mb-0.5 flex flex-col items-center gap-1 rounded-[5px] shrink-0 py-1.5 text-[10.5px]",
+            route === n.r
+              ? "bg-[#2a2d32] text-white"
+              : "hover:bg-[#202327]",
+            !!n.slice && "opacity-45",
+          )}
+        >
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            {n.icon}
+          </svg>
+          {n.label}
+          {n.r === "mywork" && myOpen + handoversNew > 0 && (
+            <span
+              className={cx(
+                "tnum absolute right-1.5 top-1 rounded-[3px] px-1 text-[10px] font-semibold text-white",
+                handoversNew ? "bg-amber" : "bg-[#3a3d42]",
+              )}
+              title={
+                handoversNew ? "A handover is waiting for you" : undefined
+              }
+            >
+              {myOpen || handoversNew}
+            </span>
+          )}
+          {n.r === "radar" && radarN > 0 && (
+            <span
+              className={cx(
+                "tnum absolute right-1.5 top-1 rounded-[3px] px-1 text-[10px] font-semibold text-white",
+                radarCrit ? "bg-red" : "bg-[#3a3d42]",
+              )}
+            >
+              {radarN}
+            </span>
+          )}
+          {n.r === "ops" && plansWaiting > 0 && (
+            <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-white">
+              {plansWaiting}
+            </span>
+          )}
+          {n.r === "evolution" && evoPending > 0 && (
+            <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-white">
+              {evoPending}
+            </span>
+          )}
+          {n.r === "evolution" && evoAutonomous && (
+            <span
+              className="absolute left-2 top-1.5 h-1.5 w-1.5 animate-pulse rounded-full bg-ai"
+              title="Autonomous evolution is on"
+            />
+          )}
+          {n.r === "intake" && stagePending > 0 && (
+            <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-white">
+              {stagePending}
+            </span>
+          )}
+          {n.r === "exceptions" && openCount > 0 && (
+            <span
+              className={cx(
+                "tnum absolute right-1.5 top-1 rounded-[3px] px-1 text-[10px] font-semibold",
+                breached ? "bg-red text-white" : "bg-[#3a3d42] text-white",
+              )}
+            >
+              {openCount}
+            </span>
+          )}
+        </button>
+      ))}
+      <div className="mt-auto px-2 pb-1 text-center">
+        <button
+          onClick={onHelp}
+          className="text-[10.5px] text-[#8b8a85] hover:text-white"
+          title="Keyboard shortcuts (?)"
+        >
+          Keys ?
+        </button>
+      </div>
+    </nav>
+  );
+});
+
+
+/** The top bar: search, workspace switch and status. Memoised like the rail; the chips inside
+ *  it read the kernel themselves and still update when their own data does (#675). */
+const TopBar = memo(function TopBar({
+  route,
+  go,
+  demo,
+  workspace,
+  status,
+  pendingWrites,
+  signOut,
+  signOutTitle,
+  onPalette,
+  onWorkspace,
+  onDemo,
+  onOpenPlan,
+}: {
+  route: Route;
+  go: (r: Route) => void;
+  demo: boolean;
+  workspace: "live" | "sandbox";
+  status: "connecting" | "ready" | "error";
+  pendingWrites: number;
+  signOut?: () => Promise<void>;
+  signOutTitle: string;
+  onPalette: () => void;
+  onWorkspace: (w: "live" | "sandbox") => void;
+  onDemo: () => void;
+  onOpenPlan: (id: string) => void;
+}) {
+  return (
+    <header className="flex h-11 shrink-0 items-center gap-3 border-b border-line bg-panel px-3">
+      <button
+        onClick={onPalette}
+        className="flex h-7 w-full max-w-[460px] items-center gap-2 rounded-[4px] border border-line bg-raise px-2.5 text-left text-muted hover:border-faint"
+      >
+        <svg
+          width="13"
+          height="13"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          aria-hidden
+        >
+          <circle cx="7" cy="7" r="4.5" />
+          <path d="m10.5 10.5 3 3" />
+        </svg>
+        <span className="flex-1 truncate">
+          Find a shipment, run a command, or ask a question
+        </span>
+        <Kbd>⌘K</Kbd>
+      </button>
+      <div className="ml-auto flex items-center gap-3 whitespace-nowrap text-[12px]">
+        <div
+          className="flex h-7 items-center overflow-hidden rounded-[4px] border border-line text-[12.5px]"
+          role="group"
+          aria-label="Workspace"
+        >
+          {(["live", "sandbox"] as const).map((w) => (
+            <button
+              key={w}
+              onClick={() => onWorkspace(w)}
+              aria-pressed={workspace === w}
+              title={
+                w === "live"
+                  ? "Live: your real shipments. The simulator is off and nothing simulated is shown."
+                  : "Sandbox: simulated shipments for practice and demos. Kept apart from live work."
+              }
+              className={cx(
+                "flex h-full items-center gap-1.5 px-2.5",
+                workspace === w
+                  ? w === "live"
+                    ? "bg-okbg font-semibold text-ok"
+                    : "bg-amberbg font-semibold text-amber"
+                  : "text-muted hover:bg-hover",
+              )}
+            >
+              {workspace === w && (
+                <span
+                  className={cx(
+                    "h-1.5 w-1.5 rounded-full",
+                    w === "live" ? "bg-ok" : "bg-amber",
+                  )}
+                />
+              )}
+              {w === "live" ? "Live" : "Sandbox"}
+            </button>
+          ))}
+        </div>
+        {!demo && status === "ready" && workspace === "sandbox" && (
+          <button
+            onClick={onDemo}
+            className="h-7 rounded-[4px] bg-aibg px-2.5 text-[12.5px] font-medium text-ai hover:opacity-90"
+            title="Tours through every part of the OS, starting with a ten-step story"
+          >
+            Guided demo
+          </button>
+        )}
+        {status === "ready" && <PathSwitch onManage={() => go("home")} />}
+        {status === "ready" && (
+          <button
+            onClick={() => go("academy")}
+            aria-pressed={route === "academy"}
+            className={cx(
+              "h-7 rounded-[4px] border px-2.5 text-[12.5px] font-medium",
+              route === "academy"
+                ? "border-transparent bg-aibg text-ai"
+                : "border-line hover:bg-hover",
+            )}
+            title="Hands-on lessons on simulated data, with progress and badges"
+          >
+            Academy
+          </button>
+        )}
+        {status === "ready" && <ActingAloneChip go={go} />}
+        <RolePreviewChip />
+        {pendingWrites > 0 && (
+          <span className="tnum text-muted">
+            Saving {pendingWrites}…
+          </span>
+        )}
+        <SyncBadge />
+        <InboxBell onOpenPlan={onOpenPlan} />
+        {signOut && (
+          <button
+            onClick={() => void signOut()}
+            className="text-muted hover:text-ink"
+            title={signOutTitle}
+          >
+            Sign out
+          </button>
+        )}
+      </div>
+    </header>
+  );
+});
+
 // A preview deployment (scripts/mark-preview.mjs) says so on every screen: it is not the published artifact.
 /** Shown on builds deployed from the repository (scripts/mark-preview.mjs), never in the artifact. It says
  *  what this build actually does: where data is kept and whether Claude is connected. */
-function PreviewBanner() {
-  const k = useKernel();
+const PreviewBanner = memo(function PreviewBanner() {
+  const k = useKernelData();
   const [ai, setAi] = useState<boolean | null>(null);
   const d = (window as { __DEPLOY?: { label?: string; commit?: string } })
     .__DEPLOY;
@@ -796,10 +968,10 @@ function PreviewBanner() {
       {claude ? `, ${claude}` : ""}, and the sandbox is simulated.
     </div>
   );
-}
+});
 
-function SyncBadge() {
-  const k = useKernel();
+const SyncBadge = memo(function SyncBadge() {
+  const k = useKernelData();
   if (k.status === "connecting")
     return <span className="text-muted">Connecting…</span>;
   if (k.mode === "local")
@@ -826,9 +998,9 @@ function SyncBadge() {
       {k.canWrite ? "Shared · live" : "Shared · view only"}
     </span>
   );
-}
+});
 
-function Help({ onClose }: { onClose: () => void }) {
+const Help = memo(function Help({ onClose }: { onClose: () => void }) {
   const dialog = useDialog(onClose); // focus stays inside, Escape closes, focus returns (#347)
   const rows: [string, string][] = [
     ["⌘K or /", "Find anything, run a command"],
@@ -836,6 +1008,7 @@ function Help({ onClose }: { onClose: () => void }) {
       "g t · g s · g e · g o · g a · g w · g r · g f · g p · g y · g v · g i · g n · g d",
       "Go to Tower, Shipments, Exceptions, Orders, Audit, Globe (w), Radar, Twin (f), Ops room (p), Analytics (y), Evolution (v), Intake, Network, Sim & data",
     ],
+    ["g h", "Go to your path’s home"],
     ["j / k", "Move down / up a list"],
     ["Enter", "Open the selected shipment"],
     ["e", "Acknowledge the selected exception"],
@@ -872,4 +1045,4 @@ function Help({ onClose }: { onClose: () => void }) {
       </div>
     </div>
   );
-}
+});

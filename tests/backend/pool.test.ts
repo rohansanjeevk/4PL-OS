@@ -1,4 +1,4 @@
-// Pooled data store (issue #546) against the local Supabase, with 20261220134100_pooled_store.sql applied. Six teams
+// Pooled data store (issue #546) against the local Supabase, with 20261222070000_pooled_store.sql applied. Six teams
 // agree to share benchmarks; five send rows and a seventh team, which shares nothing, sees the pooled figure only once
 // five teams and twenty prices stand behind it. A team that has not agreed, a viewer, a resend within the hour and
 // rows carrying anything beyond the agreed values are refused; nobody reads the pool's tables; a withdrawal deletes

@@ -1,3 +1,4 @@
+import type { FamilyId } from './eventfamily';
 // "Start here" (#544): the role a person says they work in, and the order the guide's tours and the Academy's
 // tracks are offered in for that role. Pure: no React, no storage.
 //
@@ -8,6 +9,12 @@
 export type TourRole = 'operations' | 'finance' | 'management' | 'admin';
 
 export type TourRoleEvent = { type: 'TOUR_ROLE_SET'; role: TourRole };
+
+/** Security-pack family of each TourRoleEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const TOUR_ROLE_EVENT_FAMILY: Record<TourRoleEvent['type'], FamilyId> = {
+  TOUR_ROLE_SET: 'workspace',
+};
 
 export const TOUR_ROLES: { id: TourRole; label: string; blurb: string }[] = [
   { id: 'operations', label: 'Operations', blurb: 'You run shipments day to day: problems, carriers and keeping clients informed.' },
@@ -32,10 +39,10 @@ export function myTourRole(events: readonly { type: string; recordedAt: number; 
 
 /** Every app, in the order its tour is offered to each role. Each list holds every app once; the Academy is last for all. */
 export const APP_ORDER: Record<TourRole, string[]> = {
-  operations: ['tower', 'mywork', 'shipments', 'exceptions', 'intake', 'clients', 'orders', 'radar', 'globe', 'ops', 'twin', 'network', 'audit', 'analytics', 'data', 'evolution', 'academy'],
-  finance: ['tower', 'audit', 'analytics', 'orders', 'clients', 'shipments', 'exceptions', 'mywork', 'network', 'intake', 'ops', 'twin', 'radar', 'globe', 'data', 'evolution', 'academy'],
-  management: ['tower', 'analytics', 'globe', 'radar', 'twin', 'ops', 'clients', 'audit', 'orders', 'network', 'shipments', 'exceptions', 'mywork', 'intake', 'evolution', 'data', 'academy'],
-  admin: ['data', 'network', 'tower', 'audit', 'ops', 'evolution', 'intake', 'analytics', 'clients', 'orders', 'shipments', 'exceptions', 'mywork', 'radar', 'globe', 'twin', 'academy'],
+  operations: ['tower', 'mywork', 'shipments', 'exceptions', 'intake', 'clients', 'orders', 'radar', 'globe', 'ops', 'twin', 'network', 'audit', 'analytics', 'data', 'evolution', 'home', 'academy'],
+  finance: ['tower', 'audit', 'analytics', 'orders', 'clients', 'shipments', 'exceptions', 'mywork', 'network', 'intake', 'ops', 'twin', 'radar', 'globe', 'data', 'evolution', 'home', 'academy'],
+  management: ['tower', 'analytics', 'globe', 'radar', 'twin', 'ops', 'clients', 'audit', 'orders', 'network', 'shipments', 'exceptions', 'mywork', 'intake', 'evolution', 'data', 'home', 'academy'],
+  admin: ['data', 'network', 'tower', 'audit', 'ops', 'evolution', 'intake', 'analytics', 'clients', 'orders', 'shipments', 'exceptions', 'mywork', 'radar', 'globe', 'twin', 'home', 'academy'],
 };
 
 /** The longer tours by area (ui/tours.ts), in order for each role. The story comes first for everyone: it loads the demo data. */

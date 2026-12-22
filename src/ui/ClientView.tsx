@@ -7,6 +7,7 @@ import { buildRows, MEASURE } from '@/kernel/metrics';
 import { delayNoticeByRules, noticeAfterH, noticesDue, rewritePrompt, trackingView, weekly, weeklyByRules, type NoticeDue, type TrackRow } from '@/kernel/client';
 import { primaryMode } from '@/kernel/analytics';
 import { Btn, cx, Empty, ModeIcon } from './bits';
+import { MoreTabs, usePathTabs } from './paths';
 import { abs, day } from './format';
 import { renewals } from '@/kernel/clientcontract';
 import { ContractTab, ReviewTab } from './ClientContracts';
@@ -24,6 +25,16 @@ export function ClientView() {
   const log = k.notices.filter((n) => n.clientId === clientId);
   const sim = k.workspace === 'sandbox';
   const renewDue = renewals(k.clientContracts, Date.now()).some((r) => r.clientId === clientId && r.state !== 'ok');
+  const tabs = [
+    ['tracking', `Tracking (${rows.filter((r) => !r.delivered).length} open)`],
+    ['notices', `Delay notices${due.length ? ` (${due.length} to review)` : ''}`],
+    ['weekly', 'Weekly summary'],
+    ['log', `Sent log (${log.length})`],
+    ['contract', `Contract${renewDue ? ' (renewal due)' : ''}`],
+    ['review', 'Quarterly review'],
+  ] as [Tab, string][];
+  // the path in view keeps its tabs in front and the rest behind "More" (#729)
+  const split = usePathTabs('clients', tabs.map(([t]) => t), tab, setTab);
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-4 py-2">
@@ -36,20 +47,12 @@ export function ClientView() {
           ))}
         </select>
         <div className="flex gap-1" role="tablist">
-          {(
-            [
-              ['tracking', `Tracking (${rows.filter((r) => !r.delivered).length} open)`],
-              ['notices', `Delay notices${due.length ? ` (${due.length} to review)` : ''}`],
-              ['weekly', 'Weekly summary'],
-              ['log', `Sent log (${log.length})`],
-              ['contract', `Contract${renewDue ? ' (renewal due)' : ''}`],
-              ['review', 'Quarterly review'],
-            ] as [Tab, string][]
-          ).map(([t, label]) => (
+          {tabs.filter(([t]) => split.front.includes(t)).map(([t, label]) => (
             <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', tab === t ? 'bg-sel font-medium' : 'text-muted hover:bg-hover')}>
               {label}
             </button>
           ))}
+          <MoreTabs more={split.more} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} />
         </div>
         <span className="ml-auto text-[12px] text-muted">Nothing here is sent automatically: a person approves every message.</span>
       </div>

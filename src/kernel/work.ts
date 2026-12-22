@@ -9,6 +9,8 @@ import type { Client, CustomRef, Location, Party } from './ref';
 import type { Lane } from './lanes';
 import type { ExceptionState, LegPlan, Mode, PlannedMilestone, ShipmentState } from './types';
 import { H } from './ids';
+import type { FamilyId } from './eventfamily';
+import { projectMasterGovernance } from './masterdata';
 
 export type Workspace = 'sandbox' | 'live';
 
@@ -21,6 +23,19 @@ export type WorkEvent =
   | { type: 'HANDOVER_READ'; handoverId: string }
   | { type: 'SHIPMENT_WATCH'; watchId: string; on: boolean }
   | { type: 'SHIPMENT_REF_SET'; key: string; value: string }; // a reference added or corrected after the shipment was created
+
+/** Security-pack family of each WorkEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const WORK_EVENT_FAMILY: Record<WorkEvent['type'], FamilyId> = {
+  REF_CLIENT_SET: 'reference',
+  REF_PARTY_SET: 'reference',
+  REF_LOCATION_SET: 'reference',
+  REF_LANE_SET: 'reference',
+  SHIFT_HANDOVER: 'workspace',
+  HANDOVER_READ: 'workspace',
+  SHIPMENT_WATCH: 'shipments',
+  SHIPMENT_REF_SET: 'shipments',
+};
 
 const SHARED = new Set(['MODULE_PROPOSED', 'MODULE_EVALUATED', 'MODULE_PROMOTED', 'MODULE_REJECTED', 'MODULE_ROLLED_BACK', 'WATCH_CLOSED', 'STRATEGY_PROPOSED', 'STRATEGY_ADOPTED']);
 export const inWorkspace = (e: KernelEvent, ws: Workspace) => SHARED.has(e.type) || (e.ws === 'live') === (ws === 'live');
@@ -71,7 +86,18 @@ export function projectReference(events: KernelEvent[]): CustomRef {
     else if (e.type === 'REF_LOCATION_SET') l.set(e.location.id, { ...e.location, removed: e.removed });
     else if (e.type === 'REF_LANE_SET' && e.lane && typeof e.lane.id === 'string' && Array.isArray(e.lane.legs)) lanes.set(e.lane.id, { ...e.lane, removed: e.removed });
   }
-  return { clients: [...c.values()], parties: [...p.values()], locations: [...l.values()], lanes: [...lanes.values()] };
+  // approved governance merges and retirements (#727) fold in here, so every reader of the reference
+  // lists sees the canonical record and not the duplicate
+  const gov = projectMasterGovernance(events);
+  const kindOf = (domain: string, recordKind?: string) =>
+    domain === 'places' ? ('location' as const) : domain === 'parties' ? (recordKind === 'client' ? ('client' as const) : ('party' as const)) : null;
+  const merges = gov.merges.flatMap((m) => { const kind = kindOf(m.domain, m.recordKind); return kind ? [{ kind, fromId: m.fromId, toId: m.toId }] : []; });
+  const retired = [...gov.retired].flatMap((key) => {
+    const [domain, a, b] = key.split(':');
+    const kind = kindOf(domain, domain === 'parties' ? a : undefined);
+    return kind ? [{ kind, id: domain === 'parties' ? b : a }] : [];
+  });
+  return { clients: [...c.values()], parties: [...p.values()], locations: [...l.values()], lanes: [...lanes.values()], merges, retired };
 }
 /** A short, stable id from a name: "Acme Foods Pvt Ltd" -> "ACME-FOODS". Never collides with `taken`. */
 export function refId(name: string, taken: (id: string) => boolean): string {

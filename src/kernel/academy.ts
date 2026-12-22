@@ -15,11 +15,20 @@ import { makePlan, sampleLines } from './sim';
 import { CLIENT, LOC, PARTIES, PARTY } from './ref';
 import { excId } from './rules';
 import { glossaryErrors } from './glossary';
+import type { FamilyId } from './eventfamily';
 
 export type LessonEvent =
   | { type: 'LESSON_STARTED'; lessonId: string; trackId: string; attempt: number; facts: Facts }
   | { type: 'LESSON_STEP_DONE'; lessonId: string; attempt: number; stepId: string; answer?: string }
   | { type: 'LESSON_COMPLETED'; lessonId: string; trackId: string; attempt: number; ms: number };
+
+/** Security-pack family of each LessonEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const LESSON_EVENT_FAMILY: Record<LessonEvent['type'], FamilyId> = {
+  LESSON_STARTED: 'workspace',
+  LESSON_STEP_DONE: 'workspace',
+  LESSON_COMPLETED: 'workspace',
+};
 
 /** What a lesson's practice case set up: the shipment, its reference, the client, the right answers. */
 export type Facts = Record<string, string | number>;

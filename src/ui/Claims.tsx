@@ -1,4 +1,5 @@
 import { claimAmount } from '@/kernel/claimamount';
+import { InsuranceLedger } from './CargoInsurance';
 import { projectCounts } from '@/kernel/cartons';
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
@@ -36,9 +37,15 @@ export function Claims() {
   const settledClaimed = k.claims.filter((x) => x.status === 'Settled').reduce((a, x) => a + x.amountInr, 0);
   if (!k.claims.length)
     return (
-      <Empty title="No claims yet">
-        <p>Claims against carriers for damage, shortage or delay are opened from an exception (the button under it in Exceptions) or from a delivery whose count came up short (on the shipment, under its order lines). Each claim gathers its evidence from the event log and tracks notice and filing deadlines. For Indian domestic road claims, check the booking date and the applicable legal limits.</p>
-      </Empty>
+      <div className="scroll-y h-full">
+        <Empty title="No claims yet">
+          <p>Claims against carriers for damage, shortage or delay are opened from an exception (the button under it in Exceptions) or from a delivery whose count came up short (on the shipment, under its order lines). Each claim gathers its evidence from the event log and tracks notice and filing deadlines. For Indian domestic road claims, check the booking date and the applicable legal limits.</p>
+        </Empty>
+        {/* cargo insurance policies are listed even before any carrier claim exists (#514) */}
+        <div className="px-4 pb-4">
+          <InsuranceLedger />
+        </div>
+      </div>
     );
   return (
     <div className="flex h-full flex-col">
@@ -88,7 +95,12 @@ export function Claims() {
             {!list.length && <li className="px-3 py-6 text-muted">{show === 'urgent' ? 'No missed deadlines or deadlines due in the next 3 days.' : 'No open claims.'}</li>}
           </ul>
         </div>
-        <div className="scroll-y">{c && <ClaimPanel key={c.id} c={c} onClosed={() => { setSel(c.id); setShow('all'); }} onShip={(id) => ui.select(id)} />}</div>
+        <div className="scroll-y">
+          {c && <ClaimPanel key={c.id} c={c} onClosed={() => { setSel(c.id); setShow('all'); }} onShip={(id) => ui.select(id)} />}
+          <div className="px-4 pb-4">
+            <InsuranceLedger />
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -145,7 +157,7 @@ function ClaimPanel({ c, onShip, onClosed }: { c: ClaimState; onClosed: () => vo
             <dd className="tnum">{c.startsAt == null ? 'Not recorded' : abs(c.startsAt)}</dd>
             <dt className="text-muted">Notice to the carrier</dt>
             <dd className={cx('tnum', !c.noticeAt && notice?.which === 'notice' && (notice.missed ? 'font-medium text-red' : notice.leftH < CLAIM_WARNING_HOURS ? 'text-amber' : ''))}>
-              {c.noticeDue == null ? 'Date unknown' : `by ${abs(c.noticeDue)}`} {c.noticeAt ? `· given ${day(c.noticeAt)}${c.noticeDue != null && c.noticeAt > c.noticeDue ? ', after the deadline' : ''}` : notice?.which === 'notice' ? (notice.missed ? '· missed' : `· ${left(notice.leftH)} left`) : ''}
+              {c.noticeDue == null ? 'Date unknown' : `by ${abs(c.noticeDue)}`} {!c.noticeAt && '· notice not recorded'} {c.noticeAt ? `· given ${day(c.noticeAt)}${c.noticeDue != null && c.noticeAt > c.noticeDue ? ', after the deadline' : ''}` : notice?.which === 'notice' ? (notice.missed ? '· missed' : `· ${left(notice.leftH)} left`) : ''}
             </dd>
             <dt className="text-muted">{c.limits.indianRoad ? 'Filing reminder' : 'Time bar'}</dt>
             <dd className={cx('tnum', filing?.which === 'bar' && (filing.missed ? 'font-medium text-red' : filing.leftH < CLAIM_WARNING_HOURS ? 'text-amber' : ''))}>
@@ -175,10 +187,10 @@ function ClaimPanel({ c, onShip, onClosed }: { c: ClaimState; onClosed: () => vo
         <div className="space-y-2 rounded-[4px] border border-line bg-raise p-3">
           <div className="text-[12.5px] font-medium">Next step</div>
           <div className="flex flex-wrap items-end gap-2">
-            {(c.status === 'Open' || c.status === 'Notice given') && (
+            {(c.status === 'Open' || c.status === 'Notice given' || (c.status === 'Filed' && !c.noticeAt)) && (
               <input className={cx(field, 'w-56')} placeholder="Carrier's reference (optional)" value={ref} onChange={(e) => setRef(e.target.value)} aria-label="Carrier's reference" />
             )}
-            {c.status === 'Open' && (
+            {(c.status === 'Open' || (c.status === 'Filed' && !c.noticeAt)) && (
               <Btn kind="line" disabled={busy} onClick={() => run(() => k.claimStep(c.id, c.shipmentId, { type: 'CLAIM_NOTICE_SENT', ref: ref.trim() || undefined }))}>
                 Record notice given
               </Btn>

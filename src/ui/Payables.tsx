@@ -5,6 +5,7 @@ import { ageing, cashByWeek, DEFAULT_TERMS, duePayables, openPayables, openRecei
 import { conv } from '@/kernel/audit';
 import { gstPosition, type GstHeads } from '@/kernel/gst';
 import { TdsPanel } from './Tds';
+import { PayoutSteps } from './PayoutSteps';
 import { Btn, cx } from './bits';
 import { day } from './format';
 
@@ -36,6 +37,7 @@ export function PayablesView() {
   const weeks = cashByWeek(st, now);
   const accrue = k.accrualRows.filter((r) => r.state === 'accrue').reduce((a, r) => a + Math.max(0, r.expectedInr - r.invoicedInr), 0);
   const admin = k.can('PAYRUN_DECIDED');
+  const approvedIds = useMemo(() => new Set(st.runs.filter((r) => r.status === 'approved').map((r) => r.id)), [st.runs]);
   const [recv, setRecv] = useState<Record<string, string>>({});
   const draft = async () => {
     const t = Date.now();
@@ -149,6 +151,7 @@ export function PayablesView() {
               .join(' · ')}
             {r.items.length > 12 ? ` · and ${r.items.length - 12} more` : ''}
           </div>
+          {r.status === 'approved' && <PayoutSteps run={r} approvedIds={approvedIds} />}
         </div>
       ))}
       {!st.runs.length && <p className="mt-1 text-muted">No payment run yet.</p>}

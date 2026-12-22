@@ -7,6 +7,11 @@
 // stays where the built-in one is. It only predicts for a mode it has seen enough deliveries of; elsewhere it says
 // nothing and the built-in prediction stands. The share it predicts for is its coverage.
 //
+// One model per lead (#484): trained on both leads together, the correction that helps 3 days ahead was pulled
+// into the 1-day prediction, where the built-in prediction already carries the latest reported delay, and made
+// it worse on every synthetic business. Each lead now learns its own correction and its own penalty; a live
+// prediction uses the model for the lead nearest the planned hours left.
+//
 // Honest testing. The newest deliveries are cut out before anything is trained (an untouched final set, chosen
 // by time as Evolution chooses its own, evolve.ts chooseFinal). The penalty is picked on the older deliveries
 // alone, by a time split. The final set is looked at once: the check is recorded by event, and the next check must
@@ -19,6 +24,7 @@ import { chooseFinal, partition } from './evolve';
 import { ETA_MISS, change, predictionRows, type Cell, type Change } from './metrics';
 import { primaryMode } from './analytics';
 import { evtId } from './ids';
+import type { FamilyId } from './eventfamily';
 
 const H = 3600_000;
 export const LEADS_H = [72, 24] as const;
@@ -37,7 +43,8 @@ export const FEATURE_NAMES = [
   'delay at the last step',
   'carrier estimate as delay',
   'has a carrier estimate',
-  'planned hours left',
+  // no 'planned hours left': in a replay it is the lead minus the outcome, so a per-lead model
+  // could read the answer off it (#484); live, it says nothing the lead choice has not said
   'planned door-to-door hours',
   'share of steps reported',
   'hours since the last event',
@@ -63,7 +70,6 @@ export function vector(f: Features): number[] {
     nn(f.lastActDelayH, f.carriedDelayH),
     nn(f.estDelayH, f.carriedDelayH),
     f.estDelayH == null ? 0 : 1,
-    f.plannedRemainingH,
     f.plannedTotalH,
     f.fractionDone,
     Math.min(nn(f.lastEventAgeH), 24 * 14),
@@ -113,7 +119,7 @@ export function replay(delivered: ShipmentState[], all: Iterable<ShipmentState>,
 }
 
 // ---------- ridge regression on the correction to the built-in prediction ----------
-export interface Model {
+export interface SubModel {
   mean: number[];
   sd: number[];
   w: number[]; // on standardised features
@@ -121,6 +127,10 @@ export interface Model {
   lambda: number;
   modes: Mode[]; // modes it predicts for
   trainedN: number;
+}
+export interface Model extends SubModel {
+  /** one correction per lead, keyed by lead hours (#484); absent on models checked before per-lead training */
+  byLead?: Partial<Record<number, SubModel>>;
 }
 /** Solve (A + λI) x = y by Gaussian elimination with partial pivoting (A is small and symmetric). */
 function solve(A: number[][], y: number[]): number[] {
@@ -154,18 +164,33 @@ export function fit(items: Item[], lambda: number): Model | null {
   const v = Array.from({ length: d }, (_, r) => Z.reduce((a, z, i) => a + z[r] * (y[i] - b), 0));
   return { mean, sd, w: solve(A, v), b, lambda, modes, trainedN: use.length };
 }
-/** Predicted delay at delivery in hours, or null where the model does not predict (a mode it has not learned). */
-export function predict(m: Model, f: Features): number | null {
-  if (!m.modes.includes(f.mode)) return null;
+/** The sub-model for a lead: its own, else the nearest lead's, else the pooled one (models from before #484). */
+function forLead(m: Model, leadH?: number): SubModel {
+  if (!m.byLead) return m;
+  const leads = LEADS_H.filter((l) => m.byLead![l]);
+  if (!leads.length) return m;
+  const want = leadH ?? Infinity;
+  const nearest = leads.reduce((a, l) => (Math.abs(l - want) < Math.abs(a - want) ? l : a), leads[0]);
+  return m.byLead[nearest]!;
+}
+/**
+ * Predicted delay at delivery in hours, or null where the model does not predict (a mode it has not learned).
+ * `leadH` is how far ahead the prediction stands; a live prediction leaves it out and the planned hours left
+ * choose the nearest lead's model.
+ */
+export function predict(m: Model, f: Features, leadH?: number): number | null {
+  const sub = forLead(m, leadH ?? f.plannedRemainingH);
+  if (!sub.modes.includes(f.mode)) return null;
   const x = vector(f);
-  let c = m.b;
-  for (let j = 0; j < x.length; j++) c += m.w[j] * ((x[j] - m.mean[j]) / m.sd[j]);
+  if (sub.w.length !== x.length) return null; // a model trained on an older feature set: the built-in prediction stands
+  let c = sub.b;
+  for (let j = 0; j < x.length; j++) c += sub.w[j] * ((x[j] - sub.mean[j]) / sub.sd[j]);
   const p = f.carriedDelayH + c;
   return Number.isFinite(p) ? Math.max(CLAMP[0], Math.min(CLAMP[1], p)) : null;
 }
 const mae = (xs: number[]) => (xs.length ? xs.reduce((a, x) => a + Math.abs(x), 0) / xs.length : Infinity);
 /** The penalty that does best on the newest quarter of the training deliveries, then refitted on all of them. */
-export function train(pool: Item[]): Model | null {
+function trainOne(pool: Item[]): SubModel | null {
   const sorted = [...pool].sort((a, b) => a.deliveredAt - b.deliveredAt);
   const cut = Math.floor(sorted.length * 0.75);
   const tr = sorted.slice(0, cut),
@@ -176,13 +201,33 @@ export function train(pool: Item[]): Model | null {
     const m = fit(tr, l);
     if (!m) continue;
     const errs = va.map((i) => {
-      const p = predict(m, i.f);
+      const p = predict(m, i.f, i.leadH);
       return p == null ? null : p - i.targetH;
     });
     const e = mae(errs.filter((x): x is number => x != null));
     if (e < bestErr) (bestErr = e), (best = l);
   }
   return fit(sorted, best);
+}
+/**
+ * One model per lead (#484): the 3-day correction must not be pulled into the 1-day prediction, where the
+ * built-in prediction already carries the latest delay. The top-level fields are the longest lead's model, so
+ * older readers still see a whole model; modes and trainedN cover both leads.
+ */
+export function train(pool: Item[]): Model | null {
+  const byLead: Partial<Record<number, SubModel>> = {};
+  for (const lead of LEADS_H) {
+    const sub = trainOne(pool.filter((i) => i.leadH === lead));
+    if (sub) byLead[lead] = sub;
+  }
+  const subs = LEADS_H.map((l) => byLead[l]).filter((x): x is SubModel => !!x);
+  if (!subs.length) return null;
+  return {
+    ...subs[0],
+    modes: MODES.filter((m) => subs.some((s) => s.modes.includes(m))),
+    trainedN: subs.reduce((a, s) => a + s.trainedN, 0),
+    byLead,
+  };
 }
 
 // ---------- the check on the final set ----------
@@ -216,7 +261,7 @@ export function runCheck(items: Item[], ships: Map<string, ShipmentState>, lastU
   if (!model) return { check: null, why: `Too few deliveries to train on: needs ${MIN_TRAIN} replayed predictions, in modes with ${MIN_MODE_N} or more delivered shipments.` };
   const leads: LeadResult[] = LEADS_H.map((leadH) => {
     const at = final.filter((i) => i.leadH === leadH);
-    const pairs = at.map((i) => ({ i, p: predict(model, i.f) })).filter((x): x is { i: Item; p: number } => x.p != null);
+    const pairs = at.map((i) => ({ i, p: predict(model, i.f, leadH) })).filter((x): x is { i: Item; p: number } => x.p != null);
     const s = (id: string) => ships.get(id)!;
     const ok = pairs.filter((x) => ships.has(x.i.sid));
     const learned = predictionRows(ok.map((x) => ({ s: s(x.i.sid), missH: Math.abs(x.p - x.i.targetH) })));
@@ -234,6 +279,14 @@ export type LearnedEtaEvent =
   | { type: 'LEARNED_ETA_ADOPTED'; key: string }
   /** back to the built-in prediction */
   | { type: 'LEARNED_ETA_RETIRED'; key: string; reason: string };
+
+/** Security-pack family of each LearnedEtaEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const LEARNED_ETA_EVENT_FAMILY: Record<LearnedEtaEvent['type'], FamilyId> = {
+  LEARNED_ETA_CHECKED: 'automation',
+  LEARNED_ETA_ADOPTED: 'automation',
+  LEARNED_ETA_RETIRED: 'automation',
+};
 
 export interface LearnedState {
   checks: (Check & { at: number; by: string })[];

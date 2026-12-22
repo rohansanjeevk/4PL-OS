@@ -7,7 +7,7 @@ import { ADMIN_ONLY, ADMIN_ONLY_AWAITING_DB, roleFor } from '../../src/kernel/ro
 import { POOL_MIN_PRICES, POOL_MIN_TEAMS, POOL_RESEND_MINUTES, poolSink, sendAll, shownBenchmarks, turnedOff, type PoolApi, type PooledBenchmark } from '../../src/kernel/pool';
 import { sources } from '../../src/kernel/sources';
 
-const sql = readFileSync(new URL('../../supabase/migrations/20261220134100_pooled_store.sql', import.meta.url), 'utf8');
+const sql = readFileSync(new URL('../../supabase/migrations/20261222070000_pooled_store.sql', import.meta.url), 'utf8');
 
 // ---------- the migration and the app agree ----------
 ok('the store knows the terms in force', sql.includes(`select '${TERMS_VERSION}'`), TERMS_VERSION);

@@ -1,5 +1,6 @@
 import { applySensorLimits } from './sensors';
 import type { Mode, Severity } from './types';
+import type { FamilyId } from './eventfamily';
 
 // SLA profiles. Benchmarked/assumed defaults (not contract values) — replace per client.
 // All durations in hours.
@@ -77,6 +78,10 @@ export function shipSla(s: { modes: Mode[]; legs: { mode: Mode; from: string; to
   const own = clientLateH(s);
   return own != null ? { ...base, etaDriftH: own } : base;
 }
+
+/** Late against its own SLA drift threshold — the one definition screens share (#675 slice 6; it lived
+ *  in ui/Overview, which pulled the whole Overview into every lazy screen that asked). */
+export const isLate = (s: { driftH: number; modes: Mode[]; legs: { mode: Mode; from: string; to: string }[] } & OfClient) => s.driftH > shipSla(s).etaDriftH;
 /** The hours allowed for proof of delivery: the client's contract where it says, the tier's otherwise. */
 export const podHours = (clientId: string, tier: string) => CLIENT_SLA[clientId]?.podH ?? (CLIENT_PROFILES[tier] ?? CLIENT_PROFILES.standard).podH;
 
@@ -113,6 +118,13 @@ export type SlaEvent =
   | { type: 'SLA_SET'; scope: 'mode'; key: Mode; values: Partial<ModeThresholds> | null }
   | { type: 'SLA_SET'; scope: 'lane'; key: string; values: Partial<ModeThresholds> | null }
   | { type: 'SLA_SET'; scope: 'tier'; key: string; values: Partial<ClientProfile> | null };
+
+/** Security-pack family of each SlaEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const SLA_EVENT_FAMILY: Record<SlaEvent['type'], FamilyId> = {
+  SLA_SET: 'terms',
+};
+
 export interface SlaChange {
   scope: 'mode' | 'tier' | 'lane';
   key: string;

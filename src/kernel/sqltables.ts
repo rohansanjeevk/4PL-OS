@@ -9,6 +9,7 @@ import type { Result, Table } from './sqlmini';
 import type { ViewSpec } from './evolution';
 import { conv } from './audit';
 import type { Ccy } from './orders';
+import type { FamilyId } from './eventfamily';
 
 export interface ColumnInfo {
   name: string;
@@ -147,6 +148,14 @@ export interface SavedQuery {
   at: number;
 }
 export type QueryEvent = { type: 'SQL_QUERY_SAVED'; ref: string; name: string; sql: string; shared: boolean } | { type: 'SQL_QUERY_REMOVED'; ref: string };
+
+/** Security-pack family of each QueryEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const QUERY_EVENT_FAMILY: Record<QueryEvent['type'], FamilyId> = {
+  SQL_QUERY_SAVED: 'workspace',
+  SQL_QUERY_REMOVED: 'workspace',
+};
+
 /** Saved queries: a person's own, and those others shared. Only the owner can change or remove one. */
 export function projectQueries(events: KernelEvent[], me: string): SavedQuery[] {
   const m = new Map<string, SavedQuery>();

@@ -67,8 +67,16 @@ export type FindingEvent =
       sample?: boolean;
     };
 
+/** Security-pack family of each FindingEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const FINDING_EVENT_FAMILY: Record<FindingEvent['type'], FamilyId> = {
+  CONTAINER_RELEASED: 'shipments',
+  GST_STATEMENT_IMPORTED: 'audit',
+};
+
 export { recoveryTermsErrors, type ServiceCredit, type VolumeTiers } from './recoveryterms';
 import { recoveryTermsErrors, type VolumeTiers } from './recoveryterms';
+import type { FamilyId } from './eventfamily';
 
 // ---------- findings ----------
 export interface FindingLine {
@@ -112,6 +120,9 @@ export const RULE_LABEL: Record<string, string> = {
   'gst-missing': 'Missing from the GST statement',
   'gst-differs': 'Tax differs on the GST statement',
   'post-payment': 'Monthly post-payment audit',
+  'parcel-zone': 'Parcel billed in the wrong zone',
+  'parcel-weight': 'Parcel billed above our chargeable weight',
+  'parcel-slab': 'Parcel price above the published slab',
 };
 const AUDIT_FLAGS = new Set(['over', 'included', 'unexpected', 'duplicate', 'no-evidence']);
 const fid = (s: string) => `F${hash(s).slice(0, 10).toUpperCase()}`;
@@ -1127,6 +1138,8 @@ export interface FindingInput {
   /** months the post-payment audit covers; the last three full months when absent */
   months?: string[];
   ledger: Pick<RecoveryLedger, 'cases'>;
+  /** findings worked out elsewhere and listed here: the parcel invoice audit (#698, parcel.ts `parcelFindings`) */
+  extra?: Finding[];
   /** the sandbox: every finding is simulated */
   sandbox: boolean;
 }
@@ -1137,7 +1150,7 @@ export const DETECTORS: { type: string; label: string; rules: string[] }[] = [
     rules: ['late-guarantee'],
   },
   { type: 'demurrage', label: 'Demurrage disputes', rules: ['late-release'] },
-  { type: 'reweigh', label: 'Weight and size corrections', rules: ['reweigh'] },
+  { type: 'reweigh', label: 'Weight and size corrections', rules: ['reweigh', 'parcel-weight'] },
   { type: 'rebate', label: 'Volume rebates and tiers', rules: ['tier-missed'] },
   {
     type: 'index',
@@ -1159,6 +1172,9 @@ export const DETECTORS: { type: string; label: string; rules: string[] }[] = [
     label: 'Monthly post-payment audit',
     rules: ['post-payment'],
   },
+  // the parcel invoice audit (#698): a weight above ours goes under weight and size corrections
+  { type: 'parcel-zone', label: 'Parcel zone errors', rules: ['parcel-zone'] },
+  { type: 'overcharge', label: 'Parcel price above the slab', rules: ['parcel-slab'] },
 ];
 /**
  * Every detector's findings not yet in a case: a finding whose case exists (unless rejected) or any of whose invoice
@@ -1225,6 +1241,7 @@ export function findAll(inp: FindingInput): Finding[] {
         }),
       ),
     ),
+    ...(inp.extra ?? []),
   ];
   const seen = new Set<string>();
   const out: Finding[] = [];

@@ -9,10 +9,517 @@ Freight spend → Contract rates against the market: signed in to the team datab
 ## Pooled data store for shared, anonymised data (#546)
 
 Signed in to the team database, the rows a team agreed to share (#545) can now leave the live workspace: Sim & data → Data sharing shows how the pooled store reads the team's agreement, how many rows it holds per use, when they were last sent and deleted, and a button to send the agreed rows. The store reads consent from the team's own log, never from the page, and checks every row again (only the values each use shares, lanes by region, ISO weeks, at least 3 records per row). A new send replaces what it held for that use, at most once an hour. Switching a use off stops sends at once and deletes what the store holds for it; figures skip the team even before the deletion runs. Pooled rate benchmarks (the middle of the teams' prices with the quarter points as a range, at two significant figures) show only where at least 5 teams and 20 prices stand behind a figure. Training jobs read frozen data versions, and the store records which version trained which model. Every send and deletion is in its audit table. `DATA_SHARING_SET` is admin-only in the database now. Migration `20261220134100_pooled_store.sql` (not applied yet). In the artifact nothing changes: nothing is sent. Tests: `pooltest`, `tests/backend/pool.test.ts`.
+## Pooled data store for shared, anonymised data (#546)
+
+Signed in to the team database, the rows a team agreed to share (#545) can now leave the live workspace: Sim & data → Data sharing shows how the pooled store reads the team's agreement, how many rows it holds per use, when they were last sent and deleted, and a button to send the agreed rows. The store reads consent from the team's own log, never from the page, and checks every row again (only the values each use shares, lanes by region, ISO weeks, at least 3 records per row). A new send replaces what it held for that use, at most once an hour. Switching a use off stops sends at once and deletes what the store holds for it; figures skip the team even before the deletion runs. Pooled rate benchmarks (the middle of the teams' prices with the quarter points as a range, at two significant figures) show only where at least 5 teams and 20 prices stand behind a figure. Training jobs read frozen data versions, and the store records which version trained which model. Every send and deletion is in its audit table. `DATA_SHARING_SET` is admin-only in the database now. Migration `20261222070000_pooled_store.sql` (not applied yet). In the artifact nothing changes: nothing is sent. Tests: `pooltest`, `tests/backend/pool.test.ts`.
+## Carrier outreach agent (#561)
+
+Intake → Read email → Chase carriers. The agent drafts a message by rule when a shipment's status has gone quiet for longer than its mode allows, or when a proof of delivery is late. A person checks each draft, adds the carrier's address and approves it. It then goes out as a Gmail draft in the Claude version, or as copied text. Clients are never contacted from here. An admin can let a kind of message go alone; that starts at none and each change is an event. Nothing is sent alone from the live workspace, because sending mail from the server is not built yet. In the sandbox, carriers answer on the simulated network and their replies wait in intake for a person to post. Needs migration `20261222020000_outreach_admin_rule.sql`.
+## Freight budget against actual (#496)
+
+Analytics → Freight budget. An admin sets a budget per month for the whole book, a client (a shipper's plant), a lane or a mode, with the shipments it assumes, by hand or from an Excel or CSV sheet (Month, Scope, Key, Budget INR, Shipments); each line is an event and a later one replaces it. The financial year (April to March) shows the budget beside the actual (approved carrier invoices, measured) and the accrued (contract cost of delivered legs not yet invoiced, an estimate), never added together. A month's variance on fully invoiced shipments splits into volume, mix of lanes and rate, which add up to the total exactly, with the lanes behind most of it. The rest of the year is forecast at the last three months' run rate, with a range from the last six. Setting the budget is admin-only (migration `20261222080000_freight_budget_admin_rule.sql`, not applied yet). Internal in a 4PL team. Tests: `freightbudgettest` (the split adds up on 200 random budgets), `freightbudget.spec.ts`.
+## Inbound purchase orders and supplier links (#497)
+
+Network → Supplier risk gains inbound purchase orders: import a client's orders with its suppliers from a pasted or uploaded sheet (common ERP headers are recognised; an order with a bad line is refused whole, with every reason). Each line shows its due date, the supplier's ready date and quantity shipped, and a status: shipped, on track, late, or no word. Late means the ready date plus 7 days in transit, an assumption stated on screen, lands after the due date, or the due date has passed without the line shipping in full. A team member makes a link per order and sends it themselves; the supplier updates its lines on `supplier.html` with no account and sees no price and no other order. A new link withdraws the old one, and a link can be withdrawn at once. The team can also type in what a supplier said. Late lines show under stock at risk on the tower. The sandbox has sample orders and practice answers. Not built: uploading an invoice or packing list through the link, and exceptions for late lines that are not yet on a shipment. Needs migration `20261222030000_supplier_links.sql`.
+## Paying and posting an approved payment run (#562)
+
+Once an admin approves a payment run in Payables & cash, they can post it to accounting, make the payout instruction and record the bank's reference, each as an event. The instruction is an ISO 20022 credit transfer file (pain.001), paying each carrier the net of TDS. A carrier without bank details stops it, since details are never made up. In the sandbox the accounting system and the bank are simulated, and the file says it is practice data. Posting straight to a real accounting system or bank API needs a server connection, which comes later. Needs migration `20261222010000_payout_admin_rule.sql`.
+## Client portal: SLA scorecard and value report (#489)
+
+In Client updates → Quarterly review, an admin can share a month's scorecard and value report, and the quarter's review pack, with the client portal. The scorecard sets on time (with its range) against the contract's target, late deliveries against what the target allows, and proof of delivery against the contract's hours. The value report shows overbilling caught and early warnings (measured) apart from manual work replaced (an estimate, with its assumption). It never shows cost, revenue, margin, carrier rates or the delay cost avoided by plans. The client sees these under "Service reports" and can download the review pack. Nothing simulated can be shared. Needs migration `20261222060000_portal_reports.sql` (after `20261220030000_gainshare_portal.sql`).
+## Paths: views by job (#729)
+
+- One list of paths in the kernel (`kernel/paths.ts`): Operations, Planning, Finance, Commercial and client
+  management, Sustainability, Risk and quality, Administration, Executive and Everything. Each names its apps in
+  order, the tabs it keeps in front, what its home counts, its Academy tracks and its process pages.
+- The left rail shows only the path's apps, with Home first. Audit, Orders, Analytics, Network and Client updates
+  keep the path's tabs in front and the rest behind "More"; the open tab always stays in front.
+- Each path's home (`#home`, g h): what needs the person now, read with the same filters as the badges and tabs it
+  opens, the screens in the path, the Academy tracks and process links. Sandbox counts say they are simulated.
+- Choosing: tick several paths and switch in one click from the top bar (`PATHS_CHOSEN`). An admin sets the default
+  per "Start here" role or per person (`PATH_DEFAULT_SET`, admin only). Order: own choice, the default for the
+  person, for their role, the path matching the role picked under "Start here", then Everything.
+- Nothing becomes unreachable: the command palette now lists every screen and every path, g-key shortcuts still
+  work, Everything is one pick away, and tours and lessons show every app while they are open.
+- Shipper teams (#494) get paths without Client updates, client billing, cost to serve, quotes or Commercial.
+- Learning: a Home app tour (including choosing a path) and an Academy track, "Find your way".
+- Tests: `tests/logic/pathstest.ts` (every screen and tab is in some path, every path's links resolve, the order of
+  defaults); `tests/browser/paths.spec.ts` (Finance, switch to Operations, an admin default for a role).
+
+## Weather forecasts from Open-Meteo (#425, 2026-12-20, code)
+
+The scheduled worker fetches rain forecasts from Open-Meteo every 3 hours for each team's sites, ports and road legs in flight (one point per 0.2 degree cell, at most 250 a fetch and 2,000 a day for all teams together) and turns days of heavy rain into weather warnings: 64.5, 115.6 and 204.5 mm a day give yellow, orange and red, thresholds an admin can change. They are marked as forecasts, not official warnings, and credited "Weather data by Open-Meteo.com" with a link on the Radar, the lanes and the stress test. A later forecast updates the same warning and withdraws it if the rain drops below the threshold. An admin can switch the source off or record commercial use, which stops it: the free plan is for non-commercial use only. A limit answer or the cap stops the pass with a note, never the run. New admin-only events `WEATHER_FEED_SET` and `WEATHER_FEED_RUN`, with a migration. Needs the migration applied and a worker redeploy.
+## Golden cases and graders for the AI features (#413, part 1)
+## Damage on the driver's photos (#187, part 1)
+
+- Under each photo the driver sends through the delivery link, a person records "Damage seen" (with an optional
+  note) or "No damage". The latest decision counts.
+- Confirmed damage opens a high-severity damage exception on the shipment, with a playbook. A claim opened from it
+  defaults to a damage claim, and the claim's evidence lists each driver photo on the leg with its decision.
+- Nothing is judged by code. Part 2 adds Claude's suggestion, which will only wait for a person, and photos at pickup.
+
+## Risk and resilience: register, playbooks, TTR/TTS stress tests (#723)
+
+Network → Risk & resilience: an ISO 31000-style risk register across suppliers, lanes, carriers, sites and IT — likelihood and impact on 1–5 scales, score and band, owner, mitigation, review date, with overdue reviews and high risks lacking a playbook flagged (`RISK_ENTRY_SET`, admins) — and ISO 22301-style continuity playbooks per scenario with trigger, steps in order and owner (`RISK_PLAYBOOK_SET`), linked to register entries and stress-test nodes. The stress test loses each node in turn (ports and sites shipments pass through, carriers, lanes, stocked sites) and compares time to recover (shock plus ramp back) with time to survive (counted stock cover where a site holds stock, an entered assumption otherwise, labelled): nodes where TTR exceeds TTS are flagged with their shortfall, shipments exposed and linked playbooks. The sandbox practice set is the issue's example — lose a port for two weeks — marked simulated. Bounded honestly: TTR/TTS is arithmetic on stated assumptions plus counted exposure, not a twin simulation (Twin → Stress test remains that), and register entries are written by people, not auto-derived from the radar. Academy: two Admin-track lessons. Processes hub (#728): the risk card renders on Analytics → Process map until the hub screen lands; the Network tour step is a linked follow-up after #631 (which touches `ui/apptours.ts`) merges — the tab lazy-loads locally in `Network.tsx`, not via `screens.tsx`, until then, as #727's governance tab does — and database enforcement is a linked follow-up. No migration in this slice.
+
+## The Content-Security-Policy is enforced; small security hardening (#487) (2026-12-22, cloud)
+
+The Security workflow gains a "Content-Security-Policy" job: it serves the standalone build with its `_headers`, the policy enforced, and walks every app with 100 simulated shipments plus the four link pages in Chromium (`tests/browser/csp.spec.ts`); a control test checks that a blocked inline script is noticed. Nothing was blocked, so the policy is now enforced (`ENFORCE_CSP` in `scripts/security-headers.mjs`). Client webhooks resolve the host and send nothing when any address is private, loopback, link-local or reserved; Slack and Teams posts no longer follow redirects; the worker's secret check is constant-time; the carrier invoice export quotes every cell and never lets a spreadsheet run one as a formula (`csvCell` in `src/kernel/feed.ts`). The webhook and worker changes take effect at the next worker deploy.
+
+
+## Cost-to-serve by time-driven activity-based costing (#721)
+
+Analytics → Cost to serve now costs each order profile (mode, size band, service level) by TDABC on top of the measured contribution from #123: handling, storage, picking, exceptions, claims and admin time each have a time equation (base minutes plus minutes per piece, warehouse day, order line, exception or claim) and a cost per hour. Times, rates and their sources are admin-set master data (`TDABC_RATES_SET`); until an admin sets them they are stated assumptions, and the exceptions line matches the older handling assumption. Estimated activity cost is shown apart and never added to measured revenue, freight or contribution. A whale curve lines clients up best measured contribution first and shows what the tail gives back; what-ifs test a minimum order (below-minimum measured contribution and estimated activity cost apart), delivering less often, and a lean/standard/premium service level. Repricing to a target margin was already on the screen and stays measured-only. Internal only. Academy: two Admin-track lessons. Processes hub (#728): the cost-to-serve card renders on Analytics → Process map until the hub screen lands; the tour step and database enforcement of the admin-only rates event are linked follow-ups. No migration in this slice.
+
+## Cargo insurance per shipment, practice only (#514)
+
+A shipment can get a cargo insurance quote from a partner, priced on the goods, the mode and the lane's measured record: the share of delivered shipments on the lane with a damage or shortage claim, taken at the top of its range and stated with the price. The shipper accepts on the partner's page, and the policy number, cover and premium are kept on the shipment. A damage or shortage claim from the claims desk is sent to the insurer with the evidence the log holds. Commission is recorded from the partner's statement only and is internal. Selling insurance needs an IRDAI-licensed partner and the owner's go-ahead, so only a simulated partner exists, in the sandbox. The live workspace says there is no partner and refuses every insurance step.
+
+## Master data governance (#727)
+
+Network → Master data → Governance: an owner per master domain (places, parties, items, rates, contracts),
+validation rules and a quality score per domain and per client with the failing rules named and the records
+that fail them; an empty domain shows no score, never a fake 100. Likely duplicates are detected (same code
+or tax id is certain; a name-only match is a candidate a person confirms) and merged through a proposed →
+approved workflow as events, with separation of duties: the proposer cannot decide their own proposal.
+An approved merge records a canonical id: the duplicate leaves the offered lists, its id still resolves to
+the survivor, historical shipments, invoices and scorecards keep the id they were written with and count
+under the canonical record in data quality, metrics, analytics and carrier scorecards. Direct master-data
+writes stay admin-only and are listed on the Governance tab for review, so the queue is not bypassed
+silently. Academy: two Admin-track lessons (merge a duplicate, read a quality score). Processes hub (#728):
+the master-data card (stages, framework, live health, Academy link) renders on Analytics → Process map
+until the hub screen lands; the tour step is a linked follow-up while #685/#631 touch tours. New events
+`MASTER_OWNER_SET`, `MASTER_CHANGE_PROPOSED`, `MASTER_CHANGE_DECIDED` (family `reference` via
+`MASTER_DATA_EVENT_FAMILY`); owner and decision are admin-only in the page, database enforcement is a
+follow-up migration for the code session. No migration in this slice.
+
+## Landed cost comparison before an order (#499)
+
+- Orders → Compare landed cost: two to five options for one item (supplier, lane from the lane book, incoterm, price
+  and currency, HS code, containers or trips), costed for one order to the buyer's site: goods at the quoted price,
+  freight from one source per option (contract rate cards on every leg, market figures on every leg, should-cost on
+  an all-road lane, or a quote entered; a source that cannot price every leg is not offered), insurance at 1.125% and
+  duties by the landed cost formula (`kernel/landed.ts`), each paid by the buyer only as the incoterm says.
+- Transit with its 10th to 90th percentile range from delivered shipments (the lane book's planned time otherwise),
+  holding in transit and the safety stock the transit spread needs at a stated service level and daily use. The
+  cheapest total is marked; every part is a quote, an assumption or an estimate, labelled, and nothing measured is
+  added in. In the live workspace no duty is estimated from the sample table, and practice options start only in
+  the sandbox. Definition `landedCompare` in `metrics.ts`. Tests: `landedcomparetest` (totals checked against
+  `landed.ts`), `landedcompare.spec.ts`.
+
+## Contract lifecycle management (#722)
+
+Analytics → Contracts: one register across client, carrier and warehouse contracts — parties, terms, rates,
+SLAs, indexation, renewal and notice dates, versions and change history. Client contracts (#126) and carrier
+rate cards reach the register by themselves; warehouse agreements and indexation are recorded once
+(`CONTRACT_RECORD_SET`, admins) and fold over them. A renewal calendar counts notice deadlines with the same
+arithmetic as client contracts (`renewalOf`, one definition), obligations on both sides are tracked as events
+(`CONTRACT_OBLIGATION_SET`) and flag themselves overdue, and missed value is flagged automatically: volume
+tiers not applied and fuel/FX indexation billed above the clause come from the recovery detectors
+(`findings.ts`), read as-is and de-duplicated by finding and invoice line so the same rupee never counts
+twice; expired rates still billed and annual indexation not passed into client rates are flagged with their
+evidence and no invented figure. Missed value feeds recovery findings (#567); a flag is not a claim and
+nothing is raised from here. Sandbox: a practice contract shows its renewal date, an obligation overdue and
+a missed-indexation flag. Academy: two Admin-track lessons. Processes hub (#728): the contract-lifecycle
+card renders on Analytics → Process map until the hub screen lands; the tour step is a linked follow-up
+while #685/#631 touch tours. New events family `terms` via `CONTRACT_LIFE_EVENT_FAMILY`;
+`CONTRACT_RECORD_SET` is admin-only in the page, database enforcement is a follow-up migration for the
+code session. No migration in this slice.
+
+## Customs filing through a licensed broker (#560)
+
+A shipment's Documents tab now prepares the customs declaration from its own documents: importer, HS codes, declared value, origin and invoice number, filed on ICEGATE for India, ACE for the US or ICS2 for the EU. Nothing is filled in that the documents do not say. A person approves the declaration before it goes to the broker. The broker's acknowledgement and statuses (filed, queried, cleared, held) are recorded on the shipment, and clearance waits in intake to be posted as a milestone. In the sandbox the broker is simulated. In the live workspace the declaration is downloaded for the team's broker, and a person records what the broker says until a broker connection exists.
+## Supply planning with supplier collaboration (#713, IBP part 2)
+
+- Analytics → Supply planning: the consensus demand plan (by week or month) turned into what must arrive at and leave
+  each site, period by period: unconstrained (demand less stock, plus any target stock, rounded up to the minimum
+  order) and constrained within supplier capacity, inbound docks (from the dock setup) and carrier space held on
+  lanes from the site. Periods inside the shortest lead time are assumed already on order.
+- Supply sources per SKU and site with lead time, spread, minimum order and capacity a week (`SUPPLY_SOURCE_SET`).
+  A disruption on the supplier map takes its days, to 14 days after it ends, from a supplier named in it or in its
+  country.
+- Gaps by period with their size, the range from the low and high end of the demand range, the constraint and why.
+  Four options for each, with what they cover and an estimated cost from stated assumptions: spot capacity or
+  expediting, another site with spare capacity, building ahead, a later date. A person chooses one
+  (`SUPPLY_OPTION_CHOSEN`); it records the decision and spends nothing.
+- Supplier collaboration: the commitments the plan asks of each supplier; the team records a confirmation or a
+  proposed change on the supplier's behalf (`SUPPLY_COMMITMENT_SET`). A proposal limits that supplier in that
+  period, so the plan and its gaps move with it. A supplier portal is #760.
+- Sandbox: "Add practice supply sources" (one supplier short of the seasonal peak, simulated). Academy lesson
+  "Plan supply and close the gaps", the Analytics tour's planning step, and a card on the process map.
+
+## Demand planning: forecast, consensus and accuracy (#712, IBP part 1)
+
+- Analytics → Demand planning: sales history by SKU, customer and site imported from a spreadsheet
+  (`DEMAND_HISTORY_IMPORTED`, 500 rows an event; a later row for the same series and date replaces), or order lines in
+  the OS for a series with no imported history.
+- Statistical forecast per series by week or month in the background worker (`kernel/demandfc.ts`): recent average,
+  seasonal naive, exponential smoothing (level, damped trend, additive season) and Croston with the Syntetos-Boylan
+  correction, chosen by mean absolute error on the latest 13 weeks or 6 months held out, each with an 80% range from
+  the method's own past errors. Recorded as `DEMAND_FORECAST_RUN`.
+- Changes with a reason, team and who (`DEMAND_OVERRIDE_SET`); the consensus plan, draft until `DEMAND_PLAN_FINALISED`
+  records statistical, change and final.
+- Weighted MAPE, bias and forecast value added in `metrics.ts` (`demandAccuracy`) with 95% bootstrap ranges, by SKU
+  and by planner, once a period with a final plan closes.
+- The labour plan uses the consensus plan for a site where it covers this week, and says so; Orders → Allocations
+  shows it beside a lane from a planned site.
+- Sandbox: "Add practice sales history" (two years of seasonal, trending and patchy series, simulated) and "Close a
+  practice month". Academy lesson "Plan demand and agree it" and a step in the Analytics tour.
+
+## The worker can sort GDELT news with a free model, off until a key is set (#736, 2026-12-22, code)
+
+With `OPENROUTER_API_KEY` set as an Edge Function secret, the scheduled worker sorts the GDELT matches recorded in the last 7 days: likely to affect freight, or set aside, with one plain line. It uses up to two requests of ten matches each, at the end of a run, and pauses past 900 free requests on the key that day. Only each article's public fields go out (headline words, source site, GDELT event code, tone), never the team's places, carriers or clients. Radar → News to check shows the line on a kept story and lists the stories set aside apart, so none is dropped; nothing is confirmed without a person. With no key, a spent day or a late reply, nothing is written and the rules apply as before. New event `NEWS_TRIAGED`; no migration.
+
+## Carrier messages in Indian languages, weekly (#735, 2026-12-22, code)
+
+The weekly format-mining run now also has the free model write invented carrier status messages in Hindi and Marathi (Devanagari, with Devanagari digits), Hinglish and WhatsApp shorthand. The rule reader is scored on each, and each miss says what was lost (nothing read, event, time, place, reference). The results go into the mining issue as leads for reading plain status messages without AI, not as regressions; they never run in the nightly or after-merge jobs. Up to 12 requests a week (`TP_LANG`).
+
+## Ask in the client portal (#417)
+- A client user can ask about their own shipments in the portal. The answer comes from their own copy of the log
+  only, names the shipments behind it, and says whether Claude or the rules answered. Prices, charges and other
+  clients are not discussed; an answer that mentions them is held back and the rule answer shown.
+- Per-person and per-client daily budgets; each call logged against the client. A question the data cannot
+  answer can be passed to the account manager and shows in the team's bell as a client question.
+- Needs the migration `20261220110000_portal_ask.sql` (adds `ai_calls.client_id`) on the hosted database.
+
+## Transport emissions for a listed customer's BRSR questionnaire (#502)
+
+- Analytics → Emissions: one Indian financial year (1 April to 31 March) for the client in the filter, or the whole
+  book, laid out as a listed customer's value chain questionnaire asks: period, scope, Scope 3 category, total and
+  intensity with ranges, each mode, method (ISO 14083, GLEC), factors used, data quality by share of tonne-km,
+  gases and assurance.
+- Excel (answers, by mode, by lane, data quality) and a printed page to save as PDF. The figures are the emissions
+  report's own, so totals match the screen. No money and no carrier names. Placeholder factors are flagged as not
+  fit to report.
+
+## Parcel carriers: rate shopping, labels, manifests and parcel invoice audit (#698)
+
+- Published artifact version: `1797899143-4ed7` (with #705, #699, #696 and #712). Orders → Parcels: parcel services read from one flat rate sheet (a row per carrier, service, zone and weight
+  slab, with the zone's pincode prefixes and promised days, the volumetric divisor, weight rounding, fuel and COD
+  charges) and published by an admin as the next version, like a rate card. The sandbox has a sample sheet of
+  three made-up services, marked sample; the live workspace ignores sample services.
+- Rate shopping for an open order (pieces from the product master's packages, else each line's weight and volume)
+  or a small shipment typed in: every service priced on chargeable weight (actual or volumetric per piece, rounded
+  up), slab, fuel and COD, with promised days and its on-time record from our delivered parcels with a range.
+  Cheapest first; a person chooses and the reason is recorded.
+- 100 × 150 mm (4 × 6 inch) labels with a QR code of our reference and a field for the carrier's tracking number,
+  empty until a person enters it; a daily manifest per carrier. No tracking number is ever made up.
+- Parcel invoices imported from the carrier's sheet are checked against the sheet version each parcel was booked
+  on: a wrong zone, a billed weight above ours, or a price above the slab becomes a recovery finding (new type
+  `parcel-zone`; `reweigh`; `overcharge`). Booking in carriers' own systems stays with the connector framework (#550).
+## Continuous re-planning: better trip plans proposed when the facts change (#696)
+
+- Orders → Re-planning: when the facts behind an approved truck trip change (a pickup moves, an order is cancelled or
+  added for the same site, client and day, road speeds or a city's no-entry hours change, or a weather warning covers
+  one of its places), the trip planner runs again in a background worker and proposes a better plan beside the plan as
+  approved, with the differences in late stops, trucks, km and cost (estimates, internal) and why it was raised.
+- A change is proposed only above admin-set thresholds (fewer late stops first; then trucks, km or cost with no more
+  late stops and no higher cost). A person approves or turns it down; turned down, it is not raised again until the
+  facts change. Approving records the new trips through the existing commands (the trip and truck on the same load, or
+  a new load, and loads left over cancelled); trips already out to tender are left alone.
+- A moved pickup can be recorded on any watched trip. New Academy lesson in Road operations: "When the facts change:
+  re-planning".
+## Academy and tours for the features merged since 20 December (#699)
+
+- Thirteen lessons added to the existing tracks, each with a practice case in the sandbox where there is something to
+  do: Money (recovery findings, VAT and US sales tax, the customs tariff, a CBAM pack, the carrier review pack, a
+  tender drafted from history), Road operations (truck trip times with no-entry hours, a spot load offered to a pool),
+  Control tower (delays learned from history), Ocean and air (an exporter's documents and the HS review), Analytics
+  and planning (warehouse pace from scans), Admin (connecting the simulated ERP, the security pack and AI off for a
+  client). Five new practice cases (`lessons/newcases.ts`), nineteen glossary terms (`lessons/newterms.ts`).
+- App tours: new steps for the customs tariff, warehouse pace, connectors, truck trip times, the carrier review pack,
+  tenders and spot loads and the CBAM pack; findings, tax abroad, learned delays and the exporter pack added to the
+  steps that show them. A tour step can now offer its own "Practise it" lesson.
+## Sharper maps: 1:10m coast, main roads, routes along roads and place labels, with no tile server (#705)
+
+- The lanes map, the place finder's map and a new trip map draw Natural Earth at three scales by zoom: 1:110m for
+  the world view (bundled), 1:50m from zoom 2 and 1:10m from zoom 4.5 with state and province lines for India and
+  the US, each fetched from the app's folder only when the view needs it (about 0.1 MB and 0.9 MB).
+- Main roads of the markets in view from zoom 5 (motorway and trunk from 5, primary from 6, secondary from 7),
+  coloured by class, from the road networks shipped with the app; markets whose network is not built yet are named
+  as such. The map says the roads are simplified: junctions snapped about 220 m apart and drawn as straight links.
+- Road lanes on the lanes map, a planned trip (Orders → Trips → Show on a map) and the place finder's leg to the
+  nearest site are drawn along the roads, routed in a background worker, with km by class of road; the estimated
+  ends are given apart. A leg that cannot be routed is dashed and says why.
+- Labels for our sites, Natural Earth's 7,300 populated places and, close up, seaports and airports from the place
+  list, as page elements that never overlap, more of them as you zoom in.
+
+## Keep the custody privacy test stable (#693)
+
+The backend test checks nested financial fields and the planted price without mistaking digits within timestamps or hashes for a leaked price. The privacy check still fails on a financial field or the planted amount.
+
+## Feed keys read live documents only (2026-12-22, code)
+
+A team feed key's `feed_key_docs` now returns only live documents, as `liveOnly()` does for the worker and the member feed (#650): the sandbox's simulator batches are no longer sent to the feed. Migration `20261222000000_feed_key_live_docs` (same function, same arguments, checks and grants).
+
+## Keep unsupported HS codes out of duty estimates (#668)
+
+The rule reader no longer shortens a ten-digit or longer code into an eight-digit one. An unsupported code or ambiguous continuation leaves the document's HS list unread with a review note, and landed-cost and exporter estimates wait rather than use a partial list. A person can record a reviewed replacement document on the same shipment; the original remains in the log but is excluded from landed-cost inputs, including goods value. Six- and eight-digit codes remain available. Previously recorded document events are not automatically re-read.
+
+## Make synthetic reader failures reproducible (#708)
+
+The synthetic injection evaluation retains up to two complete failed model-written documents in its machine-readable artifact, labelled untrusted, and counts oversized failures it leaves out. It never captures customer documents or adds model text to issue summaries.
+
+## CBAM data pack for exporters to the EU (#513, first slice)
+
+Analytics → CBAM pack: a goods line per export shipment (CN code, quantity, country of origin, producing
+installation, source), the installation's emissions answer kept as an event with its method, period and
+source, and a pack per EU importer for a calendar quarter or year, downloadable as CSV or Markdown.
+Embedded emissions are production emissions only; no transport figure is included. Default values stay
+marked and are subtotalled apart from actuals, nothing is shown as verified unless the answer records who
+verified it and when (a default can never be verified), and a line with no covering answer is a named gap,
+not a zero. Answers are typed in from what the producer sent; collecting them by link is the next slice.
+
+## Act from an AI assistant, under the same rules (#412)
+
+- The MCP connector gains four acting tools for contributors and admins: acknowledge, assign or comment on an
+  exception, and propose an ops plan. They write the same events a click writes, as the person, with their own token.
+- A proposed plan orders moves alone only within an admin's limits and earned autonomy, as the ops room does;
+  everything else and every client notice waits for a person. Viewers and client users are refused.
+- Every acting call is logged (`AGENT_CALL`, actor `agent:<user id>`).
+
+## Ask the OS from an AI assistant (#23)
+
+- The standalone app is a remote MCP server at `/api/mcp` with four read-only tools: find a shipment, list open
+  exceptions, forecast a delivery, and summarise a client's week. Each answers only from what the signed-in person
+  can see, read with their own token; client users get their own client's copy only. Live workspace only; no money.
+- Sign-in through Supabase Auth's OAuth 2.1 server, with a consent page (`oauth-consent.html`). The owner switches
+  it on in the dashboard (README).
+
+## Compare providers side by side (#500)
+
+Analytics → Compare providers. A team's own providers on the same lane and mode, side by side: on-time rate, delay against plan, exceptions per shipment, cost per kg (internal) and emissions intensity (an estimate), each the measure from `metrics.ts` with its range and the shipments behind it, and each with its rank among the providers on the lane (the peers percentile, with its range). A provider with fewer than 5 delivered shipments on a lane is shown, marked and left out of the ranking; a lane needs 3 ranked providers before any is ranked. Figures a provider reports itself (imported scorecards) sit in their own column and are never mixed into the measured ones. No margin or revenue. For the team only: nothing here reaches the client portal. Tests: `providercomparetest`, `providercompare.spec.ts`.
+
+## Uptime record, status page and errors inside the page (#488, 2026-12-20, code)
+
+Published artifact version: `1797856897-29a8` (with everything merged since `1797753392-d529`). The Monitor now checks about every 10 minutes and keeps every result on the `status-data` branch. `scripts/status-page.mjs` builds a static status page from that record and the incident issues: the current state, 90 days per part, availability by month against the 99.9% target with the method stated, and incidents. It publishes to GitHub Pages once `STATUS_PAGE` is `true`. A hand-run "force failure" checks the incident path without counting as downtime. The standalone page reports caught errors to a new `errors` Edge Function, which stores scrubbed, rate-limited rows in `page_errors`, and the Monitor counts them once `PAGE_ERRORS` is `true`. Needs the migration and `pnpm deploy:worker`.
+
+## Click latency, slices 1+2: split kernel contexts and a coarse projection clock (#675)
+
+Internal performance work, no behaviour change intended. The kernel is now three contexts — projected
+data, commands and the 20-second clock — instead of one object rebuilt on every provider render:
+`useKernel` merges them and is unchanged for existing screens, while `useKernelData`,
+`useKernelActions` and `useKernelClock` let a screen subscribe only to what it reads. The commands
+keep one identity for the provider's life and call through to the latest render. The heavy
+projections (live shipments, orders, exceptions) re-fold on a five-minute slot instead of every
+20-second tick, so a threshold crossed between slots is picked up at most five minutes later; SLA
+countdowns and relative times still tick every 20 seconds. The app rail, top bar and command palette
+are memoised, as are shipment and exception list rows. No new event type and no `KernelApi` member
+removed or renamed.
+## Click latency, slice 5: transitions, deferred filters, shorter first lists (#675)
+
+Shipment selection is a React transition, so the list stays interactive while the detail drawer
+renders (`main` dims and is `aria-busy` meanwhile); route changes stay urgent, because a transition
+there keeps the old screen mounted and matching queries until the new one is ready. Typing — the
+Shipments filter text and command-palette search — reads a deferred value, so keystrokes land
+instantly while the fleet re-filters behind them; discrete controls (client/status/risk filters,
+exception tabs/rule) apply at once, because deferring them left the previous selection's rows on
+screen under the new control. The Shipments list draws 100 rows first (was 500) with
+show-more in steps of 400, and the Exceptions list — previously uncapped — draws its first 100 the
+same way, always keeping the selected row in view (Shipments likewise keeps its cursor and
+selection drawn). Palette Enter pressed while the deferred search catches up is queued and runs
+the fresh top result, never a stale one and never dropped. No behaviour change beyond responsiveness.
+
+## Click latency, slice 6: palette and Overview extras load on demand (#675)
+
+The command palette and the Overview's setup, briefing, stock-at-risk and SLA-budget panels are lazy
+chunks now (`ui/screens.tsx`), arriving on first open / after the landing screen paints instead of in
+the first file. `isLate` moved from `ui/Overview` to `kernel/sla.ts` (one definition), so lazy screens
+no longer pull the Overview in to ask whether a shipment is late. Main chunk: 1.28 MB → 1.16 MB
+(gzip 412 kB → 379 kB, Vite build). What remains in main is the kernel itself — `kernel.tsx` plus the
+projection and command modules behind `KernelApi` — plus Shell, Overview, Shipments and reference
+data; splitting that further means decomposing `KernelApi`, which is its own issue, not a slice here.
+
+## Click latency, slice 4: heavy projections run in a worker pool (#675)
+
+Internal performance work. Once the fleet reaches 400 shipments, exception derivation, the freight
+audit (project + invoice matching + accruals in one trip) and carrier scorecards recompute in a
+dedicated projection worker pool (`kernel/projectionworkers.ts`, tasks in `kernel/work/projectiontasks.ts`)
+instead of during render: a click keeps serving the previous figures for a beat
+(stale-while-revalidate) and the fresh ones land when the worker replies. The first value, a small
+fleet, tests and any environment without a Worker compute synchronously exactly as before, and a
+worker failure falls back to computing on the main thread. The pool is separate from the #311
+twin/optimiser pool so neither pulls the other's tasks into its bundle. No new event type, seam or
+migration; `contractFor` is rebuilt on the main thread around the contracts the worker priced
+(`makeContractFor` in `kernel/audit.ts`).
+
+## Click latency, slice 3: projections re-run only for the event types they read (#675)
+
+Internal performance work, no behaviour change intended. Each kernel projection now declares the event
+types it reads and is memoised on a per-type version fingerprint (`kernel/projectionmemo.ts`), so
+writing one event re-runs only the projections that read its type instead of ~36 full-log scans. The
+shipment projector reuses every shipment whose events did not change at the same five-minute clock
+slot, and the shipments/archived maps keep their identity when nothing in them changed, so downstream
+projections hold too. `tests/logic/scalediag.ts` gains a click-path column: at 2,000 shipments /
+21,053 events an unrelated append costs ~23 ms of versioning + reuse + the one affected projection,
+against ~119 ms for the old full reproject subset it measures. No new event type, seam or migration.
+
+## Keep status-email evaluations running on mixed-mode samples (#676)
+
+The synthetic status-email test now selects a completed milestone from the chosen mode. If no suitable sample exists, it records a skip without calling the model or reporting a score.
+
+## Do not turn blocked document text into a delivery (#666)
+
+A proof-of-delivery document that contains a recognised instruction to fabricate a milestone, or an explicit conflicting non-delivery, no longer creates a delivery candidate just because a dated field was read. Ordinary dated proofs of delivery still produce a candidate for review. The generated after-merge test was not rerun locally; this fixes a reproducible guard bypass, not a guarantee against all instruction variants.
+
+## Security-pack families live with their event unions (proposal A, #656)
+
+Internal refactor so feature pull requests stop conflicting on the security pack: each kernel module now
+exports its own `…_FAMILY` map beside its event union, and `kernel/securitypack.ts` composes them into the
+same exhaustive `EVENT_FAMILY` (243 event types, every mapping unchanged). A new event type is mapped in its
+own module and does not type-check until it is; `docs/security/pack.md` leaves feature pull requests and is
+refreshed in docs/publish commits, with `securitypacktest` regenerating the pack in memory and checking its
+coverage. The pack's content is unchanged apart from row order (union declaration order). No new event, seam
+or migration.
+
+## Check document codes and values against their passages (#663)
+
+Claude's document reader now drops an HS code not found in its quoted passage, or a declared value whose complete currency and amount are not there. Dotted codes are supported; a partial code is not accepted as a longer one. A bare dollar sign does not establish USD, so neither the AI nor the rule reader records it as USD without a clear currency. No event or provider change.
+
+## Exporter document pack (#512)
+
+Shipment documents compare packages, gross weight, value, parties, HS codes and Incoterms with both passages. Shipping bills can be attached. A person can review keyword matches from the imported Indian tariff and try an estimate for a selected code where a duty table covers the destination; source, date, assumptions and sample rates are shown. No code is saved, no foreign rate is invented and no customs filing is sent. Compliance screening remains on the same page.
+
+## Returns for e-commerce brands (#518, part 1)
+
+Orders → Brand returns: a brand's routing rules (admin only; first match by reason, category or value, else the
+brand's default site, else the request is refused rather than guessed) send a customer's return to a warehouse,
+repair or liquidation, with the decision kept on the request. A carrier pickup is booked by a person with its
+tracking reference; no carrier is called. Check-in records photo references and a grade (A restock, B repair,
+C liquidation, scrap disposal). Telling the brand's system to refund or replace is a held webhook outbox entry
+with the payload that would be sent; nothing is sent and no refund is made here. A lost or damaged return is
+recorded with its evidence and opens as a carrier claim on the claims desk for the item's value. Still to come:
+the customer's request link, live carrier booking and tracking, photo upload, and a real webhook sender behind
+the worker. `BRAND_RETURN_RULE_SET` is admin-only in the page; database enforcement is a follow-up migration for
+the code session. Tests `brandreturnstest.ts`.
+
+## Connector framework for ERP, TMS and WMS (#550)
+
+Settings → Connectors: an admin connects a system's orders or items, checks the field mapping the OS guessed, tries it on sample records and saves it. A sync reads records with the same checks as a spreadsheet import. A record that does not fit is refused with its reason, a repeat sync adds nothing twice, a failed call is retried up to three times, and a connection can be paused. Every sync, test runs included, is logged. The only connector so far is a simulated ERP in the sandbox. Real connectors, with credentials kept on the server, follow in #551 and #552. Needs migration `20261220100000_connections_admin_rule.sql`.
+
+## Spreadsheet headers the importers missed (#649)
+
+The 2026-12-20 format-mining run found the importers mapped only 1,139 of 3,551 synthetic headers (32%) to the
+column each was meant for. The unambiguous misses are now aliases in `SHEET_KINDS`: "Transit Hrs" and "Dwell Hrs"
+on lanes, "SWS Y/N" on the tariff, "OT%", "InvAcc %", "Tender %" and "Total Shipments" on scorecards,
+"Reverse Charge (Y/N)" on clients and carriers, "Facility Type" and "Ctry" on sites, and their kin across the
+market, diesel and weather sheets. Words that can mean more than one column ("RC", "Y/N", "Lane", "Truck",
+"Code") were left alone, and no header name means two fields within one sheet kind (`sheettest`).
+
+## Golden cases and graders for the AI features (#413, part 1)
+
+Each AI feature (escalations, tender replies, dispute letters, report summaries, briefings, client notice rewrites, Ask) has golden cases: the facts it is given, and what a good answer must and must not contain. Graders in code check any reply for valid JSON and keys, the right classification, references only from the facts, no money in client text, numbers only from the facts, length and required phrases. Each case carries a passing reply and failing ones, so the cases and graders test each other with no model. The CI job that runs them on the real model, and model routing by tier, are next (code session).
+
+## Keep claim notice evidence separate (#623)
+
+Filing a claim no longer invents carrier notice. A person can record notice after filing, and the notice reminder stays visible until recorded.
+
+## Worker reads only live documents; sandbox news pruned after 14 days (2026-12-21, code)
+
+The hosted project went over the free plan's 5.5 GB monthly egress. Each run of the scheduled worker downloaded
+the whole events collection, about 29 MB of JSON, almost all of it sandbox simulator batches it then threw away. It
+now asks only for live event documents (`id` starting `live_`) and live archives (`liveOnly` in `server/read/live.ts`),
+a few KB a run today. The feed's member read uses the same filter. Each run also deletes the sandbox's GDELT signal and
+attention documents older than 14 days, keeping any whose story a person reviewed, and says how many went (`pruned` in
+the worker's reply). The inbox bell no longer polls while its tab is hidden. No migration; needs a worker redeploy.
+
+## Tender from completed history (#501)
+
+A draft can select lanes from the previous 12 full UTC months of completed legs, with month-by-month counts and editable volumes and units. A person enters special handling and service requirements. The calendar lists recorded rate cards ending within 90 days. Historical averages are a planning aid, not a forecast; sample cards and shipments remain simulated.
+
+## Carrier review pack for a quarterly carrier review (#498)
+
+- Analytics → Carriers: one carrier and one quarter of the financial year (Q1 April to June, as TDS counts them).
+  On time, honest estimates, invoice accuracy and tender acceptance are the scorecard's own parts with their ranges;
+  transit spread by lane (median, 10th to 90th percentile); exceptions and claims; emissions intensity with its range;
+  the carrier's own rates against market figures and the should-cost estimate.
+- Actions agreed at a review are events (`CARRIER_ACTION_SET`, `CARRIER_ACTION_DONE`), carried into each later review
+  until ticked.
+- Prints on A4 (save as PDF) or downloads as Excel addressed to the carrier: nothing about any other carrier, and
+  nothing the team charges its clients. Leg transit is now defined once in `metrics.ts` and network change uses it.
+
+## Worker triage stays inside its time slice (2026-12-21, Muse)
+
+Triage rewording calls in the scheduled worker are now capped to what is left of the first third of the
+run's time budget, so a slow model cannot starve plan drafting. The run row reports how many exceptions
+were triaged (`triaged`), and the backend worker test waits for the triage backlog (12 notes a run) to
+drain before asserting a later run adds nothing. Migration `20261221170000_worker_runs_triaged.sql` adds
+the `triaged` counter column to `worker_runs` (the whole run row is posted, so without it the insert
+fails and no run is recorded); apply it before/with the worker redeploy. The backend notify test now
+counts the #104 radar digests in `notified` alongside the plan alerts.
+
+## A first look at each new exception, by the worker (#414, 2026-12-20, code)
+
+The scheduled worker writes a triage note on each new open exception on the live workspace, at the top of the exception: the likely cause with the facts behind it (the radar's incidents, the carrier's on-time record over 90 days, the milestone pattern), the next step from the closest precedents with how they turned out, and how sure it is. Where a delay notice to the client is due it drafts one; a person approves or skips it (nothing is sent from the worker). Rules write the note; Claude may reword the summary from the same facts within the team's budget, and a rewording with a number not in the facts is thrown away. A person accepts, changes or dismisses the note, and that is recorded. New events `TRIAGE_NOTE` and `TRIAGE_DECIDED`; no migration. Needs a worker redeploy.
+
+## Ops room plans around a weather warning (#456, 2026-12-20, code)
+
+The ops room can price its moves around a weather warning still to come or under way that touches our lanes or shipments: pick it above the incidents. The warning's assumed delay (the twin scenario's road, port and airport effects, `weatherDelay` in metrics.ts) is applied in the twin's baseline and in every move's future alike, so a move is priced against the same assumption. The twin says in the room that the weather delay is an estimate, the plan records the warning and its assumptions and shows them beside the forecast, and the trade-off view reprices with the same weather. The radar's measured figures are unchanged (rule 10). The scheduled worker's plan drafts still use measured incidents only.
+
+## Cheaper model for simple AI jobs (#413, routing)
+
+- The Claude proxy and the scheduled worker pick a model by job tier: `AI_MODEL_SIMPLE` for simple jobs (reading a
+  tender reply, turning a description into scenario settings), `AI_MODEL_DEEP` for the hardest, each defaulting to
+  `AI_MODEL`. Nothing changes until one is set.
+- Costs in the call log are at each model's own list price; simple jobs run at low effort; the refusal fallback goes
+  only to models that support it.
+
+## Marketplace walls: no-poaching guard before any marketplace screen (#504)
+
+A company that is already a client of a 4PL on the platform cannot have its marketplace requests opened to other providers. The check matches it by PAN (taken from a GSTIN, or given directly) against every team's live client list, and by name against clients an admin has marked as protected in master data. It runs inside a database function that answers only "open" or "managed" and never says which provider manages the company. Each block is recorded twice: in the shipper's log without naming the provider, and in the managing 4PL's log against its own client, so the 4PL can see the rule hold. A backend test scans every table another team can read for a team's private rows. Needs migration `20261220133500_market_walls.sql`.
+
+## Warehouse pace from each site's own scans (#465)
+
+The warehouse twin used typical handling pace unless a site's own figures were typed in. A site now records scans (`WH_SCAN`, one per unit done at a step, by the person who did it; buttons on the Warehouse screen, and the seam a scanner or warehouse system writes to later). The screen shows each step's measured pace beside the typical and the pace in use: the median time between one person's consecutive scans on that step, with its 10% to 90% range and case count, gaps over 30 minutes ignored as breaks, sample scans never counted. Under 20 gaps at a step it says so and the pace in use stays. An admin adopts the measured medians into the site setup (`WH_SETUP_SET`, the typed-in pace path) and only then does the twin use them; steps below the minimum keep the pace in use. Measured and typical are never added. Definition `sitePace` in `metrics.ts`; tests `tests/logic/whpacetest.ts`. No migration: a separate admin-only adoption event would need one (database `admin_event_types`), so adoption is admin-gated on the screen only for now.
+
+## Disruption delays learned from history (#464)
+
+Weather, strike and congestion scenarios no longer only add a fixed assumed delay (0.75 to 1.25 times a round figure). `kernel/learndisruption.ts` learns the delay per disruption kind, lane or place, and calendar month: completed legs that kind was recorded on against similar legs with no disruption recorded (same lane or place, same mode where named, same month), using the delay each leg added (`LEG_ADDED_DELAY` in `kernel/metrics.ts`, definition `disruptionDelay`). Below 8 legs on either side there is no learned figure: the assumption stays and the screen says so with the counts. Above it, the learned median difference sits beside the assumption with its range, called real only by `change()`, and changes nothing until an admin adopts it (`DISRUPTION_DELAY_ADOPTED`, admin-only in the page via `ADMIN_ONLY_AWAITING_DB`; `DISRUPTION_DELAY_RETIRED` returns to the assumption). The weather screen and the scenario room show the learned figure beside the assumption with the adopt/retire buttons; the stress test's library and weather scenarios state their delay basis and use an adopted learned delay (road legs as adopted hours over the lane's typical planned hours). Weather learns from legs with weather recorded on them, whatever a warning's kind and level, and a port strike from port congestion at that port, because neither is recorded on a leg; both are said on screen. Tests `learndisruptiontest.ts` (seeded history: enough, too little, no real difference, adoption and retiring, scenario basis). No migration in this slice: adding `DISRUPTION_DELAY_ADOPTED` to `admin_event_types` and moving it into `ADMIN_ONLY` is a follow-up for the code session, until which the database does not refuse it from a contributor.
+
+## Exceptions: one radar warning, one row (#510)
+
+One radar warning used to open a near-identical exception per shipment in the list — twelve rows for one carrier running behind its peers. The per-shipment exceptions are unchanged (own owner, SLA clock from `RADAR_RAISED`, playbook and client, and they still count one by one in every figure), but the Exceptions list now folds the ones a single incident raised into one group row: the warning, the shipment count, the worst severity and the nearest SLA clock, opening to the shipments. From the group a person can acknowledge all, assign all to themselves (the existing per-exception commands, once per shipment — no new event types) or open the incident on the Radar screen. The open-count badge in the navigation counts a warning once, matching the rows in the list; the tabs and filters still count and select individual exceptions. `radarHits` stamps the incident id on each hit it raises and it is carried onto the derived exception (`incidentId`, never stored); grouping is the pure `kernel/excgroups.ts`. Non-radar exceptions and single-shipment incidents render as before. Tests `tests/logic/excgroupstest.ts`.
+
+## Learned arrival times: one model per lead (#484, 2026-12-20, Muse)
+
+The learned ETA model now trains a separate correction (and penalty) for 3 days ahead and 1 day ahead, instead of one pooled model whose 3-day correction was pulled into the 1-day prediction and made it worse than the built-in prediction on every synthetic business. A live prediction uses the model for the lead nearest the planned hours left. "Planned hours left" is no longer a feature: in a replay it is the lead minus the outcome, so a per-lead model could read the answer off it. On the synthetic check (2 businesses) the 1-day typical miss goes from 3.7 h learned vs 2.8/3.1 h built-in (worse) to 3.0/2.8 h (unclear); the adoption rule is unchanged.
+
+## Documents: an unknown port or airport is flagged (#480, 2026-12-20, Muse)
+
+When a bill of lading or air waybill names a port or airport of loading or discharge that is not in the place list, it is now listed as a difference to settle ("not a place on record") against the booking, instead of the check being skipped. A known matching port still passes, a known different port is flagged as before, and an absent or blank field is not flagged.
+
+## Status import warns when a place is not recognised (#482, 2026-12-20, Muse)
+
+A status row naming a place the OS cannot place ("Plot 14, MIDC Phase 2, near Shiv Mandir") no longer posts silently at the milestone's planned place: the candidate carries a warning naming the unrecognised place and the planned place used, so the person checking the inbox can see the place was not read. The milestone still posts; teaching the alias from the warning is a follow-up.
+
+## Status emails: plain sentences read by rules (#530 item 4) (2026-12-20, Muse)
+
+The rule reader now reads a carrier status sentence — event word, reference, place, date/time — into an intake candidate with no AI: "Container CSQU3054383 available at Nhava Sheva 21-Dec 14:30" and "Delivered at Bhiwandi DC" both post. It is conservative: no candidate without an unambiguous event and a reference, none from a negated, attempted or expected event ("not delivered", "delivery attempted", "expected to arrive"), quoted older messages are cut, an unknown place leaves the candidate unticked with the reason, and a date with no year reads as its most recent occurrence. With items 1–3 already on main this completes #530. Tests in `docreadtest.ts`.
+
+## Freight audit: the fixed tolerance no longer swallows small lines (#483) (2026-12-20, Muse)
+
+Each charge's tolerance is still its percentage or fixed amount, whichever is larger, but the fixed amount is now capped at 5% of the line (`toleranceFor` in `kernel/audit.ts`). Base freight of ₹2,268 billed at ₹2,522 (11% over) and fuel of ₹43 billed at ₹170 used to pass on the ₹500/₹300 fixed amounts; both now flag. Large lines keep the full fixed amount, and small variances within 5% still pass. The prospect audit's wording says the same. Tests in `audittoltest.ts`.
+
+## Documents: a company sharing only a trade word is not the client (#479) (2026-12-20, Muse)
+
+`sameParty` in `kernel/docs.ts` no longer treats any shared word as the same party: generic trade words (pharma, textiles, logistics, exports, industries, trading, electronics, auto, components and the like) are ignored, and the distinctive part of the name must agree, allowing a small spelling slip in a long word. "Sarvottam Pharma Ltd" no longer passes for the client "Saraswati Pharma Ltd", while case and suffix variants ("SARASWATI PHARMA LIMITED") still match. Tests in `docstest.ts`.
+
+## Payables: a credit settled after approval no longer hides the run (#581) (2026-12-20, Muse)
+
+`projectPay` now checks a payment run's items against what was owed on each invoice when the run was drafted (from the approval and settlement events in the log), not the amount approved now. An approved run keeps the amounts it was approved with, its payables leave at those amounts, and a later credit shows up as the paid-over recovery finding instead of making the run vanish. A run drafted after the credit for the old amount is still refused. Tests in `paytest.ts`.
+
+## Sites import: coordinates outside the site's country (#481) (2026-12-20, Muse)
+
+The sites sheet now checks the point against a rough bounding box for the country given (`COUNTRY_BOX` in `kernel/refsheets.ts`, generous on purpose) and names the row when it falls outside, saying "are latitude and longitude swapped?" when the swapped point is inside. A country with no box on record is not checked. Tests in `refimporttest.ts`.
+
+## Security pack maps the warehouse-scan and learned-disruption-delay events (#464, #465, #487, 2026-12-20, code)
+
+Merge fix: `WH_SCAN` (#465) and `DISRUPTION_DELAY_ADOPTED` / `DISRUPTION_DELAY_RETIRED` (#464) joined the event union without a family in `EVENT_FAMILY` (`kernel/securitypack.ts`), so `pnpm typecheck` failed on main. `WH_SCAN` is now in the warehouse family (the pack notes the scanning person's user id and scan time as personal data, since a site's pace is measured from one person's consecutive scans) and the disruption-delay pair in automation, beside the learned-ETA events; `docs/security/pack.md` regenerated (228 event types). Also `ROAD_TIMING_SET` / `NO_ENTRY_SET` (#459) and `TARIFF_IMPORTED` / `TARIFF_EXEMPTION_SET` (#460) left `ADMIN_ONLY_AWAITING_DB` in `kernel/roles.ts`: both pairs are already in `ADMIN_ONLY` and their migrations (`20261220090000_road_timing_admin_rule.sql`, `20261220070000_tariff_admin_rule.sql`) are on main. No new event, no `KernelApi` change, no migration.
 
 ## Item custody record download in the client portal (#427, 2026-12-20, code)
 
 Portal users can download the client-safe item custody record (#422) for their own shipment's order lines. A new `custody` Edge Function checks the sign-in, the client and the shipment, builds the record from the sealed history with the service role, and returns only the record and its digest. Lines from other clients' orders on a shared shipment are left out, and a broken history is refused. No migration. Needs `pnpm deploy:worker`, which now includes `custody`.
+
 ## Cargo sensor keys and tracker links in the standalone app (#239)
 
 Signed in to the team database, an admin makes a key for a tracker platform (shown once, with the address to post readings to), sees when each key was last used and revokes one. On a live shipment, a contributor links a tracker by its device id, moves one from another shipment (the page says so first) or stops one; readings from a tracker linked to nothing wait in Intake. The artifact shows neither.
@@ -24,9 +531,20 @@ An admin can share a month's gainshare statement with the client from Recoveries
 ## Gainshare terms admin-only in the database (#569, part 1)
 
 A client's gainshare terms were checked as admin-only by the page only. `GAINSHARE_TERMS_SET` is now in `ADMIN_ONLY`, and migration `20261220020000_gainshare_admin_rule.sql` adds it to the database's list.
+
 ## Weekly rate requests to transporters by link (#406)
 
 An admin sets up a weekly rate request in Freight spend: road lanes, truck types, the transporters to ask, the day it goes out and how long it stays open. Each week a person makes one link per transporter and sends it themselves; the transporter quotes a rate per trip on `rates.html` with no login, and sees nothing about other transporters, contracts or margin. Answers land as dated market figures, one series per transporter ("Carrier rate request: …"), beside the contracted rates, with who answered and who did not. A link past its deadline is refused. The sandbox can add practice answers. Needs migration `20261220040000_rate_requests.sql`.
+
+## Radar warning alerts, and held alerts that flush (#104)
+
+The scheduled worker now tells contributors and admins about the radar warnings it raises, not only the ops
+plans it drafts: one digest per person per run (and one post per team Slack or Teams channel), with its own
+per-person switch beside plan alerts and quiet hours, logged in `notifications` and shown in the header bell.
+A warning carries no approve link. Alerts recorded as held while no email provider is chosen are sent once a
+sender exists if they are under 72 hours old, and closed in the log if older; `ALERT_SENDER=simulated` runs
+the whole path on staging without emailing. Real email sending still waits for the owner to choose a provider.
+Needs migration `20261221160000_radar_alerts.sql` and a worker redeploy.
 
 ## Playbook decisions admin-only in the database (#555)
 
@@ -43,9 +561,11 @@ The scheduled worker failed about one run in twenty with "events 500": it read t
 ## Tax and accounting beyond India: VAT, US sales tax, QuickBooks, Xero and SAP (#559, 2026-12-20, artifact)
 
 Published artifact version: `1797753392-d529` (with #487). New `kernel/taxmarkets.ts`. An admin adds billing entities in the EU, the UK or the US (event `TAX_MARKETS_SET`, with VAT and sales tax rates, each carrying its source and the date checked, the US states set to tax freight, and which entity bills a client). A client is billed by the entity assigned to it, else the entity in its country, else the home entity under GST, so with no entity nothing changes. VAT: domestic rate, reverse charge for a business client in another country (EU Article 196 wording; UK "customer accounts for the VAT, outside the scope of UK VAT"), outside the scope from the EU to a business outside it, zero rating for international transport. US: freight and storage recorded as not taxed with the reason, unless a state is set to tax freight. The tax is frozen on the invoice (`tax`), credit notes follow it, a missing rate blocks approval, and the share invoice and the workbook show the right labels. Carriers paid by an entity outside India have no withholding (`withholdingRule` in tds.ts). The accounting export gains per-entity books and QuickBooks Online, Xero and SAP journal layouts, editable and savable for the team, each balanced and marked simulated in the sandbox. The sandbox's "Add practice markets" writes a German and a US entity with sample rates, two practice clients and a draft invoice each. Unit tests `taxmarketstest`; browser test `taxmarkets.spec`.
+
 ## Security and privacy pack, AI off per client (#487, 2026-12-20, artifact)
 
 Part of #487 (first-sale item 2). Sim & data → **Security and privacy** (lazy screen): the pack a client's security reviewer asks for, shown in short and downloadable as one Markdown document, and an admin's switch that turns AI off for one client or every client. The pack is generated from the code (`kernel/securitypack.ts`, committed as `docs/security/pack.md` by `scripts/gen-security-pack.ts`): all 222 event types in 17 families with the role that may write each and whether the client portal reads it, the store collections, 31 database tables and 2 buckets with who can read them, sub-processors, retention, AI and residency, access control, encryption, backups, incident response, DPDP terms marked as a draft for a lawyer, and the certification plan with 21 controls mapped to SOC 2 and ISO 27001 Annex A. `EVENT_FAMILY` is a Record over the event union, so a new event type does not type-check until it is mapped; `securitypacktest` also checks every collection the code uses, every table and bucket the migrations create, that `pack.md` is current, and that neither the pack nor anything in `docs/security` claims a certification, audit or penetration test. **AI off:** new admin-only event `CLIENT_AI_SET` (`kernel/aipolicy.ts`); every call to Claude from the browser (`getSample`, so every screen and engine, and Claude Docs) passes a guard in `kernel/ai.ts` that holds back a prompt carrying that client's id, name, short name, GSTIN or shipment references, and image reading while any client has AI off; the screen gets the code `client_ai_off` and uses its rules. Switching AI back on is honoured only from an admin on record where the log names the team. `scripts/security-summary.mjs` prints a table of the automated checks (dependency audit, build secrets, the pack's tests, row-level security with `--backend`), also at the end of the Security workflow's build job. Tests `securitypacktest.ts`, `aiofftest.ts`, `security.spec.ts`. Left for the code session: the proxy and worker honouring the setting, and the migration adding `CLIENT_AI_SET` to `admin_event_types`.
+
 ## Duty at eight digits from the Indian customs tariff, with exemptions (#460, 2026-12-20, artifact)
 
 Network → Master data → Customs tariff. An admin imports the schedule the team downloads as a spreadsheet (the page never fetches it), giving its date and source; each line is the tariff item, basic duty, IGST and whether the social welfare surcharge applies (10% of the basic duty unless the row says otherwise). Heading rows with no rate are skipped and a specific duty (an amount per unit) is refused with that reason. Stored as `TARIFF_IMPORTED` events, 800 lines to a document; the newest complete schedule by its own date is used. Landed cost, trade compliance and stock moves look a code up at eight digits, then six, four and the chapter, and say the level used; where the lines under a heading differ the highest is used and the screen says so. Every rate shown carries the tariff's date. Exemption notifications (`TARIFF_EXEMPTION_SET`, admin) apply to a shipment only when it claims them on its Documents tab (`DUTY_EXEMPTION_CLAIMED`), and the landed cost then shows the rate without it beside. The screen shows the duty formula with a worked example. Documents read by rules now keep HS codes at eight digits; codes at six and eight digits on two documents count as the same. A short sample schedule, marked sample, in the sandbox only. Not covered: specific duties, the agriculture cess, anti-dumping and safeguard duties, trade-agreement rates.
@@ -196,6 +716,10 @@ the length of that route. Places off the network fall back to the straight line 
 Mumbai–Pune 143 km, Delhi–Jaipur 277 km, Chennai–Bengaluru 330 km, each within 5% of published road distances. The
 generator's length fixes and the data are by the owner's Claude Code session. Road carbon and the simulator still use
 the straight line × 1.3. Tests `roadstest.ts`, `trips.spec.ts`.
+
+## Spot loads offered to a carrier pool (#189)
+
+Analytics → Tenders → Spot loads: one uncovered load leg is offered to a pool of carriers at once, with a closing time and an optional ceiling, instead of tendered one carrier at a time. Bids are recorded from the carrier's reply (practice bids in the sandbox say they are simulated) and ranked on cost, the carrier's on-time record and the leg's estimated emissions. A carrier blocked for a lapsed document is kept out of the pool and cannot bid or be awarded. Counter-offers are drafts within admin limits for a person to send. The admin's award limit starts at zero: an award at or under it (and the offer's ceiling) is within limits, otherwise an admin awards. Awarding covers the leg through the usual tender at the bid rate. Carriers bidding for themselves from the portal or a link, and the worker awarding alone within the limit, are not built yet.
 
 ## Accounting export: Tally vouchers, a journal file and a bank upload file (#386) (2026-12-19, artifact)
 
@@ -1935,7 +2459,3 @@ Published artifact version at export: `1797325706-a4bc`.
 - Slice 5: Evolution engine – self-written modules, sandbox, frozen harness, rollback; simulated training worlds
 - Slices 0–4: event-sourced kernel and control tower, intake (documents, email, spreadsheets), orders and
   tendering, freight audit and pay, analytics and client report packs
-
-## Sites import: coordinates outside the site's country (#481) (2026-12-20, Muse)
-
-The sites sheet now checks the point against a rough bounding box for the country given (`COUNTRY_BOX` in `kernel/refsheets.ts`, generous on purpose) and names the row when it falls outside, saying "are latitude and longitude swapped?" when the swapped point is inside. A country with no box on record is not checked. Tests in `refimporttest.ts`.

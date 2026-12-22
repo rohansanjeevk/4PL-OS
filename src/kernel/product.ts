@@ -18,6 +18,7 @@ import { PACKAGING } from './loading';
 import { hash } from './ids';
 import type { RowError, SheetMapping } from './sheets';
 import { missingFields, normHeader, sheetNum, toRecords } from './sheets';
+import type { FamilyId } from './eventfamily';
 
 export const PACK_KINDS: Pack['kind'][] = ['carton', 'pallet', 'drum pallet', 'rack', 'crate'];
 
@@ -48,6 +49,14 @@ export type ProductEvent =
   | { type: 'PRODUCT_SET'; product: Product; removed?: boolean; via?: string }
   | { type: 'PRODUCTS_IMPORTED'; products: Product[]; via: string }
   | { type: 'PRODUCT_CATEGORY_SET'; category: Category; removed?: boolean };
+
+/** Security-pack family of each ProductEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const PRODUCT_EVENT_FAMILY: Record<ProductEvent['type'], FamilyId> = {
+  PRODUCT_SET: 'reference',
+  PRODUCTS_IMPORTED: 'reference',
+  PRODUCT_CATEGORY_SET: 'reference',
+};
 
 /** Starting guesses by type of goods: assumptions, not measurements. An admin changes them under Master data → Items. */
 export const STARTER_CATEGORIES: Category[] = [

@@ -15,6 +15,7 @@ import { inviteErrors, readTeamPeople } from '../team';
 import { tenderLinkUrl, type TenderLinkRow } from '../tenderlink';
 import { sensorIngestUrl, type LinkedDevice, type SensorKey } from '../sensorlinks';
 import { rateLinkUrl, type RateLinkRow } from '../raterequest';
+import { supplierLinkUrl, type SupplierLinkRow } from '../inbound';
 import type { HookAttempt, HookKind, WebhookRow } from '../webhooks';
 import { trackingLinkUrl, type LinkBands, type TrackingLinkRow } from '../tracklink';
 import type { PoolStatus, PooledBenchmark } from '../pool';
@@ -117,6 +118,21 @@ export async function createTrackingLink(sb: SupabaseClient, teamId: string, shi
   if (error) throw new Error(error.message);
   if (typeof data !== 'string' || !data) throw new Error('No link came back.');
   return data;
+}
+/** The portal assistant (#417): a question answered on the server from the client's own copy, or passed to the account
+ *  manager. Sent with the client user's own sign-in; the server builds the facts. */
+export async function portalAskRequest(sb: SupabaseClient, teamId: string, clientId: string, question: string, op: 'ask' | 'note' = 'ask', url = '/api/portal-ask'): Promise<Record<string, unknown>> {
+  const token = (await sb.auth.getSession()).data.session?.access_token;
+  if (!token) throw new Error('Your sign-in has expired. Sign in again.');
+  let r: Response;
+  try {
+    r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ op, teamId, clientId, question }) });
+  } catch {
+    throw new Error('The assistant could not be reached. Check your connection.');
+  }
+  const body = (await r.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!r.ok) throw new Error(typeof body.message === 'string' ? body.message : r.status === 404 ? 'The assistant is not set up on this server yet.' : `The assistant answered ${r.status}.`);
+  return body;
 }
 /** A client portal user's item custody download (#427), through the custody function with their own sign-in: the
  *  lines that have a record when `line` is left out, otherwise the client-safe record and its digest. */
@@ -331,6 +347,12 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
   return {
     mode: 'shared',
     ...extra,
+    async marketGate(tax, company) {
+      const { data, error } = await sb.rpc('market_gate', { team, tax, company });
+      if (error) throw new Error(error.message);
+      const r = (data ?? {}) as { open?: boolean; reason?: string };
+      return r.open === false ? { open: false, reason: 'managed' } : { open: true };
+    },
     // the team's members, for @mentions in notes (#379): every member may read their team's memberships rows. Emails
     // are not readable from the browser, so a member with no display name is told apart by role and a piece of their id.
     async members() {
@@ -403,6 +425,35 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
         );
       },
       url: (token) => tenderLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token),
+    },
+    supplierLinks: {
+      async create(poId, days) {
+        const { data, error } = await sb.rpc('create_supplier_link', { team, po: poId, days: days ?? 14 });
+        if (error) throw new Error(error.message);
+        if (typeof data !== 'string' || !data) throw new Error('No link came back.');
+        return data;
+      },
+      async revoke(poId) {
+        const { error } = await sb.rpc('revoke_supplier_link', { team, po: poId });
+        if (error) throw new Error(error.message);
+      },
+      async list(poId) {
+        let q = sb.from('supplier_links').select('po_id, created_at, expires_at, revoked_at, answers, last_answer_at').eq('team_id', team);
+        if (poId) q = q.eq('po_id', poId);
+        const { data, error } = await q.order('created_at', { ascending: false });
+        if (error) throw new Error(error.message);
+        return (data ?? []).map(
+          (r): SupplierLinkRow => ({
+            poId: r.po_id as string,
+            createdAt: Date.parse(r.created_at as string),
+            expiresAt: Date.parse(r.expires_at as string),
+            ...(r.revoked_at ? { revokedAt: Date.parse(r.revoked_at as string) } : {}),
+            answers: Number(r.answers ?? 0),
+            ...(r.last_answer_at ? { lastAnswerAt: Date.parse(r.last_answer_at as string) } : {}),
+          }),
+        );
+      },
+      url: (token) => supplierLinkUrl(location.origin + location.pathname.replace(/[^/]*$/, ''), token),
     },
     sensors: {
       async listKeys() {
@@ -624,17 +675,23 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
       async myPrefs() {
         const { data: u } = await sb.auth.getUser();
         if (!u.user) return null;
-        const { data, error } = await sb.from('notify_prefs').select('plans, quiet_from, quiet_to, tz').eq('team_id', team).eq('user_id', u.user.id).maybeSingle();
+        // select * so this still reads before the radar column's migration is applied; absent means on
+        const { data, error } = await sb.from('notify_prefs').select('*').eq('team_id', team).eq('user_id', u.user.id).maybeSingle();
         if (error) throw new Error(error.message);
         if (!data) return null;
-        return { plans: data.plans, quietFrom: data.quiet_from, quietTo: data.quiet_to, tz: data.tz };
+        return { plans: data.plans, radar: data.radar ?? true, quietFrom: data.quiet_from, quietTo: data.quiet_to, tz: data.tz };
       },
       async savePrefs(p) {
         const { data: u } = await sb.auth.getUser();
         if (!u.user) throw new Error('Sign in to change your alerts.');
-        const row = { team_id: team, user_id: u.user.id, plans: p.plans, quiet_from: p.quietFrom, quiet_to: p.quietTo, tz: p.tz, updated_at: new Date().toISOString() };
+        const row = { team_id: team, user_id: u.user.id, plans: p.plans, radar: p.radar, quiet_from: p.quietFrom, quiet_to: p.quietTo, tz: p.tz, updated_at: new Date().toISOString() };
         const { error } = await sb.from('notify_prefs').upsert(row, { onConflict: 'team_id,user_id' });
-        if (error) throw new Error(error.message);
+        if (error && /radar/.test(error.message)) {
+          // the radar column's migration is not applied yet: save the rest rather than refuse the change
+          const { radar: _radar, ...rest } = row;
+          const retry = await sb.from('notify_prefs').upsert(rest, { onConflict: 'team_id,user_id' });
+          if (retry.error) throw new Error(retry.error.message);
+        } else if (error) throw new Error(error.message);
       },
       async myAlerts(limit) {
         const { data: u } = await sb.auth.getUser();

@@ -61,8 +61,8 @@ function securityHeaders(): Plugin {
 export default defineConfig({
   plugins: [react(), backendConfig(), securityHeaders()],
   // act.html: the page behind alert links (issue #104), pod.html: proof of delivery from the driver's phone (#135),
-  // tender.html: a carrier answers a tender (#381); rates.html: a transporter quotes a weekly rate request (#406); track.html: a consignee follows one shipment (#382); all get the same backend settings as index.html
-  build: { rollupOptions: { input: { main: path.resolve(import.meta.dirname, "index.html"), act: path.resolve(import.meta.dirname, "act.html"), pod: path.resolve(import.meta.dirname, "pod.html"), tender: path.resolve(import.meta.dirname, "tender.html"), rates: path.resolve(import.meta.dirname, "rates.html"), track: path.resolve(import.meta.dirname, "track.html") } } },
+  // tender.html: a carrier answers a tender (#381); rates.html: a transporter quotes a weekly rate request (#406); supplier.html: a supplier updates its purchase order lines (#497); track.html: a consignee follows one shipment (#382); all get the same backend settings as index.html
+  build: { rollupOptions: { input: { main: path.resolve(import.meta.dirname, "index.html"), act: path.resolve(import.meta.dirname, "act.html"), pod: path.resolve(import.meta.dirname, "pod.html"), tender: path.resolve(import.meta.dirname, "tender.html"), rates: path.resolve(import.meta.dirname, "rates.html"), supplier: path.resolve(import.meta.dirname, "supplier.html"), track: path.resolve(import.meta.dirname, "track.html"), consent: path.resolve(import.meta.dirname, "oauth-consent.html") } } },
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),

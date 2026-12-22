@@ -10,12 +10,20 @@ import type { ShipmentState } from './types';
 import { CLIENT } from './ref';
 import { shipSla } from './sla';
 import { monthOf } from './monthend';
+import type { FamilyId } from './eventfamily';
 
 const H = 3600_000;
 
 /** Default on-time targets by client tier, until a target is set for the client: an assumption, stated on screen. */
 export const DEFAULT_TARGET: Record<string, number> = { standard: 0.9, premium: 0.95 };
 export type TargetEvent = { type: 'CLIENT_TARGET_SET'; clientId: string; onTime: number | null };
+
+/** Security-pack family of each TargetEvent event (#487): a new type above does not type-check until it is mapped
+ *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
+export const TARGET_EVENT_FAMILY: Record<TargetEvent['type'], FamilyId> = {
+  CLIENT_TARGET_SET: 'terms',
+};
+
 export interface Target {
   value: number;
   source: 'set' | 'default';

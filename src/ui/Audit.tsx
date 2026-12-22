@@ -1,3 +1,4 @@
+import { csvCell } from '@/kernel/feed';
 import { describe, example, parseSchedule, type Schedule } from '@/kernel/freetime';
 import { PayablesView } from './Payables';
 import { ExportXlsx } from './xlsx';
@@ -18,6 +19,7 @@ import { Loading, ProspectAudit, Recoveries } from './screens';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, ModeIcon, Stat } from './bits';
+import { MoreTabs, usePathTabs } from './paths';
 import { CHARGE_LABEL, chargeFromText, conv, marketCards, money, simInvoices, type CardState, type ChargeCode, type Invoice, type InvoiceLine, type InvoiceState, type LineStatus, type RateCard } from '@/kernel/audit';
 import { FX_SAMPLE, fxRate, type Ccy } from '@/kernel/orders';
 import { CLIENT, LOC, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
@@ -67,14 +69,17 @@ export function Audit() {
     ['comply', 'Compliance'],
     ['prospect', 'Prospect audit'],
   ];
+  // the path in view keeps its tabs in front and the rest behind "More" (#729)
+  const split = usePathTabs('audit', tabs.map(([t]) => t), tab, setTab);
   return (
     <div className="flex h-full flex-col">
       <div className="flex flex-wrap items-center gap-1 border-b border-line bg-panel px-3 py-2">
-        {tabs.map(([t, l]) => (
+        {tabs.filter(([t]) => split.front.includes(t)).map(([t, l]) => (
           <button key={t} onClick={() => setTab(t)} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', tab === t ? 'bg-ink text-bg' : 'hover:bg-hover')}>
             {l}
           </button>
         ))}
+        <MoreTabs more={split.more} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} />
         <span className="ml-auto hidden text-[12px] text-muted md:block">Every invoice line is checked against the contract (tender or rate card) and against our own milestone events.</span>
       </div>
       <div className="min-h-0 flex-1">
@@ -242,7 +247,8 @@ function Invoices() {
               const batch = await k.exportInvoices(approvedNotExported.map((i) => i.id));
               const rows = [['Batch', 'Carrier', 'Invoice', 'Date', 'Currency', 'Billed', 'Approved', 'INR', 'Shipments'].join(',')];
               for (const i of approvedNotExported)
-                rows.push([batch, `"${PARTY[i.partyId]?.name}"`, i.number, new Date(i.date).toISOString().slice(0, 10), i.ccy, i.total.toFixed(2), (i.approvedAmount ?? i.total).toFixed(2), conv(i.approvedAmount ?? i.total, i.ccy, 'INR').toFixed(0), `"${[...new Set(i.matches.map((m) => k.shipments.get(m.shipmentId ?? '')?.plan.ref).filter(Boolean))].join(' ')}"`].join(','));
+                // carrier names and invoice numbers come from carriers' documents: quoted, and never run as a formula (#487)
+                rows.push([batch, PARTY[i.partyId]?.name ?? '', i.number, new Date(i.date).toISOString().slice(0, 10), i.ccy, i.total.toFixed(2), (i.approvedAmount ?? i.total).toFixed(2), conv(i.approvedAmount ?? i.total, i.ccy, 'INR').toFixed(0), [...new Set(i.matches.map((m) => k.shipments.get(m.shipmentId ?? '')?.plan.ref).filter(Boolean))].join(' ')].map((v) => csvCell(v)).join(','));
               setExported(rows.join('\n'));
             }}
           >

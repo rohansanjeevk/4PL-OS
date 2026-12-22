@@ -24,12 +24,19 @@ import type { CarrierClient } from '../carriers/carriers';
 import { trackShipments } from '../carriers/track';
 import { processDrop, type EdiStore } from '../edi/drop';
 import { writeBookings, type OutboxStore } from '../edi/booking';
-import { flushWaiting, notifyPlan, type NotifyStore, type Sender } from '../notify/notify';
-import { postPlan, type ChannelStore, type Poster } from '../notify/channels';
+import { flushWaiting, notifyPlan, notifyRadar, type NotifyStore, type RadarWarning, type Sender } from '../notify/notify';
+import { postPlan, postRadar, type ChannelStore, type Poster } from '../notify/channels';
 import { queueTeam, sendDue, type HookPoster, type HookStore, type Webhook } from '../hooks/hooks';
 import { isBuiltin, LOC, LOCATIONS, PARTIES, PARTY } from '../../src/kernel/ref';
 import { projectNews, watchFor, type NewsScan, type Watch } from '../../src/kernel/worldnews';
 import { SANDBOX, scanGdelt, type GdeltOptions } from '../gdelt/scan';
+import { weatherPass, type TeamWeather, type WeatherOptions } from '../weather/pass';
+import { feedPoints, fromFeed, projectFeed } from '../../src/kernel/openmeteo';
+import { projectWeather } from '../../src/kernel/weather';
+import { triageNews, type TriageOptions, type TriageStore } from '../gdelt/triage';
+import { checkedSummary, projectTriage, triageByRules, triagePrompt, untriaged } from '../../src/kernel/triage';
+import { casesFrom } from '../../src/kernel/precedent';
+import { projectNotices } from '../../src/kernel/client';
 
 export type Ask = (prompt: string, signal?: AbortSignal) => Promise<unknown>;
 
@@ -39,6 +46,27 @@ export interface WorkerStore {
   /** insert, ignoring an id that is already there (event ids are deterministic) */
   insertEvents(teamId: string, events: KernelEvent[]): Promise<void>;
   recordRun(row: RunRow): Promise<void>;
+  /** delete the sandbox's GDELT signal and attention documents recorded before `cutoff`, except the ids in `keep`;
+   *  returns how many went. Optional: a store without it prunes nothing */
+  pruneNews?(cutoff: number, keep: (storyIds: string[]) => string[]): Promise<number>;
+  /** for sorting the news with a free model (#736); optional, a store without them sorts nothing */
+  newsIds?: TriageStore['newsIds'];
+  signalDocs?: TriageStore['signalDocs'];
+}
+
+/** How long the sandbox keeps GDELT matches (real news written into the sample network, #532). They are a feed, not
+ *  a record anyone decided on, and at up to 40 signals a team a scan they were the fastest-growing documents. */
+export const NEWS_KEEP_DAYS = 14;
+
+/** The signal documents a reviewed story still needs: a story's id is `story:<kind>:<key>` of its first signal, and
+ *  that signal's event id is fixed by its kind and key, so a confirmed or dismissed story keeps its evidence. */
+export function newsKept(storyIds: string[]): string[] {
+  const out = new Set<string>();
+  for (const id of storyIds) {
+    const m = /^story:([^:]+):(.+)$/.exec(id);
+    if (m) out.add(evtId('gdelt', m[1], m[2]));
+  }
+  return [...out].sort();
 }
 
 export interface RunRow {
@@ -51,6 +79,8 @@ export interface RunRow {
   incidents: number;
   raised: number;
   plans: number;
+  /** exceptions given a first triage note in this run (#414); a later run adds none once the backlog is noted */
+  triaged?: number;
   ai: 'none' | 'claude' | 'rules';
   ms: number;
   /** milestones recorded with no person in the loop (carrier APIs and EDI files), the carrier API calls made,
@@ -62,7 +92,7 @@ export interface RunRow {
   edi_files?: number;
   /** booking messages (IFTMIN) written to the team's EDI outbox in this run; never sent */
   booking_messages?: number;
-  /** people told about the plans drafted in this run (recorded as held while there is no email provider) */
+  /** people told about the plans drafted and warnings raised in this run (recorded as held while there is no email provider) */
   notified?: number;
   /** messages posted to the team's Slack or Teams channels */
   channel_posts?: number;
@@ -95,10 +125,19 @@ export interface WorkerOptions {
   /** world news from GDELT (server/gdelt, #440): one BigQuery scan per run for every team; a null client (no key)
    *  means no scan, and the reason is kept for the run's reply */
   gdelt?: GdeltOptions;
+  /** weather forecasts from Open-Meteo (server/weather, #425): one fetch every 3 hours for every team; none means none */
+  weather?: WeatherOptions;
+  /** set by runAll: receives each team's forecast points, switches and feed warnings */
+  onWeather?: (teamId: string, w: TeamWeather) => void;
+  /** sorting the GDELT matches with a free model (server/gdelt/triage.ts, #736); off without it */
+  newsTriage?: TriageOptions;
   /** set by runAll: receives each team's watch list and the scans already in its log */
   onWatch?: (teamId: string, watch: Watch, scans: NewsScan[], sandbox: Watch) => void;
 }
 
+/** most exceptions triaged in one run, and most of those worded by Claude */
+export const MAX_TRIAGE = 12;
+export const MAX_TRIAGE_AI = 4;
 const PLAN_EVERY = 3 * D; // as the ops room in the browser: one plan per incident in three days
 const MAX_RAISED = 40;
 
@@ -128,6 +167,7 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
   try {
     const [docs, archive] = await Promise.all([store.docs(teamId, 'events'), store.docs(teamId, 'archive')]);
     const drafted: Plan[] = [];
+    const warnings: RadarWarning[] = [];
     let hooks: Webhook[] = [];
     if (opts.hooks) {
       try {
@@ -157,6 +197,13 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
           // the sandbox's network: the built-in sample places and carriers the simulator runs on (#532)
           const sandbox = watchFor({ locations: LOCATIONS.filter((l) => isBuiltin.location(l.id)), parties: PARTIES.filter((p) => isBuiltin.party(p.id)), lanes: [], legs: [], loc: (id) => LOC[id], party: (id) => PARTY[id] });
           opts.onWatch(teamId, watch, projectNews(events).scans, sandbox);
+        }
+
+        // 0b. where this team needs weather forecasts, and its switches; the fetch runs once for all teams in runAll
+        if (opts.onWeather) {
+          const ref = projectReference(events);
+          const legs = [...shipments.values()].filter((s) => s.status !== 'Delivered').flatMap((s) => s.legs.map((l) => ({ from: l.from, to: l.to, mode: l.mode })));
+          opts.onWeather(teamId, { settings: projectFeed(events), points: feedPoints({ places: ref.locations, legs }), existing: [...projectWeather(events).values()].filter(fromFeed) });
         }
 
         // 1. carrier tracking: real milestones first, so the radar sees them
@@ -211,6 +258,8 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
             }),
           );
           row.raised = fresh.length;
+          for (const h of fresh)
+            warnings.push({ exceptionId: `exc:${h.shipmentId}:RADAR:${h.hit.legSeq}`, shipmentRef: shipments.get(h.shipmentId)?.plan.ref ?? h.shipmentId, title: h.hit.title, detail: h.hit.detail });
         }
 
         // 2b. arrival changes and lateness for clients' webhooks, queued; sent below once the team is released
@@ -221,6 +270,10 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
             row.detail = `${row.detail ? `${row.detail} ` : ''}Webhooks: ${scrub(e)}`.slice(0, 500);
           }
         }
+
+        // 2c. a first look at each new exception (#414): the cause, the next step and a drafted client notice, by
+        //     rules, worded by Claude within the team's budget; nothing is approved and nothing goes to a client
+        row.triaged = await triage(store, teamId, ask, { events, shipments, archived, hits, incidents: radar.incidents, now, t0, budgetMs: opts.budgetMs ?? 90_000, askTimeoutMs: opts.askTimeoutMs });
 
         // 3. a plan for each incident that needs one, most severe first
         const plans = projectPlans(events);
@@ -269,11 +322,13 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
         row.detail = `${row.detail ? `${row.detail} ` : ''}Webhooks: ${scrub(e)}`.slice(0, 500);
       }
     }
-    // alerts go out once the team's settings are released; a failure to notify does not fail the run
-    if (opts.notify && drafted.length) {
+    // alerts go out once the team's settings are released; a failure to notify does not fail the run.
+    // Radar warnings are told even when no plan was drafted for them (#104).
+    if (opts.notify && (drafted.length || warnings.length)) {
       try {
         row.notified = 0;
         for (const plan of drafted) row.notified += await notifyPlan(opts.notify.store, teamId, plan, { now, appUrl: opts.notify.appUrl, sender: opts.notify.sender });
+        row.notified += await notifyRadar(opts.notify.store, teamId, warnings, { now, appUrl: opts.notify.appUrl, sender: opts.notify.sender });
       } catch (e) {
         row.detail = `${row.detail ? `${row.detail} ` : ''}Alerts: ${scrub(e)}`.slice(0, 500);
       }
@@ -282,6 +337,7 @@ export async function runTeam(store: WorkerStore, teamId: string, ask: Ask | nul
         try {
           row.channel_posts = 0;
           for (const plan of drafted) row.channel_posts += await postPlan(ch.store, ch.post, teamId, plan, opts.notify.appUrl);
+          row.channel_posts += await postRadar(ch.store, ch.post, teamId, warnings, opts.notify.appUrl);
         } catch (e) {
           row.detail = `${row.detail ? `${row.detail} ` : ''}Channels: ${scrub(e)}`.slice(0, 500);
         }
@@ -333,13 +389,30 @@ export async function runAll(store: WorkerStore, askFor: (teamId: string) => Ask
           for (const x of s) scans.set(x.to, x); // the same scan is in every team's log; any one copy will do
         }
       : undefined;
+    const weather = new Map<string, TeamWeather>();
+    const onWeather = opts.weather ? (team: string, w: TeamWeather) => weather.set(team, w) : undefined;
     for (const team of await store.teams()) {
       const left = (opts.budgetMs ?? 90_000) - (Date.now() - t0);
-      const row = await runTeam(store, team, askFor(team), { ...opts, runId, budgetMs: Math.max(0, left), onWatch });
+      const row = await runTeam(store, team, askFor(team), { ...opts, runId, budgetMs: Math.max(0, left), onWatch, onWeather });
       rows.push(row);
       await store.recordRun(row).catch(() => {});
     }
+    if (opts.weather) await forecasts(store, opts.weather, weather, { runId, now: opts.now ?? Date.now(), left: (opts.budgetMs ?? 90_000) - (Date.now() - t0) }, rows);
     if (opts.gdelt) await worldNews(store, opts.gdelt, watches, [...scans.values()], { runId, now: opts.now ?? Date.now(), left: (opts.budgetMs ?? 90_000) - (Date.now() - t0) }, rows);
+    if (store.pruneNews) {
+      const tagged = rows as RunRow[] & { pruned?: string };
+      try {
+        const n = await store.pruneNews((opts.now ?? Date.now()) - NEWS_KEEP_DAYS * D, newsKept);
+        tagged.pruned = `Pruned ${n} GDELT documents older than ${NEWS_KEEP_DAYS} days from the sandbox`;
+      } catch (e) {
+        tagged.pruned = `GDELT prune failed: ${scrub(e)}`.slice(0, 300);
+      }
+    }
+    // last, with what is left of the run: a free model can be slow, and everything above matters more
+    if (opts.newsTriage && store.newsIds && store.signalDocs) {
+      const r = await triageNews(store as WorkerStore & TriageStore, opts.newsTriage, opts.now ?? Date.now(), (opts.budgetMs ?? 90_000) - (Date.now() - t0));
+      (rows as RunRow[] & { newsSorting?: string }).newsSorting = r.note;
+    }
   } catch (e) {
     const row: RunRow = { run_id: runId, team_id: null, started_at: new Date(t0).toISOString(), finished_at: new Date().toISOString(), status: 'error', live_shipments: 0, incidents: 0, raised: 0, plans: 0, ai: 'none', ms: Date.now() - t0, detail: scrub(e) };
     rows.push(row);
@@ -382,4 +455,61 @@ async function worldNews(store: WorkerStore, g: GdeltOptions, watches: Map<strin
   const row: RunRow = { run_id: ctx.runId, team_id: null, started_at: new Date(t0).toISOString(), finished_at: new Date().toISOString(), status: out.status === 'error' ? 'error' : 'ok', live_shipments: 0, incidents: 0, raised: 0, plans: 0, ai: 'none', ms: Date.now() - t0, detail: note.slice(0, 500) };
   rows.push(row);
   await store.recordRun(row).catch(() => {});
+}
+
+/** The run's weather line: what the forecast pass did, for the reply. */
+export const weatherNote = (rows: RunRow[]) => (rows as RunRow[] & { weather?: string }).weather;
+
+async function forecasts(store: WorkerStore, o: WeatherOptions, teams: Map<string, TeamWeather>, ctx: { runId: string; now: number; left: number }, rows: RunRow[]) {
+  const t0 = Date.now();
+  let out;
+  try {
+    out = await weatherPass(store, o, teams, ctx);
+  } catch (e) {
+    (rows as RunRow[] & { weather?: string }).weather = `Weather forecasts: ${scrub(e)}`;
+    return;
+  }
+  (rows as RunRow[] & { weather?: string }).weather = out.note;
+  if (!out.fetched) return;
+  // a fetch is logged as its own row, never as an error: a limit answer is the free plan working as meant
+  const row: RunRow = { run_id: ctx.runId, team_id: null, started_at: new Date(t0).toISOString(), finished_at: new Date().toISOString(), status: 'ok', live_shipments: 0, incidents: 0, raised: 0, plans: 0, ai: 'none', ms: Date.now() - t0, detail: out.note.slice(0, 500) };
+  rows.push(row);
+  await store.recordRun(row).catch(() => {});
+}
+
+/** Triage notes for the exceptions that have none yet (#414), written as TRIAGE_NOTE events on the live workspace. */
+async function triage(
+  store: WorkerStore,
+  teamId: string,
+  ask: Ask | null,
+  c: { events: KernelEvent[]; shipments: Map<string, ShipmentState>; archived: Map<string, ShipmentState>; hits: ReturnType<typeof radarHits>; incidents: Incident[]; now: number; t0: number; budgetMs: number; askTimeoutMs?: number },
+): Promise<number> {
+  const all = deriveExceptions(c.shipments, c.events, c.now, Infinity, c.hits);
+  const todo = untriaged(all, projectTriage(c.events)).slice(0, MAX_TRIAGE);
+  if (!todo.length) return 0;
+  const ships = new Map([...c.archived, ...c.shipments]);
+  const cases = casesFrom(all, ships);
+  const notices = projectNotices(c.events);
+  const out: KernelEvent[] = [];
+  let worded = 0;
+  for (const x of todo) {
+    const s = c.shipments.get(x.shipmentId);
+    if (!s) continue;
+    let note = triageByRules(x, s, { incidents: c.incidents, cases, notices, ships: ships.values(), now: c.now });
+    // Claude rewords the summary from the same facts, within the first third of the run's time: each call is
+    // capped to what is left of that slice, so slow rewording cannot starve plan drafting
+    const sliceLeft = c.budgetMs / 3 - (Date.now() - c.t0);
+    if (ask && worded < MAX_TRIAGE_AI && sliceLeft > 0) {
+      worded++;
+      try {
+        const text = checkedSummary(await timed(ask, Math.min(c.askTimeoutMs ?? 40_000, 20_000, sliceLeft))(triagePrompt(x, s, note)), x, note);
+        if (text) note = { ...note, summary: text, by: 'claude' };
+      } catch {
+        // out of budget or time: the rule wording stands
+      }
+    }
+    out.push(stamp({ id: evtId('triage', x.id), aggregateId: x.id, shipmentId: x.shipmentId, type: 'TRIAGE_NOTE', exceptionId: x.id, note, occurredAt: c.now, recordedAt: c.now, source: 'system', actor: 'system' } as KernelEvent));
+  }
+  if (out.length) await store.insertEvents(teamId, out);
+  return out.length;
 }

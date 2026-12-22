@@ -5,9 +5,13 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { sources } from '@/kernel/sources';
+import { CREDIT, fromFeed } from '@/kernel/openmeteo';
+import { FeedSettings, WeatherCredit } from './WeatherFeed';
 import { CLIENT, LOC, LOCATIONS } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
-import { headline, practiceWarning, warningErrors, warningId, weatherView, windowText, WEATHER_KINDS, WEATHER_KIND_LABEL, WEATHER_LEVELS, WEATHER_LEVEL_LABEL, type WarningView, type WeatherKind, type WeatherLevel, type WeatherWarning } from '@/kernel/weather';
+import { headline, practiceWarning, warningErrors, warningId, weatherView, windowText, WEATHER_KINDS, WEATHER_KIND_LABEL, WEATHER_LEVELS, WEATHER_LEVEL_LABEL, WEATHER_PORT_H, WEATHER_ROAD_SHARE, type WarningView, type WeatherKind, type WeatherLevel, type WeatherWarning } from '@/kernel/weather';
+import { learnedForEffect } from '@/kernel/learndisruption';
+import { LearnedDelayLine, useDisruptionHistory } from './LearnedDelay';
 import { useUi } from './Shell';
 import { Btn, cx } from './bits';
 import { abs } from './format';
@@ -65,9 +69,8 @@ export function WeatherAhead() {
           )}
         </span>
       </div>
-      <div className="px-4 py-1.5 text-[12px] text-muted">
-        {sources.weather.enabled ? `Also from ${sources.weather.label}${sources.weather.attribution ? ` (${sources.weather.attribution})` : ''}.` : 'No weather feed is connected: warnings are typed in or imported from a sheet, from IMD bulletins, port notices or carriers.'}
-      </div>
+      <div className="px-4 pt-1.5 text-[12px] text-muted">Warnings are typed in or imported from a sheet (IMD bulletins, port notices, carriers), and come from the forecast source below.</div>
+      <FeedSettings />
       {msg && <div className={cx('px-4 pb-1.5 text-[12.5px]', msg.ok ? 'text-ok' : 'text-red')} role="status">{msg.t}</div>}
       {adding && can && <WarningForm onDone={(w, t) => (setMsg({ ok: true, t }), setSel(w.id), setAdding(false))} />}
       {importing && can && (
@@ -94,6 +97,7 @@ export function WeatherAhead() {
                       <div className="mt-0.5 text-[12px] text-muted">
                         {windowText(x.w.from, x.w.to)} · {ahead(x)} · {x.idle ? 'touches none of our lanes or shipments' : `${x.due.length} due through it · ${x.lanes.length} lane${x.lanes.length === 1 ? '' : 's'}`}
                       </div>
+                      {fromFeed(x.w) && <div className="text-[11.5px] text-muted">Forecast, not an official warning · {CREDIT.text}</div>}
                     </div>
                   </div>
                 </button>
@@ -111,6 +115,16 @@ function WarningDetail({ v, can, onTwin }: { v: WarningView; can: boolean; onTwi
   const k = useKernel();
   const ui = useUi();
   const { w } = v;
+  const { history, adopted } = useDisruptionHistory();
+  // the delay behind this warning: learned from past legs beside the fixed assumption, per port and road lane (#464)
+  const learned = useMemo(() => {
+    const ports = v.covered.filter((p) => LOC[p]?.kind === 'port' && WEATHER_PORT_H[w.kind][w.level] > 0);
+    const roadLegs = [...new Set(v.lanes.flatMap((l) => l.legs.filter((g) => g.how === 'road').map((g) => g.key)))];
+    return [
+      ...ports.flatMap((loc) => learnedForEffect(history, adopted, { kind: 'port', loc, start: w.from, end: w.to, hours: WEATHER_PORT_H[w.kind][w.level] }, 'WEATHER')),
+      ...(roadLegs.length && WEATHER_ROAD_SHARE[w.kind][w.level] ? learnedForEffect(history, adopted, { kind: 'roadlegs', legs: roadLegs, start: w.from, end: w.to, factor: WEATHER_ROAD_SHARE[w.kind][w.level] }, 'WEATHER') : []),
+    ];
+  }, [history, adopted, v, w]);
   return (
     <div className="space-y-3 p-4">
       <div>
@@ -122,6 +136,11 @@ function WarningDetail({ v, can, onTwin }: { v: WarningView; can: boolean; onTwi
           Covers {v.covered.map((p) => LOC[p]?.name ?? p).join(', ') || 'no place on record'}
           {w.area ? ` and the area within ${w.area.km} km of ${w.area.lat.toFixed(2)}, ${w.area.lon.toFixed(2)}` : ''}.
         </p>
+        {fromFeed(w) && (
+          <p className="mt-1 text-[12px] text-muted">
+            Derived from a forecast by the scheduled worker, not an official warning. <WeatherCredit />
+          </p>
+        )}
       </div>
       {v.idle ? (
         <p className="text-[12.5px]">It touches none of our lanes and no shipment is due through it, so there is nothing to do.</p>
@@ -161,6 +180,17 @@ function WarningDetail({ v, can, onTwin }: { v: WarningView; can: boolean; onTwi
           <p className="text-[12px] text-muted" title={OTHER_DEFINITIONS.weatherDelay.definition}>
             How much later they would land is not measured. The twin’s stress test (Twin → Stress test) runs this warning as a scenario on its own dates, with the delay it assumes for {WEATHER_KIND_LABEL[w.kind].toLowerCase()} at {w.level} written out.
           </p>
+          {learned.length > 0 && (
+            <div className="space-y-1.5" aria-label="Delay learned from history, or the assumption">
+              <h4 className="text-[12.5px] font-semibold">Delay: learned from history, or the assumption</h4>
+              <p className="text-[12px] text-muted">
+                Weather on a past leg is recorded without a warning’s kind and level, so a learned figure is for weather at that place or lane in that month, beside the assumption for {WEATHER_KIND_LABEL[w.kind].toLowerCase()} at {w.level}. The stress test uses an adopted learned delay and says so; otherwise it uses the assumption.
+              </p>
+              {learned.map((l) => (
+                <LearnedDelayLine key={l.key} l={l} />
+              ))}
+            </div>
+          )}
         </>
       )}
       <div className="flex flex-wrap gap-2">
