@@ -3,6 +3,9 @@
 // counts, lanes and site markers add up.
 import { ok, done } from './_ok';
 import { PING_FRESH_H, alongPath, boundsOf, byAttention, groupSites, journeyLines, linesGeoJSON, liveCounts, liveLanes, liveShip, liveShips, matches, shipsGeoJSON, siteCounts, siteLoad, DUE_H } from '../../src/kernel/livemap';
+import { alertBounds, alertsGeoJSON, areaRing, liveAlerts } from '../../src/kernel/livemap';
+import { distKm, practiceWarning, weatherView, type WarningEntry } from '../../src/kernel/weather';
+import type { Incident } from '../../src/kernel/radar';
 import type { Mode, ShipmentState } from '../../src/kernel/types';
 
 const H = 36e5;
@@ -97,4 +100,22 @@ ok('and what arrives within two days, soonest first: not what has already called
 const slipped = { ...book[1], predictedEta: NOW + 10 * H } as typeof book[1];
 ok('a known delay moves the expected arrival', siteLoad(liveShips([slipped], NOW, none), () => slipped, 'BHW', NOW).due[0].at === NOW + 16 * H);
 ok('a site in use with nothing waiting is kept at zero', siteCounts([], ['BHW', 'NOWHERE']).map((s) => `${s.id}${s.n}`).join() === 'BHW0');
+// ---- disruptions and weather (#848) ----
+const inc = (x: Partial<Incident>) => ({ id: 'inc1', kind: 'port', title: 'Port congestion at Rotterdam', excessH: 30.4, locs: ['NLRTM'], affected: [{ sid: 'b', dueAt: NOW + 9 * H }, { sid: 'a', dueAt: NOW + 2 * H }], ...x }) as unknown as Incident;
+const rain = { ...practiceWarning(NOW), by: 'u', recordedAt: NOW } as unknown as WarningEntry;
+const away = { ...rain, id: 'far', places: [], area: { lat: -60, lon: -120, km: 100 } } as WarningEntry;
+const pune = ship([['PNQ', 'INNSA', 'road', 30, 40]]);
+const { alerts, idle } = liveAlerts([inc({})], weatherView([rain, away], [], [pune], NOW), () => false);
+ok('the radar and the weather are separate entries, the radar first', alerts.map((a) => a.kind).join() === 'radar,weather', alerts.map((a) => a.kind).join());
+ok('one is called measured and the other a warning', /^Measured: 30 h over normal$/.test(alerts[0].detail) && /^Warning: /.test(alerts[1].detail), alerts.map((a) => a.detail).join(' | '));
+ok('shipments heading in are listed soonest first', alerts[0].due.map((d) => d.sid).join() === 'a,b' && alerts[1].due.map((d) => d.sid).join() === pune.id);
+ok('a warning that touches nothing of ours is counted, not drawn', idle === 1 && !alerts.some((a) => a.id === 'far'));
+const carrier = liveAlerts([inc({ kind: 'carrier' })], [], () => false).alerts[0];
+ok('a carrier is not a place: listed, with nothing on the map', carrier.sites.length === 0 && alertsGeoJSON([carrier]).features.length === 0 && alertBounds(carrier) === null);
+ok('a place gone from the catalogue is not ringed (#452)', liveAlerts([inc({ locs: ['NOWHERE'] })], [], () => false).alerts[0].sites.length === 0);
+const area = { lat: 60, lon: 20, km: 300 };
+const ring = areaRing(area);
+ok('an area is a closed ring, every point the stated distance from its centre', ring.length === 65 && ring[0].join() === ring[64].join() && ring.every(([lon, lat]) => Math.abs(distKm(area.lat, area.lon, lat, lon) - 300) < 2), String(distKm(area.lat, area.lon, ring[16][1], ring[16][0])));
+ok('a warning with an area is drawn as the area, one with places as rings', alertsGeoJSON([{ ...alerts[1], area }]).features.map((f) => f.geometry.type).join() === 'Polygon' && alertsGeoJSON([alerts[1]]).features.every((f) => f.geometry.type === 'Point'));
+
 done();

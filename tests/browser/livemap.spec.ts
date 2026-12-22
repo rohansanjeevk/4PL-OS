@@ -95,6 +95,36 @@ test('live map: figures add up, filters, a shipment and a site, no outside reque
   expect(app.errors).toEqual([]);
 });
 
+test('live map: a weather warning is listed apart from the radar, and opens the shipments heading in', async ({ app, page }) => {
+  test.setTimeout(180_000);
+  await loadDemo(app);
+  await page.evaluate(() => (location.hash = 'radar'));
+  await page.getByRole('button', { name: 'Add a practice warning' }).click();
+  await expect(page.locator('section[aria-label="Weather warned ahead"]').getByRole('status')).toContainText('made up');
+  await app.open('network');
+  await expect(page.getByTestId('live-map')).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+  const alerts = page.getByTestId('livemap-alerts');
+  const wx = alerts.getByRole('button', { name: /Heavy rain \(orange\) on Pune district/ });
+  await expect(wx).toContainText('heading in');
+  // the demo book differs each time: now and then nothing is due through it
+  const heading = num(/(\d+) shipments? heading in/.exec(await wx.innerText())?.[1]);
+  await expect(page.getByTestId('livemap-legend')).toContainText('weather warning');
+  await wx.click();
+  const panel = page.getByTestId('livemap-alert');
+  await expect(panel).toContainText('Practice: made up');
+  await expect(panel).toContainText('not measured delay');
+  await expect(panel.getByRole('region', { name: 'Shipments affected' }).getByRole('listitem')).toHaveCount(Math.min(40, heading));
+  // a shipment opened from here goes back here
+  if (heading) {
+    await panel.getByRole('listitem').first().getByRole('button').click();
+    await page.getByTestId('livemap-card').getByRole('button', { name: /Back to/ }).click();
+    await expect(panel).toBeVisible();
+  }
+  await panel.getByRole('button', { name: 'Open on the radar' }).click();
+  await expect(page.locator('section[aria-label="Weather warned ahead"]')).toBeVisible({ timeout: 30_000 });
+  expect(app.errors).toEqual([]);
+});
+
 test('live map: without WebGL the sketch is shown, and says so', async ({ app, page }) => {
   test.setTimeout(120_000);
   await page.addInitScript(() => {
