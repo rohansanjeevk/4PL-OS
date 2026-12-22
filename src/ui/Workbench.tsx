@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { revenueOfFor } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import type { ShipmentState } from '@/kernel/types';
 import { buildRows } from '@/kernel/metrics';
@@ -30,9 +31,9 @@ const cell = (v: unknown) => (v == null ? '' : typeof v === 'number' ? (Number.i
 export function useWorkbenchTables() {
   const k = useKernel();
   const ships = k.shipments as Map<string, ShipmentState>;
-  const revenueOf = useMemo(() => (s: ShipmentState) => k.billRow(s).revenueInr, [k.billRow]);
+  const revenueOf = useMemo(() => revenueOfFor<ShipmentState>(k.teamKind, k.billRow), [k.teamKind, k.billRow]);
   const rows = useMemo(() => buildRows({ from: 0, to: 8.64e15 }, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [ships, k.exceptions, k.contractFor, k.orders, k.loads, revenueOf]);
-  return useMemo(() => buildTables({ ships, rows, exceptions: k.exceptions, invoices: k.invoices, events: k.events }, k.role), [ships, rows, k.exceptions, k.invoices, k.events, k.role]);
+  return useMemo(() => buildTables({ ships, rows, exceptions: k.exceptions, invoices: k.invoices, events: k.events }, k.role, k.teamKind), [ships, rows, k.exceptions, k.invoices, k.events, k.role, k.teamKind]);
 }
 /** A saved query run for the board, as its pinned view. */
 export function QueryPin({ refId, title }: { refId: string; title: string }) {
@@ -51,7 +52,7 @@ export function QueryPin({ refId, title }: { refId: string; title: string }) {
 export function WorkbenchView() {
   const k = useKernel();
   const tables = useWorkbenchTables();
-  const info = useMemo(() => visibleTables(k.role), [k.role]);
+  const info = useMemo(() => visibleTables(k.role, k.teamKind), [k.role, k.teamKind]);
   const saved = useMemo(() => projectQueries(k.events, k.me), [k.events, k.me]);
   const [sql, setSql] = useState(EXAMPLES[0].sql);
   const [res, setRes] = useState<{ r?: Result; err?: string; ms?: number } | null>(null);
@@ -156,6 +157,7 @@ export function WorkbenchView() {
         <h2 className="text-[14px] font-semibold">Workbench</h2>
         {k.workspace === 'sandbox' && <span className="text-[12px] text-amber">Practice data: the shipments are simulated.</span>}
         {k.role === 'viewer' && <span className="text-[12px] text-muted">As a viewer you see no cost, revenue, margin or invoice amounts.</span>}
+        {k.teamKind === 'shipper' && k.role !== 'viewer' && <span className="text-[12px] text-muted">A shipper team has no revenue or margin columns.</span>}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2" aria-label="Engine">
         <span className="text-muted">Engine</span>

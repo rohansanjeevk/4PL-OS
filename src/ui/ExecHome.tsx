@@ -3,6 +3,7 @@
 // Every figure is read through kernel/exechome.ts from kernel/metrics.ts and the Processes hub's counts.
 import { useMemo } from 'react';
 import { useKernel } from '@/kernel/kernel';
+import { revenueOfFor } from '@/kernel/teamkind';
 import type { ShipmentState } from '@/kernel/types';
 import { buildRows, previous, DAY } from '@/kernel/metrics';
 import { PROCESSES } from '@/kernel/processes';
@@ -46,7 +47,7 @@ export default function ExecHome() {
   };
 
   // headline shipment measures: the same rows every analytics view builds, this window and the one before
-  const revenueOf = useMemo(() => (s: ShipmentState) => k.billRow(s).revenueInr, [k.billRow]);
+  const revenueOf = useMemo(() => revenueOfFor<ShipmentState>(k.teamKind, k.billRow), [k.teamKind, k.billRow]);
   const recoveredOf = useMemo(() => (s: ShipmentState) => k.billRow(s).recoveredInr ?? 0, [k.billRow]);
   const headline = useMemo(() => {
     const ships = k.archived.size ? [...k.archived.values(), ...k.shipments.values()] : [...k.shipments.values()];
