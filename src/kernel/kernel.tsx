@@ -1,6 +1,6 @@
 import { scheduleErrors } from './freetime';
 import { PRACTICE_KIND_KEY, effectiveKind, type TeamKind } from './teamkind';
-import { practiceShipperPlanning } from './practiceshipper';
+import { practiceScope, practiceShipperPlanning } from './practiceshipper';
 import { validClaimAmount } from './claimamount';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { DisruptionKind, ExceptionState, KernelEvent, ResolutionCode, ShipmentState, StoredDoc, Telemetry } from './types';
@@ -667,7 +667,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
 
   // one store, two books: a screen only sees the events of the workspace it is in
   const allEvents = useMemo(() => flatten(docs), [docs]);
-  const events = useMemo(() => allEvents.filter((e) => inWorkspace(e, workspace)), [allEvents, workspace]);
+  // practising as a shipper, the sandbox shows only the practice company's records: a view, nothing is deleted (#494)
+  const events = useMemo(() => practiceScope(allEvents.filter((e) => inWorkspace(e, workspace)), { canSimulate: workspace === 'sandbox', kind: practiceKind }), [allEvents, workspace, practiceKind]);
   // one fingerprint per event type (#675 slice 3): projections below key on the types they read
   const versions = useMemo(() => eventVersions(events), [events]);
   const vk = (types: readonly string[], ...deps: unknown[]) => typesKey(versions, types) + '|' + identityKey(...deps);
@@ -713,13 +714,14 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       if (Array.isArray(a?.events)) evs.push(...a.events.filter((e) => inWorkspace(e, workspace)));
     }
     evs.sort((x, y) => x.recordedAt - y.recordedAt);
+    const scoped = practiceScope(evs, { canSimulate: workspace === 'sandbox', kind: practiceKind }); // as for the log above (#494)
     // the projector reuses unchanged (delivered) states, and stableMap keeps the map's identity when
     // nothing in it changed, so archive readers do not re-run on an unrelated archive write (#675)
-    const m = stableMap(archivedPrev.current, archivedProjector.current(evs, coarseSlot * 300_000).ships);
+    const m = stableMap(archivedPrev.current, archivedProjector.current(scoped, coarseSlot * 300_000).ships);
     archivedPrev.current = m;
     return m;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [archiveDocs, workspace, customRef, coarseSlot]);
+  }, [archiveDocs, workspace, practiceKind, customRef, coarseSlot]);
   const projector = useRef(makeProjector());
   const perfRef = useRef<KernelApi['perf']>({ projectMs: 0, shipments: 0, events: 0, reused: 0 });
   const basePrev = useRef<Map<string, ShipmentState> | null>(null);

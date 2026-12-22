@@ -38,6 +38,11 @@ ok('the period adds up: revenue ₹25,000, cost ₹17,000, margin ₹8,000', nea
 ok('no supply plan: no inbound rows', mp.rows.every((r) => r.family === 'outbound'));
 ok('every client priced', mp.unpriced.length === 0 && mp.unowned.length === 0);
 
+const targeted = planMoney({ plan, rates, clientOf, scenario: { id: 't', label: 'Kestrel +10%', volumePct: 10, clientId: 'KES', source: 'estimated demand' } });
+const targetRow = (c: string) => targeted.rows.find(r => r.clientId === c && r.family === 'outbound')!;
+ok('client volume scenario changes only its own outbound range', near(targetRow('KES').units.mid, 110) && near(targetRow('KES').units.lo, 88) && near(targetRow('NWA').units.mid, 200));
+ok('client volume scenario prices the affected client only', near(targeted.total.revenue.mid, 26000) && near(targeted.total.margin.mid, 8300));
+
 // ---------- an unpriced client ----------
 const vel = planMoney({ plan: { ...plan, lines: [...plan.lines, line('VEL-BRK-01', 'S1', '2027-01', 50, 40, 60)] }, rates, clientOf });
 const v = vel.rows.find((r) => r.clientId === 'VEL')!;
@@ -66,6 +71,10 @@ ok('holding 50 units at ₹1,000 and 24% a year for a month: ₹1,000', near(ful
 ok('working capital is the stock’s value, beside the costs', near(full.workingCapitalInr, 50000));
 ok('margin = rows − option − holding', near(full.total.margin.mid, full.rows.reduce((a, r) => a + (r.margin?.mid ?? 0), 0) - 2250 - 1000));
 ok('simulated carries from the supply plan', full.simulated);
+const targetedSupply = planMoney({ plan, supply: sp, rates, clientOf, scenario: { id: 'target', label: 'Kestrel +10%', volumePct: 10, clientId: 'KES', source: 'assumed' } });
+const targetSupplyRow = (c: string, family: string) => targetedSupply.rows.find(r => r.clientId === c && r.family === family)!;
+ok('client scenario keeps other client outbound and inbound volumes unchanged when supply follows demand mix', near(targetSupplyRow('NWA', 'outbound').units.mid, 190) && near(targetSupplyRow('NWA', 'inbound').units.mid, 200));
+ok('client scenario scales its own option and shared unmet using the demand mix', near(targetedSupply.options[0].cost.mid, 2475) && near(targetedSupply.total.unmetUnits, 15.5));
 const unvalued = planMoney({ plan, rates, clientOf, targetStock: () => 10, stockValue: () => ({ unitValueInr: null, holdingRatePct: 20 }) });
 ok('no unit value: holding not counted and the units said', unvalued.total.holding === 0 && unvalued.stockUnvalued === 20);
 

@@ -1,6 +1,6 @@
-# Security scans (#487). None of these jobs is a required check yet: a finding shows as a red check on the pull
-# request without blocking the merge. Once they have stayed green for a while, the owner can add them to the
-# branch protection rule. Never add workflow-level paths or paths-ignore here (same reason as ci.yml).
+# Security scans (#487). Secret scan, Dependency audit and CodeQL are required checks on main; the other jobs show
+# as a red check without blocking the merge. Rename a required job only together with the branch protection rule,
+# which the owner changes. Never add workflow-level paths or paths-ignore here (same reason as ci.yml).
 #   Secrets       gitleaks over the commits of the pull request (the whole history on the weekly run)
 #   Dependencies  pnpm audit of every installed package, high and critical advisories fail
 #   Build         no secret in the standalone build (scripts/check-build-secrets.mjs), and the security headers file

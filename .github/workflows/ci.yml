@@ -8,9 +8,11 @@ on:
   push:
     branches: [main]
 
+# A newer push to a pull request replaces the older run. On main the running one always finishes and only the
+# newest waits, so a red main is seen and can be traced to a few merges (#858).
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -63,11 +65,16 @@ jobs:
           path: artifact/
           retention-days: 14
 
-  browser:
-    name: Browser tests
+  # The browser tests, split into four parallel parts (#858). Not required checks by themselves: the job below is.
+  browser-shard:
+    name: Browser shard ${{ matrix.shard }}
     needs: artifact
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -76,15 +83,31 @@ jobs:
           name: artifact
           path: artifact
       - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:browser
+      - run: pnpm test:browser --shard=${{ matrix.shard }}/4
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             playwright-report
             test-results
           retention-days: 14
+
+  # The required check. It must always run: GitHub counts a skipped required check as passed, so without
+  # always() a failed shard or artifact build would let a pull request merge.
+  browser:
+    name: Browser tests
+    needs: browser-shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every shard passed
+        env:
+          RESULT: ${{ needs.browser-shard.result }}
+        run: |
+          echo "Browser shards: $RESULT"
+          [ "$RESULT" = success ]
 
   backend:
     name: Backend

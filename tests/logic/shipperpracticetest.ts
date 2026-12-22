@@ -5,7 +5,10 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { ok, done } from './_ok';
 import { makePlan } from '../../src/kernel/sim';
 import { CLIENT, CLIENTS, PARTY, applyReference, isBuiltin } from '../../src/kernel/ref';
-import { PRACTICE_CARRIERS, PRACTICE_PLANT_IDS, PRACTICE_PLANTS, PRACTICE_SKUS, practiceShipperNote, practiceShipperPlanning } from '../../src/kernel/practiceshipper';
+import { PRACTICE_CARRIERS, PRACTICE_PLANT_IDS, PRACTICE_PLANTS, PRACTICE_SKUS, practiceScope, practiceShipperNote, practiceShipperPlanning } from '../../src/kernel/practiceshipper';
+import { clientByText, sampleOrders } from '../../src/kernel/orders';
+import { simErpOrders } from '../../src/kernel/connectors';
+import type { KernelEvent } from '../../src/kernel/types';
 import { PACKAGING } from '../../src/kernel/loading';
 import { SHIPPER_HIDDEN, lessonShown, measureShown, revenueOfFor, tracksFor } from '../../src/kernel/teamkind';
 import { buildTables, visibleTables } from '../../src/kernel/sqltables';
@@ -87,5 +90,44 @@ ok('a 4PL keeps every lesson', tracksFor('4pl', TRACKS).flatMap((t) => t.lessons
 ok('a shipper loses the lessons on client billing', !shipperLessons.some((l) => l.id === 'money-tax-markets') && all.some((l) => l.id === 'money-tax-markets'));
 ok('a shipper keeps most lessons', shipperLessons.length > all.length * 0.7, `${shipperLessons.length} of ${all.length}`);
 ok('no shipper lesson step goes to a hidden screen', shipperLessons.every((l) => lessonShown('shipper', l) && l.steps.every((s) => !s.show?.route || s.show.route !== 'clients')));
+
+// ---- part 3: sample orders are the practice shipper's (sandbox only)
+const SAMPLE_CLIENTS = ['KES', 'AUR', 'NWA', 'VEL'];
+const plainOrders = sampleOrders(40, NOW, 777);
+const plantOrders = sampleOrders(40, NOW, 777, planning);
+ok('sample orders without the practice shipper stay with the sample clients', plainOrders.every((o) => SAMPLE_CLIENTS.includes(o.clientId)));
+ok('practising as a shipper, every sample order belongs to a plant', plantOrders.every((o) => PRACTICE_PLANT_IDS.includes(o.clientId)), plantOrders.map((o) => o.clientId).join());
+ok('…with its own items and an HAL reference', plantOrders.every((o) => o.lines.every((l) => l.sku.startsWith('HAL-')) && /^PO-HAL-(PNQ|CHN|MSR)-\d{6}$/.test(o.ref)), plantOrders[0]?.ref);
+ok('…on the same lanes and times as the 4PL orders', plantOrders.every((o, i) => o.id === plainOrders[i].id && o.origin === plainOrders[i].origin && o.destination === plainOrders[i].destination && o.readyAt === plainOrders[i].readyAt));
+ok('sample orders for the practice shipper are deterministic', JSON.stringify(sampleOrders(6, NOW, 5, planning)) === JSON.stringify(sampleOrders(6, NOW, 5, planning)));
+const erp = simErpOrders(NOW, planning).map((r) => r['Sold-to party']).filter((x) => x !== 'Nobody Ltd');
+applyReference(none, 'shipper');
+ok('the simulated ERP sells to the plants, and each name reads back as a plant', erp.length > 0 && erp.every((x) => PRACTICE_PLANT_IDS.includes(clientByText(x) ?? '')), erp.join());
+applyReference(none, true);
+ok('the simulated ERP without the practice shipper keeps the sample clients', simErpOrders(NOW).every((r) => r['Sold-to party'] === 'Nobody Ltd' || SAMPLE_CLIENTS.includes(clientByText(r['Sold-to party']) ?? '')));
+
+// ---- part 3: the 4PL sample records are hidden while practising as a shipper, never deleted
+const ev = (type: string, shipmentId: string, extra: Record<string, unknown> = {}) => ({ id: `${type}:${shipmentId}`, aggregateId: shipmentId, shipmentId, type, occurredAt: NOW, recordedAt: NOW, source: 'sim', actor: 'sim', ...extra }) as unknown as KernelEvent;
+const log: KernelEvent[] = [
+  ev('SHIPMENT_CREATED', 'S-KES', { plan: { clientId: 'KES' } }),
+  ev('MILESTONE', 'S-KES'),
+  ev('SHIPMENT_CREATED', 'S-HAL', { plan: { clientId: 'BU-PNQ' } }),
+  ev('MILESTONE', 'S-HAL'),
+  ev('ORDER_CREATED', 'O-AUR', { order: { clientId: 'AUR' } }),
+  ev('ORDER_CREATED', 'O-HAL', { order: { clientId: 'BU-MSR' } }),
+  ev('LOAD_PLANNED', 'L-VEL', { load: { clientId: 'VEL' } }),
+  ev('TENDER_SENT', 'L-VEL'),
+  ev('WORLD_EVENT', 'world'),
+];
+const scoped = practiceScope(log, { canSimulate: true, kind: 'shipper' });
+ok('practising as a shipper, the sample clients’ shipments, orders and loads are left out with all their events', scoped.map((e) => e.shipmentId).join() === 'S-HAL,S-HAL,O-HAL,world', scoped.map((e) => e.shipmentId).join());
+ok('the log itself is untouched', log.length === 9);
+ok('practising as a 4PL, everything shows', practiceScope(log, { canSimulate: true, kind: '4pl' }) === log);
+ok('a live workspace is never scoped', practiceScope(log, { canSimulate: false, kind: 'shipper' }) === log);
+ok('the sandbox line says the 4PL records are hidden, not gone', /hidden here and come back/.test(practiceShipperNote));
+const kernelSrc = readFileSync(new URL('../../src/kernel/kernel.tsx', import.meta.url), 'utf8');
+ok('the kernel scopes both the log and the archive', (kernelSrc.match(/practiceScope\(/g) ?? []).length >= 2);
+const calls = (f: string, re: RegExp) => (src(f).match(re) ?? []).length;
+ok('every sample order the screens make is asked for with the practice shipper', ['Orders.tsx', 'SheetImport.tsx', 'Connectors.tsx'].every((f) => calls(f, /sampleOrders\(|\.fetch\(|fetchWithRetry\(/g) > 0 && calls(f, /sampleOrders\(|\.fetch\(|fetchWithRetry\(/g) === calls(f, /practiceShipperPlanning\(/g)));
 
 done();
