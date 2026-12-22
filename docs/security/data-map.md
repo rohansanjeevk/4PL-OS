@@ -44,6 +44,12 @@ not a policy (see `policies/data-retention.md` for the proposal).
 | Bucket `edi` (private) | Partner EDI and CSV files: inbox, processed, rejected, outbox | Contact names and addresses that partner files carry | **Never deleted** by the worker | `20261217020000_edi.sql`, `server/edi/` |
 | Bucket `pod` (private) | Delivery photos and signatures | Photo of goods or premises (may show people), the receiver's signature. Photos are redrawn at 1600 px, which drops the camera's own location data | **Never deleted**; uploads never overwrite | `20261218010000_pod.sql`, `server/pod/` |
 | `backup.history` | Every prior version of `docs`, `memberships`, `client_members` rows | Everything in those rows | 30 days, purged daily | `20261218020000_backups.sql` |
+| `admin_event_types`, `team_founders` | Which event types only an admin may write; who may create a team | User id (founders) | Kept | `20261219050000_access_rules.sql` |
+| `webhooks`, `webhook_secrets`, `webhook_deliveries`, `webhook_attempts`, `webhook_state` | Client webhook addresses, signing secrets, queued/sent deliveries | References in payloads | Kept | `20261219040000_webhooks.sql` |
+| `page_errors` | Scrubbed page errors (no numbers, addresses, who or which team) | Sender address hash, blanked after an hour | Kept | `20261220120000_page_errors.sql` |
+| `rate_request_links`, `supplier_links` | Link records, token stored only as SHA-256 | Maker's user id; a supplier answer names ready dates and quantities | Rows kept after expiry | `20261220040000_rate_requests.sql`, `20261222030000_supplier_links.sql` — in repo, **not yet applied** to the hosted project (STATUS, 2026-12-22) |
+| `market_listings`, `market_requests`, `market_quotes` | Marketplace listings, lane requests (no prices or invoices in a request) and quotes | Poster's/quoter's user id | Kept | `20261222050000_marketplace.sql` — in repo, not yet applied |
+| `pool.contributions`, `pool.rows`, `pool.data_versions`, `pool.training_runs` | Consented, anonymised pooled rows (region lane, ISO week, counts, rounded medians; no names, places, references or margins) and their audit | Sender's user id in the audit only | Rows deleted on withdrawal; audit kept | `20261222070000_pooled_store.sql` — in repo, not yet applied. Consent is read from each team's own `DATA_SHARING_SET` events |
 
 ## Personal data categories
 
@@ -63,14 +69,14 @@ cover in the customer agreement and acceptable-use terms.
 
 | Flow | Destination | Data | Controls | Source |
 |---|---|---|---|---|
-| AI features (`/api/ai`) and the worker's unattended calls | Anthropic Claude API, via Cloudflare's edge | The prompt: shipment facts, document text from intake, plan details. These can contain personal data (names, addresses, phone numbers in documents) | Signed-in members only, daily budget, call log without prompts; rule fallbacks when off. An admin can switch AI off per client or for every client (`CLIENT_AI_SET`); the browser app then holds back any prompt carrying that client's data (`src/kernel/ai.ts`); the proxy and the worker honouring it is still to come (#487). Anthropic's processing region **to confirm** (expected United States) | `server/ai/handler.ts`, `server/worker/` |
+| AI features (`/api/ai`) and the worker's unattended calls | Anthropic Claude API, via Cloudflare's edge | The prompt: shipment facts, document text from intake, plan details. These can contain personal data (names, addresses, phone numbers in documents) | Signed-in members only, daily budget, call log without prompts; rule fallbacks when off. An admin can switch AI off per client or for every client (`CLIENT_AI_SET`); the browser app then holds back any prompt carrying that client's data (`src/kernel/ai.ts`); the proxy and the worker honouring it is still to come (#487). Anthropic's pages as read on 2026-12-20: inference geography is global by default (may run in any available geography; a US-only option exists), data at rest is US only, inputs/outputs deleted within 30 days or kept up to 2 years if flagged, zero retention only if the account team enables it — all **to confirm** against the account's actual terms before quoting | `server/ai/handler.ts`, `server/worker/` |
 | World news scan (when `GDELT_GCP_KEY` is set) | Google BigQuery | Positions rounded to about 11 km with opaque keys, carrier names as patterns. No team id, place name or client name | Server-side only; byte caps | `server/gdelt/`, README "World news from GDELT" |
 | Carrier tracking (when a carrier key is set) | That carrier's Track & Trace API | Container or bill of lading numbers | Server-side only | `server/carriers/` |
 | Slack or Teams post (when a team adds a channel) | Slack or Microsoft | Plan name, number of moves, late forecast, link to the ops room. No costs, no approve link | Admin sets the webhook; address unreadable to users | `server/notify/channels.ts` |
 | Sign-in emails | Supabase's email sender | Recipient email and the sign-in link | – | Supabase Auth |
 | Static page delivery | Cloudflare | Request metadata (IP, user agent) | – | Cloudflare Pages |
 | OpenRouter test workflow | OpenRouter and the model provider it routes to | **Synthetic prompts only**, run by hand; the run summary is public | Never runs on pull requests | `.github/workflows/openrouter-test.yml` |
-| Weather (Open-Meteo, #425) | Open-Meteo | Not built yet; the seam is off (`src/kernel/sources.ts`). When built it should send coordinates only | – | – |
+| Weather (Open-Meteo, #425) | Open-Meteo | Coordinates rounded to two decimal places, batched by the worker; no names, no team | Server-side only; free non-commercial terms — switch source before going commercial | `server/weather/openmeteo.ts`, `src/kernel/openmeteo.ts` |
 
 Under the DPDP Act, transfers outside India are allowed except to countries the Government restricts by
 notification. Check the current list before each new transfer and record the answer here.
@@ -79,6 +85,7 @@ notification. Check the current list before each new transfer and record the ans
 
 1. Confirm the Supabase region in the dashboard.
 2. Decide whether prompts to Claude may contain personal data, or whether intake should redact names and phone
-   numbers first. Confirm Anthropic's data retention and training terms for the API account in use.
+   numbers first. Confirm Anthropic's retention/training terms and whether zero retention is enabled for the API
+   account in use (public pages read 2026-12-20 are summarised above; the account's terms govern).
 3. Decide retention periods (see `policies/data-retention.md`), especially for POD photos, driver phone numbers and
    locations, and the event log after a customer leaves.

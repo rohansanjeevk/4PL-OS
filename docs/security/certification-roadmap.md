@@ -23,7 +23,8 @@ From `control-matrix.md`:
 - Append-only, hash-chained event log with an auditor's verifier (`tools/verify-log.mjs`).
 - Secrets out of the browser and builds (`vite.config.ts`); hashed, expiring link tokens and machine keys.
 - AI proxy with budget and call log; rule fallbacks; human approval rules in code.
-- Pull requests with five required CI checks; database policy tests; migrations as code.
+- Pull requests with five required CI checks, plus security scans and an enforced-CSP browser walk (not required
+  checks yet); database policy tests; migrations as code.
 - 30-day change history with a tested restore.
 - Uptime and health monitoring with incident issues.
 - This evidence pack, draft policies, draft DPA and privacy notice.
@@ -32,8 +33,9 @@ From `control-matrix.md`:
 
 ### Fix before anything else
 
-1. Finish #487: the remaining server-side permission and log checks, security headers
-   and CSP, CI scans (gitleaks, dependency audit, CodeQL, Dependabot).
+1. Finish #487: headers/CSP (enforced, #737) and CI scans (#522) are in; what remains is server-side enforcement
+   of the AI-off setting and of newer admin-only event types (migrations), plus the owner/lawyer/auditor items
+   listed on the issue. No audit or certification has started; this roadmap is a plan, not a claim.
 2. MFA on every privileged account (GitHub, Cloudflare, Supabase, Anthropic, Google Cloud), confirmed with screenshots.
 3. Make security scans and the Backend job required checks; add owner review for sensitive paths (CODEOWNERS).
 4. A security contact mailbox and `SECURITY.md`.

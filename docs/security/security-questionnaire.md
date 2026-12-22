@@ -47,13 +47,14 @@ Answer key: **Yes**, **Partly**, **No**, **Planned**.
 
 ## Data protection
 
-17. **Is data encrypted in transit?** Yes. All traffic uses HTTPS, provided by Cloudflare and Supabase. We do not yet
-    send our own HSTS or other security headers (#487).
+17. **Is data encrypted in transit?** Yes. All traffic uses HTTPS, provided by Cloudflare and Supabase, with HSTS
+    and other security headers on the standalone site (`scripts/security-headers.mjs`).
 18. **Is data encrypted at rest?** Yes, by the hosting vendors (Supabase database and storage). This is the vendor's
     control; we do not manage our own encryption keys.
 19. **Where is data stored?** Supabase, Mumbai region (to confirm). See `data-map.md`.
 20. **Does any data leave India?** Yes. AI features send prompts (shipment facts and document text, which can contain
-    names and phone numbers) to the Claude API (location to confirm, expected United States). An admin can switch AI
+    names and phone numbers) to the Claude API, outside India (inference global by default and data at rest in the
+    US per Anthropic's public pages read 2026-12-20; account terms to confirm). An admin can switch AI
     off for one client or for every client (Sim & data → Security and privacy, `CLIENT_AI_SET`); the browser app then
     holds back every call carrying that client's data and uses the rules (`src/kernel/ai.ts`,
     `tests/logic/aiofftest.ts`). The same rule in the Claude proxy and the scheduled worker is still to come (#487). A news scan sends only rounded positions and carrier names to Google BigQuery.
@@ -73,11 +74,13 @@ Answer key: **Yes**, **Partly**, **No**, **Planned**.
 26. **Where is the product hosted?** Cloudflare Pages (application and AI proxy) and Supabase (database, sign-in,
     storage, server functions). No servers of our own.
 27. **Are secrets kept out of the client and the code?** Yes. The build refuses a key that looks secret; server keys
-    live only in Cloudflare and Supabase secret stores. The repository is public, so secret scanning is being added
-    (#487).
+    live only in Cloudflare and Supabase secret stores. The repository is public, so CI runs gitleaks and a
+    build-secret check on every pull request (`.github/workflows/security.yml`).
 28. **Do you use a web application firewall or rate limiting?** Partly. Platform defaults from Cloudflare and Supabase
     only (unverified); none configured by us.
-29. **Do you set security headers and a content security policy?** No. Being added (#487).
+29. **Do you set security headers and a content security policy?** Yes. Headers ship with the standalone build and
+    the CSP (no inline scripts, eval or outside hosts) is enforced since #737, after CI walked the app with it in
+    Chromium; that walk now runs on every pull request.
 30. **Is there an audit trail?** Yes. Every change is an event in an append-only log, with the writer stamped by the
     database, and shipment histories are hash-chained and sealed so tampering shows. Server-side checks on the log are being
     strengthened (#487). Reads are
@@ -90,8 +93,9 @@ Answer key: **Yes**, **Partly**, **No**, **Planned**.
 32. **Do you follow a secure development life cycle?** Partly. Every change is a pull request with five required
     automated checks (type check, unit tests, build, bundle check, browser tests) and database policy tests. No
     required human review yet; draft policy in `policies/secure-development.md`.
-33. **Do you scan for vulnerabilities?** Planned. gitleaks, dependency audit, CodeQL and Dependabot are being added
-    (#487).
+33. **Do you scan for vulnerabilities?** Yes, in CI: gitleaks, dependency audit, CodeQL, Dependabot and a check
+    that no secret reaches the build. They are not required checks yet, and no outside penetration test has
+    happened.
 34. **Have you had a penetration test?** No. Planned before the first paying customer, then yearly.
 35. **What are your patch timelines?** Draft: critical 48 hours, high 7 days, medium 30 days, low 90 days
     (`policies/vulnerability-management.md`).
