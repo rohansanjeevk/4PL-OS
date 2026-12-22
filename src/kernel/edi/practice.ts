@@ -3,8 +3,15 @@ import { ingest } from '../../../server/edi/ingest';
 import type { KernelEvent, ShipmentState } from '../types';
 import type { StagingItem } from '../intake';
 import type { Workspace } from '../work';
+import type { FamilyId } from '../eventfamily';
 
-export type PracticeEdiKind = 'x12-214' | 'iftsta';
+export type PracticeEdiEvent = { type: 'PRACTICE_EDI_REJECTED'; name: string; format: string; reason: string };
+export const PRACTICE_EDI_EVENT_FAMILY: Record<PracticeEdiEvent['type'], FamilyId> = { PRACTICE_EDI_REJECTED: 'audit' };
+export function projectPracticeEdiRejections(events: readonly KernelEvent[]) {
+  return events.filter((e): e is Extract<KernelEvent, { type: 'PRACTICE_EDI_REJECTED' }> => e.type === 'PRACTICE_EDI_REJECTED' && e.ws !== 'live').sort((a, b) => b.recordedAt - a.recordedAt);
+}
+
+export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic';
 export interface PracticeEdiResult {
   format: string;
   status: 'ok' | 'rejected';
@@ -33,17 +40,47 @@ function requireSandbox(workspace: Workspace) {
 /** A small synthetic message, available only in the sandbox. */
 export function practiceEdiSample(workspace: Workspace, kind: PracticeEdiKind): { name: string; text: string; simulated: true } {
   requireSandbox(workspace);
-  return kind === 'x12-214'
-    ? { name: 'simulated-status-214.edi', text: sample214, simulated: true }
-    : { name: 'simulated-status-iftsta.edi', text: sampleIftsta, simulated: true };
+  if (kind === 'x12-214') return { name: 'simulated-status-214.edi', text: sample214, simulated: true };
+  if (kind === 'iftsta') return { name: 'simulated-status-iftsta.edi', text: sampleIftsta, simulated: true };
+  if (kind === 'x12-210') return { name: 'simulated-invoice-210.edi', simulated: true, text: [
+    'ISA*00*          *00*          *02*LBD            *ZZ*4PLOS          *261216*0600*U*00401*000000905*0*P*>',
+    'GS*IM*LBD*4PLOS*20261216*0600*905*X*004010', 'ST*210*1001',
+    'B3**SIMINV210*SAMPLE-REF*PP**20261214*45000**20261214*035*LBD', 'C3*USD', 'LX*1',
+    'L1*1*350*FR*35000****400****Linehaul', 'L1*2***10000****FUE****Fuel surcharge', 'L3*****45000', 'SE*8*1001', 'GE*1*905', 'IEA*1*000000905',
+  ].join('~\n') + '~' };
+  return { name: 'simulated-invoice-invoic.edi', simulated: true, text: [
+    "UNA:+.? '", 'UNB+UNOA:1+HAPAG-LLOYD+XYZ-AG+261216:0600+15908', 'UNH+INV1000+INVOIC:D:99B:UN',
+    'BGM+380+SIMINV001+9', 'DTM+137:20261215:102', 'CUX+2:USD:4', 'NAD+CA+HLCU::166', 'RFF+BM:SAMPLE-REF',
+    'LIN+1++OF', 'IMD+F++:::Ocean freight', 'MOA+203:1450.00', 'UNS+S', 'MOA+77:1450.00', 'UNT+12+INV1000', 'UNZ+1+15908',
+  ].join("'\n") + "'" };
+
 }
 
 /** Reuse the server's validated parser and matching rules; nothing is stored or sent here. */
 export function readPracticeEdi(workspace: Workspace, name: string, text: string, ships: Map<string, ShipmentState>, now: number): PracticeEdiResult {
   requireSandbox(workspace);
   const result = ingest(name, text, ships, now);
+  if (result.status === 'ok' && (result.format === 'INVOIC' || result.format === 'X12 210')) {
+    const invoices = result.events.filter((e): e is Extract<KernelEvent, { type: 'INVOICE_RECEIVED' }> => e.type === 'INVOICE_RECEIVED');
+    const norm = (s: string) => s.trim().toUpperCase();
+    const events: KernelEvent[] = [];
+    for (const e of invoices) {
+      const matched = new Set<string>();
+      for (const line of e.invoice.lines) {
+        const ref = norm(line.ref || '');
+        const hits = [...ships.values()].filter(s => ref && [s.plan.ref, ...Object.values(s.plan.refs)].some(r => typeof r === 'string' && norm(r) === ref));
+        if (hits.length !== 1 || !hits[0].plan.sim || hits[0].events.some(x => x.ws === 'live'))
+          return { ...result, status: 'rejected', reason: `Invoice reference ${ref || '(missing)'} does not uniquely match a sandbox shipment.`, events: [], counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+        matched.add(hits[0].id);
+      }
+      if (matched.size !== 1) return { ...result, status: 'rejected', reason: 'Each practice invoice must refer to one sandbox shipment.', events: [], counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+      const { ws: _ws, ...sandboxEvent } = e;
+      events.push({ ...sandboxEvent, shipmentId: [...matched][0], source: 'sim', actor: 'sim' });
+    }
+    return { ...result, events };
+  }
   if (result.format !== 'IFTSTA' && result.format !== 'X12 214')
-    return { format: result.format, status: 'rejected', reason: result.reason ?? 'Only IFTSTA and X12 214 status files are supported in this practice reader.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+    return { format: result.format, status: 'rejected', reason: result.reason ?? 'Only IFTSTA, X12 214, INVOIC and X12 210 files are supported in this practice reader.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
   const events = result.events.filter((e) => e.type === 'MILESTONE').map((e) => {
     const { ws: _ws, ...sandboxEvent } = e;
     return { ...sandboxEvent, source: 'sim' as const, note: `Simulated practice EDI: ${e.note ?? name}` } as KernelEvent;
@@ -54,3 +91,4 @@ export function readPracticeEdi(workspace: Workspace, name: string, text: string
   })() : null;
   return { ...result, events, staging };
 }
+

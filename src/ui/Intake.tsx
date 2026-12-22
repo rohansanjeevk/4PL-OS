@@ -12,6 +12,7 @@ import { connectorsHere, extractText, gmailSearch, gmailThreadText, type MailThr
 import { DocImport } from './DocRead';
 import { Outreach } from './Outreach';
 import { PracticeWhatsapp } from './PracticeWhatsapp';
+import { PracticeEdi } from './PracticeEdi';
 import { LOC, MILESTONE_LABEL } from '@/kernel/ref';
 import { abs, absAt, rel } from './format';
 import type { MilestoneCode, Source } from '@/kernel/types';
@@ -38,7 +39,7 @@ export function Intake() {
   ];
   return (
     <div className="flex h-full flex-col">
-      <TabRow name="Intake views" tabs={tabs} open={tab} onTab={setTab} note={tab === 'sheet' ? 'Every row is checked first. Nothing is written until you confirm.' : 'Everything lands in the inbox first. Nothing reaches the event log until someone posts it.'} />
+      <TabRow name="Intake views" tabs={tabs} open={tab} onTab={setTab} note={tab === 'sheet' ? 'Every row is checked first. Nothing is written until you confirm.' : tab === 'file' ? 'Imported files go to the inbox for review. Practice EDI invoice samples are recorded in the sandbox.' : 'Everything lands in the inbox first. Nothing reaches the event log until someone posts it.'} />
       <div className="min-h-0 flex-1">
         {tab === 'inbox' && <Inbox open={open} setOpen={setOpen} />}
         {tab === 'file' && <FileImport onStaged={go} />}
@@ -329,6 +330,7 @@ function FileImport({ onStaged }: { onStaged: (id: string) => void }) {
   const sel = 'h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]';
   return (
     <div className="scroll-y h-full">
+      <PracticeEdi />
       <div className="grid gap-px bg-line xl:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
         <section className="space-y-3 bg-bg p-5">
           <label
@@ -688,3 +690,4 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
     </div>
   );
 }
+

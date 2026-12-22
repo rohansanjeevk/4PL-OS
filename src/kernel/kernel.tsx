@@ -198,6 +198,8 @@ export interface KernelApi {
   dockGates: Map<string, Gate>;
   publishCards: (cards: RateCard[], asSystem?: boolean) => Promise<void>;
   setFxRate: (ccy: Ccy, rate: number) => Promise<void>;
+  /** Process only the built-in synthetic EDI invoice examples in the sandbox. */
+  practiceEdiInvoice: (kind: 'x12-210' | 'invoic', shipmentId: string, broken?: boolean) => Promise<{ status: 'ok' | 'rejected'; reason?: string }>;
   addInvoices: (invs: Invoice[], source: 'manual' | 'document' | 'sim' | 'csv') => Promise<void>;
   overrideLine: (inv: InvoiceState, line: number, reason: string) => Promise<void>;
   approveInvoice: (inv: InvoiceState, amount: number, note?: string) => Promise<void>;
@@ -380,7 +382,7 @@ const ACTION_KEYS = [
   'compact', 'stage', 'saveStaging', 'postStaging', 'rejectStaging', 'recordMilestone', 'logAiDraft',
   'createOrders', 'cancelOrder', 'planLoad', 'cancelLoad', 'setLoadEquipment', 'sendTender', 'respondTender',
   'withdrawTender', 'bookLoad', 'setPreviewRole', 'setDieselPrices', 'setWeatherWarnings',
-  'withdrawWeatherWarning', 'publishCards', 'setFxRate', 'addInvoices', 'overrideLine', 'approveInvoice',
+  'withdrawWeatherWarning', 'publishCards', 'setFxRate', 'addInvoices', 'practiceEdiInvoice', 'overrideLine', 'approveInvoice',
   'disputeInvoice', 'settleDispute', 'exportInvoices', 'setRadarSource', 'triggerWorldEvent', 'endWorldEvent',
   'savePlan', 'decidePlan', 'writeRaw', 'setWorkspace', 'saveClient', 'saveParty', 'saveLocation', 'saveLane',
   'importReference', 'handOver', 'markHandoverRead', 'setWatch', 'addNote', 'editNote', 'openNote',
@@ -1851,6 +1853,33 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const bookLoad = useCallback(async (load: LoadState) => bookLoadWith(load, ord.orders, shipments.size, me, 'manual'), [bookLoadWith, ord.orders, shipments.size, me]);
 
+  const practiceEdiInvoice = useCallback(async (kind: 'x12-210' | 'invoic', shipmentId: string, broken = false) => {
+    if (wsRef.current !== 'sandbox') throw new Error('Practice EDI is available only in the sandbox.');
+    const ship = shipments.get(shipmentId);
+    if (!ship?.plan.sim || ship.events.some(e => e.ws === 'live')) throw new Error('Choose a sandbox practice shipment.');
+    const ref = ship.plan.ref.trim();
+    if (!/^[A-Za-z0-9-]{1,80}$/.test(ref)) throw new Error('This sample needs an alphanumeric shipment reference.');
+    const sample = sources.practiceEdi.sample('sandbox', kind);
+    const invoiceNo = `SIM${hash(`${kind}:${shipmentId}`)}`;
+    let text = sample.text.replaceAll('SAMPLE-REF', ref).replace('SIMINV210', invoiceNo).replace('SIMINV001', invoiceNo);
+    if (broken) text = text.slice(0, -12);
+    const now = Date.now();
+    const result = sources.practiceEdi.read('sandbox', sample.name, text, shipments, now);
+    if (result.status === 'rejected') {
+      const reason = result.reason ?? 'The practice message could not be read.';
+      const id = evtId('sim', 'practice-edi-rejected', kind, shipmentId, now);
+      const e: KernelEvent = { id, aggregateId: shipmentId, shipmentId, type: 'PRACTICE_EDI_REJECTED', name: sample.name, format: result.format, reason, occurredAt: now, recordedAt: now, source: 'sim', actor: me };
+      if (wsRef.current !== 'sandbox') throw new Error('Switch back to the sandbox to record this sample.');
+      await put(`events/${id}`, { kind: 'event', event: e } as unknown as Record<string, unknown>);
+      return { status: 'rejected' as const, reason };
+    }
+    if (!result.events.length || result.events.some(e => e.type !== 'INVOICE_RECEIVED' || e.shipmentId !== shipmentId || e.ws === 'live')) throw new Error('No invoice matched the selected sandbox shipment.');
+    const doc: StoredDoc = { kind: 'batch', source: 'sim', label: `Practice EDI ${sample.name}`, events: result.events.map(e => ({ ...e, actor: me })) };
+    if (wsRef.current !== 'sandbox') throw new Error('Switch back to the sandbox to record this sample.');
+    await put(`events/bat_${hash(result.events.map(e => e.id).join(','))}`, doc as unknown as Record<string, unknown>);
+    return { status: 'ok' as const };
+  }, [shipments, put, me]);
+
   // ---- freight audit ----
   const putBatch = useCallback(
     async (evs: KernelEvent[], source: KernelEvent['source'], label: string) => {
@@ -2335,6 +2364,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     publishCards,
     setFxRate,
     addInvoices,
+    practiceEdiInvoice,
     overrideLine,
     approveInvoice,
     disputeInvoice,
