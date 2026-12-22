@@ -227,7 +227,7 @@ export const APP_TOURS: AppTour[] = [
     id: 'app-analytics',
     app: 'analytics',
     lesson: 'an-ranges',
-    screens: ['Analytics', 'DemandPlanning', 'SupplyPlanning'],
+    screens: ['Analytics', 'DemandPlanning', 'SupplyPlanning', 'PlanMoney'],
     title: 'Analytics',
     blurb: 'Every measure from one definition, with its range, and only real changes called out.',
     steps: [
