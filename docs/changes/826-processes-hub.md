@@ -1,0 +1,6 @@
+## The Processes hub, easier to read (#826, part 3)
+
+- **One row per process**, not a card full of text: its name, one short line, its health, and its stages drawn as a line with a mark for each (done, look here first, holds work, empty). The number in each stage leads its unit.
+- **Overdue and waiting are signs with a count**, with a key at the top; the words are read out and shown on hover.
+- **The reading is behind "How it works"**: what the process does, the framework it follows and why, and its terms. "Learn it" opens the lessons as before.
+- **"Needs a person"** shows only the processes with something overdue or waiting.
