@@ -564,7 +564,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
   };
   // ---------- what a version would change (#840): read-only, for the person who approves ----------
   const impact = async (m: ModuleState): Promise<Impact> => {
-    if (m.kind !== 'eta' && m.kind !== 'rule') return {};
+    if (!gated(m.kind)) return {};
     const kk = kRef.current;
     const live = evoRef.current.active[m.kind] ?? (SEED[m.kind] as ModuleState);
     const all = [...kk.shipments.values(), ...kk.archived.values()];
@@ -587,16 +587,16 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
       const [a, b] = await Promise.all([run(live.code, 'predictDelayH'), run(m.code, 'predictDelayH')]);
       // where a version gives no number, the built-in arrival stands, as it does live
       out.eta = etaImpact(ships, a.map((v, i) => num(v) ?? fs[i].carriedDelayH), b.map((v, i) => num(v) ?? fs[i].carriedDelayH));
-    } else {
+    } else if (m.kind === 'rule') {
       const title = (v: unknown) => (v && typeof v === 'object' ? String((v as { title?: unknown }).title ?? 'Early warning').slice(0, 90) : null);
       const [a, b] = await Promise.all([run(live.code, 'warn'), run(m.code, 'warn')]);
       out.warn = warnImpact(ships, a.map(title), b.map(title));
     }
     if (ds) {
       const held = parts(m.kind, ds).test; // held-out only: the final set stays untouched
-      if (m.kind === 'eta') {
+      if (m.kind !== 'rule') {
         const items = held as Dataset['eta'];
-        const [a, b] = await Promise.all([scoreEta(live.code, items), scoreEta(m.code, items)]);
+        const [a, b] = await Promise.all([scoreHours(m.kind, live.code, items), scoreHours(m.kind, m.code, items)]);
         if (a.metrics && b.metrics) out.groups = etaGroups(items, a.errs, b.errs);
       } else {
         const items = held as Dataset['rule'];

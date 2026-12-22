@@ -21,6 +21,9 @@ test('customs clearance is tuned without Claude, approved, and shown on what wai
   await button('Tune customs clearance').click();
   await expect(page.getByText(/Rewriting the customs clearance predictor: done/)).toBeVisible({ timeout: 90_000 });
   await page.getByRole('row', { name: /Tuned clearance time/ }).click();
+  const impact = page.getByTestId('impact');
+  await impact.getByRole('button', { name: 'Show what would change' }).click();
+  await expect(impact.getByRole('table', { name: 'Who gains and who loses' })).toContainText('Clearances', { timeout: 30_000 });
   await button('Approve and ship live').click();
   await expect(page.getByText(/Watching: \d+ of 6 clearances/)).toBeVisible({ timeout: 30_000 });
   await button('Overview').click();
