@@ -68,7 +68,7 @@ export function MonthEndView({ f }: { f: Filter }) {
           </Btn>
         )}
       </div>
-      <div className="grid grid-cols-2 border-b border-line bg-bg lg:grid-cols-4">
+      <div className="stat-row border-b border-line bg-bg">
         <Tile label="On-time rate, landing at" value={pct(m.onTimeBand.p50)} sub={`likely ${bandText(m.onTimeBand, pct)} · so far ${pct(m.onTimeSoFar)} of ${m.delivered} (${pct(m.onTimeSoFarRange[0])}–${pct(m.onTimeSoFarRange[1])})`} />
         <Tile label="Deliveries, landing at" value={String(m.deliveredBand.p50)} sub={`likely ${bandText(m.deliveredBand, String)} · ${m.delivered} so far, ${m.open} in flight`} />
         <Tile label="Exceptions opened, landing at" value={String(m.excBand.p50)} sub={`likely ${bandText(m.excBand, String)} · ${m.excSoFar} so far; the rest at the last 28 days' rate`} />
@@ -198,7 +198,7 @@ function CumChart({ m, now }: { m: ME; now: number }) {
           </g>
         ))}
         {m.daily.map((d, i) =>
-          i % 7 === 0 || i === n - 1 ? (
+          (i % 7 === 0 && n - 1 - i > 3) || i === n - 1 ? (
             <text key={d.day} x={X(i)} y={h - 6} textAnchor="middle" fontSize="11" fill="var(--muted)">
               {day(d.day)}
             </text>

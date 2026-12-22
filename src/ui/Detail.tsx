@@ -51,7 +51,7 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
   const t1 = k.now;
 
   return (
-    <aside className="fixed inset-0 z-40 flex flex-col border-l border-line bg-panel md:static md:z-auto md:w-[min(600px,48vw)] md:shrink-0" aria-label={`Shipment ${s.plan.ref}`}>
+    <aside className="fixed inset-0 z-40 flex flex-col border-l border-line bg-panel md:left-auto md:w-[600px] md:shadow-xl lg:static lg:z-auto lg:w-[min(600px,48vw)] lg:shrink-0 lg:shadow-none" aria-label={`Shipment ${s.plan.ref}`}>
       <div className="flex items-start gap-3 border-b border-line px-4 pb-3 pt-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
@@ -260,7 +260,7 @@ function Timeline({ s, now, canRecord }: { s: ShipmentState; now: number; canRec
                 </span>
               )}
             </div>
-            <table className="ml-8 mt-1.5 w-[calc(100%-2rem)] text-[12.5px]">
+            <table className="mt-1.5 w-full text-[12.5px] sm:ml-8 sm:w-[calc(100%-2rem)]">
               <thead>
                 <tr className="text-left text-[11px] text-muted">
                   <th className="pb-1 font-medium">Milestone</th>

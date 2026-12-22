@@ -24,6 +24,8 @@ export const Intake = on(() => import('./Intake'), 'Intake');
 export const Network = on(() => import('./Network'), 'Network');
 export const SimData = on(() => import('./SimData'), 'SimData');
 export const Future = on(() => import('./Future'), 'Future');
+// Network → Map (#845): the live map; it shares MapLibre and the basemap with the lanes map
+export const LiveMap = on(() => import('./LiveMap'), 'LiveMap');
 // Network → Lanes map (#316): MapLibre and its basemap arrive only when the tab is opened
 export const LaneMap = on(() => import('./LaneMap'), 'LaneMap');
 // Search by meaning (#315): opened from the command palette; the sentence model loads only when asked for
@@ -55,6 +57,8 @@ export const ProspectAudit = on(() => import('./ProspectAudit'), 'ProspectAudit'
 export const DemandPlanning = on(() => import('./DemandPlanning'), 'DemandPlanning');
 // Analytics → Supply planning (#713): the supply plan, unconstrained and constrained, gaps and options, supplier commitments
 export const SupplyPlanning = on(() => import('./SupplyPlanning'), 'SupplyPlanning');
+// Analytics → Plan in money (#716): the plan's revenue, cost and margin against the freight budget, internal only
+export const PlanMoney = on(() => import('./PlanMoney'), 'PlanMoney');
 // Freight audit → Recoveries (#566): the recovery ledger, chases, the gainshare statement and the value view
 export const Recoveries = on(() => import('./Recoveries'), 'Recoveries');
 

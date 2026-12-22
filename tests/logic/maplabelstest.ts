@@ -3,7 +3,8 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { ok, done } from './_ok';
-import { decodeBasemap, nePlacesFrom, scaleAt, scaleRanges, ZOOM_10M, ZOOM_50M } from '../../src/kernel/basemapdata';
+import { BASEMAP } from '../../src/assets/basemap';
+import { closeDateLine, decodeBasemap, nePlacesFrom, scaleAt, scaleRanges, ZOOM_10M, ZOOM_50M } from '../../src/kernel/basemapdata';
 import { byClassText, cityCandidates, cityMinZoom, labelBox, layoutLabels, regionsInView, roadLinesGeoJSON, ROADS_MIN_ZOOM, type LabelCandidate } from '../../src/kernel/maplabels';
 import { decodeRoads } from '../../src/kernel/roads';
 import { encodeBasemap } from '../../scripts/basemap-format.mjs';
@@ -88,4 +89,20 @@ const gj = roadLinesGeoJSON(g);
 const links = gj.features.reduce((a, f) => a + f.geometry.coordinates.length, 0);
 ok('every road edge is drawn once, by class', gj.features.length === 4 && links === g.nbr.length / 2, `${links} vs ${g.nbr.length / 2}`);
 ok('km by class keeps the estimated ends apart', byClassText({ motorway: 120.4, primary: 30, estimated: 6 }) === '120 km motorway, 30 km primary; 6 km at the ends estimated (straight line × 1.3)');
+// land across the date line (#854): no ring jumps from 180 to -180, which MapLibre draws as an edge round the world
+type Ring = [number, number][];
+const landRings: Record<string, Ring[]> = {
+  '110m': (BASEMAP.land.features as { geometry: { coordinates: Ring[][] } }[]).flatMap((f) => f.geometry.coordinates.flat()),
+  '50m': bm50.layers.land.features.flatMap((f) => f.geometry.coordinates as Ring[]),
+  '10m': bm10.layers.land.features.flatMap((f) => f.geometry.coordinates as Ring[]),
+};
+for (const [id, rings] of Object.entries(landRings)) {
+  ok(`1:${id} land has no edge across the world`, rings.every((r) => r.every((p, i) => i === 0 || Math.abs(p[0] - r[i - 1][0]) <= 180 || Math.abs(p[1]) === 90)));
+  ok(`1:${id} land rings are closed`, rings.every((r) => Math.abs(r[0][0] - r[r.length - 1][0]) < 0.02 && Math.abs(r[0][1] - r[r.length - 1][1]) < 0.02));
+  ok(`1:${id} land across the date line is still there`, rings.some((r) => r.some((p) => Math.abs(p[0]) > 180)));
+}
+const plain: Ring = [[0, 0], [1, 0], [1, 1], [0, 0]];
+ok('a ring that stays on one side is left as it is', closeDateLine(plain) === plain);
+ok('a ring across the date line carries on past 180', closeDateLine([[170, 0], [-179, 0], [-179, 1], [170, 0]]).join(' ') === '170,0 181,0 181,1 170,0');
+ok('a ring round the pole is closed along it', closeDateLine([[-180, -80], [0, -70], [90, -70], [179, -80], [-180, -80]]).slice(-3).join(' ') === '180,-90 -180,-90 -180,-80');
 done();

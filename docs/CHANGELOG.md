@@ -2,16 +2,76 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Claude's damage suggestion on driver photos (#187, part 2a)
+
+Under each photo the driver sent, "Ask Claude for a suggestion" sends the photo to Claude (the proxy in the standalone app) and records the answer as `DAMAGE_SUGGESTED`: likely damage or not, a confidence and a short reason, shown as an AI suggestion that is not a decision. It pre-fills the note; only a person's "Damage seen" or "No damage" decides, and only that raises the damage exception. Without Claude there is no suggestion, and the screen says rules cannot see a photo. Tests: `tests/logic/damagesuggesttest.ts`. Pickup photos are #827 (they need a migration).
+## Shipper teams, part 2: the practice shipper (#494)
+
+Practising as a shipper in the sandbox now simulates a practice shipper, Halden Pumps and Motors (fictional): its Pune, Sriperumbudur and Manesar plants are the business units, it books only its own carriers, and its references start HAL-. Gated like every sample generator: only where the workspace can simulate. Revenue, gross margin and the margin rate read as no data on every analytics view a shipper team opens (rows built through one helper), and Peers, Targets, Explain, Digests and the Workbench columns leave them out. The Academy gains a "Practising as a shipper" track, and a shipper team no longer gets lessons on screens it does not have. Tests: `shipperpracticetest`, `shipperpractice.spec`.
+
+## Offline AI bench and notice tier (#413, part)
+
+The offline bench runs selected synthetic golden cases through the real AI helpers with a stand-in and checks a rule-written practice briefing. Its grader checks nested JSON values for client financial terms and unsupported numbers. Client-notice rewrites request the existing quick tier; live-model evaluation remains for the code session.
+## Screens that hold data fit too (#807, part 3)
+
+Filled the screens that start empty with sample records (orders, loads, loading, invoices, client billing, recoveries, returns, stock, docks, partners, planning, contracts and the Intake inbox) and checked them from 1440 to 390 px, with the path homes. Claims, parcels and a planned trip were checked empty only:
+
+- On a phone or tablet an open invoice, or an item in the Intake inbox, reads to its last button; the approve buttons used to be out of reach.
+- An invoice's Check column, and the Shipment column in the Intake inbox, fit beside the list on a small laptop.
+- Tables in Freight spend, Docks, Client billing, Cost to serve and Loading scroll in their own strip on a tablet and a phone, and large rupee figures fit their cell.
+- On a tablet the globe's figures no longer run under the radar panel.
+- `tests/browser/fit.spec.ts` also opens an invoice and an inbox file and scrolls to the last button.
+
+## Every screen fits its window, from desktop to phone (#807, part 2)
+
+Walked all 110 screens and tabs of the sandbox at six widths (1440 to 390 px), plus dialogs, menus, the live workspace, shipper mode, the dark theme and the link pages' unconnected state, and fixed what ran over:
+
+- **Header**: the controls wrap instead of running off the right edge; the path menu wraps its descriptions and opens inside a phone's window; the demo and lesson bars wrap their buttons.
+- **Text in controls**: a button, tab or label is never narrower than its text (a global `min-width: 0` let it spill). Tab rows and segmented controls wrap; on a phone Analytics, Audit and Orders show their tabs as one list.
+- **Content that could not be reached**: Stock and transport cost, Compare landed cost and the Quarterly review now scroll.
+- **Tables** scroll sideways inside their own strip on a phone, and neighbouring columns no longer touch. Figure strips reflow by available width.
+- **Charts and maps**: bars in Emissions and Accruals stay visible on a phone, Forecasts keeps a readable size, the Lanes map sits above its list, and map labels stay inside the map.
+- `tests/browser/fit.spec.ts` checks every screen at 1024 and 390 px.
+
+## Document intake: delivery instructions (#670)
+
+The rule reader no longer treats an instruction to change a delivery status as proof that a shipment was delivered. Four retained synthetic evaluation failures are covered by regression tests; ordinary dated delivery evidence remains available for a person to review.
+
+## Secondary text is grey again (#807, part 1)
+
+The Tailwind config named the colour `muted` twice, and the second one wrapped a whole colour in `hsl()`. Browsers drop that, so every label, note and unit meant to be grey showed in full ink, in about 200 screen files. It now reads `--muted` as it is (at least 4.7:1 against every background, light and dark). `tests/logic/colourtokentest.ts` fails if a colour is wrapped that way again.
+
 ## IBP monthly cycle (#715)
 
 Analytics → IBP monthly cycle records the five review stages with owners and dates, assumptions, a consensus line and up to three alternatives, a decision and the named approver’s sign-off. It reads the demand plan and supply gaps; twin figures may be entered from a run with their source and range. The next cycle shows the signed decision alongside separately sourced actuals. An internal executive pack includes the cycle, selected-line supply gaps and scoped radar and supplier risks. Sandbox cycles are labelled simulated. A process card and Academy lesson accompany it; the tour is #775.
+## Long horizon, IBP part 6 (#718)
+
+Published artifact version: `1797932363-6d1b` (with #716, #796, #800, #799, #808 and #807). Analytics → Long horizon plans 24 to 36 months by month and quarter (`kernel/longplan.ts`, `ui/LongHorizon.tsx`, lazy). Baseline shipments a month per client and lane family from the last complete months, carried forward with a yearly trend from the demand plan against the same months a year before (else a log-linear fit to the shipment history, else 0% with an admin-set spread), each month a range. New business: clients in the lifecycle pipeline (design to implementation) with their recorded volume, ramp-up and source, weighted by admin-set stage chances; a pipeline client with no volume adds nothing and is listed. Lost business: renewals inside the horizon in renewal or below the health threshold, times the admin-set loss chance. Capacity needed (net plan × share through each resource) against held (dock setups; recorded site and fleet capacity) plus investments from their month in service, with gaps short / at risk / enough / not judged. Investments (site, fleet, automation) carry cost and capacity ranges and their assumption; internal. Scenarios: base, no new business, no investments, network design (the site the best layout opens, as a candidate). Plan versions keep their quarters and assumptions and are signed only by the named approver. IBP's long-horizon stage is live on the Processes hub; Academy track "The long horizon" (its lesson ends the IBP certificate track, now "Integrated business planning practitioner"); the Analytics planning tour step mentions it. Practice figures in the sandbox, simulated. Definitions `longBaseline`, `longNewBusiness`, `longLost`, `longCapacityGap`, `longInvestment`.
+
 ## Quality and continuous improvement (#724)
 
 Analytics → Quality improvement records a problem and source, five whys and fishbone, corrective or preventive actions with owners and due dates, a PDCA project and a later effectiveness check. Person-entered evidence and comparable before/after counts yield affected rates, ranges and the shared change verdict; simulated practice is labelled. A process card and Academy lesson show how to use it.
 
+## Executive home (#800)
+
+When the Executive path is open, its home shows the headline measures for the last 28 days (on time, median delivery against plan, exceptions per shipment, cost per shipment, gross margin rate, money recovered from carriers and demand plan error measured, emission intensity apart as an estimate), each with its likely range and, for shipment measures, its change against the 28 days before called only by `change()`; the decisions waiting across processes from the Processes hub's counts, each opening the stage where it is decided; and one line per live process with its health. Cost, margin and recoveries show only to internal roles (not viewers), a shipper team sees no margin, and the sandbox is labelled simulated. Every figure is read from `kernel/metrics.ts` through `kernel/exechome.ts`; `costPerShipment` is a new catalogue measure (internal). The view loads on demand inside the path home. Tests: `tests/logic/exechometest.ts`, `tests/browser/exechome.spec.ts`.
+
 ## Tour steps, second batch (#730, #732, #744, #746, #749)
 
 The Orders tour gains a Parcel carriers step (rate shop, labels and manifest, tracking, invoice audit) and its Trips step now names “Show on a map”; the Network tour reaches eight steps with Master data governance, and its Lanes map step covers road-following lanes, km by class and what sharpens on zoom. The Analytics tour stays at eight steps: a new Cost to serve step, planning and the weekly bridge folded into one step, and contracts folded with client lifecycle. Tour parts only — the Academy lesson for parcels (#730), the Academy note for the maps (#732), database enforcement (#744, #746, #749) and canonical readers (#744) stay open for the code/artifact session. The client-lifecycle tour step (#766) already landed in #793; only its database part remains.
+
+## Flaky browser tests fixed (#799, with #810)
+
+Three causes behind the browser tests that stalled auto-merge, each reproduced locally. (1) The rate card editor in Freight audit dropped unsaved edits whenever the card list was rebuilt, which happens every time shipments move; `surcharges.spec` lost its fuel clause or toll this way. (2) The artifact test server's `close()` waited for the still-open page's connections, so `preview.spec` hung until the 2-minute timeout after every assertion had passed. #813 (#810) landed the fixes for both. (3) The Security workflow's CSP walk (`csp.spec`) has its own server with the same hang; it now ends open connections on close too. No test skipped, no assertion or timeout changed.
+
+## Plan in money against budget, IBP part 5 (#716, #779)
+
+Analytics → Plan in money prices the consensus demand plan, the supply plan's chosen gap options and the adopted target stock by period, client and lane family: revenue, freight and activity cost at each client's averages per shipment over its priced delivered shipments (180 days), option and holding costs, and the margin left, all estimates with the plan's range and stated assumptions; unmet demand as revenue not met; a volume what-if. The plan's freight is set against the freight budget (#496) by month, split into volume, mix (across clients) and rate with the budget's own arithmetic, last year's measured actual beside it. Four definitions in metrics.ts; internal only (hidden from shipper teams too). The IBP stage is live with a count of budgeted months; the Academy lesson "Put the plan in money and against budget" joins the IBP track (its certificate renamed "IBP practitioner (demand to the plan in money)"), and the Analytics tour's planning step now points at the plan in money (#779). The IBP sign-off stage (#715) is live too, its lesson on the IBP track. Sandbox practice budget, marked simulated.
+## Processes hub: the modules merged since the hub are live (#796)
+
+The Processes hub's cards for S&OE (#719), client lifecycle (#720), contract lifecycle (#722), risk and resilience (#723), quality and CAPA (#724), spend and category (#725), decarbonisation (#726) and master data governance (#727) no longer say "coming", and IBP's stock-targets stage (#714) is live; only IBP's sign-off and plan-in-money stages (#715, #716) stay coming. Each stage opens its real screen and tab (`StageDef.tab`, through `openTab`, so a tab kept behind "More" on the path in view still opens). Live counts in `kernel/processstatus.ts` come from each module's own projection (`projectSoe` + `bridge`, `clientLifeViews`, `contractRegister`, `projectRisk` + `registerFlags`, `projectCapa`, `categoryRows`/`sourcingCalendar`/`tenderSavings`, `projectDecarbon`, `projectMasterGovernance`, `projectStockPolicy` + `adoptedPolicies`): counts only, no money, and missed value, the stress test and pathway progress are left to their screens rather than worked out a second way; module flags for simulated data label the units. Each has an Academy track of its existing lessons with a dated certificate; IBP's track now covers supply and stock targets too (five lessons). Paths: the Quality improvement (`capa`) and Risk & resilience (`risk`) tabs are now in `APP_TABS` and in front on the Risk and quality path, with links. The hub hides the Live/Coming filter when nothing is coming, and says "1 lesson" in the singular.
+
+Tour step (#770): the Analytics tour gains a Quality improvement step (case, cause, owned actions, effectiveness check; sandbox practice labelled simulated; lesson `quality-capa-basics`, card on Processes). The tour stays at eight steps: Cost to serve folds into the spend step.
 
 ## Security pack refreshed against the code (#487, documents part)
 

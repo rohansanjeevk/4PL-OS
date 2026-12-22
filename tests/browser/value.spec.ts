@@ -18,7 +18,7 @@ test('value delivered from invoices and stated minutes', async ({ app }) => {
   await expect(main.locator('h2').first()).toContainText('Freight audit caught');
   await expect(main).toContainText('never added together');
   await expect(main).toContainText('Sandbox: the invoices, plans and shipments behind these figures are simulated');
-  const hours = main.locator('.grid').first();
+  const hours = main.locator('.stat-row').first();
   const h0 = await hours.innerText();
   await main.locator('section').getByRole('button').filter({ hasText: 'Manual work replaced' }).click();
   await main.getByLabel('Minutes to check one invoice').fill('30');

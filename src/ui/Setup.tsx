@@ -193,7 +193,7 @@ export function MasterData() {
         <p className="mt-0.5 max-w-[95ch] text-[12.5px] text-muted">
           The clients, carriers and places this workspace works with. What you add here appears in every list and filter, and is kept as events like everything else. {live ? 'The sample shippers are not offered in Live.' : 'The sample shippers and carriers stay available in the sandbox.'}
         </p>
-        <div className="mt-2 flex overflow-hidden rounded-[4px] border border-line text-[12.5px]" style={{ width: 'fit-content' }}>
+        <div className="mt-2 flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line text-[12.5px]" style={{ width: 'fit-content' }}>
           {(
             [
               ['clients', `Clients (${CLIENTS.length})`],
@@ -308,7 +308,7 @@ export function MasterData() {
               </tbody>
             </table>
           )}
-          <p className="mt-2 max-w-[90ch] text-[12px] text-muted" data-testid="market-walls">
+          <p className="max-w-[90ch] px-4 py-2 text-[12px] text-muted" data-testid="market-walls">
             In the live workspace, a client with a GSTIN, or one marked protected, is never offered to other providers on the marketplace: its requests are pointed to your client portal. The check runs on the server and never tells anyone which provider manages a client.
             {blocks.length > 0 && ` It has held ${blocks.length} time${blocks.length === 1 ? '' : 's'}, most recently for ${CLIENTS.find((x) => x.id === blocks[0].clientId)?.name ?? blocks[0].clientId} on ${new Date(blocks[0].recordedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.`}
           </p>

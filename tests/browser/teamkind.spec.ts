@@ -6,13 +6,15 @@ import { test, expect, loadDemo } from './fixtures';
 test('practising as a shipper hides the 4PL layer and says it is simulated', async ({ app }) => {
   const { page } = app;
   test.setTimeout(180_000);
-  // practice shipments, so the tower and Explore have something to show
-  await loadDemo(app);
+  await app.open();
   const main = page.locator('main');
   const rail = page.getByRole('navigation', { name: 'Apps' });
   await expect(rail.getByRole('button', { name: /Client updates/ })).toBeVisible();
   await page.getByLabel('Practise as').selectOption('shipper');
   await expect(page.getByTestId('practice-shipper')).toContainText('simulated data');
+  // the practice shipper's shipments, so the tower and Explore have something to show: the 4PL sample shipments
+  // are hidden while practising as a shipper (#494, part 3), so the demo is loaded after the switch
+  await loadDemo(app);
   await expect(rail.getByRole('button', { name: /Client updates/ })).toHaveCount(0);
   // the address of a hidden screen opens the tower
   await page.evaluate(() => (location.hash = 'clients'));
@@ -28,7 +30,7 @@ test('practising as a shipper hides the 4PL layer and says it is simulated', asy
   await expect(main.getByRole('button', { name: /^Loads & tenders/ })).toBeVisible();
   for (const t of ['Quotes', 'Shared loads']) await expect(main.getByRole('button', { name: t, exact: true })).toHaveCount(0);
   await page.evaluate(() => (location.hash = 'analytics'));
-  const views = main.getByRole('tablist', { name: 'Analytics views' });
+  const views = main.getByRole('navigation', { name: 'Analytics views' });
   await expect(views.getByRole('button', { name: 'Dashboard' })).toBeVisible();
   for (const t of ['Cost to serve', 'Value delivered', 'Client report pack']) await expect(views.getByRole('button', { name: t, exact: true })).toHaveCount(0);
   await views.getByRole('button', { name: 'Explore', exact: true }).click();

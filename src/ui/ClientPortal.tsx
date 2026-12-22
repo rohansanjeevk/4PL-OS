@@ -179,14 +179,14 @@ function Portal({ view, events, now, loadedAt, lanesError, tracking, custody, on
   const late = view.rows.filter((r) => !r.delivered && r.lateH >= 24).length;
   return (
     <>
-      <section aria-label="Summary" className="grid grid-cols-2 border-b border-line bg-raise md:grid-cols-4">
+      <section aria-label="Summary" className="stat-row border-b border-line bg-raise">
         <Stat label="In transit" value={view.open} sub={late ? `${late} expected a day or more after plan` : 'none expected a day or more late'} tone={late ? 'amber' : undefined} />
         <Stat label={`On time, last ${DAYS} days`} value={view.onTime.value == null ? '–' : MEASURE.onTime.format(view.onTime.value)} sub={view.onTime.value == null ? 'no deliveries yet' : `${withRange('onTime', view.onTime)}, ${view.delivered.value} delivered`} />
         <Stat label="Median delivery against plan" value={view.delay.value == null ? '–' : MEASURE.delay.format(view.delay.value)} sub={view.delay.value == null ? 'no deliveries yet' : withRange('delay', view.delay)} />
         <Stat label={`Emissions, last ${DAYS} days (estimate)`} value={view.co2.value == null ? '–' : MEASURE.co2.format(view.co2.value)} sub="from distance, weight and standard factors, not measured" />
       </section>
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
-        <div className="flex gap-1" role="tablist">
+        <div className="flex flex-wrap gap-1" role="tablist">
           {(
             [
               ['shipments', `Shipments (${view.rows.length})`],

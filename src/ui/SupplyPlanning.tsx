@@ -18,6 +18,7 @@ import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { LOC } from '@/kernel/ref';
 import { Btn, cx, Empty } from './bits';
 import { Def } from './Explore';
+import { SupplyGapSurface } from './SupplyGapSurface';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[16px] sm:text-[12.5px]';
 const n0 = (v: number) => Math.round(v).toLocaleString('en-IN');
@@ -27,10 +28,10 @@ const Def2 = ({ id }: { id: string }) => <Def name={OTHER_DEFINITIONS[id].name} 
 const KIND_LABEL: Record<GapOption['kind'], string> = { spot: 'Spot capacity', site: 'Another site', prebuild: 'Build ahead', later: 'A later date' };
 type Rec = { event: Record<string, unknown> & { type: string }; key: string };
 
-export function SupplyPlanning() {
+/** The consensus demand plan and the supply plan built from it, as this screen shows them; the plan in money (#716) reads the same. */
+export function useSupplyPlan(grain: Grain) {
   const k = useKernel();
   const now = k.now;
-  const [grain, setGrain] = useState<Grain>('month');
   const demand = useMemo(() => projectDemand(k.events), [k.events]);
   const plan = useMemo(() => planFor(demand, grain), [demand, grain]);
   const st = useMemo(() => projectSupplyPlan(k.events), [k.events]);
@@ -47,6 +48,13 @@ export function SupplyPlanning() {
   const costs = useMemo(() => projectTransferSetup(k.events).costs, [k.events]);
   const stockPolicy = useMemo(() => projectStockPolicy(k.events), [k.events]);
   const sp = useMemo(() => (plan ? supplyPlan(plan, st, cap, { now, costs: (sku) => costsFor(costs, undefined, sku).a, targetStock: adoptedTargetStock(stockPolicy) }) : null), [plan, st, cap, now, costs, stockPolicy]);
+  return { plan, st, cap, sp };
+}
+
+export function SupplyPlanning() {
+  const k = useKernel();
+  const [grain, setGrain] = useState<Grain>('month');
+  const { plan, st, cap, sp } = useSupplyPlan(grain);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const canWrite = k.canWrite && k.can('SUPPLY_SOURCE_SET');
@@ -81,7 +89,7 @@ export function SupplyPlanning() {
       <div className="flex flex-wrap items-baseline gap-3">
         <h2 className="text-[15px] font-semibold">Supply planning</h2>
         {simulated && <span className="rounded-[3px] bg-amber/15 px-1.5 text-[11px] text-amber" data-testid="supply-simulated">Simulated</span>}
-        <div className="flex overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Grain">
+        <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Grain">
           {(['week', 'month'] as Grain[]).map((g) => (
             <button key={g} onClick={() => setGrain(g)} aria-pressed={grain === g} className={cx('h-[26px] px-2.5 text-[12px]', grain === g ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
               By {g}
@@ -133,6 +141,7 @@ export function SupplyPlanning() {
                 {cap.disruptions.length > 0 && <p className="mt-1 text-muted">{cap.disruptions.length} disruption{cap.disruptions.length === 1 ? '' : 's'} on the supplier map running or to come: a supplier named in one, or in its country, loses those days to 14 days after it ends.</p>}
               </section>
               <PlanGrid lines={sp.lines} periods={sp.periods} sites={sp.sites} P={P} />
+              <SupplyGapSurface sp={sp} P={P} simulated={simulated} />
               <Gaps gaps={sp.gaps} cycle={sp.cycle} grain={grain} canWrite={canWrite} record={record} P={P} simulated={simulated} nameOf={k.nameOf} unmet={sp.unmet.reduce((a, u) => a + u.units, 0)} />
               <Commitments commits={sp.commitments} cycle={sp.cycle} grain={grain} canWrite={canWrite} record={record} P={P} simulated={simulated} nameOf={k.nameOf} />
               <section className="mt-4 max-w-[980px] text-muted" aria-label="Assumptions">

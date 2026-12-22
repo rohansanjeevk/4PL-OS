@@ -3,6 +3,7 @@
 // in client text, a number not in the facts and an over-long reply; a feature's score is held against its bar.
 import { readdirSync, readFileSync } from 'node:fs';
 import { ok, done } from './_ok';
+import { briefingByRules, type Briefing } from '../../src/kernel/briefing';
 import { AI_BAR, AI_FEATURES, AI_TIER, caseProblems, featureScore, gradeReply, type GoldenCase } from '../../src/kernel/aibench';
 
 const dir = 'tests/ai/golden';
@@ -16,6 +17,15 @@ const problems = cases.flatMap(caseProblems);
 ok('each good reply passes, and each bad reply fails for the reason it states', problems.length === 0, problems.join(' | '));
 ok('golden cases hold no live client data: no live workspace marker or real email address', cases.every((c) => !/"ws":\s*"live"|@[a-z0-9-]+\.(com|in|co)\b/i.test(JSON.stringify(c))));
 
+// This case grades actual rule-produced text, not a hand-written stand-in reply.
+const practiceBrief: Briefing = { role: 'ops', from: 1, to: 2, changed: [
+  { key: 'excOpened', n: 14, label: 'exceptions opened', route: 'exceptions', where: 'Exceptions' },
+  { key: 'excOpenedHot', n: 3, label: 'high or critical', route: 'exceptions', where: 'Exceptions' },
+], decide: [], alone: [] };
+const ruleCase = cases.find((c) => c.id === 'brief-rules-practice')!;
+const ruleScore = gradeReply(ruleCase, briefingByRules(practiceBrief, 'in the last 16 hours', true));
+ok('golden briefing case grades the real simulated rule fallback', ruleScore.pass, ruleScore.failures.join('; '));
+
 // the graders on their own
 const base: GoldenCase = { feature: 'report-summary', id: 't', facts: 'Delivered 412 shipments for SHP-2041; 91% on time.', shape: 'text', good: '', bad: [] };
 ok('a made-up reference is caught', gradeReply({ ...base, refsFromFacts: true }, 'See SHP-2042.').failures.some((f) => f.startsWith('refs')));
@@ -27,6 +37,10 @@ const json: GoldenCase = { ...base, shape: 'json', keys: ['a'], label: { key: 'a
 ok('a JSON reply in a code fence is read', gradeReply(json, '```json\n{"a":"x"}\n```').pass);
 ok('broken JSON, a missing key and a wrong label are each caught', gradeReply(json, '{a:').failures[0].startsWith('json') && gradeReply(json, '{"b":1}').failures.some((f) => f.includes('"a" is missing')) && gradeReply(json, '{"a":"y"}').failures.some((f) => f.startsWith('label')));
 ok('a JSON reply that is not an object fails', !gradeReply(json, '"x"').pass);
+ok('a JSON array is not an object reply', !gradeReply({ ...json, keys: [] }, '[]').pass);
+ok('nested client text is checked for financial data', !gradeReply({ ...json, noMoney: true }, '{"a":"x","detail":[{"body":"profit ₹900"}]}').pass);
+ok('nested numeric claims are checked against the facts', !gradeReply({ ...json, numbersFromFacts: true }, '{"a":"x","detail":{"count":999}}').pass);
+
 
 // scores against the bar
 const goods = Object.fromEntries(cases.map((c) => [c.id, c.good]));

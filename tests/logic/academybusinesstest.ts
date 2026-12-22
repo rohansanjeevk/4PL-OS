@@ -132,6 +132,7 @@ checks('cc-claims', 'file', fc, [{ type: 'CLAIM_FILED', claimId: fc.claimId }], 
 checks('an-warehouse', 'layout', {}, [{ type: 'WH_SETUP_SET', setup: {} }]);
 checks('an-demand', 'history', {}, [{ type: 'DEMAND_HISTORY_IMPORTED', rows: [] }]);
 checks('an-demand', 'change', {}, [{ type: 'DEMAND_OVERRIDE_SET', qty: 10 }], [{ type: 'DEMAND_OVERRIDE_SET', qty: null }]);
+checks('an-demand', 'proposal', {}, [{ type: 'DEMAND_CLIENT_PROPOSAL_DECIDED', decision: 'accepted' }], [{ type: 'DEMAND_CLIENT_PROPOSAL_DECIDED', decision: 'declined' }]);
 checks('an-demand', 'final', {}, [{ type: 'DEMAND_PLAN_FINALISED', lines: [] }]);
 checks('an-supply', 'sources', {}, [{ type: 'SUPPLY_SOURCE_SET', supplySource: {} }], [{ type: 'SUPPLY_SOURCE_SET', supplySource: {}, removed: true }]);
 checks('an-supply', 'option', {}, [{ type: 'SUPPLY_OPTION_CHOSEN', kind: 'spot' }], [{ type: 'SUPPLY_OPTION_CHOSEN', kind: null }]);

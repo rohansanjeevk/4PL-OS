@@ -3,6 +3,8 @@ import { useKernel } from '@/kernel/kernel';
 import { useEvolution, type ViewSpec } from '@/kernel/evolution';
 import { lift, SEED, BASE_MARGIN, MAX_FINAL_CHECKS, type ModuleDef, type ModuleKind, type ModuleState } from '@/kernel/evolve';
 import { Btn, cx } from './bits';
+import { EvoImpact } from './EvoImpact';
+import { EvoWeak } from './EvoWeak';
 import { rel } from './format';
 
 const KIND_LABEL: Record<ModuleKind, string> = { eta: 'ETA predictor', rule: 'Early-warning rule', mapper: 'File importer', view: 'Analytics view' };
@@ -25,7 +27,7 @@ export function Evolution() {
   const mods = useMemo(() => [...evo.modules.values()].filter((m) => !kindF || m.kind === kindF).sort((a, b) => (b.status === 'active' ? 1 : 0) - (a.status === 'active' ? 1 : 0) || b.proposedAt - a.proposedAt), [evo.modules, kindF]);
   const cur = sel ? evo.modules.get(sel) : undefined;
   const busy = !!ev.job && !ev.job.label.endsWith('done');
-  const claudeN = [...evo.modules.values()].filter((m) => m.author === 'claude').length;
+  const claudeN = [...evo.modules.values()].filter((m) => m.author === 'claude' || m.author === 'search').length;
   const promotedN = evo.log.filter((e) => e.type === 'MODULE_PROMOTED').length;
   const rbN = evo.log.filter((e) => e.type === 'MODULE_ROLLED_BACK').length;
 
@@ -33,7 +35,7 @@ export function Evolution() {
   return (
     <div className="scroll-y h-full">
       {/* headline */}
-      <div className="grid grid-cols-2 border-b border-line bg-panel md:grid-cols-5">
+      <div className="stat-row border-b border-line bg-panel">
         <Live kind="eta" />
         <Live kind="rule" />
         <div className="border-r border-line px-4 py-3">
@@ -82,12 +84,21 @@ export function Evolution() {
             </label>
             <span className="text-[12px] text-muted">{ev.dataset ? `Bench: ${ev.dataset.label}, ${ev.dataset.eta.length.toLocaleString('en-IN')} journeys` : 'No bench yet'}</span>
           </div>
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Without Claude">
+            <Btn kind="line" disabled={busy || !k.canWrite} onClick={() => ev.improve('eta', false, 'search')}>
+              Tune the ETA predictor
+            </Btn>
+            <Btn kind="line" disabled={busy || !k.canWrite} onClick={() => ev.improve('rule', false, 'search')}>
+              Tune the early-warning rule
+            </Btn>
+            <span className="min-w-0 text-[12px] text-muted">Built-in search, no Claude usage. Same checks. Does best with about a year of deliveries.</span>
+          </div>
           <label className="flex items-start gap-2.5 rounded-[5px] border border-line bg-panel p-3">
             <input type="checkbox" className="mt-0.5" checked={ev.autonomous} disabled={!k.canWrite} onChange={(e) => ev.setAutonomous(e.target.checked)} />
             <span>
               <span className="font-medium">Autonomous evolution</span>
               <span className="block text-[12.5px] text-muted">
-                While this tab is open, the OS rewrites its ETA predictor and early-warning rule in turn, has its competing versions fight it out on the held-out data, ships a winner only if it is better with 95% confidence, watches it on live deliveries, rolls it back if it underperforms, and rewrites its own strategy every 8 attempts. Each round uses your Claude usage.
+                While this tab is open, the OS rewrites its ETA predictor and early-warning rule in turn, has its competing versions fight it out on the held-out data, ships a winner only if it is better with 95% confidence, watches it on live deliveries, rolls it back if it underperforms, and rewrites its own strategy every 8 attempts. Each round uses your Claude usage; if Claude cannot be reached, the built-in search takes the turn.
               </span>
               {ev.autonomous && (
                 <span className="mt-1 flex items-center gap-2 text-[12px]">
@@ -137,10 +148,12 @@ export function Evolution() {
         </section>
       </div>
 
+      {ev.dataset && <EvoWeak />}
+
       {/* modules + detail */}
       <div className="grid gap-px bg-line xl:grid-cols-[minmax(0,1fr)_minmax(0,560px)]">
         <section className="bg-bg">
-          <div className="flex items-center gap-1 border-b border-line px-3 py-2">
+          <div className="flex flex-wrap items-center gap-1 border-b border-line px-3 py-2">
             {(['', 'eta', 'rule', 'mapper', 'view'] as const).map((x) => (
               <button key={x} onClick={() => setKindF(x)} className={cx('h-6 rounded-[4px] px-2 text-[12px]', kindF === x ? 'bg-ink text-bg' : 'hover:bg-hover')}>
                 {x ? KIND_LABEL[x] : 'All modules'}
@@ -166,11 +179,12 @@ export function Evolution() {
                       {KIND_LABEL[m.kind]} · v{m.version} · {m.proposedAt ? rel(m.proposedAt, Date.now()) : 'shipped'}
                     </div>
                   </td>
-                  <td className="py-1.5 pr-2 text-muted">{m.author === 'claude' ? 'Self-written' : m.author === 'system' ? 'Shipped' : 'Human'}</td>
-                  <td className="tnum py-1.5 pr-2">{m.metrics ? m.metrics.score : m.status === 'active' && (m.kind === 'eta' || m.kind === 'rule') ? ev.incumbent[m.kind]?.metrics.score ?? '…' : '—'}</td>
-                  <td className={cx('tnum py-1.5 pr-2', m.metrics && m.baseline ? (lift(m.metrics, m.baseline) >= 0 ? 'text-ok' : 'text-red') : 'text-muted')}>{m.metrics && m.baseline ? pct(lift(m.metrics, m.baseline)) : '—'}</td>
+                  <td className="py-1.5 pr-2 text-muted">{m.author === 'claude' ? 'Claude' : m.author === 'search' ? 'Built-in search' : m.author === 'system' ? 'Shipped' : 'Human'}</td>
+                  <td className="tnum py-1.5 pr-2">{m.metrics && !(m.outdated && m.status === 'active') ? m.metrics.score : m.status === 'active' && (m.kind === 'eta' || m.kind === 'rule') ? ev.incumbent[m.kind]?.metrics.score ?? '…' : '—'}</td>
+                  <td className={cx('tnum py-1.5 pr-2', m.metrics && m.baseline && !m.outdated ? (lift(m.metrics, m.baseline) >= 0 ? 'text-ok' : 'text-red') : 'text-muted')}>{m.metrics && m.baseline && !m.outdated ? pct(lift(m.metrics, m.baseline)) : '—'}</td>
                   <td className="py-1.5 pr-3">
                     <span className={cx('rounded-[3px] px-1.5 py-0.5 text-[11px] font-medium', STATUS_TONE[m.status])}>{STATUS_LABEL[m.status]}</span>
+                    {m.outdated && <span className="ml-1 text-[11px] text-muted">earlier test</span>}
                     {m.status === 'proposed' && m.passed && <span className="ml-1 text-[11px] text-ok">passed held-out</span>}
                     {m.status === 'proposed' && m.final && <span className={cx('ml-1 text-[11px]', m.final.passed ? 'text-ok' : 'text-muted')}>{m.final.passed ? '· passed final' : '· failed final'}</span>}
                     {m.status === 'proposed' && m.passed === false && <span className="ml-1 text-[11px] text-muted">failed held-out</span>}
@@ -211,7 +225,7 @@ function TrainingData() {
       <section className="space-y-3 bg-bg p-4">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-[13px] font-semibold">Training data</h3>
-          <div className="flex overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Training data source">
+          <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Training data source">
             {(
               [
                 ['world', 'Simulated world'],
@@ -340,7 +354,7 @@ function Live({ kind }: { kind: 'eta' | 'rule' }) {
       <div className="text-[11.5px] text-muted">{kind === 'eta' ? 'Live ETA predictor' : 'Live early-warning rule'}</div>
       <div className="tnum mt-0.5 text-[26px] font-semibold leading-none">{inc ? inc.metrics.score : '…'}</div>
       <div className="mt-1 truncate text-[11.5px] text-muted" title={m?.title}>
-        {inc?.metrics.label ?? ''} · v{m?.version ?? 0} {m?.author === 'claude' ? '· self-written' : '· shipped'}
+        {inc?.metrics.label ?? ''} · v{m?.version ?? 0} {m?.author === 'claude' ? '· by Claude' : m?.author === 'search' ? '· by the built-in search' : '· shipped'}
       </div>
       {m && m.id !== SEED[kind].id && (
         <div className={cx('text-[11px]', (kind === 'eta' ? rt.etaError : rt.ruleError) ? 'text-red' : 'text-ok')}>
@@ -415,7 +429,7 @@ function ModuleDetail({ m }: { m: ModuleState }) {
         <div className="flex items-center gap-2">
           <span className={cx('rounded-[3px] px-1.5 py-0.5 text-[11px] font-medium', STATUS_TONE[m.status])}>{STATUS_LABEL[m.status]}</span>
           <span className="text-[12px] text-muted">
-            {KIND_LABEL[m.kind]} v{m.version} · {m.author === 'claude' ? `written by Claude under strategy v${m.strategyVersion}` : m.author === 'system' ? 'shipped with the OS' : 'written by a person'}
+            {KIND_LABEL[m.kind]} v{m.version} · {m.author === 'claude' ? `written by Claude under strategy v${m.strategyVersion}` : m.author === 'search' ? 'found by the built-in search, without Claude' : m.author === 'system' ? 'shipped with the OS' : 'written by a person'}
           </span>
         </div>
         <h2 className="mt-1 text-[16px] font-semibold">{m.title}</h2>
@@ -457,14 +471,19 @@ function ModuleDetail({ m }: { m: ModuleState }) {
               </tr>
             </tbody>
           </table>
-          {m.baseline && (
+          {m.outdated ? (
+            <div className="border-t border-line px-3 py-1.5 text-[12.5px] text-amber">
+              Scored by an earlier version of the test, which could give away the answer. Not comparable with scores from now on{m.status === 'proposed' ? '; re-test it before relying on it.' : m.status === 'active' ? '; its live check is being taken again.' : '.'}
+            </div>
+          ) : m.baseline && (
             <div className={cx('border-t border-line px-3 py-1.5 text-[12.5px]', m.passed ? 'text-ok' : 'text-muted')}>
               {pct(lift(m.metrics, m.baseline))} vs live; needed {pct(m.margin ?? 0)}. {m.passed ? 'Passed on held-out data, where attempts are ranked.' : 'Did not pass on held-out data.'}
             </div>
           )}
         </div>
       )}
-      {(m.kind === 'eta' || m.kind === 'rule') && m.author === 'claude' && <FinalPanel m={m} />}
+      {(m.kind === 'eta' || m.kind === 'rule') && (m.author === 'claude' || m.author === 'search') && <FinalPanel m={m} />}
+      {(m.kind === 'eta' || m.kind === 'rule') && m.status === 'proposed' && <EvoImpact m={m} />}
       {m.status === 'active' && m.promotedAt && (m.kind === 'eta' || m.kind === 'rule') && m.author !== 'system' && (
         <div className="rounded-[5px] border border-line bg-panel px-3 py-2 text-[12.5px]">
           {m.watch ? (

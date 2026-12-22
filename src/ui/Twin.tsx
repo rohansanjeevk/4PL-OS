@@ -14,6 +14,7 @@ import { StressTest } from './StressTest';
 import { NetChange } from './NetChange';
 import { NetDesign } from './NetDesign';
 import { ScenarioRoom } from './ScenarioRoom';
+import { FuturesFan, type TwinSnap } from './FuturesFan';
 
 const D = 864e5,
   H = 36e5;
@@ -48,6 +49,7 @@ export function Twin() {
   const [form, setForm] = useState<Form>(PRESETS[0].f);
   const [cost, setCost] = useState<CostModel>(DEFAULT_COST);
   const [res, setRes] = useState<TwinResult | null>(null);
+  const [snap, setSnap] = useState<TwinSnap | null>(null);
   const [view, setView] = useState<'whatif' | 'stress' | 'scenario' | 'network' | 'design'>('whatif');
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState(false);
@@ -71,7 +73,10 @@ export function Twin() {
     setMade(false);
     setTimeout(() => {
       try {
-        setRes(runTwin(model, own, Date.now(), f ? toScenario(f) : null, k.radar?.incidents ?? [], RUNS, { ...cost, of: (s) => lateCostOf(s, k.lateness, cost, k.nameOf) }));
+        const incidents = k.radar?.incidents ?? [];
+        setRes(runTwin(model, own, Date.now(), f ? toScenario(f) : null, incidents, RUNS, { ...cost, of: (s) => lateCostOf(s, k.lateness, cost, k.nameOf) }));
+        // what the futures fan (#834) needs to rerun one shipment on the same draws
+        setSnap({ model, own, incidents, order: own.filter((s) => !s.actualDelivery).map((s) => s.id) });
       } finally {
         setBusy(false);
       }
@@ -110,7 +115,7 @@ export function Twin() {
   const sel = 'h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px] text-ink';
 
   const tabs = (
-    <div className="flex gap-1 border-b border-line bg-panel px-3 pt-1.5" role="tablist">
+    <div className="flex flex-wrap gap-1 border-b border-line bg-panel px-3 pt-1.5" role="tablist">
       {(
         [
           ['whatif', 'What if'],
@@ -120,7 +125,7 @@ export function Twin() {
           ['design', 'Network design'],
         ] as const
       ).map(([v, l]) => (
-        <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)} className={cx('-mb-px border-b-2 px-2 pb-1.5 text-[12.5px]', view === v ? 'border-ink font-medium' : 'border-transparent text-muted hover:text-ink')}>
+        <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)} className={cx('-mb-px whitespace-nowrap border-b-2 px-2 pb-1.5 text-[12.5px]', view === v ? 'border-ink font-medium' : 'border-transparent text-muted hover:text-ink')}>
           {l}
         </button>
       ))}
@@ -268,7 +273,7 @@ export function Twin() {
               {p.label}
             </button>
           ))}
-          <span className="ml-auto flex items-center gap-1.5 text-muted">
+          <span className="flex flex-wrap items-center gap-1.5 text-muted md:ml-auto">
             Where nothing is set for the client or site, a day late costs
             <input type="number" className={cx(sel, 'w-[84px]')} value={cost.standard} min={0} step={1000} onChange={(e) => setCost({ ...cost, standard: Math.max(0, Number(e.target.value) || 0) })} aria-label="Cost per late day, standard clients, rupees" />
             standard,
@@ -319,6 +324,7 @@ export function Twin() {
           <section className="border-t border-line bg-bg p-4">
             <Ships res={res} onPick={(id) => ui.select(id)} />
           </section>
+          {snap && <FuturesFan res={res} snap={snap} onOpen={(id) => ui.select(id)} />}
         </>
       )}
       <Check />
