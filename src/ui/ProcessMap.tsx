@@ -9,6 +9,7 @@ import { useUi } from './Shell';
 import { Def, Drill } from './Explore';
 import { Btn, Empty, cx } from './bits';
 import { categoryCard, contractLifeCard, costServeCard, masterDataCard, riskResilienceCard, supplyPlanCard, type ProcessCard } from '@/kernel/processhub';
+import { bridge as soeBridge, plannedWeeks, projectSoe, soeCard } from '@/kernel/soe';
 import { projectMasterGovernance } from '@/kernel/masterdata';
 import { projectSupplyPlan } from '@/kernel/supplyplan';
 import { categoryRows, projectCategoryRisk, sourcingCalendar, tenderSavings } from '@/kernel/category';
@@ -79,6 +80,10 @@ function ProcessCards() {
   }, [k.shipments, k.archived, k.events, k.canSimulate, k.now, k.rateCards, k.loads]);
   const notice = register.filter((r) => r.renewal && r.renewal.state !== 'ok').length;
   const riskFlags = useMemo(() => registerFlags(projectRisk(k.events), k.now), [k.events, k.now]);
+  const soe = useMemo(() => projectSoe(k.events), [k.events]);
+  const soeWeek = plannedWeeks(soe)[0];
+  const soeGaps = soeWeek ? (soeBridge(soe, soeWeek)?.gaps.length ?? 0) : 0;
+  const soeOpen = [...soe.actions.values()].filter((a) => a.status === 'open').length;
   const cards: ProcessCard[] = [
     masterDataCard(
       `${waiting} change proposal${waiting === 1 ? '' : 's'} waiting · ${gov.merges.length} duplicate${gov.merges.length === 1 ? '' : 's'} merged · owners named for ${gov.owners.size} of 5 domains`,
@@ -108,6 +113,12 @@ function ProcessCards() {
     riskResilienceCard(
       `${riskFlags.byBand.extreme + riskFlags.byBand.high} high or extreme risks · ${riskFlags.overdueReviews.length} reviews overdue · ${riskFlags.uncovered.length} high risks with no playbook`,
       riskFlags.overdueReviews.length > 0 || riskFlags.uncovered.length > 0,
+    ),
+    soeCard(
+      soeWeek
+        ? `Week of ${soeWeek}: ${soeGaps} gap${soeGaps === 1 ? '' : 's'} past threshold · ${soeOpen} action${soeOpen === 1 ? '' : 's'} open · ${soe.decisions.size} decision${soe.decisions.size === 1 ? '' : 's'} logged`
+        : 'No weekly plan recorded yet — the bridge starts with the week’s share of the IBP plan',
+      soeGaps > 0,
     ),
   ];
   return (
@@ -140,6 +151,9 @@ function ProcessCards() {
                   }
                   if (c.id === 'decarbonisation-programme') {
                     try { sessionStorage.setItem('fourpl-analytics-tab', 'co2'); } catch { /* storage unavailable */ }
+                  }
+                  if (c.id === 'soe-weekly-bridge') {
+                    try { sessionStorage.setItem('fourpl-analytics-tab', 'soe'); } catch { /* storage unavailable */ }
                   }
                   ui.go(c.route as Parameters<typeof ui.go>[0]);
                 }}

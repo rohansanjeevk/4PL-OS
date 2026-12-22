@@ -127,6 +127,7 @@ import { RISK_EVENT_FAMILY } from './risk';
 import { CATEGORY_EVENT_FAMILY } from './category';
 import { CONTRACT_LIFE_EVENT_FAMILY } from './contractlife';
 import { DECARBON_EVENT_FAMILY } from './decarbon';
+import { SOE_EVENT_FAMILY } from './soe';
 
 export type { FamilyId } from './eventfamily';
 export type EventType = KernelEvent['type'];
@@ -270,6 +271,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...RISK_EVENT_FAMILY,
   ...CONTRACT_LIFE_EVENT_FAMILY,
   ...DECARBON_EVENT_FAMILY,
+  ...SOE_EVENT_FAMILY,
 };
 
 export const EVENT_TYPES = Object.keys(EVENT_FAMILY) as EventType[];
