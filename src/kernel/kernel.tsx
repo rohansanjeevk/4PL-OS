@@ -32,6 +32,7 @@ import { makeSeal } from './chain';
 import { docHits, projectDocs, type Doc, type Mismatch } from './docs';
 import { hsReviewProblem, type HsReviewReason } from './docEvidence';
 import { cartonHits, projectCounts } from './cartons';
+import { isSamplePhoto, samplePhotoBlob, samplePhotoEvents } from './samplephotos';
 import { DAMAGE_PROMPT_VERSION, damageError, damageHits, projectDamage, ruleSuggestion, suggestionText, type DamageSuggestion } from './damage';
 import { projectNotices, type NoticeRecord } from './client';
 import { applySla, type SlaChange, shipSla } from './sla';
@@ -268,6 +269,8 @@ export interface KernelApi {
   /** Claude's suggestion on a driver photo (#187): written as DAMAGE_SUGGESTED, never a decision; with no Claude, the
    *  rule fallback suggests nothing and writes nothing. */
   suggestDamage: (shipmentId: string, captureId: string) => Promise<{ suggestion: DamageSuggestion | null; text: string }>;
+  /** sandbox only (#954): a simulated pickup and delivery photo on a practice shipment; the number of events written */
+  attachSamplePhotos: (shipmentId: string) => Promise<number>;
   /** when the line released a container for collection (#567), from the delivery order or the terminal; the latest wins */
   recordRelease: (shipmentId: string, legSeq: number, at: number, ref?: string) => Promise<void>;
   /** cargo sensor limits (#197): a client's (stored under `_sensor`, admins) or one shipment's (on the shipment); null clears */
@@ -387,7 +390,7 @@ const ACTION_KEYS = [
   'draftGainshareInvoice', 'sealHistories', 'saveView', 'setLateness', 'record', 'rfqWrite', 'awardRfq',
   'boardPin', 'boardUnpin', 'boardOrder', 'boardShare', 'setTarget', 'keepForecast', 'tickStep', 'setSla',
   'approveNotice', 'skipNotice', 'attachDoc', 'decideMismatch', 'reviewDocHs', 'startLesson', 'decideDamage',
-  'suggestDamage',
+  'suggestDamage', 'attachSamplePhotos',
   'setPracticeKind',
 ] as const;
 export type KernelActions = Pick<KernelApi, (typeof ACTION_KEYS)[number]>;
@@ -1451,12 +1454,19 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const err = damageError(s, captureId, undefined);
     if (err) throw new Error(err);
     const cap = s.events.find((e) => e.type === 'POD_CAPTURED' && e.captureId === captureId) as Extract<KernelEvent, { type: 'POD_CAPTURED' }>;
-    if (!backend?.pod) return ruleSuggestion("the photo is in the team's private storage, which this view cannot open");
+    const sample = isSamplePhoto(cap.photo.path);
+    if (!sample && !backend?.pod) return ruleSuggestion("the photo is in the team's private storage, which this view cannot open");
     let g: DamageSuggestion;
     try {
-      const r = await fetch(await backend.pod.fileUrl(cap.photo.path));
-      if (!r.ok) throw new Error(`the photo could not be opened (${r.status})`);
-      g = await claudeDamage(await r.blob());
+      let photo: Blob | null;
+      if (sample) photo = await samplePhotoBlob(cap.photo.path);
+      else {
+        const r = await fetch(await backend!.pod!.fileUrl(cap.photo.path));
+        if (!r.ok) throw new Error(`the photo could not be opened (${r.status})`);
+        photo = await r.blob();
+      }
+      if (!photo) throw new Error('the photo could not be opened');
+      g = await claudeDamage(photo);
     } catch (e) {
       return ruleSuggestion(e instanceof AiError || e instanceof Error ? e.message : String(e));
     }
@@ -1464,6 +1474,16 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     // one suggestion per photo and prompt: asking again for the same photo writes nothing new
     await writeEvent({ id: evtId('manual', shipmentId, 'DAMAGE_SUGGESTED', captureId, cap.photo.sha256, DAMAGE_PROMPT_VERSION), aggregateId: shipmentId, shipmentId, type: 'DAMAGE_SUGGESTED', captureId, legSeq: cap.legSeq, damaged: g.damaged, confidence: g.confidence, reason: g.reason, by: 'claude', promptVersion: DAMAGE_PROMPT_VERSION, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
     return { suggestion: g, text: suggestionText(g) };
+  };
+  // sample driver photos on a practice shipment (#954): the sandbox only, never the live workspace (rule 6)
+  const attachSamplePhotos = async (shipmentId: string) => {
+    if (wsRef.current !== 'sandbox') throw new Error('Sample photos are for practice shipments in the sandbox only.');
+    const s = shipments.get(shipmentId);
+    if (!s) throw new Error('No such shipment.');
+    const evs = samplePhotoEvents({ canSimulate: wsRef.current === 'sandbox', ship: s, now: Date.now() });
+    if (!evs.length) throw new Error('Sample photos are for practice shipments only.');
+    await putBatch(evs, 'sim', 'sample driver photos');
+    return evs.length;
   };
   const recordReturn = (shipmentId: string, legSeq: number, at: number) => {
     const t = Date.now();
@@ -2359,6 +2379,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     recordReturn,
     decideDamage,
     suggestDamage,
+    attachSamplePhotos,
     recordRelease,
     setSensorLimits,
     simSensors,
