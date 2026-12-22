@@ -3,6 +3,7 @@ import { useKernel } from '@/kernel/kernel';
 import { useEvolution, type ViewSpec } from '@/kernel/evolution';
 import { lift, SEED, BASE_MARGIN, MAX_FINAL_CHECKS, type ModuleDef, type ModuleKind, type ModuleState } from '@/kernel/evolve';
 import { Btn, cx } from './bits';
+import { EvoImpact } from './EvoImpact';
 import { rel } from './format';
 
 const KIND_LABEL: Record<ModuleKind, string> = { eta: 'ETA predictor', rule: 'Early-warning rule', mapper: 'File importer', view: 'Analytics view' };
@@ -470,6 +471,7 @@ function ModuleDetail({ m }: { m: ModuleState }) {
         </div>
       )}
       {(m.kind === 'eta' || m.kind === 'rule') && m.author === 'claude' && <FinalPanel m={m} />}
+      {(m.kind === 'eta' || m.kind === 'rule') && m.status === 'proposed' && <EvoImpact m={m} />}
       {m.status === 'active' && m.promotedAt && (m.kind === 'eta' || m.kind === 'rule') && m.author !== 'system' && (
         <div className="rounded-[5px] border border-line bg-panel px-3 py-2 text-[12.5px]">
           {m.watch ? (
