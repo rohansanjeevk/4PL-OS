@@ -42,7 +42,7 @@ export function CardTermsText({ c }: { c: RateCard }) {
   );
 }
 
-const unitsFor = (code: ChargeCode): ExtraUnit[] => (code === 'DETENTION' ? ['hour'] : ['shipment', 'stop', 'tonne']);
+const unitsFor = (code: ChargeCode): ExtraUnit[] => (code === 'DETENTION' ? ['hour'] : code === 'ETS' || code === 'FUELEU' ? ['container', 'shipment', 'tonne'] : ['shipment', 'container', 'stop', 'tonne']);
 
 /** Editing the clause and the catalogue inside the rate card editor. */
 export function CardTermsEditor({ draft, setDraft }: { draft: RateCard; setDraft: (c: RateCard) => void }) {
@@ -117,7 +117,7 @@ export function CardTermsEditor({ draft, setDraft }: { draft: RateCard; setDraft
             value=""
             onChange={(e) => {
               const code = e.target.value as ChargeCode;
-              if (code) setDraft({ ...draft, extras: [...extras, { code, unit: unitsFor(code)[0], rate: 0, ccy: 'INR', ...(code === 'DETENTION' ? { freeH: 4 } : {}) }] });
+              if (code) setDraft({ ...draft, extras: [...extras, { code, unit: unitsFor(code)[0], rate: 0, ccy: code === 'ETS' || code === 'FUELEU' ? 'EUR' : 'INR', ...(code === 'DETENTION' ? { freeH: 4 } : {}) }] });
             }}
           >
             <option value="">Add an extra charge…</option>

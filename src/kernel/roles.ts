@@ -127,6 +127,7 @@ export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'SOE_WEEK_PLAN_SET', // the week's share of the IBP plan and its gap thresholds (#719); database enforcement is a follow-up migration for the code session
   'STOCK_SERVICE_LEVELS_SET', // service level by ABC/XYZ class (#714); database enforcement is a follow-up migration for the code session
   'STOCK_POLICY_DECIDED', // adopting a target-stock policy feeds the supply plan (#714); same follow-up migration
+  'EUA_PRICE_SET', // EU allowance prices behind the carbon surcharge estimate (#1034); database enforcement is a follow-up migration for the code session
   'LONG_ASSUMPTIONS_SET', // the long-horizon plan's stage chances, loss chance and capacity assumptions (#718); database enforcement is a follow-up migration for the code session
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');

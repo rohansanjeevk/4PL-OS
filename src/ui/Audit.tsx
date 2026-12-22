@@ -16,7 +16,7 @@ import { CardTermsEditor, CardTermsText, DieselPrices } from './CardTerms';
 import { CardMarketLine, InvoiceMarketNotes } from './MarketBeside';
 import { ShouldCostCard, ShouldCostTab } from './ShouldCost';
 import { peekFocus } from './noteopen';
-import { Loading, ProspectAudit, Recoveries } from './screens';
+import { EuCarbon, Loading, ProspectAudit, Recoveries } from './screens';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat } from './bits';
@@ -31,7 +31,7 @@ import { PackEvidence, PackExport } from './DisputePack';
 import { invoicesMatched } from '@/kernel/metrics';
 import { abs, day, rel } from './format';
 
-type Tab = 'invoices' | 'accruals' | 'cards' | 'diesel' | 'shouldcost' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'acct' | 'comply' | 'prospect' | 'recoveries';
+type Tab = 'invoices' | 'accruals' | 'cards' | 'diesel' | 'shouldcost' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'acct' | 'comply' | 'prospect' | 'recoveries' | 'eucarbon';
 const inr = (v: number) => money(Math.round(v), 'INR');
 const ST: Record<LineStatus, { label: string; tone: string }> = {
   ok: { label: 'Matches', tone: 'text-ok' },
@@ -64,6 +64,7 @@ export function Audit() {
     ['dnd', `Demurrage and detention${dndHot ? ` (${dndHot})` : ''}`],
     ['claims', `Claims${claimsOpen ? ` (${claimsOpen} open)` : ''}`],
     ['recoveries', 'Recoveries'],
+    ['eucarbon', 'EU carbon'],
     ['billing', `Client billing${draftsN ? ` (${draftsN} to approve)` : ''}`],
     ['pay', 'Payables & cash'],
     ['acct', 'Accounting export'],
@@ -99,6 +100,11 @@ export function Audit() {
         {tab === 'recoveries' && (
           <Loading>
             <Recoveries />
+          </Loading>
+        )}
+        {tab === 'eucarbon' && (
+          <Loading>
+            <EuCarbon />
           </Loading>
         )}
         {tab === 'prospect' && (

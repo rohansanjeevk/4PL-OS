@@ -23,7 +23,7 @@ const NOW = Date.UTC(2026, 11, 22, 8, 0);
 // ---------- the tracks ----------
 ok('every track is sound', lessonErrors(TRACKS).length === 0, lessonErrors(TRACKS).join('; '));
 const all = Object.entries(NEW_LESSONS).flatMap(([trackId, ls]) => ls.map((l) => ({ trackId, l })));
-ok('thirteen new lessons', all.length === 13, String(all.length));
+ok('no new lesson is listed twice', all.length > 0 && new Set(all.map(({ l }) => l.id)).size === all.length, String(all.length));
 for (const [trackId, ls] of Object.entries(NEW_LESSONS)) ok(`${trackId}: the new lessons come after the track's own`, JSON.stringify(TRACKS.find((t) => t.id === trackId)?.lessons.slice(-ls.length).map((l) => l.id)) === JSON.stringify(ls.map((l) => l.id)));
 ok('every new lesson says why it matters', all.every(({ l }) => l.why.length > 80));
 ok('every question offers its right answer once, among distinct choices', all.every(({ l }) => l.steps.every((s) => !s.ask || (() => { const c = s.ask!.choices({}); return new Set(c).size === c.length && c.filter((x) => x === s.ask!.answer({})).length === 1 && c.length >= 3; })())));
@@ -108,6 +108,7 @@ function checks(lessonId: string, stepId: string, f: Record<string, string | num
   ok(`${lessonId}/${stepId}: passes on the real action`, stepPasses(s, ctxFor(f, good.map((g) => ev(g)))));
 }
 checks('money-findings', 'raise-case', facts('money-findings').facts, [{ type: 'RECOVERY_RAISED', case: { id: 'c', source: { kind: 'finding' } } }], [{ type: 'RECOVERY_RAISED', case: { id: 'c', source: { kind: 'audit' } } }]);
+checks('money-eu-carbon', 'raise-carbon', {}, [{ type: 'RECOVERY_RAISED', case: { id: 'c', type: 'eu-carbon' } }], [{ type: 'RECOVERY_RAISED', case: { id: 'c', type: 'overcharge' } }]);
 checks('money-tax-markets', 'approve', {}, [{ type: 'CLIENT_INVOICE_DECIDED', invoiceId: HANSE_INVOICE_ID, decision: 'approved' }], [{ type: 'CLIENT_INVOICE_DECIDED', invoiceId: 'CIOTHER', decision: 'approved' }, { type: 'CLIENT_INVOICE_DECIDED', invoiceId: HANSE_INVOICE_ID, decision: 'void' }]);
 const fc = facts('money-cbam').facts;
 checks('money-cbam', 'answer', fc, [{ type: 'CBAM_ANSWER_SET', answerId: 'a', answer: { installationId: fc.installationId } }], [{ type: 'CBAM_ANSWER_SET', answerId: 'a', answer: { installationId: 'plant-other' } }, { type: 'CBAM_LINE_SET', lineId: 'l' }]);
