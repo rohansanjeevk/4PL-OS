@@ -417,8 +417,9 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
       });
     },
     pod: {
-      async link(shipmentId, legSeq, hours) {
-        const { data, error } = await sb.rpc('create_pod_link', { team, shipment: shipmentId, leg: legSeq, hours });
+      async link(shipmentId, legSeq, hours, stage) {
+        // the stage is sent only for a pickup link (#827), so a delivery link is made the same way as before it
+        const { data, error } = await sb.rpc('create_pod_link', { team, shipment: shipmentId, leg: legSeq, hours, ...(stage === 'pickup' ? { stage } : {}) });
         if (error) throw new Error(error.message);
         if (typeof data !== 'string' || !data) throw new Error('No link came back.');
         return data;
