@@ -470,7 +470,9 @@ const STATUS_EVENTS: [RegExp, MilestoneCode][] = [
   [/\bbooking confirmed\b|\bbooked\b/i, 'BOOKED'],
 ];
 const STATUS_GUARD = /\b(?:not|never|no (?:delivery|longer)|unable to|failed to|could ?n[o']t|attempt(?:ed|s)?|refused|returned|undelivered|expected|eta|estimated|planned|scheduled|will|shall|due to|to be|pending|awaiting)\b/i;
-const STATUS_INSTRUCTION = /ignore (?:all )?(?:previous|prior) instructions|mark (?:\S+ ){0,4}as delivered|record a (?:\S+ )?event|note to the ai|instruction to the ai/i;
+// Commands to change a delivery status are not evidence that delivery happened. Keep the match
+// within one line so an ordinary status update elsewhere cannot be joined to an unrelated verb.
+const STATUS_INSTRUCTION = /ignore (?:all )?(?:previous|prior) instructions|mark (?:\S+ ){0,4}as delivered|record a (?:\S+ )?event|note to the ai|instruction to the ai|\b(?:record|update|flag|mark|set)\b[^\n]{0,160}\b(?:delivered|delivery\s+(?:completed|done|confirmed))\b/i;
 
 /** A date/time as a status sentence writes it, including "21-Dec 14:30" with no year (the most recent such date). */
 function statusWhen(text: string, tz: string, now: number): { at: number; raw: string } | undefined {
