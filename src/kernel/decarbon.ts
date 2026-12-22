@@ -367,6 +367,77 @@ export function costCurve(pathways: Pathway[], chosen: Set<MaccLeverId> = new Se
   return withRate.map((r) => ({ ...r, cumulativeTonnes: r1((cumulative += Math.max(0, r.tonnesPerYear.kg))) }));
 }
 
+// ---------- the levers against the pathway ----------
+/**
+ * The share of the last 90 days' pace that a set of levers cuts at full effect, 0 to 1, with its range (every
+ * lever at its low end, every lever at its high end). Lever tonnes are worked out at that pace, so a share is what
+ * can be set against another period: a book with two months of deliveries is not judged on a year of savings.
+ */
+export function cutShare(curve: MaccLever[], picked: ReadonlySet<MaccLeverId>, paceTonnesPerYear: number, atMonths = Infinity): { mid: number; lo: number; hi: number } {
+  const out = { mid: 0, lo: 0, hi: 0 };
+  if (!(paceTonnesPerYear > 0)) return out;
+  for (const l of curve) {
+    if (!picked.has(l.id)) continue;
+    const ramp = l.rampMonths > 0 ? Math.min(1, Math.max(0, atMonths / l.rampMonths)) : 1;
+    out.mid += Math.max(0, l.tonnesPerYear.kg) * ramp;
+    out.lo += Math.max(0, l.tonnesPerYear.lo) * ramp;
+    out.hi += Math.max(0, l.tonnesPerYear.hi) * ramp;
+  }
+  const share = (x: number) => Math.min(1, x / paceTonnesPerYear);
+  return { mid: share(out.mid), lo: share(out.lo), hi: share(out.hi) };
+}
+
+export interface OutlookPoint {
+  at: number;
+  /** where the estimated series' pathway stands */
+  allowed: number;
+  /** estimated series with the picked levers, tonnes a year; lo is the most saved, hi the least */
+  mid: number;
+  lo: number;
+  hi: number;
+}
+export interface PlanOutlook {
+  /** the picked levers' tonnes a year at the last 90 days' pace: the sum of their blocks on the curve */
+  pickedTonnes: Est;
+  /** INTERNAL: their cost a year at the same pace, INR; null when a picked lever has no rate */
+  costInrPerYear: number | null;
+  share: { mid: number; lo: number; hi: number };
+  points: OutlookPoint[];
+  /** the target year's allowance and what the picks leave against it; positive is still to find */
+  end: OutlookPoint;
+  gapTonnes: { mid: number; lo: number; hi: number };
+}
+/**
+ * What a set of levers does to the estimated series, against its own pathway to the target year. Volume and lane mix
+ * are held at the trailing year's; every picked lever starts now and builds up in a straight line over its months.
+ * The measured series is never touched: lever savings are estimates.
+ */
+export function planOutlook(p: { target: ScienceTarget | null; progress: Progress | null; curve: MaccLever[]; paceTonnesPerYear: number }, picked: ReadonlySet<MaccLeverId>, now: number): PlanOutlook | null {
+  if (!p.target || !p.progress) return null;
+  const t = p.target;
+  const start = p.progress.estimated.tonnesPerYear;
+  const endAt = Date.UTC(t.targetYear, 0, 1);
+  const point = (at: number, months: number): OutlookPoint => {
+    const c = cutShare(p.curve, picked, p.paceTonnesPerYear, months);
+    return { at, allowed: allowedAt(t, 'estimated', at), mid: r1(start * (1 - c.mid)), lo: r1(start * (1 - c.hi)), hi: r1(start * (1 - c.lo)) };
+  };
+  const month = (365.25 / 12) * D;
+  const points: OutlookPoint[] = [];
+  for (let i = 0; now + i * month < endAt; i += i < 24 ? 1 : 6) points.push(point(now + i * month, i));
+  const end = point(Math.max(endAt, now), Infinity);
+  points.push(end);
+  const on = p.curve.filter((l) => picked.has(l.id));
+  const sum = (pick: (l: MaccLever) => number) => r1(on.reduce((a, l) => a + Math.max(0, pick(l)), 0));
+  return {
+    pickedTonnes: { kg: sum((l) => l.tonnesPerYear.kg), lo: sum((l) => l.tonnesPerYear.lo), hi: sum((l) => l.tonnesPerYear.hi) },
+    costInrPerYear: on.some((l) => l.costInrPerYear == null && l.tonnesPerYear.kg > 0) ? null : on.reduce((a, l) => a + (l.costInrPerYear ?? 0), 0),
+    share: cutShare(p.curve, picked, p.paceTonnesPerYear),
+    points,
+    end,
+    gapTonnes: { mid: r1(end.mid - end.allowed), lo: r1(end.lo - end.allowed), hi: r1(end.hi - end.allowed) },
+  };
+}
+
 // ---------- the programme ----------
 export interface Programme {
   scope: DecarbonScope;
@@ -377,12 +448,14 @@ export interface Programme {
   annualRatePct: number | null;
   paceNote: string | null;
   curve: MaccLever[];
+  /** the last 90 days' emissions as a yearly pace, tonnes: what the levers' tonnes are worked out on */
+  paceTonnesPerYear: number;
   progress: Progress | null;
-  /** estimated tonnes a year the chosen levers save at full effect */
+  /** estimated tonnes a year the chosen levers save at full effect, at that pace */
   chosenTonnesPerYear: number;
   /**
-   * Estimated tonnes a year still to find: the estimated series' trailing year less its target-year
-   * allowance, less the chosen levers. Lever savings are estimates, so they are never set against the
+   * Estimated tonnes a year still to find: the estimated series' trailing year, less the share of it the chosen
+   * levers cut, less its target-year allowance (planOutlook). Lever savings are estimates, so they are never set against the
    * measured series. Null with no target.
    */
   estimatedGapTonnes: number | null;
@@ -413,7 +486,8 @@ export function decarbonProgramme(args: {
   const chosenTonnesPerYear = r1(curve.filter((l) => l.chosen).reduce((a, l) => a + Math.max(0, l.tonnesPerYear.kg), 0));
   const t = args.target;
   const prog = t ? progress(ships, scope, t, now) : null;
-  const estimatedGapTonnes = t && prog ? r1(prog.estimated.tonnesPerYear - allowedAt(t, 'estimated', Date.UTC(t.targetYear, 0, 1)) - chosenTonnesPerYear) : null;
+  const paceTonnesPerYear = r1(pathways.reduce((a, p) => a + p.kgMonth, 0) * 12 / 1000);
+  const estimatedGapTonnes = planOutlook({ target: t, progress: prog, curve, paceTonnesPerYear }, args.chosen ?? new Set(), now)?.gapTonnes.mid ?? null;
   return {
     scope,
     target: t,
@@ -422,6 +496,7 @@ export function decarbonProgramme(args: {
     annualRatePct: t ? annualRatePct(t) : null,
     paceNote: t ? paceNote(t) : null,
     curve,
+    paceTonnesPerYear,
     progress: prog,
     chosenTonnesPerYear,
     estimatedGapTonnes,

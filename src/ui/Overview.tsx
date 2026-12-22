@@ -1,13 +1,14 @@
-import { useMemo, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, ModeIcon, PageHead, SectionHead, Sev, SlaClock, Stat } from './bits';
 import { CLIENTS, CLIENT, LOC } from '@/kernel/ref';
-import { Briefing, Later, LiveSetup, Loading, SlaBudgetPanel, StockPanel } from './screens';
+import { ArrivalsList, ArrivalsRiver, Briefing, Later, LiveSetup, Loading, ScreenBoundary, SlaBudgetPanel, StockPanel } from './screens';
 import { isBreached } from '@/kernel/rules';
 import { isLate } from '@/kernel/sla';
 import type { Mode, ShipmentState } from '@/kernel/types';
-import { day, rel, signedH } from './format';
+import type { RiverChoice } from './ArrivalsRiver';
+import { rel, signedH } from './format';
 import { openControlRoom } from './controlroomOpen';
 
 // "Since you were last here": one viewer's convenience, kept in this browser only.
@@ -33,6 +34,7 @@ export function Overview() {
   const k = useKernel();
   const ui = useUi();
   const [gen, setGen] = useState<number | null>(null);
+  const [choice, setChoice] = useState<RiverChoice>({ days: null, course: null });
   const active = k.list.filter((s) => !s.actualDelivery);
   const live = k.exceptions.filter((x) => x.state === 'open' || x.state === 'acknowledged');
   const breached = live.filter((x) => isBreached(x, k.now));
@@ -78,16 +80,6 @@ export function Overview() {
       </Empty>
     );
 
-  // arrivals next 4 days
-  const days = [0, 1, 2, 3].map((i) => {
-    const d0 = new Date(k.now);
-    d0.setHours(0, 0, 0, 0);
-    const a = d0.getTime() + i * 864e5;
-    const inDay = active.filter((s) => s.predictedEta >= a && s.predictedEta < a + 864e5);
-    return { label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : day(a), total: inDay.length, late: inDay.filter(isLate).length };
-  });
-  const maxDay = Math.max(1, ...days.map((d) => d.total));
-
   const byClient = CLIENTS.map((c) => {
     const a = active.filter((s) => s.plan.clientId === c.id);
     return { c, n: a.length, late: a.filter(isLate).length, exc: live.filter((x) => k.shipments.get(x.shipmentId)?.plan.clientId === c.id).length };
@@ -116,6 +108,12 @@ export function Overview() {
           Open the control room
         </Btn>
       </PageHead>
+      {/* its height is kept while its file arrives, so nothing below it jumps */}
+      <ScreenBoundary compact>
+        <Suspense fallback={<div className="min-h-[430px] border-b border-line" />}>
+          <ArrivalsRiver choice={choice} onChoice={setChoice} />
+        </Suspense>
+      </ScreenBoundary>
       <div className="stat-row border-b border-line bg-panel">
         <Stat label="Active shipments" value={active.length} sub={`${k.list.length - active.length} delivered in view`} />
         <Stat label="Running late" value={late.length} tone={late.length ? 'amber' : undefined} sub={`${Math.round((1 - late.length / Math.max(1, active.length)) * 100)}% predicted on time`} />
@@ -134,10 +132,12 @@ export function Overview() {
         </div>
       ) : null}
 
-      {/* what to do first, then the panels that explain it */}
-      <Later><Briefing /></Later>
-
-      <div className="grid gap-px border-b border-line bg-line xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+      <div className="grid gap-px border-b border-line bg-line xl:grid-cols-2">
+        <ScreenBoundary compact>
+          <Suspense fallback={<div className="min-h-[430px] bg-bg" />}>
+            <ArrivalsList choice={choice} onChoice={setChoice} />
+          </Suspense>
+        </ScreenBoundary>
         <section className="bg-bg">
           <SectionHead
             title="Due next"
@@ -175,31 +175,18 @@ export function Overview() {
             {!live.length && <li className="border-t border-line2 px-5 py-6 text-muted">Nothing open. Exceptions appear here as soon as a rule fires.</li>}
           </ul>
         </section>
+      </div>
 
-        <section className="bg-bg">
-          <SectionHead title="Deliveries due" />
-          <div className="space-y-2.5 px-5">
-            {days.map((d) => (
-              <div key={d.label} className="grid grid-cols-[76px_minmax(0,1fr)_64px] items-center gap-3">
-                <span className="text-muted">{d.label}</span>
-                <div className="flex h-2 overflow-hidden rounded-full bg-sel">
-                  <div className="h-full bg-ink/70" style={{ width: `${((d.total - d.late) / maxDay) * 100}%` }} />
-                  <div className="h-full bg-amber" style={{ width: `${(d.late / maxDay) * 100}%` }} />
-                </div>
-                <span className="tnum text-right">
-                  {d.total}
-                  {d.late ? <span className="text-amber"> · {d.late} late</span> : null}
-                </span>
-              </div>
-            ))}
-          </div>
+      <Later><Briefing /></Later>
 
+      <div className="grid gap-px border-b border-line bg-line xl:grid-cols-2">
+        <section className="bg-bg pb-5">
           <SectionHead title="By client" />
           <div className="space-y-2.5 px-5">
             {byClient.map((b) => (
               <button
                 key={b.c.id}
-                className="grid w-full grid-cols-[76px_minmax(0,1fr)_92px] items-center gap-3 text-left hover:opacity-80"
+                className="grid w-full grid-cols-[76px_minmax(0,1fr)_112px] items-center gap-3 text-left hover:opacity-80"
                 onClick={() => {
                   ui.setShipFilter({ client: b.c.id });
                   ui.go('shipments');
@@ -237,6 +224,8 @@ export function Overview() {
               </button>
             ))}
           </div>
+        </section>
+        <section className="bg-bg">
           <LateList list={late} />
         </section>
       </div>

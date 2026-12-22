@@ -20,7 +20,7 @@ import {
   type FeedKey,
   type FeedKeyScope,
 } from '@/kernel/feedkeys';
-import { Btn, cx } from './bits';
+import { Btn, cx, Waiting } from './bits';
 import { abs } from './format';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -277,7 +277,7 @@ export function FeedKeys() {
           <p className="mt-2 text-[12px] text-muted">No feed keys yet.</p>
         )
       ) : (
-        !err && <p className="mt-2 text-[12px] text-muted">Reading the team’s feed keys…</p>
+        !err && <Waiting className="mt-2 text-[12px]">Reading the team’s feed keys…</Waiting>
       )}
     </section>
   );

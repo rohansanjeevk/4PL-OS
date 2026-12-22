@@ -15,7 +15,7 @@ import { CLIENT } from '@/kernel/ref';
 import { cx } from './bits';
 import { VizFrame, tokenColor, useReducedMotion } from './viz3d/VizFrame';
 import type { CascadeData } from './viz3d/cascadeScene';
-import { placeName, type Box } from './viz3d/names';
+import { placeAround, type Box } from './viz3d/names';
 
 const loadCascade = () => import('./viz3d/cascadeScene').then((m) => m.mountCascade);
 const toneCls: Record<NodeStatus, string> = { lost: 'text-red', out: 'text-red', drawing: 'text-amber', recovering: 'text-amber', recovered: 'text-ok', unknown: 'text-muted' };
@@ -115,6 +115,7 @@ export function RiskCascade({ results, ships, shockDays, recoveryDays, nameOf, s
       {c?.lines ? (
         <p className="mt-1 max-w-[980px] text-muted" data-testid="cascade-supplier-note">
           The order lines due to be handed over at the sites this supplier supplies before day {ttr}, those already overdue included, the sites that receive them and their client. A site draws on its stock from day 0 (amber) and turns red when the lowest cover on record among the items it needs runs out; grey means cover is not recorded, and the assumed cover is not used here. Arithmetic, not a simulation.
+          {supply.map.hasSample && <span className="text-amber"> Practice data: the sample suppliers are made up, and the stock counts behind the sample suppliers are simulated.</span>}
         </p>
       ) : (
         <>
@@ -265,7 +266,13 @@ function FlatCascade({ c, day, names }: { c: Cascade; day: number; names: Record
   });
   const maxShared = Math.max(1, ...c.nodes.filter((n) => n.hop > 0).map((n) => n.shared));
   const frac = Math.min(1, day / Math.max(0.5, c.ttrDays));
-  const taken: Box[] = [];
+  const radius = (n: CascadeNode) => (n.hop === 0 ? 14 : 4 + 8 * Math.sqrt(n.shared / maxShared));
+  const taken: Box[] = c.nodes.map((n) => {
+    const [x, y] = pos.get(n.key)!;
+    const r = radius(n);
+    return [x - r, y - r, x + r, y + r];
+  });
+  const frame: Box = [-S / 2 - 38, -S / 2 - 8, S / 2 + 38, S / 2 + 8];
   return (
     <svg viewBox={`${-S / 2 - 40} ${-S / 2 - 10} ${S + 80} ${S + 20}`} width="100%" height={380} role="img" aria-label="Risk cascade, flat view" onMouseLeave={() => setHv(null)}>
       <circle r={95} fill="none" stroke="var(--line)" />
@@ -279,16 +286,14 @@ function FlatCascade({ c, day, names }: { c: Cascade; day: number; names: Record
       {c.nodes.map((n) => {
         const [x, y] = pos.get(n.key)!;
         const s = statusAt(c, n, day);
-        const r = n.hop === 0 ? 14 : 4 + 8 * Math.sqrt(n.shared / maxShared);
-        // a name near the edge slides in rather than being cut off; about 5 units a letter at this size
-        const room = Math.max(0, S / 2 + 36 - names[n.key].length * 2.5);
-        const nameX = Math.max(-room, Math.min(room, x));
-        const nameY = n.hop !== 1 || n.shared >= maxShared * 0.5 ? placeName(taken, nameX, y - r - 3, names[n.key].length * 5.4, 12) : null;
+        const r = radius(n);
+        // about 5 units a letter at this size
+        const at = n.hop !== 1 || n.shared >= maxShared * 0.5 || c.nodes.length <= 10 ? placeAround(taken, x, y, n.scope === 'client' ? r * 1.42 : r, names[n.key].length * 5.1, 12, frame) : null;
         return (
           <g key={n.key} onMouseEnter={() => setHv(`${names[n.key]}: ${STATUS_LABEL[s]}${n.runsOutDay != null ? `, runs out on day ${n.runsOutDay.toFixed(1)}` : ''}`)}>
             {n.scope === 'client' ? <rect x={x - r} y={y - r} width={r * 2} height={r * 2} transform={`rotate(45 ${x} ${y})`} fill={toneVar(s)} /> : <circle cx={x} cy={y} r={r} fill={toneVar(s)} />}
-            {nameY != null && (
-              <text x={nameX} y={nameY} textAnchor="middle" fontSize="9.5" fill="var(--ink)">
+            {at && (
+              <text x={(at[0] + at[2]) / 2} y={at[3] - 3} textAnchor="middle" fontSize="9.5" fill="var(--ink)">
                 {names[n.key]}
               </text>
             )}

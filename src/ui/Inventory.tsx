@@ -140,7 +140,7 @@ export function InventoryView() {
               ) : (
                 <>
                   <span>Arrivals from each shipment’s predicted ETA, no range</span>
-                  <Btn kind="line" disabled={busy || !twinReady} onClick={runTheTwin} title={twinReady ? 'Run 300 futures of every open shipment for a range on each arrival' : 'The twin needs at least 20 shipments to learn from'}>
+                  <Btn busy={!!busy} kind="line" disabled={busy || !twinReady} onClick={runTheTwin} title={twinReady ? 'Run 300 futures of every open shipment for a range on each arrival' : 'The twin needs at least 20 shipments to learn from'}>
                     {busy ? 'Running…' : 'Run the twin for arrival ranges'}
                   </Btn>
                 </>

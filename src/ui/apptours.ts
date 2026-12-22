@@ -23,12 +23,12 @@ export const APP_TOURS: AppTour[] = [
   {
     id: 'app-tower',
     app: 'tower',
-    screens: ['Overview', 'Ask', 'MeaningSearch', 'Inbox', 'ControlRoom'],
+    screens: ['Overview', 'ArrivalsRiver', 'ArrivalsList', 'Ask', 'MeaningSearch', 'Inbox', 'ControlRoom'],
     title: 'Tower',
     blurb: 'The day at a glance, the daily briefing and the search box that also answers questions.',
     lesson: 'fd-find',
     steps: [
-      { title: 'Deliveries due', body: 'What is due to arrive and how much of it is on track. Every number opens the shipments behind it.', route: 'tower', target: 'Deliveries due' },
+      { title: 'Deliveries due', body: 'The river shows open shipments flowing to their due dates, late ones dropping out and running on to their expected arrival. Drag across days, or pick one, and this list shows what is due then.', route: 'tower', target: 'Deliveries due' },
       { title: 'The daily briefing', body: 'What changed since you last looked, what waits for your decision and what the OS did on its own. Each line opens its screen.', route: 'tower', target: 'sel:[data-testid="briefing"]' },
       { title: 'Stock at risk', body: 'Order lines whose stock will run out before their shipment arrives, worst first.', route: 'tower', target: 'Stock at risk' },
       {
@@ -107,7 +107,7 @@ export const APP_TOURS: AppTour[] = [
   {
     id: 'app-shipments',
     app: 'shipments',
-    screens: ['Shipments', 'Detail', 'NewShipment'],
+    screens: ['Shipments', 'Detail', 'NewShipment', 'ETradeDocs'],
     title: 'Shipments',
     blurb: 'Find any shipment, read its timeline and documents, and register a new one.',
     lesson: 'fd-timeline',
@@ -115,7 +115,7 @@ export const APP_TOURS: AppTour[] = [
       { title: 'Filter shipments', body: 'Type a reference, or filter by client, mode, status and risk. Save a set of filters as a view to use again.', route: 'shipments', target: 'Filter shipments' },
       { title: 'New shipment', body: 'Register a shipment that is already booked with a [[carrier]]. Every field is checked against the master data.', route: 'shipments', target: 'New shipment' },
       { title: 'The timeline', body: 'Click a row to open it. The [[timeline]] shows each [[leg]] with its [[milestones|Milestone]]: planned, estimated ([[ETA]]) and actual times.', route: 'shipments', click: [FIRST_ROW, 'Timeline'], target: 'Timeline' },
-      { title: 'Documents', body: 'Attach a [[bill of lading]] or invoice and the OS reads it and lists every difference from the booking for a person to settle. For an export, the document pack compares the papers, and an [[HS code]] list that could not be read waits for a person to replace it.', route: 'shipments', click: [FIRST_ROW, 'Documents'], target: 'Documents', lesson: 'oa-exporter' },
+      { title: 'Documents', body: 'Attach a [[bill of lading]] or invoice and the OS reads it and lists every difference from the booking for a person to settle. For an export, the pack compares the papers, and an unread [[HS code]] list waits for a person. In practice, an ocean shipment also keeps a record of its bill: checks before issue, who holds it and its [[surrender]]. A battery item gets a [[battery passport]] preparation file.', route: 'shipments', click: [FIRST_ROW, 'Documents'], target: 'Documents', lesson: 'oa-exporter' },
     ],
   },
   {
@@ -127,6 +127,7 @@ export const APP_TOURS: AppTour[] = [
     lesson: 'fd-exception',
     steps: [
       { title: 'The list', body: 'An [[exception]] is raised when a shipment drifts, a step is overdue or customs is slow. Each has a clock to [[acknowledge]] it and a clock to [[resolve]] it, set by the client’s [[SLA]].', route: 'exceptions', target: 'Exceptions' },
+      { title: 'What to work first', body: 'Every open exception as a mark: the further left, the sooner its clock runs out; the higher, the more another day would cost. Drag across several, or press a shared cause, to acknowledge them or take them on together.', route: 'exceptions', target: 'Triage field' },
       { title: 'What worked last time', body: 'For the exception you pick: how similar cases were closed before, and whether the shipment then arrived on time.', route: 'exceptions', click: [FIRST_EXC], target: 'What worked last time' },
     ],
   },
@@ -153,7 +154,7 @@ export const APP_TOURS: AppTour[] = [
     blurb: 'Places, carriers and clients; the lanes on a map; partners’ documents; and suppliers beyond the first tier.',
     steps: [
       { title: 'Master data', body: 'Ports, airports, sites, carriers and clients: the reference every booking is checked against. An admin adds to it, or imports it from Excel.', route: 'network', click: ['Master data'], target: 'Master data' },
-      { title: 'Map and lanes map', body: 'Map shows where every open shipment is now, and lists what needs attention first. Lanes map shows every [[lane]] with its volume; road lanes follow the roads. Its Live flows switch draws each shipment as a moving trail: replay the last week or play on into expected positions (drawn hollow), tilt into 3D, and watch radar incidents pulse. Hover a trail for the shipment, click to open it.', route: 'network', target: 'Lanes map' },
+      { title: 'Map and lanes map', body: 'Map shows where every open shipment is now, and lists what needs attention first. Lanes map shows every [[lane]] with its volume. Origin to destination, beside it, counts shipments between countries: pick a cell for its sites and shipments. Live flows draws shipments as moving trails: replay the last week or play on into expected positions (drawn hollow), with radar incidents pulsing.', route: 'network', target: 'Lanes map' },
       { title: 'Partners', body: 'Insurance, licences and certificates with their expiry dates. A carrier whose document has lapsed cannot be sent a [[tender]] until it is renewed.', route: 'network', click: ['Partners'], target: 'Partners' },
       { title: 'Supplier risk', body: 'Who supplies your clients’ suppliers, and which order lines a strike, fire or flood there would put at risk.', route: 'network', click: ['Supplier risk'], target: 'Supplier risk' },
       { title: 'Customs tariff', body: 'The duty rate for each [[HS code]], imported from the government’s schedule with its date. A code is looked up at eight digits, then six, four and the chapter, and the level used is said.', route: 'network', click: ['Master data', 'Customs tariff'], target: 'How duty is worked out', lesson: 'money-tariff' },
@@ -199,13 +200,13 @@ export const APP_TOURS: AppTour[] = [
     id: 'app-audit',
     app: 'audit',
     lesson: 'money-audit',
-    screens: ['Audit', 'ProspectAudit', 'Recoveries'],
+    screens: ['Audit', 'ProspectAudit', 'Recoveries', 'BillsAtArrival'],
     title: 'Audit',
     blurb: 'Carrier invoices checked against the contract, rate cards, charges for waiting, money recovered from carriers, client billing at home and abroad, and the free audit for a prospect.',
     steps: [
-      { title: 'Carrier invoices', body: 'The [[freight audit]]: each invoice line checked against the [[rate card]] and what actually happened. Differences go to a person; approving needs an admin.', route: 'audit', click: ['Invoices'], target: 'Invoices' },
+      { title: 'Carrier invoices', body: 'The [[freight audit]]: each invoice line checked against the [[rate card]] and what actually happened. Differences go to a person; approving needs an admin. “Where the money goes” shows what was questioned, why, and what came of it.', route: 'audit', click: ['Invoices'], target: 'Invoices' },
       { title: 'Rate cards', body: 'The agreed prices per carrier and lane, with every version kept. Paste a contract and the OS proposes the card.', route: 'audit', click: ['Rate cards'], target: 'Rate cards' },
-      { title: 'Demurrage and detention', body: 'Containers whose [[free time]] is running out, with the day [[demurrage]] or [[detention]] starts and what it will cost.', route: 'audit', click: ['Demurrage and detention'], target: 'Demurrage and detention' },
+      { title: 'Demurrage and detention', body: 'Containers whose [[free time]] is running out, with the day [[demurrage]] or [[detention]] starts and what it will cost. In practice, “Bills at arrival” lists the containers whose [[bill of lading]] is not yet [[surrendered|Surrender]].', route: 'audit', click: ['Demurrage and detention'], target: 'Demurrage and detention' },
       { title: 'Recoveries', body: 'Money asked back from carriers: each case chased until it is paid or turned down. Under Findings, rules list [[recovery findings|Recovery finding]] such as late deliveries under a guarantee or fuel above the index; a person opens a case for each.', route: 'audit', click: ['Recoveries'], target: 'Recoveries', lesson: 'money-findings' },
       { title: 'Client billing', body: 'Client invoices drafted from delivered shipments for a person to approve. Margin stays internal. Clients billed from outside India get [[VAT]] or [[sales tax]] in place of GST, set under “Tax by country”.', route: 'audit', click: ['Client billing'], target: 'Client billing', lesson: 'money-tax-markets' },
       { title: 'Prospect audit', body: 'Load a prospective client’s carrier invoices and see what could be recovered. It runs in the page and stores nothing.', route: 'audit', click: ['Prospect audit'], target: 'Prospect audit' },
@@ -233,7 +234,7 @@ export const APP_TOURS: AppTour[] = [
     title: 'Analytics',
     blurb: 'Every measure from one definition, with its range, and only real changes called out.',
     steps: [
-      { title: 'Dashboard and KPI tree', body: 'On-time rate, transit time, exceptions and cost for the period, each with its range; the KPI tree breaks them down by mode, carrier, [[lane]] and stage. What changed calls out only moves too large to be chance, the Workbench asks the data in SQL, read only, and the ML bench trains a prediction with you, step by step.', route: 'analytics', click: ['Dashboard'], target: 'Dashboard' },
+      { title: 'Dashboard and KPI tree', body: 'On-time rate, transit time, exceptions and cost for the period, each with its range; the KPI tree breaks them down by mode, carrier, [[lane]] and stage. What changed calls out only moves too large to be chance, the Workbench asks the data in SQL, read only, and the [[ML bench]] trains a prediction, such as a lane’s rate, and checks it against the past.', route: 'analytics', click: ['Dashboard'], target: 'Dashboard', lesson: 'an-ml-bench' },
       { title: 'Carrier review pack', body: 'One carrier’s quarter from its own records only, ready to hand over: on-time by [[lane]], claims, rates against the market, and the actions agreed.', route: 'analytics', click: ['Carriers'], target: 'Quarterly review pack for one carrier', lesson: 'money-carrier-review' },
       { title: 'Tenders, spend and cost to serve', body: 'Draft a [[tender]] from the last twelve months of completed legs, or offer one uncovered load to a pool of carriers at once as a [[spot load]]. Freight spend beside it groups by category and client and adds up to approved spend, negotiated and realised savings apart; Cost to serve shows each client’s contribution with activity time estimated apart, never added to measured figures. Internal only.', route: 'analytics', click: ['Tenders'], target: 'Spot loads', lesson: 'rd-spot' },
       { title: 'CBAM pack', body: 'For goods sold into the EU under [[CBAM]]: each export’s goods line and its plant’s emissions answer, packed per importer and quarter. On the Emissions tab, the decarbonisation programme sets a target pathway and ranks levers by cost per tonne; measured and estimated stay apart.', route: 'analytics', click: ['CBAM pack'], target: 'CBAM data pack', lesson: 'money-cbam' },

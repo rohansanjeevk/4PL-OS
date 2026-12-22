@@ -21,7 +21,7 @@ import { LOC, MODE_LABEL } from '@/kernel/ref';
 import { lanesGeoJSON, mapBounds, networkMap, siteCloseUp, sitesGeoJSON, type MapLane, type MapSite } from '@/kernel/netmap';
 import type { HexMeasure } from '@/kernel/spatial';
 import { HEAT_RAMP } from '@/kernel/laneheat';
-import { cx } from './bits';
+import { cx, rowOpen, Waiting } from './bits';
 import { useUi } from './Shell';
 import { AHEAD_DAYS, REPLAY_DAYS, windowTracks } from '@/kernel/flows';
 import type { FlowPulse } from './FlowLayer';
@@ -383,10 +383,16 @@ export function LaneMap() {
               This browser could not start map graphics (WebGL). The lanes and sites are listed on the right; the Map tab shows a schematic.
             </div>
           )}
-          {state === 'loading' && <div className="pointer-events-none absolute left-3 top-3 text-[12px] text-muted">Drawing the map…</div>}
+          {state === 'loading' && (
+            <div className="pointer-events-none absolute inset-0 grid place-items-center">
+              <Waiting className="rounded-[4px] border border-line bg-raise px-3 py-2 text-[12.5px] shadow-sm" slow="The basemap and the lanes are still arriving.">
+                Drawing the map…
+              </Waiting>
+            </div>
+          )}
           {hex !== 'off' && state !== 'failed' && !raised && <HexLegend layer={hexLayer} measure={hex} top={flows} />}
           {flows && flowData && (styled || state === 'failed') && (
-            <Suspense fallback={<div className="absolute bottom-3 left-3 z-20 rounded-[4px] border border-line bg-raise px-3 py-2 text-[12px] text-muted">Loading the flows…</div>}>
+            <Suspense fallback={<Waiting className="absolute bottom-3 left-3 z-20 rounded-[4px] border border-line bg-raise px-3 py-2 text-[12px]">Loading the flows…</Waiting>}>
               <FlowLayer
                 map={state === 'failed' ? null : map.current}
                 host={box}
@@ -462,7 +468,7 @@ export function LaneMap() {
               </thead>
               <tbody>
                 {net.lanes.map((l) => (
-                  <tr key={l.key} className={cx('cursor-pointer border-t border-line2 hover:bg-hover', pick === l.key && 'bg-hover')} onClick={() => focusLane(l)}>
+                  <tr key={l.key} className={cx('cursor-pointer border-t border-line2 hover:bg-hover', pick === l.key && 'bg-hover')} {...rowOpen(() => focusLane(l))}>
                     <td className="py-1 pr-2">
                       <div>{laneName(l)}</div>
                       <div className="text-[11.5px] text-muted">{MODE_LABEL[l.mode]}</div>
@@ -579,7 +585,7 @@ function SiteClose({ close, onBack, onLane, onShipment, pick }: { close: NonNull
           </thead>
           <tbody>
             {list.map((l) => (
-              <tr key={l.key} className={cx('cursor-pointer border-t border-line2 hover:bg-hover', pick === l.key && 'bg-hover')} onClick={() => onLane(l)}>
+              <tr key={l.key} className={cx('cursor-pointer border-t border-line2 hover:bg-hover', pick === l.key && 'bg-hover')} {...rowOpen(() => onLane(l))}>
                 <td className="py-1 pr-2">
                   <div>{LOC[end(l)]?.name ?? end(l)}</div>
                   <div className="text-[11.5px] text-muted">{MODE_LABEL[l.mode]}</div>

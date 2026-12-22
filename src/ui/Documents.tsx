@@ -3,6 +3,7 @@ import { CompliancePanel } from './Compliance';
 import { ExporterPack } from './ExporterPack';
 import { MadeDocs } from './MadeDocs';
 import { CustomsFiling } from './CustomsFiling';
+import { ETradeDocs, Later } from './screens';
 import { dutyTable } from '@/kernel/sources';
 import { tariffBook } from '@/kernel/tariff';
 import { conv } from '@/kernel/audit';
@@ -13,7 +14,7 @@ import { sha256 } from '@/kernel/chain';
 import { DOC_LABEL, FIELD_LABEL, mismatches, readDocByRules, sampleDoc, type Doc, type DocKind, type FieldKey, type Mismatch } from '@/kernel/docs';
 import { hsReviewProblem, type HsReviewReason } from '@/kernel/docEvidence';
 import type { ShipmentState } from '@/kernel/types';
-import { Btn, Chevron, cx } from './bits';
+import { Btn, Chevron, cx, Waiting } from './bits';
 import { day } from './format';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -53,6 +54,11 @@ export function Documents({ s, canWrite }: { s: ShipmentState; canWrite: boolean
       <ExporterPack s={s} docs={docs} />
       {docs.length > 0 && <LandedPanel s={s} />}
       <CustomsFiling s={s} canWrite={canWrite} />
+      {k.canSimulate && (
+        <Later>
+          <ETradeDocs s={s} canWrite={canWrite} />
+        </Later>
+      )}
       {docs.map((d) => (
         <DocCard key={d.id} d={d} docs={docs} shipmentId={s.id} canWrite={canWrite} />
       ))}
@@ -208,7 +214,7 @@ function DocCard({ d, docs, shipmentId, canWrite }: { d: Doc; docs: Doc[]; shipm
     }
   };
   return (
-    <section className="rounded-[4px] border border-line">
+    <section id={`doc-${d.id}`} className="rounded-[4px] border border-line">
       <button className="flex w-full items-baseline gap-2 px-2.5 py-1.5 text-left hover:bg-hover" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
         <Chevron open={open} className="self-center" />
         <span className="text-[12.5px] font-medium">{DOC_LABEL[d.kind]}</span>
@@ -336,7 +342,7 @@ function Attach({ s, onDone }: { s: ShipmentState; onDone: () => void }) {
           Read with rules and attach
         </Btn>
         <Btn onClick={onDone}>Cancel</Btn>
-        {busy && <span className="text-[12px] text-ai">{busy}</span>}
+        {busy && <Waiting inline tone="ai" className="text-[12px]">{busy}</Waiting>}
       </div>
       {note && <p className="text-[12px] text-amber">{note}</p>}
       {k.canSimulate && <p className="text-[11.5px] text-muted">The sample document is built from this shipment with one difference planted in it.</p>}

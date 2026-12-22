@@ -19,7 +19,7 @@ import {
 import { getSample } from "@/kernel/ai";
 import { useEvolution } from "@/kernel/evolution";
 import { awaiting } from "@/kernel/evooverview";
-import { cx, Kbd, useDialog } from "./bits";
+import { cx, Kbd, Spin, useDialog, Waiting } from "./bits";
 import { Overview } from "./Overview";
 import { Shipments } from "./Shipments";
 import {
@@ -61,6 +61,7 @@ import { isBreached } from "@/kernel/rules";
 import { shown, type TeamKind } from "@/kernel/teamkind";
 import { practiceShipperNote } from "@/kernel/practiceshipper";
 import { groupedCount } from "@/kernel/excgroups";
+import { askPassport, readPassportRef, type PassportRef } from "@/kernel/passportlink";
 
 export type Route =
   | "tower"
@@ -301,6 +302,7 @@ const HOME_NAV: (typeof NAV)[number] = {
 const LESSON_KEY = "fourpl-academy-lesson";
 
 const fromHash = (): Route => {
+  if (readPassportRef(location.hash)) return "shipments"; // a passport QR code's link (#1037)
   const h = location.hash.slice(1) as Route;
   return ROUTES.includes(h) ? h : "tower";
 };
@@ -317,6 +319,10 @@ export function Shell() {
   const kindRef = useRef(k.teamKind);
   kindRef.current = k.teamKind;
   const [selected, setSelected] = useState<string | null>(null);
+  const openPassport = useCallback((r: PassportRef) => {
+    askPassport(r);
+    setSelected(r.shipmentId);
+  }, []);
   const [palette, setPalette] = useState(false);
   // the control room (#835): a full-screen wall display over the app, opened by openControlRoom()
   const [controlRoom, setControlRoom] = useState(false);
@@ -373,10 +379,18 @@ export function Shell() {
   }, []);
 
   useEffect(() => {
-    const onHash = () => setRoute(fromHash());
+    const link = () => {
+      const r = readPassportRef(location.hash);
+      if (r) openPassport(r);
+    };
+    link();
+    const onHash = () => {
+      setRoute(fromHash());
+      link();
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, []);
+  }, [openPassport]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -589,9 +603,12 @@ export function Shell() {
             <main className={cx("min-w-0 flex-1", routePending && "opacity-70 transition-opacity")} aria-busy={routePending}>
               <Loading>
                 {k.status === "connecting" ? (
-                  <div className="p-6 text-muted">
+                  <Waiting
+                    size="lg"
+                    slow="A team with a long history takes longer to read the first time. It is still coming in."
+                  >
                     Connecting to the shared store…
-                  </div>
+                  </Waiting>
                 ) : route === "tower" ? (
                   <Overview />
                 ) : route === "shipments" ? (
@@ -1031,7 +1048,12 @@ const PreviewBanner = memo(function PreviewBanner() {
 const SyncBadge = memo(function SyncBadge() {
   const k = useKernelData();
   if (k.status === "connecting")
-    return <span className="text-muted">Connecting…</span>;
+    return (
+      <span className="flex items-center gap-1.5 text-muted">
+        <Spin />
+        Connecting…
+      </span>
+    );
   if (k.mode === "local")
     return (
       <span

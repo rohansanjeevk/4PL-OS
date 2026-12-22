@@ -5,6 +5,7 @@ import { useKernel } from '@/kernel/kernel';
 import type { LoadState, OrderState, TenderState } from '@/kernel/orders';
 import { carrierView, linkState, LINK_STATE_WORDS, type TenderLinkRow } from '@/kernel/tenderlink';
 import { abs } from './format';
+import { Spin } from './bits';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -59,7 +60,7 @@ export function TenderLink({ load, tender, orders }: { load: LoadState; tender: 
             </div>
           ) : (
             <button className="rounded-[3px] border border-line px-1.5 py-0.5" disabled={busy} onClick={() => void make()}>
-              {busy ? 'Making…' : 'Make a link'}
+              {busy && <Spin className="mr-1.5" />}{busy ? 'Making…' : 'Make a link'}
             </button>
           )}
           {note && <p role="status">{note}</p>}
