@@ -70,7 +70,7 @@ export function StockPanel() {
           ) : (
             <>
               <span>Arrivals from each shipment's predicted ETA</span>
-              <Btn kind="line" disabled={busy || !twinReady || !risk.open} onClick={runTheTwin} title={twinReady ? 'Run 300 futures of every open shipment and read the chance each line misses its date' : 'The twin needs at least 20 shipments to learn from'}>
+              <Btn busy={!!busy} kind="line" disabled={busy || !twinReady || !risk.open} onClick={runTheTwin} title={twinReady ? 'Run 300 futures of every open shipment and read the chance each line misses its date' : 'The twin needs at least 20 shipments to learn from'}>
                 {busy ? 'Running the twin…' : 'Check against the twin'}
               </Btn>
             </>

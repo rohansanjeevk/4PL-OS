@@ -4,7 +4,7 @@
 // A new top-level screen goes here, not as a static import in Shell.tsx.
 import { reportError } from '@/kernel/errorreport';
 import { Component, lazy, Suspense, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
-import { Btn } from './bits';
+import { Btn, Waiting } from './bits';
 import { Skeleton, type Shape } from './Skeleton';
 
 const on = <T extends Record<string, unknown>, K extends keyof T>(load: () => Promise<T>, name: K) =>
@@ -140,7 +140,7 @@ export class ScreenBoundary extends Component<{ children: ReactNode; compact?: b
 export function Loading({ children, shape }: { children: ReactNode; shape?: Shape }) {
   return (
     <ScreenBoundary>
-      <Suspense fallback={<Skeleton shape={shape} />}>{children}</Suspense>
+      <Suspense fallback={shape ? <Skeleton shape={shape} /> : <Waiting className="p-6">Loading…</Waiting>}>{children}</Suspense>
     </ScreenBoundary>
   );
 }

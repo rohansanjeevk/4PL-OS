@@ -7,7 +7,7 @@ import { computeRadar, ObsIndex } from '@/kernel/radar';
 import { sources } from '@/kernel/sources';
 import { CLIENT, LOC } from '@/kernel/ref';
 import type { Shock } from '@/kernel/world';
-import { Btn, cx, rowOpen } from './bits';
+import { Btn, cx, rowOpen, Spin } from './bits';
 import { TabRow } from './paths';
 import { day } from './format';
 import { useDemoCmd } from './demoBus';
@@ -176,7 +176,10 @@ export function Twin() {
             first.
           </h1>
         ) : !res ? (
-          <h1 className="mt-1 text-page font-semibold">{model ? 'Simulating the next few weeks…' : 'Waiting for the network picture…'}</h1>
+          <h1 className="mt-1 flex items-center gap-3 text-page font-semibold">
+            <Spin className="h-4 w-4" />
+            {model ? 'Simulating the next few weeks…' : 'Waiting for the network picture…'}
+          </h1>
         ) : sc ? (
           <h1 className="mt-1 max-w-[80ch] text-page font-semibold">
             A {sc.kind.toLowerCase().replace('typhoon / storm', 'storm')} at {LOC[sc.loc]?.name}, {day(sc.start)} to {day(sc.end)},{' '}
@@ -248,7 +251,7 @@ export function Twin() {
               ))}
             </select>
           )}
-          <Btn kind="solid" disabled={busy || !model || !liveN} onClick={() => run(form)}>
+          <Btn busy={!!busy} kind="solid" disabled={busy || !model || !liveN} onClick={() => run(form)}>
             {busy ? 'Simulating…' : `Simulate ${RUNS} futures`}
           </Btn>
           {sc && (
@@ -573,7 +576,7 @@ function Check() {
             wider network’s journeys that were still on time then, and compares its forecasts with how they turned out. The same check works on real data.
           </div>
         </div>
-        <Btn kind="line" disabled={busy || !k.panel} onClick={run}>
+        <Btn busy={!!busy} kind="line" disabled={busy || !k.panel} onClick={run}>
           {busy ? 'Scoring…' : cal ? 'Score again' : 'Score the twin'}
         </Btn>
       </div>

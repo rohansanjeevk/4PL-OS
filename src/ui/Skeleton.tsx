@@ -1,17 +1,17 @@
 // What a screen shows while its file is on its way (#1073): the outline of what is coming, so nothing jumps when it
-// lands. It appears only after a moment, so a quick screen never flashes grey.
-import { cx } from './bits';
+// lands, around the app's one sign for waiting (Waiting, #469), which says it in words. A small panel uses Waiting alone.
+// The outline appears only after a moment, so a quick screen never flashes grey.
+import { cx, Waiting } from './bits';
 
-export type Shape = 'lines' | 'list' | 'figures' | 'cards' | 'map';
+export type Shape = 'list' | 'figures' | 'cards' | 'map';
 
 const Bar = ({ className }: { className: string }) => <div className={cx('rounded-label bg-sel', className)} />;
 const widths = ['w-3/5', 'w-2/5', 'w-1/2', 'w-1/3', 'w-3/5', 'w-2/5', 'w-1/2', 'w-1/3'];
 
 function Head() {
   return (
-    <div className="space-y-2 border-b border-line bg-panel px-5 pb-3 pt-4">
-      <Bar className="h-5 w-64 max-w-[70%]" />
-      <Bar className="h-3 w-96 max-w-[85%]" />
+    <div className="flex h-[70px] items-center border-b border-line bg-panel px-5">
+      <Waiting>Loading…</Waiting>
     </div>
   );
 }
@@ -32,48 +32,40 @@ function Rows({ n }: { n: number }) {
   );
 }
 
-export function Skeleton({ shape = 'lines', label = 'Loading…' }: { shape?: Shape; label?: string }) {
+export function Skeleton({ shape }: { shape: Shape }) {
+  if (shape === 'map')
+    return (
+      <div className="relative grid h-full animate-fade place-items-center bg-panel [animation-delay:150ms]">
+        <div aria-hidden="true" className="absolute aspect-square h-[min(60%,420px)] rounded-full border border-line bg-bg" />
+        <Waiting className="relative">Loading…</Waiting>
+      </div>
+    );
   return (
-    <div role="status" className={cx('animate-fade [animation-delay:150ms]', shape !== 'lines' && 'h-full overflow-hidden')}>
-      <span className="sr-only">{label}</span>
-      <div aria-hidden="true" className={shape === 'map' ? 'h-full' : undefined}>
-        {shape === 'lines' ? (
-          <div className="space-y-2.5 p-5">
-            <Bar className="h-3 w-2/5" />
-            <Bar className="h-3 w-3/5" />
-            <Bar className="h-3 w-1/3" />
+    <div className="h-full animate-fade overflow-hidden [animation-delay:150ms]">
+      <Head />
+      <div aria-hidden="true">
+        {shape === 'figures' && (
+          <div className="stat-row border-b border-line bg-panel">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="space-y-2 py-3.5 pl-5">
+                <Bar className="h-3 w-20" />
+                <Bar className="h-6 w-14" />
+              </div>
+            ))}
           </div>
-        ) : shape === 'map' ? (
-          <div className="grid h-full place-items-center bg-panel">
-            <div className="aspect-square h-[min(60%,420px)] rounded-full border border-line bg-sel" />
+        )}
+        {shape === 'cards' ? (
+          <div className="grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-3">
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="space-y-3 rounded-card border border-line bg-raise p-4">
+                <Bar className="h-4 w-1/2" />
+                <Bar className="h-3 w-4/5" />
+                <Bar className="h-3 w-3/5" />
+              </div>
+            ))}
           </div>
         ) : (
-          <>
-            <Head />
-            {shape === 'figures' && (
-              <div className="stat-row border-b border-line bg-panel">
-                {[0, 1, 2, 3].map((i) => (
-                  <div key={i} className="space-y-2 py-3.5 pl-5">
-                    <Bar className="h-3 w-20" />
-                    <Bar className="h-6 w-14" />
-                  </div>
-                ))}
-              </div>
-            )}
-            {shape === 'cards' ? (
-              <div className="grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-3">
-                {[0, 1, 2, 3, 4, 5].map((i) => (
-                  <div key={i} className="space-y-3 rounded-card border border-line bg-raise p-4">
-                    <Bar className="h-4 w-1/2" />
-                    <Bar className="h-3 w-4/5" />
-                    <Bar className="h-3 w-3/5" />
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <Rows n={shape === 'list' ? 8 : 5} />
-            )}
-          </>
+          <Rows n={shape === 'list' ? 8 : 5} />
         )}
       </div>
     </div>

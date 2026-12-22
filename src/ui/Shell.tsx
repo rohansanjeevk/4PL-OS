@@ -20,7 +20,7 @@ import {
 import { getSample } from "@/kernel/ai";
 import { useEvolution } from "@/kernel/evolution";
 import { awaiting } from "@/kernel/evooverview";
-import { cx, Kbd, useDialog } from "./bits";
+import { cx, Kbd, Spin, useDialog, Waiting } from "./bits";
 import { Overview } from "./Overview";
 import { Shipments } from "./Shipments";
 import {
@@ -54,7 +54,7 @@ import {
   ControlRoom,
   Welcome,
 } from "./screens";
-import { Skeleton, type Shape } from "./Skeleton";
+import type { Shape } from "./Skeleton";
 import { remember } from "./recent";
 import { CONTROL_ROOM_EVENT } from "./controlroomOpen";
 import { PathCtx, PathSwitch, usePathState } from "./paths";
@@ -649,7 +649,12 @@ export function Shell() {
                 {/* a new screen rises into place (#1073); inside the boundary, so it does when its file arrives */}
                 <div key={welcoming ? "welcome" : route} className="h-full animate-rise">
                 {k.status === "connecting" ? (
-                  <Skeleton shape={SHAPE[route] ?? "list"} label="Connecting to the shared store…" />
+                  <Waiting
+                    size="lg"
+                    slow="A team with a long history takes longer to read the first time. It is still coming in."
+                  >
+                    Connecting to the shared store…
+                  </Waiting>
                 ) : welcoming ? (
                   <Welcome onTour={demo ? undefined : onDemo} onClose={closeWelcome} />
                 ) : route === "tower" ? (
@@ -1116,7 +1121,12 @@ const PreviewBanner = memo(function PreviewBanner() {
 const SyncBadge = memo(function SyncBadge() {
   const k = useKernelData();
   if (k.status === "connecting")
-    return <span className="text-muted">Connecting…</span>;
+    return (
+      <span className="flex items-center gap-1.5 text-muted">
+        <Spin />
+        Connecting…
+      </span>
+    );
   if (k.mode === "local")
     return (
       <span

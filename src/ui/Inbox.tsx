@@ -2,7 +2,7 @@
 // first, each with when it came, how it went out, and a button that opens the plan in the ops room. Read and
 // unread are kept in this browser. Notes that mention the person (#408) stay unread until the note is opened.
 import { INBOX_KIND_LABEL, unreadCount, type InboxItem } from '@/kernel/inbox';
-import { Btn, cx, useDialog } from './bits';
+import { Btn, cx, useDialog, Waiting } from './bits';
 import { rel } from './format';
 
 export function Inbox({
@@ -41,7 +41,7 @@ export function Inbox({
       </div>
       <div className="max-h-[420px] overflow-y-auto">
         {error && <p className="px-3 py-2 text-[12px] text-red">Could not read your alerts: {error}</p>}
-        {!items && !error && <p className="px-3 py-3 text-[12px] text-muted">Reading your alerts…</p>}
+        {!items && !error && <Waiting className="px-3 py-3 text-[12px]">Reading your alerts…</Waiting>}
         {items && items.length === 0 && (
           <p className="px-3 py-3 text-[12px] text-muted">Nothing yet. When the scheduled worker drafts an ops plan for you to decide, raises a radar warning, or a colleague mentions you in a note, it shows here.</p>
         )}

@@ -4,7 +4,7 @@ import { AiError, askWithClaude, getSample } from '@/kernel/ai';
 import { answerByRules, factLine, parseQuestion, retrieve, type Answer } from '@/kernel/ask';
 import { CLIENT, LOC } from '@/kernel/ref';
 import { useUi } from './Shell';
-import { Btn, cx, Status, useDialog } from './bits';
+import { Btn, cx, Status, useDialog, Waiting } from './bits';
 
 const EXAMPLES = ['Which Kestrel shipments are at risk this week, and why?', 'What is in customs right now?', 'Which ocean shipments are running late?', 'What did Maersk deliver last week?'];
 
@@ -82,7 +82,7 @@ export function Ask({ initial, onClose }: { initial: string; onClose: () => void
                 Read as: {parsed.words.length ? parsed.words.join(' · ') : 'no filter recognised, so the open shipments most behind plan'} · {matches.length} of {k.list.length} shipments looked at
                 {k.workspace === 'sandbox' && ' · practice data'}
               </p>
-              {busy && <p className="text-[12.5px] text-ai">Claude is reading the {matches.length} matching shipments…</p>}
+              {busy && <Waiting tone="ai" className="text-[12.5px]">Claude is reading the {matches.length} matching shipments…</Waiting>}
               {ans && (
                 <section aria-label="Answer">
                   <p className="whitespace-pre-wrap leading-relaxed">{ans.text}</p>

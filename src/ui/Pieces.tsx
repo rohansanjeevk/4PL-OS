@@ -9,7 +9,7 @@ import { useProductMaster } from './usePacks';
 import { LOC, CLIENT } from '@/kernel/ref';
 import { countScan, HANDOVER_LABEL, labelsFor, latestCounts, pieceName, projectCounts, type Handover, type PieceLabel } from '@/kernel/cartons';
 import type { ShipmentState } from '@/kernel/types';
-import { Btn, cx } from './bits';
+import { Btn, cx, Spin } from './bits';
 import { abs } from './format';
 
 /** A QR code as SVG squares, no margin. */
@@ -201,6 +201,7 @@ function Scanner({ s, labels, canWrite }: { s: ShipmentState; labels: PieceLabel
         </select>
         {camera === 'on' ? <Btn onClick={stop}>Stop the camera</Btn> : <Btn onClick={startCamera}>Scan with the camera</Btn>}
         <label className="cursor-pointer rounded-[4px] border border-line px-2 py-1 text-[12.5px] hover:bg-hover">
+          {busy && <Spin className="mr-1.5" />}
           {busy ? 'Reading…' : 'Read from photos'}
           <input type="file" accept="image/*" capture="environment" multiple className="hidden" onChange={(e) => void fromPhotos(e.target.files)} aria-label="Photos of labels" />
         </label>

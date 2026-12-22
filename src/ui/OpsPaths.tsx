@@ -125,7 +125,7 @@ export function OpsPaths({ plan }: { plan: PlanState }) {
           </p>
         </div>
         {!pts && (
-          <Btn kind="line" disabled={busy} onClick={build}>
+          <Btn busy={!!busy} kind="line" disabled={busy} onClick={build}>
             {busy ? 'Running the twin…' : 'Show the trade-off'}
           </Btn>
         )}

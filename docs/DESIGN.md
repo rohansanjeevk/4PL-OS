@@ -61,7 +61,8 @@ what arrives can be clicked from its first frame, and nothing plays on the way o
 - Dialogs, menus and controls get theirs without a class: `role="dialog"` with `useDialog` grows from the control that
   opened it, `role="menu"` hangs from its button, and every button answers a press.
 - `animate-grow` draws a straight rule out from its start; the welcome uses it once.
-- `Loading` takes the `shape` of what is coming (`list`, `figures`, `cards`, `map`) and shows its outline after 150 ms.
+- `Waiting` is the one sign for a wait, with words. For a whole screen, `Loading` takes the `shape` of what is coming
+  (`list`, `figures`, `cards`, `map`) and draws its outline around it after 150 ms.
 - `Figure` counts to a new value when the data changes, never when a screen opens. `Stat` uses it already.
 - `shadow-lift` is for a card under the pointer; it goes back to `shadow-rest`.
 - With reduced motion set, `index.css` turns every CSS animation and transition off, so an element's resting style must be

@@ -76,7 +76,7 @@ function Editor({ start = '', mentions: m0 = [], label, onSave, onCancel }: { st
       <textarea className={cx(field, 'h-20')} value={text} onChange={(e) => setText(e.target.value)} aria-label={label} placeholder="Write a note for the team. Clients never see notes." aria-invalid={over} />
       <MentionPicker value={mentions} onChange={setMentions} />
       <div className="flex flex-wrap items-center gap-2">
-        <Btn kind="solid" type="submit" disabled={busy || !n || over}>
+        <Btn busy={!!busy} kind="solid" type="submit" disabled={busy || !n || over}>
           {busy ? 'Saving…' : label}
         </Btn>
         {onCancel && (
