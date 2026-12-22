@@ -4,7 +4,9 @@ import { useEvolution, type ViewSpec } from '@/kernel/evolution';
 import { lift, SEED, BASE_MARGIN, MAX_FINAL_CHECKS, type ModuleDef, type ModuleKind, type ModuleState } from '@/kernel/evolve';
 import { Btn, cx } from './bits';
 import { EvoImpact } from './EvoImpact';
+import { EvoShadow, LiveChecks } from './EvoShadow';
 import { EvoWeak } from './EvoWeak';
+import { waiting } from '@/kernel/evoshadow';
 import { rel } from './format';
 
 const KIND_LABEL: Record<ModuleKind, string> = { eta: 'ETA predictor', rule: 'Early-warning rule', mapper: 'File importer', view: 'Analytics view' };
@@ -484,11 +486,13 @@ function ModuleDetail({ m }: { m: ModuleState }) {
       )}
       {(m.kind === 'eta' || m.kind === 'rule') && (m.author === 'claude' || m.author === 'search') && <FinalPanel m={m} />}
       {(m.kind === 'eta' || m.kind === 'rule') && m.status === 'proposed' && <EvoImpact m={m} />}
+      {waiting(m) && <EvoShadow m={m} />}
       {m.status === 'active' && m.promotedAt && (m.kind === 'eta' || m.kind === 'rule') && m.author !== 'system' && (
         <div className="rounded-[5px] border border-line bg-panel px-3 py-2 text-[12.5px]">
           {m.watch ? (
             <>
-              Live check closed: {pct(m.watch.realizedLift)} vs its parent on {m.watch.n} new deliveries (backtest promised {pct(m.expectedLift ?? 0)}). Verdict: {m.watch.verdict === 'held' ? 'kept' : 'rolled back'}.
+              First live check: {pct(m.watch.realizedLift)} vs its parent on {m.watch.n} new deliveries (backtest promised {pct(m.expectedLift ?? 0)}). Verdict: {m.watch.verdict === 'held' ? 'kept' : 'rolled back'}.
+              <LiveChecks m={m} />
             </>
           ) : (
             <>
@@ -616,6 +620,12 @@ function logLine(e: { type: string } & Record<string, any>, mods: Map<string, Mo
       return `${e.auto ? 'Auto-rolled back' : 'Rolled back'} ${t(e.moduleId)}: ${e.reason}`;
     case 'WATCH_CLOSED':
       return `Live check on ${t(e.moduleId)}: ${pct(e.realizedLift)}`;
+    case 'FINAL_SET_CHOSEN':
+      return `Kept ${e.n.toLocaleString('en-IN')} deliveries untouched for the final check`;
+    case 'FINAL_CHECKED':
+      return `Final check on ${t(e.moduleId)}: ${e.passed ? 'passed' : 'did not pass'}`;
+    case 'LIVE_CHECKED':
+      return `Live check on ${t(e.moduleId)}: ${pct(e.lift)} on ${e.n} deliveries, ${e.verdict === 'worse' ? 'worse' : 'holding'}`;
     case 'STRATEGY_PROPOSED':
       return `Drafted strategy v${e.strategy.version}`;
     case 'STRATEGY_ADOPTED':

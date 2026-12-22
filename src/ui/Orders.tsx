@@ -18,7 +18,7 @@ import { TripsView } from './Trips';
 import { Marketplace } from './Marketplace';
 // Re-planning (#696) loads when its tab is opened
 const ReplanView = lazy(async () => ({ default: (await import('./Replan')).ReplanView }));
-import { Btn, cx, Empty, ModeIcon, useDialog } from './bits';
+import { Btn, Chevron, cx, Empty, ModeIcon, useDialog } from './bits';
 import { TabNav, usePathTabs } from './paths';
 import { CLIENTS, CLIENT, LOC, LOCATIONS, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
 import { CARBON_PRICE_DEFAULT, fmtKg } from '@/kernel/carbon';
@@ -266,7 +266,7 @@ function Consolidations({ onPlan }: { onPlan: (orders: OrderState[]) => void }) 
   return (
     <section className="border-b border-line bg-panel" aria-label="Could travel together">
       <button className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2 text-left hover:bg-hover" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-        <span className="text-[12px] text-muted">{open ? '▾' : '▸'}</span>
+        <Chevron open={open} className="self-center" />
         <span className="text-[13px] font-semibold">Could travel together</span>
         <span className="text-[12.5px] text-muted">
           {groups.length} group{groups.length === 1 ? '' : 's'} of open orders, about {inr(total)} cheaper{co2 > 0 ? ` and ${fmtKg(co2)} CO2e less` : ''} than moving each on its own, at the best-ranked quotes. Nothing is merged until you plan it.
