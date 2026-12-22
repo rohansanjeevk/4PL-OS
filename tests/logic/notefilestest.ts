@@ -54,4 +54,25 @@ try {
 ok('the command fails and says why when CHANGELOG is edited directly',
   refused.includes('docs/CHANGELOG.md: do not edit it'), refused);
 
+// options that do not pass: help is safe, and a typo must fail rather than look like a pass
+const cli = (...a: string[]) => {
+  try {
+    return { code: 0, text: execFileSync('node', [script, ...a], { encoding: 'utf8', stdio: 'pipe' }) };
+  } catch (e) {
+    const x = e as { status: number; stderr: string };
+    return { code: x.status, text: x.stderr };
+  }
+};
+const help = cli('--help');
+ok('--help prints the usage and passes', help.code === 0 && help.text.includes('Usage: node scripts/check-note-files.mjs'), help.text);
+const unknown = cli('--issue', '914', '--bogus');
+ok('an unknown option fails naming it, so a workflow typo cannot pass silently',
+  unknown.code === 2 && unknown.text.includes('unknown option --bogus'), unknown.text);
+const badIssue = cli('--issue', 'nope', ...pair);
+ok('--issue without a positive number fails naming that',
+  badIssue.code === 2 && badIssue.text.includes('--issue needs a positive issue number'), badIssue.text);
+const bareIssue = cli('--issue');
+ok('--issue with nothing after it fails the same way',
+  bareIssue.code === 2 && bareIssue.text.includes('--issue needs a positive issue number'), bareIssue.text);
+
 done();
