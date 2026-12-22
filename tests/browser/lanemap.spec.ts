@@ -101,7 +101,8 @@ test('lanes map: a file that does not arrive leaves the app usable, with a reloa
   await expect(page.locator('main')).toBeVisible();
   // the rest of the network screen and the other screens still work
   await page.locator('main').getByRole('button', { name: 'Map', exact: true }).click();
-  await expect(page.getByRole('img', { name: /Map of active shipments/ })).toBeVisible();
+  // the live map (#845), or its sketch where the browser has no WebGL
+  await expect(page.getByRole('region', { name: /Map of active shipments/ }).or(page.getByRole('img', { name: /Map of active shipments/ }))).toBeVisible();
   await page.evaluate(() => (location.hash = 'shipments'));
   await expect(page.locator('main')).toBeVisible();
   await expect(page.getByTestId('screen-failed')).toHaveCount(0);
