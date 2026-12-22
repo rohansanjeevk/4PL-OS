@@ -250,7 +250,7 @@ export const ANALYTICS_PLANNING: Track = {
           ['Nothing until the plan is finalised again', 'The demand plan is lowered to 800', 'The other suppliers are asked for 200 automatically'],
         ),
       ],
-      wrap: 'Close the biggest gaps first, and ask suppliers early: a confirmation is worth more than a forecast, and a proposal is better heard in January than in March.',
+      wrap: 'Close the biggest gaps first, and ask suppliers early: a confirmation is worth more than a forecast, and a proposal is better heard in January than in March. With a team database you can also make a supplier link in Supplier commitments: it shows that supplier only what is asked of it — item, site, period and units, never a customer, cost or margin — and it replies through the link with no account, until the link expires or you withdraw it. In the standalone practice app there is no portal, so you keep recording replies on the supplier’s behalf.',
     },
     {
       id: 'an-plan-money',

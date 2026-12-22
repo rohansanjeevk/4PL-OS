@@ -94,7 +94,7 @@ export function Findings() {
     }
   };
   return (
-    <div className="space-y-3 px-4 py-3 text-[12.5px]" data-testid="recovery-findings">
+    <div className="space-y-3 px-5 py-3 text-[12.5px]" data-testid="recovery-findings">
       <Intro className="max-w-[760px] text-muted" more={<>Rules look for money owed back that the line-by-line audit does not: late legs against a carrier’s guarantee, demurrage while a container was not released, billed weight above ours, volume tiers not applied, fuel and exchange rates above the contract index, overpayments, carrier invoices missing from the GST supplier statement, a monthly audit of invoices already paid, and parcel invoices billed in the wrong zone, at a heavier weight or above the slab.</>}>
         Rules look for money owed back that the line-by-line audit does not. A finding is not raised: open a case, then raise it with the carrier from the ledger. Nothing is sent from here.
       </Intro>

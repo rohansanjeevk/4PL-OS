@@ -6,7 +6,7 @@ import { conv } from '@/kernel/audit';
 import { gstPosition, type GstHeads } from '@/kernel/gst';
 import { TdsPanel } from './Tds';
 import { PayoutSteps } from './PayoutSteps';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro, PageHead } from './bits';
 import { day } from './format';
 
 const D = 864e5;
@@ -49,19 +49,24 @@ export function PayablesView() {
   };
   const open = openPayables(st);
   return (
-    <div className="scroll-y h-full px-4 py-3 text-[12.5px]" aria-label="Payables and cash">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="text-[14px] font-semibold">Payables and cash</h2>
-        {k.workspace === 'sandbox' && <span className="text-[12px] text-amber">Practice data: these invoices are simulated.</span>}
-      </div>
-      <p className="mt-1 max-w-[960px] text-muted">
-        An approved carrier invoice is payable on its date plus the carrier’s terms ({DEFAULT_TERMS.carrier} days unless set). Disputed invoices are held in full until a person approves them. A payment run is drafted from what is due and approved by an admin. Nothing is paid from here: an approved run is the instruction for your finance system or bank.
-      </p>
+    <div className="scroll-y h-full text-body" aria-label="Payables and cash">
+      <PageHead
+        title={open.length ? `${inr(open.reduce((a, p) => a + p.netInr, 0))} to pay carriers` : 'Nothing to pay carriers'}
+        sub={
+          <>
+            <Intro className="" more={`An approved carrier invoice is payable on its date plus the carrier’s terms (${DEFAULT_TERMS.carrier} days unless set). Disputed invoices are held in full until a person approves them. A payment run is drafted from what is due.`}>
+              An admin approves each payment run. Nothing is paid from here: an approved run is the instruction for your finance system or bank.
+            </Intro>
+            {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: these invoices are simulated.</div>}
+          </>
+        }
+      />
+      <div className="px-5 pb-6 pt-1">
       <p className="mt-2" data-testid="pay-summary">
         {open.length} payable{open.length === 1 ? '' : 's'}, {inr(open.reduce((a, p) => a + p.amountInr, 0))} gross: {inr(open.reduce((a, p) => a + p.netInr, 0))} to the carriers and {inr(open.reduce((a, p) => a + p.tdsInr, 0))} TDS to deposit. Held in dispute: {st.held} invoice{st.held === 1 ? '' : 's'}, {inr(st.heldInr)}. {st.inReview} more still in review and not payable yet.
       </p>
 
-      <h3 className="mt-4 text-[13px] font-semibold">Ageing</h3>
+      <h2 className="mt-6 text-section font-semibold">Ageing</h2>
       <table className="mt-1 w-full max-w-[820px]" aria-label="Ageing">
         <thead className="text-left text-[11.5px] text-muted">
           <tr className="border-b border-line">
@@ -79,7 +84,7 @@ export function PayablesView() {
         </tbody>
       </table>
 
-      <h3 className="mt-4 text-[13px] font-semibold">Cash by week</h3>
+      <h2 className="mt-6 text-section font-semibold">Cash by week</h2>
       <table className="mt-1 w-full max-w-[820px]" aria-label="Cash by week">
         <thead className="text-left text-[11.5px] text-muted">
           <tr className="border-b border-line">
@@ -110,7 +115,7 @@ export function PayablesView() {
         Measured from approved invoices on both sides. Carriers are paid the net of TDS, and the TDS is deposited by the 7th of the following month. Apart from these weeks: about {inr(accrue)} of freight is delivered but not yet invoiced by carriers (an estimate from contract rates, with no due date yet), so it is not in any week above.
       </p>
 
-      <h3 className="mt-4 text-[13px] font-semibold">Payment runs</h3>
+      <h2 className="mt-6 text-section font-semibold">Payment runs</h2>
       <div className="mt-1 flex flex-wrap items-center gap-2">
         <span className="text-muted">Due within</span>
         <input type="number" min={0} max={90} aria-label="Days ahead" className={cx(input, 'w-[56px]')} value={days} onChange={(e) => setDays(Math.max(0, Number(e.target.value) || 0))} />
@@ -158,7 +163,7 @@ export function PayablesView() {
 
       <TdsPanel st={st} />
 
-      <h3 className="mt-4 text-[13px] font-semibold">Owed by clients</h3>
+      <h2 className="mt-6 text-section font-semibold">Owed by clients</h2>
       {st.receivables.length === 0 ? (
         <p className="mt-1 text-muted">No approved client invoice yet. Approve one in Client billing.</p>
       ) : (
@@ -194,6 +199,7 @@ export function PayablesView() {
         </table>
       )}
       <GstPosition />
+      </div>
     </div>
   );
 }
@@ -222,7 +228,7 @@ function GstPosition() {
   );
   return (
     <>
-      <h3 className="mt-4 text-[13px] font-semibold">GST on approved invoices</h3>
+      <h2 className="mt-6 text-section font-semibold">GST on approved invoices</h2>
       <table className="mt-1 w-full max-w-[820px]" aria-label="GST on approved invoices">
         <thead className="text-left text-[11.5px] text-muted">
           <tr className="border-b border-line">
