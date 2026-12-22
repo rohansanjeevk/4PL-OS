@@ -15,6 +15,9 @@ const events = [
 ];
 const result = projectCapa(events).get('case')!;
 ok('case keeps its source, simulated marker and causes', result.simulated && result.sourceRef === 'Practice exception' && result.whys.length === 2);
+const tied = projectCapa([events[2], events[1], events[0]]).get('case');
+ok('same-millisecond dependent events survive when the log sorts them before opening', tied?.actions.length === 1 && tied.whys.length === 2);
+ok('an action truly recorded before its case is not invented', projectCapa([{ ...events[2], recordedAt: 0 }, events[0]]).get('case')?.actions.length === 0);
 ok('a check cannot be recorded before an action is closed', !projectCapa(events.slice(0, 4)).get('case')?.review);
 ok('a closed action and its later check are projected', result.actions[0].closedAt === 3 && result.review?.at === 4);
 ok('reviews timestamped before action closure are ignored', !projectCapa([...events.slice(0, 3), events[4], ev('CAPA_REVIEWED', { caseId: 'case', before, after }, 2)]).get('case')?.review);

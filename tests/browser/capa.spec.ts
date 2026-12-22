@@ -16,6 +16,7 @@ test('practice quality action and effectiveness check', async ({ app }) => {
   await panel.getByRole('button', { name: 'Add practice case' }).click();
   const item = panel.getByRole('article').first();
   await expect(item).toContainText('(simulated)');
+  await expect(item).toContainText('Add a handover check');
   await item.getByRole('button', { name: 'Close action' }).click();
   await expect(item).toContainText('closed');
   await item.getByText('Effectiveness check', { exact: true }).click();

@@ -12,6 +12,7 @@ import { ANALYTICS_PLANNING } from './analytics';
 import { ADMIN } from './admin';
 import { withNewLessons } from './newfeatures';
 import { PATHS_TRACK } from './paths';
+import { IBP_CYCLE_TRACK } from './ibpcycle';
 import { CAPA_TRACK } from './capa';
 
 // the lessons on features merged since 20 December (#699) are added to these tracks by `withNewLessons`
@@ -25,5 +26,6 @@ export const TRACKS: Track[] = withNewLessons([
   ANALYTICS_PLANNING,
   ADMIN,
   PATHS_TRACK, // choosing a path (#729)
+  IBP_CYCLE_TRACK,
   CAPA_TRACK,
 ]);

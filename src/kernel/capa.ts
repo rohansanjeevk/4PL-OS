@@ -34,7 +34,12 @@ export function observationProblem(o: CapaObservation): string | null {
 /** Fold only valid events. Unrecognised cases and duplicate actions do not create facts. */
 export function projectCapa(events: readonly { type: string; actor: string; recordedAt: number }[]): Map<string, CapaCase> {
   const out = new Map<string, CapaCase>();
-  for (const raw of events) {
+  // The event log breaks equal-millisecond ties by event id, not by write order.
+  // Fold a case opening before its dependent events at the same timestamp, and
+  // preserve the log order for every other tie (especially close and review).
+  const ordered = events.map((e, i) => ({ e, i })).sort((a, b) =>
+    a.e.recordedAt - b.e.recordedAt || Number(b.e.type === 'CAPA_OPENED') - Number(a.e.type === 'CAPA_OPENED') || a.i - b.i);
+  for (const { e: raw } of ordered) {
     const e = raw as unknown as Recorded; const id = text(e.caseId, 100); if (!id) continue;
     if (e.type === 'CAPA_OPENED') {
       const title = text(e.title, 160), sourceRef = text(e.sourceRef, 200), source = e.sourceKind as CapaSource;
