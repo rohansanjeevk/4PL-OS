@@ -1,4 +1,8 @@
 /** @type {import('tailwindcss').Config} */
+// A token as a Tailwind colour. A bare "var(--ink)" makes `bg-ink/70` produce no rule at all, so a bar or tint with an
+// opacity came out blank; this mixes the token with transparent when a class asks for an opacity.
+const c = (token) => ({ opacityValue: o }) => (o === undefined || String(o).startsWith("var(") ? `var(${token})` : `color-mix(in srgb, var(${token}) ${Number(o) * 100}%, transparent)`);
+
 module.exports = {
   darkMode: ["class"],
   content: [
@@ -8,9 +12,9 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        bg: "var(--bg)", panel: "var(--panel)", raise: "var(--raise)", ink: "var(--ink)", faint: "var(--faint)",
-        line: "var(--line)", line2: "var(--line2)", sel: "var(--sel)", hover: "var(--hover)", rail: "var(--rail)", railink: "var(--railink)",
-        amber: "var(--amber)", amberbg: "var(--amberbg)", red: "var(--red)", redbg: "var(--redbg)", ok: "var(--ok)", okbg: "var(--okbg)", ai: "var(--ai)", aibg: "var(--aibg)",
+        bg: c("--bg"), panel: c("--panel"), raise: c("--raise"), ink: c("--ink"), faint: c("--faint"),
+        line: c("--line"), line2: c("--line2"), sel: c("--sel"), hover: c("--hover"), rail: c("--rail"), railink: c("--railink"),
+        amber: c("--amber"), amberbg: c("--amberbg"), red: c("--red"), redbg: c("--redbg"), ok: c("--ok"), okbg: c("--okbg"), ai: c("--ai"), aibg: c("--aibg"),
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",

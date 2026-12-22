@@ -26,8 +26,9 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
   the older `tests/browser/smoke*.py` walk-throughs print rather than assert (`pnpm serve:artifact`, then
   `python3 tests/browser/smoke6.py`)
 - CI (`.github/workflows/ci.yml`) runs type check, unit tests, build, artifact bundle and browser tests on
-  every pull request and push to `main`; those five are the required checks. A sixth job, Backend
-  (`pnpm test:backend` and the sign-in test against a local Supabase), runs too but is not required.
+  every pull request and push to `main`. Those five are required checks, and so are Secret scan, Dependency audit
+  and CodeQL from `security.yml`. The Backend job (`pnpm test:backend` and the sign-in test against a local
+  Supabase) runs too but is not required: if your change touches `server/`, `supabase/` or a provider, wait for it.
   README "Test it" has the local commands
 
 ## Rules that hold everywhere
@@ -100,22 +101,31 @@ are the only things they have in common.
   idea becomes a new issue with the right label, not an edit to a file.
 - **Start of every session:** `git pull`, read `docs/STATUS.md`, then list the open issues with your label.
 - **Claim before starting:** add the `in progress` label to the issue and comment which session took it.
-  One session per issue. Do not start an issue that already carries `in progress`.
+  One session per issue. Do not start an issue that already carries `in progress`. Read the issue again after
+  claiming: if two sessions claimed it, the earlier comment has it and the other one steps back.
 - **Branches and pull requests:** branch `artifact/<issue>-<slug>` or `code/<issue>-<slug>`; open a pull
   request whose description says `Closes #<issue>`; merging closes the issue. Remove `in progress` if you
   stop without finishing, and say where you got to in a comment.
 - **Merging:** a session merges its own pull request once CI is green, unless the owner has asked to review
-  it first. `main` requires the five CI checks to pass; it does not require the branch to be up to date with
+  it first. `main` requires eight checks to pass (listed under Commands); it does not require the branch to be up to date with
   `main`. The owner's account can bypass the rule, and every session uses it, so the rule only holds if no
   session bypasses it: never `gh pr merge --admin`, and never push code straight to `main`. The one exception is the
   small docs commit that records a published version in STATUS and CHANGELOG, which may still go straight to `main`.
 - **Auto-merge:** as soon as your pull request is open, turn on auto-merge with squash and move on; GitHub
-  merges it once the five checks pass. `gh pr merge <n> --auto --squash`, or where only the REST API works,
+  merges it once the required checks pass. `gh pr merge <n> --auto --squash`, or where only the REST API works,
   `gh api -X PUT repos/{owner}/{repo}/pulls/<n>/ccr/auto_merge -f merge_method=squash`. Do not chase `main`:
   merge `main` in only when GitHub reports a conflict. If you cannot turn on auto-merge, merge it yourself
   (squash) once the checks are green. If `main` goes red after a merge, the session whose pull request broke
   it fixes it first. Never add your item to a running list in
   this file: that line becomes a conflict for every open pull request.
+- **One pull request per issue, kept to the end.** On a conflict, merge `main` into the same branch; do not close the
+  pull request and open a v2. If your connector cannot push a merge or turn on auto-merge, comment on the pull
+  request "needs main merged in" or "needs auto-merge": the orchestration session, or any builder with git who
+  passes by, does it, without a force-push and without changing anything else. That comment is the permission.
+- **Merge order:** a fix for a red `main` goes first; then pull requests whose migration has been applied, in
+  order of timestamp; then whatever is green first. The later one merges `main` in.
+- **Tests that count a shared list** (live processes, tours, lessons, tabs) read the count from the source or check
+  "at least", never a fixed number: two pull requests that each pass alone can otherwise turn `main` red (#806).
   Do not add lines to `docs/CHANGELOG.md` or `docs/STATUS.md` in a pull request: GitHub ignores the union driver
   in `.gitattributes`, so every such edit marked every open pull request as conflicting. Write a note file instead
   (`docs/changes/<issue>-<slug>.md`, `docs/status.d/<issue>-<slug>.md`; formats in each folder's README, #829).
@@ -209,9 +219,11 @@ ChatGPT, working through its GitHub connector, is another builder. It labels its
 ## Claimed issues: every builder
 
 An issue is taken when it carries `in progress` or any builder label: `third builder`, `fourth builder`,
-`agent team` or `codex`. **Every builder, including the artifact and code sessions, skips an issue that another
+`agent team`, `codex`, `Muse`, `code session`, `evolution builder`, `map session` or `orchestration`. Put your label
+on your pull requests too. **Every builder, including the artifact and code sessions, skips an issue that another
 builder has taken**, and does not change files another builder's open pull request touches without saying so on
-that pull request. A builder that stops without finishing removes `in progress` and its own label, and says where it
+that pull request. A claim with no commit, comment or pull request for 24 hours is stale: ask on the issue, and take it
+if nobody answers in 12 hours. Epics and issues waiting on the owner are not stale. A builder that stops without finishing removes `in progress` and its own label, and says where it
 got to in a comment.
 
 ## Known gaps (as of the first export)

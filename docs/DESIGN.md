@@ -33,6 +33,7 @@ a repo-wide replacement conflicts with every open pull request.
 - **Status**: `red`, `amber` and `ok` mean something is wrong, needs care or is fine. Never decoration. `ai` marks what
   Claude does, links and focus.
 - A colour never carries the meaning alone: a word or a sign goes with it.
+- An opacity works on every token (`bg-ink/70`): `tailwind.config.js` mixes it with transparent.
 - A new colour or shadow is declared with `light-dark()` in the `:root, .scheme-dark` block, or the globe breaks.
 
 ## Shape, depth and space
@@ -43,6 +44,7 @@ a repo-wide replacement conflicts with every open pull request.
 
 ## Parts
 
+- `PageHead` opens a page: its headline, a line under it and its actions. `SectionHead` for a section. `Chevron` for what folds.
 - `Btn`: one `solid` button per view, for the main action; `line` for the others; `ghost` in rows; `ai` when Claude does it.
 - `Stat` in a `.stat-row` for headline figures. `Status` and `Sev` for a shipment's status and an exception's severity.
 - `Empty` when there is nothing to show: say what belongs here and how to get it, with the button that does it.
@@ -50,6 +52,7 @@ a repo-wide replacement conflicts with every open pull request.
 
 ## Every screen
 
+- Puts what to do now above what explains it.
 - Opens with its answer: a headline that says what is going on, then the figures, then the detail.
 - Keeps explanations short, or behind the "?". Labels for simulated data and stated assumptions always stay visible.
 - Numbers are right-aligned with `tnum` and carry their unit.
