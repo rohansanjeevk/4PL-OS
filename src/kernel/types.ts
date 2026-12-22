@@ -207,6 +207,7 @@ export type KernelEvent =
   | (Base & import('./raterequest').RateRequestEvent) // weekly rate requests to transporters by link (#406)
   | (Base & import('./findings').FindingEvent) // container releases and GST supplier statements for the recovery detectors (#567)
   | (Base & import('./outreach').OutreachEvent) // carrier chases drafted, approved and sent, and which may go alone (#561)
+  | (Base & import('./inbound').InboundEvent) // purchase orders with suppliers and what suppliers say about each line (#497)
   | (Base & import('./payout').PayoutEvent) // an approved payment run posted to accounting and its payout instruction (#562)
   | (Base & import('./clientreport').ClientReportEvent) // SLA scorecard, value report and review pack shared with the client portal (#489)
   | (Base & import('./customsfiling').CustomsFilingEvent) // customs declarations through a broker: prepared, approved, sent, statuses (#560)
