@@ -42,11 +42,13 @@ export interface MeasureDef {
   /** why an offer is out, e.g. "price" in "Out on price" */
   word: string;
   missing: string;
+  /** an axis figure, when the column's heading carries the unit */
+  tick?: (v: number) => string;
 }
 export const MEASURES: MeasureDef[] = [
   { key: 'price', label: 'Price', keep: 'atMost', text: inr, word: 'price', missing: 'no price' },
   { key: 'onTime', label: 'On time', keep: 'atLeast', text: (v) => `${Math.round(v * 100)}%`, word: 'on-time record', missing: 'no history' },
-  { key: 'transit', label: 'Transit', keep: 'atMost', text: (v) => `${+v.toFixed(1)} day${+v.toFixed(1) === 1 ? '' : 's'}`, word: 'transit', missing: 'not stated' },
+  { key: 'transit', label: 'Transit, days', keep: 'atMost', text: (v) => `${+v.toFixed(1)} day${+v.toFixed(1) === 1 ? '' : 's'}`, word: 'transit', missing: 'not stated', tick: (v) => String(+v.toFixed(1)) },
   { key: 'co2', label: 'CO2e (estimate)', keep: 'atMost', text: fmtKg, word: 'CO2e', missing: 'no weight' },
 ];
 
@@ -124,7 +126,7 @@ export function axisFor(rows: CompareRow[], key: CompareKey): Axis | null {
   const up = (v: number) => +(Math.ceil(v / step - 1e-9) * step).toFixed(6);
   const min = Math.max(0, down(lo - span * 0.08));
   const max = key === 'onTime' ? Math.min(1, up(hi + span * 0.08)) : up(hi + span * 0.08);
-  const ts = niceStep((max - min) / 3);
+  const ts = niceStep((max - min) / 4);
   const ticks: number[] = [];
   for (let t = Math.ceil(min / ts - 1e-9) * ts; t <= max + 1e-9; t += ts) ticks.push(+t.toFixed(6));
   return { min, max, ticks, step };

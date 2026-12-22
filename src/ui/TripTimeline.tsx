@@ -27,14 +27,14 @@ const hourText = (t: number) => new Intl.DateTimeFormat('en-GB', { hour: '2-digi
 export function TripTimeline({ plan, onOpen }: { plan: TripPlan; onOpen: (trip: number) => void }) {
   const [box, width] = useWidth<HTMLDivElement>();
   const narrow = width < 640;
-  const side = narrow ? 0 : 156;
+  const side = narrow ? 0 : 150;
   const w = Math.max(0, width - side);
   const lines = useMemo(() => plan.trips.map((t) => tripLine(t, plan.settings, (id) => LOC[id])), [plan]);
   const from = Math.min(...lines.map((l) => l.start));
   const to = Math.max(...lines.map((l) => l.end));
   const inner = Math.max(1, w - BADGE); // half a badge free at each end
   const x = (t: number) => BADGE / 2 + ((t - from) / (to - from || 1)) * inner;
-  const ticks = hourTicks(from, to, Math.max(2, Math.floor(w / 76)));
+  const ticks = hourTicks(from, to, Math.max(2, Math.floor(w / 64)));
   const [say, setSay] = useState<React.ReactNode>(null);
   const [focus, setFocus] = useState<[number, number]>([0, 0]);
   const has = (k: LineSpan['kind']) => lines.some((l) => l.spans.some((s) => s.kind === k));
@@ -80,12 +80,23 @@ export function TripTimeline({ plan, onOpen }: { plan: TripPlan; onOpen: (trip: 
               const bx: number[] = [];
               t.stops.forEach((s, j) => bx.push(Math.max(x(s.arriveAt), j ? bx[j - 1] + BADGE + 2 : 0)));
               for (let j = bx.length - 1, lim = w - BADGE / 2; j >= 0; j--, lim = bx[j + 1] - BADGE - 2) bx[j] = Math.min(bx[j], lim);
+              // a place's name goes after its number where it fits, before it where it does not, else only on pointing
+              let taken = 0;
+              const labels = t.stops.map((s, j) => {
+                const text = `${name(s.destination)}${s.late ? ', late' : ''}`;
+                const wide = text.length * 6.4 + 8;
+                const right = bx[j] + BADGE / 2 + 4;
+                const left = bx[j] - BADGE / 2 - 4;
+                const at = right + wide < (j + 1 < bx.length ? bx[j + 1] - BADGE / 2 : w) ? right : left - wide > taken ? left - wide : null;
+                taken = at === right ? right + wide : bx[j] + BADGE / 2;
+                return { text, at, wide };
+              });
               return (
                 <div key={i} className={cx('border-t border-line2 py-2', !narrow && 'grid')} style={narrow ? undefined : { gridTemplateColumns: `${side}px minmax(0, 1fr)` }}>
                   <button onClick={() => onOpen(i)} className="min-w-0 pr-3 text-left hover:text-ai" title="Open this trip and its map">
                     <span className="font-medium">Trip {i + 1}</span>
                     <span className={cx('text-small text-muted', narrow ? 'ml-2' : 'block truncate')}>
-                      {t.truck.type} · {t.km.toLocaleString('en-IN')} km
+                      {t.truck.type}
                     </span>
                   </button>
                   <div className="relative h-[52px]">
@@ -93,8 +104,7 @@ export function TripTimeline({ plan, onOpen }: { plan: TripPlan; onOpen: (trip: 
                       <span key={k.at} aria-hidden="true" className="absolute -bottom-2 -top-2 w-px" style={{ left: x(k.at), background: k.midnight ? 'var(--axis)' : 'var(--grid)' }} />
                     ))}
                     {t.stops.map((s, j) => {
-                      const room = (j + 1 < bx.length ? bx[j + 1] - BADGE / 2 : w) - bx[j] - BADGE / 2 - 6;
-                      const text = `${name(s.destination)}${s.late ? ', late' : ''}`;
+                      const { text, at, wide } = labels[j];
                       return (
                         <span key={j}>
                           <button
@@ -112,8 +122,8 @@ export function TripTimeline({ plan, onOpen }: { plan: TripPlan; onOpen: (trip: 
                           >
                             {j + 1}
                           </button>
-                          {room > text.length * 6.3 && (
-                            <span aria-hidden="true" className={cx('pointer-events-none absolute top-[3px] whitespace-nowrap bg-bg/80 text-label', s.late ? 'text-red' : 'text-muted')} style={{ left: bx[j] + BADGE / 2 + 4 }}>
+                          {at != null && (
+                            <span aria-hidden="true" className={cx('pointer-events-none absolute top-[3px] whitespace-nowrap text-label', at < bx[j] && 'text-right', s.late ? 'text-red' : 'text-muted')} style={{ left: at, width: wide }}>
                               {text}
                             </span>
                           )}
@@ -130,17 +140,18 @@ export function TripTimeline({ plan, onOpen }: { plan: TripPlan; onOpen: (trip: 
                 </div>
               );
             })}
-            <div className="tnum relative h-8 border-t border-line text-label text-muted" style={{ marginLeft: side }} aria-hidden="true">
+            <div className="tnum relative h-9 border-t border-line text-label text-muted" style={{ marginLeft: side }} aria-hidden="true">
               {ticks.map((k, i) => (
-                <span key={k.at} className={cx('absolute top-1 whitespace-nowrap', x(k.at) < 20 ? '' : x(k.at) > w - 34 ? '-translate-x-full' : '-translate-x-1/2')} style={{ left: x(k.at) }}>
-                  {k.midnight || i === 0 ? <span className="font-medium text-ink">{dayText(k.at)}</span> : hourText(k.at)}
+                <span key={k.at} className={cx('absolute top-1 whitespace-nowrap', x(k.at) < 20 ? '' : x(k.at) > w - 34 ? '-translate-x-full text-right' : '-translate-x-1/2 text-center')} style={{ left: x(k.at) }}>
+                  {hourText(k.at)}
+                  {(k.midnight || i === 0) && <span className="block font-medium text-ink">{dayText(k.at)}</span>}
                 </span>
               ))}
             </div>
           </>
         )}
       </div>
-      <p className="min-h-9 text-small text-muted" data-testid="timeline-readout">
+      <p className="min-h-5 text-small text-muted" data-testid="timeline-readout">
         {say ?? 'Planned times, an estimate. Point at a bar for its hours, or choose a stop to open the trip on its map. The same times are in each trip’s table below.'}
       </p>
     </section>

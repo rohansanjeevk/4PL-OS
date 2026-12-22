@@ -870,7 +870,7 @@ function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load
           </span>
         )}
       </div>
-      {compare && ranked.length > 1 && <BidCompare label={`Compare the carriers for leg ${leg.seq}`} rows={compareRows} limits={limits} setLimits={setLimits} onOpen={openCarrier} priceOf="for this leg" note="The table’s on-time figure pulls a short record towards an average, so it can differ from the plain count here." />}
+      {compare && ranked.length > 1 && <BidCompare label={`Compare the carriers for leg ${leg.seq}`} rows={compareRows} limits={limits} setLimits={setLimits} onOpen={openCarrier} priceOf="for this leg" note={compareRows.some((r) => r.onTime) && 'The table’s on-time figure pulls a short record towards an average, so it can differ from the plain count here.'} />}
       <table className="mt-2 w-full text-[12.5px]">
         <thead>
           <tr className="text-left text-[11px] text-muted">

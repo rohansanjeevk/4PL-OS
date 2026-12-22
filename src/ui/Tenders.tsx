@@ -339,7 +339,7 @@ function LaneTable({ r, lr, shares, setShares, open }: { r: RfqState; lr: LaneRa
                     <td className="text-right">{inr(x.costInr)}</td>
                     <td className="text-right">{x.co2Kg == null ? <span className="text-muted">—</span> : fmtKg(x.co2Kg)}</td>
                     <td className="text-right">{x.bid.capacity}</td>
-                    <td className="text-right">
+                    <td className="whitespace-nowrap text-right">
                       {open ? (
                         <input type="number" min={0} max={100} step={5} aria-label={`Share for ${PARTY[x.bid.partyId]?.name ?? x.bid.partyId} on ${laneLabel(l)}`} disabled={!k.canWrite} className={cx(input, 'w-[64px] text-right')} value={Math.round(share * 100)} onChange={(e) => setShares((s) => ({ ...s, [x.bid.id]: Math.max(0, Math.min(100, Number(e.target.value) || 0)) / 100 }))} />
                       ) : (

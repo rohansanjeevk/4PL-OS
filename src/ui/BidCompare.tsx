@@ -61,7 +61,7 @@ export function BidCompare({ rows, limits, setLimits, onOpen, priceOf, note, lab
         <div className="mt-2 grid auto-cols-fr grid-flow-col gap-0.5 rounded-control bg-sel p-0.5" role="group" aria-label="Measure">
           {shown.map((m) => (
             <button key={m.key} aria-pressed={m === picked} onClick={() => setOne(m.key)} className={cx('min-h-9 rounded-[5px] px-1 text-small leading-tight', m === picked ? 'bg-raise font-medium shadow-rest' : 'text-muted')}>
-              {m.label.replace(' (estimate)', '')}
+              {m.label.replace(/ \(estimate\)|, days/, '')}
               {limits[m.key] != null && <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-ink align-middle" aria-label="limit set" />}
             </button>
           ))}
@@ -89,10 +89,10 @@ export function BidCompare({ rows, limits, setLimits, onOpen, priceOf, note, lab
           ))}
         </div>
       )}
-      <p className="mt-1 min-h-9 text-small text-muted" data-testid="compare-readout">
+      <p className="mt-1 min-h-5 text-small text-muted" data-testid="compare-readout">
         {h ? (
           <>
-            <span className="font-medium text-ink">{h.name}</span>: {MEASURES.map((m) => (m.key === 'onTime' && h.onTime ? `on time on ${h.onTime.onTime} of ${h.onTime.legs} ${h.onTime.of}, ${m.text(h.onTime.rate)} (range ${m.text(h.onTime.lo)} to ${m.text(h.onTime.hi)})` : valueOf(h, m.key) == null ? `${m.label.toLowerCase().replace('co2e', 'CO2e')} ${m.missing}` : `${m.key === 'co2' ? 'about ' : ''}${m.text(valueOf(h, m.key)!)}${m.key === 'transit' ? ' in transit' : m.key === 'co2' ? ' CO2e' : ` ${priceOf}`}`)).join(' · ')}
+            <span className="font-medium text-ink">{h.name}</span>: {MEASURES.map((m) => (m.key === 'onTime' && h.onTime ? `on time on ${h.onTime.onTime} of ${h.onTime.legs} ${h.onTime.of}, ${m.text(h.onTime.rate)} (range ${m.text(h.onTime.lo)} to ${m.text(h.onTime.hi)})` : valueOf(h, m.key) == null ? `${m.word} ${m.missing}` : `${m.key === 'co2' ? 'about ' : ''}${m.text(valueOf(h, m.key)!)}${m.key === 'transit' ? ' in transit' : m.key === 'co2' ? ' CO2e' : ` ${priceOf}`}`)).join(' · ')}
           </>
         ) : unsure.length ? (
           `The on-time range of ${list(unsure.map((r) => r.name))} crosses your limit, so ${unsure.length === 1 ? 'its' : 'their'} record does not settle it.`
@@ -100,7 +100,7 @@ export function BidCompare({ rows, limits, setLimits, onOpen, priceOf, note, lab
           `${list(unknown.map((r) => r.name))} gave no figure for a measure you limited, so ${unknown.length === 1 ? 'it stays' : 'they stay'} in view.`
         ) : (
           <>
-            Price {priceOf}. The band on an on-time record is its 95% range: the wider it is, the fewer legs are behind it.{missing.length ? ` No carrier here has ${missing.map((m) => (m.key === 'onTime' ? 'an on-time record' : m.key === 'co2' ? 'an emissions figure' : `a ${m.word} figure`)).join(' or ')}.` : ''}
+            Price {priceOf}.{rows.some((r) => r.onTime) ? ' The band on an on-time record is its 95% range: a wide band means few legs or a mixed record.' : ''}{missing.length ? ` No carrier here has ${missing.map((m) => (m.key === 'onTime' ? 'an on-time record' : m.key === 'co2' ? 'an emissions figure' : `a ${m.word} figure`)).join(' or ')}.` : ''}
           </>
         )}
       </p>
@@ -118,6 +118,13 @@ function Column({ m, axis, rows, verdicts, limit, setLimit, hot, setHot, onOpen 
   const at = limit == null ? open : Math.min(axis.max, Math.max(axis.min, limit));
   const f = pos(at, axis);
   const known = rows.filter((r) => valueOf(r, m.key) != null);
+  const mid = (r: CompareRow) => pos(valueOf(r, m.key)!, axis);
+  // where a figure is written: clear of the dot, and of the range when there is one
+  const beside = (r: CompareRow): React.CSSProperties => {
+    const [a, b] = m.key === 'onTime' && r.onTime ? [pos(r.onTime.lo, axis), pos(r.onTime.hi, axis)] : [mid(r), mid(r)];
+    const gap = a === b ? 9 : 3;
+    return 1 - b < 0.28 && a > 1 - b ? { right: `calc(100% - ${css(a)} + ${gap}px)` } : { left: `calc(${css(Math.min(b, 0.86))} + ${gap}px)` };
+  };
   // the best offer still in view: the one figure worth reading without pointing
   const alive = known.filter((r) => !verdicts.get(r.id)!.out.length);
   const best = alive.length ? alive.reduce((a, b) => ((m.keep === 'atMost' ? valueOf(b, m.key)! < valueOf(a, m.key)! : valueOf(b, m.key)! > valueOf(a, m.key)!) ? b : a)).id : null;
@@ -160,7 +167,7 @@ function Column({ m, axis, rows, verdicts, limit, setLimit, hot, setHot, onOpen 
                   {m.key === 'onTime' && r.onTime && <span className="absolute top-1/2 h-[6px] -translate-y-1/2 rounded-full transition-opacity" style={{ left: css(pos(r.onTime.lo, axis)), right: `calc(100% - ${css(pos(r.onTime.hi, axis))})`, background: out.length ? 'var(--axis)' : 'var(--s1)', opacity: out.length ? 0.45 : 0.32 }} />}
                   <span className="absolute top-1/2 rounded-full transition-colors" style={{ left: css(x), width: DOT, height: DOT, transform: 'translate(-50%, -50%)', background: out.length ? 'var(--raise)' : 'var(--s1)', border: out.length ? '1.5px solid var(--axis)' : '1.5px solid var(--bg)' }} />
                   {label && (
-                    <span className={cx('tnum pointer-events-none absolute top-1/2 z-10 -translate-y-1/2 whitespace-nowrap rounded-label bg-bg px-1 text-label', out.length ? 'text-muted' : 'font-medium')} style={x > 0.55 ? { right: `calc(100% - ${css(x)} + 9px)` } : { left: `calc(${css(x)} + 9px)` }}>
+                    <span className={cx('tnum pointer-events-none absolute top-1/2 z-30 -translate-y-1/2 whitespace-nowrap rounded-label bg-bg px-1 text-label', out.length ? 'text-muted' : 'font-medium')} style={beside(r)}>
                       {m.text(v)}
                     </span>
                   )}
@@ -203,7 +210,7 @@ function Column({ m, axis, rows, verdicts, limit, setLimit, hot, setHot, onOpen 
           const x = pos(t, axis);
           return (
             <span key={t} className={cx('absolute top-1 whitespace-nowrap', x < 0.12 ? '' : x > 0.88 ? '-translate-x-full' : '-translate-x-1/2', axis.ticks.length > 3 && i % 2 === 1 && 'hidden')} style={{ left: css(x) }}>
-              {m.text(t)}
+              {(m.tick ?? m.text)(t)}
             </span>
           );
         })}
