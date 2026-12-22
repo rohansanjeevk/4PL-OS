@@ -35,6 +35,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- **Chain version 2 (#392):** `chainOf(events, start, v)` and seals carry `v: 2`. In v2 a link covers each personal field (`PERSONAL_FIELDS` in `kernel/chain.ts`: TENDER_RESPONSE driverPhone; POD_CAPTURED signedBy, signature, photo, geo; SENSOR_READINGS readings) as `{$purged: sha256(nonce‖id + ':' + canon(value))}`, and a purged field holds exactly that. Seals without `v` are checked as v1. Proofs carry `chain` and `purged`. Code that shows a personal field must allow for a purged one (`kept`, `shownText` in `kernel/privacy.ts`; `podCaptures` already does). New events `RETENTION_SET` and `PERSONAL_DATA_PURGED`, both admin-only.
+- #693 (Codex): the custody portal backend test checks nested financial fields and the planted value without matching digits inside timestamps or hashes. No event, provider seam or KernelApi change.
 - #552 (Codex): `PRACTICE_EDI_REJECTED` projects a refused example and its reason in the sandbox. `sources.practiceEdi` also reads synthetic 210 and INVOIC invoices with unique practice-shipment matching. No live worker, transport or provider setup.
 - #879 (orchestration session): a pull request that touches only Markdown in `docs/` or at the top level, and
   `tests/logic`, skips the browser shards and Backend (`scripts/app-affected.sh`); `Browser tests` still reports and
@@ -714,6 +716,7 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next. New lines arrive from
 `docs/status.d/` (`section: session-log`).
 
+- **2026-12-20 · code** – #392: scheduled purge of personal data (`kernel/privacy.ts`, `server/privacy/purge.ts`, chain version 2 in `kernel/chain.ts` and `tools/verify-log.mjs`, the retention card on the integrity screen). **For the database session:** apply `20261220060000_personal_data_retention.sql` (admin-only types and a nonce in `tender_link_answer`), then `pnpm deploy:worker` and redeploy the pod function. Backend tests pass locally against Supabase (128). Hosted had no live phone, signature or location when checked, so no existing seal is affected.
 - **2026-12-22 · Muse** – #1031 Tally practice logic test (`tests/logic/tallytest.ts`), next in the
   smallest-first kernel test series after #1028. Test only; no behaviour change.
 - **Code session, #1022 (part of #826):** the last screens without `PageHead`, found by opening every tab: four in Twin and

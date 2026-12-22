@@ -178,7 +178,8 @@ export async function pod(store: PodStore, token: string, op: 'view' | 'upload' 
   // a pickup is not proof of delivery: no POD flag on the milestone and no POD_UPLOADED
   if (m.kind === 'new') events.push({ ...base, id: evtId('driver', s.id, leg.seq, captureId, 'MS'), type: 'MILESTONE', classifier: 'ACT', code: last.code, legSeq: leg.seq, at: c.capturedAt, locationId: m.locationId, ...(pickup ? {} : { pod: true }) } as KernelEvent);
   if (!pickup) events.push({ ...base, id: evtId('driver', s.id, leg.seq, captureId, 'POD'), type: 'POD_UPLOADED', legSeq: leg.seq } as KernelEvent);
-  events.push({ ...base, id, type: 'POD_CAPTURED', legSeq: leg.seq, captureId, signedBy: name, capturedAt: c.capturedAt, receivedAt: now, photo: { path: files.photo, sha256: photoSha }, signature: { path: files.signature, sha256: signatureSha }, ...(c.geo ? { geo: c.geo } : {}), milestone, ...(pickup ? { stage: 'pickup' } : {}) } as KernelEvent);
+  // a random nonce salts the commitments a purge leaves behind (#392), so a removed name cannot be guessed back
+  events.push({ ...base, id, type: 'POD_CAPTURED', nonce: crypto.randomUUID().replace(/-/g, ''), legSeq: leg.seq, captureId, signedBy: name, capturedAt: c.capturedAt, receivedAt: now, photo: { path: files.photo, sha256: photoSha }, signature: { path: files.signature, sha256: signatureSha }, ...(c.geo ? { geo: c.geo } : {}), milestone, ...(pickup ? { stage: 'pickup' } : {}) } as KernelEvent);
   await store.insertEvents(l.team_id, events);
 
   if (m.kind === 'unmatched') {

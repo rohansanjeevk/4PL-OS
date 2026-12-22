@@ -81,6 +81,8 @@ export type CoreEvent =
    *  time and the server's receipt time, and the phone's location only if the driver allowed it; actor is the link */
   | (Base & {
       type: 'POD_CAPTURED';
+      /** random, salts the commitments left when personal data is purged (#392) */
+      nonce?: string;
       legSeq: number;
       captureId: string;
       signedBy: string;
@@ -202,6 +204,7 @@ export type KernelEvent =
   | (Base & import('./playbooks').PlaybookEvent)
   | (Base & import('./portalask').PortalQuestionEvent)
   | (Base & import('./portalquote').PortalQuoteEvent)
+  | (Base & import('./privacy').PrivacyEvent)
   | (Base & import('./processes').ProcessCertEvent) // a dated certificate for a process's Academy track (#728)
   | (Base & import('./product').ProductEvent) // the product master and the guesses by type of goods (#462)
   | (Base & import('./quote').QuoteEvent)

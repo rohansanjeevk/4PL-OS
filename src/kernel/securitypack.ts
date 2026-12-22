@@ -98,6 +98,7 @@ import { PLAN_EVENT_FAMILY } from './plans';
 import { PLAYBOOK_EVENT_FAMILY } from './playbooks';
 import { PORTAL_QUESTION_EVENT_FAMILY } from './portalask';
 import { PORTAL_QUOTE_EVENT_FAMILY } from './portalquote';
+import { PRIVACY_EVENT_FAMILY } from './privacy';
 import { PROCESS_CERT_EVENT_FAMILY } from './processes';
 import { PRODUCT_EVENT_FAMILY } from './product';
 import { QUOTE_EVENT_FAMILY } from './quote';
@@ -253,6 +254,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...PRACTICE_EDI_EVENT_FAMILY,
   ...PRACTICE_MARKET_EVENT_FAMILY,
   ...PRACTICE_TRUST_EVENT_FAMILY,
+  ...PRIVACY_EVENT_FAMILY,
   ...PROCESS_CERT_EVENT_FAMILY,
   ...PRODUCT_EVENT_FAMILY,
   ...QUERY_EVENT_FAMILY,
