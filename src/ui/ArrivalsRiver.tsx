@@ -85,6 +85,7 @@ export function ArrivalsRiver({ choice, onChoice }: RiverProps) {
   const river = useMemo(() => layoutRiver(data.items, o), [data.items, o]);
   const shown = useMemo(() => chosen(data.items, null, null), [data.items]);
   const later = data.items.length - shown.length;
+  const laterLate = tally(data.items).late - tally(shown).late;
   const all = tally(shown);
   const { days: sel, course } = choice;
   const on = (i: RiverItem) => inStretch(i.day, sel) && (!course || i.course === course);
@@ -183,7 +184,7 @@ export function ArrivalsRiver({ choice, onChoice }: RiverProps) {
           <h2 className="text-section font-semibold">Arrivals, next two weeks</h2>
           <div className="text-small text-muted">
             {k.workspace === 'sandbox' && 'Simulated: sandbox data · '}
-            {later ? `${later} more due after ${day(data.days[RIVER_DAYS] - 1)}` : `Nothing due after ${day(data.days[RIVER_DAYS] - 1)}`}
+            {later ? `${later} more due after ${day(data.days[RIVER_DAYS] - 1)}${laterLate ? `, ${laterLate} of them late` : ''}` : `Nothing due after ${day(data.days[RIVER_DAYS] - 1)}`}
           </div>
         </div>
         <div className="flex flex-wrap gap-1" role="group" aria-label="Show by status">
