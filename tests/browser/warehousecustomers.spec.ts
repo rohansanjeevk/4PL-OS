@@ -1,0 +1,34 @@
+// Warehouse for customers (#516): in the sandbox, the practice warehouse receives against a notice, puts a pallet
+// away, drafts storage bills, and a customer's view holds only its own stock.
+import { test, expect, loadDemo } from './fixtures';
+
+test('warehouse for customers: receive, put away, bill, and each customer sees only its own', async ({ app }) => {
+  const { page } = app;
+  test.setTimeout(180_000);
+  await loadDemo(app);
+  await app.open('network');
+  await page.getByRole('button', { name: 'Warehouse for customers', exact: true }).or(page.getByRole('tab', { name: 'Warehouse for customers' })).first().click();
+  const view = page.getByLabel('Warehouse for customers');
+  await view.getByRole('button', { name: 'Load the practice warehouse' }).click();
+  await expect(view).toContainText('Practice warehouse: made-up customers', { timeout: 30_000 });
+  await expect(page.getByTestId('wms-customer')).toHaveCount(2, { timeout: 30_000 });
+  await expect(view).toContainText('expected 3 pallets, received 2');
+  // receive a notice still expected, then put one dock pallet away
+  const expected = page.getByTestId('wms-asn').filter({ has: page.getByRole('button', { name: 'Receive as notified' }) }).first();
+  const ref = (await expected.locator('td').first().innerText()).trim();
+  await expected.getByRole('button', { name: 'Receive as notified' }).click();
+  await expect(page.getByTestId('wms-asn').filter({ hasText: ref })).toContainText('received, at the dock');
+  const docks = page.getByTestId('wms-dock');
+  const before = await docks.count();
+  await docks.first().getByRole('button', { name: /^Put one away to A\d{2}-\d{2}-\d$/ }).click();
+  await expect(view).toContainText(/pallets stored/);
+  expect(before).toBeGreaterThan(0);
+  await expect(page.getByTestId('wms-bill-total').first()).toContainText('₹');
+  // a customer's own view
+  await view.getByRole('button', { name: 'Kiran Foods (practice)' }).click();
+  const cv = page.getByTestId('wms-customer-view');
+  await expect(cv).toContainText('RICE-25KG');
+  await expect(cv).not.toContainText('Lumen');
+  await expect(cv).not.toContainText('LAMP-200');
+  expect(app.errors).toEqual([]);
+});

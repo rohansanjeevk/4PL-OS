@@ -114,6 +114,7 @@ export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'DISRUPTION_DELAY_ADOPTED', // a learned disruption delay replaces the fixed assumption (#464); the migration adding it to admin_event_types is a follow-up for the code session
   'BRAND_RETURN_RULE_SET', // a brand's return routing rules and webhook address (#518); database enforcement is a follow-up for the code session
   'CLIENT_AI_SET', // AI off for a client or every client (#487); the migration is listed for the code session on #487
+  'WMS_CUSTOMER_SET', // a warehouse customer's storage and handling rates are what it is charged (#516); database enforcement is a follow-up migration for the code session
   'SPOT_AWARDED', // awarding a spot leg spends money (#189); a migration adding it to admin_event_types is a follow-up for the code session
   'REPLAN_THRESHOLDS_SET', // the gains a re-planning proposal must clear (#696); the migration adding it to admin_event_types is a follow-up for the code session
   'SPOT_LIMITS_SET', // the spot award and counter-offer limits an admin sets (#189); same follow-up migration

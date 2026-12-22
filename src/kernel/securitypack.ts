@@ -136,6 +136,7 @@ import { VIEW_EVENT_FAMILY } from './views';
 import { WEATHER_EVENT_FAMILY } from './weather';
 import { WEBHOOK_EVENT_FAMILY } from './webhooks';
 import { WH_EVENT_FAMILY } from './whtwin';
+import { WMS_EVENT_FAMILY } from './wms';
 import { WORK_EVENT_FAMILY } from './work';
 import { WORLD_EVENT_FAMILY } from './world';
 import { NEWS_EVENT_FAMILY } from './worldnews';
@@ -293,6 +294,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...WEATHER_FEED_EVENT_FAMILY,
   ...WEBHOOK_EVENT_FAMILY,
   ...WH_EVENT_FAMILY,
+  ...WMS_EVENT_FAMILY,
   ...WORK_EVENT_FAMILY,
   ...WORLD_EVENT_FAMILY,
   ...YARD_EVENT_FAMILY,
