@@ -25,7 +25,7 @@ import { cx, rowOpen, Waiting } from './bits';
 import { useUi } from './Shell';
 import { AHEAD_DAYS, REPLAY_DAYS, windowTracks } from '@/kernel/flows';
 import type { FlowPulse } from './FlowLayer';
-import { baseStyle, cssColour, mapMaxZoom, roadsLine, useMapExtras } from './mapkit';
+import { baseStyle, cssColour, mapMaxZoom, roadsLine, useMapExtras, useMapTheme } from './mapkit';
 
 // live flows (#833): deck.gl and the trails load only when switched on
 const FlowLayer = lazy(() => import('./FlowLayer'));
@@ -242,6 +242,7 @@ export function LaneMap() {
     () => net.sites.filter((s) => s.tracked + s.wider > 0).map((s, i) => ({ id: `site:${s.id}`, text: s.name, lon: s.lon, lat: s.lat, kind: 'site', priority: i, minZoom: 0 })),
     [net],
   );
+  useMapTheme(map.current, styled, style);
   const extras = useMapExtras(styled ? map.current : null, styled, siteLabels);
 
   // --- data: lanes and sites

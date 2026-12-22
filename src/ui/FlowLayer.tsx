@@ -19,7 +19,7 @@ import type { ExceptionState, ShipmentState } from '@/kernel/types';
 import type { HexMeasure } from '@/kernel/spatial';
 import { abs } from './format';
 import { cx } from './bits';
-import { cssColour } from './mapkit';
+import { cssColour, usePageColour } from './mapkit';
 
 export type GpuTier = 'webgpu' | 'webgl2' | 'none';
 /** A radar incident, every place it sits (none for a carrier's), and the shipments it touches. */
@@ -147,7 +147,10 @@ export default function FlowLayer(p: FlowLayerProps) {
     return () => q.removeEventListener('change', on);
   }, []);
   const [phase, setPhase] = useState(0);
-  const pal = useMemo(palette, []);
+  // worked out again when the theme changes (#1161)
+  const page = usePageColour();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const pal = useMemo(palette, [page]);
   const touched = useMemo(() => new Set((p.pulses ?? []).flatMap((x) => x.sids)), [p.pulses]);
   const expected = t > now;
 
@@ -220,7 +223,7 @@ export default function FlowLayer(p: FlowLayerProps) {
     return () => {
       live = false;
     };
-  }, [p.hex, three, hexHour, now, map]);
+  }, [p.hex, three, hexHour, now, map, page]);
 
   const raised = !!map && three && !!hexCells;
   const onRaised = p.onRaised;
