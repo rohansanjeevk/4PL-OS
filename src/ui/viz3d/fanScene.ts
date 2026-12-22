@@ -28,7 +28,7 @@ export const mountFan: Mount3D<FanData> = async (el, data, o) => {
   labels.style.cssText = 'position:absolute;inset:0;pointer-events:none;font-size:11px;color:var(--muted)';
   el.appendChild(labels);
   let pickables: InstanceType<typeof THREE.Mesh>[] = [];
-  let anchors: { el: HTMLDivElement; p: InstanceType<typeof THREE.Vector3> }[] = [];
+  let anchors: { el: HTMLDivElement; p: InstanceType<typeof THREE.Vector3>; w: number }[] = [];
   let grow: { mesh: InstanceType<typeof THREE.Object3D>; delay: number }[] = [];
   let dots: { mesh: InstanceType<typeof THREE.Mesh>; a: InstanceType<typeof THREE.Vector3>; b: InstanceType<typeof THREE.Vector3>; phase: number }[] = [];
   let tStart = 0;
@@ -39,12 +39,16 @@ export const mountFan: Mount3D<FanData> = async (el, data, o) => {
     d.textContent = text;
     d.style.cssText = `position:absolute;white-space:nowrap;transform:translate(-50%,-120%);${color ? `color:${color};` : ''}`;
     labels.appendChild(d);
-    anchors.push({ el: d, p });
+    anchors.push({ el: d, p, w: 0 });
   };
   const place = () => {
+    const wide = labels.clientWidth;
     for (const a of anchors) {
       const s = st.toScreen(a.p);
-      a.el.style.left = `${s.x}px`;
+      // a name near the edge slides in rather than being cut off by the frame
+      a.w ||= a.el.offsetWidth;
+      const half = Math.min(a.w, wide) / 2 + 4;
+      a.el.style.left = `${Math.max(half, Math.min(wide - half, s.x))}px`;
       a.el.style.top = `${s.y}px`;
       a.el.style.display = s.visible ? '' : 'none';
     }

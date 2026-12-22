@@ -14,7 +14,7 @@ import { LOC } from '@/kernel/ref';
 import { STRESS_LIBRARY, busiestCarrier, replaysFromRadar, replaysFromWorld, runStress, type Group, type StressDef, type StressResult } from '@/kernel/stress';
 import { fmtKg } from '@/kernel/carbon';
 import type { ShipmentState } from '@/kernel/types';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro, PageHead } from './bits';
 
 const D = 864e5;
 const RUNS = 400;
@@ -119,14 +119,14 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
   const stale = (r: StressResult | undefined, d: StressDef) => !!r && (Math.abs(r.input.start - (Date.now() + startD * D)) > 2 * 3600_000 || r.input.party !== partyFor(d));
   const shown = sel ? results[sel] : undefined;
   const selDef = all.find((d) => d.id === sel);
-  const head = 'border-b border-line px-3 py-1.5 text-[11.5px] font-medium text-muted';
-  const cell = 'border-b border-line2 px-3 py-1.5';
+  const head = 'border-b border-line px-3 first:pl-5 last:pr-5 py-1.5 text-[11.5px] font-medium text-muted';
+  const cell = 'border-b border-line2 px-3 first:pl-5 last:pr-5 py-1.5';
 
   if (!model)
     return (
-      <div className="px-4 py-6 text-[13px] text-muted">The twin needs at least 20 shipments in the log to learn from before it can run a stress test.</div>
+      <div className="px-5 py-6 text-[13px] text-muted">The twin needs at least 20 shipments in the log to learn from before it can run a stress test.</div>
     );
-  if (!liveN) return <div className="px-4 py-6 text-[13px] text-muted">Nothing in flight to stress. A stress test runs against the shipments moving now.</div>;
+  if (!liveN) return <div className="px-5 py-6 text-[13px] text-muted">Nothing in flight to stress. A stress test runs against the shipments moving now.</div>;
 
   const row = (d: StressDef) => {
     const r = results[d.id];
@@ -164,12 +164,19 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
 
   return (
     <div>
-      <div className="border-b border-line bg-amberbg px-4 py-2 text-[12.5px] text-amber">
-        Every figure on this page is simulated: the twin's {RUNS} futures of the {liveN} shipments in flight now, with and without the scenario, on the same random draws. Nothing here has happened. Each scenario lists what it assumes; lateness is costed at each shipment's own cost of lateness (Sim & data), or at {inr(DEFAULT_COST.standard)} a day for a standard client and {inr(DEFAULT_COST.premium)} for a premium one where nothing is set.
-      </div>
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
-        <span className="text-[13px] font-semibold">Stress test</span>
-        <span className="text-[12.5px] text-muted">Each scenario starts</span>
+      <PageHead
+        title="Stress test"
+        sub={
+          <Intro
+            className="text-amber"
+            more="Both sides use the same random draws, so the difference is the scenario’s doing. Each scenario lists what else it assumes: select its row."
+          >
+            Every figure on this page is simulated: the twin’s {RUNS} futures of the {liveN} shipments in flight now, with and without the scenario. Nothing here has happened. Lateness is costed at each shipment's own cost of lateness (Sim & data); where none is set, an assumed {inr(DEFAULT_COST.standard)} a day for a standard client and {inr(DEFAULT_COST.premium)} for a premium one.
+          </Intro>
+        }
+      />
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-2.5">
+        <span className="text-body text-muted">Each scenario starts</span>
         <select className="h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]" value={startD} onChange={(e) => setStartD(Number(e.target.value))} aria-label="Scenarios start">
           {START.map((s) => (
             <option key={s.d} value={s.d}>
@@ -185,7 +192,7 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
         )}
         <span className="ml-auto text-[12px] text-muted">Select a row for its parameters and who it hits.</span>
       </div>
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 text-[12.5px]" aria-label="Worst-case search">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-2.5 text-[12.5px]" aria-label="Worst-case search">
         <span className="font-semibold">Worst case</span>
         <span className="text-muted">Search the places and carriers the shipments in flight use for the combination of up to 3 disruptions, of {DAYS} days each, that would add the most late deliveries.</span>
         <Btn className="ml-auto" disabled={searching || !!busy} onClick={findWorst}>
@@ -230,7 +237,7 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
           <tbody>
             {worst && worst.defs.length > 0 && (
               <tr>
-                <td colSpan={8} className="border-b border-line bg-panel px-3 pb-1 pt-3 text-[12px] font-semibold">
+                <td colSpan={8} className="border-b border-line bg-panel px-5 pb-1 pt-3 text-[12px] font-semibold">
                   Found by the worst-case search <span className="font-normal text-muted">run in full on the same draws as the library below</span>
                 </td>
               </tr>
@@ -238,7 +245,7 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
             {worst?.defs.map(row)}
             {worst && worst.defs.length > 0 && (
               <tr>
-                <td colSpan={8} className="border-b border-line bg-panel px-3 pb-1 pt-3 text-[12px] font-semibold">
+                <td colSpan={8} className="border-b border-line bg-panel px-5 pb-1 pt-3 text-[12px] font-semibold">
                   The library <span className="font-normal text-muted">fixed delay assumptions, or a learned delay an admin adopted for that kind, place and month — select a scenario for its delay basis</span>
                 </td>
               </tr>
@@ -246,7 +253,7 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
             {library.map(row)}
             {replays.length > 0 && (
               <tr>
-                <td colSpan={8} className="border-b border-line bg-panel px-3 pb-1 pt-3 text-[12px] font-semibold">
+                <td colSpan={8} className="border-b border-line bg-panel px-5 pb-1 pt-3 text-[12px] font-semibold">
                   Replay a shock seen before{' '}
                   <span className="font-normal text-muted">{k.canSimulate ? 'by the radar, or in the simulated world over the last 90 days' : 'by the radar'}, as if it started on the date chosen above</span>
                 </td>
@@ -255,7 +262,7 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
             {replays.map(row)}
             {weather.length > 0 && (
               <tr>
-                <td colSpan={8} className="border-b border-line bg-panel px-3 pb-1 pt-3 text-[12px] font-semibold">
+                <td colSpan={8} className="border-b border-line bg-panel px-5 pb-1 pt-3 text-[12px] font-semibold">
                   Weather warned ahead <span className="font-normal text-muted">from the warnings on the radar screen, on their own dates; the delay is an assumption by kind and level, or a learned delay an admin adopted — each scenario states which</span>
                   {feedWx && (
                     <span className="font-normal text-muted">
@@ -269,7 +276,7 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
             {weather.map(row)}
             {news.length > 0 && (
               <tr>
-                <td colSpan={8} className="border-b border-line bg-panel px-3 pb-1 pt-3 text-[12px] font-semibold">
+                <td colSpan={8} className="border-b border-line bg-panel px-5 pb-1 pt-3 text-[12px] font-semibold">
                   From the news <span className="font-normal text-muted">stories from GDELT a person confirmed on the radar, on their own dates; the delay is their assumption, not measured</span>
                 </td>
               </tr>
@@ -278,7 +285,7 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
           </tbody>
         </table>
       </div>
-      <p className="px-4 py-1.5 text-[12px] text-muted">
+      <p className="px-5 py-1.5 text-[12px] text-muted">
         The range is the 10th to 90th percentile across futures. Cost of the delay and extra freight are separate estimates on separate assumptions and are not added together. Resilience: of the shipments that would be on time as things stand, the share still on time under the scenario.
       </p>
 
@@ -301,7 +308,7 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
 function Detail({ def, r, stale, party, setParty, input, onRun, busy }: { def: StressDef; r?: StressResult; stale: boolean; party?: string; setParty: (p: string) => void; input: { start: number; party?: string }; onRun: () => void; busy: boolean }) {
   const params = def.params(input);
   return (
-    <section className="border-t-2 border-ink bg-panel px-4 py-3">
+    <section className="border-t-2 border-ink bg-panel px-5 py-3">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="text-[16px] font-semibold">{def.name}</h2>
         <span className="text-[12.5px] text-muted">{def.shape}</span>
