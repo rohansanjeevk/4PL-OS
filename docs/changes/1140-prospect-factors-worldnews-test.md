@@ -1,3 +1,0 @@
-## Test uncovered stable exports of prospect, factors and worldnews directly (#1140)
-
-Added `tests/logic/prospectfactorsworldnewsexportstest.ts`, one asserting logic test (45 assertions) for the stable exports of `src/kernel/prospect.ts`, `src/kernel/factors.ts` and `src/kernel/worldnews.ts` that the worked-example tests did not import directly: mode, place and reference keys, the shipment-export reader (including date-only stay ends and refused rows), finding labels, mode inference and the report headline; outcome definitions and amounts, size and lead bands, and effect and range words; and the news event family, day and domain helpers, disruptive codes and words, signal ranking, impact labels and set-aside stories. Test and note files only; no behaviour change.

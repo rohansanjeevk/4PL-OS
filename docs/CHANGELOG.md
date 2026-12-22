@@ -2,6 +2,111 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Test uncovered sharedloads, clientlife and contract exports directly (#1154)
+
+Added `tests/logic/sharedloadsclientlifecontracttest.ts`, one asserting logic test (45 assertions) for the stable exports of `src/kernel/sharedloads.ts`, `src/kernel/clientlife.ts` and `src/kernel/contract.ts` that the worked-example tests did not import directly, on sample inputs only. It covers the split rules and labels, pallet size and pooling window, the sample item master, contract opt-out, no-share handling instructions at client, item, lane and site scope, lane lookup for every client in a pool, when a pool holds (two clients, dates kept, everyone saving), the event families and projected shapes, and a client share view asserted by its exact fields with no money figure; the lifecycle stages and labels, design-baseline, review and commitment validators, governance kinds, labels and cadences, and QBR and handover packs assembled from a sample view with no money figure; and known-place reading in order without duplicates, passage splitting with offsets (decimals kept whole), the contract prompt fencing the document as data with truncation, and the term, unclear and draft shapes. No behaviour change.
+
+## Backend supplierlinks test no longer fails when a timestamp contains 999 (#1132)
+
+`tests/backend/supplierlinks.test.ts` now parses the supplier link reply and asserts the price, client and other-order fields are absent (exact reply/view keys, no `price`/`unitPrice`/`clientId`/`id` key anywhere, and neither price nor the other order among the values), instead of searching the reply text for `999`/`4321`, which a millisecond timestamp can contain by chance. Test and note files only; no behaviour change. Closes the duplicate #1137 as well.
+
+## Battery passport preparation file (#1037)
+
+In the sandbox, a practice battery item now has a battery passport preparation file, on the shipment’s Documents tab
+under Item custody. It shows who held the goods and when, gaps in the custody chain, transport conditions and estimated
+emissions per leg with their range. The 71 data points in the European Commission’s document (version 3.2, 19 October 2026)
+are listed as missing with who holds each one, and are never filled in. The file exports as JSON or PDF, and carries a QR code of our own reference that
+reopens the record. It is labelled a preparation file, not a registered passport.
+
+The rules come from Regulation (EU) 2023/1542 (consolidated 13 August 2026) and Commission pages, read on 22 December 2026.
+The Commission lists a newer edition of the data point document, of 18 December 2026, which was not read; the file says so.
+Also fixed: Enter in the search box could also press the button that had the focus before it opened, such as a lesson’s
+“Start again”, and a pointer resting over the results could change which one Enter opened.
+
+A new Academy lesson, “A battery passport preparation file”, sets up the practice shipment.
+
+## Where the money goes, as a flow (#1076)
+
+Freight audit → Invoices has “Where the money goes”: the billed total as a bar, its questioned part opened out into
+why it was questioned and where it stands, with the enlargement stated. Choosing a band or a name lists its invoices,
+and an invoice opens from the list. An invoice with differences shows its steps from the contract price to the billed
+price, charge by charge. Recoveries has the same drawing under “Where it went”, from the type of case to what came of
+it. Each drawing has a table with the same facts. The amounts add up to Overbilling caught, Credits recovered and the
+open total on Recoveries, which a test proves.
+
+## The Tower opens on an arrivals river (#1074)
+
+Published artifact version: `1797966293-6e76` (with everything on main at `59d3c02f`). The first thing on the Tower is now a picture of what is about to land: open shipments flowing to their due dates over the
+next two weeks, a stream for each mode. Each line is a shipment and leaves its stream on the day it is due. A late one drops
+out and runs on to its expected arrival, with its 80% range where enough deliveries give one; an at-risk one drops out with a
+ring. Drag across days, or use the row of days by keyboard, and the list of deliveries due shows those; the status buttons
+narrow it further, and a line or a row opens its shipment.
+
+"Deliveries due" now goes by the due date and covers past due and two weeks, where it counted expected arrivals over four
+days. Exceptions sit beside it, the daily briefing follows, and clients, modes and the furthest behind come after. At risk
+has one definition (`kernel/arrivalsriver.ts`), which the control room now reads too.
+
+## Test uncovered landedcompare, radar and stress exports directly (#1152)
+
+Added `tests/logic/landedcompareradarstresstest.ts`, one asserting logic test (50 assertions) for the stable exports of `src/kernel/landedcompare.ts`, `src/kernel/radar.ts` and `src/kernel/stress.ts` that the worked-example tests did not import directly, on sample and simulated inputs only. It covers the incoterm and freight-source labels, the two-to-five option bounds, and `orderErrors`/`optionErrors` field by field; the incident-kind labels, `kindOf` for every mode and step, and `truthExcess`/`truthFor`/`backtest` against a made-up simulated world (including an empty index scoring nothing); and the canal country lists, `laneLabel`, `replayDef` clamping and each replay kind, and `replaysFromRadar` filtering carrier and placeless incidents. No behaviour change.
+
+## Test uncovered tracking/practice and edi/practice exports directly (#1151)
+
+Added `tests/logic/practicetrackingeditest.ts`, one asserting logic test (51 assertions) for the stable exports of `src/kernel/tracking/practice.ts` and `src/kernel/edi/practice.ts` that existing tests reached only through `sources`, on simulated inputs only with no live network. It covers the invented road-tracking samples and a consented SIM arrival becoming a sandbox-only milestone, with non-synthetic, blank, over-long, unconsented, toll-crossing, unsupported, badly timed and future records held for review with their reasons; and the four synthetic EDI samples with their simulated filenames and format markers, unmatched statuses staged as simulated, invoices matching only their one sandbox shipment, garbage, empty, truncated and wrong-reference files rejected with no events, the rejection projection (newest first, live excluded) and the audit event family. Live workspace access is refused throughout. No behaviour change.
+
+## Exceptions as a field you can triage, and recovery paths you can compare (#1080)
+
+- **Exceptions.** A field above the list places every open exception by the time left on its clock and the cost of one
+  more day (an estimate, from the shipment's own cost of lateness). Those one radar warning raised light up together.
+  Drag across several, shift-click, use the arrow keys and Space, or press a cause: the list narrows to them, and they are
+  acknowledged or assigned together with the commands each exception already had. A table shows the same facts.
+- **Ops room.** The trade-off is now a comparison of paths: doing nothing, the room's plan and other budgets, each with
+  its total cost (mean, and the 10th to 90th percentile of 200 simulated futures) and chance of arriving on time. Three
+  assumptions can be moved, and each says where the lowest-cost path would change. Choosing a path still only records a
+  revised plan, which is approved like any other.
+- On a phone the Ops room is one page that scrolls, with the open plan first; its parts were three short panes before.
+- Two figures added to `metrics.ts`: `dayMore` and `planPaths`. No new event type.
+
+## Carriers and trucks you can compare at a glance (#1078)
+
+Offers on a lane tender (Analytics → Tenders) and on a load's leg (Orders → Loads) are compared on one chart: a row per
+carrier, a column each for price, on-time record with its 95% range, transit and estimated CO2e. Dragging the line on a
+measure (or the arrow keys) rules out carriers as it passes them and says on what. A carrier that gave no figure stays
+in view and is marked to ask; a range that crosses the limit is said to settle nothing. Limits are not stored and change
+no ranking, share or award: a person still chooses, and the chart says so when a ruled-out carrier still holds a share.
+
+Orders → Trips draws a plan's trucks on one clock: driving, rests, stops, waits, and the hours the city ahead is closed
+to that truck. Choosing a truck or a stop opens the trip on its map. The tender table gains a transit column, and
+practice bids now carry a made-up transit time (simulated, as the rest of the bid is).
+
+## Test uncovered learndisruption, roads and openmeteo exports directly (#1144)
+
+Added `tests/logic/learndisruptionroadsopenmeteotest.ts`, one asserting logic test (46 assertions) for the stable exports of `src/kernel/learndisruption.ts`, `src/kernel/roads.ts` and `src/kernel/openmeteo.ts` that the worked-example tests did not import directly, on sample and simulated inputs only with no live network. It covers the disruption-kind labels, month names, learned keys, adoption event ids and event family, and `learnedForEffect` for port, customs and named road legs (assumption kept with no history, adopted figure used where one stands, no figure for air capacity, canal, roads by country or a carrier stopping); the road classes and routing speeds, snap distance, nearest-junction snapping on a sample network and the straight-line fallback, with `loadRoads`/`roadsFor` exercised only where nothing is fetched (unknown region, place in no region); and the Open-Meteo feed name, credit and source text, grid/step/area/forecast constants, warning ids and their point hash, `fromFeed`, the feed event family, and one made-up sample forecast day becoming a forecast-derived warning. No behaviour change.
+
+## Test uncovered demand and longplan kernel exports directly (#1125)
+
+Added `tests/logic/demandlongplanexportstest.ts`, one asserting logic test (44 assertions) for the stable exports of `src/kernel/demand.ts` and `src/kernel/longplan.ts` that the worked-example tests did not import directly: override teams/reasons, the demand event family, sales fields, period/key/label helpers, row validation, latest-run choice, practice-series constants, method/horizon labels and plan source; long-horizon stages, resources, scenarios and their labels, assumption text (measured vs fixed shares), month/quarter helpers, version validation and horizon figures. No behaviour change.
+
+## Test uncovered stable exports of prospect, factors and worldnews directly (#1140)
+
+Added `tests/logic/prospectfactorsworldnewsexportstest.ts`, one asserting logic test (45 assertions) for the stable exports of `src/kernel/prospect.ts`, `src/kernel/factors.ts` and `src/kernel/worldnews.ts` that the worked-example tests did not import directly: mode, place and reference keys, the shipment-export reader (including date-only stay ends and refused rows), finding labels, mode inference and the report headline; outcome definitions and amounts, size and lead bands, and effect and range words; and the news event family, day and domain helpers, disruptive codes and words, signal ranking, impact labels and set-aside stories. Test and note files only; no behaviour change.
+
+## Emissions and network flows you can open (#1079)
+
+Analytics → Emissions opens with where the tonnes come from: clients, then modes, then lanes, each block as tall as its
+estimated CO2e and showing its likely range, down to the shipments on a lane. Measured tonnes, where a carrier figure or
+an entered GLEC default covers a leg, are a separate picture and never added; a test checks that the blocks account for
+the figures already on the screen. The abatement cost curve is now something to pick from: try levers and see the
+estimated series against its pathway, with its range and internal cost, then record them. Network → Lanes map gains
+Origin to destination, a country matrix that opens a flow's sites, lateness, on-time rate and shipments.
+
+The gap to the target year now takes the levers' share of the last 90 days' pace off the trailing year. Before, a book
+with two months of deliveries had a full year of savings set against it, so the levers looked larger than the emissions.
+
+## Test uncovered parcel and lanes exports directly (#1128)
+
+Added `tests/logic/parcellaneexportstest.ts`, one asserting logic test for the stable exports of `src/kernel/parcel.ts` and `src/kernel/lanes.ts` that the worked-example tests did not import directly: service identity, pincode cleaning and checks, service validation, delivered-parcel selection, label codes, and the modules' constants, event family, audit-flag labels and sheet header; lane id shape, leg ends, client openness, per-mode leg milestones, the lane book and its ends. No behaviour change.
+
 ## Test uncovered recovery and GST kernel exports directly (#1127)
 
 Added `tests/logic/recoverygstexportstest.ts`, one asserting logic test (53 assertions) for the stable exports of `src/kernel/recovery.ts` and `src/kernel/gst.ts` that `recoverytest.ts` and `gsttest.ts` do not import directly: recovery types and labels, event families, gainshare terms validation, realisation checks, openness/age/chase helpers, ageing buckets, month and period helpers, terms in force, share and statement keys, GST state codes and names, GSTIN cleaning and validity, SAC labels, split eligibility and the effective GST rate. No behaviour change.
