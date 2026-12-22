@@ -75,6 +75,7 @@ import { DISRUPTION_DELAY_EVENT_FAMILY } from './learndisruption';
 import { LEARNED_ETA_EVENT_FAMILY } from './learneta';
 import { LONG_PLAN_EVENT_FAMILY } from './longplan';
 import { MARKETPLACE_EVENT_FAMILY } from './marketplace';
+import { PRACTICE_TRUST_EVENT_FAMILY } from './markettrust';
 import { MARKET_WALL_EVENT_FAMILY } from './marketwall';
 import { MASTER_DATA_EVENT_FAMILY } from './masterdata';
 import { FORECAST_EVENT_FAMILY } from './monthend';
@@ -227,6 +228,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...M_TARGET_EVENT_FAMILY,
   ...MARKET_WALL_EVENT_FAMILY,
   ...MARKETPLACE_EVENT_FAMILY,
+  ...PRACTICE_TRUST_EVENT_FAMILY,
   ...MASTER_DATA_EVENT_FAMILY,
   ...NEWS_EVENT_FAMILY,
   ...NOTE_EVENT_FAMILY,
