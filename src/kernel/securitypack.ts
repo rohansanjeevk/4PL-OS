@@ -106,7 +106,6 @@ import { CONNECTOR_EVENT_FAMILY } from './connectors';
 import { SPOT_EVENT_FAMILY } from './spot';
 import { BRAND_RETURN_EVENT_FAMILY } from './brandreturns';
 import { CBAM_EVENT_FAMILY } from './cbam';
-import { INBOUND_EVENT_FAMILY } from './inbound';
 import { PAYOUT_EVENT_FAMILY } from './payout';
 import { CLIENT_REPORT_EVENT_FAMILY } from './clientreport';
 import { WEATHER_FEED_EVENT_FAMILY } from './openmeteo';
@@ -122,6 +121,7 @@ import { COST_SERVE_EVENT_FAMILY } from './costserve';
 import { PARCEL_EVENT_FAMILY } from './parcel';
 import { RISK_EVENT_FAMILY } from './risk';
 import { CONTRACT_LIFE_EVENT_FAMILY } from './contractlife';
+import { DECARBON_EVENT_FAMILY } from './decarbon';
 
 export type { FamilyId } from './eventfamily';
 export type EventType = KernelEvent['type'];
@@ -247,7 +247,6 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...SPOT_EVENT_FAMILY,
   ...BRAND_RETURN_EVENT_FAMILY,
   ...CBAM_EVENT_FAMILY,
-  ...INBOUND_EVENT_FAMILY,
   ...PAYOUT_EVENT_FAMILY,
   ...CLIENT_REPORT_EVENT_FAMILY,
   ...DEMAND_EVENT_FAMILY,
@@ -260,6 +259,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...PARCEL_EVENT_FAMILY,
   ...RISK_EVENT_FAMILY,
   ...CONTRACT_LIFE_EVENT_FAMILY,
+  ...DECARBON_EVENT_FAMILY,
 };
 
 export const EVENT_TYPES = Object.keys(EVENT_FAMILY) as EventType[];
@@ -309,7 +309,6 @@ export const TABLES: Record<string, TableRow> = {
   'public.tender_links': { holds: 'Carrier tender links; token stored only as SHA-256', personal: 'Maker’s user id; driver phone and vehicle number in an answer', read: 'Members of the team' },
   'public.tracking_links': { holds: 'Consignee tracking links; token stored only as SHA-256', personal: 'Maker’s user id', read: 'Members of the team; that client’s portal users' },
   'public.rate_request_links': { holds: 'Weekly rate request links to transporters; token stored only as SHA-256', personal: 'Maker’s user id', read: 'Members of the team' },
-  'public.supplier_links': { holds: 'Supplier update links for inbound purchase orders; token stored only as SHA-256', personal: 'Maker’s user id', read: 'Members of the team' },
   'public.feed_keys': { holds: 'Power BI feed keys, hash only', personal: 'Maker’s user id', read: 'Nobody signed in directly; admins list them through a function' },
   'public.sensor_keys': { holds: 'Sensor ingest keys, hash only', personal: 'Maker’s user id', read: 'Nobody signed in directly; admins through a function' },
   'public.sensor_devices': { holds: 'Devices linked to shipments', personal: '–', read: 'Members of the team' },
