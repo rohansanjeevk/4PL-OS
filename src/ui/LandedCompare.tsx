@@ -10,7 +10,7 @@ import type { Ccy } from '@/kernel/orders';
 import type { ShipmentState } from '@/kernel/types';
 import { DEFAULT_ASSUMPTIONS } from '@/kernel/lanecost';
 import { FREIGHT_LABEL, INCOTERMS, INCOTERM_LABEL, MAX_OPTIONS, MIN_OPTIONS, compareLanded, type FreightSource, type Incoterm, type LandedOption, type OptionResult } from '@/kernel/landedcompare';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, PageHead } from './bits';
 import { useMarket } from './MarketBeside';
 import { Def } from './Explore';
 
@@ -91,19 +91,26 @@ export function LandedCompareView() {
       </Empty>
     );
   return (
-    <div className="space-y-3 p-4 text-[12.5px]" data-testid="landed-compare">
-      <div className="flex flex-wrap items-baseline gap-2">
-        <h2 className="text-[14px] font-semibold">Compare landed cost</h2>
-        <Def name={def.name} text={def.definition} />
-        <span className="text-muted">Which way of buying one item is cheapest at your site, not only ex-works. Every total is an estimate for a future order.</span>
-      </div>
-      {simulated && (
-        <div className="text-amber" data-testid="landed-simulated">
+    <div className="text-body" data-testid="landed-compare">
+      <PageHead
+        title={
+          <>
+            Compare landed cost <Def name={def.name} text={def.definition} />
+          </>
+        }
+        sub={
+          <>
+            <div>Which way of buying one item is cheapest at your site, not only ex-works. Every total is an estimate for a future order.</div>
+            {simulated && (
+        <div className="text-small text-amber" data-testid="landed-simulated">
           {!live ? 'Practice data: the lanes, rate cards and market figures here are simulated. ' : ''}
           {duty.simulated ? 'Duties use sample rates by HS chapter, not the customs tariff.' : ''}
         </div>
       )}
-
+          </>
+        }
+      />
+      <div className="space-y-3 px-5 pb-6 pt-4">
       <fieldset className="flex flex-wrap items-end gap-3">
         <legend className="sr-only">The order</legend>
         {(
@@ -221,6 +228,7 @@ export function LandedCompareView() {
           ))}
           <li>Freight base rates only, before surcharges; the leg inside India is left out of the assessable value.</li>
         </ul>
+      </div>
       </div>
     </div>
   );
