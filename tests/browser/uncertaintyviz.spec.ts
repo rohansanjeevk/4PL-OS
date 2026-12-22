@@ -20,6 +20,24 @@ async function drawnOrFlat(app: App, testId: string, flatLabel: string) {
   return mode;
 }
 
+/** No two names showing on the risk cascade cover each other (#1025). */
+async function namesApart({ page }: App) {
+  const frame = page.getByTestId('risk-cascade');
+  await expect(frame).toHaveAttribute('data-mode', /^(3d-webgpu|3d-webgl|unavailable|flat)$/, { timeout: 30_000 });
+  await frame.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
+  const { shown, clashes } = await frame.evaluate((el) => {
+    const svg = [...el.querySelectorAll('svg[aria-label="Risk cascade, flat view"] g > text')];
+    const names = svg.length ? svg : [...el.querySelectorAll('canvas ~ div > div')].filter((d) => d.textContent && getComputedStyle(d).visibility === 'visible');
+    const b = names.map((n) => ({ t: n.textContent, r: n.getBoundingClientRect() }));
+    const clashes = b.flatMap((p, i) => b.slice(i + 1).filter((q) => p.r.left < q.r.right - 1 && p.r.right > q.r.left + 1 && p.r.top < q.r.bottom - 3 && p.r.bottom > q.r.top + 3).map((q) => `${p.t} / ${q.t}`));
+    return { shown: b.length, clashes };
+  });
+  expect(clashes).toEqual([]);
+  expect(shown).toBeGreaterThan(1);
+  await frame.screenshot({ path: test.info().outputPath(`risk-390-${await frame.getAttribute('data-mode')}.png`) });
+}
+
 test('futures fan and risk cascade on the demo book', async ({ app }) => {
   const { page } = app;
   test.setTimeout(300_000);
@@ -59,7 +77,11 @@ test('futures fan and risk cascade on the demo book', async ({ app }) => {
   const cas = main.getByLabel('Risk cascade', { exact: true });
   await expect(cas).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('cascade-summary')).toContainText(/Day 0: .* is lost; \d+ shipments in flight pass through it\./);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await namesApart(app); // as first drawn, 3D where the browser can
   await drawnOrFlat(app, 'risk-cascade', 'Risk cascade, flat view');
+  await namesApart(app);
+  await page.setViewportSize({ width: 1440, height: 1000 });
   // the scrubber: with ten days of assumed cover and seventeen to recover, exposed nodes run out on day 10
   await cas.locator('#cascade-day').fill('10');
   await expect(page.getByTestId('cascade-day')).toContainText('day 10 of 17');
