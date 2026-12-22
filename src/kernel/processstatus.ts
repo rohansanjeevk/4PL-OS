@@ -177,7 +177,7 @@ export function processStatus(def: ProcessDef, x: ProcessFacts): ProcessStatus {
   });
   const overdue = stages.reduce((a, s) => a + s.overdue, 0);
   const waiting = stages.reduce((a, s) => a + s.waiting, 0);
-  if (def.status === 'coming') return { id: def.id, stages, overdue: 0, waiting: 0, health: 'coming', line: `Coming: being built under #${def.issue}.` };
+  if (def.status === 'coming') return { id: def.id, stages, overdue: 0, waiting: 0, health: 'coming', line: `Planned (#${def.issue}): its stages, live status and track appear here once its module registers them.` };
   const live = stages.filter((s) => !s.coming);
   let current: string | undefined;
   let cycleDone: boolean | undefined;
