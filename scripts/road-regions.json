@@ -14,10 +14,10 @@
       "id": "gcc",
       "name": "Gulf states",
       "file": "roads-gcc.gz.wasm",
-      "classes": "motorway,trunk,primary",
+      "classes": "motorway,trunk,primary,secondary",
       "countries": ["AE", "SA", "QA", "KW", "BH", "OM"],
       "bbox": [16, 34, 32.5, 60],
-      "extracts": ["asia/gcc-states"]
+      "extracts": ["asia/gcc-states/gcc-states"]
     },
     {
       "id": "jp",
