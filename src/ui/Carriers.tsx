@@ -6,7 +6,7 @@ import { LOC, MODE_LABEL } from '@/kernel/ref';
 import type { Filter } from '@/kernel/analytics';
 import type { Mode } from '@/kernel/types';
 import { useUi } from './Shell';
-import { Btn, cx, Empty, ModeIcon } from './bits';
+import { Btn, Chevron, cx, Empty, ModeIcon } from './bits';
 import { day } from './format';
 import { projectReported, reportedRange, type ReportedScore, type SheetSpec } from '@/kernel/sheets';
 import { ExportXlsx } from './xlsx';
@@ -84,7 +84,7 @@ export function CarriersView({ f }: { f: Filter }) {
                   <Fragment key={s.partyId}>
                     <tr className="tnum cursor-pointer border-b border-line hover:bg-hover" onClick={() => setOpen(open === s.partyId ? null : s.partyId)} aria-expanded={open === s.partyId}>
                       <td className="py-1.5">
-                        <span className="mr-1 text-[11px] text-muted">{open === s.partyId ? '▾' : '▸'}</span>
+                        <Chevron open={open === s.partyId} className="mr-1 align-[-1px]" />
                         {carrierName(s.partyId)}
                       </td>
                       <td className="text-right text-[13px] font-semibold">{n0(s.score)}</td>
