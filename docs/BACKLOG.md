@@ -31,4 +31,5 @@ open. As first filed: #7 test suite and CI, #8 backend and sign-in, #9 Claude AP
 | `server/**`, `src/kernel/providers/**` (new), infrastructure, deployment | code | read |
 | `tests/**`, `.github/**`, build and tool configuration | code | add a test alongside a slice |
 | `src/kernel/kernel.tsx`, `src/kernel/types.ts`, `src/ui/Shell.tsx`, `package.json` | shared | small, additive edits, pushed quickly; never a long-lived branch |
-| `docs/STATUS.md`, `docs/BACKLOG.md`, `docs/CHANGELOG.md`, `CLAUDE.md` | shared | always |
+| `docs/BACKLOG.md`, `CLAUDE.md` | shared | always |
+| `docs/changes/`, `docs/status.d/` | shared | one note file per pull request (#829); `docs/CHANGELOG.md` and `docs/STATUS.md` are folded in at publish time, never edited in a pull request |

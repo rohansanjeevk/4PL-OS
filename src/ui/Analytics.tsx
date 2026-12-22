@@ -17,7 +17,7 @@ import { compute, onTime, type Analytics as A, type Filter } from '@/kernel/anal
 import { CLIENTS, CLIENT, LOC, PARTY, MODE_LABEL, MILESTONE_LABEL } from '@/kernel/ref';
 import { RULES, DERIVED_RULES } from '@/kernel/rules';
 import { Btn, cx, Empty, ModeIcon } from './bits';
-import { MoreTabs, TabSelect, usePathTabs } from './paths';
+import { TabNav, usePathTabs } from './paths';
 import { day, dur, signedH } from './format';
 import { money } from '@/kernel/audit';
 import { AiError, createClaudeDoc, reportSummary } from '@/kernel/ai';
@@ -229,7 +229,7 @@ export function Analytics() {
   const sel = 'h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]';
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-5 py-2">
         <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line" role="group" aria-label="Date range">
           {(
             [
@@ -260,18 +260,12 @@ export function Analytics() {
             </option>
           ))}
         </select>
-        <TabSelect front={split.front} more={split.more} open={tab} label={(t) => ANALYTICS_VIEWS.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} />
-        <div className="flex w-full flex-wrap gap-1 max-md:hidden" role="tablist" aria-label="Analytics views">
-          {ANALYTICS_VIEWS.filter(([v]) => split.front.includes(v)).map(([v, l]) => (
-            <button key={v} onClick={() => setTab(v)} className={cx('h-7 whitespace-nowrap rounded-[4px] px-2.5 text-[12.5px]', tab === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {l}
-            </button>
-          ))}
-          <MoreTabs more={split.more} label={(t) => ANALYTICS_VIEWS.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} />
-        </div>
       </div>
-      <div className="scroll-y min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
+        <TabNav app="analytics" name="Analytics views" front={split.front} more={split.more} open={tab} label={(t) => ANALYTICS_VIEWS.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} />
+        <div className="scroll-y min-h-0 min-w-0 flex-1">
         {tab === 'dash' ? <Dashboard a={a} f={f} onExplain={openExplain} /> : tab === 'changes' ? <ChangesView f={f} ships={allShips} onExplain={openExplain} /> : tab === 'dq' ? <DataQualityView ships={allShips} /> : tab === 'fc' ? <ForecastsView f={f} ships={allShips} /> : tab === 'targets' ? <TargetsView f={f} ships={allShips} /> : tab === 'sql' ? <WorkbenchView /> : tab === 'digest' ? <DigestsView ships={allShips} onOpen={(t) => setTab(t === 'dq' ? 'dq' : t === 'tree' ? 'tree' : t === 'targets' ? 'targets' : 'changes')} /> : tab === 'tree' ? <KpiTreeView f={f} ships={allShips} /> : tab === 'peers' ? <PeersView f={f} ships={allShips} /> : tab === 'providers' ? <ProviderCompareView f={f} ships={allShips} /> : tab === 'value' ? <Value f={f} /> : tab === 'process' ? <ProcessMapView f={f} ships={allShips} /> : tab === 'explain' ? <Explain f={f} ships={allShips} measureId={explainM} setMeasureId={setExplainM} /> : tab === 'explore' ? <Explore f={f} ships={allShips} /> : tab === 'factors' ? <FactorsView f={f} ships={allShips} /> : tab === 'month' ? <MonthEndView f={f} /> : tab === 'quality' ? <QualityView f={f} /> : tab === 'capa' ? <Suspense fallback={<p>Loading quality improvement…</p>}><CapaView /></Suspense> : tab === 'opps' ? <OpportunitiesView f={f} /> : tab === 'carriers' ? <CarriersView f={f} /> : tab === 'tenders' ? <TendersView /> : tab === 'serve' ? <CostServeView f={f} /> : tab === 'spend' ? <SpendView /> : tab === 'budget' ? <FreightBudgetView /> : tab === 'ownindex' ? <OwnIndexView /> : tab === 'board' ? <BoardView /> : tab === 'gen' ? <GeneratedViews /> : tab === 'cbam' ? <CbamPack /> : tab === 'demand' ? <Loading><DemandPlanning /></Loading> : tab === 'supply' ? <Loading><SupplyPlanning /></Loading> : tab === 'money' ? <Loading><PlanMoney /></Loading> : tab === 'ibp' ? <Suspense fallback={<p>Loading IBP cycle…</p>}><IbpCycleView /></Suspense> : tab === 'horizon' ? <Suspense fallback={<p>Loading long horizon…</p>}><LongHorizonView /></Suspense> : tab === 'contracts' ? <ContractLife /> : tab === 'soe' ? <SoeWeekly /> : tab === 'stockpolicy' ? <InventoryPolicy /> : tab === 'lifecycle' ? <ClientLife /> : tab === 'co2' ? <EmissionsView em={em} extra={<><ClientEmissions f={f} ships={allShips} /><DecarbonProgramme ships={allShips} /></>} /> : <Report a={a} f={f} />}
+        </div>
       </div>
     </div>
   );
