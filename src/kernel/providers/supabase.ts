@@ -23,12 +23,8 @@ import type { HookAttempt, HookKind, WebhookRow } from '../webhooks';
 import { trackingLinkUrl, type LinkBands, type TrackingLinkRow } from '../tracklink';
 import type { PoolStatus, PooledBenchmark } from '../pool';
 import type { SharingUse } from '../datasharing';
+import { supabaseConfig, type SupabaseConfig } from './backendconfig';
 import { clearDocCache, idbCache, stamp, type CachedDoc, type DocCache } from './doccache';
-
-export interface SupabaseConfig {
-  url: string;
-  key: string;
-}
 
 export interface Membership {
   teamId: string;
@@ -36,18 +32,6 @@ export interface Membership {
   role: 'viewer' | 'contributor' | 'admin';
   /** the kind of team (#494), read by `teamKind`; absent means a 4PL team */
   teamKind?: import('../teamkind').TeamKind;
-}
-
-declare global {
-  interface Window {
-    __BACKEND?: { supabaseUrl?: string; supabaseKey?: string };
-  }
-}
-
-/** The Supabase config this build carries, if any. */
-export function supabaseConfig(): SupabaseConfig | null {
-  const b = typeof window === 'undefined' ? undefined : window.__BACKEND;
-  return b?.supabaseUrl && b.supabaseKey ? { url: b.supabaseUrl, key: b.supabaseKey } : null;
 }
 
 export function supabaseClient(cfg: SupabaseConfig): SupabaseClient {
@@ -388,7 +372,8 @@ export interface SupabaseBackendOptions {
 
 /** The browser copy for one signed-in person and team, or null where the browser has no IndexedDB. */
 export const browserCache = (userId: string, teamId: string) => idbCache(`${userId}:${teamId}`);
-export { clearDocCache };
+export { clearDocCache, supabaseConfig };
+export type { SupabaseConfig };
 
 /** A Backend over the docs table, scoped to one team. */
 export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<Backend, 'identity' | 'signOut'> = {}, opts: SupabaseBackendOptions = {}): Backend {

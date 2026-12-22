@@ -1,0 +1,37 @@
+// What the first screen must not download (#1165): follows every import that is not on demand from src/main.tsx and
+// checks that the Supabase client, which the Claude artifact never uses, is not among them.
+import { ok, done } from './_ok';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+const root = `${process.cwd()}/`; // the repository: `pnpm test` and `pnpm check` both run from it
+const find = (base: string) => [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts'), join(base, 'index.tsx')].find((f) => existsSync(f) && statSync(f).isFile());
+
+const from = new Map<string, string>(); // file or package → the file that first asked for it
+const walk = (file: string) => {
+  const text = readFileSync(file, 'utf8');
+  for (const m of text.matchAll(/^(?:import|export)\s+(?!type\b)(?:[^'";]*?\bfrom\s+)?['"]([^'"]+)['"]/gm)) {
+    const spec = m[1];
+    const local = spec.startsWith('@/') ? join(root, 'src', spec.slice(2)) : spec.startsWith('.') ? join(dirname(file), spec) : null;
+    const to = local ? find(local) : spec;
+    if (!to || from.has(to)) continue;
+    from.set(to, file);
+    if (/\.tsx?$/.test(to) && local) walk(to);
+  }
+};
+walk(join(root, 'src/main.tsx'));
+
+const chain = (to: string) => {
+  const out = [to];
+  for (let f = from.get(to); f && out.length < 30; f = from.get(f)) out.push(f);
+  return out.map((f) => f.replace(root, '')).join(' <- ');
+};
+const reaches = (part: string) => [...from.keys()].filter((f) => f.includes(part)).map(chain).join('; ');
+
+ok('the walk follows the app from its entry', from.has(join(root, 'src/ui/Shell.tsx')) && from.has(join(root, 'src/kernel/kernel.tsx')) && from.has('react'));
+ok('the sign-in gate is on the first screen', from.has(join(root, 'src/ui/SignInGate.tsx')));
+ok('the Supabase client is not', reaches('@supabase/') === '', reaches('@supabase/'));
+ok('nor is its provider', reaches('providers/supabase.ts') === '', reaches('providers/supabase.ts'));
+ok('nor is the sign-in page', reaches('ui/SignIn.tsx') === '', reaches('ui/SignIn.tsx'));
+
+done();

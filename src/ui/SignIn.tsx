@@ -1,13 +1,15 @@
-// Sign-in for the standalone app when the build carries a Supabase config (issue #8). In the Claude
-// artifact, or in a build without that config, it renders the app straight away and nothing changes.
+// Sign-in for the standalone app when the build carries a Supabase config (issue #8). It brings the Supabase client
+// with it, so only `SignInGate.tsx` imports it, on demand (#1165): the Claude artifact and a build without that config
+// never download it.
 import React, { useEffect, useMemo, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Backend } from '@/kernel/store';
-import { browserCache, clearDocCache, clientMemberships, memberships, signUpLink, startShipperTeam, supabaseBackend, teamKind, supabaseClient, supabaseConfig, type ClientMembership, type Membership } from '@/kernel/providers/supabase';
+import { browserCache, clearDocCache, clientMemberships, memberships, signUpLink, startShipperTeam, supabaseBackend, teamKind, supabaseClient, type ClientMembership, type SupabaseConfig, type Membership } from '@/kernel/providers/supabase';
 import { setSampleProvider } from '@/kernel/ai';
 import { claudeProxy } from '@/kernel/providers/claude-proxy';
-import { Btn, Waiting } from './bits';
+import { Btn } from './bits';
 import { ClientPortal, Loading } from './screens';
+import { CheckingSignIn, SignInCard } from './SignInGate';
 
 type State =
   | { s: 'checking' }
@@ -57,14 +59,11 @@ async function open(sb: SupabaseClient): Promise<State> {
   return { s: 'ready', backend };
 }
 
-export function SignInGate({ children }: { children: (backend?: Backend) => React.ReactNode }) {
-  // the artifact's own capabilities come first, exactly as before
-  const cfg = useMemo(() => (window.claude?.use ? null : supabaseConfig()), []);
-  const sb = useMemo(() => (cfg ? supabaseClient(cfg) : null), [cfg]);
+export function SignIn({ cfg, children }: { cfg: SupabaseConfig; children: (backend?: Backend) => React.ReactNode }) {
+  const sb = useMemo(() => supabaseClient(cfg), [cfg]);
   const [state, setState] = useState<State>({ s: 'checking' });
 
   useEffect(() => {
-    if (!sb) return;
     let alive = true;
     const check = () =>
       open(sb)
@@ -82,7 +81,6 @@ export function SignInGate({ children }: { children: (backend?: Backend) => Reac
     };
   }, [sb]);
 
-  if (!sb) return <>{children(undefined)}</>;
   if (state.s === 'ready') return <>{children(state.backend)}</>;
   if (state.s === 'portal')
     return (
@@ -97,36 +95,33 @@ export function SignInGate({ children }: { children: (backend?: Backend) => Reac
         />
       </Loading>
     );
+  if (state.s === 'checking') return <CheckingSignIn />;
   return (
-    <div className="flex min-h-screen items-center justify-center bg-bg p-6 text-ink">
-      <div className="w-[min(420px,100%)] rounded-[6px] border border-line bg-raise p-5">
-        <div className="mb-1 text-[15px] font-semibold">4PL OS</div>
-        {state.s === 'checking' && <Waiting className="text-[13px]">Checking your sign-in…</Waiting>}
-        {state.s === 'signed-out' && <SignedOut sb={sb} />}
-        {state.s === 'no-team' && (
-          <>
-            <p className="mb-3 text-[13px]">
-              You are signed in as {state.email}, but you are not on a team yet. Ask an admin of your team to add you, or start a shipper workspace of your own.
-            </p>
-            <StartWorkspace
-              sb={sb}
-              onDone={(teamId) => {
-                try {
-                  localStorage.setItem(TEAM_KEY, teamId);
-                } catch {
-                  /* storage unavailable */
-                }
-                void open(sb).then(setState, (e) => setState({ s: 'error', message: e?.message ?? String(e) }));
-              }}
-            />
-            <Btn kind="line" onClick={() => void sb.auth.signOut()}>
-              Sign out
-            </Btn>
-          </>
-        )}
-        {state.s === 'error' && <p className="text-[13px] text-red">The data store could not be reached: {state.message}</p>}
-      </div>
-    </div>
+    <SignInCard>
+      {state.s === 'signed-out' && <SignedOut sb={sb} />}
+      {state.s === 'no-team' && (
+        <>
+          <p className="mb-3 text-[13px]">
+            You are signed in as {state.email}, but you are not on a team yet. Ask an admin of your team to add you, or start a shipper workspace of your own.
+          </p>
+          <StartWorkspace
+            sb={sb}
+            onDone={(teamId) => {
+              try {
+                localStorage.setItem(TEAM_KEY, teamId);
+              } catch {
+                /* storage unavailable */
+              }
+              void open(sb).then(setState, (e) => setState({ s: 'error', message: e?.message ?? String(e) }));
+            }}
+          />
+          <Btn kind="line" onClick={() => void sb.auth.signOut()}>
+            Sign out
+          </Btn>
+        </>
+      )}
+      {state.s === 'error' && <p className="text-[13px] text-red">The data store could not be reached: {state.message}</p>}
+    </SignInCard>
   );
 }
 
