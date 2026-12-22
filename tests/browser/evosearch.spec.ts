@@ -6,9 +6,11 @@ test('with no Claude, a rewrite uses the built-in search and ends cleanly', asyn
   test.setTimeout(180_000);
   const { page } = app;
   await app.open('evolution');
+  await page.getByRole('button', { name: 'Test data', exact: true }).click();
   await page.getByLabel('World size').selectOption({ label: '90 days · ~2,300 shipments' });
   await page.getByRole('button', { name: /Generate (the|a new) world/ }).click();
   await expect(page.getByText('Built in', { exact: true })).toBeVisible({ timeout: 120_000 });
+  await page.getByRole('button', { name: 'Versions', exact: true }).click();
   await page.getByRole('button', { name: 'Rewrite the ETA predictor' }).click();
   await expect(page.getByText(/Using the built-in search instead/)).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText(/Rewriting the ETA predictor: done/)).toBeVisible({ timeout: 60_000 });

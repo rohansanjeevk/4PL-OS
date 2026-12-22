@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useEvolution, type ViewSpec } from '@/kernel/evolution';
-import { lift, SEED, BASE_MARGIN, MAX_FINAL_CHECKS, type ModuleDef, type ModuleKind, type ModuleState } from '@/kernel/evolve';
+import { lift, BASE_MARGIN, MAX_FINAL_CHECKS, type ModuleDef, type ModuleKind, type ModuleState } from '@/kernel/evolve';
 import { Btn, cx } from './bits';
 import { EvoImpact } from './EvoImpact';
 import { EvoShadow, LiveChecks } from './EvoShadow';
+import { EvoOverview } from './EvoOverview';
 import { EvoWeak } from './EvoWeak';
+import { MoreTabs, TabSelect, usePathTabs } from './paths';
+import { awaiting } from '@/kernel/evooverview';
 import { waiting } from '@/kernel/evoshadow';
 import { rel } from './format';
 
@@ -20,49 +23,62 @@ const STATUS_TONE: Record<ModuleState['status'], string> = {
 const STATUS_LABEL: Record<ModuleState['status'], string> = { active: 'Live', proposed: 'Proposed', retired: 'Superseded', rejected: 'Rejected', rolled_back: 'Rolled back' };
 const pct = (x: number) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}%`;
 
+type Tab = 'overview' | 'versions' | 'data' | 'strategy';
+const TABS: [Tab, string][] = [
+  ['overview', 'Overview'],
+  ['versions', 'Versions'],
+  ['data', 'Test data'],
+  ['strategy', 'Strategy'],
+];
+
 export function Evolution() {
+  const k = useKernel();
+  const [tab, setTab] = useState<Tab>('overview');
+  const [sel, setSel] = useState<string | null>(null);
+  const split = usePathTabs('evolution', TABS.map(([t]) => t), tab, setTab);
+  const label = (t: Tab) => TABS.find((x) => x[0] === t)![1];
+  const review = (id?: string) => {
+    if (id) setSel(id);
+    setTab('versions');
+  };
+  return (
+    <div className="flex h-full flex-col">
+      <div className="border-b border-line bg-panel px-3 py-2 md:hidden">
+        <TabSelect front={split.front} more={split.more} open={tab} label={label} onTab={setTab} />
+      </div>
+      <div className="flex flex-wrap items-center gap-1 border-b border-line bg-panel px-3 py-2 max-md:hidden">
+        {split.front.map((t) => (
+          <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)} className={cx('h-7 rounded-control px-2.5 text-body', tab === t ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {label(t)}
+          </button>
+        ))}
+        <MoreTabs more={split.more} label={label} onTab={setTab} />
+      </div>
+      <div className="scroll-y min-h-0 flex-1">
+        {tab === 'overview' && <EvoOverview onReview={review} onData={() => setTab('data')} />}
+        {tab === 'versions' && <Versions sel={sel ?? awaiting(k.evo)[0]?.id ?? null} setSel={setSel} />}
+        {tab === 'data' && <TrainingData />}
+        {tab === 'strategy' && (
+          <>
+            <StrategyPanel />
+            <Frozen />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Versions({ sel, setSel }: { sel: string | null; setSel: (id: string) => void }) {
   const k = useKernel();
   const ev = useEvolution();
   const evo = k.evo;
-  const [sel, setSel] = useState<string | null>(null);
   const [kindF, setKindF] = useState<ModuleKind | ''>('');
   const mods = useMemo(() => [...evo.modules.values()].filter((m) => !kindF || m.kind === kindF).sort((a, b) => (b.status === 'active' ? 1 : 0) - (a.status === 'active' ? 1 : 0) || b.proposedAt - a.proposedAt), [evo.modules, kindF]);
   const cur = sel ? evo.modules.get(sel) : undefined;
   const busy = !!ev.job && !ev.job.label.endsWith('done');
-  const claudeN = [...evo.modules.values()].filter((m) => m.author === 'claude' || m.author === 'search').length;
-  const promotedN = evo.log.filter((e) => e.type === 'MODULE_PROMOTED').length;
-  const rbN = evo.log.filter((e) => e.type === 'MODULE_ROLLED_BACK').length;
-
-
   return (
-    <div className="scroll-y h-full">
-      {/* headline */}
-      <div className="stat-row border-b border-line bg-panel">
-        <Live kind="eta" />
-        <Live kind="rule" />
-        <div className="border-r border-line px-4 py-3">
-          <div className="text-[11.5px] text-muted">Self-written modules</div>
-          <div className="tnum mt-0.5 text-[26px] font-semibold leading-none">{claudeN}</div>
-          <div className="mt-1 text-[11.5px] text-muted">
-            {promotedN} promoted · {rbN} rolled back
-          </div>
-        </div>
-        <div className="border-r border-line px-4 py-3">
-          <div className="text-[11.5px] text-muted">Backtest trust</div>
-          <div className="tnum mt-0.5 text-[26px] font-semibold leading-none">{evo.trust.toFixed(2)}</div>
-          <div className="mt-1 text-[11.5px] text-muted">
-            Must win by {(((ev.dataset && ev.dataset.eta.length * 0.4 >= 800 ? 0.01 : BASE_MARGIN) / evo.trust) * 100).toFixed(1)}% at 95% confidence
-          </div>
-        </div>
-        <div className="px-4 py-3">
-          <div className="text-[11.5px] text-muted">Improvement strategy</div>
-          <div className="tnum mt-0.5 text-[26px] font-semibold leading-none">v{evo.strategy.version}</div>
-          <div className="mt-1 text-[11.5px] text-muted">{evo.strategyHistory.length ? `rewritten ${evo.strategyHistory.length}×, by itself` : 'seed, not yet rewritten'}</div>
-        </div>
-      </div>
-
-      <TrainingData />
-
+    <>
       {/* controls */}
       <div className="grid gap-px border-b border-line bg-line lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
         <section className="space-y-3 bg-bg p-4">
@@ -196,15 +212,9 @@ export function Evolution() {
             </tbody>
           </table>
         </section>
-        <section className="bg-bg">{cur ? <ModuleDetail m={cur} /> : <StrategyPanel />}</section>
+        <section className="bg-bg">{cur ? <ModuleDetail m={cur} /> : <p className="px-5 py-4 text-body text-muted">Choose a version to see its tests, what it would change and its code.</p>}</section>
       </div>
-      {cur && (
-        <div className="border-t border-line">
-          <StrategyPanel />
-        </div>
-      )}
-      <Frozen />
-    </div>
+    </>
   );
 }
 
@@ -341,28 +351,6 @@ function TrainingData() {
           </div>
         )}
       </section>
-    </div>
-  );
-}
-
-function Live({ kind }: { kind: 'eta' | 'rule' }) {
-  const k = useKernel();
-  const ev = useEvolution();
-  const m = k.evo.active[kind];
-  const inc = ev.incumbent[kind];
-  const rt = k.evoRuntime;
-  return (
-    <div className="border-r border-line px-4 py-3">
-      <div className="text-[11.5px] text-muted">{kind === 'eta' ? 'Live ETA predictor' : 'Live early-warning rule'}</div>
-      <div className="tnum mt-0.5 text-[26px] font-semibold leading-none">{inc ? inc.metrics.score : '…'}</div>
-      <div className="mt-1 truncate text-[11.5px] text-muted" title={m?.title}>
-        {inc?.metrics.label ?? ''} · v{m?.version ?? 0} {m?.author === 'claude' ? '· by Claude' : m?.author === 'search' ? '· by the built-in search' : '· shipped'}
-      </div>
-      {m && m.id !== SEED[kind].id && (
-        <div className={cx('text-[11px]', (kind === 'eta' ? rt.etaError : rt.ruleError) ? 'text-red' : 'text-ok')}>
-          {(kind === 'eta' ? rt.etaError : rt.ruleError) ?? (kind === 'eta' ? `running on ${rt.etaN} live shipments` : `${rt.ruleN} warnings raised now`)}
-        </div>
-      )}
     </div>
   );
 }
@@ -582,6 +570,9 @@ function StrategyPanel() {
           </ul>
         </div>
       )}
+      <p className="text-body">
+        A new version must win by {(((ev.dataset && ev.dataset.eta.length * 0.4 >= 800 ? 0.01 : BASE_MARGIN) / evo.trust) * 100).toFixed(1)}% at 95% confidence. The bar rises when live versions deliver less than their tests promised.
+      </p>
       {evo.watches.length > 0 && (
         <div>
           <div className="mb-1 text-[11.5px] text-muted">Live checks (backtest promise vs what happened)</div>

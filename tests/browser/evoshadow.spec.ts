@@ -16,9 +16,11 @@ test('a waiting version runs in shadow, unused, and its live check stays open', 
   });
   await loadDemo(app);
   await page.evaluate(() => (location.hash = 'evolution'));
+  await page.getByRole('button', { name: 'Test data', exact: true }).click();
   await page.getByLabel('World size').selectOption({ label: '1 year · ~9,000 shipments' });
   await page.getByRole('button', { name: /Generate (the|a new) world/ }).click();
   await expect(page.getByText('Built in')).toBeVisible({ timeout: 90_000 });
+  await page.getByRole('button', { name: 'Versions', exact: true }).click();
   await page.getByRole('button', { name: 'Rewrite the ETA predictor' }).click();
   await expect(page.getByText(/Rewriting the ETA predictor: done/)).toBeVisible({ timeout: 60_000 });
   const row = page.getByRole('row', { name: /Delay others met/ });
@@ -40,6 +42,7 @@ test('a waiting version runs in shadow, unused, and its live check stays open', 
 
   // what was predicted is kept
   await page.reload();
+  await page.getByRole('button', { name: 'Versions', exact: true }).click();
   await page.getByRole('row', { name: /Delay others met/ }).click();
   await expect(shadow).toContainText(/Predicted [\d,]+ arrivals/, { timeout: 30_000 });
 
