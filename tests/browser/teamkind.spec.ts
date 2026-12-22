@@ -1,12 +1,13 @@
 // The kind of team (#494): in the sandbox, practising as a shipper hides the 4PL-only screens and tabs (client
 // updates, client billing, prospect audit, cost to serve, value delivered, client report pack, quotes, shared loads)
 // and the revenue and margin measures, says the data is simulated, and switching back brings them all back.
-import { test, expect } from './fixtures';
+import { test, expect, loadDemo } from './fixtures';
 
 test('practising as a shipper hides the 4PL layer and says it is simulated', async ({ app }) => {
   const { page } = app;
-  test.setTimeout(120_000);
-  await app.open();
+  test.setTimeout(180_000);
+  // practice shipments, so the tower and Explore have something to show
+  await loadDemo(app);
   const main = page.locator('main');
   const rail = page.getByRole('navigation', { name: 'Apps' });
   await expect(rail.getByRole('button', { name: /Client updates/ })).toBeVisible();
