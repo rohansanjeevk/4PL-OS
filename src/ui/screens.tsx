@@ -55,6 +55,8 @@ export const ProspectAudit = on(() => import('./ProspectAudit'), 'ProspectAudit'
 export const DemandPlanning = on(() => import('./DemandPlanning'), 'DemandPlanning');
 // Analytics → Supply planning (#713): the supply plan, unconstrained and constrained, gaps and options, supplier commitments
 export const SupplyPlanning = on(() => import('./SupplyPlanning'), 'SupplyPlanning');
+// Analytics → Plan in money (#716): the plan's revenue, cost and margin against the freight budget, internal only
+export const PlanMoney = on(() => import('./PlanMoney'), 'PlanMoney');
 // Freight audit → Recoveries (#566): the recovery ledger, chases, the gainshare statement and the value view
 export const Recoveries = on(() => import('./Recoveries'), 'Recoveries');
 

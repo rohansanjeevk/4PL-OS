@@ -18,6 +18,8 @@ import { horizonFigures, projectLongPlan } from './longplan';
 import { projectReplan } from './replan';
 import { projectTdabc } from './costserve';
 import { adoptedPolicies, projectStockPolicy } from './stockpolicy';
+import { projectBudget } from './budget';
+import { projectIbpCycles } from './ibpcycle';
 import { bridge as soeBridge, plannedWeeks, projectSoe } from './soe';
 import { clientLifeViews, projectClientLife } from './clientlife';
 import { contractRegister, projectContractLife } from './contractlife';
@@ -183,6 +185,18 @@ export const FIGURES: Record<string, Figures> = {
         const adopted = adoptedPolicies(sp).size;
         const waiting = [...sp.proposals.values()].filter((p) => !sp.decisions.has(p.id)).length;
         return { done: adopted > 0, count: adopted, unit: `targets adopted${simTag(sp.simulated)}`, waiting };
+      })(),
+      signoff: (() => {
+        // the monthly cycle (#715): cycles from this one on, signed off by their named approver; a decision not yet signed waits
+        const cs = [...projectIbpCycles(x.events).values()].filter((c) => !cycle || c.month >= cycle);
+        const signed = cs.filter((c) => !!c.decision?.signedAt).length;
+        return { done: signed > 0, count: signed, unit: `cycles signed off${simTag(cs.some((c) => c.simulated))}`, waiting: cs.filter((c) => c.decision && !c.decision.signedAt).length };
+      })(),
+      money: (() => {
+        if (!cycle) return {};
+        // plan in money (#716): months from the cycle on that have a freight budget to set the plan against
+        const months = new Set([...projectBudget(x.events).values()].filter((l) => l.month >= cycle && (l.scope === 'book' || l.scope === 'client')).map((l) => l.month));
+        return { done: months.size > 0, count: months.size, unit: 'plan months with a freight budget' };
       })(),
       // the long horizon (#718): a signed plan version; versions newer than the signed one wait on their approver
       horizon: horizonFigures(projectLongPlan(x.events)),

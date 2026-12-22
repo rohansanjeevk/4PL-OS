@@ -27,7 +27,7 @@ ok('live follows the team, 4PL when unknown; the sandbox follows the practice sw
 ok('only the two kinds are kinds', isTeamKind('4pl') && isTeamKind('shipper') && !isTeamKind('carrier'));
 const shipperTours = toursFor('shipper', APP_TOURS);
 ok('a shipper gets no tour of the client updates screen', !shipperTours.some((t) => t.app === 'clients') && toursFor('4pl', APP_TOURS).length === APP_TOURS.length);
-ok('no shipper tour step goes to a hidden screen or tab', shipperTours.every((t) => t.steps.every((s) => shown('shipper', s.route) && !(s.click ?? []).some((c) => /Client billing|Prospect audit|Quotes|Shared loads|Cost to serve|Value delivered|Client report pack/.test(c)))));
+ok('no shipper tour step goes to a hidden screen or tab', shipperTours.every((t) => t.steps.every((s) => shown('shipper', s.route) && !(s.click ?? []).some((c) => /Client billing|Prospect audit|Quotes|Shared loads|Cost to serve|Value delivered|Client report pack|Plan in money/.test(c)))));
 ok('a 4PL keeps every tour step', toursFor('4pl', APP_TOURS).reduce((n, t) => n + t.steps.length, 0) === APP_TOURS.reduce((n, t) => n + t.steps.length, 0));
 const sql = readFileSync(new URL('../../supabase/migrations/20261222040000_team_kind.sql', import.meta.url), 'utf8');
 ok('the database keeps the two kinds, 4PL by default', /kind text not null default '4pl' check \(kind in \('4pl', 'shipper'\)\)/.test(sql));
