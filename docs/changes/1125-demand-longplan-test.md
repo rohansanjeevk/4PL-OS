@@ -1,0 +1,3 @@
+## Test uncovered demand and longplan kernel exports directly (#1125)
+
+Added `tests/logic/demandlongplanexportstest.ts`, one asserting logic test (44 assertions) for the stable exports of `src/kernel/demand.ts` and `src/kernel/longplan.ts` that the worked-example tests did not import directly: override teams/reasons, the demand event family, sales fields, period/key/label helpers, row validation, latest-run choice, practice-series constants, method/horizon labels and plan source; long-horizon stages, resources, scenarios and their labels, assumption text (measured vs fixed shares), month/quarter helpers, version validation and horizon figures. No behaviour change.

@@ -127,6 +127,7 @@ export const APP_TOURS: AppTour[] = [
     lesson: 'fd-exception',
     steps: [
       { title: 'The list', body: 'An [[exception]] is raised when a shipment drifts, a step is overdue or customs is slow. Each has a clock to [[acknowledge]] it and a clock to [[resolve]] it, set by the client’s [[SLA]].', route: 'exceptions', target: 'Exceptions' },
+      { title: 'What to work first', body: 'Every open exception as a mark: the further left, the sooner its clock runs out; the higher, the more another day would cost. Drag across several, or press a shared cause, to acknowledge them or take them on together.', route: 'exceptions', target: 'Triage field' },
       { title: 'What worked last time', body: 'For the exception you pick: how similar cases were closed before, and whether the shipment then arrived on time.', route: 'exceptions', click: [FIRST_EXC], target: 'What worked last time' },
     ],
   },
@@ -153,7 +154,7 @@ export const APP_TOURS: AppTour[] = [
     blurb: 'Places, carriers and clients; the lanes on a map; partners’ documents; and suppliers beyond the first tier.',
     steps: [
       { title: 'Master data', body: 'Ports, airports, sites, carriers and clients: the reference every booking is checked against. An admin adds to it, or imports it from Excel.', route: 'network', click: ['Master data'], target: 'Master data' },
-      { title: 'Map and lanes map', body: 'Map shows where every open shipment is now, and lists what needs attention first. Lanes map shows every [[lane]] with its volume; road lanes follow the roads. Its Live flows switch draws each shipment as a moving trail: replay the last week or play on into expected positions (drawn hollow), tilt into 3D, and watch radar incidents pulse. Hover a trail for the shipment, click to open it.', route: 'network', target: 'Lanes map' },
+      { title: 'Map and lanes map', body: 'Map shows where every open shipment is now, and lists what needs attention first. Lanes map shows every [[lane]] with its volume. Origin to destination, beside it, counts shipments between countries: pick a cell for its sites and shipments. Live flows draws shipments as moving trails: replay the last week or play on into expected positions (drawn hollow), with radar incidents pulsing.', route: 'network', target: 'Lanes map' },
       { title: 'Partners', body: 'Insurance, licences and certificates with their expiry dates. A carrier whose document has lapsed cannot be sent a [[tender]] until it is renewed.', route: 'network', click: ['Partners'], target: 'Partners' },
       { title: 'Supplier risk', body: 'Who supplies your clients’ suppliers, and which order lines a strike, fire or flood there would put at risk.', route: 'network', click: ['Supplier risk'], target: 'Supplier risk' },
       { title: 'Customs tariff', body: 'The duty rate for each [[HS code]], imported from the government’s schedule with its date. A code is looked up at eight digits, then six, four and the chapter, and the level used is said.', route: 'network', click: ['Master data', 'Customs tariff'], target: 'How duty is worked out', lesson: 'money-tariff' },

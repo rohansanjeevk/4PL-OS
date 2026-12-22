@@ -63,6 +63,7 @@ import { CarbonFactors } from './CarbonFactors';
 import { CbamPack } from './CbamPack';
 import { DemandPlanning, MlBench, SupplyPlanning, PlanMoney, Loading } from './screens';
 import { ClientEmissions } from './EmissionsClient';
+import { EmissionsFlow } from './EmissionsFlow';
 import { ProcessMapView } from './ProcessMap';
 import { ContractLife } from './ContractLife';
 import { ClientLife } from './ClientLife';
@@ -84,24 +85,24 @@ import { DEFAULT_TRUCK } from '@/kernel/shouldcost';
 import { sources } from '@/kernel/sources';
 import { DEFAULT_PATH_SETTINGS, PATH_ASSUMPTIONS, clientPathway, pathway } from '@/kernel/carbonpath';
 
-function EmissionsView({ em, extra }: { em: Emissions; extra?: React.ReactNode }) {
+function EmissionsView({ em, flow, extra }: { em: Emissions; flow: React.ReactNode; extra?: React.ReactNode }) {
   const k = useKernel();
   if (!em.shipments) return <div className="scroll-y h-full"><CarbonFactors /><Empty title="No deliveries in this period">Emissions are counted for shipments delivered in the selected range. Widen the range, or backfill history in Sim &amp; data.</Empty></div>;
   const air = em.byMode.find((m) => m.mode === 'air');
   const Bars = ({ rows, unit }: { rows: { label: string; value: number; note?: string }[]; unit: string }) => {
     const max = Math.max(1, ...rows.map((r) => r.value));
     return (
-      <div className="space-y-[5px]">
+      <div className="space-y-2.5">
         {rows.map((r) => (
-          <div key={r.label} className="grid grid-cols-[minmax(0,1fr)_48px_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,150px)] xl:grid-cols-[minmax(0,200px)_minmax(0,1fr)_minmax(0,150px)] text-[12.5px]" title={`${r.label}: ${fmtKg(r.value)} ${unit}${r.note ? ` · ${r.note}` : ''}`}>
-            <span className="truncate">{r.label}</span>
-            <span className="h-[12px]">
-              <span className="block h-full rounded-r-[4px]" style={{ width: `${Math.max(0.5, (r.value / max) * 100)}%`, background: 'var(--s1)' }} />
-            </span>
-            <span className="tnum truncate text-right">
-              {fmtKg(r.value)}
-              {r.note ? <span className="text-muted"> · {r.note}</span> : null}
-            </span>
+          <div key={r.label} className="text-body" title={`${r.label}: ${fmtKg(r.value)} ${unit}${r.note ? ` · ${r.note}` : ''}`}>
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="truncate">{r.label}</span>
+              <span className="tnum shrink-0">
+                {fmtKg(r.value)}
+                {r.note ? <span className="text-muted"> · {r.note}</span> : null}
+              </span>
+            </div>
+            <div className="mt-1 h-[4px] rounded-full" style={{ width: `${Math.max(0.5, (r.value / max) * 100)}%`, background: 'var(--s1)' }} />
           </div>
         ))}
       </div>
@@ -110,32 +111,32 @@ function EmissionsView({ em, extra }: { em: Emissions; extra?: React.ReactNode }
   return (
     <div className="scroll-y h-full">
       <PageHead title={`About ${fmtKg(em.kg)} CO2e from delivered freight`} sub={<>An estimate, well-to-wheel, for shipments delivered in the dates above.{k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: the shipments are simulated.</div>}</>} />
-      <CarbonFactors />
       <div className="stat-row border-b border-line bg-panel">
         <Tile label="Estimated emissions, delivered freight" value={`${fmtKg(em.kg)} CO2e`} sub={`${em.shipments} shipments, well-to-wheel`} />
         <Tile label="Intensity" value={`${em.intensity} g`} sub="CO2e per tonne-km, whole chain" />
         <Tile label="Per shipment" value={fmtKg(em.kg / em.shipments)} sub={`${Math.round(em.tkm / 1000).toLocaleString('en-IN')} thousand tonne-km moved`} />
         <Tile label="Air freight share" value={air ? `${Math.round((air.kg / em.kg) * 100)}%` : '0%'} sub={air ? `from ${Math.round((air.tkm / em.tkm) * 100)}% of the tonne-km` : 'no air legs in this period'} />
       </div>
-      <div className="grid gap-px bg-line lg:grid-cols-2">
+      {flow}
+      <div className="grid gap-px bg-line lg:grid-cols-3">
         <div className="bg-bg">
           <Section title="By mode" note="kg CO2e, with each mode’s own intensity">
             <Bars unit="CO2e" rows={em.byMode.filter((m) => m.kg > 0).map((m) => ({ label: MODE_LABEL[m.mode], value: m.kg, note: m.tkm ? `${Math.round((m.kg * 1000) / m.tkm)} g/tkm` : 'handling' }))} />
           </Section>
-          <Section title="By client" note="what each client’s freight emitted: their Scope 3 transport">
-            <Bars unit="CO2e" rows={em.byClient.map((c) => ({ label: CLIENT[c.clientId]?.short ?? c.clientId, value: c.kg, note: `${c.shipments} shipments` }))} />
+        </div>
+        <div className="bg-bg">
+          <Section title="By route type" note="total, and per shipment">
+            <Bars unit="CO2e" rows={em.byLane.slice(0, 9).map((l) => ({ label: l.lane, value: l.kg, note: `${fmtKg(l.perShipmentKg)} each` }))} />
           </Section>
         </div>
         <div className="bg-bg">
-          <Section title="By lane" note="total, and per shipment">
-            <Bars unit="CO2e" rows={em.byLane.slice(0, 9).map((l) => ({ label: l.lane, value: l.kg, note: `${fmtKg(l.perShipmentKg)} each` }))} />
-          </Section>
           <Section title="By carrier" note="total, and intensity per tonne-km">
             <Bars unit="CO2e" rows={em.byCarrier.slice(0, 9).map((c) => ({ label: c.name, value: c.kg, note: `${c.intensity} g/tkm` }))} />
           </Section>
         </div>
       </div>
       {extra}
+      <CarbonFactors />
       <div className="border-t border-line bg-panel px-4 py-3 text-[12.5px] text-muted">
         <span className="font-medium text-ink">Method. </span>
         Estimated from tonne-km and well-to-wheel factors, plus {HUB_KG_PER_T} kg per tonne at each port or airport handling. Where no row matches, the simulated carrier index adjusts a placeholder of {INTENSITY.ocean} g ocean, {INTENSITY.air} g air or {INTENSITY.road} g road per tonne-km.
@@ -267,7 +268,7 @@ export function Analytics() {
       <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
         <TabNav app="analytics" name="Analytics views" front={split.front} more={split.more} open={tab} label={(t) => ANALYTICS_VIEWS.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} />
         <div className="scroll-y min-h-0 min-w-0 flex-1">
-        {tab === 'dash' ? <Dashboard a={a} f={f} onExplain={openExplain} /> : tab === 'changes' ? <ChangesView f={f} ships={allShips} onExplain={openExplain} /> : tab === 'dq' ? <DataQualityView ships={allShips} /> : tab === 'fc' ? <ForecastsView f={f} ships={allShips} /> : tab === 'targets' ? <TargetsView f={f} ships={allShips} /> : tab === 'sql' ? <WorkbenchView /> : tab === 'digest' ? <DigestsView ships={allShips} onOpen={(t) => setTab(t === 'dq' ? 'dq' : t === 'tree' ? 'tree' : t === 'targets' ? 'targets' : 'changes')} /> : tab === 'tree' ? <KpiTreeView f={f} ships={allShips} /> : tab === 'peers' ? <PeersView f={f} ships={allShips} /> : tab === 'providers' ? <ProviderCompareView f={f} ships={allShips} /> : tab === 'value' ? <Value f={f} /> : tab === 'process' ? <ProcessMapView f={f} ships={allShips} /> : tab === 'explain' ? <Explain f={f} ships={allShips} measureId={explainM} setMeasureId={setExplainM} /> : tab === 'explore' ? <Explore f={f} ships={allShips} /> : tab === 'factors' ? <FactorsView f={f} ships={allShips} /> : tab === 'month' ? <MonthEndView f={f} /> : tab === 'quality' ? <QualityView f={f} /> : tab === 'capa' ? <Suspense fallback={<p>Loading quality improvement…</p>}><CapaView /></Suspense> : tab === 'opps' ? <OpportunitiesView f={f} /> : tab === 'carriers' ? <CarriersView f={f} /> : tab === 'tenders' ? <TendersView /> : tab === 'serve' ? <CostServeView f={f} /> : tab === 'spend' ? <SpendView /> : tab === 'budget' ? <FreightBudgetView /> : tab === 'ownindex' ? <OwnIndexView /> : tab === 'board' ? <BoardView /> : tab === 'gen' ? <GeneratedViews /> : tab === 'cbam' ? <CbamPack /> : tab === 'demand' ? <Loading><DemandPlanning /></Loading> : tab === 'supply' ? <Loading><SupplyPlanning /></Loading> : tab === 'money' ? <Loading><PlanMoney /></Loading> : tab === 'ibp' ? <Suspense fallback={<p>Loading IBP cycle…</p>}><IbpCycleView /></Suspense> : tab === 'horizon' ? <Suspense fallback={<p>Loading long horizon…</p>}><LongHorizonView /></Suspense> : tab === 'ml' ? <Loading><MlBench ships={allShips} /></Loading> : tab === 'contracts' ? <ContractLife /> : tab === 'soe' ? <SoeWeekly /> : tab === 'stockpolicy' ? <InventoryPolicy /> : tab === 'lifecycle' ? <ClientLife /> : tab === 'co2' ? <EmissionsView em={em} extra={<><ClientEmissions f={f} ships={allShips} /><DecarbonProgramme ships={allShips} /></>} /> : <Report a={a} f={f} />}
+        {tab === 'dash' ? <Dashboard a={a} f={f} onExplain={openExplain} /> : tab === 'changes' ? <ChangesView f={f} ships={allShips} onExplain={openExplain} /> : tab === 'dq' ? <DataQualityView ships={allShips} /> : tab === 'fc' ? <ForecastsView f={f} ships={allShips} /> : tab === 'targets' ? <TargetsView f={f} ships={allShips} /> : tab === 'sql' ? <WorkbenchView /> : tab === 'digest' ? <DigestsView ships={allShips} onOpen={(t) => setTab(t === 'dq' ? 'dq' : t === 'tree' ? 'tree' : t === 'targets' ? 'targets' : 'changes')} /> : tab === 'tree' ? <KpiTreeView f={f} ships={allShips} /> : tab === 'peers' ? <PeersView f={f} ships={allShips} /> : tab === 'providers' ? <ProviderCompareView f={f} ships={allShips} /> : tab === 'value' ? <Value f={f} /> : tab === 'process' ? <ProcessMapView f={f} ships={allShips} /> : tab === 'explain' ? <Explain f={f} ships={allShips} measureId={explainM} setMeasureId={setExplainM} /> : tab === 'explore' ? <Explore f={f} ships={allShips} /> : tab === 'factors' ? <FactorsView f={f} ships={allShips} /> : tab === 'month' ? <MonthEndView f={f} /> : tab === 'quality' ? <QualityView f={f} /> : tab === 'capa' ? <Suspense fallback={<p>Loading quality improvement…</p>}><CapaView /></Suspense> : tab === 'opps' ? <OpportunitiesView f={f} /> : tab === 'carriers' ? <CarriersView f={f} /> : tab === 'tenders' ? <TendersView /> : tab === 'serve' ? <CostServeView f={f} /> : tab === 'spend' ? <SpendView /> : tab === 'budget' ? <FreightBudgetView /> : tab === 'ownindex' ? <OwnIndexView /> : tab === 'board' ? <BoardView /> : tab === 'gen' ? <GeneratedViews /> : tab === 'cbam' ? <CbamPack /> : tab === 'demand' ? <Loading><DemandPlanning /></Loading> : tab === 'supply' ? <Loading><SupplyPlanning /></Loading> : tab === 'money' ? <Loading><PlanMoney /></Loading> : tab === 'ibp' ? <Suspense fallback={<p>Loading IBP cycle…</p>}><IbpCycleView /></Suspense> : tab === 'horizon' ? <Suspense fallback={<p>Loading long horizon…</p>}><LongHorizonView /></Suspense> : tab === 'ml' ? <Loading><MlBench ships={allShips} /></Loading> : tab === 'contracts' ? <ContractLife /> : tab === 'soe' ? <SoeWeekly /> : tab === 'stockpolicy' ? <InventoryPolicy /> : tab === 'lifecycle' ? <ClientLife /> : tab === 'co2' ? <EmissionsView em={em} flow={<EmissionsFlow f={f} ships={allShips} simulated={k.workspace === 'sandbox'} />} extra={<><ClientEmissions f={f} ships={allShips} /><DecarbonProgramme ships={allShips} /></>} /> : <Report a={a} f={f} />}
         </div>
       </div>
     </div>
