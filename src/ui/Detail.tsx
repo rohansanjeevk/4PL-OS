@@ -1,5 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useKernel } from '@/kernel/kernel';
+import { askedPassport, onPassportAsked } from '@/kernel/passportlink';
 import { ShipmentLines } from './Stock';
 import { PromiseDates } from './PromiseDates';
 import { VerifyHistory } from './Integrity';
@@ -37,6 +38,13 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
   const live = k.shipments.get(id)!;
   const [asOf, setAsOf] = useState<number | null>(null);
   const [tab, setTab] = useState<'timeline' | 'events' | 'documents' | 'pieces'>('timeline');
+  // a passport link or code opens the Documents tab, where the file is prepared (#1037)
+  const passport = useSyncExternalStore(onPassportAsked, askedPassport);
+  useEffect(() => {
+    if (passport?.shipmentId !== id) return;
+    setAsOf(null);
+    setTab('documents');
+  }, [passport, id]);
 
   const view = useMemo(() => {
     if (asOf == null) return { s: live, exc: k.exceptions.filter((x) => x.shipmentId === id) };

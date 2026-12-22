@@ -21,10 +21,10 @@ test('carbon pathway to a client target, with the client version free of cost', 
   await main.getByRole('button', { name: 'Emissions', exact: true }).click();
   const box = main.getByTestId('client-emissions');
 
-  const values = await main.getByLabel('Client').locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean));
+  const values = await main.getByLabel('Client', { exact: true }).locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean));
   let chosen = '';
   for (const v of values) {
-    await main.getByLabel('Client').selectOption(v);
+    await main.getByLabel('Client', { exact: true }).selectOption(v);
     if (await box.getByRole('button', { name: 'Set target' }).isEnabled()) {
       chosen = v;
       break;
@@ -66,7 +66,7 @@ test('carbon pathway to a client target, with the client version free of cost', 
 
   // the client's report pack: the pathway without cost
   await main.getByRole('button', { name: 'Client report pack' }).click();
-  await main.getByLabel('Client').selectOption(chosen);
+  await main.getByLabel('Client', { exact: true }).selectOption(chosen);
   const article = main.locator('article');
   await expect(article).toContainText('A pathway to your target');
   await expect(article).toContainText('Pathway to the carbon target');
