@@ -10,7 +10,7 @@ import type { LegState, ShipmentState } from '@/kernel/types';
 import { isLate } from '@/kernel/sla';
 import { predictedAt } from '@/kernel/projector';
 import { cx } from './bits';
-import { MoreTabs, usePathTabs } from './paths';
+import { TabRow, usePathTabs } from './paths';
 import { MasterData } from './Setup';
 import { signedH } from './format';
 
@@ -225,14 +225,7 @@ export function Network() {
   const split = usePathTabs('network', tabs.map(([id]) => id), tab, setTab);
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-1 border-b border-line bg-raise px-3 pt-1.5 text-[12.5px]">
-        {tabs.filter(([id]) => split.front.includes(id)).map(([id, label]) => (
-          <button key={id} onClick={() => setTab(id)} className={cx('-mb-px whitespace-nowrap rounded-t-[4px] border border-b-0 px-3 py-1', tab === id ? 'border-line bg-panel font-semibold' : 'border-transparent text-muted hover:text-ink')}>
-            {label}
-          </button>
-        ))}
-        <MoreTabs more={split.more} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} />
-      </div>
+      <TabRow name="Network views" tabs={tabs} more={split.more} open={tab} onTab={setTab} />
       {/* keyed, so a tab whose file did not load does not take the next tab down with it */}
       <div className="min-h-0 flex-1">{tab === 'map' ? <Loading key="map"><LiveMap sketch={<NetworkMap />} /></Loading> : tab === 'lanes' ? <Loading key="lanes"><LaneMap /></Loading> : tab === 'docks' ? <DocksView /> : tab === 'partners' ? <PartnersView /> : tab === 'suppliers' ? <Loading key="suppliers"><SupplierRisk /></Loading> : tab === 'risk' ? <Loading key="risk"><RiskResilience /></Loading> : tab === 'warehouse' ? <WarehouseView /> : <MasterData />}</div>
     </div>

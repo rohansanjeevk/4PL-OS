@@ -196,7 +196,7 @@ function Portal({ view, events, now, loadedAt, lanesError, tracking, custody, on
               ...(statements.length ? ([['statements', `Recovery statements (${statements.length})`]] as [Tab, string][]) : []),
             ] as [Tab, string][]
           ).map(([t, label]) => (
-            <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', tab === t ? 'bg-sel font-medium' : 'text-muted hover:bg-hover')}>
+            <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx('h-7 rounded-control px-2.5 text-body', tab === t ? 'bg-ink text-bg' : 'hover:bg-hover')}>
               {label}
             </button>
           ))}

@@ -1,6 +1,6 @@
 // Opens a process stage where it is worked (#728): its screen, then the tab or list its definition names.
 import type { AppId } from '@/kernel/paths';
-import { findTarget } from './guideTarget';
+import { findTarget, press } from './guideTarget';
 import { openTab } from './paths';
 import type { Route } from './Shell';
 
@@ -20,7 +20,7 @@ export async function openStageWith(go: (r: Route) => void, route: string, click
   go(route as Route);
   await wait(120);
   for (const c of click ?? []) {
-    (await waitFor(c))?.click();
+    press(await waitFor(c), c);
     await wait(120);
   }
 }

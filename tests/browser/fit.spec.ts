@@ -106,10 +106,12 @@ for (const [width, height] of [
     await check('audit, an invoice');
     // and a file waiting in the inbox
     await page.evaluate(() => (location.hash = 'intake'));
-    await main.getByRole('button', { name: 'Import a file' }).click();
+    if (await list.isVisible()) await list.selectOption('file');
+    else await main.getByRole('button', { name: 'Import a file' }).click();
     await main.getByRole('button', { name: 'Ocean (DCSA)' }).click();
     await main.getByRole('button', { name: /^Send \d+ rows to the inbox/ }).click();
-    await main.getByRole('button', { name: /^Inbox/ }).click();
+    if (await list.isVisible()) await list.selectOption('inbox');
+    else await main.getByRole('button', { name: /^Inbox/ }).click();
     const post = main.getByRole('button', { name: /^Post \d+ events?/ });
     await post.scrollIntoViewIfNeeded({ timeout: 15_000 });
     await expect(post).toBeInViewport({ ratio: 1 });
