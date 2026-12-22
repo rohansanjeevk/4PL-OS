@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { countStep } from '../../src/ui/count';
-import { addRecent, type Recent } from '../../src/ui/recent';
+import { addRecent, recents, remember, type Recent } from '../../src/ui/recent';
 import { ok, done } from './_ok';
 
 const at = (a: string, b: string, p: number) => countStep(a, b)?.(p);
@@ -38,4 +38,13 @@ const twice = addRecent(addRecent(addRecent([], ship('a')), { kind: 'app', id: '
 ok('opened again, it moves to the top and is not listed twice', JSON.stringify(twice) === JSON.stringify([ship('a'), { kind: 'app', id: 'a' }]), JSON.stringify(twice));
 const many = Array.from({ length: 40 }, (_, i) => ship(String(i))).reduce(addRecent, [] as Recent[]);
 ok('the list is capped', many.length === 12 && many[0].id === '39', String(many.length));
+
+// nothing but a kind and an id reaches browser storage, whatever a caller passes or an older list holds
+const kept = new Map<string, string>();
+(globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+kept.set('fourpl.recent.live', JSON.stringify([{ kind: 'ship', id: 'old', label: 'Overbilled 48,200' }, { kind: 'bill', id: 'x' }, 'junk']));
+remember('live', { kind: 'ship', id: 's1', label: 'SHP-1', hint: 'margin 12,400' } as Recent);
+const written = JSON.parse(kept.get('fourpl.recent.live')!) as object[];
+ok('only the kind and the id are written', written.length === 2 && written.every((x) => Object.keys(x).sort().join() === 'id,kind'), JSON.stringify(written));
+ok('one workspace does not see the other', recents('sandbox').length === 0 && recents('live')[0].id === 's1');
 done();

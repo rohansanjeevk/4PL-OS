@@ -456,9 +456,11 @@ export function Shell() {
   useEffect(() => {
     if (ready) remember(k.workspace, { kind: "app", id: route });
   }, [ready, k.workspace, route]);
+  // the shipment's own id, read from the workspace, never the text a screen asked to open: an unknown one is not kept
+  const openedId = (selected && k.shipments.get(selected)?.id) || null;
   useEffect(() => {
-    if (ready && selected) remember(k.workspace, { kind: "ship", id: selected });
-  }, [ready, k.workspace, selected]);
+    if (ready && openedId) remember(k.workspace, { kind: "ship", id: openedId });
+  }, [ready, k.workspace, openedId]);
   const welcoming = welcome || (route === "tower" && ready && k.workspace === "sandbox" && !k.list.length);
 
   // the badge counts rows in the Exceptions list: one radar warning counts once (#510)
