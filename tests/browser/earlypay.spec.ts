@@ -24,7 +24,7 @@ test('early payment: the simulated lender answers, labelled, and an accepted off
     // every simulated invoice is due too soon or already paid: each row says why
     await expect(panel.getByTestId('earlypay-row').first()).toContainText(/due in under|already/);
   } else {
-    const number = (await panel.getByTestId('earlypay-row').filter({ has: ask }).first().locator('td').first().innerText()).trim();
+    const number = (await panel.getByTestId('earlypay-row').filter({ has: page.getByRole('button', { name: 'Ask the simulated lender' }) }).first().locator('td').first().innerText()).trim();
     const row = panel.getByTestId('earlypay-row').filter({ has: page.getByRole('cell', { name: number, exact: true }) });
     await row.getByRole('button', { name: 'Ask the simulated lender' }).click();
     await expect(row).toContainText(/offer waiting|refused/);
