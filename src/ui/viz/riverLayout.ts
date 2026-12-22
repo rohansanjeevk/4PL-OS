@@ -12,6 +12,7 @@ export interface Mark {
   dueX: number;
   bar?: [number, number]; // the arrival range on a late shipment's row
   beyond: boolean; // expected after the last day shown
+  labelX?: number; // where its name starts, when there is room for one
   path: string; // its strand, and the branch out of the stream
 }
 export interface Band {
@@ -38,9 +39,9 @@ export interface LayoutOpts {
   x1: number;
   stream: number; // height shared by the streams, in px
   maxRows?: number;
+  label?: number; // room for a late shipment's name after its row, in px
 }
 
-const ROW = 11;
 const MAX_STRANDS = 320;
 const STEP = 8;
 const EASE = 26; // px over which the stream closes behind a shipment that left
@@ -61,6 +62,7 @@ export function layoutRiver(items: RiverItem[], o: LayoutOpts): RiverLayout {
   const flowing = items.filter((i) => i.day !== PAST).length;
   const pitch = Math.min(5, o.stream / Math.max(1, flowing));
   const strands = flowing <= MAX_STRANDS;
+  const row = o.label ? 14 : 11; // named rows need the height of a line of text
   const maxRows = o.maxRows ?? 9;
   const n = Math.ceil((o.x1 - o.x0) / STEP);
   const xs = Array.from({ length: n + 1 }, (_, i) => Math.min(o.x1, o.x0 + i * STEP));
@@ -101,7 +103,7 @@ export function layoutRiver(items: RiverItem[], o: LayoutOpts): RiverLayout {
     const rows: [number, number][][] = [];
     const place = (from: number, to: number, clear: number) => {
       for (let r = 0; r < maxRows; r++) {
-        const ry = center + 13 + r * ROW;
+        const ry = center + 13 + r * row;
         if (ry < clear + 11) continue;
         const used = (rows[r] ??= []);
         if (used.some(([a, b]) => from < b && to > a)) continue;
@@ -122,12 +124,14 @@ export function layoutRiver(items: RiverItem[], o: LayoutOpts): RiverLayout {
       const bar: [number, number] | undefined = late && i.lo != null && i.hi != null ? [Math.max(start, xOf(i.lo, o)), xOf(i.hi, o)] : undefined;
       const s = order == null || !strands ? null : strand(order, start);
       const from = s?.y ?? center + (left(start) * pitch) / 2;
-      const ry = place(start - 6, Math.max(x, bar?.[1] ?? 0) + 9, center + (left(start) * pitch) / 2);
+      const end = Math.max(x, bar?.[1] ?? 0) + 9;
+      const labelX = late && o.label && end + o.label <= o.x1 ? end : undefined;
+      const ry = place(start - 6, labelX ? end + o.label! : end, center + (left(start) * pitch) / 2);
       if (ry == null) return void hidden++;
       bottom = Math.max(bottom, ry);
       const turn = Math.min(18, Math.max(0, x - start));
       const curve = order == null ? `M${f(start)} ${f(ry)}` : `${s ? s.d : `M${f(start)} ${f(from)}`}C${f(start + turn * 0.6)} ${f(from)} ${f(start + turn * 0.35)} ${f(ry)} ${f(start + turn)} ${f(ry)}`;
-      marks.push({ item: i, x, y: ry, dueX, bar, beyond, path: `${curve}L${f(x)} ${f(ry)}` });
+      marks.push({ item: i, x, y: ry, dueX, bar, beyond, labelX, path: `${curve}L${f(x)} ${f(ry)}` });
     };
     // the furthest behind get their rows first, so a full band leaves out the least late
     const off: [RiverItem, number | null][] = [];

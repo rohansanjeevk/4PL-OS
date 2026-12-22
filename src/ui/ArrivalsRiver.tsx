@@ -80,8 +80,8 @@ export function ArrivalsRiver({ choice, onChoice }: RiverProps) {
   }, []);
 
   const narrow = w < 640;
-  const x0 = narrow ? 62 : 124;
-  const o = useMemo(() => ({ days: data.days, x0, x1: Math.max(x0 + 14, w), stream: narrow ? 170 : 210, maxRows: narrow ? 12 : 10 }), [data.days, x0, w, narrow]);
+  const x0 = narrow ? 58 : 124;
+  const o = useMemo(() => ({ days: data.days, x0, x1: Math.max(x0 + 14, w), stream: narrow ? 170 : 210, maxRows: narrow ? 12 : 10, label: narrow ? undefined : 134 }), [data.days, x0, w, narrow]);
   const river = useMemo(() => layoutRiver(data.items, o), [data.items, o]);
   const shown = useMemo(() => chosen(data.items, null, null), [data.items]);
   const later = data.items.length - shown.length;
@@ -193,7 +193,7 @@ export function ArrivalsRiver({ choice, onChoice }: RiverProps) {
               aria-pressed={course === c}
               onClick={() => onChoice({ ...choice, course: course === c ? null : c })}
               title={c === 'late' ? 'Expected past its due date by more than its service level allows' : c === 'risk' ? 'Not late, with an open exception or a radar warning' : 'Expected within its service level, nothing open'}
-              className={cx('flex h-7 items-center gap-1.5 rounded-control border px-2 text-small', course === c ? 'border-axis bg-sel font-medium text-ink' : 'border-transparent text-muted hover:bg-hover')}
+              className={cx('flex h-7 items-center gap-1.5 rounded-control border px-2 text-small', course === c ? 'border-line bg-sel font-medium text-ink' : 'border-transparent text-muted hover:bg-hover')}
             >
               <Sign c={c} />
               {COURSE_LABEL[c]} <span className="tnum font-semibold text-ink">{all[c]}</span>
@@ -260,6 +260,14 @@ export function ArrivalsRiver({ choice, onChoice }: RiverProps) {
                         <circle key={m.item.id} cx={m.x} cy={m.y} r={m.item.course === 'late' ? 3.8 : 3} fill={m.item.course === 'late' ? 'var(--amber)' : 'var(--bg)'} stroke={m.item.course === 'late' ? 'var(--bg)' : 'var(--amber)'} strokeWidth={m.item.course === 'late' ? 1.2 : 1.6} opacity={dim(m.item)} style={fade} />
                       ),
                     )}
+                    {b.marks.map(
+                      (m) =>
+                        m.labelX != null && (
+                          <text key={m.item.id} x={m.labelX} y={m.y + 3.5} fontSize="11" fill="var(--muted)" stroke="var(--bg)" strokeWidth="3" paintOrder="stroke" strokeLinejoin="round" opacity={dim(m.item)} style={fade} className="tnum">
+                            {m.item.ref} <tspan fill="var(--amber)" fontWeight="600">{signedH(m.item.driftH)}</tspan>
+                          </text>
+                        ),
+                    )}
                   </g>
                 ))}
                 {hover && (
@@ -293,7 +301,7 @@ export function ArrivalsRiver({ choice, onChoice }: RiverProps) {
 
         {/* the days: the same choice by keyboard, and the count for each day in words and figures */}
         {w > 0 && (
-          <div ref={dayRow} role="group" aria-label="Days due. Shift with an arrow key stretches the choice" className="grid border-t border-axis" style={{ gridTemplateColumns: `${x0}px repeat(${RIVER_DAYS}, minmax(0, 1fr))` }}>
+          <div ref={dayRow} role="group" aria-label="Days due. Shift with an arrow key stretches the choice" className="grid border-t border-line" style={{ gridTemplateColumns: `${x0}px repeat(${RIVER_DAYS}, minmax(0, 1fr))` }}>
             {Array.from({ length: RIVER_DAYS + 1 }, (_, n) => n + PAST).map((i) => {
               const its = byDay.get(i) ?? [];
               const t = tally(its);
@@ -318,8 +326,9 @@ export function ArrivalsRiver({ choice, onChoice }: RiverProps) {
                   <span className={cx('whitespace-nowrap text-label', i === 0 && 'font-semibold text-ink')}>
                     {i === PAST ? 'Past due' : narrow ? new Date(data.days[i]).getDate() : i === 0 ? 'Today' : `${wd(data.days[i], 'short')} ${new Date(data.days[i]).getDate()}`}
                   </span>
-                  <span className={cx('tnum text-body', t.total ? 'font-semibold text-ink' : 'text-faint')}>{t.total}</span>
-                  {t.late > 0 && <span className="tnum whitespace-nowrap text-label text-amber">{narrow && i !== PAST ? `+${t.late}` : `${t.late} late`}</span>}
+                  <span className={cx('tnum', narrow && i !== PAST ? 'text-label' : 'text-body', t.total ? 'font-semibold text-ink' : 'text-faint')}>{t.total}</span>
+                  {/* on a phone the row is named once, at its start */}
+                  {(t.late > 0 || (narrow && i === PAST)) && <span className="tnum whitespace-nowrap text-label text-amber">{!narrow ? `${t.late} late` : i === PAST ? `${t.late || ''} late`.trim() : t.late}</span>}
                 </button>
               );
             })}
@@ -327,7 +336,7 @@ export function ArrivalsRiver({ choice, onChoice }: RiverProps) {
         )}
       </div>
 
-      <div className="mt-1 flex min-h-7 flex-wrap items-center gap-x-3 px-5 text-small text-muted" aria-live="polite">
+      <div className="mt-1 flex min-h-10 flex-wrap sm:min-h-7 items-center gap-x-3 px-5 text-small text-muted" aria-live="polite">
         {filtered ? (
           <>
             <span className="text-ink">
@@ -339,7 +348,7 @@ export function ArrivalsRiver({ choice, onChoice }: RiverProps) {
             </button>
           </>
         ) : (
-          <span className="max-w-[110ch]">
+          <span>
             Each line is a shipment, leaving its stream on the day it is due. A late one runs on to its expected arrival
             {skipped ? '; open it for its range' : `; the bar is its ${Math.round(COVERAGE * 100)}% range, where enough deliveries give one`}. Drag across days to filter the list.
             {hidden ? ` ${hidden} more late or at risk are in the list only.` : ''}
@@ -430,7 +439,7 @@ export function ArrivalsList({ choice, onChoice }: RiverProps) {
                     <td className="py-2 pl-5">
                       <button className="block w-full truncate" onClick={(e) => (e.stopPropagation(), ui.select(i.id))}>
                         <span className="mono font-medium">{i.ref}</span>
-                        <span className="text-muted"> · {CLIENT[i.clientId]?.short}</span>
+                        <span className="hidden text-muted sm:inline"> · {CLIENT[i.clientId]?.short}</span>
                       </button>
                       <div className="truncate text-small text-muted">{LOC[i.from]?.name} → {LOC[i.to]?.name}</div>
                     </td>

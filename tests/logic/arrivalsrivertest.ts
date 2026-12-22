@@ -64,6 +64,9 @@ ok('late and at risk leave the stream', ['late', 'risk', 'past', 'beyond'].every
 ok('a stream counts those still to come; past due ones are open beside it', l.bands[0].mode === 'ocean' && l.bands[0].stream === 5 && l.bands[0].open === 6);
 ok('the nearest mark within reach, among those shown', nearest(l.bands, mk('late').x + 3, mk('late').y, 13, () => true)?.item.id === 'late' && nearest(l.bands, mk('late').x, mk('late').y, 13, (i) => i.course === 'ok')?.item.id !== 'late' && nearest(l.bands, 1400, -200, 13, () => true) === null);
 
+const named = layoutRiver(ranged, { ...o, label: 130 }).bands.flatMap((b) => b.marks);
+ok('a late shipment is named where there is room after it, and only a late one', named.find((m) => m.item.id === 'late')!.labelX! > mk('late').bar![1] && named.find((m) => m.item.id === 'beyond')!.labelX === undefined && named.every((m) => m.labelX === undefined || m.item.course === 'late'));
+
 // a crowd: rows never overlap, what has no row is counted, and the picture stays bounded
 const crowd = riverData(Array.from({ length: 900 }, (_, i) => ship('s' + i, today + ((i * 37) % 336) * H, i % 4 ? 0 : 30 + (i % 50))), now, new Map(), null).items;
 const c = layoutRiver(crowd, o);

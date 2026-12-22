@@ -186,7 +186,7 @@ export function Overview() {
             {byClient.map((b) => (
               <button
                 key={b.c.id}
-                className="grid w-full grid-cols-[76px_minmax(0,1fr)_92px] items-center gap-3 text-left hover:opacity-80"
+                className="grid w-full grid-cols-[76px_minmax(0,1fr)_112px] items-center gap-3 text-left hover:opacity-80"
                 onClick={() => {
                   ui.setShipFilter({ client: b.c.id });
                   ui.go('shipments');
