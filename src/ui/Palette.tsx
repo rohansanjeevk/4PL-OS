@@ -6,6 +6,7 @@ import { CLIENT, LOC, PARTY } from '@/kernel/ref';
 import { cx, Kbd, Status, useDialog } from './bits';
 import { APP_LABEL, APPS } from '@/kernel/paths';
 import { usePaths } from './paths';
+import { askPassport, readPassportRef } from '@/kernel/passportlink';
 import { openControlRoom } from './controlroomOpen';
 
 interface Item {
@@ -60,6 +61,19 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning }: { on
         : []),
     ];
     const ships: Item[] = [];
+    // a passport file's own reference, pasted or typed by a hand scanner (#1037)
+    const pass = readPassportRef(deferredQ);
+    const passShip = pass && k.canSimulate ? k.list.find((s) => s.id === pass.shipmentId) : undefined;
+    if (pass && passShip)
+      ships.push({
+        id: 'passport',
+        group: 'Shipments',
+        label: `Open the passport preparation file: ${passShip.plan.ref}, line ${pass.line}`,
+        run: () => {
+          askPassport(pass);
+          ui.select(passShip.id);
+        },
+      });
     if (t.length >= 2) {
       for (const s of k.list) {
         const refs = [s.plan.ref, ...Object.values(s.plan.refs)];
@@ -84,7 +98,7 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning }: { on
     // search by meaning (#315): shipments, exceptions and past cases, by what the words mean
     const seek: Item[] = onMeaning ? [{ id: 'meaning', group: 'Search by meaning', label: t ? `Search by meaning: “${deferredQ.trim()}”` : 'Search shipments, exceptions and past cases by meaning', run: () => onMeaning(deferredQ.trim()) }] : [];
     return question ? [...ask, ...seek, ...ships, ...c] : [...ships, ...c, ...ask, ...seek];
-  }, [deferredQ, k.list, k.canWrite, k.autoSim, k.teamKind, actions, ui, onAsk, onMeaning, paths]);
+  }, [deferredQ, k.list, k.canWrite, k.canSimulate, k.autoSim, k.teamKind, actions, ui, onAsk, onMeaning, paths]);
 
   useEffect(() => setI(0), [q]);
   const go = (it?: Item) => {
