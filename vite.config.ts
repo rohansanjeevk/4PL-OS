@@ -5,7 +5,10 @@ import { headersFile } from "./scripts/security-headers.mjs";
 
 // When SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY are set, the standalone app signs people in and keeps the
 // team's data in Supabase (src/kernel/providers/supabase.ts). Both values are public by design; row-level
-// security is the guard. Never set a service-role key here. The artifact build (Parcel) does not use this.
+// security is the guard. Never set a service-role key here. MAP_TILES_URL (#706) is the public address of the
+// owner's Cloudflare R2 tile bucket (docs/MAP-TILES.md); it is public by design too, and the app refuses an
+// address carrying credentials or a query. The artifact build (Parcel) does not use this file, so the artifact
+// never carries either setting.
 function isSecret(key: string): boolean {
   if (key.startsWith("sb_secret_")) return true;
   const payload = key.split(".")[1];
@@ -22,10 +25,11 @@ function isSecret(key: string): boolean {
 function backendConfig(): Plugin {
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.SUPABASE_ANON_KEY;
-  const on = !!(url && key);
+  const tiles = process.env.MAP_TILES_URL;
+  const on = !!((url && key) || tiles);
   const script = () => {
-    if (isSecret(key!)) throw new Error("SUPABASE_PUBLISHABLE_KEY looks like a secret key; use the publishable (anon) key");
-    const data = JSON.stringify({ supabaseUrl: url, supabaseKey: key }).replace(/</g, "\\u003c");
+    if (key && isSecret(key)) throw new Error("SUPABASE_PUBLISHABLE_KEY looks like a secret key; use the publishable (anon) key");
+    const data = JSON.stringify({ ...(url && key ? { supabaseUrl: url, supabaseKey: key } : {}), ...(tiles ? { mapTilesUrl: tiles } : {}) }).replace(/</g, "\\u003c");
     return `window.__BACKEND=${data};\n`;
   };
   return {
@@ -53,7 +57,7 @@ function securityHeaders(): Plugin {
     name: "security-headers",
     apply: "build",
     generateBundle() {
-      this.emitFile({ type: "asset", fileName: "_headers", source: headersFile(process.env.SUPABASE_URL) });
+      this.emitFile({ type: "asset", fileName: "_headers", source: headersFile(process.env.SUPABASE_URL, process.env.MAP_TILES_URL) });
     },
   };
 }
