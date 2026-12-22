@@ -47,6 +47,7 @@ import { searchEta, searchRule } from './evosearch';
 import { aimText, AIM_WORDS_MAX, etaSpots, inSpot, ruleSpots, type Aim, type Spot } from './evoweak';
 import { features, HistCache, NetIndex } from './features';
 import { etaImpact, warnImpact, etaGroups, warnGroups, type EtaImpact, type WarnImpact, type Group } from './evoimpact';
+import { progress as progressOf, PROGRESS_MIN, warned, type Progress } from './evooverview';
 import { driftItems, driftVerdict, shadowing, shadowKey, nextBatch, type ShadowRow } from './evoshadow';
 import { mappedCandidate } from './intake';
 import { PARTY, CLIENT, LOC } from './ref';
@@ -130,6 +131,8 @@ interface EvolutionApi {
   nextCycleAt: number | null;
   /** one round. `by` 'search' uses the built-in search and no AI; a Claude round falls back to it when Claude cannot be reached (#842) */
   improve: (kind: 'eta' | 'rule', auto?: boolean, by?: 'claude' | 'search', aim?: Aim) => Promise<void>;
+  /** the live version against the one the OS came with, on real deliveries where there are enough, else the simulated world (#839) */
+  standing: () => Promise<{ eta: Progress | null; rule: ReturnType<typeof warned> | null; bench: { label: string; source: 'live' | 'world' } } | null>;
   /** where the live version loses most, on the learning share only (#841) */
   weakSpots: (kind: 'eta' | 'rule') => Promise<Spot[]>;
   evaluate: (m: ModuleState) => Promise<void>;
@@ -486,6 +489,17 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     await finalCheckOn(m, ds, fs);
+  };
+  const standing = async () => {
+    const enough = (d: Dataset | null): d is Dataset => !!d && parts('eta', d).test.length >= PROGRESS_MIN;
+    const ds = [liveBench, worldBench].find(enough);
+    if (!ds) return null;
+    const live = evoRef.current.active;
+    const eta = parts('eta', ds).test as Dataset['eta'];
+    const mod = live.eta ?? SEED.eta;
+    const rules = parts('rule', ds).test as Dataset['rule'];
+    const [a, b, r] = await Promise.all([scoreEta(mod.code, eta), scoreEta(SEED.eta.code, eta), scoreRule((live.rule ?? SEED.rule).code, rules)]);
+    return { eta: a.metrics && b.metrics ? progressOf(mod.id, a.errs, b.errs) : null, rule: r.metrics ? warned(rules.map((i) => i.late), r.fired) : null, bench: { label: ds.label, source: ds.source } };
   };
   const weakSpots = async (kind: 'eta' | 'rule'): Promise<Spot[]> => {
     const ds = datasetRef.current;
@@ -993,6 +1007,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     evaluate,
     checkFinal,
     impact,
+    standing,
     weakSpots,
     finalSet,
     promote,

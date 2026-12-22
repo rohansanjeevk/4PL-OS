@@ -21,8 +21,11 @@ test('a weak spot or a person’s own words can aim a round, and the panel fits 
     };
   });
   await app.open('evolution');
+  await page.getByRole('button', { name: 'Test data', exact: true }).click();
   await page.getByLabel('World size').selectOption({ label: '90 days · ~2,300 shipments' });
   await page.getByRole('button', { name: /Generate (the|a new) world/ }).click();
+  await expect(page.getByText('Built in')).toBeVisible({ timeout: 120_000 });
+  await page.getByRole('button', { name: 'Versions', exact: true }).click();
   const weak = page.getByTestId('weak');
   await expect(weak).toContainText(/Biggest loss: .+, \d+% of all hours of error, \d+\.\d times the average/, { timeout: 120_000 });
   const rows = weak.getByRole('table', { name: 'Weak spots' }).getByRole('row');
