@@ -85,7 +85,7 @@
     "openflow3d": "1.0.0-rc.8",
     "pdfjs-dist": "6.5.438",
     "pmtiles": "4.5.0",
-    "qrcode-generator": "1.4.4",
+    "qrcode-generator": "2.0.4",
     "react": "^19.3.1",
     "react-day-picker": "^10.0.2",
     "react-dom": "^19.3.1",
