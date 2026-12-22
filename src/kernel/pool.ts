@@ -1,5 +1,5 @@
 // The pooled data store (#546), as the app sees it. The store itself is in the team database
-// (supabase/migrations/20261220134100_pooled_store.sql): consent is read there from the team's own log, every row is
+// (supabase/migrations/20261222070000_pooled_store.sql): consent is read there from the team's own log, every row is
 // checked again, and pooled figures come out only above the group sizes below. This file holds the shapes, the
 // thresholds, and the sink that puts the store behind `sources.sharing` when the standalone app is signed in.
 // Pure: no React, no storage.
