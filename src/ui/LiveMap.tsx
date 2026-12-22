@@ -26,7 +26,7 @@ import { LiveSite } from './LiveSite';
 import { Btn, cx } from './bits';
 import { useUi } from './Shell';
 import { abs, day, rel, signedH } from './format';
-import { MAP_MAX_ZOOM, baseStyle, cssColour, useMapExtras } from './mapkit';
+import { baseStyle, cssColour, mapMaxZoom, useMapExtras, type TilesStatus } from './mapkit';
 
 const SERIES = { ocean: '#257de0', air: '#f47230' } as const;
 const TONES: { id: LiveTone; label: string; dot: string; text: string }[] = [
@@ -174,7 +174,7 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
     if (!host.current) return;
     let m: maplibregl.Map;
     try {
-      m = new maplibregl.Map({ container: host.current, style: style(), bounds: [[-30, -10], [140, 60]], attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false, maxZoom: MAP_MAX_ZOOM });
+      m = new maplibregl.Map({ container: host.current, style: style(), bounds: [[-30, -10], [140, 60]], attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false, maxZoom: mapMaxZoom() });
     } catch {
       setState('failed');
       return;
@@ -317,7 +317,9 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
     setAlert(null);
     setLane(null);
     setSite(ids);
-    fitTo(boundsOf(ids.map((id) => [LOC[id].lon, LOC[id].lat]), 0.3));
+    // with street tiles (#706) one site opens at its streets; without them there is nothing to see closer in
+    const streets = extras.tiles.configured && ids.length === 1;
+    fitTo(boundsOf(ids.map((id) => [LOC[id].lon, LOC[id].lat]), streets ? 0.02 : 0.3), streets ? 13 : 6);
   };
   const openLane = (key: string) => {
     own.current = false;
@@ -338,12 +340,12 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
     fitTo(alertBounds(a));
   };
   openAlertRef.current = openAlert;
-  const fitTo = (b: ReturnType<typeof boundsOf>) => {
+  const fitTo = (b: ReturnType<typeof boundsOf>, closest = 6) => {
     const m = map.current;
     if (!b || !m) return;
     // a phone's map is shorter than two wide margins, and MapLibre ignores a fit that leaves no room
     const { clientWidth: w, clientHeight: h } = m.getContainer();
-    m.fitBounds(b, { padding: Math.min(80, Math.min(w, h) / 5), maxZoom: Math.max(6, m.getZoom()), duration: 500 });
+    m.fitBounds(b, { padding: Math.min(80, Math.min(w, h) / 5), maxZoom: Math.max(closest, m.getZoom()), duration: 500 });
   };
   const clear = () => {
     setClient('');
@@ -446,7 +448,7 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
         <div className="flex min-w-0 flex-1 flex-col">
         <div className="relative min-h-0 flex-1 overflow-hidden max-md:h-[340px] max-md:flex-none">
           {/* inline, because MapLibre's stylesheet sets .maplibregl-map to position: relative (#366) */}
-          <div ref={host} style={{ position: 'absolute', inset: 0 }} data-testid="live-map" data-state={state} data-zoom={extras.zoom} data-ships={seen.place.moving} />
+          <div ref={host} style={{ position: 'absolute', inset: 0 }} data-testid="live-map" data-state={state} data-zoom={extras.zoom} data-tiles={extras.tiles.state} data-ships={seen.place.moving} />
           {/* clip, not hidden: focusing a marker at the edge must not scroll the markers off their sites */}
           <div className="pointer-events-none absolute inset-0 overflow-clip" role="group" aria-label="Shipments waiting at sites">
             {groups.map((g) => (
@@ -512,6 +514,7 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
                 ),
             )}
             <span>{ahead ? 'Dots: where milestones and today’s delay expect each shipment' : 'Dots: estimated from milestones, or a GPS ping on road legs'}</span>
+            {extras.tiles.configured && <span data-testid="livemap-tiles">{tilesText(extras.tiles)}</span>}
           </div>
           <AheadControl days={ahead} label={ahead ? `${day(at)}, in ${ahead} day${ahead === 1 ? '' : 's'}: expected, not actual` : 'Now'} onChange={setAhead} />
         </div>
@@ -571,6 +574,13 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
   );
 }
 
+/** Said only where a tile address is set (#706); otherwise the map is drawn from the app's own files, as before. */
+function tilesText(t: TilesStatus): string {
+  if (t.state === 'drawn') return `Streets: OpenStreetMap, ${t.market}`;
+  if (t.state === 'loading') return 'Loading streets…';
+  if (t.state === 'failed') return 'Streets could not be loaded; the built-in map is shown';
+  return 'Zoom in on a market for its streets';
+}
 function laneName(key: string): string {
   const [ends, mode] = key.split('|');
   const [from, to] = ends.split('>');

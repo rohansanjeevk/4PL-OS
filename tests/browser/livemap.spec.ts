@@ -180,6 +180,30 @@ test('live map: on a phone the map keeps its height and the list scrolls with it
   await expect(row).toBeInViewport();
 });
 
+test('live map: with a tile address set that cannot be read, it says so and the built-in map stays', async ({ app, page }) => {
+  test.setTimeout(120_000);
+  const asked: string[] = [];
+  await page.route('https://tiles.example.com/**', (r) => (asked.push(r.request().url()), r.abort()));
+  await page.addInitScript(() => Object.defineProperty(window, '__BACKEND', { get: () => ({ mapTilesUrl: 'https://tiles.example.com' }), set: () => {} }));
+  await loadDemo(app);
+  await app.open('network');
+  const map = page.getByTestId('live-map');
+  await expect(map).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+  const note = page.getByTestId('livemap-tiles');
+  await expect(note).toContainText('Zoom in on a market');
+  await page.locator('[data-testid="livemap-site"][title*="Chennai"]').first().click();
+  const several = page.getByRole('group', { name: 'Sites', exact: true });
+  const panel = page.getByTestId('livemap-site-panel');
+  await expect(panel.or(several)).toBeVisible();
+  if (await several.isVisible()) await several.getByRole('button', { name: /Chennai/ }).first().click();
+  await expect(panel).toBeVisible();
+  await expect(note).toContainText('Streets could not be loaded', { timeout: 30_000 });
+  // one site opens at its streets, closer than the built-in map goes
+  await expect.poll(async () => Number(await map.getAttribute('data-zoom')), { timeout: 15_000 }).toBeGreaterThan(10);
+  await expect(page.getByTestId('livemap-site').first()).toBeVisible();
+  expect(asked.length).toBeGreaterThan(0);
+});
+
 test('live map: without WebGL the sketch is shown, and says so', async ({ app, page }) => {
   test.setTimeout(120_000);
   await page.addInitScript(() => {
