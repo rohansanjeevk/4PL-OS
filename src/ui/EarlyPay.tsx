@@ -1,0 +1,127 @@
+// Payables → Early payment for carriers (#515, sandbox only): ask the simulated lender to pay a carrier now against an
+// approved invoice, accept or decline its offer for the carrier, and see the payment run repay the lender on the due
+// date. Made-up terms and no money moves; every line says so.
+import { useMemo, useState } from 'react';
+import { useKernel } from '@/kernel/kernel';
+import { PARTY } from '@/kernel/ref';
+import { sources } from '@/kernel/sources';
+import { earlyPayBlock, earlyPayRequest, EARLYPAY_NOTE, paidInvoiceIds, projectEarlyPay, requestFor, type EarlyPayState, type Lender } from '@/kernel/earlypay';
+import type { PayState } from '@/kernel/payables';
+import { Btn } from './bits';
+import { day } from './format';
+
+const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
+const STATUS: Record<EarlyPayState['status'], string> = {
+  requested: 'asked',
+  offered: 'offer waiting',
+  refused: 'refused',
+  expired: 'offer expired',
+  declined: 'declined',
+  accepted: 'accepted: the payment run repays the lender',
+  settled: 'settled: the lender was repaid',
+};
+
+export function EarlyPayPanel({ st }: { st: PayState }) {
+  const k = useKernel();
+  const now = Date.now();
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState('');
+  const paid = useMemo(() => paidInvoiceIds(st.payables, st.runs, now), [st]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ep = useMemo(() => projectEarlyPay(k.events, now, paid), [k.events, paid]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (k.workspace !== 'sandbox') return null;
+  const admin = k.can('EARLYPAY_DECIDED');
+  const rows = st.payables.filter((p) => !p.paid || requestFor(ep, p.invoiceId)).slice(0, 25);
+  const ask = async (invoiceId: string) => {
+    setBusy(invoiceId);
+    setMsg('');
+    try {
+      const [lender] = (await sources.lenders.load(k.workspace)) as Lender[];
+      if (!lender) throw new Error('No lender is available here.');
+      const p = st.payables.find((x) => x.invoiceId === invoiceId)!;
+      const requestId = `ep_${invoiceId}_${Date.now().toString(36)}`;
+      for (const e of earlyPayRequest({ payable: p, lender, requestId, now: Date.now(), ws: k.workspace, st: ep })) await k.record(e, 'earlypay', `${requestId}:${e.type}`);
+    } catch (x) {
+      setMsg((x as Error).message);
+    } finally {
+      setBusy('');
+    }
+  };
+  const decide = (r: EarlyPayState, decision: 'accepted' | 'declined') => k.record({ type: 'EARLYPAY_DECIDED', requestId: r.requestId, decision }, 'earlypay', `${r.requestId}:decided`).catch((x) => setMsg((x as Error).message));
+  const statement = async (r: EarlyPayState) => {
+    const [lender] = (await sources.lenders.load(k.workspace)) as Lender[];
+    if (!lender || !r.offer) return;
+    const s = lender.statement({ netInr: r.offer.netInr, feeInr: r.offer.feeInr });
+    await k.record({ type: 'EARLYPAY_STATEMENT', requestId: r.requestId, lenderId: r.lenderId, repaidInr: s.repaidInr, ourFeeInr: s.ourFeeInr, simulated: true }, 'earlypay', `${r.requestId}:statement`).catch((x) => setMsg((x as Error).message));
+  };
+  return (
+    <section className="mt-6" aria-label="Early payment for carriers" data-testid="earlypay">
+      <h2 className="text-section font-semibold">Early payment for carriers</h2>
+      <p className="mt-1 max-w-[820px] text-[12px] text-amber">{EARLYPAY_NOTE}</p>
+      <p className="mt-1 max-w-[820px] text-[12px] text-muted">
+        A carrier waiting on an approved invoice can be paid now by a lender, which the payment run then repays on the due date. With your consent the lender sees only that invoice, its audit result and your approval. Only a regulated lender may ever lend; here a simulated one answers at once. Accepting needs admin access, because it changes who the payment run pays.
+      </p>
+      {msg && (
+        <p className="mt-1 text-[12px] text-red" role="alert">
+          {msg}
+        </p>
+      )}
+      <table className="tnum mt-2 w-full max-w-[1000px]" aria-label="Early payment">
+        <thead className="text-left text-[11.5px] text-muted">
+          <tr className="border-b border-line">
+            <th className="py-1 font-normal">Invoice</th>
+            <th className="font-normal">Carrier</th>
+            <th className="text-right font-normal">Net due</th>
+            <th className="font-normal">Due</th>
+            <th className="font-normal">Early payment</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((p) => {
+            const r = requestFor(ep, p.invoiceId) ?? [...ep.values()].reverse().find((x) => x.invoiceId === p.invoiceId);
+            const block = earlyPayBlock(p, ep, now, k.workspace);
+            return (
+              <tr key={p.invoiceId} className="border-b border-line2 align-top" data-testid="earlypay-row">
+                <td className="py-1.5">{p.number}</td>
+                <td>{PARTY[p.partyId]?.name ?? p.partyId}</td>
+                <td className="text-right">{inr(p.netInr)}</td>
+                <td>{day(p.dueAt)}</td>
+                <td className="py-1.5">
+                  {r && <div>{STATUS[r.status]}{r.refusal ? `: ${r.refusal}` : ''}</div>}
+                  {r?.offer && r.status === 'offered' && (
+                    <div className="text-[12px]">
+                      The lender pays the carrier {inr(r.offer.advanceInr)} on {day(r.offer.payOn)} (fee {inr(r.offer.feeInr)} for {r.offer.days} days), and the payment run repays {inr(r.offer.netInr)} on {day(r.offer.repayOn)}. Stands until {day(r.offer.expiresAt)}.
+                      <div className="mt-1 flex gap-2">
+                        <Btn kind="solid" disabled={!admin} title={admin ? undefined : 'Accepting needs admin access'} onClick={() => decide(r, 'accepted')}>
+                          Accept for the carrier
+                        </Btn>
+                        <Btn onClick={() => decide(r, 'declined')}>Decline</Btn>
+                      </div>
+                    </div>
+                  )}
+                  {r?.offer && (r.status === 'accepted' || r.status === 'settled') && (
+                    <div className="text-[12px] text-muted">
+                      Carrier paid {inr(r.offer.advanceInr)} by the lender; the lender is repaid {inr(r.offer.netInr)} on {day(r.offer.repayOn)}.
+                      {r.statement ? ` Lender’s statement: repaid ${inr(r.statement.repaidInr)}, our fee ${inr(r.statement.ourFeeInr)} (internal).` : ''}
+                    </div>
+                  )}
+                  {r?.status === 'settled' && !r.statement && (
+                    <Btn kind="line" onClick={() => void statement(r)}>
+                      Record the lender’s statement
+                    </Btn>
+                  )}
+                  {!block && (
+                    <Btn kind="line" disabled={!k.canWrite || busy === p.invoiceId} onClick={() => void ask(p.invoiceId)}>
+                      {busy === p.invoiceId ? 'Asking…' : 'Ask the simulated lender'}
+                    </Btn>
+                  )}
+                  {block && !r && <span className="text-[12px] text-muted">{block}</span>}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {!rows.length && <p className="mt-1 text-muted">No approved carrier invoice to pay yet.</p>}
+    </section>
+  );
+}

@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { PARTY } from '@/kernel/ref';
 import { paymentVouchers, projectAcct, runByCarrier, type RunForExport } from '@/kernel/acctexport';
+import { lenderName, lenderPayees, projectEarlyPay } from '@/kernel/earlypay';
 import { confirmEvent, instructEvent, payoutFile, payoutKey, postEvent, projectPayouts, simBankReference, simPostReference, SIM_LEDGER } from '@/kernel/payout';
 import { Btn } from './bits';
 
@@ -19,7 +20,14 @@ export function PayoutSteps({ run, approvedIds }: { run: RunForExport; approvedI
   const acct = useMemo(() => projectAcct(k.events), [k.events]);
   const state = useMemo(() => projectPayouts(k.events, approvedIds).get(run.id), [k.events, approvedIds, run.id]);
   const invoiceOf = (id: string) => k.invoices.find((i) => i.id === id);
-  const name = (id: string) => PARTY[id]?.name;
+  const name = (id: string) => (id.startsWith('lender:') ? lenderName(id.slice(7)) : PARTY[id]?.name);
+  // an invoice whose early payment was accepted (#515, sandbox only) is paid to the lender, not the carrier
+  const lenders = useMemo(() => lenderPayees(projectEarlyPay(k.events, Date.now())), [k.events]);
+  const payeeOf = (id: string) => {
+    const inv = invoiceOf(id);
+    const l = lenders.get(id);
+    return inv && l ? { partyId: `lender:${l.lenderId}`, number: inv.number } : inv;
+  };
   const vouchers = paymentVouchers(run, invoiceOf, acct.settings, name);
   const step = async (f: () => Rec, key: 'posted' | 'instructed' | 'confirmed', done: string) => {
     try {
@@ -30,7 +38,7 @@ export function PayoutSteps({ run, approvedIds }: { run: RunForExport; approvedI
     }
   };
   const instruct = async () => {
-    const file = payoutFile({ run, lines: runByCarrier(run, invoiceOf), settings: acct.settings, payerName: acct.settings.company || 'Our company', carrierName: name, simulated, createdAt: Date.now() });
+    const file = payoutFile({ run, lines: runByCarrier(run, payeeOf), settings: acct.settings, payerName: acct.settings.company || 'Our company', carrierName: name, simulated, createdAt: Date.now() });
     try {
       const ev = instructEvent(run, file, state, admin);
       const a = document.createElement('a');
