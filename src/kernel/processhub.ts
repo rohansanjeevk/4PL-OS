@@ -23,6 +23,24 @@ export interface ProcessCard {
   attention: boolean;
 }
 
+/** Master data governance (#727). Health is filled in by the caller from
+ *  `projectMasterGovernance` + `qualityScores` (kernel/masterdata.ts). */
+export function masterDataCard(health: string, attention: boolean): ProcessCard {
+  return {
+    id: 'master-data-governance',
+    issue: 727,
+    title: 'Master data governance',
+    framework: 'Data governance with a named owner per domain and four-eyes approval: the person who proposes a change cannot approve it, because every planning module trusts this data.',
+    what: 'Places, parties, items, rates and contracts each have an owner, validation rules and a quality score. Duplicates are detected and merged through an approval, under one canonical id, without rewriting history.',
+    stages: ['Own', 'Validate', 'Detect duplicates', 'Propose', 'Approve', 'Merge under the canonical id'],
+    route: 'network',
+    click: ['Master data', 'Governance'],
+    academyTrack: 'admin',
+    health,
+    attention,
+  };
+}
+
 /** Cost-to-serve by TDABC (#721). Health is filled in by the caller from `projectTdabc`
  *  (kernel/costserve.ts): whether an admin has set the activity times and rates yet. */
 export function costServeCard(health: string, attention: boolean): ProcessCard {

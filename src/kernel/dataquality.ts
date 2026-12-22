@@ -18,6 +18,7 @@
 //               its figures rest mostly on poor data
 import type { KernelEvent, ShipmentState } from './types';
 import { wilson } from './metrics';
+import { canonicalRef } from './ref';
 
 const H = 36e5;
 const D = 864e5;
@@ -76,7 +77,7 @@ export function dataQuality(ships: Iterable<ShipmentState>, now: number): { carr
     }
     const client = s.plan.clientId;
     for (const leg of s.legs) {
-      const carrier = leg.partyId;
+      const carrier = canonicalRef('party', leg.partyId); // a merged duplicate counts under the canonical carrier (#727)
       const ms = leg.milestones;
       const lastReported = ms.reduce((i, m, j) => (m.act != null ? j : i), -1);
       ms.forEach((m, j) => {
@@ -144,7 +145,10 @@ export function dataQuality(ships: Iterable<ShipmentState>, now: number): { carr
 /** For a set of shipments: the share whose main carrier scores under 80, and whether that is enough to warn. */
 export function trust(ships: ShipmentState[], carriers: Score[]): { poorShare: number; warn: boolean; poor: string[] } {
   const score = new Map(carriers.map((c) => [c.key, c.score]));
-  const main = (s: ShipmentState) => [...s.legs].sort((a, b) => (b.milestones[b.milestones.length - 1]?.plannedAt ?? 0) - (b.milestones[0]?.plannedAt ?? 0) - ((a.milestones[a.milestones.length - 1]?.plannedAt ?? 0) - (a.milestones[0]?.plannedAt ?? 0)))[0]?.partyId;
+  const main = (s: ShipmentState) => {
+    const leg = [...s.legs].sort((a, b) => (b.milestones[b.milestones.length - 1]?.plannedAt ?? 0) - (b.milestones[0]?.plannedAt ?? 0) - ((a.milestones[a.milestones.length - 1]?.plannedAt ?? 0) - (a.milestones[0]?.plannedAt ?? 0)))[0];
+    return leg ? canonicalRef('party', leg.partyId) : undefined;
+  };
   const poor = new Set<string>();
   let n = 0;
   for (const s of ships) {

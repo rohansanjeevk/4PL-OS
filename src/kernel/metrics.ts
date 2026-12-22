@@ -6,7 +6,7 @@
 import type { ExceptionState, Mode, ShipmentState } from './types';
 import { conv, type InvoiceState, type LegContract } from './audit';
 import type { LoadState, OrderState } from './orders';
-import { CLIENT, LOC, MODE_LABEL, PARTY } from './ref';
+import { CLIENT, LOC, MODE_LABEL, PARTY, canonicalRef } from './ref';
 import { CHECK_DEFINITION } from './decisioncheck';
 import { WEATHER_KINDS, WEATHER_KIND_LABEL, WEATHER_LEVELS, WEATHER_PORT_H, WEATHER_ROAD_SHARE } from './weather';
 import { MODE_SLA } from './sla';
@@ -114,7 +114,7 @@ export function buildRows(
       tkm: co2.tkm,
       exceptions: exc.get(s.id) ?? 0,
       mode,
-      carrier: main?.partyId ?? '',
+      carrier: main ? canonicalRef('party', main.partyId) : '', // merged duplicates group under the canonical carrier (#727)
       deliveredAt: s.actualDelivery,
     });
   }
@@ -384,7 +384,7 @@ export function predictionRows(items: { s: ShipmentState; missH: number }[]): Ro
     tkm: 0,
     exceptions: 0,
     mode: primaryMode(s),
-    carrier: s.legs[0]?.partyId ?? '',
+    carrier: s.legs[0] ? canonicalRef('party', s.legs[0].partyId) : '',
     deliveredAt: s.actualDelivery ?? 0,
     etaMissH: missH,
   }));
@@ -424,7 +424,7 @@ export function legDelayRows(items: { s: ShipmentState; addedH: number }[]): Row
     tkm: 0,
     exceptions: 0,
     mode: primaryMode(s),
-    carrier: s.legs[0]?.partyId ?? '',
+    carrier: s.legs[0] ? canonicalRef('party', s.legs[0].partyId) : '',
     deliveredAt: s.actualDelivery ?? 0,
     legAddedH: addedH,
   }));
@@ -860,7 +860,8 @@ export function tenderHistory(ships: Iterable<ShipmentState>, now: number): { ke
       if (index < 0) continue;
       g.counts[index]++; g.n++;
       if (Number.isFinite(s.plan.weightKg) && s.plan.weightKg > 0) { g.totalWeight += s.plan.weightKg; g.weightCount++; }
-      if (l.partyId && !g.carriers.includes(l.partyId)) g.carriers.push(l.partyId);
+      const cp = l.partyId ? canonicalRef('party', l.partyId) : '';
+      if (cp && !g.carriers.includes(cp)) g.carriers.push(cp);
       groups.set(key, g);
     }
   }
