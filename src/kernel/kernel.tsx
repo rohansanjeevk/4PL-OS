@@ -14,7 +14,7 @@ import { evtId, hash, H, D } from './ids';
 import { CLIENT_SENSOR_LIMITS, SAMPLE_LIMITS, cleanLimits, readingsId, sampleReadings, type SensorLimits } from './sensors';
 import { CLIENT, CLIENTS, LOC, PARTIES, PARTY } from './ref';
 import { aiBlock, projectAiSettings } from './aipolicy';
-import { setAiBlock } from './ai';
+import { AiError, setAiBlock, suggestDamage as claudeDamage } from './ai';
 import { toEvents, type Candidate, type StagingItem } from './intake';
 import type { MilestoneCode } from './types';
 import { buildEquipment, oneClient, nextToTender, projectOrders, scorecards, simResponse, tenderEvent, type Equipment, type LoadState, type Order, type OrderState, type Ranked, type Scorecard, type TenderState } from './orders';
@@ -31,7 +31,7 @@ import { makeSeal } from './chain';
 import { docHits, projectDocs, type Doc, type Mismatch } from './docs';
 import { hsReviewProblem, type HsReviewReason } from './docEvidence';
 import { cartonHits, projectCounts } from './cartons';
-import { damageError, damageHits, projectDamage } from './damage';
+import { DAMAGE_PROMPT_VERSION, damageError, damageHits, projectDamage, ruleSuggestion, suggestionText, type DamageSuggestion } from './damage';
 import { projectNotices, type NoticeRecord } from './client';
 import { applySla, type SlaChange, shipSla } from './sla';
 import { gatesFrom, passThroughLines, termsErrors, type DieselEntry, type DieselPrice, type Gate } from './surcharges';
@@ -262,6 +262,9 @@ export interface KernelApi {
   recordReturn: (shipmentId: string, legSeq: number, at: number) => Promise<void>;
   /** a person's decision on whether a driver photo shows damage (#187); the latest one counts */
   decideDamage: (shipmentId: string, captureId: string, damaged: boolean, note?: string) => Promise<void>;
+  /** Claude's suggestion on a driver photo (#187): written as DAMAGE_SUGGESTED, never a decision; with no Claude, the
+   *  rule fallback suggests nothing and writes nothing. */
+  suggestDamage: (shipmentId: string, captureId: string) => Promise<{ suggestion: DamageSuggestion | null; text: string }>;
   /** when the line released a container for collection (#567), from the delivery order or the terminal; the latest wins */
   recordRelease: (shipmentId: string, legSeq: number, at: number, ref?: string) => Promise<void>;
   /** cargo sensor limits (#197): a client's (stored under `_sensor`, admins) or one shipment's (on the shipment); null clears */
@@ -381,6 +384,7 @@ const ACTION_KEYS = [
   'draftGainshareInvoice', 'sealHistories', 'saveView', 'setLateness', 'record', 'rfqWrite', 'awardRfq',
   'boardPin', 'boardUnpin', 'boardOrder', 'boardShare', 'setTarget', 'keepForecast', 'tickStep', 'setSla',
   'approveNotice', 'skipNotice', 'attachDoc', 'decideMismatch', 'reviewDocHs', 'startLesson', 'decideDamage',
+  'suggestDamage',
   'setPracticeKind',
 ] as const;
 export type KernelActions = Pick<KernelApi, (typeof ACTION_KEYS)[number]>;
@@ -1434,6 +1438,26 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const t = Date.now();
     await writeEvent({ id: evtId('manual', shipmentId, 'DAMAGE', captureId, t), aggregateId: shipmentId, shipmentId, type: 'DAMAGE_DECIDED', captureId, legSeq: cap.legSeq, damaged, ...(text ? { note: text } : {}), occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
   };
+  const suggestDamage = async (shipmentId: string, captureId: string) => {
+    const s = shipments.get(shipmentId);
+    if (!s) throw new Error('No such shipment.');
+    const err = damageError(s, captureId, undefined);
+    if (err) throw new Error(err);
+    const cap = s.events.find((e) => e.type === 'POD_CAPTURED' && e.captureId === captureId) as Extract<KernelEvent, { type: 'POD_CAPTURED' }>;
+    if (!backend?.pod) return ruleSuggestion("the photo is in the team's private storage, which this view cannot open");
+    let g: DamageSuggestion;
+    try {
+      const r = await fetch(await backend.pod.fileUrl(cap.photo.path));
+      if (!r.ok) throw new Error(`the photo could not be opened (${r.status})`);
+      g = await claudeDamage(await r.blob());
+    } catch (e) {
+      return ruleSuggestion(e instanceof AiError || e instanceof Error ? e.message : String(e));
+    }
+    const t = Date.now();
+    // one suggestion per photo and prompt: asking again for the same photo writes nothing new
+    await writeEvent({ id: evtId('manual', shipmentId, 'DAMAGE_SUGGESTED', captureId, cap.photo.sha256, DAMAGE_PROMPT_VERSION), aggregateId: shipmentId, shipmentId, type: 'DAMAGE_SUGGESTED', captureId, legSeq: cap.legSeq, damaged: g.damaged, confidence: g.confidence, reason: g.reason, by: 'claude', promptVersion: DAMAGE_PROMPT_VERSION, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+    return { suggestion: g, text: suggestionText(g) };
+  };
   const recordReturn = (shipmentId: string, legSeq: number, at: number) => {
     const t = Date.now();
     return writeEvent({ id: evtId('manual', shipmentId, 'RETURNED', legSeq), aggregateId: shipmentId, shipmentId, type: 'CONTAINER_RETURNED', legSeq, at, occurredAt: at, recordedAt: t, source: 'manual', actor: me });
@@ -2333,6 +2357,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     recordEmptyRelease,
     recordReturn,
     decideDamage,
+    suggestDamage,
     recordRelease,
     setSensorLimits,
     simSensors,
