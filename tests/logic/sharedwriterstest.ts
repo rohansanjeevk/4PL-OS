@@ -19,7 +19,8 @@
 // - part 5: a batch over 256 KB is refused by the store; the kernel's put now splits it into parts that fit (`fitDoc`).
 // - part 6: compaction from one browser's snapshot deleted a document holding other shipments' events whole, replaced
 //   an archive document rather than adding to it, and left an event written meanwhile in the log without its shipment.
-//   `compactionSteps` rewrites mixed documents, merges into the archive, and folds such events in at the next run.
+//   `compactionPlan` leaves a mixed document until all its shipments go, merges into the archive (never one holding
+//   the other workspace's events), and folds such events in at the next run.
 //   Still open (see compaction.ts): two admins compacting one shipment at the same moment from different snapshots.
 import { ok, done } from './_ok';
 import { connect, WriteQueue, type Backend, type RawDoc } from '../../src/kernel/store';
@@ -28,7 +29,7 @@ import { stampWorkspace, workspacePath, inWorkspace, LIVE_DOC, type Workspace } 
 import { postingDocs, toEvents, type Candidate, type StagingItem } from '../../src/kernel/intake';
 import { makePlan, creationEvent, script } from '../../src/kernel/sim';
 import { hash } from '../../src/kernel/ids';
-import { compactionSteps, fitDoc, DOC_CAP } from '../../src/kernel/compaction';
+import { compactionPlan, fitDoc, removable, DOC_CAP } from '../../src/kernel/compaction';
 import type { KernelEvent } from '../../src/kernel/types';
 
 const LIMIT = 256 * 1024;
@@ -307,20 +308,18 @@ for (const order of ['A lands first', 'B lands first'] as const) {
 // What the kernel's compact does, over one browser's snapshot (`snap`, taken before the other browser writes).
 async function compact(b: Browser, snap: { seen: RawDoc[]; archive: RawDoc[] }, open = new Set<string>(), ws: Workspace = 'sandbox') {
   const shipments = project(flatten(snap.seen).filter((e) => inWorkspace(e, ws)), now);
-  const steps = compactionSteps({ shipments, docs: snap.seen, archiveDocs: snap.archive, open, ws, now, afterMs: 3 * D });
+  const plan = compactionPlan({ shipments, docs: snap.seen, archiveDocs: snap.archive, open, ws, now, afterMs: 3 * D });
+  const written = new Set<string>();
   let n = 0;
-  for (let r = steps.next(); !r.done; ) {
-    const step = r.value;
+  for (const step of plan.steps) {
     try {
       await b.put(step.archive.path, step.archive.data, ws);
     } catch {
-      r = steps.next(false);
       continue;
     }
-    for (const w of step.rewrite) await b.queue.put(w.path, w.data);
-    for (const p of step.remove) await b.queue.remove(p);
+    written.add(step.shipmentId);
     n++;
-    r = steps.next(true);
+    for (const p of removable(plan, step, written)) await b.queue.remove(p).catch(() => {});
   }
   await settle();
   return n;
@@ -365,8 +364,18 @@ const keep = new Set([ships[1].id, ships[2].id]); // two with an open exception,
   await settle();
   const n = await compact(b, snapOf(b), keep);
   const got = reachable(b);
-  ok('now: the chunk is rewritten without the archived shipments, nothing lost or doubled', n === ships.length - keep.size && got.length === everything.length && dupes(got) === 0, `${n} archived, ${got.length} of ${everything.length}`);
-  ok('now: the kept shipments are still in the live views, the rest in the archive', [...keep].every((id) => view(b).has(id)) && view(b).size === keep.size && archivedView(b).size === ships.length - keep.size);
+  ok('now: a chunk holding a shipment that stays in the log is left whole, so nothing in it is archived or lost', n === 0 && got.length === everything.length && dupes(got) === 0 && view(b).size === ships.length && store2.docs.size === 1);
+  const n2 = await compact(b, snapOf(b));
+  const got2 = reachable(b);
+  ok('now: once every shipment in the chunk may go, all are archived and the chunk removed, nothing lost or doubled', n2 === ships.length && got2.length === everything.length && dupes(got2) === 0 && view(b).size === 0 && archivedView(b).size === ships.length && ![...store2.docs.keys()].some((k) => k.startsWith('events/')));
+  // a chunk with shipments that stay and separate documents for the others: the others are archived, the chunk stays
+  const store3 = new FakeStore();
+  const c = await browser(store3, 'A');
+  await seedChunk(c, ships.slice(0, 3));
+  await Promise.all(ships.slice(3).map((s) => c.put(`events/bat_${hash(s.id + ':seed')}`, { kind: 'batch', source: 'sim', label: 's', events: [s.created, ...s.later] })));
+  await settle();
+  const n3 = await compact(c, snapOf(c), keep);
+  ok('now: shipments in their own documents are archived while the shared chunk waits', n3 === 3 && reachable(c).length === everything.length && view(c).size === 3 && archivedView(c).size === 3);
 }
 
 // 6b. A compacts from its snapshot while B writes a new event for one of those shipments
@@ -397,7 +406,7 @@ const keep = new Set([ships[1].id, ships[2].id]); // two with an open exception,
   }
 }
 
-// 6c. an archive document both workspaces share is added to, not replaced
+// 6c. the two workspaces never share an archive document
 {
   const store = new FakeStore();
   const a = await browser(store, 'A');
@@ -406,8 +415,8 @@ const keep = new Set([ships[1].id, ships[2].id]); // two with an open exception,
   await a.put(`events/bat_${hash(s.id + ':seed')}`, { kind: 'batch', source: 'sim', label: 's', events: [s.created, ...s.later] });
   await settle();
   await compact(a, snapOf(a));
-  const doc = store.docs.get(`archive/${s.id}`) as { events: KernelEvent[] };
-  ok("compacting in the sandbox keeps the live workspace's events in the shared archive document", doc.events.filter((e) => e.ws === 'live').length === 1 && doc.events.filter((e) => !e.ws).length === 1 + s.later.length && archivedView(a, 'live').size === 1);
+  const before = JSON.stringify(store.docs.get(`archive/${s.id}`));
+  ok("an archive document holding the other workspace's events is left alone, and the shipment stays in the log", JSON.stringify(store.docs.get(`archive/${s.id}`)) === before && view(a).has(s.id) && archivedView(a, 'live').size === 1 && archivedView(a).size === 0);
 }
 
 done();

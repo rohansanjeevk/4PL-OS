@@ -15,7 +15,7 @@ import { CLIENT_SENSOR_LIMITS, SAMPLE_LIMITS, cleanLimits, readingsId, sampleRea
 import { CLIENT, CLIENTS, LOC, PARTIES, PARTY } from './ref';
 import { aiBlock, projectAiSettings } from './aipolicy';
 import { AiError, setAiBlock, suggestDamage as claudeDamage } from './ai';
-import { compactionSteps, fitDoc } from './compaction';
+import { compactionPlan, fitDoc, removable } from './compaction';
 import { postingDocs, toEvents, type Candidate, type StagingItem } from './intake';
 import type { MilestoneCode } from './types';
 import { buildEquipment, oneClient, nextToTender, projectOrders, scorecards, simResponse, tenderEvent, type Equipment, type LoadState, type Order, type OrderState, type Ranked, type Scorecard, type TenderState } from './orders';
@@ -1661,21 +1661,20 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (!queue.current || !isAdmin) return 0;
     const q = queue.current;
     const open = new Set(exceptions.filter((x) => x.state === 'open' || x.state === 'acknowledged').map((x) => x.shipmentId));
-    const steps = compactionSteps({ shipments, docs, archiveDocs, open, ws: wsRef.current, now: Date.now(), afterMs: 3 * D });
+    const plan = compactionPlan({ shipments, docs, archiveDocs, open, ws: wsRef.current, now: Date.now(), afterMs: 3 * D });
+    const written = new Set<string>();
     let n = 0;
-    for (let r = steps.next(); !r.done; ) {
-      const step = r.value;
+    for (const step of plan.steps) {
       try {
         await put(step.archive.path, step.archive.data);
       } catch {
-        r = steps.next(false); // its events stay where they are; one shipment the store refuses must not stop the rest
-        continue;
+        continue; // its events stay where they are; one shipment the store refuses must not stop the rest
       }
-      for (const w of step.rewrite) await q.put(w.path, w.data);
-      for (const p of step.remove) await q.remove(p);
-      if (step.live) await q.remove(`telemetry/${step.shipmentId}`);
+      written.add(step.shipmentId);
       n++;
-      r = steps.next(true);
+      // a document goes once every shipment in it is archived; one the store will not remove stays, nothing is lost
+      for (const p of removable(plan, step, written)) await q.remove(p).catch(() => {});
+      if (step.live) await q.remove(`telemetry/${step.shipmentId}`).catch(() => {});
     }
     return n;
   }, [shipments, docs, archiveDocs, exceptions, put, isAdmin]);
