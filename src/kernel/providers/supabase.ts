@@ -117,6 +117,21 @@ export async function createTrackingLink(sb: SupabaseClient, teamId: string, shi
   if (typeof data !== 'string' || !data) throw new Error('No link came back.');
   return data;
 }
+/** The portal assistant (#417): a question answered on the server from the client's own copy, or passed to the account
+ *  manager. Sent with the client user's own sign-in; the server builds the facts. */
+export async function portalAskRequest(sb: SupabaseClient, teamId: string, clientId: string, question: string, op: 'ask' | 'note' = 'ask', url = '/api/portal-ask'): Promise<Record<string, unknown>> {
+  const token = (await sb.auth.getSession()).data.session?.access_token;
+  if (!token) throw new Error('Your sign-in has expired. Sign in again.');
+  let r: Response;
+  try {
+    r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ op, teamId, clientId, question }) });
+  } catch {
+    throw new Error('The assistant could not be reached. Check your connection.');
+  }
+  const body = (await r.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!r.ok) throw new Error(typeof body.message === 'string' ? body.message : r.status === 404 ? 'The assistant is not set up on this server yet.' : `The assistant answered ${r.status}.`);
+  return body;
+}
 /** A client portal user's item custody download (#427), through the custody function with their own sign-in: the
  *  lines that have a record when `line` is left out, otherwise the client-safe record and its digest. */
 export async function portalCustody(sb: SupabaseClient, teamId: string, shipmentId: string, line?: number): Promise<{ lines?: { line: number; sku: string; po?: string }[]; record?: Record<string, unknown>; digest?: string }> {

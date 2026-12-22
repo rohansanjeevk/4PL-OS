@@ -4,6 +4,9 @@ import { contentSecurityPolicy, headersFile, supabaseOrigin } from '../../script
 import { findSecrets } from '../../scripts/check-build-secrets.mjs';
 import { usesDynamicImport } from '../../src/kernel/sandbox';
 import { redact } from '../../server/ai/handler';
+import { privateAddress, publicHost } from '../../server/hooks/hooks';
+import { sameSecret } from '../../server/worker/edge';
+import { csvCell } from '../../src/kernel/feed';
 
 const SB = 'https://abcdefgh.supabase.co';
 const csp = contentSecurityPolicy(SB);
@@ -39,5 +42,24 @@ ok('the sandbox accepts ordinary code', !usesDynamicImport('function score(x){ c
 
 ok('the Claude proxy redacts keys in error messages', !redact('bad key sk-ant-api03-' + 'x'.repeat(30) + ' and ' + jwt('service_role')).includes('sk-ant') && !redact(jwt('anon')).includes('eyJ'));
 ok('the Claude proxy keeps ordinary messages', redact('prompt is too long: 250000 tokens') === 'prompt is too long: 250000 tokens');
+
+// webhooks never reach an inside address, even through a public name that points inside
+for (const ip of ['127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1', '224.0.0.1'])
+  ok(`${ip} counts as inside`, privateAddress(ip));
+for (const ip of ['8.8.8.8', '13.107.42.14', '2606:4700::1111']) ok(`${ip} counts as public`, !privateAddress(ip));
+const fake = (ips: Record<string, string[]>) => async (_h: string, t: 'A' | 'AAAA') => ips[t] ?? [];
+const hosts = await Promise.all([
+  publicHost('https://erp.example.com/h', fake({ A: ['93.184.216.34'] })),
+  publicHost('https://evil.example.com/h', fake({ A: ['93.184.216.34'], AAAA: ['::1'] })),
+  publicHost('https://meta.example.com/h', fake({ A: ['169.254.169.254'] })),
+  publicHost('https://none.example.com/h', fake({})),
+]);
+ok('a host with public addresses is allowed', hosts[0]);
+ok('a host with any inside address is refused', !hosts[1] && !hosts[2]);
+ok('a host that does not resolve is refused', !hosts[3]);
+
+ok('the worker secret matches only itself', sameSecret('s3cret-value', 's3cret-value') && !sameSecret('s3cret-value', 's3cret-valuX') && !sameSecret('s3cret', 's3cret-value') && !sameSecret('', 'x'));
+ok('a CSV cell never runs as a formula', csvCell('=HYPERLINK("http://x")') === `"'=HYPERLINK(""http://x"")"` && csvCell('+91 22') === "'+91 22");
+ok('a CSV cell keeps commas inside quotes', csvCell('Acme, Pvt Ltd') === '"Acme, Pvt Ltd"');
 
 done();

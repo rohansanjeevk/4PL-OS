@@ -1,0 +1,279 @@
+// What every flat map shares (#705): the basemap at three scales (Natural Earth 1:110m bundled, 1:50m and 1:10m
+// fetched from the app's folder as the view needs them), the main roads of the markets in view from the bundled
+// road networks, and place labels as page elements that never overlap. The style has no glyphs, no sprite and no
+// text layers, and nothing is fetched from outside the app's folder. Used by the lanes map, the place finder's map
+// and the trip map; imported only by those lazily loaded screens.
+import { useEffect, useRef, useState } from 'react';
+import * as maplibregl from 'maplibre-gl';
+import type { GeoJSONSource, LayerSpecification, SourceSpecification, StyleSpecification } from 'maplibre-gl';
+import { BASEMAP } from '@/assets/basemap';
+import { FETCH_10M_AT, loadBasemap, loadNePlaces, scaleAt, scaleRanges, type BasemapScale } from '@/kernel/basemapdata';
+import { AIRPORT_MIN_ZOOM, PORT_MIN_ZOOM, ROAD_CLASS_MIN_ZOOM, ROAD_COLOURS, cityCandidates, layoutLabels, regionsInView, roadLinesGeoJSON, type LabelCandidate } from '@/kernel/maplabels';
+import { loadRoads } from '@/kernel/roads';
+import { loadGazetteer } from '@/kernel/places';
+
+// MapLibre would look for its worker beside its own file, which bundling moves; point it at the copy the build
+// emits into the folder (both Parcel and Vite turn this into a relative file of their own).
+maplibregl.setWorkerUrl(new URL('../../node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).href);
+
+/** A theme colour from the page's CSS variables, resolved to rgb() for the map. */
+export function cssColour(name: string, fallback: string): string {
+  if (typeof document === 'undefined') return fallback;
+  const probe = document.createElement('span');
+  probe.style.color = `var(${name})`;
+  probe.style.display = 'none';
+  document.body.appendChild(probe);
+  const c = getComputedStyle(probe).color;
+  probe.remove();
+  return c || fallback;
+}
+
+const EMPTY = { type: 'FeatureCollection' as const, features: [] };
+const SCALES: BasemapScale[] = ['110m', '50m', '10m'];
+/** The maximum zoom of every map: the 1:10m coastline and the road links hold up to about here. */
+export const MAP_MAX_ZOOM = 10;
+
+/** The basemap and road layers, then the map's own sources and layers on top. */
+export function baseStyle(own: { sources?: Record<string, SourceSpecification>; layers?: LayerSpecification[]; under?: LayerSpecification[] } = {}): StyleSpecification {
+  const line = cssColour('--line', '#dedbd3');
+  const land = cssColour('--line2', '#ebe8e1');
+  const muted = cssColour('--muted', '#60646b');
+  const sources: Record<string, SourceSpecification> = {
+    'land-110m': { type: 'geojson', data: BASEMAP.land as never, attribution: 'Natural Earth (public domain) · roads © OpenStreetMap contributors (ODbL)' },
+    'borders-110m': { type: 'geojson', data: BASEMAP.borders as never },
+    'land-50m': { type: 'geojson', data: EMPTY },
+    'borders-50m': { type: 'geojson', data: EMPTY },
+    'land-10m': { type: 'geojson', data: EMPTY, tolerance: 0.25 },
+    'borders-10m': { type: 'geojson', data: EMPTY },
+    'states-10m': { type: 'geojson', data: EMPTY },
+    roads: { type: 'geojson', data: EMPTY, tolerance: 0.3 },
+    route: { type: 'geojson', data: EMPTY },
+    ...own.sources,
+  };
+  const ranges = scaleRanges({ m50: false, m10: false });
+  const layers: LayerSpecification[] = [{ id: 'sea', type: 'background', paint: { 'background-color': cssColour('--bg', '#f2f1ec') } }];
+  for (const s of SCALES) {
+    const [minzoom, maxzoom] = ranges[s];
+    layers.push(
+      { id: `land-${s}`, type: 'fill', source: `land-${s}`, minzoom, maxzoom, paint: { 'fill-color': land } },
+      { id: `coast-${s}`, type: 'line', source: `land-${s}`, minzoom, maxzoom, paint: { 'line-color': line, 'line-width': s === '10m' ? 1 : 0.8 } },
+      { id: `borders-${s}`, type: 'line', source: `borders-${s}`, minzoom, maxzoom, paint: { 'line-color': muted, 'line-opacity': 0.35, 'line-width': 0.7, 'line-dasharray': [3, 2] } },
+    );
+  }
+  layers.push({ id: 'states-10m', type: 'line', source: 'states-10m', minzoom: 24, maxzoom: 24, paint: { 'line-color': muted, 'line-opacity': 0.25, 'line-width': 0.6, 'line-dasharray': [1, 2] } });
+  layers.push(...(own.under ?? []));
+  // secondary first, so the bigger roads draw over the smaller
+  for (let c = ROAD_COLOURS.length - 1; c >= 0; c--)
+    layers.push({
+      id: `roads-${c}`,
+      type: 'line',
+      source: 'roads',
+      minzoom: ROAD_CLASS_MIN_ZOOM[c],
+      filter: ['==', ['get', 'cls'], c],
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: { 'line-color': ROAD_COLOURS[c], 'line-width': ['interpolate', ['linear'], ['zoom'], 5, [1.4, 1.1, 0.7, 0.5][c], 10, [3, 2.4, 1.6, 1.1][c]], 'line-opacity': 0.85 },
+    });
+  // a route along the roads, solid; a leg that could not be routed, dashed (it is an estimate)
+  layers.push(
+    { id: 'route-est', type: 'line', source: 'route', filter: ['!=', ['get', 'routed'], 1], layout: { 'line-cap': 'round' }, paint: { 'line-color': '#257de0', 'line-width': 2.5, 'line-opacity': 0.6, 'line-dasharray': [2, 1.5] } },
+    { id: 'route', type: 'line', source: 'route', filter: ['==', ['get', 'routed'], 1], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#257de0', 'line-width': 3.5, 'line-opacity': 0.95 } },
+  );
+  layers.push(...(own.layers ?? []));
+  return { version: 8, sources, layers };
+}
+
+export interface RoadsStatus {
+  /** below the roads zoom, or no region in view */
+  state: 'off' | 'loading' | 'drawn' | 'none';
+  /** regions in view whose network is drawn */
+  drawn: string[];
+  /** regions in view with no network built yet */
+  missing: string[];
+}
+
+/**
+ * The shared map behaviour for a MapLibre map made with baseStyle(): detailed basemaps by zoom, roads for the
+ * regions in view, and labels for the given sites plus Natural Earth cities (and close up, seaports and airports from
+ * the place list). Returns what is drawn, for the screen's notes and the tests.
+ */
+export function useMapExtras(map: maplibregl.Map | null, styled: boolean, sites: LabelCandidate[], opts: { roads?: boolean; places?: boolean } = {}) {
+  const [scale, setScale] = useState<BasemapScale>('110m');
+  const [roads, setRoads] = useState<RoadsStatus>({ state: 'off', drawn: [], missing: [] });
+  const [labelCount, setLabelCount] = useState(0);
+  const [zoom, setZoom] = useState(0);
+  const sitesRef = useRef(sites);
+  sitesRef.current = sites;
+  const redraw = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    if (!map || !styled) return;
+    let live = true;
+    const have = { m50: false, m10: false };
+    const applyRanges = () => {
+      const r = scaleRanges(have);
+      for (const s of SCALES) for (const id of [`land-${s}`, `coast-${s}`, `borders-${s}`]) if (map.getLayer(id)) map.setLayerZoomRange(id, r[s][0], r[s][1]);
+      if (map.getLayer('states-10m')) map.setLayerZoomRange('states-10m', have.m10 ? Math.max(r['10m'][0], 4.5) : 24, 24);
+      setScale(scaleAt(map.getZoom(), have));
+    };
+    const fill = (s: '50m' | '10m') =>
+      loadBasemap(s)
+        .then((f) => {
+          if (!live) return;
+          (map.getSource(`land-${s}`) as GeoJSONSource | undefined)?.setData(f.layers.land as never);
+          (map.getSource(`borders-${s}`) as GeoJSONSource | undefined)?.setData(f.layers.borders as never);
+          if (s === '10m' && f.layers.states) (map.getSource('states-10m') as GeoJSONSource | undefined)?.setData(f.layers.states as never);
+          have[s === '50m' ? 'm50' : 'm10'] = true;
+          applyRanges();
+        })
+        .catch(() => {
+          /* the coarser outline stays: the map still draws */
+        });
+    void fill('50m');
+    let asked10 = false;
+
+    // --- roads for the regions in view
+    const roadData = new Map<string, ReturnType<typeof roadLinesGeoJSON> | null>();
+    let roadKey = '';
+    const updateRoads = async () => {
+      if (opts.roads === false) return;
+      const b = map.getBounds();
+      const regions = regionsInView([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], map.getZoom());
+      const key = regions.map((r) => r.id).join(',');
+      if (key === roadKey) return;
+      roadKey = key;
+      if (!regions.length) {
+        setRoads({ state: 'off', drawn: [], missing: [] });
+        (map.getSource('roads') as GeoJSONSource | undefined)?.setData(EMPTY);
+        return;
+      }
+      setRoads((r) => ({ ...r, state: 'loading' }));
+      for (const r of regions)
+        if (!roadData.has(r.id)) {
+          const g = await loadRoads(r.id);
+          roadData.set(r.id, g ? roadLinesGeoJSON(g) : null);
+        }
+      if (!live || key !== roadKey) return;
+      const drawn = regions.filter((r) => roadData.get(r.id));
+      const features = drawn.flatMap((r) => roadData.get(r.id)!.features);
+      (map.getSource('roads') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features } as never);
+      setRoads({ state: drawn.length ? 'drawn' : 'none', drawn: drawn.map((r) => r.name), missing: regions.filter((r) => !roadData.get(r.id)).map((r) => r.name) });
+    };
+
+    // --- labels
+    const overlay = document.createElement('div');
+    overlay.setAttribute('data-testid', 'map-labels');
+    overlay.setAttribute('aria-hidden', 'true');
+    Object.assign(overlay.style, { position: 'absolute', inset: '0', pointerEvents: 'none', overflow: 'hidden', zIndex: '1' });
+    map.getContainer().appendChild(overlay);
+    let cities: LabelCandidate[] = [];
+    let ports: LabelCandidate[] = [];
+    let askedPorts = false;
+    if (opts.places !== false)
+      loadNePlaces()
+        .then((p) => {
+          cities = cityCandidates(p);
+          schedule();
+        })
+        .catch(() => {});
+    const els = new Map<string, HTMLDivElement>();
+    const draw = () => {
+      frame = 0;
+      if (!live) return;
+      const z = map.getZoom();
+      const c = map.getContainer();
+      const placed = layoutLabels([...sitesRef.current, ...cities, ...ports], z, (lon, lat) => map.project([lon, lat]), c.clientWidth, c.clientHeight);
+      const keep = new Set<string>();
+      for (const l of placed) {
+        keep.add(l.id);
+        let el = els.get(l.id);
+        if (!el) {
+          el = document.createElement('div');
+          el.setAttribute('data-kind', l.kind);
+          el.textContent = l.text;
+          const big = l.kind === 'site' || l.kind === 'capital';
+          Object.assign(el.style, {
+            position: 'absolute',
+            left: '0',
+            top: '0',
+            whiteSpace: 'nowrap',
+            font: `${l.kind === 'site' ? 600 : big ? 500 : 400} ${l.kind === 'port' || l.kind === 'airport' ? '10.5px' : '11px'} system-ui, sans-serif`,
+            fontStyle: l.kind === 'port' || l.kind === 'airport' ? 'italic' : 'normal',
+            color: l.kind === 'port' || l.kind === 'airport' ? 'var(--muted)' : 'var(--ink)',
+            textShadow: '0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 2px var(--bg)',
+            lineHeight: '16px',
+          });
+          if (l.kind !== 'site') {
+            const dot = document.createElement('i');
+            Object.assign(dot.style, { position: 'absolute', left: '-7px', top: '6px', width: '4px', height: '4px', borderRadius: '50%', background: l.kind === 'port' || l.kind === 'airport' ? 'var(--muted)' : 'var(--ink)', opacity: '0.7' });
+            el.appendChild(dot);
+          }
+          overlay.appendChild(el);
+          els.set(l.id, el);
+        }
+        el.style.transform = `translate(${Math.round(l.x + 6)}px, ${Math.round(l.y - 8)}px)`;
+      }
+      for (const [id, el] of els)
+        if (!keep.has(id)) {
+          el.remove();
+          els.delete(id);
+        }
+      overlay.setAttribute('data-count', String(placed.length));
+      setLabelCount(placed.length);
+    };
+    let frame = 0;
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(draw);
+    };
+    redraw.current = schedule;
+    const onMove = () => schedule();
+    const onEnd = () => {
+      const z = map.getZoom();
+      setZoom(Math.round(z * 10) / 10);
+      setScale(scaleAt(z, have));
+      if (!asked10 && z >= FETCH_10M_AT) {
+        asked10 = true;
+        void fill('10m');
+      }
+      if (opts.places !== false && !askedPorts && z >= PORT_MIN_ZOOM - 0.5) {
+        askedPorts = true;
+        loadGazetteer()
+          .then((g) => {
+            ports = g.places
+              .filter((p) => p.kind === 'port' || p.kind === 'airport')
+              .map((p, i) => ({ id: `gz:${i}`, text: p.kind === 'airport' && p.code ? `${p.name} (${p.code})` : p.name, lon: p.lon, lat: p.lat, kind: p.kind as 'port' | 'airport', priority: p.kind === 'port' ? 150 : 160, minZoom: p.kind === 'port' ? PORT_MIN_ZOOM : AIRPORT_MIN_ZOOM }));
+            schedule();
+          })
+          .catch(() => {});
+      }
+      void updateRoads();
+      schedule();
+    };
+    map.on('move', onMove);
+    map.on('moveend', onEnd);
+    map.on('resize', onMove);
+    onEnd();
+    return () => {
+      live = false;
+      if (frame) cancelAnimationFrame(frame);
+      map.off('move', onMove);
+      map.off('moveend', onEnd);
+      map.off('resize', onMove);
+      overlay.remove();
+    };
+  }, [map, styled, opts.roads, opts.places]);
+
+  // new sites: lay the labels out again
+  useEffect(() => redraw.current(), [sites]);
+
+  return { scale, roads, labelCount, zoom };
+}
+
+/** The roads note for a map's toolbar: what is drawn, what is not built yet. */
+export function roadsLine(r: RoadsStatus): string {
+  if (r.state === 'off') return 'Zoom in to see main roads.';
+  if (r.state === 'loading') return 'Loading main roads…';
+  const parts: string[] = [];
+  if (r.drawn.length) parts.push(`Main roads: ${r.drawn.join(', ')}`);
+  if (r.missing.length) parts.push(`no road network for ${r.missing.join(', ')} yet`);
+  return parts.join('; ') + '.';
+}
