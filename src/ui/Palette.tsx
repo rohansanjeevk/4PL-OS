@@ -6,6 +6,7 @@ import { CLIENT, LOC, PARTY } from '@/kernel/ref';
 import { cx, Kbd, Status, useDialog } from './bits';
 import { APP_LABEL, APPS } from '@/kernel/paths';
 import { usePaths } from './paths';
+import { askPassport, readPassportRef } from '@/kernel/passportlink';
 import { openControlRoom } from './controlroomOpen';
 
 interface Item {
@@ -60,6 +61,19 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning }: { on
         : []),
     ];
     const ships: Item[] = [];
+    // a passport file's own reference, pasted or typed by a hand scanner (#1037)
+    const pass = readPassportRef(deferredQ);
+    const passShip = pass && k.canSimulate ? k.list.find((s) => s.id === pass.shipmentId) : undefined;
+    if (pass && passShip)
+      ships.push({
+        id: 'passport',
+        group: 'Shipments',
+        label: `Open the passport preparation file: ${passShip.plan.ref}, line ${pass.line}`,
+        run: () => {
+          askPassport(pass);
+          ui.select(passShip.id);
+        },
+      });
     if (t.length >= 2) {
       for (const s of k.list) {
         const refs = [s.plan.ref, ...Object.values(s.plan.refs)];
@@ -84,7 +98,7 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning }: { on
     // search by meaning (#315): shipments, exceptions and past cases, by what the words mean
     const seek: Item[] = onMeaning ? [{ id: 'meaning', group: 'Search by meaning', label: t ? `Search by meaning: “${deferredQ.trim()}”` : 'Search shipments, exceptions and past cases by meaning', run: () => onMeaning(deferredQ.trim()) }] : [];
     return question ? [...ask, ...seek, ...ships, ...c] : [...ships, ...c, ...ask, ...seek];
-  }, [deferredQ, k.list, k.canWrite, k.autoSim, k.teamKind, actions, ui, onAsk, onMeaning, paths]);
+  }, [deferredQ, k.list, k.canWrite, k.canSimulate, k.autoSim, k.teamKind, actions, ui, onAsk, onMeaning, paths]);
 
   useEffect(() => setI(0), [q]);
   const go = (it?: Item) => {
@@ -118,7 +132,7 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning }: { on
             } else if (e.key === 'ArrowUp') {
               e.preventDefault();
               setI((x) => Math.max(0, x - 1));
-            } else if (e.key === 'Enter') { if (q === deferredQ) go(items[i]); else setPendingEnter(true); } // never run a stale result; queue until fresh
+            } else if (e.key === 'Enter') { e.preventDefault(); /* closing hands focus back, and the same key press would click that button */ if (q === deferredQ) go(items[i]); else setPendingEnter(true); } // never run a stale result; queue until fresh
             else if (e.key === 'Escape') onClose();
           }}
           placeholder="Shipment ref, container, AWB, PO, carrier, a command… or a question"
@@ -132,7 +146,7 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning }: { on
             return (
               <li key={it.id}>
                 {head && <div className="px-4 pb-1 pt-2 text-[11px] font-medium text-faint">{head}</div>}
-                <button onMouseEnter={() => setI(idx)} onClick={() => go(it)} className={cx('flex w-full items-center gap-3 px-4 py-1.5 text-left', idx === i && 'bg-sel')}>
+                <button onMouseMove={() => setI(idx)} /* not enter: a list appearing under a resting pointer must not change what Enter runs */ onClick={() => go(it)} className={cx('flex w-full items-center gap-3 px-4 py-1.5 text-left', idx === i && 'bg-sel')}>
                   <span className={cx('truncate', it.group === 'Shipments' && 'mono')}>{it.label}</span>
                   {it.hint && <span className="truncate text-[12px] text-muted">{it.hint}</span>}
                   {it.status && (

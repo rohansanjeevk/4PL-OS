@@ -73,6 +73,7 @@ otherwise.
 | Team workload | For team leads: open work, pace and people needed by shift and person, with a suggested rebalance a lead assigns |
 | Saved views, playbooks, personal boards | The filters, steps and charts a person keeps for themselves |
 | Item custody | Shipment → Documents → Item custody. Choose a line for its recorded handovers, sensor readings, gaps and estimated whole-shipment emissions per leg. Save a client JSON or print to PDF. Admins can check the client copy against an internal audit bundle. |
+| Battery passport preparation file | In the sandbox, for a practice battery item: Shipment → Documents → Battery passport. Who held it and when, gaps in the custody chain, transport conditions, estimated emissions per leg with their range, and the 71 data points of the EU battery passport that the manufacturer or others must supply, listed as missing and never filled in. Exports as JSON or PDF, with a QR code of our own reference. A preparation file, not a registered passport |
 | Tamper-evident log | Every event is chained and sealed, so a changed or missing event shows; an admin can export the whole log for an auditor to verify on their own |
 
 ### Predicting and responding
