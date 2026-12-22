@@ -67,7 +67,16 @@ test('live map: figures add up, filters, a shipment and a site, no outside reque
     )
     .toBe(0);
   await page.getByRole('button', { name: 'Fit all' }).click();
-  await expect.poll(async () => (await page.getByTestId('livemap-site').allInnerTexts()).reduce((a, t) => a + num(t), 0)).toBe(Number(m![2]));
+  // everything is in view again: the markers add up to the count above (read together, as the demo keeps running)
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const digits = (t: string | null | undefined) => Number((t ?? '').replace(/\D/g, ''));
+        const marks = [...document.querySelectorAll('[data-testid="livemap-site"]')].reduce((a, b) => a + digits(b.textContent), 0);
+        return marks - digits(/([\d,]+) waiting/.exec(document.querySelector('[data-testid="livemap-summary"]')?.textContent ?? '')?.[1]);
+      }),
+    )
+    .toBe(0);
 
   // a site marker opens the site; a marker standing for several offers each of them
   const site = page.getByTestId('livemap-site').first();
