@@ -12,7 +12,7 @@ import { LOCATIONS } from '@/kernel/ref';
 import { straightKm, type RoadRoute } from '@/kernel/roads';
 import { byClassText, routeLonLat, type LabelCandidate } from '@/kernel/maplabels';
 import { runTask } from '@/kernel/workers';
-import { MAP_MAX_ZOOM, baseStyle, useMapExtras } from './mapkit';
+import { baseStyle, mapMaxZoom, useMapExtras } from './mapkit';
 
 /** The road leg to the nearest site is shown when a site is within this straight distance. */
 const NEAR_SITE_KM = 400;
@@ -33,7 +33,7 @@ export default function PlaceMap({ lat, lon, label, onPick }: { lat: number | nu
     if (!host.current) return;
     let m: maplibregl.Map;
     try {
-      m = new maplibregl.Map({ container: host.current, style: baseStyle(), center: [60, 20], zoom: 1, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false, maxZoom: MAP_MAX_ZOOM });
+      m = new maplibregl.Map({ container: host.current, style: baseStyle(), center: [60, 20], zoom: 1, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false, maxZoom: mapMaxZoom() });
     } catch {
       setFailed(true);
       return;
