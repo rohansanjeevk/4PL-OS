@@ -5,6 +5,9 @@ Newest first. Detail for each slice is in the technical spec's "built as" sectio
 ## Carrier outreach agent (#561)
 
 Intake → Read email → Chase carriers. The agent drafts a message by rule when a shipment's status has gone quiet for longer than its mode allows, or when a proof of delivery is late. A person checks each draft, adds the carrier's address and approves it. It then goes out as a Gmail draft in the Claude version, or as copied text. Clients are never contacted from here. An admin can let a kind of message go alone; that starts at none and each change is an event. Nothing is sent alone from the live workspace, because sending mail from the server is not built yet. In the sandbox, carriers answer on the simulated network and their replies wait in intake for a person to post. Needs migration `20261222020000_outreach_admin_rule.sql`.
+## Client portal: SLA scorecard and value report (#489)
+
+In Client updates → Quarterly review, an admin can share a month's scorecard and value report, and the quarter's review pack, with the client portal. The scorecard sets on time (with its range) against the contract's target, late deliveries against what the target allows, and proof of delivery against the contract's hours. The value report shows overbilling caught and early warnings (measured) apart from manual work replaced (an estimate, with its assumption). It never shows cost, revenue, margin, carrier rates or the delay cost avoided by plans. The client sees these under "Service reports" and can download the review pack. Nothing simulated can be shared. Needs migration `20261222060000_portal_reports.sql` (after `20261220030000_gainshare_portal.sql`).
 ## Paths: views by job (#729)
 
 - One list of paths in the kernel (`kernel/paths.ts`): Operations, Planning, Finance, Commercial and client
