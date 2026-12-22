@@ -31,7 +31,7 @@ export function Qr({ text, size = 96 }: { text: string; size?: number }) {
   );
 }
 
-function printEl(el: HTMLElement | null, size: 'a4' | 'label') {
+export function printEl(el: HTMLElement | null, size: 'a4' | 'label') {
   if (!el) return;
   el.setAttribute('data-print-sheet', '');
   document.body.classList.add('print-sheet', size === 'label' ? 'print-label' : 'print-a4');

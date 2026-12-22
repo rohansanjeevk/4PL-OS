@@ -117,14 +117,18 @@ export type CoreEvent =
       exceptionId: string;
       reason: ResolutionCode;
       text?: string;
-    });
+    })
+  | (Base & { type: 'AGENT_CALL'; tool: string; args: Record<string, unknown>; ok: boolean; result: string });
 
 export type KernelEvent =
   | CoreEvent
   | (Base & import('./orders').OrderEvent)
+  | (Base & import('./damage').DamageEvent)
+  | (Base & import('./portalask').PortalQuestionEvent)
   | (Base & import('./audit').AuditEvent)
   | (Base & import('./surcharges').SurchargeEvent)
   | (Base & import('./weather').WeatherEvent)
+  | (Base & import('./openmeteo').FeedEvent)
   | (Base & import('./triage').TriageEvent)
   | (Base & import('./evolve').EvolveEvent)
   | (Base & import('./world').WorldEvent)
@@ -137,6 +141,7 @@ export type KernelEvent =
   | (Base & import('./dnd').DndEvent)
   | (Base & import('./stock').StockEvent)
   | (Base & import('./claims').ClaimEvent)
+  | (Base & import('./insurance').InsuranceEvent)
   | (Base & import('./marketwall').MarketWallEvent)
   | (Base & import('./chain').ChainEvent)
   | (Base & import('./docs').DocEvent)
@@ -202,14 +207,22 @@ export type KernelEvent =
   | (Base & import('./aipolicy').ClientAiEvent) // AI switched off for a client or every client (#487), admin only
   | (Base & import('./raterequest').RateRequestEvent) // weekly rate requests to transporters by link (#406)
   | (Base & import('./findings').FindingEvent) // container releases and GST supplier statements for the recovery detectors (#567)
+  | (Base & import('./customsfiling').CustomsFilingEvent) // customs declarations through a broker: prepared, approved, sent, statuses (#560)
   | (Base & import('./connectors').ConnectorEvent) // ERP/TMS/WMS connections and their sync log (#550)
   | (Base & import('./brandreturns').BrandReturnEvent) // returns for e-commerce brands: routing, check-in, held webhook (#518)
   | (Base & import('./cbam').CbamEvent) // CBAM goods lines and producer emissions answers (#513)
-  | (Base & import('./spot').SpotEvent); // spot capacity pool: offers, bids, awards and limits (#189)
+  | (Base & import('./contractlife').ContractLifeEvent) // contract lifecycle: recorded contracts and obligations (#722)
+  | (Base & import('./demand').DemandEvent) // demand planning: sales history, statistical runs, overrides, final plans (#712)
+  | (Base & import('./replan').ReplanEvent) // re-planning proposals and their thresholds (#696)
+  | (Base & import('./parcel').ParcelEvent) // parcel services, bookings, tracking numbers entered, deliveries and invoices (#698)
+  | (Base & import('./spot').SpotEvent) // spot capacity pool: offers, bids, awards and limits (#189)
+  | (Base & import('./costserve').CostServeEvent) // TDABC activity times and rates, admin-set (#721)
+  | (Base & import('./masterdata').MasterDataEvent); // master data governance: owners, proposed and decided changes (#727)
 
 /** Security-pack family of each CoreEvent event (#487): a new type above does not type-check until it is mapped
  *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
 export const CORE_EVENT_FAMILY: Record<CoreEvent['type'], FamilyId> = {
+  AGENT_CALL: 'exceptions',
   SHIPMENT_CREATED: 'shipments',
   MILESTONE: 'shipments',
   POD_UPLOADED: 'pod',

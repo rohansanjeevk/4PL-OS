@@ -5,6 +5,8 @@ import { sources } from '@/kernel/sources';
 import { DEFAULT_COST, type StepModel } from '@/kernel/twin';
 import { searchSteps, DAYS } from '@/kernel/worstcase';
 import { weatherDef, weatherView } from '@/kernel/weather';
+import { fromFeed } from '@/kernel/openmeteo';
+import { WeatherCredit } from './WeatherFeed';
 import { withLearnedDelays } from '@/kernel/learndisruption';
 import { useDisruptionHistory } from './LearnedDelay';
 import { newsDef, projectReviews } from '@/kernel/worldnews';
@@ -60,6 +62,7 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
         .map((d) => withLearnedDelays(d, delayHistory, adoptedDelays, { portKind: 'WEATHER' })),
     [k.weatherWarnings, own, delayHistory, adoptedDelays],
   );
+  const feedWx = useMemo(() => k.weatherWarnings.some((w) => fromFeed(w) && weather.some((d) => d.id === `weather:${w.id}`)), [k.weatherWarnings, weather]);
   // news a person confirmed on the radar (#538): on its own dates, with the delay they assumed
   const news = useMemo(() => [...projectReviews(k.events).values()].map((r) => newsDef(r, (id) => LOC[id])).filter((d): d is StressDef => !!d), [k.events]);
   const all = useMemo(() => [...(worst?.defs ?? []), ...library, ...replays, ...weather, ...news], [worst, library, replays, weather, news]);
@@ -254,6 +257,12 @@ export function StressTest({ model, own }: { model: StepModel | null; own: Shipm
               <tr>
                 <td colSpan={8} className="border-b border-line bg-panel px-3 pb-1 pt-3 text-[12px] font-semibold">
                   Weather warned ahead <span className="font-normal text-muted">from the warnings on the radar screen, on their own dates; the delay is an assumption by kind and level, or a learned delay an admin adopted — each scenario states which</span>
+                  {feedWx && (
+                    <span className="font-normal text-muted">
+                      {' '}
+                      · some are forecasts, not official warnings: <WeatherCredit />
+                    </span>
+                  )}
                 </td>
               </tr>
             )}

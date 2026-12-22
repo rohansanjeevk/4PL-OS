@@ -2,7 +2,8 @@ import { Fragment, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { STEPS, STEP_LABEL, type Day, type Step, type WhSetup } from '@/kernel/whtwin';
-import { HORIZON_DAYS, ON_TASK, TYPICAL_RATES, forecastIndex, plan, projectLabour } from '@/kernel/labour';
+import { HORIZON_DAYS, ON_TASK, TYPICAL_RATES, forecastIndex, plan, projectLabour, weekdayProfile, type Index } from '@/kernel/labour';
+import { planSource, projectDemand, siteIndex, weekOf } from '@/kernel/demand';
 import { Btn, cx } from './bits';
 import { Def } from './Explore';
 
@@ -14,7 +15,12 @@ const dayLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('e
 export function LabourView({ setup, day }: { setup: WhSetup; day: Day }) {
   const k = useKernel();
   const st = useMemo(() => projectLabour(k.events), [k.events]);
-  const index = useMemo(() => forecastIndex(setup.site, [...k.archived.values(), ...k.shipments.values()], k.now), [setup.site, k.archived, k.shipments, k.now]);
+  // the consensus demand plan (#712) where it covers this site this week; else the lanes ending at the site
+  const demand = useMemo(() => siteIndex(projectDemand(k.events), setup.site, weekOf(k.now), k.now), [k.events, setup.site, k.now]);
+  const index = useMemo<Index | null>(() => {
+    const ships = [...k.archived.values(), ...k.shipments.values()];
+    return demand ? { mid: demand.mid, lo: demand.lo, hi: demand.hi, lanes: 0, weekday: weekdayProfile(setup.site, ships, k.now) } : forecastIndex(setup.site, ships, k.now);
+  }, [demand, setup.site, k.archived, k.shipments, k.now]);
   const rows = useMemo(() => plan(setup, day, index, st, k.now), [setup, day, index, st, k.now]);
   const [open, setOpen] = useState<string | null>(null);
   const [draft, setDraft] = useState<Record<Step, number> | null>(null);
@@ -31,7 +37,7 @@ export function LabourView({ setup, day }: { setup: WhSetup; day: Day }) {
       </h3>
       <p className="mt-1 max-w-[980px] text-muted">
         The day’s work as the twin counts it, at {Math.round(ON_TASK * 100)}% of each shift on task, against the people planned.{' '}
-        {index ? `Volume follows the forecast for the ${index.lanes} lane${index.lanes === 1 ? '' : 's'} ending at this site: ${Math.round(index.mid * 100)}% of the recent average (${Math.round(index.lo * 100)}% to ${Math.round(index.hi * 100)}%)${index.weekday.some((w) => Math.abs(w - 1) > 1e-9) ? ', shaped by each weekday’s share of recent arrivals' : ''}.` : 'No volume forecast for lanes ending at this site, so each day is the twin’s day as it is, with no range.'} An estimate.
+        {demand && index ? <span data-testid="labour-source">{`Volume follows ${planSource(demand)}: ${demand.series} series at this site, ${Math.round(index.mid * 100)}% of their average week over the last 8 (${Math.round(index.lo * 100)}% to ${Math.round(index.hi * 100)}%)${index.weekday.some((w) => Math.abs(w - 1) > 1e-9) ? ', shaped by each weekday’s share of recent arrivals' : ''}.`}</span> : index ? `Volume follows the forecast for the ${index.lanes} lane${index.lanes === 1 ? '' : 's'} ending at this site: ${Math.round(index.mid * 100)}% of the recent average (${Math.round(index.lo * 100)}% to ${Math.round(index.hi * 100)}%)${index.weekday.some((w) => Math.abs(w - 1) > 1e-9) ? ', shaped by each weekday’s share of recent arrivals' : ''}.` : 'No volume forecast for lanes ending at this site, so each day is the twin’s day as it is, with no range.'} An estimate.
       </p>
       <div className="tnum mt-2 flex flex-wrap gap-x-6 gap-y-1" data-testid="labour-summary">
         <span className={cx(short.length > 0 && 'text-amber')}>
