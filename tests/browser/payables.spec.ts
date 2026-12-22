@@ -33,6 +33,14 @@ test('approved invoices are paid through a run a person approves', async ({ app 
   await run.getByRole('button', { name: 'Approve the run' }).click();
   await expect(run).toContainText('Approved by');
   await expect(run).toContainText(/TDS, .* to pay/);
+  // #562: after the approval, post it, make the payout instruction and send it to the simulated bank
+  const steps = run.getByTestId('payout-steps');
+  await steps.getByRole('button', { name: 'Post to accounting (simulated)' }).click();
+  await expect(steps).toContainText('Posted to Simulated accounting system: SIM-JV-');
+  await steps.getByRole('button', { name: 'Make the payout instruction' }).click();
+  await expect(steps).toContainText('practice file, not for a bank');
+  await steps.getByRole('button', { name: 'Send to the simulated bank' }).click();
+  await expect(steps).toContainText('Bank reference SIMBANK-');
   // the per-invoice "less … TDS" text shows only for the first 12 lines of a run, so which invoices it lists depends on
   // the data; the run's TDS total above is the check that does not
   await expect(tds.getByRole('table', { name: 'TDS by quarter and carrier' })).toContainText('20%');
