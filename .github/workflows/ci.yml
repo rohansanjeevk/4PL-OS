@@ -82,7 +82,7 @@ jobs:
         with:
           name: artifact
           path: artifact
-      - run: pnpm exec playwright install --with-deps chromium
+      - uses: ./.github/actions/browser
       - run: pnpm test:browser --shard=${{ matrix.shard }}/4
       - uses: actions/upload-artifact@v4
         if: failure()
@@ -132,8 +132,8 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: Provider and row-level security
         run: pnpm test:backend
+      - uses: ./.github/actions/browser
       - name: Sign-in in the browser
         run: |
           SUPABASE_PUBLISHABLE_KEY="$SUPABASE_ANON_KEY" pnpm build
-          pnpm exec playwright install --with-deps chromium
           pnpm exec playwright test --config tests/backend/playwright.config.ts

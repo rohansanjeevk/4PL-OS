@@ -14,6 +14,8 @@ import { route, setSeaPaths, whereIs } from './geo';
 import { SEA_PATHS } from '../assets/seapaths';
 import { lanePath, laneKey, toLonLat, unwrap } from './netmap';
 import { isLate } from './sla';
+import { WEATHER_KIND_LABEL, windowText, type WarningView, type WeatherArea } from './weather';
+import type { Incident } from './radar';
 import type { Mode, ShipmentState } from './types';
 
 // sea lanes follow the route table's paths (#446)
@@ -276,3 +278,70 @@ export function boundsOf(pts: readonly LonLat[], pad = 2): [LonLat, LonLat] | nu
   }
   return [[w - pad, Math.max(-80, s - pad)], [e + pad, Math.min(84, n + pad)]];
 }
+
+// ---------- disruptions and weather (#848) ----------
+/** What a radar incident or a weather warning touches, for the map. One is measured and the other forecast, so they stay apart: `kind` says which, and no figure here adds them. */
+export interface LiveAlert {
+  id: string;
+  kind: 'radar' | 'weather';
+  title: string;
+  detail: string;
+  /** places ringed on the map; none for a carrier, which is not a place */
+  sites: string[];
+  area?: WeatherArea;
+  /** our open shipments heading in, soonest first; `at` is when each is expected there */
+  due: { sid: string; at: number }[];
+  /** who issued a warning, as entered */
+  source?: string;
+  /** worked out from a forecast by the feed, not issued by an authority */
+  feed: boolean;
+}
+/** Radar incidents first, then the warnings that touch a lane or a shipment; `idle` counts the warnings that touch neither. */
+export function liveAlerts(incidents: readonly Incident[], warnings: readonly WarningView[], isFeed: (w: WarningView['w']) => boolean): { alerts: LiveAlert[]; idle: number } {
+  const radar = incidents.map((i): LiveAlert => ({
+    id: i.id,
+    kind: 'radar',
+    title: i.title,
+    detail: `Measured: ${Math.round(i.excessH)} h ${i.kind === 'carrier' ? 'behind its peers' : 'over normal'}`,
+    sites: i.kind === 'carrier' ? [] : i.locs.filter((id) => LOC[id]),
+    due: i.affected.map((a) => ({ sid: a.sid, at: a.dueAt })).sort((a, b) => a.at - b.at),
+    feed: false,
+  }));
+  const busy = warnings.filter((v) => !v.idle);
+  const weather = busy.map((v): LiveAlert => ({
+    id: v.w.id,
+    kind: 'weather',
+    title: `${WEATHER_KIND_LABEL[v.w.kind]} (${v.w.level}) on ${v.w.region}`,
+    detail: `${isFeed(v.w) ? 'Forecast' : 'Warning'}: ${windowText(v.w.from, v.w.to)}`,
+    sites: v.covered.filter((id) => LOC[id]),
+    area: v.w.area,
+    due: v.due.map((d) => ({ sid: d.sid, at: d.enters })),
+    source: v.w.source,
+    feed: isFeed(v.w),
+  }));
+  return { alerts: [...radar, ...weather], idle: warnings.length - busy.length };
+}
+
+/** A circle on the ground as a closed ring of [lon, lat]. */
+export function areaRing(a: WeatherArea, n = 64): LonLat[] {
+  const R = Math.PI / 180, d = a.km / 6371, la = a.lat * R;
+  return Array.from({ length: n + 1 }, (_, i): LonLat => {
+    const b = ((i % n) / n) * 2 * Math.PI;
+    const y = Math.asin(Math.sin(la) * Math.cos(d) + Math.cos(la) * Math.sin(d) * Math.cos(b));
+    return [a.lon + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(la), Math.cos(d) - Math.sin(la) * Math.sin(y)) / R, y / R];
+  });
+}
+/** Areas as polygons and the places touched as points. A place inside a drawn area is not ringed as well. */
+type AlertShape = { type: 'Feature'; properties: { id: string; kind: LiveAlert['kind'] }; geometry: { type: 'Polygon'; coordinates: LonLat[][] } | { type: 'Point'; coordinates: LonLat } };
+export function alertsGeoJSON(alerts: readonly LiveAlert[]) {
+  return {
+    type: 'FeatureCollection' as const,
+    features: alerts.flatMap((a): AlertShape[] => {
+      const properties = { id: a.id, kind: a.kind };
+      if (a.area) return [{ type: 'Feature' as const, properties, geometry: { type: 'Polygon' as const, coordinates: [areaRing(a.area)] } }];
+      return a.sites.map((s) => ({ type: 'Feature' as const, properties, geometry: { type: 'Point' as const, coordinates: [LOC[s].lon, LOC[s].lat] as LonLat } }));
+    }),
+  };
+}
+/** What to show when an alert is picked: its area, or its places; null when it has neither. */
+export const alertBounds = (a: LiveAlert) => (a.area ? boundsOf(areaRing(a.area), 0.5) : boundsOf(a.sites.map((s): LonLat => [LOC[s].lon, LOC[s].lat]), 1.5));
