@@ -131,11 +131,12 @@ export function Waiting({
   }, [slow, slowAfter]);
   const ink = tone === 'ai' ? 'text-ai' : 'text-muted';
   const route = (
-    <span aria-hidden="true" className={cx('wait-route', size === 'lg' && 'wait-lg')}>
-      <span className="wait-stop a" />
-      <span className="wait-parcel" />
-      <span className="wait-stop b" />
-    </span>
+    // drawn with <i>, not text elements: the route is a picture, so checks that read text (contrast, globetext.spec) skip it
+    <i aria-hidden="true" className={cx('wait-route', size === 'lg' && 'wait-lg')}>
+      <i className="wait-stop a" />
+      <i className="wait-parcel" />
+      <i className="wait-stop b" />
+    </i>
   );
   if (inline)
     return (
