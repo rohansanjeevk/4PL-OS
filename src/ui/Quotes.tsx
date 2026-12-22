@@ -5,7 +5,7 @@ import type { Mode } from '@/kernel/types';
 import { FALLBACK } from '@/kernel/lateness';
 import { clientCopy, laneName, newLane, priceLane, projectQuotes, ratesFromQuote, winRate, type Quote, type QuoteLane, type QuoteState } from '@/kernel/quote';
 import { askedByLabel, offerFor, orderFromRequest, orderIdFor, projectRequests, quoteFromRequest, REQUEST_STATUS, type QuoteRequest, type RequestState, type Via } from '@/kernel/portalquote';
-import { Btn, cx, Empty, ModeIcon } from './bits';
+import { Btn, cx, Empty, Intro, ModeIcon } from './bits';
 import { QuoteRequestForm } from './QuoteRequestForm';
 import { day } from './format';
 
@@ -42,9 +42,9 @@ export function QuotesView() {
             New quote
           </Btn>
         </div>
-        <p className="mt-1 max-w-[920px] text-[12.5px] text-muted">
-          A lane’s price is its contract freight cost (the lowest rate card on the lane, or a cost you enter) divided by one minus the target margin. The lane’s expected lateness cost is an estimate from its carriers’ history and is kept on its own line, as an optional surcharge. The client’s copy shows prices only, never cost or margin. Approving records that a person checked it. Nothing is emailed from here, but a quote that prices a client’s request appears in that client’s portal as soon as it is approved, in the live workspace.
-        </p>
+        <Intro className="mt-1 max-w-[920px] text-[12.5px] text-muted" more={<>The client’s copy shows prices only, never cost or margin. Approving records that a person checked it. Nothing is emailed from here, but a quote that prices a client’s request appears in that client’s portal as soon as it is approved, in the live workspace.</>}>
+          A lane’s price is its contract freight cost (the lowest rate card on the lane, or a cost you enter) divided by one minus the target margin. The lane’s expected lateness cost is an estimate from its carriers’ history and is kept on its own line, as an optional surcharge.
+        </Intro>
       </div>
       <Requests requests={requests} onPick={(id) => (setSel(id), setCreating(false))} onPrice={(r) => (setFromReq(r), setCreating(true), setSel(null))} />
       {list.length > 0 && (

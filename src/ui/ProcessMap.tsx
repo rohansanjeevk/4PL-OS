@@ -10,7 +10,7 @@ import { openTab } from './paths';
 import { ibpCycleCard, projectIbpCycles } from '@/kernel/ibpcycle';
 import { capaCard, projectCapa } from '@/kernel/capa';
 import { Def, Drill } from './Explore';
-import { Btn, Empty, cx } from './bits';
+import { Btn, Chevron, Empty, cx } from './bits';
 import { categoryCard, clientLifeCard, contractLifeCard, costServeCard, masterDataCard, riskResilienceCard, supplyPlanCard, type ProcessCard } from '@/kernel/processhub';
 import { clientLifeViews, projectClientLife } from '@/kernel/clientlife';
 import { bridge as soeBridge, plannedWeeks, projectSoe, soeCard } from '@/kernel/soe';
@@ -375,7 +375,7 @@ export function ProcessMapView({ f, ships }: { f: Filter; ships: Map<string, Shi
         </div>
         <Diagram map={map} edges={shown} colour={colour} sel={sel} onPath={onPath} onSelect={(kind, key) => toggle(kind, key)} />
         <button className="mt-2 text-[12.5px] text-muted hover:text-ink hover:underline" onClick={() => setTable((v) => !v)} aria-expanded={table}>
-          {table ? '▾' : '▸'} The same connections as a table
+          <Chevron open={table} className="align-[-1px]" /> The same connections as a table
         </button>
         {table && (
           <div className="mt-2 max-h-[360px] max-w-[1100px] overflow-auto">

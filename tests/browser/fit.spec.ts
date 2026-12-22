@@ -11,6 +11,7 @@ const TABS: Record<string, string[]> = {
   audit: ['Accruals', 'Demurrage and detention'],
   analytics: ['Freight budget', 'Peers', 'Emissions'],
   clients: ['Quarterly review'],
+  evolution: ['Versions', 'Test data', 'Strategy'],
 };
 
 /** What is wrong with the screen as it stands, in words; empty when it fits. */

@@ -1,4 +1,5 @@
-import type { KernelEvent, MilestoneCode, ShipmentState, Source } from './types';
+import type { KernelEvent, MilestoneCode, ShipmentState, Source, StoredDoc } from './types';
+import { hash } from './ids';
 import { LOC, LOCATIONS } from './ref';
 import { active } from './config';
 
@@ -428,6 +429,25 @@ export function resolve(c: Candidate, idx: Map<string, string>, ships: Map<strin
 
 export function postable(c: Candidate) {
   return c.include && !c.errors.length && c.shipmentId && c.legSeq && c.code && c.at != null;
+}
+
+/** The documents a posted staging item is stored as (#906): one per shipment touched, so a big file never makes one
+ * oversized doc. A batch's key is a hash of its own event ids, not of the item and shipment: two people posting the
+ * same item with different rows ticked then write two documents, both kept, instead of the later one replacing the
+ * earlier (the shared store's `set` replaces a whole document, last writer wins). The same rows give the same key and
+ * the same ids, so a repeat is still harmless. */
+export function postingDocs(item: Pick<StagingItem, 'source' | 'label'>, evs: KernelEvent[]): { path: string; doc: StoredDoc }[] {
+  const by = new Map<string, KernelEvent[]>();
+  for (const e of evs) {
+    const a = by.get(e.shipmentId) ?? [];
+    a.push(e);
+    by.set(e.shipmentId, a);
+  }
+  return [...by.values()].map((list) =>
+    list.length === 1
+      ? { path: `events/${list[0].id}`, doc: { kind: 'event', event: list[0] } }
+      : { path: `events/bat_${hash(list.map((e) => e.id).sort().join(','))}`, doc: { kind: 'batch', source: item.source, label: item.label, events: list } },
+  );
 }
 
 export function toEvents(item: StagingItem, cands: Candidate[], actor: string): KernelEvent[] {
