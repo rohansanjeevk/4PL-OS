@@ -1,7 +1,7 @@
 import { KernelProvider } from '@/kernel/kernel';
 import { Shell } from '@/ui/Shell';
 import { EvolutionProvider } from '@/kernel/evolution';
-import { SignInGate } from '@/ui/SignIn';
+import { SignInGate } from '@/ui/SignInGate';
 
 export default function App() {
   return (
