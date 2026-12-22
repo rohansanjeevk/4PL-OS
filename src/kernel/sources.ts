@@ -1,6 +1,7 @@
 // Data-source seams. Everything the OS knows arrives through one of these. Today most are simulated or
 // manual; moving to production means replacing the provider behind a seam, not touching the apps on top.
 // Rule for new code: apps and engines read from `sources`, never from the simulator directly.
+import type { Workspace } from './work';
 import type { ShipmentState } from './types';
 import { buildPanel, resetPanel } from './panel';
 import { LIVE_WORLD, type World } from './world';
@@ -106,6 +107,9 @@ export const sources: {
   practiceEdi: { sample: typeof practiceEdiSample; read: typeof readPracticeEdi };
   /** Sandbox-only Tally XML practice interchange: no transport or credentials. */
   tally: { read: typeof readTallyXml; write: typeof writeTallyXml };
+  /** Lenders for early payment to carriers (#515): a simulated lender in the sandbox only, loaded on demand. No real
+   *  lender is connected (live: false); one would be an RBI-regulated provider behind this seam, after legal advice */
+  lenders: { live: false; load: (ws: Workspace) => Promise<import('./earlypay').Lender[]> };
   /** the simulator's hidden world: an answer key for scoring the radar and the twin. Null in production. */
   truth: World | null;
   /** customs duty and tax rates by HS code (#103). The built-in table holds sample rates; live shipments get no duty estimate from it */
@@ -131,6 +135,7 @@ export const sources: {
   practiceRoadTracking: { enabled: false, samples: roadTrackingSamples, read: readPracticeRoadTracking },
   practiceEdi: { sample: practiceEdiSample, read: readPracticeEdi },
   tally: { read: readTallyXml, write: writeTallyXml },
+  lenders: { live: false, load: async (ws) => (ws === 'sandbox' ? [(await import('./lenders/simulated')).simulatedLender] : []) },
   truth: LIVE_WORLD,
   duty: sampleDutyTable,
   tariff: logTariff,
