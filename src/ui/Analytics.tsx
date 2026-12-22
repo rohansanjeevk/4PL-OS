@@ -48,6 +48,7 @@ type Range = '30' | '60' | '90' | 'mtd';
 import { GeneratedViews } from './Evolution';
 import { useDemoCmd } from './demoBus';
 import { Def, Explore } from './Explore';
+import { DashboardSpread } from './charts/SpreadPanel';
 import { Explain } from './Explain';
 import { Value } from './Value';
 import { MonthEndView } from './MonthEnd';
@@ -314,13 +315,14 @@ function Dashboard({ a, f, onExplain }: { a: A; f: Filter; onExplain: (measureId
         />
       </div>
 
+      <DashboardSpread f={f} />
       <div className="grid gap-px bg-line xl:grid-cols-2">
         <Section title="On-time rate by week" note="Hover for the week's numbers.">
           <WeeklyLine data={a.weekly} />
           <WeeklyBars data={a.weekly} />
         </Section>
-        <Section title="Delivery vs plan by lane" note="Dot is the median; the bar spans the middle half of shipments (25th to 75th percentile).">
-          <LaneChart lanes={a.lanes} />
+        <Section title="Exceptions by rule" note={a.exc.length ? undefined : 'No exceptions in range.'}>
+          <RuleBars data={a.exc} />
         </Section>
       </div>
       <div className="grid gap-px bg-line xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
@@ -344,9 +346,6 @@ function Dashboard({ a, f, onExplain }: { a: A; f: Filter; onExplain: (measureId
                 </div>
               ))}
             </div>
-          </Section>
-          <Section title="Exceptions by rule" note={a.exc.length ? undefined : 'No exceptions in range.'}>
-            <RuleBars data={a.exc} />
           </Section>
         </div>
       </div>
@@ -535,54 +534,6 @@ function WeeklyBars({ data }: { data: A['weekly'] }) {
           <div className="text-muted">Week of {day(data[hov].start)}</div>
           <div className="tnum">
             {data[hov].onTime} on time · {data[hov].delivered - data[hov].onTime} late
-          </div>
-        </Tip>
-      )}
-    </div>
-  );
-}
-
-function LaneChart({ lanes }: { lanes: A['lanes'] }) {
-  const [ref, w] = useWidth<HTMLDivElement>();
-  const [hov, setHov] = useState<number | null>(null);
-  const labelW = Math.min(170, w * 0.36);
-  const row = 30;
-  const h = lanes.length * row + 26;
-  const vals = lanes.flatMap((l) => [l.p25, l.p75, 0]);
-  const lo = Math.min(...vals),
-    hi = Math.max(...vals, 1);
-  const pad = (hi - lo) * 0.08 || 4;
-  const X = (v: number) => labelW + ((v - (lo - pad)) / (hi + pad - (lo - pad))) * (w - labelW - 16);
-  return (
-    <div ref={ref} className="relative">
-      <svg width={w} height={h} role="img" aria-label="Delivery versus plan by lane">
-        <line x1={X(0)} x2={X(0)} y1={0} y2={h - 20} stroke="var(--axis)" />
-        <text x={X(0)} y={h - 6} textAnchor="middle" fontSize="11" fill="var(--muted)">
-          on plan
-        </text>
-        <text x={w - 16} y={h - 6} textAnchor="end" fontSize="11" fill="var(--muted)">
-          later →
-        </text>
-        {lanes.map((l, i) => {
-          const y = i * row + 14;
-          return (
-            <g key={l.lane} onPointerEnter={() => setHov(i)} onPointerLeave={() => setHov(null)} tabIndex={0} onFocus={() => setHov(i)} onBlur={() => setHov(null)} style={{ outline: 'none' }}>
-              <rect x={0} y={y - row / 2} width={w} height={row} fill={hov === i ? 'var(--hover)' : 'transparent'} />
-              <text x={0} y={y + 4} fontSize="12" fill="var(--ink)">
-                {l.lane.length > 26 ? `${l.lane.slice(0, 25)}…` : l.lane}
-              </text>
-              <line x1={X(l.p25)} x2={X(l.p75)} y1={y} y2={y} stroke="var(--s1)" strokeWidth="6" strokeLinecap="round" opacity="0.35" />
-              <circle cx={X(l.p50)} cy={y} r="5" fill="var(--s1)" stroke="var(--bg)" strokeWidth="2" />
-            </g>
-          );
-        })}
-      </svg>
-      {hov != null && (
-        <Tip x={X(lanes[hov].p50)} y={hov * row + 24} w={w}>
-          <div className="text-[13px] font-semibold">{signedH(lanes[hov].p50)} median</div>
-          <div className="text-muted">{lanes[hov].lane}</div>
-          <div className="tnum">
-            middle half {signedH(lanes[hov].p25)} to {signedH(lanes[hov].p75)} · {lanes[hov].n} shipments
           </div>
         </Tip>
       )}
