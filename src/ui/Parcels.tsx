@@ -2,6 +2,7 @@
 // small shipment, 4 × 6 inch labels and the day's manifest per carrier, and the parcel invoice audit whose findings go
 // to Freight audit → Recoveries → Findings. Loads when the tab is opened. Booking with a carrier's own system is not
 // here (connector framework, #550): tracking numbers are typed or imported from what the carrier gives, never made up.
+import { Intro } from './bits';
 import { Fragment, useMemo, useRef, useState } from "react";
 import { useKernel } from "@/kernel/kernel";
 import { CLIENT } from "@/kernel/ref";
@@ -83,16 +84,9 @@ export function ParcelsView() {
       className="h-full overflow-y-auto px-4 py-3 text-[12.5px]"
       data-testid="parcels"
     >
-      <p className="max-w-[820px] text-muted">
-        Small shipments by courier: compare every published parcel service on
-        price, promised days and its on-time record, print 4 × 6 inch labels and
-        the day’s manifest per carrier, and check parcel invoices against the
-        published sheet. Booking in a carrier’s own system is not done from
-        here; tracking numbers are entered as the carrier gives them. Prices
-        exclude GST.
-        {k.canSimulate &&
-          " This is the sandbox: sample sheets, practice parcels and sample invoices are made up."}
-      </p>
+      <Intro className="max-w-[820px] text-muted" more={<>Small shipments by courier: compare every published parcel service on price, promised days and its on-time record, print 4 × 6 inch labels and the day’s manifest per carrier, and check parcel invoices against the published sheet. Prices exclude GST.</>}>
+        Small shipments by courier: compare services, print labels and check parcel invoices. Booking in a carrier’s own system is not done from here; tracking numbers are entered as the carrier gives them. {k.canSimulate && " This is the sandbox: sample sheets, practice parcels and sample invoices are made up."}
+      </Intro>
       <div className="mt-2 flex flex-wrap gap-1">
         {tabs.map(([t, l]) => (
           <button

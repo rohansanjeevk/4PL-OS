@@ -3,7 +3,7 @@ import { useKernel } from '@/kernel/kernel';
 import { LOC, MODE_LABEL, PARTIES, PARTY } from '@/kernel/ref';
 import type { Mode } from '@/kernel/types';
 import { backtest, laneWeek, penaltiesIncurred, projectAllocations, sampleAllocations, weeklyVolumes, weekStart, WEEK, type Allocation } from '@/kernel/allocation';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, Intro } from './bits';
 import { planSource, projectDemand, siteIndex } from '@/kernel/demand';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
@@ -67,9 +67,9 @@ export function AllocationsView() {
             ))}
           </select>
         </div>
-        <p className="mt-1 max-w-[940px] text-[12.5px] text-muted">
-          A coming week’s forecast is the mean of the last 8 complete weeks, with the 10th to 90th percentile as its range: an estimate. Legs already booked are measured and shown beside it, never added to it. Space held and minimums come from the allocations below. The suggested split shares out the volume not yet booked, minimums first; nothing is booked from here.
-        </p>
+        <Intro className="mt-1 max-w-[940px] text-[12.5px] text-muted" more={<>Legs already booked are measured and shown beside it, never added to it. Space held and minimums come from the allocations below. The suggested split shares out the volume not yet booked, minimums first; nothing is booked from here.</>}>
+          A coming week’s forecast is the mean of the last 8 complete weeks, with the 10th to 90th percentile as its range: an estimate.
+        </Intro>
         <p className="mt-1 text-[12.5px]" data-testid="alloc-summary">
           {bt.weeks ? `Checked against the last ${bt.weeks} weeks on this lane, the forecast’s range held ${bt.inside} times, missing by ${bt.meanMiss.toFixed(1)} shipments on average.` : 'Too little history on this lane to check the forecast yet.'}{' '}
           {allocations.some((a) => a.minPerWeek) && <>Penalties incurred over the last 8 weeks, all lanes: <span className={pen.inr > 0 ? 'text-red' : 'text-ok'}>{inr(pen.inr)}</span> for {pen.shipments} shipments short (measured).</>}

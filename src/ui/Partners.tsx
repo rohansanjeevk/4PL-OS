@@ -4,7 +4,7 @@ import { CLIENT, LOC, MODE_LABEL, PARTIES } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { ordersByShipment } from '@/kernel/stock';
 import { DOC_KIND_LABEL, MAX_LIFT_D, WARN_D, carrierBlock, carrierSubject, checklist, progress, sampleDocs, supplierPerf, supplierSubject, type DocKind, type DocView, type Share } from '@/kernel/onboarding';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro } from './bits';
 import { Def } from './Explore';
 
 const D = 864e5;
@@ -115,9 +115,9 @@ export function PartnersView() {
         <h2 className="text-[14px] font-semibold">Carriers and suppliers</h2>
         {sim && <span className="text-[12px] text-amber">Practice data: shipments are simulated{o.hasSample ? ', and the documents are sample records' : ''}. Carrier names are labels only.</span>}
       </div>
-      <p className="mt-1 max-w-[980px] text-muted">
-        Insurance, licences and certificates with their expiry dates. A document within {WARN_D} days of expiry is a warning; once one has expired the carrier cannot be sent a tender or awarded a lane until it is renewed, or an admin lifts the block with a reason for up to {MAX_LIFT_D} days. A document never entered blocks nothing: it shows as missing on the checklist.
-      </p>
+      <Intro className="mt-1 max-w-[980px] text-muted" more={<>A document within {WARN_D} days of expiry is a warning; once one has expired the carrier cannot be sent a tender or awarded a lane until it is renewed, or an admin lifts the block with a reason for up to {MAX_LIFT_D} days. A document never entered blocks nothing: it shows as missing on the checklist.</>}>
+        Insurance, licences and certificates with their expiry dates.
+      </Intro>
       {msg && <div className={cx('mt-2', msg.ok ? 'text-ok' : 'text-red')}>{msg.t}</div>}
       <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2" data-testid="partner-summary">
         <span>

@@ -1,10 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useEvolution, type ViewSpec } from '@/kernel/evolution';
-import { lift, SEED, BASE_MARGIN, MAX_FINAL_CHECKS, type ModuleDef, type ModuleKind, type ModuleState } from '@/kernel/evolve';
+import { lift, BASE_MARGIN, MAX_FINAL_CHECKS, type ModuleDef, type ModuleKind, type ModuleState } from '@/kernel/evolve';
 import { Btn, cx } from './bits';
 import { EvoImpact } from './EvoImpact';
+import { EvoShadow, LiveChecks } from './EvoShadow';
+import { EvoOverview } from './EvoOverview';
 import { EvoWeak } from './EvoWeak';
+import { TabNav, usePathTabs } from './paths';
+import { awaiting } from '@/kernel/evooverview';
+import { waiting } from '@/kernel/evoshadow';
 import { rel } from './format';
 
 const KIND_LABEL: Record<ModuleKind, string> = { eta: 'ETA predictor', rule: 'Early-warning rule', mapper: 'File importer', view: 'Analytics view' };
@@ -18,49 +23,58 @@ const STATUS_TONE: Record<ModuleState['status'], string> = {
 const STATUS_LABEL: Record<ModuleState['status'], string> = { active: 'Live', proposed: 'Proposed', retired: 'Superseded', rejected: 'Rejected', rolled_back: 'Rolled back' };
 const pct = (x: number) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}%`;
 
+type Tab = 'overview' | 'versions' | 'data' | 'strategy';
+const TABS: [Tab, string][] = [
+  ['overview', 'Overview'],
+  ['versions', 'Versions'],
+  ['data', 'Test data'],
+  ['strategy', 'Strategy'],
+];
+
 export function Evolution() {
+  const k = useKernel();
+  const [tab, setTab] = useState<Tab>('overview');
+  const [sel, setSel] = useState<string | null>(null);
+  const split = usePathTabs('evolution', TABS.map(([t]) => t), tab, setTab);
+  const label = (t: Tab) => TABS.find((x) => x[0] === t)![1];
+  const [jump, setJump] = useState(false); // opened to look at one version: go to it, past the controls
+  const review = (id?: string) => {
+    if (id) setSel(id);
+    setJump(!!id);
+    setTab('versions');
+  };
+  return (
+    <div className="flex h-full flex-col xl:flex-row">
+      <TabNav app="evolution" name="Evolution views" front={split.front} more={split.more} open={tab} label={label} onTab={(t) => (setJump(false), setTab(t))} />
+      <div className="scroll-y min-h-0 min-w-0 flex-1">
+        {tab === 'overview' && <EvoOverview onReview={review} onData={() => setTab('data')} />}
+        {tab === 'versions' && <Versions sel={sel ?? awaiting(k.evo)[0]?.id ?? null} setSel={setSel} jump={jump} />}
+        {tab === 'data' && <TrainingData />}
+        {tab === 'strategy' && (
+          <>
+            <StrategyPanel />
+            <Frozen />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Versions({ sel, setSel, jump }: { sel: string | null; setSel: (id: string) => void; jump: boolean }) {
+  const detail = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (jump) detail.current?.scrollIntoView({ block: 'start' });
+  }, [jump]);
   const k = useKernel();
   const ev = useEvolution();
   const evo = k.evo;
-  const [sel, setSel] = useState<string | null>(null);
   const [kindF, setKindF] = useState<ModuleKind | ''>('');
   const mods = useMemo(() => [...evo.modules.values()].filter((m) => !kindF || m.kind === kindF).sort((a, b) => (b.status === 'active' ? 1 : 0) - (a.status === 'active' ? 1 : 0) || b.proposedAt - a.proposedAt), [evo.modules, kindF]);
   const cur = sel ? evo.modules.get(sel) : undefined;
   const busy = !!ev.job && !ev.job.label.endsWith('done');
-  const claudeN = [...evo.modules.values()].filter((m) => m.author === 'claude' || m.author === 'search').length;
-  const promotedN = evo.log.filter((e) => e.type === 'MODULE_PROMOTED').length;
-  const rbN = evo.log.filter((e) => e.type === 'MODULE_ROLLED_BACK').length;
-
-
   return (
-    <div className="scroll-y h-full">
-      {/* headline */}
-      <div className="stat-row border-b border-line bg-panel">
-        <Live kind="eta" />
-        <Live kind="rule" />
-        <div className="border-r border-line px-4 py-3">
-          <div className="text-[11.5px] text-muted">Self-written modules</div>
-          <div className="tnum mt-0.5 text-[26px] font-semibold leading-none">{claudeN}</div>
-          <div className="mt-1 text-[11.5px] text-muted">
-            {promotedN} promoted · {rbN} rolled back
-          </div>
-        </div>
-        <div className="border-r border-line px-4 py-3">
-          <div className="text-[11.5px] text-muted">Backtest trust</div>
-          <div className="tnum mt-0.5 text-[26px] font-semibold leading-none">{evo.trust.toFixed(2)}</div>
-          <div className="mt-1 text-[11.5px] text-muted">
-            Must win by {(((ev.dataset && ev.dataset.eta.length * 0.4 >= 800 ? 0.01 : BASE_MARGIN) / evo.trust) * 100).toFixed(1)}% at 95% confidence
-          </div>
-        </div>
-        <div className="px-4 py-3">
-          <div className="text-[11.5px] text-muted">Improvement strategy</div>
-          <div className="tnum mt-0.5 text-[26px] font-semibold leading-none">v{evo.strategy.version}</div>
-          <div className="mt-1 text-[11.5px] text-muted">{evo.strategyHistory.length ? `rewritten ${evo.strategyHistory.length}×, by itself` : 'seed, not yet rewritten'}</div>
-        </div>
-      </div>
-
-      <TrainingData />
-
+    <>
       {/* controls */}
       <div className="grid gap-px border-b border-line bg-line lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
         <section className="space-y-3 bg-bg p-4">
@@ -194,15 +208,9 @@ export function Evolution() {
             </tbody>
           </table>
         </section>
-        <section className="bg-bg">{cur ? <ModuleDetail m={cur} /> : <StrategyPanel />}</section>
+        <section ref={detail} className="bg-bg">{cur ? <ModuleDetail m={cur} /> : <p className="px-5 py-4 text-body text-muted">Choose a version to see its tests, what it would change and its code.</p>}</section>
       </div>
-      {cur && (
-        <div className="border-t border-line">
-          <StrategyPanel />
-        </div>
-      )}
-      <Frozen />
-    </div>
+    </>
   );
 }
 
@@ -343,28 +351,6 @@ function TrainingData() {
   );
 }
 
-function Live({ kind }: { kind: 'eta' | 'rule' }) {
-  const k = useKernel();
-  const ev = useEvolution();
-  const m = k.evo.active[kind];
-  const inc = ev.incumbent[kind];
-  const rt = k.evoRuntime;
-  return (
-    <div className="border-r border-line px-4 py-3">
-      <div className="text-[11.5px] text-muted">{kind === 'eta' ? 'Live ETA predictor' : 'Live early-warning rule'}</div>
-      <div className="tnum mt-0.5 text-[26px] font-semibold leading-none">{inc ? inc.metrics.score : '…'}</div>
-      <div className="mt-1 truncate text-[11.5px] text-muted" title={m?.title}>
-        {inc?.metrics.label ?? ''} · v{m?.version ?? 0} {m?.author === 'claude' ? '· by Claude' : m?.author === 'search' ? '· by the built-in search' : '· shipped'}
-      </div>
-      {m && m.id !== SEED[kind].id && (
-        <div className={cx('text-[11px]', (kind === 'eta' ? rt.etaError : rt.ruleError) ? 'text-red' : 'text-ok')}>
-          {(kind === 'eta' ? rt.etaError : rt.ruleError) ?? (kind === 'eta' ? `running on ${rt.etaN} live shipments` : `${rt.ruleN} warnings raised now`)}
-        </div>
-      )}
-    </div>
-  );
-}
-
 /** the untouched final set (#88): shown apart from held-out results, because only promotion may use it */
 function FinalPanel({ m }: { m: ModuleState }) {
   const k = useKernel();
@@ -484,11 +470,13 @@ function ModuleDetail({ m }: { m: ModuleState }) {
       )}
       {(m.kind === 'eta' || m.kind === 'rule') && (m.author === 'claude' || m.author === 'search') && <FinalPanel m={m} />}
       {(m.kind === 'eta' || m.kind === 'rule') && m.status === 'proposed' && <EvoImpact m={m} />}
+      {waiting(m) && <EvoShadow m={m} />}
       {m.status === 'active' && m.promotedAt && (m.kind === 'eta' || m.kind === 'rule') && m.author !== 'system' && (
         <div className="rounded-[5px] border border-line bg-panel px-3 py-2 text-[12.5px]">
           {m.watch ? (
             <>
-              Live check closed: {pct(m.watch.realizedLift)} vs its parent on {m.watch.n} new deliveries (backtest promised {pct(m.expectedLift ?? 0)}). Verdict: {m.watch.verdict === 'held' ? 'kept' : 'rolled back'}.
+              First live check: {pct(m.watch.realizedLift)} vs its parent on {m.watch.n} new deliveries (backtest promised {pct(m.expectedLift ?? 0)}). Verdict: {m.watch.verdict === 'held' ? 'kept' : 'rolled back'}.
+              <LiveChecks m={m} />
             </>
           ) : (
             <>
@@ -578,6 +566,9 @@ function StrategyPanel() {
           </ul>
         </div>
       )}
+      <p className="text-body">
+        A new version must win by {(((ev.dataset && ev.dataset.eta.length * 0.4 >= 800 ? 0.01 : BASE_MARGIN) / evo.trust) * 100).toFixed(1)}% at 95% confidence. The bar rises when live versions deliver less than their tests promised.
+      </p>
       {evo.watches.length > 0 && (
         <div>
           <div className="mb-1 text-[11.5px] text-muted">Live checks (backtest promise vs what happened)</div>
@@ -616,6 +607,12 @@ function logLine(e: { type: string } & Record<string, any>, mods: Map<string, Mo
       return `${e.auto ? 'Auto-rolled back' : 'Rolled back'} ${t(e.moduleId)}: ${e.reason}`;
     case 'WATCH_CLOSED':
       return `Live check on ${t(e.moduleId)}: ${pct(e.realizedLift)}`;
+    case 'FINAL_SET_CHOSEN':
+      return `Kept ${e.n.toLocaleString('en-IN')} deliveries untouched for the final check`;
+    case 'FINAL_CHECKED':
+      return `Final check on ${t(e.moduleId)}: ${e.passed ? 'passed' : 'did not pass'}`;
+    case 'LIVE_CHECKED':
+      return `Live check on ${t(e.moduleId)}: ${pct(e.lift)} on ${e.n} deliveries, ${e.verdict === 'worse' ? 'worse' : 'holding'}`;
     case 'STRATEGY_PROPOSED':
       return `Drafted strategy v${e.strategy.version}`;
     case 'STRATEGY_ADOPTED':

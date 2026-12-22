@@ -290,7 +290,7 @@ export const ANALYTICS_PLANNING: Track = {
           ['The whole screen, as it is their plan', 'Revenue and cost but not margin', 'Margin only, as a percentage'],
         ),
       ],
-      wrap: 'Read the variance by its drivers before reacting: a volume gap is a sales question, a mix gap a portfolio question and a rate gap a procurement question.',
+      wrap: 'Read the variance by its drivers before reacting: a volume gap is a sales question, a mix gap a portfolio question and a rate gap a procurement question. A saved IBP scenario’s client volume change can also sit beside the base here as estimated revenue, cost and margin ranges; recorded actuals stay separate and margin stays internal.',
     },
     {
       id: 'an-decarbon-target',

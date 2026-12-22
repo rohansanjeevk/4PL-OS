@@ -18,6 +18,7 @@ import {
 } from "@/kernel/kernel";
 import { getSample } from "@/kernel/ai";
 import { useEvolution } from "@/kernel/evolution";
+import { awaiting } from "@/kernel/evooverview";
 import { cx, Kbd, useDialog } from "./bits";
 import { Overview } from "./Overview";
 import { Shipments } from "./Shipments";
@@ -419,9 +420,7 @@ export function Shell() {
   );
   const breached = k.exceptions.filter((x) => isBreached(x, now)).length;
   const ev = useEvolution();
-  const evoPending = [...k.evo.modules.values()].filter(
-    (m) => m.status === "proposed" && m.passed,
-  ).length;
+  const evoPending = awaiting(k.evo).length;
   const plansWaiting = k.plans.filter(
     (p) => !p.decided && Date.now() - p.createdAt < 3 * 864e5,
   ).length;

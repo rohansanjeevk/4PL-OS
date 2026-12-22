@@ -24,7 +24,7 @@ import {
   type SupplyKind,
   type SupplyLink,
 } from '@/kernel/suppliers';
-import { Btn, cx } from './bits';
+import { Btn, cx, Intro } from './bits';
 import { Def } from './Explore';
 import { useUi } from './Shell';
 import { Inbound } from './Inbound';
@@ -123,9 +123,9 @@ export function SupplierRisk() {
         <h2 className="text-[14px] font-semibold">Supplier risk beyond tier 1</h2>
         {sim && <span className="text-[12px] text-amber">Practice data: shipments are simulated{map.hasSample ? ', and the sample suppliers and closure are made up' : ''}.</span>}
       </div>
-      <p className="mt-1 max-w-[980px] text-muted">
-        A client’s tier 1 supplier is the site its orders ship from. Add the suppliers behind it, say which items depend on each, and record a strike, fire, closure, flood or sanctions at a supplier or across a region. The order lines not yet handed over that depend on it are listed with the days of cover from stock at the receiving site, and each shipment at risk gets an exception. The map is internal: clients never see it.
-      </p>
+      <Intro className="mt-1 max-w-[980px] text-muted" more={<>A client’s tier 1 supplier is the site its orders ship from. Add the suppliers behind it, say which items depend on each, and record a strike, fire, closure, flood or sanctions at a supplier or across a region. The order lines not yet handed over that depend on it are listed with the days of cover from stock at the receiving site, and each shipment at risk gets an exception.</>}>
+        The suppliers behind each client’s orders, and which orders and stock are at risk when something happens to one. The map is internal: clients never see it.
+      </Intro>
       {msg && (
         <div className={cx('mt-2', msg.ok ? 'text-ok' : 'text-red')} role="status">
           {msg.t}

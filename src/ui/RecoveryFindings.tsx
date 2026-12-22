@@ -28,7 +28,7 @@ import {
 } from '@/kernel/findings';
 import { OTHER_DEFINITIONS, recoveryFindings } from '@/kernel/metrics';
 import { hash } from '@/kernel/ids';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, Intro } from './bits';
 import { day } from './format';
 import { useProductMaster } from './usePacks';
 import { readFileRows } from './xlsx';
@@ -95,11 +95,9 @@ export function Findings() {
   };
   return (
     <div className="space-y-3 px-4 py-3 text-[12.5px]" data-testid="recovery-findings">
-      <p className="max-w-[760px] text-muted">
-        Rules look for money owed back that the line-by-line audit does not: late legs against a carrier’s guarantee, demurrage while a container was not released, billed weight above ours, volume
-        tiers not applied, fuel and exchange rates above the contract index, overpayments, carrier invoices missing from the GST supplier statement, a monthly audit of invoices already paid, and parcel invoices billed in the wrong zone, at a heavier weight or above the slab. A
-        finding is not raised: open a case, then raise it with the carrier from the ledger. Nothing is sent from here.
-      </p>
+      <Intro className="max-w-[760px] text-muted" more={<>Rules look for money owed back that the line-by-line audit does not: late legs against a carrier’s guarantee, demurrage while a container was not released, billed weight above ours, volume tiers not applied, fuel and exchange rates above the contract index, overpayments, carrier invoices missing from the GST supplier statement, a monthly audit of invoices already paid, and parcel invoices billed in the wrong zone, at a heavier weight or above the slab.</>}>
+        Rules look for money owed back that the line-by-line audit does not. A finding is not raised: open a case, then raise it with the carrier from the ledger. Nothing is sent from here.
+      </Intro>
       <div className="flex flex-wrap items-center gap-1">
         <button aria-pressed={type === 'all'} onClick={() => setType('all')} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', type === 'all' ? 'bg-ink text-bg' : 'hover:bg-hover')}>
           All ({sum.n}, {inr(sum.inr)})

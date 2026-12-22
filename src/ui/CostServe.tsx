@@ -8,7 +8,7 @@ import {
   serveGroups, serveRows, tdabcRows, tdabcWhatIf, whaleCurve, type ActivityRate, type GroupBy,
 } from '@/kernel/costserve';
 import { useUi } from './Shell';
-import { Btn, cx, Empty } from './bits';
+import { Btn, cx, Empty, Intro } from './bits';
 
 const inr = (v: number) => (v < 0 ? '−' : '') + (Math.abs(v) >= 1e7 ? `₹${(Math.abs(v) / 1e7).toFixed(2)} cr` : Math.abs(v) >= 1e5 ? `₹${(Math.abs(v) / 1e5).toFixed(1)} lakh` : `₹${Math.round(Math.abs(v)).toLocaleString('en-IN')}`);
 const pct = (v: number | null) => (v == null ? '—' : `${(v * 100).toFixed(1)}%`);
@@ -74,9 +74,9 @@ export function CostServeView({ f }: { f: Filter }) {
         <span className="rounded-[3px] bg-hover px-1.5 text-[11px] text-muted">Internal: never shown to a client</span>
         {k.workspace === 'sandbox' && <span className="text-[12px] text-amber">Practice data: rates, charges and shipments here are simulated.</span>}
       </div>
-      <p className="mt-1 max-w-[980px] text-muted">
-        Measured per delivered shipment: revenue from the client rates, contract freight, demurrage and detention accrued, and claims recovered. Contribution is revenue less the costs plus what was recovered. Below that, time-driven activity-based costing estimates handling, storage, picking, exceptions, claims and admin time from admin-set times and rates. Estimates are shown apart and never added to the measured figures.
-      </p>
+      <Intro className="mt-1 max-w-[980px] text-muted" more={<>Contribution is revenue less the costs plus what was recovered. Below that, time-driven activity-based costing estimates handling, storage, picking, exceptions, claims and admin time from admin-set times and rates.</>}>
+        Measured per delivered shipment: revenue from the client rates, contract freight, demurrage and detention accrued, and claims recovered. Estimates are shown apart and never added to the measured figures.
+      </Intro>
       <p className="mt-2" data-testid="serve-total">
         {tot.shipments} shipments priced on both sides ({data.unpriced} not yet priced and left out): {inr(tot.revenueInr)} revenue, {inr(tot.contributionInr)} contribution, margin <span className="font-medium">{pct(tot.margin)}</span> (middle half of shipments {pct(tot.marginLo)} to {pct(tot.marginHi)}). {tot.losing} lost money.
       </p>
