@@ -166,7 +166,7 @@ export function MyWork() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 border-b border-line bg-raise md:grid-cols-5">
+      <div className="stat-row border-b border-line bg-raise">
         <Stat label="Open with me" value={w.mine.length} sub="exceptions I own" />
         <Stat label="Past the clock" value={w.pastSla} tone={w.pastSla ? 'red' : undefined} sub="of mine, acknowledge or resolve" />
         <Stat label="Due within 2 hours" value={w.dueSoon} tone={w.dueSoon ? 'amber' : undefined} sub="of mine" />

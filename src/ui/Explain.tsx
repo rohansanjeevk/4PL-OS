@@ -150,11 +150,11 @@ function Waterfall({ e, hover, setHover }: { e: Explanation; hover: string | nul
   const val = (v: number) => (m.id === 'delay' ? `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)} h` : m.format(v));
   const Marker = ({ label, v }: { label: string; v: number }) => (
     <div className="flex items-center gap-2 py-[3px]">
-      <div className="w-[220px] shrink-0 text-right text-[12px] font-semibold">{label}</div>
+      <div className="w-[110px] shrink-0 sm:w-[220px] text-right text-[12px] font-semibold">{label}</div>
       <div className="relative h-[16px] min-w-0 flex-1">
         <div className="absolute inset-y-0 w-[3px] rounded-[1px] bg-ink" style={{ left: `calc(${x(v)}% - 1.5px)` }} />
       </div>
-      <div className="tnum w-[150px] shrink-0 text-[12px] font-semibold">{val(v)}</div>
+      <div className="tnum w-[84px] shrink-0 sm:w-[150px] text-[12px] font-semibold">{val(v)}</div>
     </div>
   );
   const h = hover ? steps.find((s) => s.key === hover) : null;
@@ -187,14 +187,14 @@ function Waterfall({ e, hover, setHover }: { e: Explanation; hover: string | nul
             w = Math.abs(x(s.to) - x(s.from));
           return (
             <div key={s.key} className={cx('flex items-center gap-2 py-[3px]', hover === s.key && 'bg-hover')} onMouseEnter={() => setHover(s.key)} onMouseLeave={() => setHover(null)}>
-              <div className="w-[220px] shrink-0 truncate text-right text-[12px]" title={s.label}>
+              <div className="w-[110px] shrink-0 sm:w-[220px] truncate text-right text-[12px]" title={s.label}>
                 {s.label}
               </div>
               <div className="relative h-[16px] min-w-0 flex-1">
                 <div className="absolute inset-y-[-3px] w-px bg-line" style={{ left: `${x(s.from)}%` }} />
                 <div className="absolute inset-y-[2px] rounded-[3px]" style={{ left: `${a}%`, width: `${Math.max(w, 0.35)}%`, background: up ? UP : DOWN }} />
               </div>
-              <div className="tnum w-[150px] shrink-0 text-[12px]">{fmtDelta(m, s.to - s.from)}</div>
+              <div className="tnum w-[84px] shrink-0 sm:w-[150px] text-[12px]">{fmtDelta(m, s.to - s.from)}</div>
             </div>
           );
         })}
@@ -305,7 +305,7 @@ function Stages({ stages, compare }: { stages: ReturnType<typeof stageStats>; co
           {h ? `${h.name}: ${h.what} ${h.actualH == null ? 'Never reported at both ends.' : `Actual ${hrs(h.actualH)} (middle half ${hrs(h.p25!)} to ${hrs(h.p75!)}), planned ${hrs(h.plannedH)}.`}` : 'Hover a stage for what it covers.'}
         </span>
       </div>
-      <div role="img" aria-label="Hours by stage of the journey, actual against planned">
+      <div className={cx('scroll-x', compare ? '[&>*]:min-w-[820px]' : '[&>*]:min-w-[600px]')} role="img" aria-label="Hours by stage of the journey, actual against planned">
         {stages.map((s) => (
           <div key={s.stage} className={cx('flex items-center gap-2 py-[4px]', hover === s.stage && 'bg-hover')} onMouseEnter={() => setHover(s.stage)} onMouseLeave={() => setHover(null)}>
             <div className="w-[190px] shrink-0 text-right text-[12px]">{s.name}</div>

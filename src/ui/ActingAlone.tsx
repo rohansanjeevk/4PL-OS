@@ -26,7 +26,7 @@ export function ActingAloneChip({ go }: { go: (r: 'ops') => void }) {
       }}
       aria-label="Acting alone"
       title={on ? `The ops room may order moves of earned kinds with no person approving, up to ${inr(lim.perActionInr)} a move and ${inr(lim.perIncidentInr)} an incident. Open the list of moves that acted alone.` : 'The ops room orders nothing by itself: every move waits for a person.'}
-      className={cx('flex h-7 items-center gap-1.5 rounded-[4px] px-2 text-[12px]', on ? 'bg-amberbg font-medium text-amber hover:opacity-90' : 'text-muted hover:text-ink')}
+      className={cx('flex h-7 items-center gap-1.5 rounded-[4px] px-2 text-[12px]', on ? 'bg-amberbg font-medium text-amber hover:opacity-90' : 'text-muted hover:text-ink max-xl:hidden')}
     >
       {on && <span className="h-1.5 w-1.5 rounded-full bg-amber" />}
       {on ? `Acting alone up to ${inr(lim.perActionInr)} a move` : 'Every move waits for a person'}

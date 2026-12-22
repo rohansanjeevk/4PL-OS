@@ -114,7 +114,7 @@ export function KpiTreeView({ f, ships }: { f: Filter; ships: Map<string, Shipme
           Close all
         </button>
       </div>
-      <div className="mt-3 max-w-[1100px]" role="tree" aria-label="KPI tree lines">
+      <div className="scroll-x mt-3 max-w-[1100px] [&>*]:min-w-[760px]" role="tree" aria-label="KPI tree lines">
         <div className="grid grid-cols-[minmax(220px,1fr)_230px_170px_90px] gap-3 border-b border-line pb-1 text-muted">
           <span>Measure</span>
           <span className="text-right">This period (range)</span>

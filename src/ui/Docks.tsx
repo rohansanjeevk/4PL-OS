@@ -101,7 +101,7 @@ export function DocksView() {
         </div>
       ) : (
         <>
-          <div className="mt-3 flex gap-1" role="tablist">
+          <div className="mt-3 flex flex-wrap gap-1" role="tablist">
             {(
               [
                 ['appts', 'Appointments'],

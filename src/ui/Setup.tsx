@@ -193,7 +193,7 @@ export function MasterData() {
         <p className="mt-0.5 max-w-[95ch] text-[12.5px] text-muted">
           The clients, carriers and places this workspace works with. What you add here appears in every list and filter, and is kept as events like everything else. {live ? 'The sample shippers are not offered in Live.' : 'The sample shippers and carriers stay available in the sandbox.'}
         </p>
-        <div className="mt-2 flex overflow-hidden rounded-[4px] border border-line text-[12.5px]" style={{ width: 'fit-content' }}>
+        <div className="mt-2 flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line text-[12.5px]" style={{ width: 'fit-content' }}>
           {(
             [
               ['clients', `Clients (${CLIENTS.length})`],

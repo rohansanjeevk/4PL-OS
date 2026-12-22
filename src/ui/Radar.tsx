@@ -32,7 +32,7 @@ export function Radar() {
 
   return (
     <div className="scroll-y h-full">
-      <div className="grid grid-cols-2 border-b border-line bg-panel md:grid-cols-4">
+      <div className="stat-row border-b border-line bg-panel">
         {(
           [
             ['Disruptions found', incidents.length, incidents.some((i) => i.severity === 'critical') ? 'text-red' : '', r ? `${r.scanned} place and carrier series watched` : 'sensing…'],
@@ -49,7 +49,7 @@ export function Radar() {
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-3 py-2">
-        <div className="flex overflow-hidden rounded-[4px] border border-line" role="group" aria-label="What the radar listens to">
+        <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line" role="group" aria-label="What the radar listens to">
           {(
             [
               ['network', 'Whole network'],
@@ -355,7 +355,7 @@ function Pulse() {
   const max = Math.max(20, ...rows.map((r) => Math.max(r.nowH, r.normalH)));
   return (
     <div className="p-4">
-      <div className="flex items-baseline gap-2">
+      <div className="flex flex-wrap items-baseline gap-x-2">
         <h3 className="text-[13px] font-semibold">Network pulse</h3>
         <span className="text-[12px] text-muted">hours of delay being added at each place now; the tick marks what is normal there</span>
       </div>

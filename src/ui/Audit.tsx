@@ -20,7 +20,7 @@ import { Loading, ProspectAudit, Recoveries } from './screens';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, ModeIcon, Stat } from './bits';
-import { MoreTabs, usePathTabs } from './paths';
+import { MoreTabs, TabSelect, usePathTabs } from './paths';
 import { CHARGE_LABEL, chargeFromText, conv, marketCards, money, simInvoices, type CardState, type ChargeCode, type Invoice, type InvoiceLine, type InvoiceState, type LineStatus, type RateCard } from '@/kernel/audit';
 import { FX_SAMPLE, fxRate, type Ccy } from '@/kernel/orders';
 import { CLIENT, LOC, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
@@ -78,7 +78,10 @@ export function Audit() {
   const split = usePathTabs('audit', tabs.map(([t]) => t), tab, setTab);
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-1 border-b border-line bg-panel px-3 py-2">
+      <div className="border-b border-line bg-panel px-3 py-2 md:hidden">
+        <TabSelect front={split.front} more={split.more} open={tab} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} />
+      </div>
+      <div className="flex flex-wrap items-center gap-1 border-b border-line bg-panel px-3 py-2 max-md:hidden">
         {tabs.filter(([t]) => split.front.includes(t)).map(([t, l]) => (
           <button key={t} onClick={() => setTab(t)} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', tab === t ? 'bg-ink text-bg' : 'hover:bg-hover')}>
             {l}
@@ -87,7 +90,7 @@ export function Audit() {
         <MoreTabs more={split.more} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} />
         <span className="ml-auto hidden text-[12px] text-muted md:block">Every invoice line is checked against the contract (tender or rate card) and against our own milestone events.</span>
       </div>
-      <div className="min-h-0 flex-1">
+      <div className="scroll-y min-h-0 flex-1">
         {tab === 'invoices' && (k.rateCards.size ? <Invoices /> : <Setup />)}
         {tab === 'accruals' && <Accruals />}
         {tab === 'cards' && <CardsTab />}
@@ -184,7 +187,7 @@ function Invoices() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="grid grid-cols-2 border-b border-line bg-panel md:grid-cols-5">
+      <div className="stat-row border-b border-line bg-panel">
         <Stat label="To review" value={k.invoices.filter((i) => i.status === 'Review').length} tone="amber" sub={`${clean.length} clean, ready to approve`} />
         <Stat label="Disputed" value={k.invoices.filter((i) => i.status === 'Disputed').length} />
         <Stat label="Overbilling caught" value={inr(caught)} tone={caught ? 'red' : undefined} sub="against contract and events" />
@@ -192,7 +195,7 @@ function Invoices() {
         <Stat label="Matched first time" value={matched.value == null ? '—' : `${Math.round(matched.value * 100)}%`} sub={matched.n ? `${matched.k} of ${matched.n} invoices · likely range ${Math.round(matched.lo * 100)} to ${Math.round(matched.hi * 100)}% · ${decided.length} approved` : 'no invoices yet'} />
       </div>
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-        <div className="flex overflow-hidden rounded-[4px] border border-line">
+        <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line">
           {(
             [
               ['open', 'Open'],
@@ -826,7 +829,7 @@ function Accruals() {
           <div className="space-y-1.5">
             {byMonth.length === 0 && <div className="text-[12.5px] text-muted">No leg has started yet, so there is nothing to accrue.</div>}
             {byMonth.map((b) => (
-              <div key={b.m} className="grid grid-cols-[72px_minmax(0,1fr)_170px] items-center gap-3 text-[12.5px]">
+              <div key={b.m} className="grid grid-cols-[64px_minmax(0,1fr)_146px] sm:grid-cols-[72px_minmax(0,1fr)_170px] items-center gap-3 text-[12.5px]">
                 <span className="text-muted">{new Date(`${b.m}-01T00:00`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}</span>
                 <div className="flex h-4 overflow-hidden rounded-[2px] bg-line2">
                   <div className="h-full bg-ok/70" style={{ width: `${(b.invoiced / max) * 100}%` }} title="Invoiced and approved" />
@@ -901,7 +904,7 @@ function Cards() {
   );
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 border-b border-line px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by carrier or place" className="h-7 w-[280px] rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]" aria-label="Filter rate cards" />
         <span className="text-[12px] text-muted">{k.isAdmin ? 'Editing publishes a new version; old versions stay in the history.' : 'Read-only: only an admin can change rate cards.'}</span>
         <span className="ml-auto">

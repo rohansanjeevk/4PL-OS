@@ -78,7 +78,8 @@ export function PeersView({ f, ships }: { f: Filter; ships: Map<string, Shipment
         </div>
       ) : (
         groups.map((g) => (
-          <table key={g[0].group} className="mt-4 w-full max-w-[1000px] table-fixed" aria-label={groupName(g[0])}>
+          <div key={g[0].group} className="scroll-x mt-4 max-w-[1000px]">
+          <table className="w-full min-w-[780px] table-fixed" aria-label={groupName(g[0])}>
             <caption className="pb-1 text-left font-semibold">
               {groupName(g[0])} <span className="font-normal text-muted">· {g[0].peers + 1} in the group</span>
             </caption>
@@ -119,6 +120,7 @@ export function PeersView({ f, ships }: { f: Filter; ships: Map<string, Shipment
               ))}
             </tbody>
           </table>
+          </div>
         ))
       )}
     </div>

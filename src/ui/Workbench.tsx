@@ -195,7 +195,7 @@ export function WorkbenchView() {
           <span className="text-[11.5px] text-muted">Files stay in this page: they are not saved or shared, and a saved query that uses one runs only where the file is added.</span>
         </div>
       )}
-      <div className="mt-3 grid max-w-[1300px] grid-cols-[1fr_280px] gap-4">
+      <div className="mt-3 grid max-w-[1300px] gap-4 md:grid-cols-[1fr_280px]">
         <div className="min-w-0">
           <textarea
             className="mono h-[150px] w-full resize-y rounded-[4px] border border-line bg-raise p-2 text-[16px] sm:text-[12.5px]"

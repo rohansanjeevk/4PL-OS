@@ -434,7 +434,7 @@ export function ReviewTab({ clientId }: { clientId: string }) {
     });
   }, [k.archived, k.shipments, k.exceptions, k.contractFor, k.orders, k.loads, k.targets, k.clientInvoices, k.workspace, c, clientId, q.from, q.to]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="grid h-full min-h-0 xl:grid-cols-[minmax(0,1fr)_320px]" aria-label="Quarterly review">
+    <div className="h-full min-h-0 max-xl:overflow-y-auto xl:grid xl:grid-cols-[minmax(0,1fr)_320px]" aria-label="Quarterly review">
       <div className="scroll-y min-h-0 bg-raise">
         <article className="mx-auto max-w-[760px] px-6 py-6">
           <ReportPreview md={md} />
