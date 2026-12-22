@@ -13,7 +13,7 @@ import { day } from '../format';
 import { Beeswarm } from './Beeswarm';
 import { CalendarHeat } from './CalendarHeat';
 import { Multiples, rangeText } from './Multiples';
-import { byDay, dayStart, domain, dotMeasure, dots, hasSel, picked, rank, type Dot, type Sel } from './spread';
+import { byDay, dayStart, scaleFor, dotMeasure, dots, hasSel, picked, rank, type Dot, type Sel } from './spread';
 
 const PLURAL: Record<string, string> = { trade: 'trades', carrier: 'main carriers' };
 
@@ -24,7 +24,7 @@ export function SpreadPanel({ rows, f, m, dim, controls, sel, onSel }: { rows: R
   const split = dm !== m || m.id === 'delay';
   const ds = useMemo(() => dots(rows, dm), [rows, dm]);
   const all = useMemo(() => ds.map((d) => d.v), [ds]);
-  const dom = useMemo(() => domain(dm.id === 'delay' ? [...all, 0] : all), [all, dm]);
+  const scale = useMemo(() => scaleFor(all), [all]);
   const days = useMemo(() => byDay(rows, m, f.from, f.to), [rows, m, f.from, f.to]);
   const { groups, total } = useMemo(() => pivot(rows, dim, m === dm ? [m] : [m, dm]), [rows, dim, m, dm]);
   const any = hasSel(sel);
@@ -61,7 +61,7 @@ export function SpreadPanel({ rows, f, m, dim, controls, sel, onSel }: { rows: R
         note={controls}
       />
       <div className="px-5 pb-2 text-small text-muted">
-        {dm.name === m.name ? m.name : `${m.name}. Each dot shows hours against plan`}, one dot per shipment{dm.unit ? `, in ${dm.unit}` : ''}.
+        Each dot is one shipment, placed by {dm.id === 'delay' ? 'its delivery against plan' : `${m.name.toLowerCase()} (${m.unit})`}.
         {m.estimate && ' An estimate from emission factors.'}
         {ds.length < rows.length && ` ${rows.length - ds.length} shipments have no value and are left out.`}
         {k.workspace === 'sandbox' && <span className="text-amber"> Practice data: the shipments are simulated.</span>}
@@ -86,12 +86,12 @@ export function SpreadPanel({ rows, f, m, dim, controls, sel, onSel }: { rows: R
         )}
       </div>
       <div className="px-5">
-        <Beeswarm ds={ds} m={dm} dom={dom} on={on} range={sel.range} split={split} describe={describe} onOpen={(d) => k.shipments.has(d.id) && ui.select(d.id)} onRange={(range) => onSel({ ...sel, range })} />
+        <Beeswarm ds={ds} m={dm} scale={scale} on={on} range={sel.range} split={split} describe={describe} onOpen={(d) => k.shipments.has(d.id) && ui.select(d.id)} onRange={(range) => onSel({ ...sel, range })} />
       </div>
       <div className="mt-6 grid gap-x-8 gap-y-6 border-t border-line px-5 py-5 xl:grid-cols-[minmax(300px,2fr)_minmax(0,3fr)]">
         <div>
           <h3 className="text-body font-semibold">{m.name} by day</h3>
-          <p className="mb-3 text-small text-muted">{m.better ? 'Darker is worse.' : 'Darker is more.'} Days follow this device’s clock.</p>
+          <p className="mb-3 text-small text-muted">{m.better ? 'Stronger colour is worse.' : 'Stronger colour is more.'} Days follow this device’s clock.</p>
           <CalendarHeat days={days} m={m} sel={sel.day} lit={lit} onPick={(t) => onSel({ ...sel, day: sel.day === t ? undefined : t })} />
         </div>
         <div>
@@ -99,7 +99,7 @@ export function SpreadPanel({ rows, f, m, dim, controls, sel, onSel }: { rows: R
           <p className="mb-3 text-small text-muted">
             {dim.ordered ? 'In order of time' : m.better ? 'Worst first, those with under 6 shipments last' : 'Most shipments first'}, all on one scale. The dashed line is the middle of all shipments{m.kind === 'rate' ? '; the bar under a rate is its likely range, the tick on it the rate for all' : ''}.
           </p>
-          <Multiples groups={groups} m={m} all={total.cells[m.id].value} allMid={mid} dom={dom} ordered={dim.ordered} sel={sel.group} on={on} noun={noun} onPick={(g) => onSel({ ...sel, group: sel.group === g ? undefined : g })} />
+          <Multiples groups={groups} m={m} all={total.cells[m.id].value} allMid={mid} scale={scale} ordered={dim.ordered} sel={sel.group} on={on} noun={noun} onPick={(g) => onSel({ ...sel, group: sel.group === g ? undefined : g })} />
         </div>
       </div>
       <Tables {...{ m, dm, dim, days, groups, chosen, any }} />

@@ -19,7 +19,7 @@ export function CalendarHeat({ days, m, sel, lit, onPick }: { days: Day[]; m: Me
   const btns = useRef(new Map<number, HTMLButtonElement>());
   const dom = useMemo<[number, number]>(() => (m.kind === 'rate' ? [0, 1] : domain(days.flatMap((d) => (d.cell.value == null ? [] : [d.cell.value])))), [days, m]);
   const weeks = (days.at(-1)?.week ?? 0) + 1;
-  const size = Math.max(14, Math.min(32, Math.floor((w - LEFT) / weeks)));
+  const size = Math.max(14, Math.min(38, Math.floor((w - LEFT) / weeks)));
   const x = (d: Day) => LEFT + d.week * size;
   const y = (d: Day) => TOP + d.dow * size;
   const cur = Math.min(at, days.length - 1);

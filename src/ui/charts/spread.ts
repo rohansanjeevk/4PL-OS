@@ -82,6 +82,47 @@ export function domain(vs: readonly number[]): [number, number] {
   return [min >= 0 ? Math.max(0, lo - pad) : lo - pad, hi + pad];
 }
 
+/** Where a value sits along a shared axis, 0 to 1. */
+export interface Scale {
+  lo: number;
+  hi: number;
+  /** each equal step multiplies: for amounts whose large ones are many times the usual */
+  log: boolean;
+  /** how many values lie past each end, to be drawn apart */
+  under: number;
+  over: number;
+  at: (v: number) => number;
+  inv: (t: number) => number;
+}
+export function scaleFor(vs: readonly number[]): Scale {
+  const mid = quantile([...vs], 0.5) ?? 0,
+    q1 = quantile([...vs], 0.25) ?? 0,
+    top = quantile([...vs], 0.95) ?? 0;
+  const log = q1 > 0 && vs.every((v) => v > 0) && top > 8 * mid;
+  // in tens there is room for every value, so only an even scale sets the far ones apart
+  const [lo, b] = log ? [Math.log10(quantile([...vs], 0)!) - 0.04, Math.log10(quantile([...vs], 1)!) + 0.04] : domain(vs);
+  const f = log ? Math.log10 : (v: number) => v;
+  return {
+    lo: log ? 10 ** lo : lo,
+    hi: log ? 10 ** b : b,
+    log,
+    under: vs.filter((v) => f(v) < lo).length,
+    over: vs.filter((v) => f(v) > b).length,
+    at: (v) => Math.min(1, Math.max(0, (f(v) - lo) / (b - lo))),
+    inv: (t) => (log ? 10 ** (lo + t * (b - lo)) : lo + t * (b - lo)),
+  };
+}
+/** Round values on a scale in tens: 1, 10, 100, with 2 and 5 between where there is room. */
+export function logTicks(lo: number, hi: number, n: number): number[] {
+  const of = (steps: number[]) => {
+    const out: number[] = [];
+    for (let e = Math.floor(Math.log10(lo)); e <= Math.log10(hi); e++) for (const s of steps) if (s * 10 ** e >= lo && s * 10 ** e <= hi) out.push(Number((s * 10 ** e).toPrecision(1)));
+    return out;
+  };
+  const fine = of([1, 2, 5]);
+  return fine.length <= n + 1 ? fine : of([1]);
+}
+
 const HOURS = [1, 2, 3, 6, 12, 24, 48, 96, 168, 336];
 /** Round tick values inside a scale, about `n` of them; hours step by parts of a day. */
 export function ticks(lo: number, hi: number, n: number, hours = false): number[] {
@@ -93,7 +134,7 @@ export function ticks(lo: number, hi: number, n: number, hours = false): number[
   return out;
 }
 
-/** Which of `k` steps a value falls in, from light (0) to dark. Darker is worse where a measure has a good direction. */
+/** Which of `k` steps a value falls in, from faint (0) to strong. Stronger is worse where a measure has a good direction. */
 export function shade(v: number, [lo, hi]: [number, number], better: Measure['better'], k = 5): number {
   const t = Math.min(1, Math.max(0, (v - lo) / (hi - lo || 1)));
   const i = Math.min(k - 1, Math.floor(t * k));

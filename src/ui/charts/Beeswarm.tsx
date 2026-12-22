@@ -4,17 +4,17 @@ import { useMemo, useRef, useState } from 'react';
 import { quantile, type Measure } from '@/kernel/metrics';
 import { day } from '../format';
 import { dotPath, Dots, Tip, useWidth } from './parts';
-import { swarm, ticks, type Dot } from './spread';
+import { logTicks, swarm, ticks, type Dot, type Scale } from './spread';
 
 const PAD = 16;
 
-/** Short axis labels: hours against plan read as days once they pass two. */
-export const axisLabel = (m: Measure, v: number) => (m.id !== 'delay' ? m.format(v) : v === 0 ? 'on plan' : `${v > 0 ? '+' : '−'}${Math.abs(v) >= 48 && Math.abs(v) % 24 === 0 ? `${Math.abs(v) / 24} d` : `${Math.abs(v)} h`}`);
+/** Short axis labels: hours against plan read as whole days where they are. */
+export const axisLabel = (m: Measure, v: number) => (m.id !== 'delay' ? m.format(v) : v === 0 ? 'on plan' : `${v > 0 ? '+' : '−'}${Math.abs(v) >= 24 && Math.abs(v) % 24 === 0 ? `${Math.abs(v) / 24} d` : `${Math.abs(v)} h`}`);
 
-export function Beeswarm({ ds, m, dom, on, range, split, describe, onOpen, onRange }: {
+export function Beeswarm({ ds, m, scale, on, range, split, describe, onOpen, onRange }: {
   ds: Dot[];
   m: Measure;
-  dom: [number, number];
+  scale: Scale;
   /** ids picked elsewhere; null when nothing is */
   on: Set<string> | null;
   range?: [number, number];
@@ -34,8 +34,12 @@ export function Beeswarm({ ds, m, dom, on, range, split, describe, onOpen, onRan
   const H = w < 480 ? 170 : 210;
   const mid = top + H / 2;
   const base = top + H + 6;
-  const X = (v: number) => PAD + ((Math.min(dom[1], Math.max(dom[0], v)) - dom[0]) / (dom[1] - dom[0])) * (w - 2 * PAD);
-  const V = (x: number) => (x <= PAD + 1 ? -Infinity : x >= w - PAD - 1 ? Infinity : dom[0] + ((x - PAD) / (w - 2 * PAD)) * (dom[1] - dom[0]));
+  // values past an end stand apart in a strip of their own, so none reads as a value it does not have
+  const { under, over } = scale;
+  const L = under ? 52 : PAD,
+    R = w - (over ? 52 : PAD);
+  const X = (v: number) => (v < scale.lo ? PAD : v > scale.hi ? w - PAD : L + scale.at(v) * (R - L));
+  const V = (x: number) => (x <= L ? -Infinity : x >= R ? Infinity : scale.inv((x - L) / (R - L)));
 
   const { pts, r, tight } = useMemo(() => {
     if (w <= 0) return { pts: [], r: 4, tight: false };
@@ -43,7 +47,7 @@ export function Beeswarm({ ds, m, dom, on, range, split, describe, onOpen, onRan
     const s = swarm(xs, H / 2, w < 480 ? 4 : 5);
     return { pts: xs.map((x, i) => ({ x, y: mid + s.ys[i] })), r: s.r, tight: s.tight };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ds, dom[0], dom[1], w]);
+  }, [ds, scale, w]);
   const order = useMemo(() => ds.map((_, i) => i).sort((a, b) => ds[a].v - ds[b].v), [ds]);
   const paths = useMemo(() => {
     const of = (late: boolean, only?: Set<string> | null) => dotPath(pts.filter((_, i) => !ds[i].row.onTime === late && (!only || only.has(ds[i].id))));
@@ -51,8 +55,6 @@ export function Beeswarm({ ds, m, dom, on, range, split, describe, onOpen, onRan
   }, [pts, ds, on]);
   const vs = useMemo(() => ds.map((d) => d.v), [ds]);
   const [q1, q2, q3] = useMemo(() => [0.25, 0.5, 0.75].map((p) => quantile(vs, p) ?? 0), [vs]);
-  const under = vs.filter((v) => v < dom[0]).length,
-    over = vs.filter((v) => v > dom[1]).length;
 
   const near = (x: number, y: number) => {
     let best = -1,
@@ -91,7 +93,7 @@ export function Beeswarm({ ds, m, dom, on, range, split, describe, onOpen, onRan
   const blue = 'var(--s1)',
     late = split ? 'var(--s2)' : 'var(--s1)';
   const box = drag ?? (range ? ([range[0] === -Infinity ? 0 : X(range[0]) - r, range[1] === Infinity ? w : X(range[1]) + r] as const) : null);
-  const tk = w > 0 ? ticks(dom[0], dom[1], w < 480 ? 4 : 8, m.id === 'delay') : [];
+  const tk = w > 0 ? (scale.log ? logTicks(scale.lo, scale.hi, w < 480 ? 4 : 9) : ticks(scale.lo, scale.hi, w < 480 ? 4 : 8, m.id === 'delay')) : [];
   const h = hov != null && pts[hov] ? hov : null;
   const lab = X(q2) > w * 0.6;
   return (
@@ -136,7 +138,7 @@ export function Beeswarm({ ds, m, dom, on, range, split, describe, onOpen, onRan
         onPointerCancel={() => ((down.current = null), setDrag(null))}
         onPointerLeave={() => down.current == null && setHov(null)}
       >
-        {tk.map((t) => (
+        {tk.filter((t) => w >= 480 || ((!over || X(t) < R - 84) && (!under || X(t) > L + 84))).map((t) => (
           <g key={t}>
             <line x1={X(t)} x2={X(t)} y1={top} y2={base} stroke={t === 0 && m.id === 'delay' ? 'var(--axis)' : 'var(--grid)'} />
             <text x={X(t)} y={base + 18} textAnchor={X(t) < 28 ? 'start' : X(t) > w - 28 ? 'end' : 'middle'} fontSize="11" fill="var(--muted)" className="tnum">
@@ -144,6 +146,9 @@ export function Beeswarm({ ds, m, dom, on, range, split, describe, onOpen, onRan
             </text>
           </g>
         ))}
+        {[under && L - 18, over && R + 18].map((x, i) => (x ? <line key={i} x1={x} x2={x} y1={top} y2={base} stroke="var(--axis)" /> : null))}
+        {over > 0 && <text x={w} y={w < 480 ? base + 18 : 12} textAnchor="end" fontSize="11" fill="var(--muted)">{over} past {m.format(scale.hi)}</text>}
+        {under > 0 && <text x={0} y={w < 480 ? base + 18 : 12} fontSize="11" fill="var(--muted)">{under} past {m.format(scale.lo)}</text>}
         {box && <rect x={box[0]} width={Math.max(0, box[1] - box[0])} y={top} height={base - top} fill="var(--ink)" opacity={0.06} />}
         {box && [box[0], box[1]].map((x, i) => <line key={i} x1={x} x2={x} y1={top} y2={base} stroke="var(--muted)" />)}
         <Dots d={paths.ok} r={r} color={blue} dim={!!on} move />
@@ -165,8 +170,7 @@ export function Beeswarm({ ds, m, dom, on, range, split, describe, onOpen, onRan
         {split && <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full" style={{ background: blue }} />On time</span>}
         {split && <span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full" style={{ background: late }} />Late</span>}
         <span className="flex items-center gap-1.5"><i className="h-1 w-5 rounded-full bg-ink" />Middle half: {m.format(q1)} to {m.format(q3)}</span>
-        {under > 0 && <span>{under} further left, drawn at the edge.</span>}
-        {over > 0 && <span>{over} further right, drawn at the edge.</span>}
+        {scale.log && <span>The scale multiplies: each equal step is the same number of times more.</span>}
         {tight && <span>Dots overlap: there are more than fit.</span>}
       </div>
       <div aria-live="polite" className="sr-only">{h != null ? `${ds[h].row.s.plan.ref}: ${m.format(ds[h].v)}` : ''}</div>

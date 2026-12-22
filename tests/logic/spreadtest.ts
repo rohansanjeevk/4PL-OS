@@ -2,7 +2,7 @@
 // dots never overlap when they fit, far outliers are pinned and not dropped, and picks narrow each other.
 import { ok, done } from './_ok';
 import { DIMENSION, MEASURE, pivot, type Row } from '../../src/kernel/metrics';
-import { addDays, byDay, dayStart, domain, dotMeasure, dots, picked, rank, shade, swarm, ticks } from '../../src/ui/charts/spread';
+import { addDays, byDay, dayStart, domain, dotMeasure, dots, picked, logTicks, rank, scaleFor, shade, swarm, ticks } from '../../src/ui/charts/spread';
 
 const T0 = new Date(2026, 9, 14, 9).getTime(); // a Wednesday; the range crosses clock changes in Europe and the US
 const lanes = ['A>B', 'C>D', 'E>F'];
@@ -30,7 +30,16 @@ ok('equal values still get a scale', domain([5, 5, 5])[0] < 5 && domain([5, 5, 5
 ok('ticks are round and inside', ticks(-30, 70, 5, true).join() === '-24,0,24,48' && ticks(0, 97, 5).every((t) => t % 20 === 0), ticks(-30, 70, 5, true).join());
 ok('a tiny scale still gives few ticks', ticks(0, 0.013, 5).length <= 8 && ticks(0, 0.013, 5).length >= 3);
 
-ok('darker is worse', shade(1, [0, 1], 'high') === 0 && shade(0, [0, 1], 'high') === 4 && shade(1, [0, 1], 'low') === 4 && shade(9, [0, 1], undefined) === 4);
+const wide = [...Array.from({ length: 60 }, (_, i) => 1 + i / 4), 350, 360, 370, 380, 390, 450, 460, 480];
+const sc = scaleFor(wide);
+ok('amounts many times the usual get a scale in tens, none left out', sc.log && !sc.over && !sc.under && sc.at(1) > 0 && sc.at(480) < 1);
+ok('a scale turns back into its values', Math.abs(sc.inv(sc.at(37)) - 37) < 1e-6 && Math.abs(scaleFor([-5, 0, 9]).inv(scaleFor([-5, 0, 9]).at(3)) - 3) < 1e-9);
+ok('amounts under 1 fit a scale in tens', scaleFor([0.02, 0.03, 0.04, 0.05, 0.05, 0.06, 0.07, 0.9, 1.5, 2]).at(0.02) >= 0 && scaleFor(wide.map((v) => v / 100)).under === 0);
+const pins = scaleFor([...Array.from({ length: 50 }, (_, i) => i - 25), 5000]);
+ok('hours keep an even scale and count what lies past it', !pins.log && pins.over === 1 && pins.under === 0);
+ok('ticks in tens', logTicks(0.8, 600, 4).join() === '1,10,100' && logTicks(3, 60, 6).join() === '5,10,20,50', logTicks(3, 60, 6).join());
+
+ok('stronger is worse', shade(1, [0, 1], 'high') === 0 && shade(0, [0, 1], 'high') === 4 && shade(1, [0, 1], 'low') === 4 && shade(9, [0, 1], undefined) === 4);
 
 const gap = (xs: number[], s: { ys: number[]; r: number }) => {
   let m = Infinity;
