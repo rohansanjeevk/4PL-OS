@@ -3,6 +3,7 @@
 // no GPU the trails draw on a 2D canvas instead; with reduced motion nothing animates. A planned trip plays along its
 // route. Nothing is fetched from outside the app. Screenshots go to test-results/ for a look.
 import { test, expect, loadDemo, type App } from './fixtures';
+import { ALLOWED_HOSTS } from '../../scripts/bundle-hosts.mjs';
 
 const shots = 'test-results/mapflows';
 
@@ -77,7 +78,7 @@ test('live flows: trails on the GPU, a time slider, colour by status, and the sa
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${shots}/lanes-3d.png` });
 
-  expect(app.outside.slice(outsideBefore).filter((u) => !/fonts\.(googleapis|gstatic)\.com/.test(u))).toEqual([]);
+  expect(app.outside.slice(outsideBefore).filter((u) => !ALLOWED_HOSTS.includes(new URL(u).hostname))).toEqual([]);
   expect(app.errors.filter((e) => !/WebGL|GPU|webgpu/i.test(e))).toEqual([]);
 });
 
