@@ -121,6 +121,8 @@ export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'CONTRACT_RECORD_SET', // a recorded carrier, warehouse or client contract and its indexation (#722); database enforcement is a follow-up migration for the code session
   'RISK_ENTRY_SET', // the risk register is management's record (#723); database enforcement is a follow-up migration for the code session
   'DECARBON_TARGET_SET', // a science-based emissions target per client or team (#726); database enforcement is a follow-up migration for the code session
+  'STOCK_SERVICE_LEVELS_SET', // service level by ABC/XYZ class (#714); database enforcement is a follow-up migration for the code session
+  'STOCK_POLICY_DECIDED', // adopting a target-stock policy feeds the supply plan (#714); same follow-up migration
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];

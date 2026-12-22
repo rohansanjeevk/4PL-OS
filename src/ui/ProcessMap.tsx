@@ -8,6 +8,7 @@ import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Def, Drill } from './Explore';
 import { Btn, Empty, cx } from './bits';
+import { adoptedPolicies, projectStockPolicy, stockPolicyCard } from '@/kernel/stockpolicy';
 import { masterDataCard } from '@/kernel/processhub';
 import { projectMasterGovernance } from '@/kernel/masterdata';
 import { costServeCard, supplyPlanCard, type ProcessCard } from '@/kernel/processhub';
@@ -67,6 +68,9 @@ function ProcessCards() {
   }, [k.shipments, k.archived, k.events, k.canSimulate, k.now, k.rateCards, k.loads]);
   const notice = register.filter((r) => r.renewal && r.renewal.state !== 'ok').length;
   const riskFlags = useMemo(() => registerFlags(projectRisk(k.events), k.now), [k.events, k.now]);
+  const stockPolicy = useMemo(() => projectStockPolicy(k.events), [k.events]);
+  const adoptedCount = adoptedPolicies(stockPolicy).size;
+  const waitingPolicies = [...stockPolicy.proposals.values()].filter((p) => !stockPolicy.decisions.has(p.id)).length;
   const cards: ProcessCard[] = [
     masterDataCard(
       `${waiting} change proposal${waiting === 1 ? '' : 's'} waiting · ${gov.merges.length} duplicate${gov.merges.length === 1 ? '' : 's'} merged · owners named for ${gov.owners.size} of 5 domains`,
@@ -95,6 +99,10 @@ function ProcessCards() {
     riskResilienceCard(
       `${riskFlags.byBand.extreme + riskFlags.byBand.high} high or extreme risks · ${riskFlags.overdueReviews.length} reviews overdue · ${riskFlags.uncovered.length} high risks with no playbook`,
       riskFlags.overdueReviews.length > 0 || riskFlags.uncovered.length > 0,
+    ),
+    stockPolicyCard(
+      `${adoptedCount} adopted target${adoptedCount === 1 ? '' : 's'} feeding the supply plan · ${waitingPolicies} polic${waitingPolicies === 1 ? 'y' : 'ies'} waiting for a decision`,
+      waitingPolicies > 0,
     ),
   ];
   return (
