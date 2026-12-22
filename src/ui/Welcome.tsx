@@ -60,7 +60,7 @@ export function Welcome({ onTour, onClose }: { onTour?: () => void; onClose: () 
         <section aria-label="One shipment, start to finish" className="mt-12 sm:mt-16">
           <ol className="relative grid gap-6 md:grid-cols-5 md:gap-5">
             {/* the route: down the side on a phone, across from md */}
-            <li aria-hidden="true" className="absolute bottom-10 left-[5px] top-2 w-px origin-top-left animate-grow bg-[color:var(--axis)] md:bottom-auto md:left-0 md:right-[20%] md:top-[5px] md:h-px md:w-auto" />
+            <li aria-hidden="true" className="absolute bottom-10 left-[5px] top-2 w-px origin-top-left animate-grow bg-[color:var(--axis)] md:bottom-auto md:left-0 md:right-[calc(20%-4px)] md:top-[5px] md:h-px md:w-auto" />
             {STOPS.map((s, i) => (
               <li key={s.when} className="relative animate-rise pl-7 md:pl-0" style={{ animationDelay: `${i * 60}ms` }}>
                 <i
