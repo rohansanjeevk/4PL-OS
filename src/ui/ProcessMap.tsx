@@ -13,6 +13,8 @@ import { projectMasterGovernance } from '@/kernel/masterdata';
 import { costServeCard, type ProcessCard } from '@/kernel/processhub';
 import { projectTdabc } from '@/kernel/costserve';
 import { contractLifeCard } from '@/kernel/processhub';
+import { riskResilienceCard } from '@/kernel/processhub';
+import { projectRisk, registerFlags } from '@/kernel/risk';
 import { contractRegister, projectContractLife } from '@/kernel/contractlife';
 import { day } from './format';
 
@@ -52,6 +54,7 @@ function ProcessCards() {
   );
   const overdue = register.reduce((n, r) => n + r.obligations.filter((o) => o.state === 'overdue').length, 0);
   const notice = register.filter((r) => r.renewal && r.renewal.state !== 'ok').length;
+  const riskFlags = useMemo(() => registerFlags(projectRisk(k.events), k.now), [k.events, k.now]);
   const cards: ProcessCard[] = [
     masterDataCard(
       `${waiting} change proposal${waiting === 1 ? '' : 's'} waiting · ${gov.merges.length} duplicate${gov.merges.length === 1 ? '' : 's'} merged · owners named for ${gov.owners.size} of 5 domains`,
@@ -64,6 +67,10 @@ function ProcessCards() {
     contractLifeCard(
       `${register.length} contracts on the register · ${overdue} obligation${overdue === 1 ? '' : 's'} overdue · ${notice} renewal${notice === 1 ? '' : 's'} needing notice or ended`,
       overdue > 0 || notice > 0,
+    ),
+    riskResilienceCard(
+      `${riskFlags.byBand.extreme + riskFlags.byBand.high} high or extreme risks · ${riskFlags.overdueReviews.length} reviews overdue · ${riskFlags.uncovered.length} high risks with no playbook`,
+      riskFlags.overdueReviews.length > 0 || riskFlags.uncovered.length > 0,
     ),
   ];
   return (
