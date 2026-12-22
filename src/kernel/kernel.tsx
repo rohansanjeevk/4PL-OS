@@ -111,6 +111,8 @@ export interface KernelApi {
   pool?: Backend['pool'];
   /** supplier update links for inbound purchase orders (#497): Supabase only */
   supplierLinks?: Backend['supplierLinks'];
+  /** supplier commitment links (#760), Supabase only */
+  supplyCommitLinks?: Backend['supplyCommitLinks'];
   /** the marketplace gate (#504), Supabase only */
   marketGate?: Backend['marketGate'];
   /** the marketplace (#503), Supabase only */
@@ -2150,6 +2152,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       marketplace: backend?.marketplace,
       pool: backend?.pool,
       supplierLinks: backend?.supplierLinks,
+      supplyCommitLinks: backend?.supplyCommitLinks,
       trackingLinks: backend?.trackingLinks,
       canWrite: role !== 'viewer',
       events,

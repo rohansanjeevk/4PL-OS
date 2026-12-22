@@ -99,6 +99,15 @@ export interface Backend {
     list: (poId?: string) => Promise<import('./inbound').SupplierLinkRow[]>;
     url: (token: string) => string;
   };
+  /** Optional: supplier commitment links (#760), for the Supabase provider only: a contributor makes a link for one
+   *  supplier and one planning cycle; the supplier confirms or proposes each quantity asked on supplier-plan.html,
+   *  which writes SUPPLY_COMMITMENT_SET with via 'portal'. The artifact has none, and the team records replies itself. */
+  supplyCommitLinks?: {
+    create: (o: { supplier: string; cycle: string; grain: import('./demand').Grain; asks: import('./supplyplan').PortalAsk[]; days?: number }) => Promise<string>;
+    revoke: (o: { supplier: string; cycle: string; grain: import('./demand').Grain }) => Promise<void>;
+    list: () => Promise<import('./supplyplan').SupplyCommitLinkRow[]>;
+    url: (token: string) => string;
+  };
   /** Optional: the marketplace gate (#504), for the Supabase provider only: whether a company may open requests to
    * other providers. The answer never says which team manages it; a block is written to both logs by the database. */
   marketGate?: (gstinOrPan: string, company: string) => Promise<{ open: boolean; reason?: 'managed' }>;

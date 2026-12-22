@@ -339,6 +339,7 @@ export const TABLES: Record<string, TableRow> = {
   'pool.rows': { holds: 'Consented, anonymised rows from teams (lane by region, ISO week, counts, rounded medians); no names, places, references or margins', personal: 'None', read: 'Nobody through the API; pooled benchmarks only above 5 teams and 20 prices' },
   'pool.contributions': { holds: 'Pooled data store audit: every batch a team sent and every withdrawal, with use, rows, digest and time', personal: 'Sender’s user id', read: 'Nobody through the API; a team sees its own totals through pool_status' },
   'public.supplier_links': { holds: 'Supplier update links for inbound purchase orders; token stored only as SHA-256', personal: 'Maker’s user id', read: 'Members of the team' },
+  'public.supply_commit_links': { holds: 'Supplier commitment links: the quantities a supply plan asks of one supplier by SKU, site and period, with no customer, demand or cost; token stored only as SHA-256', personal: 'Maker’s user id', read: 'Members of the team' },
   'public.feed_keys': { holds: 'Power BI feed keys, hash only', personal: 'Maker’s user id', read: 'Nobody signed in directly; admins list them through a function' },
   'public.sensor_keys': { holds: 'Sensor ingest keys, hash only', personal: 'Maker’s user id', read: 'Nobody signed in directly; admins through a function' },
   'public.sensor_devices': { holds: 'Devices linked to shipments', personal: '–', read: 'Members of the team' },
