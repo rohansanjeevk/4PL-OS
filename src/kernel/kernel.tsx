@@ -75,14 +75,15 @@ import { collectedTax, creditTax, entityForClient, projectTaxMarkets, type Marke
 import { invoiceLines as returnInvoiceLines, projectGoodsReturns } from './returns';
 import { conv } from './audit';
 import { inWorkspace, manualLegs, projectReference, projectWork, stampWorkspace, workspacePath, type Handover, type NewShipment, type Workspace } from './work';
-import { aloneNow, bookOf, decideEvents, doneEvents, dutiesIn, guardAgents, guardStopped, isAgentDoc, limitsEvent, loadDuties, modeEvent, personsEvents, recordRun, resumeEvent, stopEvent, type GateCtx } from './agents/gate';
+import { aloneNow, bookOf, decideEvents, doneEvents, dutiesIn, guardAgents, guardStopped, isAgentDoc, limitsEvent, loadDuties, modeEvent, personsEvents, recordRun, resumeEvent, stopEvent, trialsNow, type GateCtx } from './agents/gate';
 import { settledStaging } from './agents/intakesettled';
-import { projectAgents, type AgentBook } from './agents/book';
+import { isStopped, projectAgents, type AgentBook } from './agents/book';
 import { AGENT_EVENT_TYPES, makeFacts, type AgentFacts, type AgentLimits, type AgentMode, type Decision, type DutyId, type StopScope } from './agents/contract';
 import { DUTY_IDS } from './agents/registry';
-import { bookingArrival, bookingEvents, cancelBookingEvents, dueLoads, guardBooking, isBookingEvent, nextBooking, projectBookings, proposalWaits, proposeBooking, refuseBooking, type BookingCtx } from './bookingagent';
+import { bookingArrival, bookingEvents, bookingTrial, trialKey, cancelBookingEvents, dueLoads, guardAutopilot, autopilotWaits, guardBooking, isBookingEvent, nextBooking, projectBookings, proposalWaits, proposeBooking, refuseBooking, type BookingCtx } from './bookingagent';
 import { guardNegotiation, isNegotiationEvent, openNegotiation, replyEvents, stopNegotiation, type Subject } from './negotiation';
 import { fitSteps } from './twin';
+import type { Rehearsal, Trial } from './agents/rehearse';
 import { decisionEvents, projectLimits, projectPlans, type Plan, type PlanState } from './ops';
 import { earnedKinds, projectBars, standings } from './autonomy';
 import { acceptance, decidedMoves } from './overrides';
@@ -1182,17 +1183,19 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       // its counter-offers (#1185), the same way; the approval beside one has passed the agents' gate above
       guardNegotiation(pending as KernelEvent[], bookingCtx.current(), (e) => e.type === 'AGENT_DECIDED' || e.type === 'AGENT_DONE');
     }
+    guardAutopilot(written, () => bookingCtx.current()); // the autopilot is held to the same limits and record (#1209)
     // a live event document has its own path, so the sandbox and live copies of one event never share one (#303)
     // a batch too big for one shared-store document goes as parts that each fit (#918)
     const q = queue.current;
     // held from here, before the write lands, so the next booking counts this one against the limits
     if (byAgent) agentsWritten.current = [...agentsWritten.current, ...written];
-    if (booking) bookingWritten.current.push(...(pending as KernelEvent[]));
+    const held = booking || written.some((e) => e.type === 'TENDER_SENT' && e.actor === 'system'); // the autopilot's too
+    if (held) bookingWritten.current.push(...(pending as KernelEvent[]));
     try {
       await Promise.all(fitDoc(workspacePath(path, wsRef.current), stampWorkspace(path, data, wsRef.current)).map((d) => q.put(d.path, d.data)));
     } catch (e) {
       if (byAgent) agentsWritten.current = agentsWritten.current.filter((x) => !written.includes(x));
-      if (booking) bookingWritten.current = bookingWritten.current.filter((x) => !(pending as KernelEvent[]).includes(x));
+      if (held) bookingWritten.current = bookingWritten.current.filter((x) => !(pending as KernelEvent[]).includes(x));
       throw e;
     }
   }, [backend]);
@@ -1385,6 +1388,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       if (!load.autopilot || load.status === 'Booked' || load.status === 'Cancelled') continue;
       if (load.status === 'Covered') {
         const id = evtId('manual', load.id, 'BOOKED');
+        if (autopilotWaits(load, null, bookingCtx.current()).length) continue; // a person books it
         if (!queued.current.has(id)) {
           queued.current.add(id);
           jobs.push(bookLoadWith(load, ord.orders, shipments.size, 'system', 'system').then(() => undefined).catch(() => void queued.current.delete(id)));
@@ -1397,6 +1401,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
         if (!r) continue;
         const ev = tenderEvent(load, leg.seq, r, 'system', 'system');
         if (eventIds.has(ev.id) || queued.current.has(ev.id)) continue;
+        if (autopilotWaits(load, { legSeq: leg.seq, rateInr: r.rateInr }, bookingCtx.current()).length) continue; // a person sends it
         queued.current.add(ev.id);
         written++;
         jobs.push(put(`events/${ev.id}`, { kind: 'event', event: ev } as unknown as Record<string, unknown>).catch(() => void queued.current.delete(ev.id)));
@@ -1903,16 +1908,11 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       const startAt = Math.max(t + 2 * H, ...os.map((o) => o.readyAt));
       const ev = { id: evtId('manual', id, 'PLANNED'), aggregateId: id, shipmentId: id, type: 'LOAD_PLANNED', load: { id, ref, clientId, orderIds, laneId, equipment: buildEquipment(laneId, wt, vol), startAt, simulated: opts.simulated, autopilot: opts.autopilot }, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent;
       await writeEvent(ev);
-      if (opts.autopilot) {
-        const load = projectOrders([...events, ev], shipments, t).loads.get(id)!;
-        for (const leg of load.legs) {
-          const r = nextToTender(load, leg.seq, cards, blockedRef.current);
-          if (r) await writeEvent(tenderEvent(load, leg.seq, r, me));
-        }
-      }
+      // the next tick tenders each leg, where the limits and the record allow it (#1209)
+      if (opts.autopilot) setTimeout(() => tickRef.current().catch(() => {}), 1500);
       return id;
     },
-    [ord, events, shipments, cards, writeEvent, me],
+    [ord, writeEvent, me],
   );
   const setLoadEquipment = useCallback(
     async (loadId: string, equipment: Equipment) => {
@@ -1950,12 +1950,36 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const bookLoad = useCallback(async (load: LoadState) => bookLoadWith(load, ord.orders, shipments.size, me, 'manual'), [bookLoadWith, ord.orders, shipments.size, me]);
 
+  // ---- rehearsals: agents' plans tried in the twin, in a background worker, before they are proposed (#1188) ----
+  const rehearsed = useRef(new Map<string, Rehearsal>());
+  const twinModel = useCallback(() => {
+    const own = [...shipments.values()];
+    const net = effSource === 'network' && panel ? panel.ships : [];
+    return net.length + own.length < 20 ? null : fitSteps([...net, ...own, ...archived.values()], Date.now());
+  }, [shipments, archived, panel, effSource]);
+  /** Runs the trials and keeps each result by id; the gates read only from here. A failed run leaves them for a person. */
+  const rehearseAll = useCallback(
+    async (items: { id: string; trial: Trial | Rehearsal }[], model = items.some((x) => 'ships' in x.trial) ? twinModel() : null) => {
+      if (isStopped(bookOf(gateCtx.current().facts), 'twin.rehearse')) return items.forEach((x) => rehearsed.current.delete(x.id)); // a stopped Twin analyst vouches for nothing
+      const trials = items.flatMap((x) => ('ships' in x.trial ? [{ id: x.id, trial: x.trial }] : (rehearsed.current.set(x.id, x.trial), [])));
+      if (!trials.length) return;
+      try {
+        const { runTask } = await import('./workers');
+        const out = await runTask('rehearse', model, trials.map((x) => x.trial), Date.now(), radar?.incidents ?? []);
+        out.forEach((r, i) => rehearsed.current.set(trials[i].id, r));
+      } catch (e) {
+        console.warn('The twin could not try the agents’ plans:', e);
+      }
+    },
+    [twinModel, radar],
+  );
+
   // ---- the booking agent (#1173) ----
   bookingCtx.current = () => {
     const t = Date.now();
     const extra = (bookingWritten.current = bookingWritten.current.filter((e) => !eventIds.has(e.id)));
     const evs = extra.length ? [...events, ...extra] : events;
-    return { events: evs, loads: extra.length ? projectOrders(evs, shipments, t).loads : ord.loads, shipments, cards, rateCards: auditP.cards, evidence: auditP.evidence, blocked: blockedRef.current, workspace: wsRef.current, role: roleRef.current, me, now: t };
+    return { events: evs, loads: extra.length ? projectOrders(evs, shipments, t).loads : ord.loads, shipments, cards, rateCards: auditP.cards, evidence: auditP.evidence, blocked: blockedRef.current, workspace: wsRef.current, role: roleRef.current, me, now: t, rehearsed: (d) => rehearsed.current.get(trialKey(d)) };
   };
   const writeBooking = useCallback(
     async (evs: KernelEvent[], label: string) => {
@@ -1970,10 +1994,15 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     bookingBusy.current = true;
     const out = { proposed: 0, alone: 0, waiting: 0 };
     try {
-      const own = [...shipments.values()];
-      const net = effSource === 'network' && panel ? panel.ships : [];
-      const model = net.length + own.length < 20 ? null : fitSteps([...net, ...own, ...archived.values()], Date.now());
+      const model = twinModel();
       const due = dueLoads(bookingCtx.current().loads.values());
+      const c0 = bookingCtx.current();
+      const trials = due.flatMap((l) => {
+        const d = nextBooking(l, c0)?.draft;
+        const trial = d && bookingTrial(l, d, c0.now);
+        return trial ? [{ id: trial.key, trial }] : [];
+      });
+      await rehearseAll(trials, model);
       for (const { id } of due) {
         let c = bookingCtx.current();
         const load = c.loads.get(id);
@@ -2003,7 +2032,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     } finally {
       bookingBusy.current = false;
     }
-  }, [shipments, archived, panel, effSource, radar, writeBooking]);
+  }, [twinModel, rehearseAll, radar, writeBooking]);
   const decideBooking = useCallback(
     async (proposalId: string, decision: 'approved' | 'refused', o: { picks?: Record<number, string>; reason?: string } = {}) => {
       const c = bookingCtx.current();
@@ -2054,7 +2083,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       lastFacts.current = { key, facts: makeFacts({ events: extra.length ? [...events, ...extra] : events, shipments, exceptions, staging, incidents, workspace: wsRef.current }) };
     return lastFacts.current.facts;
   };
-  gateCtx.current = () => ({ facts: agentFacts(), role: roleRef.current, me, now: Date.now(), runner: 'page' });
+  gateCtx.current = () => ({ facts: agentFacts(), role: roleRef.current, me, now: Date.now(), runner: 'page', rehearsed: rehearsed.current });
   const writeAgents = useCallback(
     async (evs: KernelEvent[], label: string) => {
       const doc: StoredDoc = evs.length === 1 ? { kind: 'event', event: evs[0] } : { kind: 'batch', source: 'system', label, events: evs };
@@ -2070,6 +2099,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       const out = { proposed: 0, alone: 0, waiting: 0 };
       try {
         const mods = await loadDuties(duties);
+        await rehearseAll(trialsNow(mods, gateCtx.current()));
         const evs = recordRun(mods, gateCtx.current());
         if (evs.length) await writeAgents(evs, 'Agents: what they found');
         for (const e of evs) if (e.type === 'AGENT_PROPOSED') out.proposed += e.proposals.length;
@@ -2093,7 +2123,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
         agentsBusy.current = false;
       }
     },
-    [writeAgents],
+    [writeAgents, rehearseAll],
   );
   const decideAgent = useCallback(
     async (proposalId: string, decision: Decision, reason?: string) => {

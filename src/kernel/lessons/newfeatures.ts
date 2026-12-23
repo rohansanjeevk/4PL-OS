@@ -360,7 +360,7 @@ const ROAD: Lesson[] = [
   {
     id: 'rd-carrier-desk',
     title: 'Let the Carrier desk propose a carrier',
-    why: 'Choosing a carrier means comparing price, record and space for every load. The ops room’s [[Carrier desk]] does that comparison and proposes one, with its reasons. It books alone only below a [[booking limit]] an admin sets, and that starts at zero. Your practice load from Bhiwandi to Gurugram has no carrier yet. The carriers here are simulated.',
+    why: 'Choosing a carrier means comparing price, record and space for every load. The ops room’s [[Carrier desk]] does that comparison and proposes one, with its reasons. It books alone only below a [[booking limit]] an admin sets, which starts at zero, and only once its record has earned it. Your practice load from Bhiwandi to Gurugram has no carrier yet. The carriers here are simulated.',
     minutes: 4,
     situation: 'booking-load',
     steps: [
@@ -401,7 +401,7 @@ const ROAD: Lesson[] = [
         ['Yes, if it is cheaper', 'Yes, below the limit', 'Yes, once Claude explains why'],
       ),
     ],
-    wrap: 'An approved booking covers the load; you turn it into a shipment in Loads & tenders. Until then the booking can be cancelled, with a reason. If an admin sets a limit, “What it booked alone” lists every booking made without a person, the limit at the time and how it turned out.',
+    wrap: 'An approved booking covers the load; you turn it into a shipment in Loads & tenders. Until then the booking can be cancelled, with a reason. Once an admin has set a limit and the record has earned it, “What it booked alone” lists every booking made without a person, the limit at the time and how it turned out.',
   },
   {
     id: 'rd-counter-offers',
@@ -447,6 +447,48 @@ const ROAD: Lesson[] = [
       ),
     ],
     wrap: 'A better price is only a bid. It shows on the shortlist when you look for carriers, and an admin approves it as any spot bid. The same desk can ask for better rates on the bids of a lane tender, which is how a contract rate is renewed; an admin then awards the tender.',
+  },
+  {
+    id: 'rd-rehearsal',
+    title: 'Read what the twin showed before a proposal',
+    why: 'Before an agent proposes a booking, the Twin analyst tries it: it runs the plan and doing nothing many times in the [[digital twin]]. This [[rehearsal]] shows whether the plan helps, and how sure that is. Your practice load has no carrier yet. Everything here is simulated.',
+    minutes: 3,
+    situation: 'booking-load',
+    steps: [
+      openScreen('orders'),
+      {
+        id: 'try',
+        do: (f) => `Ask the Carrier desk to find a carrier for ${f.loadRef}. The twin tries the booking first.`,
+        hint: 'Open the “Carrier desk” tab and press “Look for carriers”.',
+        show: { route: 'orders', click: ['Carrier desk'], target: 'Look for carriers' },
+        check: (c) => did(c, 'AGENT_BOOKING_PROPOSED', (e) => (e.proposal as { loadId?: string })?.loadId === c.facts.loadId),
+        done: 'Proposed. The line from the Twin analyst, above the shortlist, says what the twin showed.',
+      },
+      question(
+        'nothing',
+        'For a load with no carrier, what is “doing nothing” in the twin?',
+        'Read the line from the Twin analyst on the proposal, or press the “?” beside it.',
+        'The load does not move',
+        ['The cheapest carrier takes it', 'It leaves one day later', 'The client collects it'],
+        { show: { route: 'orders', click: ['Carrier desk'], target: 'To decide' } },
+      ),
+      question(
+        'noise',
+        'The twin finds no clear gain over doing nothing. The price is below the limit. Does the agent go ahead alone?',
+        'Open the “?” beside “simulation” and read the last lines.',
+        'No: a person decides',
+        ['Yes, it is below the limit', 'Yes, if Claude agrees', 'Yes, after an hour'],
+        { show: { route: 'orders', click: ['Carrier desk'], target: 'To decide' } },
+      ),
+      question(
+        'cannot',
+        'An agent proposes to post a delivery time from a document. What does the twin say?',
+        'The twin simulates what is still to come. A document records what has already happened.',
+        'Nothing: it was not tried, and the proposal says so',
+        ['A chance that the time is right', 'That it is better than doing nothing', 'How much it saves'],
+      ),
+    ],
+    wrap: 'The range covers luck and thin history. It cannot cover a change the log has not seen, such as a strike that starts tomorrow, and it does not weigh the price. Read it beside the price and the carrier’s record.',
   },
 ];
 

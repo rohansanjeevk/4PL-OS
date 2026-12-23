@@ -135,6 +135,7 @@ checks('rd-spot', 'offer', fs, [offered], [{ type: 'SPOT_OFFERED', offer: { id: 
 checks('rd-spot', 'bids', fs, [offered, { type: 'SPOT_BID', bid: { id: 'b', offerId: 'o1' } }], [{ type: 'SPOT_BID', bid: { id: 'b', offerId: 'o2' } }]);
 const bookProposed = { type: 'AGENT_BOOKING_PROPOSED', proposal: { id: 'abk1', loadId: facts('rd-carrier-desk').facts.loadId } };
 checks('rd-carrier-desk', 'look', facts('rd-carrier-desk').facts, [bookProposed], [{ type: 'AGENT_BOOKING_PROPOSED', proposal: { id: 'abk2', loadId: 'LOTHER' } }]);
+checks('rd-rehearsal', 'try', facts('rd-rehearsal').facts, [{ type: 'AGENT_BOOKING_PROPOSED', proposal: { id: 'abk1', loadId: facts('rd-rehearsal').facts.loadId } }], [{ type: 'AGENT_BOOKING_PROPOSED', proposal: { id: 'abk2', loadId: 'LOTHER' } }]);
 checks('rd-carrier-desk', 'decide', facts('rd-carrier-desk').facts, [bookProposed, { type: 'AGENT_BOOKING_DECIDED', proposalId: 'abk1', decision: 'refused' }], [bookProposed, { type: 'AGENT_BOOKING_DECIDED', proposalId: 'abk2', decision: 'refused' }]);
 const fn = facts('rd-counter-offers').facts;
 const negOpened = { type: 'AGENT_NEGOTIATION_OPENED', terms: { id: 'n1', loadId: fn.loadId } };

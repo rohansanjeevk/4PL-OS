@@ -122,7 +122,8 @@ otherwise.
 | Container choice | For sea orders: what 20 ft, 40 ft, high cube and LCL cost from the contract rates, the space left over, the cheapest that fits, and a button that sets a load's container before it is tendered |
 | Lane tenders | Draft lanes from 12 full months of completed legs, edit volumes and units, enter handling and service requirements, and see contracts ending in 90 days; a request for quotes per lane, bids compared on cost, service and emissions, comparisons with active contracts in the same mode and unit, verified highlights, counter-offer drafts within admin limits and an award a person approves |
 | Spot loads | Analytics → Tenders → Spot loads: one uncovered load leg offered to a pool of carriers at once with a closing time and optional ceiling, bids recorded from carrier replies (practice bids in the sandbox are marked simulated) and ranked on cost, on-time record and estimated emissions, blocked carriers kept out, counter-offer drafts within admin limits, and an award within the admin's limit (which starts at zero) or by an admin, covering the leg through the usual tender |
-| Carrier desk bookings | Orders → Carrier desk (sandbox only, simulated): for each planned load with no carrier, the ops room's Carrier desk proposes who to book from a shortlist, with the contract rate or spot bid, record, space held and predicted arrival. A person approves, unless an admin has set limits (for one booking and for 24 hours, both zero at the start) below which it books alone; the kernel checks each booking again before it is written. Every booking made alone is listed with the limit at the time and how it turned out |
+| Agents' plans tried in the twin first | Before an agent proposes something that changes a move, a booking or a plan, the ops room's Twin analyst runs it in the network twin beside doing nothing, in a background worker, and the result goes on the proposal with its range. If it is not better across the whole range, the proposal says so and the agent may not do it alone. A plan the twin cannot try, such as posting a document, says that instead of giving a number. Carrier desk bookings use it today; other agents attach theirs with one function (`docs/AGENTS.md`) |
+| Carrier desk bookings | Orders → Carrier desk (sandbox only, simulated): for each planned load with no carrier, the ops room's Carrier desk proposes who to book from a shortlist, with the contract rate or spot bid, record, space held and predicted arrival. A person approves, unless an admin has set limits (for one booking and for 24 hours, both zero at the start) below which it books alone, and its record has earned it; the autopilot is held to the same; the kernel checks each booking again before it is written. Every booking made alone is listed with the limit at the time and how it turned out |
 | Carrier desk counter-offers | Orders → Carrier desk → Counter-offers (sandbox only, simulated carriers, no message leaves the app): the same desk asks a carrier for a better price on its bid, on a spot offer or in a lane tender. The target comes from contract, past or market rates with its range; an admin sets the floor, the ceiling and the number of counter-offers, all zero at the start. The carrier is told it talks to an automated assistant and never sees the ceiling. A price outside the range, or a reply it cannot read, goes to a person. A better price becomes the bid, and an admin still awards it |
 | Quotes and pipeline | A client's request priced from contract costs and a target margin, through to won or lost |
 | Self-service quotes | A client asks for a price in the portal (or the team records a request from an email or call); a person prices and approves it, the client sees the price only and accepts, and the order is created |
@@ -785,6 +786,17 @@ warnings, with "Weather data by Open-Meteo.com" linked beside them as its CC BY 
   came from. The artifact has no worker, so there it never runs.
 - **Needs a worker redeploy** to start (`pnpm deploy:worker`), and the migration `20261220050000_weather_feed.sql`
   (both new event types are admin-only).
+
+### Python jobs' results (`pyjobs`)
+
+The nightly Python jobs (`.github/workflows/python-jobs.yml`, #448) forecast weekly shipments per lane and client and
+mine the milestone log, on simulated sandbox data. When the repository has the `PYJOBS_SECRET` Actions secret, the
+workflow sends the checked results to the `pyjobs` Edge Function (`server/pyjobs`). The function needs the same
+`PYJOBS_SECRET` in Supabase, runs every check in `kernel/pyjobs.ts` before writing anything, and writes the run as
+sandbox events marked simulated (`PYJOB_FORECAST`, `PYJOB_RUN`) for the team in `PYJOBS_TEAM`, or the oldest team.
+It is deployed with `verify_jwt` off, and the job secret is its guard. Showing the forecasts beside today's on
+Forecasts comes next.
+
 ## Ask the OS from an AI assistant (MCP connector)
 The standalone app is also a remote MCP server at `/api/mcp` (#23; `server/mcp`, a Cloudflare Pages function), so a
 signed-in person can ask Claude or another assistant about shipments without opening the app. Read-only tools:
