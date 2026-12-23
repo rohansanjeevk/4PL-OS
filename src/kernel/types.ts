@@ -156,7 +156,7 @@ export type KernelEvent =
   | (Base & import('./costserve').CostServeEvent) // TDABC activity times and rates, admin-set (#721)
   | (Base & import('./customsfiling').CustomsFilingEvent) // customs declarations through a broker: prepared, approved, sent, statuses (#560)
   | (Base & import('./damage').DamageEvent)
-  | (Base & import('./datafeeds').DataFeedEvent) // sources a person set up and each import from them (#1203)
+  | (Base & import('./datafeeds').DataFeedEvent) // sources of data as a person confirmed them, and each file that came in (#1204)
   | (Base & import('./datasharing').SharingEvent) // the data-sharing agreement (#545), admin only
   | (Base & import('./decarbon').DecarbonEvent) // decarbonisation programme: science-based target and chosen levers (#726)
   | (Base & import('./demand').DemandEvent) // demand planning: sales history, statistical runs, overrides, final plans (#712)
@@ -223,6 +223,7 @@ export type KernelEvent =
   | (Base & import('./sensors').SensorEvent)
   | (Base & import('./sharedloads').SharedLoadEvent)
   | (Base & import('./sheets').ScorecardEvent)
+  | (Base & import('./shipsheet').ShipSheetEvent) // an imported shipment taken out again (#1204)
   | (Base & import('./sla').SlaEvent)
   | (Base & import('./slabudget').TargetEvent)
   | (Base & import('./slotting').SlotEvent)

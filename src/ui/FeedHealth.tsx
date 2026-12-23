@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { projectConnections } from '@/kernel/connectors';
-import type { DataSource } from '@/kernel/datafeeds';
+import { projectSources } from '@/kernel/datafeeds';
 import { feedsToCheck, rhythmText, SCREEN_WORD, STATE_WORD, suggestedMapping, type FeedHealth as Health, type FeedState } from '@/kernel/feedhealth';
 import { rateText } from '@/kernel/metrics';
 import { useUi } from './Shell';
@@ -87,8 +87,12 @@ function Row({ f }: { f: Health }) {
   const confirm = () =>
     act(async () => {
       const at = Date.now();
-      const settled = k.events.reduce<DataSource | undefined>((a, e) => (e.type === 'DATA_SOURCE_SET' && e.feed.id === s.id ? e.feed : a), undefined);
-      if (!isCon) return k.record({ type: 'DATA_SOURCE_SET', feed: { id: s.id, name: s.name, holds: s.holds, mapping, answers: settled?.answers ?? {}, ...(settled?.partyId ? { partyId: settled.partyId } : {}), ...(settled?.sim ? { sim: true } : {}) }, confirmed: true }, 'sources', `${s.id}:${at}`);
+      if (!isCon) {
+        const settled = projectSources(k.events).find((x) => x.id === s.id);
+        if (!settled) throw new Error('That source is no longer on record.');
+        const { by: _by, at: _at, ...dataSource } = settled;
+        return k.record({ type: 'DATA_SOURCE_SET', dataSource: { ...dataSource, mapping }, confirmed: true }, 'sources', `${s.id}:${at}`);
+      }
       const c = projectConnections(k.events).get(s.id);
       if (!c) throw new Error('That connection is no longer on record.');
       return k.record({ type: 'CONNECTION_SET', connection: { id: c.id, connectorId: c.connectorId, name: c.name, entity: c.entity, paused: c.paused, mapping }, confirmed: true }, 'connectors', `con:${c.id}:${at}`);

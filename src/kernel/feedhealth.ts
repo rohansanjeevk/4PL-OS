@@ -19,7 +19,8 @@
 import type { FamilyId } from './eventfamily';
 import type { FeedRun, FeedSource } from './datafeeds';
 import { quantile, wilson } from './metrics';
-import { guessMapping, normHeader, SHEET_KINDS, type SheetKind } from './sheets';
+import { guessMapping, normHeader, SHEET_KINDS, type Field, type SheetKind } from './sheets';
+import { SHIPMENT_FIELDS } from './shipsheet';
 import type { ShipmentState } from './types';
 
 export type FeedHealthEvent = {
@@ -109,12 +110,14 @@ const MOVES: FeedScreen[] = ['tower', 'shipments', 'exceptions', 'clients', 'rad
 /** By what a feed holds. Anything not listed names no screen rather than guessing one. */
 export const FEED_SCREENS: Record<string, FeedScreen[]> = {
   milestones: MOVES,
+  'status updates': MOVES,
   shipments: MOVES,
   readings: ['shipments', 'exceptions'],
   orders: ['orders'],
   items: ['orders'],
   products: ['orders'],
   rates: ['orders', 'audit'],
+  'rate cards': ['orders', 'audit'],
   scores: ['orders'],
   invoices: ['audit'],
   diesel: ['audit'],
@@ -183,7 +186,9 @@ export function rhythmText(r: Rhythm): string {
 }
 
 // ---------- its format ----------
-const sheetOf = (holds: string): SheetKind | null => (holds === 'items' ? 'products' : holds in SHEET_KINDS ? (holds as SheetKind) : null);
+/** What a feed holds, in the list's own words (datafeeds.ts), as the fields it can be matched to. */
+const SHEET_OF: Record<string, SheetKind> = { items: 'products', 'rate cards': 'rates' };
+const fieldsFor = (holds: string): Field[] => (holds === 'shipments' ? SHIPMENT_FIELDS : (SHEET_KINDS[SHEET_OF[holds] ?? (holds as SheetKind)]?.fields ?? []));
 const UNITS: [RegExp, string][] = [
   [/(^|[^a-z])kgs?([^a-z]|$)|kilogram/i, 'kg'],
   [/(^|[^a-z])lbs?([^a-z]|$)|pound/i, 'lb'],
@@ -200,8 +205,8 @@ export function formatChanges(s: FeedSource, okRuns: readonly FeedRun[]): Format
   const latest = okRuns.find((r) => r.columns?.length);
   if (!latest?.columns) return [];
   const cols = latest.columns;
-  const kind = sheetOf(s.holds);
-  const label = (f: string) => (kind && SHEET_KINDS[kind].fields.find((x) => x.key === f)?.label) || f;
+  const fields = fieldsFor(s.holds);
+  const label = (f: string) => fields.find((x) => x.key === f)?.label ?? f;
   const map = Object.entries(s.mapping ?? {}).filter(([, c]) => c);
   const used = new Set(map.map(([, c]) => c));
   const earlier = okRuns.filter((r) => r.at < latest.at && r.columns?.length);
@@ -211,7 +216,7 @@ export function formatChanges(s: FeedSource, okRuns: readonly FeedRun[]): Format
   // the last run that still had what is missing now, or simply the run before
   const before = earlier.find((r) => !missing.length || missing.some(([, c]) => r.columns!.includes(c)));
   const added = before ? cols.filter((c) => c && !before.columns!.includes(c) && !used.has(c)) : [];
-  const guess = kind ? guessMapping(added, kind) : {};
+  const guess = guessMapping(added, fields);
   const taken = new Set<string>();
   for (const [f, c] of missing) {
     const g = guess[f] || added.find((a) => normHeader(a) === normHeader(c)) || (missing.length === 1 && added.length === 1 ? added[0] : '');
@@ -259,20 +264,21 @@ const changeText = (c: FormatChange) =>
 
 // ---------- its refusals ----------
 const LOOK_BACK = 20;
-const rate = (r: FeedRun) => r.refused / r.got;
+const refusedIn = (r: FeedRun) => r.refused ?? 0; // left out only by routes that are not judged
+const rate = (r: FeedRun) => refusedIn(r) / r.got;
 /** A jump in refused records in the latest run, against up to 20 runs before it. */
 export function refusedJump(dataRuns: readonly FeedRun[]): { latest: FeedRun; k: number; n: number } | null {
   const [latest, ...rest] = dataRuns;
   const prior = rest.slice(0, LOOK_BACK);
-  if (!latest || prior.length < MIN_RUNS - 1 || latest.refused < 5) return null;
+  if (!latest || prior.length < MIN_RUNS - 1 || refusedIn(latest) < 5) return null;
   // a stretch of bad runs is one problem: compare with the runs before it
-  const worse = (r: FeedRun) => rate(r) >= rate(latest) - 0.1 && r.refused >= 5;
+  const worse = (r: FeedRun) => rate(r) >= rate(latest) - 0.1 && refusedIn(r) >= 5;
   const base = prior.slice(prior.findIndex((r) => !worse(r)));
   if (prior.every(worse) || base.length < MIN_RUNS - 1) return null;
-  const k = base.reduce((a, r) => a + r.refused, 0);
+  const k = base.reduce((a, r) => a + refusedIn(r), 0);
   const n = base.reduce((a, r) => a + r.got, 0);
   if (rate(latest) - k / n < 0.1 || base.some((r) => rate(r) >= rate(latest))) return null;
-  return wilson(Math.min(latest.refused, latest.got), latest.got)[0] > wilson(k, n)[1] ? { latest, k, n } : null;
+  return wilson(Math.min(refusedIn(latest), latest.got), latest.got)[0] > wilson(k, n)[1] ? { latest, k, n } : null;
 }
 
 // ---------- all of it ----------
@@ -302,14 +308,14 @@ export function healthOf(s: FeedSource, now: number, ctx: FeedContext = {}): Fee
   const runs = s.runs.filter((r) => r.at <= now).sort((a, b) => b.at - a.at);
   const okRuns = runs.filter((r) => !r.error);
   const data = okRuns.filter((r) => r.got > 0);
-  const lastAt = data[0]?.at ?? s.lastAt;
+  const lastAt = data[0]?.at;
   const base: Omit<FeedHealth, 'state' | 'text'> = { source: s, lastAt, runs: runs.length, latest: runs[0], changes: [], affects: { screens: FEED_SCREENS[s.holds] ?? [], shipments: [] } };
   if (!s.logged) return { ...base, state: 'unknown', text: 'Its arrivals are not logged one by one, so the OS cannot say whether anything is overdue.' };
 
   const rhythm = rhythmOf(data, tz);
   const changes = formatChanges(s, data);
   const prior = data.slice(1, 1 + LOOK_BACK);
-  const full = { ...base, rhythm, changes, refusedUsual: prior.length ? { k: prior.reduce((a, r) => a + r.refused, 0), n: prior.reduce((a, r) => a + r.got, 0) } : undefined };
+  const full = { ...base, rhythm, changes, refusedUsual: prior.length ? { k: prior.reduce((a, r) => a + refusedIn(r), 0), n: prior.reduce((a, r) => a + r.got, 0) } : undefined };
   if (s.paused) return { ...full, state: 'paused', text: 'A person paused it, so nothing is expected.' };
   if (!runs.length) return { ...full, state: 'learning', text: 'Nothing has come yet.' };
 
@@ -365,7 +371,7 @@ export function healthOf(s: FeedSource, now: number, ctx: FeedContext = {}): Fee
 /** Shipments in flight with a leg still to finish by the carrier whose feed this is. None where the feed names no carrier. */
 function restingOn(s: FeedSource, shipments?: Iterable<ShipmentState>) {
   const out: { id: string; ref: string }[] = [];
-  if (!s.partyId || !shipments || !['milestones', 'shipments', 'readings'].includes(s.holds)) return out;
+  if (!s.partyId || !shipments || !['milestones', 'status updates', 'shipments', 'readings'].includes(s.holds)) return out;
   for (const x of shipments) if (!x.actualDelivery && x.legs.some((l) => l.partyId === s.partyId && l.status !== 'done')) out.push({ id: x.id, ref: x.plan.ref });
   return out;
 }

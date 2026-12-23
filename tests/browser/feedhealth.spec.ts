@@ -17,7 +17,7 @@ test('a quiet feed and a renamed column are raised once, explained and settled b
   await expect(quiet).toContainText('Gone quiet');
   await expect(quiet).toContainText('Monday to Friday, from 20 arrivals');
   await expect(renamed).toContainText('Format changed');
-  await expect(page.getByTestId('feed-practice-item-list')).toContainText('Arriving as usual');
+  await expect(page.getByTestId('feed-practice-rate-sheet')).toContainText('Arriving as usual');
 
   await page.evaluate(() => (location.hash = 'orders'));
   await expect(page.getByTestId('stale-note')).toContainText('and 1 more feed');

@@ -37,7 +37,7 @@ const weekly = Array.from({ length: 8 }, (_, i) => MON + i * 7 * D);
 ok('a weekly file is fine for the whole week and two days late', healthOf(src(weekly.map((t) => run(t))), last(weekly) + 9 * D).state === 'fine');
 ok('six runs in one morning are one arrival, not a rhythm', arrivalsOf([0, 5, 10, 15, 20, 25].map((m) => run(MON + m * 60_000))).length === 1 && healthOf(src([0, 5, 10, 15, 20, 25].map((m) => run(MON + m * 60_000))), MON + 30 * D).state === 'learning');
 ok('a paused feed raises nothing', healthOf(src(four.map((t) => run(t)), { paused: true }), last(four) + 60 * D).state === 'paused');
-const none = healthOf(src([], { logged: false, lastAt: MON, kind: 'tracking', holds: 'milestones' }), MON + 60 * D);
+const none = healthOf(src([run(MON, { refused: undefined })], { logged: false, kind: 'tracking', holds: 'milestones' }), MON + 60 * D);
 ok('a source with no log is "not known", with its last data and no problem', none.state === 'unknown' && none.lastAt === MON && !none.issue);
 ok('one failed try is said, not raised', healthOf(src([...four.map((t) => run(t)), run(last(four) + H, { got: 0, taken: 0, error: 'timed out' })]), last(four) + 2 * H).state === 'fine');
 
@@ -104,8 +104,8 @@ for (let d = 0; d < 7; d++) {
 const pt = MON + 40 * D;
 const pe = practiceFeedEvents(pt, 'asha');
 const ph = feedHealth(feedSources(pe), pt).find((x) => x.source.id === PRACTICE_FEED_IDS.renamed)!;
-const set = pe.filter((e) => e.type === 'DATA_SOURCE_SET').find((e) => (e as { feed: { id: string } }).feed.id === PRACTICE_FEED_IDS.renamed)! as never as { feed: object };
-const fixed = { ...set, recordedAt: pt + H, confirmed: true, feed: { ...set.feed, mapping: suggestedMapping(ph.source, ph.changes) } };
+const set = pe.filter((e) => e.type === 'DATA_SOURCE_SET').find((e) => (e as never as { dataSource: { id: string } }).dataSource.id === PRACTICE_FEED_IDS.renamed)! as never as { dataSource: object };
+const fixed = { ...set, recordedAt: pt + H, confirmed: true, dataSource: { ...set.dataSource, mapping: suggestedMapping(ph.source, ph.changes) } };
 const after = feedHealth(feedSources([...pe, fixed as never]), pt + 2 * H).find((x) => x.source.id === PRACTICE_FEED_IDS.renamed)!;
 ok('confirming the practice match settles the item, but the refused file is still said to be missing', after.state === 'waiting' && !after.issue && staleOn([after], 'orders').length === 1 && /Bring that file in again/.test(after.text), after.state);
 const good = healthOf({ ...ren, mapping: { ...mapping, weight: 'Gross wt' }, matchedAt: t9 + H, runs: [run(t9 + 2 * H, { columns: renamed }), ...ren.runs] }, t9 + 3 * H);
@@ -125,9 +125,9 @@ const listed = feedSources([
 ]);
 const by = (id: string) => listed.find((x) => x.id === id);
 ok('a connection is listed with its real runs, test runs left out; pausing it is not a change of match', by('c1')?.runs.length === 1 && by('c1')?.runs[0].refused === 60 && by('c1')?.paused === true && by('c1')?.matchedAt === MON);
-ok('EDI, tracking and sensors are listed as not logged; simulated and typed-in milestones are no feed', listed.length === 4 && ['edi:XX', 'tracking:ZZZZ', 'sensor:sample'].every((id) => by(id)?.logged === false && by(id)?.lastAt === MON) && feedHealth(listed, MON + 90 * D).every((h) => !h.issue));
+ok('EDI, tracking and sensors are listed as not logged; simulated and typed-in milestones are no feed', listed.length === 4 && ['edi:XX', 'tracking:ZZZZ', 'feed-sensor'].every((id) => by(id)?.logged === false && healthOf(by(id)!, MON + D).lastAt === MON) && feedHealth(listed, MON + 90 * D).every((h) => !h.issue));
 
-const imp = E({ type: 'DATA_IMPORTED', importId: 'i', sourceId: 'edi:XX', holds: 'milestones', columns: [], got: 3, taken: 3, already: 0, refused: 0, reasons: [], recordedAt: MON + H });
+const imp = E({ type: 'DATA_IMPORTED', importId: 'i', sourceId: 'edi:XX', sourceName: 'XX EDI', holds: 'status updates', columns: [], got: 3, taken: 3, already: 0, refused: 0, reasons: [], recordedAt: MON + H });
 const ms = E({ type: 'MILESTONE', source: 'edi', actor: 'edi:XX' });
 ok('once a route logs its runs it is judged, whichever came first', [[ms, imp], [imp, ms]].every((l) => { const [f] = feedSources(l); return f.logged && f.kind === 'edi' && f.partyId === 'XX' && f.name === 'XX EDI' && f.runs.length === 1; }));
 

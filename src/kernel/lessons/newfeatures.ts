@@ -552,7 +552,7 @@ const ADMIN: Lesson[] = [
         'Add the practice feeds. Which one has gone quiet?',
         'Open the “Feed health” tab and press “Add practice feeds” (sandbox only). Look for “Gone quiet”, then read what is usual for that feed.',
         'Practice daily orders',
-        ['Practice warehouse orders', 'Practice item list', 'All three'],
+        ['Practice warehouse orders', 'Practice rate sheet', 'All three'],
         { show: { route: 'intake', click: ['Feed health'] } },
       ),
       {

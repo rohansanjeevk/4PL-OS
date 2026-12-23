@@ -119,6 +119,7 @@ import { SCENARIO_EVENT_FAMILY } from './scenario';
 import { SENSOR_EVENT_FAMILY } from './sensors';
 import { SHARED_LOAD_EVENT_FAMILY } from './sharedloads';
 import { SCORECARD_EVENT_FAMILY } from './sheets';
+import { SHIP_SHEET_EVENT_FAMILY } from './shipsheet';
 import { SLA_EVENT_FAMILY } from './sla';
 import { TARGET_EVENT_FAMILY } from './slabudget';
 import { SLOT_EVENT_FAMILY } from './slotting';
@@ -283,6 +284,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...SENSOR_EVENT_FAMILY,
   ...SHARED_LOAD_EVENT_FAMILY,
   ...SHARING_EVENT_FAMILY,
+  ...SHIP_SHEET_EVENT_FAMILY,
   ...SLA_EVENT_FAMILY,
   ...SLOT_EVENT_FAMILY,
   ...SOE_EVENT_FAMILY,
