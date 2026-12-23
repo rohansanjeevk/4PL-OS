@@ -15,8 +15,9 @@ const ev = (type: string, over: Record<string, unknown> = {}, actor = 'u1') =>
   ({ type, actor, ...over }) as unknown as KernelEvent;
 const step = (track: typeof CAPA_TRACK, id: string) => track.lessons[0].steps.find((s) => s.id === id)!;
 
-ok('the three tracks each hold one lesson', [LONG_HORIZON_TRACK, CAPA_TRACK, IBP_CYCLE_TRACK]
-  .every((t) => t.lessons.length === 1 && t.lessons[0].steps.length === 5));
+ok('the three tracks each open with a lesson of five steps', [LONG_HORIZON_TRACK, CAPA_TRACK, IBP_CYCLE_TRACK]
+  .every((t) => t.lessons.length >= 1 && t.lessons[0].steps.length === 5));
+ok('the monthly cycle track then teaches the Planning desk (#1187)', IBP_CYCLE_TRACK.lessons[1]?.id === 'planning-desk');
 ok('track and lesson ids are the published ones',
   LONG_HORIZON_TRACK.id === 'ibp-long-horizon' && LONG_HORIZON_TRACK.lessons[0].id === 'an-long-horizon' &&
   CAPA_TRACK.id === 'quality-capa' && CAPA_TRACK.lessons[0].id === 'quality-capa-basics' &&

@@ -57,7 +57,7 @@ export const APP_LABEL: Record<AppId, string> = {
 export const APP_TABS: Partial<Record<AppId, readonly string[]>> = {
   audit: ['invoices', 'desk', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'bills', 'claims', 'recoveries', 'eucarbon', 'billing', 'pay', 'acct', 'comply', 'prospect'],
   orders: ['orders', 'loads', 'booking', 'shared', 'trips', 'replan', 'parcels', 'carriers', 'quotes', 'market', 'space', 'loading', 'stock', 'lanecost', 'landed', 'returns', 'brandreturns', 'instructions'],
-  analytics: ['dash', 'tree', 'digest', 'changes', 'dq', 'fc', 'targets', 'peers', 'providers', 'explore', 'sql', 'explain', 'factors', 'month', 'demand', 'supply', 'ibp', 'money', 'horizon', 'stockpolicy', 'quality', 'capa', 'opps', 'carriers', 'tenders', 'serve', 'spend', 'budget', 'ownindex', 'board', 'process', 'value', 'co2', 'cbam', 'contracts', 'soe', 'lifecycle', 'report', 'gen', 'ml'],
+  analytics: ['dash', 'tree', 'digest', 'changes', 'dq', 'fc', 'targets', 'peers', 'providers', 'explore', 'sql', 'explain', 'factors', 'month', 'demand', 'supply', 'desk', 'ibp', 'money', 'horizon', 'stockpolicy', 'quality', 'capa', 'opps', 'carriers', 'tenders', 'serve', 'spend', 'budget', 'ownindex', 'board', 'process', 'value', 'co2', 'cbam', 'contracts', 'soe', 'lifecycle', 'report', 'gen', 'ml'],
   network: ['map', 'lanes', 'master', 'docks', 'warehouse', 'storage', 'partners', 'suppliers', 'risk'],
   clients: ['tracking', 'notices', 'weekly', 'log', 'contract', 'review'],
   ops: ['room', 'agents'],
@@ -127,7 +127,7 @@ export const PATHS: PathDef[] = [
     blurb: 'Plan ahead: demand and supply, forecasts, stock, network design, the twin and what-ifs.',
     apps: ['home', 'analytics', 'processes', 'orders', 'twin', 'network', 'radar', 'tower'],
     tabs: {
-      analytics: ['demand', 'soe', 'supply', 'ibp', 'stockpolicy', 'money', 'horizon', 'fc', 'targets', 'month', 'quality', 'explore', 'sql', 'gen', 'process', 'ml'],
+      analytics: ['demand', 'soe', 'supply', 'desk', 'ibp', 'stockpolicy', 'money', 'horizon', 'fc', 'targets', 'month', 'quality', 'explore', 'sql', 'gen', 'process', 'ml'],
       orders: ['space', 'stock', 'lanecost', 'landed', 'trips', 'replan', 'loading'],
       network: ['map', 'lanes', 'warehouse', 'storage', 'docks', 'suppliers'],
     },
@@ -138,6 +138,7 @@ export const PATHS: PathDef[] = [
       { label: 'S&OE weekly bridge', app: 'analytics', tab: 'soe' },
       { label: 'Inventory policy', app: 'analytics', tab: 'stockpolicy' },
       { label: 'Supply planning', app: 'analytics', tab: 'supply' },
+      { label: 'Planning desk', app: 'analytics', tab: 'desk' },
       { label: 'IBP monthly cycle', app: 'analytics', tab: 'ibp' },
       { label: 'Plan in money against budget', app: 'analytics', tab: 'money' },
       { label: 'Long horizon', app: 'analytics', tab: 'horizon' },
