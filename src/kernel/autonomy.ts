@@ -44,6 +44,18 @@ export interface Standing {
   earned: boolean;
   why: string;
 }
+/** Whether a record has earned acting alone, and why: the one rule, for the ops room's moves and for every agent's
+ *  everyday actions (agents/book.ts, #1181). */
+export function judge(approvals: { n: number; ok: number; lo: number } | null, outcomes: { n: number; ok: number; lo: number; lastBad: boolean } | null, bars: Bars, say = { good: 'On time after the move', bad: 'its latest reviewed move was late anyway. A later move that delivers on time earns it back' }): { earned: boolean; why: string } {
+  const pc = (v: number) => `${Math.round(v * 100)}%`;
+  const no = (why: string) => ({ earned: false, why });
+  if (!approvals || approvals.n < MIN_APPROVALS) return no(`Needs ${MIN_APPROVALS} decisions by people; has ${approvals?.n ?? 0}.`);
+  if (approvals.lo < bars.approve) return no(`Approved unchanged ${approvals.ok} of ${approvals.n}; the bottom of its range (${pc(approvals.lo)}) is under the bar of ${pc(bars.approve)}.`);
+  if (!outcomes || outcomes.n < MIN_OUTCOMES) return no(`Needs ${MIN_OUTCOMES} reviewed outcomes; has ${outcomes?.n ?? 0}.`);
+  if (outcomes.lastBad) return no(`Revoked: ${say.bad}.`);
+  if (outcomes.lo < bars.outcome) return no(`${say.good} ${outcomes.ok} of ${outcomes.n}; the bottom of its range (${pc(outcomes.lo)}) is under the bar of ${pc(bars.outcome)}.`);
+  return { earned: true, why: `Approved unchanged ${approvals.ok} of ${approvals.n} and ${say.good.toLowerCase()} ${outcomes.ok} of ${outcomes.n}, both clear of their bars.` };
+}
 const kindOfLabel = new Map(Object.entries(LEVER).map(([k, v]) => [v.label, k as LeverKind]));
 export function standings(acc: Acceptance[], reviews: Iterable<RecordedReview>, bars: Bars = DEFAULT_BARS): Standing[] {
   const outs = new Map<LeverKind, { at: number; good: boolean }[]>();
@@ -59,15 +71,7 @@ export function standings(acc: Acceptance[], reviews: Iterable<RecordedReview>, 
     const approvals = a ? { n: a.n, ok: a.approved, lo: a.lo } : null;
     const okOut = o.filter((x) => x.good).length;
     const outcomes = o.length ? { n: o.length, ok: okOut, lo: wilson(okOut, o.length)[0], lastBad: !o[o.length - 1].good } : null;
-    const pc = (v: number) => `${Math.round(v * 100)}%`;
-    let why: string;
-    let earned = false;
-    if (!approvals || approvals.n < MIN_APPROVALS) why = `Needs ${MIN_APPROVALS} decisions by people; has ${approvals?.n ?? 0}.`;
-    else if (approvals.lo < bars.approve) why = `Approved unchanged ${approvals.ok} of ${approvals.n}; the bottom of its range (${pc(approvals.lo)}) is under the bar of ${pc(bars.approve)}.`;
-    else if (!outcomes || outcomes.n < MIN_OUTCOMES) why = `Needs ${MIN_OUTCOMES} reviewed outcomes; has ${outcomes?.n ?? 0}.`;
-    else if (outcomes.lastBad) why = 'Revoked: its latest reviewed move was late anyway. A later move that delivers on time earns it back.';
-    else if (outcomes.lo < bars.outcome) why = `On time after the move ${outcomes.ok} of ${outcomes.n}; the bottom of its range (${pc(outcomes.lo)}) is under the bar of ${pc(bars.outcome)}.`;
-    else ((earned = true), (why = `Approved unchanged ${approvals.ok} of ${approvals.n} and on time after the move ${outcomes.ok} of ${outcomes.n}, both clear of their bars.`));
+    const { earned, why } = judge(approvals, outcomes, bars);
     return { kind, approvals, outcomes, earned, why };
   });
 }
