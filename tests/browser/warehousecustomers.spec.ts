@@ -33,7 +33,7 @@ test('warehouse for customers: receive, put away, bill, and each customer sees o
   await openPick.getByRole('button', { name: 'Dispatch against practice shipment' }).click();
   await expect(openPick).toContainText('dispatched against PRACTICE-SHP-KIRAN-1', { timeout: 30_000 });
   // a customer's own view
-  await view.getByRole('button', { name: 'Kiran Foods (practice)' }).click();
+  await view.getByRole('button', { name: 'Kiran Foods (practice)', exact: true }).click();
   const cv = page.getByTestId('wms-customer-view');
   await expect(cv).toContainText('RICE-25KG');
   await expect(cv).not.toContainText('Lumen');
