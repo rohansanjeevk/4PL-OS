@@ -178,7 +178,9 @@ ok('the practice carrier answers only in the sandbox, and says it is simulated',
 const mods = { 'finance.audit': financeAudit };
 const many = new Map([...ships, ...Array.from({ length: 14 }, (_, i) => [`p${i}`, ship(`p${i}`)] as [string, any])]);
 let clock = now;
-let glog: KernelEvent[] = [...base];
+// the steps behind those shipments are in the log too: the Checker reads them there (#1189)
+const steps = [...many.values()].flatMap((x) => x.legs[0].milestones.filter((m: any) => m.act != null).map((m: any) => E({ id: `s-${x.id}-${m.code}`, type: 'MILESTONE', shipmentId: x.id, aggregateId: x.id, classifier: 'ACT', code: m.code, legSeq: 1, at: m.act, locationId: 'BHW' }, m.act)));
+let glog: KernelEvent[] = [...steps, ...base];
 const ctx = (role: Role = 'admin', me = 'meera'): GateCtx => ({ facts: makeFacts({ events: [...glog], shipments: many, exceptions: [], staging: [], incidents: [], workspace: 'live' }), role, me, now: clock, runner: 'page' });
 const put = (evs: KernelEvent[], c: GateCtx) => {
   if (isAgentDoc(evs)) guardAgents(evs, mods, c);
@@ -198,7 +200,7 @@ clock += H;
 glog.push(E({ type: 'INVOICE_APPROVED', invoiceId: 'over', amount: 112000 }, clock));
 run();
 ok('a person paying an overcharge in full is compared with the dispute it would have raised', comparedCases(book()).some((p) => p.target.id === 'over' && !p.compared!.agreed && /Approved ₹1,12,000/.test(p.compared!.did)));
-glog = [...base];
+glog = [...steps, ...base];
 clock += H;
 put([modeEvent('finance.audit', 'propose', ctx())], ctx());
 run();

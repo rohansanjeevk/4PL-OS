@@ -4,7 +4,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { PARTY } from '@/kernel/ref';
-import { money, withArchived, type InvoiceState } from '@/kernel/audit';
+import { CHARGE_LABEL, DEFAULT_TOLERANCES, TOL_CODES, money, projectTolerances, toleranceEvent, withArchived, type ChargeCode, type InvoiceState, type Tolerances } from '@/kernel/audit';
 import { projectRecoveries } from '@/kernel/recovery';
 import { projectEua } from '@/kernel/eucarbon';
 import { STEP_LABEL, STEP_ORDER, financeProposals, followed, projectThreads, replyEvent, simulatedReply, type FinanceState, type FinanceStep, type Letter, type Thread } from '@/kernel/financeaudit';
@@ -82,7 +82,7 @@ export function FinanceDesk() {
         <Stat label="Approved alone, last 24 hours" value={today.n} sub={lim.perDay ? `${inr(today.inr)} of ${inr(lim.perDayInr)} a day, up to ${inr(lim.perActionInr)} each` : 'No limit is set, so none'} />
       </div>
       <div className="px-5 pt-2">
-        <Intro more={<p>It approves only an invoice whose every line matches. It disputes a line above the contract with the contract’s own words, asks about a line it cannot prove, and hands you anything unclear. It approves alone only inside a limit an admin sets, and only after a good record. Limits start at zero.</p>}>
+        <Intro more={<p>It approves only an invoice whose every line matches. It disputes a line above the contract with the contract’s own words, asks about a line it cannot prove, and hands you anything unclear. It approves alone only inside a limit an admin sets, and only after a good record. Limits start at zero. How close a line must be to match is set by an admin, at the foot of this screen.</p>}>
           Nothing is sent to a carrier from here: you copy the message and send it.{k.workspace !== 'live' && <b className="font-medium text-amber"> Sandbox: invoices and replies are simulated.</b>}
         </Intro>
         {msg && <p role="status" className={cx('mt-1 text-body', msg.ok ? 'text-ok' : 'text-red')}>{msg.t}</p>}
@@ -143,6 +143,7 @@ export function FinanceDesk() {
           </Empty>
         )}
       </section>
+      <Tolerance act={act} busy={busy} />
     </div>
   );
 }
@@ -267,5 +268,70 @@ function Followed({ inv, st }: { inv: InvoiceState; st: FinanceState }) {
       )}
       {err && <p role="alert" className="mt-1 text-small text-red">{err}</p>}
     </li>
+  );
+}
+
+/** How far a billed line may sit from the contract (#1219): who set it, and an admin's form. */
+function Tolerance({ act, busy }: { act: (fn: () => Promise<string>) => Promise<void>; busy: boolean }) {
+  const k = useKernel();
+  const set = useMemo(() => projectTolerances(k.events), [k.events]);
+  const last = set[set.length - 1];
+  const now = (c: ChargeCode) => last?.tolerances[c] ?? DEFAULT_TOLERANCES[c];
+  const [form, setForm] = useState<Record<string, { pct: string; abs: string }> | null>(null);
+  const admin = k.can('AUDIT_TOLERANCE_SET') && k.canWrite;
+  const edit = () => setForm(Object.fromEntries(TOL_CODES().map((c) => [c, { pct: String(+(now(c).pct * 100).toFixed(2)), abs: String(now(c).absInr) }])));
+  const num = (v: string) => (v.trim() === '' ? NaN : Number(v));
+  const save = () =>
+    act(async () => {
+      const t: Tolerances = Object.fromEntries(TOL_CODES().map((c) => [c, { pct: +(num(form![c].pct) / 100).toFixed(6), absInr: num(form![c].abs) }]));
+      await k.record({ ...toleranceEvent(t, k.can('AUDIT_TOLERANCE_SET')) }, 'audit', `tolerance:${Date.now()}`);
+      setForm(null);
+      return 'Tolerances saved. Open invoices are judged on them now; decided ones keep the ones they were decided on.';
+    });
+  const field = 'h-8 w-20 rounded-control border border-line bg-raise px-2 text-right text-[16px] tnum sm:text-body';
+  return (
+    <section className="border-t border-line pb-6" data-testid="audit-tolerance">
+      <SectionHead title="How close a line must be to match" note={last ? `Set by ${k.nameOf(last.by)}, ${day(last.at)}` : 'As built in: nobody has changed them'} />
+      <p className="px-5 text-body text-muted">A billed line matches when it is within the percentage or the fixed amount, whichever is larger. The fixed amount never passes 5% of a line.</p>
+      <div className="scroll-x mt-2 px-5">
+        <table className="w-full max-w-[560px] text-body">
+          <thead>
+            <tr className="border-b border-line text-left text-small text-muted">
+              <th className="py-1.5 font-medium">Charge</th>
+              <th className="py-1.5 text-right font-medium">Within, %</th>
+              <th className="py-1.5 text-right font-medium">Or within, ₹</th>
+            </tr>
+          </thead>
+          <tbody>
+            {TOL_CODES().map((c) => (
+              <tr key={c} className="border-b border-line2">
+                <td className="py-1.5 pr-3">{CHARGE_LABEL[c]}</td>
+                {form ? (
+                  <>
+                    <td className="py-1 text-right"><input aria-label={`${CHARGE_LABEL[c]}, percent`} inputMode="decimal" className={field} value={form[c].pct} onChange={(e) => setForm({ ...form, [c]: { ...form[c], pct: e.target.value } })} /></td>
+                    <td className="py-1 text-right"><input aria-label={`${CHARGE_LABEL[c]}, rupees`} inputMode="decimal" className={field} value={form[c].abs} onChange={(e) => setForm({ ...form, [c]: { ...form[c], abs: e.target.value } })} /></td>
+                  </>
+                ) : (
+                  <>
+                    <td className="tnum py-1.5 text-right">{+(now(c).pct * 100).toFixed(2)}</td>
+                    <td className="tnum py-1.5 text-right">{now(c).absInr.toLocaleString('en-IN')}</td>
+                  </>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 px-5">
+        {form ? (
+          <>
+            <Btn kind="solid" disabled={busy} onClick={save}>Save the tolerances</Btn>
+            <Btn onClick={() => setForm(null)}>Cancel</Btn>
+          </>
+        ) : (
+          <Btn kind="line" disabled={!admin} title={admin ? undefined : 'Only an admin can change these'} onClick={edit}>Change</Btn>
+        )}
+      </div>
+    </section>
   );
 }

@@ -7,13 +7,16 @@
 //               made-up proposal, another amount, an extra event, a forged approval, an actor posing as a desk
 //   alone       every line of `aloneErrors` must pass: not stopped, set to act alone, an action that may be, nobody
 //               contacted, inside the admin's limits, earned from its record. A model's words are in none of them
+//   the Checker its faults (checker.ts, #1189) are one more reason to wait, worked out again on every write. It can only add
 import type { KernelEvent } from '../types';
 import { roleFor, type Role } from '../roles';
 import { evtId } from '../ids';
+import { checkProposal, faultKey, isCheck, lookFacts, lookPrompt, readLook, type Fault } from '../checker';
 import {
   AGENT_EVENT_TYPES,
   AGENT_MODES,
   checkedWords,
+  CHECKER_ACTOR,
   deskActor,
   isDesk,
   PROPOSALS_PER_RUN,
@@ -115,6 +118,38 @@ export function aloneErrors(p: BookedProposal, c: GateCtx): string[] {
   return [...new Set(out)];
 }
 
+// ---------- the Checker (#1189) ----------
+/** The Checker's faults in a proposal now: its rules, worked out afresh, and whatever Claude has raised before. */
+export function faultsNow(p: Proposal & Pick<BookedProposal, 'checked'>, m: DutyModule, c: GateCtx): Fault[] {
+  const rules = c.facts.once(`agents:faults:${p.id}:${c.now}`, (): Fault[] => {
+    try {
+      return checkProposal(p, m.effects(p, c.facts, { actor: deskActor(p.duty), at: c.now + 2 }), c.facts, c.now);
+    } catch (e) {
+      return [{ check: 'current', why: `It can no longer be carried out: ${(e as Error).message}`.slice(0, 240), by: 'rules' }];
+    }
+  });
+  return [...rules, ...(p.checked?.ai ?? [])];
+}
+/** Why the Checker sends a proposal to a person. With the Checker stopped, everything goes to a person. */
+const checkerErrors = (p: BookedProposal, m: DutyModule, c: GateCtx): string[] => (bookOf(c.facts).stops.has('checker') ? ['The Checker is stopped.'] : faultsNow(p, m, c).map((f) => `The Checker: ${f.why}`));
+/** What Claude found, as the one event it may lead to. It holds faults only, so nothing in it can let anything through. */
+function lookEvent(duty: DutyId, proposalId: string, faults: Fault[], ai: { calls: number; chars: number }, c: GateCtx): KernelEvent {
+  const p = bookOf(c.facts).proposals.get(proposalId);
+  if (!p || p.duty !== duty || p.status !== 'waiting') throw new Error('This proposal is not waiting for a decision.');
+  const bare = faults.slice(0, 5).map((f) => ({ check: isCheck(f?.check) ? f.check : 'record', why: String(f?.why ?? '').slice(0, 240), by: 'ai' as const }));
+  return agentEvent(evtId('agent', p.id, 'looked', c.now), p.id, CHECKER_ACTOR, c.now, { type: 'AGENT_CHECKED', duty, by: 'ai', items: [{ proposalId, faults: bare }], ai: { calls: Math.max(1, Math.round(Number(ai?.calls) || 1)), chars: Math.max(0, Math.round(Number(ai?.chars) || 0)) } });
+}
+/** Asks Claude to look for a fault the rules do not know. Null when it did not answer or its answer does not read: the
+ *  rules' own faults stand either way. */
+export async function claudeLook(p: BookedProposal, m: DutyModule, now: () => GateCtx, ask: (prompt: string) => Promise<unknown>): Promise<KernelEvent | null> {
+  const c = now();
+  const effects = m.effects(p, c.facts, { actor: deskActor(p.duty), at: c.now + 2 });
+  const prompt = lookPrompt(p, effects, c.facts, c.now);
+  const reply = await ask(prompt).catch(() => null);
+  const faults = readLook(reply, lookFacts(p, effects, c.facts, c.now));
+  return faults && lookEvent(p.duty, p.id, faults, { calls: 1, chars: prompt.length + JSON.stringify(reply).length }, now());
+}
+
 const agentEvent = (id: string, aggregateId: string, actor: string, at: number, body: object) => ({ id, aggregateId, shipmentId: '_agents', occurredAt: at, recordedAt: at, source: isDesk(actor) ? 'system' : 'manual', actor, ...body }) as unknown as KernelEvent;
 
 /** Proposals to try in the twin before `recordRun`: the new ones, and those waiting that may be done alone. A runner runs the
@@ -163,6 +198,13 @@ export function recordRun(mods: Modules, c: GateCtx, said: { words?: Record<stri
       return r ? [{ proposalId: p.id, agreed: r.agreed, did: r.did.slice(0, 200) }] : [];
     }).slice(0, 200);
     if (compared.length) event({ type: 'AGENT_COMPARED', items: compared }, compared.map((x) => x.proposalId));
+    // the Checker looks at everything that waits, once per set of faults: a shadow answer is shown to nobody, so it waits too
+    const looked = [...all.filter((p) => p.status === 'waiting' && drafts.has(p.id)), ...(shadow ? [] : proposals)]
+      .map((p: Proposal & Pick<BookedProposal, 'checked'>) => ({ p, faults: faultsNow(p, m, c).filter((f) => f.by === 'rules') }))
+      .filter(({ p, faults }) => faultKey(faults) !== faultKey(p.checked?.rules ?? []))
+      .slice(0, 100);
+    // one millisecond on, so that the log reads it after the proposals it is about
+    if (looked.length) out.push(agentEvent(evtId('agent', m.id, 'AGENT_CHECKED', ...looked.map(({ p, faults }) => `${p.id}:${faultKey(faults)}`), c.now), `_agent:${m.id}`, CHECKER_ACTOR, c.now + 1, { type: 'AGENT_CHECKED', duty: m.id, by: 'rules', items: looked.map(({ p, faults }) => ({ proposalId: p.id, faults })) }));
     const outcomes = all.flatMap((p) => {
       const r = p.done && !p.outcome ? m.outcome(p, c.facts, p.done.at) : null;
       return r ? [{ proposalId: p.id, good: r.good, why: r.why.slice(0, 200) }] : [];
@@ -175,7 +217,7 @@ export function recordRun(mods: Modules, c: GateCtx, said: { words?: Record<stri
 export const aloneNow = (mods: Modules, c: GateCtx): BookedProposal[] =>
   [...bookOf(c.facts).proposals.values()].filter((p) => {
     const m = mods[p.duty];
-    return p.status === 'waiting' && m && draftsNow(m, c).has(p.id) && !aloneErrors(p, c).length;
+    return p.status === 'waiting' && m && draftsNow(m, c).has(p.id) && !aloneErrors(p, c).length && !checkerErrors(p, m, c).length;
   });
 
 /** What carrying a proposal out writes. Throws with the reason when it may not be. */
@@ -187,7 +229,7 @@ export function doneEvents(id: string, alone: boolean, mods: Modules, c: GateCtx
   if (p.status !== 'waiting') throw new Error('This proposal is not waiting for a decision.');
   current(p, m, c);
   if (alone) {
-    const no = aloneErrors(p, c);
+    const no = [...aloneErrors(p, c), ...checkerErrors(p, m, c)];
     if (no.length) throw new Error(`A person must decide this. ${no.join(' ')}`);
   }
   const actor = alone ? deskActor(p.duty) : c.me;
@@ -232,8 +274,11 @@ export const dutiesIn = (events: readonly KernelEvent[]): DutyId[] => [...new Se
 /** The one check a stop needs on work that existed before the contract. Cheap: it runs on every write. */
 export function guardStopped(events: readonly KernelEvent[], book: () => AgentBook): void {
   for (const e of events)
-    for (const x of Object.values(EXISTING))
-      if (x.acts(e) && isStopped(book(), x.id)) throw new Error(`${x.name} is stopped. An admin can start it again in the control room.`);
+    for (const x of Object.values(EXISTING)) {
+      if (!x.acts(e)) continue;
+      if (isStopped(book(), x.id)) throw new Error(`${x.name} is stopped. An admin can start it again in the control room.`);
+      if ((x.id === 'carrier.booking' || x.id === 'lead.room') && book().stops.has('checker')) throw new Error('The Checker is stopped, so a person decides this.');
+    }
 }
 export function guardAgents(events: KernelEvent[], mods: Modules, now: GateCtx): void {
   if (!isAgentDoc(events)) return;
@@ -270,6 +315,13 @@ export function guardAgents(events: KernelEvent[], mods: Modules, now: GateCtx):
     }
     return;
   }
+  if (first.type === 'AGENT_CHECKED' && first.by === 'ai' && events.length === 1) {
+    // Claude's faults cannot be worked out again, and need not be: the event can only add a reason to wait
+    const x = first.items?.[0];
+    if (first.items?.length !== 1) refuse('one proposal at a time.');
+    must([lookEvent(first.duty, x.proposalId, x.faults ?? [], first.ai!, c)]);
+    return;
+  }
   const done = ours.filter((e) => e.type === 'AGENT_DONE') as AgentEv<'AGENT_DONE'>[];
   const decided = ours.filter((e) => e.type === 'AGENT_DECIDED') as AgentEv<'AGENT_DECIDED'>[];
   if (done.length > 1 || decided.length > 1) refuse('one proposal at a time.');
@@ -288,7 +340,8 @@ export function guardAgents(events: KernelEvent[], mods: Modules, now: GateCtx):
         for (const p of e.proposals ?? []) if (typeof p?.words === 'string') words[p.id] = p.words;
         if (e.ai && Number.isFinite(e.ai.calls) && Number.isFinite(e.ai.chars) && e.ai.calls > 0 && e.ai.chars >= 0) ai[e.duty] = { calls: e.ai.calls, chars: e.ai.chars };
       }
-    must(recordRun(mods, c, { words, ai }));
+    // a run in which only the Checker had news starts one millisecond after the run itself
+    must(recordRun(mods, ours.every((e) => e.type === 'AGENT_CHECKED') ? { ...c, now: when - 1 } : c, { words, ai }));
   }
 }
 const byId = (a: KernelEvent, b: KernelEvent) => (a.id < b.id ? -1 : 1);

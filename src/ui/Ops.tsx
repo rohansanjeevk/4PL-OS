@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { checkMoves, type Fault } from '@/kernel/checker';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { actedAlone, actsAlone, AGENT, convene, limitChanges, projectLimits, ROOM, withinLimits, type Limits, type Msg, type Plan, type PlanState } from '@/kernel/ops';
@@ -537,6 +538,8 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
   const done = plan.decided;
   const approved = new Set(done?.approved ?? []);
   const pending = plan.actions.filter((a) => !approved.has(a.id));
+  // the Checker's faults in moves still to decide (#1189): it holds them back from being ordered alone, and a person sees why
+  const faults = useMemo(() => (!plan.decided || plan.decided.auto ? checkMoves(plan, plan.actions.filter((a) => !plan.decided?.approved.includes(a.id)).map((a) => a.id), k.shipments) : new Map<string, Fault[]>()), [plan, k.shipments]);
   const chosen = pending.filter((a) => on.has(a.id));
   const cost = chosen.reduce((s, a) => s + a.costInr, 0);
   const review = useMemo(() => (done && !done.rejected ? reviewPlan(plan, k.archived.size ? new Map([...k.archived, ...k.shipments]) : k.shipments, (s) => shipSla(s).etaDriftH, Date.now()) : null), [plan, done, k.shipments, k.archived]);
@@ -620,6 +623,9 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
                     {AGENT[a.by].name}: {(a.reason ?? '').replace(`${AGENT[a.by].name}: `, '') || LEVER[a.kind].what}
                   </div>
                   {a.lateCost && <LateCostLine lc={a.lateCost} />}
+                  {faults.get(a.id)?.map((f, i) => (
+                    <div key={i} className="text-amber">The Checker: {f.why}</div>
+                  ))}
                   {done && !done.auto && !isDone && <WhyNot planId={plan.id} moveId={a.id} />}
                 </div>
               </li>

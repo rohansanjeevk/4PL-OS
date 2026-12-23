@@ -31,6 +31,7 @@ import { runTwin, type StepModel } from './twin';
 import type { Incident } from './radar';
 import { legOnTime } from './sla';
 import { wilson } from './metrics';
+import { checkBooking } from './checker';
 import { judge, projectBars } from './autonomy';
 import { evtId, H, hash } from './ids';
 import { rehearsalWaits, type Rehearsal, type Trial } from './agents/rehearse';
@@ -383,9 +384,13 @@ function limitWaits(costInr: number, book: BookingBook, c: OnRecord, exceptLoad?
   return out;
 }
 /** Why the autopilot may not tender or book this load by itself; empty when it may. `next` is the tender it is about to send. */
-export function autopilotWaits(load: LoadState, next: { legSeq: number; rateInr: number } | null, c: OnRecord): string[] {
+export function autopilotWaits(load: LoadState, next: { legSeq: number; rateInr: number; partyId?: string; rate?: number; ccy?: Ccy } | null, c: OnRecord): string[] {
   const cost = load.legs.reduce((a, g) => a + (g.accepted?.rateInr ?? g.live?.rateInr ?? 0), 0) + (next?.rateInr ?? 0);
-  return limitWaits(cost, projectBookings(c.events), c, load.id);
+  // the Checker sits in front of the same gate (#1189): the carrier about to be asked, or, with every leg covered, the load itself
+  const leg = next && load.legs.find((g) => g.seq === next.legSeq);
+  const legs = leg && next.partyId ? [{ legSeq: leg.seq, mode: leg.mode, from: leg.from, to: leg.to, options: [{ partyId: next.partyId, price: { kind: 'autopilot', rate: next.rate ?? next.rateInr, ccy: next.ccy ?? ('INR' as const), rateInr: next.rateInr } }] }] : [];
+  const faults = checkBooking({ loadId: load.id, totalInr: legs.length ? next!.rateInr : 0, legs }, c.events, c.now);
+  return [...limitWaits(cost, projectBookings(c.events), c, load.id), ...faults.map((f) => `The Checker: ${f.why}`)];
 }
 /** The kernel's check, in `put`, on a tender or a booking with no person behind it that is not the desk's own. */
 export function guardAutopilot(events: KernelEvent[], ctx: () => OnRecord): void {
@@ -472,6 +477,7 @@ export function proposalWaits(d: Draft, book: BookingBook, ctx: Tried): string[]
   const w = aloneErrors(d, book, ctx);
   w.push(...rehearsalWaits(ctx.rehearsed?.(d), ctx.now));
   for (const seq of noOffer(d, ctx.events)) if (d.legs.find((g) => g.legSeq === seq)?.options[0]?.price.kind !== 'spot') w.push(`Leg ${seq} has a spot offer open.`);
+  for (const f of checkBooking(d, ctx.events, ctx.now)) w.push(`The Checker: ${f.why}`); // a second reading of the log (#1189)
   return w;
 }
 

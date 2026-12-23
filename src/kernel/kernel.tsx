@@ -18,7 +18,7 @@ import { evtId, hash, H, D } from './ids';
 import { CLIENT_SENSOR_LIMITS, SAMPLE_LIMITS, cleanLimits, readingsId, sampleReadings, type SensorLimits } from './sensors';
 import { CLIENT, CLIENTS, LOC, PARTIES, PARTY } from './ref';
 import { aiBlock, projectAiSettings } from './aipolicy';
-import { AiError, setAiBlock, suggestDamage as claudeDamage } from './ai';
+import { AiError, checkerLook, setAiBlock, suggestDamage as claudeDamage } from './ai';
 import { compactionPlan, fitDoc, removable } from './compaction';
 import { postingDocs, toEvents, type Candidate, type StagingItem } from './intake';
 import type { MilestoneCode } from './types';
@@ -78,7 +78,7 @@ import { collectedTax, creditTax, entityForClient, projectTaxMarkets, type Marke
 import { invoiceLines as returnInvoiceLines, projectGoodsReturns } from './returns';
 import { conv } from './audit';
 import { inWorkspace, manualLegs, projectReference, projectWork, stampWorkspace, workspacePath, type Handover, type NewShipment, type Workspace } from './work';
-import { aloneNow, bookOf, decideEvents, doneEvents, dutiesIn, guardAgents, guardStopped, isAgentDoc, limitsEvent, loadDuties, modeEvent, personsEvents, recordRun, resumeEvent, stopEvent, trialsNow, type GateCtx } from './agents/gate';
+import { aloneNow, bookOf, claudeLook, decideEvents, doneEvents, dutiesIn, guardAgents, guardStopped, isAgentDoc, limitsEvent, loadDuties, modeEvent, personsEvents, recordRun, resumeEvent, stopEvent, trialsNow, type GateCtx } from './agents/gate';
 import { settledStaging } from './agents/intakesettled';
 import { isStopped, projectAgents, type AgentBook } from './agents/book';
 import type { TeachCtx } from './agents/taught';
@@ -98,7 +98,7 @@ import { LIVE_WORLD, type Overlay, type Shock } from './world';
 import { boxes, dndHits, projectReturns, type Box } from './dnd';
 import { unitsFor } from './audit';
 import { mentionable, mentionsFor, noteAggregate, noteErrors, NOTE_SHIPMENT, peopleFromLog, projectNotes, type Note, type NoteTarget, type Person } from './notes';
-import { accruals, makeContractFor, matchInvoices, projectAudit, type AccrualRow, type CardState, type Invoice, type InvoiceState, type LegContract, type RateCard } from './audit';
+import { accruals, archivedBilled, makeContractFor, matchInvoices, projectAudit, type AccrualRow, type CardState, type Invoice, type InvoiceState, type LegContract, type RateCard } from './audit';
 import { projectionWorkersAvailable, runProjectionTask } from './projectionworkers';
 import { sampleSeed } from './samplecards';
 import { nextAttempt, planLessonStart, projectLessons, type Lesson, type LessonProgress } from './academy';
@@ -255,6 +255,8 @@ export interface KernelApi {
   runAgents: (duties?: DutyId[]) => Promise<{ proposed: number; alone: number; waiting: number }>;
   /** a person approves a proposal, which carries it out in their name, refuses it, or says they did something else */
   decideAgent: (proposalId: string, decision: Decision, reason?: string) => Promise<void>;
+  /** Claude's look for a fault in a waiting proposal (#1189): how many it raised, or null when it did not answer. It can only add */
+  lookAgain: (proposalId: string) => Promise<number | null>;
   setAgentMode: (duty: DutyId, mode: AgentMode) => Promise<void>;
   setAgentLimits: (duty: DutyId, limits: AgentLimits) => Promise<void>;
   /** one job, one agent or all of them; anyone who works here may stop, only an admin starts again */
@@ -437,7 +439,7 @@ const ACTION_KEYS = [
   'withdrawTender', 'bookLoad', 'runBookingAgent', 'decideBooking', 'cancelBooking', 'startNegotiation', 'answerNegotiation', 'endNegotiation', 'setPreviewRole', 'setDieselPrices', 'setWeatherWarnings',
   'withdrawWeatherWarning', 'publishCards', 'setFxRate', 'addInvoices', 'practiceEdiInvoice', 'overrideLine', 'approveInvoice',
   'disputeInvoice', 'settleDispute', 'exportInvoices', 'setRadarSource', 'triggerWorldEvent', 'endWorldEvent',
-  'runAgents', 'decideAgent', 'setAgentMode', 'setAgentLimits', 'stopAgents', 'resumeAgents', 'teachRoutine', 'retireRoutine', 'agentFacts',
+  'runAgents', 'decideAgent', 'lookAgain', 'setAgentMode', 'setAgentLimits', 'stopAgents', 'resumeAgents', 'teachRoutine', 'retireRoutine', 'agentFacts',
   'savePlan', 'decidePlan', 'writeRaw', 'setWorkspace', 'saveClient', 'saveParty', 'saveLocation', 'saveLane',
   'importReference', 'handOver', 'markHandoverRead', 'setWatch', 'addNote', 'editNote', 'openNote',
   'recordEmptyRelease', 'recordReturn', 'recordRelease', 'setSensorLimits', 'simSensors', 'openClaim',
@@ -987,19 +989,19 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   // dock gate times prove road detention (#387)
   const dockGates = useProjection(vk(['DOCK_BOOKED','DOCK_CANCELLED','DOCK_GATE','DOCK_MOVED','DOCK_SETUP_SET'], shipments, archived), () => gatesFrom(projectDocks(events, shipments, 0, archived)));
-  const AUDIT_TYPES = ['CONTAINER_EMPTY_RELEASED','CONTAINER_RETURNED','DISPUTE_SETTLED','DIESEL_PRICE_SET','FX_RATE_SET','INVOICE_APPROVED','INVOICE_DISPUTED','INVOICE_EXPORTED','INVOICE_LINE_OVERRIDE','INVOICE_RECEIVED','RATECARD_PUBLISHED'] as const;
+  const AUDIT_TYPES = ['AUDIT_TOLERANCE_SET','CONTAINER_EMPTY_RELEASED','CONTAINER_RETURNED','DISPUTE_SETTLED','DIESEL_PRICE_SET','FX_RATE_SET','INVOICE_APPROVED','INVOICE_DISPUTED','INVOICE_EXPORTED','INVOICE_LINE_OVERRIDE','INVOICE_RECEIVED','RATECARD_PUBLISHED'] as const;
   const offload = shipments.size >= WORKER_MIN_SHIPMENTS && projectionWorkersAvailable();
   const { auditP, audit, accrualRows } = useWorkerProjection(
-    vk(AUDIT_TYPES, shipments, ord.loads, dockGates, workspace),
+    vk(AUDIT_TYPES, shipments, archived, ord.loads, dockGates, workspace),
     () => {
-      const auditP = projectAudit(events, shipments, ord.loads, dockGates, workspace === 'sandbox');
+      const auditP = projectAudit(events, shipments, ord.loads, dockGates, workspace === 'sandbox', undefined, archived); // a late invoice may bill an archived shipment (#1219)
       const audit = matchInvoices(auditP);
       return { auditP, audit, accrualRows: accruals(shipments, audit.contractFor, audit.invoices) };
     },
     offload
       ? () =>
-          runProjectionTask('audit', events.filter((e) => (AUDIT_TYPES as readonly string[]).includes(e.type)), shipments, ord.loads, dockGates, workspace === 'sandbox').then((r) => {
-            const auditP = { cards: r.cards, fx: r.fx, invoices: r.invoices, flow: r.flow, shipments, loads: ord.loads, evidence: r.evidence };
+          runProjectionTask('audit', events.filter((e) => (AUDIT_TYPES as readonly string[]).includes(e.type)), shipments, ord.loads, dockGates, workspace === 'sandbox', archivedBilled(events, shipments, archived)).then((r) => {
+            const auditP = { cards: r.cards, fx: r.fx, invoices: r.invoices, flow: r.flow, shipments, archived: archivedBilled(events, shipments, archived), loads: ord.loads, evidence: r.evidence };
             const audit = { ...r.matched, contractFor: makeContractFor(shipments, r.cards, r.matched.loadByShipment, r.evidence, r.matched.contracts) };
             return { auditP, audit, accrualRows: r.accrualRows };
           })
@@ -1418,7 +1420,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
         if (!r) continue;
         const ev = tenderEvent(load, leg.seq, r, 'system', 'system');
         if (eventIds.has(ev.id) || queued.current.has(ev.id)) continue;
-        if (autopilotWaits(load, { legSeq: leg.seq, rateInr: r.rateInr }, bookingCtx.current()).length) continue; // a person sends it
+        if (autopilotWaits(load, { legSeq: leg.seq, rateInr: r.rateInr, partyId: r.partyId }, bookingCtx.current()).length) continue; // a person sends it
         queued.current.add(ev.id);
         written++;
         jobs.push(put(`events/${ev.id}`, { kind: 'event', event: ev } as unknown as Record<string, unknown>).catch(() => void queued.current.delete(ev.id)));
@@ -2095,9 +2097,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (agentsWritten.current.some((e) => eventIds.has(e.id))) agentsWritten.current = agentsWritten.current.filter((e) => !eventIds.has(e.id));
     const extra = agentsWritten.current;
     const incidents = radar?.incidents ?? [];
-    const key = [events, extra, shipments, exceptions, staging, radar, wsRef.current];
+    const key = [events, extra, shipments, archived, exceptions, staging, radar, wsRef.current];
     if (!lastFacts.current || key.some((x, i) => x !== lastFacts.current!.key[i]))
-      lastFacts.current = { key, facts: makeFacts({ events: extra.length ? [...events, ...extra] : events, shipments, exceptions, staging, incidents, workspace: wsRef.current }) };
+      lastFacts.current = { key, facts: makeFacts({ events: extra.length ? [...events, ...extra] : events, shipments, archived, exceptions, staging, incidents, workspace: wsRef.current }) };
     return lastFacts.current.facts;
   };
   gateCtx.current = () => ({ facts: agentFacts(), role: roleRef.current, me, now: Date.now(), runner: 'page', rehearsed: rehearsed.current });
@@ -2129,7 +2131,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
           if (!next) break;
           tried.add(next.id);
           try {
-            await writeAgents(doneEvents(next.id, true, mods, c), `Agent: ${next.title}`);
+            // the Checker's rules have passed it. Claude looks too where it can: a fault is recorded, and then the gate waits (#1189)
+            const look = await claudeLook(next, mods[next.duty]!, () => gateCtx.current(), checkerLook);
+            if (look) await writeAgents([look], 'Checker');
+            await writeAgents(doneEvents(next.id, true, mods, gateCtx.current()), `Agent: ${next.title}`);
             out.alone++;
           } catch (e) {
             console.warn('An agent left this for a person:', next.id, e);
@@ -2148,6 +2153,18 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       const duty = bookOf(gateCtx.current().facts).proposals.get(proposalId)?.duty;
       const mods = await loadDuties(duty ? [duty] : []);
       await writeAgents(decideEvents(proposalId, decision, reason, mods, gateCtx.current()), 'Agent proposal decided');
+    },
+    [writeAgents],
+  );
+  const lookAgain = useCallback(
+    async (proposalId: string) => {
+      const p = bookOf(gateCtx.current().facts).proposals.get(proposalId);
+      if (p?.status !== 'waiting') throw new Error('This proposal is not waiting for a decision.');
+      const mods = await loadDuties([p.duty]);
+      const look = await claudeLook(p, mods[p.duty]!, () => gateCtx.current(), checkerLook);
+      if (!look) return null;
+      await writeAgents([look], 'Checker');
+      return look.type === 'AGENT_CHECKED' ? look.items[0].faults.length : 0;
     },
     [writeAgents],
   );
@@ -2689,6 +2706,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     endWorldEvent,
     runAgents,
     decideAgent,
+    lookAgain,
     setAgentMode,
     setAgentLimits,
     stopAgents,

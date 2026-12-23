@@ -725,7 +725,7 @@ function LoadPanel({ load }: { load: LoadState }) {
     if (!open && load.status !== 'Covered') return [];
     if (!load.autopilot) return [];
     const r = open && nextToTender(load, open.seq, k.cards, k.blockedCarriers);
-    return autopilotWaits(load, r ? { legSeq: open!.seq, rateInr: r.rateInr } : null, { events: k.events, loads: k.loads, shipments: k.shipments, now: Date.now() });
+    return autopilotWaits(load, r ? { legSeq: open!.seq, rateInr: r.rateInr, partyId: r.partyId } : null, { events: k.events, loads: k.loads, shipments: k.shipments, now: Date.now() });
   }, [load, k.events, k.loads, k.shipments, k.cards, k.blockedCarriers]);
   const run = async (f: () => Promise<unknown>, done?: string) => {
     setBusy(true);
