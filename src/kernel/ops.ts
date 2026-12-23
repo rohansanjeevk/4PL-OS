@@ -14,14 +14,20 @@ import { runTwin, type CostModel, type Effect, type Mods, type StepModel } from 
 import { candidatesFor, defaultCapacity, LEVER, resourceLabel, type Candidate, type LeverKind } from './mitigate';
 import type { FamilyId } from './eventfamily';
 
-export type AgentId = 'twin' | 'lead' | 'carrier' | 'customs' | 'finance' | 'comms';
-export const AGENT: Record<AgentId, { name: string; role: string }> = {
-  twin: { name: 'Twin analyst', role: 'Prices every option by simulating it' },
-  lead: { name: 'Tower lead', role: 'Sets priorities and owns the plan' },
-  carrier: { name: 'Carrier desk', role: 'Terminals, hauliers and carrier recovery' },
-  customs: { name: 'Customs desk', role: 'Brokers and clearance' },
-  finance: { name: 'Finance', role: 'Checks cost against exposure' },
-  comms: { name: 'Client comms', role: 'Tells clients early, with dates' },
+/** The team: the six who sit in this room, and the desks that only do everyday work (#1180, agents/registry.ts). A job
+ *  belongs to one of them; never add a second agent for a job one already has. */
+export type AgentId = 'twin' | 'lead' | 'carrier' | 'customs' | 'finance' | 'comms' | 'intake' | 'planning' | 'checker';
+export const ROOM: AgentId[] = ['twin', 'lead', 'carrier', 'customs', 'finance', 'comms'];
+export const AGENT: Record<AgentId, { name: string; role: string; mark: string }> = {
+  twin: { name: 'Twin analyst', role: 'Prices every option by simulating it', mark: 'TW' },
+  lead: { name: 'Tower lead', role: 'Sets priorities and owns the plan', mark: 'TL' },
+  carrier: { name: 'Carrier desk', role: 'Terminals, hauliers and carrier recovery', mark: 'CD' },
+  customs: { name: 'Customs desk', role: 'Brokers and clearance', mark: 'CU' },
+  finance: { name: 'Finance', role: 'Checks cost against exposure', mark: 'FI' },
+  comms: { name: 'Client comms', role: 'Tells clients early, with dates', mark: 'CC' },
+  intake: { name: 'Intake desk', role: 'Reads mail and documents', mark: 'IN' },
+  planning: { name: 'Planning desk', role: 'Watches demand, stock and trips', mark: 'PL' },
+  checker: { name: 'Checker', role: 'Looks for faults in what the others propose', mark: 'CH' },
 };
 export interface Msg {
   agent: AgentId;

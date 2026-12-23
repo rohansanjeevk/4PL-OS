@@ -31,7 +31,8 @@ inputs (seams) ──> events ──> projections ──> apps
 | `geo.ts` | Sea-lane waypoints, air arcs, positions along a route |
 | `searoutes.ts` | Sea distances between ports (#446): the route table (`src/assets/seakm.ts`, paths in `seapaths.ts`, made by `scripts/gen-searoutes.mjs`), the Cape route when Suez is avoided, and the fallback, each leg saying its source. Carbon and the globe read sea distance only from here |
 | `twin.ts` | Step-time distributions learned from reported milestones; Monte Carlo futures; calibration |
-| `mitigate.ts`, `ops.ts` | Priced mitigation levers; the five-agent ops room, limits and plans |
+| `mitigate.ts`, `ops.ts` | Priced mitigation levers; the ops room's six agents, limits and plans |
+| `agents/` | Agents' everyday work (#1181): the contract, the list of duties, the record and the gate on every write. Guide: `docs/AGENTS.md` |
 | `carbon.ts` | Tonne-km × intensity emissions per leg |
 | `carbonreport.ts` | A client's emissions report by mode, lane and carrier with a range from each mode's intensity spread; reduction targets per client (`EMISSIONS_TARGET_SET`) and the monthly trend against them; what moving part of a lane to another mode would save |
 | `returns.ts` | Returns linked to their shipment: request, authorise (admin), pick up, receive, inspect and dispose of, each with an SLA from the step before; the estimated internal cost apart from the client's agreed return charge, billed as invoice lines; return rates by client, lane and item with ranges; sandbox sample returns |
@@ -268,5 +269,6 @@ adopted model sets predicted delivery only while no self-written ETA module is a
 ## Related documents
 
 - `docs/SPEC.md` – technical spec with a "built as" section per slice (live copy: https://claude.ai/artifact/QKfQjhxRJmuKP7Ggr9x7PN)
+- `docs/AGENTS.md` – agents: modes, limits, the two runtimes and how to add one
 - `docs/ROADMAP.md` – from MVP to a real 4PL OS: target architecture, feeds, roadmap, costs (live copy: https://claude.ai/artifact/PAKAHPteUe4zTzEhMQyGCf)
 - Published artifact: https://claude.ai/artifact/LCoiPLr7KNSPtGzm62Gqnx

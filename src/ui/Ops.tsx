@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
-import { actedAlone, actsAlone, AGENT, convene, limitChanges, projectLimits, withinLimits, type AgentId, type Limits, type Msg, type Plan, type PlanState } from '@/kernel/ops';
+import { actedAlone, actsAlone, AGENT, convene, limitChanges, projectLimits, ROOM, withinLimits, type Limits, type Msg, type Plan, type PlanState } from '@/kernel/ops';
 import { fitSteps } from '@/kernel/twin';
 import { acceptance, decidedMoves, PAYBACK } from '@/kernel/overrides';
 import { earnedKinds, projectBars, standings } from '@/kernel/autonomy';
@@ -228,7 +228,7 @@ export function Ops() {
                 Agents can only pick moves the twin has priced, and every number in a plan comes from the twin.
               </Intro>
               <div className="mt-3 grid gap-x-6 gap-y-2.5 text-body sm:grid-cols-2 2xl:grid-cols-3">
-                {(Object.keys(AGENT) as AgentId[]).map((a) => (
+                {ROOM.map((a) => (
                   <div key={a} className="flex items-center gap-2.5">
                     <AgentMark a={a} />
                     <span className="min-w-0 leading-tight">

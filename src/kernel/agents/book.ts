@@ -1,0 +1,182 @@
+// The record of what agents proposed, what people decided and how it turned out, projected from the log (#1181), and what
+// each action has earned. Earning is autonomy.ts and overrides.ts: one rule for the ops room and for everyday work.
+import type { KernelEvent } from '../types';
+import { AGENT, type AgentId } from '../ops';
+import { acceptance, type Acceptance } from '../overrides';
+import { judge, projectBars, type Bars } from '../autonomy';
+import { wilson } from '../metrics';
+import { DEFAULT_AGENT_LIMITS, DEFAULT_MODE, isDesk, AGENT_MODES, validAgentLimits, type AgentLimits, type AgentMode, type Comparison, type Decision, type DutyId, type ExistingId, type Outcome, type Policy, type Proposal, type StopScope } from './contract';
+import { DUTIES, EXISTING, isDuty, isScope } from './registry';
+
+const DAY = 864e5;
+export interface BookedProposal extends Proposal {
+  at: number;
+  shadow: boolean;
+  /** shadow: nobody has been shown it. waiting: for a person. replaced: newer facts made a new proposal. withdrawn: no
+   *  longer needed. changed: the person did something else */
+  status: 'shadow' | 'waiting' | 'replaced' | 'withdrawn' | 'refused' | 'changed' | 'approved' | 'done';
+  decided?: { at: number; by: string; decision: Decision; reason?: string };
+  done?: { at: number; by: string; alone: boolean; moneyInr: number | null; effects: string[]; limits: AgentLimits; limitsSetBy?: string; limitsSetAt?: number; /** done alone though the settings then in force did not allow it; shown, never hidden */ outside?: string };
+  compared?: Comparison & { at: number };
+  outcome?: Outcome & { at: number };
+}
+export interface LimitsInForce extends AgentLimits {
+  by?: string;
+  at?: number;
+}
+export type SettingChange = { at: number; by: string } & (
+  | { what: 'mode'; duty: DutyId; from: AgentMode; to: AgentMode }
+  | { what: 'limits'; duty: DutyId; from: AgentLimits; to: AgentLimits }
+  | { what: 'stopped' | 'resumed'; scope: StopScope; reason?: string }
+);
+export interface AgentBook {
+  proposals: Map<string, BookedProposal>;
+  modes: Partial<Record<DutyId, AgentMode>>;
+  limits: Partial<Record<DutyId, LimitsInForce>>;
+  stops: Map<StopScope, { at: number; by: string; reason?: string }>;
+  /** every change of a mode, a limit or a stop, oldest first */
+  changes: SettingChange[];
+  /** calls to Claude, by duty */
+  ai: { at: number; duty: DutyId; calls: number; chars: number }[];
+}
+export const modeOf = (b: AgentBook, d: DutyId): AgentMode => b.modes[d] ?? DEFAULT_MODE;
+export const limitsOf = (b: AgentBook, d: DutyId): LimitsInForce => b.limits[d] ?? { ...DEFAULT_AGENT_LIMITS };
+export const policyOf = (b: AgentBook, d: DutyId): Policy => ({ mode: modeOf(b, d), limits: bareLimits(limitsOf(b, d)) });
+export const bareLimits = (l: AgentLimits): AgentLimits => ({ perDay: l.perDay, perActionInr: l.perActionInr, perDayInr: l.perDayInr });
+/** Whether a job is stopped, by itself, through its agent, or with everything. */
+export const isStopped = (b: AgentBook, id: DutyId | ExistingId): boolean =>
+  b.stops.has('all') || b.stops.has(id) || (isDuty(id) ? [DUTIES[id].agent] : (EXISTING[id].members ?? [EXISTING[id].agent])).some((a) => b.stops.has(a));
+
+/** What a duty did alone in the 24 hours before `now`. */
+export function aloneToday(b: AgentBook, duty: DutyId, now: number): { n: number; inr: number } {
+  let n = 0,
+    inr = 0;
+  for (const p of b.proposals.values()) if (p.duty === duty && p.done?.alone && p.done.at > now - DAY) (n++, (inr += p.done.moneyInr ?? 0));
+  return { n, inr };
+}
+/** The one reading of the limits, for the gate and for marking what was done outside them. */
+export function limitErrors(b: AgentBook, duty: DutyId, moneyInr: number | null, now: number): string[] {
+  const l = limitsOf(b, duty);
+  const rs = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
+  if (!(l.perDay > 0)) return ['No limit for acting alone is set, so a person decides.'];
+  const out: string[] = [];
+  const used = aloneToday(b, duty, now);
+  if (used.n + 1 > l.perDay) out.push(`It has done ${used.n} alone in the last 24 hours; the limit is ${l.perDay}.`);
+  if (moneyInr == null || !Number.isFinite(moneyInr) || moneyInr < 0) out.push('What it would cost is not known.');
+  else if (moneyInr > 0) {
+    if (moneyInr > l.perActionInr) out.push(`${rs(moneyInr)} is over the limit of ${rs(l.perActionInr)} for one action.`);
+    if (used.inr + moneyInr > l.perDayInr) out.push(`With ${rs(used.inr)} already spent alone in the last 24 hours, this would pass the limit of ${rs(l.perDayInr)}.`);
+  }
+  return out;
+}
+
+export function projectAgents(events: Iterable<KernelEvent>): AgentBook {
+  const b: AgentBook = { proposals: new Map(), modes: {}, limits: {}, stops: new Map(), changes: [], ai: [] };
+  for (const e of events) {
+    if (!e.type.startsWith('AGENT_')) continue;
+    const at = e.recordedAt;
+    const person = e.actor !== 'system' && !isDesk(e.actor);
+    switch (e.type) {
+      case 'AGENT_PROPOSED': {
+        if (!isDuty(e.duty) || !Array.isArray(e.proposals)) break;
+        for (const id of e.withdrawn ?? []) {
+          const p = b.proposals.get(id);
+          if (p?.status === 'waiting' && p.duty === e.duty) p.status = 'withdrawn';
+        }
+        for (const p of e.proposals) {
+          if (!p?.id || b.proposals.has(p.id) || p.duty !== e.duty) continue;
+          for (const o of b.proposals.values()) if (o.status === 'waiting' && o.duty === p.duty && o.target.kind === p.target.kind && o.target.id === p.target.id) o.status = 'replaced';
+          b.proposals.set(p.id, { ...p, at, shadow: e.shadow, status: e.shadow ? 'shadow' : 'waiting' });
+        }
+        if (e.ai?.calls) b.ai.push({ at, duty: e.duty, calls: e.ai.calls, chars: e.ai.chars });
+        break;
+      }
+      case 'AGENT_DECIDED': {
+        const p = b.proposals.get(e.proposalId);
+        if (!p || p.status !== 'waiting' || !person) break;
+        p.decided = { at, by: e.actor, decision: e.decision, ...(e.reason ? { reason: e.reason } : {}) };
+        p.status = e.decision;
+        break;
+      }
+      case 'AGENT_DONE': {
+        const p = b.proposals.get(e.proposalId);
+        if (!p || p.done || (e.alone ? p.status !== 'waiting' : p.status !== 'approved')) break;
+        const outside = !e.alone ? undefined : isStopped(b, p.duty) ? 'it was stopped' : modeOf(b, p.duty) !== 'alone' ? 'it was not set to act alone' : limitErrors(b, p.duty, e.moneyInr, at)[0];
+        p.done = { at, by: e.actor, alone: e.alone, moneyInr: e.moneyInr, effects: e.effects, limits: e.limits, ...(e.limitsSetBy ? { limitsSetBy: e.limitsSetBy } : {}), ...(e.limitsSetAt ? { limitsSetAt: e.limitsSetAt } : {}), ...(outside ? { outside } : {}) };
+        p.status = 'done';
+        break;
+      }
+      case 'AGENT_COMPARED':
+        for (const x of e.items ?? []) {
+          const p = b.proposals.get(x.proposalId);
+          if (p?.shadow && !p.compared) p.compared = { agreed: x.agreed, did: x.did, at };
+        }
+        break;
+      case 'AGENT_OUTCOME':
+        for (const x of e.items ?? []) {
+          const p = b.proposals.get(x.proposalId);
+          if (p?.done && !p.outcome) p.outcome = { good: x.good, why: x.why, at };
+        }
+        break;
+      case 'AGENT_MODE_SET':
+        if (!person || !isDuty(e.duty) || !AGENT_MODES.includes(e.mode)) break;
+        b.changes.push({ at, by: e.actor, what: 'mode', duty: e.duty, from: modeOf(b, e.duty), to: e.mode });
+        b.modes[e.duty] = e.mode;
+        break;
+      case 'AGENT_LIMITS_SET':
+        if (!person || !isDuty(e.duty) || !validAgentLimits(e.limits)) break;
+        b.changes.push({ at, by: e.actor, what: 'limits', duty: e.duty, from: bareLimits(limitsOf(b, e.duty)), to: bareLimits(e.limits) });
+        b.limits[e.duty] = { ...bareLimits(e.limits), by: e.actor, at };
+        break;
+      case 'AGENT_STOPPED':
+        if (!isScope(e.scope)) break;
+        b.changes.push({ at, by: e.actor, what: 'stopped', scope: e.scope, ...(e.reason ? { reason: e.reason } : {}) });
+        b.stops.set(e.scope, { at, by: e.actor, ...(e.reason ? { reason: e.reason } : {}) });
+        break;
+      case 'AGENT_RESUMED':
+        if (!person || !isScope(e.scope)) break;
+        b.changes.push({ at, by: e.actor, what: 'resumed', scope: e.scope });
+        if (e.scope === 'all') b.stops.clear();
+        else b.stops.delete(e.scope);
+        break;
+    }
+  }
+  return b;
+}
+
+/** What waits for a person. Shadow proposals are never in it: a person must not see the agent's answer before deciding. */
+export const waitingFor = (b: AgentBook, duty?: DutyId) => [...b.proposals.values()].filter((p) => p.status === 'waiting' && (!duty || p.duty === duty));
+/** Shadow proposals a person has since decided without seeing: the only ones a screen may show. */
+export const comparedCases = (b: AgentBook, duty?: DutyId) => [...b.proposals.values()].filter((p) => p.shadow && p.compared && (!duty || p.duty === duty));
+
+// ---------- what has been earned ----------
+/** What people made of a duty's choices, per action: approved unchanged where it proposed, agreed with where it was in shadow. */
+export function agentAcceptance(b: AgentBook, duty: DutyId): Acceptance<string>[] {
+  const out = [];
+  for (const p of b.proposals.values()) {
+    if (p.duty !== duty) continue;
+    const d = p.decided;
+    if (d) out.push({ planId: p.id, moveId: p.id, kind: p.action, approved: d.decision === 'approved', at: d.at, by: d.by, reason: d.reason });
+    else if (p.compared) out.push({ planId: p.id, moveId: p.id, kind: p.action, approved: p.compared.agreed, at: p.compared.at, by: '' });
+  }
+  return acceptance(out.sort((x, y) => x.at - y.at));
+}
+export interface ActionStanding {
+  action: string;
+  people: Acceptance<string> | null;
+  outcomes: { n: number; ok: number; lo: number; lastBad: boolean } | null;
+  earned: boolean;
+  why: string;
+}
+export function agentStandings(b: AgentBook, duty: DutyId, bars: Bars): ActionStanding[] {
+  const acc = agentAcceptance(b, duty);
+  return Object.keys(DUTIES[duty].actions).map((action) => {
+    const people = acc.find((a) => a.kind === action) ?? null;
+    const outs = [...b.proposals.values()].filter((p) => p.duty === duty && p.action === action && p.outcome).sort((x, y) => x.outcome!.at - y.outcome!.at);
+    const ok = outs.filter((p) => p.outcome!.good).length;
+    const outcomes = outs.length ? { n: outs.length, ok, lo: wilson(ok, outs.length)[0], lastBad: !outs[outs.length - 1].outcome!.good } : null;
+    return { action, people, outcomes, ...judge(people && { n: people.n, ok: people.approved, lo: people.lo }, outcomes, bars, { good: 'Turned out well', bad: 'its latest checked choice turned out badly. A later one that turns out well earns it back' }) };
+  });
+}
+export const earnedActions = (b: AgentBook, duty: DutyId, events: KernelEvent[]) => new Set(agentStandings(b, duty, projectBars(events)).filter((s) => s.earned).map((s) => s.action));
+export const agentName = (id: AgentId) => AGENT[id].name;
