@@ -26,6 +26,7 @@ import { day } from './format';
 import { decarbonCard, decarbonProgramme, exampleTarget, projectDecarbon, TEAM_SCOPE } from '@/kernel/decarbon';
 import { CLIENTS } from '@/kernel/ref';
 import { dataIndicesCard, sampleDataIndices } from '@/kernel/dataindices';
+import { projectWms, wmsCard } from '@/kernel/wms';
 
 const hrs = (h: number) => (Math.abs(h) >= 48 ? `${(h / 24).toFixed(1)} d` : `${h.toFixed(Math.abs(h) < 10 ? 1 : 0)} h`);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -102,6 +103,8 @@ function ProcessCards() {
   const lifeOverdue = life.reduce((n, v) => n + v.due.filter((d) => d.overdueDays > 0).length, 0);
   const lifePending = life.reduce((n, v) => n + v.changes.filter((c) => c.status === 'proposed').length, 0);
   const cycles = useMemo(() => projectIbpCycles(k.events), [k.events]);
+  const wms = useMemo(() => projectWms(k.events), [k.events]);
+  const wmsOpenPicks = [...wms.picks.values()].filter((x) => x.status !== 'dispatched').length;
   const awaiting = [...cycles.values()].filter((c) => !c.decision?.signedAt).length;
   const cards: ProcessCard[] = [
     ibpCycleCard(`${cycles.size} cycles · ${awaiting} awaiting sign-off${k.workspace === 'sandbox' ? ' (simulated)' : ''}`, awaiting > 0),
@@ -148,6 +151,12 @@ function ProcessCards() {
     clientLifeCard(
       `${life.filter((v) => v.stage === 'run').length} clients in run · ${lifeOverdue} governance review${lifeOverdue === 1 ? '' : 's'} overdue · ${lifePending} change request${lifePending === 1 ? '' : 's'} waiting`,
       lifeOverdue > 0 || lifePending > 0,
+    ),
+    wmsCard(
+      wms.customers.size
+        ? `${wms.customers.size} practice customers · ${wms.pallets.size} pallets stored · ${wmsOpenPicks} pick list${wmsOpenPicks === 1 ? '' : 's'} open (simulated, sandbox only)`
+        : 'Practice slice in the sandbox: load the practice warehouse under Network to receive, pick and dispatch for two made-up customers',
+      false,
     ),
     dataIndicesCard(
       k.workspace === 'sandbox' ? `${sampleDataIndices(k.now).length} simulated lane indices above the 5-team and 20-observation thresholds` : 'Simulated sandbox slice only; no live licensed index or API key yet',

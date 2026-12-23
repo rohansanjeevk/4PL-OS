@@ -1,15 +1,17 @@
-// Network → Warehouse for customers (#516, first slice): a 3PL warehouse receiving against advance notices, putting
-// pallets away, keeping stock per customer per location, and drafting storage bills. Sandbox only for now, with
-// practice customers; each customer's own view shows only its own stock, notices and bill.
+// Network → Warehouse for customers (#516): a 3PL warehouse receiving against advance notices, putting pallets
+// away, keeping stock per customer per location, picking oldest first from order lines, dispatching against a
+// shipment, and drafting storage bills. Sandbox only for now, with practice customers; each customer's own view
+// shows only its own stock, notices, pick lists and bill.
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { asnDifferences, atDock, customerView, projectWms, sampleWms, stockOf, suggestLocation, wmsBill, WMS_NOTE, type WmsAsn } from '@/kernel/wms';
+import { asnDifferences, atDock, customerView, nextPick, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, stockOf, suggestLocation, wmsBill, WMS_NOTE, type WmsAsn, type WmsPick } from '@/kernel/wms';
 import { Btn, cx, Intro, PageHead } from './bits';
 import { day } from './format';
 
 const D = 864e5;
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const STATUS: Record<WmsAsn['status'], string> = { expected: 'expected', received: 'received, at the dock', stored: 'put away' };
+const PICK_STATUS: Record<WmsPick['status'], string> = { open: 'to pick', picking: 'picking', picked: 'picked, to dispatch', dispatched: 'dispatched' };
 
 export function WarehouseCustomers() {
   const k = useKernel();
@@ -37,6 +39,21 @@ export function WarehouseCustomers() {
       for (const [i, e] of evs.entries()) await k.record(e, 'wms', `sample:${i}:${e.type}`);
     });
   const receive = (a: WmsAsn) => run(() => k.record({ type: 'WMS_RECEIVED', asnId: a.asnId, at: Date.now(), lines: a.lines }, 'wms', `${a.asnId}:received`));
+  const makePickList = (customerId: string) =>
+    run(async () => {
+      const order = practicePickOrder(st, customerId);
+      const ev = pickListFromOrder(order, customerId, st, true);
+      if (ev.type !== 'WMS_PICK_LIST_SET') return;
+      await k.record(ev, 'wms', ev.pickId);
+    });
+  const pickNext = (pk: WmsPick) =>
+    run(async () => {
+      const next = nextPick(st, pk.pickId);
+      if (!next) throw new Error('Nothing stored can fill the rest of that pick list.');
+      await k.record({ type: 'WMS_PICKED', pickId: pk.pickId, sku: next.sku, location: next.location, at: Date.now() }, 'wms', `${pk.pickId}:${next.location}`);
+    });
+  const dispatch = (pk: WmsPick) =>
+    run(() => k.record({ type: 'WMS_DISPATCHED', pickId: pk.pickId, shipmentRef: `PRACTICE-SHP-${pk.orderRef.replace(/^PRACTICE-ORDER-/, '')}`, at: Date.now() }, 'wms', `${pk.pickId}:dispatched`));
   const putAway = (asnId: string, customerId: string, sku: string) =>
     run(async () => {
       const location = suggestLocation(st, customerId);
@@ -46,7 +63,7 @@ export function WarehouseCustomers() {
   if (k.workspace !== 'sandbox')
     return (
       <div className="scroll-y h-full text-body" aria-label="Warehouse for customers">
-        <PageHead title="Warehouse for customers" sub="Receiving, putaway, stock per customer and storage billing for a 3PL warehouse." />
+        <PageHead title="Warehouse for customers" sub="Receiving, putaway, stock per customer, outbound picks and dispatch, and storage billing for a 3PL warehouse." />
         <p className="px-5 py-4 text-muted">This is a practice slice for now: switch to the sandbox to try it with made-up customers.</p>
       </div>
     );
@@ -57,8 +74,8 @@ export function WarehouseCustomers() {
         title={customers.length ? `${customers.length} warehouse customers, ${st.pallets.size} pallets stored` : 'Warehouse for customers'}
         sub={
           <>
-            <Intro more="A notice says what a customer is sending. What is counted in at the dock is recorded against it, with any shortage or extra shown, never fixed up. Each received pallet is put away to an empty location, next to that customer's own pallets where there is room; a location holds one pallet of one customer. Storage is charged per pallet for each day it is in a location at the end of the day, and handling per pallet received, at each customer's own rates.">
-              Receive against advance notices, put pallets away, keep stock per customer and draft storage bills.
+            <Intro more="A notice says what a customer is sending. What is counted in at the dock is recorded against it, with any shortage or extra shown, never fixed up. Each received pallet is put away to an empty location, next to that customer's own pallets where there is room; a location holds one pallet of one customer. An order becomes a pick list in whole pallets, picked oldest putaway first, and dispatched against a shipment; storage is charged per pallet for each day it is stored or picked and waiting, and stops on dispatch. Handling is charged per pallet received and per pallet dispatched, at each customer's own rates.">
+              Receive against advance notices, put pallets away, pick oldest first, dispatch, and draft storage bills.
             </Intro>
             <div className="text-small text-amber">{WMS_NOTE}</div>
           </>
@@ -90,7 +107,7 @@ export function WarehouseCustomers() {
             {view ? (
               <section className="mt-4" aria-label="Customer view" data-testid="wms-customer-view">
                 <h2 className="text-section font-semibold">{view.customer.name}: what this customer sees</h2>
-                <p className="text-[12px] text-muted">Only its own stock, notices and bill.</p>
+                <p className="text-[12px] text-muted">Only its own stock, notices, pick lists and bill.</p>
                 <table className="tnum mt-2 w-full max-w-[720px]" aria-label="Customer stock">
                   <thead className="text-left text-[11.5px] text-muted">
                     <tr className="border-b border-line">
@@ -116,6 +133,14 @@ export function WarehouseCustomers() {
                     <li key={n.ref}>
                       {n.ref}: {STATUS[n.status]}
                       {n.differences.map((d) => ` · ${d.sku} expected ${d.expected} pallets, received ${d.received}`).join('')}
+                    </li>
+                  ))}
+                </ul>
+                <ul className="mt-2 text-[12.5px]" aria-label="Customer pick lists">
+                  {view.pickLists.map((pk) => (
+                    <li key={pk.orderRef}>
+                      {pk.orderRef}: {PICK_STATUS[pk.status]}
+                      {pk.shipmentRef ? ` against ${pk.shipmentRef}` : ''} · {pk.pickedPallets} {pk.pickedPallets === 1 ? 'pallet' : 'pallets'} picked
                     </li>
                   ))}
                 </ul>
@@ -172,6 +197,50 @@ export function WarehouseCustomers() {
                   </ul>
                 ) : (
                   <p className="mt-1 text-muted">Nothing waiting at the dock.</p>
+                )}
+                <h2 className="mt-5 text-section font-semibold">Outbound: pick lists and dispatch</h2>
+                <p className="mt-1 text-[12.5px] text-muted">
+                  A practice order becomes a pick list in whole pallets. Picks take the oldest putaway first; storage stops on dispatch, and handling is charged per pallet out.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {customers.map((c) => (
+                    <Btn key={c.id} kind="line" disabled={busy || !k.canWrite} onClick={() => makePickList(c.id)}>
+                      Make a pick list from a practice order for {c.name}
+                    </Btn>
+                  ))}
+                </div>
+                {st.picks.size ? (
+                  <ul className="mt-2 text-[12.5px]" aria-label="Pick lists">
+                    {[...st.picks.values()].map((pk) => {
+                      const next = nextPick(st, pk.pickId);
+                      return (
+                        <li key={pk.pickId} className="flex flex-wrap items-center gap-2 py-0.5" data-testid="wms-pick">
+                          <span>
+                            {pk.orderRef} ({st.customers.get(pk.customerId)?.name}): {pk.lines.map((l) => `${l.sku} ${l.pallets} pallets`).join(', ')} · {pk.picked.length} picked · {PICK_STATUS[pk.status]}
+                            {pk.dispatched ? ` against ${pk.dispatched.shipmentRef}` : ''}
+                            {pickShortfall(st, pk).map((x) => (
+                              <span key={x.sku} className="text-amber">
+                                {' '}
+                                · short: {x.sku} asked {x.asked} pallets, {x.picked + x.stored} picked or stored
+                              </span>
+                            ))}
+                          </span>
+                          {next && (
+                            <Btn kind="line" disabled={busy || !k.canWrite} onClick={() => pickNext(pk)}>
+                              Pick {next.sku} from {next.location} (oldest first)
+                            </Btn>
+                          )}
+                          {pk.status === 'picked' && (
+                            <Btn kind="line" disabled={busy || !k.canWrite} onClick={() => dispatch(pk)}>
+                              Dispatch against practice shipment
+                            </Btn>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-muted">No pick lists yet.</p>
                 )}
                 <h2 className="mt-5 text-section font-semibold">Stock and storage bills, last 30 days</h2>
                 {customers.map((c) => (
