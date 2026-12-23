@@ -193,8 +193,11 @@ test('live map: on a phone the map keeps its height and the list scrolls with it
   await page.getByLabel('Look ahead').fill('3');
   expect((await map.boundingBox())!.height).toBeGreaterThan(300);
   const row = page.getByRole('list', { name: 'Shipments' }).getByRole('button').nth(20);
-  await row.scrollIntoViewIfNeeded();
-  await expect(row).toBeInViewport();
+  // the list is redrawn as positions move, which can replace the row in the middle of a scroll (#879)
+  await expect(async () => {
+    await row.scrollIntoViewIfNeeded({ timeout: 2_000 });
+    await expect(row).toBeInViewport({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
 });
 
 test('live map: with a tile address set that cannot be read, it says so and the built-in map stays', async ({ app, page }) => {
