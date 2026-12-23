@@ -6,12 +6,8 @@ import { toRecords, toWorkbook } from '../../src/kernel/sheets';
 import { readFileSheets } from '../../src/ui/xlsx';
 const now = Date.UTC(2026, 11, 20, 6), sample = sampleProspect(now);
 const report = auditProspect(guessProspect(sample, true), now);
-const original = report.queries.find(q => sample.invoices.find(r => r[0] === q.invoice)?.[3] !== q.ref)!;
-// Model the corrected source row independently; #1322 fixes how the report assigns it.
-const matchedRow = sample.invoices.findIndex(r => r[0] === original.invoice && r[3] === original.ref) + 1;
-const query = { ...original, row: matchedRow };
-const corrected = { ...report, queries: report.queries.map(q => q === original ? query : q) };
-const spec = reportSheets(corrected, 'Practice').find(s => s.title === 'Worth asking about')!;
+const query = report.queries.find(q => sample.invoices.find(r => r[0] === q.invoice)?.[3] !== q.ref)!;
+const spec = reportSheets(report, 'Practice').find(s => s.title === 'Worth asking about')!;
 const wb = toWorkbook(X, spec, now), bytes = X.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
 const [sheet] = await readFileSheets(new File([bytes], 'queries.xlsx'));
 const rows = toRecords(sheet.rows).records;
