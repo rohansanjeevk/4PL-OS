@@ -3,6 +3,7 @@
 import type { Track } from '../academy';
 import { did, openScreen, pick } from './opsteps';
 import './opscases';
+import { LEAD_LESSON } from './leadcases';
 
 export const TOWER: Track = {
   id: 'tower',
@@ -160,5 +161,6 @@ export const TOWER: Track = {
       ],
       wrap: 'Use what-if before you commit: the twin shows which clients would be hit and what the lateness would cost, with ranges.',
     },
+    LEAD_LESSON, // the Tower lead's everyday work (#1182)
   ],
 };

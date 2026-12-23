@@ -1,7 +1,8 @@
 // #1182: the Tower lead's look at each open exception: a false alarm only on a recorded fact that contradicts it, a
 // routine step where one settles it, and a person with a brief for the rest.
 import { ok, done } from './_ok';
-import { callFor, clears, judgementFirst, leadCalls, linkText, REPLY_H, type LeadContext } from '../../src/kernel/leadexceptions';
+import { judgementFirst } from '../../src/kernel/leadqueue';
+import { callFor, clears, leadCalls, linkText, REPLY_H, type LeadContext } from '../../src/kernel/leadexceptions';
 import { deriveExceptions } from '../../src/kernel/rules';
 import { foldShipment } from '../../src/kernel/projector';
 import { active } from '../../src/kernel/config';

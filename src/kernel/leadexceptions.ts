@@ -12,7 +12,7 @@
 //
 // Rules only (no AI), pure, no clock of its own: the browser and the scheduled worker call the same function. Money is
 // always zero here, and no proposal contacts a client. Every fact names where it was recorded (rule 7).
-import type { ExceptionState, KernelEvent, MilestoneCode, Severity, ShipmentState } from './types';
+import type { ExceptionState, KernelEvent, MilestoneCode, ShipmentState } from './types';
 import type { StagingItem } from './intake';
 import type { Gate } from './surcharges';
 import type { Incident } from './radar';
@@ -23,7 +23,8 @@ import { coveredPlaces, dueThrough, windowText, WEATHER_KIND_LABEL, type Warning
 import type { PlaceNews } from './worldnews';
 import { foldShipment } from './projector';
 import { active } from './config';
-import { excId, RULES, slaDue } from './rules';
+import { excId, RULES } from './rules';
+import type { Verdict } from './leadqueue';
 import { LOC, MILESTONE_LABEL, PARTY } from './ref';
 
 const H = 3600_000;
@@ -52,7 +53,6 @@ export type LeadAction =
   | { kind: 'link'; incidentId: string; title: string }
   | { kind: 'wait' }
   | { kind: 'hand-over' };
-export type Verdict = 'false alarm' | 'routine' | 'waiting' | 'person';
 export interface LeadCall {
   exceptionId: string;
   shipmentId: string;
@@ -196,8 +196,10 @@ function around(s: ShipmentState, c: LeadContext): { facts: LeadFact[]; weather:
   return { facts, weather };
 }
 
+/** An incident's name without the count that some carry, which changes while it is the same incident. */
+const nameOf = (i: Incident) => i.title.replace(/ \(\d+ corridors\)$/, '');
 /** The mark an exception carries once linked, in its comments. */
-export const linkText = (incidentTitle: string) => `Linked to the incident “${incidentTitle}”.`;
+export const linkText = (incidentName: string) => `Linked to the incident “${incidentName}”.`;
 
 // ---------- the call ----------
 export function callFor(x: ExceptionState, s: ShipmentState, c: LeadContext): LeadCall {
@@ -244,14 +246,14 @@ export function callFor(x: ExceptionState, s: ShipmentState, c: LeadContext): Le
 
   // 4. part of a wider incident, and small enough to be worked with it
   if (inc && RULES.some((r) => r.id === x.rule) && (x.severity === 'medium' || x.severity === 'low') && inc.affected.some((a) => a.sid === s.id) && x.rule !== 'POD_MISSING' && x.rule !== 'EWAY_EXPIRY' && x.rule !== 'MISSING_MILESTONE' && !tried.length) {
-    const linked = x.comments.some((m) => m.text === linkText(inc.title));
+    const linked = x.comments.some((m) => m.text === linkText(nameOf(inc)));
     return linked
-      ? { ...base, verdict: 'waiting', action: { kind: 'wait' }, title: 'Worked with the incident', reason: `Linked to “${inc.title}”.`, cause: inc.title, facts }
-      : { ...base, verdict: 'routine', action: { kind: 'link', incidentId: inc.id, title: inc.title }, title: 'Link it to the incident', reason: 'The shipment is one of those the incident affects, so it is worked with the others.', cause: inc.title, facts };
+      ? { ...base, verdict: 'waiting', action: { kind: 'wait' }, title: 'Worked with the incident', reason: `Linked to “${nameOf(inc)}”.`, cause: nameOf(inc), facts }
+      : { ...base, verdict: 'routine', action: { kind: 'link', incidentId: inc.id, title: nameOf(inc) }, title: 'Link it to the incident', reason: 'The shipment is one of those the incident affects, so it is worked with the others.', cause: nameOf(inc), facts };
   }
 
   // 5. a person
-  const cause = stands.late && !silent && x.rule === 'ETA_DRIFT' ? stands.late : inc ? `Likely part of a wider problem: ${inc.title}.` : (env.weather ?? null);
+  const cause = stands.late && !silent && x.rule === 'ETA_DRIFT' ? stands.late : inc ? `Likely part of a wider problem: ${nameOf(inc)}.` : (env.weather ?? null);
   const pr = precedents(x, s, c.cases);
   const top = pr.enough ? pr.suggestions[0] : undefined;
   const past: LeadFact[] = top ? [{ source: 'past cases', text: `Most often handled before by: ${top.action.toLowerCase()} (${top.n} similar cases${top.delivered ? `, ${top.saved} of ${top.delivered} delivered on time` : ''})${top.cases.some((v) => v.by === 'sim') ? ', practice history' : ''}` }] : [];
@@ -277,8 +279,6 @@ const DECIDE: Record<string, string> = {
   RADAR: 'Act now, or watch until the carrier revises its estimate.',
 };
 
-const SEV: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3 };
-const ORDER: Record<Verdict, number> = { person: 0, 'false alarm': 1, routine: 1, waiting: 2 };
 /** One call for each open exception. A shipment not on hand is skipped rather than guessed at. */
 export function leadCalls(exceptions: readonly ExceptionState[], ships: ReadonlyMap<string, ShipmentState>, c: LeadContext): Map<string, LeadCall> {
   const out = new Map<string, LeadCall>();
@@ -287,9 +287,4 @@ export function leadCalls(exceptions: readonly ExceptionState[], ships: Readonly
     if (s && (x.state === 'open' || x.state === 'acknowledged')) out.set(x.id, callFor(x, s, c));
   }
   return out;
-}
-/** What needs a person's judgement first, the worst and the nearest deadline leading; then proposals, then what waits. */
-export function judgementFirst(rows: readonly ExceptionState[], calls: ReadonlyMap<string, Pick<LeadCall, 'verdict'>>): ExceptionState[] {
-  const rank = (x: ExceptionState) => ORDER[calls.get(x.id)?.verdict ?? 'person'];
-  return [...rows].sort((a, b) => rank(a) - rank(b) || SEV[a.severity] - SEV[b.severity] || slaDue(a) - slaDue(b));
 }

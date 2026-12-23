@@ -62,13 +62,13 @@ export const DUTIES: Record<DutyId, DutyInfo> = {
     mayNot: ['Clear anything on a guess', 'Send the chase itself', 'Write to a client'],
     issue: 1182,
     actions: {
-      clear: { label: 'Clear a false alarm', effects: ['EXC_RESOLVE'], contacts: 'none', alone: true },
+      clear: { label: 'Clear a false alarm', effects: ['MILESTONE', 'EXC_COMMENT', 'EXC_RESOLVE'], contacts: 'none', alone: true },
       chase: { label: 'Draft a chase to the carrier', effects: ['OUTREACH_DRAFTED'], contacts: 'none', alone: true },
-      correct: { label: 'Correct a date from a document', effects: ['MILESTONE'], contacts: 'none', alone: true },
+      correct: { label: 'Point to a time waiting in Intake', effects: [], contacts: 'none', alone: false },
       link: { label: 'Link to an incident', effects: ['EXC_COMMENT'], contacts: 'none', alone: true },
       brief: BRIEF,
     },
-    load: null,
+    load: () => import('./lead').then((m) => m.LEAD_EXCEPTIONS),
   },
   'planning.stock': {
     id: 'planning.stock',

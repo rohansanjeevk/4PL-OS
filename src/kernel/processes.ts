@@ -64,7 +64,7 @@ export const PROCESSES: ProcessDef[] = [
     why: 'A team cannot look at every shipment every hour. Rules pick out the few that need a person, and a clock on each says how soon, so effort goes where delay and cost are building.',
     stages: [
       { id: 'detect', label: 'Detect', what: 'Rules and the radar raise an exception when a shipment drifts.', route: 'exceptions', click: ['Not acknowledged'] },
-      { id: 'act', label: 'Act', what: 'Someone acknowledges it, works it and resolves it with a reason.', route: 'exceptions', click: ['Open'] },
+      { id: 'act', label: 'Act', what: 'The Tower lead sorts false alarms and routine steps from the rest; someone acknowledges what is left, works it and resolves it with a reason.', route: 'exceptions', click: ['Open'] },
       { id: 'plan', label: 'Decide recovery moves', what: 'The ops room proposes priced moves; a person approves them.', route: 'ops' },
       { id: 'review', label: 'Review', what: 'After an incident, expected against actual for each move.', route: 'ops' },
     ],
