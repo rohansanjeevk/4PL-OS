@@ -81,7 +81,7 @@ export function existingStatus(id: ExistingId, x: { events: KernelEvent[]; plans
     case 'carrier.booking': {
       const book = projectBookings(x.events);
       const all = [...book.proposals.values()];
-      return { how: booksAlone(book.limits) ? 'Books alone inside its own limits, simulated' : 'Proposes; a person approves', waiting: all.filter((p) => p.status === 'waiting').length, aloneToday: all.filter((p) => p.made?.alone && today(p.made.at)).length };
+      return { how: booksAlone(book.limits) ? 'May book alone inside its own limits once earned, simulated' : 'Proposes; a person approves', waiting: all.filter((p) => p.status === 'waiting').length, aloneToday: all.filter((p) => p.made?.alone && today(p.made.at)).length };
     }
     case 'carrier.outreach': {
       const o = projectOutreach(x.events);

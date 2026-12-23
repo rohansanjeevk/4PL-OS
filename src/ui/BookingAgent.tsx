@@ -5,7 +5,7 @@ import { useId, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, MODE_LABEL, PARTY } from '@/kernel/ref';
 import { bookingAdvice } from '@/kernel/ai';
-import { advicePrompt, aloneSpend, bookingOutcome, bookingRecord, booksAlone, draftBooking, needsCarrier, PRICE_LABEL, projectBookings, readAdvice, sameBooking, type BookingAdvice, type BookingState, type CarrierOption, type LegProposal } from '@/kernel/bookingagent';
+import { advicePrompt, aloneSpend, bookingOutcome, bookingRecord, booksAlone, draftBooking, bookingStanding, needsCarrier, PRICE_LABEL, projectBookings, readAdvice, sameBooking, type BookingAdvice, type BookingState, type CarrierOption, type LegProposal } from '@/kernel/bookingagent';
 import { DEFAULT_WEIGHTS, scoreCarriers } from '@/kernel/carrierscore';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { AGENT } from '@/kernel/ops';
@@ -83,7 +83,7 @@ export function BookingAgentView({ onOpenLoad }: { onOpenLoad: (id: string) => v
           <>
             <Intro
               className=""
-              more="It works on planned loads with simulated carriers that are not on autopilot. Carriers with a lapsed document, no space left, or that already turned the leg down are left out; the rest are ranked on price, on-time record and tenders accepted with the weights Orders uses, which lean a short record towards an average one. A booking goes ahead alone only within both limits, at a complete contract rate, with delivery by the required date, never for a load where a person refused or cancelled a booking, and only when the network twin shows the load arriving in time more often than not, across the whole range. It never contacts a client."
+              more="It works on planned loads with simulated carriers that are not on autopilot. Carriers with a lapsed document, no space left, or that already turned the leg down are left out; the rest are ranked on price, on-time record and tenders accepted with the weights Orders uses, which lean a short record towards an average one. A booking goes ahead alone only within both limits, once its record has earned it, at a complete contract rate, with delivery by the required date, never for a load where a person refused or cancelled a booking, and only when the network twin shows the load arriving in time more often than not, across the whole range. It never contacts a client."
             >
               The Carrier desk from the ops room proposes a carrier for each load without one. A person approves each booking, unless an admin has set a limit below which it books alone.
             </Intro>
@@ -332,6 +332,7 @@ function Options({ g, pick, scores, onPick, advised }: { g: LegProposal; pick?: 
 function LimitsPanel() {
   const k = useKernel();
   const { limits, changes } = useMemo(() => projectBookings(k.events), [k.events]);
+  const standing = useMemo(() => bookingStanding(projectBookings(k.events), { events: k.events, loads: k.loads, shipments: k.shipments }), [k.events, k.loads, k.shipments]);
   const [per, setPer] = useState<string | null>(null);
   const [dayMax, setDayMax] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
@@ -354,7 +355,11 @@ function LimitsPanel() {
     <section aria-label="Limits for booking alone" className="mt-3 border-y border-line bg-panel pb-4">
       <SectionHead title="Limits for booking alone" note={limits.at ? `Set by ${k.nameOf(limits.by)} ${abs(limits.at)}` : 'Never set, so both are zero'} />
       <div className="px-5">
-        <p className="max-w-[90ch]">{booksAlone(limits) ? `The Carrier desk books alone up to ${inr(limits.perBookingInr)} a booking and ${inr(limits.perDayInr)} in any 24 hours. Anything else waits for a person.` : 'Off: every booking waits for a person. It turns on only when both limits are above zero.'}</p>
+        <p className="max-w-[90ch]">{booksAlone(limits) ? `Booking alone is limited to ${inr(limits.perBookingInr)} a booking and ${inr(limits.perDayInr)} in any 24 hours. Anything else waits for a person. The same limits hold for the autopilot in Loads & tenders.` : 'Off: every booking waits for a person. It turns on only when both limits are above zero.'}</p>
+        <p className={cx('mt-1 max-w-[90ch] text-small', standing.earned ? 'text-ok' : 'text-muted')} aria-label="Earned">
+          {standing.earned ? 'Booking alone is earned. ' : 'Booking alone is not earned yet, so a limit by itself changes nothing. '}
+          {standing.why}
+        </p>
         <form
           className="mt-2 flex flex-wrap items-end gap-3"
           onSubmit={(e) => {

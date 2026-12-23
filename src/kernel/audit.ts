@@ -422,6 +422,8 @@ export interface LineMatch extends InvoiceLine {
   variance: number; // billed - expected, invoice currency (positive = overbilled)
   why: string;
   override?: string;
+  /** its shipment was found in the archive, not in the live log (#1219) */
+  archived?: boolean;
 }
 export type InvoiceStatus = 'Clean' | 'Review' | 'Disputed' | 'Approved' | 'Exported';
 export interface InvoiceState extends Invoice {
@@ -464,12 +466,66 @@ const TOL: Record<ChargeCode, { pct: number; absInr: number }> = {
   FUELEU: { pct: 0.03, absInr: 200 },
 };
 
-export function projectAudit(events: KernelEvent[], shipments: Map<string, ShipmentState>, loads: Map<string, LoadState>, gates?: Map<string, Gate>, sandbox = false, gateOuts?: Map<string, number>) {
+const normRef = (s: string) => s.toUpperCase().replace(/[\s-]/g, '');
+const REF_ORDER = ['container', 'mbl', 'mawb', 'hbl', 'hawb', 'lr', 'eway', 'po', 'shipment'];
+const refFinder = (ships: Iterable<ShipmentState>) => {
+  const idx = buildIndex([...ships]);
+  return (ref: string) => {
+    const n = normRef(ref);
+    for (const t of REF_ORDER) {
+      const hit = idx.get(`${t}:${n}`);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+};
+/**
+ * The shipment a billed reference is for: the live one, unless this carrier has no leg on it and an archived one with
+ * the same reference (a container used again) was carried by them.
+ */
+function billedFinder(shipments: Map<string, ShipmentState>, archived: Map<string, ShipmentState>) {
+  const live = refFinder(shipments.values());
+  const old = refFinder([...archived.values()].filter((s) => !shipments.has(s.id)));
+  const carried = (s: ShipmentState | undefined, partyId: string) => !!s?.legs.some((l) => l.partyId === partyId);
+  return (ref: string, partyId: string) => {
+    const a = live(ref);
+    if (a && carried(shipments.get(a), partyId)) return a;
+    const b = old(ref);
+    return a && !(b && carried(archived.get(b), partyId)) ? a : b;
+  };
+}
+/**
+ * The archived shipments an invoice bills for (#1219). A carrier can bill after a delivered shipment was compacted into
+ * the archive; without this its invoice reads as "no shipment". Only those billed are taken, so an audit does not
+ * carry the whole archive.
+ */
+export function archivedBilled(events: Iterable<KernelEvent>, shipments: Map<string, ShipmentState>, archived: Map<string, ShipmentState> | undefined): Map<string, ShipmentState> {
+  const out = new Map<string, ShipmentState>();
+  if (!archived?.size) return out;
+  const find = billedFinder(shipments, archived);
+  for (const e of events)
+    if (e.type === 'INVOICE_RECEIVED') {
+      const { lines, partyId } = (e as Ev<'INVOICE_RECEIVED'>).invoice;
+      for (const l of lines) {
+        const id = l.ref ? find(l.ref, partyId) : undefined;
+        if (id && !shipments.has(id)) out.set(id, archived.get(id)!);
+      }
+    }
+  return out;
+}
+/** Live shipments and archived ones in one map; the live one wins. The same map when there is nothing archived. */
+export const withArchived = (shipments: Map<string, ShipmentState>, archived: Map<string, ShipmentState> | undefined) => (archived?.size ? new Map([...archived, ...shipments]) : shipments);
+
+export function projectAudit(events: KernelEvent[], shipments: Map<string, ShipmentState>, loads: Map<string, LoadState>, gates?: Map<string, Gate>, sandbox = false, gateOuts?: Map<string, number>, archive?: Map<string, ShipmentState>) {
+  const archived = archivedBilled(events, shipments, archive);
   const cards = new Map<string, CardState>();
   const fx: { ccy: Ccy; rate: number; date: number; by: string; at: number }[] = [];
   const invoices = new Map<string, InvoiceState>();
   const flow: KernelEvent[] = [];
   const returns = new Map<string, number>(), releases = new Map<string, number>();
+  // an archived shipment's own events left the log with it: its container times are read from the archive
+  for (const s of archived.values())
+    for (const e of s.events) if (e.type === 'CONTAINER_EMPTY_RELEASED' || e.type === 'CONTAINER_RETURNED') (e.type === 'CONTAINER_RETURNED' ? returns : releases).set(e.shipmentId + ':' + e.legSeq, e.at);
   for (const e of events) {
     switch (e.type) {
       case 'CONTAINER_EMPTY_RELEASED':
@@ -504,7 +560,7 @@ export function projectAudit(events: KernelEvent[], shipments: Map<string, Shipm
         break;
     }
   }
-  return { cards, fx, invoices, flow, shipments, loads, evidence: { diesel: projectDiesel(events), gates, sandbox, returns, releases, gateOuts } as ChargeEvidence };
+  return { cards, fx, invoices, flow, shipments, archived, loads, evidence: { diesel: projectDiesel(events), gates, sandbox, returns, releases, gateOuts } as ChargeEvidence };
 }
 
 /** The GST rates a carrier's freight invoice can carry, percent: goods transport and other logistics services. */
@@ -563,19 +619,13 @@ export function makeContractFor(
 }
 
 export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?: PartyLookup } = {}) {
-  const { cards, invoices, flow, shipments, loads, evidence } = p;
+  const { cards, invoices, flow, loads, evidence, archived } = p;
+  const shipments = withArchived(p.shipments, archived);
   const partyOf: PartyLookup = opts.party ?? ((id) => PARTY[id]);
-  const idx = buildIndex([...shipments.values()]);
   const loadByShipment = new Map<string, LoadState>();
   for (const l of loads.values()) if (l.shipmentId) loadByShipment.set(l.shipmentId, l);
-  const norm = (s: string) => s.toUpperCase().replace(/[\s-]/g, '');
-  const findShipment = (ref: string) => {
-    for (const t of ['container', 'mbl', 'mawb', 'hbl', 'hawb', 'lr', 'eway', 'po', 'shipment']) {
-      const hit = idx.get(`${t}:${norm(ref)}`);
-      if (hit) return hit;
-    }
-    return undefined;
-  };
+  const norm = normRef;
+  const findShipment = billedFinder(p.shipments, archived);
   const overrides = new Map<string, Map<number, string>>();
   for (const e of flow)
     if (e.type === 'INVOICE_LINE_OVERRIDE') {
@@ -601,7 +651,7 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
       const base: LineMatch = { ...ln, status: 'unmatched', variance: 0, why: '' };
       if (inv.duplicateOf) return { ...base, status: 'duplicate', variance: ln.amount, why: `Invoice number already received (${inv.number})` };
       if (ln.code === 'TAX') return taxLine(inv, ln, base, partyOf);
-      const sid = findShipment(ln.ref);
+      const sid = findShipment(ln.ref, inv.partyId);
       if (!sid) return { ...base, why: `No shipment matches “${ln.ref}”` };
       const s = shipments.get(sid)!;
       const leg = s.legs.find((l) => l.partyId === inv.partyId);
@@ -632,6 +682,7 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
       if (ov?.has(ln.n)) m = { ...m, status: 'accepted', override: ov.get(ln.n) };
       return m;
     });
+    if (archived.size) for (const m of inv.matches) if (m.shipmentId && archived.has(m.shipmentId)) m.archived = true;
     // POD hold
     for (const sid of new Set(inv.matches.map((m) => m.shipmentId).filter(Boolean) as string[])) {
       const s = shipments.get(sid)!;

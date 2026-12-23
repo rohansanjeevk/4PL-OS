@@ -85,7 +85,7 @@ const MIN = 60_000;
  */
 export function teamBook(events: KernelEvent[], shipments: Map<string, ShipmentState>, archived: Map<string, ShipmentState>, now: number): Book {
   const ord = projectOrders(events, shipments, now);
-  const auditP = projectAudit(events, shipments, ord.loads);
+  const auditP = projectAudit(events, shipments, ord.loads, undefined, false, undefined, archived);
   const audit = matchInvoices(auditP);
   const loadBy = new Map<string, LoadState>();
   for (const l of ord.loads.values()) if (l.shipmentId) loadBy.set(l.shipmentId, l);

@@ -125,7 +125,8 @@ export const EXISTING: Record<ExistingId, ExistingInfo> = {
     purpose: 'Proposes a carrier for each planned load without one, with its price, record and predicted arrival.',
     may: ['Propose a booking from a shortlist', 'Book alone inside its own limits (simulated, in the sandbox)'],
     mayNot: ['Book on a price that is not agreed', 'Contact a client', 'Turn a load into a shipment'],
-    acts: (e) => e.type === 'AGENT_BOOKING_MADE' && e.alone,
+    // the autopilot's own tenders and bookings too (#1209)
+    acts: (e) => (e.type === 'AGENT_BOOKING_MADE' && e.alone) || ((e.type === 'TENDER_SENT' || e.type === 'LOAD_BOOKED') && e.actor === 'system'),
   },
   'carrier.outreach': {
     id: 'carrier.outreach',

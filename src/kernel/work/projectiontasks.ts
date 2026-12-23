@@ -14,8 +14,8 @@ export const PROJECTION_TASKS = {
   exceptions: (shipments: Map<string, ShipmentState>, flow: KernelEvent[], now: number, extra: { shipmentId: string; rule: string; hit: RuleHit }[]) =>
     deriveExceptions(shipments, flow, now, Infinity, extra),
   /** freight audit: project + match + accruals in one trip, since they share the contract cache */
-  audit: (events: KernelEvent[], shipments: Map<string, ShipmentState>, loads: Map<string, LoadState>, gates: Map<string, Gate> | undefined, sandbox: boolean) => {
-    const p = projectAudit(events, shipments, loads, gates, sandbox);
+  audit: (events: KernelEvent[], shipments: Map<string, ShipmentState>, loads: Map<string, LoadState>, gates: Map<string, Gate> | undefined, sandbox: boolean, archived?: Map<string, ShipmentState>) => {
+    const p = projectAudit(events, shipments, loads, gates, sandbox, undefined, archived);
     const m = matchInvoices(p);
     return {
       cards: p.cards,
