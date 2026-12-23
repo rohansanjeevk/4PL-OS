@@ -273,6 +273,7 @@ export function checkProposal(p: Proposal, effects: readonly KernelEvent[], f: C
   for (const e of effects) {
     if (TO_CLIENT.test(e.type) && p.contacts !== 'client') say('client', 'It would reach a client, and does not say so.');
     if (e.type === 'MILESTONE') milestone(e, p, f, g, now, say);
+    if (e.type === 'DOC_ATTACHED') paper(e, p, f, say);
     else if (e.type === 'EXC_RESOLVE' || e.type === 'EXC_COMMENT') {
       if (g.resolved.has(e.exceptionId)) say('current', 'The exception has been resolved since.');
       if (p.target.kind === 'exception' && e.exceptionId !== p.target.id) say('shipment', 'It would write to another exception than the one it is about.');
@@ -340,6 +341,21 @@ function milestone(e: Extract<KernelEvent, { type: 'MILESTONE' }>, p: Proposal, 
     if (others.length) say('shipment', `The message names ${others[0][1]}, which belongs to ${title(f.shipments.get(others[0][0])!)}.`);
     else if (!given.some((r) => own.has(r)) && !named(text, f.shipments).has(s.id)) say('shipment', `The message has no reference of ${title(s)}.`);
   } else if (e.classifier === 'ACT' && !(g.outside.get(s.id) ?? []).includes(e.at)) say('record', `No gate or customs record of ${title(s)} gives that time.`);
+}
+
+/** A paper to be attached (#1238): the one in the message, to the shipment it names, with the booking's own counts on it. */
+function paper(e: Extract<KernelEvent, { type: 'DOC_ATTACHED' }>, p: Proposal, f: CheckFacts, say: Say) {
+  const s = f.shipments.get(e.shipmentId);
+  if (!s) return say('shipment', 'The paper is for a shipment that is not on its way.');
+  const item = f.staging.find((x) => x.id === p.target.id);
+  if (!item) return say('record', 'The message the paper came with is no longer waiting in Intake.');
+  if (item.status !== 'pending') say('current', 'The message has already been dealt with.');
+  if (!item.papers?.docs.some((d) => d.doc.id === e.doc.id)) return say('record', `${e.doc.name} did not come with this message.`);
+  const others = [...named(e.doc.excerpt, f.shipments)].filter(([sid]) => sid !== s.id);
+  if (others.length) say('shipment', `${e.doc.name} names ${others[0][1]}, which belongs to ${title(f.shipments.get(others[0][0])!)}.`);
+  const n = (k: 'pieces' | 'grossWeightKg') => Number(e.doc.fields[k]?.value ?? NaN);
+  if (Number.isFinite(n('pieces')) && n('pieces') !== s.plan.pieces) say('record', `${e.doc.name} says ${n('pieces')} packages and the booking says ${s.plan.pieces}.`);
+  if (Math.abs(n('grossWeightKg') - s.plan.weightKg) > Math.max(50, s.plan.weightKg * 0.02)) say('record', `${e.doc.name} says ${n('grossWeightKg')} kg and the booking says ${s.plan.weightKg} kg.`);
 }
 
 const QUIET: Record<Mode, number> = { ocean: 48, air: 12, road: 12, warehouse: 24 };
