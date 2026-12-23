@@ -19,6 +19,7 @@
 // ingest function.
 import type { ShipmentState } from './types';
 import type { Workspace } from './work';
+import type { FamilyId } from './eventfamily';
 import { D } from './ids';
 
 export const JOB_VERSION = 1;
@@ -224,4 +225,36 @@ export function checkJobResults(raw: unknown, input: Pick<JobInput, 'now' | 'ser
   const e = raw.engines;
   if (!isObj(e) || !Array.isArray(e.forecast) || !e.forecast.every((x) => shortStr(x, 40)) || !shortStr(e.mining, 40)) no('the engines are not named');
   return problems.length ? { ok: false, problems } : { ok: true, problems, results: raw as unknown as JobResults };
+}
+
+// ---- results as events (#448 part two: the ingest function, server/pyjobs) ----------------------------------
+//
+// A checked run becomes events in the sandbox workspace (no `ws`, rule 6), each marked simulated (rule 8): one
+// PYJOB_FORECAST per series and model, and one PYJOB_RUN with the process report and what ran. Ids come from the run
+// (its input's time and when it ran), so sending the same results twice writes nothing new.
+
+export type PyJobEvent =
+  | { type: 'PYJOB_FORECAST'; run: string; simulated: true; forecast: JobForecast }
+  | { type: 'PYJOB_RUN'; run: string; simulated: true; note: string; inputNow: number; ranAt: number; seconds: number; engines: JobResults['engines']; forecasts: number; conformance: JobConformance };
+
+/** Security-pack family of each PyJobEvent event: forecasts and process reports sit with the other planning work. */
+export const PYJOB_EVENT_FAMILY: Record<PyJobEvent['type'], FamilyId> = {
+  PYJOB_FORECAST: 'automation',
+  PYJOB_RUN: 'automation',
+};
+
+export const PYJOB_AGG = '_pyjobs';
+
+/** The id of one run of the jobs, from its input and when it ran. */
+export const jobRunId = (r: Pick<JobResults, 'inputNow' | 'ranAt'>) => `pyj_${Math.round(r.inputNow)}_${Math.round(r.ranAt)}`;
+
+/** The events for results that passed checkJobResults. `now` is when they were received. */
+export function jobEvents(r: JobResults, now: number): (PyJobEvent & { id: string; aggregateId: string; shipmentId: string; occurredAt: number; recordedAt: number; source: 'system'; actor: string })[] {
+  const run = jobRunId(r);
+  const base = (id: string) => ({ id, aggregateId: PYJOB_AGG, shipmentId: PYJOB_AGG, occurredAt: r.ranAt, recordedAt: now, source: 'system' as const, actor: 'pyjobs' });
+  const fcs = [...r.forecasts].sort((a, b) => a.series.localeCompare(b.series) || a.model.localeCompare(b.model));
+  return [
+    ...fcs.map((f, i) => ({ ...base(`${run}_f${i}`), type: 'PYJOB_FORECAST' as const, run, simulated: true as const, forecast: f })),
+    { ...base(`${run}_run`), type: 'PYJOB_RUN' as const, run, simulated: true as const, note: JOB_NOTE, inputNow: r.inputNow, ranAt: r.ranAt, seconds: r.seconds, engines: r.engines, forecasts: fcs.length, conformance: r.conformance },
+  ];
 }

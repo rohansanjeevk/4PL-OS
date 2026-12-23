@@ -13,6 +13,14 @@ recognised, adds nothing twice, and brings in new departure and arrival times. A
 nobody has worked on its shipments. The tab also lists the connections to make for what a team uses, says which wait for
 the server (#1206), and shows what each feed switches on. Practice files for a 4PL and a shipper are in the sandbox.
 
+## Python jobs' results reach the app, as sandbox events (#448)
+
+A new Edge Function, `pyjobs`, takes the nightly Python jobs' results from the workflow with the job's own secret
+(`PYJOBS_SECRET`, the only credential in CI). It runs the contract's checks first, then writes one `PYJOB_FORECAST` per
+series and model and one `PYJOB_RUN` with the process report, as sandbox events marked simulated, in one insert. A
+refused or failed run changes nothing, and the same run sent twice writes nothing new. Tests:
+`tests/logic/pyjobsingesttest.ts`. The forecasts are not on a screen yet.
+
 ## Planning desk: decisions between the monthly planning meetings (#1187)
 
 A new member of the agents' team watches demand, supply and stock against the agreed plan between monthly meetings

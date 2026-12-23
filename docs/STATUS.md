@@ -35,6 +35,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- **#448 (code session):** new event types `PYJOB_FORECAST` and `PYJOB_RUN` (`kernel/pyjobs.ts`, sandbox only, family automation) and a new Edge Function `pyjobs`. It needs `PYJOBS_SECRET` in Supabase and in GitHub Actions. `pnpm deploy:worker` now deploys it too.
+
 - #1204 (artifact session): Intake → Connect your data (`ui/ConnectData.tsx`, `ui/ConnectFile.tsx`). `kernel/sheetclean.ts`
   reads an untidy sheet (header, column matches on top of `guessMapping`, dates, units, currency) into plain rows for the
   existing readers; `kernel/shipsheet.ts` is the shipments reader; `kernel/datafeeds.ts` owns the list of feeds
