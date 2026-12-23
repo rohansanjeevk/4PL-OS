@@ -24,6 +24,7 @@ import { practiceEway, practiceEinvoice } from './gstpractice/payload';
 import { readPracticeRoadTracking, roadTrackingSamples } from './tracking/practice';
 import { fourKitesPracticeSample, readFourKitesPractice } from './fourkitespractice';
 import { sapTmPracticeSample, readSapTmPractice } from './saptmpractice';
+import { ondcStatusPracticeSample, readOndcStatusPractice } from './ondcstatuspractice';
 import { practiceEdi990Sample, practiceEdiSample, readPracticeEdi } from './edi/practice';
 import { readDynamicsOrders, dynamicsPracticeSample } from './dynamicspractice';
 import { readZohoOrders, zohoPracticeSample } from './zohopractice';
@@ -122,6 +123,7 @@ export const sources: {
   /** Sandbox-only Tally XML practice interchange: no transport or credentials. */
   tally: { read: typeof readTallyXml; write: typeof writeTallyXml };
   /** Synthetic SAP OData examples, offline and sandbox only. */
+  practiceOndcStatus: { sample: typeof ondcStatusPracticeSample; read: typeof readOndcStatusPractice };
   practiceSapTm: { sample: typeof sapTmPracticeSample; read: typeof readSapTmPractice };
   practiceSap: { live: false; sample: typeof sapPracticeSamples; orders: typeof readSapOrders; deliveries: typeof readSapDeliveries };
   /** Recorded VDA 5050 robot messages replayed in the sandbox's 3D warehouse (#281): a file, or the sample. No broker is
@@ -173,6 +175,7 @@ export const sources: {
   practiceProject44: { sample: project44PracticeSample, read: readProject44Practice },
   practiceEdi: { sample: practiceEdiSample, sample990: practiceEdi990Sample, read: readPracticeEdi },
   tally: { read: readTallyXml, write: writeTallyXml },
+  practiceOndcStatus: { sample: ondcStatusPracticeSample, read: readOndcStatusPractice },
   practiceSapTm: { sample: sapTmPracticeSample, read: readSapTmPractice },
   practiceSap: { live: false, sample: sapPracticeSamples, orders: readSapOrders, deliveries: readSapDeliveries },
   practiceRobots: {
