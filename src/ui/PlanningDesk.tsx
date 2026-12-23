@@ -36,6 +36,20 @@ export function PlanningDesk() {
   const decided = raised.filter((p) => p.decided).sort((a, b) => b.decided!.at - a.decided!.at);
   const open = view.decisions.filter((d) => byDecision.get(d.id)?.status === 'waiting');
   const showsAnswers = mode === 'propose' || mode === 'alone';
+  const [msg, setMsg] = useState('');
+  const [looking, setLooking] = useState(false);
+  const look = async () => {
+    setLooking(true);
+    try {
+      const r = await k.runAgents([DUTY]);
+      // in shadow mode what it found is not said, not even that it found something
+      setMsg(showsAnswers ? (r.proposed ? `It raised ${r.proposed} new decision${r.proposed === 1 ? '' : 's'}.` : 'It looked and found nothing new.') : 'It has looked. What it noted is kept for the comparison.');
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLooking(false);
+    }
+  };
   return (
     <div className="scroll-y h-full text-body" aria-label="Planning desk">
       <PageHead
@@ -48,8 +62,11 @@ export function PlanningDesk() {
             {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice workspace: every figure here is simulated.</div>}
           </>
         }
-      />
+      >
+        <Btn kind="line" busy={looking} disabled={!k.canWrite || looking || mode === 'off' || !view.plan} onClick={look}>Look now</Btn>
+      </PageHead>
       <div className="pb-6">
+        {msg && <p className="mx-5 mt-3" role="status">{msg}</p>}
         {!showsAnswers && (
           <p className="mx-5 mt-4 max-w-[90ch] rounded-card border border-line bg-raise px-3 py-2" role="status" data-testid="desk-mode">
             The Planning desk is set to “{MODE_LABEL[mode]}”. {mode === 'shadow' ? 'It records what it would raise and is compared with what people do. Its answers are not shown, so that you decide without them. An admin can let it propose, in the agents’ control room.' : 'It raises nothing until an admin turns it on, in the agents’ control room.'}
@@ -123,7 +140,8 @@ function Options({ d }: { d: PlanningDecision }) {
       <h3 className="font-medium">
         Options over the next {d.horizonDays} days <span className="font-normal text-muted">(estimates, internal)</span> <Def name={OTHER_DEFINITIONS.planningDesk.name} text={OTHER_DEFINITIONS.planningDesk.definition} />
       </h3>
-      <table className="tnum mt-1 hidden w-full text-left sm:table">
+      <div className="hidden sm:block">
+      <table className="tnum mt-1 w-full text-left">
         <thead className="text-small text-muted">
           <tr>
             <th className="py-1 pr-3 font-medium">Option</th>
@@ -139,6 +157,7 @@ function Options({ d }: { d: PlanningDecision }) {
           ))}
         </tbody>
       </table>
+      </div>
       <ul className="mt-1 sm:hidden">
         {d.options.map((o) => (
           <li key={o.kind} className={cx('border-t border-line2 py-2', !o.feasible && 'text-muted')}>
@@ -158,7 +177,10 @@ function Options({ d }: { d: PlanningDecision }) {
 /** Units sold each closed week as bars, against the plan (a line) and its 80% range (a band). */
 function WeeksChart({ weeks }: { weeks: WeekSeen[] }) {
   const W = 340, H = 150, L = 34, B = 20, T = 6;
-  const max = Math.max(1, ...weeks.flatMap((w) => [w.actual, w.hi])) * 1.05;
+  // the axis ends on a round number: twice 1, 1.5, 2, 2.5, 3, 4 or 5 times a power of ten
+  const top = Math.max(1, ...weeks.flatMap((w) => [w.actual, w.hi])) / 2;
+  const p10 = 10 ** Math.floor(Math.log10(top));
+  const max = 2 * p10 * ([1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10].find((m) => m * p10 >= top) ?? 10);
   const y = (v: number) => T + (H - T - B) * (1 - v / max);
   const bw = (W - L) / weeks.length;
   const x = (i: number) => L + i * bw;
@@ -321,16 +343,33 @@ function example(kind: Example['kind'], now: number): Example {
 function PracticeExample() {
   const k = useKernel();
   const [x, setX] = useState<Example | null>(null);
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
   if (!k.canSimulate) return null;
+  const add = async () => {
+    setBusy(true);
+    try {
+      const r = practicePlanning({ canSimulate: k.canSimulate, now: Date.now(), kind: 'jump', by: k.me });
+      if (!r.ok) throw new Error(r.reason);
+      for (const p of r.events) await k.record(p.event, 'planningdesk', p.key);
+      setMsg('Added to the sandbox: two years of practice sales, an agreed plan, supply sources, a stock count and a month in which one item jumped (all simulated). Press “Look now” for the desk to judge it.');
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <section aria-label="Practice example">
       <SectionHead title="See how it judges, on made-up sales" />
       <div className="px-5">
-        <p className="max-w-[90ch] text-muted">The same month of practice sales, twice: once with only its usual ups and downs, once with one item selling far more. Nothing is recorded.</p>
+        <p className="max-w-[90ch] text-muted">The same month of practice sales, twice: once with only its usual ups and downs, once with one item selling far more. Showing them records nothing; adding the jump to the sandbox gives the desk itself something to judge.</p>
         <div className="mt-2 flex flex-wrap gap-2">
           <Btn kind="line" onClick={() => setX(example('wobble', k.now))}>Show an ordinary month</Btn>
           <Btn kind="line" onClick={() => setX(example('jump', k.now))}>Show a jump in demand</Btn>
+          <Btn kind="line" busy={busy} disabled={busy || !k.canWrite || !k.can('DEMAND_PLAN_FINALISED')} onClick={add}>Add the jump to the sandbox</Btn>
         </div>
+        {msg && <p className="mt-2 max-w-[90ch]" role="status" data-testid="desk-added">{msg}</p>}
         {x && !x.view.decisions.length && (
           <p className="mt-3" role="status" data-testid="desk-example">Simulated. {x.kind === 'wobble' ? 'An ordinary month' : 'This month'}: {x.view.watched.length} items watched, nothing raised.</p>
         )}

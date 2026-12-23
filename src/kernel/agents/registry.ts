@@ -79,7 +79,7 @@ export const DUTIES: Record<DutyId, DutyInfo> = {
     mayNot: ['Change a plan', 'Expedite or order anything', 'Raise a normal wobble'],
     issue: 1187,
     actions: { raise: { label: 'Raise a decision', effects: [], contacts: 'none', alone: false } },
-    load: null,
+    load: () => import('./planning').then((m) => m.default),
   },
 };
 export const DUTY_IDS = Object.keys(DUTIES) as DutyId[];

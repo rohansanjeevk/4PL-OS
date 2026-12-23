@@ -5,11 +5,13 @@ import type { KernelEvent } from '../types';
 import { factsKey, type AgentFacts, type Draft, type DutyModule } from './contract';
 import { projectInventory } from '../inventory';
 import { activeDisruptions, projectSupply } from '../suppliers';
+import { LOC } from '../ref';
 import { clientOfSku } from '../planmoney';
 import { buildHistory, periodDays, periodOf, periodStart, planFor, projectDemand, splitKey, type Plan } from '../demand';
 import { checkDirection, MIN_CHANGE, planningDesk, type DeskInputs, type DeskView, type PlanningDecision } from '../planningdesk';
 
 const D = 864e5;
+const place = (site: string) => LOC[site]?.name ?? site;
 /** Weeks of sales after a decision before it is judged. */
 export const OUTCOME_WEEKS = 4;
 const events = (f: AgentFacts) => f.events as KernelEvent[];
@@ -25,12 +27,12 @@ export function toDraft(d: PlanningDecision): Draft {
   const side = checkDirection(d);
   return {
     action: 'raise',
-    target: { kind: 'plan', id: `${d.cycle}|${d.grain}|${d.sku}|${d.site}`, ref: `${d.sku} at ${d.site}` },
+    target: { kind: 'plan', id: `${d.cycle}|${d.grain}|${d.sku}|${d.site}`, ref: `${d.sku} at ${place(d.site)}` },
     // the decision's id: the plan's cycle, the item, the site and what left its range. Costs move a little every day as
     // the horizon rolls on, so they are in the text and not in the key
     key: factsKey(d.id),
-    title: cut(`${d.sku} at ${d.site}: ${d.timing === 'now' ? 'decide before the monthly meeting' : 'a decision for the monthly meeting'}`, 200),
-    reason: cut(d.reason, 600),
+    title: cut(`${d.sku} at ${place(d.site)}: ${d.timing === 'now' ? 'decide before the monthly meeting' : 'a decision for the monthly meeting'}`, 200),
+    reason: cut(`${d.options.find((o) => o.kind === d.recommended)!.label}. ${d.reason}`, 600),
     evidence: [
       ...d.signals.map((s) => ({ text: cut(s.text, 400), source: cut(s.evidence, 200) })),
       ...d.options.filter((o) => o.feasible).map((o) => ({

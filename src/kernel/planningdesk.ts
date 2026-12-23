@@ -43,6 +43,7 @@ import { forecastAll, type Grain } from './demandfc';
 import { hash } from './ids';
 import { projectIbpCycles } from './ibpcycle';
 import { adoptedPolicies, projectStockPolicy, zForService } from './stockpolicy';
+import { LOC } from './ref';
 import { ASSUME, commitKey, disruptedShare, practiceSources, projectSupplyPlan, type SupplySource } from './supplyplan';
 import { costsFor, MIN_PRICED, projectTransferSetup, routeKey, type RouteCost, type StockCostAssumptions } from './transfercost';
 
@@ -147,7 +148,8 @@ export interface DeskInputs {
 const n0 = (v: number) => Math.round(v).toLocaleString('en-IN');
 const inr = (v: number) => `₹${n0(v)}`;
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
-const day = (t: number) => new Date(t).toISOString().slice(0, 10);
+const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const place = (site: string) => LOC[site]?.name ?? site;
 const cellKey = (sku: string, site: string) => `${sku}|${site}`;
 
 // ---------- the demand check ----------
@@ -304,7 +306,7 @@ function optionsFor(c: Cell, rate: Band3, donors: Donor[], start: number): DeskO
     const land = days(o.arriveD);
     const qty = Math.min(o.spare, gapFrom(land[1]));
     if (qty < 1) continue;
-    const x = price('move', `Move ${n0(qty)} units from ${o.site}, then change the plan`, `${o.basis}. ${o.site} can spare ${n0(o.spare)} units over its own planned demand and lead time.`, qty, (i) => ({ changeD: start, extra: { d: land[i], qty } }), o.unitInr, { from: o.site });
+    const x = price('move', `Move ${n0(qty)} units from ${place(o.site)}, then change the plan`, `${o.basis}. ${place(o.site)} can spare ${n0(o.spare)} units over its own planned demand and lead time.`, qty, (i) => ({ changeD: start, extra: { d: land[i], qty } }), o.unitInr, { from: o.site });
     if (!best || x.totalInr.mid < best.totalInr.mid) best = x;
   }
   out.push(best ?? none('move', 'Move stock', donors.length ? 'Nothing would be short by the time moved stock arrived.' : 'No other site has counted stock of this item to spare.'));
@@ -410,8 +412,8 @@ export function planningDesk(events: readonly KernelEvent[], now: number, x: Des
       const w = weeks.slice(-WINDOW_W);
       signals.push({
         kind: 'demand',
-        text: `Demand for ${sku} at ${site} has been ${Math.round(Math.abs(rate.mid - 1) * 100)}% ${rate.mid > 1 ? 'above' : 'below'} the plan over the last ${w.length} weeks: ${n0(sum(w.map((q) => q.actual)))} sold against ${n0(sum(w.map((q) => q.plan)))} planned (80% range ${n0(sum(w.map((q) => q.lo)))} to ${n0(sum(w.map((q) => q.hi)))}).`,
-        evidence: `Sales history, weeks of ${w[0].week} to ${w.at(-1)!.week}, against the ${plan.status} ${plan.cycle} plan. Both of the last two weeks are at least ${Math.round(MIN_CHANGE * 100)}% off, and the total is further out than this item’s week-to-week scatter of ${Math.round(b.scatter! * 100)}% and the plan’s own past errors explain.`,
+        text: `Demand for ${sku} at ${place(site)} has been ${Math.round(Math.abs(rate.mid - 1) * 100)}% ${rate.mid > 1 ? 'above' : 'below'} the plan over the last ${w.length} weeks: ${n0(sum(w.map((q) => q.actual)))} sold against ${n0(sum(w.map((q) => q.plan)))} planned (80% range ${n0(sum(w.map((q) => q.lo)))} to ${n0(sum(w.map((q) => q.hi)))}).`,
+        evidence: `Sales history, weeks of ${day(periodStart(w[0].week, 'week'))} to ${day(periodStart(w.at(-1)!.week, 'week'))}, against the ${plan.status} ${plan.cycle} plan. Both of the last two weeks are at least ${Math.round(MIN_CHANGE * 100)}% off, and the total is further out than this item’s week-to-week scatter of ${Math.round(b.scatter! * 100)}% and the plan’s own past errors explain.`,
       });
     }
     // supplier limits, as they stood when the plan was agreed and as they are now
@@ -439,13 +441,13 @@ export function planningDesk(events: readonly KernelEvent[], now: number, x: Des
         for (const [k, r] of supply.commitments)
           if (r.reply === 'proposed' && r.at > agreedAt && r.qty < r.asked && k.startsWith(`${plan.cycle}|${plan.grain}|${sku}|${site}|${s.supplier}|`)) heard.push({ kind: 'supply', text: `${s.supplier} can supply ${n0(r.qty)} units of ${sku} for ${k.split('|').at(-1)}, not the ${n0(r.asked)} asked.`, evidence: `The supplier’s reply, by ${r.via} on ${day(r.at)}.` });
         const dis = disruptedShare(s, disruptions.filter((q) => q.from > agreedAt), now + leadD * D, now + HORIZON_D * D);
-        if (dis.share > 0) heard.push({ kind: 'supply', text: `${s.supplier} is disrupted for ${Math.round(dis.share * 100)}% of the days new orders for ${sku} at ${site} would land.`, evidence: 'The supplier map’s disruptions since the plan was agreed.' });
+        if (dis.share > 0) heard.push({ kind: 'supply', text: `${s.supplier} is disrupted for ${Math.round(dis.share * 100)}% of the days new orders for ${sku} at ${place(site)} would land.`, evidence: 'The supplier map’s disruptions since the plan was agreed.' });
       }
     }
     signals.push(...heard);
     const policy = policies.get(cellKey(sku, site));
     const low = !!policy && !!pos && pos.onHand < policy.safetyStock;
-    if (low) signals.push({ kind: 'stock', text: `${n0(pos!.onHand)} units of ${sku} are on hand at ${site}, under the safety stock of ${n0(policy!.safetyStock)}.`, evidence: `The stock count${pos!.countedAt ? ` of ${day(pos!.countedAt)}` : ''} and movements since, against the adopted inventory policy.` });
+    if (low) signals.push({ kind: 'stock', text: `${n0(pos!.onHand)} units of ${sku} are on hand at ${place(site)}, under the safety stock of ${n0(policy!.safetyStock)}.`, evidence: `The stock count${pos!.countedAt ? ` of ${day(pos!.countedAt)}` : ''} and movements since, against the adopted inventory policy.` });
     const inbound = low
       ? Array.from({ length: HORIZON_D }, (_, d) => sum(pos!.inbound.filter((q) => Math.max(0, Math.floor((q.at - now) / D)) === d).map((q) => q.qty)))
       : undefined;
@@ -495,11 +497,11 @@ export function planningDesk(events: readonly KernelEvent[], now: number, x: Des
     decisions.push({
       id, sku, site, cycle: plan.cycle, grain: plan.grain, rate, signals, weeks, options, recommended: best.kind,
       timing: early ? 'now' : 'meeting', meetingAt: meeting.at, meetingAssumed: meeting.assumed, waitCostInr: Math.round(waitCostInr),
-      reason: `${best.label} comes out cheapest: about ${inr(best.totalInr.mid)} against ${inr(nothing.totalInr.mid)} for doing nothing over ${HORIZON_D} days. ${early ? `Waiting for the meeting on ${day(meeting.at)} would cost about ${inr(waitCostInr)} more.` : `Waiting for the meeting on ${day(meeting.at)} costs little, so it can be decided there.`}`,
+      reason: `It comes out cheapest: about ${inr(best.totalInr.mid)} against ${inr(nothing.totalInr.mid)} for doing nothing over ${HORIZON_D} days. ${early ? `Waiting for the meeting on ${day(meeting.at)} would cost about ${inr(waitCostInr)} more.` : `Waiting for the meeting on ${day(meeting.at)} costs little, so it can be decided there.`}`,
       assumptions: [
         `Every cost is an estimate over the next ${HORIZON_D} days: extra spend, ${inr(costs.lostMarginPerUnitInr)} margin lost on each unit short, and holding stock at ${ASSUME.holdingPctYear}% a year of ${inr(ASSUME.unitValueInr)} a unit.`,
         rate.mid === 1 ? 'Demand is taken as planned.' : 'Demand is assumed to stay at the new rate for the whole horizon.',
-        cell.counted ? `Stock on hand: ${n0(cell.onHand)} units, from the last count and movements.` : `No stock count at ${site} for this item, so no buffer is assumed. A count could show that less is short.`,
+        cell.counted ? `Stock on hand: ${n0(cell.onHand)} units, from the last count and movements.` : `No stock count at ${place(site)} for this item, so no buffer is assumed. A count could show that less is short.`,
         srcs.length ? `New orders take ${leadD} days: the quickest supplier’s lead time and its spread.` : `No supply source on record: a lead time of ${DESK_ASSUME.leadD} days and ${DESK_ASSUME.leadSpreadD} more is assumed, with no supplier limit.`,
         inbound ? 'Inside the lead time, only inbound shipments on record are counted.' : 'Inside the lead time, what the plan needs is assumed already on order.',
         ...(meeting.assumed ? ['No monthly cycle has a meeting date ahead, so the first of next month is assumed.'] : []),
@@ -522,7 +524,7 @@ export function decisionScenarios(d: PlanningDecision): IbpScenario[] {
     .filter((o) => o.feasible && o.kind !== 'nothing')
     .map((o) => ({
       id: `${d.id}:${o.kind}`,
-      title: `${d.sku} at ${d.site}: ${o.label}`.slice(0, 200),
+      title: `${d.sku} at ${place(d.site)}: ${o.label}`.slice(0, 200),
       kind: 'supply option' as const,
       sourceRef: `Planning desk ${d.id}`,
       assumptions: `${o.assumption} Over ${d.horizonDays} days, for this item and site only.`.slice(0, 400),
@@ -568,6 +570,6 @@ export function practicePlanning(o: { canSimulate: boolean; now: number; kind: '
   const J = PRACTICE_JUMP;
   const rows = m.rows.map((r) => (o.kind === 'jump' && seriesKey(r.sku, r.customer, r.site) === seriesKey(J.sku, J.customer, J.site) ? { ...r, qty: Math.round(r.qty * J.times) } : r));
   add(importEvents(rows, `practice month: ${o.kind} (simulated)`, true), o.now - 2 * D);
-  add([{ event: { type: 'STOCK_COUNTED', at: o.now - D, counts: [{ site: J.site, sku: J.sku, qty: 60 }, { site: J.donor, sku: J.sku, qty: 1500 }], note: 'practice count (simulated)', sample: true }, key: `count:desk:${day(o.now)}` } as unknown as Practice], o.now - D);
+  add([{ event: { type: 'STOCK_COUNTED', at: o.now - D, counts: [{ site: J.site, sku: J.sku, qty: 60 }, { site: J.donor, sku: J.sku, qty: 1500 }], note: 'practice count (simulated)', sample: true }, key: `count:desk:${new Date(o.now).toISOString().slice(0, 10)}` } as unknown as Practice], o.now - D);
   return { ok: true, events: out };
 }
