@@ -4,7 +4,7 @@ import { useKernel } from '@/kernel/kernel';
 import { STEP_LABEL, type TwinResult, type WhSetup } from '@/kernel/whtwin';
 import { ENGINE, RUNS, goodsToPersonSpec, liveSim, optionsFrom, partName, replaySim, type AutoOptions, type AutoResult, type Figure } from '@/kernel/flowsim';
 import { sources } from '@/kernel/sources';
-import type { Recording } from '@/kernel/robotreplay';
+import type { Recording, RobotObservations } from '@/kernel/robotreplay';
 import { Btn, cx } from './bits';
 import { runTask } from '@/kernel/workers';
 import { AutoWhatIfPanel } from './AutomatedWhatIf';
@@ -132,7 +132,14 @@ export function AutomatedView({ setup, staffed, lines, items }: { setup: WhSetup
 /** Recorded VDA 5050 robot messages replayed in the 3D view (#281): the sample, or a file the team exported. */
 function RecordedRobots({ rec, note, err, onRec, onErr }: { rec: Recording | null; note: string | null; err: string | null; onRec: (r: Recording | null) => void; onErr: (e: string | null) => void }) {
   const [loading, setLoading] = useState(false);
+  const [observed, setObserved] = useState<RobotObservations | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    let cancelled = false;
+    setObserved(null);
+    if (rec) sources.practiceRobots.observe('sandbox', rec).then(r => { if (!cancelled) setObserved(r); }).catch(() => { if (!cancelled) onErr('Could not summarise the recorded positions.'); });
+    return () => { cancelled = true; };
+  }, [rec, onErr]);
   const load = (p: Promise<Recording>) => {
     setLoading(true);
     onErr(null);
@@ -187,6 +194,13 @@ function RecordedRobots({ rec, note, err, onRec, onErr }: { rec: Recording | nul
           {rejected.length ? ` Left out: ${rejected.map(([why, n]) => `${n.toLocaleString('en-IN')} ${why}`).join(', ')}.` : ''} {note}
         </p>
       )}
+      {rec && observed && <section className="mt-3 border-t border-line pt-2" aria-label="Recorded movement observations">
+        <h4 className="font-medium">Movement observations {observed.sample ? '(simulated sample)' : '(recorded positions)'}</h4>
+        <p className="text-[11.5px] text-muted">Estimated straight-line displacement rates, calculated as displacement divided by time using pairs at most {observed.maxGapS} seconds apart on the same named map where both readings say the robot is driving. If positions are accurate this is a lower bound on average path speed; routes and position errors are unknown. Quartiles describe these intervals only, not the simulation or a forecast. No model setting changes.</p>
+        <ul className="mt-1 space-y-1 text-[12px]">
+          {observed.robots.map(r => <li key={r.vehicle}><strong>{r.vehicle}</strong>: {r.intervals} usable interval{r.intervals === 1 ? '' : 's'} · {r.speed ? `${r.speed.median.toFixed(2)} m/s median, middle half ${r.speed.low.toFixed(2)}–${r.speed.high.toFixed(2)} m/s` : 'at least 3 intervals are needed for quartiles'}. Excluded: {r.excluded.time} invalid time, {r.excluded.gap} long gap, {r.excluded.map} missing or changed map, {r.excluded.driving} not marked driving at both ends, {r.excluded.displacement} invalid displacement.</li>)}
+        </ul>
+      </section>}
     </div>
   );
 }

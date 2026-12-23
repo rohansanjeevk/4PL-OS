@@ -83,7 +83,7 @@ export const PROCESSES: ProcessDef[] = [
     stages: [
       { id: 'order', label: 'Order', what: 'Orders arrive by hand, sheet or portal.', route: 'orders', click: ['Orders'] },
       { id: 'plan', label: 'Plan the load', what: 'Orders are grouped into loads and trips.', route: 'orders', click: ['Trips'] },
-      { id: 'tender', label: 'Tender', what: 'The load is offered to ranked carriers.', route: 'orders', click: ['Loads & tenders'] },
+      { id: 'tender', label: 'Tender', what: 'The load is offered to ranked carriers, or the Carrier desk proposes one and a person approves.', route: 'orders', click: ['Loads & tenders'] },
       { id: 'book', label: 'Book', what: 'A covered load is booked and becomes a shipment.', route: 'orders', click: ['Loads & tenders'] },
       { id: 'move', label: 'Move', what: 'Milestones come in; the tower watches.', route: 'shipments' },
       { id: 'prove', label: 'Prove delivery', what: 'Proof of delivery from the driver or the carrier.', route: 'shipments' },

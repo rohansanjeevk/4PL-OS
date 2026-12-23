@@ -647,6 +647,11 @@ export async function tenderHighlights(facts: string[]): Promise<unknown> {
   return result?.highlights;
 }
 
+/** Claude's view on a shortlist of carriers (#1173). The reply is read by `readAdvice`, and only preselects a choice for a person. */
+export async function bookingAdvice(prompt: string): Promise<unknown> {
+  return sampleJson(prompt, { cache: false, maxTokens: 600 });
+}
+
 // ---------- ask the OS ----------
 /** Claude answers a question from the retrieved fact lines only; every shipment it names is checked against them (ask.ts). */
 export async function askWithClaude(q: string, facts: string[], p: Parsed, total: number, simulated: boolean, matches: Match[], signal?: AbortSignal): Promise<Answer> {
