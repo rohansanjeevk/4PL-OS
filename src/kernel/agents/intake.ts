@@ -1,0 +1,102 @@
+// The Intake desk's everyday work (#1184) on the common contract: `judgeIntake` in ../intakedesk.ts decides, this file
+// puts its answers in the contract's shape. Text in a message reaches a proposal only as the facts it states and as
+// quoted evidence; mode, limits and recipients come from the contract and the record.
+import type { KernelEvent } from '../types';
+import type { StagingItem } from '../intake';
+import { PARTY } from '../ref';
+import { draftEvent, projectOutreach, type Chase } from '../outreach';
+import { judgeIntake, VERDICT_LABEL, type IntakeJudgement } from '../intakedesk';
+import { effectId, type AgentFacts, type Draft, type DutyModule, type Json, type Proposal } from './contract';
+
+type Row = { shipmentId: string; legSeq: number; code: string; at: number; locationId: string; classifier: 'ACT' | 'EST'; pod?: boolean; note?: string };
+const HOUR = 3600_000;
+const rowsOf = (p: Pick<Draft, 'params'>) => (Array.isArray(p.params?.rows) ? p.params.rows : []) as unknown as Row[];
+
+function draftOf(j: IntakeJudgement, item: StagingItem, facts: AgentFacts): Draft {
+  const chase = j.verdict === 'question' ? j.question?.chase : undefined;
+  const action = j.verdict === 'post' ? 'post' : j.verdict === 'question' ? (chase ? 'ask' : 'draft') : 'brief';
+  const sid = j.shipmentIds.length === 1 ? j.shipmentIds[0] : undefined;
+  const quote = (t?: string) => (t ? `: “${t}”` : '');
+  const params: Record<string, Json> =
+    action === 'post'
+      ? { source: item.source, rows: j.rows.map((c) => ({ shipmentId: c.shipmentId!, legSeq: c.legSeq!, code: c.code!, at: c.at!, locationId: c.location ?? '', classifier: c.classifier, ...(c.pod ? { pod: true } : {}), ...(c.evidence ? { note: `From ${item.source}: “${c.evidence.slice(0, 120)}”` } : {}) })) as unknown as Json }
+      : chase
+        ? { chase: chase as unknown as Json }
+        : j.question
+          ? { subject: j.question.subject, body: j.question.body, to: j.question.to.kind }
+          : {};
+  return {
+    action,
+    target: { kind: 'intake', id: item.id, ref: (sid && facts.shipments.get(sid)?.plan.ref) || item.label.slice(0, 80), ...(sid ? { shipmentId: sid } : {}) },
+    key: j.id,
+    title: `${j.kind}: ${VERDICT_LABEL[j.verdict].toLowerCase()}`,
+    reason: j.reason,
+    evidence: [
+      ...j.doubts.map((d) => ({ text: `${d.field}: ${d.why}${d.value ? `. It says ${d.value}` : ''}${d.record ? `; on record ${d.record}` : ''}${quote(d.place)}`, source: item.id })),
+      ...j.evidence.map((e) => ({ text: `${e.field}: ${e.value}${quote(e.place)}`, source: item.id })),
+      ...(chase ? [{ text: `Asked of ${PARTY[chase.partyId]?.name ?? chase.partyId}, the carrier on record`, source: chase.shipmentId }] : []),
+    ].slice(0, 10),
+    moneyInr: 0,
+    contacts: action === 'draft' ? 'client' : 'none',
+    params,
+  };
+}
+
+const itemOf = (p: Proposal, facts: AgentFacts) => facts.staging.find((s) => s.id === p.target.id);
+
+export const INTAKE_POST: DutyModule = {
+  id: 'intake.post',
+  propose(facts, now) {
+    const byId = new Map(facts.staging.map((s) => [s.id, s]));
+    const asked = facts.once('outreach', () => projectOutreach(facts.events)).chases;
+    const rank = { post: 0, question: 1, person: 2, nothing: 3 };
+    return judgeIntake(facts.staging, new Map(facts.shipments), now)
+      .filter((j) => !(j.question?.chase && j.verdict === 'question' && asked.has(j.question.chase.id)))
+      .sort((a, b) => rank[a.verdict] - rank[b.verdict])
+      .map((j) => draftOf(j, byId.get(j.itemId)!, facts));
+  },
+  effects(p, _facts, by) {
+    const base = { occurredAt: by.at, recordedAt: by.at, actor: by.actor };
+    if (p.action === 'ask' && p.params?.chase) {
+      const chase = p.params.chase as unknown as Chase;
+      return [{ ...base, id: effectId(p), aggregateId: '_outreach', shipmentId: '_outreach', source: 'system', ...draftEvent(chase) } as unknown as KernelEvent];
+    }
+    if (p.action !== 'post') return [];
+    return rowsOf(p).map((r, i) => ({ ...base, id: effectId(p, i), aggregateId: r.shipmentId, shipmentId: r.shipmentId, type: 'MILESTONE', classifier: r.classifier, code: r.code, legSeq: r.legSeq, at: r.at, locationId: r.locationId, ...(r.pod ? { pod: true } : {}), ...(r.note ? { note: r.note } : {}), occurredAt: r.at, source: p.params!.source }) as unknown as KernelEvent);
+  },
+  /** In shadow mode: what the person did with the item once they posted or rejected it. */
+  compare(p, facts) {
+    const item = itemOf(p, facts);
+    if (!item || item.status === 'pending') return null;
+    if (item.status === 'rejected') return { agreed: p.action !== 'post', did: 'rejected it' };
+    const ids = new Set(item.postedEventIds ?? []);
+    const posted = facts.events.filter((e) => ids.has(e.id) && e.type === 'MILESTONE') as unknown as Row[];
+    const sig = (r: Row) => [r.shipmentId, r.legSeq, r.code, r.classifier, Math.round(r.at / 60_000)].join('|');
+    const did = `posted ${posted.length} event${posted.length === 1 ? '' : 's'}`;
+    if (p.action === 'post') {
+      const want = new Set(rowsOf(p).map(sig));
+      const same = posted.length === want.size && posted.every((r) => want.has(sig(r)));
+      return { agreed: same, did: same ? `${did}, the same as it would have` : `${did}, not the same as it would have` };
+    }
+    if (p.action === 'ask' || p.action === 'draft') return { agreed: false, did: `${did} without asking` };
+    // it said a person must look: right if the person changed or left out something the reader had ticked
+    const read = item.candidates.filter((c) => c.include).length;
+    const changed = item.candidates.some((c) => c.manualMatch) || posted.length !== read;
+    return { agreed: changed, did: changed ? `${did} after changing something` : `${did} as read` };
+  },
+  /** Posted well when the next step is then reported in order; badly when someone corrects its time by more than six hours. */
+  outcome(p, facts, doneAt) {
+    const rows = p.action === 'post' ? rowsOf(p).filter((r) => r.classifier === 'ACT') : [];
+    if (!rows.length) return null;
+    const own = new Set(rowsOf(p).map((_, i) => effectId(p, i)));
+    const later = facts.events.filter((e) => e.type === 'MILESTONE' && e.classifier === 'ACT' && e.recordedAt > doneAt && !own.has(e.id)) as unknown as Row[];
+    let followed = 0;
+    for (const r of rows) {
+      const fix = later.find((e) => e.shipmentId === r.shipmentId && e.legSeq === r.legSeq && e.code === r.code && Math.abs(e.at - r.at) > 6 * HOUR);
+      if (fix) return { good: false, why: `Its time was corrected by ${Math.round(Math.abs(fix.at - r.at) / HOUR)} hours.` };
+      if (later.some((e) => e.shipmentId === r.shipmentId && (e.legSeq > r.legSeq || (e.legSeq === r.legSeq && e.code !== r.code)) && e.at >= r.at)) followed++;
+    }
+    return followed === rows.length ? { good: true, why: 'The next step was then reported in order, and nobody corrected it.' } : null;
+  },
+};
+export default INTAKE_POST;
