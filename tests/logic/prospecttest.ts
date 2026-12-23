@@ -144,6 +144,22 @@ const dem = rep2.findings.find((f) => f.row === rowOf('SL1', 'Demurrage 6 days')
 ok('with the port dates, demurrage beyond them is found, giving the carrier the longest stay the dates allow', dem?.kind === 'time' && Math.abs((dem.expected ?? 0) - 85 * 84.5) < 200, JSON.stringify(dem));
 ok('with the export, base freight before delivery is a hold to ask about', rep2.queries.some((q) => q.kind === 'hold' && q.ref === 'CONT0002'));
 
+// ---- a credit note after the original invoice (simulated) ----
+const creditRows = [
+  H,
+  line('C1', 'Road Co', t0 + 80 * D, 'LR-C', 'Pune', 'Chakan', '32 ft MXL', '1', 'Freight', 20000),
+  line('C1', 'Road Co', t0 + 80 * D, 'LR-C', 'Pune', 'Chakan', '', '1', 'Loading', 1800),
+  line('C1', 'Road Co', t0 + 80 * D, '', 'Pune', 'Chakan', '', '', 'IGST 18%', 3924),
+  // the credit note: same reference and charges, negative freight, loading (twice, as exports repeat it) and GST
+  line('CN1', 'Road Co', t0 + 90 * D, 'LR-C', 'Pune', 'Chakan', '32 ft MXL', '1', 'Freight', -20000),
+  line('CN1', 'Road Co', t0 + 90 * D, 'LR-C', 'Pune', 'Chakan', '', '1', 'Loading', -1800),
+  line('CN1', 'Road Co', t0 + 90 * D, 'LR-C', 'Pune', 'Chakan', '', '1', 'Loading', -1800),
+  line('CN1', 'Road Co', t0 + 90 * D, '', 'Pune', 'Chakan', '', '', 'IGST 18%', -3924),
+];
+const creditRep = auditProspect(guessProspect({ invoices: creditRows, rates: rateRows }, true), now);
+ok('a credit note is not billed twice and adds no finding', !creditRep.findings.length && !creditRep.queries.length, JSON.stringify(creditRep.findings));
+ok('a credit note leaves the recoverable amount at zero and billed net of the credit', creditRep.recoverableInr === 0 && creditRep.billedInr === -1800, `${creditRep.recoverableInr} ${creditRep.billedInr}`);
+
 // ---- the report as a workbook ----
 const sheets = reportSheets(rep, 'Acme Imports');
 ok('the workbook has a summary, findings, queries and what was not checked', sheets.map((s) => s.title).join('|') === 'Recovery summary|Findings|Worth asking about|Not checked');

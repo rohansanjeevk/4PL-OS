@@ -675,7 +675,7 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
       // the same line twice on one invoice (same reference, charge and amount): the second is billed twice
       const sameKey = `${refKey(pl.ref)}|${m.code}|${pl.charge.toLowerCase()}|${m.amount}`;
       const firstN = seen.get(sameKey);
-      if (firstN != null && m.code !== 'TAX' && m.status !== 'duplicate') {
+      if (firstN != null && m.amount > 0 && m.code !== 'TAX' && m.status !== 'duplicate') {
         checkedLines++;
         checkedInr += inr(m.amount, inv.ccy);
         add('duplicate', m.amount, `The same line (${pl.ref}, ${pl.charge}, ${money(m.amount, inv.ccy)}) appears twice on invoice ${g.number}; the first is row ${lineOf.get(`${inv.id}|${firstN}`)!.row}`);
@@ -773,7 +773,7 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
   const live = matched.invoices.filter((i) => !i.duplicateOf);
   const sig = (i: (typeof live)[number]) => `${i.partyId}|${i.ccy}|${[...new Set(i.lines.map((l) => refKey(l.ref)).filter(Boolean))].sort().join(',')}`;
   const bySig = new Map<string, typeof live>();
-  for (const i of live) if (i.lines.some((l) => l.ref)) bySig.set(sig(i), [...(bySig.get(sig(i)) ?? []), i]);
+  for (const i of live) if (i.total > 0 && i.lines.some((l) => l.ref)) bySig.set(sig(i), [...(bySig.get(sig(i)) ?? []), i]);
   for (const list of bySig.values()) {
     const sorted = list.slice().sort((a, b) => a.date - b.date);
     for (let j = 1; j < sorted.length; j++) {
