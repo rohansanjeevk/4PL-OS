@@ -50,7 +50,7 @@ Both write the same events with ids worked out from the content, so work done tw
 | File | What it holds |
 |---|---|
 | `src/kernel/agents/contract.ts` | The types, the modes and limits, and the events |
-| `src/kernel/agents/registry.ts` | Every duty: its actions, the event types each may write, and what it may not do. Also the work that existed before (ops room, outreach, first look, news, trip re-planning), unchanged |
+| `src/kernel/agents/registry.ts` | Every duty: its actions, the event types each may write, and what it may not do. Also the work that existed before (ops room, bookings, outreach, first look, news, trip re-planning), unchanged |
 | `src/kernel/agents/book.ts` | The record, projected from the log, and what each action has earned |
 | `src/kernel/agents/gate.ts` | Running, deciding, and the check on every write |
 | `tests/logic/agentgatetest.ts` | Proof that nobody gets past the gate, and a small duty to copy |

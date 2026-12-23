@@ -98,6 +98,15 @@ export interface ExistingInfo {
   acts: (e: KernelEvent) => boolean;
 }
 export const EXISTING: Record<ExistingId, ExistingInfo> = {
+  'carrier.booking': {
+    id: 'carrier.booking',
+    agent: 'carrier',
+    name: 'Carrier bookings',
+    purpose: 'Proposes a carrier for each planned load without one, with its price, record and predicted arrival.',
+    may: ['Propose a booking from a shortlist', 'Book alone inside its own limits (simulated, in the sandbox)'],
+    mayNot: ['Book on a price that is not agreed', 'Contact a client', 'Turn a load into a shipment'],
+    acts: (e) => e.type === 'AGENT_BOOKING_MADE' && e.alone,
+  },
   'carrier.outreach': {
     id: 'carrier.outreach',
     agent: 'carrier',

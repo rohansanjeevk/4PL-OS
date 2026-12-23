@@ -312,6 +312,52 @@ const ROAD: Lesson[] = [
     ],
     wrap: 'An award becomes an accepted tender on the load, so the leg is covered the usual way. In the sandbox, the Marketplace also shows practice trust: simulated verification and on-time ratings from completed practice shipments, with counts and ranges, and an expired sample document check hides the practice listing. Those practice checks do not verify actual GSTINs or documents and use no live provider.',
   },
+  {
+    id: 'rd-carrier-desk',
+    title: 'Let the Carrier desk propose a carrier',
+    why: 'Choosing a carrier means comparing price, record and space for every load. The ops room’s [[Carrier desk]] does that comparison and proposes one, with its reasons. It books alone only below a [[booking limit]] an admin sets, and that starts at zero. Your practice load from Bhiwandi to Gurugram has no carrier yet. The carriers here are simulated.',
+    minutes: 4,
+    situation: 'booking-load',
+    steps: [
+      openScreen('orders'),
+      {
+        id: 'look',
+        do: (f) => `Ask the Carrier desk to find a carrier for ${f.loadRef}.`,
+        hint: 'Open the “Carrier desk” tab and press “Look for carriers”.',
+        show: { route: 'orders', click: ['Carrier desk'], target: 'Look for carriers' },
+        check: (c) => did(c, 'AGENT_BOOKING_PROPOSED', (e) => (e.proposal as { loadId?: string })?.loadId === c.facts.loadId),
+        done: 'Proposed, with a shortlist, prices and each carrier’s record.',
+      },
+      question(
+        'waits',
+        'While the limits are at zero, what happens to a proposal?',
+        'Read “Limits for booking alone” on the same screen, and “Why it waited” on the proposal.',
+        'It waits for a person',
+        ['It is booked at once', 'It is sent to the client', 'The cheapest carrier is booked'],
+        { show: { route: 'orders', click: ['Carrier desk'], target: 'Limits for booking alone' } },
+      ),
+      {
+        id: 'decide',
+        do: (f) => `Decide the booking for ${f.loadRef}: approve it, or refuse it.`,
+        hint: (f) => `Find ${f.loadRef} under “To decide”. Compare the shortlist, pick another carrier if you prefer, then press “Approve and book” or “Refuse”.`,
+        show: { route: 'orders', click: ['Carrier desk'], target: 'To decide' },
+        check: (c) => {
+          const mine = new Set(done(c, 'AGENT_BOOKING_PROPOSED', (e) => (e.proposal as { loadId?: string })?.loadId === c.facts.loadId).map((e) => (e.proposal as { id: string }).id));
+          // with a limit already set, it may have been booked alone: then there is nothing left to decide
+          return did(c, 'AGENT_BOOKING_DECIDED', (e) => mine.has(String(e.proposalId))) || c.since.some((e) => e.type === 'AGENT_BOOKING_MADE' && e.alone && mine.has(e.proposalId));
+        },
+        done: 'Recorded with your name and the limits in force.',
+      },
+      question(
+        'claude',
+        'Claude suggests a different carrier from the shortlist. Is it booked?',
+        '“Ask Claude” only marks a choice on the shortlist. Booking still takes a person’s approval.',
+        'No: a person still approves',
+        ['Yes, if it is cheaper', 'Yes, below the limit', 'Yes, once Claude explains why'],
+      ),
+    ],
+    wrap: 'An approved booking covers the load; you turn it into a shipment in Loads & tenders. Until then the booking can be cancelled, with a reason. If an admin sets a limit, “What it booked alone” lists every booking made without a person, the limit at the time and how it turned out.',
+  },
 ];
 
 const TOWER: Lesson[] = [

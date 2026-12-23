@@ -132,6 +132,7 @@ export const ADMIN_ONLY = new Set<string>([
  * kernel but not yet by the database. Keep this list short and name the issue that carries the migration.
  */
 export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
+  'AGENT_BOOKING_LIMITS_SET', // what the Carrier desk may book alone (#1173); starts at zero; the migration is #1176 for the code session
   // what an agent may do, and starting a stopped one again (#1181); the database rule is #1191 for the code session
   'AGENT_LIMITS_SET',
   'AGENT_MODE_SET',
