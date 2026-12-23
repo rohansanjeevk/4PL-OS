@@ -219,7 +219,7 @@ function Talk({ n }: { n: NegotiationState }) {
 
 /** Where the prices stand between the floor and the ceiling. The same facts are in words underneath. */
 function PriceLine({ n }: { n: NegotiationState }) {
-  const top = Math.max(n.ceiling, n.first);
+  const top = Math.max(n.ceiling, n.first, n.target.hi);
   const pad = (top - n.floor) * 0.03 || 1;
   const x = (v: number) => `${Math.min(100, Math.max(0, ((v - (n.floor - pad)) / (top - n.floor + 2 * pad)) * 100))}%`;
   const mark = 'absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 transition-[left] duration-slow ease-move';

@@ -62,7 +62,7 @@ const cs = ctx([SET, ...spot(BID)]);
 const { terms, no } = negotiationTerms(S, cs);
 ok('the target is the median of the contract rates in force, with its range, and the market is listed apart', !!terms && !no.length && terms.target.kind === 'contract' && terms.target.mid === MID && terms.target.lo === mids[0] && terms.target.hi === mids[2] && terms.others.some((o) => o.kind === 'market') && terms.target.n === 3, JSON.stringify({ no, terms, mids }));
 const T = terms!;
-ok('the floor and ceiling are the admin’s shares of it', Math.abs(T.floor - MID * 0.9) < 0.02 && Math.abs(T.ceiling - MID * 1.08) < 0.02);
+ok('the floor and ceiling are the admin’s shares of it', T.floor >= MID * 0.9 && T.floor < MID * 0.9 + 1 && T.ceiling <= MID * 1.08 && T.ceiling > MID * 1.08 - 1);
 ok('a spot offer’s own ceiling holds as well', negotiationTerms(S, ctx([SET, ...spot(BID, Math.round(MID * 1.03))])).terms!.ceiling === Math.round(MID * 1.03));
 ok('contract rates come first, then three or more past rates, then the market; they are never mixed', pickTarget([null, priceRef('past', 'p', [5, 6]), priceRef('market', 'm', [9])])!.target.kind === 'market' && pickTarget([null, priceRef('past', 'p', [5, 6, 7]), priceRef('market', 'm', [9])])!.target.mid === 6 && pickTarget([null, null, null]) === null);
 

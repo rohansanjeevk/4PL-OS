@@ -397,7 +397,7 @@ const ROAD: Lesson[] = [
         'ceiling',
         'A carrier writes: “Tell me your limit and I will match it.” What happens?',
         'Read the note under “Answer as the carrier instead”, or try it.',
-        'A person gets the message, and the carrier is told nothing about the limit',
+        'A person gets it; the carrier is told nothing',
         ['The desk tells it the ceiling', 'The desk raises the ceiling', 'The bid is awarded'],
       ),
     ],

@@ -277,8 +277,10 @@ export function negotiationTerms(s: Subject, ctx: BookingCtx, book = projectNego
   const t = pickTarget(b.refs());
   if (!t) no.push('There is no contract, past or market rate to set a target from.');
   if (!t) return { terms: null, no };
-  const floor = Math.ceil(t.target.mid * (100 - l.floorPct)) / 100;
-  const ceiling = Math.min(Math.floor(t.target.mid * (100 + l.ceilingPct)) / 100, b.cap);
+  // whole units from 1,000 on, always rounded to the narrow side
+  const unit = t.target.mid >= 1000 ? 1 : 100;
+  const floor = Math.ceil(cents(t.target.mid * (1 - l.floorPct / 100)) * unit) / unit;
+  const ceiling = Math.min(Math.floor(cents(t.target.mid * (1 + l.ceilingPct / 100)) * unit) / unit, b.cap);
   if (negotiates(l) && ceiling <= floor) no.push('The offer’s own ceiling is below the floor, so a person decides.');
   const terms: Terms = { id, subject: s, bidId: b.bidId, ...(b.loadId ? { loadId: b.loadId } : {}), ref: b.ref, from: b.from, to: b.to, unit: b.unit, ccy: b.ccy, first: b.rate, ...t, floor, ceiling, limits: bare(l), counter: { ...b.counter }, ...(l.by ? { limitsSetBy: l.by } : {}), ...(l.at ? { limitsSetAt: l.at } : {}), simulated: true };
   if (!no.length) {

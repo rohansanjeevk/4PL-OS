@@ -53,9 +53,9 @@ test('counter-offers stay off without limits, never tell the ceiling, and hand a
       for (const [w, h] of [[1440, 1000], [390, 844]]) {
         await page.emulateMedia({ colorScheme: scheme });
         await page.setViewportSize({ width: w, height: h });
-        await view.scrollIntoViewIfNeeded();
+        await second.evaluate((e) => e.scrollIntoView({ block: 'start' }));
         await page.waitForTimeout(500);
-        await view.screenshot({ path: `${process.env.SHOTS}/${scheme}-${w}.png` });
+        await page.screenshot({ path: `${process.env.SHOTS}/${scheme}-${w}.png` });
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       }
   await page.setViewportSize({ width: 1440, height: 1000 });
