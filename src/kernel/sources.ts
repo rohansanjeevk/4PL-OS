@@ -25,6 +25,7 @@ import { practiceEway, practiceEinvoice } from './gstpractice/payload';
 import { readPracticeRoadTracking, roadTrackingSamples } from './tracking/practice';
 import { fourKitesPracticeSample, readFourKitesPractice } from './fourkitespractice';
 import { sapTmPracticeSample, readSapTmPractice } from './saptmpractice';
+import { ondcStatusPracticeSample, readOndcStatusPractice } from './ondcstatuspractice';
 import { overhaulPracticeSample, readOverhaulPractice } from './overhaulpractice';
 import { practiceEdi990Sample, practiceEdiSample, readPracticeEdi } from './edi/practice';
 import { readDynamicsOrders, dynamicsPracticeSample } from './dynamicspractice';
@@ -125,6 +126,7 @@ export const sources: {
   /** Sandbox-only Tally XML practice interchange: no transport or credentials. */
   tally: { read: typeof readTallyXml; write: typeof writeTallyXml };
   /** Synthetic SAP OData examples, offline and sandbox only. */
+  practiceOndcStatus: { sample: typeof ondcStatusPracticeSample; read: typeof readOndcStatusPractice };
   practiceOverhaul: { sample: typeof overhaulPracticeSample; read: typeof readOverhaulPractice };
   practiceSapTm: { sample: typeof sapTmPracticeSample; read: typeof readSapTmPractice };
   practiceSap: { live: false; sample: typeof sapPracticeSamples; orders: typeof readSapOrders; deliveries: typeof readSapDeliveries };
@@ -178,6 +180,7 @@ export const sources: {
   practiceProject44: { sample: project44PracticeSample, read: readProject44Practice },
   practiceEdi: { sample: practiceEdiSample, sample990: practiceEdi990Sample, read: readPracticeEdi },
   tally: { read: readTallyXml, write: writeTallyXml },
+  practiceOndcStatus: { sample: ondcStatusPracticeSample, read: readOndcStatusPractice },
   practiceOverhaul: { sample: overhaulPracticeSample, read: readOverhaulPractice },
   practiceSapTm: { sample: sapTmPracticeSample, read: readSapTmPractice },
   practiceSap: { live: false, sample: sapPracticeSamples, orders: readSapOrders, deliveries: readSapDeliveries },
