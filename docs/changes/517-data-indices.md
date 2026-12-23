@@ -1,0 +1,3 @@
+## Simulated lane rate and reliability indices (#517)
+
+Sim & data → Data sharing gains a sandbox-only “Lane rate and reliability indices” panel, clearly marked simulated. Simulated opted-in contributions are pooled by region lane, mode, unit and ISO week into rate, transit-time and on-time indices, shown only where at least 5 teams and 20 observations stand behind a figure and no team supplies more than 40% of them. Each figure is a median with its quarter-point range and team and observation counts. Methodology, practice licence wording and CSV/JSON downloads travel with the figures; contributors are told live indices would be free to them. No live data, licensed API, API key, migration or Supabase change is part of this slice.

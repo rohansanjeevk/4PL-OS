@@ -15,6 +15,8 @@ import { POOL_MIN_PRICES, POOL_MIN_TEAMS, poolSink, sendAll, shownBenchmarks, tu
 import type { SharingBatch } from '@/kernel/datasharing';
 import { Btn, cx } from './bits';
 import { abs } from './format';
+import { DATA_INDEX_LICENCE, DATA_INDEX_METHODOLOGY, DATA_INDEX_METHODOLOGY_VERSION, dataIndexAccess, dataIndicesCsv, dataIndicesJson, sampleDataIndices } from '@/kernel/dataindices';
+import { saveFile } from './savefile';
 
 const PREVIEW_ROWS = 12;
 const ruleName = (id: string) => RULES.find((r) => r.id === id)?.name ?? id;
@@ -210,6 +212,7 @@ export function DataSharing() {
       {msg && <p className="mt-2 text-[12.5px]">{msg}</p>}
 
       {k.pool && !simulated && <PoolPanel pool={k.pool} leaving={leaving} canSend={k.canWrite} />}
+      {simulated && <DataIndicesPanel now={k.now} contributor={live.includes('benchmarks')} />}
 
       <h3 className="mt-4 text-[13px] font-semibold">Changes</h3>
       {agreement.history.length ? (
@@ -351,6 +354,75 @@ function PoolPanel({ pool, leaving, canSend }: { pool: PoolApi; leaving: Sharing
           </tbody>
         </table>
       )}
+    </div>
+  );
+}
+
+/** Lane rate and reliability indices (#517), sandbox only: every figure is simulated and says so. */
+function DataIndicesPanel({ now, contributor }: { now: number; contributor: boolean }) {
+  const indices = useMemo(() => sampleDataIndices(now), [now]);
+  const access = dataIndexAccess(contributor);
+  const [msg, setMsg] = useState<string | null>(null);
+  const figure = (f: { value: number; low: number; high: number; teams: number; observations: number } | undefined, format: (v: number) => string) =>
+    f ? (
+      <>
+        {format(f.value)} <span className="text-muted">({format(f.low)} to {format(f.high)} · {f.teams} teams · {f.observations} observations)</span>
+      </>
+    ) : (
+      '—'
+    );
+  return (
+    <div className="mt-4 max-w-[110ch]" data-testid="data-indices">
+      <h3 className="text-[13px] font-semibold">Lane rate and reliability indices <span className="rounded-[3px] bg-amberbg px-1 text-[10.5px] text-amber">simulated</span></h3>
+      <p className="mt-1 text-[12.5px] text-muted">
+        Practice indices for banks, analysts and large shippers, built only from simulated opted-in contributions. Rate, transit and on-time figures appear only where at least {POOL_MIN_TEAMS} teams and {POOL_MIN_PRICES} observations stand behind them, as medians with ranges and counts. {access.note}
+      </p>
+      <div className="mt-2 overflow-x-auto">
+        <table className="w-full text-[12px]" data-testid="data-indices-table">
+          <thead>
+            <tr className="text-left text-[11.5px] text-muted">
+              <th className="py-1 pr-2 font-medium">Week</th>
+              <th className="py-1 pr-2 font-medium">Mode</th>
+              <th className="py-1 pr-2 font-medium">Lane (regions)</th>
+              <th className="py-1 pr-2 font-medium">Per</th>
+              <th className="py-1 pr-2 text-right font-medium">Rate index (simulated)</th>
+              <th className="py-1 pr-2 text-right font-medium">Transit index (simulated)</th>
+              <th className="py-1 text-right font-medium">On-time index (simulated)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {indices.map((x) => (
+              <tr key={`${x.week}|${x.mode}|${x.from}|${x.to}|${x.unit}`} className="border-t border-line2 align-top">
+                <td className="tnum py-1 pr-2">{x.week}</td>
+                <td className="py-1 pr-2">{MODE_LABEL[x.mode] ?? x.mode}</td>
+                <td className="py-1 pr-2">{x.from} → {x.to}</td>
+                <td className="py-1 pr-2">{x.unit}</td>
+                <td className="tnum py-1 pr-2 text-right">{figure(x.rateInr, rupees)}</td>
+                <td className="tnum py-1 pr-2 text-right">{figure(x.transitDays, (v) => `${v} days`)}</td>
+                <td className="tnum py-1 text-right">{figure(x.onTimePct, (v) => `${v}%`)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <details className="mt-2 text-[12.5px]">
+        <summary className="cursor-pointer font-medium">Methodology ({DATA_INDEX_METHODOLOGY_VERSION}) and licence</summary>
+        <ul className="mt-1 list-disc pl-5 text-muted">
+          {DATA_INDEX_METHODOLOGY.map((x) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ul>
+        <p className="mt-1 text-muted">{DATA_INDEX_LICENCE}</p>
+      </details>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <Btn kind="line" onClick={async () => setMsg(await saveFile('simulated-lane-indices.csv', dataIndicesCsv(indices), 'text/csv;charset=utf-8'))}>
+          Download simulated CSV
+        </Btn>
+        <Btn kind="line" onClick={async () => setMsg(await saveFile('simulated-lane-indices.json', dataIndicesJson(indices, contributor), 'application/json'))}>
+          Download simulated JSON
+        </Btn>
+        {msg && <span className="text-[12.5px] text-muted">{msg}</span>}
+      </div>
     </div>
   );
 }

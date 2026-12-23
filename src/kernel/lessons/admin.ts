@@ -211,7 +211,7 @@ export const ADMIN: Track = {
           done: 'Off again, and both changes are in the history.',
         },
       ],
-      wrap: 'When the terms change, every use goes off until an admin agrees again. Playbooks reach other teams only while “Lessons and playbooks” is on in the live workspace.',
+      wrap: 'When the terms change, every use goes off until an admin agrees again. Playbooks reach other teams only while “Lessons and playbooks” is on in the live workspace. In the sandbox, “Lane rate and reliability indices” shows simulated rate, transit and on-time indices only above 5 teams and 20 observations, with methodology, licence wording and downloads; no live API or key exists yet.',
     },
     {
       id: 'ad-governance-duplicate',
