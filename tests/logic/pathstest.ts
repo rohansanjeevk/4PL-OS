@@ -32,7 +32,7 @@ for (const a of APPS) {
 ok('Everything shows every app but Home and the Academy', APPS.every((a) => a === 'home' || a === 'academy' || PATHS.find((p) => p.id === 'everything')!.apps.includes(a)));
 
 // every tab of a tabbed app is in its app's code, and is kept in front by some path (or the app is in a path that keeps all)
-const FILE: Partial<Record<AppId, string>> = { audit: 'Audit.tsx', orders: 'Orders.tsx', analytics: 'Analytics.tsx', network: 'Network.tsx', clients: 'ClientView.tsx' };
+const FILE: Partial<Record<AppId, string>> = { audit: 'Audit.tsx', orders: 'Orders.tsx', analytics: 'Analytics.tsx', network: 'Network.tsx', clients: 'ClientView.tsx', ops: 'Ops.tsx' };
 for (const [app, ids] of Object.entries(APP_TABS) as [AppId, string[]][]) {
   const src = read(FILE[app]!);
   ok(`${app}: its screen splits tabs by path`, src.includes(`usePathTabs('${app}'`) && /<(MoreTabs|TabNav|TabRow)\b[^>]*more=\{split\.more\}/.test(src));

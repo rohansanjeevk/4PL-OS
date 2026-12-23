@@ -1,3 +1,5 @@
+import { waitingFor } from '@/kernel/agents/book';
+import { openTab } from './paths';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT } from '@/kernel/ref';
@@ -32,7 +34,8 @@ export function MyWork() {
   const intakeWaiting = k.staging.filter((x) => x.status === 'pending').length;
   const invoicesWaiting = k.invoices.filter((i) => i.status === 'Review').length;
   const tendersOut = k.tenders.filter((t) => t.status === 'sent').length;
-  const decisions = plansWaiting.length + intakeWaiting + invoicesWaiting;
+  const agentsWaiting = waitingFor(k.agentBook).length;
+  const decisions = agentsWaiting + plansWaiting.length + intakeWaiting + invoicesWaiting;
 
   const fresh = k.handovers.filter((h) => h.by !== k.me && (!h.to || h.to === k.me) && !h.readBy.has(k.me) && k.now - h.at < 3 * D);
   const past = k.handovers.filter((h) => !fresh.includes(h)).slice(0, 6);
@@ -325,6 +328,7 @@ export function MyWork() {
           </div>
           <ul className="px-5 pb-3 text-[13px]">
             <Decision n={plansWaiting.length} one="ops room plan to approve" many="ops room plans to approve" onOpen={() => ui.go('ops')} />
+            <Decision n={agentsWaiting} one="agent proposal to decide" many="agent proposals to decide" onOpen={() => (openTab('ops', 'agents'), ui.go('ops'))} />
             <Decision n={intakeWaiting} one="intake item to review and post" many="intake items to review and post" onOpen={() => ui.go('intake')} />
             <Decision n={invoicesWaiting} one="carrier invoice in review" many="carrier invoices in review" onOpen={() => ui.go('audit')} />
             <Decision n={tendersOut} one="tender out with a carrier" many="tenders out with carriers" onOpen={() => ui.go('orders')} quiet />

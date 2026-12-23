@@ -4,6 +4,9 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { actsAlone, limitChanges, projectLimits, type LimitChange } from '@/kernel/ops';
+import { actingAlone } from '@/kernel/agents/figures';
+import { DUTIES } from '@/kernel/agents/registry';
+import { openTab } from './paths';
 import { cx } from './bits';
 import { rel } from './format';
 
@@ -18,9 +21,27 @@ export function ActingAloneChip({ go }: { go: (r: 'ops') => void }) {
   const k = useKernel();
   const lim = useMemo(() => projectLimits(k.events), [k.events]);
   const on = actsAlone(lim);
+  // agents' everyday jobs that may act alone (#1181), beside the room's own limit
+  const jobs = actingAlone(k.agentBook);
+  if (jobs.length)
+    return (
+      <button
+        onClick={() => {
+          openTab('ops', 'agents');
+          go('ops');
+        }}
+        aria-label="Acting alone"
+        title={`May act with no person approving, inside an admin’s limits: ${[...(on ? ['Ops room'] : []), ...jobs.map((d) => DUTIES[d].name)].join(', ')}. Open the agents to see or stop them.`}
+        className="flex h-7 items-center gap-1.5 rounded-[4px] bg-amberbg px-2 text-[12px] font-medium text-amber hover:opacity-90"
+      >
+        <span className="h-1.5 w-1.5 rounded-full bg-amber" />
+        {jobs.length + Number(on)} acting alone
+      </button>
+    );
   return (
     <button
       onClick={() => {
+        openTab('ops', 'room');
         go('ops');
         reveal(on ? 'acted-alone' : 'autonomy');
       }}

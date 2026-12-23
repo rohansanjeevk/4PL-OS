@@ -1,0 +1,96 @@
+// The control room's figures for agents (#1181), one definition each: metrics.ts `agentTurnedOut`, `agentAgreement` and
+// `agentTimeSaved`. Everything is counted from the record (book.ts); the time saved is an estimate and says so.
+import type { RecordedReview } from '../review';
+import type { KernelEvent } from '../types';
+import { actedAlone, actsAlone, projectLimits, type PlanState } from '../ops';
+import { booksAlone, projectBookings } from '../bookingagent';
+import { projectOutreach } from '../outreach';
+import { projectReplan } from '../replan';
+import { projectTriage } from '../triage';
+import type { DutyId, ExistingId } from './contract';
+import { DUTIES } from './registry';
+import { aloneToday, comparedCases, isStopped, limitsOf, modeOf, type AgentBook, type BookedProposal } from './book';
+
+const DAY = 864e5;
+export const FIGURE_DAYS = 30;
+export interface Share {
+  k: number;
+  n: number;
+}
+export interface DutyFigures {
+  waiting: number;
+  doneToday: number;
+  aloneToday: number;
+  aloneInr: number;
+  /** of finished choices with a known outcome, how many turned out well */
+  turnedOut: Share;
+  /** shadow mode: of the cases a person has since decided, how many they decided the same way */
+  agreed: Share;
+  differed: BookedProposal[];
+  /** shadow answers nobody has decided on yet: a count only, so that nobody sees the answer first */
+  hidden: number;
+  /** estimate: minutes, by the assumption each action states; null when no action states one */
+  savedMin: number | null;
+  aiCalls: number;
+}
+export function dutyFigures(b: AgentBook, duty: DutyId, now: number): DutyFigures {
+  const mine = [...b.proposals.values()].filter((p) => p.duty === duty);
+  const recent = (t?: number) => t != null && t > now - FIGURE_DAYS * DAY;
+  const known = mine.filter((p) => p.outcome);
+  const cases = comparedCases(b, duty);
+  const alone = aloneToday(b, duty, now);
+  const acts = DUTIES[duty].actions;
+  return {
+    waiting: mine.filter((p) => p.status === 'waiting').length,
+    doneToday: mine.filter((p) => p.done && p.done.at > now - DAY).length,
+    aloneToday: alone.n,
+    aloneInr: alone.inr,
+    turnedOut: { k: known.filter((p) => p.outcome!.good).length, n: known.length },
+    agreed: { k: cases.filter((p) => p.compared!.agreed).length, n: cases.length },
+    differed: cases.filter((p) => !p.compared!.agreed).sort((x, y) => y.compared!.at - x.compared!.at),
+    hidden: mine.filter((p) => p.shadow && !p.compared).length,
+    savedMin: Object.values(acts).some((a) => a.saves) ? mine.filter((p) => recent(p.done?.at)).reduce((s, p) => s + (acts[p.action]?.saves?.min ?? 0), 0) : null,
+    aiCalls: b.ai.filter((x) => x.duty === duty && recent(x.at)).reduce((s, x) => s + x.calls, 0),
+  };
+}
+/** Duties that may do something with nobody approving, as the settings stand. */
+export const actingAlone = (b: AgentBook): DutyId[] => (Object.keys(DUTIES) as DutyId[]).filter((d) => modeOf(b, d) === 'alone' && limitsOf(b, d).perDay > 0 && !isStopped(b, d));
+
+/** Work that existed before the contract, read from its own record. */
+export interface ExistingStatus {
+  /** what it may do without a person, in words */
+  how: string;
+  waiting: number;
+  aloneToday: number;
+  turnedOut?: Share;
+}
+export function existingStatus(id: ExistingId, x: { events: KernelEvent[]; plans: PlanState[]; reviews: Iterable<RecordedReview> }, now: number): ExistingStatus {
+  const today = (t: number) => t > now - DAY;
+  switch (id) {
+    case 'lead.room': {
+      const verdicts = [...x.reviews].flatMap((r) => r.review.moves.map((m) => m.verdict)).filter((v) => v === 'on time' || v === 'late anyway');
+      return {
+        how: actsAlone(projectLimits(x.events)) ? 'Acts alone inside the ops room’s limits' : 'Proposes a plan; a person approves',
+        waiting: x.plans.filter((p) => !p.decided && now - p.createdAt < 3 * DAY).length,
+        aloneToday: actedAlone(x.events).filter((a) => today(a.at)).reduce((n, a) => n + a.approved.length, 0),
+        turnedOut: { k: verdicts.filter((v) => v === 'on time').length, n: verdicts.length },
+      };
+    }
+    case 'carrier.booking': {
+      const book = projectBookings(x.events);
+      const all = [...book.proposals.values()];
+      return { how: booksAlone(book.limits) ? 'Books alone inside its own limits, simulated' : 'Proposes; a person approves', waiting: all.filter((p) => p.status === 'waiting').length, aloneToday: all.filter((p) => p.made?.alone && today(p.made.at)).length };
+    }
+    case 'carrier.outreach': {
+      const o = projectOutreach(x.events);
+      const all = [...o.chases.values()];
+      return { how: o.alone.size ? 'Sends some kinds alone, simulated' : 'Drafts; a person approves', waiting: all.filter((c) => c.status === 'drafted').length, aloneToday: all.filter((c) => c.sent?.alone && today(c.sent.at)).length };
+    }
+    case 'planning.replan':
+      return { how: 'Proposes; a person approves', waiting: projectReplan(x.events).proposals.filter((p) => p.status === 'open').length, aloneToday: 0 };
+    case 'lead.firstlook':
+      return { how: 'Writes a note; a person decides', waiting: [...projectTriage(x.events).values()].filter((t) => !t.decision).length, aloneToday: 0 };
+    case 'lead.news':
+      return { how: 'Advises; a person reviews the news', waiting: 0, aloneToday: 0 };
+  }
+}

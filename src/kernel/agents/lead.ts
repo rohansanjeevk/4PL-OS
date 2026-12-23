@@ -116,7 +116,7 @@ function briefDraft(b: Brief, f: AgentFacts, calls: ReadonlyMap<string, LeadCall
     key: factsKey(JSON.stringify(params)),
     title: b.told ? `Nothing left to do for now: ${n} late deliveries` : one ? `Needs your judgement: ${n} exceptions on one shipment` : `Needs your judgement: ${n} late deliveries to read together`,
     reason: `${one ? 'They are one shipment’s, so they are read once.' : `${b.shares!.text}. Read them once; each shipment can still be decided on its own.`}${one ? ` ${first.reason}` : ''}`.slice(0, 600),
-    evidence: [...shown, ...(n > shown.length ? [{ text: `${n - shown.length} more, all listed on the card`, source: 'the rule' }] : []), ...facts.slice(0, 11 - shown.length)].map((v) => ({ text: v.text.slice(0, 400), source: v.source })),
+    evidence: [...shown, ...(n > shown.length ? [{ text: `${n - shown.length} more, all listed on the Exceptions screen`, source: 'the rule' }] : []), ...facts.slice(0, 11 - shown.length)].map((v) => ({ text: v.text.slice(0, 400), source: v.source })),
     moneyInr: 0,
     contacts: 'none',
     params,
