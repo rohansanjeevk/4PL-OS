@@ -14,13 +14,13 @@
 import type { KernelEvent, Mode, ShipmentState } from './types';
 import type { StagingItem } from './intake';
 import type { Chase } from './outreach';
-import type { Invoice, InvoiceLine, RateCard } from './audit';
+import type { ChargeCode, Invoice, InvoiceLine, RateCard } from './audit';
 import type { Equipment, LoadPlan, Tender } from './orders';
 import type { Plan, PlanAction } from './ops';
 import type { Proposal } from './agents/contract';
-import { conv, toleranceFor } from './audit';
+import { conv, GST_RATES, toleranceErrors, toleranceFor, type Tolerances } from './audit';
 import { candidatesFor, defaultCapacity, resourceLabel } from './mitigate';
-import { CLIENT, LOC, MILESTONE_LABEL, PARTY } from './ref';
+import { CLIENT, LOC, MILESTONE_LABEL, PARTIES, PARTY } from './ref';
 import { hash } from './ids';
 
 const H = 3600_000;
@@ -75,6 +75,13 @@ interface Log {
   orders: Map<string, number>;
   space: Map<string, { partyId: string; laneKey: string; perWeek: number; from: number; to: number }>;
   created: { laneKey: string; partyId: string; at: number }[];
+  /** the last time a truck was at a delivery dock, by shipment */
+  gate: Map<string, { site: string; arrivedAt?: number; releasedAt?: number }>;
+  /** the hours each site gives free */
+  siteFree: Map<string, number>;
+  /** when an empty container came back, by shipment|leg */
+  returned: Map<string, number>;
+  tolerances?: Tolerances;
   /** times recorded at a gate or by a broker, by shipment */
   outside: Map<string, number[]>;
 }
@@ -84,8 +91,8 @@ const lane = (mode: Mode, from: string, to: string) => `${mode}|${from}|${to}`;
 function read(events: readonly KernelEvent[]): Log {
   const had = logs.get(events);
   if (had) return had;
-  const g: Log = { steps: new Map(), news: new Map(), pod: new Set(), delivered: new Set(), resolved: new Set(), chases: [], invoices: new Map(), came: new Map(), settled: new Map(), overridden: new Set(), disputed: new Map(), cards: new Map(), loads: new Map(), gone: new Set(), booked: new Map(), tenders: new Map(), orders: new Map(), space: new Map(), created: [], outside: new Map() };
-  const appts = new Map<string, string>();
+  const g: Log = { steps: new Map(), news: new Map(), pod: new Set(), delivered: new Set(), resolved: new Set(), chases: [], invoices: new Map(), came: new Map(), settled: new Map(), overridden: new Set(), disputed: new Map(), cards: new Map(), loads: new Map(), gone: new Set(), booked: new Map(), tenders: new Map(), orders: new Map(), space: new Map(), created: [], gate: new Map(), siteFree: new Map(), returned: new Map(), outside: new Map() };
+  const appts = new Map<string, { sid: string; site: string }>();
   const filings = new Map<string, string>();
   const gates: { apptId: string; arrivedAt?: number; releasedAt?: number }[] = [];
   const heard = (sid: string, at: number) => g.news.set(sid, Math.max(g.news.get(sid) ?? 0, at));
@@ -173,7 +180,19 @@ function read(events: readonly KernelEvent[]): Log {
         for (const l of e.plan.legs) if (l.mode !== 'warehouse' && l.milestones[0]) g.created.push({ laneKey: lane(l.mode, l.from, l.to), partyId: l.partyId, at: l.milestones[0].plannedAt });
         break;
       case 'DOCK_BOOKED':
-        for (const a of e.appts ?? []) appts.set(a.id, a.sid);
+        for (const a of e.appts ?? []) appts.set(a.id, a);
+        break;
+      case 'DOCK_CANCELLED':
+        appts.delete(e.apptId);
+        break;
+      case 'DOCK_SETUP_SET':
+        for (const x of e.sites ?? []) g.siteFree.set(x.site, x.freeH);
+        break;
+      case 'CONTAINER_RETURNED':
+        g.returned.set(`${e.shipmentId}|${e.legSeq}`, e.at);
+        break;
+      case 'AUDIT_TOLERANCE_SET':
+        if (e.actor !== 'system' && e.tolerances && !toleranceErrors(e.tolerances).length) g.tolerances = e.tolerances;
         break;
       case 'DOCK_GATE':
         gates.push(...(e.rows ?? []));
@@ -187,7 +206,13 @@ function read(events: readonly KernelEvent[]): Log {
     }
   }
   // last, since a gate file can be written in the same instant as the bookings it refers to
-  for (const r of gates) for (const t of [r.arrivedAt, r.releasedAt]) if (t != null && appts.has(r.apptId)) push(g.outside, appts.get(r.apptId)!, t);
+  for (const r of gates) {
+    const a = appts.get(r.apptId);
+    if (!a) continue;
+    for (const t of [r.arrivedAt, r.releasedAt]) if (t != null) push(g.outside, a.sid, t);
+    const was = g.gate.get(a.sid);
+    g.gate.set(a.sid, { site: a.site, arrivedAt: r.arrivedAt ?? (was?.site === a.site ? was.arrivedAt : undefined), releasedAt: r.releasedAt ?? (was?.site === a.site ? was.releasedAt : undefined) });
+  }
   logs.set(events, g);
   return g;
 }
@@ -231,6 +256,8 @@ const place = (id: string) => LOC[id]?.name ?? id;
 export interface CheckFacts {
   events: readonly KernelEvent[];
   shipments: ReadonlyMap<string, ShipmentState>;
+  /** delivered shipments whose events have left the log (#1219): a late invoice can be for one */
+  archived?: ReadonlyMap<string, ShipmentState>;
   staging: readonly StagingItem[];
 }
 /** Event types that reach a client, whatever a proposal says about whom it contacts. */
@@ -332,6 +359,7 @@ function milestone(e: Extract<KernelEvent, { type: 'MILESTONE' }>, p: Proposal, 
     const row = item.candidates.find((c) => c.at === e.at && (c.code ?? e.code) === e.code);
     if (!row) return say('record', 'The message does not give that step and time.');
     if (row.classifier !== e.classifier || (e.classifier === 'ACT' && /\b(expected|estimated|eta|scheduled|planned|will (?:be|arrive|depart))\b/i.test(row.evidence ?? ''))) say('record', 'The message gives the time as expected, and it would be recorded as done.');
+    if (e.pod && !row.pod) say('record', 'It marks a proof of delivery, and the message holds none.');
     if (row.manualMatch) return; // a person chose the shipment
     const own = new Set(refsOf(s));
     const given = [row.ref, ...Object.values(row.refs ?? {})].filter(Boolean).map((r) => code(String(r)));
@@ -339,9 +367,13 @@ function milestone(e: Extract<KernelEvent, { type: 'MILESTONE' }>, p: Proposal, 
     const others = [...named([...given, text].join('\n'), f.shipments)].filter(([sid]) => sid !== s.id);
     if (others.length) say('shipment', `The message names ${others[0][1]}, which belongs to ${title(f.shipments.get(others[0][0])!)}.`);
     else if (!given.some((r) => own.has(r)) && !named(text, f.shipments).has(s.id)) say('shipment', `The message has no reference of ${title(s)}.`);
-  } else if (e.classifier === 'ACT' && !(g.outside.get(s.id) ?? []).includes(e.at)) say('record', `No gate or customs record of ${title(s)} gives that time.`);
+  } else if (e.pod && !g.pod.has(s.id)) say('record', `It marks a proof of delivery, and none is on record for ${title(s)}.`);
+  else if (e.classifier === 'ACT' && !(g.outside.get(s.id) ?? []).includes(e.at)) say('record', `No gate or customs record of ${title(s)} gives that time.`);
 }
 
+/** Words that commit us to paying. A chase asks for news or a paper, so it has no reason to hold any of them, or an amount. */
+const PROMISE = /\b(?:we|our \w+|i)(?:['’]ll| will| shall| can| agree to| are (?:happy|ready|willing) to)\b[^.\n]{0,50}\b(?:pay|settle|cover|reimburse|refund|compensate|bear)\b|\bpayment (?:will|shall|has been|is) (?:be )?(?:made|released|approved|sent)\b|\byou (?:will|shall) be (?:paid|reimbursed)\b|\bat our (?:cost|expense)\b/i;
+const MONEY = /(?:₹|\$|€|£|\b(?:INR|USD|EUR|GBP|Rs\.?))\s?\d|\b\d[\d,.]*\s?(?:INR|USD|EUR|GBP|rupees|dollars)\b/i;
 const QUIET: Record<Mode, number> = { ocean: 48, air: 12, road: 12, warehouse: 24 };
 /** A message to a carrier: to the carrier on that leg, still needed, asked once, with nothing in it about a client or our money. */
 function chase(c: Chase, f: CheckFacts, g: Log, now: number, say: Say) {
@@ -358,10 +390,14 @@ function chase(c: Chase, f: CheckFacts, g: Log, now: number, say: Say) {
   if (/\b(our|your|the|gross) margins?\b|\bmargins?\b.{0,20}\d|\bwhat we charge\b|\bsell(ing)? rate\b/i.test(text)) say('client', 'The message tells an outsider about our margin.');
   if (/\b(client|customer|buyer)s?\b.{0,30}\b(pay|pays|paid|paying|charged?|billed)\b/i.test(text)) say('client', 'The message tells an outsider what a client pays.');
   if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(text)) say('client', 'The message carries an email address, so it could reach someone else.');
+  if (PROMISE.test(text) || MONEY.test(text)) say('money', 'The message to the carrier promises to pay, or names an amount of money.');
+  const greeted = /^\s*Dear (.+?) team\b/i.exec(c.body)?.[1].toLowerCase();
+  if (greeted && PARTY[c.partyId] && greeted !== PARTY[c.partyId].name.toLowerCase() && PARTIES.some((p) => p.name.toLowerCase() === greeted)) say('shipment', `The message greets another carrier than ${PARTY[c.partyId].name}, which it is for.`);
   const last = Math.max(g.news.get(s.id) ?? 0, 0);
   const quiet = (now - last) / H;
   if (c.kind === 'status') {
     if (g.delivered.has(s.id)) say('current', `${title(s)} has been delivered since.`);
+    else if (leg.milestones.every((m) => g.steps.has(`${s.id}|${leg.seq}|${m.code}`))) say('current', 'Every step of the leg it asks about has been reported.');
     else if (last && quiet < QUIET[leg.mode]) say('current', `News came in ${Math.round(quiet)} hours ago, so it is no longer quiet.`);
     const hours = /for (\d+) hours/.exec(c.body)?.[1];
     if (last && hours && Math.abs(Number(hours) - quiet) > 3) say('record', `It says ${hours} hours without news; the log shows ${Math.round(quiet)}.`);
@@ -383,34 +419,113 @@ function approval(id: string, paid: number, f: CheckFacts, g: Log, now: number, 
   const twice = v.lines.find((a, i) => v.lines.some((b, j) => j < i && a.code !== 'TAX' && a.code === b.code && code(a.ref) === code(b.ref) && Math.abs(a.amount - b.amount) <= near(v)));
   if (twice) say('money', `Line ${twice.n} bills the same charge a second time.`);
   if (v.date > now + D) say('record', 'The invoice is dated in the future.');
+  tax(v, g, say);
   for (const o of g.invoices.values()) {
     if (o.id === id || o.partyId !== v.partyId) continue;
+    const before = g.came.get(o.id)! < g.came.get(id)! || (g.came.get(o.id) === g.came.get(id) && o.id < id);
     if (code(o.number) === code(v.number)) {
-      if (g.settled.has(o.id) || g.came.get(o.id)! < g.came.get(id)!) say('money', `${v.number} was sent before, and only one is owed.`);
-    } else if (g.settled.has(o.id) && o.lines.some((a) => a.code !== 'TAX' && v.lines.some((b) => b.code === a.code && code(b.ref) === code(a.ref) && Math.abs(a.amount - b.amount) <= near(v)))) say('money', `The same charge was already paid on ${o.number}.`);
+      if (g.settled.has(o.id) || before) say('money', `${v.number} was sent before, and only one is owed.`);
+      continue;
+    }
+    // an invoice in dispute may be the one this replaces, so it is not held against it
+    if (!g.settled.has(o.id) && (!before || g.disputed.has(o.id))) continue;
+    if (v.lines.some((b) => b.code !== 'TAX' && !g.overridden.has(`${id}|${b.n}`) && o.lines.some((a) => again(a, b, v, f)))) say('money', `The same charge ${g.settled.has(o.id) ? 'was already paid' : 'is already waiting'} on ${o.number}.`);
   }
   for (const l of v.lines) if (l.code !== 'TAX' && !g.overridden.has(`${id}|${l.n}`)) lineTerms(v, l, f, g, say);
 }
+/** Whether a line bills what another invoice from the carrier bills. A carrier that ran two legs of a journey may charge the same
+ *  small fee on each, so there only the freight itself counts, and only at the same amount. */
+function again(a: InvoiceLine, b: InvoiceLine, v: Invoice, f: CheckFacts): boolean {
+  if (a.code !== b.code || code(a.ref) !== code(b.ref)) return false;
+  const s = billed(v, b, f)?.s;
+  const one = !s || s.legs.filter((l) => l.partyId === v.partyId).length === 1;
+  const alike = Math.abs(a.amount - b.amount) <= near(v);
+  return a.code === 'BASE' ? one || alike : one && alike;
+}
+/** GST on a rupee invoice: one of the rates freight can carry, none from a carrier on reverse charge, and the rate this
+ *  carrier has always billed. A real change of rate is flagged once: after that its invoices no longer all agree. */
+function tax(v: Invoice, g: Log, say: Say) {
+  const lines = v.lines.filter((l) => l.code === 'TAX');
+  if (v.ccy !== 'INR' || !lines.length || lines.some((l) => g.overridden.has(`${v.id}|${l.n}`))) return;
+  const rate = (x: Invoice): number | null => {
+    const t = x.lines.reduce((a, l) => a + (l.code === 'TAX' ? l.amount : 0), 0);
+    const base = x.lines.reduce((a, l) => a + (l.code === 'TAX' ? 0 : l.amount), 0);
+    return x.ccy !== 'INR' || !(t > 0) || !(base > 0) ? null : (GST_RATES.find((p) => Math.abs(t - (base * p) / 100) <= Math.max(50, base * p * 0.00005)) ?? (100 * t) / base);
+  };
+  const own = rate(v);
+  if (own == null) return;
+  if (PARTY[v.partyId]?.reverseCharge) return say('money', `${PARTY[v.partyId].name} is on reverse charge, so it should bill no GST.`);
+  if (!GST_RATES.includes(own)) return say('money', `GST is billed at ${own.toFixed(1)}%, which is not a rate for freight (${GST_RATES.join('%, ')}%).`);
+  const others = [...g.invoices.values()].filter((o) => o.id !== v.id && o.partyId === v.partyId).flatMap((o) => rate(o) ?? []);
+  if (others.length >= 3 && others.every((o) => o === others[0]) && others[0] !== own) say('money', `GST is billed at ${own}%. This carrier's other ${others.length} invoices bill ${others[0]}%.`);
+}
+/** The shipment a line is for: a live one this carrier carried, else an archived one. */
+function billed(v: Invoice, l: InvoiceLine, f: CheckFacts): { s: ShipmentState; old: boolean } | null {
+  const find = (ships: ReadonlyMap<string, ShipmentState>) => ships.get([...named(l.ref, ships).keys()][0]) ?? [...ships.values()].find((s) => code(s.plan.ref) === code(l.ref));
+  const live = find(f.shipments);
+  if (live?.legs.some((x) => x.partyId === v.partyId) || !f.archived?.size) return live ? { s: live, old: false } : null;
+  const s = find(f.archived);
+  return s ? { s, old: true } : live ? { s: live, old: false } : null;
+}
+/** What the time on record allows for a charge by time: null where nothing on record shows the time, undefined where the card
+ *  has no such terms or they are not ones this can bound. */
+function heldFor(c: ChargeCode, s: ShipmentState, leg: ShipmentState['legs'][number], card: RateCard | undefined, units: number, g: Log, at: (seq: number, code: string) => number | undefined): { due: number; ccy: Tender['ccy']; why: string } | null | undefined {
+  const hourly = card?.extras?.find((x) => x.code === c && x.unit === 'hour');
+  if (hourly) {
+    const t = g.gate.get(s.id);
+    if (t?.site !== leg.to || t.arrivedAt == null || t.releasedAt == null) return null;
+    const on = (t.releasedAt - t.arrivedAt) / H;
+    const free = hourly.freeH ?? g.siteFree.get(t.site) ?? 0;
+    return { due: Math.max(0, Math.ceil(on - free - 1e-9)) * hourly.rate, ccy: hourly.ccy, why: `${on.toFixed(1)} hours at the gate with ${free} free` };
+  }
+  if (c === 'STORAGE' && leg.mode === 'air' && card?.storage) {
+    const [a, b] = [at(leg.seq, 'ARRIVED'), at(leg.seq, 'AVAILABLE')];
+    if (a == null || b == null) return null;
+    const h = (b - a) / H;
+    return { due: Math.max(0, Math.ceil((h - card.storage.freeHours) / 24)) * card.storage.perKgDay * s.plan.weightKg, ccy: card.storage.ccy, why: `${Math.round(h)} hours from arrival to release with ${card.storage.freeHours} free` };
+  }
+  if ((c === 'DEMURRAGE' || c === 'DETENTION') && leg.mode === 'ocean' && card) {
+    const kind = c === 'DEMURRAGE' ? ('demurrage' as const) : ('detention' as const);
+    // terms by port and box, and charges at the origin, are the freight audit's to work out: no simple bound holds for them
+    if (card.containerTerms?.some((x) => x.kind === kind)) return undefined;
+    const terms = card[kind];
+    if (!terms) return undefined;
+    const next = s.legs.find((l) => l.seq === leg.seq + 1);
+    const out = next?.mode === 'road' ? at(next.seq, next.milestones[0].code) : at(leg.seq, 'AVAILABLE');
+    const [a, b] = kind === 'demurrage' ? [at(leg.seq, 'DISCHARGED'), out] : [out, g.returned.get(`${s.id}|${leg.seq}`)];
+    if (a == null || b == null) return null;
+    const days = Math.max(0, Math.ceil((b - a) / D));
+    return { due: Math.max(0, days - terms.freeDays) * terms.perDay * units, ccy: terms.ccy, why: `${days} days on record with ${terms.freeDays} free` };
+  }
+  return undefined;
+}
 /** One line against the price that was agreed, from the published cards and the accepted tender alone. */
 function lineTerms(v: Invoice, l: InvoiceLine, f: CheckFacts, g: Log, say: Say) {
-  const sid = [...named(l.ref, f.shipments).keys()][0] ?? [...f.shipments.values()].find((s) => code(s.plan.ref) === code(l.ref))?.id;
-  const s = sid ? f.shipments.get(sid) : undefined;
-  if (!s) return say('shipment', `Line ${l.n} gives “${l.ref}”, which matches no one shipment.`);
+  const hit = billed(v, l, f);
+  if (!hit) return say('shipment', `Line ${l.n} gives “${l.ref}”, which matches no one shipment.`);
+  const { s, old } = hit;
+  // an archived shipment's events have left the log, so its own record stands in for them
+  const at = (seq: number, c: string) => g.steps.get(`${s.id}|${seq}|${c}`)?.at ?? (old ? s.legs.find((x) => x.seq === seq)?.milestones.find((m) => m.code === c)?.act : undefined);
   const legs = s.legs.filter((x) => x.partyId === v.partyId);
   if (!legs.length) return say('shipment', `${PARTY[v.partyId]?.name ?? v.partyId} carried no part of ${title(s)}, on line ${l.n}.`);
   const load = g.loads.get(g.booked.get(s.id) ?? '');
   const wrong = legs.map((leg) => {
     const end = leg.milestones[leg.milestones.length - 1];
-    if (!g.steps.has(`${s.id}|${leg.seq}|${end.code}`)) return ['record', `${title(s)}: line ${l.n} is billed before that leg is finished.`] as const;
+    if (at(leg.seq, end.code) == null) return ['record', `${title(s)}: line ${l.n} is billed before that leg is finished.`] as const;
+    const start = at(leg.seq, leg.milestones[0].code) ?? leg.milestones[0].plannedAt;
+    // ocean and air freight can be billed ahead at booking, so there only a week before is too early
+    if (Number.isFinite(v.date) && v.date < start - (leg.mode === 'ocean' || leg.mode === 'air' ? 7 : 1) * D) return ['record', `The invoice is dated ${utc(v.date).slice(0, 10)}, before that leg began on ${utc(start).slice(0, 10)} (line ${l.n}).`] as const;
     const agreed = [...g.tenders.values()].find((t) => load && t.loadId === load.id && t.legSeq === leg.seq && t.partyId === v.partyId && t.status === 'accepted');
-    const over = (due: number, why: string) => (l.amount - due > conv(toleranceFor(l.code, conv(due, v.ccy, 'INR')), 'INR', v.ccy) + near(v) ? (['contract', `Line ${l.n} bills ${amount(l.amount, v)}; ${why} gives ${amount(due, v)}.`] as const) : null);
-    if (agreed) return l.code === 'BASE' ? over(conv(agreed.rate, agreed.ccy, v.ccy), 'the accepted tender') : ['FUEL', 'THC', 'DO', 'DOC'].includes(l.code) ? (['contract', `Line ${l.n}: the accepted tender already includes it.`] as const) : null;
-    const start = g.steps.get(`${s.id}|${leg.seq}|${leg.milestones[0].code}`)?.at ?? leg.milestones[0].plannedAt;
+    const over = (due: number, why: string) => (l.amount - due > conv(toleranceFor(l.code, conv(due, v.ccy, 'INR'), g.tolerances), 'INR', v.ccy) + near(v) ? (['contract', `Line ${l.n} bills ${amount(l.amount, v)}; ${why} gives ${amount(due, v)}.`] as const) : null);
     const card = (g.cards.get(`${v.partyId}|${leg.from}|${leg.to}`) ?? []).filter((c) => c.validFrom <= start && start <= c.validTo).sort((a, b) => b.version - a.version)[0];
-    if (!card) return ['contract', `No rate agreed with ${PARTY[v.partyId]?.name ?? v.partyId} was in force on the day line ${l.n} is for.`] as const;
     const type = String(leg.details?.equipment ?? load?.equipment.type ?? '40HC');
     const lcl = leg.mode === 'ocean' && type === 'LCL';
     const units = load && ['ocean', 'road'].includes(load.equipment.mode) ? load.equipment.count : 1;
+    const held = heldFor(l.code, s, leg, card, units, g, at);
+    if (held === null) return ['record', `Line ${l.n}: nothing on record shows the time that “${l.description}” is charged for.`] as const;
+    if (held) return l.amount - conv(held.due, held.ccy, v.ccy) > near(v) + l.amount * 0.001 ? (['contract', `Line ${l.n} bills ${amount(l.amount, v)}; ${held.why} gives ${amount(conv(held.due, held.ccy, v.ccy), v)}.`] as const) : null;
+    if (agreed) return l.code === 'BASE' ? over(conv(agreed.rate, agreed.ccy, v.ccy), 'the accepted tender') : ['FUEL', 'THC', 'DO', 'DOC'].includes(l.code) ? (['contract', `Line ${l.n}: the accepted tender already includes it.`] as const) : null;
+    if (!card) return ['contract', `No rate agreed with ${PARTY[v.partyId]?.name ?? v.partyId} was in force on the day line ${l.n} is for.`] as const;
     if (l.code === 'BASE') {
       const per = card.base[type] ?? card.base['*'] ?? Object.values(card.base)[0];
       if (card.basis === 'pallet-day' || lcl || per == null) return null; // storage days and revenue tonnes: the freight audit's own check stands alone
@@ -418,6 +533,8 @@ function lineTerms(v: Invoice, l: InvoiceLine, f: CheckFacts, g: Log, say: Say) 
     }
     const flat = card.charges.find((c) => c.code === l.code);
     if (flat && !(card.fuel && l.code === 'FUEL')) return over(conv(flat.amount * (flat.per === 'kg' ? s.plan.weightKg : flat.per === 'container' ? units : 1), flat.ccy, v.ccy), `rate card v${card.version}`);
+    const extra = card.extras?.find((x) => x.code === l.code && (x.unit === 'shipment' || x.unit === 'container' || x.unit === 'tonne'));
+    if (extra && !flat) return over(conv(extra.rate * (extra.unit === 'container' ? units : extra.unit === 'tonne' ? s.plan.weightKg / 1000 : 1), extra.ccy, v.ccy), `rate card v${card.version}`);
     const allowed = flat || (l.code === 'FUEL' && card.fuel) || card.extras?.some((x) => x.code === l.code) || (l.code === 'DEMURRAGE' && (card.demurrage || card.containerTerms)) || (l.code === 'DETENTION' && (card.detention || card.containerTerms)) || (l.code === 'STORAGE' && card.storage);
     return allowed ? null : (['contract', `Line ${l.n}, “${l.description}”, is not a charge in rate card v${card.version}.`] as const);
   });

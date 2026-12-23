@@ -91,9 +91,11 @@ export function trialWorld(seed: number, now: number, n = 90): TrialWorld {
       }
     }
   }
+  // some proofs of delivery never came in, so that those are chased too
+  const noProof = new Set([...truth.values()].filter((s) => s.actualDelivery != null && r() < 0.25).map((s) => s.id));
   // what follows a delivery is not on record either when the delivery is not
   const undelivered = new Set([...dropped].filter((k) => k.endsWith('|DELIVERED')).map((k) => k.split('|')[0]));
-  events.push(...full.filter((e) => !((e.type === 'POD_UPLOADED' || e.type === 'LINES_RECEIVED') && undelivered.has(e.shipmentId)) && !(e.type === 'MILESTONE' && e.classifier === 'ACT' && dropped.has(`${e.shipmentId}|${e.legSeq}|${e.code}`))));
+  events.push(...full.filter((e) => !((e.type === 'POD_UPLOADED' || e.type === 'LINES_RECEIVED') && undelivered.has(e.shipmentId)) && !(e.type === 'POD_UPLOADED' && noProof.has(e.shipmentId)) && !(e.type === 'MILESTONE' && e.classifier === 'ACT' && dropped.has(`${e.shipmentId}|${e.legSeq}|${e.code}`))));
   // loads with no carrier yet
   for (let i = 0; i < 6; i++) {
     const src = [...truth.values()][Math.floor(r() * truth.size)];

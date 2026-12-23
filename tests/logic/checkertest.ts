@@ -138,7 +138,7 @@ const gone = [...b.events, { id: 'c', aggregateId: 'l', shipmentId: 'l', type: '
 const rec = (events: KernelEvent[]) => { const all = new Map(w.ships.map((s) => [s.id, s])); return { events, shipments: all, loads: projectOrders(events, all, T0).loads, now: T0 }; };
 ok('an ordinary booking has no fault, and one for a cancelled load waits for a person', !checkBooking(b.d, b.events, T0).length && proposalWaits(b.d, none, rec(gone)).some((x) => x.startsWith('The Checker: ')));
 // the autopilot goes through the same gate as the desk (#1209), so the Checker stands in front of both
-const L0 = b.d.legs[0];
+const L0 = b.d.legs.find((l) => l.mode !== 'warehouse')!; // space is held on lanes, not in warehouses
 const o0 = L0.options[0];
 const next = { legSeq: L0.legSeq, rateInr: o0.price.rateInr, partyId: o0.partyId };
 const on = rec(b.events);
