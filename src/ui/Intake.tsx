@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, Intro, PageHead, Waiting } from './bits';
-import { TabRow } from './paths';
+import { TabRow, usePathTabs } from './paths';
+import { Loading } from './screens';
 import { readFileRows } from './xlsx';
 import { SheetImport } from './SheetImport';
 import { useEvolution } from '@/kernel/evolution';
@@ -20,7 +21,10 @@ import { LOC, MILESTONE_LABEL } from '@/kernel/ref';
 import { abs, absAt, rel } from './format';
 import type { MilestoneCode, Source } from '@/kernel/types';
 
-type Tab = 'inbox' | 'file' | 'sheet' | 'document' | 'email';
+// everything a team brings in, from one place (#1204); its file loads when the tab is opened
+const ConnectData = lazy(() => import('./ConnectData').then((m) => ({ default: m.ConnectData })));
+
+type Tab = 'connect' | 'inbox' | 'file' | 'sheet' | 'document' | 'email';
 
 const SRC_LABEL: Record<Source, string> = { csv: 'File', email: 'Email', document: 'Document', manual: 'Manual', sim: 'Simulator', system: 'System', edi: 'EDI file', driver: 'Driver', sensor: 'Sensor', portal: 'Client portal', link: 'Carrier link' };
 
@@ -34,16 +38,19 @@ export function Intake() {
     setTab('inbox');
   };
   const tabs: [Tab, string][] = [
+    ['connect', 'Connect your data'],
     ['inbox', `Inbox${pending ? ` (${pending})` : ''}`],
     ['file', 'Import a file'],
     ['sheet', 'Orders, rates and scorecards'],
     ['document', 'Read a document'],
     ['email', 'Read email'],
   ];
+  usePathTabs('intake', tabs.map(([t]) => t), tab, setTab); // takes a tab another screen asked for
   return (
     <div className="flex h-full flex-col">
       <TabRow name="Intake views" tabs={tabs} open={tab} onTab={setTab} />
       <div className="min-h-0 flex-1">
+        {tab === 'connect' && <Loading><ConnectData /></Loading>}
         {tab === 'inbox' && <Inbox open={open} setOpen={setOpen} />}
         {tab === 'file' && <FileImport onStaged={go} />}
         {tab === 'sheet' && (

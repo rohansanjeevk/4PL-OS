@@ -14,14 +14,15 @@ export const DUTIES: Record<DutyId, DutyInfo> = {
     agent: 'customs',
     name: 'Documents before arrival',
     purpose: 'Finds missing or conflicting import documents while there is still time, and drafts the chase.',
-    may: ['List gaps by days left', 'Draft a request to whoever holds the document'],
+    may: ['List gaps by days left', 'Draft a request to whoever holds the document, for a person to send'],
     mayNot: ['File with an authority', 'Decide a classification', 'Send anything to a client'],
     issue: 1186,
     actions: {
+      // 'carrier' stands for whoever outside holds it: the supplier, the carrier or the bill's holder, never a client
       chase: { label: 'Ask for a document', effects: [], contacts: 'carrier', alone: false },
       brief: BRIEF,
     },
-    load: null,
+    load: () => import('./customsready').then((m) => m.CUSTOMS_READINESS),
   },
   'finance.audit': {
     id: 'finance.audit',
@@ -87,7 +88,7 @@ export const DUTIES: Record<DutyId, DutyInfo> = {
     mayNot: ['Change a plan', 'Expedite or order anything', 'Raise a normal wobble'],
     issue: 1187,
     actions: { raise: { label: 'Raise a decision', effects: [], contacts: 'none', alone: false } },
-    load: null,
+    load: () => import('./planning').then((m) => m.default),
   },
 };
 export const DUTY_IDS = Object.keys(DUTIES) as DutyId[];

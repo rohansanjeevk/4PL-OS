@@ -19,7 +19,7 @@ import { CardTermsEditor, CardTermsText, DieselPrices } from './CardTerms';
 import { CardMarketLine, InvoiceMarketNotes } from './MarketBeside';
 import { ShouldCostCard, ShouldCostTab } from './ShouldCost';
 import { peekFocus } from './noteopen';
-import { BillsAtArrival, EuCarbon, FinanceDesk, Loading, ProspectAudit, Recoveries } from './screens';
+import { BillsAtArrival, CustomsReady, EuCarbon, FinanceDesk, Loading, ProspectAudit, Recoveries } from './screens';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat } from './bits';
@@ -34,7 +34,7 @@ import { PackEvidence, PackExport } from './DisputePack';
 import { invoicesMatched } from '@/kernel/metrics';
 import { abs, day, rel } from './format';
 
-type Tab = 'invoices' | 'desk' | 'accruals' | 'cards' | 'diesel' | 'shouldcost' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'acct' | 'comply' | 'bills' | 'prospect' | 'recoveries' | 'eucarbon';
+type Tab = 'invoices' | 'desk' | 'accruals' | 'cards' | 'diesel' | 'shouldcost' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'acct' | 'comply' | 'papers' | 'bills' | 'prospect' | 'recoveries' | 'eucarbon';
 const inr = (v: number) => money(Math.round(v), 'INR');
 const ST: Record<LineStatus, { label: string; tone: string }> = {
   ok: { label: 'Matches', tone: 'text-ok' },
@@ -73,6 +73,7 @@ export function Audit() {
     ['pay', 'Payables & cash'],
     ['acct', 'Accounting export'],
     ['comply', 'Compliance'],
+    ['papers', 'Customs papers'],
     ['bills', 'Bills at arrival'],
     ['prospect', 'Prospect audit'],
   ].filter(([t]) => shown(k.teamKind, 'audit', t)) as [Tab, string][];
@@ -105,6 +106,11 @@ export function Audit() {
           </Suspense>
         )}
         {tab === 'comply' && <ComplianceView />}
+        {tab === 'papers' && (
+          <Loading>
+            <CustomsReady />
+          </Loading>
+        )}
         {tab === 'bills' && (
           <Loading>
             <BillsAtArrival />

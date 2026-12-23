@@ -136,6 +136,8 @@ checks('rd-spot', 'bids', fs, [offered, { type: 'SPOT_BID', bid: { id: 'b', offe
 const bookProposed = { type: 'AGENT_BOOKING_PROPOSED', proposal: { id: 'abk1', loadId: facts('rd-carrier-desk').facts.loadId } };
 checks('rd-carrier-desk', 'look', facts('rd-carrier-desk').facts, [bookProposed], [{ type: 'AGENT_BOOKING_PROPOSED', proposal: { id: 'abk2', loadId: 'LOTHER' } }]);
 checks('rd-carrier-desk', 'decide', facts('rd-carrier-desk').facts, [bookProposed, { type: 'AGENT_BOOKING_DECIDED', proposalId: 'abk1', decision: 'refused' }], [bookProposed, { type: 'AGENT_BOOKING_DECIDED', proposalId: 'abk2', decision: 'refused' }]);
+checks('ct-agents', 'stop', {}, [{ type: 'AGENT_STOPPED', scope: 'finance' }], [{ type: 'AGENT_RESUMED', scope: 'finance' }]);
+checks('ct-agents', 'resume', {}, [{ type: 'AGENT_STOPPED', scope: 'finance' }, { type: 'AGENT_RESUMED', scope: 'finance' }], [{ type: 'AGENT_STOPPED', scope: 'finance' }, { type: 'AGENT_RESUMED', scope: 'lead' }]);
 const fe = facts('oa-exporter').facts;
 checks('oa-exporter', 'review', fe, [{ type: 'DOC_HS_REVIEWED', docId: fe.docId, replacementId: fe.replacementId, reason: 'corrected-document' }], [{ type: 'DOC_HS_REVIEWED', docId: 'Dother', replacementId: fe.replacementId }]);
 checks('an-pace', 'scan', {}, [{ type: 'WH_SCAN', site: 'BHW', step: 'pick', at: NOW }], [{ type: 'WH_SETUP_SET' }]);
