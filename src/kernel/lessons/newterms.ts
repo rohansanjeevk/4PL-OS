@@ -18,6 +18,8 @@ export const NEW_TERMS: Term[] = [
   { term: 'Embedded emissions', plain: 'The greenhouse gas released in making a product at the plant, per tonne or unit. It does not include transporting it.' },
   { term: 'EU allowance', aka: ['EUA', 'EU allowances'], plain: 'A permit to emit one tonne of CO2e under the EU ETS. Its price changes daily, so every price here keeps its date and source.' },
   { term: 'EU ETS', aka: ['EU Emissions Trading System'], plain: 'The EU’s carbon market. Large ships need allowances for all emissions between EU ports and half of those to or from a port elsewhere, and carriers pass the cost on as a surcharge.' },
+  { term: 'Feed', aka: ['feeds', 'data feed'], plain: 'A source that sends data again and again: a daily file, a connection to another system, a carrier’s status messages.' },
+  { term: 'Feed health', plain: 'Whether each feed still arrives as often, and in the same form, as it usually does, judged by its own history.' },
   { term: 'FuelEU Maritime', aka: ['FuelEU'], plain: 'An EU rule that limits the greenhouse gas per unit of energy a ship uses, from 2025. A ship above the limit pays a penalty, which carriers may pass on.' },
   { term: 'ERP', aka: ['enterprise resource planning'], plain: 'The main business system a company keeps its orders, stock and accounts in, such as SAP or Oracle.' },
   { term: 'HS code', aka: ['HS codes', 'HSN', 'tariff code'], plain: 'The customs code for a kind of goods. Two digits name the chapter, four the heading, six the subheading (the same worldwide) and eight the tariff item (set by each country). The more digits, the more exact the duty.' },

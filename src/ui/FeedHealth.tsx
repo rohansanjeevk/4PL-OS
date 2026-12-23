@@ -41,7 +41,7 @@ export function FeedHealth() {
       {feeds.length ? (
         <ul className="mt-3 border-t border-line">
           {feeds.map((f) => (
-            <Row key={f.source.id} f={f} say={setMsg} />
+            <Row key={f.source.id} f={f} />
           ))}
         </ul>
       ) : (
@@ -60,10 +60,11 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-function Row({ f, say }: { f: Health; say: (m: string) => void }) {
+function Row({ f }: { f: Health }) {
   const k = useKernel();
   const ui = useUi();
   const [busy, setBusy] = useState(false);
+  const [said, say] = useState('');
   const { source: s, latest, issue } = f;
   const isCon = s.kind === 'connection';
   const act = async (fn: () => Promise<unknown>, done: string) => {
@@ -86,8 +87,8 @@ function Row({ f, say }: { f: Health; say: (m: string) => void }) {
   const confirm = () =>
     act(async () => {
       const at = Date.now();
-      const settled = k.events.reduce<DataSource | undefined>((a, e) => (e.type === 'DATA_SOURCE_SET' && e.source.id === s.id ? e.source : a), undefined);
-      if (!isCon) return k.record({ type: 'DATA_SOURCE_SET', source: { id: s.id, name: s.name, holds: s.holds, mapping, answers: settled?.answers ?? {}, ...(settled?.partyId ? { partyId: settled.partyId } : {}), ...(settled?.sim ? { sim: true } : {}) }, confirmed: true }, 'sources', `${s.id}:${at}`);
+      const settled = k.events.reduce<DataSource | undefined>((a, e) => (e.type === 'DATA_SOURCE_SET' && e.feed.id === s.id ? e.feed : a), undefined);
+      if (!isCon) return k.record({ type: 'DATA_SOURCE_SET', feed: { id: s.id, name: s.name, holds: s.holds, mapping, answers: settled?.answers ?? {}, ...(settled?.partyId ? { partyId: settled.partyId } : {}), ...(settled?.sim ? { sim: true } : {}) }, confirmed: true }, 'sources', `${s.id}:${at}`);
       const c = projectConnections(k.events).get(s.id);
       if (!c) throw new Error('That connection is no longer on record.');
       return k.record({ type: 'CONNECTION_SET', connection: { id: c.id, connectorId: c.connectorId, name: c.name, entity: c.entity, paused: c.paused, mapping }, confirmed: true }, 'connectors', `con:${c.id}:${at}`);
@@ -184,6 +185,7 @@ function Row({ f, say }: { f: Health; say: (m: string) => void }) {
           </div>
         </div>
       )}
+      {said && <p role="status" className="mt-2 text-body">{said}</p>}
     </li>
   );
 }

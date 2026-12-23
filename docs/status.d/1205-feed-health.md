@@ -1,0 +1,4 @@
+---
+section: must-know
+---
+- #1205 (artifact session): **new events** `DATA_SOURCE_SET {feed: {id, name, holds, mapping, answers, partyId?, sim?}, confirmed?}` and `DATA_IMPORTED {importId, sourceId, holds, file?, columns, got, taken, already, refused, reasons, dates?, unit?, error?}` (`kernel/datafeeds.ts`, the shape agreed with #1204 on #1203), and `FEED_ISSUE_SET {sourceId, issue, action: 'later'|'ended', note?}` (`kernel/feedhealth.ts`). All contributor level. `CONNECTION_SET` gains optional `confirmed`; `SyncRun` gains optional `columns`, `dates` and `refusedCount`. `KernelApi` gains `practiceFeeds()` (sandbox only). `feedHealth(feedSources(events), now, {answers, shipments})` is pure and can run in the worker. **For the code session (#1206):** write one `DATA_IMPORTED` per pull, failed and empty ones included, and EDI, tracking, sensors and mail stop reading "not known".

@@ -135,7 +135,7 @@ export const APP_TOURS: AppTour[] = [
     id: 'app-intake',
     app: 'intake',
     lesson: 'oa-docs',
-    screens: ['Intake', 'SheetImport'],
+    screens: ['Intake', 'SheetImport', 'FeedHealth', 'StaleNote'],
     title: 'Intake',
     blurb: 'Bring outside information in: files, sheets, documents and email. A person checks it first.',
     steps: [
@@ -143,6 +143,7 @@ export const APP_TOURS: AppTour[] = [
       { title: 'Import a file', body: 'A carrier’s status file, read line by line into the inbox.', route: 'intake', target: 'Import a file' },
       { title: 'Orders, rates and scorecards', body: 'A spreadsheet of orders, rates or scorecards. Every row is checked and nothing is written until you confirm.', route: 'intake', target: 'Orders, rates and scorecards' },
       { title: 'Read a document or email', body: 'Paste or attach a document, or read mail, and the OS picks out the references and times for you to check. In the sandbox, “Practice WhatsApp intake” stages simulated text messages only — no WhatsApp connection or webhook — and every candidate stays unchecked for a person to review; a delivery message is not proof of delivery.', route: 'intake', target: 'Read a document' },
+      { title: 'Feed health', body: 'Every [[feed]] with its last data and what is usual for it. It says when one goes quiet or changes its format, and suggests the new match for you to confirm.', route: 'intake', target: 'Feed health', lesson: 'ad-feed-health' },
     ],
   },
   {

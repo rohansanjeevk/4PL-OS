@@ -41,10 +41,11 @@ const LAST_GAPS = 30;
 /** Days of the week are read on this clock: India time unless the caller says otherwise. */
 export const FEED_TZ_MIN = 330;
 
-export type FeedState = 'fine' | 'learning' | 'quiet' | 'format' | 'refused' | 'failing' | 'paused' | 'ended' | 'unknown';
+export type FeedState = 'fine' | 'learning' | 'waiting' | 'quiet' | 'format' | 'refused' | 'failing' | 'paused' | 'ended' | 'unknown';
 export const STATE_WORD: Record<FeedState, string> = {
   fine: 'Arriving as usual',
   learning: 'Too little history',
+  waiting: 'Waiting for the next run',
   quiet: 'Gone quiet',
   format: 'Format changed',
   refused: 'Refusing more than usual',
@@ -54,7 +55,7 @@ export const STATE_WORD: Record<FeedState, string> = {
   unknown: 'Not known',
 };
 /** States that mean what rests on the feed may be out of date. */
-export const STALE_STATES: readonly FeedState[] = ['quiet', 'format', 'refused', 'failing'];
+export const STALE_STATES: readonly FeedState[] = ['waiting', 'quiet', 'format', 'refused', 'failing'];
 
 export interface FormatChange {
   kind: 'missing' | 'added' | 'dates' | 'unit';
@@ -320,7 +321,10 @@ export function healthOf(s: FeedSource, now: number, ctx: FeedContext = {}): Fee
   const tries = failed < 0 ? runs.length : failed;
   const enough = data.length >= MIN_RUNS;
   const broken = changes.filter((c) => c.kind !== 'added');
-  const jump = enough ? refusedJump(data) : null;
+  const surge = enough ? refusedJump(data) : null;
+  // refused under the old match: a person has since corrected it, and the next run will show whether that was it
+  const corrected = !!surge && s.matchedAt != null && s.matchedAt > surge.latest.at;
+  const jump = corrected ? null : surge;
   if (tries >= 2)
     issue = { key: `failing:${failed < 0 ? 0 : runs[failed].at}`, state: 'failing', since: runs[tries - 1].at, text: `The last ${tries} tries failed: ${runs[0].error}`, todo: 'Check that the other system is up and that its sign-in still works, then run it again.' };
   else if (enough && broken.length)
@@ -349,6 +353,7 @@ export function healthOf(s: FeedSource, now: number, ctx: FeedContext = {}): Fee
     const aside = answer?.action === 'later' && answer.issue === issue.key ? { by: answer.by, at: answer.at, note: answer.note } : undefined;
     return { ...full, state: issue.state, text: issue.text, issue, aside, affects };
   }
+  if (corrected) return { ...full, state: 'waiting', text: `The match was corrected after the latest run, which refused ${surge.latest.refused} of ${surge.latest.got} records. Bring that file in again: those records are not here yet.` };
   if (!enough || !rhythm) {
     const n = enough ? arrivalsOf(data).length : data.length;
     const seen = changes.length ? ` Seen, not raised: ${changes.map(changeText).join('. ')}.` : '';
@@ -365,7 +370,7 @@ function restingOn(s: FeedSource, shipments?: Iterable<ShipmentState>) {
   return out;
 }
 
-const ORDER: FeedState[] = ['failing', 'format', 'refused', 'quiet', 'learning', 'fine', 'unknown', 'paused', 'ended'];
+const ORDER: FeedState[] = ['failing', 'format', 'refused', 'quiet', 'waiting', 'learning', 'fine', 'unknown', 'paused', 'ended'];
 /** Every feed's health, what needs a person first. */
 export function feedHealth(sources: readonly FeedSource[], now: number, ctx: FeedContext = {}): FeedHealth[] {
   return sources.map((s) => healthOf(s, now, ctx)).sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || a.source.name.localeCompare(b.source.name));

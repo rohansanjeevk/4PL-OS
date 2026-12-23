@@ -140,6 +140,7 @@ const fm = facts('an-ml-bench').facts;
 const watch = (recipe: object) => ({ type: 'ML_WATCH_KEPT', key: 'k', recipe });
 checks('an-ml-bench', 'keep', fm, [watch({ q: 'rate', of: fm.rateKey })], [watch({ q: 'rate', of: 'bid§air|X|Y§kg' }), watch({ q: 'invoice' })]);
 checks('ad-connectors', 'sync', {}, [{ type: 'CONNECTOR_SYNCED' }], [{ type: 'CONNECTION_SET' }]);
+checks('ad-feed-health', 'match', {}, [{ type: 'DATA_SOURCE_SET', confirmed: true }], [{ type: 'DATA_SOURCE_SET' }, { type: 'FEED_ISSUE_SET' }]);
 const off = { type: 'CLIENT_AI_SET', clientId: 'KES', ai: false };
 checks('ad-security', 'off', {}, [off], [{ type: 'CLIENT_AI_SET', clientId: 'NWA', ai: false }, { type: 'CLIENT_AI_SET', clientId: 'KES', ai: true }]);
 checks('ad-security', 'on', {}, [off, { type: 'CLIENT_AI_SET', clientId: 'KES', ai: true }], [{ type: 'CLIENT_AI_SET', clientId: 'KES', ai: true }]);

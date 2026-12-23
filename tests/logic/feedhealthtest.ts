@@ -1,7 +1,8 @@
 // #1205: feed health judges each feed by its own history. The false alarms come first: a short history, a weekend, a
 // repeat run, a paused feed and a source with no log must raise nothing.
 import { ok, done } from './_ok';
-import type { FeedRun, FeedSource } from '../../src/kernel/datafeeds';
+import { feedSources, type FeedRun, type FeedSource } from '../../src/kernel/datafeeds';
+import { PRACTICE_FEED_IDS, practiceFeedEvents } from '../../src/kernel/practicefeeds';
 import { arrivalsOf, countedMs, feedAnswers, feedHealth, feedsToCheck, formatChanges, healthOf, rhythmOf, rhythmText, staleOn, suggestedMapping, unitIn } from '../../src/kernel/feedhealth';
 import { dateOrders, readRecords, type Connection } from '../../src/kernel/connectors';
 import { productMaster } from '../../src/kernel/product';
@@ -92,6 +93,39 @@ const ship = (id: string, partyId: string, status: string, done = false) => ({ i
 const carrier = healthOf(src(four.map((t) => run(t)), { holds: 'milestones', partyId: 'P1' }), now, { shipments: [ship('a', 'P1', 'active'), ship('b', 'P2', 'active'), ship('c', 'P1', 'done'), ship('d', 'P1', 'done', true)] });
 ok('a carrier’s quiet feed names its shipments in flight only', carrier.affects.shipments.map((s) => s.id).join() === 'a' && carrier.affects.screens.includes('tower'));
 ok('what needs a person comes first', feedHealth([src(four.map((t) => run(t)), { id: 'x', name: 'A', logged: false }), src(four.map((t) => run(t)), { name: 'Z' })], now)[0].state === 'quiet');
+
+// ---- the practice feeds, on every day of the week, and the list of sources ----
+for (let d = 0; d < 7; d++) {
+  const t = MON + 40 * D + d * D + 5 * H;
+  const h = feedHealth(feedSources(practiceFeedEvents(t, 'asha')), t + H);
+  const st = (id: string) => h.find((x) => x.source.id === id)?.state;
+  ok(`practice feeds read as meant (day ${d})`, st(PRACTICE_FEED_IDS.quiet) === 'quiet' && st(PRACTICE_FEED_IDS.renamed) === 'format' && st(PRACTICE_FEED_IDS.usual) === 'fine' && h.every((x) => x.source.simulated), h.map((x) => `${x.source.name}: ${x.state}`).join('; '));
+}
+const pt = MON + 40 * D;
+const pe = practiceFeedEvents(pt, 'asha');
+const ph = feedHealth(feedSources(pe), pt).find((x) => x.source.id === PRACTICE_FEED_IDS.renamed)!;
+const set = pe.filter((e) => e.type === 'DATA_SOURCE_SET').find((e) => (e as { feed: { id: string } }).feed.id === PRACTICE_FEED_IDS.renamed)! as never as { feed: object };
+const fixed = { ...set, recordedAt: pt + H, confirmed: true, feed: { ...set.feed, mapping: suggestedMapping(ph.source, ph.changes) } };
+const after = feedHealth(feedSources([...pe, fixed as never]), pt + 2 * H).find((x) => x.source.id === PRACTICE_FEED_IDS.renamed)!;
+ok('confirming the practice match settles the item, but the refused file is still said to be missing', after.state === 'waiting' && !after.issue && staleOn([after], 'orders').length === 1 && /Bring that file in again/.test(after.text), after.state);
+const good = healthOf({ ...ren, mapping: { ...mapping, weight: 'Gross wt' }, matchedAt: t9 + H, runs: [run(t9 + 2 * H, { columns: renamed }), ...ren.runs] }, t9 + 3 * H);
+ok('and a good run after it makes the feed fine again', good.state === 'fine', good.state);
+const E = (x: object) => ({ id: 'e', aggregateId: 'a', shipmentId: 'a', occurredAt: MON, recordedAt: MON, source: 'system', actor: 'u', ...x }) as never;
+const con = { id: 'c1', connectorId: 'sim-erp', name: 'ERP', entity: 'orders', mapping: { po: 'PO' }, paused: false };
+const listed = feedSources([
+  E({ type: 'CONNECTION_SET', connection: con }),
+  E({ type: 'CONNECTION_SET', connection: { ...con, paused: true }, recordedAt: MON + D }),
+  E({ type: 'CONNECTOR_SYNCED', connectionId: 'c1', entity: 'orders', test: false, fetched: 60, taken: 0, already: 0, refused: [{ row: 1, msg: 'x' }], refusedCount: 60, attempts: 1 }),
+  E({ type: 'CONNECTOR_SYNCED', connectionId: 'c1', entity: 'orders', test: true, fetched: 60, taken: 0, already: 0, refused: [], attempts: 1 }),
+  E({ type: 'MILESTONE', source: 'edi', actor: 'edi:XX' }),
+  E({ type: 'MILESTONE', source: 'system', actor: 'carrier:ZZZZ' }),
+  E({ type: 'MILESTONE', source: 'sim', actor: 'sim' }),
+  E({ type: 'MILESTONE', source: 'manual', actor: 'u' }),
+  E({ type: 'SENSOR_READINGS', source: 'sensor', provider: 'sample', deviceId: 'd' }),
+]);
+const by = (id: string) => listed.find((x) => x.id === id);
+ok('a connection is listed with its real runs, test runs left out; pausing it is not a change of match', by('c1')?.runs.length === 1 && by('c1')?.runs[0].refused === 60 && by('c1')?.paused === true && by('c1')?.matchedAt === MON);
+ok('EDI, tracking and sensors are listed as not logged; simulated and typed-in milestones are no feed', listed.length === 4 && ['edi:XX', 'tracking:ZZZZ', 'sensor:sample'].every((id) => by(id)?.logged === false && by(id)?.lastAt === MON) && feedHealth(listed, MON + 90 * D).every((h) => !h.issue));
 
 // ---- the sync log says enough to judge a connection ----
 const c: Connection = { id: 'c1', connectorId: 'x', name: 'ERP', entity: 'items', mapping: { sku: 'Material', description: 'Text' }, paused: false };

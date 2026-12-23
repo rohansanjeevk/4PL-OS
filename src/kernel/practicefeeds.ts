@@ -19,9 +19,9 @@ export function practiceFeedEvents(now: number, actor: string): KernelEvent[] {
     return out.slice(skip).reverse(); // 09:00 on each weekday, the newest `skip` left out
   };
   const base = (t: number, ...key: string[]) => ({ id: evtId('sim', 'feeds', ...key), aggregateId: '_sources', shipmentId: '_sources', occurredAt: t, recordedAt: t, source: 'sim' as const, actor });
-  const out: unknown[] = [];
+  const out: KernelEvent[] = [];
   const feed = (src: DataSource, at: number[], columns: string[], lastColumns = columns) => {
-    out.push({ ...base(at[0] - 60_000, src.id, 'set', String(at[0])), type: 'DATA_SOURCE_SET', source: { ...src, sim: true } });
+    out.push({ ...base(at[0] - 60_000, src.id, 'set', String(at[0])), type: 'DATA_SOURCE_SET', feed: { ...src, sim: true } });
     at.forEach((t, i) => {
       const last = i === at.length - 1;
       const cols = last ? lastColumns : columns;
@@ -39,5 +39,5 @@ export function practiceFeedEvents(now: number, actor: string): KernelEvent[] {
   feed({ id: PRACTICE_FEED_IDS.quiet, name: 'Practice daily orders', holds: 'orders', mapping: ORDER_MAP, answers: {} }, weekdays(20, 4), ORDER_COLS);
   feed({ id: PRACTICE_FEED_IDS.renamed, name: 'Practice warehouse orders', holds: 'orders', mapping: ORDER_MAP, answers: {} }, weekdays(12, 0), ORDER_COLS, ORDER_COLS.map((c) => (c === 'Gross weight kg' ? 'Gross wt kg' : c)));
   feed({ id: PRACTICE_FEED_IDS.usual, name: 'Practice item list', holds: 'products', mapping: { sku: 'SKU', description: 'Description' }, answers: {} }, weekdays(12, 0), ITEM_COLS);
-  return out as KernelEvent[];
+  return out;
 }
