@@ -77,6 +77,8 @@ export interface DutyInfo {
 export interface AgentFacts {
   events: readonly KernelEvent[];
   shipments: ReadonlyMap<string, ShipmentState>;
+  /** delivered shipments compacted into the archive, out of the live log (#1219): look here before saying there is none */
+  archived?: ReadonlyMap<string, ShipmentState>;
   exceptions: readonly ExceptionState[];
   /** documents and emails waiting in Intake */
   staging: readonly StagingItem[];
