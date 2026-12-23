@@ -8,6 +8,7 @@ import { SheetImport } from './SheetImport';
 import { useEvolution } from '@/kernel/evolution';
 import { runModule } from '@/kernel/sandbox';
 import { buildIndex, mappedCandidate, genericCandidate, parseCsv, postable, resolve, sampleEmail, sampleFile, TEMPLATES, type Candidate, type GenericMapping, type RefType, type StagingItem } from '@/kernel/intake';
+import { senderOf, stageText } from '@/kernel/intakedesk';
 import { connectorsHere, extractText, gmailSearch, gmailThreadText, type MailThread } from '@/kernel/ai';
 import { DocImport } from './DocRead';
 import { Outreach } from './Outreach';
@@ -578,7 +579,7 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
           label: (th.subject || t.subject).slice(0, 120),
           candidates: ex.candidates,
           raw: { threadId: t.id, viewUrl: th.viewUrl ?? t.viewUrl, snippet: t.snippet.slice(0, 280), summary: ex.summary, docKind: ex.docKind },
-          extracted: { references: ex.references, injectionDetected: ex.injectionDetected },
+          extracted: { references: ex.references, injectionDetected: ex.injectionDetected, sender: senderOf(t.sender) },
         });
       }
       if (last) onStaged(last);
@@ -601,7 +602,7 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
         label: subj.slice(0, 120),
         candidates: ex.candidates,
         raw: { snippet: paste.slice(0, 280), summary: ex.summary, docKind: ex.docKind },
-        extracted: { references: ex.references, injectionDetected: ex.injectionDetected },
+        extracted: { references: ex.references, injectionDetected: ex.injectionDetected, sender: senderOf(/^From:\s*(.+)$/im.exec(paste)?.[1]) },
       });
       setPaste('');
       onStaged(id);
@@ -609,6 +610,17 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
       setErr((e as Error).message);
     } finally {
       setStep(null);
+    }
+  };
+
+  const readByRules = async () => {
+    setErr(null);
+    try {
+      const id = await k.stage(stageText('email', paste, paste.match(/^Subject:\s*(.+)$/im)?.[1] ?? 'Pasted email', Date.now()));
+      setPaste('');
+      onStaged(id);
+    } catch {
+      setErr('Saving failed. Nothing was kept; try again.');
     }
   };
 
@@ -681,6 +693,9 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
           <div className="flex flex-wrap gap-2">
             <Btn kind="solid" disabled={!!step || paste.trim().length < 30 || !k.canWrite} onClick={extractPaste}>
               Extract events
+            </Btn>
+            <Btn kind="line" disabled={!!step || paste.trim().length < 30 || !k.canWrite} onClick={readByRules} title="Reads one plain status message by fixed rules, with no Claude call.">
+              Read by rules
             </Btn>
             {k.canSimulate && (
               <Btn kind="line" disabled={!k.list.length} onClick={() => setPaste(sampleEmail(k.list, k.now))} title="A realistic arrival notice for one of the practice shipments. It includes a planted instruction, to show the guardrail.">
