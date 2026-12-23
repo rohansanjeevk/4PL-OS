@@ -1,5 +1,7 @@
 import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TriageCard } from './Triage';
+import { LeadCard, LeadHeld, LeadLine, leadTag, useLead, type Lead } from './LeadDesk';
+import { judgementFirst } from '@/kernel/leadqueue';
 import { useKernel, useKernelActions, useKernelData } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, Chevron, cx, Empty, PageHead, Sev, SlaClock, Status } from './bits';
@@ -68,7 +70,13 @@ export function Exceptions() {
   // picked in the triage field (#1080): the list narrows to them, and one that leaves the view leaves the selection
   const [picks, setPicked] = useState<ReadonlySet<string>>(new Set());
   const picked = useMemo(() => (picks.size ? new Set(inView.filter((x) => picks.has(x.id)).map((x) => x.id)) : picks), [picks, inView]);
-  const rows = useMemo(() => (picked.size ? inView.filter((x) => picked.has(x.id)) : inView), [inView, picked]);
+  const lead = useLead();
+  const [leadFirst, setLeadFirst] = useState(true);
+  const rows = useMemo(() => {
+    const list = picked.size ? inView.filter((x) => picked.has(x.id)) : inView;
+    // once the Tower lead shows its proposals (#1182), what needs a person's judgement leads; the clock orders the rest
+    return leadFirst && view !== 'closed' && lead.calls.size ? judgementFirst(list, lead.calls) : list;
+  }, [inView, picked, leadFirst, view, lead.calls]);
   const hasField = view !== 'closed' && inView.length >= FIELD_FROM;
   // one radar warning, one row (#510): the exceptions it raised fold into a group the person can open;
   // filters and tabs above still count and select the per-shipment exceptions themselves
@@ -170,6 +178,7 @@ export function Exceptions() {
           ))}
         </select>
       </div>
+      <LeadLine lead={lead} first={leadFirst} onFirst={setLeadFirst} />
       {!rows.length && !stay ? (
         <Empty title={view === 'live' ? 'No open exceptions' : 'Nothing here'}>Exceptions are raised by rules as soon as a shipment's data crosses a threshold: late milestones, ETA drift, silent trucks, customs dwell, expiring e-way bills and missing PODs.</Empty>
       ) : (
@@ -186,6 +195,7 @@ export function Exceptions() {
                   s={k.shipments.get(row.x.shipmentId)!}
                   selected={row.x.id === sel?.id}
                   assigneeName={row.x.assignee ? k.nameOf(row.x.assignee) : undefined}
+                  tag={leadTag(lead.byExc.get(row.x.id))}
                   now={k.now}
                   onSelect={setExcSel}
                   onOpen={selectShip}
@@ -218,7 +228,7 @@ export function Exceptions() {
           </div>
           {sel && !ui.selected && (
             <div className="scroll-y hidden min-h-0 bg-panel lg:block">
-              <ExcPanel key={sel.id} x={sel} left={stay} resolveSig={resolveSig} />
+              <ExcPanel key={sel.id} x={sel} left={stay} resolveSig={resolveSig} lead={lead} />
             </div>
           )}
         </div>
@@ -236,6 +246,7 @@ const ExcRow = memo(function ExcRow({
   selected,
   inGroup = false,
   assigneeName,
+  tag,
   now,
   onSelect,
   onOpen,
@@ -245,6 +256,8 @@ const ExcRow = memo(function ExcRow({
   selected: boolean;
   inGroup?: boolean;
   assigneeName?: string;
+  /** what the Tower lead has for it, when it shows its proposals (#1182) */
+  tag?: string;
   now: number;
   onSelect: (id: string) => void;
   onOpen: (shipmentId: string) => void;
@@ -267,6 +280,7 @@ const ExcRow = memo(function ExcRow({
         <span className="min-w-0">
           <span className="block truncate font-medium max-sm:line-clamp-2 max-sm:whitespace-normal">{inGroup ? ship : x.title}</span>
           <span className="block truncate text-small text-muted max-sm:line-clamp-2 max-sm:whitespace-normal">
+            {tag && <span className="font-medium text-ai">{tag} · </span>}
             {inGroup ? route : <>{ship} · {route}</>}
           </span>
         </span>
@@ -390,7 +404,7 @@ function GroupActions({ group }: { group: ExceptionGroup }) {
   );
 }
 
-function ExcPanel({ x, left, resolveSig }: { x: XS; left: boolean; resolveSig: number }) {
+function ExcPanel({ x, left, resolveSig, lead }: { x: XS; left: boolean; resolveSig: number; lead: Lead }) {
   const k = useKernel();
   const ui = useUi();
   const unsaved = useHasDraft(k, { kind: 'exception', id: x.id });
@@ -429,6 +443,8 @@ function ExcPanel({ x, left, resolveSig }: { x: XS; left: boolean; resolveSig: n
         <dt className="text-muted">Client tier</dt>
         <dd className="capitalize">{CLIENT[s.plan.clientId]?.sla}</dd>
       </dl>
+      <LeadCard x={x} p={lead.byExc.get(x.id)} />
+      <LeadHeld p={lead.heldBy.get(x.id)} />
       <TriageCard x={x} />
       <ExcActions x={x} resolveSignal={resolveSig} />
       <ShipmentInstructions s={s} legSeq={x.legSeq} canWrite={k.canWrite} />

@@ -64,7 +64,7 @@ export const PROCESSES: ProcessDef[] = [
     why: 'A team cannot look at every shipment every hour. Rules pick out the few that need a person, and a clock on each says how soon, so effort goes where delay and cost are building.',
     stages: [
       { id: 'detect', label: 'Detect', what: 'Rules and the radar raise an exception when a shipment drifts.', route: 'exceptions', click: ['Not acknowledged'] },
-      { id: 'act', label: 'Act', what: 'Someone acknowledges it, works it and resolves it with a reason.', route: 'exceptions', click: ['Open'] },
+      { id: 'act', label: 'Act', what: 'The Tower lead sorts false alarms and routine steps from the rest; someone acknowledges what is left, works it and resolves it with a reason.', route: 'exceptions', click: ['Open'] },
       { id: 'plan', label: 'Decide recovery moves', what: 'The ops room proposes priced moves; a person approves them.', route: 'ops' },
       { id: 'review', label: 'Review', what: 'After an incident, expected against actual for each move.', route: 'ops' },
     ],
@@ -102,12 +102,12 @@ export const PROCESSES: ProcessDef[] = [
     why: 'An invoice is paid only when the contract (what was agreed), the events (what happened) and the bill agree. What slips through is recorded as a case and counted only when the money is really back, so savings are never claimed twice.',
     stages: [
       { id: 'receive', label: 'Receive and match', what: 'Invoices arrive and each line is matched.', route: 'audit', click: ['Invoices'] },
-      { id: 'dispute', label: 'Dispute', what: 'Lines that do not agree are disputed with evidence.', route: 'audit', click: ['Invoices'] },
+      { id: 'dispute', label: 'Dispute', what: 'Lines that do not agree are disputed with evidence. The Finance desk drafts each step and follows it to the credit note.', route: 'audit', click: ['Invoices'] },
       { id: 'recover', label: 'Recover', what: 'Cases asked back from carriers are chased, EU carbon surcharges outside the contract among them.', route: 'audit', click: ['Recoveries'] },
       { id: 'realise', label: 'Realise', what: 'Money back by credit note, deduction or refund.', route: 'audit', click: ['Recoveries'] },
     ],
     roles: ['finance'],
-    track: { lessons: ['money-audit', 'money-findings', 'money-eu-carbon', 'cc-claims', 'money-carrier-review'], certificate: 'Freight audit practitioner' },
+    track: { lessons: ['money-audit', 'money-finance-desk', 'money-findings', 'money-eu-carbon', 'cc-claims', 'money-carrier-review'], certificate: 'Freight audit practitioner' },
     terms: ['Three-way match', 'Freight audit', 'Gainshare', 'EU ETS'],
   },
   {
@@ -152,7 +152,7 @@ export const PROCESSES: ProcessDef[] = [
     short: 'One monthly plan the whole business agrees.',
     status: 'live',
     issue: 711,
-    what: 'One monthly plan the whole business agrees: demand, then supply, stock, the decisions and the plan in money. Every stage is in the app: demand, supply, stock targets, the monthly cycle with its sign-off, the plan in money against budget, and the long horizon 24 to 36 months out.',
+    what: 'One monthly plan the whole business agrees: demand, then supply, stock, the decisions and the plan in money. Every stage is in the app: demand, supply, stock targets, the monthly cycle with its sign-off, the plan in money against budget, and the long horizon 24 to 36 months out. Between meetings the Planning desk watches demand, supply and stock and prepares a decision when one leaves its range.',
     framework: 'IBP, the current best practice that extends S&OP',
     why: 'Sales and operations planning (S&OP) balances demand and supply; IBP adds finance and strategy, so the agreed plan is also the budget, and gaps are decided once, by the people who own them.',
     cycle: true,
@@ -168,8 +168,8 @@ export const PROCESSES: ProcessDef[] = [
       { id: 'horizon', label: 'Long horizon', what: '24 to 36 months: volume, weighted new business, renewals at risk, capacity gaps and investments, signed off as a version.', route: 'analytics', tab: 'horizon', click: ['Long horizon'] },
     ],
     roles: ['management'],
-    track: { lessons: ['an-ranges', 'an-demand', 'an-supply', 'an-stock-targets', 'an-stock-tiers', 'ibp-monthly-cycle', 'an-plan-money', 'an-long-horizon'], certificate: 'IBP practitioner (demand to the long horizon)' },
-    terms: ['IBP', 'S&OP', 'Consensus plan'],
+    track: { lessons: ['an-ranges', 'an-demand', 'an-supply', 'an-stock-targets', 'an-stock-tiers', 'ibp-monthly-cycle', 'planning-desk', 'an-plan-money', 'an-long-horizon'], certificate: 'IBP practitioner (demand to the long horizon)' },
+    terms: ['IBP', 'S&OP', 'Consensus plan', 'Planning desk'],
   },
   {
     id: 'replan',

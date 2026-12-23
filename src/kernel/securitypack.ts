@@ -68,6 +68,7 @@ import { E_TRADE_EVENT_FAMILY } from './etrade';
 import { EU_CARBON_EVENT_FAMILY } from './eucarbon';
 import { EVOLVE_EVENT_FAMILY } from './evolve';
 import { FEED_HEALTH_EVENT_FAMILY } from './feedhealth';
+import { FINANCE_AUDIT_EVENT_FAMILY } from './financeaudit';
 import { FINDING_EVENT_FAMILY } from './findings';
 import { GST_EVENT_FAMILY } from './gst';
 import { IBP_CYCLE_EVENT_FAMILY } from './ibpcycle';
@@ -230,6 +231,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...EU_CARBON_EVENT_FAMILY,
   ...EVOLVE_EVENT_FAMILY,
   ...FEED_HEALTH_EVENT_FAMILY,
+  ...FINANCE_AUDIT_EVENT_FAMILY,
   ...FINDING_EVENT_FAMILY,
   ...FORECAST_EVENT_FAMILY,
   ...GST_EVENT_FAMILY,
