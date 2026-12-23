@@ -25,6 +25,7 @@ import { contractRegister, projectContractLife } from '@/kernel/contractlife';
 import { day } from './format';
 import { decarbonCard, decarbonProgramme, exampleTarget, projectDecarbon, TEAM_SCOPE } from '@/kernel/decarbon';
 import { CLIENTS } from '@/kernel/ref';
+import { dataIndicesCard, sampleDataIndices } from '@/kernel/dataindices';
 
 const hrs = (h: number) => (Math.abs(h) >= 48 ? `${(h / 24).toFixed(1)} d` : `${h.toFixed(Math.abs(h) < 10 ? 1 : 0)} h`);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -147,6 +148,10 @@ function ProcessCards() {
     clientLifeCard(
       `${life.filter((v) => v.stage === 'run').length} clients in run · ${lifeOverdue} governance review${lifeOverdue === 1 ? '' : 's'} overdue · ${lifePending} change request${lifePending === 1 ? '' : 's'} waiting`,
       lifeOverdue > 0 || lifePending > 0,
+    ),
+    dataIndicesCard(
+      k.workspace === 'sandbox' ? `${sampleDataIndices(k.now).length} simulated lane indices above the 5-team and 20-observation thresholds` : 'Simulated sandbox slice only; no live licensed index or API key yet',
+      false,
     ),
   ];
   return (

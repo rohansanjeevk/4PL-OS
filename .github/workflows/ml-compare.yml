@@ -1,0 +1,47 @@
+# Do Python models beat the ML bench's in-page ones? (#1174, part of #940) Trains FLAML and StatsForecast on simulated
+# sandbox data that it builds itself, and scores them with the app's own measures beside the in-page engine, on the same
+# held-back rows. Holds no secret, reads no live data and writes nothing but its own run summary.
+#
+# By hand, and on pull requests that change the comparison. Not on a schedule: the practice books do not change from day
+# to day, so the answer changes only when the code does.
+name: ML comparison (sandbox)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'jobs/python/automl.py'
+      - 'jobs/python/requirements-ml.txt'
+      - 'tests/program/pyml*.ts'
+      - '.github/workflows/ml-compare.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ml-compare-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    name: Python models beside the in-page ones (sandbox)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the libraries
+        run: python -m pip install --disable-pip-version-check -q -r jobs/python/requirements-ml.txt
+      - name: Build the practice books
+        run: node scripts/test-program.mjs pyml input
+      - name: Train
+        run: python -I jobs/python/automl.py jobs/out/ml-input.json jobs/out/ml-results.json
+      - name: Compare
+        run: |
+          set -o pipefail
+          node scripts/test-program.mjs pyml compare | tee -a "$GITHUB_STEP_SUMMARY"

@@ -58,9 +58,12 @@ test('on a phone the journey fits the screen', async ({ app }) => {
   await page.getByText(/^(In transit|At port|In customs)$/).filter({ visible: true }).first().click();
   const j = page.getByTestId('journey');
   await expect(j.getByRole('listbox')).toBeVisible();
-  const box = (await j.boundingBox())!;
-  expect(box.x).toBeGreaterThanOrEqual(0);
-  expect(box.x + box.width).toBeLessThanOrEqual(391);
+  // the drawer slides in from the right, so its place counts once it has stopped (#879)
+  await expect(async () => {
+    const box = (await j.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(391);
+  }).toPass({ timeout: 10_000 });
   expect(await j.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
   expect(app.errors).toEqual([]);
 });

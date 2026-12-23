@@ -43,6 +43,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `intake.ts`, `ai.ts` | Document, email and spreadsheet intake; every model call and connector call |
 | `intakedesk.ts`, `agents/intake.ts` | The Intake desk (#1184): `judge()` turns a staged item into post, person, question or nothing, by rules, from what the readers left on it; the sender by its domain, never kept; instructions in the text only ever send it to a person; questions built from the record, to a carrier as an outreach chase of kind `detail`. The second file puts it on the agents' contract as duty `intake.post`; `agents/intakesettled.ts` shows an item it posted as posted, from the log |
 | `orders.ts` | Orders, loads, tendering, carrier ranking, FX |
+| `bookingagent.ts` | The Carrier desk's bookings (#1173): the pure proposal step (`proposeBookings`), prices from an open spot bid, the freight audit's own contract rule or the sample catalogue, `aloneErrors` (why a booking waits for a person), the events a booking writes, and `guardBooking`, run in the kernel's `put`, which refuses a booking event that differs from what the log and the admin's limits allow; Claude's advice read by `readAdvice` only preselects a choice for a person |
 | `ask.ts` | Ask the OS: reading a question into filters, retrieval over projections with reasons, fact lines for the model, checking its citations |
 | `views.ts` | Saved views: per-person named filters as events |
 | `playbooks.ts` | Checklists per exception rule; ticks as events |
@@ -95,6 +96,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `kernel/moneyflow.ts` | Where the money goes (#1076): invoiced and asked-back money as cells from a reason to an outcome, summed into nodes and bands; one invoice from contract price to billed price |
 | `kernel/ownindex.ts` | The own market index (#405): prices from tender bids, accepted load tenders and approved invoices' base freight, per lane, unit and ISO week, as medians with ranges; thin weeks marked; offered to `benchmark()` as "Own index (team prices)" |
 | `kernel/datasharing.ts` | The data-sharing agreement (#545): four uses with plain terms and a version, `DATA_SHARING_SET` (admin), consent history and spells, withdrawal from the moment it is recorded; the anonymiser (`previewRows`: lane by region, ISO week, rounded prices and medians, groups too small to hide a client dropped) and `handOff` (live workspace and consented uses only) for `sources.sharing` |
+| `kernel/dataindices.ts` | Lane rate and reliability indices (#517), sandbox slice: simulated opted-in contributions pooled by region lane, mode, unit and ISO week; rate, transit and on-time medians with quarter-point ranges and counts only at 5 teams and 20 observations with no team above 40%; methodology, practice licence, CSV/JSON downloads and the future API shape. No live data, licence, key or network |
 | `kernel/peers.ts` | Percentiles among like-for-like peers, with ranges |
 | `kernel/kpitree.ts` | The KPI tree: top measures broken down by mode, carrier, lane, stage and charge |
 | `kernel/sqlmini.ts`, `kernel/sqltables.ts` | The workbench: a read-only SQL engine and the tables it reads, by role |

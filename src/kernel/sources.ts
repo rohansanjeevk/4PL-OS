@@ -113,6 +113,7 @@ export const sources: {
     live: false;
     read: (ws: Workspace, name: string, text: string) => Promise<import('./robotreplay').Recording>;
     sample: (ws: Workspace) => Promise<import('./robotreplay').Recording>;
+    observe: (ws: Workspace, rec: import('./robotreplay').Recording) => Promise<import('./robotreplay').RobotObservations>;
   };
   /** Lenders for early payment to carriers (#515): a simulated lender in the sandbox only, loaded on demand. No real
    *  lender is connected (live: false); one would be an RBI-regulated provider behind this seam, after legal advice */
@@ -149,6 +150,7 @@ export const sources: {
       const m = await import('./robotreplay');
       return m.readRecording(ws, m.SAMPLE_RECORDING_NAME, m.sampleRecordingText(), { sample: true });
     },
+    observe: async (ws, rec) => (await import('./robotreplay')).observeRecording(ws, rec),
   },
   lenders: { live: false, load: async (ws) => (ws === 'sandbox' ? [(await import('./lenders/simulated')).simulatedLender] : []) },
   truth: LIVE_WORLD,

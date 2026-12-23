@@ -11,6 +11,13 @@ carries a Supabase config, behind the same "Checking your sign-in…" card. The 
 shipments, everything it downloads went from 1,964 KB to 1,689 KB. The budget is unchanged. A unit test keeps the
 Supabase client out of the first screen.
 
+## Three more admin-only rules in the database (#1104)
+
+Only an admin can set EU allowance prices (`EUA_PRICE_SET`), a warehouse customer's rates (`WMS_CUSTOMER_SET`) or
+accept an early payment (`EARLYPAY_DECIDED`). The page already refused a contributor; now the standalone app's database
+does too (`20261223000000_admin_rules_eua_wms_earlypay.sql`), and the three move from `ADMIN_ONLY_AWAITING_DB` to
+`ADMIN_ONLY`. Applied to the hosted project.
+
 ## What you type about an exception, shipment or claim stays with it (#1164)
 
 Text typed about one exception could be saved on another: the side panel in Exceptions kept a half-typed note, comment
