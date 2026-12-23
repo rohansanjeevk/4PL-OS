@@ -2,7 +2,7 @@
 // slider, on the GPU (deck.gl: WebGPU where offered, else WebGL2), with the same facts in a summary and a table. With
 // no GPU the trails draw on a 2D canvas instead; with reduced motion nothing animates. A planned trip plays along its
 // route. Nothing is fetched from outside the app. Screenshots go to test-results/ for a look.
-import { test, expect, loadDemo, type App, WITH_3D } from './fixtures';
+import { ahead, movableClock, test, expect, loadDemo, type App, WITH_3D } from './fixtures';
 import { ALLOWED_HOSTS } from '../../scripts/bundle-hosts.mjs';
 
 test.use(WITH_3D);
@@ -225,6 +225,7 @@ test('live flows drawn in 2D over a working map: hover finds a shipment, and on 
 test('a port strike pulses at its port, with the shipments it touches ringed and listed', async ({ app }) => {
   const { page } = app;
   test.setTimeout(300_000);
+  await movableClock(page);
   await loadDemo(app);
   // the guided demo's strike: its news travels in about a minute, an ordinary trigger's takes hours
   await page.getByRole('button', { name: 'Guided demo' }).click();
@@ -238,7 +239,7 @@ test('a port strike pulses at its port, with the shipments it touches ringed and
   const flows = page.getByTestId('lanemap-flowlayer');
   // wait for the strike itself: the practice data can already hold another incident with a pulse of its own
   const strikeRow = page.getByTestId('lanemap-flowlayer-incidents').getByRole('listitem').filter({ hasText: /at Nhava Sheva.*: \d+ tracked shipments? touched/ });
-  await expect(strikeRow.first(), 'the radar finds the strike').toBeVisible({ timeout: 180_000 });
+  await ahead(page, strikeRow.first(), 'the radar finds the strike');
   await expect(strikeRow.first(), 'it has a place, so it pulses').not.toContainText('no pulse');
   expect(Number(await flows.getAttribute('data-pulses'))).toBeGreaterThan(0);
   await page.getByTestId('lanemap-flowlayer-now').click();
