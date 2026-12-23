@@ -115,11 +115,8 @@ export async function paperless(page: Page, from?: string): Promise<string> {
       if (!s) return '';
       delete s.plan!.sim; // the simulator adds nothing more to it
       const gone = (e: Ev) => e.type === 'DOC_ATTACHED' && e.shipmentId === s.shipmentId;
-      for (const [path, d] of Object.entries(store)) {
-        if (d.event && gone(d.event)) delete store[path];
-        else if (d.events) d.events = d.events.filter((e) => !gone(e));
-      }
-      localStorage.setItem(KEY, JSON.stringify(store));
+      const kept = Object.entries(store).filter(([, d]) => !(d.event && gone(d.event))).map(([path, d]) => [path, d.events ? { ...d, events: d.events.filter((e) => !gone(e)) } : d]);
+      localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(kept)));
       return s.plan!.ref;
     }, from);
     expect(ref).not.toBe('');
