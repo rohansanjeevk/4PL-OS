@@ -75,6 +75,8 @@ import { collectedTax, creditTax, entityForClient, projectTaxMarkets, type Marke
 import { invoiceLines as returnInvoiceLines, projectGoodsReturns } from './returns';
 import { conv } from './audit';
 import { inWorkspace, manualLegs, projectReference, projectWork, stampWorkspace, workspacePath, type Handover, type NewShipment, type Workspace } from './work';
+import { bookingArrival, bookingEvents, cancelBookingEvents, dueLoads, guardBooking, isBookingEvent, nextBooking, projectBookings, proposalWaits, proposeBooking, refuseBooking, type BookingCtx } from './bookingagent';
+import { fitSteps } from './twin';
 import { decisionEvents, projectLimits, projectPlans, type Plan, type PlanState } from './ops';
 import { earnedKinds, projectBars, standings } from './autonomy';
 import { acceptance, decidedMoves } from './overrides';
@@ -172,6 +174,13 @@ export interface KernelApi {
   respondTender: (t: TenderState, response: 'accepted' | 'rejected', reason: string | undefined, via: 'manual' | 'email') => Promise<void>;
   withdrawTender: (t: TenderState) => Promise<void>;
   bookLoad: (load: LoadState) => Promise<string>;
+  /** the Carrier desk's bookings (#1173), sandbox only: propose a carrier for each planned load without one, and book alone what the
+   *  admin's limits allow. Each write is checked again in `put` (`guardBooking`). */
+  runBookingAgent: () => Promise<{ proposed: number; alone: number; waiting: number }>;
+  /** a person approves a proposal (with another carrier from the shortlist, by leg, if they like) or refuses it */
+  decideBooking: (proposalId: string, decision: 'approved' | 'refused', o?: { picks?: Record<number, string>; reason?: string }) => Promise<void>;
+  /** a person cancels a booking the agent made, while its load is not yet a shipment */
+  cancelBooking: (proposalId: string, reason: string) => Promise<void>;
   isAdmin: boolean;
   /** the role in force: the signed-in role, or a lower one an admin is previewing (kernel/roles.ts) */
   role: Role;
@@ -385,7 +394,7 @@ const ACTION_KEYS = [
   'setAutoSim', 'ack', 'assign', 'comment', 'resolve', 'simGenerate', 'simScale', 'simTick', 'simInject',
   'compact', 'stage', 'saveStaging', 'postStaging', 'rejectStaging', 'recordMilestone', 'logAiDraft',
   'createOrders', 'cancelOrder', 'planLoad', 'cancelLoad', 'setLoadEquipment', 'sendTender', 'respondTender',
-  'withdrawTender', 'bookLoad', 'setPreviewRole', 'setDieselPrices', 'setWeatherWarnings',
+  'withdrawTender', 'bookLoad', 'runBookingAgent', 'decideBooking', 'cancelBooking', 'setPreviewRole', 'setDieselPrices', 'setWeatherWarnings',
   'withdrawWeatherWarning', 'publishCards', 'setFxRate', 'addInvoices', 'practiceEdiInvoice', 'overrideLine', 'approveInvoice',
   'disputeInvoice', 'settleDispute', 'exportInvoices', 'setRadarSource', 'triggerWorldEvent', 'endWorldEvent',
   'savePlan', 'decidePlan', 'writeRaw', 'setWorkspace', 'saveClient', 'saveParty', 'saveLocation', 'saveLane',
@@ -1109,6 +1118,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const roleRef = useRef(role);
   roleRef.current = role;
   const can = useCallback((t: string) => allows(role, t), [role]);
+  const bookingCtx = useRef<() => BookingCtx>(() => {
+    throw new Error('not connected');
+  });
+  const bookingWritten = useRef<KernelEvent[]>([]); // booking documents written here and not yet back in the log
   const put = useCallback(async (path: string, data: Record<string, unknown>) => {
     if (!queue.current) throw new Error('not connected');
     // Shared stores cannot enforce this event yet; neither direct nor batch writes may submit it.
@@ -1119,10 +1132,20 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     // role permissions, action by action: the kernel refuses what the role may not write, whatever the screen did
     const no = refused(roleRef.current, data as Parameters<typeof refused>[1]);
     if (no) throw new RoleError(no.type, roleRef.current, roleForEvent(no));
+    // the booking agent's limits (#1173): a booking event is written only when the log and the limits allow exactly it
+    const booking = pending.some(isBookingEvent);
+    if (booking) guardBooking(pending as KernelEvent[], bookingCtx.current());
     // a live event document has its own path, so the sandbox and live copies of one event never share one (#303)
     // a batch too big for one shared-store document goes as parts that each fit (#918)
     const q = queue.current;
-    await Promise.all(fitDoc(workspacePath(path, wsRef.current), stampWorkspace(path, data, wsRef.current)).map((d) => q.put(d.path, d.data)));
+    // held from here, before the write lands, so the next booking counts this one against the limits
+    if (booking) bookingWritten.current.push(...(pending as KernelEvent[]));
+    try {
+      await Promise.all(fitDoc(workspacePath(path, wsRef.current), stampWorkspace(path, data, wsRef.current)).map((d) => q.put(d.path, d.data)));
+    } catch (e) {
+      if (booking) bookingWritten.current = bookingWritten.current.filter((x) => !(pending as KernelEvent[]).includes(x));
+      throw e;
+    }
   }, [backend]);
 
   const writeEvent = useCallback(
@@ -1863,6 +1886,69 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const bookLoad = useCallback(async (load: LoadState) => bookLoadWith(load, ord.orders, shipments.size, me, 'manual'), [bookLoadWith, ord.orders, shipments.size, me]);
 
+  // ---- the booking agent (#1173) ----
+  bookingCtx.current = () => {
+    const t = Date.now();
+    const extra = (bookingWritten.current = bookingWritten.current.filter((e) => !eventIds.has(e.id)));
+    const evs = extra.length ? [...events, ...extra] : events;
+    return { events: evs, loads: extra.length ? projectOrders(evs, shipments, t).loads : ord.loads, shipments, cards, rateCards: auditP.cards, evidence: auditP.evidence, blocked: blockedRef.current, workspace: wsRef.current, role: roleRef.current, me, now: t };
+  };
+  const writeBooking = useCallback(
+    async (evs: KernelEvent[], label: string) => {
+      const doc: StoredDoc = evs.length === 1 ? { kind: 'event', event: evs[0] } : { kind: 'batch', source: 'manual', label, events: evs };
+      await put(evs.length === 1 ? `events/${evs[0].id}` : `events/bat_${hash(evs.map((e) => e.id).join(','))}`, doc as unknown as Record<string, unknown>);
+    },
+    [put],
+  );
+  const bookingBusy = useRef(false);
+  const runBookingAgent = useCallback(async () => {
+    if (bookingBusy.current) throw new Error('The Carrier desk is already looking.');
+    bookingBusy.current = true;
+    const out = { proposed: 0, alone: 0, waiting: 0 };
+    try {
+      const own = [...shipments.values()];
+      const net = effSource === 'network' && panel ? panel.ships : [];
+      const model = net.length + own.length < 20 ? null : fitSteps([...net, ...own, ...archived.values()], Date.now());
+      const due = dueLoads(bookingCtx.current().loads.values());
+      for (const { id } of due) {
+        let c = bookingCtx.current();
+        const load = c.loads.get(id);
+        const next = nextBooking(load, c);
+        if (!load || !next) continue;
+        const { draft: d, known } = next;
+        const alone = !proposalWaits(d, projectBookings(c.events), c).length;
+        if (known && !alone) {
+          out.waiting++;
+          continue;
+        }
+        const evs: KernelEvent[] = [];
+        let pid = known?.id;
+        if (!pid) {
+          const e = proposeBooking(d, c, model ? bookingArrival(load, d, model, radar?.incidents ?? [], c.now) : undefined);
+          evs.push(e);
+          pid = e.proposal.id;
+          c = { ...c, events: [...c.events, e] };
+          out.proposed++;
+        }
+        if (alone) evs.push(...bookingEvents(pid, { alone: true }, c));
+        await writeBooking(evs, `Carrier desk booking: ${load.ref}`);
+        if (alone) out.alone++;
+        else out.waiting++;
+      }
+      return out;
+    } finally {
+      bookingBusy.current = false;
+    }
+  }, [shipments, archived, panel, effSource, radar, writeBooking]);
+  const decideBooking = useCallback(
+    async (proposalId: string, decision: 'approved' | 'refused', o: { picks?: Record<number, string>; reason?: string } = {}) => {
+      const c = bookingCtx.current();
+      await writeBooking(decision === 'approved' ? bookingEvents(proposalId, { alone: false, picks: o.picks }, c) : refuseBooking(proposalId, o.reason ?? '', c), 'Booking decision');
+    },
+    [writeBooking],
+  );
+  const cancelBooking = useCallback(async (proposalId: string, reason: string) => writeBooking(cancelBookingEvents(proposalId, reason, bookingCtx.current()), 'Booking cancelled'), [writeBooking]);
+
   const practiceEdiInvoice = useCallback(async (kind: 'x12-210' | 'invoic', shipmentId: string, broken = false) => {
     if (wsRef.current !== 'sandbox') throw new Error('Practice EDI is available only in the sandbox.');
     const ship = shipments.get(shipmentId);
@@ -2373,6 +2459,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     respondTender,
     withdrawTender,
     bookLoad,
+    runBookingAgent,
+    decideBooking,
+    cancelBooking,
     setPreviewRole,
     setDieselPrices,
     setWeatherWarnings,

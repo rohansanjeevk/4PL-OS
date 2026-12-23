@@ -8,6 +8,7 @@
 //   sample-tariff    the sandbox's made-up customs tariff (the same rows "Try a sample file" makes), dated today
 //   exporter-docs    an air export with two commercial invoices: one whose HS list could not be read, and its correction
 //   spot-load        four orders for one truck from Bhiwandi to Gurugram, planned as a load that no carrier covers yet
+//   booking-load     the same load with two more days to deliver, for the Carrier desk (#1173)
 //   tender-history   a truck delivered about forty days ago, so the last full months hold a completed leg on its lane
 //   lane-prices      28 weeks of practice bids on one road lane, rising steadily, for the ML bench (#941)
 //
@@ -146,6 +147,12 @@ export function spotLoad(s: SituationInput): Situation {
   return { events: [...base.events, planned], facts: { ...base.facts, loadId: id, loadRef } };
 }
 
+/** The same load with two more days to deliver, so the only thing between it and a booking is the limit (#1173). */
+export function bookingLoad(s: SituationInput): Situation {
+  const c = spotLoad(s);
+  return { ...c, events: c.events.map((e) => (e.type === 'ORDER_CREATED' ? { ...e, order: { ...e.order, requiredAt: e.order.requiredAt + 2 * D } } : e) as KernelEvent) };
+}
+
 // ---------- shipment history for a tender ----------
 
 /** A truck delivered about forty days ago: its month is a full month behind, so a tender drafted from history finds it. */
@@ -173,6 +180,7 @@ export const NEW_CASES: Record<string, (s: SituationInput) => Situation> = {
   'sample-tariff': sampleTariff,
   'exporter-docs': exporterDocs,
   'spot-load': spotLoad,
+  'booking-load': bookingLoad,
   'tender-history': tenderHistoryCase,
   'lane-prices': lanePrices,
 };

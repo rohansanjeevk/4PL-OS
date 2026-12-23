@@ -129,6 +129,7 @@ export const ADMIN_ONLY = new Set<string>([
  * kernel but not yet by the database. Keep this list short and name the issue that carries the migration.
  */
 export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
+  'AGENT_BOOKING_LIMITS_SET', // what the Carrier desk may book alone (#1173); starts at zero; the migration is #1176 for the code session
   'EUA_PRICE_SET', // EU allowance prices behind the carbon surcharge estimate (#1034); the migration is #1104 for the code session
   'WMS_CUSTOMER_SET', // a warehouse customer's storage and handling rates are what it is charged (#516); database enforcement is a follow-up migration for the code session
   'EARLYPAY_DECIDED', // accepting early payment changes who a payment run pays (#515, sandbox only today); database enforcement is a follow-up migration for the code session
