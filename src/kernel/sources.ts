@@ -21,6 +21,7 @@ import { readSapOrders, readSapDeliveries, sapPracticeSamples } from './sappract
 import { practiceEway, practiceEinvoice } from './gstpractice/payload';
 import { readPracticeRoadTracking, roadTrackingSamples } from './tracking/practice';
 import { practiceEdi990Sample, practiceEdiSample, readPracticeEdi } from './edi/practice';
+import { readDynamicsOrders, dynamicsPracticeSample } from './dynamicspractice';
 import { latestPyJobRun, type PyJobRunView } from './pyjobs';
 
 /** Journeys from the wider network (beyond the shipments tracked in this store), as known at a moment. */
@@ -126,6 +127,8 @@ export const sources: {
   /** Lenders for early payment to carriers (#515): a simulated lender in the sandbox only, loaded on demand. No real
    *  lender is connected (live: false); one would be an RBI-regulated provider behind this seam, after legal advice */
   lenders: { live: false; load: (ws: Workspace) => Promise<import('./earlypay').Lender[]> };
+  /** Synthetic Dynamics OData orders, offline and sandbox only. */
+  practiceDynamics: { live: false; sample: typeof dynamicsPracticeSample; orders: typeof readDynamicsOrders };
   /** the simulator's hidden world: an answer key for scoring the radar and the twin. Null in production. */
   truth: World | null;
   /** customs duty and tax rates by HS code (#103). The built-in table holds sample rates; live shipments get no duty estimate from it */
@@ -168,6 +171,7 @@ export const sources: {
     observe: async (ws, rec) => (await import('./robotreplay')).observeRecording(ws, rec),
   },
   lenders: { live: false, load: async (ws) => (ws === 'sandbox' ? [(await import('./lenders/simulated')).simulatedLender] : []) },
+  practiceDynamics: { live: false, sample: dynamicsPracticeSample, orders: readDynamicsOrders },
   truth: LIVE_WORLD,
   duty: sampleDutyTable,
   tariff: logTariff,
