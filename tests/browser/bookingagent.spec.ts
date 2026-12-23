@@ -69,7 +69,7 @@ test('bookings wait at a zero limit, still wait below one until it is earned, an
   await limits.getByLabel('Most a booking, ₹').fill('500000');
   await limits.getByLabel('Most in 24 hours, ₹').fill('500000');
   await limits.getByRole('button', { name: 'Save limits' }).click();
-  await expect(limits).toContainText('books alone up to ₹5,00,000 a booking');
+  await expect(limits).toContainText('limited to ₹5,00,000 a booking');
   await view.getByRole('button', { name: 'Look for carriers' }).click();
   await expect(view.getByRole('status').first()).toContainText('0 booked alone, 2 waiting');
   await expect(limits.getByLabel('Earned')).toContainText('not earned yet');
@@ -79,7 +79,7 @@ test('bookings wait at a zero limit, still wait below one until it is earned, an
   // a limit too small for it: the next load waits
   await limits.getByLabel('Most a booking, ₹').fill('100');
   await limits.getByRole('button', { name: 'Save limits' }).click();
-  await expect(limits).toContainText('up to ₹100 a booking');
+  await expect(limits).toContainText('limited to ₹100 a booking');
   const third = await practiceLoad(app, second.ref);
   await openAgent();
   await view.getByRole('button', { name: 'Look for carriers' }).click();

@@ -351,7 +351,7 @@ function LimitsPanel() {
     <section aria-label="Limits for booking alone" className="mt-3 border-y border-line bg-panel pb-4">
       <SectionHead title="Limits for booking alone" note={limits.at ? `Set by ${k.nameOf(limits.by)} ${abs(limits.at)}` : 'Never set, so both are zero'} />
       <div className="px-5">
-        <p className="max-w-[90ch]">{booksAlone(limits) ? `The Carrier desk books alone up to ${inr(limits.perBookingInr)} a booking and ${inr(limits.perDayInr)} in any 24 hours. Anything else waits for a person. The same limits hold for the autopilot in Loads & tenders.` : 'Off: every booking waits for a person. It turns on only when both limits are above zero.'}</p>
+        <p className="max-w-[90ch]">{booksAlone(limits) ? `Booking alone is limited to ${inr(limits.perBookingInr)} a booking and ${inr(limits.perDayInr)} in any 24 hours. Anything else waits for a person. The same limits hold for the autopilot in Loads & tenders.` : 'Off: every booking waits for a person. It turns on only when both limits are above zero.'}</p>
         <p className={cx('mt-1 max-w-[90ch] text-small', standing.earned ? 'text-ok' : 'text-muted')} aria-label="Earned">
           {standing.earned ? 'Booking alone is earned. ' : 'Booking alone is not earned yet, so a limit by itself changes nothing. '}
           {standing.why}
