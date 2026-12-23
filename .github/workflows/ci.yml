@@ -143,10 +143,22 @@ jobs:
           version: 3.6.0
       - name: Start Supabase
         run: |
-          # keep the runner's own outgoing connections off Supabase's ports: one that held 54322 stopped the database
-          # from starting (#879)
+          # now and then something on the runner already holds 54322 and the database cannot start (#879). Keeping new
+          # outgoing connections off Supabase's ports was not enough, so a failed start is tried once more, and what
+          # holds the ports is printed so the cause can be found. Only the start is repeated, never the tests
           sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
-          supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,mailpit
+          held() { sudo ss -tanp | grep -E ':5432[0-9]\b' || echo 'nothing holds ports 54320-54329'; }
+          start() { supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,mailpit; }
+          held
+          if ! start; then
+            echo '::warning::Supabase did not start the first time; trying once more (#879)'
+            held
+            docker ps -a
+            supabase stop --no-backup || true
+            sleep 20
+            held
+            start
+          fi
           supabase status -o env | sed -E 's/^([A-Z_]+)="?([^"]*)"?$/\1=\2/' > sb.env
           {
             echo "SUPABASE_URL=$(grep '^API_URL=' sb.env | cut -d= -f2-)"
