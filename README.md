@@ -81,7 +81,7 @@ otherwise.
 
 | Area | What it does |
 |---|---|
-| Disruption radar | Finds port congestion, customs outages, rolled sailings and slipping carriers from network signals |
+| Disruption radar | Finds port congestion, customs outages, rolled sailings and slipping carriers from network signals; incident briefs use a labelled rule draft when AI is unavailable |
 | Weather warned ahead | Weather warnings (heavy rain, flood, cyclone, fog, heat) typed in or imported from a sheet, matched to the lanes and the shipments due through them days ahead, shown on the radar apart from measured delay and run in the twin's stress test with the delay assumption stated; no weather feed is connected yet |
 | Learned disruption delays | Weather, strike and congestion delays learned from the team's own completed legs, by kind, lane or place and month, shown beside the assumed delay with their range and case counts; nothing changes until an admin adopts a learned figure, and with too little history the assumption stays and the screen says so |
 | Digital twin | Learns delay behaviour from the log and runs Monte Carlo futures for what-if scenarios, a stress test and changes to the network; a scenario room turns a disruption described in your own words into settings you check, then shows the impact with ranges and the recovery moves the ops room would make, and keeps saved runs to compare; one shipment's futures drawn as a 3D fan (WebGPU where the browser has it, WebGL or a flat chart otherwise) with a lever slider that reruns them in the background |

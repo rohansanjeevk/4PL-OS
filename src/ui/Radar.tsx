@@ -4,7 +4,8 @@ import { useUi } from './Shell';
 import { backtest, KIND_LABEL, truthFor, type Backtest, type Incident } from '@/kernel/radar';
 import { sources } from '@/kernel/sources';
 import { CLIENT, LOC } from '@/kernel/ref';
-import { AiError, incidentBrief } from '@/kernel/ai';
+import { incidentBrief } from '@/kernel/ai';
+import { ruleIncidentBrief } from '@/kernel/incidentbrief';
 import { Btn, cx, PageHead, rowOpen, Sev, Stat, Waiting } from './bits';
 import { day, rel } from './format';
 import { incidentFacts, SimTrigger, Spark, sevDot } from './RadarBits';
@@ -111,6 +112,7 @@ function IncidentDetail({ inc }: { inc: Incident }) {
   const k = useKernel();
   const ui = useUi();
   const [brief, setBrief] = useState<string | null>(null);
+  const [briefBy, setBriefBy] = useState<'rules' | 'claude'>('rules');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const ctl = useRef<AbortController | null>(null);
@@ -205,8 +207,13 @@ function IncidentDetail({ inc }: { inc: Incident }) {
             ctl.current = new AbortController();
             try {
               setBrief(await incidentBrief(incidentFacts(inc, (c) => CLIENT[c]?.name ?? c), ctl.current.signal));
-            } catch (e) {
-              setErr(e instanceof AiError ? e.message : 'The brief could not be written.');
+              setBriefBy('claude');
+            } catch {
+              if (!ctl.current.signal.aborted) {
+                setBrief(ruleIncidentBrief(inc, (c) => CLIENT[c]?.name ?? c, k.canSimulate));
+                setBriefBy('rules');
+                setErr('AI was unavailable; a rule-based draft is shown.');
+              }
             } finally {
               setBusy(false);
             }
@@ -224,7 +231,7 @@ function IncidentDetail({ inc }: { inc: Incident }) {
       {brief && (
         <div className="rounded-[5px] border border-line bg-aibg p-3">
           <div className="mb-1 flex items-center gap-2 text-[11.5px] text-ai">
-            Drafted by Claude from the evidence above. Check before sending.
+            {briefBy === 'claude' ? 'Drafted by Claude from the evidence above.' : 'Drafted by rules from the evidence above.'} Check before sending.
             <button
               className="ml-auto underline"
               onClick={() => {

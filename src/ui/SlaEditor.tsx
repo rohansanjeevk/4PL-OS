@@ -30,71 +30,75 @@ export function SlaEditor() {
         )}
       </div>
       <p className="mt-0.5 text-[12px] text-muted">Benchmarked defaults until your team changes them. A change applies to every open shipment and exception at once, and is recorded with who made it.</p>
-      <table className="mt-2 w-full text-[12.5px]" aria-label="SLA thresholds by mode">
-        <thead>
-          <tr className="text-left text-[11.5px] text-muted">
-            <th className="py-1 font-medium">Mode</th>
-            <th className="py-1 font-medium">ETA drift</th>
-            <th className="py-1 font-medium">Milestone grace</th>
-            <th className="py-1 font-medium">Customs</th>
-            <th className="py-1 font-medium">Silence</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {(Object.keys(MODE_SLA) as Mode[]).map((m) =>
-            edit ? (
-              <ModeRow key={m} m={m} />
-            ) : (
-              <tr key={m} className="tnum border-t border-line2">
-                <td className="py-1 capitalize">{m}</td>
-                <td className="py-1">{hours(MODE_SLA[m].etaDriftH)}</td>
-                <td className="py-1">{hours(MODE_SLA[m].milestoneGraceH)}</td>
-                <td className="py-1">{hours(MODE_SLA[m].customsH)}</td>
-                <td className="py-1">{hours(MODE_SLA[m].silenceH)}</td>
-                <td className="py-1 text-[11.5px] text-muted">{changed(last('mode', m), k.nameOf)}</td>
-              </tr>
-            ),
-          )}
-        </tbody>
-      </table>
+      <div className="scroll-x mt-2">
+        <table className="w-full text-[12.5px]" aria-label="SLA thresholds by mode">
+          <thead>
+            <tr className="text-left text-[11.5px] text-muted">
+              <th className="py-1 font-medium">Mode</th>
+              <th className="py-1 font-medium">ETA drift</th>
+              <th className="py-1 font-medium">Milestone grace</th>
+              <th className="py-1 font-medium">Customs</th>
+              <th className="py-1 font-medium">Silence</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {(Object.keys(MODE_SLA) as Mode[]).map((m) =>
+              edit ? (
+                <ModeRow key={m} m={m} />
+              ) : (
+                <tr key={m} className="tnum border-t border-line2">
+                  <td className="py-1 capitalize">{m}</td>
+                  <td className="py-1">{hours(MODE_SLA[m].etaDriftH)}</td>
+                  <td className="py-1">{hours(MODE_SLA[m].milestoneGraceH)}</td>
+                  <td className="py-1">{hours(MODE_SLA[m].customsH)}</td>
+                  <td className="py-1">{hours(MODE_SLA[m].silenceH)}</td>
+                  <td className="py-1 text-[11.5px] text-muted">{changed(last('mode', m), k.nameOf)}</td>
+                </tr>
+              ),
+            )}
+          </tbody>
+        </table>
+      </div>
       <LaneSla edit={edit} />
       <h2 className={cx(h2, 'mt-5')}>Exception clocks by client tier</h2>
-      <table className="mt-2 w-full text-[12.5px]" aria-label="Exception clocks by client tier">
-        <thead>
-          <tr className="text-left text-[11.5px] text-muted">
-            <th className="py-1 font-medium">Tier</th>
-            <th className="py-1 font-medium">Ack (crit / high / med / low)</th>
-            <th className="py-1 font-medium">Resolve</th>
-            <th className="py-1 font-medium">POD</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {Object.entries(CLIENT_PROFILES).map(([n, p]) =>
-            edit ? (
-              <TierRow key={n} tier={n} />
-            ) : (
-              <tr key={n} className="tnum border-t border-line2">
-                <td className="py-1 capitalize">
-                  {n}{' '}
-                  <span className="text-faint">
-                    (
-                    {CLIENTS.filter((c) => c.sla === n)
-                      .map((c) => c.short)
-                      .join(', ')}
-                    )
-                  </span>
-                </td>
-                <td className="py-1">{SEV.map((s) => p.ackH[s]).join(' / ')}h</td>
-                <td className="py-1">{SEV.map((s) => p.resolveH[s]).join(' / ')}h</td>
-                <td className="py-1">{p.podH}h</td>
-                <td className="py-1 text-[11.5px] text-muted">{changed(last('tier', n), k.nameOf)}</td>
-              </tr>
-            ),
-          )}
-        </tbody>
-      </table>
+      <div className="scroll-x mt-2">
+        <table className="w-full text-[12.5px]" aria-label="Exception clocks by client tier">
+          <thead>
+            <tr className="text-left text-[11.5px] text-muted">
+              <th className="py-1 font-medium">Tier</th>
+              <th className="py-1 font-medium">Ack (crit / high / med / low)</th>
+              <th className="py-1 font-medium">Resolve</th>
+              <th className="py-1 font-medium">POD</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {Object.entries(CLIENT_PROFILES).map(([n, p]) =>
+              edit ? (
+                <TierRow key={n} tier={n} />
+              ) : (
+                <tr key={n} className="tnum border-t border-line2">
+                  <td className="py-1 capitalize">
+                    {n}{' '}
+                    <span className="text-faint">
+                      (
+                      {CLIENTS.filter((c) => c.sla === n)
+                        .map((c) => c.short)
+                        .join(', ')}
+                      )
+                    </span>
+                  </td>
+                  <td className="py-1">{SEV.map((s) => p.ackH[s]).join(' / ')}h</td>
+                  <td className="py-1">{SEV.map((s) => p.resolveH[s]).join(' / ')}h</td>
+                  <td className="py-1">{p.podH}h</td>
+                  <td className="py-1 text-[11.5px] text-muted">{changed(last('tier', n), k.nameOf)}</td>
+                </tr>
+              ),
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -202,40 +206,42 @@ function LaneSla({ edit }: { edit: boolean }) {
       <h2 className="mt-5 text-[13px] font-semibold">Lane overrides</h2>
       <p className="mt-0.5 text-[12px] text-muted">A lane with its own values uses them for delays, overdue milestones and customs time; every other lane uses its mode’s values above.</p>
       {rows.length ? (
-        <table className="mt-2 w-full text-[12.5px]" aria-label="Lane SLA overrides table">
-          <thead>
-            <tr className="text-left text-[11.5px] text-muted">
-              <th className="py-1 font-medium">Lane</th>
-              <th className="py-1 font-medium">ETA drift</th>
-              <th className="py-1 font-medium">Milestone grace</th>
-              <th className="py-1 font-medium">Customs</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(([key, o]) => {
-              const [m, f, t] = key.split('|');
-              return (
-                <tr key={key} className="tnum border-t border-line2">
-                  <td className="py-1">
-                    <span className="capitalize">{m}</span> {place(f)} → {place(t)}
-                  </td>
-                  <td className="py-1">{hours(o.etaDriftH)}</td>
-                  <td className="py-1">{hours(o.milestoneGraceH)}</td>
-                  <td className="py-1">{hours(o.customsH)}</td>
-                  <td className="py-1 text-[11.5px] text-muted">
-                    {changed(last(key), k.nameOf)}
-                    {edit && (
-                      <button className="ml-2 hover:text-ink" onClick={() => k.setSla('lane', key, null)}>
-                        Remove
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="scroll-x mt-2">
+          <table className="w-full text-[12.5px]" aria-label="Lane SLA overrides table">
+            <thead>
+              <tr className="text-left text-[11.5px] text-muted">
+                <th className="py-1 font-medium">Lane</th>
+                <th className="py-1 font-medium">ETA drift</th>
+                <th className="py-1 font-medium">Milestone grace</th>
+                <th className="py-1 font-medium">Customs</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(([key, o]) => {
+                const [m, f, t] = key.split('|');
+                return (
+                  <tr key={key} className="tnum border-t border-line2">
+                    <td className="py-1">
+                      <span className="capitalize">{m}</span> {place(f)} → {place(t)}
+                    </td>
+                    <td className="py-1">{hours(o.etaDriftH)}</td>
+                    <td className="py-1">{hours(o.milestoneGraceH)}</td>
+                    <td className="py-1">{hours(o.customsH)}</td>
+                    <td className="py-1 text-[11.5px] text-muted">
+                      {changed(last(key), k.nameOf)}
+                      {edit && (
+                        <button className="ml-2 hover:text-ink" onClick={() => k.setSla('lane', key, null)}>
+                          Remove
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       ) : (
         <p className="mt-1 text-[12px] text-muted">No lane has its own values yet.</p>
       )}
