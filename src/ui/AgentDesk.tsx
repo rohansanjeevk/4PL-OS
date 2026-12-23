@@ -19,6 +19,8 @@ import { Btn, Chevron, cx, Intro, PageHead, SectionHead, Stat } from './bits';
 import { dur, rel } from './format';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
+/** cards in view before "Show all": the team stays within reach below them */
+const SHOW = 5;
 const share = (s: Share | undefined, none: string) => (s?.n ? rateText(s.k, s.n) : none);
 const WHERE: Record<ExistingId, { app: Route; tab?: string; label: string }> = {
   'carrier.booking': { app: 'orders', tab: 'booking', label: 'Open the Carrier desk' },
@@ -70,6 +72,7 @@ export function AgentDesk() {
   const saved = f.some((x) => x.savedMin != null) ? sum((x) => x.savedMin ?? 0) : null;
   const allStopped = b.stops.has('all');
   const act = useDo();
+  const [all, setAll] = useState(false);
   const [found, setFound] = useState<string | null>(null);
   const last = lastRun(k.workspace);
   const catchUp = last?.gap && now - last.gap.at < 864e5 ? last.gap : null;
@@ -78,7 +81,7 @@ export function AgentDesk() {
     act.run(async () => {
       stampRun(k.workspace);
       const r = await k.runAgents(built);
-      setFound(`${r.proposed ? `${r.proposed} new` : 'Nothing new'}${r.alone ? `, ${r.alone} done alone` : ''}. ${r.waiting ? `${r.waiting} waiting for a person.` : 'Nothing waits for a person.'}`);
+      setFound(`${r.proposed ? `${r.proposed} new` : 'Nothing new'}${r.alone ? `, ${r.alone} done alone` : ''}.`);
     });
   const title = allStopped ? 'Every agent is stopped' : waiting.length ? `${waiting.length} ${waiting.length === 1 ? 'proposal waits' : 'proposals wait'} for you` : 'Nothing waits for you';
   return (
@@ -100,7 +103,7 @@ export function AgentDesk() {
         )}
         <StopButton scope="all" />
       </PageHead>
-      {(act.err || found) && <div className="px-5 pt-2 text-body" role="status">{act.err || found}</div>}
+      {(act.err || found) && <div className="border-b border-line bg-panel px-5 py-2 text-body" role="status">{act.err || found}</div>}
       <div className="stat-row grid grid-cols-2 border-b border-line bg-panel lg:grid-cols-4">
         <Stat label="Waiting for a person" value={waiting.length} />
         <Stat label="Done alone, last 24 hours" value={aloneN} sub={aloneN ? undefined : 'Every action had a person'} />
@@ -113,11 +116,15 @@ export function AgentDesk() {
         <SectionHead title="Waiting for a person" note={waiting.length > 0 ? 'Most money first' : undefined} />
         {!waiting.length && <p className="px-5 text-body text-muted">Nothing. Agents in shadow mode record their answers without showing them.</p>}
         <ul className="space-y-2 px-5">
-          {waiting.slice(0, 20).map((p) => (
+          {waiting.slice(0, all ? 100 : SHOW).map((p) => (
             <Card key={p.id} p={p} />
           ))}
         </ul>
-        {waiting.length > 20 && <p className="px-5 pt-2 text-small text-muted">{waiting.length - 20} more. The next ones appear as you decide.</p>}
+        {waiting.length > SHOW && (
+          <div className="px-5 pt-2">
+            <Btn onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${waiting.length}`}</Btn>
+          </div>
+        )}
       </section>
 
       <section aria-label="The team">
@@ -180,6 +187,8 @@ function StopButton({ scope }: { scope: StopScope }) {
 
 function Card({ p }: { p: BookedProposal }) {
   const k = useKernel();
+  const ui = useUi();
+  const sid = p.target.shipmentId ?? (p.target.kind === 'shipment' ? p.target.id : undefined);
   const act = useDo();
   const [other, setOther] = useState<'changed' | 'refused' | null>(null);
   const [why, setWhy] = useState('');
@@ -192,7 +201,21 @@ function Card({ p }: { p: BookedProposal }) {
       <div className="flex items-start gap-2.5">
         <AgentMark a={d.agent} />
         <div className="min-w-0 flex-1">
-          <div className="text-body font-semibold">{p.title}</div>
+          <div className="text-body font-semibold">
+            {p.title}
+            {!p.title.includes(p.target.ref) && (
+              <>
+                {': '}
+                {sid && k.shipments.has(sid) ? (
+                  <button type="button" className="text-ai hover:underline" onClick={() => ui.select(sid)}>
+                    {p.target.ref}
+                  </button>
+                ) : (
+                  p.target.ref
+                )}
+              </>
+            )}
+          </div>
           <div className="text-small text-muted">
             {AGENT[d.agent].name} · {d.name} · {rel(p.at, k.now)}
             {p.simulated && ' · simulated'}
@@ -206,12 +229,12 @@ function Card({ p }: { p: BookedProposal }) {
           </ul>
           <div className="mt-1.5 text-small">
             {p.moneyInr == null ? 'Cost not known' : p.moneyInr > 0 ? `Spends ${inr(p.moneyInr)}` : 'Spends nothing'} · {p.contacts === 'none' ? 'contacts nobody' : `for ${p.contacts === 'authority' ? 'an authority' : `a ${p.contacts}`}`}
-            {a && !a.effects.length && ' · approving records your decision; nothing else changes'}
+            {a && !a.effects.length && ' · agreeing records your decision; nothing else changes'}
           </div>
           {!other ? (
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <Btn kind="line" busy={act.busy} disabled={act.busy || !!blocked} title={blocked ?? undefined} onClick={() => act.run(() => k.decideAgent(p.id, 'approved'))}>
-                Approve
+                {a && !a.effects.length ? 'Agree' : 'Approve'}
               </Btn>
               <Btn disabled={act.busy || k.role === 'viewer'} onClick={() => setOther('changed')}>
                 I did something else
@@ -376,7 +399,7 @@ function DutyDetail({ id, f, mode }: { id: DutyId; f: DutyFigures; mode: AgentMo
         </dl>
         {Object.values(d.actions).some((a) => a.saves) && (
           <p className="mt-1 text-small text-muted">
-            Assumed: {Object.values(d.actions).filter((a) => a.saves).map((a) => `${a.label.toLowerCase()}, ${a.saves!.min} min (${a.saves!.assumes})`).join('; ')}.
+            Assumed: {Object.values(d.actions).filter((a) => a.saves).map((a) => `${a.label}: ${a.saves!.assumes}`).join('; ')}.
           </p>
         )}
         {standings.length > 0 && (
