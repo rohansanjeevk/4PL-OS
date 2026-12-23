@@ -6,13 +6,14 @@ import { AGENT, type AgentId } from '@/kernel/ops';
 import { projectBars } from '@/kernel/autonomy';
 import { OTHER_DEFINITIONS, rateText } from '@/kernel/metrics';
 import { AGENT_MODES, isDesk, MODE_LABEL, type AgentLimits, type AgentMode, type DutyId, type ExistingId, type StopScope } from '@/kernel/agents/contract';
-import { DUTIES, DUTY_IDS, EXISTING, EXISTING_IDS, isDuty } from '@/kernel/agents/registry';
+import { DUTIES, DUTY_IDS, EXISTING, EXISTING_IDS, isDuty, notTried } from '@/kernel/agents/registry';
 import { agentStandings, isStopped, limitsOf, modeOf, waitingFor, type BookedProposal, type SettingChange } from '@/kernel/agents/book';
 import { needsAdmin } from '@/kernel/agents/gate';
 import { dutyFigures, existingStatus, FIGURE_DAYS, type DutyFigures, type Share } from '@/kernel/agents/figures';
 import { useUi, type Route } from './Shell';
 import { openTab } from './paths';
 import { AgentMark } from './AgentMark';
+import { Rehearsed } from './Rehearsed';
 import { lastRun, stampRun } from './AgentRuns';
 import { Def } from './Explore';
 import { Btn, Chevron, cx, Intro, PageHead, SectionHead, Stat } from './bits';
@@ -29,6 +30,7 @@ const WHERE: Record<ExistingId, { app: Route; tab?: string; label: string }> = {
   'lead.news': { app: 'radar', label: 'Open Radar' },
   'lead.room': { app: 'ops', tab: 'room', label: 'Open the ops room' },
   'planning.replan': { app: 'orders', tab: 'replan', label: 'Open Re-planning' },
+  'twin.rehearse': { app: 'orders', tab: 'booking', label: 'Open the Carrier desk' },
 };
 const MODE_WHAT: Record<AgentMode, string> = {
   off: 'It does not run.',
@@ -231,6 +233,7 @@ function Card({ p }: { p: BookedProposal }) {
             {p.moneyInr == null ? 'Cost not known' : p.moneyInr > 0 ? `Spends ${inr(p.moneyInr)}` : 'Spends nothing'} · {p.contacts === 'none' ? 'contacts nobody' : `for ${p.contacts === 'authority' ? 'an authority' : `a ${p.contacts}`}`}
             {a && !a.effects.length && ' · agreeing records your decision; nothing else changes'}
           </div>
+          <Rehearsed r={p.rehearsal} none={notTried(p.duty, p.action)} className="mt-1" />
           {!other ? (
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <Btn kind="line" busy={act.busy} disabled={act.busy || !!blocked} title={blocked ?? undefined} onClick={() => act.run(() => k.decideAgent(p.id, 'approved'))}>
@@ -300,9 +303,9 @@ function Existing({ id, s }: { id: ExistingId; s: ReturnType<typeof existingStat
   const stopped = isStopped(k.agentBook, id);
   const w = WHERE[id];
   return (
-    <Row open={open} onOpen={() => setOpen(!open)} name={x.name} chip={stopped ? 'Stopped' : s.aloneToday || /alone/.test(s.how) ? 'Acts alone' : 'Proposes'} tone={stopped ? 'bg-redbg text-red' : undefined} facts={`${s.waiting} waiting · ${s.aloneToday} alone today`}>
+    <Row open={open} onOpen={() => setOpen(!open)} name={x.name} chip={stopped ? 'Stopped' : s.aloneToday || /alone/.test(s.how) ? 'Acts alone' : s.facts ? 'Advises' : 'Proposes'} tone={stopped ? 'bg-redbg text-red' : undefined} facts={s.facts ?? `${s.waiting} waiting · ${s.aloneToday} alone today`}>
       <p>{x.purpose}</p>
-      <p className="mt-1 text-small text-muted">{s.how}. Its limits and its record are on its own screen.</p>
+      <p className="mt-1 text-small text-muted">{s.how}. {s.facts ? 'Each result is on its proposal.' : 'Its limits and its record are on its own screen.'}</p>
       {s.turnedOut && <p className="mt-1 text-small">Moves that delivered on time: {share(s.turnedOut, 'none reviewed yet')}</p>}
       <MayList may={x.may} mayNot={x.mayNot} />
       <div className="mt-3 flex flex-wrap items-start gap-2">

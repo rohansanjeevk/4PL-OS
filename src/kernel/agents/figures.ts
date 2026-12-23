@@ -63,6 +63,8 @@ export interface ExistingStatus {
   waiting: number;
   aloneToday: number;
   turnedOut?: Share;
+  /** for a job that proposes nothing: what to say in place of what waits */
+  facts?: string;
 }
 export function existingStatus(id: ExistingId, x: { events: KernelEvent[]; plans: PlanState[]; reviews: Iterable<RecordedReview> }, now: number): ExistingStatus {
   const today = (t: number) => t > now - DAY;
@@ -90,6 +92,10 @@ export function existingStatus(id: ExistingId, x: { events: KernelEvent[]; plans
       return { how: 'Proposes; a person approves', waiting: projectReplan(x.events).proposals.filter((p) => p.status === 'open').length, aloneToday: 0 };
     case 'lead.firstlook':
       return { how: 'Writes a note; a person decides', waiting: [...projectTriage(x.events).values()].filter((t) => !t.decision).length, aloneToday: 0 };
+    case 'twin.rehearse': {
+      const tried = x.events.flatMap((e) => (e.type === 'AGENT_BOOKING_PROPOSED' ? [e.proposal.rehearsal] : e.type === 'AGENT_PROPOSED' && !e.shadow ? e.proposals.map((p) => p.rehearsal) : [])).filter((r) => r && r.verdict !== 'cannot');
+      return { how: `${tried.length} plan${tried.length === 1 ? '' : 's'} tried, ${tried.filter((r) => r!.verdict === 'better').length} better than doing nothing beyond the noise. Simulated`, waiting: 0, aloneToday: 0, facts: `${tried.length} tried` };
+    }
     case 'lead.news':
       return { how: 'Advises; a person reviews the news', waiting: 0, aloneToday: 0 };
   }

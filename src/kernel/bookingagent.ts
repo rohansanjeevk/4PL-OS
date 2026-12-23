@@ -33,6 +33,7 @@ import { legOnTime } from './sla';
 import { wilson } from './metrics';
 import { judge, projectBars } from './autonomy';
 import { evtId, H, hash } from './ids';
+import { rehearsalWaits, type Rehearsal, type Trial } from './agents/rehearse';
 import { PARTY } from './ref';
 
 // ---------- the limits ----------
@@ -103,6 +104,8 @@ export interface BookingProposal {
   plannedDelivery: number;
   requiredAt: number;
   arrival?: BookingArrival;
+  /** the booking tried in the twin beside leaving the load without a carrier (#1188) */
+  rehearsal?: Rehearsal;
   /** why it waited for a person when it was made; empty when it was within the limit */
   waits: string[];
   limits: BookingLimits;
@@ -225,6 +228,8 @@ export interface BookingCtx {
   role: Role;
   me: string;
   now: number;
+  /** what the twin showed for a booking (#1188): only what this kernel ran itself, never what a proposal says */
+  rehearsed?: (d: Draft) => Rehearsal | undefined;
 }
 const volCache = new WeakMap<Map<string, ShipmentState>, Volumes>();
 const volumesOf = (ships: Map<string, ShipmentState>) => {
@@ -273,7 +278,7 @@ export function contractPrice(load: LoadState, legSeq: number, partyId: string, 
 const offerOn = (offers: Iterable<SpotOfferState>, loadId: string, legSeq: number) => [...offers].find((o) => o.status === 'open' && o.loadId === loadId && o.legSeq === legSeq);
 
 /** What the agent proposes for a load now, from the log alone. Null when the load needs nothing from it. */
-export function draftBooking(load: LoadState | undefined, ctx: BookingCtx): Omit<BookingProposal, 'id' | 'waits' | 'limits' | 'arrival'> | null {
+export function draftBooking(load: LoadState | undefined, ctx: BookingCtx): Omit<BookingProposal, 'id' | 'waits' | 'limits' | 'arrival' | 'rehearsal'> | null {
   if (!load || !needsCarrier(load)) return null;
   const { offers } = projectSpot(ctx.events);
   const { allocations } = projectAllocations(ctx.events);
@@ -322,8 +327,22 @@ export function bookingArrival(load: LoadState, d: Draft, model: StepModel, inci
   return { p10: f.range80[0], p50: f.by[0.5], p90: f.range80[1] };
 }
 
+export const trialKey = (d: Draft) => hash(JSON.stringify([d.loadId, d.requiredAt, d.legs.map((l) => [l.legSeq, l.options.slice(0, 2).map((o) => o.partyId)])]));
+/** The booking as the twin tries it (#1188). With no carrier the load does not move; the next carrier on the shortlist is
+ *  set beside it, since standing still is an easy thing to beat. */
+export function bookingTrial(load: LoadState, d: Draft, now: number): Trial | null {
+  if (!d.legs.length || d.legs.some((l) => !l.options.length)) return null;
+  const pick = (i: number) => trialShipment(load, Object.fromEntries(d.legs.map((l) => [l.legSeq, (l.options[i] ?? l.options[0]).partyId])), now);
+  const s = pick(0);
+  const next = d.legs.some((l) => l.options[1]) ? pick(1) : null;
+  if (!s) return null;
+  const who = d.legs.length === 1 && d.legs[0].options[1] ? name(d.legs[0].options[1].partyId) : 'the next on each shortlist';
+  return { key: trialKey(d), ships: [s], instead: 'stays', due: { [s.id]: d.requiredAt }, nothing: 'With no carrier the load does not move.', ...(next ? { other: { label: who, ships: [next] } } : {}) };
+}
+
 // ---------- the gate ----------
 type OnRecord = Pick<BookingCtx, 'events' | 'loads' | 'shipments' | 'now'>;
+type Tried = OnRecord & Pick<BookingCtx, 'rehearsed'>;
 /** Whether booking alone has been earned (#1209), by the rule and the bars the ops room's moves are held to. People's
  *  side: its first choice approved unchanged counts for it; another carrier picked, a refusal or a cancellation against.
  *  The outcome side: a booking counts once its legs are finished, and is good when every one was on time. */
@@ -403,9 +422,9 @@ const writer = (ctx: BookingCtx) => {
 };
 const at = (ctx: BookingCtx, aggregateId: string, actor: string, plus: number) => ({ aggregateId, shipmentId: '_booking', occurredAt: ctx.now + plus, recordedAt: ctx.now + plus, source: 'manual' as const, actor });
 
-const proposalOf = (d: Draft, book: BookingBook, ctx: OnRecord, arrival?: BookingArrival): BookingProposal => {
+const proposalOf = (d: Draft, book: BookingBook, ctx: Tried, arrival?: BookingArrival): BookingProposal => {
   const n = [...book.proposals.values()].filter((p) => p.loadId === d.loadId).length;
-  return { id: `ABK_${hash(`${d.loadId}:${n}`).slice(0, 9)}`, ...d, ...(arrival ? { arrival } : {}), waits: proposalWaits(d, book, ctx), limits: bare(book.limits) };
+  return { id: `ABK_${hash(`${d.loadId}:${n}`).slice(0, 9)}`, ...d, ...(arrival ? { arrival } : {}), ...(ctx.rehearsed?.(d) ? { rehearsal: ctx.rehearsed(d) } : {}), waits: proposalWaits(d, book, ctx), limits: bare(book.limits) };
 };
 /** The event that records a new proposal, with what it waits for and the limits in force. */
 export function proposeBooking(d: Draft, ctx: BookingCtx, arrival?: BookingArrival): Ev<'AGENT_BOOKING_PROPOSED'> {
@@ -449,8 +468,9 @@ export function proposeBookings(events: KernelEvent[], now: number, limits: Book
 }
 const bare = (l: BookingLimits): BookingLimits => ({ perBookingInr: l.perBookingInr, perDayInr: l.perDayInr });
 /** Every reason the booking waits, an open spot offer included. */
-export function proposalWaits(d: Draft, book: BookingBook, ctx: OnRecord): string[] {
+export function proposalWaits(d: Draft, book: BookingBook, ctx: Tried): string[] {
   const w = aloneErrors(d, book, ctx);
+  w.push(...rehearsalWaits(ctx.rehearsed?.(d), ctx.now));
   for (const seq of noOffer(d, ctx.events)) if (d.legs.find((g) => g.legSeq === seq)?.options[0]?.price.kind !== 'spot') w.push(`Leg ${seq} has a spot offer open.`);
   return w;
 }
