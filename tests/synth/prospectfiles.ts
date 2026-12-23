@@ -32,6 +32,8 @@ export interface ProspectFiles {
   rowOf: Map<string, number>;
   /** synth invoice id -> its rows */
   rowsOf: Map<string, number[]>;
+  /** the synthetic shipment represented by each source invoice row */
+  shipmentOfRow: Map<number, string>;
   planted: Synth['truth']['planted'];
   cleanInvoices: string[];
 }
@@ -72,6 +74,7 @@ export function prospectFiles(s: Synth): ProspectFiles {
   const invoices: string[][] = [INVOICE_HEADER];
   const rowOf = new Map<string, number>();
   const rowsOf = new Map<string, number[]>();
+  const shipmentOfRow = new Map<number, string>();
   const used = new Map<string, { origin: string; destination: string; mode: string }>();
   for (const inv of s.invoices) {
     for (const ln of inv.lines) {
@@ -95,6 +98,7 @@ export function prospectFiles(s: Synth): ProspectFiles {
       const svc = leg ? (leg.milestones[0].act ?? leg.milestones[0].plannedAt) : undefined;
       invoices.push([inv.number, carrier(inv.partyId), ddmmyyyy(inv.date), ln.ref, origin, destination, mode, eq, qty, weight, ln.description, String(ln.amount), inv.ccy, svc != null ? ddmmyyyy(svc) : '']);
       rowOf.set(`${inv.id}|${ln.n}`, invoices.length);
+      if (hit) shipmentOfRow.set(invoices.length, hit.sh.id);
       rowsOf.set(inv.id, [...(rowsOf.get(inv.id) ?? []), invoices.length]);
     }
   }
@@ -124,7 +128,7 @@ export function prospectFiles(s: Synth): ProspectFiles {
       shipments.push([refText, carrier(l.partyId), name(l.from), name(l.to), l.mode, l.details.equipment != null ? String(l.details.equipment) : '', '1', String(sh.plan.weightKg), d(l.milestones[0].act), d(m('DISCHARGED') ?? m('ARRIVED')), d(gateOut), d(lastAct), isLast ? (sh.podUploaded ? 'yes' : 'no') : 'yes']);
     });
   }
-  return { invoices, rates, shipments, rowOf, rowsOf, planted: s.truth.planted, cleanInvoices: s.truth.cleanInvoices };
+  return { invoices, rates, shipments, rowOf, rowsOf, shipmentOfRow, planted: s.truth.planted, cleanInvoices: s.truth.cleanInvoices };
 }
 
 /** What the prospect audit should catch from the files alone, and what only with the shipment export. */
@@ -156,7 +160,7 @@ export function scoreProspect(f: ProspectFiles, withExport: boolean, now: number
   const findingRows = new Map<number, string[]>();
   for (const x of report.findings) findingRows.set(x.row, [...(findingRows.get(x.row) ?? []), x.kind]);
   const queryRows = new Map<number, string[]>();
-  for (const q of report.queries) queryRows.set(q.row, [...(queryRows.get(q.row) ?? []), q.kind]);
+  for (const q of report.queries) if (q.row != null) queryRows.set(q.row, [...(queryRows.get(q.row) ?? []), q.kind]);
   const byKind: ProspectScore['byKind'] = {};
   let caught = 0,
     missed = 0,
@@ -169,7 +173,7 @@ export function scoreProspect(f: ProspectFiles, withExport: boolean, now: number
     let hit = false;
     if (p.kind === 'duplicate_invoice') hit = rows.length > 0 && rows.every((r) => findingRows.get(r)?.includes('duplicate'));
     else if (p.kind === 'gst_wrong_amount' || p.kind === 'gst_on_reverse_charge') hit = rows.some((r) => findingRows.get(r)?.includes('gst'));
-    else if (p.kind === 'billed_before_delivery' || p.kind === 'billed_without_pod') hit = queryRows.get(rows[0])?.includes('hold') ?? false;
+    else if (p.kind === 'billed_before_delivery' || p.kind === 'billed_without_pod') hit = rows.some((r) => (!p.shipmentId || f.shipmentOfRow.get(r) === p.shipmentId) && queryRows.get(r)?.includes('hold'));
     else {
       const r = f.rowOf.get(`${p.invoiceId}|${p.line}`);
       hit = r != null && (findingRows.get(r)?.length ?? 0) > 0;
@@ -196,7 +200,7 @@ export function scoreProspect(f: ProspectFiles, withExport: boolean, now: number
   for (const id of clean) {
     const rows = f.rowsOf.get(id)!;
     const hits = report.findings.filter((x) => rows.includes(x.row));
-    const holds = withExport ? report.queries.filter((q) => q.kind === 'hold' && rows.includes(q.row)) : [];
+    const holds = withExport ? report.queries.filter((q) => q.kind === 'hold' && q.row != null && rows.includes(q.row)) : [];
     if (hits.length || holds.length) {
       fa++;
       if (falseEx.length < 5) falseEx.push(hits.length ? `row ${hits[0].row} ${hits[0].kind}: ${hits[0].evidence.slice(0, 160)}` : `row ${holds[0].row} hold: ${holds[0].why}`);
