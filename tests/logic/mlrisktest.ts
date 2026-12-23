@@ -100,5 +100,8 @@ ok('ranked by the delay showing, the longest share of what is allowed comes firs
 ok('a shipment with no delay is low', bySimple.every((o) => o.simple > 0 || o.band === 'low') && bySimple.some((o) => o.band !== 'low'));
 const delayed = bySimple.find((o) => o.simple > 0)!;
 ok('its delay is the first thing that stands out', /^running .+ behind plan, with .+ allowed$/.test(standsOut(pt, pf, { ...pc, used: 'simple' }, delayed)[0]), standsOut(pt, pf, { ...pc, used: 'simple' }, delayed).join());
+const byModel = rankOpen(pt, pf, pc, 'model');
+ok('either ranking can be asked for, whichever is recommended', JSON.stringify(rankOpen(pt, pf, pc, 'simple')) === JSON.stringify(bySimple) && byModel.every((o, i, l) => !i || l[i - 1].score >= o.score) && byModel.length === bySimple.length && byModel[0].score === Math.max(...pf.open));
+ok('the model’s list gives the model’s reasons', byModel.every((o) => JSON.stringify(standsOut(pt, pf, { ...pc, used: 'simple' }, o, 'model')) === JSON.stringify(reasons(pt, pf, o.x))));
 ok('the measure counts late shipments', RISK_FOUND.calc(riskRows([{ s: ships[0], late: true }, { s: ships[1], late: false }])).value === 0.5);
 done();

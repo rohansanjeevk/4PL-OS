@@ -13,8 +13,8 @@
 //   past records   late share of the lane, carrier, client and mode, over shipments whose outcome was known by then,
 //                  pulled towards the overall share when there are few (PRIOR_N)
 //   to score       open shipments due within LEAD days and not late yet, as they stand now
-//   used           the delay already showing ranks them, and the model only when change() calls it better on the shipments
-//                  held back (#1269). The risk levels, the reasons and the watch all follow the way used
+//   used           the way the bench recommends: the delay already showing, and the model only when change() calls it
+//                  better on the shipments held back (#1269). The screen shows both; the headline and the watch follow it
 import type { KernelEvent, ShipmentState } from './types';
 import { onTime, primaryMode } from './analytics';
 import { shipSla } from './sla';
@@ -259,7 +259,7 @@ export interface RiskCheck {
   model: { late: number; n: number; cell: Cell };
   simple: { late: number; n: number; cell: Cell };
   change: Change;
-  /** the way that ranks the open shipments: the model only when it is clearly better */
+  /** the way recommended, and used by a watch: the model only when it is clearly better */
   used: RiskWay;
   /** each way's risk levels, by the same cut-offs the open shipments get */
   levels: Record<RiskWay, Level[]>;
@@ -307,12 +307,12 @@ export function judgeRisk(t: RiskTable, fit: RiskFit, ships: Map<string, Shipmen
 export const bandOf = (c: RiskCheck, way: RiskWay, score: number): Band => levelOf(c.levels[way], score);
 
 export type RankedOpen = OpenRow & { score: number; band: Band };
-/** The open shipments by the way used, riskiest first. The screen and the watch both read this. */
-export function rankOpen(t: RiskTable, fit: RiskFit, c: RiskCheck): RankedOpen[] {
+/** The open shipments by one way, riskiest first: the way recommended unless another is asked for. */
+export function rankOpen(t: RiskTable, fit: RiskFit, c: RiskCheck, way: RiskWay = c.used): RankedOpen[] {
   return t.open
     .map((o, i) => {
-      const score = c.used === 'model' ? fit.open[i] : o.simple;
-      return { ...o, score, band: bandOf(c, c.used, score) };
+      const score = way === 'model' ? fit.open[i] : o.simple;
+      return { ...o, score, band: bandOf(c, way, score) };
     })
     .sort((a, b) => b.score - a.score || (a.sid < b.sid ? -1 : 1));
 }
@@ -334,8 +334,8 @@ export function reasons(t: RiskTable, fit: RiskFit, x: number[], max = 2): strin
 }
 const span = (h: number) => (h >= 48 ? `${Math.round(h / 24)} days` : h >= 1 ? `${Math.round(h)} h` : 'under 1 h');
 /** What stands out about one open shipment. Ranked by the delay showing, that delay comes first, then what the model would add. */
-export function standsOut(t: RiskTable, fit: RiskFit, c: RiskCheck, o: OpenRow, max = 2): string[] {
-  if (c.used === 'model') return reasons(t, fit, o.x, max);
+export function standsOut(t: RiskTable, fit: RiskFit, c: RiskCheck, o: OpenRow, way: RiskWay = c.used, max = 2): string[] {
+  if (way === 'model') return reasons(t, fit, o.x, max);
   const delayH = o.x[0];
   const own = o.simple > 0 ? [`running ${span(delayH)} behind plan, with ${span(delayH / o.simple)} allowed`] : [];
   const rest = reasons(t, fit, o.x, max + 1).filter((r) => r !== RISK_INPUTS[0].more);
