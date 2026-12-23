@@ -15,7 +15,7 @@ export const INTAKE_DESK_LESSON: Lesson = {
     question(
       'clear',
       'Add the practice messages. When may a message be posted without a person looking first?',
-      'In the Inbox, press “Add practice messages” (sandbox only). Open “How the desk decides”: every field must be sure, and must agree with what is on record.',
+      'In the Inbox, press “Add practice messages” (sandbox only). Open “How it works” under the Intake desk: every field must be sure, and must agree with what is on record.',
       'When every field is sure and agrees with the record',
       ['When the sender asks for it', 'When it arrives in office hours', 'Always, if it is from a carrier'],
       { show: AT },

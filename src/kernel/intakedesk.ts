@@ -306,7 +306,7 @@ export function judge(item: StagingItem, ships: Map<string, ShipmentState>, idx:
         : verdict === 'question'
           ? `Missing: ${lacks.join('; ')}.`
           : doubts.length
-            ? `${doubts.length} thing${doubts.length === 1 ? '' : 's'} in doubt: ${uniq(doubts.map((d) => lower(d.field))).slice(0, 4).join(', ')}.`
+            ? `${doubts[0].field}: ${doubts[0].why}${doubts.length > 1 ? `; and ${doubts.length - 1} more in doubt` : ''}.`
             : invoice
               ? 'An invoice: freight audit checks it against the contract.'
               : 'No event to post was found in it.';
@@ -324,7 +324,9 @@ function ask(item: StagingItem, lacks: string[], ship: ShipmentState | undefined
   const leg = ship && (sender?.kind === 'carrier' ? ship.legs.find((l) => l.partyId === sender.partyId) : reading?.kind === 'POD' && !sender ? [...ship.legs].reverse().find((l) => issues.includes(l.mode)) : ship.legs.find((l) => issues.includes(l.mode)));
   const party = leg && PARTY[leg.partyId];
   const to: Sender = party ? { kind: 'carrier', partyId: party.id } : (sender ?? { kind: 'unknown' });
-  const refs = ship ? [ship.plan.ref, ...(['MBL', 'MAWB', 'LR'] as const).filter((k) => ship.plan.refs[k]).map((k) => `${k} ${ship.plan.refs[k]}`)].filter(Boolean).join(', ') : '';
+  // the leg's own numbers: a journey can have two trucks, each with its own LR
+  const own: [string, unknown][] = !ship ? [] : leg?.mode === 'road' ? [['LR', leg.details.lr ?? ship.plan.refs.LR]] : leg?.mode === 'air' ? [['AWB', ship.plan.refs.MAWB]] : leg?.mode === 'ocean' ? [['B/L', ship.plan.refs.MBL], ['container', leg.details.container]] : [];
+  const refs = ship ? [ship.plan.ref, ...own.filter(([, v]) => v).map(([k, v]) => `${k} ${v}`)].filter(Boolean).join(', ') : '';
   const subject = `Missing detail${refs ? `: ${refs}` : ' in your message'}`;
   const greet = to.kind === 'carrier' ? `Dear ${PARTY[to.partyId]?.name ?? 'carrier'} team` : 'Hello';
   const body = `${greet},\n\nThank you for the ${what} we received on ${iso(item.createdAt)}. To record it we still need:\n\n${lacks.map((x) => `- ${x}`).join('\n')}\n${refs ? `\nReferences: ${refs}\n` : ''}\nThank you.`;
@@ -371,7 +373,7 @@ export function practiceMail(list: ShipmentState[], now: number): NewItem[] {
   const [a, b, c] = [free[0], free[1] ?? free[0], free[2] ?? free[0]];
   if (a) out.push(mail(a, 'Arrival update', [ref(a), `Arrived at ${place(a).name} on ${local(a.at, place(a).tz)}.`]));
   if (b) {
-    const wrong = Object.values(LOC).find((l) => l.kind === place(b).kind && l.id !== place(b).id && l.name.length > 3) ?? LOC.BOM;
+    const wrong = Object.values(LOC).find((l) => l.kind === place(b).kind && l.name.length > 3 && !b.s.legs.some((x) => x.from === l.id || x.to === l.id)) ?? LOC.BOM;
     out.push(mail(b, 'Arrival at another place', [ref(b), `Arrived at ${wrong.name} on ${local(b.at, wrong.tz)}.`]));
   }
   const road = list.find((s) => s.actualDelivery == null && s.legs.some((l) => l.mode === 'road' && l.details.lr && LOC[l.to]));

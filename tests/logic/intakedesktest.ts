@@ -49,6 +49,8 @@ ok('a proof of delivery with no date or receiver gets a question', noDate.verdic
 ok('the question names what is missing', /date and time of delivery/.test(noDate.question!.body) && /person who received it/.test(noDate.question!.body), noDate.question!.body);
 ok('and goes to the haulier on record', noDate.question!.chase?.kind === 'detail' && PARTY[noDate.question!.chase.partyId]?.kind === 'road');
 
+ok('it quotes the LR of the truck the document is about', (() => { const lr = (mails[2].extracted!.references as { lr: string }).lr; return !!lr && noDate.question!.body.includes(lr); })(), noDate.question!.body);
+
 // ---------- a question to a carrier keeps the outreach rules ----------
 const chase = noDate.question!.chase!;
 const at = (e: object, i: number) => ({ ...e, recordedAt: now + i, actor: 'u1' }) as never;

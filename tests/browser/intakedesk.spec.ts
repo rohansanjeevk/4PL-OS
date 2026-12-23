@@ -24,6 +24,7 @@ test('the Intake desk judges what waits, and a person decides', async ({ app }, 
 
   await open('Arrival at another place (practice)');
   await expect(answer).toContainText('Needs a person');
+  await expect(answer).toContainText('the place is not where this step is planned');
   await expect(answer).toContainText(/It says .*; on record/);
   await page.screenshot({ path: info.outputPath('desk-doubt.png') });
 
