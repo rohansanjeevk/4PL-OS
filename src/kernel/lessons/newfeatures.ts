@@ -17,6 +17,49 @@ export const HANSE_INVOICE_ID = `CI${hash('taxpractice:PRX-DE').slice(0, 9).toUp
 
 const MONEY: Lesson[] = [
   {
+    id: 'money-finance-desk',
+    title: 'Follow a dispute to its credit note with the Finance desk',
+    why: 'A dispute is only worth something when the money comes back. The [[Finance desk]] checks every carrier invoice, says what it would do next and keeps each dispute in view until the credit note is matched. In your practice case a carrier has billed the freight on a delivered truck above its [[rate card]].',
+    minutes: 5,
+    situation: 'overbilled-invoice',
+    steps: [
+      openScreen('audit'),
+      {
+        id: 'dispute',
+        do: 'Dispute the line above the contract.',
+        hint: (f) => `On the Invoices tab open invoice ${f.invoiceNo}, press “Dispute 1 line” and then “Record dispute”. Nothing is emailed.`,
+        show: { route: 'audit', click: ['Invoices'], target: (f) => String(f.invoiceNo) },
+        check: (c) => did(c, 'INVOICE_DISPUTED', (e) => e.invoiceId === c.facts.invoiceId),
+        done: 'The dispute is on record, and the Finance desk now follows it.',
+      },
+      {
+        id: 'reply',
+        do: 'Add the carrier’s reply.',
+        hint: (f) => `Open the “Finance desk” tab and find ${f.invoiceNo} under “Followed until the money is back”. Press “Simulate a reply” (sandbox only), or “Add the carrier’s reply” and paste a sentence of your own.`,
+        show: { route: 'audit', click: ['Finance desk'], target: (f) => String(f.invoiceNo) },
+        check: (c) => did(c, 'INVOICE_REPLY_RECORDED', (e) => e.invoiceId === c.facts.invoiceId),
+        done: 'The reply is kept with the invoice. Rules read it: a full credit, a part, a refusal, or unclear.',
+      },
+      question(
+        'agreed',
+        'The carrier writes that it agrees to the credit. Is the invoice approved now?',
+        'An agreement is a promise. The stages under the invoice run on to “Credit note matched”.',
+        'No: a person approves the rest once the credit note is matched',
+        ['Yes, the full amount', 'Yes, less the credit', 'The invoice is cancelled'],
+        { show: { route: 'audit', click: ['Finance desk'] } },
+      ),
+      question(
+        'alone',
+        'What can the Finance desk ever approve without a person?',
+        'Press “How it works” at the top of the Finance desk.',
+        'An invoice whose every line matches, inside the limit an admin set, once its record has earned it',
+        ['Any invoice under dispute', 'Whatever the carrier asks for in its reply', 'Every invoice, from the first day'],
+        { show: { route: 'audit', click: ['Finance desk'] } },
+      ),
+    ],
+    wrap: 'Dispute with evidence, keep the carrier’s words with the invoice, and count the money only when the credit note is matched.',
+  },
+  {
     id: 'money-findings',
     title: 'Money owed back: recovery findings',
     why: 'The [[freight audit]] checks each invoice line, but some money owed back only shows across many trips: a late delivery the carrier guaranteed, fuel billed above the agreed index, a volume discount not given, an invoice paid twice. Rules look for these and list each one as a [[recovery finding]] with its evidence. A finding is not a claim yet: a person opens a case for it. Your practice case is a delivered truck with its carrier’s rate card.',

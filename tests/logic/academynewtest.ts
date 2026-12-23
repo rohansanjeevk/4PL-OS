@@ -117,6 +117,9 @@ function checks(lessonId: string, stepId: string, f: Record<string, string | num
   ok(`${lessonId}/${stepId}: passes on the real action`, stepPasses(s, ctxFor(f, good.map((g) => ev(g)))));
 }
 checks('money-findings', 'raise-case', facts('money-findings').facts, [{ type: 'RECOVERY_RAISED', case: { id: 'c', source: { kind: 'finding' } } }], [{ type: 'RECOVERY_RAISED', case: { id: 'c', source: { kind: 'audit' } } }]);
+const ffd = facts('money-finance-desk').facts;
+checks('money-finance-desk', 'dispute', ffd, [{ type: 'INVOICE_DISPUTED', invoiceId: ffd.invoiceId, lines: [1], amount: 1, note: 'x' }], [{ type: 'INVOICE_DISPUTED', invoiceId: 'other' }]);
+checks('money-finance-desk', 'reply', ffd, [{ type: 'INVOICE_REPLY_RECORDED', invoiceId: ffd.invoiceId, replyId: 'r', text: 'x' }], [{ type: 'INVOICE_REPLY_RECORDED', invoiceId: 'other', replyId: 'r', text: 'x' }]);
 checks('money-eu-carbon', 'raise-carbon', {}, [{ type: 'RECOVERY_RAISED', case: { id: 'c', type: 'eu-carbon' } }], [{ type: 'RECOVERY_RAISED', case: { id: 'c', type: 'overcharge' } }]);
 checks('money-tax-markets', 'approve', {}, [{ type: 'CLIENT_INVOICE_DECIDED', invoiceId: HANSE_INVOICE_ID, decision: 'approved' }], [{ type: 'CLIENT_INVOICE_DECIDED', invoiceId: 'CIOTHER', decision: 'approved' }, { type: 'CLIENT_INVOICE_DECIDED', invoiceId: HANSE_INVOICE_ID, decision: 'void' }]);
 const fc = facts('money-cbam').facts;
