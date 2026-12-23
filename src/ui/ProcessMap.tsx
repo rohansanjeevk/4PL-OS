@@ -27,6 +27,7 @@ import { decarbonCard, decarbonProgramme, exampleTarget, projectDecarbon, TEAM_S
 import { CLIENTS } from '@/kernel/ref';
 import { dataIndicesCard, sampleDataIndices } from '@/kernel/dataindices';
 import { projectWms, wmsCard } from '@/kernel/wms';
+import { dutyFinCard, projectDutyFin } from '@/kernel/dutyfin';
 
 const hrs = (h: number) => (Math.abs(h) >= 48 ? `${(h / 24).toFixed(1)} d` : `${h.toFixed(Math.abs(h) < 10 ? 1 : 0)} h`);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -156,6 +157,10 @@ function ProcessCards() {
       wms.customers.size
         ? `${wms.customers.size} practice customers · ${wms.pallets.size} pallets stored · ${wmsOpenPicks} pick list${wmsOpenPicks === 1 ? '' : 's'} open (simulated, sandbox only)`
         : 'Practice slice in the sandbox: load the practice warehouse under Network to receive, pick and dispatch for two made-up customers',
+      false,
+    ),
+    dutyFinCard(
+      k.workspace === 'sandbox' ? `${projectDutyFin(k.events).size} practice requests recorded (simulated; nothing sent, borrowed or paid)` : 'Simulated sandbox slice only; no regulated lender is connected',
       false,
     ),
     dataIndicesCard(

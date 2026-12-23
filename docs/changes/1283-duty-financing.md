@@ -1,0 +1,3 @@
+## Duty financing: sandbox slice with a simulated lender (#1283)
+
+Beside early payment on Payables & cash, a simulated import whose duty is assessed is shown a practice offer from a simulated lender: amount, term, fee and annual rate, all labelled simulated and illustrative. A person may request it; the request is recorded as an event and nothing is sent, borrowed or paid. The admin limit for acting alone starts at zero, so nothing is requested without a person, and margin never appears client-side. No real lender, key, server route or migration; a real regulated-lender route stays for the code session.
