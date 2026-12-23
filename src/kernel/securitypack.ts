@@ -87,6 +87,7 @@ import { MASTER_DATA_EVENT_FAMILY } from './masterdata';
 import { ML_WATCH_EVENT_FAMILY } from './mlwatch';
 import { FORECAST_EVENT_FAMILY } from './monthend';
 import { M_TARGET_EVENT_FAMILY } from './mtargets';
+import { NEGOTIATION_EVENT_FAMILY } from './negotiation';
 import { NOTE_EVENT_FAMILY } from './notes';
 import { ONBOARDING_EVENT_FAMILY } from './onboarding';
 import { WEATHER_FEED_EVENT_FAMILY } from './openmeteo';
@@ -243,6 +244,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...MARKETPLACE_EVENT_FAMILY,
   ...MASTER_DATA_EVENT_FAMILY,
   ...ML_WATCH_EVENT_FAMILY,
+  ...NEGOTIATION_EVENT_FAMILY,
   ...NEWS_EVENT_FAMILY,
   ...NOTE_EVENT_FAMILY,
   ...NOTICE_EVENT_FAMILY,

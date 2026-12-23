@@ -133,6 +133,11 @@ checks('rd-spot', 'bids', fs, [offered, { type: 'SPOT_BID', bid: { id: 'b', offe
 const bookProposed = { type: 'AGENT_BOOKING_PROPOSED', proposal: { id: 'abk1', loadId: facts('rd-carrier-desk').facts.loadId } };
 checks('rd-carrier-desk', 'look', facts('rd-carrier-desk').facts, [bookProposed], [{ type: 'AGENT_BOOKING_PROPOSED', proposal: { id: 'abk2', loadId: 'LOTHER' } }]);
 checks('rd-carrier-desk', 'decide', facts('rd-carrier-desk').facts, [bookProposed, { type: 'AGENT_BOOKING_DECIDED', proposalId: 'abk1', decision: 'refused' }], [bookProposed, { type: 'AGENT_BOOKING_DECIDED', proposalId: 'abk2', decision: 'refused' }]);
+const fn = facts('rd-counter-offers').facts;
+const negOpened = { type: 'AGENT_NEGOTIATION_OPENED', terms: { id: 'n1', loadId: fn.loadId } };
+checks('rd-counter-offers', 'limits', fn, [{ type: 'AGENT_NEGOTIATION_LIMITS_SET', floorPct: 10, ceilingPct: 10, rounds: 3 }], [{ type: 'AGENT_NEGOTIATION_LIMITS_SET', floorPct: 10, ceilingPct: 0, rounds: 3 }]);
+checks('rd-counter-offers', 'start', fn, [negOpened], [{ type: 'AGENT_NEGOTIATION_OPENED', terms: { id: 'n2', loadId: 'LOTHER' } }]);
+checks('rd-counter-offers', 'finish', fn, [negOpened, { type: 'AGENT_NEGOTIATION_REPLIED', negotiationId: 'n1', move: { kind: 'settled' } }], [negOpened, { type: 'AGENT_NEGOTIATION_REPLIED', negotiationId: 'n1', move: { kind: 'counter' } }]);
 const fe = facts('oa-exporter').facts;
 checks('oa-exporter', 'review', fe, [{ type: 'DOC_HS_REVIEWED', docId: fe.docId, replacementId: fe.replacementId, reason: 'corrected-document' }], [{ type: 'DOC_HS_REVIEWED', docId: 'Dother', replacementId: fe.replacementId }]);
 checks('an-pace', 'scan', {}, [{ type: 'WH_SCAN', site: 'BHW', step: 'pick', at: NOW }], [{ type: 'WH_SETUP_SET' }]);

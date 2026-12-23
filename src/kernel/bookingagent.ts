@@ -246,7 +246,7 @@ export function trialShipment(load: LoadState, parties: Record<number, string>, 
   return project([e], now).get(id) ?? null;
 }
 /** The contract's price for a carrier on a leg, worked out by the freight audit's own rule (`legContract`). */
-function contractPrice(load: LoadState, legSeq: number, partyId: string, ctx: BookingCtx): BookingPrice | null {
+export function contractPrice(load: LoadState, legSeq: number, partyId: string, ctx: BookingCtx): BookingPrice | null {
   const s = trialShipment(load, { [legSeq]: partyId }, ctx.now);
   const leg = s?.legs.find((l) => l.seq === legSeq);
   if (!s || !leg || leg.partyId !== partyId) return null;
@@ -373,6 +373,13 @@ export function nextBooking(load: LoadState | undefined, ctx: BookingCtx): { dra
 export const RUN_MAX = 25;
 export const dueLoads = (loads: Iterable<LoadState>) => [...loads].filter(needsCarrier).sort((a, b) => a.startAt - b.startAt).slice(0, RUN_MAX);
 
+/** The facts the Carrier desk works from, worked out from the log alone, for a caller outside the kernel's page. */
+export function bookingCtxOf(events: KernelEvent[], now: number): BookingCtx {
+  const shipments = project(events, now);
+  const ord = projectOrders(events, shipments, now);
+  const audit = projectAudit(events, shipments, ord.loads, undefined, true);
+  return { events, loads: ord.loads, shipments, cards: scorecards(shipments.values(), ord.tenders), rateCards: audit.cards, evidence: audit.evidence, blocked: blockedCarriers(projectOnboarding(events, now), now), workspace: 'sandbox', role: 'contributor', me: 'system', now };
+}
 /**
  * The proposal step on its own, for a caller that registers this work as an agent (#1181): a pure function of the
  * workspace's events, the time and the limits. It reads and writes nothing else, needs no AI and leaves out the predicted
@@ -380,12 +387,9 @@ export const dueLoads = (loads: Iterable<LoadState>) => [...loads].filter(needsC
  * passed here, a booking is made only by `bookingEvents` and `guardBooking`, which read the limits from the log.
  */
 export function proposeBookings(events: KernelEvent[], now: number, limits: BookingLimits): BookingProposal[] {
-  const shipments = project(events, now);
-  const ord = projectOrders(events, shipments, now);
-  const audit = projectAudit(events, shipments, ord.loads, undefined, true);
-  const ctx: BookingCtx = { events, loads: ord.loads, shipments, cards: scorecards(shipments.values(), ord.tenders), rateCards: audit.cards, evidence: audit.evidence, blocked: blockedCarriers(projectOnboarding(events, now), now), workspace: 'sandbox', role: 'contributor', me: 'system', now };
+  const ctx = bookingCtxOf(events, now);
   const book = { ...projectBookings(events), limits };
-  return dueLoads(ord.loads.values()).flatMap((l) => {
+  return dueLoads(ctx.loads.values()).flatMap((l) => {
     const next = nextBooking(l, ctx);
     return next && !next.known ? [proposalOf(next.draft, book, ctx)] : [];
   });

@@ -135,6 +135,7 @@ export type KernelEvent =
   | (Base & import('./billing').BillingEvent)
   | (Base & import('./boards').BoardEvent)
   | (Base & import('./bookingagent').BookingAgentEvent) // carrier bookings proposed, approved, made and cancelled by the Carrier desk, and its limits (#1173)
+  | (Base & import('./negotiation').NegotiationEvent) // the Carrier desk's counter-offers and their limits (#1185)
   | (Base & import('./brandreturns').BrandReturnEvent) // returns for e-commerce brands: routing, check-in, held webhook (#518)
   | (Base & import('./budget').BudgetEvent)
   | (Base & import('./capa').CapaEvent)
