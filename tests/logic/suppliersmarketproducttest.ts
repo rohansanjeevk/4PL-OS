@@ -367,7 +367,7 @@ ok(
 );
 ok(
   'the guessed package needs a kind, a size in range and a whole stacking height',
-  categoryErrors(category({ pack: { kind: 'sack', l: 1, w: 1, h: 1, maxStack: 2 } as Category['pack'] })).length === 1 &&
+  categoryErrors(category({ pack: { kind: 'sack', l: 1, w: 1, h: 1, maxStack: 2 } as unknown as Category['pack'] })).length === 1 &&
     categoryErrors(category({ pack: { kind: 'crate', l: 0.01, w: 1, h: 1, maxStack: 2 } })).length === 1 &&
     categoryErrors(category({ pack: { kind: 'crate', l: 1, w: 1, h: 16, maxStack: 2 } })).length === 1 &&
     categoryErrors(category({ pack: { kind: 'crate', l: 1, w: 1, h: 1, maxStack: 0 } })).length === 1 &&
