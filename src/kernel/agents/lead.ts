@@ -6,14 +6,17 @@
 import type { ExceptionState, KernelEvent } from '../types';
 import { effectId, factsKey, isDesk, type AgentFacts, type Comparison, type Doer, type Draft, type DutyModule, type Json, type Outcome, type Proposal } from './contract';
 import { judgementFirst } from '../leadqueue';
-import { callFor, leadCalls, linkText, type LeadAction, type LeadCall, type LeadContext } from '../leadexceptions';
+import { briefsOf, callFor, leadCalls, linkText, type Brief, type LeadAction, type LeadCall, type LeadContext } from '../leadexceptions';
 import { projectDocks } from '../docks';
 import { gatesFrom } from '../surcharges';
 import { projectFilings } from '../customsfiling';
-import { draftEvent, projectOutreach } from '../outreach';
+import { draftEvent, projectOutreach, type Chase } from '../outreach';
 import { projectWeather } from '../weather';
 import { newsByPlace, projectNews } from '../worldnews';
 import { casesFrom } from '../precedent';
+import { projectNotices } from '../client';
+import { CLIENT, LOC } from '../ref';
+import { bookOf } from './gate';
 
 const H = 3600_000;
 const SKIP = new Set(['RADAR', 'EVOLVED']);
@@ -31,6 +34,7 @@ export function leadContext(f: AgentFacts, now: number): LeadContext {
     warnings: f.once('lead.warnings', () => [...projectWeather(events).values()]),
     news: f.once('lead.news', () => newsByPlace(projectNews(events), now)),
     cases: f.once('lead.cases', () => casesFrom(f.exceptions as ExceptionState[], ships)),
+    notices: f.once('lead.notices', () => projectNotices(events)),
     staging: f.staging,
     incidents: f.incidents,
   };
@@ -39,8 +43,8 @@ export function leadContext(f: AgentFacts, now: number): LeadContext {
 /** What the proposal carries. It is also what makes it the same proposal, so nothing here may move with the clock: the
  *  message of a chase, which says how long it has been quiet, is worked out when it is drafted. */
 function paramsOf(x: ExceptionState, call: LeadCall): Record<string, Json> {
-  const { chase, ...a } = call.action as LeadAction & { chase?: { id: string } };
-  return JSON.parse(JSON.stringify({ do: { ...a, ...(chase ? { chaseId: chase.id } : {}) }, cause: call.cause, ...(call.decide ? { decide: call.decide, severity: x.severity } : {}) }));
+  const { chase, ...a } = call.action as LeadAction & { chase?: Chase };
+  return JSON.parse(JSON.stringify({ do: { ...a, ...(chase ? { chaseId: chase.id } : {}) }, cause: call.cause, ...(call.decide ? { decide: call.decide, severity: x.severity } : {}), ...(call.verdict === 'told' ? { told: true } : {}) }));
 }
 function draftOf(x: ExceptionState, ref: string, call: LeadCall): Draft | null {
   if (call.action.kind === 'wait') return null;
@@ -67,10 +71,82 @@ const proposedAt = (f: AgentFacts) =>
   });
 const byPerson = (e: KernelEvent) => !isDesk(e.actor) && e.actor !== 'sim' && e.actor !== 'system';
 
+/** One exception listed in a brief that covers several; `sev` so that one that gets worse is read again. */
+export interface BriefMember {
+  x: string;
+  sid: string;
+  sev: ExceptionState['severity'];
+}
+export const membersOf = (p: Draft): BriefMember[] => (Array.isArray(p.params?.members) ? (p.params.members as unknown as BriefMember[]) : []);
+const seenKey = (x: string, sev: unknown, told: boolean) => `${x}|${String(sev)}|${told}`;
+/** Exceptions a person has already decided a brief on, at the severity they saw: not put in a new brief because of a neighbour. */
+const briefed = (f: AgentFacts) =>
+  f.once('lead.briefed', () => {
+    const m = new Set<string>();
+    for (const p of bookOf(f).proposals.values()) if (p.duty === 'lead.exceptions' && p.action === 'brief' && (p.status === 'done' || p.status === 'refused' || p.status === 'changed')) {
+      const told = p.params?.told === true;
+      if (!membersOf(p).length) m.add(seenKey(p.target.id, p.params?.severity, told));
+      for (const v of membersOf(p)) m.add(seenKey(v.x, v.sev, told));
+    }
+    return m;
+  });
+function briefDraft(b: Brief, f: AgentFacts, calls: ReadonlyMap<string, LeadCall>): Draft {
+  const ship = (x: ExceptionState) => f.shipments.get(x.shipmentId)!;
+  const one = b.shares!.kind === 'shipment';
+  const first = calls.get(b.members[0].id)!;
+  const decide = [...new Set(b.members.map((x) => calls.get(x.id)!.decide!))];
+  const params = JSON.parse(JSON.stringify({
+    do: { kind: 'hand-over' },
+    cause: one ? (b.members.map((x) => calls.get(x.id)!.cause).find(Boolean) ?? null) : null,
+    decide: decide.join(' '),
+    shares: b.shares!.text,
+    ...(b.told ? { told: true } : {}),
+    members: b.members.map((x): BriefMember => ({ x: x.id, sid: x.shipmentId, sev: x.severity })),
+  })) as Record<string, Json>;
+  const line = (x: ExceptionState) => {
+    const p = ship(x).plan;
+    return { text: one ? `${x.title} (${x.severity})` : `${p.ref}, ${CLIENT[p.clientId]?.short ?? p.clientId}, ${LOC[p.origin]?.name ?? p.origin} to ${LOC[p.destination]?.name ?? p.destination}: ${x.title.toLowerCase()} (${x.severity})`, source: 'the rule' };
+  };
+  const shown = b.members.slice(0, one ? 4 : 10).map(line);
+  const facts = one ? [...new Map(b.members.flatMap((x) => calls.get(x.id)!.facts).map((v) => [v.text, v])).values()].slice(0, 12 - shown.length) : [];
+  const n = b.members.length;
+  return {
+    action: 'brief',
+    target: { kind: 'exception', id: b.id, ref: one ? ship(b.members[0]).plan.ref : `${n} shipments`, ...(one ? { shipmentId: b.members[0].shipmentId } : {}) },
+    key: factsKey(JSON.stringify(params)),
+    title: b.told ? `Nothing left to do for now: ${n} late deliveries` : one ? `Needs your judgement: ${n} exceptions on one shipment` : `Needs your judgement: ${n} late deliveries that lost time together`,
+    reason: `${one ? 'They are one shipment’s, so they are read once.' : `${b.shares!.text}. Read them once; each shipment can still be decided on its own.`}${one ? ` ${first.reason}` : ''}`.slice(0, 600),
+    evidence: [...shown, ...(n > shown.length ? [{ text: `${n - shown.length} more, all listed on the card`, source: 'the rule' }] : []), ...facts.slice(0, 11 - shown.length)].map((v) => ({ text: v.text.slice(0, 400), source: v.source })),
+    moneyInr: 0,
+    contacts: 'none',
+    params,
+  };
+}
+
 function propose(f: AgentFacts, now: number): Draft[] {
   const open = f.exceptions.filter((x) => !SKIP.has(x.rule));
-  const calls = leadCalls(open, f.shipments, leadContext(f, now));
-  return judgementFirst(open.filter((x) => calls.has(x.id)), calls).flatMap((x) => draftOf(x, f.shipments.get(x.shipmentId)!.plan.ref, calls.get(x.id)!) ?? []);
+  const c = leadContext(f, now);
+  const calls = leadCalls(open, f.shipments, c);
+  const done = briefed(f);
+  const briefs = briefsOf(open.filter((x) => !done.has(seenKey(x.id, x.severity, calls.get(x.id)?.verdict === 'told'))), calls, c);
+  const of = new Map(briefs.flatMap((b) => b.members.map((x) => [x.id, b] as const)));
+  const order = new Map([...calls].map(([id, v]) => [id, { verdict: v.verdict, brief: of.get(id)?.id }]));
+  const out: Draft[] = [];
+  const drafted = new Set<Brief>();
+  for (const x of judgementFirst(open.filter((v) => calls.has(v.id)), order)) {
+    const b = of.get(x.id);
+    if (calls.get(x.id)!.action.kind === 'hand-over') {
+      if (!b || drafted.has(b)) continue;
+      drafted.add(b);
+      if (b.shares) {
+        out.push(briefDraft(b, f, calls));
+        continue;
+      }
+    }
+    const d = draftOf(x, f.shipments.get(x.shipmentId)!.plan.ref, calls.get(x.id)!);
+    if (d) out.push(d);
+  }
+  return out;
 }
 
 /** The events that carry it out; none when the exception has moved on and the same call no longer holds. */
@@ -92,16 +168,31 @@ function effects(p: Proposal, f: AgentFacts, by: Doer): KernelEvent[] {
   return [];
 }
 
+/** A brief for several is judged once none of them is still open and undecided: right if a person worked every one they decided. */
+function compareBrief(members: BriefMember[], f: AgentFacts, at: number): Comparison | null {
+  const now = new Map(f.exceptions.map((x) => [x.id, x]));
+  let worked = 0,
+    waved = 0;
+  for (const m of members) {
+    const e = f.events.find((v) => v.type === 'EXC_RESOLVE' && v.exceptionId === m.x && v.recordedAt > at && byPerson(v));
+    if (e?.type === 'EXC_RESOLVE') e.reason === 'NO_ACTION_NEEDED' || e.reason === 'DATA_CORRECTED' ? waved++ : worked++;
+    else if (['open', 'acknowledged'].includes(now.get(m.x)?.state ?? '')) return null;
+  }
+  return worked + waved ? { agreed: !waved, did: `worked ${worked} of them and closed ${waved} as no action needed or data corrected` } : null;
+}
+
 /** What a person has since done about the exception. */
 function compare(p: Proposal, f: AgentFacts): Comparison | null {
   const at = proposedAt(f).get(p.id);
   if (at == null) return null;
+  const members = membersOf(p);
+  if (members.length) return compareBrief(members, f, at);
   const a = actionOf(p);
   const since = f.events.filter((e) => e.recordedAt > at && e.shipmentId === p.target.shipmentId && byPerson(e));
   const mine = since.filter((e) => (e as { exceptionId?: string }).exceptionId === p.target.id);
   const resolved = mine.find((e) => e.type === 'EXC_RESOLVE');
   const asNothing = resolved?.type === 'EXC_RESOLVE' && (resolved.reason === 'NO_ACTION_NEEDED' || resolved.reason === 'DATA_CORRECTED');
-  const chased = mine.some((e) => e.type === 'AI_DRAFT') || f.events.some((e) => e.type === 'OUTREACH_DRAFTED' && e.recordedAt > at && byPerson(e) && e.chase.shipmentId === p.target.shipmentId);
+  const chased = mine.some((e) => e.type === 'AI_DRAFT') || f.events.some((e) => e.type === 'OUTREACH_DRAFTED' && e.recordedAt > at && byPerson(e) && e.chase.shipmentId === p.target.shipmentId && (a.kind !== 'chase' || a.chaseId.startsWith(`${e.chase.kind}-`)));
   const stepIn = (code: string, legSeq: number) => since.some((e) => e.type === 'MILESTONE' && e.code === code && e.legSeq === legSeq);
   if ((a.kind === 'record-step' || a.kind === 'post-intake') && stepIn(a.step.code, a.step.legSeq)) return { agreed: true, did: 'recorded the step' };
   if (chased) return { agreed: a.kind === 'chase', did: 'asked the carrier' };
@@ -124,6 +215,8 @@ function outcome(p: Proposal, f: AgentFacts, doneAt: number): Outcome | null {
   }
   if (a.kind === 'record-step' || a.kind === 'resolve') return later.some((e) => e.type === 'MILESTONE' && e.classifier === 'ACT') ? { good: true, why: 'The shipment moved on and nothing contradicted it.' } : null;
   if (a.kind === 'chase') {
+    if (a.chaseId.startsWith('eway-')) return null; // nothing records a renewed e-way bill
+    if (a.chaseId.startsWith('step-') && f.exceptions.some((x) => x.id === p.target.id && x.state !== 'resolved' && x.state !== 'cleared')) return null; // other news, not the step
     if (later.some((e) => e.type === 'MILESTONE' || e.type === 'POD_UPLOADED')) return { good: true, why: 'News came in after the chase.' };
   }
   return null;

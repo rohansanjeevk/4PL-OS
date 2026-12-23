@@ -5,6 +5,8 @@
 //               delivery with no proof of delivery after the hours allowed. One chase per quiet spell or delivery:
 //               the chase id is built from the shipment, the leg and the time of the last news, so the same silence
 //               is never chased twice, and new news makes a new chase possible
+//               Two more (#1218): a step the carrier skipped while reporting a later one, and an e-way bill that runs out
+//               before the truck is due. A shipment gets one message at a time, the most pressing first
 //   who         carriers only. A client is never contacted from here (rule 4); a chase to anything but a carrier
 //               on record is refused
 //   approval    OUTREACH_DECIDED by a person (approve, with the address, or dismiss). An admin may let a kind of
@@ -18,15 +20,16 @@
 import type { Mode, ShipmentState } from './types';
 import { CLIENT, LOC, PARTY, MILESTONE_LABEL } from './ref';
 import { podHours } from './sla';
+import { RULES } from './rules';
 import { hash } from './ids';
 import type { Candidate } from './intake';
 import type { FamilyId } from './eventfamily';
 
 const H = 3600_000;
-export type OutreachKind = 'status' | 'pod' | 'detail';
-export const OUTREACH_KINDS: OutreachKind[] = ['status', 'pod', 'detail'];
+export type OutreachKind = 'status' | 'pod' | 'detail' | 'step' | 'eway';
+export const OUTREACH_KINDS: OutreachKind[] = ['status', 'pod', 'detail', 'step', 'eway'];
 /** `detail`: something missing from a message or document the carrier sent, asked by the Intake desk (#1184, intakedesk.ts). */
-export const KIND_LABEL: Record<OutreachKind, string> = { status: 'Missing status', pod: 'Proof of delivery', detail: 'Missing detail' };
+export const KIND_LABEL: Record<OutreachKind, string> = { status: 'Missing status', pod: 'Proof of delivery', detail: 'Missing detail', step: 'Skipped step', eway: 'E-way bill running out' };
 /** Hours without any news before a moving shipment's status counts as quiet, by the mode of its current leg. */
 export const QUIET_H: Record<Mode, number> = { ocean: 48, air: 12, road: 12, warehouse: 24 };
 
@@ -55,52 +58,110 @@ const refsOf = (s: ShipmentState, l: ShipmentState['legs'][number]) =>
 export function chaseId(kind: OutreachKind, s: ShipmentState, legSeq: number, since: number) {
   return `${kind}-${s.id}-${legSeq}-${hash(`${kind}:${s.id}:${legSeq}:${since}`).slice(0, 6)}`.replace(/[^A-Za-z0-9_-]/g, '');
 }
-/** The chases worth drafting now, in rupee-free order: the longest silence first. `known` holds chase ids already drafted. */
+type Weighed = Chase & { overH: number };
+/** The least time left on an e-way bill for a message to be worth sending; with less, a person calls. */
+export const EWAY_ASK_H = 6;
+const fires = (rule: string, s: ShipmentState, now: number) => RULES.find((r) => r.id === rule)!.evaluate(s, now)[0];
+
+function statusChase(s: ShipmentState, now: number): Weighed | null {
+  if (s.actualDelivery != null) return null;
+  const l = currentLeg(s);
+  const started = s.legs.some((x) => x.milestones.some((m) => m.act != null));
+  if (!started || !PARTY[l.partyId]) return null;
+  const quietH = (now - s.lastEventAt) / H;
+  if (quietH <= QUIET_H[l.mode]) return null;
+  const next = l.milestones.find((m) => m.act == null);
+  const tz = LOC[next?.locationId ?? l.to]?.tz ?? 'Asia/Kolkata';
+  return {
+    id: chaseId('status', s, l.seq, s.lastEventAt),
+    kind: 'status',
+    shipmentId: s.id,
+    legSeq: l.seq,
+    partyId: l.partyId,
+    overH: quietH - QUIET_H[l.mode],
+    why: `No news for ${Math.round(quietH)} hours (more than ${QUIET_H[l.mode]} hours by ${l.mode}).`,
+    subject: `Status request: ${refsOf(s, l)}`,
+    body: `Dear ${PARTY[l.partyId].name} team,\n\nWe have had no update on the shipment below for ${Math.round(quietH)} hours. Please send its current status${next ? `, and the expected time of ${MILESTONE_LABEL[next.code]?.toLowerCase() ?? next.code} at ${LOC[next.locationId]?.name ?? next.locationId} (planned ${fmt(next.plannedAt, tz)} local time)` : ''}.\n\nReferences: ${refsOf(s, l)}\nFrom ${LOC[l.from]?.name ?? l.from} to ${LOC[l.to]?.name ?? l.to}\n\nThank you.`,
+  };
+}
+function podChase(s: ShipmentState, now: number): Weighed | null {
+  if (s.actualDelivery == null || s.podUploaded) return null;
+  const l = s.legs[s.legs.length - 1];
+  if (!PARTY[l.partyId]) return null;
+  const limitH = podHours(s.plan.clientId, CLIENT[s.plan.clientId]?.sla ?? 'standard');
+  const sinceH = (now - s.actualDelivery) / H;
+  if (sinceH <= limitH / 2) return null;
+  const tz = LOC[l.to]?.tz ?? 'Asia/Kolkata';
+  return {
+    id: chaseId('pod', s, l.seq, s.actualDelivery),
+    kind: 'pod',
+    shipmentId: s.id,
+    legSeq: l.seq,
+    partyId: l.partyId,
+    overH: sinceH - limitH / 2,
+    why: `Delivered ${Math.round(sinceH)} hours ago with no proof of delivery; the contract allows ${limitH} hours.`,
+    subject: `Proof of delivery needed: ${refsOf(s, l)}`,
+    body: `Dear ${PARTY[l.partyId].name} team,\n\nThe shipment below was delivered at ${LOC[l.to]?.name ?? l.to} on ${fmt(s.actualDelivery, tz)} local time. We have not received its proof of delivery. Please send the signed POD, with the receiver's name and stamp.\n\nReferences: ${refsOf(s, l)}\n\nThank you.`,
+  };
+}
+/** The bill lapses before the truck is due. Only while there is time for an answer: one that has lapsed needs a call. */
+function ewayChase(s: ShipmentState, now: number): Weighed | null {
+  const hit = fires('EWAY_EXPIRY', s, now);
+  const l = hit && s.legs.find((x) => x.seq === hit.legSeq);
+  const until = Number(l?.details.ewayExpiresAt);
+  if (!l || !PARTY[l.partyId] || !(until - now >= EWAY_ASK_H * H)) return null;
+  const tz = LOC[l.to]?.tz ?? 'Asia/Kolkata';
+  const left = l.milestones.some((m) => m.act != null);
+  return {
+    id: chaseId('eway', s, l.seq, until),
+    kind: 'eway',
+    shipmentId: s.id,
+    legSeq: l.seq,
+    partyId: l.partyId,
+    overH: (now - hit!.openedAt) / H,
+    why: `Its e-way bill lapses on ${fmt(until, tz)} local time, before the truck is due at ${LOC[l.to]?.name ?? l.to}.`,
+    subject: `E-way bill running out: ${refsOf(s, l)}`,
+    body: `Dear ${PARTY[l.partyId].name} team,\n\nThe e-way bill${l.details.ewayBill ? ` ${l.details.ewayBill}` : ''} for the shipment below is valid until ${fmt(until, tz)} local time. On our latest dates the truck ${left ? 'will not arrive' : 'will not have finished the journey'} by then. Please make sure a valid bill covers the whole journey, and send us the new validity and your expected arrival.\n\nReferences: ${refsOf(s, l)}\nFrom ${LOC[l.from]?.name ?? l.from} to ${LOC[l.to]?.name ?? l.to}\n\nThank you.`,
+  };
+}
+/** The carrier reported a later step and skipped earlier ones: all that the same carrier skipped, in one message. */
+function stepChase(s: ShipmentState, now: number): Weighed | null {
+  const hit = fires('MISSING_MILESTONE', s, now);
+  if (!hit) return null;
+  const all = s.legs.flatMap((l) => l.milestones.map((m) => ({ l, m })));
+  const last = all.map((v) => v.m.act != null).lastIndexOf(true);
+  const skipped = all.slice(0, last).filter((v) => v.m.act == null);
+  const { l, m } = skipped[0];
+  if (!PARTY[l.partyId]) return null;
+  const mine = skipped.filter((v) => v.l.partyId === l.partyId);
+  const name = (v: (typeof mine)[number]) => `${MILESTONE_LABEL[v.m.code] ?? v.m.code} at ${LOC[v.m.locationId]?.name ?? v.m.locationId}`;
+  return {
+    id: chaseId('step', s, l.seq, m.plannedAt),
+    kind: 'step',
+    shipmentId: s.id,
+    legSeq: l.seq,
+    partyId: l.partyId,
+    overH: (now - hit.openedAt) / H,
+    why: `A later step was reported, but not ${mine.map((v) => name(v).toLowerCase().replace(/ at .*/, '')).join(', ')} at ${LOC[m.locationId]?.name ?? m.locationId}.`,
+    subject: `Missing update: ${refsOf(s, l)}`,
+    body: `Dear ${PARTY[l.partyId].name} team,\n\nWe have your later updates for the shipment below, but not the following. Please send the date and time each one happened:\n\n${mine.map((v) => `- ${name(v)} (planned ${fmt(v.m.plannedAt, LOC[v.m.locationId]?.tz ?? 'Asia/Kolkata')} local time)`).join('\n')}\n\nReferences: ${refsOf(s, l)}\nFrom ${LOC[l.from]?.name ?? l.from} to ${LOC[l.to]?.name ?? l.to}\n\nThank you.`,
+  };
+}
+const FIND = { status: statusChase, pod: podChase, eway: ewayChase, step: stepChase };
+/** The chase of one kind that a shipment calls for now, whether or not it has been drafted. */
+export function chaseOf(kind: keyof typeof FIND, s: ShipmentState, now: number): Chase | null {
+  const c = FIND[kind](s, now);
+  if (!c) return null;
+  const { overH: _o, ...chase } = c;
+  return chase;
+}
+/** The chases worth drafting now, in rupee-free order: the longest overdue first. One for a shipment, the most pressing
+ *  kind; while that one is drafted or sent, nothing less pressing is added. `known` holds chase ids already drafted. */
 export function chaseCandidates(ships: Iterable<ShipmentState>, now: number, known: ReadonlySet<string>): Chase[] {
-  const out: (Chase & { overH: number })[] = [];
+  const out: Weighed[] = [];
   for (const s of ships) {
-    if (s.actualDelivery == null) {
-      const l = currentLeg(s);
-      const started = s.legs.some((x) => x.milestones.some((m) => m.act != null));
-      if (!started || !PARTY[l.partyId]) continue;
-      const quietH = (now - s.lastEventAt) / H;
-      if (quietH <= QUIET_H[l.mode]) continue;
-      const id = chaseId('status', s, l.seq, s.lastEventAt);
-      if (known.has(id)) continue;
-      const next = l.milestones.find((m) => m.act == null);
-      const tz = LOC[next?.locationId ?? l.to]?.tz ?? 'Asia/Kolkata';
-      out.push({
-        id,
-        kind: 'status',
-        shipmentId: s.id,
-        legSeq: l.seq,
-        partyId: l.partyId,
-        overH: quietH - QUIET_H[l.mode],
-        why: `No news for ${Math.round(quietH)} hours (more than ${QUIET_H[l.mode]} hours by ${l.mode}).`,
-        subject: `Status request: ${refsOf(s, l)}`,
-        body: `Dear ${PARTY[l.partyId].name} team,\n\nWe have had no update on the shipment below for ${Math.round(quietH)} hours. Please send its current status${next ? `, and the expected time of ${MILESTONE_LABEL[next.code]?.toLowerCase() ?? next.code} at ${LOC[next.locationId]?.name ?? next.locationId} (planned ${fmt(next.plannedAt, tz)} local time)` : ''}.\n\nReferences: ${refsOf(s, l)}\nFrom ${LOC[l.from]?.name ?? l.from} to ${LOC[l.to]?.name ?? l.to}\n\nThank you.`,
-      });
-    } else if (!s.podUploaded) {
-      const l = s.legs[s.legs.length - 1];
-      if (!PARTY[l.partyId]) continue;
-      const limitH = podHours(s.plan.clientId, CLIENT[s.plan.clientId]?.sla ?? 'standard');
-      const sinceH = (now - s.actualDelivery) / H;
-      if (sinceH <= limitH / 2) continue;
-      const id = chaseId('pod', s, l.seq, s.actualDelivery);
-      if (known.has(id)) continue;
-      const tz = LOC[l.to]?.tz ?? 'Asia/Kolkata';
-      out.push({
-        id,
-        kind: 'pod',
-        shipmentId: s.id,
-        legSeq: l.seq,
-        partyId: l.partyId,
-        overH: sinceH - limitH / 2,
-        why: `Delivered ${Math.round(sinceH)} hours ago with no proof of delivery; the contract allows ${limitH} hours.`,
-        subject: `Proof of delivery needed: ${refsOf(s, l)}`,
-        body: `Dear ${PARTY[l.partyId].name} team,\n\nThe shipment below was delivered at ${LOC[l.to]?.name ?? l.to} on ${fmt(s.actualDelivery, tz)} local time. We have not received its proof of delivery. Please send the signed POD, with the receiver's name and stamp.\n\nReferences: ${refsOf(s, l)}\n\nThank you.`,
-      });
-    }
+    const c = statusChase(s, now) ?? podChase(s, now) ?? ewayChase(s, now) ?? stepChase(s, now);
+    if (c && !known.has(c.id)) out.push(c);
   }
   return out.sort((a, b) => b.overH - a.overH).map(({ overH: _o, ...c }) => c);
 }
@@ -168,8 +229,8 @@ export const outreachKey = (chaseId: string, step: string) => `${chaseId}:${step
 export function simulatedReply(c: Chase, s: ShipmentState, now: number): { label: string; snippet: string; candidates: Candidate[] } | null {
   const l = s.legs.find((x) => x.seq === c.legSeq);
   if (!l) return null;
-  // nobody can make up the detail that was missing, not even in practice: it waits for a person
-  if (c.kind === 'detail') return null;
+  // nobody can make up a missing detail, the time of a skipped step or a bill's new validity, not even in practice
+  if (c.kind === 'detail' || c.kind === 'step' || c.kind === 'eway') return null;
   const party = PARTY[c.partyId]?.name ?? c.partyId;
   if (c.kind === 'pod') {
     const at = s.actualDelivery ?? now;
