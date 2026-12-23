@@ -1,3 +1,4 @@
+import { ondcSearchPracticeSample, readOndcSearchPractice } from './ondcsearchpractice';
 import { tivePracticeSample, readTivePractice } from './tivepractice';
 import { otmPracticeSample, readOtmPractice } from './otmpractice';
 import { project44PracticeSample, readProject44Practice } from './project44practice';
@@ -119,6 +120,7 @@ export const sources: {
   /** Offline sample messages only; no provider is connected or polls without a key. */
   practiceRoadTracking: { enabled: false; samples: typeof roadTrackingSamples; read: typeof readPracticeRoadTracking };
   /** Offline, sandbox-only synthetic EDI status messages (#552). */
+  practiceOndcSearch: { sample: typeof ondcSearchPracticeSample; read: typeof readOndcSearchPractice };
   practiceTive: { sample: typeof tivePracticeSample; read: typeof readTivePractice };
   practiceOtm: { sample: typeof otmPracticeSample; read: typeof readOtmPractice };
   practiceProject44: { sample: typeof project44PracticeSample; read: typeof readProject44Practice };
@@ -175,6 +177,7 @@ export const sources: {
   practiceNetSuite: { live: false, sample: netSuitePracticeSample, orders: readNetSuiteOrders },
   practiceGst: { enabled: false, eway: practiceEway, einvoice: practiceEinvoice },
   practiceRoadTracking: { enabled: false, samples: roadTrackingSamples, read: readPracticeRoadTracking },
+  practiceOndcSearch: { sample: ondcSearchPracticeSample, read: readOndcSearchPractice },
   practiceTive: { sample: tivePracticeSample, read: readTivePractice },
   practiceOtm: { sample: otmPracticeSample, read: readOtmPractice },
   practiceProject44: { sample: project44PracticeSample, read: readProject44Practice },
