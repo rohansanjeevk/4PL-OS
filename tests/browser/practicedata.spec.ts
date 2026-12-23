@@ -1,7 +1,9 @@
 // Practice data that shows what is built (#1153): a delivery day with multi-stop trips and a wait for no-entry hours,
 // and the sample supplier map with simulated stock, so the risk cascade shows some sites running out and some not.
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 const shots = process.env.SHOTS;
 /** Screenshots for a person to look at, once colours have settled; only when SHOTS names a folder. */

@@ -1,5 +1,7 @@
 import { readdirSync } from 'node:fs';
-import { test, expect, loadDemo, ARTIFACT_DIR } from './fixtures';
+import { test, expect, loadDemo, ARTIFACT_DIR, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 // Only the two Draco files the trimmed loader names are in the folder (#339): three's WebAssembly decoder and its
 // wrapper, decoder.txt. Not the decoder for browsers without WebAssembly, the glTF variant or a rewritten wrapper.

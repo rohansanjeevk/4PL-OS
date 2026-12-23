@@ -1,6 +1,8 @@
 // Emissions and network flows (#1079): emissions open level by level and account for the headline, levers picked on the
 // cost curve move the pathway without recording anything until a person says so, and the origin to destination matrix.
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 test('emissions open by client, mode and lane; levers are tried, then recorded', async ({ app, page }) => {
   test.setTimeout(180_000);

@@ -1,7 +1,9 @@
 // Sharper maps (#705): close up over Maharashtra the lanes map draws Natural Earth 1:10m, India's main roads and
 // labels for cities and our sites, all from files in the app's folder (no outside request); a planned trip draws
 // along the roads with its km by class of road.
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 test('lanes map close up over Maharashtra: 1:10m coast, main roads and labels, nothing from outside', async ({ app, page, site }) => {
   test.setTimeout(180_000);

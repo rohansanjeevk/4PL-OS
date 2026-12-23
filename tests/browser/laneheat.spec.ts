@@ -1,5 +1,7 @@
 // Lane heatmaps (#210): lanes coloured by a measure with a legend; hover shows the value with its range; click opens the lane.
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 test('lane heatmap: legend, hover value and the lane opened', async ({ app }) => {
   const { page } = app;

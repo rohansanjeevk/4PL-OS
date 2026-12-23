@@ -18,6 +18,8 @@ export default defineConfig({
     // recording every test slowed the whole run; a failed test is recorded when CI tries it again (#879)
     trace: process.env.CI ? 'on-first-retry' : 'retain-on-failure',
     screenshot: 'only-on-failure',
-    launchOptions: { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
+    // 3D is off unless a file asks for it with `test.use(WITH_3D)` (fixtures.ts): drawn without a graphics card it took
+    // a third of the time of tests that are not about it (#879)
+    launchOptions: { args: ['--disable-3d-apis'] },
   },
 });

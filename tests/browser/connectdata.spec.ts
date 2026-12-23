@@ -2,7 +2,9 @@
 // shipments on the map, counted in steps; a file that cannot be read is explained and writes nothing; an import is
 // found again and taken back out.
 import * as XLSX from 'xlsx';
-import { test, expect } from './fixtures';
+import { test, expect, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 const D = 864e5;
 const typed = (t: number) => { const d = new Date(t); return `${String(d.getUTCDate()).padStart(2, '0')}-${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()]}-${d.getUTCFullYear()}`; };

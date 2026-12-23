@@ -1,6 +1,8 @@
 // Container and truck loading (#128): the Loading tab shows how a group that could travel together, and a
 // load being planned, sit in the box, says the figures are sample and simulated, and plans nothing itself.
-import { test, expect } from './fixtures';
+import { test, expect, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 test('loading shows a packing plan for a group and for a planned load', async ({ app }) => {
   const { page } = app;

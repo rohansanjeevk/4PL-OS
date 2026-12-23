@@ -2,7 +2,9 @@
 // repainted where they stand. Read from the pixels drawn, since a map's colours are not on the page. The device's
 // setting and the app's own switch (data-theme on the page) are both followed.
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, loadDemo, type App } from './fixtures';
+import { test, expect, loadDemo, type App, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 const shots = process.env.SHOTS;
 

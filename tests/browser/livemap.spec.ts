@@ -2,7 +2,9 @@
 // together, a shipment and a site open beside the map, and nothing is fetched from outside the app's folder. Where
 // map graphics cannot start, the sketch is shown instead.
 import type { Page } from '@playwright/test';
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 const num = (s: string | null | undefined) => Number((s ?? '').replace(/\D/g, ''));
 

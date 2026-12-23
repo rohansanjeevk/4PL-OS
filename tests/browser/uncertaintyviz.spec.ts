@@ -2,7 +2,9 @@
 // on the stress test, and the supply plan surface. Headless browsers may have no WebGL: each visual must then show
 // its flat view and say so; where 3D draws, its canvas is there. The flat view, the controls and the table or summary
 // carry the same facts either way.
-import { test, expect, loadDemo, prepare, type App } from './fixtures';
+import { test, expect, loadDemo, prepare, type App, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 /** The visual drew in 3D (and has a canvas) or says it is flat; either way the flat view opens on request. */
 async function drawnOrFlat(app: App, testId: string, flatLabel: string) {
