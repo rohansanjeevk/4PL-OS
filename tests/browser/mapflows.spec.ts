@@ -2,8 +2,10 @@
 // slider, on the GPU (deck.gl: WebGPU where offered, else WebGL2), with the same facts in a summary and a table. With
 // no GPU the trails draw on a 2D canvas instead; with reduced motion nothing animates. A planned trip plays along its
 // route. Nothing is fetched from outside the app. Screenshots go to test-results/ for a look.
-import { test, expect, loadDemo, type App } from './fixtures';
+import { test, expect, loadDemo, type App, WITH_3D } from './fixtures';
 import { ALLOWED_HOSTS } from '../../scripts/bundle-hosts.mjs';
+
+test.use(WITH_3D);
 
 const shots = 'test-results/mapflows';
 

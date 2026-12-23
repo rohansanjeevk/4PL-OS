@@ -1,6 +1,8 @@
 // World pulse on the Globe (#534): GDELT matches written by the worker show as places in the news with their stories,
 // labelled as real news on sample places in the sandbox, and the layer turns off and on.
-import { test, expect } from './fixtures';
+import { test, expect, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 const now = Date.now();
 const base = (id: string, at = now) => ({ id, aggregateId: '_news', shipmentId: '_news', occurredAt: at, recordedAt: at, source: 'system', actor: 'system' });

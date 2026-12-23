@@ -1,6 +1,8 @@
 // The Academy's Control tower, Road operations and Ocean and air tracks (#543, part A): a learner completes lessons
 // of each track on an empty sandbox by following their steps. Each step ticks only after the real action.
-import { test, expect, type App } from './fixtures';
+import { test, expect, type App, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 async function openLesson(app: App, title: string) {
   const { page } = app;

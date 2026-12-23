@@ -3,8 +3,8 @@
 import { test, expect, loadDemo } from './fixtures';
 
 // Drawing the 3D maps without a graphics card took over 20 s on one step on the test machines (#879). The app has flat
-// versions for browsers without 3D, and the tours point at the same parts there; the maps have their own tests.
-test.use({ launchOptions: { args: ['--disable-3d-apis'] } });
+// versions for browsers without 3D, which is how tests run unless they ask for it, and the tours point at the same parts
+// there; the maps have their own tests.
 const no3d = (e: string) => /THREE\.WebGLRenderer: .*(context could not be created|Error creating WebGL context)/.test(e);
 
 test('start here orders the tours, and every app tour finds what it points at', async ({ app }) => {

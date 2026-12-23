@@ -1,6 +1,8 @@
 // Recorded robots (#281): the sample VDA 5050 recording replays in the automated warehouse's 3D view, says it is made
 // up, and a file with nothing usable is refused with the reason.
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 test('recorded robots: the sample replays, labelled, and a bad file is refused', async ({ app }) => {
   const { page } = app;

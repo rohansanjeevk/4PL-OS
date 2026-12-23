@@ -3,7 +3,9 @@
 // to variables resolved once at the root, which made the globe's own dark scheme a no-op there; the third case
 // reproduces that by pinning the light values on the root.
 import { test, expect, type Page } from '@playwright/test';
-import { prepare, serve, ARTIFACT_DIR } from './fixtures';
+import { prepare, serve, ARTIFACT_DIR, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 let site: Awaited<ReturnType<typeof serve>>;
 test.beforeAll(async () => {

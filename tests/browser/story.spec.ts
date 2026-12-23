@@ -4,7 +4,9 @@
 // radar scores itself against the answer key, and the globe replays the last 14 days. guide.spec.ts checks every
 // step finds what it points at; this one checks the actions do what the steps say. Runs in real time: in the demo,
 // revised schedules land in about a minute and the simulator advances once a minute.
-import { test, expect } from './fixtures';
+import { test, expect, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 test('the story: trigger a strike, the radar finds it, a plan is approved, the strike ends', async ({ app }) => {
   const { page } = app;

@@ -1,7 +1,9 @@
 // The place finder (#375): in Network → Master data → Places, typing a name offers matches from the list shipped
 // with the app; picking one fills the position, country, code and time zone and drops a pin on the map; a click on
 // the map moves the position. Nothing is fetched from outside the app.
-import { test, expect } from './fixtures';
+import { test, expect, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 test('a place is found by name, pinned on the map, and saved with its time zone', async ({ app }) => {
   const { page } = app;

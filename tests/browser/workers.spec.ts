@@ -1,6 +1,8 @@
 // Background work (#311): the warehouse twin and the automated warehouse run in module workers loaded from the
 // artifact folder, and their figures still appear.
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 test('simulations run in background workers', async ({ app }) => {
   const { page } = app;

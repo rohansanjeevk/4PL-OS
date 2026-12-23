@@ -4,8 +4,10 @@
 // the Tower and the command palette, full screen, with counts, a ticker and a map (a flat 2D map where asked), and
 // Esc returns to the app. WebGL or WebGPU may be off headless, so the fallbacks and the controls are what is asserted.
 import { mkdirSync } from 'node:fs';
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, WITH_3D } from './fixtures';
 import { PROCESSES } from '../../src/kernel/processes';
+
+test.use(WITH_3D);
 
 const LIVE = PROCESSES.filter((d) => d.status === 'live').length;
 const SHOTS = 'test-results/visuals';

@@ -1,6 +1,8 @@
 // True 3D loading (#178): the Loading tab shows the 3D plan beside the column plan, says which to load by, and
 // the planner can step through the loading order and read the loading sheet. The 3D view loads in the artifact.
-import { test, expect } from './fixtures';
+import { test, expect, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 test('the loading tab shows a 3D plan with a loading sheet and steps', async ({ app }) => {
   const { page } = app;
