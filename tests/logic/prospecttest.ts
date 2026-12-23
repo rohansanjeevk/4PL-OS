@@ -86,6 +86,28 @@ const crRead = readProspectInvoices(
 );
 ok('an amount written 12,000 Cr reads as -12000 and 12,000 Dr as 12000, other trailing text refused', crRead.items[0]?.amount === 12000 && crRead.items[1]?.amount === -12000 && crRead.errors.some((e) => e.row === 4 && /amount/.test(e.msg)), JSON.stringify(crRead));
 
+// ---- a fuel surcharge as a percentage of base freight (#1343, simulated) ----
+const pctRates = [
+  ['Carrier', 'Origin', 'Destination', 'Mode', 'Charge', 'Per', 'Equipment', 'Rate', 'Currency'],
+  ['Road Co', 'Pune', 'Chakan', 'road', '', 'trip', '', '20000', 'INR'],
+  ['Road Co', 'Pune', 'Chakan', 'road', 'FSC', '', '', '12.5% of base freight', ''],
+  ['Sea Line', 'Shanghai', 'Nhava Sheva', 'ocean', '', 'container', '20GP', '1000', 'USD'],
+  ['Sea Line', 'Shanghai', 'Nhava Sheva', 'ocean', '', 'container', '40HC', '1700', 'USD'],
+  ['Sea Line', 'Shanghai', 'Nhava Sheva', 'ocean', 'BAF', 'percent', '', '10', 'USD'],
+];
+const pctPack = guessProspect({ invoices: [signHead,
+  ['P1', 'Road Co', '01-09-2026', 'LR-P1', 'Pune', 'Chakan', 'Freight', '20,000', 'INR'],
+  ['P1', 'Road Co', '01-09-2026', 'LR-P1', 'Pune', 'Chakan', 'Fuel surcharge', '3,000', 'INR'],
+  ['P2', 'Road Co', '02-09-2026', 'LR-P2', 'Pune', 'Chakan', 'Freight', '20,000', 'INR'],
+  ['P2', 'Road Co', '02-09-2026', 'LR-P2', 'Pune', 'Chakan', 'Fuel surcharge', '2,500', 'INR'],
+  ['P3', 'Sea Line', '03-09-2026', 'CONT-P3', 'Shanghai', 'Nhava Sheva', 'Ocean freight', '1,700', 'USD'],
+  ['P3', 'Sea Line', '03-09-2026', 'CONT-P3', 'Shanghai', 'Nhava Sheva', 'BAF', '170', 'USD'],
+], rates: pctRates }, true);
+const pctRep = auditProspect(pctPack, now);
+ok('a fuel percentage rate reads instead of refusing the rate row', !pctPack.errors.rates.length && pctPack.rates.some((r) => r.pct === 12.5) && pctPack.rates.some((r) => r.pct === 10), JSON.stringify(pctPack.errors));
+ok('fuel above the percentage of base freight is found, and fuel at it passes', pctRep.findings.length === 1 && pctRep.findings[0].kind === 'surcharge' && pctRep.findings[0].expected === 2500 && pctRep.findings[0].recoverable === 500, JSON.stringify(pctRep.findings));
+ok('a fuel percentage over several equipment bases is not checked, not priced off the wrong box', pctRep.unchecked.some((u) => u.charge === 'BAF') && !pctRep.findings.some((f) => f.charge === 'BAF'), JSON.stringify(pctRep.unchecked));
+
 // ---- each check on a small pack ----
 const D = 86_400_000;
 const t0 = Date.UTC(2026, 8, 1);
