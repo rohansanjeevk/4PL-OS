@@ -174,6 +174,9 @@ ok('no disruption behind the shipment: no plan, said plainly, and logged', !pp.i
     const plan = r.events.find((e) => e.type === 'OPS_PLAN');
     ok('the plan is saved as the person, in the live workspace', !!plan && plan.actor === 'tok-con' && plan.ws === 'live');
     ok('with no limit set by an admin, no move is ordered: every move waits for a person', !r.events.some((e) => e.type === 'MITIGATION' || e.type === 'OPS_PLAN_DECIDED') && /No move was ordered without a person/.test(r.text), r.text);
+    const planned = (plan as unknown as { plan: { actions: unknown[] } }).plan.actions.length;
+    const waiting = Number(/^(\d+) moves? waiting for a person to approve\./m.exec(r.text)?.[1] ?? 0);
+    ok('the waiting count covers every planned move none was ordered from (#1226)', waiting === planned, `${waiting} waiting of ${planned} planned\n${r.text}`);
     ok('client notices are drafts only', !/sent to the client/i.test(r.text) && (!/notice/.test(r.text) || /nothing is sent to a client/.test(r.text)));
     ok('and the answer links to the ops room', /https:\/\/ops\.example\.com\/#ops/.test(r.text));
   }
