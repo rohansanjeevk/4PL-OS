@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CHECK_IDS, CHECK_LABEL } from '@/kernel/checker';
 import { OTHER_DEFINITIONS, rateText } from '@/kernel/metrics';
+import { DUTIES } from '@/kernel/agents/registry';
 import type { BookedProposal } from '@/kernel/agents/book';
 import { checkerRecord, HELD_OUT } from '@/kernel/agents/figures';
 import type { TrialResult } from '@/kernel/checkertrial';
@@ -15,6 +16,7 @@ export function CheckNote({ p }: { p: BookedProposal }) {
   const k = useKernel();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const acts = DUTIES[p.duty].actions[p.action]?.effects.length > 0; // a brief does nothing, so a second look is not worth a call
   const faults = [...(p.checked?.rules ?? []), ...(p.checked?.ai ?? [])];
   const ask = async () => {
     setBusy(true);
@@ -45,8 +47,8 @@ export function CheckNote({ p }: { p: BookedProposal }) {
       )}
       <div className="flex flex-wrap items-center gap-x-2 text-muted">
         {!faults.length && <span>The Checker’s rules found no fault.</span>}
-        {k.role !== 'viewer' && !p.checked?.looked && (
-          <Btn kind="ai" busy={busy} disabled={busy} onClick={ask}>
+        {acts && k.role !== 'viewer' && !p.checked?.looked && (
+          <Btn busy={busy} disabled={busy} onClick={ask}>
             Ask Claude to look too
           </Btn>
         )}
