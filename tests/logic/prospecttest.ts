@@ -36,6 +36,25 @@ const rr = readProspectRates(
 ok('a rate sheet reads base rates and a fuel clause with no rate', rr.items.length === 2 && rr.items[1].per === 'clause' && rr.items[1].code === 'FUEL');
 ok('an unknown unit and a zero rate are refused', rr.errors.some((e) => e.row === 4) && rr.errors.some((e) => e.row === 5), JSON.stringify(rr.errors));
 
+// ---- a currency sign or code in the amount itself, with no currency column (#1311, simulated) ----
+const signHead = ['Invoice No', 'Carrier', 'Invoice Date', 'Reference', 'Origin', 'Destination', 'Charge', 'Amount', 'Currency'];
+const signRead = readProspectInvoices(
+  [signHead,
+    ['D1', 'Sea Line', '01-09-2026', 'CONT-D1', 'Shanghai', 'Nhava Sheva', 'Ocean freight', '$1,700', ''],
+    ['D2', 'Sea Line', '01-09-2026', 'CONT-D2', 'Shanghai', 'Nhava Sheva', 'Ocean freight', 'USD 1,700', ''],
+    ['D3', 'Sea Line', '01-09-2026', 'CONT-D3', 'Shanghai', 'Nhava Sheva', 'Ocean freight', '€1,700', 'INR'],
+    ['D4', 'Road Co', '01-09-2026', 'LR-D4', 'Pune', 'Chakan', 'Freight', '20,000', '']],
+  guessMapping(signHead, PROSPECT_FIELDS.invoices.fields),
+);
+ok('a dollar amount with no currency column reads as dollars, not rupees', signRead.items[0]?.amount === 1700 && signRead.items[0]?.ccy === 'USD' && signRead.items[1]?.ccy === 'USD', JSON.stringify(signRead.items));
+ok('an amount whose sign disagrees with the currency column is refused with its row', signRead.errors.some((e) => e.row === 4 && /EUR/.test(e.msg) && /INR/.test(e.msg)), JSON.stringify(signRead.errors));
+ok('a plain amount with no currency anywhere still defaults to rupees', signRead.items[2]?.ccy === 'INR');
+const signRates = readProspectRates(
+  [['Carrier', 'Origin', 'Destination', 'Charge', 'Per', 'Rate', 'Currency'], ['Sea Line', 'Shanghai', 'Nhava Sheva', '', 'container', '$1,700', '']],
+  guessMapping(['Carrier', 'Origin', 'Destination', 'Charge', 'Per', 'Rate', 'Currency'], PROSPECT_FIELDS.rates.fields),
+);
+ok('a dollar rate with no currency column reads as dollars', signRates.items[0]?.rate === 1700 && signRates.items[0]?.ccy === 'USD', JSON.stringify(signRates));
+
 // ---- each check on a small pack ----
 const D = 86_400_000;
 const t0 = Date.UTC(2026, 8, 1);
