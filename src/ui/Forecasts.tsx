@@ -96,7 +96,7 @@ function Chart({ fc }: { fc: Forecast }) {
 
 
 const num1 = (v: number) => (Math.round(v * 10) / 10).toLocaleString('en-GB');
-const seriesLabel = (key: string) => (key.startsWith('lane:') ? key.slice(5).replace('>', ' to ') : key.startsWith('client:') ? `Client ${key.slice(7)}` : key);
+const seriesLabel = (key: string) => (key.startsWith('lane:') ? key.slice(5).replaceAll('>', ' to ') : key.startsWith('client:') ? `Client ${key.slice(7)}` : key);
 
 /** The nightly Python jobs beside the built-in forecast (#448): simulated, sandbox only, never replacing it. */
 function PyJobsPanel({ run, builtIn }: { run: PyJobRunView | null; builtIn: Map<string, Forecast> }) {
