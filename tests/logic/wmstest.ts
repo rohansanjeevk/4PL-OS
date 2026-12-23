@@ -166,6 +166,7 @@ let approveDraft = false;
 try { approveWmsBill(wmsBill(sample, 'wc-lumen', from, to)); } catch { approveDraft = true; }
 ok('only a monthly bill is approved, never an arbitrary period', approveDraft);
 const approval = approveWmsBill(lumenMonth);
+const approvedBillId = approval.type === 'WMS_BILL_APPROVED' ? approval.billId : '';
 const approvedState = projectWms([...sample, wrap(approval)]);
 ok('a person approves the monthly bill under its deterministic id', approval.type === 'WMS_BILL_APPROVED' && approval.billId === wmsBillId('wc-lumen', period.from, period.to) && approvedState.refused.length === 0 && approvedState.bills.get(approval.billId)?.totalInr === 6000, JSON.stringify(approvedState.refused));
 const twice = projectWms([...sample, wrap(approval), wrap(approval, now + 1000)]);
@@ -174,7 +175,7 @@ const futureBill = projectWms([...sample, wrap({ type: 'WMS_BILL_APPROVED', bill
 ok('a bill for a period that has not finished is refused', futureBill.refused.length === 1 && /finished period/.test(futureBill.refused[0].reason), JSON.stringify(futureBill.refused));
 ok('approving a bill is contributor work; approving the client invoice stays admin', roleFor('WMS_BILL_APPROVED') === 'contributor' && roleFor('CLIENT_INVOICE_DECIDED') === 'admin');
 const line = wmsInvoiceLine(lumenMonth, 'Lumen Home (practice)');
-ok('the approved bill becomes one invoice line, SAC 996729 storage and warehousing', line.sac === '996729' && WMS_SAC === '996729' && SAC_LABEL[WMS_SAC] === 'Storage and warehousing' && line.amountInr === 6000 && line.shipmentId === approval.billId && /practice, simulated/.test(line.how) && !/margin|cost/i.test(line.how), JSON.stringify(line));
+ok('the approved bill becomes one invoice line, SAC 996729 storage and warehousing', line.sac === '996729' && WMS_SAC === '996729' && SAC_LABEL[WMS_SAC] === 'Storage and warehousing' && line.amountInr === 6000 && line.shipmentId === approvedBillId && /practice, simulated/.test(line.how) && !/margin|cost/i.test(line.how), JSON.stringify(line));
 const settings = cleanGstSettings({ state: '27' });
 const inv = draftInvoice([], 'wc-lumen', lumenMonth.from, lumenMonth.to, settings.sacRates[WMS_SAC], 1, 'CI-WMS-TEST', [line], { supplier: settings, recipient: { state: '27' }, settings })!;
 const split = gstSplit(inv);
@@ -182,7 +183,7 @@ ok('GST on the warehouse line splits by place of supply at the SAC rate', inv.li
 const invInter = draftInvoice([], 'wc-kiran', kiranMonth.from, kiranMonth.to, settings.sacRates[WMS_SAC], 1, 'CI-WMS-TEST-2', [wmsInvoiceLine(kiranMonth, 'Kiran Foods (practice)')], { supplier: settings, recipient: { state: '29' }, settings })!;
 ok('another state is IGST on the whole line', gstSplit(invInter).kind === 'inter' && gstSplit(invInter).igstInr === Math.round(kiranMonth.totalInr * 18) / 100, JSON.stringify(gstSplit(invInter)));
 const drafted = projectBilling([{ ...wrap({ type: 'WMS_BILL_APPROVED', billId: 'x', customerId: 'wc-lumen', from: 0, to: 1, totalInr: 0 }), type: 'CLIENT_INVOICE_DRAFTED', invoice: inv } as unknown as KernelEvent]);
-ok('the invoice stays a draft a person approves, and the bill sits on it once', drafted.invoices[0].status === 'draft' && drafted.billed.get(approval.billId) === inv.id);
+ok('the invoice stays a draft a person approves, and the bill sits on it once', drafted.invoices[0].status === 'draft' && drafted.billed.get(approvedBillId) === inv.id);
 const billView = customerView([...sample, wrap(approval)], 'wc-lumen', period.from, period.to);
 ok('a customer sees its approved monthly bill and no other customer’s', billView.approvedBills.length === 1 && billView.approvedBills[0].totalInr === 6000 && !JSON.stringify(billView).includes('Kiran') && !/margin/i.test(JSON.stringify(billView)));
 done();
