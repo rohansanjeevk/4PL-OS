@@ -338,6 +338,20 @@ export function readOrders(rows: string[][], m: SheetMapping, existing: { has: (
   const { records } = toRecords(rows);
   const miss = missingFields(m, 'orders');
   if (miss.length) return { orders: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
+  // The general date reader accepts prefixes; order dates must use the whole cell.
+  const orderDate = (raw: string, tz: string) => {
+    const value = raw.trim();
+    const numeric = /^\d+(?:\.\d+)?$/;
+    const iso = /^\d{4}-\d{2}-\d{2}(?:[ T](?:\d{1,2}:\d{2}|\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:[zZ]|[+-]\d{2}:?\d{2})))?$/;
+    const dayFirst = /^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}(?:[ T,]+\d{1,2}[:.]\d{2})?$/;
+    const monthName = /^\d{1,2}[ \-/][A-Za-z]{3,}\.?[ \-/,]+(?:\d{2}|\d{4})(?:[ T,]+\d{1,2}[:.]\d{2})?$/;
+    const parts = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+    if (parts) {
+      const [year, month, day] = parts.slice(1).map(Number), check = new Date(Date.UTC(year, month - 1, day));
+      if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return undefined;
+    }
+    return value && (numeric.test(value) || iso.test(value) || dayFirst.test(value) || monthName.test(value)) ? sheetDate(value, tz) : undefined;
+  };
   const by = new Map<string, { o: Order; row: number; err: RowError[] }>();
   const errors: RowError[] = [];
   for (const { row, r } of records) {
@@ -350,8 +364,8 @@ export function readOrders(rows: string[][], m: SheetMapping, existing: { has: (
     const clientId = clientByText(g('client'));
     const origin = resolveLocation(g('origin'));
     const destination = resolveLocation(g('destination'));
-    const readyAt = origin ? sheetDate(g('ready'), LOC[origin].tz) : undefined;
-    const requiredAt = destination ? sheetDate(g('required'), LOC[destination].tz) : undefined;
+    const readyAt = origin ? orderDate(g('ready'), LOC[origin].tz) : undefined;
+    const requiredAt = destination ? orderDate(g('required'), LOC[destination].tz) : undefined;
     const w = num(g('weight')),
       v = num(g('volume')),
       q = num(g('qty'));
@@ -372,8 +386,8 @@ export function readOrders(rows: string[][], m: SheetMapping, existing: { has: (
     if (!origin) err.push({ row, msg: `unknown place "${g('origin')}"` });
     if (!destination) err.push({ row, msg: `unknown place "${g('destination')}"` });
     if (origin && destination && !lanesFor(origin, destination, clientId).length) err.push({ row, msg: `no lane ${LOC[origin].name} → ${LOC[destination].name}` });
-    if (origin && !readyAt) err.push({ row, msg: `unreadable ready date "${g('ready')}"` });
-    if (destination && !requiredAt) err.push({ row, msg: `unreadable required date "${g('required')}"` });
+    if (origin && !readyAt) err.push({ row, msg: `Ready date "${g('ready')}" is missing or unreadable. Enter a valid date in this row, such as 05 Jan 2027.` });
+    if (destination && !requiredAt) err.push({ row, msg: `Required date "${g('required')}" is missing or unreadable. Enter a valid date in this row, such as 30 Jan 2027.` });
     by.set(po, {
       row,
       err,
