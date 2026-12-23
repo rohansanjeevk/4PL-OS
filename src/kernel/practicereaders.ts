@@ -1,4 +1,4 @@
-// The offline practice readers, listed for Sim & data (#1287). Each reader lives behind
+// The offline practice readers, listed for Sim & data (#1287, #1292). Each reader lives behind
 // kernel/sources.ts and reads a built-in simulated sample; this module only runs that sample
 // (and one deliberately broken copy, so the refusal reasons show) against a made-up practice
 // context. Nothing is written anywhere: candidates are shown for review, never posted.
@@ -27,6 +27,7 @@ export interface PracticeReaderRun {
 
 // Alphabetical by name, so a new reader slots in rather than landing at the end.
 export const PRACTICE_READERS: PracticeReaderInfo[] = [
+  { id: 'container-rfid', name: 'Container RFID', reads: 'Invented port, CFS and ICD gate sightings into a milestone candidate (not a ULIP specification)', simulated: true },
   { id: 'dynamics', name: 'Dynamics 365', reads: 'Sales order headers and lines (OData) into order candidates', simulated: true },
   { id: 'fourkites', name: 'FourKites', reads: 'A tracking callback into a milestone candidate', simulated: true },
   { id: 'netsuite', name: 'NetSuite', reads: 'Sales orders (REST) into order candidates', simulated: true },
@@ -35,6 +36,7 @@ export const PRACTICE_READERS: PracticeReaderInfo[] = [
   { id: 'otm', name: 'Oracle OTM', reads: 'A transmission of planned shipments and statuses into candidates', simulated: true },
   { id: 'overhaul', name: 'Overhaul', reads: 'Device events into sensor reading candidates', simulated: true },
   { id: 'project44', name: 'project44', reads: 'A granular shipment event into a milestone candidate', simulated: true },
+  { id: 'rail-rake', name: 'Rail rake', reads: 'Invented rake station arrivals and departures into movement candidates (not a FOIS specification)', simulated: true },
   { id: 'sap', name: 'SAP S/4HANA', reads: 'Sales orders and deliveries (OData) into order and delivery candidates', simulated: true },
   { id: 'sap-tm', name: 'SAP TM', reads: 'Freight orders (OData) matched to practice loads', simulated: true },
   { id: 'tive', name: 'Tive', reads: 'A device data stream into a sensor reading candidate', simulated: true },
@@ -69,6 +71,8 @@ const orderLine = (o: { ref: string; origin: string; destination: string; lines:
 const eventLine = (e: KernelEvent) =>
   e.type === 'MILESTONE'
     ? `Milestone ${e.code} at ${e.locationId} on ${when(e.at)} for the practice shipment (simulated, not posted)`
+    : e.type === 'PRACTICE_RAIL_MOVEMENT'
+      ? `Rail rake ${e.rake} ${e.movement} at ${e.station} on ${when(e.at)} for the practice shipment (simulated, not posted)`
     : e.type === 'SENSOR_READINGS'
       ? `Sensor readings from ${e.deviceId} (${e.provider}): ${[
           e.readings.tempC?.length ? `${e.readings.tempC.find((v) => v != null)} °C` : '',
@@ -88,6 +92,16 @@ export function runPracticeReader(id: string, ws: Workspace): PracticeReaderRun 
   if (ws !== 'sandbox') return { ...out, refused: ['Practice readers are available only in the sandbox.'] };
   const ships = practiceShips();
   switch (id) {
+    case 'container-rfid': {
+      const ship = { ...ships.get('practice-shipment')!, events: [{ type: 'SHIPMENT_CREATED' }], legs: [{ seq: 1, mode: 'ocean', partyId: 'DLV', details: { container: 'SIMU1234567' }, milestones: [{ code: 'ARRIVED', locationId: 'INNSA', act: null }, { code: 'DEPARTED', locationId: 'INNSA', act: null }] }] } as unknown as ShipmentState;
+      const s = sources.practiceRfid.samples(ws);
+      const r = sources.practiceRfid.read(ws, s, [ship], NOW);
+      const broken = sources.practiceRfid.read(ws, s.map((x) => ({ ...x, container: 'NONE1234567' })), [ship], NOW);
+      out.candidates = r.events.map(eventLine);
+      out.refused = r.review.map((x) => x.reason);
+      out.brokenRefused = broken.review.map((x) => x.reason);
+      break;
+    }
     case 'dynamics': {
       const s = sources.practiceDynamics.sample(ws);
       const r = sources.practiceDynamics.orders(ws, s.headers, s.lines, s.mapping);
@@ -165,6 +179,17 @@ export function runPracticeReader(id: string, ws: Workspace): PracticeReaderRun 
       out.candidates = r.events.map(eventLine);
       out.refused = r.status === 'rejected' ? [r.reason] : [];
       out.brokenRefused = broken.status === 'rejected' ? [broken.reason] : [];
+      break;
+    }
+    case 'rail-rake': {
+      const ship = { ...ships.get('practice-shipment')!, events: [{ type: 'SHIPMENT_CREATED' }] } as unknown as ShipmentState;
+      const links = [{ rake: 'SIM-RAKE-01', shipmentId: ship.id, stations: ['SIM-STATION-01'] }];
+      const s = sources.practiceRail.samples(ws);
+      const r = sources.practiceRail.read(ws, s, links, new Map([[ship.id, ship]]), NOW);
+      const broken = sources.practiceRail.read(ws, s.map((x) => ({ ...x, rake: 'UNKNOWN-RAKE' })), links, new Map([[ship.id, ship]]), NOW);
+      out.candidates = r.events.map(eventLine);
+      out.refused = r.review.map((x) => x.reason);
+      out.brokenRefused = broken.review.map((x) => x.reason);
       break;
     }
     case 'sap': {
