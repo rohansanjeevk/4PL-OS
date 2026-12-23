@@ -233,9 +233,25 @@ export const placeKey = (name: string) => resolveLocation(name) ?? `x:${name.toL
 /** A shipment reference as the audit compares it: no spaces or dashes, any case. */
 export const refKey = (ref: string) => ref.toUpperCase().replace(/[\s-]/g, '');
 
+/** Refuse headings that would overwrite a different column when keyed by name. */
+function duplicateHeaderError(rows: string[][], headers: string[]): RowError | undefined {
+  const seen = new Set<string>();
+  const duplicate = headers.find(h => {
+    if (!h) return false;
+    if (seen.has(h)) return true;
+    seen.add(h);
+    return false;
+  });
+  if (!duplicate) return undefined;
+  const index = rows.findIndex(r => r.length === headers.length && r.every((h, i) => String(h ?? '').trim() === headers[i]));
+  return { row: index < 0 ? 1 : index + 1, msg: `Repeated column heading "${duplicate}"; rename the columns so each has a distinct name.` };
+}
+
 export function readProspectInvoices(rows: string[][], m: SheetMapping): ProspectRead<ProspectLine> {
-  const { records, ambiguous } = prospectTable(rows, 'invoices');
+  const { headers, records, ambiguous } = prospectTable(rows, 'invoices');
   if (ambiguous) return { items: [], errors: [{ row: 1, msg: 'More than one possible header row; leave one header row in the file.' }], rows: records.length };
+  const duplicate = duplicateHeaderError(rows, headers);
+  if (duplicate) return { items: [], errors: [duplicate], rows: records.length };
   const miss = missingFields(m, PROSPECT_FIELDS.invoices.fields);
   if (miss.length) return { items: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
   const items: ProspectLine[] = [];
@@ -291,8 +307,10 @@ const perOf = (raw: string) => {
 };
 
 export function readProspectRates(rows: string[][], m: SheetMapping): ProspectRead<ProspectRate> {
-  const { records, ambiguous } = prospectTable(rows, 'rates');
+  const { headers, records, ambiguous } = prospectTable(rows, 'rates');
   if (ambiguous) return { items: [], errors: [{ row: 1, msg: 'More than one possible header row; leave one header row in the file.' }], rows: records.length };
+  const duplicate = duplicateHeaderError(rows, headers);
+  if (duplicate) return { items: [], errors: [duplicate], rows: records.length };
   const miss = missingFields(m, PROSPECT_FIELDS.rates.fields);
   if (miss.length) return { items: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
   const items: ProspectRate[] = [];
@@ -328,8 +346,10 @@ export function readProspectRates(rows: string[][], m: SheetMapping): ProspectRe
 }
 
 export function readProspectShipments(rows: string[][], m: SheetMapping): ProspectRead<ProspectLeg> {
-  const { records, ambiguous } = prospectTable(rows, 'shipments');
+  const { headers, records, ambiguous } = prospectTable(rows, 'shipments');
   if (ambiguous) return { items: [], errors: [{ row: 1, msg: 'More than one possible header row; leave one header row in the file.' }], rows: records.length };
+  const duplicate = duplicateHeaderError(rows, headers);
+  if (duplicate) return { items: [], errors: [duplicate], rows: records.length };
   const miss = missingFields(m, PROSPECT_FIELDS.shipments.fields);
   if (miss.length) return { items: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
   const items: ProspectLeg[] = [];
