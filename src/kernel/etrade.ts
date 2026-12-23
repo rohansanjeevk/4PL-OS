@@ -113,8 +113,8 @@ function read(docs: Doc[], decisions: Decisions, kinds: Doc['kind'][], key: Fiel
 
 const COMPARED: Doc['kind'][] = ['BL', 'INVOICE', 'PACKING_LIST'];
 /** Differences between the bill, the invoice, the packing list and the booking, each value with where it was read. */
-export function billChecks(s: ShipmentState, docs: Doc[], decisions: Decisions): BillCheck[] {
-  const used = docs.filter((d) => COMPARED.includes(d.kind));
+export function billChecks(s: ShipmentState, docs: Doc[], decisions: Decisions, kinds: Doc['kind'][] = COMPARED): BillCheck[] {
+  const used = docs.filter((d) => kinds.includes(d.kind));
   const out: BillCheck[] = mismatches(s, used, decisions).map((m) => ({
     field: m.field,
     label: FIELD_LABEL[m.field],
