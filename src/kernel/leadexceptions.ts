@@ -17,7 +17,9 @@ import type { StagingItem } from './intake';
 import type { Gate } from './surcharges';
 import type { Incident } from './radar';
 import { type Case, precedents } from './precedent';
-import { chaseCandidates, type Chase, type ChaseState } from './outreach';
+import { chaseOf, type Chase, type ChaseState } from './outreach';
+import { noticesDue, type NoticeRecord } from './client';
+import { candidatesFor } from './mitigate';
 import { filingsFor, type FilingState } from './customsfiling';
 import { coveredPlaces, dueThrough, windowText, WEATHER_KIND_LABEL, type WarningEntry } from './weather';
 import type { PlaceNews } from './worldnews';
@@ -30,8 +32,9 @@ import { LOC, MILESTONE_LABEL, PARTY } from './ref';
 const H = 3600_000;
 /** A chase with no news this long after it went out is handed to a person. */
 export const REPLY_H = 24;
-/** The rules whose exception a carrier's answer can settle. */
-const CHASED = new Set(['ETA_DRIFT', 'MILESTONE_OVERDUE', 'SILENT_LEG', 'POD_MISSING']);
+/** What the carrier is asked for each rule whose exception its answer can settle. */
+const CHASED: Record<string, 'status' | 'pod' | 'step' | 'eway'> = { ETA_DRIFT: 'status', MILESTONE_OVERDUE: 'status', SILENT_LEG: 'status', POD_MISSING: 'pod', MISSING_MILESTONE: 'step', EWAY_EXPIRY: 'eway' };
+const ASK = { status: 'the status', pod: 'the proof of delivery', step: 'the step it skipped', eway: 'a valid e-way bill' };
 
 export type FactSource = 'milestones' | 'dock gate' | 'customs filing' | 'intake queue' | 'radar' | 'weather warning' | 'news' | 'carrier chase' | 'past cases' | 'the rule';
 export interface LeadFact {
@@ -67,6 +70,17 @@ export interface LeadCall {
   facts: LeadFact[];
   /** for a person: what to decide */
   decide?: string;
+  /** where a late delivery first lost time, for briefs that share it */
+  lostAt?: Lost;
+}
+/** The first step that ran late (reported) or is expected late (the carrier's own estimate). */
+export interface Lost {
+  place: string;
+  party: string;
+  code: MilestoneCode;
+  /** when it happened or is now expected */
+  at: number;
+  reported: boolean;
 }
 export interface LeadContext {
   now: number;
@@ -78,6 +92,8 @@ export interface LeadContext {
   warnings: readonly WarningEntry[];
   news: readonly PlaceNews[];
   cases: Case[];
+  /** client notices approved or skipped */
+  notices: readonly NoticeRecord[];
 }
 
 const place = (id: string) => LOC[id]?.name ?? id;
@@ -155,18 +171,19 @@ function stagedSteps(s: ShipmentState, staging: readonly StagingItem[], now: num
       return { ...r, stagingId: i.id, row: c.row, classifier: c.classifier, warned: c.warnings[0], fact: { source: 'intake queue' as const, text: `“${i.label}” gives ${step(r.code).toLowerCase()} at ${place(r.locationId)} ${c.classifier === 'EST' ? 'as expected' : 'as done'} at ${when(r.at, r.locationId)}` } };
     });
 }
-function whereItStands(s: ShipmentState, now: number): { facts: LeadFact[]; late: string | null } {
+function whereItStands(s: ShipmentState, now: number): { facts: LeadFact[]; late: string | null; lost?: Lost } {
   const facts: LeadFact[] = [];
   const all = s.legs.flatMap((l) => l.milestones.map((m) => ({ l, m })));
   const done = all.filter((v) => v.m.act != null);
   const last = done[done.length - 1];
   let late: string | null = null;
+  let lost: Lost | undefined;
   if (last) {
     const by = (last.m.act! - last.m.plannedAt) / H;
     facts.push({ source: 'milestones', text: `Last reported: ${step(last.m.code).toLowerCase()} at ${place(last.m.locationId)}, ${when(last.m.act!, last.m.locationId)}${by >= 1 ? `, ${hrs(by)} after plan` : ''}` });
     // the first reported step that ran late, so the brief points at where the time was lost
     const first = done.find((v) => (v.m.act! - v.m.plannedAt) / H >= 0.5 * by);
-    if (by >= 1 && first) late = `The delay was reported: ${step(first.m.code).toLowerCase()} at ${place(first.m.locationId)} (${PARTY[first.l.partyId]?.name ?? 'carrier not on record'}) came ${hrs((first.m.act! - first.m.plannedAt) / H)} after plan.`;
+    if (by >= 1 && first) (lost = { place: first.m.locationId, party: first.l.partyId, code: first.m.code, at: first.m.act!, reported: true }), (late = `The delay was reported: ${step(first.m.code).toLowerCase()} at ${place(first.m.locationId)} (${PARTY[first.l.partyId]?.name ?? 'carrier not on record'}) came ${hrs((first.m.act! - first.m.plannedAt) / H)} after plan.`);
   }
   const next = all.slice(last ? all.indexOf(last) + 1 : 0).find((v) => v.m.act == null);
   if (next) {
@@ -174,12 +191,13 @@ function whereItStands(s: ShipmentState, now: number): { facts: LeadFact[]; late
     if (est) {
       const by = (est.m.est! - est.m.plannedAt) / H;
       facts.push({ source: 'milestones', text: `${PARTY[est.l.partyId]?.name ?? 'The carrier'} expects ${step(est.m.code).toLowerCase()} at ${place(est.m.locationId)} at ${when(est.m.est!, est.m.locationId)}${Math.abs(by) >= 1 ? `, ${hrs(Math.abs(by))} ${by > 0 ? 'after' : 'before'} plan` : ''}` });
+      if (by >= 1) lost ??= { place: est.m.locationId, party: est.l.partyId, code: est.m.code, at: est.m.est!, reported: false };
       if (by >= 1) late ??= `The carrier's own estimate for ${step(est.m.code).toLowerCase()} at ${place(est.m.locationId)} is ${hrs(by)} after plan.`;
     }
     const due = next.m.est ?? next.m.plannedAt;
     if (due < now) facts.push({ source: 'milestones', text: `${step(next.m.code)} at ${place(next.m.locationId)} was due ${hrs((now - due) / H)} ago and is not reported` });
   }
-  return { facts, late };
+  return { facts, late, lost };
 }
 /** Weather and news on the way still to go. News is never called the cause: it is only near the place. */
 function around(s: ShipmentState, c: LeadContext): { facts: LeadFact[]; weather: string | null } {
@@ -231,15 +249,23 @@ export function callFor(x: ExceptionState, s: ShipmentState, c: LeadContext): Le
   const tried: LeadFact[] = [];
 
   // 3. the carrier can answer it
-  if (CHASED.has(x.rule) && (silent || x.rule === 'POD_MISSING') && x.severity !== 'critical' && !gate) {
-    const chase = chaseCandidates([s], c.now, new Set())[0];
+  const kind = CHASED[x.rule];
+  if (kind && (kind !== 'status' || (silent && !gate)) && x.severity !== 'critical') {
+    const chase = chaseOf(kind, s, c.now);
     const known = chase && c.chases.get(chase.id);
-    if (chase && !known) return { ...base, verdict: 'routine', action: { kind: 'chase', chase }, title: `Ask ${PARTY[chase.partyId].name} for ${chase.kind === 'pod' ? 'the proof of delivery' : 'the status'}`, reason: `${chase.why} ${recorded.length || staged.length ? 'What is on record does not settle it' : 'Nothing on record says what happened'}, so the carrier is asked first.`, cause: null, facts };
+    // a message that is under way: not yet sent, or sent and still within the time given to answer
+    const open = (v: ChaseState) => v.status !== 'dismissed' && c.now - (v.sent?.at ?? v.draftedAt) < REPLY_H * H;
+    const other = [...c.chases.values()].find((v) => v.shipmentId === s.id && v.id !== chase?.id && open(v));
+    if (chase && !known) {
+      // the carrier gets one message at a time about a shipment, whoever here is asking
+      if (other) return { ...base, verdict: 'waiting', action: { kind: 'wait' }, title: 'Asked once for this shipment', reason: 'Another message about this shipment is already with the carrier or waiting to be sent. This one is asked after it.', cause: null, facts };
+      return { ...base, verdict: 'routine', action: { kind: 'chase', chase }, title: `Ask ${PARTY[chase.partyId].name} for ${ASK[kind]}`, reason: `${chase.why} ${recorded.length || staged.length ? 'What is on record does not settle it' : kind === 'eway' ? 'Only the transporter can say whether it is being renewed' : 'Nothing on record says what happened'}, so the carrier is asked first.`, cause: null, facts };
+    }
     if (known) {
-      const sentH = known.sent ? (c.now - known.sent.at) / H : null;
-      const text = known.status === 'dismissed' ? 'A chase to the carrier was drafted and a person dismissed it' : sentH == null ? 'A chase to the carrier is drafted and not sent yet' : `The carrier was asked ${hrs(sentH)} ago and nothing new has come in`;
+      const h = (c.now - (known.sent?.at ?? known.draftedAt)) / H;
+      const text = known.status === 'dismissed' ? 'A chase to the carrier was drafted and a person dismissed it' : known.sent ? `The carrier was asked ${hrs(h)} ago and nothing new has come in` : h < REPLY_H ? 'A chase to the carrier is drafted and not sent yet' : `A chase to the carrier was drafted ${hrs(h)} ago and never sent`;
       const fact: LeadFact = { source: 'carrier chase', text };
-      if (known.status !== 'dismissed' && (sentH == null || sentH < REPLY_H)) return { ...base, verdict: 'waiting', action: { kind: 'wait' }, title: sentH == null ? 'Chase waiting to be sent' : 'Waiting for the carrier', reason: `${text}.`, cause: null, facts: [fact, ...facts] };
+      if (open(known)) return { ...base, verdict: 'waiting', action: { kind: 'wait' }, title: known.sent ? 'Waiting for the carrier' : 'Chase waiting to be sent', reason: `${text}.`, cause: null, facts: [fact, ...facts] };
       tried.push(fact);
     }
   }
@@ -257,8 +283,12 @@ export function callFor(x: ExceptionState, s: ShipmentState, c: LeadContext): Le
   const pr = precedents(x, s, c.cases);
   const top = pr.enough ? pr.suggestions[0] : undefined;
   const past: LeadFact[] = top ? [{ source: 'past cases', text: `Most often handled before by: ${top.action.toLowerCase()} (${top.n} similar cases${top.delivered ? `, ${top.saved} of ${top.delivered} delivered on time` : ''})${top.cases.some((v) => v.by === 'sim') ? ', practice history' : ''}` }] : [];
+  // nothing left to do: the client has had this delay in a notice, and every faster option the OS knows has been used
+  const told = x.rule === 'ETA_DRIFT' && !!stands.late && !silent && !candidatesFor(s).length && c.notices.find((n) => n.shipmentId === s.id && n.kind !== 'weekly')?.kind === 'delay' && !noticesDue([s], s.plan.clientId, [...c.notices]).length;
+  if (told) return { ...base, verdict: 'told', action: { kind: 'hand-over' }, title: 'Nothing left to do for now', reason: 'The client has been told about this delay, and no faster option is left. It comes back if the delay grows.', cause: stands.late, facts, decide: 'Nothing now. Check it if the date moves again.', lostAt: stands.lost };
   return {
     ...base,
+    ...(x.rule === 'ETA_DRIFT' && stands.late && !silent ? { lostAt: stands.lost } : {}),
     verdict: 'person',
     action: { kind: 'hand-over' },
     title: 'Needs your judgement',
@@ -273,7 +303,7 @@ const DECIDE: Record<string, string> = {
   MILESTONE_OVERDUE: 'Call the carrier, or wait for the next update.',
   SILENT_LEG: 'Call the driver or the carrier’s control room, or escalate.',
   CUSTOMS_DWELL: 'Ask the broker what is holding it, or arrange what is missing.',
-  EWAY_EXPIRY: 'Have the transporter extend the e-way bill before it lapses.',
+  EWAY_EXPIRY: 'Call the transporter: the goods need a valid e-way bill for the rest of the journey.',
   MISSING_MILESTONE: 'Ask the carrier to resend the step, or confirm it from a document.',
   POD_MISSING: 'Ask the site for the signed proof, or hold the carrier’s invoice.',
   RADAR: 'Act now, or watch until the carrier revises its estimate.',
@@ -299,6 +329,71 @@ export function leadCalls(exceptions: readonly ExceptionState[], ships: Readonly
     if (first) wait(call, 'Waiting for a step to be added', `${first.title}. That comes first, on this shipment’s other exception.`);
     else if (asked.has(x.shipmentId)) wait(call, 'Asked once for this shipment', 'The same message to the carrier is proposed on this shipment’s other exception.');
     else asked.add(x.shipmentId);
+  }
+  return out;
+}
+
+// ---------- briefs ----------
+/** Late deliveries that lost time at the same step are read together when it happened within this many days. */
+export const SAME_DAYS = 7;
+/** The most shipments in one brief: more than this and nobody reads the list. */
+export const BRIEF_MAX = 25;
+/** What one person reads and decides at one time: one exception, all of one shipment's, or late deliveries that share a cause. */
+export interface Brief {
+  id: string;
+  told: boolean;
+  /** worst first */
+  members: ExceptionState[];
+  /** what they share; null for one exception alone */
+  shares: { kind: 'shipment' | 'step' | 'incident'; text: string } | null;
+}
+/**
+ * Every exception that needs a person, in as few briefs as is honest. One shipment is one brief. Shipments are read
+ * together only when lateness is all that is wrong with each and they share an incident, or the same step at the same
+ * place with the same carrier within a week. Nothing is left out: each exception is in exactly one brief.
+ */
+export function briefsOf(exceptions: readonly ExceptionState[], calls: ReadonlyMap<string, LeadCall>, c: Pick<LeadContext, 'incidents'>): Brief[] {
+  const people = judgementFirst(exceptions.filter((x) => calls.get(x.id)?.action.kind === 'hand-over'), calls);
+  const bySid = new Map<string, ExceptionState[]>();
+  for (const x of people) bySid.set(x.shipmentId, [...(bySid.get(x.shipmentId) ?? []), x]);
+  const out: Brief[] = [];
+  const steps = new Map<string, { x: ExceptionState; lost: Lost; told: boolean }[]>();
+  const incidents = new Map<string, { inc: Incident; told: boolean; members: ExceptionState[] }>();
+  for (const [sid, xs] of bySid) {
+    const call = calls.get(xs[0].id)!;
+    const told = xs.every((x) => calls.get(x.id)!.verdict === 'told');
+    if (xs.length > 1) {
+      out.push({ id: `brief:shipment:${sid}`, told, members: xs, shares: { kind: 'shipment', text: 'All on one shipment' } });
+      continue;
+    }
+    const inc = xs[0].rule === 'ETA_DRIFT' ? c.incidents.find((i) => i.affected.some((a) => a.sid === sid)) : undefined;
+    if (inc) {
+      const g = incidents.get(`${inc.id}|${told}`) ?? { inc, told, members: [] };
+      incidents.set(`${inc.id}|${told}`, { ...g, members: [...g.members, xs[0]] });
+    } else if (call.lostAt) {
+      const l = call.lostAt;
+      const key = [l.place, l.party, l.code, l.reported, told].join('|');
+      steps.set(key, [...(steps.get(key) ?? []), { x: xs[0], lost: l, told }]);
+    } else out.push({ id: xs[0].id, told, members: xs, shares: null });
+  }
+  const add = (id: string, told: boolean, xs: ExceptionState[], shares: NonNullable<Brief['shares']>) => {
+    const sorted = judgementFirst(xs, calls);
+    for (let i = 0; i < sorted.length; i += BRIEF_MAX) {
+      const part = sorted.slice(i, i + BRIEF_MAX);
+      out.push(part.length > 1 ? { id: `${id}${i ? `:${i / BRIEF_MAX + 1}` : ''}`, told, members: part, shares } : { id: part[0].id, told, members: part, shares: null });
+    }
+  };
+  for (const g of incidents.values()) add(`brief:incident:${g.inc.id}${g.told ? ':told' : ''}`, g.told, g.members, { kind: 'incident', text: `All in the incident “${nameOf(g.inc)}”` });
+  for (const [key, rows] of steps) {
+    rows.sort((a, b) => a.lost.at - b.lost.at || (a.x.id < b.x.id ? -1 : 1));
+    for (let i = 0; i < rows.length; ) {
+      const from = rows[i].lost.at;
+      const near = rows.slice(i).filter((r) => r.lost.at < from + SAME_DAYS * 24 * H);
+      const l = rows[i].lost;
+      const what = `“${step(l.code).toLowerCase()}” at ${place(l.place)} with ${PARTY[l.party]?.name ?? 'a carrier not on record'}`;
+      add(`brief:step:${key}:${from}`, rows[i].told, near.map((r) => r.x), { kind: 'step', text: l.reported ? `All first lost time at the same step within ${SAME_DAYS} days: ${what}` : `The carrier expects all of them late at the same step within ${SAME_DAYS} days: ${what}` });
+      i += near.length;
+    }
   }
   return out;
 }

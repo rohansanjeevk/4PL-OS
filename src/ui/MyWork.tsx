@@ -5,6 +5,9 @@ import { useKernel } from '@/kernel/kernel';
 import { CLIENT } from '@/kernel/ref';
 import { draftHandover, dueAt, myWork } from '@/kernel/work';
 import type { ExceptionState } from '@/kernel/types';
+import { feedsToCheck, STATE_WORD } from '@/kernel/feedhealth';
+import { openStageWith } from './openStage';
+import { useFeedHealth } from './useFeedHealth';
 import { useUi } from './Shell';
 import { Btn, Sev, SlaClock, Stat, Status, cx } from './bits';
 import { rel, signedH } from './format';
@@ -35,7 +38,8 @@ export function MyWork() {
   const invoicesWaiting = k.invoices.filter((i) => i.status === 'Review').length;
   const tendersOut = k.tenders.filter((t) => t.status === 'sent').length;
   const agentsWaiting = waitingFor(k.agentBook).length;
-  const decisions = agentsWaiting + plansWaiting.length + intakeWaiting + invoicesWaiting;
+  const feeds = feedsToCheck(useFeedHealth());
+  const decisions = agentsWaiting + plansWaiting.length + intakeWaiting + invoicesWaiting + feeds.length;
 
   const fresh = k.handovers.filter((h) => h.by !== k.me && (!h.to || h.to === k.me) && !h.readBy.has(k.me) && k.now - h.at < 3 * D);
   const past = k.handovers.filter((h) => !fresh.includes(h)).slice(0, 6);
@@ -174,7 +178,7 @@ export function MyWork() {
         <Stat label="Past the clock" value={w.pastSla} tone={w.pastSla ? 'red' : undefined} sub="of mine, acknowledge or resolve" />
         <Stat label="Due within 2 hours" value={w.dueSoon} tone={w.dueSoon ? 'amber' : undefined} sub="of mine" />
         <Stat label="Team queue" value={w.team.length} sub="open with no owner" />
-        <Stat label="Waiting for a decision" value={decisions} sub="plans, intake, invoices" />
+        <Stat label="Waiting for a decision" value={decisions} sub="plans, intake, invoices, feeds" />
       </div>
 
       {writing && (
@@ -332,6 +336,17 @@ export function MyWork() {
             <Decision n={intakeWaiting} one="intake item to review and post" many="intake items to review and post" onOpen={() => ui.go('intake')} />
             <Decision n={invoicesWaiting} one="carrier invoice in review" many="carrier invoices in review" onOpen={() => ui.go('audit')} />
             <Decision n={tendersOut} one="tender out with a carrier" many="tenders out with carriers" onOpen={() => ui.go('orders')} quiet />
+            {feeds.map((f) => (
+              <li key={f.source.id} data-testid="feed-item" className="flex items-baseline justify-between gap-3 border-b border-line py-1.5 last:border-b-0">
+                <span>
+                  Data feed {f.source.name}
+                  {f.source.simulated && ' (simulated)'}: {STATE_WORD[f.state].toLowerCase()}
+                </span>
+                <button className="text-[12.5px] text-ai hover:underline" onClick={() => void openStageWith(ui.go, 'intake', [], 'feeds')}>
+                  Open
+                </button>
+              </li>
+            ))}
             {decisions + tendersOut === 0 && <li className="py-1 text-[12.5px] text-muted">Nothing is waiting.</li>}
           </ul>
 

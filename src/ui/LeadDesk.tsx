@@ -5,10 +5,11 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { modeOf, isStopped, projectAgents, type BookedProposal } from '@/kernel/agents/book';
 import type { Verdict } from '@/kernel/leadqueue';
-import { chaseCandidates } from '@/kernel/outreach';
+import { chaseOf, type OutreachKind } from '@/kernel/outreach';
+import { CLIENT } from '@/kernel/ref';
 import type { ExceptionState } from '@/kernel/types';
 import { useUi } from './Shell';
-import { Btn } from './bits';
+import { Btn, cx, Sev } from './bits';
 import { rel } from './format';
 
 const DUTY = 'lead.exceptions' as const;
@@ -22,10 +23,15 @@ export function useLead() {
     const stopped = isStopped(book, DUTY);
     const byExc = new Map<string, BookedProposal>();
     if (mode === 'propose' || mode === 'alone')
-      for (const p of book.proposals.values()) if (p.duty === DUTY && !p.shadow && p.status !== 'withdrawn' && p.status !== 'replaced') byExc.set(p.target.id, p);
-    const waiting = [...byExc.values()].filter((p) => p.status === 'waiting');
-    const calls = new Map<string, { verdict: Verdict }>();
-    for (const [id, p] of byExc) calls.set(id, { verdict: p.action === 'brief' ? 'person' : p.status === 'waiting' ? 'routine' : p.status === 'done' && p.action !== 'clear' ? 'waiting' : 'person' });
+      for (const p of book.proposals.values()) {
+        if (p.duty !== DUTY || p.shadow || p.status === 'withdrawn' || p.status === 'replaced') continue;
+        // a brief for several is on every one of them (#1218)
+        const ids = membersOf(p);
+        for (const id of ids.length ? ids.map((m) => m.x) : [p.target.id]) byExc.set(id, p);
+      }
+    const waiting = [...new Set(byExc.values())].filter((p) => p.status === 'waiting');
+    const calls = new Map<string, { verdict: Verdict; brief?: string }>();
+    for (const [id, p] of byExc) calls.set(id, { ...(membersOf(p).length ? { brief: p.id } : {}), verdict: p.params?.told ? 'told' : p.action === 'brief' ? 'person' : p.status === 'waiting' ? 'routine' : p.status === 'done' && p.action !== 'clear' ? 'waiting' : 'person' });
     // one with no proposal of its own may be waiting on the one for the same shipment: a step to add, or an answer to a chase
     const heldBy = new Map<string, BookedProposal>();
     const settling = new Map<string, BookedProposal>();
@@ -37,11 +43,12 @@ export function useLead() {
         heldBy.set(x.id, p);
         calls.set(x.id, { verdict: 'waiting' });
       }
-    return { mode, stopped, byExc, heldBy, calls, briefs: waiting.filter((p) => p.action === 'brief').length, ready: waiting.filter((p) => p.action !== 'brief').length };
+    return { mode, stopped, byExc, heldBy, calls, briefs: waiting.filter((p) => p.action === 'brief').length, covered: [...byExc.values()].filter((p) => p.status === 'waiting' && p.action === 'brief').length, ready: waiting.filter((p) => p.action !== 'brief').length };
   }, [agentEvents, k.exceptions]);
 }
+const membersOf = (p: BookedProposal) => (Array.isArray(p.params?.members) ? (p.params.members as unknown as { x: string; sid: string }[]) : []);
 export type Lead = ReturnType<typeof useLead>;
-export const leadTag = (p: BookedProposal | undefined) => (p?.status !== 'waiting' ? undefined : p.action === 'brief' ? 'Needs judgement' : 'Proposal ready');
+export const leadTag = (p: BookedProposal | undefined) => (p?.status !== 'waiting' ? undefined : p.action !== 'brief' ? 'Proposal ready' : `${p.params?.told ? 'Nothing left to do' : 'Needs judgement'}${membersOf(p).length ? `, read with ${membersOf(p).length - 1} other${membersOf(p).length === 2 ? '' : 's'}` : ''}`);
 
 export function LeadLine({ lead, first, onFirst }: { lead: Lead; first: boolean; onFirst: (v: boolean) => void }) {
   const k = useKernel();
@@ -66,7 +73,7 @@ export function LeadLine({ lead, first, onFirst }: { lead: Lead; first: boolean;
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-panel px-5 py-1.5 text-small" data-testid="lead-line">
       <span className="font-medium">Tower lead</span>
       <span className="text-muted">
-        {lead.stopped ? 'Stopped. An admin can start it again.' : !shown ? 'In shadow mode: it records what it would do, and shows it only after a person has decided.' : lead.briefs + lead.ready ? `${n(lead.briefs, 'needs', 'need')} your judgement, ${n(lead.ready, 'proposal', 'proposals')} ready to approve.` : 'Nothing waiting for you.'}
+        {lead.stopped ? 'Stopped. An admin can start it again.' : !shown ? 'In shadow mode: it records what it would do, and shows it only after a person has decided.' : lead.briefs + lead.ready ? `${n(lead.briefs, 'brief needs', 'briefs need')} your judgement${lead.covered > lead.briefs ? ` (${lead.covered} exceptions)` : ''}, ${n(lead.ready, 'proposal', 'proposals')} ready to approve.` : 'Nothing waiting for you.'}
         {shown && k.canSimulate ? ' Simulated data.' : ''}
       </span>
       {msg && <span role="status">{msg}</span>}
@@ -109,16 +116,21 @@ export function LeadCard({ x, p }: { x: ExceptionState; p: BookedProposal | unde
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   if (!p) return null;
-  const { cause, decide } = (p.params ?? {}) as { cause?: string | null; decide?: string };
+  const { cause, decide, told } = (p.params ?? {}) as { cause?: string | null; decide?: string; told?: boolean };
+  const members = membersOf(p);
+  const listed = members.flatMap((m) => ({ x: k.exceptions.find((v) => v.id === m.x), s: k.shipments.get(m.sid) })).flatMap((m) => (m.x && m.s ? [{ x: m.x, s: m.s }] : []));
   const s = k.shipments.get(x.shipmentId);
+  // the list above already names each one, so only the other facts follow it
+  const facts = members.length ? p.evidence.filter((e) => e.source !== 'the rule') : p.evidence;
   const waiting = p.status === 'waiting';
-  const draft = waiting && p.action === 'chase' && s ? chaseCandidates([s], k.now, new Set())[0] : undefined;
+  const draft = waiting && p.action === 'chase' && s ? chaseOf(String((p.params?.do as { chaseId?: string })?.chaseId).split('-')[0] as Exclude<OutreachKind, 'detail'>, s, k.now) : undefined;
   const act = async (yes: boolean) => {
     setBusy(true);
     setErr(null);
     try {
       await k.decideAgent(p.id, yes ? 'approved' : 'refused');
-      if (yes && p.action === 'brief' && x.assignee !== k.me) await k.assign(x.id, x.shipmentId, k.me);
+      if (yes && p.action === 'brief' && !told)
+        for (const v of members.length ? listed.map((m) => m.x) : [x]) if ((v.state === 'open' || v.state === 'acknowledged') && v.assignee !== k.me) await k.assign(v.id, v.shipmentId, k.me);
       if (yes && p.action === 'correct') ui.go('intake');
     } catch (e) {
       setErr((e as Error)?.message ?? 'Not saved.');
@@ -142,9 +154,23 @@ export function LeadCard({ x, p }: { x: ExceptionState; p: BookedProposal | unde
           {cause}
         </p>
       )}
-      <h4 className="mt-2 text-small font-medium text-muted">What it rests on</h4>
+      {members.length > 0 && (
+        <ul className="scroll-y mt-2 max-h-64 divide-y divide-line2 border-y border-line2 text-body" aria-label="Exceptions in this brief">
+          {listed.map((m) => (
+            <li key={m.x.id}>
+              <button className={cx('flex w-full flex-wrap items-baseline gap-x-2 px-1 py-1.5 text-left hover:bg-hover', m.x.id === x.id && 'font-medium')} aria-current={m.x.id === x.id || undefined} onClick={() => (ui.setExcSel(m.x.id), ui.go('exceptions'))}>
+                <span className="mono">{m.s.plan.ref}</span>
+                <span className="text-muted">{CLIENT[m.s.plan.clientId]?.short}</span>
+                <span className="min-w-0 flex-1">{m.x.title}</span>
+                {m.x.state === 'resolved' || m.x.state === 'cleared' ? <span className="text-small text-muted">{m.x.state}</span> : <Sev s={m.x.severity} />}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {facts.length > 0 && <h4 className="mt-2 text-small font-medium text-muted">What it rests on</h4>}
       <ul className="mt-0.5 space-y-1 text-body">
-        {p.evidence.map((e, i) => (
+        {facts.map((e, i) => (
           <li key={i}>
             {e.text} <span className="whitespace-nowrap text-small text-muted">({e.source})</span>
           </li>
@@ -166,15 +192,15 @@ export function LeadCard({ x, p }: { x: ExceptionState; p: BookedProposal | unde
       {waiting ? (
         <div className="mt-2.5 flex flex-wrap gap-1.5">
           <Btn kind="solid" busy={busy} disabled={busy || !k.canWrite} onClick={() => void act(true)}>
-            {YES[p.action]}
+            {told ? 'Seen' : members.length ? `Take all ${members.length}` : YES[p.action]}
           </Btn>
           <Btn kind="line" disabled={busy || !k.canWrite} onClick={() => void act(false)}>
-            {NO[p.action]}
+            {told ? 'It still needs work' : NO[p.action]}
           </Btn>
         </div>
       ) : (
         <p className="mt-2 text-small text-muted">
-          {p.done ? `${DONE[p.action]}, ${p.done.alone ? 'done alone within the limits' : k.nameOf(p.done.by)} ${rel(p.done.at, k.now)}.` : p.decided ? `Turned down by ${k.nameOf(p.decided.by)} ${rel(p.decided.at, k.now)}.` : ''}
+          {p.done ? `${told ? 'Seen' : DONE[p.action]}, ${p.done.alone ? 'done alone within the limits' : k.nameOf(p.done.by)} ${rel(p.done.at, k.now)}.` : p.decided ? `Turned down by ${k.nameOf(p.decided.by)} ${rel(p.decided.at, k.now)}.` : ''}
           {p.outcome ? ` ${p.outcome.why}` : ''}
         </p>
       )}
