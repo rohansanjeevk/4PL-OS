@@ -195,6 +195,7 @@ export type KernelEvent =
   | (Base & import('./mlwatch').MlWatchEvent) // ML bench questions a person keeps running (#937)
   | (Base & import('./monthend').ForecastEvent)
   | (Base & import('./mtargets').MTargetEvent)
+  | (Base & import('./negotiation').NegotiationEvent) // the Carrier desk's counter-offers and their limits (#1185)
   | (Base & import('./notes').NoteEvent)
   | (Base & import('./onboarding').OnboardingEvent)
   | (Base & import('./openmeteo').FeedEvent)
