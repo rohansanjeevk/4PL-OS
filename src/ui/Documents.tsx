@@ -59,6 +59,11 @@ export function Documents({ s, canWrite }: { s: ShipmentState; canWrite: boolean
           <ETradeDocs s={s} canWrite={canWrite} />
         </Later>
       )}
+      {(k.replacedDocs.get(s.id) ?? []).map((r) => (
+        <p key={r.doc.id} className="text-small text-muted">
+          {r.doc.name} was replaced by {r.byName} on {day(r.at)}. It stays on record, and no check reads it.
+        </p>
+      ))}
       {docs.map((d) => (
         <DocCard key={d.id} d={d} docs={docs} shipmentId={s.id} canWrite={canWrite} />
       ))}

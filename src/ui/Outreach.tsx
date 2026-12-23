@@ -89,8 +89,8 @@ function ChaseCard({ c, alone, sandbox }: { c: ChaseState; alone: Set<OutreachKi
     act(async () => {
       await rec(sendEvent(c, 'simulated', alone, lone ? to : undefined) as unknown as Rec, 'sent');
       const reply = s && simulatedReply(c, s, Date.now());
-      if (reply) await k.stage({ source: 'email', label: reply.label, candidates: reply.candidates, raw: { snippet: reply.snippet, summary: 'Simulated carrier reply' } });
-    }, c.kind === 'detail' ? 'Sent on the simulated network. No reply is made up for a missing detail.' : 'Sent on the simulated network. The carrier’s reply is waiting in intake for a person to post.');
+      if (reply) await k.stage({ source: 'email', label: reply.label, candidates: reply.candidates, raw: { snippet: reply.snippet, summary: 'Simulated carrier reply' }, extracted: { sender: { kind: 'carrier', partyId: c.partyId } } });
+    }, c.kind === 'detail' ? 'Sent on the simulated network. No reply is made up for a missing detail.' : c.kind === 'eway' ? 'Sent on the simulated network. The reply waits in intake with a new arrival time. The bill’s new validity cannot be recorded here yet.' : 'Sent on the simulated network. The carrier’s reply is waiting in intake for a person to post.');
   return (
     <div className="space-y-1 rounded-[6px] border border-line bg-raise p-3 text-[12.5px]" data-testid="chase">
       <div className="flex flex-wrap items-baseline gap-2">

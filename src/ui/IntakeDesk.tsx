@@ -86,7 +86,7 @@ export function DeskBar({ book }: { book: AgentBook }) {
       </div>
       <Intro
         className="mt-1 text-small text-muted"
-        more="A message is ready to post when every field is sure, its references belong to one shipment, its place and time fit the plan and what is already reported, and it comes from a carrier on that shipment. Anything else goes to a person with the words it was read from. For something missing it drafts a question from the record: to a carrier it waits under Read email → Chase carriers, and to a client it is only text for you to send. Orders written inside a message are never followed. It works by rules, with no Claude call."
+        more="A message is ready to post when every field is sure, its references belong to one shipment, its place and time fit the plan and what is already reported, and it comes from a carrier on that shipment. Anything else goes to a person with the words it was read from. For something missing it drafts a question from the record: to a carrier it waits under Read email → Chase carriers, and to a client it is only text for you to send. Papers that answer a request on Customs papers can be attached when they were asked for and agree with the booking and the papers already there. Orders written inside a message are never followed. It works by rules, with no Claude call."
       >
         {mode === 'shadow' ? 'It judges each item but keeps its answer until you have posted or rejected it, so the comparison is fair.' : 'It says what can be posted, what needs a person and what is missing.'}
       </Intro>

@@ -18,9 +18,11 @@
 import type { ShipmentState } from './types';
 import { buildIndex, postable, REF_KEYS, resolve, type Candidate, type RefType, type StagingItem } from './intake';
 import { candidatesOf, EXPECTED, READ_KIND_LABEL, READ_LABEL, readDocument, referencesOf, summaryOf, SURE, type ReadKey, type ReadKind, type Reading } from './docread';
-import { mismatches, placeOf, FIELD_LABEL, type Doc, type FieldKey } from './docs';
+import { DOC_LABEL, mismatches, placeOf, FIELD_LABEL, type Doc, type FieldKey } from './docs';
 import { CLIENTS, LOC, MILESTONE_LABEL, PARTIES, PARTY } from './ref';
 import type { Chase } from './outreach';
+import { billChecks } from './etrade';
+import type { AskedState } from './customsasked';
 import { hash } from './ids';
 
 // ---------- instructions inside a message ----------
@@ -343,13 +345,58 @@ function ask(item: StagingItem, lacks: string[], ship: ShipmentState | undefined
   return { to, ...(chase ? { chase } : {}), subject, body };
 }
 
+// ---------- papers that answer a request (#1238) ----------
+export interface PaperRecord {
+  docs: ReadonlyMap<string, Doc[]>;
+  decisions: Parameters<typeof mismatches>[2];
+  asked: ReadonlyMap<string, AskedState[]>;
+}
+/** Papers may be attached unseen when they were asked for, on that shipment, and agree with the booking and the papers
+ *  already here. That says they are the right papers, not that customs will accept them. */
+export function judgePapers(item: StagingItem, ships: ReadonlyMap<string, ShipmentState>, rec: PaperRecord): IntakeJudgement {
+  const p = item.papers!;
+  const s = ships.get(p.shipmentId);
+  const doubts: Doubt[] = [];
+  const text = [item.label, item.raw?.snippet, ...p.docs.map((d) => d.doc.excerpt)].join('\n');
+  if (item.extracted?.injectionDetected === true || givesInstructions(text)) doubts.push({ field: 'Instructions in the text', why: 'the message tells the reader to do something. Nothing it asks for was done; a person should read the original' });
+  if (!s) doubts.push({ field: 'Shipment', why: 'not one on its way' });
+  if (!rec.asked.get(p.shipmentId)?.some((a) => a.id === p.askId)) doubts.push({ field: 'Request', why: 'nobody here asked for these papers' });
+  if (s && p.docs.length) {
+    const here = rec.docs.get(s.id) ?? [];
+    for (const d of p.docs) if (d.replaces && here.find((x) => x.id === d.replaces)?.kind !== d.doc.kind) doubts.push({ field: DOC_LABEL[d.doc.kind], why: 'it corrects a paper that is not here' });
+    const names = new Set(p.docs.map((d) => d.doc.name));
+    const after = [...here.filter((x) => !x.hsReview && !p.docs.some((d) => d.replaces === x.id)), ...p.docs.map((d) => d.doc)];
+    const seen = new Set<string>();
+    for (const c of billChecks(s, after, rec.decisions, ['BL', 'AWB', 'INVOICE', 'PACKING_LIST'])) {
+      const [mine, other] = names.has(c.first.source) ? [c.first, c.second] : [c.second, c.first];
+      if (c.settled || !names.has(mine.source) || seen.has(`${c.field}|${mine.source}`)) continue;
+      seen.add(`${c.field}|${mine.source}`);
+      doubts.push({ field: c.label, why: `still differs from ${other.source === 'Booking' ? 'the booking' : other.source}`, value: mine.value, record: other.value, place: mine.source });
+    }
+  }
+  const n = p.docs.length;
+  const verdict: IntakeVerdict = doubts.length ? 'person' : n ? 'post' : 'nothing';
+  return {
+    id: `intake-${item.id}-${hash(JSON.stringify([verdict, p.docs.map((d) => [d.doc.id, d.replaces]), doubts.map((x) => [x.field, x.why, x.value, x.record])]))}`,
+    itemId: item.id,
+    kind: 'Customs papers',
+    verdict,
+    reason: doubts.length ? `${doubts[0].field}: ${doubts[0].why}${doubts.length > 1 ? `; and ${doubts.length - 1} more in doubt` : ''}.` : n ? `${n === 1 ? 'The paper was' : `All ${n} papers were`} asked for and ${n === 1 ? 'agrees' : 'agree'} with the booking and the papers already here.` : `No paper yet: they say when it will come${p.promised ? `, ${iso(p.promised)}` : ''}.`,
+    evidence: p.docs.map((d) => ({ field: DOC_LABEL[d.doc.kind], value: d.doc.name, ...(d.replaces ? { place: 'a corrected copy' } : {}) })),
+    doubts,
+    missing: [],
+    shipmentIds: s ? [s.id] : [],
+    rows: [],
+  };
+}
+
 /** Everything waiting, judged, oldest first. */
-export function judgeIntake(staging: readonly StagingItem[], ships: Map<string, ShipmentState>, now: number, archived?: ReadonlyMap<string, ShipmentState>): IntakeJudgement[] {
+export function judgeIntake(staging: readonly StagingItem[], ships: Map<string, ShipmentState>, now: number, archived?: ReadonlyMap<string, ShipmentState>, papers?: PaperRecord): IntakeJudgement[] {
   const waiting = staging.filter((s) => s.status === 'pending');
   if (!waiting.length) return [];
   const idx = buildIndex([...ships.values()]);
   const old = archived?.size ? buildIndex([...archived.values()].filter((s) => !ships.has(s.id))) : undefined;
-  return [...waiting].sort((a, b) => a.createdAt - b.createdAt).map((s) => judge(s, ships, idx, now, old));
+  return [...waiting].sort((a, b) => a.createdAt - b.createdAt).map((s) => (s.papers ? judgePapers(s, ships, papers ?? { docs: new Map(), decisions: new Map(), asked: new Map() }) : judge(s, ships, idx, now, old)));
 }
 
 // ---------- practice mail (sandbox only: the screen checks k.canSimulate) ----------

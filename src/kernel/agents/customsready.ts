@@ -9,7 +9,7 @@
 import type { KernelEvent, ShipmentState } from '../types';
 import type { AgentFacts, Comparison, Draft, DutyModule, Outcome, Proposal } from './contract';
 import { factsKey } from './contract';
-import { askedFor, customsReadiness, importLeg, openGaps, papersDue, projectAsked, type ChaseDraft, type Gap, type ReadyInput, type ReadyRow } from '../customsready';
+import { answersIn, customsReadiness, importLeg, openGaps, papersDue, projectAsked, type ChaseDraft, type Gap, type ReadyInput, type ReadyRow } from '../customsready';
 import { projectDocs } from '../docs';
 import { projectBills } from '../etrade';
 import { dutyTable } from '../sources';
@@ -37,12 +37,12 @@ function toDraft(r: ReadyRow, d: ChaseDraft): Draft {
     // a shipment can wait for the supplier and the carrier at once: each is its own item
     target: { kind: 'document', id: `${d.shipmentId}:${d.holder.role}:${factsKey(d.holder.name)}`, ref: r.ref, shipmentId: d.shipmentId },
     key: factsKey(d.id, d.body),
-    title: cut(d.holder.client ? `${r.ref}: our client holds papers customs will want` : `${r.ref}: ask ${who} for ${gaps.length === 1 ? 'a paper' : `${gaps.length} things`}`, 200),
+    title: cut(d.reminds != null ? `${r.ref}: no answer yet, remind ${d.holder.client ? 'our client' : who}` : d.holder.client ? `${r.ref}: our client holds papers customs will want` : `${r.ref}: ask ${who} for ${gaps.length === 1 ? 'a paper' : `${gaps.length} things`}`, 200),
     reason: cut(`${gaps.map((g) => g.title).join('. ')}. ${needed ? `Needed at ${LOC[r.port]?.name ?? r.port} because ${r.due.why}.` : 'Only needed to pay the lower duty.'}`, 600),
     evidence: gaps.slice(0, 12).map((g) => ({ text: cut(`${g.title}. ${g.detail}`, 400), source: cut(g.basis.kind === 'official' ? g.basis.source.label : `Papers and booking of ${r.ref}`, 200) })),
     moneyInr: 0,
     contacts: d.holder.client ? 'none' : 'carrier',
-    params: { message: d.id, gaps: d.gaps, subject: d.subject, body: cut(d.body, 4000) },
+    params: { message: d.id, gaps: d.gaps, subject: d.subject, body: cut(d.body, 4000), ...(d.reminds != null ? { after: d.reminds } : {}) },
   };
 }
 const gapsIn = (p: Proposal) => (Array.isArray(p.params?.gaps) ? p.params.gaps.map(String) : []);
@@ -59,14 +59,15 @@ const arrivedAt = (s: ShipmentState) => importLeg(s)?.milestones.find((m) => m.c
 export const CUSTOMS_READINESS: DutyModule = {
   id: ID,
   propose(f, now) {
-    const rows = customsReadiness({ ...input(f), ships: f.shipments.values(), now });
-    return rows.flatMap((r) => r.drafts.filter((d) => d.gaps.some((g) => !askedFor(g, asked(f, r.shipmentId)))).map((d) => toDraft(r, d)));
+    // what is waiting for its answer has no draft; one nobody answered comes back as a reminder (#1238)
+    const rows = customsReadiness({ ...input(f), ships: f.shipments.values(), now, asked: f.once('customs:asked', () => projectAsked(f.events)), answers: answersIn(f.staging) });
+    return rows.flatMap((r) => r.drafts.map((d) => toDraft(r, d)));
   },
   effects: () => [],
   compare(p, f): Comparison | null {
     const s = shipOf(p, f);
     if (!s) return null;
-    const a = asked(f, s.id).find((x) => x.gaps.some((g) => gapsIn(p).includes(g)));
+    const a = asked(f, s.id).find((x) => x.at > Number(p.params?.after ?? 0) && x.gaps.some((g) => gapsIn(p).includes(g)));
     if (a) return { agreed: true, did: `Asked ${a.holder.name ?? `the ${a.holder.role}`} for it` };
     if (!stillOpen(p, s, f).length) return { agreed: false, did: 'Nobody asked, and it was settled anyway' };
     return arrivedAt(s) != null ? { agreed: false, did: 'Nobody asked before it arrived' } : null;

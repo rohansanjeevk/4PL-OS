@@ -2,7 +2,7 @@
 // time left, who holds it and the message to them. A person sends the message; nothing is filed from here.
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { askedEvent, askedFor, basisText, customsReadiness, projectAsked, READY_DAYS, SOURCES, type AskedState, type ChaseDraft, type Gap, type ReadyRow } from '@/kernel/customsready';
+import { answersIn, askedEvent, askedFor, basisText, customsReadiness, projectAsked, READY_DAYS, SOURCES, type AskedState, type ChaseDraft, type Gap, type ReadyRow, type Waiting } from '@/kernel/customsready';
 import { comparedCases, isStopped, modeOf, projectAgents, waitingFor, type AgentBook } from '@/kernel/agents/book';
 import { projectBills } from '@/kernel/etrade';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
@@ -26,15 +26,20 @@ const summary = (gaps: Gap[]) => {
   return [...(gone.length ? [`Missing: ${gone.join(', ')}`] : []), ...gaps.filter((g) => g.kind !== 'missing').map((g) => g.title)].join(' · ');
 };
 
+/** Where the requests on this line stand, in a few words. */
+const standing = (r: ReadyRow) => (r.drafts.some((d) => d.reminds != null) ? 'No answer yet: remind them' : r.waiting.some((w) => w.itemId) ? 'Answered: the reply waits in Intake' : r.waiting.length ? 'Asked, waiting for an answer' : '');
+
 export function CustomsReady() {
   const k = useKernel();
   const live = k.workspace === 'live';
-  const minute = Math.floor(k.now / 60_000) * 60_000;
-  const rows = useMemo(
-    () => customsReadiness({ ships: k.list, docs: k.docs, decisions: k.docDecisions, now: minute, live, boxes: k.dnd, bills: k.canSimulate ? projectBills(k.events) : undefined, duty: dutyTable({ events: k.events, live }), tariff: tariffBook(k.events, live).current }),
-    [k.list, k.docs, k.docDecisions, k.dnd, k.events, k.canSimulate, minute, live],
-  );
+  // a practice day is three minutes, so the sandbox looks more often
+  const slot = live ? 60_000 : 10_000;
+  const minute = Math.floor(k.now / slot) * slot;
   const asked = useMemo(() => projectAsked(k.events), [k.events]);
+  const rows = useMemo(
+    () => customsReadiness({ ships: k.list, docs: k.docs, decisions: k.docDecisions, now: minute, live, boxes: k.dnd, bills: k.canSimulate ? projectBills(k.events) : undefined, duty: dutyTable({ events: k.events, live }), tariff: tariffBook(k.events, live).current, asked, answers: answersIn(k.staging) }),
+    [asked, k.staging, k.list, k.docs, k.docDecisions, k.dnd, k.events, k.canSimulate, minute, live],
+  );
   // only what waits for a person: while the desk is in shadow mode its choices stay out of sight
   const book = useMemo(() => projectAgents(k.events), [k.events]);
   const proposed = useMemo(() => new Map(waitingFor(book, DUTY).map((p) => [String(p.params?.message), p.id])), [book]);
@@ -150,7 +155,12 @@ function Row({ r, asked, proposed, open, toggle }: { r: ReadyRow; asked: AskedSt
           <span className="block text-small text-muted">{CLIENT[r.clientId]?.short ?? r.clientId}</span>
         </span>
         <span className="order-last col-span-full text-muted md:order-none md:col-span-1">
-          {need.length ? summary(need) : <span className="text-ok">Ready{r.gaps.length ? ', and a lower duty may be possible' : ''}</span>}
+          {need.length ? (
+            <>
+              {summary(need)}
+              {standing(r) && <span className="block text-small">{standing(r)}</span>}
+            </>
+          ) : <span className="text-ok">Ready{r.gaps.length ? ', and a lower duty may be possible' : ''}</span>}
         </span>
         <span className="hidden md:block">
           <span className="flex items-center gap-1.5">
@@ -215,7 +225,10 @@ function Row({ r, asked, proposed, open, toggle }: { r: ReadyRow; asked: AskedSt
           )}
           <div className="flex flex-wrap gap-2">
             {r.drafts.map((d) => (
-              <Message key={d.id} d={d} done={asked.find((a) => a.id === d.id)} proposal={proposed.get(d.id)} />
+              <Message key={d.id} d={d} proposal={proposed.get(d.id)} />
+            ))}
+            {r.waiting.map((w) => (
+              <Sent key={w.ask.id} w={w} />
             ))}
           </div>
         </div>
@@ -224,7 +237,40 @@ function Row({ r, asked, proposed, open, toggle }: { r: ReadyRow; asked: AskedSt
   );
 }
 
-function Message({ d, done, proposal }: { d: ChaseDraft; done?: AskedState; proposal?: string }) {
+/** A request that is out: who sent it, and what happens next. */
+function Sent({ w }: { w: Waiting }) {
+  const k = useKernel();
+  const ui = useUi();
+  return (
+    <section className="w-full rounded-card border border-line bg-raise p-3" data-testid="customs-message" aria-label={`Message to ${whoIs(w.ask.holder)}`}>
+      <h3 className="font-semibold">Asked {whoIs(w.ask.holder)}</h3>
+      <p>
+        <span className="text-ok">
+          Sent by {k.nameOf(w.ask.by)} on {day(w.ask.at)}.
+        </span>{' '}
+        {w.itemId
+          ? 'They have answered. The reply waits in Intake.'
+          : w.promised
+            ? `They say the papers will come on ${day(w.promised)}. If they do not, a reminder appears here.`
+            : 'No answer yet. If none comes, a reminder appears here.'}
+        {k.canSimulate && !w.itemId && <span className="text-muted"> In practice a day’s wait takes three minutes, and answers are simulated.</span>}
+      </p>
+      {w.itemId && (
+        <div className="mt-2">
+          <Btn kind="line" onClick={() => ui.go('intake')}>
+            Open Intake
+          </Btn>
+        </div>
+      )}
+      <details className="mt-1">
+        <summary className="cursor-pointer text-small text-muted">The message</summary>
+        <pre className="mt-1 max-w-[90ch] whitespace-pre-wrap font-sans text-body">{w.ask.body}</pre>
+      </details>
+    </section>
+  );
+}
+
+function Message({ d, proposal }: { d: ChaseDraft; proposal?: string }) {
   const k = useKernel();
   const [write, setWrite] = useState(false);
   const [msg, setMsg] = useState('');
@@ -253,25 +299,20 @@ function Message({ d, done, proposal }: { d: ChaseDraft; done?: AskedState; prop
       if (proposal) await k.decideAgent(proposal, 'approved');
       await k.record(askedEvent(d) as unknown as { type: string } & Record<string, unknown>, 'customsready', d.id);
     });
-  if (!write && !proposal && !done)
+  if (!write && !proposal)
     return (
       <Btn kind="line" onClick={() => setWrite(true)}>
-        Write to {whoIs(d.holder)}
+        {d.reminds != null ? 'Remind' : 'Write to'} {whoIs(d.holder)}
       </Btn>
     );
   return (
     <section className="w-full rounded-card border border-line bg-raise p-3" data-testid="customs-message" aria-label={`Message to ${whoIs(d.holder)}`}>
       <h3 className="font-semibold">Message to {whoIs(d.holder)}</h3>
+      {d.reminds != null && <p className="text-amber">Asked on {day(d.reminds)}, with no answer that settles it.</p>}
       {proposal && <p className="text-ai">Proposed by the Customs desk. It waits for you.</p>}
       {d.holder.client && <p className="text-amber">This is our client: check the wording before you send it.</p>}
       <pre className="mt-1 max-w-[90ch] whitespace-pre-wrap font-sans text-body">{d.body}</pre>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        {done ? (
-          <span className="text-ok">
-            Sent by {k.nameOf(done.by)} on {day(done.at)}
-          </span>
-        ) : (
-          <>
             <Btn kind="line" onClick={copy}>
               Copy the message
             </Btn>
@@ -283,8 +324,6 @@ function Message({ d, done, proposal }: { d: ChaseDraft; done?: AskedState; prop
                 Not needed
               </Btn>
             )}
-          </>
-        )}
         {msg && (
           <span role="status" className="text-muted">
             {msg}
