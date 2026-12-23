@@ -98,6 +98,7 @@ otherwise.
 
 | Area | What it does |
 |---|---|
+| Connect your data | The first tab of Intake: drop an untidy spreadsheet of shipments, orders or rates; the OS matches the columns, asks what the file does not say (dates, units, currency, places), shows every row, and puts shipments on the map. Lists the connections to make and what each feed switches on; those that need a key wait for the server |
 | Intake | Orders and documents from pasted text, files and photos (and Gmail, in the artifact) into a queue, read by Claude or by rules |
 | Intake desk | Intake → Inbox: a member of the ops room team checks each waiting message or document against the record and says what can be posted, what needs a person (with the words it was read from) and what is missing, with a question drafted. Starts in shadow mode; a client is only ever a draft for a person; orders written inside a message are ignored (#1184) |
 | WhatsApp intake practice | Sandbox only, simulated: invented WhatsApp Business text-envelope examples read through the intake seam, rules first with an optional AI suggestion and a rule fallback. Every candidate stays unchecked in the ordinary intake inbox for a person to review, duplicate messages, status receipts and unsupported images/audio are not turned into events, and a delivery message is not recorded as proof of delivery. It does not connect to WhatsApp, receive a webhook, use a provider key or contact a client; provider selection and live webhook work are still to come (#22) |

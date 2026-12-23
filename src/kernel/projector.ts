@@ -46,6 +46,8 @@ export function project(events: KernelEvent[], now: number, asOf = Infinity, cfg
 export function foldShipment(id: string, evs: KernelEvent[], now: number, cfg: LearnedConfig): ShipmentState | null {
   const created = evs.find((e) => e.type === 'SHIPMENT_CREATED');
   if (!created || created.type !== 'SHIPMENT_CREATED') return null;
+  // brought in by mistake and taken out again (#1204): it leaves every screen; its events stay in the log
+  if (evs.some((e) => e.type === 'SHIPMENT_WITHDRAWN')) return null;
   const plan = created.plan;
   const legs: LegState[] = plan.legs.map((l) => ({
     ...l,

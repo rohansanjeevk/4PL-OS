@@ -9,6 +9,7 @@ import { allLanes } from '@/kernel/lanes';
 import { LaneBook } from './LaneSetup';
 import { GstEdit, gstSummary } from './GstEdit';
 import { Loading, SheetImport } from './screens';
+import { openTab } from './paths';
 import { describePlace, kindFor, loadGazetteer, nearestPlace, searchPlaces, type Gazetteer, type Place } from '@/kernel/places';
 
 // the map under the place form: MapLibre loads only when the Places tab is opened (#375)
@@ -95,6 +96,13 @@ export function LiveSetup() {
         <p className="mt-1 max-w-[80ch] text-[12.5px] text-muted">
           This book holds only what your team brings in. The simulator is off here and nothing simulated is shown. To practise or run the guided demo, switch to Sandbox at the top right; the two never mix.
         </p>
+      </div>
+      <div className="flex max-w-[900px] flex-wrap items-center justify-between gap-3 border-b border-line px-6 py-4">
+        <div className="min-w-0">
+          <div className="text-[14px] font-semibold">Quickest: one spreadsheet of your shipments</div>
+          <p className="mt-0.5 text-[12.5px] text-muted">It adds the clients, carriers and places it names, and puts your freight on the map. Or go step by step below.</p>
+        </div>
+        <Btn kind="solid" onClick={() => (openTab('intake', 'connect'), ui.go('intake'))}>Connect your data</Btn>
       </div>
       <ol className="max-w-[900px] px-6">
         <Step n={1} done={clients.length > 0} title="Add the clients you work for">
