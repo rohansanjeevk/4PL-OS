@@ -4,11 +4,12 @@ import { AGENT, type AgentId } from '../ops';
 import { roleFor } from '../roles';
 import type { KernelEvent } from '../types';
 import type { ActionInfo, DutyId, DutyInfo, ExistingId, StopScope } from './contract';
+import { withTaught } from './taughtlist';
 
 /** A brief handed to a person: it writes nothing, and only a person can take it further. */
 const BRIEF: ActionInfo = { label: 'Hand to a person with a brief', effects: [], contacts: 'none', alone: false };
 
-export const DUTIES: Record<DutyId, DutyInfo> = {
+const LISTED: Record<DutyId, DutyInfo> = {
   'customs.readiness': {
     id: 'customs.readiness',
     agent: 'customs',
@@ -90,7 +91,10 @@ export const DUTIES: Record<DutyId, DutyInfo> = {
     load: () => import('./planning').then((m) => m.default),
   },
 };
-export const DUTY_IDS = Object.keys(DUTIES) as DutyId[];
+/** Every duty by id: those above, and any routine a person taught (#1190), whose actions are fixed in taughtlist.ts. */
+export const DUTIES = withTaught(LISTED);
+/** The duties in code. `projectRoutines` lists the taught ones. */
+export const DUTY_IDS = Object.keys(LISTED) as DutyId[];
 
 /** Work that existed before the contract, with its own events, limits and screens, unchanged. `acts` recognises what it
  *  writes by itself, so that a stop holds for it too. */

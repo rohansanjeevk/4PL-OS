@@ -54,7 +54,7 @@ export function dutyFigures(b: AgentBook, duty: DutyId, now: number): DutyFigure
   };
 }
 /** Duties that may do something with nobody approving, as the settings stand. */
-export const actingAlone = (b: AgentBook): DutyId[] => (Object.keys(DUTIES) as DutyId[]).filter((d) => modeOf(b, d) === 'alone' && limitsOf(b, d).perDay > 0 && !isStopped(b, d));
+export const actingAlone = (b: AgentBook): DutyId[] => (Object.keys(b.modes) as DutyId[]).filter((d) => modeOf(b, d) === 'alone' && limitsOf(b, d).perDay > 0 && !isStopped(b, d));
 
 /** Work that existed before the contract, read from its own record. */
 export interface ExistingStatus {

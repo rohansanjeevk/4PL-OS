@@ -25,6 +25,7 @@ import { PORTAL_EVENT_TYPES } from './portal';
 import { LESSON_EVENT_FAMILY } from './academy';
 import { ACCT_EVENT_FAMILY } from './acctexport';
 import { AGENT_WORK_EVENT_FAMILY } from './agents/contract';
+import { ROUTINE_EVENT_FAMILY } from './agents/taughtlist';
 import { CLIENT_AI_EVENT_FAMILY } from './aipolicy';
 import { ALLOCATION_EVENT_FAMILY } from './allocation';
 import { AUDIT_EVENT_FAMILY } from './audit';
@@ -189,6 +190,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   // alphabetical order: put a new one in its place, not at the end (#862)
   ...ACCT_EVENT_FAMILY,
   ...AGENT_WORK_EVENT_FAMILY,
+  ...ROUTINE_EVENT_FAMILY,
   ...ALLOCATION_EVENT_FAMILY,
   ...AUDIT_EVENT_FAMILY,
   ...AUTONOMY_EVENT_FAMILY,
