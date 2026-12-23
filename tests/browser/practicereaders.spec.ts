@@ -1,0 +1,25 @@
+// Practice readers (#1287): in the sandbox, load two simulated samples under Sim & data and see
+// the candidates each would make and what a broken reference is refused for. Nothing is written.
+import { test, expect, loadDemo } from './fixtures';
+
+test('practice readers show simulated candidates and refusal reasons', async ({ app }) => {
+  const { page } = app;
+  test.setTimeout(180_000);
+  await loadDemo(app);
+  await page.evaluate(() => (location.hash = 'data'));
+  const box = page.getByTestId('practice-readers');
+  await expect(box).toContainText('Practice readers (simulated)');
+  await expect(box).toContainText('SAP S/4HANA');
+  await expect(box).toContainText('ONDC status');
+  await box.getByRole('button', { name: 'Load SAP S/4HANA sample', exact: true }).click();
+  const sap = box.getByTestId('practice-reader-sap');
+  await expect(sap).toContainText('Order SIM-SO-1');
+  await expect(sap).toContainText('Delivery SIM-DEL-1');
+  await expect(sap).toContainText('Nothing refused.');
+  await expect(sap).toContainText('Refused with one reference broken on purpose');
+  await box.getByRole('button', { name: 'Load Oracle OTM sample', exact: true }).click();
+  const otm = box.getByTestId('practice-reader-otm');
+  await expect(otm).toContainText('Planned shipment SAMPLE-REF');
+  await expect(otm).toContainText('Milestone DELIVERED at INNSA');
+  expect(app.errors).toEqual([]);
+});

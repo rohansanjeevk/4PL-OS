@@ -20,7 +20,7 @@ import { SensorLimitsEditor } from './Sensors';
 import { LatenessEditor } from './LatenessEditor';
 import type { MilestoneCode } from '@/kernel/types';
 import { rel } from './format';
-import { DataSharing, Later, SecurityPrivacy } from './screens';
+import { DataSharing, Later, PracticeReaders, SecurityPrivacy } from './screens';
 
 const CAP = 25_000;
 
@@ -32,6 +32,7 @@ const SECTIONS = [
   ['sd-reference', 'Carriers and standards'],
   ['sd-sharing', 'Data sharing'],
   ['sd-security', 'Security and privacy'],
+  ['sd-practice', 'Practice readers'],
   ['sd-sources', 'What feeds the OS'],
 ] as const;
 
@@ -282,6 +283,11 @@ export function SimData() {
       <div id="sd-security">
         <Later>
           <SecurityPrivacy />
+        </Later>
+      </div>
+      <div id="sd-practice">
+        <Later>
+          <PracticeReaders />
         </Later>
       </div>
       <section id="sd-sources" className="border-t border-line bg-bg p-5">
