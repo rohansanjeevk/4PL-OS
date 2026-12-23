@@ -3,6 +3,7 @@ import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, Intro, PageHead, Waiting } from './bits';
 import { TabRow } from './paths';
+import { FeedHealth, Later } from './screens';
 import { readFileRows } from './xlsx';
 import { SheetImport } from './SheetImport';
 import { useEvolution } from '@/kernel/evolution';
@@ -17,7 +18,7 @@ import { LOC, MILESTONE_LABEL } from '@/kernel/ref';
 import { abs, absAt, rel } from './format';
 import type { MilestoneCode, Source } from '@/kernel/types';
 
-type Tab = 'inbox' | 'file' | 'sheet' | 'document' | 'email';
+type Tab = 'inbox' | 'file' | 'sheet' | 'document' | 'email' | 'feeds';
 
 const SRC_LABEL: Record<Source, string> = { csv: 'File', email: 'Email', document: 'Document', manual: 'Manual', sim: 'Simulator', system: 'System', edi: 'EDI file', driver: 'Driver', sensor: 'Sensor', portal: 'Client portal', link: 'Carrier link' };
 
@@ -36,6 +37,7 @@ export function Intake() {
     ['sheet', 'Orders, rates and scorecards'],
     ['document', 'Read a document'],
     ['email', 'Read email'],
+    ['feeds', 'Feed health'],
   ];
   return (
     <div className="flex h-full flex-col">
@@ -50,6 +52,13 @@ export function Intake() {
         )}
         {tab === 'document' && <DocImport onStaged={go} />}
         {tab === 'email' && <EmailImport onStaged={go} />}
+        {tab === 'feeds' && (
+          <div className="scroll-y h-full">
+            <Later>
+              <FeedHealth />
+            </Later>
+          </div>
+        )}
       </div>
       {!k.canWrite && <div className="border-t border-line bg-amberbg px-3 py-1.5 text-[12.5px] text-amber">You have view-only access, so you can look but not import or post.</div>}
     </div>

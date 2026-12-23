@@ -344,6 +344,8 @@ export interface KernelApi {
   rfqs: Map<string, RfqState>;
   /** write a module's event (quotes, allocations, payables and the rest): a person's action, id fixed by `key` so a repeat is harmless. Each module projects its own state from `events`. */
   record: (e: { type: string } & Record<string, unknown>, area: string, key: string) => Promise<void>;
+  /** sandbox only (#1205): the runs of three practice feeds, one quiet, one with a renamed column, one as usual */
+  practiceFeeds: () => Promise<void>;
   /** open a tender, add or withdraw a bid, or cancel; awards go through awardRfq */
   rfqWrite: (e: Exclude<RfqEvent, { type: 'RFQ_AWARDED' }>) => Promise<void>;
   /** approve an award: checked in code, then each winning bid is published as the lane's rate card. Returns the reasons it was refused, if any. */
@@ -397,7 +399,7 @@ const ACTION_KEYS = [
   'draftGainshareInvoice', 'sealHistories', 'saveView', 'setLateness', 'record', 'rfqWrite', 'awardRfq',
   'boardPin', 'boardUnpin', 'boardOrder', 'boardShare', 'setTarget', 'keepForecast', 'tickStep', 'setSla',
   'approveNotice', 'skipNotice', 'attachDoc', 'decideMismatch', 'reviewDocHs', 'startLesson', 'decideDamage',
-  'suggestDamage', 'attachSamplePhotos', 'addPracticePrices',
+  'suggestDamage', 'attachSamplePhotos', 'addPracticePrices', 'practiceFeeds',
   'setPracticeKind',
 ] as const;
 export type KernelActions = Pick<KernelApi, (typeof ACTION_KEYS)[number]>;
@@ -1543,6 +1545,12 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     }
     return n;
   };
+  const practiceFeeds = async () => {
+    if (wsRef.current === 'live') throw new Error('Practice feeds are for the sandbox only.');
+    const events = (await import('./practicefeeds')).practiceFeedEvents(Date.now(), me);
+    const doc: StoredDoc = { kind: 'batch', source: 'sim', label: 'Practice feeds', events };
+    await put(`events/bat_${hash(events.map((e) => e.id).join(','))}`, doc as unknown as Record<string, unknown>);
+  };
   const billEvent = (key: string) => {
     const t = Date.now();
     return { id: evtId('manual', 'billing', key, t), aggregateId: '_billing', shipmentId: '_billing', occurredAt: t, recordedAt: t, source: 'manual' as const, actor: me };
@@ -2392,6 +2400,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     savePlan,
     decidePlan,
     writeRaw: writeEvent,
+    practiceFeeds,
     setWorkspace,
     setPracticeKind,
     saveClient,

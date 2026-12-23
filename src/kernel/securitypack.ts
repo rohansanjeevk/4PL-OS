@@ -51,6 +51,7 @@ import { CONTRACT_LIFE_EVENT_FAMILY } from './contractlife';
 import { COST_SERVE_EVENT_FAMILY } from './costserve';
 import { CUSTOMS_FILING_EVENT_FAMILY } from './customsfiling';
 import { DAMAGE_EVENT_FAMILY } from './damage';
+import { DATA_FEED_EVENT_FAMILY } from './datafeeds';
 import { SHARING_EVENT_FAMILY } from './datasharing';
 import { DECARBON_EVENT_FAMILY } from './decarbon';
 import { DEMAND_EVENT_FAMILY } from './demand';
@@ -64,6 +65,7 @@ import { ELECTRIC_EVENT_FAMILY } from './electric';
 import { E_TRADE_EVENT_FAMILY } from './etrade';
 import { EU_CARBON_EVENT_FAMILY } from './eucarbon';
 import { EVOLVE_EVENT_FAMILY } from './evolve';
+import { FEED_HEALTH_EVENT_FAMILY } from './feedhealth';
 import { FINDING_EVENT_FAMILY } from './findings';
 import { GST_EVENT_FAMILY } from './gst';
 import { IBP_CYCLE_EVENT_FAMILY } from './ibpcycle';
@@ -207,6 +209,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...COST_SERVE_EVENT_FAMILY,
   ...CUSTOMS_FILING_EVENT_FAMILY,
   ...DAMAGE_EVENT_FAMILY,
+  ...DATA_FEED_EVENT_FAMILY,
   ...DECARBON_EVENT_FAMILY,
   ...DEMAND_EVENT_FAMILY,
   ...DISRUPTION_DELAY_EVENT_FAMILY,
@@ -221,6 +224,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...EMISSIONS_TARGET_EVENT_FAMILY,
   ...EU_CARBON_EVENT_FAMILY,
   ...EVOLVE_EVENT_FAMILY,
+  ...FEED_HEALTH_EVENT_FAMILY,
   ...FINDING_EVENT_FAMILY,
   ...FORECAST_EVENT_FAMILY,
   ...GST_EVENT_FAMILY,

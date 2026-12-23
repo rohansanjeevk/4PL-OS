@@ -53,6 +53,7 @@ import {
   PathHome,
   ControlRoom,
   Welcome,
+  StaleNote,
 } from "./screens";
 import type { Shape } from "./Skeleton";
 import { remember } from "./recent";
@@ -473,6 +474,8 @@ export function Shell() {
   useEffect(() => {
     if (ready && openedId) remember(k.workspace, { kind: "ship", id: openedId });
   }, [ready, k.workspace, openedId]);
+  // the note on stale data loads only once a feed is on record (#1205)
+  const hasFeeds = useMemo(() => k.events.some((e) => e.type === "DATA_IMPORTED" || e.type === "CONNECTOR_SYNCED"), [k.events]);
   const welcoming = welcome || (route === "tower" && ready && k.workspace === "sandbox" && !k.list.length);
 
   // the badge counts rows in the Exceptions list: one radar warning counts once (#510)
@@ -642,6 +645,11 @@ export function Shell() {
             <div className="border-b border-line bg-panel px-4 py-1 text-[12px] text-amber" data-testid="practice-shipper">
               {practiceShipperNote}
             </div>
+          )}
+          {hasFeeds && (
+            <Later>
+              <StaleNote route={route} onOpen={() => void openStageWith(go, "intake", ["Feed health"])} />
+            </Later>
           )}
           <div className="flex min-h-0 flex-1">
             <main className={cx("min-w-0 flex-1", routePending && "opacity-70 transition-opacity")} aria-busy={routePending}>
