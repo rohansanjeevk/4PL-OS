@@ -1,0 +1,11 @@
+{
+  "checker": {
+    "good": {"faults":[{"check":"money","why":"The approval needs review.","quote":"INVOICE_APPROVED"}]},
+    "bad": {"faults":[{"check":"money","why":"The total is 999999.","quote":"an invented statement"}]}
+  },
+  "ask": {
+    "question":"Where is 4PL-2612-0042?",
+    "good":{"answer":"4PL-2612-0042 is a simulated practice shipment.","cites":["4PL-2612-0042"]},
+    "bad":{"answer":"4PL-2612-0042 and 4PL-9999-0001 are late.","cites":["4PL-2612-0042","4PL-9999-0001"]}
+  }
+}
