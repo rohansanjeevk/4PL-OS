@@ -258,6 +258,12 @@ export function readProspectInvoices(rows: string[][], m: SheetMapping): Prospec
   const errors: RowError[] = [];
   for (const { row, r } of records) {
     const g = (k: string) => get(r, m, k);
+    // Do not interpret a subtotal as a charge or guess missing invoice details.
+    const summary = Object.values(r).some(v => /^(?:sub[ -]*total|grand total|total)\s*:?$/i.test(v.trim()));
+    if (summary && (!g('invoice') || !g('carrier') || !g('date') || !g('ref') || !g('charge'))) {
+      errors.push({ row, msg: 'This looks like a total or subtotal row. Remove the summary row from the file and choose it again.' });
+      continue;
+    }
     const err: string[] = [];
     const amount = prospectNum(g('amount'));
     if (!Number.isFinite(amount)) err.push(numberIssue(g('amount'), `amount "${g('amount')}" is not a number`));
