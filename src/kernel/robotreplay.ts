@@ -129,6 +129,7 @@ export function replayProblem(m: unknown): string | null {
   if (!isObj(m)) return 'not a message';
   if (typeof m.serialNumber !== 'string' || !m.serialNumber.trim() || m.serialNumber.length > 80) return 'no serial number';
   if (typeof m.timestamp !== 'string' || !Number.isFinite(Date.parse(m.timestamp))) return 'no timestamp';
+  if (typeof m.manufacturer === 'string' && m.manufacturer.length > 80) return 'manufacturer too long';
   const p = m.agvPosition;
   if (!isObj(p) || !finite(p.x) || !finite(p.y) || !finite(p.theta)) return 'no position';
   if (p.positionInitialized === false) return 'position not initialised';
@@ -191,23 +192,37 @@ export function readRecording(ws: Workspace, name: string, text: string, o: { sa
   const at = (s: ReplayMessage['state']) => Date.parse(s.timestamp);
   ok.sort((a, b) => at(a) - at(b) || a.serialNumber.localeCompare(b.serialNumber) || (a.headerId ?? 0) - (b.headerId ?? 0));
   const t0 = at(ok[0]);
+  // Match openflow3d's manufacturer/serial fleet id. Detect ambiguous slash combinations before
+  // accepting either identity, so observations and the renderer cannot merge unrelated robots.
+  const idFor = (s: ReplayMessage['state']) => s.manufacturer ? `${s.manufacturer}/${s.serialNumber}` : s.serialNumber;
+  const identityFor = (s: ReplayMessage['state']) => JSON.stringify([s.manufacturer || null, s.serialNumber]);
+  const owners = new Map<string, Set<string>>();
+  for (const s of ok) {
+    if ((at(s) - t0) / 1000 > REPLAY_MAX_SPAN_S) continue;
+    const id = idFor(s), set = owners.get(id) ?? new Set<string>();
+    set.add(identityFor(s));
+    owners.set(id, set);
+  }
   const vehicles: string[] = [];
   const lastHeader = new Map<string, number>();
   const messages: ReplayMessage[] = [];
   for (const s of ok) {
     const t = (at(s) - t0) / 1000;
     if (t > REPLAY_MAX_SPAN_S) { no('over 24 hours after the first message'); continue; }
-    if (!vehicles.includes(s.serialNumber)) {
+    const vehicle = idFor(s);
+    if ((owners.get(vehicle)?.size ?? 0) > 1) { no('ambiguous robot identity'); continue; }
+    if (!vehicles.includes(vehicle)) {
       if (vehicles.length >= REPLAY_MAX_VEHICLES) { no('over 64 vehicles'); continue; }
-      vehicles.push(s.serialNumber);
+      vehicles.push(vehicle);
     }
-    const prev = lastHeader.get(s.serialNumber);
+    const prev = lastHeader.get(vehicle);
     if (s.headerId !== undefined) {
       if (prev !== undefined && s.headerId <= prev) { no('repeated or older header id'); continue; }
-      lastHeader.set(s.serialNumber, s.headerId);
+      lastHeader.set(vehicle, s.headerId);
     }
-    messages.push({ t, vehicle: s.serialNumber, state: s });
+    messages.push({ t, vehicle, state: s });
   }
+  if (!messages.length) throw new Error('No unambiguous robot identity can be replayed from this recording.');
   const maps = [...new Set(messages.map((m) => m.state.agvPosition.mapId).filter((x): x is string => !!x))].sort();
   return { name, replay: true, sample: !!o.sample, messages, vehicles, maps, spanS: messages[messages.length - 1].t, startedAt: ok[0].timestamp, rejected };
 }

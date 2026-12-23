@@ -40,7 +40,7 @@ export const ANALYTICS_PLANNING: Track = {
           ['Small clients are less reliable', 'Their carriers report less often', 'It is a mistake'],
         ),
       ],
-      wrap: 'Say the figure with its range, and call a change real only when the OS does. Each figure’s definition is one click away under its name.',
+      wrap: 'Say the figure with its range, and call a change real only when the OS does. Each figure’s definition is one click away under its name. On Forecasts, the nightly Python model (simulated, sandbox only) sits beside the built-in forecast with its backtest score and range; it never replaces the built-in one until the gain is shown to be real.',
     },
     {
       id: 'an-network',
