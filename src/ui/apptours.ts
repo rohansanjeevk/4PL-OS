@@ -96,12 +96,14 @@ export const APP_TOURS: AppTour[] = [
     id: 'app-ops',
     app: 'ops',
     lesson: 'ct-ops-room',
-    screens: ['Ops'],
+    screens: ['Ops', 'AgentRuns'],
     title: 'Ops room',
     blurb: 'Agents price the moves for an incident; a person approves the plan.',
     steps: [
       { title: 'Autonomy level', body: 'What may happen without you. By default nothing that spends money or contacts a client happens until a person approves it.', route: 'ops', target: 'Autonomy level' },
       { title: 'Earned autonomy', body: 'A kind of move can act alone only after people have approved it unchanged and it has worked out, both above bars an admin sets. One late result takes it back.', route: 'ops', target: 'Earned autonomy' },
+      { title: 'Everyday work', body: 'The same agents also work between incidents: exceptions, invoices, documents, stock. Every job starts in [[shadow mode]], and an admin decides how far each may go. What waits for you is at the top.', route: 'ops', click: ['Everyday work'], target: 'The team', lesson: 'ct-agents' },
+      { title: 'Stop button', body: 'Anyone who works here can stop one job, one agent or all of them. Only an admin starts them again.', route: 'ops', click: ['Everyday work'], target: 'Stop all agents', lesson: 'ct-agents' },
     ],
   },
   {
@@ -139,6 +141,7 @@ export const APP_TOURS: AppTour[] = [
     title: 'Intake',
     blurb: 'Bring outside information in: files, sheets, documents and email. A person checks it first.',
     steps: [
+      { title: 'Connect your data', body: 'Start here: drop the spreadsheet you already keep. The OS matches its columns, asks about dates and units it cannot tell, shows every row, and puts your shipments on the map.', route: 'intake', target: 'Connect your data' },
       { title: 'The inbox', body: 'Everything that comes in lands here first, and an unknown reference is never guessed onto a shipment. The [[Intake desk]] checks each item against the record: what is sure can be posted, what is in doubt goes to a person, and for what is missing it drafts a question. Orders written inside a message are ignored.', route: 'intake', target: 'Inbox' },
       { title: 'Import a file', body: 'A carrier’s status file, read line by line into the inbox.', route: 'intake', target: 'Import a file' },
       { title: 'Orders, rates and scorecards', body: 'A spreadsheet of orders, rates or scorecards. Every row is checked and nothing is written until you confirm.', route: 'intake', target: 'Orders, rates and scorecards' },
@@ -241,7 +244,7 @@ export const APP_TOURS: AppTour[] = [
       { title: 'Tenders, spend and cost to serve', body: 'Draft a [[tender]] from the last twelve months of completed legs, or offer one uncovered load to a pool of carriers at once as a [[spot load]]. Freight spend beside it groups by category and client and adds up to approved spend, negotiated and realised savings apart; Cost to serve shows each client’s contribution with activity time estimated apart, never added to measured figures. Internal only.', route: 'analytics', click: ['Tenders'], target: 'Spot loads', lesson: 'rd-spot' },
       { title: 'CBAM pack', body: 'For goods sold into the EU under [[CBAM]]: each export’s goods line and its plant’s emissions answer, packed per importer and quarter. On the Emissions tab, the decarbonisation programme sets a target pathway and ranks levers by cost per tonne; measured and estimated stay apart.', route: 'analytics', click: ['CBAM pack'], target: 'CBAM data pack', lesson: 'money-cbam' },
       { title: 'Planning, the weekly bridge and the plan in money', body: 'Demand planning forecasts with ranges; a client’s comment on its own forecast waits for a planner to accept or decline. Supply planning fits it to capacity, inventory policy sets target stock, and the weekly bridge gives each gap an owned action. The plan in money prices it against the budget; the long horizon looks 24 to 36 months ahead. Internal only.', route: 'analytics', click: ['S&OE weekly'], target: 'Gaps that matter', empty: 'Add a practice week (sandbox)', lesson: 'an-soe-bridge' },
-      { title: 'IBP cycle and sign-off', body: 'The [[IBP]] monthly cycle: five stages from data close to executive sign-off, each with a named owner and due date. Demand and supply scenarios sit beside the consensus line, a person records the decision, and only the named approver signs it off. Last cycle’s actuals stay beside the earlier estimate, with their own source. Sandbox cycles are labelled simulated; the card is on Processes.', route: 'analytics', click: ['IBP monthly cycle'], target: 'sel:[aria-label="IBP monthly cycle"]', lesson: 'ibp-monthly-cycle' },
+      { title: 'IBP cycle and sign-off', body: 'The [[IBP]] monthly cycle: five stages, each with a named owner. Scenarios sit beside the consensus line, a person records the decision, and only the named approver signs it off. Last cycle’s actuals stay beside the earlier estimate. Between meetings the [[Planning desk]] prepares a decision when demand or stock leaves its range. Sandbox cycles are simulated; the card is on Processes.', route: 'analytics', click: ['IBP monthly cycle'], target: 'sel:[aria-label="IBP monthly cycle"]', lesson: 'ibp-monthly-cycle' },
       { title: 'Quality improvement', body: 'A recurring problem becomes a quality case: its source, a root cause by five whys and a fishbone, actions with owners and due dates, then an effectiveness check on comparable counts with named evidence. Closing an action is not proof it worked. Sandbox practice cases are labelled simulated; the process card and certificate are on Processes.', route: 'analytics', click: ['Quality improvement'], target: 'sel:[aria-label="Quality improvement"]', lesson: 'quality-capa-basics' },
       { title: 'Contracts and client lifecycle', body: 'One register for client, carrier and warehouse contracts, with the renewal calendar, obligations on both sides and missed value flagged once. Client lifecycle, beside it, runs each client from design to renewal or exit, with stage gates and a health score whose drivers are named.', route: 'analytics', click: ['Contracts'], target: 'Renewal calendar', lesson: 'ad-contracts-register' },
     ],

@@ -77,7 +77,8 @@ import { conv } from './audit';
 import { inWorkspace, manualLegs, projectReference, projectWork, stampWorkspace, workspacePath, type Handover, type NewShipment, type Workspace } from './work';
 import { aloneNow, bookOf, claudeLook, decideEvents, doneEvents, dutiesIn, guardAgents, guardStopped, isAgentDoc, limitsEvent, loadDuties, modeEvent, personsEvents, recordRun, resumeEvent, stopEvent, type GateCtx } from './agents/gate';
 import { settledStaging } from './agents/intakesettled';
-import { makeFacts, type AgentFacts, type AgentLimits, type AgentMode, type Decision, type DutyId, type StopScope } from './agents/contract';
+import { projectAgents, type AgentBook } from './agents/book';
+import { AGENT_EVENT_TYPES, makeFacts, type AgentFacts, type AgentLimits, type AgentMode, type Decision, type DutyId, type StopScope } from './agents/contract';
 import { DUTY_IDS } from './agents/registry';
 import { bookingArrival, bookingEvents, cancelBookingEvents, dueLoads, guardBooking, isBookingEvent, nextBooking, projectBookings, proposalWaits, proposeBooking, refuseBooking, type BookingCtx } from './bookingagent';
 import { fitSteps } from './twin';
@@ -235,6 +236,8 @@ export interface KernelApi {
   /** reviews of decided ops plans once their shipments have delivered (kernel/review.ts) */
   reviews: Map<string, RecordedReview>;
   savePlan: (plan: Plan) => Promise<void>;
+  /** what agents proposed, what people decided, and each job's mode, limits and stops (#1181) */
+  agentBook: AgentBook;
   /** agents' everyday work (#1181, docs/AGENTS.md). Each write is checked again in `put` (`guardAgents`).
    *  Runs the named duties, or every one that is on: records what is new, and does alone what the admin's limits allow */
   runAgents: (duties?: DutyId[]) => Promise<{ proposed: number; alone: number; waiting: number }>;
@@ -329,6 +332,8 @@ export interface KernelApi {
   decideCreditNote: (creditId: string, decision: 'approved' | 'void') => Promise<void>;
   decideClientInvoice: (invoiceId: string, decision: 'approved' | 'void') => Promise<void>;
   createShipment: (n: NewShipment) => Promise<string>;
+  /** a spreadsheet's shipments and updates (#1204): `build` gets the time, the writer and how many shipments there are, and returns the events */
+  importShipments: (build: (ctx: { now: number; me: string; count: number }) => KernelEvent[], label: string) => Promise<number>;
   setShipmentRef: (shipmentId: string, key: string, value: string) => Promise<void>;
   /** quantities counted at the receiving site against a shipment's order lines */
   recordReceipt: (shipmentId: string, lines: { sku: string; po?: string; qty: number }[], note?: string) => Promise<void>;
@@ -420,7 +425,7 @@ const ACTION_KEYS = [
   'importReference', 'handOver', 'markHandoverRead', 'setWatch', 'addNote', 'editNote', 'openNote',
   'recordEmptyRelease', 'recordReturn', 'recordRelease', 'setSensorLimits', 'simSensors', 'openClaim',
   'claimStep', 'saveClientRate', 'draftClientInvoice', 'saveGstSettings', 'raiseCreditNote',
-  'decideCreditNote', 'decideClientInvoice', 'createShipment', 'setShipmentRef', 'recordReceipt',
+  'decideCreditNote', 'decideClientInvoice', 'createShipment', 'importShipments', 'setShipmentRef', 'recordReceipt',
   'addPracticeHistory', 'addPracticeHandling', 'addPracticeRecoveries', 'addPracticeFindings', 'addPracticeCarbon',
   'draftGainshareInvoice', 'sealHistories', 'saveView', 'setLateness', 'record', 'rfqWrite', 'awardRfq',
   'boardPin', 'boardUnpin', 'boardOrder', 'boardShare', 'setTarget', 'keepForecast', 'tickStep', 'setSla',
@@ -1443,6 +1448,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   }, [radarHits, canWrite, status]);
 
   // ---- ops room: plans are events; approving one orders its levers and takes ownership of its exceptions ----
+  const agentBook = useProjection(vk(AGENT_EVENT_TYPES), () => projectAgents(events));
   const plans = useProjection(vk(['OPS_PLAN','OPS_PLAN_DECIDED']), () => projectPlans(events));
   const reviews = useProjection(vk(['OPS_REVIEWED']), () => projectReviews(events));
   // record a plan's review once it is final: a deterministic id makes a repeat by another viewer harmless
@@ -1674,6 +1680,13 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     };
     await writeEvent({ id: evtId('manual', sid, 'CREATED'), aggregateId: sid, shipmentId: sid, type: 'SHIPMENT_CREATED', plan, occurredAt: t, recordedAt: t, source: 'manual', actor: me });
     return sid;
+  };
+  const importShipments = async (build: (ctx: { now: number; me: string; count: number }) => KernelEvent[], label: string) => {
+    const evs = build({ now: Date.now(), me, count: shipments.size + archived.size });
+    const adding = evs.filter((e) => e.type === 'SHIPMENT_CREATED').length;
+    if (adding) planGate.current('shipment', adding);
+    await putBatch(evs, 'csv', label);
+    return evs.length;
   };
   const setShipmentRef = (shipmentId: string, key: string, value: string) => {
     const t = Date.now();
@@ -2496,6 +2509,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       radarSource: effSource,
       overlays,
       plans,
+      agentBook,
       reviews,
       evo,
       evoRuntime: evoOut.rt,
@@ -2538,7 +2552,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       status, loadNote, backend, role, events, shipments, list, exceptions, docIndex, pending, fatal, me,
       nameOf, autoSim, archived, lastTick, staging, ord, cards, actualRole, can, auditP,
       weatherWarnings, audit, accrualRows, dockGates, panel, radar, sensed, effSource, overlays, plans,
-      reviews, evo, evoOut.rt, workspace, practiceKind, customRef, work, notes, mentionCandidates, members, myMentions,
+      agentBook, reviews, evo, evoOut.rt, workspace, practiceKind, customRef, work, notes, mentionCandidates, members, myMentions,
       dndBoxes, billing, billRow, claims, gstSettings, slaLog, views, playbooks, keptForecasts, onboarding,
       blocked, supply, supplyRiskNow, targets, clientContracts, lateness, lateCost, rfqs, boards, notices,
       docsP, lessons,
@@ -2618,6 +2632,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     editNote,
     openNote,
     createShipment,
+    importShipments,
     setShipmentRef,
     recordReceipt,
     addPracticeHistory,

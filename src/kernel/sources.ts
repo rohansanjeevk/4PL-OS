@@ -14,6 +14,7 @@ import { rateRequestMarket } from './raterequest';
 import { manualCostInputs, type CostInputFeed } from './shouldcost';
 import type { WeatherWarning } from './weather';
 import type { SharingBatch } from './datasharing';
+import { noFeedServer, type FeedServer } from './datafeeds';
 import { readTallyXml, writeTallyXml } from './tally';
 import { practiceEway, practiceEinvoice } from './gstpractice/payload';
 import { readPracticeRoadTracking, roadTrackingSamples } from './tracking/practice';
@@ -137,6 +138,8 @@ export const sources: {
   weather: WeatherFeed;
   /** where consented, anonymised rows go (#545): nowhere today; the pooled data store (#546) plugs in here */
   sharing: SharingSink;
+  /** what only a server can do for a feed (#1204, #1206): keys, a mail address, scheduled files. Off until #1206 */
+  feeds: FeedServer;
 } = {
   network: simulatedNetwork,
   practiceGst: { enabled: false, eway: practiceEway, einvoice: practiceEinvoice },
@@ -162,6 +165,7 @@ export const sources: {
   costInputs: manualCostInputs,
   weather: noWeatherFeed,
   sharing: noSharing,
+  feeds: noFeedServer,
 };
 
 /** The duty table to use (#460): the imported tariff when this workspace has one, else `sources.duty` (sample rates,
