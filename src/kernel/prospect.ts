@@ -976,6 +976,12 @@ function assumptions(pack: ProspectPack): string[] {
 // ---------------------------------------------------------------------------------------------------------------
 // the report as a workbook (the screen prints it as a page too)
 
+// Invoice dates are India calendar dates. Represent that day at UTC midnight for an Excel date cell,
+// so the UTC date format cannot shift the displayed day back to the previous date.
+function invoiceDayForExport(t: number): number {
+  const d = new Date(t + 5.5 * 3600_000);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+}
 const DATA_LINE = 'The prospect’s own files, read in this browser and not stored by 4PL OS.';
 export function reportSheets(r: ProspectReport, who: string): SheetSpec[] {
   const audience = 'client' as const;
@@ -1006,7 +1012,7 @@ export function reportSheets(r: ProspectReport, who: string): SheetSpec[] {
         { key: 'kind', label: 'Finding' },
         { key: 'carrier', label: 'Carrier' },
         { key: 'invoice', label: 'Invoice' },
-        { key: 'date', label: 'Invoice date', type: 'date' },
+        { key: 'date', label: 'Invoice date (India)', type: 'date' },
         { key: 'ref', label: 'Reference' },
         { key: 'charge', label: 'Charge' },
         { key: 'ccy', label: 'Currency' },
@@ -1018,7 +1024,7 @@ export function reportSheets(r: ProspectReport, who: string): SheetSpec[] {
         { key: 'evidence', label: 'Evidence' },
         { key: 'row', label: 'Row in the invoice file', type: 'number' },
       ],
-      rows: r.findings.map((f) => ({ ...f, kind: FINDING_LABEL[f.kind], basis: f.basis === 'contract' ? 'The contract or the invoice' : 'The rate sheet being complete' })),
+      rows: r.findings.map((f) => ({ ...f, date: invoiceDayForExport(f.date), kind: FINDING_LABEL[f.kind], basis: f.basis === 'contract' ? 'The contract or the invoice' : 'The rate sheet being complete' })),
     },
     {
       ...common,
@@ -1028,13 +1034,13 @@ export function reportSheets(r: ProspectReport, who: string): SheetSpec[] {
         { key: 'kind', label: 'What' },
         { key: 'carrier', label: 'Carrier' },
         { key: 'invoice', label: 'Invoice' },
-        { key: 'date', label: 'Invoice date', type: 'date' },
+        { key: 'date', label: 'Invoice date (India)', type: 'date' },
         { key: 'ref', label: 'Reference' },
         { key: 'ccy', label: 'Currency' },
         { key: 'amount', label: 'Amount', type: 'money', dp: 2 },
         { key: 'why', label: 'Why' },
       ],
-      rows: r.queries.map((q) => ({ ...q, kind: q.kind === 'near-duplicate' ? 'Possible duplicate' : 'Hold' })),
+      rows: r.queries.map((q) => ({ ...q, date: invoiceDayForExport(q.date), kind: q.kind === 'near-duplicate' ? 'Possible duplicate' : 'Hold' })),
     },
     {
       ...common,
