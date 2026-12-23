@@ -182,7 +182,7 @@ export function runPracticeReader(id: string, ws: Workspace): PracticeReaderRun 
     }
     case 'sap-tm': {
       const s = sources.practiceSapTm.sample(ws);
-      const loads = [{ id: 'practice-load', ref: 'SAMPLE-LOAD', simulated: true }] as Parameters<typeof sources.practiceSapTm.read>[2];
+      const loads = [{ id: 'practice-load', ref: 'SAMPLE-LOAD', simulated: true }] as unknown as Parameters<typeof sources.practiceSapTm.read>[2];
       const r = sources.practiceSapTm.read(ws, s.text, loads);
       const broken = sources.practiceSapTm.read(ws, s.text.replace('SAMPLE-LOAD', 'UNKNOWN-LOAD'), loads);
       out.candidates = r.candidates.map((c) => `Freight order ${c.reference} (${c.orderType}, mode ${c.transportationMode}) matched to the practice load (simulated)`);
