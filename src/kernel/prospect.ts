@@ -1041,6 +1041,7 @@ export function reportSheets(r: ProspectReport, who: string): SheetSpec[] {
         { key: 'ccy', label: 'Currency' },
         { key: 'amount', label: 'Amount', type: 'money', dp: 2 },
         { key: 'why', label: 'Why' },
+        { key: 'row', label: 'Row in the invoice file', type: 'number' },
       ],
       rows: r.queries.map((q) => ({ ...q, date: invoiceDayForExport(q.date), kind: q.kind === 'near-duplicate' ? 'Possible duplicate' : 'Hold' })),
     },
