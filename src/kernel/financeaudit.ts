@@ -303,7 +303,7 @@ function nextStep(inv: InvoiceState, st: FinanceState, carbon: CarbonLine[], now
     if (inv.status !== 'Clean' || !(inv.total > 0)) return null; // held for delivery or its proof: it waits
     return make('approve', print, {
       title: `Approve ${money(inv.total, inv.ccy)} to ${who}, ${inv.number}`,
-      reason: `All ${inv.lines.length} lines match the contract and our own events, and they add up to the total.`,
+      reason: inv.lines.length === 1 ? 'Its one line matches the contract and our own events.' : `All ${inv.lines.length} lines match the contract and our own events, and they add up to the total.`,
       evidence: inv.matches.map((m) => (m.override ? `Line ${m.n} ${m.description}: ${money(m.amount, inv.ccy)}, accepted by a person: ${m.override}` : lineText(m, inv.ccy))),
       spendInr: inrOf(inv.total, inv.ccy),
     });
@@ -365,7 +365,8 @@ function nextStep(inv: InvoiceState, st: FinanceState, carbon: CarbonLine[], now
 /** The recovery cases for the lines in dispute only: a line we could not prove is a question, not a claim. */
 const disputeCases = (inv: InvoiceState, st: FinanceState) => casesFromInvoice({ ...inv, matches: inv.matches.filter((m) => FLAGGED.has(m.status) && (!inv.dispute || inv.dispute.lines.includes(m.n))) }, st.ships, st.ledger);
 
-const ORDER: FinanceStep[] = ['escalate', 'settle', 'accept', 'counter', 'dispute', 'question', 'follow', 'chase', 'approve'];
+/** What needs judgement first, plain approvals last. */
+export const STEP_ORDER: FinanceStep[] = ['escalate', 'settle', 'accept', 'counter', 'dispute', 'question', 'follow', 'chase', 'approve'];
 /** Finance's next step for every invoice that has one: at most one each, what needs judgement first. */
 export function financeProposals(st: FinanceState, now: number): FinanceProposal[] {
   const carbon = new Map<string, CarbonLine[]>();
@@ -376,7 +377,7 @@ export function financeProposals(st: FinanceState, now: number): FinanceProposal
     const p = nextStep(inv, st, carbon.get(inv.id) ?? [], now);
     if (p) out.push(p);
   }
-  return out.sort((a, b) => ORDER.indexOf(a.step) - ORDER.indexOf(b.step) || b.spendInr + 0 - a.spendInr || a.id.localeCompare(b.id));
+  return out.sort((a, b) => STEP_ORDER.indexOf(a.step) - STEP_ORDER.indexOf(b.step) || b.spendInr - a.spendInr || a.id.localeCompare(b.id));
 }
 
 // ---------- carrying a step out ----------

@@ -1,13 +1,13 @@
 // Freight audit → Finance desk (#1183): what the ops room's Finance desk proposes for each carrier invoice, and every
 // dispute followed to its credit note. The judgement is kernel/financeaudit.ts, the modes, limits and record are the
 // agents' own (kernel/agents). A shadow answer is never shown before a person has decided. Loads when its tab is opened.
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { PARTY } from '@/kernel/ref';
 import { money, type InvoiceState } from '@/kernel/audit';
 import { projectRecoveries } from '@/kernel/recovery';
 import { projectEua } from '@/kernel/eucarbon';
-import { STEP_LABEL, financeProposals, followed, projectThreads, replyEvent, simulatedReply, type FinanceState, type FinanceStep, type Letter, type Thread } from '@/kernel/financeaudit';
+import { STEP_LABEL, STEP_ORDER, financeProposals, followed, projectThreads, replyEvent, simulatedReply, type FinanceState, type FinanceStep, type Letter, type Thread } from '@/kernel/financeaudit';
 import { aloneToday, comparedCases, isStopped, limitsOf, modeOf, projectAgents, waitingFor, type BookedProposal } from '@/kernel/agents/book';
 import { DUTIES } from '@/kernel/agents/registry';
 import { MODE_LABEL } from '@/kernel/agents/contract';
@@ -31,7 +31,14 @@ export function FinanceDesk() {
   const [sel, setSel] = useState<string | null>(null);
   const mode = modeOf(book, DUTY);
   const stopped = isStopped(book, DUTY);
-  const waiting = waitingFor(book, DUTY);
+  const waiting = waitingFor(book, DUTY).sort((a, b) => STEP_ORDER.indexOf(stepOf(a)) - STEP_ORDER.indexOf(stepOf(b)) || (b.moneyInr ?? 0) - (a.moneyInr ?? 0) || a.id.localeCompare(b.id));
+  const detail = useRef<HTMLDivElement>(null);
+  const pick = (id: string) => {
+    setSel(id);
+    // on a phone the detail sits below the list
+    if (window.innerWidth < 768) requestAnimationFrame(() => detail.current?.scrollIntoView({ block: 'start' }));
+  };
+  const partyOf = (p: BookedProposal) => nameOf(k.invoices.find((i) => i.id === p.target.id)?.partyId ?? '');
   const cur = waiting.find((p) => p.id === sel) ?? waiting[0];
   const followedInvoices = k.invoices.filter((i) => i.dispute || st.threads.get(i.id)?.asked.length).sort((a, b) => Number(isDone(a)) - Number(isDone(b)) || (b.dispute?.at ?? 0) - (a.dispute?.at ?? 0));
   const open = followedInvoices.filter((i) => !isDone(i)).length;
@@ -103,17 +110,20 @@ export function FinanceDesk() {
           <ul className="scroll-y max-h-[320px] border-b border-line md:max-h-[560px] md:border-b-0 md:border-r" aria-label="Steps waiting">
             {waiting.map((p) => (
               <li key={p.id}>
-                <button onClick={() => setSel(p.id)} aria-pressed={p.id === cur?.id} className={cx('w-full border-b border-line2 px-5 py-2 text-left hover:bg-hover', p.id === cur?.id && 'bg-sel')}>
+                <button onClick={() => pick(p.id)} aria-pressed={p.id === cur?.id} className={cx('w-full border-b border-line2 px-5 py-2 text-left hover:bg-hover', p.id === cur?.id && 'bg-sel')}>
                   <span className="flex flex-wrap items-baseline justify-between gap-x-3 text-body">
                     <span className="font-medium">{STEP_LABEL[stepOf(p)]}</span>
                     <span className="mono text-small text-muted">{p.target.ref}</span>
                   </span>
-                  <span className="block text-small text-muted">{p.reason}</span>
+                  <span className="flex justify-between gap-x-3 text-small text-muted">
+                    <span className="min-w-0 truncate">{partyOf(p)}</span>
+                    <span className="tnum shrink-0">{p.moneyInr ? `${inr(p.moneyInr)} to pay` : Number(p.params?.creditAsked) > 0 ? `${money(Number(p.params!.creditAsked), (p.params!.ccy ?? 'INR') as InvoiceState['ccy'])} asked back` : ''}</span>
+                  </span>
                 </button>
               </li>
             ))}
           </ul>
-          {cur && <Decide key={cur.id} p={cur} letter={financeProposals(st, k.now).find((x) => x.id === cur.key)?.letter} busy={busy} act={act} />}
+          <div ref={detail} className="min-w-0">{cur && <Decide key={cur.id} p={cur} letter={financeProposals(st, k.now).find((x) => x.id === cur.key)?.letter} busy={busy} act={act} />}</div>
         </section>
       ) : (
         <p className="px-5 py-3 text-body text-muted">Every invoice is decided, held for its delivery proof, or waiting on the carrier.</p>
