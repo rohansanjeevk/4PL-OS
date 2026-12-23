@@ -122,6 +122,9 @@ export const ADMIN_ONLY = new Set<string>([
   'STOCK_SERVICE_LEVELS_SET', // service level by ABC/XYZ class (#714)
   'STOCK_POLICY_DECIDED', // adopting a target-stock policy feeds the supply plan (#714)
   'LONG_ASSUMPTIONS_SET', // the long-horizon plan's stage chances, loss chance and capacity assumptions (#718)
+  'EUA_PRICE_SET', // EU allowance prices behind the carbon surcharge estimate (#1034, #1104)
+  'WMS_CUSTOMER_SET', // a warehouse customer's storage and handling rates are what it is charged (#516)
+  'EARLYPAY_DECIDED', // accepting early payment changes who a payment run pays (#515)
 ]);
 /**
  * Admin-only types the page enforces before the database knows them. A type moves into ADMIN_ONLY in the pull request
@@ -130,9 +133,6 @@ export const ADMIN_ONLY = new Set<string>([
  */
 export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'AGENT_BOOKING_LIMITS_SET', // what the Carrier desk may book alone (#1173); starts at zero; the migration is #1176 for the code session
-  'EUA_PRICE_SET', // EU allowance prices behind the carbon surcharge estimate (#1034); the migration is #1104 for the code session
-  'WMS_CUSTOMER_SET', // a warehouse customer's storage and handling rates are what it is charged (#516); database enforcement is a follow-up migration for the code session
-  'EARLYPAY_DECIDED', // accepting early payment changes who a payment run pays (#515, sandbox only today); database enforcement is a follow-up migration for the code session
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];

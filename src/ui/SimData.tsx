@@ -61,16 +61,17 @@ export function SimData() {
 
   const h2 = 'text-section font-semibold';
   return (
-    <div className="flex h-full flex-col">
+    // laid out by the width of the pane, not the window, so it holds beside an open shipment drawer (#1170)
+    <div className="flex h-full flex-col [container-type:inline-size]">
       <PageHead
         eyebrow="Sim and data"
         title={`${k.list.length.toLocaleString('en-IN')} shipments from ${k.events.length.toLocaleString('en-IN')} events`}
         sub={(k.canSimulate ? 'Simulated shipments. ' : '') + (k.mode === 'shared' ? 'Kept in the shared artifact database, for everyone with access.' : 'Kept in this browser only.')}
       />
-      <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
+      <div className="flex min-h-0 flex-1 flex-col [@container(min-width:1080px)]:flex-row">
       <JumpList name="Sections" sections={SECTIONS} box={box} />
-      <div ref={box} className="scroll-y min-h-0 min-w-0 flex-1">
-      <div id="sd-sim" className="grid gap-px bg-line lg:grid-cols-2">
+      <div ref={box} className="scroll-y min-h-0 min-w-0 flex-1 [container-type:inline-size]">
+      <div id="sd-sim" className="grid gap-px bg-line [&>*]:min-w-0 [@container(min-width:840px)]:grid-cols-2">
         <section className="space-y-3 bg-bg p-5">
           <h2 className={h2}>Simulator</h2>
           {!k.canSimulate && <p className="max-w-[62ch] rounded-[4px] bg-okbg px-3 py-2 text-ok">The simulator is off in the live workspace. Nothing here creates or moves live shipments. Switch to Sandbox at the top right to use it.</p>}
@@ -172,7 +173,7 @@ export function SimData() {
         </section>
       </div>
 
-      <div id="sd-history" className="grid gap-px border-t border-line bg-line lg:grid-cols-2">
+      <div id="sd-history" className="grid gap-px border-t border-line bg-line [&>*]:min-w-0 [@container(min-width:840px)]:grid-cols-2">
         <HistoryIntegrity />
         <section className="space-y-3 bg-bg p-5">
           <h2 className={h2}>Store</h2>
@@ -198,7 +199,8 @@ export function SimData() {
         </section>
       </div>
 
-      <div id="sd-rules" className="grid gap-px border-t border-line bg-line lg:grid-cols-2">
+      {/* the edit tables need about 660 px each, so they sit side by side only where two of them fit */}
+      <div id="sd-rules" className="grid gap-px border-t border-line bg-line [&>*>*]:max-w-[820px] [&>*]:min-w-0 [@container(min-width:1440px)]:grid-cols-2 [@container(min-width:1440px)]:[&>*>*]:max-w-none">
         <section className="bg-bg p-5">
           <h2 className={h2}>Exception rules</h2>
           <table className="mt-2 w-full text-[12.5px]">
@@ -220,7 +222,7 @@ export function SimData() {
         </section>
       </div>
       <div id="sd-team" className="border-t border-line bg-bg">
-        <section className="gap-10 px-5 pb-5 xl:columns-2 [&>*]:!mt-0 [&>*]:break-inside-avoid [&>*]:pt-5">
+        <section className="gap-10 px-5 pb-5 [@container(min-width:840px)]:columns-2 [&>*]:!mt-0 [&>*]:break-inside-avoid [&>*]:pt-5">
           <RolePanel />
           <TeamPeople />
           <TeamPlan />
@@ -231,7 +233,7 @@ export function SimData() {
           <SensorKeys />
         </section>
       </div>
-      <div id="sd-reference" className="grid gap-px border-t border-line bg-line lg:grid-cols-2">
+      <div id="sd-reference" className="grid gap-px border-t border-line bg-line [&>*]:min-w-0 [@container(min-width:840px)]:grid-cols-2">
         <section className="bg-bg p-5">
           <h2 className={h2}>Carriers and their data feeds</h2>
           <table className="mt-2 w-full text-[12.5px]">
