@@ -138,7 +138,7 @@ function Trial({ t }: { t: TrialResult }) {
   const missed = t.byPlant.filter((p) => p.caught.k < p.caught.n);
   return (
     <div className="mt-2 text-small" role="region" aria-label="Test of the Checker">
-      <p className="text-amber">Simulated: faults planted in copies of practice proposals. The rules were written knowing these kinds, so expect less from new ones.</p>
+      <p className="text-amber">Simulated: faults planted in copies of practice proposals. The rules were written knowing these kinds, so expect far less from new ones.</p>
       <dl className="mt-1.5 grid gap-x-8 gap-y-1 sm:grid-cols-2">
         <Row t={<>Planted faults caught <Def name={OTHER_DEFINITIONS.checkerCaught.name} text={OTHER_DEFINITIONS.checkerCaught.definition} /></>}>{rateText(t.caught.k, t.caught.n)}</Row>
         <Row t={<>False alarms <Def name={OTHER_DEFINITIONS.checkerFalseAlarms.name} text={OTHER_DEFINITIONS.checkerFalseAlarms.definition} align="right" /></>}>{rateText(t.falseAlarms.k, t.falseAlarms.n)}</Row>
