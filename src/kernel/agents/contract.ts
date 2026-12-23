@@ -40,7 +40,9 @@ export const validAgentLimits = (l: Partial<Record<keyof AgentLimits, unknown>> 
 
 // ---------- duties ----------
 /** Duties built on this contract. `<agent>.<job>`; the agent is the part before the dot. */
-export type DutyId = 'carrier.negotiate' | 'customs.readiness' | 'finance.audit' | 'intake.post' | 'lead.exceptions' | 'planning.stock';
+export type DutyId = 'carrier.negotiate' | 'customs.readiness' | 'finance.audit' | 'intake.post' | 'lead.exceptions' | 'planning.stock' | TaughtId;
+/** A routine a person taught (#1190, taughtlist.ts): one duty each, with its own mode, limits and record. */
+export type TaughtId = `${AgentId}.taught-${string}`;
 /** Agents' work that existed before the contract, registered as it is. */
 export type ExistingId = 'carrier.booking' | 'carrier.outreach' | 'lead.firstlook' | 'lead.news' | 'lead.room' | 'planning.replan' | 'twin.rehearse';
 /** What a stop covers: one job, every job of one agent, or everything. */

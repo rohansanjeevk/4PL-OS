@@ -121,7 +121,7 @@ const agentEvent = (id: string, aggregateId: string, actor: string, at: number, 
  *  trials and puts each result, and each sentence, in `GateCtx.rehearsed` under its id. */
 export function trialsNow(mods: Modules, c: GateCtx): { id: string; trial: Trial | Rehearsal }[] {
   const b = bookOf(c.facts);
-  return Object.values(mods).flatMap((m) => {
+  return (Object.values(mods) as DutyModule[]).flatMap((m) => {
     const mode = modeOf(b, m.id);
     if (mode === 'off' || isStopped(b, m.id)) return [];
     return [...draftsNow(m, c)].filter(([id, d]) => needsTwin(DUTIES[m.id].actions[d.action]) && (b.proposals.has(id) ? b.proposals.get(id)!.status === 'waiting' && mode === 'alone' : !b.proposals.has(proposalId(m.id, d, mode === 'shadow'))) && !(c.now - (c.rehearsed?.get(id)?.at ?? -Infinity) < FRESH_MS))
@@ -138,7 +138,7 @@ export function trialsNow(mods: Modules, c: GateCtx): { id: string; trial: Trial
 export function recordRun(mods: Modules, c: GateCtx, said: { words?: Record<string, string>; ai?: Partial<Record<DutyId, { calls: number; chars: number }>> } = {}): KernelEvent[] {
   const b = bookOf(c.facts);
   const out: KernelEvent[] = [];
-  for (const m of Object.values(mods)) {
+  for (const m of Object.values(mods) as DutyModule[]) {
     const mode = modeOf(b, m.id);
     if (mode === 'off' || isStopped(b, m.id)) continue;
     const shadow = mode === 'shadow';
