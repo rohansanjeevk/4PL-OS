@@ -108,6 +108,19 @@ ok('a fuel percentage rate reads instead of refusing the rate row', !pctPack.err
 ok('fuel above the percentage of base freight is found, and fuel at it passes', pctRep.findings.length === 1 && pctRep.findings[0].kind === 'surcharge' && pctRep.findings[0].expected === 2500 && pctRep.findings[0].recoverable === 500, JSON.stringify(pctRep.findings));
 ok('a fuel percentage over several equipment bases is not checked, not priced off the wrong box', pctRep.unchecked.some((u) => u.charge === 'BAF') && !pctRep.findings.some((f) => f.charge === 'BAF'), JSON.stringify(pctRep.unchecked));
 
+// ---- a base rate per tonne, as PTL cards write it (#1345, simulated) ----
+const tonnePack = guessProspect({ invoices: [weightHead,
+  ['T1', 'Road Co', '01-09-2026', 'LR-T1', 'Pune', 'Chakan', 'Freight', '20,000', 'INR', '10,000 kg'],
+  ['T1', 'Road Co', '01-09-2026', 'LR-T1', 'Pune', 'Chakan', 'Fuel surcharge', '2,000', 'INR', ''],
+  ['T2', 'Road Co', '02-09-2026', 'LR-T2', 'Pune', 'Chakan', 'Freight', '24,000', 'INR', '10,000 kg'],
+], rates: [
+  ['Carrier', 'Origin', 'Destination', 'Mode', 'Charge', 'Per', 'Rate', 'Currency'],
+  ['Road Co', 'Pune', 'Chakan', 'road', '', 'MT', '2,000', 'INR'],
+  ['Road Co', 'Pune', 'Chakan', 'road', 'FSC', '', '10% of base freight', ''],
+] }, true);
+const tonneRep = auditProspect(tonnePack, now);
+ok('a base rate per tonne prices by weight, not per trip, and its fuel percentage follows', !tonnePack.errors.invoices.length && !tonnePack.errors.rates.length && tonneRep.findings.length === 1 && tonneRep.findings[0].expected === 20000 && tonneRep.findings[0].recoverable === 4000, JSON.stringify(tonneRep.findings));
+
 // ---- each check on a small pack ----
 const D = 86_400_000;
 const t0 = Date.UTC(2026, 8, 1);
