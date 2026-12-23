@@ -512,6 +512,9 @@ export function planningDesk(events: readonly KernelEvent[], now: number, x: Des
   return { plan: { cycle: plan.cycle, grain: plan.grain, asOf: plan.asOf, status: plan.status, simulated: plan.simulated }, weeksSeen: weekStarts.length, decisions, watched };
 }
 
+/** Which way demand went: 1 up, -1 down, 0 when demand is not what left its range. */
+export const checkDirection = (d: Pick<PlanningDecision, 'rate'>): -1 | 0 | 1 => (d.rate.mid > 1 ? 1 : d.rate.mid < 1 ? -1 : 0);
+
 // ---------- the monthly decision page ----------
 /** A decision's alternatives as scenarios for the monthly cycle (ibpcycle.ts), doing nothing aside: that is the plan. */
 export function decisionScenarios(d: PlanningDecision): IbpScenario[] {
