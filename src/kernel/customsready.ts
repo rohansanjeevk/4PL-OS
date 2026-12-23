@@ -183,7 +183,8 @@ function supplierOf(s: ShipmentState, docs: Doc[]): Holder {
   return exporting && client ? { role: 'supplier', name: client, client: true } : { role: 'supplier', name: null, client: false };
 }
 
-function gapsOf(s: ShipmentState, leg: LegState, docs: Doc[], o: ReadyInput): { gaps: Gap[]; unchecked: string[] } {
+type Checked = Omit<ReadyInput, 'now' | 'ships'>;
+function gapsOf(s: ShipmentState, leg: LegState, docs: Doc[], o: Checked): { gaps: Gap[]; unchecked: string[] } {
   const into = territory(leg.to) ?? '';
   const rules = DOC_RULES[into] ?? ANYWHERE;
   const supplier = supplierOf(s, docs);
@@ -267,6 +268,14 @@ function gapsOf(s: ShipmentState, leg: LegState, docs: Doc[], o: ReadyInput): { 
   return { gaps, unchecked };
 }
 
+/** a paper a person replaced (#460) no longer speaks for the shipment */
+const docsOf = (s: ShipmentState, o: Checked) => (o.docs.get(s.id) ?? []).filter((d) => !d.hsReview);
+/** What is open on one import, whether or not it has arrived. */
+export function openGaps(s: ShipmentState, o: Checked): Gap[] {
+  const leg = importLeg(s);
+  return leg ? gapsOf(s, leg, docsOf(s, o), o).gaps : [];
+}
+
 /** One message per holder. It names the papers and the date, and never a cost, a client's terms or a code of our choosing. */
 function draftsOf(s: ShipmentState, leg: LegState, gaps: Gap[], due: number, now: number): ChaseDraft[] {
   const by = new Map<string, Gap[]>();
@@ -300,8 +309,7 @@ export function customsReadiness(o: ReadyInput): ReadyRow[] {
     if (!m) continue;
     const arrival = m.est ?? m.plannedAt;
     if (arrival > o.now + (o.withinDays ?? READY_DAYS) * D) continue;
-    // a paper a person replaced (#460) no longer speaks for the shipment
-    const docs = (o.docs.get(s.id) ?? []).filter((d) => !d.hsReview);
+    const docs = docsOf(s, o);
     const { gaps, unchecked } = gapsOf(s, leg, docs, o);
     const due = papersDue(leg, arrival);
     const noCode = !docs.some((d) => d.fields.hsCodes);

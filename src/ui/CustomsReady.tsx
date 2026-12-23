@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { askedEvent, askedFor, basisText, customsReadiness, projectAsked, READY_DAYS, SOURCES, type AskedState, type ChaseDraft, type Gap, type ReadyRow } from '@/kernel/customsready';
+import { projectAgents, waitingFor } from '@/kernel/agents/book';
 import { projectBills } from '@/kernel/etrade';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { CLIENT, LOC } from '@/kernel/ref';
@@ -27,6 +28,8 @@ export function CustomsReady() {
     [k.list, k.docs, k.docDecisions, k.dnd, k.events, k.canSimulate, minute, live],
   );
   const asked = useMemo(() => projectAsked(k.events), [k.events]);
+  // only what waits for a person: while the desk is in shadow mode its choices stay out of sight
+  const proposed = useMemo(() => new Map(waitingFor(projectAgents(k.events), 'customs.readiness').map((p) => [String(p.params?.message), p.id])), [k.events]);
   const [open, setOpen] = useState<string | null | undefined>(undefined);
   const wait = rows.filter((r) => !r.ready);
   const shown = open === undefined ? rows[0]?.shipmentId : open;
@@ -39,14 +42,14 @@ export function CustomsReady() {
           <div className="stat-row border-b border-line bg-panel">
             <Stat label="Not ready" value={String(wait.length)} sub="a paper is missing or differs" tone={wait.length ? 'amber' : undefined} />
             <Stat label="Least time left" value={wait.length ? left(wait[0].daysLeft) : '—'} sub={wait.length ? wait[0].ref : 'nothing open'} tone={wait.length && wait[0].daysLeft < 2 ? 'red' : undefined} />
-            <Stat label="Not asked for yet" value={String(notAsked)} sub="imports with an open request" />
+            <Stat label="Not asked for yet" value={String(notAsked)} sub="imports nobody has asked about" />
           </div>
           <div className="border-b border-line px-5 py-3">
             <Intro more={<HowItWorks />}>Nothing is filed with customs from here and no customs code is chosen. A person sends each message.</Intro>
           </div>
           <ul>
             {rows.map((r) => (
-              <Row key={r.shipmentId} r={r} asked={asked.get(r.shipmentId) ?? []} open={shown === r.shipmentId} toggle={() => setOpen(shown === r.shipmentId ? null : r.shipmentId)} />
+              <Row key={r.shipmentId} r={r} asked={asked.get(r.shipmentId) ?? []} proposed={proposed} open={shown === r.shipmentId} toggle={() => setOpen(shown === r.shipmentId ? null : r.shipmentId)} />
             ))}
           </ul>
         </>
@@ -76,7 +79,7 @@ function HowItWorks() {
   );
 }
 
-function Row({ r, asked, open, toggle }: { r: ReadyRow; asked: AskedState[]; open: boolean; toggle: () => void }) {
+function Row({ r, asked, proposed, open, toggle }: { r: ReadyRow; asked: AskedState[]; proposed: Map<string, string>; open: boolean; toggle: () => void }) {
   const ui = useUi();
   const need = r.gaps.filter((g) => !g.optional);
   return (
@@ -150,7 +153,7 @@ function Row({ r, asked, open, toggle }: { r: ReadyRow; asked: AskedState[]; ope
             need.length > 0 && <p className="text-muted">No cost of being late: {r.mode === 'air' ? 'air freight has no container clock here' : 'no container terms are on file for this leg'}.</p>
           )}
           {r.drafts.map((d) => (
-            <Message key={d.id} d={d} done={asked.find((a) => a.id === d.id)} />
+            <Message key={d.id} d={d} done={asked.find((a) => a.id === d.id)} proposal={proposed.get(d.id)} />
           ))}
         </div>
       )}
@@ -158,8 +161,9 @@ function Row({ r, asked, open, toggle }: { r: ReadyRow; asked: AskedState[]; ope
   );
 }
 
-function Message({ d, done }: { d: ChaseDraft; done?: AskedState }) {
+function Message({ d, done, proposal }: { d: ChaseDraft; done?: AskedState; proposal?: string }) {
   const k = useKernel();
+  const [write, setWrite] = useState(false);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const copy = async () => {
@@ -170,19 +174,34 @@ function Message({ d, done }: { d: ChaseDraft; done?: AskedState }) {
       setMsg('The browser did not allow copying: select the text instead.');
     }
   };
-  const sent = async () => {
+  const act = async (f: () => Promise<void>) => {
     setBusy(true);
     try {
-      await k.record(askedEvent(d) as unknown as { type: string } & Record<string, unknown>, 'customsready', d.id);
+      await f();
       setMsg('');
     } catch (e) {
       setMsg((e as Error).message);
     }
     setBusy(false);
   };
+  const sent = () =>
+    act(async () => {
+      // the desk's proposal is approved first: once the request is on record it is no longer proposed
+      if (proposal) await k.decideAgent(proposal, 'approved');
+      await k.record(askedEvent(d) as unknown as { type: string } & Record<string, unknown>, 'customsready', d.id);
+    });
+  if (!write && !proposal && !done)
+    return (
+      <div>
+        <Btn kind="line" onClick={() => setWrite(true)}>
+          Write to {whoIs(d.holder)}
+        </Btn>
+      </div>
+    );
   return (
     <section className="rounded-card border border-line bg-raise p-3" data-testid="customs-message" aria-label={`Message to ${whoIs(d.holder)}`}>
       <h3 className="font-semibold">Message to {whoIs(d.holder)}</h3>
+      {proposal && <p className="text-ai">Proposed by the Customs desk. It waits for you.</p>}
       {d.holder.client && <p className="text-amber">This is our client: check the wording before you send it.</p>}
       <pre className="mt-1 max-w-[90ch] whitespace-pre-wrap font-sans text-body">{d.body}</pre>
       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -198,6 +217,11 @@ function Message({ d, done }: { d: ChaseDraft; done?: AskedState }) {
             <Btn kind="line" busy={busy} disabled={!k.can('CUSTOMS_ASKED')} onClick={sent}>
               I have sent it
             </Btn>
+            {proposal && (
+              <Btn disabled={busy} onClick={() => act(() => k.decideAgent(proposal, 'refused'))}>
+                Not needed
+              </Btn>
+            )}
           </>
         )}
         {msg && (

@@ -25,6 +25,8 @@ test('papers missing or differing are found before an import arrives, and asked 
   await answer('The number of packages');
   await answer('The goods can clear, at the normal duty');
   const message = row.getByTestId('customs-message');
+  await expect(message).toHaveCount(0);
+  await row.getByRole('button', { name: /^Write to the supplier/ }).click();
   await expect(message).toHaveCount(1);
   await expect(message).toContainText('Practice Supplier FZE');
   await expect(message).not.toContainText('₹');
