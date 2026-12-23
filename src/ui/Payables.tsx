@@ -7,6 +7,7 @@ import { gstPosition, type GstHeads } from '@/kernel/gst';
 import { TdsPanel } from './Tds';
 import { PayoutSteps } from './PayoutSteps';
 import { EarlyPayPanel } from './EarlyPay';
+import { DutyFinPanel } from './DutyFin';
 import { Btn, cx, Intro, PageHead } from './bits';
 import { day } from './format';
 
@@ -117,6 +118,7 @@ export function PayablesView() {
       </p>
 
       <EarlyPayPanel st={st} />
+      <DutyFinPanel />
 
       <h2 className="mt-6 text-section font-semibold">Payment runs</h2>
       <div className="mt-1 flex flex-wrap items-center gap-2">

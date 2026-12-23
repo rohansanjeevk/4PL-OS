@@ -167,6 +167,7 @@ export type KernelEvent =
   | (Base & import('./docks').DockEvent)
   | (Base & import('./docmake').DocMakeEvent)
   | (Base & import('./docs').DocEvent)
+  | (Base & import('./dutyfin').DutyFinEvent) // duty financing, simulated lender, sandbox only (#1283)
   | (Base & import('./earlypay').EarlyPayEvent) // early payment for carriers, simulated lender, sandbox only (#515)
   | (Base & import('./edi/practice').PracticeEdiEvent) // practice-only EDI rejection log
   | (Base & import('./electric').ElectricEvent)
