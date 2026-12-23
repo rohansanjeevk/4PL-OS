@@ -62,6 +62,7 @@ export function BookingAgentView({ onOpenLoad }: { onOpenLoad: (id: string) => v
     setMsg('');
     try {
       const r = await k.runBookingAgent();
+      await k.runAgents(['carrier.negotiate']); // what it would ask carriers about (#1185); hidden while it is in shadow
       setMsg(r.alone + r.waiting ? `${r.alone} booked alone, ${r.waiting} waiting for a person.` : 'No load needs a carrier now. Plan a load in Orders first.');
     } catch (e) {
       setMsg((e as Error).message);

@@ -133,7 +133,11 @@ export const ADMIN_ONLY = new Set<string>([
  */
 export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'AGENT_BOOKING_LIMITS_SET', // what the Carrier desk may book alone (#1173); starts at zero; the migration is #1176 for the code session
-  'AGENT_NEGOTIATION_LIMITS_SET', // the floor, ceiling and rounds of its counter-offers (#1185); starts at zero; migration: see #1176
+  'AGENT_NEGOTIATION_LIMITS_SET', // the floor, ceiling and rounds of its counter-offers (#1185); starts at zero; the migration is #1215 for the code session
+  // what an agent may do, and starting a stopped one again (#1181); the database rule is #1191 for the code session
+  'AGENT_LIMITS_SET',
+  'AGENT_MODE_SET',
+  'AGENT_RESUMED',
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];

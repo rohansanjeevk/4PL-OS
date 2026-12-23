@@ -25,6 +25,7 @@ import { counterRate } from './tenderanalysis';
 import { bidErrors, projectSpot, type SpotBid } from './spot';
 import { evtId, hash, rng } from './ids';
 import { LOC, PARTY } from './ref';
+import { isStopped, projectAgents } from './agents/book';
 
 const D = 864e5;
 
@@ -212,10 +213,24 @@ export const pickTarget = (refs: (PriceRef | null)[]): { target: PriceRef; other
 export const negotiationId = (s: Subject) => `NEG_${hash(s.kind === 'spot' ? `spot|${s.offerId}|${s.partyId}` : `lane|${s.rfqId}|${s.laneKey}|${s.partyId}`).slice(0, 10)}`;
 const name = (id: string) => PARTY[id]?.name ?? id;
 
+// one projection for each log, however many bids are looked at
+const memo = <T>(f: (e: KernelEvent[]) => T) => {
+  const seen = new WeakMap<KernelEvent[], { v: T; n: number }>();
+  return (e: KernelEvent[]): T => {
+    const was = seen.get(e);
+    if (was?.n === e.length) return was.v;
+    const v = f(e);
+    seen.set(e, { v, n: e.length });
+    return v;
+  };
+};
+const spotOf = memo(projectSpot);
+const rfqsOf = memo(projectRfqs);
+
 /** The bid a negotiation is about, as it stands now, with everything the terms need. Null when there is none to negotiate. */
 function bidOf(s: Subject, ctx: BookingCtx) {
   if (s.kind === 'spot') {
-    const { offers, limits } = projectSpot(ctx.events);
+    const { offers, limits } = spotOf(ctx.events);
     const o = offers.get(s.offerId);
     const bid = o?.bids.find((b) => b.partyId === s.partyId);
     const load = o && ctx.loads.get(o.loadId);
@@ -233,7 +248,7 @@ function bidOf(s: Subject, ctx: BookingCtx) {
     const closed = bidErrors(o, bid, ctx.blocked, ctx.now);
     return { bidId: bid.id, rate: bid.rate, ccy: bid.ccy, ref: load.ref, loadId: load.id as string | undefined, from: leg.from, to: leg.to, unit: 'leg', cap: o.ceilingInr != null ? to(o.ceilingInr) : Infinity, counter: limits.counter, closed, refs, bid: { kind: 'spot' as const, bid } };
   }
-  const r = projectRfqs(ctx.events).get(s.rfqId);
+  const r = rfqsOf(ctx.events).get(s.rfqId);
   const lane = r?.lanes.find((l) => l.key === s.laneKey);
   const bid = r?.bids.find((b) => b.partyId === s.partyId && b.laneKey === s.laneKey);
   if (!r || !lane || !bid) return null;
@@ -275,8 +290,8 @@ export function negotiationTerms(s: Subject, ctx: BookingCtx, book = projectNego
 }
 /** Every bid that is open now, on spot offers and in lane tenders, soonest-closing first. */
 export function openBids(ctx: BookingCtx): Subject[] {
-  const spot = [...projectSpot(ctx.events).offers.values()].filter((o) => o.status === 'open' && o.closesAt > ctx.now && ctx.loads.has(o.loadId)).sort((a, b) => a.closesAt - b.closesAt);
-  const lanes = [...projectRfqs(ctx.events).values()].filter((r) => r.status === 'open').sort((a, b) => a.dueAt - b.dueAt);
+  const spot = [...spotOf(ctx.events).offers.values()].filter((o) => o.status === 'open' && o.closesAt > ctx.now && ctx.loads.has(o.loadId)).sort((a, b) => a.closesAt - b.closesAt);
+  const lanes = [...rfqsOf(ctx.events).values()].filter((r) => r.status === 'open').sort((a, b) => a.dueAt - b.dueAt);
   return [...spot.flatMap((o) => o.bids.map((b): Subject => ({ kind: 'spot', offerId: o.id, partyId: b.partyId }))), ...lanes.flatMap((r) => r.bids.map((b): Subject => ({ kind: 'lane', rfqId: r.id, laneKey: b.laneKey, partyId: b.partyId })))];
 }
 
@@ -404,16 +419,20 @@ const writer = (ctx: BookingCtx) => {
 };
 const at = (ctx: BookingCtx, id: string, plus = 0) => ({ aggregateId: id, shipmentId: '_negotiation', occurredAt: ctx.now + plus, recordedAt: ctx.now + plus, source: 'manual' as const, actor: ctx.me });
 
+const running = (ctx: BookingCtx) => {
+  writer(ctx);
+  if (isStopped(projectAgents(ctx.events), 'carrier.negotiate')) throw new Error('Counter-offers are stopped. An admin can start them again.');
+};
 /** Start: the terms, frozen as they stand, and the first counter-offer. A person starts each one. */
 export function openNegotiation(s: Subject, ctx: BookingCtx): KernelEvent[] {
-  writer(ctx);
+  running(ctx);
   const { terms, no } = negotiationTerms(s, ctx);
   if (!terms || no.length) throw new Error(no.join(' '));
   return [{ ...at(ctx, terms.id), id: evtId('manual', terms.id, 'OPENED'), type: 'AGENT_NEGOTIATION_OPENED', terms, move: nextMove(terms, terms.first, null, 1) } as KernelEvent];
 }
 /** A carrier's reply, what was read from it and what followed. When it ends, the carrier's better price becomes its bid. */
 export function replyEvents(id: string, reply: { via: 'sim' } | { via: 'typed'; text: string }, ctx: BookingCtx): KernelEvent[] {
-  writer(ctx);
+  running(ctx);
   const book = projectNegotiations(ctx.events);
   const n = book.all.get(id);
   if (!n) throw new Error('No such negotiation.');

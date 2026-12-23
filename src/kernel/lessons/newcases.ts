@@ -154,7 +154,8 @@ export function bookingLoad(s: SituationInput): Situation {
   return { ...c, events: c.events.map((e) => (e.type === 'ORDER_CREATED' ? { ...e, order: { ...e.order, requiredAt: e.order.requiredAt + 2 * D } } : e) as KernelEvent) };
 }
 
-/** The same load, offered to three carriers whose practice bids are 6% to 7% over the middle of their usual quotes (#1185). */
+/** The same load, offered to three carriers whose practice bids are 12% to 13% over the middle of their usual quotes, so there is
+ *  room under them whether or not the workspace has rate cards (#1185). */
 export function negotiateLoad(s: SituationInput): Situation {
   const c = bookingLoad(s);
   const loadId = String(c.facts.loadId);
@@ -166,7 +167,7 @@ export function negotiateLoad(s: SituationInput): Situation {
   const at = s.now - 10 * 60_000;
   const offered = { ...sim('_spot', `_spot:${offerId}`, at), id: evtId('sim', 'lesson-offer', offerId), type: 'SPOT_OFFERED', offer: { id: offerId, loadId, legSeq: 1, partyIds, closesAt: s.now + 6 * H } } as unknown as KernelEvent;
   const bids = partyIds.map((partyId, i) => {
-    const rate = Math.round(mid * (1.06 + i * 0.005));
+    const rate = Math.round(mid * (1.12 + i * 0.005));
     return { ...sim('_spot', `_spot:${offerId}`, at + (i + 1) * 1000), id: evtId('sim', 'lesson-bid', offerId, partyId), type: 'SPOT_BID', bid: { id: `sbid_${offerId}_${partyId}`, offerId, partyId, rate, ccy: 'INR', rateInr: rate, via: 'sample' } } as unknown as KernelEvent;
   });
   return { events: [...c.events, offered, ...bids], facts: { ...c.facts, offerId } };

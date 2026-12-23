@@ -14,6 +14,11 @@ import { allows, refused } from '../../src/kernel/roles';
 import { sampleSeed } from '../../src/kernel/samplecards';
 import { SITUATIONS } from '../../src/kernel/academy';
 import '../../src/kernel/lessons';
+import { makeFacts } from '../../src/kernel/agents/contract';
+import { DUTIES } from '../../src/kernel/agents/registry';
+import { projectAgents, waitingFor } from '../../src/kernel/agents/book';
+import { aloneNow, decideEvents, guardAgents, limitsEvent, modeEvent, recordRun, stopEvent, type GateCtx } from '../../src/kernel/agents/gate';
+import { negotiate as duty } from '../../src/kernel/agents/negotiate';
 import { H, rng } from '../../src/kernel/ids';
 import type { KernelEvent } from '../../src/kernel/types';
 
@@ -242,6 +247,36 @@ ok('every open bid can be found', openBids(ctx([...tender, ...spot(BID)])).lengt
 
 const rec = negotiationRecord([half.x, ...runs.map((y) => y.x)]);
 ok('the result is a median fall in price with its range, and what went to a person is counted', !!rec.gain && rec.gain.lo <= rec.gain.mid && rec.gain.mid <= rec.gain.hi && rec.settled + rec.person + rec.stopped === 4);
+
+// ---- as a duty of the Carrier desk (#1181) ----
+{
+  const mods = { 'carrier.negotiate': duty };
+  const boss = (evs: KernelEvent[], now = NOW, role: GateCtx['role'] = 'admin', me = 'boss'): GateCtx => ({ facts: makeFacts({ events: ctx(evs, { now }).events, shipments: new Map(), exceptions: [], staging: [], incidents: [], workspace: 'sandbox' }), role, me, now, runner: 'page' });
+  const log = [SET, ...spot(BID)];
+  ok('it belongs to the Carrier desk, contacts a carrier, and may never act alone', DUTIES['carrier.negotiate'].agent === 'carrier' && DUTIES['carrier.negotiate'].actions.negotiate.contacts === 'carrier' && !DUTIES['carrier.negotiate'].actions.negotiate.alone);
+  const shadow = recordRun(mods, boss(log));
+  ok('it starts in shadow: it records what it would ask, and shows nobody', shadow.length === 1 && shadow[0].type === 'AGENT_PROPOSED' && shadow[0].shadow && shadow[0].proposals.length === 3 && !waitingFor(projectAgents([...log, ...shadow])).length);
+  ok('with no limits set it proposes nothing', recordRun(mods, boss(spot(BID))).length === 0);
+  const seen = recordRun(mods, boss([...log, ...shadow, ...open], NOW + 5000));
+  ok('and is compared once a person has asked for themselves', seen.some((e) => e.type === 'AGENT_COMPARED' && e.items.length === 1 && e.items[0].agreed));
+  const mode = modeEvent('carrier.negotiate', 'alone', boss(log));
+  const on = [...log, mode];
+  const run1 = recordRun(mods, boss(on, NOW + 1000));
+  const lim2 = limitsEvent('carrier.negotiate', { perDay: 99, perActionInr: 1e9, perDayInr: 1e9 }, boss(on, NOW + 500));
+  const c2 = boss([...on, lim2, ...run1], NOW + 2000, 'contributor', 'u1');
+  const wait = waitingFor(projectAgents(c2.facts.events), 'carrier.negotiate');
+  ok('set to act alone with every limit open, it still waits for a person', wait.length === 3 && aloneNow(mods, c2).length === 0);
+  const yes = decideEvents(wait[0].id, 'approved', undefined, mods, c2);
+  const kctx = ctx([...on, lim2, ...run1], { now: NOW + 2000 });
+  const passed = (e: KernelEvent) => e.type === 'AGENT_DECIDED' || e.type === 'AGENT_DONE';
+  ok('approved, it opens the same negotiation as by hand, and both gates pass it', yes.some((e) => e.type === 'AGENT_NEGOTIATION_OPENED') && refuse(() => guardAgents(yes, mods, c2)) === '' && refuse(() => guardNegotiation(yes, kctx, passed)) === '', refuse(() => guardNegotiation(yes, kctx, passed)));
+  const bad = copy(yes);
+  (bad.find((e) => e.type === 'AGENT_NEGOTIATION_OPENED') as unknown as { terms: Terms }).terms.ceiling *= 3;
+  ok('with a raised ceiling, neither does', refuse(() => guardAgents(bad, mods, c2)) !== '' && refuse(() => guardNegotiation(bad, kctx, passed)) !== '');
+  const halt = stopEvent('carrier', undefined, boss(log, NOW + 100));
+  const cHalt = ctx([...log, ...open, halt], { now: NOW + 2000 });
+  ok('stopping the Carrier desk stops new ones and those under way', /stopped/.test(refuse(() => openNegotiation({ ...S, partyId: pool[1] }, cHalt))) && /stopped/.test(refuse(() => replyEvents(negotiationId(S), { via: 'sim' }, cHalt))));
+}
 
 // the check is wired into the kernel's one way to write
 const src = readFileSync(join(__dirname, '../../src/kernel/kernel.tsx'), 'utf8');
