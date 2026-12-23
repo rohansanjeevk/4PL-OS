@@ -19,6 +19,11 @@ ok('expired tender is refused', read(sample.text, [{ ...load, legs: [{ ...load.l
 ok('ambiguous tenders are refused', read(sample.text, [{ ...load, legs: [{ ...load.legs[0], tenders: [tender, { ...tender, id: 'T2' }] }] }]).status === 'rejected');
 ok('extra terms are refused', read(sample.text.replace('SE*3*1001', 'L9*100~\nSE*4*1001')).status === 'rejected');
 ok('damaged envelope is refused', read(sample.text.replace('SE*3*1001', 'SE*4*1001')).status === 'rejected');
+const bound = sources.practiceEdi.sample990('sandbox', load.ref, 'LBD', 'rejected');
+const preview = sources.practiceEdi.read('sandbox', bound.name, bound.text, new Map(), now, [load]);
+ok('bound decline sample matches the chosen open practice tender without a write', preview.tenderCandidate?.tenderId === tender.id && preview.tenderCandidate.response === 'rejected' && preview.events.length === 0);
+const refuses = (f: () => unknown) => { try { f(); return false; } catch { return true; } };
+ok('sample refuses delimiters and live workspace', refuses(() => sources.practiceEdi.sample990('sandbox', 'LOAD*B1', 'LBD', 'accepted')) && refuses(() => sources.practiceEdi.sample990('live', load.ref, 'LBD', 'accepted')));
 let blocked = false;
 try { sources.practiceEdi.read('live', sample.name, sample.text, new Map(), now, [load]); } catch { blocked = true; }
 ok('live workspace is refused', blocked);
