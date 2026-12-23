@@ -139,7 +139,7 @@ export const APP_TOURS: AppTour[] = [
     title: 'Intake',
     blurb: 'Bring outside information in: files, sheets, documents and email. A person checks it first.',
     steps: [
-      { title: 'The inbox', body: 'Everything that comes in lands here first. Nothing reaches a shipment until someone posts it, and an unknown reference is never guessed onto one.', route: 'intake', target: 'Inbox' },
+      { title: 'The inbox', body: 'Everything that comes in lands here first, and an unknown reference is never guessed onto a shipment. The [[Intake desk]] checks each item against the record: what is sure can be posted, what is in doubt goes to a person, and for what is missing it drafts a question. Orders written inside a message are ignored.', route: 'intake', target: 'Inbox' },
       { title: 'Import a file', body: 'A carrier’s status file, read line by line into the inbox.', route: 'intake', target: 'Import a file' },
       { title: 'Orders, rates and scorecards', body: 'A spreadsheet of orders, rates or scorecards. Every row is checked and nothing is written until you confirm.', route: 'intake', target: 'Orders, rates and scorecards' },
       { title: 'Read a document or email', body: 'Paste or attach a document, or read mail, and the OS picks out the references and times for you to check. In the sandbox, “Practice WhatsApp intake” stages simulated text messages only — no WhatsApp connection or webhook — and every candidate stays unchecked for a person to review; a delivery message is not proof of delivery.', route: 'intake', target: 'Read a document' },
@@ -201,11 +201,11 @@ export const APP_TOURS: AppTour[] = [
     id: 'app-audit',
     app: 'audit',
     lesson: 'money-audit',
-    screens: ['Audit', 'ProspectAudit', 'Recoveries', 'EuCarbon', 'BillsAtArrival', 'CustomsReady'],
+    screens: ['Audit', 'FinanceDesk', 'ProspectAudit', 'Recoveries', 'EuCarbon', 'BillsAtArrival', 'CustomsReady'],
     title: 'Audit',
     blurb: 'Carrier invoices checked against the contract, rate cards, charges for waiting, money recovered from carriers, client billing at home and abroad, and the free audit for a prospect.',
     steps: [
-      { title: 'Carrier invoices', body: 'The [[freight audit]]: each invoice line checked against the [[rate card]] and what actually happened. Differences go to a person; approving needs an admin. “Where the money goes” shows what was questioned, why, and what came of it.', route: 'audit', click: ['Invoices'], target: 'Invoices' },
+      { title: 'Carrier invoices', body: 'The [[freight audit]]: each invoice line checked against the [[rate card]] and what actually happened. Differences go to a person; approving needs an admin. “Where the money goes” shows what was questioned and what came of it. The [[Finance desk]] tab proposes the next step for each invoice and follows a dispute to its credit note.', route: 'audit', click: ['Invoices'], target: 'Invoices' },
       { title: 'Rate cards', body: 'The agreed prices per carrier and lane, with every version kept. Paste a contract and the OS proposes the card.', route: 'audit', click: ['Rate cards'], target: 'Rate cards' },
       { title: 'Demurrage and detention', body: 'Containers whose [[free time]] is running out, with the day [[demurrage]] or [[detention]] starts and what it will cost. “Customs papers” finds what an import still lacks before it arrives, and writes the message asking for it. In practice, “Bills at arrival” lists containers whose [[bill of lading]] is not yet [[surrendered|Surrender]].', route: 'audit', click: ['Demurrage and detention'], target: 'Demurrage and detention' },
       { title: 'Recoveries', body: 'Money asked back from carriers: each case chased until it is paid or turned down. Under Findings, rules list [[recovery findings|Recovery finding]] such as late deliveries under a guarantee or fuel above the index; a person opens a case for each.', route: 'audit', click: ['Recoveries'], target: 'Recoveries', lesson: 'money-findings' },

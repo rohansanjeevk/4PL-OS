@@ -7,6 +7,7 @@ import { useKernel } from '@/kernel/kernel';
 import { Btn, cx, Intro, PageHead } from './bits';
 import { aiMessage, AiError, checkReadingWithClaude, extractImages, extractText, getSample, imagesAvailable, readPdf } from '@/kernel/ai';
 import { OcrUnavailable, scanFile, sampleImage, type ScanResult } from '@/kernel/docscan';
+import { givesInstructions, storedReading } from '@/kernel/intakedesk';
 import { candidatesOf, invoiceOf, pdfFromLines, READ_KIND_LABEL, READ_LABEL, readDocument, referencesOf, sampleDocs, summaryOf, SURE, type ReadKey, type ReadKind, type Reading, type SampleDoc } from '@/kernel/docread';
 import { MILESTONE_LABEL } from '@/kernel/ref';
 import { abs } from './format';
@@ -129,8 +130,8 @@ function Fields({ doc, setDoc, ai, onStaged }: { doc: Open; setDoc: (d: Open | n
         extracted: {
           references: referencesOf(r),
           invoice: inv,
-          injectionDetected: false,
-          reading: { kind: r.kind, via: r.via, ocrConfidence: r.ocrConfidence, fields: r.fields.map(({ key, value, confidence, edited, check }) => ({ key, value, confidence, ...(edited ? { edited } : {}), ...(check ? { verdict: check.verdict } : {}) })) },
+          injectionDetected: givesInstructions(doc.scan.text),
+          reading: storedReading(r),
         },
       });
       onStaged(id);

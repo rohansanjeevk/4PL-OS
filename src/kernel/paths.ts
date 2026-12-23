@@ -55,7 +55,7 @@ export const APP_LABEL: Record<AppId, string> = {
 
 /** The tabs of the apps that have many, by the id each app uses. The test checks each id is in its app's code. */
 export const APP_TABS: Partial<Record<AppId, readonly string[]>> = {
-  audit: ['invoices', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'papers', 'bills', 'claims', 'recoveries', 'eucarbon', 'billing', 'pay', 'acct', 'comply', 'prospect'],
+  audit: ['invoices', 'desk', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'papers', 'bills', 'claims', 'recoveries', 'eucarbon', 'billing', 'pay', 'acct', 'comply', 'prospect'],
   orders: ['orders', 'loads', 'booking', 'shared', 'trips', 'replan', 'parcels', 'carriers', 'quotes', 'market', 'space', 'loading', 'stock', 'lanecost', 'landed', 'returns', 'brandreturns', 'instructions'],
   analytics: ['dash', 'tree', 'digest', 'changes', 'dq', 'fc', 'targets', 'peers', 'providers', 'explore', 'sql', 'explain', 'factors', 'month', 'demand', 'supply', 'ibp', 'money', 'horizon', 'stockpolicy', 'quality', 'capa', 'opps', 'carriers', 'tenders', 'serve', 'spend', 'budget', 'ownindex', 'board', 'process', 'value', 'co2', 'cbam', 'contracts', 'soe', 'lifecycle', 'report', 'gen', 'ml'],
   network: ['map', 'lanes', 'master', 'docks', 'warehouse', 'storage', 'partners', 'suppliers', 'risk'],
@@ -149,7 +149,7 @@ export const PATHS: PathDef[] = [
     blurb: 'Check carrier invoices and recover what is owed, pay carriers, bill clients, export to accounts and watch cost.',
     apps: ['home', 'audit', 'analytics', 'orders'],
     tabs: {
-      audit: ['invoices', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'claims', 'recoveries', 'eucarbon', 'billing', 'pay', 'acct', 'prospect'],
+      audit: ['invoices', 'desk', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'claims', 'recoveries', 'eucarbon', 'billing', 'pay', 'acct', 'prospect'],
       analytics: ['dash', 'spend', 'budget', 'money', 'serve', 'opps', 'contracts', 'month', 'ownindex', 'value', 'explain'],
       orders: ['quotes', 'lanecost', 'landed'],
     },

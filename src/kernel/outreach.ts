@@ -23,9 +23,10 @@ import type { Candidate } from './intake';
 import type { FamilyId } from './eventfamily';
 
 const H = 3600_000;
-export type OutreachKind = 'status' | 'pod';
-export const OUTREACH_KINDS: OutreachKind[] = ['status', 'pod'];
-export const KIND_LABEL: Record<OutreachKind, string> = { status: 'Missing status', pod: 'Proof of delivery' };
+export type OutreachKind = 'status' | 'pod' | 'detail';
+export const OUTREACH_KINDS: OutreachKind[] = ['status', 'pod', 'detail'];
+/** `detail`: something missing from a message or document the carrier sent, asked by the Intake desk (#1184, intakedesk.ts). */
+export const KIND_LABEL: Record<OutreachKind, string> = { status: 'Missing status', pod: 'Proof of delivery', detail: 'Missing detail' };
 /** Hours without any news before a moving shipment's status counts as quiet, by the mode of its current leg. */
 export const QUIET_H: Record<Mode, number> = { ocean: 48, air: 12, road: 12, warehouse: 24 };
 
@@ -167,6 +168,8 @@ export const outreachKey = (chaseId: string, step: string) => `${chaseId}:${step
 export function simulatedReply(c: Chase, s: ShipmentState, now: number): { label: string; snippet: string; candidates: Candidate[] } | null {
   const l = s.legs.find((x) => x.seq === c.legSeq);
   if (!l) return null;
+  // nobody can make up the detail that was missing, not even in practice: it waits for a person
+  if (c.kind === 'detail') return null;
   const party = PARTY[c.partyId]?.name ?? c.partyId;
   if (c.kind === 'pod') {
     const at = s.actualDelivery ?? now;
