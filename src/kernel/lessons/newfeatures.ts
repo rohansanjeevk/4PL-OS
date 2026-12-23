@@ -9,6 +9,7 @@ import type { Lesson, Track } from '../academy';
 import { hash } from '../ids';
 import { did, done, openScreen, question } from './steps';
 import { openShipment, openScreen as openApp } from './opsteps';
+import { INTAKE_DESK_LESSON } from './intakedesk';
 import './newcases'; // registers the practice cases these lessons name
 
 /** The practice draft invoice "Add practice markets" makes for the German practice client (ui/TaxMarkets.tsx). */
@@ -634,7 +635,7 @@ const ADMIN: Lesson[] = [
 export const NEW_LESSONS: Record<string, Lesson[]> = {
   money: MONEY,
   road: ROAD,
-  tower: TOWER,
+  tower: [...TOWER, INTAKE_DESK_LESSON],
   'ocean-air': OCEAN_AIR,
   'analytics-planning': ANALYTICS,
   admin: ADMIN,
