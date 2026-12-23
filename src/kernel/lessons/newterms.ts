@@ -22,6 +22,7 @@ export const NEW_TERMS: Term[] = [
   { term: 'Embedded emissions', plain: 'The greenhouse gas released in making a product at the plant, per tonne or unit. It does not include transporting it.' },
   { term: 'EU allowance', aka: ['EUA', 'EU allowances'], plain: 'A permit to emit one tonne of CO2e under the EU ETS. Its price changes daily, so every price here keeps its date and source.' },
   { term: 'EU ETS', aka: ['EU Emissions Trading System'], plain: 'The EU’s carbon market. Large ships need allowances for all emissions between EU ports and half of those to or from a port elsewhere, and carriers pass the cost on as a surcharge.' },
+  { term: 'Feed health', plain: 'Whether each feed still arrives as often, and in the same form, as it usually does, judged by its own history.' },
   { term: 'Finance desk', plain: 'The Finance member of the ops room at everyday work: it checks each carrier invoice, proposes to approve, dispute or ask, and follows a dispute to its credit note. A person decides, unless an admin has set a limit and its record has earned it.' },
   { term: 'FuelEU Maritime', aka: ['FuelEU'], plain: 'An EU rule that limits the greenhouse gas per unit of energy a ship uses, from 2025. A ship above the limit pays a penalty, which carriers may pass on.' },
   { term: 'ERP', aka: ['enterprise resource planning'], plain: 'The main business system a company keeps its orders, stock and accounts in, such as SAP or Oracle.' },

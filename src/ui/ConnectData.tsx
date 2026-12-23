@@ -11,6 +11,9 @@ import { practice4pl, practiceShipper } from '@/kernel/connectpractice';
 import { untouched, withdrawEvents } from '@/kernel/shipsheet';
 import { useUi } from './Shell';
 import { openTab } from './paths';
+import { PRACTICE_FEED, STATE_WORD } from '@/kernel/feedhealth';
+import { openStageWith } from './openStage';
+import { useFeedHealth } from './useFeedHealth';
 import { Btn, Chevron, cx, PageHead, SectionHead } from './bits';
 import { abs } from './format';
 import { readTables } from './xlsx';
@@ -196,17 +199,20 @@ function PlanView({ env, have, go, pick }: { env: FeedEnv; have: ReturnType<type
 
 /** Every feed on record. Feed health (#1205) adds its state beside each. */
 function Feeds({ have }: { have: ReturnType<typeof useHave> }) {
+  const ui = useUi();
+  const health = new Map(useFeedHealth().map((h) => [h.source.id, h.state]));
   if (!have.feeds.length) return null;
   return (
     <section id="feeds" aria-label="Your feeds" className="border-t border-line" data-testid="feeds">
       <SectionHead title="Your feeds" note={`${have.feeds.length} on record`} />
       <div className="overflow-x-auto pb-4">
-        <table className="w-full min-w-[620px] text-body">
+        <table className="w-full min-w-[760px] text-body">
           <thead>
             <tr className="border-b border-line text-left text-small text-muted">
               <th className="px-5 py-1.5 font-medium">Feed</th>
               <th className="px-3 font-medium">Holds</th>
               <th className="px-3 font-medium">Last data</th>
+              <th className="px-3 font-medium">Health</th>
               <th className="px-3 text-right font-medium">Taken</th>
               <th className="px-3 text-right font-medium">Already here</th>
               <th className="px-5 text-right font-medium">Refused</th>
@@ -220,6 +226,11 @@ function Feeds({ have }: { have: ReturnType<typeof useHave> }) {
                   <td className="px-5 py-1.5 font-medium">{f.name}{f.simulated && <span className="font-normal text-muted"> · practice</span>}</td>
                   <td className="px-3">{f.holds}</td>
                   <td className="px-3">{r ? abs(r.at) : 'Nothing yet'}</td>
+                  <td className="px-3">
+                    <button className="text-left text-ai hover:underline" onClick={() => void openStageWith(ui.go, 'intake', [], 'feeds')}>
+                      {STATE_WORD[health.get(f.id) ?? 'unknown']}
+                    </button>
+                  </td>
                   <td className="tnum px-3 text-right">{r?.taken ?? ''}</td>
                   <td className="tnum px-3 text-right">{r?.already ?? ''}</td>
                   <td className="tnum px-5 text-right">{r ? (r.refused ?? <span className="text-muted">not known</span>) : ''}</td>
@@ -237,7 +248,7 @@ function Feeds({ have }: { have: ReturnType<typeof useHave> }) {
 function Imports() {
   const k = useKernel();
   const ui = useUi();
-  const list = useMemo(() => projectImports(k.events), [k.events]);
+  const list = useMemo(() => projectImports(k.events).filter((r) => !r.sourceId.startsWith(PRACTICE_FEED)), [k.events]) /* a practice feed's runs brought in no file */;
   const [open, setOpen] = useState('');
   const [reason, setReason] = useState('');
   const [msg, setMsg] = useState('');

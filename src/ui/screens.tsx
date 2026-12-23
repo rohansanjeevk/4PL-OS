@@ -87,6 +87,9 @@ export const Recoveries = on(() => import('./Recoveries'), 'Recoveries');
 export const SupplierRisk = on(() => import('./SupplierRisk'), 'SupplierRisk');
 // Sim & data → Data sharing (#545): consent per use and the preview of what would be shared
 export const DataSharing = on(() => import('./DataSharing'), 'DataSharing');
+// Feed health (#1205): under the list of sources, and the note on a screen resting on a feed with a problem
+export const FeedHealth = on(() => import('./FeedHealth'), 'FeedHealth');
+export const StaleNote = on(() => import('./StaleNote'), 'StaleNote');
 // Sim & data → Security and privacy (#487): the security pack and AI off per client
 export const SecurityPrivacy = on(() => import('./SecurityPrivacy'), 'SecurityPrivacy');
 // The alerts inbox (#378): opened from the bell in the header of the standalone app
