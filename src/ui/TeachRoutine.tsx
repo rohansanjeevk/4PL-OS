@@ -15,7 +15,7 @@ import { isStopped, modeOf } from '@/kernel/agents/book';
 import { actionText, backtest, didAbout, FEW_CASES, MODE_WORD, pastCases, stepText, teachErrors, type Backtest } from '@/kernel/agents/taught';
 import { fromCases, readReply, routinePrompt } from '@/kernel/agents/taughtread';
 import { CHECK_LABEL, deskFor, LAST_ONLY, LEG_MODES, MAX, projectRoutines, REASONS, SEVERITIES, stable, TAUGHT_ACTIONS, TRIGGERS, type Action, type ActionKind, type Check, type CheckKind, type Routine, type Step, type TaughtRoutine, type Trigger } from '@/kernel/agents/taughtlist';
-import { Btn, cx, Empty, Intro, PageHead, SectionHead, Stat } from './bits';
+import { Btn, cx, Intro, PageHead, SectionHead, Stat } from './bits';
 import { rel } from './format';
 
 const FIELD = 'h-8 min-w-0 rounded-control border border-line bg-panel px-2 text-[16px] sm:text-body';
@@ -196,7 +196,7 @@ export function TeachRoutine({ onDesk }: { onDesk: () => void }) {
       <section aria-label="Taught routines" className="pb-10">
         <SectionHead title="In use" />
         {!used.length ? (
-          <Empty title="No routine taught yet">Describe one above. It appears here and in Everyday work, under the desk whose work it is.</Empty>
+          <p className="px-5 text-body text-muted">No routine yet. Once started it appears here, and in Everyday work under the desk whose work it is.</p>
         ) : (
           <ul className="space-y-2 px-5">
             {used.map((t) => (
@@ -204,7 +204,7 @@ export function TeachRoutine({ onDesk }: { onDesk: () => void }) {
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                   <h3 className="text-body font-semibold">{t.routine.name}</h3>
                   <span className={cx('rounded-label px-1.5 py-0.5 text-label font-medium', isStopped(k.agentBook, t.id) ? 'bg-redbg text-red' : modeOf(k.agentBook, t.id) === 'alone' ? 'bg-amberbg text-amber' : 'bg-hover text-muted')}>{isStopped(k.agentBook, t.id) ? 'Stopped' : MODE_LABEL[modeOf(k.agentBook, t.id)]}</span>
-                  <span className="text-small text-muted sm:ml-auto">{AGENT[deskFor(t.routine)].name} · taught by {k.nameOf(t.by)} {rel(t.at, k.now)}</span>
+                  <span className="text-small text-muted sm:ml-auto">{AGENT[deskFor(t.routine)].name} · taught by {t.by === k.me ? 'you' : k.nameOf(t.by)}, {rel(t.at, k.now) === 'now' ? 'just now' : rel(t.at, k.now)}</span>
                 </div>
                 <p className="mt-1 text-small text-muted">Starts on: {t.routine.on.map(ruleName).join(', ')}</p>
                 <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-body">{t.routine.steps.map((s, i) => <li key={i}>{cap(stepText(s, k.nameOf))}</li>)}</ol>
@@ -323,7 +323,7 @@ function PastCases({ people, onSteps }: { people: People; onSteps: (r: Routine, 
         ))}
       </ul>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Btn kind="line" disabled={!chosen.length} onClick={() => { const r = fromCases(chosen, f, people); onSteps(r.routine, r.left); }}>Make steps from {chosen.length} {chosen.length === 1 ? 'case' : 'cases'}</Btn>
+        <Btn kind="line" disabled={!chosen.length} onClick={() => { const r = fromCases(chosen, f, people); onSteps(r.routine, r.left); }}>{chosen.length ? `Make steps from ${chosen.length} ${chosen.length === 1 ? 'case' : 'cases'}` : 'Make steps'}</Btn>
         <span className="text-small text-muted">Steps that at least half of them share.</span>
       </div>
     </div>
@@ -342,7 +342,7 @@ function TestResult({ b, nameOf }: { b: Backtest; nameOf: (id: string) => string
         <div className="stat-row grid grid-cols-2 border-y border-line bg-panel lg:grid-cols-4">
           <Stat label="Past cases replayed" value={b.replayed} sub={b.replayed < b.cases ? `${b.cases - b.replayed} more lack something a check needs` : b.found > b.cases ? `The latest of ${b.found}` : undefined} />
           <Stat label="It would have acted" value={b.acted} />
-          <Stat label="People did the same" value={b.acted ? `${Math.round((100 * b.same) / b.acted)}%` : '–'} sub={b.acted ? rateText(b.same, b.acted) : undefined} />
+          <Stat label="People did the same" value={b.acted ? b.same : '–'} sub={b.acted ? rateText(b.same, b.acted) : undefined} />
           <Stat label="People did something else" value={b.acted - b.same} />
         </div>
       )}
