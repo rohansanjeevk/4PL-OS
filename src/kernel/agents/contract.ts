@@ -40,7 +40,7 @@ export const validAgentLimits = (l: Partial<Record<keyof AgentLimits, unknown>> 
 
 // ---------- duties ----------
 /** Duties built on this contract. `<agent>.<job>`; the agent is the part before the dot. */
-export type DutyId = 'customs.readiness' | 'finance.audit' | 'intake.post' | 'lead.exceptions' | 'planning.stock';
+export type DutyId = 'carrier.negotiate' | 'customs.readiness' | 'finance.audit' | 'intake.post' | 'lead.exceptions' | 'planning.stock';
 /** Agents' work that existed before the contract, registered as it is. */
 export type ExistingId = 'carrier.booking' | 'carrier.outreach' | 'lead.firstlook' | 'lead.news' | 'lead.room' | 'planning.replan' | 'twin.rehearse';
 /** What a stop covers: one job, every job of one agent, or everything. */
@@ -102,7 +102,7 @@ export interface Evidence {
 export type Json = string | number | boolean | null | Json[] | { [k: string]: Json };
 export interface Draft {
   action: string;
-  target: { kind: 'exception' | 'shipment' | 'invoice' | 'intake' | 'document' | 'load' | 'plan' | 'stock'; id: string; ref: string; shipmentId?: string };
+  target: { kind: 'bid' | 'exception' | 'shipment' | 'invoice' | 'intake' | 'document' | 'load' | 'plan' | 'stock'; id: string; ref: string; shipmentId?: string };
   /** a fingerprint of the facts it rests on (`factsKey`). The same facts are never proposed twice; changed facts make a new
    *  proposal. Leave out what moves by itself, such as hours elapsed */
   key: string;

@@ -267,7 +267,7 @@ export interface LaneRanking {
   shortfall: number; // shipments a month no bid covers
 }
 
-const cardRate = (c: CardState | undefined, eq: string) => (c ? (c.base[eq] ?? c.base['*'] ?? null) : null);
+export const cardRate = (c: CardState | undefined, eq: string) => (c ? (c.base[eq] ?? c.base['*'] ?? null) : null);
 
 /** Fill a lane from the first row down, each row up to its limit. Rows must already be in the order wanted. */
 function fill(rows: { maxShare: number }[]): number[] {

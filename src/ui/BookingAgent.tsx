@@ -13,6 +13,7 @@ import { AgentMark } from './AgentMark';
 import { Rehearsed } from './Rehearsed';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat } from './bits';
 import { Def } from './Explore';
+import { Negotiations } from './Negotiations';
 import { abs } from './format';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
@@ -117,6 +118,7 @@ export function BookingAgentView({ onOpenLoad }: { onOpenLoad: (id: string) => v
       </section>
 
       <LimitsPanel />
+      <Negotiations />
 
       <section aria-label="Booked alone">
         <SectionHead title="What it booked alone" note="Newest first, each with the limit in force at the time" />
