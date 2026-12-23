@@ -32,11 +32,18 @@ test('warehouse for customers: receive, put away, bill, and each customer sees o
   await openPick.getByRole('button', { name: /^Pick RICE-25KG from A\d{2}-\d{2}-\d \(oldest first\)$/ }).click();
   await openPick.getByRole('button', { name: 'Dispatch against practice shipment' }).click();
   await expect(openPick).toContainText('dispatched against PRACTICE-SHP-KIRAN-1', { timeout: 30_000 });
+  // docks and yard: practice slots, a carrier-link booking and the yard's own trucks
+  await expect(view).toContainText('Docks and yard (practice)');
+  await expect(page.getByTestId('wms-yard')).toContainText('yard spots');
+  await expect(page.getByTestId('wms-slot').filter({ hasText: 'carrier link (practice)' }).first()).toContainText('receiving');
+  await expect(view).toContainText('Practice carrier link');
+  await expect(view).toContainText('/dock.html#t=');
   // a customer's own view
   await view.getByRole('button', { name: 'Kiran Foods (practice)', exact: true }).click();
   const cv = page.getByTestId('wms-customer-view');
   await expect(cv).toContainText('RICE-25KG');
   await expect(cv).not.toContainText('Lumen');
   await expect(cv).not.toContainText('LAMP-200');
+  await expect(cv).toContainText('dispatch slot for PRACTICE-ORDER-KIRAN-1');
   expect(app.errors).toEqual([]);
 });

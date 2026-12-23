@@ -20,12 +20,20 @@ Everything is an event, projected in `src/kernel/wms.ts` (rule 1).
 | `WMS_PICK_LIST_SET` | a pick list from an order's lines, by item, in whole pallets and units | contributor |
 | `WMS_PICKED` | one pallet taken from its location for a pick list, oldest putaway first | contributor |
 | `WMS_DISPATCHED` | a fully picked list leaves against a shipment reference | contributor |
+| `WMS_DOCK_SETUP_SET` | a site's docks, slot length, receiving hours, free time and yard spots (the `docks.ts` setup) | contributor |
+| `WMS_CARRIER_LINK_SET` | a carrier booking-link offer for a notice or pick list, with an expiry | contributor |
+| `WMS_SLOT_BOOKED` | a receiving slot for a notice or a dispatch slot for a pick list, booked by the warehouse or by carrier link | contributor |
+| `WMS_SLOT_CANCELLED` | a booked slot cancelled, with a reason | contributor |
+| `WMS_TRUCK_GATE` | a booked truck arrived at the gate, went on a dock, or was released | contributor |
 
 Rules kept in code, whoever writes the event: a notice cannot change once received; a receipt cannot be in the
 future; a location holds one pallet of one customer; no more pallets are put away than were received; a putaway
 comes after its receipt; a pick takes the oldest pallet of that item for that customer (first in, first out by
 putaway time), never another customer's, and no more than the pick list asks for; a dispatch needs every pallet
-picked and the shipment it leaves against. Refused events are listed with the reason, never applied.
+picked and the shipment it leaves against; a slot keeps the dock appointment rules in `docks.ts` (slot grid,
+one truck per dock per slot, one live slot per notice or pick list), a carrier-link booking must match its link
+and be before its expiry, and a truck goes arrived, then on dock, then released. Refused events are listed
+with the reason, never applied.
 
 ## Billing
 
@@ -47,8 +55,11 @@ another customer's, and never a cost (rule 11). The operator sees all customers.
 2. **Outbound (sandbox):** pick lists from orders (`orders.ts` lines, whole pallets rounded up from units), picks
    from locations (first in, first out by putaway time, enforced in the projection), dispatch against a shipment
    once fully picked; storage stops on dispatch. Handling per pallet out at the handling rate.
-3. **Docks and yard:** book receiving and dispatch slots from `docks.ts` appointments; carriers book by link, as the
-   driver and supplier links do; the yard twin shows the warehouse's own trucks.
+3. **Docks and yard (sandbox, in-app part):** receiving and dispatch slots booked on the `docks.ts` appointment
+   rules; carriers book by a practice link (token after the `#`, as the driver and carrier links do); the yard
+   view shows the warehouse's own trucks waiting, on a dock and released. A real carrier link needs a server
+   route that mints and checks the token and a database rule for its booking: that part stays with the code
+   session on the slice issue.
 4. **Customer portal:** a warehouse customer signs in (like client users) and sees `customerView()`, sends notices
    and asks for dispatch. Needs row-level security per warehouse customer: a migration for the code session.
 5. **Billing:** an approved storage bill becomes a client invoice line (SAC 996729, storage and warehousing) in client
