@@ -9,7 +9,7 @@ rates, duty tables and emission intensities all come from a seeded simulator or 
 on screen. Carrier names are real company names used as labels; nothing here describes their actual
 performance.
 
-**Current version: the published artifact `1797993366-e0dd` (23 December 2026).** Numbered releases stopped at 0.78.0; since then each published artifact version is recorded in [`docs/STATUS.md`](docs/STATUS.md), and every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
+**Current version: the published artifact `1798015799-14a2` (23 December 2026).** Numbered releases stopped at 0.78.0; since then each published artifact version is recorded in [`docs/STATUS.md`](docs/STATUS.md), and every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
 what is being worked on now is in [`docs/STATUS.md`](docs/STATUS.md) and the open issues.
 
 ## Two ways it runs
