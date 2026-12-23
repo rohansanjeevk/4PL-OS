@@ -57,7 +57,10 @@ export function parseCsv(text: string): string[][] {
   let cell = '';
   let q = false;
   const s = text.replace(/^﻿/, '');
-  const delim = (s.split('\n')[0].match(/;/g)?.length ?? 0) > (s.split('\n')[0].match(/,/g)?.length ?? 0) ? ';' : s.split('\n')[0].includes('\t') && !s.split('\n')[0].includes(',') ? '\t' : ',';
+  // the first line that has separators decides: a title line above the header has none (#1204)
+  const lines = s.split('\n', 10);
+  const head = lines.find((l) => (l.match(/[;,\t]/g)?.length ?? 0) >= 2) ?? lines[0];
+  const delim = (head.match(/;/g)?.length ?? 0) > (head.match(/,/g)?.length ?? 0) ? ';' : head.includes('\t') && !head.includes(',') ? '\t' : ',';
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
     if (q) {
@@ -341,7 +344,7 @@ const REF_KEYS: Record<RefType, string[]> = {
   lr: ['LR'],
   eway: ['E-way bill'],
   po: ['PO'],
-  shipment: [],
+  shipment: ['Shipment no'], // the client's own number, kept by the shipments import (#1204)
 };
 
 export function buildIndex(list: ShipmentState[]) {
