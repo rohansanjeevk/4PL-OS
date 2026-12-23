@@ -15,7 +15,11 @@ export function practiceFeedEvents(now: number, actor: string): KernelEvent[] {
   const today = Math.floor((now + IST) / D) * D - IST; // midnight in India
   const weekdays = (n: number, skip: number) => {
     const out: number[] = [];
-    for (let i = 1; out.length < n + skip; i++) if (![0, 6].includes(new Date(today - i * D + IST).getUTCDay())) out.push(today - i * D + 9 * 3600_000);
+    // today's run counts once it is past 09:00: without it the usual feed looked overdue every evening (#879)
+    for (let i = 0; out.length < n + skip; i++) {
+      const at = today - i * D + 9 * 3600_000;
+      if (at <= now && ![0, 6].includes(new Date(at + IST).getUTCDay())) out.push(at);
+    }
     return out.slice(skip).reverse(); // 09:00 on each weekday, the newest `skip` left out
   };
   const base = (t: number, ...key: string[]) => ({ id: evtId('sim', 'feeds', ...key), aggregateId: '_sources', shipmentId: '_sources', occurredAt: t, recordedAt: t, source: 'sim' as const, actor });
