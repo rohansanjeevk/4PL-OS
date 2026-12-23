@@ -1,3 +1,4 @@
+import { project44PracticeSample, readProject44Practice } from './project44practice';
 import { readNetSuiteOrders, netSuitePracticeSample } from './netsuitepractice';
 // Data-source seams. Everything the OS knows arrives through one of these. Today most are simulated or
 // manual; moving to production means replacing the provider behind a seam, not touching the apps on top.
@@ -111,6 +112,7 @@ export const sources: {
   /** Offline sample messages only; no provider is connected or polls without a key. */
   practiceRoadTracking: { enabled: false; samples: typeof roadTrackingSamples; read: typeof readPracticeRoadTracking };
   /** Offline, sandbox-only synthetic EDI status messages (#552). */
+  practiceProject44: { sample: typeof project44PracticeSample; read: typeof readProject44Practice };
   practiceEdi: { sample: typeof practiceEdiSample; sample990: typeof practiceEdi990Sample; read: typeof readPracticeEdi };
   /** Sandbox-only Tally XML practice interchange: no transport or credentials. */
   tally: { read: typeof readTallyXml; write: typeof writeTallyXml };
@@ -158,6 +160,7 @@ export const sources: {
   practiceNetSuite: { live: false, sample: netSuitePracticeSample, orders: readNetSuiteOrders },
   practiceGst: { enabled: false, eway: practiceEway, einvoice: practiceEinvoice },
   practiceRoadTracking: { enabled: false, samples: roadTrackingSamples, read: readPracticeRoadTracking },
+  practiceProject44: { sample: project44PracticeSample, read: readProject44Practice },
   practiceEdi: { sample: practiceEdiSample, sample990: practiceEdi990Sample, read: readPracticeEdi },
   tally: { read: readTallyXml, write: writeTallyXml },
   practiceSap: { live: false, sample: sapPracticeSamples, orders: readSapOrders, deliveries: readSapDeliveries },
