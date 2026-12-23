@@ -2,7 +2,7 @@
 // as Claude does, opens it, answers the few allowed outside
 // requests locally (so no test depends on the network), stops the globe animating, and collects
 // page errors and console errors so a test can assert there were none.
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Locator, type Page } from '@playwright/test';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ALLOWED_HOSTS } from '../../scripts/bundle-hosts.mjs';
@@ -71,6 +71,35 @@ export const test = base.extend<{ app: App }, { site: { url: string; requests: s
   },
 });
 export { expect };
+
+/**
+ * Lets a test move the page's clock on with `ahead`; call it before opening the app. Time passes as usual until then.
+ * Playwright's clock also swaps the browser's frame timer for a plain 16 ms one, which asks a software-drawn map for
+ * frames faster than it can paint them (a screenshot then took up to a minute), so the browser's own one is put back.
+ */
+export async function movableClock(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __frames: [typeof requestAnimationFrame, typeof cancelAnimationFrame] };
+    w.__frames = [window.requestAnimationFrame.bind(window), window.cancelAnimationFrame.bind(window)];
+  });
+  await page.clock.install();
+  await page.addInitScript(() => {
+    const [ask, cancel] = (window as unknown as { __frames: [typeof requestAnimationFrame, typeof cancelAnimationFrame] }).__frames;
+    window.requestAnimationFrame = (cb) => ask(() => cb(performance.now()));
+    window.cancelAnimationFrame = cancel;
+  });
+}
+
+/**
+ * Waits for something the simulator brings about in a minute or more, by moving the page's clock on 20 seconds at a time
+ * (#879). The test calls `movableClock` before it opens the app.
+ */
+export async function ahead(page: Page, seen: Locator, message: string) {
+  await expect(async () => {
+    if (!(await seen.isVisible())) await page.clock.fastForward(20_000);
+    await expect(seen, message).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 180_000 });
+}
 
 /** Loads the guided demo's practice network (about 100 shipments in flight and 60 days of history), then leaves the demo. */
 export async function loadDemo(app: App) {
