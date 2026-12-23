@@ -39,11 +39,23 @@ A second reading of every proposal before anything is done (`src/kernel/checker.
 
 | | Caught | Range (95%) |
 |---|---|---|
-| New kinds of fault: 18 kinds written after the rules were settled | 347 of 633, 55% | 51% to 59% |
-| The same, by kind: caught more often than not | 10 of 18 | 34% to 75% |
-| False alarms on untouched proposals | 0 of 1,256 | 0% to 0.3% |
+| New kinds of fault: 18 kinds written after the rules were settled | 139 of 613, 23% | 20% to 26% |
+| The same, by kind: caught more often than not | 4 of 18 | 9% to 45% |
+| False alarms on untouched proposals | 0 of 1,275 | 0% to 0.3% |
 
-An earlier round of 21 kinds was caught 73% of the time (615 of 840). The rules then learned four of those, so the table is the later, fairer round. The practice world has only simulated work, so a real workspace will give more false alarms than none. It still misses: a wrong tax rate, two waiting invoices for one freight, a chase about a finished leg, a promise to pay in a message, a greeting to another carrier, a proof of delivery nobody holds, an invoice dated too early, detention within what the card allows, and a made-up reason. `tests/logic/checkerheldouttest.ts` measures it; when you teach it one of those, move that kind to `checkerplants.ts` and write a new one.
+**Rules catch the kinds they know, and little else.** This is the third such round. The first was caught 73% of the time and the second 55%; #1227 then taught the rules the second round's misses, and they now catch 95% of it (607 of 641). On the third round the rules before and after #1227 score the same 23%, so the drop is in the faults chosen, not in the rules. Quote the newest round, never the test on known kinds. The practice world has only simulated work, so expect some false alarms on real work.
+
+Money rules (#1227), each with the ordinary cases it must leave alone in `tests/logic/checkermoneytest.ts`:
+
+| It flags | It leaves alone |
+|---|---|
+| GST that is not 5, 12 or 18%, GST from a carrier on reverse charge, or a rate that at least three other invoices of the carrier all differ from | A carrier with fewer other invoices, or whose invoices already differ |
+| The same charge on an earlier waiting invoice, or a paid one | An invoice that replaces one in dispute; the same small fee on two legs one carrier ran |
+| Detention, demurrage or air storage beyond the time on record, or with no record of the time | Container terms by port and box, which only the freight audit works out |
+| A truck invoice dated over a day before the pickup; ocean and air over seven days | Freight billed at booking |
+| A chase that promises to pay or names an amount | |
+
+It still misses (#1242): fuel above the diesel clause, a credit note approved as an invoice, a second freight line at another amount, a rate card raised after the job, a booking with a carrier that turned the leg down or for a cancelled order, an ops room move with an inflated saving, a chase that accepts blame, shares a penalty, names the wrong place or has a wrong digit, a step from another carrier's message, and a made-up reason. `tests/logic/checkerheldouttest.ts` measures it. When you teach it one of those, move that kind to `checkerplants.ts` and write a whole new round.
 
 ## Two runtimes, one agent
 

@@ -110,4 +110,4 @@ export function checkerRecord(b: AgentBook): { waiting: number; decided: Share }
 }
 /** How the Checker's rules did on kinds of fault written after they were settled, on simulated workspaces they had not seen.
  *  tests/logic/checkerheldouttest.ts measures it and fails when this no longer holds. `kinds`: caught more often than not. */
-export const HELD_OUT = { caught: { k: 347, n: 633 }, kinds: { k: 10, n: 18 }, falseAlarms: { k: 0, n: 1256 }, measured: Date.UTC(2026, 11, 23) };
+export const HELD_OUT = { caught: { k: 139, n: 613 }, kinds: { k: 4, n: 18 }, falseAlarms: { k: 0, n: 1275 }, measured: Date.UTC(2026, 11, 23) };

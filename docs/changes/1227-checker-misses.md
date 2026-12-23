@@ -1,0 +1,5 @@
+## The Checker learns the faults that touch money (#1227)
+
+The Checker now sends to a person: GST at a rate freight cannot carry or that this carrier has never billed, two waiting invoices for the same freight, detention, demurrage or storage beyond the time on record, an invoice dated before the job, and a message to a carrier that promises to pay or names an amount. It also catches a greeting to the wrong carrier, a chase about a finished leg, and a proof of delivery nobody holds. A late invoice for an archived shipment is read from the archive instead of being called unknown, and the admin's own match tolerances apply.
+
+Simulated, it now catches 95% of the last round of faults, up from 55%, with no false alarm on 1,275 untouched proposals (up to 0.3%). On a fresh round of 18 kinds written after the rules were settled it caught 23% (20% to 26%), and the older rules score the same there: rules catch the kinds they know and little else. That lower figure is the one on screen. #1242 lists what it misses.

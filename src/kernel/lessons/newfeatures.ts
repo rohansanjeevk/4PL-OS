@@ -510,7 +510,7 @@ const TOWER: Lesson[] = [
       ),
       question(
         'measure',
-        'Press “Test it on planted faults”. Why does the result warn you to expect less from new kinds of fault?',
+        'Press “Test it on planted faults”. Why does the result warn you to expect far less from new kinds of fault?',
         'It is under Checker, in “The team”. The note above the result says why. The test is simulated and writes nothing.',
         'The rules were written for the kinds in the test',
         ['The test uses real shipments', 'The test runs only once', 'Claude was not asked'],
