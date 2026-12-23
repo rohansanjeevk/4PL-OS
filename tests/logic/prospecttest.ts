@@ -64,6 +64,18 @@ const slashRead = readProspectInvoices(
 );
 ok('an amount written Rs. 12,000/- reads as 12000 rupees, and its credit in parentheses as -12000', !slashRead.errors.length && slashRead.items[0]?.amount === 12000 && slashRead.items[0]?.ccy === 'INR' && slashRead.items[1]?.amount === -12000, JSON.stringify(slashRead));
 
+// ---- a weight written with its unit, as exports write it (#1330, simulated) ----
+const weightHead = [...signHead, 'Weight'];
+const weightRead = readProspectInvoices(
+  [weightHead,
+    ['W1', 'Road Co', '01-09-2026', 'LR-W1', 'Pune', 'Chakan', 'Freight', '20,000', 'INR', '1,200 kg'],
+    ['W2', 'Road Co', '01-09-2026', 'LR-W2', 'Pune', 'Chakan', 'Freight', '20,000', 'INR', '1,200 lb']],
+  guessMapping(weightHead, PROSPECT_FIELDS.invoices.fields),
+);
+ok('a weight written 1,200 kg reads as 1200 kg, and an unknown unit is refused with its row', weightRead.items[0]?.weightKg === 1200 && weightRead.errors.some((e) => e.row === 3 && /weight/.test(e.msg)), JSON.stringify(weightRead));
+const weightPack = guessProspect({ invoices: [signHead], rates: [['Carrier', 'Origin', 'Destination', 'Rate'], ['Road Co', 'Pune', 'Chakan', '20000']], shipments: [['Reference', 'Carrier', 'Weight'], ['LR-W1', 'Road Co', '850 kilograms']] }, true);
+ok('a shipment export weight written with its unit reads too', weightPack.legs[0]?.weightKg === 850 && !weightPack.errors.shipments.length, JSON.stringify(weightPack.errors));
+
 // ---- each check on a small pack ----
 const D = 86_400_000;
 const t0 = Date.UTC(2026, 8, 1);
