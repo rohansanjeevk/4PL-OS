@@ -34,13 +34,24 @@ test('a disputed invoice is followed to its credit note', async ({ app }) => {
   await expect(row).toBeVisible({ timeout: 30_000 });
 
   // agree, or refuse once and then agree; then the credit note: each reply leads to one step for a person
-  for (let i = 0; i < 4 && !(await row.getByText(/^Approved for/).isVisible()); i++) {
-    await row.getByRole('button', { name: 'Simulate a reply' }).click();
-    await expect(row.getByText(/Received .*simulated/)).toBeVisible();
-    await desk.getByRole('button', { name: 'Check the invoices now' }).click();
-    const mine = waiting.getByRole('button', { name: /^(Answer the carrier|Record the agreement|Match the credit note)/ }).filter({ hasText: ref });
-    await mine.click({ timeout: 30_000 });
-    await proposal.getByRole('button', { name: /^(Answer the carrier|Record the agreement|Match the credit note)$/ }).click();
+  const simulate = row.getByRole('button', { name: 'Simulate a reply' });
+  const approved = row.getByText(/^Approved for/);
+  const step = /^(Answer the carrier|Record the agreement|Match the credit note)/;
+  const mine = waiting.getByRole('button', { name: step }).filter({ hasText: ref });
+  for (let i = 0; i < 4; i++) {
+    // the last decision has reached the screen: either the money is matched or the carrier can answer again
+    await expect(simulate.or(approved).first()).toBeVisible({ timeout: 30_000 });
+    if (await approved.isVisible()) break;
+    await simulate.click();
+    // the button goes once this reply is on record. An earlier reply's text would already be there
+    await expect(simulate).toHaveCount(0, { timeout: 30_000 });
+    // a check pressed while the agents are at work on their own is refused, so press again
+    await expect(async () => {
+      await desk.getByRole('button', { name: 'Check the invoices now' }).click({ timeout: 5_000 });
+      await expect(mine).toBeVisible({ timeout: 5_000 });
+    }).toPass({ timeout: 45_000 });
+    await mine.click();
+    await proposal.getByRole('button', { name: step }).click();
     await expect(mine).toHaveCount(0, { timeout: 30_000 });
   }
   await expect(row).toContainText(/Approved for .* after a credit of/);

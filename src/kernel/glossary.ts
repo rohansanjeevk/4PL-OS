@@ -33,6 +33,7 @@ export const GLOSSARY: Term[] = [
   { term: 'E-way bill', plain: 'An Indian electronic permit needed to move goods worth more than a set amount by road. It has a validity that depends on the distance.' },
   { term: 'ETA', aka: ['estimated time of arrival'], plain: 'Estimated time of arrival: when the goods are now expected, which can differ from the plan.' },
   { term: 'Exception', plain: 'Something about a shipment that needs a person: it is running late, a step is overdue, a truck has gone quiet. Rules raise them; people acknowledge and resolve them.' },
+  { term: 'Exception brief', plain: 'What the Tower lead hands to a person: the facts, where each was recorded and what to decide. Exceptions on one shipment, or late deliveries that lost time at the same step, share one brief.' },
   { term: 'False alarm', plain: 'An exception about something that did not go wrong, usually because an update never arrived. It is cleared only when a recorded fact contradicts it.' },
   { term: 'Free time', plain: 'The days a container can stay at the port or with the customer before demurrage or detention charges start.' },
   { term: 'Freight audit', plain: 'Checking each carrier invoice line against the agreed rates and what was actually moved before paying it.' },
