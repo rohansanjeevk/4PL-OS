@@ -96,7 +96,7 @@ import { LIVE_WORLD, type Overlay, type Shock } from './world';
 import { boxes, dndHits, projectReturns, type Box } from './dnd';
 import { unitsFor } from './audit';
 import { mentionable, mentionsFor, noteAggregate, noteErrors, NOTE_SHIPMENT, peopleFromLog, projectNotes, type Note, type NoteTarget, type Person } from './notes';
-import { accruals, makeContractFor, matchInvoices, projectAudit, type AccrualRow, type CardState, type Invoice, type InvoiceState, type LegContract, type RateCard } from './audit';
+import { accruals, archivedBilled, makeContractFor, matchInvoices, projectAudit, type AccrualRow, type CardState, type Invoice, type InvoiceState, type LegContract, type RateCard } from './audit';
 import { projectionWorkersAvailable, runProjectionTask } from './projectionworkers';
 import { sampleSeed } from './samplecards';
 import { nextAttempt, planLessonStart, projectLessons, type Lesson, type LessonProgress } from './academy';
@@ -983,19 +983,19 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   // dock gate times prove road detention (#387)
   const dockGates = useProjection(vk(['DOCK_BOOKED','DOCK_CANCELLED','DOCK_GATE','DOCK_MOVED','DOCK_SETUP_SET'], shipments, archived), () => gatesFrom(projectDocks(events, shipments, 0, archived)));
-  const AUDIT_TYPES = ['CONTAINER_EMPTY_RELEASED','CONTAINER_RETURNED','DISPUTE_SETTLED','DIESEL_PRICE_SET','FX_RATE_SET','INVOICE_APPROVED','INVOICE_DISPUTED','INVOICE_EXPORTED','INVOICE_LINE_OVERRIDE','INVOICE_RECEIVED','RATECARD_PUBLISHED'] as const;
+  const AUDIT_TYPES = ['AUDIT_TOLERANCE_SET','CONTAINER_EMPTY_RELEASED','CONTAINER_RETURNED','DISPUTE_SETTLED','DIESEL_PRICE_SET','FX_RATE_SET','INVOICE_APPROVED','INVOICE_DISPUTED','INVOICE_EXPORTED','INVOICE_LINE_OVERRIDE','INVOICE_RECEIVED','RATECARD_PUBLISHED'] as const;
   const offload = shipments.size >= WORKER_MIN_SHIPMENTS && projectionWorkersAvailable();
   const { auditP, audit, accrualRows } = useWorkerProjection(
-    vk(AUDIT_TYPES, shipments, ord.loads, dockGates, workspace),
+    vk(AUDIT_TYPES, shipments, archived, ord.loads, dockGates, workspace),
     () => {
-      const auditP = projectAudit(events, shipments, ord.loads, dockGates, workspace === 'sandbox');
+      const auditP = projectAudit(events, shipments, ord.loads, dockGates, workspace === 'sandbox', undefined, archived); // a late invoice may bill an archived shipment (#1219)
       const audit = matchInvoices(auditP);
       return { auditP, audit, accrualRows: accruals(shipments, audit.contractFor, audit.invoices) };
     },
     offload
       ? () =>
-          runProjectionTask('audit', events.filter((e) => (AUDIT_TYPES as readonly string[]).includes(e.type)), shipments, ord.loads, dockGates, workspace === 'sandbox').then((r) => {
-            const auditP = { cards: r.cards, fx: r.fx, invoices: r.invoices, flow: r.flow, shipments, loads: ord.loads, evidence: r.evidence };
+          runProjectionTask('audit', events.filter((e) => (AUDIT_TYPES as readonly string[]).includes(e.type)), shipments, ord.loads, dockGates, workspace === 'sandbox', archivedBilled(events, shipments, archived)).then((r) => {
+            const auditP = { cards: r.cards, fx: r.fx, invoices: r.invoices, flow: r.flow, shipments, archived: archivedBilled(events, shipments, archived), loads: ord.loads, evidence: r.evidence };
             const audit = { ...r.matched, contractFor: makeContractFor(shipments, r.cards, r.matched.loadByShipment, r.evidence, r.matched.contracts) };
             return { auditP, audit, accrualRows: r.accrualRows };
           })
@@ -2091,9 +2091,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (agentsWritten.current.some((e) => eventIds.has(e.id))) agentsWritten.current = agentsWritten.current.filter((e) => !eventIds.has(e.id));
     const extra = agentsWritten.current;
     const incidents = radar?.incidents ?? [];
-    const key = [events, extra, shipments, exceptions, staging, radar, wsRef.current];
+    const key = [events, extra, shipments, archived, exceptions, staging, radar, wsRef.current];
     if (!lastFacts.current || key.some((x, i) => x !== lastFacts.current!.key[i]))
-      lastFacts.current = { key, facts: makeFacts({ events: extra.length ? [...events, ...extra] : events, shipments, exceptions, staging, incidents, workspace: wsRef.current }) };
+      lastFacts.current = { key, facts: makeFacts({ events: extra.length ? [...events, ...extra] : events, shipments, archived, exceptions, staging, incidents, workspace: wsRef.current }) };
     return lastFacts.current.facts;
   };
   gateCtx.current = () => ({ facts: agentFacts(), role: roleRef.current, me, now: Date.now(), runner: 'page', rehearsed: rehearsed.current });

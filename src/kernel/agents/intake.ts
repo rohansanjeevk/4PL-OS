@@ -61,7 +61,7 @@ export const INTAKE_POST: DutyModule = {
     const byId = new Map(staging.map((s) => [s.id, s]));
     const asked = facts.once('outreach', () => projectOutreach(facts.events)).chases;
     const rank = { post: 0, question: 1, person: 2, nothing: 3 };
-    return judgeIntake(staging, new Map(facts.shipments), now)
+    return judgeIntake(staging, new Map(facts.shipments), now, facts.archived)
       .filter((j) => !(j.question?.chase && j.verdict === 'question' && asked.has(j.question.chase.id)))
       .sort((a, b) => rank[a.verdict] - rank[b.verdict])
       .map((j) => draftOf(j, byId.get(j.itemId)!, facts));

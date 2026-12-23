@@ -21,10 +21,11 @@ import { ShouldCostCard, ShouldCostTab } from './ShouldCost';
 import { peekFocus } from './noteopen';
 import { BillsAtArrival, CustomsReady, EuCarbon, FinanceDesk, Loading, ProspectAudit, Recoveries } from './screens';
 import { useKernel } from '@/kernel/kernel';
+import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat } from './bits';
 import { TabNav, usePathTabs } from './paths';
-import { CHARGE_LABEL, chargeFromText, conv, marketCards, money, simInvoices, type CardState, type ChargeCode, type Invoice, type InvoiceLine, type InvoiceState, type LineStatus, type RateCard } from '@/kernel/audit';
+import { CHARGE_LABEL, chargeFromText, conv, marketCards, money, simInvoices, withArchived, type CardState, type ChargeCode, type Invoice, type InvoiceLine, type InvoiceState, type LineStatus, type RateCard } from '@/kernel/audit';
 import { FX_SAMPLE, fxRate, type Ccy } from '@/kernel/orders';
 import { CLIENT, LOC, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
 import { connectorsHere, GMAIL_ONLY_IN_CLAUDE, AiError, draftDispute, gmailCreateDraft } from '@/kernel/ai';
@@ -36,6 +37,8 @@ import { abs, day, rel } from './format';
 
 type Tab = 'invoices' | 'desk' | 'accruals' | 'cards' | 'diesel' | 'shouldcost' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'acct' | 'comply' | 'papers' | 'bills' | 'prospect' | 'recoveries' | 'eucarbon';
 const inr = (v: number) => money(Math.round(v), 'INR');
+/** A late invoice can bill a shipment already in the archive (#1219). */
+const shipOf = (k: { shipments: Map<string, ShipmentState>; archived: Map<string, ShipmentState> }, id = '') => k.shipments.get(id) ?? k.archived.get(id);
 const ST: Record<LineStatus, { label: string; tone: string }> = {
   ok: { label: 'Matches', tone: 'text-ok' },
   under: { label: 'Under contract', tone: 'text-ok' },
@@ -280,7 +283,7 @@ function Invoices() {
               const rows = [['Batch', 'Carrier', 'Invoice', 'Date', 'Currency', 'Billed', 'Approved', 'INR', 'Shipments'].join(',')];
               for (const i of approvedNotExported)
                 // carrier names and invoice numbers come from carriers' documents: quoted, and never run as a formula (#487)
-                rows.push([batch, PARTY[i.partyId]?.name ?? '', i.number, new Date(i.date).toISOString().slice(0, 10), i.ccy, i.total.toFixed(2), (i.approvedAmount ?? i.total).toFixed(2), conv(i.approvedAmount ?? i.total, i.ccy, 'INR').toFixed(0), [...new Set(i.matches.map((m) => k.shipments.get(m.shipmentId ?? '')?.plan.ref).filter(Boolean))].join(' ')].map((v) => csvCell(v)).join(','));
+                rows.push([batch, PARTY[i.partyId]?.name ?? '', i.number, new Date(i.date).toISOString().slice(0, 10), i.ccy, i.total.toFixed(2), (i.approvedAmount ?? i.total).toFixed(2), conv(i.approvedAmount ?? i.total, i.ccy, 'INR').toFixed(0), [...new Set(i.matches.map((m) => shipOf(k, m.shipmentId)?.plan.ref).filter(Boolean))].join(' ')].map((v) => csvCell(v)).join(','));
               setExported(rows.join('\n'));
             }}
           >
@@ -396,10 +399,14 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
           {ships.map((sid, i) => (
             <span key={sid}>
               {i ? ', ' : ''}
-              <button className="mono underline decoration-dotted" onClick={() => ui.select(sid)}>
-                {k.shipments.get(sid)?.plan.ref}
-              </button>{' '}
-              ({CLIENT[k.shipments.get(sid)?.plan.clientId ?? '']?.short})
+              {k.shipments.has(sid) ? (
+                <button className="mono underline decoration-dotted" onClick={() => ui.select(sid)}>
+                  {shipOf(k, sid)?.plan.ref}
+                </button>
+              ) : (
+                <span><span className="mono">{shipOf(k, sid)?.plan.ref}</span>, archived</span>
+              )}{' '}
+              ({CLIENT[shipOf(k, sid)?.plan.clientId ?? '']?.short})
             </span>
           ))}
         </div>
@@ -523,7 +530,7 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-line bg-panel px-4 py-2">
-        {sodBlocked && (inv.status === 'Clean' || inv.status === 'Review' || inv.status === 'Disputed') && <span className="w-full text-[12px] text-amber">You published a rate card this invoice is checked against within the last 7 days, so someone else must approve it (separation of duties).</span>}
+        {sodBlocked && (inv.status === 'Clean' || inv.status === 'Review' || inv.status === 'Disputed') && <span className="w-full text-[12px] text-amber">You changed a rate card or tolerance this invoice is checked against within the last 7 days, so someone else must approve it (separation of duties).</span>}
         {inv.status === 'Clean' && (
           <Btn kind="solid" disabled={busy || sodBlocked || !k.can('INVOICE_APPROVED')} onClick={() => run(() => k.approveInvoice(inv, inv.total, 'Matched contract and events'))}>
             Approve {money(inv.total, inv.ccy)}
@@ -570,8 +577,8 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
   const amount = flagged.reduce((a, m) => a + Math.max(0, m.variance), 0);
   // the dispute pack (#415): the evidence for each flagged line, from the record only
   const pack = useMemo(
-    () => buildPack(inv, { shipments: k.shipments, cards: k.rateCards, contractFor: k.contractFor, gates: k.dockGates, simulated: k.workspace !== 'live' || inv.source === 'sim' }),
-    [inv, k.shipments, k.rateCards, k.contractFor, k.dockGates, k.workspace],
+    () => buildPack(inv, { shipments: withArchived(k.shipments, k.archived), cards: k.rateCards, contractFor: k.contractFor, gates: k.dockGates, simulated: k.workspace !== 'live' || inv.source === 'sim' }),
+    [inv, k.shipments, k.archived, k.rateCards, k.contractFor, k.dockGates, k.workspace],
   );
   const rules = useMemo(() => ruleLetter(pack), [pack]);
   const [subject, setSubject] = useState(rules.subject);
