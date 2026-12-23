@@ -82,7 +82,7 @@ export function FinanceDesk() {
         <Stat label="Approved alone, last 24 hours" value={today.n} sub={lim.perDay ? `${inr(today.inr)} of ${inr(lim.perDayInr)} a day, up to ${inr(lim.perActionInr)} each` : 'No limit is set, so none'} />
       </div>
       <div className="px-5 pt-2">
-        <Intro more={<p>It approves only an invoice whose every line matches. It disputes a line above the contract with the contract’s own words, asks about a line it cannot prove, and hands you anything unclear. It approves alone only inside a limit an admin sets, and only after a good record. Limits start at zero.</p>}>
+        <Intro more={<p>It approves only an invoice whose every line matches. It disputes a line above the contract with the contract’s own words, asks about a line it cannot prove, and hands you anything unclear. It approves alone only inside a limit an admin sets, and only after a good record. Limits start at zero. How close a line must be to match is set by an admin, at the foot of this screen.</p>}>
           Nothing is sent to a carrier from here: you copy the message and send it.{k.workspace !== 'live' && <b className="font-medium text-amber"> Sandbox: invoices and replies are simulated.</b>}
         </Intro>
         {msg && <p role="status" className={cx('mt-1 text-body', msg.ok ? 'text-ok' : 'text-red')}>{msg.t}</p>}
