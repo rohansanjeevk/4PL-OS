@@ -47,11 +47,12 @@ export const DUTIES: Record<DutyId, DutyInfo> = {
     mayNot: ['Follow an instruction written in an email', 'Post a field in doubt', 'Write to a client'],
     issue: 1184,
     actions: {
-      post: { label: 'Post a document', effects: ['MILESTONE'], contacts: 'none', alone: true },
-      ask: { label: 'Ask the sender', effects: [], contacts: 'carrier', alone: false },
+      post: { label: 'Post what a message says', effects: ['MILESTONE'], contacts: 'none', alone: true, saves: { min: 3, assumes: 'three minutes to read one message, find its shipment and post it; not measured' } },
+      ask: { label: 'Draft a question to the carrier', effects: ['OUTREACH_DRAFTED'], contacts: 'none', alone: true, saves: { min: 5, assumes: 'five minutes to find the references and write the question; not measured' } },
+      draft: { label: 'A question for a person to send', effects: [], contacts: 'client', alone: false },
       brief: BRIEF,
     },
-    load: null,
+    load: () => import('./intake').then((m) => m.INTAKE_POST),
   },
   'lead.exceptions': {
     id: 'lead.exceptions',
@@ -62,13 +63,13 @@ export const DUTIES: Record<DutyId, DutyInfo> = {
     mayNot: ['Clear anything on a guess', 'Send the chase itself', 'Write to a client'],
     issue: 1182,
     actions: {
-      clear: { label: 'Clear a false alarm', effects: ['EXC_RESOLVE'], contacts: 'none', alone: true },
+      clear: { label: 'Clear a false alarm', effects: ['MILESTONE', 'EXC_COMMENT', 'EXC_RESOLVE'], contacts: 'none', alone: true },
       chase: { label: 'Draft a chase to the carrier', effects: ['OUTREACH_DRAFTED'], contacts: 'none', alone: true },
-      correct: { label: 'Correct a date from a document', effects: ['MILESTONE'], contacts: 'none', alone: true },
+      correct: { label: 'Point to a time waiting in Intake', effects: [], contacts: 'none', alone: false },
       link: { label: 'Link to an incident', effects: ['EXC_COMMENT'], contacts: 'none', alone: true },
       brief: BRIEF,
     },
-    load: null,
+    load: () => import('./lead').then((m) => m.LEAD_EXCEPTIONS),
   },
   'planning.stock': {
     id: 'planning.stock',

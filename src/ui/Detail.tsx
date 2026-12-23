@@ -22,6 +22,7 @@ import { Btn, cx, ModeIcon, Sev, SlaClock, Status, Waiting } from './bits';
 import { REF_NAMES } from '@/kernel/work';
 import { abs, absAt, dur, rel, signedH } from './format';
 import { ExcActions } from './ExcActions';
+import { LeadCardOn } from './LeadDesk';
 import { useDraft, useGone } from './drafts';
 import { profileLabel } from '@/kernel/lanes';
 import { zonedToUtc } from '@/kernel/intake';
@@ -188,6 +189,7 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
                       This exception has cleared. It stays here, with what you wrote, while this shipment is open.
                     </p>
                   )}
+                  {asOf == null && <LeadCardOn x={x} />}
                   {asOf == null && <ExcActions x={x} />}
                 </li>
               ))}
