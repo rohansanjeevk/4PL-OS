@@ -52,7 +52,9 @@ import { CONNECTOR_EVENT_FAMILY } from './connectors';
 import { CONTRACT_LIFE_EVENT_FAMILY } from './contractlife';
 import { COST_SERVE_EVENT_FAMILY } from './costserve';
 import { CUSTOMS_FILING_EVENT_FAMILY } from './customsfiling';
+import { CUSTOMS_READY_EVENT_FAMILY } from './customsready';
 import { DAMAGE_EVENT_FAMILY } from './damage';
+import { DATA_FEED_EVENT_FAMILY } from './datafeeds';
 import { SHARING_EVENT_FAMILY } from './datasharing';
 import { DECARBON_EVENT_FAMILY } from './decarbon';
 import { DEMAND_EVENT_FAMILY } from './demand';
@@ -120,6 +122,7 @@ import { SCENARIO_EVENT_FAMILY } from './scenario';
 import { SENSOR_EVENT_FAMILY } from './sensors';
 import { SHARED_LOAD_EVENT_FAMILY } from './sharedloads';
 import { SCORECARD_EVENT_FAMILY } from './sheets';
+import { SHIP_SHEET_EVENT_FAMILY } from './shipsheet';
 import { SLA_EVENT_FAMILY } from './sla';
 import { TARGET_EVENT_FAMILY } from './slabudget';
 import { SLOT_EVENT_FAMILY } from './slotting';
@@ -212,7 +215,9 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...CONTRACT_LIFE_EVENT_FAMILY,
   ...COST_SERVE_EVENT_FAMILY,
   ...CUSTOMS_FILING_EVENT_FAMILY,
+  ...CUSTOMS_READY_EVENT_FAMILY,
   ...DAMAGE_EVENT_FAMILY,
+  ...DATA_FEED_EVENT_FAMILY,
   ...DECARBON_EVENT_FAMILY,
   ...DEMAND_EVENT_FAMILY,
   ...DISRUPTION_DELAY_EVENT_FAMILY,
@@ -285,6 +290,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...SENSOR_EVENT_FAMILY,
   ...SHARED_LOAD_EVENT_FAMILY,
   ...SHARING_EVENT_FAMILY,
+  ...SHIP_SHEET_EVENT_FAMILY,
   ...SLA_EVENT_FAMILY,
   ...SLOT_EVENT_FAMILY,
   ...SOE_EVENT_FAMILY,

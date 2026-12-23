@@ -145,7 +145,7 @@ export const TAB_GROUPS: Partial<Record<AppId, readonly (readonly [string, reado
   analytics: [
     ['Overview', ['dash', 'tree', 'changes', 'digest', 'board', 'value']],
     ['Performance', ['targets', 'peers', 'providers', 'carriers', 'tenders', 'process', 'opps', 'capa']],
-    ['Planning', ['ibp', 'demand', 'supply', 'stockpolicy', 'money', 'horizon', 'soe', 'fc', 'quality']],
+    ['Planning', ['ibp', 'desk', 'demand', 'supply', 'stockpolicy', 'money', 'horizon', 'soe', 'fc', 'quality']],
     ['Predict', ['ml']],
     ['Cost', ['spend', 'budget', 'serve', 'ownindex', 'month']],
     ['Clients', ['lifecycle', 'contracts', 'report']],
@@ -156,7 +156,7 @@ export const TAB_GROUPS: Partial<Record<AppId, readonly (readonly [string, reado
     ['Carrier bills', ['invoices', 'desk', 'accruals', 'dnd', 'claims', 'recoveries', 'eucarbon']],
     ['Rates', ['cards', 'diesel', 'shouldcost', 'fx']],
     ['Clients', ['billing', 'prospect']],
-    ['Payments and records', ['pay', 'acct', 'comply', 'bills']],
+    ['Payments and records', ['pay', 'acct', 'comply', 'papers', 'bills']],
   ],
   orders: [
     ['Orders and loads', ['orders', 'loads', 'booking', 'shared', 'trips', 'replan', 'loading', 'parcels', 'instructions']],

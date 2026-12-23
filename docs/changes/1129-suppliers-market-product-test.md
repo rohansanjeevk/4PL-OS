@@ -1,3 +1,0 @@
-## Test uncovered stable exports of suppliers, market and product (#1129)
-
-Added `tests/logic/suppliersmarketproducttest.ts` (44 assertions) covering the stable exports the existing tests did not reach: constants, kind labels, event families, tier-1/link keys, active and touched disruptions, supplier names and the rows header in `suppliers.ts`; settings errors, series keys, `figureOn`, `laneFigure` and `unitFor` in `market.ts`; and pack kinds, the event family, category errors, `cleanProduct`, `sameProduct`, the memoised `productMaster`, and the product header/row in `product.ts`. Test and note files only; no behaviour change.

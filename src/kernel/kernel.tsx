@@ -336,6 +336,8 @@ export interface KernelApi {
   decideCreditNote: (creditId: string, decision: 'approved' | 'void') => Promise<void>;
   decideClientInvoice: (invoiceId: string, decision: 'approved' | 'void') => Promise<void>;
   createShipment: (n: NewShipment) => Promise<string>;
+  /** a spreadsheet's shipments and updates (#1204): `build` gets the time, the writer and how many shipments there are, and returns the events */
+  importShipments: (build: (ctx: { now: number; me: string; count: number }) => KernelEvent[], label: string) => Promise<number>;
   setShipmentRef: (shipmentId: string, key: string, value: string) => Promise<void>;
   /** quantities counted at the receiving site against a shipment's order lines */
   recordReceipt: (shipmentId: string, lines: { sku: string; po?: string; qty: number }[], note?: string) => Promise<void>;
@@ -427,7 +429,7 @@ const ACTION_KEYS = [
   'importReference', 'handOver', 'markHandoverRead', 'setWatch', 'addNote', 'editNote', 'openNote',
   'recordEmptyRelease', 'recordReturn', 'recordRelease', 'setSensorLimits', 'simSensors', 'openClaim',
   'claimStep', 'saveClientRate', 'draftClientInvoice', 'saveGstSettings', 'raiseCreditNote',
-  'decideCreditNote', 'decideClientInvoice', 'createShipment', 'setShipmentRef', 'recordReceipt',
+  'decideCreditNote', 'decideClientInvoice', 'createShipment', 'importShipments', 'setShipmentRef', 'recordReceipt',
   'addPracticeHistory', 'addPracticeHandling', 'addPracticeRecoveries', 'addPracticeFindings', 'addPracticeCarbon',
   'draftGainshareInvoice', 'sealHistories', 'saveView', 'setLateness', 'record', 'rfqWrite', 'awardRfq',
   'boardPin', 'boardUnpin', 'boardOrder', 'boardShare', 'setTarget', 'keepForecast', 'tickStep', 'setSla',
@@ -1687,6 +1689,13 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     await writeEvent({ id: evtId('manual', sid, 'CREATED'), aggregateId: sid, shipmentId: sid, type: 'SHIPMENT_CREATED', plan, occurredAt: t, recordedAt: t, source: 'manual', actor: me });
     return sid;
   };
+  const importShipments = async (build: (ctx: { now: number; me: string; count: number }) => KernelEvent[], label: string) => {
+    const evs = build({ now: Date.now(), me, count: shipments.size + archived.size });
+    const adding = evs.filter((e) => e.type === 'SHIPMENT_CREATED').length;
+    if (adding) planGate.current('shipment', adding);
+    await putBatch(evs, 'csv', label);
+    return evs.length;
+  };
   const setShipmentRef = (shipmentId: string, key: string, value: string) => {
     const t = Date.now();
     return writeEvent({ id: evtId('manual', shipmentId, 'REF', key, t), aggregateId: shipmentId, shipmentId, type: 'SHIPMENT_REF_SET', key, value, occurredAt: t, recordedAt: t, source: 'manual', actor: me });
@@ -2621,6 +2630,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     editNote,
     openNote,
     createShipment,
+    importShipments,
     setShipmentRef,
     recordReceipt,
     addPracticeHistory,

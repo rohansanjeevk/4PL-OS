@@ -1,0 +1,64 @@
+// Customs papers before arrival (#1186): from the Academy's practice import, a missing certificate and a difference are
+// found days ahead, the message is written, a person says it was sent, and settling the difference makes it ready.
+import { test, expect } from './fixtures';
+
+test('papers missing or differing are found before an import arrives, and asked for', async ({ app }) => {
+  const { page } = app;
+  await app.open();
+  await page.getByRole('button', { name: 'Academy', exact: true }).click();
+  const lesson = page.locator('main').getByRole('article', { name: 'Track: Ocean and air' }).getByRole('listitem', { name: 'Lesson: Customs papers before the ship arrives' });
+  await lesson.getByRole('button', { name: /^Start/ }).click();
+  const bar = page.getByRole('region', { name: 'Lesson' });
+  await bar.getByRole('button', { name: /^Start (the lesson|again)$/ }).click();
+  const answer = (choice: string) => bar.getByRole('group', { name: 'Choose an answer' }).getByRole('button', { name: choice, exact: true }).click();
+
+  await page.evaluate(() => (location.hash = 'audit'));
+  await page.getByRole('navigation', { name: 'Audit views' }).getByRole('button', { name: 'Customs papers' }).click();
+  const main = page.locator('main');
+  const row = main.getByTestId('customs-row').filter({ hasText: 'LSN-' });
+  const head = row.getByRole('button', { expanded: false }).first();
+  if (await head.isVisible().catch(() => false)) await head.click();
+  await expect(row).toContainText('Packages: the papers differ');
+  await expect(row).toContainText('Certificate of origin not here');
+  await expect(row).toContainText('days');
+  await expect(row).toContainText('to ₹');
+  await answer('The number of packages');
+  await answer('The goods can clear, at the normal duty');
+  const message = row.getByTestId('customs-message');
+  await expect(message).toHaveCount(0);
+  // in shadow the desk's choice stays hidden; once it may propose, its message waits for a person
+  const desk = main.getByTestId('customs-desk');
+  await desk.getByRole('button', { name: 'Look now' }).click();
+  await expect(desk).toContainText('Looked.');
+  await expect(message).toHaveCount(0);
+  await desk.getByRole('button', { name: 'Let it propose' }).click();
+  await expect(desk).toContainText('1 message proposed');
+  await expect(message).toContainText('Proposed by the Customs desk');
+  await expect(message).toHaveCount(1);
+  await expect(message).toContainText('Practice Supplier FZE');
+  await expect(message).not.toContainText('₹');
+  if (process.env.SHOTS) {
+    await page.screenshot({ path: `${process.env.SHOTS}/light.png` });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await row.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${process.env.SHOTS}/dark.png` });
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: `${process.env.SHOTS}/phone.png` });
+    await message.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${process.env.SHOTS}/phone2.png` });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+  }
+  await message.getByRole('button', { name: 'I have sent it' }).click();
+  await expect(message).toContainText('Sent by');
+  await expect(row).toContainText('Asked for on');
+  await expect(desk).toContainText('Nothing proposed is waiting');
+
+  await row.getByRole('button', { name: 'Open the shipment' }).click();
+  const aside = page.locator('aside').filter({ hasText: 'Timeline' });
+  await aside.getByRole('button', { name: /^Documents/ }).click();
+  await aside.getByRole('button', { name: 'Booking is right' }).first().click();
+  await expect(bar.getByTestId('lesson-complete')).toBeVisible();
+  await expect(row).toContainText('Ready, and a lower duty may be possible');
+  expect(app.errors).toEqual([]);
+});
