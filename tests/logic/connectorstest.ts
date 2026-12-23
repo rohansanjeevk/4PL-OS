@@ -25,7 +25,7 @@ const master = projectProducts([], false);
 const first = readRecords(c, recs, { orders: new Set<string>(), master }, false);
 const pos = new Set(recs.map((r) => r['Purchasing document']));
 ok('valid records become orders; the two that do not fit are refused with their reasons', first.orders.length === pos.size - 2 && first.run.taken === pos.size - 2 && first.run.refused.length === 2, JSON.stringify(first.run.refused));
-ok('a refusal names the record and why', first.run.refused.some((r) => /unknown client "Nobody Ltd"/.test(r.msg) && /-X$/.test(r.ref ?? '')) && first.run.refused.some((r) => /weight "n\/a" is not a number/.test(r.msg)));
+ok('a refusal names the record and why', first.run.refused.some((r) => /unknown client "Nobody Ltd"/.test(r.msg) && /-X$/.test(r.ref ?? '')) && first.run.refused.some((r) => /Weight "n\/a" must be a number/.test(r.msg)));
 const again = readRecords(c, recs, { orders: new Set(first.orders.map((o) => o.id)), master }, false);
 ok('a repeat sync adds nothing: every order is already in', again.orders.length === 0 && again.run.already === first.orders.length && again.run.refused.length === 2);
 ok('order ids come from the PO, so the same record gives the same id', readRecords(c, recs, { orders: new Set<string>(), master }, false).orders.map((o) => o.id).join() === first.orders.map((o) => o.id).join());
