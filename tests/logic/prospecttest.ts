@@ -159,6 +159,11 @@ const creditRows = [
 const creditRep = auditProspect(guessProspect({ invoices: creditRows, rates: rateRows }, true), now);
 ok('a credit note is not billed twice and adds no finding', !creditRep.findings.length && !creditRep.queries.length, JSON.stringify(creditRep.findings));
 ok('a credit note leaves the recoverable amount at zero and billed net of the credit', creditRep.recoverableInr === 0 && creditRep.billedInr === -1800, `${creditRep.recoverableInr} ${creditRep.billedInr}`);
+// the same credit note as an accounting export writes it: amounts in parentheses, no minus sign (#1304)
+const parenRows = creditRows.map((r) => (r[0] === 'CN1' ? r.map((c, i) => (i === 10 ? `(${c.slice(1)})` : c)) : r));
+const parenPack = guessProspect({ invoices: parenRows, rates: rateRows }, true);
+const parenRep = auditProspect(parenPack, now);
+ok('a credit note with amounts in parentheses reads and offsets the original', !parenPack.errors.invoices.length && !parenRep.findings.length && parenRep.billedInr === -1800, JSON.stringify(parenPack.errors.invoices));
 
 // ---- the report as a workbook ----
 const sheets = reportSheets(rep, 'Acme Imports');
