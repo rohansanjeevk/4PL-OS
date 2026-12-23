@@ -107,7 +107,7 @@ ok('every GST state code is two digits with a name, and retired codes are absent
 ok('stateName names a code, echoes an unknown one and blanks none', stateName('27') === 'Maharashtra' && stateName('99') === '99' && stateName(undefined) === '' && stateName('') === '');
 ok('cleanGstin upper-cases and strips whitespace', cleanGstin(' 27aapfu 0939f1zv ') === '27AAPFU0939F1ZV' && cleanGstin(undefined) === '' && cleanGstin('') === '');
 ok('validGstin accepts a good GSTIN however typed, and nothing else', validGstin('27AAPFU0939F1ZV') && validGstin(' 27aapfu0939f1zv ') && !validGstin('27AAPFU0939F1ZW') && !validGstin(undefined) && !validGstin(''));
-ok('SAC labels name the three codes', SAC_LABEL['9965'] === 'Goods transport' && /Supporting services/.test(SAC_LABEL['9967']) && SAC_LABEL['9968'] === 'Courier' && Object.keys(SAC_LABEL).length === 3);
+ok('SAC labels name the codes, warehousing included', SAC_LABEL['9965'] === 'Goods transport' && /Supporting services/.test(SAC_LABEL['9967']) && SAC_LABEL['9968'] === 'Courier' && SAC_LABEL['996729'] === 'Storage and warehousing' && Object.keys(SAC_LABEL).length === 4);
 ok('GST settings are in the billing family', GST_EVENT_FAMILY.GST_SETTINGS_SET === 'billing' && Object.keys(GST_EVENT_FAMILY).length === 1);
 
 // ---------- GST: split eligibility and the effective rate ----------

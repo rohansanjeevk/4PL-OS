@@ -1,7 +1,9 @@
 // Light warehouse (#516), first slice: receiving against notices, putaway, stock per customer and storage billing,
 // with each customer seeing only its own.
 import { ok, done } from './_ok';
-import { asnDifferences, atDock, bookWmsSlot, carrierLinkFor, carrierLinkUrl, customerView, fifoPallets, liveSlotFor, nextPick, palletDays, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, siteLocations, stockOf, suggestLocation, wmsBill, wmsSlotId, yardView, type WmsEvent } from '../../src/kernel/wms';
+import { approveWmsBill, asnDifferences, atDock, bookWmsSlot, carrierLinkFor, carrierLinkUrl, customerView, fifoPallets, liveSlotFor, nextPick, palletDays, palletDaysBySku, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, siteLocations, stockOf, suggestLocation, wmsBill, wmsBillId, wmsInvoiceLine, wmsMonthPeriod, wmsMonthlyBill, wmsSlotId, yardView, WMS_SAC, type WmsEvent } from '../../src/kernel/wms';
+import { draftInvoice, projectBilling } from '../../src/kernel/billing';
+import { cleanGstSettings, gstSplit, SAC_LABEL } from '../../src/kernel/gst';
 import { roleFor } from '../../src/kernel/roles';
 import { EVENT_FAMILY } from '../../src/kernel/securitypack';
 import type { KernelEvent } from '../../src/kernel/types';
@@ -45,8 +47,10 @@ ok('a receipt in the future is refused', projectWms([...sample, wrap({ type: 'WM
 const from = now - 30 * D, to = now;
 const pd = palletDays(sample, 'wc-kiran', from, to);
 const bill = wmsBill(sample, 'wc-kiran', from, to);
-ok('pallet-days count the pallets in locations at each day’s end', pd > 0 && bill.lines[0].qty === pd && bill.lines[0].unit === 'pallet-days');
-ok('the bill is pallet-days × the storage rate plus pallets received × the handling rate', bill.lines[0].amountInr === pd * 32 && bill.lines[1].qty === 6 + 5 && bill.lines[1].amountInr === 11 * 120 && bill.totalInr === pd * 32 + 11 * 120, JSON.stringify(bill.lines));
+ok('pallet-days count the pallets in locations at each day’s end', pd > 0 && bill.lines.filter((l) => l.what === 'storage').reduce((a, l) => a + l.qty, 0) === pd && bill.lines[0].unit === 'pallet-days');
+const riceLine = bill.lines.find((l) => l.label === 'Storage RICE-25KG')!;
+const oilLine = bill.lines.find((l) => l.label === 'Storage OIL-15L')!;
+ok('storage is charged by item at its own rate where one is set, else the base rate', riceLine.rateInr === 36 && riceLine.qty === palletDaysBySku(sample, 'wc-kiran', from, to).get('RICE-25KG') && oilLine.rateInr === 32 && bill.lines.find((l) => l.what === 'inbound')!.amountInr === 11 * 120 && bill.totalInr === riceLine.amountInr + oilLine.amountInr + 11 * 120, JSON.stringify(bill.lines));
 ok('a bill is a draft and says it is simulated', bill.draft && bill.simulated);
 // hand-checked: 6 rice pallets received 15 days ago, put away 10 to 60 minutes later, are in locations at the end of each of 15 days
 const rice = palletDays(sample, 'wc-kiran', now - 16 * D, now - 4 * D - 1);
@@ -59,7 +63,7 @@ const text = JSON.stringify(view);
 ok('a customer sees its own stock, notices and bill', view.stock.length === lumen.length && view.notices.length === 3 && view.bill.customerId === 'wc-lumen');
 ok('and nothing of the other customer', !text.includes('wc-kiran') && !text.includes('Kiran') && !text.includes('RICE-25KG'));
 ok('setting a customer’s rates is admin only; receiving is not', roleFor('WMS_CUSTOMER_SET') === 'admin' && roleFor('WMS_RECEIVED') === 'contributor' && roleFor('WMS_PUTAWAY') === 'contributor');
-ok('every warehouse event has a security-pack family', ['WMS_SITE_SET', 'WMS_CUSTOMER_SET', 'WMS_ASN_SET', 'WMS_RECEIVED', 'WMS_PUTAWAY', 'WMS_PICK_LIST_SET', 'WMS_PICKED', 'WMS_DISPATCHED', 'WMS_DOCK_SETUP_SET', 'WMS_CARRIER_LINK_SET', 'WMS_SLOT_BOOKED', 'WMS_SLOT_CANCELLED', 'WMS_TRUCK_GATE'].every((t) => !!(EVENT_FAMILY as Record<string, string>)[t]));
+ok('every warehouse event has a security-pack family', ['WMS_SITE_SET', 'WMS_CUSTOMER_SET', 'WMS_ASN_SET', 'WMS_RECEIVED', 'WMS_PUTAWAY', 'WMS_PICK_LIST_SET', 'WMS_PICKED', 'WMS_DISPATCHED', 'WMS_DOCK_SETUP_SET', 'WMS_CARRIER_LINK_SET', 'WMS_SLOT_BOOKED', 'WMS_SLOT_CANCELLED', 'WMS_TRUCK_GATE', 'WMS_BILL_APPROVED'].every((t) => !!(EVENT_FAMILY as Record<string, string>)[t]));
 ok('picking and dispatch are contributor work; rates stay admin', roleFor('WMS_PICK_LIST_SET') === 'contributor' && roleFor('WMS_PICKED') === 'contributor' && roleFor('WMS_DISPATCHED') === 'contributor');
 // written in one millisecond and read back in any order (as the practice loader can), the warehouse is the same
 const shuffled = [...sample].reverse();
@@ -71,7 +75,7 @@ const lumenPick = st.picks.get('pick-practice-wc-lumen-1')!;
 ok('the practice warehouse opens with one order dispatched and one pick list open', lumenPick.status === 'dispatched' && lumenPick.dispatched?.shipmentRef === 'PRACTICE-SHP-LUMEN-1' && st.picks.get('pick-practice-wc-kiran-1')?.status === 'open');
 ok('the dispatched pallets were the oldest put away', lumenPick.picked.map((x) => x.location).join() === 'A01-01-1,A01-01-2' && !st.pallets.has('A01-01-1'));
 const lumenBill = wmsBill(sample, 'wc-lumen', from, to);
-ok('handling out is charged per pallet dispatched at the handling rate', lumenBill.lines[2].what === 'outbound' && lumenBill.lines[2].qty === 2 && lumenBill.lines[2].amountInr === 2 * 150, JSON.stringify(lumenBill.lines));
+ok('handling out is charged per pallet dispatched at the handling rate', lumenBill.lines.find((l) => l.what === 'outbound')!.qty === 2 && lumenBill.lines.find((l) => l.what === 'outbound')!.amountInr === 2 * 150, JSON.stringify(lumenBill.lines));
 // hand-checked: the two dispatched lamp pallets were stored from 20 days ago, picked 6 days ago, dispatched 5 days
 // ago, so they count pallet-days up to the dispatch day and not after it
 const beforeDispatch = palletDays(sample, 'wc-lumen', now - 6 * D - 12 * 3600_000, now - 5 * D - 12 * 3600_000);
@@ -110,7 +114,7 @@ ok('picking more pallets than the list asks for is refused', overPick.refused.le
 const dispatched = projectWms([...pickedAll, wrap({ type: 'WMS_DISPATCHED', pickId: kiranPick, shipmentRef: 'PRACTICE-SHP-KIRAN-1', at: now })]);
 ok('a fully picked list dispatches against its shipment', dispatched.refused.length === 0 && dispatched.picks.get(kiranPick)?.status === 'dispatched' && dispatched.picks.get(kiranPick)?.dispatched?.shipmentRef === 'PRACTICE-SHP-KIRAN-1');
 const kiranBillAfter = wmsBill([...pickedAll, wrap({ type: 'WMS_DISPATCHED', pickId: kiranPick, shipmentRef: 'PRACTICE-SHP-KIRAN-1', at: now })], 'wc-kiran', from, to + D);
-ok('the dispatched pallets join the draft bill as handling out', kiranBillAfter.lines[2].qty === 2 && kiranBillAfter.lines[2].amountInr === 2 * 120, JSON.stringify(kiranBillAfter.lines));
+ok('the dispatched pallets join the draft bill as handling out', kiranBillAfter.lines.find((l) => l.what === 'outbound')!.qty === 2 && kiranBillAfter.lines.find((l) => l.what === 'outbound')!.amountInr === 2 * 120, JSON.stringify(kiranBillAfter.lines));
 const viewAfter = customerView(sample, 'wc-lumen', from, to);
 ok('a customer sees its own pick lists and dispatch, and no other customer’s', viewAfter.pickLists.length === 1 && viewAfter.pickLists[0].shipmentRef === 'PRACTICE-SHP-LUMEN-1' && !JSON.stringify(viewAfter).includes('KIRAN'));
 
@@ -147,4 +151,38 @@ ok('after cancelling, the first free slot books with a deterministic id', rebook
 ok('dock slots and gate stages are contributor work', roleFor('WMS_SLOT_BOOKED') === 'contributor' && roleFor('WMS_TRUCK_GATE') === 'contributor' && roleFor('WMS_CARRIER_LINK_SET') === 'contributor');
 const slotView = customerView(sample, 'wc-lumen', from, to);
 ok('a customer sees its own dock slots and no other customer’s', slotView.dockSlots.length === 2 && slotView.dockSlots.every((x) => x.carrier.includes('practice')) && !JSON.stringify(slotView.dockSlots).includes('KIRAN'), JSON.stringify(slotView.dockSlots));
+// billing: monthly cut-off, minimum charge, approval, and the client invoice line with GST
+const period = wmsMonthPeriod(now, 20);
+ok('the monthly period runs to the cut-off day, most recent completed month', period.to === Date.UTC(2026, 11, 20) && period.from === Date.UTC(2026, 10, 20), JSON.stringify(period));
+ok('a cut-off of 1 is the calendar month just ended', wmsMonthPeriod(now, 1).to === Date.UTC(2026, 11, 1) && wmsMonthPeriod(now, 1).from === Date.UTC(2026, 10, 1));
+const lumenMonth = wmsMonthlyBill(sample, 'wc-lumen', now);
+const kiranMonth = wmsMonthlyBill(sample, 'wc-kiran', now);
+ok('the monthly bill is for the cut-off period and says its minimum', lumenMonth.from === period.from && lumenMonth.to === period.to && lumenMonth.cutoffDay === 20 && lumenMonth.monthlyMinimumInr === 6000 && lumenMonth.simulated);
+const topUp = lumenMonth.lines.find((l) => l.what === 'minimum');
+ok('a month under the minimum is topped up to it, as its own line', !!topUp && lumenMonth.totalInr === 6000 && topUp.amountInr > 0, JSON.stringify(lumenMonth.lines));
+ok('a month over the minimum has no top-up', kiranMonth.totalInr > 4000 && !kiranMonth.lines.some((l) => l.what === 'minimum'), JSON.stringify(kiranMonth.lines));
+ok('per-item rates hold on the monthly bill too', lumenMonth.lines.find((l) => l.label === 'Storage LAMP-200')!.rateInr === 34 && lumenMonth.lines.find((l) => l.label === 'Storage RUG-140')!.rateInr === 28, JSON.stringify(lumenMonth.lines));
+let approveDraft = false;
+try { approveWmsBill(wmsBill(sample, 'wc-lumen', from, to)); } catch { approveDraft = true; }
+ok('only a monthly bill is approved, never an arbitrary period', approveDraft);
+const approval = approveWmsBill(lumenMonth);
+const approvedState = projectWms([...sample, wrap(approval)]);
+ok('a person approves the monthly bill under its deterministic id', approval.type === 'WMS_BILL_APPROVED' && approval.billId === wmsBillId('wc-lumen', period.from, period.to) && approvedState.refused.length === 0 && approvedState.bills.get(approval.billId)?.totalInr === 6000, JSON.stringify(approvedState.refused));
+const twice = projectWms([...sample, wrap(approval), wrap(approval, now + 1000)]);
+ok('the same month cannot be approved twice', twice.refused.length === 1 && /already approved/.test(twice.refused[0].reason), JSON.stringify(twice.refused));
+const futureBill = projectWms([...sample, wrap({ type: 'WMS_BILL_APPROVED', billId: wmsBillId('wc-lumen', period.to, period.to + 30 * D), customerId: 'wc-lumen', from: period.to, to: period.to + 30 * D, totalInr: 6000, simulated: true })]);
+ok('a bill for a period that has not finished is refused', futureBill.refused.length === 1 && /finished period/.test(futureBill.refused[0].reason), JSON.stringify(futureBill.refused));
+ok('approving a bill is contributor work; approving the client invoice stays admin', roleFor('WMS_BILL_APPROVED') === 'contributor' && roleFor('CLIENT_INVOICE_DECIDED') === 'admin');
+const line = wmsInvoiceLine(lumenMonth, 'Lumen Home (practice)');
+ok('the approved bill becomes one invoice line, SAC 996729 storage and warehousing', line.sac === '996729' && WMS_SAC === '996729' && SAC_LABEL[WMS_SAC] === 'Storage and warehousing' && line.amountInr === 6000 && line.shipmentId === approval.billId && /practice, simulated/.test(line.how) && !/margin|cost/i.test(line.how), JSON.stringify(line));
+const settings = cleanGstSettings({ state: '27' });
+const inv = draftInvoice([], 'wc-lumen', lumenMonth.from, lumenMonth.to, settings.sacRates[WMS_SAC], 1, 'CI-WMS-TEST', [line], { supplier: settings, recipient: { state: '27' }, settings })!;
+const split = gstSplit(inv);
+ok('GST on the warehouse line splits by place of supply at the SAC rate', inv.lines.length === 1 && split.kind === 'intra' && split.lines[0].sac === '996729' && split.lines[0].ratePct === 18 && split.cgstInr === 540 && split.sgstInr === 540 && inv.totalInr === 6000 + 1080, JSON.stringify(inv));
+const invInter = draftInvoice([], 'wc-kiran', kiranMonth.from, kiranMonth.to, settings.sacRates[WMS_SAC], 1, 'CI-WMS-TEST-2', [wmsInvoiceLine(kiranMonth, 'Kiran Foods (practice)')], { supplier: settings, recipient: { state: '29' }, settings })!;
+ok('another state is IGST on the whole line', gstSplit(invInter).kind === 'inter' && gstSplit(invInter).igstInr === Math.round(kiranMonth.totalInr * 18) / 100, JSON.stringify(gstSplit(invInter)));
+const drafted = projectBilling([{ ...wrap({ type: 'WMS_BILL_APPROVED', billId: 'x', customerId: 'wc-lumen', from: 0, to: 1, totalInr: 0 }), type: 'CLIENT_INVOICE_DRAFTED', invoice: inv } as unknown as KernelEvent]);
+ok('the invoice stays a draft a person approves, and the bill sits on it once', drafted.invoices[0].status === 'draft' && drafted.billed.get(approval.billId) === inv.id);
+const billView = customerView([...sample, wrap(approval)], 'wc-lumen', period.from, period.to);
+ok('a customer sees its approved monthly bill and no other customer’s', billView.approvedBills.length === 1 && billView.approvedBills[0].totalInr === 6000 && !JSON.stringify(billView).includes('Kiran') && !/margin/i.test(JSON.stringify(billView)));
 done();

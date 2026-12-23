@@ -1,11 +1,12 @@
 // Network → Warehouse for customers (#516): a 3PL warehouse receiving against advance notices, putting pallets
 // away, keeping stock per customer per location, picking oldest first from order lines, dispatching against a
-// shipment, booking receiving and dispatch dock slots (carriers by a practice link), showing the yard's own
-// trucks, and drafting storage bills. Sandbox only for now, with practice customers; each customer's own view
+// shipment, booking receiving and dispatch dock slots (carriers by a practice link), showing the yard’s own
+// trucks, and approving monthly storage bills into draft client invoice lines (SAC 996729, GST, never sent). Sandbox only for now, with practice customers; each customer's own view
 // shows only its own stock, notices, pick lists, dock slots and bill.
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { asnDifferences, atDock, bookWmsSlot, carrierLinkFor, carrierLinkUrl, customerView, liveSlotFor, nextPick, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, stockOf, suggestLocation, wmsBill, yardView, WMS_NOTE, type WmsAsn, type WmsPick, type WmsSlot, type WmsSlotKind } from '@/kernel/wms';
+import { approveWmsBill, asnDifferences, atDock, bookWmsSlot, carrierLinkFor, carrierLinkUrl, customerView, liveSlotFor, nextPick, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, stockOf, suggestLocation, wmsBillId, wmsInvoiceLine, wmsMonthlyBill, yardView, WMS_NOTE, WMS_SAC, type WmsAsn, type WmsBill, type WmsCustomer, type WmsPick, type WmsSlot, type WmsSlotKind } from '@/kernel/wms';
+import { draftInvoice } from '@/kernel/billing';
 import { Btn, cx, Intro, PageHead } from './bits';
 import { abs, day } from './format';
 
@@ -21,7 +22,6 @@ export function WarehouseCustomers() {
   const [as, setAs] = useState<string>('');
   const st = useMemo(() => projectWms(k.events), [k.events]);
   const now = Date.now();
-  const from = now - 30 * D;
   const customers = [...st.customers.values()];
   const run = async (f: () => Promise<void>) => {
     setBusy(true);
@@ -84,6 +84,21 @@ export function WarehouseCustomers() {
       if (!location) throw new Error('No empty location is left at the site.');
       await k.record({ type: 'WMS_PUTAWAY', asnId, sku, location, at: Date.now() }, 'wms', `${asnId}:${sku}:${location}`);
     });
+  const approveBill = (c: WmsCustomer) =>
+    run(async () => {
+      const bill = wmsMonthlyBill(k.events, c.id, Date.now());
+      const billId = wmsBillId(c.id, bill.from, bill.to);
+      if (!st.bills.has(billId)) await k.record(approveWmsBill(bill), 'wms', billId);
+      const existing = k.clientInvoices.filter((i) => i.lines.some((l) => l.shipmentId === billId));
+      if (existing.some((i) => i.status !== 'void')) {
+        setMsg('That monthly bill is approved and its draft invoice is in Client billing. A person approves it there; it is never sent.');
+        return;
+      }
+      const inv = draftInvoice([], c.id, bill.from, bill.to, k.gst.sacRates[WMS_SAC] ?? 18, k.clientInvoices.filter((i) => i.clientId === c.id).length + 1, `CI-${billId}${existing.length ? `-${existing.length + 1}` : ''}`, [wmsInvoiceLine(bill, c.name)], { supplier: k.gst, recipient: { state: c.gstState }, settings: k.gst });
+      if (!inv) throw new Error('That monthly bill comes to nothing, so there is no invoice line to draft.');
+      await k.record({ type: 'CLIENT_INVOICE_DRAFTED', invoice: inv }, 'billing', billId);
+      setMsg(`Monthly bill approved. Draft invoice ${inv.number} is in Client billing, SAC ${WMS_SAC} with GST; a person approves it there and it is never sent.`);
+    });
   if (k.workspace !== 'sandbox')
     return (
       <div className="scroll-y h-full text-body" aria-label="Warehouse for customers">
@@ -91,15 +106,16 @@ export function WarehouseCustomers() {
         <p className="px-5 py-4 text-muted">This is a practice slice for now: switch to the sandbox to try it with made-up customers.</p>
       </div>
     );
-  const view = as ? customerView(k.events, as, from, now) : null;
+  const viewBill = as ? wmsMonthlyBill(k.events, as, now) : null;
+  const view = as && viewBill ? customerView(k.events, as, viewBill.from, viewBill.to) : null;
   return (
     <div className="scroll-y h-full text-body" aria-label="Warehouse for customers">
       <PageHead
         title={customers.length ? `${customers.length} warehouse customers, ${st.pallets.size} pallets stored` : 'Warehouse for customers'}
         sub={
           <>
-            <Intro more="A notice says what a customer is sending. What is counted in at the dock is recorded against it, with any shortage or extra shown, never fixed up. Each received pallet is put away to an empty location, next to that customer's own pallets where there is room; a location holds one pallet of one customer. An order becomes a pick list in whole pallets, picked oldest putaway first, and dispatched against a shipment; storage is charged per pallet for each day it is stored or picked and waiting, and stops on dispatch. Handling is charged per pallet received and per pallet dispatched, at each customer's own rates.">
-              Receive against advance notices, put pallets away, pick oldest first, dispatch, book dock slots, watch the yard, and draft storage bills.
+            <Intro more="A notice says what a customer is sending. What is counted in at the dock is recorded against it, with any shortage or extra shown, never fixed up. Each received pallet is put away to an empty location, next to that customer's own pallets where there is room; a location holds one pallet of one customer. An order becomes a pick list in whole pallets, picked oldest putaway first, and dispatched against a shipment; storage is charged per pallet for each day it is stored or picked and waiting, and stops on dispatch. Handling is charged per pallet received and per pallet dispatched, at each customer’s own rates. The monthly bill runs to each customer’s cut-off day, at per-item storage rates where set and topped up to a minimum monthly charge; a person approves it and it becomes a draft client invoice line, SAC 996729 with GST, never sent.">
+              Receive against advance notices, put pallets away, pick oldest first, dispatch, book dock slots, watch the yard, and approve monthly storage bills.
             </Intro>
             <div className="text-small text-amber">{WMS_NOTE}</div>
           </>
@@ -176,6 +192,9 @@ export function WarehouseCustomers() {
                   ))}
                 </ul>
                 <Bill bill={view.bill} />
+                {view.approvedBills.map((b) => (
+                  <p key={b.from} className="mt-1 text-[12.5px]">Approved monthly bill {day(b.from)} to {day(b.to - D)}: {inr(b.totalInr)} before GST.</p>
+                ))}
               </section>
             ) : (
               <>
@@ -336,15 +355,37 @@ export function WarehouseCustomers() {
                 ) : (
                   <p className="mt-1 text-muted">No dock setup at this site yet.</p>
                 )}
-                <h2 className="mt-5 text-section font-semibold">Stock and storage bills, last 30 days</h2>
-                {customers.map((c) => (
-                  <div key={c.id} className="mt-2" data-testid="wms-customer">
-                    <div className="font-medium">
-                      {c.name}: {stockOf(st, c.id).length} pallets in {new Set(stockOf(st, c.id).map((p) => p.sku)).size} items
+                <h2 className="mt-5 text-section font-semibold">Stock and monthly bills</h2>
+                <p className="mt-1 max-w-[980px] text-[12.5px] text-muted">
+                  Each monthly bill runs to the customer’s cut-off day: storage per pallet-day at its per-item rates where set, handling per pallet in and out, topped up to its minimum monthly
+                  charge. Approve it and it becomes one draft client invoice line in Client billing, SAC {WMS_SAC} storage and warehousing with GST; a person approves that invoice there and it is
+                  never sent. Simulated, sandbox only.
+                </p>
+                {customers.map((c) => {
+                  const bill = wmsMonthlyBill(k.events, c.id, now);
+                  const billId = wmsBillId(c.id, bill.from, bill.to);
+                  const approved = st.bills.get(billId);
+                  const invoice = k.clientInvoices.find((i) => i.status !== 'void' && i.lines.some((l) => l.shipmentId === billId));
+                  return (
+                    <div key={c.id} className="mt-3" data-testid="wms-customer">
+                      <div className="font-medium">
+                        {c.name}: {stockOf(st, c.id).length} pallets in {new Set(stockOf(st, c.id).map((p) => p.sku)).size} items · cut-off day {c.cutoffDay} · minimum {inr(c.monthlyMinimumInr)} a month
+                      </div>
+                      <Bill bill={bill} />
+                      <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px]">
+                        {invoice ? (
+                          <span data-testid="wms-invoice-draft">
+                            Monthly bill approved; draft invoice {invoice.number} in Client billing ({invoice.status}), SAC {WMS_SAC} with GST. A person approves it there; it is never sent.
+                          </span>
+                        ) : (
+                          <Btn kind="line" disabled={busy || !k.canWrite} onClick={() => approveBill(c)}>
+                            {approved ? 'Draft the client invoice line' : 'Approve monthly bill and draft client invoice'}
+                          </Btn>
+                        )}
+                      </div>
                     </div>
-                    <Bill bill={wmsBill(k.events, c.id, from, now)} />
-                  </div>
-                ))}
+                  );
+                })}
               </>
             )}
           </>
@@ -354,12 +395,12 @@ export function WarehouseCustomers() {
   );
 }
 
-function Bill({ bill }: { bill: ReturnType<typeof wmsBill> }) {
+function Bill({ bill }: { bill: WmsBill }) {
   return (
     <table className="tnum mt-2 w-full max-w-[720px]" aria-label="Draft storage bill">
       <thead className="text-left text-[11.5px] text-muted">
         <tr className="border-b border-line">
-          <th className="py-1 font-normal">Draft bill, {day(bill.from)} to {day(bill.to)}{bill.simulated ? ' (practice)' : ''}</th>
+          <th className="py-1 font-normal">{bill.cutoffDay ? 'Monthly bill' : 'Draft bill'}, {day(bill.from)} to {day(bill.to - D)}{bill.simulated ? ' (practice)' : ''}</th>
           <th className="text-right font-normal">Quantity</th>
           <th className="text-right font-normal">Rate</th>
           <th className="text-right font-normal">Amount</th>
@@ -367,7 +408,7 @@ function Bill({ bill }: { bill: ReturnType<typeof wmsBill> }) {
       </thead>
       <tbody>
         {bill.lines.map((l) => (
-          <tr key={l.what} className="border-b border-line2">
+          <tr key={`${l.what}-${l.label}`} className="border-b border-line2">
             <td className="py-1">{l.label}</td>
             <td className="text-right">
               {l.qty.toLocaleString('en-IN')} {l.unit}

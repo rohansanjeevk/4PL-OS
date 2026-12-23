@@ -6,7 +6,8 @@
 // legislature), half the rate each. Another state: IGST at the full rate.
 //
 // What is charged. Each invoice line carries a SAC code: 9965 goods transport for a shipment that moves,
-// 9967 supporting services (warehousing, returns handling) otherwise. The rate per SAC is an admin's setting
+// 9967 supporting services (returns handling) otherwise, and 996729 storage and warehousing for a warehouse
+// customer’s approved monthly bill (#516). The rate per SAC is an admin's setting
 // (GST_SETTINGS_SET); the defaults below are stated on the screen and are not tax advice.
 //
 // Reverse charge. A road freight client (a goods transport agency's recipient) may pay the tax itself. Lines for
@@ -122,6 +123,7 @@ export const SAC_LABEL: Record<string, string> = {
   '9965': 'Goods transport',
   '9967': 'Supporting services in transport (warehousing, handling)',
   '9968': 'Courier',
+  '996729': 'Storage and warehousing',
 };
 export interface GstSettings extends GstParty {
   /** percent, per SAC code */
@@ -130,7 +132,7 @@ export interface GstSettings extends GstParty {
   rcmPct: number;
 }
 /** Starting rates, shown on the screen. A team sets the rates its tax adviser confirms. */
-export const DEFAULT_GST: GstSettings = { sacRates: { '9965': 18, '9967': 18, '9968': 18 }, rcmPct: 5 };
+export const DEFAULT_GST: GstSettings = { sacRates: { '9965': 18, '9967': 18, '9968': 18, '996729': 18 }, rcmPct: 5 };
 export type GstEvent = { type: 'GST_SETTINGS_SET'; settings: GstSettings };
 
 /** Security-pack family of each GstEvent event (#487): a new type above does not type-check until it is mapped
