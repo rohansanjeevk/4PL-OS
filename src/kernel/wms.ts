@@ -176,6 +176,30 @@ export function stockOf(st: WmsState, customerId: string) {
   return [...st.pallets.values()].filter((p) => p.customerId === customerId).sort((a, b) => a.sku.localeCompare(b.sku) || a.location.localeCompare(b.location));
 }
 
+/** A read-only practice suggestion, not a reservation, pick or dispatch. */
+export function practiceFifoPicks(workspace: 'sandbox' | 'live', st: WmsState, customerId: string, lines: readonly { sku: string; pallets: number }[], now: number) {
+  if (workspace !== 'sandbox') throw new Error('Practice picks are available only in the sandbox.');
+  const customer = st.customers.get(customerId);
+  if (!customer?.simulated) throw new Error('Select a simulated warehouse customer.');
+  if (!Number.isFinite(now) || !Array.isArray(lines) || !lines.length || lines.length > 200) throw new Error('Enter a time and one to 200 requested items.');
+  const wanted = new Map<string, number>();
+  for (const line of lines) {
+    if (!line || typeof line.sku !== 'string' || !line.sku.trim() || line.sku !== line.sku.trim() || line.sku.length > 60 || !Number.isSafeInteger(line.pallets) || line.pallets < 1 || line.pallets > 1000) throw new Error('Each item needs a SKU and 1 to 1000 whole pallets.');
+    const n = (wanted.get(line.sku) ?? 0) + line.pallets;
+    if (n > 1000) throw new Error('At most 1000 pallets may be requested per item.');
+    wanted.set(line.sku, n);
+  }
+  const items = [...wanted].map(([sku, requested]) => {
+    const available = [...st.pallets.values()].filter(p => {
+      const asn = st.asns.get(p.asnId);
+      return p.customerId === customerId && p.sku === sku && Number.isFinite(p.at) && p.at <= now && asn?.simulated && asn.customerId === customerId;
+    }).sort((a, b) => a.at - b.at || a.location.localeCompare(b.location));
+    const selected = available.slice(0, requested);
+    return { sku, requested, picks: selected.map(p => ({ location: p.location, asnId: p.asnId, putAwayAt: p.at })), short: Math.max(0, requested - selected.length) };
+  });
+  return { customerId, simulated: true as const, reserved: false as const, items };
+}
+
 const dayStart = (t: number) => Math.floor(t / D) * D;
 export interface WmsBillLine {
   what: 'storage' | 'inbound';
