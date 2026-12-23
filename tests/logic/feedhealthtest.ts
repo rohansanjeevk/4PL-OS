@@ -101,6 +101,15 @@ for (let d = 0; d < 7; d++) {
   const st = (id: string) => h.find((x) => x.source.id === id)?.state;
   ok(`practice feeds read as meant (day ${d})`, st(PRACTICE_FEED_IDS.quiet) === 'quiet' && st(PRACTICE_FEED_IDS.renamed) === 'format' && st(PRACTICE_FEED_IDS.usual) === 'fine' && h.every((x) => x.source.simulated), h.map((x) => `${x.source.name}: ${x.state}`).join('; '));
 }
+// and at every hour: the usual feed used to look overdue from about 21:00 in India until midnight (#879)
+const wrong: string[] = [];
+for (let hour = 0; hour < 14 * 24; hour++) {
+  const t = MON + 40 * D + hour * H + 60_000;
+  const h = feedHealth(feedSources(practiceFeedEvents(t, 'asha')), t);
+  const st = Object.values(PRACTICE_FEED_IDS).map((id) => h.find((x) => x.source.id === id)?.state).join();
+  if (st !== 'quiet,format,fine') wrong.push(`${new Date(t).toISOString().slice(0, 13)}: ${st}`);
+}
+ok('practice feeds read as meant at every hour of two weeks', wrong.length === 0, `${wrong.length} hours, such as ${wrong.slice(0, 4).join('; ')}`);
 ok('practice feeds carry the mark the import list leaves out', Object.values(PRACTICE_FEED_IDS).every((id) => id.startsWith(PRACTICE_FEED)));
 const pt = MON + 40 * D;
 const pe = practiceFeedEvents(pt, 'asha');
