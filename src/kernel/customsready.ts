@@ -280,7 +280,7 @@ export function openGaps(s: ShipmentState, o: Checked): Gap[] {
 function draftsOf(s: ShipmentState, leg: LegState, gaps: Gap[], due: number, now: number): ChaseDraft[] {
   const by = new Map<string, Gap[]>();
   for (const g of gaps) by.set(`${g.holder.role}|${g.holder.name ?? ''}`, [...(by.get(`${g.holder.role}|${g.holder.name ?? ''}`) ?? []), g]);
-  const refs = list([s.plan.ref, ...(s.plan.refs.PO ? [`PO ${s.plan.refs.PO}`] : []), ...(leg.mode === 'ocean' && s.plan.refs.MBL ? [`bill ${s.plan.refs.MBL}`] : []), ...(leg.mode === 'air' && s.plan.refs.MAWB ? [`air waybill ${s.plan.refs.MAWB}`] : [])]);
+  const refs = list([s.plan.ref, ...(s.plan.refs.PO ? [/^PO/i.test(s.plan.refs.PO) ? s.plan.refs.PO : `PO ${s.plan.refs.PO}`] : []), ...(leg.mode === 'ocean' && s.plan.refs.MBL ? [`bill ${s.plan.refs.MBL}`] : []), ...(leg.mode === 'air' && s.plan.refs.MAWB ? [`air waybill ${s.plan.refs.MAWB}`] : [])]);
   // the last whole day before the papers are due
   const by_ = due - 1 > now ? `by ${local(due - 1, leg.to)}` : 'today: they are already due';
   return [...by].map(([who, gs]) => {

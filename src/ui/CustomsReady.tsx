@@ -16,8 +16,14 @@ import { absAt, day } from './format';
 
 const n = (x: number, one: string, many = `${one}s`) => `${x} ${x === 1 ? one : many}`;
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
-export const left = (d: number) => (d <= 0 ? 'Past the date' : d < 2 ? n(Math.max(1, Math.round(d * 24)), 'hour') : n(Math.floor(d), 'day'));
+const left = (d: number) => (d <= 0 ? 'Past the date' : d < 2 ? n(Math.max(1, Math.round(d * 24)), 'hour') : n(Math.floor(d), 'day'));
 const whoIs = (h: Gap['holder']) => (h.role === 'carrier' ? `the carrier${h.name ? `, ${h.name}` : ''}` : h.role === 'bill holder' ? `the bill’s holder, ${h.name}` : h.name ? `the supplier, ${h.name}` : 'the supplier, whom no paper names');
+
+/** The papers not here in one phrase, then what else is open. */
+const summary = (gaps: Gap[]) => {
+  const gone = gaps.filter((g) => g.kind === 'missing').map((g) => g.title.replace(/ not here$/, '').toLowerCase());
+  return [...(gone.length ? [`Missing: ${gone.join(', ')}`] : []), ...gaps.filter((g) => g.kind !== 'missing').map((g) => g.title)].join(' · ');
+};
 
 export function CustomsReady() {
   const k = useKernel();
@@ -90,7 +96,7 @@ function Row({ r, asked, proposed, open, toggle }: { r: ReadyRow; asked: AskedSt
           <span className="block text-small text-muted">{CLIENT[r.clientId]?.short ?? r.clientId}</span>
         </span>
         <span className="order-last col-span-full text-muted md:order-none md:col-span-1">
-          {need.length ? need.map((g) => g.title).join(' · ') : <span className="text-ok">Ready{r.gaps.length ? ', and a lower duty may be possible' : ''}</span>}
+          {need.length ? summary(need) : <span className="text-ok">Ready{r.gaps.length ? ', and a lower duty may be possible' : ''}</span>}
         </span>
         <span className="hidden md:block">
           <span className="flex items-center gap-1.5">
@@ -115,6 +121,7 @@ function Row({ r, asked, proposed, open, toggle }: { r: ReadyRow; asked: AskedSt
               Open the shipment
             </button>
           </p>
+          {r.arrival < k.now && <p className="text-amber">It was due on {day(r.arrival)} and no arrival is reported, so this date may have moved. Ask the carrier.</p>}
           {r.gaps.length > 0 && (
             <ul className="divide-y divide-line2 rounded-card border border-line bg-raise">
               {r.gaps.map((g) => {
@@ -152,9 +159,11 @@ function Row({ r, asked, proposed, open, toggle }: { r: ReadyRow; asked: AskedSt
           ) : (
             need.length > 0 && <p className="text-muted">No cost of being late: {r.mode === 'air' ? 'air freight has no container clock here' : 'no container terms are on file for this leg'}.</p>
           )}
-          {r.drafts.map((d) => (
-            <Message key={d.id} d={d} done={asked.find((a) => a.id === d.id)} proposal={proposed.get(d.id)} />
-          ))}
+          <div className="flex flex-wrap gap-2">
+            {r.drafts.map((d) => (
+              <Message key={d.id} d={d} done={asked.find((a) => a.id === d.id)} proposal={proposed.get(d.id)} />
+            ))}
+          </div>
         </div>
       )}
     </li>
@@ -192,14 +201,12 @@ function Message({ d, done, proposal }: { d: ChaseDraft; done?: AskedState; prop
     });
   if (!write && !proposal && !done)
     return (
-      <div>
-        <Btn kind="line" onClick={() => setWrite(true)}>
-          Write to {whoIs(d.holder)}
-        </Btn>
-      </div>
+      <Btn kind="line" onClick={() => setWrite(true)}>
+        Write to {whoIs(d.holder)}
+      </Btn>
     );
   return (
-    <section className="rounded-card border border-line bg-raise p-3" data-testid="customs-message" aria-label={`Message to ${whoIs(d.holder)}`}>
+    <section className="w-full rounded-card border border-line bg-raise p-3" data-testid="customs-message" aria-label={`Message to ${whoIs(d.holder)}`}>
       <h3 className="font-semibold">Message to {whoIs(d.holder)}</h3>
       {proposal && <p className="text-ai">Proposed by the Customs desk. It waits for you.</p>}
       {d.holder.client && <p className="text-amber">This is our client: check the wording before you send it.</p>}
