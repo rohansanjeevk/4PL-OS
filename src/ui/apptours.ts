@@ -139,6 +139,7 @@ export const APP_TOURS: AppTour[] = [
     title: 'Intake',
     blurb: 'Bring outside information in: files, sheets, documents and email. A person checks it first.',
     steps: [
+      { title: 'Connect your data', body: 'Start here: drop the spreadsheet you already keep. The OS matches its columns, asks about dates and units it cannot tell, shows every row, and puts your shipments on the map.', route: 'intake', target: 'Connect your data' },
       { title: 'The inbox', body: 'Everything that comes in lands here first. Nothing reaches a shipment until someone posts it, and an unknown reference is never guessed onto one.', route: 'intake', target: 'Inbox' },
       { title: 'Import a file', body: 'A carrier’s status file, read line by line into the inbox.', route: 'intake', target: 'Import a file' },
       { title: 'Orders, rates and scorecards', body: 'A spreadsheet of orders, rates or scorecards. Every row is checked and nothing is written until you confirm.', route: 'intake', target: 'Orders, rates and scorecards' },

@@ -35,7 +35,7 @@ export interface DataSource {
 export interface ImportRecord {
   importId: string;
   sourceId: string;
-  source: string;
+  sourceName: string;
   holds: Holds;
   file: string;
   columns: string[];
@@ -154,7 +154,7 @@ export function feedSources(events: readonly KernelEvent[]): FeedSource[] {
     const e = e0 as unknown as Ev & Record<string, unknown>;
     if (e.type === 'DATA_IMPORTED') {
       const r = e as unknown as ImportRecord;
-      const f = out.get(r.sourceId) ?? { id: r.sourceId, name: r.source, kind: 'sheet' as const, holds: HOLDS[r.holds]?.many ?? r.holds, runs: [], logged: true };
+      const f = out.get(r.sourceId) ?? { id: r.sourceId, name: r.sourceName, kind: 'sheet' as const, holds: HOLDS[r.holds]?.many ?? r.holds, runs: [], logged: true };
       out.set(f.id, f);
       f.runs.push({ at: e.recordedAt, by: e.actor, got: r.got, taken: r.taken, already: r.already, refused: r.refused, reasons: r.reasons ?? [], columns: r.columns, dates: r.dates, unit: r.unit, file: r.file, importId: r.importId });
       if (r.practice) f.simulated = true;
@@ -193,7 +193,7 @@ export interface FeedServer {
   /** what it waits for, in words, while it is off */
   waits: string;
 }
-export const noFeedServer: FeedServer = { enabled: false, waits: 'It needs the standalone site’s server, which is being built (#1206).' };
+export const noFeedServer: FeedServer = { enabled: false, waits: 'It needs the standalone site’s server, which is being built.' };
 
 // ---------- what to connect, and how ----------
 export type SystemId = 'sheets' | 'sap' | 'oracle' | 'dynamics' | 'tally' | 'tms' | 'other';

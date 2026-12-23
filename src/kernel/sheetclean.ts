@@ -29,9 +29,11 @@ const STOP = new Set(['no', 'nos', 'number', 'num', 'nr', 'ref', 'reference', 'n
 const words = (s: string) => s.toLowerCase().replace(/([a-z])([A-Z])/g, '$1 $2').split(/[^a-z0-9%]+/).filter(Boolean);
 const core = (s: string) => {
   const w = words(s.replace(/\([^)]*\)|\[[^\]]*\]/g, ' '));
-  const c = w.filter((x) => !STOP.has(x));
+  const c = w.filter((x) => x.length > 1 && !STOP.has(x)); // "Customer A/c" is a customer
   return c.length ? c : w;
 };
+/** "ETD (planned)" and "Job #" are names the OS knows with a note beside them; a note that says "actual" changes the meaning. */
+const plain = (h: string) => (/\((?:[^)]*\b)?(actual|revised|old)\b/i.test(h) ? h : h.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/#/g, ' no '));
 /** How close a header is to a field's names: 1 the same words, less when the header says more, 0 when unrelated. */
 function closeness(header: string, f: Field): number {
   const h = core(header);
@@ -62,7 +64,7 @@ export function findTable(raw: string[][], fields: Field[]): Table & { score: nu
   let score = 0;
   raw.slice(0, 10).forEach((r, i) => {
     const cells = [...new Set((r ?? []).filter((c) => c.trim()))];
-    const s = cells.reduce((n, c) => n + (known.has(normHeader(c)) ? 1 : fields.some((f) => closeness(c, f) >= 0.5) ? 0.5 : 0), 0);
+    const s = cells.reduce((n, c) => n + (known.has(normHeader(plain(c))) ? 1 : fields.some((f) => closeness(c, f) >= 0.5) ? 0.5 : 0), 0);
     if (s > score) [score, at] = [s, i];
   });
   // nothing recognised: the first row with several different cells
@@ -231,6 +233,7 @@ const looks = (key: string, kinds: FieldKinds, cells: string[]): string | undefi
   const share = (test: (v: string) => boolean) => some.filter(test).length / some.length;
   if (kinds.dates.includes(key) && share((v) => !!readDate(v, 'dmy').iso || !!readDate(v, 'mdy').iso || /^(tb[acd]|n\/?a|-)$/i.test(v)) < 0.5) return 'most of its cells are not dates';
   if (kinds.numbers.includes(key) && share((v) => /\d/.test(v)) < 0.5) return 'most of its cells are not numbers';
+  if (!kinds.dates.includes(key) && share((v) => /[-/. ]/.test(v) && !!(readDate(v, 'dmy').iso || readDate(v, 'mdy').iso)) > 0.5) return 'most of its cells are dates';
   return undefined;
 };
 /** The first suggestion for every field: what was confirmed for this source before, then the names the OS knows, then a name that is close, for a person to check. */
@@ -247,6 +250,11 @@ export function suggestMatches(t: Table, fields: Field[], kinds: FieldKinds, rem
   const open = () => fields.filter((f) => !got.has(f.key));
   const byName = guessMapping(headers.filter((h) => !used.has(h)), open());
   for (const [key, col] of Object.entries(byName)) if (col) take(key, col, 'name');
+  for (const f of open()) {
+    const names = new Set([f.label, ...f.aliases].map(normHeader));
+    const h = headers.find((x) => !used.has(x) && names.has(normHeader(plain(x))));
+    if (h) take(f.key, h, 'name');
+  }
   const pairs = open().flatMap((f) => headers.filter((h) => !used.has(h)).map((h) => ({ f, h, s: closeness(h, f) }))).filter((p) => p.s >= 0.5).sort((a, b) => b.s - a.s || Number(!!b.f.required) - Number(!!a.f.required));
   for (const p of pairs) if (!got.has(p.f.key) && !used.has(p.h) && !looks(p.f.key, kinds, cells(p.h))) take(p.f.key, p.h, 'similar');
   return fields.map((field) => {
