@@ -361,6 +361,19 @@ export function readOrders(rows: string[][], m: SheetMapping, existing: { has: (
     const line = { sku: g('sku'), description: g('description'), qty: q > 0 ? q : 1, weightKg: w || 0, volumeCbm: v || 0 };
     const ex = by.get(po);
     if (ex) {
+      // A repeated PO is another line of the same order, not permission to ignore its order-level fields.
+      const repeatProblem = (msg: string) => lineErr.push({ row, msg });
+      if (!clientId) repeatProblem(`Client "${g('client')}" is missing or unknown. Enter the same known client as row ${ex.row}.`);
+      else if (clientId !== ex.o.clientId) repeatProblem(`Client differs from row ${ex.row}. Enter the same client for every line of this PO.`);
+      if (!origin) repeatProblem(`Origin "${g('origin')}" is missing or unknown. Enter the same origin as row ${ex.row}.`);
+      else if (origin !== ex.o.origin) repeatProblem(`Origin differs from row ${ex.row}. Enter the same origin for every line of this PO.`);
+      if (!destination) repeatProblem(`Destination "${g('destination')}" is missing or unknown. Enter the same destination as row ${ex.row}.`);
+      else if (destination !== ex.o.destination) repeatProblem(`Destination differs from row ${ex.row}. Enter the same destination for every line of this PO.`);
+      if (!readyAt) repeatProblem(`Ready date "${g('ready')}" is missing or unreadable. Enter the same valid date as row ${ex.row}.`);
+      else if (readyAt !== ex.o.readyAt) repeatProblem(`Ready date differs from row ${ex.row}. Enter the same ready date for every line of this PO.`);
+      if (!requiredAt) repeatProblem(`Required date "${g('required')}" is missing or unreadable. Enter the same valid date as row ${ex.row}.`);
+      else if (requiredAt + 18 * 3600_000 !== ex.o.requiredAt) repeatProblem(`Required date differs from row ${ex.row}. Enter the same required date for every line of this PO.`);
+      if (g('incoterm').trim() && g('incoterm').trim().toUpperCase() !== ex.o.incoterm.trim().toUpperCase()) repeatProblem(`Incoterm differs from row ${ex.row}. Enter the same incoterm for every line of this PO.`);
       ex.err.push(...lineErr);
       ex.o.lines.push(line);
       ex.o.weightKg += line.weightKg;
