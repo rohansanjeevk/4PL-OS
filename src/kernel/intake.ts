@@ -335,7 +335,7 @@ export function mappedCandidate(o: unknown, i: number): Candidate {
 
 // ---------- matching ----------
 const norm = (s: string) => s.toUpperCase().replace(/[\s-]/g, '');
-const REF_KEYS: Record<RefType, string[]> = {
+export const REF_KEYS: Record<RefType, string[]> = {
   container: ['Container'],
   mbl: ['MBL'],
   hbl: ['HBL'],
@@ -363,7 +363,7 @@ export function buildIndex(list: ShipmentState[]) {
 
 const ORDER: RefType[] = ['container', 'mbl', 'mawb', 'hbl', 'hawb', 'lr', 'eway', 'po', 'shipment'];
 
-export function resolve(c: Candidate, idx: Map<string, string>, ships: Map<string, ShipmentState>): Candidate {
+export function resolve(c: Candidate, idx: Map<string, string>, ships: Map<string, ShipmentState>, now = Date.now()): Candidate {
   const out: Candidate = { ...c, errors: [...c.errors], warnings: [...c.warnings] };
   // taught aliases apply to items already waiting in the inbox
   if (!out.code && out.rawCode) out.code = codeFromText(out.rawCode);
@@ -421,7 +421,7 @@ export function resolve(c: Candidate, idx: Map<string, string>, ships: Map<strin
         const d = Math.abs(m.act - out.at) / 3600_000;
         out.warnings.push(d < 1 ? 'Already reported (same time)' : `Already reported ${d.toFixed(0)}h apart; posting overrides it`);
       }
-      if (out.at != null && out.classifier === 'ACT' && out.at > Date.now() + 2 * 3600_000) out.errors.push('Actual time is in the future');
+      if (out.at != null && out.classifier === 'ACT' && out.at > now + 2 * 3600_000) out.errors.push('Actual time is in the future');
     }
   }
   if (!out.location && out.rawLocation?.trim() && !resolveLocation(out.rawLocation) && !out.warnings.some((w) => w.startsWith('Place "')))

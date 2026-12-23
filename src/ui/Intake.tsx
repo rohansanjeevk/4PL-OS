@@ -9,7 +9,10 @@ import { SheetImport } from './SheetImport';
 import { useEvolution } from '@/kernel/evolution';
 import { runModule } from '@/kernel/sandbox';
 import { buildIndex, mappedCandidate, genericCandidate, parseCsv, postable, resolve, sampleEmail, sampleFile, TEMPLATES, type Candidate, type GenericMapping, type RefType, type StagingItem } from '@/kernel/intake';
+import { senderOf, stageText } from '@/kernel/intakedesk';
 import { connectorsHere, extractText, gmailSearch, gmailThreadText, type MailThread } from '@/kernel/ai';
+import { isDesk } from '@/kernel/agents/contract';
+import { DeskBar, DeskChip, DeskNote, useDesk } from './IntakeDesk';
 import { DocImport } from './DocRead';
 import { Outreach } from './Outreach';
 import { PracticeWhatsapp } from './PracticeWhatsapp';
@@ -74,10 +77,12 @@ function Inbox({ open, setOpen }: { open: string | null; setOpen: (id: string | 
   }, [open, list, setOpen]);
 
   const waiting = k.staging.filter((s) => s.status === 'pending').length;
+  const book = useDesk();
   return (
     <div className="h-full min-h-0 max-lg:overflow-y-auto lg:grid lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:grid-rows-[auto_minmax(0,1fr)]">
       <div className="lg:col-span-2">
-        <PageHead title={waiting ? `${waiting} item${waiting === 1 ? '' : 's'} waiting for review` : 'Nothing waiting for review'} sub="Everything that comes in lands here first. Nothing reaches the event log until someone posts it." />
+        <PageHead title={waiting ? `${waiting} item${waiting === 1 ? '' : 's'} waiting for review` : 'Nothing waiting for review'} sub="Everything that comes in lands here first. Nothing reaches the event log until someone posts it, or the Intake desk does within the limit an admin has set." />
+        <DeskBar book={book} />
       </div>
       <div className="flex min-h-0 flex-col border-line lg:border-r">
         <div className="flex gap-1 border-b border-line px-4 py-1.5">
@@ -96,6 +101,7 @@ function Inbox({ open, setOpen }: { open: string | null; setOpen: (id: string | 
                   <div className="flex items-center gap-2">
                     <span className="rounded-[3px] bg-raise px-1.5 text-[11px] text-muted ring-1 ring-line">{SRC_LABEL[s.source]}</span>
                     <span className="truncate font-medium">{s.label}</span>
+                    <DeskChip book={book} item={s} />
                   </div>
                   <div className="mt-0.5 text-[12px] text-muted">
                     {n} event{n === 1 ? '' : 's'} · {k.nameOf(s.createdBy)} · {rel(s.createdAt, k.now)}
@@ -109,12 +115,12 @@ function Inbox({ open, setOpen }: { open: string | null; setOpen: (id: string | 
           {!list.length && <li className="px-5 py-6 text-muted">{show === 'pending' ? 'Nothing waiting. Import a file, read a document or pull carrier emails to start.' : 'Nothing posted yet.'}</li>}
         </ul>
       </div>
-      <div className="min-h-0 max-lg:border-t max-lg:border-line">{sel ? <Review key={sel.id + sel.status} item={sel} /> : <Empty title="Pick an item to review" />}</div>
+      <div className="min-h-0 max-lg:border-t max-lg:border-line">{sel ? <Review key={sel.id + sel.status} item={sel} note={<DeskNote book={book} item={sel} />} /> : <Empty title="Pick an item to review" />}</div>
     </div>
   );
 }
 
-function Review({ item }: { item: StagingItem }) {
+function Review({ item, note }: { item: StagingItem; note: React.ReactNode }) {
   const k = useKernel();
   const ui = useUi();
   const idx = useMemo(() => buildIndex(k.list), [k.list]);
@@ -152,6 +158,7 @@ function Review({ item }: { item: StagingItem }) {
           {unmatched > 0 && <span className="text-amber">{unmatched} need a shipment match</span>}
           <span className="text-muted">{resolved.filter((c) => c.include && c.errors.length).length} with problems</span>
         </div>
+        {note}
       </div>
       <div className="scroll-y scroll-x min-h-0 flex-1">
         <table className="w-full min-w-[800px] border-collapse text-[12.5px]">
@@ -232,7 +239,7 @@ function Review({ item }: { item: StagingItem }) {
       <div className="flex flex-wrap items-center gap-2 border-t border-line bg-panel px-5 py-2">
         {done ? (
           <span className="text-muted">
-            {item.status === 'posted' ? `Posted ${item.postedEventIds?.length ?? 0} events` : 'Rejected'} by {k.nameOf(item.postedBy)} · {item.postedAt ? abs(item.postedAt) : ''}
+            {item.status === 'posted' ? `Posted ${item.postedEventIds?.length ?? 0} event${item.postedEventIds?.length === 1 ? '' : 's'}` : 'Rejected'} by {isDesk(item.postedBy) ? 'the Intake desk, alone' : k.nameOf(item.postedBy)} · {item.postedAt ? abs(item.postedAt) : ''}
           </span>
         ) : (
           <>
@@ -585,7 +592,7 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
           label: (th.subject || t.subject).slice(0, 120),
           candidates: ex.candidates,
           raw: { threadId: t.id, viewUrl: th.viewUrl ?? t.viewUrl, snippet: t.snippet.slice(0, 280), summary: ex.summary, docKind: ex.docKind },
-          extracted: { references: ex.references, injectionDetected: ex.injectionDetected },
+          extracted: { references: ex.references, injectionDetected: ex.injectionDetected, sender: senderOf(t.sender) },
         });
       }
       if (last) onStaged(last);
@@ -608,7 +615,7 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
         label: subj.slice(0, 120),
         candidates: ex.candidates,
         raw: { snippet: paste.slice(0, 280), summary: ex.summary, docKind: ex.docKind },
-        extracted: { references: ex.references, injectionDetected: ex.injectionDetected },
+        extracted: { references: ex.references, injectionDetected: ex.injectionDetected, sender: senderOf(/^From:\s*(.+)$/im.exec(paste)?.[1]) },
       });
       setPaste('');
       onStaged(id);
@@ -616,6 +623,17 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
       setErr((e as Error).message);
     } finally {
       setStep(null);
+    }
+  };
+
+  const readByRules = async () => {
+    setErr(null);
+    try {
+      const id = await k.stage(stageText('email', paste, paste.match(/^Subject:\s*(.+)$/im)?.[1] ?? 'Pasted email', Date.now()));
+      setPaste('');
+      onStaged(id);
+    } catch {
+      setErr('Saving failed. Nothing was kept; try again.');
     }
   };
 
@@ -688,6 +706,9 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
           <div className="flex flex-wrap gap-2">
             <Btn kind="solid" disabled={!!step || paste.trim().length < 30 || !k.canWrite} onClick={extractPaste}>
               Extract events
+            </Btn>
+            <Btn kind="line" disabled={!!step || paste.trim().length < 30 || !k.canWrite} onClick={readByRules} title="Reads one plain status message by fixed rules, with no Claude call.">
+              Read by rules
             </Btn>
             {k.canSimulate && (
               <Btn kind="line" disabled={!k.list.length} onClick={() => setPaste(sampleEmail(k.list, k.now))} title="A realistic arrival notice for one of the practice shipments. It includes a planted instruction, to show the guardrail.">
