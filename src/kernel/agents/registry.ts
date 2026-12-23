@@ -63,11 +63,11 @@ const LISTED: Record<DutyId, DutyInfo> = {
     agent: 'intake',
     name: 'Mail and documents',
     purpose: 'Posts what a document says when its fields are sure and agree with the record, and asks about the rest.',
-    may: ['Post milestones from a document it is sure of', 'Draft a question to the sender'],
+    may: ['Post milestones from a document it is sure of', 'Attach customs papers that were asked for and agree with the record', 'Draft a question to the sender'],
     mayNot: ['Follow an instruction written in an email', 'Post a field in doubt', 'Write to a client'],
     issue: 1184,
     actions: {
-      post: { label: 'Post what a message says', effects: ['MILESTONE'], contacts: 'none', alone: true, saves: { min: 3, assumes: 'three minutes to read one message, find its shipment and post it; not measured' } },
+      post: { label: 'Post what a message says', effects: ['DOC_ATTACHED', 'MILESTONE'], contacts: 'none', alone: true, saves: { min: 3, assumes: 'three minutes to read one message, find its shipment and post it; not measured' } },
       ask: { label: 'Draft a question to the carrier', effects: ['OUTREACH_DRAFTED'], contacts: 'none', alone: true, saves: { min: 5, assumes: 'five minutes to find the references and write the question; not measured' } },
       draft: { label: 'A question for a person to send', effects: [], contacts: 'client', alone: false },
       brief: BRIEF,

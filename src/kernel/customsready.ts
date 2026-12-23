@@ -28,7 +28,9 @@ import { dayStart } from './docks';
 import { importLegOf, territory } from './importleg';
 import { CLIENT, LOC, PARTY } from './ref';
 import { D, H, hash } from './ids';
-import type { FamilyId } from './eventfamily';
+import { askedFor, remindAt, type Answered, type AskedState, type CustomsReadyEvent, type Holder } from './customsasked';
+export { answersIn, askedFor, CUSTOMS_READY_EVENT_FAMILY, PRACTICE_DAY, projectAsked } from './customsasked';
+export type { Answered, Asked, AskedState, CustomsReadyEvent, Holder } from './customsasked';
 
 // ---------- what is needed, and where that comes from ----------
 export interface Source {
@@ -85,13 +87,6 @@ export function transportDue(leg: LegState, now: number): boolean {
 }
 
 // ---------- the answer ----------
-export interface Holder {
-  role: 'supplier' | 'carrier' | 'bill holder';
-  /** null when no paper names them: never guessed */
-  name: string | null;
-  /** the holder is our client: a message to them always waits for a person */
-  client: boolean;
-}
 export interface Gap {
   id: string;
   kind: 'none' | 'missing' | 'field' | 'differs' | 'bill' | 'certificate';
@@ -124,6 +119,16 @@ export interface ChaseDraft {
   gaps: string[];
   subject: string;
   body: string;
+  /** asked before with no answer: when, so the desk can tell a reminder from a first request */
+  reminds?: number;
+}
+/** A request nobody needs to act on yet: waiting for its answer, or its answer waits in Intake. */
+export interface Waiting {
+  ask: AskedState;
+  remindAt: number;
+  promised?: number;
+  /** the answer, waiting in Intake */
+  itemId?: string;
 }
 export interface ReadyRow {
   shipmentId: string;
@@ -146,6 +151,7 @@ export interface ReadyRow {
   suggestions: HsSuggestion[];
   late: LateCost | null;
   drafts: ChaseDraft[];
+  waiting: Waiting[];
 }
 export interface ReadyInput {
   ships: Iterable<ShipmentState>;
@@ -160,6 +166,9 @@ export interface ReadyInput {
   duty?: DutyTable;
   tariff?: TariffSchedule | null;
   withinDays?: number;
+  /** what people asked for, and the answers that came: without them every gap counts as not asked for */
+  asked?: Map<string, AskedState[]>;
+  answers?: readonly Answered[];
 }
 
 export const READY_DAYS = 21;
@@ -293,24 +302,48 @@ export function openGaps(s: ShipmentState, o: Checked): Gap[] {
   return leg ? gapsOf(s, leg, docsOf(s, o), o).gaps : [];
 }
 
-/** One message per holder. It names the papers and the date, and never a cost, a client's terms or a code of our choosing. */
-function draftsOf(s: ShipmentState, leg: LegState, gaps: Gap[], due: number, now: number): ChaseDraft[] {
-  const by = new Map<string, Gap[]>();
-  for (const g of gaps) by.set(`${g.holder.role}|${g.holder.name ?? ''}`, [...(by.get(`${g.holder.role}|${g.holder.name ?? ''}`) ?? []), g]);
+/**
+ * One message per holder. It names the papers and the date, and never a cost, a client's terms or a code of our choosing.
+ * What was asked for waits for its answer; once that is overdue, the same points come back as one reminder.
+ */
+function draftsOf(s: ShipmentState, leg: LegState, gaps: Gap[], due: number, o: ReadyInput): { drafts: ChaseDraft[]; waiting: Waiting[] } {
+  const now = o.now;
+  const asked = o.asked?.get(s.id) ?? [];
+  const waiting = new Map<string, Waiting>();
+  const by = new Map<string, { who: string; gaps: Gap[]; asks: AskedState[] }>();
+  for (const g of gaps) {
+    const ask = askedFor(g.id, asked);
+    const came = ask && [...(o.answers ?? [])].filter((x) => x.askId === ask.id);
+    const here = came?.find((x) => x.pending && x.promised == null);
+    const promised = came?.map((x) => x.promised).find((x) => x != null);
+    const until = ask && remindAt(ask, due, o.live, promised);
+    if (ask && (here || now < until!)) {
+      waiting.set(ask.id, { ask, remindAt: until!, ...(promised ? { promised } : {}), ...(here ? { itemId: here.itemId } : {}) });
+      continue;
+    }
+    const who = `${g.holder.role}|${g.holder.name ?? ''}`;
+    const k = `${who}|${ask ? 'again' : 'first'}`;
+    const x = by.get(k) ?? { who, gaps: [], asks: [] };
+    by.set(k, { who, gaps: [...x.gaps, g], asks: ask ? [...x.asks, ask] : [] });
+  }
   const refs = list([s.plan.ref, ...(s.plan.refs.PO ? [/^PO/i.test(s.plan.refs.PO) ? s.plan.refs.PO : `PO ${s.plan.refs.PO}`] : []), ...(leg.mode === 'ocean' && s.plan.refs.MBL ? [`bill ${s.plan.refs.MBL}`] : []), ...(leg.mode === 'air' && s.plan.refs.MAWB ? [`air waybill ${s.plan.refs.MAWB}`] : [])]);
   // the last whole day before the papers are due
   const by_ = due - 1 > now ? `by ${local(due - 1, leg.to)}` : 'today: they are already due';
-  return [...by].map(([who, gs]) => {
+  const drafts = [...by.values()].map(({ who, gaps: gs, asks }) => {
     const holder = gs[0].holder;
+    const last = asks.length ? Math.max(...asks.map((a) => a.at)) : undefined;
+    const times = asked.filter((a) => gs.some((g) => a.gaps.includes(g.id))).length;
     return {
-      id: `cr-${s.id}-${hash([who, ...gs.map((g) => g.id).sort()].join('|'))}`,
+      id: `cr-${s.id}-${hash([who, ...gs.map((g) => g.id).sort()].join('|'))}${times ? `-r${times}` : ''}`,
       shipmentId: s.id,
       holder,
       gaps: gs.map((g) => g.id),
-      subject: `Papers for customs: ${s.plan.ref}`,
-      body: `Hello${holder.name ? ` ${holder.name}` : ''},\n\nFor the shipment below we need your help ${by_}, so that it can clear customs at ${LOC[leg.to]?.name ?? leg.to}.\n\n${gs.map((g) => `- ${g.ask}`).join('\n')}\n\nReferences: ${refs}\nFrom ${LOC[leg.from]?.name ?? leg.from} to ${LOC[leg.to]?.name ?? leg.to}\n\nThank you.`,
+      subject: `${last != null ? 'Reminder: p' : 'P'}apers for customs: ${s.plan.ref}`,
+      body: `Hello${holder.name ? ` ${holder.name}` : ''},\n\n${last != null ? `We wrote on ${local(last, leg.to)} and still need the following.` : 'For the shipment below'}${last != null ? ' For the shipment below' : ''} we need your help ${by_}, so that it can clear customs at ${LOC[leg.to]?.name ?? leg.to}.\n\n${gs.map((g) => `- ${g.ask}`).join('\n')}\n\nReferences: ${refs}\nFrom ${LOC[leg.from]?.name ?? leg.from} to ${LOC[leg.to]?.name ?? leg.to}\n\nThank you.`,
+      ...(last != null ? { reminds: last } : {}),
     };
   });
+  return { drafts, waiting: [...waiting.values()] };
 }
 
 /** Every import due within the window, those with a required gap first, then the least time left. */
@@ -347,42 +380,13 @@ export function customsReadiness(o: ReadyInput): ReadyRow[] {
       unchecked,
       suggestions,
       late: gaps.some((g) => !g.optional) ? lateCost(arrival, boxes.get(`${s.id}:${leg.seq}`)) : null,
-      drafts: draftsOf(s, leg, gaps, due.at, o.now),
+      ...draftsOf(s, leg, gaps, due.at, o),
     });
   }
   return rows.sort((a, b) => Number(a.ready) - Number(b.ready) || a.daysLeft - b.daysLeft || a.ref.localeCompare(b.ref));
 }
 
 // ---------- asked ----------
-export interface Asked {
-  id: string;
-  forShipment: string;
-  holder: Holder;
-  gaps: string[];
-  subject: string;
-  body: string;
-}
-export type CustomsReadyEvent = { type: 'CUSTOMS_ASKED'; asked: Asked };
-/** Security-pack family (#487). */
-export const CUSTOMS_READY_EVENT_FAMILY: Record<CustomsReadyEvent['type'], FamilyId> = { CUSTOMS_ASKED: 'shipments' };
-
-export type AskedState = Asked & { by: string; at: number };
-type Ev = { type: string; recordedAt: number; actor: string };
-/** What people have asked for, by shipment, oldest first. */
-export function projectAsked(events: Iterable<Ev>): Map<string, AskedState[]> {
-  const out = new Map<string, AskedState[]>();
-  const seen = new Set<string>();
-  for (const e0 of events) {
-    if (e0.type !== 'CUSTOMS_ASKED') continue;
-    const e = e0 as Ev & CustomsReadyEvent;
-    if (!e.asked?.id || !e.asked.forShipment || !Array.isArray(e.asked.gaps) || seen.has(e.asked.id)) continue;
-    seen.add(e.asked.id);
-    out.set(e.asked.forShipment, [...(out.get(e.asked.forShipment) ?? []), { ...e.asked, by: e.actor, at: e.recordedAt }]);
-  }
-  return out;
-}
-/** When each open gap was last asked for; a gap that changed has a new id and has not been asked for. */
-export const askedFor = (gap: string, asked: readonly AskedState[]) => [...asked].reverse().find((a) => a.gaps.includes(gap));
 export const askedEvent = (d: ChaseDraft): CustomsReadyEvent => ({ type: 'CUSTOMS_ASKED', asked: { id: d.id, forShipment: d.shipmentId, holder: d.holder, gaps: d.gaps, subject: d.subject, body: d.body.slice(0, 4000) } });
 
 // ---------- practice papers ----------

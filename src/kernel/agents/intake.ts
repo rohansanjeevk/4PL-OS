@@ -2,7 +2,9 @@
 // puts its answers in the contract's shape. Text in a message reaches a proposal only as the facts it states and as
 // quoted evidence; mode, limits and recipients come from the contract and the record.
 import type { KernelEvent } from '../types';
-import type { StagingItem } from '../intake';
+import { paperRows, type StagingItem } from '../intake';
+import { projectDocs } from '../docs';
+import { projectAsked } from '../customsasked';
 import { PARTY } from '../ref';
 import { draftEvent, outreachKey, projectOutreach, type Chase } from '../outreach';
 import { judgeIntake, VERDICT_LABEL, type IntakeJudgement } from '../intakedesk';
@@ -21,7 +23,9 @@ function draftOf(j: IntakeJudgement, item: StagingItem, facts: AgentFacts): Draf
   const sid = j.shipmentIds.length === 1 ? j.shipmentIds[0] : undefined;
   const quote = (t?: string) => (t ? `: “${t}”` : '');
   const params: Record<string, Json> =
-    action === 'post'
+    action === 'post' && item.papers
+      ? { papers: item.papers.docs.map((d) => d.doc.id), shipmentId: item.papers.shipmentId }
+    : action === 'post'
       ? { source: item.source, rows: j.rows.map((c) => ({ shipmentId: c.shipmentId!, legSeq: c.legSeq!, code: c.code!, at: c.at!, locationId: c.location ?? '', classifier: c.classifier, ...(c.pod ? { pod: true } : {}), ...(c.evidence ? { note: `From ${item.source}: “${c.evidence.slice(0, 120)}”` } : {}) })) as unknown as Json }
       : chase
         ? { chase: chase as unknown as Json }
@@ -61,18 +65,21 @@ export const INTAKE_POST: DutyModule = {
     const byId = new Map(staging.map((s) => [s.id, s]));
     const asked = facts.once('outreach', () => projectOutreach(facts.events)).chases;
     const rank = { post: 0, question: 1, person: 2, nothing: 3 };
-    return judgeIntake(staging, new Map(facts.shipments), now)
+    const papers = staging.some((s) => s.papers && s.status === 'pending') ? { ...facts.once('intake:docs', () => projectDocs([...facts.events])), asked: facts.once('customs:asked', () => projectAsked(facts.events)) } : undefined;
+    return judgeIntake(staging, new Map(facts.shipments), now, undefined, papers)
       .filter((j) => !(j.question?.chase && j.verdict === 'question' && asked.has(j.question.chase.id)))
       .sort((a, b) => rank[a.verdict] - rank[b.verdict])
       .map((j) => draftOf(j, byId.get(j.itemId)!, facts));
   },
-  effects(p, _facts, by) {
+  effects(p, facts, by) {
     const base = { occurredAt: by.at, recordedAt: by.at, actor: by.actor };
     if (p.action === 'ask' && p.params?.chase) {
       const chase = p.params.chase as unknown as Chase;
       return [{ ...base, id: effectId(p), aggregateId: `_outreach:${outreachKey(chase.id, 'drafted')}`, shipmentId: '_outreach', source: 'system', ...draftEvent(chase) } as unknown as KernelEvent];
     }
     if (p.action !== 'post') return [];
+    const item = itemOf(p, facts);
+    if (item?.papers) return paperRows(item, by, (i) => effectId(p, i));
     return rowsOf(p).map((r, i) => ({ ...base, id: effectId(p, i), aggregateId: r.shipmentId, shipmentId: r.shipmentId, type: 'MILESTONE', classifier: r.classifier, code: r.code, legSeq: r.legSeq, at: r.at, locationId: r.locationId, ...(r.pod ? { pod: true } : {}), ...(r.note ? { note: r.note } : {}), occurredAt: r.at, source: p.params!.source }) as unknown as KernelEvent);
   },
   /** In shadow mode: what the person did with the item once they posted or rejected it. */
@@ -80,6 +87,7 @@ export const INTAKE_POST: DutyModule = {
     const item = itemOf(p, facts);
     if (!item || item.status === 'pending') return null;
     if (item.status === 'rejected') return { agreed: p.action !== 'post', did: 'rejected it' };
+    if (item.papers) return { agreed: p.action === 'post', did: 'attached the papers' };
     const ids = new Set(item.postedEventIds ?? []);
     const posted = facts.events.filter((e) => ids.has(e.id) && e.type === 'MILESTONE') as unknown as Row[];
     const sig = (r: Row) => [r.shipmentId, r.legSeq, r.code, r.classifier, Math.round(r.at / 60_000)].join('|');

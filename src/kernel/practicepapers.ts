@@ -34,7 +34,8 @@ export interface PaperSet {
   /** the value that disagrees, and the paper it is on */
   odd?: { field: 'pieces' | 'weight' | 'hs'; on: DocKind };
 }
-const stream = (plan: ShipmentPlan, salt: number) => rng((plan.sim!.seed ^ salt) >>> 0);
+/** A practice case of the Academy has no simulator seed: its reference stands in. */
+const stream = (plan: ShipmentPlan, salt: number) => rng(((plan.sim?.seed ?? Number.parseInt(hash(plan.ref).slice(0, 8), 36)) ^ salt) >>> 0);
 /** What a simulated import's papers look like; null when it is not a simulated import. */
 export function paperSet(plan: ShipmentPlan): PaperSet | null {
   const leg = plan.sim && importLegOf(plan.legs, plan.destination);
@@ -56,16 +57,24 @@ export function paperSet(plan: ShipmentPlan): PaperSet | null {
 }
 
 const TITLE: Partial<Record<DocKind, string>> = { INVOICE: 'COMMERCIAL INVOICE', PACKING_LIST: 'PACKING LIST', BL: 'BILL OF LADING', AWB: 'AIR WAYBILL', COO: 'CERTIFICATE OF ORIGIN' };
-const NAME: Partial<Record<DocKind, string>> = { INVOICE: 'invoice', PACKING_LIST: 'packing list', BL: 'bill of lading', AWB: 'air waybill', COO: 'certificate of origin' };
-function paper(plan: ShipmentPlan, kind: DocKind, odd?: PaperSet['odd']): Doc {
+export const PAPER_NAME: Partial<Record<DocKind, string>> = { INVOICE: 'invoice', PACKING_LIST: 'packing list', BL: 'bill of lading', AWB: 'air waybill', COO: 'certificate of origin' };
+/** What the shipment's other papers already say, so a paper that comes later agrees with them. */
+export interface PaperFacts {
+  shipper?: string;
+  consignee?: string;
+  hs?: string[];
+  /** which copy of it this is, on a corrected one */
+  copy?: number;
+}
+export function paper(plan: ShipmentPlan, kind: DocKind, odd?: PaperSet['odd'], as: PaperFacts = {}): Doc {
   const leg = importLegOf(plan.legs, plan.destination)!;
   const from = LOC[leg.from]?.country ?? '';
   const client = CLIENT[plan.clientId]?.name ?? 'Client';
   const exporting = LOC[plan.origin]?.country === 'IN';
   const wrong = odd?.on === kind ? odd.field : undefined;
-  const pieces = plan.pieces - (wrong === 'pieces' ? 2 : 0);
+  const pieces = plan.pieces - (wrong === 'pieces' ? (as.copy ? 1 : 2) : 0);
   const kg = wrong === 'weight' ? Math.round(plan.weightKg * 1.06 + 60) : plan.weightKg;
-  const codes = [...new Set((plan.lines ?? []).map((l) => hsOf(l.sku)).filter(Boolean))];
+  const codes = as.hs?.length ? as.hs : [...new Set((plan.lines ?? []).map((l) => hsOf(l.sku)).filter(Boolean))];
   const hs = wrong === 'hs' && codes.length ? ['392690', ...codes.slice(1)] : codes;
   const value = 4000 + Math.round(stream(plan, 0x71c9b2d3)() * 900) * 100;
   const packed = [`No. of packages: ${pieces}`, `Gross weight: ${kg} kg`];
@@ -77,9 +86,9 @@ function paper(plan: ShipmentPlan, kind: DocKind, odd?: PaperSet['odd']): Doc {
     AWB: [`MAWB No: ${plan.refs.MAWB ?? ''}`, `Airport of departure: ${LOC[leg.from]?.name}`, `Airport of destination: ${LOC[leg.to]?.name}`, ...packed, ...hsLine],
     COO: [`Country of origin: ${COUNTRY[from] ?? from}`],
   };
-  const text = [TITLE[kind], 'Practice document, made up by the simulator', `Shipper: ${exporting ? client : `Practice Supplier ${from}`}`, `Consignee: ${exporting ? `Practice Import ${LOC[leg.to]?.country ?? ''}`.trim() : client}`, ...lines[kind]!].join('\n');
+  const text = [TITLE[kind], `Practice document, made up by the simulator${as.copy ? `, corrected copy ${as.copy}` : ''}`, `Shipper: ${as.shipper ?? (exporting ? client : `Practice Supplier ${from}`)}`, `Consignee: ${as.consignee ?? (exporting ? `Practice Import ${LOC[leg.to]?.country ?? ''}`.trim() : client)}`, ...lines[kind]!].join('\n');
   const sha = hash(`doc:${plan.ref}:${text}`);
-  return { id: `D${sha.slice(0, 10)}`, name: `Practice ${NAME[kind]} ${plan.ref}`, sha256: sha, ...readDocByRules(text, kind), kind };
+  return { id: `D${sha.slice(0, 10)}`, name: `Practice ${PAPER_NAME[kind]} ${plan.ref}${as.copy ? ` (corrected${as.copy > 1 ? ` ${as.copy}` : ''})` : ''}`, sha256: sha, ...readDocByRules(text, kind), kind };
 }
 
 /** The papers a simulated import has received by `now` that the log does not hold yet. `act` gives a step's reported time. */

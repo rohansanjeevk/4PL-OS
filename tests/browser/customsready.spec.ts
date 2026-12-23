@@ -54,12 +54,32 @@ test('papers missing or differing are found before an import arrives, and asked 
   await expect(row).toContainText('Asked for on');
   await expect(desk).toContainText('Nothing proposed is waiting');
 
+  // the simulated supplier answers by itself; the reply goes through Intake, and the line is ready once it is attached
+  await expect(row).toContainText('Answered: the reply waits in Intake', { timeout: 40_000 });
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/answered.png` });
+  await message.getByRole('button', { name: 'Open Intake' }).click();
+  await main.getByRole('button', { name: /Reply from Practice Supplier FZE \(simulated\)/ }).first().click();
+  const papers = main.getByTestId('intake-papers');
+  await expect(papers).toContainText('Takes the place of Practice packing list');
+  await expect(papers).toContainText('Practice certificate of origin');
+  if (process.env.SHOTS) {
+    await page.screenshot({ path: `${process.env.SHOTS}/intake.png` });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await papers.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${process.env.SHOTS}/intakephone.png` });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+  }
+  await main.getByRole('button', { name: 'Attach to the shipment' }).click();
+  await page.evaluate(() => (location.hash = 'audit'));
+  await page.getByRole('navigation', { name: 'Audit views' }).getByRole('button', { name: 'Customs papers' }).click();
+  await expect(row).toContainText('Ready');
+  await expect(row).not.toContainText('the papers differ');
+  await answer('Ready');
+  await expect(bar.getByTestId('lesson-complete')).toBeVisible();
   await row.getByRole('button', { name: 'Open the shipment' }).click();
   const aside = page.locator('aside').filter({ hasText: 'Timeline' });
   await aside.getByRole('button', { name: /^Documents/ }).click();
-  await aside.getByRole('button', { name: 'Booking is right' }).first().click();
-  await expect(bar.getByTestId('lesson-complete')).toBeVisible();
-  await expect(row).toContainText('Ready, and a lower duty may be possible');
+  await expect(aside).toContainText(/was replaced by Practice packing list .* \(corrected\)/);
   expect(app.errors).toEqual([]);
 });
 

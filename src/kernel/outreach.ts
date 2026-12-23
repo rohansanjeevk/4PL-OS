@@ -229,9 +229,36 @@ export const outreachKey = (chaseId: string, step: string) => `${chaseId}:${step
 export function simulatedReply(c: Chase, s: ShipmentState, now: number): { label: string; snippet: string; candidates: Candidate[] } | null {
   const l = s.legs.find((x) => x.seq === c.legSeq);
   if (!l) return null;
-  // nobody can make up a missing detail, the time of a skipped step or a bill's new validity, not even in practice
-  if (c.kind === 'detail' || c.kind === 'step' || c.kind === 'eway') return null;
+  // what a message left out is not known here, so nobody makes it up
+  if (c.kind === 'detail') return null;
   const party = PARTY[c.partyId]?.name ?? c.partyId;
+  const utc = (t: number) => `${new Date(t).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+  if (c.kind === 'step') {
+    // the steps this carrier skipped, spread evenly between the reported ones around them
+    const all = s.legs.flatMap((x) => x.milestones.map((m) => ({ l: x, m })));
+    const last = all.map((v) => v.m.act != null).lastIndexOf(true);
+    const candidates = all.slice(0, Math.max(0, last)).flatMap((v, i): Candidate[] => {
+      if (v.m.act != null || v.l.partyId !== c.partyId) return [];
+      const lo = all.slice(0, i).map((x) => x.m.act != null).lastIndexOf(true);
+      const hi = i + 1 + all.slice(i + 1).findIndex((x) => x.m.act != null);
+      const end = all[hi].m.act!;
+      const start = lo < 0 ? Math.min(end, v.m.plannedAt) - 6 * H : all[lo].m.act!;
+      const at = Math.min(now, Math.round((start + ((end - start) * (i - lo)) / (hi - lo)) / 60_000) * 60_000);
+      return [{ row: 0, code: v.m.code, classifier: 'ACT', at, location: v.m.locationId, shipmentId: s.id, legSeq: v.l.seq, include: true, errors: [], warnings: [], evidence: `${MILESTONE_LABEL[v.m.code] ?? v.m.code} at ${LOC[v.m.locationId]?.name ?? v.m.locationId} on ${utc(at)}` }];
+    }).map((x, i) => ({ ...x, row: i + 1 }));
+    return candidates.length ? { label: `Reply from ${party} (simulated): the skipped step`, snippet: `${s.plan.ref}: ${candidates.map((x) => x.evidence).join('; ')}.`, candidates } : null;
+  }
+  if (c.kind === 'eway') {
+    // the arrival can be posted. The bill's new validity is only words until it can be recorded (#1220)
+    const end = l.milestones[l.milestones.length - 1];
+    if (end.act != null) return null;
+    const at = Math.max(now + 6 * H, end.plannedAt + Math.max(0, s.driftH) * H);
+    return {
+      label: `Reply from ${party} (simulated): e-way bill`,
+      snippet: `${s.plan.ref}: the e-way bill is being extended to ${utc(at + 24 * H)}. ${MILESTONE_LABEL[end.code] ?? end.code} at ${LOC[end.locationId]?.name ?? end.locationId} now expected ${utc(at)}.`,
+      candidates: [{ row: 1, code: end.code, classifier: 'EST', at, location: end.locationId, shipmentId: s.id, legSeq: l.seq, include: true, errors: [], warnings: [], evidence: 'now expected' }],
+    };
+  }
   if (c.kind === 'pod') {
     const at = s.actualDelivery ?? now;
     return {

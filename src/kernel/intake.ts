@@ -34,6 +34,16 @@ export interface Candidate {
   warnings: string[];
 }
 
+/** Papers that came with a message: an answer to a request on Audit → Customs papers (#1238). */
+export interface StagedPapers {
+  askId: string;
+  shipmentId: string;
+  /** who sent them, as the request named them */
+  from: string;
+  docs: { doc: import('./docs').Doc; replaces?: string }[];
+  /** no paper yet, but they say when it will come */
+  promised?: number;
+}
 export interface StagingItem {
   id: string;
   source: Source;
@@ -48,6 +58,7 @@ export interface StagingItem {
   postedAt?: number;
   postedBy?: string;
   postedEventIds?: string[];
+  papers?: StagedPapers;
 }
 
 // ---------- CSV ----------
@@ -453,10 +464,14 @@ export function postingDocs(item: Pick<StagingItem, 'source' | 'label'>, evs: Ke
   );
 }
 
+/** The papers of an item as attached to its shipment, by whoever posts it. */
+export const paperRows = (item: StagingItem, by: { actor: string; at: number }, id: (i: number) => string): KernelEvent[] =>
+  (item.papers?.docs ?? []).map((d, i) => ({ id: id(i), aggregateId: item.papers!.shipmentId, shipmentId: item.papers!.shipmentId, type: 'DOC_ATTACHED', doc: d.doc, ...(d.replaces ? { replaces: d.replaces } : {}), occurredAt: by.at, recordedAt: by.at, source: 'document', actor: by.actor }) as KernelEvent);
+
 export function toEvents(item: StagingItem, cands: Candidate[], actor: string): KernelEvent[] {
   const t = Date.now();
   const ok = cands.filter(postable);
-  return ok.map((c) => ({
+  const rows: KernelEvent[] = ok.map((c) => ({
     id: `evt_${item.source}_${item.id}_${c.row}`,
     aggregateId: c.shipmentId!,
     shipmentId: c.shipmentId!,
@@ -473,6 +488,7 @@ export function toEvents(item: StagingItem, cands: Candidate[], actor: string): 
     source: item.source,
     actor,
   }));
+  return [...rows, ...paperRows(item, { actor, at: t }, (i) => `evt_${item.source}_${item.id}_p${i}`)];
 }
 
 // ---------- samples built from live shipments, so a demo import really matches ----------

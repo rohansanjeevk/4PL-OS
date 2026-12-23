@@ -1,4 +1,4 @@
-import { lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, Intro, PageHead, Waiting } from './bits';
@@ -17,6 +17,7 @@ import { DocImport } from './DocRead';
 import { Outreach } from './Outreach';
 import { PracticeWhatsapp } from './PracticeWhatsapp';
 import { PracticeEdi } from './PracticeEdi';
+import { FIELD_LABEL, mismatches, type FieldKey } from '@/kernel/docs';
 import { LOC, MILESTONE_LABEL } from '@/kernel/ref';
 import { abs, absAt, rel } from './format';
 import type { MilestoneCode, Source } from '@/kernel/types';
@@ -112,7 +113,7 @@ function Inbox({ open, setOpen }: { open: string | null; setOpen: (id: string | 
                     <DeskChip book={book} item={s} />
                   </div>
                   <div className="mt-0.5 text-[12px] text-muted">
-                    {n} event{n === 1 ? '' : 's'} · {k.nameOf(s.createdBy)} · {rel(s.createdAt, k.now)}
+                    {s.papers ? (s.papers.docs.length ? `${s.papers.docs.length} paper${s.papers.docs.length === 1 ? '' : 's'}` : 'papers to follow') : `${n} event${n === 1 ? '' : 's'}`} · {k.nameOf(s.createdBy)} · {rel(s.createdAt, k.now)}
                     {s.status === 'posted' && <span className="text-ok"> · {s.postedEventIds?.length ?? 0} posted</span>}
                     {s.status === 'rejected' && <span className="text-red"> · rejected</span>}
                   </div>
@@ -136,6 +137,7 @@ function Review({ item, note }: { item: StagingItem; note: React.ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const resolved = useMemo(() => cands.map((c) => resolve(c, idx, k.shipments)), [cands, idx, k.shipments]);
+  const papers = item.papers;
   const ok = resolved.filter(postable).length;
   const unmatched = resolved.filter((c) => c.include && !c.shipmentId).length;
   const done = item.status !== 'pending';
@@ -159,6 +161,7 @@ function Review({ item, note }: { item: StagingItem; note: React.ReactNode }) {
           </a>
         )}
         {!!item.extracted?.invoice && <p className="mt-1 text-[12.5px] text-muted">The invoice waits in Freight audit → From documents, where it is checked against the contract and entered.</p>}
+        {!papers && (
         <div className="mt-2 flex flex-wrap gap-x-4 text-[12.5px]">
           <span>
             <b className="tnum">{ok}</b> ready to post
@@ -166,9 +169,10 @@ function Review({ item, note }: { item: StagingItem; note: React.ReactNode }) {
           {unmatched > 0 && <span className="text-amber">{unmatched} need a shipment match</span>}
           <span className="text-muted">{resolved.filter((c) => c.include && c.errors.length).length} with problems</span>
         </div>
+        )}
         {note}
       </div>
-      <div className="scroll-y scroll-x min-h-0 flex-1">
+      {papers ? <Papers item={item} /> : <div className="scroll-y scroll-x min-h-0 flex-1">
         <table className="w-full min-w-[800px] border-collapse text-[12.5px]">
           <thead>
             <tr className="text-left text-[11.5px] text-muted">
@@ -243,12 +247,23 @@ function Review({ item, note }: { item: StagingItem; note: React.ReactNode }) {
           </tbody>
         </table>
         {!resolved.length && <div className="px-5 py-8 text-muted">No events were found in this item.</div>}
-      </div>
+      </div>}
       <div className="flex flex-wrap items-center gap-2 border-t border-line bg-panel px-5 py-2">
         {done ? (
           <span className="text-muted">
-            {item.status === 'posted' ? `Posted ${item.postedEventIds?.length ?? 0} event${item.postedEventIds?.length === 1 ? '' : 's'}` : 'Rejected'} by {isDesk(item.postedBy) ? 'the Intake desk, alone' : k.nameOf(item.postedBy)} · {item.postedAt ? abs(item.postedAt) : ''}
+            {papers ? (item.status === 'posted' ? 'Attached' : papers.docs.length ? 'Rejected' : 'Noted') : item.status === 'posted' ? `Posted ${item.postedEventIds?.length ?? 0} event${item.postedEventIds?.length === 1 ? '' : 's'}` : 'Rejected'} by {isDesk(item.postedBy) ? 'the Intake desk, alone' : k.nameOf(item.postedBy)} · {item.postedAt ? abs(item.postedAt) : ''}
           </span>
+        ) : papers ? (
+          <>
+            {papers.docs.length > 0 && (
+              <Btn kind="solid" busy={busy} disabled={busy || !k.canWrite} onClick={() => { setBusy(true); setMsg(null); k.postStaging(item, []).catch(() => setMsg('Attaching failed. Nothing changed; try again.')).finally(() => setBusy(false)); }}>
+                Attach to the shipment
+              </Btn>
+            )}
+            <Btn kind={papers.docs.length ? undefined : 'solid'} disabled={busy || !k.canWrite} onClick={() => k.rejectStaging(item)}>
+              {papers.docs.length ? 'Reject' : 'Noted'}
+            </Btn>
+          </>
         ) : (
           <>
             <Btn
@@ -285,6 +300,47 @@ function Review({ item, note }: { item: StagingItem; note: React.ReactNode }) {
 }
 
 // ---------------- file import ----------------
+/** Papers that answer a request on Audit → Customs papers (#1238): what each says, and the paper it corrects. */
+function Papers({ item }: { item: StagingItem }) {
+  const k = useKernel();
+  const ui = useUi();
+  const p = item.papers!;
+  const s = k.shipments.get(p.shipmentId);
+  const known = [...(k.docs.get(p.shipmentId) ?? []), ...(k.replacedDocs.get(p.shipmentId) ?? []).map((r) => r.doc)];
+  return (
+    <div className="scroll-y min-h-0 flex-1 space-y-3 px-5 py-3 text-body" data-testid="intake-papers">
+      <p>
+        {item.raw?.snippet}{' '}
+        {s && (
+          <button className="font-medium text-ai hover:underline" onClick={() => ui.select(s.id)}>
+            Open {s.plan.ref}
+          </button>
+        )}
+      </p>
+      {p.docs.map(({ doc, replaces }) => (
+        <section key={doc.id} className="rounded-card border border-line bg-raise p-3">
+          <h3 className="font-semibold">{doc.name}</h3>
+          {replaces && <p className="text-small text-muted">Takes the place of {known.find((d) => d.id === replaces)?.name ?? 'a paper no longer here'}, which stays on record.</p>}
+          <dl className="mt-1 grid grid-cols-[minmax(110px,max-content)_1fr] gap-x-3 gap-y-0.5">
+            {Object.entries(doc.fields).map(([key, f]) => (
+              <Fragment key={key}>
+                <dt className="text-muted">{FIELD_LABEL[key as FieldKey]}</dt>
+                <dd className="break-words">{key === 'grossWeightKg' ? `${Number(f!.value).toLocaleString('en-IN')} kg` : f!.value}</dd>
+              </Fragment>
+            ))}
+          </dl>
+          {s &&
+            mismatches(s, [doc], new Map()).map((m) => (
+              <p key={m.field} className="mt-1 text-amber">
+                {FIELD_LABEL[m.field]}: {m.document} here, {m.booking} on the booking.
+              </p>
+            ))}
+        </section>
+      ))}
+    </div>
+  );
+}
+
 function FileImport({ onStaged }: { onStaged: (id: string) => void }) {
   const k = useKernel();
   const [table, setTable] = useState<{ name: string; headers: string[]; rows: Record<string, string>[] } | null>(null);

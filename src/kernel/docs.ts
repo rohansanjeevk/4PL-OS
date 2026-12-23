@@ -55,7 +55,8 @@ export interface Doc {
   hsReview?: { replacementId: string; reason: HsReviewReason; by: string; at: number };
 }
 export type DocEvent =
-  | { type: 'DOC_ATTACHED'; doc: Doc }
+  /** `replaces`: a corrected paper takes the place of one already here (#1238); the old one stays on record */
+  | { type: 'DOC_ATTACHED'; doc: Doc; replaces?: string }
   | { type: 'DOC_MISMATCH_DECIDED'; docId: string; field: FieldKey; right: 'document' | 'booking'; note?: string }
   | { type: 'DOC_HS_REVIEWED'; docId: string; replacementId: string; reason: HsReviewReason };
 
@@ -328,7 +329,16 @@ export function mismatches(s: ShipmentState, docs: Doc[], decisions: Map<string,
     }
   return out;
 }
-export function projectDocs(events: { type: string; recordedAt: number; actor: string }[]): { docs: Map<string, Doc[]>; decisions: Map<string, Mismatch['decided']>; attachedAt: Map<string, number> } {
+export interface ReplacedDoc {
+  doc: Doc;
+  /** the paper that took its place */
+  by: string;
+  byName: string;
+  at: number;
+}
+/** `docs` holds the papers that count now; one that a corrected paper replaced is in `replaced`, so no check reads it. */
+export function projectDocs(events: { type: string; recordedAt: number; actor: string }[]): { docs: Map<string, Doc[]>; decisions: Map<string, Mismatch['decided']>; attachedAt: Map<string, number>; replaced: Map<string, ReplacedDoc[]> } {
+  const swaps: { sid: string; old: string; by: string; byName: string; at: number }[] = [];
   const docs = new Map<string, Doc[]>();
   const attachedAt = new Map<string, number>();
   const attachedOnShipment = new Map<string, Map<string, number>>();
@@ -343,6 +353,7 @@ export function projectDocs(events: { type: string; recordedAt: number; actor: s
         const attached = { ...e.doc } as Doc;
         delete attached.hsReview; // a review is accepted only from its own event
         list.push(attached);
+        if (typeof e.replaces === 'string' && e.replaces !== attached.id) swaps.push({ sid, old: e.replaces, by: attached.id, byName: attached.name, at: e.recordedAt });
         attachedAt.set(e.doc.id, e.recordedAt);
         const dates = attachedOnShipment.get(sid) ?? new Map<string, number>();
         dates.set(e.doc.id, e.recordedAt);
@@ -363,7 +374,16 @@ export function projectDocs(events: { type: string; recordedAt: number; actor: s
     const index = list.findIndex((d) => d.id === e.docId);
     list[index] = { ...list[index], hsReview: { replacementId: e.replacementId, reason: e.reason, by: e.actor, at: e.recordedAt } };
   }
-  return { docs, decisions, attachedAt };
+  const replaced = new Map<string, ReplacedDoc[]>();
+  for (const w of swaps.sort((a, b) => a.at - b.at)) {
+    const here = docs.get(w.sid) ?? [];
+    const old = here.find((x) => x.id === w.old);
+    // only a paper of the same kind that is still here, and only while its successor is too
+    if (!old || here.find((x) => x.id === w.by)?.kind !== old.kind) continue;
+    docs.set(w.sid, here.filter((x) => x !== old));
+    replaced.set(w.sid, [...(replaced.get(w.sid) ?? []), { doc: old, by: w.by, byName: w.byName, at: w.at }]);
+  }
+  return { docs, decisions, attachedAt, replaced };
 }
 /** An open DOC_MISMATCH exception for every shipment with a difference no one has decided. */
 export function docHits(ships: Map<string, ShipmentState>, p: ReturnType<typeof projectDocs>): { shipmentId: string; rule: string; hit: RuleHit }[] {

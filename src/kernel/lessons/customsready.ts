@@ -23,7 +23,7 @@ export const CUSTOMS_READY_LESSON: Lesson = {
   id: 'oa-customs-papers',
   title: 'Customs papers before the ship arrives',
   why: 'A container whose papers are wrong waits in the port, and [[demurrage]] starts when its [[free time]] ends. The time to find out is while it is still at sea. Your practice container is four days from Mundra with a made-up bill, invoice and packing list.',
-  minutes: 5,
+  minutes: 6,
   situation: 'customs-papers',
   steps: [
     question(
@@ -51,13 +51,21 @@ export const CUSTOMS_READY_LESSON: Lesson = {
       done: 'Recorded with your name and the time, so nobody asks twice.',
     },
     {
-      id: 'settle',
-      do: 'The supplier answers that the packing list was wrong. Settle it: the booking is right.',
-      hint: (f) => `Press ${f.ref} to open the shipment, then its Documents tab. Under “Differences”, on the row for ${f.packingName}, press “Booking is right”.`,
-      show: { route: 'shipments', open: 'shipment', click: ['Documents'] },
-      check: (c) => did(c, 'DOC_MISMATCH_DECIDED', (e) => e.docId === c.facts.packingId && e.field === 'pieces'),
-      done: 'Nothing customs needs is open now. The certificate stays on the list as a way to pay less duty.',
+      id: 'attach',
+      do: 'The supplier answers within seconds (simulated). Attach what they sent.',
+      hint: (f) => `Open Intake in the dark bar on the left. The reply about ${f.ref} is in the Inbox: check the number of packages on the corrected packing list, then press “Attach to the shipment”.`,
+      show: { route: 'intake', click: ['Inbox'] },
+      check: (c) => c.since.some((e) => e.type === 'DOC_ATTACHED' && e.shipmentId === c.facts.shipmentId && e.source === 'document'),
+      done: 'Attached. The corrected packing list took the place of the old one, which stays on record.',
     },
+    question(
+      'ready',
+      (f) => `Go back to Audit → Customs papers. What does the line for ${f.ref} say now?`,
+      'Look at the shipment’s row in the list.',
+      'Ready',
+      ['Asked, waiting for an answer', 'Missing: packing list', 'No answer yet: remind them'],
+      { show },
+    ),
   ],
-  wrap: 'Look at Customs papers each morning and start with the least time left. The OS never files with customs and never picks an [[HS code]]: you or the broker do.',
+  wrap: 'Look at Customs papers each morning and start with the least time left. If nobody answers, a reminder appears there. The OS never files with customs and never picks an [[HS code]]: you or the broker do.',
 };
