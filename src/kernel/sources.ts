@@ -16,6 +16,7 @@ import type { WeatherWarning } from './weather';
 import type { SharingBatch } from './datasharing';
 import { noFeedServer, type FeedServer } from './datafeeds';
 import { readTallyXml, writeTallyXml } from './tally';
+import { readSapOrders, readSapDeliveries, sapPracticeSamples } from './sappractice';
 import { practiceEway, practiceEinvoice } from './gstpractice/payload';
 import { readPracticeRoadTracking, roadTrackingSamples } from './tracking/practice';
 import { practiceEdi990Sample, practiceEdiSample, readPracticeEdi } from './edi/practice';
@@ -108,6 +109,8 @@ export const sources: {
   practiceEdi: { sample: typeof practiceEdiSample; sample990: typeof practiceEdi990Sample; read: typeof readPracticeEdi };
   /** Sandbox-only Tally XML practice interchange: no transport or credentials. */
   tally: { read: typeof readTallyXml; write: typeof writeTallyXml };
+  /** Synthetic SAP OData examples, offline and sandbox only. */
+  practiceSap: { live: false; sample: typeof sapPracticeSamples; orders: typeof readSapOrders; deliveries: typeof readSapDeliveries };
   /** Recorded VDA 5050 robot messages replayed in the sandbox's 3D warehouse (#281): a file, or the sample. No broker is
    *  connected (live: false); loaded on demand so the first screen does not carry it. Throws outside the sandbox */
   practiceRobots: {
@@ -146,6 +149,7 @@ export const sources: {
   practiceRoadTracking: { enabled: false, samples: roadTrackingSamples, read: readPracticeRoadTracking },
   practiceEdi: { sample: practiceEdiSample, sample990: practiceEdi990Sample, read: readPracticeEdi },
   tally: { read: readTallyXml, write: writeTallyXml },
+  practiceSap: { live: false, sample: sapPracticeSamples, orders: readSapOrders, deliveries: readSapDeliveries },
   practiceRobots: {
     live: false,
     read: async (ws, name, text) => (await import('./robotreplay')).readRecording(ws, name, text),
