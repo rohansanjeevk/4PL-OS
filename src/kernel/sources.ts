@@ -19,6 +19,7 @@ import { readTallyXml, writeTallyXml } from './tally';
 import { practiceEway, practiceEinvoice } from './gstpractice/payload';
 import { readPracticeRoadTracking, roadTrackingSamples } from './tracking/practice';
 import { practiceEdiSample, readPracticeEdi } from './edi/practice';
+import { latestPyJobRun, type PyJobRunView } from './pyjobs';
 
 /** Journeys from the wider network (beyond the shipments tracked in this store), as known at a moment. */
 export interface NetworkFeed {
@@ -140,6 +141,9 @@ export const sources: {
   sharing: SharingSink;
   /** what only a server can do for a feed (#1204, #1206): keys, a mail address, scheduled files. Off until #1206 */
   feeds: FeedServer;
+  /** the nightly Python jobs' results (#448): PYJOB_FORECAST/PYJOB_RUN sandbox events marked simulated, read
+   *  back for Forecasts. Sandbox only; null in the live workspace and until a run has arrived */
+  pyjobs: { id: string; label: string; simulated: true; read: (events: readonly { type: string }[], ws: Workspace) => PyJobRunView | null };
 } = {
   network: simulatedNetwork,
   practiceGst: { enabled: false, eway: practiceEway, einvoice: practiceEinvoice },
@@ -166,6 +170,12 @@ export const sources: {
   weather: noWeatherFeed,
   sharing: noSharing,
   feeds: noFeedServer,
+  pyjobs: {
+    id: 'pyjobs',
+    label: 'Nightly Python jobs on simulated sandbox data (forecasts and process mining)',
+    simulated: true,
+    read: (events, ws) => (ws === 'sandbox' ? latestPyJobRun(events) : null),
+  },
 };
 
 /** The duty table to use (#460): the imported tariff when this workspace has one, else `sources.duty` (sample rates,
@@ -207,5 +217,6 @@ export const SOURCE_MAP: SourceRow[] = [
   { area: 'Weather warnings', feeds: 'Disruption radar (warned ahead), lanes, Twin stress test', today: 'Typed in or imported from a sheet by the team (Radar → Weather warned ahead); practice warnings in the sandbox only. Standalone: also forecast-derived warnings from Open-Meteo, fetched by the scheduled worker every 3 hours (#425) on its free plan, which is for non-commercial use only', kind: 'manual', production: 'Open-Meteo on a paid plan, or another forecast or warning feed (IMD district warnings), before any commercial use; an admin can switch the free source off or record commercial use, which stops it', seam: 'kernel/sources.ts → sources.weather (WeatherFeed, off); WEATHER_WARNING_SET events' },
   { area: 'Shared data (outgoing)', feeds: 'Pooled benchmarks, marketplace, models, lessons (#546)', today: 'In the artifact nothing leaves the team: an admin records consent per use and sees the anonymised rows that would be shared (Sim & data → Data sharing). Signed in to the team database, a person sends the agreed rows from the live workspace to the pooled store, which reads consent from the team\u2019s log and shows pooled benchmarks only above 5 teams and 20 prices', kind: 'manual', production: 'The pooled data store (migration 20261222070000_pooled_store.sql), which receives only consented, anonymised rows from the live workspace', seam: 'kernel/sources.ts → sources.sharing (SharingSink, off); poolSink in kernel/pool.ts over Backend.pool; DATA_SHARING_SET events; handOff in kernel/datasharing.ts' },
   { area: 'AI', feeds: 'Extraction, drafting, Evolution, briefs', today: 'Claude through the artifact’s built-in connection (each viewer’s own usage)', kind: 'ai', production: 'Claude API from a backend, with keys, budgets and audit held server-side', seam: 'kernel/ai.ts → sampleJson() and friends' },
+  { area: 'Python forecasts and process mining', feeds: 'Analytics → Forecasts', today: 'Sandbox only: the nightly Python jobs run on simulated data and their results arrive as PYJOB_FORECAST and PYJOB_RUN events marked simulated; until a run arrives the screen says so. Nothing in the live workspace', kind: 'simulated', production: 'The same jobs on the live log, through the ingest function, once the owner enables that run (code session)', seam: 'kernel/sources.ts → sources.pyjobs (PYJOB_FORECAST, PYJOB_RUN events; kernel/pyjobs.ts latestPyJobRun)' },
   { area: 'Storage', feeds: 'The event log', today: 'Artifact database (25,000-document cap) or this browser', kind: 'connected', production: 'An event store (Postgres or Kafka-backed) behind the same Backend interface', seam: 'kernel/store.ts → Backend' },
 ];

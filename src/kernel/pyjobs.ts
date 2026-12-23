@@ -258,3 +258,56 @@ export function jobEvents(r: JobResults, now: number): (PyJobEvent & { id: strin
     { ...base(`${run}_run`), type: 'PYJOB_RUN' as const, run, simulated: true as const, note: JOB_NOTE, inputNow: r.inputNow, ranAt: r.ranAt, seconds: r.seconds, engines: r.engines, forecasts: fcs.length, conformance: r.conformance },
   ];
 }
+
+// ---- reading a run back for the Forecasts screen (#448, browser part) ------------------------------------------
+//
+// The latest PYJOB_RUN and its PYJOB_FORECAST events, or null when no run has arrived. Only events marked
+// simulated are read, and a forecast whose figures are not finite, whose range does not hold its point, or whose
+// model is unknown is dropped rather than shown (rule 7). This never replaces the built-in forecast (rule 9):
+// the screen shows the two beside each other with their backtest scores.
+
+export interface PyJobRunView {
+  run: string;
+  simulated: true;
+  note: string;
+  inputNow: number;
+  ranAt: number;
+  engines: JobResults['engines'];
+  /** every model for every series in the run, series then backtest error (best first within a series) */
+  forecasts: JobForecast[];
+  conformance: JobConformance;
+}
+
+const okForecast = (f: unknown): f is JobForecast => {
+  if (!isObj(f) || !shortStr(f.series) || !(JOB_MODELS as readonly string[]).includes(f.model as string)) return false;
+  const arr = (x: unknown): x is number[] => Array.isArray(x) && x.length > 0 && x.every(finite);
+  return (
+    arr(f.weeks) && arr(f.point) && arr(f.lo80) && arr(f.hi80) &&
+    f.point.length === f.weeks.length && f.lo80.length === f.weeks.length && f.hi80.length === f.weeks.length &&
+    f.point.every((p, i) => (f.lo80 as number[])[i] <= p && p <= (f.hi80 as number[])[i]) &&
+    finite(f.backtestMae) && f.backtestMae >= 0 && finite(f.holdoutWeeks) && f.holdoutWeeks > 0
+  );
+};
+
+/** The newest simulated run in the log, with its forecasts; null when none has arrived. */
+export function latestPyJobRun(events: readonly { type: string }[]): PyJobRunView | null {
+  let best: Extract<PyJobEvent, { type: 'PYJOB_RUN' }> | null = null;
+  for (const e of events) {
+    const r = e as Extract<PyJobEvent, { type: 'PYJOB_RUN' }>;
+    if (r.type !== 'PYJOB_RUN' || r.simulated !== true || !shortStr(r.run) || !finite(r.ranAt) || !isObj(r.conformance)) continue;
+    if (!best || r.ranAt > best.ranAt) best = r;
+  }
+  if (!best) return null;
+  const forecasts = events
+    .map((e) => e as Extract<PyJobEvent, { type: 'PYJOB_FORECAST' }>)
+    .filter((e) => e.type === 'PYJOB_FORECAST' && e.simulated === true && e.run === best!.run && okForecast(e.forecast))
+    .map((e) => e.forecast)
+    .sort((a, b) => a.series.localeCompare(b.series) || a.backtestMae - b.backtestMae || a.model.localeCompare(b.model));
+  return { run: best.run, simulated: true, note: best.note, inputNow: best.inputNow, ranAt: best.ranAt, engines: best.engines, forecasts, conformance: best.conformance };
+}
+
+/** The best-scoring model per series (lowest held-out backtest error), series order kept. */
+export function bestPyJobForecasts(run: PyJobRunView): JobForecast[] {
+  const seen = new Set<string>();
+  return run.forecasts.filter((f) => !seen.has(f.series) && (seen.add(f.series), true));
+}

@@ -5,6 +5,8 @@ import type { Filter } from '@/kernel/analytics';
 import type { ShipmentState } from '@/kernel/types';
 import { MEASURE, OTHER_DEFINITIONS, buildRows, type Row } from '@/kernel/metrics';
 import { FC_DIMS, FC_MEASURES, HISTORY_W, bySlice, forecast, type Forecast } from '@/kernel/mforecast';
+import { sources } from '@/kernel/sources';
+import { bestPyJobForecasts, type PyJobRunView } from '@/kernel/pyjobs';
 import { cx, Empty, Intro, PageHead } from './bits';
 import { Def } from './Explore';
 
@@ -92,6 +94,74 @@ function Chart({ fc }: { fc: Forecast }) {
   );
 }
 
+
+const num1 = (v: number) => (Math.round(v * 10) / 10).toLocaleString('en-GB');
+const seriesLabel = (key: string) => (key.startsWith('lane:') ? key.slice(5).replace('>', ' to ') : key.startsWith('client:') ? `Client ${key.slice(7)}` : key);
+
+/** The nightly Python jobs beside the built-in forecast (#448): simulated, sandbox only, never replacing it. */
+function PyJobsPanel({ run, builtIn }: { run: PyJobRunView | null; builtIn: Map<string, Forecast> }) {
+  return (
+    <div className="mt-6" data-testid="pyjobs-panel">
+      <h2 className="text-section font-semibold">
+        Python model, beside the built-in forecast <Def name={OTHER_DEFINITIONS.pyjobForecast.name} text={OTHER_DEFINITIONS.pyjobForecast.definition} />
+      </h2>
+      <p className="text-small text-amber">Simulated, sandbox only: the nightly Python jobs run on practice data. Estimates with an 80% range; the Python model does not replace the built-in forecast.</p>
+      {!run ? (
+        <div className="mt-2">
+          <Empty title="No Python run has arrived yet">When the nightly jobs write their results into the sandbox, each lane and client will show its best Python model here, with its backtest score and range, beside the built-in forecast.</Empty>
+        </div>
+      ) : (
+        <>
+          <p className="mt-1 text-muted">
+            Latest run {new Date(run.ranAt).toLocaleString('en-GB')} · engines: {run.engines.forecast.join(', ') || 'built-in'} · {run.forecasts.length} model forecasts. Backtest score is the mean absolute error on held-out weeks, in shipments a week; lower is better.
+          </p>
+          <table className="mt-1 w-full max-w-[1100px]" aria-label="Python volume forecasts">
+            <thead>
+              <tr className="border-b border-line text-left text-muted">
+                <th className="py-1 font-medium">Series</th>
+                <th className="font-medium">Best Python model</th>
+                <th className="text-right font-medium">Next week (80% range)</th>
+                <th className="text-right font-medium">In 8 weeks (80% range)</th>
+                <th className="text-right font-medium">Backtest score</th>
+                <th className="pl-4 text-right font-medium">Built-in next week</th>
+              </tr>
+            </thead>
+            <tbody>
+              {bestPyJobForecasts(run).map((f) => {
+                const b = builtIn.get(f.series);
+                const last = f.point.length - 1;
+                return (
+                  <tr key={f.series} className="tnum border-b border-line2">
+                    <td className="py-1.5">{seriesLabel(f.series)}</td>
+                    <td>{f.model}</td>
+                    <td className="text-right">{num1(f.point[0])} ({num1(f.lo80[0])} to {num1(f.hi80[0])})</td>
+                    <td className="text-right">{num1(f.point[last])} ({num1(f.lo80[last])} to {num1(f.hi80[last])})</td>
+                    <td className="text-right">{num1(f.backtestMae)} over {f.holdoutWeeks} held-out weeks</td>
+                    <td className="pl-4 text-right">{b?.ahead.length ? `${num1(b.ahead[0].mid)} (${num1(b.ahead[0].lo)} to ${num1(b.ahead[0].hi)})` : 'not enough weeks'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <h3 className="mt-4 font-semibold">
+            Process-mining report <Def name={OTHER_DEFINITIONS.pyjobProcessMining.name} text={OTHER_DEFINITIONS.pyjobProcessMining.definition} />
+          </h3>
+          <p className="mt-1">
+            Simulated: {run.conformance.cases} shipments, mean fitness {Math.round(run.conformance.meanFitness * 100)}% of planned milestones in planned order, {run.conformance.exact} followed their plan exactly · engine {run.conformance.engine}
+            {run.conformance.discovered ? ` · discovered model fitness ${Math.round(run.conformance.discovered.fitness * 100)}%, precision ${Math.round(run.conformance.discovered.precision * 100)}%` : ''}
+          </p>
+          {run.conformance.deviations.length > 0 && (
+            <p className="text-muted">Commonest deviations: {run.conformance.deviations.slice(0, 5).map((d) => `${d.activity} ${d.kind.replace('_', ' ')} (${d.cases})`).join(' · ')}</p>
+          )}
+          {run.conformance.waits.length > 0 && (
+            <p className="text-muted">Longest waits: {run.conformance.waits.slice(0, 5).map((w) => `${w.from} to ${w.to}: median ${num1(w.medianH)}h, p90 ${num1(w.p90H)}h (${w.cases})`).join(' · ')}</p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Analytics → Forecasts (#204): the next 8 weeks of every measure, for the book and each slice. */
 export function ForecastsView({ f, ships }: { f: Filter; ships: Map<string, ShipmentState> }) {
   const k = useKernel();
@@ -106,6 +176,12 @@ export function ForecastsView({ f, ships }: { f: Filter; ships: Map<string, Ship
   const shown = pick ? (slices.find((s) => s.key === pick)?.fc ?? whole) : whole;
   const m = MEASURE[measure];
   const sim = k.workspace === 'sandbox';
+  const pyRun = useMemo(() => sources.pyjobs.read(k.events, k.workspace), [k.events, k.workspace]);
+  const pyBuiltIn = useMemo(() => {
+    const m = new Map<string, Forecast>();
+    for (const d of ['lane', 'client'] as const) for (const s of bySlice(rows, 'shipments', d, now)) m.set(`${d}:${s.key}`, s.fc);
+    return m;
+  }, [rows, now]);
   const covText = (fc: Forecast) => (fc.coverage && fc.coverage.n >= 5 ? `${Math.round(fc.coverage.share * 100)}% of ${fc.coverage.n} past weeks inside their range` : 'too few past weeks to check the range');
   return (
     <div className="scroll-y h-full text-body" aria-label="Forecasts">
@@ -191,6 +267,7 @@ export function ForecastsView({ f, ships }: { f: Filter; ships: Map<string, Ship
           </tbody>
         </table>
       )}
+      <PyJobsPanel run={pyRun} builtIn={pyBuiltIn} />
       </div>
     </div>
   );
