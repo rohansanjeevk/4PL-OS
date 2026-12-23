@@ -306,11 +306,11 @@ export interface RowError {
   /** the sheet the row is on, when a whole workbook is read (#371) */
   sheet?: string;
 }
-/** A number as a sheet holds it: thousands separators, spaces and a currency sign or code are ignored, and a number in parentheses is negative, as accounting exports write a credit; NaN when unreadable. */
+/** A number as a sheet holds it: thousands separators, spaces and a currency sign or code are ignored, a trailing /- (exactly that many rupees, no paise, as Indian invoices write it) is part of the number, and a number in parentheses is negative, as accounting exports write a credit; NaN when unreadable. */
 export const sheetNum = (s: string | undefined) => num(s);
 const num = (s: string | undefined) => {
   if (s == null) return NaN;
-  const t = s.replace(/[,\s₹$€]/g, '').replace(/(inr|usd|eur)$/i, '');
+  const t = s.replace(/[,\s₹$€]/g, '').replace(/(inr|usd|eur)$/i, '').replace(/(\d)\/-$/, '$1').replace(/(\d)\/-(\))$/, '$1$2');
   const credit = /^\((\d+(?:\.\d+)?)\)$/.exec(t);
   if (credit) return -Number(credit[1]);
   return t === '' ? NaN : Number(t);
