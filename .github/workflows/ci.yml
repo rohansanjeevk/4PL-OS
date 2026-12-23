@@ -98,7 +98,7 @@ jobs:
           name: artifact
           path: artifact
       - uses: ./.github/actions/browser
-      - run: pnpm test:browser --shard=${{ matrix.shard }}/4
+      - run: node scripts/browser-shard.mjs ${{ matrix.shard }}/4
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
