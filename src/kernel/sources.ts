@@ -24,6 +24,7 @@ import { readTallyXml, writeTallyXml } from './tally';
 import { readSapOrders, readSapDeliveries, sapPracticeSamples } from './sappractice';
 import { practiceEway, practiceEinvoice } from './gstpractice/payload';
 import { readRfidPractice, rfidPracticeSamples } from './tracking/rfidpractice';
+import { roadDocumentPracticeSamples, readPracticeVehicles, readPracticeLicences, checkPracticeRoadDocuments } from './roaddocpractice';
 import { readPracticeRoadTracking, roadTrackingSamples } from './tracking/practice';
 import { fourKitesPracticeSample, readFourKitesPractice } from './fourkitespractice';
 import { sapTmPracticeSample, readSapTmPractice } from './saptmpractice';
@@ -122,6 +123,7 @@ export const sources: {
   practiceGst: { enabled: false; eway: typeof practiceEway; einvoice: typeof practiceEinvoice };
   /** Offline sample messages only; no provider is connected or polls without a key. */
   practiceRfid: { enabled: false; samples: typeof rfidPracticeSamples; read: typeof readRfidPractice };
+  practiceRoadDocuments: { enabled: false; samples: typeof roadDocumentPracticeSamples; vehicles: typeof readPracticeVehicles; licences: typeof readPracticeLicences; check: typeof checkPracticeRoadDocuments };
   practiceRoadTracking: { enabled: false; samples: typeof roadTrackingSamples; read: typeof readPracticeRoadTracking };
   /** Offline, sandbox-only synthetic EDI status messages (#552). */
   practiceOndcSearch: { sample: typeof ondcSearchPracticeSample; read: typeof readOndcSearchPractice };
@@ -182,6 +184,7 @@ export const sources: {
   practiceNetSuite: { live: false, sample: netSuitePracticeSample, orders: readNetSuiteOrders },
   practiceGst: { enabled: false, eway: practiceEway, einvoice: practiceEinvoice },
   practiceRfid: { enabled: false, samples: rfidPracticeSamples, read: readRfidPractice },
+  practiceRoadDocuments: { enabled: false, samples: roadDocumentPracticeSamples, vehicles: readPracticeVehicles, licences: readPracticeLicences, check: checkPracticeRoadDocuments },
   practiceRoadTracking: { enabled: false, samples: roadTrackingSamples, read: readPracticeRoadTracking },
   practiceOndcSearch: { sample: ondcSearchPracticeSample, read: readOndcSearchPractice },
   practiceTive: { sample: tivePracticeSample, read: readTivePractice },
