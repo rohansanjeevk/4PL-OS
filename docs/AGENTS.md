@@ -1,0 +1,81 @@
+# Agents
+
+How agents do everyday work in 4PL OS, where they run, and how to add one. The epic is #1180.
+
+**The team is the one in the ops room** (`AGENT` in `src/kernel/ops.ts`), plus three desks that only do everyday work: Intake, Planning and the Checker. A new job is a new **duty** of an existing agent. Never add a second agent for work one already does.
+
+## Always
+
+- **A person is always needed** to contact a client, spend above a limit, file with an authority or change a limit.
+- **Everything starts in shadow, with limits at zero.** Only an admin changes a mode or a limit. Anyone who works here can stop an agent; only an admin starts it again.
+- **Judgement is a pure function** of the facts, the time and the policy. It works by rules with no AI. Claude may reword a reason; its words decide nothing.
+- **Every number is the app's own**, and every proposal shows its reason and evidence.
+- **What an agent may write is listed in code** (`agents/registry.ts`), and checked on every write (`agents/gate.ts`).
+
+## Modes
+
+| Mode | What happens |
+|---|---|
+| Off | It does not run |
+| Shadow | It records what it would have done and shows nobody. Once a person has decided, the two are compared |
+| Proposes | Each proposal waits for a person |
+| Acts alone | It does what the limits allow, for the kinds of action that have earned it. The rest waits |
+
+A kind of action earns acting alone by the ops room's own rule (`autonomy.ts`): enough decisions by people that agreed with it, enough good outcomes, and both clear of the bars an admin sets. One bad outcome takes it away until a later good one.
+
+The limits count a rolling 24 hours: how many actions, the most for one, and the most together. At zero actions nothing is done alone, not even what costs nothing.
+
+## Two runtimes, one agent
+
+The judgement is the same code in both. Only the runner differs, and no agent may contain code that works in one version only.
+
+| | Claude artifact | Standalone site |
+|---|---|---|
+| When agents run | Only while someone has the app open | While a page is open. Every 15 minutes in the scheduled worker once #1191 lands |
+| Overnight | Nothing runs | Runs with nobody there, once #1191 lands |
+| AI | The viewer's own Claude; rules when it is off | The Claude proxy, with a daily team budget and a separate one for unattended calls; rules when it is spent |
+| Acting alone | Below the admin limit and once earned, while open | The same in an open page. **The worker only drafts** (`runner: 'worker'` in the gate); changing that needs the owner's explicit yes, limits read on the server, and database rules |
+| Mail in | Gmail, while open | Needs a mail provider and an inbound address (not chosen) |
+| Mail out | A Gmail draft a person sends | Held until the Resend key is set; a client message still waits for a person |
+| Stop button | At once in open pages | Checked at the start of each run and before each action, so up to one run late (#1191) |
+| Alerts to a person | On screen | Email, Slack or Teams with approve and reject links (#104) |
+| Heavy work (twin rehearsal) | Background workers in the browser | Small batches: Edge Functions have time limits |
+| Records | Shared store of 25,000 documents: one event per run that found something, never one per check | Postgres, with row-level rules |
+| Who can change limits | Checked in the page | Also checked by the database, once #1191 lands |
+
+Both write the same events with ids worked out from the content, so work done twice is recorded once.
+
+## Files
+
+| File | What it holds |
+|---|---|
+| `src/kernel/agents/contract.ts` | The types, the modes and limits, and the events |
+| `src/kernel/agents/registry.ts` | Every duty: its actions, the event types each may write, and what it may not do. Also the work that existed before (ops room, outreach, first look, news, trip re-planning), unchanged |
+| `src/kernel/agents/book.ts` | The record, projected from the log, and what each action has earned |
+| `src/kernel/agents/gate.ts` | Running, deciding, and the check on every write |
+| `tests/logic/agentgatetest.ts` | Proof that nobody gets past the gate, and a small duty to copy |
+
+## Add a duty
+
+1. **Write the module**, `src/kernel/agents/<name>.ts`, exporting a `DutyModule`:
+   - `propose` returns everything worth doing now, best first, including what it proposed before. The runner drops repeats and withdraws what no longer comes back.
+   - `effects` returns the events that carry a proposal out. Take the actor and time from `by`, and ids from `effectId`.
+   - `compare` says what a person did about the same thing, for shadow mode.
+   - `outcome` says how it turned out, from what the log measured since.
+2. **Fill in its entry** in `registry.ts`: the actions, the event types each may write, who is contacted, whether it may ever be done alone, and `load`. For a new duty, add its id to `DutyId`.
+3. **Choose `key` with care.** It is a fingerprint of the facts (`factsKey`): the same key is never proposed twice. Leave out anything that moves by itself, such as hours elapsed.
+4. **Test it** on plain facts from `makeFacts`, with no browser.
+
+Things that catch people out:
+
+- The gate runs `propose` and `effects` again when the document is written, and refuses anything that differs. A random number or `Date.now()` inside them fails.
+- `moneyInr` is 0 for nothing and `null` when it is not known. An unknown amount always waits.
+- Anything that contacts somebody waits for a person. To chase a carrier, write `OUTREACH_DRAFTED`: the outreach rules (#561) decide whether it goes.
+- An approval runs as the person who approved, with that person's role. A contributor cannot approve what needs an admin.
+- Do not show a shadow proposal before a person has decided. `waitingFor` leaves them out.
+
+## Not covered
+
+- A person who writes straight to the shared store, round the app, is not stopped by the gate. The standalone site's database rules are #1191; the artifact's store has none. Work recorded as done alone outside the settings then in force is marked as such.
+- Two open pages could each use the last of a day's limit in the same moment, before either sees the other's write.
+- Stopping an agent holds in open pages. The scheduled worker does not read it until #1191.
