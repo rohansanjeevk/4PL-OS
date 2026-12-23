@@ -157,7 +157,7 @@ export async function draftAndAct(inc: Incident, incidents: Incident[], hits: Re
     out.push(...d.events.map((e) => live(e)));
     ordered = d.moves;
   }
-  const waiting = plan.actions.length - alone.length;
+  const waiting = plan.actions.length - ordered; // a move the Checker held back waits too, not only one outside the limits
   const link = `${appUrl.replace(/\/+$/, '')}/#ops`;
   return {
     events: out,
