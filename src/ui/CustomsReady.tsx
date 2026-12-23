@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { askedEvent, askedFor, basisText, customsReadiness, projectAsked, READY_DAYS, SOURCES, type AskedState, type ChaseDraft, type Gap, type ReadyRow } from '@/kernel/customsready';
-import { projectAgents, waitingFor } from '@/kernel/agents/book';
+import { comparedCases, isStopped, modeOf, projectAgents, waitingFor, type AgentBook } from '@/kernel/agents/book';
 import { projectBills } from '@/kernel/etrade';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { CLIENT, LOC } from '@/kernel/ref';
@@ -14,6 +14,7 @@ import { Btn, Chevron, cx, Empty, Intro, ModeIcon, PageHead, Stat } from './bits
 import { Def } from './Explore';
 import { absAt, day } from './format';
 
+const DUTY = 'customs.readiness' as const;
 const n = (x: number, one: string, many = `${one}s`) => `${x} ${x === 1 ? one : many}`;
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const left = (d: number) => (d <= 0 ? 'Past the date' : d < 2 ? n(Math.max(1, Math.round(d * 24)), 'hour') : n(Math.floor(d), 'day'));
@@ -35,7 +36,8 @@ export function CustomsReady() {
   );
   const asked = useMemo(() => projectAsked(k.events), [k.events]);
   // only what waits for a person: while the desk is in shadow mode its choices stay out of sight
-  const proposed = useMemo(() => new Map(waitingFor(projectAgents(k.events), 'customs.readiness').map((p) => [String(p.params?.message), p.id])), [k.events]);
+  const book = useMemo(() => projectAgents(k.events), [k.events]);
+  const proposed = useMemo(() => new Map(waitingFor(book, DUTY).map((p) => [String(p.params?.message), p.id])), [book]);
   const [open, setOpen] = useState<string | null | undefined>(undefined);
   const wait = rows.filter((r) => !r.ready);
   const shown = open === undefined ? rows[0]?.shipmentId : open;
@@ -43,6 +45,7 @@ export function CustomsReady() {
   return (
     <div className="scroll-y h-full text-body" data-testid="customs-ready">
       <PageHead title={!rows.length ? 'No import is due' : wait.length ? `${n(wait.length, 'import')} not ready for customs` : 'Every import is ready for customs'} sub={`Due within ${READY_DAYS} days and not yet arrived.${k.canSimulate ? ' Practice data: shipments are simulated.' : ''}`} />
+      <DeskLine book={book} waiting={proposed.size} />
       {rows.length ? (
         <>
           <div className="stat-row border-b border-line bg-panel">
@@ -61,6 +64,55 @@ export function CustomsReady() {
         </>
       ) : (
         <Empty title="Nothing on its way">Ocean and air shipments from another country appear here from {READY_DAYS} days before they arrive.</Empty>
+      )}
+    </div>
+  );
+}
+
+/** The Customs desk itself (#1181): how it is set, and a run now. Its limits and its stop are in the agents' control room. */
+function DeskLine({ book, waiting }: { book: AgentBook; waiting: number }) {
+  const k = useKernel();
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const mode = modeOf(book, DUTY);
+  const stopped = isStopped(book, DUTY);
+  const seen = comparedCases(book, DUTY);
+  const act = async (f: () => Promise<string>) => {
+    setBusy(true);
+    try {
+      setMsg(await f());
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+    setBusy(false);
+  };
+  const state = stopped
+    ? 'Stopped. An admin can start it again.'
+    : mode === 'off'
+      ? 'Off.'
+      : mode === 'shadow'
+        ? `In shadow mode: it records which messages it would send and does not show them.${seen.length ? ` Agreed with people on ${seen.filter((p) => p.compared!.agreed).length} of ${seen.length} so far.` : ''}`
+        : waiting
+          ? `${n(waiting, 'message')} proposed, waiting for you.`
+          : 'Nothing proposed is waiting.';
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-5 py-2" data-testid="customs-desk">
+      <span className="font-medium">Customs desk</span>
+      <span className="text-muted">{state}</span>
+      {msg && <span role="status">{msg}</span>}
+      {!stopped && (
+        <span className="ml-auto flex items-center gap-2 max-sm:ml-0">
+          {mode === 'shadow' && k.can('AGENT_MODE_SET') && (
+            <Btn kind="line" disabled={busy || !k.canWrite} onClick={() => act(async () => { await k.setAgentMode(DUTY, 'propose'); await k.runAgents([DUTY]); return 'It now proposes. A person sends each message.'; })}>
+              Let it propose
+            </Btn>
+          )}
+          {mode !== 'off' && (
+            <Btn kind="line" disabled={busy || !k.canWrite} onClick={() => act(async () => { const r = await k.runAgents([DUTY]); return mode === 'shadow' ? 'Looked.' : r.proposed ? `${r.proposed} new.` : 'Nothing new.'; })}>
+              Look now
+            </Btn>
+          )}
+        </span>
       )}
     </div>
   );

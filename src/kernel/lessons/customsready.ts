@@ -45,7 +45,7 @@ export const CUSTOMS_READY_LESSON: Lesson = {
     {
       id: 'ask',
       do: 'Ask the supplier for both.',
-      hint: 'Under the open shipment, press “Write to the supplier” and read the message. In real work you copy it into your mail and send it. Here, press “I have sent it”.',
+      hint: 'Under the open shipment, press “Write to the supplier” and read the message. If the Customs desk has proposed it, the message is already there. In real work you copy it into your mail and send it. Here, press “I have sent it”.',
       show,
       check: (c) => did(c, 'CUSTOMS_ASKED', (e) => (e.asked as { forShipment?: string } | undefined)?.forShipment === c.facts.shipmentId),
       done: 'Recorded with your name and the time, so nobody asks twice.',

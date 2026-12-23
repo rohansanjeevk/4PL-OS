@@ -26,7 +26,14 @@ test('papers missing or differing are found before an import arrives, and asked 
   await answer('The goods can clear, at the normal duty');
   const message = row.getByTestId('customs-message');
   await expect(message).toHaveCount(0);
-  await row.getByRole('button', { name: /^Write to the supplier/ }).click();
+  // in shadow the desk's choice stays hidden; once it may propose, its message waits for a person
+  const desk = main.getByTestId('customs-desk');
+  await desk.getByRole('button', { name: 'Look now' }).click();
+  await expect(desk).toContainText('Looked.');
+  await expect(message).toHaveCount(0);
+  await desk.getByRole('button', { name: 'Let it propose' }).click();
+  await expect(desk).toContainText('1 message proposed');
+  await expect(message).toContainText('Proposed by the Customs desk');
   await expect(message).toHaveCount(1);
   await expect(message).toContainText('Practice Supplier FZE');
   await expect(message).not.toContainText('₹');
@@ -45,6 +52,7 @@ test('papers missing or differing are found before an import arrives, and asked 
   await message.getByRole('button', { name: 'I have sent it' }).click();
   await expect(message).toContainText('Sent by');
   await expect(row).toContainText('Asked for on');
+  await expect(desk).toContainText('Nothing proposed is waiting');
 
   await row.getByRole('button', { name: 'Open the shipment' }).click();
   const aside = page.locator('aside').filter({ hasText: 'Timeline' });
