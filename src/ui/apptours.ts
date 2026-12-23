@@ -104,6 +104,7 @@ export const APP_TOURS: AppTour[] = [
       { title: 'Earned autonomy', body: 'A kind of move can act alone only after people have approved it unchanged and it has worked out, both above bars an admin sets. One late result takes it back.', route: 'ops', target: 'Earned autonomy' },
       { title: 'Everyday work', body: 'The same agents also work between incidents: exceptions, invoices, documents, stock. Every job starts in [[shadow mode]], and an admin decides how far each may go. What waits for you is at the top, with any fault the [[Checker]] found.', route: 'ops', click: ['Everyday work'], target: 'The team', lesson: 'ct-agents' },
       { title: 'Stop button', body: 'Anyone who works here can stop one job, one agent or all of them. Only an admin starts them again.', route: 'ops', click: ['Everyday work'], target: 'Stop all agents', lesson: 'ct-agents' },
+      { title: 'Teach a routine', body: 'Describe how you handle a kind of exception, or build it from a list. See what a [[taught routine]] would have done on past cases, then start it in shadow mode.', route: 'ops', click: ['Teach a routine'], target: 'How to teach it', lesson: 'ct-teach-routine' },
     ],
   },
   {

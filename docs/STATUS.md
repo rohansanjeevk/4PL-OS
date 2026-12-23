@@ -35,6 +35,27 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- **Glossary (#879):** a term listed in more than one file is shown once, as written in the first of `glossary.ts`, `opsterms.ts`, `newterms.ts`, `processterms.ts`. If you find a second copy, removing it is safe only while another copy stays: check with a search first.
+- #1228 (artifact session): the simulator also writes `DOC_ATTACHED` (`source: 'sim'`) for imports still on their way, from `kernel/practicepapers.ts`, through `simGenerate`, `simScale` and the tick in `kernel.tsx`. `dueEvents` is unchanged. A planted difference (about 8% of imports) raises the ordinary document exception. `kernel/importleg.ts` is the one reading of which leg is the import. In `customsready.ts`, `openGaps` now takes `now`, and a gap can be of kind `none`.
+- #1188 (artifact session): rehearsals, `kernel/agents/rehearse.ts` (guide: `docs/AGENTS.md`, "Try it in the twin first"). `DutyModule` gains the optional
+  `trial`, `ActionInfo` the optional `rehearse`, `Proposal` and `BookingProposal` the optional `rehearsal`; `GateCtx` and `BookingCtx` gain `rehearsed`.
+  An action that writes a type in `MOVES` (`registry.ts`) is never done alone unless the twin showed it better in the last hour. New worker task
+  `rehearse`; `runTwin` takes `allow` (hours late allowed, by shipment). New job in `EXISTING`: `twin.rehearse`. No new event type. **Code session** (#1191): a scheduled run gets no result
+  until it calls `trialsNow` and `rehearseAll` in small batches; until then these proposals wait for a person.
+- #1209 (artifact session): `aloneErrors` and `proposalWaits` in `kernel/bookingagent.ts` now need the loads and shipments too, since booking alone
+  also has to be earned (`bookingStanding`, by `judge` in `autonomy.ts`). `guardAutopilot` in `put` refuses a `TENDER_SENT` or `LOAD_BOOKED` signed
+  `system` outside those limits. `planLoad` with autopilot no longer sends the first tenders itself; the next tick does, if allowed.
+- #1219, part one (artifact session): `projectAudit` takes the archive as an optional last argument and matches invoices
+  against the archived shipments they bill (`LineMatch.archived`; `withArchived` merges the two maps); the `audit`
+  projection task and `judgeIntake` take it too. Only the BI feed and the Finance desk's letters pass it so far:
+  `kernel.tsx` and `AgentFacts` follow in part two. Without the argument nothing changes.
+- #1218 (artifact session): `OutreachKind` gains `step` and `eway`, off for going alone like the others; `chaseOf(kind, ship, now)` in `outreach.ts`
+  gives one kind, and `chaseCandidates` now offers one message a shipment. A proposal of `lead.exceptions` may cover several exceptions: its target id
+  then starts `brief:` and `params.members` lists them, so do not read `target.id` as an exception id. No new event type. Nothing records a renewed
+  e-way bill's validity yet, so that exception stays open until a person resolves it.
+- #1205 (artifact session): **new event** `FEED_ISSUE_SET {sourceId, issue, action: 'later'|'ended', note?}` (`kernel/feedhealth.ts`, contributor level). `DATA_SOURCE_SET` (#1204) gains optional `confirmed` and `DATA_IMPORTED` optional `error`; in `feedSources` the routes that log no run (EDI, now by sender, carrier tracking, email, documents, links, sensors) are `logged: false`. `CONNECTION_SET` gains optional `confirmed`; `SyncRun` gains optional `columns`, `dates` and `refusedCount`. `KernelApi` gains `practiceFeeds()` (sandbox only). `feedHealth(feedSources(events), now, {answers, shipments})` is pure and can run in the worker. **For the code session (#1206):** write one `DATA_IMPORTED` per pull, failed and empty ones included, and EDI, tracking, sensors and mail stop reading "not known".
+- #1185 (artifact session): **the Carrier desk makes counter-offers** (`kernel/negotiation.ts`, `ui/Negotiations.tsx` on Orders → Carrier desk; duty `carrier.negotiate` in `kernel/agents/negotiate.ts`, sandbox only). **New events** (aggregate shipment id `_negotiation`): `AGENT_NEGOTIATION_OPENED {terms, move}`, `AGENT_NEGOTIATION_REPLIED {negotiationId, round, text, via, read, move}`, `AGENT_NEGOTIATION_STOPPED {negotiationId, reason}`, `AGENT_NEGOTIATION_LIMITS_SET {floorPct, ceilingPct, rounds}` (admin; in `ADMIN_ONLY_AWAITING_DB`). `terms` holds the ceiling, so these events must never be served to a carrier or a client page. **New `KernelApi` members** `startNegotiation`, `answerNegotiation`, `endNegotiation`. **`put` runs `guardNegotiation`** beside `guardBooking`. A settled price is written as a normal `SPOT_BID` or `RFQ_BID`; awarding is unchanged. `bookingagent.ts` exports `bookingCtxOf(events, now)` and `contractPrice`; an agent draft's target may be of kind `bid`.
+- #1186 (artifact session): new event `CUSTOMS_ASKED` (a person says they sent a request for customs papers; family `shipments`, any role that may write). The check is `kernel/customsready.ts` (`customsReadiness`, pure); its duty module is `kernel/agents/customsready.ts` (`customs.readiness`), which reads only the log, so the worker can run it as it is (#1191). `billChecks` in `etrade.ts` takes an optional list of document kinds. New Audit tab `papers`. The document requirements and their sources are in `DOC_RULES` and `SOURCES`: change the read date with any change to them.
 - **#448 (code session):** new event types `PYJOB_FORECAST` and `PYJOB_RUN` (`kernel/pyjobs.ts`, sandbox only, family automation) and a new Edge Function `pyjobs`. It needs `PYJOBS_SECRET` in Supabase and in GitHub Actions. `pnpm deploy:worker` now deploys it too.
 
 - #1204 (artifact session): Intake → Connect your data (`ui/ConnectData.tsx`, `ui/ConnectFile.tsx`). `kernel/sheetclean.ts`
@@ -779,6 +800,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1798015799-14a2` | `798dae2a` | 2026-12-23 | Carrier desk counter-offers (#1185), Customs desk with practice papers (#1186, #1228), fewer briefs from the Tower lead (#1218), one gate for acting alone (#1209), rehearsal in the twin (#1188), feed health (#1205); everything merged since `1797993366-e0dd`. 235 files. |
 | `1797993366-e0dd` | `51491f85` | 2026-12-23 | Agents at everyday work: the contract and gate, control room and shadow mode (#1181), Carrier desk booking (#1173), Tower lead on exceptions (#1182), Finance desk (#1183), Intake desk (#1184), Planning desk (#1187); Connect your data (#1204); Sim & data columns (#1170); everything merged since `1797971729-1a25`. 227 files. |
 | `1797971729-1a25` | `fc791e1e` | 2026-12-23 | Measured and estimated emissions apart everywhere, and a matrix cell selects its lanes (#1150); typed text stays with the record it was started on (#1164); a lighter first screen, 1,513 KB (#1165); everything merged since `1797969192-9878`. 213 files. |
 | `1797969192-9878` | `d6788b54` | 2026-12-23 | App frame with welcome screen, search with a preview and motion (#1073), charts that show the spread (#1077), EU carbon surcharge audit (#1034), practice delivery day and supplier loss (#1153), maps that follow the theme (#1161), light warehouse for 3PL operators (#516), early payment for carriers with a simulated lender (#515), animated loading (#469); everything merged since `1797966293-6e76`. 211 files. |
@@ -875,6 +897,9 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next. New lines arrive from
 `docs/status.d/` (`section: session-log`).
 
+- **2026-12-23 · artifact session** – #1188 rehearsals: Carrier desk bookings are tried in the twin first. Left: no other duty proposes a move yet, so none attaches a trial; stock and price are not in the twin. Not published.
+- Muse: Academy wrap-up sentences for the sandbox early payment (#515) and warehouse for customers (#516) slices (#1208); text only, no new lesson or tour step.
+- **2026-12-23 · artifact session** – #1185 counter-offers by the Carrier desk on spot bids and lane tender bids: limits, gate, screen, lesson `rd-counter-offers`. Left: replies are read by rule only (no Claude), one negotiation for each bid, no schedule, and a person takes in each reply. Not published.
 - **2026-12-23 · artifact session (a builder)** – #1183 Finance desk: judgement, duty, screen, lesson, tests. Left: replies
   come in by paste, not from Gmail; Claude does not reword or read anything here; an admin cannot yet set the match
   tolerance; recovery cases that did not start from an invoice dispute are still chased from Recoveries;

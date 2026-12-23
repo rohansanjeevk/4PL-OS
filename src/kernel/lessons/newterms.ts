@@ -47,4 +47,5 @@ export const NEW_TERMS: Term[] = [
   { term: 'Surrender', aka: ['surrendered'], plain: 'Handing the bill of lading back to the carrier or its agent, so that the goods can be released at the port.' },
   { term: 'VAT', aka: ['value added tax'], plain: 'The tax on sales in the EU and UK, like GST in India.' },
   { term: 'Zero-rated', aka: ['zero rating', 'zero-rating'], plain: 'Taxed at 0%: international transport of goods carries no VAT, but the seller may still reclaim the VAT on its own costs.' },
+  { term: 'Taught routine', aka: ['taught routines'], plain: 'Steps a colleague taught an agent, made only from a fixed list of checks and actions. It is tested on past cases and starts in shadow mode.' },
 ];

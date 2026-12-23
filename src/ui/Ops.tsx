@@ -36,16 +36,18 @@ const LEVELS: { v: Limits['level']; label: string; what: string }[] = [
   { v: 2, label: 'Act alone', what: 'Agents order small moves of kinds that have earned it and clearly pay for themselves, up to the limits an admin sets. The rest waits for a person.' },
 ];
 
+const TeachRoutine = lazy(() => import('./TeachRoutine').then((m) => ({ default: m.TeachRoutine })));
 const AgentDesk = lazy(() => import('./AgentDesk').then((m) => ({ default: m.AgentDesk })));
 
 /** The room for incidents, and the control room for the agents' everyday work (#1181). */
 export function Ops() {
   const k = useKernel();
-  const [tab, setTab] = useState<'room' | 'agents'>('room');
+  const [tab, setTab] = useState<'room' | 'agents' | 'teach'>('room');
   const n = waitingFor(k.agentBook).length;
   const tabs = [
     ['room', 'Incidents'],
     ['agents', `Everyday work${n ? ` (${n})` : ''}`],
+    ['teach', 'Teach a routine'],
   ] as const;
   const split = usePathTabs('ops', tabs.map(([t]) => t), tab, setTab);
   useEffect(() => onPlanRequest(() => setTab('room')), []);
@@ -56,6 +58,13 @@ export function Ops() {
       <div className="min-h-0 flex-1" hidden={tab !== 'room'}>
         <Room />
       </div>
+      {tab === 'teach' && (
+        <div className="min-h-0 flex-1">
+          <Suspense fallback={<Skeleton shape="list" />}>
+            <TeachRoutine onDesk={() => setTab('agents')} />
+          </Suspense>
+        </div>
+      )}
       {tab === 'agents' && (
         <div className="min-h-0 flex-1">
           <Suspense fallback={<Skeleton shape="list" />}>

@@ -2,6 +2,73 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## A glossary term added twice no longer breaks `main` (#879)
+
+Two pull requests that each added "Shadow mode" passed alone and failed together, and the unit tests on `main` were red
+for most of a morning. The glossary now keeps the first entry for a term, so "Science-based target" no longer shows
+twice in the Academy either. In CI, the runner's own connections are kept off the ports the test database needs.
+
+## Practice imports carry papers (#1228)
+
+Simulated imports now come with made-up papers, so Audit → Customs papers shows a realistic day: about seven in ten imports are ready, some lack a paper, a few disagree on a value and now and then there is none. What a shipment gets is fixed by its seed, every paper says it is made up, and only the sandbox has them. Shipments already in a sandbox get theirs while they are still on the way.
+
+A shipment with nothing on record says "No papers on record yet" and gets one request, not three. A bill of lading is no longer asked for before the ship sails. India's sea filing time now rests on Nhava Sheva notice 29/2024.
+
+## Agents try a plan in the twin before proposing it (#1188)
+
+Published artifact version: `1798015799-14a2`. The ops room's Twin analyst now tries other agents' plans too. Before the Carrier desk proposes a booking, the network twin runs it beside leaving the load without a carrier, and beside the next carrier on the shortlist. The proposal shows the result with its range. If the load would not clearly be in time more often than not, the proposal says so and the desk may not book it alone, whatever the limit. With too little history, or for work the twin cannot simulate such as posting a document, it says that instead of giving a number. It runs in a background worker. Any other agent attaches its plan with one function (`docs/AGENTS.md`). Academy lesson: "Read what the twin showed before a proposal".
+
+## Academy wrap-ups for sandbox early payment and warehouse for customers (#1208)
+
+The payables lesson now mentions the sandbox simulated lender (made-up terms, no money moves, not an offer of credit) and the warehouse twin lesson mentions the sandbox warehouse for practice customers (advance notices, putaway, stock per customer, draft bills, each customer seeing only its own). No new lesson or tour step.
+
+## Booking alone has to be earned, and the autopilot has a limit (#1209)
+
+The Carrier desk used to book alone as soon as an admin set a limit. Now it also needs a record: people approving its first choice unchanged, and its bookings arriving on time, by the ops room's own rule. The autopilot, which had no money limit, is held to the same limits and record. At a zero limit every tender and booking waits for a person, and the load says why. One day's limit covers both.
+
+## The freight audit can read archived shipments (#1219, part one)
+
+An invoice that arrives after its shipment was compacted into the archive can now be matched against the archived record:
+its contract, times and container returns. Where that record is not enough to check a line, Finance hands it to a person
+instead of asking the carrier. A container used again is matched to the shipment that carrier moved. The BI feed uses this
+now; the screens and the desks follow in part two, which passes them the archive.
+
+## The Tower lead hands over fewer, better briefs (#1218)
+
+- **Two more messages to carriers**, through carrier outreach and its approval: a step the carrier skipped, and an e-way bill that runs out before
+  the truck is due. A shipment gets one message at a time, whichever desk is asking. A bill that has lapsed, or has under 6 hours left, still goes
+  to a person, and so does any message unanswered, or never sent, after a day.
+- **One brief for what belongs together.** Everything wrong with one shipment is one brief. Late deliveries are read together only when lateness is
+  all that is wrong and they share an incident, or lost time at the same step and place with the same carrier within 7 days. The brief says what
+  they share, not that it is the cause, and lists every shipment.
+- **Nothing left to do** is said, and put last, when the client has been told of the delay and no faster option is left.
+
+On simulated books, with nothing hidden or cleared: 218 briefs became 78 (288 exceptions), and 202 became 75 on a second book not used while
+building (285 exceptions). Messages to approve rose from 65 to 140 and from 78 to 135, so what a person is shown fell from 283 to 218 and from 280
+to 210. Every critical exception and every lapsed e-way bill is still with a person.
+
+## Feed health: say when a data feed goes quiet or changes its format (#1205)
+
+Intake has a Feed health tab: every source of data with when it last came, what is usual for it (from its own runs, with how many are behind it), and records taken and refused. A feed is judged only against its own history. It is raised when nothing has come for well over its usual gap, counted on the days it sends on; when a matched column is no longer sent, or dates or the unit read differently; when it refuses far more than usual; or when two tries in a row fail. A changed format shows before and after and suggests the new match, which a person confirms; a column renamed to another unit is never suggested. Fewer than 6 runs raises nothing except two failed tries. EDI, carrier tracking, sensors and mail log no run yet, so they read "not known" with their last data.
+
+One problem is one item in My work until it is fixed, set aside or the feed is marked as stopped for good. Screens resting on a feed with a problem say so at the top. The sandbox has three practice feeds, and the Academy a lesson.
+
+## The Carrier desk asks carriers for a better price, inside limits (#1185)
+
+Orders → Carrier desk → Counter-offers. On a bid for a spot load, or in a lane tender, the Carrier desk sets a target
+from contract rates, past rates or the market, with its range, and makes counter-offers between a floor and a ceiling an
+admin sets, for a set number of rounds. All three start at zero, so nothing is negotiated until then. The counter-offer
+limits already on spot offers and tenders hold as well. The carrier is told it is talking to an automated assistant and is
+never told the ceiling, whatever it asks; its message is read for a price or a yes and nothing else. A price outside the
+range, or a reply that cannot be read, goes to a person. A better price becomes the carrier's bid, and awarding it stays
+with an admin. Sandbox only: carriers are simulated and no message leaves the app.
+
+## Customs papers before arrival (#1186)
+
+The Customs desk now looks at every import due within 21 days. Audit → Customs papers lists what is missing (bill of lading or air waybill, invoice, packing list, fields the declaration needs), what differs between the papers and the booking, and a certificate of origin where it would lower the duty. Each line says who holds the paper and whether the requirement comes from an official page, with the date it was read, or is a practice rule. The time left runs to India's filing time for the bill of entry, or to the arrival elsewhere. Demurrage from late papers is shown as a range on a stated assumption.
+
+A message to each holder is written by rule; a person sends it and records that (`CUSTOMS_ASKED`). Nothing is filed and no HS code is chosen. As an agent it starts in shadow mode and can never act alone. A lesson with a practice container from Jebel Ali is in the Ocean and air track.
+
 ## Connect your data: from one spreadsheet to your freight on the map (#1204)
 
 Intake has a first tab, "Connect your data". Drop a spreadsheet of shipments, orders or rates as it is: the OS finds the
