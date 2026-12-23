@@ -17,28 +17,36 @@ Everything is an event, projected in `src/kernel/wms.ts` (rule 1).
 | `WMS_ASN_SET` | an advance notice: items, pallets and units the customer says are coming | contributor (later: the customer, by link) |
 | `WMS_RECEIVED` | what was counted in at the dock against a notice | contributor |
 | `WMS_PUTAWAY` | one pallet from the dock to an empty location | contributor |
+| `WMS_PICK_LIST_SET` | a pick list from an order's lines, by item, in whole pallets and units | contributor |
+| `WMS_PICKED` | one pallet taken from its location for a pick list, oldest putaway first | contributor |
+| `WMS_DISPATCHED` | a fully picked list leaves against a shipment reference | contributor |
 
 Rules kept in code, whoever writes the event: a notice cannot change once received; a receipt cannot be in the
 future; a location holds one pallet of one customer; no more pallets are put away than were received; a putaway
-comes after its receipt. Refused events are listed with the reason, never applied.
+comes after its receipt; a pick takes the oldest pallet of that item for that customer (first in, first out by
+putaway time), never another customer's, and no more than the pick list asks for; a dispatch needs every pallet
+picked and the shipment it leaves against. Refused events are listed with the reason, never applied.
 
 ## Billing
 
-Storage is charged per pallet-day: each day, the pallets a customer has in locations at the end of the day (UTC).
-Handling is charged per pallet received. A bill for a period is a draft; it is never sent (rule 4) and goes to client
+Storage is charged per pallet-day: each day, the pallets a customer has stored or picked and waiting at the end
+of the day (UTC); storage stops on dispatch, not on picking. Handling is charged per pallet received and per
+pallet dispatched, both at the customer's handling rate until a separate outbound rate is set. A bill for a period is a draft; it is never sent (rule 4) and goes to client
 billing (`billing.ts`) only in a later slice, where an approved bill becomes a client invoice with GST.
 
 ## What each party sees
 
-`customerView()` gives a customer its own stock, its notices with any shortages, and its own draft bill: never
+`customerView()` gives a customer its own stock, its notices with any shortages, its pick lists and dispatches,
+and its own draft bill: never
 another customer's, and never a cost (rule 11). The operator sees all customers.
 
 ## Slices
 
-1. **This slice (sandbox):** sites, customers, notices, receiving, putaway, stock per customer per location, storage
-   and handling bills, the customer's view. Network → Warehouse for customers, with practice customers.
-2. **Outbound:** pick lists from orders (`orders.ts` lines), picks from locations (first in, first out by putaway
-   time), dispatch against a shipment; storage stops on dispatch. Handling per pallet out.
+1. **Inbound (sandbox, merged #1109):** sites, customers, notices, receiving, putaway, stock per customer per
+   location, storage and handling bills, the customer's view. Network → Warehouse for customers, practice customers.
+2. **Outbound (sandbox):** pick lists from orders (`orders.ts` lines, whole pallets rounded up from units), picks
+   from locations (first in, first out by putaway time, enforced in the projection), dispatch against a shipment
+   once fully picked; storage stops on dispatch. Handling per pallet out at the handling rate.
 3. **Docks and yard:** book receiving and dispatch slots from `docks.ts` appointments; carriers book by link, as the
    driver and supplier links do; the yard twin shows the warehouse's own trucks.
 4. **Customer portal:** a warehouse customer signs in (like client users) and sees `customerView()`, sends notices

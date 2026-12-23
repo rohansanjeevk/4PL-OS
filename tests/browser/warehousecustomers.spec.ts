@@ -24,8 +24,16 @@ test('warehouse for customers: receive, put away, bill, and each customer sees o
   await expect(view).toContainText(/pallets stored/);
   expect(before).toBeGreaterThan(0);
   await expect(page.getByTestId('wms-bill-total').first()).toContainText('₹');
+  // outbound: the practice warehouse opens with one dispatch done and one pick list open; pick it oldest-first
+  // and dispatch it against its practice shipment
+  await expect(view).toContainText('PRACTICE-SHP-LUMEN-1');
+  const openPick = page.getByTestId('wms-pick').filter({ hasText: 'PRACTICE-ORDER-KIRAN-1' });
+  await openPick.getByRole('button', { name: /^Pick RICE-25KG from A\d{2}-\d{2}-\d \(oldest first\)$/ }).click();
+  await openPick.getByRole('button', { name: /^Pick RICE-25KG from A\d{2}-\d{2}-\d \(oldest first\)$/ }).click();
+  await openPick.getByRole('button', { name: 'Dispatch against practice shipment' }).click();
+  await expect(openPick).toContainText('dispatched against PRACTICE-SHP-KIRAN-1', { timeout: 30_000 });
   // a customer's own view
-  await view.getByRole('button', { name: 'Kiran Foods (practice)' }).click();
+  await view.getByRole('button', { name: 'Kiran Foods (practice)', exact: true }).click();
   const cv = page.getByTestId('wms-customer-view');
   await expect(cv).toContainText('RICE-25KG');
   await expect(cv).not.toContainText('Lumen');

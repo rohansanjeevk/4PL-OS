@@ -1,6 +1,6 @@
-// Light warehouse for 3PL operators (#516), first slice: receiving against advance notices, putaway to locations, stock
-// per customer per location, and storage billing per customer. The design and the slices still to come are in
-// docs/WAREHOUSE.md. Built standalone-first; this slice is shown in the sandbox with practice customers.
+// Light warehouse for 3PL operators (#516): receiving against advance notices, putaway to locations, stock
+// per customer per location, outbound picks and dispatch, and storage billing per customer. The design and the
+// slices still to come are in docs/WAREHOUSE.md. Built standalone-first; shown in the sandbox with practice customers.
 //
 //   site        locations as aisle, bay and level (A01-03-2), one pallet each (WMS_SITE_SET)
 //   customer    a brand the warehouse stores for, its site and its rates: storage per pallet a day and handling per
@@ -11,13 +11,23 @@
 //   putaway     one pallet from the dock to an empty location (WMS_PUTAWAY). A location holds one pallet and one
 //               customer; a pallet can only be put away once it was received
 //   stock       pallets and units per customer, item and location
-//   storage     each day, the pallets a customer has in locations at the end of the day (UTC) is that day's pallet-days.
-//   billing     A bill for a period is pallet-days × the storage rate plus pallets received × the handling rate. A
-//               draft only: nothing is sent to a customer (rule 4), and every line says so in the sandbox (rule 8)
+//   pick list   what an order asks the warehouse to send out, by item, in pallets and units (WMS_PICK_LIST_SET,
+//               made from an order's lines by pickListFromOrder). A shortfall against stock is shown, never hidden
+//   picked      one pallet taken from its location for a pick list (WMS_PICKED), oldest putaway first: a pick that
+//               is not first in, first out for that customer and item is refused with the location to pick instead
+//   dispatched  a fully picked list leaves against a shipment reference (WMS_DISPATCHED). Storage is charged until
+//               dispatch, not until picking: a picked pallet waiting to leave still counts pallet-days
+//   storage     each day, the pallets a customer has stored or picked-and-waiting at the end of the day (UTC) is
+//               that day's pallet-days
+//   billing     A bill for a period is pallet-days × the storage rate plus pallets received and pallets dispatched,
+//               each × the handling rate. A draft only: nothing is sent to a customer (rule 4), and every line says
+//               so in the sandbox (rule 8)
 //
 // A customer's view (customerView) holds only its own stock, notices and bill: never another customer's, and never a
 // cost or margin (rule 11; this module records what customers are charged, not what anything costs).
 import type { FamilyId } from './eventfamily';
+import type { Order } from './orders';
+import type { ProcessCard } from './processhub';
 import type { KernelEvent } from './types';
 
 const D = 864e5;
@@ -28,12 +38,17 @@ export interface WmsLine {
   pallets: number;
   units: number;
 }
+/** One line of a pick list: whole pallets of an item, and the units the order asked for. */
+export type WmsPickLine = WmsLine;
 export type WmsEvent =
   | { type: 'WMS_SITE_SET'; site: string; aisles: number; bays: number; levels: number; simulated?: boolean }
   | { type: 'WMS_CUSTOMER_SET'; customerId: string; name: string; site: string; storagePalletDayInr: number; inboundPalletInr: number; simulated?: boolean }
   | { type: 'WMS_ASN_SET'; asnId: string; customerId: string; ref: string; expectedAt: number; lines: WmsLine[]; simulated?: boolean }
   | { type: 'WMS_RECEIVED'; asnId: string; at: number; lines: WmsLine[]; note?: string }
-  | { type: 'WMS_PUTAWAY'; asnId: string; sku: string; location: string; at: number };
+  | { type: 'WMS_PUTAWAY'; asnId: string; sku: string; location: string; at: number }
+  | { type: 'WMS_PICK_LIST_SET'; pickId: string; customerId: string; orderRef: string; lines: WmsPickLine[]; simulated?: boolean }
+  | { type: 'WMS_PICKED'; pickId: string; sku: string; location: string; at: number }
+  | { type: 'WMS_DISPATCHED'; pickId: string; shipmentRef: string; at: number };
 
 /** Security-pack family of each WmsEvent (#487). */
 export const WMS_EVENT_FAMILY: Record<WmsEvent['type'], FamilyId> = {
@@ -42,6 +57,9 @@ export const WMS_EVENT_FAMILY: Record<WmsEvent['type'], FamilyId> = {
   WMS_ASN_SET: 'warehouse',
   WMS_RECEIVED: 'warehouse',
   WMS_PUTAWAY: 'warehouse',
+  WMS_PICK_LIST_SET: 'warehouse',
+  WMS_PICKED: 'warehouse',
+  WMS_DISPATCHED: 'warehouse',
 };
 
 export interface WmsCustomer {
@@ -72,12 +90,25 @@ export interface WmsPallet {
   asnId: string;
   at: number;
 }
+export interface WmsPick {
+  pickId: string;
+  customerId: string;
+  orderRef: string;
+  lines: WmsPickLine[];
+  /** pallets taken from locations for this list, in pick order; they leave the stock but still count storage
+   *  until the list is dispatched */
+  picked: (WmsPallet & { pickedAt: number })[];
+  status: 'open' | 'picking' | 'picked' | 'dispatched';
+  dispatched?: { at: number; shipmentRef: string; by: string };
+  simulated: boolean;
+}
 export interface WmsState {
   sites: Map<string, { aisles: number; bays: number; levels: number; locations: string[] }>;
   customers: Map<string, WmsCustomer>;
   asns: Map<string, WmsAsn>;
   /** location → the pallet in it */
   pallets: Map<string, WmsPallet>;
+  picks: Map<string, WmsPick>;
   /** events refused by the rules above, with the reason, so a screen can say why something did not happen */
   refused: { type: string; reason: string }[];
 }
@@ -90,16 +121,25 @@ export function siteLocations(aisles: number, bays: number, levels: number): str
 }
 const goodLines = (ls: unknown): ls is WmsLine[] =>
   Array.isArray(ls) && ls.length > 0 && ls.length <= 200 && ls.every((x) => x && typeof x.sku === 'string' && x.sku.length > 0 && x.sku.length <= 60 && Number.isInteger(x.pallets) && x.pallets >= 0 && x.pallets <= 1000 && Number.isFinite(x.units) && x.units >= 0);
+const goodPickLines = (ls: unknown): ls is WmsPickLine[] => goodLines(ls) && ls.some((x) => x.pallets > 0);
 const sum = (ls: WmsLine[], sku: string, k: 'pallets' | 'units') => ls.filter((x) => x.sku === sku).reduce((a, x) => a + x[k], 0);
 
 /** The warehouse as the log tells it, as of `asOf` (default: everything). */
 export function projectWms(events: readonly KernelEvent[], asOf = Infinity): WmsState {
-  const st: WmsState = { sites: new Map(), customers: new Map(), asns: new Map(), pallets: new Map(), refused: [] };
+  const st: WmsState = { sites: new Map(), customers: new Map(), asns: new Map(), pallets: new Map(), picks: new Map(), refused: [] };
   const no = (type: string, reason: string) => st.refused.push({ type, reason });
   // events written in the same millisecond can come back in any order (a batch, the practice loader): within one
-  // millisecond, apply them in the order the rules need: site, customer, notice, receipt, putaway
-  const rank: Record<string, number> = { WMS_SITE_SET: 0, WMS_CUSTOMER_SET: 1, WMS_ASN_SET: 2, WMS_RECEIVED: 3, WMS_PUTAWAY: 4 };
-  const ordered = events.filter((e) => e.type.startsWith('WMS_')).map((e, i) => ({ e, i })).sort((a, b) => a.e.recordedAt - b.e.recordedAt || rank[a.e.type] - rank[b.e.type] || a.i - b.i).map((x) => x.e);
+  // millisecond, apply them in the order the rules need: site, customer, notice, receipt, putaway, pick list, pick, dispatch
+  const rank: Record<string, number> = { WMS_SITE_SET: 0, WMS_CUSTOMER_SET: 1, WMS_ASN_SET: 2, WMS_RECEIVED: 3, WMS_PUTAWAY: 4, WMS_PICK_LIST_SET: 5, WMS_PICKED: 6, WMS_DISPATCHED: 7 };
+  // picks written in one millisecond apply oldest-putaway first, so a batch cannot break first in, first out
+  const putaways = events.filter((e) => e.type === 'WMS_PUTAWAY') as (KernelEvent & { location: string; at: number })[];
+  const putawayAt = (e: KernelEvent) => {
+    if (e.type !== 'WMS_PICKED') return 0;
+    const pick = e as KernelEvent & { location: string; at: number };
+    const ats = putaways.filter((x) => x.location === pick.location && x.at <= pick.at).map((x) => x.at);
+    return ats.length ? Math.max(...ats) : 0;
+  };
+  const ordered = events.filter((e) => e.type.startsWith('WMS_')).map((e, i) => ({ e, i })).sort((a, b) => a.e.recordedAt - b.e.recordedAt || rank[a.e.type] - rank[b.e.type] || putawayAt(a.e) - putawayAt(b.e) || a.i - b.i).map((x) => x.e);
   for (const raw of ordered) {
     const e = raw as KernelEvent & WmsEvent;
     if (e.type === 'WMS_SITE_SET') {
@@ -138,9 +178,98 @@ export function projectWms(events: readonly KernelEvent[], asOf = Infinity): Wms
       a.putAway[e.sku] = done + 1;
       st.pallets.set(e.location, { location: e.location, customerId: a.customerId, sku: e.sku, units, asnId: a.asnId, at: e.at });
       if (a.received.lines.every((l) => (a.putAway[l.sku] ?? 0) >= sum(a.received!.lines, l.sku, 'pallets'))) a.status = 'stored';
+    } else if (e.type === 'WMS_PICK_LIST_SET') {
+      if (!st.customers.has(e.customerId)) { no(e.type, 'no such customer'); continue; }
+      if (!goodPickLines(e.lines)) { no(e.type, 'a pick list needs lines of items with whole pallets, at least one pallet'); continue; }
+      if (st.picks.has(e.pickId)) { no(e.type, 'that pick list already exists'); continue; }
+      st.picks.set(e.pickId, { pickId: e.pickId, customerId: e.customerId, orderRef: String(e.orderRef ?? '').slice(0, 60), lines: e.lines, picked: [], status: 'open', simulated: !!e.simulated });
+    } else if (e.type === 'WMS_PICKED') {
+      if (e.at > asOf) continue;
+      const pk = st.picks.get(e.pickId);
+      if (!pk) { no(e.type, 'no such pick list'); continue; }
+      if (pk.status === 'dispatched') { no(e.type, 'that pick list has already been dispatched'); continue; }
+      const want = sum(pk.lines, e.sku, 'pallets');
+      const got = pk.picked.filter((x) => x.sku === e.sku).length;
+      if (got >= want) { no(e.type, `every pallet of ${e.sku} on that pick list is already picked`); continue; }
+      const pallet = st.pallets.get(e.location);
+      if (!pallet) { no(e.type, `no pallet at ${e.location}`); continue; }
+      if (pallet.customerId !== pk.customerId) { no(e.type, `${e.location} holds another customer's pallet`); continue; }
+      if (pallet.sku !== e.sku) { no(e.type, `${e.location} holds ${pallet.sku}, not ${e.sku}`); continue; }
+      const oldest = fifoPallets(st, pk.customerId, e.sku)[0];
+      if (oldest && oldest.location !== e.location) { no(e.type, `first in, first out: pick ${oldest.location} before ${e.location}`); continue; }
+      if (!Number.isFinite(e.at) || e.at < pallet.at || e.at > raw.recordedAt) { no(e.type, 'a pallet is picked after it is put away, not in the future'); continue; }
+      st.pallets.delete(e.location);
+      pk.picked.push({ ...pallet, pickedAt: e.at });
+      pk.status = pk.lines.every((l) => pk.picked.filter((x) => x.sku === l.sku).length >= sum(pk.lines, l.sku, 'pallets')) ? 'picked' : 'picking';
+    } else if (e.type === 'WMS_DISPATCHED') {
+      if (e.at > asOf) continue;
+      const pk = st.picks.get(e.pickId);
+      if (!pk) { no(e.type, 'no such pick list'); continue; }
+      if (pk.status === 'dispatched') { no(e.type, 'that pick list has already been dispatched'); continue; }
+      if (pk.status !== 'picked') { no(e.type, 'a pick list is dispatched once every pallet on it is picked'); continue; }
+      if (!e.shipmentRef?.trim()) { no(e.type, 'a dispatch needs the shipment it leaves against'); continue; }
+      const lastPick = Math.max(...pk.picked.map((x) => x.pickedAt), 0);
+      if (!Number.isFinite(e.at) || e.at < lastPick || e.at > raw.recordedAt) { no(e.type, 'a dispatch comes after its picks, not in the future'); continue; }
+      pk.status = 'dispatched';
+      pk.dispatched = { at: e.at, shipmentRef: e.shipmentRef.trim().slice(0, 60), by: raw.actor };
     }
   }
   return st;
+}
+
+/** A customer's stored pallets of one item, oldest putaway first (location breaks a tie, so the order is fixed). */
+export function fifoPallets(st: WmsState, customerId: string, sku: string): WmsPallet[] {
+  return [...st.pallets.values()].filter((x) => x.customerId === customerId && x.sku === sku).sort((a, b) => a.at - b.at || a.location.localeCompare(b.location));
+}
+/** A pick list made from an order's lines (`orders.ts`): whole pallets, rounded up from the units asked for at the
+ *  units a stored pallet of that item holds. An item with nothing stored asks for no pallets and shows as short.
+ *  The id is the order's, so making the same list twice is the same fact (rule 1). Payload for `record()`. */
+export function pickListFromOrder(order: Pick<Order, 'id' | 'ref' | 'lines'>, customerId: string, st: WmsState, simulated = false): WmsEvent {
+  const units = new Map<string, number>();
+  for (const l of order.lines) {
+    if (!l.sku?.trim() || !(l.qty > 0)) throw new Error('An order line needs an item and a quantity above zero to pick from.');
+    units.set(l.sku, (units.get(l.sku) ?? 0) + l.qty);
+  }
+  if (!units.size) throw new Error('That order has no lines to pick.');
+  const lines = [...units.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([sku, qty]) => {
+    const per = fifoPallets(st, customerId, sku)[0]?.units ?? 0;
+    return { sku, pallets: per > 0 ? Math.ceil(qty / per) : 0, units: qty };
+  });
+  return { type: 'WMS_PICK_LIST_SET', pickId: `pick-${order.id}`, customerId, orderRef: order.ref, lines, ...(simulated ? { simulated: true } : {}) };
+}
+/** The next pallet to pick for a list: the oldest stored pallet of the first item still short, or null. */
+export function nextPick(st: WmsState, pickId: string): WmsPallet | null {
+  const pk = st.picks.get(pickId);
+  if (!pk || pk.status === 'dispatched' || pk.status === 'picked') return null;
+  for (const sku of [...new Set(pk.lines.map((l) => l.sku))]) {
+    if (pk.picked.filter((x) => x.sku === sku).length >= sum(pk.lines, sku, 'pallets')) continue;
+    const next = fifoPallets(st, pk.customerId, sku)[0];
+    if (next) return next;
+  }
+  return null;
+}
+/** Where a pick list cannot be filled from stock: pallets asked for, picked and stored, by item. */
+export function pickShortfall(st: WmsState, pk: WmsPick): { sku: string; asked: number; picked: number; stored: number }[] {
+  return [...new Set(pk.lines.map((l) => l.sku))]
+    .map((sku) => ({ sku, asked: sum(pk.lines, sku, 'pallets'), picked: pk.picked.filter((x) => x.sku === sku).length, stored: fifoPallets(st, pk.customerId, sku).length }))
+    .filter((x) => x.picked + x.stored < x.asked || (x.asked === 0 && sum(pk.lines, x.sku, 'units') > 0));
+}
+/** A practice order for a customer, from what it has stored: two pallets' worth of its most-stored item (one if
+ *  that is all there is). Sandbox only, like the rest of the practice warehouse (rule 6). */
+export function practicePickOrder(st: WmsState, customerId: string): Pick<Order, 'id' | 'ref' | 'lines'> {
+  const c = st.customers.get(customerId);
+  if (!c?.simulated) throw new Error('Practice orders are for practice customers in the sandbox only.');
+  const bySku = new Map<string, WmsPallet[]>();
+  for (const x of stockOf(st, customerId)) bySku.set(x.sku, [...(bySku.get(x.sku) ?? []), x]);
+  const [sku, pallets] = [...bySku.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))[0] ?? [];
+  if (!sku || !pallets?.length) throw new Error('That customer has nothing stored to pick.');
+  const n = [...st.picks.values()].filter((x) => x.customerId === customerId).length + 1;
+  const per = fifoPallets(st, customerId, sku)[0].units;
+  return {
+    id: `practice-${customerId}-${n}`,
+    ref: `PRACTICE-ORDER-${customerId.replace(/^wc-/, '').toUpperCase()}-${n}`,
+    lines: [{ sku, description: `${sku} (practice)`, qty: per * Math.min(2, pallets.length), weightKg: 0, volumeCbm: 0 }],
+  };
 }
 
 /** What was received against a notice that differs from it, by item. */
@@ -169,7 +298,13 @@ export function suggestLocation(st: WmsState, customerId: string): string | null
   const own = [...st.pallets.values()].filter((p) => p.customerId === customerId).map((p) => p.location.slice(0, 3));
   const aisle = own.length ? own.sort((x, y) => own.filter((v) => v === y).length - own.filter((v) => v === x).length)[0] : null;
   const empty = site.locations.filter((l) => !st.pallets.has(l));
-  return (aisle && empty.find((l) => l.startsWith(aisle))) || empty[0] || null;
+  // A location a pick has freed is empty, but events written in one batch apply putaways before picks, so
+  // suggesting it would be refused as still occupied when the batch is read back. Prefer a location no pick
+  // has freed; reuse a freed one only when nothing else is empty.
+  const freed = new Set([...st.picks.values()].flatMap((pk) => pk.picked.map((x) => x.location)));
+  const fresh = empty.filter((l) => !freed.has(l));
+  const pool = fresh.length ? fresh : empty;
+  return (aisle && pool.find((l) => l.startsWith(aisle))) || pool[0] || null;
 }
 /** A customer's stock: pallets and units per item and location. */
 export function stockOf(st: WmsState, customerId: string) {
@@ -178,7 +313,7 @@ export function stockOf(st: WmsState, customerId: string) {
 
 const dayStart = (t: number) => Math.floor(t / D) * D;
 export interface WmsBillLine {
-  what: 'storage' | 'inbound';
+  what: 'storage' | 'inbound' | 'outbound';
   label: string;
   qty: number;
   unit: string;
@@ -200,26 +335,32 @@ export function palletDays(events: readonly KernelEvent[], customerId: string, f
   for (let d = dayStart(from); d < to; d += D) {
     const end = Math.min(d + D, to) - 1;
     if (end < from) continue;
-    total += [...projectWms(events, end).pallets.values()].filter((p) => p.customerId === customerId).length;
+    const day = projectWms(events, end);
+    total += [...day.pallets.values()].filter((p) => p.customerId === customerId).length;
+    // picked and waiting to leave still counts: storage stops on dispatch, not on picking
+    total += [...day.picks.values()].filter((pk) => pk.customerId === customerId && pk.status !== 'dispatched').reduce((n, pk) => n + pk.picked.length, 0);
   }
   return total;
 }
-/** A customer's draft bill for [from, to): storage by pallet-day and handling by pallet received. */
+/** A customer's draft bill for [from, to): storage by pallet-day, handling by pallet received and by pallet
+ *  dispatched, both at the customer's handling rate until a separate outbound rate exists. */
 export function wmsBill(events: readonly KernelEvent[], customerId: string, from: number, to: number): WmsBill {
   const st = projectWms(events);
   const c = st.customers.get(customerId);
   if (!c) throw new Error('No such warehouse customer.');
   const pd = palletDays(events, customerId, from, to);
   const inPallets = [...st.asns.values()].filter((a) => a.customerId === customerId && a.received && a.received.at >= from && a.received.at < to).reduce((n, a) => n + a.received!.lines.reduce((m, l) => m + l.pallets, 0), 0);
+  const outPallets = [...st.picks.values()].filter((pk) => pk.customerId === customerId && pk.dispatched && pk.dispatched.at >= from && pk.dispatched.at < to).reduce((n, pk) => n + pk.picked.length, 0);
   const r2 = (x: number) => Math.round(x * 100) / 100;
   const lines: WmsBillLine[] = [
     { what: 'storage', label: 'Storage', qty: pd, unit: 'pallet-days', rateInr: c.storagePalletDayInr, amountInr: r2(pd * c.storagePalletDayInr) },
     { what: 'inbound', label: 'Receiving and putaway', qty: inPallets, unit: 'pallets', rateInr: c.inboundPalletInr, amountInr: r2(inPallets * c.inboundPalletInr) },
+    { what: 'outbound', label: 'Picking and dispatch', qty: outPallets, unit: 'pallets', rateInr: c.inboundPalletInr, amountInr: r2(outPallets * c.inboundPalletInr) },
   ];
   return { customerId, from, to, lines, totalInr: r2(lines.reduce((a, l) => a + l.amountInr, 0)), draft: true, simulated: c.simulated };
 }
 
-/** Everything a warehouse customer may see: its own stock, notices and draft bill. Nothing of other customers. */
+/** Everything a warehouse customer may see: its own stock, notices, pick lists and draft bill. Nothing of others. */
 export function customerView(events: readonly KernelEvent[], customerId: string, from: number, to: number) {
   const st = projectWms(events);
   const c = st.customers.get(customerId);
@@ -228,6 +369,13 @@ export function customerView(events: readonly KernelEvent[], customerId: string,
     customer: { id: c.id, name: c.name },
     stock: stockOf(st, customerId).map(({ location, sku, units, at }) => ({ location, sku, units, since: at })),
     notices: [...st.asns.values()].filter((a) => a.customerId === customerId).map((a) => ({ ref: a.ref, expectedAt: a.expectedAt, status: a.status, differences: asnDifferences(a) })),
+    pickLists: [...st.picks.values()].filter((pk) => pk.customerId === customerId).map((pk) => ({
+      orderRef: pk.orderRef,
+      status: pk.status,
+      lines: pk.lines,
+      pickedPallets: pk.picked.length,
+      ...(pk.dispatched ? { shipmentRef: pk.dispatched.shipmentRef, dispatchedAt: pk.dispatched.at } : {}),
+    })),
     bill: wmsBill(events, customerId, from, to),
   };
 }
@@ -266,5 +414,32 @@ export function sampleWms(o: { canSimulate: boolean; now: number }): WmsEvent[] 
       });
     });
   }
+  // outbound, so the screen opens with both ends of the story: one order picked oldest-first and dispatched five
+  // days ago (storage stopped then, handling out on the bill), and one pick list still open
+  ev.push(
+    { type: 'WMS_PICK_LIST_SET', pickId: 'pick-practice-wc-lumen-1', customerId: 'wc-lumen', orderRef: 'PRACTICE-ORDER-LUMEN-1', lines: [{ sku: 'LAMP-200', pallets: 2, units: 80 }], simulated: true },
+    { type: 'WMS_PICKED', pickId: 'pick-practice-wc-lumen-1', sku: 'LAMP-200', location: 'A01-01-1', at: day0 - 6 * D + 10 * 3600_000 },
+    { type: 'WMS_PICKED', pickId: 'pick-practice-wc-lumen-1', sku: 'LAMP-200', location: 'A01-01-2', at: day0 - 6 * D + 10 * 3600_000 + 600_000 },
+    { type: 'WMS_DISPATCHED', pickId: 'pick-practice-wc-lumen-1', shipmentRef: 'PRACTICE-SHP-LUMEN-1', at: day0 - 5 * D + 10 * 3600_000 },
+    { type: 'WMS_PICK_LIST_SET', pickId: 'pick-practice-wc-kiran-1', customerId: 'wc-kiran', orderRef: 'PRACTICE-ORDER-KIRAN-1', lines: [{ sku: 'RICE-25KG', pallets: 2, units: 80 }], simulated: true },
+  );
   return ev;
+}
+
+/** Processes hub card (#728) for the warehouse for customers (#516). Health is filled in by the caller from
+ *  `projectWms`: customers, pallets stored, pick lists open. Sandbox practice slice for now, and the card says so. */
+export function wmsCard(health: string, attention: boolean): ProcessCard {
+  return {
+    id: 'warehouse-for-customers',
+    issue: 516,
+    title: 'Warehouse for customers',
+    framework: 'A light warehouse management layer for a 3PL operator storing for several brands: every receipt, putaway, pick and dispatch is an event, picks are first in, first out by putaway time, and each customer sees only its own stock and bill.',
+    what: 'In the sandbox with practice customers: receiving against advance notices with shortages shown, putaway to empty locations, stock per customer per location, pick lists from order lines, oldest-first picks, dispatch against a shipment, and draft bills for storage per pallet-day and handling per pallet in and out. Storage stops on dispatch.',
+    stages: ['Notice', 'Receive', 'Put away', 'Pick oldest first', 'Dispatch', 'Draft bill'],
+    route: 'network',
+    click: ['Warehouse for customers'],
+    academyTrack: 'analytics-planning',
+    health,
+    attention,
+  };
 }
