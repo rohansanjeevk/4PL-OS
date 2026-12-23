@@ -182,6 +182,8 @@ test('control tower: an escalation and the twin', async ({ app, context }) => {
   await main.getByRole('option').filter({ hasText: ref }).first().click();
   await main.locator('div.bg-panel').filter({ hasText: ref }).last().getByRole('button', { name: 'Draft escalation' }).click();
   const dialog = app.page.getByRole('dialog', { name: 'Draft escalation' });
+  await dialog.getByRole('button', { name: 'Draft with Claude' }).click();
+  await expect(dialog.getByText('Claude isn’t available in this view.', { exact: false })).toBeVisible();
   await dialog.getByLabel('Subject').fill(`Breakdown on ${ref}: revised arrival needed`);
   await dialog.getByLabel('Body').fill(`Your truck on ${ref} has broken down. Please send the revised arrival time and the recovery plan by 4 pm today.`);
   await dialog.getByRole('button', { name: 'Copy text' }).click();
