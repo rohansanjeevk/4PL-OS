@@ -19,7 +19,7 @@ const orders = projectOrders(events, shipments, now);
 const audit = projectAudit(events, shipments, orders.loads, undefined, true);
 const ctx: BookingCtx = { events, loads: orders.loads, shipments, cards: scorecards([], orders.tenders), rateCards: audit.cards, evidence: audit.evidence, blocked: new Set(), workspace: 'sandbox', role: 'contributor', me: 'u1', now };
 const proposal = proposeBooking(draftBooking(orders.loads.get(String(situation.facts.loadId)), ctx)!, ctx).proposal;
-const golden = JSON.parse(readFileSync('tests/ai/golden/booking-advice.json', 'utf8')) as { good: unknown; bad: { reply: unknown; failure: string }[] };
+const golden = JSON.parse(readFileSync('tests/fixtures/ai/booking-advice-golden.json', 'utf8')) as { good: unknown; bad: { reply: unknown; failure: string }[] };
 ok('practice proposal has a ranked shortlist for the no-AI fallback', proposal.legs.length === 1 && proposal.legs[0].options.length >= 2 && proposal.legs[0].options[0].rank === 1);
 ok('good golden passes the code grader', gradeBookingAdvice(golden.good, proposal).length === 0);
 for (const bad of golden.bad) ok(`grader rejects ${bad.failure}`, gradeBookingAdvice(bad.reply, proposal).includes(bad.failure));
