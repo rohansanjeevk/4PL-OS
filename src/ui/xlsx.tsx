@@ -8,7 +8,7 @@ import { Btn } from './bits';
 export const loadXlsx = () => import('xlsx');
 
 /** A file's first sheet as rows of text cells (CSV is read without SheetJS). */
-export async function readFileRows(f: File, exact = false): Promise<string[][]> {
+export async function readFileRows(f: File, exact = false, preserveCsvRows = false): Promise<string[][]> {
   if (/\.(xlsx|xlsm|xls|ods)$/i.test(f.name)) {
     const X = await loadXlsx();
     const wb = X.read(await f.arrayBuffer(), { type: 'array', cellDates: exact });
@@ -17,7 +17,7 @@ export async function readFileRows(f: File, exact = false): Promise<string[][]> 
     if (exact) return sheetRows(X, ws);
     return (X.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '', blankrows: true }) as unknown[][]).map((r) => r.map((x) => String(x ?? '').trim()));
   }
-  return parseCsv(await f.text());
+  return parseCsv(await f.text(), preserveCsvRows);
 }
 
 /** Every sheet of a workbook as rows of cell values (#371); a CSV file is one sheet named after the file. */

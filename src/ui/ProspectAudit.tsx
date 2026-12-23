@@ -59,7 +59,7 @@ export function ProspectAudit() {
   const open = async (f: ProspectFile, file: File) => {
     setErr(null);
     try {
-      const rows = await readFileRows(file, true);
+      const rows = await readFileRows(file, true, true);
       set({ ...st, files: { ...st.files, [f]: { name: file.name, rows, map: guessMapping(prospectTable(rows, f).headers, PROSPECT_FIELDS[f].fields) } }, simulated: false, report: null });
     } catch {
       setErr('That file couldn’t be read. Use Excel (.xlsx) or CSV.');
