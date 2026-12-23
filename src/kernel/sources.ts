@@ -18,7 +18,7 @@ import { noFeedServer, type FeedServer } from './datafeeds';
 import { readTallyXml, writeTallyXml } from './tally';
 import { practiceEway, practiceEinvoice } from './gstpractice/payload';
 import { readPracticeRoadTracking, roadTrackingSamples } from './tracking/practice';
-import { practiceEdiSample, readPracticeEdi } from './edi/practice';
+import { practiceEdi990Sample, practiceEdiSample, readPracticeEdi } from './edi/practice';
 import { latestPyJobRun, type PyJobRunView } from './pyjobs';
 
 /** Journeys from the wider network (beyond the shipments tracked in this store), as known at a moment. */
@@ -106,7 +106,7 @@ export const sources: {
   /** Offline sample messages only; no provider is connected or polls without a key. */
   practiceRoadTracking: { enabled: false; samples: typeof roadTrackingSamples; read: typeof readPracticeRoadTracking };
   /** Offline, sandbox-only synthetic EDI status messages (#552). */
-  practiceEdi: { sample: typeof practiceEdiSample; read: typeof readPracticeEdi };
+  practiceEdi: { sample: typeof practiceEdiSample; sample990: typeof practiceEdi990Sample; read: typeof readPracticeEdi };
   /** Sandbox-only Tally XML practice interchange: no transport or credentials. */
   tally: { read: typeof readTallyXml; write: typeof writeTallyXml };
   /** Recorded VDA 5050 robot messages replayed in the sandbox's 3D warehouse (#281): a file, or the sample. No broker is
@@ -148,7 +148,7 @@ export const sources: {
   network: simulatedNetwork,
   practiceGst: { enabled: false, eway: practiceEway, einvoice: practiceEinvoice },
   practiceRoadTracking: { enabled: false, samples: roadTrackingSamples, read: readPracticeRoadTracking },
-  practiceEdi: { sample: practiceEdiSample, read: readPracticeEdi },
+  practiceEdi: { sample: practiceEdiSample, sample990: practiceEdi990Sample, read: readPracticeEdi },
   tally: { read: readTallyXml, write: writeTallyXml },
   practiceRobots: {
     live: false,

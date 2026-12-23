@@ -35,6 +35,27 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #1238 (artifact session): `DOC_ATTACHED` takes an optional `replaces` (the id of a paper of the same kind on that shipment). `projectDocs` then leaves the old paper out of `docs` and lists it in `replaced`; new `KernelApi` member `replacedDocs`. `StagingItem` has an optional `papers` (an answer to a customs request), and `toEvents` turns it into `DOC_ATTACHED`. `intake.post` may now also write `DOC_ATTACHED`. `customsReadiness` takes `asked` and `answers`, and returns `waiting` beside `drafts`; reminders apply in Live too. The sandbox's answers come from `kernel/practicereplies.ts`, staged by the kernel with fixed ids, only where the workspace is the sandbox. An e-way bill's new validity still cannot be recorded (#1220).
+- #413 (Codex): Offline incident-room lead and communications cases check their gateway, reference and client-finance graders, and no-AI twin summary and rule-written notices. Graders do not prove unrestricted prose is factually correct.
+- #413 (Codex): Offline incident-room carrier, customs and finance stand-ins are graded against their board or proposed choices; the rule-only desks and budget still run without AI. The graders do not establish unrestricted prose accuracy.
+- #413 (Codex): Synthetic offline Checker and Ask goldens exercise the actual AI gateways, reference and evidence graders, and independent rule answers. Live-model quality, CI, routing and the owner-managed key remain open.
+- #818 (Codex): Synthetic status-email benchmark failures now retain bounded replay evidence for later offline diagnosis. The earlier AI score drop cannot be attributed from its aggregate-only artifacts; its prompt and mapper were unchanged across the reported range. No live model is called by the regression tests.
+- #413 (Codex): Offline Carrier desk advice tests check shortlist coverage, invented options and unsupported numbers using a stand-in. The ranked carrier remains available without AI. Live-model evaluation and the key remain open.
+- #1227 (artifact session): the Checker's `CheckFacts` takes an optional `archived` map (as `AgentFacts`), and it reads `AUDIT_TOLERANCE_SET`, `DOCK_SETUP_SET`,
+  `DOCK_CANCELLED` and `CONTAINER_RETURNED`. No new event, seam or `KernelApi` member. The held-out faults of #1189 are now known kinds in
+  `kernel/checkerplants.ts`; `tests/logic/checkerheldouttest.ts` holds the third round, at 23%. Next: #1242.
+- **Practice data in browser tests is seeded (#879).** `newBatchSeed(have, n, historyDays)` in `kernel/sim.ts` gives a random seed, or a fixed one when `__PRACTICE_SEED` is set, as `tests/browser/fixtures.ts` does. A new generator of sample data started from a button should take its seed from it. The data still depends on the time of day. To try another set: `PRACTICE_SEED=2 pnpm test:browser`.
+- #1189 (artifact session): the Checker, `kernel/checker.ts` (pure). **New event** `AGENT_CHECKED {duty, by: 'rules' | 'ai', items: [{proposalId, faults}], ai?}`,
+  family `automation`, actor `desk:checker`. `KernelApi` gains `lookAgain(proposalId)`. The gate's `doneEvents`/`aloneNow` with nobody approving, `proposalWaits`,
+  `autopilotWaits` (bookings; its `next` takes an optional `partyId`) and `decisionEvents` with `auto` now refuse or leave out what it faults; `decisionEvents` returns no events when every move is held back.
+  A stop on `checker` stops all three. **Code session** (#1191): the worker gets the same rules through the gate; `server/mcp/actions.ts` counts waiting
+  moves from what the limits allowed, so its message can say one too few when the Checker holds a move back (#1226).
+- #1219 (artifact session): `projectAudit` takes the archive as its last argument and matches invoices against the archived
+  shipments they bill (`LineMatch.archived`; `withArchived` merges the two maps). `AgentFacts.archived` is optional: the
+  worker (#1191) should pass it, or a late invoice reads as "no shipment" there. **New event** `AUDIT_TOLERANCE_SET
+  {tolerances}` (family `audit`, admin only, in `ADMIN_ONLY_AWAITING_DB`; the database rule is #1224). A decided invoice
+  keeps the tolerances it was decided on.
+- #1190 (artifact session): new events `ROUTINE_TAUGHT` and `ROUTINE_RETIRED` (`agents/taughtlist.ts`, family `automation`), new `KernelApi` members `teachRoutine` and `retireRoutine`. `DutyId` now includes `<desk>.taught-<hash>`: `DUTIES[id]` and `isDuty` answer for them, but `DUTY_IDS` lists only the duties in code. A runner must add `taughtToRun(events, book)`; the scheduled worker (#1191) needs the same line, and `guardTaught` beside `guardAgents` if it ever writes one. No migration.
 - **Glossary (#879):** a term listed in more than one file is shown once, as written in the first of `glossary.ts`, `opsterms.ts`, `newterms.ts`, `processterms.ts`. If you find a second copy, removing it is safe only while another copy stays: check with a search first.
 - #1228 (artifact session): the simulator also writes `DOC_ATTACHED` (`source: 'sim'`) for imports still on their way, from `kernel/practicepapers.ts`, through `simGenerate`, `simScale` and the tick in `kernel.tsx`. `dueEvents` is unchanged. A planted difference (about 8% of imports) raises the ordinary document exception. `kernel/importleg.ts` is the one reading of which leg is the import. In `customsready.ts`, `openGaps` now takes `now`, and a gap can be of kind `none`.
 - #1188 (artifact session): rehearsals, `kernel/agents/rehearse.ts` (guide: `docs/AGENTS.md`, "Try it in the twin first"). `DutyModule` gains the optional
@@ -800,6 +821,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1798020352-d65b` | `4c316385` | 2026-12-23 | Checker and the money faults it now catches (#1189, #1227), teach an agent a routine (#1190), late invoices for archived shipments and admin tolerances (#1219), simulated answers to paper requests (#1238); everything merged since `1798015799-14a2`. 239 files. |
 | `1798015799-14a2` | `798dae2a` | 2026-12-23 | Carrier desk counter-offers (#1185), Customs desk with practice papers (#1186, #1228), fewer briefs from the Tower lead (#1218), one gate for acting alone (#1209), rehearsal in the twin (#1188), feed health (#1205); everything merged since `1797993366-e0dd`. 235 files. |
 | `1797993366-e0dd` | `51491f85` | 2026-12-23 | Agents at everyday work: the contract and gate, control room and shadow mode (#1181), Carrier desk booking (#1173), Tower lead on exceptions (#1182), Finance desk (#1183), Intake desk (#1184), Planning desk (#1187); Connect your data (#1204); Sim & data columns (#1170); everything merged since `1797971729-1a25`. 227 files. |
 | `1797971729-1a25` | `fc791e1e` | 2026-12-23 | Measured and estimated emissions apart everywhere, and a matrix cell selects its lanes (#1150); typed text stays with the record it was started on (#1164); a lighter first screen, 1,513 KB (#1165); everything merged since `1797969192-9878`. 213 files. |
@@ -897,6 +919,14 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next. New lines arrive from
 `docs/status.d/` (`section: session-log`).
 
+- Muse, part of #1213: `SHIPMENT_WITHDRAWN` added to `PORTAL_EVENT_TYPES` and `PROJECTED` in `kernel/portal.ts` with portal tests (listed rows, reason never shown, CSV). Webhooks and the analytics feed already read projected shipments, so they exclude a withdrawn shipment once the event reaches them. The `client_safe`/`client_events` migration part waits for the database session; #1213 stays open.
+- **2026-12-23 · Muse** – #1226: MCP ops room waiting-move count now comes from moves actually ordered, so a
+  Checker-held move waits in the message too. Test assertion added in `mcptest`.
+- **2026-12-23 · Muse** – #1236 grouped direct test for `backendconfig` and `connectpractice`, the last kernel
+  modules no logic test imported (apart from stubs and lesson data). Test and note files only.
+- **2026-12-23 · artifact session (a builder)** – #1219 archived shipments in the freight audit, Finance and Intake; admin
+  tolerances. Left: the own price index still matches invoices against live shipments only.
+- **2026-12-23 · artifact session** – #1190 teach by example: a routine from a fixed list, tested on past cases, started in shadow mode. Triggers are exceptions only; invoices, intake and planning are not covered. Not exercised with live Claude. Not published.
 - **2026-12-23 · artifact session** – #1188 rehearsals: Carrier desk bookings are tried in the twin first. Left: no other duty proposes a move yet, so none attaches a trial; stock and price are not in the twin. Not published.
 - Muse: Academy wrap-up sentences for the sandbox early payment (#515) and warehouse for customers (#516) slices (#1208); text only, no new lesson or tour step.
 - **2026-12-23 · artifact session** – #1185 counter-offers by the Carrier desk on spot bids and lane tender bids: limits, gate, screen, lesson `rd-counter-offers`. Left: replies are read by rule only (no Claude), one negotiation for each bid, no schedule, and a person takes in each reply. Not published.

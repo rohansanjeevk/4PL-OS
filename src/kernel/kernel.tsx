@@ -11,6 +11,8 @@ import { makeProjector } from './snapshot';
 import { eventVersions, identityKey, stableMap, typesKey } from './projectionmemo';
 import { deriveExceptions } from './rules';
 import { paperEvents, papersFor } from './practicepapers';
+import { answersDue } from './practicereplies';
+import { projectAsked } from './customsasked';
 import { creationEvent, dueEvents, makePlan, newBatchSeed, silentWindow } from './sim';
 import { evtId, hash, H, D } from './ids';
 import { CLIENT_SENSOR_LIMITS, SAMPLE_LIMITS, cleanLimits, readingsId, sampleReadings, type SensorLimits } from './sensors';
@@ -32,7 +34,7 @@ import type { PracticeResult } from './findings';
 import { recoveryTermsErrors } from './recoveryterms';
 import { projectPay } from './payables';
 import { makeSeal } from './chain';
-import { docHits, projectDocs, type Doc, type Mismatch } from './docs';
+import { docHits, projectDocs, type Doc, type Mismatch, type ReplacedDoc } from './docs';
 import { hsReviewProblem, type HsReviewReason } from './docEvidence';
 import { cartonHits, projectCounts } from './cartons';
 import { isSamplePhoto, samplePhotoBlob, samplePhotoEvents } from './samplephotos';
@@ -411,6 +413,8 @@ export interface KernelApi {
   approveNotice: (shipmentId: string, n: { clientId: string; kind: 'delay' | 'weekly'; subject: string; body: string; driftH?: number; periodFrom?: number; periodTo?: number; by: 'claude' | 'rules' }) => Promise<void>;
   skipNotice: (shipmentId: string, clientId: string, driftH: number, note?: string) => Promise<void>;
   docs: Map<string, Doc[]>;
+  /** papers a corrected one took the place of; still on record, read by no check (#1238) */
+  replacedDocs: Map<string, ReplacedDoc[]>;
   docDecisions: Map<string, Mismatch['decided']>;
   attachDoc: (shipmentId: string, doc: Doc) => Promise<void>;
   /** Record a person's choice of an attached replacement for a document whose HS codes could not be read. */
@@ -2506,6 +2510,23 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     };
   }, [autoSim, confirmed, canWrite, hasSim]);
 
+  // answers to requests for customs papers (#1238): staged in Intake when each is due. Never in Live (rule 6)
+  const askedP = useProjection(vk(['CUSTOMS_ASKED']), () => projectAsked(events));
+  const [answerRound, setAnswerRound] = useState(0);
+  const answering = useRef(new Set<string>());
+  useEffect(() => {
+    if (workspace !== 'sandbox' || !confirmed || !canWrite || !askedP.size) return;
+    const have = new Set(stagingDocs.map((d) => d.id));
+    const due = answersDue({ asked: askedP, ships: shipments, docs: docsP.docs, now: Date.now(), has: (id) => have.has(id) || answering.current.has(id) });
+    for (const it of due.items) {
+      answering.current.add(it.id);
+      put(`staging/${it.id}`, JSON.parse(JSON.stringify(it))).catch(() => answering.current.delete(it.id));
+    }
+    if (due.next == null) return;
+    const t = setTimeout(() => setAnswerRound((n) => n + 1), Math.max(500, due.next - Date.now() + 200));
+    return () => clearTimeout(t);
+  }, [workspace, confirmed, canWrite, askedP, stagingDocs, shipments, docsP, put, answerRound]);
+
   // made-up rate cards and diesel prices come with the sandbox's practice data (#430): seeded once it holds
   // simulated shipments, with fixed ids, so a reload or a second open copy adds nothing. Never in Live (rule 6)
   const seedRef = useRef<() => Promise<void>>(async () => {});
@@ -2611,6 +2632,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       boards,
       notices,
       docs: docsP.docs,
+      replacedDocs: docsP.replaced,
       docDecisions: docsP.decisions,
       lessons,
       dnd: dndBoxes,

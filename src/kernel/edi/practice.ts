@@ -65,6 +65,14 @@ export function practiceEdiSample(workspace: Workspace, kind: PracticeEdiKind): 
 
 }
 
+/** A simulated 990 bound to a practice load and carrier. Delimiters are refused, never interpolated. */
+export function practiceEdi990Sample(workspace: Workspace, loadRef: string, carrierCode: string, response: 'accepted' | 'rejected') {
+  requireSandbox(workspace);
+  if (!/^[A-Za-z0-9._/-]{1,40}$/.test(loadRef) || !/^[A-Za-z0-9]{2,10}$/.test(carrierCode) || (response !== 'accepted' && response !== 'rejected')) throw new Error('The practice load reference or carrier code cannot be represented in this sample.');
+  const file = practiceEdiSample(workspace, 'x12-990');
+  return { ...file, text: file.text.replace('B1*LBD*SAMPLE-LOAD**A', `B1*${carrierCode}*${loadRef}**${response === 'accepted' ? 'A' : 'D'}`) };
+}
+
 /** Reuse the server's validated parser and matching rules; nothing is stored or sent here. */
 export function readPracticeEdi(workspace: Workspace, name: string, text: string, ships: Map<string, ShipmentState>, now: number, loads: readonly LoadState[] = []): PracticeEdiResult {
   requireSandbox(workspace);

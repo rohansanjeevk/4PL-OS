@@ -2,6 +2,85 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Whoever holds a customs paper answers when asked (#1238)
+
+Published artifact version: `1798020352-d65b`. In the sandbox, a request sent from Audit → Customs papers now gets a simulated answer. Most send the paper; some send one that is still wrong, some say when it will come and then send it, and a few stay silent. The answer waits in Intake with what each paper says. Attaching it runs the same checks, and the line becomes ready or says what is still wrong. The Intake desk can offer to attach papers that were asked for and agree with the record.
+
+A request with no answer comes back as a reminder: in Live a day after asking, or sooner when little time is left; in practice a day's wait takes three minutes. A corrected paper takes the place of the old one, which stays on record but no check reads it. The simulated carrier now also answers the messages about a skipped step and an e-way bill running out. The Academy lesson runs from the missing paper to "Ready".
+
+## Offline incident-room lead and communications goldens (#413)
+
+Added synthetic goldens and code graders for the incident lead's opening and closing and client notices, plus checks of the twin, rule summary and rule-written notices without AI.
+
+## Offline incident-room desk goldens (#413)
+
+Added synthetic carrier, customs and finance desk cases through the incident room's AI gateway, with code graders for board choices and checks of the no-AI desk rules and budget enforcement.
+
+## Offline Checker and Ask goldens (#413)
+
+Added synthetic Checker and Ask the OS gateway cases with code graders and no-AI rule checks. The graders test cited references and grounded Checker evidence; they do not establish the truth of arbitrary model prose.
+
+## Client portal hides a withdrawn shipment once the event reaches it (#1213)
+
+`SHIPMENT_WITHDRAWN` joins `PORTAL_EVENT_TYPES` and `PROJECTED` in `kernel/portal.ts`, so a shipment taken out of an import leaves the client's page, figures and CSV as soon as the event is in the client-safe copy, and its reason is never shown. Checked the other client paths: webhooks queue arrival and exception changes from the projected shipments (a withdrawn shipment is no longer projected, so nothing new is queued for it; milestone and proof-of-delivery webhooks are queued by the database from the client-safe copy), and the analytics feed's client scope builds from the same projection, so both treat it the same way once the event reaches them. Passing the event through `client_safe` into `client_events` is a migration and waits for the database session; #1213 stays open for that part.
+
+## Replay failed synthetic status checks (#818)
+
+After-merge and nightly status-email checks retain up to two bounded failed synthetic examples per suite run, including the email, expected event, parsed model reply or gateway error, and answering model. The untrusted examples can be replayed offline; oversized cases are counted and omitted.
+
+## Offline booking-advice checks (#413)
+
+Added a synthetic Carrier desk advice golden and code grader for shortlist choices and unsupported figures, with the gateway exercised by a stand-in model and the ranked rule fallback checked.
+
+## The Checker learns the faults that touch money (#1227)
+
+The Checker now sends to a person: GST at a rate freight cannot carry or that this carrier has never billed, two waiting invoices for the same freight, detention, demurrage or storage beyond the time on record, an invoice dated before the job, and a message to a carrier that promises to pay or names an amount. It also catches a greeting to the wrong carrier, a chase about a finished leg, and a proof of delivery nobody holds. A late invoice for an archived shipment is read from the archive instead of being called unknown, and the admin's own match tolerances apply.
+
+Simulated, it now catches 95% of the last round of faults, up from 55%, with no false alarm on 1,275 untouched proposals (up to 0.3%). On a fresh round of 18 kinds written after the rules were settled it caught 23% (20% to 26%), and the older rules score the same there: rules catch the kinds they know and little else. That lower figure is the one on screen. #1242 lists what it misses.
+
+## MCP ops room counts every waiting move (#1226)
+
+When the Checker holds a move back, `draftAndAct` now counts it among the moves waiting for a person, instead of
+counting only the moves outside the admin's limits. Nothing is ordered differently; only the sentence is right.
+
+## Browser tests get the same practice shipments every run (#879)
+
+The practice shipments and sample orders were random in every test run, so now and then a test found no invoice in
+dispute or no overbilling to check and passed only on a second try. The browser tests now fix the seed. People using
+the sandbox still get a new random set each time.
+
+## Direct tests for backend config and connect-your-data practice files (#1236)
+
+`providers/backendconfig` and `connectpractice` had no test importing them. One grouped check now covers them:
+only a full Supabase config counts (no window, no backend and partial config all read as none), and the sandbox
+practice tracker and despatch register keep their made-up shape — title rows, headers, seeded refs, the
+untakeable rows and the total row — with dates that move with `now`. Test and note files only; no behaviour
+change.
+
+## The Checker reads every proposal again (#1189)
+
+A new member of the ops room team looks for faults in what the other agents propose, before anything is ordered: the wrong shipment, a fact that has changed, money that does not add up, a contract term, capacity already used, a client told, or a step with no record behind it. It works from the log and does not take the first agent's evidence as true. A fault sends the proposal to a person with the reason. It can never approve anything, and stopping it stops everything from going ahead alone.
+
+It covers the agents' everyday work, carrier bookings, the autopilot's tenders and the ops room's moves. Its rules always run; Claude may add a fault and can never clear one. **Ops room → Everyday work** shows its findings beside each proposal, how often people approved a flagged proposal anyway, and in the sandbox a test on planted faults. Measured on simulated faults of 18 kinds written after its rules were settled, it caught 55% (51% to 59%), and raised no false alarm on 1,256 untouched proposals (up to 0.3%). `docs/AGENTS.md` lists what it still misses. New Academy lesson: "Read what the Checker found".
+
+## Late invoices for archived shipments are now audited in the app, and an admin sets the tolerances (#1219, part two)
+
+A carrier can bill after a delivered shipment has been compacted into the archive. The freight audit now finds it there and
+checks the invoice against its contract and events as usual, instead of saying "no shipment". Where the archived record is
+not enough to check a line, a person decides and nothing is asked of the carrier. A container used again is matched to the
+shipment that carrier moved. The Intake desk also says when a paper is about an archived shipment.
+
+An admin can now set how close a billed line must be to the contract to match, per charge, under Audit → Finance desk. It
+starts at the tolerances the audit always had, shows who set it and when, and never changes an invoice already decided.
+
+## Teach an agent a routine (#1190)
+
+Ops room → Teach a routine. A person describes how they handle a kind of exception, points at past cases (those behind the team's playbook draft are ticked first), or builds the steps by hand. The steps come only from a fixed list: 11 kinds of exception that start it, 9 checks and 6 actions. Claude's reading of a description is untrusted: what is not on the list is left out and named.
+
+Before it starts, the routine is replayed on past cases with only what was on record at each moment. The screen shows what it would have done, where people did something else, and says when the cases are too few to judge by. It then joins an existing desk in shadow mode with limits at zero. Changing its steps makes a new routine that starts again in shadow.
+
+The kernel refuses a routine that holds anything off the list, a false test result, or a mode or limit set for a routine not in use. A routine can never send a message, contact a client, spend money or change a limit.
+
 ## A glossary term added twice no longer breaks `main` (#879)
 
 Two pull requests that each added "Shadow mode" passed alone and failed together, and the unit tests on `main` were red

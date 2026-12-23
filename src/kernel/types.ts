@@ -156,8 +156,8 @@ export type KernelEvent =
   | (Base & import('./connectors').ConnectorEvent) // ERP/TMS/WMS connections and their sync log (#550)
   | (Base & import('./contractlife').ContractLifeEvent) // contract lifecycle: recorded contracts and obligations (#722)
   | (Base & import('./costserve').CostServeEvent) // TDABC activity times and rates, admin-set (#721)
+  | (Base & import('./customsasked').CustomsReadyEvent) // a person asked for a paper customs will want (#1186)
   | (Base & import('./customsfiling').CustomsFilingEvent) // customs declarations through a broker: prepared, approved, sent, statuses (#560)
-  | (Base & import('./customsready').CustomsReadyEvent) // a person asked for a paper customs will want (#1186)
   | (Base & import('./damage').DamageEvent)
   | (Base & import('./datafeeds').DataFeedEvent) // sources of data as a person confirmed them, and each file that came in (#1204)
   | (Base & import('./datasharing').SharingEvent) // the data-sharing agreement (#545), admin only

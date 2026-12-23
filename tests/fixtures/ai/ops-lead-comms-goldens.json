@@ -1,0 +1,6 @@
+{
+  "opening": {"assessment":"Monitor the disruption and protect the most exposed shipments.","priorities":["Review the affected shipments."]},
+  "closing": {"summary":"Review the plan and monitor the disruption.","watch":["Watch the revised schedule."]},
+  "notice": {"say":"Keep the update clear.","subject":"Shipment update","body":"We are tracking the simulated shipment and will update you."},
+  "inventedRef":"4PL-TEST-999999"
+}
