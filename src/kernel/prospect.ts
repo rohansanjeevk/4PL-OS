@@ -210,6 +210,8 @@ function badSeparators(raw: string) {
 }
 const prospectNum = (raw: string) => badSeparators(raw) ? NaN : sheetNum(raw);
 // A currency code at either end of an amount ("USD 1,700") is read by resolveCcy; strip it for the number.
+// A weight often carries its unit ("1,200 kg"); strip it for the number, and refuse any other unit.
+const weightNum = (raw: string) => prospectNum(raw.replace(/\s*(?:kg|kgs|kilograms?)\.?$/i, ''));
 const amountNum = (raw: string) => prospectNum(raw.replace(/(?:inr|usd|eur|rs\.?)(?![a-z])/gi, ''));
 const numberIssue = (raw: string, ordinary: string) => badSeparators(raw)
   ? `"${raw}" has ambiguous number separators; use a decimal point and complete thousands groups (for example 1,200.50).`
@@ -293,7 +295,7 @@ export function readProspectInvoices(rows: string[][], m: SheetMapping): Prospec
     for (const k of ['invoice', 'carrier', 'origin', 'destination', 'charge'] as const) if (!g(k)) err.push(`no ${PROSPECT_FIELDS.invoices.fields.find((f) => f.key === k)!.label.toLowerCase()}`);
     const opt = (k: string) => {
       if (!g(k)) return undefined;
-      const v = k === 'unitRate' || k === 'total' ? amountNum(g(k)) : prospectNum(g(k));
+      const v = k === 'unitRate' || k === 'total' ? amountNum(g(k)) : k === 'weight' ? weightNum(g(k)) : prospectNum(g(k));
       if (!Number.isFinite(v)) err.push(numberIssue(g(k), `${k === 'qty' ? 'quantity' : k === 'unitRate' ? 'unit rate' : k === 'total' ? 'invoice total' : 'weight'} "${g(k)}" is not a number`));
       return v;
     };
@@ -394,7 +396,7 @@ export function readProspectShipments(rows: string[][], m: SheetMapping): Prospe
     };
     const n = (k: string) => {
       if (!g(k)) return undefined;
-      const v = prospectNum(g(k));
+      const v = k === 'weight' ? weightNum(g(k)) : prospectNum(g(k));
       if (!(v >= 0)) err.push(numberIssue(g(k), `"${g(k)}" is not a number`));
       return v;
     };
