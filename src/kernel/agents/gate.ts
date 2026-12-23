@@ -1,0 +1,275 @@
+// The gate for agents (#1181): the only way anything an agent proposes or does reaches the log.
+//
+//   runner      `recordRun` and `aloneNow` turn a duty's judgement into events, for a page or the scheduled worker
+//   people      `decideEvents` records a person's decision and carries an approved proposal out as that person
+//   the check   `guardAgents` runs inside the kernel's `put` on every write, whoever made it. It works out again, from the
+//               log and the duty's own code, what may be written now, and refuses a document that differs in any way: a
+//               made-up proposal, another amount, an extra event, a forged approval, an actor posing as a desk
+//   alone       every line of `aloneErrors` must pass: not stopped, set to act alone, an action that may be, nobody
+//               contacted, inside the admin's limits, earned from its record. A model's words are in none of them
+import type { KernelEvent } from '../types';
+import { roleFor, type Role } from '../roles';
+import { evtId } from '../ids';
+import {
+  AGENT_EVENT_TYPES,
+  AGENT_MODES,
+  checkedWords,
+  deskActor,
+  isDesk,
+  PROPOSALS_PER_RUN,
+  proposalId,
+  toProposal,
+  validAgentLimits,
+  type AgentEv,
+  type AgentFacts,
+  type AgentLimits,
+  type AgentMode,
+  type Decision,
+  type Draft,
+  type DutyId,
+  type DutyModule,
+  type Proposal,
+  type StopScope,
+} from './contract';
+import { DUTIES, EXISTING, isDuty, isScope, mayWriteAlone, SPENDS } from './registry';
+import { bareLimits, earnedActions, isStopped, limitErrors, limitsOf, modeOf, policyOf, projectAgents, type AgentBook, type BookedProposal } from './book';
+
+export interface GateCtx {
+  facts: AgentFacts;
+  role: Role;
+  me: string;
+  now: number;
+  /** the scheduled worker only drafts: with nobody there, nothing is done alone (rule 4, #1191) */
+  runner: 'page' | 'worker';
+}
+export type Modules = Partial<Record<DutyId, DutyModule>>;
+export async function loadDuties(ids: Iterable<DutyId>): Promise<Modules> {
+  const out: Modules = {};
+  await Promise.all([...new Set(ids)].map(async (id) => {
+    const m = await DUTIES[id].load?.();
+    if (m) out[id] = m;
+  }));
+  return out;
+}
+export const bookOf = (f: AgentFacts): AgentBook => f.once('agents:book', () => projectAgents(f.events));
+/** Everything a duty would propose now, checked, by its id outside shadow mode. */
+function draftsNow(m: DutyModule, c: GateCtx): Map<string, Draft> {
+  return c.facts.once(`agents:drafts:${m.id}:${c.now}`, () => {
+    const out = new Map<string, Draft>();
+    for (const d of m.propose(c.facts, c.now, policyOf(bookOf(c.facts), m.id))) {
+      const bad = draftErrors(m.id, d);
+      if (bad.length) throw new Error(`${DUTIES[m.id].name}: ${bad[0]}`);
+      const id = proposalId(m.id, d, false);
+      if (!out.has(id)) out.set(id, d);
+    }
+    return out;
+  });
+}
+const text = (v: unknown, n: number) => typeof v === 'string' && v.trim().length > 0 && v.length <= n;
+/** What is wrong with a draft, in the words a builder needs. */
+export function draftErrors(duty: DutyId, d: Draft): string[] {
+  const a = Object.hasOwn(DUTIES[duty].actions, d.action) ? DUTIES[duty].actions[d.action] : null;
+  if (!a) return [`"${d.action}" is not one of its actions.`];
+  const out: string[] = [];
+  if (d.contacts !== a.contacts) out.push(`"${d.action}" contacts ${a.contacts}, not ${d.contacts}.`);
+  if (!text(d.target?.id, 200) || !text(d.target?.ref, 200) || !text(d.key, 200)) out.push('A target and a key are needed.');
+  if (!text(d.title, 200) || !text(d.reason, 600)) out.push('A title and a reason are needed.');
+  if (!Array.isArray(d.evidence) || !d.evidence.length || d.evidence.length > 12 || !d.evidence.every((e) => text(e.text, 400) && text(e.source, 200))) out.push('One to twelve pieces of evidence are needed, each with its source.');
+  if (d.moneyInr !== null && !(typeof d.moneyInr === 'number' && Number.isFinite(d.moneyInr) && d.moneyInr >= 0)) out.push('Money is an amount of zero or more, or null when it is not known.');
+  if (JSON.stringify(d.params ?? {}).length > 6000) out.push('Its parameters are too long.');
+  return out;
+}
+
+const ordered = (v: unknown): unknown => (Array.isArray(v) ? v.map(ordered) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, ordered(x)])) : v);
+const same = (a: unknown, b: unknown) => JSON.stringify(ordered(a)) === JSON.stringify(ordered(b));
+const substance = (d: Draft) => ({ action: d.action, target: d.target, key: d.key, moneyInr: d.moneyInr, contacts: d.contacts, params: d.params ?? {} });
+/** The proposal as the duty's code makes it now, or an error when the facts behind it have changed. */
+function current(p: Proposal, m: DutyModule, c: GateCtx): Proposal {
+  const d = draftsNow(m, c).get(proposalId(p.duty, p, false));
+  if (!d || !same(substance(d), substance(p))) throw new Error('The facts have changed since this was proposed, so it is out of date.');
+  return p;
+}
+
+/** Why a proposal may not be carried out with no person; empty when it may. */
+export function aloneErrors(p: BookedProposal, c: GateCtx): string[] {
+  const b = bookOf(c.facts);
+  const a = DUTIES[p.duty]?.actions[p.action];
+  if (!a) return ['This is not one of its actions.'];
+  const out: string[] = [];
+  if (c.runner !== 'page') out.push('With nobody there, it only drafts.');
+  if (isStopped(b, p.duty)) out.push('It is stopped.');
+  if (modeOf(b, p.duty) !== 'alone') out.push('It is not set to act alone.');
+  if (!a.alone) out.push(`"${a.label}" always needs a person.`);
+  if (a.contacts !== 'none' || p.contacts !== 'none') out.push(`It contacts ${a.contacts === 'none' ? p.contacts : a.contacts === 'authority' ? 'an authority' : `a ${a.contacts}`}, which always needs a person.`);
+  if (!a.effects.every(mayWriteAlone)) out.push('It writes something only a person may write.');
+  if (a.effects.some((t) => SPENDS.has(t)) && !(p.moneyInr && p.moneyInr > 0)) out.push('It spends money, and the amount is not known.');
+  out.push(...limitErrors(b, p.duty, p.moneyInr, c.now));
+  const f = c.facts;
+  if (!f.once(`agents:earned:${p.duty}`, () => earnedActions(b, p.duty, f.events as KernelEvent[])).has(p.action)) out.push('This kind of action has not earned it yet.');
+  if ([...b.proposals.values()].some((o) => o.duty === p.duty && o.action === p.action && o.target.id === p.target.id && (o.status === 'refused' || o.status === 'changed'))) out.push('A person decided against this for the same item before.');
+  return [...new Set(out)];
+}
+
+const agentEvent = (id: string, aggregateId: string, actor: string, at: number, body: object) => ({ id, aggregateId, shipmentId: '_agents', occurredAt: at, recordedAt: at, source: isDesk(actor) ? 'system' : 'manual', actor, ...body }) as unknown as KernelEvent;
+
+/** One run of the duties that are on: what is new, what is no longer needed, what people did about shadow proposals and
+ *  how finished ones turned out. Nothing when nothing changed, so a quiet run writes nothing. `words` and `ai` come from
+ *  Claude, by proposal id, and only change how a reason reads. */
+export function recordRun(mods: Modules, c: GateCtx, said: { words?: Record<string, string>; ai?: Partial<Record<DutyId, { calls: number; chars: number }>> } = {}): KernelEvent[] {
+  const b = bookOf(c.facts);
+  const out: KernelEvent[] = [];
+  for (const m of Object.values(mods)) {
+    const mode = modeOf(b, m.id);
+    if (mode === 'off' || isStopped(b, m.id)) continue;
+    const shadow = mode === 'shadow';
+    const drafts = draftsNow(m, c);
+    const all = [...b.proposals.values()].filter((p) => p.duty === m.id);
+    const proposals = [...drafts.values()]
+      .map((d) => toProposal(m.id, d, shadow, c.facts.workspace))
+      .filter((p) => !b.proposals.has(p.id))
+      .slice(0, PROPOSALS_PER_RUN)
+      .map((p) => {
+        const w = checkedWords({ words: said.words?.[p.id] }, p);
+        return w ? { ...p, words: w } : p;
+      });
+    const withdrawn = all.filter((p) => p.status === 'waiting' && !drafts.has(p.id)).map((p) => p.id).slice(0, 200);
+    const by = deskActor(m.id);
+    const event = (body: object, key: string[]) => out.push(agentEvent(evtId('agent', m.id, (body as { type: string }).type, ...key), `_agent:${m.id}`, by, c.now, { ...body, duty: m.id }));
+    if (proposals.length || withdrawn.length) event({ type: 'AGENT_PROPOSED', shadow, proposals, withdrawn, ...(said.ai?.[m.id]?.calls ? { ai: said.ai[m.id] } : {}) }, [...proposals, ...withdrawn.map((id) => ({ id }))].map((p) => p.id));
+    const compared = all.flatMap((p) => {
+      const r = p.shadow && !p.compared ? m.compare(p, c.facts) : null;
+      return r ? [{ proposalId: p.id, agreed: r.agreed, did: r.did.slice(0, 200) }] : [];
+    }).slice(0, 200);
+    if (compared.length) event({ type: 'AGENT_COMPARED', items: compared }, compared.map((x) => x.proposalId));
+    const outcomes = all.flatMap((p) => {
+      const r = p.done && !p.outcome ? m.outcome(p, c.facts, p.done.at) : null;
+      return r ? [{ proposalId: p.id, good: r.good, why: r.why.slice(0, 200) }] : [];
+    }).slice(0, 200);
+    if (outcomes.length) event({ type: 'AGENT_OUTCOME', items: outcomes }, outcomes.map((x) => x.proposalId));
+  }
+  return out;
+}
+/** Waiting proposals that may be carried out now with no person. Take one, write `doneEvents`, then ask again. */
+export const aloneNow = (mods: Modules, c: GateCtx): BookedProposal[] =>
+  [...bookOf(c.facts).proposals.values()].filter((p) => {
+    const m = mods[p.duty];
+    return p.status === 'waiting' && m && draftsNow(m, c).has(p.id) && !aloneErrors(p, c).length;
+  });
+
+/** What carrying a proposal out writes. Throws with the reason when it may not be. */
+export function doneEvents(id: string, alone: boolean, mods: Modules, c: GateCtx): KernelEvent[] {
+  const b = bookOf(c.facts);
+  const p = b.proposals.get(id);
+  const m = p && mods[p.duty];
+  if (!p || !m) throw new Error('No such proposal.');
+  if (p.status !== 'waiting') throw new Error('This proposal is not waiting for a decision.');
+  current(p, m, c);
+  if (alone) {
+    const no = aloneErrors(p, c);
+    if (no.length) throw new Error(`A person must decide this. ${no.join(' ')}`);
+  }
+  const actor = alone ? deskActor(p.duty) : c.me;
+  const allowed = DUTIES[p.duty].actions[p.action].effects;
+  const effects = m.effects(p, c.facts, { actor, at: c.now + 2 });
+  for (const e of effects) {
+    if (!allowed.includes(e.type)) throw new Error(`"${p.action}" may not write ${e.type}.`);
+    if (e.actor !== actor || e.recordedAt !== c.now + 2) throw new Error('What it writes must carry who did it and when.');
+    if (alone && !mayWriteAlone(e.type)) throw new Error(`${e.type} always needs a person.`);
+  }
+  if (alone && !same(m.effects(p, c.facts, { actor, at: c.now + 1002 }).map((e) => e.id), effects.map((e) => e.id))) throw new Error('Its event ids change with the time, so two runners could do the work twice. Use effectId.');
+  const { by, at } = limitsOf(b, p.duty);
+  return [
+    agentEvent(evtId('agent', p.id, 'done'), p.id, actor, c.now + 1, { type: 'AGENT_DONE', proposalId: p.id, duty: p.duty, action: p.action, alone, moneyInr: p.moneyInr, effects: effects.map((e) => e.id), limits: bareLimits(limitsOf(b, p.duty)), ...(by ? { limitsSetBy: by } : {}), ...(at ? { limitsSetAt: at } : {}) }),
+    ...effects,
+  ];
+}
+/** A person's decision. Approving carries the proposal out as that person, with that person's own role. */
+export function decideEvents(id: string, decision: Decision, reason: string | undefined, mods: Modules, c: GateCtx): KernelEvent[] {
+  const p = bookOf(c.facts).proposals.get(id);
+  // a shadow proposal is not named as one: a person is not told the agent has an answer
+  if (!p || p.shadow) throw new Error('No such proposal.');
+  if (p.status !== 'waiting') throw new Error('This proposal is not waiting for a decision.');
+  const said = reason?.trim().slice(0, 300);
+  const decided = agentEvent(evtId('agent', p.id, 'decided'), p.id, c.me, c.now, { type: 'AGENT_DECIDED', proposalId: p.id, duty: p.duty, decision, ...(said ? { reason: said } : {}) });
+  return decision === 'approved' ? [decided, ...doneEvents(id, false, mods, c)] : [decided];
+}
+
+// ---------- settings ----------
+const setting = (c: GateCtx, key: (string | number)[], body: object) => agentEvent(evtId('agent', ...key, c.now), '_agents', c.me, c.now, body);
+export const modeEvent = (duty: DutyId, mode: AgentMode, c: GateCtx) => setting(c, ['mode', duty], { type: 'AGENT_MODE_SET', duty, mode });
+export const limitsEvent = (duty: DutyId, limits: AgentLimits, c: GateCtx) => setting(c, ['limits', duty], { type: 'AGENT_LIMITS_SET', duty, limits });
+export const stopEvent = (scope: StopScope, reason: string | undefined, c: GateCtx) => setting(c, ['stop', scope], { type: 'AGENT_STOPPED', scope, ...(reason?.trim() ? { reason: reason.trim().slice(0, 300) } : {}) });
+export const resumeEvent = (scope: StopScope, c: GateCtx) => setting(c, ['resume', scope], { type: 'AGENT_RESUMED', scope });
+
+// ---------- the check in `put` ----------
+const OURS = new Set<string>(AGENT_EVENT_TYPES);
+const ADMIN_SETTINGS = new Set(['AGENT_MODE_SET', 'AGENT_LIMITS_SET', 'AGENT_RESUMED']);
+/** Whether a document needs `guardAgents`: it holds one of our events, or anything written by a desk. */
+export const isAgentDoc = (events: readonly (KernelEvent | undefined)[]) => events.some((e) => !!e && (OURS.has(e.type) || isDesk(e.actor)));
+export const dutiesIn = (events: readonly KernelEvent[]): DutyId[] => [...new Set(events.flatMap((e) => (OURS.has(e.type) && isDuty((e as { duty?: unknown }).duty) ? [(e as { duty: DutyId }).duty] : [])))];
+/** The one check a stop needs on work that existed before the contract. Cheap: it runs on every write. */
+export function guardStopped(events: readonly KernelEvent[], book: () => AgentBook): void {
+  for (const e of events)
+    for (const x of Object.values(EXISTING))
+      if (x.acts(e) && isStopped(book(), x.id)) throw new Error(`${x.name} is stopped. An admin can start it again in the control room.`);
+}
+export function guardAgents(events: KernelEvent[], mods: Modules, now: GateCtx): void {
+  if (!isAgentDoc(events)) return;
+  const refuse = (why: string): never => {
+    throw new Error(`Refused by the agents' gate: ${why}`);
+  };
+  if (now.role === 'viewer') refuse('viewers cannot run an agent or decide for one.');
+  const ours = events.filter((e) => OURS.has(e.type));
+  if (!ours.length) refuse('a desk writes only what one of its proposals allows.');
+  // judged at the moment the document gives, which must be the present: a made-up time would empty the 24-hour window
+  const when = Math.min(...ours.map((e) => e.recordedAt));
+  if (!events.every((e) => Math.abs(e.recordedAt - now.now) < 5 * 60_000)) refuse('its time is not the present.');
+  const c: GateCtx = { ...now, now: when };
+  const must = (want: KernelEvent[]) => {
+    if (!same([...events].sort(byId), [...want].sort(byId))) refuse('it is not what the agent’s own code would write now.');
+  };
+  const first = ours[0];
+  if (ADMIN_SETTINGS.has(first.type) || first.type === 'AGENT_STOPPED') {
+    if (events.length !== 1) refuse('a setting is changed on its own.');
+    if (first.actor !== c.me || first.actor === 'system' || isDesk(first.actor)) refuse('a person changes a setting, as themselves.');
+    if (ADMIN_SETTINGS.has(first.type) && c.role !== 'admin') refuse('only an admin changes a mode or a limit, or starts an agent again.');
+    if (first.type === 'AGENT_MODE_SET') {
+      const e = first as AgentEv<'AGENT_MODE_SET'>;
+      if (!isDuty(e.duty) || !AGENT_MODES.includes(e.mode)) refuse('no such agent or mode.');
+      must([modeEvent(e.duty, e.mode, c)]);
+    } else if (first.type === 'AGENT_LIMITS_SET') {
+      const e = first as AgentEv<'AGENT_LIMITS_SET'>;
+      if (!isDuty(e.duty) || !validAgentLimits(e.limits)) refuse('a limit is an amount of zero or more.');
+      must([limitsEvent(e.duty, bareLimits(e.limits), c)]);
+    } else {
+      const e = first as AgentEv<'AGENT_STOPPED' | 'AGENT_RESUMED'>;
+      if (!isScope(e.scope)) refuse('no such agent.');
+      must([e.type === 'AGENT_STOPPED' ? stopEvent(e.scope, e.reason, c) : resumeEvent(e.scope, c)]);
+    }
+    return;
+  }
+  const done = ours.filter((e) => e.type === 'AGENT_DONE') as AgentEv<'AGENT_DONE'>[];
+  const decided = ours.filter((e) => e.type === 'AGENT_DECIDED') as AgentEv<'AGENT_DECIDED'>[];
+  if (done.length > 1 || decided.length > 1) refuse('one proposal at a time.');
+  if (decided.length) {
+    if (!['approved', 'changed', 'refused'].includes(decided[0].decision)) refuse('no such decision.');
+    must(decideEvents(decided[0].proposalId, decided[0].decision, decided[0].reason, mods, c));
+  } else if (done.length) {
+    // `when` is the event's own time, one millisecond after the run it belongs to
+    must(doneEvents(done[0].proposalId, true, mods, { ...c, now: when - 1 }));
+  } else {
+    // Claude's words are the one part not worked out again; `recordRun` drops any that bring in a number of their own
+    const words: Record<string, string> = {};
+    const ai: NonNullable<Parameters<typeof recordRun>[2]>['ai'] = {};
+    for (const e of ours)
+      if (e.type === 'AGENT_PROPOSED') {
+        for (const p of e.proposals ?? []) if (typeof p?.words === 'string') words[p.id] = p.words;
+        if (e.ai && Number.isFinite(e.ai.calls) && Number.isFinite(e.ai.chars) && e.ai.calls > 0 && e.ai.chars >= 0) ai[e.duty] = { calls: e.ai.calls, chars: e.ai.chars };
+      }
+    must(recordRun(mods, c, { words, ai }));
+  }
+}
+const byId = (a: KernelEvent, b: KernelEvent) => (a.id < b.id ? -1 : 1);
+/** The role check for a document the gate has passed: a desk's own events carry the admin's limit instead of a role. */
+export const personsEvents = (events: readonly KernelEvent[]) => events.filter((e) => !isDesk(e.actor));
+export const needsAdmin = (duty: DutyId, action: string) => DUTIES[duty].actions[action]?.effects.some((t) => roleFor(t) === 'admin') ?? false;
