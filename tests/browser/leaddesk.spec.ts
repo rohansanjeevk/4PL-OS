@@ -74,3 +74,41 @@ test('once it may propose, the three kinds are told apart and a person decides',
   await expect(page.locator('[data-exception]')).toContainText('False alarm.');
   expect(app.errors).toEqual([]);
 });
+
+test('late deliveries that lost time at the same step are one brief, with every shipment listed', async ({ app }) => {
+  const { page } = app;
+  const now = Date.now();
+  const H = 3600_000;
+  const ship = (id: string, ago: number) => {
+    const base = (at: number) => ({ aggregateId: id, shipmentId: id, occurredAt: at, recordedAt: at, source: 'sim', actor: 'sim' });
+    const ms = (code: string, h: number, locationId: string) => ({ code, plannedAt: now + h * H, locationId });
+    const legs = [{ seq: 1, mode: 'ocean', partyId: 'MAEU', from: 'INNSA', to: 'NLRTM', details: {}, milestones: [ms('DEPARTED', -ago - 60, 'INNSA'), ms('ARRIVED', 400, 'NLRTM'), ms('DELIVERED', 460, 'NLRTM')] }];
+    return [
+      { ...base(now - 900 * H), id: `${id}-c`, type: 'SHIPMENT_CREATED', plan: { ref: `REF-${id}`, clientId: 'KES', origin: 'INNSA', destination: 'NLRTM', incoterm: 'DAP', refs: {}, legs, weightKg: 1000, pieces: 10 } },
+      { ...base(now - ago * H), id: `${id}-d`, type: 'MILESTONE', classifier: 'ACT', code: 'DEPARTED', legSeq: 1, at: now - ago * H, locationId: 'INNSA' },
+    ];
+  };
+  const mode = { id: 'mode', aggregateId: '_agents', shipmentId: '_agents', occurredAt: now, recordedAt: now, source: 'manual', actor: 'an-admin', type: 'AGENT_MODE_SET', duty: 'lead.exceptions', mode: 'propose' };
+  const d = { 'events/a': { kind: 'batch', source: 'sim', label: 'three', events: [...ship('A', 10), ...ship('B', 20), ...ship('C', 30)] }, 'events/m': { kind: 'event', event: mode } };
+  await page.addInitScript(([key, v]) => {
+    localStorage.setItem('fourpl.autoSim', '0');
+    if (!localStorage.getItem(key)) localStorage.setItem(key, v);
+  }, [KEY, JSON.stringify(d)] as const);
+  await app.open('exceptions');
+  await page.getByRole('button', { name: 'Look now' }).click();
+  await expect(page.getByTestId('lead-line')).toContainText('1 brief needs your judgement (3 exceptions)');
+  const rows = page.getByRole('listbox', { name: 'Exceptions' }).getByRole('option');
+  await expect(rows).toHaveCount(3); // nothing leaves the list
+  await expect(rows.first()).toContainText('read with 2 others');
+  const card = page.getByTestId('lead-card');
+  const listed = card.getByRole('list', { name: 'Exceptions in this brief' }).getByRole('listitem');
+  await expect(listed).toHaveCount(3);
+  await listed.filter({ hasText: 'REF-B' }).getByRole('button').click();
+  await expect(page.locator('[data-exception="exc:B:ETA_DRIFT:0"]')).toBeVisible();
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await card.getByRole('button', { name: 'Take all 3' }).click();
+  await expect(card).toContainText('Taken by a person');
+  await page.getByRole('button', { name: /^Mine 3/ }).click();
+  await expect(rows).toHaveCount(3);
+  expect(app.errors).toEqual([]);
+});
