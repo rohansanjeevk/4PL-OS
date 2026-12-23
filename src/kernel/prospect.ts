@@ -91,12 +91,14 @@ export const PROSPECT_FIELDS: Record<ProspectFile, { label: string; help: string
 // ---------------------------------------------------------------------------------------------------------------
 // what the files hold, read
 
-// A report may have a merged title and a separate period line above its column headings.
-// Only select a header automatically when all required names match one unique row.
+// A report may have merged group headings above its column headings. Allow one missing
+// required name only when the other headings identify a unique row; a person still maps it.
 export function prospectTable(rows: string[][], file: ProspectFile) {
   const fields = PROSPECT_FIELDS[file].fields;
-  const candidates = rows.slice(0, 10).map((r, i) => ({ i, map: guessMapping(r, fields) }))
-    .filter(({ map }) => missingFields(map, fields).length === 0);
+  const required = fields.filter(f => f.required).length;
+  const scored = rows.slice(0, 10).map((r, i) => ({ i, missing: missingFields(guessMapping(r, fields), fields).length }));
+  const complete = scored.filter(c => c.missing === 0);
+  const candidates = complete.length ? complete : required >= 3 ? scored.filter(c => c.missing === 1) : [];
   const table = toRecords(rows, candidates.length === 1 ? candidates[0].i : undefined);
   return { ...table, ambiguous: candidates.length > 1 };
 }
