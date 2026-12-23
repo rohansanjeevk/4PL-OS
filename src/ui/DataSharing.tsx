@@ -140,7 +140,7 @@ export function DataSharing() {
       {agreement.stale && <p className="mt-2 rounded-[4px] bg-amberbg px-3 py-2 text-amber">The terms have changed since consent was last given (version {agreement.termsVersion}). Nothing is shared until an admin agrees to version {TERMS_VERSION}.</p>}
       {!canEdit && <p className="mt-2 text-[12.5px] text-muted">Only an admin can change these settings. You can read them and the preview.</p>}
 
-      <div className="mt-3 grid gap-3 lg:grid-cols-2">
+      <div className="mt-3 grid gap-3 [@container(min-width:840px)]:grid-cols-2">
         {USES.map((u) => {
           const t = TERMS[u];
           const rows = preview.rows.filter((r) => r.use === u);
