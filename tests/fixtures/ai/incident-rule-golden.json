@@ -1,0 +1,12 @@
+{
+  "incident": {
+    "id":"sim-incident", "kind":"port", "loc":"INNSA", "title":"Simulated port disruption", "place":"Nhava Sheva",
+    "excessH":12, "normalH":6, "nowH":18, "n":20, "nEst":4, "nSilent":3, "z":3,
+    "windowFrom":1797552000000, "windowTo":1797638400000, "locs":["INNSA"], "startedAt":1797552000000,
+    "severity":"high", "series":[], "thresholdH":8,
+    "affected":[{"sid":"sim1","ref":"SHP-2041","clientId":"sample","premium":false,"legSeq":1,"dueAt":1797638400000,"addH":12,"advised":false,"willGoLate":true,"alreadyLate":false}],
+    "clients":["sample"], "unadvised":1, "newlyLate":1
+  },
+  "good":"Simulated port disruption affects SHP-2041; check the carrier's estimate.",
+  "bad":"Simulated port disruption affects SHP-9999."
+}
