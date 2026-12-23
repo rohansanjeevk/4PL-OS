@@ -68,6 +68,7 @@ import { ELECTRIC_EVENT_FAMILY } from './electric';
 import { E_TRADE_EVENT_FAMILY } from './etrade';
 import { EU_CARBON_EVENT_FAMILY } from './eucarbon';
 import { EVOLVE_EVENT_FAMILY } from './evolve';
+import { FEED_HEALTH_EVENT_FAMILY } from './feedhealth';
 import { FINANCE_AUDIT_EVENT_FAMILY } from './financeaudit';
 import { FINDING_EVENT_FAMILY } from './findings';
 import { GST_EVENT_FAMILY } from './gst';
@@ -91,6 +92,7 @@ import { MASTER_DATA_EVENT_FAMILY } from './masterdata';
 import { ML_WATCH_EVENT_FAMILY } from './mlwatch';
 import { FORECAST_EVENT_FAMILY } from './monthend';
 import { M_TARGET_EVENT_FAMILY } from './mtargets';
+import { NEGOTIATION_EVENT_FAMILY } from './negotiation';
 import { NOTE_EVENT_FAMILY } from './notes';
 import { ONBOARDING_EVENT_FAMILY } from './onboarding';
 import { WEATHER_FEED_EVENT_FAMILY } from './openmeteo';
@@ -231,6 +233,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...EMISSIONS_TARGET_EVENT_FAMILY,
   ...EU_CARBON_EVENT_FAMILY,
   ...EVOLVE_EVENT_FAMILY,
+  ...FEED_HEALTH_EVENT_FAMILY,
   ...FINANCE_AUDIT_EVENT_FAMILY,
   ...FINDING_EVENT_FAMILY,
   ...FORECAST_EVENT_FAMILY,
@@ -252,6 +255,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...MARKETPLACE_EVENT_FAMILY,
   ...MASTER_DATA_EVENT_FAMILY,
   ...ML_WATCH_EVENT_FAMILY,
+  ...NEGOTIATION_EVENT_FAMILY,
   ...NEWS_EVENT_FAMILY,
   ...NOTE_EVENT_FAMILY,
   ...NOTICE_EVENT_FAMILY,

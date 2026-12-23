@@ -82,6 +82,7 @@ import { projectAgents, type AgentBook } from './agents/book';
 import { AGENT_EVENT_TYPES, makeFacts, type AgentFacts, type AgentLimits, type AgentMode, type Decision, type DutyId, type StopScope } from './agents/contract';
 import { DUTY_IDS } from './agents/registry';
 import { bookingArrival, bookingEvents, cancelBookingEvents, dueLoads, guardBooking, isBookingEvent, nextBooking, projectBookings, proposalWaits, proposeBooking, refuseBooking, type BookingCtx } from './bookingagent';
+import { guardNegotiation, isNegotiationEvent, openNegotiation, replyEvents, stopNegotiation, type Subject } from './negotiation';
 import { fitSteps } from './twin';
 import { decisionEvents, projectLimits, projectPlans, type Plan, type PlanState } from './ops';
 import { earnedKinds, projectBars, standings } from './autonomy';
@@ -187,6 +188,11 @@ export interface KernelApi {
   decideBooking: (proposalId: string, decision: 'approved' | 'refused', o?: { picks?: Record<number, string>; reason?: string }) => Promise<void>;
   /** a person cancels a booking the agent made, while its load is not yet a shipment */
   cancelBooking: (proposalId: string, reason: string) => Promise<void>;
+  /** the Carrier desk's counter-offers (#1185, sandbox): start one on a bid, take in the carrier's reply (simulated, or typed
+   *  by a person playing the carrier), or end it. Each write is checked again in `put` (`guardNegotiation`) */
+  startNegotiation: (subject: Subject) => Promise<void>;
+  answerNegotiation: (id: string, reply: { via: 'sim' } | { via: 'typed'; text: string }) => Promise<void>;
+  endNegotiation: (id: string, reason: string) => Promise<void>;
   isAdmin: boolean;
   /** the role in force: the signed-in role, or a lower one an admin is previewing (kernel/roles.ts) */
   role: Role;
@@ -375,6 +381,8 @@ export interface KernelApi {
   rfqs: Map<string, RfqState>;
   /** write a module's event (quotes, allocations, payables and the rest): a person's action, id fixed by `key` so a repeat is harmless. Each module projects its own state from `events`. */
   record: (e: { type: string } & Record<string, unknown>, area: string, key: string) => Promise<void>;
+  /** sandbox only (#1205): the runs of three practice feeds, one quiet, one with a renamed column, one as usual */
+  practiceFeeds: () => Promise<void>;
   /** open a tender, add or withdraw a bid, or cancel; awards go through awardRfq */
   rfqWrite: (e: Exclude<RfqEvent, { type: 'RFQ_AWARDED' }>) => Promise<void>;
   /** approve an award: checked in code, then each winning bid is published as the lane's rate card. Returns the reasons it was refused, if any. */
@@ -416,7 +424,7 @@ const ACTION_KEYS = [
   'setAutoSim', 'ack', 'assign', 'comment', 'resolve', 'simGenerate', 'simScale', 'simTick', 'simInject',
   'compact', 'stage', 'saveStaging', 'postStaging', 'rejectStaging', 'recordMilestone', 'logAiDraft',
   'createOrders', 'cancelOrder', 'planLoad', 'cancelLoad', 'setLoadEquipment', 'sendTender', 'respondTender',
-  'withdrawTender', 'bookLoad', 'runBookingAgent', 'decideBooking', 'cancelBooking', 'setPreviewRole', 'setDieselPrices', 'setWeatherWarnings',
+  'withdrawTender', 'bookLoad', 'runBookingAgent', 'decideBooking', 'cancelBooking', 'startNegotiation', 'answerNegotiation', 'endNegotiation', 'setPreviewRole', 'setDieselPrices', 'setWeatherWarnings',
   'withdrawWeatherWarning', 'publishCards', 'setFxRate', 'addInvoices', 'practiceEdiInvoice', 'overrideLine', 'approveInvoice',
   'disputeInvoice', 'settleDispute', 'exportInvoices', 'setRadarSource', 'triggerWorldEvent', 'endWorldEvent',
   'runAgents', 'decideAgent', 'setAgentMode', 'setAgentLimits', 'stopAgents', 'resumeAgents', 'agentFacts',
@@ -429,7 +437,7 @@ const ACTION_KEYS = [
   'draftGainshareInvoice', 'sealHistories', 'saveView', 'setLateness', 'record', 'rfqWrite', 'awardRfq',
   'boardPin', 'boardUnpin', 'boardOrder', 'boardShare', 'setTarget', 'keepForecast', 'tickStep', 'setSla',
   'approveNotice', 'skipNotice', 'attachDoc', 'decideMismatch', 'reviewDocHs', 'startLesson', 'decideDamage',
-  'suggestDamage', 'attachSamplePhotos', 'addPracticePrices',
+  'suggestDamage', 'attachSamplePhotos', 'addPracticePrices', 'practiceFeeds',
   'setPracticeKind',
 ] as const;
 export type KernelActions = Pick<KernelApi, (typeof ACTION_KEYS)[number]>;
@@ -1169,8 +1177,12 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const no = refused(roleRef.current, byAgent ? { kind: 'batch', events: personsEvents(written) } : (data as Parameters<typeof refused>[1]));
     if (no) throw new RoleError(no.type, roleRef.current, roleForEvent(no));
     // the booking agent's limits (#1173): a booking event is written only when the log and the limits allow exactly it
-    const booking = pending.some(isBookingEvent);
-    if (booking) guardBooking(pending as KernelEvent[], bookingCtx.current());
+    const booking = pending.some((e) => isBookingEvent(e) || isNegotiationEvent(e));
+    if (booking) {
+      guardBooking(pending as KernelEvent[], bookingCtx.current());
+      // its counter-offers (#1185), the same way; the approval beside one has passed the agents' gate above
+      guardNegotiation(pending as KernelEvent[], bookingCtx.current(), (e) => e.type === 'AGENT_DECIDED' || e.type === 'AGENT_DONE');
+    }
     // a live event document has its own path, so the sandbox and live copies of one event never share one (#303)
     // a batch too big for one shared-store document goes as parts that each fit (#918)
     const q = queue.current;
@@ -1607,6 +1619,12 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     }
     return n;
   };
+  const practiceFeeds = async () => {
+    if (wsRef.current === 'live') throw new Error('Practice feeds are for the sandbox only.');
+    const events = (await import('./practicefeeds')).practiceFeedEvents(Date.now(), me);
+    const doc: StoredDoc = { kind: 'batch', source: 'sim', label: 'Practice feeds', events };
+    await put(`events/bat_${hash(events.map((e) => e.id).join(','))}`, doc as unknown as Record<string, unknown>);
+  };
   const billEvent = (key: string) => {
     const t = Date.now();
     return { id: evtId('manual', 'billing', key, t), aggregateId: '_billing', shipmentId: '_billing', occurredAt: t, recordedAt: t, source: 'manual' as const, actor: me };
@@ -1997,6 +2015,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     [writeBooking],
   );
   const cancelBooking = useCallback(async (proposalId: string, reason: string) => writeBooking(cancelBookingEvents(proposalId, reason, bookingCtx.current()), 'Booking cancelled'), [writeBooking]);
+  const startNegotiation = useCallback(async (subject: Subject) => writeBooking(openNegotiation(subject, bookingCtx.current()), 'Negotiation started'), [writeBooking]);
+  const answerNegotiation = useCallback(async (id: string, reply: { via: 'sim' } | { via: 'typed'; text: string }) => writeBooking(replyEvents(id, reply, bookingCtx.current()), 'Negotiation reply'), [writeBooking]);
+  const endNegotiation = useCallback(async (id: string, reason: string) => writeBooking(stopNegotiation(id, reason, bookingCtx.current()), 'Negotiation stopped'), [writeBooking]);
 
   const practiceEdiInvoice = useCallback(async (kind: 'x12-210' | 'invoic', shipmentId: string, broken = false) => {
     if (wsRef.current !== 'sandbox') throw new Error('Practice EDI is available only in the sandbox.');
@@ -2577,6 +2598,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     runBookingAgent,
     decideBooking,
     cancelBooking,
+    startNegotiation,
+    answerNegotiation,
+    endNegotiation,
     setPreviewRole,
     setDieselPrices,
     setWeatherWarnings,
@@ -2603,6 +2627,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     savePlan,
     decidePlan,
     writeRaw: writeEvent,
+    practiceFeeds,
     setWorkspace,
     setPracticeKind,
     saveClient,

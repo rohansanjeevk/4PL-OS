@@ -13,7 +13,6 @@ export const PROCESS_TERMS: Term[] = [
   { term: 'Consensus plan', aka: ['consensus forecast'], plain: 'The demand plan everyone agrees: the statistical forecast, changed where sales or marketing know better, each change with a reason.' },
   { term: 'Continuous re-planning', aka: ['re-planning'], plain: 'Checking an approved plan again whenever its facts change, and proposing a better one only when the gain clears a set threshold. A person decides.' },
   { term: 'Planning desk', plain: 'The agent that watches demand, supply and stock between the monthly planning meetings. When one leaves its range for good it prepares a decision with priced options. A person decides.' },
-  { term: 'Shadow mode', plain: 'An agent working unseen: it records what it would have done and is compared with what people did, before it is allowed to propose anything.' },
   { term: 'TDABC', aka: ['time-driven activity-based costing'], plain: 'Time-driven activity-based costing: each activity has a time equation (minutes per order, per piece, per exception) and a cost per hour, giving an estimated cost to serve.' },
   { term: 'Whale curve', plain: 'Clients lined up best first by what they earn, added up as you go. It rises to a peak, then falls as the clients that lose money give part of it back.' },
   { term: 'QBR', aka: ['quarterly business review'], plain: 'Quarterly business review: a regular meeting with a client on service, cost, issues and improvements against the contract.' },

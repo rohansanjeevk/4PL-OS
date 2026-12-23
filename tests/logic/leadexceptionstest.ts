@@ -25,7 +25,7 @@ function ship(id: string, legs: LegPlan[], acts: [number, string, number, ('ACT'
   return foldShipment(id, evs, now, active())!;
 }
 const excs = (...s: ShipmentState[]) => deriveExceptions(new Map(s.map((v) => [v.id, v])), [], now);
-const ctx = (o: Partial<LeadContext> = {}): LeadContext => ({ now, gates: new Map(), filings: new Map(), staging: [], chases: new Map(), incidents: [], warnings: [], news: [], cases: [], ...o });
+const ctx = (o: Partial<LeadContext> = {}): LeadContext => ({ now, gates: new Map(), filings: new Map(), staging: [], chases: new Map(), incidents: [], warnings: [], news: [], cases: [], notices: [], ...o });
 const get = (list: ExceptionState[], rule: string) => list.find((x) => x.rule === rule)!;
 
 // two road legs: the first should have reached INNSA 10 hours ago

@@ -15,6 +15,7 @@ import type { FamilyId } from './eventfamily';
 import type { SheetMapping } from './sheets';
 import type { Answers } from './sheetclean';
 import { hash } from './ids';
+import { PARTIES, PARTY } from './ref';
 
 export type Holds = 'shipments' | 'orders' | 'rates';
 export const HOLDS: Record<Holds, { label: string; one: string; many: string; what: string }> = {
@@ -36,7 +37,8 @@ export interface ImportRecord {
   importId: string;
   sourceId: string;
   sourceName: string;
-  holds: Holds;
+  /** the last three are written only by the server's own feeds (#1206) */
+  holds: Holds | 'items' | 'status updates' | 'readings';
   file: string;
   columns: string[];
   /** rows read */
@@ -49,19 +51,21 @@ export interface ImportRecord {
   refused: number;
   reasons: { row: number; msg: string }[];
   /** column -> how its dates were read */
-  dates?: Record<string, 'dmy' | 'mdy'>;
+  dates?: Record<string, 'dmy' | 'mdy' | 'iso'>;
   unit?: string;
   /** the shipments it created, so the import can be found again and taken back out */
   ids?: string[];
   /** a sample file, made up for practice */
   practice?: boolean;
+  /** a pull by the server that failed before any row was read (#1206) */
+  error?: string;
 }
 export interface DataPlan {
   systems: SystemId[];
   arrives: ArriveId[];
   carriers: string[];
 }
-export type DataFeedEvent = { type: 'DATA_SOURCE_SET'; dataSource: DataSource } | ({ type: 'DATA_IMPORTED' } & ImportRecord) | { type: 'DATA_PLAN_SET'; plan: DataPlan };
+export type DataFeedEvent = { type: 'DATA_SOURCE_SET'; dataSource: DataSource; /** a person confirmed the match after a change of format (#1205) */ confirmed?: boolean } | ({ type: 'DATA_IMPORTED' } & ImportRecord) | { type: 'DATA_PLAN_SET'; plan: DataPlan };
 export const DATA_FEED_EVENT_FAMILY: Record<DataFeedEvent['type'], FamilyId> = { DATA_IMPORTED: 'workspace', DATA_PLAN_SET: 'workspace', DATA_SOURCE_SET: 'workspace' };
 
 export const MAX_REASONS = 50;
@@ -120,7 +124,7 @@ export interface FeedRun {
   refused?: number;
   reasons: { row: number; msg: string }[];
   columns?: string[];
-  dates?: Record<string, 'dmy' | 'mdy'>;
+  dates?: Record<string, 'dmy' | 'mdy' | 'iso'>;
   unit?: string;
   error?: string;
   file?: string;
@@ -135,9 +139,16 @@ export interface FeedSource {
   mapping?: SheetMapping;
   /** newest first; test runs are left out */
   runs: FeedRun[];
-  /** false: nothing records its arrivals, so its health is not known */
+  /** false: its messages reach the log but its deliveries are not logged one by one, so a missed one cannot be seen
+   *  and its health is not known */
   logged: boolean;
   simulated?: boolean;
+  /** when the match was last changed, or confirmed after a change of format (#1205) */
+  matchedAt?: number;
+  /** a person paused the connection */
+  paused?: boolean;
+  /** the carrier whose feed it is */
+  partyId?: string;
 }
 const BY_SOURCE: Record<string, { id: string; name: string; kind: FeedSource['kind'] }> = {
   edi: { id: 'feed-edi', name: 'EDI messages', kind: 'edi' },
@@ -145,29 +156,58 @@ const BY_SOURCE: Record<string, { id: string; name: string; kind: FeedSource['ki
   document: { id: 'feed-document', name: 'Documents read', kind: 'mail' },
   link: { id: 'feed-link', name: 'Carrier status links', kind: 'tracking' },
 };
+const kindOf = (id: string): FeedSource['kind'] => Object.values(BY_SOURCE).find((b) => b.id === id)?.kind ?? (id.startsWith('edi:') ? 'edi' : id.startsWith('tracking:') ? 'tracking' : id === 'feed-sensor' ? 'sensor' : 'sheet');
+/** The carrier behind a message, from the actor the server stamps: `edi:<party>` or `carrier:<SCAC>`. */
+function carrierFeed(e: Ev): { id: string; name: string; kind: FeedSource['kind']; partyId?: string } | undefined {
+  if (e.type !== 'MILESTONE') return undefined;
+  if (e.source === 'edi' && e.actor?.startsWith('edi:')) {
+    const party = e.actor.slice(4);
+    return { id: e.actor, name: `${PARTY[party]?.name ?? party} EDI`, kind: 'edi', partyId: party };
+  }
+  if (!e.actor?.startsWith('carrier:')) return undefined;
+  const party = PARTIES.find((p) => p.code === e.actor.slice(8));
+  return { id: `tracking:${e.actor.slice(8)}`, name: `${party?.name ?? e.actor.slice(8)} tracking`, kind: 'tracking', partyId: party?.id };
+}
+/** When each source's match last changed. Setting the same match again is not a change, unless a person confirmed it. */
+function matchTimes(events: readonly KernelEvent[]): Map<string, number> {
+  const at = new Map<string, number>();
+  const was = new Map<string, string>();
+  for (const e of events) {
+    const x = e.type === 'DATA_SOURCE_SET' ? { id: e.dataSource?.id, m: e.dataSource?.mapping, a: e.dataSource?.answers } : e.type === 'CONNECTION_SET' ? { id: e.connection?.id, m: e.connection?.mapping, a: {} } : null;
+    if (!x?.id) continue;
+    const key = JSON.stringify([x.m, x.a].map((o) => Object.entries(o ?? {}).filter(([, v]) => v).sort()));
+    if (was.get(x.id) !== key || (e as { confirmed?: boolean }).confirmed) at.set(x.id, e.recordedAt);
+    was.set(x.id, key);
+  }
+  return at;
+}
 /** Every feed the log knows of. A source set up here and never used is listed with no runs. */
 export function feedSources(events: readonly KernelEvent[]): FeedSource[] {
   const out = new Map<string, FeedSource>();
   for (const s of projectSources(events)) out.set(s.id, { id: s.id, name: s.name, kind: 'sheet', holds: HOLDS[s.holds].many, mapping: s.mapping, runs: [], logged: true });
   const steps = new Map<string, FeedRun>();
+  const messages = new Map<string, FeedRun[]>(); // what a route left in the log, used only where it logs no run of its own
   for (const e0 of events) {
     const e = e0 as unknown as Ev & Record<string, unknown>;
     if (e.type === 'DATA_IMPORTED') {
       const r = e as unknown as ImportRecord;
-      const f = out.get(r.sourceId) ?? { id: r.sourceId, name: r.sourceName, kind: 'sheet' as const, holds: HOLDS[r.holds]?.many ?? r.holds, runs: [], logged: true };
+      const f = out.get(r.sourceId) ?? { id: r.sourceId, name: r.sourceName, kind: kindOf(r.sourceId), holds: HOLDS[r.holds as Holds]?.many ?? r.holds, runs: [], logged: true };
       out.set(f.id, f);
-      f.runs.push({ at: e.recordedAt, by: e.actor, got: r.got, taken: r.taken, already: r.already, refused: r.refused, reasons: r.reasons ?? [], columns: r.columns, dates: r.dates, unit: r.unit, file: r.file, importId: r.importId });
+      f.runs.push({ at: e.recordedAt, by: e.actor, got: r.got, taken: r.taken, already: r.already, refused: r.refused, reasons: r.reasons ?? [], columns: r.columns, dates: r.dates, unit: r.unit, error: r.error, file: r.file, importId: r.importId });
+      f.logged = true; // a route that starts logging its runs is judged from then on (#1206)
       if (r.practice) f.simulated = true;
     } else if (e.type === 'CONNECTION_SET') {
-      const c = e.connection as { id: string; name: string; entity: string; mapping: SheetMapping; connectorId: string } | undefined;
-      if (c?.id) out.set(c.id, { id: c.id, name: c.name, kind: 'connection', holds: c.entity, mapping: c.mapping, runs: out.get(c.id)?.runs ?? [], logged: true, simulated: c.connectorId.startsWith('sim-') });
+      const c = e.connection as { id: string; name: string; entity: string; mapping: SheetMapping; connectorId: string; paused?: boolean } | undefined;
+      if (c?.id) out.set(c.id, { id: c.id, name: c.name, kind: 'connection', holds: c.entity, mapping: c.mapping, runs: out.get(c.id)?.runs ?? [], logged: true, simulated: c.connectorId.startsWith('sim-'), ...(c.paused ? { paused: true } : {}) });
     } else if (e.type === 'CONNECTOR_SYNCED' && !e.test) {
       const f = out.get(String(e.connectionId));
       const refused = Array.isArray(e.refused) ? (e.refused as { row: number; msg: string }[]) : [];
-      f?.runs.push({ at: e.recordedAt, by: e.actor, got: Number(e.fetched), taken: Number(e.taken), already: Number(e.already), refused: refused.length, reasons: refused, error: e.error as string | undefined });
-    } else if ((e.type === 'MILESTONE' && BY_SOURCE[e.source ?? '']) || e.type === 'SENSOR_READINGS') {
-      const b = e.type === 'SENSOR_READINGS' ? { id: 'feed-sensor', name: 'Cargo sensors', kind: 'sensor' as const } : BY_SOURCE[e.source!];
-      if (!out.has(b.id)) out.set(b.id, { id: b.id, name: b.name, kind: b.kind, holds: b.kind === 'sensor' ? 'readings' : 'status updates', runs: [], logged: true, ...(e.source === 'sim' ? { simulated: true } : {}) });
+      f?.runs.push({ at: e.recordedAt, by: e.actor, got: Number(e.fetched), taken: Number(e.taken), already: Number(e.already), refused: Number(e.refusedCount ?? refused.length), reasons: refused, error: e.error as string | undefined, columns: e.columns as string[] | undefined, dates: e.dates as FeedRun['dates'] });
+    } else if ((e.type === 'MILESTONE' && (BY_SOURCE[e.source ?? ''] || carrierFeed(e))) || e.type === 'SENSOR_READINGS') {
+      const b = e.type === 'SENSOR_READINGS' ? { id: 'feed-sensor', name: 'Cargo sensors', kind: 'sensor' as const } : (carrierFeed(e) ?? BY_SOURCE[e.source!]);
+      if (!out.has(b.id)) out.set(b.id, { id: b.id, name: b.name, kind: b.kind, holds: b.kind === 'sensor' ? 'readings' : 'status updates', runs: [], logged: false, ...(e.source === 'sim' || e.provider === 'sample' ? { simulated: true } : {}), });
+      const f = out.get(b.id)!;
+      if ('partyId' in b && typeof b.partyId === 'string') Object.assign(f, { partyId: b.partyId, name: b.name });
       // what one message or posting wrote shares its time
       const key = `${b.id}:${e.recordedAt}`;
       const run = steps.get(key);
@@ -177,10 +217,14 @@ export function feedSources(events: readonly KernelEvent[]): FeedSource[] {
       } else {
         const r: FeedRun = { at: e.recordedAt, by: e.actor, got: 1, taken: 1, already: 0, reasons: [] };
         steps.set(key, r);
-        out.get(b.id)!.runs.push(r);
+        if (messages.has(b.id)) messages.get(b.id)!.push(r);
+        else messages.set(b.id, [r]);
       }
     }
   }
+  for (const [id, runs] of messages) if (!out.get(id)!.logged) out.get(id)!.runs = runs;
+  const matched = matchTimes(events);
+  for (const f of out.values()) if (matched.has(f.id)) f.matchedAt = matched.get(f.id);
   for (const f of out.values()) f.runs.sort((a, b) => b.at - a.at);
   return [...out.values()].sort((a, b) => (b.runs[0]?.at ?? 0) - (a.runs[0]?.at ?? 0));
 }

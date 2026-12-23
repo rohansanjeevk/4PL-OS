@@ -3,7 +3,7 @@ import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, Intro, PageHead, Waiting } from './bits';
 import { TabRow, usePathTabs } from './paths';
-import { Loading } from './screens';
+import { FeedHealth, Loading } from './screens';
 import { readFileRows } from './xlsx';
 import { SheetImport } from './SheetImport';
 import { useEvolution } from '@/kernel/evolution';
@@ -24,7 +24,7 @@ import type { MilestoneCode, Source } from '@/kernel/types';
 // everything a team brings in, from one place (#1204); its file loads when the tab is opened
 const ConnectData = lazy(() => import('./ConnectData').then((m) => ({ default: m.ConnectData })));
 
-type Tab = 'connect' | 'inbox' | 'file' | 'sheet' | 'document' | 'email';
+type Tab = 'connect' | 'inbox' | 'file' | 'sheet' | 'document' | 'email' | 'feeds';
 
 const SRC_LABEL: Record<Source, string> = { csv: 'File', email: 'Email', document: 'Document', manual: 'Manual', sim: 'Simulator', system: 'System', edi: 'EDI file', driver: 'Driver', sensor: 'Sensor', portal: 'Client portal', link: 'Carrier link' };
 
@@ -44,6 +44,7 @@ export function Intake() {
     ['sheet', 'Orders, rates and scorecards'],
     ['document', 'Read a document'],
     ['email', 'Read email'],
+    ['feeds', 'Feed health'],
   ];
   usePathTabs('intake', tabs.map(([t]) => t), tab, setTab); // takes a tab another screen asked for
   return (
@@ -60,6 +61,13 @@ export function Intake() {
         )}
         {tab === 'document' && <DocImport onStaged={go} />}
         {tab === 'email' && <EmailImport onStaged={go} />}
+        {tab === 'feeds' && (
+          <div className="scroll-y h-full">
+            <Loading>
+              <FeedHealth />
+            </Loading>
+          </div>
+        )}
       </div>
       {!k.canWrite && <div className="border-t border-line bg-amberbg px-3 py-1.5 text-[12.5px] text-amber">You have view-only access, so you can look but not import or post.</div>}
     </div>
