@@ -75,6 +75,9 @@ import { collectedTax, creditTax, entityForClient, projectTaxMarkets, type Marke
 import { invoiceLines as returnInvoiceLines, projectGoodsReturns } from './returns';
 import { conv } from './audit';
 import { inWorkspace, manualLegs, projectReference, projectWork, stampWorkspace, workspacePath, type Handover, type NewShipment, type Workspace } from './work';
+import { aloneNow, bookOf, decideEvents, doneEvents, dutiesIn, guardAgents, guardStopped, isAgentDoc, limitsEvent, loadDuties, modeEvent, personsEvents, recordRun, resumeEvent, stopEvent, type GateCtx } from './agents/gate';
+import { makeFacts, type AgentFacts, type AgentLimits, type AgentMode, type Decision, type DutyId, type StopScope } from './agents/contract';
+import { DUTY_IDS } from './agents/registry';
 import { bookingArrival, bookingEvents, cancelBookingEvents, dueLoads, guardBooking, isBookingEvent, nextBooking, projectBookings, proposalWaits, proposeBooking, refuseBooking, type BookingCtx } from './bookingagent';
 import { fitSteps } from './twin';
 import { decisionEvents, projectLimits, projectPlans, type Plan, type PlanState } from './ops';
@@ -231,6 +234,18 @@ export interface KernelApi {
   /** reviews of decided ops plans once their shipments have delivered (kernel/review.ts) */
   reviews: Map<string, RecordedReview>;
   savePlan: (plan: Plan) => Promise<void>;
+  /** agents' everyday work (#1181, docs/AGENTS.md). Each write is checked again in `put` (`guardAgents`).
+   *  Runs the named duties, or every one that is on: records what is new, and does alone what the admin's limits allow */
+  runAgents: (duties?: DutyId[]) => Promise<{ proposed: number; alone: number; waiting: number }>;
+  /** a person approves a proposal, which carries it out in their name, refuses it, or says they did something else */
+  decideAgent: (proposalId: string, decision: Decision, reason?: string) => Promise<void>;
+  setAgentMode: (duty: DutyId, mode: AgentMode) => Promise<void>;
+  setAgentLimits: (duty: DutyId, limits: AgentLimits) => Promise<void>;
+  /** one job, one agent or all of them; anyone who works here may stop, only an admin starts again */
+  stopAgents: (scope: StopScope, reason?: string) => Promise<void>;
+  resumeAgents: (scope: StopScope) => Promise<void>;
+  /** the facts agents judge from now, with writes not yet back in the log; read inside an event handler or effect */
+  agentFacts: () => AgentFacts;
   decidePlan: (plan: Plan, approved: string[], auto: boolean) => Promise<{ moves: number; exceptions: number }>;
   // self-evolution
   evo: EvolveState;
@@ -401,6 +416,7 @@ const ACTION_KEYS = [
   'withdrawTender', 'bookLoad', 'runBookingAgent', 'decideBooking', 'cancelBooking', 'setPreviewRole', 'setDieselPrices', 'setWeatherWarnings',
   'withdrawWeatherWarning', 'publishCards', 'setFxRate', 'addInvoices', 'practiceEdiInvoice', 'overrideLine', 'approveInvoice',
   'disputeInvoice', 'settleDispute', 'exportInvoices', 'setRadarSource', 'triggerWorldEvent', 'endWorldEvent',
+  'runAgents', 'decideAgent', 'setAgentMode', 'setAgentLimits', 'stopAgents', 'resumeAgents', 'agentFacts',
   'savePlan', 'decidePlan', 'writeRaw', 'setWorkspace', 'saveClient', 'saveParty', 'saveLocation', 'saveLane',
   'importReference', 'handOver', 'markHandoverRead', 'setWatch', 'addNote', 'editNote', 'openNote',
   'recordEmptyRelease', 'recordReturn', 'recordRelease', 'setSensorLimits', 'simSensors', 'openClaim',
@@ -1122,6 +1138,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const roleRef = useRef(role);
   roleRef.current = role;
   const can = useCallback((t: string) => allows(role, t), [role]);
+  const gateCtx = useRef<() => GateCtx>(() => {
+    throw new Error('not connected');
+  });
+  const agentsWritten = useRef<KernelEvent[]>([]); // agent documents written here and not yet back in the log
   const bookingCtx = useRef<() => BookingCtx>(() => {
     throw new Error('not connected');
   });
@@ -1134,7 +1154,16 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (backend?.mode !== 'local' && pending.some(e => e?.type === 'EMISSION_FACTOR_SET'))
       throw new Error('Emission factors are available only in local storage until shared permissions are enforced.');
     // role permissions, action by action: the kernel refuses what the role may not write, whatever the screen did
-    const no = refused(roleRef.current, data as Parameters<typeof refused>[1]);
+    // agents (#1181): what a desk or a stopped agent may write is decided from the log, before anything else is looked at.
+    // Nothing is awaited between the check and `agentsWritten`, so two writes at once cannot both use the last of a limit
+    const written = pending as KernelEvent[];
+    const byAgent = isAgentDoc(written);
+    if (byAgent) {
+      const mods = await loadDuties(dutiesIn(written));
+      guardAgents(written, mods, gateCtx.current());
+    }
+    if (written.length) guardStopped(written, () => bookOf(gateCtx.current().facts));
+    const no = refused(roleRef.current, byAgent ? { kind: 'batch', events: personsEvents(written) } : (data as Parameters<typeof refused>[1]));
     if (no) throw new RoleError(no.type, roleRef.current, roleForEvent(no));
     // the booking agent's limits (#1173): a booking event is written only when the log and the limits allow exactly it
     const booking = pending.some(isBookingEvent);
@@ -1143,10 +1172,12 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     // a batch too big for one shared-store document goes as parts that each fit (#918)
     const q = queue.current;
     // held from here, before the write lands, so the next booking counts this one against the limits
+    if (byAgent) agentsWritten.current = [...agentsWritten.current, ...written];
     if (booking) bookingWritten.current.push(...(pending as KernelEvent[]));
     try {
       await Promise.all(fitDoc(workspacePath(path, wsRef.current), stampWorkspace(path, data, wsRef.current)).map((d) => q.put(d.path, d.data)));
     } catch (e) {
+      if (byAgent) agentsWritten.current = agentsWritten.current.filter((x) => !written.includes(x));
       if (booking) bookingWritten.current = bookingWritten.current.filter((x) => !(pending as KernelEvent[]).includes(x));
       throw e;
     }
@@ -1993,6 +2024,71 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     return { status: 'ok' as const };
   }, [shipments, put, me]);
 
+  // ---- agents' everyday work (#1181) ----
+  const lastFacts = useRef<{ key: unknown[]; facts: AgentFacts } | null>(null);
+  const agentFacts = () => {
+    if (agentsWritten.current.some((e) => eventIds.has(e.id))) agentsWritten.current = agentsWritten.current.filter((e) => !eventIds.has(e.id));
+    const extra = agentsWritten.current;
+    const incidents = radar?.incidents ?? [];
+    const key = [events, extra, shipments, exceptions, staging, radar, wsRef.current];
+    if (!lastFacts.current || key.some((x, i) => x !== lastFacts.current!.key[i]))
+      lastFacts.current = { key, facts: makeFacts({ events: extra.length ? [...events, ...extra] : events, shipments, exceptions, staging, incidents, workspace: wsRef.current }) };
+    return lastFacts.current.facts;
+  };
+  gateCtx.current = () => ({ facts: agentFacts(), role: roleRef.current, me, now: Date.now(), runner: 'page' });
+  const writeAgents = useCallback(
+    async (evs: KernelEvent[], label: string) => {
+      const doc: StoredDoc = evs.length === 1 ? { kind: 'event', event: evs[0] } : { kind: 'batch', source: 'system', label, events: evs };
+      await put(evs.length === 1 ? `events/${evs[0].id}` : `events/bat_${hash(evs.map((e) => e.id).join(','))}`, doc as unknown as Record<string, unknown>);
+    },
+    [put],
+  );
+  const agentsBusy = useRef(false);
+  const runAgents = useCallback(
+    async (duties: DutyId[] = DUTY_IDS) => {
+      if (agentsBusy.current) throw new Error('The agents are already at work.');
+      agentsBusy.current = true;
+      const out = { proposed: 0, alone: 0, waiting: 0 };
+      try {
+        const mods = await loadDuties(duties);
+        const evs = recordRun(mods, gateCtx.current());
+        if (evs.length) await writeAgents(evs, 'Agents: what they found');
+        for (const e of evs) if (e.type === 'AGENT_PROPOSED') out.proposed += e.proposals.length;
+        // one at a time, each checked against what the one before it used; a refused one is left for a person
+        const tried = new Set<string>();
+        for (;;) {
+          const c = gateCtx.current();
+          const next = aloneNow(mods, c).find((p) => !tried.has(p.id));
+          if (!next) break;
+          tried.add(next.id);
+          try {
+            await writeAgents(doneEvents(next.id, true, mods, c), `Agent: ${next.title}`);
+            out.alone++;
+          } catch (e) {
+            console.warn('An agent left this for a person:', next.id, e);
+          }
+        }
+        out.waiting = [...bookOf(gateCtx.current().facts).proposals.values()].filter((p) => p.status === 'waiting' && duties.includes(p.duty)).length;
+        return out;
+      } finally {
+        agentsBusy.current = false;
+      }
+    },
+    [writeAgents],
+  );
+  const decideAgent = useCallback(
+    async (proposalId: string, decision: Decision, reason?: string) => {
+      const duty = bookOf(gateCtx.current().facts).proposals.get(proposalId)?.duty;
+      const mods = await loadDuties(duty ? [duty] : []);
+      await writeAgents(decideEvents(proposalId, decision, reason, mods, gateCtx.current()), 'Agent proposal decided');
+    },
+    [writeAgents],
+  );
+  const setAgentMode = useCallback(async (duty: DutyId, mode: AgentMode) => writeAgents([modeEvent(duty, mode, gateCtx.current())], 'Agent mode'), [writeAgents]);
+  const setAgentLimits = useCallback(async (duty: DutyId, limits: AgentLimits) => writeAgents([limitsEvent(duty, limits, gateCtx.current())], 'Agent limits'), [writeAgents]);
+  const stopAgents = useCallback(async (scope: StopScope, reason?: string) => writeAgents([stopEvent(scope, reason, gateCtx.current())], 'Agents stopped'), [writeAgents]);
+  const resumeAgents = useCallback(async (scope: StopScope) => writeAgents([resumeEvent(scope, gateCtx.current())], 'Agents started'), [writeAgents]);
+
   // ---- freight audit ----
   const putBatch = useCallback(
     async (evs: KernelEvent[], source: KernelEvent['source'], label: string) => {
@@ -2495,6 +2591,13 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     setRadarSource,
     triggerWorldEvent,
     endWorldEvent,
+    runAgents,
+    decideAgent,
+    setAgentMode,
+    setAgentLimits,
+    stopAgents,
+    resumeAgents,
+    agentFacts,
     savePlan,
     decidePlan,
     writeRaw: writeEvent,

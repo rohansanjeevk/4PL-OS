@@ -648,7 +648,7 @@ export function Shell() {
           )}
           {hasFeeds && (
             <Later>
-              <StaleNote route={route} onOpen={() => void import("./openStage").then((m) => m.openStageWith(go, "intake", ["Feed health"]))} />
+              <StaleNote route={route} onOpen={() => void import("./openStage").then((m) => m.openStageWith(go, "intake", [], "feeds"))} />
             </Later>
           )}
           <div className="flex min-h-0 flex-1">

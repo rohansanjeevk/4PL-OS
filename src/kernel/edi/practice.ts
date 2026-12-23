@@ -4,6 +4,9 @@ import type { KernelEvent, ShipmentState } from '../types';
 import type { StagingItem } from '../intake';
 import type { Workspace } from '../work';
 import type { FamilyId } from '../eventfamily';
+import type { LoadState } from '../orders';
+import { PARTY } from '../ref';
+import { el, readX12, sniff, tag } from '../../../server/edi/envelope';
 
 export type PracticeEdiEvent = { type: 'PRACTICE_EDI_REJECTED'; name: string; format: string; reason: string };
 export const PRACTICE_EDI_EVENT_FAMILY: Record<PracticeEdiEvent['type'], FamilyId> = { PRACTICE_EDI_REJECTED: 'audit' };
@@ -11,7 +14,7 @@ export function projectPracticeEdiRejections(events: readonly KernelEvent[]) {
   return events.filter((e): e is Extract<KernelEvent, { type: 'PRACTICE_EDI_REJECTED' }> => e.type === 'PRACTICE_EDI_REJECTED' && e.ws !== 'live').sort((a, b) => b.recordedAt - a.recordedAt);
 }
 
-export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic';
+export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic' | 'x12-990';
 export interface PracticeEdiResult {
   format: string;
   status: 'ok' | 'rejected';
@@ -19,6 +22,8 @@ export interface PracticeEdiResult {
   events: KernelEvent[];
   staging: StagingItem | null;
   counts: { milestones: number; staged: number; ignored: number; known: number; invoices: number };
+  /** A suggestion for human review, never a tender event or an automatic booking. */
+  tenderCandidate?: { loadId: string; tenderId: string; partyId: string; response: 'accepted' | 'rejected'; simulated: true };
 }
 const sample214 = [
   'ISA*00*          *00*          *02*LBD            *ZZ*4PLOS          *261216*0600*U*00401*000000905*0*P*>',
@@ -42,6 +47,10 @@ export function practiceEdiSample(workspace: Workspace, kind: PracticeEdiKind): 
   requireSandbox(workspace);
   if (kind === 'x12-214') return { name: 'simulated-status-214.edi', text: sample214, simulated: true };
   if (kind === 'iftsta') return { name: 'simulated-status-iftsta.edi', text: sampleIftsta, simulated: true };
+  if (kind === 'x12-990') return { name: 'simulated-tender-response-990.edi', simulated: true, text: [
+    'ISA*00*          *00*          *02*LBD            *ZZ*4PLOS          *261216*0600*U*00401*000000905*0*P*>',
+    'GS*GF*LBD*4PLOS*20261216*0600*905*X*004010', 'ST*990*1001', 'B1*LBD*SAMPLE-LOAD**A', 'SE*3*1001', 'GE*1*905', 'IEA*1*000000905',
+  ].join('~\n') + '~' };
   if (kind === 'x12-210') return { name: 'simulated-invoice-210.edi', simulated: true, text: [
     'ISA*00*          *00*          *02*LBD            *ZZ*4PLOS          *261216*0600*U*00401*000000905*0*P*>',
     'GS*IM*LBD*4PLOS*20261216*0600*905*X*004010', 'ST*210*1001',
@@ -57,8 +66,28 @@ export function practiceEdiSample(workspace: Workspace, kind: PracticeEdiKind): 
 }
 
 /** Reuse the server's validated parser and matching rules; nothing is stored or sent here. */
-export function readPracticeEdi(workspace: Workspace, name: string, text: string, ships: Map<string, ShipmentState>, now: number): PracticeEdiResult {
+export function readPracticeEdi(workspace: Workspace, name: string, text: string, ships: Map<string, ShipmentState>, now: number, loads: readonly LoadState[] = []): PracticeEdiResult {
   requireSandbox(workspace);
+  if (sniff(text) === 'x12') {
+    try {
+      const interchange = readX12(text);
+      if (interchange.messages.some(m => m.type === '990')) {
+        const reject = (reason: string): PracticeEdiResult => ({ format: 'X12 990', status: 'rejected', reason, events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } });
+        if (interchange.messages.length !== 1) return reject('Practice 990 requires exactly one transaction.');
+        const segments = interchange.messages[0].segs;
+        if (segments.length !== 3 || segments.map(tag).join(',') !== 'ST,B1,SE') return reject('Practice 990 supports only ST, B1 and SE; other terms need review.');
+        const b1 = segments[1], carrier = el(b1, 1), reference = el(b1, 2), code = el(b1, 4);
+        if (!carrier || !reference || (code !== 'A' && code !== 'D') || el(b1, 3) || b1.slice(5).some(e => e.some(c => c.trim()))) return reject('Unsupported or incomplete B1 response.');
+        const matchingLoads = loads.filter(l => l.ref === reference);
+        if (matchingLoads.length !== 1 || !matchingLoads[0].simulated || matchingLoads[0].status !== 'Tendering') return reject('Reference does not uniquely match a tendering simulated load.');
+        const load = matchingLoads[0];
+        const matches = load.legs.flatMap(l => l.tenders).filter(t => PARTY[t.partyId]?.code === carrier && t.loadId === load.id && t.status === 'sent' && t.expiresAt > now);
+        if (matches.length !== 1) return reject('Carrier does not uniquely match an unexpired open tender.');
+        const tender = matches[0];
+        return { format: 'X12 990', status: 'ok', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 }, tenderCandidate: { loadId: load.id, tenderId: tender.id, partyId: tender.partyId, response: code === 'A' ? 'accepted' : 'rejected', simulated: true } };
+      }
+    } catch { /* Let the shared parser report malformed envelope details below. */ }
+  }
   const result = ingest(name, text, ships, now);
   if (result.status === 'ok' && (result.format === 'INVOIC' || result.format === 'X12 210')) {
     const invoices = result.events.filter((e): e is Extract<KernelEvent, { type: 'INVOICE_RECEIVED' }> => e.type === 'INVOICE_RECEIVED');

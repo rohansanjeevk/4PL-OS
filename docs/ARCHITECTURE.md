@@ -31,7 +31,8 @@ inputs (seams) ──> events ──> projections ──> apps
 | `geo.ts` | Sea-lane waypoints, air arcs, positions along a route |
 | `searoutes.ts` | Sea distances between ports (#446): the route table (`src/assets/seakm.ts`, paths in `seapaths.ts`, made by `scripts/gen-searoutes.mjs`), the Cape route when Suez is avoided, and the fallback, each leg saying its source. Carbon and the globe read sea distance only from here |
 | `twin.ts` | Step-time distributions learned from reported milestones; Monte Carlo futures; calibration |
-| `mitigate.ts`, `ops.ts` | Priced mitigation levers; the five-agent ops room, limits and plans |
+| `mitigate.ts`, `ops.ts` | Priced mitigation levers; the ops room's six agents, limits and plans |
+| `agents/` | Agents' everyday work (#1181): the contract, the list of duties, the record and the gate on every write. Guide: `docs/AGENTS.md` |
 | `carbon.ts` | Tonne-km × intensity emissions per leg |
 | `carbonreport.ts` | A client's emissions report by mode, lane and carrier with a range from each mode's intensity spread; reduction targets per client (`EMISSIONS_TARGET_SET`) and the monthly trend against them; what moving part of a lane to another mode would save |
 | `returns.ts` | Returns linked to their shipment: request, authorise (admin), pick up, receive, inspect and dispose of, each with an SLA from the step before; the estimated internal cost apart from the client's agreed return charge, billed as invoice lines; return rates by client, lane and item with ranges; sandbox sample returns |
@@ -40,7 +41,6 @@ inputs (seams) ──> events ──> projections ──> apps
 | `alertsettings.ts` | Alert settings: which Slack and Teams webhook addresses are accepted and why one is refused, a person's quiet hours and time zone, and the words for the last channel post and each alert; read and written through `Backend.alerts` (Supabase only) |
 | `feedkeys.ts` | Feed keys for Power BI's scheduled refresh (#191): the scopes and what each reads, the same form checks as `create_feed_key`, a key's state and days left, and the feed address; made, listed and revoked through `Backend.feedKeys` (Supabase only, admins only); the key is shown once and never stored |
 | `intake.ts`, `ai.ts` | Document, email and spreadsheet intake; every model call and connector call |
-| `datafeeds.ts` | The sources that bring data in and each arrival from them (#1203): `DATA_SOURCE_SET`, `DATA_IMPORTED` and `feedSources(events)`, which also lists the connections (#550) with their sync log and, as `logged: false`, the routes that record no run (EDI, carrier tracking, sensors, mail) |
 | `feedhealth.ts` | Feed health (#1205): `feedHealth(sources, now, ctx)`, pure, so the worker can run it: quiet by the feed's own rhythm, changed format with a suggested match, refused more than usual, failing; what rests on each feed; `FEED_ISSUE_SET` sets a problem aside or ends a feed. Practice runs in `practicefeeds.ts` |
 | `orders.ts` | Orders, loads, tendering, carrier ranking, FX |
 | `bookingagent.ts` | The Carrier desk's bookings (#1173): the pure proposal step (`proposeBookings`), prices from an open spot bid, the freight audit's own contract rule or the sample catalogue, `aloneErrors` (why a booking waits for a person), the events a booking writes, and `guardBooking`, run in the kernel's `put`, which refuses a booking event that differs from what the log and the admin's limits allow; Claude's advice read by `readAdvice` only preselects a choice for a person |
@@ -117,6 +117,8 @@ inputs (seams) ──> events ──> projections ──> apps
 | `docs.ts` | Shipping documents: rule and Claude readers with checked passages, differences from the booking, the DOC_MISMATCH exception |
 | `docread.ts`, `docscan.ts` | Documents read in the browser (#314): PDF.js text and Tesseract OCR from files in the page's own folder (`vendor/`, copied by `scripts/vendor.mjs`), rules into fields with a confidence each, Claude as checker only; confirmed fields go to the intake inbox and freight audit |
 | `sheets.ts` | Spreadsheets in and out (#317): column mapping guessed from headers, every row checked before orders, rate cards or carrier scorecards (`CARRIER_SCORECARD_IMPORTED`) are written; workbooks from a `SheetSpec` that say whether the data is simulated, with a client's never carrying money columns (`exportColumns`); SheetJS is loaded only through `ui/xlsx.tsx` |
+| `sheetclean.ts`, `shipsheet.ts` | "Connect your data" (#1204): an untidy sheet to plain rows (header under title rows, column matches on top of `guessMapping`, how dates, weights and currency are written, each open point a question), and the shipments reader: names settled against the place list, rows joined into legs, a repeat recognised, a later file's changes as events, an import taken back out (`SHIPMENT_WITHDRAWN`) |
+| `datafeeds.ts` | The list of feeds (#1204): sources as a person confirmed them, each import with what was taken and refused, `feedSources` for the screen and feed health (#1205), the connections to make and what each feed switches on, and the `FeedServer` seam (`sources.feeds`, off until #1206) |
 | `netmap.ts` | The flat lanes map (#316): sites and lanes as GeoJSON for the MapLibre map under Network → Lanes map, sea lanes along the globe's routes; no reference, vessel or time drawn |
 | `basemapdata.ts` | The maps' detailed basemaps (#705): Natural Earth 1:50m and 1:10m files (`scaleAt`/`scaleRanges` decide which draws at which zoom) and Natural Earth populated places, fetched from the app's folder on demand |
 | `maplabels.ts` | Map labels that never overlap, denser by zoom (`layoutLabels`), the road regions in view and the road layer's GeoJSON (#705); the shared MapLibre side is `ui/mapkit.ts` |
@@ -270,5 +272,6 @@ adopted model sets predicted delivery only while no self-written ETA module is a
 ## Related documents
 
 - `docs/SPEC.md` – technical spec with a "built as" section per slice (live copy: https://claude.ai/artifact/QKfQjhxRJmuKP7Ggr9x7PN)
+- `docs/AGENTS.md` – agents: modes, limits, the two runtimes and how to add one
 - `docs/ROADMAP.md` – from MVP to a real 4PL OS: target architecture, feeds, roadmap, costs (live copy: https://claude.ai/artifact/PAKAHPteUe4zTzEhMQyGCf)
 - Published artifact: https://claude.ai/artifact/LCoiPLr7KNSPtGzm62Gqnx

@@ -13,6 +13,7 @@ export const NEW_TERMS: Term[] = [
   { term: 'Connector', aka: ['connectors'], plain: 'A link that reads orders or items from another system, such as a client’s ERP, through a field mapping, with the same checks as a spreadsheet import.' },
   { term: 'Customs tariff', aka: ['tariff'], plain: 'The government’s list of duty rates, one for each customs code. It changes with each budget, so every schedule keeps its date.' },
   { term: 'Data residency', plain: 'A rule that a client’s data must stay in one country. Here it means switching AI off for that client, because Claude runs outside India.' },
+  { term: 'Data source', aka: ['data sources', 'feed', 'feeds'], plain: 'One place your data comes from, such as a weekly spreadsheet, a carrier’s emails or a link to another system. The OS keeps what you confirmed about it and what each delivery brought.' },
   { term: 'eFTI', aka: ['electronic freight transport information'], plain: 'The EU’s rules for showing freight papers to authorities as data, on certified platforms, for road, rail, barge and air. Authorities must accept it from 9 July 2027.' },
   { term: 'Electronic bill of lading', aka: ['eBL'], plain: 'A bill of lading that exists as data on a platform the carrier accepts, so it can change hands in minutes instead of by courier.' },
   { term: 'Embedded emissions', plain: 'The greenhouse gas released in making a product at the plant, per tonne or unit. It does not include transporting it.' },

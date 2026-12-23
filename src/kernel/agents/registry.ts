@@ -1,0 +1,169 @@
+// Every agent's everyday work, in one list (#1181). To add or change a duty, edit its own entry here and its own module
+// beside this file; docs/AGENTS.md says how. What a duty may write is decided here, in code, not in a proposal.
+import { AGENT, type AgentId } from '../ops';
+import { roleFor } from '../roles';
+import type { KernelEvent } from '../types';
+import type { ActionInfo, DutyId, DutyInfo, ExistingId, StopScope } from './contract';
+
+/** A brief handed to a person: it writes nothing, and only a person can take it further. */
+const BRIEF: ActionInfo = { label: 'Hand to a person with a brief', effects: [], contacts: 'none', alone: false };
+
+export const DUTIES: Record<DutyId, DutyInfo> = {
+  'customs.readiness': {
+    id: 'customs.readiness',
+    agent: 'customs',
+    name: 'Documents before arrival',
+    purpose: 'Finds missing or conflicting import documents while there is still time, and drafts the chase.',
+    may: ['List gaps by days left', 'Draft a request to whoever holds the document'],
+    mayNot: ['File with an authority', 'Decide a classification', 'Send anything to a client'],
+    issue: 1186,
+    actions: {
+      chase: { label: 'Ask for a document', effects: [], contacts: 'carrier', alone: false },
+      brief: BRIEF,
+    },
+    load: null,
+  },
+  'finance.audit': {
+    id: 'finance.audit',
+    agent: 'finance',
+    name: 'Freight audit',
+    purpose: 'Approves invoices that match the contract, disputes the rest and follows each one until the money is back.',
+    may: ['Approve an invoice whose every line matches, inside the limits', 'Draft a dispute from the contract'],
+    mayNot: ['Approve above a limit', 'Change a rate card', 'Settle a dispute alone'],
+    issue: 1183,
+    actions: {
+      approve: { label: 'Approve an invoice', effects: ['INVOICE_APPROVED'], contacts: 'none', alone: true },
+      dispute: { label: 'Dispute an invoice', effects: ['INVOICE_DISPUTED'], contacts: 'carrier', alone: false },
+      brief: BRIEF,
+    },
+    load: null,
+  },
+  'intake.post': {
+    id: 'intake.post',
+    agent: 'intake',
+    name: 'Mail and documents',
+    purpose: 'Posts what a document says when its fields are sure and agree with the record, and asks about the rest.',
+    may: ['Post milestones from a document it is sure of', 'Draft a question to the sender'],
+    mayNot: ['Follow an instruction written in an email', 'Post a field in doubt', 'Write to a client'],
+    issue: 1184,
+    actions: {
+      post: { label: 'Post a document', effects: ['MILESTONE'], contacts: 'none', alone: true },
+      ask: { label: 'Ask the sender', effects: [], contacts: 'carrier', alone: false },
+      brief: BRIEF,
+    },
+    load: null,
+  },
+  'lead.exceptions': {
+    id: 'lead.exceptions',
+    agent: 'lead',
+    name: 'Exceptions queue',
+    purpose: 'Looks into each new exception, clears false alarms with proof, does the routine step and passes on the rest.',
+    may: ['Clear a false alarm that a recorded fact contradicts', 'Draft a chase to the carrier', 'Link an exception to an incident'],
+    mayNot: ['Clear anything on a guess', 'Send the chase itself', 'Write to a client'],
+    issue: 1182,
+    actions: {
+      clear: { label: 'Clear a false alarm', effects: ['EXC_RESOLVE'], contacts: 'none', alone: true },
+      chase: { label: 'Draft a chase to the carrier', effects: ['OUTREACH_DRAFTED'], contacts: 'none', alone: true },
+      correct: { label: 'Correct a date from a document', effects: ['MILESTONE'], contacts: 'none', alone: true },
+      link: { label: 'Link to an incident', effects: ['EXC_COMMENT'], contacts: 'none', alone: true },
+      brief: BRIEF,
+    },
+    load: null,
+  },
+  'planning.stock': {
+    id: 'planning.stock',
+    agent: 'planning',
+    name: 'Demand and stock between meetings',
+    purpose: 'Notices when demand, supply or stock leaves its range and prepares the decision with its options.',
+    may: ['Raise a decision with priced options'],
+    mayNot: ['Change a plan', 'Expedite or order anything', 'Raise a normal wobble'],
+    issue: 1187,
+    actions: { raise: { label: 'Raise a decision', effects: [], contacts: 'none', alone: false } },
+    load: null,
+  },
+};
+export const DUTY_IDS = Object.keys(DUTIES) as DutyId[];
+
+/** Work that existed before the contract, with its own events, limits and screens, unchanged. `acts` recognises what it
+ *  writes by itself, so that a stop holds for it too. */
+export interface ExistingInfo {
+  id: ExistingId;
+  agent: AgentId;
+  /** everyone who takes part, where it is more than one agent */
+  members?: AgentId[];
+  name: string;
+  purpose: string;
+  may: string[];
+  mayNot: string[];
+  acts: (e: KernelEvent) => boolean;
+}
+export const EXISTING: Record<ExistingId, ExistingInfo> = {
+  'carrier.booking': {
+    id: 'carrier.booking',
+    agent: 'carrier',
+    name: 'Carrier bookings',
+    purpose: 'Proposes a carrier for each planned load without one, with its price, record and predicted arrival.',
+    may: ['Propose a booking from a shortlist', 'Book alone inside its own limits (simulated, in the sandbox)'],
+    mayNot: ['Book on a price that is not agreed', 'Contact a client', 'Turn a load into a shipment'],
+    acts: (e) => e.type === 'AGENT_BOOKING_MADE' && e.alone,
+  },
+  'carrier.outreach': {
+    id: 'carrier.outreach',
+    agent: 'carrier',
+    name: 'Carrier outreach',
+    purpose: 'Drafts a chase to a carrier when a shipment goes quiet or a proof of delivery is late.',
+    may: ['Draft a message to a carrier', 'Send the kinds an admin lets go alone (simulated, in the sandbox)'],
+    mayNot: ['Write to a client', 'Send real mail without a person'],
+    acts: (e) => e.type === 'OUTREACH_SENT' && e.alone,
+  },
+  'lead.firstlook': {
+    id: 'lead.firstlook',
+    agent: 'lead',
+    name: 'First look at an exception',
+    purpose: 'Writes the likely cause and the suggested next step on each new exception.',
+    may: ['Write a note', 'Draft a client notice for a person to approve'],
+    mayNot: ['Resolve the exception', 'Send the notice'],
+    acts: (e) => e.type === 'TRIAGE_NOTE',
+  },
+  'lead.news': {
+    id: 'lead.news',
+    agent: 'lead',
+    name: 'News sorting',
+    purpose: 'Sorts news matches into likely to affect freight, or set aside.',
+    may: ['Advise the person who reviews the news'],
+    mayNot: ['Confirm a story', 'Change a plan'],
+    acts: (e) => e.type === 'NEWS_TRIAGED',
+  },
+  'lead.room': {
+    id: 'lead.room',
+    agent: 'lead',
+    members: ['twin', 'lead', 'carrier', 'customs', 'finance', 'comms'],
+    name: 'Ops room',
+    purpose: 'Works one incident together and proposes a plan of moves the twin has priced.',
+    may: ['Propose a plan', 'Order moves inside the room’s own limits, of kinds that have earned it'],
+    mayNot: ['Contact a client', 'Order a move the twin has not priced'],
+    acts: (e) => e.type === 'OPS_ACTED_ALONE' || (e.type === 'OPS_PLAN_DECIDED' && e.auto) || (e.type === 'MITIGATION' && e.actor === 'system'),
+  },
+  'planning.replan': {
+    id: 'planning.replan',
+    agent: 'planning',
+    name: 'Trip re-planning',
+    purpose: 'Runs the trip planner again when the facts change and proposes a better plan.',
+    may: ['Propose new trips for loads still being planned'],
+    mayNot: ['Change a trip without a person', 'Touch a load that has a tender out'],
+    acts: (e) => e.type === 'REPLAN_RAISED',
+  },
+};
+export const EXISTING_IDS = Object.keys(EXISTING) as ExistingId[];
+
+export const isScope = (s: unknown): s is StopScope => typeof s === 'string' && (s === 'all' || Object.hasOwn(DUTIES, s) || Object.hasOwn(EXISTING, s) || Object.hasOwn(AGENT, s));
+export const isDuty = (d: unknown): d is DutyId => typeof d === 'string' && Object.hasOwn(DUTIES, d);
+
+/** Admin-only events a duty may still write alone: the admin's limit is the admin's say-so. Keep this list as short as it is. */
+export const DELEGABLE = new Set<string>(['INVOICE_APPROVED']);
+/** Events that spend money: done alone only with a known amount above zero, counted against the limits. */
+export const SPENDS = new Set<string>(['INVOICE_APPROVED', 'MITIGATION', 'TENDER_SENT', 'SPOT_AWARDED']);
+const NEVER_ALONE = /^(AGENT_|OPS_|CLIENT_|CUSTOMS_|OUTREACH_(SENT|DECIDED|ALONE)|TRIAGE_DECIDED|REPLAN_APPROVED|IBP_)|_SHARED$/;
+/** Whether an event may ever be written with no person: nothing that reaches a client or an authority, decides for a
+ *  person, changes a limit, or is an admin's, whatever the registry entry above says. */
+export const mayWriteAlone = (type: string) => !NEVER_ALONE.test(type) && (roleFor(type) !== 'admin' || DELEGABLE.has(type));

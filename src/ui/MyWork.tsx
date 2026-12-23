@@ -338,7 +338,7 @@ export function MyWork() {
                   Data feed {f.source.name}
                   {f.source.simulated && ' (simulated)'}: {STATE_WORD[f.state].toLowerCase()}
                 </span>
-                <button className="text-[12.5px] text-ai hover:underline" onClick={() => void openStageWith(ui.go, 'intake', ['Feed health'])}>
+                <button className="text-[12.5px] text-ai hover:underline" onClick={() => void openStageWith(ui.go, 'intake', [], 'feeds')}>
                   Open
                 </button>
               </li>

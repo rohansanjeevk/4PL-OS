@@ -71,7 +71,10 @@ const one = book(
   ok('1: the header is found under the title rows', o.t.headerRow === 3 && o.t.records === 3, `${o.t.headerRow} ${o.t.records}`);
   ok('1: the total is skipped, and said', o.t.skipped.length === 1 && o.t.skipped[0].row === 7);
   ok('1: odd headers are matched', o.mapping.origin === 'Port of Loading' && o.mapping.depart === 'ETD (planned)' && o.mapping.weight === 'Gross Wt' && o.mapping.carrier === 'Shipping Line' && o.mapping.container === 'Container No.' && o.mapping.ref === 'Job #', JSON.stringify(o.mapping));
-  ok('1: a close name is marked for a person', o.matches.find((m) => m.field.key === 'depart')!.how === 'similar');
+  ok('1: a note in brackets does not make a name doubtful', o.matches.find((m) => m.field.key === 'depart')!.how === 'name');
+  const close = open([['Customer A/c', 'Order date', 'From', 'To'], ['Acme', '12-12-2026', 'Pune', 'Nagpur']]).matches;
+  ok('1: a close name is marked for a person', close.find((m) => m.field.key === 'client')!.how === 'similar');
+  ok('1: a column of dates is never the shipment number', close.find((m) => m.field.key === 'ref')!.column === '', close.find((m) => m.field.key === 'ref')!.column);
   // AF-102's 05/12 could be 12 May: but 14/12 and 24/12 settle the departure column; the arrival column has 25/12
   ok('1: only the weight with no unit is asked', o.qs.map((q) => q.id).join() === 'unit', o.qs.map((q) => q.id).join());
   const m = { ...o.mapping, client: 'Consignee A/c' };
@@ -207,7 +210,7 @@ ok('a port under its city’s name is the one on record', JSON.stringify(place('
   const b = { aggregateId: '_', shipmentId: '_', occurredAt: NOW, recordedAt: NOW, source: 'manual', actor: 'me' };
   const evs = [
     { ...b, id: '1', type: 'DATA_SOURCE_SET', dataSource: s },
-    { ...b, id: '2', type: 'DATA_IMPORTED', importId: 'i1', sourceId: s.id, source: s.name, holds: 'shipments', file: 'a.xlsx', columns: ['x'], got: 5, taken: 3, updated: 0, already: 0, refused: 2, reasons: [] },
+    { ...b, id: '2', type: 'DATA_IMPORTED', importId: 'i1', sourceId: s.id, sourceName: s.name, holds: 'shipments', file: 'a.xlsx', columns: ['x'], got: 5, taken: 3, updated: 0, already: 0, refused: 2, reasons: [] },
     { ...b, id: '3', source: 'edi', type: 'MILESTONE', classifier: 'ACT', code: 'DEPARTED', legSeq: 1, at: NOW, locationId: 'INNSA' },
   ] as unknown as KernelEvent[];
   const f = feedSources(evs);
@@ -218,7 +221,7 @@ ok('a port under its city’s name is the one on record', JSON.stringify(place('
   const none = { shipments: 0, orders: 0, rates: 0, status: false, connection: false };
   const pl = connectionPlan({ systems: ['sap'], arrives: ['mail', 'edi'], carriers: ['MAEU'] }, { artifact: true, canSimulate: false, gmail: false, server: noFeedServer }, none);
   ok('the plan starts with shipments', pl[0].id === 'shipments' && pl[0].state === 'now');
-  ok('a route that needs the server says it waits, and for what', pl.filter((x) => ['system', 'tracking', 'schedule'].includes(x.id)).every((x) => x.state === 'waits' && /#1206/.test(x.note ?? '')));
+  ok('a route that needs the server says it waits, and for what', pl.filter((x) => ['system', 'tracking', 'schedule'].includes(x.id)).every((x) => x.state === 'waits' && /server/.test(x.note ?? '')));
   ok('nothing is unlocked with no data', unlocks(none).every((u) => !u.on));
 }
 done();

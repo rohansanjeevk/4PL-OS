@@ -19,6 +19,13 @@ test('a quiet feed and a renamed column are raised once, explained and settled b
   await expect(renamed).toContainText('Format changed');
   await expect(page.getByTestId('feed-practice-rate-sheet')).toContainText('Arriving as usual');
 
+  // the list under Connect your data says the same, and opens it
+  await page.getByRole('tab', { name: 'Connect your data' }).or(page.getByRole('button', { name: 'Connect your data' })).first().click();
+  const list = page.getByTestId('feeds').getByRole('row', { name: /Practice daily orders/ });
+  await expect(list).toContainText('Gone quiet');
+  await list.getByRole('button', { name: 'Gone quiet' }).click();
+  await expect(quiet).toBeVisible();
+
   await page.evaluate(() => (location.hash = 'orders'));
   await expect(page.getByTestId('stale-note')).toContainText('and 1 more feed');
   await page.evaluate(() => (location.hash = 'mywork'));

@@ -237,7 +237,7 @@ export interface FeedServer {
   /** what it waits for, in words, while it is off */
   waits: string;
 }
-export const noFeedServer: FeedServer = { enabled: false, waits: 'It needs the standalone site’s server, which is being built (#1206).' };
+export const noFeedServer: FeedServer = { enabled: false, waits: 'It needs the standalone site’s server, which is being built.' };
 
 // ---------- what to connect, and how ----------
 export type SystemId = 'sheets' | 'sap' | 'oracle' | 'dynamics' | 'tally' | 'tms' | 'other';
