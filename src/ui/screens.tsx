@@ -51,6 +51,8 @@ export const Demo = on(() => import('./Demo'), 'Demo');
 // The Academy (#542): its screen, and the lesson bar shown across screens while a lesson is open
 export const Academy = on(() => import('./Academy'), 'Academy');
 // The Processes hub (#728): one card per end-to-end process, its stages with live status, and its Academy track
+// The agents at work while the app is open (#1181): draws nothing
+export const AgentRuns = on(() => import('./AgentRuns'), 'AgentRuns');
 export const Processes = on(() => import('./Processes'), 'Processes');
 // The control room (#835): the control tower as a wall display, opened from the Tower or the command palette
 export const ControlRoom = on(() => import('./ControlRoom'), 'ControlRoom');
@@ -74,6 +76,8 @@ export const PlanMoney = on(() => import('./PlanMoney'), 'PlanMoney');
 export const MlBench = on(() => import('./MlBench'), 'MlBench');
 // Freight audit → Recoveries (#566): the recovery ledger, chases, the gainshare statement and the value view
 // Freight audit → EU carbon (#1034): ETS and FuelEU surcharges against the contract and an estimate
+// Freight audit → Finance desk (#1183): what Finance proposes per invoice, and disputes followed to the credit note
+export const FinanceDesk = on(() => import('./FinanceDesk'), 'FinanceDesk');
 export const EuCarbon = on(() => import('./EuCarbon'), 'EuCarbon');
 export const Recoveries = on(() => import('./Recoveries'), 'Recoveries');
 

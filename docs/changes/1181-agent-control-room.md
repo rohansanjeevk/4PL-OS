@@ -1,0 +1,3 @@
+## Control room for agents, and shadow mode (#1181, part two)
+
+**Ops room → Everyday work** shows every agent's jobs in one place: what waits for a person, each job's mode and limits, what it did alone, how its choices turned out, and a stop button for one job, one agent or all of them. Every job starts in shadow mode: it records what it would have done, shows nobody, and is compared with what a person then decided. Agreement and outcomes come with their ranges; time saved is an estimate with its assumption. While the app is open, agents look every five minutes in one tab, and the screen says how long nothing ran before that. New Academy lesson: "Decide how far an agent may go".

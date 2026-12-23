@@ -117,6 +117,9 @@ function checks(lessonId: string, stepId: string, f: Record<string, string | num
   ok(`${lessonId}/${stepId}: passes on the real action`, stepPasses(s, ctxFor(f, good.map((g) => ev(g)))));
 }
 checks('money-findings', 'raise-case', facts('money-findings').facts, [{ type: 'RECOVERY_RAISED', case: { id: 'c', source: { kind: 'finding' } } }], [{ type: 'RECOVERY_RAISED', case: { id: 'c', source: { kind: 'audit' } } }]);
+const ffd = facts('money-finance-desk').facts;
+checks('money-finance-desk', 'dispute', ffd, [{ type: 'INVOICE_DISPUTED', invoiceId: ffd.invoiceId, lines: [1], amount: 1, note: 'x' }], [{ type: 'INVOICE_DISPUTED', invoiceId: 'other' }]);
+checks('money-finance-desk', 'reply', ffd, [{ type: 'INVOICE_REPLY_RECORDED', invoiceId: ffd.invoiceId, replyId: 'r', text: 'x' }], [{ type: 'INVOICE_REPLY_RECORDED', invoiceId: 'other', replyId: 'r', text: 'x' }]);
 checks('money-eu-carbon', 'raise-carbon', {}, [{ type: 'RECOVERY_RAISED', case: { id: 'c', type: 'eu-carbon' } }], [{ type: 'RECOVERY_RAISED', case: { id: 'c', type: 'overcharge' } }]);
 checks('money-tax-markets', 'approve', {}, [{ type: 'CLIENT_INVOICE_DECIDED', invoiceId: HANSE_INVOICE_ID, decision: 'approved' }], [{ type: 'CLIENT_INVOICE_DECIDED', invoiceId: 'CIOTHER', decision: 'approved' }, { type: 'CLIENT_INVOICE_DECIDED', invoiceId: HANSE_INVOICE_ID, decision: 'void' }]);
 const fc = facts('money-cbam').facts;
@@ -134,6 +137,8 @@ const bookProposed = { type: 'AGENT_BOOKING_PROPOSED', proposal: { id: 'abk1', l
 checks('rd-carrier-desk', 'look', facts('rd-carrier-desk').facts, [bookProposed], [{ type: 'AGENT_BOOKING_PROPOSED', proposal: { id: 'abk2', loadId: 'LOTHER' } }]);
 checks('rd-rehearsal', 'try', facts('rd-rehearsal').facts, [{ type: 'AGENT_BOOKING_PROPOSED', proposal: { id: 'abk1', loadId: facts('rd-rehearsal').facts.loadId } }], [{ type: 'AGENT_BOOKING_PROPOSED', proposal: { id: 'abk2', loadId: 'LOTHER' } }]);
 checks('rd-carrier-desk', 'decide', facts('rd-carrier-desk').facts, [bookProposed, { type: 'AGENT_BOOKING_DECIDED', proposalId: 'abk1', decision: 'refused' }], [bookProposed, { type: 'AGENT_BOOKING_DECIDED', proposalId: 'abk2', decision: 'refused' }]);
+checks('ct-agents', 'stop', {}, [{ type: 'AGENT_STOPPED', scope: 'finance' }], [{ type: 'AGENT_RESUMED', scope: 'finance' }]);
+checks('ct-agents', 'resume', {}, [{ type: 'AGENT_STOPPED', scope: 'finance' }, { type: 'AGENT_RESUMED', scope: 'finance' }], [{ type: 'AGENT_STOPPED', scope: 'finance' }, { type: 'AGENT_RESUMED', scope: 'lead' }]);
 const fe = facts('oa-exporter').facts;
 checks('oa-exporter', 'review', fe, [{ type: 'DOC_HS_REVIEWED', docId: fe.docId, replacementId: fe.replacementId, reason: 'corrected-document' }], [{ type: 'DOC_HS_REVIEWED', docId: 'Dother', replacementId: fe.replacementId }]);
 checks('an-pace', 'scan', {}, [{ type: 'WH_SCAN', site: 'BHW', step: 'pick', at: NOW }], [{ type: 'WH_SETUP_SET' }]);

@@ -170,6 +170,7 @@ export type KernelEvent =
   | (Base & import('./etrade').ETradeEvent) // our record of bills of lading: issued, transferred, surrendered, back to paper (#1035)
   | (Base & import('./eucarbon').EuCarbonEvent) // EU allowance prices for the carbon surcharge estimate (#1034)
   | (Base & import('./evolve').EvolveEvent)
+  | (Base & import('./financeaudit').FinanceAuditEvent) // what passed with a carrier about an invoice (#1183)
   | (Base & import('./findings').FindingEvent) // container releases and GST supplier statements for the recovery detectors (#567)
   | (Base & import('./gst').GstEvent)
   | (Base & import('./ibpcycle').IbpCycleEvent)
