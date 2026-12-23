@@ -346,7 +346,7 @@ export function healthOf(s: FeedSource, now: number, ctx: FeedContext = {}): Fee
   else if (rhythm && lastAt != null) {
     const waited = countedMs(lastAt, now, rhythm.days, tz);
     if (waited > rhythm.limitMs)
-      issue = { key: `quiet:${lastAt}`, state: 'quiet', since: lastAt, text: `Nothing has come for ${span(now - lastAt)}. ${rhythmText(rhythm)}. A public holiday would look the same.`, todo: 'Ask the sender whether the file went out, or run the feed again.' };
+      issue = { key: `quiet:${lastAt}`, state: 'quiet', since: lastAt, text: `Nothing has come for ${span(now - lastAt)}, longer than this feed usually leaves. A public holiday would look the same.`, todo: 'Ask the sender whether the file went out, or run the feed again.' };
   }
   if (issue) {
     const affects = { ...full.affects, shipments: restingOn(s, ctx.shipments) };

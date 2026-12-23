@@ -107,13 +107,13 @@ function Row({ f }: { f: Health }) {
           {STATE_WORD[f.state]}
         </span>
       </div>
-      <p className="mt-1 max-w-[90ch] text-body">{f.text}</p>
+      {f.text !== `${STATE_WORD[f.state]}.` && <p className="mt-1 max-w-[90ch] text-body">{f.text}</p>}
       <dl className="mt-2 grid max-w-4xl grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-3">
         <Fact label="Last data">{f.lastAt == null ? 'None yet' : `${rel(f.lastAt, k.now)} (${day(f.lastAt)})`}</Fact>
         <Fact label="Usual">{f.rhythm ? rhythmText(f.rhythm) : 'Not known yet'}</Fact>
         <Fact label="Latest run">{!s.logged ? 'Not logged' : !latest ? 'None' : latest.error ? `Failed: ${latest.error}` : `${latest.taken} taken, ${latest.already} already in, ${latest.refused} refused, of ${latest.got}`}</Fact>
       </dl>
-      {f.refusedUsual && f.refusedUsual.k > 0 && <p className="mt-1 text-small text-muted">Refused on the runs before: {rateText(f.refusedUsual.k, f.refusedUsual.n)}</p>}
+      {f.refusedUsual && !!latest?.refused && <p className="mt-1 text-small text-muted">Refused on the runs before: {rateText(f.refusedUsual.k, f.refusedUsual.n)}</p>}
 
       {issue && (
         <div className="mt-3 max-w-4xl rounded-card border border-line bg-raise p-3">
@@ -133,8 +133,8 @@ function Row({ f }: { f: Health }) {
                 {f.changes.map((c, i) => (
                   <tr key={i} className="border-t border-line2 align-top">
                     <td className="py-1 pr-3">{c.label ?? (c.kind === 'unit' ? 'Unit' : 'Not matched')}</td>
-                    <td className="break-words pr-3">{c.before ?? 'Not sent'}</td>
-                    <td className="break-words">
+                    <td className="break-words py-1 pr-3">{c.before ?? 'Not sent'}</td>
+                    <td className="break-words py-1">
                       {c.after ?? 'Not sent'}
                       {c.suggest && <span className="text-muted"> (suggested match)</span>}
                       {c.blocked && <div className="text-small text-amber">{c.blocked}</div>}

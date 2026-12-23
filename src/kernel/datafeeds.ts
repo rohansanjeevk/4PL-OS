@@ -105,7 +105,10 @@ export function feedSources(events: readonly KernelEvent[]): FeedSource[] {
   const unlogged = (id: string, at: number, x: Omit<FeedSource, 'id' | 'runs' | 'logged' | 'lastAt'>) => {
     const s = out.get(id);
     if (!s) out.set(id, { id, runs: [], logged: false, lastAt: at, ...x });
-    else if (at > (s.lastAt ?? 0)) s.lastAt = at;
+    else {
+      if (at > (s.lastAt ?? 0)) s.lastAt = at;
+      if (s.name === id || s.partyId == null) Object.assign(s, { name: x.name, partyId: x.partyId });
+    }
   };
   const connected = projectConnections(events);
 
@@ -121,6 +124,11 @@ export function feedSources(events: readonly KernelEvent[]): FeedSource[] {
       const r = e;
       const s = out.get(r.sourceId) ?? { id: r.sourceId, name: r.file ?? r.sourceId, kind: 'sheet' as const, holds: r.holds, runs: [], logged: true };
       s.runs.push({ at: r.recordedAt, by: r.actor, got: r.got, taken: r.taken, already: r.already, refused: r.refused, reasons: r.reasons ?? [], columns: r.columns, dates: r.dates, unit: r.unit, error: r.error, file: r.file, importId: r.importId });
+      s.logged = true; // a route that starts logging its runs is judged from then on
+      if (r.sourceId.startsWith('edi:')) s.kind = 'edi';
+      else if (r.sourceId.startsWith('tracking:')) s.kind = 'tracking';
+      else if (r.sourceId.startsWith('sensor:')) s.kind = 'sensor';
+      else if (r.sourceId.startsWith('mail:')) s.kind = 'mail';
       out.set(r.sourceId, s);
     } else if (e.type === 'CONNECTION_SET') {
       const c = connected.has(e.connection?.id) ? e.connection : null; // one the connectors screen refuses is not a feed

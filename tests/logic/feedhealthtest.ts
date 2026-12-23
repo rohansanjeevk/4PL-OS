@@ -43,7 +43,7 @@ ok('one failed try is said, not raised', healthOf(src([...four.map((t) => run(t)
 
 // ---- quiet ----
 const quiet = healthOf(src(four.map((t) => run(t))), last(four) + 5 * D);
-ok('missed on Monday and Tuesday, it is quiet by Wednesday', quiet.state === 'quiet' && /from 20 arrivals/.test(quiet.text) && /Monday to Friday/.test(quiet.text), quiet.text);
+ok('missed on Monday and Tuesday, it is quiet by Wednesday', quiet.state === 'quiet' && /Monday to Friday, from 20 arrivals/.test(rhythmText(quiet.rhythm!)) && /for 5 days/.test(quiet.text), quiet.text);
 ok('a weekly file missed is quiet before the next one is due', healthOf(src(weekly.map((t) => run(t))), last(weekly) + 12 * D).state === 'quiet');
 ok('runs that bring no records are not data', healthOf(src([...four.map((t) => run(t)), run(last(four) + 4 * D, { got: 0, taken: 0 })]), last(four) + 5 * D).state === 'quiet');
 ok('time is counted only on the feed’s own days', countedMs(MON + 4 * D, MON + 7 * D, [1, 2, 3, 4, 5]) === D && countedMs(MON, MON - 1, [1]) === 0);
@@ -126,6 +126,10 @@ const listed = feedSources([
 const by = (id: string) => listed.find((x) => x.id === id);
 ok('a connection is listed with its real runs, test runs left out; pausing it is not a change of match', by('c1')?.runs.length === 1 && by('c1')?.runs[0].refused === 60 && by('c1')?.paused === true && by('c1')?.matchedAt === MON);
 ok('EDI, tracking and sensors are listed as not logged; simulated and typed-in milestones are no feed', listed.length === 4 && ['edi:XX', 'tracking:ZZZZ', 'sensor:sample'].every((id) => by(id)?.logged === false && by(id)?.lastAt === MON) && feedHealth(listed, MON + 90 * D).every((h) => !h.issue));
+
+const imp = E({ type: 'DATA_IMPORTED', importId: 'i', sourceId: 'edi:XX', holds: 'milestones', columns: [], got: 3, taken: 3, already: 0, refused: 0, reasons: [], recordedAt: MON + H });
+const ms = E({ type: 'MILESTONE', source: 'edi', actor: 'edi:XX' });
+ok('once a route logs its runs it is judged, whichever came first', [[ms, imp], [imp, ms]].every((l) => { const [f] = feedSources(l); return f.logged && f.kind === 'edi' && f.partyId === 'XX' && f.name === 'XX EDI' && f.runs.length === 1; }));
 
 // ---- the sync log says enough to judge a connection ----
 const c: Connection = { id: 'c1', connectorId: 'x', name: 'ERP', entity: 'items', mapping: { sku: 'Material', description: 'Text' }, paused: false };
