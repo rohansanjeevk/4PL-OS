@@ -693,7 +693,10 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
   for (const inv of list) {
     const ov = overrides.get(inv.id);
     const numKey = `${inv.partyId}|${norm(inv.number)}`;
-    if (seenNumber.has(numKey)) inv.duplicateOf = seenNumber.get(numKey);
+    // a credit note (negative total) is not a second receipt of the invoice it credits, and it does not
+    // claim the number against a later invoice either
+    if (inv.total < 0) { /* credit note: no duplicate marking */ }
+    else if (seenNumber.has(numKey)) inv.duplicateOf = seenNumber.get(numKey);
     else seenNumber.set(numKey, inv.id);
     const used = new Set<string>();
     const until = decidedAt.get(inv.id) ?? Infinity;
@@ -701,6 +704,9 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
     const setting = inForce[inForce.length - 1];
     inv.matches = inv.lines.map((ln) => {
       const base: LineMatch = { ...ln, status: 'unmatched', variance: 0, why: '' };
+      // a negative line is a credit against an earlier billing, not a second billing of the same charge:
+      // it is never duplicate or without basis, and it does not claim the billed slot for that charge
+      if (ln.amount < 0) return { ...base, status: 'under', expected: 0, variance: ln.amount, why: 'Credit line: it reduces what was billed earlier, so nothing is claimed back on it' };
       if (inv.duplicateOf) return { ...base, status: 'duplicate', variance: ln.amount, why: `Invoice number already received (${inv.number})` };
       if (ln.code === 'TAX') return taxLine(inv, ln, base, partyOf);
       const sid = findShipment(ln.ref, inv.partyId);
