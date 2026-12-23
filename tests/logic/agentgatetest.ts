@@ -73,6 +73,8 @@ ok('the ops room still seats its six members, in order', ROOM.join() === 'twin,l
 ok('every duty and existing job belongs to a member of the team', [...Object.values(DUTIES), ...Object.values(EXISTING)].every((d) => !!AGENT[d.agent] && d.id.startsWith(`${d.agent}.`)));
 ok('every mark is its own', new Set(Object.values(AGENT).map((a) => a.mark)).size === Object.keys(AGENT).length);
 ok('nothing in the registry that may be done alone contacts anyone or writes what only a person may', Object.values(DUTIES).every((d) => Object.values(d.actions).every((a) => !a.alone || (a.contacts === 'none' && a.effects.every(mayWriteAlone)))));
+const ask = DUTIES['carrier.negotiate'].actions.negotiate;
+ok('a counter-offer to a carrier always has a person behind it (#1185, #1209)', !ask.alone && ask.contacts === 'carrier' && ask.effects.every((t) => !mayWriteAlone(t)));
 ok('a client notice, a filing, a limit and an outreach send never go alone', ['CLIENT_NOTICE_APPROVED', 'CUSTOMS_FILING_SENT', 'OUTREACH_SENT', 'AGENT_LIMITS_SET', 'OPS_LIMITS_SET', 'RATECARD_PUBLISHED', 'DISPUTE_SETTLED'].every((t) => !mayWriteAlone(t)));
 ok('every duty starts in shadow with its limits at zero', DUTY_IDS.every((d) => modeOf(book(), d) === 'shadow' && Object.values(limitsOf(book(), d)).every((v) => v === 0)));
 ok('modes, limits and starting again are admin only', ['AGENT_MODE_SET', 'AGENT_LIMITS_SET', 'AGENT_RESUMED'].every((t) => ADMIN_ONLY_AWAITING_DB.has(t) && !allowsEvent('contributor', { type: t })) && allowsEvent('contributor', { type: 'AGENT_STOPPED' }));
