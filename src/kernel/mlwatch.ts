@@ -15,7 +15,7 @@ import { judgeRate, rateJob, rateSeries, RATE_WAY, type RateCheck, type RateSeri
 import type { PricePoint } from './ownindex';
 import { WEEK } from './allocation';
 import { buildInvoices, judgeInvoices, standouts, type InvoiceCheck, type Standout } from './mlinvoice';
-import { bandOf, buildRisk, judgeRisk, riskJob, type RiskArgs, type RiskCheck, type RiskTable } from './mlrisk';
+import { buildRisk, judgeRisk, rankOpen, riskJob, type RiskArgs, type RiskCheck, type RiskTable } from './mlrisk';
 import { judgeVolume, METHOD_TEXT, volumeSeries, type VolumeCheck, type VolumeKind, type VolumeSeries } from './mlvolume';
 import type { RiskFit } from './work/mlforest';
 
@@ -78,13 +78,11 @@ export interface WatchRun {
   flagged: { id: string; label: string }[];
 }
 export function riskRun(t: RiskTable, fit: RiskFit, c: RiskCheck): WatchRun {
-  const model = c.change.verdict === 'better';
-  const s = model ? c.model : c.simple;
-  const flagged = t.open
-    .map((o, i) => ({ o, score: model ? fit.open[i] : o.simple, high: model ? bandOf(c, fit.open[i]) === 'high' : o.simple >= c.simpleLeast }))
-    .filter((x) => x.high)
-    .sort((a, b) => b.score - a.score || (a.o.sid < b.o.sid ? -1 : 1))
-    .map(({ o }) => ({ id: o.sid, label: o.ref }));
+  const model = c.used === 'model';
+  const s = c[c.used];
+  const flagged = rankOpen(t, fit, c)
+    .filter((o) => o.band === 'high')
+    .map((o) => ({ id: o.sid, label: o.ref }));
   return { way: model ? 'the trained model' : 'the delay already showing', model, worth: s.n > 0 && s.late / s.n > c.testedLate / c.tested, score: { value: s.n ? s.late / s.n : 0, n: s.n }, seen: { ids: flagged.slice(0, MAX_IDS).map((f) => f.id) }, flagged };
 }
 export function volumeRun(s: VolumeSeries, c: VolumeCheck): WatchRun {

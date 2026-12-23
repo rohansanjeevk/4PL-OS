@@ -5,7 +5,7 @@ import { useKernel } from '@/kernel/kernel';
 import { project } from '@/kernel/projector';
 import { mlEngine } from '@/kernel/mlengine';
 import { DIMENSION, RISK_FOUND, rateText } from '@/kernel/metrics';
-import { bandOf, buildRisk, DEFAULT_LEAD_D, judgeRisk, LEADS_D, MIN_EACH, MIN_ROWS, reasons, requiredDates, RISK_INPUTS, riskJob, type Band, type RiskCheck, type RiskTable } from '@/kernel/mlrisk';
+import { buildRisk, DEFAULT_LEAD_D, judgeRisk, LEADS_D, MIN_EACH, MIN_ROWS, rankOpen, requiredDates, RISK_INPUTS, riskJob, standsOut, type Band, type RankedOpen, type RiskCheck, type RiskTable } from '@/kernel/mlrisk';
 import { riskRun } from '@/kernel/mlwatch';
 import type { RiskFit } from '@/kernel/work/mlforest';
 import type { Mode, ShipmentState } from '@/kernel/types';
@@ -30,10 +30,13 @@ interface Trained {
 }
 
 /** A share as a bar, with its count beside it. */
-function Share({ label, late, n, colour }: { label: string; late: number; n: number; colour: string }) {
+function Share({ label, used, late, n, colour }: { label: string; used: boolean; late: number; n: number; colour: string }) {
   return (
-    <div className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[210px_minmax(0,1fr)_110px] sm:items-center" title={rateText(late, n)}>
-      <span>{label}</span>
+    <div className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[250px_minmax(0,1fr)_110px] sm:items-center" title={rateText(late, n)}>
+      <span>
+        {label}
+        {used && <span className="text-muted"> (used)</span>}
+      </span>
       <span className="h-3.5 rounded-label bg-sel">
         <span className="block h-full rounded-label" style={{ width: `${n ? (late / n) * 100 : 0}%`, background: colour }} />
       </span>
@@ -93,16 +96,13 @@ export function MlRisk({ ships, watches, start, ...asked }: { ships: Map<string,
     }
   };
 
-  const open = useMemo(
-    () => (out ? out.table.open.map((o, i) => ({ ...o, score: out.fit.open[i], band: bandOf(out.check, out.fit.open[i]) })).sort((a, b) => b.score - a.score) : []),
-    [out],
-  );
+  const open = useMemo(() => (out ? rankOpen(out.table, out.fit, out.check) : []), [out]);
   const high = open.filter((o) => o.band === 'high').length;
   const headline =
     step < 3 || !out
       ? 'Which shipments are likely to arrive late?'
       : step === 4
-        ? `Of the ${out.check.model.n} it ranked riskiest, ${out.check.model.late} were late`
+        ? `Of the ${out.check[out.check.used].n} ranked riskiest, ${out.check[out.check.used].late} were late`
         : open.length
           ? `${high} of ${ships_(open.length)} due within ${ahead(lead)} ${high === 1 ? 'is' : 'are'} at high risk of being late`
           : `No shipment on time so far is due within ${ahead(lead)}`;
@@ -116,7 +116,7 @@ export function MlRisk({ ships, watches, start, ...asked }: { ships: Map<string,
         {step === 0 && (
           <>
             {watches}
-            <Intro more={<>The bench looks at shipments that have finished, as they stood some days before their planned delivery, and learns what the late ones had in common. The newest ones are held back, so you can see how it would have done. It changes no other figure in the app and contacts nobody.</>}>
+            <Intro more={<>The bench looks at shipments that have finished, as they stood some days before their planned delivery, and learns what the late ones had in common. The newest ones are held back, so you can see how it would have done. The list uses the trained model only when it was clearly better there than ranking by the delay already showing. It changes no other figure in the app and contacts nobody.</>}>
               Train a prediction on your own history in five short steps. The settings are already chosen; change them only if you want to. The date, client and mode filters above do not apply here.
             </Intro>
             <Questions {...asked} />
@@ -236,17 +236,16 @@ export function MlRisk({ ships, watches, start, ...asked }: { ships: Map<string,
   );
 }
 
-type OpenScored = RiskTable['open'][number] & { score: number; band: Band };
-
-/** One line on whether the model earned its place, the same on the result and the past check. */
+/** One line on which way is used and why, the same on the result and the past check. */
 function verdict(c: RiskCheck): string {
-  if (c.change.verdict === 'better') return 'The model finds late shipments clearly better than ranking them by the delay already showing.';
-  if (c.change.verdict === 'worse') return 'The model did worse than simply ranking shipments by the delay already showing. Use that instead.';
-  if (c.change.verdict === 'few') return 'Too few shipments were held back to say whether the model beats ranking them by the delay already showing.';
-  return 'The model does about as well as ranking shipments by the delay already showing, so that simpler rule is just as good here.';
+  const v = c.change.verdict;
+  if (v === 'better') return 'The trained model found clearly more late shipments than ranking by the delay already showing, so the list uses the model.';
+  if (v === 'worse') return 'Ranking by the delay already showing found clearly more late shipments than the trained model, so the list uses that.';
+  if (v === 'few') return 'Too few shipments were held back to say whether the trained model beats ranking by the delay already showing, so the list uses the simpler ranking.';
+  return 'The trained model was not clearly better than ranking by the delay already showing, so the list uses the simpler ranking.';
 }
 
-function Result({ out, open, lead, onOpen, onCheck }: { out: Trained; open: OpenScored[]; lead: number; onOpen: (id: string) => void; onCheck: () => void }) {
+function Result({ out, open, lead, onOpen, onCheck }: { out: Trained; open: RankedOpen[]; lead: number; onOpen: (id: string) => void; onCheck: () => void }) {
   const [all, setAll] = useState(false);
   const shown = all ? open : open.slice(0, FIRST);
   const drivers = out.fit.drivers.filter((d) => d.weight >= 0.03).slice(0, 5);
@@ -254,11 +253,13 @@ function Result({ out, open, lead, onOpen, onCheck }: { out: Trained; open: Open
     const s = out.ships.get(sid);
     return s ? DIMENSION.lane.label(`${s.plan.origin}>${s.plan.destination}`) : '';
   };
-  const band = (b: Band) => out.check.bands.find((x) => x.id === b)!;
+  const levels = out.check.levels[out.check.used];
+  const band = (b: Band) => levels.find((x) => x.id === b)!;
+  const byModel = out.check.used === 'model';
   return (
     <>
-      <p className={cx(out.check.change.verdict !== 'better' && 'text-amber')}>
-        {verdict(out.check)}{' '}
+      <p data-testid="ml-used">
+        <b>Ranked by {byModel ? 'the trained model' : 'the delay already showing'}.</b> {verdict(out.check)}{' '}
         <button type="button" className="font-medium text-ai hover:underline" onClick={onCheck}>
           See the past check
         </button>
@@ -288,7 +289,7 @@ function Result({ out, open, lead, onOpen, onCheck }: { out: Trained; open: Open
                   </td>
                   <td className="pr-3">{lane(o.sid)}</td>
                   <td className="tnum whitespace-nowrap pr-3">{day(o.dueAt)}</td>
-                  <td className="text-muted">{o.band === 'low' ? '' : cap(reasons(out.table, out.fit, o.x).join(', and ') || 'no single thing')}</td>
+                  <td className="text-muted">{o.band === 'low' ? '' : cap(standsOut(out.table, out.fit, out.check, o).join('; ') || 'no single thing')}</td>
                 </tr>
               ))}
             </tbody>
@@ -303,10 +304,10 @@ function Result({ out, open, lead, onOpen, onCheck }: { out: Trained; open: Open
         <p className="mt-3 text-muted">There is nothing to score just now. The past check still shows how well it would have done.</p>
       )}
       <p className="mt-2 text-small text-muted">
-        In the past check, {out.check.bands.filter((b) => b.n > 0).map((b) => `${b.late} of ${b.n} shipments ranked ${b.label.toLowerCase()} were late`).join('; ')}. An estimate, made up to {ahead(lead)} before delivery is due.
+        In the past check, {levels.filter((b) => b.n > 0).map((b) => `${b.late} of ${b.n} shipments ranked ${b.label.toLowerCase()} were late`).join('; ')}. An estimate, made up to {ahead(lead)} before delivery is due.
       </p>
 
-      <SectionHead className="mt-3 !px-0" title="What drives it" note="Share of the model’s ranking that rests on each" />
+      <SectionHead className="mt-3 !px-0" title={byModel ? 'What drives it' : 'What the trained model leaned on'} note={byModel ? 'Share of the model’s ranking that rests on each' : 'The model does not rank the list above; this is what it learned from your history'} />
       {drivers.length ? (
         <ul className="grid max-w-[860px] gap-2" aria-label="What drives the prediction">
           {drivers.map((d) => {
@@ -335,20 +336,21 @@ function PastCheck({ c, lead }: { c: RiskCheck; lead: number }) {
   return (
     <>
       <p>
-        The model was tested on {ships_(c.tested)} it had not learned from, looked at within {ahead(lead)} of delivery being due, {day(c.from)} to {day(c.to)}. {c.testedLate} of them were late.
+        Both ways were tested on {ships_(c.tested)} the model had not learned from, looked at within {ahead(lead)} of delivery being due, {day(c.from)} to {day(c.to)}. {c.testedLate} of them were late.
       </p>
       <h2 className="mt-4 text-section font-semibold">
         Checking the riskiest fifth
         <Def name={RISK_FOUND.name} text={RISK_FOUND.definition} />
       </h2>
       <div className="mt-2 grid max-w-[760px] gap-2">
-        <Share label="Ranked by the model" late={c.model.late} n={c.model.n} colour={BAR_MODEL} />
-        <Share label="Ranked by the delay showing" late={c.simple.late} n={c.simple.n} colour={BAR_SIMPLE} />
+        <Share label="Ranked by the trained model" used={c.used === 'model'} late={c.model.late} n={c.model.n} colour={BAR_MODEL} />
+        <Share label="Ranked by the delay showing" used={c.used === 'simple'} late={c.simple.late} n={c.simple.n} colour={BAR_SIMPLE} />
       </div>
       <p className="mt-3" data-testid="ml-verdict">
         <b>{DIFFERENCE[c.change.verdict]}.</b> {verdict(c)}
       </p>
       <h2 className="mt-5 text-section font-semibold">Did the risk levels mean anything?</h2>
+      <p className="mt-0.5 text-muted">{c.used === 'model' ? 'Levels set by the trained model, as in the list.' : 'Levels set by the delay already showing, as in the list.'}</p>
       <div className="scroll-x mt-1">
         <table className="w-full max-w-[760px]" aria-label="How often each risk level was late">
           <thead>
@@ -360,7 +362,7 @@ function PastCheck({ c, lead }: { c: RiskCheck; lead: number }) {
             </tr>
           </thead>
           <tbody>
-            {c.bands.map((b) => (
+            {c.levels[c.used].map((b) => (
               <tr key={b.id} className="tnum border-b border-line2">
                 <td className="py-1.5">{b.label}</td>
                 <td className="text-right">{b.n}</td>
