@@ -31,7 +31,8 @@ import {
   type Proposal,
   type StopScope,
 } from './contract';
-import { DUTIES, EXISTING, isDuty, isScope, mayWriteAlone, SPENDS } from './registry';
+import { DUTIES, EXISTING, isDuty, isScope, mayWriteAlone, needsTwin, SPENDS } from './registry';
+import { cannot, FRESH_MS, rehearsalWaits, type Rehearsal, type Trial } from './rehearse';
 import { bareLimits, earnedActions, isStopped, limitErrors, limitsOf, modeOf, policyOf, projectAgents, type AgentBook, type BookedProposal } from './book';
 
 export interface GateCtx {
@@ -41,6 +42,9 @@ export interface GateCtx {
   now: number;
   /** the scheduled worker only drafts: with nobody there, nothing is done alone (rule 4, #1191) */
   runner: 'page' | 'worker';
+  /** what the twin showed (#1188), by proposal id outside shadow mode: only results this runner worked out itself, never
+   *  one a document brings */
+  rehearsed?: ReadonlyMap<string, Rehearsal>;
 }
 export type Modules = Partial<Record<DutyId, DutyModule>>;
 export async function loadDuties(ids: Iterable<DutyId>): Promise<Modules> {
@@ -104,6 +108,7 @@ export function aloneErrors(p: BookedProposal, c: GateCtx): string[] {
   if (!a.effects.every(mayWriteAlone)) out.push('It writes something only a person may write.');
   if (a.effects.some((t) => SPENDS.has(t)) && !(p.moneyInr && p.moneyInr > 0)) out.push('It spends money, and the amount is not known.');
   out.push(...limitErrors(b, p.duty, p.moneyInr, c.now));
+  if (needsTwin(a)) out.push(...rehearsalWaits(c.rehearsed?.get(p.id), c.now));
   const f = c.facts;
   if (!f.once(`agents:earned:${p.duty}`, () => earnedActions(b, p.duty, f.events as KernelEvent[])).has(p.action)) out.push('This kind of action has not earned it yet.');
   if ([...b.proposals.values()].some((o) => o.duty === p.duty && o.action === p.action && o.target.id === p.target.id && (o.status === 'refused' || o.status === 'changed'))) out.push('A person decided against this for the same item before.');
@@ -112,6 +117,21 @@ export function aloneErrors(p: BookedProposal, c: GateCtx): string[] {
 
 const agentEvent = (id: string, aggregateId: string, actor: string, at: number, body: object) => ({ id, aggregateId, shipmentId: '_agents', occurredAt: at, recordedAt: at, source: isDesk(actor) ? 'system' : 'manual', actor, ...body }) as unknown as KernelEvent;
 
+/** Proposals to try in the twin before `recordRun`: the new ones, and those waiting that may be done alone. A runner runs the
+ *  trials and puts each result, and each sentence, in `GateCtx.rehearsed` under its id. */
+export function trialsNow(mods: Modules, c: GateCtx): { id: string; trial: Trial | Rehearsal }[] {
+  const b = bookOf(c.facts);
+  return Object.values(mods).flatMap((m) => {
+    const mode = modeOf(b, m.id);
+    if (mode === 'off' || isStopped(b, m.id)) return [];
+    return [...draftsNow(m, c)].filter(([id, d]) => needsTwin(DUTIES[m.id].actions[d.action]) && (b.proposals.has(id) ? b.proposals.get(id)!.status === 'waiting' && mode === 'alone' : !b.proposals.has(proposalId(m.id, d, mode === 'shadow'))) && !(c.now - (c.rehearsed?.get(id)?.at ?? -Infinity) < FRESH_MS))
+      .slice(0, PROPOSALS_PER_RUN)
+      .map(([id, d]) => {
+        const t = m.trial?.(d, c.facts, c.now) ?? 'Not tried in the twin: its desk has not said how.';
+        return { id, trial: typeof t === 'string' ? cannot(t, d.key, c.now) : t };
+      });
+  });
+}
 /** One run of the duties that are on: what is new, what is no longer needed, what people did about shadow proposals and
  *  how finished ones turned out. Nothing when nothing changed, so a quiet run writes nothing. `words` and `ai` come from
  *  Claude, by proposal id, and only change how a reason reads. */
@@ -128,7 +148,9 @@ export function recordRun(mods: Modules, c: GateCtx, said: { words?: Record<stri
       .map((d) => toProposal(m.id, d, shadow, c.facts.workspace))
       .filter((p) => !b.proposals.has(p.id))
       .slice(0, PROPOSALS_PER_RUN)
-      .map((p) => {
+      .map((q) => {
+        const tried = needsTwin(DUTIES[m.id].actions[q.action]) ? c.rehearsed?.get(proposalId(m.id, q, false)) : undefined;
+        const p = tried ? { ...q, rehearsal: tried } : q;
         const w = checkedWords({ words: said.words?.[p.id] }, p);
         return w ? { ...p, words: w } : p;
       });

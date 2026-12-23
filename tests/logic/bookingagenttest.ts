@@ -11,6 +11,7 @@ import { sampleSeed } from '../../src/kernel/samplecards';
 import { SITUATIONS } from '../../src/kernel/academy';
 import '../../src/kernel/lessons';
 import { AGENT } from '../../src/kernel/ops';
+import type { Rehearsal } from '../../src/kernel/agents/rehearse';
 import { evtId, H } from '../../src/kernel/ids';
 import type { KernelEvent, ShipmentState } from '../../src/kernel/types';
 
@@ -23,12 +24,14 @@ const cases = [1, 2, 3].map(sit);
 const loadId = (i: number) => String(cases[i].facts.loadId);
 const BASE: KernelEvent[] = [...seed, ...cases.flatMap((c) => c.events)];
 const sorted = (l: KernelEvent[]) => [...l].sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1));
+// the twin has its own test (rehearsaltest.ts); here it has shown every booking better, so only the limits are tried
+const tried: Rehearsal = { verdict: 'better', why: 'In the twin it arrives in time.', key: 'k', at: NOW, runs: 4000 };
 const ctx = (extra: KernelEvent[] = [], o: Partial<BookingCtx> = {}): BookingCtx => {
   const events = sorted([...BASE, ...extra]);
   const now = o.now ?? NOW;
   const ord = projectOrders(events, none, now);
   const audit = projectAudit(events, none, ord.loads, undefined, true);
-  return { events, loads: ord.loads, shipments: none, cards: scorecards([], ord.tenders), rateCards: audit.cards, evidence: audit.evidence, blocked: new Set<string>(), workspace: 'sandbox', role: 'contributor', me: 'u1', now, ...o };
+  return { events, loads: ord.loads, shipments: none, cards: scorecards([], ord.tenders), rateCards: audit.cards, evidence: audit.evidence, blocked: new Set<string>(), workspace: 'sandbox', role: 'contributor', me: 'u1', now, rehearsed: () => tried, ...o };
 };
 const refuse = (f: () => unknown) => {
   try {
@@ -64,10 +67,10 @@ ok('space held with a carrier is shown with how much is used', draftBooking(full
 
 // ---- the proposal step on its own (#1181 registers it through an adapter) ----
 const pure = proposeBookings(c0.events, NOW, { perBookingInr: 0, perDayInr: 0 });
-ok('the proposal step is a pure function of events, time and limits, and agrees with the kernel’s', pure.length === 3 && JSON.stringify(pure) === JSON.stringify(proposeBookings(c0.events, NOW, { perBookingInr: 0, perDayInr: 0 })) && JSON.stringify(pure.find((p) => p.loadId === loadId(0))) === JSON.stringify(propose(c0).proposal));
+ok('the proposal step is a pure function of events, time and limits, and agrees with the kernel’s', pure.length === 3 && JSON.stringify(pure) === JSON.stringify(proposeBookings(c0.events, NOW, { perBookingInr: 0, perDayInr: 0 })) && JSON.stringify(pure.find((p) => p.loadId === loadId(0))) === JSON.stringify(propose({ ...c0, rehearsed: undefined }).proposal));
 ok('the work is the ops room’s Carrier desk', pure.every((p) => p.agent === 'carrier') && AGENT.carrier.name === 'Carrier desk');
 const generous = proposeBookings(c0.events, NOW, { perBookingInr: 1e9, perDayInr: 1e9 });
-ok('limits passed to it only say what would wait; they let nothing through', generous.every((p) => p.waits.length === 0) && /A person must approve/.test(refuse(() => alone(c0))) && /does not match/.test(refuse(() => guardBooking([{ ...propose(c0), proposal: generous[0] } as KernelEvent], c0))));
+ok('limits passed to it only say what would wait; they let nothing through', generous.every((p) => p.waits.join() === 'It has not been tried in the twin.') && /A person must approve/.test(refuse(() => alone(c0))) && /does not match/.test(refuse(() => guardBooking([{ ...propose(c0), proposal: generous[0] } as KernelEvent], c0))));
 
 // ---- the limit starts at zero ----
 ok('both limits start at zero, and the proposal says why it waits', projectBookings(BASE).limits.perBookingInr === 0 && projectBookings(BASE).limits.perDayInr === 0 && /No limit for booking alone is set/.test(propose(c0).proposal.waits.join()));
