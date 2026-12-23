@@ -90,6 +90,8 @@ export const DataSharing = on(() => import('./DataSharing'), 'DataSharing');
 // Feed health (#1205): under the list of sources, and the note on a screen resting on a feed with a problem
 export const FeedHealth = on(() => import('./FeedHealth'), 'FeedHealth');
 export const StaleNote = on(() => import('./StaleNote'), 'StaleNote');
+// Sim & data → Practice readers (#1287): the offline sample readers, loaded only when opened
+export const PracticeReaders = on(() => import('./PracticeReaders'), 'PracticeReaders');
 // Sim & data → Security and privacy (#487): the security pack and AI off per client
 export const SecurityPrivacy = on(() => import('./SecurityPrivacy'), 'SecurityPrivacy');
 // The alerts inbox (#378): opened from the bell in the header of the standalone app
