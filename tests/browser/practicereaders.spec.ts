@@ -11,6 +11,8 @@ test('practice readers show simulated candidates and refusal reasons', async ({ 
   await expect(box).toContainText('Practice readers (simulated)');
   await expect(box).toContainText('SAP S/4HANA');
   await expect(box).toContainText('ONDC status');
+  await expect(box).toContainText('Container RFID');
+  await expect(box).toContainText('Rail rake');
   await box.getByRole('button', { name: 'Load SAP S/4HANA sample', exact: true }).click();
   const sap = box.getByTestId('practice-reader-sap');
   await expect(sap).toContainText('Order SIM-SO-1');
@@ -21,5 +23,9 @@ test('practice readers show simulated candidates and refusal reasons', async ({ 
   const otm = box.getByTestId('practice-reader-otm');
   await expect(otm).toContainText('Planned shipment SAMPLE-REF');
   await expect(otm).toContainText('Milestone DELIVERED at INNSA');
+  await box.getByRole('button', { name: 'Load Container RFID sample', exact: true }).click();
+  await expect(box.getByTestId('practice-reader-container-rfid')).toContainText('Milestone ARRIVED at INNSA');
+  await box.getByRole('button', { name: 'Load Rail rake sample', exact: true }).click();
+  await expect(box.getByTestId('practice-reader-rail-rake')).toContainText('Rail rake SIM-RAKE-01 arrival at SIM-STATION-01');
   expect(app.errors).toEqual([]);
 });

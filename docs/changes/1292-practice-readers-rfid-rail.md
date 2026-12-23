@@ -1,0 +1,3 @@
+## Practice readers view gains container RFID and rail rake (#1292)
+
+Sim & data → Practice readers now lists fourteen offline readers: the container RFID gate-sighting reader (#1289) and the rail rake movement reader (#1290) join the twelve from #1287, each labelled simulated with what it reads and that its profile is invented, not a ULIP, Logistics Data Bank or FOIS specification. Loading either built-in sample shows the candidates it would make against a made-up practice shipment and what a copy with one reference broken on purpose is refused for, with reasons. Sandbox only, read through `kernel/sources.ts`, nothing written to the log; the reader files are unchanged. Academy wrap-up, tour step and README row updated.
