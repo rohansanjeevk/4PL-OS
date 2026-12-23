@@ -8,6 +8,7 @@ import { project } from '../../src/kernel/projector';
 import { deriveExceptions } from '../../src/kernel/rules';
 import { makeFacts, toProposal, type AgentFacts, type Draft } from '../../src/kernel/agents/contract';
 import { LEAD_EXCEPTIONS, membersOf } from '../../src/kernel/agents/lead';
+import { CUSTOMS_READINESS } from '../../src/kernel/agents/customsready';
 import { chaseCandidates, draftEvent, EWAY_ASK_H } from '../../src/kernel/outreach';
 import type { KernelEvent, LegPlan } from '../../src/kernel/types';
 import type { Incident } from '../../src/kernel/radar';
@@ -45,6 +46,13 @@ for (const seed of [977, 4242]) {
   ok(`seed ${seed}: one with no proposal of its own waits on a message for its own shipment, never on nothing`, left.every((x) => chased.has(x.shipmentId)), left.map((x) => x.id).join());
   ok(`seed ${seed}: one message for a shipment`, new Set(chases.map((d) => d.target.shipmentId)).size === chases.length);
   ok(`seed ${seed}: nothing is called a false alarm, since nothing on record contradicts any`, drafts.every((d) => d.action !== 'clear'));
+  // the Customs desk asks carriers too (#1186): on these books neither asks for what the other does
+  const customs = CUSTOMS_READINESS.propose(f, now, { mode: 'propose', limits: { perDay: 0, perActionInr: 0, perDayInr: 0 } }).filter((d) => d.action === 'chase' && d.contacts === 'carrier');
+  const both = chases.filter((m) => customs.some((d) => d.target.shipmentId === m.target.shipmentId));
+  const papers = /invoice|packing list|bill of lading|air waybill|certificate/i;
+  const asks = (body: string) => body.split('References:')[0].split('team,').pop()!;
+  console.log(`seed ${seed}: the Customs desk drafts ${customs.length} requests; ${both.length} of our ${chases.length} messages are about one of the same shipments`);
+  ok(`seed ${seed}: no message of ours asks for a customs paper, and no customs request asks for ours`, chaseCandidates(f.shipments.values(), now, new Set()).every((m) => !papers.test(asks(m.body))) && customs.length > 0 && customs.every((d) => !/proof of delivery|e-way|current status|happened/i.test(String(d.params?.body))));
   ok(`seed ${seed}: every critical exception is with a person`, open.filter((x) => x.severity === 'critical').every((x) => briefs.some((b) => covers(b).includes(x.id))));
   ok(`seed ${seed}: every expired e-way bill is with a person`, open.filter((x) => x.rule === 'EWAY_EXPIRY' && x.severity === 'high').every((x) => briefs.some((b) => covers(b).includes(x.id))));
   ok(`seed ${seed}: shipments are read together only for lateness alone`, briefs.filter((b) => b.target.id.startsWith('brief:step')).every((b) => covers(b).every((id) => id.includes(':ETA_DRIFT:') && !briefs.some((o) => o !== b && covers(o).some((v) => sidOf.get(v) === sidOf.get(id))))));
