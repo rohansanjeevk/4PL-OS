@@ -298,7 +298,13 @@ export function suggestLocation(st: WmsState, customerId: string): string | null
   const own = [...st.pallets.values()].filter((p) => p.customerId === customerId).map((p) => p.location.slice(0, 3));
   const aisle = own.length ? own.sort((x, y) => own.filter((v) => v === y).length - own.filter((v) => v === x).length)[0] : null;
   const empty = site.locations.filter((l) => !st.pallets.has(l));
-  return (aisle && empty.find((l) => l.startsWith(aisle))) || empty[0] || null;
+  // A location a pick has freed is empty, but events written in one batch apply putaways before picks, so
+  // suggesting it would be refused as still occupied when the batch is read back. Prefer a location no pick
+  // has freed; reuse a freed one only when nothing else is empty.
+  const freed = new Set([...st.picks.values()].flatMap((pk) => pk.picked.map((x) => x.location)));
+  const fresh = empty.filter((l) => !freed.has(l));
+  const pool = fresh.length ? fresh : empty;
+  return (aisle && pool.find((l) => l.startsWith(aisle))) || pool[0] || null;
 }
 /** A customer's stock: pallets and units per item and location. */
 export function stockOf(st: WmsState, customerId: string) {
