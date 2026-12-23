@@ -120,7 +120,7 @@ function outcome(p: Proposal, f: AgentFacts, doneAt: number): Outcome | null {
   }
 }
 
-export const module: DutyModule = {
+export const financeAudit: DutyModule = {
   id: 'finance.audit',
   propose: (facts, now) => {
     const st = financeState(facts);
@@ -130,4 +130,3 @@ export const module: DutyModule = {
   compare,
   outcome,
 };
-export default module;

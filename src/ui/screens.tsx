@@ -74,6 +74,8 @@ export const PlanMoney = on(() => import('./PlanMoney'), 'PlanMoney');
 export const MlBench = on(() => import('./MlBench'), 'MlBench');
 // Freight audit → Recoveries (#566): the recovery ledger, chases, the gainshare statement and the value view
 // Freight audit → EU carbon (#1034): ETS and FuelEU surcharges against the contract and an estimate
+// Freight audit → Finance desk (#1183): what Finance proposes per invoice, and disputes followed to the credit note
+export const FinanceDesk = on(() => import('./FinanceDesk'), 'FinanceDesk');
 export const EuCarbon = on(() => import('./EuCarbon'), 'EuCarbon');
 export const Recoveries = on(() => import('./Recoveries'), 'Recoveries');
 

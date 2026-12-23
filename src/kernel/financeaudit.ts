@@ -311,6 +311,9 @@ function nextStep(inv: InvoiceState, st: FinanceState, carbon: CarbonLine[], now
 
   const openCases = cases.filter(isOpen);
   if (inv.status === 'Disputed' && inv.dispute) {
+    // the money is followed from the start: a dispute recorded by hand gets its case before anything else
+    const first = followStep();
+    if (first) return first;
     const asked = inv.dispute.amount;
     const agreed = agreedOf(openCases);
     const reply = lastReply && lastReply.at >= inv.dispute.at && !t.counters.some((c) => c.replyId === lastReply.id) ? lastReply : undefined;
@@ -331,7 +334,7 @@ function nextStep(inv: InvoiceState, st: FinanceState, carbon: CarbonLine[], now
       if (r.kind === 'full') {
         // already recorded as agreed: the next thing is the credit note, by its chase date below
         if (!agreed) {
-          if (!openCases.length) return followStep();
+          if (!openCases.length) return escalate(`${r.why}, and its recovery case is already closed.`);
           return make('accept', reply.id, { ...base, title: `Record that ${who} agrees to credit ${money(asked, inv.ccy)} on ${inv.number}`, reason: `${r.why}. The credit note is then awaited.`, creditAsked: asked });
         }
       } else if (r.kind === 'part' || r.kind === 'refused') {
@@ -341,8 +344,6 @@ function nextStep(inv: InvoiceState, st: FinanceState, carbon: CarbonLine[], now
         return make('counter', reply.id, { ...base, title: `Answer ${who} about ${inv.number}`, reason: `${r.why}, and our contract and records still support the full amount.`, evidence: [...base.evidence, ...pack.lines.flatMap((l) => lineEvidence(l, pack.ccy).map((x) => `Line ${l.n}: ${x}`))], creditAsked: asked, letter: counterLetter(inv, pack, r, asked) });
       } else return escalate(`${r.why}.`);
     }
-    const f = followStep();
-    if (f) return f;
   }
 
   // nothing new from the carrier: chase what is due, whether or not the rest of the invoice is already paid
@@ -495,6 +496,6 @@ export function followed(inv: InvoiceState, ledger: Pick<RecoveryLedger, 'cases'
     { label: 'Disputed', at: inv.dispute?.at, ...(inv.dispute ? { detail: money(inv.dispute.amount, inv.ccy) } : {}) },
     { label: 'Carrier replied', at: reply?.at },
     { label: 'Credit agreed', at: first(cs.map((c) => c.agreedAt)), ...(cs.some((c) => c.agreedAmount != null) ? { detail: money(cs.reduce((a, c) => a + (c.agreedAmount ?? 0), 0), inv.ccy) } : {}) },
-    { label: 'Credit note matched', at: first(back.map((c) => c.realisedAt)), ...(back.length ? { detail: [...new Set(back.map((c) => c.realisedRef))].join(', ') } : {}) },
+    { label: 'Credit note matched', at: first(back.map((c) => c.realisedAt)) ?? (inv.credit ? inv.approvedAt : undefined), ...(back.length ? { detail: [...new Set(back.map((c) => c.realisedRef))].join(', ') } : {}) },
   ];
 }

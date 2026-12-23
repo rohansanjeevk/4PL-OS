@@ -6,6 +6,12 @@ import { chargeFromText, matchInvoices, projectAudit, type Invoice, type RateCar
 import { projectRecoveries, prevention } from '../../src/kernel/recovery';
 import { financeProposals, followed, mayGoAlone, projectThreads, publishedLately, readReply, replyEvent, simulatedReply, splitCredit, stepEvents, type FinanceState } from '../../src/kernel/financeaudit';
 import type { KernelEvent } from '../../src/kernel/types';
+import { refused as roleRefuses, type Role } from '../../src/kernel/roles';
+import { makeFacts } from '../../src/kernel/agents/contract';
+import { DUTIES } from '../../src/kernel/agents/registry';
+import { comparedCases, projectAgents, waitingFor } from '../../src/kernel/agents/book';
+import { aloneNow, decideEvents, doneEvents, guardAgents, isAgentDoc, limitsEvent, modeEvent, personsEvents, recordRun, type GateCtx } from '../../src/kernel/agents/gate';
+import { financeAudit } from '../../src/kernel/agents/finance';
 
 const H = 36e5;
 const D = 864e5;
@@ -132,4 +138,68 @@ const parts = splitCredit([{ id: 'x', amount: 100 }, { id: 'y', amount: 200 }, {
 ok('a split credit adds up to the credit and no case gets more than it asked', Math.abs([...parts.values()].reduce((a, b) => a + b, 0) - 333.33) < 0.005 && parts.get('x')! <= 100 && parts.get('z')! <= 33.33, JSON.stringify([...parts]));
 const dis = state(doStep(base, 'over')).invoices.find((i) => i.id === 'over')!;
 ok('the practice carrier answers only in the sandbox, and says it is simulated', simulatedReply(dis, state(doStep(base, 'over'))) === null && /simulated/.test(simulatedReply(dis, { ...state(doStep(base, 'over'), true) }) ?? ''));
+
+// ---- through the agents' gate, with the real judgement ----
+const mods = { 'finance.audit': financeAudit };
+const many = new Map([...ships, ...Array.from({ length: 14 }, (_, i) => [`p${i}`, ship(`p${i}`)] as [string, any])]);
+let clock = now;
+let glog: KernelEvent[] = [...base];
+const ctx = (role: Role = 'admin', me = 'meera'): GateCtx => ({ facts: makeFacts({ events: [...glog], shipments: many, exceptions: [], staging: [], incidents: [], workspace: 'live' }), role, me, now: clock, runner: 'page' });
+const put = (evs: KernelEvent[], c: GateCtx) => {
+  if (isAgentDoc(evs)) guardAgents(evs, mods, c);
+  const no = roleRefuses(c.role, { kind: 'batch', events: isAgentDoc(evs) ? personsEvents(evs) : evs });
+  if (no) throw new Error(`role: ${no.type}`);
+  glog.push(...evs);
+};
+const run = () => { clock += H; const c = ctx(); const evs = recordRun(mods, c); if (evs.length) put(evs, c); return evs; };
+const why = (fn: () => void) => { try { fn(); return ''; } catch (e) { return (e as Error).message; } };
+const book = () => projectAgents(glog);
+const waits = (id: string) => waitingFor(book()).find((p) => p.target.id === id);
+const say = (id: string, decision: 'approved' | 'refused' = 'approved', c = ctx()) => put(decideEvents(waits(id)!.id, decision, undefined, mods, c), c);
+
+run();
+ok('in shadow it records its answers and shows none', book().proposals.size === 4 && !waitingFor(book()).length);
+clock += H;
+glog.push(E({ type: 'INVOICE_APPROVED', invoiceId: 'over', amount: 112000 }, clock));
+run();
+ok('a person paying an overcharge in full is compared with the dispute it would have raised', comparedCases(book()).some((p) => p.target.id === 'over' && !p.compared!.agreed && /Approved ₹1,12,000/.test(p.compared!.did)));
+glog = [...base];
+clock += H;
+put([modeEvent('finance.audit', 'propose', ctx())], ctx());
+run();
+ok('proposing: the clean invoice, the overcharge and the question each wait for a person', ['clean', 'over', 'ask', 'sum'].every((id) => !!waits(id)) && waits('clean')!.action === 'approve' && waits('over')!.action === 'dispute' && waits('ask')!.action === 'question');
+clock += H;
+ok('a contributor cannot approve a payment through the agent', /role: INVOICE_APPROVED/.test(why(() => say('clean', 'approved', ctx('contributor', 'ravi')))));
+say('over', 'approved', ctx('contributor', 'ravi'));
+ok('a contributor can approve a dispute: it is recorded with its case, in their name', projectRecoveries(glog, clock).cases.length === 1 && glog.some((e) => e.type === 'INVOICE_DISPUTED' && e.actor === 'ravi' && !!e.letter));
+ok('nothing goes alone while it only proposes', !aloneNow(mods, ctx()).length);
+clock += H;
+put([modeEvent('finance.audit', 'alone', ctx())], ctx());
+ok('nor when set to act alone with the limit at zero', !aloneNow(mods, ctx()).length);
+ok('only an admin sets the limit', /only an admin/.test(why(() => put([limitsEvent('finance.audit', { perDay: 9, perActionInr: 9e9, perDayInr: 9e9 }, ctx('contributor', 'ravi'))], ctx('contributor', 'ravi')))));
+clock += H;
+put([limitsEvent('finance.audit', { perDay: 2, perActionInr: 100000, perDayInr: 150000 }, ctx())], ctx());
+ok('nor with a limit but no record', !aloneNow(mods, ctx()).length && /has not earned it/.test(why(() => doneEvents(waits('clean')!.id, true, mods, ctx()))));
+// ten approvals by a person, and thirty quiet days, earn it
+for (let i = 0; i < 10; i++) glog.push(E({ type: 'INVOICE_RECEIVED', invoice: inv(`p${i}`, `p${i}`, [['Line haul', 100000]]) }, clock));
+run();
+for (let i = 0; i < 10; i++) { clock += 60_000; say(`p${i}`); }
+clock += 31 * D;
+glog.push(E({ type: 'INVOICE_RECEIVED', invoice: inv('n1', 'p10', [['Line haul', 100000]]) }, clock), E({ type: 'INVOICE_RECEIVED', invoice: inv('n2', 'p11', [['Line haul', 100000]]) }, clock), E({ type: 'INVOICE_RECEIVED', invoice: inv('n3', 'p12', [['Line haul', 101000]]) }, clock), E({ type: 'INVOICE_RECEIVED', invoice: inv('n4', 'p13', [['Line haul', 120000]]) }, clock));
+run();
+const alone = aloneNow(mods, ctx()).map((p) => p.target.id);
+ok('once earned, a matching invoice at the limit may go alone; one above it, a dispute and a question wait', alone.includes('n1') && !alone.includes('n3') && !alone.includes('n4') && !alone.includes('ask') && !!waits('n3') && waits('n4')!.action === 'dispute', JSON.stringify(alone));
+clock += H;
+const c1 = ctx();
+put(doneEvents(waits('n1')!.id, true, mods, c1), c1);
+const paid = glog.filter((e) => e.type === 'INVOICE_APPROVED' && e.invoiceId === 'n1');
+ok('the approval is written once, by the desk, with the limits in force', paid.length === 1 && paid[0].actor === 'desk:finance.audit' && glog.some((e) => e.type === 'AGENT_DONE' && e.alone && e.moneyInr === 100000 && e.limits.perActionInr === 100000));
+clock += H;
+ok('the next would pass the day’s limit, so it waits', !aloneNow(mods, ctx()).length && /would pass the limit/.test(why(() => doneEvents(waits('n2')!.id, true, mods, ctx()))));
+const forged = { id: 'x', aggregateId: 'n3', shipmentId: '_audit', type: 'INVOICE_APPROVED', invoiceId: 'n3', amount: 101000, occurredAt: clock, recordedAt: clock, source: 'manual', actor: 'desk:finance.audit' } as KernelEvent;
+ok('an approval written in the desk’s name without the gate is refused', /Refused/.test(why(() => put([forged], ctx()))));
+const c2 = ctx();
+const inflated = decideEvents(waits('n3')!.id, 'approved', undefined, mods, c2).map((e) => (e.type === 'INVOICE_APPROVED' ? { ...e, amount: 999999 } : e));
+ok('another amount than the invoice’s is refused', /Refused/.test(why(() => put(inflated, c2))));
+ok('settling, chasing and asking are never open to acting alone', ['settle', 'chase', 'question', 'dispute', 'counter', 'accept', 'follow', 'approve_checked', 'brief'].every((a) => !DUTIES['finance.audit'].actions[a].alone));
 done();
