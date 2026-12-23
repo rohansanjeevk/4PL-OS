@@ -86,6 +86,7 @@ function HowItWorks() {
 }
 
 function Row({ r, asked, proposed, open, toggle }: { r: ReadyRow; asked: AskedState[]; proposed: Map<string, string>; open: boolean; toggle: () => void }) {
+  const k = useKernel();
   const ui = useUi();
   const need = r.gaps.filter((g) => !g.optional);
   return (
