@@ -13,8 +13,8 @@ import { CLIENT } from '@/kernel/ref';
 import { shipSla } from '@/kernel/sla';
 import type { Incident } from '@/kernel/radar';
 import { Btn, Chevron, cx, Intro, PageHead, SectionHead, Waiting } from './bits';
+import { AgentMark } from './AgentMark';
 import { rel } from './format';
-import { AgentMark as Chip } from './AgentMark';
 import { TabRow, usePathTabs } from './paths';
 import { Skeleton } from './Skeleton';
 import { sevDot } from './RadarBits';
@@ -264,7 +264,7 @@ function Room() {
               <div className="mt-3 grid gap-x-6 gap-y-2.5 text-body sm:grid-cols-2 2xl:grid-cols-3">
                 {ROOM.map((a) => (
                   <div key={a} className="flex items-center gap-2.5">
-                    <Chip a={a} />
+                    <AgentMark a={a} />
                     <span className="min-w-0 leading-tight">
                       <span className="block font-medium">{AGENT[a].name}</span>
                       <span className="text-small text-muted">{AGENT[a].role}</span>
@@ -344,7 +344,7 @@ function Thread({ title, msgs, live, onStop, endRef, plan }: { title: string; ms
       <ol className="space-y-3 px-4 py-3">
         {msgs.map((m, i) => (
           <li key={i} className="flex gap-2.5">
-            <Chip a={m.agent} />
+            <AgentMark a={m.agent} />
             <div className="min-w-0 flex-1">
               <div className="text-[12px]">
                 <span className="font-semibold">{AGENT[m.agent].name}</span> <span className="text-muted">· {AGENT[m.agent].role}</span>

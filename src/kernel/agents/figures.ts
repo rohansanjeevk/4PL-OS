@@ -3,6 +3,7 @@
 import type { RecordedReview } from '../review';
 import type { KernelEvent } from '../types';
 import { actedAlone, actsAlone, projectLimits, type PlanState } from '../ops';
+import { booksAlone, projectBookings } from '../bookingagent';
 import { projectOutreach } from '../outreach';
 import { projectReplan } from '../replan';
 import { projectTriage } from '../triage';
@@ -74,6 +75,11 @@ export function existingStatus(id: ExistingId, x: { events: KernelEvent[]; plans
         aloneToday: actedAlone(x.events).filter((a) => today(a.at)).reduce((n, a) => n + a.approved.length, 0),
         turnedOut: { k: verdicts.filter((v) => v === 'on time').length, n: verdicts.length },
       };
+    }
+    case 'carrier.booking': {
+      const book = projectBookings(x.events);
+      const all = [...book.proposals.values()];
+      return { how: booksAlone(book.limits) ? 'Books alone inside its own limits, simulated' : 'Proposes; a person approves', waiting: all.filter((p) => p.status === 'waiting').length, aloneToday: all.filter((p) => p.made?.alone && today(p.made.at)).length };
     }
     case 'carrier.outreach': {
       const o = projectOutreach(x.events);

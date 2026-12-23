@@ -21,6 +21,7 @@ import { dur, rel } from './format';
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const share = (s: Share | undefined, none: string) => (s?.n ? rateText(s.k, s.n) : none);
 const WHERE: Record<ExistingId, { app: Route; tab?: string; label: string }> = {
+  'carrier.booking': { app: 'orders', tab: 'booking', label: 'Open the Carrier desk' },
   'carrier.outreach': { app: 'intake', label: 'Open Intake' },
   'lead.firstlook': { app: 'exceptions', label: 'Open Exceptions' },
   'lead.news': { app: 'radar', label: 'Open Radar' },

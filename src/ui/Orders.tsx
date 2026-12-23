@@ -20,6 +20,8 @@ import { judge, rowsFromLeg, type Limits } from '@/kernel/bidcompare';
 import { Marketplace } from './Marketplace';
 // Re-planning (#696) loads when its tab is opened
 const ReplanView = lazy(async () => ({ default: (await import('./Replan')).ReplanView }));
+// the Carrier desk's bookings (#1173) load when its tab is opened
+const BookingAgentView = lazy(async () => ({ default: (await import('./BookingAgent')).BookingAgentView }));
 import { Btn, Chevron, cx, Empty, Intro, ModeIcon, PageHead, useDialog } from './bits';
 import { TabNav, usePathTabs } from './paths';
 import { CLIENTS, CLIENT, LOC, LOCATIONS, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
@@ -40,7 +42,7 @@ import { combineFit } from '@/kernel/loading';
 // Parcels (#698) load when the tab is opened
 const ParcelsView = lazy(async () => ({ default: (await import('./Parcels')).ParcelsView }));
 
-type Tab = 'orders' | 'loads' | 'shared' | 'trips' | 'replan' | 'parcels' | 'carriers' | 'quotes' | 'market' | 'space' | 'loading' | 'stock' | 'lanecost' | 'landed' | 'returns' | 'brandreturns' | 'instructions';
+type Tab = 'orders' | 'loads' | 'booking' | 'shared' | 'trips' | 'replan' | 'parcels' | 'carriers' | 'quotes' | 'market' | 'space' | 'loading' | 'stock' | 'lanecost' | 'landed' | 'returns' | 'brandreturns' | 'instructions';
 const inr = (v: number) => fmtMoney(Math.round(v), 'INR');
 
 export function Orders() {
@@ -52,6 +54,7 @@ export function Orders() {
   const tabs: [Tab, string][] = [
     ['orders', `Orders${openOrders ? ` (${openOrders} open)` : ''}`],
     ['loads', `Loads & tenders${active ? ` (${active})` : ''}`],
+    ['booking', 'Carrier desk'],
     ['shared', 'Shared loads'],
     ['trips', 'Trips'],
     ['replan', 'Re-planning'],
@@ -87,6 +90,16 @@ export function Orders() {
           />
         )}
         {tab === 'loads' && <Loads open={openLoad} setOpen={setOpenLoad} />}
+        {tab === 'booking' && (
+          <Suspense fallback={<p className="px-5 py-3 text-muted">Loading…</p>}>
+            <BookingAgentView
+              onOpenLoad={(id) => {
+                setOpenLoad(id);
+                setTab('loads');
+              }}
+            />
+          </Suspense>
+        )}
         {tab === 'shared' && <SharedLoadsView />}
         {tab === 'trips' && <TripsView />}
         {tab === 'replan' && (
