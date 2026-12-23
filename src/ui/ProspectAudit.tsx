@@ -14,6 +14,7 @@ import { money } from '@/kernel/audit';
 import { Btn, cx, Intro, PageHead, Stat } from './bits';
 import { loadXlsx, readFileRows, saveFile } from './xlsx';
 import { day } from './format';
+import { prospectErrorText } from './prospectErrorText';
 
 type Slot = { name: string; rows: string[][]; map: SheetMapping };
 interface Kept {
@@ -62,7 +63,7 @@ export function ProspectAudit() {
       const rows = await readFileRows(file, true, true);
       set({ ...st, files: { ...st.files, [f]: { name: file.name, rows, map: guessMapping(prospectTable(rows, f).headers, PROSPECT_FIELDS[f].fields) } }, simulated: false, report: null });
     } catch {
-      setErr('That file couldn’t be read. Use Excel (.xlsx) or CSV.');
+      setErr('This file could not be read. Save it as an Excel (.xlsx) or CSV file, then choose it again.');
     }
   };
   const sample = () => {
@@ -78,8 +79,8 @@ export function ProspectAudit() {
       try {
         const pack: ProspectPack = { lines: reads.invoices?.items ?? [], rates: reads.rates?.items ?? [], legs: reads.shipments?.items ?? [], simulated: st.simulated, files: ORDER.map((f) => st.files[f]?.name).filter(Boolean) as string[] };
         set({ ...kept, report: auditProspect(pack, Date.now()) });
-      } catch (e) {
-        setErr(e instanceof Error ? e.message : 'The audit stopped with an error.');
+      } catch {
+        setErr('The audit could not finish. Check the file problems shown and try again. If it still cannot finish, ask your administrator for help.');
       } finally {
         setBusy(false);
       }
@@ -184,7 +185,7 @@ function FileSlot({ f, slot, result, onOpen, onMap, onRemove }: { f: ProspectFil
               <ul className="mt-1 max-h-40 overflow-auto text-[12px] text-red">
                 {result.errors.slice(0, 100).map((e, i) => (
                   <li key={i}>
-                    Row {e.row}: {e.msg}
+                    {prospectErrorText(e)}
                   </li>
                 ))}
               </ul>

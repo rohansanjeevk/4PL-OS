@@ -1,0 +1,13 @@
+import { ok, done } from './_ok';
+import { prospectErrorText } from '../../src/ui/prospectErrorText';
+const text = (msg: string) => prospectErrorText({ row: 4, msg });
+ok('missing carrier gives row and file correction', text('no carrier').includes('Row 4: The carrier is missing. Add it to this row in the file.'));
+ok('unreadable date gives row and a date example', text('unreadable date "bad"').includes('Row 4: The date') && text('unreadable date "bad"').includes('21 Dec 2026'));
+ok('unsupported currency names acceptable codes', text('currency "XXX" is not INR, USD or EUR').includes('Enter INR, USD or EUR'));
+ok('numeric error explains what to enter and weight uses kg', text('weight "heavy" is not a number').includes('Weight in kg') && text('weight "heavy" is not a number').includes('Enter a number'));
+ok('negative free time gives a useful correction with units', text('free time "-1" is not a number').includes('days or hours') && text('free time "-1" is not a number').includes('zero or more'));
+ok('unrecognised charging units show choices', text('"crate" is not a unit the audit knows (container, kg, trip)').includes('charging unit') && text('"crate" is not a unit the audit knows (container, kg, trip)').includes('container, kg, trip'));
+ok('missing headings explain how to map or change the file', text('Missing columns: Amount').startsWith('Column headings:') && text('Missing columns: Amount').includes('Amount') && text('Missing columns: Amount').includes('choose the matching columns'));
+ok('separator problem explains what to change without jargon', text('"1.200,50" has ambiguous number separators; use a decimal point').includes('unclear commas or decimal points'));
+ok('unknown problems still give the row and an action', text('unexpected value').includes('Row 4: Unexpected value. Check this row'));
+done();
