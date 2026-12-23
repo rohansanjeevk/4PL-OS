@@ -12,7 +12,7 @@ import { isTaughtId, projectRoutines, routineErrors, stable, TAUGHT_ACTIONS, tau
 import { chaseCandidates, draftEvent, type Chase } from '../outreach';
 import { foldShipment } from '../projector';
 import { active } from '../config';
-import { excId, RULES, ruleName } from '../rules';
+import { excId, RULES } from '../rules';
 import { isPerson, mineCases, optedOut, type HandledCase } from '../knowhow';
 import { REASON_LABEL } from '../precedent';
 import { CLIENT, PARTY } from '../ref';
@@ -405,4 +405,3 @@ export function taughtModule(id: TaughtId): DutyModule {
   modules.set(id, m);
   return m;
 }
-export const kindName = (rule: string) => ruleName(rule);

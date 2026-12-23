@@ -74,6 +74,19 @@ Things that catch people out:
 - An approval runs as the person who approved, with that person's role. A contributor cannot approve what needs an admin.
 - Do not show a shadow proposal before a person has decided. `waitingFor` leaves them out.
 
+## Routines people teach (#1190)
+
+A person can teach a routine for a kind of exception. It is **data, never code**: triggers, checks and one action a step, all from `agents/taughtlist.ts`.
+
+- **One duty each.** Its id is `<desk>.taught-<hash>`, worked out from the steps, the writer and the time. It has its own mode, limits, stop and record. Changed steps make a new id: shadow again, limits at zero, nothing earned.
+- **What it may do is fixed by the shape of the id**, not by the routine. `DUTIES[id]` answers for taught ids with `TAUGHT_ACTIONS`; `DUTY_IDS` lists only the duties in code, and `projectRoutines` those taught.
+- **`guardTaught` runs in `put`.** It works the event out again, the test on past cases included, and refuses one that differs. It also refuses a mode or a limit for a routine that is not in use.
+- **Only a chase draft and giving a case to a colleague may ever be done alone**, by the usual rules. A note, closing a case, a brief and a word to the client always need a person.
+- **Claude only fills in the form.** `readReply` drops what is not on the lists and says so. With no AI a person builds the same steps by hand.
+- **The test** (`backtest`) replays up to 100 closed cases with only what was on record at each moment. It leaves out people who opted out of being an example.
+
+To add a check or an action: add it to the lists, `holds` or `effects`, and the words, and extend `tests/logic/taughttest.ts`. Never add one that contacts a client by itself, spends money or changes a limit.
+
 ## Where people see them
 
 **Ops room → Everyday work** (`src/ui/AgentDesk.tsx`) lists what waits for a person and every job with its mode, limits, record and stop button. A duty appears there by itself once its entry has a `load`. State `saves` on an action (minutes, and what that assumes) to have it counted in "Time saved", which is always shown as an estimate.

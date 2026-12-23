@@ -78,8 +78,10 @@ import { inWorkspace, manualLegs, projectReference, projectWork, stampWorkspace,
 import { aloneNow, bookOf, decideEvents, doneEvents, dutiesIn, guardAgents, guardStopped, isAgentDoc, limitsEvent, loadDuties, modeEvent, personsEvents, recordRun, resumeEvent, stopEvent, type GateCtx } from './agents/gate';
 import { settledStaging } from './agents/intakesettled';
 import { projectAgents, type AgentBook } from './agents/book';
-import { AGENT_EVENT_TYPES, makeFacts, type AgentFacts, type AgentLimits, type AgentMode, type Decision, type DutyId, type StopScope } from './agents/contract';
+import type { TeachCtx } from './agents/taught';
+import { AGENT_EVENT_TYPES, makeFacts, type TaughtId, type AgentFacts, type AgentLimits, type AgentMode, type Decision, type DutyId, type StopScope } from './agents/contract';
 import { DUTY_IDS } from './agents/registry';
+import { isTaughtDoc, type Routine } from './agents/taughtlist';
 import { bookingArrival, bookingEvents, cancelBookingEvents, dueLoads, guardBooking, isBookingEvent, nextBooking, projectBookings, proposalWaits, proposeBooking, refuseBooking, type BookingCtx } from './bookingagent';
 import { fitSteps } from './twin';
 import { decisionEvents, projectLimits, projectPlans, type Plan, type PlanState } from './ops';
@@ -248,6 +250,9 @@ export interface KernelApi {
   /** one job, one agent or all of them; anyone who works here may stop, only an admin starts again */
   stopAgents: (scope: StopScope, reason?: string) => Promise<void>;
   resumeAgents: (scope: StopScope) => Promise<void>;
+  /** start a routine a person taught, in shadow mode, with its test on past cases (#1190); `put` checks it again. `replaces` takes the old one out of use */
+  teachRoutine: (routine: Routine, replaces?: TaughtId) => Promise<TaughtId>;
+  retireRoutine: (id: TaughtId) => Promise<void>;
   /** the facts agents judge from now, with writes not yet back in the log; read inside an event handler or effect */
   agentFacts: () => AgentFacts;
   decidePlan: (plan: Plan, approved: string[], auto: boolean) => Promise<{ moves: number; exceptions: number }>;
@@ -418,7 +423,7 @@ const ACTION_KEYS = [
   'withdrawTender', 'bookLoad', 'runBookingAgent', 'decideBooking', 'cancelBooking', 'setPreviewRole', 'setDieselPrices', 'setWeatherWarnings',
   'withdrawWeatherWarning', 'publishCards', 'setFxRate', 'addInvoices', 'practiceEdiInvoice', 'overrideLine', 'approveInvoice',
   'disputeInvoice', 'settleDispute', 'exportInvoices', 'setRadarSource', 'triggerWorldEvent', 'endWorldEvent',
-  'runAgents', 'decideAgent', 'setAgentMode', 'setAgentLimits', 'stopAgents', 'resumeAgents', 'agentFacts',
+  'runAgents', 'decideAgent', 'setAgentMode', 'setAgentLimits', 'stopAgents', 'resumeAgents', 'teachRoutine', 'retireRoutine', 'agentFacts',
   'savePlan', 'decidePlan', 'writeRaw', 'setWorkspace', 'saveClient', 'saveParty', 'saveLocation', 'saveLane',
   'importReference', 'handOver', 'markHandoverRead', 'setWatch', 'addNote', 'editNote', 'openNote',
   'recordEmptyRelease', 'recordReturn', 'recordRelease', 'setSensorLimits', 'simSensors', 'openClaim',
@@ -1143,6 +1148,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const gateCtx = useRef<() => GateCtx>(() => {
     throw new Error('not connected');
   });
+  const teachCtx = useRef<() => TeachCtx>(() => {
+    throw new Error('not connected');
+  });
   const agentsWritten = useRef<KernelEvent[]>([]); // agent documents written here and not yet back in the log
   const bookingCtx = useRef<() => BookingCtx>(() => {
     throw new Error('not connected');
@@ -1159,6 +1167,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     // agents (#1181): what a desk or a stopped agent may write is decided from the log, before anything else is looked at.
     // Nothing is awaited between the check and `agentsWritten`, so two writes at once cannot both use the last of a limit
     const written = pending as KernelEvent[];
+    // a taught routine (#1190) is written only as its own code writes it now, test on past cases included
+    if (isTaughtDoc(written)) (await import('./agents/taught')).guardTaught(written, teachCtx.current());
     const byAgent = isAgentDoc(written);
     if (byAgent) {
       const mods = await loadDuties(dutiesIn(written));
@@ -2034,6 +2044,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     return lastFacts.current.facts;
   };
   gateCtx.current = () => ({ facts: agentFacts(), role: roleRef.current, me, now: Date.now(), runner: 'page' });
+  teachCtx.current = () => ({ facts: agentFacts(), me, now: Date.now(), people: [me, ...people.map((p) => p.id)] });
   const writeAgents = useCallback(
     async (evs: KernelEvent[], label: string) => {
       const doc: StoredDoc = evs.length === 1 ? { kind: 'event', event: evs[0] } : { kind: 'batch', source: 'system', label, events: evs };
@@ -2086,6 +2097,13 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const setAgentLimits = useCallback(async (duty: DutyId, limits: AgentLimits) => writeAgents([limitsEvent(duty, limits, gateCtx.current())], 'Agent limits'), [writeAgents]);
   const stopAgents = useCallback(async (scope: StopScope, reason?: string) => writeAgents([stopEvent(scope, reason, gateCtx.current())], 'Agents stopped'), [writeAgents]);
   const resumeAgents = useCallback(async (scope: StopScope) => writeAgents([resumeEvent(scope, gateCtx.current())], 'Agents started'), [writeAgents]);
+  const teachRoutine = useCallback(async (routine: Routine, replaces?: TaughtId) => {
+    const { taughtEvent } = await import('./agents/taught');
+    const e = taughtEvent(routine, teachCtx.current(), replaces);
+    await writeAgents([e], 'Routine taught');
+    return e.duty;
+  }, [writeAgents]);
+  const retireRoutine = useCallback(async (id: TaughtId) => writeAgents([(await import('./agents/taught')).retiredEvent(id, teachCtx.current())], 'Routine taken out of use'), [writeAgents]);
 
   // ---- freight audit ----
   const putBatch = useCallback(
@@ -2596,6 +2614,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     setAgentLimits,
     stopAgents,
     resumeAgents,
+    teachRoutine,
+    retireRoutine,
     agentFacts,
     savePlan,
     decidePlan,

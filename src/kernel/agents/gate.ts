@@ -118,7 +118,7 @@ const agentEvent = (id: string, aggregateId: string, actor: string, at: number, 
 export function recordRun(mods: Modules, c: GateCtx, said: { words?: Record<string, string>; ai?: Partial<Record<DutyId, { calls: number; chars: number }>> } = {}): KernelEvent[] {
   const b = bookOf(c.facts);
   const out: KernelEvent[] = [];
-  for (const m of Object.values(mods)) {
+  for (const m of Object.values(mods) as DutyModule[]) {
     const mode = modeOf(b, m.id);
     if (mode === 'off' || isStopped(b, m.id)) continue;
     const shadow = mode === 'shadow';

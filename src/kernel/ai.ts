@@ -487,6 +487,12 @@ export async function rewordPlaybook(prompt: string, signal?: AbortSignal): Prom
   return sampleJson(prompt.slice(0, 8000), { signal, cache: false, maxTokens: 1200 });
 }
 
+// ---------- a routine in plain words (#1190) ----------
+/** Claude's reading of a described routine (prompt from agents/taughtread.ts). Untrusted: `readReply` keeps only what the fixed lists allow, and a person edits the rest. */
+export async function readRoutine(prompt: string, signal?: AbortSignal): Promise<unknown> {
+  return sampleJson(prompt.slice(0, 8000), { signal, cache: false, maxTokens: 1500 });
+}
+
 // ---------- daily briefing (#185) ----------
 /** Claude's wording of a person's daily briefing, from the facts only. The caller refuses a text that brings in a new number (briefing.ts `newNumbers`). */
 export async function briefingProse(facts: string, signal?: AbortSignal): Promise<string> {
