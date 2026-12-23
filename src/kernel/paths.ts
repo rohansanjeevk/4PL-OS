@@ -55,7 +55,7 @@ export const APP_LABEL: Record<AppId, string> = {
 
 /** The tabs of the apps that have many, by the id each app uses. The test checks each id is in its app's code. */
 export const APP_TABS: Partial<Record<AppId, readonly string[]>> = {
-  audit: ['invoices', 'desk', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'bills', 'claims', 'recoveries', 'eucarbon', 'billing', 'pay', 'acct', 'comply', 'prospect'],
+  audit: ['invoices', 'desk', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'papers', 'bills', 'claims', 'recoveries', 'eucarbon', 'billing', 'pay', 'acct', 'comply', 'prospect'],
   orders: ['orders', 'loads', 'booking', 'shared', 'trips', 'replan', 'parcels', 'carriers', 'quotes', 'market', 'space', 'loading', 'stock', 'lanecost', 'landed', 'returns', 'brandreturns', 'instructions'],
   analytics: ['dash', 'tree', 'digest', 'changes', 'dq', 'fc', 'targets', 'peers', 'providers', 'explore', 'sql', 'explain', 'factors', 'month', 'demand', 'supply', 'desk', 'ibp', 'money', 'horizon', 'stockpolicy', 'quality', 'capa', 'opps', 'carriers', 'tenders', 'serve', 'spend', 'budget', 'ownindex', 'board', 'process', 'value', 'co2', 'cbam', 'contracts', 'soe', 'lifecycle', 'report', 'gen', 'ml'],
   network: ['map', 'lanes', 'master', 'docks', 'warehouse', 'storage', 'partners', 'suppliers', 'risk'],
@@ -118,6 +118,7 @@ export const PATHS: PathDef[] = [
     links: [
       { label: 'Process map: the paths shipments actually took', app: 'analytics', tab: 'process' },
       { label: 'Docks and appointments', app: 'network', tab: 'docks' },
+      { label: 'Customs papers: imports with something missing before they arrive', app: 'audit', tab: 'papers' },
       { label: 'Bills of lading at arrival: surrendered or not', app: 'audit', tab: 'bills' },
     ],
   },
@@ -208,7 +209,7 @@ export const PATHS: PathDef[] = [
     tabs: {
       network: ['suppliers', 'risk', 'partners', 'map'],
       analytics: ['changes', 'dq', 'quality', 'capa', 'factors', 'ml'],
-      audit: ['claims', 'comply', 'dnd', 'bills', 'recoveries'],
+      audit: ['claims', 'comply', 'dnd', 'papers', 'bills', 'recoveries'],
     },
     needs: ['radar', 'breached', 'claims', 'dnd', 'blocked'],
     tracks: ['tower'],
