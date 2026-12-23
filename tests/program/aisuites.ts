@@ -44,6 +44,8 @@ export interface SuiteResult {
   notes: string[];
   /** Untrusted, model-generated synthetic failures for offline replay; never live customer data. */
   replay?: { source: 'synthetic-model-untrusted'; samples: string[]; oversized: number };
+  /** Bounded failed status cases from this synthetic test only; model text is untrusted. */
+  statusReplay?: { source: 'synthetic-model-untrusted'; samples: StatusReplaySample[]; omitted: number };
 }
 
 const H = 3600_000;
@@ -256,6 +258,21 @@ export function statusFacts(x: Ctx, n: number, night: number): Fact[] {
 }
 export const hitsFact = (cands: { code?: string; at?: number; location?: string; include?: boolean }[], f: Fact) => cands.some((cd) => cd.code === f.code && cd.at != null && Math.abs(cd.at - f.at) <= 2 * H && (!cd.location || cd.location === f.locationId));
 
+export interface StatusReplaySample {
+  input: string;
+  expected: { ref: string; code: string; classifier: 'ACT'; at: number; locationId: string };
+  /** Parsed model JSON, serialized as untrusted text, or null on a gateway error. */
+  reply: string | null;
+  outcome: 'miss' | 'error';
+  model: string | null;
+}
+/** Keep complete bounded cases only, never truncated text that could mislead a replay. */
+export function captureStatusFailures(cases: StatusReplaySample[]) {
+  const eligible = cases.filter(c => c.input.length <= 5000 && (c.reply === null || c.reply.length <= 5000));
+  const samples = eligible.slice(0, 2);
+  return { source: 'synthetic-model-untrusted' as const, samples, omitted: cases.length - samples.length };
+}
+
 const statusSuite: Suite = {
   suite: 'status.emails',
   title: 'Carrier status emails',
@@ -283,26 +300,48 @@ const statusSuite: Suite = {
       else missed.push(`${f.mode} ${f.label}`);
     });
     // the app's AI extraction, on the free model in Claude's place, for two of the emails
-    setSampleProvider(async () => c.asSample(this.suite, 'extract events from an email'));
+    const sample = c.asSample(this.suite, 'extract events from an email');
+    let raw: unknown;
+    setSampleProvider(async () => ({ json: async (prompt: string, opts: Record<string, unknown>) => {
+      raw = await sample.json(prompt, opts);
+      return raw;
+    } }));
     let ai = 0,
       aiN = 0,
       aiActual = 0;
+    const failed: StatusReplaySample[] = [];
     for (const i of [night % facts.length, (night + 2) % facts.length]) {
       const t = emails.get(i + 1);
       if (!t || c.left() < 1) continue;
       aiN++;
+      raw = undefined;
+      const before = c.calls.length;
+      let outcome: 'miss' | 'error' | null = null;
       try {
         const ex = await extractText('email', t);
-        if (hitsFact(ex.candidates, facts[i])) ai++;
-        if (ex.candidates.some((cd) => cd.code === facts[i].code && cd.classifier === 'ACT')) aiActual++;
+        const hit = hitsFact(ex.candidates, facts[i]);
+        const actual = ex.candidates.some((cd) => cd.code === facts[i].code && cd.classifier === 'ACT');
+        if (hit) ai++;
+        if (actual) aiActual++;
+        if (!hit || !actual) outcome = 'miss';
       } catch {
         /* no usable reply: counted as missed */
+        outcome = 'error';
+      }
+      if (outcome) {
+        const f = facts[i];
+        let reply: string | null = null;
+        try { reply = JSON.stringify(raw) ?? null; } catch { /* an unserializable reply cannot be replayed */ }
+        const model = c.calls.slice(before).filter(call => call.status === 200 && call.model).at(-1)?.model ?? null;
+        failed.push({ input: t, expected: { ref: f.ref, code: f.code, classifier: 'ACT', at: f.at, locationId: f.locationId }, reply, outcome, model });
       }
     }
     setSampleProvider(null);
+    const statusReplay = captureStatusFailures(failed);
     return {
       metrics: [m('rules', 'events the rule reader gets right (event, time within 2 h, place)', rules, back), m('ai', 'events the AI extraction gets right', ai, aiN), m('ai_actual', 'AI extraction marks a reported event as happened', aiActual, aiN)],
       notes: [`${back} of ${facts.length} emails came back.`, ...(missed.length ? [`The rule reader missed: ${missed.join(', ')}`] : [])],
+      ...(statusReplay.samples.length || statusReplay.omitted ? { statusReplay } : {}),
     };
   },
 };
