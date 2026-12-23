@@ -1,0 +1,5 @@
+## Feed health: say when a data feed goes quiet or changes its format (#1205)
+
+Intake has a Feed health tab: every source of data with when it last came, what is usual for it (from its own runs, with how many are behind it), and records taken and refused. A feed is judged only against its own history. It is raised when nothing has come for well over its usual gap, counted on the days it sends on; when a matched column is no longer sent, or dates or the unit read differently; when it refuses far more than usual; or when two tries in a row fail. A changed format shows before and after and suggests the new match, which a person confirms; a column renamed to another unit is never suggested. Fewer than 6 runs raises nothing except two failed tries. EDI, carrier tracking, sensors and mail log no run yet, so they read "not known" with their last data.
+
+One problem is one item in My work until it is fixed, set aside or the feed is marked as stopped for good. Screens resting on a feed with a problem say so at the top. The sandbox has three practice feeds, and the Academy a lesson.

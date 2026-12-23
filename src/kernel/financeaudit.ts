@@ -288,6 +288,9 @@ function nextStep(inv: InvoiceState, st: FinanceState, carbon: CarbonLine[], now
     const ask = carbon.filter((c) => c.verdict === 'question');
     if (open.length || ask.length || totalOff != null) {
       const lines = [...open.map((m) => m.n), ...ask.map((c) => c.n)].sort((a, b) => a - b);
+      // a shipment we handled and archived (#1219): what its record lacks is ours to settle, not a question to the carrier
+      const old = inv.matches.filter((m) => m.archived && lines.includes(m.n));
+      if (old.length) return make('escalate', `${print}|archived`, { title: `Check ${inv.number} from ${who} by hand`, reason: `Line${old.length === 1 ? '' : 's'} ${old.map((m) => m.n).join(', ')} bill${old.length === 1 ? 's' : ''} a shipment we handled that is now in the archive, and its record is not enough to check ${old.length === 1 ? 'it' : 'them'}. Accept with your reason, or dispute.`, evidence: [...old.map((m) => lineText(m, inv.ccy)), ...ask.filter((c) => old.some((m) => m.n === c.n)).map((c) => `Line ${c.n}: ${c.why}`)] });
       const asked = t.asked[t.asked.length - 1];
       if (asked && asked.lines.join() === lines.join()) {
         if (!lastReply || lastReply.at < asked.at) return null; // asked, and waiting for the answer

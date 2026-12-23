@@ -9,7 +9,7 @@ import { deriveExceptions } from '../../src/kernel/rules';
 import { PLAYBOOKS } from '../../src/kernel/playbooks';
 import { refused, type Role } from '../../src/kernel/roles';
 import { makeFacts, type AgentFacts, type TaughtId } from '../../src/kernel/agents/contract';
-import { DUTIES, DUTY_IDS, isDuty, mayWriteAlone, SPENDS } from '../../src/kernel/agents/registry';
+import { DUTIES, DUTY_IDS, isDuty, mayWriteAlone, MOVES, needsTwin, SPENDS } from '../../src/kernel/agents/registry';
 import { limitsOf, modeOf, projectAgents, waitingFor, comparedCases, isStopped } from '../../src/kernel/agents/book';
 import { actingAlone } from '../../src/kernel/agents/figures';
 import { aloneErrors, aloneNow, decideEvents, doneEvents, guardAgents, isAgentDoc, limitsEvent, modeEvent, personsEvents, recordRun, stopEvent, type GateCtx } from '../../src/kernel/agents/gate';
@@ -67,6 +67,9 @@ ok('no action spends, reaches outside the team by itself, or changes a setting',
 ok('whatever contacts a client is never done alone and writes nothing', acts.filter((a) => a.contacts !== 'none').every((a) => !a.alone && !a.effects.length) && TAUGHT_ACTIONS.tell_client.contacts === 'client');
 ok('what may be done alone writes only what the gate allows alone', acts.filter((a) => a.alone).every((a) => a.effects.every(mayWriteAlone)));
 ok('a playbook step counted as asking or telling still says so', Object.entries(ASK_STEPS).every(([r, xs]) => xs.every((i) => /carrier|driver|transporter|the line/i.test(PLAYBOOKS[r][i]))) && Object.entries(TELL_STEPS).every(([r, xs]) => xs.every((i) => /client/i.test(PLAYBOOKS[r][i]))));
+
+ok('none changes a move, a booking or a plan, so the twin has nothing to try; one that did would need a trial', acts.every((a) => !needsTwin(a) && a.effects.every((t) => !MOVES.has(t))) && needsTwin({ ...TAUGHT_ACTIONS.chase, effects: ['TENDER_SENT'] }));
+ok('no agent may teach, or take out of use, a routine', !mayWriteAlone('ROUTINE_TAUGHT') && !mayWriteAlone('ROUTINE_RETIRED'));
 
 // ---------- the registry ----------
 const some = taughtId(quiet, 'ana', T0);

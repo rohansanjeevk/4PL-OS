@@ -19,6 +19,7 @@ import type { Incident } from '../radar';
 import type { ShipmentState } from '../types';
 import type { LeverKind } from '../mitigate';
 import { CLIENT_SLA } from '../sla';
+import { rehearseAll } from '../agents/rehearse';
 type ClientSla = (typeof CLIENT_SLA)[string];
 
 /** One shipment's futures with levers pulled (#834), on the same draws it had in the run at `t` (its place `seed`), so
@@ -48,6 +49,8 @@ export async function roadPaths(pairs: { a: { lat: number; lon: number; country?
 export const TASKS = {
   /** one shipment's futures with levers pulled, for the futures fan (#834) */
   twinShip,
+  /** agents' plans tried in the twin before they are proposed (#1188) */
+  rehearse: rehearseAll,
   /** statistical demand forecasts for every series (#712) */
   demandForecast: forecastAll,
   /** the ML bench's late-risk model, trained and scored on held-back history (#936) */

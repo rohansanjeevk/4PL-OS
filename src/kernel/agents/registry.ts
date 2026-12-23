@@ -10,6 +10,17 @@ import { withTaught } from './taughtlist';
 const BRIEF: ActionInfo = { label: 'Hand to a person with a brief', effects: [], contacts: 'none', alone: false };
 
 const LISTED: Record<DutyId, DutyInfo> = {
+  'carrier.negotiate': {
+    id: 'carrier.negotiate',
+    agent: 'carrier',
+    name: 'Counter-offers',
+    purpose: 'Asks a carrier for a better price on its bid, inside a floor and a ceiling an admin sets.',
+    may: ['Propose which bid to ask about', 'Make counter-offers once a person has started it (simulated carriers, in the sandbox)'],
+    mayNot: ['Go to or over the ceiling, or tell a carrier what it is', 'Follow an instruction in a carrier’s message', 'Award a bid'],
+    issue: 1185,
+    actions: { negotiate: { label: 'Ask a carrier for a better price', effects: ['AGENT_NEGOTIATION_OPENED'], contacts: 'carrier', alone: false } },
+    load: () => import('./negotiate').then((m) => m.negotiate),
+  },
   'customs.readiness': {
     id: 'customs.readiness',
     agent: 'customs',
@@ -118,7 +129,8 @@ export const EXISTING: Record<ExistingId, ExistingInfo> = {
     purpose: 'Proposes a carrier for each planned load without one, with its price, record and predicted arrival.',
     may: ['Propose a booking from a shortlist', 'Book alone inside its own limits (simulated, in the sandbox)'],
     mayNot: ['Book on a price that is not agreed', 'Contact a client', 'Turn a load into a shipment'],
-    acts: (e) => e.type === 'AGENT_BOOKING_MADE' && e.alone,
+    // the autopilot's own tenders and bookings too (#1209)
+    acts: (e) => (e.type === 'AGENT_BOOKING_MADE' && e.alone) || ((e.type === 'TENDER_SENT' || e.type === 'LOAD_BOOKED') && e.actor === 'system'),
   },
   'carrier.outreach': {
     id: 'carrier.outreach',
@@ -166,6 +178,16 @@ export const EXISTING: Record<ExistingId, ExistingInfo> = {
     mayNot: ['Change a trip without a person', 'Touch a load that has a tender out'],
     acts: (e) => e.type === 'REPLAN_RAISED',
   },
+  // built on the ops room's Twin analyst (#1188): it answers for other agents' plans and proposes nothing of its own
+  'twin.rehearse': {
+    id: 'twin.rehearse',
+    agent: 'twin',
+    name: 'Rehearsals',
+    purpose: 'Tries another agent’s plan in the network twin beside doing nothing, before it is proposed. Without it, nothing that needs a rehearsal is done alone.',
+    may: ['Put its result and range on a proposal', 'Say that a plan cannot be tried'],
+    mayNot: ['Propose, approve or change a plan', 'Call a gain real inside the noise'],
+    acts: () => false,
+  },
 };
 export const EXISTING_IDS = Object.keys(EXISTING) as ExistingId[];
 
@@ -176,7 +198,18 @@ export const isDuty = (d: unknown): d is DutyId => typeof d === 'string' && Obje
 export const DELEGABLE = new Set<string>(['INVOICE_APPROVED']);
 /** Events that spend money: done alone only with a known amount above zero, counted against the limits. */
 export const SPENDS = new Set<string>(['INVOICE_APPROVED', 'MITIGATION', 'TENDER_SENT', 'SPOT_AWARDED']);
-const NEVER_ALONE = /^(AGENT_|OPS_|CLIENT_|CUSTOMS_|OUTREACH_(SENT|DECIDED|ALONE)|TRIAGE_DECIDED|REPLAN_APPROVED|IBP_)|_SHARED$/;
+/** Events that change a move, a booking or a plan: whatever writes one is tried in the twin first (#1188). */
+export const MOVES = new Set<string>(['LOAD_BOOKED', 'MITIGATION', 'REPLAN_APPROVED', 'SPOT_AWARDED', 'TENDER_SENT']);
+export const needsTwin = (a: ActionInfo | undefined) => !!a && (!!a.rehearse || a.effects.some((t) => MOVES.has(t)));
+/** Why the twin says nothing about a proposal, in words, where there is no result to show. */
+export function notTried(duty: DutyId, action: string): string {
+  const a = DUTIES[duty].actions[action];
+  if (needsTwin(a)) return 'Not tried in the twin yet, so a person decides.';
+  if (!a?.effects.length) return 'Not tried in the twin: it changes nothing by itself.';
+  if (a.effects.includes('MILESTONE')) return 'Not tried in the twin: it records what has already happened, and a simulation cannot say whether that is right.';
+  return 'Not tried in the twin: it changes no move, booking or plan.';
+}
+const NEVER_ALONE = /^(AGENT_|ROUTINE_|OPS_|CLIENT_|CUSTOMS_|OUTREACH_(SENT|DECIDED|ALONE)|TRIAGE_DECIDED|REPLAN_APPROVED|IBP_)|_SHARED$/;
 /** Whether an event may ever be written with no person: nothing that reaches a client or an authority, decides for a
  *  person, changes a limit, or is an admin's, whatever the registry entry above says. */
 export const mayWriteAlone = (type: string) => !NEVER_ALONE.test(type) && (roleFor(type) !== 'admin' || DELEGABLE.has(type));

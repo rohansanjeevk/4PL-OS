@@ -9,6 +9,7 @@
 //   exporter-docs    an air export with two commercial invoices: one whose HS list could not be read, and its correction
 //   spot-load        four orders for one truck from Bhiwandi to Gurugram, planned as a load that no carrier covers yet
 //   booking-load     the same load with two more days to deliver, for the Carrier desk (#1173)
+//   negotiate-load   the same load offered to three carriers whose practice bids are a little high, for counter-offers (#1185)
 //   tender-history   a truck delivered about forty days ago, so the last full months hold a completed leg on its lane
 //   lane-prices      28 weeks of practice bids on one road lane, rising steadily, for the ML bench (#941)
 //
@@ -19,7 +20,7 @@ import { CLIENT, LOC, PARTY } from '../ref';
 import { readDocByRules, type Doc } from '../docs';
 import { tariffBatches, type TariffLine } from '../tariff';
 import type { CbamLine } from '../cbam';
-import { buildEquipment } from '../orders';
+import { buildEquipment, rankLeg, type LoadPlan } from '../orders';
 import { SITUATIONS, type Situation, type SituationInput } from '../academy';
 import { practiceShip, roadOrders } from './opscases';
 import { deliveredTruck } from './businesscases';
@@ -153,6 +154,25 @@ export function bookingLoad(s: SituationInput): Situation {
   return { ...c, events: c.events.map((e) => (e.type === 'ORDER_CREATED' ? { ...e, order: { ...e.order, requiredAt: e.order.requiredAt + 2 * D } } : e) as KernelEvent) };
 }
 
+/** The same load, offered to three carriers whose practice bids are 12% to 13% over the middle of their usual quotes, so there is
+ *  room under them whether or not the workspace has rate cards (#1185). */
+export function negotiateLoad(s: SituationInput): Situation {
+  const c = bookingLoad(s);
+  const loadId = String(c.facts.loadId);
+  const load = (c.events.find((e) => e.type === 'LOAD_PLANNED') as unknown as { load: LoadPlan }).load;
+  const quotes = rankLeg(load, 1, Number(c.facts.kg), Number(c.facts.kg) / 220, new Map());
+  const mid = quotes.map((q) => q.rateInr).sort((a, b) => a - b)[Math.floor(quotes.length / 2)];
+  const offerId = `spot_${hash(`lesson-offer:${keyOf(s)}`).slice(0, 10)}`;
+  const partyIds = quotes.slice(0, 3).map((q) => q.partyId);
+  const at = s.now - 10 * 60_000;
+  const offered = { ...sim('_spot', `_spot:${offerId}`, at), id: evtId('sim', 'lesson-offer', offerId), type: 'SPOT_OFFERED', offer: { id: offerId, loadId, legSeq: 1, partyIds, closesAt: s.now + 6 * H } } as unknown as KernelEvent;
+  const bids = partyIds.map((partyId, i) => {
+    const rate = Math.round(mid * (1.12 + i * 0.005));
+    return { ...sim('_spot', `_spot:${offerId}`, at + (i + 1) * 1000), id: evtId('sim', 'lesson-bid', offerId, partyId), type: 'SPOT_BID', bid: { id: `sbid_${offerId}_${partyId}`, offerId, partyId, rate, ccy: 'INR', rateInr: rate, via: 'sample' } } as unknown as KernelEvent;
+  });
+  return { events: [...c.events, offered, ...bids], facts: { ...c.facts, offerId } };
+}
+
 // ---------- shipment history for a tender ----------
 
 /** A truck delivered about forty days ago: its month is a full month behind, so a tender drafted from history finds it. */
@@ -181,6 +201,7 @@ export const NEW_CASES: Record<string, (s: SituationInput) => Situation> = {
   'exporter-docs': exporterDocs,
   'spot-load': spotLoad,
   'booking-load': bookingLoad,
+  'negotiate-load': negotiateLoad,
   'tender-history': tenderHistoryCase,
   'lane-prices': lanePrices,
 };

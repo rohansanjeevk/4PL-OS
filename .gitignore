@@ -41,6 +41,7 @@ supabase/functions/feed/feed.mjs
 supabase/functions/team/team.mjs
 supabase/functions/custody/custody.mjs
 supabase/functions/errors/errors.mjs
+supabase/functions/pyjobs/pyjobs.mjs
 
 # the Claude artifact build (pnpm build:artifact)
 /artifact/

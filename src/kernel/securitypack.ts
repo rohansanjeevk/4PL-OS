@@ -69,6 +69,7 @@ import { ELECTRIC_EVENT_FAMILY } from './electric';
 import { E_TRADE_EVENT_FAMILY } from './etrade';
 import { EU_CARBON_EVENT_FAMILY } from './eucarbon';
 import { EVOLVE_EVENT_FAMILY } from './evolve';
+import { FEED_HEALTH_EVENT_FAMILY } from './feedhealth';
 import { FINANCE_AUDIT_EVENT_FAMILY } from './financeaudit';
 import { FINDING_EVENT_FAMILY } from './findings';
 import { GST_EVENT_FAMILY } from './gst';
@@ -92,6 +93,7 @@ import { MASTER_DATA_EVENT_FAMILY } from './masterdata';
 import { ML_WATCH_EVENT_FAMILY } from './mlwatch';
 import { FORECAST_EVENT_FAMILY } from './monthend';
 import { M_TARGET_EVENT_FAMILY } from './mtargets';
+import { NEGOTIATION_EVENT_FAMILY } from './negotiation';
 import { NOTE_EVENT_FAMILY } from './notes';
 import { ONBOARDING_EVENT_FAMILY } from './onboarding';
 import { WEATHER_FEED_EVENT_FAMILY } from './openmeteo';
@@ -109,6 +111,7 @@ import { PORTAL_QUESTION_EVENT_FAMILY } from './portalask';
 import { PORTAL_QUOTE_EVENT_FAMILY } from './portalquote';
 import { PROCESS_CERT_EVENT_FAMILY } from './processes';
 import { PRODUCT_EVENT_FAMILY } from './product';
+import { PYJOB_EVENT_FAMILY } from './pyjobs';
 import { QUOTE_EVENT_FAMILY } from './quote';
 import { RATE_REQUEST_EVENT_FAMILY } from './raterequest';
 import { RECOVERY_EVENT_FAMILY } from './recovery';
@@ -191,7 +194,6 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   // alphabetical order: put a new one in its place, not at the end (#862)
   ...ACCT_EVENT_FAMILY,
   ...AGENT_WORK_EVENT_FAMILY,
-  ...ROUTINE_EVENT_FAMILY,
   ...ALLOCATION_EVENT_FAMILY,
   ...AUDIT_EVENT_FAMILY,
   ...AUTONOMY_EVENT_FAMILY,
@@ -233,6 +235,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...EMISSIONS_TARGET_EVENT_FAMILY,
   ...EU_CARBON_EVENT_FAMILY,
   ...EVOLVE_EVENT_FAMILY,
+  ...FEED_HEALTH_EVENT_FAMILY,
   ...FINANCE_AUDIT_EVENT_FAMILY,
   ...FINDING_EVENT_FAMILY,
   ...FORECAST_EVENT_FAMILY,
@@ -254,6 +257,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...MARKETPLACE_EVENT_FAMILY,
   ...MASTER_DATA_EVENT_FAMILY,
   ...ML_WATCH_EVENT_FAMILY,
+  ...NEGOTIATION_EVENT_FAMILY,
   ...NEWS_EVENT_FAMILY,
   ...NOTE_EVENT_FAMILY,
   ...NOTICE_EVENT_FAMILY,
@@ -275,6 +279,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...PRACTICE_TRUST_EVENT_FAMILY,
   ...PROCESS_CERT_EVENT_FAMILY,
   ...PRODUCT_EVENT_FAMILY,
+  ...PYJOB_EVENT_FAMILY,
   ...QUERY_EVENT_FAMILY,
   ...QUOTE_EVENT_FAMILY,
   ...RATE_REQUEST_EVENT_FAMILY,
@@ -285,6 +290,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...RFQ_EVENT_FAMILY,
   ...RISK_EVENT_FAMILY,
   ...ROAD_TIME_EVENT_FAMILY,
+  ...ROUTINE_EVENT_FAMILY,
   ...SCENARIO_EVENT_FAMILY,
   ...SCORECARD_EVENT_FAMILY,
   ...SENSOR_EVENT_FAMILY,

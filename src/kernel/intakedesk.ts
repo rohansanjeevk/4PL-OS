@@ -189,8 +189,9 @@ function wholePlace(c: Candidate): Candidate {
   return id && id !== c.location && LOC[id].name.toLowerCase().startsWith(c.rawLocation!.trim().toLowerCase()) ? { ...c, location: id } : c;
 }
 
-/** One staged item, judged. `idx` is `buildIndex` over the same shipments. */
-export function judge(item: StagingItem, ships: Map<string, ShipmentState>, idx: Map<string, string>, now: number): IntakeJudgement {
+/** One staged item, judged. `idx` is `buildIndex` over the same shipments; `old` is the same over the archive (#1219), so
+ *  a late paper about a shipment we finished is not taken for one we never had. */
+export function judge(item: StagingItem, ships: Map<string, ShipmentState>, idx: Map<string, string>, now: number, old?: Map<string, string>): IntakeJudgement {
   const reading = readingOf(item);
   const sender = senderOn(item);
   const doubts: Doubt[] = [];
@@ -200,6 +201,12 @@ export function judge(item: StagingItem, ships: Map<string, ShipmentState>, idx:
   const stored = [item.label, item.raw?.snippet, item.raw?.summary, item.raw?.filename, ...item.candidates.flatMap((c) => [c.evidence, c.rawCode, c.rawLocation]), ...(reading?.fields ?? []).flatMap((f) => [f.value, f.evidence])].filter(Boolean).join('\n');
   if (item.extracted?.injectionDetected === true || givesInstructions(stored)) doubts.push({ field: 'Instructions in the text', why: 'the message tells the reader to do something. Nothing it asks for was done; a person should read the original' });
   if (reading?.blocked) doubts.push({ field: 'Event', why: 'the message says it did not happen, was only tried, or is still expected' });
+
+  const said = (ref: string) => ref.toUpperCase().replace(/[\s-]/g, '');
+  const find = (at: Map<string, string> | undefined, all: Partial<Record<RefType, string>>) => (at?.size ? (Object.entries(all) as [RefType, string | undefined][]).find(([t, v]) => v && at.has(`${t}:${said(v)}`)) : undefined);
+  const ARCHIVED = 'the shipment was delivered and is in the archive. A person decides what to do with it';
+  const finished = item.candidates.length || find(idx, refsIn(item)) ? undefined : find(old, refsIn(item));
+  if (finished) doubts.push({ field: REF_NAME[finished[0]], why: ARCHIVED, value: finished[1] });
 
   // ---- the rows
   const resolved = item.candidates.map((c) => resolve(wholePlace(c), idx, ships, now));
@@ -215,7 +222,9 @@ export function judge(item: StagingItem, ships: Map<string, ShipmentState>, idx:
     if (!c.code && !c.rawCode) missing.push(EVENT);
     if (c.at == null && !c.rawAt && !(reading && MILESTONE_DATE.includes(reading.kind))) missing.push(WHEN); // else named with the document's own fields
     const errors = c.errors.filter((e) => !(e === 'No matching shipment' && !refs) && e !== 'No milestone' && e !== 'No date');
-    for (const e of errors) say(lower(e), { value: e === 'No matching shipment' ? c.ref : undefined });
+    const past = errors.includes('No matching shipment') ? find(old, { ...c.refs, ...(c.refType && c.ref ? { [c.refType]: c.ref } : {}) }) : undefined;
+    for (const e of errors) if (past && e === 'No matching shipment') say(ARCHIVED, { value: past[1] });
+    else say(lower(e), { value: e === 'No matching shipment' ? c.ref : undefined });
     if (c.errors.length) continue;
     const leg = s!.legs.find((l) => l.seq === c.legSeq)!;
     const step = leg.milestones.find((m) => m.code === c.code)!;
@@ -335,11 +344,12 @@ function ask(item: StagingItem, lacks: string[], ship: ShipmentState | undefined
 }
 
 /** Everything waiting, judged, oldest first. */
-export function judgeIntake(staging: readonly StagingItem[], ships: Map<string, ShipmentState>, now: number): IntakeJudgement[] {
+export function judgeIntake(staging: readonly StagingItem[], ships: Map<string, ShipmentState>, now: number, archived?: ReadonlyMap<string, ShipmentState>): IntakeJudgement[] {
   const waiting = staging.filter((s) => s.status === 'pending');
   if (!waiting.length) return [];
   const idx = buildIndex([...ships.values()]);
-  return [...waiting].sort((a, b) => a.createdAt - b.createdAt).map((s) => judge(s, ships, idx, now));
+  const old = archived?.size ? buildIndex([...archived.values()].filter((s) => !ships.has(s.id))) : undefined;
+  return [...waiting].sort((a, b) => a.createdAt - b.createdAt).map((s) => judge(s, ships, idx, now, old));
 }
 
 // ---------- practice mail (sandbox only: the screen checks k.canSimulate) ----------

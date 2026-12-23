@@ -1,0 +1,3 @@
+## Agents try a plan in the twin before proposing it (#1188)
+
+The ops room's Twin analyst now tries other agents' plans too. Before the Carrier desk proposes a booking, the network twin runs it beside leaving the load without a carrier, and beside the next carrier on the shortlist. The proposal shows the result with its range. If the load would not clearly be in time more often than not, the proposal says so and the desk may not book it alone, whatever the limit. With too little history, or for work the twin cannot simulate such as posting a document, it says that instead of giving a number. It runs in a background worker. Any other agent attaches its plan with one function (`docs/AGENTS.md`). Academy lesson: "Read what the twin showed before a proposal".

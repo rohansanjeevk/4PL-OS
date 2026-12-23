@@ -18,6 +18,7 @@ import type { StagingItem } from '../intake';
 import type { Incident } from '../radar';
 import type { AgentId } from '../ops';
 import { evtId, hash } from '../ids';
+import type { Rehearsal, Trial } from './rehearse';
 
 export type AgentMode = 'off' | 'shadow' | 'propose' | 'alone';
 export const AGENT_MODES: AgentMode[] = ['off', 'shadow', 'propose', 'alone'];
@@ -39,11 +40,11 @@ export const validAgentLimits = (l: Partial<Record<keyof AgentLimits, unknown>> 
 
 // ---------- duties ----------
 /** Duties built on this contract. `<agent>.<job>`; the agent is the part before the dot. */
-export type DutyId = 'customs.readiness' | 'finance.audit' | 'intake.post' | 'lead.exceptions' | 'planning.stock' | TaughtId;
+export type DutyId = 'carrier.negotiate' | 'customs.readiness' | 'finance.audit' | 'intake.post' | 'lead.exceptions' | 'planning.stock' | TaughtId;
 /** A routine a person taught (#1190, taughtlist.ts): one duty each, with its own mode, limits and record. */
 export type TaughtId = `${AgentId}.taught-${string}`;
 /** Agents' work that existed before the contract, registered as it is. */
-export type ExistingId = 'carrier.booking' | 'carrier.outreach' | 'lead.firstlook' | 'lead.news' | 'lead.room' | 'planning.replan';
+export type ExistingId = 'carrier.booking' | 'carrier.outreach' | 'lead.firstlook' | 'lead.news' | 'lead.room' | 'planning.replan' | 'twin.rehearse';
 /** What a stop covers: one job, every job of one agent, or everything. */
 export type StopScope = DutyId | ExistingId | AgentId | 'all';
 export type Contacts = 'none' | 'carrier' | 'client' | 'authority';
@@ -57,6 +58,9 @@ export interface ActionInfo {
   alone: boolean;
   /** minutes of a person's time it saves, and the assumption behind that: an estimate, always shown as one */
   saves?: { min: number; assumes: string };
+  /** try it in the twin first (#1188), and never do it alone unless that shows it better. Set for you where an effect
+   *  changes a move, a booking or a plan (`MOVES`) */
+  rehearse?: true;
 }
 export interface DutyInfo {
   id: DutyId;
@@ -100,7 +104,7 @@ export interface Evidence {
 export type Json = string | number | boolean | null | Json[] | { [k: string]: Json };
 export interface Draft {
   action: string;
-  target: { kind: 'exception' | 'shipment' | 'invoice' | 'intake' | 'document' | 'load' | 'plan' | 'stock'; id: string; ref: string; shipmentId?: string };
+  target: { kind: 'bid' | 'exception' | 'shipment' | 'invoice' | 'intake' | 'document' | 'load' | 'plan' | 'stock'; id: string; ref: string; shipmentId?: string };
   /** a fingerprint of the facts it rests on (`factsKey`). The same facts are never proposed twice; changed facts make a new
    *  proposal. Leave out what moves by itself, such as hours elapsed */
   key: string;
@@ -120,6 +124,8 @@ export interface Proposal extends Draft {
   simulated: boolean;
   /** the same reason in Claude's words; shown, never acted on */
   words?: string;
+  /** what the twin showed before it was proposed; none where there was nothing to try (`notTried`) */
+  rehearsal?: Rehearsal;
 }
 export const factsKey = (...parts: (string | number | boolean | null | undefined)[]) => hash(JSON.stringify(parts));
 /** A shadow proposal has its own id, so leaving shadow mode raises it afresh for a person. */
@@ -160,6 +166,8 @@ export interface DutyModule {
   outcome(p: Proposal, facts: AgentFacts, doneAt: number): Outcome | null;
   /** optional: what to ask Claude for better wording, returning {"words": "..."}; `checkedWords` drops anything not in the facts */
   prompt?(p: Proposal): string;
+  /** for an action tried in the twin first: what to run, or a sentence saying why it cannot be */
+  trial?(d: Draft, facts: AgentFacts, now: number): Trial | string;
 }
 /** Claude's wording if it keeps to the facts: every number in it must be in the proposal. */
 export function checkedWords(reply: unknown, p: Draft): string | null {
