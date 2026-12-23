@@ -283,12 +283,12 @@ export function sheetRows(X: typeof XLSXNS, ws: XLSXNS.WorkSheet, opts: { iso?: 
 }
 
 /** Rows of cells (first row the header) to records keyed by header; blank rows are dropped but keep their numbers. */
-export function toRecords(rows: string[][]): { headers: string[]; records: { row: number; r: Record<string, string> }[] } {
+export function toRecords(rows: string[][], headerRow?: number): { headers: string[]; records: { row: number; r: Record<string, string> }[] } {
   // The header is the first row with two or more cells filled, so the note lines on top of a workbook this OS
   // exported (a title, what it is, whether it is simulated) are skipped and the file imports again as it is.
   const filled = (cells: string[] | undefined) => (cells ?? []).filter((c) => String(c ?? '').trim()).length;
   const found = rows.slice(0, 10).findIndex((r) => filled(r) >= 2);
-  const at = found < 0 ? 0 : found;
+  const at = headerRow ?? (found < 0 ? 0 : found);
   const headers = (rows[at] ?? []).map((h) => String(h ?? '').trim());
   const records: { row: number; r: Record<string, string> }[] = [];
   rows.slice(at + 1).forEach((cells, i) => {

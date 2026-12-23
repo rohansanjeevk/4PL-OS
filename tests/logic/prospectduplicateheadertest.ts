@@ -1,7 +1,7 @@
 import { ok, done } from './_ok';
 import { parseCsv } from '../../src/kernel/intake';
 import { guessMapping, toRecords } from '../../src/kernel/sheets';
-import { PROSPECT_FIELDS, readProspectInvoices, readProspectRates, readProspectShipments } from '../../src/kernel/prospect';
+import { PROSPECT_FIELDS, prospectTable, readProspectInvoices, readProspectRates, readProspectShipments } from '../../src/kernel/prospect';
 const inv = parseCsv('Invoice,Carrier,Invoice date,Reference,Origin,Destination,Charge,Amount,Amount\nSIM-1,Practice carrier,21/12/2026,REF-1,Alpha,Beta,freight,1000,9000');
 const read = readProspectInvoices(inv, guessMapping(toRecords(inv).headers, PROSPECT_FIELDS.invoices.fields));
 ok('duplicate amount columns refuse the invoice rather than choosing the last amount', !read.items.length && read.errors.some(e => e.row === 1 && e.msg.includes('Repeated column heading "Amount"')));
@@ -14,4 +14,7 @@ ok('duplicate shipment reference columns are refused', !sr.items.length && sr.er
 const ordinary = parseCsv('Invoice,Carrier,Invoice date,Reference,Origin,Destination,Charge,Amount,Other amount\nSIM-1,Practice carrier,21/12/2026,REF-1,Alpha,Beta,freight,1000,9000');
 const good = readProspectInvoices(ordinary, guessMapping(toRecords(ordinary).headers, PROSPECT_FIELDS.invoices.fields));
 ok('distinct headings remain usable', good.items.length === 1 && good.items[0].amount === 1000);
+const report = [['Report'], ['Period', 'Practice'], ...inv];
+const reportRead = readProspectInvoices(report, guessMapping(prospectTable(report, 'invoices').headers, PROSPECT_FIELDS.invoices.fields));
+ok('duplicate headings below a report title are refused on the correct row', !reportRead.items.length && reportRead.errors.some(e => e.row === 3 && e.msg.includes('Repeated column heading')));
 done();
