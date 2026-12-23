@@ -156,10 +156,10 @@ export type KernelEvent =
   | (Base & import('./contractlife').ContractLifeEvent) // contract lifecycle: recorded contracts and obligations (#722)
   | (Base & import('./costserve').CostServeEvent) // TDABC activity times and rates, admin-set (#721)
   | (Base & import('./customsfiling').CustomsFilingEvent) // customs declarations through a broker: prepared, approved, sent, statuses (#560)
+  | (Base & import('./customsready').CustomsReadyEvent) // a person asked for a paper customs will want (#1186)
   | (Base & import('./damage').DamageEvent)
   | (Base & import('./datasharing').SharingEvent) // the data-sharing agreement (#545), admin only
   | (Base & import('./decarbon').DecarbonEvent) // decarbonisation programme: science-based target and chosen levers (#726)
-  | (Base & import('./customsready').CustomsReadyEvent) // a person asked for a paper customs will want (#1186)
   | (Base & import('./demand').DemandEvent) // demand planning: sales history, statistical runs, overrides, final plans (#712)
   | (Base & import('./dnd').DndEvent)
   | (Base & import('./docks').DockEvent)
