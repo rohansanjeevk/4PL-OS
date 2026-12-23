@@ -5,7 +5,7 @@ import { useKernel } from '@/kernel/kernel';
 import { LOC, PARTY } from '@/kernel/ref';
 import type { BookingCtx } from '@/kernel/bookingagent';
 import { MAX_REPLY, MAX_ROUNDS, negotiates, negotiationId, negotiationRecord, negotiationTerms, openBids, projectNegotiations, rateText, validNegotiationLimits, type NegotiationState, type Subject, type Terms } from '@/kernel/negotiation';
-import { projectAgents, waitingFor } from '@/kernel/agents/book';
+import { waitingFor } from '@/kernel/agents/book';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { Btn, cx, SectionHead } from './bits';
 import { Def } from './Explore';
@@ -83,7 +83,7 @@ function BidRow({ s, terms: t, no }: { s: Subject; terms: Terms | null; no: stri
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   // where the desk itself has proposed this one, starting it is the approval, so it counts towards the desk's record
-  const proposed = useMemo(() => waitingFor(projectAgents(k.events), 'carrier.negotiate').find((p) => p.target.id === negotiationId(s)), [k.events, s]);
+  const proposed = useMemo(() => waitingFor(k.agentBook, 'carrier.negotiate').find((p) => p.target.id === negotiationId(s)), [k.agentBook, s]);
   const start = async () => {
     setBusy(true);
     setMsg('');

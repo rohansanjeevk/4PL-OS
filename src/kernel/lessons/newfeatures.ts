@@ -9,12 +9,56 @@ import type { Lesson, Track } from '../academy';
 import { hash } from '../ids';
 import { did, done, openScreen, question } from './steps';
 import { openShipment, openScreen as openApp } from './opsteps';
+import { INTAKE_DESK_LESSON } from './intakedesk';
 import './newcases'; // registers the practice cases these lessons name
 
 /** The practice draft invoice "Add practice markets" makes for the German practice client (ui/TaxMarkets.tsx). */
 export const HANSE_INVOICE_ID = `CI${hash('taxpractice:PRX-DE').slice(0, 9).toUpperCase()}`;
 
 const MONEY: Lesson[] = [
+  {
+    id: 'money-finance-desk',
+    title: 'Follow a dispute to its credit note with the Finance desk',
+    why: 'A dispute is only worth something when the money comes back. The [[Finance desk]] checks every carrier invoice, says what it would do next and keeps each dispute in view until the credit note is matched. In your practice case a carrier has billed the freight on a delivered truck above its [[rate card]].',
+    minutes: 5,
+    situation: 'overbilled-invoice',
+    steps: [
+      openScreen('audit'),
+      {
+        id: 'dispute',
+        do: 'Dispute the line above the contract.',
+        hint: (f) => `On the Invoices tab open invoice ${f.invoiceNo}, press “Dispute 1 line” and then “Record dispute”. Nothing is emailed.`,
+        show: { route: 'audit', click: ['Invoices'], target: (f) => String(f.invoiceNo) },
+        check: (c) => did(c, 'INVOICE_DISPUTED', (e) => e.invoiceId === c.facts.invoiceId),
+        done: 'The dispute is on record, and the Finance desk now follows it.',
+      },
+      {
+        id: 'reply',
+        do: 'Add the carrier’s reply.',
+        hint: (f) => `Open the “Finance desk” tab and find ${f.invoiceNo} under “Followed until the money is back”. Press “Simulate a reply” (sandbox only), or “Add the carrier’s reply” and paste a sentence of your own.`,
+        show: { route: 'audit', click: ['Finance desk'], target: (f) => String(f.invoiceNo) },
+        check: (c) => did(c, 'INVOICE_REPLY_RECORDED', (e) => e.invoiceId === c.facts.invoiceId),
+        done: 'The reply is kept with the invoice. Rules read it: a full credit, a part, a refusal, or unclear.',
+      },
+      question(
+        'agreed',
+        'The carrier writes that it agrees to the credit. Is the invoice approved now?',
+        'An agreement is a promise. The stages under the invoice run on to “Credit note matched”.',
+        'No: a person approves the rest once the credit note is matched',
+        ['Yes, the full amount', 'Yes, less the credit', 'The invoice is cancelled'],
+        { show: { route: 'audit', click: ['Finance desk'] } },
+      ),
+      question(
+        'alone',
+        'What can the Finance desk ever approve without a person?',
+        'Press “How it works” at the top of the Finance desk.',
+        'An invoice whose every line matches, inside the limit an admin set, once its record has earned it',
+        ['Any invoice under dispute', 'Whatever the carrier asks for in its reply', 'Every invoice, from the first day'],
+        { show: { route: 'audit', click: ['Finance desk'] } },
+      ),
+    ],
+    wrap: 'Dispute with evidence, keep the carrier’s words with the invoice, and count the money only when the credit note is matched.',
+  },
   {
     id: 'money-findings',
     title: 'Money owed back: recovery findings',
@@ -407,6 +451,51 @@ const ROAD: Lesson[] = [
 
 const TOWER: Lesson[] = [
   {
+    id: 'ct-agents',
+    title: 'Decide how far an agent may go',
+    why: 'Agents take routine work off people, but only as far as an admin lets them. Every job starts in [[shadow mode]], with its limits at zero. This is where you see what they do, and where you stop them.',
+    minutes: 4,
+    steps: [
+      openScreen('ops'),
+      question(
+        'shadow',
+        'An agent is in shadow mode and has an answer to a case you are about to decide. What do you see?',
+        'Open the “Everyday work” tab and open a job under “The team”. The line under its mode says what shadow mode does.',
+        'Nothing: it is compared with you after you decide',
+        ['Its answer, before you decide', 'A request to approve its answer', 'Only the price it worked out'],
+        { show: { route: 'ops', click: ['Everyday work'], target: 'The team' } },
+      ),
+      question(
+        'alone',
+        'What does an agent need before it does anything alone?',
+        'Read “How it works” under “The team”.',
+        'An admin’s limit above zero, and a record that has earned it',
+        ['A good explanation from Claude', 'Approval from any teammate', 'A week without mistakes'],
+        { show: { route: 'ops', click: ['Everyday work'], target: 'The team' } },
+      ),
+      {
+        id: 'stop',
+        do: 'Stop one agent, as you would if something looked wrong.',
+        hint: 'On the “Everyday work” tab, press “Stop” beside any agent under “The team”.',
+        show: { route: 'ops', click: ['Everyday work'], target: 'The team' },
+        check: (c) => did(c, 'AGENT_STOPPED'),
+        done: 'Stopped, with your name on the record. Every job of that agent stops with it.',
+      },
+      {
+        id: 'resume',
+        do: 'Start it again.',
+        hint: 'Press “Start again” beside the same agent. Only an admin can.',
+        show: { route: 'ops', click: ['Everyday work'], target: 'The team' },
+        check: (c) => {
+          const stopped = done(c, 'AGENT_STOPPED').map((e) => e.scope);
+          return did(c, 'AGENT_RESUMED', (e) => e.scope === 'all' || stopped.includes(e.scope));
+        },
+        done: 'Started. “Changes” at the bottom lists both, with who and when.',
+      },
+    ],
+    wrap: 'A person always decides anything that contacts a client, spends above a limit or files with an authority. In the Claude version agents work only while the app is open; the screen says how long nothing ran.',
+  },
+  {
     id: 'ct-learned-delays',
     title: 'Delays learned from history',
     why: 'When a port strikes or a storm hits, how long does it really hold cargo? The twin’s scenarios start from a round figure, an assumption. The OS also compares past legs that met such a disruption with similar legs that did not, and shows the [[learned delay]] beside the assumption, with its range. An admin adopts it only when the difference is real.',
@@ -634,7 +723,7 @@ const ADMIN: Lesson[] = [
 export const NEW_LESSONS: Record<string, Lesson[]> = {
   money: MONEY,
   road: ROAD,
-  tower: TOWER,
+  tower: [...TOWER, INTAKE_DESK_LESSON],
   'ocean-air': OCEAN_AIR,
   'analytics-planning': ANALYTICS,
   admin: ADMIN,

@@ -70,5 +70,21 @@ test('counter-offers stay off without limits, never tell the ceiling, and hand a
   const card = main.getByTestId('booking-proposal').first();
   await expect(card).toContainText(ours.replace('INR ', '₹'));
   await expect(card.getByTestId('booking-waits')).toContainText(/spot bid, which an admin awards|No limit for booking alone/);
+
+  // set to propose in the agents' control room, the desk brings the last bid itself; approving it there starts it here
+  await page.locator('nav[aria-label="Apps"] button[title^="Ops room"]').click();
+  await page.getByRole('button', { name: /^Everyday work/ }).click();
+  const desk = page.getByRole('region', { name: 'The team' }).getByRole('group', { name: 'Carrier desk', exact: true });
+  await desk.getByRole('button', { name: /^Counter-offers/ }).click();
+  await desk.getByRole('group', { name: 'Mode of Counter-offers' }).getByRole('button', { name: 'Proposes' }).click();
+  await page.getByRole('button', { name: 'Look now' }).click();
+  const proposal = page.getByRole('region', { name: 'Waiting for a person' }).getByRole('listitem').filter({ hasText: 'for a better price on' });
+  await expect(proposal).toHaveCount(1);
+  await proposal.getByRole('button', { name: 'Approve' }).click();
+  await expect(proposal).toHaveCount(0);
+  await page.locator('nav[aria-label="Apps"] button[title^="Orders"]').click();
+  await main.getByRole('button', { name: 'Carrier desk', exact: true }).click();
+  await expect(second).toHaveCount(1);
+  await expect(bids).toHaveCount(0);
   expect(app.errors).toEqual([]);
 });
