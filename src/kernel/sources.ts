@@ -1,3 +1,4 @@
+import { tivePracticeSample, readTivePractice } from './tivepractice';
 import { otmPracticeSample, readOtmPractice } from './otmpractice';
 import { project44PracticeSample, readProject44Practice } from './project44practice';
 import { readNetSuiteOrders, netSuitePracticeSample } from './netsuitepractice';
@@ -25,6 +26,7 @@ import { readPracticeRoadTracking, roadTrackingSamples } from './tracking/practi
 import { fourKitesPracticeSample, readFourKitesPractice } from './fourkitespractice';
 import { sapTmPracticeSample, readSapTmPractice } from './saptmpractice';
 import { ondcStatusPracticeSample, readOndcStatusPractice } from './ondcstatuspractice';
+import { overhaulPracticeSample, readOverhaulPractice } from './overhaulpractice';
 import { practiceEdi990Sample, practiceEdiSample, readPracticeEdi } from './edi/practice';
 import { readDynamicsOrders, dynamicsPracticeSample } from './dynamicspractice';
 import { readZohoOrders, zohoPracticeSample } from './zohopractice';
@@ -117,6 +119,7 @@ export const sources: {
   /** Offline sample messages only; no provider is connected or polls without a key. */
   practiceRoadTracking: { enabled: false; samples: typeof roadTrackingSamples; read: typeof readPracticeRoadTracking };
   /** Offline, sandbox-only synthetic EDI status messages (#552). */
+  practiceTive: { sample: typeof tivePracticeSample; read: typeof readTivePractice };
   practiceOtm: { sample: typeof otmPracticeSample; read: typeof readOtmPractice };
   practiceProject44: { sample: typeof project44PracticeSample; read: typeof readProject44Practice };
   practiceEdi: { sample: typeof practiceEdiSample; sample990: typeof practiceEdi990Sample; read: typeof readPracticeEdi };
@@ -124,6 +127,7 @@ export const sources: {
   tally: { read: typeof readTallyXml; write: typeof writeTallyXml };
   /** Synthetic SAP OData examples, offline and sandbox only. */
   practiceOndcStatus: { sample: typeof ondcStatusPracticeSample; read: typeof readOndcStatusPractice };
+  practiceOverhaul: { sample: typeof overhaulPracticeSample; read: typeof readOverhaulPractice };
   practiceSapTm: { sample: typeof sapTmPracticeSample; read: typeof readSapTmPractice };
   practiceSap: { live: false; sample: typeof sapPracticeSamples; orders: typeof readSapOrders; deliveries: typeof readSapDeliveries };
   /** Recorded VDA 5050 robot messages replayed in the sandbox's 3D warehouse (#281): a file, or the sample. No broker is
@@ -171,11 +175,13 @@ export const sources: {
   practiceNetSuite: { live: false, sample: netSuitePracticeSample, orders: readNetSuiteOrders },
   practiceGst: { enabled: false, eway: practiceEway, einvoice: practiceEinvoice },
   practiceRoadTracking: { enabled: false, samples: roadTrackingSamples, read: readPracticeRoadTracking },
+  practiceTive: { sample: tivePracticeSample, read: readTivePractice },
   practiceOtm: { sample: otmPracticeSample, read: readOtmPractice },
   practiceProject44: { sample: project44PracticeSample, read: readProject44Practice },
   practiceEdi: { sample: practiceEdiSample, sample990: practiceEdi990Sample, read: readPracticeEdi },
   tally: { read: readTallyXml, write: writeTallyXml },
   practiceOndcStatus: { sample: ondcStatusPracticeSample, read: readOndcStatusPractice },
+  practiceOverhaul: { sample: overhaulPracticeSample, read: readOverhaulPractice },
   practiceSapTm: { sample: sapTmPracticeSample, read: readSapTmPractice },
   practiceSap: { live: false, sample: sapPracticeSamples, orders: readSapOrders, deliveries: readSapDeliveries },
   practiceRobots: {
