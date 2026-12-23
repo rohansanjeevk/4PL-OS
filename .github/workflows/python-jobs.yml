@@ -1,7 +1,8 @@
 # Python jobs on sandbox data (#448): weekly volume forecasts per lane and client, and process mining on the milestone
 # log, run outside the page. This workflow reads simulated sandbox data that it builds itself from the simulator, holds
-# no secret and writes nothing anywhere but its own run artifact. Writing results into the app (through an ingest
-# function with its own job secret) and a run on live data come later, from the code session.
+# no secret but one. On nightly and manual runs, when the repository has the PYJOBS_SECRET Actions secret, it sends the
+# checked results to the app's ingest function (server/pyjobs), which writes them as sandbox events marked simulated.
+# That secret is the only credential here: the service-role key never leaves Supabase. A run on live data comes later.
 #
 #   pull requests that touch the jobs   built-in models only, with the Python and contract tests (about a minute)
 #   nightly and manual runs             adds StatsForecast (Apache-2.0) and PM4Py (AGPL-3.0-or-later, runs only here)
@@ -38,6 +39,7 @@ jobs:
     timeout-minutes: 20
     env:
       FULL: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.libraries) }}
+      SEND: ${{ github.event_name != 'pull_request' && secrets.PYJOBS_SECRET != '' }}
     steps:
       - name: Start the clock
         run: echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
@@ -62,6 +64,17 @@ jobs:
           python -I jobs/python/run.py jobs/out/input.json jobs/out/results.json $flags | tee jobs/out/run.txt
       - name: Check the results as an ingest function would
         run: node scripts/test-program.mjs pyjobs check jobs/out/input.json jobs/out/results.json | tee -a jobs/out/run.txt
+      - name: Send the results to the app (sandbox events, marked simulated)
+        if: env.SEND == 'true'
+        env:
+          PYJOBS_SECRET: ${{ secrets.PYJOBS_SECRET }}
+          # the project's address is public by design; row-level security and the job secret are the guards
+          PYJOBS_URL: https://zcshvhzqxuadlulbiymr.supabase.co/functions/v1/pyjobs
+        run: |
+          node scripts/test-program.mjs pyjobs payload jobs/out/input.json jobs/out/results.json jobs/out/payload.json
+          curl -sS --fail-with-body --max-time 60 -X POST -H "x-job-secret: $PYJOBS_SECRET" -H 'content-type: application/json' \
+            --data-binary @jobs/out/payload.json "$PYJOBS_URL" | tee -a jobs/out/run.txt
+          echo >> jobs/out/run.txt
       - name: Summary and minutes
         if: always()
         run: |

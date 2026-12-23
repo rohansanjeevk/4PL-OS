@@ -1,6 +1,7 @@
 // The Python jobs' sandbox run (#448): builds the jobs' input from the simulator, or checks what they wrote.
 //   node scripts/test-program.mjs pyjobs input [out.json]     sandbox input for jobs/python/run.py
 //   node scripts/test-program.mjs pyjobs check input.json results.json
+//   node scripts/test-program.mjs pyjobs payload input.json results.json out.json   what the workflow sends to the ingest function
 // The input is simulated sandbox data (kernel/pyjobs.ts); nothing here reads or writes the live workspace, and no
 // credential is used. The check is the same one an ingest function will run before writing anything.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -41,7 +42,14 @@ if (mode === 'input') {
   }
   const res = r.results!;
   console.log(`Results pass the ingest checks: ${res.forecasts.length} forecasts (${res.engines.forecast.join(', ')}), ${res.conformance.cases} shipments mined (${res.conformance.engine}), mean fitness ${res.conformance.meanFitness.toFixed(2)}, ${res.seconds.toFixed(1)} s`);
+} else if (mode === 'payload') {
+  // the ingest function needs the input's time and series to check the results, not the milestone log
+  const input = JSON.parse(readFileSync(a ?? 'jobs/out/input.json', 'utf8')) as JobInput;
+  const results = JSON.parse(readFileSync(b ?? 'jobs/out/results.json', 'utf8'));
+  const out = process.argv[5] ?? 'jobs/out/payload.json';
+  writeFileSync(out, JSON.stringify({ input: { now: input.now, workspace: input.workspace, series: input.series }, results }));
+  console.log(`${out}: ${input.series.length} series and their results, ready for the ingest function`);
 } else {
-  console.error('Usage: pyjobs input [out.json] | pyjobs check input.json results.json');
+  console.error('Usage: pyjobs input [out.json] | pyjobs check input.json results.json | pyjobs payload input.json results.json out.json');
   process.exit(2);
 }

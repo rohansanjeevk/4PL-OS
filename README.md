@@ -785,6 +785,17 @@ warnings, with "Weather data by Open-Meteo.com" linked beside them as its CC BY 
   came from. The artifact has no worker, so there it never runs.
 - **Needs a worker redeploy** to start (`pnpm deploy:worker`), and the migration `20261220050000_weather_feed.sql`
   (both new event types are admin-only).
+
+### Python jobs' results (`pyjobs`)
+
+The nightly Python jobs (`.github/workflows/python-jobs.yml`, #448) forecast weekly shipments per lane and client and
+mine the milestone log, on simulated sandbox data. When the repository has the `PYJOBS_SECRET` Actions secret, the
+workflow sends the checked results to the `pyjobs` Edge Function (`server/pyjobs`). The function needs the same
+`PYJOBS_SECRET` in Supabase, runs every check in `kernel/pyjobs.ts` before writing anything, and writes the run as
+sandbox events marked simulated (`PYJOB_FORECAST`, `PYJOB_RUN`) for the team in `PYJOBS_TEAM`, or the oldest team.
+It is deployed with `verify_jwt` off, and the job secret is its guard. Showing the forecasts beside today's on
+Forecasts comes next.
+
 ## Ask the OS from an AI assistant (MCP connector)
 The standalone app is also a remote MCP server at `/api/mcp` (#23; `server/mcp`, a Cloudflare Pages function), so a
 signed-in person can ask Claude or another assistant about shipments without opening the app. Read-only tools:
