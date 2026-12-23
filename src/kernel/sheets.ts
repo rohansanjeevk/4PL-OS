@@ -356,6 +356,7 @@ export function readOrders(rows: string[][], m: SheetMapping, existing: { has: (
       v = num(g('volume')),
       q = num(g('qty'));
     const lineErr: RowError[] = [];
+    if (g('qty').trim() && !(Number.isFinite(q) && q > 0)) lineErr.push({ row, msg: `Quantity "${g('qty')}" must be a number above zero. Enter a valid quantity in this row.` });
     if (!(w >= 0)) lineErr.push({ row, msg: `weight "${g('weight')}" is not a number` });
     if (!(v >= 0)) lineErr.push({ row, msg: `volume "${g('volume')}" is not a number` });
     const line = { sku: g('sku'), description: g('description'), qty: q > 0 ? q : 1, weightKg: w || 0, volumeCbm: v || 0 };
