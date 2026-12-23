@@ -6,6 +6,7 @@ import { bookingEvents, bookingTrial, draftBooking, guardBooking, proposeBooking
 import { DUTIES, DUTY_IDS, needsTwin, notTried } from '../../src/kernel/agents/registry';
 import { aloneErrors, bookOf, guardAgents, limitsEvent, modeEvent, recordRun, trialsNow, type GateCtx } from '../../src/kernel/agents/gate';
 import { effectId, makeFacts, type Draft, type DutyModule } from '../../src/kernel/agents/contract';
+import { existingStatus } from '../../src/kernel/agents/figures';
 import { projectOrders, scorecards } from '../../src/kernel/orders';
 import { projectAudit } from '../../src/kernel/audit';
 import { sampleSeed } from '../../src/kernel/samplecards';
@@ -50,7 +51,7 @@ const room = (d.requiredAt - ship.plannedEta) / H;
 // ---------- a booking beside leaving the load without a carrier ----------
 const good = rehearse(model(0, 2), trial, NOW);
 ok('a booking that would be in time is better than leaving the load', good.verdict === 'better' && good.onTime!.lo > 0.9 && good.without === null, JSON.stringify(good));
-ok('it says what doing nothing means, and how many runs', /does not move/.test(good.why) && /range/.test(good.why) && good.runs === 4000 && good.at === NOW);
+ok('it says what doing nothing means, and how many runs', /does not move/.test(good.why) && good.runs === 4000 && good.at === NOW);
 const hopeless = rehearse(model(room + 20, 2), trial, NOW);
 ok('a booking that would miss the date is not called better, and says so', hopeless.verdict === 'unclear' && /not clearly more often than not/.test(hopeless.why) && hopeless.onTime!.hi < 0.2, hopeless.why);
 ok('the same trial gives the same answer, here and through the worker pool', JSON.stringify(rehearse(model(0, 2), trial, NOW)) === JSON.stringify(good) && JSON.stringify((await runTask('rehearse', model(0, 2), [trial], NOW, []))[0]) === JSON.stringify(good));
@@ -138,6 +139,9 @@ try {
 } finally {
   DUTIES['finance.audit'].actions.approve = saved;
 }
+const shown = existingStatus('twin.rehearse', { events: [alone(good).e, alone(hopeless).e, alone().e] as KernelEvent[], plans: [], reviews: [] }, NOW);
+ok('the control room counts what was tried and how much was better', shown.facts === '2 tried' && /1 better/.test(shown.how), shown.how);
+ok('a result never reads as a promise', /more than 99% of runs/.test(good.why) && !/100%/.test(good.why), good.why);
 ok('the wait is one sentence', rehearsalWaits(idle, NOW).join() === idle.why && rehearsalWaits(good, NOW).length === 0);
 ok('the figure has one definition, which says what the range leaves out', /cannot cover/.test(OTHER_DEFINITIONS.rehearsal.definition));
 done();

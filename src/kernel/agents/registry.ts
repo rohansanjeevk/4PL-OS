@@ -161,6 +161,16 @@ export const EXISTING: Record<ExistingId, ExistingInfo> = {
     mayNot: ['Change a trip without a person', 'Touch a load that has a tender out'],
     acts: (e) => e.type === 'REPLAN_RAISED',
   },
+  // built on the ops room's Twin analyst (#1188): it answers for other agents' plans and proposes nothing of its own
+  'twin.rehearse': {
+    id: 'twin.rehearse',
+    agent: 'twin',
+    name: 'Rehearsals',
+    purpose: 'Tries another agent’s plan in the network twin beside doing nothing, before it is proposed. Without it, nothing that needs a rehearsal is done alone.',
+    may: ['Put its result and range on a proposal', 'Say that a plan cannot be tried'],
+    mayNot: ['Propose, approve or change a plan', 'Call a gain real inside the noise'],
+    acts: () => false,
+  },
 };
 export const EXISTING_IDS = Object.keys(EXISTING) as ExistingId[];
 

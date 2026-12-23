@@ -98,7 +98,8 @@ function unseen(M: StepModel, s: ShipmentState): string | null {
   return null;
 }
 const pct = (v: number) => `${Math.round(v * 100)}%`;
-const share = (b: Band) => `${pct(b.mid)} (range ${pct(b.lo)} to ${pct(b.hi)})`;
+/** A share of the runs in words: never a flat 100% or 0%, which would read as a promise. */
+const share = (b: Band) => (b.lo > 0.995 ? 'more than 99% of runs' : b.hi < 0.005 ? 'fewer than 1% of runs' : `${pct(b.mid)} of runs (range ${pct(b.lo)} to ${pct(b.hi)})`);
 const hrs = (v: number) => `${Math.abs(v) < 10 ? Math.abs(v).toFixed(1) : Math.round(Math.abs(v))} h`;
 const change = (b: Band) => (b.lo <= 0 && b.hi >= 0 ? `between ${hrs(b.lo)} less and ${hrs(b.hi)} more` : `${hrs(b.mid)} ${b.mid < 0 ? 'less' : 'more'} (range ${hrs(b.mid < 0 ? b.hi : b.lo)} to ${hrs(b.mid < 0 ? b.lo : b.hi)})`);
 
@@ -137,11 +138,11 @@ export function rehearse(M: StepModel | null, trial: Trial, now: number, inciden
   if (trial.instead === 'stays') {
     // anything beats standing still, so the test is whether it would more often than not be in time
     const good = onTime.lo > 0.5;
-    return { ...out, without: null, verdict: good ? 'better' : 'unclear', why: `In the twin it arrives in time in ${share(onTime)} of runs. ${good ? trial.nothing : 'That is not clearly more often than not, so it is not shown to be worth doing.'}` };
+    return { ...out, without: null, verdict: good ? 'better' : 'unclear', why: `In the twin it arrives in time in ${share(onTime)}. ${good ? trial.nothing : 'That is not clearly more often than not, so it is not shown to be worth doing.'}` };
   }
   const h = band(late);
   const verdict: Verdict = h.hi < 0 && h.mid <= -WORTH_H ? 'better' : h.lo > 0 && h.mid >= WORTH_H ? 'worse' : 'unclear';
-  const said = `The change in lateness a shipment is ${change(h)}, and it arrives in time in ${share(onTime)} of runs against ${share(band(off))}.`;
+  const said = `The change in lateness a shipment is ${change(h)}, and it arrives in time in ${share(onTime)} against ${share(band(off))}.`;
   return { ...out, without: band(off), hoursLate: h, verdict, why: `${verdict === 'better' ? 'In the twin it beats doing nothing.' : verdict === 'worse' ? 'In the twin it is worse than doing nothing.' : 'The twin does not show it beating doing nothing beyond the noise.'} ${said}` };
 }
 /** Several trials on one model, for one trip to a background worker or one small batch on a server. */

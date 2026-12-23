@@ -13,6 +13,10 @@ test('agents: the team and its jobs, and stopping one agent and then all', async
   await expect(team.getByRole('group', { name: 'Finance', exact: true })).toContainText('Freight audit');
   await expect(page.getByRole('region', { name: 'Changes to the agents' })).toContainText('limits at zero');
 
+  // the Twin analyst's everyday job (#1188) counts what it tried
+  await team.getByRole('button', { name: /^Rehearsals/ }).click();
+  await expect(team.getByRole('group', { name: 'Twin analyst', exact: true })).toContainText('0 plans tried');
+
   await team.getByRole('button', { name: 'Stop Finance' }).click();
   await expect(team.getByRole('group', { name: 'Finance', exact: true })).toContainText('Stopped');
   await expect(team.getByRole('group', { name: 'Tower lead', exact: true }).getByText('Stopped')).toHaveCount(1); // the ops room, which Finance sits in

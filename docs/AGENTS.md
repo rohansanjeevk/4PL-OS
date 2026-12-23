@@ -92,6 +92,7 @@ The runner does the rest: it runs the trial in a background worker, puts the res
 - An action that changes a record and not a move needs nothing: `notTried` says why there is no figure.
 - The range covers luck and thin history. It does not cover a change in conditions the log has not seen, and the price is not weighed.
 - For a load with no carrier, doing nothing means it does not move. Anything beats that, so the test is whether it would be in time more often than not.
+- **Stopping the Twin analyst** (Ops room → Everyday work → Rehearsals) means no new results, so nothing that needs one is done alone.
 - The twin models movement only: no stock, no price, no answer from a carrier.
 
 Things that catch people out:

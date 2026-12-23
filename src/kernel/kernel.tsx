@@ -77,7 +77,7 @@ import { conv } from './audit';
 import { inWorkspace, manualLegs, projectReference, projectWork, stampWorkspace, workspacePath, type Handover, type NewShipment, type Workspace } from './work';
 import { aloneNow, bookOf, decideEvents, doneEvents, dutiesIn, guardAgents, guardStopped, isAgentDoc, limitsEvent, loadDuties, modeEvent, personsEvents, recordRun, resumeEvent, stopEvent, trialsNow, type GateCtx } from './agents/gate';
 import { settledStaging } from './agents/intakesettled';
-import { projectAgents, type AgentBook } from './agents/book';
+import { isStopped, projectAgents, type AgentBook } from './agents/book';
 import { AGENT_EVENT_TYPES, makeFacts, type AgentFacts, type AgentLimits, type AgentMode, type Decision, type DutyId, type StopScope } from './agents/contract';
 import { DUTY_IDS } from './agents/registry';
 import { bookingArrival, bookingEvents, bookingTrial, trialKey, cancelBookingEvents, dueLoads, guardBooking, isBookingEvent, nextBooking, projectBookings, proposalWaits, proposeBooking, refuseBooking, type BookingCtx } from './bookingagent';
@@ -1934,8 +1934,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   /** Runs the trials and keeps each result by id; the gates read only from here. A failed run leaves them for a person. */
   const rehearseAll = useCallback(
     async (items: { id: string; trial: Trial | Rehearsal }[], model = items.some((x) => 'ships' in x.trial) ? twinModel() : null) => {
-      const off = bookOf(gateCtx.current().facts).stops;
-      if (off.has('twin') || off.has('all')) return items.forEach((x) => rehearsed.current.delete(x.id)); // a stopped Twin analyst vouches for nothing
+      if (isStopped(bookOf(gateCtx.current().facts), 'twin.rehearse')) return items.forEach((x) => rehearsed.current.delete(x.id)); // a stopped Twin analyst vouches for nothing
       const trials = items.flatMap((x) => ('ships' in x.trial ? [{ id: x.id, trial: x.trial }] : (rehearsed.current.set(x.id, x.trial), [])));
       if (!trials.length) return;
       try {
