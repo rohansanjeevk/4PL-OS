@@ -50,6 +50,8 @@ test('bookings wait at a zero limit, still wait below one until it is earned, an
     await expect(card).not.toContainText('incomplete', { timeout: 1_000 });
   }).toPass({ timeout: 60_000 });
   await expect(card.getByTestId('booking-waits')).toContainText('No limit for booking alone is set');
+  // the twin tried it first, in a background worker, and the proposal says so (#1188)
+  await expect(card.getByRole('group', { name: 'Tried in the twin' })).toContainText(/Better than doing nothing\..*With no carrier the load does not move\./);
   await expect(bar).toContainText('While the limits are at zero');
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/wait.png` });
   await card.getByRole('button', { name: 'Approve and book' }).click();
@@ -94,6 +96,8 @@ test('bookings wait at a zero limit, still wait below one until it is earned, an
         await page.waitForTimeout(500);
         await main.getByRole('heading', { level: 1 }).scrollIntoViewIfNeeded();
         await page.screenshot({ path: `${process.env.SHOTS}/${scheme}-${w}.png` });
+        await view.getByRole('group', { name: 'Tried in the twin' }).first().scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `${process.env.SHOTS}/${scheme}-${w}-twin.png` });
         await limits.scrollIntoViewIfNeeded();
         await page.screenshot({ path: `${process.env.SHOTS}/${scheme}-${w}-limits.png` });
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

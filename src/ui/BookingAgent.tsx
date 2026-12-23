@@ -10,6 +10,7 @@ import { DEFAULT_WEIGHTS, scoreCarriers } from '@/kernel/carrierscore';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { AGENT } from '@/kernel/ops';
 import { AgentMark } from './AgentMark';
+import { Rehearsed } from './Rehearsed';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat } from './bits';
 import { Def } from './Explore';
 import { Negotiations } from './Negotiations';
@@ -82,7 +83,7 @@ export function BookingAgentView({ onOpenLoad }: { onOpenLoad: (id: string) => v
           <>
             <Intro
               className=""
-              more="It works on planned loads with simulated carriers that are not on autopilot. Carriers with a lapsed document, no space left, or that already turned the leg down are left out; the rest are ranked on price, on-time record and tenders accepted with the weights Orders uses, which lean a short record towards an average one. A booking goes ahead alone only within both limits, once its record has earned it, at a complete contract rate, with delivery by the required date, and never for a load where a person refused or cancelled a booking. It never contacts a client."
+              more="It works on planned loads with simulated carriers that are not on autopilot. Carriers with a lapsed document, no space left, or that already turned the leg down are left out; the rest are ranked on price, on-time record and tenders accepted with the weights Orders uses, which lean a short record towards an average one. A booking goes ahead alone only within both limits, once its record has earned it, at a complete contract rate, with delivery by the required date, never for a load where a person refused or cancelled a booking, and only when the network twin shows the load arriving in time more often than not, across the whole range. It never contacts a client."
             >
               The Carrier desk from the ops room proposes a carrier for each load without one. A person approves each booking, unless an admin has set a limit below which it books alone.
             </Intro>
@@ -208,6 +209,7 @@ function Proposal({ p, scores, onOpenLoad }: { p: BookingState; scores: Map<stri
           <dd className="tnum inline">{p.arrival ? `${abs(p.arrival.p50)}, 8 in 10 between ${abs(p.arrival.p10)} and ${abs(p.arrival.p90)}` : 'too little history'}</dd>
         </div>
       </dl>
+      <Rehearsed r={p.rehearsal} none="Not tried in the twin." className="px-4 pt-2" />
       {p.legs.map((g) => (
         <fieldset key={g.legSeq} className="min-w-0 px-4 pt-3">
           <legend className="sr-only">Carrier for leg {g.legSeq}</legend>

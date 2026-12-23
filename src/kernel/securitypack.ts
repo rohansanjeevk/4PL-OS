@@ -110,6 +110,7 @@ import { PORTAL_QUESTION_EVENT_FAMILY } from './portalask';
 import { PORTAL_QUOTE_EVENT_FAMILY } from './portalquote';
 import { PROCESS_CERT_EVENT_FAMILY } from './processes';
 import { PRODUCT_EVENT_FAMILY } from './product';
+import { PYJOB_EVENT_FAMILY } from './pyjobs';
 import { QUOTE_EVENT_FAMILY } from './quote';
 import { RATE_REQUEST_EVENT_FAMILY } from './raterequest';
 import { RECOVERY_EVENT_FAMILY } from './recovery';
@@ -277,6 +278,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...PRACTICE_TRUST_EVENT_FAMILY,
   ...PROCESS_CERT_EVENT_FAMILY,
   ...PRODUCT_EVENT_FAMILY,
+  ...PYJOB_EVENT_FAMILY,
   ...QUERY_EVENT_FAMILY,
   ...QUOTE_EVENT_FAMILY,
   ...RATE_REQUEST_EVENT_FAMILY,

@@ -87,6 +87,35 @@ Both write the same events with ids worked out from the content, so work done tw
 3. **Choose `key` with care.** It is a fingerprint of the facts (`factsKey`): the same key is never proposed twice. Leave out anything that moves by itself, such as hours elapsed.
 4. **Test it** on plain facts from `makeFacts`, with no browser.
 
+## Try it in the twin first
+
+Before an agent proposes something that changes a move, a booking or a plan, the **Twin analyst** runs it in the network twin (`twin.ts`) beside doing nothing, and the result goes on the proposal with its range (`agents/rehearse.ts`, #1188). Unless the plan is better across the whole range, the proposal says so and nothing is done alone.
+
+An action is tried when one of its effects is in `MOVES` (`registry.ts`), or when its entry says `rehearse: true`. To attach yours, add one function to the duty's module:
+
+```ts
+trial(draft, facts, now) {
+  const s = facts.shipments.get(draft.target.shipmentId!);
+  if (!s) return 'Not tried in the twin: the shipment is not on record.';   // a sentence when it cannot be tried
+  return {
+    key: draft.key,
+    ships: [s],                                             // as they would run if the plan went ahead
+    levers: { [s.id]: [{ kind: 'EXPRESS_ROAD', legSeq: 2 }] },   // moves it pays for, if any
+    instead: 'same',                                        // or the shipments as they stand now, or 'stays' (they do not move)
+    due: { [s.id]: dueOf(s) },                              // when each counts as late
+    nothing: 'It runs as planned.',
+  };
+}
+```
+
+The runner does the rest: it runs the trial in a background worker, puts the result on the proposal and keeps it for the gate, which reads only results that runner worked out itself, never one a document brings. A result is good for an hour. A runner that works out none, such as a scheduled worker before #1191 wires it, leaves these proposals for a person.
+
+- An action that changes a record and not a move needs nothing: `notTried` says why there is no figure.
+- The range covers luck and thin history. It does not cover a change in conditions the log has not seen, and the price is not weighed.
+- For a load with no carrier, doing nothing means it does not move. Anything beats that, so the test is whether it would be in time more often than not.
+- **Stopping the Twin analyst** (Ops room → Everyday work → Rehearsals) means no new results, so nothing that needs one is done alone.
+- The twin models movement only: no stock, no price, no answer from a carrier.
+
 Things that catch people out:
 
 - The gate runs `propose` and `effects` again when the document is written, and refuses anything that differs. A random number or `Date.now()` inside them fails.
