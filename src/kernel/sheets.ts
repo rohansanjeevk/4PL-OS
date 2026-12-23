@@ -338,6 +338,13 @@ export function readOrders(rows: string[][], m: SheetMapping, existing: { has: (
   const { records } = toRecords(rows);
   const miss = missingFields(m, 'orders');
   if (miss.length) return { orders: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
+  // A comma decimal must not be silently read as thousands in an order.
+  const badGrouping = (raw: string) => {
+    const value = raw.replace(/[^0-9.,]/g, '');
+    if (!value.includes(',')) return false;
+    const [integer, ...decimals] = value.split('.');
+    return decimals.length > 1 || decimals.some(d => !/^\d+$/.test(d)) || !/^(?:\d{1,3}(?:,\d{3})+|\d{1,3}(?:,\d{2})*,\d{3})$/.test(integer);
+  };
   // The general date reader accepts prefixes; order dates must use the whole cell.
   const orderDate = (raw: string, tz: string) => {
     const value = raw.trim();
@@ -370,9 +377,12 @@ export function readOrders(rows: string[][], m: SheetMapping, existing: { has: (
       v = num(g('volume')),
       q = num(g('qty'));
     const lineErr: RowError[] = [];
-    if (g('qty').trim() && !(Number.isFinite(q) && q > 0)) lineErr.push({ row, msg: `Quantity "${g('qty')}" must be a number above zero. Enter a valid quantity in this row.` });
-    if (!(w >= 0)) lineErr.push({ row, msg: `weight "${g('weight')}" is not a number` });
-    if (!(v >= 0)) lineErr.push({ row, msg: `volume "${g('volume')}" is not a number` });
+    for (const [key, label] of [['weight', 'Weight in kg'], ['volume', 'Volume in cubic metres'], ['qty', 'Quantity']] as const) {
+      if (badGrouping(g(key))) lineErr.push({ row, msg: `${label} "${g(key)}" has unclear commas or decimal points. Use a decimal point and complete thousands groups in this row.` });
+    }
+    if (!badGrouping(g('weight')) && !(Number.isFinite(w) && w >= 0)) lineErr.push({ row, msg: `Weight "${g('weight')}" must be a number of kg of zero or more. Enter a valid weight in this row.` });
+    if (!badGrouping(g('volume')) && !(Number.isFinite(v) && v >= 0)) lineErr.push({ row, msg: `Volume "${g('volume')}" must be a number of cubic metres of zero or more. Enter a valid volume in this row.` });
+    if (!badGrouping(g('qty')) && g('qty').trim() && !(Number.isFinite(q) && q > 0)) lineErr.push({ row, msg: `Quantity "${g('qty')}" must be a number above zero. Enter a valid quantity in this row.` });
     const line = { sku: g('sku'), description: g('description'), qty: q > 0 ? q : 1, weightKg: w || 0, volumeCbm: v || 0 };
     const ex = by.get(po);
     if (ex) {
