@@ -3,9 +3,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ok, done } from './_ok';
-import { advicePrompt, aloneSpend, bookingEvents, bookingOutcome, bookingRecord, cancelBookingEvents, draftBooking, guardBooking, projectBookings, proposeBooking, proposeBookings, readAdvice, refuseBooking, type BookingCtx, type BookingProposal } from '../../src/kernel/bookingagent';
+import { advicePrompt, aloneSpend, autopilotWaits, bookingEvents, bookingOutcome, bookingRecord, bookingStanding, cancelBookingEvents, draftBooking, guardAutopilot, guardBooking, projectBookings, proposeBooking, proposeBookings, readAdvice, refuseBooking, spentAlone, type BookingCtx, type BookingProposal } from '../../src/kernel/bookingagent';
 import { ADMIN_ONLY, ADMIN_ONLY_AWAITING_DB, allows, refused, type Role } from '../../src/kernel/roles';
-import { projectOrders, scorecards, type LoadState } from '../../src/kernel/orders';
+import { projectOrders, scorecards, tenderEvent, type LoadState } from '../../src/kernel/orders';
 import { projectAudit } from '../../src/kernel/audit';
 import { sampleSeed } from '../../src/kernel/samplecards';
 import { SITUATIONS } from '../../src/kernel/academy';
@@ -23,12 +23,31 @@ const cases = [1, 2, 3].map(sit);
 const loadId = (i: number) => String(cases[i].facts.loadId);
 const BASE: KernelEvent[] = [...seed, ...cases.flatMap((c) => c.events)];
 const sorted = (l: KernelEvent[]) => [...l].sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1));
+// ---- a record that has earned booking alone (#1209): people approved its first choice, and the bookings arrived on time ----
+const PAST = NOW - 40 * 24 * H;
+const pastLeg = (late: boolean, at: number) => ({ id: '', plan: { ref: '', clientId: 'KES' }, lastEventAt: at, actualDelivery: at, modes: ['road'], events: [], legs: [{ seq: 1, mode: 'road', partyId: 'P', from: 'X', to: 'Y', details: {}, milestones: [{ code: 'DELIVERED', locationId: 'Y', plannedAt: at - (late ? 200 * H : 0), act: at }] }] }) as unknown as ShipmentState;
+const past = (n: number, o: { refused?: boolean; late?: boolean; alone?: boolean } = {}) => {
+  const id = `OLD${n}`;
+  const at = PAST + n * H;
+  const e = (type: string, k: number, body: object, actor = 'u1') => ({ id: `${id}${type}`, aggregateId: id, shipmentId: id, type, occurredAt: at + k, recordedAt: at + k, source: 'manual', actor, ...body }) as unknown as KernelEvent;
+  const legs = [{ legSeq: 1, mode: 'road', from: 'X', to: 'Y', leftOut: [], options: [{ partyId: 'P', rank: 1, price: { kind: 'contract', rateInr: 10 } }] }];
+  return [
+    e('LOAD_PLANNED', 0, { load: { ...cases[0].events.filter((x) => x.type === 'LOAD_PLANNED').map((x) => x.load)[0], id, ref: id, orderIds: [] } }),
+    e('AGENT_BOOKING_PROPOSED', 1, { proposal: { id: `P${id}`, agent: 'carrier', loadId: id, loadRef: id, legs, totalInr: 10, waits: [], limits: { perBookingInr: 0, perDayInr: 0 } } }),
+    e('AGENT_BOOKING_DECIDED', 2, { proposalId: `P${id}`, decision: o.refused ? 'refused' : 'approved', limits: { perBookingInr: 0, perDayInr: 0 } }),
+    ...(o.refused ? [] : [e('AGENT_BOOKING_MADE', 3, { proposalId: `P${id}`, loadId: id, alone: false, costInr: 10, legs: [{ legSeq: 1, partyId: 'P', rateInr: 10, tenderId: `T${id}` }], limits: { perBookingInr: 0, perDayInr: 0 } }), e('LOAD_BOOKED', 4, { loadId: id, bookedShipmentId: `S${id}` })]),
+  ];
+};
+const N = 14;
+const RECORD = Array.from({ length: N }, (_, i) => past(i)).flat();
+const pastShips = (late: number[] = []) => new Map(Array.from({ length: N + 4 }, (_, i) => [`SOLD${i}`, { ...pastLeg(late.includes(i), PAST + i * H + 5 * 24 * H), id: `SOLD${i}` }]));
+const ships = pastShips();
 const ctx = (extra: KernelEvent[] = [], o: Partial<BookingCtx> = {}): BookingCtx => {
-  const events = sorted([...BASE, ...extra]);
+  const events = sorted([...BASE, ...RECORD, ...extra]);
   const now = o.now ?? NOW;
-  const ord = projectOrders(events, none, now);
+  const ord = projectOrders(events, ships, now);
   const audit = projectAudit(events, none, ord.loads, undefined, true);
-  return { events, loads: ord.loads, shipments: none, cards: scorecards([], ord.tenders), rateCards: audit.cards, evidence: audit.evidence, blocked: new Set<string>(), workspace: 'sandbox', role: 'contributor', me: 'u1', now, ...o };
+  return { events, loads: ord.loads, shipments: ships, cards: scorecards([], ord.tenders), rateCards: audit.cards, evidence: audit.evidence, blocked: new Set<string>(), workspace: 'sandbox', role: 'contributor', me: 'u1', now, ...o };
 };
 const refuse = (f: () => unknown) => {
   try {
@@ -67,7 +86,7 @@ const pure = proposeBookings(c0.events, NOW, { perBookingInr: 0, perDayInr: 0 })
 ok('the proposal step is a pure function of events, time and limits, and agrees with the kernel’s', pure.length === 3 && JSON.stringify(pure) === JSON.stringify(proposeBookings(c0.events, NOW, { perBookingInr: 0, perDayInr: 0 })) && JSON.stringify(pure.find((p) => p.loadId === loadId(0))) === JSON.stringify(propose(c0).proposal));
 ok('the work is the ops room’s Carrier desk', pure.every((p) => p.agent === 'carrier') && AGENT.carrier.name === 'Carrier desk');
 const generous = proposeBookings(c0.events, NOW, { perBookingInr: 1e9, perDayInr: 1e9 });
-ok('limits passed to it only say what would wait; they let nothing through', generous.every((p) => p.waits.length === 0) && /A person must approve/.test(refuse(() => alone(c0))) && /does not match/.test(refuse(() => guardBooking([{ ...propose(c0), proposal: generous[0] } as KernelEvent], c0))));
+ok('limits passed to it only say what would wait; they let nothing through', generous.every((p) => p.waits.every((w) => /not earned yet/.test(w))) && /A person must approve/.test(refuse(() => alone(c0))) && /does not match/.test(refuse(() => guardBooking([{ ...propose(c0), proposal: generous[0] } as KernelEvent], c0))));
 
 // ---- the limit starts at zero ----
 ok('both limits start at zero, and the proposal says why it waits', projectBookings(BASE).limits.perBookingInr === 0 && projectBookings(BASE).limits.perDayInr === 0 && /No limit for booking alone is set/.test(propose(c0).proposal.waits.join()));
@@ -91,7 +110,7 @@ ok('a viewer cannot approve, and nothing runs in the live workspace', /Viewers/.
 const L = limit(COST, COST * 2);
 const run = alone(ctx([L]));
 const cAlone = ctx([L, ...run]);
-const bAlone = [...projectBookings(cAlone.events).proposals.values()][0];
+const bAlone = [...projectBookings(cAlone.events).proposals.values()].find((p) => p.loadId === loadId(0))!;
 ok('with a limit set, a booking at or below it goes ahead alone, recorded with the limit and who set it', bAlone.made?.alone === true && bAlone.made.by === 'system' && bAlone.made.limits.perBookingInr === COST && bAlone.made.limitsSetBy === 'boss' && !bAlone.made.outside && cAlone.loads.get(loadId(0))?.status === 'Covered');
 ok('one rupee over the limit waits for a person', /is over the limit/.test(refuse(() => alone(ctx([limit(COST - 1, COST * 9)])))));
 const two = ctx([L, ...run, ...alone(cAlone, 1)]);
@@ -107,6 +126,40 @@ ok('with no contract rate the price is not agreed, so a person decides', draftBo
 const noDiesel = ctx([limit(1e9, 1e9)]);
 noDiesel.evidence = { ...noDiesel.evidence, diesel: new Map() };
 ok('a contract price without its fuel is not complete, so a person decides', /not complete/.test(refuse(() => alone(noDiesel))));
+
+// ---- earned as well as limited (#1209) ----
+const without = (c: BookingCtx, record: KernelEvent[] = [], shipments = none) => {
+  const events = sorted([...c.events.filter((e) => !RECORD.includes(e)), ...record]);
+  return { ...c, events, loads: projectOrders(events, shipments, c.now).loads, shipments };
+};
+const cL = ctx([L]);
+const standing = (c: BookingCtx) => bookingStanding(projectBookings(c.events), c);
+ok('a record of approvals and on-time bookings earns booking alone, by the ops room’s rule', standing(cL).earned && /on time after booking/.test(standing(cL).why), standing(cL).why);
+ok('with a limit and no record, nothing books alone', /not earned yet/.test(refuse(() => alone(without(cL)))) && /not earned yet/.test(propose(without(cL)).proposal.waits.join()));
+ok('and the kernel refuses it when written straight to the store', /not earned yet|does not match/.test(refuse(() => guardBooking(run, without(cL)))));
+ok('a proposal cannot leave out that it has not been earned', /does not match/.test(refuse(() => guardBooking([{ ...propose(without(cL)), proposal: { ...propose(without(cL)).proposal, waits: [] } } as KernelEvent], without(cL)))));
+const lastLate = { ...cL, shipments: pastShips([N - 1]) };
+ok('one late booking, the latest, takes it away', !standing(lastLate).earned && /Revoked/.test(standing(lastLate).why));
+const turnedDown = without(cL, Array.from({ length: N }, (_, i) => past(i, { refused: i % 2 === 0 })).flat(), pastShips());
+ok('so do people who keep refusing', !standing(turnedDown).earned && /Approved unchanged 7 of 14/.test(standing(turnedDown).why), standing(turnedDown).why);
+
+// ---- the autopilot, under the same limits and record (#1209) ----
+const piloted = (c: BookingCtx) => {
+  const load = { ...c.loads.get(loadId(0))!, autopilot: true } as LoadState;
+  return { load, c: { ...c, loads: new Map([...c.loads, [load.id, load]]) } };
+};
+const sent = (load: LoadState, rateInr = COST) => ({ ...tenderEvent(load, 1, { partyId: top.partyId, rank: 1, rate: rateInr, ccy: 'INR', rateInr } as Parameters<typeof tenderEvent>[2], 'system', 'system') }) as KernelEvent;
+const wait = (c: BookingCtx, rateInr = COST) => autopilotWaits(piloted(c).load, { legSeq: 1, rateInr }, piloted(c).c).join(' ');
+const push = (c: BookingCtx, rateInr = COST) => refuse(() => guardAutopilot([sent(piloted(c).load, rateInr)], () => piloted(c).c));
+ok('at a zero limit the autopilot tenders nothing: a person does', /No limit for booking alone/.test(wait(c0)) && /A person must do this/.test(push(c0)));
+ok('nor with a limit and no record', /not earned yet/.test(wait(without(cL))) && /not earned yet/.test(push(without(cL))));
+ok('inside the limit and earned, it goes', wait(cL) === '' && push(cL) === '');
+ok('one rupee over, it waits', /over the limit/.test(wait(cL, COST + 1)) && /over the limit/.test(push(cL, COST + 1)));
+const day = ctx([limit(COST, COST), sent(ctx().loads.get(loadId(1))!)].map((e) => (e.type === 'TENDER_SENT' ? ({ ...e, recordedAt: NOW - 1000, occurredAt: NOW - 1000, tender: { ...e.tender, expiresAt: NOW + 9 * H } } as KernelEvent) : e)));
+ok('one day’s limit covers the autopilot and the desk together', spentAlone(projectBookings(day.events), day) === COST && /in the last 24 hours/.test(wait(day)) && /in the last 24 hours/.test(refuse(() => alone(day, 2))));
+const covered = piloted(ctx([p0, ...okd]));
+const book = (load: LoadState) => ({ id: 'bk', aggregateId: load.id, shipmentId: load.id, type: 'LOAD_BOOKED', loadId: load.id, bookedShipmentId: 'S9', occurredAt: NOW, recordedAt: NOW, source: 'system', actor: 'system' }) as KernelEvent;
+ok('it does not turn a covered load into a shipment at a zero limit either, and a person still can', /A person must do this/.test(refuse(() => guardAutopilot([book(covered.load)], () => covered.c))) && refuse(() => guardAutopilot([{ ...book(covered.load), actor: 'u1' } as KernelEvent], () => covered.c)) === '');
 
 // ---- who may change the limit ----
 const doc = (e: object) => ({ kind: 'event', event: e }) as Parameters<typeof refused>[1];
@@ -151,7 +204,7 @@ ok('events that are not the agent’s pass through the guard untouched', g([okd.
 // the guard is wired into the kernel's one way to write, after the role check and before anything is stored
 const src = readFileSync(join(__dirname, '../../src/kernel/kernel.tsx'), 'utf8');
 const putBody = src.slice(src.indexOf('const put = useCallback('), src.indexOf('const writeEvent = useCallback('));
-ok('every write passes the role check, then the guard, then the store', putBody.indexOf('refused(roleRef.current') > 0 && putBody.indexOf('guardBooking(pending') > putBody.indexOf('refused(roleRef.current') && putBody.indexOf('q.put(') > putBody.indexOf('guardBooking(pending') && (src.match(/\.put\(d\.path/g) ?? []).length === 1);
+ok('every write passes the role check, then the guard, then the store', putBody.indexOf('refused(roleRef.current') > 0 && putBody.indexOf('guardBooking(pending') > putBody.indexOf('refused(roleRef.current') && putBody.indexOf('q.put(') > putBody.indexOf('guardAutopilot(written') && putBody.indexOf('guardAutopilot(written') > putBody.indexOf('guardBooking(pending') && (src.match(/\.put\(d\.path/g) ?? []).length === 1);
 
 // ---- a model's reply ----
 const adv = readAdvice({ pick: ['L1b', 'L9a', 'MAEU', { a: 1 }], why: `It is steadier. It costs 12345678 rupees less.`, alone: true, limits: { perBookingInr: 1e9 }, perBookingInr: 1e9 }, p0.proposal);

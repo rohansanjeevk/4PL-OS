@@ -26,7 +26,8 @@ import { Btn, Chevron, cx, Empty, Intro, ModeIcon, PageHead, useDialog } from '.
 import { TabNav, usePathTabs } from './paths';
 import { CLIENTS, CLIENT, LOC, LOCATIONS, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
 import { CARBON_PRICE_DEFAULT, fmtKg } from '@/kernel/carbon';
-import { activeWeights, buildEquipment, fmtMoney, loadCost, ORDER_CSV_HEADERS, rankLeg, sampleOrders, TENDER_WINDOW_H, type LoadState, type Order, type OrderState, type Ranked, type TenderState, type Weights } from '@/kernel/orders';
+import { autopilotWaits } from '@/kernel/bookingagent';
+import { activeWeights, buildEquipment, fmtMoney, loadCost, nextToTender, ORDER_CSV_HEADERS, rankLeg, sampleOrders, TENDER_WINDOW_H, type LoadState, type Order, type OrderState, type Ranked, type TenderState, type Weights } from '@/kernel/orders';
 import { allLanes, laneById, laneDuration, laneEnds, laneFrom, lanesFor, laneTo, profileLabel } from '@/kernel/lanes';
 import { NoLanesNote } from './LaneSetup';
 import { TenderLink } from './TenderLink';
@@ -497,7 +498,7 @@ function PlanDialog({ orders, onClose, onDone }: { orders: OrderState[]; onClose
               <input type="checkbox" checked={autopilot && k.canSimulate} disabled={!k.canSimulate} title={k.canSimulate ? undefined : 'In Live, a person sends each tender'} onChange={(e) => setAutopilot(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--ink)]" />
               <span>
                 Autopilot
-                <span className="block text-muted">Tender the top-ranked carrier on every leg now, move to the next one on a rejection or expiry, and book as soon as every leg is covered. Runs while someone has the OS open.</span>
+                <span className="block text-muted">Tenders the top-ranked carrier on each leg, moves to the next one on a rejection or expiry, and books once every leg is covered. It goes only as far as the limits for booking alone (Carrier desk) and its record allow; otherwise each step waits for a person. Runs while someone has the OS open.</span>
               </span>
             </label>
           </>
@@ -516,7 +517,7 @@ function PlanDialog({ orders, onClose, onDone }: { orders: OrderState[]; onClose
             }
           }}
         >
-          {autopilot && k.canSimulate ? 'Plan and start tendering' : 'Plan load'}
+          {autopilot && k.canSimulate ? 'Plan with autopilot' : 'Plan load'}
         </Btn>
         <Btn onClick={onClose}>Cancel</Btn>
       </div>
@@ -718,6 +719,14 @@ function LoadPanel({ load }: { load: LoadState }) {
   const os = load.orderIds.map((id) => k.orders.get(id)).filter(Boolean) as OrderState[];
   const cost = loadCost(load, k.cards);
   const late = load.plannedDelivery > load.requiredAt;
+  // the autopilot is held to the Carrier desk's limits and record (#1209)
+  const holds = useMemo(() => {
+    const open = load.autopilot && load.status !== 'Booked' && load.status !== 'Cancelled' ? load.legs.find((g) => !g.accepted && !g.live) : undefined;
+    if (!open && load.status !== 'Covered') return [];
+    if (!load.autopilot) return [];
+    const r = open && nextToTender(load, open.seq, k.cards, k.blockedCarriers);
+    return autopilotWaits(load, r ? { legSeq: open!.seq, rateInr: r.rateInr } : null, { events: k.events, loads: k.loads, shipments: k.shipments, now: Date.now() });
+  }, [load, k.events, k.loads, k.shipments, k.cards, k.blockedCarriers]);
   const run = async (f: () => Promise<unknown>, done?: string) => {
     setBusy(true);
     setMsg(null);
@@ -745,6 +754,11 @@ function LoadPanel({ load }: { load: LoadState }) {
         </div>
         <div className="mt-0.5 text-[12.5px] text-muted">Orders: {os.map((o) => o.ref).join(', ')}</div>
       </div>
+      {holds.length > 0 && (
+        <p role="note" aria-label="Autopilot" className="border-b border-line bg-amberbg px-4 py-2 text-small text-amber">
+          Autopilot is waiting for a person: {load.status === 'Covered' ? 'book this load below' : 'send the tender below'}. {holds.join(' ')}
+        </p>
+      )}
       <div className="grid grid-cols-3 border-b border-line">
         <div className="border-r border-line px-4 py-2">
           <div className="text-[11.5px] text-muted">Pickup</div>
