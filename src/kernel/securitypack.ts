@@ -31,6 +31,7 @@ import { AUDIT_EVENT_FAMILY } from './audit';
 import { AUTONOMY_EVENT_FAMILY } from './autonomy';
 import { BILLING_EVENT_FAMILY } from './billing';
 import { BOARD_EVENT_FAMILY } from './boards';
+import { BOOKING_AGENT_EVENT_FAMILY } from './bookingagent';
 import { BRAND_RETURN_EVENT_FAMILY } from './brandreturns';
 import { BUDGET_EVENT_FAMILY } from './budget';
 import { CAPA_EVENT_FAMILY } from './capa';
@@ -191,6 +192,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...AUTONOMY_EVENT_FAMILY,
   ...BILLING_EVENT_FAMILY,
   ...BOARD_EVENT_FAMILY,
+  ...BOOKING_AGENT_EVENT_FAMILY,
   ...BRAND_RETURN_EVENT_FAMILY,
   ...BUDGET_EVENT_FAMILY,
   ...CAPA_EVENT_FAMILY,

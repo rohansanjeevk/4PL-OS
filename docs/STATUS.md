@@ -35,6 +35,8 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- **#1104 (code session):** `EUA_PRICE_SET`, `WMS_CUSTOMER_SET` and `EARLYPAY_DECIDED` are admin-only in the database (migration `20261223000000`); `ADMIN_ONLY_AWAITING_DB` is empty again.
+
 - #1165 (artifact session): the app's entry imports `ui/SignInGate.tsx`, which loads `ui/SignIn.tsx`, `providers/supabase.ts`
   and the Supabase client only when the build carries a Supabase config. Code the first screen loads must not import
   `providers/supabase.ts` (types are fine): use `supabaseConfig()` from the new `providers/backendconfig.ts` to ask

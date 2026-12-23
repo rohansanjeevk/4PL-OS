@@ -114,7 +114,6 @@ test('an exception that clears while a comment is being written keeps the commen
   await item.getByRole('button', { name: 'Resolve…' }).click();
   await item.getByPlaceholder('Note for the audit trail (optional)').fill('Phone was off');
   const drawer = page.getByRole('complementary', { name: /^Shipment / });
-  await page.setViewportSize({ width: 2200, height: 1000 }); // room for the thresholds beside the open drawer
   await page.evaluate(() => (location.hash = 'data'));
   await main(page).getByRole('button', { name: 'Edit thresholds' }).click();
   await main(page).getByLabel('road silenceH').fill('2000');
