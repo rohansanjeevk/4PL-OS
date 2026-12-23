@@ -1,12 +1,13 @@
 // Network → Warehouse for customers (#516): a 3PL warehouse receiving against advance notices, putting pallets
 // away, keeping stock per customer per location, picking oldest first from order lines, dispatching against a
-// shipment, and drafting storage bills. Sandbox only for now, with practice customers; each customer's own view
-// shows only its own stock, notices, pick lists and bill.
+// shipment, booking receiving and dispatch dock slots (carriers by a practice link), showing the yard's own
+// trucks, and drafting storage bills. Sandbox only for now, with practice customers; each customer's own view
+// shows only its own stock, notices, pick lists, dock slots and bill.
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { asnDifferences, atDock, customerView, nextPick, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, stockOf, suggestLocation, wmsBill, WMS_NOTE, type WmsAsn, type WmsPick } from '@/kernel/wms';
+import { asnDifferences, atDock, bookWmsSlot, carrierLinkFor, carrierLinkUrl, customerView, liveSlotFor, nextPick, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, stockOf, suggestLocation, wmsBill, yardView, WMS_NOTE, type WmsAsn, type WmsPick, type WmsSlot, type WmsSlotKind } from '@/kernel/wms';
 import { Btn, cx, Intro, PageHead } from './bits';
-import { day } from './format';
+import { abs, day } from './format';
 
 const D = 864e5;
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
@@ -54,6 +55,29 @@ export function WarehouseCustomers() {
     });
   const dispatch = (pk: WmsPick) =>
     run(() => k.record({ type: 'WMS_DISPATCHED', pickId: pk.pickId, shipmentRef: `PRACTICE-SHP-${pk.orderRef.replace(/^PRACTICE-ORDER-/, '')}`, at: Date.now() }, 'wms', `${pk.pickId}:dispatched`));
+  const site = customers[0]?.site ?? '';
+  const yard = site ? yardView(st, site) : null;
+  const bookSlot = (customerId: string, kind: WmsSlotKind, refId: string, from: number) =>
+    run(async () => {
+      const ev = bookWmsSlot(st, { customerId, kind, refId, carrier: 'Practice Freight (practice)', from, simulated: true });
+      if (ev.type !== 'WMS_SLOT_BOOKED') return;
+      await k.record(ev, 'wms', ev.slotId);
+    });
+  const bookByLink = (customerId: string, kind: WmsSlotKind, refId: string, from: number) =>
+    run(async () => {
+      const carrier = 'Practice Freight (practice)';
+      const link = carrierLinkFor(st, { customerId, kind, refId, carrier, expiresAt: Date.now() + 3 * D, simulated: true });
+      if (link.type !== 'WMS_CARRIER_LINK_SET') return;
+      if (!st.carrierLinks.has(link.linkId)) await k.record(link, 'wms', link.linkId);
+      const ev = bookWmsSlot(st, { customerId, kind, refId, carrier, from, bookedBy: 'carrier-link', linkId: link.linkId, simulated: true });
+      if (ev.type !== 'WMS_SLOT_BOOKED') return;
+      await k.record(ev, 'wms', ev.slotId);
+    });
+  const gate = (slot: WmsSlot) =>
+    run(async () => {
+      const stage = slot.status === 'booked' ? 'arrived' : slot.status === 'arrived' ? 'on dock' : 'released';
+      await k.record({ type: 'WMS_TRUCK_GATE', slotId: slot.slotId, stage, at: Date.now() }, 'wms', `${slot.slotId}:${stage}`);
+    });
   const putAway = (asnId: string, customerId: string, sku: string) =>
     run(async () => {
       const location = suggestLocation(st, customerId);
@@ -63,7 +87,7 @@ export function WarehouseCustomers() {
   if (k.workspace !== 'sandbox')
     return (
       <div className="scroll-y h-full text-body" aria-label="Warehouse for customers">
-        <PageHead title="Warehouse for customers" sub="Receiving, putaway, stock per customer, outbound picks and dispatch, and storage billing for a 3PL warehouse." />
+        <PageHead title="Warehouse for customers" sub="Receiving, putaway, stock per customer, outbound picks and dispatch, dock slots and the yard, and storage billing for a 3PL warehouse." />
         <p className="px-5 py-4 text-muted">This is a practice slice for now: switch to the sandbox to try it with made-up customers.</p>
       </div>
     );
@@ -75,7 +99,7 @@ export function WarehouseCustomers() {
         sub={
           <>
             <Intro more="A notice says what a customer is sending. What is counted in at the dock is recorded against it, with any shortage or extra shown, never fixed up. Each received pallet is put away to an empty location, next to that customer's own pallets where there is room; a location holds one pallet of one customer. An order becomes a pick list in whole pallets, picked oldest putaway first, and dispatched against a shipment; storage is charged per pallet for each day it is stored or picked and waiting, and stops on dispatch. Handling is charged per pallet received and per pallet dispatched, at each customer's own rates.">
-              Receive against advance notices, put pallets away, pick oldest first, dispatch, and draft storage bills.
+              Receive against advance notices, put pallets away, pick oldest first, dispatch, book dock slots, watch the yard, and draft storage bills.
             </Intro>
             <div className="text-small text-amber">{WMS_NOTE}</div>
           </>
@@ -107,7 +131,7 @@ export function WarehouseCustomers() {
             {view ? (
               <section className="mt-4" aria-label="Customer view" data-testid="wms-customer-view">
                 <h2 className="text-section font-semibold">{view.customer.name}: what this customer sees</h2>
-                <p className="text-[12px] text-muted">Only its own stock, notices, pick lists and bill.</p>
+                <p className="text-[12px] text-muted">Only its own stock, notices, pick lists, dock slots and bill.</p>
                 <table className="tnum mt-2 w-full max-w-[720px]" aria-label="Customer stock">
                   <thead className="text-left text-[11.5px] text-muted">
                     <tr className="border-b border-line">
@@ -141,6 +165,13 @@ export function WarehouseCustomers() {
                     <li key={pk.orderRef}>
                       {pk.orderRef}: {PICK_STATUS[pk.status]}
                       {pk.shipmentRef ? ` against ${pk.shipmentRef}` : ''} · {pk.pickedPallets} {pk.pickedPallets === 1 ? 'pallet' : 'pallets'} picked
+                    </li>
+                  ))}
+                </ul>
+                <ul className="mt-2 text-[12.5px]" aria-label="Customer dock slots">
+                  {view.dockSlots.map((x, i) => (
+                    <li key={i}>
+                      {x.kind} slot for {x.ref}: dock {x.dock}, {abs(x.start)} · {x.status} · {x.carrier}
                     </li>
                   ))}
                 </ul>
@@ -241,6 +272,69 @@ export function WarehouseCustomers() {
                   </ul>
                 ) : (
                   <p className="mt-1 text-muted">No pick lists yet.</p>
+                )}
+                <h2 className="mt-5 text-section font-semibold">Docks and yard (practice)</h2>
+                <p className="mt-1 max-w-[980px] text-[12.5px] text-muted">
+                  Receiving slots for notices and dispatch slots for pick lists, on the dock appointment rules: one truck per dock per slot, one live slot per notice or pick list. Carriers book by link
+                  (the token after the #, as the driver and carrier links do); here the link is practice only — a real link needs a server route that mints and checks the token and a database rule
+                  for its booking, which stays with the code session. Simulated, sandbox only.
+                </p>
+                {yard && st.dockSetup.get(site) ? (
+                  <>
+                    <p className="mt-1 text-[12.5px]" data-testid="wms-yard">
+                      Yard at {site}: {yard.waiting} waiting of {yard.yardSpots} yard spots · {yard.onDock} on a dock · {yard.booked} booked · {yard.released} released · {st.dockSetup.get(site)!.docks} docks,{' '}
+                      {st.dockSetup.get(site)!.slotMin}-minute slots {st.dockSetup.get(site)!.openFrom}:00 to {st.dockSetup.get(site)!.openTo}:00
+                    </p>
+                    <ul className="mt-2 text-[12.5px]" aria-label="Dock slots">
+                      {yard.trucks.map((x) => (
+                        <li key={x.slotId} className="flex flex-wrap items-center gap-2 py-0.5" data-testid="wms-slot">
+                          <span>
+                            {x.kind} · {x.kind === 'receiving' ? st.asns.get(x.refId)?.ref : st.picks.get(x.refId)?.orderRef} ({st.customers.get(x.customerId)?.name}) · dock {x.dock}, {abs(x.start)} · {x.carrier}
+                            {x.truckRef ? ` ${x.truckRef}` : ''} · {x.status} · booked by {x.bookedBy === 'carrier-link' ? 'carrier link (practice)' : 'the warehouse'}
+                          </span>
+                          {(x.status === 'booked' || x.status === 'arrived' || x.status === 'on dock') && (
+                            <Btn kind="line" disabled={busy || !k.canWrite} onClick={() => gate(x)}>
+                              {x.status === 'booked' ? 'Truck arrived at the gate' : x.status === 'arrived' ? 'Truck on dock' : 'Release truck'}
+                            </Btn>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {[...st.asns.values()].filter((a) => a.status === 'expected' && !liveSlotFor(st, 'receiving', a.asnId)).map((a) => (
+                        <span key={a.asnId} className="flex gap-2">
+                          <Btn kind="line" disabled={busy || !k.canWrite} onClick={() => bookSlot(a.customerId, 'receiving', a.asnId, Math.max(Date.now(), a.expectedAt))}>
+                            Book a receiving slot for {a.ref}
+                          </Btn>
+                          <Btn kind="line" disabled={busy || !k.canWrite} onClick={() => bookByLink(a.customerId, 'receiving', a.asnId, Math.max(Date.now(), a.expectedAt))}>
+                            Carrier books {a.ref} by practice link
+                          </Btn>
+                        </span>
+                      ))}
+                      {[...st.picks.values()].filter((pk) => pk.status !== 'dispatched' && !liveSlotFor(st, 'dispatch', pk.pickId)).map((pk) => (
+                        <span key={pk.pickId} className="flex gap-2">
+                          <Btn kind="line" disabled={busy || !k.canWrite} onClick={() => bookSlot(pk.customerId, 'dispatch', pk.pickId, Date.now())}>
+                            Book a dispatch slot for {pk.orderRef}
+                          </Btn>
+                          <Btn kind="line" disabled={busy || !k.canWrite} onClick={() => bookByLink(pk.customerId, 'dispatch', pk.pickId, Date.now())}>
+                            Carrier books {pk.orderRef} by practice link
+                          </Btn>
+                        </span>
+                      ))}
+                    </div>
+                    {st.carrierLinks.size > 0 && (
+                      <ul className="mt-2 text-[12px] text-muted" aria-label="Carrier booking links">
+                        {[...st.carrierLinks.values()].map((l) => (
+                          <li key={l.linkId}>
+                            Practice carrier link for {l.carrier}: {carrierLinkUrl(window.location.origin, l.linkId)} · expires {day(l.expiresAt)}
+                            {l.usedSlotId ? ' · used to book' : ''}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                ) : (
+                  <p className="mt-1 text-muted">No dock setup at this site yet.</p>
                 )}
                 <h2 className="mt-5 text-section font-semibold">Stock and storage bills, last 30 days</h2>
                 {customers.map((c) => (

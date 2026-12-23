@@ -137,7 +137,7 @@ export const ANALYTICS_PLANNING: Track = {
           ['Which worker is fastest', 'Which client sends the most orders', 'The step with the most staff'],
         ),
       ],
-      wrap: 'Try a what-if (another shift, people on the busiest step, a peak day) and compare it with the plan side by side. Separately, the sandbox has a warehouse for practice customers: receiving against advance notices with shortages shown, putaway to empty locations, stock per customer per location, pick lists from order lines picked oldest putaway first, dispatch against a shipment (storage stops then), and draft storage and handling bills in and out, with each customer seeing only its own stock, notices, pick lists and bill.',
+      wrap: 'Try a what-if (another shift, people on the busiest step, a peak day) and compare it with the plan side by side. Separately, the sandbox has a warehouse for practice customers: receiving against advance notices with shortages shown, putaway to empty locations, stock per customer per location, pick lists from order lines picked oldest putaway first, dispatch against a shipment (storage stops then), receiving and dispatch dock slots (carriers book by a practice link; a real link needs a server route), a yard view of the warehouse's own trucks, and draft storage and handling bills in and out, with each customer seeing only its own stock, notices, pick lists, dock slots and bill.',
     },
     {
       id: 'an-demand',

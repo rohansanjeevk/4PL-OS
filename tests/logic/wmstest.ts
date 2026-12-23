@@ -1,7 +1,7 @@
 // Light warehouse (#516), first slice: receiving against notices, putaway, stock per customer and storage billing,
 // with each customer seeing only its own.
 import { ok, done } from './_ok';
-import { asnDifferences, atDock, customerView, fifoPallets, nextPick, palletDays, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, siteLocations, stockOf, suggestLocation, wmsBill, type WmsEvent } from '../../src/kernel/wms';
+import { asnDifferences, atDock, bookWmsSlot, carrierLinkFor, carrierLinkUrl, customerView, fifoPallets, liveSlotFor, nextPick, palletDays, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, siteLocations, stockOf, suggestLocation, wmsBill, wmsSlotId, yardView, type WmsEvent } from '../../src/kernel/wms';
 import { roleFor } from '../../src/kernel/roles';
 import { EVENT_FAMILY } from '../../src/kernel/securitypack';
 import type { KernelEvent } from '../../src/kernel/types';
@@ -59,7 +59,7 @@ const text = JSON.stringify(view);
 ok('a customer sees its own stock, notices and bill', view.stock.length === lumen.length && view.notices.length === 3 && view.bill.customerId === 'wc-lumen');
 ok('and nothing of the other customer', !text.includes('wc-kiran') && !text.includes('Kiran') && !text.includes('RICE-25KG'));
 ok('setting a customer’s rates is admin only; receiving is not', roleFor('WMS_CUSTOMER_SET') === 'admin' && roleFor('WMS_RECEIVED') === 'contributor' && roleFor('WMS_PUTAWAY') === 'contributor');
-ok('every warehouse event has a security-pack family', ['WMS_SITE_SET', 'WMS_CUSTOMER_SET', 'WMS_ASN_SET', 'WMS_RECEIVED', 'WMS_PUTAWAY', 'WMS_PICK_LIST_SET', 'WMS_PICKED', 'WMS_DISPATCHED'].every((t) => !!(EVENT_FAMILY as Record<string, string>)[t]));
+ok('every warehouse event has a security-pack family', ['WMS_SITE_SET', 'WMS_CUSTOMER_SET', 'WMS_ASN_SET', 'WMS_RECEIVED', 'WMS_PUTAWAY', 'WMS_PICK_LIST_SET', 'WMS_PICKED', 'WMS_DISPATCHED', 'WMS_DOCK_SETUP_SET', 'WMS_CARRIER_LINK_SET', 'WMS_SLOT_BOOKED', 'WMS_SLOT_CANCELLED', 'WMS_TRUCK_GATE'].every((t) => !!(EVENT_FAMILY as Record<string, string>)[t]));
 ok('picking and dispatch are contributor work; rates stay admin', roleFor('WMS_PICK_LIST_SET') === 'contributor' && roleFor('WMS_PICKED') === 'contributor' && roleFor('WMS_DISPATCHED') === 'contributor');
 // written in one millisecond and read back in any order (as the practice loader can), the warehouse is the same
 const shuffled = [...sample].reverse();
@@ -113,4 +113,38 @@ const kiranBillAfter = wmsBill([...pickedAll, wrap({ type: 'WMS_DISPATCHED', pic
 ok('the dispatched pallets join the draft bill as handling out', kiranBillAfter.lines[2].qty === 2 && kiranBillAfter.lines[2].amountInr === 2 * 120, JSON.stringify(kiranBillAfter.lines));
 const viewAfter = customerView(sample, 'wc-lumen', from, to);
 ok('a customer sees its own pick lists and dispatch, and no other customer’s', viewAfter.pickLists.length === 1 && viewAfter.pickLists[0].shipmentRef === 'PRACTICE-SHP-LUMEN-1' && !JSON.stringify(viewAfter).includes('KIRAN'));
+
+// docks and yard: slots on the dock rules, carriers by practice link, the warehouse's own trucks
+ok('the practice warehouse opens with dock slots and a yard', st.dockSetup.get('PRACTICE-WH-BHW')?.docks === 3 && st.slots.size === 4 && yardView(st, 'PRACTICE-WH-BHW').yardSpots === 6, JSON.stringify([...st.slots.values()].map((x) => x.status)));
+const yard = yardView(st, 'PRACTICE-WH-BHW');
+ok('the yard shows its own trucks waiting, booked and released', yard.waiting === 1 && yard.booked === 2 && yard.released === 1 && yard.onDock === 0, JSON.stringify(yard));
+const linkSlot = [...st.slots.values()].find((x) => x.bookedBy === 'carrier-link')!;
+ok('a carrier booked a receiving slot by practice link', linkSlot.kind === 'receiving' && linkSlot.refId === 'asn-wc-lumen-3' && st.carrierLinks.get(linkSlot.linkId!)?.usedSlotId === linkSlot.slotId);
+ok('the carrier link carries its token after the #', carrierLinkUrl('https://example.test/', 'docklink-x') === 'https://example.test/dock.html#t=docklink-x');
+let liveLink = false;
+try { carrierLinkFor(st, { customerId: 'wc-kiran', kind: 'dispatch', refId: 'pick-practice-wc-kiran-1', carrier: 'Real Carrier', expiresAt: now + D }); } catch { liveLink = true; }
+ok('a real carrier link is refused here: it needs the server route', liveLink);
+const dispatchSlot = liveSlotFor(st, 'dispatch', 'pick-practice-wc-kiran-1')!;
+ok('the open pick list has a dispatch slot', dispatchSlot.dock === 2 && dispatchSlot.status === 'booked');
+let dupSlot = false;
+try { bookWmsSlot(st, { customerId: 'wc-kiran', kind: 'dispatch', refId: 'pick-practice-wc-kiran-1', carrier: 'Practice Freight (practice)', from: now, simulated: true }); } catch { dupSlot = true; }
+ok('a second live slot for the same pick list is refused, never invented', dupSlot);
+const takenSlot = projectWms([...sample, wrap({ type: 'WMS_SLOT_BOOKED', slotId: wmsSlotId('receiving', 'asn-wc-kiran-3', 1, linkSlot.start), site: 'PRACTICE-WH-BHW', customerId: 'wc-kiran', kind: 'receiving', refId: 'asn-wc-kiran-3', carrier: 'Practice Freight (practice)', dock: 1, start: linkSlot.start, bookedBy: 'warehouse', simulated: true })]);
+ok('a dock already taken for that slot is refused by the dock rules', takenSlot.refused.length === 1 && /already/.test(takenSlot.refused[0].reason), JSON.stringify(takenSlot.refused));
+const offGrid = projectWms([...sample, wrap({ type: 'WMS_SLOT_BOOKED', slotId: 'slot-off-grid', site: 'PRACTICE-WH-BHW', customerId: 'wc-kiran', kind: 'receiving', refId: 'asn-wc-kiran-3', carrier: 'Practice Freight (practice)', dock: 1, start: linkSlot.start + 30 * 60_000, bookedBy: 'warehouse', simulated: true })]);
+ok('a booking off the slot grid is refused', offGrid.refused.length === 1 && /slot/.test(offGrid.refused[0].reason), JSON.stringify(offGrid.refused));
+const wrongRef = projectWms([...sample, wrap({ type: 'WMS_SLOT_BOOKED', slotId: 'slot-wrong', site: 'PRACTICE-WH-BHW', customerId: 'wc-lumen', kind: 'dispatch', refId: 'pick-practice-wc-kiran-1', carrier: 'Practice Freight (practice)', dock: 3, start: dispatchSlot.start + D, bookedBy: 'warehouse', simulated: true })]);
+ok('a slot for another customer’s pick list is refused', wrongRef.refused.length === 1, JSON.stringify(wrongRef.refused));
+const waiting = yard.trucks.find((x) => x.status === 'arrived')!;
+const gated = projectWms([...sample, wrap({ type: 'WMS_TRUCK_GATE', slotId: waiting.slotId, stage: 'on dock', at: now }), wrap({ type: 'WMS_TRUCK_GATE', slotId: waiting.slotId, stage: 'released', at: now })]);
+ok('a waiting truck goes on dock, then released', gated.refused.length === 0 && gated.slots.get(waiting.slotId)?.status === 'released' && yardView(gated, 'PRACTICE-WH-BHW').waiting === 0, JSON.stringify(gated.refused));
+const skipGate = projectWms([...sample, wrap({ type: 'WMS_TRUCK_GATE', slotId: dispatchSlot.slotId, stage: 'released', at: now })]);
+ok('a truck cannot skip the gate stages', skipGate.refused.length === 1 && /arrived/.test(skipGate.refused[0].reason));
+const cancelled = projectWms([...sample, wrap({ type: 'WMS_SLOT_CANCELLED', slotId: dispatchSlot.slotId, reason: 'Practice: carrier delayed' })]);
+ok('a booked slot cancels with a reason and frees the pick list', cancelled.slots.get(dispatchSlot.slotId)?.status === 'cancelled' && !liveSlotFor(cancelled, 'dispatch', 'pick-practice-wc-kiran-1'));
+const rebooked = bookWmsSlot(cancelled, { customerId: 'wc-kiran', kind: 'dispatch', refId: 'pick-practice-wc-kiran-1', carrier: 'Practice Freight (practice)', from: now, simulated: true });
+ok('after cancelling, the first free slot books with a deterministic id', rebooked.type === 'WMS_SLOT_BOOKED' && rebooked.slotId === wmsSlotId('dispatch', 'pick-practice-wc-kiran-1', rebooked.dock, rebooked.start) && projectWms([...sample, wrap({ type: 'WMS_SLOT_CANCELLED', slotId: dispatchSlot.slotId, reason: 'Practice: carrier delayed' }), wrap(rebooked, now + 1000)]).refused.length === 0);
+ok('dock slots and gate stages are contributor work', roleFor('WMS_SLOT_BOOKED') === 'contributor' && roleFor('WMS_TRUCK_GATE') === 'contributor' && roleFor('WMS_CARRIER_LINK_SET') === 'contributor');
+const slotView = customerView(sample, 'wc-lumen', from, to);
+ok('a customer sees its own dock slots and no other customer’s', slotView.dockSlots.length === 2 && slotView.dockSlots.every((x) => x.carrier.includes('practice')) && !JSON.stringify(slotView.dockSlots).includes('KIRAN'), JSON.stringify(slotView.dockSlots));
 done();

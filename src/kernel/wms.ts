@@ -17,6 +17,14 @@
 //               is not first in, first out for that customer and item is refused with the location to pick instead
 //   dispatched  a fully picked list leaves against a shipment reference (WMS_DISPATCHED). Storage is charged until
 //               dispatch, not until picking: a picked pallet waiting to leave still counts pallet-days
+//   dock slot   a receiving slot for a notice or a dispatch slot for a pick list (WMS_SLOT_BOOKED), on the dock
+//               appointment rules in docks.ts: a setup per site (WMS_DOCK_SETUP_SET), one truck per dock per
+//               slot, one live slot per notice or pick list. A carrier can book through a link offer
+//               (WMS_CARRIER_LINK_SET, token after the # as the driver and carrier links do); minting and
+//               checking a real token is a server route and database rule for the code session, so here the
+//               link is practice only and the screen says so
+//   yard        gate stages for a booked truck (WMS_TRUCK_GATE: arrived, on dock, released), so the yard view
+//               shows the warehouse's own trucks waiting, on a dock and gone
 //   storage     each day, the pallets a customer has stored or picked-and-waiting at the end of the day (UTC) is
 //               that day's pallet-days
 //   billing     A bill for a period is pallet-days × the storage rate plus pallets received and pallets dispatched,
@@ -29,6 +37,7 @@ import type { FamilyId } from './eventfamily';
 import type { Order } from './orders';
 import type { ProcessCard } from './processhub';
 import type { KernelEvent } from './types';
+import { bookErrors, freeSlot, okSetup, type DockSetup, type DockState } from './docks';
 
 const D = 864e5;
 export const WMS_NOTE = 'Practice warehouse: made-up customers, stock and rates. Draft bills only; nothing is sent.';
@@ -48,7 +57,15 @@ export type WmsEvent =
   | { type: 'WMS_PUTAWAY'; asnId: string; sku: string; location: string; at: number }
   | { type: 'WMS_PICK_LIST_SET'; pickId: string; customerId: string; orderRef: string; lines: WmsPickLine[]; simulated?: boolean }
   | { type: 'WMS_PICKED'; pickId: string; sku: string; location: string; at: number }
-  | { type: 'WMS_DISPATCHED'; pickId: string; shipmentRef: string; at: number };
+  | { type: 'WMS_DISPATCHED'; pickId: string; shipmentRef: string; at: number }
+  | { type: 'WMS_DOCK_SETUP_SET'; site: string; docks: number; slotMin: number; openFrom: number; openTo: number; freeH: number; yardSpots: number; simulated?: boolean }
+  | { type: 'WMS_CARRIER_LINK_SET'; linkId: string; customerId: string; kind: WmsSlotKind; refId: string; carrier: string; expiresAt: number; simulated?: boolean }
+  | { type: 'WMS_SLOT_BOOKED'; slotId: string; site: string; customerId: string; kind: WmsSlotKind; refId: string; carrier: string; truckRef?: string; dock: number; start: number; bookedBy: 'warehouse' | 'carrier-link'; linkId?: string; simulated?: boolean }
+  | { type: 'WMS_SLOT_CANCELLED'; slotId: string; reason: string }
+  | { type: 'WMS_TRUCK_GATE'; slotId: string; stage: WmsGateStage; at: number };
+
+export type WmsSlotKind = 'receiving' | 'dispatch';
+export type WmsGateStage = 'arrived' | 'on dock' | 'released';
 
 /** Security-pack family of each WmsEvent (#487). */
 export const WMS_EVENT_FAMILY: Record<WmsEvent['type'], FamilyId> = {
@@ -60,6 +77,11 @@ export const WMS_EVENT_FAMILY: Record<WmsEvent['type'], FamilyId> = {
   WMS_PICK_LIST_SET: 'warehouse',
   WMS_PICKED: 'warehouse',
   WMS_DISPATCHED: 'warehouse',
+  WMS_DOCK_SETUP_SET: 'warehouse',
+  WMS_CARRIER_LINK_SET: 'warehouse',
+  WMS_SLOT_BOOKED: 'warehouse',
+  WMS_SLOT_CANCELLED: 'warehouse',
+  WMS_TRUCK_GATE: 'warehouse',
 };
 
 export interface WmsCustomer {
@@ -102,6 +124,39 @@ export interface WmsPick {
   dispatched?: { at: number; shipmentRef: string; by: string };
   simulated: boolean;
 }
+export interface WmsDockSetup extends DockSetup {
+  yardSpots: number;
+  simulated: boolean;
+}
+export interface WmsCarrierLink {
+  linkId: string;
+  customerId: string;
+  kind: WmsSlotKind;
+  refId: string;
+  carrier: string;
+  expiresAt: number;
+  simulated: boolean;
+  usedSlotId?: string;
+}
+export interface WmsSlot {
+  slotId: string;
+  site: string;
+  customerId: string;
+  kind: WmsSlotKind;
+  refId: string;
+  carrier: string;
+  truckRef?: string;
+  dock: number;
+  start: number;
+  end: number;
+  bookedBy: 'warehouse' | 'carrier-link';
+  linkId?: string;
+  status: 'booked' | WmsGateStage | 'cancelled';
+  arrivedAt?: number;
+  startedAt?: number;
+  releasedAt?: number;
+  simulated: boolean;
+}
 export interface WmsState {
   sites: Map<string, { aisles: number; bays: number; levels: number; locations: string[] }>;
   customers: Map<string, WmsCustomer>;
@@ -109,6 +164,9 @@ export interface WmsState {
   /** location → the pallet in it */
   pallets: Map<string, WmsPallet>;
   picks: Map<string, WmsPick>;
+  dockSetup: Map<string, WmsDockSetup>;
+  carrierLinks: Map<string, WmsCarrierLink>;
+  slots: Map<string, WmsSlot>;
   /** events refused by the rules above, with the reason, so a screen can say why something did not happen */
   refused: { type: string; reason: string }[];
 }
@@ -126,11 +184,11 @@ const sum = (ls: WmsLine[], sku: string, k: 'pallets' | 'units') => ls.filter((x
 
 /** The warehouse as the log tells it, as of `asOf` (default: everything). */
 export function projectWms(events: readonly KernelEvent[], asOf = Infinity): WmsState {
-  const st: WmsState = { sites: new Map(), customers: new Map(), asns: new Map(), pallets: new Map(), picks: new Map(), refused: [] };
+  const st: WmsState = { sites: new Map(), customers: new Map(), asns: new Map(), pallets: new Map(), picks: new Map(), dockSetup: new Map(), carrierLinks: new Map(), slots: new Map(), refused: [] };
   const no = (type: string, reason: string) => st.refused.push({ type, reason });
   // events written in the same millisecond can come back in any order (a batch, the practice loader): within one
   // millisecond, apply them in the order the rules need: site, customer, notice, receipt, putaway, pick list, pick, dispatch
-  const rank: Record<string, number> = { WMS_SITE_SET: 0, WMS_CUSTOMER_SET: 1, WMS_ASN_SET: 2, WMS_RECEIVED: 3, WMS_PUTAWAY: 4, WMS_PICK_LIST_SET: 5, WMS_PICKED: 6, WMS_DISPATCHED: 7 };
+  const rank: Record<string, number> = { WMS_SITE_SET: 0, WMS_CUSTOMER_SET: 1, WMS_ASN_SET: 2, WMS_RECEIVED: 3, WMS_PUTAWAY: 4, WMS_PICK_LIST_SET: 5, WMS_PICKED: 6, WMS_DISPATCHED: 7, WMS_DOCK_SETUP_SET: 8, WMS_CARRIER_LINK_SET: 9, WMS_SLOT_BOOKED: 10, WMS_TRUCK_GATE: 11, WMS_SLOT_CANCELLED: 12 };
   // picks written in one millisecond apply oldest-putaway first, so a batch cannot break first in, first out
   const putaways = events.filter((e) => e.type === 'WMS_PUTAWAY') as (KernelEvent & { location: string; at: number })[];
   const putawayAt = (e: KernelEvent) => {
@@ -139,7 +197,8 @@ export function projectWms(events: readonly KernelEvent[], asOf = Infinity): Wms
     const ats = putaways.filter((x) => x.location === pick.location && x.at <= pick.at).map((x) => x.at);
     return ats.length ? Math.max(...ats) : 0;
   };
-  const ordered = events.filter((e) => e.type.startsWith('WMS_')).map((e, i) => ({ e, i })).sort((a, b) => a.e.recordedAt - b.e.recordedAt || rank[a.e.type] - rank[b.e.type] || putawayAt(a.e) - putawayAt(b.e) || a.i - b.i).map((x) => x.e);
+  const gateAt = (e: KernelEvent) => (e.type === 'WMS_TRUCK_GATE' ? ((e as KernelEvent & { at: number }).at ?? 0) : 0);
+  const ordered = events.filter((e) => e.type.startsWith('WMS_')).map((e, i) => ({ e, i })).sort((a, b) => a.e.recordedAt - b.e.recordedAt || rank[a.e.type] - rank[b.e.type] || putawayAt(a.e) - putawayAt(b.e) || gateAt(a.e) - gateAt(b.e) || a.i - b.i).map((x) => x.e);
   for (const raw of ordered) {
     const e = raw as KernelEvent & WmsEvent;
     if (e.type === 'WMS_SITE_SET') {
@@ -212,9 +271,100 @@ export function projectWms(events: readonly KernelEvent[], asOf = Infinity): Wms
       if (!Number.isFinite(e.at) || e.at < lastPick || e.at > raw.recordedAt) { no(e.type, 'a dispatch comes after its picks, not in the future'); continue; }
       pk.status = 'dispatched';
       pk.dispatched = { at: e.at, shipmentRef: e.shipmentRef.trim().slice(0, 60), by: raw.actor };
+    } else if (e.type === 'WMS_DOCK_SETUP_SET') {
+      const setup: DockSetup = { site: e.site, docks: e.docks, slotMin: e.slotMin, openFrom: e.openFrom, openTo: e.openTo, freeH: e.freeH };
+      if (!st.sites.has(e.site) || !okSetup(setup) || !Number.isInteger(e.yardSpots) || e.yardSpots < 0 || e.yardSpots > 200) { no(e.type, 'a dock setup needs a known site, docks and hours the dock rules accept, and 0 to 200 yard spots'); continue; }
+      st.dockSetup.set(e.site, { ...setup, yardSpots: e.yardSpots, simulated: !!e.simulated });
+    } else if (e.type === 'WMS_CARRIER_LINK_SET') {
+      if (!slotRefOk(st, e.customerId, e.kind, e.refId)) { no(e.type, 'a carrier link needs that customer’s notice or pick list'); continue; }
+      if (!e.carrier?.trim() || !Number.isFinite(e.expiresAt) || e.expiresAt <= raw.recordedAt) { no(e.type, 'a carrier link needs a carrier and an expiry in the future'); continue; }
+      if (st.carrierLinks.has(e.linkId)) { no(e.type, 'that carrier link already exists'); continue; }
+      st.carrierLinks.set(e.linkId, { linkId: e.linkId, customerId: e.customerId, kind: e.kind, refId: e.refId, carrier: e.carrier.trim().slice(0, 80), expiresAt: e.expiresAt, simulated: !!e.simulated });
+    } else if (e.type === 'WMS_SLOT_BOOKED') {
+      const c = st.customers.get(e.customerId);
+      if (!c || c.site !== e.site || !slotRefOk(st, e.customerId, e.kind, e.refId)) { no(e.type, 'a slot needs that customer’s notice or pick list at its site'); continue; }
+      if (!e.carrier?.trim() || !Number.isFinite(e.start)) { no(e.type, 'a slot needs a carrier and a start time'); continue; }
+      const prev = st.slots.get(e.slotId);
+      if (prev && prev.status !== 'cancelled') { no(e.type, 'that slot already exists'); continue; }
+      let link: WmsCarrierLink | undefined;
+      if (e.bookedBy === 'carrier-link') {
+        link = e.linkId ? st.carrierLinks.get(e.linkId) : undefined;
+        if (!link || link.customerId !== e.customerId || link.kind !== e.kind || link.refId !== e.refId || link.carrier !== e.carrier.trim() || link.usedSlotId || link.expiresAt <= raw.recordedAt) { no(e.type, 'that carrier link cannot book this slot'); continue; }
+      }
+      const errors = bookErrors(dockStateOf(st), { site: e.site, dock: e.dock, start: e.start, sid: e.refId });
+      if (errors.length) { no(e.type, errors[0]); continue; }
+      const setup = st.dockSetup.get(e.site)!;
+      st.slots.set(e.slotId, { slotId: e.slotId, site: e.site, customerId: e.customerId, kind: e.kind, refId: e.refId, carrier: e.carrier.trim().slice(0, 80), ...(e.truckRef?.trim() ? { truckRef: e.truckRef.trim().slice(0, 40) } : {}), dock: e.dock, start: e.start, end: e.start + setup.slotMin * 60_000, bookedBy: e.bookedBy, ...(e.linkId ? { linkId: e.linkId } : {}), status: 'booked', simulated: !!e.simulated });
+      if (link) link.usedSlotId = e.slotId;
+    } else if (e.type === 'WMS_TRUCK_GATE') {
+      if (e.at > asOf) continue;
+      const slot = st.slots.get(e.slotId);
+      if (!slot || slot.status === 'cancelled' || slot.status === 'released') { no(e.type, 'no live slot for that truck'); continue; }
+      const next: Record<string, WmsGateStage> = { booked: 'arrived', arrived: 'on dock', 'on dock': 'released' };
+      if (next[slot.status] !== e.stage) { no(e.type, `a truck goes arrived, then on dock, then released; this one is ${slot.status}`); continue; }
+      const prevAt = slot.startedAt ?? slot.arrivedAt ?? 0;
+      if (!Number.isFinite(e.at) || e.at < prevAt || e.at > raw.recordedAt) { no(e.type, 'a gate time comes after the last one, not in the future'); continue; }
+      if (e.stage === 'arrived') slot.arrivedAt = e.at;
+      if (e.stage === 'on dock') slot.startedAt = e.at;
+      if (e.stage === 'released') slot.releasedAt = e.at;
+      slot.status = e.stage;
+    } else if (e.type === 'WMS_SLOT_CANCELLED') {
+      const slot = st.slots.get(e.slotId);
+      if (!slot || slot.status !== 'booked' || !e.reason?.trim()) { no(e.type, 'only a booked slot can be cancelled, with a reason'); continue; }
+      slot.status = 'cancelled';
     }
   }
   return st;
+}
+
+/** Whether a notice (receiving) or pick list (dispatch) exists and belongs to that customer. */
+function slotRefOk(st: WmsState, customerId: string, kind: WmsSlotKind, refId: string): boolean {
+  return kind === 'receiving' ? st.asns.get(refId)?.customerId === customerId : kind === 'dispatch' ? st.picks.get(refId)?.customerId === customerId : false;
+}
+/** The warehouse's slots as docks.ts appointments, so its booking rules (bookErrors, freeSlot) decide. */
+export function dockStateOf(st: WmsState): DockState {
+  return {
+    setup: new Map([...st.dockSetup.values()].map((s) => [s.site, { site: s.site, docks: s.docks, slotMin: s.slotMin, openFrom: s.openFrom, openTo: s.openTo, freeH: s.freeH }])),
+    appts: [...st.slots.values()].map((x) => ({ id: x.slotId, site: x.site, dock: x.dock, start: x.start, sid: x.refId, ref: x.refId, end: x.end, status: x.status === 'cancelled' ? 'cancelled' as const : x.status === 'released' ? 'done' as const : x.status === 'on dock' ? 'on dock' as const : x.status === 'arrived' ? 'arrived' as const : 'booked' as const, by: x.bookedBy, moves: 0, willMiss: false })),
+    hasSample: [...st.slots.values()].some((x) => x.simulated),
+  };
+}
+const slug = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+/** A slot's deterministic id: the same notice or pick list, dock and start is the same booking (rule 1). */
+export const wmsSlotId = (kind: WmsSlotKind, refId: string, dock: number, start: number) => `slot-${kind}-${refId}-${dock}-${start}`;
+/** A carrier link offer's deterministic id. Practice only: a real link's token is minted and checked by a
+ *  server route with a database rule (the code session's part), never derived in the page. */
+export const carrierLinkId = (kind: WmsSlotKind, refId: string, carrier: string) => `docklink-${kind}-${refId}-${slug(carrier)}`;
+/** The page a carrier opens; the token goes after the # so it never reaches a server log, as the driver,
+ *  tender and rate links do. */
+export const carrierLinkUrl = (origin: string, linkId: string) => `${origin.replace(/\/+$/, '')}/dock.html#t=${linkId}`;
+/** Offer a practice carrier a booking link for a notice or pick list. Payload for `record()`. */
+export function carrierLinkFor(st: WmsState, o: { customerId: string; kind: WmsSlotKind; refId: string; carrier: string; expiresAt: number; simulated?: boolean }): WmsEvent {
+  if (!o.simulated) throw new Error('Carrier booking links here are practice only; a real link needs the server route and database rule.');
+  if (!slotRefOk(st, o.customerId, o.kind, o.refId)) throw new Error('That notice or pick list is not this customer’s.');
+  if (!o.carrier.trim()) throw new Error('A carrier link needs a carrier.');
+  return { type: 'WMS_CARRIER_LINK_SET', linkId: carrierLinkId(o.kind, o.refId, o.carrier), customerId: o.customerId, kind: o.kind, refId: o.refId, carrier: o.carrier.trim(), expiresAt: o.expiresAt, simulated: true };
+}
+/** Book the first free dock slot at or after `from` for a notice or pick list, by the dock rules in docks.ts.
+ *  Payload for `record()`; refused here, with the reason, rather than invented (rule 7). */
+export function bookWmsSlot(st: WmsState, o: { customerId: string; kind: WmsSlotKind; refId: string; carrier: string; truckRef?: string; from: number; bookedBy?: 'warehouse' | 'carrier-link'; linkId?: string; simulated?: boolean }): WmsEvent {
+  const c = st.customers.get(o.customerId);
+  if (!c || !slotRefOk(st, o.customerId, o.kind, o.refId)) throw new Error('That notice or pick list is not this customer’s.');
+  if (!o.carrier.trim()) throw new Error('A slot needs a carrier.');
+  if (!st.dockSetup.has(c.site)) throw new Error('This site has no docks set up.');
+  const free = freeSlot(dockStateOf(st), c.site, o.from);
+  if (!free) throw new Error('No free dock slot in the next two weeks.');
+  const errors = bookErrors(dockStateOf(st), { site: c.site, dock: free.dock, start: free.start, sid: o.refId });
+  if (errors.length) throw new Error(errors[0]);
+  return { type: 'WMS_SLOT_BOOKED', slotId: wmsSlotId(o.kind, o.refId, free.dock, free.start), site: c.site, customerId: o.customerId, kind: o.kind, refId: o.refId, carrier: o.carrier.trim(), ...(o.truckRef?.trim() ? { truckRef: o.truckRef.trim() } : {}), dock: free.dock, start: free.start, bookedBy: o.bookedBy ?? 'warehouse', ...(o.linkId ? { linkId: o.linkId } : {}), ...(o.simulated ? { simulated: true } : {}) };
+}
+/** The live slot for a notice or pick list, if it has one. */
+export const liveSlotFor = (st: WmsState, kind: WmsSlotKind, refId: string) => [...st.slots.values()].find((x) => x.kind === kind && x.refId === refId && x.status !== 'cancelled' && x.status !== 'released');
+/** The yard at a site: the warehouse's own trucks by where they are, and the spots they wait in. */
+export function yardView(st: WmsState, site: string) {
+  const trucks = [...st.slots.values()].filter((x) => x.site === site && x.status !== 'cancelled').sort((a, b) => a.start - b.start || a.dock - b.dock);
+  const count = (status: WmsSlot['status']) => trucks.filter((x) => x.status === status).length;
+  return { site, yardSpots: st.dockSetup.get(site)?.yardSpots ?? 0, trucks, booked: count('booked'), waiting: count('arrived'), onDock: count('on dock'), released: count('released') };
 }
 
 /** A customer's stored pallets of one item, oldest putaway first (location breaks a tie, so the order is fixed). */
@@ -360,7 +510,7 @@ export function wmsBill(events: readonly KernelEvent[], customerId: string, from
   return { customerId, from, to, lines, totalInr: r2(lines.reduce((a, l) => a + l.amountInr, 0)), draft: true, simulated: c.simulated };
 }
 
-/** Everything a warehouse customer may see: its own stock, notices, pick lists and draft bill. Nothing of others. */
+/** Everything a warehouse customer may see: its own stock, notices, pick lists, dock slots and draft bill. Nothing of others. */
 export function customerView(events: readonly KernelEvent[], customerId: string, from: number, to: number) {
   const st = projectWms(events);
   const c = st.customers.get(customerId);
@@ -376,6 +526,7 @@ export function customerView(events: readonly KernelEvent[], customerId: string,
       pickedPallets: pk.picked.length,
       ...(pk.dispatched ? { shipmentRef: pk.dispatched.shipmentRef, dispatchedAt: pk.dispatched.at } : {}),
     })),
+    dockSlots: [...st.slots.values()].filter((x) => x.customerId === customerId && x.status !== 'cancelled').sort((a, b) => a.start - b.start).map((x) => ({ kind: x.kind, ref: x.kind === 'receiving' ? st.asns.get(x.refId)?.ref : st.picks.get(x.refId)?.orderRef, carrier: x.carrier, dock: x.dock, start: x.start, status: x.status })),
     bill: wmsBill(events, customerId, from, to),
   };
 }
@@ -423,6 +574,22 @@ export function sampleWms(o: { canSimulate: boolean; now: number }): WmsEvent[] 
     { type: 'WMS_DISPATCHED', pickId: 'pick-practice-wc-lumen-1', shipmentRef: 'PRACTICE-SHP-LUMEN-1', at: day0 - 5 * D + 10 * 3600_000 },
     { type: 'WMS_PICK_LIST_SET', pickId: 'pick-practice-wc-kiran-1', customerId: 'wc-kiran', orderRef: 'PRACTICE-ORDER-KIRAN-1', lines: [{ sku: 'RICE-25KG', pallets: 2, units: 80 }], simulated: true },
   );
+  // docks and yard: a setup, a carrier-link booking for a notice still expected, a dispatch slot for the open
+  // pick list, one truck waiting in the yard today and the dispatched order's truck already released
+  const slot = (kind: WmsSlotKind, refId: string, customerId: string, carrier: string, dock: number, start: number, bookedBy: 'warehouse' | 'carrier-link', linkId?: string): WmsEvent => ({ type: 'WMS_SLOT_BOOKED', slotId: wmsSlotId(kind, refId, dock, start), site, customerId, kind, refId, carrier, dock, start, bookedBy, ...(linkId ? { linkId } : {}), simulated: true });
+  const lumenLink = carrierLinkId('receiving', 'asn-wc-lumen-3', 'Practice Freight (practice)');
+  ev.push(
+    { type: 'WMS_DOCK_SETUP_SET', site, docks: 3, slotMin: 60, openFrom: 8, openTo: 18, freeH: 2, yardSpots: 6, simulated: true },
+    { type: 'WMS_CARRIER_LINK_SET', linkId: lumenLink, customerId: 'wc-lumen', kind: 'receiving', refId: 'asn-wc-lumen-3', carrier: 'Practice Freight (practice)', expiresAt: day0 + 3 * D, simulated: true },
+    slot('receiving', 'asn-wc-lumen-3', 'wc-lumen', 'Practice Freight (practice)', 1, day0 + 2 * D + 10 * 3600_000, 'carrier-link', lumenLink),
+    slot('dispatch', 'pick-practice-wc-kiran-1', 'wc-kiran', 'Practice Freight (practice)', 2, day0 + D + 11 * 3600_000, 'warehouse'),
+    slot('receiving', 'asn-wc-kiran-3', 'wc-kiran', 'Practice Freight (practice)', 3, day0 + 12 * 3600_000, 'warehouse'),
+    { type: 'WMS_TRUCK_GATE', slotId: wmsSlotId('receiving', 'asn-wc-kiran-3', 3, day0 + 12 * 3600_000), stage: 'arrived', at: Math.min(o.now - 30 * 60_000, day0 + 12 * 3600_000) },
+    slot('dispatch', 'pick-practice-wc-lumen-1', 'wc-lumen', 'Practice Freight (practice)', 1, day0 - 5 * D + 9 * 3600_000, 'warehouse'),
+    { type: 'WMS_TRUCK_GATE', slotId: wmsSlotId('dispatch', 'pick-practice-wc-lumen-1', 1, day0 - 5 * D + 9 * 3600_000), stage: 'arrived', at: day0 - 5 * D + 9 * 3600_000 },
+    { type: 'WMS_TRUCK_GATE', slotId: wmsSlotId('dispatch', 'pick-practice-wc-lumen-1', 1, day0 - 5 * D + 9 * 3600_000), stage: 'on dock', at: day0 - 5 * D + 9 * 3600_000 + 20 * 60_000 },
+    { type: 'WMS_TRUCK_GATE', slotId: wmsSlotId('dispatch', 'pick-practice-wc-lumen-1', 1, day0 - 5 * D + 9 * 3600_000), stage: 'released', at: day0 - 5 * D + 10 * 3600_000 },
+  );
   return ev;
 }
 
@@ -433,9 +600,9 @@ export function wmsCard(health: string, attention: boolean): ProcessCard {
     id: 'warehouse-for-customers',
     issue: 516,
     title: 'Warehouse for customers',
-    framework: 'A light warehouse management layer for a 3PL operator storing for several brands: every receipt, putaway, pick and dispatch is an event, picks are first in, first out by putaway time, and each customer sees only its own stock and bill.',
-    what: 'In the sandbox with practice customers: receiving against advance notices with shortages shown, putaway to empty locations, stock per customer per location, pick lists from order lines, oldest-first picks, dispatch against a shipment, and draft bills for storage per pallet-day and handling per pallet in and out. Storage stops on dispatch.',
-    stages: ['Notice', 'Receive', 'Put away', 'Pick oldest first', 'Dispatch', 'Draft bill'],
+    framework: 'A light warehouse management layer for a 3PL operator storing for several brands: every receipt, putaway, pick, dispatch and dock slot is an event, picks are first in, first out by putaway time, and each customer sees only its own stock, slots and bill.',
+    what: 'In the sandbox with practice customers: receiving against advance notices with shortages shown, putaway to empty locations, stock per customer per location, pick lists from order lines, oldest-first picks, dispatch against a shipment, receiving and dispatch dock slots (carriers book by a practice link), a yard view of the warehouse’s own trucks, and draft bills for storage per pallet-day and handling per pallet in and out. Storage stops on dispatch.',
+    stages: ['Notice', 'Book a dock slot', 'Receive', 'Put away', 'Pick oldest first', 'Dispatch', 'Draft bill'],
     route: 'network',
     click: ['Warehouse for customers'],
     academyTrack: 'analytics-planning',
