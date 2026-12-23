@@ -25,6 +25,13 @@ function pick<T>(r: () => number, arr: T[]): T {
 const digits = (r: () => number, n: number) => Array.from({ length: n }, () => Math.floor(r() * 10)).join('');
 const letters = (r: () => number, n: number) => Array.from({ length: n }, () => String.fromCharCode(65 + Math.floor(r() * 26))).join('');
 
+/** The seed for a new batch of practice shipments or orders: random, unless `__PRACTICE_SEED` is set, as the browser tests do, so
+ *  every run gets the same book (#879). `have`, `n` and `historyDays` keep a second batch from repeating the first. */
+export function newBatchSeed(have: number, n: number, historyDays: number): number {
+  const fixed = (globalThis as { __PRACTICE_SEED?: number }).__PRACTICE_SEED;
+  return typeof fixed === 'number' ? Number.parseInt(hash(`practice:${fixed}:${have}:${n}:${historyDays}`).slice(0, 8), 36) % 1e9 : Math.floor(Math.random() * 1e9);
+}
+
 /** `shipper` (practiceshipper.ts, sandbox only): plan for the practice shipper, its plants as the client and only its
  *  own carriers. It draws the same random numbers, so the lanes and times are the ones a 4PL plan would get. */
 export function makePlan(index: number, batchSeed: number, now: number, historyDays = 0, startAt?: number, shipper?: ShipperPlanning): { id: string; plan: ShipmentPlan; createdAt: number } {

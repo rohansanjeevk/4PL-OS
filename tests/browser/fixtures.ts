@@ -25,7 +25,9 @@ export async function prepare(page: Page, url: string): Promise<App> {
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(`console: ${m.text().slice(0, 300)}`);
   });
-  await page.addInitScript('window.__GLOBE_STATIC = true;');
+  // the same practice shipments every run (kernel/sim.ts): random ones left a test without the case it needs now and
+  // then (#879). PRACTICE_SEED=n tries another set.
+  await page.addInitScript(`window.__GLOBE_STATIC = true; window.__PRACTICE_SEED = ${Number(process.env.PRACTICE_SEED) || 1};`);
   const own = new URL(url).origin;
   await page.route(/^https?:\/\//, (route) => {
     const u = route.request().url();

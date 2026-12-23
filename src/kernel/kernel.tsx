@@ -10,7 +10,7 @@ import { flatten, project } from './projector';
 import { makeProjector } from './snapshot';
 import { eventVersions, identityKey, stableMap, typesKey } from './projectionmemo';
 import { deriveExceptions } from './rules';
-import { creationEvent, dueEvents, makePlan, silentWindow } from './sim';
+import { creationEvent, dueEvents, makePlan, newBatchSeed, silentWindow } from './sim';
 import { evtId, hash, H, D } from './ids';
 import { CLIENT_SENSOR_LIMITS, SAMPLE_LIMITS, cleanLimits, readingsId, sampleReadings, type SensorLimits } from './sensors';
 import { CLIENT, CLIENTS, LOC, PARTIES, PARTY } from './ref';
@@ -1241,7 +1241,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       if (wsRef.current === 'live') throw new Error('The simulator only runs in the sandbox workspace.');
       const shipper = practiceShipperPlanning({ canSimulate: wsRef.current === 'sandbox', kind: practiceKindRef.current }); // the practice shipper (#494)
       const t = Date.now();
-      const batchSeed = Math.floor(Math.random() * 1e9);
+      const batchSeed = newBatchSeed(shipments.size, n, historyDays);
       const startNo = shipments.size + 1;
       let done = 0;
       const jobs: Promise<void>[] = [];
@@ -1270,7 +1270,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       if (wsRef.current === 'live') throw new Error('The simulator only runs in the sandbox workspace.');
       const shipper = practiceShipperPlanning({ canSimulate: wsRef.current === 'sandbox', kind: practiceKindRef.current }); // the practice shipper (#494)
       const t = Date.now();
-      const batchSeed = Math.floor(Math.random() * 1e9);
+      const batchSeed = newBatchSeed(shipments.size, n, historyDays);
       const startNo = shipments.size + 1;
       let chunk: KernelEvent[] = [];
       let pending: Promise<void>[] = [];
