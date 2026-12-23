@@ -41,7 +41,7 @@ export interface InvoiceLineOut {
   deliveredAt: number;
   amountInr: number;
   how: string; // how the amount was arrived at, in words
-  /** SAC code (#384): 9965 goods transport, 9967 supporting services. Absent on invoices drafted before */
+  /** SAC code (#384): 9965 goods transport, 9967 supporting services, 996729 storage and warehousing (#516). Absent on invoices drafted before */
   sac?: string;
   /** the shipment moves only by road: reverse charge can apply (#384) */
   road?: boolean;

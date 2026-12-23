@@ -13,7 +13,7 @@ Everything is an event, projected in `src/kernel/wms.ts` (rule 1).
 | Event | What it records | Who |
 |---|---|---|
 | `WMS_SITE_SET` | a site's locations as aisles × bays × levels (`A01-03-2`), one pallet each | contributor |
-| `WMS_CUSTOMER_SET` | a customer, its site, storage rate per pallet a day and handling rate per pallet received | admin (it is what the customer is charged) |
+| `WMS_CUSTOMER_SET` | a customer, its site, storage rate per pallet a day, handling rate per pallet received, per-item storage rates, minimum monthly charge, monthly cut-off day and GST state | admin (it is what the customer is charged) |
 | `WMS_ASN_SET` | an advance notice: items, pallets and units the customer says are coming | contributor (later: the customer, by link) |
 | `WMS_RECEIVED` | what was counted in at the dock against a notice | contributor |
 | `WMS_PUTAWAY` | one pallet from the dock to an empty location | contributor |
@@ -25,6 +25,7 @@ Everything is an event, projected in `src/kernel/wms.ts` (rule 1).
 | `WMS_SLOT_BOOKED` | a receiving slot for a notice or a dispatch slot for a pick list, booked by the warehouse or by carrier link | contributor |
 | `WMS_SLOT_CANCELLED` | a booked slot cancelled, with a reason | contributor |
 | `WMS_TRUCK_GATE` | a booked truck arrived at the gate, went on a dock, or was released | contributor |
+| `WMS_BILL_APPROVED` | a person approved a customer’s monthly bill for a finished period, at its total | contributor (the client invoice it becomes still needs an admin to approve) |
 
 Rules kept in code, whoever writes the event: a notice cannot change once received; a receipt cannot be in the
 future; a location holds one pallet of one customer; no more pallets are put away than were received; a putaway
@@ -32,20 +33,29 @@ comes after its receipt; a pick takes the oldest pallet of that item for that cu
 putaway time), never another customer's, and no more than the pick list asks for; a dispatch needs every pallet
 picked and the shipment it leaves against; a slot keeps the dock appointment rules in `docks.ts` (slot grid,
 one truck per dock per slot, one live slot per notice or pick list), a carrier-link booking must match its link
-and be before its expiry, and a truck goes arrived, then on dock, then released. Refused events are listed
+and be before its expiry, a truck goes arrived, then on dock, then released, and a monthly bill is approved
+once per customer and period, under its deterministic id, for a period that has finished. Refused events are listed
 with the reason, never applied.
 
 ## Billing
 
-Storage is charged per pallet-day: each day, the pallets a customer has stored or picked and waiting at the end
-of the day (UTC); storage stops on dispatch, not on picking. Handling is charged per pallet received and per
-pallet dispatched, both at the customer's handling rate until a separate outbound rate is set. A bill for a period is a draft; it is never sent (rule 4) and goes to client
-billing (`billing.ts`) only in a later slice, where an approved bill becomes a client invoice with GST.
+Storage is charged per pallet-day, by item: each day, the pallets a customer has stored or picked and waiting at
+the end of the day (UTC); storage stops on dispatch, not on picking. An item with its own storage rate is charged
+at that rate, the rest at the customer's base rate. Handling is charged per pallet received and per pallet
+dispatched, both at the customer's handling rate until a separate outbound rate is set.
+
+The monthly bill runs to the customer's cut-off day (the most recent completed month, in UTC) and is topped up to
+its minimum monthly charge where storage and handling come to less, as its own line. A person approves that bill
+(`WMS_BILL_APPROVED`); it then becomes one client invoice line in client billing (`billing.ts`), SAC 996729
+(storage and warehousing), with GST worked out as on any client invoice — split by place of supply where the
+team's and the customer's states are known, one flat line where they are not, nothing guessed. The invoice stays
+a draft a person approves in client billing and is never sent (rule 4). The figure is defined in
+`kernel/metrics.ts` (`warehouseBill`).
 
 ## What each party sees
 
 `customerView()` gives a customer its own stock, its notices with any shortages, its pick lists and dispatches,
-and its own draft bill: never
+its own draft bill and its approved monthly bills: never
 another customer's, and never a cost (rule 11). The operator sees all customers.
 
 ## Slices
@@ -62,8 +72,9 @@ another customer's, and never a cost (rule 11). The operator sees all customers.
    session on the slice issue.
 4. **Customer portal:** a warehouse customer signs in (like client users) and sees `customerView()`, sends notices
    and asks for dispatch. Needs row-level security per warehouse customer: a migration for the code session.
-5. **Billing:** an approved storage bill becomes a client invoice line (SAC 996729, storage and warehousing) in client
-   billing; monthly cut-off; minimum charges and per-SKU rates.
+5. **Billing (sandbox):** an approved monthly storage and handling bill becomes a client invoice line (SAC 996729,
+   storage and warehousing) in client billing with GST, as a draft a person approves and never sent; monthly
+   cut-off day per customer, minimum monthly charges and per-item storage rates.
 6. **Live:** the same events in the live workspace, with locations from the site's own layout and receipts from a
    handheld scanner page. `WMS_CUSTOMER_SET` moves into `ADMIN_ONLY` with its database rule.
 

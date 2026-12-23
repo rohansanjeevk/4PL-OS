@@ -27,12 +27,16 @@
 //               shows the warehouse's own trucks waiting, on a dock and gone
 //   storage     each day, the pallets a customer has stored or picked-and-waiting at the end of the day (UTC) is
 //               that day's pallet-days
-//   billing     A bill for a period is pallet-days × the storage rate plus pallets received and pallets dispatched,
-//               each × the handling rate. A draft only: nothing is sent to a customer (rule 4), and every line says
-//               so in the sandbox (rule 8)
+//   billing     A bill for a period is pallet-days × the storage rate (a per-item rate where the customer has
+//               one) plus pallets received and pallets dispatched, each × the handling rate. The monthly bill runs
+//               to the customer’s cut-off day and is topped up to its minimum monthly charge where it comes to
+//               less. A person approves that bill (WMS_BILL_APPROVED) and it becomes one client invoice line, SAC
+//               996729, in client billing; the invoice stays a draft a person approves and is never sent (rule 4),
+//               and every line says simulated in the sandbox (rule 8)
 //
 // A customer's view (customerView) holds only its own stock, notices and bill: never another customer's, and never a
 // cost or margin (rule 11; this module records what customers are charged, not what anything costs).
+import type { InvoiceLineOut } from './billing';
 import type { FamilyId } from './eventfamily';
 import type { Order } from './orders';
 import type { ProcessCard } from './processhub';
@@ -51,7 +55,7 @@ export interface WmsLine {
 export type WmsPickLine = WmsLine;
 export type WmsEvent =
   | { type: 'WMS_SITE_SET'; site: string; aisles: number; bays: number; levels: number; simulated?: boolean }
-  | { type: 'WMS_CUSTOMER_SET'; customerId: string; name: string; site: string; storagePalletDayInr: number; inboundPalletInr: number; simulated?: boolean }
+  | { type: 'WMS_CUSTOMER_SET'; customerId: string; name: string; site: string; storagePalletDayInr: number; inboundPalletInr: number; monthlyMinimumInr?: number; cutoffDay?: number; skuStorageRates?: WmsSkuRate[]; gstState?: string; simulated?: boolean }
   | { type: 'WMS_ASN_SET'; asnId: string; customerId: string; ref: string; expectedAt: number; lines: WmsLine[]; simulated?: boolean }
   | { type: 'WMS_RECEIVED'; asnId: string; at: number; lines: WmsLine[]; note?: string }
   | { type: 'WMS_PUTAWAY'; asnId: string; sku: string; location: string; at: number }
@@ -62,7 +66,14 @@ export type WmsEvent =
   | { type: 'WMS_CARRIER_LINK_SET'; linkId: string; customerId: string; kind: WmsSlotKind; refId: string; carrier: string; expiresAt: number; simulated?: boolean }
   | { type: 'WMS_SLOT_BOOKED'; slotId: string; site: string; customerId: string; kind: WmsSlotKind; refId: string; carrier: string; truckRef?: string; dock: number; start: number; bookedBy: 'warehouse' | 'carrier-link'; linkId?: string; simulated?: boolean }
   | { type: 'WMS_SLOT_CANCELLED'; slotId: string; reason: string }
-  | { type: 'WMS_TRUCK_GATE'; slotId: string; stage: WmsGateStage; at: number };
+  | { type: 'WMS_TRUCK_GATE'; slotId: string; stage: WmsGateStage; at: number }
+  | { type: 'WMS_BILL_APPROVED'; billId: string; customerId: string; from: number; to: number; totalInr: number; simulated?: boolean };
+
+/** A per-item storage rate, in place of the customer’s base pallet-day rate for that item. */
+export interface WmsSkuRate {
+  sku: string;
+  storagePalletDayInr: number;
+}
 
 export type WmsSlotKind = 'receiving' | 'dispatch';
 export type WmsGateStage = 'arrived' | 'on dock' | 'released';
@@ -82,6 +93,7 @@ export const WMS_EVENT_FAMILY: Record<WmsEvent['type'], FamilyId> = {
   WMS_SLOT_BOOKED: 'warehouse',
   WMS_SLOT_CANCELLED: 'warehouse',
   WMS_TRUCK_GATE: 'warehouse',
+  WMS_BILL_APPROVED: 'billing',
 };
 
 export interface WmsCustomer {
@@ -90,6 +102,24 @@ export interface WmsCustomer {
   site: string;
   storagePalletDayInr: number;
   inboundPalletInr: number;
+  /** the least a monthly bill comes to, topped up where storage and handling come to less */
+  monthlyMinimumInr: number;
+  /** the day of the month the monthly bill runs to, 1 to 28 */
+  cutoffDay: number;
+  skuStorageRates: WmsSkuRate[];
+  /** GST state code for the client invoice’s place of supply, where known */
+  gstState?: string;
+  simulated: boolean;
+}
+/** A monthly bill a person approved, ready to become a client invoice line. The invoice itself is a draft. */
+export interface WmsApprovedBill {
+  billId: string;
+  customerId: string;
+  from: number;
+  to: number;
+  totalInr: number;
+  by: string;
+  at: number;
   simulated: boolean;
 }
 export interface WmsAsn {
@@ -167,6 +197,7 @@ export interface WmsState {
   dockSetup: Map<string, WmsDockSetup>;
   carrierLinks: Map<string, WmsCarrierLink>;
   slots: Map<string, WmsSlot>;
+  bills: Map<string, WmsApprovedBill>;
   /** events refused by the rules above, with the reason, so a screen can say why something did not happen */
   refused: { type: string; reason: string }[];
 }
@@ -184,11 +215,11 @@ const sum = (ls: WmsLine[], sku: string, k: 'pallets' | 'units') => ls.filter((x
 
 /** The warehouse as the log tells it, as of `asOf` (default: everything). */
 export function projectWms(events: readonly KernelEvent[], asOf = Infinity): WmsState {
-  const st: WmsState = { sites: new Map(), customers: new Map(), asns: new Map(), pallets: new Map(), picks: new Map(), dockSetup: new Map(), carrierLinks: new Map(), slots: new Map(), refused: [] };
+  const st: WmsState = { sites: new Map(), customers: new Map(), asns: new Map(), pallets: new Map(), picks: new Map(), dockSetup: new Map(), carrierLinks: new Map(), slots: new Map(), bills: new Map(), refused: [] };
   const no = (type: string, reason: string) => st.refused.push({ type, reason });
   // events written in the same millisecond can come back in any order (a batch, the practice loader): within one
   // millisecond, apply them in the order the rules need: site, customer, notice, receipt, putaway, pick list, pick, dispatch
-  const rank: Record<string, number> = { WMS_SITE_SET: 0, WMS_CUSTOMER_SET: 1, WMS_ASN_SET: 2, WMS_RECEIVED: 3, WMS_PUTAWAY: 4, WMS_PICK_LIST_SET: 5, WMS_PICKED: 6, WMS_DISPATCHED: 7, WMS_DOCK_SETUP_SET: 8, WMS_CARRIER_LINK_SET: 9, WMS_SLOT_BOOKED: 10, WMS_TRUCK_GATE: 11, WMS_SLOT_CANCELLED: 12 };
+  const rank: Record<string, number> = { WMS_SITE_SET: 0, WMS_CUSTOMER_SET: 1, WMS_ASN_SET: 2, WMS_RECEIVED: 3, WMS_PUTAWAY: 4, WMS_PICK_LIST_SET: 5, WMS_PICKED: 6, WMS_DISPATCHED: 7, WMS_DOCK_SETUP_SET: 8, WMS_CARRIER_LINK_SET: 9, WMS_SLOT_BOOKED: 10, WMS_TRUCK_GATE: 11, WMS_SLOT_CANCELLED: 12, WMS_BILL_APPROVED: 13 };
   // picks written in one millisecond apply oldest-putaway first, so a batch cannot break first in, first out
   const putaways = events.filter((e) => e.type === 'WMS_PUTAWAY') as (KernelEvent & { location: string; at: number })[];
   const putawayAt = (e: KernelEvent) => {
@@ -206,8 +237,27 @@ export function projectWms(events: readonly KernelEvent[], asOf = Infinity): Wms
       if (!ok) { no(e.type, 'a site needs 1 to 50 aisles, 1 to 99 bays and 1 to 9 levels'); continue; }
       st.sites.set(e.site, { aisles: e.aisles, bays: e.bays, levels: e.levels, locations: siteLocations(e.aisles, e.bays, e.levels) });
     } else if (e.type === 'WMS_CUSTOMER_SET') {
-      if (!(e.storagePalletDayInr >= 0 && e.inboundPalletInr >= 0) || !e.name?.trim()) { no(e.type, 'a customer needs a name and rates of zero or more'); continue; }
-      st.customers.set(e.customerId, { id: e.customerId, name: e.name.trim().slice(0, 80), site: e.site, storagePalletDayInr: e.storagePalletDayInr, inboundPalletInr: e.inboundPalletInr, simulated: !!e.simulated });
+      const skuRates = e.skuStorageRates ?? [];
+      const termsOk =
+        (e.monthlyMinimumInr === undefined || (Number.isFinite(e.monthlyMinimumInr) && e.monthlyMinimumInr >= 0)) &&
+        (e.cutoffDay === undefined || (Number.isInteger(e.cutoffDay) && e.cutoffDay >= 1 && e.cutoffDay <= 28)) &&
+        Array.isArray(skuRates) && skuRates.length <= 50 &&
+        skuRates.every((r) => r && typeof r.sku === 'string' && r.sku.length > 0 && r.sku.length <= 60 && Number.isFinite(r.storagePalletDayInr) && r.storagePalletDayInr >= 0) &&
+        (e.gstState === undefined || /^[0-9]{2}$/.test(e.gstState));
+      if (!(e.storagePalletDayInr >= 0 && e.inboundPalletInr >= 0) || !e.name?.trim() || !termsOk) { no(e.type, 'a customer needs a name, rates of zero or more, a cut-off day of 1 to 28 and per-item rates of zero or more'); continue; }
+      const bySku = new Map(skuRates.map((r) => [r.sku, r.storagePalletDayInr]));
+      st.customers.set(e.customerId, {
+        id: e.customerId,
+        name: e.name.trim().slice(0, 80),
+        site: e.site,
+        storagePalletDayInr: e.storagePalletDayInr,
+        inboundPalletInr: e.inboundPalletInr,
+        monthlyMinimumInr: e.monthlyMinimumInr ?? 0,
+        cutoffDay: e.cutoffDay ?? 1,
+        skuStorageRates: [...bySku.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([sku, storagePalletDayInr]) => ({ sku, storagePalletDayInr })),
+        ...(e.gstState ? { gstState: e.gstState } : {}),
+        simulated: !!e.simulated,
+      });
     } else if (e.type === 'WMS_ASN_SET') {
       if (!st.customers.has(e.customerId)) { no(e.type, 'no such customer'); continue; }
       if (!goodLines(e.lines)) { no(e.type, 'a notice needs lines of items with whole pallets'); continue; }
@@ -312,6 +362,13 @@ export function projectWms(events: readonly KernelEvent[], asOf = Infinity): Wms
       const slot = st.slots.get(e.slotId);
       if (!slot || slot.status !== 'booked' || !e.reason?.trim()) { no(e.type, 'only a booked slot can be cancelled, with a reason'); continue; }
       slot.status = 'cancelled';
+    } else if (e.type === 'WMS_BILL_APPROVED') {
+      const c = st.customers.get(e.customerId);
+      if (!c) { no(e.type, 'no such customer'); continue; }
+      if (!Number.isFinite(e.from) || !Number.isFinite(e.to) || e.to <= e.from || e.to > raw.recordedAt || !(e.totalInr >= 0)) { no(e.type, 'an approved bill needs a finished period and a total of zero or more'); continue; }
+      if (e.billId !== wmsBillId(e.customerId, e.from, e.to)) { no(e.type, 'that bill id does not match its customer and period'); continue; }
+      if ([...st.bills.values()].some((b) => b.customerId === e.customerId && b.from === e.from && b.to === e.to)) { no(e.type, 'that month’s bill is already approved'); continue; }
+      st.bills.set(e.billId, { billId: e.billId, customerId: e.customerId, from: e.from, to: e.to, totalInr: e.totalInr, by: raw.actor, at: raw.recordedAt, simulated: !!e.simulated });
     }
   }
   return st;
@@ -463,7 +520,7 @@ export function stockOf(st: WmsState, customerId: string) {
 
 const dayStart = (t: number) => Math.floor(t / D) * D;
 export interface WmsBillLine {
-  what: 'storage' | 'inbound' | 'outbound';
+  what: 'storage' | 'inbound' | 'outbound' | 'minimum';
   label: string;
   qty: number;
   unit: string;
@@ -478,36 +535,107 @@ export interface WmsBill {
   totalInr: number;
   draft: true;
   simulated: boolean;
+  /** set on a monthly bill: the cut-off day it ran to and the minimum it was topped up to, where one is set */
+  cutoffDay?: number;
+  monthlyMinimumInr?: number;
 }
-/** Pallet-days a customer had in storage over [from, to): each day's pallets in locations at the end of the day. */
-export function palletDays(events: readonly KernelEvent[], customerId: string, from: number, to: number): number {
-  let total = 0;
+/** Pallet-days a customer had in storage over [from, to), by item: each day’s pallets in locations at the end of
+ *  the day, and picked pallets waiting to leave (storage stops on dispatch, not on picking). */
+export function palletDaysBySku(events: readonly KernelEvent[], customerId: string, from: number, to: number): Map<string, number> {
+  const bySku = new Map<string, number>();
+  const add = (sku: string) => bySku.set(sku, (bySku.get(sku) ?? 0) + 1);
   for (let d = dayStart(from); d < to; d += D) {
     const end = Math.min(d + D, to) - 1;
     if (end < from) continue;
     const day = projectWms(events, end);
-    total += [...day.pallets.values()].filter((p) => p.customerId === customerId).length;
-    // picked and waiting to leave still counts: storage stops on dispatch, not on picking
-    total += [...day.picks.values()].filter((pk) => pk.customerId === customerId && pk.status !== 'dispatched').reduce((n, pk) => n + pk.picked.length, 0);
+    for (const p of day.pallets.values()) if (p.customerId === customerId) add(p.sku);
+    for (const pk of day.picks.values()) if (pk.customerId === customerId && pk.status !== 'dispatched') for (const p of pk.picked) add(p.sku);
   }
-  return total;
+  return bySku;
 }
-/** A customer's draft bill for [from, to): storage by pallet-day, handling by pallet received and by pallet
- *  dispatched, both at the customer's handling rate until a separate outbound rate exists. */
-export function wmsBill(events: readonly KernelEvent[], customerId: string, from: number, to: number): WmsBill {
+/** Pallet-days a customer had in storage over [from, to). */
+export function palletDays(events: readonly KernelEvent[], customerId: string, from: number, to: number): number {
+  return [...palletDaysBySku(events, customerId, from, to).values()].reduce((a, n) => a + n, 0);
+}
+const r2 = (x: number) => Math.round(x * 100) / 100;
+function billFor(events: readonly KernelEvent[], customerId: string, from: number, to: number, monthly: boolean): WmsBill {
   const st = projectWms(events);
   const c = st.customers.get(customerId);
   if (!c) throw new Error('No such warehouse customer.');
-  const pd = palletDays(events, customerId, from, to);
+  const bySku = palletDaysBySku(events, customerId, from, to);
+  const rateOf = (sku: string) => c.skuStorageRates.find((r) => r.sku === sku)?.storagePalletDayInr ?? c.storagePalletDayInr;
+  const storage: WmsBillLine[] = [...bySku.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([sku, qty]) => ({ what: 'storage' as const, label: `Storage ${sku}`, qty, unit: 'pallet-days', rateInr: rateOf(sku), amountInr: r2(qty * rateOf(sku)) }));
+  if (!storage.length) storage.push({ what: 'storage', label: 'Storage', qty: 0, unit: 'pallet-days', rateInr: c.storagePalletDayInr, amountInr: 0 });
   const inPallets = [...st.asns.values()].filter((a) => a.customerId === customerId && a.received && a.received.at >= from && a.received.at < to).reduce((n, a) => n + a.received!.lines.reduce((m, l) => m + l.pallets, 0), 0);
   const outPallets = [...st.picks.values()].filter((pk) => pk.customerId === customerId && pk.dispatched && pk.dispatched.at >= from && pk.dispatched.at < to).reduce((n, pk) => n + pk.picked.length, 0);
-  const r2 = (x: number) => Math.round(x * 100) / 100;
   const lines: WmsBillLine[] = [
-    { what: 'storage', label: 'Storage', qty: pd, unit: 'pallet-days', rateInr: c.storagePalletDayInr, amountInr: r2(pd * c.storagePalletDayInr) },
+    ...storage,
     { what: 'inbound', label: 'Receiving and putaway', qty: inPallets, unit: 'pallets', rateInr: c.inboundPalletInr, amountInr: r2(inPallets * c.inboundPalletInr) },
     { what: 'outbound', label: 'Picking and dispatch', qty: outPallets, unit: 'pallets', rateInr: c.inboundPalletInr, amountInr: r2(outPallets * c.inboundPalletInr) },
   ];
-  return { customerId, from, to, lines, totalInr: r2(lines.reduce((a, l) => a + l.amountInr, 0)), draft: true, simulated: c.simulated };
+  const beforeMinimum = r2(lines.reduce((a, l) => a + l.amountInr, 0));
+  if (monthly && c.monthlyMinimumInr > beforeMinimum)
+    lines.push({ what: 'minimum', label: 'Minimum monthly charge top-up', qty: 1, unit: 'month', rateInr: r2(c.monthlyMinimumInr - beforeMinimum), amountInr: r2(c.monthlyMinimumInr - beforeMinimum) });
+  return {
+    customerId,
+    from,
+    to,
+    lines,
+    totalInr: r2(lines.reduce((a, l) => a + l.amountInr, 0)),
+    draft: true,
+    simulated: c.simulated,
+    ...(monthly ? { cutoffDay: c.cutoffDay, monthlyMinimumInr: c.monthlyMinimumInr } : {}),
+  };
+}
+/** A customer’s draft bill for [from, to): storage by pallet-day at the per-item rate where one is set, else the
+ *  base rate, and handling by pallet received and by pallet dispatched at the handling rate. No minimum: that is
+ *  a monthly term, applied by `wmsMonthlyBill`. */
+export function wmsBill(events: readonly KernelEvent[], customerId: string, from: number, to: number): WmsBill {
+  return billFor(events, customerId, from, to, false);
+}
+/** The most recent completed monthly period at `at` for a cut-off day: [the cut-off day a month before, the
+ *  cut-off day], in UTC. A cut-off of 1 is the calendar month just ended. */
+export function wmsMonthPeriod(at: number, cutoffDay: number): { from: number; to: number } {
+  const day = Math.min(28, Math.max(1, Math.trunc(cutoffDay) || 1));
+  const d = new Date(at);
+  let to = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), day);
+  if (to > at) to = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, day);
+  const end = new Date(to);
+  return { from: Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - 1, day), to };
+}
+/** A customer’s monthly draft bill: the most recent completed month to its cut-off day, topped up to its minimum
+ *  monthly charge where storage and handling come to less. The bill a person approves. */
+export function wmsMonthlyBill(events: readonly KernelEvent[], customerId: string, at: number): WmsBill {
+  const c = projectWms(events).customers.get(customerId);
+  if (!c) throw new Error('No such warehouse customer.');
+  const { from, to } = wmsMonthPeriod(at, c.cutoffDay);
+  return billFor(events, customerId, from, to, true);
+}
+/** A monthly bill’s deterministic id: the same customer and period is the same bill, approved once (rule 1). */
+export const wmsBillId = (customerId: string, from: number, to: number) => `wmsbill-${customerId}-${from}-${to}`;
+/** Approve a monthly bill. Payload for `record()`; the client invoice it becomes is still a draft (rule 4). */
+export function approveWmsBill(bill: WmsBill): WmsEvent {
+  if (bill.cutoffDay === undefined) throw new Error('Only a monthly bill, to the customer’s cut-off day, is approved.');
+  return { type: 'WMS_BILL_APPROVED', billId: wmsBillId(bill.customerId, bill.from, bill.to), customerId: bill.customerId, from: bill.from, to: bill.to, totalInr: bill.totalInr, ...(bill.simulated ? { simulated: true } : {}) };
+}
+/** The SAC code of a warehouse bill’s client invoice line: storage and warehousing. */
+export const WMS_SAC = '996729';
+/** An approved monthly bill as one client invoice line (SAC 996729), for `draftInvoice`’s extra lines. The
+ *  amount is what the customer is charged, before GST; no cost or margin is on it (rule 11). */
+export function wmsInvoiceLine(bill: WmsBill, customerName: string): InvoiceLineOut {
+  const day = (t: number) => new Date(t).toISOString().slice(0, 10);
+  const parts = bill.lines.filter((l) => l.amountInr > 0).map((l) => `${l.label} ${l.qty.toLocaleString('en-IN')} ${l.unit} at ₹${l.rateInr.toLocaleString('en-IN')}`);
+  return {
+    shipmentId: wmsBillId(bill.customerId, bill.from, bill.to),
+    ref: `Warehouse ${day(bill.from)} to ${day(bill.to - D)}`,
+    deliveredAt: bill.to - 1,
+    amountInr: bill.totalInr,
+    how: `Storage and warehousing for ${customerName}, monthly bill to the cut-off day${bill.simulated ? ' (practice, simulated)' : ''}: ${parts.join('; ') || 'minimum monthly charge'}. Approved warehouse bill; this invoice is a draft and is not sent.`,
+    sac: WMS_SAC,
+    road: false,
+  };
 }
 
 /** Everything a warehouse customer may see: its own stock, notices, pick lists, dock slots and draft bill. Nothing of others. */
@@ -528,6 +656,7 @@ export function customerView(events: readonly KernelEvent[], customerId: string,
     })),
     dockSlots: [...st.slots.values()].filter((x) => x.customerId === customerId && x.status !== 'cancelled').sort((a, b) => a.start - b.start).map((x) => ({ kind: x.kind, ref: x.kind === 'receiving' ? st.asns.get(x.refId)?.ref : st.picks.get(x.refId)?.orderRef, carrier: x.carrier, dock: x.dock, start: x.start, status: x.status })),
     bill: wmsBill(events, customerId, from, to),
+    approvedBills: [...st.bills.values()].filter((b) => b.customerId === customerId).sort((a, b) => a.from - b.from).map((b) => ({ from: b.from, to: b.to, totalInr: b.totalInr })),
   };
 }
 
@@ -538,8 +667,8 @@ export function sampleWms(o: { canSimulate: boolean; now: number }): WmsEvent[] 
   const site = 'PRACTICE-WH-BHW';
   const ev: WmsEvent[] = [
     { type: 'WMS_SITE_SET', site, aisles: 2, bays: 10, levels: 3, simulated: true },
-    { type: 'WMS_CUSTOMER_SET', customerId: 'wc-lumen', name: 'Lumen Home (practice)', site, storagePalletDayInr: 28, inboundPalletInr: 150, simulated: true },
-    { type: 'WMS_CUSTOMER_SET', customerId: 'wc-kiran', name: 'Kiran Foods (practice)', site, storagePalletDayInr: 32, inboundPalletInr: 120, simulated: true },
+    { type: 'WMS_CUSTOMER_SET', customerId: 'wc-lumen', name: 'Lumen Home (practice)', site, storagePalletDayInr: 28, inboundPalletInr: 150, monthlyMinimumInr: 6000, cutoffDay: 20, skuStorageRates: [{ sku: 'LAMP-200', storagePalletDayInr: 34 }, { sku: 'SOFA-3S', storagePalletDayInr: 60 }], gstState: '27', simulated: true },
+    { type: 'WMS_CUSTOMER_SET', customerId: 'wc-kiran', name: 'Kiran Foods (practice)', site, storagePalletDayInr: 32, inboundPalletInr: 120, monthlyMinimumInr: 4000, cutoffDay: 20, skuStorageRates: [{ sku: 'RICE-25KG', storagePalletDayInr: 36 }], gstState: '29', simulated: true },
   ];
   const day0 = dayStart(o.now);
   const plan = [
@@ -601,8 +730,8 @@ export function wmsCard(health: string, attention: boolean): ProcessCard {
     issue: 516,
     title: 'Warehouse for customers',
     framework: 'A light warehouse management layer for a 3PL operator storing for several brands: every receipt, putaway, pick, dispatch and dock slot is an event, picks are first in, first out by putaway time, and each customer sees only its own stock, slots and bill.',
-    what: 'In the sandbox with practice customers: receiving against advance notices with shortages shown, putaway to empty locations, stock per customer per location, pick lists from order lines, oldest-first picks, dispatch against a shipment, receiving and dispatch dock slots (carriers book by a practice link), a yard view of the warehouse’s own trucks, and draft bills for storage per pallet-day and handling per pallet in and out. Storage stops on dispatch.',
-    stages: ['Notice', 'Book a dock slot', 'Receive', 'Put away', 'Pick oldest first', 'Dispatch', 'Draft bill'],
+    what: 'In the sandbox with practice customers: receiving against advance notices with shortages shown, putaway to empty locations, stock per customer per location, pick lists from order lines, oldest-first picks, dispatch against a shipment, receiving and dispatch dock slots (carriers book by a practice link), a yard view of the warehouse’s own trucks, and monthly bills to each customer’s cut-off day — storage per pallet-day at per-item rates, handling per pallet in and out, topped up to a minimum monthly charge. A person approves the bill and it becomes a draft client invoice line (SAC 996729) with GST, never sent. Storage stops on dispatch.',
+    stages: ['Notice', 'Book a dock slot', 'Receive', 'Put away', 'Pick oldest first', 'Dispatch', 'Approve the monthly bill'],
     route: 'network',
     click: ['Warehouse for customers'],
     academyTrack: 'analytics-planning',

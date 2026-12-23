@@ -38,6 +38,14 @@ test('warehouse for customers: receive, put away, bill, and each customer sees o
   await expect(page.getByTestId('wms-slot').filter({ hasText: 'carrier link (practice)' }).first()).toContainText('receiving');
   await expect(view).toContainText('Practice carrier link');
   await expect(view).toContainText('/dock.html#t=');
+  // billing: the monthly bill to the cut-off day, per-item rates and a minimum, approved into a draft invoice
+  await expect(view).toContainText('Stock and monthly bills');
+  await expect(view).toContainText('Minimum monthly charge top-up');
+  await expect(view).toContainText('Storage RICE-25KG');
+  const lumen = page.getByTestId('wms-customer').filter({ hasText: 'Lumen Home (practice)' });
+  await lumen.getByRole('button', { name: 'Approve monthly bill and draft client invoice' }).click();
+  await expect(lumen.getByTestId('wms-invoice-draft')).toContainText('SAC 996729', { timeout: 30_000 });
+  await expect(lumen.getByTestId('wms-invoice-draft')).toContainText('never sent');
   // a customer's own view
   await view.getByRole('button', { name: 'Kiran Foods (practice)', exact: true }).click();
   const cv = page.getByTestId('wms-customer-view');
