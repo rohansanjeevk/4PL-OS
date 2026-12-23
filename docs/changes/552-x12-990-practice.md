@@ -1,0 +1,1 @@
+Added a sandbox X12 990 practice response reader. Its limited synthetic profile matches an open simulated tender by load reference and carrier and returns a candidate for human review; it never records a tender response or books a load. Unknown terms and ambiguous matches are refused.
