@@ -16,6 +16,7 @@ export const NEW_TERMS: Term[] = [
   { term: 'CN code', plain: 'The EU’s eight-digit customs code for goods. Its first six digits are the HS code.' },
   { term: 'Connector', aka: ['connectors'], plain: 'A link that reads orders or items from another system, such as a client’s ERP, through a field mapping, with the same checks as a spreadsheet import.' },
   { term: 'Customs tariff', aka: ['tariff'], plain: 'The government’s list of duty rates, one for each customs code. It changes with each budget, so every schedule keeps its date.' },
+  { term: 'Shadow mode', plain: 'A way to try an agent safely: it records what it would have done, shows nobody, and is compared with what a person then decided.' },
   { term: 'Data residency', plain: 'A rule that a client’s data must stay in one country. Here it means switching AI off for that client, because Claude runs outside India.' },
   { term: 'Data source', aka: ['data sources', 'feed', 'feeds'], plain: 'One place your data comes from, such as a weekly spreadsheet, a carrier’s emails or a link to another system. The OS keeps what you confirmed about it and what each delivery brought.' },
   { term: 'eFTI', aka: ['electronic freight transport information'], plain: 'The EU’s rules for showing freight papers to authorities as data, on certified platforms, for road, rail, barge and air. Authorities must accept it from 9 July 2027.' },
