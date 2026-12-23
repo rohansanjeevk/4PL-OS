@@ -108,6 +108,9 @@ ok('a critical one is never left to a chase', callFor({ ...overdue, severity: 'c
 const all = [...qx, rx];
 const calls = leadCalls([...all, { ...rx, id: 'closed', state: 'resolved' }], new Map([['quiet', quiet], ['real', real]]), ctx());
 ok('one call for each open exception, none for a closed one', calls.size === all.length);
+ok('one shipment gets one chase', [...calls.values()].filter((v) => v.action.kind === 'chase').length === 1);
+const withGate = leadCalls(qx, new Map([['quiet', quiet]]), gate(-1));
+ok('nobody is chased while a step on record is still to be added', withGate.get(overdue.id)!.verdict === 'false alarm' && [...withGate.values()].every((v) => v.action.kind !== 'chase'));
 ok('what needs judgement comes first', judgementFirst(all, calls)[0].id === rx.id);
 ok('the same input gives the same answer', JSON.stringify([...calls]) === JSON.stringify([...leadCalls(all, new Map([['quiet', quiet], ['real', real]]), ctx())]));
 done();

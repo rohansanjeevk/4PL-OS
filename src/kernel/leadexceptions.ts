@@ -24,7 +24,7 @@ import type { PlaceNews } from './worldnews';
 import { foldShipment } from './projector';
 import { active } from './config';
 import { excId, RULES } from './rules';
-import type { Verdict } from './leadqueue';
+import { judgementFirst, type Verdict } from './leadqueue';
 import { LOC, MILESTONE_LABEL, PARTY } from './ref';
 
 const H = 3600_000;
@@ -210,10 +210,10 @@ export function callFor(x: ExceptionState, s: ShipmentState, c: LeadContext): Le
   const recorded = recordedSteps(s, c);
   for (const { fact, ...r } of recorded)
     if (clears(x, s, r, 'ACT', c.now))
-      return { ...base, verdict: 'false alarm', action: { kind: 'record-step', step: r }, title: `Record ${step(r.code).toLowerCase()} at ${place(r.locationId)}`, reason: `The step is on record elsewhere. With it added, the rule that raised this no longer applies.${r.code === FINAL ? ' The time the site released the truck is used as the delivery time.' : ''}`, cause: 'The carrier did not send a step that did happen.', facts: [fact, ...stands.facts] };
+      return { ...base, verdict: 'false alarm', action: { kind: 'record-step', step: r }, title: `False alarm: “${step(r.code).toLowerCase()}” at ${place(r.locationId)} is on record`, reason: `The step is on record elsewhere. With it added, the rule that raised this no longer applies.${r.code === FINAL ? ' The time the site released the truck is used as the delivery time.' : ''}`, cause: 'The carrier did not send a step that did happen.', facts: [fact, ...stands.facts] };
   const gate = atGate(s, c.gates.get(s.id), c.now);
   if (x.rule === 'SILENT_LEG' && gate?.leg.seq === x.legSeq)
-    return { ...base, verdict: 'false alarm', action: { kind: 'resolve', reason: 'NO_ACTION_NEEDED' }, title: 'Close it: the truck has arrived', reason: 'The truck is at the site gate, so it is not missing on the road.', cause: 'The carrier did not report the arrival.', facts: [{ source: 'dock gate', text: `The truck is on the gate record at ${place(gate.leg.to)} at ${when(gate.at, gate.leg.to)}` }, ...stands.facts] };
+    return { ...base, verdict: 'false alarm', action: { kind: 'resolve', reason: 'NO_ACTION_NEEDED' }, title: 'False alarm: the truck has arrived', reason: 'The truck is at the site gate, so it is not missing on the road.', cause: 'The carrier did not report the arrival.', facts: [{ source: 'dock gate', text: `The truck is on the gate record at ${place(gate.leg.to)} at ${when(gate.at, gate.leg.to)}` }, ...stands.facts] };
 
   // 2. a time that a message or document already states
   const staged = stagedSteps(s, c.staging, c.now);
@@ -234,7 +234,7 @@ export function callFor(x: ExceptionState, s: ShipmentState, c: LeadContext): Le
   if (CHASED.has(x.rule) && (silent || x.rule === 'POD_MISSING') && x.severity !== 'critical' && !gate) {
     const chase = chaseCandidates([s], c.now, new Set())[0];
     const known = chase && c.chases.get(chase.id);
-    if (chase && !known) return { ...base, verdict: 'routine', action: { kind: 'chase', chase }, title: `Ask ${PARTY[chase.partyId].name} for ${chase.kind === 'pod' ? 'the proof of delivery' : 'the status'}`, reason: `${chase.why} Nothing on record says what happened, so the carrier is asked first.`, cause: null, facts };
+    if (chase && !known) return { ...base, verdict: 'routine', action: { kind: 'chase', chase }, title: `Ask ${PARTY[chase.partyId].name} for ${chase.kind === 'pod' ? 'the proof of delivery' : 'the status'}`, reason: `${chase.why} ${recorded.length || staged.length ? 'What is on record does not settle it' : 'Nothing on record says what happened'}, so the carrier is asked first.`, cause: null, facts };
     if (known) {
       const sentH = known.sent ? (c.now - known.sent.at) / H : null;
       const text = known.status === 'dismissed' ? 'A chase to the carrier was drafted and a person dismissed it' : sentH == null ? 'A chase to the carrier is drafted and not sent yet' : `The carrier was asked ${hrs(sentH)} ago and nothing new has come in`;
@@ -279,12 +279,26 @@ const DECIDE: Record<string, string> = {
   RADAR: 'Act now, or watch until the carrier revises its estimate.',
 };
 
-/** One call for each open exception. A shipment not on hand is skipped rather than guessed at. */
+/** One call for each open exception. A shipment not on hand is skipped rather than guessed at. One shipment gets one
+ *  chase, on its worst exception, and none while a step already on record is still to be added: that may settle the rest. */
 export function leadCalls(exceptions: readonly ExceptionState[], ships: ReadonlyMap<string, ShipmentState>, c: LeadContext): Map<string, LeadCall> {
   const out = new Map<string, LeadCall>();
+  const adding = new Map<string, LeadCall>();
   for (const x of exceptions) {
     const s = ships.get(x.shipmentId);
-    if (s && (x.state === 'open' || x.state === 'acknowledged')) out.set(x.id, callFor(x, s, c));
+    if (!s || (x.state !== 'open' && x.state !== 'acknowledged')) continue;
+    const call = callFor(x, s, c);
+    out.set(x.id, call);
+    if (call.action.kind === 'record-step' || call.action.kind === 'post-intake') adding.set(s.id, call);
+  }
+  const asked = new Set<string>();
+  const wait = (call: LeadCall, title: string, reason: string) => out.set(call.exceptionId, { ...call, verdict: 'waiting', action: { kind: 'wait' }, title, reason });
+  for (const x of judgementFirst(exceptions.filter((v) => out.get(v.id)?.action.kind === 'chase'), out)) {
+    const call = out.get(x.id)!;
+    const first = adding.get(x.shipmentId);
+    if (first) wait(call, 'Waiting for a step to be added', `${first.title}. That comes first, on this shipment’s other exception.`);
+    else if (asked.has(x.shipmentId)) wait(call, 'Asked once for this shipment', 'The same message to the carrier is proposed on this shipment’s other exception.');
+    else asked.add(x.shipmentId);
   }
   return out;
 }
