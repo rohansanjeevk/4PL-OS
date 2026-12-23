@@ -76,6 +76,16 @@ ok('a weight written 1,200 kg reads as 1200 kg, and an unknown unit is refused w
 const weightPack = guessProspect({ invoices: [signHead], rates: [['Carrier', 'Origin', 'Destination', 'Rate'], ['Road Co', 'Pune', 'Chakan', '20000']], shipments: [['Reference', 'Carrier', 'Weight'], ['LR-W1', 'Road Co', '850 kilograms']] }, true);
 ok('a shipment export weight written with its unit reads too', weightPack.legs[0]?.weightKg === 850 && !weightPack.errors.shipments.length, JSON.stringify(weightPack.errors));
 
+// ---- a credit written with a trailing Cr, as accounting exports write it (#1341, simulated) ----
+const crRead = readProspectInvoices(
+  [signHead,
+    ['C1', 'Road Co', '01-09-2026', 'LR-C1', 'Pune', 'Chakan', 'Freight', '12,000 Dr', 'INR'],
+    ['C2', 'Road Co', '02-09-2026', 'LR-C1', 'Pune', 'Chakan', 'Credit note', '12,000 Cr', 'INR'],
+    ['C3', 'Road Co', '02-09-2026', 'LR-C2', 'Pune', 'Chakan', 'Freight', '12,000 approx', 'INR']],
+  guessMapping(signHead, PROSPECT_FIELDS.invoices.fields),
+);
+ok('an amount written 12,000 Cr reads as -12000 and 12,000 Dr as 12000, other trailing text refused', crRead.items[0]?.amount === 12000 && crRead.items[1]?.amount === -12000 && crRead.errors.some((e) => e.row === 4 && /amount/.test(e.msg)), JSON.stringify(crRead));
+
 // ---- each check on a small pack ----
 const D = 86_400_000;
 const t0 = Date.UTC(2026, 8, 1);
