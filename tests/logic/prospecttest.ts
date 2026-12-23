@@ -55,6 +55,15 @@ const signRates = readProspectRates(
 );
 ok('a dollar rate with no currency column reads as dollars', signRates.items[0]?.rate === 1700 && signRates.items[0]?.ccy === 'USD', JSON.stringify(signRates));
 
+// ---- a whole amount written with a trailing /-, as Indian invoices write it (#1323, simulated) ----
+const slashRead = readProspectInvoices(
+  [signHead,
+    ['E1', 'Road Co', '01-09-2026', 'LR-E1', 'Pune', 'Chakan', 'Freight', 'Rs. 12,000/-', ''],
+    ['E2', 'Road Co', '02-09-2026', 'LR-E1', 'Pune', 'Chakan', 'Credit note', '(12,000/-)', '']],
+  guessMapping(signHead, PROSPECT_FIELDS.invoices.fields),
+);
+ok('an amount written Rs. 12,000/- reads as 12000 rupees, and its credit in parentheses as -12000', !slashRead.errors.length && slashRead.items[0]?.amount === 12000 && slashRead.items[0]?.ccy === 'INR' && slashRead.items[1]?.amount === -12000, JSON.stringify(slashRead));
+
 // ---- each check on a small pack ----
 const D = 86_400_000;
 const t0 = Date.UTC(2026, 8, 1);
