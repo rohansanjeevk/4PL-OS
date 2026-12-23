@@ -81,7 +81,7 @@ export function AgentDesk() {
     });
   const title = allStopped ? 'Every agent is stopped' : waiting.length ? `${waiting.length} ${waiting.length === 1 ? 'proposal waits' : 'proposals wait'} for you` : 'Nothing waits for you';
   return (
-    <div className="scroll-y h-full bg-bg" aria-label="Agents’ everyday work">
+    <div className="scroll-y relative h-full bg-bg" aria-label="Agents’ everyday work">
       <PageHead
         title={title}
         eyebrow="Agents"
