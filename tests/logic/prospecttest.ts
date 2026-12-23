@@ -203,7 +203,7 @@ const sp = sampleProspect(now);
 const spr = auditProspect(guessProspect(sp, true), now);
 const found = new Map<number, string[]>();
 for (const f of spr.findings) found.set(f.row, [...(found.get(f.row) ?? []), f.kind]);
-for (const q of spr.queries) found.set(q.row, [...(found.get(q.row) ?? []), q.kind]);
+for (const q of spr.queries) if (q.row != null) found.set(q.row, [...(found.get(q.row) ?? []), q.kind]);
 const want = sp.planted.filter((p) => p.kind !== 'within_tolerance');
 const miss = want.filter((p) => !found.has(p.row));
 ok('the sample pack: every planted problem is found', !miss.length, miss.map((p) => `${p.kind} row ${p.row}`).join(', '));

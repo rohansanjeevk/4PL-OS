@@ -467,7 +467,8 @@ export interface Query {
   invoice: string;
   date: number;
   ref: string;
-  row: number;
+  /** Source invoice row, when the matching shipment line can be found. */
+  row?: number;
   ccy: Ccy;
   amount: number;
   amountInr: number;
@@ -851,7 +852,8 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
     for (const h of inv.holds) {
       const ref = h.split(':')[0];
       if (!allExported.has(refKey(ref))) continue;
-      queries.push({ id: `${inv.id}:hold:${hash(h)}`, kind: 'hold', carrier: g.carrier.trim(), invoice: g.number, date: inv.date, ref, row: g.lines[0].row, ccy: inv.ccy, amount: 0, amountInr: 0, why: holdText(h) });
+      const row = g.lines.find(l => refKey(l.ref) === refKey(ref))?.row;
+      queries.push({ id: `${inv.id}:hold:${hash(h)}`, kind: 'hold', carrier: g.carrier.trim(), invoice: g.number, date: inv.date, ref, row, ccy: inv.ccy, amount: 0, amountInr: 0, why: holdText(h) });
     }
   }
 
