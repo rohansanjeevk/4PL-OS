@@ -42,7 +42,7 @@ export const PROSPECT_FIELDS: Record<ProspectFile, { label: string; help: string
       { key: 'mode', label: 'Mode', aliases: ['mode', 'transport mode'], hint: 'ocean, air or road; taken from the rate card or the equipment when left out' },
       { key: 'equipment', label: 'Equipment', aliases: ['equipment', 'container type', 'equipment type', 'vehicle', 'truck', 'truck type', 'vehicle type'], hint: '20GP, 40HC or a truck type' },
       { key: 'qty', label: 'Quantity', aliases: ['quantity', 'qty', 'containers', 'no of containers', 'units', 'trucks', 'pallet days'], hint: 'containers, trucks or pallet-days the line charges for; 1 when left out' },
-      { key: 'weight', label: 'Weight kg', aliases: ['weight kg', 'weight', 'chargeable weight', 'gross weight', 'kg', 'chargeable weight kg'], hint: 'needed for charges by the kg' },
+      { key: 'weight', label: 'Weight kg', aliases: ['weight kg', 'weight', 'chargeable weight', 'gross weight', 'kg', 'chargeable weight kg', 'weight mt', 'weight in mt', 'weight tonne', 'weight tonnes', 'weight in tonnes', 'mt', 'tonnes'], hint: 'needed for charges by the kg; a weight in metric tonnes is read as kg' },
       { key: 'unitRate', label: 'Unit rate', aliases: ['unit rate', 'rate', 'unit price', 'rate per unit', 'price'], hint: 'checked against the quantity and the amount' },
       { key: 'total', label: 'Invoice total', aliases: ['invoice total', 'invoice amount', 'total', 'grand total', 'invoice value', 'total amount'], hint: 'checked against the sum of the invoice’s lines' },
       { key: 'serviceDate', label: 'Service date', aliases: ['service date', 'shipment date', 'pickup date', 'departure', 'sailing date', 'dispatch date', 'lr date'], hint: 'the date the rate applies to; the invoice date when left out' },
@@ -78,7 +78,7 @@ export const PROSPECT_FIELDS: Record<ProspectFile, { label: string; help: string
       { key: 'mode', label: 'Mode', aliases: ['mode', 'transport mode'] },
       { key: 'equipment', label: 'Equipment', aliases: ['equipment', 'container type', 'truck type', 'vehicle'] },
       { key: 'count', label: 'Containers or trucks', aliases: ['containers', 'trucks', 'count', 'units', 'quantity', 'qty'] },
-      { key: 'weight', label: 'Weight kg', aliases: ['weight kg', 'weight', 'chargeable weight', 'gross weight', 'kg'] },
+      { key: 'weight', label: 'Weight kg', aliases: ['weight kg', 'weight', 'chargeable weight', 'gross weight', 'kg', 'weight mt', 'weight in mt', 'weight tonne', 'weight tonnes', 'weight in tonnes', 'mt', 'tonnes'] },
       { key: 'pickup', label: 'Picked up or sailed', aliases: ['pickup', 'picked up', 'departed', 'departure', 'sailed', 'loaded', 'dispatched'] },
       { key: 'discharged', label: 'Discharged or arrived', aliases: ['discharged', 'discharge', 'arrived', 'arrival', 'arrived port'] },
       { key: 'gateOut', label: 'Gate out', aliases: ['gate out', 'out gate', 'collected', 'released', 'release'] },
@@ -212,8 +212,15 @@ function badSeparators(raw: string) {
 }
 const prospectNum = (raw: string) => badSeparators(raw) ? NaN : sheetNum(raw);
 // A currency code at either end of an amount ("USD 1,700") is read by resolveCcy; strip it for the number.
-// A weight often carries its unit ("1,200 kg"); strip it for the number, and refuse any other unit.
-const weightNum = (raw: string) => prospectNum(raw.replace(/\s*(?:kg|kgs|kilograms?)\.?$/i, ''));
+// A weight often carries its unit ("1,200 kg", "10 MT"); PTL files also put the unit in the
+// heading ("Weight (MT)") over plain numbers. Metric tonnes read as kg; any other unit is refused.
+const weightNum = (raw: string, header = '') => {
+  const t = raw.trim();
+  const tonnes = /\s*(?:mt|metric tonnes?|tonnes?|tons?)\.?$/i;
+  if (tonnes.test(t)) return prospectNum(t.replace(tonnes, '')) * 1000;
+  const v = prospectNum(t.replace(/\s*(?:kg|kgs|kilograms?)\.?$/i, ''));
+  return /\bmt\b|tonnes?/i.test(header) && !/(?:kg|kgs|kilograms?)\.?$/i.test(t) ? v * 1000 : v;
+};
 // An accounting export marks a credit with a trailing Cr and a debit with Dr ("12,000 Cr" is -12000).
 const amountNum = (raw: string) => {
   const t = raw.trim();
@@ -303,7 +310,7 @@ export function readProspectInvoices(rows: string[][], m: SheetMapping): Prospec
     for (const k of ['invoice', 'carrier', 'origin', 'destination', 'charge'] as const) if (!g(k)) err.push(`no ${PROSPECT_FIELDS.invoices.fields.find((f) => f.key === k)!.label.toLowerCase()}`);
     const opt = (k: string) => {
       if (!g(k)) return undefined;
-      const v = k === 'unitRate' || k === 'total' ? amountNum(g(k)) : k === 'weight' ? weightNum(g(k)) : prospectNum(g(k));
+      const v = k === 'unitRate' || k === 'total' ? amountNum(g(k)) : k === 'weight' ? weightNum(g(k), m.weight) : prospectNum(g(k));
       if (!Number.isFinite(v)) err.push(numberIssue(g(k), `${k === 'qty' ? 'quantity' : k === 'unitRate' ? 'unit rate' : k === 'total' ? 'invoice total' : 'weight'} "${g(k)}" is not a number`));
       return v;
     };
@@ -411,7 +418,7 @@ export function readProspectShipments(rows: string[][], m: SheetMapping): Prospe
     };
     const n = (k: string) => {
       if (!g(k)) return undefined;
-      const v = k === 'weight' ? weightNum(g(k)) : prospectNum(g(k));
+      const v = k === 'weight' ? weightNum(g(k), m.weight) : prospectNum(g(k));
       if (!(v >= 0)) err.push(numberIssue(g(k), `"${g(k)}" is not a number`));
       return v;
     };
