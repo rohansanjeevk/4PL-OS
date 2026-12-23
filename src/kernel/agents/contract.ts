@@ -17,6 +17,7 @@ import type { FamilyId } from '../eventfamily';
 import type { StagingItem } from '../intake';
 import type { Incident } from '../radar';
 import type { AgentId } from '../ops';
+import type { Fault } from '../checker';
 import { evtId, hash } from '../ids';
 import type { Rehearsal, Trial } from './rehearse';
 
@@ -142,6 +143,8 @@ export interface Doer {
 /** The actor of whatever a duty does alone. The gate refuses it anywhere else. */
 export const deskActor = (duty: DutyId) => `desk:${duty}`;
 export const isDesk = (actor: unknown): actor is string => typeof actor === 'string' && actor.startsWith('desk:');
+/** Who the Checker's own events are written by (#1189). */
+export const CHECKER_ACTOR = 'desk:checker';
 /** The id of the nth event a proposal writes: the same from every runner, so work done twice is recorded once. */
 export const effectId = (p: Pick<Proposal, 'id'>, n: number | string = 0) => evtId('agent', p.id, 'effect', n);
 
@@ -194,6 +197,8 @@ export type AgentWorkEvent =
   | { type: 'AGENT_DONE'; proposalId: string; duty: DutyId; action: string; alone: boolean; moneyInr: number | null; effects: string[]; limits: AgentLimits; limitsSetBy?: string; limitsSetAt?: number }
   /** shadow mode: what people did about targets the agent had judged */
   | { type: 'AGENT_COMPARED'; duty: DutyId; items: ({ proposalId: string } & Comparison)[] }
+  /** the Checker's faults in waiting proposals (#1189): by rule, as the kernel works them out, or by Claude, which can only add */
+  | { type: 'AGENT_CHECKED'; duty: DutyId; by: Fault['by']; items: { proposalId: string; faults: Fault[] }[]; ai?: { calls: number; chars: number } }
   | { type: 'AGENT_OUTCOME'; duty: DutyId; items: ({ proposalId: string } & Outcome)[] }
   /** admin only, see roles.ts */
   | { type: 'AGENT_MODE_SET'; duty: DutyId; mode: AgentMode }
@@ -204,6 +209,7 @@ export type AgentWorkEvent =
 
 /** Security-pack family of each AgentWorkEvent (#487). */
 export const AGENT_WORK_EVENT_FAMILY: Record<AgentWorkEvent['type'], FamilyId> = {
+  AGENT_CHECKED: 'automation',
   AGENT_PROPOSED: 'automation',
   AGENT_DECIDED: 'automation',
   AGENT_DONE: 'automation',

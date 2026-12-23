@@ -25,6 +25,26 @@ A kind of action earns acting alone by the ops room's own rule (`autonomy.ts`): 
 
 The limits count a rolling 24 hours: how many actions, the most for one, and the most together. At zero actions nothing is done alone, not even what costs nothing.
 
+## The Checker
+
+A second reading of every proposal before anything is done (`src/kernel/checker.ts`, #1189). It reads the log itself, never another agent's judgement, and takes nothing in a proposal's evidence as true. It looks for seven things: the right shipment, facts still current, money that adds up, contract terms, capacity left, no client told, and a record behind each step.
+
+- **It can only make things stricter.** It returns faults. A fault sends the proposal to a person with the reason; no result approves anything, lifts a limit or replaces another check. A person may still approve.
+- **Its rules always run**, on every write, in all three places that act without a person: the agents' gate, carrier bookings (`proposalWaits` for the desk, `autopilotWaits` for the autopilot, the one gate of #1209) and the ops room's moves (`decisionEvents`). What was recorded before is never trusted.
+- **Claude may add a fault** before something goes ahead alone, or when a person asks. It is not shown the first agent's reason. A fault it cannot quote from the facts counts, without its words. When it fails, answers badly or says all is well, the rules' result stands.
+- **It has no mode and no limit**, as it does nothing by itself. Stopping it stops everything from going alone.
+- Findings are recorded as `AGENT_CHECKED`, once per set of faults. Shadow proposals are not checked, as they wait for nobody.
+
+**How good it is** (simulated, rules only, 23 December 2026):
+
+| | Caught | Range (95%) |
+|---|---|---|
+| New kinds of fault: 18 kinds written after the rules were settled | 347 of 633, 55% | 51% to 59% |
+| The same, by kind: caught more often than not | 10 of 18 | 34% to 75% |
+| False alarms on untouched proposals | 0 of 1,256 | 0% to 0.3% |
+
+An earlier round of 21 kinds was caught 73% of the time (615 of 840). The rules then learned four of those, so the table is the later, fairer round. The practice world has only simulated work, so a real workspace will give more false alarms than none. It still misses: a wrong tax rate, two waiting invoices for one freight, a chase about a finished leg, a promise to pay in a message, a greeting to another carrier, a proof of delivery nobody holds, an invoice dated too early, detention within what the card allows, and a made-up reason. `tests/logic/checkerheldouttest.ts` measures it; when you teach it one of those, move that kind to `checkerplants.ts` and write a new one.
+
 ## Two runtimes, one agent
 
 The judgement is the same code in both. Only the runner differs, and no agent may contain code that works in one version only.
@@ -53,6 +73,7 @@ Both write the same events with ids worked out from the content, so work done tw
 | `src/kernel/agents/registry.ts` | Every duty: its actions, the event types each may write, and what it may not do. Also the work that existed before (ops room, bookings, outreach, first look, news, trip re-planning), unchanged |
 | `src/kernel/agents/book.ts` | The record, projected from the log, and what each action has earned |
 | `src/kernel/agents/gate.ts` | Running, deciding, and the check on every write |
+| `src/kernel/checker.ts` | The Checker's rules, and what Claude is asked. `checkertrial.ts` and `checkerplants.ts` measure it on planted faults |
 | `tests/logic/agentgatetest.ts` | Proof that nobody gets past the gate, and a small duty to copy |
 
 ## Add a duty

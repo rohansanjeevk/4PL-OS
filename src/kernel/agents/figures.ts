@@ -100,3 +100,14 @@ export function existingStatus(id: ExistingId, x: { events: KernelEvent[]; plans
       return { how: 'Advises; a person reviews the news', waiting: 0, aloneToday: 0 };
   }
 }
+
+/** The Checker with people (#1189), metrics.ts `checkerOverruled`: proposals waiting with a fault, and of those it had flagged
+ *  before a person decided, how many the person approved as proposed. */
+export function checkerRecord(b: AgentBook): { waiting: number; decided: Share } {
+  const mine = [...b.proposals.values()].filter((p) => p.checked && p.checked.rules.length + p.checked.ai.length > 0);
+  const decided = mine.filter((p) => p.decided);
+  return { waiting: mine.filter((p) => p.status === 'waiting').length, decided: { k: decided.filter((p) => p.decided!.decision === 'approved').length, n: decided.length } };
+}
+/** How the Checker's rules did on kinds of fault written after they were settled, on simulated workspaces they had not seen.
+ *  tests/logic/checkerheldouttest.ts measures it and fails when this no longer holds. `kinds`: caught more often than not. */
+export const HELD_OUT = { caught: { k: 347, n: 633 }, kinds: { k: 10, n: 18 }, falseAlarms: { k: 0, n: 1256 }, measured: Date.UTC(2026, 11, 23) };
