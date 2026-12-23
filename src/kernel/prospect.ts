@@ -172,7 +172,21 @@ export function modeOf(raw: string): Mode | undefined {
   return undefined;
 }
 const yes = (raw: string) => /^(y|yes|true|1|rcm)$/i.test(raw.trim());
-const dateOf = (raw: string) => (raw.trim() ? sheetDate(raw) : undefined);
+// Do not let the general intake parser silently accept a valid prefix followed by unrelated text.
+const dateOf = (raw: string) => {
+  const s = raw.trim();
+  const numeric = /^\d+(?:\.\d+)?$/;
+  const iso = /^\d{4}-\d{2}-\d{2}(?:[ T](?:\d{1,2}:\d{2}|\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:[zZ]|[+-]\d{2}:?\d{2})))?$/;
+  const parts = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (parts) {
+    const [year, month, day] = parts.slice(1).map(Number);
+    const check = new Date(Date.UTC(year, month - 1, day));
+    if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return undefined;
+  }
+  const dayFirst = /^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}(?:[ T,]+\d{1,2}[:.]\d{2})?$/;
+  const monthName = /^\d{1,2}[ \-/][A-Za-z]{3,}\.?[ \-/,]+(?:\d{2}|\d{4})(?:[ T,]+\d{1,2}[:.]\d{2})?$/;
+  return s && (numeric.test(s) || iso.test(s) || dayFirst.test(s) || monthName.test(s)) ? sheetDate(s) : undefined;
+};
 
 /** Container and truck types in one spelling, so 40' HC on a rate card and 40HC on an invoice are the same box. */
 export function normEquipment(raw?: string): string {
