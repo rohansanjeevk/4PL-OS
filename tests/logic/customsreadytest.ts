@@ -45,10 +45,12 @@ ok('settling the difference leaves it ready, with the certificate still offered'
 
 // ---- nothing attached, and nothing invented ----
 const bare = run(s, []);
-ok('no papers: bill, invoice and packing list, each with an official source for India', bare.gaps.map((g) => g.id).join() === 'missing:BL,missing:INVOICE,missing:PACKING_LIST' && bare.gaps.every((g) => g.basis.kind === 'official'));
-ok('the carrier is asked for the bill and the supplier for the rest', bare.drafts.length === 2 && bare.drafts[0].holder.role === 'carrier' && bare.drafts[1].holder.role === 'supplier');
-ok('an unnamed supplier stays unnamed', bare.drafts[1].holder.name === null && bare.drafts[1].body.startsWith('Hello,'));
-ok('without an HS code the certificate is said to be unjudged, not missing', !gap(bare, 'missing:COO') && bare.unchecked.some((x) => x.includes('HS code')));
+ok('no papers: one line naming all three, with an official source for India, and one message', bare.gaps.map((g) => g.id).join() === 'none' && bare.gaps[0].basis.kind === 'official' && bare.drafts.length === 1 && /invoice, packing list and bill of lading/.test(bare.drafts[0].body));
+ok('an unnamed supplier stays unnamed', bare.drafts[0].holder.name === null && bare.drafts[0].body.startsWith('Hello,'));
+const listOnly = run(s, [papers[2]]);
+ok('with one paper here, the others are named one by one', gap(listOnly, 'missing:BL')?.basis.kind === 'official' && gap(listOnly, 'missing:INVOICE')?.basis.kind === 'official' && !gap(listOnly, 'missing:PACKING'));
+ok('the carrier is asked for the bill and the supplier for the rest', listOnly.drafts.length === 2 && ['carrier', 'supplier'].every((x) => listOnly.drafts.some((d) => d.holder.role === x)));
+ok('without an HS code the certificate is said to be unjudged, not missing', !gap(listOnly, 'missing:COO') && listOnly.unchecked.some((x) => x.includes('HS code')));
 const doc = (id: string, kind: Doc['kind'], text: string): Doc => ({ id, name: id, sha256: id, ...readDocByRules(text, kind), kind });
 const combined = run(s, [papers[0], doc('inv', 'INVOICE', `COMMERCIAL INVOICE\nShipper: Practice Supplier FZE\nConsignee: Kestrel Home Appliances\nInvoice no: CI-1\nCountry of origin: China\nHS code: 841810\nTotal invoice value: USD 100.00\nNo. of packages: ${s.plan.pieces}\nGross weight: ${s.plan.weightKg} kg`)]);
 ok('an invoice that states packages and weight may be a combined packing list: said, not flagged', !gap(combined, 'missing:PACKING') && combined.unchecked.some((x) => x.includes('combined')));
@@ -78,9 +80,12 @@ ok('no terms, no cost', run(s, papers, { boxes: [] }).late === null);
 // ---- which shipments ----
 ok('an import that has arrived is left to the exception rules', customsReadiness({ ships: [project(practiceShip({ learner: 'u1', lessonId: 'x', attempt: 1, now: NOW }, { profile: 'IMP_OCEAN_AE', clientId: 'KES', anchor: { leg: 0, code: 'ARRIVED', at: NOW - D }, doneUpTo: NOW }).events, NOW).values().next().value!], docs: new Map(), decisions: new Map(), now: NOW, live: false }).length === 0);
 ok('a shipment that stays in one country is not an import', importLeg({ ...s, plan: { ...s.plan, destination: 'DXB' }, legs: s.legs.map((l) => ({ ...l, to: 'DXB' })) }) === undefined);
-const us = run(make('EXP_AIR_US', 'AUR', 3, 1), []);
+const onlyList = [doc('pl-only', 'PACKING_LIST', 'PACKING LIST')];
+const usShip = make('EXP_AIR_US', 'AUR', 3, 1);
+const usLeg = importLeg(usShip)!;
+const us = run(usShip, onlyList, { now: usLeg.milestones.find((m) => m.code === 'ARRIVED')!.plannedAt - 2 * H });
 ok('into the US: the invoice from the regulation, the air waybill as practice; our client holds the invoice', us.gaps.find((g) => g.id === 'missing:INVOICE')!.basis.kind === 'official' && us.gaps.find((g) => g.id === 'missing:AWB')!.basis.kind === 'practice' && us.drafts.some((d) => d.holder.client));
-ok('into the EU nothing is said to be law', run(make('EXP_OCEAN_EU', 'KES', 3, 1), []).gaps.every((g) => g.basis.kind === 'practice'));
+ok('into the EU nothing is said to be law', run(make('EXP_OCEAN_EU', 'KES', 3, 1), onlyList).gaps.every((g) => g.basis.kind === 'practice'));
 
 // ---- a bill somebody still holds ----
 const bill = { id: 'bl-x', forShipment: s.id, form: 'paper', toOrder: true, fields: [{ key: 'number', label: '', dcsa: '', value: 'MB1', source: 'Booking' }], holder: 'Practice Bank', simulated: true };

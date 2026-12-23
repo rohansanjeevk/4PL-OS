@@ -94,3 +94,41 @@ export async function sampleRateCards(page: Page) {
   if (!(await cards.isVisible())) await btn.click({ timeout: 5_000 }).catch(() => {}); // the seed may land first
   await expect(cards).toBeVisible({ timeout: 30_000 });
 }
+
+/**
+ * A shipment on its way with no papers, by its reference: one of the demo's, `from` a given origin if named, with the
+ * papers the simulator gave it taken out of this browser's store. A test that attaches its own papers starts from this,
+ * so it never depends on which papers a random demo shipment happened to get (#1228).
+ */
+export async function paperless(page: Page, from?: string): Promise<string> {
+  let ref = '';
+  await expect(async () => {
+    ref = await page.evaluate((origin) => {
+      type Ev = { type: string; shipmentId: string; classifier?: string; code?: string; plan?: { ref: string; origin: string; sim?: unknown } };
+      type Stored = { event?: Ev; events?: Ev[] };
+      const KEY = 'fourpl-os-local-v1';
+      const store = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, Stored>;
+      const all = Object.values(store).flatMap((d) => (d.event ? [d.event] : (d.events ?? [])));
+      const acts = (id: string) => new Set(all.filter((e) => e.shipmentId === id && e.type === 'MILESTONE' && e.classifier === 'ACT').map((e) => e.code));
+      const moving = (id: string) => (acts(id).has('DEPARTED') || acts(id).has('PICKED_UP')) && !acts(id).has('ARRIVED') && !acts(id).has('DELIVERED');
+      const s = all.find((e) => e.type === 'SHIPMENT_CREATED' && (!origin || e.plan!.origin === origin) && moving(e.shipmentId));
+      if (!s) return '';
+      delete s.plan!.sim; // the simulator adds nothing more to it
+      const gone = (e: Ev) => e.type === 'DOC_ATTACHED' && e.shipmentId === s.shipmentId;
+      const kept = Object.entries(store).filter(([, d]) => !(d.event && gone(d.event))).map(([path, d]) => [path, d.events ? { ...d, events: d.events.filter((e) => !gone(e)) } : d]);
+      localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(kept)));
+      return s.plan!.ref;
+    }, from);
+    expect(ref).not.toBe('');
+    await page.reload();
+    await expect(page.locator('main')).toBeVisible();
+    // a write that was waiting when the page closed could have put them back
+    const back = await page.evaluate((r) => {
+      const evs = Object.values(JSON.parse(localStorage.getItem('fourpl-os-local-v1') ?? '{}') as Record<string, { event?: { type: string }; events?: { type: string }[] }>).flatMap((d) => (d.event ? [d.event] : (d.events ?? []))) as { type: string; shipmentId: string; plan?: { ref: string; sim?: unknown } }[];
+      const s = evs.find((e) => e.plan?.ref === r)!;
+      return !!s.plan!.sim || evs.some((e) => e.type === 'DOC_ATTACHED' && e.shipmentId === s.shipmentId);
+    }, ref);
+    expect(back).toBe(false);
+  }).toPass({ timeout: 60_000 });
+  return ref;
+}

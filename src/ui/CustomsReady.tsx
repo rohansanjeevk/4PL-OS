@@ -40,16 +40,17 @@ export function CustomsReady() {
   const proposed = useMemo(() => new Map(waitingFor(book, DUTY).map((p) => [String(p.params?.message), p.id])), [book]);
   const [open, setOpen] = useState<string | null | undefined>(undefined);
   const wait = rows.filter((r) => !r.ready);
+  const none = wait.filter((r) => r.gaps.some((g) => g.kind === 'none')).length;
   const shown = open === undefined ? rows[0]?.shipmentId : open;
   const notAsked = wait.filter((r) => r.gaps.some((g) => !g.optional && !askedFor(g.id, asked.get(r.shipmentId) ?? []))).length;
   return (
     <div className="scroll-y h-full text-body" data-testid="customs-ready">
-      <PageHead title={!rows.length ? 'No import is due' : wait.length ? `${n(wait.length, 'import')} not ready for customs` : 'Every import is ready for customs'} sub={`Due within ${READY_DAYS} days and not yet arrived.${k.canSimulate ? ' Practice data: shipments are simulated.' : ''}`} />
+      <PageHead title={!rows.length ? 'No import is due' : wait.length ? `${rows.length - wait.length} of ${n(rows.length, 'import')} ready for customs` : 'Every import is ready for customs'} sub={`Due within ${READY_DAYS} days and not yet arrived.${k.canSimulate ? ' Practice data: shipments are simulated.' : ''}`} />
       <DeskLine book={book} waiting={proposed.size} />
       {rows.length ? (
         <>
           <div className="stat-row border-b border-line bg-panel">
-            <Stat label="Not ready" value={String(wait.length)} sub="a paper is missing or differs" tone={wait.length ? 'amber' : undefined} />
+            <Stat label="To settle" value={String(wait.length)} sub={none ? `a paper is missing or differs; ${none} with none yet` : 'a paper is missing or differs'} tone={wait.length ? 'amber' : undefined} />
             <Stat label="Least time left" value={wait.length ? left(wait[0].daysLeft) : '—'} sub={wait.length ? wait[0].ref : 'nothing open'} tone={wait.length && wait[0].daysLeft < 2 ? 'red' : undefined} />
             <Stat label="Not asked for yet" value={String(notAsked)} sub="imports nobody has asked about" />
           </div>
@@ -161,7 +162,7 @@ function Row({ r, asked, proposed, open, toggle }: { r: ReadyRow; asked: AskedSt
           </span>
         </span>
         <span className={cx('tnum text-right font-medium', need.length > 0 && (r.daysLeft < 2 ? 'text-red' : r.daysLeft < 5 && 'text-amber'))}>
-          {left(r.daysLeft)}
+          {!need.length && r.daysLeft <= 0 ? 'Due now' : left(r.daysLeft)}
           {r.daysLeft > 0 && <span className="block text-small font-normal text-muted">left</span>}
         </span>
         <Chevron open={open} />

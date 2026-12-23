@@ -12,7 +12,7 @@ import { customsPapersCase } from '../../src/kernel/lessons/customsready';
 import { practiceShip } from '../../src/kernel/lessons/opscases';
 import { project } from '../../src/kernel/projector';
 import { sampleDutyTable } from '../../src/kernel/landed';
-import { projectDocs } from '../../src/kernel/docs';
+import { projectDocs, readDocByRules } from '../../src/kernel/docs';
 import { D, H } from '../../src/kernel/ids';
 
 const NOW = Date.UTC(2026, 11, 23, 6);
@@ -31,7 +31,11 @@ ok('the same facts give the same key an hour later', desk.propose(facts, NOW + H
 ok('it has no action that files, classifies, writes to the log or may be done alone', Object.values(DUTIES['customs.readiness'].actions).every((a) => !a.alone && !a.effects.length && a.contacts !== 'authority' && a.contacts !== 'client'));
 
 const bare = practiceShip({ learner: 'u1', lessonId: 'bare', attempt: 1, now: NOW }, { profile: 'IMP_OCEAN_AE', clientId: 'KES', anchor: { leg: 0, code: 'ARRIVED', at: NOW + 3 * D }, doneUpTo: NOW - 2 * H });
-const two = desk.propose(factsOf(bare.events), NOW, policy);
+const packing = { id: 'pl', name: 'Packing list', sha256: 'x', ...readDocByRules('PACKING LIST\nShipper: Practice Supplier FZE', 'PACKING_LIST'), kind: 'PACKING_LIST' };
+const two = desk.propose(factsOf([...bare.events, { ...by('DOC_ATTACHED', NOW - H, { doc: packing }), shipmentId: bare.id, aggregateId: bare.id } as KernelEvent]), NOW, policy);
+const all = desk.propose(factsOf(bare.events), NOW, policy)[0];
+const allP = toProposal('customs.readiness', all, true, 'sandbox');
+ok('one paper does not settle a request for all of them', desk.compare(allP, factsOf([...bare.events, { ...by('DOC_ATTACHED', NOW + H, { doc: packing }), shipmentId: bare.id, aggregateId: bare.id } as KernelEvent])) === null);
 ok('the supplier and the carrier are two items, so neither replaces the other', two.length === 2 && new Set(two.map((x) => x.target.id)).size === 2);
 const ours = practiceShip({ learner: 'u1', lessonId: 'ours', attempt: 1, now: NOW }, { profile: 'EXP_OCEAN_EU', clientId: 'KES', anchor: { leg: 1, code: 'ARRIVED', at: NOW + 3 * D }, doneUpTo: NOW - 2 * H });
 ok('papers our own client holds are handed to a person, contacting nobody', desk.propose(factsOf(ours.events), NOW, policy).some((x) => x.action === 'brief' && x.contacts === 'none'));
