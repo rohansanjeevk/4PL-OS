@@ -2,6 +2,156 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Connect your data: from one spreadsheet to your freight on the map (#1204)
+
+Intake has a first tab, "Connect your data". Drop a spreadsheet of shipments, orders or rates as it is: the OS finds the
+header under title rows, matches the columns, and asks only about what the file does not say (03/04, a weight with no
+unit, a rate with no currency, a town with several namesakes). Every row is shown before anything is saved; a refused
+row says why and can be put right there. Shipments could not be imported from a sheet before: now the clients, carriers
+and places they name are added with them, and they appear on the live map. The next file from the same source is
+recognised, adds nothing twice, and brings in new departure and arrival times. A wrong file can be taken back out while
+nobody has worked on its shipments. The tab also lists the connections to make for what a team uses, says which wait for
+the server (#1206), and shows what each feed switches on. Practice files for a 4PL and a shipper are in the sandbox.
+
+## Planning desk: decisions between the monthly planning meetings (#1187)
+
+A new member of the agents' team watches demand, supply and stock against the agreed plan between monthly meetings
+(Analytics → Planning desk). It prepares a decision only when a change has lasted two weeks, is outside the plan's own
+range, is larger than chance explains, and is worth acting on. Each decision says why, and prices four choices over the
+next 56 days as ranges: do nothing, change the plan, move stock, expedite. When waiting for the meeting is estimated to
+cost more, it comes early; otherwise it is prepared for the meeting, and its options can be added to the monthly cycle.
+
+It proposes only: it orders, moves and spends nothing. It starts in shadow mode, where its answers are not shown.
+An Academy lesson and a made-up example show an ordinary month beside a jump.
+
+## Control room for agents, and shadow mode (#1181, part two)
+
+Published artifact version: `1797993366-e0dd`. **Ops room → Everyday work** shows every agent's jobs in one place: what waits for a person, each job's mode and limits, what it did alone, how its choices turned out, and a stop button for one job, one agent or all of them. Every job starts in shadow mode: it records what it would have done, shows nobody, and is compared with what a person then decided. Agreement and outcomes come with their ranges; time saved is an estimate with its assumption. While the app is open, agents look every five minutes in one tab, and the screen says how long nothing ran before that. New Academy lesson: "Decide how far an agent may go".
+
+## Finance checks carrier invoices and follows disputes to the credit note (#1183)
+
+The ops room's Finance desk now has everyday work, under Audit → Finance desk. For each carrier invoice it proposes one
+next step: approve it when every line matches the contract and our own events, dispute the lines above the contract with
+the contract's own words, or ask the carrier about a line the record cannot prove. A carrier's reply is pasted in and read
+by rules; Finance then proposes to record the agreement, answer once, match the credit note or hand it to a person, and
+chases when nothing comes. Each dispute shows its stages up to the matched credit note.
+
+It starts in shadow and shows its answers only after a person has decided. Alone it can only approve an invoice that
+matches in full, inside the limit an admin sets and once its record has earned it; settling, disputing and every message
+to a carrier need a person. Nothing is sent from the OS. In the sandbox the carrier's replies are simulated.
+
+## The Intake desk: post what is sure, ask for what is missing (#1184)
+
+A new member of the ops room team works Intake → Inbox. For each message or document waiting it gives one answer, by
+rules, with its reason and the words it was read from:
+
+- **Ready to post** when every field is sure, its references belong to one shipment, its place and time fit the plan
+  and the steps already reported, and it comes from a carrier on that shipment.
+- **Needs a person** when anything is in doubt, with what it says beside what is on record.
+- **Ask the sender** when something needed is missing. A question to a carrier goes through Chase carriers (a new kind,
+  "Missing detail", which waits for a person); to a client or an unknown sender it is only text for a person to send.
+
+Text inside a message is never an instruction: it cannot change a mode, limit, approval or recipient, and a message that
+tries goes to a person. The desk starts in shadow mode on the agents' contract (#1181).
+
+Also: pasted email can be read by rules, with no Claude call; a document's fields keep the line they were read from in
+the inbox. New lesson (Control tower track), glossary term and practice messages, all marked as simulated.
+
+## The Tower lead looks at every exception (#1182)
+
+The ops room's Tower lead now does everyday work: it looks at each open exception and makes one proposal.
+
+- **False alarm, with proof.** A step recorded elsewhere (the dock gate, the customs broker's clearance) is added to the shipment's history and the
+  same rule is run again. Only if the rule no longer applies is it a false alarm. Clearing records the missing step, so the rule can raise the
+  exception again later if something does go wrong.
+- **A routine step.** A chase to the carrier when a status is stale (a draft; the outreach rules still decide when it goes, and one shipment gets
+  one), a time that already waits in Intake, or a link to an incident for the smaller ones.
+- **A person, with a brief.** The likely cause where the record shows one, the facts and where each was recorded, what was tried, and what to
+  decide. These lead the queue on Exceptions, with "Judgement first" to turn that off.
+
+It starts in shadow mode, like every agent: it says nothing until people have decided, and is then compared with them. It uses rules only, spends
+nothing and contacts nobody. A new Academy lesson, "Sort real problems from false alarms", has a practice case with one of each kind.
+
+## Practice X12 990 responses (#552)
+
+The sandbox X12 990 reader matches a synthetic acceptance or rejection to an open simulated tender by load reference and carrier, then returns a candidate for human review. It never records a tender response or books a load. Unknown terms and ambiguous matches are refused.
+
+## Agents: a common contract and a gate (#1181, part one)
+
+Every agent's everyday work now goes through one contract (`src/kernel/agents/`): what it may do, how it proposes, and what is recorded. Agents start in shadow with limits at zero, and only an admin changes that. The kernel works each proposal out again before it is written, so a model's reply, a made-up proposal or a person without the role cannot get past the limits. The ops room works as before; its six agents are the team, joined by the Intake desk, the Planning desk and the Checker. No new screen yet. `docs/AGENTS.md` says how to add an agent and how the Claude and standalone versions differ.
+
+## The Carrier desk proposes and books carriers, under limits (#1173)
+
+Orders → Carrier desk. For each planned load with no carrier, the ops room's Carrier desk proposes who to book, with a
+shortlist, the contract rate or spot bid behind each price, each carrier's record and the space held with it, and the
+predicted arrival with its range. A person approves, picks another carrier from the shortlist or refuses. An admin may
+set two limits, for one booking and for 24 hours, below which it books alone; both start at zero. The kernel works each
+booking out again before it is written, so a forged proposal, a contributor or a reply from Claude cannot pass them. The
+screen lists every booking made alone with the limit at the time and how it turned out, and a booking can be cancelled
+until its load is a shipment. Sandbox only: carriers and bookings are simulated.
+
+## Three unsteady browser tests made steady (#879)
+
+The phone journey was measured while its drawer was still sliding in, the live map's list was scrolled while it was
+being redrawn, and the "what worked last time" test relied on the first exception having enough similar cases. Each
+test now waits for, or looks for, what it checks. The app itself is unchanged.
+
+## Robot recording observations (#281)
+
+The sandbox robot replay shows per-robot quartiles of straight-line displacement rates from short, same-map driving intervals, with sample counts and exclusions. The figures are estimates from recorded positions, not actual paths or an automatic change to the simulation.
+
+## Python models do not beat the ML bench's own on practice data (#1174, part of #940)
+
+A comparison trains FLAML (late shipments) and StatsForecast's AutoARIMA (volume) in Python and scores them beside the
+in-page models on the same held-back shipments and weeks, all simulated. Late among the riskiest fifth: 257 of 283 in
+Python, 254 in the page, 257 by the simple rule. Where recent months were busier: 323, 322 and 363 of 420, so both trained
+models were clearly worse than ranking by the delay already showing. Average volume miss: 1.67, 1.66 and 1.66 shipments a week.
+Nothing is connected to the app. FLAML's model does run as ONNX in the app's own runtime with the same scores, so real
+history can be tested the same way. Workflow `ml-compare.yml`, by hand, no secret. Tests: `pymltest`, `test_automl.py`.
+
+## Simulated lane rate and reliability indices (#517)
+
+Sim & data → Data sharing gains a sandbox-only “Lane rate and reliability indices” panel, clearly marked simulated. Simulated opted-in contributions are pooled by region lane, mode, unit and ISO week into rate, transit-time and on-time indices, shown only where at least 5 teams and 20 observations stand behind a figure and no team supplies more than 40% of them. Each figure is a median with its quarter-point range and team and observation counts. Methodology, practice licence wording and CSV/JSON downloads travel with the figures; contributors are told live indices would be free to them. No live data, licensed API, API key, migration or Supabase change is part of this slice.
+
+## Rule fallback for incident briefs (#413)
+
+Radar can draft an incident brief from its existing evidence when AI is unavailable. Estimates and simulated data are labelled; a synthetic offline golden checks the fallback and a stand-in AI reply.
+
+## Sim & data keeps its columns apart beside an open shipment drawer (#1170)
+
+Sim & data lays itself out by the width it has, not the window's. With the shipment drawer open at 1440 px the list of
+sections folds into a drop-down and every section takes one column, so no field or Save button in "Rules and limits" is
+covered. The two halves of "Rules and limits" now sit side by side only where both edit tables fit, which also uncovers
+two proof-of-delivery fields that were hidden at 1440 px with the drawer closed. In a narrower pane the wide tables
+scroll inside their own section.
+
+## Offline image and factor-summary goldens (#413)
+
+Synthetic cases exercise image-extraction response handling and factor-summary prose through stand-ins, with code graders and the OCR-text and factor-rule fallbacks. The image case does not test image recognition. No live model is called.
+
+## The browser tests finish sooner in CI (#879)
+
+A full recording was made of every browser test and thrown away when it passed. CI now records a test only when it
+tries a failed one again. The tests are also dealt out to the four machines in turn, so the map tests no longer all
+land on the same one.
+
+## Test uncovered stable exports of suppliers, market and product (#1129)
+
+Added `tests/logic/suppliersmarketproducttest.ts` (44 assertions) covering the stable exports the existing tests did not reach: constants, kind labels, event families, tier-1/link keys, active and touched disruptions, supplier names and the rows header in `suppliers.ts`; settings errors, series keys, `figureOn`, `laneFigure` and `unitFor` in `market.ts`; and pack kinds, the event family, category errors, `cleanProduct`, `sameProduct`, the memoised `productMaster`, and the product header/row in `product.ts`. Test and note files only; no behaviour change.
+
+## Tour steps point at what they describe again (#879)
+
+Eleven steps in the guided tours pointed at nothing: some parts had been renamed, some appear only once there is data,
+and feed keys exist only for a signed-in team's admin. The first are aimed correctly, the second point at the note
+the screen shows until there is data, and the feed keys step is offered only to people who have them. The two tour
+tests could not catch this, because they checked before the guide had finished looking. They now wait for its answer,
+which is also quicker than the fixed pause.
+
+## Backend tests: the fixture goes in one batch at a time (#879)
+
+The worker and alert tests wrote their whole history in one database statement, which ran close to the 8-second limit
+and sometimes over it, so the Backend job failed for no fault in the change. They now write one batch per statement.
+
 ## The first screen downloads about 290 KB less (#1165)
 
 Published artifact version: `1797971729-1a25`. The first screen was at its 1,800 KB budget. It is now 1,513 KB, measured on the same version of `main`. The largest part
