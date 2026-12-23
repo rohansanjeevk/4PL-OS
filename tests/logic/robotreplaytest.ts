@@ -1,7 +1,7 @@
 // Recorded robot messages replayed in the sandbox (#281): reading a VDA 5050 recording, and replaying it in the
 // automated warehouse's simulation.
 import { ok, done } from './_ok';
-import { readRecording, sampleRecordingText, SAMPLE_MAP, SAMPLE_RECORDING_NAME, REPLAY_MAX_BYTES } from '../../src/kernel/robotreplay';
+import { observeRecording, readRecording, sampleRecordingText, SAMPLE_MAP, SAMPLE_RECORDING_NAME, REPLAY_MAX_BYTES } from '../../src/kernel/robotreplay';
 import { goodsToPersonSpec, replaySim } from '../../src/kernel/flowsim';
 import { sources } from '../../src/kernel/sources';
 
@@ -40,10 +40,29 @@ ok('bare messages and MQTT dumps (payload as text or object) are both read', mix
 ok('times are seconds from the first message', mixed.messages[0].t === 0 && mixed.messages[mixed.messages.length - 1].t === 10, mixed.messages.map((m) => m.t).join());
 ok('a repeated header id from the same robot is dropped', mixed.messages.filter((m) => m.vehicle === 'R1').length === 2 && mixed.rejected['repeated or older header id'] === 1);
 ok('each refusal is counted with its reason', mixed.rejected['position not initialised'] === 1 && mixed.rejected['no position'] === 1 && mixed.rejected['no timestamp'] === 1 && mixed.rejected['not JSON'] === 1, JSON.stringify(mixed.rejected));
+const brands = readRecording('sandbox', 'brands.jsonl', jl(
+  msg({ manufacturer: 'MakerA', serialNumber: 'S1', driving: true }),
+  msg({ manufacturer: 'MakerB', serialNumber: 'S1', driving: true }),
+  msg({ manufacturer: 'MakerA', serialNumber: 'S1', headerId: 2, timestamp: '2026-01-05T09:00:01.000Z', driving: true, agvPosition: { x: 2, y: 2, theta: 0, mapId: 'm' } }),
+  msg({ manufacturer: 'MakerB', serialNumber: 'S1', headerId: 2, timestamp: '2026-01-05T09:00:01.000Z', driving: true, agvPosition: { x: 4, y: 2, theta: 0, mapId: 'm' } }),
+));
+ok('two manufacturers sharing a serial keep separate messages and header sequences', brands.messages.length === 4 && brands.vehicles.includes('MakerA/S1') && brands.vehicles.includes('MakerB/S1') && !brands.rejected['repeated or older header id']);
+const observations = observeRecording('sandbox', brands);
+ok('observations remain separate for robots sharing a serial', observations.robots.length === 2 && observations.robots.every(r => r.intervals === 1));
+const ambiguous = readRecording('sandbox', 'ambiguous.jsonl', jl(msg({ manufacturer: 'A', serialNumber: 'B/C' }), msg({ manufacturer: 'A/B', serialNumber: 'C' }), msg({ serialNumber: 'safe' })));
+ok('different manufacturer and serial pairs that render to the same id are both refused', ambiguous.rejected['ambiguous robot identity'] === 2 && ambiguous.vehicles.join() === 'safe');
+let allAmbiguous = false;
+try { readRecording('sandbox', 'ambiguous.jsonl', jl(msg({ manufacturer: 'A', serialNumber: 'B/C' }), msg({ manufacturer: 'A/B', serialNumber: 'C' }))); } catch { allAmbiguous = true; }
+ok('a file with only ambiguous identities cannot replay', allAmbiguous);
+const longMaker = readRecording('sandbox', 'long.jsonl', jl(msg({ manufacturer: 'x'.repeat(81) }), msg({ serialNumber: 'safe' })));
+ok('overlong manufacturers are refused rather than truncated into another identity', longMaker.rejected['manufacturer too long'] === 1 && longMaker.vehicles.join() === 'safe');
 const arr = readRecording('sandbox', 'a.json', JSON.stringify([msg(), msg({ headerId: 2, timestamp: '2026-01-05T09:00:01.000Z' })]));
 ok('a JSON list is read too', arr.messages.length === 2 && arr.spanS === 1);
 
 const spec = goodsToPersonSpec({ stations: 2, bays: 12, levels: 4, skus: 40, ordersPerHour: 60, pickTime: [4, 8], perStation: 3, seed: 1 }, 'test');
+const two = replaySim(spec, brands);
+while (two.sim.time < 2) two.sim.step();
+ok('the rendered fleet uses the same two identities as the parser', two.fleet.vehicles.length === 2 && two.fleet.vehicles.some(v => v.id === 'MakerA/S1') && two.fleet.vehicles.some(v => v.id === 'MakerB/S1'));
 const r = replaySim(spec, sample);
 ok('every sample message is placed', r.placed === sample.messages.length && r.skipped === 0);
 while (r.sim.time < 120) r.sim.step();
