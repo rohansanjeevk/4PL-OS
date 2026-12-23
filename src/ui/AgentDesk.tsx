@@ -13,6 +13,7 @@ import { dutyFigures, existingStatus, FIGURE_DAYS, type DutyFigures, type Share 
 import { useUi, type Route } from './Shell';
 import { openTab } from './paths';
 import { AgentMark } from './AgentMark';
+import { CheckerPanel, CheckNote } from './Checker';
 import { lastRun, stampRun } from './AgentRuns';
 import { Def } from './Explore';
 import { Btn, Chevron, cx, Intro, PageHead, SectionHead, Stat } from './bits';
@@ -145,7 +146,7 @@ export function AgentDesk() {
                   <div className="text-body font-semibold">{AGENT[a].name}</div>
                   <div className="text-small text-muted">{AGENT[a].role}</div>
                 </div>
-                {duties.length + old.length > 0 && !allStopped && <StopButton scope={a} />}
+                {(duties.length + old.length > 0 || a === 'checker') && !allStopped && <StopButton scope={a} />}
               </div>
               {duties.map((d) => (
                 <Duty key={d} id={d} f={figures.get(d)!} />
@@ -153,7 +154,7 @@ export function AgentDesk() {
               {old.map((id) => (
                 <Existing key={id} id={id} s={existing.get(id)!} />
               ))}
-              {!duties.length && !old.length && <p className="mt-1 pl-[38px] text-small text-muted">{EXISTING['lead.room'].members!.includes(a) ? 'Works in the ops room. No everyday job yet.' : 'No job yet.'}</p>}
+              {a === 'checker' ? <CheckerPanel /> : !duties.length && !old.length && <p className="mt-1 pl-[38px] text-small text-muted">{EXISTING['lead.room'].members!.includes(a) ? 'Works in the ops room. No everyday job yet.' : 'No job yet.'}</p>}
             </div>
           );
         })}
@@ -231,6 +232,7 @@ function Card({ p }: { p: BookedProposal }) {
             {p.moneyInr == null ? 'Cost not known' : p.moneyInr > 0 ? `Spends ${inr(p.moneyInr)}` : 'Spends nothing'} · {p.contacts === 'none' ? 'contacts nobody' : `for ${p.contacts === 'authority' ? 'an authority' : `a ${p.contacts}`}`}
             {a && !a.effects.length && ' · agreeing records your decision; nothing else changes'}
           </div>
+          <CheckNote p={p} />
           {!other ? (
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <Btn kind="line" busy={act.busy} disabled={act.busy || !!blocked} title={blocked ?? undefined} onClick={() => act.run(() => k.decideAgent(p.id, 'approved'))}>

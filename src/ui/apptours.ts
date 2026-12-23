@@ -102,7 +102,7 @@ export const APP_TOURS: AppTour[] = [
     steps: [
       { title: 'Autonomy level', body: 'What may happen without you. By default nothing that spends money or contacts a client happens until a person approves it.', route: 'ops', target: 'Autonomy level' },
       { title: 'Earned autonomy', body: 'A kind of move can act alone only after people have approved it unchanged and it has worked out, both above bars an admin sets. One late result takes it back.', route: 'ops', target: 'Earned autonomy' },
-      { title: 'Everyday work', body: 'The same agents also work between incidents: exceptions, invoices, documents, stock. Every job starts in [[shadow mode]], and an admin decides how far each may go. What waits for you is at the top.', route: 'ops', click: ['Everyday work'], target: 'The team', lesson: 'ct-agents' },
+      { title: 'Everyday work', body: 'The same agents also work between incidents: exceptions, invoices, documents, stock. Every job starts in [[shadow mode]], and an admin decides how far each may go. What waits for you is at the top, with any fault the [[Checker]] found.', route: 'ops', click: ['Everyday work'], target: 'The team', lesson: 'ct-agents' },
       { title: 'Stop button', body: 'Anyone who works here can stop one job, one agent or all of them. Only an admin starts them again.', route: 'ops', click: ['Everyday work'], target: 'Stop all agents', lesson: 'ct-agents' },
     ],
   },

@@ -2,8 +2,8 @@
 // copies of them. Caught is the share of planted faults the Checker flags; false alarms is the share of untouched proposals
 // it flags. Both are simulated and shown with their ranges.
 //
-// The faults here are the kinds the rules were built with. tests/logic/checkerheldouttest.ts holds the kinds that were
-// written after the rules were settled; that is the fairer figure, and docs/AGENTS.md gives both.
+// The faults here are the kinds the rules were built with. tests/logic/checkerheldouttest.ts holds kinds that were
+// written after the rules were settled; that is the fairer figure, and docs/AGENTS.md gives it.
 //
 // Loaded on demand. Rules only: Claude's look is not measured here.
 import type { KernelEvent, ShipmentState } from './types';
@@ -267,4 +267,9 @@ export function runTrial(seeds: number[], now: number, plants: Plant[] = PLANTS,
   }
   const all = [...tally.values()].reduce((a, x) => ({ k: a.k + x.k, n: a.n + x.n }), { k: 0, n: 0 });
   return { caught: rate(all.k, all.n), falseAlarms: rate(flagged.length, clean), byPlant: plants.map((p) => ({ id: p.id, check: p.check, label: p.label, caught: rate(tally.get(p.id)!.k, tally.get(p.id)!.n) })), flagged };
+}
+/** Two trials on different workspaces as one. */
+export function addTrials(a: TrialResult, b: TrialResult): TrialResult {
+  const sum = (x: Rate, y: Rate) => rate(x.k + y.k, x.n + y.n);
+  return { caught: sum(a.caught, b.caught), falseAlarms: sum(a.falseAlarms, b.falseAlarms), byPlant: a.byPlant.map((p) => ({ ...p, caught: sum(p.caught, b.byPlant.find((q) => q.id === p.id)!.caught) })), flagged: [...a.flagged, ...b.flagged] };
 }

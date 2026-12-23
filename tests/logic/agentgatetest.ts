@@ -13,7 +13,7 @@ import { DEFAULT_BARS } from '../../src/kernel/autonomy';
 
 const H = 36e5;
 const T0 = Date.UTC(2026, 11, 1);
-const inv = (id: string, amount: number, at = T0) => ({ id: `r${id}`, aggregateId: id, shipmentId: 'S1', type: 'INVOICE_RECEIVED', invoice: { id, total: amount }, occurredAt: at, recordedAt: at, source: 'manual', actor: 'u1' }) as unknown as KernelEvent;
+const inv = (id: string, amount: number, at = T0) => ({ id: `r${id}`, aggregateId: id, shipmentId: 'S1', type: 'INVOICE_RECEIVED', invoice: { id, partyId: 'TCI', number: `N-${id}`, date: at, ccy: 'INR', total: amount, lines: [{ n: 1, code: 'TAX', description: 'GST', ref: '', amount }] }, occurredAt: at, recordedAt: at, source: 'manual', actor: 'u1' }) as unknown as KernelEvent;
 const approvedBy = (id: string, who: string, at: number) => ({ id: `a${id}`, aggregateId: id, shipmentId: 'S1', type: 'INVOICE_APPROVED', invoiceId: id, amount: 1, occurredAt: at, recordedAt: at, source: 'manual', actor: who }) as unknown as KernelEvent;
 const isInv = (e: KernelEvent): e is Extract<KernelEvent, { type: 'INVOICE_RECEIVED' }> => e.type === 'INVOICE_RECEIVED';
 const settledBy = (f: AgentFacts, id: string) => f.events.find((e) => (e.type === 'INVOICE_APPROVED' || e.type === 'INVOICE_DISPUTED') && e.invoiceId === id);

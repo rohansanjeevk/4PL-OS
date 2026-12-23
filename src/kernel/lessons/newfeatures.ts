@@ -407,6 +407,40 @@ const ROAD: Lesson[] = [
 
 const TOWER: Lesson[] = [
   {
+    id: 'ct-checker',
+    title: 'Read what the Checker found',
+    why: 'An agent can be wrong about its own work. The [[Checker]] reads each proposal again from the record, looks for faults such as a wrong shipment or money that does not add up, and sends anything with a fault to you. You try it here on faults planted in practice proposals.',
+    minutes: 4,
+    steps: [
+      openScreen('ops'),
+      question(
+        'can',
+        'The Checker finds no fault in a proposal. What does that approve?',
+        'Open the “Everyday work” tab and read “How it works” under Checker, in “The team”.',
+        'Nothing: it can only add a reason to wait',
+        ['The proposal, inside the limit', 'The proposal, at any amount', 'Every proposal like it'],
+        { show: { route: 'ops', click: ['Everyday work'], target: 'Checker' } },
+      ),
+      question(
+        'measure',
+        'Press “Test it on planted faults”. Why does the result warn you to expect less from new kinds of fault?',
+        'It is under Checker, in “The team”. The note above the result says why. The test is simulated and writes nothing.',
+        'The rules were written for the kinds in the test',
+        ['The test uses real shipments', 'The test runs only once', 'Claude was not asked'],
+        { show: { route: 'ops', click: ['Everyday work'], target: 'Test it on planted faults' } },
+      ),
+      question(
+        'claude',
+        'The rules found a fault, and Claude looked and found none. What happens to the proposal?',
+        'Read “How it works” under Checker again.',
+        'It still waits for a person',
+        ['It goes ahead', 'It is withdrawn', 'The fault is removed'],
+        { show: { route: 'ops', click: ['Everyday work'], target: 'Checker' } },
+      ),
+    ],
+    wrap: 'No fault found is not proof that a proposal is right. Read the reason and the evidence before you approve, above all where money or a client is involved.',
+  },
+  {
     id: 'ct-agents',
     title: 'Decide how far an agent may go',
     why: 'Agents take routine work off people, but only as far as an admin lets them. Every job starts in [[shadow mode]], with its limits at zero. This is where you see what they do, and where you stop them.',

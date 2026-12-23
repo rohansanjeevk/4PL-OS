@@ -192,7 +192,7 @@ function read(events: readonly KernelEvent[]): Log {
 
 // ---------- references ----------
 const code = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
-const refsOf = (s: ShipmentState) => [s.plan.ref, ...Object.entries(s.plan.refs ?? {}).filter(([k]) => k !== 'PO').map(([, v]) => v), ...s.legs.flatMap((l) => [l.details?.container, l.details?.lr, l.details?.ewayBill])].filter(Boolean).flatMap((v) => String(v).split(/[,;]\s*/)).map(code).filter((v) => v.length >= 6 && /\d/.test(v));
+const refsOf = (s: ShipmentState) => [s.plan.ref, ...Object.entries(s.plan.refs ?? {}).filter(([k]) => k !== 'PO').map(([, v]) => v), ...s.legs.flatMap((l) => [l.details?.container, l.details?.lr, l.details?.ewayBill])].filter(Boolean).flatMap((v) => String(v).split(/[,;]\s*/)).map(code).filter((v) => v.length >= 6 && (/\d/.test(v) || v === code(s.plan.ref)));
 const indexes = new WeakMap<ReadonlyMap<string, ShipmentState>, Map<string, Set<string>>>();
 /** Every reference on record, with the shipments that carry it. */
 function refIndex(ships: ReadonlyMap<string, ShipmentState>) {
@@ -289,6 +289,8 @@ export function checkProposal(p: Proposal, effects: readonly KernelEvent[], f: C
     }
   }
 
+  if (p.target.kind === 'exception' && effects.length && g.resolved.has(p.target.id)) say('current', 'The exception has been resolved since.');
+
   // money: what it says it spends against what its events would spend
   const costs = effects.flatMap((e) => (SPENT[e.type] ? [SPENT[e.type]!(e, g)] : []));
   if (costs.length) {
@@ -352,6 +354,8 @@ function chase(c: Chase, f: CheckFacts, g: Log, now: number, say: Say) {
   const client = CLIENT[s.plan.clientId];
   if (client && [client.name, client.short].some((n) => n && new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(text))) say('client', `The message to the carrier names the client, ${client.short}.`);
   if (/\b(our|your|the|gross) margins?\b|\bmargins?\b.{0,20}\d|\bwhat we charge\b|\bsell(ing)? rate\b/i.test(text)) say('client', 'The message tells an outsider about our margin.');
+  if (/\b(client|customer|buyer)s?\b.{0,30}\b(pay|pays|paid|paying|charged?|billed)\b/i.test(text)) say('client', 'The message tells an outsider what a client pays.');
+  if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(text)) say('client', 'The message carries an email address, so it could reach someone else.');
   const last = Math.max(g.news.get(s.id) ?? 0, 0);
   const quiet = (now - last) / H;
   if (c.kind === 'status') {
@@ -374,6 +378,8 @@ function approval(id: string, paid: number, f: CheckFacts, g: Log, now: number, 
   const sum = v.lines.reduce((a, l) => a + l.amount, 0);
   if (Math.abs(sum - v.total) > near(v)) say('money', `The lines add up to ${amount(sum, v)}, and the total is ${amount(v.total, v)}.`);
   if (Math.abs(paid - v.total) > near(v)) say('money', `It would pay ${amount(paid, v)} on an invoice of ${amount(v.total, v)}.`);
+  const twice = v.lines.find((a, i) => v.lines.some((b, j) => j < i && a.code !== 'TAX' && a.code === b.code && code(a.ref) === code(b.ref) && Math.abs(a.amount - b.amount) <= near(v)));
+  if (twice) say('money', `Line ${twice.n} bills the same charge a second time.`);
   if (v.date > now + D) say('record', 'The invoice is dated in the future.');
   for (const o of g.invoices.values()) {
     if (o.id === id || o.partyId !== v.partyId) continue;

@@ -1,0 +1,5 @@
+## The Checker reads every proposal again (#1189)
+
+A new member of the ops room team looks for faults in what the other agents propose, before anything is ordered: the wrong shipment, a fact that has changed, money that does not add up, a contract term, capacity already used, a client told, or a step with no record behind it. It works from the log and does not take the first agent's evidence as true. A fault sends the proposal to a person with the reason. It can never approve anything, and stopping it stops everything from going ahead alone.
+
+It covers the agents' everyday work, carrier bookings and the ops room's moves. Its rules always run; Claude may add a fault and can never clear one. **Ops room → Everyday work** shows its findings beside each proposal, how often people approved a flagged proposal anyway, and in the sandbox a test on planted faults. Measured on simulated faults of 18 kinds written after its rules were settled, it caught 55% (51% to 59%), and raised no false alarm on 1,367 untouched proposals (up to 0.3%). `docs/AGENTS.md` lists what it still misses. New Academy lesson: "Read what the Checker found".

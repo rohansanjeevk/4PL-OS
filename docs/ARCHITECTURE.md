@@ -33,6 +33,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `twin.ts` | Step-time distributions learned from reported milestones; Monte Carlo futures; calibration |
 | `mitigate.ts`, `ops.ts` | Priced mitigation levers; the ops room's six agents, limits and plans |
 | `agents/` | Agents' everyday work (#1181): the contract, the list of duties, the record and the gate on every write. Guide: `docs/AGENTS.md` |
+| `checker.ts`, `checkertrial.ts`, `checkerplants.ts` | The Checker (#1189): faults in another agent's proposal, a booking or an ops room move, worked out from the raw log; `readLook` turns Claude's answer into faults and nothing else. The other two plant faults in copies of simulated proposals and count what it catches; loaded on demand |
 | `leadexceptions.ts`, `leadqueue.ts` | The Tower lead's look at each open exception (#1182), rules only and pure: `clears` adds a recorded step to the shipment's history and runs the exception's rule again, and only then is it a false alarm; otherwise a carrier chase (one per shipment), a time waiting in Intake, a link to an incident, a wait, or a person with a brief. `judgementFirst` orders the queue. `agents/lead.ts` is the duty `lead.exceptions` on the common contract |
 | `carbon.ts` | Tonne-km × intensity emissions per leg |
 | `carbonreport.ts` | A client's emissions report by mode, lane and carrier with a range from each mode's intensity spread; reduction targets per client (`EMISSIONS_TARGET_SET`) and the monthly trend against them; what moving part of a lane to another mode would save |
