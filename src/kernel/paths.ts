@@ -56,7 +56,7 @@ export const APP_LABEL: Record<AppId, string> = {
 /** The tabs of the apps that have many, by the id each app uses. The test checks each id is in its app's code. */
 export const APP_TABS: Partial<Record<AppId, readonly string[]>> = {
   audit: ['invoices', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'papers', 'bills', 'claims', 'recoveries', 'eucarbon', 'billing', 'pay', 'acct', 'comply', 'prospect'],
-  orders: ['orders', 'loads', 'shared', 'trips', 'replan', 'parcels', 'carriers', 'quotes', 'market', 'space', 'loading', 'stock', 'lanecost', 'landed', 'returns', 'brandreturns', 'instructions'],
+  orders: ['orders', 'loads', 'booking', 'shared', 'trips', 'replan', 'parcels', 'carriers', 'quotes', 'market', 'space', 'loading', 'stock', 'lanecost', 'landed', 'returns', 'brandreturns', 'instructions'],
   analytics: ['dash', 'tree', 'digest', 'changes', 'dq', 'fc', 'targets', 'peers', 'providers', 'explore', 'sql', 'explain', 'factors', 'month', 'demand', 'supply', 'ibp', 'money', 'horizon', 'stockpolicy', 'quality', 'capa', 'opps', 'carriers', 'tenders', 'serve', 'spend', 'budget', 'ownindex', 'board', 'process', 'value', 'co2', 'cbam', 'contracts', 'soe', 'lifecycle', 'report', 'gen', 'ml'],
   network: ['map', 'lanes', 'master', 'docks', 'warehouse', 'storage', 'partners', 'suppliers', 'risk'],
   clients: ['tracking', 'notices', 'weekly', 'log', 'contract', 'review'],
@@ -108,7 +108,7 @@ export const PATHS: PathDef[] = [
     blurb: 'Run shipments day to day: the control tower, exceptions, orders and trips, intake and the ops room.',
     apps: ['home', 'tower', 'mywork', 'exceptions', 'shipments', 'intake', 'orders', 'ops', 'radar', 'globe', 'clients', 'processes'],
     tabs: {
-      orders: ['orders', 'loads', 'shared', 'trips', 'replan', 'parcels', 'loading', 'returns', 'brandreturns', 'instructions'],
+      orders: ['orders', 'loads', 'booking', 'shared', 'trips', 'replan', 'parcels', 'loading', 'returns', 'brandreturns', 'instructions'],
       clients: ['tracking', 'notices', 'weekly', 'log'],
     },
     needs: ['breached', 'mine', 'handovers', 'exceptions', 'staged', 'plans', 'radar', 'loads'],

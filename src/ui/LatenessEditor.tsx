@@ -35,39 +35,43 @@ export function LatenessEditor() {
       <p className="mt-0.5 text-[12px] text-muted">
         What a late delivery costs, used by the ops room, the twin and the stress test to price moves. Client penalties apply per late shipment and per day; stock-out costs apply to order lines needed within {STOCKOUT_WINDOW_D} days of the planned delivery; a line stoppage applies when lines are needed within {STOPPAGE_WINDOW_D} days. Where nothing is set, a flat {inr(FALLBACK.standard)} a day ({inr(FALLBACK.premium)} for a premium client) is used and labelled as an assumption. {open.length ? `Now ${own} of ${open.length} open shipments use their own costs.` : ''}
       </p>
-      <table className="mt-2 w-full text-[12.5px]" aria-label="Client late-delivery penalties">
-        <thead>
-          <tr className="text-left text-[11.5px] text-muted">
-            <th className="py-1 font-medium">Client</th>
-            <th className="py-1 text-right font-medium">Per day late</th>
-            <th className="py-1 text-right font-medium">Per late shipment</th>
-            <th className="py-1 text-right font-medium">Cap per shipment</th>
-            <th className="py-1 pl-3 font-medium">Source</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {CLIENTS.map((c) => (
-            <Row key={c.id} label={c.short} scope="client" id={c.id} cur={k.lateness.clients.get(c.id)} edit={edit} fields={['perDay', 'perLate', 'cap']} />
-          ))}
-        </tbody>
-      </table>
-      <table className="mt-3 w-full text-[12.5px]" aria-label="Site stock-out and stoppage costs">
-        <thead>
-          <tr className="text-left text-[11.5px] text-muted">
-            <th className="py-1 font-medium">Receiving site</th>
-            <th className="py-1 text-right font-medium">Stock-out, per line per day</th>
-            <th className="py-1 text-right font-medium">Line stoppage, per day</th>
-            <th className="py-1 pl-3 font-medium">Source</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {sites.map(([id, n]) => (
-            <Row key={id} label={`${LOC[id]?.name ?? id}${n ? ` (${n} lines)` : ''}`} scope="site" id={id} cur={k.lateness.sites.get(id)} edit={edit} fields={['stockoutPerLineDay', 'stoppagePerDay']} />
-          ))}
-        </tbody>
-      </table>
+      <div className="scroll-x mt-2">
+        <table className="w-full text-[12.5px]" aria-label="Client late-delivery penalties">
+          <thead>
+            <tr className="text-left text-[11.5px] text-muted">
+              <th className="py-1 font-medium">Client</th>
+              <th className="py-1 text-right font-medium">Per day late</th>
+              <th className="py-1 text-right font-medium">Per late shipment</th>
+              <th className="py-1 text-right font-medium">Cap per shipment</th>
+              <th className="py-1 pl-3 font-medium">Source</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {CLIENTS.map((c) => (
+              <Row key={c.id} label={c.short} scope="client" id={c.id} cur={k.lateness.clients.get(c.id)} edit={edit} fields={['perDay', 'perLate', 'cap']} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="scroll-x mt-3">
+        <table className="w-full text-[12.5px]" aria-label="Site stock-out and stoppage costs">
+          <thead>
+            <tr className="text-left text-[11.5px] text-muted">
+              <th className="py-1 font-medium">Receiving site</th>
+              <th className="py-1 text-right font-medium">Stock-out, per line per day</th>
+              <th className="py-1 text-right font-medium">Line stoppage, per day</th>
+              <th className="py-1 pl-3 font-medium">Source</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {sites.map(([id, n]) => (
+              <Row key={id} label={`${LOC[id]?.name ?? id}${n ? ` (${n} lines)` : ''}`} scope="site" id={id} cur={k.lateness.sites.get(id)} edit={edit} fields={['stockoutPerLineDay', 'stoppagePerDay']} />
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

@@ -1,0 +1,3 @@
+## Agents: a common contract and a gate (#1181, part one)
+
+Every agent's everyday work now goes through one contract (`src/kernel/agents/`): what it may do, how it proposes, and what is recorded. Agents start in shadow with limits at zero, and only an admin changes that. The kernel works each proposal out again before it is written, so a model's reply, a made-up proposal or a person without the role cannot get past the limits. The ops room works as before; its six agents are the team, joined by the Intake desk, the Planning desk and the Checker. No new screen yet. `docs/AGENTS.md` says how to add an agent and how the Claude and standalone versions differ.

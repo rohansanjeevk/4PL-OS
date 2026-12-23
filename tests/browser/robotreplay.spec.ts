@@ -17,6 +17,10 @@ test('recorded robots: the sample replays, labelled, and a bad file is refused',
   await expect(summary).toContainText('Sample recording, made up for practice', { timeout: 30_000 });
   await expect(summary).toContainText('from 4 robots');
   await expect(summary).toContainText('10 minutes');
+  const observations = panel.getByRole('region', { name: 'Recorded movement observations' });
+  await expect(observations).toContainText('simulated sample');
+  await expect(observations).toContainText('AMR-01');
+  await expect(observations).toContainText('No model setting changes');
   const view = page.getByLabel('Automated warehouse', { exact: true });
   await expect(view.locator('canvas').or(view.getByText('The 3D view could not start'))).toBeVisible({ timeout: 30_000 });
   await panel.getByLabel('Recorded robot messages file').setInputFiles({ name: 'bad.jsonl', mimeType: 'application/json', buffer: Buffer.from('{"hello":1}\nnot json') });
