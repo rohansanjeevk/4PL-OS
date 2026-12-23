@@ -102,12 +102,12 @@ export const PROCESSES: ProcessDef[] = [
     why: 'An invoice is paid only when the contract (what was agreed), the events (what happened) and the bill agree. What slips through is recorded as a case and counted only when the money is really back, so savings are never claimed twice.',
     stages: [
       { id: 'receive', label: 'Receive and match', what: 'Invoices arrive and each line is matched.', route: 'audit', click: ['Invoices'] },
-      { id: 'dispute', label: 'Dispute', what: 'Lines that do not agree are disputed with evidence.', route: 'audit', click: ['Invoices'] },
+      { id: 'dispute', label: 'Dispute', what: 'Lines that do not agree are disputed with evidence. The Finance desk drafts each step and follows it to the credit note.', route: 'audit', click: ['Invoices'] },
       { id: 'recover', label: 'Recover', what: 'Cases asked back from carriers are chased, EU carbon surcharges outside the contract among them.', route: 'audit', click: ['Recoveries'] },
       { id: 'realise', label: 'Realise', what: 'Money back by credit note, deduction or refund.', route: 'audit', click: ['Recoveries'] },
     ],
     roles: ['finance'],
-    track: { lessons: ['money-audit', 'money-findings', 'money-eu-carbon', 'cc-claims', 'money-carrier-review'], certificate: 'Freight audit practitioner' },
+    track: { lessons: ['money-audit', 'money-finance-desk', 'money-findings', 'money-eu-carbon', 'cc-claims', 'money-carrier-review'], certificate: 'Freight audit practitioner' },
     terms: ['Three-way match', 'Freight audit', 'Gainshare', 'EU ETS'],
   },
   {
