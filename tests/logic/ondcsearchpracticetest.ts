@@ -19,6 +19,7 @@ b = clone(); b.context.action = 'on_status'; ok('wrong message type refused', !r
 ok('ambiguous link refused', !read(data, [request], [link, link]).candidates.length);
 ok('live or closed request refused', !read(data, [{ ...request, sample: false }]).candidates.length && !read(data, [{ ...request, closed: true }]).candidates.length);
 ok('unknown and nonroad carriers refused', !read(data, [request], [{ ...link, partyId: 'NONE' }]).candidates.length && !read(data, [request], [{ ...link, partyId: 'HLCU' }]).candidates.length);
-b = clone(); b.message.catalog['bpp/providers'][0].items.push(b.message.catalog['bpp/providers'][0].items[0]); ok('duplicate item refused', read(b).candidates.length === 1 && !!read(b).refused.length);
+b = clone(); b.message.catalog['bpp/providers'][0].items.push(b.message.catalog['bpp/providers'][0].items[0]); ok('all duplicate items refused', read(b).candidates.length === 0 && read(b).refused.length === 2);
+b = clone(); b.message.catalog['bpp/providers'].push(b.message.catalog['bpp/providers'][0]); ok('duplicate provider refused', !read(b).candidates.length && !!read(b).refused.length);
 let denied = 0; try { sources.practiceOndcSearch.sample('live'); } catch { denied++; } try { sources.practiceOndcSearch.read('live', sample.text, [request], [link], now); } catch { denied++; } ok('live workspace refused', denied === 2);
 done();

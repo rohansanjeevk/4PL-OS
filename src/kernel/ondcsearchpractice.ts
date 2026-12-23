@@ -32,19 +32,20 @@ export function readOndcSearchPractice(ws: Workspace, raw: string, requests: rea
   const at = timestamp(ctx.timestamp, now); if (at == null) { no('context.timestamp', 'A valid non-future UTC timestamp is required.'); return out; }
   const providers = catalog?.['bpp/providers'];
   if (!Array.isArray(providers) || !providers.length || providers.length > 200) { no('catalog', 'Expected 1 to 200 provider entries.'); return out; }
-  const seen = new Set<string>();
+  const providerIds = providers.map(v => obj(v)?.id);
   providers.forEach((v, pi) => {
     const provider = obj(v), providerId = provider?.id, items = provider?.items;
-    if (!str(providerId) || !Array.isArray(items) || !items.length || items.length > 200) { no(`providers[${pi}]`, 'Provider ID and item list are required.'); return; }
+    if (!str(providerId) || providerIds.filter(id => id === providerId).length !== 1 || !Array.isArray(items) || !items.length || items.length > 200) { no(`providers[${pi}]`, 'Provider ID and item list are required.'); return; }
     const matches = links.filter(l => l.transactionId === ctx.transaction_id && l.bppId === ctx.bpp_id && l.providerId === providerId);
     const link = matches.length === 1 ? matches[0] : undefined;
     const reqs = link ? requests.filter(r => r.id === link.requestId) : [], request = reqs.length === 1 ? reqs[0] : undefined;
     if (!link || !request?.sample || request.closed || !Number.isInteger(link.lane) || !request.lanes[link.lane] || request.lanes[link.lane].mode !== 'road' || !Object.hasOwn(PARTY, link.partyId) || PARTY[link.partyId].kind !== 'road') { no(`providers[${pi}]`, 'Provider and transaction must uniquely match a simulated road lane and carrier.'); return; }
+    const itemIds = items.map(item => obj(item)?.id);
     items.forEach((item, ii) => {
       const x = obj(item), price = obj(x?.price), itemId = x?.id, fulfillmentId = x?.fulfillment_id;
       const field = `providers[${pi}].items[${ii}]`;
       if (!str(itemId) || !str(fulfillmentId) || price?.currency !== 'INR' || typeof price.value !== 'string' || !/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(price.value) || Number(price.value) <= 0) { no(field, 'Item and fulfillment IDs and an explicit positive INR amount are required.'); return; }
-      const identity = JSON.stringify([ctx.bpp_id, providerId, itemId]); if (seen.has(identity)) { no(field, 'Duplicate provider item.'); return; } seen.add(identity);
+      if (itemIds.filter(id => id === itemId).length !== 1) { no(field, 'Duplicate provider item.'); return; }
       out.candidates.push({ id: evtId('ondcsearch', JSON.stringify([ctx.transaction_id, ctx.bpp_id, providerId, itemId, fulfillmentId, price.value, ctx.timestamp])), requestId: request.id, lane: link.lane, partyId: link.partyId, bppId: ctx.bpp_id as string, providerId, itemId, fulfillmentId, currency: 'INR', amount: price.value, observedAt: at, simulated: true, indicative: true });
     });
   });
