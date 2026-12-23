@@ -28,6 +28,7 @@ import { fourKitesPracticeSample, readFourKitesPractice } from './fourkitespract
 import { sapTmPracticeSample, readSapTmPractice } from './saptmpractice';
 import { ondcStatusPracticeSample, readOndcStatusPractice } from './ondcstatuspractice';
 import { overhaulPracticeSample, readOverhaulPractice } from './overhaulpractice';
+import { railPracticeSamples, readRailPractice } from './railpractice';
 import { practiceEdi990Sample, practiceEdiSample, readPracticeEdi } from './edi/practice';
 import { readDynamicsOrders, dynamicsPracticeSample } from './dynamicspractice';
 import { readZohoOrders, zohoPracticeSample } from './zohopractice';
@@ -114,6 +115,7 @@ const simulatedNetwork: NetworkFeed = {
 export const sources: {
   network: NetworkFeed;
   /** Synthetic NetSuite REST orders, offline and sandbox only. */
+  practiceRail: { enabled: false; samples: typeof railPracticeSamples; read: typeof readRailPractice };
   practiceNetSuite: { live: false; sample: typeof netSuitePracticeSample; orders: typeof readNetSuiteOrders };
   /** Illustrative sandbox GST drafts only; no provider is connected. */
   practiceGst: { enabled: false; eway: typeof practiceEway; einvoice: typeof practiceEinvoice };
@@ -174,6 +176,7 @@ export const sources: {
   pyjobs: { id: string; label: string; simulated: true; read: (events: readonly { type: string }[], ws: Workspace) => PyJobRunView | null };
 } = {
   network: simulatedNetwork,
+  practiceRail: { enabled: false, samples: railPracticeSamples, read: readRailPractice },
   practiceNetSuite: { live: false, sample: netSuitePracticeSample, orders: readNetSuiteOrders },
   practiceGst: { enabled: false, eway: practiceEway, einvoice: practiceEinvoice },
   practiceRoadTracking: { enabled: false, samples: roadTrackingSamples, read: readPracticeRoadTracking },
