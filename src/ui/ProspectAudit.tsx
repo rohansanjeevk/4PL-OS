@@ -7,9 +7,9 @@
 // clears them, and the browser asks first.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { auditProspect, FINDING_LABEL, headline, PROSPECT_FIELDS, readProspectInvoices, readProspectRates, readProspectShipments, reportSheets, type ProspectFile, type ProspectPack, type ProspectReport } from '@/kernel/prospect';
+import { auditProspect, FINDING_LABEL, headline, PROSPECT_FIELDS, prospectTable, readProspectInvoices, readProspectRates, readProspectShipments, reportSheets, type ProspectFile, type ProspectPack, type ProspectReport } from '@/kernel/prospect';
 import { SAMPLE_PROSPECT, sampleProspect } from '@/kernel/prospectsample';
-import { guessMapping, missingFields, toRecords, toWorkbook, type RowError, type SheetMapping } from '@/kernel/sheets';
+import { guessMapping, missingFields, toWorkbook, type RowError, type SheetMapping } from '@/kernel/sheets';
 import { money } from '@/kernel/audit';
 import { Btn, cx, Intro, PageHead, Stat } from './bits';
 import { loadXlsx, readFileRows, saveFile } from './xlsx';
@@ -60,14 +60,14 @@ export function ProspectAudit() {
     setErr(null);
     try {
       const rows = await readFileRows(file, true);
-      set({ ...st, files: { ...st.files, [f]: { name: file.name, rows, map: guessMapping(toRecords(rows).headers, PROSPECT_FIELDS[f].fields) } }, simulated: false, report: null });
+      set({ ...st, files: { ...st.files, [f]: { name: file.name, rows, map: guessMapping(prospectTable(rows, f).headers, PROSPECT_FIELDS[f].fields) } }, simulated: false, report: null });
     } catch {
       setErr('That file couldn’t be read. Use Excel (.xlsx) or CSV.');
     }
   };
   const sample = () => {
     const p = sampleProspect(k.now);
-    const slot = (name: string, rows: string[][], f: ProspectFile): Slot => ({ name, rows, map: guessMapping(toRecords(rows).headers, PROSPECT_FIELDS[f].fields) });
+    const slot = (name: string, rows: string[][], f: ProspectFile): Slot => ({ name, rows, map: guessMapping(prospectTable(rows, f).headers, PROSPECT_FIELDS[f].fields) });
     set({ who: SAMPLE_PROSPECT, files: { invoices: slot('sample-invoices.xlsx', p.invoices, 'invoices'), rates: slot('sample-rate-sheet.xlsx', p.rates, 'rates'), shipments: slot('sample-shipments.xlsx', p.shipments, 'shipments') }, simulated: true, report: null });
   };
   const run = () => {
@@ -134,7 +134,7 @@ export function ProspectAudit() {
 
 function FileSlot({ f, slot, result, onOpen, onMap, onRemove }: { f: ProspectFile; slot?: Slot; result: { items: unknown[]; errors: RowError[]; rows: number } | null; onOpen: (file: File) => void; onMap: (m: SheetMapping) => void; onRemove: () => void }) {
   const spec = PROSPECT_FIELDS[f];
-  const headers = useMemo(() => (slot ? toRecords(slot.rows).headers.filter(Boolean) : []), [slot]);
+  const headers = useMemo(() => (slot ? prospectTable(slot.rows, f).headers.filter(Boolean) : []), [slot, f]);
   const missing = slot ? missingFields(slot.map, spec.fields) : [];
   return (
     <section className="space-y-2 bg-bg p-5" aria-label={spec.label}>

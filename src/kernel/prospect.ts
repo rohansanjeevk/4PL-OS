@@ -91,6 +91,17 @@ export const PROSPECT_FIELDS: Record<ProspectFile, { label: string; help: string
 // ---------------------------------------------------------------------------------------------------------------
 // what the files hold, read
 
+// A report may have a merged title and a separate period line above its column headings.
+// Only select a header automatically when all required names match one unique row.
+export function prospectTable(rows: string[][], file: ProspectFile) {
+  const fields = PROSPECT_FIELDS[file].fields;
+  const candidates = rows.slice(0, 10).map((r, i) => ({ i, map: guessMapping(r, fields) }))
+    .filter(({ map }) => missingFields(map, fields).length === 0);
+  const table = toRecords(rows, candidates.length === 1 ? candidates[0].i : undefined);
+  return { ...table, ambiguous: candidates.length > 1 };
+}
+
+
 export interface ProspectLine {
   row: number;
   invoice: string;
@@ -196,7 +207,8 @@ export const placeKey = (name: string) => resolveLocation(name) ?? `x:${name.toL
 export const refKey = (ref: string) => ref.toUpperCase().replace(/[\s-]/g, '');
 
 export function readProspectInvoices(rows: string[][], m: SheetMapping): ProspectRead<ProspectLine> {
-  const { records } = toRecords(rows);
+  const { records, ambiguous } = prospectTable(rows, 'invoices');
+  if (ambiguous) return { items: [], errors: [{ row: 1, msg: 'More than one possible header row; leave one header row in the file.' }], rows: records.length };
   const miss = missingFields(m, PROSPECT_FIELDS.invoices.fields);
   if (miss.length) return { items: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
   const items: ProspectLine[] = [];
@@ -252,7 +264,8 @@ const perOf = (raw: string) => {
 };
 
 export function readProspectRates(rows: string[][], m: SheetMapping): ProspectRead<ProspectRate> {
-  const { records } = toRecords(rows);
+  const { records, ambiguous } = prospectTable(rows, 'rates');
+  if (ambiguous) return { items: [], errors: [{ row: 1, msg: 'More than one possible header row; leave one header row in the file.' }], rows: records.length };
   const miss = missingFields(m, PROSPECT_FIELDS.rates.fields);
   if (miss.length) return { items: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
   const items: ProspectRate[] = [];
@@ -288,7 +301,8 @@ export function readProspectRates(rows: string[][], m: SheetMapping): ProspectRe
 }
 
 export function readProspectShipments(rows: string[][], m: SheetMapping): ProspectRead<ProspectLeg> {
-  const { records } = toRecords(rows);
+  const { records, ambiguous } = prospectTable(rows, 'shipments');
+  if (ambiguous) return { items: [], errors: [{ row: 1, msg: 'More than one possible header row; leave one header row in the file.' }], rows: records.length };
   const miss = missingFields(m, PROSPECT_FIELDS.shipments.fields);
   if (miss.length) return { items: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
   const items: ProspectLeg[] = [];
@@ -324,7 +338,7 @@ export function readProspectShipments(rows: string[][], m: SheetMapping): Prospe
 
 /** Reads the three files with the columns guessed from their headers: for the sample pack and the tests. */
 export function guessProspect(files: { invoices: string[][]; rates: string[][]; shipments?: string[][] }, simulated: boolean, names: string[] = []): ProspectPack & { errors: Record<ProspectFile, RowError[]> } {
-  const map = (rows: string[][], f: ProspectFile) => guessMapping(toRecords(rows).headers, PROSPECT_FIELDS[f].fields);
+  const map = (rows: string[][], f: ProspectFile) => guessMapping(prospectTable(rows, f).headers, PROSPECT_FIELDS[f].fields);
   const inv = readProspectInvoices(files.invoices, map(files.invoices, 'invoices'));
   const rates = readProspectRates(files.rates, map(files.rates, 'rates'));
   const legs = files.shipments ? readProspectShipments(files.shipments, map(files.shipments, 'shipments')) : { items: [], errors: [], rows: 0 };
