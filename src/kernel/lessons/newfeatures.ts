@@ -315,7 +315,7 @@ const ROAD: Lesson[] = [
   {
     id: 'rd-carrier-desk',
     title: 'Let the Carrier desk propose a carrier',
-    why: 'Choosing a carrier means comparing price, record and space for every load. The ops room’s [[Carrier desk]] does that comparison and proposes one, with its reasons. It books alone only below a [[booking limit]] an admin sets, and that starts at zero. Your practice load from Bhiwandi to Gurugram has no carrier yet. The carriers here are simulated.',
+    why: 'Choosing a carrier means comparing price, record and space for every load. The ops room’s [[Carrier desk]] does that comparison and proposes one, with its reasons. It books alone only below a [[booking limit]] an admin sets, which starts at zero, and only once its record has earned it. Your practice load from Bhiwandi to Gurugram has no carrier yet. The carriers here are simulated.',
     minutes: 4,
     situation: 'booking-load',
     steps: [
@@ -356,7 +356,7 @@ const ROAD: Lesson[] = [
         ['Yes, if it is cheaper', 'Yes, below the limit', 'Yes, once Claude explains why'],
       ),
     ],
-    wrap: 'An approved booking covers the load; you turn it into a shipment in Loads & tenders. Until then the booking can be cancelled, with a reason. If an admin sets a limit, “What it booked alone” lists every booking made without a person, the limit at the time and how it turned out.',
+    wrap: 'An approved booking covers the load; you turn it into a shipment in Loads & tenders. Until then the booking can be cancelled, with a reason. Once an admin has set a limit and the record has earned it, “What it booked alone” lists every booking made without a person, the limit at the time and how it turned out.',
   },
 ];
 

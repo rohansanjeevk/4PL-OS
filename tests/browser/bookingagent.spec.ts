@@ -1,5 +1,6 @@
-// The Carrier desk's bookings (#1173) in the sandbox: with the limits at zero every booking waits for a person; below a limit an
-// admin sets, a booking goes ahead alone; above it, it waits. A booking can be cancelled, with a reason.
+// The Carrier desk's bookings (#1173) in the sandbox: with the limits at zero every booking waits for a person, and a limit
+// by itself does not change that: booking alone has to be earned too (#1209; the earned path is in bookingagenttest.ts).
+// A booking can be cancelled, with a reason.
 import { test, expect, sampleRateCards, type App } from './fixtures';
 
 const LESSON = 'Let the Carrier desk propose a carrier';
@@ -21,7 +22,7 @@ async function practiceLoad(app: App, before = '') {
   return { ref, bar };
 }
 
-test('bookings wait at a zero limit, go ahead alone below one an admin sets, and can be cancelled', async ({ app }) => {
+test('bookings wait at a zero limit, still wait below one until it is earned, and can be cancelled', async ({ app }) => {
   test.setTimeout(240_000);
   const { page } = app;
   await app.open();
@@ -61,7 +62,7 @@ test('bookings wait at a zero limit, go ahead alone below one an admin sets, and
   await byPerson.getByRole('button', { name: 'Confirm cancellation' }).click();
   await expect(byPerson).toContainText('client moved the date');
 
-  // a limit is set: a new load goes ahead alone, and the cancelled one still waits for a person
+  // a limit is set, but nothing has earned booking alone: both loads wait for a person
   const second = await practiceLoad(app, ref);
   await openAgent();
   const limits = view.getByRole('region', { name: 'Limits for booking alone' });
@@ -70,8 +71,9 @@ test('bookings wait at a zero limit, go ahead alone below one an admin sets, and
   await limits.getByRole('button', { name: 'Save limits' }).click();
   await expect(limits).toContainText('books alone up to ₹5,00,000 a booking');
   await view.getByRole('button', { name: 'Look for carriers' }).click();
-  await expect(view.getByRole('status').first()).toContainText('1 booked alone, 1 waiting');
-  await expect(view.getByRole('region', { name: 'Booked alone' }).getByTestId('booking-made')).toContainText(second.ref);
+  await expect(view.getByRole('status').first()).toContainText('0 booked alone, 2 waiting');
+  await expect(limits.getByLabel('Earned')).toContainText('not earned yet');
+  await expect(view.getByTestId('booking-proposal').filter({ hasText: second.ref }).getByTestId('booking-waits')).toContainText('Booking alone is not earned yet');
   await expect(view.getByTestId('booking-proposal').filter({ hasText: ref })).toContainText('A person refused or cancelled a booking for this load before');
 
   // a limit too small for it: the next load waits
@@ -82,8 +84,8 @@ test('bookings wait at a zero limit, go ahead alone below one an admin sets, and
   await openAgent();
   await view.getByRole('button', { name: 'Look for carriers' }).click();
   await expect(view.getByTestId('booking-proposal').filter({ hasText: third.ref })).toContainText('is over the limit of ₹100 a booking');
-  // two cards side by side each keep their own choice
-  await expect(view.getByTestId('booking-proposal').getByRole('radio', { checked: true })).toHaveCount(2);
+  // cards side by side each keep their own choice
+  await expect(view.getByTestId('booking-proposal').getByRole('radio', { checked: true })).toHaveCount(3);
   if (process.env.SHOTS) {
     for (const scheme of ['light', 'dark'] as const)
       for (const [w, h] of [[1440, 1000], [390, 844]]) {

@@ -79,7 +79,7 @@ import { aloneNow, bookOf, decideEvents, doneEvents, dutiesIn, guardAgents, guar
 import { projectAgents, type AgentBook } from './agents/book';
 import { AGENT_EVENT_TYPES, makeFacts, type AgentFacts, type AgentLimits, type AgentMode, type Decision, type DutyId, type StopScope } from './agents/contract';
 import { DUTY_IDS } from './agents/registry';
-import { bookingArrival, bookingEvents, cancelBookingEvents, dueLoads, guardBooking, isBookingEvent, nextBooking, projectBookings, proposalWaits, proposeBooking, refuseBooking, type BookingCtx } from './bookingagent';
+import { bookingArrival, bookingEvents, cancelBookingEvents, dueLoads, guardAutopilot, autopilotWaits, guardBooking, isBookingEvent, nextBooking, projectBookings, proposalWaits, proposeBooking, refuseBooking, type BookingCtx } from './bookingagent';
 import { fitSteps } from './twin';
 import { decisionEvents, projectLimits, projectPlans, type Plan, type PlanState } from './ops';
 import { earnedKinds, projectBars, standings } from './autonomy';
@@ -1167,17 +1167,19 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     // the booking agent's limits (#1173): a booking event is written only when the log and the limits allow exactly it
     const booking = pending.some(isBookingEvent);
     if (booking) guardBooking(pending as KernelEvent[], bookingCtx.current());
+    guardAutopilot(written, () => bookingCtx.current()); // the autopilot is held to the same limits and record (#1209)
     // a live event document has its own path, so the sandbox and live copies of one event never share one (#303)
     // a batch too big for one shared-store document goes as parts that each fit (#918)
     const q = queue.current;
     // held from here, before the write lands, so the next booking counts this one against the limits
     if (byAgent) agentsWritten.current = [...agentsWritten.current, ...written];
-    if (booking) bookingWritten.current.push(...(pending as KernelEvent[]));
+    const held = booking || written.some((e) => e.type === 'TENDER_SENT' && e.actor === 'system'); // the autopilot's too
+    if (held) bookingWritten.current.push(...(pending as KernelEvent[]));
     try {
       await Promise.all(fitDoc(workspacePath(path, wsRef.current), stampWorkspace(path, data, wsRef.current)).map((d) => q.put(d.path, d.data)));
     } catch (e) {
       if (byAgent) agentsWritten.current = agentsWritten.current.filter((x) => !written.includes(x));
-      if (booking) bookingWritten.current = bookingWritten.current.filter((x) => !(pending as KernelEvent[]).includes(x));
+      if (held) bookingWritten.current = bookingWritten.current.filter((x) => !(pending as KernelEvent[]).includes(x));
       throw e;
     }
   }, [backend]);
@@ -1370,6 +1372,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       if (!load.autopilot || load.status === 'Booked' || load.status === 'Cancelled') continue;
       if (load.status === 'Covered') {
         const id = evtId('manual', load.id, 'BOOKED');
+        if (autopilotWaits(load, null, bookingCtx.current()).length) continue; // a person books it
         if (!queued.current.has(id)) {
           queued.current.add(id);
           jobs.push(bookLoadWith(load, ord.orders, shipments.size, 'system', 'system').then(() => undefined).catch(() => void queued.current.delete(id)));
@@ -1382,6 +1385,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
         if (!r) continue;
         const ev = tenderEvent(load, leg.seq, r, 'system', 'system');
         if (eventIds.has(ev.id) || queued.current.has(ev.id)) continue;
+        if (autopilotWaits(load, { legSeq: leg.seq, rateInr: r.rateInr }, bookingCtx.current()).length) continue; // a person sends it
         queued.current.add(ev.id);
         written++;
         jobs.push(put(`events/${ev.id}`, { kind: 'event', event: ev } as unknown as Record<string, unknown>).catch(() => void queued.current.delete(ev.id)));
@@ -1874,16 +1878,11 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       const startAt = Math.max(t + 2 * H, ...os.map((o) => o.readyAt));
       const ev = { id: evtId('manual', id, 'PLANNED'), aggregateId: id, shipmentId: id, type: 'LOAD_PLANNED', load: { id, ref, clientId, orderIds, laneId, equipment: buildEquipment(laneId, wt, vol), startAt, simulated: opts.simulated, autopilot: opts.autopilot }, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent;
       await writeEvent(ev);
-      if (opts.autopilot) {
-        const load = projectOrders([...events, ev], shipments, t).loads.get(id)!;
-        for (const leg of load.legs) {
-          const r = nextToTender(load, leg.seq, cards, blockedRef.current);
-          if (r) await writeEvent(tenderEvent(load, leg.seq, r, me));
-        }
-      }
+      // the next tick tenders each leg, where the limits and the record allow it (#1209)
+      if (opts.autopilot) setTimeout(() => tickRef.current().catch(() => {}), 1500);
       return id;
     },
-    [ord, events, shipments, cards, writeEvent, me],
+    [ord, writeEvent, me],
   );
   const setLoadEquipment = useCallback(
     async (loadId: string, equipment: Equipment) => {
