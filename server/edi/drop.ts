@@ -1,6 +1,10 @@
 // The file drop (issue #105): each run, the scheduled worker reads what is waiting in a team's inbox folder of
 // the Storage bucket "edi", writes what the files say, and moves each file to processed/ or rejected/. Every
 // file is logged in edi_files with its hash, so a file dropped twice is read once. Files are never deleted.
+// An invoice file counts as an invoice audit import under the team's plan (src/kernel/plans.ts, #495): once the plan's
+// imports are used, the file is rejected with the plan's reason. That row is logged under `<hash>:plan`, not the bare
+// hash, so the same file dropped again after the team moves to a larger plan is read.
+import { planRefusal, planUsage, projectPlan } from '../../src/kernel/plans';
 import { project } from '../../src/kernel/projector';
 import type { KernelEvent } from '../../src/kernel/types';
 import type { StagingItem } from '../../src/kernel/intake';
@@ -85,6 +89,15 @@ export async function processDrop(store: EdiStore, teamId: string, events: Kerne
         // a file the readers choke on is rejected, not left to block the inbox
         r = { format: 'unknown', status: 'rejected', reason: `Could not read the file: ${String((e as Error)?.message ?? e).slice(0, 200)}`, events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
       }
+      let key = sha;
+      if (r.status === 'ok' && r.counts.invoices > 0) {
+        // the same check the page makes before an import (kernel addInvoices), on the live log as it is now
+        const why = planRefusal(projectPlan(all), planUsage(all, [], now), 'auditImport');
+        if (why) {
+          r = { ...r, status: 'rejected', reason: `${why} Then drop the file in the inbox again.`, events: [], staging: null, counts: { ...r.counts, invoices: 0 } };
+          key = `${sha}:plan`;
+        }
+      }
       if (r.events.length) {
         await store.insertEvents(teamId, r.events);
         out.events.push(...r.events);
@@ -94,7 +107,7 @@ export async function processDrop(store: EdiStore, teamId: string, events: Kerne
       if (r.staging) await store.insertStaging(teamId, r.staging);
       const dest = `${teamId}/${r.status === 'ok' ? 'processed' : 'rejected'}/${stamp}-${name}`;
       // logged before the move: if the move fails, the next run finds the hash and only moves the file
-      await store.log({ team_id: teamId, name, path: dest, sha256: sha, format: r.format, status: r.status, reason: r.reason?.slice(0, 500), ...r.counts, event_ids: r.events.map((e) => e.id), staging_id: r.staging?.id });
+      await store.log({ team_id: teamId, name, path: dest, sha256: key, format: r.format, status: r.status, reason: r.reason?.slice(0, 500), ...r.counts, event_ids: r.events.map((e) => e.id), staging_id: r.staging?.id });
       await store.move(path, dest);
       out.files++;
     } catch (e) {
