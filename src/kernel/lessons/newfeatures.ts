@@ -355,7 +355,7 @@ const ROAD: Lesson[] = [
         ['The carrier', 'The OS, by itself', 'Nobody: it is cancelled'],
       ),
     ],
-    wrap: 'An award becomes an accepted tender on the load, so the leg is covered the usual way. In the sandbox, the Marketplace also shows practice trust: simulated verification and on-time ratings from completed practice shipments, with counts and ranges, and an expired sample document check hides the practice listing. Those practice checks do not verify actual GSTINs or documents and use no live provider.',
+    wrap: 'An award becomes an accepted tender on the load, so the leg is covered the usual way. In the sandbox a carrier can also bid itself through a practice link, seeing only its own invitation — the lane, dates and closing time, never the ceiling or other bids — and a late or blocked carrier’s bid is refused with the reason; a real carrier link still needs its route and sign-in. In the sandbox, the Marketplace also shows practice trust: simulated verification and on-time ratings from completed practice shipments, with counts and ranges, and an expired sample document check hides the practice listing. Those practice checks do not verify actual GSTINs or documents and use no live provider.',
   },
   {
     id: 'rd-carrier-desk',

@@ -1,7 +1,7 @@
 // Spot capacity pool (#189): an offer to a pool of carriers, bids ranked on cost, on-time record and
 // carbon, blocked carriers kept out, and an award within the admin's limit or by a person.
 import { ok, done } from './_ok';
-import { projectSpot, offerErrors, bidErrors, spotAwardErrors, rankSpotBids, awardDecision, counterDraft, sampleSpotBids, withinLimit, DEFAULT_SPOT_LIMITS, type SpotOffer } from '../../src/kernel/spot';
+import { projectSpot, offerErrors, bidErrors, spotAwardErrors, rankSpotBids, awardDecision, counterDraft, sampleSpotBids, withinLimit, spotCarrierLinkFor, spotCarrierLinkId, spotCarrierLinkUrl, carrierInvitation, linkBid, DEFAULT_SPOT_LIMITS, type SpotOffer } from '../../src/kernel/spot';
 import type { LoadState, Ranked, Scorecard } from '../../src/kernel/orders';
 
 let t = 1_000_000;
@@ -11,7 +11,7 @@ const offer: SpotOffer = { id: 'spot1', loadId: 'L1', legSeq: 1, partyIds: ['MAE
 const bid = (partyId: string, rateInr: number, id = `b_${partyId}`) => ({ id, offerId: 'spot1', partyId, rate: rateInr, ccy: 'INR' as const, rateInr, via: 'manual' as const });
 
 const load = {
-  id: 'L1', ref: 'LD-1', status: 'Planning', weightKg: 10_000, volumeCbm: 30,
+  id: 'L1', ref: 'LD-1', status: 'Planning', weightKg: 10_000, volumeCbm: 30, startAt: 1_000_000 + 24 * H, requiredAt: 1_000_000 + 72 * H,
   legs: [{ seq: 1, mode: 'ocean', from: 'INNSA', to: 'NLRTM', tenders: [] }],
 } as unknown as LoadState;
 const card = (partyId: string, onTimePct: number, legs: number): Scorecard => ({ partyId, legs, onTime: Math.round(onTimePct * legs), onTimePct, avgDelayH: 0, tenders: 0, accepted: 0, acceptPct: 0.8 });
@@ -96,5 +96,33 @@ ok('practice bids are deterministic for an offer', JSON.stringify(sampleSpotBids
 st = projectSpot([E({ type: 'SPOT_OFFERED', offer }), E({ type: 'SPOT_BID', bid: bid('MAEU', 100_000) }), E({ type: 'SPOT_BID_WITHDRAWN', offerId: 'spot1', bidId: 'b_MAEU' }), E({ type: 'SPOT_CANCELLED', offerId: 'spot1', reason: 'Load postponed' })]);
 o = st.offers.get('spot1')!;
 ok('a withdrawn bid goes and a cancelled offer stays cancelled', o.bids.length === 0 && o.status === 'cancelled' && o.cancelled?.reason === 'Load postponed');
+
+// carrier practice link: own invitation only, bid joins the ranking, late/blocked refused
+st = projectSpot([E({ type: 'SPOT_OFFERED', offer })]);
+o = st.offers.get('spot1')!;
+const linkEv = spotCarrierLinkFor(o, 'MAEU', true);
+ok('a practice link is deterministic and expires at the close', linkEv.type === 'SPOT_CARRIER_LINK_SET' && linkEv.linkId === spotCarrierLinkId('spot1', 'MAEU') && linkEv.expiresAt === offer.closesAt && spotCarrierLinkUrl('https://x.test/', linkEv.linkId) === `https://x.test/spot.html#t=${linkEv.linkId}`);
+let threw = '';
+try { spotCarrierLinkFor(o, 'MAEU'); } catch (e) { threw = (e as Error).message; }
+ok('a non-simulated link is refused; the real route stays with #12', /practice only/.test(threw));
+st = projectSpot([E({ type: 'SPOT_OFFERED', offer }), E(linkEv), E({ type: 'SPOT_BID', bid: bid('HLCU', 90_000) })]);
+const invite = carrierInvitation(st, spotCarrierLinkId('spot1', 'MAEU'), load)!;
+ok('the invitation shows the lane, dates and closing time', !!invite && invite.from.length > 0 && invite.to.length > 0 && invite.closesAt === offer.closesAt && invite.startAt === load.startAt);
+ok('the invitation never carries the ceiling, other bids, revenue or margin', !/ceiling|revenue|margin|90000|90,000|HLCU/i.test(JSON.stringify(invite)), JSON.stringify(invite));
+ok('an unknown link shows nothing', carrierInvitation(st, 'spotlink-nope', load) === null);
+const lb = linkBid(st, spotCarrierLinkId('spot1', 'MAEU'), 95_000, 'INR', nobody, 1_000_000);
+ok('a link bid is a deterministic event marked via link', lb.type === 'SPOT_BID' && lb.bid.id === 'sbid_spot1_MAEU_link' && lb.bid.via === 'link');
+st = projectSpot([E({ type: 'SPOT_OFFERED', offer }), E(linkEv), E({ type: 'SPOT_BID', bid: bid('HLCU', 90_000) }), E(lb)]);
+ok('a link bid joins the existing ranking', rankSpotBids(st.offers.get('spot1')!, load, cards).some((r) => r.bid.via === 'link' && r.bid.partyId === 'MAEU'));
+st = projectSpot([E({ type: 'SPOT_OFFERED', offer }), E(lb)]); // no link event first
+ok('a link bid without its link event is ignored', st.offers.get('spot1')!.bids.length === 0);
+for (const [label, fn, re] of [
+  ['late', () => linkBid(projectSpot([E({ type: 'SPOT_OFFERED', offer }), E(linkEv)]), spotCarrierLinkId('spot1', 'MAEU'), 1, 'INR', nobody, offer.closesAt + 1), /expired|closed/],
+  ['blocked', () => linkBid(projectSpot([E({ type: 'SPOT_OFFERED', offer }), E(linkEv)]), spotCarrierLinkId('spot1', 'MAEU'), 1, 'INR', { has: (p: string) => p === 'MAEU' }, 1_000_000), /blocked/],
+] as const) {
+  let msg = '';
+  try { fn(); } catch (e) { msg = (e as Error).message; }
+  ok(`a ${label} link bid is refused with the reason`, re.test(msg), msg);
+}
 
 done();

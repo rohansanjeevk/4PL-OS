@@ -1,0 +1,3 @@
+## Carrier-side spot bidding through a practice link (#189)
+
+In the sandbox, a carrier in a spot pool can bid itself through a practice link (token after the #, as the driver, supplier and dock links do), seeing only its own invitation — the lane, dates and closing time, never the ceiling, other carriers' bids, revenue or margin. The bid lands as an event and joins the existing ranking; a bid after the closing time or from a blocked carrier is refused with the reason. Labelled simulated, sandbox only; a real carrier route or sign-in stays with the code session (#12), so #189 stays open for that part.
