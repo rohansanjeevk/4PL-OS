@@ -4,6 +4,7 @@
 //   node scripts/test-program.mjs mining       (pnpm test:mining)      tests/program/mining.ts
 //   node scripts/test-program.mjs aftermerge   (pnpm test:aftermerge)  tests/program/aftermerge.ts
 //   node scripts/test-program.mjs pyjobs input|check …                tests/program/pyjobs.ts (#448)
+//   node scripts/test-program.mjs pyml input|compare …               tests/program/pyml.ts (#1174)
 // Settings are environment variables; see the top of tests/program/nightly.ts.
 import { build } from 'esbuild';
 import { mkdirSync } from 'node:fs';
@@ -14,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'node_modules', '.cache', 'checks');
 mkdirSync(out, { recursive: true });
-const entry = ['nightly', 'mining', 'aftermerge', 'pyjobs'].includes(process.argv[2]) ? process.argv[2] : 'nightly';
+const entry = ['nightly', 'mining', 'aftermerge', 'pyjobs', 'pyml'].includes(process.argv[2]) ? process.argv[2] : 'nightly';
 const outfile = join(out, `test-program-${entry}.mjs`);
 await build({
   entryPoints: [join(root, 'tests', 'program', `${entry}.ts`)],

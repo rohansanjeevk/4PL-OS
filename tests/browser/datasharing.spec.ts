@@ -14,6 +14,16 @@ test('data sharing: terms, preview, consent on and off in the history, read-only
   await expect(box).toContainText('No consent given yet');
   await expect(box).toContainText('Never shared');
 
+  // simulated lane indices (#517): thresholds, methodology, licence and downloads, sandbox only
+  const indices = page.getByTestId('data-indices');
+  await expect(indices).toContainText('Lane rate and reliability indices');
+  await expect(indices).toContainText('simulated');
+  await expect(page.getByTestId('data-indices-table')).toContainText('West and central India');
+  await expect(indices).toContainText('Methodology');
+  await expect(indices.getByRole('button', { name: 'Download simulated CSV' })).toBeVisible();
+  await expect(indices.getByRole('button', { name: 'Download simulated JSON' })).toBeVisible();
+  await expect(indices).not.toContainText('East India');
+
   // the preview of the marketplace use: regions, simulated, no place names
   const market = page.getByTestId('sharing-use-marketplace');
   await expect(market).toContainText('What is shared');

@@ -53,6 +53,59 @@ export interface Recording {
   rejected: Record<string, number>;
 }
 
+/** Maximum time between positions used for a movement observation, in seconds. */
+export const CALIBRATION_MAX_GAP_S = 5;
+export interface RobotObservation {
+  vehicle: string;
+  intervals: number;
+  /** Empirical quartiles of straight-line displacement / elapsed time, in metres per second. */
+  speed: { low: number; median: number; high: number } | null;
+  excluded: { time: number; gap: number; map: number; driving: number; displacement: number };
+}
+export interface RobotObservations {
+  sample: boolean;
+  maxGapS: number;
+  robots: RobotObservation[];
+}
+
+/**
+ * Summarise the recorded positions, separately for each robot. A straight-line displacement rate is
+ * a lower bound on the average path speed only when the positions are accurate; it cannot reveal the
+ * path taken or a speed distribution between readings. No simulation parameters are changed.
+ */
+export function observeRecording(ws: Workspace, rec: Recording): RobotObservations {
+  if (ws !== 'sandbox') throw new Error('Recorded robot observations are available in the sandbox only.');
+  const robots = new Map<string, { prev?: ReplayMessage; speeds: number[]; excluded: RobotObservation['excluded'] }>();
+  for (const m of rec.messages) {
+    let row = robots.get(m.vehicle);
+    if (!row) {
+      row = { speeds: [], excluded: { time: 0, gap: 0, map: 0, driving: 0, displacement: 0 } };
+      robots.set(m.vehicle, row);
+    }
+    const prev = row.prev;
+    row.prev = m;
+    if (!prev) continue;
+    const dt = m.t - prev.t;
+    if (!Number.isFinite(dt) || dt <= 0) { row.excluded.time++; continue; }
+    if (dt > CALIBRATION_MAX_GAP_S) { row.excluded.gap++; continue; }
+    const a = prev.state.agvPosition, b = m.state.agvPosition;
+    const mapA = a.mapId?.trim(), mapB = b.mapId?.trim();
+    if (!mapA || !mapB || mapA !== mapB) { row.excluded.map++; continue; }
+    if (prev.state.driving !== true || m.state.driving !== true) { row.excluded.driving++; continue; }
+    const speed = Math.hypot(b.x - a.x, b.y - a.y) / dt;
+    if (!Number.isFinite(speed)) { row.excluded.displacement++; continue; }
+    row.speeds.push(speed);
+  }
+  const quantile = (sorted: number[], p: number) => {
+    const i = (sorted.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i);
+    return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo);
+  };
+  return { sample: rec.sample, maxGapS: CALIBRATION_MAX_GAP_S, robots: [...robots].map(([vehicle, row]) => {
+    const sorted = row.speeds.sort((a, b) => a - b);
+    return { vehicle, intervals: sorted.length, speed: sorted.length >= 3 ? { low: quantile(sorted, 0.25), median: quantile(sorted, 0.5), high: quantile(sorted, 0.75) } : null, excluded: row.excluded };
+  }) };
+}
+
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 

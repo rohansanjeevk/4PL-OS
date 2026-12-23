@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
-import { actedAlone, actsAlone, AGENT, convene, limitChanges, projectLimits, ROOM, withinLimits, type AgentId, type Limits, type Msg, type Plan, type PlanState } from '@/kernel/ops';
+import { actedAlone, actsAlone, AGENT, convene, limitChanges, projectLimits, ROOM, withinLimits, type Limits, type Msg, type Plan, type PlanState } from '@/kernel/ops';
 import { fitSteps } from '@/kernel/twin';
 import { acceptance, decidedMoves, PAYBACK } from '@/kernel/overrides';
 import { earnedKinds, projectBars, standings } from '@/kernel/autonomy';
@@ -12,6 +12,7 @@ import { CLIENT } from '@/kernel/ref';
 import { shipSla } from '@/kernel/sla';
 import type { Incident } from '@/kernel/radar';
 import { Btn, Chevron, cx, Intro, PageHead, SectionHead, Waiting } from './bits';
+import { AgentMark } from './AgentMark';
 import { rel } from './format';
 import { sevDot } from './RadarBits';
 import { OpsPaths } from './OpsPaths';
@@ -229,7 +230,7 @@ export function Ops() {
               <div className="mt-3 grid gap-x-6 gap-y-2.5 text-body sm:grid-cols-2 2xl:grid-cols-3">
                 {ROOM.map((a) => (
                   <div key={a} className="flex items-center gap-2.5">
-                    <Chip a={a} />
+                    <AgentMark a={a} />
                     <span className="min-w-0 leading-tight">
                       <span className="block font-medium">{AGENT[a].name}</span>
                       <span className="text-small text-muted">{AGENT[a].role}</span>
@@ -286,10 +287,6 @@ export function Ops() {
   );
 }
 
-function Chip({ a }: { a: AgentId }) {
-  return <span className={cx('grid h-7 w-7 shrink-0 place-items-center rounded-[5px] text-[10.5px] font-semibold', a === 'twin' ? 'bg-aibg text-ai' : a === 'lead' ? 'bg-ink text-bg' : 'border border-line bg-raise text-ink')}>{AGENT[a].mark}</span>;
-}
-
 function Thread({ title, msgs, live, onStop, endRef, plan }: { title: string; msgs: Msg[]; live?: boolean; onStop?: () => void; endRef?: React.RefObject<HTMLDivElement | null>; plan?: Plan }) {
   const k = useKernel();
   const label = (id: string) => {
@@ -313,7 +310,7 @@ function Thread({ title, msgs, live, onStop, endRef, plan }: { title: string; ms
       <ol className="space-y-3 px-4 py-3">
         {msgs.map((m, i) => (
           <li key={i} className="flex gap-2.5">
-            <Chip a={m.agent} />
+            <AgentMark a={m.agent} />
             <div className="min-w-0 flex-1">
               <div className="text-[12px]">
                 <span className="font-semibold">{AGENT[m.agent].name}</span> <span className="text-muted">· {AGENT[m.agent].role}</span>
