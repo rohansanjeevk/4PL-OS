@@ -10,6 +10,7 @@ import { flatten, project } from './projector';
 import { makeProjector } from './snapshot';
 import { eventVersions, identityKey, stableMap, typesKey } from './projectionmemo';
 import { deriveExceptions } from './rules';
+import { paperEvents, papersFor } from './practicepapers';
 import { creationEvent, dueEvents, makePlan, silentWindow } from './sim';
 import { evtId, hash, H, D } from './ids';
 import { CLIENT_SENSOR_LIMITS, SAMPLE_LIMITS, cleanLimits, readingsId, sampleReadings, type SensorLimits } from './sensors';
@@ -1238,7 +1239,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
         const created = creationEvent(id, plan, createdAt);
         const fake = project([created], t).get(id)!;
         const due = dueEvents(fake, new Set(), t);
-        const batch: StoredDoc = { kind: 'batch', source: 'sim', label: `Simulated shipment ${plan.ref}`, events: [created, ...due] };
+        const batch: StoredDoc = { kind: 'batch', source: 'sim', label: `Simulated shipment ${plan.ref}`, events: [created, ...due, ...papersFor(id, plan, due, createdAt, t)] };
         jobs.push(
           put(`events/bat_${hash(id + ':seed')}`, batch as unknown as Record<string, unknown>).then(() => {
             done++;
@@ -1267,7 +1268,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
         plan.ref = `${shipper?.refPrefix ?? '4PL'}-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(startNo + i).padStart(5, '0')}`;
         const created = creationEvent(id, plan, createdAt);
         const fake = project([created], t).get(id)!;
-        chunk.push(created, ...dueEvents(fake, new Set(), t));
+        const due = dueEvents(fake, new Set(), t);
+        chunk.push(created, ...due, ...papersFor(id, plan, due, createdAt, t));
         if ((i + 1) % 20 === 0 || i === n - 1) {
           pending.push(put(`events/bat_${hash(`${batchSeed}:${first}`)}`, { kind: 'batch', source: 'sim', label: `Scale test, shipments ${first + 1} to ${i + 1}`, events: chunk } as unknown as Record<string, unknown>));
           chunk = [];
@@ -1327,7 +1329,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     for (const s of shipments.values()) {
       if (!s.plan.sim) continue;
       if (s.actualDelivery && s.podUploaded && t - s.actualDelivery > 3 * D) continue;
-      const due = dueEvents(s, eventIds, t).filter((e) => !queued.current.has(e.id));
+      const act = (seq: number, code: MilestoneCode) => s.legs.find((l) => l.seq === seq)?.milestones.find((m) => m.code === code)?.act;
+      const due = [...dueEvents(s, eventIds, t), ...paperEvents(s.id, s.plan, act, s.createdAt, t, (id) => eventIds.has(id))].filter((e) => !queued.current.has(e.id));
       if (due.length) {
         due.forEach((e) => queued.current.add(e.id));
         written += due.length;

@@ -25,6 +25,7 @@ import { suggestHs, type HsSuggestion } from './exporter';
 import { conv } from './audit';
 import { measure } from './freetime';
 import { dayStart } from './docks';
+import { importLegOf, territory } from './importleg';
 import { CLIENT, LOC, PARTY } from './ref';
 import { D, H, hash } from './ids';
 import type { FamilyId } from './eventfamily';
@@ -42,6 +43,7 @@ export const SOURCES = {
   ftp: { label: 'India, Foreign Trade Policy 2023, paragraph 2.06', url: 'https://content.dgft.gov.in/Website/Chapter_2_Revised_FTP_v1.2.2.pdf', read: READ },
   cfr: { label: 'United States, 19 CFR 142.3(a)', url: 'https://www.ecfr.gov/current/title-19/chapter-I/part-142/subpart-A/section-142.3', read: READ },
   origin: { label: 'India, rules of origin under trade agreements (CAROTAR 2020), rule 3', url: 'https://bangalorecustoms.gov.in/wp-content/uploads/2024/02/CAROTAR-221023-1.pdf', read: READ },
+  sea: { label: 'India, Nhava Sheva Customs public notice 29/2024 on late bills of entry', url: 'https://jawaharcustoms.gov.in/pdf/PN-2024/PN-29-2024.pdf', read: READ },
   entry: { label: 'India, Bengaluru Customs public notice 12/2021 on when to file a bill of entry', url: 'https://bangalorecustoms.gov.in/wp-content/uploads/2023/12/air_pn_12_2021.pdf', read: READ },
 } satisfies Record<string, Source>;
 const official = (source: Source): Basis => ({ kind: 'official', source });
@@ -56,28 +58,30 @@ export const DOC_RULES: Record<string, Record<Need, Basis>> = {
 };
 const ANYWHERE: Record<Need, Basis> = { transport: PRACTICE, invoice: PRACTICE, packing: PRACTICE };
 
-const EU = new Set('AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE'.split(' '));
-const territory = (place: string) => {
-  const c = LOC[place]?.country;
-  return c && EU.has(c) ? 'EU' : c;
-};
 /** The leg that brings the goods into the customs territory they are going to; undefined when nothing is imported. */
-export function importLeg(s: ShipmentState): LegState | undefined {
-  const into = territory(s.plan.destination);
-  if (!into) return undefined;
-  return s.legs.find((l) => (l.mode === 'ocean' || l.mode === 'air') && territory(l.to) === into && !!territory(l.from) && territory(l.from) !== into);
-}
+export const importLeg = (s: ShipmentState): LegState | undefined => importLegOf(s.legs, s.plan.destination);
 
-/** Imports into India by sea from these may be filed until the end of the day of arrival (the notice in SOURCES.entry). */
+/** Imports into India by sea from these may be filed until the end of the day of arrival (the notices in SOURCES.sea and SOURCES.entry). */
 const SAME_DAY = new Set(['BD', 'MV', 'MM', 'PK', 'LK']);
 /** When the papers have to be in hand. India's filing time is the official one; elsewhere it is the arrival, a practice rule. */
 export function papersDue(leg: LegState, arrival: number): { at: number; why: string; basis: Basis } {
   if (LOC[leg.to]?.country !== 'IN') return { at: arrival, why: 'before it arrives', basis: PRACTICE };
   const day = dayStart(leg.to, arrival);
+  const basis = official(leg.mode === 'air' ? SOURCES.entry : SOURCES.sea);
   const sameDay = leg.mode === 'air' || SAME_DAY.has(LOC[leg.from]?.country ?? '');
   return sameDay
-    ? { at: dayStart(leg.to, day + D + 2 * H), why: 'the bill of entry is due by the end of the day it arrives', basis: official(SOURCES.entry) }
-    : { at: day, why: 'the bill of entry is due by the end of the day before it arrives', basis: official(SOURCES.entry) };
+    ? { at: dayStart(leg.to, day + D + 2 * H), why: 'the bill of entry is due by the end of the day it arrives', basis }
+    : { at: day, why: 'the bill of entry is due by the end of the day before it arrives', basis };
+}
+/**
+ * Whether the bill or air waybill can be expected yet. A line issues a bill once the goods are on board, so asking before
+ * the ship sails only annoys: it counts as missing a tenth of the passage after it left, or should have. A practice rule.
+ */
+export function transportDue(leg: LegState, now: number): boolean {
+  const left = leg.milestones.find((m) => m.code === 'DEPARTED');
+  const arrive = leg.milestones.find((m) => m.code === 'ARRIVED');
+  if (!left || !arrive) return true;
+  return now >= (left.act ?? left.est ?? left.plannedAt) + (leg.mode === 'ocean' ? (arrive.plannedAt - left.plannedAt) / 10 : 0);
 }
 
 // ---------- the answer ----------
@@ -90,7 +94,7 @@ export interface Holder {
 }
 export interface Gap {
   id: string;
-  kind: 'missing' | 'field' | 'differs' | 'bill' | 'certificate';
+  kind: 'none' | 'missing' | 'field' | 'differs' | 'bill' | 'certificate';
   title: string;
   /** why it matters, or where each value was read */
   detail: string;
@@ -183,7 +187,14 @@ function supplierOf(s: ShipmentState, docs: Doc[]): Holder {
   return exporting && client ? { role: 'supplier', name: client, client: true } : { role: 'supplier', name: null, client: false };
 }
 
-type Checked = Omit<ReadyInput, 'now' | 'ships'>;
+const notYet = (k: DocKind) => (k === 'BL' ? 'The bill of lading is not expected yet: the line issues it after the ship sails.' : 'The air waybill is not expected yet: the flight has not left.');
+function heldBill(s: ShipmentState, bill: BillState | undefined): Gap[] {
+  if (!bill?.holder || bill.surrendered) return [];
+  const client = CLIENT[s.plan.clientId]?.name;
+  return [{ id: `bill:${bill.id}`, kind: 'bill', title: 'Bill of lading not surrendered', detail: `Our record says ${bill.holder} holds it. The port usually will not release the container without it.`, basis: PRACTICE, holder: { role: 'bill holder', name: bill.holder, client: !!client && sameParty(bill.holder, client) }, ask: `Please surrender bill of lading ${bill.number} to the carrier, and tell us when it is done.` }];
+}
+
+type Checked = Omit<ReadyInput, 'ships'>;
 function gapsOf(s: ShipmentState, leg: LegState, docs: Doc[], o: Checked): { gaps: Gap[]; unchecked: string[] } {
   const into = territory(leg.to) ?? '';
   const rules = DOC_RULES[into] ?? ANYWHERE;
@@ -196,7 +207,17 @@ function gapsOf(s: ShipmentState, leg: LegState, docs: Doc[], o: Checked): { gap
     gaps.push({ id: `missing:${kind}`, kind: 'missing', title: `${DOC_LABEL[kind]} not here`, detail, basis: rules[need], holder, ask: `Please send the ${DOC_LABEL[kind].toLowerCase()}.` });
 
   const transport: DocKind = leg.mode === 'air' ? 'AWB' : 'BL';
-  if (!has(transport)) missing('transport', transport, carrier, 'Customs and the broker identify the goods by it.');
+  const expected = transportDue(leg, o.now);
+  const bill = o.bills?.get(s.id);
+  if (!docs.length) {
+    // nothing at all is one question, not three
+    const needs = ['commercial invoice', 'packing list', ...(expected ? [DOC_LABEL[transport].toLowerCase()] : [])];
+    gaps.push({ id: 'none', kind: 'none', title: 'No papers on record yet', detail: `Customs will want the ${list(needs)}.`, basis: rules.invoice, holder: supplier, ask: `Please send the ${list(needs)}.` });
+    if (!expected) unchecked.push(notYet(transport));
+    return { gaps: [...gaps, ...heldBill(s, bill)], unchecked };
+  }
+  if (!has(transport) && !expected) unchecked.push(notYet(transport));
+  else if (!has(transport)) missing('transport', transport, carrier, 'Customs and the broker identify the goods by it.');
   if (!has('INVOICE')) missing('invoice', 'INVOICE', supplier, 'The declared value and the duty start from it.');
   if (!has('PACKING_LIST')) {
     // India accepts one combined paper; an invoice that states packages and weight may be one, which a person can see
@@ -237,11 +258,7 @@ function gapsOf(s: ShipmentState, leg: LegState, docs: Doc[], o: Checked): { gap
     });
   }
 
-  const bill = o.bills?.get(s.id);
-  if (bill?.holder && !bill.surrendered) {
-    const client = CLIENT[s.plan.clientId]?.name;
-    gaps.push({ id: `bill:${bill.id}`, kind: 'bill', title: 'Bill of lading not surrendered', detail: `Our record says ${bill.holder} holds it. The port usually will not release the container without it.`, basis: PRACTICE, holder: { role: 'bill holder', name: bill.holder, client: !!client && sameParty(bill.holder, client) }, ask: `Please surrender bill of lading ${bill.number} to the carrier, and tell us when it is done.` });
-  }
+  gaps.push(...heldBill(s, bill));
 
   // a certificate of origin, where it would lower the duty
   const certificate = docs.find((d) => d.kind === 'COO');

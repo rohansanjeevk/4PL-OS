@@ -49,7 +49,9 @@ const gapsIn = (p: Proposal) => (Array.isArray(p.params?.gaps) ? p.params.gaps.m
 const shipOf = (p: Proposal, f: AgentFacts) => f.shipments.get(p.target.shipmentId ?? '');
 /** Which of the proposal's gaps are open; only the needed ones, unless it asked for nothing else. */
 function stillOpen(p: Proposal, s: ShipmentState, f: AgentFacts, until?: number): Gap[] {
-  const mine = openGaps(s, input(f, until)).filter((g) => gapsIn(p).includes(g.id));
+  // asked for everything at once: settled only when none of it is missing
+  const all = gapsIn(p).includes('none');
+  const mine = openGaps(s, { ...input(f, until), now: until ?? Infinity }).filter((g) => gapsIn(p).includes(g.id) || (all && g.kind === 'missing'));
   return mine.some((g) => !g.optional) ? mine.filter((g) => !g.optional) : gapsIn(p).every((id) => id === 'missing:COO') ? mine : [];
 }
 const arrivedAt = (s: ShipmentState) => importLeg(s)?.milestones.find((m) => m.code === 'ARRIVED')?.act;

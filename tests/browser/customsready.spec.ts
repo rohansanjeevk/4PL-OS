@@ -1,6 +1,6 @@
 // Customs papers before arrival (#1186): from the Academy's practice import, a missing certificate and a difference are
 // found days ahead, the message is written, a person says it was sent, and settling the difference makes it ready.
-import { test, expect } from './fixtures';
+import { test, expect, loadDemo } from './fixtures';
 
 test('papers missing or differing are found before an import arrives, and asked for', async ({ app }) => {
   const { page } = app;
@@ -60,5 +60,37 @@ test('papers missing or differing are found before an import arrives, and asked 
   await aside.getByRole('button', { name: 'Booking is right' }).first().click();
   await expect(bar.getByTestId('lesson-complete')).toBeVisible();
   await expect(row).toContainText('Ready, and a lower duty may be possible');
+  expect(app.errors).toEqual([]);
+});
+
+test('the demo shows mostly ready imports, and the desk looks by itself', async ({ app }) => {
+  const { page } = app;
+  test.setTimeout(180_000);
+  await loadDemo(app);
+  // a fresh visit with no round on record: the agents' timer must run the Customs desk with nobody pressing anything
+  await page.evaluate(() => localStorage.removeItem('fourpl.agentsRun.sandbox'));
+  await page.reload();
+  await page.evaluate(() => (location.hash = 'audit'));
+  await page.getByRole('navigation', { name: 'Audit views' }).getByRole('button', { name: 'Customs papers' }).click();
+  const head = page.getByTestId('customs-ready').getByRole('heading', { level: 1 });
+  await expect(head).toHaveText(/^\d+ of \d+ imports ready for customs$/);
+  const [ready, all] = (await head.innerText()).match(/\d+/g)!.map(Number);
+  expect(ready).toBeGreaterThan(all / 2);
+  expect(ready).toBeLessThan(all);
+  const rows = page.getByTestId('customs-row');
+  await expect(rows).toHaveCount(all);
+  if (process.env.SHOTS) {
+    await page.screenshot({ path: `${process.env.SHOTS}/demo.png` });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: `${process.env.SHOTS}/demophone.png` });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+  }
+  const byItself = () =>
+    page.evaluate(() => {
+      const store = JSON.parse(localStorage.getItem('fourpl-os-local-v1') ?? '{}') as Record<string, { event?: Ev; events?: Ev[] }>;
+      type Ev = { type: string; duty?: string; proposals?: unknown[] };
+      return Object.values(store).flatMap((d) => (d.event ? [d.event] : (d.events ?? []))).filter((e) => e.type === 'AGENT_PROPOSED' && e.duty === 'customs.readiness').reduce((n, e) => n + (e.proposals?.length ?? 0), 0);
+    });
+  await expect.poll(byItself, { timeout: 60_000, message: 'the timer ran the Customs desk' }).toBeGreaterThan(0);
   expect(app.errors).toEqual([]);
 });
