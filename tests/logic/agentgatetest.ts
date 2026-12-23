@@ -184,6 +184,8 @@ const raised = { id: 'evt_r', aggregateId: '_replan', shipmentId: '_replan', typ
 put([raised], ctx());
 put([stopEvent('all', undefined, (step(), ctx()))], ctx());
 ok('a stop on everything holds for the agents that were here before', fails(() => put([{ ...raised, id: 'evt_r2' } as KernelEvent], ctx()), /re-planning is stopped/));
+const tender = { ...raised, id: 'evt_t', type: 'TENDER_SENT', tender: { id: 't1', loadId: 'L1' } } as unknown as KernelEvent;
+ok('and for the autopilot’s tenders, not a person’s', fails(() => put([tender], ctx()), /bookings is stopped/) && !fails(() => guardStopped([{ ...tender, actor: 'admin' } as KernelEvent], () => bookOf(ctx().facts))));
 ok('and people can still work', (put([approvedBy('I31', 'admin', now)], ctx()), true));
 
 // ---------- the record shows what went round the gate ----------
