@@ -28,6 +28,7 @@ import { runTwin, type StepModel } from './twin';
 import type { Incident } from './radar';
 import { legOnTime } from './sla';
 import { wilson } from './metrics';
+import { checkBooking } from './checker';
 import { evtId, H, hash } from './ids';
 import { PARTY } from './ref';
 
@@ -395,6 +396,7 @@ const bare = (l: BookingLimits): BookingLimits => ({ perBookingInr: l.perBooking
 export function proposalWaits(d: Draft, book: BookingBook, ctx: Pick<BookingCtx, 'events' | 'now'>): string[] {
   const w = aloneErrors(d, book, ctx.now);
   for (const seq of noOffer(d, ctx.events)) if (d.legs.find((g) => g.legSeq === seq)?.options[0]?.price.kind !== 'spot') w.push(`Leg ${seq} has a spot offer open.`);
+  for (const f of checkBooking(d, ctx.events, ctx.now)) w.push(`The Checker: ${f.why}`); // a second reading of the log (#1189)
   return w;
 }
 

@@ -15,7 +15,7 @@ import { evtId, hash, H, D } from './ids';
 import { CLIENT_SENSOR_LIMITS, SAMPLE_LIMITS, cleanLimits, readingsId, sampleReadings, type SensorLimits } from './sensors';
 import { CLIENT, CLIENTS, LOC, PARTIES, PARTY } from './ref';
 import { aiBlock, projectAiSettings } from './aipolicy';
-import { AiError, setAiBlock, suggestDamage as claudeDamage } from './ai';
+import { AiError, checkerLook, setAiBlock, suggestDamage as claudeDamage } from './ai';
 import { compactionPlan, fitDoc, removable } from './compaction';
 import { postingDocs, toEvents, type Candidate, type StagingItem } from './intake';
 import type { MilestoneCode } from './types';
@@ -75,7 +75,7 @@ import { collectedTax, creditTax, entityForClient, projectTaxMarkets, type Marke
 import { invoiceLines as returnInvoiceLines, projectGoodsReturns } from './returns';
 import { conv } from './audit';
 import { inWorkspace, manualLegs, projectReference, projectWork, stampWorkspace, workspacePath, type Handover, type NewShipment, type Workspace } from './work';
-import { aloneNow, bookOf, decideEvents, doneEvents, dutiesIn, guardAgents, guardStopped, isAgentDoc, limitsEvent, loadDuties, modeEvent, personsEvents, recordRun, resumeEvent, stopEvent, type GateCtx } from './agents/gate';
+import { aloneNow, bookOf, claudeLook, decideEvents, doneEvents, dutiesIn, guardAgents, guardStopped, isAgentDoc, limitsEvent, loadDuties, modeEvent, personsEvents, recordRun, resumeEvent, stopEvent, type GateCtx } from './agents/gate';
 import { settledStaging } from './agents/intakesettled';
 import { makeFacts, type AgentFacts, type AgentLimits, type AgentMode, type Decision, type DutyId, type StopScope } from './agents/contract';
 import { DUTY_IDS } from './agents/registry';
@@ -240,6 +240,8 @@ export interface KernelApi {
   runAgents: (duties?: DutyId[]) => Promise<{ proposed: number; alone: number; waiting: number }>;
   /** a person approves a proposal, which carries it out in their name, refuses it, or says they did something else */
   decideAgent: (proposalId: string, decision: Decision, reason?: string) => Promise<void>;
+  /** Claude's look for a fault in a waiting proposal (#1189): how many it raised, or null when it did not answer. It can only add */
+  lookAgain: (proposalId: string) => Promise<number | null>;
   setAgentMode: (duty: DutyId, mode: AgentMode) => Promise<void>;
   setAgentLimits: (duty: DutyId, limits: AgentLimits) => Promise<void>;
   /** one job, one agent or all of them; anyone who works here may stop, only an admin starts again */
@@ -413,7 +415,7 @@ const ACTION_KEYS = [
   'withdrawTender', 'bookLoad', 'runBookingAgent', 'decideBooking', 'cancelBooking', 'setPreviewRole', 'setDieselPrices', 'setWeatherWarnings',
   'withdrawWeatherWarning', 'publishCards', 'setFxRate', 'addInvoices', 'practiceEdiInvoice', 'overrideLine', 'approveInvoice',
   'disputeInvoice', 'settleDispute', 'exportInvoices', 'setRadarSource', 'triggerWorldEvent', 'endWorldEvent',
-  'runAgents', 'decideAgent', 'setAgentMode', 'setAgentLimits', 'stopAgents', 'resumeAgents', 'agentFacts',
+  'runAgents', 'decideAgent', 'lookAgain', 'setAgentMode', 'setAgentLimits', 'stopAgents', 'resumeAgents', 'agentFacts',
   'savePlan', 'decidePlan', 'writeRaw', 'setWorkspace', 'saveClient', 'saveParty', 'saveLocation', 'saveLane',
   'importReference', 'handOver', 'markHandoverRead', 'setWatch', 'addNote', 'editNote', 'openNote',
   'recordEmptyRelease', 'recordReturn', 'recordRelease', 'setSensorLimits', 'simSensors', 'openClaim',
@@ -2047,7 +2049,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
           if (!next) break;
           tried.add(next.id);
           try {
-            await writeAgents(doneEvents(next.id, true, mods, c), `Agent: ${next.title}`);
+            // the Checker's rules have passed it. Claude looks too where it can: a fault is recorded, and then the gate waits (#1189)
+            const look = await claudeLook(next, mods[next.duty]!, () => gateCtx.current(), checkerLook);
+            if (look) await writeAgents([look], 'Checker');
+            await writeAgents(doneEvents(next.id, true, mods, gateCtx.current()), `Agent: ${next.title}`);
             out.alone++;
           } catch (e) {
             console.warn('An agent left this for a person:', next.id, e);
@@ -2066,6 +2071,18 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       const duty = bookOf(gateCtx.current().facts).proposals.get(proposalId)?.duty;
       const mods = await loadDuties(duty ? [duty] : []);
       await writeAgents(decideEvents(proposalId, decision, reason, mods, gateCtx.current()), 'Agent proposal decided');
+    },
+    [writeAgents],
+  );
+  const lookAgain = useCallback(
+    async (proposalId: string) => {
+      const p = bookOf(gateCtx.current().facts).proposals.get(proposalId);
+      if (p?.status !== 'waiting') throw new Error('This proposal is not waiting for a decision.');
+      const mods = await loadDuties([p.duty]);
+      const look = await claudeLook(p, mods[p.duty]!, () => gateCtx.current(), checkerLook);
+      if (!look) return null;
+      await writeAgents([look], 'Checker');
+      return look.type === 'AGENT_CHECKED' ? look.items[0].faults.length : 0;
     },
     [writeAgents],
   );
@@ -2578,6 +2595,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     endWorldEvent,
     runAgents,
     decideAgent,
+    lookAgain,
     setAgentMode,
     setAgentLimits,
     stopAgents,

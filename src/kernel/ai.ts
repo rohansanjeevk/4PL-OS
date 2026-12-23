@@ -652,6 +652,11 @@ export async function bookingAdvice(prompt: string): Promise<unknown> {
   return sampleJson(prompt, { cache: false, maxTokens: 600 });
 }
 
+/** Claude's look for faults in a proposal (#1189). Read by `readLook` in checker.ts: it can only add a reason for a person to look. */
+export async function checkerLook(prompt: string): Promise<unknown> {
+  return sampleJson(prompt, { cache: false, maxTokens: 500 });
+}
+
 // ---------- ask the OS ----------
 /** Claude answers a question from the retrieved fact lines only; every shipment it names is checked against them (ask.ts). */
 export async function askWithClaude(q: string, facts: string[], p: Parsed, total: number, simulated: boolean, matches: Match[], signal?: AbortSignal): Promise<Answer> {

@@ -5,6 +5,7 @@ import { AGENT, type AgentId } from '../ops';
 import { acceptance, type Acceptance } from '../overrides';
 import { judge, projectBars, type Bars } from '../autonomy';
 import { wilson } from '../metrics';
+import type { Fault } from '../checker';
 import { DEFAULT_AGENT_LIMITS, DEFAULT_MODE, isDesk, AGENT_MODES, validAgentLimits, type AgentLimits, type AgentMode, type Comparison, type Decision, type DutyId, type ExistingId, type Outcome, type Policy, type Proposal, type StopScope } from './contract';
 import { DUTIES, EXISTING, isDuty, isScope } from './registry';
 
@@ -19,6 +20,8 @@ export interface BookedProposal extends Proposal {
   done?: { at: number; by: string; alone: boolean; moneyInr: number | null; effects: string[]; limits: AgentLimits; limitsSetBy?: string; limitsSetAt?: number; /** done alone though the settings then in force did not allow it; shown, never hidden */ outside?: string };
   compared?: Comparison & { at: number };
   outcome?: Outcome & { at: number };
+  /** the Checker's faults as last recorded (#1189): `rules` as they stood then, `ai` everything Claude has raised, which nothing takes back */
+  checked?: { at: number; rules: Fault[]; ai: Fault[]; looked?: number };
 }
 export interface LimitsInForce extends AgentLimits {
   by?: string;
@@ -111,6 +114,15 @@ export function projectAgents(events: Iterable<KernelEvent>): AgentBook {
           const p = b.proposals.get(x.proposalId);
           if (p?.shadow && !p.compared) p.compared = { agreed: x.agreed, did: x.did, at };
         }
+        break;
+      case 'AGENT_CHECKED':
+        for (const x of e.items ?? []) {
+          const p = b.proposals.get(x.proposalId);
+          if (!p || p.status !== 'waiting' || !Array.isArray(x.faults)) continue;
+          const was = p.checked ?? { at, rules: [], ai: [] };
+          p.checked = e.by === 'ai' ? { ...was, at, looked: at, ai: [...was.ai, ...x.faults] } : { ...was, at, rules: x.faults };
+        }
+        if (e.ai?.calls && isDuty(e.duty)) b.ai.push({ at, duty: e.duty, calls: e.ai.calls, chars: e.ai.chars });
         break;
       case 'AGENT_OUTCOME':
         for (const x of e.items ?? []) {
