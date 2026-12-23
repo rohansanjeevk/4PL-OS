@@ -195,6 +195,7 @@ export type KernelEvent =
   | (Base & import('./openmeteo').FeedEvent)
   | (Base & import('./ops').OpsEvent)
   | (Base & import('./orders').OrderEvent)
+  | (Base & import('./financeaudit').FinanceAuditEvent) // what passed with a carrier about an invoice (#1183)
   | (Base & import('./outreach').OutreachEvent) // carrier chases drafted, approved and sent, and which may go alone (#561)
   | (Base & import('./overrides').OverrideEvent)
   | (Base & import('./parcel').ParcelEvent) // parcel services, bookings, tracking numbers entered, deliveries and invoices (#698)
