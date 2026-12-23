@@ -18,11 +18,25 @@ test('ML bench: a person trains a late-risk prediction and checks it against the
   await expect(bench).toContainText('There is enough to learn from');
   await bench.getByRole('button', { name: 'Use this data' }).click();
   await bench.getByRole('button', { name: 'Train the model' }).click();
-  await expect(bench.getByRole('heading', { name: 'What drives it' })).toBeVisible({ timeout: 90_000 });
+  await expect(bench.getByRole('heading', { name: 'What drives the trained model' })).toBeVisible({ timeout: 90_000 });
+  const used = (await bench.getByTestId('ml-used').textContent())!;
+  expect(used).toMatch(/^Go by the (trained model|delay already showing): /);
+  // both rankings, each with its past check, and the one recommended first
+  const first = used.startsWith('Go by the trained') ? 'model' : 'simple';
+  for (const way of ['simple', 'model']) {
+    const list = bench.getByTestId(`ml-by-${way}`);
+    await expect(list).toContainText(/Past check: \d+ of the \d+ it ranked riskiest were late/);
+    await expect(list.getByText('Recommended', { exact: true })).toHaveCount(way === first ? 1 : 0);
+    expect(await list.getByRole('listitem').count()).toBeGreaterThan(0);
+  }
+  await expect(bench.locator('[data-testid^="ml-by-"]').first()).toHaveAttribute('data-testid', `ml-by-${first}`);
   await expect(bench.getByRole('list', { name: 'What drives the prediction' }).getByRole('listitem').first()).toContainText(/%/);
   await bench.getByRole('button', { name: 'See the past check' }).click();
-  await expect(bench.getByRole('heading', { level: 1 })).toHaveText(/Of the \d+ it ranked riskiest, \d+ were late/);
-  await expect(bench.getByTestId('ml-verdict')).toContainText(/ranking (them|shipments) by the delay already showing/);
+  await expect(bench.getByRole('heading', { level: 1 })).toHaveText(/Of the \d+ ranked riskiest, \d+ were late/);
+  await expect(bench.getByTestId('ml-verdict')).toContainText(/by the delay already showing/);
+  // the past check names the same way as the list
+  await expect(bench.getByText(/\(recommended\)/)).toHaveCount(1);
+  await expect(bench.getByText(first === 'model' ? 'Ranked by the trained model (recommended)' : 'Ranked by the delay showing (recommended)')).toBeVisible();
   await expect(bench.getByRole('table', { name: 'How often each risk level was late' }).getByRole('row')).toHaveCount(4);
   // another question starts again from the data
   await bench.getByRole('button', { name: /1\. Question/ }).click();

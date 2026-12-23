@@ -13,6 +13,8 @@
 //   past records   late share of the lane, carrier, client and mode, over shipments whose outcome was known by then,
 //                  pulled towards the overall share when there are few (PRIOR_N)
 //   to score       open shipments due within LEAD days and not late yet, as they stand now
+//   used           the way the bench recommends: the delay already showing, and the model only when change() calls it
+//                  better on the shipments held back (#1269). The screen shows both; the headline and the watch follow it
 import type { KernelEvent, ShipmentState } from './types';
 import { onTime, primaryMode } from './analytics';
 import { shipSla } from './sla';
@@ -231,12 +233,24 @@ export const riskJob = (t: RiskTable, seed: number): RiskJob => ({
 });
 
 export type Band = 'high' | 'medium' | 'low';
-/** High is as risky as the riskiest fifth of past shipments and more likely late than not; medium is the riskier half. */
-export const BANDS: { id: Band; label: string; share: number; floor: number }[] = [
-  { id: 'high', label: 'High', share: 0.2, floor: 0.5 },
-  { id: 'medium', label: 'Medium', share: 0.5, floor: 0 },
-  { id: 'low', label: 'Low', share: 1, floor: 0 },
+export type RiskWay = 'model' | 'simple';
+/**
+ * High is as risky as the riskiest fifth of past shipments; medium is the riskier half. By the model, high is also more
+ * likely late than not. By the delay showing, neither is ever given to a shipment with no delay.
+ */
+export const BANDS: { id: Band; label: string; share: number; floor: Record<RiskWay, number> }[] = [
+  { id: 'high', label: 'High', share: 0.2, floor: { model: 0.5, simple: 0.01 } },
+  { id: 'medium', label: 'Medium', share: 0.5, floor: { model: 0, simple: 0.01 } },
+  { id: 'low', label: 'Low', share: 1, floor: { model: 0, simple: 0 } },
 ];
+/** One risk level: its cut-off, and how often held-back shipments in it were late. */
+export interface Level {
+  id: Band;
+  label: string;
+  late: number;
+  n: number;
+  least: number;
+}
 export interface RiskCheck {
   tested: number;
   testedLate: number;
@@ -245,10 +259,10 @@ export interface RiskCheck {
   model: { late: number; n: number; cell: Cell };
   simple: { late: number; n: number; cell: Cell };
   change: Change;
-  /** the simple way's own cut-off for high: as much delay showing as the riskiest fifth had, and never none */
-  simpleLeast: number;
-  /** how often held-back shipments in each band were late, by the same cut-offs the open ones get */
-  bands: { id: Band; label: string; late: number; n: number; least: number }[];
+  /** the way recommended, and used by a watch: the model only when it is clearly better */
+  used: RiskWay;
+  /** each way's risk levels, by the same cut-offs the open shipments get */
+  levels: Record<RiskWay, Level[]>;
 }
 const levelOf = (cuts: { id: Band; least: number }[], score: number): Band => cuts.find((b) => score >= b.least)?.id ?? 'low';
 /** The model beside the simple way of ranking, on the shipments held back. */
@@ -266,7 +280,17 @@ export function judgeRisk(t: RiskTable, fit: RiskFit, ships: Map<string, Shipmen
   const plain = by((x) => x.r.simple);
   const s = top(plain);
   const ats = rows.map((x) => x.r.at);
-  const cuts = BANDS.map((b) => ({ id: b.id, label: b.label, least: b.id === 'low' ? -Infinity : Math.max(b.floor, ranked[cut(b.share) - 1]?.score ?? Infinity) }));
+  const levels = (way: RiskWay, order: typeof rows, of: (x: (typeof rows)[number]) => number): Level[] => {
+    const cuts = BANDS.map((b) => {
+      const at = order[cut(b.share) - 1];
+      return { id: b.id, label: b.label, least: b.id === 'low' ? -Infinity : Math.max(b.floor[way], at ? of(at) : Infinity) };
+    });
+    return cuts.map((b) => {
+      const xs = rows.filter((x) => levelOf(cuts, of(x)) === b.id);
+      return { ...b, late: xs.filter((x) => x.r.late).length, n: xs.length };
+    });
+  };
+  const verdict = change(RISK_FOUND, m.rr, s.rr);
   return {
     tested: rows.length,
     testedLate: rows.filter((x) => x.r.late).length,
@@ -274,16 +298,24 @@ export function judgeRisk(t: RiskTable, fit: RiskFit, ships: Map<string, Shipmen
     to: Math.max(...ats),
     model: { late: m.late, n: m.n, cell: m.cell },
     simple: { late: s.late, n: s.n, cell: s.cell },
-    change: change(RISK_FOUND, m.rr, s.rr),
-    simpleLeast: Math.max(0.01, plain[cut(0.2) - 1]?.r.simple ?? Infinity),
-    bands: cuts.map((b) => {
-      const xs = rows.filter((x) => levelOf(cuts, x.score) === b.id);
-      return { ...b, late: xs.filter((x) => x.r.late).length, n: xs.length };
-    }),
+    change: verdict,
+    used: verdict.verdict === 'better' ? 'model' : 'simple',
+    levels: { model: levels('model', ranked, (x) => x.score), simple: levels('simple', plain, (x) => x.r.simple) },
   };
 }
-/** The band of a score, by the cut-offs the held-back shipments set. */
-export const bandOf = (c: RiskCheck, score: number): Band => levelOf(c.bands, score);
+/** The risk level of a score from one way, by the cut-offs the held-back shipments set for it. */
+export const bandOf = (c: RiskCheck, way: RiskWay, score: number): Band => levelOf(c.levels[way], score);
+
+export type RankedOpen = OpenRow & { score: number; band: Band };
+/** The open shipments by one way, riskiest first: the way recommended unless another is asked for. */
+export function rankOpen(t: RiskTable, fit: RiskFit, c: RiskCheck, way: RiskWay = c.used): RankedOpen[] {
+  return t.open
+    .map((o, i) => {
+      const score = way === 'model' ? fit.open[i] : o.simple;
+      return { ...o, score, band: bandOf(c, way, score) };
+    })
+    .sort((a, b) => b.score - a.score || (a.sid < b.sid ? -1 : 1));
+}
 
 /** inputs where either end can be the risky one; for the rest only the high end is a reason */
 const SHAPE = new Set<RiskInputId>(['planned', 'legs', 'weight']);
@@ -299,4 +331,13 @@ export function reasons(t: RiskTable, fit: RiskFit, x: number[], max = 2): strin
     if (asFar <= t.rows.length / 3) out.push(RISK_INPUTS[d.input][d.sign > 0 ? 'more' : 'less']);
   }
   return out;
+}
+const span = (h: number) => (h >= 48 ? `${Math.round(h / 24)} days` : h >= 1 ? `${Math.round(h)} h` : 'under 1 h');
+/** What stands out about one open shipment. Ranked by the delay showing, that delay comes first, then what the model would add. */
+export function standsOut(t: RiskTable, fit: RiskFit, c: RiskCheck, o: OpenRow, way: RiskWay = c.used, max = 2): string[] {
+  if (way === 'model') return reasons(t, fit, o.x, max);
+  const delayH = o.x[0];
+  const own = o.simple > 0 ? [`running ${span(delayH)} behind plan, with ${span(delayH / o.simple)} allowed`] : [];
+  const rest = reasons(t, fit, o.x, max + 1).filter((r) => r !== RISK_INPUTS[0].more);
+  return [...own, ...rest].slice(0, max);
 }
