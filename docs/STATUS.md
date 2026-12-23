@@ -35,6 +35,51 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #1204 (artifact session): Intake → Connect your data (`ui/ConnectData.tsx`, `ui/ConnectFile.tsx`). `kernel/sheetclean.ts`
+  reads an untidy sheet (header, column matches on top of `guessMapping`, dates, units, currency) into plain rows for the
+  existing readers; `kernel/shipsheet.ts` is the shipments reader; `kernel/datafeeds.ts` owns the list of feeds
+  (`feedSources`, used by #1205). New events, contributor level: `DATA_SOURCE_SET`, `DATA_IMPORTED`, `DATA_PLAN_SET` and
+  `SHIPMENT_WITHDRAWN` (an imported shipment taken out: `foldShipment` returns null). New `KernelApi` member
+  `importShipments(build, label)`. New seam `sources.feeds` (`FeedServer`, off), where #1206 plugs in keys, a mail address
+  and scheduled files. `sheetRows` takes `{ iso: true }`; `parseCsv` finds the separator below a title line; a client's own
+  number is kept in `refs['Shipment no']` and carrier files match on it. The client portal does not yet hide a withdrawn
+  shipment (needs a migration, issue filed).
+- #1187 (artifact session): `planning.stock` is built on the agents' contract: `kernel/planningdesk.ts` (the judgement,
+  pure), `kernel/agents/planning.ts` (the duty) and `ui/PlanningDesk.tsx` (Analytics → Planning desk). No new event type.
+  Its action writes nothing, contacts nobody and can never go alone; approving one records the decision only. A decision's
+  id is the plan's cycle, the item, the site and what left its range, so it is raised once a cycle. For the worker (#1191):
+  it needs only events and shipments, but `propose` reads the whole sales history, so give it all events.
+- #1181 (artifact session): agents' control room, **Ops room → Everyday work** (`ui/AgentDesk.tsx`, tab id `agents` of `ops`). `KernelApi` gains
+  `agentBook`. `ui/AgentRuns.tsx` runs every duty with a `load` each five minutes while the app is open, in one tab. A duty that states `saves` on
+  an action (minutes, and the assumption) appears in "Time saved". New need `agents` on the Operations home.
+- #1183 (artifact session): **Finance's freight audit** `kernel/financeaudit.ts` (pure judgement) and
+  `kernel/agents/finance.ts` (duty `finance.audit`). **New events** `INVOICE_REPLY_RECORDED {invoiceId, replyId, text,
+  simulated?}`, `INVOICE_QUESTION_ASKED {invoiceId, lines, letter}`, `INVOICE_DISPUTE_COUNTERED {invoiceId, replyId,
+  letter}` (family `audit`, any contributor). Only the action `approve` may ever go alone; `approve_checked` is the same
+  approval where a person accepted a line or the rate card changed within 7 days. For the worker (#1191): exchange rates
+  are module state in `orders.ts`, so call `setFx` from the log's `FX_RATE_SET` before `propose`, or amounts in rupees
+  use the sample rates. No `KernelApi` change. The tolerance is the freight audit's own (`toleranceFor`), still fixed in code.
+- #1184 (artifact session): the Intake desk is duty `intake.post` (`agents/intake.ts`, judgement in `intakedesk.ts`).
+  No new event type. `OutreachKind` gains `detail`, off for going alone like the others. Staged items may carry
+  `extracted.sender` (carrier, client or unknown, from the address's domain; the address is not stored) and
+  `extracted.reading.fields[].evidence`; an item without a recognised sender is never posted by the desk. `k.staging`
+  shows an item as posted when the log holds the desk's `AGENT_DONE` for it (`agents/intakesettled.ts`); the worker
+  must apply `settledStaging` too (#1191). `resolve()` in `intake.ts` takes the time as an optional last argument.
+- #1182 (artifact session): the duty `lead.exceptions` is built (`kernel/leadexceptions.ts`, `kernel/agents/lead.ts`). No new event type, seam or
+  `KernelApi` member. `clear` may write `MILESTONE`, `EXC_COMMENT` and `EXC_RESOLVE`; `chase` writes `OUTREACH_DRAFTED` only; `correct` and `brief`
+  write nothing. **Code session** (#1191): the worker has no radar incidents in its facts unless it computes them, and then nothing is linked.
+  Exceptions raised by the radar or by self-written rules get no proposal: they are decided once, on the Radar.
+- #552 (Codex): The sources practice EDI seam can inspect a synthetic X12 990 acceptance or rejection against a simulated tender. This narrow example is not a partner implementation; human review, partner-specific mappings, transport, authentication and live integration remain future work.
+- #1181 (artifact session): the agents' contract, `src/kernel/agents/` (guide: `docs/AGENTS.md`). New events `AGENT_PROPOSED`, `AGENT_DECIDED`,
+  `AGENT_DONE`, `AGENT_COMPARED`, `AGENT_OUTCOME`, `AGENT_MODE_SET`, `AGENT_LIMITS_SET`, `AGENT_STOPPED`, `AGENT_RESUMED`; the mode, limits and
+  resumed ones are admin only and wait in `ADMIN_ONLY_AWAITING_DB` (**code session**: #1191). `KernelApi` gains `runAgents`, `decideAgent`,
+  `setAgentMode`, `setAgentLimits`, `stopAgents`, `resumeAgents`, `agentFacts`. `put` refuses any event whose actor starts `desk:` unless the gate
+  allows it, and anything a stopped agent writes alone. `AgentId` in `ops.ts` now has nine members; use `ROOM` for the six in the ops room.
+- #1173 (artifact session): **the Carrier desk books carriers** (`kernel/bookingagent.ts`, `ui/BookingAgent.tsx` on Orders → Carrier desk; the ops room's `carrier` agent, not a new one). **New events** (sandbox only, aggregate shipment id `_booking`): `AGENT_BOOKING_PROPOSED {proposal}`, `AGENT_BOOKING_DECIDED {proposalId, decision, reason?, limits}`, `AGENT_BOOKING_MADE {proposalId, loadId, alone, costInr, legs, limits, limitsSetBy?, limitsSetAt?}`, `AGENT_BOOKING_CANCELLED {proposalId, reason, limits}`, `AGENT_BOOKING_LIMITS_SET {perBookingInr, perDayInr}` (admin; in `ADMIN_ONLY_AWAITING_DB`, migration #1176). **New `KernelApi` members** `runBookingAgent`, `decideBooking`, `cancelBooking`. **`put` now runs `guardBooking`** on any document holding one of these events: it must equal what `bookingEvents` and its siblings would write from the log now, so do not write them with `k.record` (except the limits). `proposeBookings(events, now, limits)` is the pure proposal step for #1181's adapter. `rankLeg` takes an optional `price` override. `ui/AgentMark.tsx` holds the agents' marks, taken out of `Ops.tsx`.
+- #281 (Codex): `sources.practiceRobots.observe` summarises short same-map driving intervals per robot in the sandbox. It reports displacement-rate quartiles and exclusion counts, assumes accurate positions and never changes model settings. Live broker and full calibration remain open.
+- #413 (Codex): incident briefs have a rule-written fallback when AI is unavailable, with estimated exposure and simulation labelled. Live-model CI, the key, spend guard and routing remain open.
+- **Browser shards are split differently (#879).** To repeat one locally: `node scripts/browser-shard.mjs 2/4` (not `pnpm test:browser --shard=2/4`, which picks other tests). In CI a trace is recorded only on the retry, so a test that fails once and then passes has a trace of the passing try only; the first failure's screenshot and message are still kept.
+- **Tour steps are now really checked (#879).** The guide's region carries `data-step` (`looking`, `found`, `empty`, `missing`), and `guide.spec` and `apptours.spec` fail on `missing`. If you rename a control a tour step points at, update the step's `target`. A part that appears only with data also needs `empty`: the text the screen shows until then.
 - **#1104 (code session):** `EUA_PRICE_SET`, `WMS_CUSTOMER_SET` and `EARLYPAY_DECIDED` are admin-only in the database (migration `20261223000000`); `ADMIN_ONLY_AWAITING_DB` is empty again.
 
 - #1165 (artifact session): the app's entry imports `ui/SignInGate.tsx`, which loads `ui/SignIn.tsx`, `providers/supabase.ts`
@@ -732,6 +777,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1797993366-e0dd` | `51491f85` | 2026-12-23 | Agents at everyday work: the contract and gate, control room and shadow mode (#1181), Carrier desk booking (#1173), Tower lead on exceptions (#1182), Finance desk (#1183), Intake desk (#1184), Planning desk (#1187); Connect your data (#1204); Sim & data columns (#1170); everything merged since `1797971729-1a25`. 227 files. |
 | `1797971729-1a25` | `fc791e1e` | 2026-12-23 | Measured and estimated emissions apart everywhere, and a matrix cell selects its lanes (#1150); typed text stays with the record it was started on (#1164); a lighter first screen, 1,513 KB (#1165); everything merged since `1797969192-9878`. 213 files. |
 | `1797969192-9878` | `d6788b54` | 2026-12-23 | App frame with welcome screen, search with a preview and motion (#1073), charts that show the spread (#1077), EU carbon surcharge audit (#1034), practice delivery day and supplier loss (#1153), maps that follow the theme (#1161), light warehouse for 3PL operators (#516), early payment for carriers with a simulated lender (#515), animated loading (#469); everything merged since `1797966293-6e76`. 211 files. |
 | `1797966293-6e76` | `59d3c02f` | 2026-12-23 | The Tower's arrivals river (#1074), exceptions triage field and recovery paths (#1080), money flow (#1076), tender comparison and trucks on one clock (#1078), emissions flows and origin to destination matrix (#1079), battery passport preparation file (#1037); everything merged since `1797964538-cc65`. 204 files. |
@@ -827,6 +873,24 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next. New lines arrive from
 `docs/status.d/` (`section: session-log`).
 
+- **2026-12-23 · artifact session (a builder)** – #1183 Finance desk: judgement, duty, screen, lesson, tests. Left: replies
+  come in by paste, not from Gmail; Claude does not reword or read anything here; an admin cannot yet set the match
+  tolerance; recovery cases that did not start from an invoice dispute are still chased from Recoveries;
+  an invoice for a shipment already compacted into the archive reads as "no shipment", as on the Invoices tab, so it is asked about.
+- **2026-12-23 · artifact session** – #1173 Carrier desk bookings: proposals, limits enforced in the kernel, what it booked alone, lesson `rd-carrier-desk`, glossary, tour step. Left: it runs when a person presses the button (no schedule), needs a planned load (not a bare order), and offers no shortlist to a spot pool by itself. Not published.
+- 23 Dec, orchestration session (#879): browser tests record a trace only on a retry and are dealt out to the four machines in turn (#1172); `journey`, `livemap` and `precedent` made steady.
+- 23 Dec, code session (#1174, part of #940): `node scripts/test-program.mjs pyml input|compare` and `jobs/python/automl.py`
+  compare Python models with the ML bench's in-page ones on simulated books. No clear gain, so `mlengine.ts` is unchanged.
+  Left on #940: the same comparison on live history (owner agreed to send it to Actions; needs the job secret and the
+  ingest function from #448), and invoices.
+- **2026-12-23 · Muse** – #517 sandbox slice: `kernel/dataindices.ts` pools simulated opted-in contributions into rate, transit and on-time indices by region lane, mode, unit and week, only at 5 teams and 20 observations with no team above 40%; Data sharing shows them in the sandbox with methodology, practice licence and CSV/JSON downloads. Academy wrap, tour step, process card, README and architecture updated. Left for code/database session and owner: live pooled transit/on-time data, licensed API and keys, buyer pricing and licence terms. #189 was commented with its remaining carrier-side bidding/worker slice and released from Muse/in progress.
+- **2026-12-23 · artifact session** – #1170 Sim & data uses container queries (`[container-type:inline-size]` on the
+  page, `[@container(min-width:…)]:` on its columns and on `JumpList`) in place of `lg:`/`xl:`. A `JumpList` on another
+  page needs a container above it, or it stays a drop-down. Browser check: `tests/browser/panewidth.spec.ts`.
+- #413 (Codex): offline image-extraction response and factor-summary goldens check stand-ins, graders and rule fallbacks. Real image recognition, live-model CI, the key, spend guard and routing remain open.
+- **2026-12-22 · Muse** – #1129 suppliers/market/product stable-exports test: `tests/logic/suppliersmarketproducttest.ts` (44 assertions) plus note files, no behaviour change.
+- **2026-12-22 · orchestration** – #879: the Backend job failed with "canceling statement due to statement timeout" in
+  the set-up of `notify.test` and `worker.test`. Both now insert one batch per statement. No limit was raised.
 - **2026-12-23 · artifact session** – #1164 typed text stays with its exception, shipment or claim. Not published. Left:
   the drawer's document, piece, count, damage and insurance forms are cleared, not kept, when another shipment is opened.
 - **2026-12-23 · artifact session** – #1160: `notes.spec.ts` pins one exception by its reference. A browser test that

@@ -48,6 +48,7 @@ import {
   Ask,
   NewShipment,
   Loading,
+  AgentRuns,
   Later,
   Palette,
   PathHome,
@@ -607,6 +608,11 @@ export function Shell() {
           />
           <PreviewBanner />
           {k.status === "ready" && <ActingAloneBanner go={go} />}
+          {k.status === "ready" && (
+            <Later>
+              <AgentRuns />
+            </Later>
+          )}
           {demo && (
             <Later>
               <Demo

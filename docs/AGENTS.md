@@ -31,8 +31,8 @@ The judgement is the same code in both. Only the runner differs, and no agent ma
 
 | | Claude artifact | Standalone site |
 |---|---|---|
-| When agents run | Only while someone has the app open | While a page is open. Every 15 minutes in the scheduled worker once #1191 lands |
-| Overnight | Nothing runs | Runs with nobody there, once #1191 lands |
+| When agents run | Only while someone has the app open: every five minutes, in one tab | While a page is open. Every 15 minutes in the scheduled worker once #1191 lands |
+| Overnight | Nothing runs. On opening, agents catch up and the screen says how long nothing ran in that browser | Runs with nobody there, once #1191 lands |
 | AI | The viewer's own Claude; rules when it is off | The Claude proxy, with a daily team budget and a separate one for unattended calls; rules when it is spent |
 | Acting alone | Below the admin limit and once earned, while open | The same in an open page. **The worker only drafts** (`runner: 'worker'` in the gate); changing that needs the owner's explicit yes, limits read on the server, and database rules |
 | Mail in | Gmail, while open | Needs a mail provider and an inbound address (not chosen) |
@@ -74,7 +74,13 @@ Things that catch people out:
 - An approval runs as the person who approved, with that person's role. A contributor cannot approve what needs an admin.
 - Do not show a shadow proposal before a person has decided. `waitingFor` leaves them out.
 
+## Where people see them
+
+**Ops room → Everyday work** (`src/ui/AgentDesk.tsx`) lists what waits for a person and every job with its mode, limits, record and stop button. A duty appears there by itself once its entry has a `load`. State `saves` on an action (minutes, and what that assumes) to have it counted in "Time saved", which is always shown as an estimate.
+
 ## Not covered
+
+- Claude's wording (`prompt`) is checked by the contract but not asked for yet: every reason is written by rules.
 
 - A person who writes straight to the shared store, round the app, is not stopped by the gate. The standalone site's database rules are #1191; the artifact's store has none. Work recorded as done alone outside the settings then in force is marked as such.
 - Two open pages could each use the last of a day's limit in the same moment, before either sees the other's write.
