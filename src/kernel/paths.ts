@@ -60,17 +60,19 @@ export const APP_TABS: Partial<Record<AppId, readonly string[]>> = {
   analytics: ['dash', 'tree', 'digest', 'changes', 'dq', 'fc', 'targets', 'peers', 'providers', 'explore', 'sql', 'explain', 'factors', 'month', 'demand', 'supply', 'ibp', 'money', 'horizon', 'stockpolicy', 'quality', 'capa', 'opps', 'carriers', 'tenders', 'serve', 'spend', 'budget', 'ownindex', 'board', 'process', 'value', 'co2', 'cbam', 'contracts', 'soe', 'lifecycle', 'report', 'gen', 'ml'],
   network: ['map', 'lanes', 'master', 'docks', 'warehouse', 'storage', 'partners', 'suppliers', 'risk'],
   clients: ['tracking', 'notices', 'weekly', 'log', 'contract', 'review'],
+  ops: ['room', 'agents'],
 };
 
 /** What a path's home counts under "What needs you now". Each is read by the home page from the same data and
  *  the same filter as the screen it opens (its badge or tab count), never worked out a second way. */
-export type NeedId = 'breached' | 'exceptions' | 'mine' | 'handovers' | 'staged' | 'plans' | 'radar' | 'loads' | 'invoices' | 'clientInvoices' | 'claims' | 'dnd' | 'renewals' | 'evolution' | 'blocked';
+export type NeedId = 'agents' | 'breached' | 'exceptions' | 'mine' | 'handovers' | 'staged' | 'plans' | 'radar' | 'loads' | 'invoices' | 'clientInvoices' | 'claims' | 'dnd' | 'renewals' | 'evolution' | 'blocked';
 export const NEEDS: Record<NeedId, { label: string; app: AppId; tab?: string; none: string }> = {
   breached: { label: 'Exceptions past their deadline', app: 'exceptions', none: 'No exception is past its deadline.' },
   exceptions: { label: 'Open exceptions', app: 'exceptions', none: 'No open exceptions.' },
   mine: { label: 'Open with me', app: 'mywork', none: 'Nothing is assigned to you.' },
   handovers: { label: 'Handovers waiting for you', app: 'mywork', none: 'No handover is waiting.' },
   staged: { label: 'Intake waiting for a person', app: 'intake', none: 'Nothing waits in intake.' },
+  agents: { label: 'Agent proposals waiting for a decision', app: 'ops', tab: 'agents', none: 'No agent waits for a decision.' },
   plans: { label: 'Ops room plans waiting for a decision', app: 'ops', none: 'No plan waits for a decision.' },
   radar: { label: 'Radar warnings', app: 'radar', none: 'No radar warnings.' },
   loads: { label: 'Loads being planned, tendered or covered', app: 'orders', tab: 'loads', none: 'No load is in progress.' },
@@ -111,7 +113,7 @@ export const PATHS: PathDef[] = [
       orders: ['orders', 'loads', 'shared', 'trips', 'replan', 'parcels', 'loading', 'returns', 'brandreturns', 'instructions'],
       clients: ['tracking', 'notices', 'weekly', 'log'],
     },
-    needs: ['breached', 'mine', 'handovers', 'exceptions', 'staged', 'plans', 'radar', 'loads'],
+    needs: ['breached', 'mine', 'handovers', 'exceptions', 'staged', 'plans', 'agents', 'radar', 'loads'],
     tracks: ['first-day', 'tower', 'road', 'ocean-air'],
     links: [
       { label: 'Process map: the paths shipments actually took', app: 'analytics', tab: 'process' },

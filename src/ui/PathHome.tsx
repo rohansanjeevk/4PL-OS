@@ -1,6 +1,7 @@
 // A path's home (#729): what needs the person now for their job, the path's apps, the Academy tracks that teach
 // it and the process pages it leans on; choosing one's paths; and, for an admin, the default path per role or
 // person. The paths themselves are kernel/paths.ts.
+import { waitingFor } from '@/kernel/agents/book';
 import { awaiting } from '@/kernel/evooverview';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
@@ -34,6 +35,7 @@ function useNeedCounts(): Record<NeedId, number> {
       handovers: k.handovers.filter((h) => h.by !== k.me && (!h.to || h.to === k.me) && !h.readBy.has(k.me) && now - h.at < 3 * 864e5).length,
       staged: k.staging.filter((x) => x.status === 'pending').length,
       plans: k.plans.filter((p) => !p.decided && now - p.createdAt < 3 * 864e5).length,
+      agents: waitingFor(k.agentBook).length,
       radar: k.radar?.incidents.length ?? 0,
       loads: [...k.loads.values()].filter((l) => l.status === 'Planning' || l.status === 'Tendering' || l.status === 'Covered').length,
       invoices: k.invoices.filter((i) => i.status === 'Review').length,
@@ -44,7 +46,7 @@ function useNeedCounts(): Record<NeedId, number> {
       evolution: awaiting(k.evo).length,
       blocked: k.blockedCarriers.size,
     };
-  }, [k.exceptions, k.now, k.me, k.handovers, k.staging, k.plans, k.radar, k.loads, k.invoices, k.clientInvoices, k.claims, k.dnd, k.clientContracts, k.evo, k.blockedCarriers]);
+  }, [k.exceptions, k.now, k.me, k.handovers, k.staging, k.plans, k.agentBook, k.radar, k.loads, k.invoices, k.clientInvoices, k.claims, k.dnd, k.clientContracts, k.evo, k.blockedCarriers]);
 }
 
 export function PathHome() {

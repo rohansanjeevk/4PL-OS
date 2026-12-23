@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
-import { actedAlone, actsAlone, AGENT, convene, limitChanges, projectLimits, ROOM, withinLimits, type AgentId, type Limits, type Msg, type Plan, type PlanState } from '@/kernel/ops';
+import { actedAlone, actsAlone, AGENT, convene, limitChanges, projectLimits, ROOM, withinLimits, type Limits, type Msg, type Plan, type PlanState } from '@/kernel/ops';
+import { waitingFor } from '@/kernel/agents/book';
 import { fitSteps } from '@/kernel/twin';
 import { acceptance, decidedMoves, PAYBACK } from '@/kernel/overrides';
 import { earnedKinds, projectBars, standings } from '@/kernel/autonomy';
@@ -13,6 +14,9 @@ import { shipSla } from '@/kernel/sla';
 import type { Incident } from '@/kernel/radar';
 import { Btn, Chevron, cx, Intro, PageHead, SectionHead, Waiting } from './bits';
 import { rel } from './format';
+import { AgentMark as Chip } from './AgentMark';
+import { TabRow, usePathTabs } from './paths';
+import { Skeleton } from './Skeleton';
 import { sevDot } from './RadarBits';
 import { OpsPaths } from './OpsPaths';
 import { DecisionCheck } from './DecisionCheck';
@@ -31,7 +35,38 @@ const LEVELS: { v: Limits['level']; label: string; what: string }[] = [
   { v: 2, label: 'Act alone', what: 'Agents order small moves of kinds that have earned it and clearly pay for themselves, up to the limits an admin sets. The rest waits for a person.' },
 ];
 
+const AgentDesk = lazy(() => import('./AgentDesk').then((m) => ({ default: m.AgentDesk })));
+
+/** The room for incidents, and the control room for the agents' everyday work (#1181). */
 export function Ops() {
+  const k = useKernel();
+  const [tab, setTab] = useState<'room' | 'agents'>('room');
+  const n = waitingFor(k.agentBook).length;
+  const tabs = [
+    ['room', 'Incidents'],
+    ['agents', `Everyday work${n ? ` (${n})` : ''}`],
+  ] as const;
+  const split = usePathTabs('ops', tabs.map(([t]) => t), tab, setTab);
+  useEffect(() => onPlanRequest(() => setTab('room')), []);
+  return (
+    <div className="flex h-full flex-col">
+      <TabRow name="Ops room views" tabs={tabs} more={split.more} open={tab} onTab={setTab} />
+      {/* the room stays in place behind the other tab, so a session under way is not lost */}
+      <div className="min-h-0 flex-1" hidden={tab !== 'room'}>
+        <Room />
+      </div>
+      {tab === 'agents' && (
+        <div className="min-h-0 flex-1">
+          <Suspense fallback={<Skeleton shape="list" />}>
+            <AgentDesk />
+          </Suspense>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Room() {
   const k = useKernel();
   const ui = useUi();
   // the limits are a team setting in the event log, set by an admin (#247); nothing is kept in this browser
@@ -284,10 +319,6 @@ export function Ops() {
       )}
     </div>
   );
-}
-
-function Chip({ a }: { a: AgentId }) {
-  return <span className={cx('grid h-7 w-7 shrink-0 place-items-center rounded-[5px] text-[10.5px] font-semibold', a === 'twin' ? 'bg-aibg text-ai' : a === 'lead' ? 'bg-ink text-bg' : 'border border-line bg-raise text-ink')}>{AGENT[a].mark}</span>;
 }
 
 function Thread({ title, msgs, live, onStop, endRef, plan }: { title: string; msgs: Msg[]; live?: boolean; onStop?: () => void; endRef?: React.RefObject<HTMLDivElement | null>; plan?: Plan }) {

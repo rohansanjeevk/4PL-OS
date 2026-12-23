@@ -130,6 +130,8 @@ const fs = facts('rd-spot').facts;
 const offered = { type: 'SPOT_OFFERED', offer: { id: 'o1', loadId: fs.loadId } };
 checks('rd-spot', 'offer', fs, [offered], [{ type: 'SPOT_OFFERED', offer: { id: 'o2', loadId: 'LOTHER' } }]);
 checks('rd-spot', 'bids', fs, [offered, { type: 'SPOT_BID', bid: { id: 'b', offerId: 'o1' } }], [{ type: 'SPOT_BID', bid: { id: 'b', offerId: 'o2' } }]);
+checks('ct-agents', 'stop', {}, [{ type: 'AGENT_STOPPED', scope: 'finance' }], [{ type: 'AGENT_RESUMED', scope: 'finance' }]);
+checks('ct-agents', 'resume', {}, [{ type: 'AGENT_STOPPED', scope: 'finance' }, { type: 'AGENT_RESUMED', scope: 'finance' }], [{ type: 'AGENT_STOPPED', scope: 'finance' }, { type: 'AGENT_RESUMED', scope: 'lead' }]);
 const fe = facts('oa-exporter').facts;
 checks('oa-exporter', 'review', fe, [{ type: 'DOC_HS_REVIEWED', docId: fe.docId, replacementId: fe.replacementId, reason: 'corrected-document' }], [{ type: 'DOC_HS_REVIEWED', docId: 'Dother', replacementId: fe.replacementId }]);
 checks('an-pace', 'scan', {}, [{ type: 'WH_SCAN', site: 'BHW', step: 'pick', at: NOW }], [{ type: 'WH_SETUP_SET' }]);
