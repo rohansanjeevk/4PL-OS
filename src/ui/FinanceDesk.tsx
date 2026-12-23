@@ -4,7 +4,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { PARTY } from '@/kernel/ref';
-import { money, type InvoiceState } from '@/kernel/audit';
+import { money, withArchived, type InvoiceState } from '@/kernel/audit';
 import { projectRecoveries } from '@/kernel/recovery';
 import { projectEua } from '@/kernel/eucarbon';
 import { STEP_LABEL, STEP_ORDER, financeProposals, followed, projectThreads, replyEvent, simulatedReply, type FinanceState, type FinanceStep, type Letter, type Thread } from '@/kernel/financeaudit';
@@ -23,8 +23,8 @@ export function FinanceDesk() {
   const k = useKernel();
   const book = useMemo(() => projectAgents(k.events), [k.events]);
   const st = useMemo<FinanceState>(
-    () => ({ invoices: k.invoices, ledger: projectRecoveries(k.events, 0), threads: projectThreads(k.events), ships: k.shipments, cards: k.rateCards, contractFor: k.contractFor, gates: k.dockGates, euaPrices: projectEua(k.events), sandbox: k.workspace !== 'live' }),
-    [k.events, k.invoices, k.shipments, k.rateCards, k.contractFor, k.dockGates, k.workspace],
+    () => ({ invoices: k.invoices, ledger: projectRecoveries(k.events, 0), threads: projectThreads(k.events), ships: withArchived(k.shipments, k.archived), cards: k.rateCards, contractFor: k.contractFor, gates: k.dockGates, euaPrices: projectEua(k.events), sandbox: k.workspace !== 'live' }),
+    [k.events, k.invoices, k.shipments, k.archived, k.rateCards, k.contractFor, k.dockGates, k.workspace],
   );
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
