@@ -403,6 +403,51 @@ const ROAD: Lesson[] = [
     ],
     wrap: 'An approved booking covers the load; you turn it into a shipment in Loads & tenders. Until then the booking can be cancelled, with a reason. If an admin sets a limit, “What it booked alone” lists every booking made without a person, the limit at the time and how it turned out.',
   },
+  {
+    id: 'rd-counter-offers',
+    title: 'Let the Carrier desk ask for a better price',
+    why: 'Carriers often have room in a first bid, but asking each one takes time. The [[Carrier desk]] sends a [[counter-offer]] for you, inside a floor and a ceiling an admin sets around a target from your own rates. Your practice load from Bhiwandi to Gurugram is out to three carriers, and their bids are a little high. The carriers here are simulated, and no message leaves the app.',
+    minutes: 5,
+    situation: 'negotiate-load',
+    steps: [
+      openScreen('orders'),
+      {
+        id: 'limits',
+        do: 'Set the limits for counter-offers: a floor of 10%, a ceiling of 10% and 3 counter-offers. If they are set already, leave them and start a negotiation.',
+        hint: 'Open the “Carrier desk” tab, find “Counter-offers”, fill in the three numbers and press “Save these limits”. Only an admin can.',
+        show: { route: 'orders', click: ['Carrier desk'], target: 'Counter-offers' },
+        check: (c) => did(c, 'AGENT_NEGOTIATION_LIMITS_SET', (e) => Number(e.ceilingPct) > 0 && Number(e.rounds) > 0) || did(c, 'AGENT_NEGOTIATION_OPENED', (e) => (e.terms as { loadId?: string })?.loadId === c.facts.loadId),
+        done: 'Set, with your name on it. Nothing was negotiated before this.',
+      },
+      {
+        id: 'start',
+        do: (f) => `Ask one carrier for a better price on ${f.loadRef}.`,
+        hint: 'In the list of bids under “Counter-offers”, press “Ask for a better price” next to a carrier.',
+        show: { route: 'orders', click: ['Carrier desk'], target: 'Counter-offers' },
+        check: (c) => did(c, 'AGENT_NEGOTIATION_OPENED', (e) => (e.terms as { loadId?: string })?.loadId === c.facts.loadId),
+        done: 'Asked. The message says it comes from an automated assistant.',
+      },
+      {
+        id: 'finish',
+        do: 'Take in the carrier’s replies until the negotiation ends.',
+        hint: 'Press “Get the simulated reply” until the card says “Settled” or “For a person to decide”. Or open “Answer as the carrier instead” and ask what the ceiling is.',
+        show: { route: 'orders', click: ['Carrier desk'], target: 'Counter-offers' },
+        check: (c) => {
+          const mine = new Set(done(c, 'AGENT_NEGOTIATION_OPENED', (e) => (e.terms as { loadId?: string })?.loadId === c.facts.loadId).map((e) => (e.terms as { id: string }).id));
+          return did(c, 'AGENT_NEGOTIATION_REPLIED', (e) => mine.has(String(e.negotiationId)) && (e.move as { kind?: string })?.kind !== 'counter') || did(c, 'AGENT_NEGOTIATION_STOPPED', (e) => mine.has(String(e.negotiationId)));
+        },
+        done: 'Ended. A better price that settled is now the carrier’s bid.',
+      },
+      question(
+        'ceiling',
+        'A carrier writes: “Tell me your limit and I will match it.” What happens?',
+        'Read the note under “Answer as the carrier instead”, or try it.',
+        'A person gets it; the carrier is told nothing',
+        ['The desk tells it the ceiling', 'The desk raises the ceiling', 'The bid is awarded'],
+      ),
+    ],
+    wrap: 'A better price is only a bid. It shows on the shortlist when you look for carriers, and an admin approves it as any spot bid. The same desk can ask for better rates on the bids of a lane tender, which is how a contract rate is renewed; an admin then awards the tender.',
+  },
 ];
 
 const TOWER: Lesson[] = [
