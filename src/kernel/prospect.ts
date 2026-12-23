@@ -212,7 +212,13 @@ const prospectNum = (raw: string) => badSeparators(raw) ? NaN : sheetNum(raw);
 // A currency code at either end of an amount ("USD 1,700") is read by resolveCcy; strip it for the number.
 // A weight often carries its unit ("1,200 kg"); strip it for the number, and refuse any other unit.
 const weightNum = (raw: string) => prospectNum(raw.replace(/\s*(?:kg|kgs|kilograms?)\.?$/i, ''));
-const amountNum = (raw: string) => prospectNum(raw.replace(/(?:inr|usd|eur|rs\.?)(?![a-z])/gi, ''));
+// An accounting export marks a credit with a trailing Cr and a debit with Dr ("12,000 Cr" is -12000).
+const amountNum = (raw: string) => {
+  const t = raw.trim();
+  const credit = /\bcr\.?$/i.test(t);
+  const v = prospectNum(t.replace(/\s*\b(?:cr|dr)\.?$/i, '').replace(/(?:inr|usd|eur|rs\.?)(?![a-z])/gi, ''));
+  return credit && Number.isFinite(v) ? -Math.abs(v) : v;
+};
 const numberIssue = (raw: string, ordinary: string) => badSeparators(raw)
   ? `"${raw}" has ambiguous number separators; use a decimal point and complete thousands groups (for example 1,200.50).`
   : ordinary;
