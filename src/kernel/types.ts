@@ -218,6 +218,7 @@ export type KernelEvent =
   | (Base & import('./product').ProductEvent) // the product master and the guesses by type of goods (#462)
   | (Base & import('./pyjobs').PyJobEvent) // Python jobs' forecasts and process report, sandbox only (#448)
   | (Base & import('./quote').QuoteEvent)
+  | (Base & import('./railpractice').RailPracticeEvent) // synthetic rake movements (#1288)
   | (Base & import('./raterequest').RateRequestEvent) // weekly rate requests to transporters by link (#406)
   | (Base & import('./recovery').RecoveryEvent) // recovery ledger and gainshare terms (#566)
   | (Base & import('./replan').ReplanEvent) // re-planning proposals and their thresholds (#696)
