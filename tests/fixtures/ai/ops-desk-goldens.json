@@ -1,0 +1,6 @@
+{
+  "carrier": {"say":"Review the carrier moves on the board.","carrierAsk":"Ask for updated berth windows."},
+  "customs": {"say":"Review the customs moves on the board."},
+  "finance": {"say":"Review the proposed moves against the budget."},
+  "unknownId":"a9999"
+}
