@@ -175,6 +175,21 @@ function ccyOf(raw: string): Ccy | undefined {
   if (!t) return 'INR';
   return CCY_WORDS.find(([re]) => re.test(t))?.[1];
 }
+// An amount often carries its own currency ("$1,700", "1700 USD") and the file has no currency column:
+// that sign or code is the currency, not decoration to strip and then default to rupees (#1311).
+const CCY_IN_AMOUNT: [RegExp, Ccy][] = [
+  [/₹|\brs\.?(?=[\s\d(+-])|inr(?![a-z])/i, 'INR'],
+  [/\$|usd(?![a-z])/i, 'USD'],
+  [/€|eur(?![a-z])/i, 'EUR'],
+];
+function resolveCcy(amountRaw: string, currencyRaw: string): { ccy?: Ccy; error?: string } {
+  const explicit = currencyRaw.trim() ? ccyOf(currencyRaw) : undefined;
+  if (currencyRaw.trim() && !explicit) return {};
+  const inAmount = [...new Set(CCY_IN_AMOUNT.filter(([re]) => re.test(amountRaw)).map(([, c]) => c))];
+  if (inAmount.length > 1) return { error: `amount "${amountRaw}" names more than one currency` };
+  if (explicit && inAmount[0] && explicit !== inAmount[0]) return { error: `amount "${amountRaw}" is in ${inAmount[0]} but the currency column says ${explicit}` };
+  return { ccy: explicit ?? inAmount[0] ?? 'INR' };
+}
 export function modeOf(raw: string): Mode | undefined {
   const t = raw.trim().toLowerCase();
   if (!t) return undefined;
@@ -194,6 +209,8 @@ function badSeparators(raw: string) {
   return !/^(?:\d{1,3}(?:,\d{3})+|\d{1,3}(?:,\d{2})*,\d{3})$/.test(integer);
 }
 const prospectNum = (raw: string) => badSeparators(raw) ? NaN : sheetNum(raw);
+// A currency code at either end of an amount ("USD 1,700") is read by resolveCcy; strip it for the number.
+const amountNum = (raw: string) => prospectNum(raw.replace(/(?:inr|usd|eur|rs\.?)(?![a-z])/gi, ''));
 const numberIssue = (raw: string, ordinary: string) => badSeparators(raw)
   ? `"${raw}" has ambiguous number separators; use a decimal point and complete thousands groups (for example 1,200.50).`
   : ordinary;
@@ -267,16 +284,16 @@ export function readProspectInvoices(rows: string[][], m: SheetMapping): Prospec
       continue;
     }
     const err: string[] = [];
-    const amount = prospectNum(g('amount'));
+    const amount = amountNum(g('amount'));
     if (!Number.isFinite(amount)) err.push(numberIssue(g('amount'), `amount "${g('amount')}" is not a number`));
     const date = dateOf(g('date'));
     if (date == null) err.push(`unreadable date "${g('date')}"`);
-    const ccy = ccyOf(g('currency'));
-    if (!ccy) err.push(`currency "${g('currency')}" is not INR, USD or EUR`);
+    const { ccy, error: ccyError } = resolveCcy(g('amount'), g('currency'));
+    if (!ccy) err.push(ccyError ?? `currency "${g('currency')}" is not INR, USD or EUR`);
     for (const k of ['invoice', 'carrier', 'origin', 'destination', 'charge'] as const) if (!g(k)) err.push(`no ${PROSPECT_FIELDS.invoices.fields.find((f) => f.key === k)!.label.toLowerCase()}`);
     const opt = (k: string) => {
       if (!g(k)) return undefined;
-      const v = prospectNum(g(k));
+      const v = k === 'unitRate' || k === 'total' ? amountNum(g(k)) : prospectNum(g(k));
       if (!Number.isFinite(v)) err.push(numberIssue(g(k), `${k === 'qty' ? 'quantity' : k === 'unitRate' ? 'unit rate' : k === 'total' ? 'invoice total' : 'weight'} "${g(k)}" is not a number`));
       return v;
     };
@@ -332,11 +349,11 @@ export function readProspectRates(rows: string[][], m: SheetMapping): ProspectRe
     const per = perOf(g('per'));
     if (per == null) err.push(`"${g('per')}" is not a unit the audit knows (container, kg, trip, shipment, day, hour, stop, tonne, pallet-day or clause)`);
     const rateRaw = g('rate');
-    const rate = rateRaw ? prospectNum(rateRaw) : undefined;
+    const rate = rateRaw ? amountNum(rateRaw) : undefined;
     const clause = per === 'clause' || (code === 'FUEL' && rateRaw && /clause|diesel|variable|as per/i.test(rateRaw));
     if (!clause && !(rate != null && rate > 0)) err.push(numberIssue(rateRaw, `rate "${rateRaw}" is not a number above zero`));
-    const ccy = ccyOf(g('currency'));
-    if (!ccy) err.push(`currency "${g('currency')}" is not INR, USD or EUR`);
+    const { ccy, error: ccyError } = resolveCcy(rateRaw, g('currency'));
+    if (!ccy) err.push(ccyError ?? `currency "${g('currency')}" is not INR, USD or EUR`);
     const vf = g('validFrom') ? dateOf(g('validFrom')) : undefined;
     const vt = g('validTo') ? dateOf(g('validTo')) : undefined;
     if (g('validFrom') && vf == null) err.push(`unreadable date "${g('validFrom')}"`);
