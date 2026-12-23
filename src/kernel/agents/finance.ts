@@ -1,0 +1,132 @@
+// Finance's freight audit as a duty on the common contract (#1183 on #1181). The judgement is kernel/financeaudit.ts;
+// this file only fits it to the contract, and says what a person did and how a choice turned out.
+import type { KernelEvent, ShipmentState } from '../types';
+import { matchInvoices, money, projectAudit } from '../audit';
+import { gatesFrom } from '../surcharges';
+import { projectDocks } from '../docks';
+import { projectOrders } from '../orders';
+import { projectEua } from '../eucarbon';
+import { projectRecoveries } from '../recovery';
+import { financeProposals, mayGoAlone, projectThreads, stepEvents, type FinanceProposal, type FinanceState, type FinanceStep } from '../financeaudit';
+import { effectId, type AgentFacts, type Comparison, type Draft, type DutyModule, type Json, type Outcome, type Proposal } from './contract';
+
+/** With no recovery raised on it this long after, an approved invoice counts as approved rightly. */
+export const SETTLED_DAYS = 30;
+const D = 864e5;
+const CONTACTS = new Set<FinanceStep>(['dispute', 'question', 'counter', 'chase']);
+
+/** The freight audit's projections for these facts, worked out once. */
+export function financeState(f: AgentFacts): FinanceState {
+  return f.once('finance.audit', () => {
+    const events = f.events as KernelEvent[];
+    const ships = f.shipments as Map<string, ShipmentState>;
+    const last = events.reduce((a, e) => Math.max(a, e.recordedAt), 0);
+    const gates = gatesFrom(projectDocks(events, ships, 0));
+    const p = projectAudit(events, ships, projectOrders(events, ships, last).loads, gates, f.workspace === 'sandbox');
+    const m = matchInvoices(p);
+    return { invoices: m.invoices, ledger: projectRecoveries(events, last), threads: projectThreads(events), ships, cards: p.cards, contractFor: m.contractFor, gates, euaPrices: projectEua(events), sandbox: f.workspace === 'sandbox' };
+  });
+}
+/** An approval a person must make is its own action, which the registry never lets go alone. */
+export function actionOf(p: FinanceProposal, st: FinanceState, now: number): string {
+  if (p.step === 'escalate') return 'brief';
+  if (p.step === 'approve' && mayGoAlone(p, st.invoices.find((i) => i.id === p.invoiceId), now)) return 'approve_checked';
+  return p.step;
+}
+export function toDraft(p: FinanceProposal, st: FinanceState, now: number): Draft {
+  // the letter is not stored with the proposal: it is long, and `financeProposals` writes the same one again
+  const params: Record<string, Json> = { step: p.step, ccy: p.ccy, creditAsked: p.creditAsked, ...(p.replyId ? { replyId: p.replyId } : {}), ...(p.caseId ? { caseId: p.caseId } : {}) };
+  const why = p.step === 'approve' ? mayGoAlone(p, st.invoices.find((i) => i.id === p.invoiceId), now) : null;
+  return {
+    action: actionOf(p, st, now),
+    target: { kind: 'invoice', id: p.invoiceId, ref: p.number },
+    key: p.id,
+    title: p.title,
+    reason: why ? `${p.reason} ${why}` : p.reason,
+    evidence: p.evidence.slice(0, 12).map((text) => ({ text: text.slice(0, 400), source: p.replyId ?? p.invoiceId })),
+    moneyInr: p.spendInr,
+    contacts: CONTACTS.has(p.step) ? 'carrier' : 'none',
+    params,
+  };
+}
+
+function compare(p: Proposal, f: AgentFacts): Comparison | null {
+  const st = financeState(f);
+  const inv = st.invoices.find((i) => i.id === p.target.id);
+  if (!inv) return null;
+  const t = st.threads.get(inv.id);
+  const cases = st.ledger.cases.filter((c) => c.source.kind === 'audit' && c.source.invoiceId === inv.id);
+  const paid = inv.status === 'Approved' || inv.status === 'Exported';
+  const settled = inv.credit != null;
+  const said = (agreed: boolean, did: string): Comparison => ({ agreed, did });
+  const asked = Number(p.params?.creditAsked ?? 0);
+  const same = (a: number | undefined) => a != null && Math.abs(a - asked) <= 1;
+  const paidText = `Approved ${money(inv.approvedAmount ?? 0, inv.ccy)}`;
+  switch (p.params?.step as FinanceStep) {
+    case 'approve':
+      if (inv.dispute) return said(false, `Disputed ${money(inv.dispute.amount, inv.ccy)}`);
+      return paid ? said(Math.abs(inv.approvedAmount! - inv.total) < 0.01, paidText) : null;
+    case 'dispute':
+      if (inv.dispute) return said(same(inv.dispute.amount), `Disputed ${money(inv.dispute.amount, inv.ccy)}`);
+      return paid ? said(false, paidText) : null;
+    case 'question':
+      if (t?.asked.length) return said(true, 'Asked the carrier');
+      if (inv.dispute) return said(false, `Disputed ${money(inv.dispute.amount, inv.ccy)}`);
+      return paid ? said(false, paidText) : null;
+    case 'follow':
+      return cases.length ? said(true, 'Opened a recovery case') : settled ? said(false, 'Settled without a case') : null;
+    case 'accept': {
+      const agreed = cases.reduce((a, c) => a + (c.agreedAmount ?? c.realisedAmount ?? 0), 0);
+      if (agreed > 0) return said(same(agreed), `Recorded ${money(agreed, inv.ccy)}`);
+      return cases.some((c) => c.closedAt != null) || settled ? said(false, 'Closed it without that agreement') : null;
+    }
+    case 'counter':
+      if (t?.counters.some((c) => c.replyId === p.params?.replyId)) return said(true, 'Answered the carrier');
+      return settled || cases.some((c) => c.agreedAt != null || c.closedAt != null) ? said(false, 'Took the carrier’s answer') : null;
+    case 'settle':
+      return settled ? said(same(inv.credit), `Settled with a credit of ${money(inv.credit!, inv.ccy)}`) : null;
+    case 'chase': {
+      // the key holds how many chases there were; a later chase, or a case closed without one, is the person's answer
+      const c = cases.find((x) => x.id === p.params?.caseId);
+      const last = c?.chases[c.chases.length - 1];
+      const raised = f.events.find((e) => e.type === 'AGENT_PROPOSED' && e.proposals.some((x) => x.id === p.id))?.recordedAt;
+      if (!c || raised == null) return null;
+      if (last && last.at >= raised) return said(true, 'Chased the carrier');
+      return c.closedAt != null && c.closedAt >= raised ? said(false, 'Closed the case') : null;
+    }
+    default:
+      return null;
+  }
+}
+function outcome(p: Proposal, f: AgentFacts, doneAt: number): Outcome | null {
+  const st = financeState(f);
+  const inv = st.invoices.find((i) => i.id === p.target.id);
+  if (!inv) return null;
+  const lines = (c: FinanceState['ledger']['cases'][number]) => (c.source.kind === 'audit' ? c.source.invoiceId === inv.id : c.source.kind === 'finding' && !!c.source.lines?.some((l) => l.invoiceId === inv.id));
+  const cases = st.ledger.cases.filter(lines);
+  switch (p.params?.step as FinanceStep) {
+    case 'approve': {
+      const late = cases.find((c) => c.raisedAt > doneAt && c.status !== 'rejected');
+      if (late) return { good: false, why: `Money was asked back on it later: ${late.description}` };
+      const last = f.events.reduce((a, e) => Math.max(a, e.recordedAt), 0);
+      return last - doneAt >= SETTLED_DAYS * D ? { good: true, why: `Nothing was asked back on it in ${SETTLED_DAYS} days` } : null;
+    }
+    case 'dispute':
+      if (inv.credit != null) return inv.credit > 0 ? { good: true, why: `The carrier credited ${money(inv.credit, inv.ccy)}` } : { good: false, why: 'Settled with no credit' };
+      if (cases.some((c) => c.status === 'realised')) return { good: true, why: 'The money came back' };
+      return cases.length && cases.every((c) => c.status === 'written-off' || c.status === 'rejected') ? { good: false, why: 'Rejected or written off' } : null;
+    default:
+      return null;
+  }
+}
+
+export const financeAudit: DutyModule = {
+  id: 'finance.audit',
+  propose: (facts, now) => {
+    const st = financeState(facts);
+    return financeProposals(st, now).map((p) => toDraft(p, st, now));
+  },
+  effects: (p, facts, by) => (p.action === 'brief' ? [] : stepEvents({ id: p.key }, financeState(facts), by.actor, by.at).map((e, i) => ({ ...e, id: effectId(p, i) }) as KernelEvent)),
+  compare,
+  outcome,
+};

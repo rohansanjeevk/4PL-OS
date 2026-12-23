@@ -19,7 +19,7 @@ import { CardTermsEditor, CardTermsText, DieselPrices } from './CardTerms';
 import { CardMarketLine, InvoiceMarketNotes } from './MarketBeside';
 import { ShouldCostCard, ShouldCostTab } from './ShouldCost';
 import { peekFocus } from './noteopen';
-import { BillsAtArrival, EuCarbon, Loading, ProspectAudit, Recoveries } from './screens';
+import { BillsAtArrival, EuCarbon, FinanceDesk, Loading, ProspectAudit, Recoveries } from './screens';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat } from './bits';
@@ -34,7 +34,7 @@ import { PackEvidence, PackExport } from './DisputePack';
 import { invoicesMatched } from '@/kernel/metrics';
 import { abs, day, rel } from './format';
 
-type Tab = 'invoices' | 'accruals' | 'cards' | 'diesel' | 'shouldcost' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'acct' | 'comply' | 'bills' | 'prospect' | 'recoveries' | 'eucarbon';
+type Tab = 'invoices' | 'desk' | 'accruals' | 'cards' | 'diesel' | 'shouldcost' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'acct' | 'comply' | 'bills' | 'prospect' | 'recoveries' | 'eucarbon';
 const inr = (v: number) => money(Math.round(v), 'INR');
 const ST: Record<LineStatus, { label: string; tone: string }> = {
   ok: { label: 'Matches', tone: 'text-ok' },
@@ -59,6 +59,7 @@ export function Audit() {
   const claimsOpen = k.claims.filter((c) => c.status === 'Open' || c.status === 'Notice given' || c.status === 'Filed').length;
   const tabs: [Tab, string][] = [
     ['invoices', `Invoices${review ? ` (${review} to review)` : ''}`],
+    ['desk', 'Finance desk'],
     ['accruals', 'Accruals'],
     ['cards', `Rate cards (${k.rateCards.size})`],
     ['diesel', 'Diesel prices'],
@@ -86,6 +87,11 @@ export function Audit() {
       <TabNav app="audit" name="Audit views" front={split.front} more={split.more} open={tab} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} note="Every invoice line is checked against the contract (tender or rate card) and against our own milestone events." />
       <div className="scroll-y min-h-0 min-w-0 flex-1">
         {tab === 'invoices' && (k.rateCards.size ? <Invoices /> : <Setup />)}
+        {tab === 'desk' && (
+          <Loading>
+            <FinanceDesk />
+          </Loading>
+        )}
         {tab === 'accruals' && <Accruals />}
         {tab === 'cards' && <CardsTab />}
         {tab === 'diesel' && <DieselPrices />}
