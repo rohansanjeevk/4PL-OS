@@ -1,6 +1,7 @@
 // Spot loads (#189): offer one load leg to a pool of carriers at once, record their bids, and award
-// within the admin's limit or by an admin's decision. Bids are entered from the carrier's reply; in the
-// sandbox, practice bids can be generated and say they are simulated. Awarding writes the spot award and
+// within the admin’s limit or by an admin’s decision. Bids are entered from the carrier’s reply; in the
+// sandbox, a carrier can also bid itself through a practice link seeing only its own invitation, and
+// practice bids can be generated and say they are simulated. Awarding writes the spot award and
 // then the usual tender at the bid rate with its acceptance, so the leg is covered as usual.
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
@@ -9,12 +10,17 @@ import { fmtMoney, rankLeg, tenderEvent, TENDER_WINDOW_H, toInr, type Ccy, type 
 import {
   awardDecision,
   bidErrors,
+  carrierInvitation,
+  linkBid,
   counterDraft,
   isClosed,
   offerErrors,
   projectSpot,
   rankSpotBids,
   sampleSpotBids,
+  spotCarrierLinkFor,
+  spotCarrierLinkId,
+  spotCarrierLinkUrl,
   spotAwardErrors,
   spotOfferId,
   type SpotBid,
@@ -53,7 +59,7 @@ export function SpotPool() {
     <section className="border-b border-line px-5 py-4" aria-label="Spot loads">
       <h3 className="text-[14px] font-semibold">Spot loads</h3>
       <Intro className="mt-1 max-w-[900px] text-[12.5px] text-muted" more={<>Bids are ranked on cost, the carrier’s on-time record and the leg’s estimated emissions. A carrier blocked for a lapsed document is kept out.</>}>
-        Offer one uncovered load leg to a pool of carriers at once, with a closing time, instead of tendering one carrier at a time. An award within the admin’s limit needs no further approval; above it, an admin awards. {k.workspace === 'sandbox' && ' Practice bids here are simulated.'}
+        Offer one uncovered load leg to a pool of carriers at once, with a closing time, instead of tendering one carrier at a time. An award within the admin’s limit needs no further approval; above it, an admin awards. {k.workspace === 'sandbox' && ' Practice bids and carrier bidding links here are simulated.'}
       </Intro>
       <SpotLimitsPanel />
       {choices.length > 0 && k.canWrite ? <NewSpotOffer choices={choices} offers={list} /> : !list.length && <p className="mt-2 text-[12.5px] text-muted">No uncovered load leg is free to offer. Plan a load in Orders first, or withdraw a tender that is already out.</p>}
@@ -311,6 +317,7 @@ function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: Re
                   <td className="py-1.5 pr-2">
                     {carrier(r.bid.partyId)}
                     {r.bid.via === 'sample' && <span className="ml-1 rounded-[3px] bg-amberbg px-1 text-[10.5px] text-amber">practice bid</span>}
+                    {r.bid.via === 'link' && <span className="ml-1 rounded-[3px] bg-amberbg px-1 text-[10.5px] text-amber">via practice link (simulated)</span>}
                     {r.bid.revisions > 0 && <span className="text-muted"> · revised</span>}
                     {draft && (
                       <details className="mt-1">
@@ -386,7 +393,61 @@ function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: Re
           </Btn>
         </div>
       )}
+      {o.status === 'open' && !closed && k.canSimulate && <CarrierLinks offer={o} />}
       {err && <p className="mt-1 text-[12.5px] text-red">{err}</p>}
     </article>
+  );
+}
+
+/** Sandbox only: each carrier’s practice bidding link, and what opening it shows — its own invitation
+ *  only, never the ceiling, other bids, revenue or margin. A real route stays with #12. */
+function CarrierLinks({ offer: o }: { offer: SpotOfferState }) {
+  const k = useKernel();
+  const st = useMemo(() => projectSpot(k.events), [k.events]);
+  const [openLink, setOpenLink] = useState<string | null>(null);
+  const [rate, setRate] = useState('');
+  const [msg, setMsg] = useState<string | null>(null);
+  const load = k.loads.get(o.loadId);
+  const invite = openLink ? carrierInvitation(st, openLink, load) : null;
+  const act = async (fn: () => Promise<void>) => {
+    setMsg(null);
+    try { await fn(); } catch (e) { setMsg((e as Error).message); }
+  };
+  return (
+    <div className="mt-2 border-t border-line2 pt-2 text-[12.5px]">
+      <p className="text-muted">Carrier bidding links (practice, simulated, sandbox only). Each carrier sees only its own invitation.</p>
+      <div className="mt-1 flex flex-wrap gap-1.5">
+        {o.partyIds.map((partyId) => {
+          const linkId = spotCarrierLinkId(o.id, partyId);
+          const exists = st.links.has(linkId);
+          return (
+            <Btn key={partyId} disabled={!k.canWrite} onClick={() => act(async () => {
+              if (!exists) await k.record(spotCarrierLinkFor(o, partyId, true), 'spot', linkId);
+              setOpenLink(linkId);
+            })}>
+              {exists ? `Open ${carrier(partyId)}’s practice link` : `Practice link for ${carrier(partyId)}`}
+            </Btn>
+          );
+        })}
+      </div>
+      {invite && (
+        <div className="mt-2 rounded-[4px] border border-line bg-bg p-3" aria-label={`Invitation for ${invite.carrier}`}>
+          <p className="text-[11.5px] text-amber">Simulated — practice link: {spotCarrierLinkUrl(window.location.origin, invite.linkId)}</p>
+          <p className="mt-1"><b>{invite.carrier}</b> — you are invited to bid for {invite.loadRef} leg {invite.legSeq}: {MODE_LABEL[invite.mode]} · {invite.from} → {invite.to}.</p>
+          <p className="text-muted">Starts {abs(invite.startAt)} · needed by {abs(invite.requiredAt)} · bidding closes {abs(invite.closesAt)}.</p>
+          {invite.ownBid && <p className="text-muted">Your current bid: {fmtMoney(invite.ownBid.rate, invite.ownBid.ccy)}.</p>}
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <input type="number" min={0} className={cx(input, 'w-[130px]')} value={rate} onChange={(e) => setRate(e.target.value)} placeholder="Your bid (₹)" aria-label="Your bid in rupees" />
+            <Btn kind="solid" disabled={!k.canWrite || !(Number(rate) > 0)} onClick={() => act(async () => {
+              const ev = linkBid(st, invite.linkId, Number(rate), 'INR', k.blockedCarriers, Date.now());
+              await k.record(ev, 'spot', ev.type === 'SPOT_BID' ? ev.bid.id : invite.linkId);
+              setRate('');
+              setMsg('Bid recorded. It joins the ranking above.');
+            })}>Submit bid</Btn>
+          </div>
+        </div>
+      )}
+      {msg && <p className="mt-1 text-muted">{msg}</p>}
+    </div>
   );
 }
