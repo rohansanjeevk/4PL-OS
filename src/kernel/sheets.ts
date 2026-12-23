@@ -254,7 +254,7 @@ const fieldsOf = (kind: SheetKind | Field[]) => (Array.isArray(kind) ? kind : SH
  * 3.215 shown as 3.22 imports as 3.215. Dates (read with cellDates) become "dd-mm-yyyy hh:mm" as the sheet shows
  * them; a number formatted with leading zeros (a PO shown as 000123) keeps its shown text.
  */
-export function sheetRows(X: typeof XLSXNS, ws: XLSXNS.WorkSheet): string[][] {
+export function sheetRows(X: typeof XLSXNS, ws: XLSXNS.WorkSheet, opts: { iso?: boolean } = {}): string[][] {
   if (!ws?.['!ref']) return [];
   const r = X.utils.decode_range(ws['!ref']);
   const p2 = (n: number) => String(n).padStart(2, '0');
@@ -269,7 +269,8 @@ export function sheetRows(X: typeof XLSXNS, ws: XLSXNS.WorkSheet): string[][] {
       else if (c.t === 'd' && c.v instanceof Date) {
         // SheetJS 0.20 gives a date cell as the sheet's wall-clock time in UTC, whatever the browser's time zone
         const d = c.v;
-        t = `${p2(d.getUTCDate())}-${p2(d.getUTCMonth() + 1)}-${d.getUTCFullYear()}${d.getUTCHours() || d.getUTCMinutes() ? ` ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}` : ''}`;
+        // `iso` writes yyyy-mm-dd, so a real date cell is told apart from a date typed as text (#1204)
+        t = `${opts.iso ? d.toISOString().slice(0, 10) : `${p2(d.getUTCDate())}-${p2(d.getUTCMonth() + 1)}-${d.getUTCFullYear()}`}${d.getUTCHours() || d.getUTCMinutes() ? ` ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}` : ''}`;
       } else if (c.t === 'n') t = c.w && /^0\d+$/.test(c.w) ? c.w : String(c.v);
       else if (c.t === 'b') t = c.v ? 'TRUE' : 'FALSE';
       else if (c.t === 'e') t = '';
