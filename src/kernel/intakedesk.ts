@@ -300,7 +300,7 @@ export function judge(item: StagingItem, ships: Map<string, ShipmentState>, idx:
   const n = good.length;
   const reason =
     verdict === 'post'
-      ? `${n} event${n === 1 ? ' is' : 's are'} sure and agree${n === 1 ? 's' : ''} with ${shipmentIds.length === 1 ? (ships.get(shipmentIds[0])?.plan.ref ?? 'the record') : 'the record'}${known ? `; ${known} already on record left out` : ''}.`
+      ? `${n} event${n === 1 ? ' is' : 's are'} sure and agree${n === 1 ? 's' : ''} with ${shipmentIds.length === 1 ? (ships.get(shipmentIds[0])?.plan.ref || 'the record') : 'the record'}${known ? `; ${known} already on record left out` : ''}.`
       : verdict === 'nothing'
         ? `${known === 1 ? 'Its event is' : `All ${known} events are`} already on record.`
         : verdict === 'question'

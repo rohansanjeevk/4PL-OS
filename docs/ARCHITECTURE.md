@@ -41,6 +41,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `alertsettings.ts` | Alert settings: which Slack and Teams webhook addresses are accepted and why one is refused, a person's quiet hours and time zone, and the words for the last channel post and each alert; read and written through `Backend.alerts` (Supabase only) |
 | `feedkeys.ts` | Feed keys for Power BI's scheduled refresh (#191): the scopes and what each reads, the same form checks as `create_feed_key`, a key's state and days left, and the feed address; made, listed and revoked through `Backend.feedKeys` (Supabase only, admins only); the key is shown once and never stored |
 | `intake.ts`, `ai.ts` | Document, email and spreadsheet intake; every model call and connector call |
+| `intakedesk.ts`, `agents/intake.ts` | The Intake desk (#1184): `judge()` turns a staged item into post, person, question or nothing, by rules, from what the readers left on it; the sender by its domain, never kept; instructions in the text only ever send it to a person; questions built from the record, to a carrier as an outreach chase of kind `detail`. The second file puts it on the agents' contract as duty `intake.post`; `agents/intakesettled.ts` shows an item it posted as posted, from the log |
 | `orders.ts` | Orders, loads, tendering, carrier ranking, FX |
 | `ask.ts` | Ask the OS: reading a question into filters, retrieval over projections with reasons, fact lines for the model, checking its citations |
 | `views.ts` | Saved views: per-person named filters as events |

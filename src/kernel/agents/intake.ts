@@ -4,12 +4,15 @@
 import type { KernelEvent } from '../types';
 import type { StagingItem } from '../intake';
 import { PARTY } from '../ref';
-import { draftEvent, projectOutreach, type Chase } from '../outreach';
+import { draftEvent, outreachKey, projectOutreach, type Chase } from '../outreach';
 import { judgeIntake, VERDICT_LABEL, type IntakeJudgement } from '../intakedesk';
+import { settledStaging } from './intakesettled';
 import { effectId, type AgentFacts, type Draft, type DutyModule, type Json, type Proposal } from './contract';
 
 type Row = { shipmentId: string; legSeq: number; code: string; at: number; locationId: string; classifier: 'ACT' | 'EST'; pod?: boolean; note?: string };
 const HOUR = 3600_000;
+/** The contract holds a proposal's parameters to 6,000 characters: about 30 rows of a file. */
+const MAX_PARAMS = 5800;
 const rowsOf = (p: Pick<Draft, 'params'>) => (Array.isArray(p.params?.rows) ? p.params.rows : []) as unknown as Row[];
 
 function draftOf(j: IntakeJudgement, item: StagingItem, facts: AgentFacts): Draft {
@@ -25,17 +28,24 @@ function draftOf(j: IntakeJudgement, item: StagingItem, facts: AgentFacts): Draf
         : j.question
           ? { subject: j.question.subject, body: j.question.body, to: j.question.to.kind }
           : {};
+  if (JSON.stringify(params).length > MAX_PARAMS) {
+    const { rows: _rows, ...rest } = params;
+    return { ...draftOf({ ...j, verdict: 'person', rows: [], reason: `${j.reason} It is too long to post in one go, so a person posts it from the inbox.` }, item, facts), key: `${j.id}-long`, params: rest };
+  }
   return {
     action,
-    target: { kind: 'intake', id: item.id, ref: (sid && facts.shipments.get(sid)?.plan.ref) || item.label.slice(0, 80), ...(sid ? { shipmentId: sid } : {}) },
+    target: { kind: 'intake', id: item.id, ref: (sid && facts.shipments.get(sid)?.plan.ref) || item.label.trim().slice(0, 80) || j.kind, ...(sid ? { shipmentId: sid } : {}) },
     key: j.id,
     title: `${j.kind}: ${VERDICT_LABEL[j.verdict].toLowerCase()}`,
-    reason: j.reason,
+    reason: j.reason.slice(0, 600),
     evidence: [
       ...j.doubts.map((d) => ({ text: `${d.field}: ${d.why}${d.value ? `. It says ${d.value}` : ''}${d.record ? `; on record ${d.record}` : ''}${quote(d.place)}`, source: item.id })),
       ...j.evidence.map((e) => ({ text: `${e.field}: ${e.value}${quote(e.place)}`, source: item.id })),
       ...(chase ? [{ text: `Asked of ${PARTY[chase.partyId]?.name ?? chase.partyId}, the carrier on record`, source: chase.shipmentId }] : []),
-    ].slice(0, 10),
+      { text: `${j.kind} received ${new Date(item.createdAt).toISOString().slice(0, 16).replace('T', ' ')} UTC, waiting in Intake`, source: item.id },
+    ]
+      .slice(0, 10)
+      .map((e) => ({ ...e, text: e.text.slice(0, 400) })),
     moneyInr: 0,
     contacts: action === 'draft' ? 'client' : 'none',
     params,
@@ -47,10 +57,11 @@ const itemOf = (p: Proposal, facts: AgentFacts) => facts.staging.find((s) => s.i
 export const INTAKE_POST: DutyModule = {
   id: 'intake.post',
   propose(facts, now) {
-    const byId = new Map(facts.staging.map((s) => [s.id, s]));
+    const staging = settledStaging([...facts.staging], facts.events);
+    const byId = new Map(staging.map((s) => [s.id, s]));
     const asked = facts.once('outreach', () => projectOutreach(facts.events)).chases;
     const rank = { post: 0, question: 1, person: 2, nothing: 3 };
-    return judgeIntake(facts.staging, new Map(facts.shipments), now)
+    return judgeIntake(staging, new Map(facts.shipments), now)
       .filter((j) => !(j.question?.chase && j.verdict === 'question' && asked.has(j.question.chase.id)))
       .sort((a, b) => rank[a.verdict] - rank[b.verdict])
       .map((j) => draftOf(j, byId.get(j.itemId)!, facts));
@@ -59,7 +70,7 @@ export const INTAKE_POST: DutyModule = {
     const base = { occurredAt: by.at, recordedAt: by.at, actor: by.actor };
     if (p.action === 'ask' && p.params?.chase) {
       const chase = p.params.chase as unknown as Chase;
-      return [{ ...base, id: effectId(p), aggregateId: '_outreach', shipmentId: '_outreach', source: 'system', ...draftEvent(chase) } as unknown as KernelEvent];
+      return [{ ...base, id: effectId(p), aggregateId: `_outreach:${outreachKey(chase.id, 'drafted')}`, shipmentId: '_outreach', source: 'system', ...draftEvent(chase) } as unknown as KernelEvent];
     }
     if (p.action !== 'post') return [];
     return rowsOf(p).map((r, i) => ({ ...base, id: effectId(p, i), aggregateId: r.shipmentId, shipmentId: r.shipmentId, type: 'MILESTONE', classifier: r.classifier, code: r.code, legSeq: r.legSeq, at: r.at, locationId: r.locationId, ...(r.pod ? { pod: true } : {}), ...(r.note ? { note: r.note } : {}), occurredAt: r.at, source: p.params!.source }) as unknown as KernelEvent);
@@ -99,4 +110,3 @@ export const INTAKE_POST: DutyModule = {
     return followed === rows.length ? { good: true, why: 'The next step was then reported in order, and nobody corrected it.' } : null;
   },
 };
-export default INTAKE_POST;

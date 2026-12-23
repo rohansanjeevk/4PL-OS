@@ -76,6 +76,7 @@ import { invoiceLines as returnInvoiceLines, projectGoodsReturns } from './retur
 import { conv } from './audit';
 import { inWorkspace, manualLegs, projectReference, projectWork, stampWorkspace, workspacePath, type Handover, type NewShipment, type Workspace } from './work';
 import { aloneNow, bookOf, decideEvents, doneEvents, dutiesIn, guardAgents, guardStopped, isAgentDoc, limitsEvent, loadDuties, modeEvent, personsEvents, recordRun, resumeEvent, stopEvent, type GateCtx } from './agents/gate';
+import { settledStaging } from './agents/intakesettled';
 import { makeFacts, type AgentFacts, type AgentLimits, type AgentMode, type Decision, type DutyId, type StopScope } from './agents/contract';
 import { DUTY_IDS } from './agents/registry';
 import { decisionEvents, projectLimits, projectPlans, type Plan, type PlanState } from './ops';
@@ -1760,7 +1761,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   }, [shipments, docs, archiveDocs, exceptions, put, isAdmin]);
 
   // ---- intake ----
-  const staging = useMemo(
+  const stagedItems = useMemo(
     () =>
       stagingDocs
         .map((d) => d.data as unknown as StagingItem)
@@ -1768,6 +1769,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
         .sort((a, b) => b.createdAt - a.createdAt),
     [stagingDocs, workspace],
   );
+  const staging = useMemo(() => settledStaging(stagedItems, events), [stagedItems, events]);
   const stage = useCallback(
     async (item: Omit<StagingItem, 'id' | 'createdAt' | 'createdBy' | 'status'>) => {
       const t = Date.now();
