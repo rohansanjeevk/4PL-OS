@@ -13,7 +13,7 @@ export interface Term {
   plain: string;
 }
 
-export const GLOSSARY: Term[] = [
+const ALL: Term[] = [
   { term: '3PL', aka: ['third-party logistics'], plain: 'A company that moves or stores goods for others with its own trucks, warehouses or staff.' },
   { term: '4PL', aka: ['fourth-party logistics'], plain: 'A company that runs the whole supply chain for a client and manages the carriers and 3PLs who do the moving. This app is built for a 4PL.' },
   { term: 'Acknowledge', plain: 'Saying "I have seen this and I am on it". It stops the first clock on an exception and tells the team who has it.' },
@@ -76,9 +76,24 @@ export const GLOSSARY: Term[] = [
   ...OPS_TERMS,
   ...NEW_TERMS,
   ...PROCESS_TERMS,
-].sort((a, b) => a.term.localeCompare(b.term, 'en', { sensitivity: 'base' }));
+];
 
 const norm = (s: string) => s.trim().toLowerCase();
+
+/** One entry per term: the first one listed is kept, with the others' other names. Two pull requests that add the same term each pass alone, so a
+ *  second entry must not break `main` once both have merged (#879). */
+export function uniqueTerms(terms: Term[]): Term[] {
+  const out = new Map<string, Term>();
+  for (const t of terms) {
+    const first = out.get(norm(t.term));
+    if (!first) out.set(norm(t.term), t);
+    else if (t.aka) out.set(norm(t.term), { ...first, aka: [...new Set([...(first.aka ?? []), ...t.aka])] });
+  }
+  return [...out.values()];
+}
+
+export const GLOSSARY: Term[] = uniqueTerms(ALL).sort((a, b) => a.term.localeCompare(b.term, 'en', { sensitivity: 'base' }));
+
 const INDEX = new Map<string, Term>();
 for (const t of GLOSSARY) for (const n of [t.term, ...(t.aka ?? [])]) INDEX.set(norm(n), t);
 

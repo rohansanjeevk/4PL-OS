@@ -143,6 +143,9 @@ jobs:
           version: 3.6.0
       - name: Start Supabase
         run: |
+          # keep the runner's own outgoing connections off Supabase's ports: one that held 54322 stopped the database
+          # from starting (#879)
+          sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
           supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,mailpit
           supabase status -o env | sed -E 's/^([A-Z_]+)="?([^"]*)"?$/\1=\2/' > sb.env
           {
