@@ -21,6 +21,7 @@ export const NEW_TERMS: Term[] = [
   { term: 'FuelEU Maritime', aka: ['FuelEU'], plain: 'An EU rule that limits the greenhouse gas per unit of energy a ship uses, from 2025. A ship above the limit pays a penalty, which carriers may pass on.' },
   { term: 'ERP', aka: ['enterprise resource planning'], plain: 'The main business system a company keeps its orders, stock and accounts in, such as SAP or Oracle.' },
   { term: 'HS code', aka: ['HS codes', 'HSN', 'tariff code'], plain: 'The customs code for a kind of goods. Two digits name the chapter, four the heading, six the subheading (the same worldwide) and eight the tariff item (set by each country). The more digits, the more exact the duty.' },
+  { term: 'Intake desk', plain: 'The member of the ops room team that reads incoming mail and documents, checks them against the record, and says what can be posted, what needs a person and what is missing.' },
   { term: 'Learned delay', aka: ['learned delays'], plain: 'How much longer legs took when a disruption hit them than similar legs that it missed, worked out from history and shown with its range beside the assumed delay.' },
   { term: 'Measured pace', plain: 'How long a warehouse step really takes at one site, from the time between one person’s scans, shown with its range beside the typical pace.' },
   { term: 'ML bench', plain: 'A screen in Analytics that trains a prediction on the team’s own history in five steps, and checks it against the past.' },
