@@ -21,6 +21,7 @@ import { readTallyXml, writeTallyXml } from './tally';
 import { readSapOrders, readSapDeliveries, sapPracticeSamples } from './sappractice';
 import { practiceEway, practiceEinvoice } from './gstpractice/payload';
 import { readPracticeRoadTracking, roadTrackingSamples } from './tracking/practice';
+import { fourKitesPracticeSample, readFourKitesPractice } from './fourkitespractice';
 import { practiceEdi990Sample, practiceEdiSample, readPracticeEdi } from './edi/practice';
 import { readDynamicsOrders, dynamicsPracticeSample } from './dynamicspractice';
 import { readZohoOrders, zohoPracticeSample } from './zohopractice';
@@ -131,6 +132,7 @@ export const sources: {
    *  lender is connected (live: false); one would be an RBI-regulated provider behind this seam, after legal advice */
   lenders: { live: false; load: (ws: Workspace) => Promise<import('./earlypay').Lender[]> };
   /** Synthetic Dynamics OData orders, offline and sandbox only. */
+  practiceFourKites: { sample: typeof fourKitesPracticeSample; read: typeof readFourKitesPractice };
   practiceDynamics: { live: false; sample: typeof dynamicsPracticeSample; orders: typeof readDynamicsOrders };
   /** Synthetic Zoho Books sales orders, offline and sandbox only. */
   practiceZoho: { live: false; sample: typeof zohoPracticeSample; orders: typeof readZohoOrders };
@@ -177,6 +179,7 @@ export const sources: {
     observe: async (ws, rec) => (await import('./robotreplay')).observeRecording(ws, rec),
   },
   lenders: { live: false, load: async (ws) => (ws === 'sandbox' ? [(await import('./lenders/simulated')).simulatedLender] : []) },
+  practiceFourKites: { sample: fourKitesPracticeSample, read: readFourKitesPractice },
   practiceDynamics: { live: false, sample: dynamicsPracticeSample, orders: readDynamicsOrders },
   practiceZoho: { live: false, sample: zohoPracticeSample, orders: readZohoOrders },
   truth: LIVE_WORLD,
