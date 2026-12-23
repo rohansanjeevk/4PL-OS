@@ -46,6 +46,11 @@ test('once it may propose, the three kinds are told apart and a person decides',
   const card = page.getByTestId('lead-card');
   const open = (ref: unknown, title: RegExp) => rows.filter({ hasText: String(ref) }).filter({ hasText: title }).getByRole('button').click();
 
+  // the other exceptions on the false delay's shipment wait on it, last in the queue
+  await expect(rows.last()).toContainText(String(f.heldRef));
+  await rows.last().getByRole('button').click();
+  await expect(page.locator('[data-exception]')).toContainText('may settle this one too');
+
   // the real delay: a brief for a person, who takes it
   await open(f.realRef, /Delivery running/);
   await expect(card).toContainText('Likely cause');

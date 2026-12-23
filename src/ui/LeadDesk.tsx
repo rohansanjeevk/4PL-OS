@@ -26,8 +26,19 @@ export function useLead() {
     const waiting = [...byExc.values()].filter((p) => p.status === 'waiting');
     const calls = new Map<string, { verdict: Verdict }>();
     for (const [id, p] of byExc) calls.set(id, { verdict: p.action === 'brief' ? 'person' : p.status === 'waiting' ? 'routine' : p.status === 'done' && p.action !== 'clear' ? 'waiting' : 'person' });
-    return { mode, stopped, byExc, calls, briefs: waiting.filter((p) => p.action === 'brief').length, ready: waiting.filter((p) => p.action !== 'brief').length };
-  }, [agentEvents]);
+    // one with no proposal of its own may be waiting on the one for the same shipment: a step to add, or an answer to a chase
+    const heldBy = new Map<string, BookedProposal>();
+    const settling = new Map<string, BookedProposal>();
+    for (const p of byExc.values()) if (p.target.shipmentId && p.action !== 'brief' && p.action !== 'link' && (p.status === 'waiting' || (p.status === 'done' && p.action === 'chase'))) settling.set(p.target.shipmentId, p);
+    if (settling.size)
+      for (const x of k.exceptions) {
+        const p = settling.get(x.shipmentId);
+        if (!p || byExc.has(x.id) || (x.state !== 'open' && x.state !== 'acknowledged')) continue;
+        heldBy.set(x.id, p);
+        calls.set(x.id, { verdict: 'waiting' });
+      }
+    return { mode, stopped, byExc, heldBy, calls, briefs: waiting.filter((p) => p.action === 'brief').length, ready: waiting.filter((p) => p.action !== 'brief').length };
+  }, [agentEvents, k.exceptions]);
 }
 export type Lead = ReturnType<typeof useLead>;
 export const leadTag = (p: BookedProposal | undefined) => (p?.status !== 'waiting' ? undefined : p.action === 'brief' ? 'Needs judgement' : 'Proposal ready');
@@ -79,6 +90,18 @@ export function LeadLine({ lead, first, onFirst }: { lead: Lead; first: boolean;
 const YES: Record<string, string> = { clear: 'Clear it', chase: 'Draft the message', correct: 'Open Intake', link: 'Link it', brief: 'Take it' };
 const NO: Record<string, string> = { clear: 'It is a real problem', chase: 'Do not chase', correct: 'Not this one', link: 'Not part of it', brief: 'No action needed' };
 const DONE: Record<string, string> = { clear: 'Cleared as a false alarm', chase: 'Chase drafted. Add the address and approve it in Intake, under Read email', correct: 'Sent to Intake to be posted', link: 'Linked to the incident', brief: 'Taken by a person' };
+
+/** Why an exception has no proposal of its own while another on its shipment has one. */
+export function LeadHeld({ p }: { p: BookedProposal | undefined }) {
+  if (!p) return null;
+  return (
+    <p className="text-body text-muted">
+      <span className="font-medium text-ink">Tower lead: </span>
+      {p.status === 'waiting' ? 'waiting on its proposal for another exception on this shipment, which may settle this one too: ' : 'waiting for the carrier. On another exception on this shipment: '}
+      {p.title}.
+    </p>
+  );
+}
 
 export function LeadCard({ x, p }: { x: ExceptionState; p: BookedProposal | undefined }) {
   const k = useKernel();

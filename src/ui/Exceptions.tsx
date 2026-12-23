@@ -1,6 +1,6 @@
 import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TriageCard } from './Triage';
-import { LeadCard, LeadLine, leadTag, useLead, type Lead } from './LeadDesk';
+import { LeadCard, LeadHeld, LeadLine, leadTag, useLead, type Lead } from './LeadDesk';
 import { judgementFirst } from '@/kernel/leadqueue';
 import { useKernel, useKernelActions, useKernelData } from '@/kernel/kernel';
 import { useUi } from './Shell';
@@ -444,6 +444,7 @@ function ExcPanel({ x, left, resolveSig, lead }: { x: XS; left: boolean; resolve
         <dd className="capitalize">{CLIENT[s.plan.clientId]?.sla}</dd>
       </dl>
       <LeadCard x={x} p={lead.byExc.get(x.id)} />
+      <LeadHeld p={lead.heldBy.get(x.id)} />
       <TriageCard x={x} />
       <ExcActions x={x} resolveSignal={resolveSig} />
       <ShipmentInstructions s={s} legSeq={x.legSeq} canWrite={k.canWrite} />
