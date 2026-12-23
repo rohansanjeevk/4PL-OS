@@ -36,6 +36,8 @@ export const CHECK_LABEL: Record<CheckId, string> = {
   client: 'No client told',
   record: 'Backed by a record',
 };
+/** The same looks when one of them has found something. */
+export const FAULT_LABEL: Record<CheckId, string> = { shipment: 'Wrong shipment', current: 'Out of date', money: 'Money', contract: 'Contract', capacity: 'Capacity', client: 'Client', record: 'No record' };
 export const CHECK_IDS = Object.keys(CHECK_LABEL) as CheckId[];
 export interface Fault {
   check: CheckId;

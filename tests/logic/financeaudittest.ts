@@ -2,7 +2,7 @@
 // its matched credit note, a line the record cannot prove becomes a question; replies are read by rule and never
 // approve anything by themselves; and nothing but a fully matched invoice may ever go ahead without a person.
 import { ok, done } from './_ok';
-import { chargeFromText, matchInvoices, projectAudit, type Invoice, type RateCard } from '../../src/kernel/audit';
+import { archivedBilled, chargeFromText, matchInvoices, projectAudit, withArchived, type Invoice, type RateCard } from '../../src/kernel/audit';
 import { projectRecoveries, prevention } from '../../src/kernel/recovery';
 import { financeProposals, followed, mayGoAlone, projectThreads, publishedLately, readReply, replyEvent, simulatedReply, splitCredit, stepEvents, type FinanceState } from '../../src/kernel/financeaudit';
 import type { KernelEvent } from '../../src/kernel/types';
@@ -95,6 +95,41 @@ ok('the recovery is realised against the credit note and the invoice approved fo
 ok('every stage from receipt to credit note has its time', followed(end, st.ledger, st.threads.get('over')).every((s) => s.at != null));
 ok('the same money is not counted as prevention too', prevention(st.invoices, ships, st.ledger).length === 0);
 ok('nothing is left to do on it', !stepOf(log, 'over', now + 90 * D));
+
+// ---- a late invoice for an archived shipment (#1219) ----
+{
+  const [olds, thin] = [ship('old1'), ship('old2')];
+  olds.legs[0].details.container = 'MSCU1234567';
+  thin.legs[0].milestones[1].act = undefined; // what the archive kept has no delivery time
+  const old = new Map<string, any>([['old1', olds], ['old2', thin]]);
+  const late = [
+    base[0],
+    E({ type: 'INVOICE_RECEIVED', invoice: inv('lateok', 'old1', [['Line haul', 100000]]) }),
+    E({ type: 'INVOICE_RECEIVED', invoice: inv('lateover', 'old2', [['Line haul', 112000]]) }),
+    E({ type: 'INVOICE_RECEIVED', invoice: inv('latethin', 'old1', [['Detention', 3000]]) }),
+    E({ type: 'INVOICE_RECEIVED', invoice: inv('nobody', 'zz9', [['Line haul', 100000]]) }),
+  ];
+  const at = (archive?: Map<string, any>): FinanceState => {
+    const p = projectAudit(late, ships, new Map(), undefined, false, undefined, archive);
+    const m = matchInvoices(p);
+    return { invoices: m.invoices, ledger: projectRecoveries(late, now), threads: projectThreads(late), ships: withArchived(ships, archive), cards: p.cards, contractFor: m.contractFor, sandbox: false };
+  };
+  const st = at(old);
+  const next = (id: string, s = st) => financeProposals(s, now).find((x) => x.invoiceId === id);
+  ok('without the archive it read as no shipment, and a question went to the carrier', next('lateok', at())?.step === 'question');
+  ok('a matching invoice for an archived shipment is proposed for approval', next('lateok')?.step === 'approve' && next('lateok')!.spendInr === 100000 && !!st.invoices.find((i) => i.id === 'lateok')!.matches[0].archived, JSON.stringify(next('lateok')));
+  ok('an overcharge on one is disputed from its contract', next('lateover')?.step === 'dispute' && next('lateover')!.creditAsked === 12000 && next('lateover')!.letter!.body.includes(PASSAGE));
+  ok('a line its record cannot check goes to a person with the reason, and nothing to the carrier', next('latethin')?.step === 'escalate' && /archive/.test(next('latethin')!.reason) && !next('latethin')!.letter, JSON.stringify(next('latethin')));
+  ok('a reference nobody knows is still a question', next('nobody')?.step === 'question');
+  ok('only the archived shipments billed are taken', [...archivedBilled(late, ships, new Map([...old, ['old3', ship('old3')]])).keys()].sort().join() === 'old1,old2');
+  // the container is used again by a live shipment another carrier moves
+  const again = ship('new1');
+  again.legs[0].partyId = 'VRL';
+  again.legs[0].details.container = 'MSCU1234567';
+  const box = [base[0], E({ type: 'INVOICE_RECEIVED', invoice: inv('box', 'MSCU1234567', [['Line haul', 100000]]) })];
+  const m2 = matchInvoices(projectAudit(box, new Map([['new1', again]]), new Map(), undefined, false, undefined, old)).invoices[0].matches[0];
+  ok('a container used again is matched to the shipment this carrier moved', m2.shipmentId === 'old1' && m2.status === 'ok', JSON.stringify(m2));
+}
 
 // ---- a dispute recorded by hand is followed too ----
 const byHand = [...base, E({ type: 'INVOICE_DISPUTED', invoiceId: 'over', lines: [1], amount: 12000, note: 'by hand' }, now - D)];

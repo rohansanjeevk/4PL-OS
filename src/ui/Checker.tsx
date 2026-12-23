@@ -2,7 +2,7 @@
 // looks for, how its faults held up with people, and in the sandbox a test on planted faults.
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { CHECK_IDS, CHECK_LABEL } from '@/kernel/checker';
+import { CHECK_IDS, CHECK_LABEL, FAULT_LABEL } from '@/kernel/checker';
 import { OTHER_DEFINITIONS, rateText } from '@/kernel/metrics';
 import { DUTIES } from '@/kernel/agents/registry';
 import type { BookedProposal } from '@/kernel/agents/book';
@@ -38,7 +38,7 @@ export function CheckNote({ p }: { p: BookedProposal }) {
           <ul className="mt-0.5 space-y-0.5">
             {faults.map((f, i) => (
               <li key={i}>
-                <span className="font-medium">{CHECK_LABEL[f.check]}:</span> {f.why}
+                <span className="font-medium">{FAULT_LABEL[f.check]}:</span> {f.why}
                 {f.by === 'ai' && <span className="text-muted"> Raised by Claude.</span>}
               </li>
             ))}

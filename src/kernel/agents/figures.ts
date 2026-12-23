@@ -79,7 +79,7 @@ export function existingStatus(id: ExistingId, x: { events: KernelEvent[]; plans
     case 'carrier.booking': {
       const book = projectBookings(x.events);
       const all = [...book.proposals.values()];
-      return { how: booksAlone(book.limits) ? 'Books alone inside its own limits, simulated' : 'Proposes; a person approves', waiting: all.filter((p) => p.status === 'waiting').length, aloneToday: all.filter((p) => p.made?.alone && today(p.made.at)).length };
+      return { how: booksAlone(book.limits) ? 'May book alone inside its own limits once earned, simulated' : 'Proposes; a person approves', waiting: all.filter((p) => p.status === 'waiting').length, aloneToday: all.filter((p) => p.made?.alone && today(p.made.at)).length };
     }
     case 'carrier.outreach': {
       const o = projectOutreach(x.events);
@@ -104,4 +104,4 @@ export function checkerRecord(b: AgentBook): { waiting: number; decided: Share }
 }
 /** How the Checker's rules did on kinds of fault written after they were settled, on simulated workspaces they had not seen.
  *  tests/logic/checkerheldouttest.ts measures it and fails when this no longer holds. `kinds`: caught more often than not. */
-export const HELD_OUT = { caught: { k: 347, n: 633 }, kinds: { k: 10, n: 18 }, falseAlarms: { k: 0, n: 1367 }, measured: Date.UTC(2026, 11, 23) };
+export const HELD_OUT = { caught: { k: 347, n: 633 }, kinds: { k: 10, n: 18 }, falseAlarms: { k: 0, n: 1256 }, measured: Date.UTC(2026, 11, 23) };

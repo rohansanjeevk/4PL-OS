@@ -137,7 +137,7 @@ export const APP_TOURS: AppTour[] = [
     id: 'app-intake',
     app: 'intake',
     lesson: 'oa-docs',
-    screens: ['Intake', 'SheetImport'],
+    screens: ['Intake', 'SheetImport', 'FeedHealth', 'StaleNote'],
     title: 'Intake',
     blurb: 'Bring outside information in: files, sheets, documents and email. A person checks it first.',
     steps: [
@@ -146,6 +146,7 @@ export const APP_TOURS: AppTour[] = [
       { title: 'Import a file', body: 'A carrier’s status file, read line by line into the inbox.', route: 'intake', target: 'Import a file' },
       { title: 'Orders, rates and scorecards', body: 'A spreadsheet of orders, rates or scorecards. Every row is checked and nothing is written until you confirm.', route: 'intake', target: 'Orders, rates and scorecards' },
       { title: 'Read a document or email', body: 'Paste or attach a document, or read mail, and the OS picks out the references and times for you to check. In the sandbox, “Practice WhatsApp intake” stages simulated text messages only — no WhatsApp connection or webhook — and every candidate stays unchecked for a person to review; a delivery message is not proof of delivery.', route: 'intake', target: 'Read a document' },
+      { title: 'Feed health', body: 'Every [[feed]] with its last data and what is usual for it. It says when one goes quiet or changes its format, and suggests the new match for you to confirm.', route: 'intake', target: 'Feed health', lesson: 'ad-feed-health' },
     ],
   },
   {
@@ -191,7 +192,7 @@ export const APP_TOURS: AppTour[] = [
     blurb: 'Orders into loads, tenders to carriers, quotes for clients, stock by site and handling instructions.',
     steps: [
       { title: 'Loads and tenders', body: 'Orders become loads; a load is offered to carriers as a [[tender]] and covered by the one that accepts.', route: 'orders', click: ['Loads & tenders'], target: 'Loads & tenders' },
-      { title: 'Carrier desk bookings', body: 'The ops room’s [[Carrier desk]] also does everyday work here: it proposes a carrier for each load without one, with its price, record and predicted arrival. A person approves, unless an admin has set a [[booking limit]] below which it books alone. Practice bookings only.', route: 'orders', click: ['Carrier desk'], target: 'Look for carriers', lesson: 'rd-carrier-desk' },
+      { title: 'Carrier desk bookings', body: 'The ops room’s [[Carrier desk]] also does everyday work here: it proposes a carrier for each load without one, with its price, record and predicted arrival. A person approves, unless an admin has set a [[booking limit]] and its record has earned booking alone. It also makes [[counter-offers|Counter-offer]] on carriers’ bids, inside limits an admin sets. Practice only.', route: 'orders', click: ['Carrier desk'], target: 'Look for carriers', lesson: 'rd-carrier-desk' },
       { title: 'Truck trip times', body: 'Trips are timed stop by stop: driving by road type, rest stops, and the wait for a city’s [[no-entry window]]. An admin sets the speeds and windows, each with its source. “Show on a map” on a trip draws it along the roads, with km by class.', route: 'orders', click: ['Trips'], target: 'Road speeds, rests and city no-entry hours', lesson: 'rd-transit' },
       { title: 'Re-planning', body: 'When a pickup moves, an order is cancelled or a road closes, approved trips are planned again and a better plan is proposed beside the old one. A person approves or turns it down.', route: 'orders', click: ['Re-planning'], target: 'Proposals waiting' },
       { title: 'Quotes', body: 'Price a client’s request for new lanes from the [[rate cards|Rate card]]. A person approves each version before the client sees it.', route: 'orders', click: ['Quotes'], target: 'New quote' },
