@@ -1,7 +1,7 @@
 import { ok, done } from './_ok';
 import * as X from 'xlsx';
 import { sampleProspect } from '../../src/kernel/prospectsample';
-import { auditProspect, guessProspect, reportSheets } from '../../src/kernel/prospect';
+import { auditProspect, guessProspect, refKey, reportSheets } from '../../src/kernel/prospect';
 import { exportColumns, sheetDate, sheetNum, toRecords, toWorkbook, INTERNAL_WORDS } from '../../src/kernel/sheets';
 import { readFileSheets } from '../../src/ui/xlsx';
 
@@ -18,11 +18,13 @@ for (const [i, sheet] of workbook.entries()) {
   const spec = specs[i], cols = exportColumns(spec), data = toRecords(sheet.rows);
   ok(`${sheet.name}: headings and simulated label survive Excel`, data.headers.join('|') === cols.map(c => c.label).join('|') && sheet.rows.slice(0, 4).some(r => r[0].startsWith('Simulated data')));
   ok(`${sheet.name}: no internal headings appear`, data.headers.every(h => !INTERNAL_WORDS.test(h)));
+  ok(`${sheet.name}: money headings state rupees or have a currency column`, cols.filter(c => c.type === 'money').every(c => c.label.includes('₹') || data.headers.includes('Currency')));
   const csv = X.utils.sheet_to_csv(wb.Sheets[sheet.name]);
   const [csvSheet] = await readFileSheets(new File([csv], 'practice-report.csv'));
   const readCsv = toRecords(csvSheet.rows);
   ok(`${sheet.name}: a CSV made from the sheet reads back with headings and simulated label`, readCsv.headers.join('|') === data.headers.join('|') && csvSheet.rows.slice(0, 4).some(r => r[0].startsWith('Simulated data')));
 }
+ok('all findings refer to the correct synthetic invoice and shipment rows', report.findings.every(f => { const source = sample.invoices[f.row - 1]; return !!source && source[0] === f.invoice && (!f.ref || refKey(source[3]) === refKey(f.ref)); }));
 const f = report.findings[0], source = sample.invoices[f.row - 1];
 const findings = toRecords(workbook.find(w => w.name === 'Findings')!.rows).records;
 const exported = findings.find(x => x.r['Invoice'] === f.invoice && Number(x.r['Row in the invoice file']) === f.row)!;
@@ -46,4 +48,13 @@ const billed = toRecords(creditSheet.rows).records.find(x => x.r.Item === 'Bille
 const [creditCsv] = await readFileSheets(new File([X.utils.sheet_to_csv(summary.Sheets[summary.SheetNames[0]])], 'credit.csv'));
 const billedCsv = toRecords(creditCsv.rows).records.find(x => x.r.Item === 'Billed');
 ok('a negative synthetic billed amount retains its sign and INR heading in Excel and CSV', credit.billedInr === -1200 && sheetNum(billed?.r['Amount ₹']) === -1200 && sheetNum(billedCsv?.r['Amount ₹']) === -1200);
+const unmatchedRows = [['Invoice','Carrier','Invoice date','Reference','Origin','Destination','Charge','Amount','Currency'], ['SIM-UNCHECKED','Practice carrier','21/12/2026','REF-U','Alpha','Beta','freight','1200','USD']];
+const otherRates = [['Carrier','Origin','Destination','Rate'], ['Other practice carrier','Alpha','Beta','1000']];
+const unmatched = auditProspect(guessProspect({ invoices: unmatchedRows, rates: otherRates }, true), now);
+const unchecked = reportSheets(unmatched, 'Practice').find(s => s.title === 'Not checked')!;
+const uncheckedWb = toWorkbook(X, unchecked, now), uncheckedBytes = X.write(uncheckedWb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+const [uncheckedFile] = await readFileSheets(new File([uncheckedBytes], 'unchecked.xlsx'));
+const [uncheckedCsv] = await readFileSheets(new File([X.utils.sheet_to_csv(uncheckedWb.Sheets[uncheckedWb.SheetNames[0]])], 'unchecked.csv'));
+const uncheckedRecords = [uncheckedFile, uncheckedCsv].map(x => toRecords(x.rows).records[0]?.r);
+ok('unchecked lines retain source row, currency and amount in Excel and CSV', unmatched.unchecked.length === 1 && uncheckedRecords.every(r => r?.['Row in the invoice file'] === '2' && r.Currency === 'USD' && sheetNum(r.Amount) === 1200));
 done();
