@@ -19,6 +19,7 @@ test('a routine built by hand is tested on past cases and starts in shadow mode'
   await page.getByRole('button', { name: 'Turn into steps with Claude' }).click();
   const steps = page.getByRole('region', { name: 'Steps of the routine' });
   await expect(steps.getByRole('alert')).toContainText('from the list');
+  await expect(page.getByLabel('In your own words')).toHaveValue('When a truck goes quiet, ask the carrier.');
 
   await steps.getByLabel('Name').fill('Quiet trucks');
   await steps.getByRole('button', { name: 'Road leg has gone silent' }).click();
