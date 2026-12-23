@@ -62,6 +62,8 @@ export const SheetImport = on(() => import('./SheetImport'), 'SheetImport');
 // Freight audit → Prospect audit (#486): a prospect's invoices audited in the page, nothing stored
 // electronic trade documents (#1035): the bill record on a shipment, and the arrivals still waiting for a surrendered bill
 export const ETradeDocs = on(() => import('./ETradeDocs'), 'ETradeDocs');
+// imports whose customs papers are missing or disagree (#1186)
+export const CustomsReady = on(() => import('./CustomsReady'), 'CustomsReady');
 export const BillsAtArrival = on(() => import('./BillsAtArrival'), 'BillsAtArrival');
 export const ProspectAudit = on(() => import('./ProspectAudit'), 'ProspectAudit');
 // Analytics → Demand planning (#712): sales history, the statistical forecast, overrides and the consensus plan

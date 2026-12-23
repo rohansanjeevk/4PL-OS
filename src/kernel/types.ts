@@ -157,6 +157,7 @@ export type KernelEvent =
   | (Base & import('./damage').DamageEvent)
   | (Base & import('./datasharing').SharingEvent) // the data-sharing agreement (#545), admin only
   | (Base & import('./decarbon').DecarbonEvent) // decarbonisation programme: science-based target and chosen levers (#726)
+  | (Base & import('./customsready').CustomsReadyEvent) // a person asked for a paper customs will want (#1186)
   | (Base & import('./demand').DemandEvent) // demand planning: sales history, statistical runs, overrides, final plans (#712)
   | (Base & import('./dnd').DndEvent)
   | (Base & import('./docks').DockEvent)

@@ -5,7 +5,9 @@ import type { Term } from '../glossary';
 export const NEW_TERMS: Term[] = [
   { term: 'Battery passport', aka: ['digital product passport', 'product passport'], plain: 'An electronic record the EU requires for many batteries from 18 February 2027, reached by a QR code. The business that places the battery on the EU market keeps it. Most of its facts come from the manufacturer.' },
   { term: 'Bill holder', aka: ['holder of the bill'], plain: 'Whoever has the bill of lading now. Only the holder can pass it on, or hand it to the carrier to release the goods.' },
+  { term: 'Bill of entry', plain: 'The import declaration in India. The importer or its customs broker files it, and customs works out the duty from it.' },
   { term: 'CBAM', aka: ['carbon border adjustment mechanism', 'CBAM pack'], plain: 'The EU’s carbon border charge on imports of steel, aluminium, cement, fertilisers, hydrogen and electricity. The EU importer reports the emissions of producing the goods, so it asks the exporter, who asks the plant.' },
+  { term: 'Certificate of origin', aka: ['COO'], plain: 'A paper that says which country the goods were made in. An importer needs it to claim a lower duty under a trade agreement.' },
   { term: 'Chain of custody', aka: ['custody chain'], plain: 'The record of who held the goods, from when to when, and the proof at each hand-over. A gap is a time when nobody is recorded as holding them.' },
   { term: 'CN code', plain: 'The EU’s eight-digit customs code for goods. Its first six digits are the HS code.' },
   { term: 'Connector', aka: ['connectors'], plain: 'A link that reads orders or items from another system, such as a client’s ERP, through a field mapping, with the same checks as a spreadsheet import.' },

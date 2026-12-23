@@ -156,7 +156,7 @@ export const TAB_GROUPS: Partial<Record<AppId, readonly (readonly [string, reado
     ['Carrier bills', ['invoices', 'accruals', 'dnd', 'claims', 'recoveries', 'eucarbon']],
     ['Rates', ['cards', 'diesel', 'shouldcost', 'fx']],
     ['Clients', ['billing', 'prospect']],
-    ['Payments and records', ['pay', 'acct', 'comply', 'bills']],
+    ['Payments and records', ['pay', 'acct', 'comply', 'papers', 'bills']],
   ],
   orders: [
     ['Orders and loads', ['orders', 'loads', 'shared', 'trips', 'replan', 'loading', 'parcels', 'instructions']],

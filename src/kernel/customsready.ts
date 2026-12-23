@@ -1,0 +1,379 @@
+// Customs readiness (#1186): the Customs desk's everyday work. For every import still on its way it asks whether the
+// papers customs will want are here and agree, how long is left, who holds what is missing and what being late could cost.
+//
+//   pure            `customsReadiness` takes the shipments, their read documents and the time, and returns rows; it writes
+//                   nothing, needs no AI and runs the same in the page and in the worker
+//   requirements    `DOC_RULES`. Each is either from a law or official notice, with its page and the date it was read, or
+//                   marked as a practice rule. A rule for one place is never stated for another
+//   differences     the checks before a bill is issued (etrade.ts), so the same difference reads the same everywhere
+//   certificate     asked for only where the duty table has a lower rate for these goods from this origin. It is needed
+//                   to claim that rate, not to clear the goods, and the row says so
+//   asked           CUSTOMS_ASKED is a person saying they sent the message. Nothing here sends one
+//   never           files with an authority, chooses a classification, or sends anything. Codes from the tariff's words
+//                   are suggestions for a person or the broker. A draft to a client is marked as one
+import type { LegState, ShipmentState } from './types';
+import type { Doc, DocKind, Mismatch } from './docs';
+import type { Box } from './dnd';
+import type { DutyTable } from './landed';
+import type { TariffSchedule } from './tariff';
+import { DOC_LABEL, readDocByRules, sameParty } from './docs';
+import { hasUnresolvedHs } from './docEvidence';
+import { billChecks, type BillCheck, type BillState } from './etrade';
+import { countryCode } from './compliance';
+import { prepareDeclaration } from './customsfiling';
+import { suggestHs, type HsSuggestion } from './exporter';
+import { conv } from './audit';
+import { measure } from './freetime';
+import { dayStart } from './docks';
+import { CLIENT, LOC, PARTY } from './ref';
+import { D, H, hash } from './ids';
+import type { FamilyId } from './eventfamily';
+
+// ---------- what is needed, and where that comes from ----------
+export interface Source {
+  label: string;
+  url: string;
+  /** the day the page was read */
+  read: string;
+}
+export type Basis = { kind: 'official'; source: Source } | { kind: 'practice' };
+const READ = '2026-12-23';
+export const SOURCES = {
+  ftp: { label: 'India, Foreign Trade Policy 2023, paragraph 2.06', url: 'https://content.dgft.gov.in/Website/Chapter_2_Revised_FTP_v1.2.2.pdf', read: READ },
+  cfr: { label: 'United States, 19 CFR 142.3(a)', url: 'https://www.ecfr.gov/current/title-19/chapter-I/part-142/subpart-A/section-142.3', read: READ },
+  origin: { label: 'India, rules of origin under trade agreements (CAROTAR 2020), rule 3', url: 'https://bangalorecustoms.gov.in/wp-content/uploads/2024/02/CAROTAR-221023-1.pdf', read: READ },
+  entry: { label: 'India, Bengaluru Customs public notice 12/2021 on when to file a bill of entry', url: 'https://bangalorecustoms.gov.in/wp-content/uploads/2023/12/air_pn_12_2021.pdf', read: READ },
+} satisfies Record<string, Source>;
+const official = (source: Source): Basis => ({ kind: 'official', source });
+const PRACTICE: Basis = { kind: 'practice' };
+export const basisText = (b: Basis) => (b.kind === 'official' ? `${b.source.label}, read ${b.source.read}` : 'Practice rule, not a quoted law');
+
+export type Need = 'transport' | 'invoice' | 'packing';
+/** The papers asked for by where the goods enter. A place not listed gets the same three as practice rules. */
+export const DOC_RULES: Record<string, Record<Need, Basis>> = {
+  IN: { transport: official(SOURCES.ftp), invoice: official(SOURCES.ftp), packing: official(SOURCES.ftp) },
+  US: { transport: PRACTICE, invoice: official(SOURCES.cfr), packing: official(SOURCES.cfr) },
+};
+const ANYWHERE: Record<Need, Basis> = { transport: PRACTICE, invoice: PRACTICE, packing: PRACTICE };
+
+const EU = new Set('AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE'.split(' '));
+const territory = (place: string) => {
+  const c = LOC[place]?.country;
+  return c && EU.has(c) ? 'EU' : c;
+};
+/** The leg that brings the goods into the customs territory they are going to; undefined when nothing is imported. */
+export function importLeg(s: ShipmentState): LegState | undefined {
+  const into = territory(s.plan.destination);
+  if (!into) return undefined;
+  return s.legs.find((l) => (l.mode === 'ocean' || l.mode === 'air') && territory(l.to) === into && !!territory(l.from) && territory(l.from) !== into);
+}
+
+/** Imports into India by sea from these may be filed until the end of the day of arrival (the notice in SOURCES.entry). */
+const SAME_DAY = new Set(['BD', 'MV', 'MM', 'PK', 'LK']);
+/** When the papers have to be in hand. India's filing time is the official one; elsewhere it is the arrival, a practice rule. */
+export function papersDue(leg: LegState, arrival: number): { at: number; why: string; basis: Basis } {
+  if (LOC[leg.to]?.country !== 'IN') return { at: arrival, why: 'before it arrives', basis: PRACTICE };
+  const day = dayStart(leg.to, arrival);
+  const sameDay = leg.mode === 'air' || SAME_DAY.has(LOC[leg.from]?.country ?? '');
+  return sameDay
+    ? { at: dayStart(leg.to, day + D + 2 * H), why: 'the bill of entry is due by the end of the day it arrives', basis: official(SOURCES.entry) }
+    : { at: day, why: 'the bill of entry is due by the end of the day before it arrives', basis: official(SOURCES.entry) };
+}
+
+// ---------- the answer ----------
+export interface Holder {
+  role: 'supplier' | 'carrier' | 'bill holder';
+  /** null when no paper names them: never guessed */
+  name: string | null;
+  /** the holder is our client: a message to them always waits for a person */
+  client: boolean;
+}
+export interface Gap {
+  id: string;
+  kind: 'missing' | 'field' | 'differs' | 'bill' | 'certificate';
+  title: string;
+  /** why it matters, or where each value was read */
+  detail: string;
+  basis: Basis;
+  holder: Holder;
+  /** the goods can clear without it */
+  optional?: boolean;
+  /** what the message asks for */
+  ask: string;
+  /** for a difference: each value and the papers that say it */
+  values?: { value: string; by: string[] }[];
+}
+export interface LateCost {
+  loInr: number;
+  hiInr: number;
+  loDays: number;
+  hiDays: number;
+  freeDays: number;
+  /** the terms are the sandbox's sample, not a contract's */
+  sample: boolean;
+}
+export interface ChaseDraft {
+  /** the same gaps with the same holder give the same id, so nothing is drafted twice */
+  id: string;
+  shipmentId: string;
+  holder: Holder;
+  gaps: string[];
+  subject: string;
+  body: string;
+}
+export interface ReadyRow {
+  shipmentId: string;
+  ref: string;
+  clientId: string;
+  mode: 'ocean' | 'air';
+  from: string;
+  port: string;
+  arrival: number;
+  /** the carrier's estimate, or only the plan */
+  arrivalFrom: 'estimate' | 'plan';
+  due: { at: number; why: string; basis: Basis };
+  /** until `due`; negative once it has passed */
+  daysLeft: number;
+  gaps: Gap[];
+  /** no required gap is open */
+  ready: boolean;
+  /** what could not be judged, in words */
+  unchecked: string[];
+  suggestions: HsSuggestion[];
+  late: LateCost | null;
+  drafts: ChaseDraft[];
+}
+export interface ReadyInput {
+  ships: Iterable<ShipmentState>;
+  docs: Map<string, Doc[]>;
+  decisions: Map<string, Mismatch['decided']>;
+  now: number;
+  live: boolean;
+  /** our bill of lading record; leave out where it is not kept */
+  bills?: Map<string, BillState>;
+  /** the containers and their terms, for the cost of being late */
+  boxes?: readonly Box[];
+  duty?: DutyTable;
+  tariff?: TariffSchedule | null;
+  withinDays?: number;
+}
+
+export const READY_DAYS = 21;
+/** How late the papers are assumed to come, in days after arrival, for the cost range. An assumption, said on the screen. */
+export const LATE_DAYS = { lo: 3, hi: 10 };
+
+/** Demurrage if the container waits in the port until papers come `LATE_DAYS` after it arrives (OTHER_DEFINITIONS.customsLate). */
+export function lateCost(arrival: number, box: Box | undefined): LateCost | null {
+  const rate = box?.terms.demurrage;
+  if (!box || !rate) return null;
+  const at = (days: number) => conv(measure(arrival, arrival + days * D, rate).amount * box.units, rate.ccy, 'INR');
+  return { loInr: at(LATE_DAYS.lo), hiInr: at(LATE_DAYS.hi), loDays: LATE_DAYS.lo, hiDays: LATE_DAYS.hi, freeDays: rate.freeDays, sample: box.terms.source === 'default' };
+}
+
+const sentence = (x: string) => x[0].toUpperCase() + x.slice(1);
+const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+const local = (t: number, place: string) => new Intl.DateTimeFormat('en-GB', { timeZone: LOC[place]?.tz ?? 'UTC', day: 'numeric', month: 'long', year: 'numeric' }).format(t);
+
+function supplierOf(s: ShipmentState, docs: Doc[]): Holder {
+  const named = docs.map((d) => d.fields.shipper?.value.trim()).find(Boolean);
+  const client = CLIENT[s.plan.clientId]?.name;
+  if (named) return { role: 'supplier', name: named, client: !!client && sameParty(named, client) };
+  // the client is the shipper on exports from India and the consignee on imports (docs.ts reads it the same way)
+  const exporting = LOC[s.plan.origin]?.country === 'IN';
+  return exporting && client ? { role: 'supplier', name: client, client: true } : { role: 'supplier', name: null, client: false };
+}
+
+function gapsOf(s: ShipmentState, leg: LegState, docs: Doc[], o: ReadyInput): { gaps: Gap[]; unchecked: string[] } {
+  const into = territory(leg.to) ?? '';
+  const rules = DOC_RULES[into] ?? ANYWHERE;
+  const supplier = supplierOf(s, docs);
+  const carrier: Holder = { role: 'carrier', name: PARTY[leg.partyId]?.name ?? null, client: false };
+  const has = (...kinds: DocKind[]) => docs.some((d) => kinds.includes(d.kind));
+  const gaps: Gap[] = [];
+  const unchecked: string[] = [];
+  const missing = (need: Need, kind: DocKind, holder: Holder, detail: string) =>
+    gaps.push({ id: `missing:${kind}`, kind: 'missing', title: `${DOC_LABEL[kind]} not here`, detail, basis: rules[need], holder, ask: `Please send the ${DOC_LABEL[kind].toLowerCase()}.` });
+
+  const transport: DocKind = leg.mode === 'air' ? 'AWB' : 'BL';
+  if (!has(transport)) missing('transport', transport, carrier, 'Customs and the broker identify the goods by it.');
+  if (!has('INVOICE')) missing('invoice', 'INVOICE', supplier, 'The declared value and the duty start from it.');
+  if (!has('PACKING_LIST')) {
+    // India accepts one combined paper; an invoice that states packages and weight may be one, which a person can see
+    const combined = into === 'IN' && docs.some((d) => d.kind === 'INVOICE' && d.fields.pieces && d.fields.grossWeightKg);
+    if (combined) unchecked.push('No separate packing list. The invoice states packages and weight, so it may be a combined one: check it.');
+    else missing('packing', 'PACKING_LIST', supplier, into === 'US' ? 'Asked for where appropriate; it says what is in each package.' : 'It says what is in each package, for an examination.');
+  }
+
+  if (has('INVOICE')) {
+    for (const what of prepareDeclaration(s, docs).missing) {
+      if (what.startsWith('a customs system')) continue;
+      gaps.push({ id: `field:${what}`, kind: 'field', title: `${sentence(what.replace(/^the /, ''))} not on the papers`, detail: 'The declaration prepared for the broker needs it, and it is not filled in for you.', basis: PRACTICE, holder: supplier, ask: what.startsWith('HS codes') ? 'Please send the HS code of each item as you declared it, and what it is based on.' : `Please send papers that state ${what}.` });
+    }
+    if (hasUnresolvedHs(docs)) gaps.push({ id: 'field:hs-unread', kind: 'field', title: 'HS codes could not be read in full', detail: 'Check the original paper before anybody relies on the list.', basis: PRACTICE, holder: supplier, ask: 'Please send a clear copy that lists every HS code in full.' });
+  }
+
+  // one gap for each field, with every value and who says it: two papers and the booking disagreeing is one question
+  const differ = new Map<string, BillCheck[]>();
+  for (const c of billChecks(s, docs, o.decisions, ['BL', 'AWB', 'INVOICE', 'PACKING_LIST'])) if (!c.settled) differ.set(c.field, [...(differ.get(c.field) ?? []), c]);
+  for (const [field, checks] of differ) {
+    const said = new Map<string, string[]>();
+    for (const x of checks.flatMap((c) => [c.first, c.second])) said.set(x.value, [...new Set([...(said.get(x.value) ?? []), x.source])]);
+    const papers = docs.filter((d) => [...said.values()].flat().includes(d.name));
+    // the supplier's papers come first: the bill is written from them
+    const holder = papers.some((d) => d.kind === 'INVOICE' || d.kind === 'PACKING_LIST') ? supplier : carrier;
+    const values = [...said].map(([value, by]) => ({ value, by }));
+    const label = checks[0].label;
+    const outside = (x: string) => (x === 'Booking' ? 'our booking' : x);
+    gaps.push({
+      id: `differs:${field}:${hash(values.map((v) => `${v.value}=${[...v.by].sort().join('+')}`).sort().join('|'))}`,
+      kind: 'differs',
+      title: `${label}: the papers differ`,
+      detail: `${values.map((v) => `${v.value} on ${list(v.by.map((x) => (x === 'Booking' ? 'the booking' : x)))}`).join('; ')}.`,
+      basis: PRACTICE,
+      holder,
+      ask: `${label}: ${values.map((v) => `${list(v.by.map(outside))} ${v.by.length > 1 ? 'say' : 'says'} ${v.value}`).join('; ')}. ${field === 'hsCodes' ? 'Please say which code you declared and what it is based on.' : 'Please confirm which is right, and send a corrected paper if yours is not.'}`,
+      values,
+    });
+  }
+
+  const bill = o.bills?.get(s.id);
+  if (bill?.holder && !bill.surrendered) {
+    const client = CLIENT[s.plan.clientId]?.name;
+    gaps.push({ id: `bill:${bill.id}`, kind: 'bill', title: 'Bill of lading not surrendered', detail: `Our record says ${bill.holder} holds it. The port usually will not release the container without it.`, basis: PRACTICE, holder: { role: 'bill holder', name: bill.holder, client: !!client && sameParty(bill.holder, client) }, ask: `Please surrender bill of lading ${bill.number} to the carrier, and tell us when it is done.` });
+  }
+
+  // a certificate of origin, where it would lower the duty
+  const certificate = docs.find((d) => d.kind === 'COO');
+  const stated = docs.find((d) => d.kind !== 'COO' && d.fields.origin);
+  const statedCode = stated ? countryCode(stated.fields.origin!.value) : null;
+  if (certificate?.fields.origin && statedCode) {
+    const onCert = countryCode(certificate.fields.origin.value);
+    if (onCert && onCert !== statedCode) gaps.push({ id: `differs:origin:${certificate.id}:${stated!.id}`, kind: 'differs', title: 'Country of origin: the papers differ', detail: `${certificate.fields.origin.value} on ${certificate.name}; ${stated!.fields.origin!.value} on ${stated!.name}.`, basis: PRACTICE, holder: supplier, ask: `Country of origin: ${certificate.name} says ${certificate.fields.origin.value}, ${stated!.name} says ${stated!.fields.origin!.value}. Please confirm which is right.` });
+  } else if (!certificate && into === 'IN') {
+    const hs = [...new Set(docs.flatMap((d) => (d.fields.hsCodes?.value ?? '').split(/[,\s]+/).filter(Boolean)))];
+    const origin = statedCode ?? LOC[s.plan.origin]?.country ?? '';
+    if (!o.duty?.preferential || (o.live && o.duty.simulated)) unchecked.push('No duty table with trade agreements is connected, so a certificate of origin was not considered.');
+    else if (!hs.length) unchecked.push('Without an HS code nobody can say whether a certificate of origin would lower the duty.');
+    else
+      for (const code of hs) {
+        const normal = o.duty.rate(code, 'IN');
+        const lower = o.duty.preferential(code, 'IN', origin);
+        if (!normal || !lower || lower.bcd >= normal.bcd) continue;
+        const pct = (x: number) => `${Math.round(x * 10000) / 100}%`;
+        gaps.push({ id: 'missing:COO', kind: 'certificate', title: 'Certificate of origin not here', detail: `Needed only to claim the lower basic duty for HS ${code}: ${pct(lower.bcd)} instead of ${pct(normal.bcd)} under ${lower.agreement}.${statedCode ? '' : ' The origin is taken from where it ships, not from a paper.'} The goods can clear without it at the normal rate.`, basis: official(SOURCES.origin), holder: supplier, optional: true, ask: 'Please send the certificate of origin, if the goods qualify for one.' });
+        break;
+      }
+  }
+  return { gaps, unchecked };
+}
+
+/** One message per holder. It names the papers and the date, and never a cost, a client's terms or a code of our choosing. */
+function draftsOf(s: ShipmentState, leg: LegState, gaps: Gap[], due: number, now: number): ChaseDraft[] {
+  const by = new Map<string, Gap[]>();
+  for (const g of gaps) by.set(`${g.holder.role}|${g.holder.name ?? ''}`, [...(by.get(`${g.holder.role}|${g.holder.name ?? ''}`) ?? []), g]);
+  const refs = list([s.plan.ref, ...(s.plan.refs.PO ? [`PO ${s.plan.refs.PO}`] : []), ...(leg.mode === 'ocean' && s.plan.refs.MBL ? [`bill ${s.plan.refs.MBL}`] : []), ...(leg.mode === 'air' && s.plan.refs.MAWB ? [`air waybill ${s.plan.refs.MAWB}`] : [])]);
+  // the last whole day before the papers are due
+  const by_ = due - 1 > now ? `by ${local(due - 1, leg.to)}` : 'today: they are already due';
+  return [...by].map(([who, gs]) => {
+    const holder = gs[0].holder;
+    return {
+      id: `cr-${s.id}-${hash([who, ...gs.map((g) => g.id).sort()].join('|'))}`,
+      shipmentId: s.id,
+      holder,
+      gaps: gs.map((g) => g.id),
+      subject: `Papers for customs: ${s.plan.ref}`,
+      body: `Hello${holder.name ? ` ${holder.name}` : ''},\n\nFor the shipment below we need your help ${by_}, so that it can clear customs at ${LOC[leg.to]?.name ?? leg.to}.\n\n${gs.map((g) => `- ${g.ask}`).join('\n')}\n\nReferences: ${refs}\nFrom ${LOC[leg.from]?.name ?? leg.from} to ${LOC[leg.to]?.name ?? leg.to}\n\nThank you.`,
+    };
+  });
+}
+
+/** Every import due within the window, those with a required gap first, then the least time left. */
+export function customsReadiness(o: ReadyInput): ReadyRow[] {
+  const boxes = new Map((o.boxes ?? []).filter((b) => !b.exporting).map((b) => [`${b.shipmentId}:${b.legSeq}`, b]));
+  const rows: ReadyRow[] = [];
+  for (const s of o.ships) {
+    const leg = importLeg(s);
+    if (!leg || s.actualDelivery) continue;
+    // still on its way: once it has arrived, the exception rules and the free-time clock take over
+    if (leg.milestones.some((m) => (m.code === 'ARRIVED' || m.code === 'DISCHARGED' || m.code === 'CUSTOMS_CLEARED') && m.act != null)) continue;
+    const m = leg.milestones.find((x) => x.code === 'ARRIVED');
+    if (!m) continue;
+    const arrival = m.est ?? m.plannedAt;
+    if (arrival > o.now + (o.withinDays ?? READY_DAYS) * D) continue;
+    // a paper a person replaced (#460) no longer speaks for the shipment
+    const docs = (o.docs.get(s.id) ?? []).filter((d) => !d.hsReview);
+    const { gaps, unchecked } = gapsOf(s, leg, docs, o);
+    const due = papersDue(leg, arrival);
+    const noCode = !docs.some((d) => d.fields.hsCodes);
+    const suggestions = noCode && o.tariff && territory(leg.to) === 'IN' ? [...new Set((s.plan.lines ?? []).map((l) => l.description))].flatMap((x) => suggestHs(x, o.tariff!).slice(0, 2)).slice(0, 4) : [];
+    rows.push({
+      shipmentId: s.id,
+      ref: s.plan.ref,
+      clientId: s.plan.clientId,
+      mode: leg.mode as 'ocean' | 'air',
+      from: leg.from,
+      port: leg.to,
+      arrival,
+      arrivalFrom: m.est != null ? 'estimate' : 'plan',
+      due,
+      daysLeft: (due.at - o.now) / D,
+      gaps,
+      ready: gaps.every((g) => g.optional),
+      unchecked,
+      suggestions,
+      late: gaps.some((g) => !g.optional) ? lateCost(arrival, boxes.get(`${s.id}:${leg.seq}`)) : null,
+      drafts: draftsOf(s, leg, gaps, due.at, o.now),
+    });
+  }
+  return rows.sort((a, b) => Number(a.ready) - Number(b.ready) || a.daysLeft - b.daysLeft || a.ref.localeCompare(b.ref));
+}
+
+// ---------- asked ----------
+export interface Asked {
+  id: string;
+  forShipment: string;
+  holder: Holder;
+  gaps: string[];
+  subject: string;
+  body: string;
+}
+export type CustomsReadyEvent = { type: 'CUSTOMS_ASKED'; asked: Asked };
+/** Security-pack family (#487). */
+export const CUSTOMS_READY_EVENT_FAMILY: Record<CustomsReadyEvent['type'], FamilyId> = { CUSTOMS_ASKED: 'shipments' };
+
+export type AskedState = Asked & { by: string; at: number };
+type Ev = { type: string; recordedAt: number; actor: string };
+/** What people have asked for, by shipment, oldest first. */
+export function projectAsked(events: Iterable<Ev>): Map<string, AskedState[]> {
+  const out = new Map<string, AskedState[]>();
+  const seen = new Set<string>();
+  for (const e0 of events) {
+    if (e0.type !== 'CUSTOMS_ASKED') continue;
+    const e = e0 as Ev & CustomsReadyEvent;
+    if (!e.asked?.id || !e.asked.forShipment || !Array.isArray(e.asked.gaps) || seen.has(e.asked.id)) continue;
+    seen.add(e.asked.id);
+    out.set(e.asked.forShipment, [...(out.get(e.asked.forShipment) ?? []), { ...e.asked, by: e.actor, at: e.recordedAt }]);
+  }
+  return out;
+}
+/** When each open gap was last asked for; a gap that changed has a new id and has not been asked for. */
+export const askedFor = (gap: string, asked: readonly AskedState[]) => [...asked].reverse().find((a) => a.gaps.includes(gap));
+export const askedEvent = (d: ChaseDraft): CustomsReadyEvent => ({ type: 'CUSTOMS_ASKED', asked: { id: d.id, forShipment: d.shipmentId, holder: d.holder, gaps: d.gaps, subject: d.subject, body: d.body.slice(0, 4000) } });
+
+// ---------- practice papers ----------
+/** For the Academy's practice import from the UAE: a bill, an invoice and a packing list that is three packages short, and no certificate of origin. */
+export function practiceImportPapers(s: { plan: ShipmentState['plan'] }): Doc[] {
+  const leg = s.plan.legs.find((l) => l.mode === 'ocean')!;
+  const { ref, refs, pieces, weightKg } = s.plan;
+  const parties = `Practice document, made up\nShipper: Practice Supplier FZE\nConsignee: ${CLIENT[s.plan.clientId]?.name ?? 'Client'}`;
+  const weight = `Gross weight: ${weightKg} kg`;
+  const papers: [string, DocKind, string][] = [
+    ['bill of lading', 'BL', `BILL OF LADING\n${parties}\nMBL No: ${refs.MBL ?? ''}\nPort of loading: ${LOC[leg.from]?.name}\nPort of discharge: ${LOC[leg.to]?.name}\nNo. of packages: ${pieces}\n${weight}\nHS code: 841810`],
+    ['invoice', 'INVOICE', `COMMERCIAL INVOICE\n${parties}\nInvoice no: CI-${ref}\nCountry of origin: United Arab Emirates\nHS code: 841810\nTotal invoice value: USD 48,200.00`],
+    ['packing list', 'PACKING_LIST', `PACKING LIST\n${parties}\nNo. of packages: ${pieces - 3}\n${weight}`],
+  ];
+  return papers.map(([name, kind, text]) => {
+    const sha = hash(`doc:${text}`);
+    return { id: `D${sha.slice(0, 10)}`, name: `Practice ${name} ${ref}`, sha256: sha, ...readDocByRules(text, kind), kind };
+  });
+}
