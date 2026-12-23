@@ -6,13 +6,15 @@ import { AGENT, type AgentId } from '@/kernel/ops';
 import { projectBars } from '@/kernel/autonomy';
 import { OTHER_DEFINITIONS, rateText } from '@/kernel/metrics';
 import { AGENT_MODES, isDesk, MODE_LABEL, type AgentLimits, type AgentMode, type DutyId, type ExistingId, type StopScope } from '@/kernel/agents/contract';
-import { DUTIES, DUTY_IDS, EXISTING, EXISTING_IDS, isDuty } from '@/kernel/agents/registry';
+import { DUTIES, DUTY_IDS, EXISTING, EXISTING_IDS, isDuty, notTried } from '@/kernel/agents/registry';
+import { isTaughtId, projectRoutines, taughtToRun } from '@/kernel/agents/taughtlist';
 import { agentStandings, isStopped, limitsOf, modeOf, waitingFor, type BookedProposal, type SettingChange } from '@/kernel/agents/book';
 import { needsAdmin } from '@/kernel/agents/gate';
 import { dutyFigures, existingStatus, FIGURE_DAYS, type DutyFigures, type Share } from '@/kernel/agents/figures';
 import { useUi, type Route } from './Shell';
 import { openTab } from './paths';
 import { AgentMark } from './AgentMark';
+import { Rehearsed } from './Rehearsed';
 import { lastRun, stampRun } from './AgentRuns';
 import { Def } from './Explore';
 import { Btn, Chevron, cx, Intro, PageHead, SectionHead, Stat } from './bits';
@@ -29,6 +31,7 @@ const WHERE: Record<ExistingId, { app: Route; tab?: string; label: string }> = {
   'lead.news': { app: 'radar', label: 'Open Radar' },
   'lead.room': { app: 'ops', tab: 'room', label: 'Open the ops room' },
   'planning.replan': { app: 'orders', tab: 'replan', label: 'Open Re-planning' },
+  'twin.rehearse': { app: 'orders', tab: 'booking', label: 'Open the Carrier desk' },
 };
 const MODE_WHAT: Record<AgentMode, string> = {
   off: 'It does not run.',
@@ -36,7 +39,13 @@ const MODE_WHAT: Record<AgentMode, string> = {
   propose: 'Each proposal waits for a person.',
   alone: 'It does what the limits allow, for the actions that have earned it. The rest waits for a person.',
 };
-const scopeName = (s: StopScope) => (s === 'all' ? 'every agent' : isDuty(s) ? DUTIES[s].name : s in EXISTING ? EXISTING[s as ExistingId].name : AGENT[s as AgentId].name);
+/** A routine a person taught goes by its own name (#1190); every other duty by the registry's. */
+function useDutyName() {
+  const { events } = useKernel();
+  const taught = useMemo(() => projectRoutines(events), [events]);
+  return { taught, nameOf: (d: DutyId) => (isTaughtId(d) ? (taught.get(d)?.routine.name ?? DUTIES[d].name) : DUTIES[d].name) };
+}
+const scopeName = (s: StopScope, nameOf: (d: DutyId) => string) => (s === 'all' ? 'every agent' : isDuty(s) ? nameOf(s) : s in EXISTING ? EXISTING[s as ExistingId].name : AGENT[s as AgentId].name);
 
 /** Runs an action and keeps its error beside the control that started it. */
 function useDo() {
@@ -62,7 +71,9 @@ export function AgentDesk() {
   const k = useKernel();
   const b = k.agentBook;
   const now = k.now;
-  const figures = useMemo(() => new Map(DUTY_IDS.map((d) => [d, dutyFigures(b, d, now)])), [b, now]);
+  const { taught } = useDutyName();
+  const duties = useMemo(() => [...DUTY_IDS, ...[...taught.values()].filter((r) => !r.retired).map((r) => r.id)], [taught]);
+  const figures = useMemo(() => new Map(duties.map((d) => [d, dutyFigures(b, d, now)])), [b, now, duties]);
   const existing = useMemo(() => new Map(EXISTING_IDS.map((id) => [id, existingStatus(id, { events: k.events, plans: k.plans, reviews: k.reviews.values() }, now)])), [k.events, k.plans, k.reviews, now]);
   const waiting = waitingFor(b).sort((x, y) => (y.moneyInr ?? 0) - (x.moneyInr ?? 0) || x.at - y.at);
   const f = [...figures.values()];
@@ -80,7 +91,7 @@ export function AgentDesk() {
   const run = () =>
     act.run(async () => {
       stampRun(k.workspace);
-      const r = await k.runAgents(built);
+      const r = await k.runAgents([...built, ...taughtToRun(k.events, b)]);
       setFound(`${r.proposed ? `${r.proposed} new` : 'Nothing new'}${r.alone ? `, ${r.alone} done alone` : ''}.`);
     });
   const title = allStopped ? 'Every agent is stopped' : waiting.length ? `${waiting.length} ${waiting.length === 1 ? 'proposal waits' : 'proposals wait'} for you` : 'Nothing waits for you';
@@ -135,7 +146,7 @@ export function AgentDesk() {
           </Intro>
         </div>
         {(Object.keys(AGENT) as AgentId[]).map((a) => {
-          const duties = DUTY_IDS.filter((d) => DUTIES[d].agent === a);
+          const mine = duties.filter((d) => DUTIES[d].agent === a);
           const old = EXISTING_IDS.filter((d) => EXISTING[d].agent === a);
           return (
             <div key={a} className="border-t border-line2 px-5 py-3" role="group" aria-label={AGENT[a].name}>
@@ -145,15 +156,15 @@ export function AgentDesk() {
                   <div className="text-body font-semibold">{AGENT[a].name}</div>
                   <div className="text-small text-muted">{AGENT[a].role}</div>
                 </div>
-                {duties.length + old.length > 0 && !allStopped && <StopButton scope={a} />}
+                {mine.length + old.length > 0 && !allStopped && <StopButton scope={a} />}
               </div>
-              {duties.map((d) => (
+              {mine.map((d) => (
                 <Duty key={d} id={d} f={figures.get(d)!} />
               ))}
               {old.map((id) => (
                 <Existing key={id} id={id} s={existing.get(id)!} />
               ))}
-              {!duties.length && !old.length && <p className="mt-1 pl-[38px] text-small text-muted">{EXISTING['lead.room'].members!.includes(a) ? 'Works in the ops room. No everyday job yet.' : 'No job yet.'}</p>}
+              {!mine.length && !old.length && <p className="mt-1 pl-[38px] text-small text-muted">{EXISTING['lead.room'].members!.includes(a) ? 'Works in the ops room. No everyday job yet.' : 'No job yet.'}</p>}
             </div>
           );
         })}
@@ -166,6 +177,7 @@ export function AgentDesk() {
 function StopButton({ scope }: { scope: StopScope }) {
   const k = useKernel();
   const act = useDo();
+  const { nameOf } = useDutyName();
   const stop = k.agentBook.stops.get(scope);
   const admin = k.can('AGENT_RESUMED');
   if (k.role === 'viewer') return null;
@@ -177,7 +189,7 @@ function StopButton({ scope }: { scope: StopScope }) {
         </Btn>
       ) : (
         <Btn kind="line" busy={act.busy} disabled={act.busy} className={scope === 'all' ? 'text-red' : ''} onClick={() => act.run(() => k.stopAgents(scope))}>
-          {scope === 'all' ? 'Stop all agents' : <>Stop<span className="sr-only"> {scopeName(scope)}</span></>}
+          {scope === 'all' ? 'Stop all agents' : <>Stop<span className="sr-only"> {scopeName(scope, nameOf)}</span></>}
         </Btn>
       )}
       {act.err}
@@ -193,6 +205,7 @@ function Card({ p }: { p: BookedProposal }) {
   const [other, setOther] = useState<'changed' | 'refused' | null>(null);
   const [why, setWhy] = useState('');
   const d = DUTIES[p.duty];
+  const { nameOf } = useDutyName();
   const a = d.actions[p.action];
   const admin = needsAdmin(p.duty, p.action);
   const blocked = k.role === 'viewer' ? 'Viewers cannot decide.' : admin && !k.isAdmin ? 'Approving this needs an admin.' : null;
@@ -217,10 +230,11 @@ function Card({ p }: { p: BookedProposal }) {
             )}
           </div>
           <div className="text-small text-muted">
-            {AGENT[d.agent].name} · {d.name} · {rel(p.at, k.now)}
+            {AGENT[d.agent].name} · {nameOf(p.duty)} · {rel(p.at, k.now)}
             {p.simulated && ' · simulated'}
           </div>
           <p className="mt-1.5 text-body">{p.reason}</p>
+          {p.action === 'assign' && <p className="mt-1 text-body">Goes to {k.nameOf(String((p.params?.do as { who?: string } | undefined)?.who ?? ''))}.</p>}
           {p.words && <p className="mt-1 text-body text-muted">In Claude’s words: {p.words}</p>}
           <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-small text-muted" aria-label="Evidence">
             {p.evidence.map((e, i) => (
@@ -231,6 +245,7 @@ function Card({ p }: { p: BookedProposal }) {
             {p.moneyInr == null ? 'Cost not known' : p.moneyInr > 0 ? `Spends ${inr(p.moneyInr)}` : 'Spends nothing'} · {p.contacts === 'none' ? 'contacts nobody' : `for ${p.contacts === 'authority' ? 'an authority' : `a ${p.contacts}`}`}
             {a && !a.effects.length && ' · agreeing records your decision; nothing else changes'}
           </div>
+          <Rehearsed r={p.rehearsal} none={notTried(p.duty, p.action)} className="mt-1" />
           {!other ? (
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <Btn kind="line" busy={act.busy} disabled={act.busy || !!blocked} title={blocked ?? undefined} onClick={() => act.run(() => k.decideAgent(p.id, 'approved'))}>
@@ -300,9 +315,9 @@ function Existing({ id, s }: { id: ExistingId; s: ReturnType<typeof existingStat
   const stopped = isStopped(k.agentBook, id);
   const w = WHERE[id];
   return (
-    <Row open={open} onOpen={() => setOpen(!open)} name={x.name} chip={stopped ? 'Stopped' : s.aloneToday || /alone/.test(s.how) ? 'Acts alone' : 'Proposes'} tone={stopped ? 'bg-redbg text-red' : undefined} facts={`${s.waiting} waiting · ${s.aloneToday} alone today`}>
+    <Row open={open} onOpen={() => setOpen(!open)} name={x.name} chip={stopped ? 'Stopped' : s.aloneToday || /alone/.test(s.how) ? 'Acts alone' : s.facts ? 'Advises' : 'Proposes'} tone={stopped ? 'bg-redbg text-red' : undefined} facts={s.facts ?? `${s.waiting} waiting · ${s.aloneToday} alone today`}>
       <p>{x.purpose}</p>
-      <p className="mt-1 text-small text-muted">{s.how}. Its limits and its record are on its own screen.</p>
+      <p className="mt-1 text-small text-muted">{s.how}. {s.facts ? 'Each result is on its proposal.' : 'Its limits and its record are on its own screen.'}</p>
       {s.turnedOut && <p className="mt-1 text-small">Moves that delivered on time: {share(s.turnedOut, 'none reviewed yet')}</p>}
       <MayList may={x.may} mayNot={x.mayNot} />
       <div className="mt-3 flex flex-wrap items-start gap-2">
@@ -325,11 +340,12 @@ function Duty({ id, f }: { id: DutyId; f: DutyFigures }) {
   const k = useKernel();
   const [open, setOpen] = useState(false);
   const d = DUTIES[id];
+  const { nameOf } = useDutyName();
   const mode = modeOf(k.agentBook, id);
   const stopped = isStopped(k.agentBook, id);
   const chip = stopped ? 'Stopped' : !d.load ? 'Being built' : MODE_LABEL[mode];
   return (
-    <Row open={open} onOpen={() => setOpen(!open)} name={d.name} chip={chip} tone={stopped ? 'bg-redbg text-red' : d.load && mode === 'alone' ? 'bg-amberbg text-amber' : undefined} facts={d.load ? `${f.waiting} waiting · ${f.aloneToday} alone today` : ''}>
+    <Row open={open} onOpen={() => setOpen(!open)} name={nameOf(id)} chip={chip} tone={stopped ? 'bg-redbg text-red' : d.load && mode === 'alone' ? 'bg-amberbg text-amber' : undefined} facts={d.load ? `${f.waiting} waiting · ${f.aloneToday} alone today` : ''}>
       <p>{d.purpose}</p>
       <MayList may={d.may} mayNot={d.mayNot} />
       {d.load ? <DutyDetail id={id} f={f} mode={mode} /> : <p className="mt-2 text-small text-muted">This job is still being built, so it does nothing yet.</p>}
@@ -341,6 +357,7 @@ function DutyDetail({ id, f, mode }: { id: DutyId; f: DutyFigures; mode: AgentMo
   const k = useKernel();
   const act = useDo();
   const d = DUTIES[id];
+  const { nameOf } = useDutyName();
   const admin = k.can('AGENT_LIMITS_SET');
   const inForce = limitsOf(k.agentBook, id);
   const [draft, setDraft] = useState<AgentLimits | null>(null);
@@ -357,7 +374,7 @@ function DutyDetail({ id, f, mode }: { id: DutyId; f: DutyFigures; mode: AgentMo
     <div className="mt-3 grid gap-x-8 gap-y-4 border-t border-line2 pt-3 lg:grid-cols-2">
       <div>
         <h3 className="font-semibold">What it may do</h3>
-        <div role="group" aria-label={`Mode of ${d.name}`} className={cx('mt-1.5 flex max-w-[420px] overflow-hidden rounded-control border border-line', !admin && 'opacity-60')}>
+        <div role="group" aria-label={`Mode of ${nameOf(id)}`} className={cx('mt-1.5 flex max-w-[420px] overflow-hidden rounded-control border border-line', !admin && 'opacity-60')}>
           {AGENT_MODES.map((m) => (
             <button key={m} type="button" aria-pressed={mode === m} disabled={!admin || act.busy} onClick={() => m !== mode && act.run(() => k.setAgentMode(id, m))} className={cx('min-h-8 flex-1 px-1.5 text-small', mode === m ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
               {MODE_LABEL[m]}
@@ -365,7 +382,7 @@ function DutyDetail({ id, f, mode }: { id: DutyId; f: DutyFigures; mode: AgentMo
           ))}
         </div>
         <p className="mt-1 text-small text-muted">{MODE_WHAT[mode]}</p>
-        <div className="mt-3 max-w-[420px] space-y-1.5" role="group" aria-label={`Limits of ${d.name}`}>
+        <div className="mt-3 max-w-[420px] space-y-1.5" role="group" aria-label={`Limits of ${nameOf(id)}`}>
           <div className="text-small font-medium">Limits for acting alone, any 24 hours</div>
           {field('perDay', 'Actions', 1)}
           {field('perActionInr', 'Most for one action (₹)', 500)}
@@ -459,6 +476,7 @@ const Fact = ({ t, children }: { t: React.ReactNode; children: React.ReactNode }
 const limitWords = (l: AgentLimits) => (l.perDay ? `${l.perDay} a day, ${inr(l.perActionInr)} each, ${inr(l.perDayInr)} together` : 'none');
 function Changes({ list }: { list: SettingChange[] }) {
   const k = useKernel();
+  const { nameOf } = useDutyName();
   return (
     <section aria-label="Changes to the agents" className="border-t border-line pb-8">
       <SectionHead title="Changes" />
@@ -468,7 +486,7 @@ function Changes({ list }: { list: SettingChange[] }) {
         <ul className="space-y-1 px-5 text-small">
           {list.slice(-12).reverse().map((c, i) => (
             <li key={`${c.at}-${i}`}>
-              {c.what === 'mode' ? `${DUTIES[c.duty].name}: ${MODE_LABEL[c.from]} to ${MODE_LABEL[c.to]}` : c.what === 'limits' ? `${DUTIES[c.duty].name}: limits ${limitWords(c.from)}, now ${limitWords(c.to)}` : `${c.what === 'stopped' ? 'Stopped' : 'Started again'}: ${scopeName(c.scope)}`}
+              {c.what === 'mode' ? `${nameOf(c.duty)}: ${MODE_LABEL[c.from]} to ${MODE_LABEL[c.to]}` : c.what === 'limits' ? `${nameOf(c.duty)}: limits ${limitWords(c.from)}, now ${limitWords(c.to)}` : `${c.what === 'stopped' ? 'Stopped' : 'Started again'}: ${scopeName(c.scope, nameOf)}`}
               <span className="text-muted">
                 {' '}· {k.nameOf(c.by)} {rel(c.at, k.now)}
               </span>

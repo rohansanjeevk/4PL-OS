@@ -7,6 +7,7 @@ export const NEW_TERMS: Term[] = [
   { term: 'Bill holder', aka: ['holder of the bill'], plain: 'Whoever has the bill of lading now. Only the holder can pass it on, or hand it to the carrier to release the goods.' },
   { term: 'Bill of entry', plain: 'The import declaration in India. The importer or its customs broker files it, and customs works out the duty from it.' },
   { term: 'Carrier desk', plain: 'The ops room agent that deals with carriers. In an incident it chooses recovery moves; day to day it proposes which carrier to book for a load. A person approves each booking unless it is within the booking limit.' },
+  { term: 'Rehearsal', aka: ['rehearsals'], plain: 'An agent’s plan tried in the digital twin beside doing nothing, before it is proposed. If it is not better across the whole range, the proposal says so and a person decides.' },
   { term: 'Booking limit', aka: ['booking limits'], plain: 'The most the Carrier desk may spend on one booking, and in 24 hours, without a person approving. It starts at zero, only an admin changes it, and booking alone also has to be earned from its record.' },
   { term: 'Counter-offer', aka: ['counter-offers', 'negotiation limits'], plain: 'A lower price asked for in reply to a carrier’s bid. The Carrier desk asks inside a floor and a ceiling an admin sets around a target price, for a set number of rounds. The carrier is never told the ceiling.' },
   { term: 'CBAM', aka: ['carbon border adjustment mechanism', 'CBAM pack'], plain: 'The EU’s carbon border charge on imports of steel, aluminium, cement, fertilisers, hydrogen and electricity. The EU importer reports the emissions of producing the goods, so it asks the exporter, who asks the plant.' },
@@ -45,4 +46,5 @@ export const NEW_TERMS: Term[] = [
   { term: 'Surrender', aka: ['surrendered'], plain: 'Handing the bill of lading back to the carrier or its agent, so that the goods can be released at the port.' },
   { term: 'VAT', aka: ['value added tax'], plain: 'The tax on sales in the EU and UK, like GST in India.' },
   { term: 'Zero-rated', aka: ['zero rating', 'zero-rating'], plain: 'Taxed at 0%: international transport of goods carries no VAT, but the seller may still reclaim the VAT on its own costs.' },
+  { term: 'Taught routine', aka: ['taught routines'], plain: 'Steps a colleague taught an agent, made only from a fixed list of checks and actions. It is tested on past cases and starts in shadow mode.' },
 ];

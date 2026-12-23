@@ -1,7 +1,7 @@
 // Finance's freight audit as a duty on the common contract (#1183 on #1181). The judgement is kernel/financeaudit.ts;
 // this file only fits it to the contract, and says what a person did and how a choice turned out.
 import type { KernelEvent, ShipmentState } from '../types';
-import { matchInvoices, money, projectAudit } from '../audit';
+import { matchInvoices, money, projectAudit, withArchived } from '../audit';
 import { gatesFrom } from '../surcharges';
 import { projectDocks } from '../docks';
 import { projectOrders } from '../orders';
@@ -20,11 +20,12 @@ export function financeState(f: AgentFacts): FinanceState {
   return f.once('finance.audit', () => {
     const events = f.events as KernelEvent[];
     const ships = f.shipments as Map<string, ShipmentState>;
+    const archived = f.archived as Map<string, ShipmentState> | undefined;
     const last = events.reduce((a, e) => Math.max(a, e.recordedAt), 0);
-    const gates = gatesFrom(projectDocks(events, ships, 0));
-    const p = projectAudit(events, ships, projectOrders(events, ships, last).loads, gates, f.workspace === 'sandbox');
+    const gates = gatesFrom(projectDocks(events, ships, 0, archived));
+    const p = projectAudit(events, ships, projectOrders(events, ships, last).loads, gates, f.workspace === 'sandbox', undefined, archived);
     const m = matchInvoices(p);
-    return { invoices: m.invoices, ledger: projectRecoveries(events, last), threads: projectThreads(events), ships, cards: p.cards, contractFor: m.contractFor, gates, euaPrices: projectEua(events), sandbox: f.workspace === 'sandbox' };
+    return { invoices: m.invoices, ledger: projectRecoveries(events, last), threads: projectThreads(events), ships: withArchived(ships, archived), cards: p.cards, contractFor: m.contractFor, gates, euaPrices: projectEua(events), sandbox: f.workspace === 'sandbox' };
   });
 }
 /** An approval a person must make is its own action, which the registry never lets go alone. */

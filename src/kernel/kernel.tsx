@@ -10,6 +10,7 @@ import { flatten, project } from './projector';
 import { makeProjector } from './snapshot';
 import { eventVersions, identityKey, stableMap, typesKey } from './projectionmemo';
 import { deriveExceptions } from './rules';
+import { paperEvents, papersFor } from './practicepapers';
 import { creationEvent, dueEvents, makePlan, newBatchSeed, silentWindow } from './sim';
 import { evtId, hash, H, D } from './ids';
 import { CLIENT_SENSOR_LIMITS, SAMPLE_LIMITS, cleanLimits, readingsId, sampleReadings, type SensorLimits } from './sensors';
@@ -75,14 +76,17 @@ import { collectedTax, creditTax, entityForClient, projectTaxMarkets, type Marke
 import { invoiceLines as returnInvoiceLines, projectGoodsReturns } from './returns';
 import { conv } from './audit';
 import { inWorkspace, manualLegs, projectReference, projectWork, stampWorkspace, workspacePath, type Handover, type NewShipment, type Workspace } from './work';
-import { aloneNow, bookOf, decideEvents, doneEvents, dutiesIn, guardAgents, guardStopped, isAgentDoc, limitsEvent, loadDuties, modeEvent, personsEvents, recordRun, resumeEvent, stopEvent, type GateCtx } from './agents/gate';
+import { aloneNow, bookOf, decideEvents, doneEvents, dutiesIn, guardAgents, guardStopped, isAgentDoc, limitsEvent, loadDuties, modeEvent, personsEvents, recordRun, resumeEvent, stopEvent, trialsNow, type GateCtx } from './agents/gate';
 import { settledStaging } from './agents/intakesettled';
-import { projectAgents, type AgentBook } from './agents/book';
-import { AGENT_EVENT_TYPES, makeFacts, type AgentFacts, type AgentLimits, type AgentMode, type Decision, type DutyId, type StopScope } from './agents/contract';
+import { isStopped, projectAgents, type AgentBook } from './agents/book';
+import type { TeachCtx } from './agents/taught';
+import { isTaughtDoc, type Routine } from './agents/taughtlist';
+import { AGENT_EVENT_TYPES, makeFacts, type TaughtId, type AgentFacts, type AgentLimits, type AgentMode, type Decision, type DutyId, type StopScope } from './agents/contract';
 import { DUTY_IDS } from './agents/registry';
-import { bookingArrival, bookingEvents, cancelBookingEvents, dueLoads, guardAutopilot, autopilotWaits, guardBooking, isBookingEvent, nextBooking, projectBookings, proposalWaits, proposeBooking, refuseBooking, type BookingCtx } from './bookingagent';
+import { bookingArrival, bookingEvents, bookingTrial, trialKey, cancelBookingEvents, dueLoads, guardAutopilot, autopilotWaits, guardBooking, isBookingEvent, nextBooking, projectBookings, proposalWaits, proposeBooking, refuseBooking, type BookingCtx } from './bookingagent';
 import { guardNegotiation, isNegotiationEvent, openNegotiation, replyEvents, stopNegotiation, type Subject } from './negotiation';
 import { fitSteps } from './twin';
+import type { Rehearsal, Trial } from './agents/rehearse';
 import { decisionEvents, projectLimits, projectPlans, type Plan, type PlanState } from './ops';
 import { earnedKinds, projectBars, standings } from './autonomy';
 import { acceptance, decidedMoves } from './overrides';
@@ -92,7 +96,7 @@ import { LIVE_WORLD, type Overlay, type Shock } from './world';
 import { boxes, dndHits, projectReturns, type Box } from './dnd';
 import { unitsFor } from './audit';
 import { mentionable, mentionsFor, noteAggregate, noteErrors, NOTE_SHIPMENT, peopleFromLog, projectNotes, type Note, type NoteTarget, type Person } from './notes';
-import { accruals, makeContractFor, matchInvoices, projectAudit, type AccrualRow, type CardState, type Invoice, type InvoiceState, type LegContract, type RateCard } from './audit';
+import { accruals, archivedBilled, makeContractFor, matchInvoices, projectAudit, type AccrualRow, type CardState, type Invoice, type InvoiceState, type LegContract, type RateCard } from './audit';
 import { projectionWorkersAvailable, runProjectionTask } from './projectionworkers';
 import { sampleSeed } from './samplecards';
 import { nextAttempt, planLessonStart, projectLessons, type Lesson, type LessonProgress } from './academy';
@@ -254,6 +258,9 @@ export interface KernelApi {
   /** one job, one agent or all of them; anyone who works here may stop, only an admin starts again */
   stopAgents: (scope: StopScope, reason?: string) => Promise<void>;
   resumeAgents: (scope: StopScope) => Promise<void>;
+  /** start a routine a person taught, in shadow mode, with its test on past cases (#1190); `put` checks it again. `replaces` takes the old one out of use */
+  teachRoutine: (routine: Routine, replaces?: TaughtId) => Promise<TaughtId>;
+  retireRoutine: (id: TaughtId) => Promise<void>;
   /** the facts agents judge from now, with writes not yet back in the log; read inside an event handler or effect */
   agentFacts: () => AgentFacts;
   decidePlan: (plan: Plan, approved: string[], auto: boolean) => Promise<{ moves: number; exceptions: number }>;
@@ -426,7 +433,7 @@ const ACTION_KEYS = [
   'withdrawTender', 'bookLoad', 'runBookingAgent', 'decideBooking', 'cancelBooking', 'startNegotiation', 'answerNegotiation', 'endNegotiation', 'setPreviewRole', 'setDieselPrices', 'setWeatherWarnings',
   'withdrawWeatherWarning', 'publishCards', 'setFxRate', 'addInvoices', 'practiceEdiInvoice', 'overrideLine', 'approveInvoice',
   'disputeInvoice', 'settleDispute', 'exportInvoices', 'setRadarSource', 'triggerWorldEvent', 'endWorldEvent',
-  'runAgents', 'decideAgent', 'setAgentMode', 'setAgentLimits', 'stopAgents', 'resumeAgents', 'agentFacts',
+  'runAgents', 'decideAgent', 'setAgentMode', 'setAgentLimits', 'stopAgents', 'resumeAgents', 'teachRoutine', 'retireRoutine', 'agentFacts',
   'savePlan', 'decidePlan', 'writeRaw', 'setWorkspace', 'saveClient', 'saveParty', 'saveLocation', 'saveLane',
   'importReference', 'handOver', 'markHandoverRead', 'setWatch', 'addNote', 'editNote', 'openNote',
   'recordEmptyRelease', 'recordReturn', 'recordRelease', 'setSensorLimits', 'simSensors', 'openClaim',
@@ -976,19 +983,19 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   // dock gate times prove road detention (#387)
   const dockGates = useProjection(vk(['DOCK_BOOKED','DOCK_CANCELLED','DOCK_GATE','DOCK_MOVED','DOCK_SETUP_SET'], shipments, archived), () => gatesFrom(projectDocks(events, shipments, 0, archived)));
-  const AUDIT_TYPES = ['CONTAINER_EMPTY_RELEASED','CONTAINER_RETURNED','DISPUTE_SETTLED','DIESEL_PRICE_SET','FX_RATE_SET','INVOICE_APPROVED','INVOICE_DISPUTED','INVOICE_EXPORTED','INVOICE_LINE_OVERRIDE','INVOICE_RECEIVED','RATECARD_PUBLISHED'] as const;
+  const AUDIT_TYPES = ['AUDIT_TOLERANCE_SET','CONTAINER_EMPTY_RELEASED','CONTAINER_RETURNED','DISPUTE_SETTLED','DIESEL_PRICE_SET','FX_RATE_SET','INVOICE_APPROVED','INVOICE_DISPUTED','INVOICE_EXPORTED','INVOICE_LINE_OVERRIDE','INVOICE_RECEIVED','RATECARD_PUBLISHED'] as const;
   const offload = shipments.size >= WORKER_MIN_SHIPMENTS && projectionWorkersAvailable();
   const { auditP, audit, accrualRows } = useWorkerProjection(
-    vk(AUDIT_TYPES, shipments, ord.loads, dockGates, workspace),
+    vk(AUDIT_TYPES, shipments, archived, ord.loads, dockGates, workspace),
     () => {
-      const auditP = projectAudit(events, shipments, ord.loads, dockGates, workspace === 'sandbox');
+      const auditP = projectAudit(events, shipments, ord.loads, dockGates, workspace === 'sandbox', undefined, archived); // a late invoice may bill an archived shipment (#1219)
       const audit = matchInvoices(auditP);
       return { auditP, audit, accrualRows: accruals(shipments, audit.contractFor, audit.invoices) };
     },
     offload
       ? () =>
-          runProjectionTask('audit', events.filter((e) => (AUDIT_TYPES as readonly string[]).includes(e.type)), shipments, ord.loads, dockGates, workspace === 'sandbox').then((r) => {
-            const auditP = { cards: r.cards, fx: r.fx, invoices: r.invoices, flow: r.flow, shipments, loads: ord.loads, evidence: r.evidence };
+          runProjectionTask('audit', events.filter((e) => (AUDIT_TYPES as readonly string[]).includes(e.type)), shipments, ord.loads, dockGates, workspace === 'sandbox', archivedBilled(events, shipments, archived)).then((r) => {
+            const auditP = { cards: r.cards, fx: r.fx, invoices: r.invoices, flow: r.flow, shipments, archived: archivedBilled(events, shipments, archived), loads: ord.loads, evidence: r.evidence };
             const audit = { ...r.matched, contractFor: makeContractFor(shipments, r.cards, r.matched.loadByShipment, r.evidence, r.matched.contracts) };
             return { auditP, audit, accrualRows: r.accrualRows };
           })
@@ -1151,6 +1158,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const gateCtx = useRef<() => GateCtx>(() => {
     throw new Error('not connected');
   });
+  const teachCtx = useRef<() => TeachCtx>(() => {
+    throw new Error('not connected');
+  });
   const agentsWritten = useRef<KernelEvent[]>([]); // agent documents written here and not yet back in the log
   const bookingCtx = useRef<() => BookingCtx>(() => {
     throw new Error('not connected');
@@ -1167,6 +1177,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     // agents (#1181): what a desk or a stopped agent may write is decided from the log, before anything else is looked at.
     // Nothing is awaited between the check and `agentsWritten`, so two writes at once cannot both use the last of a limit
     const written = pending as KernelEvent[];
+    // a taught routine (#1190) is written only as its own code writes it now, test on past cases included
+    if (isTaughtDoc(written)) (await import('./agents/taught')).guardTaught(written, teachCtx.current());
     const byAgent = isAgentDoc(written);
     if (byAgent) {
       const mods = await loadDuties(dutiesIn(written));
@@ -1252,7 +1264,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
         const created = creationEvent(id, plan, createdAt);
         const fake = project([created], t).get(id)!;
         const due = dueEvents(fake, new Set(), t);
-        const batch: StoredDoc = { kind: 'batch', source: 'sim', label: `Simulated shipment ${plan.ref}`, events: [created, ...due] };
+        const batch: StoredDoc = { kind: 'batch', source: 'sim', label: `Simulated shipment ${plan.ref}`, events: [created, ...due, ...papersFor(id, plan, due, createdAt, t)] };
         jobs.push(
           put(`events/bat_${hash(id + ':seed')}`, batch as unknown as Record<string, unknown>).then(() => {
             done++;
@@ -1281,7 +1293,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
         plan.ref = `${shipper?.refPrefix ?? '4PL'}-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(startNo + i).padStart(5, '0')}`;
         const created = creationEvent(id, plan, createdAt);
         const fake = project([created], t).get(id)!;
-        chunk.push(created, ...dueEvents(fake, new Set(), t));
+        const due = dueEvents(fake, new Set(), t);
+        chunk.push(created, ...due, ...papersFor(id, plan, due, createdAt, t));
         if ((i + 1) % 20 === 0 || i === n - 1) {
           pending.push(put(`events/bat_${hash(`${batchSeed}:${first}`)}`, { kind: 'batch', source: 'sim', label: `Scale test, shipments ${first + 1} to ${i + 1}`, events: chunk } as unknown as Record<string, unknown>));
           chunk = [];
@@ -1341,7 +1354,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     for (const s of shipments.values()) {
       if (!s.plan.sim) continue;
       if (s.actualDelivery && s.podUploaded && t - s.actualDelivery > 3 * D) continue;
-      const due = dueEvents(s, eventIds, t).filter((e) => !queued.current.has(e.id));
+      const act = (seq: number, code: MilestoneCode) => s.legs.find((l) => l.seq === seq)?.milestones.find((m) => m.code === code)?.act;
+      const due = [...dueEvents(s, eventIds, t), ...paperEvents(s.id, s.plan, act, s.createdAt, t, (id) => eventIds.has(id))].filter((e) => !queued.current.has(e.id));
       if (due.length) {
         due.forEach((e) => queued.current.add(e.id));
         written += due.length;
@@ -1949,12 +1963,36 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const bookLoad = useCallback(async (load: LoadState) => bookLoadWith(load, ord.orders, shipments.size, me, 'manual'), [bookLoadWith, ord.orders, shipments.size, me]);
 
+  // ---- rehearsals: agents' plans tried in the twin, in a background worker, before they are proposed (#1188) ----
+  const rehearsed = useRef(new Map<string, Rehearsal>());
+  const twinModel = useCallback(() => {
+    const own = [...shipments.values()];
+    const net = effSource === 'network' && panel ? panel.ships : [];
+    return net.length + own.length < 20 ? null : fitSteps([...net, ...own, ...archived.values()], Date.now());
+  }, [shipments, archived, panel, effSource]);
+  /** Runs the trials and keeps each result by id; the gates read only from here. A failed run leaves them for a person. */
+  const rehearseAll = useCallback(
+    async (items: { id: string; trial: Trial | Rehearsal }[], model = items.some((x) => 'ships' in x.trial) ? twinModel() : null) => {
+      if (isStopped(bookOf(gateCtx.current().facts), 'twin.rehearse')) return items.forEach((x) => rehearsed.current.delete(x.id)); // a stopped Twin analyst vouches for nothing
+      const trials = items.flatMap((x) => ('ships' in x.trial ? [{ id: x.id, trial: x.trial }] : (rehearsed.current.set(x.id, x.trial), [])));
+      if (!trials.length) return;
+      try {
+        const { runTask } = await import('./workers');
+        const out = await runTask('rehearse', model, trials.map((x) => x.trial), Date.now(), radar?.incidents ?? []);
+        out.forEach((r, i) => rehearsed.current.set(trials[i].id, r));
+      } catch (e) {
+        console.warn('The twin could not try the agents’ plans:', e);
+      }
+    },
+    [twinModel, radar],
+  );
+
   // ---- the booking agent (#1173) ----
   bookingCtx.current = () => {
     const t = Date.now();
     const extra = (bookingWritten.current = bookingWritten.current.filter((e) => !eventIds.has(e.id)));
     const evs = extra.length ? [...events, ...extra] : events;
-    return { events: evs, loads: extra.length ? projectOrders(evs, shipments, t).loads : ord.loads, shipments, cards, rateCards: auditP.cards, evidence: auditP.evidence, blocked: blockedRef.current, workspace: wsRef.current, role: roleRef.current, me, now: t };
+    return { events: evs, loads: extra.length ? projectOrders(evs, shipments, t).loads : ord.loads, shipments, cards, rateCards: auditP.cards, evidence: auditP.evidence, blocked: blockedRef.current, workspace: wsRef.current, role: roleRef.current, me, now: t, rehearsed: (d) => rehearsed.current.get(trialKey(d)) };
   };
   const writeBooking = useCallback(
     async (evs: KernelEvent[], label: string) => {
@@ -1969,10 +2007,15 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     bookingBusy.current = true;
     const out = { proposed: 0, alone: 0, waiting: 0 };
     try {
-      const own = [...shipments.values()];
-      const net = effSource === 'network' && panel ? panel.ships : [];
-      const model = net.length + own.length < 20 ? null : fitSteps([...net, ...own, ...archived.values()], Date.now());
+      const model = twinModel();
       const due = dueLoads(bookingCtx.current().loads.values());
+      const c0 = bookingCtx.current();
+      const trials = due.flatMap((l) => {
+        const d = nextBooking(l, c0)?.draft;
+        const trial = d && bookingTrial(l, d, c0.now);
+        return trial ? [{ id: trial.key, trial }] : [];
+      });
+      await rehearseAll(trials, model);
       for (const { id } of due) {
         let c = bookingCtx.current();
         const load = c.loads.get(id);
@@ -2002,7 +2045,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     } finally {
       bookingBusy.current = false;
     }
-  }, [shipments, archived, panel, effSource, radar, writeBooking]);
+  }, [twinModel, rehearseAll, radar, writeBooking]);
   const decideBooking = useCallback(
     async (proposalId: string, decision: 'approved' | 'refused', o: { picks?: Record<number, string>; reason?: string } = {}) => {
       const c = bookingCtx.current();
@@ -2048,12 +2091,13 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (agentsWritten.current.some((e) => eventIds.has(e.id))) agentsWritten.current = agentsWritten.current.filter((e) => !eventIds.has(e.id));
     const extra = agentsWritten.current;
     const incidents = radar?.incidents ?? [];
-    const key = [events, extra, shipments, exceptions, staging, radar, wsRef.current];
+    const key = [events, extra, shipments, archived, exceptions, staging, radar, wsRef.current];
     if (!lastFacts.current || key.some((x, i) => x !== lastFacts.current!.key[i]))
-      lastFacts.current = { key, facts: makeFacts({ events: extra.length ? [...events, ...extra] : events, shipments, exceptions, staging, incidents, workspace: wsRef.current }) };
+      lastFacts.current = { key, facts: makeFacts({ events: extra.length ? [...events, ...extra] : events, shipments, archived, exceptions, staging, incidents, workspace: wsRef.current }) };
     return lastFacts.current.facts;
   };
-  gateCtx.current = () => ({ facts: agentFacts(), role: roleRef.current, me, now: Date.now(), runner: 'page' });
+  gateCtx.current = () => ({ facts: agentFacts(), role: roleRef.current, me, now: Date.now(), runner: 'page', rehearsed: rehearsed.current });
+  teachCtx.current = () => ({ facts: agentFacts(), me, now: Date.now(), people: [me, ...people.map((p) => p.id)] });
   const writeAgents = useCallback(
     async (evs: KernelEvent[], label: string) => {
       const doc: StoredDoc = evs.length === 1 ? { kind: 'event', event: evs[0] } : { kind: 'batch', source: 'system', label, events: evs };
@@ -2069,6 +2113,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       const out = { proposed: 0, alone: 0, waiting: 0 };
       try {
         const mods = await loadDuties(duties);
+        await rehearseAll(trialsNow(mods, gateCtx.current()));
         const evs = recordRun(mods, gateCtx.current());
         if (evs.length) await writeAgents(evs, 'Agents: what they found');
         for (const e of evs) if (e.type === 'AGENT_PROPOSED') out.proposed += e.proposals.length;
@@ -2092,7 +2137,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
         agentsBusy.current = false;
       }
     },
-    [writeAgents],
+    [writeAgents, rehearseAll],
   );
   const decideAgent = useCallback(
     async (proposalId: string, decision: Decision, reason?: string) => {
@@ -2106,6 +2151,13 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const setAgentLimits = useCallback(async (duty: DutyId, limits: AgentLimits) => writeAgents([limitsEvent(duty, limits, gateCtx.current())], 'Agent limits'), [writeAgents]);
   const stopAgents = useCallback(async (scope: StopScope, reason?: string) => writeAgents([stopEvent(scope, reason, gateCtx.current())], 'Agents stopped'), [writeAgents]);
   const resumeAgents = useCallback(async (scope: StopScope) => writeAgents([resumeEvent(scope, gateCtx.current())], 'Agents started'), [writeAgents]);
+  const teachRoutine = useCallback(async (routine: Routine, replaces?: TaughtId) => {
+    const { taughtEvent } = await import('./agents/taught');
+    const e = taughtEvent(routine, teachCtx.current(), replaces);
+    await writeAgents([e], 'Routine taught');
+    return e.duty;
+  }, [writeAgents]);
+  const retireRoutine = useCallback(async (id: TaughtId) => writeAgents([(await import('./agents/taught')).retiredEvent(id, teachCtx.current())], 'Routine taken out of use'), [writeAgents]);
 
   // ---- freight audit ----
   const putBatch = useCallback(
@@ -2619,6 +2671,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     setAgentLimits,
     stopAgents,
     resumeAgents,
+    teachRoutine,
+    retireRoutine,
     agentFacts,
     savePlan,
     decidePlan,

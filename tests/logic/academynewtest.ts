@@ -7,7 +7,7 @@ import { TRACKS } from '../../src/kernel/lessons';
 import { NEW_LESSONS, HANSE_INVOICE_ID } from '../../src/kernel/lessons/newfeatures';
 import { NEW_CASES, TARIFF_CASE, SAMPLE_TARIFF_LINES } from '../../src/kernel/lessons/newcases';
 import { NEW_TERMS } from '../../src/kernel/lessons/newterms';
-import { glossaryErrors, termFor } from '../../src/kernel/glossary';
+import { GLOSSARY, uniqueTerms, glossaryErrors, termFor } from '../../src/kernel/glossary';
 import { hash } from '../../src/kernel/ids';
 import { buildCbamPack, projectCbam, yearPeriod } from '../../src/kernel/cbam';
 import { lookupTariff, tariffBook, LEVEL_LABEL } from '../../src/kernel/tariff';
@@ -33,7 +33,11 @@ ok('every question offers its right answer once, among distinct choices', all.ev
 ok('most new lessons check a real action', all.filter(({ l }) => l.steps.some((s) => s.check && !/^open-/.test(s.id))).length >= 11);
 const text = JSON.stringify(all, (k, v) => (k === 'check' || k === 'ask' ? undefined : typeof v === 'function' ? txt(v, new Proxy({}, { get: () => 'x' })) : v));
 ok('lesson text names no outside company', !/rhenus/i.test(text) && text.length > 5000);
-ok('new glossary terms are found by name', NEW_TERMS.every((t) => termFor(t.term) === t));
+ok('new glossary terms are found by name', NEW_TERMS.every((t) => termFor(t.term)?.term.toLowerCase() === t.term.toLowerCase()));
+ok('a term listed twice appears once, as first written (#879)', (() => {
+  const twice = uniqueTerms([{ term: 'Shadow mode', plain: 'first' }, { term: 'Lane', plain: 'a route' }, { term: 'shadow mode', aka: ['trial mode'], plain: 'second' }]);
+  return twice.length === 2 && twice[0].plain === 'first' && twice[0].aka?.join() === 'trial mode' && termFor('SBTi')?.term === 'Science-based target' && new Set(GLOSSARY.map((t) => t.term.toLowerCase())).size === GLOSSARY.length;
+})());
 ok('new glossary terms are plain and short', NEW_TERMS.every((t) => t.plain.length < 300 && glossaryErrors(t.plain).length === 0));
 ok('the Hanse invoice id is the one TaxMarkets drafts', HANSE_INVOICE_ID === `CI${hash('taxpractice:PRX-DE').slice(0, 9).toUpperCase()}`);
 
@@ -135,6 +139,7 @@ checks('rd-spot', 'offer', fs, [offered], [{ type: 'SPOT_OFFERED', offer: { id: 
 checks('rd-spot', 'bids', fs, [offered, { type: 'SPOT_BID', bid: { id: 'b', offerId: 'o1' } }], [{ type: 'SPOT_BID', bid: { id: 'b', offerId: 'o2' } }]);
 const bookProposed = { type: 'AGENT_BOOKING_PROPOSED', proposal: { id: 'abk1', loadId: facts('rd-carrier-desk').facts.loadId } };
 checks('rd-carrier-desk', 'look', facts('rd-carrier-desk').facts, [bookProposed], [{ type: 'AGENT_BOOKING_PROPOSED', proposal: { id: 'abk2', loadId: 'LOTHER' } }]);
+checks('rd-rehearsal', 'try', facts('rd-rehearsal').facts, [{ type: 'AGENT_BOOKING_PROPOSED', proposal: { id: 'abk1', loadId: facts('rd-rehearsal').facts.loadId } }], [{ type: 'AGENT_BOOKING_PROPOSED', proposal: { id: 'abk2', loadId: 'LOTHER' } }]);
 checks('rd-carrier-desk', 'decide', facts('rd-carrier-desk').facts, [bookProposed, { type: 'AGENT_BOOKING_DECIDED', proposalId: 'abk1', decision: 'refused' }], [bookProposed, { type: 'AGENT_BOOKING_DECIDED', proposalId: 'abk2', decision: 'refused' }]);
 const fn = facts('rd-counter-offers').facts;
 const negOpened = { type: 'AGENT_NEGOTIATION_OPENED', terms: { id: 'n1', loadId: fn.loadId } };

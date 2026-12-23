@@ -96,7 +96,9 @@ export type AuditEvent =
   | { type: 'INVOICE_APPROVED'; invoiceId: string; amount: number; note?: string }
   | ({ type: 'INVOICE_DISPUTED'; invoiceId: string; lines: number[]; amount: number; note: string } & Partial<import('./dispute').DisputeRecord>)
   | { type: 'DISPUTE_SETTLED'; invoiceId: string; credit: number; note?: string }
-  | { type: 'INVOICE_EXPORTED'; invoiceIds: string[]; batch: string };
+  | { type: 'INVOICE_EXPORTED'; invoiceIds: string[]; batch: string }
+  /** how far a billed line may sit from the contract, per charge (#1219); admin only. The whole set each time */
+  | { type: 'AUDIT_TOLERANCE_SET'; tolerances: Tolerances };
 
 /** Security-pack family of each AuditEvent event (#487): a new type above does not type-check until it is mapped
  *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
@@ -109,6 +111,7 @@ export const AUDIT_EVENT_FAMILY: Record<AuditEvent['type'], FamilyId> = {
   INVOICE_DISPUTED: 'audit',
   DISPUTE_SETTLED: 'audit',
   INVOICE_EXPORTED: 'audit',
+  AUDIT_TOLERANCE_SET: 'audit',
 };
 
 type Ev<T extends AuditEvent['type']> = Extract<KernelEvent, { type: T }>;
@@ -447,7 +450,46 @@ export interface InvoiceState extends Invoice {
 
 /** The fixed part of a tolerance never exceeds this share of the line, so it cannot swallow a small line (#483). */
 export const TOL_ABS_CAP_SHARE = 0.05;
-const TOL: Record<ChargeCode, { pct: number; absInr: number }> = {
+export interface Tolerance {
+  /** share of the contract amount, 0.02 for 2% */
+  pct: number;
+  /** fixed amount in rupees, never more than TOL_ABS_CAP_SHARE of the line */
+  absInr: number;
+}
+export type Tolerances = Partial<Record<ChargeCode, Tolerance>>;
+/** The most an admin may set: beyond it an overcharge would pass as a match. */
+export const TOL_MAX: Tolerance = { pct: 0.1, absInr: 5000 };
+/** Tax is checked against the GST rates and a charge outside the contract has nothing to be near, so neither can be set. */
+export const TOL_FIXED: ReadonlySet<ChargeCode> = new Set(['TAX', 'OTHER']);
+export const TOL_CODES = () => (Object.keys(DEFAULT_TOLERANCES) as ChargeCode[]).filter((c) => !TOL_FIXED.has(c));
+export function toleranceErrors(t: Tolerances): string[] {
+  const out: string[] = [];
+  for (const [code, v] of Object.entries(t ?? {}) as [ChargeCode, Tolerance][]) {
+    if (!Object.hasOwn(DEFAULT_TOLERANCES, code) || TOL_FIXED.has(code)) out.push(`${CHARGE_LABEL[code] ?? code} has no tolerance to set.`);
+    else if (!(Number.isFinite(v?.pct) && v.pct >= 0 && v.pct <= TOL_MAX.pct)) out.push(`${CHARGE_LABEL[code]}: the percentage is from 0 to ${TOL_MAX.pct * 100}.`);
+    else if (!(Number.isFinite(v.absInr) && v.absInr >= 0 && v.absInr <= TOL_MAX.absInr)) out.push(`${CHARGE_LABEL[code]}: the fixed amount is from ₹0 to ₹${TOL_MAX.absInr.toLocaleString('en-IN')}.`);
+  }
+  return out;
+}
+/** Build the event; refuses anyone but an admin, and values out of range. */
+export function toleranceEvent(tolerances: Tolerances, isAdmin: boolean): Extract<AuditEvent, { type: 'AUDIT_TOLERANCE_SET' }> {
+  if (!isAdmin) throw new Error('Only an admin can set the tolerances.');
+  const err = toleranceErrors(tolerances);
+  if (err.length) throw new Error(err.join(' '));
+  return { type: 'AUDIT_TOLERANCE_SET', tolerances };
+}
+export interface ToleranceSetting {
+  tolerances: Tolerances;
+  by: string;
+  at: number;
+}
+/** Every setting, oldest first. One out of range or written as the system is ignored: it is an admin's decision. */
+export const projectTolerances = (events: Iterable<KernelEvent>): ToleranceSetting[] => {
+  const out: ToleranceSetting[] = [];
+  for (const e of events) if (e.type === 'AUDIT_TOLERANCE_SET' && e.actor !== 'system' && e.tolerances && !toleranceErrors(e.tolerances).length) out.push({ tolerances: e.tolerances, by: e.actor, at: e.recordedAt });
+  return out;
+};
+export const DEFAULT_TOLERANCES: Record<ChargeCode, Tolerance> = {
   BASE: { pct: 0.02, absInr: 500 },
   FUEL: { pct: 0.05, absInr: 300 },
   THC: { pct: 0.03, absInr: 300 },
@@ -556,6 +598,7 @@ export function projectAudit(events: KernelEvent[], shipments: Map<string, Shipm
       case 'INVOICE_DISPUTED':
       case 'DISPUTE_SETTLED':
       case 'INVOICE_EXPORTED':
+      case 'AUDIT_TOLERANCE_SET':
         flow.push(e);
         break;
     }
@@ -635,6 +678,12 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
       overrides.set(o.invoiceId, m);
     }
 
+  // a decided invoice keeps the tolerances it was decided on, so changing them never rewrites what was approved or
+  // disputed; an open one is judged on those in force now
+  const settings = projectTolerances(flow);
+  const decidedAt = new Map<string, number>();
+  for (const e of flow) if ((e.type === 'INVOICE_APPROVED' || e.type === 'INVOICE_DISPUTED' || e.type === 'DISPUTE_SETTLED') && !decidedAt.has(e.invoiceId)) decidedAt.set(e.invoiceId, e.recordedAt);
+
   const list = [...invoices.values()].sort((a, b) => a.receivedAt - b.receivedAt);
   const seenNumber = new Map<string, string>(); // party|number -> invoice id
   const billed = new Map<string, string>(); // shipment|leg|code -> invoice id (first)
@@ -647,6 +696,9 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
     if (seenNumber.has(numKey)) inv.duplicateOf = seenNumber.get(numKey);
     else seenNumber.set(numKey, inv.id);
     const used = new Set<string>();
+    const until = decidedAt.get(inv.id) ?? Infinity;
+    const inForce = settings.filter((x) => x.at <= until);
+    const setting = inForce[inForce.length - 1];
     inv.matches = inv.lines.map((ln) => {
       const base: LineMatch = { ...ln, status: 'unmatched', variance: 0, why: '' };
       if (inv.duplicateOf) return { ...base, status: 'duplicate', variance: ln.amount, why: `Invoice number already received (${inv.number})` };
@@ -672,8 +724,14 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
         else m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'unexpected', expected: 0, variance: ln.amount, why: `No contract basis for “${ln.description}”${c.allows ? `: ${c.allows}` : ''}` };
       } else {
         const e = conv(exp.amount, exp.ccy, inv.ccy);
-        const tol = conv(toleranceFor(ln.code, conv(e, inv.ccy, 'INR')), 'INR', inv.ccy);
+        const eInr = conv(e, inv.ccy, 'INR');
+        const tol = conv(toleranceFor(ln.code, eInr, setting?.tolerances), 'INR', inv.ccy);
         const v = ln.amount - e;
+        // a line that matches only because someone widened the tolerance: they cannot also approve it, as with a rate card
+        if (setting && v > 0 && v <= tol) {
+          const fits = (t?: Tolerances) => v <= conv(toleranceFor(ln.code, eInr, t), 'INR', inv.ccy);
+          inForce.forEach((x, i) => fits(x.tolerances) && !fits(inForce[i - 1]?.tolerances) && used.add(`${x.by}|${x.at}`));
+        }
         // nothing is due (inside free time, no stop after the first): any amount billed is over, whatever the tolerance (#387)
         const nothingDue = (e === 0 && ln.amount > 0) || (c.container && (ln.code === 'DEMURRAGE' || ln.code === 'DETENTION') && v > 0.005);
         m = { ...base, shipmentId: sid, legSeq: leg.seq, expected: e, variance: v, status: nothingDue ? 'over' : Math.abs(v) <= tol ? 'ok' : v > 0 ? 'over' : 'under', why: exp.why + (exp.ccy !== inv.ccy ? ` (converted at ${fxRate(exp.ccy)}/${fxRate(inv.ccy)})` : '') };
@@ -827,7 +885,7 @@ export const partyList = PARTIES;
  * amount capped at TOL_ABS_CAP_SHARE of the line, whichever is larger (#483). On a large line the fixed
  * amount is unchanged; on a small line it no longer passes a double-digit percentage overcharge.
  */
-export function toleranceFor(code: ChargeCode, expectedInr: number): number {
-  const t = TOL[code];
+export function toleranceFor(code: ChargeCode, expectedInr: number, set: Tolerances = {}): number {
+  const t = (TOL_FIXED.has(code) ? undefined : set[code]) ?? DEFAULT_TOLERANCES[code];
   return Math.max(t.pct * expectedInr, Math.min(t.absInr, TOL_ABS_CAP_SHARE * Math.abs(expectedInr)));
 }

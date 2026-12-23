@@ -4,11 +4,12 @@ import { AGENT, type AgentId } from '../ops';
 import { roleFor } from '../roles';
 import type { KernelEvent } from '../types';
 import type { ActionInfo, DutyId, DutyInfo, ExistingId, StopScope } from './contract';
+import { withTaught } from './taughtlist';
 
 /** A brief handed to a person: it writes nothing, and only a person can take it further. */
 const BRIEF: ActionInfo = { label: 'Hand to a person with a brief', effects: [], contacts: 'none', alone: false };
 
-export const DUTIES: Record<DutyId, DutyInfo> = {
+const LISTED: Record<DutyId, DutyInfo> = {
   'carrier.negotiate': {
     id: 'carrier.negotiate',
     agent: 'carrier',
@@ -102,7 +103,10 @@ export const DUTIES: Record<DutyId, DutyInfo> = {
     load: () => import('./planning').then((m) => m.default),
   },
 };
-export const DUTY_IDS = Object.keys(DUTIES) as DutyId[];
+/** Every duty by id: those above, and any routine a person taught (#1190), whose actions are fixed in taughtlist.ts. */
+export const DUTIES = withTaught(LISTED);
+/** The duties in code. `projectRoutines` lists the taught ones. */
+export const DUTY_IDS = Object.keys(LISTED) as DutyId[];
 
 /** Work that existed before the contract, with its own events, limits and screens, unchanged. `acts` recognises what it
  *  writes by itself, so that a stop holds for it too. */
@@ -174,6 +178,16 @@ export const EXISTING: Record<ExistingId, ExistingInfo> = {
     mayNot: ['Change a trip without a person', 'Touch a load that has a tender out'],
     acts: (e) => e.type === 'REPLAN_RAISED',
   },
+  // built on the ops room's Twin analyst (#1188): it answers for other agents' plans and proposes nothing of its own
+  'twin.rehearse': {
+    id: 'twin.rehearse',
+    agent: 'twin',
+    name: 'Rehearsals',
+    purpose: 'Tries another agent’s plan in the network twin beside doing nothing, before it is proposed. Without it, nothing that needs a rehearsal is done alone.',
+    may: ['Put its result and range on a proposal', 'Say that a plan cannot be tried'],
+    mayNot: ['Propose, approve or change a plan', 'Call a gain real inside the noise'],
+    acts: () => false,
+  },
 };
 export const EXISTING_IDS = Object.keys(EXISTING) as ExistingId[];
 
@@ -184,7 +198,18 @@ export const isDuty = (d: unknown): d is DutyId => typeof d === 'string' && Obje
 export const DELEGABLE = new Set<string>(['INVOICE_APPROVED']);
 /** Events that spend money: done alone only with a known amount above zero, counted against the limits. */
 export const SPENDS = new Set<string>(['INVOICE_APPROVED', 'MITIGATION', 'TENDER_SENT', 'SPOT_AWARDED']);
-const NEVER_ALONE = /^(AGENT_|OPS_|CLIENT_|CUSTOMS_|OUTREACH_(SENT|DECIDED|ALONE)|TRIAGE_DECIDED|REPLAN_APPROVED|IBP_)|_SHARED$/;
+/** Events that change a move, a booking or a plan: whatever writes one is tried in the twin first (#1188). */
+export const MOVES = new Set<string>(['LOAD_BOOKED', 'MITIGATION', 'REPLAN_APPROVED', 'SPOT_AWARDED', 'TENDER_SENT']);
+export const needsTwin = (a: ActionInfo | undefined) => !!a && (!!a.rehearse || a.effects.some((t) => MOVES.has(t)));
+/** Why the twin says nothing about a proposal, in words, where there is no result to show. */
+export function notTried(duty: DutyId, action: string): string {
+  const a = DUTIES[duty].actions[action];
+  if (needsTwin(a)) return 'Not tried in the twin yet, so a person decides.';
+  if (!a?.effects.length) return 'Not tried in the twin: it changes nothing by itself.';
+  if (a.effects.includes('MILESTONE')) return 'Not tried in the twin: it records what has already happened, and a simulation cannot say whether that is right.';
+  return 'Not tried in the twin: it changes no move, booking or plan.';
+}
+const NEVER_ALONE = /^(AGENT_|ROUTINE_|OPS_|CLIENT_|CUSTOMS_|OUTREACH_(SENT|DECIDED|ALONE)|TRIAGE_DECIDED|REPLAN_APPROVED|IBP_)|_SHARED$/;
 /** Whether an event may ever be written with no person: nothing that reaches a client or an authority, decides for a
  *  person, changes a limit, or is an admin's, whatever the registry entry above says. */
 export const mayWriteAlone = (type: string) => !NEVER_ALONE.test(type) && (roleFor(type) !== 'admin' || DELEGABLE.has(type));

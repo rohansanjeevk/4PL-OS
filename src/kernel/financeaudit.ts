@@ -220,7 +220,7 @@ const agreedOf = (cs: RecoveryState[]) => cs.filter((c) => isOpen(c) && c.agreed
 const lineText = (m: LineMatch, ccy: Ccy) => `Line ${m.n} ${m.description}: billed ${money(m.amount, ccy)}${m.expected != null ? `, contract ${money(m.expected, ccy)}` : ''}. ${m.why}`;
 const packOf = (inv: InvoiceState, st: FinanceState) => buildPack(inv, { shipments: st.ships, cards: st.cards, contractFor: st.contractFor, gates: st.gates, simulated: isSim(inv, st) });
 
-/** Published a rate card this invoice rests on in the last 7 days: someone else must approve it (separation of duties). */
+/** Published a rate card this invoice rests on, or widened the tolerance a line of it needs, in the last 7 days: someone else must approve it (separation of duties). */
 export const publishedLately = (inv: Pick<InvoiceState, 'usesCardsBy'>, who: string, now: number) => inv.usesCardsBy.some((u) => u.by === who && now - u.at < 7 * D);
 
 function questionLetter(inv: InvoiceState, lines: LineMatch[], carbon: CarbonLine[], sim: boolean, totalOff: number | null): Letter {
@@ -393,7 +393,7 @@ export function mayGoAlone(p: FinanceProposal, inv: InvoiceState | undefined, no
   if (p.step !== 'approve') return 'Only an invoice that matches in full can be approved without a person.';
   if (!inv || inv.status !== 'Clean') return 'The invoice no longer matches in full.';
   if (inv.matches.some((m) => m.status === 'accepted')) return 'A person accepted a line by hand, so a person approves the invoice.';
-  if (inv.usesCardsBy.some((u) => u.by !== 'system' && now - u.at < 7 * D)) return 'Its rate card changed in the last 7 days, so a person approves the invoice.';
+  if (inv.usesCardsBy.some((u) => u.by !== 'system' && now - u.at < 7 * D)) return 'Its rate card or tolerance changed in the last 7 days, so a person approves the invoice.';
   return null;
 }
 /** Shares of a credit across the cases it closes, in proportion to what each asked or agreed; the last takes the rounding. */
@@ -419,7 +419,7 @@ export function stepEvents(p: Pick<FinanceProposal, 'id'>, st: FinanceState, who
   const inv = cur && st.invoices.find((i) => i.id === cur.invoiceId);
   if (!cur || !inv) throw new Error('The invoice has changed since this was proposed. Look at the new proposal.');
   if (cur.step === 'escalate') throw new Error('This one needs your judgement: decide it on the invoice.');
-  if (cur.spendInr > 0 && publishedLately(inv, who, now)) throw new Error('You published a rate card this invoice is checked against within the last 7 days, so someone else must approve it.');
+  if (cur.spendInr > 0 && publishedLately(inv, who, now)) throw new Error('You changed a rate card or tolerance this invoice is checked against within the last 7 days, so someone else must approve it.');
   const text = letter ?? cur.letter;
   if (cur.letter && !(text?.subject.trim() && text.body.trim())) throw new Error('The message to the carrier is empty.');
   const msg = text && { subject: text.subject.slice(0, 200), body: text.body.slice(0, 12000) };

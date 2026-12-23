@@ -66,6 +66,35 @@ Both write the same events with ids worked out from the content, so work done tw
 3. **Choose `key` with care.** It is a fingerprint of the facts (`factsKey`): the same key is never proposed twice. Leave out anything that moves by itself, such as hours elapsed.
 4. **Test it** on plain facts from `makeFacts`, with no browser.
 
+## Try it in the twin first
+
+Before an agent proposes something that changes a move, a booking or a plan, the **Twin analyst** runs it in the network twin (`twin.ts`) beside doing nothing, and the result goes on the proposal with its range (`agents/rehearse.ts`, #1188). Unless the plan is better across the whole range, the proposal says so and nothing is done alone.
+
+An action is tried when one of its effects is in `MOVES` (`registry.ts`), or when its entry says `rehearse: true`. To attach yours, add one function to the duty's module:
+
+```ts
+trial(draft, facts, now) {
+  const s = facts.shipments.get(draft.target.shipmentId!);
+  if (!s) return 'Not tried in the twin: the shipment is not on record.';   // a sentence when it cannot be tried
+  return {
+    key: draft.key,
+    ships: [s],                                             // as they would run if the plan went ahead
+    levers: { [s.id]: [{ kind: 'EXPRESS_ROAD', legSeq: 2 }] },   // moves it pays for, if any
+    instead: 'same',                                        // or the shipments as they stand now, or 'stays' (they do not move)
+    due: { [s.id]: dueOf(s) },                              // when each counts as late
+    nothing: 'It runs as planned.',
+  };
+}
+```
+
+The runner does the rest: it runs the trial in a background worker, puts the result on the proposal and keeps it for the gate, which reads only results that runner worked out itself, never one a document brings. A result is good for an hour. A runner that works out none, such as a scheduled worker before #1191 wires it, leaves these proposals for a person.
+
+- An action that changes a record and not a move needs nothing: `notTried` says why there is no figure.
+- The range covers luck and thin history. It does not cover a change in conditions the log has not seen, and the price is not weighed.
+- For a load with no carrier, doing nothing means it does not move. Anything beats that, so the test is whether it would be in time more often than not.
+- **Stopping the Twin analyst** (Ops room → Everyday work → Rehearsals) means no new results, so nothing that needs one is done alone.
+- The twin models movement only: no stock, no price, no answer from a carrier.
+
 Things that catch people out:
 
 - The gate runs `propose` and `effects` again when the document is written, and refuses anything that differs. A random number or `Date.now()` inside them fails.
@@ -73,6 +102,19 @@ Things that catch people out:
 - Anything that contacts somebody waits for a person. To chase a carrier, write `OUTREACH_DRAFTED`: the outreach rules (#561) decide whether it goes.
 - An approval runs as the person who approved, with that person's role. A contributor cannot approve what needs an admin.
 - Do not show a shadow proposal before a person has decided. `waitingFor` leaves them out.
+
+## Routines people teach (#1190)
+
+A person can teach a routine for a kind of exception. It is **data, never code**: triggers, checks and one action a step, all from `agents/taughtlist.ts`.
+
+- **One duty each.** Its id is `<desk>.taught-<hash>`, worked out from the steps, the writer and the time. It has its own mode, limits, stop and record. Changed steps make a new id: shadow again, limits at zero, nothing earned.
+- **What it may do is fixed by the shape of the id**, not by the routine. `DUTIES[id]` answers for taught ids with `TAUGHT_ACTIONS`; `DUTY_IDS` lists only the duties in code, and `projectRoutines` those taught.
+- **`guardTaught` runs in `put`.** It works the event out again, the test on past cases included, and refuses one that differs. It also refuses a mode or a limit for a routine that is not in use.
+- **Only a chase draft and giving a case to a colleague may ever be done alone**, by the usual rules. A note, closing a case, a brief and a word to the client always need a person.
+- **Claude only fills in the form.** `readReply` drops what is not on the lists and says so. With no AI a person builds the same steps by hand.
+- **The test** (`backtest`) replays up to 100 closed cases with only what was on record at each moment. It leaves out people who opted out of being an example.
+
+To add a check or an action: add it to the lists, `holds` or `effects`, and the words, and extend `tests/logic/taughttest.ts`. Never add one that contacts a client by itself, spends money or changes a limit.
 
 ## Where people see them
 

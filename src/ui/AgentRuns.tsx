@@ -4,6 +4,7 @@
 import { useEffect, useRef } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { DUTIES, DUTY_IDS } from '@/kernel/agents/registry';
+import { taughtToRun } from '@/kernel/agents/taughtlist';
 
 export const EVERY_MS = 5 * 60_000;
 const GAP_MS = 30 * 60_000;
@@ -44,7 +45,7 @@ export function AgentRuns() {
       const c = now.current;
       if (Date.now() - (lastRun(c.workspace)?.at ?? 0) < EVERY_MS - 5000) return;
       stampRun(c.workspace);
-      await c.runAgents(BUILT).catch((e) => console.warn('The agents could not finish this round.', e));
+      await c.runAgents([...BUILT, ...taughtToRun(c.events, c.agentBook)]).catch((e) => console.warn('The agents could not finish this round.', e));
     };
     const start = () => {
       const locks = globalThis.navigator?.locks;
