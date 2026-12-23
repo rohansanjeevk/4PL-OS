@@ -62,11 +62,12 @@ export interface StagingItem {
 }
 
 // ---------- CSV ----------
-export function parseCsv(text: string): string[][] {
+export function parseCsv(text: string, preserveRows = false): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = '';
   let q = false;
+  let embeddedLines = 0;
   const s = text.replace(/^﻿/, '');
   // the first line that has separators decides: a title line above the header has none (#1204)
   const lines = s.split('\n', 10);
@@ -79,7 +80,10 @@ export function parseCsv(text: string): string[][] {
         cell += '"';
         i++;
       } else if (c === '"') q = false;
-      else cell += c;
+      else {
+        if (c === '\n' || (c === '\r' && s[i + 1] !== '\n')) embeddedLines++;
+        cell += c;
+      }
     } else if (c === '"') q = true;
     else if (c === delim) {
       row.push(cell);
@@ -87,7 +91,9 @@ export function parseCsv(text: string): string[][] {
     } else if (c === '\n' || c === '\r') {
       if (c === '\r' && s[i + 1] === '\n') i++;
       row.push(cell);
-      if (row.some((x) => x.trim() !== '')) rows.push(row);
+      if (preserveRows || row.some((x) => x.trim() !== '')) rows.push(row);
+      if (preserveRows) for (let n = 0; n < embeddedLines; n++) rows.push([]);
+      embeddedLines = 0;
       row = [];
       cell = '';
     } else cell += c;
