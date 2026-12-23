@@ -1,3 +1,4 @@
+import { readNetSuiteOrders, netSuitePracticeSample } from './netsuitepractice';
 // Data-source seams. Everything the OS knows arrives through one of these. Today most are simulated or
 // manual; moving to production means replacing the provider behind a seam, not touching the apps on top.
 // Rule for new code: apps and engines read from `sources`, never from the simulator directly.
@@ -102,6 +103,8 @@ const simulatedNetwork: NetworkFeed = {
 
 export const sources: {
   network: NetworkFeed;
+  /** Synthetic NetSuite REST orders, offline and sandbox only. */
+  practiceNetSuite: { live: false; sample: typeof netSuitePracticeSample; orders: typeof readNetSuiteOrders };
   /** Illustrative sandbox GST drafts only; no provider is connected. */
   practiceGst: { enabled: false; eway: typeof practiceEway; einvoice: typeof practiceEinvoice };
   /** Offline sample messages only; no provider is connected or polls without a key. */
@@ -149,6 +152,7 @@ export const sources: {
   pyjobs: { id: string; label: string; simulated: true; read: (events: readonly { type: string }[], ws: Workspace) => PyJobRunView | null };
 } = {
   network: simulatedNetwork,
+  practiceNetSuite: { live: false, sample: netSuitePracticeSample, orders: readNetSuiteOrders },
   practiceGst: { enabled: false, eway: practiceEway, einvoice: practiceEinvoice },
   practiceRoadTracking: { enabled: false, samples: roadTrackingSamples, read: readPracticeRoadTracking },
   practiceEdi: { sample: practiceEdiSample, sample990: practiceEdi990Sample, read: readPracticeEdi },
