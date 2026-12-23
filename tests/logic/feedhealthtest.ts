@@ -3,7 +3,7 @@
 import { ok, done } from './_ok';
 import { feedSources, type FeedRun, type FeedSource } from '../../src/kernel/datafeeds';
 import { PRACTICE_FEED_IDS, practiceFeedEvents } from '../../src/kernel/practicefeeds';
-import { arrivalsOf, countedMs, feedAnswers, feedHealth, feedsToCheck, formatChanges, healthOf, rhythmOf, rhythmText, staleOn, suggestedMapping, unitIn } from '../../src/kernel/feedhealth';
+import { arrivalsOf, countedMs, feedAnswers, feedHealth, feedsToCheck, formatChanges, healthOf, PRACTICE_FEED, rhythmOf, rhythmText, staleOn, suggestedMapping, unitIn } from '../../src/kernel/feedhealth';
 import { dateOrders, readRecords, type Connection } from '../../src/kernel/connectors';
 import { productMaster } from '../../src/kernel/product';
 
@@ -101,6 +101,7 @@ for (let d = 0; d < 7; d++) {
   const st = (id: string) => h.find((x) => x.source.id === id)?.state;
   ok(`practice feeds read as meant (day ${d})`, st(PRACTICE_FEED_IDS.quiet) === 'quiet' && st(PRACTICE_FEED_IDS.renamed) === 'format' && st(PRACTICE_FEED_IDS.usual) === 'fine' && h.every((x) => x.source.simulated), h.map((x) => `${x.source.name}: ${x.state}`).join('; '));
 }
+ok('practice feeds carry the mark the import list leaves out', Object.values(PRACTICE_FEED_IDS).every((id) => id.startsWith(PRACTICE_FEED)));
 const pt = MON + 40 * D;
 const pe = practiceFeedEvents(pt, 'asha');
 const ph = feedHealth(feedSources(pe), pt).find((x) => x.source.id === PRACTICE_FEED_IDS.renamed)!;

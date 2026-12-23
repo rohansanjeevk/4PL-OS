@@ -35,6 +35,8 @@ export const FEED_HEALTH_EVENT_FAMILY: Record<FeedHealthEvent['type'], FamilyId>
 
 const H = 3600_000;
 const D = 24 * H;
+/** What the id of a practice feed starts with (practicefeeds.ts). */
+export const PRACTICE_FEED = 'practice-';
 export const MIN_RUNS = 6;
 export const JOIN_MS = H;
 export const MIN_QUIET_MS = 2 * H;

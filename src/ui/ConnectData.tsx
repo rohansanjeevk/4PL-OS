@@ -11,7 +11,7 @@ import { practice4pl, practiceShipper } from '@/kernel/connectpractice';
 import { untouched, withdrawEvents } from '@/kernel/shipsheet';
 import { useUi } from './Shell';
 import { openTab } from './paths';
-import { STATE_WORD } from '@/kernel/feedhealth';
+import { PRACTICE_FEED, STATE_WORD } from '@/kernel/feedhealth';
 import { openStageWith } from './openStage';
 import { useFeedHealth } from './useFeedHealth';
 import { Btn, Chevron, cx, PageHead, SectionHead } from './bits';
@@ -248,7 +248,7 @@ function Feeds({ have }: { have: ReturnType<typeof useHave> }) {
 function Imports() {
   const k = useKernel();
   const ui = useUi();
-  const list = useMemo(() => projectImports(k.events), [k.events]);
+  const list = useMemo(() => projectImports(k.events).filter((r) => !r.sourceId.startsWith(PRACTICE_FEED)), [k.events]) /* a practice feed's runs brought in no file */;
   const [open, setOpen] = useState('');
   const [reason, setReason] = useState('');
   const [msg, setMsg] = useState('');
