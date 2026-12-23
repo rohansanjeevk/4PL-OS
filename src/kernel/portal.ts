@@ -1,6 +1,7 @@
 // The client portal (#12): what a signed-in client user sees, worked out in the browser from the client-safe
 // copy of the event log (`client_events`, made by a database trigger from an allowlist). Nothing here reads
 // `docs`, and nothing here writes. The copy holds only live shipment creations, steps, proof-of-delivery uploads,
+// a shipment taken out of an import again (`SHIPMENT_WITHDRAWN`, so it leaves the client's page too, #1213),
 // the updates a person approved for this client and the client's own quotes (prices only, kernel/portalquote.ts),
 // so no cost or margin can reach a client (rule 11) and nothing simulated is shown (rule 8). The figures are the app's own: rows from `buildRows`, values from each measure's
 // `calc` in `metrics.ts` (rule 9).
@@ -16,9 +17,10 @@ import { project } from './projector';
 
 const D = 864e5;
 
-/** The event types the client-safe copy holds (supabase/migrations/…_client_portal.sql, …_portal_quotes.sql and …_gainshare_portal.sql, `client_safe`). */
-export const PORTAL_EVENT_TYPES = ['SHIPMENT_CREATED', 'MILESTONE', 'POD_UPLOADED', 'CLIENT_NOTICE_APPROVED', 'QUOTE_REQUESTED', 'QUOTE_SENT', 'QUOTE_OUTCOME', 'QUOTE_ANSWERED', 'GAINSHARE_STATEMENT_SHARED', 'CLIENT_REPORT_SHARED', 'REVIEW_PACK_SHARED', 'DEMAND_FORECAST_SHARED', 'DEMAND_CLIENT_PROPOSAL_SET', 'DEMAND_CLIENT_PROPOSAL_DECIDED'] as const;
-const PROJECTED = new Set<string>(['SHIPMENT_CREATED', 'MILESTONE', 'POD_UPLOADED']);
+/** The event types the client-safe copy holds (supabase/migrations/…_client_portal.sql, …_portal_quotes.sql and …_gainshare_portal.sql, `client_safe`).
+ *  `SHIPMENT_WITHDRAWN` is read here already; passing it through `client_safe` is the database part of #1213, still to come. */
+export const PORTAL_EVENT_TYPES = ['SHIPMENT_CREATED', 'MILESTONE', 'POD_UPLOADED', 'SHIPMENT_WITHDRAWN', 'CLIENT_NOTICE_APPROVED', 'QUOTE_REQUESTED', 'QUOTE_SENT', 'QUOTE_OUTCOME', 'QUOTE_ANSWERED', 'GAINSHARE_STATEMENT_SHARED', 'CLIENT_REPORT_SHARED', 'REVIEW_PACK_SHARED', 'DEMAND_FORECAST_SHARED', 'DEMAND_CLIENT_PROPOSAL_SET', 'DEMAND_CLIENT_PROPOSAL_DECIDED'] as const;
+const PROJECTED = new Set<string>(['SHIPMENT_CREATED', 'MILESTONE', 'POD_UPLOADED', 'SHIPMENT_WITHDRAWN']);
 
 export interface PortalUpdate {
   id: string;

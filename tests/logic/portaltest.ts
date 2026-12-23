@@ -107,4 +107,14 @@ ok('the CSV has the client feed’s shipment columns, no money and no exceptions
 ok('the CSV lists only this client', csv.split('\r\n').slice(1).filter(Boolean).every((l) => l.split(',')[2] === clientId));
 ok('the CSV has no practice shipment', !csv.includes('SBX-'));
 
+// ---------- a shipment taken out of an import leaves the client's page (#1213) ----------
+const withdrawn = mine.find((s) => !s.actualDelivery) ?? mine[0];
+const withdrawnEvent = { ...base('wd-1', withdrawn.id, now - 3600_000), type: 'SHIPMENT_WITHDRAWN', reason: 'wrong spreadsheet, do not show' } as unknown as KernelEvent;
+const afterWithdrawn = [...handed, withdrawnEvent];
+ok('a withdrawn event passes the portal filter', portalEvents(afterWithdrawn).some((e) => e.type === ('SHIPMENT_WITHDRAWN' as string)));
+const v2 = portalView(afterWithdrawn, clientId, now, 90);
+ok('the withdrawn shipment is no longer listed', !v2.rows.some((r) => r.id === withdrawn.id) && v2.rows.length === v.rows.length - 1);
+ok('the reason it was taken out is never shown', !JSON.stringify({ ...v2, pod: [...v2.pod] }).includes('wrong spreadsheet'));
+ok('and it leaves the CSV (the analytics feed table) too', !portalCsv(afterWithdrawn, clientId, now).split('\r\n').slice(1).some((l) => l.split(',')[0] === withdrawn.id));
+
 done();
