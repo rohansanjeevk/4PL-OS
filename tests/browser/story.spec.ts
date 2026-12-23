@@ -2,15 +2,16 @@
 // a strike nobody announces is triggered, the radar finds it from carriers' revised schedules, the ops room is
 // convened and its plan approved, and the strike is ended. Then the radar's early warnings are in Exceptions, the
 // radar scores itself against the answer key, and the globe replays the last 14 days. guide.spec.ts checks every
-// step finds what it points at; this one checks the actions do what the steps say. Runs in real time: in the demo,
-// revised schedules land in about a minute and the simulator advances once a minute.
-import { test, expect, WITH_3D } from './fixtures';
+// step finds what it points at; this one checks the actions do what the steps say. In the demo, revised schedules land
+// in about a minute and the simulator advances once a minute, so the test moves the page's clock on instead of waiting.
+import { ahead, movableClock, test, expect, WITH_3D } from './fixtures';
 
 test.use(WITH_3D);
 
 test('the story: trigger a strike, the radar finds it, a plan is approved, the strike ends', async ({ app }) => {
   const { page } = app;
   test.setTimeout(540_000);
+  await movableClock(page);
   await app.open();
   const main = page.locator('main');
   await page.getByRole('button', { name: 'Guided demo' }).click();
@@ -47,7 +48,7 @@ test('the story: trigger a strike, the radar finds it, a plan is approved, the s
   await title('The radar finds it');
   await expect(page).toHaveURL(/#radar$/);
   await expect(main.getByText(/^Port strike at Nhava Sheva .*, triggered/)).toBeVisible();
-  await expect(bar).toContainText(/Found: .*\d+ of ours in its path/, { timeout: 300_000 });
+  await ahead(page, bar.getByText(/Found: .*\d+ of ours in its path/), 'the radar finds the strike');
 
   // 7-8. on the globe, then convene the ops room and approve its plan
   await next.click();
