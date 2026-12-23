@@ -128,12 +128,14 @@ export type KernelEvent =
   | CoreEvent
   | (Base & import('./academy').LessonEvent) // Academy progress (#542)
   | (Base & import('./acctexport').AcctEvent)
+  | (Base & import('./agents/contract').AgentWorkEvent) // what agents propose and do, and an admin's modes and limits (#1181)
   | (Base & import('./aipolicy').ClientAiEvent) // AI switched off for a client or every client (#487), admin only
   | (Base & import('./allocation').AllocationEvent)
   | (Base & import('./audit').AuditEvent)
   | (Base & import('./autonomy').AutonomyEvent)
   | (Base & import('./billing').BillingEvent)
   | (Base & import('./boards').BoardEvent)
+  | (Base & import('./bookingagent').BookingAgentEvent) // carrier bookings proposed, approved, made and cancelled by the Carrier desk, and its limits (#1173)
   | (Base & import('./brandreturns').BrandReturnEvent) // returns for e-commerce brands: routing, check-in, held webhook (#518)
   | (Base & import('./budget').BudgetEvent)
   | (Base & import('./capa').CapaEvent)

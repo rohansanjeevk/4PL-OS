@@ -24,12 +24,14 @@ import { PORTAL_EVENT_TYPES } from './portal';
 // One line per event module, in alphabetical order of module: put a new one in its place, not at the end (#862).
 import { LESSON_EVENT_FAMILY } from './academy';
 import { ACCT_EVENT_FAMILY } from './acctexport';
+import { AGENT_WORK_EVENT_FAMILY } from './agents/contract';
 import { CLIENT_AI_EVENT_FAMILY } from './aipolicy';
 import { ALLOCATION_EVENT_FAMILY } from './allocation';
 import { AUDIT_EVENT_FAMILY } from './audit';
 import { AUTONOMY_EVENT_FAMILY } from './autonomy';
 import { BILLING_EVENT_FAMILY } from './billing';
 import { BOARD_EVENT_FAMILY } from './boards';
+import { BOOKING_AGENT_EVENT_FAMILY } from './bookingagent';
 import { BRAND_RETURN_EVENT_FAMILY } from './brandreturns';
 import { BUDGET_EVENT_FAMILY } from './budget';
 import { CAPA_EVENT_FAMILY } from './capa';
@@ -185,11 +187,13 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...CORE_EVENT_FAMILY,
   // alphabetical order: put a new one in its place, not at the end (#862)
   ...ACCT_EVENT_FAMILY,
+  ...AGENT_WORK_EVENT_FAMILY,
   ...ALLOCATION_EVENT_FAMILY,
   ...AUDIT_EVENT_FAMILY,
   ...AUTONOMY_EVENT_FAMILY,
   ...BILLING_EVENT_FAMILY,
   ...BOARD_EVENT_FAMILY,
+  ...BOOKING_AGENT_EVENT_FAMILY,
   ...BRAND_RETURN_EVENT_FAMILY,
   ...BUDGET_EVENT_FAMILY,
   ...CAPA_EVENT_FAMILY,
