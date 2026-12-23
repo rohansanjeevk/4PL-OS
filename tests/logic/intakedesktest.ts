@@ -51,6 +51,18 @@ ok('and goes to the haulier on record', noDate.question!.chase?.kind === 'detail
 
 ok('it quotes the LR of the truck the document is about', (() => { const lr = (mails[2].extracted!.references as { lr: string }).lr; return !!lr && noDate.question!.body.includes(lr); })(), noDate.question!.body);
 
+// ---------- a late paper about a shipment already in the archive (#1219) ----------
+{
+  const sid = noDate.shipmentIds[0];
+  const live = new Map([...ships].filter(([id]) => id !== sid));
+  const archive = new Map([[sid, ships.get(sid)!]]);
+  const without = judgeIntake([mails[2]], live, now)[0];
+  const late = judgeIntake([mails[2]], live, now, archive)[0];
+  ok('a paper about an archived shipment goes to a person who is told so', late.verdict === 'person' && late.doubts.some((x) => /in the archive/.test(x.why)) && !late.doubts.some((x) => /no matching shipment/.test(x.why)), JSON.stringify([late.verdict, late.doubts]));
+  ok('and without the archive it does not say so', !without.doubts.some((x) => /archive/.test(x.why)));
+  ok('a live shipment is judged as before', JSON.stringify(judgeIntake([mails[0]], ships, now, new Map())) === JSON.stringify([clear]));
+}
+
 // ---------- a question to a carrier keeps the outreach rules ----------
 const chase = noDate.question!.chase!;
 const at = (e: object, i: number) => ({ ...e, recordedAt: now + i, actor: 'u1' }) as never;
