@@ -558,12 +558,14 @@ function buildCards(rates: ProspectRate[], parties: Map<string, Party>): { cards
     versions.forEach((vr, i) => {
       const first = vr.find((r) => r.code === 'BASE') ?? vr[0];
       const mode: Mode = vr.find((r) => r.mode)?.mode ?? inferMode(undefined, first.equipment, first.per);
-      const basis: RateCard['basis'] = first.code === 'BASE' && (first.per === 'container' || first.per === 'kg' || first.per === 'trip' || first.per === 'pallet-day') ? first.per : mode === 'ocean' ? 'container' : mode === 'air' ? 'kg' : mode === 'warehouse' ? 'pallet-day' : 'trip';
+      // A base rate per tonne is priced by weight, as a per-kg rate at a thousandth of the figure (#1345);
+      // reading it as per trip would report a correct PTL invoice as billed many times over.
+      const basis: RateCard['basis'] = first.code === 'BASE' && first.per === 'tonne' ? 'kg' : first.code === 'BASE' && (first.per === 'container' || first.per === 'kg' || first.per === 'trip' || first.per === 'pallet-day') ? first.per : mode === 'ocean' ? 'container' : mode === 'air' ? 'kg' : mode === 'warehouse' ? 'pallet-day' : 'trip';
       const card: RateCard = { id, version: i + 1, partyId: carrierKey(first.carrier), from: placeKey(first.origin), to: placeKey(first.destination), mode, ccy: first.ccy, basis, base: {}, charges: [], validFrom: first.validFrom ?? 0, validTo: first.validTo ?? 8.64e15, source: 'Prospect rate sheet' };
       const extras: ExtraCharge[] = [];
       for (const r of vr) {
         if (r.code === 'BASE') {
-          if (r.rate != null) card.base[normEquipment(r.equipment) || '*'] = r.rate;
+          if (r.rate != null) card.base[normEquipment(r.equipment) || '*'] = r.per === 'tonne' ? r.rate / 1000 : r.rate;
           continue;
         }
         if (r.code === 'FUEL' && r.pct != null) {
@@ -571,7 +573,7 @@ function buildCards(rates: ProspectRate[], parties: Map<string, Party>): { cards
           // figure. With several equipment bases it is allowed but not checked, as a diesel
           // clause is, rather than priced off the wrong box (#1343).
           const bases = [...new Map(vr.filter((x) => x.code === 'BASE' && x.rate != null).map((x) => [`${x.rate}|${x.ccy}|${x.per}`, x])).values()];
-          if (bases.length === 1) card.charges.push({ code: 'FUEL', amount: bases[0].rate! * r.pct / 100, ccy: bases[0].ccy, per: bases[0].per === 'kg' ? 'kg' : bases[0].per === 'container' || bases[0].per === 'trip' ? 'container' : 'shipment' });
+          if (bases.length === 1) card.charges.push({ code: 'FUEL', amount: bases[0].rate! / (bases[0].per === 'tonne' ? 1000 : 1) * r.pct / 100, ccy: bases[0].ccy, per: bases[0].per === 'kg' || bases[0].per === 'tonne' ? 'kg' : bases[0].per === 'container' || bases[0].per === 'trip' ? 'container' : 'shipment' });
           else card.fuel = { baseInrPerL: 0, stepInr: 1, pctPerStep: 0 };
           continue;
         }
