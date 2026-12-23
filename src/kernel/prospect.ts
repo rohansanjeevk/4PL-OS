@@ -57,7 +57,7 @@ export const PROSPECT_FIELDS: Record<ProspectFile, { label: string; help: string
       { key: 'destination', label: 'Destination', required: true, aliases: ['destination', 'to', 'pod', 'lane to'] },
       { key: 'rate', label: 'Rate', required: true, aliases: ['rate', 'base rate', 'price', 'amount', 'amt', 'freight', 'freight amount', 'tariff'] },
       { key: 'charge', label: 'Charge', aliases: ['charge', 'charge type', 'charge head', 'surcharge', 'component', 'description'], hint: 'blank or freight for the base rate' },
-      { key: 'per', label: 'Per', aliases: ['per', 'basis', 'charged per', 'unit', 'uom'], hint: 'container, kg, trip, shipment, day, hour, stop, tonne or pallet-day; clause for a fuel surcharge by the diesel price' },
+      { key: 'per', label: 'Per', aliases: ['per', 'basis', 'charged per', 'unit', 'uom'], hint: 'container, kg, trip, shipment, day, hour, stop, tonne or pallet-day; clause for a fuel surcharge by the diesel price, or a fuel rate written as a percentage of base freight' },
       { key: 'equipment', label: 'Equipment', aliases: ['equipment', 'container', 'container type', 'vehicle', 'truck', 'truck type'], hint: 'any when left out' },
       { key: 'currency', label: 'Currency', aliases: ['currency', 'ccy', 'cur', 'currency code'], hint: 'INR, USD or EUR; INR when left out' },
       { key: 'mode', label: 'Mode', aliases: ['mode', 'transport mode'] },
@@ -132,8 +132,10 @@ export interface ProspectRate {
   /** BASE for the base rate */
   code: ChargeCode;
   per: string;
-  /** missing only for a fuel clause */
+  /** missing only for a fuel clause or a fuel percentage */
   rate?: number;
+  /** fuel surcharge as a percentage of base freight, where the card writes it that way */
+  pct?: number;
   equipment: string;
   ccy: Ccy;
   mode?: Mode;
@@ -322,6 +324,7 @@ export function readProspectInvoices(rows: string[][], m: SheetMapping): Prospec
 }
 
 const PER_WORDS: [RegExp, string][] = [
+  [/%|percent|pct/, 'percent'],
   [/clause|diesel|variable|index/, 'clause'],
   [/pallet/, 'pallet-day'],
   [/container|box|teu|feu|unit|cntr/, 'container'],
@@ -357,9 +360,15 @@ export function readProspectRates(rows: string[][], m: SheetMapping): ProspectRe
     const per = perOf(g('per'));
     if (per == null) err.push(`"${g('per')}" is not a unit the audit knows (container, kg, trip, shipment, day, hour, stop, tonne, pallet-day or clause)`);
     const rateRaw = g('rate');
-    const rate = rateRaw ? amountNum(rateRaw) : undefined;
+    // A fuel surcharge is often a percentage of base freight ("12.5%", "12.5% of base freight"),
+    // or the percentage sits in the Per column. It is not a flat amount (#1343).
+    const pctMatch = code === 'FUEL' ? /^\s*([\d.,]+)\s*%(?:\s+of\s+(?:the\s+)?(?:base\s+)?freight)?\s*$/i.exec(rateRaw) : null;
+    const pct = pctMatch ? prospectNum(pctMatch[1]) : per === 'percent' && code === 'FUEL' ? amountNum(rateRaw) : undefined;
+    const rate = pct == null && rateRaw ? amountNum(rateRaw) : undefined;
     const clause = per === 'clause' || (code === 'FUEL' && rateRaw && /clause|diesel|variable|as per/i.test(rateRaw));
-    if (!clause && !(rate != null && rate > 0)) err.push(numberIssue(rateRaw, `rate "${rateRaw}" is not a number above zero`));
+    if (per === 'percent' && code !== 'FUEL') err.push('a percentage rate is only read for a fuel surcharge');
+    else if (pct != null && !(pct > 0)) err.push(numberIssue(rateRaw, `fuel percentage "${rateRaw}" is not a number above zero`));
+    else if (!clause && pct == null && !(rate != null && rate > 0)) err.push(numberIssue(rateRaw, `rate "${rateRaw}" is not a number above zero`));
     const { ccy, error: ccyError } = resolveCcy(rateRaw, g('currency'));
     if (!ccy) err.push(ccyError ?? `currency "${g('currency')}" is not INR, USD or EUR`);
     const vf = g('validFrom') ? dateOf(g('validFrom')) : undefined;
@@ -373,7 +382,7 @@ export function readProspectRates(rows: string[][], m: SheetMapping): ProspectRe
       errors.push(...err.map((msg) => ({ row, msg })));
       continue;
     }
-    items.push({ row, carrier: g('carrier'), origin: g('origin'), destination: g('destination'), code, per: clause ? 'clause' : per, rate: rate != null && Number.isFinite(rate) && rate > 0 ? rate : undefined, equipment: g('equipment'), ccy, mode: modeOf(g('mode')), validFrom: vf, validTo: vt, free, reverseCharge: g('reverseCharge') ? yes(g('reverseCharge')) : undefined });
+    items.push({ row, carrier: g('carrier'), origin: g('origin'), destination: g('destination'), code, per: clause ? 'clause' : per, rate: rate != null && Number.isFinite(rate) && rate > 0 ? rate : undefined, ...(pct != null && pct > 0 ? { pct } : {}), equipment: g('equipment'), ccy, mode: modeOf(g('mode')), validFrom: vf, validTo: vt, free, reverseCharge: g('reverseCharge') ? yes(g('reverseCharge')) : undefined });
   }
   return { items, errors, rows: records.length };
 }
@@ -555,6 +564,15 @@ function buildCards(rates: ProspectRate[], parties: Map<string, Party>): { cards
       for (const r of vr) {
         if (r.code === 'BASE') {
           if (r.rate != null) card.base[normEquipment(r.equipment) || '*'] = r.rate;
+          continue;
+        }
+        if (r.code === 'FUEL' && r.pct != null) {
+          // A percentage of base freight can be priced only where this version has one base
+          // figure. With several equipment bases it is allowed but not checked, as a diesel
+          // clause is, rather than priced off the wrong box (#1343).
+          const bases = [...new Map(vr.filter((x) => x.code === 'BASE' && x.rate != null).map((x) => [`${x.rate}|${x.ccy}|${x.per}`, x])).values()];
+          if (bases.length === 1) card.charges.push({ code: 'FUEL', amount: bases[0].rate! * r.pct / 100, ccy: bases[0].ccy, per: bases[0].per === 'kg' ? 'kg' : bases[0].per === 'container' || bases[0].per === 'trip' ? 'container' : 'shipment' });
+          else card.fuel = { baseInrPerL: 0, stepInr: 1, pctPerStep: 0 };
           continue;
         }
         if (r.code === 'FUEL' && r.per === 'clause') {
