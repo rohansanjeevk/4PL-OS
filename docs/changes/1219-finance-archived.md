@@ -1,4 +1,4 @@
-## Late invoices for archived shipments, and tolerances an admin sets (#1219)
+## Late invoices for archived shipments are now audited in the app, and an admin sets the tolerances (#1219, part two)
 
 A carrier can bill after a delivered shipment has been compacted into the archive. The freight audit now finds it there and
 checks the invoice against its contract and events as usual, instead of saying "no shipment". Where the archived record is
