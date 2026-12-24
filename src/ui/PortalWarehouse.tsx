@@ -3,6 +3,7 @@
 // each through a database function that fixes the client to its own: a notice of what is coming, and a request to send
 // goods out. Neither moves stock; the warehouse counts goods in and makes the pick list.
 import { useMemo, useState } from 'react';
+import { portalEvents } from '@/kernel/portal';
 import type { KernelEvent } from '@/kernel/types';
 import { customerView, projectWms, wmsBill, wmsMonthlyBill, type WmsAsn } from '@/kernel/wms';
 import { Btn, cx } from './bits';
@@ -13,7 +14,7 @@ export type OnNotice = (n: { sendId: string; ref: string; expectedAt: number; li
 export type OnDispatch = (r: { requestId: string; orderRef: string; wantedAt: number; note?: string; lines: { sku: string; units: number }[] }) => Promise<void>;
 
 /** Whether this client stores goods at the team's warehouse, so the tab is worth showing. */
-export const storesHere = (events: readonly KernelEvent[], clientId: string) => events.some((e) => e.type === 'WMS_CUSTOMER_SET' && (e as unknown as { customerId: string }).customerId === clientId);
+export const storesHere = (events: KernelEvent[], clientId: string) => portalEvents(events).some((e) => e.type === 'WMS_CUSTOMER_SET' && (e as unknown as { customerId: string }).customerId === clientId);
 
 const field = 'h-7 rounded-control border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
 const NOTICE: Record<WmsAsn['status'], string> = { expected: 'Expected', received: 'Received, being put away', stored: 'Received and stored' };
@@ -37,10 +38,10 @@ function Table({ label, head, children }: { label: string; head: React.ReactNode
   );
 }
 
-export function PortalWarehouse({ events, clientId, now, onNotice, onDispatch }: { events: readonly KernelEvent[]; clientId: string; now: number; onNotice: OnNotice; onDispatch: OnDispatch }) {
+export function PortalWarehouse({ events, clientId, now, onNotice, onDispatch }: { events: KernelEvent[]; clientId: string; now: number; onNotice: OnNotice; onDispatch: OnDispatch }) {
   const log = 'customer copy' as const;
   const x = useMemo(() => {
-    const own = events.filter((e) => e.type.startsWith('WMS_'));
+    const own = portalEvents(events).filter((e) => e.type.startsWith('WMS_'));
     if (!projectWms(own, Infinity, log).customers.has(clientId)) return null;
     const month = wmsMonthlyBill(own, clientId, now, log);
     return { month, soFar: wmsBill(own, clientId, month.to, now, log), view: customerView(own, clientId, month.from, month.to, log) };
@@ -129,8 +130,8 @@ export function PortalWarehouse({ events, clientId, now, onNotice, onDispatch }:
       <section>
         <h2 className="text-section font-semibold">What you are charged</h2>
         <p className="mt-1 text-[12.5px] text-muted">Since {day(month.to)}: {inr(soFar.totalInr)} so far, before tax and any monthly minimum.</p>
-        <p className="mt-2 text-[12.5px]">{approved ? 'Last month’s bill, approved by the warehouse.' : 'Last month’s bill is a draft: the warehouse has not approved it yet.'}</p>
-        <WarehouseBill bill={month} />
+        {month.totalInr > 0 && <><p className="mt-2 text-[12.5px]">{approved ? 'Last month’s bill, approved by the warehouse.' : 'Last month’s bill is a draft: the warehouse has not approved it yet.'}</p>
+        <WarehouseBill bill={month} /></>}
         {view.approvedBills.filter((b) => b !== approved).map((b) => <p key={b.from} className="mt-1 text-[12.5px]">{day(b.from)} to {day(b.to - 864e5)}: {inr(b.totalInr)} before tax.</p>)}
       </section>
     </div>
