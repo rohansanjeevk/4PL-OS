@@ -10,6 +10,7 @@ import { isBreached, RULES, DERIVED_RULES, ruleName } from '@/kernel/rules';
 import { groupExceptions, type ExceptionGroup } from '@/kernel/excgroups';
 import { ExcActions } from './ExcActions';
 import { Playbook } from './Playbook';
+import { EwayRecord } from './EwayForm';
 import { ShipmentInstructions } from './Instructions';
 import { TriageField } from './TriageField';
 import { SavedViews } from './SavedViews';
@@ -448,6 +449,7 @@ function ExcPanel({ x, left, resolveSig, lead }: { x: XS; left: boolean; resolve
       <TriageCard x={x} />
       <ExcActions x={x} resolveSignal={resolveSig} />
       <ShipmentInstructions s={s} legSeq={x.legSeq} canWrite={k.canWrite} />
+      {x.rule === 'EWAY_EXPIRY' && x.state !== 'cleared' && <EwayRecord s={s} leg={s.legs.find((l) => l.seq === x.legSeq)} />}
       <Playbook x={x} />
       <ClaimLink x={x} s={s} />
       <Precedents x={x} s={s} />

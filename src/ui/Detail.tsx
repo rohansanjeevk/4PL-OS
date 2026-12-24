@@ -1,5 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useKernel } from '@/kernel/kernel';
+import { needsEway } from '@/kernel/eway';
+import { EwayRecord } from './EwayForm';
 import { askedPassport, onPassportAsked } from '@/kernel/passportlink';
 import { ShipmentLines } from './Stock';
 import { PromiseDates } from './PromiseDates';
@@ -300,6 +302,11 @@ function Timeline({ s, now, canRecord }: { s: ShipmentState; now: number; canRec
                 </span>
               )}
             </div>
+            {canRecord && needsEway(l) && l.status !== 'done' && (
+              <div className="ml-8 mt-1">
+                <EwayRecord s={s} leg={l} />
+              </div>
+            )}
             <table className="mt-1.5 w-full text-[12.5px] sm:ml-8 sm:w-[calc(100%-2rem)]">
               <thead>
                 <tr className="text-left text-[11px] text-muted">
@@ -413,6 +420,8 @@ function describe(e: KernelEvent): string {
       return 'Empty container returned';
     case 'CONTAINER_RELEASED':
       return `Container released for collection${e.ref ? `, reference ${e.ref}` : ''} · leg ${e.legSeq}`;
+    case 'EWAY_BILL_SET':
+      return `E-way bill ${e.number} valid until ${abs(e.validUntil)} · leg ${e.legSeq} · seen in: ${e.basis}`;
     case 'SHIPMENT_REF_SET':
       return e.value.trim() ? `Reference ${e.key} set to ${e.value.trim()}` : `Reference ${e.key} removed`;
     case 'DISRUPTION':

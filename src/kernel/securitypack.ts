@@ -70,6 +70,7 @@ import { ELECTRIC_EVENT_FAMILY } from './electric';
 import { E_TRADE_EVENT_FAMILY } from './etrade';
 import { EU_CARBON_EVENT_FAMILY } from './eucarbon';
 import { EVOLVE_EVENT_FAMILY } from './evolve';
+import { EWAY_EVENT_FAMILY } from './eway';
 import { FEED_HEALTH_EVENT_FAMILY } from './feedhealth';
 import { FINANCE_AUDIT_EVENT_FAMILY } from './financeaudit';
 import { FINDING_EVENT_FAMILY } from './findings';
@@ -238,6 +239,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...EMISSIONS_TARGET_EVENT_FAMILY,
   ...EU_CARBON_EVENT_FAMILY,
   ...EVOLVE_EVENT_FAMILY,
+  ...EWAY_EVENT_FAMILY,
   ...FEED_HEALTH_EVENT_FAMILY,
   ...FINANCE_AUDIT_EVENT_FAMILY,
   ...FINDING_EVENT_FAMILY,

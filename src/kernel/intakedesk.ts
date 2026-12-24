@@ -24,6 +24,7 @@ import type { Chase } from './outreach';
 import { billChecks } from './etrade';
 import type { AskedState } from './customsasked';
 import { hash } from './ids';
+import { ewayLeg, ewayOnRecord, ewayRecordedFrom, readEway, storedEway } from './eway';
 
 // ---------- instructions inside a message ----------
 /** Words that tell the reader to do something rather than report a fact. A hit only ever sends the item to a person. */
@@ -100,7 +101,7 @@ export function stageText(source: 'email' | 'document', text: string, label: str
     label: label.slice(0, 120),
     candidates: candidatesOf(r),
     raw: { snippet: body.trim().slice(0, 280), summary: `${summaryOf(r)}${note ? ` ${note}` : ''}`, docKind: r.kind },
-    extracted: { references: referencesOf(r), injectionDetected: givesInstructions(text), reading: storedReading(r), ...(source === 'email' ? { sender: senderOf(from) } : {}) },
+    extracted: { references: referencesOf(r), injectionDetected: givesInstructions(text), reading: storedReading(r), eway: readEway(body), ...(source === 'email' ? { sender: senderOf(from) } : {}) },
   };
 }
 
@@ -277,6 +278,14 @@ export function judge(item: StagingItem, ships: Map<string, ShipmentState>, idx:
       else if (rec.length) doubts.push({ field: REF_NAME[t], why: 'not the one on record for this shipment', value: v, record: rec.join(', '), place: reading?.fields.find((f) => code(f.value) === code(v))?.evidence });
       else if (single.length && t !== 'po') doubts.push({ field: REF_NAME[t], why: 'not on record for this shipment', value: v, place: reading?.fields.find((f) => code(f.value) === code(v))?.evidence });
     }
+
+  // ---- an e-way bill's validity (#1220): only a person puts it on the shipment, so the item waits for one
+  const bill = storedEway(item.extracted?.eway);
+  if (bill && !ewayRecordedFrom(ship, item.id)) {
+    const leg = ship && ewayLeg(ship, bill.number);
+    if (leg && ewayOnRecord(leg, bill)) known++;
+    else doubts.push({ field: 'E-way bill', why: bill.doubt ?? 'its validity is in the message. A person records it on the shipment', ...(bill.validUntil != null ? { value: iso(bill.validUntil) } : {}), ...(typeof leg?.details.ewayExpiresAt === 'number' ? { record: iso(leg.details.ewayExpiresAt) } : {}), place: bill.evidence });
+  }
 
   // ---- the document's own fields
   if (reading) {
