@@ -12,12 +12,12 @@ Everything is an event, projected in `src/kernel/wms.ts` (rule 1).
 
 | Event | What it records | Who |
 |---|---|---|
-| `WMS_SITE_SET` | a site's locations as aisles × bays × levels (`A01-03-2`), one pallet each | contributor |
+| `WMS_SITE_SET` | a site's locations as aisles × bays × levels (`A01-03-2`), one pallet each; every site names its locations alike, so a pallet is always read with its site | contributor |
 | `WMS_CUSTOMER_SET` | a customer, its site, storage rate per pallet a day, handling rate per pallet received, per-item storage rates, minimum monthly charge, monthly cut-off day and GST state | admin (it is what the customer is charged) |
 | `WMS_ASN_SET` | an advance notice: items, pallets and units the customer says are coming | contributor (later: the customer, by link) |
 | `WMS_RECEIVED` | what was counted in at the dock against a notice | contributor |
 | `WMS_PUTAWAY` | one pallet from the dock to an empty location | contributor |
-| `WMS_PICK_LIST_SET` | a pick list from an order's lines, by item, in whole pallets and units | contributor |
+| `WMS_PICK_LIST_SET` | a pick list from an order's lines, by item, in whole pallets and units; written again, it corrects the list until dispatch | contributor |
 | `WMS_PICKED` | one pallet taken from its location for a pick list, oldest putaway first | contributor |
 | `WMS_DISPATCHED` | a fully picked list leaves against a shipment reference | contributor |
 | `WMS_DOCK_SETUP_SET` | a site's docks, slot length, receiving hours, free time and yard spots (the `docks.ts` setup) | contributor |
@@ -27,7 +27,9 @@ Everything is an event, projected in `src/kernel/wms.ts` (rule 1).
 | `WMS_TRUCK_GATE` | a booked truck arrived at the gate, went on a dock, or was released | contributor |
 | `WMS_BILL_APPROVED` | a person approved a customer’s monthly bill for a finished period, at its total | contributor (the client invoice it becomes still needs an admin to approve) |
 
-Rules kept in code, whoever writes the event: a notice cannot change once received; a receipt cannot be in the
+Rules kept in code, whoever writes the event: a new layout keeps every location that holds a pallet; a customer with
+pallets stays at its site; a notice cannot change once received; a pick list cannot change once dispatched, nor ask for
+less than is already picked; a receipt cannot be in the
 future; a location holds one pallet of one customer; no more pallets are put away than were received; a putaway
 comes after its receipt; a pick takes the oldest pallet of that item for that customer (first in, first out by
 putaway time), never another customer's, and no more than the pick list asks for; a dispatch needs every pallet
@@ -35,7 +37,8 @@ picked and the shipment it leaves against; a slot keeps the dock appointment rul
 one truck per dock per slot, one live slot per notice or pick list), a carrier-link booking must match its link
 and be before its expiry, a truck goes arrived, then on dock, then released, and a monthly bill is approved
 once per customer and period, under its deterministic id, for a period that has finished. Refused events are listed
-with the reason, never applied.
+with the reason, never applied. The screen asks the same rules before it writes (`wmsRefusal`), so a person is told why
+instead of an event being kept that changes nothing.
 
 ## Billing
 
@@ -75,8 +78,16 @@ another customer's, and never a cost (rule 11). The operator sees all customers.
 5. **Billing (sandbox):** an approved monthly storage and handling bill becomes a client invoice line (SAC 996729,
    storage and warehousing) in client billing with GST, as a draft a person approves and never sent; monthly
    cut-off day per customer, minimum monthly charges and per-item storage rates.
-6. **Live:** the same events in the live workspace, with locations from the site's own layout and receipts from a
-   handheld scanner page. `WMS_CUSTOMER_SET` moves into `ADMIN_ONLY` with its database rule.
+6. **Live (built):** the same events in the live workspace. The customers are the team's own clients, so the bill and
+   the client's tax details are the client's own; sites are the OS's own places, with aisles, bays and docks filled in
+   from the Warehouse twin's layout where the site has one. Notices, counts, pick lists (from an open order, or typed),
+   dispatches (against a shipment reference) and dock slots are entered by a person; nothing is made up. The handheld
+   scanner page (`ui/WarehouseScan.tsx`, meanings in `kernel/wmsscan.ts`) counts receipts in, puts pallets away and
+   confirms picks from printed location labels. `WMS_CUSTOMER_SET` is admin only, in the app and in the database.
+
+Known limits of the live warehouse: a receipt saved with a wrong count cannot be corrected (there is no stock
+adjustment yet), carriers cannot book their own slot by link (that needs the server route in slice 3), and item codes
+are scanned as the item's own code, not as a retail barcode.
 
 Not in scope: slotting optimisation, labour planning (the twin does that), lot and expiry tracking, and units below a
 pallet. Each can follow once the slices above are in use.

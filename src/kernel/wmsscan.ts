@@ -66,7 +66,8 @@ export function scanReceive(st: WmsState, site: string, job: ReceiveJob, text: s
     const hits = expectedAt(st, site).filter((a) => same(a.ref, s.code));
     if (hits.length === 1) return { state: { asnId: hits[0].asnId, counted: {} }, ok: true, say: `${hits[0].ref} for ${st.customers.get(hits[0].customerId)?.name}. Scan each pallet's item once.` };
     if (hits.length > 1) return keep(`${hits.length} customers have a notice ${s.code}. Choose one from the list.`);
-    const other = [...st.asns.values()].find((a) => same(a.ref, s.code));
+    const alike = [...st.asns.values()].filter((a) => same(a.ref, s.code));
+    const other = alike.find((a) => st.customers.get(a.customerId)?.site === site) ?? alike[0];
     return keep(other ? (other.received ? `${other.ref} was already received.` : `${other.ref} is expected at another site.`) : `No notice ${s.code} is expected here.`);
   }
   if (same(asn.ref, s.code)) return keep(`${asn.ref} is open. Scan the pallets' items.`);

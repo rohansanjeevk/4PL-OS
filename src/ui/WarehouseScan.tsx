@@ -25,15 +25,15 @@ export function WarehouseScan({ st, site, siteName, canWrite, write, onClose }: 
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   // a hand scanner is faster than a write: scans wait their turn, and the next is read against the warehouse the last one left
-  const now = useRef({ st, job, rec, put, pickId });
-  now.current = { st, job, rec, put, pickId };
+  const now = useRef({ st, job, rec, put, pickId, write });
+  now.current = { st, job, rec, put, pickId, write };
   const line = useRef<Promise<void>>(Promise.resolve());
 
   const save = async (event: WmsEvent, say: string) => {
     const before = now.current.st;
     setBusy(true);
     try {
-      await write(event);
+      await now.current.write(event);
       for (let i = 0; i < 40 && now.current.st === before; i++) await new Promise((r) => setTimeout(r, 50));
       setSaid({ ok: true, say });
       return true;

@@ -130,7 +130,7 @@ export function WarehouseCustomers() {
   return (
     <div className="scroll-y h-full text-body" aria-label="Warehouse for customers">
       <PageHead
-        title={customers.length ? `${customers.length} warehouse customers, ${st.pallets.size} pallets stored` : 'Warehouse for customers'}
+        title={customers.length ? `${customers.length} warehouse ${customers.length === 1 ? 'customer' : 'customers'}, ${st.pallets.size} ${st.pallets.size === 1 ? 'pallet' : 'pallets'} stored` : 'Warehouse for customers'}
         sub={
           <>
             <Intro more="A notice says what a customer is sending. What is counted in at the dock is recorded against it, with any shortage or extra shown, never fixed up. Each received pallet is put away to an empty location, next to that customer's own pallets where there is room; a location holds one pallet of one customer. An order becomes a pick list in whole pallets, picked oldest putaway first, and dispatched against a shipment; storage is charged per pallet for each day it is stored or picked and waiting, and stops on dispatch. Handling is charged per pallet received and per pallet dispatched, at each customer’s own rates. The monthly bill runs to each customer’s cut-off day, at per-item storage rates where set and topped up to a minimum monthly charge; a person approves it and it becomes a draft client invoice line, SAC 996729 with GST, never sent.">
