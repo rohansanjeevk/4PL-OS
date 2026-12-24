@@ -121,6 +121,18 @@ const tonnePack = guessProspect({ invoices: [weightHead,
 const tonneRep = auditProspect(tonnePack, now);
 ok('a base rate per tonne prices by weight, not per trip, and its fuel percentage follows', !tonnePack.errors.invoices.length && !tonnePack.errors.rates.length && tonneRep.findings.length === 1 && tonneRep.findings[0].expected === 20000 && tonneRep.findings[0].recoverable === 4000, JSON.stringify(tonneRep.findings));
 
+// ---- a weight in metric tonnes, in the heading or on the value (#1347, simulated) ----
+const mtPack = guessProspect({ invoices: [['Invoice No', 'Carrier', 'Invoice Date', 'Reference', 'Origin', 'Destination', 'Charge', 'Amount', 'Currency', 'Weight (MT)'],
+  ['M1', 'Road Co', '01-09-2026', 'LR-M1', 'Pune', 'Chakan', 'Freight', '24,000', 'INR', '10'],
+  ['M2', 'Road Co', '02-09-2026', 'LR-M2', 'Pune', 'Chakan', 'Freight', '20,000', 'INR', '10 MT'],
+], rates: [
+  ['Carrier', 'Origin', 'Destination', 'Mode', 'Charge', 'Per', 'Rate', 'Currency'],
+  ['Road Co', 'Pune', 'Chakan', 'road', '', 'MT', '2,000', 'INR'],
+], shipments: [['Reference', 'Carrier', 'Weight (MT)'], ['LR-M1', 'Road Co', '10']] }, true);
+const mtRep = auditProspect(mtPack, now);
+ok('a weight in metric tonnes reads as kg, from the heading or the value', !mtPack.errors.invoices.length && !mtPack.errors.shipments.length && mtPack.lines[0]?.weightKg === 10000 && mtPack.lines[1]?.weightKg === 10000 && mtPack.legs[0]?.weightKg === 10000, JSON.stringify(mtPack.errors));
+ok('a per-tonne rate checks against a weight given in MT', mtRep.findings.length === 1 && mtRep.findings[0].expected === 20000 && mtRep.findings[0].recoverable === 4000, JSON.stringify(mtRep.findings));
+
 // ---- each check on a small pack ----
 const D = 86_400_000;
 const t0 = Date.UTC(2026, 8, 1);
