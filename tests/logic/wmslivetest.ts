@@ -1,7 +1,7 @@
 // The live warehouse (#516, slice 6): several sites, corrections, a refusal told before anything is written, and what
 // each scan of the handheld scanner means.
 import { ok, done } from './_ok';
-import { atDock, bookWmsSlot, nextPick, palletAt, palletDaysBySku, pickListFromOrder, projectWms, sampleWms, skuRatesFrom, stockOf, suggestLocation, wmsKey, wmsRefusal, type WmsEvent, type WmsLine } from '../../src/kernel/wms';
+import { atDock, bookWmsSlot, nextPick, palletAt, palletDaysBySku, pickListFromOrder, projectWms, sampleWms, skuRatesFrom, stockOf, suggestLocation, wmsKey, wmsMonthlyBill, wmsRefusal, type WmsEvent, type WmsLine } from '../../src/kernel/wms';
 import { expectedAt, locationLabel, newReceive, noticeId, readScan, receiptLines, scanPick, scanPutaway, scanReceive, toPickAt, typedPickId, uncount } from '../../src/kernel/wmsscan';
 import type { KernelEvent } from '../../src/kernel/types';
 
@@ -120,6 +120,9 @@ for (const [name, evs, who, from, to] of [['practice', sample, 'wc-lumen', now -
   const fast = palletDaysBySku(evs, who, from, to);
   ok(`${name} pallet-days for ${who} agree with a reading at each day’s end`, slow.size > 0 && slow.size === fast.size && [...slow].every(([k, v]) => fast.get(k) === v), JSON.stringify([[...slow], [...fast]]));
 }
+const min: WmsEvent = { type: 'WMS_CUSTOMER_SET', customerId: 'NEW', name: 'New Ltd', site: 'S1', storagePalletDayInr: 20, inboundPalletInr: 100, monthlyMinimumInr: 5000 };
+const setUp = [{ ...log[0], id: 'x0' }, { ...min, id: 'x1', recordedAt: Date.UTC(2026, 11, 10), actor: 'u1' }, { ...min, id: 'x2', recordedAt: Date.UTC(2027, 0, 20), actor: 'u1' }] as unknown as KernelEvent[];
+ok('no minimum is charged for a month that ended before the customer was set up', wmsMonthlyBill(setUp, 'NEW', Date.UTC(2026, 11, 20)).totalInr === 0 && wmsMonthlyBill(setUp, 'NEW', Date.UTC(2027, 0, 25)).totalInr === 5000);
 ok('item rates are read one a line', JSON.stringify(skuRatesFrom('LAMP-200, 34\n\n RUG 140; 12.5 ')) === JSON.stringify([{ sku: 'LAMP-200', storagePalletDayInr: 34 }, { sku: 'RUG 140', storagePalletDayInr: 12.5 }]));
 let told = '';
 try { skuRatesFrom('LAMP-200 34 rupees'); } catch (e) { told = (e as Error).message; }
