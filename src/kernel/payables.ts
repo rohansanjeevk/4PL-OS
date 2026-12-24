@@ -24,7 +24,8 @@ import type { InvoiceState } from './audit';
 import { conv } from './audit';
 import type { ClientInvoiceState } from './billing';
 import { weekStart, WEEK } from './allocation';
-import { cleanTerms } from './clientcontract';
+import { cleanTerms, projectContracts } from './clientcontract';
+import { mergedIds } from './mergedids';
 import { projectTds, taxableInr, tdsAmount, withholdingRule, fyOf, fyQuarter, type TdsBasis, type TdsState } from './tds';
 import type { FamilyId } from './eventfamily';
 
@@ -121,6 +122,14 @@ export function projectPay(events: KernelEvent[], invoices: InvoiceState[], clie
       const d = e.terms ? cleanTerms(e.terms).paymentDays : undefined;
       if (d != null) terms.client[e.clientId] = d;
     }
+  }
+  // clients merged into one contract pay on its terms (#744), unless terms were set for them here later
+  const ids = mergedIds(events);
+  if (!ids.none) {
+    const setAt = new Map<string, number>();
+    for (const e of events) if (e.type === 'PAY_TERMS_SET' && e.scope === 'client') setAt.set(e.key, e.recordedAt);
+    for (const c of projectContracts(events).values())
+      if (c.covers && c.terms.paymentDays != null) for (const id of c.covers) if ((setAt.get(id) ?? -Infinity) <= c.at) terms.client[id] = c.terms.paymentDays;
   }
   for (const i of invoices) {
     if (i.status === 'Approved' || i.status === 'Exported') {

@@ -19,6 +19,7 @@ import { hash } from './ids';
 import type { RowError, SheetMapping } from './sheets';
 import { missingFields, normHeader, sheetNum, toRecords } from './sheets';
 import type { FamilyId } from './eventfamily';
+import { MergedMap, mergedIds } from './mergedids';
 
 export const PACK_KINDS: Pack['kind'][] = ['carton', 'pallet', 'drum pallet', 'rack', 'crate'];
 
@@ -70,6 +71,8 @@ export const STARTER_CATEGORIES: Category[] = [
 export interface ProductMaster {
   items: Map<string, Product>;
   categories: Map<string, Category>;
+  /** items merged as duplicates (#744): a merged SKU -> the SKU it now reads as. `items` answers to both */
+  merged?: ReadonlyMap<string, string>;
   /** the simulator's sample sizes count as items on file (the sandbox only) */
   samples: boolean;
 }
@@ -121,20 +124,29 @@ export function cleanProduct(p: Product): Product {
 const canon = (p: Product) => JSON.stringify(Object.entries(cleanProduct(p)).sort((x, y) => x[0].localeCompare(y[0])));
 export const sameProduct = (a: Product, b: Product) => canon(a) === canon(b);
 
+/** Why a merged SKU cannot be written: it reads as the item that stayed. */
+export const mergedSkuNote = (sku: string, kept: string) => `${sku} was merged into ${kept}: change ${kept} instead`;
+
 // ---------- projection ----------
 type Ev = { type: string; recordedAt?: number };
 /** The product master from the log, in recorded order: the latest write per SKU and per type of goods wins, each
  *  checked again (an item naming a type no longer on file keeps its size but loses the type). */
 export function projectProducts(events: Iterable<Ev>, samples = false): ProductMaster {
+  const all = [...events];
+  const ids = mergedIds(all);
+  const merged = new Map<string, string>();
   const categories = new Map(STARTER_CATEGORIES.map((c) => [c.id, c] as const));
   const items = new Map<string, Product>();
-  const list = [...events].filter((e) => e.type === 'PRODUCT_SET' || e.type === 'PRODUCTS_IMPORTED' || e.type === 'PRODUCT_CATEGORY_SET');
+  const list = all.filter((e) => e.type === 'PRODUCT_SET' || e.type === 'PRODUCTS_IMPORTED' || e.type === 'PRODUCT_CATEGORY_SET');
   list.sort((a, b) => (a.recordedAt ?? 0) - (b.recordedAt ?? 0));
   const put = (p: Product | undefined, removed?: boolean) => {
     if (!p || typeof p.sku !== 'string') return;
+    // a duplicate merged into another item is not an item of its own, whatever was written for it before or since
+    const kept = ids.item(p.sku);
+    if (kept !== p.sku) return void merged.set(p.sku, kept);
     if (removed) return void items.delete(p.sku);
     if (productErrors(p).length) return;
-    items.set(p.sku, cleanProduct(p));
+    items.set(p.sku, cleanProduct(p.clientId ? { ...p, clientId: ids.client(p.clientId) } : p));
   };
   for (const e of list) {
     const x = e as Ev & Partial<ProductEvent> & Record<string, unknown>;
@@ -152,7 +164,7 @@ export function projectProducts(events: Iterable<Ev>, samples = false): ProductM
       if (hasSize(rest)) items.set(sku, rest);
       else items.delete(sku);
     }
-  return { items, categories, samples };
+  return { items: ids.none ? items : new MergedMap(items, ids.item), categories, merged, samples };
 }
 
 let memo: { ev: unknown; samples: boolean; m: ProductMaster } | null = null;
@@ -227,7 +239,7 @@ export interface ProductRead {
 }
 /** Items from a sheet, one row per SKU, each checked. A row for an item already on file replaces it (fields the row
  *  leaves empty are kept); a row that says the same is left alone. */
-export function readProducts(rows: string[][], m: SheetMapping, master: Pick<ProductMaster, 'items' | 'categories'>): ProductRead {
+export function readProducts(rows: string[][], m: SheetMapping, master: Pick<ProductMaster, 'items' | 'categories' | 'merged'>): ProductRead {
   const { records } = toRecords(rows);
   const miss = missingFields(m, 'products');
   const counts = { added: 0, changed: 0, unchanged: 0 };
@@ -269,6 +281,8 @@ export function readProducts(rows: string[][], m: SheetMapping, master: Pick<Pro
       } else p[f] = v;
     }
     if (!err.length && out.has(sku)) err.push(`a second row for SKU ${sku}`);
+    const kept = master.merged?.get(sku);
+    if (kept) err.push(mergedSkuNote(sku, kept));
     const prev = master.items.get(sku);
     const merged = cleanProduct(prev ? { ...prev, ...p } : p);
     if (!err.length) err.push(...productErrors(merged, master.categories));

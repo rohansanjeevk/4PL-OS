@@ -24,7 +24,8 @@
 // The contract reader follows contract.ts: Claude or rules produce terms, each with its passage, every quoted
 // passage and number is checked against the document, and nothing is saved until a person approves it.
 import type { KernelEvent, Mode, ShipmentState } from './types';
-import { CLIENT } from './ref';
+import { CLIENT, canonicalRef } from './ref';
+import { MergedMap, contractsInForce, mergedIds } from './mergedids';
 import { cleanClocks, shipSla, type ClockTerms } from './sla';
 import { chargeFor, type LatenessSettings } from './lateness';
 import { locate, parseDate, passages, type Unclear } from './contract';
@@ -69,6 +70,8 @@ export interface ContractState {
   evidence: Record<string, string>;
   by: string;
   at: number;
+  /** every client it holds for, when a merge made that more than one (#744) */
+  covers?: string[];
 }
 export const CLOCK_KEYS = ['ackH.critical', 'ackH.high', 'ackH.medium', 'ackH.low', 'resolveH.critical', 'resolveH.high', 'resolveH.medium', 'resolveH.low'] as const;
 export function clockParts(key: string) {
@@ -100,31 +103,29 @@ export function cleanTerms(t: ClientTerms): ClientTerms {
   if (typeof t.sharedLoads === 'boolean') out.sharedLoads = t.sharedLoads;
   return out;
 }
+/** The contract in force per client. After a merge there is one, listed under the client that stayed, and a lookup by
+ *  the merged client's id answers with it (#744). */
 export function projectContracts(events: { type: string; recordedAt: number; actor: string }[]): Map<string, ContractState> {
-  const m = new Map<string, ContractState>();
-  for (const e0 of events) {
-    if (e0.type !== 'CLIENT_CONTRACT_SET') continue;
-    const e = e0 as typeof e0 & Partial<ClientContractEvent>;
-    if (!e.clientId) continue;
-    if (!e.terms) {
-      m.delete(e.clientId);
-      continue;
-    }
-    const terms = cleanTerms(e.terms);
+  const ids = mergedIds(events);
+  const m: [string, ContractState][] = contractsInForce<ClientTerms>(events, ids).map((c) => {
     const evidence: Record<string, string> = {};
-    for (const k of TERM_KEYS) if (typeof e.evidence?.[k] === 'string' && e.evidence[k].trim()) evidence[k] = e.evidence[k].trim().slice(0, 400);
-    m.set(e.clientId, { clientId: e.clientId, terms, evidence, by: e.actor, at: e.recordedAt });
-  }
-  return m;
+    for (const k of TERM_KEYS) if (typeof c.evidence?.[k] === 'string' && c.evidence[k].trim()) evidence[k] = c.evidence[k].trim().slice(0, 400);
+    return [c.clientId, { clientId: c.clientId, terms: cleanTerms(c.terms), evidence, by: c.by, at: c.at, ...(c.covers.length > 1 ? { covers: c.covers } : {}) }];
+  });
+  return new MergedMap(m, ids.contract);
 }
+/** Every client a contract holds for: its own, and those merged into it. */
+export const coveredBy = (c: Pick<ContractState, 'clientId' | 'covers'>) => c.covers ?? [c.clientId];
 
 // ---------- feeding the screens that already hold these figures ----------
 /** On-time targets with each contract's target, unless the target was changed on the SLA budget screen after the contract was saved. */
 export function withContractTargets(set: Map<string, { onTime: number; by: string; at: number }>, contracts: Map<string, ContractState>) {
   const out = new Map(set);
   for (const c of contracts.values()) {
-    const cur = out.get(c.clientId);
-    if (c.terms.onTimeTarget != null && (!cur || cur.at < c.at)) out.set(c.clientId, { onTime: c.terms.onTimeTarget, by: c.by, at: c.at });
+    for (const id of coveredBy(c)) {
+      const cur = out.get(id);
+      if (c.terms.onTimeTarget != null && (!cur || cur.at < c.at)) out.set(id, { onTime: c.terms.onTimeTarget, by: c.by, at: c.at });
+    }
   }
   return out;
 }
@@ -132,8 +133,10 @@ export function withContractTargets(set: Map<string, { onTime: number; by: strin
 export function withContractPenalties(st: LatenessSettings, contracts: Map<string, ContractState>): LatenessSettings {
   const clients = new Map(st.clients);
   for (const c of contracts.values()) {
-    const cur = clients.get(c.clientId);
-    if (c.terms.penalty && (!cur || cur.at < c.at)) clients.set(c.clientId, { ...c.terms.penalty, note: `client contract${c.terms.ref ? ` ${c.terms.ref}` : ''}`, by: c.by, at: c.at });
+    for (const id of coveredBy(c)) {
+      const cur = clients.get(id);
+      if (c.terms.penalty && (!cur || cur.at < c.at)) clients.set(id, { ...c.terms.penalty, note: `client contract${c.terms.ref ? ` ${c.terms.ref}` : ''}`, by: c.by, at: c.at });
+    }
   }
   return { clients, sites: st.sites };
 }
@@ -175,7 +178,7 @@ export function penaltyOf(s: ShipmentState, terms: ClientTerms): PenaltyRow | nu
 export function penalties(ships: Iterable<ShipmentState>, c: ContractState, from: number, to: number): PenaltyRow[] {
   const out: PenaltyRow[] = [];
   for (const s of ships) {
-    if (s.plan.clientId !== c.clientId || !s.actualDelivery || s.actualDelivery < from || s.actualDelivery >= to) continue;
+    if (canonicalRef('client', s.plan.clientId) !== c.clientId || !s.actualDelivery || s.actualDelivery < from || s.actualDelivery >= to) continue;
     const r = penaltyOf(s, c.terms);
     if (r) out.push(r);
   }

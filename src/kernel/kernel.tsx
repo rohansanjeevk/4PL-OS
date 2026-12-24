@@ -77,6 +77,7 @@ import { cleanGstSettings, collected, creditSplit, projectGst, type GstSettings 
 import { collectedTax, creditTax, entityForClient, projectTaxMarkets, type MarketContext } from './taxmarkets';
 import { invoiceLines as returnInvoiceLines, projectGoodsReturns } from './returns';
 import { conv } from './audit';
+import { MERGE_EVENT_TYPES, MergedMap, cardKey, mergedIds } from './mergedids';
 import { inWorkspace, manualLegs, projectReference, projectWork, stampWorkspace, workspacePath, type Handover, type NewShipment, type Workspace } from './work';
 import { aloneNow, bookOf, claudeLook, decideEvents, doneEvents, dutiesIn, guardAgents, guardStopped, isAgentDoc, limitsEvent, loadDuties, modeEvent, personsEvents, recordRun, resumeEvent, stopEvent, trialsNow, type GateCtx } from './agents/gate';
 import { settledStaging } from './agents/intakesettled';
@@ -989,7 +990,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   // dock gate times prove road detention (#387)
   const dockGates = useProjection(vk(['DOCK_BOOKED','DOCK_CANCELLED','DOCK_GATE','DOCK_MOVED','DOCK_SETUP_SET'], shipments, archived), () => gatesFrom(projectDocks(events, shipments, 0, archived)));
-  const AUDIT_TYPES = ['AUDIT_TOLERANCE_SET','CONTAINER_EMPTY_RELEASED','CONTAINER_RETURNED','DISPUTE_SETTLED','DIESEL_PRICE_SET','FX_RATE_SET','INVOICE_APPROVED','INVOICE_DISPUTED','INVOICE_EXPORTED','INVOICE_LINE_OVERRIDE','INVOICE_RECEIVED','RATECARD_PUBLISHED'] as const;
+  const AUDIT_TYPES = ['AUDIT_TOLERANCE_SET','CONTAINER_EMPTY_RELEASED','CONTAINER_RETURNED','DISPUTE_SETTLED','DIESEL_PRICE_SET','FX_RATE_SET','INVOICE_APPROVED','INVOICE_DISPUTED','INVOICE_EXPORTED','INVOICE_LINE_OVERRIDE','INVOICE_RECEIVED','RATECARD_PUBLISHED', ...MERGE_EVENT_TYPES] as const; // a merged duplicate's card and invoices read under the record that stayed (#744)
   const offload = shipments.size >= WORKER_MIN_SHIPMENTS && projectionWorkersAvailable();
   const { auditP, audit, accrualRows } = useWorkerProjection(
     vk(AUDIT_TYPES, shipments, archived, ord.loads, dockGates, workspace),
@@ -1001,8 +1002,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     offload
       ? () =>
           runProjectionTask('audit', events.filter((e) => (AUDIT_TYPES as readonly string[]).includes(e.type)), shipments, ord.loads, dockGates, workspace === 'sandbox', archivedBilled(events, shipments, archived)).then((r) => {
-            const auditP = { cards: r.cards, fx: r.fx, invoices: r.invoices, flow: r.flow, shipments, archived: archivedBilled(events, shipments, archived), loads: ord.loads, evidence: r.evidence };
-            const audit = { ...r.matched, contractFor: makeContractFor(shipments, r.cards, r.matched.loadByShipment, r.evidence, r.matched.contracts) };
+            const ids = mergedIds(events);
+            const cards = ids.none ? r.cards : new MergedMap(r.cards, cardKey(ids)); // the copy a worker sends back answers to canonical ids only
+            const auditP = { cards, fx: r.fx, invoices: r.invoices, flow: r.flow, shipments, archived: archivedBilled(events, shipments, archived), loads: ord.loads, ids, evidence: r.evidence };
+            const audit = { ...r.matched, contractFor: makeContractFor(shipments, cards, r.matched.loadByShipment, r.evidence, r.matched.contracts) };
             return { auditP, audit, accrualRows: r.accrualRows };
           })
       : null,
@@ -1039,7 +1042,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const blockedRef = useRef(blocked);
   blockedRef.current = blocked;
   // what each client's contract says (#126); its target and penalty clause feed the figures below
-  const clientContracts = useProjection(vk(['CLIENT_CONTRACT_SET']), () => projectContracts(events));
+  const clientContracts = useProjection(vk(['CLIENT_CONTRACT_SET', ...MERGE_EVENT_TYPES]), () => projectContracts(events));
   const targets = useProjection(vk(['CLIENT_TARGET_SET'], clientContracts), () => withContractTargets(projectTargets(events), clientContracts));
   const boards = useProjection(vk(['BOARD_*']), () => projectBoards(events));
   const lateness = useProjection(vk(['LATENESS_SET'], clientContracts), () => withContractPenalties(projectLateness(events), clientContracts));
@@ -1053,7 +1056,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       ? () => runProjectionTask('exceptions', shipments, events.filter((e) => e.type === 'EXC_ACK' || e.type === 'EXC_ASSIGN' || e.type === 'EXC_COMMENT' || e.type === 'EXC_RESOLVE' || e.type === 'AI_DRAFT'), now, excExtra())
       : null,
   );
-  const billing = useProjection(vk(['CLIENT_CREDIT_DECIDED','CLIENT_CREDIT_DRAFTED','CLIENT_INVOICE_DECIDED','CLIENT_INVOICE_DRAFTED','CLIENT_RATE_SET']), () => projectBilling(events));
+  const billing = useProjection(vk(['CLIENT_CREDIT_DECIDED','CLIENT_CREDIT_DRAFTED','CLIENT_INVOICE_DECIDED','CLIENT_INVOICE_DRAFTED','CLIENT_RATE_SET', ...MERGE_EVENT_TYPES]), () => projectBilling(events));
   const gstSettings = useProjection(vk(['GST_SETTINGS_SET']), () => projectGst(events));
   const taxMarkets = useProjection(vk(['TAX_MARKETS_SET']), () => projectTaxMarkets(events));
   const claimsP = useProjection(vk(['CLAIM_CLOSED','CLAIM_FILED','CLAIM_NOTICE_SENT','CLAIM_OPENED','CLAIM_SETTLED'], shipments, archived), () => projectClaims(events, archived.size ? new Map([...archived, ...shipments]) : shipments));

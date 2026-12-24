@@ -6,7 +6,8 @@
 // records `fromId -> toId` for a domain; the historical events that named the duplicate are never
 // rewritten (they are evidence), the duplicate leaves the offered lists, its id still resolves to the
 // canonical record (`applyReference` in ref.ts), and grouping readers (data quality, metrics,
-// analytics, carrier scorecards) count it under the canonical id (`canonicalRef` in ref.ts).
+// analytics, carrier scorecards) count it under the canonical id (`canonicalRef` in ref.ts). Items, rate cards,
+// client rates and client contracts are folded under it in their own projections (mergedids.ts, #744).
 //
 // Direct writes are not silently allowed to bypass this: the existing master-data writes stay
 // admin-only, and `projectMasterGovernance` lists recent direct writes that no approved proposal
@@ -262,6 +263,8 @@ export function findDuplicates(records: MasterRecord[]): DuplicatePair[] {
     for (let j = i + 1; j < records.length; j++) {
       const a = records[i], b = records[j];
       if (a.domain !== b.domain || group(a) !== group(b) || a.id === b.id) continue;
+      // a rate prices one carrier or client on one lane: another lane, another party or a later start is another rate
+      if (a.domain === 'rates' && (a.kind !== b.kind || a.lane !== b.lane || a.validFrom !== b.validFrom)) continue;
       const reasons: string[] = [];
       let confidence = 0;
       if (a.code && b.code && a.code.trim().toUpperCase() === b.code.trim().toUpperCase()) { reasons.push(`same code ${a.code}`); confidence = Math.max(confidence, 1); }
@@ -358,17 +361,19 @@ export function masterRecords(input: {
       domain: 'items', id: p.sku, name: p.description || p.sku, code: p.sku, description: p.description, clientId: p.clientId,
       hasSize: p.l != null && p.w != null && p.h != null, category: p.category, grossKg: p.grossKg,
     });
-  for (const c of input.rateCards) if (!gone('rates', c.id))
+  // rate cards, client rates and contracts arrive with merges already followed (mergedids.ts): one still listed is on
+  // offer, under the id that stayed, so only a retirement takes it off here (#744)
+  for (const c of input.rateCards) if (!input.retired.has(retireKey('rates', c.id)))
     out.push({
       domain: 'rates', id: c.id, name: `${c.partyId} ${c.from} to ${c.to}`, kind: c.partyId, lane: `${c.from}→${c.to} ${c.mode}`,
       currency: c.ccy, amount: Math.max(0, ...Object.values(c.base ?? {})), validFrom: c.validFrom, validTo: c.validTo,
     });
-  for (const r of input.clientRates) if (!gone('rates', r.id))
+  for (const r of input.clientRates) if (!input.retired.has(retireKey('rates', r.id)))
     out.push({
       domain: 'rates', id: r.id, name: `${r.clientId} ${r.mode} rate`, kind: r.clientId, clientId: r.clientId,
       lane: r.from && r.to ? `${r.from}→${r.to}` : r.mode, currency: r.ccy, amount: r.value, validFrom: r.validFrom,
     });
-  for (const c of input.contracts) if (!gone('contracts', c.clientId))
+  for (const c of input.contracts) if (!input.retired.has(retireKey('contracts', c.clientId)))
     out.push({
       domain: 'contracts', id: c.clientId, name: c.terms.ref ? `Contract ${c.terms.ref}` : `Contract for ${c.clientId}`,
       clientId: c.clientId, renewalAt: c.terms.renewalAt, noticeDays: c.terms.noticeDays,

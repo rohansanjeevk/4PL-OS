@@ -80,6 +80,7 @@ export interface PackFound {
  *  the guess for the item's type of goods; then the standard pallet. Pure: the master is passed in. */
 export function packOf(sku: string, master?: ProductMaster): PackFound {
   if (!master) return PACKAGING[sku] ? { pack: PACKAGING[sku], assumed: false, basis: 'sample' } : { pack: DEFAULT_PACK, assumed: true, basis: 'default' };
+  sku = master.merged?.get(sku) ?? sku; // a merged duplicate is packed as the item it was merged into (#744)
   const p = master.items.get(sku);
   if (p && p.l != null && p.w != null && p.h != null) {
     const handling = { ...(p.thisSideUp != null ? { thisSideUp: p.thisSideUp } : {}), ...(p.fragile != null ? { fragile: p.fragile } : {}), ...(p.maxStack === 1 ? { noStack: true } : {}) };

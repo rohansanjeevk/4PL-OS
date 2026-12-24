@@ -136,7 +136,7 @@ export function suggestSplits(inp: { ships: ShipmentState[]; scores: CarrierScor
     if (scored.length < 2 || legs.length < 4) continue;
     const nowCount = new Map<string, number>();
     for (const x of legs) {
-      const p = x.s.legs.find((l) => l.seq === x.seq)!.partyId;
+      const p = canonicalRef('party', x.s.legs.find((l) => l.seq === x.seq)!.partyId);
       nowCount.set(p, (nowCount.get(p) ?? 0) + 1);
     }
     const w = scored.map((id) => score.get(id)!.score! ** 2);

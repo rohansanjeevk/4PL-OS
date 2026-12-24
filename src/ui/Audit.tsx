@@ -1039,6 +1039,7 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
           v{c.version}
           <div className="text-[11px] text-faint">
             {k.nameOf(c.publishedBy)} · {rel(c.publishedAt, k.now)}
+            {c.mergedFrom && <div title="Its carrier or place was a merged duplicate. This card prices the lane; the duplicate’s terms count only for dates this card does not cover.">holds a merged duplicate’s card</div>}
             {c.source && <div title="Read from this document and approved before publishing">from {c.source}</div>}
           </div>
         </td>
@@ -1111,7 +1112,7 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
                     try {
                       // a passage whose term was edited no longer says what the card says (#415)
                       if (schedules.includes(undefined)) throw new Error('Check the free time terms.');
-                      const { history, versions, publishedBy, publishedAt, ...base } = draft as CardState;
+                      const { history, versions, earlier, mergedFrom, publishedBy, publishedAt, ...base } = draft as CardState;
                       const changed = freeText !== (c.containerTerms ?? []).map(describe).join('\n');
                       const passages = keptPassages(c, draft)?.filter(p => !changed || (p.code !== 'DEMURRAGE' && p.code !== 'DETENTION'));
                       await k.publishCards([{ ...base, containerTerms: schedules as Schedule[], version: c.version + 1, passages }]);
