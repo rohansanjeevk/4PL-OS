@@ -9,6 +9,8 @@ import { PROFILES, distanceKm, eligibleParties } from './sim';
 import { buildIndex } from './intake';
 import { allowedText, extrasFor, fuelLine, projectDiesel, type DieselPrice, type ExtraCharge, type FuelClause, type Gate } from './surcharges';
 import type { FamilyId } from './eventfamily';
+import { NO_MERGES, mergedIds, type MergedIds } from './mergedids';
+import { foldCards } from './mergedcards';
 
 // ---------- types ----------
 export type ChargeCode = 'BASE' | 'FUEL' | 'THC' | 'DO' | 'DOC' | 'DEMURRAGE' | 'STORAGE' | 'DETENTION' | 'TAX' | 'OTHER' | 'LOADING' | 'UNLOADING' | 'STOP' | 'TOLL' | 'ETS' | 'FUELEU';
@@ -263,6 +265,10 @@ export interface CardState extends RateCard {
   history: { version: number; publishedBy: string; publishedAt: number }[];
   /** every version published, oldest first, so a leg is priced on the terms in force when it moved (#477) */
   versions?: (RateCard & { publishedBy: string; publishedAt: number })[];
+  /** after a merge (#744): what the duplicates' cards agreed, used only for dates this card does not cover */
+  earlier?: (RateCard & { publishedBy: string; publishedAt: number })[];
+  /** the ids of the cards merged into this one */
+  mergedFrom?: string[];
 }
 /**
  * The version of a card in force at a moment: the newest version whose validity covers it, or the newest version
@@ -272,8 +278,12 @@ export function cardAt(card: CardState, t: number): CardState {
   const vs = card.versions;
   if (!vs?.length || !Number.isFinite(t)) return card;
   const fit = vs.filter((v) => (v.validFrom ?? -Infinity) <= t && t <= (v.validTo ?? Infinity)).sort((a, b) => b.version - a.version)[0];
+  if (!fit) {
+    const old = card.earlier?.filter((v) => (v.validFrom ?? -Infinity) <= t && t <= (v.validTo ?? Infinity)).sort((a, b) => b.publishedAt - a.publishedAt)[0];
+    if (old) return { ...old, history: card.history, versions: vs, earlier: card.earlier };
+  }
   if (!fit || fit.version === card.version) return card;
-  return { ...fit, history: card.history, versions: vs };
+  return { ...fit, history: card.history, versions: vs, ...(card.earlier ? { earlier: card.earlier } : {}) };
 }
 
 /** Terms used when a leg has no rate card of its own. */
@@ -298,6 +308,8 @@ export interface ChargeEvidence {
   gateOuts?: Map<string, number>; // explicitly supplied actual gate-out evidence
   returns?: Map<string, number>;
   releases?: Map<string, number>;
+  /** merged place id -> the place it now reads as (#744) */
+  places?: Record<string, string>;
   diesel: Map<number, DieselPrice>;
   gates?: Map<string, Gate>;
 }
@@ -354,11 +366,12 @@ export function legContract(s: ShipmentState, legSeq: number, cards: Map<string,
     const usable = card && (ev?.sandbox || (card.publishedBy !== 'system' && card.source !== SAMPLE_CARD_SOURCE)) && anchor >= card.validFrom && anchor <= card.validTo ? card : undefined;
     const rates = usable?.containerTerms?.filter(t => t.equipment === equipment) ?? [];
     const key = s.id + ':' + legSeq;
+    const port = (id: string) => ev?.places?.[id] ?? id;
     const origin: NonNullable<Terms['origin']> = { release: ev?.releases?.get(key) };
     const selected: Terms = { source: 'missing', demurrage: usable?.demurrage, detention: usable?.detention };
     for (const t of rates) {
-      if (t.direction === 'import' && t.port === leg.to) selected[t.kind] = t;
-      if (t.direction === 'export' && t.port === leg.from) origin[t.kind] = t;
+      if (t.direction === 'import' && port(t.port) === port(leg.to)) selected[t.kind] = t;
+      if (t.direction === 'export' && port(t.port) === port(leg.from)) origin[t.kind] = t;
     }
     if (origin.demurrage || origin.detention) selected.origin = origin;
     if (selected.demurrage || selected.detention || selected.origin) {
@@ -525,10 +538,10 @@ const refFinder = (ships: Iterable<ShipmentState>) => {
  * The shipment a billed reference is for: the live one, unless this carrier has no leg on it and an archived one with
  * the same reference (a container used again) was carried by them.
  */
-function billedFinder(shipments: Map<string, ShipmentState>, archived: Map<string, ShipmentState>) {
+function billedFinder(shipments: Map<string, ShipmentState>, archived: Map<string, ShipmentState>, ids: MergedIds) {
   const live = refFinder(shipments.values());
   const old = refFinder([...archived.values()].filter((s) => !shipments.has(s.id)));
-  const carried = (s: ShipmentState | undefined, partyId: string) => !!s?.legs.some((l) => l.partyId === partyId);
+  const carried = (s: ShipmentState | undefined, partyId: string) => !!s?.legs.some((l) => ids.carrier(l.partyId) === ids.carrier(partyId));
   return (ref: string, partyId: string) => {
     const a = live(ref);
     if (a && carried(shipments.get(a), partyId)) return a;
@@ -544,7 +557,7 @@ function billedFinder(shipments: Map<string, ShipmentState>, archived: Map<strin
 export function archivedBilled(events: Iterable<KernelEvent>, shipments: Map<string, ShipmentState>, archived: Map<string, ShipmentState> | undefined): Map<string, ShipmentState> {
   const out = new Map<string, ShipmentState>();
   if (!archived?.size) return out;
-  const find = billedFinder(shipments, archived);
+  const find = billedFinder(shipments, archived, mergedIds(events));
   for (const e of events)
     if (e.type === 'INVOICE_RECEIVED') {
       const { lines, partyId } = (e as Ev<'INVOICE_RECEIVED'>).invoice;
@@ -559,6 +572,7 @@ export function archivedBilled(events: Iterable<KernelEvent>, shipments: Map<str
 export const withArchived = (shipments: Map<string, ShipmentState>, archived: Map<string, ShipmentState> | undefined) => (archived?.size ? new Map([...archived, ...shipments]) : shipments);
 
 export function projectAudit(events: KernelEvent[], shipments: Map<string, ShipmentState>, loads: Map<string, LoadState>, gates?: Map<string, Gate>, sandbox = false, gateOuts?: Map<string, number>, archive?: Map<string, ShipmentState>) {
+  const ids = mergedIds(events);
   const archived = archivedBilled(events, shipments, archive);
   const cards = new Map<string, CardState>();
   const fx: { ccy: Ccy; rate: number; date: number; by: string; at: number }[] = [];
@@ -603,7 +617,7 @@ export function projectAudit(events: KernelEvent[], shipments: Map<string, Shipm
         break;
     }
   }
-  return { cards, fx, invoices, flow, shipments, archived, loads, evidence: { diesel: projectDiesel(events), gates, sandbox, returns, releases, gateOuts } as ChargeEvidence };
+  return { cards: foldCards(cards, ids), fx, invoices, flow, shipments, archived, loads, ids, evidence: { diesel: projectDiesel(events), gates, sandbox, returns, releases, gateOuts, ...(ids.none ? {} : { places: ids.places }) } as ChargeEvidence };
 }
 
 /** The GST rates a carrier's freight invoice can carry, percent: goods transport and other logistics services. */
@@ -662,13 +676,13 @@ export function makeContractFor(
 }
 
 export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?: PartyLookup } = {}) {
-  const { cards, invoices, flow, loads, evidence, archived } = p;
+  const { cards, invoices, flow, loads, evidence, archived, ids = NO_MERGES } = p;
   const shipments = withArchived(p.shipments, archived);
   const partyOf: PartyLookup = opts.party ?? ((id) => PARTY[id]);
   const loadByShipment = new Map<string, LoadState>();
   for (const l of loads.values()) if (l.shipmentId) loadByShipment.set(l.shipmentId, l);
   const norm = normRef;
-  const findShipment = billedFinder(p.shipments, archived);
+  const findShipment = billedFinder(p.shipments, archived, ids);
   const overrides = new Map<string, Map<number, string>>();
   for (const e of flow)
     if (e.type === 'INVOICE_LINE_OVERRIDE') {
@@ -692,7 +706,8 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
 
   for (const inv of list) {
     const ov = overrides.get(inv.id);
-    const numKey = `${inv.partyId}|${norm(inv.number)}`;
+    const carrier = ids.carrier(inv.partyId); // a merged duplicate bills as the carrier that stayed (#744)
+    const numKey = `${carrier}|${norm(inv.number)}`;
     // a credit note (negative total) is not a second receipt of the invoice it credits, and it does not
     // claim the number against a later invoice either
     if (inv.total < 0) { /* credit note: no duplicate marking */ }
@@ -712,7 +727,7 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
       const sid = findShipment(ln.ref, inv.partyId);
       if (!sid) return { ...base, why: `No shipment matches “${ln.ref}”` };
       const s = shipments.get(sid)!;
-      const leg = s.legs.find((l) => l.partyId === inv.partyId);
+      const leg = s.legs.find((l) => ids.carrier(l.partyId) === carrier);
       if (!leg) return { ...base, shipmentId: sid, status: 'unexpected', variance: ln.amount, why: `${partyOf(inv.partyId)?.name ?? inv.partyId} didn’t carry any leg of ${s.plan.ref}` };
       const c = contractFor(sid, leg.seq);
       if (c.card && c.source === 'ratecard') used.add(`${c.card.publishedBy}|${c.card.publishedAt}`);
@@ -750,7 +765,7 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
     // POD hold
     for (const sid of new Set(inv.matches.map((m) => m.shipmentId).filter(Boolean) as string[])) {
       const s = shipments.get(sid)!;
-      if (s.actualDelivery && !s.podUploaded && s.legs[s.legs.length - 1].partyId === inv.partyId) inv.holds.push(`${s.plan.ref}: proof of delivery not received`);
+      if (s.actualDelivery && !s.podUploaded && ids.carrier(s.legs[s.legs.length - 1].partyId) === carrier) inv.holds.push(`${s.plan.ref}: proof of delivery not received`);
     }
     inv.holds = [...new Set(inv.holds)];
     inv.usesCardsBy = [...used].map((u) => ({ by: u.split('|')[0], at: Number(u.split('|')[1]) }));

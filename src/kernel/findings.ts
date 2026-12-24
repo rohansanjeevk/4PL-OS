@@ -35,7 +35,7 @@ import { hasSize } from './product';
 import type { ContractState } from './clientcontract';
 import { penaltyOf } from './clientcontract';
 import { shipSla } from './sla';
-import { CLIENT, LOC, PARTY } from './ref';
+import { CLIENT, LOC, PARTY, canonicalRef } from './ref';
 import { evtId, hash } from './ids';
 import type { RecoveryCase, RecoveryLedger } from './recovery';
 import { auditProspect, type ProspectLeg, type ProspectLine, type ProspectRate } from './prospect';
@@ -453,7 +453,7 @@ export function laneVolumes(ships: Iterable<ShipmentState>): Map<string, number>
     for (const l of s.legs) {
       const t = legStart(l)?.act;
       if (t == null) continue;
-      const k = `rc:${l.partyId}:${l.from}:${l.to}|${monthOf(t)}`;
+      const k = `rc:${canonicalRef('party', l.partyId)}:${canonicalRef('location', l.from)}:${canonicalRef('location', l.to)}|${monthOf(t)}`;
       m.set(k, (m.get(k) ?? 0) + 1);
     }
   return m;

@@ -10,7 +10,8 @@ import type { KernelEvent, Mode, ShipmentState } from './types';
 import type { Ccy } from './orders';
 import { conv } from './audit';
 import { distanceKm } from './sim';
-import { CLIENT, LOC, MODE_LABEL } from './ref';
+import { CLIENT, LOC, MODE_LABEL, canonicalRef } from './ref';
+import { mergedIds, type MergedIds } from './mergedids';
 import { collectedTax, effectiveTaxPct, marketTax, type InvoiceTax, type MarketContext } from './taxmarkets';
 import { canSplit, collected, effectivePct, splitLines, type GstContext, type InvoiceGst } from './gst';
 import type { FamilyId } from './eventfamily';
@@ -125,6 +126,21 @@ export function creditErrors(inv: Pick<ClientInvoiceState, 'status' | 'subtotalI
   if (amountInr > inv.subtotalInr - used + 0.005) err.push(`At most ₹${Math.max(0, inv.subtotalInr - used).toLocaleString('en-IN', { maximumFractionDigits: 2 })} can still be credited on this invoice.`);
   return err;
 }
+/**
+ * Client rates with merged duplicates read under the record that stayed (#744): a rate names the client and places
+ * that stayed, and a rate merged into another is left out. A merge into a rate for another client, mode, lane or kind
+ * of charge is not followed, because it would leave shipments without a price or on someone else's.
+ */
+export function mergedRates(rates: ClientRate[], ids: MergedIds): ClientRate[] {
+  if (ids.none) return rates;
+  const read = rates.map((r) => ({ ...r, clientId: ids.client(r.clientId), ...(r.from ? { from: ids.place(r.from) } : {}), ...(r.to ? { to: ids.place(r.to) } : {}) }));
+  const byId = new Map(read.map((r) => [r.id, r]));
+  const prices = (r: ClientRate) => [r.clientId, r.mode, r.from ?? '', r.to ?? '', r.basis === 'perShipment'].join('|');
+  return read.filter((r) => {
+    const kept = byId.get(ids.rate(r.id));
+    return !kept || kept === r || prices(kept) !== prices(r);
+  });
+}
 export function projectBilling(events: KernelEvent[]) {
   const rates = new Map<string, ClientRate>();
   const inv = new Map<string, ClientInvoiceState>();
@@ -155,7 +171,7 @@ export function projectBilling(events: KernelEvent[]) {
   // a shipment sits on at most one invoice that has not been voided
   const billed = new Map<string, string>();
   for (const i of invoices) if (i.status !== 'void') for (const l of i.lines) billed.set(l.shipmentId, i.id);
-  return { rates: [...rates.values()].sort((a, b) => a.clientId.localeCompare(b.clientId) || a.mode.localeCompare(b.mode) || a.validFrom - b.validFrom), invoices, billed };
+  return { rates: mergedRates([...rates.values()], mergedIds(events)).sort((a, b) => a.clientId.localeCompare(b.clientId) || a.mode.localeCompare(b.mode) || a.validFrom - b.validFrom), invoices, billed };
 }
 
 const TEU: Record<string, number> = { '20GP': 1, '40GP': 2, '40HC': 2 };
@@ -184,18 +200,21 @@ export function pick(rates: ClientRate[], clientId: string, mode: Mode, at: numb
  */
 export function revenueFor(s: ShipmentState, rates: ClientRate[], legCostInr: (legSeq: number) => number | null): Revenue | null {
   const at = s.actualDelivery ?? s.plannedEta;
-  const mine = rates.filter((r) => r.clientId === s.plan.clientId);
+  // rates name canonical clients and places (mergedRates); a shipment keeps the ids it was written with
+  const client = canonicalRef('client', s.plan.clientId);
+  const place = (id: string) => canonicalRef('location', id);
+  const mine = rates.filter((r) => r.clientId === client);
   if (!mine.length) return null;
   const out: Revenue = { inr: 0, lines: [], complete: true, missing: [] };
   const mainMode: Mode = s.legs.some((l) => l.mode === 'ocean') ? 'ocean' : s.legs.some((l) => l.mode === 'air') ? 'air' : (s.legs[0]?.mode ?? 'road');
-  const fee = pick(mine, s.plan.clientId, mainMode, at, true, { from: s.plan.origin, to: s.plan.destination });
+  const fee = pick(mine, client, mainMode, at, true, { from: place(s.plan.origin), to: place(s.plan.destination) });
   if (fee) {
     const v = conv(fee.value, fee.ccy, 'INR');
     out.inr += v;
     out.lines.push({ legSeq: null, inr: v, how: `Fee per shipment, ${money(v)}` });
   }
   for (const l of s.legs) {
-    const r = pick(mine, s.plan.clientId, l.mode, at, false, l);
+    const r = pick(mine, client, l.mode, at, false, { from: place(l.from), to: place(l.to) });
     const name = `Leg ${l.seq} (${MODE_LABEL[l.mode].toLowerCase()})`;
     if (!r) {
       // a flat fee per shipment can be the whole arrangement; without one, the leg is simply not covered
@@ -259,7 +278,7 @@ export function sacFor(s: Pick<ShipmentState, 'legs'>): { sac: string; road: boo
  */
 export function draftInvoice(rows: BillRow[], clientId: string, from: number, to: number, gstPct: number, seq: number, id: string, extra: InvoiceLineOut[] = [], gst?: GstContext, market?: MarketContext): ClientInvoice | null {
   let lines: InvoiceLineOut[] = rows
-    .filter((r) => r.s.plan.clientId === clientId && r.s.actualDelivery != null && r.s.actualDelivery >= from && r.s.actualDelivery < to && r.revenueInr != null && !r.invoiceId)
+    .filter((r) => canonicalRef('client', r.s.plan.clientId) === clientId && r.s.actualDelivery != null && r.s.actualDelivery >= from && r.s.actualDelivery < to && r.revenueInr != null && !r.invoiceId)
     .map((r): InvoiceLineOut => ({ shipmentId: r.s.id, ref: r.s.plan.ref, deliveredAt: r.s.actualDelivery!, amountInr: Math.round(r.revenueInr! * 100) / 100, how: r.revenue!.lines.map((l) => l.how).join('; '), ...sacFor(r.s) }))
     .concat(extra.map((l) => ({ sac: '9967', ...l })))
     .sort((a, b) => a.deliveredAt - b.deliveredAt);

@@ -1,0 +1,5 @@
+## Prospect audit: carrier invoices from PDF (#1349)
+
+The free invoice audit now takes carrier invoices as PDFs, as many at once as the prospect has, beside Excel and CSV. The page reads each PDF's own text with its place on the page, and a scan by OCR, and turns the charges into rows: one lane with a list of charges, a lane on every line, a column per charge, tax columns, several invoices in one file, and credit notes. Each row is shown with the words it came from. A person corrects, unticks or adds rows and confirms them; until then nothing from a PDF is part of the audit.
+
+What a PDF does not say is asked for, not filled in. Rows that do not add up to the invoice total are pointed out, and the total is audited only when the person says the invoice really reads that way, so a misread charge does not become a finding. A locked, damaged or poor file, or one that is not an invoice, is refused with the reason. A second copy of the same document counts once. The report and its Excel file name the PDF and page behind each finding. Rules do the reading: no AI is used and nothing leaves the browser. The sandbox has sample PDFs.

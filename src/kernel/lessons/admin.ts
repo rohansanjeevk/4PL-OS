@@ -243,7 +243,7 @@ export const ADMIN: Track = {
           ['They are rewritten to the new id', 'They are deleted', 'They stop counting anywhere'],
         ),
       ],
-      wrap: 'The duplicate leaves every list, its old id still resolves to the survivor, and data quality, analytics and carrier scorecards group it under the canonical carrier.',
+      wrap: 'The duplicate leaves every list, its old id still resolves to the survivor, and data quality, analytics and carrier scorecards group it under the canonical carrier. Its rate cards and invoices follow: the freight audit prices a leg or invoice that names the duplicate on the surviving carrier’s card.',
     },
     {
       id: 'ad-governance-quality',

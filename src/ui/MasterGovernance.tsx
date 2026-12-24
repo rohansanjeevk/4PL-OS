@@ -206,7 +206,8 @@ export function MasterGovernance() {
       {gov.merges.length > 0 && (
         <p className="mt-2 text-muted">
           Merged under a canonical id: {gov.merges.map((m) => `${m.fromId} → ${m.toId}`).join(', ')}. Historical shipments,
-          invoices and scorecards keep the id they were written with and count under the survivor.
+          invoices and scorecards keep the id they were written with and count under the survivor. A rate merged into one
+          for another carrier, client or lane is not followed: both stay on file.
         </p>
       )}
       {gov.refusedDecisions.length > 0 && (
@@ -226,9 +227,10 @@ export function MasterGovernance() {
         </ul>
       )}
       <p className="mt-3 text-muted">
-        Domains: {MASTER_DOMAINS.map((d) => MASTER_DOMAIN_LABEL[d]).join(', ')}. Items, rates and contracts are judged
-        here and their duplicates can be proposed; merging them removes the duplicate from this governance view, while
-        their own screens still list the underlying record until those screens read the canonical id too.
+        Domains: {MASTER_DOMAINS.map((d) => MASTER_DOMAIN_LABEL[d]).join(', ')}. A merged item, rate or contract leaves its
+        own screen too, and load plans, invoice checks and client billing read the record that stayed. Merging two carriers
+        makes their rate cards for a lane one card, and merging two clients makes their contracts one: the record you keep
+        sets the terms, and the duplicate’s card prices only legs from dates the kept card does not cover.
       </p>
     </div>
   );

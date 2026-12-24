@@ -91,12 +91,18 @@ const fromForm = (f: Form): ClientTerms => {
   return cleanTerms({ ...clocks, ref: f.ref, startAt: d('startAt'), renewalAt: d('renewalAt'), noticeDays: n('noticeDays'), paymentDays: n('paymentDays'), onTimeTarget: target != null ? target / 100 : undefined, late, podH: n('podH'), penalty: { perLate: n('penalty.perLate'), perDay: n('penalty.perDay'), cap: n('penalty.cap') } });
 };
 
+/** The contract that holds for a client, read as its own: after a contract merge it can be saved under another client (#744). */
+function useContract(clientId: string) {
+  const held = useKernel().clientContracts.get(clientId);
+  return useMemo(() => (held && held.clientId !== clientId ? { ...held, clientId } : held), [held, clientId]);
+}
+
 /** Client updates → Contract: the terms agreed with one client, read from its contract or entered, and what follows from them. */
 export function ContractTab({ clientId }: { clientId: string }) {
   const k = useKernel();
   const ui = useUi();
   const now = Date.now();
-  const c = k.clientContracts.get(clientId);
+  const c = useContract(clientId);
   const admin = k.can('CLIENT_CONTRACT_SET');
   const sim = k.workspace === 'sandbox';
   const [form, setForm] = useState<Form | null>(null);
@@ -408,7 +414,7 @@ export function ReviewTab({ clientId }: { clientId: string }) {
   const [msg, setMsg] = useState<{ ok: boolean; t: string; url?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const q = quarterOf(now, back);
-  const c = k.clientContracts.get(clientId);
+  const c = useContract(clientId);
   const md = useMemo(() => {
     const all = k.archived.size ? [...k.archived.values(), ...k.shipments.values()] : [...k.shipments.values()];
     const prev = quarterOf(q.from - 1);
