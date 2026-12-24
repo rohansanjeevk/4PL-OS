@@ -26,7 +26,7 @@ import type { DockState } from './docks';
 import { sacFor, type InvoiceLineOut } from './billing';
 import { CHARGE_LABEL, conv, money, type ChargeCode, type InvoiceState, type RateCard } from './audit';
 import { missingFields, sheetDate, toRecords, type RowError, type SheetMapping } from './sheets';
-import { LOC } from './ref';
+import { LOC, canonicalRef } from './ref';
 import { resolveLocation } from './intake';
 import type { FamilyId } from './eventfamily';
 
@@ -326,7 +326,7 @@ export function passThroughLines(
     for (const m of inv.matches) {
       if (!m.shipmentId || !codes.has(m.code) || !PASSED.has(m.status)) continue;
       const s = shipOf(m.shipmentId);
-      if (!s || s.plan.clientId !== clientId || s.actualDelivery == null || s.actualDelivery >= to) continue;
+      if (!s || canonicalRef('client', s.plan.clientId) !== clientId || s.actualDelivery == null || s.actualDelivery >= to) continue;
       const id = `${s.id}:pass:${m.code}`;
       if (billed.has(id)) continue;
       const row = sum.get(id) ?? { s, code: m.code, inr: 0 };

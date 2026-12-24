@@ -14,13 +14,15 @@
 import type { KernelEvent, Mode, ShipmentState } from './types';
 import type { StagingItem } from './intake';
 import type { Chase } from './outreach';
-import type { ChargeCode, Invoice, InvoiceLine, RateCard } from './audit';
+import type { CardState, ChargeCode, Invoice, InvoiceLine, RateCard } from './audit';
 import type { Equipment, LoadPlan, Tender } from './orders';
 import type { Plan, PlanAction } from './ops';
 import type { Proposal } from './agents/contract';
 import { conv, GST_RATES, toleranceErrors, toleranceFor, type Tolerances } from './audit';
 import { candidatesFor, defaultCapacity, resourceLabel } from './mitigate';
-import { CLIENT, LOC, MILESTONE_LABEL, PARTIES, PARTY } from './ref';
+import { CLIENT, LOC, MILESTONE_LABEL, PARTIES, PARTY, canonicalRef } from './ref';
+import { foldCards } from './mergedcards';
+import { mergedIds } from './mergedids';
 import { hash } from './ids';
 
 const H = 3600_000;
@@ -67,7 +69,8 @@ interface Log {
   settled: Map<string, string>;
   overridden: Set<string>;
   disputed: Map<string, number>;
-  cards: Map<string, RateCard[]>;
+  /** every version published, by carrier and lane; `earlier` is what a merged duplicate's card agreed (#744) */
+  cards: Map<string, { now: RateCard[]; earlier: RateCard[] }>;
   loads: Map<string, LoadPlan>;
   gone: Set<string>;
   booked: Map<string, string>;
@@ -88,12 +91,22 @@ interface Log {
 const logs = new WeakMap<readonly KernelEvent[], Log>();
 const push = <K, V>(m: Map<K, V[]>, k: K, v: V) => void (m.get(k)?.push(v) ?? m.set(k, [v]));
 const lane = (mode: Mode, from: string, to: string) => `${mode}|${from}|${to}`;
+const laneId = (partyId: string, from: string, to: string) => `rc:${partyId}:${from}:${to}`;
+/** The newest version of a carrier's card in force on a day; a merged duplicate's only where the card that stayed has none. */
+function cardInForce(g: Log, partyId: string, from: string, to: string, day: number): RateCard | undefined {
+  const c = g.cards.get(laneId(canonicalRef('party', partyId), canonicalRef('location', from), canonicalRef('location', to)));
+  const newest = (vs: RateCard[] = []) => vs.filter((v) => v.validFrom <= day && day <= v.validTo).sort((a, b) => b.version - a.version)[0];
+  return newest(c?.now) ?? newest(c?.earlier);
+}
+/** Two ids of one carrier once duplicates are merged. */
+const sameCarrier = (a: string, b: string) => a === b || canonicalRef('party', a) === canonicalRef('party', b);
 function read(events: readonly KernelEvent[]): Log {
   const had = logs.get(events);
   if (had) return had;
   const g: Log = { steps: new Map(), news: new Map(), pod: new Set(), delivered: new Set(), resolved: new Set(), chases: [], invoices: new Map(), came: new Map(), settled: new Map(), overridden: new Set(), disputed: new Map(), cards: new Map(), loads: new Map(), gone: new Set(), booked: new Map(), tenders: new Map(), orders: new Map(), space: new Map(), created: [], gate: new Map(), siteFree: new Map(), returned: new Map(), outside: new Map() };
   const appts = new Map<string, { sid: string; site: string }>();
   const filings = new Map<string, string>();
+  const published: NonNullable<CardState['versions']> = [];
   const gates: { apptId: string; arrivedAt?: number; releasedAt?: number }[] = [];
   const heard = (sid: string, at: number) => g.news.set(sid, Math.max(g.news.get(sid) ?? 0, at));
   for (const e of events) {
@@ -137,7 +150,7 @@ function read(events: readonly KernelEvent[]): Log {
         g.disputed.set(e.invoiceId, e.amount);
         break;
       case 'RATECARD_PUBLISHED':
-        push(g.cards, `${e.card.partyId}|${e.card.from}|${e.card.to}`, e.card);
+        published.push({ ...e.card, id: laneId(e.card.partyId, e.card.from, e.card.to), publishedBy: e.actor, publishedAt: e.recordedAt });
         break;
       case 'ORDER_CREATED':
         g.orders.set(e.order.id, e.order.weightKg);
@@ -205,6 +218,9 @@ function read(events: readonly KernelEvent[]): Log {
         break;
     }
   }
+  const cards = new Map<string, CardState>();
+  for (const c of published) cards.set(c.id, { ...c, history: [], versions: [...(cards.get(c.id)?.versions ?? []), c] });
+  g.cards = new Map([...foldCards(cards, mergedIds(events))].map(([id, c]) => [id, { now: c.versions ?? [], earlier: c.earlier ?? [] }]));
   // last, since a gate file can be written in the same instant as the bookings it refers to
   for (const r of gates) {
     const a = appts.get(r.apptId);
@@ -397,8 +413,8 @@ function chase(c: Chase, f: CheckFacts, g: Log, now: number, say: Say) {
   const leg = s?.legs.find((l) => l.seq === c.legSeq);
   if (!s || !leg) return say('shipment', 'The message is about a leg that is not on record.');
   if (!PARTY[c.partyId]) say('client', 'The message is not addressed to a carrier on record.');
-  else if (!s.legs.some((l) => l.partyId === c.partyId)) say('shipment', `${PARTY[c.partyId].name} does not carry ${title(s)}.`);
-  else if (leg.partyId !== c.partyId) say('shipment', `${PARTY[leg.partyId]?.name ?? leg.partyId} carries that leg, not ${PARTY[c.partyId].name}.`);
+  else if (!s.legs.some((l) => sameCarrier(l.partyId, c.partyId))) say('shipment', `${PARTY[c.partyId].name} does not carry ${title(s)}.`);
+  else if (!sameCarrier(leg.partyId, c.partyId)) say('shipment', `${PARTY[leg.partyId]?.name ?? leg.partyId} carries that leg, not ${PARTY[c.partyId].name}.`);
   const text = `${c.subject}\n${c.body}`;
   if (!refsOf(s).some((r) => code(text).includes(r))) say('shipment', `The message does not give any reference of ${title(s)}.`);
   const client = CLIENT[s.plan.clientId];
@@ -437,7 +453,7 @@ function approval(id: string, paid: number, f: CheckFacts, g: Log, now: number, 
   if (v.date > now + D) say('record', 'The invoice is dated in the future.');
   tax(v, g, say);
   for (const o of g.invoices.values()) {
-    if (o.id === id || o.partyId !== v.partyId) continue;
+    if (o.id === id || !sameCarrier(o.partyId, v.partyId)) continue;
     const before = g.came.get(o.id)! < g.came.get(id)! || (g.came.get(o.id) === g.came.get(id) && o.id < id);
     if (code(o.number) === code(v.number)) {
       if (g.settled.has(o.id) || before) say('money', `${v.number} was sent before, and only one is owed.`);
@@ -454,7 +470,7 @@ function approval(id: string, paid: number, f: CheckFacts, g: Log, now: number, 
 function again(a: InvoiceLine, b: InvoiceLine, v: Invoice, f: CheckFacts): boolean {
   if (a.code !== b.code || code(a.ref) !== code(b.ref)) return false;
   const s = billed(v, b, f)?.s;
-  const one = !s || s.legs.filter((l) => l.partyId === v.partyId).length === 1;
+  const one = !s || s.legs.filter((l) => sameCarrier(l.partyId, v.partyId)).length === 1;
   const alike = Math.abs(a.amount - b.amount) <= near(v);
   return a.code === 'BASE' ? one || alike : one && alike;
 }
@@ -472,14 +488,14 @@ function tax(v: Invoice, g: Log, say: Say) {
   if (own == null) return;
   if (PARTY[v.partyId]?.reverseCharge) return say('money', `${PARTY[v.partyId].name} is on reverse charge, so it should bill no GST.`);
   if (!GST_RATES.includes(own)) return say('money', `GST is billed at ${own.toFixed(1)}%, which is not a rate for freight (${GST_RATES.join('%, ')}%).`);
-  const others = [...g.invoices.values()].filter((o) => o.id !== v.id && o.partyId === v.partyId).flatMap((o) => rate(o) ?? []);
+  const others = [...g.invoices.values()].filter((o) => o.id !== v.id && sameCarrier(o.partyId, v.partyId)).flatMap((o) => rate(o) ?? []);
   if (others.length >= 3 && others.every((o) => o === others[0]) && others[0] !== own) say('money', `GST is billed at ${own}%. This carrier's other ${others.length} invoices bill ${others[0]}%.`);
 }
 /** The shipment a line is for: a live one this carrier carried, else an archived one. */
 function billed(v: Invoice, l: InvoiceLine, f: CheckFacts): { s: ShipmentState; old: boolean } | null {
   const find = (ships: ReadonlyMap<string, ShipmentState>) => ships.get([...named(l.ref, ships).keys()][0]) ?? [...ships.values()].find((s) => code(s.plan.ref) === code(l.ref));
   const live = find(f.shipments);
-  if (live?.legs.some((x) => x.partyId === v.partyId) || !f.archived?.size) return live ? { s: live, old: false } : null;
+  if (live?.legs.some((x) => sameCarrier(x.partyId, v.partyId)) || !f.archived?.size) return live ? { s: live, old: false } : null;
   const s = find(f.archived);
   return s ? { s, old: true } : live ? { s: live, old: false } : null;
 }
@@ -522,7 +538,7 @@ function lineTerms(v: Invoice, l: InvoiceLine, f: CheckFacts, g: Log, say: Say) 
   const { s, old } = hit;
   // an archived shipment's events have left the log, so its own record stands in for them
   const at = (seq: number, c: string) => g.steps.get(`${s.id}|${seq}|${c}`)?.at ?? (old ? s.legs.find((x) => x.seq === seq)?.milestones.find((m) => m.code === c)?.act : undefined);
-  const legs = s.legs.filter((x) => x.partyId === v.partyId);
+  const legs = s.legs.filter((x) => sameCarrier(x.partyId, v.partyId));
   if (!legs.length) return say('shipment', `${PARTY[v.partyId]?.name ?? v.partyId} carried no part of ${title(s)}, on line ${l.n}.`);
   const load = g.loads.get(g.booked.get(s.id) ?? '');
   const wrong = legs.map((leg) => {
@@ -531,9 +547,9 @@ function lineTerms(v: Invoice, l: InvoiceLine, f: CheckFacts, g: Log, say: Say) 
     const start = at(leg.seq, leg.milestones[0].code) ?? leg.milestones[0].plannedAt;
     // ocean and air freight can be billed ahead at booking, so there only a week before is too early
     if (Number.isFinite(v.date) && v.date < start - (leg.mode === 'ocean' || leg.mode === 'air' ? 7 : 1) * D) return ['record', `The invoice is dated ${utc(v.date).slice(0, 10)}, before that leg began on ${utc(start).slice(0, 10)} (line ${l.n}).`] as const;
-    const agreed = [...g.tenders.values()].find((t) => load && t.loadId === load.id && t.legSeq === leg.seq && t.partyId === v.partyId && t.status === 'accepted');
+    const agreed = [...g.tenders.values()].find((t) => load && t.loadId === load.id && t.legSeq === leg.seq && sameCarrier(t.partyId, v.partyId) && t.status === 'accepted');
     const over = (due: number, why: string) => (l.amount - due > conv(toleranceFor(l.code, conv(due, v.ccy, 'INR'), g.tolerances), 'INR', v.ccy) + near(v) ? (['contract', `Line ${l.n} bills ${amount(l.amount, v)}; ${why} gives ${amount(due, v)}.`] as const) : null);
-    const card = (g.cards.get(`${v.partyId}|${leg.from}|${leg.to}`) ?? []).filter((c) => c.validFrom <= start && start <= c.validTo).sort((a, b) => b.version - a.version)[0];
+    const card = cardInForce(g, v.partyId, leg.from, leg.to, start);
     const type = String(leg.details?.equipment ?? load?.equipment.type ?? '40HC');
     const lcl = leg.mode === 'ocean' && type === 'LCL';
     const units = load && ['ocean', 'road'].includes(load.equipment.mode) ? load.equipment.count : 1;
@@ -584,7 +600,7 @@ export function checkBooking(d: BookingLike, events: readonly KernelEvent[], now
     const who = PARTY[o.partyId]?.name ?? o.partyId;
     if (tenders.some((t) => t.loadId === d.loadId && t.legSeq === l.legSeq)) say('current', `Leg ${l.legSeq} has been offered to a carrier since.`);
     if (o.price.kind === 'contract') {
-      const card = (g.cards.get(`${o.partyId}|${l.from}|${l.to}`) ?? []).filter((c) => c.validFrom <= start && start <= c.validTo).sort((a, b) => b.version - a.version)[0];
+      const card = cardInForce(g, o.partyId, l.from, l.to, start);
       const per = card && (card.base[load.equipment.type] ?? card.base['*']);
       if (!card) say('contract', `No rate agreed with ${who} for leg ${l.legSeq} is in force on ${utc(start).slice(0, 10)}.`);
       else if (per != null && card.basis !== 'pallet-day' && load.equipment.type !== 'LCL') {
@@ -595,15 +611,15 @@ export function checkBooking(d: BookingLike, events: readonly KernelEvent[], now
     }
     // space held, counting what has been asked for and not answered yet as used
     const key = lane(l.mode, l.from, l.to);
-    const held = [...g.space.values()].filter((a) => a.partyId === o.partyId && a.laneKey === key && a.from <= start && a.to > start).reduce((a, x) => a + x.perWeek, 0);
+    const held = [...g.space.values()].filter((a) => sameCarrier(a.partyId, o.partyId) && a.laneKey === key && a.from <= start && a.to > start).reduce((a, x) => a + x.perWeek, 0);
     if (held > 0) {
       const week = monday(start);
       const asked = tenders.filter((t) => {
         const x = g.loads.get(t.loadId);
         // the lane of a tender's leg is known only when it is this load's own route
-        return t.partyId === o.partyId && x && x.id !== d.loadId && !g.gone.has(x.id) && x.laneId === load.laneId && t.legSeq === l.legSeq && monday(Math.max(x.startAt, now + 2 * H)) === week;
+        return sameCarrier(t.partyId, o.partyId) && x && x.id !== d.loadId && !g.gone.has(x.id) && x.laneId === load.laneId && t.legSeq === l.legSeq && monday(Math.max(x.startAt, now + 2 * H)) === week;
       }).length;
-      const used = g.created.filter((c) => c.partyId === o.partyId && c.laneKey === key && monday(c.at) === week).length + asked;
+      const used = g.created.filter((c) => sameCarrier(c.partyId, o.partyId) && c.laneKey === key && monday(c.at) === week).length + asked;
       if (used >= held) say('capacity', `${who} holds ${held} space${held === 1 ? '' : 's'} for us that week on leg ${l.legSeq}, and ${used} ${used === 1 ? 'is' : 'are'} used or asked for.`);
     }
   }
