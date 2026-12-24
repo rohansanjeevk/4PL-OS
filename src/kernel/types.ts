@@ -174,6 +174,7 @@ export type KernelEvent =
   | (Base & import('./etrade').ETradeEvent) // our record of bills of lading: issued, transferred, surrendered, back to paper (#1035)
   | (Base & import('./eucarbon').EuCarbonEvent) // EU allowance prices for the carbon surcharge estimate (#1034)
   | (Base & import('./evolve').EvolveEvent)
+  | (Base & import('./eway').EwayEvent) // an e-way bill's number and validity as a person recorded them (#1220)
   | (Base & import('./feedhealth').FeedHealthEvent) // a feed's problem set aside, or the feed ended (#1205)
   | (Base & import('./financeaudit').FinanceAuditEvent) // what passed with a carrier about an invoice (#1183)
   | (Base & import('./findings').FindingEvent) // container releases and GST supplier statements for the recovery detectors (#567)
@@ -309,6 +310,8 @@ export interface MilestoneState extends PlannedMilestone {
 export interface LegState extends Omit<LegPlan, 'milestones'> {
   milestones: MilestoneState[];
   status: 'planned' | 'active' | 'done';
+  /** when the e-way bill in `details` was recorded, if it was after the shipment was created (#1220) */
+  ewaySetAt?: number;
 }
 
 export type ShipmentStatus =

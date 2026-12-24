@@ -20,6 +20,7 @@ import { CLIENT, CLIENTS, LOC, PARTIES, PARTY } from './ref';
 import { aiBlock, projectAiSettings } from './aipolicy';
 import { AiError, checkerLook, setAiBlock, suggestDamage as claudeDamage } from './ai';
 import { compactionPlan, fitDoc, removable } from './compaction';
+import { checkEway, ewayDigits, type EwayInput } from './eway';
 import { postingDocs, toEvents, type Candidate, type StagingItem } from './intake';
 import type { MilestoneCode } from './types';
 import { practicePrices } from './mlratepractice';
@@ -350,6 +351,8 @@ export interface KernelApi {
   /** a spreadsheet's shipments and updates (#1204): `build` gets the time, the writer and how many shipments there are, and returns the events */
   importShipments: (build: (ctx: { now: number; me: string; count: number }) => KernelEvent[], label: string) => Promise<number>;
   setShipmentRef: (shipmentId: string, key: string, value: string) => Promise<void>;
+  /** An e-way bill's number and validity as a person saw them, typed or confirmed from an intake item (#1220). Throws in plain words. */
+  recordEway: (shipmentId: string, legSeq: number, x: EwayInput, from?: StagingItem) => Promise<void>;
   /** quantities counted at the receiving site against a shipment's order lines */
   recordReceipt: (shipmentId: string, lines: { sku: string; po?: string; qty: number }[], note?: string) => Promise<void>;
   /** sandbox only: record how past exceptions on delivered simulated shipments were plausibly closed; returns how many */
@@ -444,7 +447,7 @@ const ACTION_KEYS = [
   'importReference', 'handOver', 'markHandoverRead', 'setWatch', 'addNote', 'editNote', 'openNote',
   'recordEmptyRelease', 'recordReturn', 'recordRelease', 'setSensorLimits', 'simSensors', 'openClaim',
   'claimStep', 'saveClientRate', 'draftClientInvoice', 'saveGstSettings', 'raiseCreditNote',
-  'decideCreditNote', 'decideClientInvoice', 'createShipment', 'importShipments', 'setShipmentRef', 'recordReceipt',
+  'decideCreditNote', 'decideClientInvoice', 'createShipment', 'importShipments', 'setShipmentRef', 'recordEway', 'recordReceipt',
   'addPracticeHistory', 'addPracticeHandling', 'addPracticeRecoveries', 'addPracticeFindings', 'addPracticeCarbon',
   'draftGainshareInvoice', 'sealHistories', 'saveView', 'setLateness', 'record', 'rfqWrite', 'awardRfq',
   'boardPin', 'boardUnpin', 'boardOrder', 'boardShare', 'setTarget', 'keepForecast', 'tickStep', 'setSla',
@@ -1732,6 +1735,16 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const t = Date.now();
     return writeEvent({ id: evtId('manual', shipmentId, 'REF', key, t), aggregateId: shipmentId, shipmentId, type: 'SHIPMENT_REF_SET', key, value, occurredAt: t, recordedAt: t, source: 'manual', actor: me });
   };
+  const recordEway: KernelApi['recordEway'] = async (shipmentId, legSeq, x, from) => {
+    const t = Date.now();
+    const { errors } = checkEway(shipments.get(shipmentId)?.legs.find((l) => l.seq === legSeq), x, t);
+    if (errors.length || x.validUntil == null) throw new Error(errors.join(' '));
+    const number = ewayDigits(x.number);
+    const id = evtId('manual', shipmentId, 'EWAY', String(legSeq), number, x.validUntil, t);
+    await writeEvent({ id, aggregateId: shipmentId, shipmentId, type: 'EWAY_BILL_SET', legSeq, number, validUntil: x.validUntil, basis: x.basis.trim().slice(0, 300), ...(from ? { itemId: from.id } : {}), occurredAt: t, recordedAt: t, source: from?.source ?? 'manual', actor: me });
+    // an item that held nothing else is done with; one with events still waits for them to be posted
+    if (from && from.status === 'pending' && !from.candidates.length) await saveStaging({ ...from, status: 'posted', postedAt: t, postedBy: me, postedEventIds: [id] });
+  };
   const recordReceipt = (shipmentId: string, lines: { sku: string; po?: string; qty: number }[], note?: string) => {
     const t = Date.now();
     return writeEvent({ id: evtId('manual', shipmentId, 'RECEIVED', t), aggregateId: shipmentId, shipmentId, type: 'LINES_RECEIVED', lines, note: note?.trim() || undefined, occurredAt: t, recordedAt: t, source: 'manual', actor: me });
@@ -2734,6 +2747,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     createShipment,
     importShipments,
     setShipmentRef,
+    recordEway,
     recordReceipt,
     addPracticeHistory,
     addPracticeHandling,

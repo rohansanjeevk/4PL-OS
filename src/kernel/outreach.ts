@@ -249,13 +249,13 @@ export function simulatedReply(c: Chase, s: ShipmentState, now: number): { label
     return candidates.length ? { label: `Reply from ${party} (simulated): the skipped step`, snippet: `${s.plan.ref}: ${candidates.map((x) => x.evidence).join('; ')}.`, candidates } : null;
   }
   if (c.kind === 'eway') {
-    // the arrival can be posted. The bill's new validity is only words until it can be recorded (#1220)
+    // the arrival can be posted; the bill's new validity is read from the words and recorded by a person (#1220)
     const end = l.milestones[l.milestones.length - 1];
     if (end.act != null) return null;
     const at = Math.max(now + 6 * H, end.plannedAt + Math.max(0, s.driftH) * H);
     return {
       label: `Reply from ${party} (simulated): e-way bill`,
-      snippet: `${s.plan.ref}: the e-way bill is being extended to ${utc(at + 24 * H)}. ${MILESTONE_LABEL[end.code] ?? end.code} at ${LOC[end.locationId]?.name ?? end.locationId} now expected ${utc(at)}.`,
+      snippet: `${s.plan.ref}: e-way bill${l.details.ewayBill ? ` ${l.details.ewayBill}` : ''} has been extended to ${utc(at + 24 * H)}. ${MILESTONE_LABEL[end.code] ?? end.code} at ${LOC[end.locationId]?.name ?? end.locationId} now expected ${utc(at)}.`,
       candidates: [{ row: 1, code: end.code, classifier: 'EST', at, location: end.locationId, shipmentId: s.id, legSeq: l.seq, include: true, errors: [], warnings: [], evidence: 'now expected' }],
     };
   }

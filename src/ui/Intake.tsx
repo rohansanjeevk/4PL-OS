@@ -1,5 +1,7 @@
 import { Fragment, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
+import { readEway } from '@/kernel/eway';
+import { EwayFromItem } from './EwayForm';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, Intro, PageHead, Waiting } from './bits';
 import { TabRow, usePathTabs } from './paths';
@@ -170,6 +172,7 @@ function Review({ item, note }: { item: StagingItem; note: React.ReactNode }) {
           <span className="text-muted">{resolved.filter((c) => c.include && c.errors.length).length} with problems</span>
         </div>
         )}
+        <EwayFromItem item={item} shipmentIds={[...new Set(resolved.map((c) => c.shipmentId).filter((x): x is string => !!x))]} />
         {note}
       </div>
       {papers ? <Papers item={item} /> : <div className="scroll-y scroll-x min-h-0 flex-1">
@@ -656,7 +659,7 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
           label: (th.subject || t.subject).slice(0, 120),
           candidates: ex.candidates,
           raw: { threadId: t.id, viewUrl: th.viewUrl ?? t.viewUrl, snippet: t.snippet.slice(0, 280), summary: ex.summary, docKind: ex.docKind },
-          extracted: { references: ex.references, injectionDetected: ex.injectionDetected, sender: senderOf(t.sender) },
+          extracted: { references: ex.references, injectionDetected: ex.injectionDetected, sender: senderOf(t.sender), eway: readEway(th.text) },
         });
       }
       if (last) onStaged(last);
@@ -679,7 +682,7 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
         label: subj.slice(0, 120),
         candidates: ex.candidates,
         raw: { snippet: paste.slice(0, 280), summary: ex.summary, docKind: ex.docKind },
-        extracted: { references: ex.references, injectionDetected: ex.injectionDetected, sender: senderOf(/^From:\s*(.+)$/im.exec(paste)?.[1]) },
+        extracted: { references: ex.references, injectionDetected: ex.injectionDetected, sender: senderOf(/^From:\s*(.+)$/im.exec(paste)?.[1]), eway: readEway(paste) },
       });
       setPaste('');
       onStaged(id);

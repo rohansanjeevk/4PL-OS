@@ -88,6 +88,14 @@ export function foldShipment(id: string, evs: KernelEvent[], now: number, cfg: L
       refs = { ...refs };
       if (e.value.trim()) refs[e.key] = e.value.trim();
       else delete refs[e.key];
+    } else if (e.type === 'EWAY_BILL_SET') {
+      // the newest record is the bill; the plan keeps the one the shipment came with (#1220)
+      const leg = legs.find((l) => l.seq === e.legSeq);
+      if (!leg || (leg.ewaySetAt ?? -1) > e.recordedAt) continue;
+      const had = leg.details.ewayBill;
+      if (refs['E-way bill'] == null || refs['E-way bill'] === String(had ?? '')) refs = { ...refs, 'E-way bill': e.number };
+      leg.details = { ...leg.details, ewayBill: e.number, ewayExpiresAt: e.validUntil };
+      leg.ewaySetAt = e.recordedAt;
     } else if (e.type === 'MITIGATION') {
       mitigations.push({ kind: e.kind, legSeq: e.legSeq, at: e.occurredAt, id: e.id });
     }

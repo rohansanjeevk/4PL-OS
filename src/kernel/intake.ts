@@ -369,6 +369,8 @@ export function buildIndex(list: ShipmentState[]) {
   for (const s of list) {
     idx.set(`shipment:${norm(s.plan.ref)}`, s.id);
     for (const [t, keys] of Object.entries(REF_KEYS) as [RefType, string[]][]) for (const k of keys) if (s.plan.refs[k]) idx.set(`${t}:${norm(s.plan.refs[k])}`, s.id);
+    // a message may still quote the e-way bill the shipment came with, after a renewal under a new number (#1220)
+    for (const l of s.plan.legs ?? []) if (l.details?.ewayBill) idx.set(`eway:${norm(String(l.details.ewayBill))}`, s.id);
     for (const l of s.legs) {
       if (l.details.container) idx.set(`container:${norm(String(l.details.container))}`, s.id);
       if (l.details.lr) idx.set(`lr:${norm(String(l.details.lr))}`, s.id);
