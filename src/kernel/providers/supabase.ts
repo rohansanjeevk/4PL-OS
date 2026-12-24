@@ -205,6 +205,20 @@ export async function proposePortalForecast(sb: SupabaseClient, teamId: string, 
   return String(data ?? '');
 }
 
+/** A portal user tells the warehouse what is coming (#516): the same reference again corrects the notice until it is
+ *  counted in. The database function forces the client to their own. `sendId` makes a repeat harmless. */
+export async function sendPortalNotice(sb: SupabaseClient, teamId: string, notice: { sendId: string; ref: string; expectedAt: number; lines: { sku: string; pallets: number; units: number }[] }): Promise<string> {
+  const { data, error } = await sb.rpc('send_portal_notice', { team: teamId, notice });
+  if (error) throw new Error(error.message);
+  return String(data ?? '');
+}
+/** A portal user asks the warehouse to send goods out (#516). It moves nothing until the warehouse makes a pick list. */
+export async function requestPortalDispatch(sb: SupabaseClient, teamId: string, request: { requestId: string; orderRef: string; wantedAt: number; note?: string; lines: { sku: string; units: number }[] }): Promise<string> {
+  const { data, error } = await sb.rpc('request_portal_dispatch', { team: teamId, request });
+  if (error) throw new Error(error.message);
+  return String(data ?? '');
+}
+
 /** A portal user accepts or declines the latest version of a quote; an acceptance also creates the order (#188). */
 export async function answerPortalQuote(sb: SupabaseClient, teamId: string, quoteId: string, version: number, answer: 'accepted' | 'declined', reason?: string): Promise<string> {
   const { data, error } = await sb.rpc('answer_portal_quote', { team: teamId, quote: quoteId, version, answer, reason: reason?.trim() || null });

@@ -366,6 +366,7 @@ export const TABLES: Record<string, TableRow> = {
   'public.admin_event_types': { holds: 'The event types only an admin may write', personal: '–', read: 'Anyone signed in' },
   'public.docs': { holds: 'The store collections above (events, archive, telemetry, staging)', personal: 'See the event families', read: 'Members of the team; contributors and admins write' },
   'public.client_events': { holds: 'The client-safe copy of allowlisted event types, rebuilt from named fields', personal: 'References and place names; the delivery flag only', read: 'That client’s portal users and team members' },
+  'public.warehouse_refs': { holds: 'Which client a warehouse notice, pick list, dock slot or dispatch request belongs to', personal: '–', read: 'Members of the team' },
   'public.shipment_clients': { holds: 'Which client a shipment belongs to', personal: '–', read: 'Members of the team' },
   'public.team_reference': { holds: 'Folded lanes, places and clients for the portal', personal: '–', read: 'Nobody signed in (functions only)' },
   'public.ai_calls': { holds: 'Log of Claude calls: size, tokens, cost, outcome. Never the prompt', personal: 'User id', read: 'The person’s own calls; admins the team’s' },

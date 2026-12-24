@@ -16,6 +16,9 @@
 //   pick list   what an order asks the warehouse to send out, by item, in pallets and units (WMS_PICK_LIST_SET,
 //               made from an order's lines by pickListFromOrder). A shortfall against stock is shown, never hidden. A
 //               list can be corrected until it is dispatched, never below what is already picked
+//   request     a customer asks in its portal for goods to be sent out, in units (WMS_DISPATCH_REQUESTED). It moves
+//               nothing: the warehouse makes a pick list from it, or declines it with a reason the customer reads
+//               (WMS_DISPATCH_DECLINED)
 //   picked      one pallet taken from its location for a pick list (WMS_PICKED), oldest putaway first: a pick that
 //               is not first in, first out for that customer and item is refused with the location to pick instead
 //   dispatched  a fully picked list leaves against a shipment reference (WMS_DISPATCHED). Storage is charged until
@@ -54,6 +57,11 @@ export interface WmsLine {
   pallets: number;
   units: number;
 }
+/** One line of a dispatch request: the customer thinks in units, the warehouse works out the pallets. */
+export interface WmsRequestLine {
+  sku: string;
+  units: number;
+}
 /** One line of a pick list: whole pallets of an item, and the units the order asked for. */
 export type WmsPickLine = WmsLine;
 export type WmsEvent =
@@ -70,6 +78,8 @@ export type WmsEvent =
   | { type: 'WMS_SLOT_BOOKED'; slotId: string; site: string; customerId: string; kind: WmsSlotKind; refId: string; carrier: string; truckRef?: string; dock: number; start: number; bookedBy: 'warehouse' | 'carrier-link'; linkId?: string; simulated?: boolean }
   | { type: 'WMS_SLOT_CANCELLED'; slotId: string; reason: string }
   | { type: 'WMS_TRUCK_GATE'; slotId: string; stage: WmsGateStage; at: number }
+  | { type: 'WMS_DISPATCH_REQUESTED'; requestId: string; customerId: string; orderRef: string; wantedAt: number; lines: WmsRequestLine[]; note?: string; simulated?: boolean }
+  | { type: 'WMS_DISPATCH_DECLINED'; requestId: string; reason: string }
   | { type: 'WMS_BILL_APPROVED'; billId: string; customerId: string; from: number; to: number; totalInr: number; simulated?: boolean };
 
 /** A per-item storage rate, in place of the customer’s base pallet-day rate for that item. */
@@ -96,6 +106,8 @@ export const WMS_EVENT_FAMILY: Record<WmsEvent['type'], FamilyId> = {
   WMS_SLOT_BOOKED: 'warehouse',
   WMS_SLOT_CANCELLED: 'warehouse',
   WMS_TRUCK_GATE: 'warehouse',
+  WMS_DISPATCH_REQUESTED: 'warehouse',
+  WMS_DISPATCH_DECLINED: 'warehouse',
   WMS_BILL_APPROVED: 'billing',
 };
 
@@ -131,6 +143,8 @@ export interface WmsAsn {
   ref: string;
   expectedAt: number;
   lines: WmsLine[];
+  /** sent by the customer from its portal, or entered by the warehouse */
+  from: 'customer' | 'warehouse';
   received?: { at: number; lines: WmsLine[]; by: string; note?: string };
   /** pallets put away, per item */
   putAway: Record<string, number>;
@@ -156,6 +170,18 @@ export interface WmsPick {
   picked: (WmsPallet & { pickedAt: number })[];
   status: 'open' | 'picking' | 'picked' | 'dispatched';
   dispatched?: { at: number; shipmentRef: string; by: string };
+  simulated: boolean;
+}
+/** What a customer asked to have sent out. Its pick list, once made, is `pick-<requestId>`. */
+export interface WmsRequest {
+  requestId: string;
+  customerId: string;
+  orderRef: string;
+  wantedAt: number;
+  lines: WmsRequestLine[];
+  note?: string;
+  at: number;
+  declined?: { at: number; reason: string };
   simulated: boolean;
 }
 export interface WmsDockSetup extends DockSetup {
@@ -204,6 +230,7 @@ export interface WmsState {
   carrierLinks: Map<string, WmsCarrierLink>;
   slots: Map<string, WmsSlot>;
   bills: Map<string, WmsApprovedBill>;
+  requests: Map<string, WmsRequest>;
   /** events refused by the rules above, with the reason, so a screen can say why something did not happen */
   refused: { type: string; reason: string; at: number; by: string }[];
 }
@@ -222,17 +249,28 @@ const goodLines = (ls: unknown): ls is WmsLine[] =>
 const goodPickLines = (ls: unknown): ls is WmsPickLine[] => goodLines(ls) && ls.some((x) => x.pallets > 0);
 const sum = (ls: WmsLine[], sku: string, k: 'pallets' | 'units') => ls.filter((x) => x.sku === sku).reduce((a, x) => a + x[k], 0);
 
+/** The pick list made from a request, by the same rule as one made from an order (pickListFromOrder). */
+export const requestPickId = (requestId: string) => `pick-${requestId}`;
+/** Where a request stands: still to answer, declined, or on its pick list. */
+export const requestStatus = (st: WmsState, x: WmsRequest): 'asked' | 'declined' | WmsPick['status'] => (x.declined ? 'declined' : (st.picks.get(requestPickId(x.requestId))?.status ?? 'asked'));
+/** A pick list from a customer's request, in whole pallets of what is stored. Payload for `record()`. */
+export const pickListFromRequest = (st: WmsState, x: WmsRequest): WmsEvent =>
+  pickListFromOrder({ id: x.requestId, ref: x.orderRef, lines: x.lines.map((l) => ({ sku: l.sku, description: '', qty: l.units, weightKg: 0, volumeCbm: 0 })) }, x.customerId, st, x.simulated);
 const pickStatus = (pk: WmsPick): 'open' | 'picking' | 'picked' =>
   !pk.picked.length ? 'open' : pk.lines.every((l) => pk.picked.filter((x) => x.sku === l.sku).length >= sum(pk.lines, l.sku, 'pallets')) ? 'picked' : 'picking';
 
+/** Whose log is read: the team's own, or the client-safe copy a customer reads in its portal (`client_events`). The copy
+ *  has no site layout, dock setup or other customers, so what depends on those was decided when the team wrote it. */
+export type WmsLog = 'team' | 'customer copy';
 /** The warehouse as the log tells it, as of `asOf` (default: everything). */
-export function projectWms(events: readonly KernelEvent[], asOf = Infinity): WmsState {
-  const st: WmsState = { sites: new Map(), customers: new Map(), asns: new Map(), pallets: new Map(), picks: new Map(), dockSetup: new Map(), carrierLinks: new Map(), slots: new Map(), bills: new Map(), refused: [] };
+export function projectWms(events: readonly KernelEvent[], asOf = Infinity, log: WmsLog = 'team'): WmsState {
+  const copy = log === 'customer copy';
+  const st: WmsState = { sites: new Map(), customers: new Map(), asns: new Map(), pallets: new Map(), picks: new Map(), dockSetup: new Map(), carrierLinks: new Map(), slots: new Map(), bills: new Map(), requests: new Map(), refused: [] };
   let cur: KernelEvent | undefined;
   const no = (type: string, reason: string) => st.refused.push({ type, reason, at: cur?.recordedAt ?? 0, by: cur?.actor ?? '' });
   // events written in the same millisecond can come back in any order (a batch, the practice loader): within one
   // millisecond, apply them in the order the rules need: site, customer, notice, receipt, putaway, pick list, pick, dispatch
-  const rank: Record<string, number> = { WMS_SITE_SET: 0, WMS_CUSTOMER_SET: 1, WMS_ASN_SET: 2, WMS_RECEIVED: 3, WMS_PUTAWAY: 4, WMS_PICK_LIST_SET: 5, WMS_PICKED: 6, WMS_DISPATCHED: 7, WMS_DOCK_SETUP_SET: 8, WMS_CARRIER_LINK_SET: 9, WMS_SLOT_BOOKED: 10, WMS_TRUCK_GATE: 11, WMS_SLOT_CANCELLED: 12, WMS_BILL_APPROVED: 13 };
+  const rank: Record<string, number> = { WMS_SITE_SET: 0, WMS_CUSTOMER_SET: 1, WMS_ASN_SET: 2, WMS_DISPATCH_REQUESTED: 2, WMS_DISPATCH_DECLINED: 3, WMS_RECEIVED: 3, WMS_PUTAWAY: 4, WMS_PICK_LIST_SET: 5, WMS_PICKED: 6, WMS_DISPATCHED: 7, WMS_DOCK_SETUP_SET: 8, WMS_CARRIER_LINK_SET: 9, WMS_SLOT_BOOKED: 10, WMS_TRUCK_GATE: 11, WMS_SLOT_CANCELLED: 12, WMS_BILL_APPROVED: 13 };
   // picks written in one millisecond apply oldest-putaway first, so a batch cannot break first in, first out
   const putaways = events.filter((e) => e.type === 'WMS_PUTAWAY') as (KernelEvent & { location: string; at: number })[];
   const putawayAt = (e: KernelEvent) => {
@@ -283,7 +321,7 @@ export function projectWms(events: readonly KernelEvent[], asOf = Infinity): Wms
       if (!goodLines(e.lines)) { no(e.type, 'a notice needs lines of items with whole pallets'); continue; }
       const prev = st.asns.get(e.asnId);
       if (prev && (prev.customerId !== e.customerId || prev.received)) { no(e.type, 'a notice cannot change once received or move to another customer'); continue; }
-      st.asns.set(e.asnId, { asnId: e.asnId, customerId: e.customerId, ref: String(e.ref ?? '').slice(0, 60), expectedAt: e.expectedAt, lines: e.lines, putAway: {}, status: 'expected', simulated: !!e.simulated });
+      st.asns.set(e.asnId, { asnId: e.asnId, customerId: e.customerId, ref: String(e.ref ?? '').slice(0, 60), expectedAt: e.expectedAt, lines: e.lines, from: raw.source === 'portal' ? 'customer' : 'warehouse', putAway: {}, status: 'expected', simulated: !!e.simulated });
     } else if (e.type === 'WMS_RECEIVED') {
       const a = st.asns.get(e.asnId);
       if (!a) { no(e.type, 'no such notice'); continue; }
@@ -297,7 +335,7 @@ export function projectWms(events: readonly KernelEvent[], asOf = Infinity): Wms
       if (!a?.received) { no(e.type, 'the notice has not been received'); continue; }
       const c = st.customers.get(a.customerId)!;
       const site = st.sites.get(c.site);
-      if (!site?.locations.includes(e.location)) { no(e.type, `no location ${e.location} at the customer's site`); continue; }
+      if (!copy && !site?.locations.includes(e.location)) { no(e.type, `no location ${e.location} at the customer's site`); continue; }
       if (palletAt(st, c.site, e.location)) { no(e.type, `${e.location} already holds a pallet`); continue; }
       const got = sum(a.received.lines, e.sku, 'pallets');
       const done = a.putAway[e.sku] ?? 0;
@@ -310,6 +348,7 @@ export function projectWms(events: readonly KernelEvent[], asOf = Infinity): Wms
     } else if (e.type === 'WMS_PICK_LIST_SET') {
       if (!st.customers.has(e.customerId)) { no(e.type, 'no such customer'); continue; }
       if (!goodPickLines(e.lines)) { no(e.type, 'a pick list needs lines of items with whole pallets, at least one pallet'); continue; }
+      if ([...st.requests.values()].some((x) => x.declined && e.pickId === requestPickId(x.requestId))) { no(e.type, 'that request was declined'); continue; }
       const prev = st.picks.get(e.pickId);
       if (prev && (prev.customerId !== e.customerId || prev.status === 'dispatched')) { no(e.type, 'a pick list cannot change once dispatched or move to another customer'); continue; }
       const less = prev?.picked.find((x) => sum(e.lines, x.sku, 'pallets') < prev.picked.filter((y) => y.sku === x.sku).length);
@@ -366,10 +405,10 @@ export function projectWms(events: readonly KernelEvent[], asOf = Infinity): Wms
         link = e.linkId ? st.carrierLinks.get(e.linkId) : undefined;
         if (!link || link.customerId !== e.customerId || link.kind !== e.kind || link.refId !== e.refId || link.carrier !== e.carrier.trim() || link.usedSlotId || link.expiresAt <= raw.recordedAt) { no(e.type, 'that carrier link cannot book this slot'); continue; }
       }
-      const errors = bookErrors(dockStateOf(st), { site: e.site, dock: e.dock, start: e.start, sid: e.refId });
+      const errors = copy ? [] : bookErrors(dockStateOf(st), { site: e.site, dock: e.dock, start: e.start, sid: e.refId });
       if (errors.length) { no(e.type, errors[0]); continue; }
-      const setup = st.dockSetup.get(e.site)!;
-      st.slots.set(e.slotId, { slotId: e.slotId, site: e.site, customerId: e.customerId, kind: e.kind, refId: e.refId, carrier: e.carrier.trim().slice(0, 80), ...(e.truckRef?.trim() ? { truckRef: e.truckRef.trim().slice(0, 40) } : {}), dock: e.dock, start: e.start, end: e.start + setup.slotMin * 60_000, bookedBy: e.bookedBy, ...(e.linkId ? { linkId: e.linkId } : {}), status: 'booked', times: (prev?.times ?? 0) + 1, simulated: !!e.simulated });
+      const slotMin = st.dockSetup.get(e.site)?.slotMin ?? 0;
+      st.slots.set(e.slotId, { slotId: e.slotId, site: e.site, customerId: e.customerId, kind: e.kind, refId: e.refId, carrier: e.carrier.trim().slice(0, 80), ...(e.truckRef?.trim() ? { truckRef: e.truckRef.trim().slice(0, 40) } : {}), dock: e.dock, start: e.start, end: e.start + slotMin * 60_000, bookedBy: e.bookedBy, ...(e.linkId ? { linkId: e.linkId } : {}), status: 'booked', times: (prev?.times ?? 0) + 1, simulated: !!e.simulated });
       if (link) link.usedSlotId = e.slotId;
     } else if (e.type === 'WMS_TRUCK_GATE') {
       if (e.at > asOf) continue;
@@ -387,6 +426,17 @@ export function projectWms(events: readonly KernelEvent[], asOf = Infinity): Wms
       const slot = st.slots.get(e.slotId);
       if (!slot || slot.status !== 'booked' || !e.reason?.trim()) { no(e.type, 'only a booked slot can be cancelled, with a reason'); continue; }
       slot.status = 'cancelled';
+    } else if (e.type === 'WMS_DISPATCH_REQUESTED') {
+      if (!st.customers.has(e.customerId)) { no(e.type, 'no such customer'); continue; }
+      if (st.requests.has(e.requestId)) { no(e.type, 'that request already exists'); continue; }
+      const ok = Array.isArray(e.lines) && e.lines.length > 0 && e.lines.length <= 200 && e.lines.every((x) => typeof x?.sku === 'string' && !!x.sku.trim() && x.sku.length <= 60 && Number.isFinite(x.units) && x.units > 0);
+      if (!ok || !e.orderRef?.trim() || !Number.isFinite(e.wantedAt)) { no(e.type, 'a dispatch request needs an order reference, a day, and items with units above zero'); continue; }
+      st.requests.set(e.requestId, { requestId: e.requestId, customerId: e.customerId, orderRef: e.orderRef.trim().slice(0, 60), wantedAt: e.wantedAt, lines: e.lines, ...(e.note?.trim() ? { note: e.note.trim().slice(0, 400) } : {}), at: raw.recordedAt, simulated: !!e.simulated });
+    } else if (e.type === 'WMS_DISPATCH_DECLINED') {
+      const rq = st.requests.get(e.requestId);
+      if (!rq || rq.declined || st.picks.has(requestPickId(e.requestId))) { no(e.type, 'only a request still open, with no pick list, can be declined'); continue; }
+      if (!e.reason?.trim()) { no(e.type, 'declining needs a reason: the customer reads it'); continue; }
+      rq.declined = { at: raw.recordedAt, reason: e.reason.trim().slice(0, 300) };
     } else if (e.type === 'WMS_BILL_APPROVED') {
       const c = st.customers.get(e.customerId);
       if (!c) { no(e.type, 'no such customer'); continue; }
@@ -443,6 +493,10 @@ export function wmsKey(st: WmsState, ev: WmsEvent, now: number): string {
       return `${ev.slotId}:cancelled:${st.slots.get(ev.slotId)?.times ?? 1}`;
     case 'WMS_CARRIER_LINK_SET':
       return ev.linkId;
+    case 'WMS_DISPATCH_REQUESTED':
+      return ev.requestId;
+    case 'WMS_DISPATCH_DECLINED':
+      return `${ev.requestId}:declined`;
     case 'WMS_BILL_APPROVED':
       return ev.billId;
   }
@@ -646,8 +700,8 @@ export function palletDays(events: readonly KernelEvent[], customerId: string, f
   return [...palletDaysBySku(events, customerId, from, to).values()].reduce((a, n) => a + n, 0);
 }
 const r2 = (x: number) => Math.round(x * 100) / 100;
-function billFor(events: readonly KernelEvent[], customerId: string, from: number, to: number, monthly: boolean): WmsBill {
-  const st = projectWms(events);
+function billFor(events: readonly KernelEvent[], customerId: string, from: number, to: number, monthly: boolean, log: WmsLog): WmsBill {
+  const st = projectWms(events, Infinity, log);
   const c = st.customers.get(customerId);
   if (!c) throw new Error('No such warehouse customer.');
   const bySku = palletDaysOf(st, customerId, from, to);
@@ -680,8 +734,8 @@ function billFor(events: readonly KernelEvent[], customerId: string, from: numbe
 /** A customer’s draft bill for [from, to): storage by pallet-day at the per-item rate where one is set, else the
  *  base rate, and handling by pallet received and by pallet dispatched at the handling rate. No minimum: that is
  *  a monthly term, applied by `wmsMonthlyBill`. */
-export function wmsBill(events: readonly KernelEvent[], customerId: string, from: number, to: number): WmsBill {
-  return billFor(events, customerId, from, to, false);
+export function wmsBill(events: readonly KernelEvent[], customerId: string, from: number, to: number, log: WmsLog = 'team'): WmsBill {
+  return billFor(events, customerId, from, to, false, log);
 }
 /** The most recent completed monthly period at `at` for a cut-off day: [the cut-off day a month before, the
  *  cut-off day], in UTC. A cut-off of 1 is the calendar month just ended. */
@@ -695,11 +749,11 @@ export function wmsMonthPeriod(at: number, cutoffDay: number): { from: number; t
 }
 /** A customer’s monthly draft bill: the most recent completed month to its cut-off day, topped up to its minimum
  *  monthly charge where storage and handling come to less. The bill a person approves. */
-export function wmsMonthlyBill(events: readonly KernelEvent[], customerId: string, at: number): WmsBill {
-  const c = projectWms(events).customers.get(customerId);
+export function wmsMonthlyBill(events: readonly KernelEvent[], customerId: string, at: number, log: WmsLog = 'team'): WmsBill {
+  const c = projectWms(events, Infinity, log).customers.get(customerId);
   if (!c) throw new Error('No such warehouse customer.');
   const { from, to } = wmsMonthPeriod(at, c.cutoffDay);
-  return billFor(events, customerId, from, to, true);
+  return billFor(events, customerId, from, to, true, log);
 }
 /** A monthly bill’s deterministic id: the same customer and period is the same bill, approved once (rule 1). */
 export const wmsBillId = (customerId: string, from: number, to: number) => `wmsbill-${customerId}-${from}-${to}`;
@@ -726,15 +780,17 @@ export function wmsInvoiceLine(bill: WmsBill, customerName: string): InvoiceLine
   };
 }
 
-/** Everything a warehouse customer may see: its own stock, notices, pick lists, dock slots and draft bill. Nothing of others. */
-export function customerView(events: readonly KernelEvent[], customerId: string, from: number, to: number) {
-  const st = projectWms(events);
+/** Everything a warehouse customer may see: its own stock, notices, requests, pick lists, dock slots and draft bill.
+ *  Nothing of others. The portal gives the client-safe copy it can read; the warehouse, its own log. */
+export function customerView(events: readonly KernelEvent[], customerId: string, from: number, to: number, log: WmsLog = 'team') {
+  const st = projectWms(events, Infinity, log);
   const c = st.customers.get(customerId);
   if (!c) throw new Error('No such warehouse customer.');
   return {
     customer: { id: c.id, name: c.name },
     stock: stockOf(st, customerId).map(({ location, sku, units, at }) => ({ location, sku, units, since: at })),
-    notices: [...st.asns.values()].filter((a) => a.customerId === customerId).map((a) => ({ ref: a.ref, expectedAt: a.expectedAt, status: a.status, differences: asnDifferences(a) })),
+    notices: [...st.asns.values()].filter((a) => a.customerId === customerId).map((a) => ({ ref: a.ref, expectedAt: a.expectedAt, lines: a.lines, from: a.from, status: a.status, differences: asnDifferences(a) })),
+    requests: [...st.requests.values()].filter((x) => x.customerId === customerId).sort((a, b) => b.at - a.at).map((x) => ({ id: x.requestId, orderRef: x.orderRef, wantedAt: x.wantedAt, lines: x.lines, status: requestStatus(st, x), ...(x.declined ? { reason: x.declined.reason } : {}) })),
     pickLists: [...st.picks.values()].filter((pk) => pk.customerId === customerId).map((pk) => ({
       orderRef: pk.orderRef,
       status: pk.status,
@@ -743,7 +799,7 @@ export function customerView(events: readonly KernelEvent[], customerId: string,
       ...(pk.dispatched ? { shipmentRef: pk.dispatched.shipmentRef, dispatchedAt: pk.dispatched.at } : {}),
     })),
     dockSlots: [...st.slots.values()].filter((x) => x.customerId === customerId && x.status !== 'cancelled').sort((a, b) => a.start - b.start).map((x) => ({ kind: x.kind, ref: x.kind === 'receiving' ? st.asns.get(x.refId)?.ref : st.picks.get(x.refId)?.orderRef, carrier: x.carrier, dock: x.dock, start: x.start, status: x.status })),
-    bill: wmsBill(events, customerId, from, to),
+    bill: wmsBill(events, customerId, from, to, log),
     approvedBills: [...st.bills.values()].filter((b) => b.customerId === customerId).sort((a, b) => a.from - b.from).map((b) => ({ from: b.from, to: b.to, totalInr: b.totalInr })),
   };
 }
