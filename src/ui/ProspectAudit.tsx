@@ -4,25 +4,41 @@
 // The prospect's files stay in this page. They are read with the spreadsheet importer's own reader and column
 // matching, audited by kernel/prospect.ts on the freight audit's own match, and held only in memory: nothing is
 // recorded as an event, written to the store or browser storage, or sent anywhere. Reloading or closing the page
-// clears them, and the browser asks first.
-import { useEffect, useMemo, useRef, useState } from 'react';
+// clears them, and the browser asks first. Invoices may also be PDFs (#1349): their text, or a scan's by OCR, is read in the
+// page into rows (kernel/prospectpdf.ts) that a person confirms (ProspectPdf.tsx) before they count as the invoice file.
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { auditProspect, FINDING_LABEL, headline, PROSPECT_FIELDS, prospectTable, readProspectInvoices, readProspectRates, readProspectShipments, reportSheets, type ProspectFile, type ProspectPack, type ProspectReport } from '@/kernel/prospect';
 import { SAMPLE_PROSPECT, sampleProspect } from '@/kernel/prospectsample';
 import { guessMapping, missingFields, toWorkbook, type RowError, type SheetMapping } from '@/kernel/sheets';
 import { money } from '@/kernel/audit';
-import { Btn, cx, Intro, PageHead, Stat } from './bits';
+import type { PdfFile } from '@/kernel/prospectpdf';
+import { Btn, cx, Intro, PageHead, Stat, Waiting } from './bits';
 import { loadXlsx, readFileRows, saveFile } from './xlsx';
 import { day } from './format';
 import { prospectErrorText } from './prospectErrorText';
 
-type Slot = { name: string; rows: string[][]; map: SheetMapping };
+// only a prospect with PDFs needs the reader and its table
+const PdfReview = lazy(() => import('./ProspectPdf').then((m) => ({ default: m.PdfReview })));
+
+type Slot = {
+  name: string;
+  rows: string[][];
+  map: SheetMapping;
+  /** invoices confirmed from PDFs: the files, to look at again, and where each row came from */
+  pdf?: { files: PdfFile[]; from: Record<number, string> };
+};
 interface Kept {
   who: string;
   files: Partial<Record<ProspectFile, Slot>>;
   simulated: boolean;
   report: ProspectReport | null;
+  /** rows read from PDFs and not confirmed yet: no part of the audit */
+  review?: PdfFile[];
+  /** the PDFs themselves, by file id, so a person can open the page beside the rows */
+  blobs?: Record<string, Blob>;
 }
+const isPdf = (f: File) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
 // Held in this module, not in the store, so moving to another tab and back keeps the files; a reload clears them.
 let kept: Kept = { who: '', files: {}, simulated: false, report: null };
 
@@ -35,11 +51,12 @@ export function ProspectAudit() {
   const [st, setSt] = useState<Kept>(kept);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [step, setStep] = useState<string | null>(null);
   const set = (next: Kept) => {
     kept = next;
     setSt(next);
   };
-  const loaded = ORDER.some((f) => st.files[f]);
+  const loaded = ORDER.some((f) => st.files[f]) || !!st.review;
   // the browser asks before the page closes or reloads while a prospect's files are open
   useEffect(() => {
     if (!loaded) return;
@@ -55,13 +72,59 @@ export function ProspectAudit() {
     const { invoices, rates, shipments } = st.files;
     return { invoices: invoices ? readProspectInvoices(invoices.rows, invoices.map) : null, rates: rates ? readProspectRates(rates.rows, rates.map) : null, shipments: shipments ? readProspectShipments(shipments.rows, shipments.map) : null };
   }, [st.files]);
-  const ready = !!reads.invoices?.items.length && !!reads.rates?.items.length;
+  const ready = !!reads.invoices?.items.length && !!reads.rates?.items.length && !st.review;
 
+  const readPdfs = async (files: { name: string; blob: Blob }[], sample: boolean) => {
+    const [{ readPdfPlaced, PdfRefused }, { addPdfFiles, readInvoicePdf }] = await Promise.all([import('@/kernel/docscan'), import('@/kernel/prospectpdf')]);
+    const read: PdfFile[] = [];
+    const blobs: Record<string, Blob> = {};
+    for (const [i, { name, blob }] of files.entries()) {
+      const say = (s: string) => setStep(files.length > 1 ? `File ${i + 1} of ${files.length}: ${s}` : s);
+      let one: PdfFile;
+      try {
+        const { pages, notes } = await readPdfPlaced(blob, say);
+        one = readInvoicePdf(name, pages, notes);
+      } catch (e) {
+        const why = e instanceof PdfRefused ? e.message : 'This PDF could not be read. Save its charges as an Excel (.xlsx) or CSV file and choose that instead.';
+        one = { id: `pdf-${i}-${name}`, name, print: '', invoices: [], notes: [], refused: why };
+      }
+      read.push(one);
+      blobs[one.id] = blob;
+    }
+    // more PDFs join the ones already open or confirmed; a refused file from last time is not shown again
+    const before = kept.review ?? kept.files.invoices?.pdf?.files ?? [];
+    // a sample among them keeps the whole marked as sample data (rule 8)
+    set({ ...kept, simulated: sample || (before.length > 0 && kept.simulated), review: addPdfFiles(before.filter((x) => !x.refused), read), blobs: { ...kept.blobs, ...blobs } });
+  };
+  const openPdfs = async (files: { name: string; blob: Blob }[], sample = false) => {
+    setErr(null);
+    setStep('Opening the PDF…');
+    try {
+      await readPdfs(files, sample);
+    } catch {
+      setErr('The PDF reader could not start. Check the connection and try again, or choose an Excel or CSV file.');
+    } finally {
+      setStep(null);
+    }
+  };
+  const confirmPdfs = async () => {
+    const { pdfRows } = await import('@/kernel/prospectpdf');
+    const files = (kept.review ?? []).filter((f) => f.invoices.some((i) => i.lines.some((l) => l.use)));
+    const { rows, map, from } = pdfRows(files.flatMap((f) => f.invoices));
+    const name = files.length === 1 ? files[0].name : `${files.length} PDF invoices`;
+    set({ ...kept, files: { ...kept.files, invoices: { name, rows, map, pdf: { files, from } } }, review: undefined, report: null });
+  };
+  const openAll = (f: ProspectFile, files: File[]) => {
+    const pdfs = files.filter(isPdf);
+    if (pdfs.length && pdfs.length === files.length && f === 'invoices') return openPdfs(pdfs.map((x) => ({ name: x.name, blob: x })));
+    if (files.length > 1) return setErr('Choose either PDFs, as many as you like, or one Excel or CSV file.');
+    return open(f, files[0]);
+  };
   const open = async (f: ProspectFile, file: File) => {
     setErr(null);
     try {
       const rows = await readFileRows(file, true, true);
-      set({ ...st, files: { ...st.files, [f]: { name: file.name, rows, map: guessMapping(prospectTable(rows, f).headers, PROSPECT_FIELDS[f].fields) } }, simulated: false, report: null });
+      set({ ...st, files: { ...st.files, [f]: { name: file.name, rows, map: guessMapping(prospectTable(rows, f).headers, PROSPECT_FIELDS[f].fields) } }, simulated: false, report: null, ...(f === 'invoices' ? { review: undefined } : {}) });
     } catch {
       setErr('This file could not be read. Save it as an Excel (.xlsx) or CSV file, then choose it again.');
     }
@@ -70,6 +133,19 @@ export function ProspectAudit() {
     const p = sampleProspect(k.now);
     const slot = (name: string, rows: string[][], f: ProspectFile): Slot => ({ name, rows, map: guessMapping(prospectTable(rows, f).headers, PROSPECT_FIELDS[f].fields) });
     set({ who: SAMPLE_PROSPECT, files: { invoices: slot('sample-invoices.xlsx', p.invoices, 'invoices'), rates: slot('sample-rate-sheet.xlsx', p.rates, 'rates'), shipments: slot('sample-shipments.xlsx', p.shipments, 'shipments') }, simulated: true, report: null });
+  };
+  // the practice prospect's rates and shipments, with a few of its invoices as the carriers would send them
+  const samplePdfs = async () => {
+    setErr(null);
+    setStep('Making the sample PDFs…');
+    const { samplePdfInvoices } = await import('@/kernel/prospectpdfsample');
+    const p = sampleProspect(k.now);
+    const bad = new Set(p.planted.filter((x) => ['base_overcharge', 'no_basis', 'total_mismatch', 'duplicate_line'].includes(x.kind)).map((x) => x.invoice));
+    const pick = samplePdfInvoices(k.now).filter((x) => bad.has(x.invoice));
+    const one = ['BHL', 'SAC', 'KRW'].flatMap((c) => pick.filter((x) => x.invoice.startsWith(c)).slice(0, c === 'KRW' ? 1 : 2));
+    const slot = (name: string, rows: string[][], f: ProspectFile): Slot => ({ name, rows, map: guessMapping(prospectTable(rows, f).headers, PROSPECT_FIELDS[f].fields) });
+    set({ who: SAMPLE_PROSPECT, files: { rates: slot('sample-rate-sheet.xlsx', p.rates, 'rates'), shipments: slot('sample-shipments.xlsx', p.shipments, 'shipments') }, simulated: true, report: null });
+    await openPdfs(one.map((x) => ({ name: x.name, blob: new Blob([x.bytes as BlobPart], { type: 'application/pdf' }) })), true);
   };
   const run = () => {
     setBusy(true);
@@ -105,6 +181,11 @@ export function ProspectAudit() {
             <input className="h-7 w-64 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]" value={st.who} placeholder="Their company name, for the report" onChange={(e) => set({ ...st, who: e.target.value })} aria-label="Prospect name" />
           </label>
           {k.canSimulate && <Btn onClick={sample}>Try the sample prospect</Btn>}
+          {k.canSimulate && (
+            <Btn onClick={samplePdfs} disabled={!!step}>
+              Try sample PDF invoices
+            </Btn>
+          )}
           {loaded && (
             <Btn kind="line" onClick={clear}>
               Clear their files
@@ -112,28 +193,39 @@ export function ProspectAudit() {
           )}
         </div>
         {st.simulated && <p className="text-[12px] text-amber">Sample prospect: every carrier, invoice and rate in it is made up for practice.</p>}
+        {step && (
+          <Waiting inline className="text-small">
+            {step}
+          </Waiting>
+        )}
         {err && <p className="text-[12.5px] text-red">{err}</p>}
       </section>
 
       <div className="grid gap-px border-b border-line bg-line lg:grid-cols-3">
         {ORDER.map((f) => (
-          <FileSlot key={f} f={f} slot={st.files[f]} result={reads[f]} onOpen={(file) => open(f, file)} onMap={(map) => set({ ...st, files: { ...st.files, [f]: { ...st.files[f]!, map } }, report: null })} onRemove={() => set({ ...st, files: { ...st.files, [f]: undefined }, report: null })} />
+          <FileSlot key={f} f={f} slot={st.files[f]} result={reads[f]} busy={!!step} onOpen={(files) => openAll(f, files)} onReview={() => set({ ...st, review: st.files[f]?.pdf?.files })} onMap={(map) => set({ ...st, files: { ...st.files, [f]: { ...st.files[f]!, map } }, report: null })} onRemove={() => set({ ...st, files: { ...st.files, [f]: undefined }, report: null })} />
         ))}
       </div>
+
+      {st.review && (
+        <Suspense fallback={<Waiting className="p-5">Opening the rows…</Waiting>}>
+          <PdfReview files={st.review} blobs={st.blobs ?? {}} replaces={st.files.invoices && !st.files.invoices.pdf ? st.files.invoices.name : undefined} onChange={(change) => set({ ...kept, review: change(kept.review ?? []) })} onConfirm={confirmPdfs} onCancel={() => set({ ...st, review: undefined })} />
+        </Suspense>
+      )}
 
       <section className="flex flex-wrap items-center gap-3 border-b border-line bg-bg p-5">
         <Btn kind="solid" disabled={!ready || busy} onClick={run}>
           {busy ? 'Auditing…' : st.report ? 'Run the audit again' : 'Run the audit'}
         </Btn>
-        {!ready && <span className="text-[12.5px] text-muted">Needs the invoices and the rate cards; the shipment export is optional.</span>}
+        {!ready && <span className="text-[12.5px] text-muted">{st.review ? 'Confirm the rows read from the PDFs first.' : 'Needs the invoices and the rate cards; the shipment export is optional.'}</span>}
       </section>
 
-      {st.report && <Report r={st.report} who={st.who.trim() || 'the prospect'} />}
+      {st.report && <Report r={st.report} who={st.who.trim() || 'the prospect'} from={st.files.invoices?.pdf?.from} />}
     </div>
   );
 }
 
-function FileSlot({ f, slot, result, onOpen, onMap, onRemove }: { f: ProspectFile; slot?: Slot; result: { items: unknown[]; errors: RowError[]; rows: number } | null; onOpen: (file: File) => void; onMap: (m: SheetMapping) => void; onRemove: () => void }) {
+function FileSlot({ f, slot, result, busy, onOpen, onReview, onMap, onRemove }: { f: ProspectFile; slot?: Slot; result: { items: unknown[]; errors: RowError[]; rows: number } | null; busy: boolean; onOpen: (files: File[]) => void; onReview: () => void; onMap: (m: SheetMapping) => void; onRemove: () => void }) {
   const spec = PROSPECT_FIELDS[f];
   const headers = useMemo(() => (slot ? prospectTable(slot.rows, f).headers.filter(Boolean) : []), [slot, f]);
   const missing = slot ? missingFields(slot.map, spec.fields) : [];
@@ -143,8 +235,20 @@ function FileSlot({ f, slot, result, onOpen, onMap, onRemove }: { f: ProspectFil
       <p className="text-[12px] text-muted">{spec.help}</p>
       <div className="flex flex-wrap items-center gap-2">
         <label className="inline-flex h-7 cursor-pointer items-center rounded-[4px] border border-line bg-raise px-2.5 text-[12.5px] font-medium hover:bg-hover">
-          {slot ? 'Choose another file' : 'Choose a file'}
-          <input type="file" accept=".xlsx,.xls,.csv" className="sr-only" aria-label={`${spec.label} file`} onChange={(e) => e.target.files?.[0] && onOpen(e.target.files[0])} />
+          {slot?.pdf ? 'Add PDFs or choose another file' : slot ? 'Choose another file' : f === 'invoices' ? 'Choose PDFs, or an Excel or CSV file' : 'Choose a file'}
+          <input
+            type="file"
+            accept={f === 'invoices' ? '.pdf,.xlsx,.xls,.csv,application/pdf' : '.xlsx,.xls,.csv'}
+            multiple={f === 'invoices'}
+            disabled={busy}
+            className="sr-only"
+            aria-label={`${spec.label} file`}
+            onChange={(e) => {
+              const files = [...(e.target.files ?? [])];
+              e.target.value = ''; // the same file can be chosen again after it was left out
+              if (files.length) onOpen(files);
+            }}
+          />
         </label>
         {slot && (
           <button className="text-[12px] text-muted underline" onClick={onRemove}>
@@ -157,8 +261,13 @@ function FileSlot({ f, slot, result, onOpen, onMap, onRemove }: { f: ProspectFil
           <p className={cx('text-[12.5px]', result.errors.length ? 'text-amber' : 'text-muted')} data-testid={`prospect-${f}-read`}>
             {slot.name}: {result.items.length.toLocaleString('en-IN')} of {result.rows.toLocaleString('en-IN')} rows read{result.errors.length ? `; ${result.errors.length} problems, those rows are left out` : ''}
           </p>
+          {slot.pdf && (
+            <button className="text-[12px] text-muted underline" onClick={onReview}>
+              See or change the rows
+            </button>
+          )}
           {missing.length > 0 && <p className="text-[12.5px] text-red">Choose a column for {missing.join(', ')}.</p>}
-          <details open={missing.length > 0}>
+          {!slot.pdf && <details open={missing.length > 0}>
             <summary className="cursor-pointer text-[12px] text-muted">Columns</summary>
             <div className="mt-2 grid gap-x-3 gap-y-1.5 sm:grid-cols-2">
               {spec.fields.map((fl) => (
@@ -178,7 +287,7 @@ function FileSlot({ f, slot, result, onOpen, onMap, onRemove }: { f: ProspectFil
                 </label>
               ))}
             </div>
-          </details>
+          </details>}
           {result.errors.length > 0 && (
             <details>
               <summary className="cursor-pointer text-[12px] text-muted">Problems by row</summary>
@@ -214,9 +323,9 @@ function printEl(el: HTMLElement | null) {
   }
 }
 
-async function downloadReport(r: ProspectReport, who: string) {
+async function downloadReport(r: ProspectReport, who: string, from?: Record<number, string>) {
   const X = await loadXlsx();
-  const specs = reportSheets(r, who);
+  const specs = reportSheets(r, who, from);
   const wb = toWorkbook(X, specs[0], r.generatedAt);
   for (const s of specs.slice(1)) {
     const one = toWorkbook(X, s, r.generatedAt);
@@ -230,7 +339,7 @@ async function downloadReport(r: ProspectReport, who: string) {
 const th = 'py-1 pr-3 text-left font-normal text-[11.5px] text-muted';
 const td = 'py-1 pr-3 align-top';
 
-function Report({ r, who }: { r: ProspectReport; who: string }) {
+function Report({ r, who, from }: { r: ProspectReport; who: string; from?: Record<number, string> }) {
   const page = useRef<HTMLDivElement>(null);
   const [all, setAll] = useState(false);
   const shown = all ? r.findings : r.findings.slice(0, 100);
@@ -241,7 +350,7 @@ function Report({ r, who }: { r: ProspectReport; who: string }) {
         <Btn kind="solid" onClick={() => printEl(page.current)}>
           Print or save as PDF
         </Btn>
-        <Btn kind="line" onClick={() => downloadReport(r, who)}>
+        <Btn kind="line" onClick={() => downloadReport(r, who, from)}>
           Download Excel
         </Btn>
         <span className="text-[12px] text-muted">The PDF lists every finding; Excel also lists every line not checked.</span>
@@ -323,7 +432,7 @@ function Report({ r, who }: { r: ProspectReport; who: string }) {
                     <td className={td}>
                       <span className="font-medium">{FINDING_LABEL[f.kind]}.</span> {f.evidence}
                       {f.basis === 'ratesheet' && <span className="text-muted"> Holds if the rate sheet lists every charge the contract allows.</span>}
-                      <div className="text-faint">row {f.row} of the invoice file</div>
+                      <div className="text-faint">{from ? `${from[f.row] ?? 'the PDF invoices'} (row ${f.row})` : `row ${f.row} of the invoice file`}</div>
                     </td>
                   </tr>
                 ))}

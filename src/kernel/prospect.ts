@@ -28,7 +28,7 @@ export type ProspectFile = 'invoices' | 'rates' | 'shipments';
 export const PROSPECT_FIELDS: Record<ProspectFile, { label: string; help: string; fields: Field[] }> = {
   invoices: {
     label: 'Carrier invoices',
-    help: 'One row per invoice line: the invoice number, carrier, date, the shipment reference (container, LR, air waybill or bill of lading), the lane, the charge and its amount. Rows with the same carrier, invoice number and date make one invoice.',
+    help: 'Spreadsheets need one row per invoice line: the invoice number, carrier, date, the shipment reference (container, LR, air waybill or bill of lading), the lane, the charge and its amount. Rows with the same carrier, invoice number and date make one invoice. PDFs are read into the same rows, which you confirm.',
     fields: [
       { key: 'invoice', label: 'Invoice number', required: true, aliases: ['invoice', 'invoice no', 'invoice number', 'inv no', 'bill no', 'bill number', 'document no', 'document number', 'voucher no'] },
       { key: 'carrier', label: 'Carrier', required: true, aliases: ['carrier', 'vendor', 'supplier', 'transporter', 'provider', 'party', 'vendor name', 'carrier name'] },
@@ -1020,7 +1020,10 @@ function invoiceDayForExport(t: number): number {
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 }
 const DATA_LINE = 'The prospect’s own files, read in this browser and not stored by 4PL OS.';
-export function reportSheets(r: ProspectReport, who: string): SheetSpec[] {
+/** `from` says where each row was read when the invoices came as PDFs (#1349): their row numbers mean little without it. */
+export function reportSheets(r: ProspectReport, who: string, from?: Record<number, string>): SheetSpec[] {
+  const place: Col[] = from ? [{ key: 'from', label: 'PDF and page' }] : [];
+  const at = <T extends { row?: number }>(x: T) => (from ? { ...x, from: (x.row != null && from[x.row]) || '' } : x);
   const audience = 'client' as const;
   const common = { audience, simulated: r.simulated, dataLine: DATA_LINE };
   const period = r.period ? `${dayText(r.period.from)} to ${dayText(r.period.to)}` : 'no dates';
@@ -1060,8 +1063,9 @@ export function reportSheets(r: ProspectReport, who: string): SheetSpec[] {
         { key: 'basis', label: 'Rests on' },
         { key: 'evidence', label: 'Evidence' },
         { key: 'row', label: 'Row in the invoice file', type: 'number' },
+        ...place,
       ],
-      rows: r.findings.map((f) => ({ ...f, date: invoiceDayForExport(f.date), kind: FINDING_LABEL[f.kind], basis: f.basis === 'contract' ? 'The contract or the invoice' : 'The rate sheet being complete' })),
+      rows: r.findings.map((f) => ({ ...at(f), date: invoiceDayForExport(f.date), kind: FINDING_LABEL[f.kind], basis: f.basis === 'contract' ? 'The contract or the invoice' : 'The rate sheet being complete' })),
     },
     {
       ...common,
@@ -1077,8 +1081,9 @@ export function reportSheets(r: ProspectReport, who: string): SheetSpec[] {
         { key: 'amount', label: 'Amount', type: 'money', dp: 2 },
         { key: 'why', label: 'Why' },
         { key: 'row', label: 'Row in the invoice file', type: 'number' },
+        ...place,
       ],
-      rows: r.queries.map((q) => ({ ...q, date: invoiceDayForExport(q.date), kind: q.kind === 'near-duplicate' ? 'Possible duplicate' : 'Hold' })),
+      rows: r.queries.map((q) => ({ ...at(q), date: invoiceDayForExport(q.date), kind: q.kind === 'near-duplicate' ? 'Possible duplicate' : 'Hold' })),
     },
     {
       ...common,
@@ -1093,8 +1098,9 @@ export function reportSheets(r: ProspectReport, who: string): SheetSpec[] {
         { key: 'amount', label: 'Amount', type: 'money', dp: 2 },
         { key: 'reason', label: 'Why not checked' },
         { key: 'row', label: 'Row in the invoice file', type: 'number' },
+        ...place,
       ],
-      rows: r.unchecked.map((u) => ({ ...u })),
+      rows: r.unchecked.map((u) => ({ ...at(u) })),
     },
   ];
 }
