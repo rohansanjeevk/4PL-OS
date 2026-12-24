@@ -1,5 +1,6 @@
 // Answers to requests for customs papers (#1238): what a simulated holder sends and when, that it goes through Intake and
 // the same checks, that a corrected paper takes the old one's place, and that an unanswered request comes back.
+import { readEway } from '../../src/kernel/eway';
 import { ok, done } from './_ok';
 import type { KernelEvent, ShipmentState } from '../../src/kernel/types';
 import { creationEvent, dueEvents, makePlan } from '../../src/kernel/sim';
@@ -134,7 +135,7 @@ const next = flat.slice(i).find((x) => x.m.act != null)!.m.act!;
 ok('a skipped step gets a time between the reported ones around it', /simulated/.test(step.label) && step.candidates[0].code === skipped.m.code && step.candidates[0].at! >= before && step.candidates[0].at! <= next);
 const truck = [...ships.values()].find((s) => s.legs.some((l) => l.details.ewayBill && l.milestones.at(-1)!.act == null))!;
 const eway = simulatedReply(chase('eway', truck, truck.legs.find((l) => l.details.ewayBill && l.milestones.at(-1)!.act == null)!), truck, NOW)!;
-ok('an e-way bill gets a new arrival to post, and its validity only in words', eway.candidates.length === 1 && eway.candidates[0].classifier === 'EST' && /extended to/.test(eway.snippet));
+ok('an e-way bill gets a new arrival to post, and a validity in its words for a person to record (#1220)', eway.candidates.length === 1 && eway.candidates[0].classifier === 'EST' && (readEway(eway.snippet)?.validUntil ?? 0) > eway.candidates[0].at! && !!readEway(eway.snippet)?.number, eway.snippet);
 
 // ---- the Academy's case ----
 const made = customsPapersCase({ learner: 'u1', lessonId: 'oa-customs-papers', attempt: 1, now: NOW });
