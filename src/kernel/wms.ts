@@ -1,8 +1,10 @@
 // Light warehouse for 3PL operators (#516): receiving against advance notices, putaway to locations, stock
 // per customer per location, outbound picks and dispatch, and storage billing per customer. The design and the
-// slices still to come are in docs/WAREHOUSE.md. Built standalone-first; shown in the sandbox with practice customers.
+// slices still to come are in docs/WAREHOUSE.md. In the sandbox with practice customers, and in the live workspace with
+// the team's own clients, sites, orders and shipments: the same events and the same rules, nothing made up (rule 7).
 //
-//   site        locations as aisle, bay and level (A01-03-2), one pallet each (WMS_SITE_SET)
+//   site        locations as aisle, bay and level (A01-03-2), one pallet each (WMS_SITE_SET). Two sites can both have an
+//               A01-01-1, so a location is always read with its site; a new layout may not drop one that holds a pallet
 //   customer    a brand the warehouse stores for, its site and its rates: storage per pallet a day and handling per
 //               pallet received (WMS_CUSTOMER_SET, admin only: the rates are what the customer is charged)
 //   notice      an advance shipping notice: what a customer says is coming, by item, in pallets and units (WMS_ASN_SET)
@@ -12,7 +14,8 @@
 //               customer; a pallet can only be put away once it was received
 //   stock       pallets and units per customer, item and location
 //   pick list   what an order asks the warehouse to send out, by item, in pallets and units (WMS_PICK_LIST_SET,
-//               made from an order's lines by pickListFromOrder). A shortfall against stock is shown, never hidden
+//               made from an order's lines by pickListFromOrder). A shortfall against stock is shown, never hidden. A
+//               list can be corrected until it is dispatched, never below what is already picked
 //   picked      one pallet taken from its location for a pick list (WMS_PICKED), oldest putaway first: a pick that
 //               is not first in, first out for that customer and item is refused with the location to pick instead
 //   dispatched  a fully picked list leaves against a shipment reference (WMS_DISPATCHED). Storage is charged until
@@ -109,6 +112,8 @@ export interface WmsCustomer {
   skuStorageRates: WmsSkuRate[];
   /** GST state code for the client invoice’s place of supply, where known */
   gstState?: string;
+  /** when the customer was first set up: no minimum is charged for a month that ended before it */
+  since: number;
   simulated: boolean;
 }
 /** A monthly bill a person approved, ready to become a client invoice line. The invoice itself is a draft. */
@@ -135,6 +140,7 @@ export interface WmsAsn {
   simulated: boolean;
 }
 export interface WmsPallet {
+  site: string;
   location: string;
   customerId: string;
   sku: string;
@@ -185,13 +191,15 @@ export interface WmsSlot {
   arrivedAt?: number;
   startedAt?: number;
   releasedAt?: number;
+  /** how many times this dock and time was booked for this notice or pick list, counting bookings since cancelled */
+  times: number;
   simulated: boolean;
 }
 export interface WmsState {
   sites: Map<string, { aisles: number; bays: number; levels: number; locations: string[] }>;
   customers: Map<string, WmsCustomer>;
   asns: Map<string, WmsAsn>;
-  /** location → the pallet in it */
+  /** site and location (palletKey) → the pallet in it */
   pallets: Map<string, WmsPallet>;
   picks: Map<string, WmsPick>;
   dockSetup: Map<string, WmsDockSetup>;
@@ -199,8 +207,11 @@ export interface WmsState {
   slots: Map<string, WmsSlot>;
   bills: Map<string, WmsApprovedBill>;
   /** events refused by the rules above, with the reason, so a screen can say why something did not happen */
-  refused: { type: string; reason: string }[];
+  refused: { type: string; reason: string; at: number; by: string }[];
 }
+/** Where a pallet is, as one key: locations are named alike at every site. */
+export const palletKey = (site: string, location: string) => `${site}|${location}`;
+export const palletAt = (st: WmsState, site: string, location: string): WmsPallet | undefined => st.pallets.get(palletKey(site, location));
 
 const loc = (a: number, b: number, l: number) => `A${String(a).padStart(2, '0')}-${String(b).padStart(2, '0')}-${l}`;
 export function siteLocations(aisles: number, bays: number, levels: number): string[] {
@@ -213,10 +224,14 @@ const goodLines = (ls: unknown): ls is WmsLine[] =>
 const goodPickLines = (ls: unknown): ls is WmsPickLine[] => goodLines(ls) && ls.some((x) => x.pallets > 0);
 const sum = (ls: WmsLine[], sku: string, k: 'pallets' | 'units') => ls.filter((x) => x.sku === sku).reduce((a, x) => a + x[k], 0);
 
+const pickStatus = (pk: WmsPick): 'open' | 'picking' | 'picked' =>
+  !pk.picked.length ? 'open' : pk.lines.every((l) => pk.picked.filter((x) => x.sku === l.sku).length >= sum(pk.lines, l.sku, 'pallets')) ? 'picked' : 'picking';
+
 /** The warehouse as the log tells it, as of `asOf` (default: everything). */
 export function projectWms(events: readonly KernelEvent[], asOf = Infinity): WmsState {
   const st: WmsState = { sites: new Map(), customers: new Map(), asns: new Map(), pallets: new Map(), picks: new Map(), dockSetup: new Map(), carrierLinks: new Map(), slots: new Map(), bills: new Map(), refused: [] };
-  const no = (type: string, reason: string) => st.refused.push({ type, reason });
+  let cur: KernelEvent | undefined;
+  const no = (type: string, reason: string) => st.refused.push({ type, reason, at: cur?.recordedAt ?? 0, by: cur?.actor ?? '' });
   // events written in the same millisecond can come back in any order (a batch, the practice loader): within one
   // millisecond, apply them in the order the rules need: site, customer, notice, receipt, putaway, pick list, pick, dispatch
   const rank: Record<string, number> = { WMS_SITE_SET: 0, WMS_CUSTOMER_SET: 1, WMS_ASN_SET: 2, WMS_RECEIVED: 3, WMS_PUTAWAY: 4, WMS_PICK_LIST_SET: 5, WMS_PICKED: 6, WMS_DISPATCHED: 7, WMS_DOCK_SETUP_SET: 8, WMS_CARRIER_LINK_SET: 9, WMS_SLOT_BOOKED: 10, WMS_TRUCK_GATE: 11, WMS_SLOT_CANCELLED: 12, WMS_BILL_APPROVED: 13 };
@@ -232,10 +247,15 @@ export function projectWms(events: readonly KernelEvent[], asOf = Infinity): Wms
   const ordered = events.filter((e) => e.type.startsWith('WMS_')).map((e, i) => ({ e, i })).sort((a, b) => a.e.recordedAt - b.e.recordedAt || rank[a.e.type] - rank[b.e.type] || putawayAt(a.e) - putawayAt(b.e) || gateAt(a.e) - gateAt(b.e) || a.i - b.i).map((x) => x.e);
   for (const raw of ordered) {
     const e = raw as KernelEvent & WmsEvent;
+    cur = raw;
     if (e.type === 'WMS_SITE_SET') {
       const ok = [e.aisles, e.bays, e.levels].every((n) => Number.isInteger(n) && n >= 1) && e.aisles <= 50 && e.bays <= 99 && e.levels <= 9;
       if (!ok) { no(e.type, 'a site needs 1 to 50 aisles, 1 to 99 bays and 1 to 9 levels'); continue; }
-      st.sites.set(e.site, { aisles: e.aisles, bays: e.bays, levels: e.levels, locations: siteLocations(e.aisles, e.bays, e.levels) });
+      const locations = siteLocations(e.aisles, e.bays, e.levels);
+      const kept = new Set(locations);
+      const lost = [...st.pallets.values()].find((x) => x.site === e.site && !kept.has(x.location));
+      if (lost) { no(e.type, `${lost.location} holds a pallet, so the layout must keep it`); continue; }
+      st.sites.set(e.site, { aisles: e.aisles, bays: e.bays, levels: e.levels, locations });
     } else if (e.type === 'WMS_CUSTOMER_SET') {
       const skuRates = e.skuStorageRates ?? [];
       const termsOk =
@@ -245,6 +265,8 @@ export function projectWms(events: readonly KernelEvent[], asOf = Infinity): Wms
         skuRates.every((r) => r && typeof r.sku === 'string' && r.sku.length > 0 && r.sku.length <= 60 && Number.isFinite(r.storagePalletDayInr) && r.storagePalletDayInr >= 0) &&
         (e.gstState === undefined || /^[0-9]{2}$/.test(e.gstState));
       if (!(e.storagePalletDayInr >= 0 && e.inboundPalletInr >= 0) || !e.name?.trim() || !termsOk) { no(e.type, 'a customer needs a name, rates of zero or more, a cut-off day of 1 to 28 and per-item rates of zero or more'); continue; }
+      const was = st.customers.get(e.customerId);
+      if (was && was.site !== e.site && ([...st.pallets.values()].some((x) => x.customerId === e.customerId) || atDock(st, e.customerId).length)) { no(e.type, 'a customer with pallets at a site cannot be moved to another one'); continue; }
       const bySku = new Map(skuRates.map((r) => [r.sku, r.storagePalletDayInr]));
       st.customers.set(e.customerId, {
         id: e.customerId,
@@ -256,6 +278,7 @@ export function projectWms(events: readonly KernelEvent[], asOf = Infinity): Wms
         cutoffDay: e.cutoffDay ?? 1,
         skuStorageRates: [...bySku.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([sku, storagePalletDayInr]) => ({ sku, storagePalletDayInr })),
         ...(e.gstState ? { gstState: e.gstState } : {}),
+        since: was?.since ?? raw.recordedAt,
         simulated: !!e.simulated,
       });
     } else if (e.type === 'WMS_ASN_SET') {
@@ -278,20 +301,25 @@ export function projectWms(events: readonly KernelEvent[], asOf = Infinity): Wms
       const c = st.customers.get(a.customerId)!;
       const site = st.sites.get(c.site);
       if (!site?.locations.includes(e.location)) { no(e.type, `no location ${e.location} at the customer's site`); continue; }
-      if (st.pallets.has(e.location)) { no(e.type, `${e.location} already holds a pallet`); continue; }
+      if (palletAt(st, c.site, e.location)) { no(e.type, `${e.location} already holds a pallet`); continue; }
       const got = sum(a.received.lines, e.sku, 'pallets');
       const done = a.putAway[e.sku] ?? 0;
       if (done >= got) { no(e.type, `every received pallet of ${e.sku} is already put away`); continue; }
       if (!Number.isFinite(e.at) || e.at < a.received.at) { no(e.type, 'a pallet is put away after it is received'); continue; }
       const units = got ? Math.round(sum(a.received.lines, e.sku, 'units') / got) : 0;
       a.putAway[e.sku] = done + 1;
-      st.pallets.set(e.location, { location: e.location, customerId: a.customerId, sku: e.sku, units, asnId: a.asnId, at: e.at });
+      st.pallets.set(palletKey(c.site, e.location), { site: c.site, location: e.location, customerId: a.customerId, sku: e.sku, units, asnId: a.asnId, at: e.at });
       if (a.received.lines.every((l) => (a.putAway[l.sku] ?? 0) >= sum(a.received!.lines, l.sku, 'pallets'))) a.status = 'stored';
     } else if (e.type === 'WMS_PICK_LIST_SET') {
       if (!st.customers.has(e.customerId)) { no(e.type, 'no such customer'); continue; }
       if (!goodPickLines(e.lines)) { no(e.type, 'a pick list needs lines of items with whole pallets, at least one pallet'); continue; }
-      if (st.picks.has(e.pickId)) { no(e.type, 'that pick list already exists'); continue; }
-      st.picks.set(e.pickId, { pickId: e.pickId, customerId: e.customerId, orderRef: String(e.orderRef ?? '').slice(0, 60), lines: e.lines, picked: [], status: 'open', simulated: !!e.simulated });
+      const prev = st.picks.get(e.pickId);
+      if (prev && (prev.customerId !== e.customerId || prev.status === 'dispatched')) { no(e.type, 'a pick list cannot change once dispatched or move to another customer'); continue; }
+      const less = prev?.picked.find((x) => sum(e.lines, x.sku, 'pallets') < prev.picked.filter((y) => y.sku === x.sku).length);
+      if (less) { no(e.type, `a pick list cannot ask for less ${less.sku} than is already picked`); continue; }
+      const pk: WmsPick = { pickId: e.pickId, customerId: e.customerId, orderRef: String(e.orderRef ?? '').slice(0, 60), lines: e.lines, picked: prev?.picked ?? [], status: 'open', simulated: !!e.simulated };
+      pk.status = pickStatus(pk);
+      st.picks.set(e.pickId, pk);
     } else if (e.type === 'WMS_PICKED') {
       if (e.at > asOf) continue;
       const pk = st.picks.get(e.pickId);
@@ -300,16 +328,16 @@ export function projectWms(events: readonly KernelEvent[], asOf = Infinity): Wms
       const want = sum(pk.lines, e.sku, 'pallets');
       const got = pk.picked.filter((x) => x.sku === e.sku).length;
       if (got >= want) { no(e.type, `every pallet of ${e.sku} on that pick list is already picked`); continue; }
-      const pallet = st.pallets.get(e.location);
+      const pallet = palletAt(st, st.customers.get(pk.customerId)!.site, e.location);
       if (!pallet) { no(e.type, `no pallet at ${e.location}`); continue; }
       if (pallet.customerId !== pk.customerId) { no(e.type, `${e.location} holds another customer's pallet`); continue; }
       if (pallet.sku !== e.sku) { no(e.type, `${e.location} holds ${pallet.sku}, not ${e.sku}`); continue; }
       const oldest = fifoPallets(st, pk.customerId, e.sku)[0];
       if (oldest && oldest.location !== e.location) { no(e.type, `first in, first out: pick ${oldest.location} before ${e.location}`); continue; }
       if (!Number.isFinite(e.at) || e.at < pallet.at || e.at > raw.recordedAt) { no(e.type, 'a pallet is picked after it is put away, not in the future'); continue; }
-      st.pallets.delete(e.location);
+      st.pallets.delete(palletKey(pallet.site, pallet.location));
       pk.picked.push({ ...pallet, pickedAt: e.at });
-      pk.status = pk.lines.every((l) => pk.picked.filter((x) => x.sku === l.sku).length >= sum(pk.lines, l.sku, 'pallets')) ? 'picked' : 'picking';
+      pk.status = pickStatus(pk);
     } else if (e.type === 'WMS_DISPATCHED') {
       if (e.at > asOf) continue;
       const pk = st.picks.get(e.pickId);
@@ -344,7 +372,7 @@ export function projectWms(events: readonly KernelEvent[], asOf = Infinity): Wms
       const errors = bookErrors(dockStateOf(st), { site: e.site, dock: e.dock, start: e.start, sid: e.refId });
       if (errors.length) { no(e.type, errors[0]); continue; }
       const setup = st.dockSetup.get(e.site)!;
-      st.slots.set(e.slotId, { slotId: e.slotId, site: e.site, customerId: e.customerId, kind: e.kind, refId: e.refId, carrier: e.carrier.trim().slice(0, 80), ...(e.truckRef?.trim() ? { truckRef: e.truckRef.trim().slice(0, 40) } : {}), dock: e.dock, start: e.start, end: e.start + setup.slotMin * 60_000, bookedBy: e.bookedBy, ...(e.linkId ? { linkId: e.linkId } : {}), status: 'booked', simulated: !!e.simulated });
+      st.slots.set(e.slotId, { slotId: e.slotId, site: e.site, customerId: e.customerId, kind: e.kind, refId: e.refId, carrier: e.carrier.trim().slice(0, 80), ...(e.truckRef?.trim() ? { truckRef: e.truckRef.trim().slice(0, 40) } : {}), dock: e.dock, start: e.start, end: e.start + setup.slotMin * 60_000, bookedBy: e.bookedBy, ...(e.linkId ? { linkId: e.linkId } : {}), status: 'booked', times: (prev?.times ?? 0) + 1, simulated: !!e.simulated });
       if (link) link.usedSlotId = e.slotId;
     } else if (e.type === 'WMS_TRUCK_GATE') {
       if (e.at > asOf) continue;
@@ -372,6 +400,64 @@ export function projectWms(events: readonly KernelEvent[], asOf = Infinity): Wms
     }
   }
   return st;
+}
+
+/** Why the rules would refuse this event if it were written now, or null. A screen asks before it writes, so a person is
+ *  told the reason instead of an event being kept that changes nothing. The rules above still decide on every reading. */
+export function wmsRefusal(events: readonly KernelEvent[], ev: WmsEvent, now: number, actor = ''): string | null {
+  const last = events.reduce((m, e) => (e.type.startsWith('WMS_') && e.recordedAt > m ? e.recordedAt : m), 0);
+  const at = Math.max(now, last + 1);
+  const next = { ...ev, id: 'wms-check', aggregateId: '_wms', shipmentId: '_wms', occurredAt: at, recordedAt: at, source: 'manual', actor } as unknown as KernelEvent;
+  const st = projectWms([...events, next]);
+  const refused = st.refused[st.refused.length - 1];
+  return refused && refused.at === at ? refused.reason : null;
+}
+/** The write key of a warehouse event, so a repeated write is the same fact (rule 1) while a location, a notice or a site
+ *  used again later is a new one: a putaway carries how many of that item were already away, a pick the time its pallet
+ *  was put there. */
+export function wmsKey(st: WmsState, ev: WmsEvent, now: number): string {
+  switch (ev.type) {
+    case 'WMS_SITE_SET':
+    case 'WMS_DOCK_SETUP_SET':
+      return `${ev.site}:${now}`;
+    case 'WMS_CUSTOMER_SET':
+      return `${ev.customerId}:${now}`;
+    case 'WMS_ASN_SET':
+      return st.asns.has(ev.asnId) ? `${ev.asnId}:${now}` : ev.asnId;
+    case 'WMS_PICK_LIST_SET':
+      return st.picks.has(ev.pickId) ? `${ev.pickId}:${now}` : ev.pickId;
+    case 'WMS_PUTAWAY':
+      return `${ev.asnId}:${ev.sku}:${ev.location}:${st.asns.get(ev.asnId)?.putAway[ev.sku] ?? 0}`;
+    case 'WMS_PICKED': {
+      const site = st.customers.get(st.picks.get(ev.pickId)?.customerId ?? '')?.site ?? '';
+      return `${ev.pickId}:${ev.location}:${palletAt(st, site, ev.location)?.at ?? 0}`;
+    }
+    case 'WMS_RECEIVED':
+      return `${ev.asnId}:received`;
+    case 'WMS_DISPATCHED':
+      return `${ev.pickId}:dispatched`;
+    case 'WMS_TRUCK_GATE':
+      return `${ev.slotId}:${ev.stage}`;
+    case 'WMS_SLOT_BOOKED': {
+      const times = st.slots.get(ev.slotId)?.times ?? 0;
+      return times ? `${ev.slotId}:${times + 1}` : ev.slotId;
+    }
+    case 'WMS_SLOT_CANCELLED':
+      return `${ev.slotId}:cancelled:${st.slots.get(ev.slotId)?.times ?? 1}`;
+    case 'WMS_CARRIER_LINK_SET':
+      return ev.linkId;
+    case 'WMS_BILL_APPROVED':
+      return ev.billId;
+  }
+}
+
+/** Per-item storage rates typed one to a line, as "item, rate". A line that is not one is named, never skipped. */
+export function skuRatesFrom(text: string): WmsSkuRate[] {
+  return text.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+    const m = /^(.+?)[,;\t]\s*(\d+(?:\.\d+)?)$/.exec(l);
+    if (!m) throw new Error(`Write each item rate as item, rate: "${l.slice(0, 60)}" is not.`);
+    return { sku: m[1].trim(), storagePalletDayInr: Number(m[2]) };
+  });
 }
 
 /** Whether a notice (receiving) or pick list (dispatch) exists and belongs to that customer. */
@@ -502,13 +588,13 @@ export function suggestLocation(st: WmsState, customerId: string): string | null
   const c = st.customers.get(customerId);
   const site = c && st.sites.get(c.site);
   if (!site) return null;
-  const own = [...st.pallets.values()].filter((p) => p.customerId === customerId).map((p) => p.location.slice(0, 3));
+  const own = [...st.pallets.values()].filter((p) => p.customerId === customerId && p.site === c.site).map((p) => p.location.slice(0, 3));
   const aisle = own.length ? own.sort((x, y) => own.filter((v) => v === y).length - own.filter((v) => v === x).length)[0] : null;
-  const empty = site.locations.filter((l) => !st.pallets.has(l));
+  const empty = site.locations.filter((l) => !palletAt(st, c.site, l));
   // A location a pick has freed is empty, but events written in one batch apply putaways before picks, so
   // suggesting it would be refused as still occupied when the batch is read back. Prefer a location no pick
   // has freed; reuse a freed one only when nothing else is empty.
-  const freed = new Set([...st.picks.values()].flatMap((pk) => pk.picked.map((x) => x.location)));
+  const freed = new Set([...st.picks.values()].flatMap((pk) => pk.picked.filter((x) => x.site === c.site).map((x) => x.location)));
   const fresh = empty.filter((l) => !freed.has(l));
   const pool = fresh.length ? fresh : empty;
   return (aisle && pool.find((l) => l.startsWith(aisle))) || pool[0] || null;
@@ -542,14 +628,19 @@ export interface WmsBill {
 /** Pallet-days a customer had in storage over [from, to), by item: each day’s pallets in locations at the end of
  *  the day, and picked pallets waiting to leave (storage stops on dispatch, not on picking). */
 export function palletDaysBySku(events: readonly KernelEvent[], customerId: string, from: number, to: number): Map<string, number> {
+  return palletDaysOf(projectWms(events), customerId, from, to);
+}
+/** The same from one reading of the log: each pallet counts from its putaway until its list is dispatched. */
+function palletDaysOf(st: WmsState, customerId: string, from: number, to: number): Map<string, number> {
   const bySku = new Map<string, number>();
-  const add = (sku: string) => bySku.set(sku, (bySku.get(sku) ?? 0) + 1);
+  const stays = [
+    ...[...st.pallets.values()].filter((x) => x.customerId === customerId).map((x) => ({ sku: x.sku, in: x.at, out: Infinity })),
+    ...[...st.picks.values()].filter((pk) => pk.customerId === customerId).flatMap((pk) => pk.picked.map((x) => ({ sku: x.sku, in: x.at, out: pk.dispatched?.at ?? Infinity }))),
+  ];
   for (let d = dayStart(from); d < to; d += D) {
     const end = Math.min(d + D, to) - 1;
     if (end < from) continue;
-    const day = projectWms(events, end);
-    for (const p of day.pallets.values()) if (p.customerId === customerId) add(p.sku);
-    for (const pk of day.picks.values()) if (pk.customerId === customerId && pk.status !== 'dispatched') for (const p of pk.picked) add(p.sku);
+    for (const x of stays) if (x.in <= end && x.out > end) bySku.set(x.sku, (bySku.get(x.sku) ?? 0) + 1);
   }
   return bySku;
 }
@@ -562,7 +653,7 @@ function billFor(events: readonly KernelEvent[], customerId: string, from: numbe
   const st = projectWms(events);
   const c = st.customers.get(customerId);
   if (!c) throw new Error('No such warehouse customer.');
-  const bySku = palletDaysBySku(events, customerId, from, to);
+  const bySku = palletDaysOf(st, customerId, from, to);
   const rateOf = (sku: string) => c.skuStorageRates.find((r) => r.sku === sku)?.storagePalletDayInr ?? c.storagePalletDayInr;
   const storage: WmsBillLine[] = [...bySku.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
@@ -576,7 +667,8 @@ function billFor(events: readonly KernelEvent[], customerId: string, from: numbe
     { what: 'outbound', label: 'Picking and dispatch', qty: outPallets, unit: 'pallets', rateInr: c.inboundPalletInr, amountInr: r2(outPallets * c.inboundPalletInr) },
   ];
   const beforeMinimum = r2(lines.reduce((a, l) => a + l.amountInr, 0));
-  if (monthly && c.monthlyMinimumInr > beforeMinimum)
+  // practice data is written all at once, so its customers have no setup date to go by
+  if (monthly && c.monthlyMinimumInr > beforeMinimum && (c.simulated || c.since < to))
     lines.push({ what: 'minimum', label: 'Minimum monthly charge top-up', qty: 1, unit: 'month', rateInr: r2(c.monthlyMinimumInr - beforeMinimum), amountInr: r2(c.monthlyMinimumInr - beforeMinimum) });
   return {
     customerId,
@@ -723,14 +815,14 @@ export function sampleWms(o: { canSimulate: boolean; now: number }): WmsEvent[] 
 }
 
 /** Processes hub card (#728) for the warehouse for customers (#516). Health is filled in by the caller from
- *  `projectWms`: customers, pallets stored, pick lists open. Sandbox practice slice for now, and the card says so. */
+ *  `projectWms`: customers, pallets stored, pick lists open. */
 export function wmsCard(health: string, attention: boolean): ProcessCard {
   return {
     id: 'warehouse-for-customers',
     issue: 516,
     title: 'Warehouse for customers',
     framework: 'A light warehouse management layer for a 3PL operator storing for several brands: every receipt, putaway, pick, dispatch and dock slot is an event, picks are first in, first out by putaway time, and each customer sees only its own stock, slots and bill.',
-    what: 'In the sandbox with practice customers: receiving against advance notices with shortages shown, putaway to empty locations, stock per customer per location, pick lists from order lines, oldest-first picks, dispatch against a shipment, receiving and dispatch dock slots (carriers book by a practice link), a yard view of the warehouse’s own trucks, and monthly bills to each customer’s cut-off day — storage per pallet-day at per-item rates, handling per pallet in and out, topped up to a minimum monthly charge. A person approves the bill and it becomes a draft client invoice line (SAC 996729) with GST, never sent. Storage stops on dispatch.',
+    what: 'In the sandbox with practice customers, and in the live workspace with your own clients: receiving against advance notices with shortages shown, putaway to empty locations, stock per customer per location, pick lists from order lines, oldest-first picks, dispatch against a shipment, receiving and dispatch dock slots (carriers book by a link in the sandbox only), a yard view of the warehouse’s own trucks, and monthly bills to each customer’s cut-off day — storage per pallet-day at per-item rates, handling per pallet in and out, topped up to a minimum monthly charge. A handheld scanner page counts receipts in, puts pallets away and confirms picks. A person approves the bill and it becomes a draft client invoice line (SAC 996729) with GST, never sent. Storage stops on dispatch.',
     stages: ['Notice', 'Book a dock slot', 'Receive', 'Put away', 'Pick oldest first', 'Dispatch', 'Approve the monthly bill'],
     route: 'network',
     click: ['Warehouse for customers'],

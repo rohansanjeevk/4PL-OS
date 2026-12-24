@@ -155,8 +155,10 @@ function ProcessCards() {
     ),
     wmsCard(
       wms.customers.size
-        ? `${wms.customers.size} practice customers · ${wms.pallets.size} pallets stored · ${wmsOpenPicks} pick list${wmsOpenPicks === 1 ? '' : 's'} open (simulated, sandbox only)`
-        : 'Practice slice in the sandbox: load the practice warehouse under Network to receive, pick and dispatch for two made-up customers',
+        ? `${wms.customers.size}${k.workspace === 'sandbox' ? ' practice' : ''} customer${wms.customers.size === 1 ? '' : 's'} · ${wms.pallets.size} pallets stored · ${wmsOpenPicks} pick list${wmsOpenPicks === 1 ? '' : 's'} open${k.workspace === 'sandbox' ? ' (simulated)' : ''}`
+        : k.workspace === 'sandbox'
+          ? 'Load the practice warehouse under Network to receive, pick and dispatch for two made-up customers'
+          : 'No warehouse customers yet: set a site and a customer up under Network',
       false,
     ),
     dutyFinCard(

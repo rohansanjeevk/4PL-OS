@@ -2,7 +2,7 @@
 // 100 x 150 mm labels, and a count at pickup and delivery. Codes come from the phone's camera, a photo, a hand
 // scanner that types, or typing; the count is checked against the pieces expected, and recording it writes
 // PIECES_COUNTED on the shipment. A short count raises an exception (kernel/cartons.ts).
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import { useKernel } from '@/kernel/kernel';
 import { useProductMaster } from './usePacks';
@@ -11,6 +11,7 @@ import { countScan, HANDOVER_LABEL, labelsFor, latestCounts, pieceName, projectC
 import type { ShipmentState } from '@/kernel/types';
 import { Btn, cx, Spin } from './bits';
 import { abs } from './format';
+import { readCodes, useCodeCamera } from './codecamera';
 
 /** A QR code as SVG squares, no margin. */
 export function Qr({ text, size = 96 }: { text: string; size?: number }) {
@@ -73,55 +74,14 @@ function Label({ l, big, client, simulated }: { l: PieceLabel; big: boolean; cli
   );
 }
 
-/** Read QR codes from an image or a video frame: the browser's detector where there is one, the bundled decoder otherwise. */
-type Detector = { detect: (src: CanvasImageSource) => Promise<{ rawValue: string }[]> };
-let detector: Detector | null | undefined;
-function getDetector(): Detector | null {
-  if (detector !== undefined) return detector;
-  const BD = (window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => Detector }).BarcodeDetector;
-  try {
-    detector = BD ? new BD({ formats: ['qr_code'] }) : null;
-  } catch {
-    detector = null;
-  }
-  return detector;
-}
-async function readCodes(src: HTMLVideoElement | ImageBitmap, canvas: HTMLCanvasElement): Promise<string[]> {
-  const d = getDetector();
-  if (d) {
-    try {
-      return (await d.detect(src)).map((x) => x.rawValue);
-    } catch {
-      /* fall through to the bundled decoder */
-    }
-  }
-  const w = src instanceof HTMLVideoElement ? src.videoWidth : src.width;
-  const h = src instanceof HTMLVideoElement ? src.videoHeight : src.height;
-  if (!w || !h) return [];
-  const scale = Math.min(1, 1280 / Math.max(w, h));
-  canvas.width = Math.round(w * scale);
-  canvas.height = Math.round(h * scale);
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) return [];
-  ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
-  const { default: jsQR } = await import('jsqr');
-  const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const r = jsQR(img.data, img.width, img.height);
-  return r ? [r.data] : [];
-}
-
 function Scanner({ s, labels, canWrite }: { s: ShipmentState; labels: PieceLabel[]; canWrite: boolean }) {
   const k = useKernel();
   const [at, setAt] = useState<Handover>(s.actualDelivery ? 'delivery' : 'pickup');
   const [scanned, setScanned] = useState<string[]>([]);
   const [typed, setTyped] = useState('');
   const [note, setNote] = useState('');
-  const [camera, setCamera] = useState<'off' | 'on' | 'refused'>('off');
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
-  const video = useRef<HTMLVideoElement>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const stream = useRef<MediaStream | null>(null);
   const count = useMemo(() => countScan(labels, scanned), [labels, scanned]);
   const add = (codes: string[]) => {
     const fresh = codes.map((c) => c.trim()).filter(Boolean);
@@ -130,44 +90,7 @@ function Scanner({ s, labels, canWrite }: { s: ShipmentState; labels: PieceLabel
       setSaved(null);
     }
   };
-  const stop = () => {
-    stream.current?.getTracks().forEach((t) => t.stop());
-    stream.current = null;
-    setCamera((c) => (c === 'on' ? 'off' : c));
-  };
-  useEffect(() => stop, []);
-  useEffect(() => {
-    if (camera !== 'on') return;
-    let live = true;
-    const seen = new Set<string>();
-    const tick = async () => {
-      if (!live || !video.current || !canvas.current) return;
-      const codes = await readCodes(video.current, canvas.current).catch(() => []);
-      const fresh = codes.filter((c) => !seen.has(c));
-      fresh.forEach((c) => seen.add(c));
-      if (fresh.length) add(fresh);
-      if (live) setTimeout(tick, 300);
-    };
-    void tick();
-    return () => {
-      live = false;
-    };
-  }, [camera]);
-  const startCamera = async () => {
-    try {
-      const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-      stream.current = st;
-      setCamera('on');
-      requestAnimationFrame(() => {
-        if (video.current) {
-          video.current.srcObject = st;
-          void video.current.play();
-        }
-      });
-    } catch {
-      setCamera('refused');
-    }
-  };
+  const { video, canvas, camera, start: startCamera, stop } = useCodeCamera(add);
   const fromPhotos = async (files: FileList | null) => {
     if (!files || !canvas.current) return;
     setBusy(true);

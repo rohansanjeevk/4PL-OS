@@ -1,7 +1,7 @@
 // Light warehouse (#516), first slice: receiving against notices, putaway, stock per customer and storage billing,
 // with each customer seeing only its own.
 import { ok, done } from './_ok';
-import { approveWmsBill, asnDifferences, atDock, bookWmsSlot, carrierLinkFor, carrierLinkUrl, customerView, fifoPallets, liveSlotFor, nextPick, palletDays, palletDaysBySku, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, siteLocations, stockOf, suggestLocation, wmsBill, wmsBillId, wmsInvoiceLine, wmsMonthPeriod, wmsMonthlyBill, wmsSlotId, yardView, WMS_SAC, type WmsEvent } from '../../src/kernel/wms';
+import { approveWmsBill, asnDifferences, atDock, bookWmsSlot, carrierLinkFor, carrierLinkUrl, customerView, fifoPallets, liveSlotFor, nextPick, palletAt, palletDays, palletDaysBySku, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, siteLocations, stockOf, suggestLocation, wmsBill, wmsBillId, wmsInvoiceLine, wmsMonthPeriod, wmsMonthlyBill, wmsSlotId, yardView, WMS_SAC, type WmsEvent } from '../../src/kernel/wms';
 import { draftInvoice, projectBilling } from '../../src/kernel/billing';
 import { cleanGstSettings, gstSplit, SAC_LABEL } from '../../src/kernel/gst';
 import { roleFor } from '../../src/kernel/roles';
@@ -28,14 +28,14 @@ ok('two pallets per customer wait at the dock', ['wc-lumen', 'wc-kiran'].every((
 const lumen = stockOf(st, 'wc-lumen');
 const kiran = stockOf(st, 'wc-kiran');
 ok('stock per customer per location, no location shared', lumen.length > 0 && kiran.length > 0 && new Set([...lumen, ...kiran].map((p) => p.location)).size === lumen.length + kiran.length);
-ok('putaway is suggested next to the customer’s own pallets', suggestLocation(st, 'wc-kiran')?.startsWith('A02') === true && !st.pallets.has(suggestLocation(st, 'wc-kiran')!));
+ok('putaway is suggested next to the customer’s own pallets', suggestLocation(st, 'wc-kiran')?.startsWith('A02') === true && !palletAt(st, 'PRACTICE-WH-BHW', suggestLocation(st, 'wc-kiran')!));
 
 // putting away the dock pallets, and the rules a putaway must keep
 const dock = atDock(st, 'wc-lumen')[0];
 const loc1 = suggestLocation(st, 'wc-lumen')!;
 const put = (asnId: string, sku: string, location: string, at = now) => wrap({ type: 'WMS_PUTAWAY', asnId, sku, location, at }, at);
 const after = projectWms([...sample, put(dock.asnId, dock.sku, loc1)]);
-ok('a dock pallet is put away to the suggested location', after.pallets.get(loc1)?.customerId === 'wc-lumen' && atDock(after, 'wc-lumen').reduce((a, x) => a + x.pallets, 0) === 1);
+ok('a dock pallet is put away to the suggested location', palletAt(after, 'PRACTICE-WH-BHW', loc1)?.customerId === 'wc-lumen' && atDock(after, 'wc-lumen').reduce((a, x) => a + x.pallets, 0) === 1);
 const taken = stockOf(st, 'wc-kiran')[0].location;
 const bad = projectWms([...sample, put(dock.asnId, dock.sku, taken), put(dock.asnId, dock.sku, 'Z99-99-9'), put('asn-wc-lumen-3', 'SOFA-3S', loc1), put(dock.asnId, 'NOT-HERE', loc1)]);
 ok('a full location, an unknown location, an unreceived notice and an item not received are refused, with reasons', bad.refused.length === 4 && /already holds/.test(bad.refused[0].reason) && /no location/.test(bad.refused[1].reason) && /not been received/.test(bad.refused[2].reason) && /already put away/.test(bad.refused[3].reason), JSON.stringify(bad.refused));
@@ -73,7 +73,7 @@ ok('events written in the same millisecond apply in the order the rules need', s
 // outbound: pick lists from order lines, oldest first, dispatch, storage stops then
 const lumenPick = st.picks.get('pick-practice-wc-lumen-1')!;
 ok('the practice warehouse opens with one order dispatched and one pick list open', lumenPick.status === 'dispatched' && lumenPick.dispatched?.shipmentRef === 'PRACTICE-SHP-LUMEN-1' && st.picks.get('pick-practice-wc-kiran-1')?.status === 'open');
-ok('the dispatched pallets were the oldest put away', lumenPick.picked.map((x) => x.location).join() === 'A01-01-1,A01-01-2' && !st.pallets.has('A01-01-1'));
+ok('the dispatched pallets were the oldest put away', lumenPick.picked.map((x) => x.location).join() === 'A01-01-1,A01-01-2' && !palletAt(st, 'PRACTICE-WH-BHW', 'A01-01-1'));
 const lumenBill = wmsBill(sample, 'wc-lumen', from, to);
 ok('handling out is charged per pallet dispatched at the handling rate', lumenBill.lines.find((l) => l.what === 'outbound')!.qty === 2 && lumenBill.lines.find((l) => l.what === 'outbound')!.amountInr === 2 * 150, JSON.stringify(lumenBill.lines));
 // hand-checked: the two dispatched lamp pallets were stored from 20 days ago, picked 6 days ago, dispatched 5 days
@@ -108,7 +108,7 @@ const picked1 = projectWms([...sample, pickEv(oldest.location)]);
 const second = nextPick(picked1, kiranPick)!;
 const pickedAll = [...sample, pickEv(oldest.location), pickEv(second.location)];
 const pickedState = projectWms(pickedAll);
-ok('picking oldest first fills the list and frees the locations', pickedState.refused.length === 0 && pickedState.picks.get(kiranPick)?.status === 'picked' && !pickedState.pallets.has(oldest.location), JSON.stringify(pickedState.refused));
+ok('picking oldest first fills the list and frees the locations', pickedState.refused.length === 0 && pickedState.picks.get(kiranPick)?.status === 'picked' && !palletAt(pickedState, 'PRACTICE-WH-BHW', oldest.location), JSON.stringify(pickedState.refused));
 const overPick = projectWms([...pickedAll, pickEv(fifoPallets(pickedState, 'wc-kiran', 'RICE-25KG')[0].location)]);
 ok('picking more pallets than the list asks for is refused', overPick.refused.length === 1 && /already picked/.test(overPick.refused[0].reason));
 const dispatched = projectWms([...pickedAll, wrap({ type: 'WMS_DISPATCHED', pickId: kiranPick, shipmentRef: 'PRACTICE-SHP-KIRAN-1', at: now })]);
