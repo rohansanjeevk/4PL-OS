@@ -124,6 +124,8 @@ export interface WmsCustomer {
   skuStorageRates: WmsSkuRate[];
   /** GST state code for the client invoice’s place of supply, where known */
   gstState?: string;
+  /** when the customer was first set up: no minimum is charged for a month that ended before it */
+  since: number;
   simulated: boolean;
 }
 /** A monthly bill a person approved, ready to become a client invoice line. The invoice itself is a draft. */
@@ -314,6 +316,7 @@ export function projectWms(events: readonly KernelEvent[], asOf = Infinity, log:
         cutoffDay: e.cutoffDay ?? 1,
         skuStorageRates: [...bySku.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([sku, storagePalletDayInr]) => ({ sku, storagePalletDayInr })),
         ...(e.gstState ? { gstState: e.gstState } : {}),
+        since: was?.since ?? raw.recordedAt,
         simulated: !!e.simulated,
       });
     } else if (e.type === 'WMS_ASN_SET') {
@@ -718,7 +721,8 @@ function billFor(events: readonly KernelEvent[], customerId: string, from: numbe
     { what: 'outbound', label: 'Picking and dispatch', qty: outPallets, unit: 'pallets', rateInr: c.inboundPalletInr, amountInr: r2(outPallets * c.inboundPalletInr) },
   ];
   const beforeMinimum = r2(lines.reduce((a, l) => a + l.amountInr, 0));
-  if (monthly && c.monthlyMinimumInr > beforeMinimum)
+  // practice data is written all at once, so its customers have no setup date to go by
+  if (monthly && c.monthlyMinimumInr > beforeMinimum && (c.simulated || c.since < to))
     lines.push({ what: 'minimum', label: 'Minimum monthly charge top-up', qty: 1, unit: 'month', rateInr: r2(c.monthlyMinimumInr - beforeMinimum), amountInr: r2(c.monthlyMinimumInr - beforeMinimum) });
   return {
     customerId,
