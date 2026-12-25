@@ -115,6 +115,35 @@ test('a client user gets their own client’s page; a team member gets the app',
   expect(body.startsWith('shipment_id,ref,client_id')).toBe(true);
   for (const r of refs.AUR) expect(body).not.toContain(r);
 
+  // #516: once the team stores its goods, the client has a warehouse page, and a notice it sends reaches the warehouse
+  await expect(c.getByRole('tab', { name: 'Warehouse' })).toHaveCount(0);
+  const wms = (type: string, x: object) => ({ id: `${type}-${tag}`, aggregateId: '_wms', shipmentId: '_wms', occurredAt: at, recordedAt: at, source: 'manual', actor: ana.id, ws: 'live', type, ...x });
+  const stored = await ana.sb.from('docs').insert({ team_id: team, collection: 'events', id: `wms-${tag}`, data: { kind: 'batch', source: 'manual', label: 'fixture', events: [
+    wms('WMS_CUSTOMER_SET', { customerId: 'KES', name: 'Kestrel', site: 'BHW', storagePalletDayInr: 20, inboundPalletInr: 100 }),
+    wms('WMS_ASN_SET', { asnId: `n-${tag}`, customerId: 'KES', ref: `IN-${tag}`, expectedAt: at, lines: [{ sku: 'KETTLE', pallets: 2, units: 40 }] }),
+    wms('WMS_RECEIVED', { asnId: `n-${tag}`, at, lines: [{ sku: 'KETTLE', pallets: 1, units: 20 }] }),
+    wms('WMS_PUTAWAY', { asnId: `n-${tag}`, sku: 'KETTLE', location: 'A01-01-1', at }),
+  ] } });
+  if (stored.error) throw stored.error;
+  await c.getByRole('button', { name: 'Refresh' }).click();
+  await c.getByRole('tab', { name: 'Warehouse' }).click();
+  const store = c.getByTestId('portal-warehouse');
+  await expect(store.getByRole('table', { name: 'Your stock' })).toContainText('KETTLE');
+  await expect(store.getByRole('table', { name: 'Your notices' })).toContainText('2 pallets expected, 1 received');
+  await store.getByLabel('Your reference').fill(`IN2-${tag}`);
+  await store.getByLabel('Arrives on').fill(new Date(now + 5 * 864e5).toISOString().slice(0, 10));
+  await store.getByLabel('Coming item 1').fill('TOASTER');
+  await store.getByLabel('Coming pallets 1').fill('3');
+  await store.getByLabel('Coming units 1').fill('60');
+  await store.getByRole('button', { name: 'Send the notice' }).click();
+  await expect(store.getByRole('table', { name: 'Your notices' })).toContainText('TOASTER, 3 pallets');
+  await store.getByLabel('Your order reference').fill(`OUT-${tag}`);
+  await store.getByLabel('Leave by').fill(new Date(now + 6 * 864e5).toISOString().slice(0, 10));
+  await store.getByLabel('Sending item 1').fill('KETTLE');
+  await store.getByLabel('Sending units 1').fill('20');
+  await store.getByRole('button', { name: 'Send the request' }).click();
+  await expect(store.getByRole('table', { name: 'Your requests' })).toContainText('Waiting for the warehouse');
+
   // the team member still gets the app
   const a = await open(ana.session);
   await expect(a.getByRole('heading', { name: /your shipments/ })).toHaveCount(0);

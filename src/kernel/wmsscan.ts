@@ -28,6 +28,9 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
 
 /** A notice's id: a customer's reference is one notice, so sending it again corrects it until it is received (rule 1). */
 export const noticeId = (customerId: string, ref: string) => `asn-${customerId}-${hash(ref.trim().toLowerCase())}`;
+/** The notice a customer's reference already has, whoever sent it (one from the portal has the database's own id), or
+ *  its new id. */
+export const noticeFor = (st: WmsState, customerId: string, ref: string) => [...st.asns.values()].find((a) => a.customerId === customerId && same(a.ref, ref))?.asnId ?? noticeId(customerId, ref);
 /** The id of a pick list typed in rather than made from an order in the OS. */
 export const typedPickId = (customerId: string, ref: string) => `pick-${customerId}-${hash(ref.trim().toLowerCase())}`;
 

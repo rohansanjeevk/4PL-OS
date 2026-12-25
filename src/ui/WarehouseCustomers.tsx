@@ -7,13 +7,14 @@
 // customer's own view shows only its own stock, notices, pick lists, dock slots and bill.
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { approveWmsBill, asnDifferences, atDock, bookWmsSlot, carrierLinkFor, carrierLinkUrl, customerView, liveSlotFor, nextPick, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, stockOf, suggestLocation, wmsBill, wmsBillId, wmsInvoiceLine, wmsKey, wmsMonthlyBill, wmsRefusal, yardView, WMS_NOTE, WMS_SAC, type WmsAsn, type WmsBill, type WmsCustomer, type WmsEvent, type WmsPick, type WmsSlot, type WmsSlotKind } from '@/kernel/wms';
+import { approveWmsBill, asnDifferences, atDock, bookWmsSlot, carrierLinkFor, carrierLinkUrl, customerView, liveSlotFor, nextPick, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, stockOf, suggestLocation, wmsBill, wmsBillId, wmsInvoiceLine, wmsKey, wmsMonthlyBill, wmsRefusal, yardView, WMS_NOTE, WMS_SAC, type WmsAsn, type WmsCustomer, type WmsEvent, type WmsPick, type WmsSlot, type WmsSlotKind } from '@/kernel/wms';
 import { draftInvoice } from '@/kernel/billing';
 import { CLIENT, LOC } from '@/kernel/ref';
 import { entityForClient, projectTaxMarkets } from '@/kernel/taxmarkets';
 import { Btn, cx, Intro, PageHead } from './bits';
 import { abs, day } from './format';
-import { CancelSlot, CountForm, DispatchForm, FixPick, LocationLabels, NoticeForm, PickForm, SetupForms, SlotForm } from './WarehouseForms';
+import { CancelSlot, CountForm, DispatchForm, FixPick, LocationLabels, NoticeForm, PickForm, Requests, SetupForms, SlotForm } from './WarehouseForms';
+import { WarehouseBill as Bill } from './WarehouseBill';
 import { WarehouseScan } from './WarehouseScan';
 
 const D = 864e5;
@@ -259,7 +260,7 @@ export function WarehouseCustomers() {
                   <tbody>
                     {[...st.asns.values()].sort((a, b) => b.expectedAt - a.expectedAt).map((a) => (
                       <tr key={a.asnId} className="border-b border-line2 align-top" data-testid="wms-asn">
-                        <td className="py-1.5">{a.ref}</td>
+                        <td className="py-1.5">{a.ref}{a.from === 'customer' && <div className="text-[11.5px] text-muted">sent by the customer</div>}</td>
                         <td>{st.customers.get(a.customerId)?.name}</td>
                         <td>{day(a.expectedAt)}</td>
                         <td>{a.lines.map((l) => `${l.sku} ${l.pallets} pallets`).join(', ')}</td>
@@ -300,6 +301,7 @@ export function WarehouseCustomers() {
                 <p className="mt-1 text-[12.5px] text-muted">
                   {live ? 'An' : 'A practice'} order becomes a pick list in whole pallets. Picks take the oldest putaway first; storage stops on dispatch, and handling is charged per pallet out.
                 </p>
+                {live && <Requests {...forms} />}
                 {live && <PickForm {...forms} />}
                 {!live && <div className="mt-2 flex flex-wrap gap-2">
                   {customers.map((c) => (
@@ -449,40 +451,5 @@ export function WarehouseCustomers() {
         )}
       </div>
     </div>
-  );
-}
-
-function Bill({ bill }: { bill: WmsBill }) {
-  return (
-    <table className="tnum mt-2 w-full max-w-[720px]" aria-label="Draft storage bill">
-      <thead className="text-left text-[11.5px] text-muted">
-        <tr className="border-b border-line">
-          <th className="py-1 font-normal">{bill.cutoffDay ? 'Monthly bill' : 'Draft bill'}, {day(bill.from)} to {day(bill.to - D)}{bill.simulated ? ' (practice)' : ''}</th>
-          <th className="text-right font-normal">Quantity</th>
-          <th className="text-right font-normal">Rate</th>
-          <th className="text-right font-normal">Amount</th>
-        </tr>
-      </thead>
-      <tbody>
-        {bill.lines.map((l) => (
-          <tr key={`${l.what}-${l.label}`} className="border-b border-line2">
-            <td className="py-1">{l.label}</td>
-            <td className="text-right">
-              {l.qty.toLocaleString('en-IN')} {l.unit}
-            </td>
-            <td className="text-right">{inr(l.rateInr)}</td>
-            <td className="text-right">{inr(l.amountInr)}</td>
-          </tr>
-        ))}
-        <tr>
-          <td className="py-1 font-medium">Total, before GST</td>
-          <td />
-          <td />
-          <td className="text-right font-medium" data-testid="wms-bill-total">
-            {inr(bill.totalInr)}
-          </td>
-        </tr>
-      </tbody>
-    </table>
   );
 }

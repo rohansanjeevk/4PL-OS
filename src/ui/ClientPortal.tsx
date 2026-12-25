@@ -1,11 +1,12 @@
 // The client portal (#12): the page a client user sees after signing in, in place of the app. It reads only
 // the client-safe copy of the live event log for their own client (`client_events`, kernel/portal.ts), so it
 // holds no costs, carriers' rates, margins, other clients or practice data. Its only writes are a client's own
-// quote requests and answers (#188), through two database functions that force the client to their own.
+// quote requests and answers (#188), forecast comments (#1043), and warehouse notices and dispatch requests (#516),
+// each through a database function that forces the client to their own.
 import { useEffect, useMemo, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { KernelEvent } from '@/kernel/types';
-import { answerPortalQuote, clientEvents, proposePortalForecast, createTrackingLink, listTrackingLinks, portalReference, requestPortalQuote, revokeTrackingLink, trackingLinkFor, type ClientMembership } from '@/kernel/providers/supabase';
+import { answerPortalQuote, clientEvents, proposePortalForecast, createTrackingLink, listTrackingLinks, portalReference, requestPortalDispatch, requestPortalQuote, revokeTrackingLink, sendPortalNotice, trackingLinkFor, type ClientMembership } from '@/kernel/providers/supabase';
 import { PortalAsk } from './PortalAsk';
 import { PortalCustody } from './PortalCustody';
 import { TrackingLink, type TrackingApi } from './TrackingLink';
@@ -16,6 +17,7 @@ import { laneName } from '@/kernel/quote';
 import { sharedStatements } from '@/kernel/recovery';
 import { scorecardLines, sharedPacks, sharedReports } from '@/kernel/clientreport';
 import { QuoteRequestForm } from './QuoteRequestForm';
+import { PortalWarehouse, storesHere, type OnDispatch, type OnNotice } from './PortalWarehouse';
 import { PortalForecastPanel, type OnPropose } from './PortalForecast';
 import { portalForecast } from '@/kernel/demand';
 import { portalCalibration, portalCsv, portalSheet, portalView, withRange, type PortalView } from '@/kernel/portal';
@@ -30,7 +32,7 @@ import { abs, day, signedH } from './format';
 const PICK_KEY = 'fourpl.portal';
 const DAYS = 90;
 type Show = 'open' | 'delivered' | 'all';
-type Tab = 'shipments' | 'updates' | 'quotes' | 'statements' | 'reports' | 'forecast';
+type Tab = 'shipments' | 'updates' | 'quotes' | 'statements' | 'reports' | 'forecast' | 'warehouse';
 type Load = { s: 'loading' } | { s: 'error'; message: string } | { s: 'ready'; events: KernelEvent[]; at: number; lanesError?: string };
 
 const keyOf = (m: ClientMembership) => `${m.teamId}|${m.clientId}`;
@@ -155,6 +157,14 @@ export function ClientPortal({ sb, members, email, onSignOut }: { sb: SupabaseCl
               await proposePortalForecast(sb, pick.teamId, p);
               setTick((t) => t + 1);
             }}
+            onNotice={async (n) => {
+              await sendPortalNotice(sb, pick.teamId, n);
+              setTick((t) => t + 1);
+            }}
+            onDispatch={async (r) => {
+              await requestPortalDispatch(sb, pick.teamId, r);
+              setTick((t) => t + 1);
+            }}
           />
         )}
       </main>
@@ -167,13 +177,14 @@ type OnAnswer = (quoteId: string, version: number, answer: 'accepted' | 'decline
 
 type Tracking = { api: TrackingApi; cal: Calibration };
 type Custody = { sb: SupabaseClient; teamId: string };
-function Portal({ view, events, now, loadedAt, lanesError, tracking, custody, onRequest, onAnswer, onPropose }: { view: PortalView; events: KernelEvent[]; now: number; loadedAt: number; lanesError?: string; tracking?: Tracking; custody?: Custody; onRequest: OnRequest; onAnswer: OnAnswer; onPropose: OnPropose }) {
+function Portal({ view, events, now, loadedAt, lanesError, tracking, custody, onRequest, onAnswer, onPropose, onNotice, onDispatch }: { view: PortalView; events: KernelEvent[]; now: number; loadedAt: number; lanesError?: string; tracking?: Tracking; custody?: Custody; onRequest: OnRequest; onAnswer: OnAnswer; onPropose: OnPropose; onNotice: OnNotice; onDispatch: OnDispatch }) {
   const [tab, setTab] = useState<Tab>('shipments');
   const quotes = useMemo(() => portalQuotes(events, view.clientId, now), [events, view.clientId, now]);
   const waiting = quotes.filter((q) => q.status === 'offered').length;
   const statements = useMemo(() => sharedStatements(events, view.clientId), [events, view.clientId]);
   const reports = useMemo(() => sharedReports(events, view.clientId), [events, view.clientId]);
   const packs = useMemo(() => sharedPacks(events, view.clientId), [events, view.clientId]);
+  const stores = useMemo(() => storesHere(events, view.clientId), [events, view.clientId]);
   const forecast = useMemo(() => portalForecast(events, view.clientId), [events, view.clientId]);
   const download = () => {
     const blob = new Blob([portalCsv(events, view.clientId, now, DAYS)], { type: 'text/csv;charset=utf-8' });
@@ -199,6 +210,7 @@ function Portal({ view, events, now, loadedAt, lanesError, tracking, custody, on
               ['shipments', `Shipments (${view.rows.length})`],
               ['updates', `Updates from your team (${view.updates.length})`],
               ['quotes', waiting ? `Quotes (${waiting} to answer)` : `Quotes (${quotes.length})`],
+              ...(stores ? ([['warehouse', 'Warehouse']] as [Tab, string][]) : []),
               ...(reports.length || packs.length ? ([['reports', `Service reports (${reports.length + packs.length})`]] as [Tab, string][]) : []),
               ...(forecast ? ([['forecast', `Demand forecast (${forecast.cycle})`]] as [Tab, string][]) : []),
               ...(statements.length ? ([['statements', `Recovery statements (${statements.length})`]] as [Tab, string][]) : []),
@@ -216,7 +228,7 @@ function Portal({ view, events, now, loadedAt, lanesError, tracking, custody, on
         {(view.delivered.value || view.open) ? <ExportXlsx label="Download shipments (Excel)" spec={() => portalSheet(events, view.clientId, Date.now(), DAYS)} /> : null}
       </div>
       {custody && tab === 'shipments' && <PortalAsk sb={custody.sb} teamId={custody.teamId} clientId={view.clientId} />}
-      {tab === 'shipments' ? <Shipments view={view} now={now} tracking={tracking} custody={custody} /> : tab === 'updates' ? <Updates view={view} /> : tab === 'statements' ? <Statements statements={statements} /> : tab === 'reports' ? <Reports reports={reports} packs={packs} /> : tab === 'forecast' && forecast ? <PortalForecastPanel forecast={forecast} onPropose={onPropose} /> : <Quotes clientId={view.clientId} quotes={quotes} now={now} lanesError={lanesError} onRequest={onRequest} onAnswer={onAnswer} />}
+      {tab === 'shipments' ? <Shipments view={view} now={now} tracking={tracking} custody={custody} /> : tab === 'updates' ? <Updates view={view} /> : tab === 'warehouse' ? <PortalWarehouse events={events} clientId={view.clientId} now={now} onNotice={onNotice} onDispatch={onDispatch} /> : tab === 'statements' ? <Statements statements={statements} /> : tab === 'reports' ? <Reports reports={reports} packs={packs} /> : tab === 'forecast' && forecast ? <PortalForecastPanel forecast={forecast} onPropose={onPropose} /> : <Quotes clientId={view.clientId} quotes={quotes} now={now} lanesError={lanesError} onRequest={onRequest} onAnswer={onAnswer} />}
       <p className="px-4 pb-6 pt-2 text-[11.5px] text-muted">
         Live shipments only. Times are in your time zone; expected times of shipments in transit are forecasts. On time means within the mode&apos;s grace of the planned delivery, and the ranges say how sure each figure is with this many shipments.
         Emissions are estimates from indicative factors per mode, on the structure of ISO 14083, not figures reported by carriers.

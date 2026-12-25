@@ -1,0 +1,4 @@
+---
+section: must-know
+---
+- #516 slice 4 (warehouse in the client portal): new event types `WMS_DISPATCH_REQUESTED` {requestId, customerId, orderRef, wantedAt, lines: [{sku, units}], note?} and `WMS_DISPATCH_DECLINED` {requestId, reason} (warehouse family, contributor). A request's pick list is `pick-<requestId>`. Migration `20261224150000_warehouse_portal.sql`: table `warehouse_refs`, `client_safe_warehouse`, `copy_client_events` and `rebuild_client_events` replaced (start from these copies in the next migration that changes them; `client_safe` is unchanged), functions `send_portal_notice` and `request_portal_dispatch`. `projectWms`, `wmsBill`, `wmsMonthlyBill` and `customerView` take `'customer copy'` to read the client-safe copy. `PORTAL_WAREHOUSE_TYPES` in `kernel/portal.ts` must match the SQL (a unit test compares them).

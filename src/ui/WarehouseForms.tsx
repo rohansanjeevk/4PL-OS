@@ -5,10 +5,11 @@
 import { useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, CLIENTS, LOC, LOCATIONS } from '@/kernel/ref';
-import { bookWmsSlot, pickListFromOrder, skuRatesFrom, type WmsAsn, type WmsEvent, type WmsLine, type WmsPick, type WmsSlotKind, type WmsState } from '@/kernel/wms';
-import { locationLabel, noticeId, typedPickId } from '@/kernel/wmsscan';
+import { bookWmsSlot, pickListFromOrder, pickListFromRequest, pickShortfall, requestStatus, skuRatesFrom, type WmsAsn, type WmsEvent, type WmsLine, type WmsPick, type WmsSlotKind, type WmsState } from '@/kernel/wms';
+import { locationLabel, noticeFor, typedPickId } from '@/kernel/wmsscan';
 import { projectWh } from '@/kernel/whtwin';
 import { Btn, cx } from './bits';
+import { day } from './format';
 import { Qr, printEl } from './Pieces';
 
 export const field = 'h-7 rounded-control border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -184,7 +185,7 @@ export function NoticeForm({ st, run, write, busy }: FormProps) {
         e.preventDefault();
         void run(async () => {
           if (!f.c || !f.ref.trim() || !f.day) throw new Error('A notice needs a customer, its reference and the day it is expected.');
-          await write({ type: 'WMS_ASN_SET', asnId: noticeId(f.c, f.ref), customerId: f.c, ref: f.ref.trim(), expectedAt: new Date(`${f.day}T09:00`).getTime(), lines: linesOf(rows) });
+          await write({ type: 'WMS_ASN_SET', asnId: noticeFor(st, f.c, f.ref), customerId: f.c, ref: f.ref.trim(), expectedAt: new Date(`${f.day}T09:00`).getTime(), lines: linesOf(rows) });
         }).then((ok) => { if (ok) { setF({ ...f, ref: '' }); setRows([blank()]); } });
       }}
     >
@@ -266,6 +267,42 @@ export function PickForm({ st, run, write, busy }: FormProps) {
       <Btn kind="line" type="submit" disabled={busy || !k.canWrite}>Save the pick list</Btn>
       <span className="ml-2 text-[12px] text-muted">Whole pallets, rounded up from the units ordered. Check them against what is stored.</span>
     </form>
+  );
+}
+/** What customers asked for in their portal and nobody has answered: a pick list, or a reason the customer reads. */
+export function Requests({ st, run, write, busy }: FormProps) {
+  const k = useKernel();
+  const [no, setNo] = useState<{ id: string; why: string } | null>(null);
+  const asked = [...st.requests.values()].filter((x) => requestStatus(st, x) === 'asked').sort((a, b) => a.wantedAt - b.wantedAt);
+  if (!asked.length) return null;
+  return (
+    <ul className="mt-2 text-[12.5px]" aria-label="Requests from customers">
+      {asked.map((x) => {
+        const list = pickListFromRequest(st, x);
+        const short = list.type === 'WMS_PICK_LIST_SET' ? pickShortfall(st, { pickId: list.pickId, customerId: x.customerId, orderRef: x.orderRef, lines: list.lines, picked: [], status: 'open', simulated: false }) : [];
+        return (
+          <li key={x.requestId} className="flex flex-wrap items-center gap-2 py-0.5" data-testid="wms-request">
+            <span>
+              {st.customers.get(x.customerId)?.name} asks to send {x.orderRef} by {day(x.wantedAt)}: {x.lines.map((l) => `${l.sku} ${l.units} units`).join(', ')}
+              {x.note ? ` · “${x.note}”` : ''}
+              {short.map((y) => <span key={y.sku} className="text-amber"> · short: {y.sku}, {y.stored} {y.stored === 1 ? 'pallet' : 'pallets'} stored</span>)}
+            </span>
+            {no?.id === x.requestId ? (
+              <form className="flex flex-wrap gap-1" onSubmit={(e) => { e.preventDefault(); void run(() => write({ type: 'WMS_DISPATCH_DECLINED', requestId: x.requestId, reason: no.why.trim() })).then((ok) => ok && setNo(null)); }}>
+                <input className={cx(field, 'w-[260px]')} aria-label={`Reason for declining ${x.orderRef}`} placeholder="Reason, which the customer reads" value={no.why} onChange={(e) => setNo({ id: x.requestId, why: e.target.value })} />
+                <Btn kind="line" type="submit" disabled={busy || !no.why.trim()}>Decline it</Btn>
+                <Btn onClick={() => setNo(null)}>Back</Btn>
+              </form>
+            ) : (
+              <>
+                <Btn kind="line" disabled={busy || !k.canWrite} onClick={() => void run(() => write(list))}>Make the pick list</Btn>
+                <Btn disabled={busy || !k.canWrite} onClick={() => setNo({ id: x.requestId, why: '' })}>Decline</Btn>
+              </>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 /** Correct a pick list the stock cannot fill, so what is picked can leave. */
