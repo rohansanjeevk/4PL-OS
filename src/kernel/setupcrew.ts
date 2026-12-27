@@ -542,6 +542,13 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
       const all = spare(table, Object.values(map), what);
       const c = all.some((h) => h !== orderCol) ? all.filter((h) => h !== orderCol) : all;
       if (!c.length) return;
+      // the one other column of dates, never before the day it leaves: that is the day it arrives, whatever its heading
+      const other = key === 'arrive' ? map.depart : key === 'depart' ? map.arrive : undefined;
+      if (what === 'dates' && c.length === 1 && other && !/\b(?:invoice|bill|valid|updated?|booked|booking|entered|paid|pay|order(?:ed)?|created|e-?way|doc\w*|cut)\b/i.test(c[0])) {
+        const day = (h: string, i: number) => { const v = (table.rows[i]?.[table.headers.indexOf(h)] ?? '').trim(); return Date.parse(readDate(v, 'dmy').iso ?? readDate(v, 'mdy').iso ?? ''); };
+        const gaps = table.rows.flatMap((_, i) => { const [a, b] = [day(map.depart ?? c[0], i), day(map.arrive ?? c[0], i)]; return i >= table.headerRow && Number.isFinite(a) && Number.isFinite(b) ? [(b - a) / 864e5] : []; });
+        if (gaps.length > 1 && gaps.every((g) => g >= 0 && g < 90) && gaps.some((g) => g > 0)) return void (map[key] = c[0]);
+      }
       const i = push({ id: `find:${at}:${key}`, section: 'files', label: t.name, options: [...c.map((h) => ({ id: h, value: h, text: `“${h}”`, src: [{ file: t.name, where: `row ${rowNo(table.headerRow)}`, passage: `${h}: ${column(table, h)[0]?.v ?? ''}`, by: 'rules' as const }] })), { id: 'none', value: 'none', text: 'None of them', src: [] }], ask: { q: `Which column of ${t.name} is ${label}?`, why: 'No heading says it.', toClient: `In ${t.name}, which column is ${label}?` } });
       const a = settled(i)?.id;
       if (a && a !== 'none') map[key] = a;
@@ -1262,9 +1269,9 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
     /** a price by the kilo is a small number: "will be 4.25 a kilo" */
     const byKilo = rates.some((r) => r.data.basis === 'kg');
     const SMALL = /(?<![\w/,.:-])\d{1,3}\.\d{1,2}(?![\w/,:%-]|\.\d)/g;
-    const talk = texts.filter((t) => t.kind === 'mail' || t.kind === 'annex').flatMap((t) => passages(flat(t.text)).filter((p) => RATE_TALK.test(p.s) && MONEY.test(p.s) && !/\b(?:not|budget|turnover|insur|declared)\b/i.test(p.s)).map((p) => ({ p, from: sender(t.text, p.at), src: { file: t.name, where: lineOf(t.text, p.at), passage: words(p.s), by: 'rules' as const } })));
+    const talk = texts.filter((t) => t.kind === 'mail' || t.kind === 'annex' || (t.kind === 'carrier' && /^\s*From:/im.test(t.text))).flatMap((t) => passages(flat(t.text)).filter((p) => RATE_TALK.test(p.s) && MONEY.test(p.s) && !/\b(?:not|budget|turnover|insur|declared)\b/i.test(p.s)).map((p) => ({ p, from: sender(t.text, p.at), src: { file: t.name, where: lineOf(t.text, p.at), passage: words(p.s), by: 'rules' as const } })));
     // "Thoothukudi is 21,900 from this month": a figure close to a rate, beside its town or carrier, with no word for money
-    const loose = texts.filter((t) => t.kind === 'mail' || t.kind === 'annex').flatMap((t) => readLines(t).filter((l) => !talk.some((x) => x.src.file === t.name && touches(x.src.passage, l.said))).map((l) => ({ l, from: sender(t.text, l.at), nums: [...l.s.matchAll(/(?<![\w/-])\d{1,3}(?:,\d{2,3})+(?![\w/-])|(?<![\w/,.-])\d{3,7}(?![\w/,-])/g)].map((m) => Number(m[0].replace(/,/g, ''))).concat(byKilo ? [...l.s.matchAll(SMALL)].map((m) => Number(m[0])) : []), src: { file: t.name, where: lineOf(t.text, l.at), passage: l.said, by: 'rules' as const } }))).filter((x) => x.nums.length);
+    const loose = texts.filter((t) => t.kind === 'mail' || t.kind === 'annex' || (t.kind === 'carrier' && /^\s*From:/im.test(t.text))).flatMap((t) => readLines(t).filter((l) => !talk.some((x) => x.src.file === t.name && touches(x.src.passage, l.said))).map((l) => ({ l, from: sender(t.text, l.at), nums: [...l.s.matchAll(/(?<![\w/-])\d{1,3}(?:,\d{2,3})+(?![\w/-])|(?<![\w/,.-])\d{3,7}(?![\w/,-])/g)].map((m) => Number(m[0].replace(/,/g, ''))).concat(byKilo ? [...l.s.matchAll(SMALL)].map((m) => Number(m[0])) : []), src: { file: t.name, where: lineOf(t.text, l.at), passage: l.said, by: 'rules' as const } }))).filter((x) => x.nums.length);
     // "LHR" on the sheet is "London" in a letter: by a row of the client's own sheets that holds both, or the place itself
     const towns1 = new Map<string, string[]>();
     const townsOf = (text: string) => { const had = towns1.get(text) ?? uniq([fold(text), ...(/^[A-Z]{3}$/.test(text.trim()) ? [...files.flatMap((f) => (f.sheets ?? []).flatMap((h) => h.rows.filter((r) => r.some((v) => v.trim() === text.trim())).flatMap((r) => r.filter((v) => v.trim() !== text.trim() && known.gaz && holds([v], known.gaz) === 'place' && !/^[A-Z]{3}$/.test(v.trim())).map(fold)))), ...items.filter((i) => i.id === `place:${placeKey(text, 'air')}` || i.id === `place:${placeKey(text, 'ocean')}`).flatMap((i) => (settled(i) ? [fold(settled(i)!.text).split(' ')[0]] : []))] : [])]); towns1.set(text, had); return had; };
@@ -1520,6 +1527,11 @@ export const orderKey = (s: string) => fold(s).replace(/ /g, '');
 /** The order numbers a cell names: one, or several with a comma, a slash or "and" between them. */
 export const ordersIn = (cell: string, known: Set<string>): string[] => {
   if (known.has(orderKey(cell))) return [orderKey(cell)];
+  // "311" for order PB/311, where only one order ends so
+  if (/^\s*\d{3,}\s*$/.test(cell)) {
+    const ends = [...known].filter((k) => k.endsWith(cell.trim()) && !/\d/.test(k.slice(0, -cell.trim().length).slice(-1)));
+    if (ends.length === 1) return ends;
+  }
   return uniq(cell.split(/\s*(?:,|;|\+|&|\band\b|\n)\s*/i).map(orderKey).filter((x) => known.has(x)));
 };
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -1605,7 +1617,7 @@ const readLines = (f: { name: string; text: string }) => {
   return lineKeep.get(k)!;
 };
 /** Remarks that change a row, or may: a careful person reads them before using it. */
-const WEIGH = /\b(?:on hold|hold(?:s)? for|not ready|do not (?:send|use|ship|load)|to be (?:confirmed|weighed|advised|given|agreed)|tbc|new (?:date|day|rate)|withdrawn|not awarded|awarded|below that|only (?:if|for|when)|approx\w*|not weighed|\bnet\b, |suspended|rejected|provisional|or more\b|minimum of)/i;
+const WEIGH = /\b(?:on hold|hold(?:s)? for|not ready|do not (?:send|use|ship|load)|to be (?:confirmed|weighed|advised|given|agreed)|tbc|new (?:date|day|rate)|withdrawn|not awarded|awarded|below that|only (?:if|for|when|from|(?:up ?)?to|until|till)\b|(?:until|till|up ?to|from|after|before) \d{1,2}(?:st|nd|rd|th)?[ ./-](?:[a-z]{3,9}|\d{1,2})\b|approx\w*|not weighed|\bnet\b, |suspended|rejected|provisional|or more\b|minimum of)/i;
 /** Whether the other cells of the column are numbers with figures in them, so that one without is not a record. */
 const codeCol = (t: Table, h?: string) => { const v = h ? column(t, h).map((x) => x.v) : []; return v.length > 2 && v.filter((x) => /\d/.test(x)).length >= v.length * 0.7; };
 const moveMode = (raw: string): MoveMode | undefined => {

@@ -139,7 +139,7 @@ export function plainly(raw: string): string {
     .replace(/\binv\.(?=\s)/gi, 'invoice')
     .replace(/^credit\s*:/i, 'Credit period:')
     .replace(/\b(?:bill of lading|bills of lading)\b/gi, 'B/L')
-    .replace(/\bbills?\b/gi, 'invoice')
+    .replace(/(?<!way )\bbills?\b(?! of (?:lading|entry))/gi, 'invoice')
     .replace(/\b(?:remits?|settles?|will be released|is released)\b/gi, 'pays')
     .replace(/\b(?:(?:hospital's |receiver's )?(?:signed|stamped|receipted|chop-and-sign)(?:,? (?:and )?(?:signed|stamped))?\s+(?:copy of the\s+)?)?(?:delivery (?:challans?|notes?|receipts?|orders?)|LR cop(?:y|ies)|joint receipt notes?|evidence of delivery)\b/gi, 'proof of delivery')
     .replace(/\bsigned receipts?\b|\bsigned POD\b/gi, 'proof of delivery')
@@ -202,6 +202,9 @@ export function termsIn(text: string, now: number): { terms: TermRead[]; open: O
     if (endAt?.t) take('renewalAt', endAt.t);
     const no = /^(?:our\s+|your\s+)?(?:ref(?:erence)?|agreement no|contract no|sheet no|work order no|order no|agreement number|contract number)\s*(?:no\s*)?[:. ]\s*([A-Z0-9][A-Z0-9/-]{3,30})(?:\s+(?:(?:dt|dated?)\b|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}).*)?$/i.exec(s.replace(/[.;]\s*$/, '').trim()) ?? /^(?:[Cc]ontract|CONTRACT|[Aa]greement|AGREEMENT)\s+(?=[A-Z0-9/-]*\d)([A-Z0-9][A-Z0-9/-]{3,30})$/.exec(s.trim());
     if (no && /\d/.test(no[1])) take('ref', no[1]);
+    // "Number SH-PL 14/2026", "Paper KCE-4PL-26/03": a line of its own near the top
+    const own = no ? null : /^(?:number|paper|document|file|no\.?)\s*:?\s+((?=[A-Z0-9 /-]*\d)[A-Z][A-Z0-9]*(?:[-/][A-Z0-9]+)*(?:\s\d+[/-]\d{2,4})?)$/i.exec(s.replace(/[.;]\s*$/, '').trim());
+    if (own && /[-/]/.test(own[1]) && b.at < 400) take('ref', own[1], 'It was read from the words around it.');
     const pod = !/\b(?:working|business)\b/i.test(s) && /\b(?:proof of delivery|POD)\b[^.;]*?\b(\d+(?:\.\d+)?)\s*(hours?|hrs?|days?)\b/i.exec(s);
     if (pod && !/\binvoic/i.test(b.plain)) take('podH', hoursOf(pod[1], pod[2]));
     if (/\bproof of delivery\b/i.test(s) && !/\d/.test(s) && /\b(?:next|same) (?:working |business )?day\b|\bby noon\b/i.test(s)) open.push({ key: 'podH', passage: b.said, at: b.at, why: 'It is not a number of hours.' });
@@ -265,6 +268,7 @@ export function doubtOf(key: TermKey, value: number | string, s: string, now: nu
   if (/^(?:paymentDays|podH|onTimeTarget)$/.test(key)) {
     // "within 48 hours for Delhi, within 96 for the rest": one term, two values, and nothing here to choose by
     const all = [...s.matchAll(key === 'onTimeTarget' ? /(\d+(?:\.\d+)?)\s*%/g : key === 'podH' ? /\b(\d+(?:\.\d+)?)\s*(?:hours?|hrs?)\b/gi : /\b(\d+)\s*days?\b/gi)].map((m) => m[1]);
+    if (key === 'onTimeTarget' && /\buntil then\b|\b(?:[Ff]rom|[Aa]s of|[Ss]tarting|[Aa]fter|[Uu]ntil|[Bb]efore)\s+(?:the\s+)?(?:\d{1,2}(?:st|nd|rd|th)?\s+[A-Z][a-z]+|\d{1,2}[./]\d{1,2}[./]\d{2,4}|[A-Z][a-z]+ \d{4}|(?:second|third|fourth) (?:month|quarter))/.test(s)) return 'It holds only for a part of the time.';
     if (new Set(all).size > 1) return 'It gives more than one figure, each for a part of the work or of the time.';
   }
   if (key === 'paymentDays') {
@@ -328,7 +332,9 @@ function partiesIn(t: string, src: string): { name: string; passage: string; at:
   const said = (x: (typeof all)[number]) => t.slice(x.end, Math.min(x.end + 170, ...all.filter((y) => y.at > x.at).map((y) => y.at))).replace(/\n\s*\n[\s\S]*$/, '');
   const provider = (x: (typeof all)[number]) => {
     const s = said(x);
-    const called = /(?:["\u201c'\u2018]|\bcalled\s+|\(\s*)(?:the\s+)?([A-Za-z0-9 -]{2,40})/i.exec(s)?.[1] ?? '';
+    const called = /(?:["\u201c'\u2018]|\bcalled\s+|\bin the following:?\s+|\bhereafter:?\s+|\(\s*)(?:the\s+)?([A-Za-z0-9 -]{2,40})/i.exec(s)?.[1]?.trim() ?? '';
+    // "The Planner chooses the haulier from the price list": the party that does the coordinator's work
+    if (called && new RegExp(`\\b${called.split(/\s+/).slice(0, 3).join('\\s+')}\\s+(?:chooses?|books?|orders?|arranges?|organi[sz]es?|finds?|plans?|selects?|hires?)\\b[^.]{0,40}\\b(?:hauliers?|carriers?|transporters?|trucks?|lorr(?:y|ies)|flights?|airlines?|vessels?|box|containers?|transport)\\b`, 'i').test(t)) return true;
     return /\b(?:co-?ordinat\w*|4pl|desk|service provider|provider|partner|forwarder|logistics (?:partner|provider|manager))\b/i.test(called) || /\bwho (?:arranges?|books?|moves?|organi[sz]es?|looks? after|handles?)\b/i.test(s) || /\b(?:freight|logistics|forward\w*|co-?ordinat\w*|supply desk|4pl)\b/i.test(x.name);
   };
   const client = (x: (typeof all)[number]) => /(?:["\u201c'\u2018]|\bcalled\s+|\(\s*)(?:the\s+)?(?:company|client|customer|principal|shipper|exporter|manufacturer|seller)\b/i.test(said(x));
@@ -349,7 +355,7 @@ export function clientIn(text: string): { names: { name: string; passage: string
   if (label) return one(label[1], label[0], label.index);
   if (sides) return { names: [sides], sure: true };
   // "We are Nuru Juu Energy Supplies Limited, of Nairobi. You are our freight coordinator."
-  const we = new RegExp(String.raw`(?:^|[.\n]\s*)We are ((?:[A-Z][\w&'.-]*\s+(?:and\s+|of\s+|&\s+)?){1,6}${LEGAL})${THERE}`, 'm').exec(t);
+  const we = new RegExp(String.raw`(?:^|[.\n]\s*)["“'‘]?We["”'’]? are ((?:[A-Z][\w&'.-]*\s+(?:and\s+|of\s+|&\s+)?){1,6}${LEGAL})${THERE}`, 'm').exec(t);
   if (we && !US.test(we[1])) return one(we[1], we[0], we.index);
   // "between us; when you have signed" names nobody: both sides have to start as a name does
   const named = (s: string) => /^[A-Z\u00c0-\u024f]/.test(tidyName(s)) && !/^(?:us|you|them|now|the (?:two|parties|date)|both)\b/i.test(tidyName(s));

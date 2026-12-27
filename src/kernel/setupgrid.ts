@@ -39,6 +39,7 @@ const SIZE_HEAD = /^(?:equipment(?: type)?|truck(?: type| size)?|vehicle(?: type
 const FROM_DATE = /^(?:valid from|from date|start(?:s| date)?|effective(?: from| date)?|w\.?e\.?f\.?|applicable from)$/i;
 const TO_DATE = /^(?:(?:valid |good )?(?:to|till|until|upto|up to)|to date|end(?:s| date)?|expir(?:y|es)(?: date)?)$/i;
 
+const UNTIL = /\b(?:until|till|up ?to|ends? on|expires? on|not (?:after|beyond))\s+(?:the\s+)?(\d{1,2}(?:st|nd|rd|th)?[-\s./]?(?:[A-Za-z]{3,9}|\d{1,2})[-,\s./]{0,2}\d{4})/i;
 /** The two dates between which the lines above a table say its prices hold, in the sheet's own words. */
 export function heldIn(above: string): { from: string; to: string } | null {
   const D = String.raw`\d{1,2}(?:st|nd|rd|th)?[-\s./]?(?:[A-Za-z]{3,9}|\d{1,2})[-,\s./]{0,2}\d{4}|\d{1,2}-[A-Za-z]{3}-\d{2}|\d{4}-\d{2}-\d{2}|[A-Za-z]{3,9}\s\d{1,2}(?:st|nd|rd|th)?,?\s\d{4}|\d{1,2}[./-]\d{1,2}[./-]\d{2}`;
@@ -126,7 +127,7 @@ export function gridOf(rows: string[][], gaz: Gazetteer, carriersSeen: string[] 
     const own = new Map<string, string>();
     const rest1 = notes.filter((n) => {
       const who = names.filter((x) => ` ${fold(n)} `.includes(` ${fold(x)} `));
-      const until = /\b(?:until|till|up ?to|ends? on|expires? on|not (?:after|beyond))\s+(?:the\s+)?(\d{1,2}(?:st|nd|rd|th)?[-\s./]?(?:[A-Za-z]{3,9}|\d{1,2})[-,\s./]{0,2}\d{4})/i.exec(n);
+      const until = UNTIL.exec(n);
       if (who.length !== 1 || !until || (n.match(/\d{4}/g) ?? []).length !== 1) return true;
       own.set(who[0], until[1].replace(/(\d)(?:st|nd|rd|th)\b/, '$1'));
       return false;
@@ -144,10 +145,14 @@ export function gridOf(rows: string[][], gaz: Gazetteer, carriersSeen: string[] 
       if (filled(r) < 2) return;
       const [a, b] = ends!(r);
       if (!a && !b) return;
+      // "this lane only up to 12 January 2027" in the last column: the row's own end
+      const said = keep.map((j) => cell(r, j)).find((v) => UNTIL.test(v) && (v.match(/\d{4}/g) ?? []).length === 1) ?? '';
+      const whose = names.filter((x) => ` ${fold(said)} `.includes(` ${fold(x)} `) || ` ${fold(said)} `.includes(` ${fold(x).split(' ')[0]} `));
+      const till = UNTIL.exec(said)?.[1].replace(/(\d)(?:st|nd|rd|th)\b/, '$1');
       for (const c of named) {
         const v = cell(r, c.j);
         if (!v || NO_PRICE.test(v) || !(price(v, least) >= least)) { none.push({ row: i + 1, what: `${c.name}, ${a} to ${b}${v ? `: “${v}”` : ''}` }); continue; }
-        out.push([c.name, a, b, c.size || (size != null ? cell(r, size) : '') || one, v, vf != null ? cell(r, vf) : (spread?.from ?? ''), vt != null ? cell(r, vt) : (spread ? (own.get(c.name) ?? spread.to) : ''), ...keep.map((j) => cell(r, j))]);
+        out.push([c.name, a, b, c.size || (size != null ? cell(r, size) : '') || one, v, vf != null ? cell(r, vf) : (spread?.from ?? ''), vt != null ? cell(r, vt) : (spread ? ((till && (!whose.length || whose.includes(c.name)) ? till : own.get(c.name)) ?? spread.to) : ''), ...keep.map((j) => cell(r, j))]);
         from.push(i + 1);
       }
     });

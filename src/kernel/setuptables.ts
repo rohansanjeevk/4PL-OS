@@ -149,7 +149,7 @@ const ENDS: Shape[] = [
   ['carrier', /^(?:the )?(?:haulier|carrier|transporter|shipping line|airline|trucker|operator)\b/i, 'words'],
 ];
 const SHAPES: Partial<Record<TableKind, Shape[]>> = {
-  rates: [...ENDS, ['validTo', /^(?:last|until|till|up ?to|ends?|expir\w*|(?:good|valid|holds?) (?:till|until|to|up ?to))\b/i, 'dates'], ['validFrom', /^(?:first|from|starts?|since|effective|applies|as (?:of|from)|(?:good|valid|holds?)(?: from)?)\b/i, 'dates']],
+  rates: [...ENDS, ['validTo', /^(?:last|until|till|up ?to|ends?|expir\w*|(?:good|valid|holds?) (?:till|until|to|up ?to))\b|\b(?:until|till|up ?to|to)$/i, 'dates'], ['validFrom', /^(?:first|from|starts?|since|effective|applies|as (?:of|from)|(?:good|valid|holds?)(?: from)?)\b|\bfrom$/i, 'dates']],
   shipments: [
     ...ENDS,
     ['depart', /^(?:planned |expected )?(?:sail(?:s|ing)?|depart(?:s|ure)?|leav(?:es|ing)|load(?:s|ing)?|dispatch|despatch|collect(?:s|ion)?|pick[- ]?up|fl(?:y|ies|ight)|start(?:s)?|goes out|rolls)\b(?:\s+(?:on|day|date|planned|plan))?$/i, 'dates'],
@@ -212,6 +212,12 @@ function lookAt(rows: string[][], kind: TableKind, said?: SheetMapping): Look {
     if (!m || (m.column && m.how !== 'similar') || said?.[key]) continue;
     const fit = heads.filter((h) => !taken().includes(h) && re.test(h.trim()) && under(table, h) === what);
     if (fit.length === 1) Object.assign(m, { column: fit[0], how: 'name', doubt: undefined, sample: column(table, fit[0])[0]?.v ?? '' });
+  }
+  // "Load" over "21,6 t" and "6.200 kg": the cells say that it is the weight
+  const wt = kind === 'orders' ? matches.find((x) => x.field.key === 'weight') : undefined;
+  if (wt && !wt.column && !said?.weight) {
+    const fit = heads.filter((h) => !taken().includes(h) && !EACH.test(h) && !/\b(?:net|tare|max\w*|limit)\b/i.test(h) && (() => { const v = column(table, h).map((x) => x.v.trim()); return v.length > 1 && v.every((x) => /^[\d.,\s]+\s*(?:kgs?|kilos?|mt|t|tonnes?)?\.?$/i.test(x)) && v.filter((x) => /[a-z]/i.test(x)).length >= v.length * 0.7; })());
+    if (fit.length === 1) Object.assign(wt, { column: fit[0], how: 'name', doubt: undefined, sample: column(table, fit[0])[0]?.v ?? '' });
   }
   return { table, matches, by: (key) => matches.some((m) => m.field.key === key && m.column && m.how !== 'similar'), above: rows.slice(0, table.headerRow - 1).map((r) => r.filter((c) => c.trim()).join(' ')).filter(Boolean).join(' · ') };
 }
