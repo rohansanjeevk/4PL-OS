@@ -52,6 +52,7 @@
 //               goes to its end without yielding. Two runs side by side need a worker each (`companyRun` in work/tasks.ts)
 import type { ExceptionState, KernelEvent, MilestoneCode, ShipmentState } from '../types';
 import { paperEvents } from '../practicepapers';
+import { makeWorld } from './people';
 import type { StagingItem } from '../intake';
 import { paperRows, toEvents } from '../intake';
 import { settledStaging } from '../agents/intakesettled';
@@ -104,7 +105,7 @@ export const DEFAULT_MODULES: Modules = {
 
 
 export interface RunOpts {
-  /** the outside world; the quiet world below when not given */
+  /** the outside world; people.ts (#1375) when not given. `quietWorld` below answers nothing */
   makeWorld?: MakeWorld;
   /** duty modules that replace the real ones in this run, e.g. a planted regression */
   modules?: Modules;
@@ -211,7 +212,7 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
   setFx({});
 
   const mods: Modules = { ...DEFAULT_MODULES, ...(opts.modules ?? {}) };
-  const world: OutsideWorld = (opts.makeWorld ?? quietWorld)(s);
+  const world: OutsideWorld = (opts.makeWorld ?? makeWorld)(s);
   const agents = s.decider.kind === 'agents-propose' || s.decider.kind === 'agents-alone';
   const log: KernelEvent[] = [];
   const ids = new Set<string>();
@@ -593,5 +594,5 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
   return { settings: s, simulated: true, log, truth, days, refusals, decisions, staging: settledStaging(staging, log), ...(stoppedAt != null && stoppedAt < s.days ? { stoppedAt } : {}) };
 }
 
-/** For a worker (work/tasks.ts): settings in, plain data out. The quiet world until people.ts is given by name. */
+/** For a worker (work/tasks.ts): settings in, plain data out, with the outside world of people.ts. */
 export const runCompanyTask = (s: RunSettings): RunResult => runCompany(s);

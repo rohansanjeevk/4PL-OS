@@ -52,7 +52,7 @@ export const TASKS = {
   /** agents' plans tried in the twin before they are proposed (#1188) */
   rehearse: rehearseAll,
   /** one whole practice-year run (#1374), loaded only when asked for: settings in, the run's log and marks out. One run a
-   *  worker, since a run sets the reference lists for its thread. The quiet world until people.ts is named here */
+   *  worker, since a run sets the reference lists for its thread. The outside world is people.ts */
   companyRun: async (s: import('../company/contract').RunSettings) => (await import('../company/run')).runCompanyTask(s),
   /** statistical demand forecasts for every series (#712) */
   demandForecast: forecastAll,

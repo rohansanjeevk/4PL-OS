@@ -130,8 +130,9 @@ const nobody = runCompany(settings('nobody', 14));
 const rules = runCompany(settings('rules', 14));
 ok('doing nothing is a real company left alone: it ships, and nobody decides anything', nobody.log.some((e) => e.type === 'MILESTONE') && !nobody.decisions.length && !nobody.log.some((e) => e.actor === PERSON || e.type.startsWith('AGENT_')));
 ok('with rules, the person does what the app’s rules raise, and no agent runs', rules.decisions.length > 0 && rules.log.some((e) => e.actor === PERSON) && !rules.log.some((e) => e.type.startsWith('AGENT_')));
-const base = (r: typeof nobody) => r.log.filter((e) => e.type === 'SHIPMENT_CREATED' && e.actor === 'sim').map((e) => e.id).join();
-ok('the simulator’s shipments are the same whoever decides', base(nobody) === base(rules));
+// loads become shipments only once carriers accept, which depends on who tenders again, so only the simulator's own count
+const base = (r: typeof nobody) => r.log.filter((e) => e.type === 'SHIPMENT_CREATED' && e.actor === 'sim' && !e.plan.refs?.Load).map((e) => e.id).join();
+ok('the shipments the simulator books itself are the same whoever decides', base(nobody) === base(rules));
 ok('a stop by the caller ends the run at that day', runCompany(settings('nobody', 10), { onDay: (d) => d.day < 4 }).stoppedAt === 4);
 const secs = (performance.now() - t0) / 1000;
 ok('the short runs take well under 20 seconds', secs < 20, `${secs.toFixed(1)} s`);
