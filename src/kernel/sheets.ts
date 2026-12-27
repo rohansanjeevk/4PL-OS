@@ -853,7 +853,7 @@ export function invoiceSheet(inv: ClientInvoice & { credits?: (CreditNote & { st
   if (inv.tax) return marketInvoiceSheet(inv, inv.tax, simulated);
   const g = gstSplit(inv);
   const st = g.stateHead;
-  const rows: Record<string, unknown>[] = inv.lines.map((l) => ({ row: 'Line', ref: l.ref, delivered: l.deliveredAt, sac: l.sac ?? '', description: l.sac ? (SAC_LABEL[l.sac] ?? '') : 'Freight', taxable: l.amountInr, how: l.how }));
+  const rows: Record<string, unknown>[] = inv.lines.map((l) => ({ row: 'Line', ref: l.ref, orderRef: l.orderRef ?? '', delivered: l.deliveredAt, sac: l.sac ?? '', description: l.sac ? (SAC_LABEL[l.sac] ?? '') : 'Freight', taxable: l.amountInr, how: l.how }));
   const taxRows = (label: string, split: typeof g) =>
     split.lines.map((l) => ({ row: label, sac: l.sac, description: l.reverseCharge ? `Reverse charge: payable by the recipient, ${l.rcmInr.toFixed(2)} at ${l.ratePct}%` : split.kind === 'flat' ? 'GST, one line' : (SAC_LABEL[l.sac] ?? ''), taxable: l.taxableInr, rate: l.reverseCharge ? 0 : l.ratePct, cgst: l.cgstInr || null, sgst: l.sgstInr || null, igst: l.igstInr || null, gst: l.taxInr }));
   rows.push(...taxRows('GST', g));
@@ -873,6 +873,7 @@ export function invoiceSheet(inv: ClientInvoice & { credits?: (CreditNote & { st
     columns: [
       { key: 'row', label: 'Row' },
       { key: 'ref', label: 'Shipment' },
+      { key: 'orderRef', label: 'Client order' },
       { key: 'delivered', label: 'Delivered', type: 'date' },
       { key: 'sac', label: 'SAC' },
       { key: 'description', label: 'Description' },
@@ -891,7 +892,7 @@ export function invoiceSheet(inv: ClientInvoice & { credits?: (CreditNote & { st
 
 /** An invoice billed by an entity outside India (#559): VAT or sales tax per line, with its treatment and the wording the invoice carries. */
 function marketInvoiceSheet(inv: ClientInvoice & { credits?: (CreditNote & { status?: string })[] }, t: InvoiceTax, simulated: boolean): SheetSpec {
-  const rows: Record<string, unknown>[] = inv.lines.map((l) => ({ row: 'Line', ref: l.ref, delivered: l.deliveredAt, sac: l.sac ?? '', description: l.intl ? 'International transport' : l.sac ? (SAC_LABEL[l.sac] ?? '') : 'Freight', taxable: l.amountInr, how: l.how }));
+  const rows: Record<string, unknown>[] = inv.lines.map((l) => ({ row: 'Line', ref: l.ref, orderRef: l.orderRef ?? '', delivered: l.deliveredAt, sac: l.sac ?? '', description: l.intl ? 'International transport' : l.sac ? (SAC_LABEL[l.sac] ?? '') : 'Freight', taxable: l.amountInr, how: l.how }));
   const taxRows = (label: string, x: InvoiceTax) => x.lines.map((l) => ({ row: label, sac: l.sac, description: l.reason, taxable: l.taxableInr, rate: l.ratePct, tax: l.taxInr }));
   rows.push(...taxRows(t.label, t));
   rows.push({ row: 'Total', taxable: inv.subtotalInr, tax: inv.gstInr, total: inv.totalInr });
@@ -908,6 +909,7 @@ function marketInvoiceSheet(inv: ClientInvoice & { credits?: (CreditNote & { sta
     columns: [
       { key: 'row', label: 'Row' },
       { key: 'ref', label: 'Shipment' },
+      { key: 'orderRef', label: 'Client order' },
       { key: 'delivered', label: 'Delivered', type: 'date' },
       { key: 'sac', label: 'Code' },
       { key: 'description', label: 'Description' },
