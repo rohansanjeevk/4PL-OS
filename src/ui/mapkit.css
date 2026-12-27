@@ -8,6 +8,9 @@
 .maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib { background-color: var(--raise); color: var(--ink); }
 .maplibregl-map .maplibregl-ctrl-attrib a { color: inherit; text-decoration: underline; }
 .maplibregl-map .maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-button { background-color: transparent; }
+/* the ring goes round the credit, not its button: turning the button over would turn the ring's colour too */
+.maplibregl-map .maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-button:focus { box-shadow: none; }
+.maplibregl-map .maplibregl-ctrl-attrib:has(.maplibregl-ctrl-attrib-button:focus-visible) { box-shadow: 0 0 0 2px var(--ai); }
 /* the icons are dark pictures: turn them over on a dark page, by the same rule as the app's colours */
 :root[data-theme='dark'] :is(.maplibregl-ctrl-icon, .maplibregl-ctrl-attrib-button) { filter: invert(1); }
 @media (prefers-color-scheme: dark) {

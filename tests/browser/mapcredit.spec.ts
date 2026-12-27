@@ -56,13 +56,10 @@ for (const width of [1440, 390]) {
     const live = page.getByTestId('live-map');
     await expect(live).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
     await check(page, live, 'live');
-    // on a phone the lanes map has too little height to press until #1429
-    if (width !== 390) {
-      await tab('Lanes map');
-      const lanes = page.getByTestId('lane-map');
-      await expect(lanes).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
-      await check(page, lanes, 'lanes');
-    }
+    await tab('Lanes map');
+    const lanes = page.getByTestId('lane-map');
+    await expect(lanes).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+    await check(page, lanes, 'lanes');
     await tab('Master data');
     await main.getByRole('button', { name: /^Places \(/ }).click();
     const place = main.getByTestId('place-map');
