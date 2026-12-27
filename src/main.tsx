@@ -14,5 +14,7 @@ const draw = () => createRoot(document.getElementById('root')!).render(<App />)
 // Only somebody who chose another look, light or dark waits, for its stylesheet; everybody else never loads it (#1506)
 let chose = false
 try { chose = !!(localStorage.getItem('fourpl.look') || localStorage.getItem('fourpl.scheme')) } catch { /* storage switched off */ }
-if (chose) void import('./ui/look').then((m) => m.startLook()).catch(() => undefined).then(draw)
+// A look that is slow or never comes must not leave a blank page: after two seconds the app is drawn in Current, and the look
+// goes on when it arrives.
+if (chose) void Promise.race([import('./ui/look').then((m) => m.startLook()).catch(() => undefined), new Promise((r) => setTimeout(r, 2000))]).then(draw)
 else draw()

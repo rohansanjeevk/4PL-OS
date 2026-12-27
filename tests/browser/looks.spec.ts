@@ -85,3 +85,19 @@ test('a look loads only when it is chosen, keeps what was typed and is there on 
   await expect(page.locator('html')).not.toHaveAttribute('data-look', /.+/);
   expect(app.errors).toEqual([]);
 });
+
+for (const [what, file] of [['the look module', /\/look\.[^/]*\.js/], ['its stylesheet', /\/shadow\.[^/]*\.css/]] as const)
+  for (const how of ['never arrives', 'fails'] as const)
+    test(`a saved look never leaves a blank page: ${what} ${how}`, async ({ app }) => {
+      const { page } = app;
+      await page.addInitScript(() => localStorage.setItem('fourpl.look', 'shadow'));
+      let asked = 0;
+      await page.route(file, (route) => {
+        asked++;
+        return how === 'fails' ? route.abort() : undefined; // left open: no answer, ever
+      });
+      await app.open('shipments');
+      await expect(page.locator('nav[aria-label="Apps"]')).toBeVisible({ timeout: 10_000 });
+      expect(asked, 'the file was asked for').toBeGreaterThan(0);
+      await expect(page.locator('html')).not.toHaveAttribute('data-look', /.+/);
+    });
