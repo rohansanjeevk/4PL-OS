@@ -1,0 +1,15 @@
+/* The buttons and the credit MapLibre draws on a map, in the app's own colours (#1439): its stylesheet has them white in
+   every theme. Loaded with the maps, so the first screen does not carry it. */
+.maplibregl-map .maplibregl-ctrl-group { background: var(--raise); border: 1px solid var(--line); border-radius: var(--r-control); overflow: hidden; }
+.maplibregl-map .maplibregl-ctrl-group:not(:empty) { box-shadow: var(--shadow-rest); }
+.maplibregl-map .maplibregl-ctrl-group button + button { border-top: 1px solid var(--line); }
+.maplibregl-map .maplibregl-ctrl-group button:not(:disabled):hover { background-color: var(--hover); }
+.maplibregl-map .maplibregl-ctrl-group button:focus-visible { box-shadow: inset 0 0 0 2px var(--ai); }
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib { background-color: var(--raise); color: var(--ink); }
+.maplibregl-map .maplibregl-ctrl-attrib a { color: inherit; text-decoration: underline; }
+.maplibregl-map .maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-button { background-color: transparent; }
+/* the icons are dark pictures: turn them over on a dark page, by the same rule as the app's colours */
+:root[data-theme='dark'] :is(.maplibregl-ctrl-icon, .maplibregl-ctrl-attrib-button) { filter: invert(1); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) :is(.maplibregl-ctrl-icon, .maplibregl-ctrl-attrib-button) { filter: invert(1); }
+}
