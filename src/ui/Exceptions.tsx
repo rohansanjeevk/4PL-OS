@@ -307,7 +307,7 @@ const ExcRow = memo(function ExcRow({
         </span>
         <span className="whitespace-nowrap text-small max-sm:col-start-2 sm:text-right">
           <SlaClock x={x} now={now} />
-          <span className="block text-faint max-sm:hidden">opened {rel(x.openedAt, now)}</span>
+          <span className={cx('block max-sm:hidden', selected ? 'text-muted' : 'text-faint')}>opened {rel(x.openedAt, now)}</span>
         </span>
       </button>
     </li>
@@ -364,7 +364,7 @@ const GroupRow = memo(function GroupRow({
         </span>
         <span className="whitespace-nowrap text-small max-sm:col-start-2 sm:text-right">
           <SlaClock x={group.nearest} now={now} />
-          <span className="block text-faint max-sm:hidden">opened {rel(group.openedAt, now)}</span>
+          <span className={cx('block max-sm:hidden', holdsSel && !open ? 'text-muted' : 'text-faint')}>opened {rel(group.openedAt, now)}</span>
         </span>
       </button>
       {open && (

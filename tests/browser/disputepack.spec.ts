@@ -30,6 +30,26 @@ test('a flagged invoice gets a dispute pack, and the letter and attachments are 
   await expect(dialog.getByRole('button', { name: 'Print or save as PDF' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Download the evidence list' })).toBeVisible();
   await expect(dialog.getByText('Nothing is sent from the OS')).toBeVisible();
+
+  // untouched, Escape closes it; with something typed, Escape and a click outside ask first (#1548)
+  const open = page.getByRole('button', { name: /^Dispute \d+ lines?/ });
+  const ask = page.getByRole('alertdialog', { name: 'Discard what you typed?' });
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await open.click();
+  const letter = dialog.getByLabel('Dispute text');
+  const first = await letter.inputValue();
+  await letter.fill(`${first} Please answer by Friday.`);
+  await page.keyboard.press('Escape');
+  await ask.getByRole('button', { name: 'Keep typing' }).click();
+  await expect(letter).toHaveValue(/Please answer by Friday\.$/);
+  await expect(letter).toBeFocused();
+  await page.mouse.click(5, 300);
+  await ask.getByRole('button', { name: 'Discard' }).click();
+  await expect(dialog).toHaveCount(0);
+  await open.click();
+  await expect(letter).toHaveValue(first);
   await dialog.getByRole('button', { name: 'Record dispute' }).click();
   await page.getByRole('button', { name: 'Disputed', exact: true }).click();
   const rec = page.getByTestId('dispute-recorded');
