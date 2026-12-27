@@ -4,7 +4,7 @@
 //   case      one decision a person made, with the choice the OS put first at the time. Two areas for now:
 //             plan      a move the twin priced for a client's shipments: paid for, or left out (ops.ts)
 //             invoice   a charge above or outside the contract: disputed, accepted, or approved as billed (audit.ts). Never
-//                       one billed twice
+//                       one billed twice. "Approve as billed" is never moved up, only said, with what it has cost
 //             Never one an agent or the room made alone, and never one where the choices cannot be read from the record
 //   kind      what is counted together: the move or charge for one client or carrier, and the move or charge for everyone
 //   pattern   at least MIN_N decisions on MIN_DAYS days, SHARE of them the same way, and unlikely to be chance once every
@@ -21,7 +21,7 @@
 // A pattern whose outcomes on record are worse than the other choice's is listed with that warning and not offered first.
 // Pure: reads projections, writes nothing. It says what was decided, never how fast or how well a person works.
 import type { KernelEvent, ShipmentState } from './types';
-import { CHARGE_LABEL, type ChargeCode, type InvoiceState, type LineMatch } from './audit';
+import { CHARGE_LABEL, conv, type ChargeCode, type InvoiceState, type LineMatch } from './audit';
 import { FLAGGED } from './dispute';
 import { LEVER, type LeverKind } from './mitigate';
 import type { Plan, PlanAction } from './ops';
@@ -61,6 +61,8 @@ export interface DecisionCase {
   good: boolean | null;
   /** what the choice cost, INR: the price of the moves paid for */
   costInr: number;
+  /** for a carrier charge: how far it was above the contract, INR, whatever was then chosen */
+  overInr?: number;
 }
 export const planKey = (kind: LeverKind, clientId = '*') => `plan|${kind}|${clientId}`;
 export const invoiceKey = (code: ChargeCode, partyId = '*') => `invoice|${code}|${partyId}`;
@@ -80,6 +82,9 @@ const human = (id: string) => isPerson(id) && !isDesk(id);
  * compared with (no expected amount): paying one is never a habit to learn or to offer.
  */
 export const comparable = (m: Pick<LineMatch, 'variance' | 'expected'>) => m.variance > 0 && m.expected != null;
+
+/** How far an invoice's lines for one charge are above the contract, INR. */
+export const overOf = (i: InvoiceState, code: ChargeCode) => conv(i.matches.filter((m) => m.code === code && comparable(m)).reduce((a, m) => a + m.variance, 0), i.ccy, 'INR');
 
 // ---------- the reader ----------
 /** Every decision a person made that can be read with the choices it had, oldest first. */
@@ -142,7 +147,7 @@ export function decisionCases(inp: { events: readonly KernelEvent[]; invoices: r
       if (!a || !human(a.by)) continue;
       const over = i.status === 'Approved' || i.status === 'Exported';
       const good = !over ? null : a.what === 'dispute' ? (i.credit == null ? false : i.credit > 0) : false;
-      for (const key of [invoiceKey(code, i.partyId), invoiceKey(code)]) out.push({ id: `${i.id}|${key}`, key, of: i.partyId, by: a.by, at: a.at, choice: a.what, first: 'dispute', ref: i.number, good, costInr: 0 });
+      for (const key of [invoiceKey(code, i.partyId), invoiceKey(code)]) out.push({ id: `${i.id}|${key}`, key, of: i.partyId, by: a.by, at: a.at, choice: a.what, first: 'dispute', ref: i.number, good, costInr: 0, overInr: overOf(i, code) });
     }
   }
   return out.sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
@@ -327,7 +332,7 @@ export function habitsOf(who: string, all: readonly DecisionCase[], sets: readon
     for (; i < mine.length && mine[i].at === t; i++) batch.push(mine[i]);
     for (const c of batch) {
       const said = offeredFor(c.key) ?? offeredFor(wideOf(c.key));
-      if (said === c.choice && c.first !== c.choice) continue;
+      if (said === c.choice && c.first !== c.choice && movesUp(c.choice)) continue;
       const g = groups.get(c.key);
       if (g) g.push(c);
       else groups.set(c.key, [c]);
@@ -377,21 +382,27 @@ export type Offer =
   | { why: 'asked'; key: string; choice: Choice; outcome: OutcomeNote | null }
   /** a question, not an offer: nothing moves until the person says yes */
   | { why: 'ask'; key: string; choice: Choice; n: number };
+/** The most a person accepted above the contract in the cases of this kind, INR: a larger one is not what they are used to. */
+export const mostAccepted = (cases: readonly DecisionCase[], who: string, key: string) => Math.max(0, ...cases.filter((c) => c.by === who && c.key === key && c.choice === 'accept').map((c) => c.overInr ?? 0));
+/** What approving as billed has cost above the contract, INR, in the cases a pattern counts. */
+export const paidOver = (p: Pattern) => p.cases.filter((c) => c.choice === 'approve').reduce((a, c) => a + (c.overInr ?? 0), 0);
+/** Paying a bill as it stands is never put first: it takes one press and nobody is asked why. The line only says what it has cost. */
+export const movesUp = (c: Choice) => c !== 'approve';
 /** What to put first for a decision of this kind, and why; null to leave the order alone. `first` is what is first now. */
 export function offerFor(h: Habits, key: string, first: Choice, cases: readonly DecisionCase[] = []): Offer | null {
   for (const x of [key, wideOf(key)]) {
     const s = h.settings.get(x);
-    if (s?.first) return s.first === first ? null : { why: 'asked', key: x, choice: s.first, outcome: outcomeOf(x, s.first, cases) };
+    if (s?.first) return s.first === first || !movesUp(s.first) ? null : { why: 'asked', key: x, choice: s.first, outcome: outcomeOf(x, s.first, cases) };
     if (s?.off) {
       if (x === key) return null; // off for this client or carrier: the wider pattern does not come in by the back door
       continue;
     }
     const p = h.patterns.find((q) => q.key === x);
-    if (p) return p.choice === first || p.outcome?.verdict === 'worse' ? null : { why: 'learned', key: x, choice: p.choice, pattern: p };
+    if (p) return p.choice === first || (movesUp(p.choice) && p.outcome?.verdict === 'worse') ? null : { why: 'learned', key: x, choice: p.choice, pattern: p };
   }
   for (const x of [key, wideOf(key)]) {
     const r = h.runs.get(x);
-    if (r && r.choice !== first && !h.settings.get(x)?.asked && outcomeOf(x, r.choice, cases)?.verdict !== 'worse') return { why: 'ask', key: x, choice: r.choice, n: r.n };
+    if (r && movesUp(r.choice) && r.choice !== first && !h.settings.get(x)?.asked && outcomeOf(x, r.choice, cases)?.verdict !== 'worse') return { why: 'ask', key: x, choice: r.choice, n: r.n };
   }
   return null;
 }

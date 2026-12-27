@@ -1,8 +1,9 @@
 // The OS learns how you decide (#1413): planted habits are found, habits that are not there are not invented, and one that
 // turned out worse carries a warning. Every history goes through the real reader; the counts are printed for the report.
 import { ok, done } from './_ok';
-import { ASK_RUN, comparable, decisionCases, habitsOf, offerFor, outcomeOf, outcomeText, planKey, settingsOf, tail, teamPatterns, type DecisionCase, invoiceKey } from '../../src/kernel/habits';
+import { ASK_RUN, comparable, decisionCases, habitsOf, offerFor, outcomeOf, outcomeText, paidOver, planKey, settingsOf, tail, teamPatterns, type DecisionCase, invoiceKey, mostAccepted, movesUp } from '../../src/kernel/habits';
 import { planHistory, type Planted } from '../../src/kernel/habitpractice';
+import { refused } from '../../src/kernel/roles';
 import { matchInvoices, projectAudit } from '../../src/kernel/audit';
 import type { KernelEvent } from '../../src/kernel/types';
 import type { LeverKind } from '../../src/kernel/mitigate';
@@ -83,6 +84,12 @@ const withSets = (evs: KernelEvent[], cases = cs, t = now) => habitsOf('u', case
 ok('switched off, it is listed and never offered', (() => { const x = withSets([set('off', now - 1)]); return x.patterns.some((q) => q.key === key && q.off) && offerFor(x, key, 'leave', cs) === null; })());
 ok('and can be switched back on', offerFor(withSets([set('off', now - 2), set('on', now - 1)]), key, 'leave', cs)?.why === 'learned');
 ok('a colleague cannot set yours', !withSets([set('off', now - 1, undefined, 'w')]).settings.size);
+
+const others = [set('off', now - 9, undefined, 'w'), set('first', now - 8, 'leave', 'w'), set('no', now - 7, undefined, 'w'), set('on', now - 6, undefined, 'w'), set('off', now - 5, undefined, 'w', planKey('EXPRESS_ROAD'))];
+const view = (evs: KernelEvent[], who = 'u') => { const x = habitsOf(who, cs, settingsOf(evs, who), now); return JSON.stringify([x.patterns, [...x.settings], [...x.runs], offerFor(x, key, 'leave', cs)]); };
+ok('nothing one person sets changes anything for another', view(others) === view([]) && view([set('off', now - 1), ...others]) === view([set('off', now - 1)]) && view(others, 'w') !== view([], 'w'));
+const doc = (role: 'viewer' | 'contributor') => refused(role, { kind: 'event', event: { type: 'HABIT_SET', actor: 'u' } });
+ok('a viewer cannot write a setting; a contributor can', doc('viewer')?.type === 'HABIT_SET' && doc('contributor') === null && refused('viewer', { kind: 'batch', events: [{ type: 'HABIT_SET', actor: 'u' }] })?.type === 'HABIT_SET');
 
 // ---- asking once, before there is a pattern ----
 const five = (days: number, first: 'take' | 'leave' = 'leave'): DecisionCase[] => Array.from({ length: ASK_RUN }, (_, i) => ({ id: `f${i}`, key, of: 'AUR', by: 'u', at: now - (10 - Math.floor((i * days) / ASK_RUN)) * D + i * 6e5, choice: 'take', first, ref: `F${i}`, good: null, costInr: 0 }));
@@ -171,6 +178,16 @@ ok('a plan that did not keep its choices is left out', (() => { const x = planHi
   const k = invoiceKey('BASE', 'TCI');
   const own = ic.filter((c) => c.key === k);
   ok('an accepted line, a dispute and nothing an agent did are read', own.length === N - 1 && own.filter((c) => c.choice === 'accept').length === N - 2 && own.filter((c) => c.choice === 'dispute').length === 1, JSON.stringify(own.map((c) => c.choice)));
+  // approving as billed: said with its cost, never first
+  const paid = evs.filter((e) => e.type !== 'INVOICE_LINE_OVERRIDE');
+  const pi = matchInvoices(projectAudit(paid, fleet, new Map())).invoices;
+  const pc = decisionCases({ events: paid, invoices: pi, ships: fleet });
+  const ph = habitsOf('u', pc, [], now);
+  const po = offerFor(ph, k, 'dispute', pc);
+  ok('a habit of paying in full is read, with what it cost above the contract', po?.why === 'learned' && po.choice === 'approve' && po.pattern.n === 13 && paidOver(po.pattern) === 120000 && !movesUp(po.choice), JSON.stringify(po && { ...po, pattern: undefined }));
+  const run5 = pc.filter((c) => c.key === k && c.choice === 'approve').slice(-5);
+  ok('it is never asked about, and cannot be set to come first', offerFor(habitsOf('u', run5, [], now), k, 'dispute', run5) === null && habitsOf('u', run5, [], now).runs.has(k) && offerFor(habitsOf('u', pc, settingsOf([set('first', now - 1, 'approve', 'u', k)], 'u'), now), k, 'dispute', pc) === null);
+  ok('the most a person accepted is their own, for that kind', mostAccepted(ic, 'u', k) === 10000 && mostAccepted(ic, 'w', k) === 0 && mostAccepted(ic, 'u', invoiceKey('TOLL', 'TCI')) === 0);
   ok('money that came back is on the dispute only', own.every((c) => c.good === (c.choice === 'dispute')));
   const twice = matchInvoices(projectAudit([...evs, ev({ type: 'INVOICE_RECEIVED', invoice: { id: 'd1', partyId: 'TCI', number: 'T-again', date: now, ccy: 'INR', lines: [{ n: 1, code: 'BASE', description: 'Freight', ref: 'V3', amount: 110000 }], total: 110000 } }, now - 9e6), ev({ type: 'INVOICE_LINE_OVERRIDE', invoiceId: 'd1', line: 1, reason: 'pay it' }, now - 8e6)], fleet, new Map()));
   const dup = twice.invoices.find((x) => x.id === 'd1')!;

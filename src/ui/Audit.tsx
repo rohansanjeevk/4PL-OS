@@ -26,6 +26,7 @@ import { peekFocus } from './noteopen';
 import { BillsAtArrival, CustomsReady, EuCarbon, FinanceDesk, Loading, ProspectAudit, Recoveries } from './screens';
 import { useKernel } from '@/kernel/kernel';
 import type { ShipmentState } from '@/kernel/types';
+import type { Lead } from './HabitLines';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat } from './bits';
 import { TabNav, usePathTabs } from './paths';
@@ -374,7 +375,7 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
   const [ovLine, setOvLine] = useState<number | null>(null);
   const [ovReason, setOvReason] = useState('');
   const [disputing, setDisputing] = useState(false);
-  const [lead, setLead] = useState<'accept' | 'approve' | null>(null); // the choice this person usually makes, first (#1413)
+  const [lead, setLead] = useState<Lead>(null); // this person usually accepts a charge like this, so that comes first (#1413)
   const [credit, setCredit] = useState(inv.dispute ? String(inv.dispute.amount.toFixed(2)) : '');
   const flagged = inv.matches.filter((m) => m.status === 'over' || m.status === 'included' || m.status === 'unexpected' || m.status === 'duplicate');
   const blocking = inv.matches.filter((m) => m.status === 'no-evidence' || m.status === 'unmatched');
@@ -388,11 +389,6 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
     }
   };
   const ships = [...new Set(inv.matches.map((m) => m.shipmentId).filter(Boolean) as string[])];
-  const inFull = (
-    <Btn kind={lead === 'approve' ? 'solid' : 'ghost'} disabled={busy || sodBlocked || !k.canWrite} onClick={() => run(() => k.approveInvoice(inv, inv.total, 'Approved in full despite flags'))} title="Pay everything as billed; the flags stay on record">
-      Approve in full anyway
-    </Btn>
-  );
 
   return (
     <div className="flex h-full flex-col">
@@ -554,20 +550,21 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
                 <Suspense fallback={null}>
                   <InvoiceHabit inv={inv} onLead={setLead} />
                 </Suspense>
-                {lead === 'accept' && (
+                {lead && (
                   <Btn kind="solid" disabled={busy || !k.canWrite} onClick={() => setOvLine(flagged[0].n)}>
                     Accept with a reason
                   </Btn>
                 )}
-                {lead === 'approve' && inFull}
-                <Btn kind={lead ? 'line' : 'solid'} disabled={busy || !k.canWrite} onClick={() => setDisputing(true)}>
+                <Btn kind={lead && !lead.beyond ? 'line' : 'solid'} disabled={busy || !k.canWrite} onClick={() => setDisputing(true)}>
                   Dispute {flagged.length} line{flagged.length > 1 ? 's' : ''} ({money(inv.overbilled, inv.ccy)})
                 </Btn>
               </>
             )}
             {!flagged.length && !blocking.length && inv.holds.length > 0 && <span className="text-[12px] text-amber">{inv.totalOff ? 'The lines match but do not come to the total. Ask the carrier which is right.' : 'Lines match; waiting on the hold above.'}</span>}
             {blocking.length > 0 && <span className="text-[12px] text-amber">{blocking.length} line{blocking.length > 1 ? 's need' : ' needs'} a match or evidence before approval. Accept with a reason if you have proof outside the system.</span>}
-            {lead !== 'approve' && inFull}
+            <Btn disabled={busy || sodBlocked || !k.canWrite} onClick={() => run(() => k.approveInvoice(inv, inv.total, 'Approved in full despite flags'))} title="Pay everything as billed; the flags stay on record">
+              Approve in full anyway
+            </Btn>
           </>
         )}
         {inv.status === 'Disputed' && (
