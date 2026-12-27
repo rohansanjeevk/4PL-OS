@@ -7,6 +7,7 @@ import type { Mode } from '@/kernel/types';
 import type { Ccy } from '@/kernel/orders';
 import { DEFAULT_GST, GST_STATES, SAC_LABEL, gstPartyErrors, gstSplit, partyState, stateName, type GstSplit } from '@/kernel/gst';
 import { invoiceSheet } from '@/kernel/sheets';
+import { unbilledDeliveries } from '@/kernel/orderpath';
 import { marketHeads, marketNote, marketTaxRows, type InvoiceTax } from '@/kernel/taxmarkets';
 import { useUi } from './Shell';
 import { Btn, cx, Intro, PageHead, Stat } from './bits';
@@ -36,7 +37,27 @@ export function Billing() {
   const [msg, setMsg] = useState('');
   const [includeWithoutProof, setIncludeWithoutProof] = useState(false);
 
-  const rows = useMemo(() => k.list.filter((s) => s.actualDelivery).map(k.billRow), [k.list, k.billRow]);
+  const rows = useMemo(() => [...new Map([...k.archived, ...k.shipments]).values()].filter((s) => s.actualDelivery != null).map(k.billRow), [k.archived, k.shipments, k.billRow]);
+  const queue = useMemo(() => unbilledDeliveries(rows, k.clientInvoices, k.now), [rows, k.clientInvoices, k.now]);
+  const orderRefsByShipment = useMemo(() => {
+    const result = new Map<string, string[]>();
+    for (const load of k.loads.values()) if (load.shipmentId) result.set(load.shipmentId, load.orderIds.map(id => k.orders.get(id)?.ref).filter((v): v is string => !!v));
+    for (const order of k.orders.values()) if (order.shipmentId) result.set(order.shipmentId, [...(result.get(order.shipmentId) ?? []), order.ref]);
+    return result;
+  }, [k.loads, k.orders]);
+  const queueView = <section className="border-b border-line px-5 py-3" aria-label="Delivered, not yet billed">
+    <h2 className="text-section font-semibold">Delivered, not yet billed ({queue.length})</h2>
+    {k.workspace === 'sandbox' && <p className="text-muted">Simulated shipments</p>}
+    <table className="w-full border-collapse text-[12.5px]"><thead><tr><th className={head}>Shipment</th><th className={head}>Client order</th><th className={head}>Days since delivery</th><th className={head}>Amount (INR)</th><th className={head}>What needs attention</th><th className={head}>Next step</th></tr></thead><tbody>
+      {queue.map(({ row, gap, days }) => {
+        const s = row.s;
+        const orderRefs = [...new Set([...(orderRefsByShipment.get(s.id) ?? []), ...(s.plan.refs.PO ? [s.plan.refs.PO] : [])])];
+        const proof = gap.screen === 'Shipment detail', price = gap.reason === 'The shipment has no complete client price.';
+        return <tr key={s.id}><td className={cell}>{s.plan.ref}</td><td className={cell}>{orderRefs.join(', ') || '—'}</td><td className={cell}>{days} {days === 1 ? 'day' : 'days'}</td><td className={cell}>{row.revenueInr == null ? '—' : inr(row.revenueInr)}</td><td className={cell}>{gap.reason}</td><td className={cell}><Btn onClick={() => { if (proof) ui.select(s.id); else if (price) document.getElementById('client-rates')?.scrollIntoView(); else { setPeriod('all'); setClientId(canonicalRef('client', s.plan.clientId)); document.getElementById('client-billing-by-client')?.scrollIntoView(); } }}>{proof ? 'Open shipment' : price ? 'Open client rates' : 'Open client billing'}</Btn></td></tr>;
+      })}
+    </tbody></table>
+    {!queue.length && <p className="text-muted">No delivered shipments are waiting for an invoice.</p>}
+  </section>;
   const [from, to] = period === 'this' ? [monthStart(k.now), k.now + 1] : period === 'last' ? [monthStart(k.now, 1), monthStart(k.now)] : [0, k.now + 1];
   const inPeriod = rows.filter((r) => r.s.actualDelivery! >= from && r.s.actualDelivery! < to);
   const byClient = useMemo(() => {
@@ -88,7 +109,8 @@ export function Billing() {
             </Btn>
           )}
         </div>
-        <Rates />
+        {queueView}
+        <div id="client-rates"><Rates /></div>
       </div>
     );
 
@@ -105,7 +127,8 @@ export function Billing() {
       </div>
       {k.workspace === 'sandbox' && <p className="border-b border-line bg-amberbg px-5 py-1.5 text-[12px] text-amber">Sandbox: shipments, carrier costs and client rates here are simulated.</p>}
 
-      <section className="border-b border-line">
+      {queueView}
+      <section id="client-billing-by-client" className="border-b border-line">
         <div className="flex flex-wrap items-center gap-3 px-5 pb-1.5 pt-3">
           <h2 className="text-section font-semibold">By client</h2>
           <div className="flex max-w-full flex-wrap overflow-hidden rounded-[4px] border border-line text-[12px]" role="group" aria-label="Period">
@@ -247,7 +270,7 @@ export function Billing() {
       <Suspense fallback={null}>
         <TaxMarkets key={`tm-${k.workspace}`} />
       </Suspense>
-      <Rates />
+      <div id="client-rates"><Rates /></div>
     </div>
   );
 }

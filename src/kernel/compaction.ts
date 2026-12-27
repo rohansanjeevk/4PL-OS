@@ -64,6 +64,8 @@ export interface CompactionInput {
   archiveDocs: RawDoc[];
   /** shipments with an open or acknowledged exception: not archived yet */
   open: Set<string>;
+  /** When supplied, only shipments on a current client invoice may leave active views. */
+  billed?: ReadonlySet<string>;
   ws: Workspace;
   now: number;
   /** how long after delivery a shipment may be archived */
@@ -110,7 +112,7 @@ export function compactionPlan(inp: CompactionInput): CompactionPlan {
   }
   const fresh = new Map<string, { live: boolean; ref?: string; events: KernelEvent[] }>();
   for (const s of inp.shipments.values()) {
-    if (!s.actualDelivery || !s.podUploaded || inp.now - s.actualDelivery < inp.afterMs || inp.open.has(s.id) || !docsFor.has(s.id)) continue;
+    if (!s.actualDelivery || !s.podUploaded || inp.now - s.actualDelivery < inp.afterMs || inp.open.has(s.id) || !docsFor.has(s.id) || (inp.billed && !inp.billed.has(s.id))) continue;
     fresh.set(s.id, { live: true, ref: s.plan.ref, events: s.events });
   }
   // case 3: events in the log for a shipment that is archived in this workspace and no longer projected

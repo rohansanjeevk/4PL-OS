@@ -22,12 +22,23 @@ const latest = (xs: (number | undefined)[]) => { const values = xs.filter((x): x
 const earliest = (xs: (number | undefined)[]) => { const values = xs.filter((x): x is number => x != null && Number.isFinite(x)); return values.length ? Math.min(...values) : undefined; };
 const step = (id: PathStepId, label: string, done: boolean, at?: number): PathStep => ({ id, label, done, ...(done && at != null ? { at } : {}) });
 
+/** One reason shared by the order path and the delivered-not-billed queue. */
+export function unbilledGap(shipment: ShipmentState, bill: BillRow | undefined, invoices: readonly ClientInvoiceState[]): PathGap {
+  if (!shipment.podUploaded) return { reason: 'Proof of delivery has not been received.', screen: 'Shipment detail' };
+  if (bill?.revenueInr == null) return { reason: 'The shipment has no complete client price.', screen: 'Audit → Client billing' };
+  const voided = invoices.some(i => i.status === 'void' && canonicalRef('client', i.clientId) === canonicalRef('client', shipment.plan.clientId) && i.lines.some(l => l.shipmentId === shipment.id));
+  return { reason: voided ? 'The invoice was voided; draft another invoice.' : 'This shipment is not on an invoice.', screen: 'Audit → Client billing' };
+}
+export function unbilledDeliveries(rows: readonly BillRow[], invoices: readonly ClientInvoiceState[], now: number) {
+  return rows.filter(r => r.s.actualDelivery != null && !r.invoiceId).map(row => ({ row, gap: unbilledGap(row.s, row, invoices), days: Math.max(0, Math.floor((now - row.s.actualDelivery!) / 86400000)) })).sort((a, b) => a.row.s.actualDelivery! - b.row.s.actualDelivery! || a.row.s.id.localeCompare(b.row.s.id));
+}
+
 /** Derive visible steps and one current gap from the order, load, shipment, billing and receivables projections. */
 export function orderPath({ order, load, shipment, bill, invoices, receivables, events }: OrderPathInput): OrderPath {
   const active = shipment ? invoices.find(i => i.status !== 'void' && canonicalRef('client', i.clientId) === canonicalRef('client', order.clientId) && i.lines.some(l => l.shipmentId === shipment.id)) : undefined;
-  const voided = shipment && invoices.some(i => i.status === 'void' && canonicalRef('client', i.clientId) === canonicalRef('client', order.clientId) && i.lines.some(l => l.shipmentId === shipment.id));
   const receivable = active && receivables.find(r => r.invoiceId === active.id);
   const paid = !!(receivable && receivable.amountInr > 0 && receivable.receivedInr > 0 && receivable.outstandingInr <= 0.005);
+  const credited = !!(active && active.status === 'approved' && receivable && active.totalInr > 0 && receivable.amountInr <= 0.005 && active.credits.some(c => c.status === 'approved' && c.totalInr > 0));
   const planned = !!load || !!order.poolId;
   const poolBooked = !!order.poolId && events.some(e => e.type === 'SHARED_LOAD_BOOKED' && e.poolId === order.poolId);
   const agreed = poolBooked || (!!load && load.legs.length > 0 && load.legs.every(l => !!l.accepted));
@@ -50,7 +61,7 @@ export function orderPath({ order, load, shipment, bill, invoices, receivables, 
     step('priced', 'Priced', !!active || (shipment?.actualDelivery != null && bill?.revenueInr != null)),
     step('draft', 'On a draft invoice', !!active, active?.draftedAt),
     step('approved', 'Approved', active?.status === 'approved', active?.decidedAt),
-    step('paid', 'Paid', paid, paidAt),
+    step('paid', credited ? 'Settled by credit' : 'Paid', paid || credited, paidAt),
   ];
   let gap: PathGap | undefined;
   if (order.status === 'Cancelled') gap = { reason: 'This order was cancelled.', screen: 'Orders' };
@@ -61,10 +72,8 @@ export function orderPath({ order, load, shipment, bill, invoices, receivables, 
   else if (!booked) gap = { reason: 'The covered load has not been booked.', screen: 'Orders → Loads & tenders' };
   else if (movement == null) gap = { reason: 'No movement has been reported.', screen: 'Shipment detail' };
   else if (shipment?.actualDelivery == null) gap = { reason: 'Delivery has not been reported.', screen: 'Shipment detail' };
-  else if (!shipment.podUploaded) gap = { reason: 'Proof of delivery has not been received.', screen: 'Shipment detail' };
-  else if (bill?.revenueInr == null) gap = { reason: 'The shipment has no complete client price.', screen: 'Audit → Client billing' };
-  else if (!active) gap = { reason: voided ? 'The invoice was voided; draft another invoice.' : 'This shipment is not on an invoice.', screen: 'Audit → Client billing' };
+  else if (!active) gap = unbilledGap(shipment, bill, invoices);
   else if (active.status === 'draft') gap = { reason: 'The draft invoice needs a person’s approval.', screen: 'Audit → Client billing' };
-  else if (!paid) gap = { reason: 'Payment has not been recorded in full.', screen: 'Audit → Payables & cash' };
+  else if (!paid && !credited) gap = { reason: 'Payment has not been recorded in full.', screen: 'Audit → Payables & cash' };
   return { steps, ...(gap ? { gap } : {}) };
 }
