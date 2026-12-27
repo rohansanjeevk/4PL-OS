@@ -130,6 +130,7 @@ export const ADMIN_ONLY = new Set<string>([
   'AUDIT_TOLERANCE_SET', // how far a billed line may sit from the contract and still match (#1219, database rule #1224)
   'AGENT_BOOKING_LIMITS_SET', // what the Carrier desk may book alone (#1173, database rule #1176); starts at zero
   'AGENT_NEGOTIATION_LIMITS_SET', // the floor, ceiling and rounds of its counter-offers (#1185, database rule #1215); starts at zero
+  'PLAN_RULE_SET', // a client's standing rule for the one plan changes every later plan for that client (#1387, #1452)
 ]);
 /**
  * Admin-only types the page enforces before the database knows them. A type moves into ADMIN_ONLY in the pull request
@@ -146,7 +147,6 @@ export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'APP_VERSION_ADDED',
   'APP_VERSION_USED',
   'APP_REMOVED',
-  'PLAN_RULE_SET', // a client's standing rule for the one plan (#1387), sandbox only; the database rule is for the code session
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];
