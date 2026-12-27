@@ -12,6 +12,7 @@
 // The answer is the cheapest layout there is under those rules, not only the best one found. The search's best is
 // compared with it (the gap), and the model is solved again with each limit relaxed a step, to show what each
 // limit costs. All costs are the same estimates as the search's: internal, never shown to a client.
+import type { Highs } from 'highs';
 import { onTimeOf, summarise, type Layout, type Problem } from './netdesign';
 
 export const SOLVER = { name: 'HiGHS', licence: 'MIT', url: 'https://highs.dev' };
@@ -23,19 +24,120 @@ type HighsSolve = (lp: string, options?: Record<string, unknown>) => {
   ObjectiveValue: number;
   Columns: Record<string, { Primal: number }>;
 };
-let loader: Promise<HighsSolve> | null = null;
+let loader: Promise<Highs> | null = null;
 /** HiGHS, loaded once per thread. In a browser its engine file comes from the artifact folder. */
-async function highs(): Promise<HighsSolve> {
+async function engine(): Promise<Highs> {
   loader ??= (async () => {
-    const mod = (await import('highs')) as unknown as { default: (o?: object) => Promise<{ solve: HighsSolve }> };
+    const mod = (await import('highs')) as unknown as { default: (o?: object) => Promise<Highs> };
     const inBrowser = typeof window !== 'undefined' || typeof (globalThis as { importScripts?: unknown }).importScripts === 'function';
     // in Node (tests, scripts) the engine is read from node_modules under the working folder
     const file = inBrowser ? new URL('../../node_modules/highs/build/highs.wasm', import.meta.url).href : `${(globalThis as { process?: { cwd(): string } }).process!.cwd()}/node_modules/highs/build/highs.wasm`;
-    const h = await mod.default({ locateFile: () => file });
-    return h.solve.bind(h);
+    return mod.default({ locateFile: () => file });
   })();
   loader.catch(() => (loader = null));
   return loader;
+}
+const highs = async (): Promise<HighsSolve> => {
+  const h = await engine();
+  return h.solve.bind(h) as unknown as HighsSolve;
+};
+
+// ---------- any mixed-integer model (#1386) ----------
+/** A mixed-integer model built a column and a row at a time, always minimised. */
+export class Mip {
+  readonly cost: number[] = [];
+  readonly lo: number[] = [];
+  readonly hi: number[] = [];
+  readonly int: (0 | 1)[] = [];
+  readonly rowLo: number[] = [];
+  readonly rowHi: number[] = [];
+  readonly starts: number[] = [0];
+  readonly idx: number[] = [];
+  readonly val: number[] = [];
+  col(cost: number, lo: number, hi: number, int: boolean): number {
+    this.cost.push(cost);
+    this.lo.push(lo);
+    this.hi.push(hi);
+    this.int.push(int ? 1 : 0);
+    return this.cost.length - 1;
+  }
+  /** lo ≤ Σ value × column ≤ hi. Each column at most once. */
+  row(lo: number, hi: number, terms: [col: number, value: number][]): number {
+    this.rowLo.push(lo);
+    this.rowHi.push(hi);
+    for (const [c, v] of terms) {
+      this.idx.push(c);
+      this.val.push(v);
+    }
+    this.starts.push(this.idx.length);
+    return this.rowLo.length - 1;
+  }
+}
+export interface MipResult {
+  status: 'optimal' | 'infeasible' | 'time limit' | 'failed';
+  /** the best answer found, a value a column; null when none was */
+  x: Float64Array | null;
+  cost: number | null;
+  /** no answer can cost less than this; -Infinity when the solver proved nothing */
+  bound: number;
+  seconds: number;
+  note?: string;
+}
+/** Solve a model. `start`: an answer already known (a value a column), so the result is never worse than it. */
+export async function solveMip(m: Mip, o: { seconds?: number; gap?: number; start?: ArrayLike<number> } = {}): Promise<MipResult> {
+  const t0 = performance.now();
+  const secs = () => (performance.now() - t0) / 1000;
+  let h: Highs;
+  try {
+    h = await engine();
+  } catch (e) {
+    return { status: 'failed', x: null, cost: null, bound: -Infinity, seconds: secs(), note: (e as Error).message };
+  }
+  const inf = (v: number) => (v === Infinity ? h.infinity : v === -Infinity ? -h.infinity : v);
+  try {
+    return h.withModel(
+      {
+        numCols: m.cost.length,
+        numRows: m.rowLo.length,
+        colCost: m.cost,
+        colLower: m.lo.map(inf),
+        colUpper: m.hi.map(inf),
+        rowLower: m.rowLo.map(inf),
+        rowUpper: m.rowHi.map(inf),
+        matrix: { format: 'csr' as const, numRows: m.rowLo.length, numCols: m.cost.length, starts: m.starts, indices: m.idx, values: m.val },
+        integrality: m.int,
+      },
+      (model): MipResult => {
+        model.options.set({ output_flag: false, time_limit: o.seconds ?? TIME_LIMIT_S, mip_rel_gap: o.gap ?? 1e-6 });
+        // The start goes in while the solver runs, not before: given with setSolution, HiGHS 1.16 leaves the cost of columns its
+        // presolve removes out of the answer's cost, and then stops at the start as if it were proven the best.
+        const start = o.start && Array.from(o.start);
+        let given = false;
+        model.run(
+          start && {
+            [h.constants.callbackType.mipUserSolution]: (e) => {
+              if (!given) ((given = true), e.setSolution(start));
+              return undefined;
+            },
+          },
+        );
+        const st = model.getModelStatus();
+        const S = h.constants.modelStatus;
+        if (st === S.infeasible) return { status: 'infeasible', x: null, cost: null, bound: Infinity, seconds: secs() };
+        const has = model.info.get('primal_solution_status') === h.constants.solutionStatus.feasible;
+        const b = Number(model.info.get('mip_dual_bound'));
+        const x = has ? model.getSolution().colValue : null;
+        // the cost is added up here and must agree with the solver's: an answer whose cost it got wrong proves nothing
+        const cost = x ? m.cost.reduce((a, c, i) => a + c * x[i], 0) : null;
+        const agrees = cost == null || Math.abs(cost - model.getObjectiveValue()) <= 1e-4 * Math.max(1, Math.abs(cost));
+        const bound = agrees && Number.isFinite(b) && Math.abs(b) < 1e29 ? b : -Infinity;
+        if (!agrees) return { status: 'time limit', x, cost, bound, seconds: secs(), note: 'The solver’s own cost did not add up, so its proof is not used.' };
+        return { status: st === S.optimal ? 'optimal' : st === S.timeLimit ? 'time limit' : 'failed', x, cost, bound, seconds: secs(), ...(st === S.optimal || st === S.timeLimit ? {} : { note: `The solver stopped with status ${st}.` }) };
+      },
+    );
+  } catch (e) {
+    return { status: 'failed', x: null, cost: null, bound: -Infinity, seconds: secs(), note: (e as Error).message };
+  }
 }
 
 /** Solves any model written in LP format, for another module's own model (#1382). Throws where the solver cannot load. */
@@ -82,14 +184,14 @@ export interface Exact {
 async function solveNetwork(p: Problem): Promise<Exact> {
   const solve = await highs();
   const { lp, y, x } = networkModel(p);
-  const t0 = Date.now();
+  const t0 = performance.now();
   let r: ReturnType<HighsSolve>;
   try {
     r = solve(lp, { time_limit: TIME_LIMIT_S, output_flag: false, mip_rel_gap: 1e-6 });
   } catch (e) {
-    return { status: 'failed', seconds: (Date.now() - t0) / 1000, note: (e as Error).message };
+    return { status: 'failed', seconds: (performance.now() - t0) / 1000, note: (e as Error).message };
   }
-  const seconds = (Date.now() - t0) / 1000;
+  const seconds = (performance.now() - t0) / 1000;
   if (/infeasible/i.test(r.Status)) return { status: 'infeasible', seconds, note: 'No layout meets the service and carbon limits together.' };
   const val = (v: string) => (r.Columns[v]?.Primal ?? 0) > 0.5;
   const open = new Set([...y].filter(([, v]) => val(v)).map(([id]) => id));

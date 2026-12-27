@@ -200,7 +200,7 @@ export const APP_TOURS: AppTour[] = [
       { title: 'Quotes', body: 'Price a client’s request for new lanes from the [[rate cards|Rate card]]. A person approves each version before the client sees it.', route: 'orders', click: ['Quotes'], target: 'New quote' },
       { title: 'Stock by site', body: 'What each site holds, how fast it is used and the days of cover left, with suggested moves a person approves.', route: 'orders', click: ['Stock by site'], target: 'Stock by site' },
       { title: 'Handling instructions', body: 'Written once per client, site, lane or item and shown at the step they apply to; a person ticks each one.', route: 'orders', click: ['Handling instructions'], target: 'Handling instructions desk' },
-      { title: 'Parcel carriers', body: 'Small shipments by courier. Rate shop compares every published parcel service on price, promised days and its on-time record, and the reason for the choice is recorded; then print 4 × 6 inch labels and the day’s manifest, enter tracking numbers, and check parcel invoices against the published sheet.', route: 'orders', click: ['Parcels'], target: 'Rate shop' },
+      { title: 'Parcel carriers', body: 'Small shipments by courier. Rate shop compares every published parcel service on price, promised days and its on-time record, and the reason for the choice is recorded; then print 4 × 6 inch labels and the day’s manifest, enter tracking numbers, and check parcel invoices against the published sheet.', route: 'orders', click: ['Parcels'], target: 'Rate shop', lesson: 'rd-parcels' },
     ],
   },
   {
