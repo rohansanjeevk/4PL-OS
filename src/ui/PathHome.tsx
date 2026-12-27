@@ -12,6 +12,8 @@ import { groupedCount } from '@/kernel/excgroups';
 import { renewals } from '@/kernel/clientcontract';
 import { useUi, type Route } from './Shell';
 import { openTab, usePaths } from './paths';
+import { TeamMenuCard } from './TeamMenu';
+import { useTeamMenu } from './menu';
 import { useTracks } from './useTracks';
 import { Btn, cx } from './bits';
 
@@ -56,6 +58,7 @@ export function PathHome() {
   const def = pathById(p.active, p.kind) ?? p.available[p.available.length - 1];
   const counts = useNeedCounts();
   const tracks = useTracks();
+  const { hidden } = useTeamMenu();
   const open = (app: AppId, tab?: string) => {
     if (tab) openTab(app, tab);
     ui.go(app as Route);
@@ -73,7 +76,7 @@ export function PathHome() {
           <h1 className="text-[18px] font-semibold">{def.label}</h1>
           <p className="text-[13px] text-muted">{def.blurb}</p>
           <p className="mt-1 text-[12px] text-muted">
-            {SOURCE_TEXT[p.source]} The search box (Ctrl K) still reaches every screen, and “Everything” shows every app.
+            {SOURCE_TEXT[p.source]} The search box (Ctrl K) still reaches every screen, {hidden.length ? 'including those your team’s menu leaves out.' : 'and “Everything” shows every app.'}
             {p.suspended && ' A tour or lesson is open, so every app shows in the bar until it closes.'}
           </p>
         </header>
@@ -167,6 +170,7 @@ export function PathHome() {
         </div>
 
         <ChoosePaths />
+        <TeamMenuCard />
         {k.can('PATH_DEFAULT_SET') && <TeamDefaults />}
       </div>
     </div>
