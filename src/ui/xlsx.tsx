@@ -31,8 +31,8 @@ export async function readFileSheets(f: File): Promise<{ name: string; rows: str
 }
 
 /** Every sheet of a file for the "Connect your data" reader (#1204): merged cells filled in, date cells as yyyy-mm-dd. */
-export async function readTables(f: File): Promise<{ name: string; rows: string[][] }[]> {
-  if (!/\.(xlsx|xlsm|xls|ods)$/i.test(f.name)) return [{ name: f.name.replace(/\.[^.]+$/, ''), rows: parseCsv(await f.text()) }];
+export async function readTables(f: File, preserveCsvRows = false): Promise<{ name: string; rows: string[][] }[]> {
+  if (!/\.(xlsx|xlsm|xls|ods)$/i.test(f.name)) return [{ name: f.name.replace(/\.[^.]+$/, ''), rows: parseCsv(await f.text(), preserveCsvRows) }];
   const X = await loadXlsx();
   const wb = X.read(await f.arrayBuffer(), { type: 'array', cellDates: true });
   const { sheetTable } = await import('@/kernel/sheetclean');

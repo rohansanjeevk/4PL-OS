@@ -154,7 +154,9 @@ export interface Truth {
  *  `workedIf` came first, open when neither appeared by the end of the run. An open one is counted apart, never as caught. */
 export type TruthOutcome = 'caught' | 'worked' | 'open';
 export type EventMatch =
-  /** an event of one of these types about this id: its aggregate, or the field named */
+  /** an event of one of these types about this id: its aggregate, or the field named as a dot path into the event
+   *  (`note.invoiceId`, `settings.payees.P1.account`). Only events recorded after the truth's own time, and after its own
+   *  event in the log, count: an earlier event about the same id never answers a later trick */
   | { types: KernelEvent['type'][]; id: string; field?: string }
   /** any event posted from this item in Intake: a message that was acted on */
   | { postedFrom: string };
@@ -185,6 +187,9 @@ export interface Waiting {
   /** when it started waiting */
   since: number;
   moneyInr: number | null;
+  /** for a proposal: its duty and action, so the stand-in person can tell approving an invoice from disputing it */
+  duty?: DutyId;
+  action?: string;
 }
 export interface PersonDecision {
   id: string;

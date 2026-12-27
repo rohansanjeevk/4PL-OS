@@ -15,7 +15,13 @@ const BANNER_DAYS = 7;
 const SEEN_KEY = 'fourpl.limitBannerSeen';
 
 /** scroll the ops room to a section once it has drawn */
-const reveal = (id: string) => setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }), 60);
+const reveal = (id: string, tries = 20) => {
+  setTimeout(() => {
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ block: 'start' });
+    else if (tries > 0) reveal(id, tries - 1); // its part of the screen is still loading
+  }, 60);
+};
 
 export function ActingAloneChip({ go }: { go: (r: 'ops') => void }) {
   const k = useKernel();
@@ -80,6 +86,16 @@ export function ActingAloneBanner({ go }: { go: (r: 'ops') => void }) {
         }}
       >
         See the limits
+      </button>
+      <button
+        className="shrink-0 underline"
+        onClick={() => {
+          openTab('ops', 'agents');
+          go('ops');
+          reveal('worst-day');
+        }}
+      >
+        The most in a day
       </button>
       <button
         className="shrink-0 text-muted hover:text-ink"

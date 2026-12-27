@@ -25,6 +25,14 @@ A kind of action earns acting alone by the ops room's own rule (`autonomy.ts`): 
 
 The limits count a rolling 24 hours: how many actions, the most for one, and the most together. At zero actions nothing is done alone, not even what costs nothing.
 
+## The most they could do in a day
+
+`src/kernel/exposure.ts` (#1382) adds up the limits in force: the most all agents together could commit in any 24 hours with nobody approving it, and the actions that reach it. It assumes the worst about everything that is not a setting: every kind of action has earned acting alone, there is work enough, and each action costs up to its limit.
+
+- **The ops room has no ceiling for a day** (#1395). `perIncidentInr` is the budget of one plan. Each plan starts from zero, a second one on the same incident too. A move is made once on a shipment, so in practice the shipments on record are what runs out (`openMoves`).
+- **A new way to act alone, or a new limit, needs a channel in `channelsOf`.** Without one the figure is too low.
+- It covers one document at a time, as the app writes them. `tests/logic/exposuretest.ts` compares it with a search of every sequence and with random runs of the real gates.
+
 ## The Checker
 
 A second reading of every proposal before anything is done (`src/kernel/checker.ts`, #1189). It reads the log itself, never another agent's judgement, and takes nothing in a proposal's evidence as true. It looks for seven things: the right shipment, facts still current, money that adds up, contract terms, capacity left, no client told, and a record behind each step.
@@ -148,6 +156,15 @@ A person can teach a routine for a kind of exception. It is **data, never code**
 - **The test** (`backtest`) replays up to 100 closed cases with only what was on record at each moment. It leaves out people who opted out of being an example.
 
 To add a check or an action: add it to the lists, `holds` or `effects`, and the words, and extend `tests/logic/taughttest.ts`. Never add one that contacts a client by itself, spends money or changes a limit.
+
+## Receipts (#1383)
+
+`src/kernel/receipt.ts` makes one file about one proposal, and `tools/verify-receipt.mjs` checks it without the app.
+
+- **A new action needs nothing.** The receipt reads the contract, the gate's own records and the log.
+- **A client's copy leaves whole lines out, never rewords one.** A new kind of line needs a case in `clientCopy`. The default leaves out words about money and other clients, but a line with amounts or colleagues' names must be left out by its kind.
+- **A receipt is not made from a shadow answer** before a person has decided the same case, nor from a history that no longer matches its seal.
+- The checker writes the gate's rules out again on purpose. When a rule in `gate.ts` changes, change it there too.
 
 ## Where people see them
 
