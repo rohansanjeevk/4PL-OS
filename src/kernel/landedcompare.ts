@@ -275,11 +275,13 @@ export function compareLanded(
     if (!lane || errors.length) return blank;
     const into = country(laneTo(lane));
     const importInto = into && country(laneFrom(lane)) !== into ? into : null;
-    const goodsInr = conv(x.unitPrice * o.qty, x.ccy, 'INR');
+    // no price yet: the cost of the goods is not known, so it is left empty like every figure after it (#1427)
+    const priced = x.unitPrice > 0 && Number.isFinite(x.unitPrice);
+    const goodsInr = priced ? conv(x.unitPrice * o.qty, x.ccy, 'INR') : null;
     const quotes = freightQuotes(lane, x, o, ctx, importInto);
     const freight = quotes.find((q) => q.source === x.freight) ?? null;
     const res: OptionResult = { ...blank, importInto, goodsInr, freightOffered: quotes.map((q) => q.source), freight, transit: transitOf(lane, ctx.history, ctx.planned) };
-    if (errs.length) return res;
+    if (errs.length || goodsInr == null) return res;
     const paysFreight = BUYER_FREIGHT.includes(x.incoterm);
     const insures = BUYER_INSURES.includes(x.incoterm);
     if (paysFreight && !freight) {
@@ -335,10 +337,11 @@ export function compareLanded(
   results.forEach((r, i) => {
     if (r.totalInr != null && (cheapest == null || r.totalInr < results[cheapest].totalInr!)) cheapest = i;
   });
+  const known = (v: number, text: string) => (Number.isFinite(v) ? [text] : []); // a box left empty states nothing
   const assumptions = [
     `Insurance at ${(INSURANCE_SHARE * 100).toFixed(3)}% of the goods where the buyer insures.`,
-    `Holding at ${o.holdingRatePct}% a year of the stock's landed value.`,
-    o.dailyUse != null ? `Safety stock at a ${o.serviceLevelPct}% service level and ${o.dailyUse} units used a day.` : 'No daily use given, so the safety stock for the transit spread is left out.',
+    ...known(o.holdingRatePct, `Holding at ${o.holdingRatePct}% a year of the stock's landed value.`),
+    ...(o.dailyUse != null ? known(o.serviceLevelPct + o.dailyUse, `Safety stock at a ${o.serviceLevelPct}% service level and ${o.dailyUse} units used a day.`) : ['No daily use given, so the safety stock for the transit spread is left out.']),
     `Duties from ${ctx.duty.label}${ctx.duty.simulated ? ' (sample rates, not the tariff)' : ''}.`,
     'Prices are converted to rupees at the app’s exchange rates.',
   ];

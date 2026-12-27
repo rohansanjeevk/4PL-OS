@@ -1,17 +1,33 @@
-// The receipt for one thing an agent did or proposed (#1383): read it, save it, print it, or save a client's copy of it.
-// The proof and the rule on what a client may see are in kernel/receipt.ts; tools/verify-receipt.mjs checks the saved file.
+// The receipt for one thing an agent did or proposed (#1383), a carrier booking and an ops room move included (#1451): read it, save
+// it, print it, or save a client's copy of it. The proof and the rule on what a client may see are in kernel/receipt.ts, what goes
+// into a booking's or a move's in kernel/receiptspend.ts; tools/verify-receipt.mjs checks the saved file.
 import { useEffect, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { clientCopy, clientOfReceipt, LINE_LABEL, lineWords, otherNames, receiptOf, type Receipt as Rec } from '@/kernel/receipt';
+import { clientCopy, clientOfReceipt, LINE_LABEL, lineWords, otherNames, receiptOf } from '@/kernel/receipt';
+import { bookingReceipt, moveReceipt, type SpendReceipt } from '@/kernel/receiptspend';
 import { Btn, cx, useDialog } from './bits';
 import { saveFile } from './savefile';
 import { printRecord } from './printrecord';
 
-export function Receipt({ proposalId, title, onClose }: { proposalId: string; title: string; onClose: () => void }) {
+export type ReceiptFor = { proposalId: string } | { bookingId: string } | { planId: string; moveId: string };
+/** The receipt and its client's copy, from what the kernel holds now. */
+async function make(of: ReceiptFor, k: ReturnType<typeof useKernel>): Promise<SpendReceipt> {
+  const x = { events: k.events, shipments: k.shipments, archived: k.archived, workspace: k.workspace, nameOf: k.nameOf, now: k.now };
+  if ('bookingId' in of) return bookingReceipt(of.bookingId, x);
+  if ('planId' in of) return moveReceipt(of.planId, of.moveId, x);
+  const receipt = await receiptOf({ ...x, proposalId: of.proposalId, invoices: k.invoices, contractFor: k.contractFor });
+  const shipOf = (id: string) => k.shipments.get(id) ?? k.archived.get(id);
+  const who = clientOfReceipt(receipt, shipOf);
+  if ('no' in who) return { receipt, client: who };
+  const s = shipOf((receipt.lines[0].data as { shipments: { id: string }[] }).shipments[0].id)!;
+  return { receipt, client: { copy: clientCopy(receipt, s, otherNames(s, [...k.shipments.values(), ...k.archived.values()])) } };
+}
+
+export function Receipt({ of, title, onClose }: { of: ReceiptFor; title: string; onClose: () => void }) {
   const k = useKernel();
   const dialog = useDialog(onClose);
   const paper = useRef<HTMLDivElement>(null);
-  const [full, setFull] = useState<Rec | null>(null);
+  const [made, setMade] = useState<SpendReceipt | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [client, setClient] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
@@ -23,15 +39,16 @@ export function Receipt({ proposalId, title, onClose }: { proposalId: string; ti
   // made once when it opens, and again after a seal: each making has new salts, so a receipt must not change under the reader
   useEffect(() => {
     let on = true;
-    const c = now.current;
-    setFull(null);
+    setMade(null);
     setErr(null);
-    receiptOf({ proposalId, events: c.events, shipments: c.shipments, archived: c.archived, invoices: c.invoices, contractFor: c.contractFor, workspace: c.workspace, nameOf: c.nameOf, now: c.now }).then(
-      (r) => on && setFull(r),
+    make(of, now.current).then(
+      (r) => on && setMade(r),
       (e) => on && setErr((e as Error)?.message ?? 'The receipt could not be made.'),
     );
     return () => void (on = false);
-  }, [proposalId, round]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(of), round]);
+  const full = made?.receipt;
 
   const shipOf = (id: string) => k.shipments.get(id) ?? k.archived.get(id);
   const about = full?.lines[0].data as { reference: string; shipments: { id: string }[] } | undefined;
@@ -43,9 +60,8 @@ export function Receipt({ proposalId, title, onClose }: { proposalId: string; ti
     setSealing(null);
     setRound((n) => n + 1);
   }, [sealing, seals]);
-  const who = full && clientOfReceipt(full, shipOf);
-  const s = about?.shipments[0] && shipOf(about.shipments[0].id);
-  const r = full && client && who && 'clientId' in who && s ? clientCopy(full, s, otherNames(s, [...k.shipments.values(), ...k.archived.values()])) : full;
+  const who = made?.client;
+  const r = client && who && 'copy' in who ? who.copy : full;
   const left = r?.lines.filter((l) => !l.data).length ?? 0;
   const loose = full?.lines.filter((l) => l.kind === 'fact' && l.data!.place && !l.data!.sealed).length ?? 0;
   const name = `Receipt ${(about?.reference ?? '').replace(/[^\w-]+/g, ' ').trim()}${client ? ' client copy' : ''}.json`;

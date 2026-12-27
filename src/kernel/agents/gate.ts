@@ -6,7 +6,8 @@
 //               log and the duty's own code, what may be written now, and refuses a document that differs in any way: a
 //               made-up proposal, another amount, an extra event, a forged approval, an actor posing as a desk
 //   alone       every line of `aloneErrors` must pass: not stopped, set to act alone, an action that may be, nobody
-//               contacted, inside the admin's limits, earned from its record. A model's words are in none of them
+//               contacted, inside the admin's limits and the one all agents share (#1459), earned from its record. A model's
+//               words are in none of them
 //   the Checker its faults (checker.ts, #1189) are one more reason to wait, worked out again on every write. It can only add
 import type { KernelEvent } from '../types';
 import { roleFor, type Role } from '../roles';
@@ -36,6 +37,7 @@ import {
 } from './contract';
 import { DUTIES, EXISTING, isDuty, isScope, mayWriteAlone, needsTwin, SPENDS } from './registry';
 import { cannot, FRESH_MS, rehearsalWaits, type Rehearsal, type Trial } from './rehearse';
+import { sharedWaits } from '../sharedlimit';
 import { bareLimits, earnedActions, isStopped, limitErrors, limitsOf, modeOf, policyOf, projectAgents, type AgentBook, type BookedProposal } from './book';
 
 export interface GateCtx {
@@ -65,7 +67,8 @@ function draftsNow(m: DutyModule, c: GateCtx): Map<string, Draft> {
     const out = new Map<string, Draft>();
     for (const d of m.propose(c.facts, c.now, policyOf(bookOf(c.facts), m.id))) {
       const bad = draftErrors(m.id, d);
-      if (bad.length) throw new Error(`${DUTIES[m.id].name}: ${bad[0]}`);
+      // A malformed proposal cannot be acted on, but must not prevent valid drafts or other duties from running.
+      if (bad.length) continue;
       const id = proposalId(m.id, d, false);
       if (!out.has(id)) out.set(id, d);
     }
@@ -110,7 +113,7 @@ export function aloneErrors(p: BookedProposal, c: GateCtx): string[] {
   if (a.contacts !== 'none' || p.contacts !== 'none') out.push(`It contacts ${a.contacts === 'none' ? p.contacts : a.contacts === 'authority' ? 'an authority' : `a ${a.contacts}`}, which always needs a person.`);
   if (!a.effects.every(mayWriteAlone)) out.push('It writes something only a person may write.');
   if (a.effects.some((t) => SPENDS.has(t)) && !(p.moneyInr && p.moneyInr > 0)) out.push('It spends money, and the amount is not known.');
-  out.push(...limitErrors(b, p.duty, p.moneyInr, c.now));
+  out.push(...limitErrors(b, p.duty, p.moneyInr, c.now), ...sharedWaits(p.moneyInr ?? 0, c.facts.events, c.now));
   if (needsTwin(a)) out.push(...rehearsalWaits(c.rehearsed?.get(p.id), c.now));
   const f = c.facts;
   if (!f.once(`agents:earned:${p.duty}`, () => earnedActions(b, p.duty, f.events as KernelEvent[])).has(p.action)) out.push('This kind of action has not earned it yet.');

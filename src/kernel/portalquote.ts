@@ -13,6 +13,7 @@
 // `clientSafeQuote` below, the same allowlist as `client_safe()` in that migration: a sent quote reaches the
 // client only when it carries an `offer` (a quote priced from a client's request), and then with its prices and
 // surcharges alone, never cost, carrier, margin or the lateness estimate.
+import * as clock from './clock';
 import type { KernelEvent, Mode } from './types';
 import type { Order } from './orders';
 import type { QuoteState, Quote } from './quote';
@@ -124,7 +125,7 @@ export function applyPortalReference(ref: PortalReference) {
   );
 }
 
-export const newRequestId = (t = Date.now(), r = Math.random) => `qr_${t.toString(36)}${Math.floor(r() * 36 ** 6).toString(36).padStart(6, '0')}`;
+export const newRequestId = (t = clock.now(), r = Math.random) => `qr_${t.toString(36)}${Math.floor(r() * 36 ** 6).toString(36).padStart(6, '0')}`;
 
 /** What is wrong with a request, in plain words; empty when it can be sent. The database function checks the same bounds. */
 export function requestErrors(r: Partial<QuoteRequest>, now: number): string[] {

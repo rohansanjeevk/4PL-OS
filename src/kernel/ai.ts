@@ -1,6 +1,7 @@
 // AI gateway: every model and connector call goes through here, with fixed prompt
 // templates, validation of what comes back, and plain error codes for the UI.
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import * as clock from './clock';
 import type { Candidate, RefType } from './intake';
 import { contractPrompt, fromClaude, verify, type Reading } from './contract';
 import { clientContractPrompt, fromClaudeClient, verifyClient, type CReading } from './clientcontract';
@@ -345,7 +346,7 @@ export async function gmailCreateDraft(to: string[], subject: string, body: stri
 }
 
 // ---------- escalation writer ----------
-export function escalationPrompt(x: ExceptionState, s: ShipmentState, tone: string, now = Date.now()) {
+export function escalationPrompt(x: ExceptionState, s: ShipmentState, tone: string, now = clock.now()) {
   const leg = s.legs.find((l) => l.seq === (x.legSeq || s.currentLeg)) ?? s.legs[0];
   const party = PARTY[leg.partyId];
   const timeline = s.legs
@@ -383,7 +384,7 @@ Requirements:
 Return only JSON: {"subject": "...", "body": "..."}`;
 }
 
-export async function draftEscalation(x: ExceptionState, s: ShipmentState, tone: string, signal?: AbortSignal, now = Date.now()): Promise<{ subject: string; body: string }> {
+export async function draftEscalation(x: ExceptionState, s: ShipmentState, tone: string, signal?: AbortSignal, now = clock.now()): Promise<{ subject: string; body: string }> {
   const r = await sampleJson(escalationPrompt(x, s, tone, now), { signal, cache: false });
   const subject = typeof r?.subject === 'string' ? r.subject.slice(0, 200) : `Escalation: ${s.plan.ref}`;
   const body = typeof r?.body === 'string' ? r.body.slice(0, 6000) : '';
@@ -623,6 +624,12 @@ export async function readContractWithClaude(text: string): Promise<Reading> {
 export async function readClientContractWithClaude(text: string): Promise<CReading> {
   const j = await sampleJson(clientContractPrompt(text), { maxTokens: 3000 });
   return verifyClient(text, fromClaudeClient(j));
+}
+
+/** Claude reads a message for how goods and doors are handled (#1384); an instruction whose quote is not in the text is dropped. */
+export async function readHandlingWithClaude(text: string) {
+  const { fromClaudeHandling, handlingPrompt } = await import('./setupcrew');
+  return fromClaudeHandling(await sampleJson(handlingPrompt(text), { maxTokens: 2000 }), text);
 }
 
 // ---------- shipping documents ----------

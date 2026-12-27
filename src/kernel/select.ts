@@ -35,7 +35,7 @@ const take = (it: Item, used: Map<string, number>, sign: 1 | -1) => {
 
 /** Best value first; anything that no longer fits the budget or a capacity is skipped. */
 export function greedy(items: Item[], lim: Limits): Selection {
-  const t0 = Date.now();
+  const t0 = performance.now();
   let left = lim.budget,
     value = 0,
     cost = 0;
@@ -49,12 +49,12 @@ export function greedy(items: Item[], lim: Limits): Selection {
     value += it.value;
     cost += it.cost;
   }
-  return { ids, value, cost, method: 'greedy', bound: value, nodes: 0, ms: Date.now() - t0 };
+  return { ids, value, cost, method: 'greedy', bound: value, nodes: 0, ms: performance.now() - t0 };
 }
 
 /** The most value within the budget and capacities, by branch and bound; never worse than greedy. */
 export function exact(items: Item[], lim: Limits, opt: { maxNodes?: number; maxMs?: number } = {}): Selection {
-  const t0 = Date.now();
+  const t0 = performance.now();
   const maxNodes = opt.maxNodes ?? 200_000;
   const maxMs = opt.maxMs ?? 250;
   const its = items.filter((x) => x.value > 0 && x.cost <= lim.budget).sort((a, b) => b.value / Math.max(1, b.cost) - a.value / Math.max(1, a.cost));
@@ -83,7 +83,7 @@ export function exact(items: Item[], lim: Limits, opt: { maxNodes?: number; maxM
   let openBound = 0; // the best bound among branches cut off by the limits, for the gap
   const dfs = (i: number, left: number, value: number) => {
     if (stopped) return;
-    if (++nodes > maxNodes || (nodes % 512 === 0 && Date.now() - t0 > maxMs)) {
+    if (++nodes > maxNodes || (nodes % 512 === 0 && performance.now() - t0 > maxMs)) {
       stopped = true;
       openBound = Math.max(openBound, value + bound(i, left));
       return;
@@ -112,7 +112,7 @@ export function exact(items: Item[], lim: Limits, opt: { maxNodes?: number; maxM
   dfs(0, lim.budget, 0);
   const ids = its.filter((x) => bestIds.has(x.id)).map((x) => x.id);
   const cost = its.filter((x) => bestIds.has(x.id)).reduce((a, x) => a + x.cost, 0);
-  return { ids, value: best, cost, method: stopped ? 'best found' : 'exact', bound: stopped ? Math.max(best, Math.min(rootBound, openBound || rootBound)) : best, nodes, ms: Date.now() - t0 };
+  return { ids, value: best, cost, method: stopped ? 'best found' : 'exact', bound: stopped ? Math.max(best, Math.min(rootBound, openBound || rootBound)) : best, nodes, ms: performance.now() - t0 };
 }
 
 /** What one more unit of each binding resource, and more budget, would be worth: solve again with it. */

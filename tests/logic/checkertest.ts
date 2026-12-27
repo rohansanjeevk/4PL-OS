@@ -2,6 +2,7 @@
 // It can only make things stricter. No reply from Claude, no crafted event and no missing answer lets through what its rules
 // stop, and with the Checker stopped nothing goes alone. How well it catches faults is measured in checkerheldouttest.ts.
 import { ok, done } from './_ok';
+import { sharedAt } from './_shared';
 import type { KernelEvent } from '../../src/kernel/types';
 import { checkBooking, checkMoves, faultKey, lookPrompt, readLook } from '../../src/kernel/checker';
 import { CHECKER_ACTOR, effectId, makeFacts, type AgentFacts, type Draft, type DutyModule } from '../../src/kernel/agents/contract';
@@ -29,7 +30,7 @@ const approver: DutyModule = {
   outcome: (_p, f, at) => (f.events.some((e) => e.recordedAt > at + H) ? { good: true, why: 'Nothing asked back.' } : null),
 };
 const mods = { [D]: approver };
-const log: KernelEvent[] = [];
+const log: KernelEvent[] = [sharedAt(T0)];
 let now = T0 + H;
 const facts = (): AgentFacts => makeFacts({ events: [...log], shipments: new Map(), exceptions: [], staging: [], incidents: [], workspace: 'sandbox' });
 const ctx = (x: Partial<GateCtx> = {}): GateCtx => ({ facts: facts(), role: 'admin', me: 'boss', now, runner: 'page', ...x });
@@ -68,6 +69,17 @@ for (let i = 0; i < 16; i++) {
 log.push(inv('GOOD', 900, (step(3), now)));
 run();
 ok('a proposal with no fault may go alone, once earned and inside the limit', alone() === 'GOOD', JSON.stringify(faultsNow(waiting('GOOD'), approver, ctx())));
+
+// ---------- a log that grows in place ----------
+// a practice run adds to one array all year; the Checker must read what came after its first look too
+{
+  const one: KernelEvent[] = [...log];
+  const seen = () => faultsNow(waiting('GOOD'), approver, ctx({ facts: makeFacts({ events: one, shipments: new Map(), exceptions: [], staging: [], incidents: [], workspace: 'sandbox' }) })).map((x) => x.check).join();
+  const cut = one.splice(one.findIndex((e) => e.id === 'rGOOD'), 1);
+  const before = seen();
+  one.push(...cut);
+  ok('it reads what was added to the same log since it last looked', /record/.test(before) && seen() === '', `${before} then ${seen()}`);
+}
 
 // ---------- a fault found by rule ----------
 log.push(inv('SUM', 700, (step(), now), { lines: [{ n: 1, code: 'TAX', description: 'GST', ref: '', amount: 500 }] }), inv('AGAIN', 100, now, { number: 'N-A3' }));
@@ -154,7 +166,7 @@ const s0 = w.ships.find((s) => candidatesFor(s).length > 0)!;
 const c0 = candidatesFor(s0)[0];
 const move = { ...c0, pBase: 0.8, pPlan: 0.1, savedH: 9, avoidedInr: c0.costInr * 4, by: 'carrier' as const, reason: '' };
 const plan = { id: 'PL1', ref: 'OPS-1', incidentTitle: 'x', actions: [move], exceptions: [], budgetInr: 1e6, resources: [] } as unknown as PlanState;
-const can = { limits: { level: 2 as const, perActionInr: 1e6, perIncidentInr: 1e6, perDayInr: 1e6 }, earned: new Set([c0.kind]), spentInr: 0 };
+const can = { limits: { level: 2 as const, perActionInr: 1e6, perIncidentInr: 1e6, perDayInr: 1e6 }, earned: new Set([c0.kind]), spentInr: 0, sharedLeftInr: Infinity };
 const order = (sh: typeof ships, auto: boolean) => decisionEvents(plan, [move.id], sh, [], 'boss', auto, T0, auto ? can : undefined);
 ok('a move with no fault is ordered alone inside the limits', order(ships, true).moves === 1, JSON.stringify([...checkMoves(plan, [move.id], ships)]));
 const busy = new Map(ships);

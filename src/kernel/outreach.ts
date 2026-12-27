@@ -24,6 +24,7 @@ import { RULES } from './rules';
 import { hash } from './ids';
 import type { Candidate } from './intake';
 import type { FamilyId } from './eventfamily';
+import { dateFormat } from './intl';
 
 const H = 3600_000;
 export type OutreachKind = 'status' | 'pod' | 'detail' | 'step' | 'eway';
@@ -50,7 +51,7 @@ export type OutreachEvent =
   | { type: 'OUTREACH_ALONE_SET'; kinds: OutreachKind[] };
 
 // ---------- what is worth chasing ----------
-const fmt = (t: number, tz: string) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(t);
+const fmt = (t: number, tz: string) => dateFormat('en-GB', { timeZone: tz, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(t);
 const currentLeg = (s: ShipmentState) => s.legs.find((l) => l.milestones.some((m) => m.act == null)) ?? s.legs[s.legs.length - 1];
 const refsOf = (s: ShipmentState, l: ShipmentState['legs'][number]) =>
   [s.plan.ref, s.plan.refs?.MBL && `B/L ${s.plan.refs.MBL}`, s.plan.refs?.MAWB && `AWB ${s.plan.refs.MAWB}`, l.details?.container && `container ${l.details.container}`, s.plan.refs?.LR && `LR ${s.plan.refs.LR}`].filter(Boolean).join(', ');
