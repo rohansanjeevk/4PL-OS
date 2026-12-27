@@ -3,12 +3,17 @@ import type { FamilyId } from './eventfamily';
 // person who saved it and shown only to them; saving the same name again replaces it, and removing it is
 // another event.
 export type ViewPage = 'shipments' | 'exceptions';
-export type ViewEvent = { type: 'VIEW_SAVED'; owner: string; page: ViewPage; name: string; filter: Record<string, string>; removed?: boolean };
+/** Pages a person asked for and kept (#1411, kernel/pages/spec.ts): whose they are is the event's actor. `page` is a description
+ *  with no figures in it, and is checked again each time it is opened. */
+export type KeptPageEvent = { type: 'PAGE_KEPT'; pageId: string; question: string; page: unknown; by: 'claude' | 'rules' } | { type: 'PAGE_REMOVED'; pageId: string };
+export type ViewEvent = KeptPageEvent | { type: 'VIEW_SAVED'; owner: string; page: ViewPage; name: string; filter: Record<string, string>; removed?: boolean };
 
 /** Security-pack family of each ViewEvent event (#487): a new type above does not type-check until it is mapped
  *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
 export const VIEW_EVENT_FAMILY: Record<ViewEvent['type'], FamilyId> = {
   VIEW_SAVED: 'workspace',
+  PAGE_KEPT: 'workspace',
+  PAGE_REMOVED: 'workspace',
 };
 
 export interface SavedView {
@@ -21,7 +26,7 @@ const keyOf = (page: string, name: string) => `${page}|${name.trim().toLowerCase
 export function projectViews(events: { type: string; recordedAt: number }[], owner: string): SavedView[] {
   const m = new Map<string, SavedView>();
   for (const e0 of events) {
-    const e = e0 as typeof e0 & Partial<ViewEvent>;
+    const e = e0 as typeof e0 & Partial<Extract<ViewEvent, { type: 'VIEW_SAVED' }>>;
     if (e.type !== 'VIEW_SAVED' || e.owner !== owner || !e.page || !e.name) continue;
     const key = keyOf(e.page, e.name);
     if (e.removed) m.delete(key);

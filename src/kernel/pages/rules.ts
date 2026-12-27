@@ -1,0 +1,164 @@
+// Ask for a screen (#1411): a question into a page, by rule, with no AI. The names, states and periods are read by
+// `parseQuestion` (ask.ts), the same reader Ask the OS uses; this file adds what the question is after and lays out the page.
+// tests/logic/askpagetest.ts scores it on the questions in askpagequestions.ts.
+import { parseQuestion, type State } from '../ask';
+import { CLIENTS, LOCATIONS } from '../ref';
+import type { Mode } from '../types';
+import { isPast, isWhen, type OpenId, type PageBlock, type PageFilter, type PageSpec } from './spec';
+
+export type Reading =
+  | { kind: 'page'; page: PageSpec; filter: PageFilter }
+  /** it says "this client" and none is open */
+  | { kind: 'which-client' }
+  /** nothing on record answers it */
+  | { kind: 'cannot'; why: string };
+
+/** What the screen behind the question is showing, for "this client". */
+export interface AskContext {
+  client?: string;
+}
+
+const MODE_WORDS: [Mode, RegExp][] = [
+  ['ocean', /\b(vessels|ships|containers|on the water|at sea|shipping lines?|ocean lines?)\b/],
+  ['air', /\b(airlines?|air ?freight|flights|planes?|flying)\b/],
+  ['road', /\b(trucks|lorry|lorries|hauliers?|truckers?|by road|on the road)\b/],
+];
+const THIS_CLIENT = /\b(this|that|the) (client|customer|account|shipper)\b|\bthey\b|\bthem\b|\btheir\b/;
+const CARRIERS = /\b(carriers?|airlines?|hauliers?|truckers?|shipping lines?|ocean lines?|transporters?)\b/;
+const CLIENTS_WORD = /\b(clients?|customers?|accounts?)\b/;
+
+/** A place by its city alone ("Bhiwandi" for Bhiwandi DC), when only one place has it or the mode settles which. */
+function cityPlace(t: string, mode?: Mode): string | undefined {
+  const hits = LOCATIONS.filter((l) => {
+    const city = l.name.toLowerCase().replace(/\s*\(.*\)/, '').replace(/\s+(dc|plant|port|airport|consignee|hub|warehouse)$/, '');
+    return city.length >= 4 && new RegExp(`\\b${city.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(t);
+  });
+  if (hits.length === 1) return hits[0].id;
+  const kind = mode === 'ocean' ? 'port' : mode === 'air' ? 'airport' : null;
+  const fit = hits.filter((l) => l.kind === kind);
+  return fit.length === 1 ? fit[0].id : undefined;
+}
+
+export function readFilterWords(q: string, now: number): PageFilter {
+  const p = parseQuestion(q, now);
+  const t = q.toLowerCase();
+  const mode = p.mode ?? MODE_WORDS.find(([, re]) => re.test(t))?.[0];
+  const place = p.place ?? cityPlace(t, mode);
+  const when = p.window?.label;
+  return {
+    ...(p.client ? { client: p.client } : {}),
+    ...(mode ? { mode } : {}),
+    ...(p.carrier ? { carrier: p.carrier } : {}),
+    ...(place ? { place } : {}),
+    ...(p.refs.length ? { refs: p.refs.slice(0, 5) } : {}),
+    ...(p.states.length ? { states: p.states } : {}),
+    ...(isWhen(when) ? { when } : {}),
+  };
+}
+
+const BY: [string, RegExp][] = [
+  ['carrier', /\b(by|per|each|across|between) (carrier|airline|haulier|line|transporter)s?\b/],
+  ['client', /\b(by|per|each|across|between) (client|customer|account)s?\b/],
+  ['lane', /\b(by|per|each|across|between) (lane|route)s?\b/],
+  ['mode', /\b(by|per|each|across|between) modes?\b|\b(which|what) mode\b/],
+  ['month', /\b(by|per|each) month\b|\bmonthly\b/],
+  ['week', /\b(by|per|each) week\b|\bweekly\b|\bover time\b|\btrends?\b|\b(getting|become|becoming) (better|worse)\b|\bimproving\b/],
+  ['origin', /\b(by|per) origins?\b/],
+  ['destination', /\b(by|per) (destination|site)s?\b/],
+];
+const COMPARES = /\b(which|who|what|best|worst|compare|rank|top|bottom|(most|least) \w+|\w+est)\b/;
+
+/** Asked to do something, or about something no record here holds. The page can only show and open. */
+const CANNOT: [RegExp, string][] = [
+  [/^(please )?(send|email|e-mail|mail|message|write|draft|call|tell|book|cancel|order|pay|delete|remove|change|update|move)\b/, 'A page can show things and open the screen where you decide. It cannot do them for you.'],
+  [/\b(rain|snow|sunny|temperature|weather)\b/, 'Weather is not something a page can answer from your shipments. Warnings on record are on the map.'],
+  [/\b(share price|stock price|competitors?|rivals?)\b/, 'There is nothing on record about other companies’ prices or markets here.'],
+  [/\b(person|people|colleagues?|staff|employees?)\b.*\bteam\b|\bmy team\b/, 'A page does not rate the people who work here.'],
+];
+
+const head = (about: 'shipments' | 'client' | 'decisions', filter: PageFilter): PageBlock => ({ kind: 'headline', about, filter });
+const headM = (measure: string, filter: PageFilter, by?: string, end?: 'best' | 'worst'): PageBlock => ({ kind: 'headline', about: 'measure', measure, filter, ...(by && by !== 'week' && by !== 'month' ? { by, end: end ?? 'worst' } : {}) });
+const fig = (measure: string, filter: PageFilter): PageBlock => ({ kind: 'figure', measure, filter });
+const chart = (measure: string, by: string, filter: PageFilter): PageBlock => ({ kind: 'chart', measure, by, filter });
+const table = (of: 'shipments' | 'exceptions', filter: PageFilter): PageBlock => ({ kind: 'table', of, filter });
+const act = (open: OpenId, filter: PageFilter): PageBlock => ({ kind: 'action', open, filter });
+
+export function pageByRules(q: string, now: number, ctx: AskContext = {}): Reading {
+  const t = q.toLowerCase().replace(/[’]/g, "'").trim();
+  const f = readFilterWords(q, now);
+  const is = (re: RegExp) => re.test(t);
+  const no = CANNOT.find(([re]) => re.test(t));
+  if (no) return { kind: 'cannot', why: no[1] };
+
+  const clientSafe = is(/\b(show|share|send|give) (it )?(to )?(the |my |our )?(client|customer)\b|\bclient[- ]safe\b|\bfor (the|a) client to see\b/);
+  const page = (blocks: PageBlock[], filter = f): Reading => ({ kind: 'page', filter, page: { blocks, ...(clientSafe ? { clientSafe: true as const } : {}) } });
+
+  const upset = is(/\b(unhappy|upset|angry|furious|annoyed|complain\w*|escalat\w*|frustrated|disappointed|leaving)\b/);
+  const meeting = is(/\b(review|call with|meeting|brief me|prepare|prep|catch[- ]?up|need to know)\b/);
+  if (!f.client && !f.refs && is(THIS_CLIENT) && !clientSafe) {
+    if (!ctx.client || !CLIENTS.some((c) => c.id === ctx.client)) return { kind: 'which-client' };
+    f.client = ctx.client;
+  }
+  // figures are about delivered shipments: they take who and where, and a period, but not a state like "late"
+  const who: PageFilter = { ...(f.client ? { client: f.client } : {}), ...(f.mode ? { mode: f.mode } : {}), ...(f.carrier ? { carrier: f.carrier } : {}), ...(f.place ? { place: f.place } : {}) };
+  const past: PageFilter = { ...who, ...(f.when ? { when: f.when } : {}) };
+  const states = (...s: State[]): PageFilter => ({ ...who, states: s });
+  const by = BY.find(([, re]) => re.test(t))?.[0];
+  const which = is(COMPARES);
+  // "which" wants one named: the headline names the one at that end
+  const end = is(/\b(best|top|most (reliable|punctual)|fastest|cheapest|greenest|cleanest|earn\w*)\b/) ? 'best' : 'worst';
+  const named = (dim: string) => (which ? dim : undefined);
+
+  // one shipment
+  if (f.refs) return page([head('shipments', f), { kind: 'timeline', filter: f }, { kind: 'map', filter: f }, table('exceptions', f), act('shipments', f)]);
+
+  // money and papers
+  if (is(/\binvoices?\b/)) return page([head('decisions', who), { kind: 'decisions', filter: who }, act(is(/\bclient|\bcustomer|\bours?\b/) ? 'clientInvoices' : 'invoices', who)], who);
+  if (is(/\bclaims?\b/)) return page([head('decisions', who), { kind: 'decisions', filter: who }, act('claims', who)], who);
+  if (is(/\b(margins?|profit\w*|revenue|mak\w+ (us )?money|los\w+ (us )?money|worth it|earn\w*)\b/)) {
+    const dim = by ?? (which && is(CLIENTS_WORD) ? 'client' : f.client ? 'lane' : 'client');
+    return page([which ? headM('marginPct', past, dim, end) : headM('margin', past), fig('margin', past), fig('marginPct', past), fig('revenue', past), chart('marginPct', dim, past)], past);
+  }
+  if (is(/\b(costs?|costing|spend\w*|expensive|cheap\w*|price[sy]?|budget|paying)\b/)) {
+    const dim = by ?? (which && is(CARRIERS) ? 'carrier' : 'lane');
+    return page([which && (by || is(CARRIERS)) ? headM('costPerKg', past, dim, end) : headM(is(/per kg|expensive|cheap/) ? 'costPerKg' : 'cost', past), fig('cost', past), fig('costPerKg', past), fig('costPerShipment', past), chart('costPerKg', dim, past), act('invoices', who)], past);
+  }
+  if (is(/\b(emissions?|carbon|co2e?|footprint|pollut\w*|green\w*|sustainab\w*|climate)\b/)) return page([headM('intensity', past, named(by ?? 'mode'), end), fig('co2', past), fig('co2Measured', past), fig('intensity', past), chart('intensity', by ?? 'mode', past)], past);
+
+  // what to decide
+  const decide = is(/\b(decide|decisions?|approv\w*|sign off|sign-off|urgent\w*|priorit\w*|to-?do|focus)\b|\bneeds? (me|my)\b|\bwaiting (for|on)\b|\bdo (first|next|now)\b|\b(should|do) i (start|begin|do|look)\b|\bmy (day|morning|list)\b/);
+  if (decide && !f.states && !upset) return page([head('decisions', who), { kind: 'decisions', filter: who }, table('exceptions', who), act('plans', who), act('exceptions', who)], who);
+
+  // a client, and how it is going for them
+  const clientPage = (): Reading => page([head('client', who), fig('onTime', past), fig('delay', past), table('shipments', states('late', 'at_risk')), table('exceptions', who), chart('onTime', 'week', past), act('updates', who), act('exceptions', who)], past);
+  const general = !f.states && !by;
+  if (f.client && (upset || meeting || (general && !f.when && !is(/\b(where|map|arriv\w*|due|land\w*|carriers?|how many|volume|weight|on[- ]time)\b/)))) return clientPage();
+  if (!f.client && !by && is(CLIENTS_WORD) && (which || upset || is(/\bworr\w+/))) return page([headM('onTime', past, 'client', end), fig('onTime', past), chart('onTime', 'client', past), table('exceptions', who), act('updates', who)], past);
+
+  // carriers against each other, or one of them
+  if (!f.carrier && is(CARRIERS) && which && !f.states) return page([headM('onTime', past, 'carrier', end), fig('onTime', past), fig('delay', past), chart('onTime', 'carrier', past)], past);
+  const service = is(/\b(on[- ]time|punctual\w*|reliab\w*|perform\w*|service|how (did|have) we|how are we|good|bad|better|worse|doing)\b/);
+  const volume = is(/\b(volumes?|how many|number of|deliver(ed|ies|y)|throughput|shipped)\b/);
+  const weight = is(/\b(weight|tonn\w*|kg|kilos?)\b/);
+  if (f.carrier && !f.states && !f.when && !is(/\b(where|map)\b/)) return page([headM('onTime', past), fig('onTime', past), fig('delay', past), fig('exceptions', past), chart('onTime', by ?? 'lane', past), table('shipments', states('late', 'at_risk'))], past);
+
+  // how it went. A period still to come, or a state such as late, is about shipments under way instead
+  const ahead = !!f.when && /^(next|tomorrow)/.test(f.when);
+  const onlyDelivered = !f.states || f.states.every((s) => s === 'delivered');
+  if (!ahead && onlyDelivered && (service || volume || weight)) {
+    const m = weight ? 'weight' : volume && !service ? 'shipments' : 'onTime';
+    return page([headM(m, past), fig(m, past), ...(m === 'onTime' ? [fig('delay', past), fig('shipments', past), fig('exceptions', past)] : [fig(m === 'weight' ? 'shipments' : 'onTime', past)]), chart(m, by ?? 'week', past)], past);
+  }
+
+  // shipments under way
+  if (!f.states && is(/\b(problems?|wrong|trouble|stuck|incidents?|blocked)\b/)) f.states = ['exceptions'];
+  if (f.states?.includes('exceptions') && f.states.length === 1) return page([head('shipments', f), table('exceptions', f), table('shipments', f), act('exceptions', f)]);
+  if (!f.states && is(/\b(water|sea|sky|en route|on the way|moving)\b/)) f.states = ['in_transit'];
+  if (is(/\b(where|map|track\w*|locat\w*|positions?)\b/) || f.states?.includes('in_transit')) return page([head('shipments', f), { kind: 'map', filter: f }, table('shipments', f.states ? f : { ...f, states: ['in_transit'] }), act('shipments', f)]);
+  if (f.states) return page([head('shipments', f), { kind: 'timeline', filter: f }, table('shipments', f), table('exceptions', f), act('shipments', f), act('exceptions', f)]);
+  if (f.when && !isPast(f.when)) return page([head('shipments', f), { kind: 'timeline', filter: f }, table('shipments', f), act('shipments', f)]);
+  if (f.client) return clientPage();
+  if (Object.keys(f).length) return page([head('shipments', f), { kind: 'map', filter: f }, table('shipments', f), act('shipments', f)]);
+  if (by) return page([headM('onTime', past), fig('onTime', past), chart('onTime', by, past)], past);
+  return { kind: 'cannot', why: 'No client, carrier, place, period or measure in it was recognised, so there is nothing to build a page from.' };
+}

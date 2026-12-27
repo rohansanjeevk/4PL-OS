@@ -1,14 +1,28 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { AiError, askWithClaude, getSample } from '@/kernel/ai';
 import { answerByRules, factLine, parseQuestion, retrieve, type Answer } from '@/kernel/ask';
 import { CLIENT, LOC } from '@/kernel/ref';
+import { pageByRules } from '@/kernel/pages/rules';
+import type { KeptPage } from '@/kernel/pages/spec';
 import { useUi } from './Shell';
 import { Btn, cx, Status, useDialog, Waiting } from './bits';
 
-const EXAMPLES = ['Which Kestrel shipments are at risk this week, and why?', 'What is in customs right now?', 'Which ocean shipments are running late?', 'What did Maersk deliver last week?'];
+// a question as a page (#1411): its own file, fetched when the first one is asked for
+const AskPage = lazy(() => import('./pages/AskPage').then((m) => ({ default: m.AskPage })));
+const KeptPages = lazy(() => import('./pages/AskPage').then((m) => ({ default: m.KeptPages })));
 
-/** Ask the OS: a question answered from the current workspace, citing the shipments it rests on. */
+type Tab = 'answer' | 'page';
+/** What a question opens on: a page when it asks for more than a list of shipments (a client, money, what to decide), or
+ *  when the search has nothing to go on; the answer in words otherwise. The other is one press away. */
+const startOn = (q: string, now: number): Tab => {
+  const r = pageByRules(q, now);
+  return r.kind !== 'page' || r.page.blocks.some((b) => b.kind === 'headline' && b.about !== 'shipments') ? 'page' : 'answer';
+};
+
+const EXAMPLES = ['Why is Kestrel unhappy?', 'What should I decide before lunch?', 'Which Kestrel shipments are at risk this week, and why?', 'What is in customs right now?', 'Which ocean shipments are running late?', 'What did Maersk deliver last week?'];
+
+/** Ask the OS: a question answered from the current workspace, in words that cite their shipments or as a page (#1411). */
 export function Ask({ initial, onClose }: { initial: string; onClose: () => void }) {
   const dialog = useDialog(onClose); // focus stays inside, Escape closes, focus returns (#347)
   const k = useKernel();
@@ -20,12 +34,21 @@ export function Ask({ initial, onClose }: { initial: string; onClose: () => void
   const [note, setNote] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const now = k.now;
+  const [tab, setTab] = useState<Tab>(() => (initial.trim() ? startOn(initial, k.now) : 'answer'));
+  const [kept, setKept] = useState<KeptPage | null>(null);
+  const ask = (x: string) => {
+    setKept(null);
+    setQ(x);
+    setAsked(x);
+    if (x) setTab(startOn(x, now));
+  };
   const parsed = useMemo(() => parseQuestion(asked, now), [asked, now]);
   const matches = useMemo(() => (asked.trim() ? retrieve(k.list, k.exceptions, parsed) : []), [asked, parsed, k.list, k.exceptions, now]);
   const why = useMemo(() => new Map(matches.map((m) => [m.s.id, m.why])), [matches]);
   useEffect(() => input.current?.focus(), []);
   useEffect(() => {
-    if (!asked.trim()) return;
+    // Claude is asked for one or the other, never both
+    if (!asked.trim() || tab !== 'answer') return;
     const ctl = new AbortController();
     setAns(null);
     setNote(null);
@@ -48,16 +71,16 @@ export function Ask({ initial, onClose }: { initial: string; onClose: () => void
     })();
     return () => ctl.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [asked]);
+  }, [asked, tab]);
   const cited = (ans?.cites ?? []).map((id) => k.shipments.get(id)).filter((s): s is NonNullable<typeof s> => !!s);
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 pt-[8vh]" onClick={onClose}>
-      <div className="flex max-h-[84vh] w-[min(720px,96vw)] flex-col overflow-hidden rounded-[6px] border border-line bg-raise shadow-2xl" onClick={(e) => e.stopPropagation()} ref={dialog} tabIndex={-1} aria-modal="true" role="dialog" aria-label="Ask the OS">
+      <div className={cx('flex max-h-[84vh] flex-col overflow-hidden rounded-card border border-line bg-raise shadow-float', asked.trim() && tab === 'page' ? 'w-[min(1080px,96vw)]' : 'w-[min(720px,96vw)]')} onClick={(e) => e.stopPropagation()} ref={dialog} tabIndex={-1} aria-modal="true" role="dialog" aria-label="Ask the OS">
         <form
           className="flex items-center gap-2 border-b border-line px-3"
           onSubmit={(e) => {
             e.preventDefault();
-            setAsked(q.trim());
+            ask(q.trim());
           }}
         >
           <span className="text-[12px] font-medium text-ai">Ask</span>
@@ -66,15 +89,41 @@ export function Ask({ initial, onClose }: { initial: string; onClose: () => void
             Ask
           </Btn>
         </form>
+        {asked.trim() && (
+          <div className="flex gap-1 border-b border-line px-3 py-1.5" role="group" aria-label="Show as">
+            {(['answer', 'page'] as const).map((t) => (
+              <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)} className={cx('rounded-control px-2.5 py-1 text-body', tab === t ? 'bg-sel font-medium' : 'text-muted hover:bg-hover')}>
+                {t === 'answer' ? 'Answer' : 'Page'}
+              </button>
+            ))}
+          </div>
+        )}
+        {asked.trim() && tab === 'page' ? (
+          <div className="scroll-y min-h-0 flex-1">
+            <Suspense fallback={<Waiting className="px-5 py-4 text-body">Laying out the page…</Waiting>}>
+              <AskPage key={kept?.id ?? asked} question={asked} kept={kept} onAsk={ask} onClose={onClose} />
+            </Suspense>
+          </div>
+        ) : (
         <div className="scroll-y min-h-0 flex-1 space-y-3 px-4 py-3 text-[13px]">
           {!asked.trim() ? (
             <div className="space-y-1.5">
-              <p className="text-[12.5px] text-muted">Answers come from the shipments in this workspace{k.workspace === 'sandbox' ? ' (practice data)' : ''} and name the shipments they rest on. Try:</p>
+              <p className="text-[12.5px] text-muted">Ask in plain words. You get an answer that names its shipments, or a page with the figures and the buttons to act{k.workspace === 'sandbox' ? ', from practice data' : ''}. Try:</p>
               {EXAMPLES.map((x) => (
-                <button key={x} className="block text-left text-[12.5px] text-ink underline decoration-line underline-offset-2 hover:decoration-ink" onClick={() => (setQ(x), setAsked(x))}>
+                <button key={x} className="block text-left text-[12.5px] text-ink underline decoration-line underline-offset-2 hover:decoration-ink" onClick={() => ask(x)}>
                   {x}
                 </button>
               ))}
+              <Suspense fallback={null}>
+                <KeptPages
+                  onOpen={(p) => {
+                    setQ(p.question);
+                    setAsked(p.question);
+                    setKept(p);
+                    setTab('page');
+                  }}
+                />
+              </Suspense>
             </div>
           ) : (
             <>
@@ -133,6 +182,7 @@ export function Ask({ initial, onClose }: { initial: string; onClose: () => void
             </>
           )}
         </div>
+        )}
       </div>
     </div>
   );
