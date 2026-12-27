@@ -51,14 +51,15 @@ export function BranchCompare({ branch: b, onClose }: { branch: BranchInfo; onCl
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [done, setDone] = useState<Map<string, { ok: boolean; text: string }>>(new Map());
   const [busy, setBusy] = useState(false);
-  const why = (d: Decision) => stillFits(d, b, today);
+  const target = useMemo(() => ({ ...b, movedOn: aheadOf(b.id) }), [b]);
+  const why = (d: Decision) => stillFits(d, target, today);
 
   const bring = async () => {
     setBusy(true);
     const out = new Map(done);
     for (const d of decisions.filter((x) => picked.has(x.id))) {
       try {
-        const made = await bringBack(d, b, today, { planLoad: k.planLoad, savePlan: k.savePlan }, k.me, clock.now());
+        const made = await bringBack(d, target, today, { planLoad: k.planLoad, savePlan: k.savePlan }, k.me, clock.now());
         out.set(d.id, { ok: true, text: d.kind === 'plan' ? 'Waiting for approval in the ops room.' : `Planned as load ${k.loads.get(made)?.ref ?? made}, with no carrier yet: a person tenders and books it.` });
       } catch (e) {
         out.set(d.id, { ok: false, text: (e as Error).message });

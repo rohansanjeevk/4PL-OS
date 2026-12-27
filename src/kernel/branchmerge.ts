@@ -99,7 +99,8 @@ export interface Today {
 }
 
 /** Why a decision cannot be brought back today, or null when it still fits. */
-export function stillFits(d: Decision, b: Pick<BranchInfo, 'from'>, t: Today): string | null {
+/** `movedOn`: how far the branch's clock was moved on, in milliseconds (0 when it never was). */
+export function stillFits(d: Decision, b: Pick<BranchInfo, 'from'> & { movedOn?: number }, t: Today): string | null {
   if (d.simulated || !d.kind) return d.never ?? 'This decision cannot be brought back.';
   if (t.inBranch) return 'Go back to the workspace first: a decision is brought back from there, not from another branch.';
   if (t.workspace !== b.from) return `This branch was made from the ${b.from} workspace, so its decisions go back there only.`;
@@ -117,6 +118,8 @@ export function stillFits(d: Decision, b: Pick<BranchInfo, 'from'>, t: Today): s
   }
   if (d.kind === 'plan' && d.plan) {
     const p = d.plan;
+    // its forecasts were priced in the branch; once the branch has been moved on they may rest on a future played forward
+    if (b.movedOn) return 'This branch has been moved on, so the plan’s forecasts may rest on a future that was played forward, not on today. Make the plan again in the workspace.';
     const gone = p.exceptions.filter((x) => !t.openExceptions.has(x.id));
     if (p.exceptions.length && gone.length === p.exceptions.length) return 'Every exception it answered has been closed since.';
     const delivered = [...new Set(p.actions.map((a) => a.sid))].filter((sid) => !t.openShipments.has(sid));
@@ -135,7 +138,7 @@ export interface Commands {
 /** Bring one decision back: checked again, then proposed through a person's command. Throws with the reason when it no
  *  longer fits. A plan comes back unapproved, under a new id; a load comes back planned, with no carrier, so a person
  *  still tenders and books it. Returns what was made. */
-export async function bringBack(d: Decision, b: Pick<BranchInfo, 'from' | 'name'>, t: Today, run: Commands, me: string, now: number): Promise<string> {
+export async function bringBack(d: Decision, b: Pick<BranchInfo, 'from' | 'name'> & { movedOn?: number }, t: Today, run: Commands, me: string, now: number): Promise<string> {
   const no = stillFits(d, b, t);
   if (no) throw new Error(no);
   // into live a load comes back with real carriers only; the autopilot is never switched on from a branch

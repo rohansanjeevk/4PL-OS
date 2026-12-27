@@ -78,6 +78,9 @@ const saved = calls[1]?.arg as Plan | undefined;
 ok('a plan that still fits comes back as a new proposal, under a new id, by the person bringing it back', fitsPlan.ok && calls[1]?.kind === 'savePlan' && saved!.id !== 'P1' && saved!.by === 'u2' && /^Brought back from the branch "Friday truck"/.test(saved!.summary));
 ok('it is only saved, so it waits for a person to approve it: no decision is copied over', calls.length === 2 && !calls.some((c) => c.kind === 'decidePlan'));
 
+ok('a plan from a branch that was moved on is refused: its forecasts may rest on a future played forward', /has been moved on/.test(stillFits(ds.find((d) => d.plan?.id === 'P1')!, { ...br, movedOn: 864e5 }, today) ?? ''));
+ok('a load from a moved-on branch still fits: the orders are checked on today’s facts', stillFits(ds.find((d) => d.load?.id === 'A')!, { ...br, movedOn: 864e5 }, today) === null);
+
 // no simulated event crosses
 const simBack = await tryBack('S');
 ok('a simulated decision is refused, and nothing is called for it', !simBack.ok && calls.length === 2);
