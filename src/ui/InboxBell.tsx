@@ -78,7 +78,7 @@ export function InboxBell({ onOpenPlan }: { onOpenPlan: (planId: string) => void
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
           <path d="M4 11V7a4 4 0 0 1 8 0v4l1.2 1.5H2.8L4 11ZM6.5 14a1.6 1.6 0 0 0 3 0" />
         </svg>
-        {n > 0 && <span className="tnum absolute -right-1 -top-0.5 min-w-[15px] rounded-full bg-red px-1 text-center text-[10px] font-semibold leading-[15px] text-white">{bellText(n)}</span>}
+        {n > 0 && <span className="tnum absolute -right-1 -top-0.5 min-w-[15px] rounded-full bg-red px-1 text-center text-[10px] font-semibold leading-[15px] text-bg">{bellText(n)}</span>}
       </button>
       {open && (
         <Later>

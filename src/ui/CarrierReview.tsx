@@ -100,14 +100,14 @@ export function CarrierReviewPanel({ ships, carriers, initial }: { ships: Shipme
       <h3 className="text-[13px] font-semibold">Quarterly review pack for one carrier</h3>
       <p className="mt-0.5 text-[12px] text-muted">Only that carrier&apos;s own records, so it can be handed to them: no other carrier&apos;s name, rates or volume, and nothing the team charges its clients.</p>
       <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px]">
-        <select aria-label="Carrier" className="rounded border border-line bg-white px-1.5 py-1" value={partyId} onChange={(e) => setPartyId(e.target.value)}>
+        <select aria-label="Carrier" className="rounded border border-line bg-raise px-1.5 py-1" value={partyId} onChange={(e) => setPartyId(e.target.value)}>
           {carriers.map((id) => (
             <option key={id} value={id}>
               {carrierName(id)}
             </option>
           ))}
         </select>
-        <select aria-label="Quarter" className="rounded border border-line bg-white px-1.5 py-1" value={qi} onChange={(e) => setQi(Number(e.target.value))}>
+        <select aria-label="Quarter" className="rounded border border-line bg-raise px-1.5 py-1" value={qi} onChange={(e) => setQi(Number(e.target.value))}>
           {quarters.map((q, i) => (
             <option key={q.key} value={i}>
               {q.label}
@@ -206,12 +206,12 @@ export function CarrierReviewPanel({ ships, carriers, initial }: { ships: Shipme
       )}
       {canWrite && (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px]">
-          <input aria-label="New action" className="w-[320px] rounded border border-line bg-white px-2 py-1" placeholder="What was agreed" maxLength={ACTION_TEXT_MAX} value={text} onChange={(e) => setText(e.target.value)} />
-          <select aria-label="Who" className="rounded border border-line bg-white px-1.5 py-1" value={owner} onChange={(e) => setOwner(e.target.value as 'us' | 'carrier')}>
+          <input aria-label="New action" className="w-[320px] rounded border border-line bg-raise px-2 py-1" placeholder="What was agreed" maxLength={ACTION_TEXT_MAX} value={text} onChange={(e) => setText(e.target.value)} />
+          <select aria-label="Who" className="rounded border border-line bg-raise px-1.5 py-1" value={owner} onChange={(e) => setOwner(e.target.value as 'us' | 'carrier')}>
             <option value="carrier">The carrier</option>
             <option value="us">Us</option>
           </select>
-          <input aria-label="Due" type="date" className="rounded border border-line bg-white px-1.5 py-1" value={due} onChange={(e) => setDue(e.target.value)} />
+          <input aria-label="Due" type="date" className="rounded border border-line bg-raise px-1.5 py-1" value={due} onChange={(e) => setDue(e.target.value)} />
           <Btn kind="line" onClick={agree} disabled={!text.trim()}>
             Add action
           </Btn>

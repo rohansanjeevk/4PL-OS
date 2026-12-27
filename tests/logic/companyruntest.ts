@@ -149,6 +149,8 @@ for (const kind of ['nobody', 'rules', 'agents-propose'] as const) {
     // bookings go through the kernel's check, with the carrier's answer left to the world (#1444)
     const made = r.log.filter((e) => e.type === 'AGENT_BOOKING_MADE');
     ok('agents: the Carrier desk proposes bookings, the person decides them, and the world’s carriers answer its tenders', r.log.some((e) => e.type === 'AGENT_BOOKING_PROPOSED') && made.length > 0 && made.every((e) => e.actor === PERSON) && made.every((e) => e.legs.every((l) => !r.log.some((x) => x.id === evtId('sim', l.tenderId, 'RESP')))), `${made.length} booked`);
+    // the app's own chasing of late shipments is the person's work in every deciding way, the agents' too (#1519)
+    ok('agents: the person drafts and sends the outreach rules’ chases for late shipments, as in rules', r.log.some((e) => e.type === 'OUTREACH_DRAFTED' && e.actor === PERSON) && r.log.some((e) => e.type === 'OUTREACH_SENT' && e.actor === PERSON));
     continue;
   }
   ok(`${kind}, rough world: legs every carrier turned down were asked again, the best carrier first`, retried.length > 0 && retried.every((l) => l.legs.every((g) => {
