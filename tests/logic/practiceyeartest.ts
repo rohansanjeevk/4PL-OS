@@ -9,7 +9,7 @@ import { DUTY_IDS } from '../../src/kernel/agents/registry';
 import { runSettings } from '../../src/kernel/company/score';
 import { shown } from '../../src/kernel/teamkind';
 import { ALONE, baseOf, FIRST_CHOICE, runYear, waysOf } from '../../src/ui/PracticeYearRun';
-import { firstRun, LONG_TEST, momentOf, rangeText, titleOf, valueText, VERDICT } from '../../src/ui/PracticeYearText';
+import { firstRun, LONG_TEST, LONG_TEST_WAYS, momentOf, rangeText, titleOf, valueText, VERDICT } from '../../src/ui/PracticeYearText';
 import { comparisonFor, resultFor, scoreFor, standInParts } from '../practiceyear/standin';
 
 const c = (k: 'win' | 'lose' | 'broken') => comparisonFor(k, [1, 2, 3], 90);
@@ -23,9 +23,12 @@ ok('no value says so, with no range', valueText({ value: null, lo: null, hi: nul
 ok('a value with no range says so', rangeText({ value: 4, lo: null, hi: null, basis: 'measured', unit: 'count' }) === 'no range');
 
 const CHOICE = { ...FIRST_CHOICE, days: 90 };
-// our own long test, copied from docs/AGENTS.md: the two must say the same
-const guide = readFileSync('docs/AGENTS.md', 'utf8').replaceAll('range ', '');
-ok('the long test’s figures are the ones in docs/AGENTS.md', (['ordinary', 'rough'] as const).every((w) => guide.includes(`${w === 'ordinary' ? 'Ordinary' : 'Rough'} world: ${LONG_TEST.propose[w]} against ${LONG_TEST.rules[w]}`)) && guide.includes(`${LONG_TEST.date}): ${LONG_TEST.runs} seeds of ${LONG_TEST.days} days`));
+// our own long test, copied from the second result in docs/AGENTS.md: the two must say the same
+const guide = readFileSync('docs/AGENTS.md', 'utf8');
+const second = guide.slice(guide.indexOf('**The second result**'), guide.indexOf('**The result**'));
+ok('the long test’s figures are the second result’s, each under its own way', second.includes('| Decisions for a person per run | Rules with a person | Agents that only propose | Agents acting alone |') && second.includes('| Tricks caught | Rules with a person | Agents that only propose | Agents acting alone |') && LONG_TEST_WAYS.join() === 'rules,agents-propose,agents-alone' && [LONG_TEST.decisions, LONG_TEST.tricks].every((x) => second.includes(`| Ordinary world | ${x.ordinary.join(' | ')} |`) && second.includes(`| Rough world | ${x.rough.join(' | ')} |`)));
+ok('its date and size too', second.includes(`simulated, ${LONG_TEST.date})`) && second.includes(`${LONG_TEST.runs} seeds of ${LONG_TEST.days} days`));
+ok('and what it says of them', /leave more decisions for a person than rules/.test(second) && /No difference between the agents and rules with a person is clear/.test(second) && /No run broke a rule/.test(second));
 
 const asked: { seed: number; way: string; ways: unknown }[] = [];
 const parts = standInParts('broken');
