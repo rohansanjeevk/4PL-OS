@@ -125,6 +125,11 @@ const unread = await flown('Minimum chargeable weight 150 kg.');
 const held = (r: ProspectReport) => !r.findings.length && r.unchecked.length === 1 && r.unchecked[0].reason === MINIMUM_UNKNOWN && r.unchecked[0].amount === 6000 && r.unchecked[0].expected === 4000 && r.recoverableInr === 0 && r.lineErrors.n === 0;
 ok('an unread minimum is listed as not checked, with what was billed and what the rate comes to', unread.head.min === 'unknown' && held(byPdf(unread, '6000')) && held(byExcel('unknown', '6000')), JSON.stringify([unread.head, byPdf(unread, '6000').unchecked, byExcel('unknown', '6000').unchecked]));
 ok('nor is anything claimed from its unit rate', !byExcel('unknown', '6000', '100', '40').findings.length);
+const offTotal = air('6000').map((r, i) => [...r, i ? '6500' : 'Invoice Total']);
+for (const min of ['unknown', '6,000']) {
+  const gap = auditProspect(guessProspect({ invoices: offTotal, rates: excel(min) }, true), now).findings;
+  ok(`a minimum of ${min} does not excuse a total its lines do not come to (#1423)`, gap.length === 1 && gap[0].charge === 'Invoice total' && gap[0].recoverable === 500, JSON.stringify(gap));
+}
 ok('a line at its rate is checked all the same', !byExcel('unknown', '4000').unchecked.length && byExcel('unknown', '4000').lineErrors.n === 1);
 ok('clearing it is not saying there is none', !canConfirmRates([{ ...unread, head: { ...unread.head, min: undefined } }]) && canConfirmRates([{ ...unread, head: { ...unread.head, min: '0' } }]));
 for (const s of ['Rates are subject to a minimum per air waybill.', 'Min. charge INR 900.', 'Shipments are billed at not less than 45 kg.']) ok(`"${s}" leaves the minimum unknown`, (await flown(s)).head.min === 'unknown', JSON.stringify((await flown(s)).head));

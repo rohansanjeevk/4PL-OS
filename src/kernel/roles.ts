@@ -16,6 +16,8 @@ export const ROLE_LABEL: Record<Role, string> = { viewer: 'Viewer', contributor:
 const RANK: Record<Role, number> = { viewer: 0, contributor: 1, admin: 2 };
 
 export const ADMIN_ONLY = new Set<string>([
+  'RETENTION_SET', // #392: the team's retention periods for personal data
+  'PERSONAL_DATA_PURGED', // #392: written only by the worker (service role)
   'SLA_SET',
   'LATENESS_SET',
   'CLIENT_RATE_SET',
@@ -125,6 +127,9 @@ export const ADMIN_ONLY = new Set<string>([
   'EUA_PRICE_SET', // EU allowance prices behind the carbon surcharge estimate (#1034, #1104)
   'WMS_CUSTOMER_SET', // a warehouse customer's storage and handling rates are what it is charged (#516)
   'EARLYPAY_DECIDED', // accepting early payment changes who a payment run pays (#515)
+  'AUDIT_TOLERANCE_SET', // how far a billed line may sit from the contract and still match (#1219, database rule #1224)
+  'AGENT_BOOKING_LIMITS_SET', // what the Carrier desk may book alone (#1173, database rule #1176); starts at zero
+  'AGENT_NEGOTIATION_LIMITS_SET', // the floor, ceiling and rounds of its counter-offers (#1185, database rule #1215); starts at zero
 ]);
 /**
  * Admin-only types the page enforces before the database knows them. A type moves into ADMIN_ONLY in the pull request
@@ -132,9 +137,6 @@ export const ADMIN_ONLY = new Set<string>([
  * kernel but not yet by the database. Keep this list short and name the issue that carries the migration.
  */
 export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
-  'AUDIT_TOLERANCE_SET', // how far a billed line may sit from the contract and still match (#1219); the database rule is #1224 for the code session
-  'AGENT_BOOKING_LIMITS_SET', // what the Carrier desk may book alone (#1173); starts at zero; the migration is #1176 for the code session
-  'AGENT_NEGOTIATION_LIMITS_SET', // the floor, ceiling and rounds of its counter-offers (#1185); starts at zero; the migration is #1215 for the code session
   // what an agent may do, and starting a stopped one again (#1181); the database rule is #1191 for the code session
   'AGENT_LIMITS_SET',
   'AGENT_MODE_SET',
