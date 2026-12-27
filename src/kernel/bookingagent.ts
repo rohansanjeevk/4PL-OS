@@ -64,6 +64,8 @@ export interface BookingPrice {
   why: string;
   /** false when part of the price is not known yet, so a person must look */
   complete: boolean;
+  /** set when part of the price rests on an assumption, in words (#1390): it never books alone */
+  estimate?: string;
   offerId?: string;
   bidId?: string;
 }
@@ -266,15 +268,16 @@ export function contractPrice(load: LoadState, legSeq: number, partyId: string, 
   const card = cardAt(latest, start);
   if (!(card.validFrom <= start && start <= card.validTo)) return null; // an expired card is not an agreed price
   const open = { ...load, legs: load.legs.map((l) => ({ ...l, accepted: undefined })) };
-  const c = legContract(s, legSeq, ctx.rateCards, new Map([[s.id, open]]), ctx.evidence);
+  const c = legContract(s, legSeq, ctx.rateCards, new Map([[s.id, open]]), { ...ctx.evidence, dieselAheadFrom: ctx.now });
   if (c.source !== 'ratecard' || !c.expected.length) return null;
   const rate = Math.round(c.expected.reduce((a, x) => a + conv(x.amount, x.ccy, card.ccy), 0));
   if (!(rate > 0)) return null;
   // a truck or box size the card does not name is priced from another size, and a missing diesel price leaves fuel out
   const sized = leg.mode === 'warehouse' || leg.mode === 'air' || card.base[load.equipment.type] != null || card.base['*'] != null;
   const fuel = !c.evidenceMissing.includes('FUEL');
-  const note = !sized ? ' The card has no rate for this equipment.' : !fuel ? ' Fuel is not counted: no diesel price is on record.' : '';
-  return { kind: 'contract', rate, ccy: card.ccy, rateInr: Math.round(toInr(rate, card.ccy)), why: `Rate card v${card.version}: ${c.expected.map((x) => `${x.code === 'BASE' ? 'freight' : x.code.toLowerCase()} ${money(x.amount, x.ccy)}`).join(', ')}.${note}`, complete: sized && fuel };
+  const estimate = c.expected.find((x) => x.estimate)?.estimate;
+  const note = !sized ? ' The card has no rate for this equipment.' : !fuel ? ' Fuel is not counted: no diesel price is on record.' : estimate ? ` ${estimate}` : '';
+  return { kind: 'contract', rate, ccy: card.ccy, rateInr: Math.round(toInr(rate, card.ccy)), why: `Rate card v${card.version}: ${c.expected.map((x) => `${x.code === 'BASE' ? 'freight' : x.code.toLowerCase()} ${money(x.amount, x.ccy)}`).join(', ')}.${note}`, complete: sized && fuel, ...(estimate ? { estimate } : {}) };
 }
 const offerOn = (offers: Iterable<SpotOfferState>, loadId: string, legSeq: number) => [...offers].find((o) => o.status === 'open' && o.loadId === loadId && o.legSeq === legSeq);
 
@@ -412,6 +415,7 @@ export function aloneErrors(d: Draft, book: BookingBook, c: OnRecord): string[] 
     else if (o.price.kind === 'spot') out.push(`Leg ${g.legSeq} is priced on a spot bid, which an admin awards.`);
     else if (o.price.kind === 'sample') out.push(`Leg ${g.legSeq} has no contract rate, so the price is not agreed.`);
     else if (!o.price.complete) out.push(`The contract price for leg ${g.legSeq} is not complete.`);
+    else if (o.price.estimate) out.push(`The contract price for leg ${g.legSeq} is an estimate: ${o.price.estimate}`);
   }
   if (d.plannedDelivery > d.requiredAt) out.push('The planned delivery is after the required date.');
   if ([...book.proposals.values()].some((p) => p.loadId === d.loadId && (p.status === 'refused' || p.status === 'cancelled'))) out.push('A person refused or cancelled a booking for this load before.');
