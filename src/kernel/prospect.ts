@@ -50,14 +50,14 @@ export const PROSPECT_FIELDS: Record<ProspectFile, { label: string; help: string
   },
   rates: {
     label: 'Rate cards and contracts',
-    help: 'One row per carrier, lane and rate. Leave Charge blank (or write freight) for the base rate; a row with a charge such as fuel, THC, documentation, loading or demurrage is a surcharge the contract allows. A charge per diesel price is written with Per as clause. Rows for a later period of the same lane make a new version.',
+    help: 'One row per carrier, lane and rate. Leave Charge blank (or write freight) for the base rate; a row with a charge such as fuel, THC, documentation, loading or demurrage is a surcharge the contract allows. A charge the contract allows without stating its amount is written with Per as clause, and is listed as not checked. PDFs are read into the same rows, which you confirm. Rows for a later period of the same lane make a new version.',
     fields: [
       { key: 'carrier', label: 'Carrier', required: true, aliases: ['carrier', 'vendor', 'supplier', 'transporter', 'provider', 'party'] },
       { key: 'origin', label: 'Origin', required: true, aliases: ['origin', 'from', 'pol', 'lane from'] },
       { key: 'destination', label: 'Destination', required: true, aliases: ['destination', 'to', 'pod', 'lane to'] },
       { key: 'rate', label: 'Rate', required: true, aliases: ['rate', 'base rate', 'price', 'amount', 'amt', 'freight', 'freight amount', 'tariff'] },
       { key: 'charge', label: 'Charge', aliases: ['charge', 'charge type', 'charge head', 'surcharge', 'component', 'description'], hint: 'blank or freight for the base rate' },
-      { key: 'per', label: 'Per', aliases: ['per', 'basis', 'charged per', 'unit', 'uom'], hint: 'container, kg, trip, shipment, day, hour, stop, tonne or pallet-day; clause for a fuel surcharge by the diesel price, or a fuel rate written as a percentage of base freight' },
+      { key: 'per', label: 'Per', aliases: ['per', 'basis', 'charged per', 'unit', 'uom'], hint: 'container, kg, trip, shipment, day, hour, stop, tonne or pallet-day; clause for a charge allowed without a stated amount or a fuel surcharge by the diesel price, or a fuel rate written as a percentage of base freight' },
       { key: 'equipment', label: 'Equipment', aliases: ['equipment', 'container', 'container type', 'vehicle', 'truck', 'truck type'], hint: 'any when left out' },
       { key: 'currency', label: 'Currency', aliases: ['currency', 'ccy', 'cur', 'currency code'], hint: 'INR, USD or EUR; INR when left out' },
       { key: 'mode', label: 'Mode', aliases: ['mode', 'transport mode'] },
@@ -131,6 +131,8 @@ export interface ProspectRate {
   destination: string;
   /** BASE for the base rate */
   code: ChargeCode;
+  /** the charge as the file names it, where it has a name */
+  name?: string;
   per: string;
   /** missing only for a fuel clause or a fuel percentage */
   rate?: number;
@@ -233,7 +235,7 @@ const numberIssue = (raw: string, ordinary: string) => badSeparators(raw)
   : ordinary;
 
 // Do not let the general intake parser silently accept a valid prefix followed by unrelated text.
-const dateOf = (raw: string) => {
+export const dateOf = (raw: string) => {
   const s = raw.trim();
   const numeric = /^\d+(?:\.\d+)?$/;
   const iso = /^\d{4}-\d{2}-\d{2}(?:[ T](?:\d{1,2}:\d{2}|\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:[zZ]|[+-]\d{2}:?\d{2})))?$/;
@@ -330,6 +332,8 @@ export function readProspectInvoices(rows: string[][], m: SheetMapping): Prospec
   return { items, errors, rows: records.length };
 }
 
+/** The charge name that says other charges are allowed though the agreement does not list them; Per is clause (#1402). */
+export const ANY_CHARGE = 'Any other charge';
 const PER_WORDS: [RegExp, string][] = [
   [/%|percent|pct/, 'percent'],
   [/clause|diesel|variable|index/, 'clause'],
@@ -389,7 +393,7 @@ export function readProspectRates(rows: string[][], m: SheetMapping): ProspectRe
       errors.push(...err.map((msg) => ({ row, msg })));
       continue;
     }
-    items.push({ row, carrier: g('carrier'), origin: g('origin'), destination: g('destination'), code, per: clause ? 'clause' : per, rate: rate != null && Number.isFinite(rate) && rate > 0 ? rate : undefined, ...(pct != null && pct > 0 ? { pct } : {}), equipment: g('equipment'), ccy, mode: modeOf(g('mode')), validFrom: vf, validTo: vt, free, reverseCharge: g('reverseCharge') ? yes(g('reverseCharge')) : undefined });
+    items.push({ row, carrier: g('carrier'), origin: g('origin'), destination: g('destination'), code, ...(chargeText ? { name: chargeText } : {}), per: clause ? 'clause' : per, rate: rate != null && Number.isFinite(rate) && rate > 0 ? rate : undefined, ...(pct != null && pct > 0 ? { pct } : {}), equipment: g('equipment'), ccy, mode: modeOf(g('mode')), validFrom: vf, validTo: vt, free, reverseCharge: g('reverseCharge') ? yes(g('reverseCharge')) : undefined });
   }
   return { items, errors, rows: records.length };
 }
@@ -656,6 +660,14 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
   const cardFor = (carrier: string, from: string, to: string) => byId.get(`rc:${carrierKey(carrier)}:${placeKey(from)}:${placeKey(to)}`);
   // a warehouse bills its storage as the base charge: "storage" on a line for a card priced by the pallet-day is base freight
   pack = { ...pack, lines: pack.lines.map((l) => (l.code === 'STORAGE' && (l.mode === 'warehouse' || cardFor(l.carrier, l.origin, l.destination)?.[0]?.basis === 'pallet-day') ? { ...l, code: 'BASE' as ChargeCode } : l)) };
+  // charges a version allows without stating the amount (Per is clause, #1402): what a carrier bills for one is not checked,
+  // and never reported as having no basis. Fuel by the diesel price has its own place on the card.
+  const openOf = new Map<RateCard, { code: ChargeCode; name: string }[]>();
+  for (const r of pack.rates) {
+    if (r.per !== 'clause' || r.code === 'FUEL' || r.code === 'BASE') continue;
+    for (const c of cardFor(r.carrier, r.origin, r.destination) ?? []) if (c.validFrom === (r.validFrom ?? 0) && c.validTo === (r.validTo ?? 8.64e15)) openOf.set(c, [...(openOf.get(c) ?? []), { code: r.code, name: r.name ?? '' }]);
+  }
+  const allowsOpen = (card: RateCard | undefined, m: LineMatch, charge: string) => !!card && (openOf.get(card) ?? []).some((o) => o.name === ANY_CHARGE || (o.code === m.code && (o.code !== 'OTHER' || sameCharge(o.name, charge))));
   const versionAt = (list: RateCard[] | undefined, t: number) => list?.filter((c) => c.validFrom <= t && t <= c.validTo).sort((a, b) => b.version - a.version)[0];
 
   // ---- shipments, one per reference, with a leg for each carrier that billed it ----
@@ -839,6 +851,14 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
           break;
         }
         case 'unexpected':
+          if (m.code !== 'TAX' && m.shipmentId) {
+            const leg = shipments.get(m.shipmentId)?.legs.find((l) => l.partyId === inv.partyId);
+            const on = leg?.milestones[0]?.act ?? leg?.milestones[0]?.plannedAt ?? pl.serviceDate ?? pl.date;
+            if (allowsOpen(versionAt(cardFor(pl.carrier, pl.origin, pl.destination), on), m, pl.charge)) {
+              skip('The contract allows this charge but does not state its amount');
+              break;
+            }
+          }
           checkedLines++;
           checkedInr += inr(m.amount, inv.ccy);
           if (m.code === 'TAX') add('gst', Math.max(0, m.variance), m.why, 0);
@@ -966,6 +986,14 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
       `${checkedLines.toLocaleString('en-IN')} lines were checked against the contract; ${unchecked.length.toLocaleString('en-IN')} could not be, listed with the reason.${underLines ? ` ${underLines.toLocaleString('en-IN')} were billed below the contract; nothing is claimed back for them.` : ''}`,
     ],
   };
+}
+
+/** Two names for a charge the audit has no code of its own for: the same when they share a word that says what it is. */
+const PLAIN = /^(?:charges?|surcharges?|fees?|cost|costs|the|and|for|per|extra|other|additional)$/;
+function sameCharge(a: string, b: string): boolean {
+  const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !PLAIN.test(w));
+  const other = new Set(words(b));
+  return words(a).some((w) => other.has(w));
 }
 
 function dayText(t: number) {
