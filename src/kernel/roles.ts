@@ -147,7 +147,6 @@ export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'AGENT_LIMITS_SET',
   'AGENT_MODE_SET',
   'AGENT_RESUMED',
-  'AGENT_SHARED_LIMIT_SET', // the daily limit all agents share (#1459); sandbox only until the database has the rule (`SHARED_ON_LIVE`)
   // adding, using and removing a small app (#1388); sandbox workspace only until the database has the rule
   'APP_VERSION_ADDED',
   'APP_VERSION_USED',
