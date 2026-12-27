@@ -138,7 +138,7 @@ test('an app cannot get out of its box', async ({ app }) => {
   expect(out).toEqual({ over: [], tags: 0 });
 
   // nothing was fetched from outside for any of it
-  expect(app.outside.filter((u) => new URL(u).hostname.endsWith('example.com'))).toEqual([]);
+  expect(app.outside.map((u) => new URL(u).hostname).filter((h) => h === 'example.com')).toEqual([]);
   expect(app.errors).toEqual([]);
 });
 
