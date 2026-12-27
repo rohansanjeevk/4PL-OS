@@ -65,7 +65,14 @@ export function SetupCrew() {
     const run = firstOrders(crew, planSetup(crew, new Set(APPROVED), { now, versions: k.rateCards }), now);
     return { run, ask: askFirst(crew, run) };
   }, [crew, now, k.rateCards]);
-  const asked = useMemo(() => new Set(first?.ask.first.flatMap((g) => g.items.map((i) => i.id)) ?? []), [first]);
+  // a question an order waited on keeps its place once it is answered, so the answer can be seen and changed there
+  const was = useRef<string[]>([]);
+  const front = useMemo(() => {
+    const cur = first?.ask.first.flatMap((g) => g.items.map((i) => i.id)) ?? [];
+    was.current = [...new Set([...was.current.filter((id) => cur.includes(id) || answers[id]), ...cur])];
+    return crew ? was.current.flatMap((id) => crew.items.find((i) => i.id === id) ?? []) : [];
+  }, [first, answers, crew]);
+  const asked = useMemo(() => new Set(front.map((i) => i.id)), [front]);
 
   const take = async (list: File[]) => {
     setErr('');
@@ -191,7 +198,7 @@ export function SetupCrew() {
             <Stat label="Not in any file" value={n.missing} sub={n.missing ? 'listed by what they block' : 'nothing missing'} tone={n.missing ? 'amber' : undefined} />
           </div>
           <Files crew={crew} />
-          {first && <First run={first.run} ask={first.ask} answers={answers} answer={give} />}
+          {first && <First run={first.run} ask={first.ask} front={front} answers={answers} answer={give} />}
           {(['files', ...APPROVED] as SectionId[]).map((s) => <Section key={s} id={s} items={crew.items.filter((i) => i.section === s && !asked.has(i.id) && (s !== 'files' || i.ask))} answers={answers} answer={give} />)}
           <Leftovers items={crew.items.filter((i) => i.section === 'left' && !asked.has(i.id))} answers={answers} answer={give} />
           <Gaps crew={crew} />
@@ -322,10 +329,9 @@ function Section({ id, items, answers, answer }: { id: SectionId; items: Item[];
 /** What a person may type in their own words, and how it is written. */
 const OWN: Partial<Record<NonNullable<Item['typed']>, string>> = { text: 'Something else', charge: '6%, or INR 350, or both', place: 'A town the list knows' };
 /** The first ten orders of the client's own sheet, run in practice on the setup as it stands (#1476). */
-function First({ run, ask, answers, answer }: { run: FirstOrders; ask: Asked; answers: Record<string, string>; answer: Give }) {
+function First({ run, ask, front, answers, answer }: { run: FirstOrders; ask: Asked; /** the questions orders wait on, or waited on until they were answered */ front: Item[]; answers: Record<string, string>; answer: Give }) {
   const billed = run.orders.filter((o) => o.bill);
   const total = billed.reduce((n, o) => n + o.bill!.inr, 0);
-  const waits = ask.first.filter((g) => g.items.length);
   const lines = run.stops.filter((s) => !s.items.length);
   const last = (o: FirstOrders['orders'][number]) => (Object.keys(STEPS) as StepId[]).filter((s) => o.done.some((d) => d.step === s)).pop();
   return (
@@ -337,18 +343,19 @@ function First({ run, ask, answers, answer }: { run: FirstOrders; ask: Asked; an
         <Stat label="Questions before the first bill" value={ask.before ?? 'Not known'} sub={ask.before == null ? 'no order can be billed yet' : ask.before ? 'answer these first' : 'an order can be billed now'} tone={ask.before === 0 ? 'ok' : 'amber'} />
         <Stat label="Questions that can wait" value={ask.later.length + ask.mayChange.length} sub="they stop none of these orders" />
       </div>
-      {waits.length > 0 && (
+      {front.length > 0 && (
         <div className="px-5 pt-3">
           <h3 className="text-body font-semibold">Answer these first</h3>
-          <p className="text-small text-muted">Orders wait on them. What the client pays comes first, then the question that holds the most orders. Once answered, a question moves to its own section below.</p>
+          <p className="text-small text-muted">Orders wait on them. What the client pays comes first, then the question that holds the most orders.</p>
           <ul>
-            {waits.map((g) => {
-              const same = g.items.length > 1 && g.items.every((i) => i.options.length === 1);
+            {front.map((i) => {
+              const g = ask.first.find((x) => x.items.includes(i));
+              const same = g && g.items[0] === i && g.items.length > 1 && g.items.every((x) => x.options.length === 1);
               return (
-                <li key={g.key} className="border-b border-line2 py-2 text-body">
-                  <p className="text-small text-amber">{many(g.orders.length, 'order')} {g.orders.length === 1 ? 'waits' : 'wait'} on {g.items.length > 1 ? 'these' : 'this'}: {g.orders.join(', ')}</p>
-                  {same && <Btn className="my-1" onClick={() => answer(Object.fromEntries(g.items.map((i) => [i.id, i.options[0].id])))}>Yes to all {g.items.length}</Btn>}
-                  <div className="grid gap-3">{g.items.map((i) => <Ask key={i.id} i={i} given={answers[i.id]} answer={answer} />)}</div>
+                <li key={i.id} className="border-b border-line2 py-2 text-body">
+                  {g ? <p className="text-small text-amber">{many(g.orders.length, 'order')} {g.orders.length === 1 ? 'waits' : 'wait'} on this: {g.orders.join(', ')}</p> : <p className="text-small text-muted">Answered. No order waits on it now.</p>}
+                  {same && <Btn className="my-1" onClick={() => answer(Object.fromEntries(g.items.map((x) => [x.id, x.options[0].id])))}>Yes to all {g.items.length} that share this answer</Btn>}
+                  <Ask i={i} given={answers[i.id]} answer={answer} />
                 </li>
               );
             })}
