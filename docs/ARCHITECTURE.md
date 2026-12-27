@@ -57,6 +57,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `monthend.ts` | Month-end forecast: measured so far plus twin draws for open shipments, kept forecasts and their scoring |
 | `slabudget.ts` | SLA budget: per-client on-time targets, late deliveries the month can still absorb, shipments ranked by chance of being late |
 | `quality.ts` | Prediction quality: carrier estimate errors and the OS's replayed predictions, grouped and judged the same way |
+| `predscore.ts` | Prediction scorecard: every claim the log holds or that can be worked out again as of its day, with what became of it; right, wrong, open, unknown, refused and not counted are kept apart |
 | `opportunity.ts` | Opportunity finder: carrier, mode, port and consolidation savings with service risk and assumptions |
 | `carrierscore.ts` | Carrier scorecards: five parts with evidence, weighted; suggested split by lane |
 | `boards.ts` | Personal boards: pins, order and sharing as events; charts from a question by rule |

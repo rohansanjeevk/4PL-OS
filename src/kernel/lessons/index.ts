@@ -18,6 +18,7 @@ import { CAPA_TRACK } from './capa';
 import { SHIPPER_TRACK } from './shipper';
 import { PASSPORT_TRACK } from './passport';
 import { EVOLUTION_TRACK } from './evolution';
+import { PREDICTIONS_LESSON } from './predictions';
 
 // the lessons on features merged since 20 December (#699) are added to these tracks by `withNewLessons`
 export const TRACKS: Track[] = withNewLessons([
@@ -27,7 +28,7 @@ export const TRACKS: Track[] = withNewLessons([
   OCEAN_AIR,
   MONEY,
   CLIENTS_CARRIERS,
-  ANALYTICS_PLANNING,
+  { ...ANALYTICS_PLANNING, lessons: [...ANALYTICS_PLANNING.lessons, PREDICTIONS_LESSON] }, // reading the prediction scorecard (#1404)
   ADMIN,
   PATHS_TRACK, // choosing a path (#729)
   IBP_CYCLE_TRACK,
