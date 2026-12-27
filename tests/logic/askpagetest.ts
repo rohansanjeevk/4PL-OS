@@ -3,7 +3,7 @@
 import { ok, done } from './_ok';
 import { TUNE, HELD, FRESH } from './askpagequestions';
 import { faults, type Got } from './_askpagescore';
-import { unusedOf } from '../../src/kernel/pages/used';
+import { cautionsOf, unusedOf } from '../../src/kernel/pages/used';
 import { pageByRules } from '../../src/kernel/pages/rules';
 import { pageIdOf, projectPages, readPage, type PageSpec } from '../../src/kernel/pages/spec';
 import { pagePrompt, readWritten } from '../../src/kernel/pages/claude';
@@ -58,6 +58,12 @@ ok('billing goes to Freight audit; a client bleeding money is about margin', sen
 ok('yesterday is a day, and what came in is listed', (() => { const h = pageOf('what landed yesterday').blocks[0].filter; return h.when === 'yesterday' && h.states?.join() === 'delivered' && pageOf('deliveries yesterday').blocks[0].filter.when === 'yesterday'; })());
 ok('the worst lane is named, by lane', pageOf('whats our worst lane').blocks.some((b) => b.kind === 'headline' && b.by === 'lane' && b.end === 'worst'));
 ok('declining says what was not understood, and never that nothing was recognised', ['anything on fire', 'what changed since yesterday', 'any carrier turning down loads', 'who should i call first'].every((q) => { const r = pageByRules(q, now); return r.kind === 'cannot' && !/recognised/.test(r.why); }) && /“fire”/.test((pageByRules('anything on fire', now) as { why: string }).why));
+
+// Twenty more by the lead on f463f860: 17 good enough (right, honestly declined or flagged), 3 not. Changed for them, so used too.
+const cautions = (q: string) => cautionsOf(q, pageOf(q)).join(' ');
+ok('two periods asked about and one shown is said', /does not compare/.test(cautions('are we better than last month')) && cautions('how did we do last month') === '');
+ok('with a carrier named, “their” is the carrier', (() => { const r = pageByRules('did maersk raise their rates', now); return r.kind === 'page' && !!r.overview && r.page.blocks.every((b) => b.filter.carrier === 'MAEU' && !b.filter.client); })() && pageByRules('why do they keep escalating?', now).kind === 'which-client' && pageByRules('is Maersk any good for this client', now).kind === 'which-client');
+ok('a page of costs says it does not say why; a page of late shipments shows why and says nothing', cautions('why did costs go up') === 'This page shows costs, not why they changed.' && cautions('why is air so expensive') === 'This page shows costs, not the reason for them.' && cautions('why did margin drop') === 'This page shows margin, not why it changed.' && cautions('why are air shipments delayed') === '' && cautions('why is Kestrel unhappy?') === '');
 
 // ---------- the check ----------
 const drop = (b: unknown) => readPage({ blocks: [{ kind: 'headline', about: 'shipments', filter: {} }, b] });

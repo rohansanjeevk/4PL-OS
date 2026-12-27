@@ -23,7 +23,9 @@ export interface AskContext {
   client?: string;
 }
 
-const THIS_CLIENT = /\b(this|that|the) (client|customer|account|shipper)\b|\bthey\b|\bthem\b|\btheir\b/;
+const THIS_CLIENT = /\b(this|that|the) (client|customer|account|shipper)\b/;
+/** Somebody already spoken of: the carrier when the question names one, else a client. */
+const THEY = /\b(they|them|their)\b/;
 const CARRIERS = /\b(carriers?|airlines?|hauliers?|truckers?|shipping lines?|ocean lines?|transporters?)\b/;
 const CLIENTS_WORD = /\b(clients?|customers?|accounts?)\b/;
 
@@ -123,7 +125,7 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
 
   const upset = is(/\b(unhappy|upset|angry|furious|annoyed|complain\w*|escalat\w*|frustrated|disappointed|leaving)\b/);
   const meeting = is(/\b(review|call with|meeting|brief me|prepare|prep|catch[- ]?up|need to know)\b/);
-  if (!f.client && !f.refs && is(THIS_CLIENT) && !clientSafe) {
+  if (!f.client && !f.refs && (is(THIS_CLIENT) || (is(THEY) && !f.carrier)) && !clientSafe) {
     if (!ctx.client || !CLIENTS.some((c) => c.id === ctx.client)) return { kind: 'which-client' };
     f.client = ctx.client;
   }

@@ -105,3 +105,23 @@ export function notUnderstood(q: string): string[] {
   for (const [re] of TOPICS) t = t.replace(new RegExp(re.source, 'g'), ' ');
   return [...new Set((t.match(/[a-z][a-z'-]*/g) ?? []).map((w) => w.replace(/'s$|'$/, '')).filter((w) => w.length > 1 && !VOCABULARY.has(w) && !VOCABULARY.has(w.replace(/'/g, ''))))];
 }
+
+const WHY = /\b(why|how come|what caused|reasons? (?:for|behind))\b/;
+const MOVED = /\b(up|down|go|went|gone|ris(?:e|en|ing)|rose|increas\w*|drop\w*|fell|fall\w*|jump\w*|chang\w*)\b/;
+const OTHER_PERIOD = /\b(?:than|vs|versus|against|compared? (?:to|with)) (?:the )?(?:last|this|previous) (?:week|month|quarter|year|\d+ days)\b|\bthan (?:before|yesterday)\b/;
+const SHOWN: [RegExp, On, string][] = [
+  [/\b(costs?|costing|costly|spend\w*|expensive|cheap\w*|price[sy]?|budget)\b/, measure('cost', 'costPerKg', 'costPerShipment'), 'costs'],
+  [/\b(margins?|profit\w*|revenue|money)\b/, measure('margin', 'marginPct', 'revenue'), 'margin'],
+  [/\b(emissions?|carbon|co2e?|footprint)\b/, measure('co2', 'co2Measured', 'intensity'), 'emissions'],
+  [/\b(volumes?|weight)\b/, measure('shipments', 'weight'), 'volumes'],
+];
+/** What the page shows but does not answer, in whole sentences: a reason it does not know, two periods it does not set side
+ *  by side. Late shipments keep their "why": their page lists the causes on record. */
+export function cautionsOf(q: string, page: PageSpec): string[] {
+  const t = q.toLowerCase().replace(/[’]/g, "'");
+  const out: string[] = [];
+  if (OTHER_PERIOD.test(t)) out.push('This page does not compare the two periods you ask about.');
+  const what = WHY.test(t) ? SHOWN.find(([re, on]) => re.test(t) && on(page)) : undefined;
+  if (what) out.push(`This page shows ${what[2]}, not ${MOVED.test(t) ? `why ${what[2] === 'margin' ? 'it' : 'they'} changed` : `the reason for ${what[2] === 'margin' ? 'it' : 'them'}`}.`);
+  return out;
+}

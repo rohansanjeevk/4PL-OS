@@ -122,6 +122,9 @@ test('what to decide, a client left unnamed, and a question no record answers', 
   await expect(dlg.getByTestId('page-not-read')).toHaveCount(0);
   await expect(dlg).toContainText('Read as: Kestrel · Velo');
   await shot(page, 'compare');
+  await ask('why did costs go up');
+  await expect(dlg.getByTestId('page-caution')).toHaveText('This page shows costs, not why they changed.');
+  await shot(page, 'why');
   await ask('which carrier is the smelliest');
   await expect(dlg.getByTestId('page-not-read')).toContainText('smelliest');
   await ask('did Kestrel renew');

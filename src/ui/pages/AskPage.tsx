@@ -10,7 +10,7 @@ import { buildRows, type Row } from '@/kernel/metrics';
 import { pageWithClaude } from '@/kernel/pages/claude';
 import { fillPage } from '@/kernel/pages/fill';
 import { pageByRules, readFilterWords, type Elsewhere } from '@/kernel/pages/rules';
-import { unusedOf } from '@/kernel/pages/used';
+import { cautionsOf, unusedOf } from '@/kernel/pages/used';
 import { filterWords, pageIdOf, projectPages, readPage, type KeptPage, type PageSpec } from '@/kernel/pages/spec';
 import { NEEDS, railApps, type AppId } from '@/kernel/paths';
 import { CLIENTS } from '@/kernel/ref';
@@ -277,6 +277,7 @@ export function AskPage({ question, kept, onAsk, onClose }: { question: string; 
     }
   };
   // an overview already says that only the name was understood
+  const cautions = cautionsOf(question, made.page);
   const unread = unusedOf(question, made.page, made.by);
   const left = [...made.dropped, ...(filled?.left ?? [])];
   return (
@@ -301,6 +302,11 @@ export function AskPage({ question, kept, onAsk, onClose }: { question: string; 
         {made.overview && (
           <div className="basis-full text-body font-medium text-amber" role="note" data-testid="page-overview">
             Only {words.length ? `“${words.join(', ')}”` : 'part of it'} was understood, so this is an overview and not an answer to your question.
+          </div>
+        )}
+        {cautions.length > 0 && (
+          <div className="basis-full text-body font-medium text-amber" role="note" data-testid="page-caution">
+            {cautions.join(' ')}
           </div>
         )}
         {unread.length > 0 && (
