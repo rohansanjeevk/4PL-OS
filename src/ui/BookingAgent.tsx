@@ -15,6 +15,7 @@ import { Rehearsed } from './Rehearsed';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat } from './bits';
 import { Def } from './Explore';
 import { Negotiations } from './Negotiations';
+import { ReceiptButton } from './ReceiptButton';
 import { abs } from './format';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
@@ -136,7 +137,7 @@ export function BookingAgentView({ onOpenLoad }: { onOpenLoad: (id: string) => v
             {refused.slice(0, 20).map((p) => (
               <li key={p.id} className="border-t border-line2 py-1.5">
                 <span className="font-medium">{p.loadRef}</span> refused by {k.nameOf(p.decided?.by)} {p.decided && abs(p.decided.at)}
-                {p.decided?.reason ? `: ${p.decided.reason}` : ''}
+                {p.decided?.reason ? `: ${p.decided.reason}` : ''} <ReceiptButton of={{ bookingId: p.id }} title={`Carrier booking for ${p.loadRef}`} plain />
               </li>
             ))}
           </ul>
@@ -262,6 +263,7 @@ function Proposal({ p, scores, onOpenLoad }: { p: BookingState; scores: Map<stri
         <Btn kind="ai" busy={busy === 'ask'} disabled={!!busy || !!stale || !ready} onClick={() => void ask()} title="Claude may suggest a carrier from this shortlist. You still approve.">
           Ask Claude
         </Btn>
+        <ReceiptButton of={{ bookingId: p.id }} title={`Carrier booking for ${p.loadRef}`} />
         {(stale || msg) && (
           <span role="status" className="text-amber">
             {stale || msg}
@@ -452,6 +454,7 @@ function Made({ list, outcome, onOpenLoad, empty }: { list: BookingState[]; outc
               <span>
                 {abs(m.at)}, {m.alone ? `limit then ${inr(m.limits.perBookingInr)} a booking, ${inr(m.limits.perDayInr)} in 24 hours, set by ${k.nameOf(m.limitsSetBy)}` : `approved by ${k.nameOf(m.by)}`}
               </span>
+              <ReceiptButton of={{ bookingId: p.id }} title={`Carrier booking for ${p.loadRef}`} plain />
               {m.outside && <span className="font-medium text-red">Outside the limits: {m.outside}. Check it.</span>}
               {p.cancelled && (
                 <span>

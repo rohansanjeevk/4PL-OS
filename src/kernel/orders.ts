@@ -1,5 +1,6 @@
 // Orders, load planning, carrier ranking and the tender waterfall.
 // All of it is events in the same log; this module projects and decides.
+import * as clock from './clock';
 import { quoteCo2 } from './carbon';
 import type { KernelEvent, Mode, ShipmentState } from './types';
 import { CLIENTS, LOC, PARTY, PARTIES, SAMPLE_SKUS } from './ref';
@@ -561,7 +562,7 @@ export function loadCost(l: LoadState, cards: Map<string, Scorecard>) {
 
 // ---------- event builders ----------
 const base = (aggregate: string, actor: string, source: KernelEvent['source'] = 'manual') => {
-  const t = Date.now();
+  const t = clock.now();
   return { aggregateId: aggregate, shipmentId: aggregate, occurredAt: t, recordedAt: t, source, actor };
 };
 
@@ -573,7 +574,7 @@ export function tenderEvent(load: LoadState, legSeq: number, r: Ranked, actor: s
     ...base(load.id, actor, source),
     id: evtId('tender', id),
     type: 'TENDER_SENT',
-    tender: { id, loadId: load.id, legSeq, partyId: r.partyId, rank: r.rank, rate: r.rate, ccy: r.ccy, rateInr: Math.round(r.rateInr), expiresAt: Date.now() + TENDER_WINDOW_H[leg.mode] * H },
+    tender: { id, loadId: load.id, legSeq, partyId: r.partyId, rank: r.rank, rate: r.rate, ccy: r.ccy, rateInr: Math.round(r.rateInr), expiresAt: clock.now() + TENDER_WINDOW_H[leg.mode] * H },
   } as KernelEvent;
 }
 

@@ -622,7 +622,7 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   marketTrend: { name: 'Rate at today’s market (estimate)', definition: "A trend index (a number against a base period) applied to a contract rate: the rate × the index's latest figure ÷ its figure on or before the day the card started. An estimate that assumes the rate moves with the index; it is shown beside the contract, never added to it, and never used for the flag. No estimate when the index has no figure on or before the card started." },
   aboveMarket: { name: 'Above market', definition: "A carrier whose current contract rate (a card valid today) sits above the latest up-to-date market figure for the same lane and unit by more than the admin's margin (10% unless changed). Each source is checked on its own. A road card with one rate for any truck is set against a figure for one truck type, and the flag says so. Out-of-date figures, rates worked out per tonne and trend estimates are not used." },
   measureTarget: { name: 'Target on a measure', definition: "A value an admin sets for a measure, for the book or a client, lane or carrier: at least it where higher is better, at most it where lower is better. A client's on-time target is the one kept on the SLA budget or in the client's contract. Standing comes from the forecast over the next 4 weeks: likely when the whole 10% to 90% range of their average is on the right side, unlikely when all of it is on the wrong side, uncertain otherwise. When a target turns unlikely it is recorded as at risk once that week, for the alert channels." },
-  measureForecast: { name: 'Forecast of a measure', definition: "The next 8 weeks of a measure, for the book or a client, lane or carrier. Each past week's value comes from the measure's own definition over the shipments delivered that week (a week with under 8 shipments has none, except for the shipment count). The forecast is the average of the last 6 weeks with a value. Its range comes from how wrong that same method was before at each horizon: the 10th to 90th percentile of past errors, or the 1-week errors widened by the square root of the horizon where there are too few. Coverage is how often past actuals fell inside their range, which should be about 80%. Under 8 weeks with a value there is no forecast." },
+  measureForecast: { name: 'Forecast of a measure', definition: "The next 8 weeks of a measure, for the book or a client, lane or carrier. Each past week's value comes from the measure's own definition over the shipments delivered that week (a week with under 8 shipments has none, except for the shipment count). The forecast is the average of the last 6 weeks with a value. Its range comes from how wrong that same method was before at each horizon: the 10th to 90th percentile of past errors, or the 1-week errors widened by the square root of the horizon where there are too few. The range always reaches the forecast itself, even when every past error went the same way. Coverage is how often past actuals fell inside their range, which should be about 80%. Under 8 weeks with a value there is no forecast." },
   pyjobForecast: { name: 'Python volume forecast (simulated)', definition: 'Weekly shipments per lane and client for the next 8 weeks from the nightly Python jobs (#448), on simulated sandbox data only and marked simulated. Each model (the built-in fallbacks, or StatsForecast AutoETS/AutoARIMA where they ran) shows its point forecast with an 80% range and its backtest score: the mean absolute error, in shipments a week, over the last held-out weeks it was fitted without (lower is better). It is shown beside the built-in forecast and never replaces it until a gain is shown to be real (rule 9). An estimate; no run in the log means no figure is shown.' },
   pyjobProcessMining: { name: 'Process-mining report (simulated)', definition: 'From the same nightly Python run, on simulated sandbox data only: how closely each shipment followed its planned milestone order (mean fitness, 0 to 1, and how many followed it exactly), the commonest deviations (missing, out of order or unplanned milestones, by shipments affected), and where the waiting between milestones is longest (median and 90th percentile hours). The engine is named; where PM4Py ran, its discovered-model fitness and precision are shown too.' },
   dataQuality: { name: 'Data quality score', definition: "How far figures can be trusted, per carrier, message source and client, over the last 28 days. Five checks, each counted against the chances it had to go wrong: a step never reported though a later step was; an actual time recorded more than 6 hours after it happened; a step's actual time earlier than the step before it; an open shipment's step more than 48 hours past plan with no actual time and no estimate in the last 24 hours; and two different actual times for one step. Score = 100 × (1 − problems ÷ chances); under 80 is poor. Each check is a share with a 95% Wilson range. A set of shipments warns when more than 30% of them have a main carrier scoring under 80." },
@@ -1074,3 +1074,60 @@ export function tenderHistory(ships: Iterable<ShipmentState>, now: number): { ke
   }
   return [...groups.values()].map(g => ({ key: g.key, mode: g.mode, from: g.from, to: g.to, perMonth: Math.round(g.n / 12 * 10) / 10, carriers: g.carriers, avgWeightKg: g.weightCount ? Math.round(g.totalWeight / g.weightCount) : 0, months: months.map((month, i) => ({ month, legs: g.counts[i] })) })).sort((a, b) => b.perMonth - a.perMonth || a.key.localeCompare(b.key));
 }
+
+// ---- invoices before they are paid (#1403) ----
+/** One arrival, as kernel/beforepaying.ts judged it. An invoice is one row however many copies of it came. */
+export interface PayCheck {
+  outcome: 'arrived' | 'agrees' | 'doubtful' | 'cannot' | 'decided';
+  /** billed, in INR; null when no total could be read */
+  totalInr: number | null;
+  /** the part in doubt, in INR; it is inside totalInr */
+  doubtInr: number;
+  arrivedAt: number;
+  dueAt?: number;
+}
+export const BEFORE_PAYING = {
+  name: 'Held back before paying',
+  definition: 'The billed total of every undecided invoice that is in doubt or cannot be checked, in INR at the app’s exchange rates. The whole invoice is held, not only the part in doubt, which is shown beside it and never added. An invoice with no readable total is counted but adds no money, and a copy of one already here is not counted. Waiting is from arrival to now, as the median with its range from 6 invoices up. Past due is the invoice date plus the carrier’s payment terms (30 days unless set).',
+};
+export function beforePaying(rows: readonly PayCheck[], now: number) {
+  const n = { arrived: 0, agrees: 0, doubtful: 0, cannot: 0, decided: 0 };
+  let heldInr = 0, doubtInr = 0, agreesInr = 0, noTotal = 0, overdue = 0;
+  const waits: number[] = [];
+  for (const r of rows) {
+    n[r.outcome]++;
+    if (r.outcome === 'decided') continue;
+    waits.push(Math.max(0, now - r.arrivedAt) / D);
+    if (r.dueAt != null && r.dueAt < now) overdue++;
+    if (r.outcome === 'agrees') agreesInr += r.totalInr ?? 0;
+    if (r.outcome !== 'doubtful' && r.outcome !== 'cannot') continue;
+    if (r.totalInr == null) noTotal++;
+    heldInr += r.totalInr ?? 0;
+    doubtInr += r.doubtInr;
+  }
+  waits.sort((a, b) => a - b);
+  const m = waits.length;
+  return { n, all: rows.length, open: m, heldInr, doubtInr, agreesInr, noTotal, overdue, waitDays: m ? (waits[(m - 1) >> 1] + waits[m >> 1]) / 2 : null, waitRange: medianRange(waits) };
+}
+
+// ---------- what the app said, against what happened (#1404) ----------
+export interface HeldUp {
+  k: number;
+  n: number;
+  /** null under MIN_N known outcomes: too few for a rate */
+  value: number | null;
+  lo: number | null;
+  hi: number | null;
+  few: boolean;
+}
+/** Predictions that held up (definition `heldUp` below): right ones over those whose outcome is known. */
+export function heldUp(right: number, wrong: number): HeldUp {
+  const n = right + wrong;
+  if (n < MIN_N) return { k: right, n, value: null, lo: null, hi: null, few: true };
+  const [lo, hi] = wilson(right, n);
+  return { k: right, n, value: right / n, lo, hi, few: false };
+}
+export const SAID_DEFINITIONS = {
+  heldUp: `Of what was said in the period and has a known outcome, the share that was right, with its 95% range; no rate under ${MIN_N} known outcomes. Open, unknown and refused ones are never right or wrong.`,
+  saidMiss: 'Typical miss: hours between the predicted time and the actual delivery, either way; the middle case. Arrivals are taken a set time before the planned delivery.',
+};

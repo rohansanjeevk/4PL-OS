@@ -140,3 +140,39 @@ The synthetic test shows the workflows behave as designed on realistic data. It 
 
 A shadow pilot with the first customer covers these: 3 to 6 months of their past invoices, shipments and documents,
 anonymised under an NDA, run through the OS beside their team without it acting.
+
+## Made-up client packs for setup (#1385)
+
+`buildClientPacks(1385)` in `tests/synth/clientpacks.ts` makes ten labelled, invented client folders. Each
+pack supplies UTF-8 text, CSV or a base64-encoded XLSX file and a separate answer key. The contract, rates, shipment tracker,
+orders, sites and mail represent different trades; the seed fixes all identifiers and figures. Three annexes
+contradict their contracts, one contract is missing a page, and other files contain ambiguous dates, a missing
+weight unit, an expired rate, inconsistent carrier spelling, genuinely merged workbook headings and an instruction aimed at a reader. A question,
+not a guessed value, is the answer for ambiguous facts. Nothing here is real client data.
+
+Run `pnpm check clientpackstest` for the scorer and baseline. `scorePack` reports exact values right,
+wrong values (including unsupported extra fields), questions asked and expected fields missed, by section.
+A question on an otherwise known value also counts as asked, not as a correct value. The key's `source` is
+provided to help check evidence; this first scorer checks values and questions, not provenance quality.
+
+The **single-reader baseline**, seed 1385, is 26 right, 4 wrong, 0 asked and 91 missed across 121 keyed
+facts. The rule contract reader runs on the contract file alone; it does not reconcile an annex or detect a
+missing page. The order, rate and site spreadsheet readers run with no existing fictional clients, carriers or
+sites. The tracker reader extracts the reference only; it does not match an actual shipment or promote a
+planned date to an event. No AI or cross-file setup crew is used. Therefore these are not results for #1384,
+and are not a claim that the individual readers intended to assemble a client setup.
+
+| Section | Right | Wrong | Asked | Missed |
+|---|---:|---:|---:|---:|
+| Client | 0 | 0 | 0 | 10 |
+| Contract | 16 | 4 | 0 | 0 |
+| Rates | 0 | 0 | 0 | 20 |
+| Shipments | 10 | 0 | 0 | 10 |
+| Orders | 0 | 0 | 0 | 20 |
+| Sites | 0 | 0 | 0 | 10 |
+| Instructions | 0 | 0 | 0 | 21 |
+
+The four wrong answers are payment terms that require a question because an annex conflicts or a page is
+missing. The empty reference book makes the order and rate readers refuse invented parties; the site file lacks
+the coordinates needed by its importer. A setup crew can score its own proposed section/field map against the
+same key, but a person must review the resulting setup and any message to a client.
