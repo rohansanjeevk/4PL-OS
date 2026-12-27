@@ -263,7 +263,7 @@ export function AskPage({ question, kept, onAsk, onClose }: { question: string; 
     need: (n) => (n === 'plans' ? plan() : go(NEEDS[n].app, NEEDS[n].tab)),
     act: (a) => (a.exception ? exception(a.exception) : a.open === 'plans' ? plan() : a.ids ? (a.ids.length === 1 ? shipment(a.ids[0]) : list(a.ids, label)) : go(a.app, a.tab)),
   };
-  const words = [...new Set(made.page.blocks.flatMap((b) => filterWords(b.kind === 'headline' ? { ...b.filter } : {})))];
+  const words = [...new Set(made.page.blocks.flatMap((b) => (b.kind === 'headline' ? [...filterWords(b.filter), ...filterWords(b.against ?? {})] : [])))];
   const keep = async (on: boolean) => {
     setSaving(true);
     setErr('');

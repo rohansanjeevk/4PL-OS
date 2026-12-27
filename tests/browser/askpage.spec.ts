@@ -120,6 +120,7 @@ test('what to decide, a client left unnamed, and a question no record answers', 
   await ask('compare kestrel and velo');
   await expect(dlg.getByTestId('page-headline')).toContainText(/On-time rate: Kestrel .*Velo/);
   await expect(dlg.getByTestId('page-not-read')).toHaveCount(0);
+  await expect(dlg).toContainText('Read as: Kestrel · Velo');
   await shot(page, 'compare');
   await ask('which carrier is the smelliest');
   await expect(dlg.getByTestId('page-not-read')).toContainText('smelliest');
