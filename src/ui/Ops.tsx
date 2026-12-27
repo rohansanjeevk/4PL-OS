@@ -21,6 +21,7 @@ import { Skeleton } from './Skeleton';
 import { sevDot } from './RadarBits';
 import { OpsPaths } from './OpsPaths';
 import { DecisionCheck } from './DecisionCheck';
+import { ReceiptButton } from './ReceiptButton';
 import { useDemoCmd } from './demoBus';
 import { onPlanRequest } from '@/kernel/inbox';
 import { weatherDef, weatherView, windowText } from '@/kernel/weather';
@@ -537,6 +538,7 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
   const [note, setNote] = useState<string | null>(null);
   const f = plan.forecast;
   const done = plan.decided;
+  const saved = k.plans.some((p) => p.id === plan.id); // a receipt is made from the log, so a plan has one once it is in it
   const approved = new Set(done?.approved ?? []);
   const pending = plan.actions.filter((a) => !approved.has(a.id));
   // the Checker's faults in moves still to decide (#1189): it holds them back from being ordered alone, and a person sees why
@@ -628,6 +630,7 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
                     <div key={i} className="text-amber">The Checker: {f.why}</div>
                   ))}
                   {done && !done.auto && !isDone && <WhyNot planId={plan.id} moveId={a.id} />}
+                  {saved && <ReceiptButton of={{ planId: plan.id, moveId: a.id }} title={`${LEVER[a.kind].label} for ${a.ref}`} plain />}
                 </div>
               </li>
             );

@@ -165,6 +165,8 @@ To add a check or an action: add it to the lists, `holds` or `effects`, and the 
 - **A client's copy leaves whole lines out, never rewords one.** A new kind of line needs a case in `clientCopy`. The default leaves out words about money and other clients, but a line with amounts or colleagues' names must be left out by its kind.
 - **A receipt is not made from a shadow answer** before a person has decided the same case, nor from a history that no longer matches its seal.
 - The checker writes the gate's rules out again on purpose. When a rule in `gate.ts` changes, change it there too.
+- **Bookings and ops room moves** (#1451) have limits of their own, so `src/kernel/receiptspend.ts` makes theirs, as version 2 of the same format. It works out what stood just before the step with the gates' own functions and decides nothing. A changed limit in `bookingagent.ts` or `ops.ts` is changed in `receiptspend.ts` and in section 6 of the checker too.
+- A move ordered alone before the ops room had a ceiling for a day (#1395) has no receipt, and says why.
 
 ## Where people see them
 

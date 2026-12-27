@@ -12,7 +12,8 @@
 //   not proved that the facts were true, that nothing was left unsaid, and who made the file (no server key signs it). The
 //              agents' own records (settings, proposals, checks) are in no sealed history: only the digest, sent apart, covers them
 //
-// Covered: the agents' everyday work on the common contract (agents/). Carrier desk bookings and ops room moves are not, yet.
+// Covered here: the agents' everyday work on the common contract (agents/). receiptspend.ts makes the ones for a Carrier desk
+// booking and an ops room move (#1451), in the same format, with `histories` and `finish` from here.
 import type { KernelEvent, ShipmentState } from './types';
 import { canon, chainOrder, isSeal, sha256, verify, type Seal } from './chain';
 import { CLIENT, LOC, MILESTONE_LABEL } from './ref';
@@ -43,6 +44,9 @@ export type LineKind =
   | 'limits'
   | 'spent'
   | 'money'
+  | 'options'
+  | 'together'
+  | 'allowed'
   | 'decision'
   | 'people'
   | 'done'
@@ -67,6 +71,9 @@ export const LINE_LABEL: Record<LineKind, string> = {
   limits: 'The limits in force',
   spent: 'Already done alone in the 24 hours before',
   money: 'The money',
+  options: 'The carriers it chose from',
+  together: 'Ordered alone with it, in the same plan',
+  allowed: 'Which limit allowed it',
   decision: 'Who decided',
   people: 'Names',
   done: 'What was done',
@@ -86,7 +93,8 @@ export interface Line {
 }
 export interface Receipt {
   kind: '4pl-os/receipt';
-  version: 1;
+  /** 2 for a booking or an ops room move, which have limits of their own (#1451) */
+  version: 1 | 2;
   copy: 'full' | 'client';
   digest: string;
   lines: Line[];
@@ -127,7 +135,7 @@ export interface ReceiptInput {
   nameOf: (id: string) => string;
   now: number;
 }
-const LATEST = 6; // steps of a shipment's history shown as on record then
+export const LATEST = 6; // steps of a shipment's history shown as on record then
 const MOST_SHIPS = 10;
 const WORDS: Partial<Record<KernelEvent['type'], string>> = {
   SHIPMENT_CREATED: 'Shipment booked',
@@ -140,6 +148,17 @@ const WORDS: Partial<Record<KernelEvent['type'], string>> = {
   EXC_RESOLVE: 'Exception closed',
   EXC_ASSIGN: 'Exception given to a colleague',
   DOC_ATTACHED: 'Document attached',
+  LOAD_PLANNED: 'Load planned',
+  TENDER_SENT: 'Load offered to a carrier',
+  TENDER_RESPONSE: 'Carrier answered',
+  SPOT_OFFERED: 'Load put out for bids',
+  SPOT_BID: 'Bid received from a carrier',
+  SPOT_AWARDED: 'Bid accepted',
+  AGENT_BOOKING_DECIDED: 'Booking decided',
+  AGENT_BOOKING_MADE: 'Booking recorded',
+  MITIGATION: 'Move ordered',
+  OPS_PLAN_DECIDED: 'Plan decided',
+  OPS_ACTED_ALONE: 'Limits applied, recorded',
 };
 export function eventWords(e: KernelEvent): string {
   if (e.type === 'MILESTONE') return `${MILESTONE_LABEL[e.code] ?? e.code} at ${LOC[e.locationId]?.name ?? e.locationId}, ${e.classifier === 'ACT' ? 'actual' : 'expected'}`;
@@ -151,33 +170,14 @@ const cited = (p: Proposal, events: KernelEvent[], before: number) => {
   return events.filter((e) => e.recordedAt <= before && !e.type.startsWith('AGENT_') && !isSeal(e) && e.type !== 'SHIPMENT_CREATED' && e.type !== 'MILESTONE' && (ids.has(e.id) || (e.type === 'INVOICE_RECEIVED' && ids.has(e.invoice.id)))).slice(-20);
 };
 
-/** The receipt in full. Throws where there is nothing to make one from, or where a history no longer matches its seals. */
-export async function receiptOf(x: ReceiptInput): Promise<Receipt> {
-  const { events } = x;
-  const book = projectAgents(events);
-  const p = book.proposals.get(x.proposalId);
-  if (!p) throw new Error('There is no such proposal.');
-  // the same rule as the screens: nobody sees a shadow answer before deciding for themselves
-  if (p.shadow && !p.compared) throw new Error('This is a shadow answer. It is shown once a person has decided the same case.');
-  const duty = DUTIES[p.duty];
-  const action = duty.actions[p.action];
-  const when = p.done?.at ?? x.now;
-  const of = (sid: string) => x.shipments.get(sid) ?? x.archived?.get(sid);
-  const invoice = p.target.kind === 'invoice' ? x.invoices?.find((i) => i.id === p.target.id) : undefined;
-  const sids = [...new Set([p.target.shipmentId ?? (p.target.kind === 'shipment' ? p.target.id : undefined), ...(invoice?.matches.map((m) => m.shipmentId) ?? [])])].filter((s): s is string => !!s && !!of(s)).slice(0, MOST_SHIPS);
-  const ships = sids.map((s) => of(s)!);
-
-  const out: { kind: LineKind; data: Record<string, unknown> }[] = [];
-  const add = (kind: LineKind, data: object) => void out.push({ kind, data: JSON.parse(JSON.stringify(data)) });
-  add('about', { duty: p.duty, job: duty.name, agent: AGENT[duty.agent].name, action: p.action, actionName: action.label, reference: p.target.ref, shipments: ships.map((s) => ({ id: s.id, ref: s.plan.ref })), workspace: x.workspace, simulated: x.workspace === 'sandbox', state: p.done ? 'done' : p.status, madeAt: x.now });
-  add('rule', { action: p.action, mayGoAlone: action.alone, contacts: action.contacts, writes: action.effects, triedInTwinFirst: needsTwin(action), mayNot: duty.mayNot });
-  const taught = projectRoutines(events).get(p.duty as Parameters<ReturnType<typeof projectRoutines>['get']>[0]);
-  if (taught) add('routine', { name: taught.routine.name, on: taught.routine.on, steps: taught.routine.steps, taughtAt: taught.at });
-  add('proposal', { id: p.id, at: p.at, action: p.action, target: { kind: p.target.kind, id: p.target.id, ref: p.target.ref, ...(p.target.shipmentId ? { shipmentId: p.target.shipmentId } : {}) }, contacts: p.contacts });
-  add('reason', { title: p.title, reason: p.reason });
-  for (const e of p.evidence) add('evidence', { text: e.text, source: e.source });
-
-  // ---- the facts, each with its place in its shipment's history ----
+export interface Part {
+  kind: LineKind;
+  data: Record<string, unknown>;
+}
+export type Add = (kind: LineKind, data: object) => void;
+export const collect = (out: Part[]): Add => (kind, data) => void out.push({ kind, data: JSON.parse(JSON.stringify(data)) });
+/** The histories a receipt rests on: a record goes in with its place in its shipment's chain, and `seals` puts the seals last. */
+export async function histories(ships: ShipmentState[], add: Add) {
   const chains = new Map<string, { order: KernelEvent[]; links: string[]; seal: Seal | null; covered: number }>();
   for (const s of ships) {
     const v = await verify(s.id, s.events);
@@ -196,6 +196,60 @@ export async function receiptOf(x: ReceiptInput): Promise<Receipt> {
     add(kind, { eventId: e.id, type: e.type, what: eventWords(e), at: e.occurredAt, recordedAt: e.recordedAt, shipmentId: e.shipmentId, place: i < 0 ? null : i + 1, sealed: i >= 0 && i < c!.covered });
     add('event', { event: e, ...(i < 0 ? {} : { place: i + 1, prev: i ? c!.links[i - 1] : genesis }) });
   };
+  // last, so that everything above can be checked against them. The links of records that hold an amount are on a line of their
+  // own: with the link before one, somebody could try amounts until its link comes out
+  const seals = () => {
+    for (const s of ships) {
+      const { seal, order } = chains.get(s.id)!;
+      if (!seal) continue;
+      const kept = seal.links.map((l, i) => (holdsMoney(order[i]) ? l : null));
+      add('seal', { shipmentId: s.id, at: seal.at, count: seal.count, links: seal.links.map((l, i) => (kept[i] ? null : l)) });
+      if (kept.some(Boolean)) add('sealrest', { shipmentId: s.id, links: kept });
+    }
+  };
+  return { chains, record, seals };
+}
+/** The lines salted, hashed and linked. */
+export async function finish(out: Part[], version: 1 | 2): Promise<Receipt> {
+  const lines: Line[] = [];
+  let link = await sha256(START);
+  for (const [i, l] of out.entries()) {
+    const s = salt();
+    const hash = await lineHash(s, l.data);
+    link = await linkOf(link, l.kind, hash);
+    lines.push({ n: i + 1, kind: l.kind, hash, link, salt: s, data: l.data });
+  }
+  return { kind: '4pl-os/receipt', version, copy: 'full', digest: link, lines, how: HOW, notProved: NOT_PROVED };
+}
+
+/** The receipt in full. Throws where there is nothing to make one from, or where a history no longer matches its seals. */
+export async function receiptOf(x: ReceiptInput): Promise<Receipt> {
+  const { events } = x;
+  const book = projectAgents(events);
+  const p = book.proposals.get(x.proposalId);
+  if (!p) throw new Error('There is no such proposal.');
+  // the same rule as the screens: nobody sees a shadow answer before deciding for themselves
+  if (p.shadow && !p.compared) throw new Error('This is a shadow answer. It is shown once a person has decided the same case.');
+  const duty = DUTIES[p.duty];
+  const action = duty.actions[p.action];
+  const when = p.done?.at ?? x.now;
+  const of = (sid: string) => x.shipments.get(sid) ?? x.archived?.get(sid);
+  const invoice = p.target.kind === 'invoice' ? x.invoices?.find((i) => i.id === p.target.id) : undefined;
+  const sids = [...new Set([p.target.shipmentId ?? (p.target.kind === 'shipment' ? p.target.id : undefined), ...(invoice?.matches.map((m) => m.shipmentId) ?? [])])].filter((s): s is string => !!s && !!of(s)).slice(0, MOST_SHIPS);
+  const ships = sids.map((s) => of(s)!);
+
+  const out: Part[] = [];
+  const add = collect(out);
+  add('about', { duty: p.duty, job: duty.name, agent: AGENT[duty.agent].name, action: p.action, actionName: action.label, reference: p.target.ref, shipments: ships.map((s) => ({ id: s.id, ref: s.plan.ref })), workspace: x.workspace, simulated: x.workspace === 'sandbox', state: p.done ? 'done' : p.status, madeAt: x.now });
+  add('rule', { action: p.action, mayGoAlone: action.alone, contacts: action.contacts, writes: action.effects, triedInTwinFirst: needsTwin(action), mayNot: duty.mayNot });
+  const taught = projectRoutines(events).get(p.duty as Parameters<ReturnType<typeof projectRoutines>['get']>[0]);
+  if (taught) add('routine', { name: taught.routine.name, on: taught.routine.on, steps: taught.routine.steps, taughtAt: taught.at });
+  add('proposal', { id: p.id, at: p.at, action: p.action, target: { kind: p.target.kind, id: p.target.id, ref: p.target.ref, ...(p.target.shipmentId ? { shipmentId: p.target.shipmentId } : {}) }, contacts: p.contacts });
+  add('reason', { title: p.title, reason: p.reason });
+  for (const e of p.evidence) add('evidence', { text: e.text, source: e.source });
+
+  // ---- the facts, each with its place in its shipment's history ----
+  const { chains, record, seals } = await histories(ships, add);
   const cards = new Map<string, number>();
   for (const m of invoice?.matches ?? []) {
     const card = m.shipmentId && m.legSeq != null ? x.contractFor?.(m.shipmentId, m.legSeq).card : undefined;
@@ -240,25 +294,8 @@ export async function receiptOf(x: ReceiptInput): Promise<Receipt> {
   }
   if (p.outcome) add('outcome', { good: p.outcome.good, why: p.outcome.why, at: p.outcome.at });
   else if (p.done) add('outcome', { good: null, why: 'Not known yet.', at: null });
-  // last, so that everything above can be checked against them. The links of records that hold an amount are on a line of their
-  // own: with the link before one, somebody could try amounts until its link comes out
-  for (const s of ships) {
-    const { seal, order } = chains.get(s.id)!;
-    if (!seal) continue;
-    const kept = seal.links.map((l, i) => (holdsMoney(order[i]) ? l : null));
-    add('seal', { shipmentId: s.id, at: seal.at, count: seal.count, links: seal.links.map((l, i) => (kept[i] ? null : l)) });
-    if (kept.some(Boolean)) add('sealrest', { shipmentId: s.id, links: kept });
-  }
-
-  const lines: Line[] = [];
-  let link = await sha256(START);
-  for (const [i, l] of out.entries()) {
-    const s = salt();
-    const hash = await lineHash(s, l.data);
-    link = await linkOf(link, l.kind, hash);
-    lines.push({ n: i + 1, kind: l.kind, hash, link, salt: s, data: l.data });
-  }
-  return { kind: '4pl-os/receipt', version: 1, copy: 'full', digest: link, lines, how: HOW, notProved: NOT_PROVED };
+  seals();
+  return finish(out, 1);
 }
 
 // ---------- the client's copy ----------
@@ -274,13 +311,14 @@ export function clientOfReceipt(r: Receipt, shipmentOf: (id: string) => Shipment
 }
 /**
  * The client's copy: the same receipt, with whole lines taken out and the reason in their place. Nothing is reworded, so the
- * digest is unchanged. `others` are words that name anybody else: other clients, and other shipments' references.
+ * digest is unchanged. `others` are words that name anybody else: other clients, and other shipments' references. `s` is null
+ * where the receipt is about no shipment yet, as for a booking.
  */
-export function clientCopy(r: Receipt, s: ShipmentState, others: Iterable<string>): Receipt {
+export function clientCopy(r: Receipt, s: ShipmentState | null, others: Iterable<string>): Receipt {
   // whole words only, so that a client's short code is not found inside a hash
   const plain = (w: string) => ` ${w.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
   const names = [...new Set([...others].map(plain))].filter((w) => w.length > 4);
-  const order = chainOrder(s.events);
+  const order = s ? chainOrder(s.events) : [];
   const why = (l: Line): string | null => {
     const d = l.data!;
     const text = canon(d);
@@ -292,7 +330,11 @@ export function clientCopy(r: Receipt, s: ShipmentState, others: Iterable<string
       case 'limits':
       case 'spent':
       case 'money':
+      case 'together':
+      case 'allowed':
         return 'It holds internal amounts.';
+      case 'options':
+        return 'It holds what carriers charge.';
       case 'people':
         return 'It holds colleagues’ names.';
       case 'routine':
@@ -333,22 +375,32 @@ export function clientCopy(r: Receipt, s: ShipmentState, others: Iterable<string
   };
 }
 /** Words that name anybody but this shipment's client: every other client, and every other shipment's reference. */
-export function otherNames(s: ShipmentState, shipments: Iterable<ShipmentState>): string[] {
-  const own = CLIENT[s.plan.clientId];
-  const mine = new Set([own?.name, own?.short, s.plan.clientId, s.plan.ref].map((w) => w?.toLowerCase()));
-  const out = Object.values(CLIENT).flatMap((c) => (c.id === s.plan.clientId ? [] : [c.name, c.short]));
-  for (const o of shipments) if (o.id !== s.id) out.push(o.plan.ref);
+export const otherNames = (s: ShipmentState, shipments: Iterable<ShipmentState>): string[] => namesBut(s.plan.clientId, [s.plan.ref], shipments);
+/** The same for one client's own references, whatever they are of. */
+export function namesBut(clientId: string, refs: string[], shipments: Iterable<ShipmentState>): string[] {
+  const own = CLIENT[clientId];
+  const mine = new Set([own?.name, own?.short, clientId, ...refs].map((w) => w?.toLowerCase()));
+  const out = Object.values(CLIENT).flatMap((c) => (c.id === clientId ? [] : [c.name, c.short]));
+  for (const o of shipments) out.push(o.plan.ref);
   return out.filter((w): w is string => !!w && !mine.has(w.toLowerCase()));
 }
 
 // ---------- in words, for the page ----------
 const utc = (t: unknown) => (typeof t === 'number' ? `${new Date(t).toISOString().slice(0, 16).replace('T', ' ')} UTC` : '');
 const rs = (v: unknown) => (typeof v === 'number' ? `₹${v.toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : 'not known');
+/** The limits of a booking and of an ops room move, in words: `tools/verify-receipt.mjs` uses the same ones. */
+export const LIMIT_WORDS: [string, string][] = [
+  ['perBookingInr', 'for one booking'],
+  ['perActionInr', 'for one move'],
+  ['perIncidentInr', 'for one plan'],
+  ['perDayInr', 'in 24 hours'],
+];
 /** One line of the receipt as a person reads it. */
 export function lineWords(l: Line): string {
   if (!l.data) return `Left out of this copy. ${l.leftOut}`;
   const d = l.data as Record<string, any>;
-  const three = (v: Record<string, number>) => (v.perDay ? `${v.perDay} actions, ${rs(v.perActionInr)} for one, ${rs(v.perDayInr)} together in 24 hours` : 'None, so a person decides everything');
+  const caps = (v: Record<string, number>) => LIMIT_WORDS.flatMap(([k, w]) => (k in v ? [`${rs(v[k])} ${w}`] : [])).join(', ');
+  const three = (v: Record<string, number>) => (!('perDay' in v) ? caps(v) : v.perDay ? `${v.perDay} actions, ${rs(v.perActionInr)} for one, ${rs(v.perDayInr)} together in 24 hours` : 'None, so a person decides everything');
   switch (l.kind) {
     case 'about':
       return `${d.actionName}: ${d.reference}. ${d.agent}, ${d.job}. ${d.state === 'done' ? 'Done' : `Not carried out: ${d.state}`}. Receipt made ${utc(d.madeAt)}.${d.simulated ? ' Practice data: everything here is simulated.' : ''}`;
@@ -357,7 +409,7 @@ export function lineWords(l: Line): string {
     case 'routine':
       return `“${d.name}”, taught ${utc(d.taughtAt)}: ${(d.steps as unknown[]).length} step${(d.steps as unknown[]).length === 1 ? '' : 's'}.`;
     case 'proposal':
-      return `${utc(d.at)}: ${d.action} on ${d.target.kind} ${d.target.ref}.`;
+      return `${utc(d.at)}: ${d.name ?? d.action} on ${d.target.kind} ${d.target.ref}.`;
     case 'reason':
       return `${d.title}. ${d.reason}`;
     case 'evidence':
@@ -376,7 +428,7 @@ export function lineWords(l: Line): string {
     case 'twin':
       return `${d.why} (${utc(d.at)})`;
     case 'mode':
-      return `${{ off: 'Off', shadow: 'Shadow: it only records', propose: 'It proposes, and a person decides', alone: 'It may act alone inside its limits' }[d.mode as string]}${d.stopped ? ', but stopped' : ''}.`;
+      return `${{ off: 'Off', brief: 'It only briefs, and orders nothing', shadow: 'Shadow: it only records', propose: 'It proposes, and a person decides', alone: 'It may act alone inside its limits' }[d.mode as string]}${d.stopped ? ', but stopped' : ''}.`;
     case 'earned':
       return `${d.earned ? 'Yes.' : 'No.'} ${d.why}`;
     case 'limits':
@@ -384,7 +436,16 @@ export function lineWords(l: Line): string {
     case 'spent':
       return `${d.actions} action${d.actions === 1 ? '' : 's'}, ${rs(d.inr)}.`;
     case 'money':
-      return d.proposedInr === 0 ? 'It spends nothing.' : `${rs(d.proposedInr)}${d.doneInr != null && d.doneInr !== d.proposedInr ? `, ${rs(d.doneInr)} when done` : ''}.`;
+      return d.proposedInr === 0 ? 'It spends nothing.' : `${rs(d.proposedInr)}${d.doneInr != null && d.doneInr !== d.proposedInr ? `, ${rs(d.doneInr)} when done` : ''}${d.avoidedInr != null ? `, expected to avoid ${rs(d.avoidedInr)}` : ''}.`;
+    case 'options':
+      return (d.legs as any[]).map((g) => `Leg ${g.legSeq}, ${g.from} to ${g.to}: ${g.options.map((o: any) => `${o.rank}. ${o.name}, ${rs(o.rateInr)} (${o.price.toLowerCase()})${o.partyId === g.chosen ? ', chosen' : ''}`).join('; ') || 'nobody passed the checks'}.${g.leftOut.length ? ` Left out: ${g.leftOut.map((o: any) => `${o.name} (${o.why})`).join(', ')}.` : ''}`).join(' ');
+    case 'together':
+      return `${d.moves.length} move${d.moves.length === 1 ? '' : 's'}, this one included, ${rs(d.inr)}.`;
+    case 'allowed': {
+      const each = (d.tests as any[]).map((t) => `${rs(t.inr)} against ${rs(t.most)} ${LIMIT_WORDS.find(([k]) => k === t.limit)?.[1] ?? ''}`).join('; ');
+      const lead = d.by === 'limits' ? 'It was inside every limit, so it went ahead alone' : `${d.by === 'a person' ? 'None: a person decided' : 'None: it waits for a person'}. ${d.on ? 'Measured against the limits' : 'Acting alone was off'}`;
+      return `${lead}: ${each}.${d.waits.length ? ` ${d.waits.join(' ')}` : ''}`;
+    }
     case 'decision':
       return d.by === 'a person' ? `A person ${{ approved: 'approved it', changed: 'did something else', refused: 'refused it' }[d.decision as string]}, ${utc(d.at)}.` : d.by === 'nobody' ? 'Nobody: it was done alone, within limits.' : 'Nobody has decided yet.';
     case 'people':
