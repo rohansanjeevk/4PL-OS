@@ -36,6 +36,7 @@ import { TrackingLink } from './TrackingLink';
 import { bandsFor } from '@/kernel/tracklink';
 import { primaryMode } from '@/kernel/analytics';
 import { Journey, type JourneyTarget } from './Journey';
+import { SeeAsItWas, ThenAndNow } from './TimeMachine';
 
 export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
   const k = useKernel();
@@ -163,6 +164,14 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
             )}
           </div>
           {asOf != null && <div className="mt-1 text-[12px] text-ai">Showing what was known at {abs(asOf)} ({rel(asOf, k.now)}). Every view below is rebuilt from the event log as of then.</div>}
+          {asOf != null && (
+            <div className="mt-2 space-y-1.5" data-testid="then-and-now">
+              <ThenAndNow shipmentId={id} at={asOf} />
+              <div className="text-[12px] text-ai">
+                <SeeAsItWas at={asOf} label="See every screen as it was then" />
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="sticky top-0 z-10 flex gap-1 border-b border-line bg-panel px-3 pt-1.5">
@@ -186,6 +195,9 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
                     </span>
                   </div>
                   <div className="text-[12.5px] text-muted">{x.detail}</div>
+                  <div className="text-[12px] text-muted">
+                    <SeeAsItWas at={x.openedAt} label="See it as it was when raised" />
+                  </div>
                   {gone.includes(x) && (
                     <p role="status" className="text-[12.5px] text-amber">
                       This exception has cleared. It stays here, with what you wrote, while this shipment is open.
