@@ -15,6 +15,8 @@ export interface AskCase {
   f?: { client?: string; mode?: string; carrier?: string; place?: string; refs?: string[]; states?: string[]; when?: string };
   needs?: 'client';
   cannot?: true;
+  /** the name is not on record, and this one is offered in its place ('' when nothing is near) */
+  unknown?: string;
 }
 
 export const TUNE: AskCase[] = [

@@ -2,7 +2,7 @@
 import type { AskCase } from './askpagequestions';
 import type { PageBlock, PageFilter, PageSpec } from '../../src/kernel/pages/spec';
 
-export type Got = { kind: 'page'; page: PageSpec } | { kind: 'which-client' } | { kind: 'cannot' };
+export type Got = { kind: 'page'; page: PageSpec } | { kind: 'which-client' } | { kind: 'cannot' } | { kind: 'unknown-name'; near: string[] };
 export const keyOf = (b: PageBlock): string => (b.kind === 'figure' ? `figure:${b.measure}` : b.kind === 'chart' ? `chart:${b.measure}:${b.by}` : b.kind === 'table' ? `table:${b.of}` : b.kind === 'action' ? `action:${b.open}` : b.kind);
 const WHO = ['client', 'mode', 'carrier', 'place'] as const;
 /** More parts than this that nobody asked for is a page that hopes to hit something. */
@@ -12,6 +12,7 @@ export const MOST_EXTRA = 5;
 export function faults(c: AskCase, g: Got): string[] {
   if (c.cannot) return g.kind === 'cannot' ? [] : [`should say it cannot, gave ${g.kind}`];
   if (c.needs) return g.kind === 'which-client' ? [] : [`should ask which client, gave ${g.kind}`];
+  if (c.unknown != null) return g.kind !== 'unknown-name' ? [`should say the name is not on record, gave ${g.kind}`] : c.unknown && !g.near.includes(c.unknown) ? [`offered ${g.near.join(', ') || 'nobody'}`] : [];
   if (g.kind !== 'page') return [`gave ${g.kind}`];
   const out: string[] = [];
   const bs = g.page.blocks;

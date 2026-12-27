@@ -7,6 +7,7 @@ import { notRead, pageByRules } from '../../src/kernel/pages/rules';
 import { pageIdOf, projectPages, readPage, type PageSpec } from '../../src/kernel/pages/spec';
 import { pagePrompt, readWritten } from '../../src/kernel/pages/claude';
 import { fillPage, type FillInput, type Filled } from '../../src/kernel/pages/fill';
+import { APP_TABS } from '../../src/kernel/paths';
 import { VIEW_EVENT_FAMILY } from '../../src/kernel/views';
 import { MEASURE, type Row } from '../../src/kernel/metrics';
 import { project } from '../../src/kernel/projector';
@@ -22,8 +23,17 @@ const H = 36e5;
 const miss = (cs: typeof TUNE) => cs.flatMap((c) => { const f = faults(c, pageByRules(c.q, now) as Got); return f.length ? [`${c.q}: ${f.join(', ')}`] : []; });
 ok('the set has at least 60 questions, 20 of them held aside, none twice', TUNE.length + HELD.length >= 60 && HELD.length === 20 && new Set([...TUNE, ...HELD].map((c) => c.q.toLowerCase())).size === TUNE.length + HELD.length);
 ok('the questions the rules were written against all give the right page', miss(TUNE).length === 0, miss(TUNE).join(' | '));
-// Run once when the rules were finished: 19 of 20. The rules were not changed for the miss, so it is written down, not fixed.
-ok('the questions held aside: 19 of 20, with the miss known', miss(HELD).map((x) => x.split(':')[0]).join() === 'what will diesel cost next year', miss(HELD).join(' | '));
+// Held aside, these scored 19 of 20 on their first run. The rules were changed after that, for the miss among other things,
+// so the set is used: it guards against going backwards and measures nothing any more.
+ok('the first held-aside questions still give the right page', miss(HELD).length === 0, miss(HELD).join(' | '));
+const read = (q: string) => pageByRules(q, now);
+ok('“latest” is not late', !JSON.stringify(read('show me the latest shipments')).includes('"late"') && JSON.stringify(read('what is late')).includes('"late"'));
+const sends = (q: string, tab: string) => { const r = read(q); return r.kind === 'cannot' && r.open?.tab === tab && !!APP_TABS[r.open.app]?.includes(tab); };
+ok('what is owed, fuel, demurrage, stock and forecasts go to their own screen, not to a page about something else', sends('how much do we owe Maersk', 'pay') && sends('what will diesel cost next year', 'diesel') && sends('total demurrage this month', 'dnd') && sends('stock in Bhiwandi', 'stock') && sends('next month volume forecast', 'fc'));
+ok('“which lanes lose money” is by lane, and names one', (() => { const r = read('which lanes lose money'); return r.kind === 'page' && r.page.blocks.some((b) => b.kind === 'chart' && b.by === 'lane') && r.page.blocks.some((b) => b.kind === 'headline' && b.by === 'lane'); })());
+const offers = (q: string, n: string) => { const r = read(q); return r.kind === 'unknown-name' && (n ? r.near[0] === n : !r.near.length); };
+ok('a name not on record stops the question and offers the nearest', offers('kestral shipments', 'Kestrel') && offers('why is Nortwind unhappy', 'Northwind') && offers('how is Mearsk performing', 'Maersk') && offers('why is zenith unhappy', '') && offers('how are we doing for Globex', '') && offers('shipments to Sydney', '') && offers('how is DHL performing', ''));
+ok('a city with several places asks which, unless the mode settles it', offers('what arrives at Chennai tomorrow', 'Chennai port') && read('containers at Chennai').kind === 'page');
 ok('every page the rules lay out passes the check whole', [...TUNE, ...HELD].every((c) => { const r = pageByRules(c.q, now); if (r.kind !== 'page') return true; const x = readPage(r.page); return x.dropped.length === 0 && x.page!.blocks.length === r.page.blocks.length; }));
 ok('“this client” is the one open behind the question', (() => { const r = pageByRules('why is this client unhappy?', now, { client: 'AUR' }); return r.kind === 'page' && r.page.blocks.every((b) => b.filter.client === 'AUR'); })());
 

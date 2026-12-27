@@ -84,7 +84,7 @@ export function Ask({ initial, onClose }: { initial: string; onClose: () => void
           }}
         >
           <span className="text-[12px] font-medium text-ai">Ask</span>
-          <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && onClose()} placeholder="Ask about your shipments, in plain words" className="h-11 min-w-0 flex-1 bg-transparent text-[16px] outline-none sm:text-[14px]" aria-label="Question" />
+          <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && onClose()} placeholder="Ask about your shipments, in plain words" className="my-1.5 h-9 min-w-0 flex-1 rounded-control bg-transparent px-2 text-[16px] sm:text-body" aria-label="Question" />
           <Btn kind="solid" type="submit" disabled={!q.trim() || busy}>
             Ask
           </Btn>

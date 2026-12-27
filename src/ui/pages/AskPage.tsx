@@ -9,7 +9,7 @@ import { useKernel } from '@/kernel/kernel';
 import { buildRows, type Row } from '@/kernel/metrics';
 import { pageWithClaude } from '@/kernel/pages/claude';
 import { fillPage } from '@/kernel/pages/fill';
-import { notRead, pageByRules, readFilterWords } from '@/kernel/pages/rules';
+import { notRead, pageByRules, readFilterWords, type Elsewhere } from '@/kernel/pages/rules';
 import { filterWords, pageIdOf, projectPages, readPage, type KeptPage, type PageSpec } from '@/kernel/pages/spec';
 import { NEEDS, railApps, type AppId } from '@/kernel/paths';
 import { CLIENTS } from '@/kernel/ref';
@@ -22,7 +22,7 @@ import { openTab, usePaths } from '../paths';
 import { useUi, type Route } from '../Shell';
 import { PageBlocks, type PageHands } from './PageBlocks';
 
-type Made = { page: PageSpec; by: 'claude' | 'rules'; dropped: string[]; note?: string } | { cannot: string } | 'which-client';
+type Made = { page: PageSpec; by: 'claude' | 'rules'; dropped: string[]; note?: string } | { cannot: string; open?: Elsewhere } | { unknown: string; near: string[] } | 'which-client';
 
 const TRY = ['What should I decide before lunch?', 'Which carrier is the least reliable?', 'What arrives this week?', 'What are our emissions?'];
 
@@ -85,13 +85,15 @@ export function AskPage({ question, kept, onAsk, onClose }: { question: string; 
     const at = nowRef.current;
     const read = pageByRules(question, at, { client: behindRef.current });
     const rules = (note?: string): Made => {
-      if (read.kind === 'cannot') return { cannot: read.why };
+      if (read.kind === 'cannot') return { cannot: read.why, open: read.open };
+      if (read.kind === 'unknown-name') return { unknown: read.name, near: read.near };
       if (read.kind === 'which-client') return 'which-client';
       // the rules' own page goes through the same check as anybody's
       const { page, dropped } = readPage(read.page);
       return page ? { page, by: 'rules', dropped, note } : { cannot: 'Nothing in this question could be turned into a page.' };
     };
-    if (read.kind === 'which-client') return setMade('which-client');
+    // neither of these is a question for Claude: a name not on record stays one, and what no part holds stays out of reach
+    if (read.kind === 'which-client' || read.kind === 'unknown-name' || (read.kind === 'cannot' && read.sure)) return setMade(rules());
     const ctl = new AbortController();
     let over = false;
     const end = (m: Made) => {
@@ -178,11 +180,42 @@ export function AskPage({ question, kept, onAsk, onClose }: { question: string; 
         </div>
       </div>
     );
+  if ('unknown' in made) {
+    const i = question.toLowerCase().indexOf(made.unknown.toLowerCase());
+    const near = made.near.length ? made.near : CLIENTS.slice(0, 8).map((c) => c.short);
+    return (
+      <div className="px-5 py-4" data-testid="page-unknown-name">
+        <h2 className="text-page font-semibold">“{made.unknown}” is not a client, carrier or place on record</h2>
+        <p className="mt-1 max-w-[70ch] text-body text-muted">So nothing is shown, rather than an answer about everybody. {made.near.length ? 'Did you mean:' : 'Nothing on record is close to it. Your clients:'}</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {near.map((n) => (
+            <Btn key={n} kind="line" onClick={() => onAsk(question.slice(0, i) + n + question.slice(i + made.unknown.length))}>
+              {n}
+            </Btn>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  const rail = railApps(path.view, path.kind);
   if ('cannot' in made)
     return (
       <div className="px-5 py-4" data-testid="page-cannot">
         <h2 className="text-page font-semibold">No page can answer this</h2>
         <p className="mt-1 max-w-[70ch] text-body text-muted">{made.cannot}</p>
+        {made.open && shown(k.teamKind, made.open.app, made.open.tab) && (!rail || rail.includes(made.open.app)) && (
+          <Btn
+            className="mt-3"
+            kind="line"
+            onClick={() => {
+              if (made.open!.tab) openTab(made.open!.app, made.open!.tab);
+              ui.go(made.open!.app as Route);
+              onClose();
+            }}
+          >
+            {made.open.label}
+          </Btn>
+        )}
         <p className="mt-4 text-small text-muted">A page can answer from shipments, exceptions, carriers, cost, emissions and what waits for you. For example:</p>
         <div className="mt-2 flex flex-wrap gap-2">
           {TRY.map((q) => (
@@ -262,7 +295,7 @@ export function AskPage({ question, kept, onAsk, onClose }: { question: string; 
         {err && <span className="basis-full text-red">{err}</span>}
         {unread.length > 0 && (
           <div className="basis-full text-amber" role="note" data-testid="page-not-read">
-            Not taken into account: {unread.map((x) => `“${x}”`).join(', ')}. What is shown is wider than you asked.
+            Not taken into account: {unread.map((x) => `“${x}”`).join(', ')}. So this may not be quite what you asked.
           </div>
         )}
         {left.length > 0 && (

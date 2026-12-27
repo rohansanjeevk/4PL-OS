@@ -89,6 +89,13 @@ test('what to decide, a client left unnamed, and a question no record answers', 
   await ask('will it rain in Mumbai tomorrow?');
   await expect(dlg.getByTestId('page-cannot')).toContainText('Weather');
   await shot(page, 'cannot');
+  await ask('kestral shipments');
+  await expect(dlg.getByTestId('page-unknown-name')).toContainText('“kestral” is not a client, carrier or place on record');
+  await expect(dlg.getByTestId('asked-page')).toHaveCount(0);
+  await shot(page, 'unknown');
+  await dlg.getByTestId('page-unknown-name').getByRole('button', { name: 'Kestrel' }).click();
+  await expect(dlg.getByLabel('Question')).toHaveValue('Kestrel shipments');
+  await expect(dlg.getByTestId('page-headline')).toContainText('Kestrel');
   await ask('why is this client unhappy?');
   await dlg.getByTestId('page-which-client').getByRole('button', { name: 'Aurum' }).click();
   await expect(dlg.getByTestId('page-headline')).toContainText('Aurum');
@@ -103,10 +110,16 @@ test('what to decide, a client left unnamed, and a question no record answers', 
   await expect(dlg.getByRole('region', { name: /by main carrier/ })).toBeVisible();
   await expect(dlg.getByTestId('page-headline')).toContainText('has the lowest on-time rate');
   await shot(page, 'carrier');
+  await ask('how much do we owe Maersk');
+  await expect(dlg.getByTestId('page-cannot').getByRole('button', { name: 'Open Payables & cash' })).toBeVisible();
+  await shot(page, 'owe');
   await ask('what arrives this week');
   await dlg.getByRole('button', { name: 'Page', exact: true }).click();
   await expect(dlg.getByRole('region', { name: 'Planned against expected delivery' })).toBeVisible();
   await shot(page, 'arrivals');
+  await ask('what will diesel cost next year');
+  await dlg.getByRole('button', { name: 'Open Diesel prices' }).click();
+  await expect(page.locator('main')).toContainText('Diesel');
   expect(app.errors).toEqual([]);
 });
 

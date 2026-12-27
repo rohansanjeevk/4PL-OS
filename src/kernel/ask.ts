@@ -82,7 +82,7 @@ export function parseQuestion(q: string, now: number): Parsed {
   for (const m of q.matchAll(REF_RE)) p.refs.push(m[0].toUpperCase());
   if (p.refs.length) p.words.push(`reference ${p.refs.join(', ')}`);
   const st: [State, string[]][] = [
-    ['at_risk', ['at risk', 'risk', 'risky', 'might be late', 'could be late', 'likely late', 'slipping']],
+    ['at_risk', ['at risk', 'risk', 'risks', 'risky', 'might be late', 'could be late', 'likely late', 'slipping']],
     ['late', ['late', 'delayed', 'delay', 'delays', 'behind', 'overdue']],
     ['customs', ['customs', 'clearance', 'held']],
     ['delivered', ['delivered', 'arrived', 'completed']],
@@ -90,7 +90,7 @@ export function parseQuestion(q: string, now: number): Parsed {
     ['planned', ['planned', 'not started', 'booked', 'upcoming']],
     ['exceptions', ['exception', 'exceptions', 'problem', 'problems', 'issue', 'issues', 'alert', 'alerts']],
   ];
-  for (const [s, ws] of st) if (ws.some((w) => t.includes(w))) p.states.push(s);
+  for (const [s, ws] of st) if (has(t, ...ws)) p.states.push(s); // whole words: "latest" is not late (#1411)
   if (!p.states.includes('delivered') && /\bdeliver(ed|ies)?\b/.test(t) && !/\b(will|to) deliver\b|\bdue\b/.test(t)) p.states.push('delivered');
   if (p.states.includes('at_risk') && p.states.includes('late') && !/\blate\b/.test(t.replace(/(might|could|likely) be late/g, ''))) p.states = p.states.filter((x) => x !== 'late');
   if (p.states.length) p.words.push(p.states.map((s) => s.replace('_', ' ')).join(', '));

@@ -3,7 +3,9 @@
 // tests/logic/askpagetest.ts scores it on the questions in askpagequestions.ts.
 import { parseQuestion, type State } from '../ask';
 import { CLIENTS, LOCATIONS } from '../ref';
+import type { AppId } from '../paths';
 import type { Mode } from '../types';
+import { cityOf, unknownName } from './names';
 import { isPast, isWhen, type OpenId, type PageBlock, type PageFilter, type PageSpec } from './spec';
 
 export type Reading =
@@ -11,7 +13,9 @@ export type Reading =
   /** it says "this client" and none is open */
   | { kind: 'which-client' }
   /** nothing on record answers it */
-  | { kind: 'cannot'; why: string };
+  | { kind: 'cannot'; why: string; open?: Elsewhere; /** known to be out of reach, so nobody else is asked */ sure?: true }
+  /** it names somebody or somewhere not on record */
+  | { kind: 'unknown-name'; name: string; near: string[] };
 
 /** What the screen behind the question is showing, for "this client". */
 export interface AskContext {
@@ -30,7 +34,7 @@ const CLIENTS_WORD = /\b(clients?|customers?|accounts?)\b/;
 /** A place by its city alone ("Bhiwandi" for Bhiwandi DC), when only one place has it or the mode settles which. */
 function cityPlace(t: string, mode?: Mode): string | undefined {
   const hits = LOCATIONS.filter((l) => {
-    const city = l.name.toLowerCase().replace(/\s*\(.*\)/, '').replace(/\s+(dc|plant|port|airport|consignee|hub|warehouse)$/, '');
+    const city = cityOf(l.name);
     return city.length >= 4 && new RegExp(`\\b${city.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(t);
   });
   if (hits.length === 1) return hits[0].id;
@@ -59,7 +63,7 @@ export function readFilterWords(q: string, now: number): PageFilter {
 const BY: [string, RegExp][] = [
   ['carrier', /\b(by|per|each|across|between) (carrier|airline|haulier|line|transporter)s?\b/],
   ['client', /\b(by|per|each|across|between) (client|customer|account)s?\b/],
-  ['lane', /\b(by|per|each|across|between) (lane|route)s?\b/],
+  ['lane', /\b(which|what) (\w+ )?(lane|route)s?\b|\b(by|per|each|across|between) (lane|route)s?\b/],
   ['mode', /\b(by|per|each|across|between) modes?\b|\b(which|what) mode\b/],
   ['month', /\b(by|per|each) month\b|\bmonthly\b/],
   ['week', /\b(by|per|each) week\b|\bweekly\b|\bover time\b|\btrends?\b|\b(getting|become|becoming) (better|worse)\b|\bimproving\b/],
@@ -68,12 +72,27 @@ const BY: [string, RegExp][] = [
 ];
 const COMPARES = /\b(which|who|what|best|worst|compare|rank|top|bottom|(most|least) \w+|\w+est)\b/;
 
-/** Asked to do something, or about something no record here holds. The page can only show and open. */
-const CANNOT: [RegExp, string][] = [
+/** The screen that does answer, when a page cannot. */
+export interface Elsewhere {
+  app: AppId;
+  tab?: string;
+  label: string;
+}
+const PAYABLES: Elsewhere = { app: 'audit', tab: 'pay', label: 'Open Payables & cash' };
+const FUEL: Elsewhere = { app: 'audit', tab: 'diesel', label: 'Open Diesel prices' };
+const FORECASTS: Elsewhere = { app: 'analytics', tab: 'fc', label: 'Open Forecasts' };
+/** Asked to do something, or about something no part of a page holds. A page about the next best thing would be a wrong answer. */
+const CANNOT: [RegExp, string, Elsewhere?][] = [
   [/^(please )?(send|email|e-mail|mail|message|write|draft|call|tell|book|cancel|order|pay|delete|remove|change|update|move)\b/, 'A page can show things and open the screen where you decide. It cannot do them for you.'],
+  [/\b(diesel|fuel)\b/, 'No part of a page shows fuel prices. The weekly diesel prices on record are on their own screen, and none of them is a forecast.', FUEL],
+  [/\b(owe[ds]?|owing|payables?|receivables?|unpaid|outstanding|cash ?flow|overdue (invoices?|payments?|bills?))\b/, 'No part of a page shows what is owed to or by anyone. That is worked out from approved invoices and payments on its own screen.', PAYABLES],
+  [/\b(demurrage|detention|free time)\b/, 'No part of a page shows demurrage or detention. They have their own screen.', { app: 'audit', tab: 'dnd', label: 'Open Demurrage and detention' }],
+  [/\b(stock|inventory|warehouse space|days of cover)\b(?! price)/, 'No part of a page shows stock. It is counted by site on its own screen.', { app: 'orders', tab: 'stock', label: 'Open Stock by site' }],
+  [/\b(forecasts?|predict\w*)\b|\b(will|going to|next (week|month|quarter|year))\b.*\b(costs?|prices?|rates?|spend|margins?|revenue|volumes?|emissions?)\b|\b(costs?|prices?|rates?|spend|margins?|revenue|volumes?|emissions?)\b.*\b(will|going to|next (week|month|quarter|year))\b/, 'A page measures what has been delivered. It does not say what a figure will be.', FORECASTS],
   [/\b(rain|snow|sunny|temperature|weather)\b/, 'Weather is not something a page can answer from your shipments. Warnings on record are on the map.'],
   [/\b(share price|stock price|competitors?|rivals?)\b/, 'There is nothing on record about other companies’ prices or markets here.'],
-  [/\b(person|people|colleagues?|staff|employees?)\b.*\bteam\b|\bmy team\b/, 'A page does not rate the people who work here.'],
+  [/^who (approved|decided|did|changed|wrote|sent|booked|cancelled|signed)\b|\b(person|people|colleagues?|staff|employees?)\b.*\bteam\b|\bmy team\b/, 'A page does not say who did what, or rate the people who work here.'],
+  [/^how (do|can|would) (i|we|you) (?!know)/, 'A page shows what is on record. It does not explain how to do something; the Academy does.'],
 ];
 
 const head = (about: 'shipments' | 'client' | 'decisions', filter: PageFilter): PageBlock => ({ kind: 'headline', about, filter });
@@ -88,7 +107,9 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
   const f = readFilterWords(q, now);
   const is = (re: RegExp) => re.test(t);
   const no = CANNOT.find(([re]) => re.test(t));
-  if (no) return { kind: 'cannot', why: no[1] };
+  if (no) return { kind: 'cannot', why: no[1], sure: true, ...(no[2] ? { open: no[2] } : {}) };
+  const who0 = unknownName(q);
+  if (who0) return { kind: 'unknown-name', ...who0 };
 
   const clientSafe = is(/\b(show|share|send|give) (it )?(to )?(the |my |our )?(client|customer)\b|\bclient[- ]safe\b|\bfor (the|a) client to see\b/);
   const page = (blocks: PageBlock[], filter = f): Reading => ({ kind: 'page', filter, page: { blocks, ...(clientSafe ? { clientSafe: true as const } : {}) } });
@@ -147,7 +168,7 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
   const onlyDelivered = !f.states || f.states.every((s) => s === 'delivered');
   if (!ahead && onlyDelivered && (service || volume || weight)) {
     const m = weight ? 'weight' : volume && !service ? 'shipments' : 'onTime';
-    return page([headM(m, past), fig(m, past), ...(m === 'onTime' ? [fig('delay', past), fig('shipments', past), fig('exceptions', past)] : [fig(m === 'weight' ? 'shipments' : 'onTime', past)]), chart(m, by ?? 'week', past)], past);
+    return page([headM(m, past, named(by ?? ''), end), fig(m, past), ...(m === 'onTime' ? [fig('delay', past), fig('shipments', past), fig('exceptions', past)] : [fig(m === 'weight' ? 'shipments' : 'onTime', past)]), chart(m, by ?? 'week', past)], past);
   }
 
   // shipments under way
@@ -159,15 +180,18 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
   if (f.when && !isPast(f.when)) return page([head('shipments', f), { kind: 'timeline', filter: f }, table('shipments', f), act('shipments', f)]);
   if (f.client) return clientPage();
   if (Object.keys(f).length) return page([head('shipments', f), { kind: 'map', filter: f }, table('shipments', f), act('shipments', f)]);
-  if (by) return page([headM('onTime', past), fig('onTime', past), chart('onTime', by, past)], past);
+  if (by) return page([headM('onTime', past, named(by), end), fig('onTime', past), chart('onTime', by, past)], past);
   return { kind: 'cannot', why: 'No client, carrier, place, period or measure in it was recognised, so there is nothing to build a page from.' };
 }
 
-const NOT_READ = /\b(yesterday|(?:this|last|next) (?:quarter|year)|(?:since|before|after|until) (?:yesterday|january|february|march|april|may|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:over|under|above|below|more than|less than|at least) [\d.,]+ ?[a-z%]*|forecasts?|predict\w*)\b/gi;
+const NOT_READ = /\b(yesterday|(?:this|last|next) (?:quarter|year)|(?:since|before|after|until) (?:yesterday|january|february|march|april|may|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:over|under|above|below|more than|less than|at least) [\d.,]+ ?[a-z%]*)\b/gi;
 /** Words that would narrow the answer and that neither the rules nor a filter can hold. The page says it left them out, so
  *  "deliveries yesterday" never passes off a longer period as yesterday's. Two clients in one question count too. */
 export function notRead(q: string): string[] {
   const out = [...new Set((q.match(NOT_READ) ?? []).map((x) => x.toLowerCase().trim()))];
   const clients = CLIENTS.filter((c) => q.toLowerCase().includes(c.short.toLowerCase()));
-  return clients.length > 1 ? [...out, ...clients.slice(1).map((c) => c.short)] : out;
+  const places = LOCATIONS.filter((l) => new RegExp(`\\b${cityOf(l.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(q)).map((l) => cityOf(l.name));
+  const used = readFilterWords(q, 0).place;
+  const other = [...new Set(places)].filter((c) => !used || c !== cityOf(LOCATIONS.find((l) => l.id === used)!.name));
+  return [...out, ...clients.slice(1).map((c) => c.short), ...other];
 }
