@@ -558,20 +558,21 @@ export function loadCost(l: LoadState, cards: Map<string, Scorecard>) {
 }
 
 // ---------- event builders ----------
-const base = (aggregate: string, actor: string, source: KernelEvent['source'] = 'manual') => {
-  const t = clock.now();
+const base = (aggregate: string, actor: string, source: KernelEvent['source'] = 'manual', t = clock.now()) => {
   return { aggregateId: aggregate, shipmentId: aggregate, occurredAt: t, recordedAt: t, source, actor };
 };
 
-export function tenderEvent(load: LoadState, legSeq: number, r: Ranked, actor: string, source: KernelEvent['source'] = 'manual'): KernelEvent {
+/** The tender sent to a carrier for a leg, written at `now` (the app's clock unless a caller with a clock of its own, such
+ *  as the practice year's runner, passes one; #1444). */
+export function tenderEvent(load: LoadState, legSeq: number, r: Ranked, actor: string, source: KernelEvent['source'] = 'manual', now = clock.now()): KernelEvent {
   const leg = load.legs.find((x) => x.seq === legSeq)!;
   const attempt = leg.tenders.length;
   const id = `tdr_${hash(`${load.id}:${legSeq}:${r.partyId}:${attempt}`)}`;
   return {
-    ...base(load.id, actor, source),
+    ...base(load.id, actor, source, now),
     id: evtId('tender', id),
     type: 'TENDER_SENT',
-    tender: { id, loadId: load.id, legSeq, partyId: r.partyId, rank: r.rank, rate: r.rate, ccy: r.ccy, rateInr: Math.round(r.rateInr), expiresAt: clock.now() + TENDER_WINDOW_H[leg.mode] * H },
+    tender: { id, loadId: load.id, legSeq, partyId: r.partyId, rank: r.rank, rate: r.rate, ccy: r.ccy, rateInr: Math.round(r.rateInr), expiresAt: now + TENDER_WINDOW_H[leg.mode] * H },
   } as KernelEvent;
 }
 
