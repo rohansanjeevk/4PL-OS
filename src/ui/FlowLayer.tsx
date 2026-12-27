@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type * as maplibregl from 'maplibre-gl';
 import { MapboxOverlay } from '@deck.gl/mapbox';
-import { PathLayer, ScatterplotLayer, SolidPolygonLayer } from '@deck.gl/layers';
+import { IconLayer, PathLayer, ScatterplotLayer, SolidPolygonLayer } from '@deck.gl/layers';
 import type { Layer, PickingInfo } from '@deck.gl/core';
 import { webgpuAdapter } from '@luma.gl/webgpu';
 import { drawLand } from './viz/coast';
@@ -19,6 +19,7 @@ import type { ExceptionState, ShipmentState } from '@/kernel/types';
 import type { HexMeasure } from '@/kernel/spatial';
 import { abs } from './format';
 import { cx } from './bits';
+import { markPath, traceMark, triangleIcon } from './markshape';
 import { cssColour, usePageColour } from './mapkit';
 
 export type GpuTier = 'webgpu' | 'webgl2' | 'none';
@@ -77,6 +78,9 @@ function palette() {
     coast: cssColour('--line', '#dedbd3'),
   };
 }
+/** Coloured by status, a late shipment is a triangle: red and amber look alike to some people (#1537). */
+const isTri = (d: { tr: FlowTrack }, by: 'mode' | 'status', kind: string) => kind !== 'trip' && by === 'status' && d.tr.status === 'late';
+let icon: ReturnType<typeof triangleIcon> | undefined;
 const css = (c: Rgb, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 
 interface Drawn {
@@ -305,6 +309,9 @@ export default function FlowLayer(p: FlowLayerProps) {
     const o = overlay.current;
     if (!o || drawnWith === 'canvas' || !drawnWith) return;
     const pulseR = reduced ? 0.6 : phase;
+    const tri = drawn.heads.filter((d) => isTri(d, colourBy, kind));
+    const headR = (d: Drawn['heads'][number]) => (d.touched ? 6.5 : d.h.moving ? 4.5 : 3.5);
+    const lineW = (d: Drawn['heads'][number]) => (d.touched ? 2.5 : expected ? 2 : 1);
     const layers: Layer[] = [];
     if (hexCells?.length)
       layers.push(
@@ -364,18 +371,41 @@ export default function FlowLayer(p: FlowLayerProps) {
         data: drawn.heads,
         getPosition: (d: Drawn['heads'][number]) => [d.h.lon, d.h.lat],
         radiusUnits: 'pixels',
-        getRadius: (d: Drawn['heads'][number]) => (d.touched ? 6.5 : d.h.moving ? 4.5 : 3.5),
+        getRadius: headR,
         // an expected position is drawn hollow
         filled: true,
         stroked: true,
-        getFillColor: (d: Drawn['heads'][number]) => (expected ? [...pal.panel, 230] : [...d.colour, 255]),
-        getLineColor: (d: Drawn['heads'][number]) => (d.touched ? [...pal.red, 255] : expected ? [...d.colour, 255] : [...pal.panel, 255]),
+        // under a triangle the circle is all but clear: it stays as what the pointer meets, so that area is the same for every mark
+        getFillColor: (d: Drawn['heads'][number]) => (isTri(d, colourBy, kind) ? [...pal.panel, 1] : expected ? [...pal.panel, 230] : [...d.colour, 255]),
+        getLineColor: (d: Drawn['heads'][number]) => (isTri(d, colourBy, kind) ? [...pal.panel, 1] : d.touched ? [...pal.red, 255] : expected ? [...d.colour, 255] : [...pal.panel, 255]),
         lineWidthUnits: 'pixels',
-        getLineWidth: (d: Drawn['heads'][number]) => (d.touched ? 2.5 : expected ? 2 : 1),
+        getLineWidth: lineW,
         pickable: true,
         updateTriggers: { getFillColor: [expected, colourBy], getLineColor: [expected, colourBy], getRadius: touched, getLineWidth: [expected, touched] },
       }) as unknown as Layer,
     );
+    if (tri.length) {
+      icon ??= triangleIcon();
+      const at = icon;
+      // the edge, then the inside, as a circle has them
+      const part = (id: string, size: (d: Drawn['heads'][number]) => number, colour: (d: Drawn['heads'][number]) => number[]) =>
+        new IconLayer({
+          id,
+          data: tri,
+          iconAtlas: at.atlas as never,
+          iconMapping: at.mapping,
+          getIcon: () => 'triangle',
+          getPosition: (d: Drawn['heads'][number]) => [d.h.lon, d.h.lat],
+          sizeUnits: 'pixels',
+          getSize: (d: Drawn['heads'][number]) => 2 * 1.42 * size(d),
+          getColor: colour as never,
+          updateTriggers: { getSize: [expected, touched], getColor: [expected, pal] },
+        }) as unknown as Layer;
+      layers.push(
+        part('flow-late-edge', (d) => headR(d) + lineW(d), (d) => (d.touched ? [...pal.red, 255] : expected ? [...d.colour, 255] : [...pal.panel, 255])),
+        part('flow-late', (d) => headR(d) - (expected ? 0.5 : 0), (d) => (expected ? [...pal.panel, 255] : [...d.colour, 255])),
+      );
+    }
     o.setProps({
       layers,
       onHover: (info: PickingInfo) => {
@@ -392,7 +422,7 @@ export default function FlowLayer(p: FlowLayerProps) {
       },
       getCursor: ({ isHovering }: { isHovering: boolean }) => (isHovering ? 'pointer' : ''),
     } as never);
-  }, [drawn, drawnWith, hexCells, phase, reduced, expected, spots, pal, colourBy, touched, tracks, t, p.onOpen]);
+  }, [drawn, drawnWith, hexCells, phase, reduced, expected, spots, pal, colourBy, touched, tracks, t, p.onOpen, kind]);
 
   // --- the 2D fallback: the same trails, positions and incidents on a canvas
   const canvas = useRef<HTMLCanvasElement | null>(null);
@@ -522,17 +552,17 @@ export default function FlowLayer(p: FlowLayerProps) {
       g.fill();
       g.stroke();
     }
-    for (const d of drawn.heads) {
+    // the triangles last, as on the GPU
+    for (const d of [...drawn.heads].sort((a, b) => Number(isTri(a, colourBy, kind)) - Number(isTri(b, colourBy, kind)))) {
       const [x, y] = P(d.h.lon, d.h.lat);
-      g.beginPath();
-      g.arc(x, y, d.touched ? 6 : d.h.moving ? 4 : 3, 0, Math.PI * 2);
+      traceMark(g, isTri(d, colourBy, kind) ? 'triangle' : 'circle', x, y, d.touched ? 6 : d.h.moving ? 4 : 3);
       g.fillStyle = expected ? css(pal.panel) : css(d.colour);
       g.fill();
       g.lineWidth = d.touched ? 2.5 : expected ? 2 : 1;
       g.strokeStyle = d.touched ? css(pal.red) : expected ? css(d.colour) : css(pal.panel);
       g.stroke();
     }
-  }, [drawn, drawnWith, host, map, moved, phase, reduced, expected, spots, pal, tracks, hexCells]);
+  }, [drawn, drawnWith, host, map, moved, phase, reduced, expected, spots, pal, tracks, hexCells, colourBy, kind]);
 
   // --- words: the exact moment of the picture while it stands still; whole hours while it plays, so a screen reader
   // is not flooded (never rounded across the clock: a measured moment stays measured, an expected one expected)
@@ -707,7 +737,9 @@ export default function FlowLayer(p: FlowLayerProps) {
           ) : (
             (['late', 'disrupted', 'onTime'] as FlowStatus[]).map((s) => (
               <span key={s} className="flex items-center gap-1">
-                <i className="inline-block h-2 w-2 rounded-full" style={{ background: css(pal.status[s]) }} />
+                <svg width={12} height={12} viewBox="-6 -6 12 12" data-shape={s === 'late' ? 'triangle' : 'circle'} aria-hidden>
+                  {s === 'late' ? <path d={markPath('triangle', 4)} fill={css(pal.status[s])} /> : <circle r={4} fill={css(pal.status[s])} />}
+                </svg>
                 {FLOW_STATUS_LABEL[s]}
               </span>
             ))
