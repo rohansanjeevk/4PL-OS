@@ -22,7 +22,7 @@ import { openTab, usePaths } from '../paths';
 import { useUi, type Route } from '../Shell';
 import { PageBlocks, type PageHands } from './PageBlocks';
 
-type Made = { page: PageSpec; by: 'claude' | 'rules'; dropped: string[]; note?: string } | { cannot: string; open?: Elsewhere } | { unknown: string; near: string[] } | 'which-client';
+type Made = { page: PageSpec; by: 'claude' | 'rules'; dropped: string[]; note?: string; overview?: boolean } | { cannot: string; open?: Elsewhere } | { unknown: string; near: string[] } | 'which-client';
 
 const TRY = ['What should I decide before lunch?', 'Which carrier is the least reliable?', 'What arrives this week?', 'What are our emissions?'];
 
@@ -79,7 +79,8 @@ export function AskPage({ question, kept, onAsk, onClose }: { question: string; 
     setErr('');
     if (kept) {
       const { page, dropped } = readPage(kept.page);
-      setMade(page ? { page, by: kept.by, dropped } : { cannot: 'This page names something that is no longer on record, so it cannot be drawn. Ask the question again.' });
+      const again = kept.by === 'rules' ? pageByRules(kept.question, nowRef.current) : null;
+      setMade(page ? { page, by: kept.by, dropped, overview: again?.kind === 'page' && again.overview } : { cannot: 'This page names something that is no longer on record, so it cannot be drawn. Ask the question again.' });
       return;
     }
     const at = nowRef.current;
@@ -90,7 +91,7 @@ export function AskPage({ question, kept, onAsk, onClose }: { question: string; 
       if (read.kind === 'which-client') return 'which-client';
       // the rules' own page goes through the same check as anybody's
       const { page, dropped } = readPage(read.page);
-      return page ? { page, by: 'rules', dropped, note } : { cannot: 'Nothing in this question could be turned into a page.' };
+      return page ? { page, by: 'rules', dropped, note, overview: read.kind === 'page' && read.overview } : { cannot: 'Nothing in this question could be turned into a page.' };
     };
     // neither of these is a question for Claude: a name not on record stays one, and what no part holds stays out of reach
     if (read.kind === 'which-client' || read.kind === 'unknown-name' || (read.kind === 'cannot' && read.sure)) return setMade(rules());
@@ -293,6 +294,11 @@ export function AskPage({ question, kept, onAsk, onClose }: { question: string; 
         )}
         {isKept && !kept && <span className="basis-full" role="status">Kept. It is listed when you open Ask the OS, and opens with that day’s data.</span>}
         {err && <span className="basis-full text-red">{err}</span>}
+        {made.overview && (
+          <div className="basis-full text-body font-medium text-amber" role="note" data-testid="page-overview">
+            Only {words.length ? `“${words.join(', ')}”` : 'part of it'} was understood, so this is an overview and not an answer to your question.
+          </div>
+        )}
         {unread.length > 0 && (
           <div className="basis-full text-amber" role="note" data-testid="page-not-read">
             Not taken into account: {unread.map((x) => `“${x}”`).join(', ')}. So this may not be quite what you asked.

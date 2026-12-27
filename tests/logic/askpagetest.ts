@@ -1,7 +1,7 @@
 // Ask for a screen (#1411): a page is a checked list of parts that holds no figure and cannot act; the rules read the
 // scored questions; and what a role, a team or a client may not see is left out and said.
 import { ok, done } from './_ok';
-import { TUNE, HELD } from './askpagequestions';
+import { TUNE, HELD, FRESH } from './askpagequestions';
 import { faults, type Got } from './_askpagescore';
 import { notRead, pageByRules } from '../../src/kernel/pages/rules';
 import { pageIdOf, projectPages, readPage, type PageSpec } from '../../src/kernel/pages/spec';
@@ -26,11 +26,16 @@ ok('the questions the rules were written against all give the right page', miss(
 // Held aside, these scored 19 of 20 on their first run. The rules were changed after that, for the miss among other things,
 // so the set is used: it guards against going backwards and measures nothing any more.
 ok('the first held-aside questions still give the right page', miss(HELD).length === 0, miss(HELD).join(' | '));
+// Run once at 571b0756: 6 of 10. Four missed: "anything I should tell Aurum about" (padding), the 4PL-2612-0033 one, CMA CGM
+// and Velo. The last three were fixed after, so this set is used as well.
+ok('the ten later questions: the one miss left is the one known', miss(FRESH).map((x) => x.split(':')[0]).join() === 'anything I should tell Aurum about', miss(FRESH).join(' | '));
 const read = (q: string) => pageByRules(q, now);
 ok('“latest” is not late', !JSON.stringify(read('show me the latest shipments')).includes('"late"') && JSON.stringify(read('what is late')).includes('"late"'));
 const sends = (q: string, tab: string) => { const r = read(q); return r.kind === 'cannot' && r.open?.tab === tab && !!APP_TABS[r.open.app]?.includes(tab); };
 ok('what is owed, fuel, demurrage, stock and forecasts go to their own screen, not to a page about something else', sends('how much do we owe Maersk', 'pay') && sends('what will diesel cost next year', 'diesel') && sends('total demurrage this month', 'dnd') && sends('stock in Bhiwandi', 'stock') && sends('next month volume forecast', 'fc'));
 ok('“which lanes lose money” is by lane, and names one', (() => { const r = read('which lanes lose money'); return r.kind === 'page' && r.page.blocks.some((b) => b.kind === 'chart' && b.by === 'lane') && r.page.blocks.some((b) => b.kind === 'headline' && b.by === 'lane'); })());
+const over = (q: string) => { const r = read(q); return r.kind === 'page' && !!r.overview; };
+ok('when only the name was understood, the page owns up to being an overview', over('has Maersk signed the new terms') && over('did Kestrel renew') && over('Bhiwandi roof repairs') && !over('Kestrel shipments') && !over('why is Kestrel unhappy?') && !over('is Hapag-Lloyd any good') && [...TUNE, ...HELD].every((c) => !over(c.q)));
 const offers = (q: string, n: string) => { const r = read(q); return r.kind === 'unknown-name' && (n ? r.near[0] === n : !r.near.length); };
 ok('a name not on record stops the question and offers the nearest', offers('kestral shipments', 'Kestrel') && offers('why is Nortwind unhappy', 'Northwind') && offers('how is Mearsk performing', 'Maersk') && offers('why is zenith unhappy', '') && offers('how are we doing for Globex', '') && offers('shipments to Sydney', '') && offers('how is DHL performing', ''));
 ok('a city with several places asks which, unless the mode settles it', offers('what arrives at Chennai tomorrow', 'Chennai port') && read('containers at Chennai').kind === 'page');

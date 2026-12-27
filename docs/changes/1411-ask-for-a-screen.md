@@ -13,5 +13,9 @@ you decide. A page can be kept, opened again with that day's data, and removed.
   account.
 - A viewer sees no cost or margin on a page, a shipper team nothing it does not have, and a page asked for to show a client has no money,
   exceptions, decisions or buttons.
-- **Scored by rule, no AI:** 65 of 65 questions the rules were written against, and 19 of 20 held aside and run once at the end. The
-  same author wrote the questions and the rules, so expect less on your own. Not yet scored with live Claude.
+- **It would rather stop than be wrong.** A name that is not on record is said to be so, with the nearest ones to pick. What is owed,
+  fuel prices, demurrage, stock and forecasts get a button to their own screen. When only the name was understood, the page says it is
+  an overview and not an answer.
+- **Scored by rule, no AI:** 65 of 65 questions the rules were written against, 19 of 20 held aside on their first run, and 6 of 10
+  written later, on their first run. The rules were changed after each, so those sets are used. Expect the last figure on your own
+  questions, not the first. Not yet scored with live Claude.

@@ -117,6 +117,9 @@ test('what to decide, a client left unnamed, and a question no record answers', 
   await dlg.getByRole('button', { name: 'Page', exact: true }).click();
   await expect(dlg.getByRole('region', { name: 'Planned against expected delivery' })).toBeVisible();
   await shot(page, 'arrivals');
+  await ask('did Kestrel renew');
+  await expect(dlg.getByTestId('page-overview')).toContainText('not an answer to your question');
+  await shot(page, 'overview');
   await ask('what will diesel cost next year');
   await dlg.getByRole('button', { name: 'Open Diesel prices' }).click();
   await expect(page.locator('main')).toContainText('Diesel');

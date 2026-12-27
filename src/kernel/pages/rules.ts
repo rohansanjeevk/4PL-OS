@@ -2,14 +2,14 @@
 // `parseQuestion` (ask.ts), the same reader Ask the OS uses; this file adds what the question is after and lays out the page.
 // tests/logic/askpagetest.ts scores it on the questions in askpagequestions.ts.
 import { parseQuestion, type State } from '../ask';
-import { CLIENTS, LOCATIONS } from '../ref';
+import { CLIENTS, LOCATIONS, PARTIES } from '../ref';
 import type { AppId } from '../paths';
 import type { Mode } from '../types';
 import { cityOf, unknownName } from './names';
 import { isPast, isWhen, type OpenId, type PageBlock, type PageFilter, type PageSpec } from './spec';
 
 export type Reading =
-  | { kind: 'page'; page: PageSpec; filter: PageFilter }
+  | { kind: 'page'; page: PageSpec; filter: PageFilter; /** only the name or the filter was understood: an overview, and the page says it is not an answer */ overview?: true }
   /** it says "this client" and none is open */
   | { kind: 'which-client' }
   /** nothing on record answers it */
@@ -85,7 +85,7 @@ const FORECASTS: Elsewhere = { app: 'analytics', tab: 'fc', label: 'Open Forecas
 const CANNOT: [RegExp, string, Elsewhere?][] = [
   [/^(please )?(send|email|e-mail|mail|message|write|draft|call|tell|book|cancel|order|pay|delete|remove|change|update|move)\b/, 'A page can show things and open the screen where you decide. It cannot do them for you.'],
   [/\b(diesel|fuel)\b/, 'No part of a page shows fuel prices. The weekly diesel prices on record are on their own screen, and none of them is a forecast.', FUEL],
-  [/\b(owe[ds]?|owing|payables?|receivables?|unpaid|outstanding|cash ?flow|overdue (invoices?|payments?|bills?))\b/, 'No part of a page shows what is owed to or by anyone. That is worked out from approved invoices and payments on its own screen.', PAYABLES],
+  [/\b(owe[ds]?|owing|payables?|receivables?|unpaid|paid|payments?|outstanding|cash ?flow|overdue (invoices?|payments?|bills?))\b/, 'No part of a page shows what is owed to or by anyone. That is worked out from approved invoices and payments on its own screen.', PAYABLES],
   [/\b(demurrage|detention|free time)\b/, 'No part of a page shows demurrage or detention. They have their own screen.', { app: 'audit', tab: 'dnd', label: 'Open Demurrage and detention' }],
   [/\b(stock|inventory|warehouse space|days of cover)\b(?! price)/, 'No part of a page shows stock. It is counted by site on its own screen.', { app: 'orders', tab: 'stock', label: 'Open Stock by site' }],
   [/\b(forecasts?|predict\w*)\b|\b(will|going to|next (week|month|quarter|year))\b.*\b(costs?|prices?|rates?|spend|margins?|revenue|volumes?|emissions?)\b|\b(costs?|prices?|rates?|spend|margins?|revenue|volumes?|emissions?)\b.*\b(will|going to|next (week|month|quarter|year))\b/, 'A page measures what has been delivered. It does not say what a figure will be.', FORECASTS],
@@ -108,11 +108,16 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
   const is = (re: RegExp) => re.test(t);
   const no = CANNOT.find(([re]) => re.test(t));
   if (no) return { kind: 'cannot', why: no[1], sure: true, ...(no[2] ? { open: no[2] } : {}) };
-  const who0 = unknownName(q);
+  // a reference says which shipment by itself
+  const who0 = f.refs ? undefined : unknownName(q);
   if (who0) return { kind: 'unknown-name', ...who0 };
 
   const clientSafe = is(/\b(show|share|send|give) (it )?(to )?(the |my |our )?(client|customer)\b|\bclient[- ]safe\b|\bfor (the|a) client to see\b/);
   const page = (blocks: PageBlock[], filter = f): Reading => ({ kind: 'page', filter, page: { blocks, ...(clientSafe ? { clientSafe: true as const } : {}) } });
+
+  /** A page laid out because of a name alone. Unless the words ask for just that, it owns up to being an overview. */
+  const asked = is(/\b(how (is|are|'s|has|have)|doing|picture|overview|status|summary|summarise|about|tell|going on|happening|happened|keep using|any good|good|bad|reliab\w*|perform\w*|compare|where|map|track|better|worse)\b/) || !leftover(t).length;
+  const overview = (r: Reading): Reading => (r.kind === 'page' && !asked ? { ...r, overview: true } : r);
 
   const upset = is(/\b(unhappy|upset|angry|furious|annoyed|complain\w*|escalat\w*|frustrated|disappointed|leaving)\b/);
   const meeting = is(/\b(review|call with|meeting|brief me|prepare|prep|catch[- ]?up|need to know)\b/);
@@ -136,7 +141,7 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
   // money and papers
   if (is(/\binvoices?\b/)) return page([head('decisions', who), { kind: 'decisions', filter: who }, act(is(/\bclient|\bcustomer|\bours?\b/) ? 'clientInvoices' : 'invoices', who)], who);
   if (is(/\bclaims?\b/)) return page([head('decisions', who), { kind: 'decisions', filter: who }, act('claims', who)], who);
-  if (is(/\b(margins?|profit\w*|revenue|mak\w+ (us )?money|los\w+ (us )?money|worth it|earn\w*)\b/)) {
+  if (is(/\b(margins?|profit\w*|revenue|mak\w+ (us )?money|(make|made|making) (on|from|off|with)|los\w+ (us )?money|worth it|earn\w*)\b/)) {
     const dim = by ?? (which && is(CLIENTS_WORD) ? 'client' : f.client ? 'lane' : 'client');
     return page([which ? headM('marginPct', past, dim, end) : headM('margin', past), fig('margin', past), fig('marginPct', past), fig('revenue', past), chart('marginPct', dim, past)], past);
   }
@@ -153,7 +158,7 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
   // a client, and how it is going for them
   const clientPage = (): Reading => page([head('client', who), fig('onTime', past), fig('delay', past), table('shipments', states('late', 'at_risk')), table('exceptions', who), chart('onTime', 'week', past), act('updates', who), act('exceptions', who)], past);
   const general = !f.states && !by;
-  if (f.client && (upset || meeting || (general && !f.when && !is(/\b(where|map|arriv\w*|due|land\w*|carriers?|how many|volume|weight|on[- ]time)\b/)))) return clientPage();
+  if (f.client && (upset || meeting || (general && !f.when && !is(/\b(where|map|arriv\w*|due|land\w*|carriers?|how many|volume|weight|on[- ]time)\b/)))) return upset || meeting ? clientPage() : overview(clientPage());
   if (!f.client && !by && is(CLIENTS_WORD) && (which || upset || is(/\bworr\w+/))) return page([headM('onTime', past, 'client', end), fig('onTime', past), chart('onTime', 'client', past), table('exceptions', who), act('updates', who)], past);
 
   // carriers against each other, or one of them
@@ -161,7 +166,7 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
   const service = is(/\b(on[- ]time|punctual\w*|reliab\w*|perform\w*|service|how (did|have) we|how are we|good|bad|better|worse|doing)\b/);
   const volume = is(/\b(volumes?|how many|number of|deliver(ed|ies|y)|throughput|shipped)\b/);
   const weight = is(/\b(weight|tonn\w*|kg|kilos?)\b/);
-  if (f.carrier && !f.states && !f.when && !is(/\b(where|map)\b/)) return page([headM('onTime', past), fig('onTime', past), fig('delay', past), fig('exceptions', past), chart('onTime', by ?? 'lane', past), table('shipments', states('late', 'at_risk'))], past);
+  if (f.carrier && !f.states && !f.when && !is(/\b(where|map)\b/)) return overview(page([headM('onTime', past), fig('onTime', past), fig('delay', past), fig('exceptions', past), chart('onTime', by ?? 'lane', past), table('shipments', states('late', 'at_risk'))], past));
 
   // how it went. A period still to come, or a state such as late, is about shipments under way instead
   const ahead = !!f.when && /^(next|tomorrow)/.test(f.when);
@@ -178,12 +183,19 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
   if (is(/\b(where|map|track\w*|locat\w*|positions?)\b/) || f.states?.includes('in_transit')) return page([head('shipments', f), { kind: 'map', filter: f }, table('shipments', f.states ? f : { ...f, states: ['in_transit'] }), act('shipments', f)]);
   if (f.states) return page([head('shipments', f), { kind: 'timeline', filter: f }, table('shipments', f), table('exceptions', f), act('shipments', f), act('exceptions', f)]);
   if (f.when && !isPast(f.when)) return page([head('shipments', f), { kind: 'timeline', filter: f }, table('shipments', f), act('shipments', f)]);
-  if (f.client) return clientPage();
-  if (Object.keys(f).length) return page([head('shipments', f), { kind: 'map', filter: f }, table('shipments', f), act('shipments', f)]);
+  if (f.client) return overview(clientPage());
+  if (Object.keys(f).length) return overview(page([head('shipments', f), { kind: 'map', filter: f }, table('shipments', f), act('shipments', f)]));
   if (by) return page([headM('onTime', past, named(by), end), fig('onTime', past), chart('onTime', by, past)], past);
   return { kind: 'cannot', why: 'No client, carrier, place, period or measure in it was recognised, so there is nothing to build a page from.' };
 }
 
+const FILLER = /^(show|list|see|find|give|me|us|my|our|all|any|the|a|an|and|or|of|for|on|in|at|to|from|with|by|through|via|is|are|please|just|shipments?|loads?|orders?|freight|cargo|deliver\w*|service|carriers?|clients?|customers?|on-time|time|s)$/;
+/** The words of a question that are neither a name on record nor filler. */
+function leftover(t: string): string[] {
+  const names = [...CLIENTS.flatMap((c) => [c.name, c.short]), ...PARTIES.map((p) => p.name), ...LOCATIONS.flatMap((l) => [l.name, cityOf(l.name)])].flatMap((n) => n.toLowerCase().split(/[^\w]+/));
+  const known = new Set(names);
+  return (t.match(/[\w-]+/g) ?? []).filter((w) => !known.has(w) && !w.split('-').every((x) => known.has(x)) && !FILLER.test(w) && !/^(ocean|air|road|sea|trucks?)$/.test(w));
+}
 const NOT_READ = /\b(yesterday|(?:this|last|next) (?:quarter|year)|(?:since|before|after|until) (?:yesterday|january|february|march|april|may|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:over|under|above|below|more than|less than|at least) [\d.,]+ ?[a-z%]*)\b/gi;
 /** Words that would narrow the answer and that neither the rules nor a filter can hold. The page says it left them out, so
  *  "deliveries yesterday" never passes off a longer period as yesterday's. Two clients in one question count too. */
