@@ -27,7 +27,7 @@ const HiddenWaiting = lazy(() => import('./HiddenWaiting'));
  * Each count reads the same data with the same filter as the badge or tab it opens (Shell's rail badges, the
  * Audit, Orders, Network and Client updates tabs), so the home never shows a second version of a figure.
  */
-function useNeedCounts(): Record<NeedId, number> {
+export function useNeedCounts(): Record<NeedId, number> {
   const k = useKernel();
   return useMemo(() => {
     const now = Date.now();

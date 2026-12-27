@@ -21,7 +21,7 @@ const D = 864e5;
  *  supabase/migrations/20261224150000_warehouse_portal.sql. */
 export const PORTAL_WAREHOUSE_TYPES = ['WMS_CUSTOMER_SET', 'WMS_ASN_SET', 'WMS_RECEIVED', 'WMS_PUTAWAY', 'WMS_PICK_LIST_SET', 'WMS_PICKED', 'WMS_DISPATCHED', 'WMS_SLOT_BOOKED', 'WMS_SLOT_CANCELLED', 'WMS_TRUCK_GATE', 'WMS_BILL_APPROVED', 'WMS_DISPATCH_REQUESTED', 'WMS_DISPATCH_DECLINED'] as const;
 /** The event types the client-safe copy holds (supabase/migrations/…_client_portal.sql, …_portal_quotes.sql and …_gainshare_portal.sql, `client_safe`).
- *  `SHIPMENT_WITHDRAWN` is read here already; passing it through `client_safe` is the database part of #1213, still to come. */
+ *  `SHIPMENT_WITHDRAWN` reaches the client's copy through `client_safe` (20261228090000_withdrawn_to_portal.sql, #1213). */
 export const PORTAL_EVENT_TYPES = ['SHIPMENT_CREATED', 'MILESTONE', 'POD_UPLOADED', 'SHIPMENT_WITHDRAWN', 'CLIENT_NOTICE_APPROVED', 'QUOTE_REQUESTED', 'QUOTE_SENT', 'QUOTE_OUTCOME', 'QUOTE_ANSWERED', 'GAINSHARE_STATEMENT_SHARED', 'CLIENT_REPORT_SHARED', 'REVIEW_PACK_SHARED', 'DEMAND_FORECAST_SHARED', 'DEMAND_CLIENT_PROPOSAL_SET', 'DEMAND_CLIENT_PROPOSAL_DECIDED', ...PORTAL_WAREHOUSE_TYPES] as const;
 const PROJECTED = new Set<string>(['SHIPMENT_CREATED', 'MILESTONE', 'POD_UPLOADED', 'SHIPMENT_WITHDRAWN']);
 

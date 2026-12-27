@@ -29,7 +29,11 @@ const settings = (kind: RunSettings['decider']['kind'], days = 21): RunSettings 
 });
 
 // ---------- the same settings, the same run, whatever the real clock says ----------
+const tShort = performance.now();
 const a = runCompany(settings('agents-alone'));
+const shortSecs = (performance.now() - tShort) / 1000;
+// the promise of #1374: one short run (21 days, the agents deciding) is a unit test under 20 seconds
+ok('a short run, 21 days with the agents, takes under 20 seconds', shortSecs < 20, `${shortSecs.toFixed(1)} s`);
 const realNow = Date.now;
 const realRandom = Math.random;
 Date.now = () => realNow() + 365 * 864e5;
@@ -126,15 +130,27 @@ ok('and that run too is the same with the real clock moved and Math.random fixed
 const agentsA = runCompany(settings('agents-propose', 30), undefined, { makeWorld: answering });
 ok('the agents work the message and the bill through the gate', agentsA.log.some((e) => e.type === 'AGENT_PROPOSED' && e.duty === 'intake.post' && !e.shadow) && agentsA.log.some((e) => e.type === 'AGENT_PROPOSED' && e.duty === 'finance.audit'));
 
+// ---------- what the runner keeps between writes changes nothing (#1471) ----------
+const whole = (r: ReturnType<typeof runCompany>) => JSON.stringify({ log: r.log, refusals: r.refusals, decisions: r.decisions, staging: r.staging, days: r.days, truth: r.truth });
+const keptRun = runCompany({ ...settings('agents-propose', 10), world: 'rough' });
+ok('the projections the runner keeps give the same run, event by event, as working everything out again each time', whole(keptRun) === whole(runCompany({ ...settings('agents-propose', 10), world: 'rough' }, undefined, { keep: false })), `${keptRun.log.length} events`);
+
 // ---------- a leg nobody took is asked again (#1471) ----------
-const rough = (kind: RunSettings['decider']['kind']) => runCompany({ ...settings(kind, 45), world: 'rough' });
-for (const kind of ['nobody', 'rules'] as const) {
-  const r = rough(kind);
+const rough = (kind: RunSettings['decider']['kind'], days = 45) => runCompany({ ...settings(kind, days), world: 'rough' });
+for (const kind of ['nobody', 'rules', 'agents-propose'] as const) {
+  const r = rough(kind, kind === 'agents-propose' ? 21 : 45);
   const end = r.settings.start + r.settings.days * 864e5;
   const ord = projectOrders(r.log, project(r.log, end), end);
   const stuck = [...ord.loads.values()].filter((l) => l.status !== 'Booked' && l.status !== 'Cancelled' && l.legs.some((g) => !g.accepted && !g.live && g.tenders.length && (g.tenders[g.tenders.length - 1].respondedAt ?? g.tenders[g.tenders.length - 1].expiresAt) < end - 7 * 864e5));
   const retried = [...ord.loads.values()].filter((l) => l.legs.some((g) => g.tenders.length > new Set(g.tenders.map((t) => t.partyId)).size));
   ok(`${kind}, rough world: no load waits more than a week with no carrier asked`, ord.loads.size > 10 && !stuck.length, `${stuck.length} of ${ord.loads.size}`);
+  if (kind === 'agents-propose') {
+    // the Carrier desk tenders from its own shortlist, so its tenders keep no round; it runs as on the page, and its
+    // bookings go through the kernel's check, with the carrier's answer left to the world (#1444)
+    const made = r.log.filter((e) => e.type === 'AGENT_BOOKING_MADE');
+    ok('agents: the Carrier desk proposes bookings, the person decides them, and the world’s carriers answer its tenders', r.log.some((e) => e.type === 'AGENT_BOOKING_PROPOSED') && made.length > 0 && made.every((e) => e.actor === PERSON) && made.every((e) => e.legs.every((l) => !r.log.some((x) => x.id === evtId('sim', l.tenderId, 'RESP')))), `${made.length} booked`);
+    continue;
+  }
   ok(`${kind}, rough world: legs every carrier turned down were asked again, the best carrier first`, retried.length > 0 && retried.every((l) => l.legs.every((g) => {
     const seen = new Set<string>();
     const all = new Set(g.tenders.map((t) => t.partyId)).size;
@@ -153,5 +169,7 @@ const base = (r: typeof nobody) => r.log.filter((e) => e.type === 'SHIPMENT_CREA
 ok('the shipments the simulator books itself are the same whoever decides', base(nobody) === base(rules));
 ok('a stop by the caller ends the run at that day', runCompany(settings('nobody', 10), { onDay: (d) => d.day < 4 }).stoppedAt === 4);
 const secs = (performance.now() - t0) / 1000;
-ok('the short runs take well under 20 seconds', secs < 20, `${secs.toFixed(1)} s`);
+// the whole file, every run in it: about 10 s on the test machine and about three times that on a CI runner, so this
+// only catches a runaway. The 20-second promise is held on one short run above
+ok('all the runs in this file together take under 40 seconds', secs < 40, `${secs.toFixed(1)} s`);
 done();

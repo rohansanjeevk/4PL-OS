@@ -153,13 +153,7 @@ export function LiveSetup() {
 /** Clients, carriers and places a team has added, in the workspace it is in. */
 export function MasterData() {
   const k = useKernel();
-  const [tab, setTab] = useState<'clients' | 'parties' | 'places' | 'lanes' | 'items' | 'tariff' | 'governance'>(() => {
-    // the processes-hub card (#728) lands here: it leaves this flag before navigating
-    try {
-      if (sessionStorage.getItem('fourpl-master-tab') === 'governance') { sessionStorage.removeItem('fourpl-master-tab'); return 'governance'; }
-    } catch { /* storage unavailable */ }
-    return 'clients';
-  });
+  const [tab, setTab] = useState<'clients' | 'parties' | 'places' | 'lanes' | 'items' | 'tariff' | 'governance'>('clients');
   const [importing, setImporting] = useState(false);
   const [gstFor, setGstFor] = useState<string | null>(null); // the client or carrier whose GST details are open (#384)
   const live = k.workspace === 'live';
