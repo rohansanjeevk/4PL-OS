@@ -17,6 +17,9 @@
 //                over them, so a plan that is on time only when all goes well is not preferred
 //   a refusal    a carrier may turn a tender down. Its price carries the chance of that (one less its acceptance rate)
 //                times what the cheapest other carrier would cost more. Space already held is never refused
+//   waiting      a refusal also costs time: the next carrier is asked, and a load that was to leave soon leaves later. How
+//                long that takes is read from past tenders (`tenderWaits`), by mode, and added to each choice's futures as
+//                far as the time until its start does not cover it. With no such record nothing is added (#1453)
 //
 // The model, for order o, load l (a choice and a kind of goods) and container or truck type u:
 //   x_{o,l}  1 if the order travels on the load            z_o      1 if no load takes it, at a cost that makes it last
@@ -51,7 +54,7 @@ import { projectInstructions, type Instruction } from './instructions';
 import { lanesFor, laneDuration, legMilestones, type LaneLeg } from './lanes';
 import { chargeFor, FALLBACK, type LatenessSettings } from './lateness';
 import { Mip, solveMip } from './optimise';
-import { activeWeights, oceanUnit, quote, rankLeg, type Equipment, type OrderState, type Scorecard, type Weights } from './orders';
+import { activeWeights, oceanUnit, quote, rankLeg, type Equipment, type LoadState, type OrderState, type Scorecard, type Weights } from './orders';
 import { findSharedLoads, goodsOf, noShareRule, optedOut } from './sharedloads';
 import { ordersByShipment } from './stock';
 import { distanceKm, eligibleParties } from './sim';
@@ -376,12 +379,34 @@ export interface PlanInput {
   /** 1 plans for the likely case only */
   futures?: number;
   weights?: Weights;
+  /** how long past tenders took to find a carrier (`tenderWaits`) */
+  waits?: Waits | null;
+  /** carriers are asked no earlier than this many hours before a load leaves; as soon as the plan is made unless given */
+  askAheadH?: number;
   /** changes people asked for, kept as rules of the model */
   wishes?: Wish[];
   /** keep pairings that break the ready time or a carrier block, marked as such, so that a clash can be named */
   loose?: boolean;
   /** choices that must stay in the book: those of the plan it is compared with */
   keep?: Iterable<string>;
+}
+
+/** Hours from the first ask to a carrier's yes, by mode: `yes` where the first one asked took it, `no` where it did not. */
+export type Waits = Partial<Record<Mode, { yes: number[]; no: number[] }>>;
+/** Fewer refusals than this for a mode, and every mode's are used together. */
+const FEW_WAITS = 8;
+/** What past tenders say about finding a carrier. A leg still open is left out, so a long search counts once it ends. */
+export function tenderWaits(loads: Iterable<Pick<LoadState, 'legs'>>): Waits {
+  const out: Waits = {};
+  for (const l of loads)
+    for (const g of l.legs) {
+      const got = g.accepted;
+      if (!got?.respondedAt) continue;
+      const m = (out[g.mode] ??= { yes: [], no: [] });
+      m[got === g.tenders[0] ? 'yes' : 'no'].push(Math.max(0, (got.respondedAt - g.tenders[0].sentAt) / H));
+    }
+  for (const m of Object.values(out)) (m.yes.sort((a, b) => a - b), m.no.sort((a, b) => a - b));
+  return out;
 }
 
 const day = (t: number) => Math.floor(t / D);
@@ -396,7 +421,7 @@ export function dockKey(site: string, t: number): string {
 
 /** What the plan needs, read from the workspace's own records. Pure. */
 export function planInput(
-  w: { events: KernelEvent[]; orders: Map<string, OrderState>; shipments: Map<string, ShipmentState>; cards: Map<string, Scorecard>; lateness: LatenessSettings; blocked: { has: (partyId: string) => boolean }; contracts: Map<string, { terms: { sharedLoads?: boolean } }> },
+  w: { events: KernelEvent[]; orders: Map<string, OrderState>; shipments: Map<string, ShipmentState>; cards: Map<string, Scorecard>; lateness: LatenessSettings; blocked: { has: (partyId: string) => boolean }; contracts: Map<string, { terms: { sharedLoads?: boolean } }>; loads?: Map<string, Pick<LoadState, 'legs'>> },
   now: number,
   model: StepModel | null,
   more: Pick<PlanInput, 'co2CapKg' | 'noLater' | 'share' | 'futures'> = {},
@@ -418,7 +443,7 @@ export function planInput(
   }
   const runsOutAt: Record<string, number> = {};
   for (const p of projectInventory(w.events, w.shipments.values(), now, undefined, ordersByShipment(w.orders)).positions) if (p.outInD != null && p.outInD < STOCK_HORIZON_D) runsOutAt[`${p.site}|${p.sku}`] = now + p.outInD * D;
-  return { orders: [...w.orders.values()], now, cards: w.cards, lateness: w.lateness, model, blocked: w.blocked, allocations, allocationUsed, docks, runsOutAt, instructions: projectInstructions(w.events).active, optedOut: [...w.contracts].filter(([, c]) => optedOut(c.terms)).map(([id]) => id), ...more };
+  return { orders: [...w.orders.values()], now, cards: w.cards, lateness: w.lateness, model, blocked: w.blocked, allocations, allocationUsed, docks, runsOutAt, waits: w.loads ? tenderWaits(w.loads.values()) : null, instructions: projectInstructions(w.events).active, optedOut: [...w.contracts].filter(([, c]) => optedOut(c.terms)).map(([id]) => id), ...more };
 }
 
 /** What lateness costs on an order, part by part, from the settings the whole app uses (lateness.ts). */
@@ -591,6 +616,40 @@ class Maker {
     for (const s of r.ships) done.set(s.sid, n === 1 ? [s.base.grid[10]] : s.base.grid);
     for (const c of this.choices.slice(from)) c.delay = done.get(key(c)) ?? [0];
   }
+  /** Add to each choice the time it may lose finding carriers, beyond what there is before its start. The same luck for all. */
+  waitFor() {
+    const w = this.x.waits;
+    if (!w || this.x.futures === 1) return;
+    const all = Object.values(w).flatMap((m) => m.no).sort((a, b) => a - b);
+    if (!all.length) return;
+    const LUCK = 40;
+    const r = rng(1453);
+    const luck = Array.from({ length: LUCK }, () => Array.from({ length: 8 }, () => [r(), r()] as const));
+    const at = (xs: number[], u: number) => (xs.length ? xs[Math.min(xs.length - 1, Math.floor(u * xs.length))] : 0);
+    for (const c of this.choices) {
+      const legs = this.routes[c.route].legs;
+      const ahead = Math.min((c.start - this.x.now) / H, this.x.askAheadH ?? Infinity);
+      const held = legs.map((l, i) => c.commits.some((k) => k.includes(`|${c.parties[i]}|${laneKeyOf(l.mode, l.from, l.to)}|`)));
+      const slips = luck.map((us) => {
+        let h = 0;
+        legs.forEach((l, i) => {
+          const [u, v] = us[i % us.length];
+          const m = w[l.mode];
+          const no = !held[i] && u < 1 - this.accept(c.parties[i]);
+          h = Math.max(h, no ? at(m && m.no.length >= FEW_WAITS ? m.no : all, v) : at(m?.yes ?? [], v));
+        });
+        return Math.max(0, h + 2 - ahead);
+      });
+      if (!slips.some((q) => q > 0)) continue;
+      const sums = c.delay.flatMap((q) => slips.map((z) => q + z)).sort((a, b) => a - b);
+      // as many values as the futures have, each the mean of an equal share of them
+      const n = Math.max(21, c.delay.length);
+      c.delay = Array.from({ length: n }, (_, i) => {
+        const part = sums.slice(Math.floor((i * sums.length) / n), Math.floor(((i + 1) * sums.length) / n));
+        return part.reduce((a, q) => a + q, 0) / part.length;
+      });
+    }
+  }
 }
 
 const roadOnly = (legs: LaneLeg[]) => legs.length === 1 && legs[0].mode === 'road' && LOC[legs[0].from]?.country === 'IN' && LOC[legs[0].to]?.country === 'IN';
@@ -725,6 +784,7 @@ export function buildBook(x: PlanInput): Built {
     for (const s of starts) for (const p of paths) mk.make(i, s, p);
   });
   mk.learn();
+  mk.waitFor();
   const by = new Map(orders.map((o) => [o.id, o]));
   const late: Book['late'] = {};
   const able = (c: Choice) => byRoute[c.route].filter((o) => (o.readyAt <= c.start + 1 || (x.loose && named.has(o.id))) && (c.start - o.readyAt <= WINDOW_D * D || named.has(o.id)));
@@ -772,6 +832,8 @@ export function buildBook(x: PlanInput): Built {
   const book: Book = { now: x.now, orders, routes, choices, late, commitments, docks: x.docks ?? {}, co2CapKg: x.co2CapKg ?? null, noLater: x.noLater !== false, unplacedInr, futures: x.model ? Math.max(1, x.futures ?? FUTURES) : 1, notes, wishes, breaks };
   const biggest = Math.max(1, ...choices.flatMap((c) => c.units.map((u) => u.inr + u.riskInr)));
   for (const o of orders) unplacedInr[o.id] = 50 * biggest * Math.max(1, Math.ceil(o.kg / 15_000), Math.ceil(o.cbm / 60));
+  const asked = Object.values(x.waits ?? {}).reduce((a, m) => a + m.no.length, 0);
+  if (asked && x.futures !== 1) notes.push(`How long a new carrier takes to find is learnt from ${asked} past ${asked === 1 ? 'refusal' : 'refusals'}.`);
   if (!x.model) notes.push('No delay history to learn from yet, so every load is taken to arrive as planned.');
   if (orders.some((o) => o.late.some((p) => p.source.startsWith('assumption')))) notes.push('Where no cost of lateness is entered for a client or site, the flat figure per client tier is used: an assumption.');
   return { book, today: today.map((l) => ({ ...l, choice: at.get(l.choice)! })) };
