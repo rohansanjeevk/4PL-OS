@@ -1380,8 +1380,7 @@ export interface Run {
   ok: boolean;
   seconds: number;
   solve: typeof solveMip;
-  /** with `only`: a change to a plan in hand. Free just the loads around those orders first, then the whole of their problems;
-   *  `from`, with the change put in, sets how late the plan may be where that is later than `lateAs` */
+  /** with `only`: a change to a plan in hand. Free just the loads around those orders first, then the whole of their problems */
   near?: boolean;
   /** told of each better plan, or better proof, as it is found; waited for, so that it can stop the work by throwing */
   onStep?: (r: Ran) => void | Promise<void>;
@@ -1410,7 +1409,7 @@ export async function runPlan(b: Book, o: Run): Promise<Ran> {
   const lateIn = (ls: PlanLoad[]) => ls.reduce((a, l) => a + pOf(l), 0);
   const lateAll = (ls: PlanLoad[]) => ls.reduce((a, l) => a + l.orderIds.reduce((q, id) => q + b.late[lateKey(id, b.choices[l.choice].id)].p, 0), 0);
   const keptOut = new Set(o.from.flatMap((l) => l.orderIds));
-  const placed = b.wishes.length ? new Set([...keptOut].filter((id) => !still.has(id))) : undefined;
+  const placed = b.wishes.length || o.near ? new Set([...keptOut].filter((id) => !still.has(id))) : undefined;
 
   const all = blocksOf(b).map((os) => os.filter((q) => !still.has(q.id))).filter((os) => os.length).sort((x, y) => x.length - y.length);
   const blocks = o.only ? all.filter((os) => os.some((q) => o.only!.has(q.id))) : all;
@@ -1423,8 +1422,13 @@ export async function runPlan(b: Book, o: Run): Promise<Ran> {
   const aside = [...fixed, ...free.filter((l) => !blockOf.has(l.orderIds[0]))];
   // orders somebody asked about are left out of the limit, with the lateness they had
   const caps = plans.map((p, i) => (o.lateAs ? lateAll(inBlock(o.lateAs.filter((l) => !still.has(l.orderIds[0])), i)) - (lateAll(p) - lateIn(p)) : null));
-  // a change to a plan in hand may itself make orders late (one is ready two days later, say): that much is allowed
-  if (o.near) caps.forEach((c, i) => c != null && (caps[i] = Math.max(c, lateIn(plans[i]))));
+  /** How late a block may be now. A change to a plan in hand may use what the other blocks leave of the whole limit (they are
+   *  not planned again, so what they leave would go unused), and never needs to be better than step by step in its own. */
+  const capOf = (i: number) => {
+    if (caps[i] == null || !o.near) return caps[i];
+    const left = o.lateAs!.reduce((a, l) => a + pOf(l), 0) - lateIn(aside) - plans.reduce((a, p, j) => a + (j === i ? 0 : lateIn(p)), 0);
+    return Math.max(left, caps[i]!);
+  };
   const bounds = blocks.map(() => 0);
   const proven = blocks.map(() => false);
   const mineOf = blocks.map(() => new Set<string>());
@@ -1437,7 +1441,7 @@ export async function runPlan(b: Book, o: Run): Promise<Ran> {
   };
   const was = plans.reduce((a, p, i) => a + score(i, p), 0);
   /** whether the plan in hand keeps the rules */
-  const found = blocks.map((_, i) => o.ok && (caps[i] == null || lateIn(plans[i]) <= caps[i]! + 1e-6) && plans[i].every((l) => l.orderIds.every((id) => open(b, id, b.choices[l.choice].id))) && b.wishes.every((w) => w.kind !== 'with' || blockOf.get(w.orderIds[0]) !== i || keptIn(b, plans[i], w)));
+  const found = blocks.map((_, i) => o.ok && (caps[i] == null || lateIn(plans[i]) <= capOf(i)! + 1e-6) && plans[i].every((l) => l.orderIds.every((id) => open(b, id, b.choices[l.choice].id))) && b.wishes.every((w) => w.kind !== 'with' || blockOf.get(w.orderIds[0]) !== i || keptIn(b, plans[i], w)));
 
   /** the best loads found for some orders, everything else staying as it is */
   const solvePart = async (orders: PlanOrder[], mine: PlanLoad[], rest: PlanLoad[], late: number | null, seconds: number, warm: boolean) => {
@@ -1446,7 +1450,7 @@ export async function runPlan(b: Book, o: Run): Promise<Ran> {
     const r = await solve(model.mip, { seconds, gap: 1e-4, start: (warm && startFrom(b, model, mine)) || undefined });
     return { r, loads: r.x ? readLoads(b, model, r.x) : null };
   };
-  const capLeft = (i: number, rest: PlanLoad[]) => (caps[i] == null ? null : caps[i]! - lateIn(rest));
+  const capLeft = (i: number, rest: PlanLoad[]) => (caps[i] == null ? null : capOf(i)! - lateIn(rest));
   /** the loads nearest to one or more others, by time and route, up to so many orders */
   const nearest = (i: number, seeds: PlanLoad[], most: number, shake: () => number) => {
     const far = (l: PlanLoad) => {
@@ -1473,7 +1477,7 @@ export async function runPlan(b: Book, o: Run): Promise<Ran> {
 
   /** a turn at a whole problem: a better plan, a better proof, or neither */
   const turn = async (i: number, seconds: number): Promise<Pick<Ran, 'failed' | 'none'> | null> => {
-    const got = await solvePart(blocks[i], plans[i], [], caps[i], seconds, found[i]);
+    const got = await solvePart(blocks[i], plans[i], [], capOf(i), seconds, found[i]);
     if (got.r.status === 'failed') return { failed: got.r.note ?? 'no reason given' };
     if (got.r.status === 'infeasible' && !found[i]) return { none: 'impossible' };
     bounds[i] = Math.max(bounds[i], got.r.status === 'infeasible' ? 0 : got.r.bound);

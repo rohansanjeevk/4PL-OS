@@ -10,6 +10,7 @@ again. Sandbox only and simulated, as before.
   are never moved. A carrier that turned an order's load down in the last three days is not asked again for it while another can.
 - **Few surprises.** An order already in the plan is moved only where that saves at least ₹3,000 for each order moved: an assumption,
   said on the screen.
+- **No more late orders than step by step,** in a change too, unless you allow it. If there is no time to find such a plan, the plan says so.
 - **An approved load's space counts at once.** Until it was booked, planning again could promise the same held space twice.
 
 On twelve practice books of 200 orders (simulated; averages, with 95% ranges; three books at a time on a four-core cloud machine):

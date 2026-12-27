@@ -44,6 +44,9 @@ const broke: string[] = [];
 let left = 0,
   wrong = 0,
   worse = 0,
+  quickLate = 0,
+  late = 0,
+  silent = 0,
   asked = 0,
   far = 0,
   uncounted = 0,
@@ -81,7 +84,11 @@ for (let s = 1; s <= 200; s++) {
   changes++;
   broke.push(...[...ruleBreaks(b, first), ...ruleBreaks(b, c.plan.loads)].map((e) => `${s}: ${e}`));
   if (c.plan.figures.unplaced.length) left++;
-  if (figuresOf(b, c.plan.loads).scoreInr > figuresOf(b, first).scoreInr + 1) worse++;
+  const step = figuresOf(b, job.built.today).lateOrders;
+  // a quick answer that would be later than step by step may cost more to put right
+  if (figuresOf(b, first).lateOrders <= step + 0.05 && figuresOf(b, c.plan.loads).scoreInr > figuresOf(b, first).scoreInr + 1) worse++;
+  if (figuresOf(b, first).lateOrders > step + 0.05) quickLate++;
+  if (c.plan.figures.lateOrders > step + 0.05) (late++, /more late orders than step by step/.test(c.plan.note ?? '') || silent++);
   if (kind === 1) for (const l of c.plan.loads) if (l.orderIds.some((id) => l0.orderIds.includes(id))) {
     const p = b.choices[l.choice];
     offered++;
@@ -101,9 +108,23 @@ console.log(`${changes} changes in ${((performance.now() - t0) / 1000).toFixed(0
 ok('no change breaks a hard rule on 200 random books', broke.length === 0, broke.slice(0, 4).join('; '));
 ok('no order is left out', left === 0, `${left}`);
 ok('the solver never makes the quick answer worse', worse === 0, `${worse}`);
+ok('a change expects no more late orders than step by step, or the plan says that it does', silent === 0 && late <= 2 && quickLate > late, `${quickLate} quick answers were later, ${late} plans, ${silent} not said`);
 ok('a carrier that has just said no is not asked again for those orders', asked === 0 && offered > 40, `${asked} of ${offered}`);
 ok('loads the change has nothing to do with stay exactly as they were', far === 0 && kept > 200, `${far}, ${kept} kept`);
 ok('every order moved is counted, and only those', uncounted === 0 && wrong === 0, `${uncounted}, ${wrong}`);
+
+// ---------- many new orders at once ----------
+{
+  const x = made(1, 90);
+  const built = buildBook({ ...x, orders: x.orders.slice(0, 60) });
+  const plan = await solveBook(built, { seconds: 4 });
+  const j = changeJob({ book: built.book, loads: plan.loads }, x);
+  const step = figuresOf(j.built.book, j.built.today).lateOrders;
+  const quick = figuresOf(j.built.book, placeRest(j.built.book, j.loads)).lateOrders;
+  const said: number[] = [];
+  const c = await planChange(j, { seconds: 4, onStep: (q) => void said.push(q.plan.figures.lateOrders) });
+  ok('thirty orders added at once make no more late than step by step, on the way either', quick > step + 0.5 && [...said, c.plan.figures.lateOrders].every((n) => n <= step + 0.05), `quick ${quick}, plan ${c.plan.figures.lateOrders}, step by step ${step}`);
+}
 
 // ---------- few moves, no change, no solver ----------
 {

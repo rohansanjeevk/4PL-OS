@@ -149,14 +149,21 @@ export async function planChange(job: ChangeJob, o: { seconds?: number; solve?: 
   const b = built.book;
   const t0 = performance.now();
   const today = figuresOf(b, built.today);
-  const as = (loads: PlanLoad[], note?: string): Changed => ({ plan: { method: 'solver', loads, figures: figuresOf(b, loads), today: { loads: built.today, figures: today }, boundInr: null, gap: null, proven: false, seconds: (performance.now() - t0) / 1000, futures: b.futures, ...(note ? { note } : {}) }, moves: movesOf(job, loads) });
+  const over = b.co2CapKg != null && today.co2Kg > b.co2CapKg;
+  const limit = b.noLater && !over;
+  /** more late orders than step by step, though they were not allowed: said on the plan, never left to be noticed */
+  const later = (loads: PlanLoad[]) => limit && figuresOf(b, loads).lateOrders > today.lateOrders + 0.05;
+  const LATER = 'It expects more late orders than step by step: plan everything again to put that right.';
+  const as = (loads: PlanLoad[], said?: string): Changed => {
+    const note = [said, later(loads) ? LATER : ''].filter(Boolean).join(' ');
+    return { plan: { method: 'solver', loads, figures: figuresOf(b, loads), today: { loads: built.today, figures: today }, boundInr: null, gap: null, proven: false, seconds: (performance.now() - t0) / 1000, futures: b.futures, ...(note ? { note } : {}) }, moves: movesOf(job, loads) };
+  };
   const first = placeRest(b, job.loads);
   const only = new Set(job.touched);
   if (!only.size) return as(first);
   const whole = b.orders.every((q) => first.some((l) => l.orderIds.includes(q.id)));
-  if (whole) await o.onStep?.(as(first));
-  const over = b.co2CapKg != null && today.co2Kg > b.co2CapKg;
-  const r = await runPlan(b, { from: first, lateAs: b.noLater && !over ? built.today : null, only, near: true, ok: b.co2CapKg == null || figuresOf(b, first).co2Kg <= b.co2CapKg, seconds: o.seconds ?? CHANGE_SECONDS, solve: o.solve ?? solveMip, onStep: o.onStep && ((q) => o.onStep!(as(q.loads))) });
+  if (whole && !later(first)) await o.onStep?.(as(first));
+  const r = await runPlan(b, { from: first, lateAs: limit ? built.today : null, only, near: true, ok: b.co2CapKg == null || figuresOf(b, first).co2Kg <= b.co2CapKg, seconds: o.seconds ?? CHANGE_SECONDS, solve: o.solve ?? solveMip, onStep: o.onStep && ((q) => o.onStep!(as(q.loads))) });
   if (r.failed) {
     const c = as(first, `The solver could not run here, so the orders that changed are on the cheapest load that fits them (${r.failed}).`);
     return { ...c, plan: { ...c.plan, method: 'step by step' } };
