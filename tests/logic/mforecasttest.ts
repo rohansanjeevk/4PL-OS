@@ -3,6 +3,7 @@
 // between 0 and 1, and slices.
 import { ok, done } from './_ok';
 import { series, forecast, bySlice, weekOf, AHEAD_W, HISTORY_W, MIN_WEEKS } from '../../src/kernel/mforecast';
+import { standing } from '../../src/kernel/mtargets';
 import { MEASURE } from '../../src/kernel/metrics';
 
 const D = 864e5;
@@ -48,6 +49,13 @@ const shifted = forecast(book(HISTORY_W, 40, (w) => (w <= 6 ? 0.5 : 0.9)), 'onTi
 ok('the level follows the last 6 weeks', Math.abs(shifted.ahead[0].mid - 0.5) < 0.08, String(shifted.ahead[0].mid));
 // delay can be negative; counts cannot
 ok('delay may forecast below zero; shipments never do', forecast(book(HISTORY_W, 40, 0.97), 'delay', now)!.ahead[0].mid < 0 && forecast(book(HISTORY_W, 40, 0.8), 'shipments', now)!.ahead.every((a) => a.lo >= 0));
+// a measure that has improved for weeks: every past error is on one side, and the range must still hold the forecast (#1424)
+const rising = forecast(book(12, 40, (w) => 0.95 - 0.07 * (w - 1)), 'onTime', now)!;
+ok('the range holds the forecast when a measure has kept rising', rising.ahead.length === AHEAD_W && rising.ahead.every((a) => a.lo <= a.mid && a.mid <= a.hi), JSON.stringify(rising.ahead[0]));
+const short = standing(book(12, 40, (w) => 0.95 - 0.07 * (w - 1)), { measure: 'onTime', dim: 'all', key: '', value: rising.ahead[0].mid + 0.03 }, now);
+ok('a target above the forecast is never called likely', short.ahead!.mid < short.value && short.standing !== 'likely', JSON.stringify(short.ahead));
+const falling = forecast(book(12, 40, (w) => 0.2 + 0.07 * (w - 1)), 'onTime', now)!;
+ok('and when it has kept falling', falling.ahead.every((a) => a.lo <= a.mid && a.mid <= a.hi), JSON.stringify(falling.ahead[0]));
 // slices
 const two = [...book(HISTORY_W, 40, 0.9, 'A'), ...book(HISTORY_W, 20, 0.6, 'B'), ...book(3, 40, 0.6, 'C')];
 const sl = bySlice(two, 'onTime', 'carrier', now);
