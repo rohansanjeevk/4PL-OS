@@ -7,5 +7,6 @@ more than chance. Below it, what was decided in the branch, as a person would re
 chosen decision comes back through the command a person uses, after it is checked again against today's facts: a load
 comes back planned with no carrier, so a person still tenders and books it (into live with real carriers and never on
 autopilot); a recovery plan comes back unapproved, under a new id. One that no longer fits is refused with the reason,
-and a decision made by the simulator can never be picked. Not yet: comparing over many futures on the same random draws,
-and agents attaching a branch to a proposal.
+and a decision made by the simulator can never be picked. A plan from a branch that was moved on is refused too: its
+forecasts may rest on a future that was played forward. Not yet (#1493): comparing over many futures on the same random
+draws, and agents attaching a branch to a proposal.
