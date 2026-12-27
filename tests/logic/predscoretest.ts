@@ -1,7 +1,8 @@
 // The prediction scorecard (#1404): known outcomes give the known answer, an unknown outcome is never right or wrong,
 // practice and live never mix, and no claim uses a fact recorded after it was said.
 import { ok, done } from './_ok';
-import { NOT_SCORED, oneLog, ROWS, scoreClaims, scorecard, type RowId, type Scored } from '../../src/kernel/predscore';
+import { readFileSync } from 'node:fs';
+import { MOVED_ON, NOT_SCORED, oneLog, ROWS, scoreClaims, scorecard, type RowId, type Scored } from '../../src/kernel/predscore';
 import { heldUp, MIN_N, wilson } from '../../src/kernel/metrics';
 import { SETTLE_H } from '../../src/kernel/evoshadow';
 import { withConfig, DEFAULT_CONFIG } from '../../src/kernel/config';
@@ -56,6 +57,12 @@ ok('late expected is the sum of the chances, beside late seen', Math.abs(pl.expe
 // ---------- the exceptions desk ----------
 const de = row(scoreClaims(agents, 'sandbox', later), 'desk');
 ok('desk: its recorded outcomes, one good and one bad; one with nothing heard is unknown', de.score.k === 1 && de.score.n === 2 && de.unknown === 1);
+ok('desk: a right one that rests only on nothing contradicting it is counted as such, and the line says so', (() => {
+  const quiet = agents.map((e) => (e.type === 'AGENT_OUTCOME' ? ({ ...e, items: e.items.map((x) => ({ ...x, why: MOVED_ON })) } as KernelEvent) : e));
+  const q = row(scoreClaims(quiet, 'sandbox', later), 'desk');
+  return de.weak === 0 && q.weak === 1 && q.score.k === 1 && q.row.right.includes('weaker evidence');
+})());
+ok('the desk still words that outcome this way', readFileSync('src/kernel/agents/lead.ts', 'utf8').includes(MOVED_ON));
 ok('desk: before 30 days the same one is open', row(scoreClaims(agents, 'sandbox', t0 + 10 * D), 'desk').open === 1);
 ok('desk: a refused one stays apart from the rate, and a shadow answer is not shown at all', de.refused.n === 1 && de.refused.unknown === 1 && !de.claims.some((c) => c.ref === 'S'));
 

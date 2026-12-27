@@ -165,6 +165,7 @@ function Detail({ r, now }: { r: RowScore; now: number }) {
     return [...r.claims.filter(settled), ...r.claims.filter((c) => !settled(c))].slice(0, all ? 200 : LATEST);
   }, [r.claims, all]);
   const notes = [
+    r.weak > 0 && `Of the ${r.score.k} right, ${r.weak} ${r.weak === 1 ? 'rests' : 'rest'} only on nothing having contradicted ${r.weak === 1 ? 'it' : 'them'}.`,
     r.leanH != null && Math.abs(r.leanH) >= 1 && `It leans ${ETA_MISS.format(Math.abs(r.leanH))} too ${r.leanH < 0 ? 'early: deliveries come later than it says' : 'late: deliveries come sooner than it says'}.`,
     r.expected && `The chances add up to ${r.expected.late.toFixed(1)} late of ${plural(r.expected.n, 'shipment')}; ${r.expected.seen} ${r.expected.seen === 1 ? 'was' : 'were'}.`,
     r.refused.n > 0 && `${plural(r.refused.n, 'was refused', 'were refused')}: ${without(r)}.`,

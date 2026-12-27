@@ -37,6 +37,9 @@ const H = 3600_000;
 const D = 24 * H;
 /** An agent's finished action with no outcome recorded this long after is unknown, not open. */
 export const NO_WORD_D = 30;
+/** How the exceptions desk words an outcome that rests on nothing having contradicted it (agents/lead.ts); predscoretest.ts
+ *  checks that the two still say the same. */
+export const MOVED_ON = 'The shipment moved on and nothing contradicted it.';
 /** What the range on a booking claims: the 10th to the 90th percentile of the twin's futures. */
 export const BOOKING_COVERAGE = 0.8;
 
@@ -63,7 +66,7 @@ export const ROWS: RowInfo[] = [
   { id: 'dispute', kind: 'invoice', label: 'Charges disputed', basis: 'recorded', right: 'The carrier gave a credit, or the money came back another way.', without: ['money came back anyway', ''] },
   { id: 'finding', kind: 'invoice', label: 'Findings opened as a case', basis: 'recorded', right: 'The money came back. A case rejected or written off counts as wrong.' },
   { id: 'move', kind: 'move', label: 'Ops room moves', basis: 'recorded', right: 'The shipment was on time after the move. That does not prove the move did it.', without: ['on time without it', 'late without it'] },
-  { id: 'desk', kind: 'move', label: 'Exceptions desk', basis: 'recorded', right: 'What the log recorded afterwards bore the action out, as the desk’s own record has it.', without: ['', ''] },
+  { id: 'desk', kind: 'move', label: 'Exceptions desk', basis: 'recorded', right: 'What the log recorded afterwards bore the action out, as the desk’s own record has it. Some count only because the shipment moved on and nothing contradicted the action, which is weaker evidence than on the other lines.', without: ['', ''] },
   { id: 'booking', kind: 'booking', label: 'Carrier desk bookings', basis: 'recorded', right: 'Delivered by the date it was needed, with the carriers proposed.', without: ['on time, booked another way', 'late, booked another way'] },
   { id: 'bookingRange', kind: 'booking', label: 'Arrival range on a booking', basis: 'recorded', right: 'Delivered inside the range stated when the booking was proposed.', claims: BOOKING_COVERAGE },
 ];
@@ -106,6 +109,8 @@ export interface Fate {
   errH?: number;
   /** the share of the amount asked that came back */
   back?: number;
+  /** right only because nothing contradicted it */
+  weak?: true;
   /** for a chance of being late: the chance, and whether it was */
   chance?: number;
   late?: boolean;
@@ -267,7 +272,7 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
     if (p.duty !== 'lead.exceptions' || p.shadow) continue;
     const c: Claim = { id: `desk|${p.id}`, row: 'desk', saidAt: p.at, ref: p.target.ref, ...(p.target.shipmentId ? about(p.target.shipmentId) : {}), said: p.title };
     if (p.status === 'refused' || p.status === 'changed') add(c, { state: 'refused', without: 'unknown', why: p.status === 'changed' ? 'A person did something else.' : 'Refused. The log does not say how it would have gone.' });
-    else if (p.outcome) add(c, { state: p.outcome.good ? 'right' : 'wrong', why: p.outcome.why });
+    else if (p.outcome) add(c, { state: p.outcome.good ? 'right' : 'wrong', why: p.outcome.why, ...(p.outcome.good && p.outcome.why === MOVED_ON ? { weak: true } : {}) });
     else if (p.done) add(c, now - p.done.at > NO_WORD_D * D ? { state: 'unknown', why: `Done, and nothing recorded on how it turned out in ${NO_WORD_D} days.` } : { state: 'open', why: 'Done. How it turned out is not known yet.' });
     else if (p.status === 'waiting' || p.status === 'approved') add(c, { state: 'open', why: 'Waiting for a person.' });
     else add(c, { state: 'apart', why: p.status === 'replaced' ? 'Newer facts made a new proposal.' : 'No longer needed.' });
@@ -364,6 +369,8 @@ export interface RowScore {
   back: number | null;
   /** late deliveries the chances add up to, and those seen */
   expected: { late: number; seen: number; n: number } | null;
+  /** of the right ones, how many are right only because nothing contradicted them */
+  weak: number;
   open: number;
   unknown: number;
   apart: number;
@@ -398,6 +405,7 @@ export function scorecard(claims: readonly Scored[], f: ScoreFilter): RowScore[]
       leanH: errs.length && !score.few ? stats(errs).biasH : null,
       back: backs.length && !score.few ? stats(backs).biasH : null,
       expected: ch.length ? { late: ch.reduce((a, x) => a + x.fate.chance!, 0), seen: ch.filter((x) => x.fate.late).length, n: ch.length } : null,
+      weak: xs.filter((x) => x.fate.weak).length,
       open: n(xs, 'open'),
       unknown: n(xs, 'unknown'),
       apart: n(xs, 'apart'),
