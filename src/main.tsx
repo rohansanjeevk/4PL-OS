@@ -10,4 +10,9 @@ import { installErrorReport } from './kernel/errorreport'
 
 installErrorReport() // standalone with a backend only: counts errors inside the page for the uptime record (#488)
 
-createRoot(document.getElementById('root')!).render(<App />)
+const draw = () => createRoot(document.getElementById('root')!).render(<App />)
+// Only somebody who chose another look, light or dark waits, for its stylesheet; everybody else never loads it (#1506)
+let chose = false
+try { chose = !!(localStorage.getItem('fourpl.look') || localStorage.getItem('fourpl.scheme')) } catch { /* storage switched off */ }
+if (chose) void import('./ui/look').then((m) => m.startLook()).catch(() => undefined).then(draw)
+else draw()

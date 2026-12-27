@@ -13,6 +13,7 @@ import { APP_LABEL, APPS } from '@/kernel/paths';
 import { usePaths } from './paths';
 import { askPassport, readPassportRef } from '@/kernel/passportlink';
 import { openControlRoom } from './controlroomOpen';
+import { currentLook, LOOKS, setLook, setScheme } from './look';
 
 interface Item {
   id: string;
@@ -151,6 +152,8 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning, onWelc
       { id: 'late', group: 'Views', label: 'Show late shipments', about: 'The Shipments list, only those predicted to arrive late.', run: () => (ui.setShipFilter({ risk: 'late' }), ui.go('shipments')) },
       { id: 'control-room', group: 'Views', label: 'Open the control room (full-screen wall display)', about: 'The globe, exceptions, radar warnings and decisions waiting, for a screen on the wall. Esc returns.', run: () => openControlRoom() },
       { id: 'customs', group: 'Views', label: 'Show shipments in customs', about: 'The Shipments list, only those waiting for clearance.', run: () => (ui.setShipFilter({ status: 'In customs' }), ui.go('shipments')) },
+      ...LOOKS.filter((l) => l.id !== currentLook()).map((l) => ({ id: `look-${l.id}`, group: 'Looks', label: `Look: ${l.name}`, about: `${l.about} Changes at once, and only in this browser.`, run: () => void setLook(l.id).catch(() => undefined) })),
+      ...([['light', 'Light'], ['dark', 'Dark'], ['auto', 'As my device']] as const).map(([id, name]) => ({ id: `scheme-${id}`, group: 'Looks', label: `Light or dark: ${name}`, about: 'Only in this browser.', run: () => setScheme(id) })),
       ...(onWelcome ? [{ id: 'welcome', group: 'Views', label: 'Show the welcome', about: 'What 4PL OS does, in one screen.', run: onWelcome }] : []),
       ...(k.canWrite
         ? [

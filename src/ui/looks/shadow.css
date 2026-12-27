@@ -1,0 +1,74 @@
+/* Long Shadow (#1506): painted steel on concrete under one light from the upper left. Square corners, heavy narrow
+   headings, and a hard shadow that is longer the more a thing stands out. On screen only: print always uses Current. */
+@font-face { font-family: 'Look Archivo'; src: url('../../assets/lookfonts/archivo.woff2') format('woff2'); font-weight: 100 900; font-display: swap; font-stretch: 62% 125%; size-adjust: 97%; ascent-override: 90%; descent-override: 21%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: 'Look Archivo'; src: url('../../assets/lookfonts/archivo-ext.woff2') format('woff2'); font-weight: 100 900; font-display: swap; font-stretch: 62% 125%; size-adjust: 97%; ascent-override: 90%; descent-override: 21%; line-gap-override: 0%; unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0; }
+@media screen {
+  :root[data-look='shadow'], :root[data-look='shadow'] .scheme-dark {
+    --bg: light-dark(#dadedf, #13171d);
+    --panel: light-dark(#e5e8e7, #1a2028);
+    --raise: light-dark(#f7f7f4, #242c36);
+    --ink: light-dark(#101316, #f4f2ec);
+    --muted: light-dark(#40474d, #b9c0c8);
+    --faint: light-dark(#4a5157, #a5adb6);
+    --line: light-dark(#b3babd, #38424e);
+    --line2: light-dark(#cad0d2, #28303a);
+    --sel: light-dark(#c5cdd1, #303a47);
+    --hover: light-dark(#d3d9db, #29323d);
+    --rail: #17407f;
+    --railink: #dce6f5;
+    --amber: light-dark(#744a00, #f0b323);
+    --amberbg: light-dark(#f5dfa9, #40300a);
+    --red: light-dark(#ad1f0b, #ff8a72);
+    --redbg: light-dark(#f5cfc6, #4a1c12);
+    --ok: light-dark(#1a5f3a, #79c795);
+    --okbg: light-dark(#cde3d2, #17361f);
+    --ai: light-dark(#17479a, #93b6f5);
+    --aibg: light-dark(#d0ddf3, #1b2f55);
+    --s1: light-dark(#1d4f9c, #4f8ae0);
+    --s2: light-dark(#c4560a, #f07a2a);
+    --q1: light-dark(#9db8de, #203f70);
+    --q2: light-dark(#6d94cc, #2f5da3);
+    --q3: light-dark(#3f6fb5, #4b82d0);
+    --q4: light-dark(#1d4f9c, #86aeea);
+    --q5: light-dark(#0c2a5b, #cbdcf7);
+    --grid: light-dark(#c8ced1, #2b343f);
+    --axis: light-dark(#8f989d, #566270);
+    --r-control: 0px;
+    --r-card: 0px;
+    --r-label: 0px;
+    --shadow-rest: 1px 1px 0 light-dark(rgb(16 19 22 / .28), rgb(0 0 0 / .6));
+    --shadow-lift: 7px 5px 0 light-dark(rgb(16 19 22 / .26), rgb(0 0 0 / .55));
+    --shadow-float: 0 0 0 1px light-dark(rgb(16 19 22 / .3), rgb(255 255 255 / .12)), 12px 9px 0 light-dark(rgb(16 19 22 / .3), rgb(0 0 0 / .6));
+    --t-quick: 80ms;
+    --t-base: 150ms;
+    --t-slow: 260ms;
+    --ease-enter: cubic-bezier(.1, .9, .2, 1);
+    --font-text: 'Look Archivo', 'IBM Plex Sans', system-ui, sans-serif;
+    --font-mono: 'Look Archivo', 'IBM Plex Mono', ui-monospace, monospace;
+    --font-head: var(--font-text);
+    --w-head: 800;
+    --wd-head: 64%;
+    --ls-head: -.012em;
+    --font-sub: var(--font-text);
+    --w-sub: 750;
+    --wd-sub: 82%;
+    --ls-sub: -.004em;
+  }
+  :root[data-look='shadow'] :is(h1, .text-page) { font-family: var(--font-head); font-weight: var(--w-head); font-stretch: var(--wd-head); letter-spacing: var(--ls-head); }
+  :root[data-look='shadow'] :is(h2, h3, .text-section) { font-family: var(--font-sub); font-weight: var(--w-sub); font-stretch: var(--wd-sub); letter-spacing: var(--ls-sub); }
+  :root[data-look='shadow'] :is(.text-figure, .stat-row .tnum.font-semibold) { font-family: var(--font-head); font-weight: var(--w-head); font-stretch: var(--wd-head); letter-spacing: var(--ls-head); }
+  :root[data-look='shadow'] :is(h2, h3, .text-section) { font-size: 17px; }
+  :root[data-look='shadow'] h1.text-page { font-size: 38px; line-height: 36px; }
+  :root[data-look='shadow'] .stat-row .tnum.font-semibold { font-size: 36px; line-height: 34px; }
+  :root[data-look='shadow'] main .bg-panel:has(> div > h1) { border-bottom: 0; box-shadow: inset 0 -4px 0 var(--ink); padding-bottom: 16px; }
+  :root[data-look='shadow'] thead th { font-weight: 650; color: var(--ink); }
+  :root[data-look='shadow'] .stat-row > * { border-right-width: 1px; }
+  :root[data-look='shadow'] :is(.bg-ink.text-bg) { background: light-dark(#c42a12, #ff6f50); color: light-dark(#fff, #1b0a05); }
+  /* the rail is the long side of a container; the open app is a door in it */
+  :root[data-look='shadow'] nav[aria-label='Apps'] { background: repeating-linear-gradient(180deg, #1a4789 0 5px, #133768 5px 7px, #17407f 7px 12px, #1d4d95 12px 14px); }
+  :root[data-look='shadow'] nav[aria-label='Apps'] > span[aria-hidden] { background: #c42a12; box-shadow: 5px 4px 0 rgb(0 0 0 / .42); }
+  :root[data-look='shadow'] nav[aria-label='Apps'] > span[aria-hidden]::before { display: none; }
+  :root[data-look='shadow'] nav[aria-label='Apps'] button:not([aria-current]):hover { background: rgb(0 0 0 / .3); }
+  :root[data-look='shadow'] nav[aria-label='Apps'] :is(.text-\[\#8b8a85\]) { color: #c6d5ec; }
+  @media (max-width: 639px) { :root[data-look='shadow'] h1.text-page { font-size: 31px; line-height: 30px; } :root[data-look='shadow'] .stat-row .tnum.font-semibold { font-size: 29px; line-height: 28px; } }
+}

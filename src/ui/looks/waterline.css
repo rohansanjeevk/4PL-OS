@@ -1,0 +1,77 @@
+/* The Waterline (#1506): sea light above, deep water in the rail, headings thin and large, no lines where space will do.
+   On screen only: print and PDF always use Current. Sets the tokens of src/index.css; docs/DESIGN.md "Looks". */
+@font-face { font-family: 'Look Anek'; src: url('../../assets/lookfonts/anek.woff2') format('woff2'); font-weight: 100 800; font-display: swap; font-stretch: 75% 125%; size-adjust: 104%; ascent-override: 87%; descent-override: 23%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: 'Look Anek'; src: url('../../assets/lookfonts/anek-ext.woff2') format('woff2'); font-weight: 100 800; font-display: swap; font-stretch: 75% 125%; size-adjust: 104%; ascent-override: 87%; descent-override: 23%; line-gap-override: 0%; unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0; }
+@media screen {
+  :root:is([data-look='waterline'], [data-look='mix']), :root:is([data-look='waterline'], [data-look='mix']) .scheme-dark {
+    --bg: light-dark(#eaf1f1, #08151b);
+    --panel: light-dark(#f5f9f9, #0c1c23);
+    --raise: light-dark(#ffffff, #132730);
+    --ink: light-dark(#08242a, #e8f2f2);
+    --muted: light-dark(#3b585f, #a0b8be);
+    --faint: light-dark(#48646b, #8fa8ae);
+    --line: light-dark(#c6d6d8, #24404a);
+    --line2: light-dark(#dbe6e7, #183038);
+    --sel: light-dark(#d3e5e5, #1b3640);
+    --hover: light-dark(#e2eeee, #152b34);
+    --rail: #0a3d46;
+    --railink: #d3e8e8;
+    --amber: light-dark(#8a5300, #edb55e);
+    --amberbg: light-dark(#f7e8cb, #3b2d12);
+    --red: light-dark(#ad2d15, #ff8a70);
+    --redbg: light-dark(#f9ddd4, #43201a);
+    --ok: light-dark(#1a6b4a, #66c79a);
+    --okbg: light-dark(#d5ede1, #12352a);
+    --ai: light-dark(#12568c, #86bdf0);
+    --aibg: light-dark(#dbe9f6, #12304a);
+    --s1: light-dark(#1b7f97, #2f9fb8);
+    --s2: light-dark(#d65f28, #e8793f);
+    --q1: light-dark(#93cccd, #17474f);
+    --q2: light-dark(#5aacb0, #1f6b74);
+    --q3: light-dark(#2c888e, #2f929b);
+    --q4: light-dark(#15666e, #68bdc3);
+    --q5: light-dark(#053b44, #bfe6e8);
+    --grid: light-dark(#d9e4e5, #1a323b);
+    --axis: light-dark(#a3b9bd, #456370);
+    --r-control: 14px;
+    --r-card: 14px;
+    --r-label: 7px;
+    --shadow-rest: 0 0 0 0 transparent;
+    --shadow-lift: 0 10px 24px -8px light-dark(rgb(5 59 68 / .28), rgb(0 0 0 / .6));
+    --shadow-float: 0 0 0 1px light-dark(rgb(5 59 68 / .08), rgb(255 255 255 / .07)), 0 24px 60px -12px light-dark(rgb(5 59 68 / .34), rgb(0 0 0 / .75));
+    --t-base: 240ms;
+    --t-slow: 520ms;
+    --ease-enter: cubic-bezier(.16, 1, .3, 1);
+    --ease-move: cubic-bezier(.45, 0, .1, 1);
+    --font-text: 'Look Anek', 'IBM Plex Sans', system-ui, sans-serif;
+    --font-mono: 'Look Anek', 'IBM Plex Mono', ui-monospace, monospace;
+    --font-head: var(--font-text);
+    --w-head: 300;
+    --wd-head: 90%;
+    --ls-head: -.025em;
+    --font-sub: var(--font-text);
+    --w-sub: 500;
+    --wd-sub: 100%;
+    --ls-sub: -.005em;
+  }
+  :root:is([data-look='waterline'], [data-look='mix']) :is(h1, .text-page) { font-family: var(--font-head); font-weight: var(--w-head); font-stretch: var(--wd-head); letter-spacing: var(--ls-head); }
+  :root:is([data-look='waterline'], [data-look='mix']) :is(h2, h3, .text-section) { font-family: var(--font-sub); font-weight: var(--w-sub); font-stretch: var(--wd-sub); letter-spacing: var(--ls-sub); }
+  :root:is([data-look='waterline'], [data-look='mix']) :is(.text-figure, .stat-row .tnum.font-semibold) { font-family: var(--font-head); font-weight: var(--w-head); font-stretch: var(--wd-head); letter-spacing: var(--ls-head); }
+  :root:is([data-look='waterline'], [data-look='mix']) h1.text-page { font-size: 32px; line-height: 36px; }
+  :root:is([data-look='waterline'], [data-look='mix']) .stat-row .tnum.font-semibold { font-size: 32px; line-height: 34px; }
+  /* the page's head is the sky, and the line under it is the water */
+  :root:is([data-look='waterline'], [data-look='mix']) main .bg-panel:has(> div > h1) {
+    border-bottom-color: transparent; padding-bottom: 22px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='10' fill='none' stroke='%231b7f97' stroke-width='1.4'%3E%3Cpath d='M0 5c20-5 40-5 60 0s40 5 60 0 40-3.500 60 0 40 3.500 60 0'/%3E%3C/svg%3E"), linear-gradient(light-dark(#d3e1e6, #16303b), var(--panel));
+    background-repeat: repeat-x, no-repeat; background-position: 0 100%, 0 0; background-size: 240px 10px, 100% 100%;
+  }
+  :root:is([data-look='waterline'], [data-look='mix']) body > * header.bg-panel { background: light-dark(#d3e1e6, #16303b); border-bottom-color: transparent; }
+  :root:is([data-look='waterline'], [data-look='mix']) .stat-row > * { border-right-color: transparent; }
+  :root:is([data-look='waterline'], [data-look='mix']) thead th { color: var(--muted); }
+  :root:is([data-look='waterline'], [data-look='mix']) nav[aria-label='Apps'] { background: linear-gradient(#14666c, #0a3d46 34%, #03222a); }
+  :root:is([data-look='waterline'], [data-look='mix']) nav[aria-label='Apps'] > span[aria-hidden] { background: rgb(255 255 255 / .17); }
+  :root:is([data-look='waterline'], [data-look='mix']) nav[aria-label='Apps'] > span[aria-hidden]::before { display: none; }
+  :root:is([data-look='waterline'], [data-look='mix']) nav[aria-label='Apps'] button:not([aria-current]):hover { background: rgb(255 255 255 / .09); }
+  :root:is([data-look='waterline'], [data-look='mix']) nav[aria-label='Apps'] :is(.text-\[\#8b8a85\]) { color: #b7d3d4; }
+  @media (max-width: 639px) { :root:is([data-look='waterline'], [data-look='mix']) h1.text-page { font-size: 27px; line-height: 30px; } :root:is([data-look='waterline'], [data-look='mix']) .stat-row .tnum.font-semibold { font-size: 26px; line-height: 28px; } }
+}

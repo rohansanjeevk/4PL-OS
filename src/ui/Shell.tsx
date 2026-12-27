@@ -61,6 +61,7 @@ import type { Shape } from "./Skeleton";
 import { remember } from "./recent";
 import { CONTROL_ROOM_EVENT } from "./controlroomOpen";
 import { PathCtx, PathSwitch, usePathState } from "./paths";
+import { LookSwitch } from "./LookSwitch";
 import { railApps, type AppId } from "@/kernel/paths";
 import { InboxBell } from "./InboxBell";
 import { requestPlan } from "@/kernel/inbox";
@@ -663,7 +664,7 @@ export function Shell() {
             </Later>
           )}
           <div className="flex min-h-0 flex-1">
-            <main className={cx("min-w-0 flex-1", routePending && "opacity-70 transition-opacity")} aria-busy={routePending}>
+            <main data-route={route} className={cx("min-w-0 flex-1", routePending && "opacity-70 transition-opacity")} aria-busy={routePending}>
               <Loading shape={SHAPE[route] ?? "list"}>
                 {/* a new screen rises into place (#1073); inside the boundary, so it does when its file arrives */}
                 <div key={welcoming ? "welcome" : route} className="h-full animate-rise">
@@ -1078,6 +1079,7 @@ const TopBar = memo(function TopBar({
         )}
         <SyncBadge />
         <InboxBell onOpenPlan={onOpenPlan} />
+        <LookSwitch />
         {signOut && (
           <button
             onClick={() => void signOut()}
