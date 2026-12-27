@@ -81,7 +81,7 @@ jobs:
 
   # The browser tests, split into four parallel parts (#858). Not required checks by themselves: the job below is.
   browser-shard:
-    name: Browser shard ${{ matrix.shard }} (${{ matrix.workers }} at once)
+    name: Browser shard ${{ matrix.shard }}
     needs: artifact
     if: needs.artifact.outputs.app != 'false'
     runs-on: ubuntu-latest
@@ -90,7 +90,6 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
-        workers: [2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -99,13 +98,11 @@ jobs:
           name: artifact
           path: artifact
       - uses: ./.github/actions/browser
-      - run: nproc; free -g | head -2; node scripts/browser-shard.mjs ${{ matrix.shard }}/4
-        env:
-          PW_WORKERS: ${{ matrix.workers }}
+      - run: node scripts/browser-shard.mjs ${{ matrix.shard }}/4
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report-${{ matrix.shard }}-${{ matrix.workers }}
+          name: playwright-report-${{ matrix.shard }}
           path: |
             playwright-report
             test-results
