@@ -18,7 +18,7 @@
 //                 Both are shares with a 95% Wilson range. Measured
 import type { KernelEvent, ShipmentState } from './types';
 import type { OrderState } from './orders';
-import { wilson } from './metrics';
+import { wilson } from './stats';
 import { legSla } from './sla';
 import { lineKey, linesOf, receivedOf } from './stock';
 import type { FamilyId } from './eventfamily';

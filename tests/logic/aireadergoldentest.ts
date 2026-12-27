@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { ok, done } from './_ok';
 import { caseProblems, gradeReply, type GoldenCase } from '../../src/kernel/aibench';
-import { extractText, scenarioFromText, setSampleProvider } from '../../src/kernel/ai';
+import { setSampleProvider } from '../../src/kernel/ai';
+import { extractText, scenarioFromText } from '../../src/kernel/aitasks';
 import { candidatesOf, readDocument } from '../../src/kernel/docread';
 import { readScenario } from '../../src/kernel/scenario';
 

@@ -3,7 +3,8 @@
 //
 // Nothing here settles anything. Each reading keeps the passage in its own words, and says when a careful person would
 // ask instead of taking it: a condition, working days, words and figures that differ, months counted as days.
-import { readClientContract, type TermKey } from './clientcontract';
+import { type TermKey } from './clientcontract';
+import { readClientContract } from './clientcontractread';
 import { parseDate, passages } from './contract';
 import { readDate } from './sheetclean';
 

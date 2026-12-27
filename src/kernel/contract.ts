@@ -8,6 +8,7 @@ import { describe, parseSchedule, scheduleErrors, type Schedule } from './freeti
 // but cannot be read with confidence, or that leaves the amount to someone's discretion, is listed as
 // unclear and never turned into a number. Nothing is published until a person approves it; publishing
 // writes the existing RATECARD_PUBLISHED events, so audit and the demurrage clock pick the terms up.
+import { locate, norm } from './locate';
 import type { Mode } from './types';
 import type { Ccy } from './orders';
 import { CHARGE_LABEL, type ChargeCode, type RateCard, type RateCharge } from './audit';
@@ -52,31 +53,7 @@ export interface Reading {
 }
 
 // ---------- shared helpers ----------
-const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
-/** Where a passage occurs in the text, ignoring differences in spacing and case; -1 if it does not. */
-export function locate(text: string, passage: string): number {
-  const p = norm(passage).toLowerCase();
-  if (!p) return -1;
-  const flat: number[] = [];
-  let out = '';
-  let space = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (/\s/.test(c)) {
-      if (!space && out) {
-        out += ' ';
-        flat.push(i);
-      }
-      space = true;
-    } else {
-      out += c.toLowerCase();
-      flat.push(i);
-      space = false;
-    }
-  }
-  const j = out.indexOf(p);
-  return j < 0 ? -1 : flat[j];
-}
+export { locate };
 const CCY: [RegExp, Ccy][] = [
   [/\b(?:USD|US\$)|\$/, 'USD'],
   [/\bEUR\b|€/, 'EUR'],

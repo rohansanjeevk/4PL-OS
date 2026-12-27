@@ -134,7 +134,7 @@ ok('no path names the non-SIMD core', !('core' in VENDOR_PATHS) && !/tesseract-c
 ok('the core path is a .js file, so Tesseract never chooses a core itself (its CDN default)', VENDOR_PATHS.coreSimd.endsWith('.js') && src.includes('corePath: at(VENDOR_PATHS.coreSimd)'));
 ok('the SIMD check is a WebAssembly.validate probe, and Node passes it', /WebAssembly\.validate\(SIMD_PROBE\)/.test(src) && hasSimd() === true);
 ok('OCR uses the replaceable check', ocrSupport.simd === hasSimd);
-ok('nothing in the kernel names a CDN', !/cdnjs|jsdelivr|unpkg/.test(readFileSync('src/kernel/ai.ts', 'utf8') + src));
+ok('nothing in the kernel names a CDN', !/cdnjs|jsdelivr|unpkg/.test(readFileSync('src/kernel/ai.ts', 'utf8') + readFileSync('src/kernel/aitasks.ts', 'utf8') + src));
 
 // ---------- a browser without WebAssembly SIMD (#355) ----------
 ocrSupport.simd = () => false;

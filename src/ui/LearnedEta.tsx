@@ -3,7 +3,8 @@ import { useKernel } from '@/kernel/kernel';
 import { project } from '@/kernel/projector';
 import { ETA_MISS, VERDICT_TEXT, type Cell } from '@/kernel/metrics';
 import { SEED } from '@/kernel/evolve';
-import { learnedEventId, LEADS_H, MIN_MODE_N, projectLearned, replay, runCheck, type LeadResult } from '@/kernel/learneta';
+import { learnedEventId, LEADS_H, MIN_MODE_N, projectLearned, replay, type LeadResult } from '@/kernel/learneta';
+import { runCheck } from '@/kernel/learnetacheck';
 import type { KernelEvent } from '@/kernel/types';
 import { Btn, cx, Intro } from './bits';
 

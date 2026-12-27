@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { shownText } from '@/kernel/privacy';
 import { useKernel } from '@/kernel/kernel';
 import { needsEway } from '@/kernel/eway';
 import { EwayRecord } from './EwayForm';
@@ -414,8 +415,8 @@ function describe(e: KernelEvent): string {
     case 'POD_UPLOADED':
       return 'Proof of delivery received';
     case 'POD_CAPTURED':
-      if (e.stage === 'pickup') return `Pickup photo and signature from the driver, handed over by ${e.signedBy} · leg ${e.legSeq}${e.milestone === 'queued' ? ' · pickup time waiting in the intake queue' : ''}`;
-      return `Delivery photo and signature from the driver, signed by ${e.signedBy} · leg ${e.legSeq}${e.milestone === 'queued' ? ' · delivery time waiting in the intake queue' : ''}`;
+      if (e.stage === 'pickup') return `Pickup photo and signature from the driver, handed over by ${shownText(e.signedBy)} · leg ${e.legSeq}${e.milestone === 'queued' ? ' · pickup time waiting in the intake queue' : ''}`;
+      return `Delivery photo and signature from the driver, signed by ${shownText(e.signedBy)} · leg ${e.legSeq}${e.milestone === 'queued' ? ' · delivery time waiting in the intake queue' : ''}`;
     case 'CONTAINER_RETURNED':
       return 'Empty container returned';
     case 'CONTAINER_RELEASED':

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { ok, done } from './_ok';
-import { checkReadingWithClaude, readDocWithClaude, setSampleProvider } from '../../src/kernel/ai';
+import { setSampleProvider } from '../../src/kernel/ai';
+import { checkReadingWithClaude, readDocWithClaude } from '../../src/kernel/aitasks';
 import { readDocByRules, type Doc } from '../../src/kernel/docs';
 import { fieldOf, readDocument } from '../../src/kernel/docread';
 

@@ -12,17 +12,8 @@ import {
   validFactor,
   type Factor,
 } from '../../src/kernel/carbonfactors';
-import {
-  CLIENT_CONTRACT_EVENT_FAMILY,
-  CLOCK_KEYS,
-  MODE_WORD,
-  REMIND_D,
-  TERM_KEYS,
-  clientContractPrompt,
-  clockParts,
-  renewalOf,
-  termLabel,
-} from '../../src/kernel/clientcontract';
+import { CLIENT_CONTRACT_EVENT_FAMILY, CLOCK_KEYS, MODE_WORD, REMIND_D, TERM_KEYS, clockParts, renewalOf } from '../../src/kernel/clientcontract';
+import { clientContractPrompt, termLabel } from '../../src/kernel/clientcontractread';
 import {
   EXPERT_MIN_GOOD_LO,
   KNOW_HOW_EVENT_FAMILY,

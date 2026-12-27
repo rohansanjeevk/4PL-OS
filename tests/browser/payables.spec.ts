@@ -16,6 +16,8 @@ test('approved invoices are paid through a run a person approves', async ({ app 
   await page.getByRole('button', { name: 'Payables & cash' }).click();
   await expect(page.getByTestId('pay-summary')).toContainText(/[1-9]\d* payables?/, { timeout: 30_000 });
   await expect(page.getByRole('table', { name: 'Cash by week' })).toContainText('and anything overdue');
+  // freight still on its way is in this figure, so it is not called delivered (#1425)
+  await expect(page.getByLabel('Payables and cash')).toContainText(/₹[\d,]+ of freight has no approved invoice yet, counting every leg that has started/);
   // TDS (#385): record one carrier with no PAN, so its invoices carry 20% TDS in the run
   const tds = page.getByRole('region', { name: 'TDS on carrier payments' });
   await expect(tds).toContainText('section 194C');

@@ -17,7 +17,7 @@
 //                  gross, TDS and net; a run fixes each invoice's TDS when drafted. The carrier is paid the net,
 //                  and the TDS goes to the government by the 7th of the month after the payment
 //   cash by week   money due out and in for each of the coming weeks, all measured from approved documents.
-//                  Freight delivered but not yet invoiced is an estimate with no due date, so it is shown as
+//                  Freight with no approved invoice yet is an estimate with no due date, so it is shown as
 //                  one figure beside the weeks and never added to them (rule 10)
 import type { KernelEvent } from './types';
 import type { InvoiceState } from './audit';

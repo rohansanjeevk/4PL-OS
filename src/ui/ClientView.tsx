@@ -1,7 +1,8 @@
 import { fmtKg, partsText } from '@/kernel/carbon';
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { AiError, gmailCreateDraft, rewriteNotice } from '@/kernel/ai';
+import { AiError, gmailCreateDraft } from '@/kernel/ai';
+import { rewriteNotice } from '@/kernel/aitasks';
 import { CLIENT, CLIENTS, MODE_LABEL } from '@/kernel/ref';
 import { buildRows, MEASURE } from '@/kernel/metrics';
 import { delayNoticeByRules, noticeAfterH, noticesDue, rewritePrompt, trackingView, weekly, weeklyByRules, type NoticeDue, type TrackRow } from '@/kernel/client';

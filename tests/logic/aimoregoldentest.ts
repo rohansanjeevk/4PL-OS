@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { ok, done } from './_ok';
-import { digestProse, incidentBrief, setSampleProvider } from '../../src/kernel/ai';
+import { setSampleProvider } from '../../src/kernel/ai';
+import { digestProse, incidentBrief } from '../../src/kernel/aitasks';
 import { caseProblems, gradeReply, type GoldenCase } from '../../src/kernel/aibench';
 import { digestByRules, digestFacts, type Digest } from '../../src/kernel/digest';
 

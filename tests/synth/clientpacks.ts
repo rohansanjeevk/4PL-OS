@@ -3,7 +3,7 @@
 import * as XLSX from 'xlsx';
 import { genericCandidate, parseCsv } from '../../src/kernel/intake';
 import { readSites } from '../../src/kernel/refsheets';
-import { readClientContract } from '../../src/kernel/clientcontract';
+import { readClientContract } from '../../src/kernel/clientcontractread';
 import { guessMapping, readOrders, readRateCards, toRecords } from '../../src/kernel/sheets';
 
 export type Section = 'client' | 'contract' | 'rates' | 'shipments' | 'orders' | 'sites' | 'instructions';

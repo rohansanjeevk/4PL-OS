@@ -7,7 +7,7 @@ import { chainKg, emissions, fmtKg, partsText, shipmentCo2 } from '../../src/ker
 import { applyFactors } from '../../src/kernel/carbonfactors';
 import { clientReport } from '../../src/kernel/carbonreport';
 import { trackingView, weekly, weeklyByRules } from '../../src/kernel/client';
-import { quarterReview } from '../../src/kernel/clientcontract';
+import { quarterReview } from '../../src/kernel/clientreview';
 import { splitEmissions } from '../../src/kernel/decarbon';
 import { MEASURE, buildRows } from '../../src/kernel/metrics';
 import type { KernelEvent, ShipmentState } from '../../src/kernel/types';
