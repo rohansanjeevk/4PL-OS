@@ -9,7 +9,7 @@
 //   kind      what is counted together: the move or charge for one client or carrier, and the move or charge for everyone
 //   pattern   at least MIN_N decisions on MIN_DAYS days, SHARE of them the same way, and unlikely to be chance once every
 //             kind looked at is allowed for (Benjamini-Hochberg). For one client or carrier "by chance" is half, or what
-//             the person does for all the others if that is more: a habit for one must differ from the habit for everyone.
+//             the person does for all the others (from MIN_N decisions) if that is more: a habit for one must differ from the habit for everyone.
 //             For everyone together it is LEAN, so that leaning one way is not called a habit
 //   asked     five times running the same way, before there is a pattern: the screen may ask once whether to offer it first.
 //             A yes is the person's setting (HABIT_SET) and is never called learned
@@ -48,6 +48,8 @@ export type Choice = 'take' | 'leave' | 'dispute' | 'accept' | 'approve';
 export interface DecisionCase {
   id: string;
   key: string;
+  /** the client or carrier it was for; '*' when one decision covered several */
+  of: string;
   by: string;
   at: number;
   choice: Choice;
@@ -63,7 +65,14 @@ export interface DecisionCase {
 export const planKey = (kind: LeverKind, clientId = '*') => `plan|${kind}|${clientId}`;
 export const invoiceKey = (code: ChargeCode, partyId = '*') => `invoice|${code}|${partyId}`;
 const wideOf = (key: string) => [...key.split('|').slice(0, 2), '*'].join('|');
-const isWide = (key: string) => key.endsWith('|*');
+export const isWide = (key: string) => key.endsWith('|*');
+/** "Any client" must not be one client under another name: no more than ONE_SHARE of its decisions may be for the same one. */
+const ONE_SHARE = 0.6;
+function broad(cases: readonly DecisionCase[]): boolean {
+  const n = new Map<string, number>();
+  for (const c of cases) if (c.of !== '*') n.set(c.of, (n.get(c.of) ?? 0) + 1);
+  return Math.max(0, ...n.values()) <= ONE_SHARE * cases.length;
+}
 const human = (id: string) => isPerson(id) && !isDesk(id);
 
 /**
@@ -103,14 +112,16 @@ export function decisionCases(inp: { events: readonly KernelEvent[]; invoices: r
     if (!p?.candidates?.length) continue; // an older plan did not keep what it had to choose from
     const was = alone.get(root);
     const put = new Set(p.actions.map((a) => a.id));
-    const add = (key: string, cands: PlanAction[]) => {
+    const add = (key: string, all: PlanAction[]) => {
+      // the moves the room put in its plan are the question; those it left out are, only where it put none of the kind
+      const firsts = all.filter((c) => put.has(c.id));
+      const cands = firsts.length ? firsts : all;
       const taken = cands.filter((c) => d.taken.has(c.id));
-      const firsts = cands.filter((c) => put.has(c.id));
-      // some taken and some left, or some put first and some not: not one choice, so not read
-      if ((taken.length && taken.length < cands.length) || (firsts.length && firsts.length < cands.length)) return;
+      if (taken.length && taken.length < cands.length) return; // some taken and some left is not one choice
       const ends = [...new Set(cands.map((c) => c.sid))].map((id) => inp.ships.get(id));
       const good = ends.every((s) => s?.actualDelivery) ? ends.every((s) => onTime(s!)) : null;
-      out.push({ id: `${root}|${key}`, key, by: d.by, at: d.at, choice: taken.length ? 'take' : 'leave', first: firsts.length ? 'take' : 'leave', ref: `${p.ref}, ${[...new Set(cands.map((c) => c.ref))].join(', ')}`, good, costInr: taken.reduce((a, c) => a + c.costInr, 0) });
+      const whose = new Set(cands.map((c) => c.clientId));
+      out.push({ id: `${root}|${key}`, key, of: whose.size === 1 ? [...whose][0] : '*', by: d.by, at: d.at, choice: taken.length ? 'take' : 'leave', first: firsts.length ? 'take' : 'leave', ref: `${p.ref}, ${[...new Set(cands.map((c) => c.ref))].join(', ')}`, good, costInr: taken.reduce((a, c) => a + c.costInr, 0) });
     };
     const groups = new Map<string, PlanAction[]>();
     for (const c of p.candidates) {
@@ -131,7 +142,7 @@ export function decisionCases(inp: { events: readonly KernelEvent[]; invoices: r
       if (!a || !human(a.by)) continue;
       const over = i.status === 'Approved' || i.status === 'Exported';
       const good = !over ? null : a.what === 'dispute' ? (i.credit == null ? false : i.credit > 0) : false;
-      for (const key of [invoiceKey(code, i.partyId), invoiceKey(code)]) out.push({ id: `${i.id}|${key}`, key, by: a.by, at: a.at, choice: a.what, first: 'dispute', ref: i.number, good, costInr: 0 });
+      for (const key of [invoiceKey(code, i.partyId), invoiceKey(code)]) out.push({ id: `${i.id}|${key}`, key, of: i.partyId, by: a.by, at: a.at, choice: a.what, first: 'dispute', ref: i.number, good, costInr: 0 });
     }
   }
   return out.sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
@@ -225,12 +236,13 @@ function readings(groups: ReadonlyMap<string, DecisionCase[]>, tallies: Tallies,
   const out: Read[] = [];
   for (const [key, t] of tallies) {
     const n = t.cases.length;
-    if (n < MIN_N || t.days < MIN_DAYS) continue;
+    if (n < MIN_N || t.days < MIN_DAYS || (isWide(key) && !broad(t.cases))) continue;
     const [choice, k] = [...t.n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
     let chance = isWide(key) ? LEAN : 0.5;
     if (!isWide(key)) {
       const f = family.get(wideOf(key))!;
-      if (f.n > n) chance = Math.min(0.95, Math.max(chance, (f.by.get(choice)! - k + 1) / (f.n - n + 2)));
+      // fewer than MIN_N for the others is too few to say what this person does for them
+      if (f.n - n >= MIN_N) chance = Math.min(0.95, Math.max(chance, (f.by.get(choice)! - k + 1) / (f.n - n + 2)));
     }
     out.push({ key, choice, k, n, days: t.days, p: Math.min(1, 2 * tail(k, n, chance)), cases: t.cases });
   }
@@ -335,6 +347,7 @@ export function habitsOf(who: string, all: readonly DecisionCase[], sets: readon
   const runs = new Map<string, Run>();
   for (const [key, cases] of groups) {
     const last = cases.filter((c) => c.at >= now - WINDOW_DAYS * D).slice(-ASK_RUN);
+    if (isWide(key) && !broad(last)) continue;
     if (last.length === ASK_RUN && last.every((c) => c.choice === last[0].choice) && new Set(last.map((c) => dayOf(c.at))).size >= MIN_DAYS) runs.set(key, { key, choice: last[0].choice, n: ASK_RUN });
   }
   return { who, read: mine.length, looked: rs.length, patterns, settings, runs, ever };
@@ -409,7 +422,7 @@ export function teamPatterns(cases: readonly DecisionCase[], events: readonly Ke
     const each = [...by.values()].map((x) => counted(x, now).slice(-MIN_N));
     const list = each.flat();
     const days = new Set(list.map((c) => dayOf(c.at))).size;
-    if (list.length < MIN_N || days < MIN_DAYS) continue;
+    if (list.length < MIN_N || days < MIN_DAYS || (isWide(key) && !broad(list))) continue;
     const [choice, k] = top(list);
     if (each.filter((x) => top(x)[0] === choice).length < 0.8 * by.size) continue;
     rs.push({ key, choice, k, n: list.length, days, p: Math.min(1, 2 * tail(k, list.length, 0.5)), cases: list, people: by.size });

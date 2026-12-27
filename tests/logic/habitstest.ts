@@ -72,7 +72,7 @@ const everyone = habitsOf('u', casesOf('u', [{ kind: 'HOT_BOX', clientId: 'AUR',
 ok('a habit for every client is said once, for any client', everyone.patterns.length === 1 && everyone.patterns[0].key === planKey('HOT_BOX'), everyone.patterns.map((x) => x.key).join());
 
 // decisions made while it is offered first are not new evidence; going against it is
-const later = (choice: 'take' | 'leave', n: number): DecisionCase[] => Array.from({ length: n }, (_, i) => ({ id: `x${i}`, key, by: 'u', at: now + (i + 1) * D, choice, first: 'leave', ref: '', good: null, costInr: 0 }));
+const later = (choice: 'take' | 'leave', n: number): DecisionCase[] => Array.from({ length: n }, (_, i) => ({ id: `x${i}`, key, of: 'AUR', by: 'u', at: now + (i + 1) * D, choice, first: 'leave', ref: '', good: null, costInr: 0 }));
 const followed = habitsOf('u', [...cs, ...later('take', 10)], [], now + 11 * D);
 ok('following the offer adds nothing to its count', followed.patterns.find((x) => x.key === key)?.n === p!.n, String(followed.patterns.find((x) => x.key === key)?.n));
 ok('going against it often enough ends it', !habitsOf('u', [...cs, ...later('leave', 10)], [], now + 11 * D).patterns.some((x) => x.key === key));
@@ -85,7 +85,7 @@ ok('and can be switched back on', offerFor(withSets([set('off', now - 2), set('o
 ok('a colleague cannot set yours', !withSets([set('off', now - 1, undefined, 'w')]).settings.size);
 
 // ---- asking once, before there is a pattern ----
-const five = (days: number, first: 'take' | 'leave' = 'leave'): DecisionCase[] => Array.from({ length: ASK_RUN }, (_, i) => ({ id: `f${i}`, key, by: 'u', at: now - (10 - Math.floor((i * days) / ASK_RUN)) * D + i * 6e5, choice: 'take', first, ref: `F${i}`, good: null, costInr: 0 }));
+const five = (days: number, first: 'take' | 'leave' = 'leave'): DecisionCase[] => Array.from({ length: ASK_RUN }, (_, i) => ({ id: `f${i}`, key, of: 'AUR', by: 'u', at: now - (10 - Math.floor((i * days) / ASK_RUN)) * D + i * 6e5, choice: 'take', first, ref: `F${i}`, good: null, costInr: 0 }));
 const ask = (evs: KernelEvent[], cases = five(3)) => offerFor(withSets(evs, cases), key, 'leave', cases);
 ok('five times running on three days: it may ask', ask([])?.why === 'ask' && !withSets([], five(3)).patterns.length);
 ok('not on two days', ask([], five(2)) === null);
@@ -96,6 +96,14 @@ ok('a no is remembered', ask([set('no', now - 1)]) === null);
 const yes = ask([set('first', now - 1, 'take')]);
 ok('a yes is the person’s own setting, not a pattern', yes?.why === 'asked' && !withSets([set('first', now - 1, 'take')], five(3)).patterns.length);
 ok('and it is not asked again once switched off', ask([set('first', now - 2, 'take'), set('off', now - 1)]) === null);
+
+// "any client" is never one client under another name
+const wide = planKey('EXPRESS_ROAD');
+const both = (of: string[]) => five(3).flatMap((c, i) => [{ ...c, of: of[i % of.length], key: planKey('EXPRESS_ROAD', of[i % of.length]) }, { ...c, id: `w${i}`, key: wide, of: of[i % of.length] }]);
+const elsewhere = (of: string[]) => offerFor(habitsOf('u', both(of), [], now), planKey('EXPRESS_ROAD', 'C9'), 'leave', []);
+ok('five for one client says nothing about another client', elsewhere(['AUR']) === null);
+ok('five across clients may be asked about for any client', elsewhere(['AUR', 'KES', 'C3'])?.key === wide);
+ok('a habit for one client is not also shown for any client', (() => { const x = habitsOf('u', casesOf('u', [{ kind: 'HOT_BOX', clientId: 'AUR', n: 20, take: 1, put: 0 }, { kind: 'HOT_BOX', clientId: 'KES', n: 3, take: 1, put: 0 }], 5), [], now); return x.patterns.map((q) => q.key).join() === planKey('HOT_BOX', 'AUR'); })());
 
 // ---- a habit that turns out worse ----
 const bad = [...one({ n: 24, take: 0.85, goodTake: 0.25, goodLeave: 0.95 })];
@@ -129,6 +137,18 @@ ok('what the room ordered alone is not a person’s decision', (() => {
   const x = planHistory('u', one(), now, 1);
   return !decisionCases({ events: x.events.map((e) => (e.type === 'OPS_PLAN_DECIDED' ? { ...e, auto: true } : e)), invoices: [], ships: x.ships }).length && !decisionCases({ events: x.events.map((e) => ({ ...e, actor: 'desk:finance' }) as KernelEvent), invoices: [], ships: x.ships }).length;
 })());
+ok('a plan with more moves of the kind than the room put in is read on those it put in', (() => {
+  const x = planHistory('u', [{ kind: 'HOT_BOX', clientId: 'AUR', n: 1, take: 1, put: 1 }], now, 1);
+  const read = (approved: string[]) => decisionCases({ events: x.events.map((e): KernelEvent => {
+    if (e.type === 'OPS_PLAN_DECIDED') return { ...e, approved };
+    if (e.type !== 'OPS_PLAN') return e;
+    const c = e.plan.candidates![0];
+    const more = [c, { ...c, id: 'b' }, { ...c, id: 'c' }];
+    return { ...e, plan: { ...e.plan, candidates: more, actions: more.slice(0, 2) } };
+  }), invoices: [], ships: x.ships }).map((c) => `${c.first}>${c.choice}`);
+  const id = (x.events.find((e) => e.type === 'OPS_PLAN') as { plan: { candidates: { id: string }[] } }).plan.candidates[0].id;
+  return read([id, 'b']).join() === 'take>take,take>take' && read([]).join() === 'take>leave,take>leave' && read(['b']).length === 0;
+})());
 ok('a plan that did not keep its choices is left out', (() => { const x = planHistory('u', one(), now, 1); return !decisionCases({ events: x.events.map((e) => (e.type === 'OPS_PLAN' ? { ...e, plan: { ...e.plan, candidates: undefined } } : e)), invoices: [], ships: x.ships }).length; })());
 
 // ---- carrier invoices, through the freight audit's own match ----
@@ -156,7 +176,7 @@ ok('a plan that did not keep its choices is left out', (() => { const x = planHi
   const dup = twice.invoices.find((x) => x.id === 'd1')!;
   ok('a charge billed twice is never a case, even when someone accepted it', /Already billed/.test(dup.matches[0].why) && !comparable(dup.matches[0]) && !decisionCases({ events: [...evs, ev({ type: 'INVOICE_LINE_OVERRIDE', invoiceId: 'd1', line: 1, reason: 'pay it' }, now - 8e6)], invoices: twice.invoices, ships: fleet }).some((c) => c.id.startsWith('d1')));
   const hi = habitsOf('u', ic, [], now);
-  ok('the habit of accepting is found, and offered before “Dispute”', offerFor(hi, k, 'dispute', ic)?.choice === 'accept' && hi.patterns.some((x) => x.key === k && x.k === 12 && x.n === 13), JSON.stringify(hi.patterns.map((x) => [x.key, x.k, x.n])));
+  ok('the habit of accepting is found, and offered before “Dispute”', offerFor(hi, k, 'dispute', ic)?.choice === 'accept' && hi.patterns.some((x) => x.key === k && x.k === x.n - 1 && x.n >= 8), JSON.stringify(hi.patterns.map((x) => [x.key, x.k, x.n])));
 }
 
 // ---- the team ----

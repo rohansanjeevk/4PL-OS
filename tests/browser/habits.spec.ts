@@ -66,6 +66,7 @@ test('a habit is offered first, explained, and switched off', async ({ app }) =>
   await expect(line).toContainText(/offered first, because you accepted the line \d+ of \d+ times/, { timeout: 30_000 });
   await expect(page.getByRole('button', { name: 'Accept with a reason' })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Dispute \d+ line/ })).toBeVisible(); // nothing is hidden
+  await page.waitForTimeout(500);
   await page.screenshot({ path: test.info().outputPath('habits-invoice.png') });
 
   await line.getByRole('button', { name: 'How you decide' }).click();
@@ -101,10 +102,7 @@ test('after five of the same it asks once, and a yes lists the move last without
     const store = JSON.parse(localStorage.getItem(KEY)!);
     const all = (Object.values(store) as { event?: any; events?: any[] }[]).flatMap((d) => (d.event ? [d.event] : (d.events ?? [])));
     const e = all.filter((x) => x.type === 'OPS_PLAN').sort((a, b) => b.recordedAt - a.recordedAt)[0];
-    const put = new Set(e.plan.actions.map((a: any) => a.id));
-    // a kind the plan takes in full: one taken in part is not one choice
-    const c = e.plan.actions.find((a: any) => e.plan.candidates.every((x: any) => x.kind !== a.kind || x.clientId !== a.clientId || put.has(x.id)));
-    if (!c) throw new Error('no move taken in full');
+    const c = e.plan.actions[0];
     for (let i = 0; i < 5; i++) {
       const at = Date.now() - (20 - i * 3) * 864e5;
       const id = `habitplan${i}`;
@@ -117,6 +115,7 @@ test('after five of the same it asks once, and a yes lists the move last without
     return c.ref as string;
   });
   await page.reload();
+  await main.getByRole('button', { name: /^Open OPS-/ }).first().click({ timeout: 60_000 });
   await expect(main).toContainText('Awaiting your decision', { timeout: 60_000 });
   const line = main.getByTestId('habit-line');
   await expect(line).toHaveAttribute('data-why', 'ask', { timeout: 30_000 });
@@ -125,9 +124,10 @@ test('after five of the same it asks once, and a yes lists the move last without
   await page.screenshot({ path: test.info().outputPath('habits-ask.png') });
   await line.getByRole('button', { name: 'Yes' }).click();
   await expect(line.first()).toContainText('listed last, because you asked for this', { timeout: 30_000 });
+  await expect(line).toHaveCount(1); // and nothing is claimed about, or asked for, another client
   const moves = main.getByRole('checkbox', { name: /^Include / });
   const names = await moves.evaluateAll((els) => els.map((x) => x.getAttribute('aria-label')!));
-  expect(names[names.length - 1].split(' for ')[0]).toBe((await line.first().textContent())!.split(' for ')[0]);
+  expect(names[names.length - 1].replace('Include ', '').split(' for ')[0]).toBe((await line.first().textContent())!.split(' for ')[0]);
   await expect(moves.last()).toBeChecked();
   expect(names.some((n) => n.endsWith(label))).toBe(true); // still there
   await page.screenshot({ path: test.info().outputPath('habits-asked.png') });

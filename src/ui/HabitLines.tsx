@@ -7,7 +7,7 @@ import { CHARGE_LABEL, type ChargeCode, type InvoiceState } from '@/kernel/audit
 import { FLAGGED } from '@/kernel/dispute';
 import { LEVER } from '@/kernel/mitigate';
 import type { Plan, PlanAction } from '@/kernel/ops';
-import { comparable, didText, invoiceKey, offerFor, planKey, type Choice, type Offer } from '@/kernel/habits';
+import { comparable, didText, invoiceKey, isWide, offerFor, planKey, type Choice, type Offer } from '@/kernel/habits';
 import { openTab } from './paths';
 import { useUi } from './Shell';
 import { Btn } from './bits';
@@ -28,12 +28,14 @@ function firstTime(me: string, key: string, at: string): boolean {
 function Line({ offer, about, place, set }: { offer: Offer; about: string; place: string; set: ReturnType<typeof useHabits>['set'] }) {
   const k = useKernel();
   const ui = useUi();
+  // counted over everyone, not only the client or carrier in view: the line says so
+  const over = isWide(offer.key) ? (offer.key.startsWith('plan') ? ', counting every client' : ', counting every carrier') : '';
   const mine = () => (openTab('mywork', 'decide'), ui.go('mywork'));
   return (
     <p className="w-full max-w-[90ch] text-small text-muted" data-testid="habit-line" data-why={offer.why}>
       {offer.why === 'ask' ? (
         <>
-          {about}: you {didText(offer.choice)} the last {offer.n} times. Do you want that {place}?{' '}
+          {about}: you {didText(offer.choice)} the last {offer.n} times{over}. Do you want that {place}?{' '}
           <span className="inline-flex gap-1 align-middle">
             <Btn kind="line" disabled={!k.canWrite} onClick={() => void set(offer.key, 'first', offer.choice)}>Yes</Btn>
             <Btn disabled={!k.canWrite} onClick={() => void set(offer.key, 'no')}>No</Btn>
@@ -41,7 +43,7 @@ function Line({ offer, about, place, set }: { offer: Offer; about: string; place
         </>
       ) : (
         <>
-          {about}: {place}, because {offer.why === 'asked' ? 'you asked for this.' : `you ${didText(offer.choice)} ${offer.pattern.k} of ${offer.pattern.n} times.`}{' '}
+          {about}: {place}, because {offer.why === 'asked' ? 'you asked for this.' : `you ${didText(offer.choice)} ${offer.pattern.k} of ${offer.pattern.n} times${over}.`}{' '}
           <button className="font-medium text-ai hover:underline" onClick={mine}>
             How you decide
           </button>
@@ -59,16 +61,16 @@ export function PlanHabits({ plan, onLast }: { plan: Plan; onLast: (ids: Readonl
     for (const c of plan.candidates ?? []) groups.set(planKey(c.kind, c.clientId), [...(groups.get(planKey(c.kind, c.clientId)) ?? []), c]);
     const put = new Set(plan.actions.map((a) => a.id));
     return [...groups].flatMap(([key, cs]) => {
-      const n = cs.filter((c) => put.has(c.id)).length;
-      if (n && n < cs.length) return [];
-      const offer = offerFor(habits, key, n ? 'take' : 'leave', cases);
-      return offer ? [{ offer, key, ids: cs.map((c) => c.id), about: `${LEVER[cs[0].kind].label} for ${CLIENT[cs[0].clientId]?.short ?? cs[0].clientId}` }] : [];
+      const mine = cs.filter((c) => put.has(c.id)); // as the reader has it: the moves in the plan, or all where it put none
+      const offer = offerFor(habits, key, mine.length ? 'take' : 'leave', cases);
+      return offer ? [{ offer, key, ids: mine.map((c) => c.id), about: `${LEVER[cs[0].kind].label} for ${CLIENT[cs[0].clientId]?.short ?? cs[0].clientId}` }] : [];
     });
   }, [plan, habits, cases]);
   const last = lines.filter((l) => l.offer.why !== 'ask' && l.offer.choice === 'leave').flatMap((l) => l.ids);
   const lastKey = last.join();
   useEffect(() => onLast(new Set(last)), [lastKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const ask = lines.find((l) => l.offer.why === 'ask' && firstTime(k.me, l.offer.key, plan.revises ?? plan.id));
+  // one question at most, and none beside a line that already explains something
+  const ask = lines.some((l) => l.offer.why !== 'ask') ? undefined : lines.find((l) => l.offer.why === 'ask' && firstTime(k.me, l.offer.key, plan.revises ?? plan.id));
   const shown = [...lines.filter((l) => l.offer.why !== 'ask'), ...(ask ? [ask] : [])];
   if (!shown.length) return null;
   return (
