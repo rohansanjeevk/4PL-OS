@@ -72,7 +72,7 @@ export const LINE_LABEL: Record<LineKind, string> = {
   spent: 'Already done alone in the 24 hours before',
   money: 'The money',
   options: 'The carriers it chose from',
-  together: 'Ordered alone with it, in the same plan',
+  together: 'Counted against the limit for one plan',
   allowed: 'Which limit allowed it',
   decision: 'Who decided',
   people: 'Names',
@@ -440,7 +440,7 @@ export function lineWords(l: Line): string {
     case 'options':
       return (d.legs as any[]).map((g) => `Leg ${g.legSeq}, ${g.from} to ${g.to}: ${g.options.map((o: any) => `${o.rank}. ${o.name}, ${rs(o.rateInr)} (${o.price.toLowerCase()})${o.partyId === g.chosen ? ', chosen' : ''}`).join('; ') || 'nobody passed the checks'}.${g.leftOut.length ? ` Left out: ${g.leftOut.map((o: any) => `${o.name} (${o.why})`).join(', ')}.` : ''}`).join(' ');
     case 'together':
-      return `${d.moves.length} move${d.moves.length === 1 ? '' : 's'}, this one included, ${rs(d.inr)}.`;
+      return d.moves.length === 1 ? `This move only, ${rs(d.inr)}.` : `${d.moves.length} moves ordered alone together, this one included, ${rs(d.inr)}.`;
     case 'allowed': {
       const each = (d.tests as any[]).map((t) => `${rs(t.inr)} against ${rs(t.most)} ${LIMIT_WORDS.find(([k]) => k === t.limit)?.[1] ?? ''}`).join('; ');
       const lead = d.by === 'limits' ? 'It was inside every limit, so it went ahead alone' : `${d.by === 'a person' ? 'None: a person decided' : 'None: it waits for a person'}. ${d.on ? 'Measured against the limits' : 'Acting alone was off'}`;

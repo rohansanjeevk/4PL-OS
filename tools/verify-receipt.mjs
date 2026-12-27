@@ -28,7 +28,7 @@ function canon(v) {
 const NAME = {
   about: 'what this receipt is for', rule: 'what the job is allowed to do', routine: 'the routine a person taught', proposal: 'what was proposed', reason: 'why', evidence: 'evidence it gave',
   fact: 'on record at that moment', event: 'the record itself', seal: 'the seal on the history', sealrest: 'the rest of that seal', check: 'what the Checker found', twin: 'what the network twin showed', mode: 'how far it was allowed to go',
-  earned: 'whether it had earned acting alone', limits: 'the limits in force', spent: 'already done alone in the 24 hours before', money: 'the money', options: 'the carriers it chose from', together: 'ordered alone with it', allowed: 'which limit allowed it', decision: 'who decided', people: 'names',
+  earned: 'whether it had earned acting alone', limits: 'the limits in force', spent: 'already done alone in the 24 hours before', money: 'the money', options: 'the carriers it chose from', together: 'what counted against the limit for one plan', allowed: 'which limit allowed it', decision: 'who decided', people: 'names',
   done: 'what was done', effect: 'what it wrote', outcome: 'how it turned out',
 };
 const DAY = 864e5;
