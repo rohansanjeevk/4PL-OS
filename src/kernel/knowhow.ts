@@ -68,7 +68,10 @@ export type KnowHowEvent =
   /** a published playbook taken back; the built-in steps stand alone again */
   | { type: 'PLAYBOOK_WITHDRAWN'; draftId: string; topic: string }
   /** the writer's own choice: true leaves their cases out of drafts and comparisons */
-  | { type: 'KNOWHOW_OPT_OUT'; optOut: boolean };
+  | { type: 'KNOWHOW_OPT_OUT'; optOut: boolean }
+  /** the writer's own setting for one kind of decision (#1413, habits.ts): a pattern switched off or back on, or the answer to
+   *  "offer it first?" (`first` with the choice, or `no`). It moves a choice up or down a list and nothing else */
+  | { type: 'HABIT_SET'; key: string; state: 'off' | 'on' | 'first' | 'no'; choice?: string };
 
 /** Security-pack family of each KnowHowEvent event (#487): a new type above does not type-check until it is mapped
  *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
@@ -77,6 +80,7 @@ export const KNOW_HOW_EVENT_FAMILY: Record<KnowHowEvent['type'], FamilyId> = {
   PLAYBOOK_DRAFT_SET_ASIDE: 'workspace',
   PLAYBOOK_WITHDRAWN: 'workspace',
   KNOWHOW_OPT_OUT: 'workspace',
+  HABIT_SET: 'workspace',
 };
 
 export const MAX_STEPS = 10;
