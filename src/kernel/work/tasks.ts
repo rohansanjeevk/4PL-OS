@@ -7,6 +7,7 @@ import { runAutomated } from '../flowsim';
 import { compareAutomated, outageBase, outageOne } from '../flowwhatif';
 import { optimiseNetwork } from '../optimise';
 import { solveBook } from '../oneplan';
+import { findClash, priceWish } from '../planwhy';
 import { evalTrips, planTrips, type FixedTrip, type TripOrder, type TripPoint, type TripSettings } from '../trips';
 import { roadMatrixByClass, roadRoute, roadsFor, type RoadRoute } from '../roads';
 import type { ByClass } from '../roadtime';
@@ -78,6 +79,8 @@ export const TASKS = {
   optimiseNetwork,
   /** loads, routes, carriers and dates decided together (#1386) */
   onePlan: solveBook,
+  planWish: priceWish,
+  planClash: findClash,
   /** multi-drop road trips for a site's orders on a day (#388), on road km from the road network where it has them (#458) */
   planTrips: async (origin: string, orders: TripOrder[], points: TripPoint[], settings: TripSettings) => {
     const r = await roadInputs(origin, orders, points);
