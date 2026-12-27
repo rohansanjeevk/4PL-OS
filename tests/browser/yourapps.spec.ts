@@ -29,7 +29,7 @@ test('the three apps are added, and a button only proposes', async ({ app }) => 
   const m = main(page);
 
   // what it may see comes before the button that adds it
-  await m.getByRole('button', { name: 'Look at it: Cut-off times today' }).click();
+  await m.getByRole('button', { name: 'Look at it Cut-off times today' }).click();
   await expect(m.getByText(/^Shipments: reference/)).toBeVisible();
   await expect(m.getByText('Cost, revenue or margin')).toBeVisible();
   await expect(m.getByTestId('app-screen')).toBeVisible();
@@ -41,7 +41,7 @@ test('the three apps are added, and a button only proposes', async ({ app }) => 
 
   // orders with a detail missing: practice orders with gaps are added
   await m.getByRole('button', { name: 'All apps' }).click();
-  await m.getByRole('button', { name: 'Look at it: Orders waiting for a detail' }).click();
+  await m.getByRole('button', { name: 'Look at it Orders waiting for a detail' }).click();
   await m.getByRole('button', { name: 'Add this app' }).click();
   await expect(m.getByTestId('app-screen')).toBeVisible();
   await m.getByRole('button', { name: 'All apps' }).click();
@@ -54,7 +54,7 @@ test('the three apps are added, and a button only proposes', async ({ app }) => 
 
   // one client's week, and a proposal: cancelled, then confirmed
   await m.getByLabel('Client for this app').selectOption({ label: 'Velo' });
-  await m.getByRole('button', { name: 'Look at it: One client’s week' }).click();
+  await m.getByRole('button', { name: 'Look at it One client’s week' }).click();
   await expect(m.getByText('Only Velo. Nothing about any other client.')).toBeVisible();
   await expect(m.getByTestId('app-screen')).toBeVisible();
   await m.getByRole('button', { name: 'Add this app' }).click();
@@ -138,7 +138,7 @@ test('an app cannot get out of its box', async ({ app }) => {
   expect(out).toEqual({ over: [], tags: 0 });
 
   // nothing was fetched from outside for any of it
-  expect(app.outside.filter((u) => /example\.com/.test(u))).toEqual([]);
+  expect(app.outside.filter((u) => new URL(u).hostname.endsWith('example.com'))).toEqual([]);
   expect(app.errors).toEqual([]);
 });
 

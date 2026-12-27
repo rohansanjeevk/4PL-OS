@@ -443,7 +443,7 @@ export function YourApps() {
                   </select>
                 )}
                 <Btn kind="line" onClick={() => look(s)}>
-                  Look at it<span className="sr-only">: {s.def.title}</span>
+                  Look at it<span className="sr-only"> {s.def.title}</span>
                 </Btn>
               </li>
             ))}
