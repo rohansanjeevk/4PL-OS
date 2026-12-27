@@ -1,3 +1,0 @@
-## An approved shared load goes on to carriers, delivery and each client's invoice (#1469)
-
-Orders → Shared loads no longer stops at approval. In the sandbox, the approved load is offered to carriers on the usual ranking and windows; when every leg is agreed, a person books it and each client gets its own shipment on the same carrier booking, with its own orders, delivery and proof. The carrier bill comes once and is split by the rule frozen on approval, to the rupee, and each client is invoiced its exact share through the usual draft invoice. Cancelling before booking frees the orders, a client that has opted out stops the next step, and no client's shipment, notice or invoice names another client. The live workspace stays as it was.

@@ -49,7 +49,7 @@ export const APP_TOURS: AppTour[] = [
     blurb: 'Your own queue, the team’s queue and the hand-over at the end of a shift.',
     steps: [
       { title: 'Open with me', body: 'The [[exceptions|Exception]] and tasks that are yours. Work down this list first.', route: 'mywork', target: 'Open with me' },
-      { title: 'Team queue', body: 'Work nobody owns yet. Take one and it moves to your list.', route: 'mywork', target: 'Team queue: no owner yet' },
+      { title: 'Team queue', body: 'Work nobody owns yet. Take one and it moves to your list. “How you decide”, at the top, shows the choices you nearly always make, each with a switch.', route: 'mywork', target: 'Team queue: no owner yet' },
       { title: 'Team workload', body: 'For team leads: open work and people needed by shift and by person, with a suggested rebalance that a lead assigns.', route: 'mywork', click: ['Team workload'], target: 'Workload by shift' },
     ],
   },

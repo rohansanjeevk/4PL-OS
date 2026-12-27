@@ -9,7 +9,7 @@ rates, duty tables and emission intensities all come from a seeded simulator or 
 on screen. Carrier names are real company names used as labels; nothing here describes their actual
 performance.
 
-**Current version: the published artifact `1798386178-5650` (27 December 2026).** Numbered releases stopped at 0.78.0; since then each published artifact version is recorded in [`docs/STATUS.md`](docs/STATUS.md), and every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
+**Current version: the published artifact `1798408543-ac44` (28 December 2026).** Numbered releases stopped at 0.78.0; since then each published artifact version is recorded in [`docs/STATUS.md`](docs/STATUS.md), and every change is in [`docs/CHANGELOG.md`](docs/CHANGELOG.md);
 what is being worked on now is in [`docs/STATUS.md`](docs/STATUS.md) and the open issues.
 
 ## Two ways it runs
@@ -102,6 +102,7 @@ otherwise.
 | Ops room | Five AI agents build a costed recovery plan within capacity limits; decision intelligence compares checking a prerequisite with committing now, accounting for inaccurate or missing replies and showing where the decision changes. A person approves the plan. Approvals share one budget across batches, and each incident is reviewed afterwards. A kind of move can earn the right to be ordered alone, but only below a limit an admin sets, which starts at zero; the header shows it on every screen while it is on, and each move ordered alone is listed |
 | What worked last time | Past incidents like this one, and how the moves made then turned out |
 | Learning from experienced colleagues | My work → Playbook drafts: how each kind of exception, invoice dispute and claim was handled, by whom, how long it took and whether it stayed resolved, read from the log; experienced colleagues set against everyone else with ranges; the steps their good cases share drafted as a playbook that an admin edits, credits by name or anonymously and publishes beside the built-in steps. Nothing is published by itself. Each person sees what was learned from their work and can opt out. In the sandbox the cases are simulated practice history |
+| How you decide | My work → How you decide: the choices a person makes nearly every time on recovery moves and carrier charges, read from their own decisions in the log, with the count, its range, the cases and how it turned out. A pattern moves that choice up or down the list and says why, except paying in full, which is only said with its cost; it never decides, and the person can switch it off. One that turned out worse is not offered first. A lead sees only team patterns with at least five people behind them |
 | Promise dates | A delivery date with the chance of meeting it |
 | Cost of lateness | What a day late costs on each shipment, from penalty clauses and stock-outs, with its sources |
 

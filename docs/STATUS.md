@@ -35,6 +35,106 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #1506 (artifact session): a look is `data-look` on the page plus a stylesheet in `src/ui/looks` that sets every colour token
+  of `src/index.css` again. A new colour token there needs a value in each look (`tests/logic/looktest.ts` says which is
+  missing). New screens need nothing: use the tokens and the named sizes. `main` carries `data-route`. Whatever reads a colour in script watches `data-look` as well as
+  `data-theme` (`usePageColour`). No event, seam or `KernelApi` change.
+- #1490 (Muse): `SpotBid` gains `mandateWithdrawn?: true`; `bidMandateWithdrawn` in `kernel/spot.ts` reads the field or the words older bids carry in their note, and both the projection and `spotAwardErrors` refuse its award. `scoreDeals` is now async and runs every deal through the signed conversation (`pnpm check outsideagentscore` prints 240 a seed; the unit test uses 60). `Agreement` carries the two signed mandates, and `afterAgreement` checks a change against them. No new event type, no migration.
+- #1377 (artifact session): the ops room's `year` tab (`src/ui/PracticeYear*.tsx`), sandbox only and hidden from a shipper
+  team (`teamkind.ts`). Two worker tasks in `work/tasks.ts`: `practiceRun` (one run and its score, reporting each day) and
+  `practiceCompare`. The screen reads the runner and the score only through `PARTS` in `PracticeYearRun.ts`; the stand-in in
+  `tests/practiceyear/` is for tests only. No event, seam or `KernelApi` change. #1377 stays open for its second slice.
+- #1544 (Apps and setup builder, cloud): **do not read, score or run `tests/synth/liveclients1.ts` to `liveclients3.ts`** until the result is in `docs/SETUP_CREW.md`: they can be used once. The workflow "Setup reader test (paid, once)" spends the owner's money, up to $6.60, and is run only by that builder, once.
+- #1493 (third builder, branches): `Plan` in `kernel/ops.ts` gains optional `branch?: { id, name, colour }`, the branch
+  a plan was tried in. `bringBack` sets it; a desk that drafts a plan in a branch can set it through `savePlan`. No new
+  event type. New `kernel/branchfutures.ts` (`branchFutures`, `futuresRefusal`): both books played with `runTwin` on
+  draws fixed by shipment id (`seedAt` from one sorted id order).
+- #1471 and #1444 (agent team): `tenderEvent(load, legSeq, r, actor, source?, now?)` takes the time as an optional last
+  argument (default `clock.now()`), for the event and `expiresAt`. `BookingCtx` has an optional `carrierAnswers: 'outside'`:
+  set by the caller, never read from a document, it makes `bookingEvents` send the tender without the simulated carrier's
+  acceptance, and `guardBooking` compares against the same. Left out, as everywhere in the app, nothing changes. In the
+  practice year a Carrier desk booking (`AGENT_BOOKING_MADE`) is a tender sent; the carrier's yes is its `TENDER_RESPONSE`.
+  `RunOpts.keep: false` makes the runner work every projection out again (for the equality test only).
+- **A browser test must not edit the saved data (`fourpl-os-local-v1`) while the app is open (#879).** The app saves what it holds 0.3 seconds after a change and once more as the page closes, over the edit. Do it in `page.addInitScript` just before `page.reload()`, as `totalgap.spec.ts` does.
+- #1411 (artifact session): two new events in `views.ts`, `PAGE_KEPT` and `PAGE_REMOVED` (family `workspace`, contributor), written with
+  `k.record`; whose page it is comes from the event's actor. `kernel/pages/`: `spec.ts` (the parts, `readPage`), `rules.ts`, `claude.ts`,
+  `fill.ts` (the only place a page gets a number), `used.ts` (what the question said that the page does not use: **a new rule needs its
+  words there**, or the page says they were not understood). `parseQuestion` reads "yesterday" as a period. A new kind of part is added in `spec.ts` and `fill.ts` and drawn in
+  `ui/pages/PageBlocks.tsx`. `useNeedCounts` in `PathHome.tsx` is exported. No seam or `KernelApi` change.
+- `SHIPMENT_WITHDRAWN` reaches `client_events` once `20261228090000_withdrawn_to_portal.sql` is applied (#1213). That migration redefines `client_safe`: a later change to it starts from this file.
+- #1514 (One plan builder, cloud): `kernel/planprices.ts` is what the one plan prices a load at, on top of `legOffers()` and `contractPrice()`
+  (#1499). `PlanInput.agreed` holds the rate cards; without it every client is at practice prices, so the practice year is unchanged. A choice has
+  `tariff` (the client) where it is priced at that client's rates, and only its orders may use it; `Book.noRate` lists the orders left out.
+  `findConsolidations()` has a new last argument and `PoolContext` a new field, both the same rate cards; a group with `noRate` has no
+  known saving (its `costTogether` is there only where the shared load itself has a rate), so check it before showing money. `sharedOffers()`
+  (#1469) takes the rate cards too, and gives no offers where a client has no rate. `useAgreed()` moved to `ui/useAgreed.ts`. `contractPrice()` gives none for a load with an approved trip of several
+  stops: a card's extra per stop is not used for that yet.
+- **#1469 shared-load booking (sandbox only).** New events in `kernel/sharedloads.ts`: `SHARED_LOAD_OFFERED {poolId, offers}`, `SHARED_LOAD_RESPONSE {poolId, legSeq, response}` and `SHARED_LOAD_BOOKED {poolId, booking}` (one bill, one shipment per client with its exact share), all family `orders`; `PoolState.status` gains `offered`/`covered`/`booked`. `KernelApi` gains `bookSharedLoad(poolId)`, which refuses in the live workspace and re-checks opt-outs (`stepErrors`) before creating one simulated shipment per client on the same legs and booking reference. `billRow` charges a shared shipment its share (`sharedRevenue` in `billing.ts`), so the usual draft invoice bills it after delivery and proof. `projectOrders` marks booked pool orders `Booked` with their own shipment; cancelling after booking does not free them. No migration.
+- #1525 (Apps and setup builder, cloud): new `kernel/setupreader.ts`, off by `CLAUDE_READS_SETUP`; leave it off until the owner has agreed a budget and the test in `docs/SETUP_CREW.md` has been run. `Told` has two new optional members, `read` (the lines behind an answer of Claude's) and `columns` (what a sheet with new headings holds), `Item` has `read`, and `Crew` has `unknown`, the sheets no rule could name. `askSetupReader()` in `aitasks.ts` is the only call. No event is written.
+- `AGENT_SHARED_LIMIT_SET` is admin-only in the database once `20261227130000_shared_limit_admin.sql` is applied (#1464); it is now in `ADMIN_ONLY`. `SHARED_ON_LIVE` is still `false`.
+- #1475 (One plan builder): `watchTask(name, args, onStep)` in `kernel/workers.ts` runs a background task that reports as it goes and
+  can be stopped (`stop()`, which ends its worker; the promise then fails with `STOPPED`). The task gets the reporting function
+  after its arguments. `solveBook` takes `onStep`. `planInput` now counts space held for loads approved and not yet booked, and reads
+  carriers' recent refusals. New task `planChange` (`kernel/planchange.ts`). No event type, seam or `KernelApi` change.
+- #1499 (Apps and setup builder, cloud): new `kernel/agreed.ts`. `legOffers(load, legSeq, scorecards, ctx)` is who a leg can be offered to and at what price; `loadPrice()` is what a load costs, with the legs nobody has a price for named, never counted as nothing. `ctx` null (Live) ranks as before. `rankLeg()` has a new last argument, the carriers to rank, and `nextToTender()` one, the ranked list; without them both work as before, so the practice year and the one plan are unchanged. `contractPrice` and `trialShipment` moved there and are still exported by `bookingagent.ts`. `TENDER_SENT` may carry `card` (id and version): `legContract` then settles the leg by that card, not as one all-in amount. `RateCard.clientId` limits a card, or one version of it, to a client (`cardForClient()`); Client setup sets it. `kernel/cardsize.ts` is the one rule for which price a size means; a size with no price gives source `none` with the reason in `missingTerms.BASE`.
+- #1402 (artifact session): `kernel/prospectratespdf.ts` turns placed PDF text (`docscan.ts` `readPdfPlaced`, unchanged) into the prospect audit's own rate table (`rateRows`), so `readProspectRates` is still the only reader of rates. In `kernel/prospect.ts`, a surcharge row with Per as clause is allowed and not checked (it was a finding before), `ANY_CHARGE` allows every unlisted charge, and surcharges priced by equipment count as clause rows. `ProspectRate.min` is the minimum charge (an amount, or `unknown`), and `Unchecked.expected` is what the rate alone came to where it could not be relied on. `prospectpdf.ts` only exports more of its helpers. No event, seam or `KernelApi` change. `tests/fixtures/rates` holds fifteen made-up sheets with what each page says (`truth.json`); `tests/logic/_ratescore.ts` marks a reading against it, so a new layout is a file and an entry.
+- #1474 (fourth builder): `pnpm check limitsyear` runs whole practice years with every agent that may spend acting alone, and compares
+  every 24 hours with the worst day, action by action, with a receipt for each. **Run it again after a change to a limit, a gate, a
+  receipt or the practice year's runner**; `limitsyeartest` is the short version in `pnpm test`. A new way to spend alone needs a line
+  in `auditYear` (`tests/logic/_limitsyear.ts`), which says so when it meets one. The carrier desk, the autopilot and the ops room are
+  put beside the runner there; when the runner has them itself (#1471, #1444), take them out of that file.
+- #1396: `guardAutopilot` judges the tenders of one document one after another, each counting those before it.
+- `APP_VERSION_ADDED`, `APP_VERSION_USED` and `APP_REMOVED` are admin-only in the database once `20261227120000_app_admin.sql` is applied (#1462); they are now in `ADMIN_ONLY`.
+- #1381 (third builder, branches): new `src/kernel/branchmerge.ts` (`branchOwnEvents`, `branchDecisions`, `stillFits`,
+  `bringBack`, `compareBranch`). Decisions come back only through `planLoad` and `savePlan`, never as copied events, and
+  only into the workspace the branch was made from, from outside any branch. No event type or `KernelApi` change.
+- #1406 (artifact session): **the team's menu** (`kernel/menu.ts`, `ui/menu.tsx`, card `ui/TeamMenu.tsx` on Home). No new event
+  type and no migration: `PATH_DEFAULT_SET` (admin only) gains `scope: 'team', key: 'menu', menu: {package, apps} | null`;
+  latest wins, null shows everything. `PACKAGES` in `menu.ts` is the one list of ready-made menus, each made of `PATHS` less
+  some apps, so a new app or tab goes in `paths.ts` as before. A live workspace whose log is empty or began on or after
+  2026-12-27 (`MENU_SINCE`) starts with the menu for its kind; a browser test in a fresh live workspace therefore sees a
+  short bar. A person's own additions are kept in their browser. The bar reads `useMenu(path).rail`; hiding is never a
+  permission check, so do not use it as one. Home lists decisions waiting in hidden apps (`kernel/menuwaits.ts`) from `NEEDS`,
+  the Processes hub's stages and a few queues of its own: **a new approval queue must be in one of the three**, or a menu can
+  hide it.
+- `PLAN_RULE_SET` is admin-only in the database once `20261227110000_plan_rule_admin.sql` is applied (#1452); it is now in `ADMIN_ONLY`.
+- #1380 (third builder, branches): new `Backend` member `branch?: BranchInfo` and new `KernelApi` member `branch`
+  (null outside one). `src/kernel/branches.ts` keeps the list (local storage) and the branch open in a tab (session
+  storage); entering or leaving reloads the page. The kernel wraps its backend with `wrapBackend` at connect, and inside
+  a branch runs as the workspace it was made from (the switch does nothing): a branch of live gets no practice data and
+  no simulator. Its clock may be moved on all the same (it is not the live workspace), and every write goes to the
+  branch's own layer, never to the workspace. `kernel/ai.ts` gives no model (`getSample` null), no MCP and `connectorsHere()` false
+  inside a branch. The branch's own clock lead is `aheadOf(id)`; `runForward(days)` refuses outside a branch.
+- #1379 (third builder, time machine): new module `src/kernel/timemachine.ts` (`openPast`, `backToNow`, `viewAt`,
+  `viewNow`, `useViewAt`). While a past moment is open the kernel keeps only events with `recordedAt` up to it, its
+  `now` is that moment, `canWrite` is false, the simulator does not tick, and `put` refuses every write. A kernel read
+  that needs "the time the screens stand at" uses `tm.viewNow()`, not `clock.now()`. New `KernelApi` member `logNow()`:
+  the whole log and archive of this workspace as known now, whatever the past view shows. `put` also refuses an
+  Evolution (shared) event while the clock is set. New export `isShared(type)` in `work.ts`.
+- #392 (code session): new admin-only events `RETENTION_SET` and `PERSONAL_DATA_PURGED`; chain version 2 (a link covers
+  personal fields through a salted commitment, so a purge keeps the history verifiable). Purged fields read as removed
+  (`shownText`, `kept` in `kernel/privacy.ts`). To take effect it needs migration `20261227090000_personal_data_retention.sql`
+  applied, then `pnpm deploy:worker` (worker and pod functions). `PURGE=off` on the worker turns the purge off.
+- #1423 (artifact session): `totalGap` and `near` in `kernel/audit.ts` are the one rule for a total against its lines.
+  `InvoiceState.totalOff` holds the difference, and such an invoice is never `Clean`. The Checker keeps its own copy, with
+  the same allowance, on purpose: it checks the audit's work. No new event, seam or `KernelApi` member.
+- #1392 (artifact session): the first screen is 1,439 KB (was 1,759 KB; limit still 1,800 KB). No event, seam or `KernelApi`
+  change; some exports moved so the kernel no longer pulls in screen-only code. **Code the kernel loads must not import:**
+  `metrics.ts` (take `wilson` and `medianRange` from `stats.ts`; `metrics.ts` still exports both), `aitasks.ts` (AI tasks and
+  their prompts; the gateway `sampleJson`, `getSample`, `AiError`, Gmail and Docs calls stay in `ai.ts`), `contract.ts`
+  (`locate` is in `locate.ts`), `docread.ts` (`containerValid` is in `containerno.ts`), `trips.ts` (trucks and default
+  settings are in `triptrucks.ts`), `process.ts` (`delayLimitH` is in `sla.ts`) or `loading.ts`. A new AI task goes in
+  `aitasks.ts`. Moved: `SOURCE_MAP` to `sourcemap.ts`; the agreement reader to `clientcontractread.ts` and `quarterReview` to
+  `clientreview.ts`; `runCheck` to `learnetacheck.ts`; `questionView` to `boardquestion.ts`; `labelsFor` to `cartonlabels.ts`;
+  `chooseBox` to `boxcost.ts`; `sharingAllowed` to `datasharing.ts`; the WhatsApp practice functions are imported from
+  `whatsapp.ts`. Still in the first download and not needed there: `sheets.ts` (38 KB) and `convene` in `ops.ts` (14 KB),
+  left because open pull requests hold the files that would change.
+- #1476 (Apps and setup builder, cloud): two new modules beside the setup crew, `kernel/setupcharge.ts` (what the client pays, in words) and `kernel/firstorders.ts` (`firstOrders()` and `askFirst()`, pure functions that write nothing). `planSetup()` returns two more fields, `clientRates` and `ids`; approving a setup calls `saveClientRate` for them (`CLIENT_RATE_SET`). `Item.typed` has two more kinds, `charge` and `place`. `matchPlace()` in `shipsheet.ts` knows renamed Indian towns by both names (Hubballi and Hubli). No new event type and no `KernelApi` change. Four packs files with orders to bill, `tests/synth/billclients1.ts` to `billclients4.ts`, held by `tests/logic/firstorderstest.ts`: no wrong bill is allowed.
+- #1479 (One plan builder): `tenderWaits` in `kernel/oneplan.ts` takes `now` and when each load was booked, and returns
+  `{ by, book }`; `Choice.slipH` is the time a load may lose finding carriers. `kernel/planahead.ts` (orders expected, which loads
+  to hold) is used only by the practice year's comparison, because it did not help. No event type, seam or `KernelApi` change.
+- **Backend is a required check on `main` (#879), the ninth.** A pull request merges only once it passes. One that changes only docs or unit tests still skips it, and GitHub counts that as passed.
+- **Events of the same millisecond come in the order of their ids, not of writing (`kernel/projector.ts`).** A command that writes two events in a row can have them read back either way round, so a projection must not need the first before the second.
 - #1461 (Codex): Spreadsheet imports recognise more unambiguous headings and ask about short ambiguous ones; a held-out synthetic set improved from 3 of 14 to 14 of 14 without a wrong mapping.
 - #1467 (Codex): Sandbox orders show the path to invoice and receipt; proof is required for Billing drafts unless a person includes the shipment. The existing company runner keeps its prior draft default.
 - #1463 (Apps and setup builder, cloud): the setup crew has a new section of items, `left` (“Seen and not placed”), and two new modules, `kernel/setupgrid.ts` (price tables with a column per carrier) and `kernel/setupleft.ts` (what the words point at, and what nothing used). `runCrew` is unchanged from outside; `tally()` now also returns `left`. No new event type and no `KernelApi` change. `setupcrewtest` holds seven sets of made-up clients at no wrong value and next to nothing passed over in silence. A new set for the next fair score has to be written by somebody who has not read the crew.
@@ -939,6 +1039,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1798408543-ac44` | `4163593b` | 2026-12-28 | Five looks and a switch between them (#1506), the practice year screen (#1377), ask for a screen (#1411), set up a new team (#1402), outside agents bargaining (#1490), an invoice amount keeps its decimals (#1545), red and amber marks that differ in shape (#1537), readable fields in dark mode (#1433) and the rest of the change notes folded in with this entry |
 | `1798386178-5650` | `5fea9554` | 2026-12-27 | Every carrier invoice checked before payment (#1403), predictions against outcomes (#1404), your own apps (#1388), client setup from files (#1384), one plan and “why not?” (#1386, #1387), receipts (#1383), one daily limit for every agent (#1395, #1459), agents outside the company, practice only (#1389, #1468), cycle counts and tasks billed (#1351, #1352), one clock (#1378), two lessons (#730, #732); everything merged since `1798361454-edb3`. 287 files. |
 | `1798361454-edb3` | `3e4e2bf3` | 2026-12-27 | Prospect audit reads PDF invoices and handles more file layouts (#1349, #1298–#1343), credit notes in the audit (#1296), renewed e-way bills (#1220), warehouse outbound, yard and billing (#1254, #1264, #1266), practice readers (#1287); everything merged since `1798020352-d65b`. 244 files. |
 | `1798020352-d65b` | `4c316385` | 2026-12-23 | Checker and the money faults it now catches (#1189, #1227), teach an agent a routine (#1190), late invoices for archived shipments and admin tolerances (#1219), simulated answers to paper requests (#1238); everything merged since `1798015799-14a2`. 239 files. |
@@ -1039,6 +1140,111 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next. New lines arrive from
 `docs/status.d/` (`section: session-log`).
 
+- #1519 (agent team): the 20-seed comparison ran again after #1531 and #1554 (28 December, simulated), and the result is in
+  `docs/AGENTS.md` beside the first. Worst news first: both agent ways leave more decisions for a person than rules, in
+  both worlds (rough: 1,752 and 1,708 against 1,355 a run; untested, a total per run). The decline in tricks caught is gone
+  (rough: 75.4% and 76.8% against 75.2%, unclear). No run broke a rule. What is left from #1519 is #1555.
+- **2026-12-28 · artifact session** – #1438: `dur`, `rel` and `signedH` (`ui/format.ts`) round before they split. No event, seam or `KernelApi` change.
+- #1545 (artifact session): `ui/NumberBox.tsx` is the box for a number with decimals, and `typedNumber()` in
+  `kernel/typednumber.ts` reads one. Do not bind a text box to a number with `value={n}` and `Number(e.target.value)`: it
+  loses the decimal point. No event, seam or `KernelApi` change.
+- #1519 (agent team): in `company/run.ts` the outreach rules' chases (`chaseCandidates`, `ruleChases`) are raised to the
+  stand-in person in the agents' ways exactly as in `rules`; the rules way's log is unchanged (same fingerprint). Why agents
+  acting alone leave more decisions than rules (seed 1001, rough, 90 days, `pnpm check companydecisions`): 1,796 against
+  1,379. The finance desk takes each bill through steps the rules person never takes (accept, settle, counter, question:
+  303), Intake drafts before posting (386 drafts beside 39 posts and 84 briefs, against 327 posts in rules), every chase
+  the lead desk drafts alone still waits for a person to send it, since no message kind goes alone (176), and the Carrier
+  desk's bookings (66). Points 2 and 4 are #1555.
+- #1435 (artifact session): text on a filled `bg-red` or `bg-ai` badge is `text-bg`; `colourtokentest.ts` checks the
+  contrast. No event, seam or `KernelApi` change.
+- **2026-12-28 · artifact session** – #1537: `ui/markshape.ts` holds the shapes for SVG, canvas and GPU marks (triangle = red that asks for work,
+  diamond = critical, circle = the rest). Use it for a new chart that shows red beside amber. No event, seam or `KernelApi` change.
+- **2026-12-27 · Apps and setup builder (cloud)** – #1544: the paid test of the reading step made ready: 12 unread clients, a budget that holds itself, a workflow run by hand. Not run yet; it waits for the owner's key. Not published.
+- #1471 steps 2 and 3, #1444 (agent team): `tenderEvent` takes the time, `bookingEvents` leaves the carrier's answer to the
+  caller's world when asked (`carrierAnswers`), and the practice year runs the Carrier desk in the agents' ways as the page
+  does, with `guardBooking`, `guardNegotiation` and `guardAutopilot` in the runner's `put`. The runner keeps its own
+  projections until the log or the time moves on. Log, refusals and decisions for seeds 3 and 7, all four ways, quiet
+  and ordinary worlds, 60 days, are identical with the kept projections on and off (`pnpm check companyrunhash` with
+  `KEEP=0`, and a unit test with `keep: false`). Measured on the test machine, seed 7, ordinary world, 16 shipments a week: 365 days with the agents took
+  2,098 s (34,310 events); 180 days 606 s under the profiler; 60 days 15 s with or without the kept projections. Not under 90 s. What is in the
+  way is the agents' gate and duties, which work the whole log out again after every write: in a 180-day profile
+  `bookOf` (`projectAgents`) took about 240 s of 606, `recordRun`'s outcome pass about 125 s (the lead desk's `outcome`
+  filters the whole log for each done proposal without an outcome, every step), drafts and proposals about 65 s, and
+  `guardAgents` about 67 s. The runner's own projections were under 5%, the world's `step` about 5%. Fixing it means
+  incremental projections in `agents/gate.ts`, `agents/book.ts` and the duties, which this team does not change.
+- **2026-12-27 · artifact session (builder 8)** – #1411 first slice: ask, build, show, keep, reopen, remove, inside Ask the OS. `parseQuestion` in `ask.ts` now reads states as
+  whole words. Left: Academy lesson, tour and glossary, a score
+  with live Claude, kept pages in the command bar and on the board, sharing, changing a page by asking.
+- **2026-12-27 · artifact session** – #1436: light `--amber` is `#8d5505` and light `--ok` `#2a7649` (`src/index.css`); `colourtokentest` checks them on
+  every surface they are written on and can take a look's stylesheet. No event, seam or `KernelApi` change.
+- #1431 (artifact session): a new process card needs its tab in `CARD_TAB` (`kernel/processhub.ts`); `processcardtabtest.ts`
+  fails without it. The `fourpl-analytics-tab` and `fourpl-master-tab` session keys are gone: open a tab with `openTab`. No
+  event, seam or `KernelApi` change.
+- **2026-12-27 · One plan builder (cloud)** – #1514: agreed carrier rates in the one plan, the consolidation finder, shared loads and
+  counter-offers, and no price where nobody has one. Not published.
+- **Muse · #1469 order to invoice 2.** Built on #1467's order path and proof-required draft invoice. `sharedloadtest` takes two clients from approval to two invoices, checks the shares equal the bill for every split rule, and searches each client's invoice, notice and shipment for the other client. Left: live-workspace booking (needs a real carrier route), pools on a shared first or last leg.
+- **2026-12-27 · Apps and setup builder (cloud)** – #1525: a reading step for the questions Client setup leaves open, behind a switch that is off; every answer checked by rules; tested with hand-written replies only; the cost of a real test written down for the owner. No model was called. Not published.
+- **2026-12-27 · One plan builder (cloud)** – #1521: a choice in the one plan has `palletInr` where its route stands in a warehouse, and
+  `legInr` gives a warehouse leg's price for one pallet. An empty load counts towards no commitment. Not published.
+- **2026-12-27 · One plan builder (cloud)** – #1478: `rankLeg` and `quote` price a load with an approved trip on the trip's km, and the one
+  plan uses the same function. Not published.
+- **2026-12-27 · One plan builder (cloud)** – #1475: on 200 orders the first better plan shows in 1.6 s, one new order is planned around
+  in 1.7 s with at most one load changed, and the saving is unchanged. Next: #1478, a trip tendered at the direct road's price.
+  Not published.
+- **2026-12-27 · Apps and setup builder (cloud)** – #1499: loads offered to carriers with an agreed rate, at that rate, in the sandbox; no price filled in where nobody has one; toll and loading no longer counted twice on a booking at a card's price; a size with no price left unchecked. Not published.
+- **2026-12-27 · artifact session** – #1402 rate agreements from PDFs in the free invoice audit: reader, confirm screen, sample agreements, unit and browser tests. Not published. Next: a better way with scanned tables, where the text reader leaves out whole rows.
+- #1432 (artifact session): the sample buttons on Docks, Warehouse twin and Partners follow `k.canWrite`. No event, seam or
+  `KernelApi` change.
+- **2026-12-27 · fourth builder** – #1474 limits and receipts checked over whole practice years, with planted faults; #1396 fixed.
+- **2026-12-27 · artifact session** – #1441: `useMapExtras` (`ui/mapkit.ts`) takes an optional `pin`, whose room (`pinBox`, `kernel/maplabels.ts`)
+  the map's labels stay out of. No event, seam or `KernelApi` change.
+- 27 Dec, third builder (time machine): #1378 one clock (#1394: `clock.ts`, live refuses a set clock), #1379 earlier
+  day (#1491: read-only past view, works on live without setting the clock), #1380 branches (#1515: a `Backend` over the
+  original as it stood, writes kept in the browser, nothing outward), #1381 compare and bring back. On a phone the top
+  bar leaves out "Earlier day" and "Branches" (the maps lost their height). Next (#1493): compare over many futures on
+  the same random draws (as `stress.ts`), let a desk attach a branch to a proposal, move `src/ui` onto the clock folder
+  by folder, and share branches between people (needs a database change, so the code session).
+- 27 Dec, orchestration session (#879): tried 3 and 4 browser tests at once per machine instead of 2, on the same code: total time of the four parts 1,283 s and 1,240 s against 1,352 s, and four at once failed a map test. Two stays. `agentdesk` and `warehouse` move the page's clock on instead of waiting.
+- #1376 (agent team, score helper): `score.ts` (`scoreRun`, `compareRuns`) and `pnpm check companyscore`. First result,
+  simulated, 27 December 2026, 20 seeds × 90 days, ordinary and rough worlds: agents that only propose caught fewer
+  tricks than rules with a person in both worlds (a real decline by `change()`); agents acting alone, no clear
+  difference; no run broke a rule. Tables in `docs/AGENTS.md`. Next: why proposing agents catch fewer tricks, why client
+  waits run to the end in every way, and a fairer exceptions row once a rule resolves exceptions.
+- #1428 (artifact session): `kernel/carrierrecord.ts` gives a carrier's recorded on-time and acceptance rates from its
+  `Scorecard`. `onTimePct` and `acceptPct` are for ranking only: do not show them as what happened. No event, seam or
+  `KernelApi` change.
+- **2026-12-27 · artifact session** – #1439: `ui/mapkit.css` (new, loaded with the maps) colours MapLibre's controls; in `ui/mapkit.ts` each
+  basemap scale and each road source carries its own credit, since MapLibre shows a source's credit only while it is drawn. A new
+  source of roads or tiles must bring its own. No event, seam or `KernelApi` change.
+- #1425 (artifact session): `accruedTotal()` in `kernel/audit.ts` is the one total of freight with no approved invoice yet;
+  read it from there. The figure is unchanged. No event, seam or `KernelApi` change.
+- **2026-12-27 · Apps and setup builder (cloud)** – #1476: a client's first ten orders from an approved setup to a practice invoice, what stopped each, the questions in the order they are worth asking, and three blind scores (`docs/SETUP_CREW.md`): 14 of 71 orders billed right with no help, none wrong. Not published.
+- **2026-12-27 · One plan builder (cloud)** – #1479: forecasts of orders don't win back what a week's notice gives. Over a practice
+  year of six companies the one plan with forecasts is 1.1% cheaper than step by step against 1.3% without them, with 16% more
+  late orders. Nothing went on the screen. Next: #1475. Not published.
+- **2026-12-27 · artifact session** – #1429 lanes map on a phone (`ui/LaneMap.tsx`): under 768 px the screen scrolls, map first,
+  with MapLibre's two-finger gestures. No event, seam or `KernelApi` change.
+- #1426 (artifact session): `clientLifeViews` takes an optional `agreed` beside each client's on-time target. No event,
+  seam or `KernelApi` change. Found in the quality pass of 27 December.
+- **2026-12-27 · fourth builder** – #1496 a simulated move no longer delivers goods before it was ordered. Found by checking receipts over
+  whole practice years (#1474).
+- #1471 step 1 (agent team): in `company/run.ts` the base flow asks a leg nobody took again a day after the last answer,
+  one carrier at a time, starting again with the best once every carrier has said no (`legRound`, `ASK_AGAIN_MS`).
+  The stand-in person's re-tender uses the same order. In 60-day runs (seed 3), loads stuck for more than a week went from at least
+  12 of 41 to 0 with nobody deciding and from 1 to 0 with rules (ordinary world). In the rough world, 3 of 41 loads were
+  still asking at the end. Score results from before this change need running again.
+- **2026-12-27 · artifact session** – #1242, the money kinds: four new rules in `kernel/checker.ts` (`priceOn`, `splitCharges`,
+  the credit note and the card published after the job). `HELD_OUT` is now the fourth round, 58 of 603 (10%), the same for old
+  and new rules. The third round's fourteen untaught kinds are in `tests/logic/_checkerround3.ts`. No event, seam or `KernelApi`
+  change. Not done: those fourteen kinds, and measuring Claude's own look with live Claude, which no builder
+  session can call: both are in #1448.
+- #1427 (artifact session): `compareLanded` gives `goodsInr: null` for an option with no price. No event, seam or
+  `KernelApi` change. Found in the quality pass of 27 December.
+- #1487 (agent team): `tests/logic/companyattacktest.ts`. With posting earned through the gate and an admin's limit,
+  none of the rough world's 36 bad messages over three seeds got through: none posted, none done alone, no bank change.
+  Found on the way: the simulated carrier's chase reply (`outreach.simulatedReply`, as the Outreach screen stages it)
+  names the shipment by `plan.ref`, which is empty for simulator shipments, so the Intake desk reads it as having no
+  reference and asks instead of posting.
 - Codex: air status practice reader (#558) accepts invented offline messages; no airline, provider or live feed is connected. Live air status and road feeds remain open in #558.
 - **2026-12-27 · Apps and setup builder (cloud)** – #1463: misses of the setup crew become questions, carrier-per-column price tables, two blind scores (`docs/SETUP_CREW.md`). Filed #1462 (admin-only rule for small apps on live data, needs a migration). Next: #1476, a client's setup through to the first orders billed. Not published.
 - #1468: outside-agent agreements land as simulated spot bids a person can award; change/cancel/withdrawn-mandate states show on the bid and a withdrawn mandate cannot be awarded; 240 seeded made-up deals scored (96 closed, mandates and forgeries all held), results in docs/OUTSIDE_AGENTS.md.
