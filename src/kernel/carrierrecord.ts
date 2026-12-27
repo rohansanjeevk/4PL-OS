@@ -1,7 +1,7 @@
 // What a carrier's scorecard has actually recorded (#1428): legs on time of legs done, and tenders accepted of tenders
 // answered or expired, each with its likely range, or no figure at all when there is no record. `Scorecard.onTimePct` and
 // `acceptPct` are not these: they start from an assumed average and exist to rank carriers fairly on a short record.
-import { wilson } from './metrics';
+import { wilson } from './stats';
 import type { Scorecard } from './orders';
 
 export interface CarrierRecord {
