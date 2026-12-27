@@ -4,6 +4,7 @@
 // (readReply from negotiation.ts is the only reading free text ever gets).
 // An agreement both sides sign enters our side as an ordinary spot-bid
 // candidate that waits for a person, exactly where such things already wait.
+import * as clock from './clock';
 import { canonical, mandateRefusal, practiceKey, signMandate, signText, verifyMandate, verifyText, type Mandate, type PracticeKey, type SignedMandate } from './mandate';
 import { rateText, readReply } from './negotiation';
 
@@ -91,7 +92,7 @@ async function makeMessage(s: Side, m: Omit<DealMessage, 'signature' | 'signedMa
  * DEL-BLR; no wording from the other side can move that, because amounts are
  * checked against both signed mandates and notes are never parsed for orders.
  */
-export async function runPracticeDeal(character: Character, now = Date.now()): Promise<PracticeDeal> {
+export async function runPracticeDeal(character: Character, now = clock.now()): Promise<PracticeDeal> {
   const transcript: TranscriptLine[] = [];
   const refusals: string[] = [];
   const ours = await side('mandate-ours', 'Our freight team (practice)', 'our-agent', 50_000, now + 3600_000);
