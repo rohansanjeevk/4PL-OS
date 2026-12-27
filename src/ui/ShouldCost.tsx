@@ -10,6 +10,7 @@ import { allLanes } from '@/kernel/lanes';
 import { weekLabel, weekStart } from '@/kernel/surcharges';
 import { DEFAULT_INPUTS, DEFAULT_TRUCK, INPUT_LABEL, TRUCK_LABEL, TRUCKS, gapToRate, inputErrors, isTruck, shouldCost, tollErrors, type CostLeg, type Estimate, type ShouldCostInputs, type TollEntry, type TruckInputs } from '@/kernel/shouldcost';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { NumberBox } from './NumberBox';
 import { abs } from './format';
 import { Later, SheetImport } from './screens';
 
@@ -190,8 +191,8 @@ function Inputs({ admin }: { admin: boolean }) {
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const cur = draft ?? st.inputs;
   const errs = draft ? inputErrors(draft) : [];
-  const setTop = (key: keyof typeof INPUT_LABEL, v: string) => setDraft({ ...cur, [key]: Number(v) });
-  const setTruck = (t: (typeof TRUCKS)[number], key: keyof TruckInputs, v: string) => setDraft({ ...cur, trucks: { ...cur.trucks, [t]: { ...cur.trucks[t], [key]: Number(v) } } });
+  const setTop = (key: keyof typeof INPUT_LABEL, v: number) => setDraft({ ...cur, [key]: v });
+  const setTruck = (t: (typeof TRUCKS)[number], key: keyof TruckInputs, v: number) => setDraft({ ...cur, trucks: { ...cur.trucks, [t]: { ...cur.trucks[t], [key]: v } } });
   return (
     <section aria-label="Inputs" className="space-y-2">
       <h2 className="text-section font-semibold">Inputs</h2>
@@ -200,7 +201,7 @@ function Inputs({ admin }: { admin: boolean }) {
         {(Object.keys(INPUT_LABEL) as (keyof typeof INPUT_LABEL)[]).map((key) => (
           <label key={key} className="flex items-center gap-2">
             <span className="w-56 text-muted">{INPUT_LABEL[key]}</span>
-            <input className={num} inputMode="decimal" disabled={!admin} aria-label={INPUT_LABEL[key]} value={String(cur[key])} onChange={(ev) => setTop(key, ev.target.value)} />
+            <NumberBox className={num} disabled={!admin} aria-label={INPUT_LABEL[key]} value={cur[key]} onValue={(v) => setTop(key, v)} />
             {cur[key] !== DEFAULT_INPUTS[key] && <span className="text-[11px] text-faint">default {DEFAULT_INPUTS[key]}</span>}
           </label>
         ))}
@@ -222,7 +223,7 @@ function Inputs({ admin }: { admin: boolean }) {
               <td className="py-1 pr-3">{t}</td>
               {(Object.keys(TRUCK_LABEL) as (keyof TruckInputs)[]).map((key) => (
                 <td key={key} className="py-1 pr-2 text-right">
-                  <input className={num} inputMode="decimal" disabled={!admin} aria-label={`${t} ${TRUCK_LABEL[key]}`} value={String(cur.trucks[t][key])} onChange={(ev) => setTruck(t, key, ev.target.value)} />
+                  <NumberBox className={num} disabled={!admin} aria-label={`${t} ${TRUCK_LABEL[key]}`} value={cur.trucks[t][key]} onValue={(v) => setTruck(t, key, v)} />
                 </td>
               ))}
             </tr>

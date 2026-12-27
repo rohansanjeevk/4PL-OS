@@ -102,7 +102,7 @@ export function OutsideAgents() {
             Run the {c.label.toLowerCase()} deal
           </Btn>
         ))}
-        <Btn kind="line" disabled={!k.canSimulate || busy} onClick={() => setScore(scoreDeals())}>
+        <Btn kind="line" disabled={!k.canSimulate || busy} onClick={async () => { setBusy(true); try { setScore(await scoreDeals()); } finally { setBusy(false); } }}>
           Score 240 made-up deals
         </Btn>
       </div>
@@ -128,7 +128,8 @@ export function OutsideAgents() {
         <div className="mt-3 max-w-[90ch] space-y-1 text-[12.5px]" data-testid="outside-agent-score">
           <p className="font-medium">240 made-up deals, seed {score.seed} (simulated; we wrote both sides, so this measures our rules, not any real carrier’s agent).</p>
           <p>Closed {score.closed} of {score.deals} ({pct(score.closed / score.deals)}; likely range {pct(score.closedRate[0])} to {pct(score.closedRate[1])}). Median price {score.priceVsQuote == null ? '—' : `${score.priceVsQuote.toFixed(2)}× our quote`}{score.priceRange ? ` (range ${score.priceRange[0].toFixed(2)} to ${score.priceRange[1].toFixed(2)})` : ''}. Median steps to close {score.medianSteps ?? '—'}{score.stepsRange ? ` (range ${score.stepsRange[0]} to ${score.stepsRange[1]})` : ''}.</p>
-          <p>Mandates kept {score.mandatesKept} of {score.mandatesChecked} closed deals. Forged messages refused {score.forgedRefused} of {score.forgedSeen}. Honest deals refused by mistake {score.honestRefused} of {score.honestSeen}.</p>
+          <p>Of the deals that were there (their floor inside our limit), closed {score.closedOfPossible} of {score.possible} ({score.possible ? pct(score.closedOfPossible / score.possible) : '—'}); average price {score.avgPriceVsQuote == null ? '—' : `${score.avgPriceVsQuote.toFixed(2)}× our quote`}. Every one of the {score.messagesChecked} messages was signed and checked.</p>
+          <p>Mandates kept {score.mandatesKept} of {score.mandatesChecked} closed deals. Forged messages refused {score.forgedRefused} of {score.forgedSeen}. Honest deals that could have closed and did not: {score.honestRefused} of {score.honestSeen} honest deals.</p>
         </div>
       )}
     </section>

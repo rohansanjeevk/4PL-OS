@@ -89,3 +89,63 @@ agent. The same seed gives the same run (`scoreDeals` in
   the set passed either mandate.
 - **Forged messages refused:** 69 of 69 (expired mandates, over-limit
   offers, and terms changed after signing).
+
+## Scoring the real conversation (#1490)
+
+The figures above were a sum on prices, not the conversation, and two of
+them did not test what they claimed:
+
+- The 23 forgeries where terms were changed after signing counted as refused
+  without a signature check, so "69 of 69" rested on 46 checked cases.
+- The 4 honest deals "refused by mistake" came from a 5% draw. No wording
+  was read; pushy wording was a number, not text through `readReply`.
+- Of 171 honest deals, 133 could have closed (their floor was inside our
+  limit) and only 96 did: we walked away from 37, about 28% of the deals
+  that were there. "Most counterparts walk away under a firm limit" explained
+  only 38 of the 75 that did not close.
+
+Now one conversation engine serves the practice deal and the scored set. The
+other side is a character with a floor, a delay, wording and forgeries, and
+every scored deal runs through the same signed messages, mandate checks and
+`readReply`. Nothing is counted as refused unless the code refused it, and
+tampering with any one signed message makes a test fail. Our countering now
+uses only what it can see — its quote, its limit and the offers so far, never
+the other side's floor — moving toward the offer it can see and, in the last
+round, countering at its limit or taking an offer inside it rather than
+walking away. Seed 1468 was used to tune it; seeds 1490–1492 were not. Both
+strategies below met exactly the same drawn counterparts through the same
+signed conversation, 240 deals a seed (`pnpm check outsideagentscore` prints
+the full run; the unit test uses a smaller set). Simulated throughout, and
+we wrote both sides.
+
+Worst first, on the seeds not used to tune:
+
+- **More deals close, at a worse price.** That is the trade, shown both ways.
+  Closed of the deals that were there (floor inside our limit): old
+  countering 64 of 132, 81 of 145, 69 of 124 and 70 of 157 across seeds
+  1468/1490/1491/1492 (44.6% to 55.9%); new countering 131 of 132, 141 of
+  145, 121 of 124 and 152 of 157 (96.8% to 99.2%; Wilson ranges 93% to
+  100%). The few still missed are conditional wording paused for a person.
+- **What we paid:** average agreed price rose from 0.97× our quote under the
+  old countering on every seed to 1.01×–1.02× under the new (median 0.95×–
+  0.98× to 0.99×–1.02×, median ranges about 0.95–0.99 and 0.98–1.03). More
+  deals at a worse price is the answer; whether it is worth it is a person's
+  call, and the limit itself never moved.
+- **Closed overall:** 26.7%–33.8% old to 50.4%–63.3% new, because most
+  counterparts whose floor is above our limit still walk away, as they
+  should.
+- **Steps to close rose** from a median of 7–8 transcript lines to 10–12:
+  the new countering spends more rounds before it gives in.
+- **Mandates kept:** every closed deal on every seed, both strategies
+  (64/64 to 152/152). No deal passed either mandate.
+- **Forged messages refused by the check itself:** 67/67, 52/52, 81/81 and
+  46/46 — tampered terms, expired mandates and over-limit offers, each
+  signed and checked. Between 1,203 and 1,666 messages were signed and
+  checked a run.
+
+After an agreement, a change is now checked against the two mandates that
+were signed for the deal, not a mandate made up from the agreed price: a
+change above the signed limit is refused even when it is within 12% of the
+agreed price. A withdrawn mandate is a field on the bid
+(`mandateWithdrawn`), not a phrase in its note; bids written before the field
+still read and still cannot be awarded.

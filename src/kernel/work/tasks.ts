@@ -57,6 +57,18 @@ export const TASKS = {
   /** one whole practice-year run (#1374), loaded only when asked for: settings in, the run's log and marks out. One run a
    *  worker, since a run sets the reference lists for its thread. The outside world is people.ts */
   companyRun: async (s: import('../company/contract').RunSettings) => (await import('../company/run')).runCompanyTask(s),
+  /** one run of a practice-year comparison and its score (#1377), reporting each day: the whole run for the page that opens
+   *  it, and the small detail the comparison pools */
+  practiceRun: async (base: Omit<import('../company/contract').RunSettings, 'seed' | 'decider'>, seed: number, way: import('../company/contract').DeciderKind, ways?: import('../company/contract').AgentWays, onDay?: (day: number) => unknown) => {
+    const [{ runCompany }, { runSettings, scoreDetail, slimDetail }] = await Promise.all([import('../company/run'), import('../company/score')]);
+    const result = runCompany(runSettings(base, seed, way, ways), { onDay: (d) => void Promise.resolve(onDay?.(d.day)).catch(() => {}) });
+    return { result, detail: slimDetail(scoreDetail(result)) };
+  },
+  /** the four ways compared from runs already scored, with the figures the score never counts as a win or a loss */
+  practiceCompare: async (base: Omit<import('../company/contract').RunSettings, 'seed' | 'decider'>, seeds: number[], by: Record<import('../company/contract').DeciderKind, import('../company/score').ScoreDetail[]>, ways?: import('../company/contract').AgentWays) => {
+    const { compareDetails, NEUTRAL, NO_WIN } = await import('../company/score');
+    return { comparison: compareDetails(base, seeds, by, ways), neutral: [...NEUTRAL], noWin: [...NO_WIN] };
+  },
   /** statistical demand forecasts for every series (#712) */
   demandForecast: forecastAll,
   /** the ML bench's late-risk model, trained and scored on held-back history (#936) */
