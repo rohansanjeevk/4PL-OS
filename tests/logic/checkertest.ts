@@ -70,6 +70,17 @@ log.push(inv('GOOD', 900, (step(3), now)));
 run();
 ok('a proposal with no fault may go alone, once earned and inside the limit', alone() === 'GOOD', JSON.stringify(faultsNow(waiting('GOOD'), approver, ctx())));
 
+// ---------- a log that grows in place ----------
+// a practice run adds to one array all year; the Checker must read what came after its first look too
+{
+  const one: KernelEvent[] = [...log];
+  const seen = () => faultsNow(waiting('GOOD'), approver, ctx({ facts: makeFacts({ events: one, shipments: new Map(), exceptions: [], staging: [], incidents: [], workspace: 'sandbox' }) })).map((x) => x.check).join();
+  const cut = one.splice(one.findIndex((e) => e.id === 'rGOOD'), 1);
+  const before = seen();
+  one.push(...cut);
+  ok('it reads what was added to the same log since it last looked', /record/.test(before) && seen() === '', `${before} then ${seen()}`);
+}
+
 // ---------- a fault found by rule ----------
 log.push(inv('SUM', 700, (step(), now), { lines: [{ n: 1, code: 'TAX', description: 'GST', ref: '', amount: 500 }] }), inv('AGAIN', 100, now, { number: 'N-A3' }));
 const found = run();
