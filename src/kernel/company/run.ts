@@ -14,7 +14,8 @@
 //   rules       the app's own rules raise what needs doing, and the stand-in person does it as a person would on the
 //               screens: open exceptions acknowledged, chases from the outreach rules (`chaseCandidates`) drafted and
 //               sent, invoices approved when the freight audit finds them clean and disputed on its flagged lines, Intake
-//               items posted as read (`toEvents`), and a leg whose tender was turned down or went unanswered tendered to
+//               items posted as read (`toEvents`), customs papers asked for before arrival where the readiness rule finds
+//               them missing (`customsReadiness`, `askedEvent`; never from a client), and a leg whose tender was turned down or went unanswered tendered to
 //               the next carrier (the autopilot's rule, `rankLeg`). No duty runs
 //   agents      every duty through the real gate (`agents/gate.ts`), as the page runs them (`runAgents` in kernel.tsx):
 //               `trialsNow` and the twin, `recordRun`, then `aloneNow` and `doneEvents` one at a time, then the stand-in
@@ -54,7 +55,11 @@ import { paperEvents } from '../practicepapers';
 import type { StagingItem } from '../intake';
 import { paperRows, toEvents } from '../intake';
 import { settledStaging } from '../agents/intakesettled';
-import { makeFacts, type AgentFacts, type AgentMode, type DutyId } from '../agents/contract';
+import { factsKey, makeFacts, type AgentFacts, type AgentMode, type DutyId } from '../agents/contract';
+import { answersIn, askedEvent, customsReadiness, projectAsked, type ChaseDraft } from '../customsready';
+import { projectDocs } from '../docs';
+import { projectBills } from '../etrade';
+import { dutyTable } from '../sources';
 import { DUTIES, DUTY_IDS } from '../agents/registry';
 import { bookOf, decideEvents, doneEvents, guardAgents, guardStopped, isAgentDoc, limitsEvent, modeEvent, needsAdmin, personsEvents, recordRun, trialsNow, aloneNow, type GateCtx, type Modules } from '../agents/gate';
 import { isStopped } from '../agents/book';
@@ -441,6 +446,18 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
     for (const inv of audit.invoices)
       if ((inv.status === 'Clean' || inv.status === 'Review') && !settled.has(`inv:${inv.id}`)) raised.push({ id: `inv:${inv.id}`, kind: 'invoice', targetId: inv.id, since: inv.receivedAt, moneyInr: Math.round(toInr(inv.total, inv.ccy)), action: inv.status === 'Review' && inv.overbilled > 0 ? 'dispute' : 'approve' });
     for (const item of f.staging) if (item.status === 'pending' && !settled.has(`stg:${item.id}`) && toEvents(item, item.candidates, PERSON).length) raised.push({ id: `stg:${item.id}`, kind: 'notice', targetId: item.id, since: item.createdAt, moneyInr: null, action: 'post' });
+    // customs papers before arrival, as the app's own readiness rule finds them (customsready.ts, the screen a person works
+    // from): a request to whoever holds them, never to a client
+    const docs = projectDocs(log);
+    const papers = customsReadiness({ docs: docs.docs, decisions: docs.decisions, live: false, bills: projectBills(log), duty: dutyTable({ events: log, live: false }), ships: f.shipments.values(), now, asked: projectAsked(log), answers: answersIn(f.staging) });
+    const asks = new Map<string, ChaseDraft>();
+    for (const r of papers)
+      for (const d of r.drafts) {
+        if (d.holder.client) continue;
+        const id = `paper:${d.id}`;
+        asks.set(id, d);
+        if (!settled.has(id)) raised.push({ id, kind: 'notice', targetId: `${d.shipmentId}:${d.holder.role}:${factsKey(d.holder.name)}`, since: since(id), moneyInr: 0, action: 'chase' });
+      }
     raised.push(...failedLegs());
     const chases = new Map(chaseCandidates(f.shipments.values(), now, known).map((c) => [c.id, c]));
     const invs = new Map(audit.invoices.map((i) => [i.id, i]));
@@ -450,7 +467,7 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
       if (w.kind === 'exception') {
         const x = factsNow().exceptions.find((e) => e.id === w.targetId);
         if (x && x.state === 'open') put([{ ...base(x.id, x.shipmentId), id: evtId('manual', x.id, 'ACK', PERSON), type: 'EXC_ACK', exceptionId: x.id } as KernelEvent], ctx());
-      } else if (w.action === 'chase') {
+      } else if (w.id.startsWith('rule-chase:')) {
         const c = chases.get(w.targetId);
         if (c && put([{ ...base(c.shipmentId), id: evtId('manual', c.id, 'OUTREACH_DRAFTED'), type: 'OUTREACH_DRAFTED', chase: c } as KernelEvent], ctx())) sendChase(c.id);
       } else if (w.kind === 'invoice') {
@@ -461,6 +478,9 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
           const lines = inv.matches.filter((m) => m.variance > 0).map((m) => m.n);
           put([{ ...base(inv.id), id: evtId('manual', inv.id, 'DISPUTE', now), type: 'INVOICE_DISPUTED', invoiceId: inv.id, lines, amount: +inv.overbilled.toFixed(2), note: 'Lines the freight audit flagged against the contract.' } as KernelEvent], ctx());
         }
+      } else if (w.kind === 'notice' && asks.has(w.id)) {
+        const d = asks.get(w.id)!;
+        put([{ ...base(d.shipmentId), id: evtId('manual', 'asked', d.id, now), ...askedEvent(d) } as KernelEvent], ctx());
       } else if (w.kind === 'notice') postItem(w.targetId);
       else if (w.kind === 'tender') {
         const [, loadId, seq] = w.id.split(':');

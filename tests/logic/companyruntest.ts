@@ -119,6 +119,7 @@ try {
 ok('with a world that answers, accepted loads are booked as shipments', rulesA.log.some((e) => e.type === 'LOAD_BOOKED') && rulesA.log.some((e) => e.type === 'SHIPMENT_CREATED' && rulesA.log.some((b) => b.type === 'LOAD_BOOKED' && b.bookedShipmentId === e.shipmentId)));
 ok('the person posts a message from Intake, and the run says so on the item', rulesA.staging.some((x) => x.status === 'posted' && x.postedBy === PERSON && (x.postedEventIds ?? []).every((id) => rulesA.log.some((e) => e.id === id))), JSON.stringify(rulesA.staging.map((x) => x.status)));
 ok('and decides the bill as the freight audit reads it', rulesA.log.some((e) => (e.type === 'INVOICE_APPROVED' || e.type === 'INVOICE_DISPUTED') && e.actor === PERSON));
+ok('the person asks for customs papers the readiness rule finds missing, never from a client', rulesA.log.some((e) => e.type === 'CUSTOMS_ASKED' && e.actor === PERSON) && rulesA.log.every((e) => e.type !== 'CUSTOMS_ASKED' || !e.asked.holder.client));
 ok('the company bills its clients each month, the same whoever decides', rulesA.log.some((e) => e.type === 'CLIENT_INVOICE_DECIDED'));
 ok('and that run too is the same with the real clock moved and Math.random fixed', JSON.stringify(rulesA.log) === JSON.stringify(rulesB.log) && JSON.stringify(rulesA.staging) === JSON.stringify(rulesB.staging));
 const agentsA = runCompany(settings('agents-propose', 30), undefined, { makeWorld: answering });
