@@ -2,7 +2,7 @@
 // accrued against a delivered leg, the contract cost of a shipment, the range on a median, and the client's
 // Excel download (live shipments of that client only, no money columns).
 import { ok, done } from './_ok';
-import { accruals, chargeFromText, conv, type ChargeCode, type InvoiceState, type LegContract } from '../../src/kernel/audit';
+import { accruals, accruedTotal, chargeFromText, conv, type ChargeCode, type InvoiceState, type LegContract } from '../../src/kernel/audit';
 import { FX_SAMPLE, fxFromEvents, fxRate, setFx, toInr } from '../../src/kernel/orders';
 import { contractCostInr, medianRange } from '../../src/kernel/metrics';
 import { portalSheet } from '../../src/kernel/portal';
@@ -104,6 +104,7 @@ ok('a leg with no contract is not accrued', !rows.some((r) => r.shipmentId === '
 ok('the accrual is the expected cost in rupees', r1?.expectedInr === 1000 * FX_SAMPLE.USD + 7800 && r2?.expectedInr === 20000, JSON.stringify(rows));
 ok('only approved or exported invoices count as invoiced, converted to rupees', r1?.invoicedInr === 500 * FX_SAMPLE.USD + 7800 && r1.state === 'invoiced', JSON.stringify(r1));
 ok('an invoice under review or disputed leaves the leg to accrue', r2?.invoicedInr === 0 && r2.state === 'accrue', JSON.stringify(r2));
+ok('the total with no approved invoice holds only the legs still to accrue, moving ones too (#1425)', accruedTotal(rows) === 20000, String(accruedTotal(rows)));
 ok('an undelivered leg accrues in the month of the predicted arrival', r2?.month === '2026-11', r2?.month);
 
 // ---------- the range on a median ----------
