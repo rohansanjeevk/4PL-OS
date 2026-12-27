@@ -11,7 +11,8 @@ import { acceptance, decidedMoves } from '../../src/kernel/overrides';
 import { earnedKinds, projectBars, standings } from '../../src/kernel/autonomy';
 import { evtId } from '../../src/kernel/ids';
 import { projectReviews } from '../../src/kernel/review';
-import { convene, DEFAULT_LIMITS, decisionEvents, projectLimits, projectPlans, withinLimits } from '../../src/kernel/ops';
+import { sharedLeft } from '../../src/kernel/sharedlimit';
+import { convene, DEFAULT_LIMITS, decisionEvents, projectLimits, projectPlans, spentAlone, withinLimits } from '../../src/kernel/ops';
 import { project } from '../../src/kernel/projector';
 import { computeRadar, ObsIndex, radarHits, radarRaisedAt, type Incident } from '../../src/kernel/radar';
 import { deriveExceptions } from '../../src/kernel/rules';
@@ -150,10 +151,12 @@ export async function draftAndAct(inc: Incident, incidents: Incident[], hits: Re
   const saved = live({ id: evtId('ops', plan.id), aggregateId: plan.id, shipmentId: '_ops', type: 'OPS_PLAN', plan: JSON.parse(JSON.stringify(plan)), occurredAt: now, recordedAt: now, source: 'system', actor: user });
   const out: KernelEvent[] = [saved];
   const earned = earnedKinds(standings(acc, projectReviews(events).values(), projectBars(events)));
-  const alone = withinLimits(plan, limits, earned);
+  const spentInr = spentAlone(events, now);
+  const sharedLeftInr = sharedLeft(events, now); // of the limit all agents share (#1459)
+  const alone = withinLimits(plan, limits, earned, spentInr, sharedLeftInr);
   let ordered = 0;
   if (alone.length) {
-    const d = decisionEvents(projectPlans([saved])[0], alone, shipments, exceptions, user, true, now, { limits, earned });
+    const d = decisionEvents(projectPlans([saved])[0], alone, shipments, exceptions, user, true, now, { limits, earned, spentInr, sharedLeftInr });
     out.push(...d.events.map((e) => live(e)));
     ordered = d.moves;
   }

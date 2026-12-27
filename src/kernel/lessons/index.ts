@@ -11,6 +11,7 @@ import { CLIENTS_CARRIERS } from './clients';
 import { ANALYTICS_PLANNING } from './analytics';
 import { ADMIN } from './admin';
 import { withNewLessons } from './newfeatures';
+import { BEFORE_PAYING_LESSON } from './beforepaying';
 import { PATHS_TRACK } from './paths';
 import { IBP_CYCLE_TRACK } from './ibpcycle';
 import { LONG_HORIZON_TRACK } from './longhorizon';
@@ -18,6 +19,7 @@ import { CAPA_TRACK } from './capa';
 import { SHIPPER_TRACK } from './shipper';
 import { PASSPORT_TRACK } from './passport';
 import { EVOLUTION_TRACK } from './evolution';
+import { PREDICTIONS_LESSON } from './predictions';
 
 // the lessons on features merged since 20 December (#699) are added to these tracks by `withNewLessons`
 export const TRACKS: Track[] = withNewLessons([
@@ -25,9 +27,9 @@ export const TRACKS: Track[] = withNewLessons([
   TOWER,
   ROAD,
   OCEAN_AIR,
-  MONEY,
+  { ...MONEY, lessons: [...MONEY.lessons, BEFORE_PAYING_LESSON] }, // checking invoices as they arrive (#1403)
   CLIENTS_CARRIERS,
-  ANALYTICS_PLANNING,
+  { ...ANALYTICS_PLANNING, lessons: [...ANALYTICS_PLANNING.lessons, PREDICTIONS_LESSON] }, // reading the prediction scorecard (#1404)
   ADMIN,
   PATHS_TRACK, // choosing a path (#729)
   IBP_CYCLE_TRACK,

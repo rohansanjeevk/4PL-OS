@@ -27,7 +27,7 @@ import type { Ccy, LoadState } from './orders';
 import { projectOrders } from './orders';
 import { projectRfqs, type RfqState } from './rfq';
 import { benchmark, type Benchmark, type IndexEntry } from './spend';
-import { medianRange } from './metrics';
+import { medianRange } from './stats';
 import { inWorkspace, type Workspace } from './work';
 
 export type PriceSeries = 'bid' | 'quote' | 'invoice';

@@ -161,6 +161,7 @@ export function projectSpot(events: KernelEvent[]): SpotState {
         const bid = o?.bids.find((b) => b.id === x.bidId);
         // an award that does not match a bid on an open offer is ignored, whoever wrote it
         if (!o || o.status !== 'open' || !bid || bid.partyId !== x.partyId || Math.abs(bid.rateInr - x.rateInr) > 1) break;
+        if (bid.note?.includes('mandate withdrawn')) break; // an outside agent whose mandate was withdrawn cannot be awarded (#1468)
         o.status = 'awarded';
         o.award = { bidId: bid.id, partyId: bid.partyId, rateInr: bid.rateInr, withinLimit: withinLimit(o, bid.rateInr, limits), by: e.actor, at: e.recordedAt };
         break;
@@ -212,6 +213,7 @@ export function spotAwardErrors(o: SpotOfferState, bidId: string, blocked: { has
   const bid = o.bids.find((b) => b.id === bidId);
   if (!bid) err.push('That bid is no longer on this offer.');
   else if (blocked.has(bid.partyId)) err.push(`${name(bid.partyId)} is blocked for a lapsed document and cannot be awarded the leg.`);
+  else if (bid.note?.includes('mandate withdrawn')) err.push('That bid came from an outside agent whose mandate was withdrawn, so it cannot be awarded.');
   return err;
 }
 

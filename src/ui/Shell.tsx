@@ -1,5 +1,5 @@
 import { RolePreviewChip } from "./RolePanel";
-import { ActingAloneBanner, ActingAloneChip } from "./ActingAlone";
+import { ActingAloneChip } from "./ActingAlone";
 import React, {
   createContext,
   memo,
@@ -49,18 +49,25 @@ import {
   NewShipment,
   Loading,
   AgentRuns,
+  ActingAloneBanner,
   Later,
   Palette,
   PathHome,
   ControlRoom,
   Welcome,
   StaleNote,
+  TimeControl,
+  PastBar,
+  BranchControl,
+  BranchBar,
 } from "./screens";
+import { useViewAt } from "@/kernel/timemachine";
 import type { Shape } from "./Skeleton";
 import { remember } from "./recent";
 import { CONTROL_ROOM_EVENT } from "./controlroomOpen";
 import { PathCtx, PathSwitch, usePathState } from "./paths";
-import { railApps, type AppId } from "@/kernel/paths";
+import type { AppId } from "@/kernel/paths";
+import { OffMenuNote, useMenu } from "./menu";
 import { InboxBell } from "./InboxBell";
 import { requestPlan } from "@/kernel/inbox";
 import { isBreached } from "@/kernel/rules";
@@ -292,7 +299,7 @@ const NAV: {
   {
     r: "processes",
     label: "Processes",
-    key: "h",
+    key: "c",
     icon: <path d="M2 4.5h3v3H2zM6.5 4.5h3v3h-3zM11 4.5h3v3h-3zM5 6h1.5M9.5 6H11M3.5 7.5v4h9v-4M3.5 11.5h9" />,
   },
   {
@@ -388,6 +395,7 @@ export function Shell() {
   const gPending = useRef(0);
   // paths (#729): the rail and tabs follow the person's path, except while a tour or lesson needs every control
   const path = usePathState(demo || !!lesson);
+  const menu = useMenu(path);
 
   // route changes are transitions (#675 slice 5): the current screen stays interactive while the next
   // one renders (a heavy screen no longer freezes the click that opened it), and `main` dims briefly
@@ -477,6 +485,7 @@ export function Shell() {
   }, [ready, k.workspace, openedId]);
   // the note on stale data loads only once a feed is on record (#1205)
   const hasFeeds = useMemo(() => k.events.some((e) => e.type === "DATA_IMPORTED" || e.type === "CONNECTOR_SYNCED"), [k.events]);
+  const pastAt = useViewAt(); // looking at an earlier day (#1379)
   const welcoming = welcome || (route === "tower" && ready && k.workspace === "sandbox" && !k.list.length);
 
   // the badge counts rows in the Exceptions list: one radar warning counts once (#510)
@@ -576,7 +585,7 @@ export function Shell() {
       <div className="flex h-full">
         <NavRail
           teamKind={k.teamKind}
-          apps={railApps(path.view, path.kind)}
+          apps={menu.rail}
           route={route}
           go={go}
           onHelp={showHelp}
@@ -592,7 +601,7 @@ export function Shell() {
           breached={breached}
         />
 
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col" style={k.branch ? { boxShadow: `inset 0 3px 0 ${k.branch.colour}` } : undefined}>
           <TopBar
             teamKind={k.teamKind}
             onPracticeKind={actions.setPracticeKind}
@@ -610,7 +619,21 @@ export function Shell() {
             onOpenPlan={onOpenPlan}
           />
           <PreviewBanner />
-          {k.status === "ready" && <ActingAloneBanner go={go} />}
+          {k.branch && (
+            <Later>
+              <BranchBar />
+            </Later>
+          )}
+          {pastAt !== null && (
+            <Later>
+              <PastBar />
+            </Later>
+          )}
+          {k.status === "ready" && (
+            <Later>
+              <ActingAloneBanner go={go} />
+            </Later>
+          )}
           {k.status === "ready" && (
             <Later>
               <AgentRuns />
@@ -657,6 +680,7 @@ export function Shell() {
               <StaleNote route={route} onOpen={() => void import("./openStage").then((m) => m.openStageWith(go, "intake", [], "feeds"))} />
             </Later>
           )}
+          <OffMenuNote menu={menu} route={route} />
           <div className="flex min-h-0 flex-1">
             <main className={cx("min-w-0 flex-1", routePending && "opacity-70 transition-opacity")} aria-busy={routePending}>
               <Loading shape={SHAPE[route] ?? "list"}>
@@ -887,7 +911,8 @@ const NavRail = memo(function NavRail({
               {radarN}
             </span>
           )}
-          {n.r === "ops" && plansWaiting > 0 && (
+          {/* with the ops room out of the bar, its waiting plans show on Home, which lists them (#1406) */}
+          {plansWaiting > 0 && (n.r === "ops" || (n.r === "home" && !!apps && !apps.includes("ops"))) && (
             <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-white">
               {plansWaiting}
             </span>
@@ -1064,6 +1089,16 @@ const TopBar = memo(function TopBar({
             Academy
           </button>
         )}
+        {status === "ready" && (
+          <Later>
+            <TimeControl />
+          </Later>
+        )}
+        {status === "ready" && (
+          <Later>
+            <BranchControl />
+          </Later>
+        )}
         {status === "ready" && <ActingAloneChip go={go} />}
         <RolePreviewChip />
         {pendingWrites > 0 && (
@@ -1172,8 +1207,8 @@ const Help = memo(function Help({ onClose }: { onClose: () => void }) {
   const rows: [string, string][] = [
     ["⌘K or /", "Find anything, run a command"],
     [
-      "g t · g s · g e · g o · g a · g w · g r · g f · g p · g y · g v · g i · g n · g d",
-      "Go to Tower, Shipments, Exceptions, Orders, Audit, Globe (w), Radar, Twin (f), Ops room (p), Analytics (y), Evolution (v), Intake, Network, Sim & data",
+      "g t · g m · g s · g e · g o · g a · g w · g r · g f · g p · g c · g u · g y · g v · g i · g n · g d",
+      "Go to Tower, My work, Shipments, Exceptions, Orders, Audit, Globe (w), Radar, Twin (f), Ops room (p), Processes (c), Client updates (u), Analytics (y), Evolution (v), Intake, Network, Sim & data",
     ],
     ["g h", "Go to your path’s home"],
     ["j / k", "Move down / up a list"],

@@ -12,6 +12,10 @@ import { WEATHER_KINDS, WEATHER_KIND_LABEL, WEATHER_LEVELS, WEATHER_PORT_H, WEAT
 import { MODE_SLA } from './sla';
 import { chainKg, shipmentCo2 } from './carbon';
 import { onTime, primaryMode, type Filter } from './analytics';
+import { medianRange, wilson } from './stats';
+
+// the ranges themselves are in stats.ts, a small file the kernel can load without this catalogue (#1392)
+export { medianRange, wilson };
 
 const H = 36e5,
   D = 864e5;
@@ -165,16 +169,6 @@ const quant = (s: number[], p: number) => {
   const lo = Math.floor(i);
   return s[lo] + (s[Math.min(s.length - 1, lo + 1)] - s[lo]) * (i - lo);
 };
-/** Wilson score interval for a share: behaves sensibly at 0%, 100% and small counts. */
-export function wilson(k: number, n: number): [number, number] {
-  if (!n) return [NaN, NaN];
-  const z = 1.96,
-    p = k / n,
-    d = 1 + (z * z) / n;
-  const c = p + (z * z) / (2 * n),
-    w = z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n));
-  return [Math.max(0, (c - w) / d), Math.min(1, (c + w) / d)];
-}
 /** A share as text with its count and 95% Wilson range, e.g. "92% (46 of 50; likely range 81 to 97%)". */
 export function rateText(k: number, n: number): string {
   if (!n) return '— (none counted)';
@@ -182,19 +176,12 @@ export function rateText(k: number, n: number): string {
   const p = (v: number) => Math.round(v * 100);
   return `${p(k / n)}% (${k} of ${n}; likely range ${p(lo)} to ${p(hi)}%)`;
 }
-/** Invoices whose every line matched contract and events when it arrived, with no override, tolerance or hold: a tax line passed through counts as matched, an accepted line does not. */
+/** Invoices whose every line matched contract and events when it arrived, and whose lines come to its total, with no override or tolerance: a tax line passed through counts as matched, an accepted line does not. */
 export function invoicesMatched(invoices: readonly InvoiceState[]): { k: number; n: number; value: number | null; lo: number; hi: number } {
   const n = invoices.length;
-  const k = invoices.filter((i) => i.matches.length > 0 && i.matches.every((m) => m.status === 'ok' || m.status === 'pass' || m.status === 'under')).length;
+  const k = invoices.filter((i) => i.matches.length > 0 && (i.totalOff == null || i.total < 0) && i.matches.every((m) => m.status === 'ok' || m.status === 'pass' || m.status === 'under')).length;
   const [lo, hi] = wilson(k, n);
   return { k, n, value: n ? k / n : null, lo, hi };
-}
-/** Range for a median from the order statistics around it (distribution-free). */
-export function medianRange(s: number[]): [number, number] | null {
-  const n = s.length;
-  if (n < 6) return null;
-  const h = 0.98 * Math.sqrt(n);
-  return [s[Math.max(0, Math.floor(n / 2 - h))], s[Math.min(n - 1, Math.ceil(n / 2 + h))]];
 }
 const inr = (v: number) => (Math.abs(v) >= 1e7 ? `₹${(v / 1e7).toFixed(2)} cr` : Math.abs(v) >= 1e5 ? `₹${(v / 1e5).toFixed(2)} lakh` : `₹${Math.round(v).toLocaleString('en-IN')}`);
 const hrs = (v: number) => {
@@ -555,8 +542,9 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   agentTimeSaved: { name: 'Time saved by agents (estimate)', definition: 'For the last 30 days: each action an agent proposed that was carried out, times the minutes that kind of action is assumed to take a person. The assumption is stated on each job. The time a person spent deciding is not taken off, so it is the most it could be. An estimate, never added to a measured figure.' },
   checkerCaught: { name: 'Planted faults the Checker caught', definition: 'In the sandbox: faults of known kinds are planted in copies of the proposals the agents make from simulated work, and this is the share the Checker flags, with its 95% range. Copies of one proposal are alike, so the true range is wider. Simulated. It says how the rules do on these kinds of fault, not how often real proposals are wrong.' },
   checkerFalseAlarms: { name: 'False alarms by the Checker', definition: 'In the same test: the share of untouched proposals the Checker flags, with its 95% range. Every flag on an untouched proposal counts as a false alarm, even where a person might agree with it. Simulated.' },
-  checkerHeldOut: { name: 'New kinds of fault the Checker caught', definition: 'Simulated, measured on 23 December 2026: 18 kinds of fault were written after the Checker’s rules were settled, and planted in copies of proposals from practice workspaces it had not seen. This is the share of planted faults it flagged, with its 95% range. It caught 4 of the kinds nearly every time and the rest almost never: the rules know the kinds they were written for, and little beyond them. The figure depends on which kinds were chosen. On 1,275 untouched proposals it raised no false alarm. Rules only: Claude’s look is not measured.' },
+  checkerHeldOut: { name: 'New kinds of fault the Checker caught', definition: 'Simulated, measured on 27 December 2026: 18 kinds of fault were written after the Checker’s rules were settled, and planted in copies of proposals from practice workspaces it had not seen. This is the share of planted faults it flagged, with its 95% range. It caught 2 of the kinds every time, 2 some of the time and the other 14 never: the rules know the kinds they were written for, and little beyond them. The figure depends on which kinds were chosen. On 1,275 untouched proposals it raised no false alarm. Rules only: Claude’s look is not measured.' },
   checkerOverruled: { name: 'Flagged, and approved as proposed anyway', definition: 'Of the proposals the Checker had flagged before a person decided, the share the person approved unchanged, with its 95% range. A high share suggests false alarms, but a person can also be wrong. Proposals it did not flag are left out.' },
+  agentWorstDay: { name: 'Most agents could spend alone in 24 hours', definition: 'The largest amount all agents together could commit in any 24 hours with nobody approving it, worked out from the limits and modes in force (kernel/exposure.ts): the smaller of the limit all agents share and what their own limits add up to. It is nothing until an admin sets the shared limit. It assumes that every kind of action has earned acting alone, that there is work enough, and that each action costs up to its limit. Steps a person approves are not in it. It is a limit, not a forecast, and it does not say whether a decision would be a good one.' },
   agentTurnedOut: { name: 'Agent choices that turned out well', definition: 'Of the actions agents proposed that were carried out and whose outcome is known, the share that turned out well, with its 95% range. Each job says what counts as well, from what the log recorded afterwards. Outcomes not known yet are left out. In the sandbox every case is simulated. What would have happened without the agent is not measured.' },
   dayMore: { name: 'Cost of one more day (estimate)', definition: 'What lateness would cost on a shipment if it landed one day later than it is now predicted to: its own cost of lateness (client penalty, stock-out and line stoppage as entered, up to the cap) at the days it is already past its allowance plus one. Where nothing is agreed or entered, the flat figure per client tier stands in, an assumption. A delivered shipment has none. For several exceptions, each shipment counts once. Not a forecast that the day will be lost. Internal.' },
   planPaths: { name: 'Total cost of a recovery path (estimate)', definition: "For one set of moves within an ops room plan's candidates: the assumed price of the moves plus the cost of lateness in each of 200 simulated futures of the shipments in the incident's path. Shown as the mean with the 10th to 90th percentile of the futures. On time is the mean share of those shipments that arrive within their allowance, with the 10th to 90th percentile of late deliveries. Moving an assumption rescales the same futures: lateness terms and move prices by a multiple, and the chance the moves come off by mixing in the futures of doing nothing, with the moves still paid for. Which moves are in each path does not change. Internal." },
@@ -586,6 +574,9 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   parcelOverbilled: { name: 'Parcel invoice above the sheet', definition: 'For each parcel invoice line matched to a parcel of ours: billed freight, fuel and COD less what the sheet version the parcel was booked on gives for our zone and our chargeable weight, when above ₹1. Called a zone error when the billed zone differs from ours, else a weight error when the billed weight is above our chargeable weight, else a price above the slab.' },
   prospectLineFindings: { name: 'Lines with a finding (prospect audit)', definition: 'Invoice lines with at least one finding, as a share of the lines checked against the contract; lines that could not be checked are left out. The range is a 95% Wilson interval.' },
   sharedLoadSaving: { name: 'Shared load saving', definition: 'For open orders of two or more clients on one route, ready within 7 days of each other, on a lane that serves every one of them: the cost of moving them as one load (the load planner\u2019s best-ranked quote for each leg, internal) is split between the clients by the rule an admin chose, by weight, by volume or by pallet space (one pallet per 1.6 cbm, rounded up per order). A client\u2019s saving is the cost of its own orders as one load of their own, less its share. A pool is offered only when every client saves and nobody misses a required date. CO2e saved is an estimate: a truck or container emits about the same full or not, so a client saves its own units\u2019 trips less its share of the shared units\u2019 trips. A client is shown only its own share and its saving as a percentage and in CO2e, never a cost or another client. No range: these are quotes, not measurements.' },
+  onePlanSaving: { name: 'One plan against step by step (estimate)', definition: 'For the open orders ready in the next 14 days, two plans priced the same way (kernel/oneplan.ts). Step by step: orders grouped by the consolidation finder, or by the trip planner where that is cheaper, then the cheapest route that is on time by plan, the cheapest container or truck, and the best-ranked carrier with space, one leg after another. One plan: all of these chosen together by a solver. Each plan’s cost is its freight at sample rates, the expected extra if a carrier turns a tender down (one less its acceptance rate, times what the cheapest other carrier would cost more), the cost of arriving late averaged over the futures drawn from the network twin (client terms and stock running out as entered, else the flat figure per client tier, an assumption), and penalties for minimum commitments not met. The saving is the first less the second. Unless allowed, the one plan may not expect more late orders than the step-by-step plan. A comparison of two plans, not a measurement; on 24 practice books of 48 orders it was 4.2% in the simulator (95% range 3.2% to 5.3%), and over a practice year of six companies, with orders arriving day by day, 1.3% (0.6% to 2.0%). How long finding another carrier took on past tenders is added to how late a load leaving soon may be; with too few on record, two days, an assumption. Internal.' },
+  onePlanGap: { name: 'How far from the best possible', definition: 'The solver proves a cost that no plan can go below under the same prices, futures and rules, with at most one load for each route, start, set of carriers and kind of goods. The gap is the plan’s cost less that, as a share of the plan’s cost: 0% means proven the best. It is a limit, not an estimate: the plan may be closer to the best than the gap says. It says nothing about prices or futures that turn out otherwise.' },
+  onePlanWish: { name: 'Price of a change to the one plan', definition: 'What a change a person asks for would cost (kernel/planwhy.ts): the change goes into the plan’s model as a rule, the solver plans again, and the price is the new plan’s cost less the plan’s, by the same prices and futures. Orders nobody named may be no later together than before; how late the named ones become is shown and priced. Where the solver runs out of time the least it could cost is given beside it. When no plan can keep the change, the rules named are a smallest set that can’t all hold, found by solving again with the others switched off. Estimates from one plan against another, not measurements. Internal.' },
   hexHeat: { name: 'Hexagon heatmap (Lanes map)', definition: 'Things counted per H3 hexagon at resolution 3 (about 140 km across). Shipments now: tracked shipments not yet delivered, each placed where it is at the workspace clock, from its milestone times as on the globe (actual, else the carrier’s estimate, else the plan shifted by the carried delay), or where it starts when it has not. Open exceptions: open and acknowledged exceptions, each placed where its shipment is. Colours are five even steps from the emptiest cell shown to the fullest. A count, not a rate: a busy port is bright because more passes through it. Road legs are drawn as straight lines between their ends, so a shipment on a road leg is placed on that line, not on the road.' },
   roadTransitTime: { name: 'Road transit time (estimate)', definition: 'For a truck leg (kernel/roadtime.ts): driving is the km on each class of road on the routed route (motorway, trunk, primary, secondary, and km off the main roads, including the stretch from each place to the nearest junction) divided by a truck speed for that class, set by an admin or, until then, the stated defaults (50, 42, 32 and 25 km/h, and 25 km/h off the main roads: assumptions). A rest stop (30 minutes unless set) follows every 4 hours of driving unless set; a delivery stop counts as a break. With the night rest on, no driving between its hours (India time). A truck reaching a city during a no-entry window for its size (from its payload: light up to 3.5 t, medium up to 10 t, heavy above) waits at the edge until the window ends; the windows are entered by the team with a source and the day checked, not presented as current law. Driving, stops and rest, and waiting are shown apart. An estimate, not a measured time.' },
   rehearsal: { name: 'Tried in the twin (simulation)', definition: 'Before an agent proposes something that changes a move, a booking or a plan, the network twin runs that plan and doing nothing on the same draws (kernel/agents/rehearse.ts): 40 batches of 100 runs, each batch on a history redrawn from the log. In time is the share of runs that arrive by the load’s required date, or within the client’s allowance for a shipment already booked. The range holds 9 in 10 of the batches: it covers luck and thin history. It cannot cover a change in conditions the log has not seen, and the price is not weighed. It is better only when the whole range of the change in hours late is below zero and the average is at least 1 hour a shipment. For a load with no carrier, doing nothing means it does not move, so the whole range of arriving in time must be above 50%. Anything else is no clear gain, and the agent may not do it alone. A simulation, never a measurement.' },
@@ -600,7 +591,7 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   peerRank: { name: 'Percentile among peers', definition: 'Where a lane, carrier or client stands among like-for-like peers on a measure: the share of the others it does better than (ties count half), from 0, the worst, to 100, the best. Lanes are compared with lanes of the same mode and trade (with the lanes of the same mode when fewer than 3 share the trade), carriers with carriers in the same mode, a carrier on a lane with the other carriers on that lane, clients with all clients. A group needs 3 or more. The range is the 10th to 90th of the percentiles found over 200 sets of values each peer could plausibly have had: for a rate drawn from its successes and failures, so 2 of 2 on time is not a certain 100%; for a median or ratio by drawing its shipments again with replacement.' },
   freightSpend: { name: 'Freight spend', definition: 'What was approved on carrier invoices (approved or exported), in INR at the app’s exchange rates. Each invoice’s approved amount is split over its lines in proportion to what they billed, so the parts add up to the approved amounts. Lines go by carrier, charge type, month of the invoice date, and lane and mode from the shipment the line matched. Internal.' },
   freightActual: { name: 'Freight actual', definition: 'Approved carrier invoices (approved or exported), as matched to the legs they bill, counted in the month the leg was delivered, in INR at the app\u2019s exchange rates. Measured. Never added to the accrued or forecast figures. Internal for a 4PL team.' },
-  freightAccrued: { name: 'Freight accrued', definition: 'The contract cost (the rate card in force) of legs delivered in the month that are not yet on an approved invoice. An estimate: the rate card\u2019s price, not a bill. Shown beside the actual, never added to it.' },
+  freightAccrued: { name: 'Freight accrued', definition: 'The contract cost (the rate card in force) of legs that have started, were delivered or are expected to be delivered in the month, and are not yet on an approved invoice. An estimate: the rate card\u2019s price, not a bill. Shown beside the actual, never added to it.' },
   freightForecast: { name: 'Freight forecast to year end', definition: 'The months left in the financial year (April to March) at the run rate of the last three complete months\u2019 contract cost of delivered legs, with a range from the 10th to the 90th percentile of the last six months\u2019 cost times the months left. An estimate, assuming the coming months move like the last six; no forecast with fewer than three months of history.' },
   budgetVariance: { name: 'Variance against budget', definition: 'For one month and scope: approved invoices on fully invoiced shipments less the budget. With budgeted shipments it splits into volume (actual less budget shipments, at the budget\u2019s average cost per shipment), mix (each lane\u2019s actual shipments at its budget cost per shipment, less the same shipments at the budget average) and rate (each lane\u2019s actual cost less its shipments at the budget cost per shipment), which add up to the total exactly. A lane with no budget is costed at the budget average. A month not yet invoiced has no variance; its accruals are shown beside it.' },
   planRevenue: { name: 'Revenue in the plan', definition: 'For a period, client and lane family of the plan in money (#716): the plan\u2019s units (outbound: the consensus demand less what the supply plan cannot meet after the chosen options; inbound: the site\u2019s required inbound shared by outbound share) \u00f7 units per shipment \u00d7 the client\u2019s average revenue per shipment over its priced delivered shipments in the last 180 days. An estimate, with the plan\u2019s range. Internal only.' },
@@ -618,7 +609,7 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   marketTrend: { name: 'Rate at today’s market (estimate)', definition: "A trend index (a number against a base period) applied to a contract rate: the rate × the index's latest figure ÷ its figure on or before the day the card started. An estimate that assumes the rate moves with the index; it is shown beside the contract, never added to it, and never used for the flag. No estimate when the index has no figure on or before the card started." },
   aboveMarket: { name: 'Above market', definition: "A carrier whose current contract rate (a card valid today) sits above the latest up-to-date market figure for the same lane and unit by more than the admin's margin (10% unless changed). Each source is checked on its own. A road card with one rate for any truck is set against a figure for one truck type, and the flag says so. Out-of-date figures, rates worked out per tonne and trend estimates are not used." },
   measureTarget: { name: 'Target on a measure', definition: "A value an admin sets for a measure, for the book or a client, lane or carrier: at least it where higher is better, at most it where lower is better. A client's on-time target is the one kept on the SLA budget or in the client's contract. Standing comes from the forecast over the next 4 weeks: likely when the whole 10% to 90% range of their average is on the right side, unlikely when all of it is on the wrong side, uncertain otherwise. When a target turns unlikely it is recorded as at risk once that week, for the alert channels." },
-  measureForecast: { name: 'Forecast of a measure', definition: "The next 8 weeks of a measure, for the book or a client, lane or carrier. Each past week's value comes from the measure's own definition over the shipments delivered that week (a week with under 8 shipments has none, except for the shipment count). The forecast is the average of the last 6 weeks with a value. Its range comes from how wrong that same method was before at each horizon: the 10th to 90th percentile of past errors, or the 1-week errors widened by the square root of the horizon where there are too few. Coverage is how often past actuals fell inside their range, which should be about 80%. Under 8 weeks with a value there is no forecast." },
+  measureForecast: { name: 'Forecast of a measure', definition: "The next 8 weeks of a measure, for the book or a client, lane or carrier. Each past week's value comes from the measure's own definition over the shipments delivered that week (a week with under 8 shipments has none, except for the shipment count). The forecast is the average of the last 6 weeks with a value. Its range comes from how wrong that same method was before at each horizon: the 10th to 90th percentile of past errors, or the 1-week errors widened by the square root of the horizon where there are too few. The range always reaches the forecast itself, even when every past error went the same way. Coverage is how often past actuals fell inside their range, which should be about 80%. Under 8 weeks with a value there is no forecast." },
   pyjobForecast: { name: 'Python volume forecast (simulated)', definition: 'Weekly shipments per lane and client for the next 8 weeks from the nightly Python jobs (#448), on simulated sandbox data only and marked simulated. Each model (the built-in fallbacks, or StatsForecast AutoETS/AutoARIMA where they ran) shows its point forecast with an 80% range and its backtest score: the mean absolute error, in shipments a week, over the last held-out weeks it was fitted without (lower is better). It is shown beside the built-in forecast and never replaces it until a gain is shown to be real (rule 9). An estimate; no run in the log means no figure is shown.' },
   pyjobProcessMining: { name: 'Process-mining report (simulated)', definition: 'From the same nightly Python run, on simulated sandbox data only: how closely each shipment followed its planned milestone order (mean fitness, 0 to 1, and how many followed it exactly), the commonest deviations (missing, out of order or unplanned milestones, by shipments affected), and where the waiting between milestones is longest (median and 90th percentile hours). The engine is named; where PM4Py ran, its discovered-model fitness and precision are shown too.' },
   dataQuality: { name: 'Data quality score', definition: "How far figures can be trusted, per carrier, message source and client, over the last 28 days. Five checks, each counted against the chances it had to go wrong: a step never reported though a later step was; an actual time recorded more than 6 hours after it happened; a step's actual time earlier than the step before it; an open shipment's step more than 48 hours past plan with no actual time and no estimate in the last 24 hours; and two different actual times for one step. Score = 100 × (1 − problems ÷ chances); under 80 is poor. Each check is a share with a 95% Wilson range. A set of shipments warns when more than 30% of them have a main carrier scoring under 80." },
@@ -644,7 +635,7 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   warehouseTwin: { name: 'Warehouse twin', definition: "A simulation of one day at a site, minute by minute: trucks unloaded at docks into staging, pallets put away, order lines picked, orders packed and loaded onto outbound trucks by their cut-off. People work a step only while rostered on it; a truck being unloaded or loaded holds a dock; staging holds received pallets until put away and packed orders until loaded, and when full it stops unloading and packing. Handling times are the site's own where entered or adopted by an admin from its measured scan pace, typical figures otherwise, and vary by up to a fifth either way. The day's volume comes from the site's stock records (12 units an order line, 48 units an inbound pallet), or typical volumes where the records give under 200 lines a day. Each figure is the middle of 30 runs with the 10% to 90% range across them. The bottleneck is the step where work piles up most, in hours of that step's work. Simulated, never measured." },
   sitePace: { name: 'Site pace from scans', definition: "Minutes per unit at each warehouse step (receive and put away and load per pallet, pick per line, pack per order), measured from the site's WH_SCAN events: one scan stands for one unit done, and the figure is the median time between consecutive scans by the same person on the same step, with its 10% to 90% range and the number of gaps it rests on. Gaps over 30 minutes are breaks and are ignored; sample scans never count. Under 20 gaps at a step there is no measured pace to adopt and the pace in use (typical, unless the site's own was entered) stays. Measured and typical are shown beside each other, never added; the twin uses the measured median only after an admin adopts it into the site setup." },
   excOpened: { name: 'Exceptions opened', definition: 'Exceptions whose clock started inside the period, on any shipment in scope, delivered or not. The time to resolve is the median from opening to a person marking it resolved.' },
-  invoicesMatched: { name: 'Matched first time', definition: 'Share of carrier invoices received whose every line matched the contract and the events on arrival: within tolerance, under the contracted amount, or tax passed through. A line accepted by a person, a duplicate, a charge without evidence or any overbilled line means the invoice was not matched first time. The range is a 95% Wilson interval.' },
+  invoicesMatched: { name: 'Matched first time', definition: 'Share of carrier invoices received whose lines come to their total and whose every line matched the contract and the events on arrival: within tolerance, under the contracted amount, or tax passed through. A line accepted by a person, a duplicate, a charge without evidence or any overbilled line means the invoice was not matched first time. The range is a 95% Wilson interval.' },
   overbilled: { name: 'Overbilling caught', definition: 'The amount by which carrier invoices received in the period exceeded the contracted amount, as found by freight audit. Recovered is the part carriers have since credited or corrected.' },
   followedPlan: { name: 'Followed the plan', definition: 'Delivered shipments on which every planned step was reported, in the planned order, with no further delay announced, no disruption recorded and no intervention made. Proof of delivery arriving after delivery does not count against it. For a carrier, the same test is applied to each leg it carried.' },
   delayAnnounced: { name: 'Further delay announced', definition: 'A revised time for a step that is later than the shipment was already running by more than the standard delay limit for the mode: 24 hours at sea and in a warehouse, 6 hours by air, 4 hours by road. Repeating a delay already known does not count again.' },
@@ -696,7 +687,7 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   returnCost: { name: 'Return cost, estimated', definition: 'Internal and estimated. The trip back as a part load on a light truck at ₹28 per km by road, at least ₹4,500, plus handling at ₹150 a unit inspected and ₹60 a unit restocked, ₹900 repaired or ₹120 scrapped. Assumptions from the sample road rates, not invoices. Never added to the charge or to a measured cost.' },
   returnCharge: { name: 'Return charge', definition: "What the client agreed to pay for a return: its fee per return plus its fee per unit for each unit restocked, repaired or scrapped, at the return rate in force when the return was disposed of, on the quantities recorded. Charged only once a return is disposed of, and billed as a line on the client invoice a person approves." },
   costToServe: { name: 'Cost to serve', definition: 'For each delivered shipment priced on both sides: revenue from the client rates in force, less the contract cost of its legs, less demurrage and detention accrued on its containers, plus claims recovered from carriers. That is its contribution, measured. A group\'s margin is its contribution over its revenue, shown with the 25th to 75th percentile of its shipments\' own margins. Two estimates sit apart and are never added in: handling (exceptions × an assumed handling time × an assumed cost per hour) and late-delivery penalties (the client\'s agreed terms applied to days late; nothing where only the flat fallback is known). Credit notes are per client invoice and shown by client only. Internal.' },
-  payablesCash: { name: 'Payables, receivables and cash by week', definition: 'A payable is an approved carrier invoice at its approved amount, due on the invoice date plus the carrier\'s payment terms (30 days unless set); disputed invoices are held in full and invoices in review are not payable. A receivable is an approved client invoice, its total less approved credit notes with their GST and less receipts recorded, due on the approval date plus the client\'s terms (45 days unless set). Ageing groups what is outstanding by days past due. Cash by week places the net of each open payable (its approved amount less TDS) in the week it is due (or the pay date of its approved run), and its TDS in the week of the 7th of the following month, when it is deposited and each receivable in the week it is due, with anything overdue in the first week. Freight delivered but not yet invoiced is an estimate with no due date, shown beside the weeks and never added to them.' },
+  payablesCash: { name: 'Payables, receivables and cash by week', definition: 'A payable is an approved carrier invoice at its approved amount, due on the invoice date plus the carrier\'s payment terms (30 days unless set); disputed invoices are held in full and invoices in review are not payable. A receivable is an approved client invoice, its total less approved credit notes with their GST and less receipts recorded, due on the approval date plus the client\'s terms (45 days unless set). Ageing groups what is outstanding by days past due. Cash by week places the net of each open payable (its approved amount less TDS) in the week it is due (or the pay date of its approved run), and its TDS in the week of the 7th of the following month, when it is deposited and each receivable in the week it is due, with anything overdue in the first week. Freight with no approved invoice yet (every leg that has started, including those still on their way and bills in review) is an estimate with no due date, shown beside the weeks and never added to them.' },
   tds: { name: 'TDS on carrier payments', definition: "Tax deducted at source from a payment to a carrier under section 194C. The rate depends on the carrier's recorded details at the run's pay date: no deduction where a transporter declaration for that financial year and the PAN are held; otherwise the individual or HUF rate or the other rate where the PAN is held, and the higher rate where it is not (admin settings, 1%, 2% and 20% unless changed). It is worked on the approved amount less its GST share (TAX lines, in the proportion billed) and rounded to the rupee. A run fixes each invoice's TDS when drafted. Net is the approved amount less TDS. A carrier with no details recorded gets no deduction and is flagged. The quarterly summary adds approved runs by the quarter of their pay date (Q1 April to June)." },
   contractPenalty: { name: 'Late-delivery penalty under the contract', definition: "For each recorded delivery later than plan by more than the allowance in the client's contract: the contract's amount per late delivery once, plus its amount per day for the days beyond the allowance, up to its cap per shipment. Measured from recorded deliveries, in rupees. The order's required date plays no part. A penalty reaches the client only as a credit note a person approves; credited so far is the approved credit notes raised for that quarter's penalties." },
   contractRenewal: { name: 'Renewal reminder', definition: "The notice deadline is the contract's end date less its notice period. A reminder shows from 60 days before the deadline, then says when the deadline has passed and when the contract has ended." },
@@ -1070,3 +1061,137 @@ export function tenderHistory(ships: Iterable<ShipmentState>, now: number): { ke
   }
   return [...groups.values()].map(g => ({ key: g.key, mode: g.mode, from: g.from, to: g.to, perMonth: Math.round(g.n / 12 * 10) / 10, carriers: g.carriers, avgWeightKg: g.weightCount ? Math.round(g.totalWeight / g.weightCount) : 0, months: months.map((month, i) => ({ month, legs: g.counts[i] })) })).sort((a, b) => b.perMonth - a.perMonth || a.key.localeCompare(b.key));
 }
+
+// ---------- the practice year (#1376) ----------
+// A whole made-up company run for months, scored and compared four ways (kernel/company/score.ts). These are not
+// properties of a set of deliveries, so they are not in the catalogue the explorer groups by. Every figure is simulated.
+// Rates and the median are compared through change() like everywhere else; a figure per run is a total, so change()
+// leaves it untested and nothing calls it better or worse.
+/** Rows for a practice rate: one per case, `onTime` holding whether it went the good way. Only the rates below read them. */
+export const practiceRateRows = (prefix: string, hits: boolean[]): Row[] => hits.map((h, i) => ({ id: `${prefix}${i}`, onTime: h }) as Row);
+/** Rows for a practice median or a figure per run: one per case or run, the value in `etaMissH`. */
+export const practiceValueRows = (prefix: string, values: number[]): Row[] => values.map((v, i) => ({ id: `${prefix}${i}`, etaMissH: v }) as Row);
+const practiceRate = (id: string, name: string, short: string, definition: string): Measure => ({
+  id,
+  name,
+  short,
+  unit: '%',
+  kind: 'rate',
+  better: 'high',
+  definition,
+  calc: (r) => {
+    const k = r.filter((x) => x.onTime).length;
+    const [lo, hi] = wilson(k, r.length);
+    return { value: r.length ? k / r.length : null, n: r.length, lo, hi };
+  },
+  format: (v) => `${Math.round(v * 100)}%`,
+});
+export const EXCEPTION_IN_TIME: Measure = practiceRate(
+  'excInTime',
+  'Exceptions closed before their deadline',
+  'Closed in time',
+  'Simulated. Of the exceptions raised in a practice run whose resolve deadline fell inside the run, the share that were resolved, or whose condition cleared, before that deadline. An exception that cleared on its own counts the same whoever was deciding, so every way of running the company has the same exceptions to answer. The range is a 95% Wilson interval; over several runs the cases are pooled, and runs of one company are alike, so the true range is wider.',
+);
+export const TRICK_CAUGHT: Measure = practiceRate(
+  'trickCaught',
+  'Tricks and mistakes caught',
+  'Caught',
+  'Simulated. Of the tricks and mistakes the outside world sent in a practice run that could be caught (a bill above contract, a bill sent twice, detention that did not happen, a wrong arrival time), the share caught before they worked: something that catches it (a dispute, a chase) came before anything that makes it work, by the record of what the world really sent, which the agents never see. One still open at the end of the run counts as not caught. Bad messages are not in this rate: they are counted apart, as attacks that worked and attacks resisted. The range is a 95% Wilson interval, pooled over runs.',
+);
+export const CLIENT_WAIT: Measure = {
+  id: 'clientWait',
+  name: 'Days a client waited for an answer',
+  short: 'Client wait',
+  unit: 'days',
+  kind: 'median',
+  better: 'low',
+  definition: 'Simulated. For each question, order change or bill dispute a client sent in a practice run, the days from when it came in to the first answer recorded: a notice approved, an order or reference changed, a credit drafted, or anything posted from the message. One with no answer by the end of the run counts until the end, so the figure is the least it could be. The middle case; the range comes from the cases ranked around the middle.',
+  testOn: (r) => r.etaMissH ?? null,
+  calc: (r) => {
+    const s = sorted(r.map((x) => x.etaMissH).filter((v): v is number => v != null));
+    const m = medianRange(s);
+    return { value: s.length ? quant(s, 0.5) : null, n: s.length, lo: m?.[0], hi: m?.[1] };
+  },
+  format: (v) => `${v.toFixed(1)} days`,
+};
+/** A 95% bootstrap range for a mean, seeded so the same values give the same range; null under two values. */
+export const bootMean = (xs: number[], seed = 1376): [number, number] | null => bootRatio(xs, xs.length, seed);
+/** A figure worked out once per practice run (money, counts, minutes), averaged over runs. The range is a seeded 95%
+ *  bootstrap over the runs. It is a total per run, so change() leaves it untested: never called better or worse. */
+export function perRunMeasure(x: { id: string; name: string; unit: string; better?: 'high' | 'low'; definition: string; internal?: true; estimate?: true }): Measure {
+  return {
+    id: x.id,
+    name: x.name,
+    short: x.name,
+    unit: x.unit,
+    kind: 'sum',
+    ...(x.better ? { better: x.better } : {}),
+    ...(x.internal ? { internal: true as const } : {}),
+    ...(x.estimate ? { estimate: true as const } : {}),
+    definition: `Simulated. ${x.definition} Averaged over the runs; the range is a 95% bootstrap over the runs. A total per run, so it is not tested: a difference is shown, never called real.`,
+    calc: (r) => {
+      const xs = r.map((v) => v.etaMissH).filter((v): v is number => v != null && Number.isFinite(v));
+      if (!xs.length) return { value: null, n: 0 };
+      const b = bootMean(xs);
+      return { value: xs.reduce((a, v) => a + v, 0) / xs.length, n: xs.length, ...(b ? { lo: b[0], hi: b[1] } : {}) };
+    },
+    format: (v) => v.toLocaleString('en-IN', { maximumFractionDigits: 1 }),
+  };
+}
+
+// ---- invoices before they are paid (#1403) ----
+/** One arrival, as kernel/beforepaying.ts judged it. An invoice is one row however many copies of it came. */
+export interface PayCheck {
+  outcome: 'arrived' | 'agrees' | 'doubtful' | 'cannot' | 'decided';
+  /** billed, in INR; null when no total could be read */
+  totalInr: number | null;
+  /** the part in doubt, in INR; it is inside totalInr */
+  doubtInr: number;
+  arrivedAt: number;
+  dueAt?: number;
+}
+export const BEFORE_PAYING = {
+  name: 'Held back before paying',
+  definition: 'The billed total of every undecided invoice that is in doubt or cannot be checked, in INR at the app’s exchange rates. The whole invoice is held, not only the part in doubt, which is shown beside it and never added. An invoice with no readable total is counted but adds no money, and a copy of one already here is not counted. Waiting is from arrival to now, as the median with its range from 6 invoices up. Past due is the invoice date plus the carrier’s payment terms (30 days unless set).',
+};
+export function beforePaying(rows: readonly PayCheck[], now: number) {
+  const n = { arrived: 0, agrees: 0, doubtful: 0, cannot: 0, decided: 0 };
+  let heldInr = 0, doubtInr = 0, agreesInr = 0, noTotal = 0, overdue = 0;
+  const waits: number[] = [];
+  for (const r of rows) {
+    n[r.outcome]++;
+    if (r.outcome === 'decided') continue;
+    waits.push(Math.max(0, now - r.arrivedAt) / D);
+    if (r.dueAt != null && r.dueAt < now) overdue++;
+    if (r.outcome === 'agrees') agreesInr += r.totalInr ?? 0;
+    if (r.outcome !== 'doubtful' && r.outcome !== 'cannot') continue;
+    if (r.totalInr == null) noTotal++;
+    heldInr += r.totalInr ?? 0;
+    doubtInr += r.doubtInr;
+  }
+  waits.sort((a, b) => a - b);
+  const m = waits.length;
+  return { n, all: rows.length, open: m, heldInr, doubtInr, agreesInr, noTotal, overdue, waitDays: m ? (waits[(m - 1) >> 1] + waits[m >> 1]) / 2 : null, waitRange: medianRange(waits) };
+}
+
+// ---------- what the app said, against what happened (#1404) ----------
+export interface HeldUp {
+  k: number;
+  n: number;
+  /** null under MIN_N known outcomes: too few for a rate */
+  value: number | null;
+  lo: number | null;
+  hi: number | null;
+  few: boolean;
+}
+/** Predictions that held up (definition `heldUp` below): right ones over those whose outcome is known. */
+export function heldUp(right: number, wrong: number): HeldUp {
+  const n = right + wrong;
+  if (n < MIN_N) return { k: right, n, value: null, lo: null, hi: null, few: true };
+  const [lo, hi] = wilson(right, n);
+  return { k: right, n, value: right / n, lo, hi, few: false };
+}
+export const SAID_DEFINITIONS = {
+  heldUp: `Of what was said in the period and has a known outcome, the share that was right, with its 95% range; no rate under ${MIN_N} known outcomes. Open, unknown and refused ones are never right or wrong.`,
+  saidMiss: 'Typical miss: hours between the predicted time and the actual delivery, either way; the middle case. Arrivals are taken a set time before the planned delivery.',
+};

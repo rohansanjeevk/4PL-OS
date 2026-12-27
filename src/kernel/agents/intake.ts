@@ -89,6 +89,8 @@ export const INTAKE_POST: DutyModule = {
     if (item.status === 'rejected') return { agreed: p.action !== 'post', did: 'rejected it' };
     if (item.papers) return { agreed: p.action === 'post', did: 'attached the papers' };
     const ids = new Set(item.postedEventIds ?? []);
+    // an invoice has no event to post: a person sent it on to the freight audit (#1403), as the desk said to
+    if (facts.events.some((e) => ids.has(e.id) && e.type === 'INVOICE_RECEIVED')) return { agreed: !['post', 'ask', 'draft'].includes(p.action), did: 'entered the invoice in the freight audit' };
     const posted = facts.events.filter((e) => ids.has(e.id) && e.type === 'MILESTONE') as unknown as Row[];
     const sig = (r: Row) => [r.shipmentId, r.legSeq, r.code, r.classifier, Math.round(r.at / 60_000)].join('|');
     const did = `posted ${posted.length} event${posted.length === 1 ? '' : 's'}`;

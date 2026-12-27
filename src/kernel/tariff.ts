@@ -23,8 +23,6 @@
 // reason rather than guessed. Rates change with every budget: they are master data with a source and a date, never
 // presented as current law.
 import type { DutyRate, DutyTable } from './landed';
-import type { RowError, SheetMapping } from './sheets';
-import { missingFields, sheetDate, toRecords } from './sheets';
 import { hash } from './ids';
 import type { FamilyId } from './eventfamily';
 
@@ -84,7 +82,7 @@ export type TariffLevel = 8 | 6 | 4 | 2;
 export const LEVEL_LABEL: Record<TariffLevel, string> = { 8: '8 digits (tariff item)', 6: '6 digits (subheading)', 4: '4 digits (heading)', 2: 'chapter' };
 export const LINES_PER_EVENT = 800;
 
-const digits = (s: string) => String(s ?? '').replace(/\D/g, '');
+export const digits = (s: string) => String(s ?? '').replace(/\D/g, '');
 const frac = (x: unknown, hi = 1.5) => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= hi;
 
 /** What is wrong with a tariff line, in words; empty when it may be written. */
@@ -193,7 +191,7 @@ function under(t: TariffSchedule, prefix: string): TariffLine[] {
   return idx.get(prefix) ?? [];
 }
 const burden = (l: Pick<TariffLine, 'bcd' | 'igst' | 'sws'>) => (1 + l.bcd * (1 + l.sws)) * (1 + l.igst);
-const fmtCode = (c: string) => (c.length <= 4 ? c : c.length <= 6 ? `${c.slice(0, 4)}.${c.slice(4)}` : `${c.slice(0, 4)}.${c.slice(4, 6)}.${c.slice(6)}`);
+export const fmtCode = (c: string) => (c.length <= 4 ? c : c.length <= 6 ? `${c.slice(0, 4)}.${c.slice(4)}` : `${c.slice(0, 4)}.${c.slice(4, 6)}.${c.slice(6)}`);
 export { fmtCode as tariffCode };
 
 /** The rate for a code: at 8 digits, else 6, 4, then the chapter, saying which. Null when nothing in the schedule covers it. */
@@ -269,84 +267,7 @@ export function tariffTable(t: TariffSchedule, book: Pick<TariffBook, 'exemption
   };
 }
 
-// ---------- spreadsheet ----------
-/** A rate as the schedule writes it: "10%", "10", "Free", "Nil", "-" (none); a specific duty ("Rs. 20 per kg") is refused. */
-export function readRate(raw: string): number | 'specific' | undefined | null {
-  const t = raw.trim().toLowerCase();
-  if (!t) return undefined;
-  if (/^(free|nil|exempt|0)$/.test(t)) return 0;
-  if (/rs\.?|₹|per\s|\/\s*(kg|kgs|u|unit|l|litre|tonne|t|pair|no|m)\b/.test(t)) return 'specific';
-  const m = /^(\d+(?:\.\d+)?)\s*%?$/.exec(t.replace(/\s+/g, ''));
-  if (!m) return null;
-  return Number(m[1]) / 100;
-}
-const yes = (s: string): boolean | undefined => {
-  const t = s.trim().toLowerCase();
-  if (!t) return undefined;
-  if (['y', 'yes', 'true', '1', 'applies', 'applicable'].includes(t)) return true;
-  if (['n', 'no', 'false', '0', 'exempt', 'not applicable', 'na', 'n/a', 'nil'].includes(t)) return false;
-  return undefined;
-};
-
-export interface TariffRead {
-  lines: TariffLine[];
-  errors: RowError[];
-  rows: number;
-  /** heading rows with no rate, left out without a problem */
-  headings: number;
-}
-/** Tariff lines from the schedule's sheet: one row per tariff item; heading rows with no rate are skipped. */
-export function readTariff(rows: string[][], m: SheetMapping): TariffRead {
-  const { records } = toRecords(rows);
-  const miss = missingFields(m, 'tariff');
-  if (miss.length) return { lines: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length, headings: 0 };
-  const out = new Map<string, TariffLine>();
-  const errors: RowError[] = [];
-  let headings = 0;
-  for (const { row, r } of records) {
-    const g = (k: string) => (m[k] ? (r[m[k]] ?? '').trim() : '');
-    const code = digits(g('code'));
-    const bcdRaw = g('bcd');
-    const igstRaw = g('igst');
-    if (!code && !bcdRaw) continue;
-    if (!bcdRaw && !igstRaw) {
-      headings++;
-      continue;
-    }
-    const err: string[] = [];
-    const bcd = readRate(bcdRaw);
-    const igst = readRate(igstRaw);
-    if (bcd === 'specific') err.push(`basic duty "${bcdRaw}" is a specific duty (an amount per unit), which landed cost does not work out; enter the line by hand as a percentage only if you know the equivalent`);
-    else if (bcd == null) err.push(bcd === undefined ? 'no basic duty' : `unreadable basic duty "${bcdRaw}"`);
-    if (igst === 'specific' || igst === null) err.push(`unreadable IGST "${igstRaw}"`);
-    else if (igst === undefined) err.push('no IGST');
-    let sws = 0.1;
-    const applies = g('swsApplies');
-    if (applies) {
-      const v = yes(applies);
-      if (v === undefined) err.push(`"${applies}" under surcharge applies is not yes or no`);
-      else if (!v) sws = 0;
-    }
-    const swsRaw = g('sws');
-    if (swsRaw && sws > 0) {
-      const v = readRate(swsRaw);
-      if (typeof v !== 'number') err.push(`unreadable surcharge "${swsRaw}"`);
-      else sws = v;
-    }
-    const line: TariffLine = { code, bcd: typeof bcd === 'number' ? bcd : 0, igst: typeof igst === 'number' ? igst : 0, sws };
-    if (g('description')) line.description = g('description').slice(0, 200);
-    if (g('unit')) line.unit = g('unit').slice(0, 20);
-    if (!err.length) err.push(...lineErrors(line));
-    if (!err.length && out.has(code)) err.push(`a second row for ${fmtCode(code)}`);
-    if (err.length) {
-      errors.push(...err.map((msg) => ({ row, msg })));
-      continue;
-    }
-    out.set(code, line);
-  }
-  return { lines: [...out.values()], errors, rows: records.length, headings };
-}
-
+// ---------- spreadsheet (its rows are read in sheetreads.ts) ----------
 /** The import's events, LINES_PER_EVENT lines to a document, all parts of one schedule sharing its id. */
 export function tariffBatches(lines: TariffLine[], meta: { asOf: number; source: string; via: string; sample?: boolean }): { event: Extract<TariffEvent, { type: 'TARIFF_IMPORTED' }>; key: string }[] {
   const tariffId = `t${hash(`${meta.asOf}|${meta.source}|${hash(JSON.stringify(lines))}`)}`;
@@ -357,15 +278,6 @@ export function tariffBatches(lines: TariffLine[], meta: { asOf: number; source:
     out.push({ event: { type: 'TARIFF_IMPORTED', tariffId, asOf: meta.asOf, provenance: meta.source.slice(0, 160), part: i, parts, lines: part, via: meta.via.slice(0, 120), ...(meta.sample ? { sample: true } : {}) }, key: `${tariffId}:${i}` });
   }
   return out;
-}
-
-/** A schedule date typed in the import form: a date (dd-mm-yyyy, yyyy-mm-dd or 1 Feb 2026) at midnight India time. */
-export function scheduleDate(raw: string): number | undefined {
-  const t = raw.trim();
-  if (!t) return undefined;
-  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
-  if (iso) return Date.parse(`${iso[1]}-${iso[2]}-${iso[3]}T00:00:00+05:30`);
-  return sheetDate(t, 'Asia/Kolkata');
 }
 
 export const TARIFF_HEADER = ['Tariff item', 'Description', 'Unit', 'Basic duty', 'IGST', 'SWS applies', 'SWS %'];

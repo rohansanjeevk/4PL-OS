@@ -4,17 +4,21 @@
 import { useId, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, MODE_LABEL, PARTY } from '@/kernel/ref';
-import { bookingAdvice } from '@/kernel/ai';
+import { bookingAdvice } from '@/kernel/aitasks';
 import { advicePrompt, aloneSpend, bookingOutcome, bookingRecord, booksAlone, draftBooking, bookingStanding, needsCarrier, PRICE_LABEL, projectBookings, readAdvice, sameBooking, type BookingAdvice, type BookingState, type CarrierOption, type LegProposal } from '@/kernel/bookingagent';
 import { DEFAULT_WEIGHTS, scoreCarriers } from '@/kernel/carrierscore';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { AGENT } from '@/kernel/ops';
 import { AgentMark } from './AgentMark';
+import { ExposureLine } from './Exposure';
+import { SharedUnset } from './ActingAloneBanner';
 import { Rehearsed } from './Rehearsed';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat } from './bits';
 import { Def } from './Explore';
 import { Negotiations } from './Negotiations';
+import { ReceiptButton } from './ReceiptButton';
 import { abs } from './format';
+import { SeeAsItWas } from './TimeMachine';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -135,7 +139,7 @@ export function BookingAgentView({ onOpenLoad }: { onOpenLoad: (id: string) => v
             {refused.slice(0, 20).map((p) => (
               <li key={p.id} className="border-t border-line2 py-1.5">
                 <span className="font-medium">{p.loadRef}</span> refused by {k.nameOf(p.decided?.by)} {p.decided && abs(p.decided.at)}
-                {p.decided?.reason ? `: ${p.decided.reason}` : ''}
+                {p.decided?.reason ? `: ${p.decided.reason}` : ''} <ReceiptButton of={{ bookingId: p.id }} title={`Carrier booking for ${p.loadRef}`} plain />
               </li>
             ))}
           </ul>
@@ -191,6 +195,9 @@ function Proposal({ p, scores, onOpenLoad }: { p: BookingState; scores: Map<stri
           {place(p.legs[0]?.from)} to {place(p.legs[p.legs.length - 1]?.to)}
         </span>
         <span className="tnum ml-auto text-section font-semibold">{inr(cost)}</span>
+        <span className="w-full text-small text-muted">
+          <SeeAsItWas at={p.decided?.at ?? p.at} label={p.decided ? 'See it as it was when decided' : 'See it as it was when proposed'} />
+        </span>
       </header>
       <dl className="flex flex-wrap gap-x-6 gap-y-1 px-4 pt-1 text-small">
         <div>
@@ -261,6 +268,7 @@ function Proposal({ p, scores, onOpenLoad }: { p: BookingState; scores: Map<stri
         <Btn kind="ai" busy={busy === 'ask'} disabled={!!busy || !!stale || !ready} onClick={() => void ask()} title="Claude may suggest a carrier from this shortlist. You still approve.">
           Ask Claude
         </Btn>
+        <ReceiptButton of={{ bookingId: p.id }} title={`Carrier booking for ${p.loadRef}`} />
         {(stale || msg) && (
           <span role="status" className="text-amber">
             {stale || msg}
@@ -357,6 +365,7 @@ function LimitsPanel() {
       <SectionHead title="Limits for booking alone" note={limits.at ? `Set by ${k.nameOf(limits.by)} ${abs(limits.at)}` : 'Never set, so both are zero'} />
       <div className="px-5">
         <p className="max-w-[90ch]">{booksAlone(limits) ? `Booking alone is limited to ${inr(limits.perBookingInr)} a booking and ${inr(limits.perDayInr)} in any 24 hours. Anything else waits for a person. The same limits hold for the autopilot in Loads & tenders.` : 'Off: every booking waits for a person. It turns on only when both limits are above zero.'}</p>
+        {booksAlone(limits) && <SharedUnset what="nothing is booked alone" />}
         <p className={cx('mt-1 max-w-[90ch] text-small', standing.earned ? 'text-ok' : 'text-muted')} aria-label="Earned">
           {standing.earned ? 'Booking alone is earned. ' : 'Booking alone is not earned yet, so a limit by itself changes nothing. '}
           {standing.why}
@@ -388,6 +397,11 @@ function LimitsPanel() {
             {msg || (!admin ? 'Only an admin changes these limits.' : '')}
           </span>
         </form>
+        {!bad && (a !== limits.perBookingInr || b !== limits.perDayInr) && (
+          <div className="mt-2 max-w-[90ch]">
+            <ExposureLine change={{ booking: { perBookingInr: a, perDayInr: b } }} />
+          </div>
+        )}
         {changes.length > 0 && (
           <details className="mt-2 text-small">
             <summary className="cursor-pointer text-muted">
@@ -446,6 +460,7 @@ function Made({ list, outcome, onOpenLoad, empty }: { list: BookingState[]; outc
               <span>
                 {abs(m.at)}, {m.alone ? `limit then ${inr(m.limits.perBookingInr)} a booking, ${inr(m.limits.perDayInr)} in 24 hours, set by ${k.nameOf(m.limitsSetBy)}` : `approved by ${k.nameOf(m.by)}`}
               </span>
+              <ReceiptButton of={{ bookingId: p.id }} title={`Carrier booking for ${p.loadRef}`} plain />
               {m.outside && <span className="font-medium text-red">Outside the limits: {m.outside}. Check it.</span>}
               {p.cancelled && (
                 <span>

@@ -8,6 +8,10 @@ import { useUi } from './Shell';
 import { QuotesView } from './Quotes';
 import { InventoryView } from './Inventory';
 import { LaneCostView } from './LaneCost';
+import { RoadPracticeDocuments } from './RoadPracticeDocuments';
+import { OrderPath } from './OrderPath';
+import { orderPath } from '@/kernel/orderpath';
+import { projectPay } from '@/kernel/payables';
 import { LandedCompareView } from './LandedCompare';
 import { ReturnsView } from './Returns';
 import { BrandReturnsView } from './BrandReturns';
@@ -18,9 +22,12 @@ import { SharedLoadsView } from './SharedLoads';
 import { TripsView } from './Trips';
 import { BidCompare } from './BidCompare';
 import { judge, rowsFromLeg, type Limits } from '@/kernel/bidcompare';
+import { acceptRecord, onTimeRecord, recordRange, recordText } from '@/kernel/carrierrecord';
 import { Marketplace } from './Marketplace';
 // Re-planning (#696) loads when its tab is opened
 const ReplanView = lazy(async () => ({ default: (await import('./Replan')).ReplanView }));
+// the one plan (#1386) loads when its tab is opened
+const OnePlanView = lazy(async () => ({ default: (await import('./OnePlan')).OnePlanView }));
 // the Carrier desk's bookings (#1173) load when its tab is opened
 const BookingAgentView = lazy(async () => ({ default: (await import('./BookingAgent')).BookingAgentView }));
 import { Btn, Chevron, cx, Empty, Intro, ModeIcon, PageHead, useDialog } from './bits';
@@ -33,7 +40,7 @@ import { allLanes, laneById, laneDuration, laneEnds, laneFrom, lanesFor, laneTo,
 import { NoLanesNote } from './LaneSetup';
 import { TenderLink } from './TenderLink';
 import { parseCsv, parseWhen } from '@/kernel/intake';
-import { guessMapping, orderSheet, readOrders } from '@/kernel/sheets';
+import { guessMapping, orderSheet, orderTable, readOrders } from '@/kernel/sheets';
 import { ExportXlsx } from './xlsx';
 import { connectorsHere, GMAIL_ONLY_IN_CLAUDE, AiError, classifyTenderReply, gmailCreateDraft } from '@/kernel/ai';
 import { abs, day, dur, rel } from './format';
@@ -44,7 +51,7 @@ import { combineFit } from '@/kernel/loading';
 // Parcels (#698) load when the tab is opened
 const ParcelsView = lazy(async () => ({ default: (await import('./Parcels')).ParcelsView }));
 
-type Tab = 'orders' | 'loads' | 'booking' | 'shared' | 'trips' | 'replan' | 'parcels' | 'carriers' | 'quotes' | 'market' | 'space' | 'loading' | 'stock' | 'lanecost' | 'landed' | 'returns' | 'brandreturns' | 'instructions';
+type Tab = 'orders' | 'loads' | 'oneplan' | 'booking' | 'shared' | 'trips' | 'replan' | 'parcels' | 'carriers' | 'quotes' | 'market' | 'space' | 'loading' | 'stock' | 'lanecost' | 'landed' | 'returns' | 'brandreturns' | 'instructions';
 const inr = (v: number) => fmtMoney(Math.round(v), 'INR');
 
 export function Orders() {
@@ -56,6 +63,7 @@ export function Orders() {
   const tabs: [Tab, string][] = [
     ['orders', `Orders${openOrders ? ` (${openOrders} open)` : ''}`],
     ['loads', `Loads & tenders${active ? ` (${active})` : ''}`],
+    ['oneplan', 'One plan'],
     ['booking', 'Carrier desk'],
     ['shared', 'Shared loads'],
     ['trips', 'Trips'],
@@ -92,6 +100,16 @@ export function Orders() {
           />
         )}
         {tab === 'loads' && <Loads open={openLoad} setOpen={setOpenLoad} />}
+        {tab === 'oneplan' && (
+          <Suspense fallback={<p className="px-5 py-3 text-muted">Loading…</p>}>
+            <OnePlanView
+              onOpenLoad={(id) => {
+                setOpenLoad(id);
+                setTab('loads');
+              }}
+            />
+          </Suspense>
+        )}
         {tab === 'booking' && (
           <Suspense fallback={<p className="px-5 py-3 text-muted">Loading…</p>}>
             <BookingAgentView
@@ -143,6 +161,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
   const [importing, setImporting] = useState(false);
   const [busy, setBusy] = useState(false);
   const list = useMemo(() => [...k.orders.values()].filter((o) => (show === 'open' ? o.status === 'Open' : true)).sort((a, b) => a.readyAt - b.readyAt), [k.orders, show]);
+  const receivables = useMemo(() => k.workspace === 'sandbox' ? projectPay(k.events, k.invoices, k.clientInvoices, k.now).receivables : [], [k.workspace, k.events, k.invoices, k.clientInvoices, k.now]);
   const waiting = [...k.orders.values()].filter((o) => o.status === 'Open').length;
   const chosen = [...sel].map((id) => k.orders.get(id)!).filter((o) => o && o.status === 'Open');
   const sameLane = chosen.length > 0 && chosen.every((o) => o.origin === chosen[0].origin && o.destination === chosen[0].destination && o.clientId === chosen[0].clientId);
@@ -248,6 +267,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
                     ) : (
                       o.status
                     )}
+                    {k.workspace === 'sandbox' && <OrderPath path={orderPath({ order: o, load: o.loadId ? k.loads.get(o.loadId) : undefined, shipment: o.shipmentId ? k.shipments.get(o.shipmentId) : undefined, bill: o.shipmentId && k.shipments.has(o.shipmentId) ? k.billRow(k.shipments.get(o.shipmentId)!) : undefined, invoices: k.clientInvoices, receivables, events: k.events })} />}
                   </td>
                   <td className="tnum whitespace-nowrap px-2">{slack == null ? <span className="text-faint">—</span> : slack >= 0 ? <span className="text-ok">{dur(slack)} to spare</span> : <span className="font-semibold text-red">{dur(-slack)} late</span>}</td>
                 </tr>
@@ -591,8 +611,8 @@ function ImportOrders({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const parsed = useMemo(() => {
     if (!text.trim()) return null;
-    const rows = parseCsv(text);
-    const r = readOrders(rows, guessMapping(rows[0] ?? [], 'orders'), k.orders);
+    const rows = parseCsv(text, true);
+    const r = readOrders(rows, guessMapping(orderTable(rows).headers, 'orders'), k.orders);
     return { orders: r.orders, errors: r.errors.map((e) => (e.row > 1 ? `row ${e.row}: ${e.msg}` : e.msg)) };
   }, [text, k.orders]);
 
@@ -800,6 +820,8 @@ function LoadPanel({ load }: { load: LoadState }) {
         </div>
       )}
 
+      {k.canSimulate && k.workspace === 'sandbox' && load.simulated && load.status === 'Booked' && load.legs.some(l => l.mode === 'road') && <RoadPracticeDocuments key={load.id} load={load} />}
+
       {load.legs.map((leg) => (
         <LegTender key={leg.seq} load={load} legSeq={leg.seq} weights={w} carbonPrice={carbonPrice} disabled={busy || !live || !k.canWrite} run={run} />
       ))}
@@ -898,7 +920,7 @@ function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load
           </span>
         )}
       </div>
-      {compare && ranked.length > 1 && <BidCompare label={`Compare the carriers for leg ${leg.seq}`} rows={compareRows} limits={limits} setLimits={setLimits} onOpen={openCarrier} priceOf="for this leg" note={compareRows.some((r) => r.onTime) && 'The table’s on-time figure pulls a short record towards an average, so it can differ from the plain count here.'} />}
+      {compare && ranked.length > 1 && <BidCompare label={`Compare the carriers for leg ${leg.seq}`} rows={compareRows} limits={limits} setLimits={setLimits} onOpen={openCarrier} priceOf="for this leg" note={compareRows.some((r) => r.onTime) && 'The ranking pulls a short record towards an average (“ranked at” in the table), so its order can differ from the plain count here.'} />}
       <table className="mt-2 w-full text-[12.5px]">
         <thead>
           <tr className="text-left text-[11px] text-muted">
@@ -934,9 +956,13 @@ function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load
                   {r.carbonInr > 0 && <div className="text-[11px] text-faint">+{inr(r.carbonInr)}</div>}
                 </td>
                 <td className="tnum py-1 pr-2 text-right" title={`${r.legsSeen} completed legs seen`}>
-                  {Math.round(r.onTimePct * 100)}%
+                  {recordText(onTimeRecord(k.cards.get(r.partyId)))}
+                  <div className="whitespace-nowrap text-[11px] text-faint">ranked at {Math.round(r.onTimePct * 100)}%</div>
                 </td>
-                <td className="tnum py-1 pr-2 text-right">{Math.round(r.acceptPct * 100)}%</td>
+                <td className="tnum py-1 pr-2 text-right" title={`${acceptRecord(k.cards.get(r.partyId)).n} tenders answered or expired`}>
+                  {recordText(acceptRecord(k.cards.get(r.partyId)))}
+                  <div className="whitespace-nowrap text-[11px] text-faint">ranked at {Math.round(r.acceptPct * 100)}%</div>
+                </td>
                 <td className="tnum py-1 pr-2 text-right font-medium">{(r.score * 100).toFixed(0)}</td>
                 <td className="py-1">
                   {t ? (
@@ -1110,14 +1136,14 @@ function ReplyDialog({ t, load, onClose }: { t: TenderState; load: LoadState; on
 // ---------------- carriers ----------------
 function Carriers() {
   const k = useKernel();
-  const rows = PARTIES.map((p) => ({ p, s: k.cards.get(p.id)! })).sort((a, b) => a.p.kind.localeCompare(b.p.kind) || b.s.onTimePct - a.s.onTimePct);
+  const rows = PARTIES.map((p) => ({ p, s: k.cards.get(p.id)!, onTime: onTimeRecord(k.cards.get(p.id)), accepts: acceptRecord(k.cards.get(p.id)) })).sort((a, b) => a.p.kind.localeCompare(b.p.kind) || (b.onTime.value ?? -1) - (a.onTime.value ?? -1));
   return (
     <div className="scroll-y h-full">
       <PageHead
         title="Carrier scorecards"
         sub={
-          <Intro className="" more="A leg is on time if its final milestone lands within the mode’s grace: ocean 24 hours, air 6, road 4. A tender that expires counts as declined. Scores start from an assumed 82% on time and 80% acceptance and move as evidence builds, so one bad week doesn’t sink a carrier.">
-            How each carrier has performed, from the event log. These figures feed the tender ranking.
+          <Intro className="" more="A leg is on time if its final milestone lands within the mode’s grace: ocean 24 hours, air 6, road 4. A tender that expires counts as declined. The range under a rate is where the true one likely lies. The tender ranking starts each carrier from an assumed 82% on time and 80% acceptance and moves as evidence builds, so one bad week doesn’t sink a carrier: its “ranked at” figures differ from these.">
+            How each carrier has performed, from the event log. These records feed the tender ranking.
           </Intro>
         }
       />
@@ -1133,7 +1159,7 @@ function Carriers() {
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ p, s }) => (
+            {rows.map(({ p, s, onTime, accepts }) => (
               <tr key={p.id} className="border-b border-line2">
                 <td className="py-1.5 pr-3 font-medium">{p.name}</td>
                 <td className="py-1.5 pr-3">
@@ -1145,15 +1171,21 @@ function Carriers() {
                 <td className="tnum py-1.5 pr-3 text-right">{s.legs}</td>
                 <td className="py-1.5 pr-3 text-right">
                   <span className="inline-flex items-center gap-2">
-                    <span className="hidden h-1.5 w-16 overflow-hidden rounded-[2px] bg-line2 sm:inline-block">
-                      <span className={cx('block h-full', s.onTimePct < 0.7 ? 'bg-red' : s.onTimePct < 0.85 ? 'bg-amber' : 'bg-ok')} style={{ width: `${s.onTimePct * 100}%` }} />
-                    </span>
-                    <span className="tnum w-9">{Math.round(s.onTimePct * 100)}%</span>
+                    {onTime.value != null && (
+                      <span className="hidden h-1.5 w-16 overflow-hidden rounded-[2px] bg-line2 sm:inline-block">
+                        <span className={cx('block h-full', onTime.value < 0.7 ? 'bg-red' : onTime.value < 0.85 ? 'bg-amber' : 'bg-ok')} style={{ width: `${onTime.value * 100}%` }} />
+                      </span>
+                    )}
+                    <span className="tnum w-9">{recordText(onTime)}</span>
                   </span>
+                  <div className="tnum whitespace-nowrap text-[11px] text-muted">{recordRange(onTime)}</div>
                 </td>
                 <td className="tnum py-1.5 pr-3 text-right">{s.legs ? dur(s.avgDelayH * 3600_000) : '—'}</td>
                 <td className="tnum py-1.5 pr-3 text-right">{s.tenders}</td>
-                <td className="tnum py-1.5 pr-3 text-right">{Math.round(s.acceptPct * 100)}%</td>
+                <td className="tnum py-1.5 pr-3 text-right">
+                  {recordText(accepts)}
+                  <div className="whitespace-nowrap text-[11px] text-muted">{recordRange(accepts)}</div>
+                </td>
               </tr>
             ))}
           </tbody>

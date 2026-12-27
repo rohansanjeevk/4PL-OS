@@ -81,6 +81,8 @@ export type CoreEvent =
    *  time and the server's receipt time, and the phone's location only if the driver allowed it; actor is the link */
   | (Base & {
       type: 'POD_CAPTURED';
+      /** random, salts the commitments left when personal data is purged (#392) */
+      nonce?: string;
       legSeq: number;
       captureId: string;
       signedBy: string;
@@ -132,6 +134,7 @@ export type KernelEvent =
   | (Base & import('./agents/taughtlist').RoutineEvent) // routines a person taught an agent, from a fixed list (#1190)
   | (Base & import('./aipolicy').ClientAiEvent) // AI switched off for a client or every client (#487), admin only
   | (Base & import('./allocation').AllocationEvent)
+  | (Base & import('./apps/contract').AppEvent) // small apps a person adds, their versions and which is in use (#1388)
   | (Base & import('./audit').AuditEvent)
   | (Base & import('./autonomy').AutonomyEvent)
   | (Base & import('./billing').BillingEvent)
@@ -212,9 +215,11 @@ export type KernelEvent =
   | (Base & import('./payables').PayEvent)
   | (Base & import('./payout').PayoutEvent) // an approved payment run posted to accounting and its payout instruction (#562)
   | (Base & import('./plans').PlanEvent) // the team's plan: Free, Starter or Growth (#495), admin only
+  | (Base & import('./planwhyevents').PlanWhyEvent)
   | (Base & import('./playbooks').PlaybookEvent)
   | (Base & import('./portalask').PortalQuestionEvent)
   | (Base & import('./portalquote').PortalQuoteEvent)
+  | (Base & import('./privacy').PrivacyEvent)
   | (Base & import('./processes').ProcessCertEvent) // a dated certificate for a process's Academy track (#728)
   | (Base & import('./product').ProductEvent) // the product master and the guesses by type of goods (#462)
   | (Base & import('./pyjobs').PyJobEvent) // Python jobs' forecasts and process report, sandbox only (#448)
@@ -230,6 +235,7 @@ export type KernelEvent =
   | (Base & import('./roadtime').RoadTimeEvent) // road speeds, rests and city no-entry hours (#459)
   | (Base & import('./scenario').ScenarioEvent)
   | (Base & import('./sensors').SensorEvent)
+  | (Base & import('./sharedlimit').SharedLimitEvent) // the one daily limit every agent acting alone shares (#1459), admin only
   | (Base & import('./sharedloads').SharedLoadEvent)
   | (Base & import('./sheets').ScorecardEvent)
   | (Base & import('./shipsheet').ShipSheetEvent) // an imported shipment taken out again (#1204)

@@ -1,4 +1,5 @@
 import { claimAmount } from '@/kernel/claimamount';
+import { SeeAsItWas } from './TimeMachine';
 import { InsuranceLedger } from './CargoInsurance';
 import { projectCounts } from '@/kernel/cartons';
 import { useEffect, useMemo, useState } from 'react';
@@ -150,7 +151,8 @@ function ClaimPanel({ c, left: gone, onShip, onClosed }: { c: ClaimState; left: 
       )}
       <div>
         <div className="text-[12px] text-muted">
-          {c.id} · opened {abs(c.openedAt)} by {k.nameOf(c.openedBy)} · from {c.from === 'exception' ? 'an exception' : c.from === 'receipt' ? 'the count at delivery' : 'a person'}
+          {c.id} · opened {abs(c.openedAt)} by {k.nameOf(c.openedBy)} · from {c.from === 'exception' ? 'an exception' : c.from === 'receipt' ? 'the count at delivery' : 'a person'} ·{' '}
+          <SeeAsItWas at={c.openedAt} label="see it as it was when opened" />
         </div>
         <h2 className="mt-0.5 text-[17px] font-semibold">
           {KIND_LABEL[c.kind]} claim against {PARTY[c.partyId]?.name ?? c.partyId}: {money(c.amount, c.ccy)}

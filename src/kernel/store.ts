@@ -20,6 +20,8 @@ export interface Backend {
   mode: 'shared' | 'local';
   /** Optional: the kind of team (#494), from the team's row; absent means a 4PL team. */
   teamKind?: import('./teamkind').TeamKind;
+  /** Present on a branch (#1380): a private copy that reads the original as it stood and writes only to itself. */
+  branch?: import('./providers/branch').BranchInfo;
   subscribe(
     collection: string,
     onDocs: (docs: RawDoc[], meta: { fromCache: boolean }) => void,

@@ -11,6 +11,7 @@ import { did, done, openScreen, question } from './steps';
 import { openShipment, openScreen as openApp } from './opsteps';
 import { CONNECT_DATA_LESSON } from './connectdata';
 import { INTAKE_DESK_LESSON } from './intakedesk';
+import { PARCELS_LESSON } from './parcels';
 import './newcases'; // registers the practice cases these lessons name
 
 /** The practice draft invoice "Add practice markets" makes for the German practice client (ui/TaxMarkets.tsx). */
@@ -749,7 +750,7 @@ const ADMIN: Lesson[] = [
         ['Every order a second time', 'Half the orders', 'A copy of the ERP'],
       ),
     ],
-    wrap: 'Real connectors run on the server, with their passwords kept there. The simulated ERP is for practice only. The sandbox also has simulated EDI status examples (X12 214 and EDIFACT IFTSTA) with a practice reader: it returns simulated milestones or review candidates, refuses live use, and adds no transport or automatic posting. The sandbox likewise has simulated road-tracking examples (FASTag toll crossings and SIM trip status): a consented SIM departure or arrival can become a simulated milestone only for a uniquely matched sandbox road leg, a toll crossing alone is held for review and is not evidence of arrival or delivery, and there is no live provider, key, transport or automatic posting. Intake can also run synthetic sandbox EDI invoice examples (X12 210 and EDIFACT INVOIC) against a practice shipment, sending matched invoices to Freight audit for review and showing why refused examples were rejected, with no partner transport or live posting. Sim & data also lists the offline practice readers (SAP, NetSuite, Dynamics, Zoho, project44, FourKites, Oracle OTM, SAP TM, Tive, Overhaul, ONDC quotes and status, container RFID and rail rake, the last two invented practice profiles, not ULIP or FOIS specifications): load a simulated sample to see the candidates it would make and what it refuses, with nothing written to the log.',
+    wrap: 'Real connectors run on the server, with their passwords kept there. The simulated ERP is for practice only. The sandbox also has simulated EDI status examples (X12 214 and EDIFACT IFTSTA) with a practice reader: it returns simulated milestones or review candidates, refuses live use, and adds no transport or automatic posting. The sandbox likewise has simulated road-tracking examples (FASTag toll crossings and SIM trip status): a consented SIM departure or arrival can become a simulated milestone only for a uniquely matched sandbox road leg, a toll crossing alone is held for review and is not evidence of arrival or delivery, and there is no live provider, key, transport or automatic posting. Intake can also run synthetic sandbox EDI invoice examples (X12 210 and EDIFACT INVOIC) against a practice shipment, sending matched invoices to Freight audit for review and showing why refused examples were rejected, with no partner transport or live posting. Sim & data also lists the offline practice readers (SAP, NetSuite, Dynamics, Zoho, project44, FourKites, Oracle OTM, SAP TM, Tive, Overhaul, ONDC quotes and status, container RFID and rail rake, the last two invented practice profiles, not ULIP or FOIS specifications): load a simulated sample to see the candidates it would make and what it refuses, with nothing written to the log. Sim & data also runs a practice deal with an outside agent under signed mandates (simulated, made-up keys): fixed steps, free text shown and never obeyed, forged or over-limit messages refused with reasons, and an agreement written as a simulated spot bid on an open practice offer for a person to award; a withdrawn mandate shows on the bid and cannot be awarded, and 240 seeded made-up deals are scored with their ranges.',
   },
   {
     id: 'ad-feed-health',
@@ -839,7 +840,7 @@ const ADMIN: Lesson[] = [
 /** The new lessons by track id. */
 export const NEW_LESSONS: Record<string, Lesson[]> = {
   money: MONEY,
-  road: ROAD,
+  road: [...ROAD, PARCELS_LESSON],
   tower: [...TOWER, INTAKE_DESK_LESSON],
   'ocean-air': OCEAN_AIR,
   'analytics-planning': ANALYTICS,

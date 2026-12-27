@@ -8,7 +8,7 @@
 //   waits       a booking waits for a person unless every line of `aloneErrors` passes. Both limits start at zero
 //   earned      and only once its record has earned it (#1209), by the ops room's own rule and bars (`judge`): people
 //               approved its first choice unchanged, and what it booked arrived on time. The autopilot goes through the
-//               same limits and record (`autopilotWaits`, `guardAutopilot`)
+//               same limits and record (`autopilotWaits`, `guardAutopilot`). Both also share one limit with every other agent (#1459)
 //   booking     the usual tender at that price and its (simulated) acceptance, so the load reads as covered. Turning a
 //               covered load into a shipment stays a person's step in Orders
 //   the gate    `guardBooking` runs inside the kernel's `put`, the one way to write: it works the booking out again from
@@ -30,9 +30,10 @@ import { forecastOf } from './promise';
 import { runTwin, type StepModel } from './twin';
 import type { Incident } from './radar';
 import { legOnTime } from './sla';
-import { wilson } from './metrics';
+import { wilson } from './stats';
 import { checkBooking } from './checker';
 import { judge, projectBars } from './autonomy';
+import { sharedWaits } from './sharedlimit';
 import { evtId, H, hash } from './ids';
 import { rehearsalWaits, type Rehearsal, type Trial } from './agents/rehearse';
 import { PARTY } from './ref';
@@ -382,6 +383,7 @@ function limitWaits(costInr: number, book: BookingBook, c: OnRecord, exceptLoad?
   if (!(costInr <= l.perBookingInr)) out.push(`${inr(costInr)} is over the limit of ${inr(l.perBookingInr)} a booking.`);
   const spent = spentAlone(book, c, exceptLoad);
   if (!(spent + costInr <= l.perDayInr)) out.push(`With ${inr(spent)} booked alone in the last 24 hours, this would pass the limit of ${inr(l.perDayInr)}.`);
+  out.push(...sharedWaits(costInr, c.events, c.now, spent));
   const st = bookingStanding(book, c);
   if (!st.earned) out.push(`Booking alone is not earned yet. ${st.why}`);
   return out;

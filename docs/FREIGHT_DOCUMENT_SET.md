@@ -1,0 +1,45 @@
+# Made-up Indian freight pages (#1370)
+
+This is a synthetic offline test, not a measure of performance on customer documents. **Made-up pages flatter every reader.** The 100 seed-1370 documents and all identifiers, parties, dates and amounts are fictional.
+They cover freight bills, lorry receipts, shipping line and forwarder invoices, CHA, detention and demurrage
+bills and credit notes, with CGST/SGST, IGST, reverse charge and no-tax examples. Some pages carry a made-up
+stamp. Each clean PDF is rendered as a deliberately degraded scan and a rotated, compressed photo-style image;
+these are artificial images, not photographs of actual paperwork. English only; no Hindi or handwriting is
+represented, and layouts and noise are limited. No result proves suitability for actual scans.
+
+After installing the repo dependencies, install local `pdftoppm` (Poppler), ImageMagick `convert` and
+`identify`, and Tesseract with its English trained data. Run one command:
+
+```sh
+pnpm check freightpages
+```
+
+It creates 100 clean PDFs, 100 PNG scans, 100 JPEG photo-style images and `answer-key.json` under the ignored
+`tests/synth/out/freightpages-1370/pages-100/` directory. It runs PDF.js locally on the clean PDFs and local Tesseract on
+the pictures, then scores the document rule reader and the prospect invoice rule reader side by side by input
+kind, both overall and by document type. It never calls a model or the network. Native Tesseract is an offline OCR preprocessor and its version
+may differ from the app's Tesseract.js; the OCR and rendering utilities are local prerequisites, not new app
+dependencies. If a tool or English trained data is missing, the command fails rather than reporting an empty
+score as success. For a quick check, `FREIGHT_PAGES_LIMIT=2 pnpm check freightpages` runs two cases in a separate `pages-2/` folder; that is
+not the full result. The commercial-document field reader in `kernel/docs.ts` does not extract freight rows or
+invoice totals and is therefore not assigned a misleading score for this task. No model reader is run.
+
+The key records the signed amount and name of each charge, invoice total, kind, currency, tax treatment and
+synthetic identifiers. An exact one-to-one match of both row name and signed amount counts as right. Every
+unmatched expected row is missed; every unmatched returned row is invented (so a wrong amount counts in both).
+Totals are checked separately. A refusal or unreadable page contributes missed rows and a missed total; it is
+not silently omitted. A person must still review any extracted row before it reaches an audit.
+
+## Future consent and training design — no collection in this slice
+
+A future corrections program would be off by default, separate from benchmark sharing, and need an explicit,
+withdrawable team choice with versioned consent. Corrected rows would first be reviewed for names, addresses,
+GSTINs, bank details, references and other identifying material; automated redaction would be checked by a
+person. Withdrawal needs a traceable deletion process covering copies and future training runs. The owner and a
+lawyer must approve wording, retention and the deletion design before any collection or sharing begins.
+
+Training candidates would contain only made-up examples or rows a person confirmed or corrected under that
+consent, never a model provider's generated answers. Keep all test documents and derived variants outside
+training, with provenance and duplicate checks. Compare any proposed replacement with the current reader on
+the held-out set overall and for every document type; do not replace it if a type gets worse. This design does
+not authorize data collection, training, model changes or deployment.

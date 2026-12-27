@@ -14,6 +14,7 @@ import { FETCH_10M_AT, loadBasemap, loadNePlaces, scaleAt, scaleRanges, type Bas
 import { AIRPORT_MIN_ZOOM, PORT_MIN_ZOOM, ROAD_CLASS_MIN_ZOOM, ROAD_COLOURS, cityCandidates, layoutLabels, regionsInView, roadLinesGeoJSON, type LabelCandidate } from '@/kernel/maplabels';
 import { loadRoads } from '@/kernel/roads';
 import { loadGazetteer } from '@/kernel/places';
+import './mapkit.css';
 import { TILES_ATTRIBUTION, TILES_MIN_ZOOM, lookFor, marketAt, tilesBaseUrl, tilesGlyphsUrl, tilesSourceUrl, tilesSpriteUrl, type TileMarket } from '@/kernel/maptiles';
 
 // MapLibre would look for its worker beside its own file, which bundling moves; point it at the copy the build
@@ -75,6 +76,11 @@ export function useMapTheme(map: maplibregl.Map | null, styled: boolean, build: 
   return bg;
 }
 
+/** Who made what is drawn. MapLibre shows a source's credit only while one of its layers is drawn at that zoom, so each scale
+ *  of the basemap and each source of roads carries its own (#1439). The roads' licence asks for theirs wherever they show,
+ *  with a link to it (osmfoundation.org/wiki/Attribution, read 27 December 2026). */
+const LAND_CREDIT = 'Natural Earth (public domain)';
+const ROADS_CREDIT = 'Roads © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL)';
 const EMPTY = { type: 'FeatureCollection' as const, features: [] };
 /** The pmtiles protocol is registered once per page, the first time a configured map needs it (#706). */
 let protocolOn = false;
@@ -92,15 +98,16 @@ export function baseStyle(own: { sources?: Record<string, SourceSpecification>; 
   const land = cssColour('--line2', '#ebe8e1');
   const muted = cssColour('--muted', '#60646b');
   const sources: Record<string, SourceSpecification> = {
-    'land-110m': { type: 'geojson', data: BASEMAP.land as never, attribution: 'Natural Earth (public domain) · roads © OpenStreetMap contributors (ODbL)' },
+    'land-110m': { type: 'geojson', data: BASEMAP.land as never, attribution: LAND_CREDIT },
     'borders-110m': { type: 'geojson', data: BASEMAP.borders as never },
-    'land-50m': { type: 'geojson', data: EMPTY },
+    'land-50m': { type: 'geojson', data: EMPTY, attribution: LAND_CREDIT },
     'borders-50m': { type: 'geojson', data: EMPTY },
-    'land-10m': { type: 'geojson', data: EMPTY, tolerance: 0.25 },
+    'land-10m': { type: 'geojson', data: EMPTY, tolerance: 0.25, attribution: LAND_CREDIT },
     'borders-10m': { type: 'geojson', data: EMPTY },
     'states-10m': { type: 'geojson', data: EMPTY },
-    roads: { type: 'geojson', data: EMPTY, tolerance: 0.3 },
-    route: { type: 'geojson', data: EMPTY },
+    roads: { type: 'geojson', data: EMPTY, tolerance: 0.3, attribution: ROADS_CREDIT },
+    // routes and road lanes follow the same roads at every zoom, so this credit is always there
+    route: { type: 'geojson', data: EMPTY, attribution: ROADS_CREDIT },
     ...own.sources,
   };
   const ranges = scaleRanges({ m50: false, m10: false });
