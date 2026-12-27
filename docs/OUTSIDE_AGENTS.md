@@ -53,3 +53,39 @@ amount checked against both mandates, and the agreement entering as an
 ordinary spot bid or quote that waits for a person. A real transport, real
 keys and revocation checking are server work for a later part; nothing in
 this practice slice contacts anyone.
+
+## Landing and scoring (#1468)
+
+An agreement both sides sign is now written as an ordinary simulated
+`SPOT_BID` on an open practice spot offer the person picks, from that
+carrier, with the conversation named on the bid. A person awards it or not
+exactly as any other bid. With no open offer, nothing is written and the
+screen says so. After agreeing, the other side can ask for a change (the bid
+is revised, still inside both mandates or refused), cancel (the bid is
+withdrawn), or have its mandate withdrawn (the bid shows it and cannot be
+awarded; the spot projection refuses the award too).
+
+### Many deals, scored — worst first
+
+240 made-up agents, seed 1468, drawn from the four characters and mixtures
+of them, with prices, delays, forgeries and wording. **These are made up and
+we wrote both sides**, so they measure our rules, not any real carrier’s
+agent. The same seed gives the same run (`scoreDeals` in
+`src/kernel/outsideagent.ts`); ranges are the Wilson and median ranges from
+`src/kernel/metrics.ts`.
+
+- **Most deals do not close:** 96 of 240 closed (40%; likely range 34% to
+  46%). The rest either asked above our mandate limit or never met our
+  counter inside it. That is the honest headline: under a firm limit, most
+  made-up counterparts walk away.
+- **Honest deals refused by mistake:** 4 of 171 honest deals (2%), where
+  wording we could not read sent the deal to a person instead of closing.
+- **Price when it closes:** median 1.00× our quote (range 0.95 to 1.01) —
+  we give in up to about the quote, and the mandate limit (1.12×) is rarely
+  reached.
+- **Steps to close:** median 7 (range 7 to 8), counting waiting steps for
+  slow agents.
+- **Mandates kept:** 96 of 96 closed deals inside both mandates. No deal in
+  the set passed either mandate.
+- **Forged messages refused:** 69 of 69 (expired mandates, over-limit
+  offers, and terms changed after signing).
