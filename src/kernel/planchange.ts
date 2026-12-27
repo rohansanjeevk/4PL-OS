@@ -40,7 +40,8 @@ export interface Moves {
   of: number;
 }
 const key = (l: Pick<HeldLoad, 'route' | 'start' | 'parties'>) => `${l.route.id}@${l.start}:${l.parties.join('+')}`;
-const heldOf = (b: Book, loads: PlanLoad[]): HeldLoad[] => loads.map((l) => ({ route: b.routes[b.choices[l.choice].route], start: b.choices[l.choice].start, parties: b.choices[l.choice].parties, orderIds: l.orderIds }));
+/** A plan's loads as another book can hold them. */
+export const heldOf = (b: Book, loads: PlanLoad[]): HeldLoad[] => loads.map((l) => ({ route: b.routes[b.choices[l.choice].route], start: b.choices[l.choice].start, parties: b.choices[l.choice].parties, orderIds: l.orderIds }));
 
 /** The new facts, with the plan in hand laid over them. */
 export function changeJob(prev: { book: Book; loads: PlanLoad[] }, x: PlanInput, stayInr = STAY_INR): ChangeJob {

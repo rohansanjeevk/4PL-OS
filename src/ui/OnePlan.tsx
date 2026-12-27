@@ -7,7 +7,7 @@ import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC, PARTY } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { runTask, watchTask } from '@/kernel/workers';
-import { changeJob, changesSince, STAY_INR, type Moves } from '@/kernel/planchange';
+import { changeJob, changesSince, heldOf, STAY_INR, type Moves } from '@/kernel/planchange';
 import { SOLVER } from '@/kernel/optimise';
 import { rankLeg } from '@/kernel/orders';
 import { laneById } from '@/kernel/lanes';
@@ -195,7 +195,8 @@ export function OnePlanView({ onOpenLoad }: { onOpenLoad: (id: string) => void }
       const job = changeJob({ book: ready.built.book, loads: ready.plan.loads.filter((l) => !ready.done.has(loadKey(l))) }, x);
       const c = await runTask('planChange', job, {});
       job.built.book.notes.push(...rules.notes);
-      keep({ input: x, built: job.built, plan: c.plan, at: now, done: new Map(), moves: c.moves });
+      // the loads stay on offer in any book built from these facts, for a question about the plan say
+      keep({ input: { ...x, held: heldOf(job.built.book, c.plan.loads) }, built: job.built, plan: c.plan, at: now, done: new Map(), moves: c.moves });
     } catch (e) {
       if (alive.current) setErr(String((e as Error)?.message ?? e));
     } finally {
@@ -230,7 +231,7 @@ export function OnePlanView({ onOpenLoad }: { onOpenLoad: (id: string) => void }
       const built = buildBook({ ...input, keep: a.plan.loads.map((l) => a.built!.book.choices[l.choice].id) });
       const at = new Map(built.book.choices.map((c, i) => [c.id, i]));
       const loads = a.plan.loads.map((l) => ({ ...l, choice: at.get(a.built!.book.choices[l.choice].id)! }));
-      keep({ ...state, input, built, plan: { ...a.plan, loads, today: { ...a.plan.today, loads: built.today } } });
+      keep({ ...state, moves: undefined, input, built, plan: { ...a.plan, loads, today: { ...a.plan.today, loads: built.today } } });
     } catch (e) {
       setErr(String((e as Error)?.message ?? e));
     }
