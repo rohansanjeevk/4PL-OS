@@ -1,0 +1,13 @@
+import { ok, done } from './_ok';
+import { freightPages, scorePage } from '../synth/freightpages';
+const pages = freightPages(1370), again = freightPages(1370);
+ok('one seed makes one hundred reproducible made-up PDF pages', pages.length === 100 && pages.every((p, i) => p.simulated && p.id === again[i].id && Buffer.from(p.pdf).equals(Buffer.from(again[i].pdf)) && Buffer.from(p.pdf).toString().startsWith('%PDF-')));
+ok('documents cover freight, lorry, CHA, sea bills and credit notes', new Set(pages.map(p => p.kind)).size === 8 && pages.some(p => p.kind === 'credit note' && p.rows.every(r => r.amount < 0)));
+ok('keys cover CGST, SGST, IGST and reverse charge cases', pages.some(p => p.rows.some(r => r.description === 'CGST') && p.rows.some(r => r.description === 'SGST')) && pages.some(p => p.rows.some(r => r.description === 'IGST')) && pages.some(p => Buffer.from(p.pdf).toString().includes('Reverse charge')));
+ok('labels and totals are exact and each PDF declares it made up', pages.every(p => p.total === p.rows.reduce((sum, r) => sum + r.amount, 0) && Buffer.from(p.pdf).toString().includes('MADE UP')));
+const truth = { rows: [{ description: 'Freight', amount: 100 }, { description: 'IGST', amount: 18 }], total: 118 };
+const got = scorePage(truth, [{ description: 'Freight', amount: 100 }, { description: 'IGST', amount: 19 }, { description: 'Mystery', amount: 3 }], 118);
+ok('scoring counts exact signed amounts, misses, invented rows and invoice total', got.amountsRight === 1 && got.expectedRows === 2 && got.missed === 1 && got.invented === 2 && got.totalsRight === 1);
+ok('duplicate and wrong-sign rows do not count as correct', scorePage(truth, [{ description: 'Freight', amount: 100 }, { description: 'Freight', amount: 100 }, { description: 'IGST', amount: -18 }], -118).invented === 2 && scorePage(truth, [], undefined).totalsRight === 0);
+ok('an unreadable returned amount is still an invented row', scorePage(truth, [{ description: 'Freight', amount: NaN }], undefined).invented === 1);
+done();
