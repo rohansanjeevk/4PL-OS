@@ -6,6 +6,7 @@ import { useKernel } from '@/kernel/kernel';
 import { actsAlone, limitChanges, projectLimits, type LimitChange } from '@/kernel/ops';
 import { actingAlone } from '@/kernel/agents/figures';
 import { DUTIES } from '@/kernel/agents/registry';
+import { SHARED_ON_LIVE, sharedChanges, sharedLimit } from '@/kernel/sharedlimit';
 import { openTab } from './paths';
 import { cx } from './bits';
 import { rel } from './format';
@@ -23,12 +24,31 @@ const reveal = (id: string, tries = 20) => {
   }, 60);
 };
 
+/** The most all agents may spend alone in 24 hours (#1459); zero until an admin sets it. */
+export function useSharedLimit(): number {
+  const k = useKernel();
+  return useMemo(() => sharedLimit(k.events).perDayInr, [k.events]);
+}
+/** Beside an agent's own limits, where they let nothing through because the shared one is unset. */
+export function SharedUnset({ what }: { what: string }) {
+  const k = useKernel();
+  if (useSharedLimit() > 0) return null;
+  return (
+    <p role="note" aria-label="Limit all agents share" className="max-w-[90ch] text-small text-muted">
+      {k.workspace === 'live' && !SHARED_ON_LIVE
+        ? `The limit all agents share cannot be set in the live workspace yet, so ${what}.`
+        : `The limit all agents share is not set, so ${what}. An admin sets it in Ops room, under Everyday work.`}
+    </p>
+  );
+}
+
 export function ActingAloneChip({ go }: { go: (r: 'ops') => void }) {
   const k = useKernel();
   const lim = useMemo(() => projectLimits(k.events), [k.events]);
-  const on = actsAlone(lim);
+  const shared = useSharedLimit();
+  const on = actsAlone(lim) && shared > 0;
   // agents' everyday jobs that may act alone (#1181), beside the room's own limit
-  const jobs = actingAlone(k.agentBook);
+  const jobs = actingAlone(k.agentBook, shared);
   if (jobs.length)
     return (
       <button
@@ -52,7 +72,7 @@ export function ActingAloneChip({ go }: { go: (r: 'ops') => void }) {
         reveal(on ? 'acted-alone' : 'autonomy');
       }}
       aria-label="Acting alone"
-      title={on ? `The ops room may order moves of earned kinds with no person approving, up to ${inr(lim.perActionInr)} a move, ${inr(lim.perIncidentInr)} a plan and ${inr(lim.perDayInr)} in any 24 hours. Open the list of moves that acted alone.` : 'The ops room orders nothing by itself: every move waits for a person.'}
+      title={on ? `The ops room may order moves of earned kinds with no person approving, up to ${inr(lim.perActionInr)} a move, ${inr(lim.perIncidentInr)} a plan and ${inr(lim.perDayInr)} in any 24 hours, inside the ${inr(shared)} all agents share. Open the list of moves that acted alone.` : 'The ops room orders nothing by itself: every move waits for a person.'}
       className={cx('flex h-7 items-center gap-1.5 rounded-[4px] px-2 text-[12px]', on ? 'bg-amberbg font-medium text-amber hover:opacity-90' : 'text-muted hover:text-ink max-xl:hidden')}
     >
       {on && <span className="h-1.5 w-1.5 rounded-full bg-amber" />}
@@ -71,22 +91,34 @@ export const changeText = (c: LimitChange, name: (id: string) => string) => {
 export function ActingAloneBanner({ go }: { go: (r: 'ops') => void }) {
   const k = useKernel();
   const last = useMemo(() => limitChanges(k.events).filter((c) => c.what !== 'set').at(-1), [k.events]);
+  const both = useMemo(() => sharedChanges(k.events).at(-1), [k.events]);
   const [seen, setSeen] = useState<number>(() => Number(globalThis.localStorage?.getItem(SEEN_KEY) ?? 0) || 0);
-  if (!last || last.at <= seen || Date.now() - last.at > BANNER_DAYS * 864e5) return null;
+  // whichever an admin changed last: the room's own limits, or the one all agents share (#1459)
+  const wide = both && !(last && last.at >= both.at) ? both : undefined;
+  const at = wide?.at ?? last?.at;
+  if (!at || at <= seen || Date.now() - at > BANNER_DAYS * 864e5) return null;
+  const off = wide ? !(wide.perDayInr > 0) : last!.what === 'off';
+  const text = wide
+    ? off
+      ? `${k.nameOf(wide.by)} set the limit all agents share to zero. Whatever spends money now waits for a person.`
+      : `${k.nameOf(wide.by)} set the most all agents may spend alone in any 24 hours to ${inr(wide.perDayInr)}, on top of each one’s own limits.`
+    : `${changeText(last!, k.nameOf)}${!off && !both?.perDayInr ? ' Nothing is ordered alone until the limit all agents share is set.' : ''}`;
   return (
-    <div role="status" aria-label="Limit for acting alone changed" className={cx('flex items-center gap-3 border-b border-line px-3 py-1.5 text-[12.5px]', last.what === 'off' ? 'bg-raise text-ink' : 'bg-amberbg text-amber')}>
+    <div role="status" aria-label="Limit for acting alone changed" className={cx('flex items-center gap-3 border-b border-line px-3 py-1.5 text-[12.5px]', off ? 'bg-raise text-ink' : 'bg-amberbg text-amber')}>
       <span className="min-w-0 flex-1">
-        {changeText(last, k.nameOf)} <span className="text-muted">{rel(last.at, Date.now())}.</span>
+        {text} <span className="text-muted">{rel(at, Date.now())}.</span>
       </span>
-      <button
-        className="shrink-0 underline"
-        onClick={() => {
-          go('ops');
-          reveal('autonomy');
-        }}
-      >
-        See the limits
-      </button>
+      {!wide && (
+        <button
+          className="shrink-0 underline"
+          onClick={() => {
+            go('ops');
+            reveal('autonomy');
+          }}
+        >
+          See the limits
+        </button>
+      )}
       <button
         className="shrink-0 underline"
         onClick={() => {
@@ -101,11 +133,11 @@ export function ActingAloneBanner({ go }: { go: (r: 'ops') => void }) {
         className="shrink-0 text-muted hover:text-ink"
         onClick={() => {
           try {
-            localStorage.setItem(SEEN_KEY, String(last.at));
+            localStorage.setItem(SEEN_KEY, String(at));
           } catch {
             /* ignore */
           }
-          setSeen(last.at);
+          setSeen(at);
         }}
       >
         Dismiss

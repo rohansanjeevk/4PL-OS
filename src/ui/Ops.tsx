@@ -27,6 +27,7 @@ import { useDemoCmd } from './demoBus';
 import { onPlanRequest } from '@/kernel/inbox';
 import { weatherDef, weatherView, windowText } from '@/kernel/weather';
 import { sources } from '@/kernel/sources';
+import { SharedUnset, useSharedLimit } from './ActingAlone';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { planAccuracy, reviewPlan, REVIEW_AFTER_D, VERDICT_LABEL, type PlanReview } from '@/kernel/review';
 
@@ -742,6 +743,7 @@ function Autonomy({ limits }: { limits: Limits }) {
   const last = useMemo(() => limitChanges(k.events).at(-1), [k.events]);
   const whole = (l: Limits): Limits => ({ level: l.level, perActionInr: Math.max(0, Math.round(l.perActionInr)), perIncidentInr: Math.max(0, Math.round(l.perIncidentInr)), perDayInr: Math.max(0, Math.round(l.perDayInr)) });
   const spent = actsAlone(limits) ? spentAlone(k.events, Date.now()) : 0;
+  const shared = useSharedLimit();
   const noDay = cur.level === 2 && !(cur.perDayInr > 0);
   const save = async () => {
     if (!draft) return;
@@ -757,7 +759,7 @@ function Autonomy({ limits }: { limits: Limits }) {
     <div id="autonomy" className="space-y-2 border-t border-line px-5 py-4" aria-label="Autonomy">
       <h2 className="text-section font-semibold">Autonomy</h2>
       <div className="text-small" aria-label="Acting alone">
-        {actsAlone(limits) ? (
+        {actsAlone(limits) && shared > 0 ? (
           <span className="font-medium text-amber">
             Acting alone on: moves of earned kinds up to {inr(limits.perActionInr)} each, {inr(limits.perIncidentInr)} a plan and {inr(limits.perDayInr)} in any 24 hours. {Number.isFinite(spent) ? `${inr(spent)} used in the last 24 hours.` : 'What it has used in the last 24 hours is not known, so everything waits.'}
           </span>
@@ -790,6 +792,7 @@ function Autonomy({ limits }: { limits: Limits }) {
           <input type="number" className={inp} min={0} step={5000} disabled={!admin} value={cur.perDayInr} onChange={(e) => set({ ...cur, perDayInr: Math.max(0, Number(e.target.value) || 0) })} aria-label="Limit for acting alone in 24 hours" />
         </label>
       )}
+      {actsAlone(limits) && <SharedUnset what="nothing is ordered alone" />}
       {noDay && <div className="text-small text-muted">{draft ? 'Set the most it may order alone in 24 hours to save this.' : 'No limit for 24 hours is set, so nothing is ordered alone.'}</div>}
       {cur.level === 2 && !(cur.perActionInr > 0) && <div className="text-small text-muted">At ₹0 per move nothing is ordered alone.</div>}
       {draft && (

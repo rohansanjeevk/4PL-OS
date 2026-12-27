@@ -11,6 +11,7 @@ import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { AGENT } from '@/kernel/ops';
 import { AgentMark } from './AgentMark';
 import { ExposureLine } from './Exposure';
+import { SharedUnset } from './ActingAlone';
 import { Rehearsed } from './Rehearsed';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat } from './bits';
 import { Def } from './Explore';
@@ -360,6 +361,7 @@ function LimitsPanel() {
       <SectionHead title="Limits for booking alone" note={limits.at ? `Set by ${k.nameOf(limits.by)} ${abs(limits.at)}` : 'Never set, so both are zero'} />
       <div className="px-5">
         <p className="max-w-[90ch]">{booksAlone(limits) ? `Booking alone is limited to ${inr(limits.perBookingInr)} a booking and ${inr(limits.perDayInr)} in any 24 hours. Anything else waits for a person. The same limits hold for the autopilot in Loads & tenders.` : 'Off: every booking waits for a person. It turns on only when both limits are above zero.'}</p>
+        {booksAlone(limits) && <SharedUnset what="nothing is booked alone" />}
         <p className={cx('mt-1 max-w-[90ch] text-small', standing.earned ? 'text-ok' : 'text-muted')} aria-label="Earned">
           {standing.earned ? 'Booking alone is earned. ' : 'Booking alone is not earned yet, so a limit by itself changes nothing. '}
           {standing.why}

@@ -100,7 +100,7 @@ export const ADMIN: Track = {
     {
       id: 'ad-limits',
       title: 'Limits for moves ordered alone',
-      why: 'The ops room can order small fixes by itself, such as a faster truck when one breaks down, but only within limits an admin sets, and only moves that have earned it. The limit starts at zero, so nothing is ordered alone until an admin decides. Every change of the limits and every move ordered alone is recorded.',
+      why: 'The ops room can order small fixes by itself, such as a faster truck when one breaks down, but only within limits an admin sets, and only moves that have earned it. The limit starts at zero, and so does one more that all agents share, so nothing is ordered alone until an admin decides. Every change of the limits and every move ordered alone is recorded.',
       minutes: 4,
       steps: [
         openScreen('ops'),
@@ -110,7 +110,7 @@ export const ADMIN: Track = {
           hint: 'On the right of the Ops room, find “Autonomy”. Choose “Act alone”, type 5000 in “May order alone up to (₹ per move)” and 20000 in “Most alone in 24 hours, all plans (₹)”, and press “Save limits”. Only an admin can do this.',
           show: { route: 'ops', target: 'Autonomy' },
           check: (c) => did(c, 'OPS_LIMITS_SET', (e) => e.level === 2 && Number(e.perActionInr) > 0),
-          done: 'Saved, with your name. The line at the top of Autonomy says what may now be ordered alone.',
+          done: 'Saved, with your name. Until the limit all agents share is set too, in Ops room under Everyday work, nothing is ordered alone.',
         },
         question(
           'over',
