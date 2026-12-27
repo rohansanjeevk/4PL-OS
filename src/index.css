@@ -124,6 +124,8 @@ button { font: inherit; color: inherit; }
 @media (max-width: 639px) {
   table:not(:has(th .relative, thead .sticky, thead.sticky), .scroll-x > *, .overflow-x-auto > *) { display: block; overflow-x: auto; scrollbar-width: thin; }
   :where(th, td):where(:not(:empty, [colspan])) { min-width: 4.25rem; padding-right: 8px; }
+  /* the look switch sits at the end of the search box's row (ui/LookSwitch.tsx, #1506) */
+  header > button:first-child:has(+ * [data-look-switch]) { margin-right: 34px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 /* Motion. Entrances only, over in a third of a second, and nothing waits for them: what arrives can be clicked from its
