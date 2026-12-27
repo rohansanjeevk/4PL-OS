@@ -45,3 +45,38 @@ test('the scene opens the Tower, by pointer and by keyboard, and the chart is re
   await expect(scene).toBeVisible();
   expect(app.errors).toEqual([]);
 });
+
+test('on a phone a press on a pile chooses its day', async ({ app }) => {
+  test.setTimeout(150_000);
+  const { page } = app;
+  await page.addInitScript(() => localStorage.setItem('fourpl.look', 'waterline'));
+  await loadDemo(app);
+  await page.evaluate(() => { location.hash = 'tower'; });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const scene = page.getByTestId('water-tower');
+  const floating = scene.locator('[data-box]').first();
+  await expect(floating).toBeVisible();
+  const box = (await scene.locator('[data-box]').evaluateAll((all) => all.map((b) => b.getBoundingClientRect()).map((r) => ({ w: r.width, h: r.height })))).sort((a, b) => b.h - a.h)[0];
+  expect(Math.min(box.w, box.h), 'the boxes that float are at least 12 px').toBeGreaterThanOrEqual(12);
+  await floating.click();
+  await expect(scene.getByRole('group', { name: /^Days due/ }).locator('[aria-pressed="true"]')).toHaveCount(1);
+  await expect(page.locator('main')).toBeVisible();
+});
+
+for (const how of ['fails', 'never comes'] as const)
+  test(`the Tower shows the chart when the scene's file ${how}`, async ({ app }) => {
+    test.setTimeout(150_000);
+    const { page } = app;
+    await page.addInitScript(() => localStorage.setItem('fourpl.look', 'waterline'));
+    let asked = 0;
+    await page.route(/\/WaterTower\.[^/]*\.js/, (route) => {
+      asked++;
+      return how === 'fails' ? route.abort() : undefined;
+    });
+    await loadDemo(app);
+    await page.evaluate(() => { location.hash = 'tower'; });
+    await expect(page.getByTestId('arrivals-river')).toBeVisible({ timeout: 10_000 });
+    expect(asked, 'the file was asked for').toBeGreaterThan(0);
+    await expect(page.locator('main').getByRole('alert')).toHaveCount(0);
+    await expect(page.getByTestId('deliveries-due').locator('tbody tr').first()).toBeVisible();
+  });

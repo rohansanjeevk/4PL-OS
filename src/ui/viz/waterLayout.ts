@@ -34,6 +34,8 @@ export interface WaterOpts {
   air: number; // the most room above the water for boxes, in px
   least: number; // and the least
   water: number; // the most depth
+  /** a column is too narrow for a container's long side: those above the water are drawn from the door end, nearly square */
+  doors?: boolean;
 }
 
 const STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
@@ -64,22 +66,22 @@ export function layoutWater(items: RiverItem[], needs: Map<string, Need>, o: Wat
     for (const p of piles.values()) if (p.up === above) n.set(p.day, (n.get(p.day) ?? 0) + Math.ceil(p.items.length / each));
     return Math.max(0, ...n.values());
   };
-  const size = (across: number) => {
+  const size = (across: number, above: boolean) => {
     const w = (Math.min(colW, 118) * 0.88 - GAP * (across - 1)) / across;
-    return { across, w, h: Math.max(4.5, Math.min(19, w / RATIO)), wide: across * w + (across - 1) * GAP };
+    return { across, w, h: o.doors && above ? Math.min(15, w * 0.92) : Math.max(o.doors ? 5 : 4.5, Math.min(19, w / RATIO)), wide: across * w + (across - 1) * GAP };
   };
   // the largest boxes that fit: those above the water may be larger than those under it, but one box means the same in both
   const fit = (above: boolean, each: number) => {
     const n = most(above, each);
     for (const a of [1, 2, 3, 4]) {
-      const z = size(a);
+      const z = size(a, above);
       if ((a === 1 || z.w >= 14) && Math.ceil(n / a) * (z.h + GAP) <= (above ? o.air : o.water - 34)) return z;
     }
     return null;
   };
   let each = STEPS[STEPS.length - 1];
-  let big = size(1);
-  let small = size(1);
+  let big = size(1, true);
+  let small = size(1, false);
   for (const e of STEPS) {
     if ([...piles.values()].reduce((n, p) => n + Math.ceil(p.items.length / e), 0) > MOST) continue;
     const [a, b] = [fit(true, e), fit(false, e)];

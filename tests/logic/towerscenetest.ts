@@ -24,7 +24,7 @@ ok('only shipments with an open exception are above the water', small.crates.eve
 ok('red is for past its clock and nothing else', small.crates.filter((c) => c.paint === 'past').map((c) => c.key).join() === 'S1');
 
 for (const [n, name] of [[95, '95 shipments'], [10_000, '10,000 shipments']] as const)
-  for (const [w, size, o] of [[1364, 'a computer', O], [326, 'a phone', { x0: 78, x1: 306, air: 110, least: 44, water: 190 }]] as const) {
+  for (const [w, size, o] of [[1364, 'a computer', O], [326, 'a phone', { x0: 78, x1: 306, air: 150, least: 56, water: 160, doors: true }]] as const) {
     const items = Array.from({ length: n }, (_, i) => item(i, (i * 7) % 15 - 1, i % 9 === 0 ? 'late' : i % 4 === 0 ? 'risk' : 'ok'));
     const open = needsBy(items.filter((_, i) => i % 5 === 0).map((i, k) => exc(`x${i.id}`, i.id, 'open', k % 3 ? -2 : 9)), now);
     const L = layoutWater(items, open, o);
@@ -36,4 +36,6 @@ for (const [n, name] of [[95, '95 shipments'], [10_000, '10,000 shipments']] as 
     ok(`${where}: 600 boxes at most`, L.crates.length <= 600, `${L.crates.length} boxes, ${L.each} each`);
     ok(`${where}: under the water stays under it`, L.crates.every((c) => c.up || c.y >= L.waterY));
   }
+const phone = layoutWater(few, needs, { x0: 78, x1: 306, air: 150, least: 56, water: 160, doors: true });
+ok('on a phone a floating box is at least 12 px high and wide', phone.crates.every((c) => !c.up || (c.w >= 12 && c.h >= 12)), JSON.stringify(phone.crates.map((c) => [c.w, c.h])));
 done();
