@@ -120,6 +120,9 @@ export function placePick(p: Place, end: 'from' | 'to', taken: Set<string> = new
   const same = LOCATIONS.find((l) => (p.code && l.code.toUpperCase() === p.code) || (l.kind === p.kind && km(l, p) < 15));
   return same ? { use: same.id } : { add: siteFrom(p, end, taken) };
 }
+/** Indian towns that were renamed, and are still written both ways: the place list knows each by one name. */
+const RENAMED: [string, string][] = [['hubballi', 'hubli'], ['belagavi', 'belgaum'], ['mysuru', 'mysore'], ['mangaluru', 'mangalore'], ['bengaluru', 'bangalore'], ['kalaburagi', 'gulbarga'], ['ballari', 'bellary'], ['tumakuru', 'tumkur'], ['shivamogga', 'shimoga'], ['hosapete', 'hospet'], ['chikkamagaluru', 'chikmagalur'], ['gurugram', 'gurgaon'], ['prayagraj', 'allahabad'], ['puducherry', 'pondicherry'], ['thiruvananthapuram', 'trivandrum'], ['kochi', 'cochin'], ['kozhikode', 'calicut'], ['thrissur', 'trichur'], ['palakkad', 'palghat'], ['kollam', 'quilon'], ['alappuzha', 'alleppey'], ['kannur', 'cannanore'], ['vadodara', 'baroda'], ['tiruchirappalli', 'trichy'], ['thoothukudi', 'tuticorin'], ['chennai', 'madras'], ['mumbai', 'bombay'], ['kolkata', 'calcutta'], ['pune', 'poona'], ['visakhapatnam', 'vizag'], ['guwahati', 'gauhati']];
+const otherName = (f: string) => RENAMED.flatMap(([a, b]) => (a === f ? [b] : b === f ? [a] : []))[0];
 /** Where a name in a file most likely is, and whether that can be taken without asking. */
 export function matchPlace(text: string, mode: MoveMode | undefined, end: 'from' | 'to', g: Gazetteer | null): Omit<NameAsk, 'key' | 'kind' | 'text' | 'mode' | 'rows'> {
   const kind = wants(mode);
@@ -143,6 +146,7 @@ export function matchPlace(text: string, mode: MoveMode | undefined, end: 'from'
   const found = [...new Set([...searchPlaces(g, name, { prefer: want, country, limit: 12 }), ...searchPlaces(g, bare, { prefer: want, country, limit: 12 })])];
   const right = found.filter((p) => p.kind === want);
   const is = (p: Place) => [p.name, ...p.alt.split(/[;,]/)].flatMap(forms).some((x) => x === fold(name) || x === fold(bare));
+  const is1 = (p: Place, x: string) => [p.name, ...p.alt.split(/[;,]/)].some((y) => fold(y) === x);
   const exact = right.filter(is);
   const big = [...exact].sort((a, b) => b.population - a.population);
   if (exact.length === 1) return { suggest: placePick(exact[0], end), sure: true, why: `the only ${want === 'city' ? 'town' : want} of that name${country ? ` in ${country}` : ''}`, others: right.filter((p) => p !== exact[0]).slice(0, 4) };
@@ -150,6 +154,8 @@ export function matchPlace(text: string, mode: MoveMode | undefined, end: 'from'
     const clear = want === 'city' && big[0].population >= 20 * Math.max(1, big[1].population) && big[0].population > 100_000;
     return { suggest: placePick(big[0], end), sure: clear, why: clear ? 'far the largest town of that name' : `${exact.length} ${want === 'city' ? 'towns' : `${want}s`} have that name`, others: (want === 'city' ? big : exact).slice(clear ? 1 : 0, 6) };
   }
+  const other = !country || country === 'IN' ? otherName(fold(bare)) : undefined;
+  if (other && g.places.some((p) => p.country === 'IN' && p.kind === want && is1(p, other))) return { ...matchPlace(`${other}, IN`, mode, end, g), why: `the place list has it as ${other[0].toUpperCase()}${other.slice(1)}` };
   const near = right.length ? right : [];
   if (near.length) return { suggest: placePick(near[0], end), sure: false, why: 'the nearest name in the place list', others: near.slice(0, 5) };
   return { sure: false, why: want === 'city' ? 'not in the place list' : `no ${want} of that name in the place list`, others: found.slice(0, 5) };

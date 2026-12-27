@@ -1,6 +1,7 @@
 // A made-up client's pile of files, for "Client setup" in the sandbox (#1384). Every name and figure is invented, and
 // every file says so. The pile holds what such piles hold: an agreement, a rate sheet and the old one it replaced, 90 days
-// of shipments, a site list, carrier invoices and two mails, one of which does not say the same as the agreement.
+// of shipments, the first week's orders and their trips, a site list, carrier invoices and two mails, one of which does not say
+// the same as the agreement.
 import type { DropFile } from './setupcrew';
 
 const D = 864e5;
@@ -40,6 +41,7 @@ between ${SAMPLE_CLIENT} (the "Client") and the 4PL.
 6. Proof of delivery. Proof of delivery is sent within 48 hours of delivery.
 7. Problems. A critical exception is acknowledged within 30 minutes and resolved within 8 hours.
 8. Notice. Either party may end this agreement with 60 days' written notice.
+9. Charges. The 4PL pays the carrier. The Client pays the 4PL the carrier's freight plus 6% of that freight, and INR 350 for each order.
 
 Signed for both parties, ${day(start - 9 * D).replace(/-/g, ' ')}
 `;
@@ -62,6 +64,13 @@ Signed for both parties, ${day(start - 9 * D).replace(/-/g, ' ')}
       inv.push([`${l.carrier.slice(0, 3).toUpperCase()}-${700 + i}`, l.carrier, day(came + 3 * D), ref, l.from, l.to, 'Freight', l.size, String(Math.round(l.rate * over)), l.ccy, day(out), MADE]);
     }
   }
+  // the next ten orders and the trips booked for them: one on a lane its carrier gave no price for
+  const NEXT: [to: string, carrier: string, from: string, size: string, kg: number][] = [
+    ['Bengaluru', 'Harivelu Roadlines', 'Chakan', '32 ft closed', 6420], ['Hyderabad', 'Harivelu Roadlines', 'Chakan', '32 ft closed', 7150], ['Ahmedabad', 'Tawnyridge Transport', 'Chakan', '24 ft closed', 5380], ['Surat', 'Tawnyridge Transport', 'Chakan', '32 ft closed', 6900], ['Indore', 'Tawnyridge Transport', 'Chakan', '24 ft closed', 5140],
+    ['Jebel Ali', 'Marrowstrait Line', 'Mundra', '40HC', 12800], ['Nagpur', 'Tawnyridge Transport', 'Chakan', '32 ft closed', 7060], ['Bengaluru', 'Harivelu Roadlines', 'Chakan', '32 ft closed', 6680], ['Surat', 'Harivelu Roadlines', 'Chakan', '32 ft closed', 5990], ['Hyderabad', 'Harivelu Roadlines', 'Chakan', '32 ft closed', 7420],
+  ];
+  const book = [['PO number', 'Deliver to', 'Goods', 'Gross weight (kg)', 'Remark'], ...NEXT.map((x, i) => [`KPO-${880 + i}`, x[0], ['Washing machines', 'Refrigerators', 'Microwave ovens'][i % 3], String(x[4]), MADE])];
+  const trips = [['Shipment no', 'PO number', 'Carrier', 'From', 'To', 'Equipment', 'Planned dispatch', 'Planned delivery', 'Status', 'Remark'], ...NEXT.map((x, i) => [`KHA-${4201 + i}`, `KPO-${880 + i}`, x[1], x[2], x[0], x[3], day(today + (3 + i) * D), day(today + (3 + i + (x[1] === 'Marrowstrait Line' ? 6 : 2)) * D), 'Planned', MADE])];
   const again = inv[3];
   inv.push([`${again[0]}A`, ...again.slice(1)]);
   return [
@@ -70,6 +79,8 @@ Signed for both parties, ${day(start - 9 * D).replace(/-/g, ' ')}
     { name: 'truck prices by carrier.csv', sheets: [{ name: 'Sheet1', rows: [[`${MADE}. 32 ft closed, INR per trip, from ${day(start)} to ${day(end)}`, '', '', ''], ['From', 'To', 'Harivelu Roadlines', 'Tawnyridge Transport'], ['Chakan', 'Nagpur', '29,400', '28,900'], ['Chakan', 'Surat', '17,250', 'no quote']] }] },
     { name: 'rates last year - superseded.csv', sheets: [{ name: 'Sheet1', rows: [['SUPERSEDED, replaced by the sheet in force', ...Array(9).fill('')], ...sheet(0.93, start - 365 * D, start - D, MADE)] }] },
     { name: 'shipments last 90 days.csv', sheets: [{ name: 'Sheet1', rows: ships }] },
+    { name: 'orders for the first week.csv', sheets: [{ name: 'Sheet1', rows: book }] },
+    { name: 'trips for the first week.csv', sheets: [{ name: 'Sheet1', rows: trips }] },
     { name: 'sites.csv', sheets: [{ name: 'Sheet1', rows: [['Site name', 'City', 'Country', 'Type', 'Remark'], ['Kestrelay Chakan Plant', 'Chakan', 'India', 'Plant', MADE], ['Kestrelay Bengaluru Warehouse', 'Bengaluru', 'India', 'Warehouse', MADE], ['Kestrelay Hyderabad Warehouse', 'Hyderabad', 'India', 'Warehouse', MADE], ['Kestrelay Ahmedabad Store', 'Ahmedabad', 'India', '', MADE]] }] },
     { name: 'carrier invoices.csv', sheets: [{ name: 'Sheet1', rows: inv }] },
     { name: 'mail from the warehouse.txt', text: `${MADE}\nFrom: warehouse desk, Kestrelay\nSubject: how we receive goods\n\nHello,\n\nThe Kestrelay Bengaluru Warehouse takes no trucks after 18:00.\nWashing machines must stay upright and are never stacked more than two high.\nThe canteen is closed next week.\nOur own van brings spare parts to Chakan at 11:00 on the first Tuesday of the month.\n\nThanks\n` },
