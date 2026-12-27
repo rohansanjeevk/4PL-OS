@@ -49,7 +49,7 @@ ok('the stand-in original has every outward part', OUTWARD.every((k) => k in bas
 
 const info = { id: 'br_t', name: 'Try', maker: 'u1', leftAt: T, from: 'live' as const, colour: '#7c3aed', createdAt: T };
 const br = branchBackend(base, info, memoryLayer());
-ok('a branch has none of the outward parts: no links, alerts, webhooks, pooled data or marketplace', OUTWARD.every((k) => !(k in br) || (br as Record<string, unknown>)[k] === undefined), OUTWARD.filter((k) => k in br).join());
+ok('a branch has none of the outward parts: no links, alerts, webhooks, pooled data or marketplace', OUTWARD.every((k) => !(k in br) || (br as unknown as Record<string, unknown>)[k] === undefined), OUTWARD.filter((k) => k in br).join());
 ok('a branch carries its name, maker, moment and colour', br.branch.name === 'Try' && br.branch.maker === 'u1' && br.branch.leftAt === T && !!br.branch.colour);
 
 const seen = async (): Promise<RawDoc[]> => new Promise((r) => { const off = br.subscribe('events', (d) => { off(); r(d); }, () => {}); });
@@ -79,7 +79,7 @@ ok('a branch needs a name', (() => { try { makeBranch({ name: ' ', maker: 'u1', 
 openBranch(b.id);
 ok('the tab is now in the branch', currentBranch()?.id === b.id && inBranch());
 const wrapped = wrapBackend(base) as Backend & { branch?: unknown };
-ok('the kernel’s backend is the branch over the original', !!wrapped.branch && OUTWARD.every((k) => (wrapped as Record<string, unknown>)[k] === undefined));
+ok('the kernel’s backend is the branch over the original', !!wrapped.branch && OUTWARD.every((k) => (wrapped as unknown as Record<string, unknown>)[k] === undefined));
 const ai = await import('../../src/kernel/ai');
 ok('no model inside a branch: every feature takes its rule fallback', (await ai.getSample()) === null);
 ok('no connectors inside a branch: no mail is read or drafted', ai.connectorsHere() === false && (await ai.getMcp()) === null);
