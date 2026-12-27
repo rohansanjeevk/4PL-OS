@@ -20,6 +20,7 @@
 //
 // Pure: reads events, writes nothing. The kernel writes through `k.record` (area 'recovery'); the practice cases for
 // the sandbox are built here and written only where `k.canSimulate`.
+import * as clock from './clock';
 import type { KernelEvent, ShipmentState } from './types';
 import type { InvoiceState } from './audit';
 import { conv } from './audit';
@@ -59,7 +60,7 @@ for (const d of [
   { id: 'reweigh', label: 'Weight and size correction', from: 'audit', blurb: 'Billed chargeable weight above the weight and size on our documents or product master' },
   { id: 'rebate', label: 'Volume rebate or tier', from: 'audit', blurb: 'A volume tier in the contract the month reached, not applied by the carrier' },
   { id: 'index', label: 'Currency or fuel index error', from: 'audit', blurb: 'Fuel percentage or exchange rate above the contract index on the date' },
-  { id: 'overpayment', label: 'Overpayment', from: 'audit', blurb: 'Paid twice, or paid more than approved' },
+  { id: 'overpayment', label: 'Overpayment', from: 'audit', blurb: 'Paid twice, paid more than approved, or approved above its lines' },
   { id: 'gst-input', label: 'GST input credit follow-up', from: 'audit', blurb: 'Carrier invoice missing from the GST supplier statement: ask the carrier to file. Realise it once the credit shows' },
   { id: 'parcel-zone', label: 'Parcel zone error', from: 'audit', blurb: 'A parcel billed in a dearer zone than its pincodes fall in on the published sheet (#698, parcel.ts)' },
   { id: 'post-payment', label: 'Post-payment audit', from: 'audit', blurb: 'Found by the monthly audit of invoices already paid' },
@@ -296,7 +297,7 @@ const AUDIT_TYPE: Record<string, string> = { over: 'overcharge', included: 'over
  * already in a case (not rejected) is left out, so opening twice is harmless. The amount asked is the overbilled part
  * (the whole line for a duplicate or a line with no evidence), in the invoice's currency.
  */
-export function casesFromInvoice(inv: InvoiceState, ships: Map<string, ShipmentState>, ledger: Pick<RecoveryLedger, 'cases'>, at = Date.now()): RecoveryCase[] {
+export function casesFromInvoice(inv: InvoiceState, ships: Map<string, ShipmentState>, ledger: Pick<RecoveryLedger, 'cases'>, at = clock.now()): RecoveryCase[] {
   const taken = new Set<number>();
   for (const c of ledger.cases) {
     if (c.status === 'rejected') continue;

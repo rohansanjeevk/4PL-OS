@@ -143,6 +143,7 @@ export const APP_TOURS: AppTour[] = [
     blurb: 'Bring outside information in: files, sheets, documents and email. A person checks it first.',
     steps: [
       { title: 'Connect your data', body: 'Start here: drop the spreadsheet you already keep. The OS matches its columns, asks about dates and units it cannot tell, shows every row, and puts your shipments on the map.', route: 'intake', target: 'Connect your data' },
+      { title: 'Client setup', body: 'Drop the pile of files a new client sent. The OS says what each one is, joins them into one setup with the passage behind every value, and asks when two files disagree. The client’s last 90 days run through it before a person approves. Practice files only, in the sandbox.', route: 'intake', target: 'Client setup' },
       { title: 'The inbox', body: 'Everything that comes in lands here first, and an unknown reference is never guessed onto a shipment. The [[Intake desk]] checks each item against the record: what is sure can be posted, what is in doubt goes to a person, and for what is missing it drafts a question. Orders written inside a message are ignored.', route: 'intake', target: 'Inbox' },
       { title: 'Import a file', body: 'A carrier’s status file, read line by line into the inbox.', route: 'intake', target: 'Import a file' },
       { title: 'Orders, rates and scorecards', body: 'A spreadsheet of orders, rates or scorecards. Every row is checked and nothing is written until you confirm.', route: 'intake', target: 'Orders, rates and scorecards' },
@@ -165,14 +166,14 @@ export const APP_TOURS: AppTour[] = [
       { title: 'Customs tariff', body: 'The duty rate for each [[HS code]], imported from the government’s schedule with its date. A code is looked up at eight digits, then six, four and the chapter, and the level used is said.', route: 'network', click: ['Master data', 'Customs tariff'], target: 'How duty is worked out', lesson: 'money-tariff' },
       { title: 'Master data governance', body: 'Under Master data, Governance: each domain has a named owner and a quality score with its failing rules. Likely duplicates merge through an approval the proposer cannot give themselves, under one surviving id, and direct edits elsewhere are listed for review.', route: 'network', click: ['Master data', 'Governance'], target: 'Quality by domain', lesson: 'ad-governance-quality' },
       { title: 'Risk and resilience', body: 'The register of what could stop the network, each entry with its playbook. Stress tests compare how long recovery would take with how long stock cover lasts, assumptions labelled, and the same loss can run through the twin’s simulated futures beside the cover estimate.', route: 'network', click: ['Risk & resilience'], target: 'Risk register' },
-      { title: 'Warehouse pace', body: 'On the warehouse twin, each scan of a unit done measures how long a step takes at that site. The [[measured pace]] is shown beside the typical one; an admin adopts it. Warehouse for customers, beside it, receives with a handheld scanner, puts away, picks oldest first, dispatches and drafts each customer’s monthly bill.', route: 'network', click: ['Warehouse twin'], target: 'Warehouse twin', lesson: 'an-pace' },
+      { title: 'Warehouse pace', body: 'On the warehouse twin, each scan of a unit done measures how long a step takes at that site. The [[measured pace]] is shown beside the typical one; an admin adopts it. Warehouse for customers, beside it, receives by scanner, puts away, picks oldest first, dispatches, counts stock with second-person approval over a threshold, bills kitting per task, and drafts each customer’s monthly bill.', route: 'network', click: ['Warehouse twin'], target: 'Warehouse twin', lesson: 'an-pace' },
     ],
   },
   {
     id: 'app-data',
     app: 'data',
     lesson: 'ad-roles',
-    screens: ['SimData', 'DataSharing', 'PracticeReaders', 'SecurityPrivacy'],
+    screens: ['SimData', 'DataSharing', 'OutsideAgents', 'PracticeReaders', 'SecurityPrivacy'],
     title: 'Sim & data',
     blurb: 'The simulator, roles, what feeds the OS, data sharing, security and privacy, and the integrity of history.',
     steps: [
@@ -181,7 +182,7 @@ export const APP_TOURS: AppTour[] = [
       { title: 'Data sharing', body: 'An admin chooses, use by use, whether the team’s data may help benchmarks or lessons, and sees a preview of exactly what would be shared. Off until chosen. In the sandbox, simulated lane rate and reliability indices show the thresholds, methodology and licence.', route: 'data', target: 'Data sharing' },
       { title: 'Security and privacy', body: 'The [[security pack]] a client’s reviewer asks for, ready to download, and the switch that turns AI off for a client whose data must stay in India.', route: 'data', target: 'Security and privacy', lesson: 'ad-security' },
       { title: 'Connectors', body: 'Read orders and items from a client’s [[ERP]], TMS or WMS through a field mapping. A record that does not fit is refused with its reason. The sandbox has a simulated ERP to practise on.', route: 'data', target: 'Connectors to ERP, TMS and WMS systems', lesson: 'ad-connectors' },
-      { title: 'Practice readers', body: 'Offline readers for SAP, NetSuite, Dynamics, Zoho, project44, FourKites, Oracle OTM, SAP TM, Tive, Overhaul, ONDC, container RFID and rail rake, each with a simulated sample. Load one to see its candidates and refusals; nothing is written.', route: 'data', target: 'Practice readers (simulated)', lesson: 'ad-connectors' },
+      { title: 'Practice readers', body: 'Offline readers for SAP, NetSuite, Dynamics, Zoho, project44, FourKites, Oracle OTM, SAP TM, Tive, Overhaul, ONDC, container RFID and rail rake, each with a simulated sample; nothing is written. Beside them, Outside agents runs a practice deal under signed mandates; forged messages are refused and an agreement lands as a simulated spot bid.', route: 'data', target: 'Practice readers (simulated)', lesson: 'ad-connectors' },
       { title: 'What feeds the OS', body: 'Every input, what feeds it today and what replaces it in production. Simulated inputs are marked.', route: 'data', target: 'Data sources: what feeds the OS today, and what replaces it in production' },
     ],
   },
@@ -211,7 +212,7 @@ export const APP_TOURS: AppTour[] = [
     title: 'Audit',
     blurb: 'Carrier invoices checked against the contract, rate cards, charges for waiting, money recovered from carriers, client billing at home and abroad, and the free audit for a prospect.',
     steps: [
-      { title: 'Carrier invoices', body: 'The [[freight audit]]: each invoice line checked against the [[rate card]] and what actually happened. Differences go to a person; approving needs an admin. “Where the money goes” shows what was questioned and what came of it. The [[Finance desk]] tab proposes the next step for each invoice and follows a dispute to its credit note.', route: 'audit', click: ['Invoices'], target: 'Invoices' },
+      { title: 'Carrier invoices', body: 'The [[freight audit]]: each invoice line checked against the [[rate card]] and what actually happened. Differences go to a person; approving needs an admin. “Where the money goes” shows what was questioned and what came of it. “[[Before paying]]” puts every bill in one of three places as it arrives. The [[Finance desk]] tab proposes the next step for each invoice and follows a dispute to its credit note.', route: 'audit', click: ['Invoices'], target: 'Invoices' },
       { title: 'Rate cards', body: 'The agreed prices per carrier and lane, with every version kept. Paste a contract and the OS proposes the card.', route: 'audit', click: ['Rate cards'], target: 'Rate cards' },
       { title: 'Demurrage and detention', body: 'Containers whose [[free time]] is running out, with the day [[demurrage]] or [[detention]] starts and what it will cost. “Customs papers” finds what an import still lacks before it arrives, and writes the message asking for it. In practice, “Bills at arrival” lists containers whose [[bill of lading]] is not yet [[surrendered|Surrender]].', route: 'audit', click: ['Demurrage and detention'], target: 'Demurrage and detention' },
       { title: 'Recoveries', body: 'Money asked back from carriers: each case chased until it is paid or turned down. Under Findings, rules list [[recovery findings|Recovery finding]] such as late deliveries under a guarantee or fuel above the index; a person opens a case for each.', route: 'audit', click: ['Recoveries'], target: 'Recoveries', lesson: 'money-findings' },
@@ -239,11 +240,11 @@ export const APP_TOURS: AppTour[] = [
     id: 'app-analytics',
     app: 'analytics',
     lesson: 'an-ranges',
-    screens: ['Analytics', 'DemandPlanning', 'SupplyPlanning', 'PlanMoney', 'MlBench'],
+    screens: ['Analytics', 'DemandPlanning', 'SupplyPlanning', 'PlanMoney', 'MlBench', 'YourApps'],
     title: 'Analytics',
     blurb: 'Every measure from one definition, with its range, and only real changes called out.',
     steps: [
-      { title: 'Dashboard and KPI tree', body: 'On-time rate, transit time, exceptions and cost for the period, each with its range; the KPI tree breaks them down by mode, carrier, [[lane]] and stage. What changed calls out only moves too large to be chance, the Workbench asks the data in SQL, read only, and the [[ML bench]] trains a prediction, such as a lane’s rate, and checks it against the past.', route: 'analytics', click: ['Dashboard'], target: 'Dashboard', lesson: 'an-ml-bench' },
+      { title: 'Dashboard and KPI tree', body: 'On-time rate, transit time, exceptions and cost for the period, each with its range; the KPI tree breaks them down by mode, carrier, [[lane]] and stage. What changed calls out only moves too large to be chance, the Workbench asks the data in SQL, read only, and the [[ML bench]] trains a prediction, such as a lane’s rate, and checks it against the past. Your apps holds small screens made for your team.', route: 'analytics', click: ['Dashboard'], target: 'Dashboard', lesson: 'an-ml-bench' },
       { title: 'Carrier review pack', body: 'One carrier’s quarter from its own records only, ready to hand over: on-time by [[lane]], claims, rates against the market, and the actions agreed.', route: 'analytics', click: ['Carriers'], target: 'Quarterly review pack for one carrier', lesson: 'money-carrier-review' },
       { title: 'Tenders, spend and cost to serve', body: 'Draft a [[tender]] from the last twelve months of completed legs, or offer one uncovered load to a pool of carriers at once as a [[spot load]]; in the sandbox a carrier bids through a practice link seeing only its own invitation. Freight spend groups by category and client and adds up to approved spend; Cost to serve keeps estimated time apart from measured figures. Internal only.', route: 'analytics', click: ['Tenders'], target: 'Spot loads', lesson: 'rd-spot' },
       { title: 'CBAM pack', body: 'For goods sold into the EU under [[CBAM]]: each export’s goods line and its plant’s emissions answer, packed per importer and quarter. On the Emissions tab, the decarbonisation programme sets a target pathway and ranks levers by cost per tonne; measured and estimated stay apart.', route: 'analytics', click: ['CBAM pack'], target: 'CBAM data pack', lesson: 'money-cbam' },
@@ -308,6 +309,7 @@ export const APP_TOURS: AppTour[] = [
 
 /** Screens in screens.tsx that are not apps and need no tour, with the reason. */
 export const NOT_APPS: Record<string, string> = {
+  ActingAloneBanner: 'the banner after an admin changes what may go ahead alone',
   ClientPortal: 'what a client user sees after signing in; the team never opens it',
   Future: 'shown only for a route that does not exist yet',
   // lazy panels, not apps (#675 slice 6): they load on demand but have no tour of their own
@@ -317,6 +319,8 @@ export const NOT_APPS: Record<string, string> = {
   Briefing: 'a panel at the top of the Tower',
   StockPanel: 'a panel on the Tower',
   SlaBudgetPanel: 'a panel on the Tower',
+  TimeControl: 'the top-bar control that opens an earlier day (#1379), over whichever app is showing',
+  PastBar: 'the bar across the top while looking at an earlier day (#1379)',
 };
 
 /** Tours for this kind of team (#494): no tour of a screen it does not have, and no step on a tab it does not have. */

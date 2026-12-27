@@ -29,6 +29,7 @@ import { importLegOf, territory } from './importleg';
 import { CLIENT, LOC, PARTY } from './ref';
 import { D, H, hash } from './ids';
 import { askedFor, remindAt, type Answered, type AskedState, type CustomsReadyEvent, type Holder } from './customsasked';
+import { dateFormat } from './intl';
 export { answersIn, askedFor, CUSTOMS_READY_EVENT_FAMILY, PRACTICE_DAY, projectAsked } from './customsasked';
 export type { Answered, Asked, AskedState, CustomsReadyEvent, Holder } from './customsasked';
 
@@ -185,7 +186,7 @@ export function lateCost(arrival: number, box: Box | undefined): LateCost | null
 
 const sentence = (x: string) => x[0].toUpperCase() + x.slice(1);
 const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
-const local = (t: number, place: string) => new Intl.DateTimeFormat('en-GB', { timeZone: LOC[place]?.tz ?? 'UTC', day: 'numeric', month: 'long', year: 'numeric' }).format(t);
+const local = (t: number, place: string) => dateFormat('en-GB', { timeZone: LOC[place]?.tz ?? 'UTC', day: 'numeric', month: 'long', year: 'numeric' }).format(t);
 
 function supplierOf(s: ShipmentState, docs: Doc[]): Holder {
   const named = docs.map((d) => d.fields.shipper?.value.trim()).find(Boolean);

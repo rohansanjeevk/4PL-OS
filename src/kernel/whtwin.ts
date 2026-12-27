@@ -24,6 +24,7 @@
 //               passes an hour of work, people and dock use, staging at its fullest
 //   what-ifs    another shift, more people on a step, fast movers near the dock (the busiest fifth of items
 //               in the nearest fifth of locations), and a change in volume
+import * as clock from './clock';
 import type { KernelEvent } from './types';
 import type { Position } from './inventory';
 import type { FamilyId } from './eventfamily';
@@ -200,7 +201,7 @@ export function volumeFrom(positions: Position[], site: string): { lines: number
   const daily = mine.map((p) => p.daily!).sort((a, b) => b - a);
   const total = daily.reduce((a, b) => a + b, 0);
   const top = daily.slice(0, Math.max(1, Math.round(daily.length / 5))).reduce((a, b) => a + b, 0);
-  const inbound = mine.reduce((a, p) => a + p.inbound.filter((x) => x.at - Date.now() <= 7 * 864e5).reduce((b, x) => b + x.qty, 0), 0);
+  const inbound = mine.reduce((a, p) => a + p.inbound.filter((x) => x.at - clock.now() <= 7 * 864e5).reduce((b, x) => b + x.qty, 0), 0);
   const fastShare = Math.min(0.95, Math.max(0.2, top / total));
   const lines = Math.round(total / UNITS_PER_LINE);
   // records too thin to size a working day: typical volumes, keeping the site's own mix of busy and slow items

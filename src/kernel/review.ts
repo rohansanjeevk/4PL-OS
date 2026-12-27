@@ -13,7 +13,7 @@ import type { KernelEvent, ShipmentState } from './types';
 import type { PlanState } from './ops';
 import { LEVER, type LeverKind } from './mitigate';
 import { evtId } from './ids';
-import { wilson } from './metrics';
+import { wilson } from './stats';
 import type { FamilyId } from './eventfamily';
 
 const H = 3600_000;

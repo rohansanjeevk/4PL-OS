@@ -2,7 +2,8 @@
 // through sources.pyjobs, sandbox only, with an empty state (null) when no run has arrived.
 import { ok, done } from './_ok';
 import { bestPyJobForecasts, jobEvents, jobWeekOf, latestPyJobRun, type JobResults } from '../../src/kernel/pyjobs';
-import { sources, SOURCE_MAP } from '../../src/kernel/sources';
+import { sources } from '../../src/kernel/sources';
+import { SOURCE_MAP } from '../../src/kernel/sourcemap';
 import { OTHER_DEFINITIONS } from '../../src/kernel/metrics';
 
 const W = 7 * 864e5;

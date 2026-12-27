@@ -4,7 +4,8 @@
 import { ok, done } from './_ok';
 import { makePlan, creationEvent } from '../../src/kernel/sim';
 import { project } from '../../src/kernel/projector';
-import { labelsFor, parseLabel, labelCode, countScan, projectCounts, cartonHits, latestCounts } from '../../src/kernel/cartons';
+import { parseLabel, labelCode, countScan, projectCounts, cartonHits, latestCounts } from '../../src/kernel/cartons';
+import { labelsFor } from '../../src/kernel/cartonlabels';
 import { piecesOf } from '../../src/kernel/loading';
 import { evidenceFor } from '../../src/kernel/claims';
 import type { KernelEvent } from '../../src/kernel/types';

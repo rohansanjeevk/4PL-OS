@@ -4,7 +4,8 @@ import { useKernel } from '@/kernel/kernel';
 import { useEvolution, type ViewSpec } from '@/kernel/evolution';
 import type { ModuleDef } from '@/kernel/evolve';
 import { getSample } from '@/kernel/ai';
-import { moved, questionView, type Board as BoardT, type Pin } from '@/kernel/boards';
+import { moved, type Board as BoardT, type Pin } from '@/kernel/boards';
+import { questionView } from '@/kernel/boardquestion';
 import { ViewRender } from './Evolution';
 import { Btn, cx, Empty, PageHead, Waiting } from './bits';
 

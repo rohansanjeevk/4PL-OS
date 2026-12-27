@@ -1,0 +1,161 @@
+# Client setup from a pile of files: how well it reads (#1384)
+
+Intake → Client setup turns the files a new client sent into one setup a person approves. The rule it is held to is that
+**a wrong value is worse than a question**. So each value in a set of made-up files is counted one of four ways, and the
+four are never added into one score:
+
+- **right**: the value the files give
+- **wrong**: another value, or one the files do not give
+- **asked**: put to a person as a question
+- **missed**: nothing said about it
+
+Every file is made up. No real client file has been read, and none is until the owner opens it (`PRACTICE_ONLY` in
+`kernel/setupcrew.ts`). These figures say nothing yet about real paperwork, which is likely to be harder.
+
+## Files it had never seen
+
+Each set below was written by somebody who had not seen the crew's rules, and scored once before any rule was changed
+because of it. This is the fair measure. The first four are the crew as it was in #1384; the last two compare that crew
+with the one of #1463 on the same new files.
+
+| Set, in the order they were read | Values | Right | Wrong | Asked | Missed |
+|---|---|---|---|---|---|
+| 14 harder clients (`heldoutclients.ts`), all 14 | 413 | 100 | 6 | 32 | 275 |
+| the last 7 of those, after work on the first 7 | 223 | 86 | 11 | 16 | 110 |
+| 8 more (`freshclients.ts`), new words in the headings | 265 | 26 | 5 | 12 | 222 |
+| the last 6 (`lastclients.ts`) | 215 | 100 | 2 | 71 | 42 |
+
+What #1463 changed, on two sets nobody had looked at. Each was scored once, by the same scorer, old crew and new:
+
+| Set | Values | Crew | Right | Wrong | Asked | Missed |
+|---|---|---|---|---|---|---|
+| 8 new clients (`blindclients1.ts`) | 342 | #1384 | 105 | 4 | 59 | 175 |
+| | | #1463, first version | 120 | 3 | 180 | 40 |
+| **8 more (`blindclients2.ts`, `blindclients3.ts`)** | **357** | #1384 | 76 | 8 | 61 | 217 |
+| | | **#1463, after the first 8** | **102** | **8** | **232** | **20** |
+
+These sets are harder than the ones before (terms spread over sentences, price tables with a column per carrier), which is
+why the old crew does worse on them. In them a value counts as asked only if an open question shows the very words it
+stands in, so a general question about a file does not count.
+
+Read it plainly: far less is passed over in silence, and nearly all of that became questions, not answers. **The number of
+wrong values did not fall on the last set.** Of its 8, three were real mistakes (a time to solve read as 3 hours where the
+sentence said 3 to answer and 36 to fix; a payment term taken from the agreement while a mail said it had changed; “We are”
+taken as part of a name), two were titles of care sheets taken as instructions, and three were sentences about the load that
+the key does not name. All but one are now closed, which only the next unseen set can prove.
+
+A value the files do not give counts as wrong on top of the values in the set, so a set's totals can differ by a few.
+
+What the 8 taught: a list of known headings does not carry to the next company. Since then a sheet whose headings are
+new is read by what stands in its cells (two columns of towns, a column of dates, a number that never repeats), and that
+reading is put to a person as one question. On the last 6, saying yes to 8 such questions gave 138 right, 2 wrong, 33 asked
+and 42 missed. The two wrong values were a penalty cap read as a penalty, and a gross weight below the net weight on the
+same row; both kinds are now caught.
+
+## The same files now, and the ten from #1385
+
+After the rules were changed because of those files, so these are floors that a later change must not lose, not a measure of
+how it does on new files. `tests/logic/setupcrewtest.ts` holds them.
+
+| Set | Right | Wrong | Asked | Missed |
+|---|---|---|---|---|
+| the ten client packs (`clientpacks.ts`), a set of ten | 104 | 0 | 17 | 0 |
+| the same ten, with the older readers alone | 26 | 4 | 0 | 91 |
+| 14 harder clients | 356 | 0 | 56 | 1 |
+| 8 more | 171 | 0 | 90 | 1 |
+| the last 6 | 162 | 0 | 52 | 0 |
+| 8 with the words each value stands in (`openclients.ts`), the set #1463 was worked out on | 149 | 0 | 194 | 0 |
+| the first 8 scored unseen | 156 | 0 | 186 | 0 |
+| the next 8 scored unseen | 130 | 1 | 227 | 0 |
+
+## The first ten orders, billed (#1476)
+
+Reading a value right is not the point; billing the client's first orders right is. So before anybody approves a setup, the
+first ten orders of the client's own sheet run through it in practice: order, load, carrier, delivery, proof, invoice. Only
+what the setup gave is used, the invoice comes from the code that bills every other client, and nothing is written.
+Deliveries and proofs are simulated. An order that cannot go on says why, with the line of the client's file it should have
+come from, or that no file has it.
+
+Two figures stand beside the score by value:
+
+- **orders billed right with no help**: the bill is to the rupee what a careful person would work out from the files
+- **questions asked for each order billed**
+
+They come from three sets of four made-up clients with orders to bill (`billclients2.ts` to `billclients4.ts`), each scored
+once before anybody had looked at it. After each run the crew was mended on what it showed, so the rows are three versions.
+
+| Set, in the order they were read | Can be billed | Billed right | Billed wrong | Questions open | Values right, wrong, asked, missed | The crew of #1463 on the same files |
+|---|---|---|---|---|---|---|
+| the first four | 24 | 0 | 0 | 81 | 78, 2, 120, 11 | 65, 1, 134, 11 |
+| the next four | 24 | 6 | 0 | 72 | 90, 3, 108, 10 | 87, 3, 109, 12 |
+| **the last four** | **23** | **8** | **0** | **97** | **112, 2, 88, 5** | 87, 3, 112, 6 |
+
+Over the 12 clients, 14 of 71 orders were billed right with no help: 20%, with a 95% range of 0% to 47% (clients drawn
+again, since the orders of one client share its files). That is 18 questions for each order billed. The range starts at 7 and
+has no top, because 10 of the 12 clients had no order billed at all.
+
+Read it plainly: **a client whose papers are new to the crew mostly gets nothing billed until somebody answers.** It comes as
+all or nothing: one heading or one name that is not understood holds every order of that client. No order was billed wrong.
+
+What stopped the most orders at first sight, over the three sets: an order sheet whose headings were new, so that its orders
+were not even listed (36 orders); the client's name (28); a shipment file whose headings or dates were new (28); what the client
+pays (17, 8 of them where the papers really leave it open); the rate sheet's dates (7).
+
+**The fixes of #1463 did not all hold.** Of the 287 values taken without asking, 7 were wrong, and three of those were of a kind that had been closed
+before and came back in other words: a name read with the “are” of “We are” in it, payment days that differ between two
+files, and a sentence about fees taken as an instruction. The others were a client's name taken from the wrong side, two
+terms that hold only for a time or on a condition, and a price that had run out before the trip. All are closed now, and
+again only the next unread set can prove it.
+
+### The same files now
+
+After mending, so floors and not a measure. `tests/logic/firstorderstest.ts` holds them, and allows no wrong bill.
+
+| Set | Can be billed | Billed right | Wrong | Values right, wrong, asked, missed | Questions before the first bill, by client |
+|---|---|---|---|---|---|
+| the five it was worked out on (`billclients1.ts`) | 29 | 22 | 0 | 197, 0, 54, 0 | 0 to 1 |
+| the first four | 24 | 23 | 0 | 150, 0, 61, 0 | 0 to 2 |
+| the next four | 24 | 22 | 0 | 158, 0, 52, 0 | 0 to 1 |
+| the last four | 23 | 23 | 0 | 157, 0, 50, 0 | 0 to 1 |
+
+What still stops orders in them, by how many: what the client pays, where no paper settles it (32); a town the place list
+does not have (22); an order a mail has changed (7); a price that is over by the day of the trip (5), or that the carrier
+did not give (5); a cancelled trip (5). The next fix comes from the top of the list that a new set gives, not from this one.
+
+### Which questions come first
+
+A client with six or seven files still leaves about 18 questions. The screen puts the ones an order waits on first, starting
+with what the client pays, then by how many orders each one holds. Questions with one answer stand together. The rest are
+counted and stay in their sections. A question that no order waits on, but that speaks of a price nothing used, is named,
+since the bill may be short without it.
+
+## Seen and not placed
+
+Whatever the crew read and could not use is now a question, so that a miss is seen by somebody:
+
+- A sentence with an amount, a time, a share, a date or a duty in it that no rule placed is listed under “Seen and not
+  placed”, with its file and line. A person says what it is, or that it sets nothing up. It is never turned into a value.
+- A term the words around a sentence point at is offered as a question with its passage, one press for several.
+- A row that could not be used, a line of an order with no number, a date that fits both ways, a remark beside a site and
+  what a draft would set are shown the same way.
+- A settled value is opened again when another file, or the same sentence, gives a second figure for it.
+- Sentences about the company itself (staff, turnover, insurance) are listed with the file and not asked about.
+
+## Price tables with a column per carrier
+
+Lanes down the side, or in one column, and a carrier over each column of prices: read as one rate per price. The truck, the
+currency, the unit and the dates may stand in a second row of headings, in the lines above, in a column or in the name of
+the file. Columns that may be something else (months, towns, weight breaks, old and new) are never read as carriers, and
+names that nothing else says are carriers are asked about first. A cell with no quote gives no rate.
+
+## What it does not do yet
+
+- It asks a lot: about 18 questions for a client with six or seven files, and 21 (4 to 31) when their papers are new to it.
+- A town the place list does not have is asked about. A person can type the nearest town it does have.
+- The practice bills hold freight and what the client pays on top. Surcharges, waiting time and tax are left out.
+- An order split over several trips, or a trip that carries several orders, is not billed: no file says how to share it.
+- Prices per tonne, and rates in currencies other than rupees, dollars and euros, are left as a question.
+- A term set out over two or three sentences is offered as a question, never taken by itself.
+- Scans are not read as text here. A PDF has to carry its text.
+- Orders and shipments are read for the rehearsal and not written; they come in through "Connect your data".
+- The rehearsal prices base freight only, and takes one row as one container where a rate is by the container.

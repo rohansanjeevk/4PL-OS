@@ -45,7 +45,7 @@ export async function trackShipments(shipments: Iterable<ShipmentState>, clients
       out.calls++;
       try {
         const raw = await client.events(q, opts.signal);
-        const m = toMilestones(s, leg.seq, scac, client.carrier.name, raw, now);
+        const m = toMilestones(s, leg.seq, scac, client.carrier.name, raw, now, { plannedAsExpected: client.carrier.plannedAsExpected });
         out.events.push(...m.events);
         out.unmatched += m.unmatched;
         out.skipped += m.skipped;

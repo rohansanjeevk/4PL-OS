@@ -28,6 +28,7 @@ import { AGENT_WORK_EVENT_FAMILY } from './agents/contract';
 import { ROUTINE_EVENT_FAMILY } from './agents/taughtlist';
 import { CLIENT_AI_EVENT_FAMILY } from './aipolicy';
 import { ALLOCATION_EVENT_FAMILY } from './allocation';
+import { APP_EVENT_FAMILY } from './apps/contract';
 import { AUDIT_EVENT_FAMILY } from './audit';
 import { AUTONOMY_EVENT_FAMILY } from './autonomy';
 import { BILLING_EVENT_FAMILY } from './billing';
@@ -112,6 +113,7 @@ import { PLANWHY_EVENT_FAMILY } from './planwhyevents';
 import { PLAYBOOK_EVENT_FAMILY } from './playbooks';
 import { PORTAL_QUESTION_EVENT_FAMILY } from './portalask';
 import { PORTAL_QUOTE_EVENT_FAMILY } from './portalquote';
+import { PRIVACY_EVENT_FAMILY } from './privacy';
 import { PROCESS_CERT_EVENT_FAMILY } from './processes';
 import { PRODUCT_EVENT_FAMILY } from './product';
 import { PYJOB_EVENT_FAMILY } from './pyjobs';
@@ -127,6 +129,7 @@ import { RISK_EVENT_FAMILY } from './risk';
 import { ROAD_TIME_EVENT_FAMILY } from './roadtime';
 import { SCENARIO_EVENT_FAMILY } from './scenario';
 import { SENSOR_EVENT_FAMILY } from './sensors';
+import { SHARED_LIMIT_EVENT_FAMILY } from './sharedlimit';
 import { SHARED_LOAD_EVENT_FAMILY } from './sharedloads';
 import { SCORECARD_EVENT_FAMILY } from './sheets';
 import { SHIP_SHEET_EVENT_FAMILY } from './shipsheet';
@@ -183,7 +186,7 @@ export const FAMILIES: Record<FamilyId, Family> = {
   terms: { label: 'Agreed terms and targets', holds: 'SLA thresholds, lateness costs, client contracts, recorded carrier and warehouse contracts and their obligations, client lifecycle stages, governance reviews and decisions, change requests and improvement commitments, on-time and measure targets, emissions targets, inventory service levels by ABC/XYZ class, electric plans, emission factors, lane cost assumptions, market figures', personal: [], commercial: true },
   reference: { label: 'Reference and partner data', holds: 'Clients, carriers, places, lanes, products, partner documents and onboarding steps, suppliers beyond the first tier, supply sources with lead times and capacity, carrier scorecards, compliance clearances, the customs tariff, exemptions and duty exemption claims, CBAM goods lines and producer emissions answers, master-data governance owners and change proposals and decisions', personal: ['Partner contact names and emails in master data and documents'], commercial: false },
   sensors: { label: 'Cargo sensors', holds: 'Temperature, humidity and shock readings, and the limits they are judged against', personal: [], commercial: false },
-  automation: { label: 'AI, automation and planning', holds: 'Ops plans and decisions, moves ordered alone, demand forecasts, overrides and consensus plans, supply gap options chosen, reviews, self-written code proposals and promotions, learned arrival models, learned disruption delays adopted or retired, scenarios, month-end forecasts, limits for acting alone', personal: [], commercial: true },
+  automation: { label: 'AI, automation and planning', holds: 'Ops plans and decisions, moves ordered alone, demand forecasts, overrides and consensus plans, supply gap options chosen, reviews, self-written code proposals and promotions, small apps with their code and versions, learned arrival models, learned disruption delays adopted or retired, scenarios, month-end forecasts, limits for acting alone', personal: [], commercial: true },
   radar: { label: 'Radar, news and weather', holds: 'World events the radar raised, news signals and reviews, weather warnings', personal: [], commercial: false },
   people: { label: 'People, access and privacy settings', holds: 'Team members and roles, client users, invitations, webhook pauses, the data-sharing agreement, AI switched off for a client', personal: ['User ids', 'Invitee email addresses'], commercial: false },
   workspace: { label: 'Personal workspace and learning', holds: 'Saved views, boards, saved queries, predictions kept running on the ML bench, shift handovers, Academy progress, the chosen role for tours, playbooks learned from handled cases and the opt-out', personal: ['User ids', 'Names of colleagues credited on a playbook unless they opted out'], commercial: false },
@@ -199,6 +202,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...ACCT_EVENT_FAMILY,
   ...AGENT_WORK_EVENT_FAMILY,
   ...ALLOCATION_EVENT_FAMILY,
+  ...APP_EVENT_FAMILY,
   ...AUDIT_EVENT_FAMILY,
   ...AUTONOMY_EVENT_FAMILY,
   ...BILLING_EVENT_FAMILY,
@@ -285,6 +289,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...PRACTICE_MARKET_EVENT_FAMILY,
   ...PRACTICE_RAIL_EVENT_FAMILY,
   ...PRACTICE_TRUST_EVENT_FAMILY,
+  ...PRIVACY_EVENT_FAMILY,
   ...PROCESS_CERT_EVENT_FAMILY,
   ...PRODUCT_EVENT_FAMILY,
   ...PYJOB_EVENT_FAMILY,
@@ -302,6 +307,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...SCENARIO_EVENT_FAMILY,
   ...SCORECARD_EVENT_FAMILY,
   ...SENSOR_EVENT_FAMILY,
+  ...SHARED_LIMIT_EVENT_FAMILY,
   ...SHARED_LOAD_EVENT_FAMILY,
   ...SHARING_EVENT_FAMILY,
   ...SHIP_SHEET_EVENT_FAMILY,

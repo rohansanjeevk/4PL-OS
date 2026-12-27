@@ -74,6 +74,8 @@ export const DemandPlanning = on(() => import('./DemandPlanning'), 'DemandPlanni
 export const SupplyPlanning = on(() => import('./SupplyPlanning'), 'SupplyPlanning');
 // Analytics → Plan in money (#716): the plan's revenue, cost and margin against the freight budget, internal only
 export const PlanMoney = on(() => import('./PlanMoney'), 'PlanMoney');
+// Analytics → Your apps (#1388): small apps the team adds, run in the sandbox and drawn by the host
+export const YourApps = on(() => import('./apps/YourApps'), 'YourApps');
 // Analytics → ML bench (#935): guided predictions a person trains on the team's own history
 export const MlBench = on(() => import('./MlBench'), 'MlBench');
 // Freight audit → Recoveries (#566): the recovery ledger, chases, the gainshare statement and the value view
@@ -90,8 +92,15 @@ export const DataSharing = on(() => import('./DataSharing'), 'DataSharing');
 // Feed health (#1205): under the list of sources, and the note on a screen resting on a feed with a problem
 export const FeedHealth = on(() => import('./FeedHealth'), 'FeedHealth');
 export const StaleNote = on(() => import('./StaleNote'), 'StaleNote');
+// The time machine (#1379): the top-bar control and the bar shown while looking at an earlier day, loaded on demand
+export const TimeControl = on(() => import('./TimeMachine'), 'TimeControl');
+export const PastBar = on(() => import('./TimeMachine'), 'PastBar');
 // Sim & data → Practice readers (#1287): the offline sample readers, loaded only when opened
 export const PracticeReaders = on(() => import('./PracticeReaders'), 'PracticeReaders');
+// The banner after an admin changes what may go ahead alone (#247, #1459)
+export const ActingAloneBanner = on(() => import('./ActingAloneBanner'), 'ActingAloneBanner');
+// Sim & data → Outside agents (#1389): signed mandates and a practice deal, loaded only when opened
+export const OutsideAgents = on(() => import('./OutsideAgents'), 'OutsideAgents');
 // Sim & data → Security and privacy (#487): the security pack and AI off per client
 export const SecurityPrivacy = on(() => import('./SecurityPrivacy'), 'SecurityPrivacy');
 // The alerts inbox (#378): opened from the bell in the header of the standalone app

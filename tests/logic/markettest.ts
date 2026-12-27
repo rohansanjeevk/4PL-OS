@@ -3,12 +3,14 @@
 // reader, and that market figures never reach a client.
 import { ok, done } from './_ok';
 import { benchmark, cardMatch, projectIndex, sameTruck, truckTonnes, type IndexEntry } from '../../src/kernel/spend';
-import { aboveMarket, bidGap, cardMarket, DEFAULT_MARKET, invoiceMarketNotes, isStale, logMarket, marketFigures, marketRef, marketSeries, projectMarketSettings, readMarket, sampleMarketRows, trendFor, unitFromText } from '../../src/kernel/market';
+import { aboveMarket, bidGap, cardMarket, DEFAULT_MARKET, invoiceMarketNotes, isStale, logMarket, marketFigures, marketRef, marketSeries, projectMarketSettings, sampleMarketRows, trendFor, unitFromText } from '../../src/kernel/market';
 import { guessMapping, toRecords } from '../../src/kernel/sheets';
 import { PORTAL_EVENT_TYPES } from '../../src/kernel/portal';
 import { ADMIN_ONLY } from '../../src/kernel/roles';
-import { sources, SOURCE_MAP } from '../../src/kernel/sources';
+import { sources } from '../../src/kernel/sources';
+import { SOURCE_MAP } from '../../src/kernel/sourcemap';
 import { OTHER_DEFINITIONS } from '../../src/kernel/metrics';
+import { readMarket } from '../../src/kernel/sheetreads';
 
 const D = 864e5;
 const now = Date.UTC(2026, 11, 19);
