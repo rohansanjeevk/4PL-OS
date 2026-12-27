@@ -54,6 +54,7 @@ const invented = y.log.flatMap((e) => ((e.type === 'OPS_PLAN' && e.plan.id === m
 const f = await receiptsOf({ log: invented, end: y.end }, { duty: [], bookings: [], tenders: [], moves: [{ planId: 'PLAN_invented', moveId: acted.approved[0] }] });
 const never = reconcile([...r.made, ...f.made], y.log, a.alone);
 ok('planted: a receipt for something that never happened is found', f.made.length === 1 && never.some((x) => /PLAN_invented.*does not hold/.test(x)), `${show(f.failed)} ${show(never)}`);
+ok('the script alone passes that one: it holds together by itself, so it is the log, its seal and the digest that show it false', verify(f.made).length === 0, show(verify(f.made)));
 ok('planted: so are a receipt left out and one given twice', reconcile(r.made.slice(1), y.log, a.alone).some((x) => /no receipt was made/.test(x)) && reconcile([...r.made, r.made[0]], y.log, a.alone).some((x) => /second one/.test(x)));
 const changed = structuredClone(r.made.find((m) => m.receipt.version === 2)!);
 (changed.receipt.lines.find((l) => l.kind === 'money')!.data as Record<string, unknown>).costInr = 1;

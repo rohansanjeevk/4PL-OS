@@ -109,15 +109,15 @@ function deskRecord(start: number): KernelEvent[] {
     const e = (type: string, k: number, body: object, on = id, actor = DESK_PERSON) => ({ id: `${id}${type}${k}`, aggregateId: on, shipmentId: on, type, occurredAt: at + k, recordedAt: at + k, source: 'manual', actor, ...body }) as unknown as KernelEvent;
     const limits = { perBookingInr: 0, perDayInr: 0 };
     const [del, seq] = [at + 3 * D, 1];
-    const plan = { ref: `OLD-${n}`, clientId: load.clientId, origin: 'BLR', destination: 'NAG', incoterm: 'DAP', refs: {}, weightKg: 1000, pieces: 1, legs: [{ seq, mode: 'road', partyId: 'TCI', from: 'BLR', to: 'NAG', details: {}, milestones: [{ code: 'DELIVERED', plannedAt: del, locationId: 'NAG' }] }] };
+    const plan = { ref: `OLD-${n}`, clientId: load.clientId, origin: 'BLR', destination: 'BHW', incoterm: 'DAP', refs: {}, weightKg: 1000, pieces: 1, legs: [{ seq, mode: 'road', partyId: 'TCI', from: 'BLR', to: 'BHW', details: {}, milestones: [{ code: 'DELIVERED', plannedAt: del, locationId: 'BHW' }] }] };
     return [
       e('LOAD_PLANNED', 0, { load: { ...load, id, ref: id, orderIds: [], simulated: true } }),
-      e('AGENT_BOOKING_PROPOSED', 1, { proposal: { id: `P${id}`, agent: 'carrier', loadId: id, loadRef: id, legs: [{ legSeq: seq, mode: 'road', from: 'BLR', to: 'NAG', leftOut: [], options: [{ partyId: 'TCI', rank: 1, price: { kind: 'contract', rate: 10, ccy: 'INR', rateInr: 10 } }] }], totalInr: 10, waits: [], limits } }),
+      e('AGENT_BOOKING_PROPOSED', 1, { proposal: { id: `P${id}`, agent: 'carrier', loadId: id, loadRef: id, legs: [{ legSeq: seq, mode: 'road', from: 'BLR', to: 'BHW', leftOut: [], options: [{ partyId: 'TCI', rank: 1, price: { kind: 'contract', rate: 10, ccy: 'INR', rateInr: 10 } }] }], totalInr: 10, waits: [], limits } }),
       e('AGENT_BOOKING_DECIDED', 2, { proposalId: `P${id}`, decision: 'approved', limits }),
       e('AGENT_BOOKING_MADE', 3, { proposalId: `P${id}`, loadId: id, alone: false, costInr: 10, legs: [{ legSeq: seq, partyId: 'TCI', rateInr: 10, tenderId: `T${id}` }], limits }),
       e('SHIPMENT_CREATED', 4, { plan }, `S${id}`),
       e('LOAD_BOOKED', 5, { loadId: id, bookedShipmentId: `S${id}` }),
-      { ...e('MILESTONE', 6, { code: 'DELIVERED', classifier: 'ACT', legSeq: seq, at: del, locationId: 'NAG' }, `S${id}`), occurredAt: del, recordedAt: del } as KernelEvent,
+      { ...e('MILESTONE', 6, { code: 'DELIVERED', classifier: 'ACT', legSeq: seq, at: del, locationId: 'BHW' }, `S${id}`), occurredAt: del, recordedAt: del } as KernelEvent,
     ];
   }).flat();
 }
@@ -146,8 +146,8 @@ export function runYear(y: YearSettings): Year {
   let changed = 0;
   let n = 0;
   let t = start; // the other agents' own time
-  /** The next moment to write at, with the app's clock set to it. */
-  const tick = () => (setClock((t += 5000)), t);
+  /** The next moment to write at, with the app's clock standing still at it, so that a seed always gives the same year. */
+  const tick = () => (setClock((t += 5000), { running: false }), t);
   const put = (log: KernelEvent[], evs: KernelEvent[], now: number, role: 'admin' | 'contributor', ctx?: BookingCtx): boolean => {
     if (!evs.length) return true;
     try {
@@ -273,14 +273,15 @@ export function runYear(y: YearSettings): Year {
     return {
       ...inner,
       step: (seen, from, to) => {
-        // the runner hands its own log: what the other agents write goes into it, as another page's writes would. The runner has
-        // written the step's own events already, at `to`. The others act in the half hour before, on what was on record by then,
-        // each document at a moment of its own
+        // the runner hands its own log: what the other agents write goes into it, as another page's writes would. They act a few
+        // minutes before the step ends, each document at a moment of its own, on everything recorded by then: what the runner has
+        // written for the step, and what the outside world says in it, which the runner writes next
         const all = seen as KernelEvent[];
         if (from === s.start) all.push(...roomRecord(s.start), ...deskRecord(s.start));
-        const log = all.filter((e) => e.recordedAt < to);
+        const said = inner.step(seen, from, to);
+        t = to - H / 12;
+        const log = [...all, ...said.events].filter((e) => e.recordedAt <= t);
         const had = log.length;
-        t = to - H / 2;
         admin(log, to);
         const day = Math.floor((to - s.start) / D);
         if (day !== Math.floor((from - s.start) / D)) {
@@ -288,7 +289,7 @@ export function runYear(y: YearSettings): Year {
           if (day % 2) room(log);
         }
         all.push(...log.slice(had));
-        return inner.step(seen, from, to);
+        return said;
       },
     };
   };

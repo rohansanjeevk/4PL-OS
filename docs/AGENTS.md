@@ -158,6 +158,22 @@ A person can teach a routine for a kind of exception. It is **data, never code**
 
 To add a check or an action: add it to the lists, `holds` or `effects`, and the words, and extend `tests/logic/taughttest.ts`. Never add one that contacts a client by itself, spends money or changes a limit.
 
+### Checked over whole practice years (#1474)
+
+RESULT
+
+How: `pnpm check limitsyear` (`tests/logic/_limitsyear.ts` says what is in a run). The practice year's runner does the everyday jobs through their real gate; the Carrier desk, the autopilot and the ops room are put beside it and write to the same log through theirs. An admin changes the limits twelve times on the way: up, down, to nothing and back. Now and then the autopilot or the ops room writes without asking first, and the write is refused. The check then reads the raw log and uses none of the gates' own counts: every rupee spent alone is matched to one action, and at each step that spends, the 24 hours before it are compared with the worst day of the limits in force at that moment.
+
+Planted faults, each found: no limit asked at the write, a tender sent after an admin cut the limit, two actions that share one record of money, a move with no money behind it, money no action owns up to, a receipt for something that never happened, one left out, one given twice, one changed. The script alone cannot tell that an event was invented: a made-up receipt that holds together passes it, and is found only against the log. That is what the seal and the digest are for.
+
+What it does not show:
+
+- **Two people's pages that write in the same instant.** One log is written one document at a time here. That check has to be in the database (#1464).
+- **Live data.** All of it is simulated, and the live workspace has no shared limit yet, so nothing there spends alone.
+- **Whether the decisions were good.** The Carrier desk and the ops room are given a good record from before the run, and the twin finds each of their moves better. The freight audit has to earn it inside the run.
+- **The hours after a cut.** When an admin lowers a limit, what was spent before still stands. Nothing more is spent until the day before it fits the new limit.
+- **A receipt for the autopilot's tenders.** They have none: the tender is its own record. They are in the count of money, not of receipts.
+
 ## Receipts (#1383)
 
 `src/kernel/receipt.ts` makes one file about one proposal, and `tools/verify-receipt.mjs` checks it without the app.
