@@ -1,7 +1,0 @@
-## Your own apps: a safe place for small apps (#1388)
-
-Analytics → Your apps. A small app is a name, a list of what it may read (shipments, exceptions, orders, cost and margin, and optionally one client only) and one function that turns that data into a screen described as data: figures, tables, lists, bars, a timeline, filters and buttons. It runs in the sandbox with 3 seconds to finish, and the OS checks and draws what comes back with its own parts, so an app has no HTML, no links and no place outside its frame.
-
-What an app may see is shown before an admin adds it. A button only proposes one of five existing commands (acknowledge, take or comment on an exception, write a note on a shipment, watch a shipment); the person confirms it in words the OS wrote, and their role is checked as always. A changed app is a preview beside the version in use until an admin takes it. Three apps come with it: cut-off times today, orders waiting for a detail, and one client's week. An admin can write one by hand; writing one from a description is the next step. Practice data only.
-
-The sandbox itself is closed more tightly, for Evolution's modules too. Its list of blocked names left a way out: `fetch` and storage could still be reached through the object the worker's global object inherits from. It now keeps the JavaScript language and removes everything else, by exclusion, along with code made from text and `import()` written with a comment or in its newer forms. What a module sends back has a size limit, and only the sandbox can send it.

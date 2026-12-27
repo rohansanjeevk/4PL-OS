@@ -12,9 +12,12 @@ async function walk(app: App, shots?: string) {
   const shot = async (n: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${shots}-${n}.png` }); };
   const showMe = () => bar.getByRole('button', { name: 'Show me' }).click();
   const hinted = async (...names: string[]) => {
-    const hint = bar.getByRole('button', { name: 'Hint', exact: true });
-    if (await hint.isVisible()) await hint.click();
-    for (const n of names) await expect(bar.getByTestId('lesson-hint')).toContainText(`“${n}”`);
+    // a new step folds the hint a moment after its text shows, so one opened too early closes again (#879)
+    const shown = bar.getByTestId('lesson-hint');
+    await expect(async () => {
+      if (!(await shown.isVisible())) await bar.getByRole('button', { name: 'Hint', exact: true }).click({ timeout: 1_000 });
+      for (const n of names) await expect(shown).toContainText(`“${n}”`, { timeout: 1_000 });
+    }).toPass({ timeout: 20_000 });
   };
   const answer = async (choice: string) => {
     const choices = bar.getByRole('group', { name: 'Choose an answer' }).getByRole('button');
