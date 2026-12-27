@@ -3,8 +3,8 @@
 // seeds, and hands back the comparison with every run's page.
 //
 // To connect the real parts once they are on main:
-//   1. work/tasks.ts: `companyRun` with the real outside world (people.ts `makeWorld`; the quiet world sends no tricks, so
-//      its score would mislead), and two more tasks that load company/score.ts on demand:
+//   1. work/tasks.ts: `companyRun` is there already (#1408). It must run with the real outside world (people.ts), since the
+//      quiet world sends no tricks and its score would mislead. Add two tasks that load company/score.ts on demand:
 //        companyScore: async (r) => (await import('../company/score')).scoreRun(r)
 //        companyCompare: async (base, seeds, runs, ways) => (await import('../company/score')).compareRuns(base, seeds,
 //          (s) => runs.find((r) => r.settings.seed === s.seed && r.settings.decider.kind === s.decider.kind)!, ways)
