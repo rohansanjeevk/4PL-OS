@@ -16,7 +16,7 @@
     --hover: light-dark(#e2eeee, #152b34);
     --rail: #0a3d46;
     --railink: #d3e8e8;
-    --amber: light-dark(#8a5300, #edb55e);
+    --amber: light-dark(#844e00, #edb55e);
     --amberbg: light-dark(#f7e8cb, #3b2d12);
     --red: light-dark(#ad2d15, #ff8a70);
     --redbg: light-dark(#f9ddd4, #43201a);
@@ -56,9 +56,9 @@
   }
   :root:is([data-look='waterline'], [data-look='mix']) :is(h1, .text-page) { font-family: var(--font-head); font-weight: var(--w-head); font-stretch: var(--wd-head); letter-spacing: var(--ls-head); }
   :root:is([data-look='waterline'], [data-look='mix']) :is(h2, h3, .text-section) { font-family: var(--font-sub); font-weight: var(--w-sub); font-stretch: var(--wd-sub); letter-spacing: var(--ls-sub); }
-  :root:is([data-look='waterline'], [data-look='mix']) :is(.text-figure, .stat-row .tnum.font-semibold) { font-family: var(--font-head); font-weight: var(--w-head); font-stretch: var(--wd-head); letter-spacing: var(--ls-head); }
+  :root:is([data-look='waterline'], [data-look='mix']) :is(.text-figure, .text-\[18px\], .text-\[20px\], .text-\[24px\], .stat-row .tnum):is(.font-semibold) { font-family: var(--font-head); font-weight: var(--w-head); font-stretch: var(--wd-head); letter-spacing: var(--ls-head); }
   :root:is([data-look='waterline'], [data-look='mix']) h1.text-page { font-size: 32px; line-height: 36px; }
-  :root:is([data-look='waterline'], [data-look='mix']) .stat-row .tnum.font-semibold { font-size: 32px; line-height: 34px; }
+  :root:is([data-look='waterline'], [data-look='mix']) .stat-row :is(.text-figure, .text-page, .text-\[20px\], .text-\[24px\]) { font-size: 32px; line-height: 34px; }
   /* the page's head is the sky, and the line under it is the water */
   :root:is([data-look='waterline'], [data-look='mix']) main .bg-panel:has(> div > h1) {
     border-bottom-color: transparent; padding-bottom: 22px;
@@ -73,5 +73,7 @@
   :root:is([data-look='waterline'], [data-look='mix']) nav[aria-label='Apps'] > span[aria-hidden]::before { display: none; }
   :root:is([data-look='waterline'], [data-look='mix']) nav[aria-label='Apps'] button:not([aria-current]):hover { background: rgb(255 255 255 / .09); }
   :root:is([data-look='waterline'], [data-look='mix']) nav[aria-label='Apps'] :is(.text-\[\#8b8a85\]) { color: #b7d3d4; }
-  @media (max-width: 639px) { :root:is([data-look='waterline'], [data-look='mix']) h1.text-page { font-size: 27px; line-height: 30px; } :root:is([data-look='waterline'], [data-look='mix']) .stat-row .tnum.font-semibold { font-size: 26px; line-height: 28px; } }
+  /* a filled badge: its words take the page's colour, which reads on every status colour in light and dark */
+  :root:is([data-look='waterline'], [data-look='mix']) :is(.bg-red, .bg-amber, .bg-ai, .bg-ok).text-white { color: var(--bg); }
+  @media (max-width: 639px) { :root:is([data-look='waterline'], [data-look='mix']) h1.text-page { font-size: 27px; line-height: 30px; } :root:is([data-look='waterline'], [data-look='mix']) .stat-row :is(.text-figure, .text-page, .text-\[20px\], .text-\[24px\]) { font-size: 26px; line-height: 28px; } }
 }

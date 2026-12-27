@@ -35,7 +35,7 @@ const PICTURE: Record<Look, { light: ReactNode; dark: ReactNode }> = (() => {
     current: { light: page('#f5f4f1', '#16181b', '#17191c', '#bf2f1c'), dark: page('#0f1012', '#16181b', '#e9e7e2', '#f06a55') },
     waterline: { light: page('#eaf1f1', '#0a3d46', '#08242a', '#ad2d15', sea('#d3e1e6', '#1b7f97'), 2), dark: page('#08151b', '#14666c', '#e8f2f2', '#ff8a70', sea('#16303b', '#2f9fb8'), 2) },
     engraved: { light: page('#e4eae8', '#0f3a31', '#0c2a24', '#96143f', lines('#5d8c7b'), 0), dark: page('#14191b', '#0f3a31', '#e8f0ec', '#ff94ab', lines('#9fc9b9'), 0) },
-    shadow: { light: page('#dadedf', '#17407f', '#101316', '#c42a12', cast('#c42a12'), 0), dark: page('#13171d', '#17407f', '#f4f2ec', '#ff6f50', cast('#c42a12'), 0) },
+    shadow: { light: page('#dadedf', '#17407f', '#101316', '#c42a12', cast('#f2f1ea'), 0), dark: page('#13171d', '#17407f', '#f4f2ec', '#ff6f50', cast('#f2f1ea'), 0) },
     mix: { light: page('#eaf1f1', '#0a3d46', '#08242a', '#96143f', <>{sea('#d3e1e6', '#1b7f97')}<path fill="#e4eae8" d="M37 16h27v28H37z" /><path fill="none" stroke="#0c2a24" strokeWidth=".6" opacity=".5" d="M37 16v28M37 24h27M37 31h27M37 38h27" /></>, 1), dark: page('#08151b', '#14666c', '#e8f2f2', '#ff94ab', <>{sea('#16303b', '#2f9fb8')}<path fill="#14191b" d="M37 16h27v28H37z" /><path fill="none" stroke="#e8f0ec" strokeWidth=".6" opacity=".5" d="M37 16v28M37 24h27M37 31h27M37 38h27" /></>, 1) },
   };
 })();
