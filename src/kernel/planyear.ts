@@ -65,7 +65,7 @@ export interface YearSettings {
   /** and only when no more late orders than this are expected for it */
   lateMore: number;
 }
-export const YEAR: YearSettings = { perWeek: 40, orderDays: 91, planOn: [0, 1, 2, 3, 4], leadD: 2, stockoutInr: 4000, waits: true, soonerD: 0, firstWeek: 0, futures: 0, expect: true, margin: 0, expectD: 7, lateMore: Infinity };
+export const YEAR: YearSettings = { perWeek: 40, orderDays: 91, planOn: [0, 1, 2, 3, 4], leadD: 2, stockoutInr: 4000, waits: true, soonerD: 0, firstWeek: 0, futures: 0, expect: true, margin: 0.05, expectD: 0, lateMore: Infinity };
 
 export interface YearOrder {
   order: Order;

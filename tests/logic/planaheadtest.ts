@@ -48,8 +48,8 @@ const judge = async (requiredAt: number, company: boolean) => {
     if (l) nowInr = Math.min(nowInr, figuresOf(b, [l]).totalInr);
   });
   const more = company ? [small('exp:0:x:0', now + 1.2 * D, now + 9 * D)] : [];
-  const [laterInr] = await worthHolding([buildBook(at(now + D, [a, ...more]))], [{ orderIds: ['A'], commits: [], nowInr }], { seconds: 5, solve: solveMip });
-  return { laterInr, hold: laterInr < nowInr };
+  const [{ inr: laterInr, late }] = await worthHolding([buildBook(at(now + D, [a, ...more]))], [{ orderIds: ['A'], commits: [], nowInr, nowLate: 0 }], { seconds: 5, solve: solveMip });
+  return { laterInr, late, hold: laterInr < nowInr };
 };
 const lanes = buildBook(at(now, [small('A', now, now + 9 * D)])).book.choices.length;
 ok('the pair of places has a lane', lanes > 0, `${lanes}`);
@@ -58,14 +58,14 @@ ok('with time to spare and company likely, the load is held', wait.hold, `${Math
 const alone = await judge(now + 9 * D, false);
 ok('with nobody else coming, waiting is no cheaper', !alone.hold || alone.laterInr >= wait.laterInr, `${Math.round(alone.laterInr)}`);
 const due = await judge(now + 1.1 * D, true);
-ok('an order that would be late for it goes now', !due.hold, `${Math.round(due.laterInr)}`);
+ok('an order that would be late for it goes now', !due.hold && due.late > wait.late, `${Math.round(due.laterInr)}`);
 
 // ---------- in a run ----------
 const s = { seed: 3, start: START, days: 21, stepH: 6, size: { clients: 3, lanes: 5, shipmentsPerWeek: 4 }, decider: { kind: 'rules' as const }, world: 'calm' as const, approver: { hours: [9, 18] as [number, number], delayH: 4, minutesEach: 5, assumes: 'not measured', errorRate: 0, perDay: 40 } };
 const seen: string[][] = [];
 const holder: Holder = (books, loads) => {
   seen.push(books.flatMap((b) => b.book.orders.map((o) => o.id)));
-  return loads.map((_, i) => (i === 0 && seen.length < 4 ? 0 : Infinity));
+  return loads.map((_, i) => ({ inr: i === 0 && seen.length < 4 ? 0 : Infinity, late: 0 }));
 };
 const w = plannedWorld(book, { ...y, futures: 2 }, ({ today }) => ({ loads: today, todayInr: 0, planInr: 0, gap: null, method: 'step by step' }), holder);
 const run = runCompany(s, undefined, { makeWorld: w.makeWorld });

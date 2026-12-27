@@ -98,26 +98,34 @@ export interface Later {
  *  average over the futures. `futures`: the book of that day, one for each draw of expected orders, with every known order. */
 export async function worthHolding(futures: Built[], loads: Ready[], o: { seconds: number; solve: typeof solveMip }): Promise<Later[]> {
   const sums = loads.map((): Later => ({ inr: 0, late: 0 }));
+  // where no expected order could share anything with a load, every future gives the same answer: it is worked out once
+  const plain: (Later | undefined)[] = loads.map(() => undefined);
   for (const { book, today } of futures) {
-    const run = (b: Book, from: PlanLoad[], only?: Set<string>) => runPlan(b, { from, lateAs: null, ok: true, seconds: o.seconds, solve: o.solve, only });
-    const blocks = blocksOf(book);
-    // only the orders that could share anything with one of these loads: the rest cost the same either way
-    const asked = new Set(loads.flatMap((l) => l.orderIds));
-    const all = await run(book, today, new Set(blocks.filter((os) => os.some((x) => asked.has(x.id))).flatMap((os) => os.map((x) => x.id))));
-    const cost = figuresOf(book, all.loads);
+    const run = (b: Book, from: PlanLoad[], only: Set<string>) => runPlan(b, { from, lateAs: null, ok: true, seconds: o.seconds, solve: o.solve, only });
+    const blocks = blocksOf(book).map((os) => os.map((x) => x.id));
+    // the orders that could share anything with each load; the rest cost the same either way
+    const around = loads.map((l) => blocks.filter((ids) => ids.some((id) => l.orderIds.includes(id))).flat());
+    const alone = around.map((ids) => !ids.some((id) => id.startsWith('exp:')));
+    const asked = around.filter((_, i) => !alone[i] || !plain[i]).flat();
+    const all = asked.length ? await run(book, today, new Set(asked)) : null;
+    const cost = all && figuresOf(book, all.loads);
     for (const [i, l] of loads.entries()) {
-      const gone = new Set(l.orderIds);
-      const near = new Set(blocks.filter((os) => os.some((x) => gone.has(x.id))).flatMap((os) => os.map((x) => x.id)).filter((id) => !gone.has(id)));
-      const without: Book = { ...book, orders: book.orders.filter((x) => !gone.has(x.id)), commitments: book.commitments.map((c) => (l.commits.includes(c.id) ? { ...c, free: Math.max(0, c.free - 1), needs: Math.max(0, c.needs - 1) } : c)) };
-      const left = all.loads.flatMap((x) => {
-        const ids = x.orderIds.filter((id) => !gone.has(id));
-        const y = ids.length === x.orderIds.length ? x : ids.length ? loadOn(without, x.choice, ids) : null;
-        return y ? [y] : [];
-      });
-      const rest = near.size ? (await run(without, left, near)).loads : left;
-      const left1 = figuresOf(without, rest);
-      sums[i].inr += (cost.scoreInr - left1.scoreInr) / futures.length;
-      sums[i].late += (cost.lateOrders - left1.lateOrders) / futures.length;
+      let more = alone[i] ? plain[i] : undefined;
+      if (!more) {
+        const gone = new Set(l.orderIds);
+        const near = new Set(around[i].filter((id) => !gone.has(id)));
+        const without: Book = { ...book, orders: book.orders.filter((x) => !gone.has(x.id)), commitments: book.commitments.map((c) => (l.commits.includes(c.id) ? { ...c, free: Math.max(0, c.free - 1), needs: Math.max(0, c.needs - 1) } : c)) };
+        const left = all!.loads.flatMap((x) => {
+          const ids = x.orderIds.filter((id) => !gone.has(id));
+          const y = ids.length === x.orderIds.length ? x : ids.length ? loadOn(without, x.choice, ids) : null;
+          return y ? [y] : [];
+        });
+        const f = figuresOf(without, near.size ? (await run(without, left, near)).loads : left);
+        more = { inr: cost!.scoreInr - f.scoreInr, late: cost!.lateOrders - f.lateOrders };
+        if (alone[i]) plain[i] = more;
+      }
+      sums[i].inr += more.inr / futures.length;
+      sums[i].late += more.late / futures.length;
     }
   }
   return sums;

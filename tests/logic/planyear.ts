@@ -57,7 +57,7 @@ if (!isMainThread) {
   for (let seed = num('from', 1); seed < num('from', 1) + num('seeds', 1); seed++)
     for (const q of (opt.q ?? '1').split('+').map(Number))
       for (const way of ways) {
-        const y = { ...YEAR, perWeek: num('per', YEAR.perWeek), orderDays: num('orders', YEAR.orderDays), leadD: num('lead', YEAR.leadD), waits: opt.waits !== '0', soonerD: num('sooner', 0), firstWeek: (q - 1) * 13, futures: num('futures', 0), expect: opt.expect !== '0', margin: num('margin', 0), expectD: num('expectD', 7), lateMore: num('latemore', Infinity) };
+        const y = { ...YEAR, perWeek: num('per', YEAR.perWeek), orderDays: num('orders', YEAR.orderDays), leadD: num('lead', YEAR.leadD), waits: opt.waits !== '0', soonerD: num('sooner', 0), firstWeek: (q - 1) * 13, futures: num('futures', 0), expect: opt.expect !== '0', margin: num('margin', YEAR.margin), expectD: num('expectD', YEAR.expectD), lateMore: num('latemore', YEAR.lateMore) };
         const s: RunSettings = { seed, start: Date.UTC(2027, 0, 4) + (q - 1) * 13 * WEEK, days: num('days', y.orderDays + 43), stepH: 6, size: { clients: 4, lanes: 8, shipmentsPerWeek: num('ships', 8) }, decider: { kind: 'rules' }, world: (opt.world ?? 'ordinary') as Roughness, approver: { hours: [9, 18], delayH: 4, minutesEach: 5, assumes: 'about five minutes a decision; not measured', errorRate: 0.05, perDay: 40 } };
         const book = yearBook(seed, s.start, y);
         const w = plannedWorld(book, y, way === 'today' ? stepByStep : onePlan, way === 'today' ? undefined : holder);
