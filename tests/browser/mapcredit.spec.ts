@@ -12,6 +12,8 @@ async function check(page: Page, map: Locator, name: string) {
   await map.evaluate((e) => e.scrollIntoView({ block: 'center' }));
   const credit = map.locator('.maplibregl-ctrl-attrib');
   const said = async (when: string) => {
+    // MapLibre hides the box when nothing drawn has a credit, and leaves the old text in it
+    await expect(credit, `${name}, ${when}`).toBeVisible();
     if (!(await credit.evaluate((e) => e.classList.contains('maplibregl-compact-show')))) await credit.locator('.maplibregl-ctrl-attrib-button').click();
     await expect(credit, `${name}, ${when}`).toContainText('OpenStreetMap contributors (ODbL)', { useInnerText: true });
     await expect(credit, `${name}, ${when}`).toContainText('Natural Earth', { useInnerText: true });
