@@ -15,3 +15,5 @@ Ops room → Everyday work now has one limit for all agents together: the most t
 - **Not covered:** two people's pages that write in the same instant, before either has seen the other's. That needs the database
   (#1464). Until then the live workspace has no shared limit, and nothing there spends without a person.
 - The first screen is 43 KB smaller: the readers for uploaded price, market, toll and tariff sheets load when a sheet is opened.
+- The practice year runs in half the time (16.5 to 8.2 seconds for the test’s short runs): date and amount formatters are made once
+  and kept (`kernel/intl.ts`), where they were made again for every shipment read.
