@@ -88,6 +88,7 @@ const id = pageIdOf('u1', 'what is late', page, []);
 const gone = (actor: string) => ({ type: 'PAGE_REMOVED', recordedAt: 2, actor, pageId: id });
 const kept = (actor: string, t: number, over = {}) => ({ type: 'PAGE_KEPT', recordedAt: t, actor, pageId: id, question: 'what is late', page, by: 'rules', ...over });
 ok('a kept page is its keeper’s alone, by who wrote it', projectPages([kept('u1', 1)], 'u1').length === 1 && projectPages([kept('u1', 1)], 'u2').length === 0 && projectPages([kept('u2', 1, { owner: 'u1' })], 'u1').length === 0);
+ok('a kept question is shown without anything invisible or turned round', projectPages([kept('u1', 1, { question: 'what\u202e is\u200b late' })], 'u1')[0].question === 'what is late');
 ok('removed by its keeper, not by anyone else', projectPages([kept('u1', 1), gone('u1')], 'u1').length === 0 && projectPages([kept('u1', 1), gone('u2')], 'u1').length === 1);
 ok('kept twice is one; kept again after removal is a new one', pageIdOf('u1', ' What is late', page, []) === id && pageIdOf('u1', 'what is late', page, [{ type: 'PAGE_REMOVED', actor: 'u1' }]) !== id);
 ok('a kept page holds no figure and comes back whole', !/value|\d{2,}/.test(JSON.stringify(page)) && JSON.stringify(readPage(JSON.parse(JSON.stringify(page))).page) === JSON.stringify(page));

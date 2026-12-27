@@ -7,14 +7,17 @@
 //                        it every time. A block with anything unknown in it is left out whole and the page says so: leaving out
 //                        only the part it does not know (a filter, say) would turn a narrow answer into a wrong, wide one
 //
-// Not to be mixed up with "Your own apps" (#1388, kernel/apps/contract.ts): there code returns finished values to draw. Here
-// there is no code and there are no values. The kinds carry the same names where they mean the same thing.
+// Why this is not the list of "Your own apps" (#1388, kernel/apps/contract.ts): a part there is a finished value that code in
+// the sandbox worked out ({ n: 12 }), and a part here is a request that may never hold one. One type for both would have to
+// allow a figure to arrive with its number, which is the one thing `readPage` exists to refuse. What the two do share is how
+// text is made safe to show (`clean`).
 import { PARTY, CLIENT, LOC } from '../ref';
 import { DIMENSION, MEASURE } from '../metrics';
 import { parseQuestion, REF_RE, type Parsed, type State } from '../ask';
 import type { Mode } from '../types';
 import { hash } from '../ids';
 import type { KeptPageEvent } from '../views';
+import { clean } from '../apps/contract';
 
 /** What a block is about. Every part is optional; what is absent does not limit anything. */
 export interface PageFilter {
@@ -213,7 +216,7 @@ export function projectPages(events: readonly { type: string; recordedAt: number
     const e = e0 as typeof e0 & KeptPageEvent;
     if (typeof e.pageId !== 'string') continue;
     if (e.type === 'PAGE_REMOVED') out.delete(e.pageId);
-    else out.set(e.pageId, { id: e.pageId, question: String(e.question ?? '').slice(0, MAX_QUESTION), page: e.page, by: e.by === 'claude' ? 'claude' : 'rules', at: e.recordedAt });
+    else out.set(e.pageId, { id: e.pageId, question: clean(e.question, MAX_QUESTION), page: e.page, by: e.by === 'claude' ? 'claude' : 'rules', at: e.recordedAt });
   }
   return [...out.values()].sort((a, b) => b.at - a.at);
 }
