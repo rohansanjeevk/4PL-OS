@@ -49,7 +49,8 @@ export function ConnectData() {
     try {
       const sheets = (await readTables(f)).filter((s) => s.rows.some((r) => r.some((c) => c.trim())));
       if (!sheets.length) throw new Error('empty');
-      setFile({ name: f.name, sheets, practice });
+      const orderSheets = /\.(xlsx|xlsm|xls|ods)$/i.test(f.name) ? sheets : (await readTables(f, true)).filter((s) => s.rows.some((r) => r.some((c) => c.trim())));
+      setFile({ name: f.name, sheets, orderSheets, practice });
     } catch (e) {
       setErr((e as Error).message === 'empty' ? `${f.name} has no rows in it.` : `${f.name} could not be read. Save it as Excel (.xlsx) or CSV and try again; a password on the file stops it too.`);
     }
