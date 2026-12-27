@@ -7,6 +7,7 @@ import { runAutomated } from '../flowsim';
 import { compareAutomated, outageBase, outageOne } from '../flowwhatif';
 import { optimiseNetwork } from '../optimise';
 import { solveBook } from '../oneplan';
+import { findClash, priceWish } from '../planwhy';
 import { evalTrips, planTrips, type FixedTrip, type TripOrder, type TripPoint, type TripSettings } from '../trips';
 import { roadMatrixByClass, roadRoute, roadsFor, type RoadRoute } from '../roads';
 import type { ByClass } from '../roadtime';
@@ -52,6 +53,9 @@ export const TASKS = {
   twinShip,
   /** agents' plans tried in the twin before they are proposed (#1188) */
   rehearse: rehearseAll,
+  /** one whole practice-year run (#1374), loaded only when asked for: settings in, the run's log and marks out. One run a
+   *  worker, since a run sets the reference lists for its thread. The outside world is people.ts */
+  companyRun: async (s: import('../company/contract').RunSettings) => (await import('../company/run')).runCompanyTask(s),
   /** statistical demand forecasts for every series (#712) */
   demandForecast: forecastAll,
   /** the ML bench's late-risk model, trained and scored on held-back history (#936) */
@@ -78,6 +82,8 @@ export const TASKS = {
   optimiseNetwork,
   /** loads, routes, carriers and dates decided together (#1386) */
   onePlan: solveBook,
+  planWish: priceWish,
+  planClash: findClash,
   /** multi-drop road trips for a site's orders on a day (#388), on road km from the road network where it has them (#458) */
   planTrips: async (origin: string, orders: TripOrder[], points: TripPoint[], settings: TripSettings) => {
     const r = await roadInputs(origin, orders, points);

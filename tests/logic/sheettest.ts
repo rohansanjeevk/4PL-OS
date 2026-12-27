@@ -32,7 +32,7 @@ ok('rows with the same PO become one order with summed weight and volume', ro.or
 ok('every bad row is named with its spreadsheet row number', ro.errors.some((e) => e.row === 5 && /unknown client/.test(e.msg)) && ro.errors.some((e) => e.row === 6 && /unknown place "Atlantis"/.test(e.msg)) && ro.errors.some((e) => e.row === 6 && /weight/.test(e.msg)) && ro.errors.some((e) => e.row === 7 && /no PO/.test(e.msg)), JSON.stringify(ro.errors));
 ok('a blank row is skipped but keeps the numbering', ro.rows === 5);
 ok('an order already on record is not created twice', readOrders(orderRows, m, new Set([ro.orders[0].id])).errors.some((e) => /already exists/.test(e.msg)));
-ok('a missing required column is one clear problem', readOrders(orderRows.map((r) => r.slice(0, 10)), guessMapping(head.slice(0, 10), 'orders'), new Set()).errors[0]?.msg === 'Missing columns: Weight kg, Volume cbm');
+ok('a missing required column is one clear problem', readOrders(orderRows.map((r) => r.slice(0, 10)), guessMapping(head.slice(0, 10), 'orders'), new Set()).errors[0]?.msg.includes('Missing columns: Weight kg, Volume cbm. Choose matching columns'));
 const sample = sampleOrderRows(sampleOrders(3, now, 7));
 const rs = readOrders(sample, guessMapping(sample[0], 'orders'), new Set());
 ok('the sample order file imports, with exactly its one bad row named', rs.orders.length === 3 && rs.errors.length === 1 && /unknown client/.test(rs.errors[0].msg), JSON.stringify(rs.errors));
