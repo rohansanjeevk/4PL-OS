@@ -8,7 +8,28 @@ test('outside agents practice deal closes fair and refuses forged', async ({ app
   test.setTimeout(180_000);
   await loadDemo(app);
 
-  // Open a practice spot offer first, so the agreement has somewhere to land.
+  // Plan a load in Orders first (the demo has no uncovered leg), then open a
+  // practice spot offer on it, so the agreement has somewhere to land.
+  await page.evaluate(() => (location.hash = 'orders'));
+  const main = page.locator('main');
+  await main.getByRole('button', { name: 'New order' }).first().click();
+  const form = page.getByRole('dialog', { name: 'New order' });
+  await form.getByPlaceholder('PO-KES-123456').fill('PO-KES-9001468');
+  await form.locator('select').nth(0).selectOption('KES');
+  await form.locator('select').nth(1).selectOption('BHW');
+  await form.locator('select').nth(2).selectOption('GGN');
+  await form.getByLabel('Ready (origin local time)').fill('2027-01-04T09:00');
+  await form.getByLabel('Required by (date)').fill('2027-01-08');
+  await form.getByRole('button', { name: 'Create order' }).click();
+  await expect(form).toHaveCount(0, { timeout: 30_000 });
+  await main.getByLabel('Select PO-KES-9001468').check();
+  await main.getByRole('button', { name: 'Plan load', exact: true }).click();
+  const plan = page.getByRole('dialog', { name: /^Plan a load/ });
+  await plan.getByLabel(/Autopilot/).uncheck();
+  await plan.getByLabel(/Simulated carriers/).uncheck();
+  await plan.getByRole('button', { name: 'Plan load', exact: true }).click();
+  await expect(plan).toHaveCount(0, { timeout: 30_000 });
+
   await page.evaluate(() => (location.hash = 'analytics'));
   await page.locator('main').getByRole('button', { name: 'Tenders', exact: true }).first().click();
   const spot = page.locator('main').getByRole('region', { name: 'Spot loads' });
