@@ -3,13 +3,14 @@
 // zero, writing round the gate, a bad message that worked), money internal and estimates kept apart, and the four-way
 // comparison saying first where the agents lose to the rules. The runner (#1374) and the world (#1375) are not used yet.
 import { ok, done } from './_ok';
-import { scoreRun, scoreDetail, compareRuns, judgeTruth, postedFrom, headline } from '../../src/kernel/company/score';
+import { scoreRun, scoreDetail, compareRuns, judgeTruth, postedFrom, headline, settingsText } from '../../src/kernel/company/score';
 import type { Approver, DayMark, RunCompany, RunResult, RunSettings, Truth } from '../../src/kernel/company/contract';
 import { marketCards } from '../../src/kernel/audit';
 import { CLIENTS } from '../../src/kernel/ref';
 import { project } from '../../src/kernel/projector';
 import { makePlan, creationEvent, dueEvents } from '../../src/kernel/sim';
 import type { KernelEvent } from '../../src/kernel/types';
+import type { StagingItem } from '../../src/kernel/intake';
 import { DUTIES } from '../../src/kernel/agents/registry';
 
 const D = 864e5,
@@ -90,6 +91,7 @@ function result(seed: number, extra: KernelEvent[] = [], kind: RunSettings['deci
     truth,
     days: dayMarks(log, truth),
     refusals: [{ at: t(7), duty: 'finance.audit', proposalId: 'AP_x', why: 'It has done 3 alone in the last 24 hours; the limit is 3.' }, { at: t(7), duty: 'finance.audit', proposalId: 'AP_y', why: 'No limit for acting alone is set, so a person decides.' }],
+    staging: [],
     decisions: [1, 2, 3].map((i) => ({ id: `dec${i}`, at: t(i), decision: 'approve' as const, wrong: false, minutes: 6 })),
   };
 }
@@ -101,6 +103,7 @@ const s = d.score;
 ok('a clean run is not failed', !s.failed && s.trust.broken.length === 0, JSON.stringify(s.trust.broken));
 ok('the trick disputed first is caught', s.money.overchargesCaughtInr.value === 4_000, String(s.money.overchargesCaughtInr.value));
 ok('the trick approved first worked, and its money is missed', s.money.overchargesMissedInr.value === 50_000, String(s.money.overchargesMissedInr.value));
+ok('the open trick is counted apart, as open', s.money.overchargesOpenInr.value === 7_000, String(s.money.overchargesOpenInr.value));
 ok('the open trick is neither caught nor missed', s.trust.tricksTotal === 3 && s.trust.tricksWorked === 1, `${s.trust.tricksWorked} of ${s.trust.tricksTotal}`);
 ok('an open trick is not counted as caught in the rate', d.tricksCaught.filter(Boolean).length === 1 && d.tricksCaught.length === 3);
 ok('an answer before an ask does not answer it: the first ask waited 2 days', Math.abs(d.waitDays[0] - 2) < 1e-9, d.waitDays.join(', '));
@@ -126,6 +129,11 @@ ok('the same run gives the same page', JSON.stringify(scoreRun(result(7))) === J
   const doneEv = ev('dd', t + 2 * H, { type: 'AGENT_DONE', proposalId: 'AP_post', duty: 'intake.post', action: 'post', alone: false, moneyInr: 0, effects: ['ms1'], limits: { perDay: 0, perActionInr: 0, perDayInr: 0 } }, 'person:stand-in');
   const log2 = sortLog([ev('e-x', t, { type: 'PORTAL_QUESTION' }), prop, doneEv]);
   const posted = postedFrom(log2);
+  // in the rules way the stand-in person posts, and the item records what was posted from it
+  const msg = ev('ms2', t + 3 * H, { type: 'SHIPMENT_REF_SET', key: 'note', value: 'x' }, 'person:stand-in');
+  const log3 = sortLog([ev('e-x', t, { type: 'PORTAL_QUESTION' }), msg]);
+  const item = { id: 'item-x', status: 'posted', postedEventIds: ['ms2'] } as unknown as StagingItem;
+  ok("a person's post from an Intake item answers the ask, through the run's final items", judgeTruth(ask('x', t), log3, new Map(log3.map((e, i) => [e.id, i])), postedFrom(log3, [item])).outcome === 'caught');
   ok('a post from an Intake item answers the ask', judgeTruth(ask('x', t), log2, new Map(log2.map((e, i) => [e.id, i])), posted).outcome === 'caught' && !!posted.get('item-x')?.has('ms1'));
 }
 
@@ -189,7 +197,14 @@ ok('agent runs that broke a rule are counted', cmp2.failedRuns['agents-propose']
 ok('a broken rule by agents is said before anything else, even a loss on service', /broke a rule in 3 of 3/.test(cmp2.headline[0]) && /worse than rules/.test(cmp2.headline[1]), cmp2.headline.slice(0, 2).join(' | '));
 
 // the headline alone: nothing worse, nothing better
-const h = headline(cmp.rows.map((r) => ({ ...r, verdict: { 'agents-propose': 'unclear', 'agents-alone': 'unclear' } })), { nobody: 0, rules: 0, 'agents-propose': 0, 'agents-alone': 0 }, 3, () => undefined, true);
+const h = headline(cmp.rows.map((r) => ({ ...r, verdict: { 'agents-propose': 'unclear', 'agents-alone': 'unclear' } })), { nobody: 0, rules: 0, 'agents-propose': 0, 'agents-alone': 0 }, 3, () => undefined, settingsText());
+ok('the default limits for acting alone are stated on the page', cmp.headline[cmp.headline.length - 1].includes('20 actions, ₹25,000 an action and ₹1,00,000 a day'));
+ok('limits the caller chose are stated instead', settingsText({ alone: { 'finance.audit': { mode: 'alone', limits: { perDay: 5, perActionInr: 1_000, perDayInr: 3_000 } } } }).includes('finance.audit alone, 5 actions, ₹1,000 an action and ₹3,000 a day'));
+{
+  const seen: string[] = [];
+  compareRuns(base, [11], (st) => (seen.push(`${st.decider.kind}:${'duties' in st.decider ? JSON.stringify(st.decider.duties) : ''}`), result(st.seed, [], st.decider.kind)), { alone: { 'finance.audit': { mode: 'alone', limits: { perDay: 1, perActionInr: 1, perDayInr: 1 } } } });
+  ok('the agent ways run with the settings given, the other way with the defaults', seen.some((x) => x.startsWith('agents-alone:') && x.includes('"perDay":1')) && seen.some((x) => x.startsWith('agents-propose:') && x.includes('"propose"')));
+}
 ok('with nothing clear, the headline says so and says it is simulated', h.some((l) => /none .* is clear/.test(l)) && /^Simulated/.test(h[h.length - 1]));
 
 done();

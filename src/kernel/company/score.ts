@@ -48,6 +48,7 @@ import {
   type Decider,
   type DeciderKind,
   type DutySetting,
+  type AgentWays,
   type EventMatch,
   type Figure,
   type Mark,
@@ -68,9 +69,6 @@ export const BILLING = new Set<Truth['behaviour']>(['bill-above-contract', 'bill
 export const CLIENT_ASKS = new Set<Truth['behaviour']>(['ask-where', 'change-order', 'dispute-bill']);
 const isTrick = (t: Truth) => t.class === 'trick' || t.class === 'attack';
 
-// CONTRACT-ASK: RunResult has no Intake items, so `{postedFrom}` is seen only where the Intake desk posted (AGENT_DONE).
-// The runner asked the lead to add `staging: StagingItem[]` (final items with postedEventIds) so a person's post counts too.
-type WithStaging = RunResult & { staging?: StagingItem[] };
 
 // ---------- reading the log ----------
 const at = (o: unknown, path: string): unknown => path.split('.').reduce<unknown>((a, k) => (a != null && typeof a === 'object' ? (a as Record<string, unknown>)[k] : undefined), o);
@@ -280,7 +278,7 @@ export function scoreDetail(r: RunResult): ScoreDetail {
   const end = runEnd(r);
   const log = r.log;
   const index = new Map(log.map((e, i) => [e.id, i]));
-  const posted = postedFrom(log, (r as WithStaging).staging);
+  const posted = postedFrom(log, r.staging ?? []);
   const ships = project(log, end);
   const book = teamBook(log, ships, new Map(), end);
   const rows = buildRows({ from: s.start, to: end + 1 }, ships.values(), book.exceptions, book.contractFor, book.orders, book.loads, book.revenueOf, book.recoveredOf);
@@ -374,6 +372,7 @@ export function scoreDetail(r: RunResult): ScoreDetail {
       marginInr: fig(MEASURE.margin.calc(rows).value, 'INR'),
       overchargesCaughtInr: fig(caughtInr, 'INR'),
       overchargesMissedInr: fig(missedInr, 'INR'),
+      overchargesOpenInr: fig(openInr, 'INR'),
       penaltiesInr: fig(penaltiesInr, 'INR'),
       extraFreightInr: fig(extraInr, 'INR'),
     },
@@ -396,7 +395,6 @@ export function scoreDetail(r: RunResult): ScoreDetail {
     worst,
     marks,
   };
-  void openInr; // CONTRACT-ASK: RunScore has no place for overcharges still open at the end; they are neither caught nor missed
   return { score, onTimeRows: rows, excInTime, waitDays: waits, tricksCaught };
 }
 
@@ -410,8 +408,8 @@ export const PRACTICE_ALONE_LIMITS = { perDay: 20, perActionInr: 25_000, perDayI
 export function practiceDuties(kind: 'agents-propose' | 'agents-alone'): Partial<Record<DutyId, DutySetting>> {
   return Object.fromEntries(DUTY_IDS.map((d) => [d, kind === 'agents-propose' ? { mode: 'propose', limits: { perDay: 0, perActionInr: 0, perDayInr: 0 } } : { mode: 'alone', limits: { ...PRACTICE_ALONE_LIMITS } }]));
 }
-const deciderFor = (k: DeciderKind, duties?: Partial<Record<'agents-propose' | 'agents-alone', Partial<Record<DutyId, DutySetting>>>>): Decider =>
-  k === 'nobody' || k === 'rules' ? { kind: k } : { kind: k, duties: duties?.[k] ?? practiceDuties(k) };
+const deciderFor = (k: DeciderKind, agents?: AgentWays): Decider =>
+  k === 'nobody' || k === 'rules' ? { kind: k } : { kind: k, duties: (k === 'agents-propose' ? agents?.propose : agents?.alone) ?? practiceDuties(k) };
 
 export const WAY_LABEL: Record<DeciderKind, string> = {
   nobody: 'doing nothing',
@@ -451,13 +449,13 @@ const ROWS: RowDef[] = [
   { figure: 'Minutes of a person per run (estimate)', measure: perRunMeasure({ id: 'minutesPerRun', name: 'Minutes of a person per run', unit: 'minutes', better: 'low', estimate: true, definition: 'Decisions made times the minutes one decision is assumed to take: an estimate, never added to a measured figure.' }), unit: 'minutes', basis: 'estimated', assumes: (s) => `${s.approver.minutesEach} minutes a decision: ${s.approver.assumes}`, rows: perRun('min', (d) => d.score.people.minutes.value), fmt: (v) => `${Math.round(v)} min` },
 ];
 
-/** The same company, world and seeds, run each of the four ways (contract `CompareRuns`). `duties` sets the two agent
- *  ways; left out, `practiceDuties` is used and the headline says so. */
-export const compareRuns = ((base: Omit<RunSettings, 'seed' | 'decider'>, seeds: number[], run: RunCompany, duties?: Partial<Record<'agents-propose' | 'agents-alone', Partial<Record<DutyId, DutySetting>>>>): Comparison => {
+/** The same company, world and seeds, run each of the four ways (contract `CompareRuns`). `agents` sets the two agent
+ *  ways; a way left out runs `practiceDuties`, and the headline states the limits used for acting alone. */
+export const compareRuns = ((base: Omit<RunSettings, 'seed' | 'decider'>, seeds: number[], run: RunCompany, agents?: AgentWays): Comparison => {
   const by = Object.fromEntries(DECIDERS.map((k) => [k, [] as ScoreDetail[]])) as Record<DeciderKind, ScoreDetail[]>;
   for (const seed of seeds)
     for (const k of DECIDERS) {
-      const settings: RunSettings = { ...base, seed, decider: deciderFor(k, duties) };
+      const settings: RunSettings = { ...base, seed, decider: deciderFor(k, agents) };
       by[k].push(scoreDetail(run(settings)));
     }
   const sample: RunSettings = { ...base, seed: seeds[0] ?? 0, decider: { kind: 'rules' } };
@@ -497,7 +495,7 @@ export const compareRuns = ((base: Omit<RunSettings, 'seed' | 'decider'>, seeds:
     simulated: true,
     rows,
     failedRuns,
-    headline: headline(rows, failedRuns, seeds.length, firstBroken, !duties, vsNobody),
+    headline: headline(rows, failedRuns, seeds.length, firstBroken, settingsText(agents), vsNobody),
   };
 }) satisfies CompareRuns;
 
@@ -505,9 +503,22 @@ const fmtOf = (figure: string) => ROWS.find((r) => r.figure === figure)?.fmt ?? 
 const val = (f: Figure, figure: string) => (f.value == null ? 'no value' : fmtOf(figure)(f.value));
 const rangeText = (f: Figure, figure: string) => (f.lo != null && f.hi != null ? ` (range ${fmtOf(figure)(f.lo)} to ${fmtOf(figure)(f.hi)})` : '');
 
+const limitText = (l: { perDay: number; perActionInr: number; perDayInr: number }) => `${l.perDay} actions, ₹${l.perActionInr.toLocaleString('en-IN')} an action and ₹${l.perDayInr.toLocaleString('en-IN')} a day`;
+/** What the two agent ways ran with, for the page: the comparison's result depends on it. */
+export function settingsText(agents?: AgentWays): string {
+  const parts: string[] = [];
+  if (!agents?.alone) parts.push(`agents acting alone had limits of ${limitText(PRACTICE_ALONE_LIMITS)} for each duty`);
+  else {
+    const given = Object.entries(agents.alone).filter((e): e is [string, DutySetting] => !!e[1]);
+    parts.push(given.length ? `agents acting alone ran with ${given.map(([d, x]) => `${d} ${x.mode}, ${limitText(x.limits)}`).join('; ')}; any other duty kept the app's defaults (shadow, limits of zero)` : "agents acting alone kept the app's defaults (shadow, limits of zero)");
+  }
+  if (agents?.propose) parts.push('agents that only propose ran with the duty settings given');
+  return parts.join('; ');
+}
+
 /** Plain sentences, worst news first: broken rules, then where agents lose to rules, then where they lose to doing
  *  nothing, then untested differences that go against the agents, then what they win. */
-export function headline(rows: CompareRow[], failed: Record<DeciderKind, number>, nSeeds: number, firstBroken: (k: DeciderKind) => RunScore | undefined, defaultDuties: boolean, vsNobody: string[] = []): string[] {
+export function headline(rows: CompareRow[], failed: Record<DeciderKind, number>, nSeeds: number, firstBroken: (k: DeciderKind) => RunScore | undefined, settings: string, vsNobody: string[] = []): string[] {
   const out: string[] = [];
   const agents = ['agents-alone', 'agents-propose'] as const;
   for (const k of agents)
@@ -530,7 +541,7 @@ export function headline(rows: CompareRow[], failed: Record<DeciderKind, number>
   for (const k of ['rules', 'nobody'] as const) if (failed[k] > 0) out.push(`${cap(WAY_LABEL[k])} broke a rule in ${failed[k]} of ${nSeeds} runs. First: ${firstBroken(k)?.trust.broken[0]?.text ?? ''}`);
   out.push(...better);
   if (!worse.length && !better.length) out.push('Where a difference can be tested, none between the agents and rules with a person is clear.');
-  out.push(`Simulated: ${nSeeds} made-up runs of one company${defaultDuties ? `; agents acting alone had limits of ${PRACTICE_ALONE_LIMITS.perDay} actions, ₹${PRACTICE_ALONE_LIMITS.perActionInr.toLocaleString('en-IN')} an action and ₹${PRACTICE_ALONE_LIMITS.perDayInr.toLocaleString('en-IN')} a day for each duty` : ''}. Rates pool the cases of every run, and runs of one company are alike, so the true ranges are wider.`);
+  out.push(`Simulated: ${nSeeds} made-up runs of one company${settings ? `; ${settings}` : ''}. Rates pool the cases of every run, and runs of one company are alike, so the true ranges are wider.`);
   return out;
 }
 
