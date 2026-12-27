@@ -13,7 +13,7 @@ import { readByRules } from './contract';
 import { hash } from './ids';
 import { resolveLocation } from './intake';
 import { ANY_CHARGE, carrierKey, dateOf, modeOf, normEquipment, placeKey, PROSPECT_FIELDS, readProspectRates } from './prospect';
-import { ccysIn, columnOf, COMPANY, dateIn, isMoney, labelled, letterhead, linesOf, minConf, POOR_SCAN, SCAN_FLOOR, type Cell, type Line, type PlacedPage } from './prospectpdf';
+import { ccysIn, columnOf, COMPANY, dateIn as dateFound, isMoney, labelled, letterhead, linesOf, minConf, POOR_SCAN, SCAN_FLOOR, type Cell, type Line, type PlacedPage } from './prospectpdf';
 import { guessMapping, type Field, type SheetMapping } from './sheets';
 
 const D = 24 * 3600_000;
@@ -195,6 +195,9 @@ function startIn(s: string): string | undefined {
   const a = m && tidy(m[1]);
   return a && resolveLocation(a) && !NOT_PLACE.test(a) && !laneWithin(s) ? a : undefined;
 }
+
+/** The first date in some words, its month cut to three letters so that it fits its box. */
+const dateIn = (s: string) => dateFound(s)?.replace(/([a-z]{3})[a-z]+/i, '$1');
 
 const DATEISH = String.raw`(?:\d{4}-\d{2}-\d{2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}(?:st|nd|rd|th)?[ \-/]*[a-z]{3,9}\.?[ \-/,]*\d{2,4}|[a-z]{3,9}\.? \d{1,2}(?:st|nd|rd|th)?,? \d{4})`;
 const FROM_TO = new RegExp(String.raw`(${DATEISH})\s*(?:to|until|till|through|thru|up ?to|and|-|–)\s*(?:and including\s*)?(${DATEISH})`, 'i');
@@ -1003,6 +1006,28 @@ function readDocument(lines: Line[]): Draft {
   return out;
 }
 
+/**
+ * A scan's words stand where their ink does: a table's rules are read as marks of their own or make a word's box too tall,
+ * and a comma or a "p" hangs lower than its line. Put back on one line, so that a row is a row.
+ */
+function level(p: PlacedPage): PlacedPage {
+  if (p.via !== 'ocr') return p;
+  const words = p.items.filter((i) => /[a-z0-9$€₹%]/i.test(i.s)).map((i) => ({ ...i, s: i.s.replace(/^[|[\]{}_]+|[|[\]{}_]+$/g, '') }));
+  const hs = words.map((w) => w.h).sort((a, b) => a - b);
+  const usual = hs[Math.floor(hs.length / 2)] ?? 0;
+  const mid = (w: (typeof words)[number]) => w.y - w.h / 2;
+  const rows: (typeof words)[] = [];
+  for (const w of [...words].sort((a, b) => mid(a) - mid(b))) {
+    const row = rows.find((r) => Math.abs(r.reduce((t, x) => t + mid(x), 0) / r.length - mid(w)) < usual * 0.55);
+    if (row) row.push(w);
+    else rows.push([w]);
+  }
+  return { ...p, items: rows.flatMap((r) => {
+    const y = r.reduce((t, x) => t + mid(x), 0) / r.length + usual / 2;
+    return r.map((w) => ({ ...w, y, h: Math.min(w.h, usual * 1.5) }));
+  }) };
+}
+
 const TITLEISH = /\b(?:rates?|tariff|agreement|contract|quotation|annex\w*|schedule|proposal|offer|effective|valid|sample|page|dated?|ref)\b/i;
 /** Who the carrier is: named as the carrier, a party the agreement calls the carrier, or the name at the top of the page. */
 function carrierOf(lines: Line[], hints: Set<string>): string | undefined {
@@ -1037,8 +1062,8 @@ export function readRatesPdf(name: string, pages: PlacedPage[], notes: string[] 
     const mean = scanned.reduce((a, x) => a + (x.conf ?? 0), 0) / (scanned.length || 1);
     if (!scanned.length || mean < SCAN_FLOOR) return { ...file, refused: POOR_SCAN.replace('charges', 'rates') };
   }
-  if (scanned.length) file.notes.push('Some of this file is a scan, read by its picture. Check every row against the page.');
-  const lines = pages.flatMap(linesOf);
+  if (scanned.length) file.notes.push('Some of this file is a scan, read by its picture. Rows of a scanned table are often missed and figures misread, so count the rows and check each one against the page.');
+  const lines = pages.map(level).flatMap(linesOf);
   if (!lines.length) return { ...file, refused: NOT_A_RATE_SHEET };
   if (lines.slice(0, 14).some((l) => /\btax invoice\b/i.test(l.text)) || (labelled(lines.slice(0, 20)).some((h) => h.key === 'invoice' && h.rank === 3) && !/\b(?:rate (?:sheet|card|agreement)|tariff|agreement|contract)\b/i.test(lines.slice(0, 8).map((l) => l.text).join(' ')))) return { ...file, refused: IS_AN_INVOICE };
   const d = readDocument(lines);
@@ -1084,6 +1109,8 @@ export function readRatesPdf(name: string, pages: PlacedPage[], notes: string[] 
   });
 
   for (const r of d.rows) if (d.free.length && !r.cells.free && /^(?:DEMURRAGE|DETENTION|STORAGE)$/.test(code(r.cells))) r.unsure = `${r.unsure ? `${r.unsure} ` : ''}Free time is given elsewhere: "${d.free[0]}"`;
+
+  if (scanned.length) for (const r of d.rows) if (/^\d{1,3}\.\d{3}$/.test(r.cells.rate ?? '')) r.unsure = `${r.unsure ? `${r.unsure} ` : ''}A scan can turn a comma into a point: check whether this is ${r.cells.rate} or ${r.cells.rate!.replace('.', ',')}.`;
 
   // what every row says is said once
   const head: RateCells = {};

@@ -6,7 +6,7 @@ import { blankRate, canConfirmRates, checkRates, RATE_HEAD, RATE_LABEL, rateRead
 import { Btn, cx } from './bits';
 import { OpenPdf } from './ProspectPdf';
 
-const field = 'h-7 w-full rounded-control border border-line bg-raise px-1.5 text-[16px] sm:text-small';
+const field = 'h-7 w-full rounded-control border border-line bg-raise px-1.5 text-[16px] text-ink placeholder:text-faint placeholder:italic sm:text-small';
 const COLS: { key: RateKey; w: string; right?: boolean }[] = [
   { key: 'charge', w: 'sm:min-w-[150px]' },
   { key: 'rate', w: 'sm:w-[84px]', right: true },
@@ -15,8 +15,8 @@ const COLS: { key: RateKey; w: string; right?: boolean }[] = [
   { key: 'equipment', w: 'sm:w-[100px]' },
   { key: 'origin', w: 'sm:w-[120px]' },
   { key: 'destination', w: 'sm:w-[120px]' },
-  { key: 'validFrom', w: 'sm:w-[104px]' },
-  { key: 'validTo', w: 'sm:w-[104px]' },
+  { key: 'validFrom', w: 'sm:w-[108px]' },
+  { key: 'validTo', w: 'sm:w-[108px]' },
   { key: 'free', w: 'sm:w-[70px]', right: true },
 ];
 const HEAD_LABEL: Partial<Record<RateKey, string>> = { per: 'Per, where a row does not say', currency: 'Currency, where a row does not say' };
@@ -227,7 +227,7 @@ function Row({ f, r, at, lanes, problems, onRow }: { f: PdfAgreement; r: PdfRate
           </span>
           {r.use && r.unsure && <span className="ml-2 text-amber">{r.unsure}</span>}
           {r.use && r.needLane && r.cells.charge && !(r.cells.origin && r.cells.destination) && (
-            <button className="ml-2 text-ink underline" onClick={() => onRow({ ...r, needLane: undefined, cells: { ...r.cells, origin: undefined, destination: undefined } })}>
+            <button className="ml-2 text-ink underline" onClick={() => onRow({ ...r, needLane: undefined, unsure: undefined, cells: { ...r.cells, origin: undefined, destination: undefined } })}>
               It is for every lane
             </button>
           )}
