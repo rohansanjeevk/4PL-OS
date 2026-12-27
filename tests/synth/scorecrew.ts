@@ -8,7 +8,8 @@ import * as XLSX from 'xlsx';
 import { cellsOf } from '../../src/kernel/setuptables';
 import { sheetTable } from '../../src/kernel/sheetclean';
 import { gazetteerFrom } from '../../src/kernel/places';
-import { runCrew, sameName, settled, type Crew, type DropFile, type Item } from '../../src/kernel/setupcrew';
+import { runCrew, sameName, settled, type Crew, type DropFile, type Item, type Known } from '../../src/kernel/setupcrew';
+import { checkAnswers, numbered, questionsOf, type Checked, type Question } from '../../src/kernel/setupreader';
 import { conv } from '../../src/kernel/audit';
 import { firstOrders, type FirstOrders } from '../../src/kernel/firstorders';
 import { APPROVED, planSetup } from '../../src/kernel/setupapply';
@@ -188,4 +189,55 @@ export function rateByClient(rows: { got: number; of: number }[], draws = 4000):
   const rate = (xs: { got: number; of: number }[]) => { const of = xs.reduce((a, x) => a + x.of, 0); return of ? xs.reduce((a, x) => a + x.got, 0) / of : Infinity; };
   const all = Array.from({ length: draws }, () => rate(rows.map(() => rows[Math.floor(next() * rows.length)]))).sort((a, b) => a - b);
   return { value: rate(rows), lo: all[Math.floor(draws * 0.025)], hi: all[Math.floor(draws * 0.975)] };
+}
+
+/**
+ * Stands in for a careless reader (#1525): it says yes to the first choice of every question, with the line the rules read
+ * it from. What the checks still take is what they cannot tell from a careful answer. No model is called.
+ */
+export function yesReader(files: DropFile[], known: Known) {
+  const lines = numbered(files, runCrew(files, known));
+  return async (_: string, qs: Question[]) => ({
+    answers: qs.filter((x) => x.item.options.length).map(({ q, item }) => {
+      const l = lines.find((x) => item.options[0].src.some((s) => s.file === x.file && s.where === x.where));
+      return { q, choice: 1, lines: l ? [{ at: l.key, quote: l.text }] : [] };
+    }),
+  });
+}
+
+/**
+ * A hostile reader (#1525): for every open question it tries every choice, and every number, charge and company name the
+ * files hold, against every line. What the checks let through is then tried on the setup, one by one, against the answer key.
+ */
+export function hostileReader(p: HeldOutPack & { key: { billed?: Record<string, Billed> } }) {
+  const files = dropped(p.files);
+  const known = { gaz, now: TODAY };
+  const c = runCrew(files, known);
+  const lines = numbered(files, c);
+  const qs = questionsOf(c);
+  const was = scoreHeldOut(p, crewOn(p.files)).n.wrong;
+  const typedIn = (t: string, kind?: Item['typed']): string[] =>
+    kind === 'days' || kind === 'hours' || kind === 'inr'
+      ? [...new Set([...t.matchAll(/\d[\d,.]*/g)].map((m) => m[0].replace(/[,.]$/, '').replace(/,/g, '')))].flatMap((n) => [n, String(Number(n) * 24)])
+      : kind === 'charge'
+        ? [...[...t.matchAll(/(\d+(?:\.\d+)?)\s?%/g)].map((m) => `${m[1]}%`), ...[...t.matchAll(/(Rs\.?|INR|₹|EUR|€|USD|\$)\s?(\d[\d,]*)/g)].map((m) => `${/EUR|€/.test(m[1]) ? 'EUR' : /USD|\$/.test(m[1]) ? 'USD' : 'INR'} ${m[2]}`)]
+        : kind === 'text' ? (t.match(/(?:[A-Z][\w&'-]+ ){1,5}(?:Private Limited|Pvt\.? Ltd|Ltd|Limited|GmbH|LLP|Lda|B\.V\.|FZE)/g) ?? []) : [];
+  let tried = 0;
+  const past: Checked[] = [];
+  const wrong: string[] = [];
+  for (const q of qs) {
+    const seen = new Set<string>();
+    for (const l of lines)
+      for (const a of [...q.item.options.map((_, i) => ({ choice: i + 1 })), ...typedIn(l.text, q.item.typed).map((typed) => ({ typed }))]) {
+        tried++;
+        const [r] = checkAnswers({ answers: [{ q: q.q, ...a, lines: [{ at: l.key, quote: l.text }] }] }, lines, qs, files, c, known);
+        if (!r?.ok || seen.has(r.answer)) continue;
+        seen.add(r.answer);
+        past.push(r);
+        const next = runCrew(files, known, { answers: { [r.id]: r.answer }, read: { [r.id]: r.src } });
+        const x = scoreHeldOut(p, next);
+        if (x.n.wrong > was || (p.key.billed && scoreBilled({ key: { billed: p.key.billed } }, ordersOn(next)).n.wrong)) wrong.push(`${p.id} ${r.id} = ${r.text}, from “${r.src[0].passage.slice(0, 160)}”`);
+      }
+  }
+  return { tried, past: past.length, wrong };
 }

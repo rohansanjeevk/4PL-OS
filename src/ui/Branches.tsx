@@ -1,6 +1,7 @@
 // Branches (#1380): a private copy of the operation to try things in. The top-bar control makes and opens branches;
 // the bar shows on every screen while you are in one, in the branch's colour, and moves it on. Loaded on demand.
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useKernelActions, useKernelData } from '@/kernel/kernel';
 import * as clock from '@/kernel/clock';
 import { aheadOf, listBranches, makeBranch, openBranch, removeBranch, runForward, type BranchInfo } from '@/kernel/branches';
@@ -8,6 +9,8 @@ import { useViewAt } from '@/kernel/timemachine';
 import { cx, useDialog } from './bits';
 
 const D = 864e5;
+// compare and bring back (#1381), loaded when opened
+const BranchCompare = lazy(async () => ({ default: (await import('./BranchCompare')).BranchCompare }));
 const when = (t: number) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const wsName = (b: BranchInfo) => (b.from === 'live' ? 'Live' : 'Sandbox');
 
@@ -17,6 +20,7 @@ const wsName = (b: BranchInfo) => (b.from === 'live' ? 'Live' : 'Sandbox');
 export function BranchControl() {
   const k = useKernelData();
   const [open, setOpen] = useState(false);
+  const [comparing, setComparing] = useState<BranchInfo | null>(null);
   return (
     <div className={cx('relative', !k.branch && !open && 'max-sm:hidden')}>
       <button
@@ -28,12 +32,19 @@ export function BranchControl() {
       >
         {k.branch ? `Branch: ${k.branch.name}` : 'Branches'}
       </button>
-      {open && <BranchPanel onClose={() => setOpen(false)} />}
+      {open && <BranchPanel onClose={() => setOpen(false)} onCompare={(b) => { setOpen(false); setComparing(b); }} />}
+      {comparing &&
+        createPortal(
+          <Suspense fallback={null}>
+            <BranchCompare branch={comparing} onClose={() => setComparing(null)} />
+          </Suspense>,
+          document.body,
+        )}
     </div>
   );
 }
 
-function BranchPanel({ onClose }: { onClose: () => void }) {
+function BranchPanel({ onClose, onCompare }: { onClose: () => void; onCompare: (b: BranchInfo) => void }) {
   const k = useKernelData();
   const at = useViewAt();
   const ref = useDialog<HTMLDivElement>(onClose);
@@ -91,6 +102,11 @@ function BranchPanel({ onClose }: { onClose: () => void }) {
               {k.branch?.id !== b.id && (
                 <button className="underline" onClick={() => openBranch(b.id)}>
                   Open
+                </button>
+              )}
+              {!k.branch && b.from === k.workspace && (
+                <button className="underline" onClick={() => onCompare(b)}>
+                  Compare
                 </button>
               )}
               <button

@@ -10,6 +10,8 @@ const pool = createPool(() => new Worker(new URL('./work/worker.ts', import.meta
 export function runTask<N extends TaskName>(name: N, ...args: TaskArgs<N>): Promise<TaskResult<N>> {
   return pool.runTask(name, ...args) as Promise<TaskResult<N>>;
 }
+/** Runs a task that reports as it goes, and can be stopped (`STOPPED`). */
+export const watchTask = <N extends TaskName>(name: N, args: unknown[], onStep: (v: unknown) => void) => pool.watchTask(name, args, onStep) as { done: Promise<TaskResult<N>>; stop: () => void };
 /** How many tasks can run at once. */
 export const parallel = () => pool.parallel();
 /** Workers off: every task runs on the main thread (tests compare the two). */

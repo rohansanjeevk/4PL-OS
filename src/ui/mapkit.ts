@@ -11,7 +11,7 @@ import * as maplibregl from 'maplibre-gl';
 import type { GeoJSONSource, LayerSpecification, SourceSpecification, StyleSpecification } from 'maplibre-gl';
 import { BASEMAP } from '@/assets/basemap';
 import { FETCH_10M_AT, loadBasemap, loadNePlaces, scaleAt, scaleRanges, type BasemapScale } from '@/kernel/basemapdata';
-import { AIRPORT_MIN_ZOOM, PORT_MIN_ZOOM, ROAD_CLASS_MIN_ZOOM, ROAD_COLOURS, cityCandidates, layoutLabels, regionsInView, roadLinesGeoJSON, type LabelCandidate } from '@/kernel/maplabels';
+import { AIRPORT_MIN_ZOOM, PORT_MIN_ZOOM, ROAD_CLASS_MIN_ZOOM, ROAD_COLOURS, cityCandidates, layoutLabels, pinBox, regionsInView, roadLinesGeoJSON, type LabelCandidate } from '@/kernel/maplabels';
 import { loadRoads } from '@/kernel/roads';
 import { loadGazetteer } from '@/kernel/places';
 import './mapkit.css';
@@ -167,7 +167,7 @@ export interface RoadsStatus {
  * regions in view, and labels for the given sites plus Natural Earth cities (and close up, seaports and airports from
  * the place list). Returns what is drawn, for the screen's notes and the tests.
  */
-export function useMapExtras(map: maplibregl.Map | null, styled: boolean, sites: LabelCandidate[], opts: { roads?: boolean; places?: boolean } = {}) {
+export function useMapExtras(map: maplibregl.Map | null, styled: boolean, sites: LabelCandidate[], opts: { roads?: boolean; places?: boolean; /** a pin the screen draws itself, with its name: labels stay clear of it */ pin?: { lon: number; lat: number; text: string } | null } = {}) {
   const [scale, setScale] = useState<BasemapScale>('110m');
   const [tiles, setTiles] = useState<TilesStatus>({ configured: !!tilesBaseUrl(), state: 'off' });
   const [roads, setRoads] = useState<RoadsStatus>({ state: 'off', drawn: [], missing: [] });
@@ -175,6 +175,8 @@ export function useMapExtras(map: maplibregl.Map | null, styled: boolean, sites:
   const [zoom, setZoom] = useState(0);
   const sitesRef = useRef(sites);
   sitesRef.current = sites;
+  const pinRef = useRef(opts.pin);
+  pinRef.current = opts.pin;
   const redraw = useRef<() => void>(() => {});
   const page = usePageColour();
   const retile = useRef<() => void>(() => {});
@@ -330,7 +332,10 @@ export function useMapExtras(map: maplibregl.Map | null, styled: boolean, sites:
       if (!live) return;
       const z = map.getZoom();
       const c = map.getContainer();
-      const placed = layoutLabels([...sitesRef.current, ...cities, ...ports], z, (lon, lat) => map.project([lon, lat]), c.clientWidth, c.clientHeight);
+      const pin = pinRef.current;
+      const at = pin && map.project([pin.lon, pin.lat]);
+      const taken = at ? [pinBox(pin.text, at.x, at.y)] : [];
+      const placed = layoutLabels([...sitesRef.current, ...cities, ...ports], z, (lon, lat) => map.project([lon, lat]), c.clientWidth, c.clientHeight, taken);
       const keep = new Set<string>();
       for (const l of placed) {
         keep.add(l.id);
@@ -418,7 +423,7 @@ export function useMapExtras(map: maplibregl.Map | null, styled: boolean, sites:
   useEffect(() => retile.current(), [page]);
 
   // new sites: lay the labels out again
-  useEffect(() => redraw.current(), [sites]);
+  useEffect(() => redraw.current(), [sites, opts.pin?.lon, opts.pin?.lat, opts.pin?.text]);
 
   return { scale, roads, tiles, labelCount, zoom };
 }

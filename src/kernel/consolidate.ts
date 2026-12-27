@@ -11,6 +11,7 @@
 // whether it runs full or not, so a unit taken off the road saves its whole trip. The intensity per
 // tonne-km in carbon.ts is read as that of a unit at 60% fill.
 import type { Mode } from './types';
+import { loadPrice, type AgreedCtx } from './agreed';
 import { buildEquipment, loadCost, unitCapacityKg, type Equipment, type LoadState, type OrderState, type Scorecard } from './orders';
 import { distanceKm } from './sim';
 import { laneById, laneDuration, lanesFor } from './lanes';
@@ -84,12 +85,16 @@ export interface Candidate {
   costTogether: number;
   costSeparately: number;
   savingInr: number;
+  /** some load here has no agreed rate (#1514): the group saves units, and its saving is not known. `costTogether` is the agreed price of
+   *  the shared load where that one is known; a cost of 0 is a cost not known, never shown */
+  noRate?: boolean;
   co2SavedKg: number;
   startAt: number;
   delivery: number;
 }
 
-export function findConsolidations(orders: Iterable<OrderState>, cards: Map<string, Scorecard>, now: number): Candidate[] {
+/** `agreed`: the rates loads are offered at (agreed.ts, #1499); without it every load is priced from the catalogue, as before. */
+export function findConsolidations(orders: Iterable<OrderState>, cards: Map<string, Scorecard>, now: number, agreed?: AgreedCtx | null): Candidate[] {
   const by = new Map<string, OrderState[]>();
   for (const o of orders) {
     if (o.status !== 'Open') continue;
@@ -130,11 +135,16 @@ export function findConsolidations(orders: Iterable<OrderState>, cards: Map<stri
       if (group.length < 2) continue;
       const together = draftLoad(group, laneId, now);
       const singles = group.map((o) => draftLoad([o], laneId, now));
-      const costTogether = loadCost(together, cards);
-      const costSeparately = singles.reduce((a, s) => a + loadCost(s, cards), 0);
-      if (costSeparately - costTogether <= 0) continue;
-      for (const o of group) used.add(o.id);
+      const price = (l: LoadState) => (agreed ? loadPrice(l, cards, agreed) : { inr: loadCost(l, cards), open: [] });
+      const one = price(together),
+        each = singles.map(price);
+      const noRate = [one, ...each].some((p) => p.open.length > 0);
+      const costTogether = one.open.length ? 0 : one.inr;
+      const costSeparately = noRate ? 0 : each.reduce((a, p) => a + p.inr, 0);
       const unitsSep = singles.reduce((a, s) => a + (s.equipment.mode === 'air' ? 0 : s.equipment.count), 0);
+      // with no price to go by, only a group that needs fewer units is worth showing
+      if (noRate ? together.equipment.mode === 'air' || unitsSep <= together.equipment.count : costSeparately - costTogether <= 0) continue;
+      for (const o of group) used.add(o.id);
       out.push({
         key: `${k}|${group.map((o) => o.id).join(',')}`,
         clientId: group[0].clientId,
@@ -153,7 +163,8 @@ export function findConsolidations(orders: Iterable<OrderState>, cards: Map<stri
         unitsSaved: together.equipment.mode === 'air' ? 0 : unitsSep - together.equipment.count,
         costTogether,
         costSeparately,
-        savingInr: costSeparately - costTogether,
+        savingInr: noRate ? 0 : costSeparately - costTogether,
+        ...(noRate ? { noRate } : {}),
         co2SavedKg: Math.max(0, singles.reduce((a, s) => a + unitTripsKg(s.equipment, laneId), 0) - unitTripsKg(together.equipment, laneId)),
         startAt: together.startAt,
         delivery: together.plannedDelivery,
@@ -169,5 +180,5 @@ export function findConsolidations(orders: Iterable<OrderState>, cards: Map<stri
       named.add(l.order.id);
       return true;
     });
-  return out.sort((a, b) => b.savingInr - a.savingInr);
+  return out.sort((a, b) => b.savingInr - a.savingInr || b.unitsSaved - a.unitsSaved);
 }

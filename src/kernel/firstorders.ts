@@ -6,6 +6,7 @@
 // An order that cannot go on says why, once for each reason, with the line of the client's file it should have come from,
 // or that no file has it. Nothing is guessed to get past a stop, and nothing is written: the events live in this function.
 import { conv, matchInvoices, projectAudit } from './audit';
+import { priceFor, sizeKey } from './cardsize';
 import { mayCharge } from './setupcharge';
 import { draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoice, type ClientInvoiceState } from './billing';
 import { orderPath, type PathStepId } from './orderpath';
@@ -53,24 +54,6 @@ export interface FirstOrders {
 
 const H = 36e5;
 const kgText = (n: number) => `${n.toLocaleString('en-IN')} kg`;
-/** A truck or container size as it is compared: "40' HC", "40HC" and "40 ft high cube" are one. */
-export function sizeKey(s: string): string {
-  return s.toLowerCase().replace(/['’′]/g, ' ft ').replace(/high[\s-]?cube|\bhq\b/g, 'hc').replace(/(\d)([a-z])/g, '$1 $2').replace(/([a-z])(\d)/g, '$1 $2').replace(/[^a-z0-9.]+/g, ' ').split(' ').filter((w) => w && !/^(?:ft|feet|foot|truck|trailer|lorry|vehicle|container|cntr|box|body|gp|dv|dc|std|standard|dry|general|purpose|x|one)$/.test(w)).map((w) => (/^(?:mt|ton|tons|tonne|tonnes)$/.test(w) ? 't' : w)).sort().join(' ');
-}
-/** The one price among a card's sizes that a trip's size means; undefined when none does, or more than one may. */
-function priceFor(base: Record<string, number>, size: string | undefined): string | undefined {
-  const keys = Object.keys(base);
-  if (!size) return keys.length === 1 ? keys[0] : undefined;
-  const want = sizeKey(size);
-  const same = keys.filter((k) => sizeKey(k) === want);
-  if (same.length === 1) return same[0];
-  if (keys.length === 1 && keys[0] === '*') return '*';
-  // "19 ft" on the shipment and "19 ft closed" on the sheet, where the sheet has one of 19 ft; a high cube is never taken for a plain box
-  const part = (a: string, b: string) => { const [x, y] = [a.split(' '), b.split(' ')]; return x.every((w) => y.includes(w)); };
-  const near = keys.filter((k) => { const have = sizeKey(k); return /\d/.test(want) && /\d/.test(have) && (part(want, have) || part(have, want)) && /\bhc\b/.test(want) === /\bhc\b/.test(have); });
-  return near.length === 1 ? near[0] : undefined;
-}
-
 export function firstOrders(c: Crew, given: SetupPlan, now: number, limit = FIRST): FirstOrders {
   // with no name for the client nothing can be billed, and what else would stop an order is still worth knowing
   const named = !!given.client;

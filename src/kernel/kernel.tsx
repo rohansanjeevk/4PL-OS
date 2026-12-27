@@ -29,6 +29,7 @@ import type { MilestoneCode } from './types';
 import { practicePrices } from './mlratepractice';
 import { buildEquipment, oneClient, nextToTender, projectOrders, scorecards, simResponse, tenderEvent, type Equipment, type LoadState, type Order, type OrderState, type Ranked, type Scorecard, type TenderState } from './orders';
 import { bookLegs } from './sim';
+import { legOffers } from './agreed';
 import { setFx, type Ccy } from './orders';
 import { BOX_TYPES, oceanLeg } from './boxchoice';
 import { practiceHistory } from './precedent';
@@ -76,8 +77,9 @@ import { applyReference, type Client, type CustomRef, type Location, type Party 
 import { applyLanes, laneById, laneErrors, lanesFor, laneServes, type Lane } from './lanes';
 import { checkGroup, planGroups, projectReplan, REPLAN_EVENT_TYPES, replanKey, toCheck } from './replan';
 import { projectRoadTime } from './roadtime';
-import { creditErrors, draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoiceState, type ClientRate, type DraftInvoiceOptions, type InvoiceLineOut } from './billing';
+import { creditErrors, draftInvoice, projectBilling, revenueFor, sharedRevenue, type BillRow, type ClientInvoiceState, type ClientRate, type DraftInvoiceOptions, type InvoiceLineOut } from './billing';
 import { cleanGstSettings, collected, creditSplit, projectGst, type GstSettings } from './gst';
+import { clientShare, projectSharedLoads, sharedBooking, stepErrors } from './sharedloads';
 import { collectedTax, creditTax, entityForClient, projectTaxMarkets, type MarketContext } from './taxmarkets';
 import { invoiceLines as returnInvoiceLines, projectGoodsReturns } from './returns';
 import { conv } from './audit';
@@ -198,6 +200,8 @@ export interface KernelApi {
   respondTender: (t: TenderState, response: 'accepted' | 'rejected', reason: string | undefined, via: 'manual' | 'email') => Promise<void>;
   withdrawTender: (t: TenderState) => Promise<void>;
   bookLoad: (load: LoadState) => Promise<string>;
+  /** sandbox only (#1469): book a covered shared load; one shipment per client on the same carrier booking */
+  bookSharedLoad: (poolId: string) => Promise<string>;
   /** the Carrier desk's bookings (#1173), sandbox only: propose a carrier for each planned load without one, and book alone what the
    *  admin's limits allow. Each write is checked again in `put` (`guardBooking`). */
   runBookingAgent: () => Promise<{ proposed: number; alone: number; waiting: number }>;
@@ -450,7 +454,7 @@ const ACTION_KEYS = [
   'setAutoSim', 'ack', 'assign', 'comment', 'resolve', 'simGenerate', 'simScale', 'simTick', 'simInject',
   'compact', 'stage', 'saveStaging', 'postStaging', 'rejectStaging', 'recordMilestone', 'logAiDraft',
   'createOrders', 'cancelOrder', 'planLoad', 'cancelLoad', 'setLoadEquipment', 'sendTender', 'respondTender',
-  'withdrawTender', 'bookLoad', 'runBookingAgent', 'decideBooking', 'cancelBooking', 'startNegotiation', 'answerNegotiation', 'endNegotiation', 'setPreviewRole', 'setDieselPrices', 'setWeatherWarnings',
+  'withdrawTender', 'bookLoad', 'bookSharedLoad', 'runBookingAgent', 'decideBooking', 'cancelBooking', 'startNegotiation', 'answerNegotiation', 'endNegotiation', 'setPreviewRole', 'setDieselPrices', 'setWeatherWarnings',
   'withdrawWeatherWarning', 'publishCards', 'setFxRate', 'addInvoices', 'practiceEdiInvoice', 'overrideLine', 'approveInvoice',
   'disputeInvoice', 'settleDispute', 'exportInvoices', 'setRadarSource', 'triggerWorldEvent', 'endWorldEvent',
   'runAgents', 'decideAgent', 'lookAgain', 'setAgentMode', 'setAgentLimits', 'stopAgents', 'resumeAgents', 'teachRoutine', 'retireRoutine', 'agentFacts',
@@ -1024,7 +1028,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vk(['FX_RATE_SET'])]);
   const ord = useProjection(
-    vk(['BOOKING_MESSAGE_WRITTEN','LOAD_BOOKED','LOAD_CANCELLED','LOAD_EQUIPMENT_SET','LOAD_PLANNED','ORDER_CANCELLED','ORDER_CREATED','ORDER_PICKUP_MOVED','SECURING_TICKED','SHARED_LOAD_APPROVED','SHARED_LOAD_CANCELLED','TENDER_RESPONSE','TENDER_SENT','TENDER_WITHDRAWN','TRIP_APPROVED'], shipments, coarseSlot, fxLatest),
+    vk(['BOOKING_MESSAGE_WRITTEN','LOAD_BOOKED','LOAD_CANCELLED','LOAD_EQUIPMENT_SET','LOAD_PLANNED','ORDER_CANCELLED','ORDER_CREATED','ORDER_PICKUP_MOVED','SECURING_TICKED','SHARED_LOAD_APPROVED','SHARED_LOAD_BOOKED','SHARED_LOAD_CANCELLED','SHARED_LOAD_OFFERED','SHARED_LOAD_RESPONSE','TENDER_RESPONSE','TENDER_SENT','TENDER_WITHDRAWN','TRIP_APPROVED'], shipments, coarseSlot, fxLatest),
     () => projectOrders(events, shipments, coarseSlot * 300_000),
   );
   // dock gate times prove road detention (#387)
@@ -1101,8 +1105,17 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const claimsP = useProjection(vk(['CLAIM_CLOSED','CLAIM_FILED','CLAIM_NOTICE_SENT','CLAIM_OPENED','CLAIM_SETTLED'], shipments, archived), () => projectClaims(events, archived.size ? new Map([...archived, ...shipments]) : shipments));
   const recovered = useMemo(() => recoveredByShipment(claimsP), [claimsP]);
   const claims = useMemo(() => [...claimsP.values()].sort((a, b) => b.openedAt - a.openedAt), [claimsP]);
+  const sharedPools = useProjection(vk(['SHARED_LOAD_APPROVED','SHARED_LOAD_BOOKED','SHARED_LOAD_CANCELLED','SHARED_LOAD_OFFERED','SHARED_LOAD_RESPONSE']), () => projectSharedLoads(events));
   const billRow = useCallback(
     (s: ShipmentState): BillRow => {
+      // a shared load's shipment is charged its exact share of the one carrier bill (#1469)
+      for (const pool of sharedPools.pools.values()) {
+        const mine = pool.booking?.shipments.find((x) => x.shipmentId === s.id);
+        if (mine) {
+          const revenue = sharedRevenue(mine.shareInr, clientShare(pool, mine.clientId)?.text ?? 'Shared load');
+          return { s, revenue, revenueInr: mine.shareInr, costInr: mine.shareInr, recoveredInr: recovered.get(s.id) ?? 0, marginInr: recovered.get(s.id) ?? 0, invoiceId: billing.billed.get(s.id) };
+        }
+      }
       // a charge the client's contract passes through is billed on its own line (#387), so it is left out here
       const pass = new Set<string>(clientContracts.get(s.plan.clientId)?.terms.passThrough ?? []);
       const legCost = (seq: number) => {
@@ -1116,7 +1129,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       const rec = recovered.get(s.id) ?? 0;
       return { s, revenue, revenueInr, costInr, recoveredInr: rec, marginInr: revenueInr != null && costInr != null ? revenueInr - costInr + rec : null, invoiceId: billing.billed.get(s.id) };
     },
-    [audit, billing, recovered, clientContracts],
+    [audit, billing, recovered, clientContracts, sharedPools],
   );
   const cards = useWorkerProjection(
     identityKey(shipments, ord.tenders),
@@ -1470,7 +1483,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       }
       for (const leg of load.legs) {
         if (leg.accepted || leg.live) continue;
-        const r = nextToTender(load, leg.seq, cards, blockedRef.current);
+        const r = nextToTender(load, leg.seq, cards, blockedRef.current, legOffers(load, leg.seq, cards, bookingCtx.current()).ranked); // agreed rates first (#1499)
         if (!r) continue;
         const ev = tenderEvent(load, leg.seq, r, 'system', 'system');
         if (eventIds.has(ev.id) || queued.current.has(ev.id)) continue;
@@ -2033,6 +2046,44 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     [writeEvent, me],
   );
   const bookLoad = useCallback(async (load: LoadState) => bookLoadWith(load, ord.orders, shipments.size, me, 'manual'), [bookLoadWith, ord.orders, shipments.size, me]);
+  const bookSharedLoad = useCallback(
+    async (poolId: string) => {
+      if (wsRef.current === 'live') throw new Error('Booking a shared load is sandbox only for now; the live workspace stays as it is.');
+      const pool = projectSharedLoads(events).pools.get(poolId);
+      if (!pool) throw new Error('No such shared load.');
+      const errors = stepErrors(pool, { contracts: clientContracts });
+      if (errors.length) throw new Error(errors.join(' '));
+      if (pool.status !== 'covered') throw new Error('Every leg must be agreed by a carrier before a person books this shared load.');
+      planGate.current('shipment', pool.shares.length);
+      const t = clock.now();
+      const sidOf = (clientId: string) => `S${hash(`shared:${pool.id}:${clientId}`).slice(0, 9).toUpperCase()}`;
+      const booking = sharedBooking(pool, sidOf);
+      const seed = Number.parseInt(hash(`seed:${pool.id}`).slice(0, 8), 36) >>> 0;
+      const start = Math.max(pool.startAt, t + 2 * H);
+      const { legs } = bookLegs(pool.laneId, start, booking.legs.map((l) => l.partyId), seed, pool.equipment.type);
+      const d = new Date(t);
+      for (const [i, mine] of booking.shipments.entries()) {
+        const os = mine.orderIds.map((id) => ord.orders.get(id)).filter(Boolean) as OrderState[];
+        const plan = {
+          ref: `4PL-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(shipments.size + i + 1).padStart(4, '0')}`,
+          clientId: mine.clientId,
+          origin: legs[0].from,
+          destination: legs[legs.length - 1].to,
+          incoterm: os[0]?.incoterm ?? 'DAP',
+          refs: { PO: os.map((o) => o.ref).join(', '), Load: booking.bookingRef },
+          legs: structuredClone(legs),
+          weightKg: Math.round(os.reduce((a, o) => a + o.weightKg, 0)),
+          pieces: os.reduce((a, o) => a + o.lines.reduce((b, l) => b + l.qty, 0), 0),
+          sim: { seed, profile: pool.laneId },
+          lines: os.flatMap((o) => o.lines.map((l) => ({ sku: l.sku, description: l.description, qty: l.qty, needBy: o.requiredAt, site: o.destination, po: o.ref }))),
+        };
+        await writeEvent({ id: evtId('manual', mine.shipmentId, 'CREATED'), aggregateId: mine.shipmentId, shipmentId: mine.shipmentId, type: 'SHIPMENT_CREATED', plan, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+      }
+      await writeEvent({ id: evtId('manual', 'pool', pool.id, 'SHARED_LOAD_BOOKED'), aggregateId: `_pool:${pool.id}`, shipmentId: '_pool', type: 'SHARED_LOAD_BOOKED', poolId: pool.id, booking, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
+      return booking.bookingRef;
+    },
+    [events, ord.orders, shipments.size, clientContracts, writeEvent, me],
+  );
 
   // ---- rehearsals: agents' plans tried in the twin, in a background worker, before they are proposed (#1188) ----
   const rehearsed = useRef(new Map<string, Rehearsal>());
@@ -2758,6 +2809,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     respondTender,
     withdrawTender,
     bookLoad,
+    bookSharedLoad,
     runBookingAgent,
     decideBooking,
     cancelBooking,

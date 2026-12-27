@@ -258,6 +258,12 @@ export function revenueFor(s: ShipmentState, rates: ClientRate[], legCostInr: (l
   return out;
 }
 
+/** A shared load's client charge (#1469): its exact share of the one carrier bill, worded by `clientShare` so
+ *  the invoice names only its own orders. Cost and revenue are the share, so no margin is invented. */
+export function sharedRevenue(shareInr: number, how: string): Revenue {
+  return { inr: shareInr, lines: [{ legSeq: null, inr: shareInr, how }], complete: true, missing: [] };
+}
+
 export interface BillRow {
   s: ShipmentState;
   revenueInr: number | null; // null when a leg is not covered

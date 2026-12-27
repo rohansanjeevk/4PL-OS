@@ -504,6 +504,8 @@ export interface FitCheck {
   perPieceTogether: number;
   perCbmSeparately: number;
   perCbmTogether: number;
+  /** nobody has an agreed rate for the group, so the costs above are not known (#1514) */
+  noRate?: boolean;
 }
 /** What fits if a consolidation group travels together, and the cost of a package and a cbm before and after. */
 export function combineFit(c: Candidate, master?: ProductMaster): FitCheck {
@@ -525,5 +527,6 @@ export function combineFit(c: Candidate, master?: ProductMaster): FitCheck {
     perPieceTogether: pieces ? c.costTogether / pieces : 0,
     perCbmSeparately: cbm ? c.costSeparately / cbm : 0,
     perCbmTogether: cbm ? c.costTogether / cbm : 0,
+    ...(c.noRate ? { noRate: true } : {}),
   };
 }
