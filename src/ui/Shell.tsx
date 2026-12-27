@@ -60,7 +60,8 @@ import type { Shape } from "./Skeleton";
 import { remember } from "./recent";
 import { CONTROL_ROOM_EVENT } from "./controlroomOpen";
 import { PathCtx, PathSwitch, usePathState } from "./paths";
-import { railApps, type AppId } from "@/kernel/paths";
+import type { AppId } from "@/kernel/paths";
+import { OffMenuNote, useMenu } from "./menu";
 import { InboxBell } from "./InboxBell";
 import { requestPlan } from "@/kernel/inbox";
 import { isBreached } from "@/kernel/rules";
@@ -388,6 +389,7 @@ export function Shell() {
   const gPending = useRef(0);
   // paths (#729): the rail and tabs follow the person's path, except while a tour or lesson needs every control
   const path = usePathState(demo || !!lesson);
+  const menu = useMenu(path);
 
   // route changes are transitions (#675 slice 5): the current screen stays interactive while the next
   // one renders (a heavy screen no longer freezes the click that opened it), and `main` dims briefly
@@ -576,7 +578,7 @@ export function Shell() {
       <div className="flex h-full">
         <NavRail
           teamKind={k.teamKind}
-          apps={railApps(path.view, path.kind)}
+          apps={menu.rail}
           route={route}
           go={go}
           onHelp={showHelp}
@@ -657,6 +659,7 @@ export function Shell() {
               <StaleNote route={route} onOpen={() => void import("./openStage").then((m) => m.openStageWith(go, "intake", [], "feeds"))} />
             </Later>
           )}
+          <OffMenuNote menu={menu} route={route} />
           <div className="flex min-h-0 flex-1">
             <main className={cx("min-w-0 flex-1", routePending && "opacity-70 transition-opacity")} aria-busy={routePending}>
               <Loading shape={SHAPE[route] ?? "list"}>
