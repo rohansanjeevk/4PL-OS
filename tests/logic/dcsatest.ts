@@ -4,7 +4,7 @@ import { ok, done } from './_ok';
 import { makePlan, creationEvent } from '../../src/kernel/sim';
 import { project } from '../../src/kernel/projector';
 import { milestoneOf, toMilestones, trackingRef, type DcsaEvent } from '../../server/carriers/dcsa';
-import { carrierClients } from '../../server/carriers/carriers';
+import { CARRIERS, carrierClients } from '../../server/carriers/carriers';
 import { trackShipments } from '../../server/carriers/track';
 import type { KernelEvent, ShipmentState } from '../../src/kernel/types';
 
@@ -76,5 +76,40 @@ const failing = carrierClients({ CARRIER_MAEU_KEY: 'k' }, (async () => new Respo
 const many = Array.from({ length: 6 }, (_, i) => ({ ...ship, id: `${ship.id}-${i}`, legs: ship.legs.map((l) => (l.seq === leg.seq ? { ...l, partyId: 'MAEU' } : l)) }));
 const bad = await trackShipments(many, failing, now, { slots: 1 });
 ok('a failing carrier is left alone after three errors in a run', bad.calls === 3 && bad.errors.length === 1 && bad.events.length === 0);
+
+// CMA CGM sends a vessel's arrival as ACT and PLN, never EST (#1252). Invented fixture: no real voyage.
+const pva = (at: number, created: number | undefined, cls = 'PLN'): DcsaEvent => ({ ...tr('ARRI', at, arrived.locationId, cls), eventCreatedDateTime: created == null ? undefined : iso(created), carrierSpecificData: { internalEventCode: 'PVA' } });
+const plnOld = arrived.plannedAt + 12 * 3600_000;
+const plnNew = arrived.plannedAt + 40 * 3600_000;
+const atSea = [eq('LOAD', atLoad, loaded.locationId), pva(plnNew, now - 864e5), pva(plnOld, now - 5 * 864e5)];
+const cma = toMilestones(ship, leg.seq, 'CMDU', 'CMA CGM', atSea, now, { plannedAsExpected: true });
+const cmaEta = cma.events.find((e) => e.type === 'MILESTONE' && e.code === 'ARRIVED') as Extract<KernelEvent, { type: 'MILESTONE' }> | undefined;
+ok('CMA CGM: a planned arrival is read as the expected arrival', cmaEta?.classifier === 'EST' && cma.events.length === 2, JSON.stringify(cma.events.map((e) => (e as { code?: string }).code)));
+ok('the later planned time (by when it was given) beats the earlier one, wherever it sits in the answer', cmaEta?.at === plnNew && cma.unmatched === 1);
+ok('the note says it is the carrier schedule and when it was given', /CMA CGM tracking/.test(cmaEta?.note ?? '') && /carrier's own schedule/.test(cmaEta?.note ?? '') && (cmaEta?.note ?? '').includes(`given ${iso(now - 864e5).slice(0, 16).replace('T', ' ')} UTC`), cmaEta?.note);
+const cmaShip = project([...ship.events, ...cma.events], now).get(ship.id)!;
+const cmaArr = cmaShip.legs.find((l) => l.seq === leg.seq)!.milestones.find((m) => m.code === 'ARRIVED')!;
+ok('our own planned time is not changed; only the expected time is', cmaArr.plannedAt === arrived.plannedAt && cmaArr.est === plnNew && cmaArr.act == null);
+const plain = toMilestones(ship, leg.seq, 'MAEU', 'Maersk', atSea, now);
+ok('the same answer from a carrier without the flag gives no expected arrival', plain.events.length === 1 && plain.events[0].type === 'MILESTONE' && (plain.events[0] as { code: string }).code === 'LOADED' && plain.unmatched === 2);
+const estTime = arrived.plannedAt + 20 * 3600_000;
+const withEst = toMilestones(ship, leg.seq, 'CMDU', 'CMA CGM', [pva(plnNew, now - 864e5), pva(estTime, now - 3 * 864e5, 'EST')], now, { plannedAsExpected: true });
+ok('an estimate, where there is one, beats a planned time', withEst.events.length === 1 && (withEst.events[0] as { at: number; classifier: string }).at === estTime && (withEst.events[0] as { classifier: string }).classifier === 'EST' && withEst.unmatched === 1);
+const actArr = Math.min(now - 3600_000, arrived.plannedAt);
+const withAct = toMilestones(ship, leg.seq, 'CMDU', 'CMA CGM', [pva(plnNew, now - 864e5), pva(actArr, now - 3600_000, 'ACT')], now, { plannedAsExpected: true });
+ok('an actual arrival in the answer beats a planned time', withAct.events.length === 1 && (withAct.events[0] as { classifier: string }).classifier === 'ACT');
+const arrivedShip = project([...ship.events, ...withAct.events], now).get(ship.id)!;
+const later = toMilestones(arrivedShip, leg.seq, 'CMDU', 'CMA CGM', [pva(plnNew + 864e5, now)], now, { plannedAsExpected: true });
+const arrAfter = project([...arrivedShip.events, ...later.events], now).get(ship.id)!.legs.find((l) => l.seq === leg.seq)!.milestones.find((m) => m.code === 'ARRIVED')!;
+ok('a recorded actual is never overwritten by a planned time', later.events.length === 0 && later.skipped === 1 && arrAfter.act === actArr);
+const repeat = toMilestones(cmaShip, leg.seq, 'CMDU', 'CMA CGM', atSea, now + 3600_000, { plannedAsExpected: true });
+ok('a repeat poll with the same schedule writes nothing new', repeat.events.filter((e) => (e as { code?: string }).code === 'ARRIVED').length === 0);
+const noCreated = toMilestones(ship, leg.seq, 'CMDU', 'CMA CGM', [pva(plnNew, undefined)], now, { plannedAsExpected: true });
+ok('a planned time with no stated date says so', /not stated/.test((noCreated.events[0] as { note?: string } | undefined)?.note ?? ''));
+const flagged = CARRIERS.filter((c) => c.plannedAsExpected).map((c) => c.scac);
+ok('only CMA CGM reads planned times', JSON.stringify(flagged) === JSON.stringify(['CMDU']));
+const cmaClients = carrierClients({ CARRIER_CMDU_KEY: 'k' }, (async () => new Response(JSON.stringify(atSea), { status: 200 })) as typeof fetch);
+const cmaPass = await trackShipments([{ ...ship, legs: ship.legs.map((l) => (l.seq === leg.seq ? { ...l, partyId: 'CMDU' } : l)) }], cmaClients, now, { slots: 1 });
+ok('a tracking pass passes the carrier flag through', cmaPass.events.some((e) => e.type === 'MILESTONE' && e.code === 'ARRIVED' && e.at === plnNew));
 
 done();
