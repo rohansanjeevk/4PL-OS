@@ -1,10 +1,11 @@
 // TEST ONLY, never shipped: a hand-written stand-in for the runner (#1374) and the score (#1376), typed by their contract,
-// so the practice year screen (#1377) can be built and tested before they are connected. No figure here was worked out by
+// so the practice year screen (#1377) can be tested on a win, a loss and a broken rule without running anything. No figure here was worked out by
 // anything. Nothing under src/ may import this file (tests/logic/practiceyeartest.ts checks it).
 import type { Comparison, CompareRow, DeciderKind, Figure, Mark, RunResult, RunScore, RunSettings, Truth } from '../../src/kernel/company/contract';
 import { DECIDERS } from '../../src/kernel/company/contract';
 import type { Verdict } from '../../src/kernel/metrics';
 import type { KernelEvent } from '../../src/kernel/types';
+import { runSettings } from '../../src/kernel/company/score';
 import type { PracticeParts } from '../../src/ui/PracticeYearRun';
 
 export type Case = 'win' | 'lose' | 'broken';
@@ -116,8 +117,18 @@ export function scoreFor(c: Case, r: RunResult): RunScore {
 
 /** `ms`: how long each stand-in run takes, so a test can see the progress and press stop. */
 export const standInParts = (c: Case, ms = 0): PracticeParts => ({
-  run: async (s) => (await new Promise((r) => setTimeout(r, ms)), resultFor(c, s)),
-  score: async (r) => scoreFor(c, r),
-  compare: async (base, seeds) => comparisonFor(c, seeds, base.days),
+  run: (base, seed, way, ways, onDay) => {
+    let stop = () => {};
+    const done = new Promise<void>((r, no) => {
+      const t = setTimeout(r, ms);
+      stop = () => (clearTimeout(t), no(new Error('stopped')));
+    }).then(() => {
+      const result = resultFor(c, runSettings(base, seed, way, ways));
+      onDay(base.days);
+      return { result, detail: { score: scoreFor(c, result), onTimeRows: [], excInTime: [], waitDays: [], tricksCaught: [], attacksWorked: 0, attacksResisted: 0, doneAlone: 0 } };
+    });
+    return { done, stop: () => stop() };
+  },
+  compare: async (base, seeds) => ({ comparison: comparisonFor(c, seeds, base.days), neutral: [], noWin: [] }),
   parallel: () => 2,
 });

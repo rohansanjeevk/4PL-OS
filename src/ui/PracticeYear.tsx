@@ -20,13 +20,12 @@ const FILL = { ok: 'bg-ok', red: 'bg-red', amber: 'bg-amber', ink: 'bg-ink' } as
 export function PracticeYear() {
   const { canSimulate } = useKernel();
   if (!canSimulate) return <Empty title="Practice only">The practice year runs a made-up company, so it opens in the sandbox and never in the live workspace.</Empty>;
-  if (!PARTS) return <Empty title="Not ready yet">The parts that run and score a practice year are still being built.</Empty>;
   return <PracticeYearView parts={PARTS} />;
 }
 
 export function PracticeYearView({ parts }: { parts: PracticeParts }) {
   const [choice, setChoice] = useState<Choice>(FIRST_CHOICE);
-  const [progress, setProgress] = useState<{ done: number; of: number } | null>(null);
+  const [progress, setProgress] = useState<{ runs: number; of: number; share: number } | null>(null);
   const [result, setResult] = useState<YearResult | null>(null);
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
   const [editing, setEditing] = useState(true);
@@ -38,9 +37,9 @@ export function PracticeYearView({ parts }: { parts: PracticeParts }) {
     ctl.current = c;
     setNote(null);
     setResult(null);
-    setProgress({ done: 0, of: 0 });
+    setProgress({ runs: 0, of: 0, share: 0 });
     try {
-      const r = await runYear(parts, choice, DUTY_IDS, c.signal, (done, of) => ctl.current === c && setProgress({ done, of }));
+      const r = await runYear(parts, choice, DUTY_IDS, c.signal, (p) => ctl.current === c && setProgress(p));
       if (ctl.current !== c || !r) return;
       setResult(r);
       setEditing(false);
@@ -85,9 +84,9 @@ export function PracticeYearView({ parts }: { parts: PracticeParts }) {
       {progress && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 pb-4">
           <div className="min-w-0 flex-1 basis-60">
-            <Waiting>{progress.of && progress.done === progress.of ? 'Comparing the four ways…' : `${progress.done} of ${progress.of} runs finished`}</Waiting>
-            <div role="progressbar" aria-label="Runs finished" aria-valuemin={0} aria-valuemax={progress.of} aria-valuenow={progress.done} className="mt-2 h-1 overflow-hidden rounded-full bg-line">
-              <div className="h-full bg-ai transition-[width] duration-base" style={{ width: `${progress.of ? (progress.done / progress.of) * 100 : 0}%` }} />
+            <Waiting>{progress.of && progress.runs === progress.of ? 'Comparing the four ways…' : `${progress.runs} of ${progress.of} runs finished`}</Waiting>
+            <div role="progressbar" aria-label="Days worked out" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress.share * 100)} className="mt-2 h-1 overflow-hidden rounded-full bg-line">
+              <div className="h-full bg-ai transition-[width] duration-base" style={{ width: `${progress.share * 100}%` }} />
             </div>
             <div className="mt-1.5 text-small text-muted">Runs in the background of this page. Leaving this tab stops it.</div>
           </div>
@@ -103,7 +102,7 @@ export function PracticeYearView({ parts }: { parts: PracticeParts }) {
       )}
       {result && (
         <>
-          <Compared c={result.comparison} />
+          <FourWays r={result} />
           <Runs result={result} />
         </>
       )}
@@ -209,7 +208,7 @@ const span = (r: CompareRow): [number, number] => {
 };
 
 const CELL = 'px-3 py-2.5 align-top max-sm:px-0 max-sm:py-1';
-function Compared({ c }: { c: Comparison }) {
+function FourWays({ r: { comparison: c, neutral, noWin } }: { r: YearResult }) {
   const n = c.seeds.length;
   return (
     <section aria-label="Four ways compared">
@@ -238,9 +237,9 @@ function Compared({ c }: { c: Comparison }) {
               const [lo, hi] = span(r);
               const est = WAYS.map((k) => r.by[k]).find((f) => f.basis === 'estimated');
               return (
-                <Line key={r.figure} name={r.figure} note={`${r.better === 'high' ? 'Higher' : 'Lower'} is better.${est ? ` Estimated: ${est.assumes ?? 'assumption not given'}.` : ''}`}>
+                <Line key={r.figure} name={r.figure} note={`${neutral.includes(r.figure) ? 'A count, neither good nor bad.' : r.better === 'high' ? 'Higher is better.' : 'Lower is better.'}${est ? ` Estimated: ${est.assumes ?? 'assumption not given'}.` : ''}`}>
                   {(k) => {
-                    const v = isAgentWay(k) ? VERDICT[r.verdict[k]] : null;
+                    const v = !isAgentWay(k) || neutral.includes(r.figure) ? null : r.verdict[k] === 'better' && noWin.includes(r.figure) ? { text: 'Higher, but not a win', tone: 'muted' as const } : VERDICT[r.verdict[k]];
                     return (
                       <>
                         <div className="tnum font-semibold">{valueText(r.by[k])}</div>

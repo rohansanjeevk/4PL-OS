@@ -1,11 +1,12 @@
-## Practice year: the screen, not connected yet (#1377)
+## Practice year: what the agents would have done with a whole company (#1377)
 
-The screen for the practice year is built against the contract (#1391) and tested on a hand-written stand-in kept with the
-tests. It runs one made-up company four ways and says the worst news first, in the score's own sentences and order: a broken
-rule, then where the agents lose to rules with a person, then the rest. Every figure stands with its range beside rules with
-a person and beside doing nothing, and a total is marked “Not tested”, never better or worse. Any one run opens day by day,
-and each mark shows what the agent knew then, what it did and what was really going on.
+Ops room → Practice year, in the sandbox. Choose a made-up company, 30 or 90 days, how rough its carriers and clients are and
+what agents may do alone. It is run four ways: agents inside limits, agents that only propose, rules with a person, and
+nobody. The page opens with the answer, worst news first: a broken rule, then where the agents did worse, then the rest, and
+when nothing is clear it says so. Every figure has its range, and a total is marked “Not tested”, never better or worse.
 
-Nobody can open it yet: the tab in the ops room appears only once the real runner, outside world and score are connected,
-in `src/ui/PracticeYearRun.ts`. Not built yet: taking a decision by hand, the items that waited, lines of money and
-service by week, and saving a summary.
+Any one run opens day by day. A mark shows what the agent knew then, what it did and what was really going on, which the
+agents never see. Runs go in the background with progress and a stop button, and nothing is written to the team's record.
+
+Not built yet: taking a decision by hand, the items that waited, lines of money and service by week, a saved summary, and
+half a year or a year, which wait for a quicker runner.

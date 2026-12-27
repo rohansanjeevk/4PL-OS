@@ -67,7 +67,7 @@ export const APP_TABS: Partial<Record<AppId, readonly string[]>> = {
   analytics: ['dash', 'tree', 'digest', 'changes', 'dq', 'fc', 'targets', 'peers', 'providers', 'explore', 'sql', 'explain', 'factors', 'month', 'demand', 'supply', 'desk', 'ibp', 'money', 'horizon', 'stockpolicy', 'quality', 'capa', 'opps', 'carriers', 'tenders', 'serve', 'spend', 'budget', 'ownindex', 'board', 'process', 'value', 'co2', 'cbam', 'contracts', 'soe', 'lifecycle', 'report', 'gen', 'apps', 'ml'],
   network: ['map', 'lanes', 'master', 'docks', 'warehouse', 'storage', 'partners', 'suppliers', 'risk'],
   clients: ['tracking', 'notices', 'weekly', 'log', 'contract', 'review'],
-  ops: ['room', 'agents', 'teach'],
+  ops: ['room', 'agents', 'teach', 'year'],
 };
 
 /** What a path's home counts under "What needs you now". Each is read by the home page from the same data and
@@ -273,7 +273,7 @@ export type TeamKind = '4pl' | 'shipper';
  *  tabs, and the Commercial path, which is about clients. Mirrors the hide table of the shipper edition. */
 export const SHIPPER_HIDDEN: { apps: AppId[]; tabs: Partial<Record<AppId, string[]>>; paths: PathId[] } = {
   apps: ['clients'],
-  tabs: { audit: ['billing', 'prospect'], analytics: ['serve', 'value', 'report'], orders: ['quotes', 'shared'] },
+  tabs: { audit: ['billing', 'prospect'], analytics: ['serve', 'value', 'report'], orders: ['quotes', 'shared'], ops: ['year'] },
   paths: ['commercial'],
 };
 const SHIPPER_NEEDS_HIDDEN: NeedId[] = ['clientInvoices', 'renewals'];

@@ -96,7 +96,7 @@ export const APP_TOURS: AppTour[] = [
     id: 'app-ops',
     app: 'ops',
     lesson: 'ct-ops-room',
-    screens: ['Ops', 'AgentRuns'],
+    screens: ['Ops', 'AgentRuns', 'PracticeYear'],
     title: 'Ops room',
     blurb: 'Agents price the moves for an incident; a person approves the plan.',
     steps: [
@@ -105,6 +105,7 @@ export const APP_TOURS: AppTour[] = [
       { title: 'Everyday work', body: 'The same agents also work between incidents: exceptions, invoices, documents, stock. Every job starts in [[shadow mode]], and an admin decides how far each may go. What waits for you is at the top, with any fault the [[Checker]] found.', route: 'ops', click: ['Everyday work'], target: 'The team', lesson: 'ct-agents' },
       { title: 'Stop button', body: 'Anyone who works here can stop one job, one agent or all of them. Only an admin starts them again.', route: 'ops', click: ['Everyday work'], target: 'Stop all agents', lesson: 'ct-agents' },
       { title: 'Teach a routine', body: 'Describe how you handle a kind of exception, or build it from a list. See what a [[taught routine]] would have done on past cases, then start it in shadow mode.', route: 'ops', click: ['Teach a routine'], target: 'How to teach it', lesson: 'ct-teach-routine' },
+      { title: 'Practice year', body: 'Run a made-up company for a month or more four ways: agents inside limits, agents that only propose, rules with a person, and nobody. It says first where the agents did worse, then opens any run day by day. Simulated, and it takes minutes.', route: 'ops', click: ['Practice year'], target: 'Run the practice year' },
     ],
   },
   {

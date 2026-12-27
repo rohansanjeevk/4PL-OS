@@ -1,5 +1,5 @@
-// The practice year screen (#1377) on a hand-written stand-in, served by itself: the real runner and score are not
-// connected yet, so the published app has no way in, which the last test checks. SHOTS=<folder> keeps screenshots.
+// The practice year screen (#1377): on a hand-written stand-in, served by itself, for a win, a loss and a broken rule; then
+// one real small comparison in the app. SHOTS=<folder> keeps screenshots; REAL=middle runs the company the screen starts with.
 import { test, expect, type Page } from '@playwright/test';
 import { test as inApp, loadDemo } from './fixtures';
 import { createServer, type ViteDevServer } from 'vite';
@@ -81,10 +81,37 @@ for (const c of ['win', 'lose', 'broken'])
         }
       });
 
-inApp('the published app has no way in until the real parts are connected', async ({ app }) => {
+inApp('a real comparison runs in the app, says what it found, and opens a mark', async ({ app }) => {
+  inApp.setTimeout(900_000);
+  const { page } = app;
   await loadDemo(app);
   await app.open('ops');
-  await expect(app.page.getByRole('button', { name: 'Teach a routine' })).toBeVisible();
-  await expect(app.page.getByRole('button', { name: 'Practice year' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Practice year', exact: true }).click();
+  if (process.env.REAL !== 'middle') await page.getByRole('button', { name: 'Small', exact: true }).click();
+  const t0 = Date.now();
+  await page.getByRole('button', { name: 'Run the practice year' }).click();
+  await expect(page.getByRole('progressbar', { name: 'Days worked out' })).toHaveAttribute('aria-valuenow', /^[1-9]/, { timeout: 120_000 });
+  await expect(page.getByTestId('py-table')).toBeVisible({ timeout: 800_000 });
+  console.log(`real comparison: ${Math.round((Date.now() - t0) / 1000)} s\n${await page.getByRole('heading', { level: 1 }).innerText()}\n${await headline(page).innerText()}\n${await page.getByTestId('py-table').innerText()}`);
+  // the title follows the table: bad news if any, else that nothing is clear
+  const worse = await page.getByTestId('py-table').getByText('Worse than rules').count();
+  const title = page.getByRole('heading', { level: 1 });
+  if (worse) await expect(title).toHaveText('The agents did worse than rules with a person');
+  await expect(headline(page)).toContainText('Simulated: 3 made-up runs of one company');
+  await page.getByTestId('py-run').locator('[data-mark] > button').first().click();
+  await expect(page.getByTestId('py-opened')).toContainText('What the agent knew and did');
+  if (process.env.SHOTS)
+    for (const width of [1440, 390])
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme });
+        await page.setViewportSize({ width, height: 900 });
+        await page.getByTestId('practice-year').evaluate((e) => (e.scrollTop = 0));
+        await page.waitForTimeout(400);
+        await page.screenshot({ path: `${process.env.SHOTS}/real-${width}-${colorScheme}.png` });
+        const h = await page.getByTestId('practice-year').evaluate((e) => e.scrollHeight - e.clientHeight);
+        await page.setViewportSize({ width, height: 900 + h });
+        await page.waitForTimeout(400);
+        await page.screenshot({ path: `${process.env.SHOTS}/real-${width}-${colorScheme}-whole.png` });
+      }
   expect(app.errors).toEqual([]);
 });
