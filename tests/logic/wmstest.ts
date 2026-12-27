@@ -1,7 +1,7 @@
 // Light warehouse (#516), first slice: receiving against notices, putaway, stock per customer and storage billing,
 // with each customer seeing only its own.
 import { ok, done } from './_ok';
-import { adjustmentFor, adjustmentNeedsSecondPerson, approveWmsBill, asnDifferences, atDock, bookWmsSlot, carrierLinkFor, carrierLinkUrl, customerView, fifoPallets, liveSlotFor, nextPick, palletAt, palletDays, palletDaysBySku, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, siteLocations, stockOf, suggestLocation, wmsBill, wmsBillId, wmsInvoiceLine, wmsMonthPeriod, wmsMonthlyBill, wmsSlotId, yardView, WMS_SAC, type WmsEvent } from '../../src/kernel/wms';
+import { adjustmentFor, adjustmentNeedsSecondPerson, approveWmsBill, asnDifferences, atDock, bookWmsSlot, carrierLinkFor, carrierLinkUrl, customerView, fifoPallets, liveSlotFor, nextPick, palletAt, palletDays, palletDaysBySku, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, siteLocations, stockOf, suggestLocation, taskRatesFrom, wmsBill, wmsBillId, wmsInvoiceLine, wmsMonthPeriod, wmsMonthlyBill, wmsSlotId, yardView, WMS_SAC, type WmsEvent } from '../../src/kernel/wms';
 import { draftInvoice, projectBilling } from '../../src/kernel/billing';
 import { cleanGstSettings, gstSplit, SAC_LABEL } from '../../src/kernel/gst';
 import { roleFor } from '../../src/kernel/roles';
@@ -50,7 +50,7 @@ const bill = wmsBill(sample, 'wc-kiran', from, to);
 ok('pallet-days count the pallets in locations at each day’s end', pd > 0 && bill.lines.filter((l) => l.what === 'storage').reduce((a, l) => a + l.qty, 0) === pd && bill.lines[0].unit === 'pallet-days');
 const riceLine = bill.lines.find((l) => l.label === 'Storage RICE-25KG')!;
 const oilLine = bill.lines.find((l) => l.label === 'Storage OIL-15L')!;
-ok('storage is charged by item at its own rate where one is set, else the base rate', riceLine.rateInr === 36 && riceLine.qty === palletDaysBySku(sample, 'wc-kiran', from, to).get('RICE-25KG') && oilLine.rateInr === 32 && bill.lines.find((l) => l.what === 'inbound')!.amountInr === 11 * 120 && bill.totalInr === riceLine.amountInr + oilLine.amountInr + 11 * 120, JSON.stringify(bill.lines));
+ok('storage is charged by item at its own rate where one is set, else the base rate', riceLine.rateInr === 36 && riceLine.qty === palletDaysBySku(sample, 'wc-kiran', from, to).get('RICE-25KG') && oilLine.rateInr === 32 && bill.lines.find((l) => l.what === 'inbound')!.amountInr === 11 * 120 && bill.totalInr === riceLine.amountInr + oilLine.amountInr + 11 * 120 + 65 * 12 + 100 * 3, JSON.stringify(bill.lines));
 ok('a bill is a draft and says it is simulated', bill.draft && bill.simulated);
 // hand-checked: 6 rice pallets received 15 days ago, put away 10 to 60 minutes later, are in locations at the end of each of 15 days
 const rice = palletDays(sample, 'wc-kiran', now - 16 * D, now - 4 * D - 1);
@@ -229,4 +229,27 @@ const agree = projectWms([...sample,
   wrap({ type: 'WMS_STOCK_ADJUSTED', adjustmentId: 'adj-count-agree', countId: 'count-agree', reason: 'miscounted', at: now })]);
 ok('a count that agrees has nothing to adjust', agree.refused.length === 1 && /agrees/.test(agree.refused[0].reason));
 ok('counting and adjusting are contributor work', roleFor('WMS_STOCK_COUNTED') === 'contributor' && roleFor('WMS_STOCK_ADJUSTED') === 'contributor' && roleFor('WMS_ADJUSTMENT_APPROVED') === 'contributor' && ['WMS_STOCK_COUNTED', 'WMS_STOCK_ADJUSTED', 'WMS_ADJUSTMENT_APPROVED'].every((t) => !!(EVENT_FAMILY as Record<string, string>)[t]));
+
+// value-added tasks (#1352): kitting, labelling, repacking billed per task from the customer's rates
+ok('the practice customer has two kitting tasks and one labelling task', [...st.tasks.values()].filter((t) => t.customerId === 'wc-kiran' && t.kind === 'kitting').length === 2 && [...st.tasks.values()].filter((t) => t.customerId === 'wc-kiran' && t.kind === 'labelling').length === 1);
+const taskBill = wmsMonthlyBill(sample, 'wc-kiran', now);
+const kitLine = taskBill.lines.find((l) => l.what === 'task' && l.label === 'Kitting')!;
+const labLine = taskBill.lines.find((l) => l.what === 'task' && l.label === 'Labelling')!;
+for (const at of [Date.UTC(2026, 0, 1), Date.UTC(2026, 0, 19), Date.UTC(2026, 0, 20), Date.UTC(2026, 0, 21), Date.UTC(2026, 11, 27), Date.UTC(2027, 1, 28)]) {
+  const b = wmsMonthlyBill(sampleWms({ canSimulate: true, now: at }).map((e) => wrap(e, at)), 'wc-kiran', at);
+  ok(`practice tasks are on the monthly bill whatever the date (${new Date(at).toISOString().slice(0, 10)})`, b.lines.some((l) => l.label === 'Kitting' && l.amountInr === 780) && b.lines.some((l) => l.label === 'Labelling' && l.amountInr === 300), JSON.stringify(b.lines));
+}
+ok('the monthly bill prices tasks per kind from the customer rates', kitLine.qty === 65 && kitLine.rateInr === 12 && kitLine.amountInr === 780 && labLine.qty === 100 && labLine.amountInr === 300, JSON.stringify(taskBill.lines));
+const taskLine = wmsInvoiceLine(taskBill, 'Kiran Foods (practice)');
+ok('the draft invoice line carries the task lines, SAC 996729, no margin', /Kitting 65 units at ₹12/.test(taskLine.how) && /Labelling 100 units at ₹3/.test(taskLine.how) && taskLine.sac === '996729' && !/margin|cost/i.test(taskLine.how), taskLine.how);
+const taskView = customerView(sample, 'wc-kiran', from, to);
+ok('the customer view lists its tasks and no other customer’s', taskView.tasks.length === 3 && customerView(sample, 'wc-lumen', from, to).tasks.length === 0 && !/margin/i.test(JSON.stringify(taskView)));
+const badTask = projectWms([...sample,
+  wrap({ type: 'WMS_TASK_DONE', taskId: 'task-bad-1', customerId: 'wc-kiran', kind: 'kitting', quantity: 0, unit: 'units', at: now }),
+  wrap({ type: 'WMS_TASK_DONE', taskId: 'task-bad-2', customerId: 'wc-lumen', kind: 'labelling', quantity: 10, unit: 'units', pickId: 'pick-practice-wc-kiran-1', at: now })]);
+ok('a task with no quantity, or against another customer’s pick list, is refused', badTask.refused.length === 2, JSON.stringify(badTask.refused));
+const repack = projectWms([...sample, wrap({ type: 'WMS_TASK_DONE', taskId: 'task-repack-1', customerId: 'wc-kiran', kind: 'repacking', quantity: 20, unit: 'cartons', at: now, simulated: true })]);
+ok('repacking bills per carton at its rate', wmsBill([...sample, wrap({ type: 'WMS_TASK_DONE', taskId: 'task-repack-1', customerId: 'wc-kiran', kind: 'repacking', quantity: 20, unit: 'cartons', at: now, simulated: true })], 'wc-kiran', from, to + D).lines.find((l) => l.label === 'Repacking')!.amountInr === 20 * 45 && repack.refused.length === 0);
+ok('task rates typed one to a line parse, and a bad line is named', taskRatesFrom('kitting, units, 12\nlabelling, cartons, 30').length === 2 && (() => { try { taskRatesFrom('kitting 12'); return false; } catch { return true; } })());
+ok('recording a task is contributor work; its rates stay in the admin-only customer setting', roleFor('WMS_TASK_DONE') === 'contributor' && roleFor('WMS_CUSTOMER_SET') === 'admin' && !!(EVENT_FAMILY as Record<string, string>)['WMS_TASK_DONE']);
 done();

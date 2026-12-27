@@ -28,5 +28,3 @@ late orders did not change by more than chance.
 
 Each quarter starts with no history, so the plan learns the carriers again each time. In the practice year a carrier may
 refuse even space it holds for us, which the plan does not expect. `pnpm check planyear` runs it (`tests/logic/planyear.ts`).
-
-The freight audit is faster as well: money is written with one kept formatter a currency, which cut the time of a run by about a third.

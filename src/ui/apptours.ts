@@ -166,14 +166,14 @@ export const APP_TOURS: AppTour[] = [
       { title: 'Customs tariff', body: 'The duty rate for each [[HS code]], imported from the government’s schedule with its date. A code is looked up at eight digits, then six, four and the chapter, and the level used is said.', route: 'network', click: ['Master data', 'Customs tariff'], target: 'How duty is worked out', lesson: 'money-tariff' },
       { title: 'Master data governance', body: 'Under Master data, Governance: each domain has a named owner and a quality score with its failing rules. Likely duplicates merge through an approval the proposer cannot give themselves, under one surviving id, and direct edits elsewhere are listed for review.', route: 'network', click: ['Master data', 'Governance'], target: 'Quality by domain', lesson: 'ad-governance-quality' },
       { title: 'Risk and resilience', body: 'The register of what could stop the network, each entry with its playbook. Stress tests compare how long recovery would take with how long stock cover lasts, assumptions labelled, and the same loss can run through the twin’s simulated futures beside the cover estimate.', route: 'network', click: ['Risk & resilience'], target: 'Risk register' },
-      { title: 'Warehouse pace', body: 'On the warehouse twin, each scan of a unit done measures how long a step takes at that site. The [[measured pace]] is shown beside the typical one; an admin adopts it. Warehouse for customers, beside it, receives with a handheld scanner, puts away, picks oldest first, dispatches, counts stock with second-person approval over a threshold, and drafts each customer’s monthly bill.', route: 'network', click: ['Warehouse twin'], target: 'Warehouse twin', lesson: 'an-pace' },
+      { title: 'Warehouse pace', body: 'On the warehouse twin, each scan of a unit done measures how long a step takes at that site. The [[measured pace]] is shown beside the typical one; an admin adopts it. Warehouse for customers, beside it, receives by scanner, puts away, picks oldest first, dispatches, counts stock with second-person approval over a threshold, bills kitting per task, and drafts each customer’s monthly bill.', route: 'network', click: ['Warehouse twin'], target: 'Warehouse twin', lesson: 'an-pace' },
     ],
   },
   {
     id: 'app-data',
     app: 'data',
     lesson: 'ad-roles',
-    screens: ['SimData', 'DataSharing', 'PracticeReaders', 'SecurityPrivacy'],
+    screens: ['SimData', 'DataSharing', 'OutsideAgents', 'PracticeReaders', 'SecurityPrivacy'],
     title: 'Sim & data',
     blurb: 'The simulator, roles, what feeds the OS, data sharing, security and privacy, and the integrity of history.',
     steps: [
@@ -182,7 +182,7 @@ export const APP_TOURS: AppTour[] = [
       { title: 'Data sharing', body: 'An admin chooses, use by use, whether the team’s data may help benchmarks or lessons, and sees a preview of exactly what would be shared. Off until chosen. In the sandbox, simulated lane rate and reliability indices show the thresholds, methodology and licence.', route: 'data', target: 'Data sharing' },
       { title: 'Security and privacy', body: 'The [[security pack]] a client’s reviewer asks for, ready to download, and the switch that turns AI off for a client whose data must stay in India.', route: 'data', target: 'Security and privacy', lesson: 'ad-security' },
       { title: 'Connectors', body: 'Read orders and items from a client’s [[ERP]], TMS or WMS through a field mapping. A record that does not fit is refused with its reason. The sandbox has a simulated ERP to practise on.', route: 'data', target: 'Connectors to ERP, TMS and WMS systems', lesson: 'ad-connectors' },
-      { title: 'Practice readers', body: 'Offline readers for SAP, NetSuite, Dynamics, Zoho, project44, FourKites, Oracle OTM, SAP TM, Tive, Overhaul, ONDC, container RFID and rail rake, each with a simulated sample. Load one to see its candidates and refusals; nothing is written.', route: 'data', target: 'Practice readers (simulated)', lesson: 'ad-connectors' },
+      { title: 'Practice readers', body: 'Offline readers for SAP, NetSuite, Dynamics, Zoho, project44, FourKites, Oracle OTM, SAP TM, Tive, Overhaul, ONDC, container RFID and rail rake, each with a simulated sample; nothing is written. Beside them, Outside agents runs a practice deal under signed mandates; forged messages are refused.', route: 'data', target: 'Practice readers (simulated)', lesson: 'ad-connectors' },
       { title: 'What feeds the OS', body: 'Every input, what feeds it today and what replaces it in production. Simulated inputs are marked.', route: 'data', target: 'Data sources: what feeds the OS today, and what replaces it in production' },
     ],
   },
@@ -309,6 +309,7 @@ export const APP_TOURS: AppTour[] = [
 
 /** Screens in screens.tsx that are not apps and need no tour, with the reason. */
 export const NOT_APPS: Record<string, string> = {
+  ActingAloneBanner: 'the banner after an admin changes what may go ahead alone',
   ClientPortal: 'what a client user sees after signing in; the team never opens it',
   Future: 'shown only for a route that does not exist yet',
   // lazy panels, not apps (#675 slice 6): they load on demand but have no tour of their own

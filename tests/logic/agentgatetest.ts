@@ -2,6 +2,7 @@
 // proposal, a forged approval nor a person without the role gets past it. The duty here is a stand-in for 'finance.audit'
 // with one approve action, so the test does not depend on any agent's own judgement.
 import { ok, done } from './_ok';
+import { sharedAt } from './_shared';
 import type { KernelEvent } from '../../src/kernel/types';
 import { ADMIN_ONLY_AWAITING_DB, allowsEvent, refused, type Role } from '../../src/kernel/roles';
 import { AGENT, ROOM } from '../../src/kernel/ops';
@@ -40,7 +41,7 @@ const audit: DutyModule = {
 const mods = { 'finance.audit': audit };
 const D = 'finance.audit' as const;
 
-const log: KernelEvent[] = [];
+const log: KernelEvent[] = [sharedAt(T0)];
 let now = T0 + H;
 const ctx = (role: Role = 'admin', me: string = role, extra: Partial<GateCtx> = {}): GateCtx => ({ facts: makeFacts({ events: [...log], shipments: new Map(), exceptions: [], staging: [], incidents: [], workspace: 'sandbox' }), role, me, now, runner: 'page', ...extra });
 /** what the kernel's `put` does with a document: the gate, then the role of the person */

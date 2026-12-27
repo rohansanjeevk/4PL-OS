@@ -2,10 +2,10 @@
 //
 //   what counts    money committed by an event that spends (`SPENDS`), and messages that leave the team. A step a person approves
 //                  is not in it, whoever proposed it
-//   the limits     each is read where the gate reads it: a job's actions, most for one and most together (agents/book.ts); a
+//   the limits     one that every agent shares for 24 hours (sharedlimit.ts, #1459), and under it each one's own, read where the
+//                  gate reads it: a job's actions, most for one and most together (agents/book.ts); a
 //                  booking and a day of bookings, the autopilot's included (bookingagent.ts); a move, a plan and a day of the
-//                  ops room (ops.ts). They are separate, so the worst day is their sum. Each part has a limit for the day, the
-//                  ops room since #1395, so there is always a figure
+//                  ops room (ops.ts). The worst day is the smaller of the shared limit and the sum of the others
 //   by rule        the largest total and the actions that reach it, worked out directly. It needs no solver
 //   by solver      the same limits as a small integer model (`exposureModel`) for HiGHS, solved separately and compared
 //   tested         against a search of every sequence on small limits, and against random runs of the real gates
@@ -21,6 +21,7 @@ import type { ActionInfo, AgentLimits, AgentMode, DutyId, ExistingId } from './a
 import { DUTIES, DUTY_IDS, mayWriteAlone, SPENDS } from './agents/registry';
 import { bareLimits, isStopped, limitsOf, modeOf, projectAgents, type AgentBook } from './agents/book';
 import { projectRoutines } from './agents/taughtlist';
+import { sharedLimit } from './sharedlimit';
 
 // ---------- the settings ----------
 export interface DutySetting {
@@ -33,6 +34,8 @@ export interface DutySetting {
 /** Everything that decides what may happen with no person, as plain data, so a change can be tried before it is saved. */
 export interface ExposureSettings {
   workspace: 'live' | 'sandbox';
+  /** the most all of them may spend alone in 24 hours, on top of each one's own limits; zero lets nothing that spends go alone */
+  sharedInr: number;
   duties: DutySetting[];
   booking: BookingLimits & { stopped: boolean };
   room: Limits & { stopped: boolean };
@@ -49,6 +52,7 @@ export function settingsOf(events: KernelEvent[], workspace: ExposureSettings['w
   const { by: _e, at: _f, ...negotiation } = projectNegotiations(events).limits;
   return {
     workspace,
+    sharedInr: sharedLimit(events).perDayInr,
     duties: [
       ...DUTY_IDS.map((id) => ({ id, name: DUTIES[id].name })),
       ...[...taught.values()].filter((r) => !r.retired).map((r) => ({ id: r.id as DutyId, name: r.routine.name })),
@@ -60,8 +64,9 @@ export function settingsOf(events: KernelEvent[], workspace: ExposureSettings['w
   };
 }
 /** The settings with one change in them, for the line shown before it is saved. */
-export type ExposureChange = { booking: BookingLimits } | { room: Limits } | { duty: DutyId; limits: AgentLimits };
+export type ExposureChange = { sharedInr: number } | { booking: BookingLimits } | { room: Limits } | { duty: DutyId; limits: AgentLimits };
 export function withChange(s: ExposureSettings, c: ExposureChange): ExposureSettings {
+  if ('sharedInr' in c) return { ...s, sharedInr: c.sharedInr };
   if ('booking' in c) return { ...s, booking: { ...s.booking, ...c.booking } };
   if ('room' in c) return { ...s, room: { ...s.room, ...c.room } };
   return { ...s, duties: s.duties.map((d) => (d.id === c.duty ? { ...d, limits: bareLimits(c.limits) } : d)) };
@@ -100,24 +105,26 @@ const wordFor = (t: string) => RECORD[t as KernelEvent['type']] ?? t.toLowerCase
 export const aloneActions = (id: DutyId): ActionInfo[] => Object.values(DUTIES[id].actions).filter((a) => a.alone && a.contacts === 'none' && a.effects.every(mayWriteAlone));
 const spends = (a: ActionInfo) => a.effects.some((t) => SPENDS.has(t));
 
-/** Every part that may act alone under these settings. One that may not is left out. */
+/** Every part that may act alone under these settings, by its own limits; none spends with no shared limit, and no one action
+ *  goes above it. One that may not act alone is left out. */
 export function channelsOf(s: ExposureSettings): Channel[] {
   const out: Channel[] = [];
+  const shared = s.sharedInr;
   for (const d of s.duties) {
     const l = d.limits;
     if (d.stopped || d.mode !== 'alone' || !(l.perDay > 0)) continue;
-    const money = l.perActionInr > 0 && l.perDayInr > 0;
+    const money = shared > 0 && l.perActionInr > 0 && l.perDayInr > 0;
     const acts = aloneActions(d.id).filter((a) => !spends(a) || money);
     if (!acts.length) continue;
     const pays = acts.some(spends);
-    const oneInr = pays ? Math.min(l.perActionInr, l.perDayInr) : 0;
+    const oneInr = pays ? Math.min(l.perActionInr, l.perDayInr, shared) : 0;
     out.push({ id: d.id, name: d.name, unit: d.id === 'finance.audit' ? ['invoice', 'invoices'] : ['action', 'actions'], oneInr, actions: l.perDay, perDayInr: pays ? Math.min(l.perDayInr, l.perDay * l.perActionInr) : 0, records: [...new Set(acts.flatMap((a) => a.effects).map(wordFor))] });
   }
   // simulated carriers, so in the sandbox only (`writer` in bookingagent.ts)
   const b = s.booking;
-  if (s.workspace === 'sandbox' && !b.stopped && booksAlone(b)) out.push({ id: 'carrier.booking', name: 'Carrier bookings', unit: ['booking', 'bookings'], oneInr: Math.min(b.perBookingInr, b.perDayInr), actions: null, perDayInr: b.perDayInr, records: ['send tenders to carriers', 'book carriers', 'turn a covered autopilot load into a shipment'] });
+  if (s.workspace === 'sandbox' && !b.stopped && booksAlone(b) && shared > 0) out.push({ id: 'carrier.booking', name: 'Carrier bookings', unit: ['booking', 'bookings'], oneInr: Math.min(b.perBookingInr, b.perDayInr, shared), actions: null, perDayInr: b.perDayInr, records: ['send tenders to carriers', 'book carriers', 'turn a covered autopilot load into a shipment'] });
   const r = s.room;
-  const move = Math.min(r.perActionInr, r.perIncidentInr, r.perDayInr);
+  const move = Math.min(r.perActionInr, r.perIncidentInr, r.perDayInr, shared);
   if (!r.stopped && r.level === 2 && move >= CHEAPEST_MOVE_INR) out.push({ id: 'lead.room', name: 'Ops room', unit: ['move', 'moves'], oneInr: move, actions: null, perDayInr: r.perDayInr, records: ['order moves on shipments', 'close its own plans'] });
   return out;
 }
@@ -136,7 +143,11 @@ export interface WorstDay {
   channels: Channel[];
   /** the most money in any 24 hours */
   moneyInr: number;
-  /** actions that reach it */
+  /** what the parts' own limits add up to, before the one they share */
+  ownInr: number;
+  /** each part at its own limits */
+  own: Step[];
+  /** actions that reach the most: each part's in turn, until the shared limit is used up */
   steps: Step[];
   /** messages that may leave with nobody approving each: kinds with no limit on how many, and the most in one negotiation a
    *  person starts. The carriers are simulated, so both are for the sandbox only */
@@ -155,10 +166,20 @@ export function worstDay(s: ExposureSettings): WorstDay {
   const channels = channelsOf(s);
   const paid = channels.filter((c) => c.perDayInr > 0);
   const practice = s.workspace === 'sandbox';
+  const ownInr = paid.reduce((a, c) => a + c.perDayInr, 0);
+  const moneyInr = Math.min(ownInr, s.sharedInr);
+  let left = moneyInr;
+  const steps = paid.flatMap((c) => {
+    const part = Math.min(c.perDayInr, left);
+    left -= part;
+    return part > 0 ? [split(c, part)] : [];
+  });
   return {
     channels,
-    moneyInr: paid.reduce((a, c) => a + c.perDayInr, 0),
-    steps: paid.map((c) => split(c, c.perDayInr)),
+    moneyInr,
+    ownInr,
+    own: paid.map((c) => split(c, c.perDayInr)),
+    steps,
     messages: { kinds: practice && !s.outreach.stopped ? s.outreach.kinds : [], perNegotiation: practice && !s.negotiation.stopped && negotiates(s.negotiation) ? s.negotiation.rounds : 0 },
   };
 }
@@ -172,7 +193,8 @@ const num = (x: number) => (x === 0 ? '0' : x.toPrecision(15).replace(/\.?0+(e|$
  *   n_i ≤ actions_i            where the number is limited
  *   v_i ≤ day_i                where the day is limited
  *   v_i ≤ plan_i · p_i         p_i whole plans of the ops room, as many as it takes
- *   maximise Σ v_i             unbounded only if some part had no limit for the day
+ *   Σ v_i ≤ shared             the limit they share
+ *   maximise Σ v_i             unbounded only if that one, and some part's own, were missing
  */
 export function exposureModel(s: ExposureSettings): string {
   const obj: string[] = [];
@@ -192,6 +214,7 @@ export function exposureModel(s: ExposureSettings): string {
     } else row(`v${i} <= ${num(s.duties.find((d) => d.id === c.id)!.limits.perDayInr)}`);
   });
   if (!obj.length) return '';
+  row(`${obj.join(' ')} <= ${num(s.sharedInr)}`);
   return ['Maximize', ` obj: ${obj.join(' ')}`, 'Subject To', ...rows, 'General', ...whole.map((v) => ` ${v}`), 'End'].join('\n');
 }
 export interface Proof {
@@ -229,7 +252,10 @@ export function changeLine(from: ExposureSettings, to: ExposureSettings): string
   const a = worstDay(from),
     b = worstDay(to);
   const most = 'The most all agents could spend alone in any 24 hours';
-  return a.moneyInr === b.moneyInr ? `${most} stays at ${rupees(b.moneyInr)}.` : `${most} goes from ${rupees(a.moneyInr)} to ${rupees(b.moneyInr)}.`;
+  // what holds it back, where the change by itself would let more through
+  const free = worstDay({ ...to, sharedInr: Infinity }).ownInr;
+  const why = free <= b.moneyInr ? '' : to.sharedInr > 0 ? ' The limit all agents share holds it there.' : ' No limit shared by all agents is set, so nothing that spends goes ahead alone.';
+  return (a.moneyInr === b.moneyInr ? `${most} stays at ${rupees(b.moneyInr)}.` : `${most} goes from ${rupees(a.moneyInr)} to ${rupees(b.moneyInr)}.`) + why;
 }
 
 // ---------- questions with a fixed answer ----------
@@ -274,7 +300,7 @@ export function askRule(id: RuleId, s: ExposureSettings, amountInr = 0): Answer 
       return { yes: false, why: `No kind of message is set to go alone.${rest}` };
     }
     case 'limits': {
-      const yes = ['AGENT_LIMITS_SET', 'AGENT_MODE_SET', 'AGENT_RESUMED', 'OPS_LIMITS_SET', 'AGENT_BOOKING_LIMITS_SET', 'AUTONOMY_BARS_SET'].some(mayWriteAlone);
+      const yes = ['AGENT_LIMITS_SET', 'AGENT_MODE_SET', 'AGENT_RESUMED', 'OPS_LIMITS_SET', 'AGENT_BOOKING_LIMITS_SET', 'AGENT_SHARED_LIMIT_SET', 'AUTONOMY_BARS_SET'].some(mayWriteAlone);
       return { yes, why: yes ? 'The list of jobs lets it.' : 'Only an admin changes a limit or a mode, or starts a stopped agent again, and each change is recorded with their name.' };
     }
   }

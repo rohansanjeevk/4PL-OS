@@ -87,6 +87,7 @@ test('bookings wait at a zero limit, still wait below one until it is earned, an
   await limits.getByLabel('Most in 24 hours, ₹').fill('500000');
   await limits.getByRole('button', { name: 'Save limits' }).click();
   await expect(limits).toContainText('limited to ₹5,00,000 a booking');
+  await expect(limits.getByRole('note', { name: 'Limit all agents share' })).toContainText('is not set, so nothing is booked alone');
   await view.getByRole('button', { name: 'Look for carriers' }).click();
   await expect(view.getByRole('status').first()).toContainText('0 booked alone, 2 waiting');
   await expect(limits.getByLabel('Earned')).toContainText('not earned yet');
