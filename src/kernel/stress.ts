@@ -12,6 +12,7 @@ import type { ShipmentState } from './types';
 import { CLIENT, LOC, PARTY } from './ref';
 import { canalPassAt, runTwin, type CostModel, type Effect, type Scenario, type StepModel, type TwinResult } from './twin';
 import type { Incident } from './radar';
+import type { ResilienceNode, StressAssumptions } from './risk';
 import type { Shock } from './world';
 import { INTENSITY, chainKg, shipmentCo2 } from './carbon';
 import { D, H } from './ids';
@@ -332,6 +333,119 @@ export function runStress(model: StepModel, own: ShipmentState[], now: number, d
     byClient,
     byLane,
     weakest,
+  };
+}
+
+// ---------- TTR/TTS in the twin’s futures (#751) ----------
+//
+// The cover arithmetic in kernel/risk.ts compares one assumed recovery time with one cover estimate.
+// This runs the same loss through the twin instead: the node is lost for the shock (a port effect at a
+// site, a carrier effect for a carrier; lanes, suppliers and IT have no twin effect and return null),
+// and each shipment through the node gets a simulated extra delay in each future, read from the paired
+// baseline and scenario quantile grids runTwin already returns. The simulated time to recover for a
+// delayed shipment-future is that extra delay plus the stated recovery ramp; its percentiles are taken
+// over the shipment-futures the loss actually delays, because a shipment due after the node reopens
+// says nothing about how long recovery takes. Those undelayed shipments do count in the share that
+// runs out, which is taken over every shipment still to pass through the node — that timing is the
+// point of simulating rather than assuming. Time to survive stays the cover estimate the caller passes
+// in (counted stock cover or an entered assumption): the twin has no demand model, so it does not
+// invent one. The shortfall and the share that run out are then the TTR/TTS comparison made inside
+// each future. Everything here is simulated, never measured, and no cost or margin figure leaves this
+// function.
+export interface TwinTtrTts {
+  nodeKey: string;
+  simulated: true;
+  /** futures run per shipment */
+  futures: number;
+  /** shipments still to pass through the node that the twin could simulate */
+  shipments: number;
+  /** of those, shipments some future of which the loss touched */
+  hit: number;
+  /** simulated time to recover, days: 10th percentile, median and 90th across the shipment-futures
+   *  the loss delays; null where it delays none */
+  ttrDays: { lo: number; median: number; hi: number } | null;
+  /** time to survive, days: the cover estimate carried in, not simulated */
+  ttsDays: number;
+  /** simulated days run out before recovery, same percentiles; null with ttrDays */
+  shortfallDays: { lo: number; median: number; hi: number } | null;
+  /** share of all shipment-futures still to pass through the node where recovery outlasts cover */
+  runsOutShare: number | null;
+  /** what was simulated, in plain words, for the screen */
+  basis: string;
+}
+
+export function twinTtrTts(
+  model: StepModel,
+  own: ShipmentState[],
+  now: number,
+  node: ResilienceNode,
+  a: StressAssumptions,
+  ttsDays: number,
+  incidents: Incident[] = [],
+  runs = 200,
+): TwinTtrTts | null {
+  if (node.scope !== 'site' && node.scope !== 'carrier') return null;
+  const shock = Math.max(0, a.shockDays);
+  const recovery = Math.max(0, a.recoveryDays);
+  const tts = Math.max(0, ttsDays);
+  const effect: Effect =
+    node.scope === 'site'
+      ? { kind: 'port', loc: node.subject, start: now, end: now + shock * D, hours: shock * 24 }
+      : { kind: 'carrier', party: node.subject, start: now, end: now + shock * D, hours: shock * 24 };
+  const basis =
+    node.scope === 'site'
+      ? `Simulated: ${place(node.subject)} lost for ${shock} days in ${runs} twin futures, plus a ${recovery}-day recovery ramp. The range is over shipment-futures the loss delays; the share that runs out is over every shipment still to pass through. TTS is the cover estimate, not simulated.`
+      : `Simulated: ${PARTY[node.subject]?.name ?? node.subject} stops for ${shock} days in ${runs} twin futures, plus a ${recovery}-day recovery ramp. The range is over shipment-futures the loss delays; the share that runs out is over every shipment still to pass through. TTS is the cover estimate, not simulated.`;
+  // only shipments still to pass through the node: one whose step there already happened cannot be
+  // delayed by losing it now, and counting it would dilute the pool with certain zeros
+  const through = own.filter(
+    (s) =>
+      !s.actualDelivery &&
+      s.legs.some((l) =>
+        node.scope === 'site'
+          ? l.milestones.some((m) => m.act == null && m.locationId === node.subject)
+          : l.partyId === node.subject && l.milestones[l.milestones.length - 1].act == null,
+      ),
+  );
+  const empty: TwinTtrTts = {
+    nodeKey: node.key, simulated: true, futures: runs, shipments: 0, hit: 0,
+    ttrDays: null, ttsDays: tts, shortfallDays: null, runsOutShare: null, basis,
+  };
+  if (!through.length) return empty;
+  const sc: Scenario = { kind: 'Port strike', loc: '', start: now, end: now + shock * D, magnitudeH: 0, effects: [effect] };
+  const res = runTwin(model, own, now, sc, incidents, runs);
+  const byId = new Map(res.ships.map((t) => [t.sid, t]));
+  const all: number[] = [];
+  const delayed: number[] = [];
+  let sampled = 0;
+  let hit = 0;
+  for (const s of through) {
+    const t = byId.get(s.id);
+    if (!t) continue;
+    sampled++;
+    if (t.hit) hit++;
+    for (let i = 0; i < t.scen.grid.length; i++) {
+      const extraDays = Math.max(0, t.scen.grid[i] - t.base.grid[i]) / 24;
+      const ttr = extraDays > 0 ? extraDays + recovery : 0;
+      all.push(ttr);
+      if (extraDays > 0) delayed.push(ttr);
+    }
+  }
+  if (!all.length) return empty;
+  delayed.sort((x, y) => x - y);
+  const q = (p: number) => delayed[Math.min(delayed.length - 1, Math.floor(p * delayed.length))];
+  const short = (v: number) => Math.max(0, v - tts);
+  return {
+    nodeKey: node.key,
+    simulated: true,
+    futures: runs,
+    shipments: sampled,
+    hit,
+    ttrDays: delayed.length ? { lo: q(0.1), median: q(0.5), hi: q(0.9) } : null,
+    ttsDays: tts,
+    shortfallDays: delayed.length ? { lo: short(q(0.1)), median: short(q(0.5)), hi: short(q(0.9)) } : null,
+    runsOutShare: all.filter((v) => v > tts).length / all.length,
+    basis,
   };
 }
 
