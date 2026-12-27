@@ -37,6 +37,7 @@ const LEVELS: { v: Limits['level']; label: string; what: string }[] = [
 ];
 
 const TeachRoutine = lazy(() => import('./TeachRoutine').then((m) => ({ default: m.TeachRoutine })));
+const ExposureLine = lazy(() => import('./Exposure').then((m) => ({ default: m.ExposureLine })));
 const AgentDesk = lazy(() => import('./AgentDesk').then((m) => ({ default: m.AgentDesk })));
 
 /** The room for incidents, and the control room for the agents' everyday work (#1181). */
@@ -777,6 +778,11 @@ function Autonomy({ limits }: { limits: Limits }) {
         </label>
       )}
       {cur.level === 2 && !(cur.perActionInr > 0) && <div className="text-small text-muted">At ₹0 per move nothing is ordered alone.</div>}
+      {draft && (
+        <Suspense fallback={null}>
+          <ExposureLine change={{ room: { level: draft.level, perActionInr: Math.max(0, Math.round(draft.perActionInr)), perIncidentInr: Math.max(0, Math.round(draft.perIncidentInr)) } }} />
+        </Suspense>
+      )}
       {draft && (
         <div className="flex items-center gap-2">
           <Btn onClick={save}>Save limits</Btn>
