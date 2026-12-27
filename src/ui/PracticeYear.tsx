@@ -186,7 +186,7 @@ function Verdict({ c }: { c: Comparison }) {
           ))}
         </ul>
       )}
-      {titleOf(c).unclear && <p className="mt-1.5 max-w-[100ch] text-body">That is not proof that they are equal: {c.seeds.length} runs of {c.days} days can miss a real difference. More or longer runs may show one.</p>}
+      {titleOf(c).unclear && <p className="mt-1.5 max-w-[100ch] text-body">No clear difference is not proof that they are equal: {c.seeds.length} runs of {c.days} days can miss a real difference. More or longer runs may show one.</p>}
     </section>
   );
 }
