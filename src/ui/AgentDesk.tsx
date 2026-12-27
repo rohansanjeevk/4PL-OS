@@ -1,6 +1,6 @@
 // The control room for agents (#1181): what waits for a person, then every agent's jobs with their mode, limits, record
 // and a stop button. Shadow answers are counted, never shown, until a person has decided the same case.
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { AGENT, type AgentId } from '@/kernel/ops';
 import { projectBars } from '@/kernel/autonomy';
@@ -21,6 +21,7 @@ import { Def } from './Explore';
 import { Btn, Chevron, cx, Intro, PageHead, SectionHead, Stat } from './bits';
 import { dur, rel } from './format';
 
+const Receipt = lazy(() => import('./Receipt').then((m) => ({ default: m.Receipt })));
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 /** cards in view before "Show all": the team stays within reach below them */
 const SHOW = 5;
@@ -198,6 +199,30 @@ function StopButton({ scope }: { scope: StopScope }) {
   );
 }
 
+/** Opens the receipt of one proposal (#1383): its proof, to save or print. */
+function ReceiptButton({ p, plain }: { p: BookedProposal; plain?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const label = `Receipt: ${p.title}`;
+  return (
+    <>
+      {plain ? (
+        <button type="button" aria-label={label} className="text-ai hover:underline" onClick={() => setOpen(true)}>
+          Receipt
+        </button>
+      ) : (
+        <Btn onClick={() => setOpen(true)}>
+          Receipt<span className="sr-only">: {p.title}</span>
+        </Btn>
+      )}
+      {open && (
+        <Suspense fallback={null}>
+          <Receipt proposalId={p.id} title={p.title} onClose={() => setOpen(false)} />
+        </Suspense>
+      )}
+    </>
+  );
+}
+
 function Card({ p }: { p: BookedProposal }) {
   const k = useKernel();
   const ui = useUi();
@@ -259,6 +284,7 @@ function Card({ p }: { p: BookedProposal }) {
               <Btn disabled={act.busy || k.role === 'viewer'} onClick={() => setOther('refused')}>
                 Refuse
               </Btn>
+              <ReceiptButton p={p} />
               {blocked && <span className="text-small text-muted">{blocked}</span>}
             </div>
           ) : (
@@ -458,7 +484,7 @@ function DutyDetail({ id, f, mode }: { id: DutyId; f: DutyFigures; mode: AgentMo
                     {p.done!.moneyInr ? ` · ${inr(p.done!.moneyInr)}` : ''}
                     {p.outcome ? ` · ${p.outcome.why}` : ''}
                   </span>
-                  {p.done!.outside && <span className="text-red"> Outside the settings: {p.done!.outside}</span>}
+                  {p.done!.outside && <span className="text-red"> Outside the settings: {p.done!.outside}</span>} <ReceiptButton p={p} plain />
                 </li>
               ))}
             </ul>

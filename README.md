@@ -77,6 +77,7 @@ otherwise.
 | Item custody | Shipment → Documents → Item custody. Choose a line for its recorded handovers, sensor readings, gaps and estimated whole-shipment emissions per leg. Save a client JSON or print to PDF. Admins can check the client copy against an internal audit bundle. |
 | Battery passport preparation file | In the sandbox, for a practice battery item: Shipment → Documents → Battery passport. Who held it and when, gaps in the custody chain, transport conditions, estimated emissions per leg with their range, and the 71 data points of the EU battery passport that the manufacturer or others must supply, listed as missing and never filled in. Exports as JSON or PDF, with a QR code of our own reference. A preparation file, not a registered passport |
 | Tamper-evident log | Every event is chained and sealed, so a changed or missing event shows; an admin can export the whole log for an auditor to verify on their own |
+| Receipts for agents' work | Ops room → Everyday work → Receipt, on anything an agent proposed or did: what it knew then, the rule and limits in force, what the Checker and the twin said, who decided and how it turned out. Save it as a file, or as a client's copy with costs, limits, names and other clients left out, and anyone can check it with one small script and no access to the app. It proves the receipt was not altered, not that the facts were true or the decision good. Carrier desk bookings and ops room moves have none yet |
 
 ### Predicting and responding
 
@@ -987,6 +988,23 @@ and reports events recorded after their shipment's latest seal. What the seals p
 a change made there after sealing shows. They travel in the same file, so whoever changes the file after export
 can rewrite them too; that, and a removed shipment, show only as a digest different from the one you were sent.
 
+### A receipt anyone can check
+
+**Ops room → Everyday work → Receipt** saves one file about one thing an agent proposed or did. Send its digest separately,
+as for the log above. Whoever gets it runs, with only Node 18:
+
+```bash
+node tools/verify-receipt.mjs receipt.json <digest>
+```
+
+The script uses none of the app's code. It checks that no line was changed, moved, added or dropped, that a shipment's records
+match its sealed history, and that the lines agree with each other: work done alone had earned it, was inside the limits and
+had no fault found, and other work had a person's approval first. It names the line that fails.
+
+A client's copy leaves whole lines out and says why, so it has the same digest as the full copy. A receipt does not prove that
+the facts were true, that nothing was left unsaid, that the decision was good, or who made the file: no server key signs it yet.
+The agents' own records are in no sealed history, so only the digest covers those lines.
+
 ### Backups and restore
 
 The free plan has no downloadable backups or point-in-time recovery, and the project stays on the free plan, so
@@ -1018,7 +1036,7 @@ not covered.
 - `src/kernel/` – the engine: events, projections, rules, simulator, radar, twin, agents, carbon, evolution
 - `src/ui/` – the apps on top
 - `server/`, `functions/`, `supabase/` – the standalone form's backend: the Claude proxy, the scheduled worker, EDI, alerts, carrier tracking, the analytics feed, and the database schema with its row-level security
-- `tools/` – things that run on their own, such as the log verifier for an auditor
+- `tools/` – things that run on their own, such as the log and receipt verifiers
 - `tests/logic/` – checks of the engine (unit tests and diagnostics); `tests/browser/` – Playwright tests and walk-throughs of the bundle
 - `.github/workflows/ci.yml` – the checks that gate `main`
 - GitHub Issues – the backlog, labelled `artifact`, `code` or `third builder` for the session that builds each item
