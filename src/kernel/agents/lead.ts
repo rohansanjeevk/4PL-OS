@@ -17,6 +17,7 @@ import { casesFrom } from '../precedent';
 import { projectNotices } from '../client';
 import { CLIENT, LOC } from '../ref';
 import { bookOf } from './gate';
+import { foldedProjection, shipmentEvents } from './book';
 
 const H = 3600_000;
 const SKIP = new Set(['RADAR', 'EVOLVED']);
@@ -29,12 +30,12 @@ export function leadContext(f: AgentFacts, now: number): LeadContext {
   return {
     now,
     gates: f.once('lead.gates', () => gatesFrom(projectDocks(events, ships, now))),
-    filings: f.once('lead.filings', () => projectFilings(events)),
-    chases: f.once('lead.chases', () => projectOutreach(events).chases),
-    warnings: f.once('lead.warnings', () => [...projectWeather(events).values()]),
-    news: f.once('lead.news', () => newsByPlace(projectNews(events), now)),
+    filings: foldedProjection(events, f.workspace, 'lead.filings', ['CUSTOMS_FILING_PREPARED', 'CUSTOMS_FILING_APPROVED', 'CUSTOMS_FILING_SENT', 'CUSTOMS_STATUS'], (evs) => projectFilings(evs)),
+    chases: foldedProjection(events, f.workspace, 'lead.chases', ['OUTREACH_DRAFTED', 'OUTREACH_DECIDED', 'OUTREACH_SENT', 'OUTREACH_ALONE_SET'], (evs) => projectOutreach(evs).chases),
+    warnings: foldedProjection(events, f.workspace, 'lead.warnings', ['WEATHER_WARNING_SET'], (evs) => [...projectWeather(evs).values()]),
+    news: newsByPlace(foldedProjection(events, f.workspace, 'lead.news', ['NEWS_SCAN', 'NEWS_SIGNAL', 'NEWS_ATTENTION', 'NEWS_TRIAGED'], (evs) => projectNews(evs)), now),
     cases: f.once('lead.cases', () => casesFrom(f.exceptions as ExceptionState[], ships)),
-    notices: f.once('lead.notices', () => projectNotices(events)),
+    notices: foldedProjection(events, f.workspace, 'lead.notices', ['CLIENT_NOTICE_APPROVED', 'CLIENT_NOTICE_SKIPPED'], (evs) => projectNotices(evs)),
     staging: f.staging,
     incidents: f.incidents,
   };
@@ -188,7 +189,7 @@ function compare(p: Proposal, f: AgentFacts): Comparison | null {
   const members = membersOf(p);
   if (members.length) return compareBrief(members, f, at);
   const a = actionOf(p);
-  const since = f.events.filter((e) => e.recordedAt > at && e.shipmentId === p.target.shipmentId && byPerson(e));
+  const since = shipmentEvents(f.events as KernelEvent[], p.target.shipmentId, f.workspace).filter((e) => e.recordedAt > at && byPerson(e));
   const mine = since.filter((e) => (e as { exceptionId?: string }).exceptionId === p.target.id);
   const resolved = mine.find((e) => e.type === 'EXC_RESOLVE');
   const asNothing = resolved?.type === 'EXC_RESOLVE' && (resolved.reason === 'NO_ACTION_NEEDED' || resolved.reason === 'DATA_CORRECTED');
@@ -205,7 +206,7 @@ function compare(p: Proposal, f: AgentFacts): Comparison | null {
 function outcome(p: Proposal, f: AgentFacts, doneAt: number): Outcome | null {
   const a = actionOf(p);
   const own = effectId(p, 0);
-  const later = f.events.filter((e) => e.recordedAt > doneAt && e.shipmentId === p.target.shipmentId && e.id !== own);
+  const later = shipmentEvents(f.events as KernelEvent[], p.target.shipmentId, f.workspace).filter((e) => e.recordedAt > doneAt && e.id !== own);
   if (a.kind === 'record-step') {
     const same = later.find((e) => e.type === 'MILESTONE' && e.classifier === 'ACT' && e.code === a.step.code && e.legSeq === a.step.legSeq);
     if (same?.type === 'MILESTONE') {

@@ -10,6 +10,7 @@ import { draftEvent, outreachKey, projectOutreach, type Chase } from '../outreac
 import { judgeIntake, VERDICT_LABEL, type IntakeJudgement } from '../intakedesk';
 import { settledStaging } from './intakesettled';
 import { effectId, type AgentFacts, type Draft, type DutyModule, type Json, type Proposal } from './contract';
+import { shipmentEvents } from './book';
 
 type Row = { shipmentId: string; legSeq: number; code: string; at: number; locationId: string; classifier: 'ACT' | 'EST'; pod?: boolean; note?: string };
 const HOUR = 3600_000;
@@ -110,7 +111,7 @@ export const INTAKE_POST: DutyModule = {
     const rows = p.action === 'post' ? rowsOf(p).filter((r) => r.classifier === 'ACT') : [];
     if (!rows.length) return null;
     const own = new Set(rowsOf(p).map((_, i) => effectId(p, i)));
-    const later = facts.events.filter((e) => e.type === 'MILESTONE' && e.classifier === 'ACT' && e.recordedAt > doneAt && !own.has(e.id)) as unknown as Row[];
+    const later = [...new Set(rows.map((r) => r.shipmentId))].flatMap((sid) => shipmentEvents(facts.events as KernelEvent[], sid, facts.workspace)).filter((e) => e.type === 'MILESTONE' && e.classifier === 'ACT' && e.recordedAt > doneAt && !own.has(e.id)) as unknown as Row[];
     let followed = 0;
     for (const r of rows) {
       const fix = later.find((e) => e.shipmentId === r.shipmentId && e.legSeq === r.legSeq && e.code === r.code && Math.abs(e.at - r.at) > 6 * HOUR);

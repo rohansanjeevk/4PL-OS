@@ -38,7 +38,7 @@ import {
 import { DUTIES, EXISTING, isDuty, isScope, mayWriteAlone, needsTwin, SPENDS } from './registry';
 import { cannot, FRESH_MS, rehearsalWaits, type Rehearsal, type Trial } from './rehearse';
 import { sharedWaits } from '../sharedlimit';
-import { bareLimits, earnedActions, isStopped, limitErrors, limitsOf, modeOf, policyOf, projectAgents, type AgentBook, type BookedProposal } from './book';
+import { bareLimits, earnedActions, isStopped, limitErrors, limitsOf, modeOf, policyOf, projectAgentsFolded, type AgentBook, type BookedProposal } from './book';
 
 export interface GateCtx {
   facts: AgentFacts;
@@ -60,10 +60,25 @@ export async function loadDuties(ids: Iterable<DutyId>): Promise<Modules> {
   }));
   return out;
 }
-export const bookOf = (f: AgentFacts): AgentBook => f.once('agents:book', () => projectAgents(f.events));
+export const bookOf = (f: AgentFacts): AgentBook => f.once('agents:book', () => projectAgentsFolded(f.events as KernelEvent[], f.workspace));
+// Worked out for one log at one moment, the same whoever asks again at that
+// moment: the runner, then guardAgents re-working the same document in put.
+// Keyed by the log's length and last event, the moment, and what staging and
+// incidents hold, so a longer log or changed staging never reads a stale
+// answer. A document that differs from the cached working still refuses.
+const factsKeyOf = (f: AgentFacts) =>
+  `${f.workspace}|${f.events.length}|${f.events[f.events.length - 1]?.id ?? ''}|${f.staging.map((x) => x.id).join(',')}|${f.incidents.map((x) => x.id).join(',')}`;
+const gateCache = new Map<string, unknown>();
+const cached = <T,>(key: string, make: () => T): T => {
+  if (!gateCache.has(key)) {
+    if (gateCache.size > 512) gateCache.clear();
+    gateCache.set(key, make());
+  }
+  return gateCache.get(key) as T;
+};
 /** Everything a duty would propose now, checked, by its id outside shadow mode. */
 function draftsNow(m: DutyModule, c: GateCtx): Map<string, Draft> {
-  return c.facts.once(`agents:drafts:${m.id}:${c.now}`, () => {
+  return cached(`drafts|${factsKeyOf(c.facts)}|${m.id}|${c.now}|${JSON.stringify(policyOf(bookOf(c.facts), m.id))}`, () => {
     const out = new Map<string, Draft>();
     for (const d of m.propose(c.facts, c.now, policyOf(bookOf(c.facts), m.id))) {
       const bad = draftErrors(m.id, d);
@@ -102,6 +117,9 @@ function current(p: Proposal, m: DutyModule, c: GateCtx): Proposal {
 
 /** Why a proposal may not be carried out with no person; empty when it may. */
 export function aloneErrors(p: BookedProposal, c: GateCtx): string[] {
+  return cached(`alone|${factsKeyOf(c.facts)}|${p.id}|${c.now}|${c.runner}|${JSON.stringify(c.rehearsed?.get(p.id) ?? null)}`, () => aloneErrorsNow(p, c));
+}
+function aloneErrorsNow(p: BookedProposal, c: GateCtx): string[] {
   const b = bookOf(c.facts);
   const a = DUTIES[p.duty]?.actions[p.action];
   if (!a) return ['This is not one of its actions.'];
@@ -116,7 +134,7 @@ export function aloneErrors(p: BookedProposal, c: GateCtx): string[] {
   out.push(...limitErrors(b, p.duty, p.moneyInr, c.now), ...sharedWaits(p.moneyInr ?? 0, c.facts.events, c.now));
   if (needsTwin(a)) out.push(...rehearsalWaits(c.rehearsed?.get(p.id), c.now));
   const f = c.facts;
-  if (!f.once(`agents:earned:${p.duty}`, () => earnedActions(b, p.duty, f.events as KernelEvent[])).has(p.action)) out.push('This kind of action has not earned it yet.');
+  if (!cached(`earned|${factsKeyOf(f)}|${p.duty}`, () => earnedActions(b, p.duty, f.events as KernelEvent[])).has(p.action)) out.push('This kind of action has not earned it yet.');
   if ([...b.proposals.values()].some((o) => o.duty === p.duty && o.action === p.action && o.target.id === p.target.id && (o.status === 'refused' || o.status === 'changed'))) out.push('A person decided against this for the same item before.');
   return [...new Set(out)];
 }
@@ -124,7 +142,7 @@ export function aloneErrors(p: BookedProposal, c: GateCtx): string[] {
 // ---------- the Checker (#1189) ----------
 /** The Checker's faults in a proposal now: its rules, worked out afresh, and whatever Claude has raised before. */
 export function faultsNow(p: Proposal & Pick<BookedProposal, 'checked'>, m: DutyModule, c: GateCtx): Fault[] {
-  const rules = c.facts.once(`agents:faults:${p.id}:${c.now}`, (): Fault[] => {
+  const rules = cached(`faults|${factsKeyOf(c.facts)}|${p.id}|${c.now}`, (): Fault[] => {
     try {
       return checkProposal(p, m.effects(p, c.facts, { actor: deskActor(p.duty), at: c.now + 2 }), c.facts, c.now);
     } catch (e) {
@@ -174,14 +192,24 @@ export function trialsNow(mods: Modules, c: GateCtx): { id: string; trial: Trial
  *  how finished ones turned out. Nothing when nothing changed, so a quiet run writes nothing. `words` and `ai` come from
  *  Claude, by proposal id, and only change how a reason reads. */
 export function recordRun(mods: Modules, c: GateCtx, said: { words?: Record<string, string>; ai?: Partial<Record<DutyId, { calls: number; chars: number }>> } = {}): KernelEvent[] {
+  const key = `run|${factsKeyOf(c.facts)}|${c.now}|${Object.keys(mods).sort().join(',')}|${JSON.stringify(said)}|${JSON.stringify([...(c.rehearsed ?? [])].sort())}`;
+  return cached(key, () => recordRunNow(mods, c, said));
+}
+function recordRunNow(mods: Modules, c: GateCtx, said: { words?: Record<string, string>; ai?: Partial<Record<DutyId, { calls: number; chars: number }>> } = {}): KernelEvent[] {
   const b = bookOf(c.facts);
   const out: KernelEvent[] = [];
+  const byDuty = new Map<DutyId, BookedProposal[]>();
+  for (const p of b.proposals.values()) {
+    const list = byDuty.get(p.duty) ?? [];
+    list.push(p);
+    byDuty.set(p.duty, list);
+  }
   for (const m of Object.values(mods) as DutyModule[]) {
     const mode = modeOf(b, m.id);
     if (mode === 'off' || isStopped(b, m.id)) continue;
     const shadow = mode === 'shadow';
     const drafts = draftsNow(m, c);
-    const all = [...b.proposals.values()].filter((p) => p.duty === m.id);
+    const all = byDuty.get(m.id) ?? [];
     const proposals = [...drafts.values()]
       .map((d) => toProposal(m.id, d, shadow, c.facts.workspace))
       .filter((p) => !b.proposals.has(p.id))
@@ -220,7 +248,9 @@ export function recordRun(mods: Modules, c: GateCtx, said: { words?: Record<stri
 export const aloneNow = (mods: Modules, c: GateCtx): BookedProposal[] =>
   [...bookOf(c.facts).proposals.values()].filter((p) => {
     const m = mods[p.duty];
-    return p.status === 'waiting' && m && draftsNow(m, c).has(p.id) && !aloneErrors(p, c).length && !checkerErrors(p, m, c).length;
+    // cheap refusals first: most waiting proposals are not set to act alone,
+    // and asking a duty what it would propose now is the expensive part
+    return p.status === 'waiting' && m && !aloneErrors(p, c).length && draftsNow(m, c).has(p.id) && !checkerErrors(p, m, c).length;
   });
 
 /** What carrying a proposal out writes. Throws with the reason when it may not be. */

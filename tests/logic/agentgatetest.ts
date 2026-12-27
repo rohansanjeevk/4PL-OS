@@ -8,7 +8,8 @@ import { ADMIN_ONLY_AWAITING_DB, allowsEvent, refused, type Role } from '../../s
 import { AGENT, ROOM } from '../../src/kernel/ops';
 import { checkedWords, deskActor, effectId, makeFacts, type AgentFacts, type Draft, type DutyModule } from '../../src/kernel/agents/contract';
 import { DUTIES, DUTY_IDS, EXISTING, mayWriteAlone, SPENDS } from '../../src/kernel/agents/registry';
-import { agentStandings, comparedCases, isStopped, limitsOf, modeOf, projectAgents, waitingFor } from '../../src/kernel/agents/book';
+import { agentStandings, comparedCases, isStopped, limitsOf, modeOf, projectAgents, projectAgentsFolded, shipmentEvents, waitingFor, type AgentBook } from '../../src/kernel/agents/book';
+import { rng } from '../../src/kernel/ids';
 import { aloneErrors, aloneNow, bookOf, decideEvents, doneEvents, guardAgents, guardStopped, isAgentDoc, limitsEvent, modeEvent, personsEvents, recordRun, resumeEvent, stopEvent, type GateCtx } from '../../src/kernel/agents/gate';
 import { DEFAULT_BARS } from '../../src/kernel/autonomy';
 
@@ -194,4 +195,38 @@ ok('and people can still work', (put([approvedBy('I31', 'admin', now)], ctx()), 
 // ---------- the record shows what went round the gate ----------
 const slipped = projectAgents(log.concat([{ ...doneEvents(p30().id === '' ? '' : waitingFor(book()).find((p) => p.target.id === 'I33')!.id, false, mods, ctx())[0], actor: deskActor(D), alone: true } as unknown as KernelEvent]));
 ok('anything done alone outside the settings then in force is marked, not hidden', [...slipped.proposals.values()].find((p) => p.target.id === 'I33')!.done?.outside === 'it was stopped');
+// ---------- folding forward gives the same record, event by event (#1543) ----------
+{
+  const r = rng(1543);
+  const evs: KernelEvent[] = [];
+  const ids: string[] = [];
+  const base = (i: number, type: string, actor: string, body: object) =>
+    ({ id: `fold-${i}`, aggregateId: '_agents', shipmentId: `S${i % 7}`, type, occurredAt: T0 + i * 1000, recordedAt: T0 + i * 1000, source: 'system', actor, ...body }) as unknown as KernelEvent;
+  for (let i = 0; i < 600; i++) {
+    const pick = r();
+    if (pick < 0.4 || !ids.length) {
+      const id = `fp-${ids.length}`;
+      ids.push(id);
+      evs.push(base(i, 'AGENT_PROPOSED', deskActor(D), {
+        duty: D, shadow: r() < 0.3, withdrawn: ids.filter(() => r() < 0.02),
+        proposals: [{ id, duty: D, simulated: true, action: 'approve', target: { kind: 'invoice', id: `I${Math.floor(r() * 20)}`, ref: 'x' }, key: `k${i}`, title: 't', reason: 'r', evidence: [{ text: 'e', source: 's' }], moneyInr: Math.floor(r() * 5000), contacts: 'none' }],
+      }));
+    } else if (pick < 0.55) evs.push(base(i, 'AGENT_DECIDED', 'admin', { proposalId: ids[Math.floor(r() * ids.length)], decision: ['approved', 'refused', 'changed'][Math.floor(r() * 3)] }));
+    else if (pick < 0.7) evs.push(base(i, 'AGENT_DONE', deskActor(D), { proposalId: ids[Math.floor(r() * ids.length)], duty: D, action: 'approve', alone: r() < 0.5, moneyInr: Math.floor(r() * 5000), effects: [], limits: { perDay: 5, perActionInr: 10000, perDayInr: 50000 } }));
+    else if (pick < 0.8) evs.push(base(i, 'AGENT_OUTCOME', deskActor(D), { duty: D, items: [{ proposalId: ids[Math.floor(r() * ids.length)], good: r() < 0.5, why: 'w' }] }));
+    else if (pick < 0.85) evs.push(base(i, 'AGENT_MODE_SET', 'admin', { duty: D, mode: ['shadow', 'propose', 'alone', 'off'][Math.floor(r() * 4)] }));
+    else if (pick < 0.9) evs.push(base(i, 'AGENT_LIMITS_SET', 'admin', { duty: D, limits: { perDay: Math.floor(r() * 10), perActionInr: 10000, perDayInr: 50000 } }));
+    else if (pick < 0.95) evs.push(base(i, r() < 0.5 ? 'AGENT_STOPPED' : 'AGENT_RESUMED', 'admin', { scope: r() < 0.5 ? 'all' : 'finance' }));
+    else evs.push(base(i, 'MILESTONE', 'sim', { classifier: 'ACT', code: 'PU', legSeq: 1, at: T0 + i * 1000 }));
+  }
+  const show = (b: AgentBook) => JSON.stringify({ proposals: [...b.proposals.values()], modes: b.modes, limits: b.limits, stops: [...b.stops.entries()], changes: b.changes, ai: b.ai });
+  let same = true;
+  for (let n = 0; n <= evs.length; n += 37) {
+    if (show(projectAgentsFolded(evs.slice(0, n), 'fold-test')) !== show(projectAgents(evs.slice(0, n)))) same = false;
+  }
+  ok('folding forward gives the same record as rebuilding, at every prefix', same && show(projectAgentsFolded(evs, 'fold-test')) === show(projectAgents(evs)));
+  ok('a shorter or different log rebuilds instead of folding', show(projectAgentsFolded(evs.slice(0, 50), 'fold-test')) === show(projectAgents(evs.slice(0, 50))));
+  ok('events by shipment are the log filtered to that shipment',
+    JSON.stringify(shipmentEvents(evs, 'S3', 'fold-test').map((e) => e.id)) === JSON.stringify(evs.filter((e) => e.shipmentId === 'S3').map((e) => e.id)));
+}
 done();

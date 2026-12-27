@@ -111,7 +111,14 @@ export function when(t: number, loc?: string): string {
   const f = new Intl.DateTimeFormat('en-GB', { timeZone: l?.tz ?? 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
   return `${f.format(t)} ${l ? `${l.name} local time` : 'India time'}`;
 }
-const dayOf = (t: number) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }).format(t);
+const dayFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
+const dayLabels = new Map<number, string>();
+const dayOf = (t: number) => {
+  const day = Math.floor((t + 5.5 * 36e5) / 864e5);
+  let label = dayLabels.get(day);
+  if (!label) dayLabels.set(day, (label = dayFmt.format(t)));
+  return label;
+};
 
 type Leg = ShipmentState['legs'][number];
 const act = (leg: Leg | undefined, code: string) => leg?.milestones.find((m) => m.code === code)?.act;

@@ -28,16 +28,44 @@ export function financeState(f: AgentFacts): FinanceState {
     return { invoices: m.invoices, ledger: projectRecoveries(events, last), threads: projectThreads(events), ships: withArchived(ships, archived), cards: p.cards, contractFor: m.contractFor, gates, euaPrices: projectEua(events), sandbox: f.workspace === 'sandbox' };
   });
 }
+/** Invoices and their recovery cases by id, indexed once per state (#1543):
+ *  compare and outcome run for every finished proposal at every step. */
+const financeIndex = new WeakMap<FinanceState, { invoices: Map<string, FinanceState['invoices'][number]>; cases: Map<string, FinanceState['ledger']['cases']> }>();
+function indexOf(st: FinanceState) {
+  let ix = financeIndex.get(st);
+  if (!ix) {
+    const cases = new Map<string, FinanceState['ledger']['cases']>();
+    for (const c of st.ledger.cases) {
+      const ids = c.source.kind === 'audit' ? [c.source.invoiceId] : c.source.kind === 'finding' ? [...new Set((c.source.lines ?? []).map((l) => l.invoiceId))] : [];
+      for (const id of ids) cases.set(id, [...(cases.get(id) ?? []), c]);
+    }
+    ix = { invoices: new Map(st.invoices.map((i) => [i.id, i])), cases };
+    financeIndex.set(st, ix);
+  }
+  return ix;
+}
+const lastByLog = new Map<string, number>();
+const lastRecordedAt = (f: AgentFacts) => {
+  const key = `${f.workspace}|${f.events.length}|${f.events[f.events.length - 1]?.id ?? ''}`;
+  if (!lastByLog.has(key)) {
+    if (lastByLog.size > 64) lastByLog.clear();
+    lastByLog.set(key, f.events.reduce((a, e) => Math.max(a, e.recordedAt), 0));
+  }
+  return lastByLog.get(key)!;
+};
+const invoiceOf = (st: FinanceState, id: string) => indexOf(st).invoices.get(id);
+const casesOf = (st: FinanceState, id: string) => indexOf(st).cases.get(id) ?? [];
+
 /** An approval a person must make is its own action, which the registry never lets go alone. */
 export function actionOf(p: FinanceProposal, st: FinanceState, now: number): string {
   if (p.step === 'escalate') return 'brief';
-  if (p.step === 'approve' && mayGoAlone(p, st.invoices.find((i) => i.id === p.invoiceId), now)) return 'approve_checked';
+  if (p.step === 'approve' && mayGoAlone(p, invoiceOf(st, p.invoiceId), now)) return 'approve_checked';
   return p.step;
 }
 export function toDraft(p: FinanceProposal, st: FinanceState, now: number): Draft {
   // the letter is not stored with the proposal: it is long, and `financeProposals` writes the same one again
   const params: Record<string, Json> = { step: p.step, ccy: p.ccy, creditAsked: p.creditAsked, ...(p.replyId ? { replyId: p.replyId } : {}), ...(p.caseId ? { caseId: p.caseId } : {}) };
-  const why = p.step === 'approve' ? mayGoAlone(p, st.invoices.find((i) => i.id === p.invoiceId), now) : null;
+  const why = p.step === 'approve' ? mayGoAlone(p, invoiceOf(st, p.invoiceId), now) : null;
   return {
     action: actionOf(p, st, now),
     target: { kind: 'invoice', id: p.invoiceId, ref: p.number },
@@ -53,10 +81,10 @@ export function toDraft(p: FinanceProposal, st: FinanceState, now: number): Draf
 
 function compare(p: Proposal, f: AgentFacts): Comparison | null {
   const st = financeState(f);
-  const inv = st.invoices.find((i) => i.id === p.target.id);
+  const inv = invoiceOf(st, p.target.id);
   if (!inv) return null;
   const t = st.threads.get(inv.id);
-  const cases = st.ledger.cases.filter((c) => c.source.kind === 'audit' && c.source.invoiceId === inv.id);
+  const cases = casesOf(st, inv.id).filter((c) => c.source.kind === 'audit');
   const paid = inv.status === 'Approved' || inv.status === 'Exported';
   const settled = inv.credit != null;
   const said = (agreed: boolean, did: string): Comparison => ({ agreed, did });
@@ -90,7 +118,7 @@ function compare(p: Proposal, f: AgentFacts): Comparison | null {
       // the key holds how many chases there were; a later chase, or a case closed without one, is the person's answer
       const c = cases.find((x) => x.id === p.params?.caseId);
       const last = c?.chases[c.chases.length - 1];
-      const raised = f.events.find((e) => e.type === 'AGENT_PROPOSED' && e.proposals.some((x) => x.id === p.id))?.recordedAt;
+      const raised = (p as { at?: number }).at; // the book carries when it was proposed (#1543)
       if (!c || raised == null) return null;
       if (last && last.at >= raised) return said(true, 'Chased the carrier');
       return c.closedAt != null && c.closedAt >= raised ? said(false, 'Closed the case') : null;
@@ -101,15 +129,14 @@ function compare(p: Proposal, f: AgentFacts): Comparison | null {
 }
 function outcome(p: Proposal, f: AgentFacts, doneAt: number): Outcome | null {
   const st = financeState(f);
-  const inv = st.invoices.find((i) => i.id === p.target.id);
+  const inv = invoiceOf(st, p.target.id);
   if (!inv) return null;
-  const lines = (c: FinanceState['ledger']['cases'][number]) => (c.source.kind === 'audit' ? c.source.invoiceId === inv.id : c.source.kind === 'finding' && !!c.source.lines?.some((l) => l.invoiceId === inv.id));
-  const cases = st.ledger.cases.filter(lines);
+  const cases = casesOf(st, inv.id);
   switch (p.params?.step as FinanceStep) {
     case 'approve': {
       const late = cases.find((c) => c.raisedAt > doneAt && c.status !== 'rejected');
       if (late) return { good: false, why: `Money was asked back on it later: ${late.description}` };
-      const last = f.events.reduce((a, e) => Math.max(a, e.recordedAt), 0);
+      const last = lastRecordedAt(f);
       return last - doneAt >= SETTLED_DAYS * D ? { good: true, why: `Nothing was asked back on it in ${SETTLED_DAYS} days` } : null;
     }
     case 'dispute':
