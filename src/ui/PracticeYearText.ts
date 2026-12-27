@@ -61,7 +61,7 @@ export const LONG_TEST = {
 export const longTestText = (t = LONG_TEST) => ({
   head: 'In our own longer test, agents that only propose did worse than rules with a person.',
   body: `They caught fewer tricks: ${t.propose.ordinary} against ${t.rules.ordinary} in the ordinary world, and ${t.propose.rough} against ${t.rules.rough} in the rough one. For agents acting alone there was no clear difference. Most of the gap was one job the agents were not given then, chasing wrong arrival times. They have it now, so a new test is due.`,
-  source: `${t.runs} simulated runs of ${t.days} days in each world, ${t.date}. before that change. Not a result of a run you make here.`,
+  source: `${t.runs} simulated runs of ${t.days} days in each world, ${t.date}, before that change. Not a result of a run you make here.`,
 });
 
 export const MARK: Record<Mark['kind'], { label: string; tone: 'ok' | 'red' | 'amber' | 'ink' }> = {
