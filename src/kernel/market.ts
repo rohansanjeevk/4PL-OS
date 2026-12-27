@@ -21,8 +21,6 @@ import type { RfqLane } from './rfq';
 import { benchmark, cardMatch, gapToMarket, modeOfUnit, projectIndex, sameTruck, truckSpec, UNITS, type IndexEntry, type MarketUnit } from './spend';
 import type { Ccy } from './orders';
 import { hash } from './ids';
-import { missingFields, sheetDate, toRecords, type RowError, type SheetMapping } from './sheets';
-import { resolveLocation } from './intake';
 
 const D = 864e5;
 export type MarketFigure = IndexEntry & { by: string; at: number };
@@ -278,7 +276,6 @@ export function invoiceMarketNotes(inv: InvoiceState, ships: Map<string, Shipmen
 }
 
 // ---------- from a spreadsheet ----------
-const CCYS: Ccy[] = ['INR', 'USD', 'EUR'];
 const UNIT_WORDS: [RegExp, MarketUnit][] = [
   [/^(index|trend|points?)$/, 'index'],
   [/40|feu/, '40ft container'],
@@ -293,79 +290,6 @@ export function unitFromText(t: string): MarketUnit | undefined {
   if (UNITS.includes(v as MarketUnit)) return v as MarketUnit;
   return UNIT_WORDS.find(([re]) => re.test(v))?.[1];
 }
-/** Rows of a market sheet to figures, with every row's problems. Places by id, code or name; '*' (or all) for a trend index over every lane. */
-export function readMarket(rows: string[][], m: SheetMapping): { entries: IndexEntry[]; errors: RowError[]; rows: number } {
-  const { records } = toRecords(rows);
-  const miss = missingFields(m, 'market');
-  if (miss.length) return { entries: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
-  const place = (t: string) => resolveLocation(t);
-  // the calendar day as written, at UTC midnight, as the hand-entry form stores it (so both give the same ref)
-  const date = (t: string) => {
-    const v = sheetDate(t, 'Asia/Kolkata');
-    if (v == null) return undefined;
-    const d = new Date(v + 5.5 * 3600e3);
-    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-  };
-  const out = new Map<string, IndexEntry>();
-  const errors: RowError[] = [];
-  for (const { row, r } of records) {
-    const get = (k: string) => (m[k] ? (r[m[k]] ?? '') : '').trim();
-    const err: string[] = [];
-    const source = get('source');
-    if (!source) err.push('no source name');
-    const unit = unitFromText(get('unit'));
-    if (!unit) err.push(`unit "${get('unit')}" is not 40ft container, 20ft container, kg, trip, tonne or index`);
-    const all = (t: string) => /^(\*|all|any|every lane|india|national)$/i.test(t.trim());
-    const fromRaw = get('origin');
-    const toRaw = get('destination');
-    const from = unit === 'index' && all(fromRaw || '*') ? '*' : place(fromRaw);
-    const to = unit === 'index' && all(toRaw || '*') ? '*' : place(toRaw);
-    if (!from) err.push(`unknown place "${fromRaw}"`);
-    if (!to) err.push(`unknown place "${toRaw}"`);
-    if ((from === '*') !== (to === '*')) err.push('a trend index is for one lane or for every lane, so give both places or neither');
-    if (from === '*' && !get('mode')) err.push('a trend index for every lane needs its mode (ocean, air or road)');
-    const value = Number(get('value').replace(/[,\s₹$€]/g, '').replace(/(inr|usd|eur)$/i, ''));
-    if (!(value > 0)) err.push(`value "${get('value')}" is not a number above zero`);
-    const ccyRaw = get('currency').toUpperCase();
-    const ccy = (ccyRaw ? CCYS.find((x) => x === ccyRaw) : 'INR') as Ccy | undefined;
-    if (!ccy) err.push(`currency "${get('currency')}" is not INR, USD or EUR`);
-    const asOf = date(get('date'));
-    if (asOf == null) err.push(`unreadable date "${get('date')}"`);
-    const modeRaw = get('mode').toLowerCase();
-    const mode = modeRaw ? (['ocean', 'air', 'road'] as const).find((x) => x === modeRaw) : undefined;
-    if (modeRaw && !mode) err.push(`mode "${get('mode')}" is not ocean, air or road`);
-    if (unit && unit !== 'index' && mode && mode !== modeOfUnit({ unit })) err.push(`a figure per ${unit} is not for ${mode}`);
-    const truck = get('truck');
-    if (truck && unit && unit !== 'trip' && unit !== 'tonne' && unit !== 'index') err.push('a truck type goes with a figure per trip or per tonne');
-    if (err.length || !unit || !from || !to || !ccy || asOf == null) {
-      errors.push(...err.map((msg) => ({ row, msg })));
-      continue;
-    }
-    const e: IndexEntry = {
-      ref: '',
-      source,
-      indexLane: get('indexLane'),
-      from,
-      to,
-      value,
-      ccy,
-      unit,
-      asOf,
-      ...(truck ? { truck } : {}),
-      ...(mode ? { mode } : unit === 'index' ? {} : { mode: modeOfUnit({ unit }) }),
-      ...(get('basePeriod') ? { basePeriod: get('basePeriod') } : {}),
-      via: 'sheet',
-    };
-    e.ref = marketRef(e);
-    if (out.has(e.ref)) {
-      errors.push({ row, msg: 'a second figure for the same source, lane, unit, truck and day' });
-      continue;
-    }
-    out.set(e.ref, e);
-  }
-  return { entries: [...out.values()], errors, rows: records.length };
-}
-
 /** Practice market figures for the sandbox: one a week for 8 weeks for some of the given cards' lanes, about 5–15%
  *  below their rates, plus a road trend index. The screen gates the button on canSimulate; each row says it is practice. */
 export function sampleMarketRows(cards: CardState[], now: number, seed = 1): string[][] {

@@ -1,0 +1,77 @@
+import { ok, done } from './_ok';
+import { buildEquipment, projectOrders, sampleOrders } from '../../src/kernel/orders';
+import { lanesFor } from '../../src/kernel/lanes';
+import { manualLegs } from '../../src/kernel/work';
+import { project } from '../../src/kernel/projector';
+import { draftInvoice, projectBilling, revenueFor, type BillRow, type ClientRate } from '../../src/kernel/billing';
+import { projectPay } from '../../src/kernel/payables';
+import { invoiceSheet, exportColumns } from '../../src/kernel/sheets';
+import { orderPath } from '../../src/kernel/orderpath';
+import type { KernelEvent } from '../../src/kernel/types';
+
+const T = Date.UTC(2026, 11, 20, 8), H = 3600000;
+const order = sampleOrders(1, T, 42)[0];
+const lane = lanesFor(order.origin, order.destination, order.clientId)[0];
+const load = { id: 'made-up-load', ref: 'made-up-load', clientId: order.clientId, orderIds: [order.id], laneId: lane.id, equipment: buildEquipment(lane.id, order.weightKg, order.volumeCbm), startAt: T + H, simulated: true, autopilot: false };
+const legs = manualLegs([{ mode: 'road', partyId: 'DLV', from: order.origin, to: order.destination, departAt: T + H, arriveAt: T + 3 * H }]);
+const plan = { ref: 'made-up-shipment', clientId: order.clientId, origin: order.origin, destination: order.destination, incoterm: 'DAP', refs: { PO: order.ref }, legs, weightKg: order.weightKg, pieces: 1 };
+let sequence = 0;
+const e = (type: string, at: number, body: object, shipmentId = '_orders') => ({ id: `made-up-${++sequence}`, aggregateId: shipmentId, shipmentId, occurredAt: at, recordedAt: at, source: 'sim', actor: 'sim', type, ...body }) as KernelEvent;
+const events: KernelEvent[] = [e('ORDER_CREATED', T, { order })];
+const rate: ClientRate = { id: 'made-up-rate', clientId: order.clientId, mode: 'any', basis: 'perShipment', value: 1000, ccy: 'INR', validFrom: T };
+function snapshot() {
+  const ships = project(events, T + 20 * H), ord = projectOrders(events, ships, T + 20 * H), billing = projectBilling(events);
+  const shipment = ships.get('made-up-shipment'), state = ord.orders.get(order.id)!, loadState = state.loadId ? ord.loads.get(state.loadId) : undefined;
+  const rev = shipment ? revenueFor(shipment, billing.rates, () => null) : null;
+  const bill: BillRow | undefined = shipment ? { s: shipment, revenue: rev, revenueInr: rev?.complete ? rev.inr : null, costInr: null, marginInr: null, invoiceId: billing.billed.get(shipment.id) } : undefined;
+  const receivables = projectPay(events, [], billing.invoices, T + 20 * H).receivables;
+  return { shipment, bill, path: orderPath({ order: state, load: loadState, shipment, bill, invoices: billing.invoices, receivables, events }) };
+}
+const doneStep = (id: string): boolean => snapshot().path.steps.find(s => s.id === id)?.done ?? false;
+ok('new order starts with the plan gap', doneStep('ordered') && /plan/i.test(snapshot().path.gap?.reason ?? ''));
+events.push(e('LOAD_PLANNED', T + 1, { load }));
+ok('planning is projected and a carrier gap is shown', doneStep('planned') && /carrier/i.test(snapshot().path.gap?.reason ?? ''));
+const projected = projectOrders(events, new Map(), T + 20 * H).loads.get(load.id)!;
+for (const leg of projected.legs) {
+  const tender = { id: `made-up-tender-${leg.seq}`, loadId: load.id, legSeq: leg.seq, partyId: 'DLV', rank: 1, rate: 100, ccy: 'INR', rateInr: 100, expiresAt: T + 40 * H };
+  events.push(e('TENDER_SENT', T + 2, { tender }), e('TENDER_RESPONSE', T + 3, { tenderId: tender.id, loadId: load.id, response: 'accepted' }));
+}
+ok('accepted carriers are projected before booking', doneStep('carrier') && /booked/i.test(snapshot().path.gap?.reason ?? ''));
+events.push(e('SHIPMENT_CREATED', T + 4, { plan }, 'made-up-shipment'), e('LOAD_BOOKED', T + 5, { loadId: load.id, bookedShipmentId: 'made-up-shipment' }));
+ok('the booking appears and movement is still open', doneStep('booked') && /movement/i.test(snapshot().path.gap?.reason ?? ''));
+events.push(e('MILESTONE', T + H, { legSeq: 1, classifier: 'ACT', code: 'PICKED_UP', at: T + H, locationId: order.origin }, 'made-up-shipment'));
+ok('a reported movement is shown', doneStep('moving') && /delivery/i.test(snapshot().path.gap?.reason ?? ''));
+events.push(e('MILESTONE', T + 3 * H, { legSeq: 1, classifier: 'ACT', code: 'DELIVERED', at: T + 3 * H, locationId: order.destination }, 'made-up-shipment'));
+ok('delivery with no proof points to proof', doneStep('delivered') && !doneStep('proof') && /proof/i.test(snapshot().path.gap?.reason ?? ''));
+events.push(e('CLIENT_RATE_SET', T + 3 * H + 1, { rate }));
+const noProof = snapshot().bill!;
+const legacy = draftInvoice([noProof], order.clientId, T, T + 20 * H, 18, 1, 'made-up-invoice');
+const strict = draftInvoice([noProof], order.clientId, T, T + 20 * H, 18, 1, 'made-up-invoice', [], undefined, undefined, { requireProof: true });
+const override = draftInvoice([noProof], order.clientId, T, T + 20 * H, 18, 1, 'made-up-invoice', [], undefined, undefined, { requireProof: true, includeWithoutProof: true });
+ok('legacy draft keeps its default; proof filtering requires an explicit person override', !!legacy && strict === null && !!override);
+const pass = { shipmentId: 'made-up-shipment:pass:TOLL', ref: plan.ref, deliveredAt: T + 3 * H, amountInr: 50, how: 'Approved pass-through' };
+ok('a pass-through for the same unproved shipment is excluded too', !draftInvoice([noProof], order.clientId, T, T + 20 * H, 18, 1, 'x', [pass], undefined, undefined, { requireProof: true }));
+ok('a pass-through without a shipment proof record is held', !draftInvoice([], order.clientId, T, T + 20 * H, 18, 1, 'x', [pass], undefined, undefined, { requireProof: true }));
+ok('an explicitly included pass-through keeps the order reference', draftInvoice([noProof], order.clientId, T, T + 20 * H, 18, 1, 'x', [pass], undefined, undefined, { requireProof: true, includeWithoutProof: true })?.lines.find(l => l.shipmentId === pass.shipmentId)?.orderRef === order.ref);
+ok('the client order reference is on the invoice line and client export', legacy?.lines[0].orderRef === order.ref && invoiceSheet(legacy!, true).rows[0].orderRef === order.ref && exportColumns(invoiceSheet(legacy!, true)).some(c => c.key === 'orderRef'));
+ok('client export excludes cost and margin', !exportColumns(invoiceSheet(legacy!, true)).some(c => /cost|margin|how/i.test(c.key)));
+events.pop(); // remove the price again to test the next gap
+const pod = e('POD_UPLOADED', T + 4 * H, { legSeq: 1 }, 'made-up-shipment');
+events.push(pod);
+ok('proof without a client rate points to billing', doneStep('proof') && /price/i.test(snapshot().path.gap?.reason ?? ''));
+events.push(e('CLIENT_RATE_SET', T + 4 * H + 1, { rate }));
+const bill = snapshot().bill!;
+const inv = draftInvoice([bill], order.clientId, T, T + 20 * H, 18, 1, 'made-up-invoice', [], undefined, undefined, { requireProof: true })!;
+ok('priced without an invoice points to billing', doneStep('priced') && /not on an invoice/i.test(snapshot().path.gap?.reason ?? ''));
+events.push(e('CLIENT_INVOICE_DRAFTED', T + 5 * H, { invoice: inv }));
+ok('a drafted invoice waits for approval', doneStep('draft') && /approval/i.test(snapshot().path.gap?.reason ?? ''));
+events.push(e('CLIENT_INVOICE_DECIDED', T + 6 * H, { invoiceId: inv.id, decision: 'approved' }));
+ok('approval waits for a receipt', doneStep('approved') && /payment/i.test(snapshot().path.gap?.reason ?? ''));
+events.push(e('RECEIPT_RECORDED', T + 7 * H, { invoiceId: inv.id, amountInr: inv.totalInr / 2 }));
+ok('a part receipt is not shown as fully paid', !doneStep('paid') && /payment/i.test(snapshot().path.gap?.reason ?? ''));
+events.push(e('RECEIPT_RECORDED', T + 7 * H + 1, { invoiceId: inv.id, amountInr: inv.totalInr / 2 }));
+const finished = snapshot().path;
+ok('receipts complete every projected step without inventing a settlement time', finished.steps.every(s => s.done) && !finished.gap && finished.steps.find(s => s.id === 'paid')?.at === undefined);
+events.push(e('CLIENT_INVOICE_DECIDED', T + 8 * H, { invoiceId: inv.id, decision: 'void' }));
+ok('a void invoice does not count as drafted or paid and asks for a new one', !doneStep('draft') && !doneStep('paid') && /voided/i.test(snapshot().path.gap?.reason ?? ''));
+done();

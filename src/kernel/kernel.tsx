@@ -75,7 +75,7 @@ import { applyReference, type Client, type CustomRef, type Location, type Party 
 import { applyLanes, laneById, laneErrors, lanesFor, laneServes, type Lane } from './lanes';
 import { checkGroup, planGroups, projectReplan, REPLAN_EVENT_TYPES, replanKey, toCheck } from './replan';
 import { projectRoadTime } from './roadtime';
-import { creditErrors, draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoiceState, type ClientRate, type InvoiceLineOut } from './billing';
+import { creditErrors, draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoiceState, type ClientRate, type DraftInvoiceOptions, type InvoiceLineOut } from './billing';
 import { cleanGstSettings, collected, creditSplit, projectGst, type GstSettings } from './gst';
 import { collectedTax, creditTax, entityForClient, projectTaxMarkets, type MarketContext } from './taxmarkets';
 import { invoiceLines as returnInvoiceLines, projectGoodsReturns } from './returns';
@@ -93,6 +93,7 @@ import { bookingArrival, bookingEvents, bookingTrial, trialKey, cancelBookingEve
 import { guardNegotiation, isNegotiationEvent, openNegotiation, replyEvents, stopNegotiation, type Subject } from './negotiation';
 import { fitSteps } from './twin';
 import type { Rehearsal, Trial } from './agents/rehearse';
+import { guardShared, sharedLeft } from './sharedlimit';
 import { decisionEvents, guardRoom, projectLimits, projectPlans, spentAlone, type Plan, type PlanState } from './ops';
 import { earnedKinds, projectBars, standings } from './autonomy';
 import { acceptance, decidedMoves } from './overrides';
@@ -346,7 +347,7 @@ export interface KernelApi {
   claimStep: (claimId: string, shipmentId: string, step: { type: 'CLAIM_NOTICE_SENT' | 'CLAIM_FILED'; ref?: string; amount?: number } | { type: 'CLAIM_SETTLED'; recovered: number; ccy: Ccy; note?: string } | { type: 'CLAIM_CLOSED'; outcome: 'rejected' | 'withdrawn'; note?: string }) => Promise<void>;
   saveClientRate: (r: ClientRate, removed?: boolean) => Promise<void>;
   /** gstPct is used only when the invoice cannot be split by state (#384): the team's or the client's state is not known */
-  draftClientInvoice: (clientId: string, from: number, to: number, gstPct: number) => Promise<string | null>;
+  draftClientInvoice: (clientId: string, from: number, to: number, gstPct: number, options?: DraftInvoiceOptions) => Promise<string | null>;
   /** the team's GSTIN, state, rates per SAC code and reverse-charge rate (#384), or the defaults */
   gst: GstSettings & { setBy?: string; setAt?: number };
   saveGstSettings: (s: GstSettings) => Promise<void>;
@@ -1201,15 +1202,15 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const teachCtx = useRef<() => TeachCtx>(() => {
     throw new Error('not connected');
   });
-  const agentsWritten = useRef<KernelEvent[]>([]); // agent documents written here and not yet back in the log
+  // what agents, bookings and the ops room wrote here and is not yet back in the log. Every gate reads the one list, so that no two
+  // of them can each use the last of the limit they share (#1459)
+  const held = useRef<{ ws: Workspace; event: KernelEvent }[]>([]);
   const bookingCtx = useRef<() => BookingCtx>(() => {
     throw new Error('not connected');
   });
-  const bookingWritten = useRef<KernelEvent[]>([]); // booking documents written here and not yet back in the log
   const roomLog = useRef<() => KernelEvent[]>(() => {
     throw new Error('not connected');
   });
-  const roomWritten = useRef<{ ws: Workspace; event: KernelEvent }[]>([]); // the ops room's records written here and not yet back in the log
   const put = useCallback(async (path: string, data: Record<string, unknown>) => {
     if (!queue.current) throw new Error('not connected');
     // nothing is written on live while the clock is set, so a live `recordedAt` is always the real time (#1378)
@@ -1224,7 +1225,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       throw new Error('Emission factors are available only in local storage until shared permissions are enforced.');
     // role permissions, action by action: the kernel refuses what the role may not write, whatever the screen did
     // agents (#1181): what a desk or a stopped agent may write is decided from the log, before anything else is looked at.
-    // Nothing is awaited between the check and `agentsWritten`, so two writes at once cannot both use the last of a limit
+    // Nothing is awaited between the checks and `held`, so two writes at once cannot both use the last of a limit
     const written = pending as KernelEvent[];
     const sharedNo = tm.sharedClockRefusal(written); // Evolution's events reach live too: never on a set clock
     if (sharedNo) throw new clock.ClockRefused(sharedNo);
@@ -1247,21 +1248,18 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     }
     guardAutopilot(written, () => bookingCtx.current()); // the autopilot is held to the same limits and record (#1209)
     guardRoom(written, () => roomLog.current(), clock.now()); // the ops room's ceiling for a day, over every plan (#1395)
+    guardShared(written, () => roomLog.current(), clock.now(), wsRef.current); // and the one limit every agent shares (#1459)
     // a live event document has its own path, so the sandbox and live copies of one event never share one (#303)
     // a batch too big for one shared-store document goes as parts that each fit (#918)
     const q = queue.current;
-    // held from here, before the write lands, so the next booking counts this one against the limits
-    if (byAgent) agentsWritten.current = [...agentsWritten.current, ...written];
-    const held = booking || written.some((e) => e.type === 'TENDER_SENT' && e.actor === 'system'); // the autopilot's too
-    if (held) bookingWritten.current.push(...(pending as KernelEvent[]));
-    const byRoom = written.filter((e) => e.type === 'OPS_PLAN' || e.type === 'OPS_PLAN_DECIDED' || e.type === 'OPS_ACTED_ALONE' || e.type === 'OPS_LIMITS_SET' || e.type === 'MITIGATION').map((event) => ({ ws: wsRef.current, event: event as KernelEvent }));
-    roomWritten.current.push(...byRoom);
+    // held from here, before the write lands, so the next step counts this one against the limits
+    const whole = byAgent || booking || written.some((e) => e.type === 'TENDER_SENT' && e.actor === 'system'); // the autopilot's too
+    const mine = written.filter((e) => whole || e.type === 'AGENT_SHARED_LIMIT_SET' || e.type === 'OPS_PLAN' || e.type === 'OPS_PLAN_DECIDED' || e.type === 'OPS_ACTED_ALONE' || e.type === 'OPS_LIMITS_SET' || e.type === 'MITIGATION').map((event) => ({ ws: wsRef.current, event }));
+    if (mine.length) held.current = [...held.current, ...mine];
     try {
       await Promise.all(fitDoc(workspacePath(path, wsRef.current), stampWorkspace(path, data, wsRef.current)).map((d) => q.put(d.path, d.data)));
     } catch (e) {
-      if (byAgent) agentsWritten.current = agentsWritten.current.filter((x) => !written.includes(x));
-      if (held) bookingWritten.current = bookingWritten.current.filter((x) => !(pending as KernelEvent[]).includes(x));
-      roomWritten.current = roomWritten.current.filter((x) => !byRoom.includes(x));
+      if (mine.length) held.current = held.current.filter((x) => !mine.includes(x));
       throw e;
     }
   }, [backend]);
@@ -1731,12 +1729,12 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     return inv.id;
   };
   const decideCreditNote = (creditId: string, decision: 'approved' | 'void') => writeEvent({ ...billEvent(`cdec:${creditId}:${decision}`), type: 'CLIENT_CREDIT_DECIDED', creditId, decision });
-  const draftClientInvoice = async (clientId: string, from: number, to: number, gstPct: number) => {
+  const draftClientInvoice = async (clientId: string, from: number, to: number, gstPct: number, options?: DraftInvoiceOptions) => {
     const b = billEvent(`inv:${clientId}`);
     const rows = [...shipments.values()].map(billRow);
     const rets = returnInvoiceLines(projectGoodsReturns(events, clock.now()), clientId, from, to, billing.billed, (sid) => (shipments.get(sid) ?? archived.get(sid))?.plan.ref ?? sid);
     const pass = passThroughLines(audit.invoices, clientId, new Set(clientContracts.get(clientId)?.terms.passThrough ?? []), to, (sid) => shipments.get(sid) ?? archived.get(sid), billing.billed);
-    const inv = draftInvoice(rows, clientId, from, to, gstPct, billing.invoices.filter((i) => i.clientId === clientId).length + 1, `CI${hash(b.id).slice(0, 9).toUpperCase()}`, [...rets, ...pass], { supplier: gstSettings, recipient: CLIENT[clientId] ?? {}, settings: gstSettings }, marketFor(clientId));
+    const inv = draftInvoice(rows, clientId, from, to, gstPct, billing.invoices.filter((i) => i.clientId === clientId).length + 1, `CI${hash(b.id).slice(0, 9).toUpperCase()}`, [...rets, ...pass], { supplier: gstSettings, recipient: CLIENT[clientId] ?? {}, settings: gstSettings }, marketFor(clientId), options);
     if (!inv) return null;
     await writeEvent({ ...b, type: 'CLIENT_INVOICE_DRAFTED', invoice: inv });
     return inv.id;
@@ -1836,7 +1834,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       if (!current) throw new Error('Plan unavailable. Refresh before approving.');
       // acting alone is checked against the limits and earned kinds in the event log, not what the screen holds (#247)
       const log = roomLog.current();
-      const alone = auto ? { limits: projectLimits(log), spentInr: spentAlone(log, clock.now()), earned: earnedKinds(standings(acceptance(decidedMoves(plans, events)), reviews.values(), projectBars(events))) } : undefined;
+      const alone = auto ? { limits: projectLimits(log), spentInr: spentAlone(log, clock.now()), sharedLeftInr: sharedLeft(log, clock.now()), earned: earnedKinds(standings(acceptance(decidedMoves(plans, events)), reviews.values(), projectBars(events))) } : undefined;
       const d = decisionEvents(current, approved, shipments, exceptions, me, auto, clock.now(), alone);
       for (const e of d.events) await writeEvent(e);
       const moves = d.moves,
@@ -2054,14 +2052,19 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
 
   // ---- the booking agent (#1173) ----
+  const lastHeld = useRef<{ of: unknown; ws: Workspace; events: KernelEvent[] } | null>(null);
+  const heldHere = () => {
+    if (held.current.some((x) => x.ws === workspace && eventIds.has(x.event.id))) held.current = held.current.filter((x) => x.ws !== workspace || !eventIds.has(x.event.id));
+    if (lastHeld.current?.of !== held.current || lastHeld.current.ws !== workspace) lastHeld.current = { of: held.current, ws: workspace, events: held.current.filter((x) => x.ws === workspace).map((x) => x.event) };
+    return lastHeld.current.events;
+  };
   roomLog.current = () => {
-    roomWritten.current = roomWritten.current.filter((x) => x.ws !== workspace || !eventIds.has(x.event.id));
-    const extra = roomWritten.current.filter((x) => x.ws === workspace).map((x) => x.event);
+    const extra = heldHere();
     return extra.length ? [...events, ...extra] : events;
   };
   bookingCtx.current = () => {
     const t = clock.now();
-    const extra = (bookingWritten.current = bookingWritten.current.filter((e) => !eventIds.has(e.id)));
+    const extra = heldHere();
     const evs = extra.length ? [...events, ...extra] : events;
     return { events: evs, loads: extra.length ? projectOrders(evs, shipments, t).loads : ord.loads, shipments, cards, rateCards: auditP.cards, evidence: auditP.evidence, blocked: blockedRef.current, workspace: wsRef.current, role: roleRef.current, me, now: t, rehearsed: (d) => rehearsed.current.get(trialKey(d)) };
   };
@@ -2159,8 +2162,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   // ---- agents' everyday work (#1181) ----
   const lastFacts = useRef<{ key: unknown[]; facts: AgentFacts } | null>(null);
   const agentFacts = () => {
-    if (agentsWritten.current.some((e) => eventIds.has(e.id))) agentsWritten.current = agentsWritten.current.filter((e) => !eventIds.has(e.id));
-    const extra = agentsWritten.current;
+    const extra = heldHere();
     const incidents = radar?.incidents ?? [];
     const key = [events, extra, shipments, archived, exceptions, staging, radar, wsRef.current];
     if (!lastFacts.current || key.some((x, i) => x !== lastFacts.current!.key[i]))

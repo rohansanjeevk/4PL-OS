@@ -25,9 +25,7 @@ import type { Ccy } from './orders';
 import type { DockState } from './docks';
 import { sacFor, type InvoiceLineOut } from './billing';
 import { CHARGE_LABEL, conv, money, type ChargeCode, type InvoiceState, type RateCard } from './audit';
-import { missingFields, sheetDate, toRecords, type RowError, type SheetMapping } from './sheets';
-import { LOC, canonicalRef } from './ref';
-import { resolveLocation } from './intake';
+import { canonicalRef } from './ref';
 import type { FamilyId } from './eventfamily';
 
 const H = 36e5;
@@ -270,42 +268,6 @@ export function allowedText(card: Pick<RateCard, 'version' | 'charges' | 'fuel' 
 }
 
 // ---------- diesel prices from a sheet ----------
-/** Rows of weekly diesel prices. A date anywhere in a week stands for that week; a second row for a week is an error. */
-export function readDiesel(rows: string[][], m: SheetMapping): { prices: DieselPrice[]; errors: RowError[]; rows: number } {
-  const { records } = toRecords(rows);
-  const miss = missingFields(m, 'diesel');
-  if (miss.length) return { prices: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
-  const out = new Map<number | string, DieselPrice>();
-  const errors: RowError[] = [];
-  for (const { row, r } of records) {
-    const g = (k: string) => (m[k] ? (r[m[k]] ?? '') : '');
-    const t = sheetDate(g('week'), 'Asia/Kolkata');
-    const v = Number(g('price').replace(/[,\s₹]/g, '').replace(/(inr|\/l|per litre|\/litre)$/i, ''));
-    const err: string[] = [];
-    if (t == null) err.push(`unreadable date "${g('week')}"`);
-    if (!(v >= 1 && v <= 1000)) err.push(`price "${g('price')}" is not ₹ per litre between 1 and 1,000`);
-    if (err.length || t == null) {
-      errors.push(...err.map((msg) => ({ row, msg })));
-      continue;
-    }
-    const ws = weekStart(t);
-    // an optional place (#407): that place's own price for the should-cost estimate, not the fuel clauses' price
-    const placeText = g('place').trim();
-    const place = placeText ? resolveLocation(placeText) : undefined;
-    if (placeText && !place) {
-      errors.push({ row, msg: `unknown place "${placeText}"` });
-      continue;
-    }
-    const key = place ? `${place}|${ws}` : ws;
-    if (out.has(key)) {
-      errors.push({ row, msg: `a second price for the week of ${weekLabel(ws)}${place ? ` at ${LOC[place]?.name ?? place}` : ''}` });
-      continue;
-    }
-    out.set(key, place ? { weekStart: ws, inrPerL: v, place } : { weekStart: ws, inrPerL: v });
-  }
-  return { prices: [...out.values()].sort((a, b) => a.weekStart - b.weekStart || (a.place ?? '').localeCompare(b.place ?? '')), errors, rows: records.length };
-}
-
 /** Sample weekly prices for the sandbox (the screen gates the button on canSimulate). */
 export function sampleDieselRows(now: number, weeks = 12, seed = 1): string[][] {
   const rows: string[][] = [['Week', 'Diesel ₹ per litre']];

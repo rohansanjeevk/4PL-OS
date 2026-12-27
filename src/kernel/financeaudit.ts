@@ -38,7 +38,7 @@ const D = 864e5;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const inrOf = (v: number, c: Ccy) => r2(conv(v, c, 'INR'));
 /** Rounding allowed between two amounts that should be the same. */
-const near = (c: Ccy) => (c === 'INR' ? 1 : 0.05);
+export const near = (c: Ccy) => (c === 'INR' ? 1 : 0.05);
 export const MAX_CHASES = 3;
 export const REPLY_MAX = 6000;
 

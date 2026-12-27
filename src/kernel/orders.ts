@@ -10,6 +10,7 @@ import { distanceKm, eligibleParties, PROFILES } from './sim';
 import { laneById, laneDuration, laneLegTemplates } from './lanes';
 import type { FamilyId } from './eventfamily';
 import type { ShipperPlanning } from './practiceshipper';
+import { numberFormat } from './intl';
 
 // ---------- types ----------
 export interface OrderLine {
@@ -124,7 +125,7 @@ export function fxFromEvents(events: Iterable<{ type: string }>): Partial<Record
 export const fxRate = (c: Ccy) => FX[c];
 export const toInr = (v: number, c: Ccy) => v * FX[c];
 export const fmtMoney = (v: number, c: Ccy) =>
-  new Intl.NumberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(v);
+  numberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(v);
 
 // ---------- load building ----------
 const OCEAN_EQ = [

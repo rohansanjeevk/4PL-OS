@@ -3,8 +3,8 @@
 import { ok, done } from './_ok';
 import type { KernelEvent } from '../../src/kernel/types';
 import { CUSTOMS_READINESS as desk } from '../../src/kernel/agents/customsready';
-import { makeFacts, toProposal, type AgentFacts, type Draft } from '../../src/kernel/agents/contract';
-import { decideEvents, draftErrors, modeEvent, recordRun, type GateCtx } from '../../src/kernel/agents/gate';
+import { makeFacts, toProposal, type AgentFacts, type Draft, type DutyModule } from '../../src/kernel/agents/contract';
+import { decideEvents, draftErrors, modeEvent, recordRun, trialsNow, type GateCtx } from '../../src/kernel/agents/gate';
 import { projectAgents, waitingFor } from '../../src/kernel/agents/book';
 import { DUTIES } from '../../src/kernel/agents/registry';
 import { askedEvent, customsReadiness } from '../../src/kernel/customsready';
@@ -69,4 +69,18 @@ ok('proposing, the screen can match it to its message', wait.length === 1 && wai
 const yes = decideEvents(wait[0].id, 'approved', undefined, mods, ctx(log, NOW + 2000));
 ok('approving records the decision and writes nothing else', yes.map((e) => e.type).join() === 'AGENT_DECIDED,AGENT_DONE');
 ok('once a person has asked, it is not proposed again', !desk.propose(factsOf([...made.events, by('CUSTOMS_ASKED', NOW + H, { asked: { id: 'z', forShipment: sid, holder: message.holder, gaps: (d.params!.gaps as string[]), subject: '', body: '' } })]), NOW + H, policy).length);
+// An imported shipment may have no customer reference. Its malformed customs draft must not stop other duties.
+const emptyRefFacts = factsOf(made.events);
+emptyRefFacts.shipments.get(sid)!.plan.ref = '';
+const malformed = desk.propose(emptyRefFacts, NOW, policy);
+const finance: DutyModule = { ...desk, id: 'finance.audit', propose: () => [{ action: 'approve', target: { kind: 'invoice', id: 'made-up-invoice', ref: 'made-up-invoice' }, key: 'test', title: 'Review invoice', reason: 'Practice invoice.', evidence: [{ text: 'Practice.', source: 'Sample.' }], moneyInr: 0, contacts: 'none' }] };
+const both = { 'customs.readiness': desk, 'finance.audit': finance };
+const bothCtx: GateCtx = { facts: emptyRefFacts, role: 'admin', me: 'u1', now: NOW, runner: 'page' };
+ok('empty shipment reference produces the invalid draft that was reported', malformed.length > 0 && malformed.some(x => draftErrors('customs.readiness', x).length > 0));
+let continued = false;
+try { trialsNow(both, bothCtx); const events = recordRun(both, bothCtx); continued = events.some(e => e.type === 'AGENT_PROPOSED' && e.duty === 'finance.audit') && !events.some(e => e.type === 'AGENT_PROPOSED' && e.duty === 'customs.readiness'); } catch { /* assertion reports a gate that still aborts */ }
+ok('an invalid customs draft is dropped and another duty still runs through the gate', continued);
+const mixed: DutyModule = { ...desk, propose: () => [malformed[0], d] };
+const sameDuty = recordRun({ 'customs.readiness': mixed }, { ...bothCtx, facts: factsOf(made.events) });
+ok('one invalid draft does not hide a valid draft from the same duty', sameDuty.some(e => e.type === 'AGENT_PROPOSED' && e.proposals.length === 1 && e.proposals[0].target.ref === d.target.ref));
 done();

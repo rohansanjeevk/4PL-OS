@@ -2,12 +2,13 @@
 // 8, 6, 4 digits and the chapter with the level said; the duty formula against the worked example; exemptions only
 // when claimed; the tariff's date in the rate's label; sample schedules ignored in Live; landed cost using it.
 import { ok, done } from './_ok';
-import { exemptionsFor, lookupTariff, projectTariff, readRate, readTariff, sampleTariffRows, scheduleDate, tariffBatches, tariffTable, WORKED_EXAMPLE, LINES_PER_EVENT, type TariffLine } from '../../src/kernel/tariff';
+import { exemptionsFor, lookupTariff, projectTariff, sampleTariffRows, tariffBatches, tariffTable, WORKED_EXAMPLE, LINES_PER_EVENT, type TariffLine } from '../../src/kernel/tariff';
 import { dutyOn, landedCost } from '../../src/kernel/landed';
 import { guessMapping, toRecords } from '../../src/kernel/sheets';
 import { dutyTable, sources } from '../../src/kernel/sources';
 import { roleFor } from '../../src/kernel/roles';
 import { readDocByRules, sameHs, type Doc } from '../../src/kernel/docs';
+import { readRate, readTariff, scheduleDate } from '../../src/kernel/sheetreads';
 
 const E = (x: object[]) => x as { type: string; recordedAt?: number }[];
 

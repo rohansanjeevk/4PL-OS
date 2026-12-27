@@ -1,15 +1,8 @@
 // A receipt for one proposal (#1383): opened from its card, saved, and checked by the separate checker with the digest the
-// page shows; a client's copy leaves lines out and still passes. What must be left out is proved in tests/logic/receipttest.ts.
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import type { Page } from '@playwright/test';
+// page shows; a client's copy leaves lines out and still passes. The same for a move the ops room proposed (#1451); a booking's is in
+// bookingagent.spec.ts. What must be left out is proved in tests/logic/receipttest.ts and spendreceipttest.ts.
 import { test, expect, loadDemo } from './fixtures';
-
-const save = async (page: Page) => {
-  const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save the file' }).click()]);
-  return { name: d.suggestedFilename(), path: await d.path() };
-};
-const check = (path: string, digest: string) => execFileSync(process.execPath, ['tools/verify-receipt.mjs', path, digest], { encoding: 'utf8' });
+import { checkBothCopies } from './receiptfile';
 
 test('receipt: opened from a proposal, saved, and checked without the app', async ({ app }) => {
   const { page } = app;
@@ -34,21 +27,37 @@ test('receipt: opened from a proposal, saved, and checked without the app', asyn
   await expect(dialog.getByRole('button', { name: 'Seal the history' })).toHaveCount(0, { timeout: 30_000 });
   await expect(lines).toContainText('The seal on the shipment’s history');
 
-  const digest = (await dialog.getByText(/^[0-9a-f]{64}$/).textContent())!;
-  const full = await save(page);
-  expect(full.name).toMatch(/^Receipt .+\.json$/);
-  expect(check(full.path, digest)).toContain(digest);
-
-  await dialog.getByRole('button', { name: 'Client’s copy' }).click();
-  await expect(dialog).toContainText(/\d+ of \d+ lines left out/);
-  await expect(lines).toContainText('Left out of this copy. It holds internal amounts.');
-  await expect(dialog.getByText(digest, { exact: true })).toBeVisible(); // the same digest for both copies
-  const client = await save(page);
-  expect(client.name).toContain('client copy');
-  expect(check(client.path, digest)).toContain(digest);
-  expect(readFileSync(client.path, 'utf8')).not.toMatch(/₹|Inr"/);
+  await checkBothCopies(page);
 
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
+  expect(app.errors).toEqual([]);
+});
+
+test('receipt: a move the ops room proposed shows the limits, and who let it through', async ({ app }) => {
+  const { page } = app;
+  test.setTimeout(180_000);
+  await loadDemo(app);
+  const main = page.locator('main');
+  await page.evaluate(() => (location.hash = 'ops'));
+  const convene = main.getByRole('button', { name: /Convene the room|Convene again/ }).first();
+  await expect(convene).toBeVisible({ timeout: 60_000 });
+  await convene.click();
+  const approve = main.getByRole('button', { name: /^Approve \d+ move/ });
+  await expect(approve).toBeVisible({ timeout: 90_000 });
+  const dialog = page.getByRole('dialog', { name: /^Receipt/ });
+  const lines = dialog.getByLabel('Lines of the receipt');
+  const open = main.getByRole('button', { name: /^Receipt: / }).first();
+  // before anybody decides
+  await open.click();
+  await expect(lines).toContainText('None: it waits for a person. Acting alone was off');
+  await expect(lines).toContainText('₹0 in 24 hours');
+  await page.keyboard.press('Escape');
+  await approve.click();
+  await expect(main.getByTestId('plan-review')).toBeVisible({ timeout: 30_000 });
+  await open.click();
+  await expect(lines).toContainText('None: a person decided. Acting alone was off');
+  await expect(lines).toContainText('A person approved it');
+  expect(await checkBothCopies(page)).toContain('Decided by a person, not by the limits.');
   expect(app.errors).toEqual([]);
 });

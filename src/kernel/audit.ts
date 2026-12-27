@@ -11,6 +11,7 @@ import { allowedText, extrasFor, fuelLine, projectDiesel, type DieselPrice, type
 import type { FamilyId } from './eventfamily';
 import { NO_MERGES, mergedIds, type MergedIds } from './mergedids';
 import { foldCards } from './mergedcards';
+import { numberFormat } from './intl';
 
 // ---------- types ----------
 export type ChargeCode = 'BASE' | 'FUEL' | 'THC' | 'DO' | 'DOC' | 'DEMURRAGE' | 'STORAGE' | 'DETENTION' | 'TAX' | 'OTHER' | 'LOADING' | 'UNLOADING' | 'STOP' | 'TOLL' | 'ETS' | 'FUELEU';
@@ -120,7 +121,7 @@ type Ev<T extends AuditEvent['type']> = Extract<KernelEvent, { type: T }>;
 
 // ---------- money helpers ----------
 export const conv = (v: number, from: Ccy, to: Ccy) => (from === to ? v : (v * fxRate(from)) / fxRate(to));
-export const money = (v: number, c: Ccy) => new Intl.NumberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { style: 'currency', currency: c, maximumFractionDigits: c === 'INR' ? 0 : 2 }).format(v);
+export const money = (v: number, c: Ccy) => numberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { style: 'currency', currency: c, maximumFractionDigits: c === 'INR' ? 0 : 2 }).format(v);
 
 export function chargeFromText(t: string): ChargeCode {
   const s = t.toLowerCase();

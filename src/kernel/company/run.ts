@@ -27,7 +27,8 @@
 //               (`tenderEvent`) and it writes the carrier's acceptance itself, which would stand in for the world
 //
 //   the gate    there is no kernel `put` in Node, so every write here goes through `put` below, which does what the
-//               kernel's does for these events: `guardAgents` on an agent document, `guardStopped`, then the role check
+//               kernel's does for these events: `guardAgents` on an agent document, `guardStopped`, the role check, then
+//               `guardShared`
 //               (`refused`, a desk's own events carrying the admin's limit instead of a role). A refused document is not
 //               written and goes in `RunResult.refusals` with the gate's own words. The kernel's other guards do not apply
 //               to what a run writes: `guardTaught` (no routine is taught in a run), `guardBooking` and `guardNegotiation`
@@ -42,7 +43,8 @@
 //               work, not as refusals
 //   settings    a duty's mode and limits are written by the stand-in admin at the start, through the gate. `agents-propose`
 //               with none given sets every duty to propose; `agents-alone` with none given sets every duty to act alone
-//               with the limits left at zero, the app's default, so nothing is done alone. Nothing earned is seeded
+//               with the limits left at zero, the app's default, so nothing is done alone. The limit every agent shares (#1459) is
+//               set to what the given ones add up to, so a run's settings mean what they say. Nothing earned is seeded
 //   the person  `OutsideWorld.decide` says when the stand-in reaches a waiting item and what they decide; the runner reaches
 //               at most `approver.perDay` a day, oldest first. They act as 'person:stand-in', with the admin role only where
 //               the action needs it (`needsAdmin`, e.g. approving an invoice), and the contributor role otherwise
@@ -64,6 +66,7 @@ import { dutyTable } from '../sources';
 import { DUTIES, DUTY_IDS } from '../agents/registry';
 import { bookOf, decideEvents, doneEvents, guardAgents, guardStopped, isAgentDoc, limitsEvent, modeEvent, needsAdmin, personsEvents, recordRun, trialsNow, aloneNow, type GateCtx, type Modules } from '../agents/gate';
 import { isStopped } from '../agents/book';
+import { guardShared } from '../sharedlimit';
 import { rehearseAll, type Rehearsal, type Trial } from '../agents/rehearse';
 import { financeAudit } from '../agents/finance';
 import { LEAD_EXCEPTIONS } from '../agents/lead';
@@ -259,6 +262,7 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
       guardStopped(evs, () => bookOf(c.facts));
       const no = refused(c.role, { kind: 'batch', events: byAgent ? personsEvents(evs) : evs });
       if (no) throw new Error(`Refused by role: a ${c.role} may not write ${no.type}.`);
+      guardShared(evs, () => log, c.now, 'sandbox');
       const fresh = evs.filter((e) => !ids.has(e.id));
       for (const e of fresh) {
         ids.add(e.id);
@@ -297,6 +301,8 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
       put([modeEvent(duty, set.mode, ctx('admin'))], ctx('admin'), { duty });
       if (set.limits) put([limitsEvent(duty, set.limits, ctx('admin'))], ctx('admin'), { duty });
     }
+    const perDayInr = Object.values(given ?? {}).reduce((a, d) => a + (d?.mode === 'alone' ? (d.limits?.perDayInr ?? 0) : 0), 0);
+    if (perDayInr > 0) put([{ id: evtId('manual', 'company', 'shared-limit'), aggregateId: '_agents', shipmentId: '_agents', occurredAt: s.start, recordedAt: s.start, source: 'manual', actor: PERSON, type: 'AGENT_SHARED_LIMIT_SET', perDayInr } as KernelEvent], ctx('admin'));
   }
 
   let next = 0;

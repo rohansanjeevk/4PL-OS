@@ -626,6 +626,12 @@ export async function readClientContractWithClaude(text: string): Promise<CReadi
   return verifyClient(text, fromClaudeClient(j));
 }
 
+/** Claude reads a message for how goods and doors are handled (#1384); an instruction whose quote is not in the text is dropped. */
+export async function readHandlingWithClaude(text: string) {
+  const { fromClaudeHandling, handlingPrompt } = await import('./setupcrew');
+  return fromClaudeHandling(await sampleJson(handlingPrompt(text), { maxTokens: 2000 }), text);
+}
+
 // ---------- shipping documents ----------
 /** Claude reads a shipping document into fields; each quoted passage is then checked against the text (docs.ts). */
 /** Claude checks the rule reader's fields (#314); the rules' values stand, its view is shown beside them. */
