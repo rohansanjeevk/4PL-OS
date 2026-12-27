@@ -162,7 +162,7 @@ function Review({ item, note }: { item: StagingItem; note: React.ReactNode }) {
             Open the original in Gmail
           </a>
         )}
-        {!!item.extracted?.invoice && <p className="mt-1 text-[12.5px] text-muted">The invoice waits in Freight audit → From documents, where it is checked against the contract and entered.</p>}
+        {!!item.extracted?.invoice && <p className="mt-1 text-[12.5px] text-muted">{done ? 'The invoice went on to the freight audit.' : 'The invoice waits in Freight audit → Before paying, where it is checked against the contract.'}</p>}
         {!papers && (
         <div className="mt-2 flex flex-wrap gap-x-4 text-[12.5px]">
           <span>

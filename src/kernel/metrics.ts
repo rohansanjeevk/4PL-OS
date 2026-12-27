@@ -1075,6 +1075,41 @@ export function tenderHistory(ships: Iterable<ShipmentState>, now: number): { ke
   return [...groups.values()].map(g => ({ key: g.key, mode: g.mode, from: g.from, to: g.to, perMonth: Math.round(g.n / 12 * 10) / 10, carriers: g.carriers, avgWeightKg: g.weightCount ? Math.round(g.totalWeight / g.weightCount) : 0, months: months.map((month, i) => ({ month, legs: g.counts[i] })) })).sort((a, b) => b.perMonth - a.perMonth || a.key.localeCompare(b.key));
 }
 
+// ---- invoices before they are paid (#1403) ----
+/** One arrival, as kernel/beforepaying.ts judged it. An invoice is one row however many copies of it came. */
+export interface PayCheck {
+  outcome: 'arrived' | 'agrees' | 'doubtful' | 'cannot' | 'decided';
+  /** billed, in INR; null when no total could be read */
+  totalInr: number | null;
+  /** the part in doubt, in INR; it is inside totalInr */
+  doubtInr: number;
+  arrivedAt: number;
+  dueAt?: number;
+}
+export const BEFORE_PAYING = {
+  name: 'Held back before paying',
+  definition: 'The billed total of every undecided invoice that is in doubt or cannot be checked, in INR at the app’s exchange rates. The whole invoice is held, not only the part in doubt, which is shown beside it and never added. An invoice with no readable total is counted but adds no money, and a copy of one already here is not counted. Waiting is from arrival to now, as the median with its range from 6 invoices up. Past due is the invoice date plus the carrier’s payment terms (30 days unless set).',
+};
+export function beforePaying(rows: readonly PayCheck[], now: number) {
+  const n = { arrived: 0, agrees: 0, doubtful: 0, cannot: 0, decided: 0 };
+  let heldInr = 0, doubtInr = 0, agreesInr = 0, noTotal = 0, overdue = 0;
+  const waits: number[] = [];
+  for (const r of rows) {
+    n[r.outcome]++;
+    if (r.outcome === 'decided') continue;
+    waits.push(Math.max(0, now - r.arrivedAt) / D);
+    if (r.dueAt != null && r.dueAt < now) overdue++;
+    if (r.outcome === 'agrees') agreesInr += r.totalInr ?? 0;
+    if (r.outcome !== 'doubtful' && r.outcome !== 'cannot') continue;
+    if (r.totalInr == null) noTotal++;
+    heldInr += r.totalInr ?? 0;
+    doubtInr += r.doubtInr;
+  }
+  waits.sort((a, b) => a - b);
+  const m = waits.length;
+  return { n, all: rows.length, open: m, heldInr, doubtInr, agreesInr, noTotal, overdue, waitDays: m ? (waits[(m - 1) >> 1] + waits[m >> 1]) / 2 : null, waitRange: medianRange(waits) };
+}
+
 // ---------- what the app said, against what happened (#1404) ----------
 export interface HeldUp {
   k: number;
