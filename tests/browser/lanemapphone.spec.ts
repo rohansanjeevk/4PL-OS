@@ -34,10 +34,11 @@ test('the lanes map can be used on a phone, with and without a lesson open', asy
     });
   expect((await map.boundingBox())!.height).toBeGreaterThanOrEqual(300);
   expect(await seen(), 'all of the map is on screen').toBeGreaterThanOrEqual(300);
-  await shot('1-map');
-
-  // the credit is a button until it is asked for
+  // the credit is open at first, then folds to a button that opens it again
   const credit = map.locator('.maplibregl-ctrl-attrib');
+  await expect(credit).toContainText('OpenStreetMap', { useInnerText: true });
+  await page.waitForTimeout(5_500);
+  await shot('1-map');
   await expect(credit).not.toContainText('OpenStreetMap', { useInnerText: true });
   await credit.locator('.maplibregl-ctrl-attrib-button').click();
   await expect(credit).toContainText('OpenStreetMap', { useInnerText: true });

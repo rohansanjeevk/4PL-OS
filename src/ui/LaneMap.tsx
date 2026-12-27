@@ -177,12 +177,16 @@ export function LaneMap({ selection = null, onClear }: { selection?: LaneSelecti
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     m.on('load', () => setStyled(true));
     m.on('idle', () => setState((s) => (s === 'failed' ? s : 'ready')));
-    // the credit opens over a third of a phone's map: fold it to its button once the map is drawn
+    // the credit opens over a third of a phone's map: fold it to its button after five seconds, the soonest OpenStreetMap's
+    // guidelines allow without a touch (osmfoundation.org/wiki/Attribution, read 27 December 2026)
+    let fold: ReturnType<typeof setTimeout> | undefined;
     if (narrow())
       m.once('idle', () => {
-        const credit = m.getContainer().querySelector('.maplibregl-ctrl-attrib');
-        credit?.classList.remove('maplibregl-compact-show');
-        credit?.removeAttribute('open');
+        fold = setTimeout(() => {
+          const credit = m.getContainer().querySelector('.maplibregl-ctrl-attrib');
+          credit?.classList.remove('maplibregl-compact-show');
+          credit?.removeAttribute('open');
+        }, 5_000);
       });
     m.on('error', (e) => {
       // a WebGL failure cannot recover; other errors (a bad feature) leave the map usable
@@ -217,6 +221,7 @@ export function LaneMap({ selection = null, onClear }: { selection?: LaneSelecti
       if (id) setSite(String(id));
     });
     return () => {
+      clearTimeout(fold);
       m.remove();
       map.current = null;
     };
