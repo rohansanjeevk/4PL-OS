@@ -30,7 +30,7 @@ import { forecastOf } from './promise';
 import { runTwin, type StepModel } from './twin';
 import type { Incident } from './radar';
 import { legOnTime } from './sla';
-import { wilson } from './metrics';
+import { wilson } from './stats';
 import { checkBooking } from './checker';
 import { judge, projectBars } from './autonomy';
 import { sharedWaits } from './sharedlimit';

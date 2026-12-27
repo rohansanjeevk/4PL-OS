@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { ok, done } from './_ok';
-import { AiError, incidentBrief, setSampleProvider } from '../../src/kernel/ai';
+import { AiError, setSampleProvider } from '../../src/kernel/ai';
+import { incidentBrief } from '../../src/kernel/aitasks';
 import { ruleIncidentBrief } from '../../src/kernel/incidentbrief';
 import type { Incident } from '../../src/kernel/radar';
 

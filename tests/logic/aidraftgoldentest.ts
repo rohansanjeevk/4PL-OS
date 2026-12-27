@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { ok, done } from './_ok';
-import { rewordPlaybook, setSampleProvider, tenderHighlights } from '../../src/kernel/ai';
+import { setSampleProvider } from '../../src/kernel/ai';
+import { rewordPlaybook, tenderHighlights } from '../../src/kernel/aitasks';
 import { checkReword, rewordPrompt, stepLine, type Draft } from '../../src/kernel/knowhow';
 import { analyseLane, checkHighlights } from '../../src/kernel/tenderanalysis';
 import { DEFAULT_COUNTER, rankLane, type BidState, type Rfq, type RfqLane } from '../../src/kernel/rfq';

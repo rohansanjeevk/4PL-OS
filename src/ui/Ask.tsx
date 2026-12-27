@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { AiError, askWithClaude, getSample } from '@/kernel/ai';
+import { AiError, getSample } from '@/kernel/ai';
+import { askWithClaude } from '@/kernel/aitasks';
 import { answerByRules, factLine, parseQuestion, retrieve, type Answer } from '@/kernel/ask';
 import { CLIENT, LOC } from '@/kernel/ref';
 import { useUi } from './Shell';

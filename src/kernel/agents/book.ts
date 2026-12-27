@@ -4,7 +4,7 @@ import type { KernelEvent } from '../types';
 import { AGENT, type AgentId } from '../ops';
 import { acceptance, type Acceptance } from '../overrides';
 import { judge, projectBars, type Bars } from '../autonomy';
-import { wilson } from '../metrics';
+import { wilson } from '../stats';
 import type { Fault } from '../checker';
 import { DEFAULT_AGENT_LIMITS, DEFAULT_MODE, isDesk, AGENT_MODES, validAgentLimits, type AgentLimits, type AgentMode, type Comparison, type Decision, type DutyId, type ExistingId, type Outcome, type Policy, type Proposal, type StopScope } from './contract';
 import { DUTIES, EXISTING, isDuty, isScope } from './registry';

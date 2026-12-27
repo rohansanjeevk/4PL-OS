@@ -2,22 +2,8 @@
 // thresholds for experienced colleagues and drafts, the opt-out honoured, drafts never published without the
 // reviewer's event, and practice handling in the sandbox giving drafts for several rules.
 import { ok, done } from './_ok';
-import {
-  checkReword,
-  creditLine,
-  DRAFT_MIN_CASES,
-  EXPERT_MIN_RESOLVED,
-  knowHow,
-  knowHowLessons,
-  mineCases,
-  optedOut,
-  personStats,
-  practiceHandling,
-  projectReviews,
-  publishEvent,
-  sharingAllowed,
-  stepErrors,
-} from '../../src/kernel/knowhow';
+import { checkReword, creditLine, DRAFT_MIN_CASES, EXPERT_MIN_RESOLVED, knowHow, knowHowLessons, mineCases, optedOut, personStats, practiceHandling, projectReviews, publishEvent, stepErrors } from '../../src/kernel/knowhow';
+import { sharingAllowed } from '../../src/kernel/datasharing';
 import { practiceHistory } from '../../src/kernel/precedent';
 import { deriveExceptions } from '../../src/kernel/rules';
 import { project } from '../../src/kernel/projector';

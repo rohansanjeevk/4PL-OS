@@ -6,7 +6,7 @@ import { ok, done } from './_ok';
 import { battenKn, bagAreaM2, bagKn, bagLoadKn, CTU_ACCEL, externalKn, frictionKn, frictionOf, laneModes, planSecuring, pretensionOf, tips, topOverKn, transportsOf, FRICTION, G } from '../../src/kernel/securing';
 import { planPacking } from '../../src/kernel/loading';
 import { projectOrders, type Equipment, type OrderLine } from '../../src/kernel/orders';
-import { lclEquipment } from '../../src/kernel/boxchoice';
+import { lclEquipment } from '../../src/kernel/boxcost';
 import { PROFILES } from '../../src/kernel/sim';
 import { OTHER_DEFINITIONS } from '../../src/kernel/metrics';
 import type { KernelEvent } from '../../src/kernel/types';
