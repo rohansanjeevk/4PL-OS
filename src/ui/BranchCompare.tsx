@@ -7,6 +7,8 @@ import { aheadOf, type BranchInfo } from '@/kernel/branches';
 import { browserLayer, copyEvents } from '@/kernel/providers/branch';
 import { branchDecisions, branchOwnEvents, bringBack, compareBranch, stillFits, type Decision, type Today } from '@/kernel/branchmerge';
 import { buildRows } from '@/kernel/metrics';
+import { branchFutures, futuresRefusal, type BranchFutures } from '@/kernel/branchfutures';
+import { fitSteps } from '@/kernel/twin';
 import { project } from '@/kernel/projector';
 import { deriveExceptions } from '@/kernel/rules';
 import { projectOrders } from '@/kernel/orders';
@@ -14,6 +16,9 @@ import { allLanes } from '@/kernel/lanes';
 import type { Cell } from '@/kernel/metrics';
 import { cx, useDialog } from './bits';
 
+const FUTURES = 200;
+const sign = (v: number, d: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(d)}`;
+const inr = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}₹${Math.round(Math.abs(v)).toLocaleString('en-IN')}`;
 const when = (t: number) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const cell = (c: Cell, f: (v: number) => string) =>
   c.value == null ? 'No deliveries' : `${f(c.value)}${c.lo != null && c.hi != null ? ` (${f(c.lo)} to ${f(c.hi)})` : ''}, ${c.n} shipment${c.n === 1 ? '' : 's'}`;
@@ -33,7 +38,7 @@ export function BranchCompare({ branch: b, onClose }: { branch: BranchInfo; onCl
     const ord = projectOrders(events, ships, branchNow);
     const today = buildRows({ from: b.leftAt, to: k.now }, [...k.shipments.values(), ...k.archived.values()], k.exceptions, k.contractFor, k.orders, k.loads);
     const there = buildRows({ from: b.leftAt, to: branchNow }, ships.values(), exc, k.contractFor, ord.orders, ord.loads);
-    return { branchNow, ...compareBranch(today, there) };
+    return { branchNow, ships, ...compareBranch(today, there) };
   }, [b, own, k]);
 
   const today: Today = useMemo(
@@ -52,6 +57,19 @@ export function BranchCompare({ branch: b, onClose }: { branch: BranchInfo; onCl
   const [done, setDone] = useState<Map<string, { ok: boolean; text: string }>>(new Map());
   const [busy, setBusy] = useState(false);
   const target = useMemo(() => ({ ...b, movedOn: aheadOf(b.id) }), [b]);
+  // the shipments still open, played forward on the same draws (#1493): on demand, as it takes a moment
+  const [fut, setFut] = useState<BranchFutures | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const notFrom = futuresRefusal(target.movedOn);
+  const play = () => {
+    setPlaying(true);
+    setTimeout(() => {
+      const now = clock.now();
+      const model = fitSteps([...k.shipments.values(), ...k.archived.values()], now);
+      setFut(branchFutures(model, k.shipments.values(), cmp.ships.values(), now, k.radar?.incidents ?? [], FUTURES, k.lateCost));
+      setPlaying(false);
+    }, 0);
+  };
   const why = (d: Decision) => stillFits(d, target, today);
 
   const bring = async () => {
@@ -114,6 +132,52 @@ export function BranchCompare({ branch: b, onClose }: { branch: BranchInfo; onCl
               ))}
             </tbody>
           </table>
+        </section>
+
+        <section aria-label="Futures" className="mt-4">
+          <h3 className="font-semibold">Shipments still open, over many futures</h3>
+          {notFrom ? (
+            <p className="mt-1 text-muted">{notFrom}</p>
+          ) : !fut ? (
+            <>
+              <p className="mt-1 text-muted">
+                The digital twin plays the shipments still open {FUTURES} times in both, on the same random draws, so a shipment in both meets the same luck and what differs is what was decided. A forecast, simulated, and not added to the delivered figures above.
+              </p>
+              <button className="mt-1.5 h-7 rounded-[4px] border border-line px-2.5 font-medium hover:bg-hover disabled:opacity-50" disabled={playing} onClick={play}>
+                {playing ? 'Playing…' : `Play ${FUTURES} futures`}
+              </button>
+            </>
+          ) : (
+            <div data-testid="futures">
+              <p className="mt-1 font-medium">{fut.first}</p>
+              <table className="mt-1.5 w-full">
+                <tbody>
+                  <tr className="border-t border-line">
+                    <td className="py-1">Late deliveries expected</td>
+                    <td className="py-1">As things stand {fut.lateToday.toFixed(1)} of {fut.todayN}</td>
+                    <td className="py-1">In the branch {fut.lateBranch.toFixed(1)} of {fut.branchN}</td>
+                    <td className="py-1 text-muted">
+                      Difference {sign(fut.lateDiff, 1)} ({sign(fut.lateRange[0], 0)} to {sign(fut.lateRange[1], 0)} in 8 of 10 futures)
+                    </td>
+                  </tr>
+                  <tr className="border-t border-line">
+                    <td className="py-1">
+                      Cost of lateness <span className="text-muted">(estimate)</span>
+                    </td>
+                    <td className="py-1 text-muted" colSpan={2}>
+                      at {k.lateCost.of ? 'each shipment’s own cost of a day late' : 'the assumed cost of a day late'}
+                    </td>
+                    <td className="py-1 text-muted">
+                      Difference {inr(fut.costDiff)} ({inr(fut.costRange[0])} to {inr(fut.costRange[1])})
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <p className="mt-1 text-muted">
+                {fut.runs} simulated futures from {when(clock.now())}.{k.workspace === 'sandbox' ? ' The shipments are simulated too.' : ''}
+              </p>
+            </div>
+          )}
         </section>
 
         <section aria-label="Decided in the branch" className="mt-4">
