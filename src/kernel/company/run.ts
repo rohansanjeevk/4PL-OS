@@ -22,20 +22,24 @@
 //               `trialsNow` and the twin, `recordRun`, then `aloneNow` and `doneEvents` one at a time, then the stand-in
 //               person's decisions through `decideEvents`. The Checker's rules run inside those calls, as in the app.
 //               Claude's look (`claudeLook`) is not called: a run works with no AI (rule 3). Work that no duty covers is
-//               done by the person as in `rules`: the chases a duty drafts are sent once the person approves them, a customs
-//               chase the person approved is asked (`CUSTOMS_ASKED`), and a failed tender is tendered again. The booking
-//               agent (`bookingagent.ts`, before the contract) is not run: its tender reads the real clock
-//               (`tenderEvent`) and it writes the carrier's acceptance itself, which would stand in for the world
+//               done by the person as in `rules`: the chases a duty drafts are sent once the person approves them, a
+//               customs chase the person approved is asked (`CUSTOMS_ASKED`), and the outreach rules' chases for late
+//               shipments are drafted and sent, exactly as in `rules` (`ruleChases`, #1519: the app's own chasing is the
+//               person's work on the Outreach screen, in every way where someone decides). The Carrier desk (`bookingagent.ts`) runs
+//               every step as the page's `runBookingAgent` runs it: the loads that need a carrier, their bookings tried in
+//               the twin, a proposal for each, booked alone only where nothing makes it wait (its limits start at zero and
+//               the contract does not set them), and the person decides the rest as `decideBooking` does. It takes the place
+//               of the person tendering a failed leg again. Its tenders are written on the run's clock, and the world's
+//               carriers answer them (`carrierAnswers: 'outside'`, #1444): a booking made is a tender sent, not a carrier's yes
 //
 //   the gate    there is no kernel `put` in Node, so every write here goes through `put` below, which does what the
 //               kernel's does for these events: `guardAgents` on an agent document, `guardStopped`, the role check, then
-//               `guardShared`
+//               `guardBooking` and `guardNegotiation` on a Carrier desk document, `guardAutopilot`, then `guardShared`
 //               (`refused`, a desk's own events carrying the admin's limit instead of a role). A refused document is not
-//               written and goes in `RunResult.refusals` with the gate's own words. The kernel's other guards do not apply
-//               to what a run writes: `guardTaught` (no routine is taught in a run), `guardBooking` and `guardNegotiation`
-//               (the booking agent is not run, and `carrier.negotiate` only proposes until a person opens a negotiation,
-//               which the stand-in does not), `guardAutopilot` (the autopilot is not run; the simulator's tenders are
-//               written by 'sim', not 'system')
+//               written and goes in `RunResult.refusals` with the gate's own words, as does a booking the person approves
+//               that the desk can no longer make (the leg was asked again meanwhile, or every carrier has said no). The
+//               kernel's other guards do not apply to what a run writes: `guardTaught` (no routine is taught in a run) and
+//               `guardRoom` (the ops room does not run)
 //   result      `staging` is the Intake items as they ended, posted ones with `postedEventIds` (`settledStaging` for the
 //               agents' posts, the person's own posts marked as the Intake screen marks them)
 //   modules     the duties' modules are imported here statically, the same objects `registry.ts` loads, so a run stays
@@ -66,8 +70,10 @@ import { projectBills } from '../etrade';
 import { dutyTable } from '../sources';
 import { DUTIES, DUTY_IDS } from '../agents/registry';
 import { bookOf, decideEvents, doneEvents, guardAgents, guardStopped, isAgentDoc, limitsEvent, modeEvent, needsAdmin, personsEvents, recordRun, trialsNow, aloneNow, type GateCtx, type Modules } from '../agents/gate';
-import { isStopped } from '../agents/book';
+import { isStopped, type BookedProposal } from '../agents/book';
 import { guardShared } from '../sharedlimit';
+import { bookingArrival, bookingCtxOf, bookingEvents, bookingTrial, dueLoads, guardAutopilot, guardBooking, isBookingEvent, nextBooking, projectBookings, proposalWaits, proposeBooking, refuseBooking, trialKey, type BookingCtx } from '../bookingagent';
+import { guardNegotiation, isNegotiationEvent } from '../negotiation';
 import { rehearseAll, type Rehearsal, type Trial } from '../agents/rehearse';
 import { financeAudit } from '../agents/finance';
 import { LEAD_EXCEPTIONS } from '../agents/lead';
@@ -79,7 +85,7 @@ import { refused, type Role } from '../roles';
 import { project } from '../projector';
 import { deriveExceptions } from '../rules';
 import { creationEvent, dueEvents, makePlan, bookLegs } from '../sim';
-import { buildEquipment, DEFAULT_WEIGHTS, projectOrders, rankLeg, scorecards, setFx, TENDER_WINDOW_H, toInr, type LoadState, type Ranked } from '../orders';
+import { buildEquipment, DEFAULT_WEIGHTS, projectOrders, rankLeg, scorecards, setFx, tenderEvent, toInr, type LoadState, type Ranked } from '../orders';
 import { conv, matchInvoices, projectAudit } from '../audit';
 import { draftInvoice, projectBilling, revenueFor, sampleClientRates, type BillRow } from '../billing';
 import { chaseCandidates, projectOutreach } from '../outreach';
@@ -89,6 +95,7 @@ import { applyReference, CLIENTS, PARTY } from '../ref';
 import { applyLanes } from '../lanes';
 import { applySla } from '../sla';
 import { projectReference } from '../work';
+import { blockedCarriers, projectOnboarding } from '../onboarding';
 import { PROFILES } from '../samplelanes';
 import { D, H, evtId, hash, rng } from '../ids';
 import type { DayMark, MakeWorld, OutsideWorld, PersonDecision, Refusal, RunResult, RunSettings, RunWatch, Truth, Waiting } from './contract';
@@ -113,6 +120,8 @@ export interface RunOpts {
   makeWorld?: MakeWorld;
   /** duty modules that replace the real ones in this run, e.g. a planted regression */
   modules?: Modules;
+  /** false: work every projection out again whenever it is asked for, as before #1471, to show the kept ones change nothing */
+  keep?: boolean;
 }
 
 // ---------- the quiet world ----------
@@ -195,12 +204,6 @@ function companyBook(s: RunSettings): { planned: Planned[]; lanes: string[]; cli
 // ---------- the run ----------
 const DAY = (s: RunSettings, t: number) => Math.floor((t - s.start) / D);
 const byTime = (a: KernelEvent, b: KernelEvent) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-/** The tender a carrier is sent for a leg, as `tenderEvent` writes it, on the run's clock. */
-function tenderAt(load: LoadState, legSeq: number, r: Ranked, actor: string, source: KernelEvent['source'], t: number): KernelEvent {
-  const leg = load.legs.find((x) => x.seq === legSeq)!;
-  const id = `tdr_${hash(`${load.id}:${legSeq}:${r.partyId}:${leg.tenders.length}`)}`;
-  return { aggregateId: load.id, shipmentId: load.id, occurredAt: t, recordedAt: t, source, actor, id: evtId('tender', id), type: 'TENDER_SENT', tender: { id, loadId: load.id, legSeq, partyId: r.partyId, rank: r.rank, rate: r.rate, ccy: r.ccy, rateInr: Math.round(r.rateInr), expiresAt: t + TENDER_WINDOW_H[leg.mode] * H } } as KernelEvent;
-}
 /** How long a leg every carrier has turned down waits before it is asked again (#1471). */
 export const ASK_AGAIN_MS = D;
 /** Where a leg stands with its carriers, ranked as `nextToTender` ranks them (with the default weights rather than the
@@ -266,6 +269,41 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
     return (facts ??= makeFacts({ events: log, shipments: ships, exceptions, staging: settledStaging(staging, log), incidents: [], workspace: 'sandbox' }));
   };
   const ctx = (role: Role = 'contributor'): GateCtx => ({ facts: factsNow(), role, me: PERSON, now, runner: 'page', rehearsed });
+  // what the runner works out from the log, kept until the log or the time moves on: the log only grows, so its length and
+  // the time say which state it is in (#1471). With `keep: false` each is worked out again whenever it is asked for
+  const kept = <T>(f: () => T): (() => T) => {
+    let at = -1;
+    let len = -1;
+    let v: T;
+    return () => {
+      if (opts.keep === false) return f();
+      if (at !== now || len !== log.length) {
+        v = f();
+        at = now;
+        len = log.length;
+      }
+      return v;
+    };
+  };
+  const ordersNow = kept(() => projectOrders(log, factsNow().shipments as Map<string, ShipmentState>, now));
+  const outreachNow = kept(() => projectOutreach(log));
+  const auditNow = kept(() => projectAudit(log, factsNow().shipments as Map<string, ShipmentState>, ordersNow().loads, undefined, true));
+  const bookingBase = kept((): BookingCtx => {
+    if (opts.keep === false) return bookingCtxOf(log, now);
+    // `bookingCtxOf`, from the pieces above
+    const shipments = factsNow().shipments as Map<string, ShipmentState>;
+    const ord = ordersNow();
+    const audit = auditNow();
+    return { events: log, loads: ord.loads, shipments, cards: scorecards(shipments.values(), ord.tenders), rateCards: audit.cards, evidence: audit.evidence, blocked: blockedCarriers(projectOnboarding(log, now), now), workspace: 'sandbox', role: 'contributor', me: 'system', now };
+  });
+  /** The Carrier desk's facts, as the page's `bookingCtx` gives them, for the stand-in person; the world's carriers answer
+   *  their tenders themselves (`carrierAnswers`), so a booking writes no acceptance of its own (#1444). */
+  const bookingCtx = (role: Role = 'contributor'): BookingCtx => ({ ...bookingBase(), role, me: PERSON, rehearsed: (d) => rehearsed.get(trialKey(d)), carrierAnswers: 'outside' });
+  /** The twin's model of the company's own shipments, as the page fits it: none below twenty shipments. */
+  const twinModel = () => {
+    const own = [...factsNow().shipments.values()];
+    return own.length < 20 ? null : fitSteps(own, now);
+  };
 
   /** What the kernel's `put` does with one document, in a run: the gate, a stop, the role. Refused means not written. */
   const put = (evs: KernelEvent[], c: GateCtx, about: { duty?: DutyId | null; proposalId?: string | null } = {}): boolean => {
@@ -277,6 +315,12 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
       guardStopped(evs, () => bookOf(c.facts));
       const no = refused(c.role, { kind: 'batch', events: byAgent ? personsEvents(evs) : evs });
       if (no) throw new Error(`Refused by role: a ${c.role} may not write ${no.type}.`);
+      if (evs.some((e) => isBookingEvent(e) || isNegotiationEvent(e))) {
+        const b = { ...bookingCtx(c.role), now: c.now };
+        guardBooking(evs, b);
+        guardNegotiation(evs, b, (e) => e.type === 'AGENT_DECIDED' || e.type === 'AGENT_DONE');
+      }
+      guardAutopilot(evs, () => bookingCtx(c.role));
       guardShared(evs, () => log, c.now, 'sandbox');
       const fresh = evs.filter((e) => !ids.has(e.id));
       for (const e of fresh) {
@@ -364,7 +408,7 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
     }
     // first tenders for loads just planned, and loads booked once every leg is accepted
     const f = factsNow();
-    const ord = projectOrders(log, f.shipments as Map<string, ShipmentState>, to);
+    const ord = ordersNow();
     const cards = scorecards(f.shipments.values(), [...ord.tenders.values()]);
     const sends: KernelEvent[] = [];
     for (const load of ord.loads.values()) {
@@ -372,7 +416,7 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
       for (const leg of load.legs) {
         if (!leg.tenders.length) {
           const r = nextCarrier(load, leg.seq, cards);
-          if (r) sends.push(tenderAt(load, leg.seq, r, 'sim', 'sim', to));
+          if (r) sends.push(tenderEvent(load, leg.seq, r, 'sim', 'sim', to));
           continue;
         }
         // a leg nobody took is asked again a day after the last answer, one carrier at a time: the next in this round, and
@@ -381,7 +425,7 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
         if (leg.accepted || leg.live) continue;
         const last = leg.tenders[leg.tenders.length - 1];
         const r = nextCarrier(load, leg.seq, cards);
-        if (r && (last.respondedAt ?? last.expiresAt) + ASK_AGAIN_MS <= to) sends.push(tenderAt(load, leg.seq, r, 'sim', 'sim', to));
+        if (r && (last.respondedAt ?? last.expiresAt) + ASK_AGAIN_MS <= to) sends.push(tenderEvent(load, leg.seq, r, 'sim', 'sim', to));
       }
       if (load.legs.every((l) => l.accepted) && !load.shipmentId) {
         const sid = `S${hash(`load:${load.id}`).slice(0, 9).toUpperCase()}`;
@@ -421,27 +465,27 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
   // ---------- work no duty covers, done by the person in every way but `nobody` ----------
   const chaseTo = (partyId: string) => `ops@${(PARTY[partyId]?.name ?? partyId).toLowerCase().replace(/[^a-z0-9]/g, '')}.example`;
   const sendChase = (chaseId: string) => {
-    const c = projectOutreach(log).chases.get(chaseId);
+    const c = outreachNow().chases.get(chaseId);
     if (!c || c.status !== 'drafted') return;
     const base = { aggregateId: c.shipmentId, shipmentId: c.shipmentId, occurredAt: now, recordedAt: now, source: 'manual' as const, actor: PERSON };
     put([{ ...base, id: evtId('manual', chaseId, 'OUTREACH_DECIDED'), type: 'OUTREACH_DECIDED', chaseId, decision: 'approved', to: chaseTo(c.partyId) } as KernelEvent, { ...base, id: evtId('manual', chaseId, 'OUTREACH_SENT'), type: 'OUTREACH_SENT', chaseId, via: 'simulated', alone: false, to: chaseTo(c.partyId) } as KernelEvent], ctx());
   };
   const dismissChase = (chaseId: string) => {
-    const c = projectOutreach(log).chases.get(chaseId);
+    const c = outreachNow().chases.get(chaseId);
     if (c?.status === 'drafted') put([{ aggregateId: c.shipmentId, shipmentId: c.shipmentId, occurredAt: now, recordedAt: now, source: 'manual', actor: PERSON, id: evtId('manual', chaseId, 'OUTREACH_DECIDED'), type: 'OUTREACH_DECIDED', chaseId, decision: 'dismissed' } as KernelEvent], ctx());
   };
   const retender = (loadId: string, legSeq: number) => {
     const f = factsNow();
-    const ord = projectOrders(log, f.shipments as Map<string, ShipmentState>, now);
+    const ord = ordersNow();
     const load = ord.loads.get(loadId);
     const leg = load?.legs.find((l) => l.seq === legSeq);
     if (!load || !leg || leg.accepted || leg.live) return;
     const r = nextCarrier(load, legSeq, scorecards(f.shipments.values(), [...ord.tenders.values()]));
-    if (r) put([tenderAt(load, legSeq, r, PERSON, 'manual', now)], ctx());
+    if (r) put([tenderEvent(load, legSeq, r, PERSON, 'manual', now)], ctx());
   };
   /** Legs whose tender was turned down or went unanswered, with no other out: a person's item in `rules` and the agents. */
   const failedLegs = (): Waiting[] => {
-    const ord = projectOrders(log, factsNow().shipments as Map<string, ShipmentState>, now);
+    const ord = ordersNow();
     const out: Waiting[] = [];
     for (const load of ord.loads.values()) {
       if (load.status === 'Booked' || load.status === 'Cancelled') continue;
@@ -456,21 +500,38 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
     return out;
   };
   const drafted = (): Waiting[] =>
-    [...projectOutreach(log).chases.values()].filter((c) => c.status === 'drafted' && !settled.has(`chase:${c.id}`)).map((c) => ({ id: `chase:${c.id}`, kind: 'other', targetId: c.id, since: c.draftedAt, moneyInr: 0, action: 'send' }));
+    [...outreachNow().chases.values()].filter((c) => c.status === 'drafted' && !settled.has(`chase:${c.id}`)).map((c) => ({ id: `chase:${c.id}`, kind: 'other', targetId: c.id, since: c.draftedAt, moneyInr: 0, action: 'send' }));
+
+  /** When an item the runner raised itself first waited: the step it was first seen. */
+  const since = (id: string) => {
+    if (!waitingSince.has(id)) waitingSince.set(id, now);
+    return waitingSince.get(id)!;
+  };
+  /** The late-shipment chasing the app itself does, in every way where someone decides (#1519): the outreach rules
+   *  (`chaseCandidates`, the Outreach screen's "Draft chases") raise a chase for each shipment gone quiet or with a late
+   *  proof of delivery, and the person drafts and sends it as the screen lets them. It is a person's work on that screen,
+   *  not one way's privilege, so the agents' ways get exactly what `rules` gets. */
+  const ruleChases = (): { items: Waiting[]; act: (w: Waiting) => void } => {
+    const f = factsNow();
+    const known = new Set(outreachNow().chases.keys());
+    const found = chaseCandidates(f.shipments.values(), now, known);
+    const chases = new Map(found.map((c) => [c.id, c]));
+    const items = found.filter((c) => !settled.has(`rule-chase:${c.id}`)).map((c): Waiting => ({ id: `rule-chase:${c.id}`, kind: 'other', targetId: c.id, since: since(`rule-chase:${c.id}`), moneyInr: 0, action: 'chase' }));
+    const act = (w: Waiting) => {
+      const c = chases.get(w.targetId);
+      if (c && put([{ aggregateId: c.shipmentId, shipmentId: c.shipmentId, occurredAt: now, recordedAt: now, source: 'manual', actor: PERSON, id: evtId('manual', c.id, 'OUTREACH_DRAFTED'), type: 'OUTREACH_DRAFTED', chase: c } as KernelEvent], ctx())) sendChase(c.id);
+    };
+    return { items, act };
+  };
 
   // ---------- the rules ----------
   const rulesStep = () => {
     const f = factsNow();
     const raised: Waiting[] = [];
-    const since = (id: string) => {
-      if (!waitingSince.has(id)) waitingSince.set(id, now);
-      return waitingSince.get(id)!;
-    };
     for (const x of f.exceptions) if (x.state === 'open' && !settled.has(`exc:${x.id}`)) raised.push({ id: `exc:${x.id}`, kind: 'exception', targetId: x.id, since: x.openedAt, moneyInr: 0, action: 'ack' });
-    const known = new Set(projectOutreach(log).chases.keys());
-    for (const c of chaseCandidates(f.shipments.values(), now, known)) if (!settled.has(`rule-chase:${c.id}`)) raised.push({ id: `rule-chase:${c.id}`, kind: 'other', targetId: c.id, since: since(`rule-chase:${c.id}`), moneyInr: 0, action: 'chase' });
-    const ord = projectOrders(log, f.shipments as Map<string, ShipmentState>, now);
-    const audit = matchInvoices(projectAudit(log, f.shipments as Map<string, ShipmentState>, ord.loads, undefined, true));
+    const rc = ruleChases();
+    raised.push(...rc.items);
+    const audit = matchInvoices(auditNow());
     for (const inv of audit.invoices)
       if ((inv.status === 'Clean' || inv.status === 'Review') && !settled.has(`inv:${inv.id}`)) raised.push({ id: `inv:${inv.id}`, kind: 'invoice', targetId: inv.id, since: inv.receivedAt, moneyInr: Math.round(toInr(inv.total, inv.ccy)), action: inv.status === 'Review' && inv.overbilled > 0 ? 'dispute' : 'approve' });
     for (const item of f.staging) if (item.status === 'pending' && !settled.has(`stg:${item.id}`) && toEvents(item, item.candidates, PERSON).length) raised.push({ id: `stg:${item.id}`, kind: 'notice', targetId: item.id, since: item.createdAt, moneyInr: null, action: 'post' });
@@ -487,7 +548,6 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
         if (!settled.has(id)) raised.push({ id, kind: 'notice', targetId: `${d.shipmentId}:${d.holder.role}:${factsKey(d.holder.name)}`, since: since(id), moneyInr: 0, action: 'chase' });
       }
     raised.push(...failedLegs());
-    const chases = new Map(chaseCandidates(f.shipments.values(), now, known).map((c) => [c.id, c]));
     const invs = new Map(audit.invoices.map((i) => [i.id, i]));
     reach(raised, now, (w, d) => {
       if (d.decision !== 'approve') return;
@@ -495,10 +555,8 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
       if (w.kind === 'exception') {
         const x = factsNow().exceptions.find((e) => e.id === w.targetId);
         if (x && x.state === 'open') put([{ ...base(x.id, x.shipmentId), id: evtId('manual', x.id, 'ACK', PERSON), type: 'EXC_ACK', exceptionId: x.id } as KernelEvent], ctx());
-      } else if (w.id.startsWith('rule-chase:')) {
-        const c = chases.get(w.targetId);
-        if (c && put([{ ...base(c.shipmentId), id: evtId('manual', c.id, 'OUTREACH_DRAFTED'), type: 'OUTREACH_DRAFTED', chase: c } as KernelEvent], ctx())) sendChase(c.id);
-      } else if (w.kind === 'invoice') {
+      } else if (w.id.startsWith('rule-chase:')) rc.act(w);
+      else if (w.kind === 'invoice') {
         const inv = invs.get(w.targetId);
         if (!inv) return;
         if (w.action === 'approve') put([{ ...base(inv.id), id: evtId('manual', inv.id, 'APPROVE'), type: 'INVOICE_APPROVED', invoiceId: inv.id, amount: inv.total } as KernelEvent], ctx('admin'));
@@ -537,11 +595,7 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
       else {
         const real = trials.filter((x): x is { id: string; trial: Trial } => 'ships' in x.trial);
         for (const x of trials) if (!('ships' in x.trial)) rehearsed.set(x.id, x.trial);
-        if (real.length) {
-          const own = [...factsNow().shipments.values()];
-          const model = own.length < 20 ? null : fitSteps(own, now);
-          rehearseAll(model, real.map((x) => x.trial), now).forEach((r, i) => rehearsed.set(real[i].id, r));
-        }
+        if (real.length) rehearseAll(twinModel(), real.map((x) => x.trial), now).forEach((r, i) => rehearsed.set(real[i].id, r));
       }
     }
     const evs = recordRun(mods, ctx());
@@ -562,11 +616,17 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
       }
       put(done, c, { duty: p.duty, proposalId: p.id });
     }
-    // the person: proposals waiting for them, chases drafted, failed tenders
+    runBookingAgent();
+    // the person: proposals waiting for them, the Carrier desk's bookings, chases drafted
     const b = bookOf(factsNow());
     const waiting: Waiting[] = [...b.proposals.values()].filter((p) => p.status === 'waiting' && !p.shadow).map((p) => ({ id: p.id, kind: 'proposal', targetId: p.target.id, since: p.at, moneyInr: p.moneyInr, action: p.action, duty: p.duty }));
-    reach([...waiting, ...drafted(), ...failedLegs()], now, (w, d) => {
-      if (w.kind === 'proposal') {
+    const bookings: Waiting[] = [...projectBookings(log).proposals.values()].filter((p) => p.status === 'waiting' && !settled.has(p.id)).map((p) => ({ id: p.id, kind: 'proposal', targetId: p.loadId, since: p.at, moneyInr: p.totalInr, action: 'book' }));
+    const rc = ruleChases();
+    reach([...waiting, ...bookings, ...drafted(), ...rc.items], now, (w, d) => {
+      if (w.id.startsWith('rule-chase:')) {
+        if (d.decision === 'approve') rc.act(w);
+      } else if (w.kind === 'proposal' && w.action === 'book' && !w.duty) decideBooking(w.id, d.decision === 'approve');
+      else if (w.kind === 'proposal') {
         const p = bookOf(factsNow()).proposals.get(w.id);
         if (!p || p.status !== 'waiting') return;
         const role: Role = d.decision === 'approve' && needsAdmin(p.duty, p.action) ? 'admin' : 'contributor';
@@ -578,18 +638,71 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
           refusals.push({ at: now, duty: p.duty, proposalId: p.id, why: String((e as Error).message).slice(0, 600) });
           return;
         }
-        if (put(evs, c, { duty: p.duty, proposalId: p.id }) && d.decision === 'approve') takeFurther(p.id);
+        if (put(evs, c, { duty: p.duty, proposalId: p.id }) && d.decision === 'approve') takeFurther(p);
       } else if (w.kind === 'other') (d.decision === 'approve' ? sendChase : dismissChase)(w.targetId);
-      else if (w.kind === 'tender' && d.decision === 'approve') {
-        const [, loadId, seq] = w.id.split(':');
-        retender(loadId, Number(seq));
-      }
     });
   };
+  /** The Carrier desk, as the page's `runBookingAgent` runs it: the loads that need a carrier, soonest first; their bookings
+   *  tried in the twin; then for each, its waiting proposal left as it is, a new proposal, and the booking made alone where
+   *  nothing makes it wait. A load the desk cannot propose for is passed over and the reason kept, where the page would stop. */
+  const runBookingAgent = () => {
+    const c0 = bookingCtx();
+    const due = dueLoads(c0.loads.values());
+    if (!due.length) return;
+    const model = twinModel();
+    const trials = due.flatMap((l) => {
+      const d = nextBooking(l, c0)?.draft;
+      const trial = d && bookingTrial(l, d, c0.now);
+      return trial ? [{ id: trial.key, trial }] : [];
+    });
+    if (trials.length) {
+      if (isStopped(bookOf(factsNow()), 'twin.rehearse')) trials.forEach((x) => rehearsed.delete(x.id));
+      else rehearseAll(model, trials.map((x) => x.trial), now).forEach((r, i) => rehearsed.set(trials[i].id, r));
+    }
+    for (const { id } of due) {
+      let c = bookingCtx();
+      const load = c.loads.get(id);
+      const next = nextBooking(load, c);
+      if (!load || !next) continue;
+      const { draft: d, known } = next;
+      const alone = !proposalWaits(d, projectBookings(c.events), c).length;
+      if (known && !alone) continue;
+      const evs: KernelEvent[] = [];
+      let pid = known?.id;
+      try {
+        if (!pid) {
+          const e = proposeBooking(d, c, model ? bookingArrival(load, d, model, [], c.now) : undefined);
+          evs.push(e);
+          pid = e.proposal.id;
+          c = { ...c, events: [...c.events, e] };
+        }
+        if (alone) evs.push(...bookingEvents(pid, { alone: true }, c));
+      } catch (e) {
+        refusals.push({ at: now, duty: null, proposalId: pid ?? null, why: String((e as Error).message).slice(0, 600) });
+        continue;
+      }
+      put(evs, ctx(), { proposalId: pid });
+    }
+  };
+  /** The stand-in person decides a booking on the Carrier desk, as `decideBooking` does: the first choice on each leg, with
+   *  the admin role where a leg is priced on a spot bid, which only an admin awards. */
+  const decideBooking = (proposalId: string, approve: boolean) => {
+    const p = projectBookings(log).proposals.get(proposalId);
+    if (!p || p.status !== 'waiting') return;
+    const role: Role = approve && p.legs.some((g) => g.options[0]?.price.kind === 'spot') ? 'admin' : 'contributor';
+    let evs: KernelEvent[];
+    try {
+      const c = bookingCtx(role);
+      evs = approve ? bookingEvents(proposalId, { alone: false }, c) : refuseBooking(proposalId, 'Refused by the stand-in person.', c);
+    } catch (e) {
+      refusals.push({ at: now, duty: null, proposalId, why: String((e as Error).message).slice(0, 600) });
+      return;
+    }
+    put(evs, ctx(role), { proposalId });
+  };
   /** What a person does after approving a proposal whose action writes nothing itself: a customs chase is asked. */
-  const takeFurther = (proposalId: string) => {
-    const p = bookOf(factsNow()).proposals.get(proposalId);
-    if (!p || p.duty !== 'customs.readiness' || p.action !== 'chase' || !DUTIES[p.duty]) return;
+  const takeFurther = (p: BookedProposal) => {
+    if ( p.duty !== 'customs.readiness' || p.action !== 'chase' || !DUTIES[p.duty]) return;
     const [shipmentId, role] = p.target.id.split(':');
     const gaps = Array.isArray(p.params?.gaps) ? p.params!.gaps.map(String) : [];
     const asked = { id: String(p.params?.message ?? p.id), forShipment: shipmentId, holder: { role: (role === 'carrier' || role === 'bill holder' ? role : 'supplier') as 'supplier' | 'carrier' | 'bill holder', name: null, client: false }, gaps, subject: String(p.params?.subject ?? p.title), body: String(p.params?.body ?? p.reason) };

@@ -76,6 +76,13 @@ ok('into live, it comes back with real carriers only, and never on autopilot', c
 const fitsPlan = await tryBack('P1');
 const saved = calls[1]?.arg as Plan | undefined;
 ok('a plan that still fits comes back as a new proposal, under a new id, by the person bringing it back', fitsPlan.ok && calls[1]?.kind === 'savePlan' && saved!.id !== 'P1' && saved!.by === 'u2' && /^Brought back from the branch "Friday truck"/.test(saved!.summary));
+ok('with no branch id, nothing is attached', saved!.branch === undefined);
+{
+  // a branch named on the way back is attached to the proposal (#1493), for the person approving to open
+  const kept: Plan[] = [];
+  await bringBack(ds.find((d) => d.plan?.id === 'P1')!, { ...br, id: 'br_x', colour: '#c0392b' }, today, { ...run, savePlan: async (p) => void kept.push(p) }, 'u2', T + 11 * H);
+  ok('the branch it was tried in comes with the proposal: id, name and colour', kept[0]?.branch?.id === 'br_x' && kept[0].branch.name === 'Friday truck' && kept[0].branch.colour === '#c0392b' && kept[0].id !== 'P1');
+}
 ok('it is only saved, so it waits for a person to approve it: no decision is copied over', calls.length === 2 && !calls.some((c) => c.kind === 'decidePlan'));
 
 ok('a plan from a branch that was moved on is refused: its forecasts may rest on a future played forward', /has been moved on/.test(stillFits(ds.find((d) => d.plan?.id === 'P1')!, { ...br, movedOn: 864e5 }, today) ?? ''));

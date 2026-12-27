@@ -892,8 +892,8 @@ const NavRail = memo(function NavRail({
           {n.r === "mywork" && myOpen + handoversNew > 0 && (
             <span
               className={cx(
-                "tnum absolute right-1.5 top-1 rounded-[3px] px-1 text-[10px] font-semibold text-white",
-                handoversNew ? "bg-amber" : "bg-[#3a3d42]",
+                "tnum absolute right-1.5 top-1 rounded-[3px] px-1 text-[10px] font-semibold",
+                handoversNew ? "bg-amber text-bg" : "bg-[#3a3d42] text-white",
               )}
               title={
                 handoversNew ? "A handover is waiting for you" : undefined
@@ -905,8 +905,8 @@ const NavRail = memo(function NavRail({
           {n.r === "radar" && radarN > 0 && (
             <span
               className={cx(
-                "tnum absolute right-1.5 top-1 rounded-[3px] px-1 text-[10px] font-semibold text-white",
-                radarCrit ? "bg-red" : "bg-[#3a3d42]",
+                "tnum absolute right-1.5 top-1 rounded-[3px] px-1 text-[10px] font-semibold",
+                radarCrit ? "bg-red text-bg" : "bg-[#3a3d42] text-white",
               )}
             >
               {radarN}
@@ -914,12 +914,12 @@ const NavRail = memo(function NavRail({
           )}
           {/* with the ops room out of the bar, its waiting plans show on Home, which lists them (#1406) */}
           {plansWaiting > 0 && (n.r === "ops" || (n.r === "home" && !!apps && !apps.includes("ops"))) && (
-            <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-white">
+            <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-bg">
               {plansWaiting}
             </span>
           )}
           {n.r === "evolution" && evoPending > 0 && (
-            <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-white">
+            <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-bg">
               {evoPending}
             </span>
           )}
@@ -930,7 +930,7 @@ const NavRail = memo(function NavRail({
             />
           )}
           {n.r === "intake" && stagePending > 0 && (
-            <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-white">
+            <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-bg">
               {stagePending}
             </span>
           )}
@@ -938,7 +938,7 @@ const NavRail = memo(function NavRail({
             <span
               className={cx(
                 "tnum absolute right-1.5 top-1 rounded-[3px] px-1 text-[10px] font-semibold",
-                breached ? "bg-red text-white" : "bg-[#3a3d42] text-white",
+                breached ? "bg-red text-bg" : "bg-[#3a3d42] text-white",
               )}
             >
               {openCount}

@@ -29,8 +29,8 @@ async function check(page: Page, map: Locator, name: string) {
   await said('zoomed out');
   await expect(async () => {
     await press(into);
-    await expect(into, `${name} is zoomed right in`).toBeDisabled({ timeout: 700 });
-  }).toPass({ timeout: 60_000 });
+    await expect(into, `${name} is zoomed right in`).toBeDisabled({ timeout: 400 });
+  }).toPass({ timeout: 60_000, intervals: [50] }); // a zoom step takes 0.3 s; the usual pause here is a second (#879)
   await said('zoomed in');
   for (const [theme, dark] of [['light', false], ['dark', true]] as const) {
     await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);

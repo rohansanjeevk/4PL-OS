@@ -9,6 +9,7 @@ import { ruleName } from '@/kernel/rules';
 import type { ExceptionState } from '@/kernel/types';
 import { layoutField, marksIn, nextMark, stakeOf, triageField, type FieldMark, type Placed } from '@/kernel/triagefield';
 import { Btn, cx, Sev, SlaClock } from './bits';
+import { markPath, type MarkShape } from './markshape';
 
 const inr = (v: number) => (v >= 1e7 ? `₹${(v / 1e7).toFixed(1)} crore` : v >= 1e5 ? `₹${(v / 1e5).toFixed(1)} lakh` : `₹${Math.round(v).toLocaleString('en-IN')}`);
 const tickInr = (v: number) => (v >= 1e7 ? `₹${v / 1e7}cr` : v >= 1e5 ? `₹${v / 1e5}L` : v >= 1000 ? `₹${v / 1000}k` : `₹${v}`);
@@ -26,11 +27,15 @@ export interface TriageFieldProps {
 
 const toneOf = (m: FieldMark) => ({ critical: 'var(--red)', high: 'var(--red)', medium: 'var(--amber)', low: 'var(--muted)' })[m.x.severity];
 
-/** The colours of the severity chips. Critical is a diamond, the rest are circles; filled until somebody has acknowledged it. */
+/** High and critical are both red, and red and medium's amber look alike to some people, so each has a shape of its own (#1537). */
+const SHAPE: Record<ExceptionState['severity'], MarkShape> = { critical: 'diamond', high: 'triangle', medium: 'circle', low: 'circle' };
+/** The colours of the severity chips, with their shapes; filled until somebody has acknowledged it. */
 function Glyph({ m, r = R }: { m: FieldMark; r?: number }) {
   const col = toneOf(m);
   const p = { fill: m.x.state === 'open' ? col : 'var(--bg)', stroke: col, strokeWidth: 1.75 };
-  return m.x.severity === 'critical' ? <rect x={-r + 0.6} y={-r + 0.6} width={(r - 0.6) * 2} height={(r - 0.6) * 2} rx={1} transform="rotate(45)" {...p} /> : <circle r={r - 0.6} {...p} />;
+  const shape = SHAPE[m.x.severity];
+  if (shape === 'circle') return <circle data-shape={shape} r={r - 0.6} {...p} />;
+  return <path data-shape={shape} d={markPath(shape, r - 0.6)} strokeLinejoin="round" {...p} />;
 }
 
 export function TriageField({ rows, sel, onSelect, onOpen, picked, onPick }: TriageFieldProps) {
@@ -209,7 +214,7 @@ export function TriageField({ rows, sel, onSelect, onOpen, picked, onPick }: Tri
               {lay.pts.map((p) => {
                 const id = p.m.x.id;
                 return (
-                  <g key={id} data-mark={id} style={{ transform: `translate(${p.px}px, ${p.py}px)`, transition: 'transform .35s cubic-bezier(.2,.7,.2,1), opacity .16s' }} opacity={dimmed(p) ? 0.2 : 1}>
+                  <g key={id} data-mark={id} data-severity={p.m.x.severity} style={{ transform: `translate(${p.px}px, ${p.py}px)`, transition: 'transform .35s cubic-bezier(.2,.7,.2,1), opacity .16s' }} opacity={dimmed(p) ? 0.2 : 1}>
                     <Glyph m={p.m} />
                   </g>
                 );
@@ -268,7 +273,7 @@ export function TriageField({ rows, sel, onSelect, onOpen, picked, onPick }: Tri
 
 function Key() {
   const dot = (sev: ExceptionState['severity'], state: 'open' | 'acknowledged') => (
-    <svg width={14} height={14} viewBox="-7 -7 14 14" aria-hidden="true">
+    <svg width={16} height={16} viewBox="-8 -8 16 16" aria-hidden="true">
       <Glyph m={{ x: { severity: sev, state } } as FieldMark} />
     </svg>
   );
