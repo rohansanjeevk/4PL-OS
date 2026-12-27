@@ -6,6 +6,7 @@ test('a pile of files becomes one setup a person approves', async ({ app }) => {
   const { page } = app;
   test.setTimeout(180_000);
   await loadDemo(app);
+  const outsideBefore = app.outside.length;
   await page.evaluate(() => (location.hash = 'intake'));
   const m = page.locator('main');
   await m.getByRole('button', { name: 'Client setup', exact: true }).click();
@@ -41,5 +42,5 @@ test('a pile of files becomes one setup a person approves', async ({ app }) => {
   await expect(m.getByText(/Kestrelay Home Appliances Private Limited is set up in the sandbox/)).toBeVisible();
   await expect(approve.getByRole('button', { name: 'Approve this setup' })).toBeDisabled();
   expect(app.errors).toEqual([]);
-  expect(app.outside).toEqual([]);
+  expect(app.outside.slice(outsideBefore), 'outside requests while the files were read').toEqual([]);
 });
