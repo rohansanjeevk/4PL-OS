@@ -41,7 +41,10 @@ test('practice orders are planned together, compared with step by step, and an a
   await expect(view.getByTestId('plan-changed')).toHaveCount(0);
   await expect(view).not.toContainText('No load found for');
   // from nothing again: the best plan so far is on the screen while the solver looks on, and can be taken
-  await view.getByRole('button', { name: 'Plan again' }).click();
+  // (with more orders again, so that the solver is still at it when the plan is taken)
+  await view.getByRole('button', { name: 'Add 30 practice orders' }).first().click();
+  await expect(view.getByTestId('plan-changed')).toBeVisible({ timeout: 30_000 });
+  await view.getByRole('button', { name: 'Plan again', exact: true }).click();
   const live = view.getByTestId('plan-live');
   await expect(live).toContainText('best plan so far', { timeout: 30_000 });
   await expect(view.getByTestId('plan-load').first().getByRole('button', { name: 'Approve and ask carriers' })).toBeDisabled();
