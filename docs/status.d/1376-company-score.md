@@ -1,8 +1,8 @@
 ---
 section: session-log
 ---
-- #1376 (agent team, score helper): `score.ts` with `scoreRun` and `compareRuns`, tested on made-up runs
-  (`companyscoretest`). Left: `pnpm check companyscore` over 20 seeds with the real runner (#1374) and world (#1375),
-  a planted regression, and the result in `docs/AGENTS.md`. Adopted the lead's contract additions (`RunResult.staging`,
-  `overchargesOpenInr`, `AgentWays`); default limits for acting alone, stated on the page: 20 actions, ₹25,000 an
-  action and ₹1,00,000 a day for each duty.
+- #1376 (agent team, score helper): `score.ts` (`scoreRun`, `compareRuns`) and `pnpm check companyscore`. First result,
+  simulated, 27 December 2026, 20 seeds × 90 days, ordinary and rough worlds: agents that only propose caught fewer
+  tricks than rules with a person in both worlds (a real decline by `change()`); agents acting alone, no clear
+  difference; no run broke a rule. Tables in `docs/AGENTS.md`. Next: why proposing agents catch fewer tricks, why client
+  waits run to the end in every way, and a fairer exceptions row once a rule resolves exceptions.
