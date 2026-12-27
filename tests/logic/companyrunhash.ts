@@ -1,6 +1,6 @@
 // The practice year's runner (#1471), as a diagnostic: a fingerprint of whole runs (log, refusals, decisions, Intake items
 // and day marks) over seeds, ways and worlds, so that a change meant to make the runner faster can be shown to change
-// nothing it writes. Prints one line a case. Simulated.
+// nothing it writes. Prints one line a case. KEEP=0 works every projection out again each time. Simulated.
 import { createHash } from 'node:crypto';
 import { quietWorld, runCompany } from '../../src/kernel/company/run';
 import type { DeciderKind, RunSettings } from '../../src/kernel/company/contract';
@@ -23,7 +23,7 @@ for (const world of worlds)
   for (const seed of seeds)
     for (const kind of ways) {
       const t0 = performance.now();
-      const r = runCompany(settings(seed, kind, world), undefined, world === 'quiet' ? { makeWorld: quietWorld } : {});
+      const r = runCompany(settings(seed, kind, world), undefined, { keep: process.env.KEEP !== '0', ...(world === 'quiet' ? { makeWorld: quietWorld } : {}) });
       const secs = (performance.now() - t0) / 1000;
       const h = createHash('sha256').update(JSON.stringify({ log: r.log, refusals: r.refusals, decisions: r.decisions, staging: r.staging, days: r.days, truth: r.truth })).digest('hex').slice(0, 16);
       console.log(`${world} seed ${seed} ${kind} ${days}d: ${h} (${r.log.length} events, ${secs.toFixed(1)} s)`);
