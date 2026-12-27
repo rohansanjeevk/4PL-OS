@@ -4,7 +4,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { practiceShipperPlanning } from '@/kernel/practiceshipper';
-import { guessMapping, missingFields, readOrders, readRateCards, readScorecards, sampleOrderRows, sampleRateRows, sampleScoreRows, SHEET_KINDS, toRecords, type SheetKind, type SheetMapping } from '@/kernel/sheets';
+import { guessMapping, missingFields, orderTable, readOrders, readRateCards, readScorecards, sampleOrderRows, sampleRateRows, sampleScoreRows, SHEET_KINDS, toRecords, type SheetKind, type SheetMapping } from '@/kernel/sheets';
 import { CLIENT, CLIENTS, LOC, LOCATIONS, PARTIES, PARTY, isBuiltin, type Client, type Location, type Party } from '@/kernel/ref';
 import { laneSheet, laneTemplate, readClients, readLanes, readParties, readSites, readWorkbook, refSheet, refTemplate, REF_HELP, REF_TITLE, sampleRefRows, type ImportKind, type RefKnown, type RefRead } from '@/kernel/refsheets';
 import { allLanes, type Lane } from '@/kernel/lanes';
@@ -14,15 +14,16 @@ import { hash } from '@/kernel/ids';
 import { Btn, cx } from './bits';
 import { day } from './format';
 import { downloadWorkbook, readFileRows, readFileSheets, rowsToFile } from './xlsx';
-import { readDiesel, sampleDieselRows, weekLabel } from '@/kernel/surcharges';
-import { readMarket, sampleMarketRows } from '@/kernel/market';
+import { readDiesel, readMarket, readTariff, readTolls, scheduleDate } from '@/kernel/sheetreads';
+import { sampleDieselRows, weekLabel } from '@/kernel/surcharges';
+import { sampleMarketRows } from '@/kernel/market';
 import { money } from '@/kernel/audit';
-import { readTolls, sampleTollRows } from '@/kernel/shouldcost';
+import { sampleTollRows } from '@/kernel/shouldcost';
 import { readWarnings, sampleWeatherRows } from '@/kernel/weathersheet';
 import { windowText, WEATHER_KIND_LABEL } from '@/kernel/weather';
 import { importBatches, productMaster, readProducts, sampleProductRows } from '@/kernel/product';
 import { HANDLING } from '@/kernel/pack3d';
-import { readTariff, sampleTariffRows, scheduleDate, tariffBatches, tariffCode } from '@/kernel/tariff';
+import { sampleTariffRows, tariffBatches, tariffCode } from '@/kernel/tariff';
 
 const KINDS: SheetKind[] = ['orders', 'rates', 'scores'];
 const sel = 'h-7 w-full rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]';
@@ -39,7 +40,7 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
   const [kind, setKind] = useState<SheetKind>(initial ?? kinds[0]);
   const [whole, setWhole] = useState(false);
   const [practice, setPractice] = useState(false); // the file came from "Try a sample file"
-  const [file, setFile] = useState<{ name: string; rows: string[][] } | null>(null);
+  const [file, setFile] = useState<{ name: string; rows: string[][]; orderRows: string[][] } | null>(null);
   const [map, setMap] = useState<SheetMapping>({});
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -47,11 +48,11 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
   const [tariffDate, setTariffDate] = useState(''); // the schedule's own date, typed in (#460)
   const [tariffSource, setTariffSource] = useState('');
 
-  const headers = useMemo(() => (file ? toRecords(file.rows).headers.filter(Boolean) : []), [file]);
+  const headers = useMemo(() => (file ? (kind === 'orders' ? orderTable(file.orderRows) : toRecords(file.rows)).headers.filter(Boolean) : []), [file, kind]);
   const choose = (k2: SheetKind, f = file) => {
     setWhole(false);
     setKind(k2);
-    setMap(f ? guessMapping(toRecords(f.rows).headers, k2) : {});
+    setMap(f ? guessMapping((k2 === 'orders' ? orderTable(f.orderRows) : toRecords(f.rows)).headers, k2) : {});
     setMsg(null);
   };
   const open = async (f: File) => {
@@ -59,10 +60,11 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
     setMsg(null);
     try {
       const rows = await readFileRows(f, true);
-      const next = { name: f.name, rows };
+      const orderRows = /\.(xlsx|xlsm|xls|ods)$/i.test(f.name) ? rows : await readFileRows(f, true, true);
+      const next = { name: f.name, rows, orderRows };
       setPractice(false);
       setFile(next);
-      setMap(guessMapping(toRecords(rows).headers, kind));
+      setMap(guessMapping((kind === 'orders' ? orderTable(orderRows) : toRecords(rows)).headers, kind));
     } catch {
       setErr('That file couldn’t be read. Use Excel (.xlsx) or CSV.');
     }
@@ -110,7 +112,7 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
     if (!file) return null;
     switch (kind) {
       case 'orders':
-        return { kind, ...readOrders(file.rows, map, k.orders) } as const;
+        return { kind, ...readOrders(file.orderRows, map, k.orders) } as const;
       case 'rates':
         return { kind, ...readRateCards(file.rows, map, k.rateCards, Date.now(), `Spreadsheet: ${file.name}`) } as const;
       case 'scores':
@@ -250,7 +252,7 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
               </Btn>
             </>
           )}
-          {file && <span className="text-[12.5px] text-muted">{file.name} · {toRecords(file.rows).records.length} rows</span>}
+          {file && <span className="text-[12.5px] text-muted">{file.name} · {(kind === 'orders' ? orderTable(file.orderRows) : toRecords(file.rows)).records.length} rows</span>}
         </div>
         {kind === 'tariff' && (
           <div className="flex flex-wrap items-end gap-2 text-[12px]">

@@ -39,6 +39,8 @@ export interface ClientRate {
 export interface InvoiceLineOut {
   shipmentId: string;
   ref: string;
+  /** The client’s own PO numbers, when the shipment carries them. */
+  orderRef?: string;
   deliveredAt: number;
   amountInr: number;
   how: string; // how the amount was arrived at, in words
@@ -276,11 +278,18 @@ export function sacFor(s: Pick<ShipmentState, 'legs'>): { sac: string; road: boo
  * both the team's and the client's states are known, the tax is split by SAC and place of supply and frozen on the
  * invoice; otherwise it is the flat `gstPct`, as before.
  */
-export function draftInvoice(rows: BillRow[], clientId: string, from: number, to: number, gstPct: number, seq: number, id: string, extra: InvoiceLineOut[] = [], gst?: GstContext, market?: MarketContext): ClientInvoice | null {
+export interface DraftInvoiceOptions { requireProof?: boolean; includeWithoutProof?: boolean }
+export function draftInvoice(rows: BillRow[], clientId: string, from: number, to: number, gstPct: number, seq: number, id: string, extra: InvoiceLineOut[] = [], gst?: GstContext, market?: MarketContext, options?: DraftInvoiceOptions): ClientInvoice | null {
+  const requireProof = !!options?.requireProof && !options.includeWithoutProof;
+  const withoutProof = requireProof ? rows.filter(r => !r.s.podUploaded).map(r => r.s.id) : [];
   let lines: InvoiceLineOut[] = rows
-    .filter((r) => canonicalRef('client', r.s.plan.clientId) === clientId && r.s.actualDelivery != null && r.s.actualDelivery >= from && r.s.actualDelivery < to && r.revenueInr != null && !r.invoiceId)
-    .map((r): InvoiceLineOut => ({ shipmentId: r.s.id, ref: r.s.plan.ref, deliveredAt: r.s.actualDelivery!, amountInr: Math.round(r.revenueInr! * 100) / 100, how: r.revenue!.lines.map((l) => l.how).join('; '), ...sacFor(r.s) }))
-    .concat(extra.map((l) => ({ sac: '9967', ...l })))
+    .filter((r) => canonicalRef('client', r.s.plan.clientId) === clientId && r.s.actualDelivery != null && r.s.actualDelivery >= from && r.s.actualDelivery < to && r.revenueInr != null && !r.invoiceId && (!options?.requireProof || options.includeWithoutProof || r.s.podUploaded))
+    .map((r): InvoiceLineOut => ({ shipmentId: r.s.id, ref: r.s.plan.ref, ...(r.s.plan.refs.PO?.trim() ? { orderRef: r.s.plan.refs.PO.trim() } : {}), deliveredAt: r.s.actualDelivery!, amountInr: Math.round(r.revenueInr! * 100) / 100, how: r.revenue!.lines.map((l) => l.how).join('; '), ...sacFor(r.s) }))
+    .concat(extra.filter(l => !withoutProof.some(sid => l.shipmentId === sid || l.shipmentId.startsWith(`${sid}:pass:`)) && (!requireProof || !l.shipmentId.includes(':pass:') || rows.some(r => r.s.podUploaded && l.shipmentId.startsWith(`${r.s.id}:pass:`)))).map((l) => {
+      const shipment = rows.find(r => l.shipmentId.startsWith(`${r.s.id}:pass:`))?.s;
+      const orderRef = shipment?.plan.refs.PO?.trim();
+      return { sac: '9967', ...l, ...(l.orderRef || !orderRef ? {} : { orderRef }) };
+    }))
     .sort((a, b) => a.deliveredAt - b.deliveredAt);
   if (!lines.length) return null;
   const subtotalInr = Math.round(lines.reduce((a, l) => a + l.amountInr, 0) * 100) / 100;

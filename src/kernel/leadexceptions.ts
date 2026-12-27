@@ -28,6 +28,7 @@ import { active } from './config';
 import { excId, RULES } from './rules';
 import { judgementFirst, type Verdict } from './leadqueue';
 import { LOC, MILESTONE_LABEL, PARTY } from './ref';
+import { dateFormat } from './intl';
 
 const H = 3600_000;
 /** A chase with no news this long after it went out is handed to a person. */
@@ -100,7 +101,7 @@ const place = (id: string) => LOC[id]?.name ?? id;
 const step = (c: MilestoneCode) => MILESTONE_LABEL[c] ?? c;
 const hrs = (h: number) => (Math.abs(h) >= 48 ? `${(h / 24).toFixed(1)} days` : `${Math.round(h)} hours`);
 const when = (t: number, loc: string) =>
-  `${new Intl.DateTimeFormat('en-GB', { timeZone: LOC[loc]?.tz ?? 'UTC', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(t)} ${LOC[loc]?.tz ? 'local time' : 'UTC'}`;
+  `${dateFormat('en-GB', { timeZone: LOC[loc]?.tz ?? 'UTC', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(t)} ${LOC[loc]?.tz ? 'local time' : 'UTC'}`;
 const FINAL = 'DELIVERED';
 
 // ---------- running the rule again ----------

@@ -13,6 +13,7 @@
 // place of the value. Purging a field replaces the value with that commitment, {"$purged": <hex>}, so the links,
 // and the seals over them, stay the same after a purge. Seals made before version 2 (no `v`) are checked as they
 // were made, over the whole event; the worker seals again at version 2 before it purges anything they cover.
+import * as clock from './clock';
 import type { KernelEvent } from './types';
 import type { FamilyId } from './eventfamily';
 
@@ -168,7 +169,7 @@ export async function proofOf(shipmentId: string, ref: string, events: KernelEve
     seals,
     /** events whose personal data was purged, and which fields: the links still cover what was there */
     purged: ordered.map((e) => ({ id: e.id, fields: purgedFields(e) })).filter((p) => p.fields.length),
-    exportedAt: Date.now(),
+    exportedAt: clock.now(),
   };
 }
 /** Check a proof file on its own: recompute the links from its events and compare with its links and seals. */
@@ -187,7 +188,7 @@ export async function verifyProof(p: { shipment: { id: string }; events: KernelE
 /** The whole log for an auditor (#108): every shipment's proof in one file, and a digest of all of it. The
  *  digest is worth most when it travels separately from the file (in the email that sends it, or a ticket):
  *  a file changed later no longer matches it. tools/verify-log.mjs checks the file with no code from this app. */
-export async function logExport(team: string, shipments: { id: string; ref: string; events: KernelEvent[] }[], at = Date.now()) {
+export async function logExport(team: string, shipments: { id: string; ref: string; events: KernelEvent[] }[], at = clock.now()) {
   const proofs = [];
   for (const s of [...shipments].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) proofs.push({ ...(await proofOf(s.id, s.ref, s.events)), exportedAt: at });
   const body = { kind: '4pl-os/log-export', version: 1, team, exportedAt: at, how: 'Each entry is a shipment-history proof (see its "how"). The digest is SHA-256 of the canonical JSON of the entries array; compare it with the digest you were given separately.', shipments: proofs };

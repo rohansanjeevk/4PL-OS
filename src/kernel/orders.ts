@@ -1,5 +1,6 @@
 // Orders, load planning, carrier ranking and the tender waterfall.
 // All of it is events in the same log; this module projects and decides.
+import * as clock from './clock';
 import { quoteCo2 } from './carbon';
 import type { KernelEvent, Mode, ShipmentState } from './types';
 import { CLIENTS, LOC, PARTY, PARTIES, SAMPLE_SKUS } from './ref';
@@ -9,6 +10,7 @@ import { distanceKm, eligibleParties, PROFILES } from './sim';
 import { laneById, laneDuration, laneLegTemplates } from './lanes';
 import type { FamilyId } from './eventfamily';
 import type { ShipperPlanning } from './practiceshipper';
+import { numberFormat } from './intl';
 
 // ---------- types ----------
 export interface OrderLine {
@@ -123,7 +125,7 @@ export function fxFromEvents(events: Iterable<{ type: string }>): Partial<Record
 export const fxRate = (c: Ccy) => FX[c];
 export const toInr = (v: number, c: Ccy) => v * FX[c];
 export const fmtMoney = (v: number, c: Ccy) =>
-  new Intl.NumberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(v);
+  numberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(v);
 
 // ---------- load building ----------
 const OCEAN_EQ = [
@@ -557,7 +559,7 @@ export function loadCost(l: LoadState, cards: Map<string, Scorecard>) {
 
 // ---------- event builders ----------
 const base = (aggregate: string, actor: string, source: KernelEvent['source'] = 'manual') => {
-  const t = Date.now();
+  const t = clock.now();
   return { aggregateId: aggregate, shipmentId: aggregate, occurredAt: t, recordedAt: t, source, actor };
 };
 
@@ -569,7 +571,7 @@ export function tenderEvent(load: LoadState, legSeq: number, r: Ranked, actor: s
     ...base(load.id, actor, source),
     id: evtId('tender', id),
     type: 'TENDER_SENT',
-    tender: { id, loadId: load.id, legSeq, partyId: r.partyId, rank: r.rank, rate: r.rate, ccy: r.ccy, rateInr: Math.round(r.rateInr), expiresAt: Date.now() + TENDER_WINDOW_H[leg.mode] * H },
+    tender: { id, loadId: load.id, legSeq, partyId: r.partyId, rank: r.rank, rate: r.rate, ccy: r.ccy, rateInr: Math.round(r.rateInr), expiresAt: clock.now() + TENDER_WINDOW_H[leg.mode] * H },
   } as KernelEvent;
 }
 

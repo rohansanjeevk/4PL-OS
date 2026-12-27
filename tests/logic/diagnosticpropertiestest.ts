@@ -187,8 +187,8 @@ const fleet = (n: number, seed: number) => {
   } as unknown as Plan;
   const earned = new Set(['EXPRESS_ROAD']) as Parameters<typeof withinLimits>[2];
   ok('ops withinLimits is empty while acting alone is off',
-    withinLimits(plan, DEFAULT_LIMITS, earned).length === 0);
-  const picked = withinLimits(plan, { level: 2, perActionInr: 1000, perIncidentInr: 1000 }, earned);
+    withinLimits(plan, DEFAULT_LIMITS, earned, 0, Infinity).length === 0);
+  const picked = withinLimits(plan, { level: 2, perActionInr: 1000, perIncidentInr: 1000, perDayInr: 1000 }, earned, 0, Infinity);
   ok('ops withinLimits picks only the earned, paying, in-limit move',
     picked.length === 1 && picked[0] === 'a');
 }

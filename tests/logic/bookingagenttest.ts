@@ -3,6 +3,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ok, done } from './_ok';
+import { sharedAt } from './_shared';
+import { weekStart } from '../../src/kernel/surcharges';
 import { advicePrompt, aloneSpend, autopilotWaits, bookingEvents, bookingOutcome, bookingRecord, bookingStanding, cancelBookingEvents, draftBooking, guardAutopilot, guardBooking, projectBookings, proposeBooking, proposeBookings, readAdvice, refuseBooking, spentAlone, type BookingCtx, type BookingProposal } from '../../src/kernel/bookingagent';
 import { ADMIN_ONLY, ADMIN_ONLY_AWAITING_DB, allows, refused, type Role } from '../../src/kernel/roles';
 import { projectOrders, scorecards, tenderEvent, type LoadState } from '../../src/kernel/orders';
@@ -46,7 +48,7 @@ const RECORD = Array.from({ length: N }, (_, i) => past(i)).flat();
 const pastShips = (late: number[] = []) => new Map(Array.from({ length: N + 4 }, (_, i) => [`SOLD${i}`, { ...pastLeg(late.includes(i), PAST + i * H + 5 * 24 * H), id: `SOLD${i}` }]));
 const ships = pastShips();
 const ctx = (extra: KernelEvent[] = [], o: Partial<BookingCtx> = {}): BookingCtx => {
-  const events = sorted([...BASE, ...RECORD, ...extra]);
+  const events = sorted([...BASE, ...RECORD, sharedAt(PAST), ...extra]);
   const now = o.now ?? NOW;
   const ord = projectOrders(events, ships, now);
   const audit = projectAudit(events, none, ord.loads, undefined, true);
@@ -129,6 +131,13 @@ ok('with no contract rate the price is not agreed, so a person decides', draftBo
 const noDiesel = ctx([limit(1e9, 1e9)]);
 noDiesel.evidence = { ...noDiesel.evidence, diesel: new Map() };
 ok('a contract price without its fuel is not complete, so a person decides', /not complete/.test(refuse(() => alone(noDiesel))));
+// #1390: a leg in a week with no diesel price yet is priced at the latest one, as an estimate, and still waits for a person
+const ahead = ctx([limit(1e9, 1e9)]);
+const lastWeek = weekStart(NOW) - 7 * 864e5;
+ahead.evidence = { ...ahead.evidence, diesel: new Map([[lastWeek, { weekStart: lastWeek, inrPerL: 92 }]]) };
+const aheadPrice = draftBooking(ahead.loads.get(loadId(0)), ahead)!.legs[0].options[0].price;
+ok('fuel for a week with no price yet is estimated at the latest price, and the price says so', aheadPrice.kind === 'contract' && aheadPrice.complete && /estimate/.test(aheadPrice.estimate ?? '') && /estimate/.test(aheadPrice.why), aheadPrice.why);
+ok('an estimated price never books alone', /is an estimate/.test(refuse(() => alone(ahead))));
 
 // ---- earned as well as limited (#1209) ----
 const without = (c: BookingCtx, record: KernelEvent[] = [], shipments = none) => {
