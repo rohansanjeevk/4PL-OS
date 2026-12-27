@@ -107,7 +107,7 @@ export function menuRail(menu: TeamMenu | null, path: PathId, kind: TeamKind, ad
   const apps = railApps(path, kind);
   const off = new Set(hiddenApps(menu, kind, added));
   if (!off.size) return apps;
-  const kept = (apps ?? (['home', ...MENU_APPS] as AppId[])).filter((a) => !off.has(a));
+  const kept = (apps ?? (['home', ...MENU_APPS] as AppId[])).filter((a) => !off.has(a) && shown(kind, a));
   const back = added.filter((a) => shown(kind, a) && !menu!.apps.includes(a) && !kept.includes(a));
   return kept.some((a) => a !== 'home') ? [...kept, ...back] : apps;
 }
