@@ -1,6 +1,7 @@
 // AI gateway: every model and connector call goes through here, with fixed prompt
 // templates, validation of what comes back, and plain error codes for the UI.
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import * as clock from './clock';
 import type { Candidate, RefType } from './intake';
 import { contractPrompt, fromClaude, verify, type Reading } from './contract';
 import { clientContractPrompt, fromClaudeClient, verifyClient, type CReading } from './clientcontract';
@@ -345,7 +346,7 @@ export async function gmailCreateDraft(to: string[], subject: string, body: stri
 }
 
 // ---------- escalation writer ----------
-export function escalationPrompt(x: ExceptionState, s: ShipmentState, tone: string, now = Date.now()) {
+export function escalationPrompt(x: ExceptionState, s: ShipmentState, tone: string, now = clock.now()) {
   const leg = s.legs.find((l) => l.seq === (x.legSeq || s.currentLeg)) ?? s.legs[0];
   const party = PARTY[leg.partyId];
   const timeline = s.legs
@@ -383,7 +384,7 @@ Requirements:
 Return only JSON: {"subject": "...", "body": "..."}`;
 }
 
-export async function draftEscalation(x: ExceptionState, s: ShipmentState, tone: string, signal?: AbortSignal, now = Date.now()): Promise<{ subject: string; body: string }> {
+export async function draftEscalation(x: ExceptionState, s: ShipmentState, tone: string, signal?: AbortSignal, now = clock.now()): Promise<{ subject: string; body: string }> {
   const r = await sampleJson(escalationPrompt(x, s, tone, now), { signal, cache: false });
   const subject = typeof r?.subject === 'string' ? r.subject.slice(0, 200) : `Escalation: ${s.plan.ref}`;
   const body = typeof r?.body === 'string' ? r.body.slice(0, 6000) : '';

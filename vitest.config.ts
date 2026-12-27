@@ -17,5 +17,7 @@ export default defineConfig({
     environment: 'node',
     globals: true,
     testTimeout: 30_000,
+    // `CLOCK_AT=2027-03-01 pnpm test` runs every test with the one clock set to that day (#1378)
+    setupFiles: process.env.CLOCK_AT ? ['tests/logic/_clockenv.ts'] : [],
   },
 });

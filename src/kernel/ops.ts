@@ -3,6 +3,7 @@
 // money at stake, comms drafts the client notices, and the tower lead assembles a plan. Nothing happens
 // until a person approves it, or until it falls inside the limits they set for acting alone.
 // The numbers in a plan come from the twin, never from the language model.
+import * as clock from './clock';
 import { PAYBACK, stillPropose } from './overrides';
 import { exact, greedy, marginal, type Item } from './select';
 import type { LateCost } from './lateness';
@@ -385,12 +386,12 @@ export function worthByRule(o: { avoidedInr: number; costInr: number; clientId: 
 }
 
 export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: AbortSignal): Promise<Plan> {
-  const t = Date.now();
+  const t = clock.now();
   const inc = ctx.incident;
   const world = ctx.weather?.effects;
   const transcript: Msg[] = [];
   const say = (m: Omit<Msg, 'at'>) => {
-    const msg = { ...m, at: Date.now() };
+    const msg = { ...m, at: clock.now() };
     transcript.push(msg);
     onMsg(msg);
   };
