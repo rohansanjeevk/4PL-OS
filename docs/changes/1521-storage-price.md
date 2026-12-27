@@ -7,3 +7,6 @@ cheaper than they are, and the carrier was then asked at the right, higher price
 - **An empty truck no longer counts.** The solver could put a truck with nothing on it towards a carrier's agreed minimum where that was
   cheaper than the penalty. Such a truck was never in the plan shown, but the solver could then settle on a plan that was not the best
   and take it for proven.
+
+On twelve practice books of 48 orders the saving is what it was, 4.5% played out in the simulator. The mistake showed on the sample lane
+from the Bhiwandi warehouse to Gurugram.
