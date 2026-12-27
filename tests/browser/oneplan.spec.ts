@@ -34,3 +34,43 @@ test('practice orders are planned together, compared with step by step, and an a
   await expect(main).toContainText(/Tender|Waiting|sent/i);
   expect(app.errors).toEqual([]);
 });
+
+test('“Why not?” is answered with a price, an impossible change says what clashes, and a wish kept stays with its reason (#1387)', async ({ app }) => {
+  const { page } = app;
+  test.setTimeout(150_000);
+  await app.open('orders');
+  const main = page.locator('main');
+  await main.getByRole('button', { name: 'One plan', exact: true }).click();
+  const view = main.getByTestId('one-plan');
+  await view.getByRole('button', { name: 'Add 30 practice orders' }).first().click();
+  const go = view.getByRole('button', { name: 'Work out one plan' });
+  await expect(go).toBeEnabled({ timeout: 30_000 });
+  await go.click();
+  await expect(view.getByTestId('plan-gap')).toBeVisible({ timeout: 90_000 });
+  // a question that is none of the four changes is refused in words
+  const all = view.getByLabel('Ask about the plan');
+  await all.fill('make everything cheaper');
+  await all.press('Enter');
+  await expect(view.getByTestId('plan-why').first()).toContainText(/Which order|can’t match/);
+  // the last load has orders ready days from now: today is impossible, and the clash names the ready date
+  const card = view.getByTestId('plan-load').last();
+  await card.getByRole('button', { name: /^Why, or what if/ }).first().click();
+  const why = card.getByTestId('plan-why');
+  await why.getByLabel('Kind of change').selectOption({ label: 'left on' });
+  await why.getByLabel('Changed to').selectOption({ index: 1 });
+  await why.getByRole('button', { name: 'Price it' }).click();
+  await expect(why.getByTestId('plan-clash')).toContainText('is not ready until', { timeout: 60_000 });
+  // why this: the other ways, each with a price or a reason
+  await why.getByRole('button', { name: 'Why this?' }).click();
+  await expect(why.getByTestId('plan-answer').nth(1)).toBeVisible({ timeout: 60_000 });
+  const priced = why.getByTestId('plan-answer').filter({ has: page.getByLabel('Why you want this') }).first();
+  await expect(priced).toContainText(/₹[\d,]+ (more|less)|costs the same/);
+  await priced.getByLabel('Why you want this').fill('The site asked for it');
+  await priced.getByRole('button', { name: 'Change the plan' }).click();
+  await expect(view.getByTestId('plan-wishes')).toContainText('The site asked for it', { timeout: 30_000 });
+  await expect(view.getByTestId('plan-gap')).toContainText('Changed as asked');
+  // taking it back says the plan no longer fits
+  await view.getByTestId('plan-wishes').getByRole('button', { name: 'Take back' }).click();
+  await expect(view).toContainText('Plan again to use them');
+  expect(app.errors).toEqual([]);
+});
