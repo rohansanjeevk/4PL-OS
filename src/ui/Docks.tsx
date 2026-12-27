@@ -98,7 +98,7 @@ export function DocksView() {
           <Empty title="No site has docks set up">{k.canSimulate ? 'Use sample dock records to practise, or set up a site below.' : 'Set up a site below: how many docks, the slot length and the receiving hours.'}</Empty>
           {k.canSimulate && (
             <div className="mt-2">
-              <Btn kind="solid" onClick={useSample}>
+              <Btn kind="solid" disabled={!k.canWrite} title={k.canWrite ? undefined : 'Your role can read this, not change it'} onClick={useSample}>
                 Use sample dock records
               </Btn>
             </div>

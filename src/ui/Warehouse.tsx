@@ -156,7 +156,7 @@ export function WarehouseView() {
           <Empty title="No site has a layout yet">{k.canSimulate ? 'Use sample layouts to practise, or set one up for a site.' : 'Set up a site: its docks, staging space, aisles and who works each shift.'}</Empty>
           <div className="mt-2 flex gap-2">
             {k.canSimulate && (
-              <Btn kind="solid" onClick={useSample}>
+              <Btn kind="solid" disabled={!k.canWrite} title={k.canWrite ? undefined : 'Your role can read this, not change it'} onClick={useSample}>
                 Use sample layouts
               </Btn>
             )}

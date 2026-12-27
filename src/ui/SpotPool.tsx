@@ -6,6 +6,7 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, MODE_LABEL, PARTY } from '@/kernel/ref';
+import { legOffers } from '@/kernel/agreed';
 import { fmtMoney, rankLeg, tenderEvent, TENDER_WINDOW_H, toInr, type Ccy, type LoadState, type Ranked, type TenderState } from '@/kernel/orders';
 import {
   awardDecision,
@@ -132,7 +133,15 @@ function NewSpotOffer({ choices, offers }: { choices: LegChoice[]; offers: SpotO
   const [key, setKey] = useState(choices[0].key);
   const choice = choices.find((c) => c.key === key) ?? choices[0];
   const leg = choice.load.legs.find((l) => l.seq === choice.legSeq)!;
-  const ranked = useMemo(() => rankLeg(choice.load, choice.legSeq, choice.load.weightKg, choice.load.volumeCbm, k.cards), [choice, k.cards]);
+  const ranked = useMemo(() => {
+    const ctx = k.workspace === 'sandbox' ? { rateCards: k.rateCards, evidence: { diesel: k.diesel, sandbox: true }, now: Date.now() } : null;
+    const o = legOffers(choice.load, choice.legSeq, k.cards, ctx);
+    // a carrier with no agreed rate can be asked for a bid, and no usual price is shown for it (#1499)
+    return [
+      ...o.ranked.map((r) => ({ partyId: r.partyId, rank: r.rank, price: `${o.basis === 'agreed' ? 'agreed' : o.basis === 'practice' ? 'practice price' : 'usual'} ${fmtMoney(r.rate, r.ccy)}` })),
+      ...o.noRate.map((x, i) => ({ partyId: x.partyId, rank: o.ranked.length + i + 1, price: 'no agreed rate' })),
+    ];
+  }, [choice, k.cards, k.rateCards, k.diesel, k.workspace]);
   const askable = ranked.filter((r) => !k.blockedCarriers.has(r.partyId));
   const blocked = ranked.filter((r) => k.blockedCarriers.has(r.partyId));
   const [picked, setPicked] = useState<Record<string, boolean> | null>(null);
@@ -201,7 +210,7 @@ function NewSpotOffer({ choices, offers }: { choices: LegChoice[]; offers: SpotO
               checked={picked ? !!picked[r.partyId] : r.rank <= 5}
               onChange={(e) => setPicked({ ...Object.fromEntries(askable.map((x) => [x.partyId, picked ? !!picked[x.partyId] : x.rank <= 5])), [r.partyId]: e.target.checked })}
             />
-            {carrier(r.partyId)} <span className="text-muted">usual {fmtMoney(r.rate, r.ccy)}</span>
+            {carrier(r.partyId)} <span className="text-muted">{r.price}</span>
           </label>
         ))}
       </div>
@@ -249,7 +258,7 @@ function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: Re
 
   const practiceBids = () =>
     run(async () => {
-      const quotes = rankLeg(load, o.legSeq, load.weightKg, load.volumeCbm, k.cards);
+      const quotes = rankLeg(load, o.legSeq, load.weightKg, load.volumeCbm, k.cards, undefined, 0, undefined, o.partyIds.map((id) => ({ id })));
       for (const bid of sampleSpotBids(o, quotes)) await k.record({ type: 'SPOT_BID', bid }, 'spot', bid.id);
     });
 
@@ -259,8 +268,7 @@ function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: Re
       if (errs.length) throw new Error(errs.join(' '));
       const row = ranked.find((r) => r.bid.id === bidId)!;
       const bid = row.bid;
-      const quote = rankLeg(load, o.legSeq, load.weightKg, load.volumeCbm, k.cards).find((r) => r.partyId === bid.partyId);
-      if (!quote) throw new Error(`${carrier(bid.partyId)} no longer runs this leg, so the award was not recorded.`);
+      const quote = rankLeg(load, o.legSeq, load.weightKg, load.volumeCbm, k.cards, undefined, 0, undefined, [{ id: bid.partyId }])[0];
       await k.record({ type: 'SPOT_AWARDED', offerId: o.id, bidId: bid.id, partyId: bid.partyId, rateInr: bid.rateInr }, 'spot', `${o.id}:award`);
       // cover the leg the usual way: a tender at the bid rate, accepted by the carrier's bid
       const rankedBid: Ranked = {

@@ -62,6 +62,8 @@ export interface Tender {
   ccy: Ccy;
   rateInr: number;
   expiresAt: number;
+  /** the rate card its price came from (#1499): the leg is then settled by that card's terms, not as one all-in amount */
+  card?: { id: string; version: number };
 }
 export type Ccy = 'INR' | 'USD' | 'EUR';
 
@@ -199,6 +201,8 @@ export interface Quote {
   rateInr: number;
   transitH: number;
   basis: string;
+  /** set when the price is a rate card's (#1499) */
+  card?: { id: string; version: number };
 }
 
 /** Cargo on one pallet in a warehouse, for its price. */
@@ -318,12 +322,13 @@ export interface Ranked extends Quote {
   carbonInr: number; // the same, at the internal carbon price (0 when carbon is not priced in)
 }
 
-/** `price` replaces a carrier's catalogue quote with a better-founded price (a contract or a bid) before ranking (#1173). */
-/** A load approved as a trip is quoted on the trip's own km, so the plan, the ask and the freight audit agree (#1478). */
-export function rankLeg(load: LoadPlan & { trip?: { km: number } }, legSeq: number, weightKg: number, volumeCbm: number, cards: Map<string, Scorecard>, w: Weights = activeWeights(), carbonPriceInr = 0, price?: (q: Quote) => Quote): Ranked[] {
+/** `price` replaces a carrier's catalogue quote with a better-founded price (a contract or a bid) before ranking (#1173).
+ *  `parties` names the carriers to rank instead of the practice catalogue's own (agreed.ts, #1499).
+ *  A load approved as a trip is quoted on the trip's own km, so the plan, the ask and the freight audit agree (#1478). */
+export function rankLeg(load: LoadPlan & { trip?: { km: number } }, legSeq: number, weightKg: number, volumeCbm: number, cards: Map<string, Scorecard>, w: Weights = activeWeights(), carbonPriceInr = 0, price?: (q: Quote) => Quote, parties?: { id: string }[]): Ranked[] {
   const lane = laneLegTemplates(load.laneId).find((l) => l.seq === legSeq)!;
   const leg = load.trip && lane.mode === 'road' ? { ...lane, km: load.trip.km } : lane;
-  const quotes = eligibleParties(leg.mode, leg.from).map((p) => quote(p.id, leg, load.equipment, weightKg, volumeCbm, load.laneId)).map((q) => (price ? price(q) : q));
+  const quotes = (parties ?? eligibleParties(leg.mode, leg.from)).map((p) => quote(p.id, leg, load.equipment, weightKg, volumeCbm, load.laneId)).map((q) => (price ? price(q) : q));
   // with a carbon price, a carrier's cost is its rate plus what its emissions would cost
   const co2 = new Map(quotes.map((q) => [q.partyId, quoteCo2(q.partyId, leg.mode, leg.from, leg.to, weightKg).kg]));
   const all = (q: Quote) => q.rateInr + ((co2.get(q.partyId) ?? 0) / 1000) * carbonPriceInr;
@@ -577,15 +582,16 @@ export function tenderEvent(load: LoadState, legSeq: number, r: Ranked, actor: s
     ...base(load.id, actor, source),
     id: evtId('tender', id),
     type: 'TENDER_SENT',
-    tender: { id, loadId: load.id, legSeq, partyId: r.partyId, rank: r.rank, rate: r.rate, ccy: r.ccy, rateInr: Math.round(r.rateInr), expiresAt: clock.now() + TENDER_WINDOW_H[leg.mode] * H },
+    tender: { id, loadId: load.id, legSeq, partyId: r.partyId, rank: r.rank, rate: r.rate, ccy: r.ccy, rateInr: Math.round(r.rateInr), expiresAt: clock.now() + TENDER_WINDOW_H[leg.mode] * H, ...(r.card ? { card: r.card } : {}) },
   } as KernelEvent;
 }
 
-/** The best-ranked carrier not yet tried on this leg. `blocked` carriers (a lapsed document, #130) are passed over. */
-export function nextToTender(load: LoadState, legSeq: number, cards: Map<string, Scorecard>, blocked?: { has: (partyId: string) => boolean }): Ranked | undefined {
+/** The best-ranked carrier not yet tried on this leg. `blocked` carriers (a lapsed document, #130) are passed over.
+ *  `ranked` is the list to choose from when the caller has a better one than the catalogue's (agreed.ts, #1499). */
+export function nextToTender(load: LoadState, legSeq: number, cards: Map<string, Scorecard>, blocked?: { has: (partyId: string) => boolean }, ranked?: Ranked[]): Ranked | undefined {
   const leg = load.legs.find((x) => x.seq === legSeq)!;
   const tried = new Set(leg.tenders.map((t) => t.partyId));
-  return rankLeg(load, legSeq, load.weightKg, load.volumeCbm, cards).find((r) => !tried.has(r.partyId) && !blocked?.has(r.partyId));
+  return (ranked ?? rankLeg(load, legSeq, load.weightKg, load.volumeCbm, cards)).find((r) => !tried.has(r.partyId) && !blocked?.has(r.partyId));
 }
 
 // ---------- simulated carriers ----------
