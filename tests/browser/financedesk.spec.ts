@@ -82,6 +82,17 @@ test('an invoice for an archived shipment is audited from the archive, with no q
   await page.getByRole('button', { name: 'Simulate carrier invoices' }).click();
   await expect(page.locator('li button').filter({ hasText: 'over contract' }).first()).toBeVisible({ timeout: 30_000 });
 
+  // Finished shipments are now archived only once they are on a current client invoice (#1488).
+  await page.getByRole('button', { name: /^Client billing/ }).click();
+  await page.getByRole('button', { name: 'Use sample client rates' }).click();
+  const draft = page.getByRole('button', { name: /^Draft invoice \([1-9]\d*\)$/ });
+  await expect(draft.first()).toBeVisible({ timeout: 30_000 });
+  for (let i = 0; i < 12 && await draft.count(); i++) {
+    const before = await draft.count();
+    await draft.first().click();
+    await expect.poll(() => draft.count(), { timeout: 30_000 }).toBeLessThan(before);
+  }
+
   await page.evaluate(() => (location.hash = 'data'));
   const compact = page.getByRole('button', { name: /^Compact [1-9]\d* finished/ });
   await compact.click({ timeout: 30_000 });
