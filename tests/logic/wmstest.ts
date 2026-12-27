@@ -1,7 +1,7 @@
 // Light warehouse (#516), first slice: receiving against notices, putaway, stock per customer and storage billing,
 // with each customer seeing only its own.
 import { ok, done } from './_ok';
-import { approveWmsBill, asnDifferences, atDock, bookWmsSlot, carrierLinkFor, carrierLinkUrl, customerView, fifoPallets, liveSlotFor, nextPick, palletAt, palletDays, palletDaysBySku, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, siteLocations, stockOf, suggestLocation, wmsBill, wmsBillId, wmsInvoiceLine, wmsMonthPeriod, wmsMonthlyBill, wmsSlotId, yardView, WMS_SAC, type WmsEvent } from '../../src/kernel/wms';
+import { adjustmentFor, adjustmentNeedsSecondPerson, approveWmsBill, asnDifferences, atDock, bookWmsSlot, carrierLinkFor, carrierLinkUrl, customerView, fifoPallets, liveSlotFor, nextPick, palletAt, palletDays, palletDaysBySku, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, siteLocations, stockOf, suggestLocation, wmsBill, wmsBillId, wmsInvoiceLine, wmsMonthPeriod, wmsMonthlyBill, wmsSlotId, yardView, WMS_SAC, type WmsEvent } from '../../src/kernel/wms';
 import { draftInvoice, projectBilling } from '../../src/kernel/billing';
 import { cleanGstSettings, gstSplit, SAC_LABEL } from '../../src/kernel/gst';
 import { roleFor } from '../../src/kernel/roles';
@@ -11,7 +11,7 @@ import type { KernelEvent } from '../../src/kernel/types';
 const D = 864e5;
 const now = Date.UTC(2026, 11, 22, 12);
 let n = 0;
-const wrap = (e: WmsEvent, at = now) => ({ ...e, id: `w${n++}`, aggregateId: '_wms', shipmentId: '_wms', occurredAt: at, recordedAt: at, source: 'manual', actor: 'u1' }) as unknown as KernelEvent;
+const wrap = (e: WmsEvent, at = now, actor = 'u1') => ({ ...e, id: `w${n++}`, aggregateId: '_wms', shipmentId: '_wms', occurredAt: at, recordedAt: at, source: 'manual', actor }) as unknown as KernelEvent;
 const sample = sampleWms({ canSimulate: true, now }).map((e) => wrap(e));
 let refused = false;
 try { sampleWms({ canSimulate: false, now }); } catch { refused = true; }
@@ -186,4 +186,47 @@ const drafted = projectBilling([{ ...wrap({ type: 'WMS_BILL_APPROVED', billId: '
 ok('the invoice stays a draft a person approves, and the bill sits on it once', drafted.invoices[0].status === 'draft' && drafted.billed.get(approvedBillId) === inv.id);
 const billView = customerView([...sample, wrap(approval)], 'wc-lumen', period.from, period.to);
 ok('a customer sees its approved monthly bill and no other customer’s', billView.approvedBills.length === 1 && billView.approvedBills[0].totalInr === 6000 && !JSON.stringify(billView).includes('Kiran') && !/margin/i.test(JSON.stringify(billView)));
+
+// cycle counts and stock adjustments (#1351): counted beside system, reason required, over the threshold a
+// second person approves, stock/view/bill follow approved adjustments only
+const riceStock = stockOf(st, 'wc-kiran').filter((x) => x.sku === 'RICE-25KG');
+const countShort = wrap({ type: 'WMS_STOCK_COUNTED', countId: 'count-kiran-rice-1', customerId: 'wc-kiran', sku: 'RICE-25KG', countedPallets: riceStock.length - 1, countedUnits: riceStock.reduce((a, x) => a + x.units, 0) - 40, at: now, simulated: true });
+const counted = projectWms([...sample, countShort]);
+const c1 = counted.counts.get('count-kiran-rice-1')!;
+ok('a count shows counted beside system, with the difference', counted.refused.length === 0 && c1.systemPallets === riceStock.length && c1.countedPallets === riceStock.length - 1 && !adjustmentNeedsSecondPerson(c1), JSON.stringify(counted.refused));
+const adj1 = adjustmentFor(c1, 'lost', now);
+const adjusted = [...sample, countShort, wrap(adj1)];
+const adjState = projectWms(adjusted);
+ok('one pallet short, recorded with a reason, leaves stock', adjState.refused.length === 0 && stockOf(adjState, 'wc-kiran').filter((x) => x.sku === 'RICE-25KG').length === riceStock.length - 1 && adjState.adjustments.get('adj-count-kiran-rice-1')?.status === 'approved', JSON.stringify(adjState.refused));
+const adjView = customerView(adjusted, 'wc-kiran', from, to + D);
+ok('the customer sees its approved adjustment and its reason, and no other customer’s', adjView.adjustments.length === 1 && adjView.adjustments[0].reason === 'lost' && adjView.adjustments[0].deltaPallets === -1 && !JSON.stringify(customerView(adjusted, 'wc-lumen', from, to)).includes('lost'));
+const billBeforeAdj = palletDays(sample, 'wc-kiran', Date.UTC(2026, 11, 23), Date.UTC(2027, 0, 2));
+const billAfterAdj = palletDays(adjusted, 'wc-kiran', Date.UTC(2026, 11, 23), Date.UTC(2027, 0, 2));
+ok('storage billing follows the adjusted stock from the adjustment date', billBeforeAdj - billAfterAdj === 10, `${billBeforeAdj} vs ${billAfterAdj}`);
+const noReason = projectWms([...sample, countShort, wrap({ type: 'WMS_STOCK_ADJUSTED', adjustmentId: 'adj-x', countId: 'count-kiran-rice-1', reason: '' as never, at: now })]);
+ok('an adjustment without a reason is refused', noReason.refused.length === 1 && /reason/.test(noReason.refused[0].reason));
+// over the threshold: 3 pallets short waits; the counter cannot approve their own; a second person can
+const countBig = wrap({ type: 'WMS_STOCK_COUNTED', countId: 'count-kiran-rice-2', customerId: 'wc-kiran', sku: 'RICE-25KG', countedPallets: riceStock.length - 3, countedUnits: riceStock.reduce((a, x) => a + x.units, 0) - 120, at: now, simulated: true });
+const c2 = projectWms([...sample, countBig]).counts.get('count-kiran-rice-2')!;
+ok('three pallets short is over the threshold', adjustmentNeedsSecondPerson(c2));
+const bigAdj = [...sample, countBig, wrap(adjustmentFor(c2, 'damaged', now))];
+const waitingAdj = projectWms(bigAdj);
+ok('an over-threshold adjustment waits and stock is unchanged', waitingAdj.adjustments.get('adj-count-kiran-rice-2')?.status === 'waiting' && stockOf(waitingAdj, 'wc-kiran').filter((x) => x.sku === 'RICE-25KG').length === riceStock.length);
+ok('the customer does not see a waiting adjustment', customerView(bigAdj, 'wc-kiran', from, to).adjustments.length === 0);
+const ownApprove = projectWms([...bigAdj, wrap({ type: 'WMS_ADJUSTMENT_APPROVED', adjustmentId: 'adj-count-kiran-rice-2', at: now }, now, 'u1')]);
+ok('the counter cannot approve their own adjustment', ownApprove.refused.length === 1 && /second person/.test(ownApprove.refused[0].reason) && ownApprove.adjustments.get('adj-count-kiran-rice-2')?.status === 'waiting');
+const secondApprove = projectWms([...bigAdj, wrap({ type: 'WMS_ADJUSTMENT_APPROVED', adjustmentId: 'adj-count-kiran-rice-2', at: now }, now, 'u2')]);
+ok('a second person approves it and stock follows', secondApprove.refused.length === 0 && secondApprove.adjustments.get('adj-count-kiran-rice-2')?.approvedBy === 'u2' && stockOf(secondApprove, 'wc-kiran').filter((x) => x.sku === 'RICE-25KG').length === riceStock.length - 3, JSON.stringify(secondApprove.refused));
+// a location count that finds a pallet, and a count that agrees
+const emptyLoc = suggestLocation(st, 'wc-lumen')!;
+const found = [...sample,
+  wrap({ type: 'WMS_STOCK_COUNTED', countId: 'count-lumen-found', customerId: 'wc-lumen', sku: 'LAMP-200', location: emptyLoc, countedPallets: 1, countedUnits: 40, at: now, simulated: true })];
+const c3 = projectWms(found).counts.get('count-lumen-found')!;
+const foundState = projectWms([...found, wrap(adjustmentFor(c3, 'found', now))]);
+ok('a location count that finds a pallet puts it in stock there', foundState.refused.length === 0 && palletAt(foundState, 'PRACTICE-WH-BHW', emptyLoc)?.sku === 'LAMP-200', JSON.stringify(foundState.refused));
+const agree = projectWms([...sample,
+  wrap({ type: 'WMS_STOCK_COUNTED', countId: 'count-agree', customerId: 'wc-kiran', sku: 'RICE-25KG', countedPallets: riceStock.length, countedUnits: riceStock.reduce((a, x) => a + x.units, 0), at: now, simulated: true }),
+  wrap({ type: 'WMS_STOCK_ADJUSTED', adjustmentId: 'adj-count-agree', countId: 'count-agree', reason: 'miscounted', at: now })]);
+ok('a count that agrees has nothing to adjust', agree.refused.length === 1 && /agrees/.test(agree.refused[0].reason));
+ok('counting and adjusting are contributor work', roleFor('WMS_STOCK_COUNTED') === 'contributor' && roleFor('WMS_STOCK_ADJUSTED') === 'contributor' && roleFor('WMS_ADJUSTMENT_APPROVED') === 'contributor' && ['WMS_STOCK_COUNTED', 'WMS_STOCK_ADJUSTED', 'WMS_ADJUSTMENT_APPROVED'].every((t) => !!(EVENT_FAMILY as Record<string, string>)[t]));
 done();

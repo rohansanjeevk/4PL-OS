@@ -27,6 +27,9 @@ Everything is an event, projected in `src/kernel/wms.ts` (rule 1).
 | `WMS_TRUCK_GATE` | a booked truck arrived at the gate, went on a dock, or was released | contributor |
 | `WMS_DISPATCH_REQUESTED` | a customer asks in its portal for goods to be sent out, in units, by a day | the customer, through the database |
 | `WMS_DISPATCH_DECLINED` | the warehouse declines a request, with a reason the customer reads | contributor |
+| `WMS_STOCK_COUNTED` | a cycle count of a location or an item: counted pallets and units beside what the system holds | contributor |
+| `WMS_STOCK_ADJUSTED` | the count's difference recorded with a reason (damaged, found, miscounted, lost); small ones apply at once | contributor |
+| `WMS_ADJUSTMENT_APPROVED` | a second person approves an over-threshold adjustment; the counter cannot approve their own | contributor |
 | `WMS_BILL_APPROVED` | a person approved a customer’s monthly bill for a finished period, at its total | contributor (the client invoice it becomes still needs an admin to approve) |
 
 Rules kept in code, whoever writes the event: a new layout keeps every location that holds a pallet; a customer with
@@ -37,7 +40,7 @@ comes after its receipt; a pick takes the oldest pallet of that item for that cu
 putaway time), never another customer's, and no more than the pick list asks for; a dispatch needs every pallet
 picked and the shipment it leaves against; a slot keeps the dock appointment rules in `docks.ts` (slot grid,
 one truck per dock per slot, one live slot per notice or pick list), a carrier-link booking must match its link
-and be before its expiry, a truck goes arrived, then on dock, then released, and a monthly bill is approved
+and be before its expiry, a truck goes arrived, then on dock, then released, an adjustment over the threshold (more than 2 pallets, or more than 5% of the system stock of that item, whichever is larger) waits for a second person and the counter cannot approve their own, stock and billing follow approved adjustments only from the day one is applied, and a monthly bill is approved
 once per customer and period, under its deterministic id, for a period that has finished. Refused events are listed
 with the reason, never applied. The screen asks the same rules before it writes (`wmsRefusal`), so a person is told why
 instead of an event being kept that changes nothing.
@@ -60,7 +63,7 @@ a draft a person approves in client billing and is never sent (rule 4). The figu
 ## What each party sees
 
 `customerView()` gives a customer its own stock, its notices with any shortages, its requests, pick lists and dispatches,
-its own draft bill and its approved monthly bills: never
+its own draft bill, its approved stock adjustments with their reasons and its approved monthly bills: never
 another customer's, and never a cost (rule 11). The operator sees all customers. In the portal the database decides what
 is there: only live events of that client, rebuilt from named fields, without the note on a count, a truck's number, the
 reason a slot was cancelled, the site's layout or who did it.
@@ -92,8 +95,7 @@ reason a slot was cancelled, the site's layout or who did it.
    scanner page (`ui/WarehouseScan.tsx`, meanings in `kernel/wmsscan.ts`) counts receipts in, puts pallets away and
    confirms picks from printed location labels. `WMS_CUSTOMER_SET` is admin only, in the app and in the database.
 
-Known limits of the live warehouse: a receipt saved with a wrong count cannot be corrected (there is no stock
-adjustment yet), carriers cannot book their own slot by link (that needs the server route in slice 3), and item codes
+Known limits of the live warehouse: a receipt saved with a wrong count is corrected by a cycle count and adjustment, not by editing the receipt, carriers cannot book their own slot by link (that needs the server route in slice 3), and item codes
 are scanned as the item's own code, not as a retail barcode.
 
 Not in scope: slotting optimisation, labour planning (the twin does that), lot and expiry tracking, and units below a

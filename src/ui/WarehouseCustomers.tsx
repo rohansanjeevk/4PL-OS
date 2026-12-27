@@ -7,7 +7,7 @@
 // customer's own view shows only its own stock, notices, pick lists, dock slots and bill.
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { approveWmsBill, asnDifferences, atDock, bookWmsSlot, carrierLinkFor, carrierLinkUrl, customerView, liveSlotFor, nextPick, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, stockOf, suggestLocation, wmsBill, wmsBillId, wmsInvoiceLine, wmsKey, wmsMonthlyBill, wmsRefusal, yardView, WMS_NOTE, WMS_SAC, type WmsAsn, type WmsCustomer, type WmsEvent, type WmsPick, type WmsSlot, type WmsSlotKind } from '@/kernel/wms';
+import { adjustmentFor, adjustmentNeedsSecondPerson, approveWmsBill, asnDifferences, atDock, bookWmsSlot, carrierLinkFor, carrierLinkUrl, customerView, liveSlotFor, nextPick, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, stockOf, suggestLocation, wmsBill, wmsBillId, wmsInvoiceLine, wmsKey, wmsMonthlyBill, wmsRefusal, yardView, WMS_ADJUST_REASONS, WMS_NOTE, WMS_SAC, type WmsAdjustReason, type WmsAsn, type WmsCustomer, type WmsEvent, type WmsPick, type WmsSlot, type WmsSlotKind } from '@/kernel/wms';
 import { draftInvoice } from '@/kernel/billing';
 import { CLIENT, LOC } from '@/kernel/ref';
 import { entityForClient, projectTaxMarkets } from '@/kernel/taxmarkets';
@@ -28,6 +28,10 @@ export function WarehouseCustomers() {
   const [busy, setBusy] = useState(false);
   const [as, setAs] = useState<string>('');
   const [scanning, setScanning] = useState(false);
+  const [countAt, setCountAt] = useState('');
+  const [countedPallets, setCountedPallets] = useState('');
+  const [countedUnits, setCountedUnits] = useState('');
+  const [adjustReason, setAdjustReason] = useState<WmsAdjustReason>('lost');
   const [siteAt, setSiteAt] = useState('');
   const live = k.workspace !== 'sandbox';
   const events = useMemo(() => k.events.filter((e) => e.type.startsWith('WMS_')), [k.events]);
@@ -120,6 +124,14 @@ export function WarehouseCustomers() {
       if (!inv) throw new Error('That monthly bill comes to nothing, so there is no invoice line to draft.');
       await k.record({ type: 'CLIENT_INVOICE_DRAFTED', invoice: inv }, 'billing', billId);
       setMsg(`Monthly bill approved. Draft invoice ${inv.number} is in Client billing, SAC ${WMS_SAC} with ${entity ? 'its tax' : 'GST'}; a person approves it there and it is never sent.`);
+    });
+  const countItems = customers.flatMap((c) => [...new Set(stockOf(st, c.id).map((x) => x.sku))].map((sku) => ({ customerId: c.id, sku, label: `${c.name}: ${sku}` })));
+  const countSel = countItems.find((x) => `${x.customerId}|${x.sku}` === countAt) ?? countItems[0];
+  const recordCount = () =>
+    run(async () => {
+      if (!countSel) throw new Error('Nothing stored to count.');
+      const at = Date.now();
+      await write({ type: 'WMS_STOCK_COUNTED', countId: `count-${countSel.customerId}-${countSel.sku}-${at}`, customerId: countSel.customerId, sku: countSel.sku, countedPallets: Number(countedPallets), countedUnits: Number(countedUnits), at, ...(live ? {} : { simulated: true }) });
     });
   const viewBill = (as && bills.get(as)) || null;
   const view = as && viewBill ? customerView(events, as, viewBill.from, viewBill.to) : null;
@@ -229,6 +241,11 @@ export function WarehouseCustomers() {
                       {pk.orderRef}: {PICK_STATUS[pk.status]}
                       {pk.shipmentRef ? ` against ${pk.shipmentRef}` : ''} · {pk.pickedPallets} {pk.pickedPallets === 1 ? 'pallet' : 'pallets'} picked
                     </li>
+                  ))}
+                </ul>
+                <ul className="mt-2 text-[12.5px]" aria-label="Customer stock adjustments">
+                  {view.adjustments.map((a, i) => (
+                    <li key={i}>Stock adjustment {day(a.at ?? 0)}: {a.sku} {a.deltaPallets > 0 ? '+' : ''}{a.deltaPallets} pallets, {a.reason}</li>
                   ))}
                 </ul>
                 <ul className="mt-2 text-[12.5px]" aria-label="Customer dock slots">
@@ -413,6 +430,47 @@ export function WarehouseCustomers() {
                   <p className="mt-1 text-muted">No dock setup at this site yet.</p>
                 )}
                 {site && <LocationLabels key={site} st={st} site={site} />}
+                <h2 className="mt-5 text-section font-semibold">Cycle counts and stock adjustments</h2>
+                <p className="mt-1 max-w-[980px] text-[12.5px] text-muted">
+                  Count an item: counted pallets and units sit beside what the system holds. An adjustment needs a reason (damaged, found, miscounted or lost); a small one is applied by the
+                  counter, and one over the threshold — more than 2 pallets, or more than 5% of the system stock of that item, whichever is larger — waits for a second person to approve it.
+                  The counter cannot approve their own. Stock, the customer’s view and storage billing follow approved adjustments only.{live ? '' : ' Simulated, sandbox only.'}
+                </p>
+                {countItems.length > 0 && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px]">
+                    <select className="h-7 rounded-control border border-line bg-raise px-2" aria-label="Item to count" value={countSel ? `${countSel.customerId}|${countSel.sku}` : ''} onChange={(e) => setCountAt(e.target.value)}>
+                      {countItems.map((x) => <option key={`${x.customerId}|${x.sku}`} value={`${x.customerId}|${x.sku}`}>{x.label}</option>)}
+                    </select>
+                    <input className="h-7 w-28 rounded-control border border-line bg-raise px-2" aria-label="Counted pallets" inputMode="numeric" placeholder="Counted pallets" value={countedPallets} onChange={(e) => setCountedPallets(e.target.value)} />
+                    <input className="h-7 w-28 rounded-control border border-line bg-raise px-2" aria-label="Counted units" inputMode="numeric" placeholder="Counted units" value={countedUnits} onChange={(e) => setCountedUnits(e.target.value)} />
+                    <Btn kind="line" disabled={busy || !k.canWrite || countedPallets === '' || countedUnits === ''} onClick={recordCount}>Record count</Btn>
+                    <select className="h-7 rounded-control border border-line bg-raise px-2" aria-label="Adjustment reason" value={adjustReason} onChange={(e) => setAdjustReason(e.target.value as WmsAdjustReason)}>
+                      {WMS_ADJUST_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
+                    </select>
+                  </div>
+                )}
+                <ul className="mt-2 text-[12.5px]" aria-label="Stock counts">
+                  {[...st.counts.values()].sort((a, b) => b.at - a.at).map((x) => {
+                    const adj = [...st.adjustments.values()].find((a) => a.countId === x.countId);
+                    return (
+                      <li key={x.countId} className="flex flex-wrap items-center gap-2 py-0.5" data-testid="wms-count">
+                        <span>
+                          {st.customers.get(x.customerId)?.name}: {x.sku}{x.location ? ` at ${x.location}` : ''} counted {x.countedPallets} pallets / {x.countedUnits} units, system {x.systemPallets} / {x.systemUnits}
+                          {x.countedPallets !== x.systemPallets ? ` · difference ${x.countedPallets - x.systemPallets > 0 ? '+' : ''}${x.countedPallets - x.systemPallets} pallets` : ''}
+                          {adj ? ` · adjustment ${adj.reason}, ${adj.status === 'waiting' ? 'waiting for a second person' : 'approved'}` : adjustmentNeedsSecondPerson(x) ? ' · over the threshold: a second person must approve the adjustment' : ''}
+                        </span>
+                        {!adj && (x.countedPallets !== x.systemPallets || x.countedUnits !== x.systemUnits) && (
+                          <Btn kind="line" disabled={busy || !k.canWrite} onClick={() => run(() => write(adjustmentFor(x, adjustReason, Date.now())))}>Record adjustment ({adjustReason})</Btn>
+                        )}
+                        {adj?.status === 'waiting' && (
+                          <Btn kind="line" disabled={busy || !k.canWrite || k.me === adj.by} onClick={() => run(() => write({ type: 'WMS_ADJUSTMENT_APPROVED', adjustmentId: adj.adjustmentId, at: Date.now() }))}>
+                            {k.me === adj.by ? 'Waiting for a second person' : 'Approve adjustment as second person'}
+                          </Btn>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
                 <h2 className="mt-5 text-section font-semibold">Stock and monthly bills</h2>
                 <p className="mt-1 max-w-[980px] text-[12.5px] text-muted">
                   Each monthly bill runs to the customer’s cut-off day: storage per pallet-day at its per-item rates where set, handling per pallet in and out, topped up to its minimum monthly
