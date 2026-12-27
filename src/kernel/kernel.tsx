@@ -596,12 +596,14 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const [members, setMembers] = useState<Person[] | null>(null);
   const [autoSim, setAutoSimState] = useState(ls.get('fourpl.autoSim') !== '0');
   const [lastTick, setLastTick] = useState<number | null>(null);
-  // inside a branch (#1380) the kernel runs it as a sandbox of its own: nothing it writes is stamped live
-  const [workspace, setWorkspaceState] = useState<Workspace>(currentBranch() ? 'sandbox' : ls.get('fourpl.ws') === 'live' ? 'live' : 'sandbox');
+  // inside a branch (#1380) the kernel runs as the workspace it was made from, so a branch of live gets no practice data
+  // and no simulator; every write still goes to the branch's own layer, never to the workspace
+  const [workspace, setWorkspaceState] = useState<Workspace>(currentBranch()?.from ?? (ls.get('fourpl.ws') === 'live' ? 'live' : 'sandbox'));
   const wsRef = useRef(workspace);
   wsRef.current = workspace;
   // the live workspace runs on the real clock only (#1378): entering it puts the real clock back
-  useEffect(() => clock.clockWorkspace(workspace), [workspace]);
+  // a branch is not the live workspace: its clock can be moved on, and nothing in it reaches live (#1380)
+  useEffect(() => clock.clockWorkspace(currentBranch() ? 'sandbox' : workspace), [workspace]);
   const setWorkspace = (w: Workspace) => {
     if (currentBranch()) return; // a branch is one book: leave it to change workspace
     clock.clockWorkspace(w);
@@ -1213,7 +1215,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const put = useCallback(async (path: string, data: Record<string, unknown>) => {
     if (!queue.current) throw new Error('not connected');
     // nothing is written on live while the clock is set, so a live `recordedAt` is always the real time (#1378)
-    const clockNo = clock.liveClockRefusal(wsRef.current);
+    const clockNo = clock.liveClockRefusal(currentBranch() ? 'sandbox' : wsRef.current); // a branch writes only to itself
     if (clockNo) throw new clock.ClockRefused(clockNo);
     const pastNo = tm.pastRefusal(); // nothing is written while looking at an earlier day (#1379)
     if (pastNo) throw new clock.ClockRefused(pastNo);

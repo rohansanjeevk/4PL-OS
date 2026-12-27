@@ -68,19 +68,10 @@ export function memoryLayer(): Layer {
   return { get: () => new Map(m), save: (d) => (m = new Map(d)) };
 }
 
-/** The original's events as the branch sees them: from its workspace, recorded by the moment it left, and with the
- *  workspace stamp taken off, since inside the branch the kernel runs it as a sandbox of its own. */
+/** The original's events as the branch sees them: from its workspace and recorded by the moment it left. Inside the
+ *  branch the kernel runs as that workspace, so a branch of live keeps the live stamp and gets no practice data. */
 export function copyEvents(events: readonly KernelEvent[], b: Pick<BranchInfo, 'leftAt' | 'from'>): KernelEvent[] {
-  const out: KernelEvent[] = [];
-  for (const e of events) {
-    if (!e || e.recordedAt > b.leftAt || !inWorkspace(e, b.from)) continue;
-    if (e.ws === undefined) out.push(e);
-    else {
-      const { ws: _ws, ...rest } = e;
-      out.push(rest as KernelEvent);
-    }
-  }
-  return out;
+  return events.filter((e) => !!e && e.recordedAt <= b.leftAt && inWorkspace(e, b.from));
 }
 
 function copyDoc(d: RawDoc, b: BranchInfo): RawDoc | null {

@@ -57,7 +57,7 @@ const ids = (docs: RawDoc[]) => docs.flatMap((d) => { const x = d.data as { even
 let evs = ids(await seen());
 ok('a branch of live reads live as it stood: only events recorded by the moment it left', evs.map((e) => e.id).sort().join() === 'a,d', evs.map((e) => e.id).join());
 ok('the sandbox is not in a branch of live', !evs.some((e) => e.id === 'c'));
-ok('inside the branch the events carry no live stamp, so nothing written there is taken for live', evs.every((e) => e.ws === undefined));
+ok('a branch of live keeps the live stamp, so inside it the kernel runs as live: no practice data, no simulator', evs.every((e) => e.ws === 'live'));
 ok('copyEvents: the same rule as a function', copyEvents(baseDocs.flatMap((d) => ids([d])), { leftAt: T, from: 'sandbox' }).map((e) => e.id).join() === 'c');
 
 // writes stay in the branch, simulated ones included

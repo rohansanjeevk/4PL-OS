@@ -139,7 +139,14 @@ export function BranchBar() {
     <div role="status" aria-label="Working in a branch" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-1.5 text-[12.5px] text-white" style={{ background: b.colour }}>
       <span className="min-w-0 flex-1">
         <b>Branch: {b.name}</b>, a private copy of the {wsName(b).toLowerCase()} workspace as it stood {when(b.leftAt)}, made by {k.nameOf(b.maker)}. Nothing done here leaves this browser or reaches the workspace.
-        {ahead > 0 && <> Moved on {Math.round(ahead / D)} day{Math.round(ahead / D) === 1 ? '' : 's'}, to {when(clock.now())}: what happens after {when(clock.realTime())} is played by the simulator and is simulated.</>}
+        {ahead > 0 && (
+          <>
+            {' '}Moved on {Math.round(ahead / D)} day{Math.round(ahead / D) === 1 ? '' : 's'}, to {when(clock.now())}
+            {b.from === 'live'
+              ? ': real shipments copied from live do not move by themselves (the simulator never runs on live data), so only clocks, arrival forecasts and what you do here change.'
+              : `: what happens after ${when(clock.realTime())} is played by the simulator and is simulated.`}
+          </>
+        )}
         {err && <> {err}</>}
       </span>
       {[1, 7, 10].map((d) => (
