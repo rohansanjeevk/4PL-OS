@@ -1,3 +1,4 @@
+import './_clock'; // the room needs a move worth making, which depends on the sample world's date
 import { readFileSync } from 'node:fs';
 import { ok, done } from './_ok';
 import { sampleJson, setSampleProvider } from '../../src/kernel/ai';
