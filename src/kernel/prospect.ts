@@ -549,6 +549,20 @@ interface Party {
   name: string;
   reverseCharge?: boolean;
 }
+/**
+ * A card holds one amount for each surcharge. One priced by equipment (loading at 600 a small truck and 900 a big one)
+ * would be checked against whichever row came first, so it counts as allowed with no amount instead: not checked, and
+ * never a finding (#1402).
+ */
+function oneAmountEach(rates: ProspectRate[]): ProspectRate[] {
+  const key = (r: ProspectRate) => [carrierKey(r.carrier), placeKey(r.origin), placeKey(r.destination), r.validFrom ?? '', r.validTo ?? '', r.code, r.code === 'OTHER' ? (r.name ?? '').toLowerCase() : ''].join('|');
+  const by = new Map<string, ProspectRate[]>();
+  for (const r of rates) if (r.code !== 'BASE' && r.per !== 'clause') by.set(key(r), [...(by.get(key(r)) ?? []), r]);
+  const mixed = new Set([...by].filter(([, rs]) => new Set(rs.map((r) => normEquipment(r.equipment))).size > 1 && new Set(rs.map((r) => `${r.rate}|${r.pct}|${r.ccy}|${r.per}|${r.free}`)).size > 1).map(([k]) => k));
+  if (!mixed.size) return rates;
+  return rates.map((r) => (r.code !== 'BASE' && mixed.has(key(r)) ? { ...r, per: 'clause', rate: undefined, pct: undefined } : r));
+}
+
 /** The prospect's own card and its versions, from the rate rows. */
 function buildCards(rates: ProspectRate[], parties: Map<string, Party>): { cards: RateCard[]; byId: Map<string, RateCard[]> } {
   const groups = new Map<string, ProspectRate[]>();
@@ -656,6 +670,7 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
   for (const l of pack.lines) party(l.carrier);
   for (const r of pack.rates) party(r.carrier);
   for (const g of pack.legs) party(g.carrier);
+  pack = { ...pack, rates: oneAmountEach(pack.rates) };
   const { cards, byId } = buildCards(pack.rates, parties);
   const cardFor = (carrier: string, from: string, to: string) => byId.get(`rc:${carrierKey(carrier)}:${placeKey(from)}:${placeKey(to)}`);
   // a warehouse bills its storage as the base charge: "storage" on a line for a card priced by the pallet-day is base freight
