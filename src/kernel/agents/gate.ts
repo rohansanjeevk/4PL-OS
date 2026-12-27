@@ -65,7 +65,8 @@ function draftsNow(m: DutyModule, c: GateCtx): Map<string, Draft> {
     const out = new Map<string, Draft>();
     for (const d of m.propose(c.facts, c.now, policyOf(bookOf(c.facts), m.id))) {
       const bad = draftErrors(m.id, d);
-      if (bad.length) throw new Error(`${DUTIES[m.id].name}: ${bad[0]}`);
+      // A malformed proposal cannot be acted on, but must not prevent valid drafts or other duties from running.
+      if (bad.length) continue;
       const id = proposalId(m.id, d, false);
       if (!out.has(id)) out.set(id, d);
     }
