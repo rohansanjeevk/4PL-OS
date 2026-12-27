@@ -20,7 +20,8 @@ import { Btn, cx, Empty, ModeIcon, PageHead } from './bits';
 import { TabNav, usePathTabs } from './paths';
 import { day, dur, signedH } from './format';
 import { money } from '@/kernel/audit';
-import { AiError, createClaudeDoc, reportSummary } from '@/kernel/ai';
+import { AiError, createClaudeDoc } from '@/kernel/ai';
+import { reportSummary } from '@/kernel/aitasks';
 import type { Mode } from '@/kernel/types';
 
 const IbpCycleView = lazy(() => import('./IbpCycle').then((m) => ({ default: m.IbpCycleView })));

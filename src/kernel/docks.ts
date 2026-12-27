@@ -21,7 +21,7 @@
 //                 is approved one at a time, with a reason, and nothing is sent to the site from here
 import type { KernelEvent, ShipmentState } from './types';
 import { LOC } from './ref';
-import { wilson } from './metrics';
+import { wilson } from './stats';
 import { unconfirmed } from './stock';
 import type { FamilyId } from './eventfamily';
 

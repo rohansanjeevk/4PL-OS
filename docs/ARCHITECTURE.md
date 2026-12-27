@@ -44,6 +44,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `alertsettings.ts` | Alert settings: which Slack and Teams webhook addresses are accepted and why one is refused, a person's quiet hours and time zone, and the words for the last channel post and each alert; read and written through `Backend.alerts` (Supabase only) |
 | `feedkeys.ts` | Feed keys for Power BI's scheduled refresh (#191): the scopes and what each reads, the same form checks as `create_feed_key`, a key's state and days left, and the feed address; made, listed and revoked through `Backend.feedKeys` (Supabase only, admins only); the key is shown once and never stored |
 | `intake.ts`, `ai.ts` | Document, email and spreadsheet intake; every model call and connector call |
+| `aitasks.ts` | The AI tasks the screens run: their prompts and the checks on the replies. Every call goes through `ai.ts`. Loaded with the screens, not at the start (#1392) |
 | `feedhealth.ts` | Feed health (#1205): `feedHealth(sources, now, ctx)`, pure, so the worker can run it: quiet by the feed's own rhythm, changed format with a suggested match, refused more than usual, failing; what rests on each feed; `FEED_ISSUE_SET` sets a problem aside or ends a feed. Practice runs in `practicefeeds.ts` |
 | `intakedesk.ts`, `agents/intake.ts` | The Intake desk (#1184): `judge()` turns a staged item into post, person, question or nothing, by rules, from what the readers left on it; the sender by its domain, never kept; instructions in the text only ever send it to a person; questions built from the record, to a carrier as an outreach chase of kind `detail`. The second file puts it on the agents' contract as duty `intake.post`; `agents/intakesettled.ts` shows an item it posted as posted, from the log |
 | `orders.ts` | Orders, loads, tendering, carrier ranking, FX |
@@ -84,6 +85,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `acctexport.ts` | Accounting export (#386): vouchers from approved client invoices, credit notes, carrier invoices and payment runs (GST through `gstSplit` and `inputTaxSplit`, TDS where a run fixed it), Tally Prime XML, a journal CSV and a bank upload CSV per run in an editable column layout; ledger names and bank details (`ACCT_SETTINGS_SET`, admin) and each download (`ACCT_EXPORTED`); every file says whether it is simulated |
 | `compliance.ts` | Trade compliance: denied-party screening and the hold, clearances, duty under trade agreements, Indian road papers; the denied-list seam with made-up names |
 | `clientcontract.ts` | Client contracts: terms per client, penalties from the clauses, the feeds into targets, the cost of lateness and payment terms, renewal reminders, the agreement reader, the quarterly review |
+| `clientcontractread.ts`, `clientreview.ts` | The agreement reader and the quarterly review of `clientcontract.ts`, loaded with their screens (#1392) |
 | `inventory.ts` | Stock by site: positions from counts, receipts and dispatches, the rate of use and days of cover, inbound with its arrival range, transfer and replenishment suggestions, site capacity, sample stock for the sandbox |
 | `docks.ts` | Dock appointments: site setups, slots on the site's clock, bookings and moves checked in code, gate times, waiting and detention, proposals when the ETA moves, the day view, sample records |
 | `onboarding.ts` | Partner documents with expiry, the carrier block and its lift, onboarding checklists, supplier performance, sample documents |
@@ -132,6 +134,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `maplabels.ts` | Map labels that never overlap, denser by zoom (`layoutLabels`), the road regions in view and the road layer's GeoJSON (#705); the shared MapLibre side is `ui/mapkit.ts` |
 | `meaning.ts`, `meaningload.ts` | Search by meaning (#315): the BERT tokenizer, mean pooling, the texts indexed and the keyword fallback; the loader for ONNX Runtime Web and all-MiniLM-L6-v2 from `vendor/`, only when asked for |
 | `learneta.ts` | A learned arrival-time model (#315): ridge regression on `features.ts` correcting the built-in prediction, judged 3 days and 1 day ahead on a final set looked at once (`LEARNED_ETA_CHECKED`); an admin may adopt it (`LEARNED_ETA_ADOPTED`) only when `change()` calls it a real improvement |
+| `learnetacheck.ts` | The one look at the final set that decides whether the learned model may be adopted (#1392) |
 | `briefing.ts` | The daily briefing (#185): what changed, what waits on a decision today and what the OS did alone, by role, each item naming the screen it came from |
 | `scenario.ts` | The scenario room: a what-if in plain words turned into settings by Claude or rules, checked by a person, run through the twin with ranges and the moves the ops room would make |
 | `carbonpath.ts` | Pathways to a client's carbon target (#183): levers month by month with their share, range, internal cost and effect on transit; all estimates with stated assumptions |
@@ -152,6 +155,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `product.ts` | The product master (#462): items with their real package as events (`PRODUCT_SET`, `PRODUCTS_IMPORTED`), types of goods with an assumed density and package (`PRODUCT_CATEGORY_SET`, admin), `projectProducts`, the sheet reader with its checks, `densityOf` for network design; `packOf` in `loading.ts` falls back from the item to the sandbox's sample sizes, the type of goods and the standard pallet |
 | `pack3d.ts` | 3D loading: each package placed as a box with its handling rules (sample: this side up, fragile, no stacking, and the weight its stacking limit allows on top), at least 75% of its base supported, delivery stops loaded last-first so nothing for a later stop blocks an earlier one; centre of gravity and axles measured with `measureStacks` from `loading.ts`; `verify3d` checks every rule on its own, and `choosePlan` keeps the 3D plan only when it places everything in no more units than the column plan, which stays the baseline |
 | `boxchoice.ts` | Container choice for sea orders: 20 ft, 40 ft, high cube and LCL priced from the contract rate cards on the sea leg (LCL by the revenue tonne), box counts from the packing plan, the cost of the space left over, and the cheapest that fits; a person sets the load's container with `LOAD_EQUIPMENT_SET` before tendering |
+| `boxcost.ts` | What each container option costs and which is cheapest; `boxchoice.ts` keeps the types and the lane's sea leg (#1392) |
 | `securing.ts` | Load securing against the CTU Code for each unit of a packing plan: the Code's acceleration rows (road, rail, sea areas A to C), the worst leg of the route per direction, friction, wall resistance, gaps, door-end battens, dunnage bags, top-over straps, lashing points and tipping, each line with the section it comes from; the loader's ticks are `SECURING_TICKED` events |
 | `workload.ts` | Team workload for team leads: open and expected exceptions per person and shift (IST), time to acknowledge and resolve with ranges, people needed against the volume forecast, and a suggested rebalance that assigns only when pressed; practice names stand in for the simulator in the sandbox |
 | `stress.ts` | Named shocks run through the twin against the book in flight: late deliveries, cost, extra freight and CO2e against the baseline, resilience by client and lane |
@@ -166,6 +170,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `explain.ts` | Why a figure moved (exact split by group, performance against mix) and lead time by journey stage |
 | `factors.ts` | What explains a measure: on time, transit or cost per shipment fitted on eight factors at once by pivoted least squares, effects against a comparable value with robust ranges, factors that cannot be told apart, the rules summary and Claude's facts |
 | `metrics.ts` | The catalogue of measures and dimensions: one definition per figure, grouping, ranges, and the test for real change against noise |
+| `stats.ts` | The ranges around a share and a median, which `metrics.ts` passes on. The kernel imports them from here, so the catalogue is not in the first screen (#1392) |
 | `portal.ts` | The client portal (#12): a client user's page worked out from their client's copy of the live log (`client_events`): their shipments through `trackingView`, the on-time, median-against-plan and emissions measures with their ranges, approved updates and proof of delivery, and the CSV of the client feed. Reads nothing else and writes nothing. Shown by `ui/ClientPortal.tsx` from `ui/SignIn.tsx` |
 | `feed.ts` | The analytics feed for BI tools (#37): a team's or one client's live figures as flat tables (shipments, legs, milestones, exceptions, costs, emissions, measures, definitions), built with `buildRows` and each measure's own calculation; money only in an admin's feed, exceptions only in a team's, emissions marked as estimates. Served by `server/feed` (Edge Function `feed`) |
 | `work.ts` | Workspaces (live and sandbox), team master data, shipments registered by hand, My work and shift handover |
@@ -251,7 +256,7 @@ feed are off, booked loads carry no generated references, and tenders are sent b
 | `audit.ts` rate cards, FX | sample figures | contracted rates and a rates feed |
 
 The Data sources table in the app (`Sim & data`) lists every input area and its current provider; keep it
-in step with `SOURCE_MAP` in `sources.ts`.
+in step with `SOURCE_MAP` in `sourcemap.ts`.
 
 ## Self-evolution, briefly
 

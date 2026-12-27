@@ -9,7 +9,8 @@ import {
   GO_LIVE_ITEMS, changeErrors, clientLifeViews, handoverPack, healthScore, practiceClientLife,
   projectClientLife, qbrPack, stageMoveErrors, type ClientLifeEvent,
 } from '../../src/kernel/clientlife';
-import { quarterOf, quarterReview, type ContractState } from '../../src/kernel/clientcontract';
+import { quarterOf, type ContractState } from '../../src/kernel/clientcontract';
+import { quarterReview } from '../../src/kernel/clientreview';
 import { valueDelivered } from '../../src/kernel/value';
 import { clientLifeCard } from '../../src/kernel/processhub';
 import { TRACKS } from '../../src/kernel/lessons/index';

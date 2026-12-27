@@ -11,6 +11,7 @@
 // check (container and air waybill check digits, a date that cannot be read, invoice lines that do not add up
 // to the total), times the OCR's own confidence in the words of the value (1 for a PDF text layer or a text
 // file). It is the reader's estimate, not a measured accuracy.
+import { containerValid } from './containerno';
 import type { ShipmentState } from './types';
 import { CLIENT, LOC, LOCATIONS, PARTIES, PARTY } from './ref';
 import { parseWhen, resolveLocation, type Candidate, type RefType } from './intake';
@@ -173,20 +174,7 @@ export interface StatusReading {
 export const SURE = 0.6;
 
 // ---------- checks ----------
-/** ISO 6346 check digit of a container number (4 letters, 6 digits, check digit). */
-export function containerValid(raw: string): boolean {
-  const c = raw.toUpperCase().replace(/[\s-]/g, '');
-  if (!/^[A-Z]{4}\d{7}$/.test(c)) return false;
-  const val = (ch: string) => {
-    if (/\d/.test(ch)) return Number(ch);
-    let v = ch.charCodeAt(0) - 55; // A = 10
-    v += Math.floor((v - 1) / 10); // skip 11, 22, 33
-    return v;
-  };
-  let sum = 0;
-  for (let i = 0; i < 10; i++) sum += val(c[i]) * 2 ** i;
-  return (sum % 11) % 10 === Number(c[10]);
-}
+export { containerValid };
 /** IATA air waybill: 3-digit prefix, 7 digits and a check digit that is the 7 digits mod 7. */
 export function awbValid(raw: string): boolean {
   const m = /^(\d{3})-?(\d{7})(\d)$/.exec(raw.replace(/\s/g, ''));

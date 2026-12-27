@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import type { ExceptionState } from '@/kernel/types';
-import { connectorsHere, GMAIL_ONLY_IN_CLAUDE, AiError, draftEscalation, gmailCreateDraft } from '@/kernel/ai';
+import { connectorsHere, GMAIL_ONLY_IN_CLAUDE, AiError, gmailCreateDraft } from '@/kernel/ai';
+import { draftEscalation } from '@/kernel/aitasks';
 import { PARTY } from '@/kernel/ref';
 import { Btn, cx, useDialog } from './bits';
 

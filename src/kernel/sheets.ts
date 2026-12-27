@@ -23,7 +23,7 @@ import { CLIENT, LOC, PARTIES, type Party } from './ref';
 import { lanesFor } from './lanes';
 import { parseWhen, resolveLocation } from './intake';
 import { hash } from './ids';
-import { wilson } from './metrics';
+import { wilson } from './stats';
 import { gstSplit, SAC_LABEL, stateName } from './gst';
 import { marketNote, type InvoiceTax } from './taxmarkets';
 import type { ClientInvoice, CreditNote } from './billing';

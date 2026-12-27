@@ -394,3 +394,11 @@ export function handOff(a: Agreement, preview: Preview, ctx: { ws: Workspace; no
     return { use, termsVersion: TERMS_VERSION, consentFrom: spells[spells.length - 1].from, madeAt: ctx.now, rows: preview.rows.filter((r) => r.use === use) };
   });
 }
+
+/**
+ * Whether a published playbook may go beyond the team: only while the team's data-sharing agreement (#545) includes
+ * "lessons and playbooks", consented under the terms in force, at `at` (the wall clock: consent is a real-world act).
+ */
+export function sharingAllowed(events: readonly { type: string }[], at = Date.now()): boolean {
+  return consented(projectSharing(events as readonly KernelEvent[]), 'lessons', at);
+}

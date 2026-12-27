@@ -19,6 +19,13 @@ export const MODE_SLA: Record<Mode, ModeThresholds> = {
   warehouse: { etaDriftH: 24, milestoneGraceH: 24 },
 };
 
+/**
+ * A revised time counts as a further delay when it is later than the shipment was already running by more
+ * than the mode's standard delay limit (`MODE_SLA[mode].etaDriftH`). The standard limit is used, not the
+ * alert threshold the system may tune for itself, so the map does not move when alerting is tuned.
+ */
+export const delayLimitH = (mode: Mode) => MODE_SLA[mode].etaDriftH;
+
 /** Per-lane overrides of the mode thresholds, keyed `mode|from|to` (#99). Filled by applySla from SLA_SET events. */
 export const LANE_SLA: Record<string, Partial<ModeThresholds>> = {};
 export const laneSlaKey = (mode: Mode, from: string, to: string) => `${mode}|${from}|${to}`;

@@ -2,28 +2,9 @@
 // penalties from the clauses, the feeds into targets, the cost of lateness and payment terms, renewal
 // reminders, the contract reader with every term tied to its passage, and a review with nothing internal.
 import { ok, done } from './_ok';
-import {
-  SAMPLE_CLIENT_CONTRACT,
-  cleanTerms,
-  creditTarget,
-  fromClaudeClient,
-  overridden,
-  penalties,
-  penaltyCredits,
-  penaltyOf,
-  penaltyReason,
-  projectContracts,
-  quarterOf,
-  quarterReview,
-  readClientContract,
-  renewals,
-  renewalText,
-  sumInr,
-  termsFrom,
-  verifyClient,
-  withContractPenalties,
-  withContractTargets,
-} from '../../src/kernel/clientcontract';
+import { cleanTerms, creditTarget, overridden, penalties, penaltyCredits, penaltyOf, penaltyReason, projectContracts, quarterOf, renewals, renewalText, sumInr, withContractPenalties, withContractTargets } from '../../src/kernel/clientcontract';
+import { SAMPLE_CLIENT_CONTRACT, fromClaudeClient, readClientContract, termsFrom, verifyClient } from '../../src/kernel/clientcontractread';
+import { quarterReview } from '../../src/kernel/clientreview';
 import { applySla, shipSla, podHours, MODE_SLA, LANE_SLA, clientLateH } from '../../src/kernel/sla';
 import { chargeFor, lateCostOf } from '../../src/kernel/lateness';
 import { projectPay, DEFAULT_TERMS } from '../../src/kernel/payables';

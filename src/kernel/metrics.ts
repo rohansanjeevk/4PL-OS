@@ -12,6 +12,10 @@ import { WEATHER_KINDS, WEATHER_KIND_LABEL, WEATHER_LEVELS, WEATHER_PORT_H, WEAT
 import { MODE_SLA } from './sla';
 import { chainKg, shipmentCo2 } from './carbon';
 import { onTime, primaryMode, type Filter } from './analytics';
+import { medianRange, wilson } from './stats';
+
+// the ranges themselves are in stats.ts, a small file the kernel can load without this catalogue (#1392)
+export { medianRange, wilson };
 
 const H = 36e5,
   D = 864e5;
@@ -165,16 +169,6 @@ const quant = (s: number[], p: number) => {
   const lo = Math.floor(i);
   return s[lo] + (s[Math.min(s.length - 1, lo + 1)] - s[lo]) * (i - lo);
 };
-/** Wilson score interval for a share: behaves sensibly at 0%, 100% and small counts. */
-export function wilson(k: number, n: number): [number, number] {
-  if (!n) return [NaN, NaN];
-  const z = 1.96,
-    p = k / n,
-    d = 1 + (z * z) / n;
-  const c = p + (z * z) / (2 * n),
-    w = z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n));
-  return [Math.max(0, (c - w) / d), Math.min(1, (c + w) / d)];
-}
 /** A share as text with its count and 95% Wilson range, e.g. "92% (46 of 50; likely range 81 to 97%)". */
 export function rateText(k: number, n: number): string {
   if (!n) return '— (none counted)';
@@ -188,13 +182,6 @@ export function invoicesMatched(invoices: readonly InvoiceState[]): { k: number;
   const k = invoices.filter((i) => i.matches.length > 0 && i.matches.every((m) => m.status === 'ok' || m.status === 'pass' || m.status === 'under')).length;
   const [lo, hi] = wilson(k, n);
   return { k, n, value: n ? k / n : null, lo, hi };
-}
-/** Range for a median from the order statistics around it (distribution-free). */
-export function medianRange(s: number[]): [number, number] | null {
-  const n = s.length;
-  if (n < 6) return null;
-  const h = 0.98 * Math.sqrt(n);
-  return [s[Math.max(0, Math.floor(n / 2 - h))], s[Math.min(n - 1, Math.ceil(n / 2 + h))]];
 }
 const inr = (v: number) => (Math.abs(v) >= 1e7 ? `₹${(v / 1e7).toFixed(2)} cr` : Math.abs(v) >= 1e5 ? `₹${(v / 1e5).toFixed(2)} lakh` : `₹${Math.round(v).toLocaleString('en-IN')}`);
 const hrs = (v: number) => {
