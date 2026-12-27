@@ -289,7 +289,7 @@ export function quarterReview(x: ReviewInput): string {
   }
   const ot = MEASURE.onTime.calc(x.rows);
   const fmt = MEASURE.onTime.format;
-  L.push('## Service against the contract');
+  L.push(t ? '## Service against the contract' : '## Service against the target');
   L.push('');
   L.push('| Measure | Result |');
   L.push('| --- | --- |');
@@ -340,7 +340,8 @@ export function quarterReview(x: ReviewInput): string {
   }
   L.push('## Late-delivery penalties');
   L.push('');
-  if (!t?.penalty) L.push('The contract on record has no late-delivery penalty clause.');
+  if (!t) L.push('No contract is on record for this client, so no late-delivery penalty is worked out.');
+  else if (!t.penalty) L.push('The contract on record has no late-delivery penalty clause.');
   else {
     const due = sumInr(x.pen);
     L.push(`Clause: ${[t.penalty.perLate ? `${inr(t.penalty.perLate)} per late delivery` : '', t.penalty.perDay ? `${inr(t.penalty.perDay)} per day beyond the allowance` : '', t.penalty.cap ? `capped at ${inr(t.penalty.cap)} per shipment` : ''].filter(Boolean).join(', ')}.`);

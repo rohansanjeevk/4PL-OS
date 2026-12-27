@@ -3,6 +3,7 @@
 // money at stake, comms drafts the client notices, and the tower lead assembles a plan. Nothing happens
 // until a person approves it, or until it falls inside the limits they set for acting alone.
 // The numbers in a plan come from the twin, never from the language model.
+import * as clock from './clock';
 import { PAYBACK, stillPropose } from './overrides';
 import { exact, greedy, marginal, type Item } from './select';
 import type { LateCost } from './lateness';
@@ -261,16 +262,17 @@ const overDay = (lim: Limits, spent: number) => `Over the most the ops room may 
 
 /** what the room may do without asking: small, clearly worthwhile moves of kinds that have earned it (#247), up to
  *  the limits. Moves only: nothing here contacts a client, which always needs a person (rule 4). `spentInr` is what
- *  it has ordered alone in the last 24 hours (`spentAlone`): a plan gets only what is left of the day. */
-export function withinLimits(plan: Plan, lim: Limits, earned: Set<LeverKind>, spentInr: number): string[] {
-  if (!actsAlone(lim)) return [];
+ *  it has ordered alone in the last 24 hours (`spentAlone`) and `sharedLeftInr` what every agent together may still spend
+ *  (`sharedLeft`, #1459): a plan gets only what is left of both. */
+export function withinLimits(plan: Plan, lim: Limits, earned: Set<LeverKind>, spentInr: number, sharedLeftInr: number): string[] {
+  if (!actsAlone(lim) || !(sharedLeftInr > 0)) return [];
   // only kinds of move that have earned autonomy from their record are ordered alone
   const actions = plan.actions.filter((a) => earned.has(a.kind));
   // only moves that pay for themselves and are within the per-move limit; the best set of them within the
   // plan's budget, what is left of the day and the plan's capacities
   const caps = new Map((plan.resources ?? []).map((r) => [r.id, r.cap]));
   const items = actions.filter((a) => a.costInr >= 0 && a.costInr <= lim.perActionInr && a.avoidedInr >= a.costInr).map((a) => ({ id: a.id, value: Math.max(1, a.avoidedInr - a.costInr), cost: a.costInr, uses: a.uses ?? [] }));
-  return exact(items, { budget: Math.max(0, Math.min(lim.perIncidentInr, lim.perDayInr - spentInr)), capacity: (r) => caps.get(r) ?? defaultCapacity(r) }).ids;
+  return exact(items, { budget: Math.max(0, Math.min(lim.perIncidentInr, lim.perDayInr - spentInr, sharedLeftInr)), capacity: (r) => caps.get(r) ?? defaultCapacity(r) }).ids;
 }
 
 /** The events that record a person's decision on a plan: the moves ordered, the plan's open exceptions taken
@@ -284,7 +286,7 @@ export function decisionEvents(
   who: string,
   auto: boolean,
   t: number,
-  alone?: { limits: LimitsState; earned: Set<LeverKind>; spentInr: number },
+  alone?: { limits: LimitsState; earned: Set<LeverKind>; spentInr: number; sharedLeftInr: number },
 ): { events: KernelEvent[]; moves: number; exceptions: number } {
   // ids and budget are checked in code, whoever approves (rule 4)
   const known = new Set(plan.actions.map((a) => a.id));
@@ -295,12 +297,14 @@ export function decisionEvents(
   let total = plan.actions.filter((a) => combined.has(a.id)).reduce((s, a) => s + a.costInr, 0);
   if (total > plan.budgetInr) throw new Error(`The moves cost ${Math.round(total)} INR, over the plan's budget of ${Math.round(plan.budgetInr)} INR`);
   // with no person approving, every move must be one the limits in force allow: an earned kind, under the per-move
-  // limit, the set within the plan's budget (#247) and what is left of the day (#1395). With no limits given, nothing is ordered alone.
+  // limit, the set within the plan's budget (#247), what is left of the day (#1395) and of the limit all agents share (#1459). With no limits given, nothing is ordered alone.
   if (auto) {
     if (!alone) throw new Error('No person approved these moves, and no limit for acting alone was given.');
-    const ok = new Set(withinLimits(plan, alone.limits, alone.earned, alone.spentInr));
+    const may = (spent: number, left: number) => withinLimits(plan, alone.limits, alone.earned, spent, left);
+    const ok = new Set(may(alone.spentInr, alone.sharedLeftInr));
     const over = approved.filter((id) => !ok.has(id));
-    if (over.length && withinLimits(plan, alone.limits, alone.earned, 0).length > ok.size) throw new Error(overDay(alone.limits, alone.spentInr));
+    if (over.length && may(alone.spentInr, Infinity).length > ok.size) throw new Error('Over what all agents together may still spend alone in these 24 hours, so a person must approve.');
+    if (over.length && may(0, Infinity).length > ok.size) throw new Error(overDay(alone.limits, alone.spentInr));
     if (over.length) throw new Error(`Not within the limit for acting alone, so a person must approve: ${over.join(', ')}`);
     // the Checker reads each move again (#1189): one with a fault is left in the plan for a person
     const faults = checkMoves(plan, approved, ships);
@@ -385,12 +389,12 @@ export function worthByRule(o: { avoidedInr: number; costInr: number; clientId: 
 }
 
 export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: AbortSignal): Promise<Plan> {
-  const t = Date.now();
+  const t = clock.now();
   const inc = ctx.incident;
   const world = ctx.weather?.effects;
   const transcript: Msg[] = [];
   const say = (m: Omit<Msg, 'at'>) => {
-    const msg = { ...m, at: Date.now() };
+    const msg = { ...m, at: clock.now() };
     transcript.push(msg);
     onMsg(msg);
   };

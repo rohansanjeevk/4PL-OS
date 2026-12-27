@@ -28,6 +28,9 @@ test('compare landed cost: two practice options, the cheapest marked, incoterms 
   await view.getByRole('button', { name: 'Add an option' }).click();
   await expect(page.getByTestId('landed-option')).toHaveCount(3);
   await expect(results).toContainText('The price a unit must be more than zero.');
+  await expect(results.locator('tr', { hasText: 'Goods (quote)' }).locator('td').last()).toHaveText('—');
+  await view.getByLabel('Holding, % a year').fill('');
+  await expect(view).not.toContainText('NaN');
   await view.getByLabel('Quantity, units').fill('0');
   await expect(view).toContainText('The quantity must be more than zero.');
 });

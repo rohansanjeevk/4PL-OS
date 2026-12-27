@@ -1,4 +1,5 @@
 import { ondcSearchPracticeSample, readOndcSearchPractice } from './ondcsearchpractice';
+import { airPracticeSamples, readAirPractice } from './tracking/airpractice';
 import { tivePracticeSample, readTivePractice } from './tivepractice';
 import { otmPracticeSample, readOtmPractice } from './otmpractice';
 import { project44PracticeSample, readProject44Practice } from './project44practice';
@@ -116,6 +117,8 @@ const simulatedNetwork: NetworkFeed = {
 
 export const sources: {
   network: NetworkFeed;
+  /** Invented air status messages for offline sandbox review only. */
+  practiceAir: { enabled: false; samples: typeof airPracticeSamples; read: typeof readAirPractice };
   /** Synthetic NetSuite REST orders, offline and sandbox only. */
   practiceRail: { enabled: false; samples: typeof railPracticeSamples; read: typeof readRailPractice };
   practiceNetSuite: { live: false; sample: typeof netSuitePracticeSample; orders: typeof readNetSuiteOrders };
@@ -180,6 +183,7 @@ export const sources: {
   pyjobs: { id: string; label: string; simulated: true; read: (events: readonly { type: string }[], ws: Workspace) => PyJobRunView | null };
 } = {
   network: simulatedNetwork,
+  practiceAir: { enabled: false, samples: airPracticeSamples, read: readAirPractice },
   practiceRail: { enabled: false, samples: railPracticeSamples, read: readRailPractice },
   practiceNetSuite: { live: false, sample: netSuitePracticeSample, orders: readNetSuiteOrders },
   practiceGst: { enabled: false, eway: practiceEway, einvoice: practiceEinvoice },

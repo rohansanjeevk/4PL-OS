@@ -129,7 +129,7 @@ jobs:
 
   backend:
     name: Backend
-    # Not a required check (the owner chose five). The Supabase provider and row-level security against
+    # A required check since 27 Dec 2026 (the owner's decision, #879). The Supabase provider and row-level security against
     # the local Supabase stack: tests/backend. Runs unless the bundle job said the change cannot reach it.
     needs: artifact
     if: ${{ !cancelled() && needs.artifact.outputs.app != 'false' }}

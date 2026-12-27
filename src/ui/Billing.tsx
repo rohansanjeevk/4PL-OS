@@ -34,22 +34,24 @@ export function Billing() {
   const [gst, setGst] = useState('18');
   const [period, setPeriod] = useState<'this' | 'last' | 'all'>('all');
   const [msg, setMsg] = useState('');
+  const [includeWithoutProof, setIncludeWithoutProof] = useState(false);
 
   const rows = useMemo(() => k.list.filter((s) => s.actualDelivery).map(k.billRow), [k.list, k.billRow]);
   const [from, to] = period === 'this' ? [monthStart(k.now), k.now + 1] : period === 'last' ? [monthStart(k.now, 1), monthStart(k.now)] : [0, k.now + 1];
   const inPeriod = rows.filter((r) => r.s.actualDelivery! >= from && r.s.actualDelivery! < to);
   const byClient = useMemo(() => {
-    const m = new Map<string, { rows: BillRow[]; ready: BillRow[]; unpriced: number; billed: number; revenue: number; cost: number; margin: number; marginRev: number }>();
+    const m = new Map<string, { rows: BillRow[]; ready: BillRow[]; waitingProof: BillRow[]; unpriced: number; billed: number; revenue: number; cost: number; margin: number; marginRev: number }>();
     for (const r of inPeriod) {
       const client = canonicalRef('client', r.s.plan.clientId); // a merged client's shipments are billed to the one that stayed
       let a = m.get(client);
-      if (!a) m.set(client, (a = { rows: [], ready: [], unpriced: 0, billed: 0, revenue: 0, cost: 0, margin: 0, marginRev: 0 }));
+      if (!a) m.set(client, (a = { rows: [], ready: [], waitingProof: [], unpriced: 0, billed: 0, revenue: 0, cost: 0, margin: 0, marginRev: 0 }));
       a.rows.push(r);
+      if (k.workspace === 'sandbox' && !r.invoiceId && !r.s.podUploaded) a.waitingProof.push(r);
       if (r.revenueInr == null) a.unpriced++;
       else {
         a.revenue += r.revenueInr;
         if (r.invoiceId) a.billed++;
-        else a.ready.push(r);
+        else if (k.workspace !== 'sandbox' || r.s.podUploaded) a.ready.push(r);
         if (r.marginInr != null) {
           a.margin += r.marginInr;
           a.marginRev += r.revenueInr;
@@ -58,8 +60,8 @@ export function Billing() {
       }
     }
     return [...m.entries()].sort((a, b) => b[1].revenue - a[1].revenue);
-  }, [inPeriod]);
-  const tot = byClient.reduce((a, [, c]) => ({ revenue: a.revenue + c.revenue, margin: a.margin + c.margin, marginRev: a.marginRev + c.marginRev, ready: a.ready + c.ready.length, unpriced: a.unpriced + c.unpriced }), { revenue: 0, margin: 0, marginRev: 0, ready: 0, unpriced: 0 });
+  }, [inPeriod, k.workspace]);
+  const tot = byClient.reduce((a, [, c]) => ({ revenue: a.revenue + c.revenue, margin: a.margin + c.margin, marginRev: a.marginRev + c.marginRev, ready: a.ready + c.ready.length, waitingProof: a.waitingProof + c.waitingProof.length, unpriced: a.unpriced + c.unpriced }), { revenue: 0, margin: 0, marginRev: 0, ready: 0, waitingProof: 0, unpriced: 0 });
   const drafts = k.clientInvoices.filter((i) => i.status === 'draft').length;
   const sel = clientId ? byClient.find(([id]) => id === clientId)?.[1] : null;
   const run = async (key: string, fn: () => Promise<unknown>) => {
@@ -97,6 +99,7 @@ export function Billing() {
         <Stat label="Revenue, delivered" value={inr(tot.revenue)} sub="before GST, at client rates" />
         <Stat label="Gross margin" value={inr(tot.margin)} sub={`${pct(tot.margin, tot.marginRev)} of revenue, where cost is known`} />
         <Stat label="Ready to invoice" value={String(tot.ready)} sub="delivered, priced, not yet billed" />
+        {k.workspace === 'sandbox' && <Stat label="Waiting for proof" value={String(tot.waitingProof)} sub="delivered and not billed; proof has not been received" tone={tot.waitingProof ? 'amber' : undefined} />}
         <Stat label="Not priced" value={String(tot.unpriced)} sub="a leg has no client rate or no cost" tone={tot.unpriced ? 'amber' : undefined} />
         <Stat label="Invoices awaiting approval" value={String(drafts)} sub="a person approves each one" />
       </div>
@@ -132,6 +135,7 @@ export function Billing() {
               <th className={cx(head, 'text-right')}>Margin rate</th>
               <th className={cx(head, 'text-right')}>Billed</th>
               <th className={cx(head, 'text-right')}>Not priced</th>
+              {k.workspace === 'sandbox' && <th className={cx(head, 'text-right')}>Waiting for proof</th>}
               <th className={head} />
             </tr>
           </thead>
@@ -152,28 +156,29 @@ export function Billing() {
                   {c.billed} of {c.rows.length - c.unpriced}
                 </td>
                 <td className={cx(cell, 'tnum text-right', c.unpriced > 0 && 'text-amber')}>{c.unpriced || ''}</td>
+                {k.workspace === 'sandbox' && <td className={cx(cell, 'tnum text-right')}>{c.waitingProof.length || ''}</td>}
                 <td className={cx(cell, 'whitespace-nowrap text-right')}>
                   <Btn
                     kind="line"
-                    disabled={!k.canWrite || !c.ready.length || !!busy}
-                    title={c.ready.length ? `Draft an invoice for ${c.ready.length} shipment${c.ready.length === 1 ? '' : 's'}` : 'Nothing ready to invoice in this period'}
+                    disabled={!k.canWrite || !(c.ready.length + (includeWithoutProof ? c.waitingProof.filter(r => r.revenueInr != null).length : 0)) || !!busy}
+                    title={c.ready.length || (includeWithoutProof && c.waitingProof.some(r => r.revenueInr != null)) ? 'Draft the selected delivered shipments' : 'Nothing ready to invoice in this period'}
                     onClick={() =>
                       run(`inv:${id}`, async () => {
                         const g = Number(gst);
-                        const made = await k.draftClientInvoice(id, from, to, Number.isFinite(g) && g >= 0 ? g : 0);
+                        const made = await k.draftClientInvoice(id, from, to, Number.isFinite(g) && g >= 0 ? g : 0, k.workspace === 'sandbox' ? { requireProof: true, includeWithoutProof } : undefined);
                         if (made) setOpen(made);
                         else setMsg('Nothing to invoice for that client in this period.');
                       })
                     }
                   >
-                    Draft invoice ({c.ready.length})
+                    Draft invoice ({c.ready.length + (includeWithoutProof ? c.waitingProof.filter(r => r.revenueInr != null).length : 0)})
                   </Btn>
                 </td>
               </tr>
             ))}
             {!byClient.length && (
               <tr>
-                <td className={cx(cell, 'text-muted')} colSpan={9}>
+                <td className={cx(cell, 'text-muted')} colSpan={k.workspace === 'sandbox' ? 10 : 9}>
                   Nothing delivered in this period.
                 </td>
               </tr>
@@ -181,7 +186,9 @@ export function Billing() {
           </tbody>
         </table>
         </div>
+        {k.workspace === 'sandbox' && tot.waitingProof > 0 && <details className="px-5 py-2 text-small"><summary>Waiting for proof ({tot.waitingProof})</summary><ul className="list-disc pl-5 text-muted">{byClient.flatMap(([id, c]) => c.waitingProof.map(r => <li key={r.s.id}>{r.s.plan.ref} · {CLIENT[id]?.short ?? id} · delivered {day(r.s.actualDelivery!)}</li>))}</ul></details>}
         <div className="flex flex-wrap items-center gap-2 px-5 py-2 text-[12px] text-muted">
+          {k.workspace === 'sandbox' && <label className="flex items-center gap-1.5"><input type="checkbox" checked={includeWithoutProof} onChange={(e) => setIncludeWithoutProof(e.target.checked)} /> Include delivered shipments without proof of delivery</label>}
           <label className="flex items-center gap-1.5">
             GST on new invoices
             <input className={cx(field, 'tnum w-14')} value={gst} onChange={(e) => setGst(e.target.value)} inputMode="decimal" aria-label="GST percentage for new invoices" />%
@@ -257,8 +264,8 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
       `${i.number}\t${CLIENT[i.clientId]?.name ?? i.clientId}`,
       `Period\t${day(i.from || i.lines[0].deliveredAt)} to ${day(i.to - 1)}`,
       '',
-      'Shipment\tDelivered\tAmount (INR)\tBasis',
-      ...i.lines.map((l) => `${l.ref}\t${day(l.deliveredAt)}\t${l.amountInr.toFixed(2)}\t${l.how}`),
+      'Shipment\tClient order\tDelivered\tAmount (INR)',
+      ...i.lines.map((l) => `${l.ref}\t${l.orderRef ?? ''}\t${day(l.deliveredAt)}\t${l.amountInr.toFixed(2)}`),
       '',
       `Subtotal\t\t${i.subtotalInr.toFixed(2)}`,
       ...docRows(i).map(([l, v]) => `${l}\t\t${v.toFixed(2)}`),
@@ -354,7 +361,7 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
             <tbody>
               {inv.lines.map((l) => (
                 <tr key={l.shipmentId}>
-                  <td className={cx(cell, 'mono w-[130px]')}>{l.ref}</td>
+                  <td className={cx(cell, 'mono w-[130px]')}>{l.ref}{l.orderRef && <div className="text-muted">Order: {l.orderRef}</div>}</td>
                   <td className={cx(cell, 'tnum w-[90px] whitespace-nowrap')}>{day(l.deliveredAt)}</td>
                   <td className={cx(cell, 'mono w-[60px] text-muted')} title={l.sac ? SAC_LABEL[l.sac] : undefined}>
                     {l.sac ?? ''}

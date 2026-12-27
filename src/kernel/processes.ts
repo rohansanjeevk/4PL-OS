@@ -101,14 +101,14 @@ export const PROCESSES: ProcessDef[] = [
     framework: 'Three-way match, then a recovery ledger with gainshare',
     why: 'An invoice is paid only when the contract (what was agreed), the events (what happened) and the bill agree. What slips through is recorded as a case and counted only when the money is really back, so savings are never claimed twice.',
     stages: [
-      { id: 'receive', label: 'Receive and match', what: 'Invoices arrive and each line is matched.', route: 'audit', click: ['Invoices'] },
+      { id: 'receive', label: 'Receive and match', what: 'Invoices arrive, each line is matched, and each ends as agreed, in doubt or not checkable.', route: 'audit', click: ['Before paying'] },
       { id: 'dispute', label: 'Dispute', what: 'Lines that do not agree are disputed with evidence. The Finance desk drafts each step and follows it to the credit note.', route: 'audit', click: ['Invoices'] },
       { id: 'recover', label: 'Recover', what: 'Cases asked back from carriers are chased, EU carbon surcharges outside the contract among them.', route: 'audit', click: ['Recoveries'] },
       { id: 'realise', label: 'Realise', what: 'Money back by credit note, deduction or refund.', route: 'audit', click: ['Recoveries'] },
     ],
     roles: ['finance'],
-    track: { lessons: ['money-audit', 'money-finance-desk', 'money-findings', 'money-eu-carbon', 'cc-claims', 'money-carrier-review'], certificate: 'Freight audit practitioner' },
-    terms: ['Three-way match', 'Freight audit', 'Gainshare', 'EU ETS'],
+    track: { lessons: ['money-audit', 'money-before-paying', 'money-finance-desk', 'money-findings', 'money-eu-carbon', 'cc-claims', 'money-carrier-review'], certificate: 'Freight audit practitioner' },
+    terms: ['Three-way match', 'Freight audit', 'Before paying', 'Gainshare', 'EU ETS'],
   },
   {
     id: 'procure-to-pay',
@@ -120,12 +120,12 @@ export const PROCESSES: ProcessDef[] = [
     why: 'One chain from the agreed rate to the payment means every rupee paid can be traced back to a price someone approved and a delivery that happened.',
     stages: [
       { id: 'source', label: 'Agree rates', what: 'Rate cards and lane tenders set the price.', route: 'audit', click: ['Rate cards'] },
-      { id: 'audit', label: 'Audit the invoice', what: 'The bill is checked before it is approved.', route: 'audit', click: ['Invoices'] },
+      { id: 'audit', label: 'Audit the invoice', what: 'Every bill is checked as it arrives, before it is approved.', route: 'audit', click: ['Before paying'] },
       { id: 'run', label: 'Payment run', what: 'Approved invoices go into a run a person approves.', route: 'audit', click: ['Payables & cash'] },
       { id: 'post', label: 'Post to the accounts', what: 'Vouchers and bank files for the accountant.', route: 'audit', click: ['Accounting export'] },
     ],
     roles: ['finance'],
-    track: { lessons: ['money-cards', 'money-audit', 'money-tds', 'money-acct'], certificate: 'Procure to pay practitioner' },
+    track: { lessons: ['money-cards', 'money-audit', 'money-before-paying', 'money-tds', 'money-acct'], certificate: 'Procure to pay practitioner' },
     terms: ['Procure to pay', 'Payment run', 'TDS'],
   },
   {

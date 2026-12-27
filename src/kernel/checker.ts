@@ -23,6 +23,7 @@ import { candidatesFor, defaultCapacity, resourceLabel } from './mitigate';
 import { CLIENT, LOC, MILESTONE_LABEL, PARTIES, PARTY, canonicalRef } from './ref';
 import { foldCards } from './mergedcards';
 import { mergedIds } from './mergedids';
+import { dieselFor, fuelSurcharge, projectDiesel, weekLabel, weekStart, type DieselPrice } from './surcharges';
 import { hash } from './ids';
 
 const H = 3600_000;
@@ -55,6 +56,8 @@ interface Reported {
   at: number;
   recordedAt: number;
 }
+/** A version of a rate card, and when it was put on record. */
+type Published = RateCard & { publishedAt?: number };
 interface Log {
   /** actual times reported, by shipment|leg|code: the last one recorded holds, as in the projection */
   steps: Map<string, Reported>;
@@ -70,7 +73,9 @@ interface Log {
   overridden: Set<string>;
   disputed: Map<string, number>;
   /** every version published, by carrier and lane; `earlier` is what a merged duplicate's card agreed (#744) */
-  cards: Map<string, { now: RateCard[]; earlier: RateCard[] }>;
+  cards: Map<string, { now: Published[]; earlier: Published[] }>;
+  /** the diesel price on record for each week */
+  diesel: Map<number, DieselPrice>;
   loads: Map<string, LoadPlan>;
   gone: Set<string>;
   booked: Map<string, string>;
@@ -88,22 +93,25 @@ interface Log {
   /** times recorded at a gate or by a broker, by shipment */
   outside: Map<string, number[]>;
 }
-const logs = new WeakMap<readonly KernelEvent[], Log>();
+// kept with how long the log was, since a practice run adds to one array all year: without that, the Checker would go on reading the
+// log as it stood the first time it looked
+const logs = new WeakMap<readonly KernelEvent[], { g: Log; n: number }>();
 const push = <K, V>(m: Map<K, V[]>, k: K, v: V) => void (m.get(k)?.push(v) ?? m.set(k, [v]));
 const lane = (mode: Mode, from: string, to: string) => `${mode}|${from}|${to}`;
 const laneId = (partyId: string, from: string, to: string) => `rc:${partyId}:${from}:${to}`;
-/** The newest version of a carrier's card in force on a day; a merged duplicate's only where the card that stayed has none. */
-function cardInForce(g: Log, partyId: string, from: string, to: string, day: number): RateCard | undefined {
+/** The newest version of a carrier's card in force on a day; a merged duplicate's only where the card that stayed has none.
+ *  With `by`, only versions already on record then. */
+function cardInForce(g: Log, partyId: string, from: string, to: string, day: number, by = Infinity): Published | undefined {
   const c = g.cards.get(laneId(canonicalRef('party', partyId), canonicalRef('location', from), canonicalRef('location', to)));
-  const newest = (vs: RateCard[] = []) => vs.filter((v) => v.validFrom <= day && day <= v.validTo).sort((a, b) => b.version - a.version)[0];
+  const newest = (vs: Published[] = []) => vs.filter((v) => v.validFrom <= day && day <= v.validTo && (v.publishedAt ?? 0) <= by).sort((a, b) => b.version - a.version)[0];
   return newest(c?.now) ?? newest(c?.earlier);
 }
 /** Two ids of one carrier once duplicates are merged. */
 const sameCarrier = (a: string, b: string) => a === b || canonicalRef('party', a) === canonicalRef('party', b);
 function read(events: readonly KernelEvent[]): Log {
   const had = logs.get(events);
-  if (had) return had;
-  const g: Log = { steps: new Map(), news: new Map(), pod: new Set(), delivered: new Set(), resolved: new Set(), chases: [], invoices: new Map(), came: new Map(), settled: new Map(), overridden: new Set(), disputed: new Map(), cards: new Map(), loads: new Map(), gone: new Set(), booked: new Map(), tenders: new Map(), orders: new Map(), space: new Map(), created: [], gate: new Map(), siteFree: new Map(), returned: new Map(), outside: new Map() };
+  if (had && had.n === events.length) return had.g;
+  const g: Log = { steps: new Map(), news: new Map(), pod: new Set(), delivered: new Set(), resolved: new Set(), chases: [], invoices: new Map(), came: new Map(), settled: new Map(), overridden: new Set(), disputed: new Map(), cards: new Map(), diesel: projectDiesel(events), loads: new Map(), gone: new Set(), booked: new Map(), tenders: new Map(), orders: new Map(), space: new Map(), created: [], gate: new Map(), siteFree: new Map(), returned: new Map(), outside: new Map() };
   const appts = new Map<string, { sid: string; site: string }>();
   const filings = new Map<string, string>();
   const published: NonNullable<CardState['versions']> = [];
@@ -229,7 +237,7 @@ function read(events: readonly KernelEvent[]): Log {
     const was = g.gate.get(a.sid);
     g.gate.set(a.sid, { site: a.site, arrivedAt: r.arrivedAt ?? (was?.site === a.site ? was.arrivedAt : undefined), releasedAt: r.releasedAt ?? (was?.site === a.site ? was.releasedAt : undefined) });
   }
-  logs.set(events, g);
+  logs.set(events, { g, n: events.length });
   return g;
 }
 
@@ -447,6 +455,7 @@ function approval(id: string, paid: number, f: CheckFacts, g: Log, now: number, 
   else if (g.disputed.has(id)) say('current', 'The invoice is in dispute.');
   const sum = v.lines.reduce((a, l) => a + l.amount, 0);
   if (Math.abs(sum - v.total) > near(v)) say('money', `The lines add up to ${amount(sum, v)}, and the total is ${amount(v.total, v)}.`);
+  if (v.total < 0) return say('money', `${v.number} is a credit note for ${amount(-v.total, v)}: the carrier owes it to us, so there is nothing to pay.`);
   if (Math.abs(paid - v.total) > near(v)) say('money', `It would pay ${amount(paid, v)} on an invoice of ${amount(v.total, v)}.`);
   const twice = v.lines.find((a, i) => v.lines.some((b, j) => j < i && a.code !== 'TAX' && a.code === b.code && code(a.ref) === code(b.ref) && Math.abs(a.amount - b.amount) <= near(v)));
   if (twice) say('money', `Line ${twice.n} bills the same charge a second time.`);
@@ -464,6 +473,7 @@ function approval(id: string, paid: number, f: CheckFacts, g: Log, now: number, 
     if (v.lines.some((b) => b.code !== 'TAX' && !g.overridden.has(`${id}|${b.n}`) && o.lines.some((a) => again(a, b, v, f)))) say('money', `The same charge ${g.settled.has(o.id) ? 'was already paid' : 'is already waiting'} on ${o.number}.`);
   }
   for (const l of v.lines) if (l.code !== 'TAX' && !g.overridden.has(`${id}|${l.n}`)) lineTerms(v, l, f, g, say);
+  if (!twice) splitCharges(v, f, g, say);
 }
 /** Whether a line bills what another invoice from the carrier bills. A carrier that ran two legs of a journey may charge the same
  *  small fee on each, so there only the freight itself counts, and only at the same amount. */
@@ -531,6 +541,54 @@ function heldFor(c: ChargeCode, s: ShipmentState, leg: ShipmentState['legs'][num
   }
   return undefined;
 }
+const unitsOf = (load: LoadPlan | undefined) => (load && ['ocean', 'road'].includes(load.equipment.mode) ? load.equipment.count : 1);
+/** What a card gives for a charge on a leg: undefined where it names no price this can work out, and words where it does but the
+ *  record it needs is missing. */
+function priceOn(card: RateCard, c: ChargeCode, s: ShipmentState, leg: ShipmentState['legs'][number], load: LoadPlan | undefined, start: number, g: Log): { due: number; ccy: Tender['ccy']; why: string } | string | undefined {
+  const type = String(leg.details?.equipment ?? load?.equipment.type ?? '40HC');
+  const units = unitsOf(load);
+  const why = `rate card v${card.version}`;
+  const per = card.basis === 'pallet-day' || (leg.mode === 'ocean' && type === 'LCL') ? undefined : (card.base[type] ?? card.base['*'] ?? Object.values(card.base)[0]);
+  const base = per == null ? undefined : per * (card.basis === 'kg' ? s.plan.weightKg : units);
+  if (c === 'BASE') return base == null ? undefined : { due: base, ccy: card.ccy, why };
+  if (c === 'FUEL' && card.fuel) {
+    if (base == null) return undefined;
+    const p = dieselFor(g.diesel, start);
+    if (!p) return `no diesel price is on record for the week of ${weekLabel(weekStart(start))}, which the fuel clause goes by.`;
+    return { due: fuelSurcharge(card.fuel, p.inrPerL, base).amount, ccy: card.ccy, why: `the fuel clause on ${why}, at diesel ₹${p.inrPerL} a litre that week,` };
+  }
+  const flat = card.charges.find((x) => x.code === c);
+  if (flat) return { due: flat.amount * (flat.per === 'kg' ? s.plan.weightKg : flat.per === 'container' ? units : 1), ccy: flat.ccy, why };
+  const extra = card.extras?.find((x) => x.code === c && (x.unit === 'shipment' || x.unit === 'container' || x.unit === 'tonne'));
+  return extra && { due: extra.rate * (extra.unit === 'container' ? units : extra.unit === 'tonne' ? s.plan.weightKg / 1000 : 1), ccy: extra.ccy, why };
+}
+/** One charge on several lines: together they may not pass what was agreed for every leg this carrier ran of that shipment. A
+ *  charge split over lines that add up to the price is in order. */
+function splitCharges(v: Invoice, f: CheckFacts, g: Log, say: Say) {
+  const groups = new Map<string, { s: ShipmentState; lines: InvoiceLine[] }>();
+  for (const l of v.lines) {
+    const s = l.code === 'TAX' ? undefined : billed(v, l, f)?.s;
+    if (!s) continue;
+    const k = `${s.id}|${l.code}`;
+    (groups.get(k) ?? groups.set(k, { s, lines: [] }).get(k)!).lines.push(l);
+  }
+  for (const { s, lines } of groups.values()) {
+    if (lines.length < 2 || lines.some((l) => g.overridden.has(`${v.id}|${l.n}`))) continue;
+    const c = lines[0].code;
+    const load = g.loads.get(g.booked.get(s.id) ?? '');
+    const due = s.legs.filter((x) => sameCarrier(x.partyId, v.partyId)).map((leg) => {
+      const start = leg.milestones[0].act ?? leg.milestones[0].plannedAt;
+      const agreed = [...g.tenders.values()].find((t) => load && t.loadId === load.id && t.legSeq === leg.seq && sameCarrier(t.partyId, v.partyId) && t.status === 'accepted');
+      if (agreed) return c === 'BASE' ? conv(agreed.rate, agreed.ccy, v.ccy) : NaN;
+      const card = cardInForce(g, v.partyId, leg.from, leg.to, start);
+      const x = card && priceOn(card, c, s, leg, load, start, g);
+      return x && typeof x !== 'string' ? conv(x.due, x.ccy, v.ccy) : NaN;
+    });
+    const all = due.reduce((a, x) => a + x, 0);
+    const sum = lines.reduce((a, l) => a + l.amount, 0);
+    if (Number.isFinite(all) && sum - all > conv(toleranceFor(c, conv(all, v.ccy, 'INR'), g.tolerances), 'INR', v.ccy) + near(v)) say('money', `Lines ${lines.map((l) => l.n).join(' and ')} bill the same charge on ${title(s)}: ${amount(sum, v)} together, and ${amount(all, v)} was agreed.`);
+  }
+}
 /** One line against the price that was agreed, from the published cards and the accepted tender alone. */
 function lineTerms(v: Invoice, l: InvoiceLine, f: CheckFacts, g: Log, say: Say) {
   const hit = billed(v, l, f);
@@ -550,23 +608,23 @@ function lineTerms(v: Invoice, l: InvoiceLine, f: CheckFacts, g: Log, say: Say) 
     const agreed = [...g.tenders.values()].find((t) => load && t.loadId === load.id && t.legSeq === leg.seq && sameCarrier(t.partyId, v.partyId) && t.status === 'accepted');
     const over = (due: number, why: string) => (l.amount - due > conv(toleranceFor(l.code, conv(due, v.ccy, 'INR'), g.tolerances), 'INR', v.ccy) + near(v) ? (['contract', `Line ${l.n} bills ${amount(l.amount, v)}; ${why} gives ${amount(due, v)}.`] as const) : null);
     const card = cardInForce(g, v.partyId, leg.from, leg.to, start);
-    const type = String(leg.details?.equipment ?? load?.equipment.type ?? '40HC');
-    const lcl = leg.mode === 'ocean' && type === 'LCL';
-    const units = load && ['ocean', 'road'].includes(load.equipment.mode) ? load.equipment.count : 1;
-    const held = heldFor(l.code, s, leg, card, units, g, at);
+    const held = heldFor(l.code, s, leg, card, unitsOf(load), g, at);
     if (held === null) return ['record', `Line ${l.n}: nothing on record shows the time that “${l.description}” is charged for.`] as const;
     if (held) return l.amount - conv(held.due, held.ccy, v.ccy) > near(v) + l.amount * 0.001 ? (['contract', `Line ${l.n} bills ${amount(l.amount, v)}; ${held.why} gives ${amount(conv(held.due, held.ccy, v.ccy), v)}.`] as const) : null;
     if (agreed) return l.code === 'BASE' ? over(conv(agreed.rate, agreed.ccy, v.ccy), 'the accepted tender') : ['FUEL', 'THC', 'DO', 'DOC'].includes(l.code) ? (['contract', `Line ${l.n}: the accepted tender already includes it.`] as const) : null;
     if (!card) return ['contract', `No rate agreed with ${PARTY[v.partyId]?.name ?? v.partyId} was in force on the day line ${l.n} is for.`] as const;
-    if (l.code === 'BASE') {
-      const per = card.base[type] ?? card.base['*'] ?? Object.values(card.base)[0];
-      if (card.basis === 'pallet-day' || lcl || per == null) return null; // storage days and revenue tonnes: the freight audit's own check stands alone
-      return over(conv(per * (card.basis === 'kg' ? s.plan.weightKg : units), card.ccy, v.ccy), `rate card v${card.version}`);
+    const terms = priceOn(card, l.code, s, leg, load, start, g);
+    if (typeof terms === 'string') return ['record', `Line ${l.n}: ${terms}`] as const;
+    if (terms) {
+      const high = over(conv(terms.due, terms.ccy, v.ccy), terms.why);
+      if (high || !(card.publishedAt! > at(leg.seq, end.code)!)) return high;
+      // a card put on record after the job is not what the job was agreed at, where an earlier version said something else
+      const then = cardInForce(g, v.partyId, leg.from, leg.to, start, at(leg.seq, end.code)!);
+      const was = then && priceOn(then, l.code, s, leg, load, start, g);
+      return was && typeof was !== 'string' && over(conv(was.due, was.ccy, v.ccy), '') ? (['contract', `Line ${l.n} bills ${amount(l.amount, v)} on rate card v${card.version}, published on ${utc(card.publishedAt!).slice(0, 10)}, after the job was done. The card on record until then, v${then.version}, gives ${amount(conv(was.due, was.ccy, v.ccy), v)}.`] as const) : null;
     }
+    if (l.code === 'BASE') return null; // storage days and revenue tonnes: the freight audit's own check stands alone
     const flat = card.charges.find((c) => c.code === l.code);
-    if (flat && !(card.fuel && l.code === 'FUEL')) return over(conv(flat.amount * (flat.per === 'kg' ? s.plan.weightKg : flat.per === 'container' ? units : 1), flat.ccy, v.ccy), `rate card v${card.version}`);
-    const extra = card.extras?.find((x) => x.code === l.code && (x.unit === 'shipment' || x.unit === 'container' || x.unit === 'tonne'));
-    if (extra && !flat) return over(conv(extra.rate * (extra.unit === 'container' ? units : extra.unit === 'tonne' ? s.plan.weightKg / 1000 : 1), extra.ccy, v.ccy), `rate card v${card.version}`);
     const allowed = flat || (l.code === 'FUEL' && card.fuel) || card.extras?.some((x) => x.code === l.code) || (l.code === 'DEMURRAGE' && (card.demurrage || card.containerTerms)) || (l.code === 'DETENTION' && (card.detention || card.containerTerms)) || (l.code === 'STORAGE' && card.storage);
     return allowed ? null : (['contract', `Line ${l.n}, “${l.description}”, is not a charge in rate card v${card.version}.`] as const);
   });

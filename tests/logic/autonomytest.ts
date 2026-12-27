@@ -30,11 +30,11 @@ ok('bars come from the last valid setting, defaults before', projectBars([]).app
 const a = (id: string, kind: string, costInr: number) => ({ id, kind, costInr, avoidedInr: costInr * 3, uses: [] });
 const plan = { actions: [a('1', 'PRIORITY_CUSTOMS', 5000), a('2', 'HOT_BOX', 5000), a('3', 'PRIORITY_CUSTOMS', 10_000_000)], resources: [] } as any;
 const lim = { ...DEFAULT_LIMITS, level: 2 as const, perActionInr: 15000, perDayInr: 60000 };
-const alone = withinLimits(plan, lim, earnedKinds(st), 0);
+const alone = withinLimits(plan, lim, earnedKinds(st), 0, Infinity);
 ok('at “Act alone”, only kinds that earned it are ordered alone', alone.includes('1') && !alone.includes('2'));
 ok('and never above the per-move limit', !alone.includes('3'));
-ok('below “Act alone” nothing is ordered alone', withinLimits(plan, { ...lim, level: 1 as const }, earnedKinds(st), 0).length === 0);
-ok('the limit for acting alone starts at zero: nothing is ordered alone by default, even at “Act alone”', DEFAULT_LIMITS.perActionInr === 0 && !actsAlone(DEFAULT_LIMITS) && withinLimits(plan, { ...DEFAULT_LIMITS, level: 2 }, earnedKinds(st), 0).length === 0);
+ok('below “Act alone” nothing is ordered alone', withinLimits(plan, { ...lim, level: 1 as const }, earnedKinds(st), 0, Infinity).length === 0);
+ok('the limit for acting alone starts at zero: nothing is ordered alone by default, even at “Act alone”', DEFAULT_LIMITS.perActionInr === 0 && !actsAlone(DEFAULT_LIMITS) && withinLimits(plan, { ...DEFAULT_LIMITS, level: 2 }, earnedKinds(st), 0, Infinity).length === 0);
 // the limits live in the event log: admin only, every change recorded with who made it
 ok('only an admin sets the limits', allows('admin', 'OPS_LIMITS_SET') && !allows('contributor', 'OPS_LIMITS_SET'));
 const L = (at: number, actor: string, level: number, perActionInr: number, perIncidentInr = 60000) => ({ id: 'l' + at, actor, recordedAt: at, type: 'OPS_LIMITS_SET', level, perActionInr, perIncidentInr, perDayInr: 60000 }) as any;
@@ -52,12 +52,12 @@ let threw = '';
 try { decisionEvents(dplan, ['1'], ships, [], 'ann', true, 9); } catch (e) { threw = (e as Error).message; }
 ok('no person approving and no limits given: refused', /no limit for acting alone/.test(threw));
 threw = '';
-try { decisionEvents(dplan, ['2'], ships, [], 'ann', true, 9, { limits: { ...lim, by: 'ann', at: 1 }, earned, spentInr: 0 }); } catch (e) { threw = (e as Error).message; }
+try { decisionEvents(dplan, ['2'], ships, [], 'ann', true, 9, { limits: { ...lim, by: 'ann', at: 1 }, earned, spentInr: 0, sharedLeftInr: Infinity }); } catch (e) { threw = (e as Error).message; }
 ok('a move of a kind that has not earned it is refused without a person', /Not within the limit for acting alone/.test(threw));
 threw = '';
-try { decisionEvents(dplan, ['1'], ships, [], 'ann', true, 9, { limits: { ...DEFAULT_LIMITS, level: 2 }, earned, spentInr: 0 }); } catch (e) { threw = (e as Error).message; }
+try { decisionEvents(dplan, ['1'], ships, [], 'ann', true, 9, { limits: { ...DEFAULT_LIMITS, level: 2 }, earned, spentInr: 0, sharedLeftInr: Infinity }); } catch (e) { threw = (e as Error).message; }
 ok('at a limit of zero, even an earned move is refused without a person', /Not within the limit/.test(threw));
-const d = decisionEvents(dplan, ['1'], ships, [], 'ann', true, 9, { limits: { ...lim, by: 'ann', at: 1 }, earned, spentInr: 0 });
+const d = decisionEvents(dplan, ['1'], ships, [], 'ann', true, 9, { limits: { ...lim, by: 'ann', at: 1 }, earned, spentInr: 0, sharedLeftInr: Infinity });
 const rec = d.events.find((e) => e.type === 'OPS_ACTED_ALONE') as any;
 ok('a move ordered alone is recorded: no person approved it, and which limit applied', !!rec && rec.actor === 'system' && rec.limits.perActionInr === 15000 && rec.limitsSetBy === 'ann' && rec.costInr === 5000);
 ok('ordering alone never contacts a client: only moves and the decision are written', d.events.every((e) => ['MITIGATION', 'OPS_PLAN_DECIDED', 'OPS_ACTED_ALONE'].includes(e.type)));
