@@ -229,9 +229,7 @@ function Lanes() {
 
 export function Network() {
   const k = useKernel();
-  const [tab, setTab] = useState<'map' | 'lanes' | 'master' | 'docks' | 'partners' | 'warehouse' | 'storage' | 'suppliers' | 'risk'>(() => {
-    try { return sessionStorage.getItem('fourpl-master-tab') ? 'master' : 'map'; } catch { return 'map'; }
-  });
+  const [tab, setTab] = useState<'map' | 'lanes' | 'master' | 'docks' | 'partners' | 'warehouse' | 'storage' | 'suppliers' | 'risk'>('map');
   const added = k.customRef.clients.length + k.customRef.parties.length + k.customRef.locations.length + k.customRef.lanes.length;
   const tabs = [
     ['map', 'Map'],

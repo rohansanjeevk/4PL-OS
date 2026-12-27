@@ -111,6 +111,16 @@ ok('a person may choose another carrier from the shortlist, and nobody else', bo
 ok('a booking is made once', /not waiting/.test(refuse(() => bookingEvents(p0.proposal.id, { alone: false }, after))));
 ok('a viewer cannot approve, and nothing runs in the live workspace', /Viewers/.test(refuse(() => bookingEvents(p0.proposal.id, { alone: false }, { ...c1, role: 'viewer' }))) && /sandbox only/.test(refuse(() => propose({ ...c1, workspace: 'live' }))));
 
+// ---- the time and the carrier's answer come from the caller (#1444) ----
+const resp = (evs: KernelEvent[]) => evs.filter((e) => e.type === 'TENDER_RESPONSE');
+const sentOf = (evs: KernelEvent[]) => evs.find((e) => e.type === 'TENDER_SENT') as Extract<KernelEvent, { type: 'TENDER_SENT' }>;
+ok('left to itself, the booking writes the simulated carrier’s acceptance, as before', resp(okd).length === 1 && resp(okd)[0].actor === 'sim');
+ok('the tender is written at the desk’s time, and so is when it runs out', sentOf(okd).recordedAt === NOW + 2 && sentOf(okd).tender.expiresAt > NOW + 2 && sentOf(okd).tender.expiresAt - (NOW + 2) === sentOf(bookingEvents(p0.proposal.id, { alone: false }, { ...c1, now: NOW + 5 * H })).tender.expiresAt - (NOW + 5 * H + 2));
+const outside = { ...c1, carrierAnswers: 'outside' as const };
+const okOut = bookingEvents(p0.proposal.id, { alone: false }, outside);
+ok('where the carrier answers for itself, the booking sends the tender alone, and the load waits for the answer', !resp(okOut).length && !!sentOf(okOut) && ctx([p0, ...okOut]).loads.get(loadId(0))?.legs[0].accepted === undefined && !!ctx([p0, ...okOut]).loads.get(loadId(0))?.legs[0].live);
+ok('the kernel takes each only from a caller that says so, never from the document', /does not match/.test(refuse(() => guardBooking(okOut, c1))) && /does not match/.test(refuse(() => guardBooking(okd, outside))) && refuse(() => guardBooking(okOut, outside)) === '' && refuse(() => guardBooking(okd, c1)) === '');
+
 // ---- a limit is set ----
 const L = limit(COST, COST * 2);
 const run = alone(ctx([L]));

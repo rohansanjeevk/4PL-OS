@@ -19,11 +19,11 @@
   --hover: light-dark(#f1efea, #1e2025);
   --rail: #16181b;
   --railink: #c9c7c1;
-  --amber: light-dark(#a8660a, #e3a23f);
+  --amber: light-dark(#8d5505, #e3a23f);
   --amberbg: light-dark(#f7ecd8, #3a2c14);
   --red: light-dark(#bf2f1c, #f06a55);
   --redbg: light-dark(#f8e0db, #3d1d18);
-  --ok: light-dark(#2b7a4b, #62b483);
+  --ok: light-dark(#2a7649, #62b483);
   --okbg: light-dark(#dff0e5, #17301f);
   --ai: light-dark(#2752b8, #7ea2f2);
   --aibg: light-dark(#e2e9f8, #1b2440);

@@ -30,6 +30,7 @@ import { sources } from '@/kernel/sources';
 import { useSharedLimit } from './ActingAlone';
 import { SharedUnset } from './ActingAloneBanner';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
+import { currentBranch, listBranches, openBranch } from '@/kernel/branches';
 import { planAccuracy, reviewPlan, REVIEW_AFTER_D, VERDICT_LABEL, type PlanReview } from '@/kernel/review';
 
 const inr = (v: number) => (Math.abs(v) >= 1e5 ? `₹${(v / 1e5).toFixed(1)} lakh` : `₹${Math.round(v).toLocaleString('en-IN')}`);
@@ -600,6 +601,7 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
           <b>Weather assumed: {plan.weather.name}.</b> Every future above, with and without the moves, includes its delay. That delay is an estimate, not measured, and is not part of the radar's figures. {plan.weather.assumes.join(' ')}
         </div>
       )}
+      {plan.branch && <CameWithBranch branch={plan.branch} />}
 
       {(plan.candidates?.length ?? 0) > 0 && <OpsPaths plan={plan} />}
       {plan.selection && plan.actions.length > 0 && <Chosen sel={plan.selection} />}
@@ -992,6 +994,27 @@ function PlanAccuracyLine() {
           {a.plans} reviewed plans, {a.delivered} deliveries: {a.actualLate} late where {a.expectedLate.toFixed(1)} were expected, so <span className="tnum font-medium">{a.ratio.toFixed(2)}×</span> ({a.lo!.toFixed(2)}–{a.hi!.toFixed(2)}).{' '}
           {a.lo! > 1 ? 'Plans are over-promising: discount their avoided cost.' : a.hi! < 1 ? 'Plans are cautious: fewer late than expected.' : 'Within the range of what the plans expected.'}
         </div>
+      )}
+    </div>
+  );
+}
+
+/** A branch that came with a plan (#1493): the person approving can open it and look around. Branches are kept in the
+ *  browser that made them, so elsewhere it says where the plan was tried and no more. */
+function CameWithBranch({ branch: b }: { branch: { id: string; name: string; colour: string } }) {
+  const here = listBranches().some((x) => x.id === b.id);
+  const inIt = currentBranch()?.id === b.id;
+  return (
+    <div role="note" aria-label="Came with a branch" className="flex flex-wrap items-center gap-2 rounded border border-line bg-panel px-2.5 py-2 text-[12px]">
+      <span className="h-2.5 w-2.5 rounded-full" style={{ background: b.colour || 'var(--muted)' }} aria-hidden />
+      <span className="flex-1">
+        Tried first in the branch <b>{b.name}</b>, a private copy of the operation.{' '}
+        {inIt ? 'You are in it now.' : here ? 'Open it to look around before you decide; nothing done there comes back by itself.' : 'That branch is kept in another browser, so it cannot be opened here.'}
+      </span>
+      {here && !inIt && (
+        <button onClick={() => openBranch(b.id)} className="h-7 rounded-[4px] border border-line px-2.5 font-medium hover:bg-hover">
+          Open the branch this came with
+        </button>
       )}
     </div>
   );
