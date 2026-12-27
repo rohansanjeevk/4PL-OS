@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { checkMoves, type Fault } from '@/kernel/checker';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
-import { actedAlone, actsAlone, AGENT, convene, limitChanges, projectLimits, ROOM, withinLimits, type Limits, type Msg, type Plan, type PlanState } from '@/kernel/ops';
+import { actedAlone, actsAlone, AGENT, convene, limitChanges, projectLimits, ROOM, spentAlone, withinLimits, type Limits, type Msg, type Plan, type PlanState } from '@/kernel/ops';
 import { waitingFor } from '@/kernel/agents/book';
 import { fitSteps } from '@/kernel/twin';
 import { acceptance, decidedMoves, PAYBACK } from '@/kernel/overrides';
@@ -144,7 +144,7 @@ function Room() {
       setSel(built.id);
       if (k.canWrite) {
         await k.savePlan(built);
-        const auto = withinLimits(built, limits, earnedKinds(standings(acceptance(decidedMoves(k.plans, k.events)), k.reviews.values(), projectBars(k.events))));
+        const auto = withinLimits(built, limits, earnedKinds(standings(acceptance(decidedMoves(k.plans, k.events)), k.reviews.values(), projectBars(k.events))), spentAlone(k.events, Date.now()));
         if (auto.length) await k.decidePlan(built, auto, true);
       }
     } catch (e) {
@@ -736,11 +736,14 @@ function Autonomy({ limits }: { limits: Limits }) {
   const cur = draft ?? limits;
   const set = (l: Limits) => admin && setDraft(l);
   const last = useMemo(() => limitChanges(k.events).at(-1), [k.events]);
+  const whole = (l: Limits): Limits => ({ level: l.level, perActionInr: Math.max(0, Math.round(l.perActionInr)), perIncidentInr: Math.max(0, Math.round(l.perIncidentInr)), perDayInr: Math.max(0, Math.round(l.perDayInr)) });
+  const spent = actsAlone(limits) ? spentAlone(k.events, Date.now()) : 0;
+  const noDay = cur.level === 2 && !(cur.perDayInr > 0);
   const save = async () => {
     if (!draft) return;
     setErr(null);
     try {
-      await k.record({ type: 'OPS_LIMITS_SET', level: draft.level, perActionInr: Math.max(0, Math.round(draft.perActionInr)), perIncidentInr: Math.max(0, Math.round(draft.perIncidentInr)) }, 'ops', `limits:${Date.now()}`);
+      await k.record({ type: 'OPS_LIMITS_SET', ...whole(draft) }, 'ops', `limits:${Date.now()}`);
       setDraft(null);
     } catch (e) {
       setErr((e as Error)?.message ?? 'The limits could not be saved.');
@@ -752,7 +755,7 @@ function Autonomy({ limits }: { limits: Limits }) {
       <div className="text-small" aria-label="Acting alone">
         {actsAlone(limits) ? (
           <span className="font-medium text-amber">
-            Acting alone on: moves of earned kinds up to {inr(limits.perActionInr)} each, {inr(limits.perIncidentInr)} an incident.
+            Acting alone on: moves of earned kinds up to {inr(limits.perActionInr)} each, {inr(limits.perIncidentInr)} a plan and {inr(limits.perDayInr)} in any 24 hours. {Number.isFinite(spent) ? `${inr(spent)} used in the last 24 hours.` : 'What it has used in the last 24 hours is not known, so everything waits.'}
           </span>
         ) : (
           <span className="text-muted">Every move waits for a person.</span>
@@ -768,7 +771,7 @@ function Autonomy({ limits }: { limits: Limits }) {
       </div>
       <div className="text-small text-muted">{LEVELS.find((l) => l.v === cur.level)?.what}</div>
       <label className="flex items-center justify-between gap-2 text-small text-muted">
-        Budget per incident (₹)
+        Budget for one plan (₹)
         <input type="number" className={inp} min={0} step={5000} disabled={!admin} value={cur.perIncidentInr} onChange={(e) => set({ ...cur, perIncidentInr: Math.max(0, Number(e.target.value) || 0) })} />
       </label>
       {cur.level === 2 && (
@@ -777,15 +780,24 @@ function Autonomy({ limits }: { limits: Limits }) {
           <input type="number" className={inp} min={0} step={1000} disabled={!admin} value={cur.perActionInr} onChange={(e) => set({ ...cur, perActionInr: Math.max(0, Number(e.target.value) || 0) })} aria-label="Limit for acting alone per move" />
         </label>
       )}
+      {cur.level === 2 && (
+        <label className="flex items-center justify-between gap-2 text-small text-muted">
+          Most alone in 24 hours, all plans (₹)
+          <input type="number" className={inp} min={0} step={5000} disabled={!admin} value={cur.perDayInr} onChange={(e) => set({ ...cur, perDayInr: Math.max(0, Number(e.target.value) || 0) })} aria-label="Limit for acting alone in 24 hours" />
+        </label>
+      )}
+      {noDay && <div className="text-small text-muted">{draft ? 'Set the most it may order alone in 24 hours to save this.' : 'No limit for 24 hours is set, so nothing is ordered alone.'}</div>}
       {cur.level === 2 && !(cur.perActionInr > 0) && <div className="text-small text-muted">At ₹0 per move nothing is ordered alone.</div>}
       {draft && (
         <Suspense fallback={null}>
-          <ExposureLine change={{ room: { level: draft.level, perActionInr: Math.max(0, Math.round(draft.perActionInr)), perIncidentInr: Math.max(0, Math.round(draft.perIncidentInr)) } }} />
+          <ExposureLine change={{ room: whole(draft) }} />
         </Suspense>
       )}
       {draft && (
         <div className="flex items-center gap-2">
-          <Btn onClick={save}>Save limits</Btn>
+          <Btn disabled={noDay} onClick={save}>
+            Save limits
+          </Btn>
           <button className="text-small text-muted underline" onClick={() => setDraft(null)}>
             Cancel
           </button>
@@ -823,7 +835,7 @@ function ActedAloneList() {
               <div className="text-label text-muted">
                 {x.limits ? (
                   <>
-                    No person approved. Limit applied: {inr(x.limits.perActionInr)} a move, {inr(x.limits.perIncidentInr)} an incident{x.limitsSetBy ? `, set by ${k.nameOf(x.limitsSetBy)}` : ''}.
+                    No person approved. Limit applied: {inr(x.limits.perActionInr)} a move, {inr(x.limits.perIncidentInr)} a plan{x.limits.perDayInr ? `, ${inr(x.limits.perDayInr)} in 24 hours` : ''}{x.limitsSetBy ? `, set by ${k.nameOf(x.limitsSetBy)}` : ''}.
                   </>
                 ) : (
                   'No person approved. Decided before the room recorded its spend and limits, so they are not shown.'

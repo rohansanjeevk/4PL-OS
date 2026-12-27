@@ -1,12 +1,12 @@
 // The most all agents could do in a day (#1382): the figure by rule equals a search of every sequence through the functions the
-// gates use, and the solver's own answer; no random run of the real gates goes above it; and the ops room's open end is real.
+// gates use, the solver's own answer; and no random run of the real gates goes above it. The ops room's day is in roomceilingtest.ts.
 import { ok, done } from './_ok';
 import { projectAgents, limitErrors, type AgentBook } from '../../src/kernel/agents/book';
 import { bookOf, decideEvents, doneEvents, guardAgents, limitsEvent, modeEvent, recordRun, aloneNow, type GateCtx } from '../../src/kernel/agents/gate';
 import { effectId, makeFacts, type Draft, type DutyModule } from '../../src/kernel/agents/contract';
 import { DUTY_IDS } from '../../src/kernel/agents/registry';
 import { aloneErrors as bookingErrors, bookingEvents, draftBooking, guardAutopilot, guardBooking, projectBookings, proposeBooking, type BookingBook, type BookingCtx } from '../../src/kernel/bookingagent';
-import { decisionEvents, projectPlans, withinLimits, type Limits } from '../../src/kernel/ops';
+import { withinLimits, type Limits } from '../../src/kernel/ops';
 import { mayGoAlone } from '../../src/kernel/financeaudit';
 import { candidatesFor } from '../../src/kernel/mitigate';
 import { projectOrders, scorecards, tenderEvent } from '../../src/kernel/orders';
@@ -17,7 +17,8 @@ import '../../src/kernel/lessons';
 import type { Rehearsal } from '../../src/kernel/agents/rehearse';
 import type { KernelEvent, ShipmentState } from '../../src/kernel/types';
 import { rng } from '../../src/kernel/ids';
-import { askRule, changeLine, channelsOf, CHEAPEST_MOVE_INR, exposureModel, openMoves, proveWorstDay, settingsOf, stepInr, stepText, withChange, worstDay, type ExposureSettings } from '../../src/kernel/exposure';
+import { solveLp } from '../../src/kernel/optimise';
+import { askRule, changeLine, channelsOf, CHEAPEST_MOVE_INR, exposureModel, proveWorstDay, settingsOf, stepInr, stepText, withChange, worstDay, type ExposureSettings } from '../../src/kernel/exposure';
 
 const H = 36e5;
 const T0 = Date.UTC(2026, 11, 1);
@@ -25,21 +26,21 @@ const zero = settingsOf([], 'sandbox');
 const D = 'finance.audit' as const;
 const duty = (s: ExposureSettings, limits: { perDay: number; perActionInr: number; perDayInr: number }, id: string = D): ExposureSettings => ({ ...s, duties: s.duties.map((d) => (d.id === id ? { ...d, mode: 'alone', limits } : d)) });
 const booked = (s: ExposureSettings, perBookingInr: number, perDayInr: number) => withChange(s, { booking: { perBookingInr, perDayInr } });
-const room = (s: ExposureSettings, perActionInr: number, perIncidentInr: number) => withChange(s, { room: { level: 2, perActionInr, perIncidentInr } });
+const room = (s: ExposureSettings, perActionInr: number, perIncidentInr: number, perDayInr: number) => withChange(s, { room: { level: 2, perActionInr, perIncidentInr, perDayInr } });
 
 // ---------- where everything starts ----------
 ok('with nothing set, agents can spend nothing and send nothing alone', worstDay(zero).moneyInr === 0 && !worstDay(zero).channels.length && !worstDay(zero).messages.kinds.length && worstDay(zero).messages.perNegotiation === 0);
 ok('and the settings read from the log cover every job', DUTY_IDS.every((d) => zero.duties.some((x) => x.id === d && x.mode === 'shadow')));
 
 // ---------- the example in the issue ----------
-const ex = worstDay(room(booked(duty(zero, { perDay: 10, perActionInr: 25_000, perDayInr: 1_00_000 }), 50_000, 2_00_000), 20_000, 60_000));
-ok('bookings and invoices add up, and the actions that reach the total are named', ex.boundedInr === 3_00_000 && ex.steps.map(stepText).join(' | ') === '4 invoices at ₹25,000 | 4 bookings at ₹50,000', ex.steps.map(stepText).join(' | '));
-ok('the ops room has no ceiling for a day, so there is no figure for everything together', ex.moneyInr === null && stepText(ex.endless!) === '3 moves at ₹20,000');
+const ex = worstDay(room(booked(duty(zero, { perDay: 10, perActionInr: 25_000, perDayInr: 1_00_000 }), 50_000, 2_00_000), 20_000, 60_000, 90_000));
+ok('bookings, invoices and the ops room add up, and the actions that reach the total are named', ex.moneyInr === 3_90_000 && ex.steps.map(stepText).join(' | ') === '4 invoices at ₹25,000 | 4 bookings at ₹50,000 | 4 moves at ₹20,000 and 1 at ₹10,000', ex.steps.map(stepText).join(' | '));
+ok('the ops room with no limit for the day may do nothing alone, so it adds nothing', worstDay(room(zero, 20_000, 60_000, 0)).moneyInr === 0);
 ok('a total that is not a whole number of actions ends with a smaller one', stepText(worstDay(booked(zero, 50_000, 1_20_000)).steps[0]) === '2 bookings at ₹50,000 and 1 at ₹20,000');
 ok('the steps always add up to the figure', [[7, 20], [0.1, 0.3], [1e5 / 3, 1e5], [5, 3]].every(([a, b]) => { const w = worstDay(booked(zero, a, b)); return Math.abs(w.steps.reduce((n, x) => n + stepInr(x), 0) - b) < 1e-6 && w.steps.every((x) => x.eachInr <= a + 1e-9 && x.lastInr <= a + 1e-9); }));
 
 // ---------- what switches a part off ----------
-const full = room(booked(duty(zero, { perDay: 3, perActionInr: 10_000, perDayInr: 20_000 }), 10_000, 30_000), 10_000, 40_000);
+const full = room(booked(duty(zero, { perDay: 3, perActionInr: 10_000, perDayInr: 20_000 }), 10_000, 30_000), 10_000, 40_000, 50_000);
 ok('a stopped part counts for nothing', !channelsOf({ ...full, room: { ...full.room, stopped: true }, booking: { ...full.booking, stopped: true }, duties: full.duties.map((d) => ({ ...d, stopped: true })) }).length);
 ok('so does a job that only proposes, or with no actions a day', !channelsOf(duty(zero, { perDay: 0, perActionInr: 1e6, perDayInr: 1e6 })).length && !channelsOf({ ...zero, duties: zero.duties.map((d) => ({ ...d, mode: 'propose' as const, limits: { perDay: 9, perActionInr: 9, perDayInr: 9 } })) }).length);
 ok('bookings are the sandbox’s alone; the ops room is not', channelsOf({ ...full, workspace: 'live' }).map((c) => c.id).join() === 'finance.audit,lead.room');
@@ -47,9 +48,9 @@ const talks = { ...full, outreach: { kinds: ['status' as const], stopped: false 
 ok('and no message leaves alone in the live workspace', worstDay(talks).messages.kinds.length === 1 && worstDay(talks).messages.perNegotiation === 3 && !worstDay({ ...talks, workspace: 'live' }).messages.kinds.length && worstDay({ ...talks, workspace: 'live' }).messages.perNegotiation === 0);
 ok('a job that spends nothing is counted by its actions, not in rupees', (() => { const c = channelsOf(duty(zero, { perDay: 5, perActionInr: 1000, perDayInr: 1000 }, 'intake.post'))[0]; return c.perDayInr === 0 && c.actions === 5 && c.records.includes('record steps on shipments'); })());
 const ev = (type: string, body: object, at = T0, actor = 'boss') => ({ id: `${type}${at}`, aggregateId: 'x', shipmentId: '_agents', type, occurredAt: at, recordedAt: at, source: 'manual', actor, ...body }) as unknown as KernelEvent;
-const LOG = [ev('AGENT_MODE_SET', { duty: D, mode: 'alone' }), ev('AGENT_LIMITS_SET', { duty: D, limits: { perDay: 4, perActionInr: 100, perDayInr: 300 } }), ev('AGENT_BOOKING_LIMITS_SET', { perBookingInr: 50, perDayInr: 200 }), ev('OPS_LIMITS_SET', { level: 2, perActionInr: 5000, perIncidentInr: 9000 }), ev('OUTREACH_ALONE_SET', { kinds: ['pod'] })];
+const LOG = [ev('AGENT_MODE_SET', { duty: D, mode: 'alone' }), ev('AGENT_LIMITS_SET', { duty: D, limits: { perDay: 4, perActionInr: 100, perDayInr: 300 } }), ev('AGENT_BOOKING_LIMITS_SET', { perBookingInr: 50, perDayInr: 200 }), ev('OPS_LIMITS_SET', { level: 2, perActionInr: 5000, perIncidentInr: 9000, perDayInr: 12_000 }), ev('OUTREACH_ALONE_SET', { kinds: ['pod'] })];
 const read = settingsOf(LOG, 'sandbox');
-ok('the settings in force are read from the log', worstDay(read).boundedInr === 500 && worstDay(read).endless !== null && read.outreach.kinds.join() === 'pod');
+ok('the settings in force are read from the log', worstDay(read).moneyInr === 12_500 && read.outreach.kinds.join() === 'pod');
 ok('stopping the Checker leaves everything that spends to a person', !channelsOf(settingsOf([...LOG, ev('AGENT_STOPPED', { scope: 'checker' }, T0 + 1)], 'sandbox')).length);
 ok('stopping one agent stops its share', channelsOf(settingsOf([...LOG, ev('AGENT_STOPPED', { scope: 'finance' }, T0 + 1)], 'sandbox')).map((c) => c.id).join() === 'carrier.booking'); // Finance sits in the ops room too
 
@@ -93,20 +94,27 @@ for (let per = 0; per <= 6; per++)
   }
 ok(`and so does a day of bookings (${tried} settings)`, !wrong, wrong);
 wrong = '';
-for (const [per, plan] of [[4000, 4000], [5000, 14_000], [7000, 21_000], [9000, 10_000]]) {
-  const actions = Array.from({ length: 6 }, (_, i) => ({ id: `a${i}`, kind: 'HOT_BOX', costInr: i < 5 ? per : plan % per || per, avoidedInr: 1e6, uses: [] }));
-  const l: Limits = { level: 2, perActionInr: per, perIncidentInr: plan };
-  const ids = withinLimits({ actions, resources: [] } as unknown as Parameters<typeof withinLimits>[0], l, new Set(['HOT_BOX' as const]));
-  const most = actions.filter((a) => ids.includes(a.id)).reduce((n, a) => n + a.costInr, 0);
-  if (stepInr(worstDay(room(zero, per, plan)).endless!) !== most) wrong = `${per}/${plan}: ${most}`;
+for (const [per, plan, day] of [[4000, 4000, 4000], [5000, 14_000, 20_000], [7000, 21_000, 9000], [9000, 10_000, 1_00_000]]) {
+  // one plan after another, each with moves to spare, until the day has no room for the smallest of them
+  const l: Limits = { level: 2, perActionInr: per, perIncidentInr: plan, perDayInr: day };
+  let spent = 0;
+  for (let p = 0; p < 60; p++) {
+    const costs = [...Array.from({ length: 5 }, () => per), plan % per || per, (day - spent) % per || per];
+    const actions = costs.map((costInr, i) => ({ id: `a${i}`, kind: 'HOT_BOX', costInr, avoidedInr: costInr * 1000, uses: [] }));
+    const ids = withinLimits({ actions, resources: [] } as unknown as Parameters<typeof withinLimits>[0], l, new Set(['HOT_BOX' as const]), spent);
+    const cost = actions.filter((a) => ids.includes(a.id)).reduce((n, a) => n + a.costInr, 0);
+    if (cost > plan) wrong = `${per}/${plan}: ${cost} on one plan`;
+    spent += cost;
+  }
+  if (spent > worstDay(room(zero, per, plan, day)).moneyInr) wrong = `${per}/${plan}/${day}: ${spent}`;
+  if (spent !== day) wrong = `${per}/${plan}/${day} reached only ${spent}`;
 }
-ok('one plan of the ops room can use all of its budget, and no more', !wrong, wrong);
+ok('plans of the ops room, one after another, use up the day and no more', !wrong, wrong);
 
 // ---------- the solver, apart from the rule ----------
 const r = rng(1382);
 const pick = (n: number) => Math.floor(r() * n);
 let agree = 0,
-  none = 0,
   said = '';
 const N = 150;
 for (let i = 0; i < N; i++) {
@@ -114,14 +122,14 @@ for (let i = 0; i < N; i++) {
   if (r() < 0.8) s = duty(s, { perDay: pick(12), perActionInr: pick(9) * 7_350.5, perDayInr: pick(9) * 21_000 });
   if (r() < 0.5) s = duty(s, { perDay: pick(9), perActionInr: pick(5) * 100, perDayInr: pick(5) * 100 }, 'intake.post');
   if (r() < 0.8) s = booked(s, pick(9) * 13_333, pick(9) * 50_000);
-  if (r() < 0.3) s = room(s, pick(9) * 2500, pick(9) * 10_000);
+  if (r() < 0.3) s = room(s, pick(9) * 2500, pick(9) * 10_000, pick(9) * 15_000);
   const p = await proveWorstDay(s);
   if (p.status === 'agrees') agree++;
   else said = `${p.status} ${p.moneyInr} ${worstDay(s).moneyInr}\n${exposureModel(s)}`;
-  if (p.moneyInr === null) none++;
 }
 ok(`the solver’s most equals the rule’s on ${N} random settings`, agree === N, said);
-ok('and it finds no ceiling where the rule finds none', none > 5 && none < N, `${none}`);
+const openEnd = exposureModel(room(zero, 5000, 10_000, 30_000)).replace(/ c\d+: v0 <= 30000\n/, '');
+ok('and it would notice a part with no limit for the day', /unbounded/i.test((await solveLp(openEnd)).Status), openEnd);
 
 // ---------- random runs of the agents' gate ----------
 const inv = (id: string, amount: number, at: number) => ({ id: `r${id}`, aggregateId: id, shipmentId: 'S1', type: 'INVOICE_RECEIVED', invoice: { id, partyId: 'TCI', number: `N-${id}`, date: at, ccy: 'INR', total: amount, lines: [{ n: 1, code: 'TAX', description: 'GST', ref: '', amount }] }, occurredAt: at, recordedAt: at, source: 'manual', actor: 'u1' }) as unknown as KernelEvent;
@@ -184,7 +192,7 @@ for (let i = 0; i < RUNS; i++) {
   const did = [...projectAgents(log).proposals.values()].filter((p) => p.done?.alone).map((p) => ({ at: p.done!.at, inr: p.done!.moneyInr! }));
   const w = window(did);
   acted += did.length;
-  if (w.inr > most.moneyInr! || w.n > l.perDay) above = `${JSON.stringify(l)}: ${w.inr} in 24 hours over ${most.moneyInr}`;
+  if (w.inr > most.moneyInr || w.n > l.perDay) above = `${JSON.stringify(l)}: ${w.inr} in 24 hours over ${most.moneyInr}`;
   if (w.inr === most.moneyInr) reached++;
 }
 ok(`no run of the agents’ gate goes above the figure in any 24 hours (${RUNS} runs, ${acted} actions)`, !above && acted > RUNS * 3, above);
@@ -242,7 +250,7 @@ for (let i = 0; i < 5; i++) {
   }
   const did = [...projectBookings(wrote).proposals.values()].filter((p) => p.made?.alone).map((p) => ({ at: p.made!.at, inr: p.made!.costInr }));
   const w = window(did).inr;
-  const most = worstDay(settingsOf(wrote, 'sandbox')).moneyInr!;
+  const most = worstDay(settingsOf(wrote, 'sandbox')).moneyInr;
   if (w > most) above = `${w} over ${most}`;
   if (w === most) reached++;
 }
@@ -283,32 +291,21 @@ for (let i = 0; i < 5; i++) {
       if (!/24 hours|a booking\./.test(String(x))) throw x;
     }
   }
-  const most = worstDay(settingsOf(wrote, 'sandbox')).moneyInr!;
+  const most = worstDay(settingsOf(wrote, 'sandbox')).moneyInr;
   if (window(did).inr > most) above = `${window(did).inr} over ${most}`;
 }
 ok(`the desk and the autopilot together stay under it (${desk} bookings, ${sent} tenders)`, !above && desk >= 3 && sent >= 3, above);
 
-// ---------- the ops room's open end ----------
+// ---------- the ops room's cheapest move ----------
 const shipAt = (id: string, ref: string, to: string) => ({ id, mitigations: [], plan: { ref, clientId: 'KES', refs: {}, weightKg: 1000 }, legs: [{ seq: 1, mode: 'ocean', from: 'SHA', to, partyId: 'MAEU', details: {}, milestones: [{ code: 'CUSTOMS_CLEARED' }] }] }) as unknown as ShipmentState;
-const lim = { level: 2 as const, perActionInr: 6000, perIncidentInr: 10_000 };
-const fleet = new Map(Array.from({ length: 12 }, (_, i) => shipAt(`s${i}`, `R${i}`, ['NSA', 'SIN', 'RTM'][Math.floor(i / 4)])).map((s) => [s.id, s]));
-let spent = 0;
-for (let p = 0; p < 6; p++) {
-  const mine = [...fleet.values()].slice(p * 2, p * 2 + 2).map((s) => ({ ...candidatesFor(s)[0], avoidedInr: 1e5 }));
-  const plan = projectPlans([ev('OPS_PLAN', { plan: { id: `P${p}`, ref: `OPS-${p}`, incidentId: 'one incident', incidentTitle: 'x', createdAt: T0 + p * H, budgetInr: lim.perIncidentInr, actions: mine, exceptions: [], resources: [] } }, T0 + p * H)])[0];
-  const d = decisionEvents(plan, mine.map((m) => m.id), fleet, [], 'ann', true, T0 + p * H, { limits: lim, earned: new Set(['PRIORITY_CUSTOMS' as const]) });
-  for (const e of d.events) if (e.type === 'MITIGATION') (spent += e.costInr), fleet.set(e.shipmentId, { ...fleet.get(e.shipmentId)!, mitigations: [{ id: e.id, kind: e.kind, legSeq: e.legSeq, at: e.recordedAt }] });
-}
-ok('six plans on one incident in six hours each spend the whole budget for an incident, with nobody approving', spent === lim.perIncidentInr * 6 && worstDay(room(zero, 6000, 10_000)).moneyInr === null, `${spent}`);
-ok('the shipments on record are what runs out', openMoves(fleet.values(), lim).moves === 0 && openMoves([shipAt('a', 'A', 'NSA')], lim).inr === 5000 && openMoves([shipAt('a', 'A', 'NSA')], { ...lim, perActionInr: 4999 }).moves === 0);
 const cheap = candidatesFor({ ...shipAt('a', 'A', 'NSA'), legs: (['ocean', 'air', 'road'] as const).map((mode, i) => ({ seq: i + 1, mode, from: 'INNSA', to: 'BOM', partyId: 'MAEU', details: {}, milestones: [{ code: 'CUSTOMS_CLEARED' }, { code: 'DISCHARGED' }] })) } as unknown as ShipmentState);
-ok('the cheapest move is the one the figure assumes, so a limit under it lets nothing through', Math.min(...cheap.map((c) => c.costInr)) === CHEAPEST_MOVE_INR && cheap.length === 5 && worstDay(room(zero, CHEAPEST_MOVE_INR - 1, 1e6)).moneyInr === 0);
+ok('the cheapest move is the one the figure assumes, so a limit under it lets nothing through', Math.min(...cheap.map((c) => c.costInr)) === CHEAPEST_MOVE_INR && cheap.length === 5 && worstDay(room(zero, CHEAPEST_MOVE_INR - 1, 1e6, 1e6)).moneyInr === 0);
 
 // ---------- in words ----------
 ok('a new limit says what it does to the worst day', changeLine(zero, booked(zero, 50_000, 2_00_000)) === 'The most all agents could spend alone in any 24 hours goes from ₹0 to ₹2,00,000.' && /stays at ₹0/.test(changeLine(zero, booked(zero, 5, 0))));
-ok('and says plainly when it leaves no ceiling, or puts one back', /leaves no ceiling for a day: each ops room plan could spend up to ₹60,000/.test(changeLine(zero, room(zero, 15_000, 60_000))) && /becomes ₹0. Until now/.test(changeLine(room(zero, 15_000, 60_000), zero)) && /still has no ceiling.*now ₹60,000/.test(changeLine(room(zero, 15_000, 60_000), room(zero, 15_000, 30_000))));
+ok('the same for the ops room', /goes from ₹0 to ₹75,000/.test(changeLine(zero, room(zero, 15_000, 60_000, 75_000))) && /goes from ₹75,000 to ₹0/.test(changeLine(room(zero, 15_000, 60_000, 75_000), zero)) && /stays at ₹0/.test(changeLine(zero, room(zero, 15_000, 60_000, 0))));
 const b = booked(zero, 50_000, 2_00_000);
-ok('over an amount: yes with an example, or no with the most', askRule('one', b, 49_999).yes && /1 booking at ₹50,000/.test(askRule('one', b, 49_999).why) && !askRule('one', b, 50_000).yes && askRule('day', b, 1_99_999).yes && !askRule('day', b, 2_00_000).yes && askRule('day', room(b, 15_000, 60_000), 1e12).yes && !askRule('one', zero, 0).yes);
+ok('over an amount: yes with an example, or no with the most', askRule('one', b, 49_999).yes && /1 booking at ₹50,000/.test(askRule('one', b, 49_999).why) && !askRule('one', b, 50_000).yes && askRule('day', b, 1_99_999).yes && !askRule('day', b, 2_00_000).yes && askRule('day', room(b, 15_000, 60_000, 60_000), 2_59_999).yes && !askRule('day', room(b, 15_000, 60_000, 60_000), 2_60_000).yes && !askRule('one', zero, 0).yes);
 ok('a client is never written to alone, nor a disputed invoice approved, nor a limit changed, at any setting', [zero, full, talks].every((s) => !askRule('client', s).yes && !askRule('disputed', s).yes && !askRule('limits', s).yes));
 ok('the freight audit’s own rule keeps a disputed invoice from going alone', mayGoAlone({ step: 'approve' } as Parameters<typeof mayGoAlone>[0], { status: 'Disputed', matches: [], usesCardsBy: [] } as unknown as Parameters<typeof mayGoAlone>[1], T0) !== null);
 ok('a carrier is, only for kinds an admin let go alone, and only in the sandbox', !askRule('carrier', full).yes && askRule('carrier', talks).yes && /missing status/.test(askRule('carrier', talks).why) && !askRule('carrier', { ...talks, workspace: 'live' }).yes);
