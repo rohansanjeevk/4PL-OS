@@ -3,7 +3,8 @@
 import { ok, done } from './_ok';
 import { TUNE, HELD, FRESH } from './askpagequestions';
 import { faults, type Got } from './_askpagescore';
-import { notRead, pageByRules } from '../../src/kernel/pages/rules';
+import { unusedOf } from '../../src/kernel/pages/used';
+import { pageByRules } from '../../src/kernel/pages/rules';
 import { pageIdOf, projectPages, readPage, type PageSpec } from '../../src/kernel/pages/spec';
 import { pagePrompt, readWritten } from '../../src/kernel/pages/claude';
 import { fillPage, type FillInput, type Filled } from '../../src/kernel/pages/fill';
@@ -20,6 +21,7 @@ const now = Date.UTC(2026, 11, 16, 10);
 const H = 36e5;
 
 // ---------- the scored set ----------
+const sendsTo = (q: string) => { const r = pageByRules(q, now); return r.kind === 'cannot' ? r.open?.tab : undefined; };
 const miss = (cs: typeof TUNE) => cs.flatMap((c) => { const f = faults(c, pageByRules(c.q, now) as Got); return f.length ? [`${c.q}: ${f.join(', ')}`] : []; });
 ok('the set has at least 60 questions, 20 of them held aside, none twice', TUNE.length + HELD.length >= 60 && HELD.length === 20 && new Set([...TUNE, ...HELD].map((c) => c.q.toLowerCase())).size === TUNE.length + HELD.length);
 ok('the questions the rules were written against all give the right page', miss(TUNE).length === 0, miss(TUNE).join(' | '));
@@ -42,7 +44,20 @@ ok('a city with several places asks which, unless the mode settles it', offers('
 ok('every page the rules lay out passes the check whole', [...TUNE, ...HELD].every((c) => { const r = pageByRules(c.q, now); if (r.kind !== 'page') return true; const x = readPage(r.page); return x.dropped.length === 0 && x.page!.blocks.length === r.page.blocks.length; }));
 ok('“this client” is the one open behind the question', (() => { const r = pageByRules('why is this client unhappy?', now, { client: 'AUR' }); return r.kind === 'page' && r.page.blocks.every((b) => b.filter.client === 'AUR'); })());
 
-ok('words that would narrow it and cannot be held are named', notRead('deliveries yesterday').join() === 'yesterday' && notRead('shipments over 5 tonnes').join() === 'over 5 tonnes' && notRead('Aurum vs Kestrel on time').length === 1 && [...TUNE, ...HELD].filter((c) => c.want).every((c) => !notRead(c.q).length));
+// Thirty more, written and judged by the lead on 4142dbcc, not by the author of the rules: 17 right, 8 declined, 5 wrong. The
+// rules were changed for them after, so they are used as well. The five wrong pages all left something out in silence, which
+// `unusedOf` now makes impossible to do quietly: it is what these hold, more than the five sentences.
+const pageOf = (q: string) => { const r = pageByRules(q, now); if (r.kind !== 'page') throw new Error(`${q}: ${r.kind}`); return r.page; };
+const left = (q: string, by: 'rules' | 'claude' = 'rules', p = pageOf(q)) => unusedOf(q, p, by).join();
+ok('nothing in the scored questions is said to be left out when it was used', [...TUNE, ...HELD, ...FRESH].filter((c) => c.want).every((c) => left(c.q) === ''), [...TUNE, ...HELD, ...FRESH].filter((c) => c.want && left(c.q)).map((c) => `${c.q}: ${left(c.q)}`).join(' | '));
+ok('a second name the page does not use is said', left('late shipments for Kestrel and Velo') === 'Velo' && /Rotterdam/.test(left('late shipments from Nhava Sheva to Rotterdam')) && left('Kestrel ocean and air shipments that are late') === 'air');
+ok('so is a period, an amount and a word nobody taught it', left('late shipments since monday').includes('since monday') && left('late shipments over 5 tonnes').includes('over 5 tonnes') && left('which carrier is the smelliest') === 'smelliest' && left('on time rate this quarter').includes('this quarter'));
+ok('so is a topic, whoever laid the page out', unusedOf('why does Kestrel cost so much', { blocks: [{ kind: 'figure', measure: 'onTime', filter: { client: 'KES' } }] }, 'claude').join() === 'cost' && unusedOf('Kestrel and Velo on time', { blocks: [{ kind: 'figure', measure: 'onTime', filter: { client: 'KES' } }] }, 'claude').join() === 'Velo' && unusedOf('on time by client for Kestrel and Velo', { blocks: [{ kind: 'chart', measure: 'onTime', by: 'client', filter: {} }] }, 'claude').join() === '');
+ok('two of a kind stand side by side, in figures of each', ['compare kestrel and velo', 'ocean vs air cost', 'Maersk or Hapag-Lloyd on time'].every((q) => { const b = pageOf(q).blocks; const h = b[0]; return h.kind === 'headline' && !!h.against && b.filter((x) => x.kind === 'figure').length >= 4 && left(q) === ''; }) && pageOf('ocean vs air cost').blocks.some((b) => b.kind === 'figure' && b.measure === 'costPerKg' && b.filter.mode === 'air'));
+ok('billing goes to Freight audit; a client bleeding money is about margin', sendsTo('did delhivery overcharge us') === 'invoices' && pageOf('which client is bleeding us').blocks.some((b) => b.kind === 'chart' && b.measure === 'marginPct' && b.by === 'client'));
+ok('yesterday is a day, and what came in is listed', (() => { const h = pageOf('what landed yesterday').blocks[0].filter; return h.when === 'yesterday' && h.states?.join() === 'delivered' && pageOf('deliveries yesterday').blocks[0].filter.when === 'yesterday'; })());
+ok('the worst lane is named, by lane', pageOf('whats our worst lane').blocks.some((b) => b.kind === 'headline' && b.by === 'lane' && b.end === 'worst'));
+ok('declining says what was not understood, and never that nothing was recognised', ['anything on fire', 'what changed since yesterday', 'any carrier turning down loads', 'who should i call first'].every((q) => { const r = pageByRules(q, now); return r.kind === 'cannot' && !/recognised/.test(r.why); }) && /“fire”/.test((pageByRules('anything on fire', now) as { why: string }).why));
 
 // ---------- the check ----------
 const drop = (b: unknown) => readPage({ blocks: [{ kind: 'headline', about: 'shipments', filter: {} }, b] });
@@ -86,6 +101,9 @@ ok('a figure is the catalogue’s own, with its range', JSON.stringify(of(kes, '
 ok('the same page filled later shows later data', (() => { const more = [...exc, { ...exc[0], id: 'new', shipmentId: ships.find((s) => s.plan.clientId === 'KES' && !s.actualDelivery)!.id }]; return of(fill('why is Kestrel unhappy?', { exceptions: more }), 'exceptions')[0].total === of(kes, 'exceptions')[0].total + 1; })());
 ok('where things are leaves out what was delivered', of(fill('where are my shipments right now'), 'action')[0].ids!.length === ships.filter((s) => !s.actualDelivery).length && /under way/.test(of(fill('where are my shipments right now'), 'headline')[0].text));
 ok('arrivals say how many are still to come, and draw those first', (() => { const x = fill('what is due in the next 30 days'); const due = ships.filter((s) => !s.actualDelivery && s.predictedEta >= now && s.predictedEta < now + 30 * 864e5).length; return of(x, 'headline')[0].text.startsWith(`${due} shipment`) && of(x, 'timeline')[0].rows.filter((s) => !s.actualDelivery).length === Math.min(12, due); })());
+ok('trucks out now are those on a road leg now', (() => { const x = fill('how many trucks are out right now'); const t = of(x, 'shipments')[0]; return t.ids.every((id) => { const s = ships.find((y) => y.id === id)!; return !s.actualDelivery && s.legs.find((l) => l.seq === s.currentLeg)?.mode === 'road'; }) && /moving now: road/.test(of(x, 'headline')[0].text); })());
+ok('a comparison gives both figures and says what the gap is worth', (() => { const x = fill('compare kestrel and velo'); return /On-time rate: Kestrel .+, Velo /.test(of(x, 'headline')[0].text) && /gap|too few/.test(of(x, 'headline')[0].more!) && of(x, 'figure').slice(0, 2).map((f) => f.of).join() === 'Kestrel,Velo'; })());
+ok('a client’s margin is never on a viewer’s page, nor two clients on a page for one', !fill('which client is bleeding us', { role: 'viewer' }).internal && !of(fill('compare kestrel and velo', {}, { clientSafe: true }), 'figure').length && !of(fill('compare kestrel and velo', {}, { clientSafe: true }), 'headline').length);
 ok('a viewer sees no cost or margin, and is told', (() => { const x = fill('margin by client', { role: 'viewer' }); return !x.internal && !of(x, 'figure').length && !of(x, 'chart').length && x.left.length > 0; })());
 ok('an admin does, and the page says it is internal', fill('margin by client').internal && of(fill('margin by client'), 'figure').length === 3);
 ok('a shipper team has no margin or revenue, and no button to client updates', (() => { const s = { kind: 'shipper' as const, app: (a: string, t?: string) => shown('shipper', a, t) }; return !of(fill('margin by client', s), 'figure').length && !of(fill('why is Kestrel unhappy?', s), 'action').some((a) => a.open === 'updates') && fill('why is Kestrel unhappy?', s).left.length > 0; })());

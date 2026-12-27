@@ -7,6 +7,7 @@
 import type { Filter } from '../analytics';
 import { retrieve, type Match } from '../ask';
 import type { LateCost } from '../lateness';
+import { liveCounts, liveShips } from '../livemap';
 import { change, MIN_N, DIMENSION, MEASURE, OTHER_DEFINITIONS, pivot, previous, VERDICT_TEXT, type Cell, type Measure, type Row } from '../metrics';
 import { APP_LABEL, NEEDS, type AppId, type NeedId } from '../paths';
 import { CLIENT, LOC } from '../ref';
@@ -58,7 +59,7 @@ export interface NeedRow {
 }
 export type Filled =
   | { kind: 'headline'; text: string; more?: string }
-  | { kind: 'figure'; m: Measure; cell: Cell; period: string; versus?: { text: string; tone?: 'red' | 'ok' } }
+  | { kind: 'figure'; m: Measure; cell: Cell; period: string; /** what it is of, when the page has the same figure for another */ of?: string; versus?: { text: string; tone?: 'red' | 'ok' } }
   | { kind: 'chart'; m: Measure; by: string; ordered: boolean; bars: Bar[]; left: number; all: Cell; period: string }
   | { kind: 'shipments'; rows: ShipRow[]; ids: string[]; total: number; words: string; money: boolean }
   | { kind: 'exceptions'; rows: { x: ExceptionState; s: ShipmentState | undefined; breached: boolean }[]; total: number; causes: { name: string; n: number }[]; words: string }
@@ -117,7 +118,12 @@ export function fillPage(page: PageSpec, i: FillInput): FilledPage {
   const find = (f: PageFilter): Match[] => {
     const key = JSON.stringify(f);
     let m = matches.get(key);
-    if (!m) matches.set(key, (m = retrieve(i.shipments, i.exceptions, parsedOf(f, i.now), Infinity)));
+    if (!m) {
+      m = retrieve(i.shipments, i.exceptions, parsedOf(f, i.now), Infinity);
+      // in transit by road is on a road leg now, not a sea shipment that a truck will meet later
+      if (f.mode && f.states?.length === 1 && f.states[0] === 'in_transit') m = m.filter(({ s }) => (s.legs.find((l) => l.seq === s.currentLeg) ?? s.legs[0])?.mode === f.mode);
+      matches.set(key, m);
+    }
     return m;
   };
   const excOf = (f: PageFilter) => {
@@ -153,6 +159,19 @@ export function fillPage(page: PageSpec, i: FillInput): FilledPage {
       const p = periodOf(f, i.now);
       const rows = rowsOf(f, p);
       const c = m.calc(rows);
+      if (b.against) {
+        if (safe && (f.client || b.against.client)) return left.add('A comparison: it would show other clients'), null;
+        const other = rowsOf(b.against, periodOf(b.against, i.now));
+        const d = m.calc(other);
+        const kinds = (['client', 'carrier', 'mode', 'place'] as const).filter((k) => f[k] !== b.against![k]);
+        const nameOf = (g: PageFilter) => cap(filterWords(Object.fromEntries(kinds.map((k) => [k, g[k]])) as PageFilter).join(', '));
+        const say = (g: PageFilter, x: Cell) => `${nameOf(g)} ${x.value == null ? 'has no figure' : m.format(x.value)}`;
+        const ids = new Set(rows.map((r) => r.id));
+        const shared = other.filter((r) => ids.has(r.id)).length;
+        const v = change(m, rows, other).verdict;
+        const gap = shared ? `${count(shared, 'shipment')} went both ways and ${shared === 1 ? 'is' : 'are'} counted on both sides, so the gap is not tested.` : v === 'better' || v === 'worse' || v === 'changed' ? 'The gap is more than chance.' : v === 'unclear' ? 'The gap may be chance.' : v === 'few' ? 'There are too few shipments to compare them.' : 'It moves with volume and mix, so the gap is not tested.';
+        return { kind: 'headline', text: `${m.name}: ${say(f, c)}, ${say(b.against, d)}.`, more: `${cap(p.label)}. ${gap}${m.estimate ? ' An estimate, from assumed factors.' : ''}` };
+      }
       if (b.by && !(safe && b.by === 'client')) {
         const one = endOf(rows, m, b.by, b.end ?? 'worst');
         if (one) return one(p.label, c);
@@ -215,6 +234,12 @@ export function fillPage(page: PageSpec, i: FillInput): FilledPage {
       const who = filterWords({ ...f, when: undefined });
       return { kind: 'headline', text: `${count(due, 'shipment')} still to arrive ${f.when}${who.length ? `: ${who.join(', ')}` : ''}.`, ...(ms.length > due ? { more: `${count(ms.length - due, 'other')} already delivered.` } : {}) };
     }
+    if (f.states?.length === 1 && f.states[0] === 'in_transit' && !f.when) {
+      const at = liveCounts(liveShips(ms.map((m) => m.s), i.now, new Set())).place;
+      const who = filterWords({ ...f, states: undefined });
+      const still = ms.length - at.moving;
+      return { kind: 'headline', text: `${count(at.moving, 'shipment')} moving now${who.length ? `: ${who.join(', ')}` : ''}.`, more: `${still ? `${num(still)} more ${still === 1 ? 'has' : 'have'} started and ${still === 1 ? 'is' : 'are'} waiting at a site or not confirmed. ` : ''}Movement between reports is estimated.` };
+    }
     const worst = ms.filter((m) => !m.s.actualDelivery).sort((a, c) => c.s.driftH - a.s.driftH)[0]?.s;
     return {
       kind: 'headline',
@@ -230,6 +255,7 @@ export function fillPage(page: PageSpec, i: FillInput): FilledPage {
         return headline(b);
       case 'figure': {
         const m = MEASURE[b.measure];
+        if (safe && new Set(page.blocks.map((x) => x.filter.client)).size > 1) return left.add('Figures of more than one client'), null;
         const no = hidden(m);
         if (no) return left.add(no), null;
         internal ||= !!m.internal;
@@ -238,7 +264,8 @@ export function fillPage(page: PageSpec, i: FillInput): FilledPage {
         const cell = m.calc(rows);
         const ch = change(m, rows, rowsOf(f, previous({ from: p.from, to: p.to })));
         const real = ch.verdict === 'better' || ch.verdict === 'worse' || ch.verdict === 'changed';
-        return { kind: 'figure', m, cell, period: p.label, ...(real ? { versus: { text: `${VERDICT_TEXT[ch.verdict]} on the period before`, tone: ch.verdict === 'worse' ? ('red' as const) : ch.verdict === 'better' ? ('ok' as const) : undefined } } : {}) };
+        const twice = page.blocks.filter((x) => x.kind === 'figure' && x.measure === b.measure).length > 1;
+        return { kind: 'figure', m, cell, period: p.label, ...(twice ? { of: cap(filterWords({ ...f, when: undefined }).join(', ')) } : {}), ...(real ? { versus: { text: `${VERDICT_TEXT[ch.verdict]} on the period before`, tone: ch.verdict === 'worse' ? ('red' as const) : ch.verdict === 'better' ? ('ok' as const) : undefined } } : {}) };
       }
       case 'chart': {
         const m = MEASURE[b.measure];

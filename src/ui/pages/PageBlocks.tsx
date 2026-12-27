@@ -44,9 +44,10 @@ function Figures({ xs }: { xs: Of<'figure'>[] }) {
     <div className="stat-row border-y border-line" data-testid="page-figures">
       {xs.map((x) => (
         <Stat
-          key={x.m.id}
+          key={`${x.m.id}:${x.of ?? ''}`}
           label={
             <>
+              {x.of && <span className="block font-medium text-ink">{x.of}</span>}
               {x.m.name}
               <Def name={x.m.name} text={x.m.definition} />
             </>

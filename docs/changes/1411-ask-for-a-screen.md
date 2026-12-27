@@ -16,6 +16,7 @@ you decide. A page can be kept, opened again with that day's data, and removed.
 - **It would rather stop than be wrong.** A name that is not on record is said to be so, with the nearest ones to pick. What is owed,
   fuel prices, demurrage, stock and forecasts get a button to their own screen. When only the name was understood, the page says it is
   an overview and not an answer.
-- **Scored by rule, no AI:** 65 of 65 questions the rules were written against, 19 of 20 held aside on their first run, and 6 of 10
-  written later, on their first run. The rules were changed after each, so those sets are used. Expect the last figure on your own
-  questions, not the first. Not yet scored with live Claude.
+- **What it does not use, it says.** Every client, carrier, mode and place named, every topic raised and every word it does not know is
+  checked against the finished page, and anything left over is named in amber. Two of a kind ("ocean vs air cost") stand side by side.
+- **Scored by rule, no AI, first run each time:** 19 of 20 held aside, 6 of 10 written later, and 17 of 30 written and judged by somebody
+  else (8 declined, 5 wrong). The rules were changed after each, so those sets are used. Not yet scored with live Claude.

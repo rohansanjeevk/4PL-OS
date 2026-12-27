@@ -117,6 +117,12 @@ test('what to decide, a client left unnamed, and a question no record answers', 
   await dlg.getByRole('button', { name: 'Page', exact: true }).click();
   await expect(dlg.getByRole('region', { name: 'Planned against expected delivery' })).toBeVisible();
   await shot(page, 'arrivals');
+  await ask('compare kestrel and velo');
+  await expect(dlg.getByTestId('page-headline')).toContainText(/On-time rate: Kestrel .*Velo/);
+  await expect(dlg.getByTestId('page-not-read')).toHaveCount(0);
+  await shot(page, 'compare');
+  await ask('which carrier is the smelliest');
+  await expect(dlg.getByTestId('page-not-read')).toContainText('smelliest');
   await ask('did Kestrel renew');
   await expect(dlg.getByTestId('page-overview')).toContainText('not an answer to your question');
   await shot(page, 'overview');

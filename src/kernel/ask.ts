@@ -27,6 +27,8 @@ export interface Parsed {
   words: string[]; // what was understood, for showing back
 }
 
+/** First words of carrier names that are ordinary words, so they do not name the carrier by themselves. */
+export const GENERIC_CARRIER_WORDS = ['ocean', 'air', 'sea', 'global', 'express', 'logistics', 'freight', 'cargo', 'liberty', 'rhine', 'bhiwandi'];
 const lc = (s: string) => s.toLowerCase();
 /**
  * What a reference looks like in a question: the OS's own (4PL-2612-0042), a team's own in the same shape
@@ -64,7 +66,7 @@ export function parseQuestion(q: string, now: number): Parsed {
     }
   for (const c of PARTIES) {
     const first = lc(c.name).split(/[\s(]/)[0];
-    const generic = ['ocean', 'air', 'sea', 'global', 'express', 'logistics', 'freight', 'cargo', 'liberty', 'rhine', 'bhiwandi'].includes(first);
+    const generic = GENERIC_CARRIER_WORDS.includes(first);
     if ((first.length >= 3 && !generic && has(t, first)) || t.includes(lc(c.name).replace(/\s*\(.*\)/, '')) || (c.code.length >= 3 && new RegExp(`\\b${lc(c.code)}\\b`).test(t))) {
       p.carrier = c.id;
       p.words.push(`carrier ${c.name}`);
@@ -94,13 +96,14 @@ export function parseQuestion(q: string, now: number): Parsed {
   if (!p.states.includes('delivered') && /\bdeliver(ed|ies)?\b/.test(t) && !/\b(will|to) deliver\b|\bdue\b/.test(t)) p.states.push('delivered');
   if (p.states.includes('at_risk') && p.states.includes('late') && !/\blate\b/.test(t.replace(/(might|could|likely) be late/g, ''))) p.states = p.states.filter((x) => x !== 'late');
   if (p.states.length) p.words.push(p.states.map((s) => s.replace('_', ' ')).join(', '));
-  p.past = /\b(were|was|did|had|last|past)\b/.test(t) || p.states.includes('delivered');
+  p.past = /\b(were|was|did|had|last|past|yesterday)\b/.test(t) || p.states.includes('delivered');
   const on: 'delivery' | 'created' = has(t, 'booked', 'created', 'new') ? 'created' : 'delivery';
   const sow = startOfWeek(now);
   const win =
     t.includes('next week') ? { from: sow + 7 * D, to: sow + 14 * D, label: 'next week' } :
     t.includes('last week') ? { from: sow - 7 * D, to: sow, label: 'last week' } :
     t.includes('this week') ? { from: sow, to: sow + 7 * D, label: 'this week' } :
+    /(?<!since |before |until |after )\byesterday\b/.test(t) ? { from: startOfDay(now) - D, to: startOfDay(now), label: 'yesterday' } :
     t.includes('today') ? { from: startOfDay(now), to: startOfDay(now) + D, label: 'today' } :
     t.includes('tomorrow') ? { from: startOfDay(now) + D, to: startOfDay(now) + 2 * D, label: 'tomorrow' } :
     /next (\d+) days/.test(t) ? { from: now, to: now + Number(/next (\d+) days/.exec(t)![1]) * D, label: `next ${/next (\d+) days/.exec(t)![1]} days` } :

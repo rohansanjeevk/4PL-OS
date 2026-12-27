@@ -55,7 +55,7 @@ export function unknownName(q: string): Unknown | undefined {
     const settles = (kind: string, re: RegExp) => re.test(t) && kinds.filter((x) => x === kind).length === 1;
     if (!settles('port', /\b(ocean|sea|vessels?|ships?|containers?|fcl|lcl|water)\b/) && !settles('airport', /\b(air|air ?freight|flights?|airlines?|planes?)\b/)) return { name: q.slice(t.indexOf(city), t.indexOf(city) + city.length), near: at };
   }
-  for (const n of names) rest = rest.replace(new RegExp(`(?<![\\w-])${plain(n)}(?:'s|’s)?(?![\\w-])`, 'gi'), ' · ');
+  for (const n of names) rest = rest.replace(new RegExp(`(?<![\\w-])${plain(n)}(?:['’]?s)?(?![\\w-])`, 'gi'), ' · ');
   const known: string[] = [...CLIENTS.map((c) => c.short), ...PARTIES.map((p) => p.name), ...LOCATIONS.map((l) => l.name)];
   const keys = (name: string) => [bare(name), cityOf(name), bare(name).split(' ')[0]];
   const far = (w: string, name: string) => Math.min(...keys(name).map((k) => apart(w, k)));

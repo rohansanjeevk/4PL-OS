@@ -50,7 +50,7 @@ export function readWritten(x: unknown, found: PageFilter): Written {
   if (!page) return null;
   // the question named a client: a part about every client would answer another question, and could show one client's
   // shipments on a page about another
-  const blocks = found.client ? page.blocks.filter((b) => b.filter.client === found.client) : page.blocks;
+  const blocks = found.client ? page.blocks.filter((b) => b.filter.client === found.client && !(b.kind === 'headline' && b.against && b.against.client !== found.client)) : page.blocks;
   if (blocks.length < page.blocks.length) dropped.push('A part that was not about the client you asked for');
   return blocks.some((b) => b.kind !== 'action') ? { page: { blocks }, dropped: [...new Set(dropped)] } : null;
 }

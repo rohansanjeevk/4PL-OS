@@ -9,7 +9,8 @@ import { useKernel } from '@/kernel/kernel';
 import { buildRows, type Row } from '@/kernel/metrics';
 import { pageWithClaude } from '@/kernel/pages/claude';
 import { fillPage } from '@/kernel/pages/fill';
-import { notRead, pageByRules, readFilterWords, type Elsewhere } from '@/kernel/pages/rules';
+import { pageByRules, readFilterWords, type Elsewhere } from '@/kernel/pages/rules';
+import { unusedOf } from '@/kernel/pages/used';
 import { filterWords, pageIdOf, projectPages, readPage, type KeptPage, type PageSpec } from '@/kernel/pages/spec';
 import { NEEDS, railApps, type AppId } from '@/kernel/paths';
 import { CLIENTS } from '@/kernel/ref';
@@ -95,6 +96,8 @@ export function AskPage({ question, kept, onAsk, onClose }: { question: string; 
     };
     // neither of these is a question for Claude: a name not on record stays one, and what no part holds stays out of reach
     if (read.kind === 'which-client' || read.kind === 'unknown-name' || (read.kind === 'cannot' && read.sure)) return setMade(rules());
+    // Claude is told of one client at most, so two side by side are the rules' to lay out
+    if (read.kind === 'page' && read.page.blocks.some((b) => b.kind === 'headline' && b.against)) return setMade(rules('Two side by side, laid out by rule.'));
     const ctl = new AbortController();
     let over = false;
     const end = (m: Made) => {
@@ -260,7 +263,7 @@ export function AskPage({ question, kept, onAsk, onClose }: { question: string; 
     need: (n) => (n === 'plans' ? plan() : go(NEEDS[n].app, NEEDS[n].tab)),
     act: (a) => (a.exception ? exception(a.exception) : a.open === 'plans' ? plan() : a.ids ? (a.ids.length === 1 ? shipment(a.ids[0]) : list(a.ids, label)) : go(a.app, a.tab)),
   };
-  const words = [...new Set(made.page.blocks.flatMap((b) => filterWords(b.kind === 'headline' ? b.filter : {})))];
+  const words = [...new Set(made.page.blocks.flatMap((b) => filterWords(b.kind === 'headline' ? { ...b.filter } : {})))];
   const keep = async (on: boolean) => {
     setSaving(true);
     setErr('');
@@ -273,7 +276,8 @@ export function AskPage({ question, kept, onAsk, onClose }: { question: string; 
       setSaving(false);
     }
   };
-  const unread = notRead(question);
+  // an overview already says that only the name was understood
+  const unread = unusedOf(question, made.page, made.by);
   const left = [...made.dropped, ...(filled?.left ?? [])];
   return (
     <div>

@@ -33,7 +33,7 @@ export interface PageFilter {
 export type OpenId = 'shipments' | 'exceptions' | 'plans' | 'agents' | 'updates' | 'invoices' | 'clientInvoices' | 'claims' | 'loads' | 'staged';
 export type HeadlineAbout = 'shipments' | 'client' | 'decisions' | 'measure';
 export type PageBlock =
-  | { kind: 'headline'; about: HeadlineAbout; filter: PageFilter; measure?: string; /** names the group at one end of the measure: which carrier, which client */ by?: string; end?: 'best' | 'worst' }
+  | { kind: 'headline'; about: HeadlineAbout; filter: PageFilter; measure?: string; /** names the group at one end of the measure: which carrier, which client */ by?: string; end?: 'best' | 'worst'; /** the other side of a comparison: `filter` against this */ against?: PageFilter }
   | { kind: 'figure'; measure: string; filter: PageFilter }
   | { kind: 'chart'; measure: string; by: string; filter: PageFilter }
   | { kind: 'table'; of: 'shipments' | 'exceptions'; filter: PageFilter }
@@ -52,9 +52,9 @@ export const MAX_QUESTION = 300;
 export const OPENS: readonly OpenId[] = ['shipments', 'exceptions', 'plans', 'agents', 'updates', 'invoices', 'clientInvoices', 'claims', 'loads', 'staged'];
 const STATES: readonly State[] = ['late', 'at_risk', 'customs', 'delivered', 'in_transit', 'planned', 'exceptions'];
 const MODES: readonly Mode[] = ['ocean', 'air', 'road'];
-const WHEN = /^(today|tomorrow|(this|last|next) week|(this|last) month|(last|next) (\d{1,3}) days)$/;
+const WHEN = /^(today|yesterday|tomorrow|(this|last|next) week|(this|last) month|(last|next) (\d{1,3}) days)$/;
 export const isWhen = (x: unknown): x is string => typeof x === 'string' && WHEN.test(x) && Number(/\d+/.exec(x)?.[0] ?? 1) >= 1 && Number(/\d+/.exec(x)?.[0] ?? 1) <= 366;
-export const isPast = (when?: string) => !!when && when.startsWith('last');
+export const isPast = (when?: string) => !!when && (when === 'yesterday' || when.startsWith('last'));
 /** The dimensions a page may group by. */
 export const PAGE_DIMS = ['client', 'lane', 'carrier', 'mode', 'origin', 'destination', 'week', 'month'] as const;
 
@@ -98,7 +98,7 @@ export function readFilter(x: unknown): PageFilter | string {
 }
 
 const FIELDS: Record<PageBlock['kind'], readonly string[]> = {
-  headline: ['kind', 'about', 'filter', 'measure', 'by', 'end'],
+  headline: ['kind', 'about', 'filter', 'measure', 'by', 'end', 'against'],
   figure: ['kind', 'measure', 'filter'],
   chart: ['kind', 'measure', 'by', 'filter'],
   table: ['kind', 'of', 'filter'],
@@ -134,6 +134,12 @@ function readBlock(x: unknown): PageBlock | string {
       if (about === 'client' && !filter.client) return `${name} about a client, with no client named`;
       if (about === 'measure' && !measure) return `${name} about a measure, with none named`;
       if (about !== 'measure') return { kind, about, filter };
+      if (b.against != null) {
+        const against = readFilter(b.against);
+        if (typeof against === 'string') return `${name}: ${against}`;
+        if (against.states || JSON.stringify(against) === JSON.stringify(filter)) return `${name}: it compares something with itself`;
+        return { kind, about, filter, measure: measure as string, against };
+      }
       if (b.by == null) return { kind, about, filter, measure: measure as string };
       if (!(PAGE_DIMS as readonly unknown[]).includes(b.by) || !known(DIMENSION, b.by) || DIMENSION[b.by].ordered) return `${name}: it cannot name one of those`;
       return { kind, about, filter, measure: measure as string, by: b.by, end: b.end === 'best' ? 'best' : 'worst' };
