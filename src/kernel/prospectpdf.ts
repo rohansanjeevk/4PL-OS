@@ -76,21 +76,21 @@ export interface PdfFile {
 // ---------------------------------------------------------------------------------------------------------------
 // lines and cells from placed text
 
-interface Cell {
+export interface Cell {
   s: string;
   x0: number;
   x1: number;
   h: number;
   conf?: number;
 }
-interface Line {
+export interface Line {
   page: number;
   y: number;
   h: number;
   cells: Cell[];
   text: string;
 }
-const minConf = (a?: number, b?: number) => (a == null ? b : b == null ? a : Math.min(a, b));
+export const minConf = (a?: number, b?: number) => (a == null ? b : b == null ? a : Math.min(a, b));
 
 /** A page's lines, top to bottom, each cut into cells where there is a gap wider than a space. */
 export function linesOf(p: PlacedPage): Line[] {
@@ -129,14 +129,14 @@ export function linesOf(p: PlacedPage): Line[] {
 // small readers
 
 const AMOUNT = /^[-+(]?\s*(?:INR|USD|EUR|Rs\.?|US\$|₹|\$|€)?\s*[-(]?\s*\d[\d,]*(?:\.\d+)?\s*\)?\s*(?:\/-)?\s*\)?\s*(?:INR|USD|EUR)?\s*(?:cr|dr)?\.?$/i;
-const isAmount = (s: string) => AMOUNT.test(s.trim());
+export const isAmount = (s: string) => AMOUNT.test(s.trim());
 /** An amount that could not be a count or a serial number: it has paise or cents, a thousands comma, or a currency. */
-const isMoney = (s: string) => isAmount(s) && /\.\d{2}\b|,\d{3}|\/-|INR|USD|EUR|Rs|[₹$€]/i.test(s);
+export const isMoney = (s: string) => isAmount(s) && /\.\d{2}\b|,\d{3}|\/-|INR|USD|EUR|Rs|[₹$€]/i.test(s);
 const zero = (s: string) => /^[^1-9]*$/.test(s);
 
 const MONTHS = 'jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec';
 /** The first date in some text, in a form the audit's reader takes; "December 5, 2026" is turned round, nothing else is changed. */
-function dateIn(s: string): string | undefined {
+export function dateIn(s: string): string | undefined {
   const m = new RegExp(String.raw`\b(\d{4}-\d{2}-\d{2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2}|\d{1,2}(?:st|nd|rd|th)?[ \-/]*(?:${MONTHS})[a-z]*\.?[ \-/,]*\d{2,4})\b`, 'i').exec(s);
   if (m) return m[1].replace(/^(\d{1,2})(?:st|nd|rd|th)/i, '$1').replace(new RegExp(String.raw`^(\d{1,2})[ \-/]*((?:${MONTHS})[a-z]*)\.?[ \-/,]*(\d{2,4})$`, 'i'), '$1 $2 $3');
   const us = new RegExp(String.raw`\b((?:${MONTHS})[a-z]*)\.? (\d{1,2})(?:st|nd|rd|th)?,? (\d{4})\b`, 'i').exec(s);
@@ -147,7 +147,7 @@ const CCY: [RegExp, string][] = [
   [/\$|\bUSD\b|\bUS dollars?\b/i, 'USD'],
   [/€|\bEUR\b|\beuros?\b/i, 'EUR'],
 ];
-const ccysIn = (s: string) => CCY.filter(([re]) => re.test(s)).map(([, c]) => c);
+export const ccysIn = (s: string) => CCY.filter(([re]) => re.test(s)).map(([, c]) => c);
 
 /** "Nhava Sheva to Pune", "Freight Nhava Sheva to Pune" or "Nhava Sheva - Pune": both ends, when a lane is what it says. */
 function laneIn(s: string, sure: boolean): [string, string] | undefined {
@@ -216,7 +216,7 @@ const TOTAL_STRONG = /^(?:grand total|invoice total|total (?:invoice )?(?:amount
 const NOT_TOTAL = /sub ?-?total|taxable|before tax|excl|tax amount|total (?:tax|gst|weight|packages?|pieces|qty|quantity|kg|page)|page total|in words/i;
 
 /** Labelled values on lines outside the table: after the label, in the next cell, or in the cell below. */
-function labelled(lines: Line[]): Hit[] {
+export function labelled(lines: Line[]): Hit[] {
   const out: Hit[] = [];
   lines.forEach((ln, li) => {
     ln.cells.forEach((c, ci) => {
@@ -268,10 +268,10 @@ const best = (hits: Hit[], key: Mark, last = false) => {
   return pick[last ? pick.length - 1 : 0]?.value;
 };
 
-const COMPANY = /\b(?:ltd|limited|llp|inc|corp|gmbh|b\.?v|lines?|logistics|roadways|carriers?|cargo|shipping|transport(?:s|ers?)?|freight|express|movers|airways|airlines)\b\.?/i;
+export const COMPANY = /\b(?:ltd|limited|llp|inc|corp|gmbh|b\.?v|lines?|logistics|roadways|carriers?|cargo|shipping|transport(?:s|ers?)?|freight|express|movers|airways|airlines)\b\.?/i;
 const TITLE = /invoice|original|duplicate|triplicate|\bcopy\b|\bpage\b|statement|bill of supply|gstin|sample|made up|simulated|credit note|debit note|e-?mail|www\.|@|phone|tel\b/i;
 /** The carrier from the invoice's letterhead: the largest name above the charges on its first page. */
-function letterhead(above: Line[], lines: Line[]): string | undefined {
+export function letterhead(above: Line[], lines: Line[]): string | undefined {
   const mine = above.filter((l) => l.page === above[0].page);
   const usual = [...mine].map((l) => l.h).sort((a, b) => a - b)[Math.floor(mine.length / 2)] ?? 0;
   const top: Cell[] = [];
@@ -381,8 +381,8 @@ function stacked(a: Line, b: Line): Cell[] {
   return [...out, ...b.cells.filter((d) => !used.has(d))].sort((x, y) => x.x0 - y.x0);
 }
 /** Which column a cell belongs to: the heading it stands under, by the edge or the middle they share. */
-function columnOf(c: Cell, cols: Col[]): Col {
-  const off = (k: Col) => Math.min(Math.abs(c.x0 - k.x0), Math.abs(c.x1 - k.x1), Math.abs((c.x0 + c.x1) / 2 - (k.x0 + k.x1) / 2));
+export function columnOf<C extends { x0: number; x1: number }>(c: Cell, cols: C[]): C {
+  const off = (k: C) => Math.min(Math.abs(c.x0 - k.x0), Math.abs(c.x1 - k.x1), Math.abs((c.x0 + c.x1) / 2 - (k.x0 + k.x1) / 2));
   const under = cols.filter((k) => c.x0 < k.x1 && c.x1 > k.x0);
   return (under.length ? under : cols).slice().sort((a, b) => off(a) - off(b))[0];
 }

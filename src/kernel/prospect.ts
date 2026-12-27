@@ -11,7 +11,7 @@
 //
 // Pure: the screen (ui/ProspectAudit.tsx) reads the files with the spreadsheet importer and shows the report.
 import type { KernelEvent, LegState, MilestoneCode, Mode, ShipmentState } from './types';
-import { CHARGE_LABEL, chargeFromText, conv, matchInvoices, money, projectAudit, totalGap, type ChargeCode, type Invoice, type InvoiceLine, type LineMatch, type RateCard, type RateCharge } from './audit';
+import { CHARGE_LABEL, chargeFromText, conv, matchInvoices, money, projectAudit, toleranceFor, totalGap, type ChargeCode, type Invoice, type InvoiceLine, type LineMatch, type RateCard, type RateCharge } from './audit';
 import { fxRate, type Ccy, type LoadState } from './orders';
 import type { ExtraCharge } from './surcharges';
 import { resolveLocation } from './intake';
@@ -50,20 +50,21 @@ export const PROSPECT_FIELDS: Record<ProspectFile, { label: string; help: string
   },
   rates: {
     label: 'Rate cards and contracts',
-    help: 'One row per carrier, lane and rate. Leave Charge blank (or write freight) for the base rate; a row with a charge such as fuel, THC, documentation, loading or demurrage is a surcharge the contract allows. A charge per diesel price is written with Per as clause. Rows for a later period of the same lane make a new version.',
+    help: 'One row per carrier, lane and rate. Leave Charge blank (or write freight) for the base rate; a row with a charge such as fuel, THC, documentation, loading or demurrage is a surcharge the contract allows. A charge the contract allows without stating its amount is written with Per as clause, and is listed as not checked, as is one priced by equipment or in steps. PDFs are read into the same rows, which you confirm. Rows for a later period of the same lane make a new version.',
     fields: [
       { key: 'carrier', label: 'Carrier', required: true, aliases: ['carrier', 'vendor', 'supplier', 'transporter', 'provider', 'party'] },
       { key: 'origin', label: 'Origin', required: true, aliases: ['origin', 'from', 'pol', 'lane from'] },
       { key: 'destination', label: 'Destination', required: true, aliases: ['destination', 'to', 'pod', 'lane to'] },
       { key: 'rate', label: 'Rate', required: true, aliases: ['rate', 'base rate', 'price', 'amount', 'amt', 'freight', 'freight amount', 'tariff'] },
       { key: 'charge', label: 'Charge', aliases: ['charge', 'charge type', 'charge head', 'surcharge', 'component', 'description'], hint: 'blank or freight for the base rate' },
-      { key: 'per', label: 'Per', aliases: ['per', 'basis', 'charged per', 'unit', 'uom'], hint: 'container, kg, trip, shipment, day, hour, stop, tonne or pallet-day; clause for a fuel surcharge by the diesel price, or a fuel rate written as a percentage of base freight' },
+      { key: 'per', label: 'Per', aliases: ['per', 'basis', 'charged per', 'unit', 'uom'], hint: 'container, kg, trip, shipment, day, hour, stop, tonne or pallet-day; clause for a charge allowed without a stated amount or a fuel surcharge by the diesel price, or a fuel rate written as a percentage of base freight' },
       { key: 'equipment', label: 'Equipment', aliases: ['equipment', 'container', 'container type', 'vehicle', 'truck', 'truck type'], hint: 'any when left out' },
       { key: 'currency', label: 'Currency', aliases: ['currency', 'ccy', 'cur', 'currency code'], hint: 'INR, USD or EUR; INR when left out' },
       { key: 'mode', label: 'Mode', aliases: ['mode', 'transport mode'] },
       { key: 'validFrom', label: 'Valid from', aliases: ['valid from', 'effective', 'effective from', 'start'] },
       { key: 'validTo', label: 'Valid to', aliases: ['valid to', 'valid until', 'expiry', 'expires', 'end'] },
       { key: 'free', label: 'Free time', aliases: ['free time', 'free days', 'free', 'free hours'], hint: 'days, or hours for a charge per hour' },
+      { key: 'min', label: 'Minimum charge', aliases: ['minimum', 'min', 'minimum charge', 'min charge', 'min chg', 'minimum amount', 'minimum freight', 'min freight'], hint: 'the least the carrier bills for this charge on a shipment, in the row’s currency; unknown when there is one and its amount is not known' },
       { key: 'reverseCharge', label: 'Reverse charge', aliases: ['reverse charge', 'rcm', 'gta reverse charge'], hint: 'yes for a carrier that bills no GST' },
     ],
   },
@@ -131,6 +132,8 @@ export interface ProspectRate {
   destination: string;
   /** BASE for the base rate */
   code: ChargeCode;
+  /** the charge as the file names it, where it has a name */
+  name?: string;
   per: string;
   /** missing only for a fuel clause or a fuel percentage */
   rate?: number;
@@ -143,6 +146,8 @@ export interface ProspectRate {
   validTo?: number;
   free?: number;
   reverseCharge?: boolean;
+  /** the least the carrier bills for this charge on a shipment */
+  min?: { amount: number; ccy: Ccy } | 'unknown';
 }
 export interface ProspectLeg {
   row: number;
@@ -233,7 +238,7 @@ const numberIssue = (raw: string, ordinary: string) => badSeparators(raw)
   : ordinary;
 
 // Do not let the general intake parser silently accept a valid prefix followed by unrelated text.
-const dateOf = (raw: string) => {
+export const dateOf = (raw: string) => {
   const s = raw.trim();
   const numeric = /^\d+(?:\.\d+)?$/;
   const iso = /^\d{4}-\d{2}-\d{2}(?:[ T](?:\d{1,2}:\d{2}|\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:[zZ]|[+-]\d{2}:?\d{2})))?$/;
@@ -330,6 +335,8 @@ export function readProspectInvoices(rows: string[][], m: SheetMapping): Prospec
   return { items, errors, rows: records.length };
 }
 
+/** The charge name that says other charges are allowed though the agreement does not list them; Per is clause (#1402). */
+export const ANY_CHARGE = 'Any other charge';
 const PER_WORDS: [RegExp, string][] = [
   [/%|percent|pct/, 'percent'],
   [/clause|diesel|variable|index/, 'clause'],
@@ -343,6 +350,7 @@ const PER_WORDS: [RegExp, string][] = [
   [/day/, 'day'],
   [/shipment|consignment|invoice|b\/?l|awb|lr|document|set|job|flat|lump/, 'shipment'],
 ];
+const MIN_UNKNOWN = /^(?:unknown|not known|not stated|yes|applies|applicable|\?)$/i;
 const perOf = (raw: string) => {
   const t = raw.trim().toLowerCase().replace(/^per\s+/, '');
   if (!t) return '';
@@ -385,11 +393,17 @@ export function readProspectRates(rows: string[][], m: SheetMapping): ProspectRe
     if (vf != null && vt != null && vt <= vf) err.push('valid to is not after valid from');
     const free = g('free') ? prospectNum(g('free')) : undefined;
     if (free != null && !(free >= 0)) err.push(numberIssue(g('free'), `free time "${g('free')}" is not a number`));
+    // a minimum with no amount is still a minimum: it stops a claim the agreement may not support
+    const minRaw = g('min');
+    const minCcy = [...new Set(CCY_IN_AMOUNT.filter(([re]) => re.test(minRaw)).map(([, c]) => c))];
+    const minN = minRaw && !MIN_UNKNOWN.test(minRaw) ? amountNum(minRaw) : undefined;
+    if (minN != null && !(minN >= 0 && minCcy.length < 2)) err.push(numberIssue(minRaw, `minimum charge "${minRaw}" is not a number, or unknown`));
     if (err.length || !ccy || per == null) {
       errors.push(...err.map((msg) => ({ row, msg })));
       continue;
     }
-    items.push({ row, carrier: g('carrier'), origin: g('origin'), destination: g('destination'), code, per: clause ? 'clause' : per, rate: rate != null && Number.isFinite(rate) && rate > 0 ? rate : undefined, ...(pct != null && pct > 0 ? { pct } : {}), equipment: g('equipment'), ccy, mode: modeOf(g('mode')), validFrom: vf, validTo: vt, free, reverseCharge: g('reverseCharge') ? yes(g('reverseCharge')) : undefined });
+    const min: ProspectRate['min'] = MIN_UNKNOWN.test(minRaw) ? 'unknown' : minN ? { amount: minN, ccy: minCcy[0] ?? ccy } : undefined;
+    items.push({ row, ...(min ? { min } : {}), carrier: g('carrier'), origin: g('origin'), destination: g('destination'), code, ...(chargeText ? { name: chargeText } : {}), per: clause ? 'clause' : per, rate: rate != null && Number.isFinite(rate) && rate > 0 ? rate : undefined, ...(pct != null && pct > 0 ? { pct } : {}), equipment: g('equipment'), ccy, mode: modeOf(g('mode')), validFrom: vf, validTo: vt, free, reverseCharge: g('reverseCharge') ? yes(g('reverseCharge')) : undefined });
   }
   return { items, errors, rows: records.length };
 }
@@ -508,6 +522,8 @@ export interface Unchecked {
   amount: number;
   amountInr: number;
   reason: string;
+  /** what the rate alone came to, where it was worked out and could not be relied on */
+  expected?: number;
 }
 export interface ProspectReport {
   simulated: boolean;
@@ -545,6 +561,21 @@ interface Party {
   name: string;
   reverseCharge?: boolean;
 }
+/**
+ * A card holds one amount for each kind of surcharge. One priced by equipment (loading at 600 a small truck and 900 a big
+ * one), or two that the audit has no code of their own for (a seal fee and a security charge), would be checked against
+ * whichever row came first. So would freight with two rates for one lane, equipment and period (weight breaks). Those count as allowed with no amount instead: not checked, and never a finding (#1402).
+ */
+function oneAmountEach(rates: ProspectRate[]): ProspectRate[] {
+  const key = (r: ProspectRate) => [carrierKey(r.carrier), placeKey(r.origin), placeKey(r.destination), r.validFrom ?? '', r.validTo ?? '', r.code, r.code === 'BASE' ? normEquipment(r.equipment) : ''].join('|');
+  const by = new Map<string, ProspectRate[]>();
+  for (const r of rates) if (r.per !== 'clause') by.set(key(r), [...(by.get(key(r)) ?? []), r]);
+  const kinds = (r: ProspectRate) => `${normEquipment(r.equipment)}|${r.code === 'OTHER' ? (r.name ?? '').toLowerCase() : ''}`;
+  const mixed = new Set([...by].filter(([, rs]) => (rs[0].code === 'BASE' || new Set(rs.map(kinds)).size > 1) && new Set(rs.map((r) => `${r.rate}|${r.pct}|${r.ccy}|${r.per}|${r.code === 'BASE' ? '' : `${r.free}|${JSON.stringify(r.min)}`}`)).size > 1).map(([k]) => k));
+  if (!mixed.size) return rates;
+  return rates.map((r) => (r.per !== 'clause' && mixed.has(key(r)) ? { ...r, per: 'clause', rate: undefined, pct: undefined } : r));
+}
+
 /** The prospect's own card and its versions, from the rate rows. */
 function buildCards(rates: ProspectRate[], parties: Map<string, Party>): { cards: RateCard[]; byId: Map<string, RateCard[]> } {
   const groups = new Map<string, ProspectRate[]>();
@@ -652,10 +683,35 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
   for (const l of pack.lines) party(l.carrier);
   for (const r of pack.rates) party(r.carrier);
   for (const g of pack.legs) party(g.carrier);
+  pack = { ...pack, rates: oneAmountEach(pack.rates) };
   const { cards, byId } = buildCards(pack.rates, parties);
   const cardFor = (carrier: string, from: string, to: string) => byId.get(`rc:${carrierKey(carrier)}:${placeKey(from)}:${placeKey(to)}`);
   // a warehouse bills its storage as the base charge: "storage" on a line for a card priced by the pallet-day is base freight
   pack = { ...pack, lines: pack.lines.map((l) => (l.code === 'STORAGE' && (l.mode === 'warehouse' || cardFor(l.carrier, l.origin, l.destination)?.[0]?.basis === 'pallet-day') ? { ...l, code: 'BASE' as ChargeCode } : l)) };
+  // charges a version allows without stating the amount (Per is clause, #1402): what a carrier bills for one is not checked,
+  // and never reported as having no basis. Fuel by the diesel price has its own place on the card.
+  const openOf = new Map<RateCard, { code: ChargeCode; name: string; equipment: string }[]>();
+  const minOf = new Map<RateCard, { r: ProspectRate; min: NonNullable<ProspectRate['min']> }[]>();
+  for (const r of pack.rates) {
+    const open = r.per === 'clause' && r.code !== 'FUEL';
+    if (!open && !r.min) continue;
+    for (const c of cardFor(r.carrier, r.origin, r.destination) ?? []) {
+      if (c.validFrom !== (r.validFrom ?? 0) || c.validTo !== (r.validTo ?? 8.64e15)) continue;
+      if (open) openOf.set(c, [...(openOf.get(c) ?? []), { code: r.code, name: r.name ?? '', equipment: normEquipment(r.equipment) }]);
+      if (r.min) minOf.set(c, [...(minOf.get(c) ?? []), { r, min: r.min }]);
+    }
+  }
+  /** the charge is allowed by name with no amount, or, when the card does not price it at all, any charge is */
+  const allowsOpen = (card: RateCard | undefined, m: LineMatch, charge: string, priced: boolean) => !!card && (openOf.get(card) ?? []).some((o) => (o.name === ANY_CHARGE ? !priced && m.code !== 'BASE' : o.code === m.code && (o.code !== 'OTHER' || sameCharge(o.name, charge))));
+  /** the least a card lets its carrier bill for a charge, in a currency: 0 for none, undefined when there is one of unknown amount */
+  const floorOf = (card: RateCard | undefined, code: ChargeCode, charge: string, equipment: string, count: number, ccy: Ccy): number | undefined => {
+    const all = (card && minOf.get(card) ? minOf.get(card)! : []).filter(({ r }) => r.code === code && (code !== 'OTHER' || !r.name || sameCharge(r.name, charge) || r.name === ANY_CHARGE));
+    const own = all.filter(({ r }) => normEquipment(r.equipment) === equipment);
+    const use = code !== 'BASE' ? all : own.length ? own : all.filter(({ r }) => !normEquipment(r.equipment));
+    if (use.some((x) => x.min === 'unknown')) return undefined;
+    // a minimum beside a rate per container or trip may be for each one, so the carrier gets the larger reading
+    return Math.max(0, ...use.map(({ r, min }) => (min === 'unknown' ? 0 : conv(min.amount, min.ccy, ccy) * (r.per === 'container' || r.per === 'trip' ? count : 1))));
+  };
   const versionAt = (list: RateCard[] | undefined, t: number) => list?.filter((c) => c.validFrom <= t && t <= c.validTo).sort((a, b) => b.version - a.version)[0];
 
   // ---- shipments, one per reference, with a leg for each carrier that billed it ----
@@ -793,7 +849,10 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
         flaggedLines.add(`${inv.id}|${m.n}`);
         findings.push({ id: `${inv.id}:${m.n}:${kind}`, kind, basis, ...common, date: inv.date, billed: m.amount, ...(expected != null ? { expected: r2(expected) } : {}), recoverable: r2(recoverable), recoverableInr: Math.round(inr(recoverable, inv.ccy)), evidence });
       };
-      const skip = (reason: string) => unchecked.push({ ...common, amount: m.amount, amountInr: Math.round(inr(m.amount, inv.ccy)), reason });
+      const skip = (reason: string, expected?: number) => unchecked.push({ ...common, amount: m.amount, amountInr: Math.round(inr(m.amount, inv.ccy)), reason, ...(expected != null ? { expected: r2(expected) } : {}) });
+      const carried = m.shipmentId ? shipments.get(m.shipmentId)?.legs.find((l) => l.partyId === inv.partyId) : undefined;
+      const card = versionAt(cardFor(pl.carrier, pl.origin, pl.destination), carried?.milestones[0]?.act ?? carried?.milestones[0]?.plannedAt ?? pl.serviceDate ?? pl.date);
+      const floor = floorOf(card, m.code, pl.charge, String(carried?.details.equipment ?? ''), loads.get(`pl:${refKey(pl.ref)}`)?.equipment.count ?? 1, inv.ccy);
       // the same line twice on one invoice (same reference, charge and amount): the second is billed twice
       const sameKey = `${refKey(pl.ref)}|${m.code}|${pl.charge.toLowerCase()}|${m.amount}`;
       const firstN = seen.get(sameKey);
@@ -815,6 +874,11 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
           skip(`No rate card for ${pl.carrier.trim()} on this lane was in force on ${dayText(t)}`);
           continue;
         }
+        const steps = (v && openOf.get(v) ? openOf.get(v)! : []).filter((o) => o.code === 'BASE');
+        if (steps.some((o) => o.equipment === eq) || (!(eq && v && eq in v.base) && steps.some((o) => !o.equipment))) {
+          skip(NO_SINGLE_RATE);
+          continue;
+        }
         if (v && !(eq && eq in v.base) && !('*' in v.base) && !(eq === 'LCL' && 'LCL' in v.base)) {
           skip(Object.keys(v.base).length ? `The rate card has no rate for ${pl.equipment ?? 'this equipment'} (it has ${Object.keys(v.base).join(', ')})` : 'The rate card has no base rate for this lane');
           continue;
@@ -824,6 +888,11 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
           continue;
         }
       }
+      // nothing is claimed on a charge the contract allows without one amount to hold it to
+      if ((m.status === 'over' || m.status === 'included' || m.status === 'unexpected') && m.code !== 'TAX' && m.shipmentId && allowsOpen(card, m, pl.charge, m.status !== 'unexpected')) {
+        skip(NO_SINGLE_AMOUNT);
+        continue;
+      }
       switch (m.status) {
         case 'duplicate':
           checkedLines++;
@@ -832,9 +901,20 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
           break;
         case 'over':
         case 'included': {
+          if (m.code !== 'TAX' && floor == null) {
+            skip(MINIMUM_UNKNOWN, m.expected ?? 0);
+            break;
+          }
           checkedLines++;
           checkedInr += inr(m.amount, inv.ccy);
           const kind: FindingKind = m.code === 'TAX' ? 'gst' : m.code === 'BASE' ? 'rate' : m.code === 'DEMURRAGE' || m.code === 'STORAGE' ? 'time' : 'surcharge';
+          const least = m.code === 'TAX' ? 0 : (floor ?? 0);
+          if (least > (m.expected ?? 0)) {
+            // the contract supports the larger of the two, with the audit's own tolerance on it
+            const above = m.amount - least;
+            if (above > conv(toleranceFor(m.code, inr(least, inv.ccy)), 'INR', inv.ccy)) add(kind, above, `${m.why}, which is ${money(m.expected ?? 0, inv.ccy)}; the minimum charge is ${money(least, inv.ccy)}. Billed ${money(m.amount, inv.ccy)}, the contract supports ${money(least, inv.ccy)}`, least);
+            break;
+          }
           add(kind, Math.max(0, m.variance), `${m.why}. Billed ${money(m.amount, inv.ccy)}, the contract supports ${money(m.expected ?? 0, inv.ccy)}`, m.expected);
           break;
         }
@@ -869,9 +949,17 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
       }
       // a line's own arithmetic: quantity times unit rate, where both are given and the line has no other finding
       if (pl.unitRate != null && pl.qty != null && !flaggedLines.has(`${inv.id}|${m.n}`) && m.status !== 'no-evidence' && m.status !== 'unmatched') {
-        const should = pl.unitRate * pl.qty;
+        const worked = pl.unitRate * pl.qty;
+        const should = Math.max(worked, floor ?? 0);
         const diff = m.amount - should;
-        if (diff > Math.max(1, Math.abs(should) * 0.005)) add('arithmetic', diff, `${pl.qty.toLocaleString('en-IN')} × ${money(pl.unitRate, inv.ccy)} is ${money(should, inv.ccy)}; the line says ${money(m.amount, inv.ccy)}`, should);
+        const off = diff > Math.max(1, Math.abs(should) * 0.005);
+        if (off && floor == null) {
+          // it was counted as checked above; the minimum takes that back
+          checkedLines--;
+          checkedInr -= inr(m.amount, inv.ccy);
+          skip(MINIMUM_UNKNOWN, worked);
+        } else if (off && should > worked) add('arithmetic', diff, `${pl.qty.toLocaleString('en-IN')} × ${money(pl.unitRate, inv.ccy)} is ${money(worked, inv.ccy)} and the minimum charge is ${money(should, inv.ccy)}; the line says ${money(m.amount, inv.ccy)}`, should);
+        else if (off) add('arithmetic', diff, `${pl.qty.toLocaleString('en-IN')} × ${money(pl.unitRate, inv.ccy)} is ${money(should, inv.ccy)}; the line says ${money(m.amount, inv.ccy)}`, should);
       }
     }
     // the invoice's own total against its lines
@@ -968,6 +1056,18 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
   };
 }
 
+const NO_SINGLE_AMOUNT = 'The contract allows this charge but gives no single amount to check it against';
+const NO_SINGLE_RATE = 'The contract gives this freight no single rate to check it against, as with weight breaks';
+export const MINIMUM_UNKNOWN = 'This agreement has a minimum charge we could not apply';
+
+/** Two names for a charge the audit has no code of its own for: the same when they share a word that says what it is. */
+const PLAIN = /^(?:charges?|surcharges?|fees?|cost|costs|the|and|for|per|extra|other|additional)$/;
+function sameCharge(a: string, b: string): boolean {
+  const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !PLAIN.test(w));
+  const other = new Set(words(b));
+  return words(a).some((w) => other.has(w));
+}
+
 function dayText(t: number) {
   return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 }
@@ -1004,6 +1104,7 @@ function assumptions(pack: ProspectPack): string[] {
     'GST is checked against 5, 12 and 18% of the freight on each rupee invoice; a carrier marked reverse charge should bill none.',
     'Invoices that look like another under a different number are worth asking about, and are not added to the recoverable amount.',
   ];
+  if (pack.rates.some((r) => r.min)) out.push('Where an agreement has a minimum charge, a line is held to the larger of the minimum and the worked-out amount. Where the amount of the minimum is not known, a line billed above the worked-out amount is not checked and nothing is claimed on it.');
   if (!pack.legs.length) out.push('Without a shipment export, billing before delivery, missing proof of delivery and demurrage against the port dates are not checked.');
   else out.push('Where the shipment export gives a date with no time, a stay is read from the start of its first day to the end of its last, the longest those dates allow.');
   if (pack.simulated) out.push('Sample data: every figure here is made up for practice and is not a real carrier, invoice or rate.');
@@ -1096,6 +1197,7 @@ export function reportSheets(r: ProspectReport, who: string, from?: Record<numbe
         { key: 'charge', label: 'Charge' },
         { key: 'ccy', label: 'Currency' },
         { key: 'amount', label: 'Amount', type: 'money', dp: 2 },
+        { key: 'expected', label: 'Worked out from the rate alone', type: 'money', dp: 2 },
         { key: 'reason', label: 'Why not checked' },
         { key: 'row', label: 'Row in the invoice file', type: 'number' },
         ...place,
