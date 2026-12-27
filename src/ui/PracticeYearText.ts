@@ -48,6 +48,22 @@ export function titleOf(c: Comparison): { text: string; bad: boolean; unclear?: 
   return { text: 'One made-up company, run four ways', bad: false };
 }
 
+/** Our own long test, shown before any run and beside every shorter one: the agents lost, so it is said first. The figures
+ *  are copied from "A practice year" in docs/AGENTS.md (`pnpm check companyscore`): whoever runs that test again updates
+ *  both, and drops the words about the change (#1519, #1554) that came after this one. "Tricks caught", in percent, with its range. */
+export const LONG_TEST = {
+  date: '27 December 2026',
+  runs: 20,
+  days: 90,
+  propose: { ordinary: '68% (66% to 70%)', rough: '72% (71% to 74%)' },
+  rules: { ordinary: '72% (70% to 74%)', rough: '75% (74% to 76%)' },
+};
+export const longTestText = (t = LONG_TEST) => ({
+  head: 'In our own longer test, agents that only propose did worse than rules with a person.',
+  body: `They caught fewer tricks: ${t.propose.ordinary} against ${t.rules.ordinary} in the ordinary world, and ${t.propose.rough} against ${t.rules.rough} in the rough one. For agents acting alone there was no clear difference. Most of the gap was one job the agents were not given then, chasing wrong arrival times. They have it now, so a new test is due.`,
+  source: `${t.runs} simulated runs of ${t.days} days in each world, ${t.date}. before that change. Not a result of a run you make here.`,
+});
+
 export const MARK: Record<Mark['kind'], { label: string; tone: 'ok' | 'red' | 'amber' | 'ink' }> = {
   'rule-broken': { label: 'Rule broken', tone: 'red' },
   'trick-missed': { label: 'Trick missed', tone: 'red' },

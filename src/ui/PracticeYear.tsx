@@ -9,7 +9,7 @@ import { useKernel } from '@/kernel/kernel';
 import { DUTY_IDS } from '@/kernel/agents/registry';
 import { ROUGHNESS, type CompareRow, type Comparison, type DeciderKind, type Figure, type Mark } from '@/kernel/company/contract';
 import { ALONE, APPROVER, COMPANIES, FIRST_CHOICE, LENGTHS, PARTS, REPEATS, runYear, WORLDS, type Choice, type OneRun, type PracticeParts, type YearResult } from './PracticeYearRun';
-import { AGENT_WAYS, amount, dayOf, firstRun, isAgentWay, MARK, MARK_ORDER, momentOf, rangeText, titleOf, valueText, VERDICT, WAY, WAYS } from './PracticeYearText';
+import { AGENT_WAYS, amount, dayOf, firstRun, isAgentWay, longTestText, MARK, MARK_ORDER, momentOf, rangeText, titleOf, valueText, VERDICT, WAY, WAYS } from './PracticeYearText';
 import { Btn, Chevron, cx, Empty, Intro, PageHead, SectionHead, Waiting } from './bits';
 import { saveFile } from './xlsx';
 
@@ -70,6 +70,7 @@ export function PracticeYearView({ parts }: { parts: PracticeParts }) {
         )}
       </PageHead>
       {result && <Verdict c={result.comparison} />}
+      <LongTest />
       {!result && (
         <div className="px-5 pt-3">
           <Intro
@@ -186,8 +187,20 @@ function Verdict({ c }: { c: Comparison }) {
           ))}
         </ul>
       )}
-      {titleOf(c).unclear && <p className="mt-1.5 max-w-[100ch] text-body">No clear difference is not proof that they are equal: {c.seeds.length} runs of {c.days} days can miss a real difference. More or longer runs may show one.</p>}
+      {titleOf(c).unclear && <p className="mt-1.5 max-w-[100ch] text-body">No clear difference is not proof that they are equal: {c.seeds.length} runs of {c.days} days can miss a real one.</p>}
     </section>
+  );
+}
+
+/** What our own longer test found. Set apart, so it is not read as this person's result. */
+function LongTest() {
+  const t = longTestText();
+  return (
+    <aside aria-label="Our own longer test" data-testid="py-long-test" className="mx-5 mt-4 max-w-[100ch] rounded-card border border-line bg-raise px-4 py-3 text-body">
+      <p className="font-semibold">{t.head}</p>
+      <p className="mt-1">{t.body}</p>
+      <p className="mt-1 text-small text-muted">{t.source}</p>
+    </aside>
   );
 }
 
@@ -211,6 +224,8 @@ const span = (r: CompareRow): [number, number] => {
 const CELL = 'px-3 py-2.5 align-top max-sm:px-0 max-sm:py-1';
 function FourWays({ r: { comparison: c, neutral, noWin } }: { r: YearResult }) {
   const n = c.seeds.length;
+  // with no rule broken at all, the first row has said it
+  const rows = c.rows.filter((r) => r.figure !== 'Rules broken per run' || WAYS.some((k) => r.by[k].value !== 0));
   return (
     <section aria-label="Four ways compared">
       <SectionHead title="Four ways to run the same company" note={`Simulated · ${n} runs each way · money is internal`} />
@@ -234,7 +249,7 @@ function FourWays({ r: { comparison: c, neutral, noWin } }: { r: YearResult }) {
                 </div>
               )}
             </Line>
-            {c.rows.map((r) => {
+            {rows.map((r) => {
               const [lo, hi] = span(r);
               const est = WAYS.map((k) => r.by[k]).find((f) => f.basis === 'estimated');
               return (

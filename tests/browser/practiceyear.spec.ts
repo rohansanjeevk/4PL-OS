@@ -30,6 +30,15 @@ test('where the agents lose is said before anything they win', async ({ page }) 
   expect(all.indexOf('real decline')).toBeLessThan(all.indexOf('real improvement'));
 });
 
+test('our own longer test, which the agents lost, shows before any run and beside a result', async ({ page }) => {
+  await open(page, 'case=win');
+  const note = page.getByTestId('py-long-test');
+  await expect(note).toContainText('agents that only propose did worse than rules with a person');
+  await expect(note).toContainText('Not a result of a run you make here');
+  await run(page, 'case=win');
+  await expect(note).toBeVisible();
+});
+
 test('a broken rule comes first, and the run that broke it is the one opened', async ({ page }) => {
   await run(page, 'case=broken');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('The agents broke a rule');
@@ -97,7 +106,7 @@ inApp('a real comparison runs in the app, says what it found, and opens a mark',
   const worse = await page.getByTestId('py-table').getByText('Worse than rules').count();
   const title = page.getByRole('heading', { level: 1 });
   if (worse) await expect(title).toHaveText('The agents did worse than rules with a person');
-  if (/no clear difference/.test(await title.innerText())) await expect(headline(page)).toContainText('can miss a real difference');
+  if (/no clear difference/.test(await title.innerText())) await expect(headline(page)).toContainText('can miss a real one');
   await expect(headline(page)).toContainText('Simulated: 3 made-up runs of one company');
   await page.getByTestId('py-run').locator('[data-mark] > button').first().click();
   await expect(page.getByTestId('py-opened')).toContainText('What the agent knew and did');
