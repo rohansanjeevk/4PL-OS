@@ -36,7 +36,7 @@ test('a day of practice invoices goes from arrival to outcome, each counted once
   // a person completes one that lacked its reference, and it is still the same invoice
   await s.getByTestId('pay-row').filter({ hasText: 'Missing: a container' }).getByRole('button', { name: 'Complete it' }).click();
   const form = page.getByRole('dialog');
-  const due = s.getByTestId('pay-row').filter({ hasText: 'Missing: a container' }).getByText(/^Due|past due/);
+  const due = s.getByTestId('pay-row').filter({ hasText: 'Missing: a container' }).getByText(/^(?:Due |\d+ days? past due)/);
   const dueBefore = await due.textContent();
   const refs = form.locator('tbody tr td:nth-child(3) input');
   for (let i = 0; i < (await refs.count()); i++) await refs.nth(i).fill('NOT-A-SHIPMENT');
