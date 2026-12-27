@@ -16,7 +16,7 @@ import type { LoadState, OrderState } from '../../src/kernel/orders';
 import { scorecards } from '../../src/kernel/orders';
 import { applyReference, type CustomRef } from '../../src/kernel/ref';
 import { sampleDieselWeeks } from '../../src/kernel/samplecards';
-import { findSharedLoads } from '../../src/kernel/sharedloads';
+import { findSharedLoads, sharedOffers } from '../../src/kernel/sharedloads';
 
 const NOW = Date.UTC(2026, 11, 21, 4);
 const empty: CustomRef = { clients: [], parties: [], locations: [], lanes: [] };
@@ -167,5 +167,8 @@ ok('no client’s orders are on a load priced at another’s rates', foreign ===
   ok('a shared load no carrier has a rate for with both clients is not offered, and says why', !no.pools.length && no.refused.some((q) => /agreed rate for both clients/.test(q.reason)), JSON.stringify(no.refused));
   const yes = findSharedLoads(mix, cards, NOW, { agreed: ctxOf(card('SFX', 'BHW', 'GGN', { base: { '*': 40_000 } })) }).pools[0];
   ok('with a rate both may use it is priced at it', yes?.costTogether === 40_000 && yes.costSeparately === 80_000);
+  const asks = sharedOffers(yes, cards, NOW, ctxOf(card('SFX', 'BHW', 'GGN', { base: { '*': 40_000 } })));
+  ok('and its carrier is asked at that same rate', asks.length === 1 && asks[0].partyId === 'SFX' && asks[0].rateInr === 40_000, JSON.stringify(asks));
+  ok('where the rate has gone since, nobody is asked at a made-up one', sharedOffers(yes, cards, NOW, some).length === 0);
 }
 done();

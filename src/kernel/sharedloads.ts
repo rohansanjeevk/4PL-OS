@@ -25,16 +25,17 @@
 //                percentage and in CO2e: never another client's name, goods or figures, and no cost or price
 //                (rule 11). Nothing here writes to the log, and no pool event reaches the client portal's copy.
 //
-// The pool is one load in planning terms: one equipment plan, one start, one cost. Booking it with carriers needs one
-// shipment per client sharing a carrier booking (a shipment belongs to one client, orders.ts `oneClient`); that is
-// left to a later slice.
+// The pool is one load in planning terms: one equipment plan, one start, one cost. Booking it (#1469, sandbox
+// only) offers that one load to carriers on the usual ranking; when every leg is agreed and a person books it,
+// each client gets its own shipment (a shipment belongs to one client, orders.ts `oneClient`) and all of them
+// point to the same carrier booking. The carrier bill comes once and is split by the rule frozen on approval.
 import type { KernelEvent } from './types';
 import type { ClientTerms } from './clientcontract';
 import type { Instruction } from './instructions';
-import { loadPrice, type AgreedCtx } from './agreed';
-import { loadCost, type Equipment, type LoadState, type OrderState, type Scorecard } from './orders';
+import { legOffers, loadPrice, type AgreedCtx } from './agreed';
+import { loadCost, rankLeg, TENDER_WINDOW_H, type Ccy, type Equipment, type LoadPlan, type LoadState, type OrderState, type Scorecard } from './orders';
 import { draftLoad, unitTripsKg, WINDOW_D } from './consolidate';
-import { lanesFor, laneServes, type Lane } from './lanes';
+import { laneLegTemplates, lanesFor, laneServes, type Lane } from './lanes';
 import { CLIENT, LOC } from './ref';
 import { hash } from './ids';
 import type { FamilyId } from './eventfamily';
@@ -333,9 +334,21 @@ export function findSharedLoads(orders: Iterable<OrderState>, cards: Map<string,
 }
 
 // ---------- events and their projection ----------
+export interface SharedOffer { legSeq: number; partyId: string; rate: number; ccy: Ccy; rateInr: number; expiresAt: number; response?: 'accepted' | 'rejected'; respondedAt?: number }
+export interface SharedBooking {
+  bookingRef: string;
+  /** the carrier bill, once, in rupees: the agreed legs added up */
+  billInr: number;
+  legs: { legSeq: number; partyId: string; rateInr: number }[];
+  /** one shipment per client, all on the same booking; shareInr is that client's part of the bill */
+  shipments: { clientId: string; shipmentId: string; orderIds: string[]; shareInr: number }[];
+}
 export type SharedLoadEvent =
   | { type: 'SHARED_LOAD_RULE_SET'; rule: SplitRule }
   | { type: 'SHARED_LOAD_APPROVED'; pool: SharedPool }
+  | { type: 'SHARED_LOAD_OFFERED'; poolId: string; offers: SharedOffer[] }
+  | { type: 'SHARED_LOAD_RESPONSE'; poolId: string; legSeq: number; response: 'accepted' | 'rejected' }
+  | { type: 'SHARED_LOAD_BOOKED'; poolId: string; booking: SharedBooking }
   | { type: 'SHARED_LOAD_CANCELLED'; poolId: string; reason: string };
 
 /** Security-pack family of each SharedLoadEvent event (#487): a new type above does not type-check until it is mapped
@@ -343,11 +356,18 @@ export type SharedLoadEvent =
 export const SHARED_LOAD_EVENT_FAMILY: Record<SharedLoadEvent['type'], FamilyId> = {
   SHARED_LOAD_RULE_SET: 'orders',
   SHARED_LOAD_APPROVED: 'orders',
+  SHARED_LOAD_OFFERED: 'orders',
+  SHARED_LOAD_RESPONSE: 'orders',
+  SHARED_LOAD_BOOKED: 'orders',
   SHARED_LOAD_CANCELLED: 'orders',
 };
 
 export interface PoolState extends SharedPool {
-  status: 'approved' | 'cancelled';
+  status: 'approved' | 'offered' | 'covered' | 'booked' | 'cancelled';
+  offers?: SharedOffer[];
+  booking?: SharedBooking;
+  bookedBy?: string;
+  bookedAt?: number;
   approvedBy: string;
   approvedAt: number;
   cancelledBy?: string;
@@ -369,9 +389,23 @@ export function projectSharedLoads(events: KernelEvent[]): SharedLoadsState {
       if (SPLIT_RULES.includes(e.rule)) Object.assign(st, { rule: e.rule, ruleBy: ev.actor, ruleAt: ev.recordedAt });
     } else if (e.type === 'SHARED_LOAD_APPROVED') {
       if (e.pool?.id && !st.pools.has(e.pool.id) && Array.isArray(e.pool.orderIds) && e.pool.orderIds.length >= 2) st.pools.set(e.pool.id, { ...e.pool, status: 'approved', approvedBy: ev.actor, approvedAt: ev.recordedAt });
+    } else if (e.type === 'SHARED_LOAD_OFFERED') {
+      const p = st.pools.get(e.poolId);
+      if (p && (p.status === 'approved' || p.status === 'offered') && Array.isArray(e.offers) && e.offers.length) Object.assign(p, { status: 'offered', offers: e.offers.map((o) => ({ ...o })) });
+    } else if (e.type === 'SHARED_LOAD_RESPONSE') {
+      const p = st.pools.get(e.poolId);
+      const o = p?.offers?.find((x) => x.legSeq === e.legSeq && !x.response);
+      if (p && o && ev.recordedAt <= o.expiresAt + 5 * 60_000) {
+        o.response = e.response;
+        o.respondedAt = ev.recordedAt;
+        if (p.offers!.every((x) => x.response === 'accepted')) p.status = 'covered';
+      }
+    } else if (e.type === 'SHARED_LOAD_BOOKED') {
+      const p = st.pools.get(e.poolId);
+      if (p && p.status === 'covered' && e.booking?.shipments?.length === p.shares.length) Object.assign(p, { status: 'booked', booking: e.booking, bookedBy: ev.actor, bookedAt: ev.recordedAt });
     } else if (e.type === 'SHARED_LOAD_CANCELLED') {
       const p = st.pools.get(e.poolId);
-      if (p && p.status === 'approved') Object.assign(p, { status: 'cancelled', cancelledBy: ev.actor, cancelledAt: ev.recordedAt, cancelReason: e.reason });
+      if (p && p.status !== 'booked' && p.status !== 'cancelled') Object.assign(p, { status: 'cancelled', cancelledBy: ev.actor, cancelledAt: ev.recordedAt, cancelReason: e.reason });
     }
   }
   return st;
@@ -386,6 +420,66 @@ export function approvalErrors(pool: SharedPool, now: SharedPool[], ctx: PoolCon
   if (cur && cur.rule !== pool.rule) err.push('The split rule changed since this pool was worked out. Look again.');
   if (cur && !poolHolds(cur)) err.push('Not every client saves on this pool any more.');
   return err;
+}
+
+/** Why a pool cannot be offered to carriers or booked now. `approvalErrors` runs again at each step (#1469): a
+ *  client that has opted out since approval stops the load, and cancelling before booking frees the orders. */
+export function stepErrors(pool: PoolState, ctx: PoolContext = {}): string[] {
+  const err: string[] = [];
+  if (pool.status === 'cancelled') err.push('This shared load was cancelled.');
+  if (pool.status === 'booked') err.push('This shared load is already booked.');
+  for (const s of pool.shares) if (optedOut(ctx.contracts?.get(s.clientId)?.terms)) err.push(`${CLIENT[s.clientId]?.name ?? s.clientId} opted out of shared loads.`);
+  return err;
+}
+
+/** The one load offered to carriers: the best-ranked carrier for each leg, on the usual ranking and windows. With `agreed`, at the
+ *  rates the saving was worked out at (`priceFor`, #1514); empty where some leg has no rate the clients may use. */
+export function sharedOffers(pool: SharedPool, cards: Map<string, Scorecard>, now: number, agreed?: AgreedCtx | null): SharedOffer[] {
+  const load: LoadPlan = { id: pool.id, ref: pool.id, clientId: pool.shares[0].clientId, orderIds: pool.orderIds, laneId: pool.laneId, equipment: pool.equipment, startAt: pool.startAt, simulated: true, autopilot: false };
+  const templates = laneLegTemplates(pool.laneId);
+  let tops = templates.map((leg) => (agreed ? undefined : rankLeg(load, leg.seq, pool.weightKg, pool.volumeCbm, cards)[0]));
+  if (agreed) {
+    // the dearest client's rates, as the shared price was: nobody is offered less than a client's agreement allows
+    const sums = pool.shares.map(({ clientId }) => {
+      const l = { ...load, clientId, weightKg: pool.weightKg, volumeCbm: pool.volumeCbm, legs: templates.map((t) => ({ ...t, tenders: [] })) } as unknown as LoadState;
+      return templates.map((leg) => legOffers(l, leg.seq, cards, agreed).ranked[0]);
+    });
+    if (sums.some((xs) => xs.some((x) => !x))) return [];
+    const sum = (xs: (typeof sums)[number]) => xs.reduce((a, x) => a + x.rateInr, 0);
+    tops = sums.reduce((a, b) => (sum(b) > sum(a) ? b : a));
+  }
+  return templates.map((leg, i) => {
+    const top = tops[i]!;
+    return { legSeq: leg.seq, partyId: top.partyId, rate: top.rate, ccy: top.ccy, rateInr: Math.round(top.rateInr), expiresAt: now + TENDER_WINDOW_H[leg.mode] * H };
+  });
+}
+
+/** Split one carrier bill by the shares frozen on approval, to the rupee: largest remainder first, so the parts
+ *  always add up to the bill exactly, for every split rule. */
+export function splitBill(pool: Pick<SharedPool, 'shares'>, billInr: number): { clientId: string; shareInr: number }[] {
+  const bill = Math.round(billInr);
+  const parts = pool.shares.map((s) => ({ clientId: s.clientId, exact: s.share * bill }));
+  const out = parts.map((x) => ({ clientId: x.clientId, shareInr: Math.floor(x.exact), rest: x.exact - Math.floor(x.exact) }));
+  let left = bill - out.reduce((a, x) => a + x.shareInr, 0);
+  for (const x of [...out].sort((a, b) => b.rest - a.rest || a.clientId.localeCompare(b.clientId))) {
+    if (left <= 0) break;
+    x.shareInr += 1;
+    left -= 1;
+  }
+  return out.map(({ clientId, shareInr }) => ({ clientId, shareInr }));
+}
+
+/** The booking a person makes once every leg is agreed: one bill, one shipment per client on the same booking. */
+export function sharedBooking(pool: PoolState, shipmentIdOf: (clientId: string) => string): SharedBooking {
+  const legs = (pool.offers ?? []).filter((o) => o.response === 'accepted').map((o) => ({ legSeq: o.legSeq, partyId: o.partyId, rateInr: o.rateInr }));
+  const billInr = legs.reduce((a, l) => a + l.rateInr, 0);
+  const shares = splitBill(pool, billInr);
+  return {
+    bookingRef: `SHL-${hash(pool.id).slice(0, 8).toUpperCase()}`,
+    billInr,
+    legs,
+    shipments: pool.shares.map((s) => ({ clientId: s.clientId, shipmentId: shipmentIdOf(s.clientId), orderIds: [...s.orderIds], shareInr: shares.find((x) => x.clientId === s.clientId)!.shareInr })),
+  };
 }
 
 // ---------- what one client sees ----------

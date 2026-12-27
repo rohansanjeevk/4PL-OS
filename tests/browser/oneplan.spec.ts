@@ -44,12 +44,23 @@ test('practice orders are planned together, compared with step by step, and an a
   // (with more orders again, so that the solver is still at it when the plan is taken)
   await view.getByRole('button', { name: 'Add 30 practice orders' }).first().click();
   await expect(view.getByTestId('plan-changed')).toBeVisible({ timeout: 30_000 });
+  // The solver can finish a moment after its first better plan, which leaves no time to look and then click from out here
+  // (it made this test fail on main). So the page itself notes what it showed and takes the plan the moment it is there.
+  await page.evaluate(() => {
+    const w = window as unknown as { livePlan?: { text: string; approve: boolean } };
+    const see = new MutationObserver(() => {
+      const live = document.querySelector('[data-testid="plan-live"]');
+      if (!live) return;
+      see.disconnect();
+      const button = (from: ParentNode | null, name: string) => [...(from?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === name);
+      w.livePlan = { text: live.textContent ?? '', approve: !button(document.querySelector('[data-testid="plan-load"]'), 'Approve and ask carriers')!.disabled };
+      button(live, 'Use this plan')!.click();
+    });
+    see.observe(document.body, { childList: true, subtree: true });
+  });
   await view.getByRole('button', { name: 'Plan again', exact: true }).click();
-  const live = view.getByTestId('plan-live');
-  await expect(live).toContainText('best plan so far', { timeout: 30_000 });
-  await expect(view.getByTestId('plan-load').first().getByRole('button', { name: 'Approve and ask carriers' })).toBeDisabled();
-  await live.getByRole('button', { name: 'Use this plan' }).click();
-  await expect(live).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { livePlan?: { text: string; approve: boolean } }).livePlan), { timeout: 60_000 }).toEqual({ text: expect.stringContaining('best plan so far'), approve: false });
+  await expect(view.getByTestId('plan-live')).toHaveCount(0);
   await expect(view.getByTestId('plan-load').nth(1).getByRole('button', { name: 'Approve and ask carriers' })).toBeEnabled();
   await main.getByRole('button', { name: /^Loads & tenders/ }).first().click();
   await expect(main).toContainText(/Tender|Waiting|sent/i);
