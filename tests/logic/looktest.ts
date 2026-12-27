@@ -46,7 +46,7 @@ for (const file of names) {
     };
     for (const text of ['ink', 'muted', 'faint', 'red', 'amber', 'ok', 'ai']) for (const on of ['bg', 'panel', 'raise']) at(text, on, 4.5);
     for (const text of ['ink', 'muted']) for (const on of ['sel', 'hover']) at(text, on, 4.5);
-    for (const text of ['amber', 'ok']) for (const on of ['sel', 'hover']) at(text, on, 4.5);
+    for (const text of ['red', 'amber', 'ok', 'ai']) for (const on of ['sel', 'hover']) at(text, on, 4.5);
     for (const on of ['bg', 'panel', 'raise']) {
       const [a, b] = [pair('amber')[i], pair(on)[i]];
       const tint = '#' + [1, 3, 5].map((n) => Math.round(parseInt(a.slice(n, n + 2), 16) * 0.15 + parseInt(b.slice(n, n + 2), 16) * 0.85).toString(16).padStart(2, '0')).join('');
