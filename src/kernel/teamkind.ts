@@ -20,13 +20,14 @@ export const SHIPPER_HIDDEN = {
     audit: ['billing', 'prospect'],
     analytics: ['serve', 'value', 'report', 'money'],
     orders: ['quotes', 'shared'],
+    ops: ['year'],
   } as Readonly<Record<string, readonly string[]>>,
   measures: ['revenue', 'margin', 'marginPct'] as readonly string[],
   /** Workbench columns (sqltables.ts) */
   columns: ['revenue_inr', 'margin_inr'] as readonly string[],
 };
 /** The labels of the hidden screens and tabs, for tours and lessons that name them in their steps. */
-export const SHIPPER_HIDDEN_LABELS = /\b(Quotes|Client billing|Prospect audit|Shared loads|Cost to serve|Value delivered|Client report pack|Client updates)\b/;
+export const SHIPPER_HIDDEN_LABELS = /\b(Quotes|Client billing|Prospect audit|Shared loads|Cost to serve|Value delivered|Client report pack|Client updates|Practice year)\b/;
 
 /** Whether a screen, or a tab inside it, is shown to this kind of team. */
 export function shown(kind: TeamKind, route: string, tab?: string): boolean {

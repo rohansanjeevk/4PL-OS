@@ -28,6 +28,7 @@ import {
   type WhSetup,
 } from '@/kernel/whtwin';
 import { Btn, cx, Empty, Intro, PageHead, Waiting } from './bits';
+import { NumberBox } from './NumberBox';
 import { Def } from './Explore';
 import { SlottingView } from './Slotting';
 import { AutomatedView } from './Automated';
@@ -391,7 +392,7 @@ export function WarehouseView() {
               ] as const
             ).map(([key, label]) => (
               <label key={key} className="flex items-center gap-1">
-                <input className={cx(input, 'w-[64px]')} inputMode="decimal" value={edit.layout[key]} onChange={(e) => setEdit({ ...edit, layout: { ...edit.layout, [key]: Number(e.target.value) } })} aria-label={label} /> {label}
+                <NumberBox className={cx(input, 'w-[64px]')} value={edit.layout[key]} onValue={(v) => setEdit({ ...edit, layout: { ...edit.layout, [key]: v } })} aria-label={label} /> {label}
               </label>
             ))}
           </div>
@@ -402,7 +403,7 @@ export function WarehouseView() {
             {STEPS.map((s) => (
               <label key={s} className="flex items-center gap-1">
                 {STEP_LABEL[s]}
-                <input className={cx(input, 'w-[56px]')} inputMode="decimal" value={edit.pace[s]} onChange={(e) => setEdit({ ...edit, paceOwn: true, pace: { ...edit.pace, [s]: Number(e.target.value) } })} aria-label={`Minutes per unit to ${STEP_LABEL[s]}`} />
+                <NumberBox className={cx(input, 'w-[56px]')} value={edit.pace[s]} onValue={(v) => setEdit({ ...edit, paceOwn: true, pace: { ...edit.pace, [s]: v } })} aria-label={`Minutes per unit to ${STEP_LABEL[s]}`} />
                 <span className="text-muted">per {STEP_UNIT[s].replace(/s$/, '')}</span>
               </label>
             ))}

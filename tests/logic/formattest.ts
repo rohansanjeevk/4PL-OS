@@ -30,6 +30,19 @@ ok('signedH: late shows a plus', signedH(5) === '+5h' && signedH(12.4) === '+12h
 ok('signedH: early shows the minus sign', signedH(-6) === '−6h', signedH(-6));
 ok('signedH: from 48 hours, days', signedH(72) === '+3.0d' && signedH(-50) === '−2.1d', `${signedH(72)} ${signedH(-50)}`);
 
+// the last half minute before an hour, or before 48 of them, rounds up to it (#1438): never "31h 60m", "60m" or "48h"
+const S = 1000;
+ok('dur: just under an hour is an hour', dur(H - 20 * S) === '1h' && dur(-(H - 20 * S)) === '−1h' && dur(H - 40 * S) === '59m', dur(H - 20 * S));
+ok('dur: just under 32 hours is 32 hours', dur(32 * H - 20 * S) === '32h' && dur(32 * H - 40 * S) === '31h 59m', dur(32 * H - 20 * S));
+ok('dur: just under 48 hours is two days', dur(48 * H - 20 * S) === '2.0d', dur(48 * H - 20 * S));
+ok('dur: a few seconds past is no minus nought', dur(-20 * S) === '0m', dur(-20 * S));
+ok('rel: just under an hour is an hour, and just under 48 hours two days', rel(now - H + 20 * S, now) === '1h ago' && rel(now + H - 20 * S, now) === 'in 1h' && rel(now - 48 * H + 20 * S, now) === '2d ago', `${rel(now - H + 20 * S, now)} ${rel(now - 48 * H + 20 * S, now)}`);
+ok('signedH: just under 48 hours is two days', signedH(47.8) === '+2.0d' && signedH(47.4) === '+47h', signedH(47.8));
+const odd: string[] = [];
+for (let ms = 0; ms <= 50 * H; ms += 10 * S)
+  for (const v of [dur(ms), dur(-ms), rel(now + ms, now), rel(now - ms, now)]) if (/\b60m|\b48h/.test(v)) odd.push(`${ms / S} s: ${v}`);
+ok('no span up to 50 hours reads 60m or 48h', !odd.length, odd.slice(0, 5).join(', '));
+
 // absAt: local time at a known place, with its name
 const t = Date.UTC(2026, 11, 17, 6, 0);
 const mumbai = absAt(t, 'INNSA');

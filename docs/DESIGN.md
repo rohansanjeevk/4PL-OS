@@ -33,9 +33,22 @@ a repo-wide replacement conflicts with every open pull request.
 - **Lines**: `border-line` around things, `border-line2` between rows.
 - **Status**: `red`, `amber` and `ok` mean something is wrong, needs care or is fine. Never decoration. `ai` marks what
   Claude does, links and focus.
+- Text on a filled `red` or `ai` badge is `text-bg`, never white: the fills turn light in dark mode.
 - A colour never carries the meaning alone: a word or a sign goes with it.
 - An opacity works on every token (`bg-ink/70`): `tailwind.config.js` mixes it with transparent.
 - A new colour or shadow is declared with `light-dark()` in the `:root, .scheme-dark` block, or the globe breaks.
+
+## Looks
+
+A person can choose another look (#1506, `src/ui/look.ts`): The Waterline, Engraved Ledger, Long Shadow or The Mix. Each is a
+stylesheet in `src/ui/looks` that sets the tokens again, in light and dark, with its own typeface, corners, depth and motion.
+A screen is built once, to this page, and works in all five.
+
+- Use the tokens and the named sizes. A raw colour or a font named in a screen stays as it is in every look, and shows.
+- A new `light-dark()` token in `src/index.css` gets a value in each look. `tests/logic/looktest.ts` checks that, the contrast,
+  the chart colours with colour-blind vision, and that red, amber and green keep their meaning.
+- A look's rules sit inside `@media screen`, so print and PDF always use Current.
+- Display faces are for headings and figures of 18 px and more. Tables, controls and notes use the look's text face.
 
 ## Shape, depth and space
 

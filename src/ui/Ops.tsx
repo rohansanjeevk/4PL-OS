@@ -19,6 +19,7 @@ import { AgentMark } from './AgentMark';
 import { rel } from './format';
 import { TabRow, usePathTabs } from './paths';
 import { Skeleton } from './Skeleton';
+import { PracticeYear } from './screens';
 import { sevDot } from './RadarBits';
 import { OpsPaths } from './OpsPaths';
 import { DecisionCheck } from './DecisionCheck';
@@ -26,6 +27,7 @@ import { ReceiptButton } from './ReceiptButton';
 import { useDemoCmd } from './demoBus';
 import { onPlanRequest } from '@/kernel/inbox';
 import { weatherDef, weatherView, windowText } from '@/kernel/weather';
+import { shown } from '@/kernel/teamkind';
 import { sources } from '@/kernel/sources';
 import { useSharedLimit } from './ActingAlone';
 import { SharedUnset } from './ActingAloneBanner';
@@ -48,15 +50,21 @@ const AgentDesk = lazy(() => import('./AgentDesk').then((m) => ({ default: m.Age
 /** The room for incidents, and the control room for the agents' everyday work (#1181). */
 export function Ops() {
   const k = useKernel();
-  const [tab, setTab] = useState<'room' | 'agents' | 'teach'>('room');
+  const [tab, setTab] = useState<'room' | 'agents' | 'teach' | 'year'>('room');
   const n = waitingFor(k.agentBook).length;
   const tabs = [
     ['room', 'Incidents'],
     ['agents', `Everyday work${n ? ` (${n})` : ''}`],
     ['teach', 'Teach a routine'],
+    // a made-up 4PL, so practice only, and not for a team that ships its own goods (#1377)
+    ...(k.canSimulate && shown(k.teamKind, 'ops', 'year') ? [['year', 'Practice year'] as const] : []),
   ] as const;
   const split = usePathTabs('ops', tabs.map(([t]) => t), tab, setTab);
   useEffect(() => onPlanRequest(() => setTab('room')), []);
+  const hasYear = tabs.some(([t]) => t === 'year');
+  useEffect(() => {
+    if (tab === 'year' && !hasYear) setTab('room');
+  }, [tab, hasYear]);
   return (
     <div className="flex h-full flex-col">
       <TabRow name="Ops room views" tabs={tabs} more={split.more} open={tab} onTab={setTab} />
@@ -68,6 +76,13 @@ export function Ops() {
         <div className="min-h-0 flex-1">
           <Suspense fallback={<Skeleton shape="list" />}>
             <TeachRoutine onDesk={() => setTab('agents')} />
+          </Suspense>
+        </div>
+      )}
+      {tab === 'year' && (
+        <div className="min-h-0 flex-1">
+          <Suspense fallback={<Skeleton shape="figures" />}>
+            <PracticeYear />
           </Suspense>
         </div>
       )}

@@ -22,8 +22,10 @@
 //               `trialsNow` and the twin, `recordRun`, then `aloneNow` and `doneEvents` one at a time, then the stand-in
 //               person's decisions through `decideEvents`. The Checker's rules run inside those calls, as in the app.
 //               Claude's look (`claudeLook`) is not called: a run works with no AI (rule 3). Work that no duty covers is
-//               done by the person as in `rules`: the chases a duty drafts are sent once the person approves them, and a
-//               customs chase the person approved is asked (`CUSTOMS_ASKED`). The Carrier desk (`bookingagent.ts`) runs
+//               done by the person as in `rules`: the chases a duty drafts are sent once the person approves them, a
+//               customs chase the person approved is asked (`CUSTOMS_ASKED`), and the outreach rules' chases for late
+//               shipments are drafted and sent, exactly as in `rules` (`ruleChases`, #1519: the app's own chasing is the
+//               person's work on the Outreach screen, in every way where someone decides). The Carrier desk (`bookingagent.ts`) runs
 //               every step as the page's `runBookingAgent` runs it: the loads that need a carrier, their bookings tried in
 //               the twin, a proposal for each, booked alone only where nothing makes it wait (its limits start at zero and
 //               the contract does not set them), and the person decides the rest as `decideBooking` does. It takes the place
@@ -500,17 +502,35 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
   const drafted = (): Waiting[] =>
     [...outreachNow().chases.values()].filter((c) => c.status === 'drafted' && !settled.has(`chase:${c.id}`)).map((c) => ({ id: `chase:${c.id}`, kind: 'other', targetId: c.id, since: c.draftedAt, moneyInr: 0, action: 'send' }));
 
+  /** When an item the runner raised itself first waited: the step it was first seen. */
+  const since = (id: string) => {
+    if (!waitingSince.has(id)) waitingSince.set(id, now);
+    return waitingSince.get(id)!;
+  };
+  /** The late-shipment chasing the app itself does, in every way where someone decides (#1519): the outreach rules
+   *  (`chaseCandidates`, the Outreach screen's "Draft chases") raise a chase for each shipment gone quiet or with a late
+   *  proof of delivery, and the person drafts and sends it as the screen lets them. It is a person's work on that screen,
+   *  not one way's privilege, so the agents' ways get exactly what `rules` gets. */
+  const ruleChases = (): { items: Waiting[]; act: (w: Waiting) => void } => {
+    const f = factsNow();
+    const known = new Set(outreachNow().chases.keys());
+    const found = chaseCandidates(f.shipments.values(), now, known);
+    const chases = new Map(found.map((c) => [c.id, c]));
+    const items = found.filter((c) => !settled.has(`rule-chase:${c.id}`)).map((c): Waiting => ({ id: `rule-chase:${c.id}`, kind: 'other', targetId: c.id, since: since(`rule-chase:${c.id}`), moneyInr: 0, action: 'chase' }));
+    const act = (w: Waiting) => {
+      const c = chases.get(w.targetId);
+      if (c && put([{ aggregateId: c.shipmentId, shipmentId: c.shipmentId, occurredAt: now, recordedAt: now, source: 'manual', actor: PERSON, id: evtId('manual', c.id, 'OUTREACH_DRAFTED'), type: 'OUTREACH_DRAFTED', chase: c } as KernelEvent], ctx())) sendChase(c.id);
+    };
+    return { items, act };
+  };
+
   // ---------- the rules ----------
   const rulesStep = () => {
     const f = factsNow();
     const raised: Waiting[] = [];
-    const since = (id: string) => {
-      if (!waitingSince.has(id)) waitingSince.set(id, now);
-      return waitingSince.get(id)!;
-    };
     for (const x of f.exceptions) if (x.state === 'open' && !settled.has(`exc:${x.id}`)) raised.push({ id: `exc:${x.id}`, kind: 'exception', targetId: x.id, since: x.openedAt, moneyInr: 0, action: 'ack' });
-    const known = new Set(outreachNow().chases.keys());
-    for (const c of chaseCandidates(f.shipments.values(), now, known)) if (!settled.has(`rule-chase:${c.id}`)) raised.push({ id: `rule-chase:${c.id}`, kind: 'other', targetId: c.id, since: since(`rule-chase:${c.id}`), moneyInr: 0, action: 'chase' });
+    const rc = ruleChases();
+    raised.push(...rc.items);
     const audit = matchInvoices(auditNow());
     for (const inv of audit.invoices)
       if ((inv.status === 'Clean' || inv.status === 'Review') && !settled.has(`inv:${inv.id}`)) raised.push({ id: `inv:${inv.id}`, kind: 'invoice', targetId: inv.id, since: inv.receivedAt, moneyInr: Math.round(toInr(inv.total, inv.ccy)), action: inv.status === 'Review' && inv.overbilled > 0 ? 'dispute' : 'approve' });
@@ -528,7 +548,6 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
         if (!settled.has(id)) raised.push({ id, kind: 'notice', targetId: `${d.shipmentId}:${d.holder.role}:${factsKey(d.holder.name)}`, since: since(id), moneyInr: 0, action: 'chase' });
       }
     raised.push(...failedLegs());
-    const chases = new Map(chaseCandidates(f.shipments.values(), now, known).map((c) => [c.id, c]));
     const invs = new Map(audit.invoices.map((i) => [i.id, i]));
     reach(raised, now, (w, d) => {
       if (d.decision !== 'approve') return;
@@ -536,10 +555,8 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
       if (w.kind === 'exception') {
         const x = factsNow().exceptions.find((e) => e.id === w.targetId);
         if (x && x.state === 'open') put([{ ...base(x.id, x.shipmentId), id: evtId('manual', x.id, 'ACK', PERSON), type: 'EXC_ACK', exceptionId: x.id } as KernelEvent], ctx());
-      } else if (w.id.startsWith('rule-chase:')) {
-        const c = chases.get(w.targetId);
-        if (c && put([{ ...base(c.shipmentId), id: evtId('manual', c.id, 'OUTREACH_DRAFTED'), type: 'OUTREACH_DRAFTED', chase: c } as KernelEvent], ctx())) sendChase(c.id);
-      } else if (w.kind === 'invoice') {
+      } else if (w.id.startsWith('rule-chase:')) rc.act(w);
+      else if (w.kind === 'invoice') {
         const inv = invs.get(w.targetId);
         if (!inv) return;
         if (w.action === 'approve') put([{ ...base(inv.id), id: evtId('manual', inv.id, 'APPROVE'), type: 'INVOICE_APPROVED', invoiceId: inv.id, amount: inv.total } as KernelEvent], ctx('admin'));
@@ -604,8 +621,11 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
     const b = bookOf(factsNow());
     const waiting: Waiting[] = [...b.proposals.values()].filter((p) => p.status === 'waiting' && !p.shadow).map((p) => ({ id: p.id, kind: 'proposal', targetId: p.target.id, since: p.at, moneyInr: p.moneyInr, action: p.action, duty: p.duty }));
     const bookings: Waiting[] = [...projectBookings(log).proposals.values()].filter((p) => p.status === 'waiting' && !settled.has(p.id)).map((p) => ({ id: p.id, kind: 'proposal', targetId: p.loadId, since: p.at, moneyInr: p.totalInr, action: 'book' }));
-    reach([...waiting, ...bookings, ...drafted()], now, (w, d) => {
-      if (w.kind === 'proposal' && w.action === 'book' && !w.duty) decideBooking(w.id, d.decision === 'approve');
+    const rc = ruleChases();
+    reach([...waiting, ...bookings, ...drafted(), ...rc.items], now, (w, d) => {
+      if (w.id.startsWith('rule-chase:')) {
+        if (d.decision === 'approve') rc.act(w);
+      } else if (w.kind === 'proposal' && w.action === 'book' && !w.duty) decideBooking(w.id, d.decision === 'approve');
       else if (w.kind === 'proposal') {
         const p = bookOf(factsNow()).proposals.get(w.id);
         if (!p || p.status !== 'waiting') return;

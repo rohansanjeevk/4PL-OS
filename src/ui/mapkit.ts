@@ -35,7 +35,7 @@ export function cssColour(name: string, fallback: string): string {
 
 /**
  * The page background as the browser resolves it now, kept current while the screen is open (#1161): the app's own
- * theme switch and the device's are both followed. The map cannot read CSS variables, so whatever takes its colours
+ * light, dark and look switches and the device's are followed. The map cannot read CSS variables, so whatever takes its colours
  * from cssColour() works them out again when this changes.
  */
 export function usePageColour(): string {
@@ -44,7 +44,7 @@ export function usePageColour(): string {
     const read = () => setBg(cssColour('--bg', '#f2f1ec'));
     read();
     const seen = new MutationObserver(read);
-    seen.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
+    seen.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-look', 'class', 'style'] });
     const device = matchMedia('(prefers-color-scheme: dark)');
     device.addEventListener('change', read);
     return () => {
