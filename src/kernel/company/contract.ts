@@ -222,6 +222,8 @@ export interface RunResult {
   days: DayMark[];
   refusals: Refusal[];
   decisions: PersonDecision[];
+  /** the items in Intake at the end, with what was posted from each (`postedEventIds`), for `{ postedFrom }` */
+  staging: StagingItem[];
   /** stopped early by `onDay`, at this day */
   stoppedAt?: number;
 }
@@ -254,6 +256,8 @@ export interface RunScore {
     marginInr: Figure;
     overchargesCaughtInr: Figure;
     overchargesMissedInr: Figure;
+    /** neither caught nor paid by the end of the run: counted apart, never as caught */
+    overchargesOpenInr: Figure;
     penaltiesInr: Figure;
     extraFreightInr: Figure;
   };
@@ -308,4 +312,9 @@ export type RunCompany = (s: RunSettings, watch?: RunWatch) => RunResult;
 /** score.ts (#1376): one run's page. */
 export type ScoreRun = (r: RunResult) => RunScore;
 /** score.ts (#1376): the same company, world and seeds, run each of the four ways. */
-export type CompareRuns = (base: Omit<RunSettings, 'seed' | 'decider'>, seeds: number[], run: RunCompany) => Comparison;
+export type CompareRuns = (base: Omit<RunSettings, 'seed' | 'decider'>, seeds: number[], run: RunCompany, agents?: AgentWays) => Comparison;
+/** The duty settings of the two agent ways in a comparison. Whatever is chosen is stated on the comparison's page. */
+export interface AgentWays {
+  propose?: Partial<Record<DutyId, DutySetting>>;
+  alone?: Partial<Record<DutyId, DutySetting>>;
+}
