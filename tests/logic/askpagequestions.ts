@@ -120,3 +120,17 @@ export const HELD: AskCase[] = [
   { q: 'how green is our ocean freight', want: ['figure:intensity'], f: { mode: 'ocean' } },
   { q: 'what will diesel cost next year', cannot: true },
 ];
+
+/** Ten more, written once the first held-aside set was used up and the rules had been changed, and run once. */
+export const FRESH: AskCase[] = [
+  { q: 'anything I should tell Aurum about', want: ['headline', 'table:shipments'], f: { client: 'AUR' } },
+  { q: 'Auram deliveries last month', unknown: 'Aurum' },
+  { q: 'is Tesla happy with us', unknown: '' },
+  { q: 'which route is the slowest', want: ['headline', 'chart:onTime:lane'], f: {} },
+  { q: 'latest news on 4PL-2612-0033', want: ['headline', 'timeline', 'map'], f: { refs: ['4PL-2612-0033'] } },
+  { q: 'have we paid CMA CGM', cannot: true },
+  { q: 'what is held up at Mundra', want: ['headline', 'table:shipments'], f: { place: 'INMUN', states: ['customs'] } },
+  { q: 'how much CO2 does air freight cause', want: ['figure:co2', 'figure:intensity'], f: { mode: 'air' } },
+  { q: 'what did we make on Velo last month', want: ['figure:margin'], f: { client: 'VEL', when: 'last month' } },
+  { q: 'exceptions nobody has picked up', want: ['headline', 'table:exceptions'], f: { states: ['exceptions'] } },
+];
