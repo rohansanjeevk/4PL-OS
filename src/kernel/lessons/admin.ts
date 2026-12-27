@@ -446,7 +446,7 @@ export const ADMIN: Track = {
           ['It lasts until the supplier is back', 'It runs out on the assumed cover of 10 days', 'It takes nothing from that supplier'],
         ),
       ],
-      wrap: 'The twin\u2019s stress test simulates the futures themselves; this screen compares recovery with survival per node and links each at-risk node to its playbook.',
+      wrap: 'This screen compares recovery with survival per node and links each at-risk node to its playbook; “Run in the twin” puts the same loss through simulated futures beside the cover estimate, labelled simulated with its range.',
     },
     {
       id: 'ad-client-lifecycle',
