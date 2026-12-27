@@ -44,7 +44,7 @@ export const MAPS_LESSON: Lesson = {
     question(
       'zoom',
       (f) => `Now open ${f.from} on the lanes map. What appears as you zoom in?`,
-      (f) => `Go to Network, “Lanes map”. In the list “Sites in use”, press ${f.from}: the map frames the site with its road lanes. Press + on it if no roads show yet. On a phone this lesson covers the map: press Close, look, then come back with Academy and “Continue”.`,
+      (f) => `Go to Network, “Lanes map”. In the list “Sites in use”, press ${f.from}: the map frames the site with its road lanes. Press + on it if no roads show yet.`,
       'Main roads and more town names',
       ['Trucks moving on the road', 'Street names and house numbers', 'The gates of the warehouse'],
       { show: { route: 'network', click: ['Lanes map'], target: 'Sites' }, done: 'Right. They are the same simplified roads as on the trip map.' },
