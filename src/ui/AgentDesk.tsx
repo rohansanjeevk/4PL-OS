@@ -15,6 +15,7 @@ import { useUi, type Route } from './Shell';
 import { openTab } from './paths';
 import { AgentMark } from './AgentMark';
 import { CheckerPanel, CheckNote } from './Checker';
+import { Exposure, ExposureLine } from './Exposure';
 import { Rehearsed } from './Rehearsed';
 import { lastRun, stampRun } from './AgentRuns';
 import { Def } from './Explore';
@@ -138,6 +139,8 @@ export function AgentDesk() {
           </div>
         )}
       </section>
+
+      <Exposure />
 
       <section aria-label="The team">
         <SectionHead title="The team" />
@@ -390,6 +393,7 @@ function DutyDetail({ id, f, mode }: { id: DutyId; f: DutyFigures; mode: AgentMo
           {field('perActionInr', 'Most for one action (₹)', 500)}
           {field('perDayInr', 'Most together (₹)', 1000)}
           {!(cur.perDay > 0) && <p className="text-small text-muted">At 0 actions, nothing is done alone.</p>}
+          {draft && <ExposureLine change={{ duty: id, limits: draft }} />}
           {draft && (
             <div className="flex gap-1.5">
               <Btn kind="solid" busy={act.busy} disabled={act.busy} onClick={async () => (await act.run(() => k.setAgentLimits(id, draft))) && setDraft(null)}>
