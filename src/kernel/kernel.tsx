@@ -1118,8 +1118,11 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       }
       // a charge the client's contract passes through is billed on its own line (#387), so it is left out here
       const pass = new Set<string>(clientContracts.get(s.plan.clientId)?.terms.passThrough ?? []);
+      // The audit index retains only archives referenced by a carrier invoice; price other archives from the same cards and evidence.
+      const archivedContract = archived.has(s.id) && !shipments.has(s.id) ? makeContractFor(new Map([[s.id, s]]), auditP.cards, audit.loadByShipment, auditP.evidence) : undefined;
       const legCost = (seq: number) => {
-        const c = audit.contractFor(s.id, seq);
+        const original = audit.contractFor(s.id, seq);
+        const c = original.source === 'none' && archivedContract ? archivedContract(s.id, seq) : original;
         return c.source === 'none' ? null : c.expected.reduce((a, x) => (pass.has(x.code) ? a : a + conv(x.amount, x.ccy, 'INR')), 0);
       };
       const costs = s.legs.map((l) => legCost(l.seq));
@@ -1129,7 +1132,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       const rec = recovered.get(s.id) ?? 0;
       return { s, revenue, revenueInr, costInr, recoveredInr: rec, marginInr: revenueInr != null && costInr != null ? revenueInr - costInr + rec : null, invoiceId: billing.billed.get(s.id) };
     },
-    [audit, billing, recovered, clientContracts, sharedPools],
+    [audit, auditP.cards, auditP.evidence, shipments, archived, billing, recovered, clientContracts, sharedPools],
   );
   const cards = useWorkerProjection(
     identityKey(shipments, ord.tenders),
@@ -1751,7 +1754,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const decideCreditNote = (creditId: string, decision: 'approved' | 'void') => writeEvent({ ...billEvent(`cdec:${creditId}:${decision}`), type: 'CLIENT_CREDIT_DECIDED', creditId, decision });
   const draftClientInvoice = async (clientId: string, from: number, to: number, gstPct: number, options?: DraftInvoiceOptions) => {
     const b = billEvent(`inv:${clientId}`);
-    const rows = [...shipments.values()].map(billRow);
+    const rows = [...new Map([...archived, ...shipments]).values()].map(billRow);
     const rets = returnInvoiceLines(projectGoodsReturns(events, clock.now()), clientId, from, to, billing.billed, (sid) => (shipments.get(sid) ?? archived.get(sid))?.plan.ref ?? sid);
     const pass = passThroughLines(audit.invoices, clientId, new Set(clientContracts.get(clientId)?.terms.passThrough ?? []), to, (sid) => shipments.get(sid) ?? archived.get(sid), billing.billed);
     const inv = draftInvoice(rows, clientId, from, to, gstPct, billing.invoices.filter((i) => i.clientId === clientId).length + 1, `CI${hash(b.id).slice(0, 9).toUpperCase()}`, [...rets, ...pass], { supplier: gstSettings, recipient: CLIENT[clientId] ?? {}, settings: gstSettings }, marketFor(clientId), options);
@@ -1894,7 +1897,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (!queue.current || !isAdmin) return 0;
     const q = queue.current;
     const open = new Set(exceptions.filter((x) => x.state === 'open' || x.state === 'acknowledged').map((x) => x.shipmentId));
-    const plan = compactionPlan({ shipments, docs, archiveDocs, open, ws: wsRef.current, now: clock.now(), afterMs: 3 * D });
+    const plan = compactionPlan({ shipments, docs, archiveDocs, open, billed: new Set(billing.billed.keys()), ws: wsRef.current, now: clock.now(), afterMs: 3 * D });
     const written = new Set<string>();
     let n = 0;
     for (const step of plan.steps) {
@@ -1910,7 +1913,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       if (step.live) await q.remove(`telemetry/${step.shipmentId}`).catch(() => {});
     }
     return n;
-  }, [shipments, docs, archiveDocs, exceptions, put, isAdmin]);
+  }, [shipments, docs, archiveDocs, exceptions, billing, put, isAdmin]);
 
   // ---- intake ----
   const stagedItems = useMemo(

@@ -11,6 +11,7 @@ import { LaneCostView } from './LaneCost';
 import { RoadPracticeDocuments } from './RoadPracticeDocuments';
 import { OrderPath } from './OrderPath';
 import { orderPath } from '@/kernel/orderpath';
+import { projectOrders } from '@/kernel/orders';
 import { projectPay } from '@/kernel/payables';
 import { LandedCompareView } from './LandedCompare';
 import { ReturnsView } from './Returns';
@@ -162,10 +163,13 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [busy, setBusy] = useState(false);
-  const list = useMemo(() => [...k.orders.values()].filter((o) => (show === 'open' ? o.status === 'Open' : true)).sort((a, b) => a.readyAt - b.readyAt), [k.orders, show]);
-  const receivables = useMemo(() => k.workspace === 'sandbox' ? projectPay(k.events, k.invoices, k.clientInvoices, k.now).receivables : [], [k.workspace, k.events, k.invoices, k.clientInvoices, k.now]);
-  const waiting = [...k.orders.values()].filter((o) => o.status === 'Open').length;
-  const chosen = [...sel].map((id) => k.orders.get(id)!).filter((o) => o && o.status === 'Open');
+  const allShips = useMemo(() => new Map([...k.archived, ...k.shipments]), [k.archived, k.shipments]);
+  const orderNow = Math.floor(k.now / 300000) * 300000;
+  const orderStates = useMemo(() => k.archived.size ? projectOrders(k.events, allShips, orderNow).orders : k.orders, [k.archived, k.orders, k.events, orderNow, allShips]);
+  const list = useMemo(() => [...orderStates.values()].filter((o) => (show === 'open' ? o.status === 'Open' : true)).sort((a, b) => a.readyAt - b.readyAt), [orderStates, show]);
+  const receivables = useMemo(() => projectPay(k.events, k.invoices, k.clientInvoices, k.now).receivables, [k.events, k.invoices, k.clientInvoices, k.now]);
+  const waiting = [...orderStates.values()].filter((o) => o.status === 'Open').length;
+  const chosen = [...sel].map((id) => orderStates.get(id)!).filter((o) => o && o.status === 'Open');
   const sameLane = chosen.length > 0 && chosen.every((o) => o.origin === chosen[0].origin && o.destination === chosen[0].destination && o.clientId === chosen[0].clientId);
 
   if (!k.orders.size && !creating && !importing)
@@ -260,7 +264,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
                   <td className="tnum whitespace-nowrap px-2 text-right">{o.weightKg.toLocaleString('en-IN')} kg</td>
                   <td className="tnum whitespace-nowrap px-2 text-right">{o.volumeCbm} cbm</td>
                   <td className={cx('whitespace-nowrap px-2', ST_TONE[o.status])}>
-                    {o.shipmentId ? (
+                    {o.shipmentId && k.shipments.has(o.shipmentId) ? (
                       <button className="underline decoration-dotted" onClick={() => ui.select(o.shipmentId!)}>
                         {o.status}
                       </button>
@@ -269,7 +273,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
                     ) : (
                       o.status
                     )}
-                    {k.workspace === 'sandbox' && <OrderPath path={orderPath({ order: o, load: o.loadId ? k.loads.get(o.loadId) : undefined, shipment: o.shipmentId ? k.shipments.get(o.shipmentId) : undefined, bill: o.shipmentId && k.shipments.has(o.shipmentId) ? k.billRow(k.shipments.get(o.shipmentId)!) : undefined, invoices: k.clientInvoices, receivables, events: k.events })} />}
+                    <OrderPath simulated={k.workspace === 'sandbox'} path={orderPath({ order: o, load: o.loadId ? k.loads.get(o.loadId) : undefined, shipment: o.shipmentId ? allShips.get(o.shipmentId) : undefined, bill: o.shipmentId && allShips.has(o.shipmentId) ? k.billRow(allShips.get(o.shipmentId)!) : undefined, invoices: k.clientInvoices, receivables, events: k.events })} />
                   </td>
                   <td className="tnum whitespace-nowrap px-2">{slack == null ? <span className="text-faint">—</span> : slack >= 0 ? <span className="text-ok">{dur(slack)} to spare</span> : <span className="font-semibold text-red">{dur(-slack)} late</span>}</td>
                 </tr>
