@@ -240,8 +240,8 @@ export interface FeedServer {
 export const noFeedServer: FeedServer = { enabled: false, waits: 'It needs the standalone site’s server, which is being built.' };
 
 // ---------- what to connect, and how ----------
-export type SystemId = 'sheets' | 'sap' | 'oracle' | 'dynamics' | 'tally' | 'tms' | 'other';
-export const SYSTEMS: Record<SystemId, string> = { sheets: 'Spreadsheets', sap: 'SAP', oracle: 'Oracle', dynamics: 'Microsoft Dynamics', tally: 'Tally', tms: 'A transport or warehouse system', other: 'Something else' };
+export type SystemId = 'dynamics' | 'netsuite' | 'oracle' | 'otm' | 'other' | 'sap' | 'sap-tm' | 'sheets' | 'tally' | 'tms' | 'zoho';
+export const SYSTEMS: Record<SystemId, string> = { dynamics: 'Microsoft Dynamics', netsuite: 'Oracle NetSuite', oracle: 'Oracle', otm: 'Oracle OTM', other: 'Something else', sap: 'SAP', 'sap-tm': 'SAP TM', sheets: 'Spreadsheets', tally: 'Tally', tms: 'A transport or warehouse system', zoho: 'Zoho' };
 export type ArriveId = 'file' | 'mail' | 'portal' | 'edi' | 'api';
 export const ARRIVES: Record<ArriveId, string> = { file: 'Files somebody saves', mail: 'Email from carriers', portal: 'Downloads from carrier websites', edi: 'EDI messages', api: 'A live link between systems' };
 
@@ -270,7 +270,7 @@ export const ROUTE_WORD: Record<RouteState, string> = { now: 'Works now', practi
 export function connectionPlan(p: DataPlan | null, env: FeedEnv, have: { shipments: number; orders: number; rates: number; status: boolean; connection: boolean }): PlanItem[] {
   const sys = new Set(p?.systems ?? []);
   const arr = new Set(p?.arrives ?? []);
-  const business = (['sap', 'oracle', 'dynamics', 'tms'] as SystemId[]).filter((s) => sys.has(s));
+  const business = (['dynamics', 'netsuite', 'oracle', 'otm', 'sap', 'sap-tm', 'tally', 'tms', 'zoho'] as SystemId[]).filter((s) => sys.has(s));
   const from = business.length ? `an export from ${business.map((s) => (s === 'tms' ? 'your transport system' : SYSTEMS[s])).join(' or ')}` : 'any spreadsheet you keep';
   const out: PlanItem[] = [
     { id: 'shipments', title: 'Your shipments', why: 'Puts your own freight on the map and starts the warnings.', route: `Drop ${from}`, state: 'now', go: { route: 'intake', tab: 'connect', holds: 'shipments' }, done: have.shipments > 0 },

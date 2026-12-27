@@ -139,6 +139,7 @@ export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'AGENT_LIMITS_SET',
   'AGENT_MODE_SET',
   'AGENT_RESUMED',
+  'PLAN_RULE_SET', // a client's standing rule for the one plan (#1387), sandbox only; the database rule is for the code session
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];

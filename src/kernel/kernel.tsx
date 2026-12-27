@@ -93,7 +93,7 @@ import { bookingArrival, bookingEvents, bookingTrial, trialKey, cancelBookingEve
 import { guardNegotiation, isNegotiationEvent, openNegotiation, replyEvents, stopNegotiation, type Subject } from './negotiation';
 import { fitSteps } from './twin';
 import type { Rehearsal, Trial } from './agents/rehearse';
-import { decisionEvents, projectLimits, projectPlans, type Plan, type PlanState } from './ops';
+import { decisionEvents, guardRoom, projectLimits, projectPlans, spentAlone, type Plan, type PlanState } from './ops';
 import { earnedKinds, projectBars, standings } from './autonomy';
 import { acceptance, decidedMoves } from './overrides';
 type Panel = Awaited<ReturnType<(typeof sources)['network']['load']>>;
@@ -185,7 +185,8 @@ export interface KernelApi {
   cards: Map<string, Scorecard>;
   createOrders: (orders: Order[], source: 'manual' | 'csv' | 'sim') => Promise<void>;
   cancelOrder: (id: string) => Promise<void>;
-  planLoad: (orderIds: string[], laneId: string, opts: { simulated: boolean; autopilot: boolean }) => Promise<string>;
+  /** `startAt`: a later start than the orders' ready time, chosen by a plan (#1386) */
+  planLoad: (orderIds: string[], laneId: string, opts: { simulated: boolean; autopilot: boolean; startAt?: number }) => Promise<string>;
   cancelLoad: (load: LoadState) => Promise<void>;
   /** Set the container option of a load still being planned, before any tender (#180). */
   setLoadEquipment: (loadId: string, equipment: Equipment) => Promise<void>;
@@ -1205,6 +1206,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     throw new Error('not connected');
   });
   const bookingWritten = useRef<KernelEvent[]>([]); // booking documents written here and not yet back in the log
+  const roomLog = useRef<() => KernelEvent[]>(() => {
+    throw new Error('not connected');
+  });
+  const roomWritten = useRef<{ ws: Workspace; event: KernelEvent }[]>([]); // the ops room's records written here and not yet back in the log
   const put = useCallback(async (path: string, data: Record<string, unknown>) => {
     if (!queue.current) throw new Error('not connected');
     // nothing is written on live while the clock is set, so a live `recordedAt` is always the real time (#1378)
@@ -1241,6 +1246,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       guardNegotiation(pending as KernelEvent[], bookingCtx.current(), (e) => e.type === 'AGENT_DECIDED' || e.type === 'AGENT_DONE');
     }
     guardAutopilot(written, () => bookingCtx.current()); // the autopilot is held to the same limits and record (#1209)
+    guardRoom(written, () => roomLog.current(), clock.now()); // the ops room's ceiling for a day, over every plan (#1395)
     // a live event document has its own path, so the sandbox and live copies of one event never share one (#303)
     // a batch too big for one shared-store document goes as parts that each fit (#918)
     const q = queue.current;
@@ -1248,11 +1254,14 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (byAgent) agentsWritten.current = [...agentsWritten.current, ...written];
     const held = booking || written.some((e) => e.type === 'TENDER_SENT' && e.actor === 'system'); // the autopilot's too
     if (held) bookingWritten.current.push(...(pending as KernelEvent[]));
+    const byRoom = written.filter((e) => e.type === 'OPS_PLAN' || e.type === 'OPS_PLAN_DECIDED' || e.type === 'OPS_ACTED_ALONE' || e.type === 'OPS_LIMITS_SET' || e.type === 'MITIGATION').map((event) => ({ ws: wsRef.current, event: event as KernelEvent }));
+    roomWritten.current.push(...byRoom);
     try {
       await Promise.all(fitDoc(workspacePath(path, wsRef.current), stampWorkspace(path, data, wsRef.current)).map((d) => q.put(d.path, d.data)));
     } catch (e) {
       if (byAgent) agentsWritten.current = agentsWritten.current.filter((x) => !written.includes(x));
       if (held) bookingWritten.current = bookingWritten.current.filter((x) => !(pending as KernelEvent[]).includes(x));
+      roomWritten.current = roomWritten.current.filter((x) => !byRoom.includes(x));
       throw e;
     }
   }, [backend]);
@@ -1826,7 +1835,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
         ?? (auto && justSaved.current?.workspace === workspace && justSaved.current.plan.id === plan.id ? justSaved.current.plan : null);
       if (!current) throw new Error('Plan unavailable. Refresh before approving.');
       // acting alone is checked against the limits and earned kinds in the event log, not what the screen holds (#247)
-      const alone = auto ? { limits: projectLimits(events), earned: earnedKinds(standings(acceptance(decidedMoves(plans, events)), reviews.values(), projectBars(events))) } : undefined;
+      const log = roomLog.current();
+      const alone = auto ? { limits: projectLimits(log), spentInr: spentAlone(log, clock.now()), earned: earnedKinds(standings(acceptance(decidedMoves(plans, events)), reviews.values(), projectBars(events))) } : undefined;
       const d = decisionEvents(current, approved, shipments, exceptions, me, auto, clock.now(), alone);
       for (const e of d.events) await writeEvent(e);
       const moves = d.moves,
@@ -1962,8 +1972,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     [writeEvent, me],
   );
   const planLoad = useCallback(
-    async (orderIds: string[], laneId: string, opts: { simulated: boolean; autopilot: boolean }) => {
-      if (wsRef.current === 'live') opts = { simulated: false, autopilot: false }; // real carriers answer real tenders
+    async (orderIds: string[], laneId: string, opts: { simulated: boolean; autopilot: boolean; startAt?: number }) => {
+      if (wsRef.current === 'live') opts = { ...opts, simulated: false, autopilot: false }; // real carriers answer real tenders
       const t = clock.now();
       const os = orderIds.map((id) => ord.orders.get(id)!).filter(Boolean);
       const clientId = oneClient(os); // one client per load (#106)
@@ -1974,7 +1984,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       const d = new Date(t);
       const id = `L${hash(`${orderIds.join(',')}:${t}`).slice(0, 9).toUpperCase()}`;
       const ref = `LD-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(ord.loads.size + 1).padStart(4, '0')}`;
-      const startAt = Math.max(t + 2 * H, ...os.map((o) => o.readyAt));
+      const startAt = Math.max(t + 2 * H, opts.startAt ?? 0, ...os.map((o) => o.readyAt));
       const ev = { id: evtId('manual', id, 'PLANNED'), aggregateId: id, shipmentId: id, type: 'LOAD_PLANNED', load: { id, ref, clientId, orderIds, laneId, equipment: buildEquipment(laneId, wt, vol), startAt, simulated: opts.simulated, autopilot: opts.autopilot }, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent;
       await writeEvent(ev);
       // the next tick tenders each leg, where the limits and the record allow it (#1209)
@@ -2044,6 +2054,11 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
 
   // ---- the booking agent (#1173) ----
+  roomLog.current = () => {
+    roomWritten.current = roomWritten.current.filter((x) => x.ws !== workspace || !eventIds.has(x.event.id));
+    const extra = roomWritten.current.filter((x) => x.ws === workspace).map((x) => x.event);
+    return extra.length ? [...events, ...extra] : events;
+  };
   bookingCtx.current = () => {
     const t = clock.now();
     const extra = (bookingWritten.current = bookingWritten.current.filter((e) => !eventIds.has(e.id)));

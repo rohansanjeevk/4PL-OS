@@ -106,8 +106,8 @@ export const ADMIN: Track = {
         openScreen('ops'),
         {
           id: 'raise',
-          do: 'Let the ops room act alone on moves up to ₹5,000.',
-          hint: 'On the right of the Ops room, find “Autonomy”. Choose “Act alone”, type 5000 in “May order alone up to (₹ per move)”, and press “Save limits”. Only an admin can do this.',
+          do: 'Let the ops room act alone on moves up to ₹5,000, and ₹20,000 in a day.',
+          hint: 'On the right of the Ops room, find “Autonomy”. Choose “Act alone”, type 5000 in “May order alone up to (₹ per move)” and 20000 in “Most alone in 24 hours, all plans (₹)”, and press “Save limits”. Only an admin can do this.',
           show: { route: 'ops', target: 'Autonomy' },
           check: (c) => did(c, 'OPS_LIMITS_SET', (e) => e.level === 2 && Number(e.perActionInr) > 0),
           done: 'Saved, with your name. The line at the top of Autonomy says what may now be ordered alone.',
@@ -446,7 +446,7 @@ export const ADMIN: Track = {
           ['It lasts until the supplier is back', 'It runs out on the assumed cover of 10 days', 'It takes nothing from that supplier'],
         ),
       ],
-      wrap: 'The twin\u2019s stress test simulates the futures themselves; this screen compares recovery with survival per node and links each at-risk node to its playbook.',
+      wrap: 'This screen compares recovery with survival per node and links each at-risk node to its playbook; “Run in the twin” puts the same loss through simulated futures beside the cover estimate, labelled simulated with its range.',
     },
     {
       id: 'ad-client-lifecycle',

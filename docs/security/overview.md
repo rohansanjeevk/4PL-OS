@@ -136,7 +136,8 @@ yet check the setting on the server, and the database does not yet refuse the ty
 
 **Every AI feature has a rule-based fallback** and works with the proxy off (CLAUDE.md rule 3; `src/kernel/ai.ts`).
 **A person approves** anything that contacts a client, and anything that spends money unless it is an eligible move
-below an admin-set limit that starts at zero (CLAUDE.md rule 4, `src/kernel/ops.ts`, `OPS_LIMITS_SET`). The worker
+below admin-set limits per move and for any 24 hours, both starting at zero (CLAUDE.md rule 4, `src/kernel/ops.ts`,
+`OPS_LIMITS_SET`). The worker
 never approves a plan (README "Scheduled worker"). Code written by the model runs only in a Web Worker sandbox with
 network and storage blocked (`src/kernel/sandbox.ts`) and is promoted only by a frozen harness
 (`src/kernel/evolve.ts`).

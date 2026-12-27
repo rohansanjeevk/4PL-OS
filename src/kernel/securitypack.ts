@@ -108,6 +108,7 @@ import { PATH_EVENT_FAMILY } from './paths';
 import { PAY_EVENT_FAMILY } from './payables';
 import { PAYOUT_EVENT_FAMILY } from './payout';
 import { PLAN_EVENT_FAMILY } from './plans';
+import { PLANWHY_EVENT_FAMILY } from './planwhyevents';
 import { PLAYBOOK_EVENT_FAMILY } from './playbooks';
 import { PORTAL_QUESTION_EVENT_FAMILY } from './portalask';
 import { PORTAL_QUOTE_EVENT_FAMILY } from './portalquote';
@@ -276,6 +277,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...PAY_EVENT_FAMILY,
   ...PAYOUT_EVENT_FAMILY,
   ...PLAN_EVENT_FAMILY,
+  ...PLANWHY_EVENT_FAMILY,
   ...PLAYBOOK_EVENT_FAMILY,
   ...PORTAL_QUESTION_EVENT_FAMILY,
   ...PORTAL_QUOTE_EVENT_FAMILY,
