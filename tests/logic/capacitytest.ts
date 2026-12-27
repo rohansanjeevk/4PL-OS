@@ -1,5 +1,6 @@
 // Capacity limits on recovery moves: each move takes up a named resource, the plan never uses more than is
 // available, moves left out for capacity are listed, and capacity entered for an incident replaces the default.
+import './_clock'; // the room needs a move worth making, which depends on the sample world's date
 import { ok, done } from './_ok';
 import { buildPanel, resetPanel } from '../../src/kernel/panel';
 import { ObsIndex, computeRadar } from '../../src/kernel/radar';

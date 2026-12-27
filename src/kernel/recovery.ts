@@ -20,6 +20,7 @@
 //
 // Pure: reads events, writes nothing. The kernel writes through `k.record` (area 'recovery'); the practice cases for
 // the sandbox are built here and written only where `k.canSimulate`.
+import * as clock from './clock';
 import type { KernelEvent, ShipmentState } from './types';
 import type { InvoiceState } from './audit';
 import { conv } from './audit';
@@ -296,7 +297,7 @@ const AUDIT_TYPE: Record<string, string> = { over: 'overcharge', included: 'over
  * already in a case (not rejected) is left out, so opening twice is harmless. The amount asked is the overbilled part
  * (the whole line for a duplicate or a line with no evidence), in the invoice's currency.
  */
-export function casesFromInvoice(inv: InvoiceState, ships: Map<string, ShipmentState>, ledger: Pick<RecoveryLedger, 'cases'>, at = Date.now()): RecoveryCase[] {
+export function casesFromInvoice(inv: InvoiceState, ships: Map<string, ShipmentState>, ledger: Pick<RecoveryLedger, 'cases'>, at = clock.now()): RecoveryCase[] {
   const taken = new Set<number>();
   for (const c of ledger.cases) {
     if (c.status === 'rejected') continue;

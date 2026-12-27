@@ -11,6 +11,8 @@ import { Billing } from './Billing';
 const AcctExport = lazy(() => import('./AcctExport').then((m) => ({ default: m.AcctExport })));
 // the money flow (#1076) loads when it is chosen
 const MoneyFlow = lazy(() => import('./MoneyFlow').then((m) => ({ default: m.MoneyFlow })));
+// every invoice from arrival to outcome (#1403) loads when its tab is opened
+const BeforePaying = lazy(() => import('./BeforePaying').then((m) => ({ default: m.BeforePaying })));
 import { PriceSteps } from './PriceSteps';
 import { Dnd } from './Dnd';
 import { ContractReader } from './ContractReader';
@@ -30,12 +32,15 @@ import { FX_SAMPLE, fxRate, type Ccy } from '@/kernel/orders';
 import { CLIENT, LOC, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
 import { connectorsHere, GMAIL_ONLY_IN_CLAUDE, AiError, draftDispute, gmailCreateDraft } from '@/kernel/ai';
 import { hash } from '@/kernel/ids';
+import { docInvoiceId, draftOf, isInvoiceItem } from '@/kernel/beforepaying';
+import { settleInvoiceItem } from './invoiceitem';
+import type { StagingItem } from '@/kernel/intake';
 import { SIM_NOTE, buildPack, disputeRecord, flaggedLines, keptPassages, letterProblem, ruleLetter } from '@/kernel/dispute';
 import { PackEvidence, PackExport } from './DisputePack';
 import { invoicesMatched } from '@/kernel/metrics';
 import { abs, day, rel } from './format';
 
-type Tab = 'invoices' | 'desk' | 'accruals' | 'cards' | 'diesel' | 'shouldcost' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'acct' | 'comply' | 'papers' | 'bills' | 'prospect' | 'recoveries' | 'eucarbon';
+type Tab = 'invoices' | 'before' | 'desk' | 'accruals' | 'cards' | 'diesel' | 'shouldcost' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'acct' | 'comply' | 'papers' | 'bills' | 'prospect' | 'recoveries' | 'eucarbon';
 const inr = (v: number) => money(Math.round(v), 'INR');
 /** A late invoice can bill a shipment already in the archive (#1219). */
 const shipOf = (k: { shipments: Map<string, ShipmentState>; archived: Map<string, ShipmentState> }, id = '') => k.shipments.get(id) ?? k.archived.get(id);
@@ -56,12 +61,15 @@ const INV_TONE: Record<string, string> = { Clean: 'text-ok', Review: 'text-amber
 export function Audit() {
   const k = useKernel();
   const [tab, setTab] = useState<Tab>(() => (peekFocus('claim') ? 'claims' : 'invoices'));
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [completing, setCompleting] = useState<StagingItem | null>(null);
   const review = k.invoices.filter((i) => i.status === 'Review').length;
   const dndHot = k.dnd.filter((b) => b.daysToCharge != null && b.daysToCharge <= 2).length;
   const draftsN = k.clientInvoices.filter((i) => i.status === 'draft').length;
   const claimsOpen = k.claims.filter((c) => c.status === 'Open' || c.status === 'Notice given' || c.status === 'Filed').length;
   const tabs: [Tab, string][] = [
     ['invoices', `Invoices${review ? ` (${review} to review)` : ''}`],
+    ['before', 'Before paying'],
     ['desk', 'Finance desk'],
     ['accruals', 'Accruals'],
     ['cards', `Rate cards (${k.rateCards.size})`],
@@ -90,7 +98,13 @@ export function Audit() {
     <div className="flex h-full flex-col xl:flex-row">
       <TabNav app="audit" name="Audit views" front={split.front} more={split.more} open={tab} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} note="Every invoice line is checked against the contract (tender or rate card) and against our own milestone events." />
       <div className="scroll-y min-h-0 min-w-0 flex-1">
-        {tab === 'invoices' && (k.rateCards.size ? <Invoices /> : <Setup />)}
+        {tab === 'invoices' && (k.rateCards.size ? <Invoices openId={openId} /> : <Setup />)}
+        {tab === 'before' && (
+          <Loading>
+            <BeforePaying onOpen={(id) => (setOpenId(id), setTab('invoices'))} onComplete={setCompleting} />
+          </Loading>
+        )}
+        {completing && <EnterInvoice init={draftOf(completing)} onEntered={(id) => settleInvoiceItem(k, completing, id)} onClose={() => setCompleting(null)} />}
         {tab === 'desk' && (
           <Loading>
             <FinanceDesk />
@@ -181,13 +195,13 @@ function Setup() {
 }
 
 // ---------------- invoices ----------------
-function Invoices() {
+function Invoices({ openId }: { openId: string | null }) {
   const k = useKernel();
   const [show, setShow] = useState<'open' | 'Clean' | 'Review' | 'Disputed' | 'done'>('open');
-  const [sel, setSel] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(openId);
   const [flow, setFlow] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [entering, setEntering] = useState<Partial<Invoice> | null>(null);
+  const [entering, setEntering] = useState<{ init: Partial<Invoice>; item?: StagingItem } | null>(null);
   const [fromDocs, setFromDocs] = useState(false);
   const [exported, setExported] = useState<string | null>(null);
   const list = k.invoices.filter((i) => (show === 'open' ? i.status === 'Clean' || i.status === 'Review' || i.status === 'Disputed' : show === 'done' ? i.status === 'Approved' || i.status === 'Exported' : i.status === show));
@@ -202,7 +216,7 @@ function Invoices() {
   const recovered = k.invoices.reduce((a, i) => a + (i.credit ? conv(i.credit, i.ccy, 'INR') : 0), 0);
   const decided = k.invoices.filter((i) => i.status === 'Approved' || i.status === 'Exported');
   const matched = invoicesMatched(k.invoices);
-  const docItems = k.staging.filter((s) => s.source === 'document' && s.extracted?.invoice && !k.invoices.some((i) => i.id === `I${hash(`doc:${s.id}`).slice(0, 9).toUpperCase()}`));
+  const docItems = k.staging.filter((s) => isInvoiceItem(s) && s.status !== 'rejected' && !k.invoices.some((i) => i.id === docInvoiceId(s.id)));
   const sodBlocked = (i: InvoiceState) => i.usesCardsBy.some((u) => u.by === k.me && k.now - u.at < 7 * 864e5);
 
   return (
@@ -225,7 +239,7 @@ function Invoices() {
         >
           Simulate carrier invoices
         </Btn>
-        <Btn kind="line" disabled={!k.canWrite} onClick={() => setEntering({})}>
+        <Btn kind="line" disabled={!k.canWrite} onClick={() => setEntering({ init: {} })}>
           Enter invoice
         </Btn>
         <Btn kind="line" disabled={!docItems.length || !k.canWrite} onClick={() => setFromDocs(true)} title="Invoices read in Intake → Read a document">
@@ -321,25 +335,13 @@ function Invoices() {
           <div className="min-h-0 max-lg:border-t max-lg:border-line">{inv ? <InvoicePanel key={inv.id + inv.status} inv={inv} sodBlocked={sodBlocked(inv)} /> : null}</div>
         </div>
       )}
-      {entering && <EnterInvoice init={entering} onClose={() => setEntering(null)} />}
+      {entering && <EnterInvoice init={entering.init} onEntered={(id) => (entering.item ? settleInvoiceItem(k, entering.item, id) : undefined)} onClose={() => setEntering(null)} />}
       {fromDocs && (
         <DocPicker
           items={docItems}
           onPick={(s) => {
-            const x = s.extracted!.invoice as { number?: string; currency?: string; total?: number; date?: number; partyId?: string; lines?: { description?: string; amount?: number }[] };
-            const refs = s.extracted!.references as Record<string, string | undefined>;
-            const ref = refs?.container ?? refs?.mbl ?? refs?.mawb ?? refs?.lr ?? refs?.hbl ?? '';
             setFromDocs(false);
-            setEntering({
-              id: `I${hash(`doc:${s.id}`).slice(0, 9).toUpperCase()}`,
-              number: String(x.number ?? ''),
-              // read by the rules in Intake (#314): the carrier and date, when they were found
-              ...(x.partyId && PARTIES.some((p) => p.id === x.partyId) ? { partyId: x.partyId } : {}),
-              ...(typeof x.date === 'number' ? { date: x.date } : {}),
-              ccy: (['INR', 'USD', 'EUR'].includes(String(x.currency)) ? x.currency : 'INR') as Ccy,
-              docRef: s.raw?.filename,
-              lines: (x.lines ?? []).map((l, n) => ({ n: n + 1, code: chargeFromText(String(l.description ?? '')), description: String(l.description ?? ''), ref, amount: Number(l.amount) || 0 })),
-            });
+            setEntering({ init: draftOf(s), item: s });
           }}
           onClose={() => setFromDocs(false)}
         />
@@ -711,11 +713,13 @@ function DocPicker({ items, onPick, onClose }: { items: ReturnType<typeof useKer
   );
 }
 
-function EnterInvoice({ init, onClose }: { init: Partial<Invoice>; onClose: () => void }) {
+function EnterInvoice({ init, onEntered, onClose }: { init: Partial<Invoice>; onEntered?: (id: string) => Promise<void> | undefined; onClose: () => void }) {
   const k = useKernel();
   const [partyId, setPartyId] = useState(init.partyId ?? PARTIES[0].id);
   const [number, setNumber] = useState(init.number ?? '');
-  const [date, setDate] = useState(new Date(init.date ?? Date.now()).toISOString().slice(0, 10));
+  // the reader gives midnight in India, which is the day before in UTC: show and keep the day the document says
+  const asRead = new Date((init.date ?? Date.now()) + 5.5 * 36e5).toISOString().slice(0, 10);
+  const [date, setDate] = useState(asRead);
   const [ccy, setCcy] = useState<Ccy>(init.ccy ?? 'INR');
   const [lines, setLines] = useState<InvoiceLine[]>(init.lines?.length ? init.lines : [{ n: 1, code: 'BASE', description: 'Freight charges', ref: '', amount: 0 }]);
   const [err, setErr] = useState<string | null>(null);
@@ -798,6 +802,7 @@ function EnterInvoice({ init, onClose }: { init: Partial<Invoice>; onClose: () =
           <Btn onClick={() => setLines([...lines, { n: lines.length + 1, code: 'OTHER', description: '', ref: lines[0]?.ref ?? '', amount: 0 }])}>+ Line</Btn>
           <span className="tnum font-medium">Total {money(total, ccy)}</span>
         </div>
+        {init.total != null && Math.abs(init.total - total) > 0.01 && <p className="text-amber">The document’s total was read as {money(init.total, ccy)}. Check the lines against it before you add this.</p>}
         {err && <div className="text-red">{err}</div>}
       </div>
       <div className="flex gap-2 border-t border-line px-4 py-2.5">
@@ -810,8 +815,11 @@ function EnterInvoice({ init, onClose }: { init: Partial<Invoice>; onClose: () =
             setBusy(true);
             try {
               const id = init.id ?? `I${hash(`${partyId}:${number}:${Date.now()}`).slice(0, 9).toUpperCase()}`;
-              await k.addInvoices([{ id, partyId, number: number.trim(), date: Date.parse(date) || Date.now(), ccy, lines: lines.map((l, j) => ({ ...l, n: j + 1, ref: l.ref.trim() })), total: +total.toFixed(2), docRef: init.docRef }], init.docRef ? 'document' : 'manual');
+              await k.addInvoices([{ id, partyId, number: number.trim(), date: (date === asRead && init.date) || Date.parse(date) || Date.now(), ccy, lines: lines.map((l, j) => ({ ...l, n: j + 1, ref: l.ref.trim() })), total: +total.toFixed(2), docRef: init.docRef }], init.docRef ? 'document' : 'manual');
+              await onEntered?.(id);
               onClose();
+            } catch (e) {
+              setErr(e instanceof Error ? e.message : 'That did not work.');
             } finally {
               setBusy(false);
             }

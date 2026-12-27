@@ -7,6 +7,7 @@
 // the seal before it, so later verification names the first link that no longer matches. Events recorded
 // after the last seal are reported as not yet covered. When a backend can anchor seals (#8), the latest
 // seal stops being the weak point: on the shared store, removing the newest seal cannot be detected.
+import * as clock from './clock';
 import type { KernelEvent } from './types';
 import type { FamilyId } from './eventfamily';
 
@@ -126,7 +127,7 @@ export async function proofOf(shipmentId: string, ref: string, events: KernelEve
     events: ordered,
     links: links.map((l) => l.hash),
     seals: events.filter(isSeal).map((e) => (e as unknown as ChainEvent).seal),
-    exportedAt: Date.now(),
+    exportedAt: clock.now(),
   };
 }
 /** Check a proof file on its own: recompute the links from its events and compare with its links and seals. */
@@ -145,7 +146,7 @@ export async function verifyProof(p: { shipment: { id: string }; events: KernelE
 /** The whole log for an auditor (#108): every shipment's proof in one file, and a digest of all of it. The
  *  digest is worth most when it travels separately from the file (in the email that sends it, or a ticket):
  *  a file changed later no longer matches it. tools/verify-log.mjs checks the file with no code from this app. */
-export async function logExport(team: string, shipments: { id: string; ref: string; events: KernelEvent[] }[], at = Date.now()) {
+export async function logExport(team: string, shipments: { id: string; ref: string; events: KernelEvent[] }[], at = clock.now()) {
   const proofs = [];
   for (const s of [...shipments].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) proofs.push({ ...(await proofOf(s.id, s.ref, s.events)), exportedAt: at });
   const body = { kind: '4pl-os/log-export', version: 1, team, exportedAt: at, how: 'Each entry is a shipment-history proof (see its "how"). The digest is SHA-256 of the canonical JSON of the entries array; compare it with the digest you were given separately.', shipments: proofs };
