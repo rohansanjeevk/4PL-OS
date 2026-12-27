@@ -88,7 +88,8 @@ export function chargesIn(lines: Line[]): ChargesIn {
     const freight = FREIGHT.test(s) || /\bcost[- ]plus\b/i.test(s) || (FREIGHT.test(around) && /\b(?:that|this|the same|it|its)\b/i.test(s));
     if (PASS.test(s) && freight) out.passOn ??= { said: l.said, at: l.at };
     if (freight && /\bdirect(?:ly)?\b/i.test(s) && /\b(?:pay\w*|settle\w*|bill\w*|invoice\w*)\b/i.test(s)) out.direct ??= { said: l.said, at: l.at };
-    const plain = s.replace(/\bover and above\b/gi, 'plus');
+    if (/\b(?:abolish\w*|scrapped|no longer|dropped|withdrawn|ceased|done away)\b/i.test(s)) continue;
+    const plain = s.replace(/\bover and above\b/gi, 'plus').replace(/\bunder (?:this|the|our|that) (?:\w+ )?(?:agreement|contract|letter|arrangement|paper|order)\b/gi, '');
     const range = /\bbetween \d+(?:\.\d+)?\s*%? and \d|\d\s*%?\s*(?:to|or|-|–)\s*\d+(?:\.\d+)?\s*%/.test(plain);
     const why = range ? 'It gives a range, not one figure.' : MAYBE.test(plain) ? 'It reads as something not agreed yet.' : IF.test(plain) ? 'It holds only under a condition, or within a limit.' : '';
     // a percentage on top of the carrier's price
@@ -123,6 +124,7 @@ export function readCharge(raw: string): Charge | null {
 /** A sentence with a price for a shipment, a truck or a stop in it that no rule used: it may belong on the client's bill. */
 export function mayCharge(said: string): boolean {
   const s = inFigures(said.replace(/\bRs\.\s*/gi, 'Rs '));
+  if (/\b(?:abolish\w*|scrapped|no longer)\b/i.test(s)) return false;
   if (/\b(?:late|lateness|delay\w*|deduct\w*|penalt\w*|credit note|discount|rebate|insur\w*|liab\w*|turnover|last (?:year|season|month)|salar\w*|value of|worth)\b/i.test(s)) return false;
   return (amounts(s).length > 0 && (PER.test(s) || /\b(?:per|each|every|a)\s+(?:\w+\s+)?(?:containers?|box(?:es)?|trucks?|trailers?|vehicles?|pallets?|kgs?|kilos?|tonnes?)\b/i.test(s) || /\b(?:charge\w*|extra|surcharge|fee|billed?|pays?|costs?)\b/i.test(s))) || (/\d\s*%/.test(s) && /\b(?:surcharge|fuel|diesel|on (?:the )?freight)\b/i.test(s));
 }

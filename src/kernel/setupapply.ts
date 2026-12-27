@@ -65,6 +65,12 @@ export function planSetup(c: Crew, sections: Set<SectionId>, ctx: { now: number;
       return pick.use;
     }
     const add = pick.add as Location;
+    // "PEN" on one sheet and "Penang" on another are one airport
+    const twin = (add.kind === 'airport' || add.kind === 'port') && add.code ? plan.locations.find((l) => l.kind === add.kind && l.code === add.code && Math.abs(l.lat - add.lat) < 0.01 && Math.abs(l.lon - add.lon) < 0.01) : undefined;
+    if (twin) {
+      placed.set(key, twin.id);
+      return twin.id;
+    }
     let id = add.id;
     for (let n = 2; LOC[id] || taken.has(id); n++) id = `${add.id.slice(0, 20)}-${n}`;
     taken.add(id);

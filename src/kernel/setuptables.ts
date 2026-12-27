@@ -58,18 +58,18 @@ export const TABLE: Record<TableKind, { fields: Field[]; spec: CleanSpec }> = {
   // the undated "planned date" is offered before the readers' own dates, so it is never taken for one of them
   shipments: {
     fields: [PLANNED, ...more(SHIPMENT_FIELDS, {
-      ref: ['shipment reference', 'reference no', 'reference number', 'trip', 'trip no', 'trip number', 'trip ref', 'truck job', 'truck job no', 'truck run', 'despatch no', 'dispatch no', 'dispatch id', 'run no', 'run', 'run id', 'movement', 'movement no', 'movement id', 'consignment id', 'load no', 'load', 'move no', 'job', 'load id', 'docket', 'docket no', 'gr no', 'consignment', 'cons'],
-      carrier: ['hauler', 'haulier', 'logistics partner', 'service provider', 'operator', 'contractor', 'provider', 'moved by', 'truck by', 'trucker', 'company'],
+      ref: ['shipment reference', 'reference no', 'reference number', 'trip', 'trip no', 'trip number', 'trip ref', 'truck job', 'truck job no', 'truck run', 'despatch no', 'dispatch no', 'dispatch id', 'run no', 'run', 'run id', 'movement', 'movement no', 'movement id', 'consignment id', 'load no', 'load', 'move no', 'job', 'load id', 'docket', 'docket no', 'gr no', 'consignment', 'cons', 'our ref', 'board no', 'sl lr', 'lr sl'],
+      carrier: ['hauler', 'haulier', 'logistics partner', 'service provider', 'operator', 'contractor', 'provider', 'moved by', 'truck by', 'trucker', 'company', 'line', 'liner', 'shipping line', 'airline'],
       origin: ['out of', 'loading', 'loading city', 'load at', 'loading point', 'ldg point', 'ex', 'pick up point', 'pickup point', 'origin port city', 'start point', 'loading at'],
       destination: ['into', 'end point', 'unloading at', 'unloading', 'unloading city', 'unload at', 'unloading point', 'unldg point', 'dest', 'discharge', 'drop point', 'to depot', 'destination port city'],
       depart: ['flies', 'flies on', 'flight date', 'fly', 'sailing', 'sailing on', 'planned loading', 'planned sailing', 'planned departure date', 'loading day', 'load date', 'loads', 'rolls', 'sets off', 'dispatch', 'dispatch on', 'pick up', 'pickup', 'loading on', 'leaves', 'leaving', 'collection', 'collection date', 'planned pick up', 'planned dispatch', 'start', 'depart', 'gate out', 'load on', 'loads on', 'sails', 'leaves sails', 'gate out date', 'out', 'leaving', 'loading date'],
-      arrive: ['lands', 'lands plan', 'lands on', 'landing', 'landing date', 'berths', 'planned landing', 'planned unloading', 'unloads', 'unloading date', 'arrive', 'arrives', 'slot', 'slot date', 'delivery on', 'deliver on', 'due', 'due on', 'deliver by', 'planned delivery date', 'reach by', 'expected', 'expected on', 'expected arrival', 'must arrive by', 'due in', 'to reach by', 'appointment', 'expected at depot', 'planned at destination', 'arriving', 'reaching on', 'on site date', 'planned end', 'delivery due'],
+      arrive: ['lands', 'lands plan', 'lands on', 'landing', 'landing date', 'berths', 'planned landing', 'planned unloading', 'unloads', 'unloading date', 'arrive', 'arrives', 'slot', 'slot date', 'delivery on', 'deliver on', 'due', 'due on', 'deliver by', 'planned delivery date', 'reach by', 'expected', 'expected on', 'expected arrival', 'must arrive by', 'due in', 'to reach by', 'appointment', 'expected at depot', 'planned at destination', 'arriving', 'reaching on', 'on site date', 'planned end', 'delivery due', 'in', 'comes in'],
     })],
     spec: { ...SHIPMENT_SPEC, dates: ['planned', ...SHIPMENT_SPEC.dates] },
   },
   orders: {
     fields: more(SHEET_KINDS.orders.fields, {
-      po: ['order id', 'sales order', 'sales order no', 'so', 'so no', 'so number', 'sto', 'sto no', 'sto number', 'order reference', 'client po', 'customer po', 'indent', 'indent no', 'schedule no', 'schedule number', 'requisition', 'requisition no', 'po ref no', 'indent ref', 'depot order', 'export order', 'call off', 'pi no', 'pi number', 'proforma no', 'proforma', 'job order', 'work order no', 'order ref', 'our order', 'sale contract', 'do no', 'delivery order'],
+      po: ['order id', 'sales order', 'sales order no', 'so', 'so no', 'so number', 'sto', 'sto no', 'sto number', 'order reference', 'client po', 'customer po', 'indent', 'indent no', 'schedule no', 'schedule number', 'requisition', 'requisition no', 'po ref no', 'indent ref', 'depot order', 'export order', 'call off', 'pi no', 'pi number', 'proforma no', 'proforma', 'job order', 'work order no', 'order ref', 'our order', 'sale contract', 'do no', 'do number', 'delivery order', 'delivery order no', 'delivery order number'],
       destination: ['destination city', 'to hub', 'to store', 'to site', 'to city', 'city', 'town', 'deliver at', 'ship to city', 'delivery city'],
       origin: ['from hub', 'from site', 'from city', 'source'],
       ready: ['dispatch by', 'dispatch on', 'dispatch date', 'ex works date', 'ready from', 'available from', 'ship by', 'ship date'],
@@ -95,7 +95,7 @@ export const USED: Record<TableKind, string[]> = {
 const QUIET = new Set(['address', 'client', 'mode', 'status', 'weightUnit', 'departed', 'arrived', 'code', 'equipment', 'container', 'lr', 'mbl', 'mawb', 'booking']);
 
 // ---------------- what a heading says besides its name ----------------
-const RATE_HEAD = /^(?:(?:base|freight|trip|contract|agreed|our)\s+)*(?:rate|freight|price|tariff|cost|charges?)\b|^(?:in\s+)?(?:[a-z]{3}|rs)\s+(?:per|a)\s+(?:trip|container|kg|truck)\b/i;
+const RATE_HEAD = /^(?:rs|inr|usd|eur|us\$|[₹$€])\.?$|^(?:(?:base|freight|trip|contract|agreed|our)\s+)*(?:rate|freight|price|tariff|cost|charges?)\b|^(?:in\s+)?(?:[a-z]{3}|rs)\s+(?:per|a)\s+(?:trip|container|kg|truck)\b/i;
 export const perIn = (s: string): 'container' | 'kg' | 'trip' | undefined => {
   const m = /(?:\bper\s+(?:full\s+)?|\/\s*|\ba\s+|\bfor\s+(?:one|each|every|1|a)\s+(?:full\s+)?(?:\d{1,2}(?:\.\d)?\s?(?:t|mt|ton(?:ne)?s?|ft|feet)\s+)?|\beach\s+)(trip|truck|load|vehicle|trailer|lorry|container|cntr|box|kg|kgs|kilo)\b/i.exec(s);
   return !m ? undefined : /^(?:trip|truck|load|vehicle|trailer|lorry)/i.test(m[1]) ? 'trip' : /^k/i.test(m[1]) ? 'kg' : 'container';
@@ -145,7 +145,7 @@ const under = (t: Table, h: string): 'dates' | 'figures' | 'codes' | 'words' => 
 type Shape = [key: string, heading: RegExp, under: ReturnType<typeof under>];
 const ENDS: Shape[] = [
   ['origin', /^(?:load(?:s|ed|ing)?|pick(?:ed|s)?[- ]?up|port out|out of|start(?:s|ing)?|collect(?:s|ed|ion)?|leaves?|departs?)\b(?:\s+(?:at|in|from|port|point|place|town|city))?$/i, 'words'],
-  ['destination', /^(?:unload(?:s|ed|ing)?|drop(?:s|ped)?(?:[- ]?off)?|port in|into|deliver(?:s|ed|y)?|discharg(?:e|es|ed|ing)|ends?|arrives?|going|goes|bound|lands?)\b(?:\s+(?:at|in|to|for|port|point|place|town|city))?$/i, 'words'],
+  ['destination', /^(?:unload(?:s|ed|ing)?|drop(?:s|ped)?(?:[- ]?off)?|port in|into|deliver(?:s|ed|y)?|discharg(?:e|es|ed|ing)|ends?|arrives?|coming|comes|going|goes|bound|lands?)\b(?:\s+(?:at|in|to|for|port|point|place|town|city))?$/i, 'words'],
   ['carrier', /^(?:the )?(?:haulier|carrier|transporter|shipping line|airline|trucker|operator)\b/i, 'words'],
 ];
 const SHAPES: Partial<Record<TableKind, Shape[]>> = {

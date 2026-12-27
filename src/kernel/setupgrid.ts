@@ -24,7 +24,7 @@ export interface Grid {
 }
 const cell = (r: string[] | undefined, j: number) => (r?.[j] ?? '').replace(/\s+/g, ' ').trim();
 const NO_PRICE = /^(?:[-–—./x]+|n[./\s]{0,2}[aq]\.?|nil|none|no (?:quote|rate|price|service|offer)\w*|not (?:quoted|offered|available|served|given)|on request|tbc|tba|declined|regret\w*)$/i;
-const price = (v: string) => { const n = plainNumber(v.replace(/^(?:rs\.?|inr|usd|eur|us\$|[₹$€])\s*/i, '').replace(/\s*(?:\/-|rs\.?|inr|usd|eur|[₹$€])$/i, '')); return Number.isFinite(n) && n >= 10 && (/^[\d,.]+$/.test(v.trim()) || !readDate(v, 'dmy').iso) ? n : NaN; };
+const price = (v: string, least = 10) => { const n = plainNumber(v.replace(/^(?:rs\.?|inr|usd|eur|us\$|[₹$€])\s*/i, '').replace(/\s*(?:\/-|rs\.?|inr|usd|eur|[₹$€])$/i, '')); return Number.isFinite(n) && n >= least && (/^[\d,.]+$/.test(v.trim()) || !readDate(v, 'dmy').iso) ? n : NaN; };
 /** Words over a column of figures that say it is something other than a carrier's price. */
 const NOT_A_NAME = /\b(?:rates?|prices?|old|new|current|previous|last|proposed|target|budget|avg|average|min(?:imum)?|max(?:imum)?|lowest|best|total|diff\w*|change|km|kms|distance|days?|hours?|transit|time|weight|kgs?|cbm|volume|qty|quantity|boxes|cartons|pallets|trips|no\.? of|loads|gst|tax|toll|diesel|fuel|surcharge|thc|bl fee|detention|insurance|remarks?|valid\w*|from|to|date|month|jan\w*|feb\w*|mar(?:ch)?|apr\w*|may|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*|q[1-4]|zone|slab|per|sr|sl|s\.?no)\b|^\W*[+<>]?\s*\d|%/i;
 const COMPANY = /\b(?:lines?|shipping|transports?|transporters?|roadlines|roadways|logistics|cargo|carriers?|movers|haulage|haul(?:i|)ers?|freight|express|couriers?|air(?:ways|lines|freight)?|ocean|seaways|maritime|containers?|trucking|wheels|overland|fracht|spedition|trasporti|transportes?|supply chain|forward(?:ers|ing)|agenc(?:y|ies)|services|brothers|bros|and sons|co|ltd|pvt|llp|gmbh|b\.?v|s\.?a|inc)\b/i;
@@ -61,6 +61,9 @@ const startIn = (above: string, gaz: Gazetteer) => {
 /** `title` is the file's own name, which often says the truck. */
 export function gridOf(rows: string[][], gaz: Gazetteer, carriersSeen: string[] = [], title = ''): Grid | null {
   const filled = (r?: string[]) => (r ?? []).filter((c) => c.trim()).length;
+  // a price for a kilo is a small number
+  const kilo = /\b(?:per|a|each|for (?:one|each|every))\s+(?:kg|kilo\w*)\b|\/\s*kgs?\b/i.test(`${title} ${rows.slice(0, 6).map((r) => r.join(' ')).join(' ')}`);
+  const least = kilo ? 0.2 : 10;
   const wide = Math.max(0, ...rows.slice(0, 40).map((r) => r.length));
   for (let h = 0; h < Math.min(rows.length - 1, 12); h++) {
     if (filled(rows[h]) < 2) continue;
@@ -71,7 +74,7 @@ export function gridOf(rows: string[][], gaz: Gazetteer, carriersSeen: string[] 
     for (let j = 0; j < wide; j++) {
       const v = down(j).filter((c) => !NO_PRICE.test(c));
       // a word among the prices leaves that lane without one; it does not make the column something else
-      if (v.length && !v.some((c) => sizeWords(c) || UNIT.test(c)) && v.filter((c) => price(c) >= 10).length >= Math.max(1, v.length * 0.7)) priced.push(j);
+      if (v.length && !v.some((c) => sizeWords(c) || UNIT.test(c)) && v.filter((c) => price(c, least) >= least).length >= Math.max(1, v.length * 0.7)) priced.push(j);
     }
     if (priced.length < 2) continue;
     // names on the row above the sizes: a merged cell leaves the next ones empty
@@ -118,7 +121,17 @@ export function gridOf(rows: string[][], gaz: Gazetteer, carriersSeen: string[] 
     if (!ends) continue;
     const size = rest.find((j) => SIZE_HEAD.test(head(j)) || (j !== pair && down(j).length === body.length && down(j).every((c) => sizeWords(c))));
     const vf = rest.find((j) => FROM_DATE.test(head(j)) && what.get(j) === 'date'), vt = rest.find((j) => TO_DATE.test(head(j)) && what.get(j) === 'date');
-    const spread = vf == null && vt == null ? heldIn(above) : null;
+    // "Qamar Feeder holds its prices only until 20 January 2027": one carrier's own end, beside the period of the sheet
+    const notes = rows.slice(0, up ? h - 1 : h).map((r) => r.filter((c) => c.trim()).join(' ')).filter(Boolean);
+    const own = new Map<string, string>();
+    const rest1 = notes.filter((n) => {
+      const who = names.filter((x) => ` ${fold(n)} `.includes(` ${fold(x)} `));
+      const until = /\b(?:until|till|up ?to|ends? on|expires? on|not (?:after|beyond))\s+(?:the\s+)?(\d{1,2}(?:st|nd|rd|th)?[-\s./]?(?:[A-Za-z]{3,9}|\d{1,2})[-,\s./]{0,2}\d{4})/i.exec(n);
+      if (who.length !== 1 || !until || (n.match(/\d{4}/g) ?? []).length !== 1) return true;
+      own.set(who[0], until[1].replace(/(\d)(?:st|nd|rd|th)\b/, '$1'));
+      return false;
+    });
+    const spread = vf == null && vt == null ? heldIn(rest1.join(' · ')) : null;
     const one = size == null && !named.some((c) => c.size) ? oneSize(above) || oneSize(title) : '';
     // columns the prices may hang on, kept so that the crew asks what they mean
     const keep = rest.filter((j) => j !== pair && j !== size && j !== vf && j !== vt && what.get(j) !== 'place' && !FROM_HEAD.test(head(j)) && !TO_HEAD.test(head(j)));
@@ -133,8 +146,8 @@ export function gridOf(rows: string[][], gaz: Gazetteer, carriersSeen: string[] 
       if (!a && !b) return;
       for (const c of named) {
         const v = cell(r, c.j);
-        if (!v || NO_PRICE.test(v) || !(price(v) >= 10)) { none.push({ row: i + 1, what: `${c.name}, ${a} to ${b}${v ? `: “${v}”` : ''}` }); continue; }
-        out.push([c.name, a, b, c.size || (size != null ? cell(r, size) : '') || one, v, vf != null ? cell(r, vf) : (spread?.from ?? ''), vt != null ? cell(r, vt) : (spread?.to ?? ''), ...keep.map((j) => cell(r, j))]);
+        if (!v || NO_PRICE.test(v) || !(price(v, least) >= least)) { none.push({ row: i + 1, what: `${c.name}, ${a} to ${b}${v ? `: “${v}”` : ''}` }); continue; }
+        out.push([c.name, a, b, c.size || (size != null ? cell(r, size) : '') || one, v, vf != null ? cell(r, vf) : (spread?.from ?? ''), vt != null ? cell(r, vt) : (spread ? (own.get(c.name) ?? spread.to) : ''), ...keep.map((j) => cell(r, j))]);
         from.push(i + 1);
       }
     });

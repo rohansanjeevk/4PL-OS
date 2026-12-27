@@ -45,7 +45,7 @@ export function figures(s: string): { s: string; clash: string } {
       if (wordNumber(w) !== Number(d)) clash ||= words(m);
       return `${d}${pct || /%|cent/i.test(mid) ? '%' : ''}`;
     })
-    .replace(RUN, (w, at: number, all: string) => (/^\s*(?:%|per ?cent|(?:calendar |working |business |clear )?(?:days?|hours?|months?|minutes?|weeks?)\b)/i.test(all.slice(at + w.length)) ? String(wordNumber(w)) : w))
+    .replace(RUN, (w, at: number, all: string) => (/^\s*(?:%|per ?cent|(?:calendar |working |business |clear )?(?:days?|hours?|months?|minutes?|weeks?|dollars|euros|rupees)\b)/i.test(all.slice(at + w.length)) ? String(wordNumber(w)) : w))
     .replace(/(\d)\s*per ?cent\b/gi, '$1%');
   return { s: out, clash };
 }
@@ -121,7 +121,11 @@ export interface OpenTerm {
 }
 const HEDGE = /\b(?:if possible|unless|except|provided that|subject to(?! a (?:maximum|cap))|proposed?|tentative(?:ly)?|to be (?:agreed|confirmed|advised)|for the first|until further|no longer|not (?:apply|applicable|required)|previously|formerly|instead of|expected to|we (?:would|will) (?:like|propose)|requests?|requested|only (?:if|when|where)|in case of|during)\b/i;
 export const NOT_THE_CLIENT_PAYING = /\b(?:disput|quer(?:y|ies)|claims?\b|discount|rebate|early|sub-?contractor|carriers?\b|transporters?\b|hauliers?\b|vendors?\b|interest|overdue|reminder|contest|object(?:ion)?s?\b)/i;
-const PAY = /\b(?:pay|pays|paid|payable|payments?|net|due|settle[sd]?|credit (?:period|days|terms?)|days of credit)\b/i;
+/** "Transporters' and coordinators' bills are cleared in 21 days" is about the coordinator's bill too. */
+const notTheClient = (s: string) => NOT_THE_CLIENT_PAYING.test(s.replace(/\b(?:carriers?|transporters?|hauliers?|vendors?)['’]?s?['’]?\s+(?:and|or)\s+(?:the\s+)?(?=co-?ordinator)/gi, ''));
+/** What the client pays, or does not: never an instruction for the people who load. */
+export const ABOUT_FEES = /\bseparate (?:letter|agreement|schedule|paper)\b|\bno (?:separate|extra|other|additional|further) (?:charges?|fees?|costs?)\b/i;
+const PAY = /\b(?:pay|pays|paid|payable|payments?|net|due|settle[sd]?|clear(?:s|ed) .{0,40}\b(?:bills?|invoices?)|(?:bills?|invoices?) (?:is|are|gets?) cleared|credit (?:period|days|terms?)|days of credit)\b/i;
 export const DATE = String.raw`(?:\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`;
 const MODE_WORDS: [RegExp, 'ocean' | 'air' | 'road'][] = [[/\b(?:ocean|sea)\b/i, 'ocean'], [/\bair\b/i, 'air'], [/\b(?:road|trucks?|lorr(?:y|ies)|surface)\b/i, 'road']];
 const hoursOf = (n: string, unit: string) => Number(n) * (/^m/i.test(unit) ? 1 / 60 : /^d/i.test(unit) ? 24 : 1);
@@ -173,11 +177,11 @@ export function termsIn(text: string, now: number): { terms: TermRead[]; open: O
     if (ASIDE.test(s)) continue;
 
     // ---- forms the agreement reader does not know
-    const pays = PAY.test(s) && /\b\d{1,3}\s*(?:calendar |working |business )?days?\b/i.test(s) && !NOT_THE_CLIENT_PAYING.test(s) && !/\b(?:notice|proof of delivery|POD)\b/i.test(s);
+    const pays = PAY.test(s) && /\b\d{1,3}\s*(?:calendar |working |business )?days?\b/i.test(s) && !notTheClient(s) && !/\b(?:notice|proof of delivery|POD)\b/i.test(s);
     if (pays) {
       const n = /\b(\d{1,3})\s*(?:calendar |working |business )?days?\b/i.exec(s) ?? /\bnet\s+(\d{1,3})\b/i.exec(s);
       if (n) take('paymentDays', Number(n[1]));
-    } else if (/\bnet\s+\d{1,3}\b/i.test(s) && PAY.test(s) && !NOT_THE_CLIENT_PAYING.test(s)) take('paymentDays', Number(/\bnet\s+(\d{1,3})\b/i.exec(s)![1]));
+    } else if (/\bnet\s+\d{1,3}\b/i.test(s) && PAY.test(s) && !notTheClient(s)) take('paymentDays', Number(/\bnet\s+(\d{1,3})\b/i.exec(s)![1]));
     const leaves = /^(?:how do we part ways|leaving|ending|exit|termination)\b/i.test(s) || /\b(?:(?:wish(?:es)?|wants?) to (?:stop|end|leave|cancel)|withdraw|foreclose[ds]?|warning in writing)\b/i.test(s);
     if (leaves && !/\d+\s*(?:days?|weeks?|months?)\b/i.test(s) && /\b(?:cycles?|quarters?|seasons?)\b/i.test(s) && !/\bnotice\b/.test(s)) open.push({ key: 'noticeDays', passage: b.said, at: b.at, why: 'It is not a number of days.' });
     const notice = (leaves || /\bnotice\b/i.test(s)) && /\b(\d{1,3})\s*(days?|months?|weeks?)\b/i.exec(s);
@@ -235,7 +239,7 @@ export function termsIn(text: string, now: number): { terms: TermRead[]; open: O
     const r = readClientContract(said1);
     for (const t of r.terms) {
       if (mine.has(t.key)) continue;
-      if (t.key === 'paymentDays' && (NOT_THE_CLIENT_PAYING.test(s) || !PAY.test(s))) continue; // a time to dispute, or what carriers are paid
+      if (t.key === 'paymentDays' && (notTheClient(s) || !PAY.test(s))) continue; // a time to dispute, or what carriers are paid
       if (t.key === 'onTimeTarget' && /\b(?:sub-?contractor|carriers?|transporters?|hauliers?)\b/i.test(s)) continue; // what the provider asks of others
       add(t.key, t.value);
     }
@@ -264,6 +268,7 @@ export function doubtOf(key: TermKey, value: number | string, s: string, now: nu
     if (new Set(all).size > 1) return 'It gives more than one figure, each for a part of the work or of the time.';
   }
   if (key === 'paymentDays') {
+    if (/\b(?:where|if|when|provided|as long as|so long as|only once|in case)\b[^.]*\b(?:attached|missing|enclosed|complete|correct|in order|with (?:it|the)|original\w*|agreed|undisputed|carr(?:y|ies)|has|have|shows?|bears?)\b/i.test(s)) return 'It holds only under a condition.';
     if (/^\W*(?:if|when|where|for)\b[^,]{0,60}\b(?:by the|before the|reach\w*|arriv\w*|received|later than|comes? in|handed in)\b/i.test(s)) return 'It depends on when the invoice arrives.';
     if (/\b(?:working|business)\s+days?\b/i.test(s)) return 'It counts working days, and the terms are kept in calendar days.';
     if (/\bend of (?:the )?month|\bmonth[- ]end\b|\bEOM\b|\blast day of/i.test(s) || /\bdays?\s+(?:of|from|after)\s+(?:the\s+)?(?:receipt of (?:the )?goods|delivery|proof of delivery|POD|shipment|dispatch)\b/i.test(s)) return 'The days do not run from the invoice date.';
@@ -357,7 +362,7 @@ export function clientIn(text: string): { names: { name: string; passage: string
   for (const line of t.matchAll(new RegExp(String.raw`^[ \t]*([^\n]{2,80}?${HERE}${LEGAL})${THERE}[^\n]*\b(?:and|appoints?|engages?|hires?)\b[^\n]*$`, 'gim'))) if (/^[A-Z]/.test(line[1].trim()) && US.test(line[0])) return one(line[1], line[0], line.index);
   // the letterhead, or the only company the paper names
   const all = new Map<string, { name: string; passage: string; at: number }>();
-  for (const m of t.matchAll(new RegExp(String.raw`(?:^|[:,(]|\s{2,}|\b(?:for|by|from|between|and)\s)\s*(?:For\s+)?((?:[A-Z][\w&'.-]*\s+(?:and\s+|of\s+|&\s+)?){1,6}(?:${LEGAL}|${LEGAL.toUpperCase()}))(?![A-Za-z])`, 'gm'))) {
+  for (const m of t.matchAll(new RegExp(String.raw`(?:^|[:,(]|\(?\b[\dA-Da-d][.)]|\s{2,}|\b(?:for|by|from|between|and)\s)\s*(?:For\s+)?((?:[A-Z][\w&'.-]*\s+(?:and\s+|of\s+|&\s+)?){1,6}(?:${LEGAL}|${LEGAL.toUpperCase()}))(?![A-Za-z])`, 'gm'))) {
     const name = title(tidyName(m[1].replace(/^\W*made up\W+/i, '')));
     if (US.test(name) || all.has(name.toLowerCase())) continue;
     all.set(name.toLowerCase(), { name, passage: words(src.slice(m.index!, m.index! + m[0].length)), at: m.index! + m[0].indexOf(m[1]) });
@@ -440,6 +445,7 @@ export function instructionsIn(text: string): Handling[] {
     if (/^(?:from|to|cc|subject|date|sent)\s*:/i.test(one)) continue;
     const label = LABEL.exec(one);
     const body = (label ? label[1] : one).trim();
+    if (ABOUT_FEES.test(body)) continue;
     if (body.length < 5 || body.length > 240 || /\?$/.test(body) || /(?:INR|USD|EUR|Rs\.?|[₹$€])\s?\d/i.test(body)) continue;
     const paper = PAPER.test(body.replace(/\bproof of delivery\b/i, ''));
     const times = timesIn(body);

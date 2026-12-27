@@ -7,7 +7,7 @@
 //
 // Neither ever settles a value: a miss becomes a question here, not a guess.
 import type { TermKey } from './clientcontract';
-import { AI_NOTE, DATE, dateIn, figures, NOT_THE_CLIENT_PAYING, plainly, timesIn, wordNumber, words } from './setuptext';
+import { ABOUT_FEES, AI_NOTE, DATE, dateIn, figures, NOT_THE_CLIENT_PAYING, plainly, timesIn, wordNumber, words } from './setuptext';
 
 export interface Line {
   /** the sentence with its numbers as figures, for the rules */
@@ -269,7 +269,10 @@ const DONE = /\b(?:is|are|gets?|goes|go|rides?|travels?|stands?|comes?|lies?|sit
 const HELD = /\b(?:strapped|lashed|wedged|chocked|(?:shrink-?)?wrapped|padded|tied (?:down|up)|bolted|secured|upright|face (?:up|down)|not allowed|not permitted|forbidden|prohibited|is the (?:maximum|limit|most))\b/i;
 const REQUEST = /\b(?:could|would|can|will) (?:you|your|the|somebody|someone)\b/i;
 /** A sentence that tells somebody what to do with the goods, the truck or the door. */
-export const isDuty = (s: string) => (!/\?\s*$/.test(s) || REQUEST.test(s)) && (HELD.test(s) || /\ballow (?:\d|half|an? |one|extra|some)|\bcarr(?:y|ies)\b[^.]*\b(?:originals?|papers?|permits?|list|documents?|copy|copies|certificates?)\b/i.test(s) || (GOODS.test(s) && REQUEST.test(s)) || (GOODS.test(s) && (ORDER.test(s) || MUST.test(s) || DONE.test(s))) || (new RegExp(`^(?:please |pls |kindly )?(?:do not|don['’]t|never|no\\s+\\w+ing|${VERB})\\b`, 'i').test(s) && s.split(' ').length > 3) || /\b(?:safety (?:shoes|vests?|boots)|helmets?|vests?|gloves|ramp|tail[- ]?lift|crane|gate ?pass|dry ice|blankets?)\b/i.test(s));
+/** "We want kraft paper on the floor", "Sacks: eight high and not one more", "When it rains, loading stops". */
+const WISH = /^(?:we (?:want|expect|like|insist|ask)|(?:when|if|while) it (?:rains?|is (?:raining|wet|hot)|snows?))\b/i;
+const STACKED = /\b(?:(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+high|not one more|and no (?:more|higher))\b/i;
+export const isDuty = (s: string) => !ABOUT_FEES.test(s) && (!/\?\s*$/.test(s) || REQUEST.test(s)) && (HELD.test(s) || /\ballow (?:\d|half|an? |one|extra|some)|\bcarr(?:y|ies)\b[^.]*\b(?:originals?|papers?|permits?|list|documents?|copy|copies|certificates?)\b/i.test(s) || (GOODS.test(s) && (REQUEST.test(s) || WISH.test(s) || STACKED.test(s))) || (GOODS.test(s) && (ORDER.test(s) || MUST.test(s) || DONE.test(s))) || (new RegExp(`^(?:please |pls |kindly )?(?:do not|don['’]t|never|no\\s+\\w+ing|${VERB})\\b`, 'i').test(s) && s.split(' ').length > 3) || /\b(?:safety (?:shoes|vests?|boots)|helmets?|vests?|gloves|ramp|tail[- ]?lift|crane|gate ?pass|dry ice|blankets?)\b/i.test(s));
 /** Headings over notes for the people who load, move and deliver. */
 const CARE_HEAD = /\b(?:pack\w*|load\w*|unload\w*|handling|on the road|care of|cargo|drivers?|warehouse|site rules?|storage|stowage|transport notes|cold chain|at the (?:gate|dock|store|site)|goods|do'?s)\b/i;
 const QUIET = /\b(?:invoices?|payments?|rates?|quotations?|agreement|contract|parties|party|meeting|e-?mail|courts?|law|tell me|call me|let me know|see you|attached|enclosed|find attached|sheet you|which one|do you have|not know|argue|verify|asking them)\b/i;
@@ -280,7 +283,7 @@ export const weighs = (l: Line) => {
   const s = l.s;
   if (MADE_UP.test(s) && s.length < 110) return false;
   if (GREETING.test(s) || /^(?:signed|for side|made in|in witness|date[d:]|page \d)/i.test(s)) return false;
-  return spansIn(s).length > 0 || /\d\s*%|\bINR\s?\d|(?:USD|EUR|[$€£])\s?\d|\d\s?(?:USD|EUR)\b/i.test(s) || timesIn(s).length > 0 || new RegExp(DATE).test(s) || (likelyDuty(l) && s.length > 14) || /\b\d{1,3}(?:,\d{2,3})+\b/.test(s);
+  return spansIn(s).length > 0 || /\d\s*%|\bINR\s?\d|(?:USD|EUR|[$€£])\s?\d|\d\s?(?:USD|EUR|dollars|euros?|rupees)\b|\b(?:dollars|euros|rupees)\b.*\boff\b/i.test(s) || timesIn(s).length > 0 || new RegExp(DATE).test(s) || (likelyDuty(l) && s.length > 14) || /\b\d{1,3}(?:,\d{2,3})+\b/.test(s);
 };
 
 /** The one time of day in a sentence about when a door or a load closes, as HH:MM; undefined when there is none or more than one. */
