@@ -122,8 +122,12 @@ export function fxFromEvents(events: Iterable<{ type: string }>): Partial<Record
 }
 export const fxRate = (c: Ccy) => FX[c];
 export const toInr = (v: number, c: Ccy) => v * FX[c];
-export const fmtMoney = (v: number, c: Ccy) =>
-  new Intl.NumberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(v);
+const moneyIn = new Map<Ccy, Intl.NumberFormat>(); // kept: a quote is made thousands of times, and a formatter is slow to make
+export const fmtMoney = (v: number, c: Ccy) => {
+  let f = moneyIn.get(c);
+  if (!f) moneyIn.set(c, (f = new Intl.NumberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { style: 'currency', currency: c, maximumFractionDigits: 0 })));
+  return f.format(v);
+};
 
 // ---------- load building ----------
 const OCEAN_EQ = [
