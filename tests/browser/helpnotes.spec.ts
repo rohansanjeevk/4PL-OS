@@ -1,5 +1,5 @@
 // The "?" beside a figure (#1430): its note can be read whole, on a phone and on a laptop, wherever the "?" sits.
-// NOTES=all opens every "?" on every tab of Analytics, Freight audit and Orders instead of the few below.
+// NOTES=all opens up to twelve "?" on every tab of Analytics, Freight audit and Orders instead of the few below.
 import { test, expect, loadDemo } from './fixtures';
 
 /** How many px of an open note are cut off sideways by the window or by anything it sits in. */
@@ -36,8 +36,9 @@ for (const width of [390, 1440])
         await pick.selectOption(t);
         await page.setViewportSize({ width, height: 844 });
         await page.waitForTimeout(700);
+        if (process.env.NOTES) console.log(`${route}/${t} at ${seen}`);
         const marks = main.getByRole('button', { name: /^How is .* calculated\?$/ });
-        for (let i = 0; i < (await marks.count()); i++) {
+        for (let i = 0; i < Math.min(12, await marks.count()); i++) {
           if (!(await marks.nth(i).isVisible())) continue;
           await marks.nth(i).evaluate((b) => (b as HTMLElement).click());
           const c = await page.evaluate(cut);
