@@ -8,6 +8,7 @@ import { useUi } from './Shell';
 import { QuotesView } from './Quotes';
 import { InventoryView } from './Inventory';
 import { LaneCostView } from './LaneCost';
+import { RoadPracticeDocuments } from './RoadPracticeDocuments';
 import { LandedCompareView } from './LandedCompare';
 import { ReturnsView } from './Returns';
 import { BrandReturnsView } from './BrandReturns';
@@ -799,6 +800,8 @@ function LoadPanel({ load }: { load: LoadState }) {
           </label>
         </div>
       )}
+
+      {k.canSimulate && k.workspace === 'sandbox' && load.simulated && load.status === 'Booked' && load.legs.some(l => l.mode === 'road') && <RoadPracticeDocuments key={load.id} load={load} />}
 
       {load.legs.map((leg) => (
         <LegTender key={leg.seq} load={load} legSeq={leg.seq} weights={w} carbonPrice={carbonPrice} disabled={busy || !live || !k.canWrite} run={run} />
