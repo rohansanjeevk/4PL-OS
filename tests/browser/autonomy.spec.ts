@@ -29,6 +29,7 @@ test('acting alone: off by default, admin-set limit shown in the header with a b
   await expect(panel.getByLabel('Acting alone')).toContainText('Every move waits for a person');
   await panel.getByRole('group', { name: 'Autonomy level' }).getByRole('button', { name: 'Act alone' }).click();
   await panel.getByLabel('Limit for acting alone per move').fill('15000');
+  await panel.getByLabel('Limit for acting alone in 24 hours').fill('40000');
   await panel.getByRole('button', { name: 'Save limits' }).click();
   await expect(chip).toContainText('Acting alone up to ₹15,000 a move');
   const banner = page.getByRole('status', { name: 'Limit for acting alone changed' });

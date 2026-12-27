@@ -91,7 +91,7 @@ import { bookingArrival, bookingEvents, bookingTrial, trialKey, cancelBookingEve
 import { guardNegotiation, isNegotiationEvent, openNegotiation, replyEvents, stopNegotiation, type Subject } from './negotiation';
 import { fitSteps } from './twin';
 import type { Rehearsal, Trial } from './agents/rehearse';
-import { decisionEvents, projectLimits, projectPlans, type Plan, type PlanState } from './ops';
+import { decisionEvents, guardRoom, projectLimits, projectPlans, spentAlone, type Plan, type PlanState } from './ops';
 import { earnedKinds, projectBars, standings } from './autonomy';
 import { acceptance, decidedMoves } from './overrides';
 type Panel = Awaited<ReturnType<(typeof sources)['network']['load']>>;
@@ -1178,6 +1178,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     throw new Error('not connected');
   });
   const bookingWritten = useRef<KernelEvent[]>([]); // booking documents written here and not yet back in the log
+  const roomLog = useRef<() => KernelEvent[]>(() => {
+    throw new Error('not connected');
+  });
+  const roomWritten = useRef<{ ws: Workspace; event: KernelEvent }[]>([]); // the ops room's records written here and not yet back in the log
   const put = useCallback(async (path: string, data: Record<string, unknown>) => {
     if (!queue.current) throw new Error('not connected');
     // Shared stores cannot enforce this event yet; neither direct nor batch writes may submit it.
@@ -1207,6 +1211,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       guardNegotiation(pending as KernelEvent[], bookingCtx.current(), (e) => e.type === 'AGENT_DECIDED' || e.type === 'AGENT_DONE');
     }
     guardAutopilot(written, () => bookingCtx.current()); // the autopilot is held to the same limits and record (#1209)
+    guardRoom(written, () => roomLog.current(), Date.now()); // the ops room's ceiling for a day, over every plan (#1395)
     // a live event document has its own path, so the sandbox and live copies of one event never share one (#303)
     // a batch too big for one shared-store document goes as parts that each fit (#918)
     const q = queue.current;
@@ -1214,11 +1219,14 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (byAgent) agentsWritten.current = [...agentsWritten.current, ...written];
     const held = booking || written.some((e) => e.type === 'TENDER_SENT' && e.actor === 'system'); // the autopilot's too
     if (held) bookingWritten.current.push(...(pending as KernelEvent[]));
+    const byRoom = written.filter((e) => e.type === 'OPS_PLAN' || e.type === 'OPS_PLAN_DECIDED' || e.type === 'OPS_ACTED_ALONE' || e.type === 'OPS_LIMITS_SET' || e.type === 'MITIGATION').map((event) => ({ ws: wsRef.current, event: event as KernelEvent }));
+    roomWritten.current.push(...byRoom);
     try {
       await Promise.all(fitDoc(workspacePath(path, wsRef.current), stampWorkspace(path, data, wsRef.current)).map((d) => q.put(d.path, d.data)));
     } catch (e) {
       if (byAgent) agentsWritten.current = agentsWritten.current.filter((x) => !written.includes(x));
       if (held) bookingWritten.current = bookingWritten.current.filter((x) => !(pending as KernelEvent[]).includes(x));
+      roomWritten.current = roomWritten.current.filter((x) => !byRoom.includes(x));
       throw e;
     }
   }, [backend]);
@@ -1792,7 +1800,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
         ?? (auto && justSaved.current?.workspace === workspace && justSaved.current.plan.id === plan.id ? justSaved.current.plan : null);
       if (!current) throw new Error('Plan unavailable. Refresh before approving.');
       // acting alone is checked against the limits and earned kinds in the event log, not what the screen holds (#247)
-      const alone = auto ? { limits: projectLimits(events), earned: earnedKinds(standings(acceptance(decidedMoves(plans, events)), reviews.values(), projectBars(events))) } : undefined;
+      const log = roomLog.current();
+      const alone = auto ? { limits: projectLimits(log), spentInr: spentAlone(log, Date.now()), earned: earnedKinds(standings(acceptance(decidedMoves(plans, events)), reviews.values(), projectBars(events))) } : undefined;
       const d = decisionEvents(current, approved, shipments, exceptions, me, auto, Date.now(), alone);
       for (const e of d.events) await writeEvent(e);
       const moves = d.moves,
@@ -2010,6 +2019,11 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
 
   // ---- the booking agent (#1173) ----
+  roomLog.current = () => {
+    roomWritten.current = roomWritten.current.filter((x) => x.ws !== workspace || !eventIds.has(x.event.id));
+    const extra = roomWritten.current.filter((x) => x.ws === workspace).map((x) => x.event);
+    return extra.length ? [...events, ...extra] : events;
+  };
   bookingCtx.current = () => {
     const t = Date.now();
     const extra = (bookingWritten.current = bookingWritten.current.filter((e) => !eventIds.has(e.id)));
