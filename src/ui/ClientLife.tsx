@@ -37,10 +37,11 @@ export function ClientLife() {
   const ships = useMemo(() => [...k.archived.values(), ...k.shipments.values()], [k.archived, k.shipments]);
   const q = quarterOf(k.now);
   const service = useMemo(() => {
-    const m = new Map<string, { onTime: number | null; target: number }>();
+    const m = new Map<string, { onTime: number | null; target: number; agreed: boolean }>();
     for (const c of CLIENTS) {
       const rows = buildRows({ from: q.from, to: q.to, client: c.id }, ships, k.exceptions, k.contractFor, k.orders, k.loads);
-      m.set(c.id, { onTime: MEASURE.onTime.calc(rows).value, target: targetFor(c.id, k.targets).value });
+      const target = targetFor(c.id, k.targets);
+      m.set(c.id, { onTime: MEASURE.onTime.calc(rows).value, target: target.value, agreed: target.source !== 'default' });
     }
     return m;
   }, [ships, k.exceptions, k.contractFor, k.orders, k.loads, k.targets, q.from, q.to]);
