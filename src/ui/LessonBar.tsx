@@ -220,7 +220,7 @@ export function LessonBar({ id, go, onExit }: { id: string; go: (r: Route) => vo
                 {step.ask && (
                   <div className="mt-1 flex flex-wrap gap-1.5" role="group" aria-label="Choose an answer">
                     {step.ask.choices(facts).map((c) => (
-                      <button key={c} onClick={() => answer(c)} className={cx('h-7 rounded-[4px] border px-2.5 text-[12.5px]', wrong === c ? 'border-red text-red' : 'border-line bg-raise hover:border-ai')}>
+                      <button key={c} onClick={() => answer(c)} className={cx('min-h-7 max-w-full rounded-control border px-2.5 py-1 text-left text-small [overflow-wrap:anywhere]', wrong === c ? 'border-red text-red' : 'border-line bg-raise hover:border-ai')}>
                         {c}
                       </button>
                     ))}
