@@ -41,6 +41,11 @@
 //               the day one is applied
 //   storage     each day, the pallets a customer has stored or picked-and-waiting at the end of the day (UTC) is
 //               that day's pallet-days
+//   task        value-added work beyond storage (WMS_TASK_DONE: kitting, labelling, repacking or other, in
+//               units, cartons or pallets, against a customer and where it applies a pick list or a notice),
+//               billed per task at the customer's own task rates, which sit with its other rates in the
+//               admin-only customer setting. A task with no rate set shows on the bill at zero, never priced
+//               by guesswork
 //   billing     A bill for a period is pallet-days × the storage rate (a per-item rate where the customer has
 //               one) plus pallets received and pallets dispatched, each × the handling rate. The monthly bill runs
 //               to the customer’s cut-off day and is topped up to its minimum monthly charge where it comes to
@@ -74,7 +79,7 @@ export interface WmsRequestLine {
 export type WmsPickLine = WmsLine;
 export type WmsEvent =
   | { type: 'WMS_SITE_SET'; site: string; aisles: number; bays: number; levels: number; simulated?: boolean }
-  | { type: 'WMS_CUSTOMER_SET'; customerId: string; name: string; site: string; storagePalletDayInr: number; inboundPalletInr: number; monthlyMinimumInr?: number; cutoffDay?: number; skuStorageRates?: WmsSkuRate[]; gstState?: string; simulated?: boolean }
+  | { type: 'WMS_CUSTOMER_SET'; customerId: string; name: string; site: string; storagePalletDayInr: number; inboundPalletInr: number; monthlyMinimumInr?: number; cutoffDay?: number; skuStorageRates?: WmsSkuRate[]; taskRates?: WmsTaskRate[]; gstState?: string; simulated?: boolean }
   | { type: 'WMS_ASN_SET'; asnId: string; customerId: string; ref: string; expectedAt: number; lines: WmsLine[]; simulated?: boolean }
   | { type: 'WMS_RECEIVED'; asnId: string; at: number; lines: WmsLine[]; note?: string }
   | { type: 'WMS_PUTAWAY'; asnId: string; sku: string; location: string; at: number }
@@ -91,6 +96,7 @@ export type WmsEvent =
   | { type: 'WMS_STOCK_COUNTED'; countId: string; customerId: string; sku: string; location?: string; countedPallets: number; countedUnits: number; at: number; simulated?: boolean }
   | { type: 'WMS_STOCK_ADJUSTED'; adjustmentId: string; countId: string; reason: WmsAdjustReason; at: number; simulated?: boolean }
   | { type: 'WMS_ADJUSTMENT_APPROVED'; adjustmentId: string; at: number }
+  | { type: 'WMS_TASK_DONE'; taskId: string; customerId: string; kind: WmsTaskKind; quantity: number; unit: WmsTaskUnit; pickId?: string; asnId?: string; at: number; simulated?: boolean }
   | { type: 'WMS_BILL_APPROVED'; billId: string; customerId: string; from: number; to: number; totalInr: number; simulated?: boolean };
 
 /** A per-item storage rate, in place of the customer’s base pallet-day rate for that item. */
@@ -105,6 +111,16 @@ export const WMS_ADJUST_REASONS: WmsAdjustReason[] = ['damaged', 'found', 'misco
  *  larger, waits for a second person. */
 export const WMS_ADJUST_THRESHOLD_PALLETS = 2;
 export const WMS_ADJUST_THRESHOLD_PCT = 5;
+export type WmsTaskKind = 'kitting' | 'labelling' | 'repacking' | 'other';
+export const WMS_TASK_KINDS: WmsTaskKind[] = ['kitting', 'labelling', 'repacking', 'other'];
+export type WmsTaskUnit = 'units' | 'cartons' | 'pallets';
+export const WMS_TASK_UNITS: WmsTaskUnit[] = ['units', 'cartons', 'pallets'];
+/** A per-task rate for value-added work, beside the customer's storage and handling rates. */
+export interface WmsTaskRate {
+  kind: WmsTaskKind;
+  unit: WmsTaskUnit;
+  rateInr: number;
+}
 export type WmsSlotKind = 'receiving' | 'dispatch';
 export type WmsGateStage = 'arrived' | 'on dock' | 'released';
 
@@ -128,6 +144,7 @@ export const WMS_EVENT_FAMILY: Record<WmsEvent['type'], FamilyId> = {
   WMS_STOCK_COUNTED: 'warehouse',
   WMS_STOCK_ADJUSTED: 'warehouse',
   WMS_ADJUSTMENT_APPROVED: 'warehouse',
+  WMS_TASK_DONE: 'warehouse',
   WMS_BILL_APPROVED: 'billing',
 };
 
@@ -142,6 +159,7 @@ export interface WmsCustomer {
   /** the day of the month the monthly bill runs to, 1 to 28 */
   cutoffDay: number;
   skuStorageRates: WmsSkuRate[];
+  taskRates: WmsTaskRate[];
   /** GST state code for the client invoice’s place of supply, where known */
   gstState?: string;
   /** when the customer was first set up: no minimum is charged for a month that ended before it */
@@ -273,6 +291,18 @@ export interface WmsAdjustment {
   removed: WmsPallet[];
   simulated: boolean;
 }
+export interface WmsTask {
+  taskId: string;
+  customerId: string;
+  kind: WmsTaskKind;
+  quantity: number;
+  unit: WmsTaskUnit;
+  pickId?: string;
+  asnId?: string;
+  by: string;
+  at: number;
+  simulated: boolean;
+}
 export interface WmsState {
   sites: Map<string, { aisles: number; bays: number; levels: number; locations: string[] }>;
   customers: Map<string, WmsCustomer>;
@@ -287,6 +317,7 @@ export interface WmsState {
   requests: Map<string, WmsRequest>;
   counts: Map<string, WmsCount>;
   adjustments: Map<string, WmsAdjustment>;
+  tasks: Map<string, WmsTask>;
   /** events refused by the rules above, with the reason, so a screen can say why something did not happen */
   refused: { type: string; reason: string; at: number; by: string }[];
 }
@@ -360,12 +391,12 @@ export type WmsLog = 'team' | 'customer copy';
 /** The warehouse as the log tells it, as of `asOf` (default: everything). */
 export function projectWms(events: readonly KernelEvent[], asOf = Infinity, log: WmsLog = 'team'): WmsState {
   const copy = log === 'customer copy';
-  const st: WmsState = { sites: new Map(), customers: new Map(), asns: new Map(), pallets: new Map(), picks: new Map(), dockSetup: new Map(), carrierLinks: new Map(), slots: new Map(), bills: new Map(), requests: new Map(), counts: new Map(), adjustments: new Map(), refused: [] };
+  const st: WmsState = { sites: new Map(), customers: new Map(), asns: new Map(), pallets: new Map(), picks: new Map(), dockSetup: new Map(), carrierLinks: new Map(), slots: new Map(), bills: new Map(), requests: new Map(), counts: new Map(), adjustments: new Map(), tasks: new Map(), refused: [] };
   let cur: KernelEvent | undefined;
   const no = (type: string, reason: string) => st.refused.push({ type, reason, at: cur?.recordedAt ?? 0, by: cur?.actor ?? '' });
   // events written in the same millisecond can come back in any order (a batch, the practice loader): within one
   // millisecond, apply them in the order the rules need: site, customer, notice, receipt, putaway, pick list, pick, dispatch
-  const rank: Record<string, number> = { WMS_SITE_SET: 0, WMS_CUSTOMER_SET: 1, WMS_ASN_SET: 2, WMS_DISPATCH_REQUESTED: 2, WMS_DISPATCH_DECLINED: 3, WMS_RECEIVED: 3, WMS_PUTAWAY: 4, WMS_PICK_LIST_SET: 5, WMS_PICKED: 6, WMS_DISPATCHED: 7, WMS_DOCK_SETUP_SET: 8, WMS_CARRIER_LINK_SET: 9, WMS_SLOT_BOOKED: 10, WMS_TRUCK_GATE: 11, WMS_SLOT_CANCELLED: 12, WMS_STOCK_COUNTED: 13, WMS_STOCK_ADJUSTED: 14, WMS_ADJUSTMENT_APPROVED: 15, WMS_BILL_APPROVED: 16 };
+  const rank: Record<string, number> = { WMS_SITE_SET: 0, WMS_CUSTOMER_SET: 1, WMS_ASN_SET: 2, WMS_DISPATCH_REQUESTED: 2, WMS_DISPATCH_DECLINED: 3, WMS_RECEIVED: 3, WMS_PUTAWAY: 4, WMS_PICK_LIST_SET: 5, WMS_PICKED: 6, WMS_DISPATCHED: 7, WMS_DOCK_SETUP_SET: 8, WMS_CARRIER_LINK_SET: 9, WMS_SLOT_BOOKED: 10, WMS_TRUCK_GATE: 11, WMS_SLOT_CANCELLED: 12, WMS_STOCK_COUNTED: 13, WMS_STOCK_ADJUSTED: 14, WMS_ADJUSTMENT_APPROVED: 15, WMS_TASK_DONE: 16, WMS_BILL_APPROVED: 17 };
   // picks written in one millisecond apply oldest-putaway first, so a batch cannot break first in, first out
   const putaways = events.filter((e) => e.type === 'WMS_PUTAWAY') as (KernelEvent & { location: string; at: number })[];
   const putawayAt = (e: KernelEvent) => {
@@ -389,11 +420,14 @@ export function projectWms(events: readonly KernelEvent[], asOf = Infinity, log:
       st.sites.set(e.site, { aisles: e.aisles, bays: e.bays, levels: e.levels, locations });
     } else if (e.type === 'WMS_CUSTOMER_SET') {
       const skuRates = e.skuStorageRates ?? [];
+      const taskRates = e.taskRates ?? [];
       const termsOk =
         (e.monthlyMinimumInr === undefined || (Number.isFinite(e.monthlyMinimumInr) && e.monthlyMinimumInr >= 0)) &&
         (e.cutoffDay === undefined || (Number.isInteger(e.cutoffDay) && e.cutoffDay >= 1 && e.cutoffDay <= 28)) &&
         Array.isArray(skuRates) && skuRates.length <= 50 &&
         skuRates.every((r) => r && typeof r.sku === 'string' && r.sku.length > 0 && r.sku.length <= 60 && Number.isFinite(r.storagePalletDayInr) && r.storagePalletDayInr >= 0) &&
+        Array.isArray(taskRates) && taskRates.length <= 20 &&
+        taskRates.every((r) => r && WMS_TASK_KINDS.includes(r.kind) && WMS_TASK_UNITS.includes(r.unit) && Number.isFinite(r.rateInr) && r.rateInr >= 0) &&
         (e.gstState === undefined || /^[0-9]{2}$/.test(e.gstState));
       if (!(e.storagePalletDayInr >= 0 && e.inboundPalletInr >= 0) || !e.name?.trim() || !termsOk) { no(e.type, 'a customer needs a name, rates of zero or more, a cut-off day of 1 to 28 and per-item rates of zero or more'); continue; }
       const was = st.customers.get(e.customerId);
@@ -408,6 +442,7 @@ export function projectWms(events: readonly KernelEvent[], asOf = Infinity, log:
         monthlyMinimumInr: e.monthlyMinimumInr ?? 0,
         cutoffDay: e.cutoffDay ?? 1,
         skuStorageRates: [...bySku.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([sku, storagePalletDayInr]) => ({ sku, storagePalletDayInr })),
+        taskRates: [...new Map(taskRates.map((r) => [`${r.kind}|${r.unit}`, r])).values()].sort((a, b) => a.kind.localeCompare(b.kind) || a.unit.localeCompare(b.unit)),
         ...(e.gstState ? { gstState: e.gstState } : {}),
         since: was?.since ?? raw.recordedAt,
         simulated: !!e.simulated,
@@ -579,6 +614,13 @@ export function projectWms(events: readonly KernelEvent[], asOf = Infinity, log:
       adj.status = 'approved';
       adj.approvedBy = raw.actor;
       adj.appliedAt = e.at;
+    } else if (e.type === 'WMS_TASK_DONE') {
+      if (!st.customers.has(e.customerId)) { no(e.type, 'no such customer'); continue; }
+      if (st.tasks.has(e.taskId)) { no(e.type, 'that task already exists'); continue; }
+      if (!WMS_TASK_KINDS.includes(e.kind) || !WMS_TASK_UNITS.includes(e.unit) || !Number.isFinite(e.quantity) || e.quantity <= 0 || e.quantity > 1_000_000 || !Number.isFinite(e.at) || e.at > raw.recordedAt) { no(e.type, 'a task needs a kind (kitting, labelling, repacking or other), a quantity above zero, a unit (units, cartons or pallets) and a time not in the future'); continue; }
+      if (e.pickId && st.picks.get(e.pickId)?.customerId !== e.customerId) { no(e.type, 'that pick list is not this customer’s'); continue; }
+      if (e.asnId && st.asns.get(e.asnId)?.customerId !== e.customerId) { no(e.type, 'that notice is not this customer’s'); continue; }
+      st.tasks.set(e.taskId, { taskId: e.taskId, customerId: e.customerId, kind: e.kind, quantity: e.quantity, unit: e.unit, ...(e.pickId ? { pickId: e.pickId } : {}), ...(e.asnId ? { asnId: e.asnId } : {}), by: raw.actor, at: e.at, simulated: !!e.simulated });
     } else if (e.type === 'WMS_BILL_APPROVED') {
       const c = st.customers.get(e.customerId);
       if (!c) { no(e.type, 'no such customer'); continue; }
@@ -645,6 +687,8 @@ export function wmsKey(st: WmsState, ev: WmsEvent, now: number): string {
       return ev.adjustmentId;
     case 'WMS_ADJUSTMENT_APPROVED':
       return `${ev.adjustmentId}:approved`;
+    case 'WMS_TASK_DONE':
+      return ev.taskId;
     case 'WMS_BILL_APPROVED':
       return ev.billId;
   }
@@ -656,6 +700,14 @@ export function skuRatesFrom(text: string): WmsSkuRate[] {
     const m = /^(.+?)[,;\t]\s*(\d+(?:\.\d+)?)$/.exec(l);
     if (!m) throw new Error(`Write each item rate as item, rate: "${l.slice(0, 60)}" is not.`);
     return { sku: m[1].trim(), storagePalletDayInr: Number(m[2]) };
+  });
+}
+
+export function taskRatesFrom(text: string): WmsTaskRate[] {
+  return text.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+    const m = /^(kitting|labelling|repacking|other)[,;\t]\s*(units|cartons|pallets)[,;\t]\s*(\d+(?:\.\d+)?)$/.exec(l.toLowerCase());
+    if (!m) throw new Error(`Write each task rate as kind, unit, rate (kitting, units, 12): "${l.slice(0, 60)}" is not.`);
+    return { kind: m[1] as WmsTaskKind, unit: m[2] as WmsTaskUnit, rateInr: Number(m[3]) };
   });
 }
 
@@ -805,7 +857,7 @@ export function stockOf(st: WmsState, customerId: string) {
 
 const dayStart = (t: number) => Math.floor(t / D) * D;
 export interface WmsBillLine {
-  what: 'storage' | 'inbound' | 'outbound' | 'minimum';
+  what: 'storage' | 'inbound' | 'outbound' | 'task' | 'minimum';
   label: string;
   qty: number;
   unit: string;
@@ -861,8 +913,22 @@ function billFor(events: readonly KernelEvent[], customerId: string, from: numbe
   if (!storage.length) storage.push({ what: 'storage', label: 'Storage', qty: 0, unit: 'pallet-days', rateInr: c.storagePalletDayInr, amountInr: 0 });
   const inPallets = [...st.asns.values()].filter((a) => a.customerId === customerId && a.received && a.received.at >= from && a.received.at < to).reduce((n, a) => n + a.received!.lines.reduce((m, l) => m + l.pallets, 0), 0);
   const outPallets = [...st.picks.values()].filter((pk) => pk.customerId === customerId && pk.dispatched && pk.dispatched.at >= from && pk.dispatched.at < to).reduce((n, pk) => n + pk.picked.length, 0);
+  const taskGroups = new Map<string, { kind: WmsTaskKind; unit: WmsTaskUnit; qty: number }>();
+  for (const t of st.tasks.values()) {
+    if (t.customerId !== customerId || t.at < from || t.at >= to) continue;
+    const g = taskGroups.get(`${t.kind}|${t.unit}`) ?? { kind: t.kind, unit: t.unit, qty: 0 };
+    g.qty += t.quantity;
+    taskGroups.set(`${t.kind}|${t.unit}`, g);
+  }
+  const taskLines: WmsBillLine[] = [...taskGroups.values()]
+    .sort((a, b) => a.kind.localeCompare(b.kind) || a.unit.localeCompare(b.unit))
+    .map((g) => {
+      const rateInr = c.taskRates.find((r) => r.kind === g.kind && r.unit === g.unit)?.rateInr ?? 0;
+      return { what: 'task' as const, label: `${g.kind[0].toUpperCase()}${g.kind.slice(1)}`, qty: g.qty, unit: g.unit, rateInr, amountInr: r2(g.qty * rateInr) };
+    });
   const lines: WmsBillLine[] = [
     ...storage,
+    ...taskLines,
     { what: 'inbound', label: 'Receiving and putaway', qty: inPallets, unit: 'pallets', rateInr: c.inboundPalletInr, amountInr: r2(inPallets * c.inboundPalletInr) },
     { what: 'outbound', label: 'Picking and dispatch', qty: outPallets, unit: 'pallets', rateInr: c.inboundPalletInr, amountInr: r2(outPallets * c.inboundPalletInr) },
   ];
@@ -950,6 +1016,7 @@ export function customerView(events: readonly KernelEvent[], customerId: string,
     })),
     dockSlots: [...st.slots.values()].filter((x) => x.customerId === customerId && x.status !== 'cancelled').sort((a, b) => a.start - b.start).map((x) => ({ kind: x.kind, ref: x.kind === 'receiving' ? st.asns.get(x.refId)?.ref : st.picks.get(x.refId)?.orderRef, carrier: x.carrier, dock: x.dock, start: x.start, status: x.status })),
     adjustments: [...st.adjustments.values()].filter((a) => a.customerId === customerId && a.status === 'approved').sort((a, b) => (a.appliedAt ?? 0) - (b.appliedAt ?? 0)).map((a) => ({ sku: a.sku, ...(a.location ? { location: a.location } : {}), deltaPallets: a.deltaPallets, deltaUnits: a.deltaUnits, reason: a.reason, at: a.appliedAt })),
+    tasks: [...st.tasks.values()].filter((t) => t.customerId === customerId).sort((a, b) => a.at - b.at).map((t) => ({ kind: t.kind, quantity: t.quantity, unit: t.unit, at: t.at })),
     bill: wmsBill(events, customerId, from, to, log),
     approvedBills: [...st.bills.values()].filter((b) => b.customerId === customerId).sort((a, b) => a.from - b.from).map((b) => ({ from: b.from, to: b.to, totalInr: b.totalInr })),
   };
@@ -962,8 +1029,8 @@ export function sampleWms(o: { canSimulate: boolean; now: number }): WmsEvent[] 
   const site = 'PRACTICE-WH-BHW';
   const ev: WmsEvent[] = [
     { type: 'WMS_SITE_SET', site, aisles: 2, bays: 10, levels: 3, simulated: true },
-    { type: 'WMS_CUSTOMER_SET', customerId: 'wc-lumen', name: 'Lumen Home (practice)', site, storagePalletDayInr: 28, inboundPalletInr: 150, monthlyMinimumInr: 6000, cutoffDay: 20, skuStorageRates: [{ sku: 'LAMP-200', storagePalletDayInr: 34 }, { sku: 'SOFA-3S', storagePalletDayInr: 60 }], gstState: '27', simulated: true },
-    { type: 'WMS_CUSTOMER_SET', customerId: 'wc-kiran', name: 'Kiran Foods (practice)', site, storagePalletDayInr: 32, inboundPalletInr: 120, monthlyMinimumInr: 4000, cutoffDay: 20, skuStorageRates: [{ sku: 'RICE-25KG', storagePalletDayInr: 36 }], gstState: '29', simulated: true },
+    { type: 'WMS_CUSTOMER_SET', customerId: 'wc-lumen', name: 'Lumen Home (practice)', site, storagePalletDayInr: 28, inboundPalletInr: 150, monthlyMinimumInr: 6000, cutoffDay: 20, skuStorageRates: [{ sku: 'LAMP-200', storagePalletDayInr: 34 }, { sku: 'SOFA-3S', storagePalletDayInr: 60 }], taskRates: [{ kind: 'kitting', unit: 'units', rateInr: 15 }, { kind: 'labelling', unit: 'units', rateInr: 4 }], gstState: '27', simulated: true },
+    { type: 'WMS_CUSTOMER_SET', customerId: 'wc-kiran', name: 'Kiran Foods (practice)', site, storagePalletDayInr: 32, inboundPalletInr: 120, monthlyMinimumInr: 4000, cutoffDay: 20, skuStorageRates: [{ sku: 'RICE-25KG', storagePalletDayInr: 36 }], taskRates: [{ kind: 'kitting', unit: 'units', rateInr: 12 }, { kind: 'labelling', unit: 'units', rateInr: 3 }, { kind: 'repacking', unit: 'cartons', rateInr: 45 }], gstState: '29', simulated: true },
   ];
   const day0 = dayStart(o.now);
   const plan = [
@@ -998,6 +1065,12 @@ export function sampleWms(o: { canSimulate: boolean; now: number }): WmsEvent[] 
     { type: 'WMS_DISPATCHED', pickId: 'pick-practice-wc-lumen-1', shipmentRef: 'PRACTICE-SHP-LUMEN-1', at: day0 - 5 * D + 10 * 3600_000 },
     { type: 'WMS_PICK_LIST_SET', pickId: 'pick-practice-wc-kiran-1', customerId: 'wc-kiran', orderRef: 'PRACTICE-ORDER-KIRAN-1', lines: [{ sku: 'RICE-25KG', pallets: 2, units: 80 }], simulated: true },
   );
+  // value-added work in the last few days, billed per task on the monthly bill
+  ev.push(
+    { type: 'WMS_TASK_DONE', taskId: 'task-practice-kiran-kitting-1', customerId: 'wc-kiran', kind: 'kitting', quantity: 40, unit: 'units', pickId: 'pick-practice-wc-kiran-1', at: day0 - 6 * D + 11 * 3600_000, simulated: true },
+    { type: 'WMS_TASK_DONE', taskId: 'task-practice-kiran-kitting-2', customerId: 'wc-kiran', kind: 'kitting', quantity: 25, unit: 'units', at: day0 - 5 * D + 11 * 3600_000, simulated: true },
+    { type: 'WMS_TASK_DONE', taskId: 'task-practice-kiran-labelling-1', customerId: 'wc-kiran', kind: 'labelling', quantity: 100, unit: 'units', at: day0 - 4 * D + 11 * 3600_000, simulated: true },
+  );
   // docks and yard: a setup, a carrier-link booking for a notice still expected, a dispatch slot for the open
   // pick list, one truck waiting in the yard today and the dispatched order's truck already released
   const slot = (kind: WmsSlotKind, refId: string, customerId: string, carrier: string, dock: number, start: number, bookedBy: 'warehouse' | 'carrier-link', linkId?: string): WmsEvent => ({ type: 'WMS_SLOT_BOOKED', slotId: wmsSlotId(kind, refId, dock, start), site, customerId, kind, refId, carrier, dock, start, bookedBy, ...(linkId ? { linkId } : {}), simulated: true });
@@ -1025,7 +1098,7 @@ export function wmsCard(health: string, attention: boolean): ProcessCard {
     issue: 516,
     title: 'Warehouse for customers',
     framework: 'A light warehouse management layer for a 3PL operator storing for several brands: every receipt, putaway, pick, dispatch and dock slot is an event, picks are first in, first out by putaway time, and each customer sees only its own stock, slots and bill.',
-    what: 'In the sandbox with practice customers, and in the live workspace with your own clients: receiving against advance notices with shortages shown, putaway to empty locations, stock per customer per location, pick lists from order lines, oldest-first picks, dispatch against a shipment, receiving and dispatch dock slots (carriers book by a link in the sandbox only), a yard view of the warehouse’s own trucks, cycle counts with adjustments recorded by reason (over the threshold, a second person approves), and monthly bills to each customer’s cut-off day — storage per pallet-day at per-item rates, handling per pallet in and out, topped up to a minimum monthly charge. A handheld scanner page counts receipts in, puts pallets away and confirms picks. A person approves the bill and it becomes a draft client invoice line (SAC 996729) with GST, never sent. Storage stops on dispatch.',
+    what: 'In the sandbox with practice customers, and in the live workspace with your own clients: receiving against advance notices with shortages shown, putaway to empty locations, stock per customer per location, pick lists from order lines, oldest-first picks, dispatch against a shipment, receiving and dispatch dock slots (carriers book by a link in the sandbox only), a yard view of the warehouse’s own trucks, cycle counts with adjustments recorded by reason (over the threshold, a second person approves), value-added tasks (kitting, labelling, repacking) billed per task, and monthly bills to each customer’s cut-off day — storage per pallet-day at per-item rates, handling per pallet in and out, topped up to a minimum monthly charge. A handheld scanner page counts receipts in, puts pallets away and confirms picks. A person approves the bill and it becomes a draft client invoice line (SAC 996729) with GST, never sent. Storage stops on dispatch.',
     stages: ['Notice', 'Book a dock slot', 'Receive', 'Put away', 'Pick oldest first', 'Dispatch', 'Approve the monthly bill'],
     route: 'network',
     click: ['Warehouse for customers'],

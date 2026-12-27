@@ -38,6 +38,11 @@ test('warehouse for customers: receive, put away, bill, and each customer sees o
   await expect(page.getByTestId('wms-slot').filter({ hasText: 'carrier link (practice)' }).first()).toContainText('receiving');
   await expect(view).toContainText('Practice carrier link');
   await expect(view).toContainText('/dock.html#t=');
+  // value-added tasks: the practice customer opens with kitting and labelling on its bill
+  await expect(view).toContainText('Value-added tasks');
+  await expect(page.getByTestId('wms-task').filter({ hasText: 'kitting' })).toHaveCount(2);
+  await expect(view).toContainText('Kitting');
+  await expect(view).toContainText('Labelling');
   // billing: the monthly bill to the cut-off day, per-item rates and a minimum, approved into a draft invoice
   await expect(view).toContainText('Stock and monthly bills');
   await expect(view).toContainText('Minimum monthly charge top-up');
