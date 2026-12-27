@@ -9,7 +9,7 @@ export function cx(...a: (string | false | null | undefined)[]) {
 }
 
 const sevStyle: Record<Severity, string> = {
-  critical: 'bg-red text-white',
+  critical: 'bg-red text-bg',
   high: 'bg-redbg text-red',
   medium: 'bg-amberbg text-amber',
   low: 'bg-sel text-muted',

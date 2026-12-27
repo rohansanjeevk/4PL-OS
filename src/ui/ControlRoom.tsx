@@ -21,6 +21,7 @@ import { useProcessFacts } from './useProcessFacts';
 import { preferredDrawer, reducedMotion, tokenRgba } from './viz/particles';
 import { drawLand } from './viz/coast';
 import { placeBeside, type Box } from './viz3d/names';
+import { markPath, traceMark, type MarkShape } from './markshape';
 import { Btn, cx, useDialog } from './bits';
 import { openStageWith } from './openStage';
 import { sevDot } from './RadarBits';
@@ -210,17 +211,17 @@ export function ControlRoom({ onClose }: { onClose: () => void }) {
         const [x, y] = xy(l.lat, l.lon);
         g.strokeStyle = css(ring.tone === 'critical' ? '--red' : '--amber');
         g.lineWidth = 2;
-        g.beginPath();
-        g.arc(x, y, 12, 0, Math.PI * 2);
+        traceMark(g, ring.tone === 'critical' ? 'diamond' : 'circle', x, y, 12);
         g.stroke();
       }
       const col = { ok: css('--ok'), risk: css('--amber'), late: css('--red') };
-      for (const h of heads) {
+      // late last, so no other mark at the same place hides one
+      for (const h of [...heads].sort((a, b) => Number(a.tone === 'late') - Number(b.tone === 'late'))) {
         const { lat, lon } = latLonOf(h.pos);
         const [x, y] = xy(lat, lon);
         g.fillStyle = col[h.tone];
-        g.beginPath();
-        g.arc(x, y, 3, 0, Math.PI * 2);
+        // late is a triangle, a little larger, so it is not told from at risk by its colour alone (#1537)
+        traceMark(g, h.tone === 'late' ? 'triangle' : 'circle', x, y, h.tone === 'late' ? 3.6 : 3);
         g.fill();
       }
       // the names last, with a halo, so the shipments do not hide them
@@ -311,7 +312,9 @@ export function ControlRoom({ onClose }: { onClose: () => void }) {
           <div className="pointer-events-none absolute bottom-3 left-5 flex flex-wrap items-center gap-x-4 text-small text-muted" data-testid="cr-legend">
             <Dot color={mode === '3d' ? '#3fe0c5' : 'var(--ok)'} label={`${tones.ok} on plan`} />
             <Dot color={mode === '3d' ? '#ffb648' : 'var(--amber)'} label={`${tones.risk} at risk or with an exception`} />
-            <Dot color={mode === '3d' ? '#ff5b4a' : 'var(--red)'} label={`${tones.late} running late`} />
+            <Dot color={mode === '3d' ? '#ff5b4a' : 'var(--red)'} label={`${tones.late} running late`} shape={mode === '3d' ? 'circle' : 'triangle'} />
+            {mode === '2d' && rings.some((q) => q.tone === 'critical') && <Dot color="var(--red)" label="critical warning" shape="diamond" ring />}
+            {mode === '2d' && rings.some((q) => q.tone !== 'critical') && <Dot color="var(--amber)" label="other warning" ring />}
             <span>{mode === '3d' ? 'Globe in WebGL' : mode === '2d' ? 'Flat map (2D)' : 'Starting the map…'}</span>
           </div>
         </section>
@@ -409,10 +412,13 @@ function Count({ label, value, tone }: { label: string; value: number; tone?: st
 }
 
 /** The swatch matches the drawing: the globe's own colours in 3D, the tokens on the flat map. */
-function Dot({ color, label }: { color: string; label: string }) {
+function Dot({ color, label, shape = 'circle', ring }: { color: string; label: string; shape?: MarkShape; ring?: boolean }) {
+  const p = { fill: ring ? 'none' : color, stroke: ring ? color : 'none', strokeWidth: 1.75 };
   return (
     <span className="inline-flex items-center gap-1.5">
-      <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: color }} aria-hidden />
+      <svg width={14} height={14} viewBox="-7 -7 14 14" data-shape={shape} aria-hidden>
+        {shape === 'circle' ? <circle r={4.6} {...p} /> : <path d={markPath(shape, 4)} strokeLinejoin="round" {...p} />}
+      </svg>
       {label}
     </span>
   );
