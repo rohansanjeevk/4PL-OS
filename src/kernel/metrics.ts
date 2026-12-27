@@ -1074,3 +1074,25 @@ export function tenderHistory(ships: Iterable<ShipmentState>, now: number): { ke
   }
   return [...groups.values()].map(g => ({ key: g.key, mode: g.mode, from: g.from, to: g.to, perMonth: Math.round(g.n / 12 * 10) / 10, carriers: g.carriers, avgWeightKg: g.weightCount ? Math.round(g.totalWeight / g.weightCount) : 0, months: months.map((month, i) => ({ month, legs: g.counts[i] })) })).sort((a, b) => b.perMonth - a.perMonth || a.key.localeCompare(b.key));
 }
+
+// ---------- what the app said, against what happened (#1404) ----------
+export interface HeldUp {
+  k: number;
+  n: number;
+  /** null under MIN_N known outcomes: too few for a rate */
+  value: number | null;
+  lo: number | null;
+  hi: number | null;
+  few: boolean;
+}
+/** Predictions that held up (definition `heldUp` below): right ones over those whose outcome is known. */
+export function heldUp(right: number, wrong: number): HeldUp {
+  const n = right + wrong;
+  if (n < MIN_N) return { k: right, n, value: null, lo: null, hi: null, few: true };
+  const [lo, hi] = wilson(right, n);
+  return { k: right, n, value: right / n, lo, hi, few: false };
+}
+export const SAID_DEFINITIONS = {
+  heldUp: `Of what was said in the period and has a known outcome, the share that was right, with its 95% range; no rate under ${MIN_N} known outcomes. Open, unknown and refused ones are never right or wrong.`,
+  saidMiss: 'Typical miss: hours between the predicted time and the actual delivery, either way; the middle case. Arrivals are taken a set time before the planned delivery.',
+};

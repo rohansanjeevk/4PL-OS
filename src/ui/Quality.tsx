@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { COVERAGE, rangeFor } from '@/kernel/conformal';
 import { useArrival } from './useArrival';
@@ -7,8 +7,11 @@ import type { Filter } from '@/kernel/analytics';
 import { carrierErrors, carrierLabel, group, LEAD_MIN_H, MIN_N, osErrors, WITHIN_H, type Row } from '@/kernel/quality';
 import type { PromiseCheck } from '@/kernel/promise';
 import { lastPromiseCheck, runPromiseCheck, DAYS_BACK } from './twinModel';
-import { Btn, cx, Empty, Intro, PageHead } from './bits';
+import { Btn, cx, Empty, Intro, PageHead, Waiting } from './bits';
 import { LearnedEta } from './LearnedEta';
+
+// what the app said against what happened (#1404), in its own file
+const PredScore = lazy(async () => ({ default: (await import('./PredScore')).PredScore }));
 
 const sh = (h: number) => (!Number.isFinite(h) ? '—' : Math.abs(h) >= 48 ? `${h > 0 ? '+' : '−'}${(Math.abs(h) / 24).toFixed(1)} d` : Math.round(Math.abs(h)) === 0 ? '0 h' : `${h > 0 ? '+' : '−'}${Math.round(Math.abs(h))} h`);
 const ah = (h: number) => (!Number.isFinite(h) ? '—' : h >= 48 ? `${(h / 24).toFixed(1)} d` : `${Math.round(h)} h`);
@@ -44,7 +47,18 @@ export function QualityView({ f }: { f: Filter }) {
   const osLanes = useMemo(() => group(os.filter((e) => e.leadH === 72), (e) => e.lane, (x) => x).filter((r) => r.verdict !== 'too few').slice(0, 8), [os]);
   const [check, setCheck] = useState<PromiseCheck | null>(() => lastPromiseCheck(k));
   const [busy, setBusy] = useState(false);
-  if (!carr.length && !os.length) return <Empty title="Nothing to score yet">Estimates are scored once the steps they were about have happened. Widen the date range, or let the simulator run.</Empty>;
+  const said = (
+    <Suspense fallback={<div className="border-b border-line p-5"><Waiting>Reading the event log</Waiting></div>}>
+      <PredScore f={f} />
+    </Suspense>
+  );
+  if (!carr.length && !os.length)
+    return (
+      <div className="scroll-y h-full">
+        {said}
+        <Empty title="No arrival estimates to compare yet">Estimates are scored once the steps they were about have happened. Widen the date range{k.canSimulate ? ', or let the simulator run' : ''}.</Empty>
+      </div>
+    );
   const os3 = rows.find((r) => r.key === 'OS 72');
   const optimistic = rows.filter((r) => r.verdict === 'optimistic' && !r.key.startsWith('OS'));
   return (
@@ -59,6 +73,7 @@ export function QualityView({ f }: { f: Filter }) {
           </Intro>
         }
       />
+      {said}
       <ArrivalRanges />
       <LearnedEta />
       <section className="bg-bg p-5">
