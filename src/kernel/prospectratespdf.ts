@@ -115,7 +115,7 @@ const NAMES: [RegExp, string][] = [
   [/\bbaf\b|\bbunker(?: adjustment(?: factor)?| surcharge)?|\b(?:low sulphur|low sulfur) (?:fuel )?surcharge|\bfuel(?: surcharge)?\b|\bdiesel(?: (?:surcharge|escalation))?\b|\bfsc\b|\blss\b/i, 'Fuel surcharge'],
   [/\bd?thc\b|\bterminal handling(?: charges?)?/i, 'Terminal handling'],
   [/\bdelivery order(?: fee)?|\bd\/?o (?:fee|charges?)/i, 'Delivery order fee'],
-  [/\bdocumentation\b|\bdoc(?:ument)? (?:fee|charges?)|\bb\/?l (?:fee|charges?)|\bbill of lading fee|\bm?awb (?:fee|charges?)|\bdocket (?:fee|charges?)|\bbill of lading charges?|\blr charges?/i, 'Documentation fee'],
+  [/\bdocumentation\b|\bdoc(?:ument)? (?:fee|charges?)|\bb\/?l (?:fee|charges?)|\bbill of lading fee|\bm?awb (?:fee|charges?)|\bair ?way ?bill(?: (?:fee|charges?))?|\bdocket (?:fee|charges?)|\bbill of lading charges?|\blr charges?/i, 'Documentation fee'],
   [/\bdemurrage\b/i, 'Demurrage'],
   [/\bdetention\b/i, 'Detention'],
   [/\bhalting\b/i, 'Halting charges'],
@@ -152,7 +152,7 @@ function namesIn(s: string): Named[] {
   return out.sort((a, b) => a.at - b.at);
 }
 
-const MONEY = /(USD|US\$|EUR|INR|\$|€|₹)\s*(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s*(USD|EUR|INR)\b/gi;
+const MONEY = /(USD|US\$|EUR|INR|\$|€|₹)\s*(\d+(?:,\d+)*(?:\.\d+)?)|(\d+(?:,\d+)*(?:\.\d+)?)\s*(USD|EUR|INR)\b/gi;
 const PERCENT = /(\d+(?:\.\d+)?)\s*(?:%|per ?cent\b)/gi;
 /** Rupees one way, so no "Rs." ends a sentence and the contract reader sees one spelling. */
 const plain = (s: string) => s.replace(/\bRs\.?\s*(?=\d)|₹\s*/gi, 'INR ').replace(/(\d)\s*\/-/g, '$1').replace(/[“”]/g, '"').replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
@@ -271,14 +271,15 @@ interface Draft {
 
 const extra: Partial<Record<RateKey, string[]>> = {
   carrier: ['carrier name', 'transporter name', 'vendor name', 'shipping line', 'line', 'airline'],
-  origin: ['port of loading', 'load port', 'loading port', 'origin port', 'origin city', 'from city', 'loading point', 'airport of origin', 'origin airport', 'airport of departure', 'pickup', 'source', 'ex'],
-  destination: ['port of discharge', 'discharge port', 'dest', 'destination port', 'destination city', 'to city', 'delivery point', 'unloading point', 'airport of destination', 'destination airport', 'delivery', 'discharge'],
+  origin: ['port of loading', 'load port', 'loading port', 'origin port', 'origin city', 'from city', 'loading point', 'airport of origin', 'origin airport', 'source location', 'loading location', 'pickup location', 'origin location', 'airport of departure', 'pickup', 'source', 'ex'],
+  destination: ['port of discharge', 'discharge port', 'dest', 'destination port', 'destination city', 'to city', 'delivery point', 'unloading point', 'airport of destination', 'destination airport', 'delivery location', 'unloading location', 'destination location', 'delivery', 'discharge'],
   rate: ['rates', 'ocean freight', 'sea freight', 'air freight', 'road freight', 'basic freight', 'base freight', 'freight rate', 'contract rate', 'agreed rate', 'agreed freight', 'freight charges', 'rate per trip', 'rate per kg', 'rate per container', 'unit rate', 'unit price', 'price per unit', 'charge amount', 'all in', 'all in rate', 'all inclusive rate'],
   charge: ['charge name', 'charge code', 'charges', 'surcharges', 'surcharge name', 'particulars', 'accessorial', 'service', 'item', 'additional charge', 'other charges', 'type of charge', 'nature of charge', 'charge description', 'description of charge', 'fee', 'head'],
   per: ['charged on', 'charge basis', 'rate basis', 'calculation basis', 'application', 'applied per', 'applies per', 'charge unit', 'unit of measure', 'measure'],
   equipment: ['size', 'container size', 'vehicle type', 'type of vehicle', 'truck size', 'size type', 'container size type', 'equipment type', 'type', 'cntr type', 'vehicle size'],
   validFrom: ['effective date', 'from date', 'validity from', 'start date', 'wef', 'valid since'],
-  validTo: ['to date', 'validity to', 'expiry date', 'end date', 'valid till', 'validity until'],
+  validTo: ['to date', 'effective to', 'effective till', 'effective until', 'validity to', 'expiry date', 'end date', 'valid till', 'validity until'],
+  currency: ['curr', 'rate currency'],
   free: ['free period', 'free time days', 'freetime', 'free days at destination'],
 };
 const TABLE_FIELDS: Field[] = (PROSPECT_FIELDS.rates.fields as Field[]).filter((f) => f.key !== 'reverseCharge').map((f) => ({ ...f, aliases: [...f.aliases, ...(extra[f.key as RateKey] ?? [])] }));
@@ -320,7 +321,7 @@ const bare = (s: string) =>
 const amountLike = (s: string) => /^(?:USD|INR|EUR|US\$|Rs\.?|[₹$€])?\s*\d[\d,]*(?:\.\d+)?\s*(?:\/-)?\s*(?:USD|INR|EUR|%)?$/i.test(s.trim());
 
 function headFrom(cells: (Cell & { over?: string })[]): Head | undefined {
-  if (cells.length < 2 || cells.some((c) => c.s.length > 60 || (amountLike(c.s) && !/^(?:20|40|45)$/.test(c.s.trim())) || /[.;]$/.test(c.s.replace(/\b(?:no|rs|dest|min)\.$/i, '')))) return undefined;
+  if (cells.length < 2 || cells.some((c) => c.s.length > 60 || (amountLike(c.s) && !/^(?:20|40|45)$/.test(c.s.trim())) || (/[.;]$/.test(c.s) && c.s.length > 10))) return undefined;
   const names = cells.map((c) => bare(c.s));
   // places across the top, one end of the lane down the side
   const corner = names[0];
@@ -387,11 +388,14 @@ function headAt(lines: Line[], i: number): { head: Head; n: number } | undefined
   const first = lines[i];
   // a sentence over a table is read as text; it is not a heading's first line
   const starts = first.cells.length > 1 || (first.text.length < 50 && !/[.;:]$/.test(first.text) && !windowIn(first.text));
+  // one cell alone starts a heading only as the name over several columns
+  const over = (l?: Line) => (l?.cells.filter((c) => c.x0 < first.cells[0].x1 && c.x1 > first.cells[0].x0).length ?? 0) > 1;
+  const named = first.cells.length > 1 || over(lines[i + 1]) || over(lines[i + 2]);
   let best: { head: Head; n: number } | undefined;
   for (let n = 1; n <= 3; n++) {
     const l = lines[i + n - 1];
     if (!l || l.page !== first.page || l.cells.some((c) => amountLike(c.s) && !SIZE.test(c.s.trim()))) break;
-    if (n > 1 && (!starts || l.y - lines[i + n - 2].y > Math.max(l.h, lines[i + n - 2].h) * 2.4)) break;
+    if (n > 1 && (!starts || !named || l.y - lines[i + n - 2].y > Math.max(l.h, lines[i + n - 2].h) * 2.4)) break;
     const head = n === 1 ? headFrom(first.cells) : headOver(lines.slice(i, i + n));
     if (head && head.score > (best?.head.score ?? 0)) best = { head, n };
   }
@@ -588,7 +592,7 @@ class TableReader {
       // "Direct" under "Service" says how, not what is charged; under "Charge" any words are a charge
       const vague = /^(?:service|item|type|particulars|details|description)$/i.test(this.head.cols.find((c) => c.key === 'charge')?.name ?? '');
       const word = it.cells.charge;
-      const name = col.charge ?? (word && vague && !namesIn(word).length && !baseName(word) && !/charge|fee\b|cost\b/i.test(word) ? undefined : word);
+      const name = (col.charge && spelt(col.charge)) ?? (word && vague && !namesIn(word).length && !baseName(word) && !/charge|fee\b|cost\b/i.test(word) ? undefined : word && spelt(word));
       const isBase = !name || baseName(name);
       const a = amountIn(raw);
       const where: RateCells = { ...(base.origin ? { origin: base.origin } : {}), ...(base.destination ? { destination: base.destination } : {}), ...(base.validFrom ? { validFrom: base.validFrom } : {}), ...(base.validTo ? { validTo: base.validTo } : {}), ...(base.mode ? { mode: base.mode } : {}), ...(base.carrier ? { carrier: base.carrier } : {}) };
@@ -636,6 +640,11 @@ class TableReader {
     }
     if (it.cells.remark) readSentence(it.cells.remark, page, it.text, { ...it.ctx, ...(base.origin && base.destination ? { lane: [base.origin, base.destination] as [string, string] } : {}) }, out);
   }
+}
+/** A charge as the page writes it, unless the audit would take those words for another charge ("Air waybill fee" for air freight). */
+function spelt(s: string): string {
+  const [n, more] = namesIn(s);
+  return n && !more && !baseName(s) && chargeFromText(s) !== chargeFromText(n.name) ? n.name : s;
 }
 const baseName = (s: string) => /^(?:base|freight|(?:base|basic|ocean|sea|air|road|line ?haul) (?:freight|rate)|freight (?:rate|charges?)|line ?haul|rate|transport(?:ation)?(?: charges?)?)$/i.test(s.trim());
 /** Free time as the audit's reader takes it: hours for a charge by the hour, days for the rest. */
@@ -735,8 +744,11 @@ function readSentence(raw: string, page: number, words: string, ctx: Ctx, out: D
   let read = 0;
   let last: { name?: string; per?: string } | undefined;
   const isBase = (t: string) => /\b(?:freight|rate|tariff|haulage|transport\w*)\b/i.test(t);
-  const lead = s.slice(0, money[0].index);
-  const equipFirst = !!equipIn(lead) && !equipIn(s.slice(money[0].index + money[0][0].length, money[1]?.index ?? s.length));
+  // "20GP $260, 40HC $390" puts the equipment right before its amount, "$260 per 20GP and $390 per 40HC" after it
+  const beside = (t: string) => {
+    const e = equipIn(t);
+    return e && /^[\s:=@–-]*(?:(?:at|is|rate|container|truck|vehicle)\b[\s:]*)?$/i.test(t.slice(t.lastIndexOf(e) + e.length)) ? e : undefined;
+  };
   money.forEach((m, i) => {
     const end = m.index + m[0].length;
     const before = s.slice(i ? money[i - 1].index + money[i - 1][0].length : 0, m.index);
@@ -749,7 +761,7 @@ function readSentence(raw: string, page: number, words: string, ctx: Ctx, out: D
     }
     const ahead = names.filter((n) => n.at < m.index && n.at >= m.index - before.length);
     // a charge the list of names does not have, standing right before its amount
-    const other = i > 0 && !ahead.length && !isBase(before) && !equipIn(before) ? /(?:^|[,;&+]|\band\b|\bplus\b)\s*([A-Z][\w/ -]{1,30}?)\s*(?:charges?)?\s*(?:of|at|is|@|:|=|-)?\s*$/.exec(before)?.[1] : undefined;
+    const other = i > 0 && !ahead.length && !isBase(before) && !equipIn(before) ? /(?:^|[,;&+]|\band\b|\bplus\b)\s*((?!(?:and|plus|then|thereafter|or|to)\b)[a-z][\w/ -]{1,30}?)\s*(?:charges?)?\s*(?:\bof|\bat|\bis|@|:|=|-)?\s*$/i.exec(before)?.[1] : undefined;
     const mine = ahead[0] ?? (other ? { name: other.trim() } : undefined) ?? (i === 0 || !last ? names.find((n) => n.at >= end && n.at < end + after.length && !isBase(before)) : undefined);
     const name = mine?.name ?? (isBase(before) ? undefined : last?.name);
     if (!mine && !isBase(before) && !last && !(equipIn(before) || equipIn(after))) return;
@@ -757,7 +769,8 @@ function readSentence(raw: string, page: number, words: string, ctx: Ctx, out: D
       row.charge = name;
       if (!cells.origin) delete row.origin;
     }
-    const equip = equipFirst ? equipIn(before) : equipIn(after);
+    const nextOwns = money[i + 1] ? beside(after) : undefined;
+    const equip = beside(before) ?? (nextOwns ? undefined : equipIn(after)) ?? (i === 0 ? equipIn(before) : undefined);
     if (equip) row.equipment = equip;
     const unsure: string[] = [];
     const teu = TEU.test(after);
@@ -834,7 +847,8 @@ function readDocument(lines: Line[]): Draft {
   let table: TableReader | undefined;
   let para: (Para & { last: Line }) | undefined;
   let across: { x: number; lane: [string, string] }[] = [];
-  const wide = Math.max(...lines.map((l) => l.cells[l.cells.length - 1].x1));
+  // a page of short lines has no full ones
+  const wide = Math.max(500, ...lines.map((l) => l.cells[l.cells.length - 1].x1));
   const endPara = () => {
     if (!para) return;
     const p = para;
@@ -908,9 +922,12 @@ function readDocument(lines: Line[]): Draft {
     const headline = ln.cells.length <= 2 && ln.text.length <= 90 && !/\d\s*%/.test(ln.text) && !plain(ln.text).match(MONEY);
     const lane = headline ? laneOf(ln.cells[0].s) : undefined;
     const mode = headline ? MODE_HEAD.exec(ln.text)?.[1] : undefined;
-    if (table && !lane && !(mode && ln.cells.length === 1) && table.take(ln, ctx)) continue;
     const bySelf = headline && ln.cells.length === 1 && !/[.;]$/.test(ln.text) && ln.text.split(' ').length <= 9;
-    if (lane || (mode && bySelf) || (bySelf && RESETS.test(ln.text) && !namesIn(ln.text).length) || (bySelf && /^(?:other|additional|local) (?:charges|surcharges)/i.test(unnumbered(ln.text)))) {
+    const section = bySelf && RESETS.test(ln.text) && !namesIn(ln.text).length;
+    // a heading stands clear of the table above it; words close under a row are the rest of that row
+    const clear = section && lines[i - 1]?.page === ln.page && ln.y - lines[i - 1].y > ln.h * 1.9;
+    if (table && !lane && !clear && !(mode && ln.cells.length === 1) && table.take(ln, ctx)) continue;
+    if (lane || (mode && bySelf) || section || (bySelf && /^(?:other|additional|local) (?:charges|surcharges)/i.test(unnumbered(ln.text)))) {
       endPara();
       const wasIn = table && (lane || mode) ? table : undefined;
       if (!wasIn) close();
@@ -943,7 +960,7 @@ function readDocument(lines: Line[]): Draft {
     if (ctx.lane !== before && ctx.lane?.[0] && ctx.lane[1]) out.sections.push(ctx.lane);
     // the rest is text: lines run on into one paragraph until one stops short, or a new number or bullet starts
     const text = ln.cells.map((c) => c.s).join(' ');
-    const runsOn = para && ln.cells.length === 1 && para.last.cells.length === 1 && para.last.page === ln.page && ln.y - para.last.y < ln.h * 1.9 && !NUMBERED.test(text) && para.last.cells[0].x1 > wide * 0.72 && Math.abs(para.last.h - ln.h) < 1.5;
+    const runsOn = para && ln.cells.length === 1 && para.last.cells.length === 1 && para.last.page === ln.page && ln.y - para.last.y < ln.h * 1.9 && !NUMBERED.test(text) && para.last.cells[0].x1 > wide * 0.8 && Math.abs(para.last.h - ln.h) < 1.5;
     if (runsOn && para) {
       para.text += ` ${text}`;
       para.words = para.text;
