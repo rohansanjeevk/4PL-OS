@@ -30,10 +30,10 @@ test('where the agents lose is said before anything they win', async ({ page }) 
   expect(all.indexOf('real decline')).toBeLessThan(all.indexOf('real improvement'));
 });
 
-test('our own longer test, which the agents lost, shows before any run and beside a result', async ({ page }) => {
+test('our own longer test, with what counts against the agents first, shows before any run and beside a result', async ({ page }) => {
   await open(page, 'case=win');
   const note = page.getByTestId('py-long-test');
-  await expect(note).toContainText('agents that only propose did worse than rules with a person');
+  await expect(note).toContainText('both agent ways left more decisions for a person than rules did');
   await expect(note).toContainText('Not a result of a run you make here');
   await run(page, 'case=win');
   await expect(note).toBeVisible();

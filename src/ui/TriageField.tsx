@@ -20,6 +20,8 @@ export interface TriageFieldProps {
   rows: ExceptionState[];
   sel?: string;
   onSelect: (id: string) => void;
+  /** a row of its table pressed */
+  onRow: (id: string) => void;
   onOpen: (shipmentId: string) => void;
   picked: ReadonlySet<string>;
   onPick: (ids: ReadonlySet<string>) => void;
@@ -38,7 +40,7 @@ function Glyph({ m, r = R }: { m: FieldMark; r?: number }) {
   return <path data-shape={shape} d={markPath(shape, r - 0.6)} strokeLinejoin="round" {...p} />;
 }
 
-export function TriageField({ rows, sel, onSelect, onOpen, picked, onPick }: TriageFieldProps) {
+export function TriageField({ rows, sel, onSelect, onRow, onOpen, picked, onPick }: TriageFieldProps) {
   const k = useKernel();
   const minute = Math.floor(k.now / 60_000);
   const costOf = k.lateCost.of!;
@@ -133,7 +135,7 @@ export function TriageField({ rows, sel, onSelect, onOpen, picked, onPick }: Tri
       </div>
 
       {asTable ? (
-        <FieldTable marks={field.marks} causes={field.causes} sel={sel} now={k.now} onSelect={onSelect} picked={picked} toggle={toggle} />
+        <FieldTable marks={field.marks} causes={field.causes} sel={sel} now={k.now} onSelect={onRow} picked={picked} toggle={toggle} />
       ) : (
         <div ref={box} className="mt-1">
           {lay && (

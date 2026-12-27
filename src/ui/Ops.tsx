@@ -43,6 +43,8 @@ const LEVELS: { v: Limits['level']; label: string; what: string }[] = [
   { v: 2, label: 'Act alone', what: 'Agents order small moves of kinds that have earned it and clearly pay for themselves, up to the limits an admin sets. The rest waits for a person.' },
 ];
 
+// how this person usually decides a move like these (#1413): loads with a plan that waits for a decision
+const PlanHabits = lazy(() => import('./HabitLines').then((m) => ({ default: m.PlanHabits })));
 const TeachRoutine = lazy(() => import('./TeachRoutine').then((m) => ({ default: m.TeachRoutine })));
 const ExposureLine = lazy(() => import('./Exposure').then((m) => ({ default: m.ExposureLine })));
 const AgentDesk = lazy(() => import('./AgentDesk').then((m) => ({ default: m.AgentDesk })));
@@ -555,6 +557,7 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
   const [on, setOn] = useState<Set<string>>(() => new Set(plan.actions.map((a) => a.id)));
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [last, setLast] = useState<ReadonlySet<string>>(new Set()); // moves this person usually leaves out, listed last (#1413)
   const f = plan.forecast;
   const done = plan.decided;
   const saved = k.plans.some((p) => p.id === plan.id); // a receipt is made from the log, so a plan has one once it is in it
@@ -623,8 +626,13 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
       <div>
         <h3 className="text-[13px] font-semibold">Moves</h3>
         {!plan.actions.length && <div className="mt-1 text-[12.5px] text-muted">None. No move still open is worth its cost for these shipments.</div>}
+        {!done && (
+          <Suspense fallback={null}>
+            <PlanHabits plan={plan} onLast={setLast} />
+          </Suspense>
+        )}
         <ul className="mt-1 divide-y divide-line2 rounded-[5px] border border-line">
-          {plan.actions.map((a) => {
+          {(last.size ? [...plan.actions].sort((a, b) => Number(last.has(a.id)) - Number(last.has(b.id))) : plan.actions).map((a) => {
             const isDone = approved.has(a.id);
             return (
               <li key={a.id} className="flex items-start gap-2.5 px-3 py-2">
