@@ -4,6 +4,7 @@ import { ok, done } from './_ok';
 import { actsAlone, decisionEvents, DEFAULT_LIMITS, guardRoom, projectLimits, projectPlans, spentAlone, withinLimits, type Limits } from '../../src/kernel/ops';
 import { candidatesFor, type LeverKind } from '../../src/kernel/mitigate';
 import { exact } from '../../src/kernel/select';
+import { sharedLeft } from '../../src/kernel/sharedlimit';
 import { settingsOf, worstDay } from '../../src/kernel/exposure';
 import { allows } from '../../src/kernel/roles';
 import { rng } from '../../src/kernel/ids';
@@ -18,7 +19,7 @@ const EARNED = new Set<LeverKind>(['PRIORITY_CUSTOMS']);
 /** A room with its own log: each plan takes two shipments, is saved, and orders alone what it may, as the app does. */
 const makeRoom = (lim: Limits, ships: number) => {
   const fleet = new Map(Array.from({ length: ships }, (_, i) => shipAt(i, ['NSA', 'SIN', 'RTM'][i % 3])).map((s) => [s.id, s]));
-  const log: KernelEvent[] = [ev('OPS_LIMITS_SET', lim)];
+  const log: KernelEvent[] = [ev('OPS_LIMITS_SET', lim), ev('AGENT_SHARED_LIMIT_SET', { perDayInr: 1e9 })];
   let next = 0;
   const convene = (at: number, price?: () => number) => {
     const mine = [...fleet.values()].slice(next, (next += 2)).map((s) => ({ ...candidatesFor(s)[0], ...(price ? { costInr: price() } : {}), avoidedInr: 1e6 }));
@@ -27,9 +28,9 @@ const makeRoom = (lim: Limits, ships: number) => {
     const plan = projectPlans([saved])[0];
     const limits = projectLimits(log);
     const spentInr = spentAlone(log, at);
-    const ids = withinLimits(plan, limits, EARNED, spentInr);
+    const ids = withinLimits(plan, limits, EARNED, spentInr, sharedLeft(log, at));
     if (!ids.length) return { inr: 0, plan };
-    const d = decisionEvents(plan, ids, fleet, [], 'ann', true, at, { limits, earned: EARNED, spentInr });
+    const d = decisionEvents(plan, ids, fleet, [], 'ann', true, at, { limits, earned: EARNED, spentInr, sharedLeftInr: sharedLeft(log, at) });
     // one document at a time, as the kernel writes them, each through the last check
     for (const e of d.events) {
       guardRoom([e], () => log, at);
@@ -69,7 +70,7 @@ ok('nor any while acting alone is off', /person must approve/.test(said(() => gu
 ok('a move a person approved is not counted and not held back', !said(() => guardRoom([move('b', 9e6, T0 + H, 'ann')], () => held, T0 + H)) && spentAlone([...held, move('b', 9e6, T0, 'ann')], T0 + H) === 20_000);
 const plan = six.convene(T0 + 100 * H).plan;
 const late = decisionEvents.bind(null, plan, plan.actions.map((a) => a.id), six.fleet, [], 'ann', true, T0 + 200 * H);
-ok('an order over what is left of the day is refused with the reason, even if the screen asked for it', /Over the most the ops room may order alone in 24 hours \(25000 INR, 20000 INR used\)/.test(said(() => late({ limits: LIM, earned: EARNED, spentInr: 20_000 }))) && !said(() => late({ limits: LIM, earned: EARNED, spentInr: 15_000 })));
+ok('an order over what is left of the day is refused with the reason, even if the screen asked for it', /Over the most the ops room may order alone in 24 hours \(25000 INR, 20000 INR used\)/.test(said(() => late({ limits: LIM, earned: EARNED, spentInr: 20_000, sharedLeftInr: Infinity }))) && !said(() => late({ limits: LIM, earned: EARNED, spentInr: 15_000, sharedLeftInr: Infinity })));
 
 // ---------- the count holds when records are missing or doubled ----------
 const day = six.log.filter((e) => e.recordedAt < T0 + 6 * H);
@@ -78,7 +79,7 @@ ok('and so do moves whose decision is not in the log yet', spentAlone(day.filter
 ok('the same record twice counts once', spentAlone([...day, ...day], T0 + 6 * H) === 25_000);
 ok('without the plan, the cost on the record counts', spentAlone(day.filter((e) => e.type === 'OPS_ACTED_ALONE'), T0 + 6 * H) === 25_000);
 const blind = [...on, ev('OPS_PLAN_DECIDED', { planId: 'gone', approved: ['x'], auto: true }, T0, 'system')];
-ok('a decision with neither its plan nor a cost leaves no room at all', withinLimits(plan, LIM, EARNED, spentAlone(blind, T0 + H)).length === 0 && /use unknown/.test(said(() => guardRoom([move('b', 1, T0 + H)], () => blind, T0 + H))));
+ok('a decision with neither its plan nor a cost leaves no room at all', withinLimits(plan, LIM, EARNED, spentAlone(blind, T0 + H), Infinity).length === 0 && /use unknown/.test(said(() => guardRoom([move('b', 1, T0 + H)], () => blind, T0 + H))));
 ok('a record dated ahead by a fast clock counts too', spentAlone([...on, move('a', 7000, T0 + 3 * H)], T0) === 7000);
 
 // ---------- random days ----------
@@ -118,7 +119,7 @@ for (let i = 0; i < 400; i++) {
   const actions = Array.from({ length: 1 + pick(7) }, (_, n) => ({ id: `a${n}`, kind: r() < 0.7 ? 'PRIORITY_CUSTOMS' : 'HOT_BOX', costInr: pick(9) * 1000, avoidedInr: pick(12) * 1500, uses: [] }));
   const lim: Limits = { level: pick(3) as 0 | 1 | 2, perActionInr: pick(8) * 1000, perIncidentInr: pick(12) * 1000, perDayInr: pick(12) * 1000 };
   const spent = pick(10) * 1000;
-  const now = withinLimits({ actions, resources: [] } as unknown as Parameters<typeof withinLimits>[0], lim, EARNED, spent);
+  const now = withinLimits({ actions, resources: [] } as unknown as Parameters<typeof withinLimits>[0], lim, EARNED, spent, Infinity);
   // the rule as it was: the level, both limits, an earned kind that pays for itself, and the best set inside one plan's budget
   const could = lim.level === 2 && lim.perActionInr > 0 && lim.perIncidentInr > 0 ? actions.filter((a) => a.kind === 'PRIORITY_CUSTOMS' && a.costInr <= lim.perActionInr && a.avoidedInr >= a.costInr) : [];
   const worth = (xs: typeof actions) => xs.reduce((n, a) => n + Math.max(1, a.avoidedInr - a.costInr), 0);

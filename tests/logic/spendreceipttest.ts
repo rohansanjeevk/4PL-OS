@@ -6,6 +6,7 @@ import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ok, done } from './_ok';
+import { sharedAt } from './_shared';
 import { makeSeal } from '../../src/kernel/chain';
 import { makePlan, creationEvent, script } from '../../src/kernel/sim';
 import { project } from '../../src/kernel/projector';
@@ -21,6 +22,7 @@ import { earnedKinds, projectBars, standings } from '../../src/kernel/autonomy';
 import { acceptance, decidedMoves } from '../../src/kernel/overrides';
 import { projectReviews } from '../../src/kernel/review';
 import { candidatesFor } from '../../src/kernel/mitigate';
+import { sharedLeft } from '../../src/kernel/sharedlimit';
 import type { Rehearsal } from '../../src/kernel/agents/rehearse';
 import { lineHash, lineWords, LINE_LABEL, linkOf, type LineKind, type Receipt } from '../../src/kernel/receipt';
 import { bookingReceipt, moveReceipt, type SpendInput, type SpendReceipt } from '../../src/kernel/receiptspend';
@@ -64,7 +66,7 @@ const oldShips = new Map(
     return [id, project(events, NOW).get(id)!] as const;
   }),
 );
-let log: KernelEvent[] = sorted([...seed, ...cases.flatMap((c) => c.events), ...record]);
+let log: KernelEvent[] = sorted([...seed, ...cases.flatMap((c) => c.events), ...record, sharedAt(NOW, 200_000)]);
 const ctx = (now: number, o: Partial<BookingCtx> = {}): BookingCtx => {
   const events = sorted(log);
   const ord = projectOrders(events, oldShips, now);
@@ -115,7 +117,10 @@ for (let i = 0; i < 14; i++) {
   room.push(ev('OPS_PLAN_DECIDED', { planId: `OLD${i}`, approved: [`old${i}`], auto: false }, at + H, 'ann', `de${i}`));
   room.push(ev('OPS_REVIEWED', { planId: `OLD${i}`, review: { ref: `OPS-OLD${i}`, moves: [{ id: `old${i}`, sid: `old${i}`, ref: 'x', lever: 'Priority customs clearance', verdict: 'on time' }] } }, at + 5 * 24 * H, 'system', `re${i}`));
 }
-room.push(ev('OPS_LIMITS_SET', LIM, T0 + 1000));
+room.push(ev('OPS_LIMITS_SET', LIM, T0 + 1000), sharedAt(T0 + 1000, 20_000));
+// the freight audit has approved an invoice alone that day, which counts towards the limit all agents share (#1459)
+room.push(ev('AGENT_PROPOSED', { duty: 'finance.audit', shadow: false, proposals: [{ id: 'AP1', duty: 'finance.audit', action: 'approve', target: { kind: 'invoice', id: 'I1', ref: 'N-1' }, evidence: [], moneyInr: 3000, contacts: 'none' }], withdrawn: [] }, T0 + 1500, 'desk:finance.audit'));
+room.push(ev('AGENT_DONE', { proposalId: 'AP1', duty: 'finance.audit', action: 'approve', alone: true, moneyInr: 3000, effects: [], limits: { perDay: 1, perActionInr: 3000, perDayInr: 3000 } }, T0 + 1600, 'desk:finance.audit'));
 if (fleet.length < 8) throw new Error(`only ${fleet.length} shipments wait at customs`);
 let next = 0;
 const planOf = (n: number, at: number, more: object = {}) => {
@@ -127,8 +132,8 @@ const planOf = (n: number, at: number, more: object = {}) => {
 const orderAlone = (plan: ReturnType<typeof planOf>, at: number) => {
   const before = roomLog();
   const earned = earnedKinds(standings(acceptance(decidedMoves(projectPlans(before), before)), projectReviews(before).values(), projectBars(before)));
-  const alone = { limits: projectLimits(before), earned, spentInr: spentAlone(before, at) };
-  const ids = withinLimits(plan, alone.limits, alone.earned, alone.spentInr);
+  const alone = { limits: projectLimits(before), earned, spentInr: spentAlone(before, at), sharedLeftInr: sharedLeft(before, at) };
+  const ids = withinLimits(plan, alone.limits, alone.earned, alone.spentInr, alone.sharedLeftInr);
   const d = decisionEvents(plan, ids, shipsAt(at), [], 'ann', true, at, alone);
   for (const e of d.events) {
     guardRoom([e], roomLog, at);
@@ -195,7 +200,7 @@ try {
   const b1 = await bookingReceipt(a2.id, bookIn());
   const c1 = check(b1.receipt, b1.receipt.digest);
   ok('a booking made alone has a receipt the separate checker passes', c1.code === 0 && /PASSED.*the one you were sent/.test(c1.out), c1.out);
-  ok('it shows each limit and what the booking came to against it, the day’s included', line(b1.receipt, 'allowed').by === 'limits' && JSON.stringify(line(b1.receipt, 'allowed').tests) === JSON.stringify([{ limit: 'perBookingInr', inr: COST[2], most: top, ok: true }, { limit: 'perDayInr', inr: COST[1] + COST[2], most: COST[1] + COST[2], ok: true }]) && /Allowed by the limits/.test(c1.out) && /in 24 hours: inside/.test(c1.out), JSON.stringify(line(b1.receipt, 'allowed')));
+  ok('it shows each limit and what the booking came to against it, the day’s included', line(b1.receipt, 'allowed').by === 'limits' && JSON.stringify(line(b1.receipt, 'allowed').tests) === JSON.stringify([{ limit: 'perBookingInr', inr: COST[2], most: top, ok: true }, { limit: 'perDayInr', inr: COST[1] + COST[2], most: COST[1] + COST[2], ok: true }, { limit: 'sharedInr', inr: COST[1] + COST[2], most: 200_000, ok: true }]) && /Allowed by the limits/.test(c1.out) && /in 24 hours: inside/.test(c1.out), JSON.stringify(line(b1.receipt, 'allowed')));
   ok('the day before it is the gate’s own figure, item by item', line(b1.receipt, 'spent').inr === COST[1] && line(b1.receipt, 'spent').items[0].id === a1.id);
   ok('it had earned it, from the record as it stood then', line(b1.receipt, 'earned').earned === true, line(b1.receipt, 'earned').why);
   ok('and every line reads as words', readable(b1.receipt), b1.receipt.lines.map(lineWords).join('\n'));
@@ -205,7 +210,7 @@ try {
   ok('one a person approved passes, says acting alone was off, and shows the carrier picked', c2.code === 0 && line(b2.receipt, 'allowed').by === 'a person' && /Acting alone was off/.test(words(b2.receipt, 'allowed')) && line(b2.receipt, 'options').legs[0].chosen === second.partyId && line(b2.receipt, 'money').doneInr === second.price.rateInr && /Decided by a person/.test(c2.out) && readable(b2.receipt), c2.out);
   const b3 = await bookingReceipt(a3.id, bookIn());
   const c3 = check(b3.receipt);
-  ok('one that waits says which limit it would pass', c3.code === 0 && line(b3.receipt, 'allowed').by === 'nobody' && line(b3.receipt, 'allowed').tests.map((t: any) => t.ok).join() === 'true,false' && /in 24 hours: over/.test(c3.out) && /would pass the limit/.test(words(b3.receipt, 'allowed')) && readable(b3.receipt), c3.out);
+  ok('one that waits says which limit it would pass', c3.code === 0 && line(b3.receipt, 'allowed').by === 'nobody' && line(b3.receipt, 'allowed').tests.map((t: any) => t.ok).join() === 'true,false,true' && /in 24 hours: over/.test(c3.out) && /would pass the limit/.test(words(b3.receipt, 'allowed')) && readable(b3.receipt), c3.out);
   const kept = log;
   log = [...kept];
   write(refuseBooking(a3.id, 'Not this carrier', ctx(T1 + 3 * H)), ctx(T1 + 3 * H));
@@ -263,7 +268,7 @@ try {
   const M = m1.receipt;
   const together = p1.actions.filter((a) => ids1.includes(a.id)).reduce((n, a) => n + a.costInr, 0);
   ok('a move ordered alone has a receipt the separate checker passes', k1.code === 0 && /PASSED.*the one you were sent/.test(k1.out), k1.out);
-  ok('it goes through all three limits, the ceiling for 24 hours last, counting the move ordered with it', JSON.stringify(line(M, 'allowed').tests.map((t: any) => [t.limit, t.inr, t.most, t.ok])) === JSON.stringify([['perActionInr', p1.actions[0].costInr, 6000, true], ['perIncidentInr', together, 10_000, true], ['perDayInr', together, 14_000, true]]) && /against INR 14,000 in 24 hours: inside/.test(k1.out), JSON.stringify(line(M, 'allowed')));
+  ok('it goes through all three limits, the ceiling for 24 hours last, counting the move ordered with it', JSON.stringify(line(M, 'allowed').tests.map((t: any) => [t.limit, t.inr, t.most, t.ok])) === JSON.stringify([['perActionInr', p1.actions[0].costInr, 6000, true], ['perIncidentInr', together, 10_000, true], ['perDayInr', together, 14_000, true], ['sharedInr', together + 3000, 20_000, true]]) && /against INR 14,000 in 24 hours: inside/.test(k1.out), JSON.stringify(line(M, 'allowed')));
   ok('its facts sit in the shipment’s sealed history, and the order came after the seal', /[1-9]\d* records match a sealed history, 1 came after its last seal/.test(k1.out), k1.out);
   ok('and every line of it reads as words', readable(M), M.lines.map(lineWords).join('\n'));
 
@@ -300,6 +305,24 @@ try {
   await caught('another move’s receipt headed with this one', M, 'proposal', (d) => (d.move.id = 'other'), /another|not in it|does not approve/);
   await caught('a person’s move passed off as inside the limits', m3, 'allowed', (d) => (d.by = 'limits'), /who decided/);
   await caught('a fact changed in the sealed history', M, (l) => l.kind === 'event' && (l.data?.event as KernelEvent).type === 'MILESTONE', (d) => (d.event.at += 6 * H), /does not match the seal/);
+  // ---------- the limit all agents share (#1459) ----------
+  ok('the shared limit is shown with what each agent had spent before it', JSON.stringify(line(M, 'shared').parts) === JSON.stringify([{ id: 'finance.audit', name: 'Freight audit', inr: 3000 }]) && line(M, 'shared').comesTo === together + 3000 && /Freight audit ₹3,000/.test(words(M, 'shared')) && /Shared limit set by/.test(words(M, 'people')), words(M, 'shared'));
+  await caught('the shared limit raised on its own line', M, 'shared', (d) => (d.perDayInr = 9e6), /as the limit for all agents/);
+  await caught('another agent’s spending hidden', M, 'shared', (d) => ((d.parts = []), (d.spentInr = 0), (d.comesTo -= 3000)), /for all agents in 24 hours, and the other lines come to/);
+  await caught('or left in the list and out of the total', M, 'shared', (d) => (d.spentInr = 0), /does not add up to its total/);
+  await caught('the step counted for less than it cost', M, 'shared', (d) => ((d.stepInr -= 1000), (d.comesTo -= 1000)), /for this step, and the other lines come to/);
+  await caught('the room’s own part made up', m3, 'shared', (d) => (d.parts.find((p: any) => p.id === 'lead.room').inr = 1), /does not add up|another amount for this agent/);
+  await caught('one over the shared limit passed off as inside it', M, 'shared', (d) => ((d.parts[0].inr = 15_000), (d.spentInr = 15_000), (d.comesTo = together + 15_000)), /so a person had to decide/);
+  await caught('a shared limit set after the act', M, 'shared', (d) => (d.setAt = line(M, 'done').at + 1), /not set before the action/);
+  await caught('the hours it counts moved', M, 'shared', (d) => (d.from -= H), /other hours than the 24/);
+  await caught('the shared limit left out of what allowed it', M, 'allowed', (d) => d.tests.pop(), /every limit/);
+  await caught('said not to have been there yet', M, 'shared', (d) => { for (const k of Object.keys(d)) delete d[k]; d.perDayInr = null; }, /every limit/);
+  const early = moveIn();
+  const mOld = (await moveReceipt(p1.id, ids1[0], { ...early, events: early.events.filter((e) => e.type !== 'AGENT_SHARED_LIMIT_SET') })).receipt;
+  ok('one made before there was such a limit says so, and the checker notes it', check(mOld).code === 0 && /There was none yet/.test(words(mOld, 'shared')) && /NOTE {4}This went ahead before there was one limit for all agents/.test(check(mOld).out), check(mOld).out);
+  const v2 = copy(mOld);
+  v2.lines = v2.lines.filter((l) => l.kind !== 'shared').map((l, i) => ({ ...l, n: i + 1 }));
+  ok('a file saved by an earlier version still checks', check(await rebuild(v2)).code === 0, check(v2).out);
   // once the order itself is under a seal, a file rebuilt so that every line agrees on another amount still fails
   const later = moveIn(TN + H);
   const s0 = later.shipments.get(p1.actions.find((a) => a.id === ids1[0])!.sid)!;
@@ -310,7 +333,8 @@ try {
     const d = l.data as Record<string, any>;
     if (l.kind === 'money') d.doneInr = d.proposedInr = 4000;
     if (l.kind === 'together') (d.moves.find((m: any) => m.moveId === ids1[0]).inr = 4000), (d.inr -= 1000);
-    if (l.kind === 'allowed') (d.tests[0].inr = 4000), (d.tests[1].inr -= 1000), (d.tests[2].inr -= 1000);
+    if (l.kind === 'shared') (d.stepInr -= 1000), (d.comesTo -= 1000);
+    if (l.kind === 'allowed') (d.tests[0].inr = 4000), (d.tests[1].inr -= 1000), (d.tests[2].inr -= 1000), (d.tests[3].inr -= 1000);
     if (recordOf('MITIGATION')(l)) d.event.costInr = 4000;
   }
   const cheaper = check(await rebuild(cheap));

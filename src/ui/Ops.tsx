@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { checkMoves, type Fault } from '@/kernel/checker';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
+import { sharedLeft } from '@/kernel/sharedlimit';
 import { actedAlone, actsAlone, AGENT, convene, limitChanges, projectLimits, ROOM, spentAlone, withinLimits, type Limits, type Msg, type Plan, type PlanState } from '@/kernel/ops';
 import { waitingFor } from '@/kernel/agents/book';
 import { fitSteps } from '@/kernel/twin';
@@ -145,7 +146,7 @@ function Room() {
       setSel(built.id);
       if (k.canWrite) {
         await k.savePlan(built);
-        const auto = withinLimits(built, limits, earnedKinds(standings(acceptance(decidedMoves(k.plans, k.events)), k.reviews.values(), projectBars(k.events))), spentAlone(k.events, Date.now()));
+        const auto = withinLimits(built, limits, earnedKinds(standings(acceptance(decidedMoves(k.plans, k.events)), k.reviews.values(), projectBars(k.events))), spentAlone(k.events, Date.now()), sharedLeft(k.events, Date.now()));
         if (auto.length) await k.decidePlan(built, auto, true);
       }
     } catch (e) {
