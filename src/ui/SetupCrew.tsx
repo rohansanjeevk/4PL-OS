@@ -3,7 +3,7 @@
 // Practice files only for now, and only in the sandbox. Nothing is saved before the approval, and the questions for the
 // client are drafts a person sends.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { readClientContractWithClaude, readHandlingWithClaude, readPdf } from '@/kernel/aitasks';
+import { askSetupReader, readClientContractWithClaude, readHandlingWithClaude, readPdf } from '@/kernel/aitasks';
 import { money } from '@/kernel/audit';
 import { askFirst, firstOrders, STEPS, type Asked, type FirstOrders, type StepId } from '@/kernel/firstorders';
 import { useKernel } from '@/kernel/kernel';
@@ -11,10 +11,12 @@ import { loadGazetteer, type Gazetteer } from '@/kernel/places';
 import { APPROVED, planSetup, planText } from '@/kernel/setupapply';
 import { dayOf, FILE_KINDS, lettersTo, runCrew, SECTIONS, settled, tally, type ClaudeRead, type Crew, type DropFile, type FileKind, type Item, type Option, type SectionId } from '@/kernel/setupcrew';
 import { READ } from '@/kernel/setupleft';
+import { CLAUDE_READS_SETUP, handBack, readingOf, readSetup, toldWith, type Reading } from '@/kernel/setupreader';
 import { rehearse, type Rehearsal } from '@/kernel/setuprehearsal';
 import { SAMPLE_CLIENT, sampleSetup } from '@/kernel/setupsample';
 import { cellsOf } from '@/kernel/setuptables';
 import { Btn, cx, Intro, PageHead, SectionHead, Stat } from './bits';
+import { ReadingNote, readingLine, Readings } from './SetupReader';
 import { readTables } from './xlsx';
 
 const TEXTS: (FileKind | string)[] = ['agreement', 'annex', 'mail'];
@@ -40,6 +42,8 @@ export function SetupCrew() {
   const [files, setFiles] = useState<DropFile[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [claude, setClaude] = useState<Record<string, ClaudeRead>>({});
+  // what Claude answered of the open questions, kept apart from a person's own answers, which always come first (#1525)
+  const [reader, setReader] = useState<Reading | null>(null);
   const [gaz, setGaz] = useState<Gazetteer | null>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState('');
@@ -56,7 +60,9 @@ export function SetupCrew() {
     return () => void (live = false);
   }, [files.length, gaz]);
 
-  const crew = useMemo(() => (files.length ? runCrew(files, { gaz, now }, { answers, claude }) : null), [files, gaz, now, answers, claude]);
+  const told = useMemo(() => toldWith(reader, { answers, claude }), [reader, answers, claude]);
+  const readings = useMemo(() => new Map(reader?.checked.map((c) => [c.id, c])), [reader]);
+  const crew = useMemo(() => (files.length ? runCrew(files, { gaz, now }, told) : null), [files, gaz, now, told]);
   const practice = useMemo(() => (crew ? rehearse(crew) : null), [crew]);
   const sections = useMemo(() => new Set(APPROVED.filter((s) => !off.has(s))), [off]);
   const plan = useMemo(() => (crew ? planSetup(crew, sections, { now, versions: k.rateCards }) : null), [crew, sections, now, k.rateCards]);
@@ -79,6 +85,7 @@ export function SetupCrew() {
     setDone('');
     setBusy('Opening the files');
     const read = await Promise.all(list.filter((f) => !/^\.|\/\./.test(f.webkitRelativePath || f.name)).slice(0, 60).map(open));
+    setReader(null); // read from the files as they were
     setFiles((had) => [...had.filter((h) => !read.some((r) => r.name === h.name)), ...read]);
     setBusy('');
     if (list.length > 60) setErr('Only the first 60 files were taken. Drop the rest after these.');
@@ -87,6 +94,7 @@ export function SetupCrew() {
     setFiles([]);
     setAnswers({});
     setClaude({});
+    setReader(null);
     setOff(new Set());
     setDone('');
     setErr('');
@@ -106,6 +114,14 @@ export function SetupCrew() {
     setClaude(out);
     setBusy('');
     if (failed) setErr('Claude could not read some of it, so the rules’ reading stands there.');
+  };
+  const askReader = async () => {
+    setErr('');
+    setBusy('Claude is answering what the rules left open');
+    const run = await readSetup(files, { gaz, now }, { answers, claude }, askSetupReader);
+    setReader(readingOf(run));
+    setBusy('');
+    if (run.failed) setErr(`${run.failed} What the rules read stands.`);
   };
   const approve = async () => {
     if (!plan?.client) return;
@@ -129,6 +145,9 @@ export function SetupCrew() {
 
   const give: Give = (id, v = '') => {
     setDone('');
+    // once a person touches a question it is theirs, so an answer of Claude's to it goes
+    const ids = typeof id === 'string' ? [id] : Object.keys(id);
+    setReader((r) => r && handBack(r, ids));
     setAnswers((a) => {
       const b = { ...a };
       for (const [k1, v1] of typeof id === 'string' ? [[id, v]] : Object.entries(id)) if (v1) b[k1] = v1; else delete b[k1];
@@ -146,6 +165,7 @@ export function SetupCrew() {
 
   const n = crew && tally(crew);
   return (
+    <Readings.Provider value={readings}>
     <div className="scroll-y h-full" data-testid="setup-crew">
       <div ref={head}>
         <PageHead title={title} sub="Drop what a new client sent. Every value shows the file and the words it came from, and what the files leave open is asked, never guessed.">
@@ -179,7 +199,9 @@ export function SetupCrew() {
             <input type="file" multiple className="sr-only" aria-label="The client’s folder" ref={(el) => el?.setAttribute('webkitdirectory', '')} onChange={(e) => { const l = [...(e.target.files ?? [])]; e.target.value = ''; if (l.length) void take(l); }} />
           </label>
           {!files.length && <Btn kind="line" onClick={() => setFiles(sampleSetup(now))} title={`${SAMPLE_CLIENT}, with an agreement, rates, 90 days of shipments, invoices and mails`}>Try a practice client</Btn>}
-          {crew && <Btn kind="ai" busy={busy.startsWith('Claude')} disabled={!!busy} onClick={() => void askClaude()}>Have Claude read the letters too</Btn>}
+          {crew && <Btn kind="ai" busy={busy.startsWith('Claude is reading')} disabled={!!busy} onClick={() => void askClaude()}>Have Claude read the letters too</Btn>}
+          {CLAUDE_READS_SETUP && crew && <Btn kind="ai" busy={busy.startsWith('Claude is answering')} disabled={!!busy || !gaz} onClick={() => void askReader()}>Have Claude answer what is open</Btn>}
+          {reader && <span role="status" className="text-muted">{readingLine(reader.checked)}</span>}
           {busy && <span role="status" className="text-muted">{busy}…</span>}
         </div>
         {!files.length && (
@@ -242,6 +264,7 @@ export function SetupCrew() {
         </>
       )}
     </div>
+    </Readings.Provider>
   );
 }
 
@@ -436,7 +459,8 @@ function Ask({ i, given, answer }: { i: Item; given?: string; answer: Give }) {
         </form>
       )}
       {given?.startsWith('=') && !picked && <p role="status" className="mt-1 text-small text-red">{i.typed === 'charge' ? `“${given.slice(1)}” was not understood. Write it as 6%, INR 350, or 6% + INR 350.` : i.typed === 'place' ? `The place list does not know “${given.slice(1)}” for certain. Try the nearest larger town with its country, like “Porto, Portugal”.` : `“${given.slice(1)}” was not understood.`}</p>}
-      {given && <Btn className="mt-1" onClick={() => answer(i.id, '')}>Leave it open</Btn>}
+      <ReadingNote i={i} given={given} />
+      {(given || i.read) && <Btn className="mt-1" onClick={() => answer(i.id, '')}>Leave it open</Btn>}
     </fieldset>
   );
 }

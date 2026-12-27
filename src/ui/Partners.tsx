@@ -135,7 +135,7 @@ export function PartnersView() {
           <b>{expiring}</b> with a document expiring within {WARN_D} days
         </span>
         {k.canSimulate && !o.hasSample && (
-          <Btn kind="line" onClick={useSample}>
+          <Btn kind="line" disabled={!k.canWrite} title={k.canWrite ? undefined : 'Your role can read this, not change it'} onClick={useSample}>
             Use sample documents
           </Btn>
         )}

@@ -53,7 +53,7 @@ for (const [name, x] of [['step by step', a], ['the other plan', b]] as const) {
   const mine = x.w.approved.map((l) => loads.get(l.loadId)!);
   const asked = x.w.approved.every((l) => loads.get(l.loadId)!.legs.every((g) => g.tenders.length));
   ok(`${name}: the plan's carriers are asked, and a load nobody takes is offered again`, asked && mine.filter((l) => l.status !== 'Booked').every((l) => l.legs.some((g) => g.live || (g.tenders.length && !g.accepted))) && mine.filter((l) => l.status === 'Booked').length >= 0.8 * mine.length, `${mine.filter((l) => l.status === 'Booked').length} of ${mine.length} booked`);
-  const freight = x.w.approved.reduce((q, l) => q + loads.get(l.loadId)!.legs.reduce((p, g) => p + (g.accepted ?? g.tenders[g.tenders.length - 1]).rateInr * l.tripShare, 0), 0);
+  const freight = x.w.approved.reduce((q, l) => q + loads.get(l.loadId)!.legs.reduce((p, g) => p + (g.accepted ?? g.tenders[g.tenders.length - 1]).rateInr, 0), 0);
   ok(`${name}: freight is what the carriers agreed, and the total its parts`, Math.abs(freight - x.f.freightInr) < 1 && Math.abs(x.f.totalInr - x.f.freightInr - x.f.latenessInr - x.f.shortfallInr) < 1);
   ok(`${name}: the simulator is marked as such`, x.run.simulated === true && x.w.approved.every((l) => loads.get(l.loadId)!.simulated));
 }

@@ -126,8 +126,9 @@ export function propose(t: Table, words: (k: TableKind) => SheetMapping, gaz: Ga
   const of = (is: Holds) => all.filter((x) => x.is === is).map((x) => x.h);
   const [dates, places, numbers, codes] = [of('date').filter((h) => !NOT_THE_MOVE.test(h)), of('place'), of('number'), of('code').filter((h) => !cells(h).every((v) => sizeWords(v)))];
   const texts = all.filter((x) => x.is === 'text' && x.v.length >= rows * 0.8);
-  // a company does several of the jobs, so its name comes back; a name that never does is a site or a customer
-  const company = (known: SheetMapping) => known.carrier || [...texts].filter((x) => x.v.some((v) => v.trim().includes(' '))).sort((a, b) => new Set(a.v).size - new Set(b.v).size || heads.indexOf(a.h) - heads.indexOf(b.h)).find((x) => new Set(x.v).size < x.v.length)?.h;
+  // a company does several of the jobs, so its name comes back; a name that never does is a site or a customer, and a truck
+  // or container size that comes back is no company
+  const company = (known: SheetMapping) => known.carrier || [...texts].filter((x) => x.v.some((v) => v.trim().includes(' ')) && !x.v.every((v) => sizeWords(v))).sort((a, b) => new Set(a.v).size - new Set(b.v).size || heads.indexOf(a.h) - heads.indexOf(b.h)).find((x) => new Set(x.v).size < x.v.length)?.h;
   const ends = (known: SheetMapping) => ({ origin: known.origin && places.includes(known.origin) ? known.origin : places[0], destination: known.destination && places.includes(known.destination) && known.destination !== places[0] ? known.destination : places[1] });
   const try1 = (kind: TableKind): SheetMapping | null => {
     const known = words(kind);
