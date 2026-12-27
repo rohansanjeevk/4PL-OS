@@ -5,7 +5,8 @@ limits: 13,548 actions done alone, no 24 hours over the worst day (the closest c
 passed the separate checker. The table and what it does not show are in `docs/AGENTS.md`.
 
 - **It checks each action, not the totals.** Every rupee spent alone is matched to one action, every 24 hours is compared with the worst
-  day of the limits then in force, and every action done alone has a receipt that the separate checker passes and that names its limit.
+  day of the limits then in force, and every receipt names the limit that let the step through. The autopilot's tenders have none: the tender
+  is its own record.
 - **An admin changes the limits while it runs**, twelve times: up, down, to nothing and back. Now and then an agent does not ask first
   and writes anyway, and the write is refused.
 - **The check can fail.** With limits skipped, two bookings sharing one record of money, a move with no money behind it, a receipt for

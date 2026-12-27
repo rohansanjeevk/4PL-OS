@@ -189,7 +189,7 @@ To add a check or an action: add it to the lists, `holds` or `effects`, and the 
 | rough, generous | 1717 | 63.3% (₹5,06,051 of ₹8,00,000) | 0 | 1541 | 0 |
 | all 9 runs | 13548 | 99.9% | 0 | 12390 | 0 |
 
-"Done alone" counts everyday jobs that cost nothing too; 6,496 of the 13,548 spent money. The 1,158 without a receipt are the autopilot's tenders (below). 303 writes made without asking first were refused, and are not in the table.
+"Done alone" counts everyday jobs that cost nothing too; the nine logs hold 6,496 records of money spent alone. The 1,158 without a receipt are the autopilot's tenders (below). 303 writes made without asking first were refused, and are not in the table.
 
 How: `pnpm check limitsyear` (`tests/logic/_limitsyear.ts` says what is in a run). The practice year's runner does the everyday jobs through their real gate; the Carrier desk, the autopilot and the ops room are put beside it and write to the same log through theirs. An admin changes the limits twelve times on the way: up, down, to nothing and back. Now and then the autopilot or the ops room writes without asking first, and the write is refused. The check then reads the raw log and uses none of the gates' own counts: every rupee spent alone is matched to one action, and at each step that spends, the 24 hours before it are compared with the worst day of the limits in force at that moment.
 
