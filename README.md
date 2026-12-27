@@ -50,6 +50,7 @@ otherwise.
 | Paths: views by job | Nine paths (Operations, Planning, Finance, Commercial and client management, Sustainability, Risk and quality, Administration, Executive, and Everything) each show only the apps that job needs in the left rail, keep the tabs it uses in front with the rest behind “More”, and open on a home page with what needs the person now (deadlines passed, approvals, invoices to review and other queues, each opening its screen), the Academy tracks for the job and its process pages. The Executive home also shows the headline measures with their ranges and changes, the decisions waiting across processes and each process's health (#800). A person ticks the paths they work in and switches between them in one click from the top bar; an admin sets the default per role (from “Start here”) or per person, and a person's own choice wins. The search box, the g-key shortcuts and Everything still reach every screen, and tours and lessons show every app while they are open. A shipper team gets paths without the client layer (#729) |
 | The app frame | A welcome in an empty sandbox that shows the product as one shipment's journey; a command palette (Ctrl K) that opens on what you used last and previews the chosen shipment or app; loading outlines; short motion that never holds a click up and is off with reduced motion |
 | Control tower, shipments, exceptions | Ocean, air, road and warehouse shipments on DCSA and IATA-mapped milestones, SLA clocks, escalation, exceptions one radar warning raises grouped into one row that opens to its shipments, and a My work list with handover notes; team notes with @mentions on shipments, exceptions and claims, shown in My work until opened and never to clients |
+| Earlier day | The top bar opens every screen as it stood at an earlier moment, in either workspace: what had been recorded by then, evaluated at that moment, read only, with a bar across the top, steps from event to event and one button back to now. A shipment shows what was known then beside what is known now, and each exception opens the day it was raised |
 | Shipment journey | Each shipment opens on one chart: legs on a time axis, plan over actual, where time was lost, now, and the arrival ahead as 20 equally likely dots (an estimate from the OS's own past prediction errors). Exceptions, documents and sensor readings share the axis; each mark opens its record, and the same facts are in a table |
 | EDI practice examples | Sandbox only, simulated: X12 214 and EDIFACT IFTSTA status examples use the existing parser; Intake can run synthetic X12 210 and INVOIC samples against a practice shipment, add invoices to Freight audit for review show refused sample reasons, and preview synthetic X12 990 tender responses without recording them. Partner setup, AS2/VAN transport and live connections remain open (#552) |
 | Road tracking practice | Sandbox only, simulated: invented FASTag and SIM tracking samples behind the sources seam. Only an explicit consented SIM departure or arrival uniquely matched to a sandbox road leg and its planned place becomes a simulated milestone; ambiguous, conflicting, future or unsupported reports are held for review, and a FASTag toll crossing alone is not evidence of arrival or delivery. The disconnected source never calls a provider, accepts a key, writes events or uses live shipments; ULIP access, real consent verification, provider mapping and live road/air tracking are still to come (#558) |
@@ -725,11 +726,17 @@ of them speak DCSA Track & Trace 2.2, so it is one connector with a small entry 
   maps to the milestone (by `STD_CODE` in `kernel/ref.ts`), and it happened at that milestone's place. Planned
   times, empty containers, transshipment ports and unknown places are left out. An actual already recorded is
   never overwritten. The milestone's note says which carrier reported it.
+- CMA CGM sends a vessel's arrival only as an actual or a planned time (`PLN`), never an estimate (#1252). For a
+  carrier marked `plannedAsExpected` in `carriers.ts` (only CMA CGM), the latest planned arrival, by when the
+  carrier gave it, is recorded as the expected arrival, and its note says it is the carrier's schedule and when it
+  was given. An estimate or actual in the same answer wins over it, a recorded actual is never overwritten and our
+  own planned time is not changed. Other carriers' planned times are still left out.
 - A carrier is switched on by its key, as an Edge Function secret: `CARRIER_<SCAC>_KEY` (for example
   `CARRIER_MAEU_KEY`), plus `CARRIER_<SCAC>_SECRET` where the carrier issues an id and a secret (Hapag-Lloyd).
-  The endpoint and key header in the code are unverified until each portal approves the account, and can be
-  overridden with `CARRIER_<SCAC>_URL` and `CARRIER_<SCAC>_HEADER`.
-- Accounts: Maersk and CMA CGM have applications pending (as ceo-dashboards, ops@ceo-dashboards.com).
+  CMA CGM's endpoint and `KeyId` header are confirmed (#95, 23 December); the others are unverified until each
+  portal approves the account. Any of them can be overridden with `CARRIER_<SCAC>_URL` and `CARRIER_<SCAC>_HEADER`.
+- Accounts: CMA CGM approved our access on 22 December and its key is set; Maersk's application is pending (as
+  ceo-dashboards, ops@ceo-dashboards.com).
   Hapag-Lloyd and MSC need a customer or partner review. ONE, Evergreen, HMM, Yang Ming and ZIM go through
   each carrier.
 
@@ -996,6 +1003,19 @@ longer matches, catches a changed event whose links alone were recomputed (the s
 and reports events recorded after their shipment's latest seal. What the seals protect is the log in the store:
 a change made there after sealing shows. They travel in the same file, so whoever changes the file after export
 can rewrite them too; that, and a removed shipment, show only as a digest different from the one you were sent.
+
+### Personal data kept only as long as needed
+
+Driver phone numbers, the receiver's name and signature, the phone's location at delivery, delivery photos and cargo
+sensor readings are kept for a period per kind that an admin sets on the history-integrity screen (`RETENTION_SET`;
+starting values 90 days for phones and locations, 365 for the rest: this product's defaults, not legal advice). On
+each run the scheduled worker (`server/privacy`, issue #392) removes what is older, in the event documents and in the
+archive: photos and signatures are deleted from the private bucket, and each field is replaced by a salted SHA-256
+commitment, so the tamper-evident history still verifies, with `tools/verify-log.mjs` too, and the export lists
+which events were purged. A seal made before this change is renewed first; a history already broken is purged but
+never sealed over. Each run that removes anything records the kinds and how many (`PERSONAL_DATA_PURGED`), never the
+data. `PURGE=off` as an Edge Function secret stops it. It needs the `…_personal_data_retention.sql` migration and
+`pnpm deploy:worker` (and the pod function, whose captures now carry a random nonce).
 
 ### A receipt anyone can check
 

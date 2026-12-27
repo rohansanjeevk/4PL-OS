@@ -11,7 +11,7 @@
 //
 // Pure: the screen (ui/ProspectAudit.tsx) reads the files with the spreadsheet importer and shows the report.
 import type { KernelEvent, LegState, MilestoneCode, Mode, ShipmentState } from './types';
-import { CHARGE_LABEL, chargeFromText, conv, matchInvoices, money, projectAudit, type ChargeCode, type Invoice, type InvoiceLine, type LineMatch, type RateCard, type RateCharge } from './audit';
+import { CHARGE_LABEL, chargeFromText, conv, matchInvoices, money, projectAudit, totalGap, type ChargeCode, type Invoice, type InvoiceLine, type LineMatch, type RateCard, type RateCharge } from './audit';
 import { fxRate, type Ccy, type LoadState } from './orders';
 import type { ExtraCharge } from './surcharges';
 import { resolveLocation } from './intake';
@@ -878,8 +878,8 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
     const stated = g.lines.find((l) => l.total != null)?.total;
     if (stated != null && !inv.duplicateOf) {
       const sum = g.lines.reduce((a, l) => a + l.amount, 0);
-      const diff = stated - sum;
-      if (diff > Math.max(1, Math.abs(sum) * 0.001)) {
+      const diff = totalGap(stated, g.lines, inv.ccy) ?? 0; // the audit's own rule (#1423)
+      if (diff > 0) {
         findings.push({ id: `${inv.id}:total`, kind: 'arithmetic', basis: 'contract', carrier: g.carrier.trim(), invoice: g.number, date: inv.date, ref: '', row: g.lines[0].row, charge: 'Invoice total', ccy: inv.ccy, billed: stated, expected: r2(sum), recoverable: r2(diff), recoverableInr: Math.round(inr(diff, inv.ccy)), evidence: `The invoice total is ${money(stated, inv.ccy)}; its lines add up to ${money(sum, inv.ccy)}` });
       }
     }

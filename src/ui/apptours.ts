@@ -319,6 +319,8 @@ export const NOT_APPS: Record<string, string> = {
   Briefing: 'a panel at the top of the Tower',
   StockPanel: 'a panel on the Tower',
   SlaBudgetPanel: 'a panel on the Tower',
+  TimeControl: 'the top-bar control that opens an earlier day (#1379), over whichever app is showing',
+  PastBar: 'the bar across the top while looking at an earlier day (#1379)',
 };
 
 /** Tours for this kind of team (#494): no tour of a screen it does not have, and no step on a tab it does not have. */
