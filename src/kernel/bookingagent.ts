@@ -236,6 +236,10 @@ export interface BookingCtx {
   now: number;
   /** what the twin showed for a booking (#1188): only what this kernel ran itself, never what a proposal says */
   rehearsed?: (d: Draft) => Rehearsal | undefined;
+  /** 'outside': the carrier answers the tender itself, later, and the booking writes no acceptance for it (#1444). Set by
+   *  the caller that runs the kernel's checks (the practice year's runner, whose outside world answers), never read from a
+   *  document. Left out, the simulated carrier accepts at once, as in the app */
+  carrierAnswers?: 'outside';
 }
 const volCache = new WeakMap<Map<string, ShipmentState>, Volumes>();
 const volumesOf = (ships: Map<string, ShipmentState>) => {
@@ -471,7 +475,7 @@ export function proposalWaits(d: Draft, book: BookingBook, ctx: Tried): string[]
 
 /**
  * The events that make a booking: the decision (when a person approved), the booking with the limits in force, and the
- * tender and its simulated acceptance for each leg. Everything is worked out again here from the log, so a proposal with
+ * tender and its simulated acceptance for each leg (the tender alone where the carrier answers for itself, `carrierAnswers`). Everything is worked out again here from the log, so a proposal with
  * a forged price, carrier or limit changes nothing. Throws with the reason when the booking may not be made.
  */
 export function bookingEvents(proposalId: string, how: { alone: true } | { alone: false; picks?: Record<number, string> }, ctx: BookingCtx): KernelEvent[] {
@@ -505,11 +509,13 @@ export function bookingEvents(proposalId: string, how: { alone: true } | { alone
   const tenders: KernelEvent[] = [];
   for (const { g, o } of chosen) {
     const r = { partyId: o.partyId, rank: o.rank, rate: o.price.rate, ccy: o.price.ccy, rateInr: o.price.rateInr, ...(o.price.card ? { card: o.price.card } : {}) } as Ranked;
-    const sent = { ...tenderEvent(load, g.legSeq, r, actor), occurredAt: ctx.now + 2, recordedAt: ctx.now + 2 } as Extract<KernelEvent, { type: 'TENDER_SENT' }>;
+    const sent = tenderEvent(load, g.legSeq, r, actor, 'manual', ctx.now + 2) as Extract<KernelEvent, { type: 'TENDER_SENT' }>;
     const tenderId = sent.tender.id;
     if (o.price.kind === 'spot') tenders.push({ ...at(ctx, `_spot:${o.price.offerId}`, actor, 2), id: evtId('manual', 'spot', `award:${o.price.offerId}`, 'SPOT_AWARDED'), type: 'SPOT_AWARDED', offerId: o.price.offerId, bidId: o.price.bidId, partyId: o.partyId, rateInr: o.price.rateInr } as unknown as KernelEvent);
-    // the simulated carrier accepts at once (sandbox only); the id is the simulator's own, so it never answers twice
-    tenders.push(sent, { id: evtId('sim', tenderId, 'RESP'), aggregateId: load.id, shipmentId: load.id, type: 'TENDER_RESPONSE', tenderId, loadId: load.id, response: 'accepted', via: 'sim', occurredAt: ctx.now + 3, recordedAt: ctx.now + 3, source: 'sim', actor: 'sim' } as KernelEvent);
+    // the simulated carrier accepts at once (sandbox only); the id is the simulator's own, so it never answers twice. Where
+    // the carrier answers for itself (`carrierAnswers`), the tender goes alone and waits for its answer like any other
+    tenders.push(sent);
+    if (ctx.carrierAnswers !== 'outside') tenders.push({ id: evtId('sim', tenderId, 'RESP'), aggregateId: load.id, shipmentId: load.id, type: 'TENDER_RESPONSE', tenderId, loadId: load.id, response: 'accepted', via: 'sim', occurredAt: ctx.now + 3, recordedAt: ctx.now + 3, source: 'sim', actor: 'sim' } as KernelEvent);
     legs.push({ legSeq: g.legSeq, partyId: o.partyId, rateInr: o.price.rateInr, priceKind: o.price.kind, tenderId });
   }
   const made = { ...at(ctx, p.id, actor, 1), id: evtId('manual', p.id, 'MADE'), type: 'AGENT_BOOKING_MADE', proposalId: p.id, loadId: load.id, alone: how.alone, costInr, legs, limits: bare(book.limits), ...(book.limits.by ? { limitsSetBy: book.limits.by } : {}), ...(book.limits.at ? { limitsSetAt: book.limits.at } : {}), simulated: true } as KernelEvent;
