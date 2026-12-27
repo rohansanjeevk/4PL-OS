@@ -130,6 +130,7 @@ export const ADMIN_ONLY = new Set<string>([
   'AUDIT_TOLERANCE_SET', // how far a billed line may sit from the contract and still match (#1219, database rule #1224)
   'AGENT_BOOKING_LIMITS_SET', // what the Carrier desk may book alone (#1173, database rule #1176); starts at zero
   'AGENT_NEGOTIATION_LIMITS_SET', // the floor, ceiling and rounds of its counter-offers (#1185, database rule #1215); starts at zero
+  'AGENT_SHARED_LIMIT_SET', // the daily limit all agents share (#1459, database rule #1464); live once `SHARED_ON_LIVE` is turned on
 ]);
 /**
  * Admin-only types the page enforces before the database knows them. A type moves into ADMIN_ONLY in the pull request
@@ -141,7 +142,6 @@ export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'AGENT_LIMITS_SET',
   'AGENT_MODE_SET',
   'AGENT_RESUMED',
-  'AGENT_SHARED_LIMIT_SET', // the daily limit all agents share (#1459); sandbox only until the database has the rule (`SHARED_ON_LIVE`)
   // adding, using and removing a small app (#1388); sandbox workspace only until the database has the rule
   'APP_VERSION_ADDED',
   'APP_VERSION_USED',
