@@ -19,6 +19,7 @@ import { day } from './format';
 export interface OpenFile {
   name: string;
   sheets: { name: string; rows: string[][] }[];
+  orderSheets?: { name: string; rows: string[][] }[];
   practice: boolean;
 }
 export const Link = ({ children, onClick }: { children: ReactNode; onClick: () => void }) => (
@@ -64,19 +65,20 @@ const tidy = (name: string) => name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' 
 
 export function ConnectFile({ file, holds, setHolds, onClose, go, have }: { have: { shipments: number; orders: number; rates: number; status: boolean }; file: OpenFile; holds: Holds; setHolds: (h: Holds) => void; onClose: () => void; go: (route: string, tab?: string) => void }) {
   const k = useKernel();
+  const sheets = holds === 'orders' ? (file.orderSheets ?? file.sheets) : file.sheets;
   const fields = FIELDS[holds];
   const spec = SPEC[holds];
   const saved = useMemo(() => projectSources(k.events), [k.events]);
   // the sheet of the workbook that looks most like what the file is said to hold
-  const best = useMemo(() => file.sheets.map((s, i) => ({ i, s: findTable(s.rows, fields).score })).sort((a, b) => b.s - a.s)[0].i, [file, fields]);
+  const best = useMemo(() => sheets.map((s, i) => ({ i, s: findTable(s.rows, fields).score })).sort((a, b) => b.s - a.s)[0].i, [sheets, fields]);
   const [sheetPick, setSheet] = useState<number | null>(null);
   const sheet = sheetPick ?? best;
   const [edits, setEdits] = useState<Record<string, string>>({}); // `row:column`, typed over what the file says
   const table = useMemo<Table>(() => {
-    const t = findTable(file.sheets[sheet].rows, fields);
+    const t = findTable(sheets[sheet].rows, fields);
     if (!Object.keys(edits).length) return t;
     return { ...t, rows: t.rows.map((r, i) => (r.length ? r.map((c, j) => edits[`${i + 1}:${t.headers[j]}`] ?? c) : r)) };
-  }, [file, sheet, fields, edits]);
+  }, [sheets, sheet, fields, edits]);
   const headers = table.headers.filter(Boolean);
   const known = useMemo(() => sourceFor(saved, holds, headers), [saved, holds, headers.join('\n')]); // eslint-disable-line react-hooks/exhaustive-deps
   const [nameEdit, setName] = useState<string | null>(null);
@@ -204,11 +206,11 @@ export function ConnectFile({ file, holds, setHolds, onClose, go, have }: { have
               {(Object.keys(HOLDS) as Holds[]).map((h) => <option key={h} value={h}>{HOLDS[h].label}</option>)}
             </select>
           </label>
-          {file.sheets.length > 1 && (
+          {sheets.length > 1 && (
             <label className="text-small text-muted">
               Sheet
               <select className={cx(field, 'mt-0.5 block text-ink')} value={sheet} onChange={(e) => (setSheet(+e.target.value), setOver({}), setSaid({}), setEdits({}))}>
-                {file.sheets.map((s, i) => <option key={i} value={i}>{s.name}</option>)}
+                {sheets.map((s, i) => <option key={i} value={i}>{s.name}</option>)}
               </select>
             </label>
           )}

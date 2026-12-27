@@ -77,6 +77,7 @@ otherwise.
 | Item custody | Shipment → Documents → Item custody. Choose a line for its recorded handovers, sensor readings, gaps and estimated whole-shipment emissions per leg. Save a client JSON or print to PDF. Admins can check the client copy against an internal audit bundle. |
 | Battery passport preparation file | In the sandbox, for a practice battery item: Shipment → Documents → Battery passport. Who held it and when, gaps in the custody chain, transport conditions, estimated emissions per leg with their range, and the 71 data points of the EU battery passport that the manufacturer or others must supply, listed as missing and never filled in. Exports as JSON or PDF, with a QR code of our own reference. A preparation file, not a registered passport |
 | Tamper-evident log | Every event is chained and sealed, so a changed or missing event shows; an admin can export the whole log for an auditor to verify on their own |
+| Receipts for agents' work | Ops room → Everyday work → Receipt, on anything an agent proposed or did: what it knew then, the rule and limits in force, what the Checker and the twin said, who decided and how it turned out. Save it as a file, or as a client's copy with costs, limits, names and other clients left out, and anyone can check it with one small script and no access to the app. It proves the receipt was not altered, not that the facts were true or the decision good. Carrier desk bookings and ops room moves have none yet |
 
 ### Predicting and responding
 
@@ -88,6 +89,7 @@ otherwise.
 | Digital twin | Learns delay behaviour from the log and runs Monte Carlo futures for what-if scenarios, a stress test and changes to the network; a scenario room turns a disruption described in your own words into settings you check, then shows the impact with ranges and the recovery moves the ops room would make, and keeps saved runs to compare; one shipment's futures drawn as a 3D fan (WebGPU where the browser has it, WebGL or a flat chart otherwise) with a lever slider that reruns them in the background |
 | Network design | Searches the layout of ports, airports and DCs, and the route each flow takes, for the lowest yearly cost within service and carbon limits, and sets the best few beside today's: cost (internal), on time and CO2e, with the assumptions |
 | Agents' everyday work | Ops room → Everyday work: every agent's jobs, what waits for a person, how its choices turned out with ranges, and a stop button for one or all. Each job starts in shadow mode with limits at zero; only an admin changes that, and code checks every write (`docs/AGENTS.md`) |
+| The most agents could do alone | Ops room → Everyday work: the most all agents together could spend in any 24 hours with nobody approving it, worked out from the limits in force, with the actions that reach it, or "no ceiling" where nothing limits a day (the ops room, whose budget is for one plan). Each limit's editor says what a change does to it before it is saved, and a few questions about the rules get a yes with an example or a no with the reason. It proves the settings and the gate's rules, not that a decision is wise |
 | Checker | A second agent reads every other agent's proposal again from the record before anything is done, and sends one with a fault (wrong shipment, stale fact, money that does not add up, a contract term, capacity already used, a client told) to a person with the reason. It can only add a reason to wait. Ops room → Everyday work shows what it found and, in the sandbox, tests it on planted faults: it caught 95% of simulated faults in a round its rules have learned from, and 23% (20% to 26%) of kinds they were not written for |
 | Teach an agent a routine | Ops room → Teach a routine: describe how you handle a kind of exception, point at past cases, or build it by hand. It becomes steps from a fixed list of checks and actions, is replayed on past cases beside what people did (with how few cases that rests on), and starts in shadow mode as work for an existing desk. It cannot send a message, contact a client, spend money or hold code |
 | Tower lead on exceptions | The ops room's Tower lead looks at every open exception. It clears a false alarm only when a recorded fact (a dock gate time, the broker's clearance) contradicts it, drafts a chase to the carrier when a status is stale, points to a time already waiting in Intake, links smaller ones to an incident, asks for a step the carrier skipped or an e-way bill that is running out, and hands the rest to a person with a brief, first in the queue. One shipment is one brief, and late deliveries that lost time at the same step with the same carrier are read together, each still listed. It starts in shadow mode, sends nothing, spends nothing and works with no AI |
@@ -101,7 +103,7 @@ otherwise.
 
 | Area | What it does |
 |---|---|
-| Connect your data | The first tab of Intake: drop an untidy spreadsheet of shipments, orders or rates; the OS matches the columns, asks what the file does not say (dates, units, currency, places), shows every row, and puts shipments on the map. Lists the connections to make and what each feed switches on; those that need a key wait for the server |
+| Connect your data | The first tab of Intake: drop an untidy spreadsheet of shipments, orders or rates; the OS matches the columns, asks what the file does not say (dates, units, currency, places), shows every row, and puts shipments on the map. Lists the connections to make and what each feed switches on; those that need a key wait for the server. In the sandbox, selected systems can show their simulated reader samples and refusals without connecting (#1354) |
 | Intake | Orders and documents from pasted text, files and photos (and Gmail, in the artifact) into a queue, read by Claude or by rules |
 | Feed health | Intake → Feed health: every source of data with its last arrival, what is usual for it from its own history, and records taken and refused. It says when a feed goes quiet, fails, refuses more than usual or changes its format, suggests the new column match for a person to confirm, and marks the screens resting on it. EDI, carrier tracking, sensors and mail do not log each arrival yet, so they read "not known" |
 | E-way bill renewals | On a road leg inside India, and on its e-way bill exception: record the bill's new number and validity, and where you saw it. The exception clears, and comes back if the renewed bill runs out too. Intake reads a validity from a transporter's message or a document by rules, and a person confirms it onto the shipment; "please extend it" is never taken for a new validity |
@@ -139,7 +141,7 @@ otherwise.
 | Dock appointments | A slot on a dock for each delivery, moved when the arrival time moves, with waiting and detention measured at the gate. Explore simulated dock and yard layouts in 3D |
 | Carriers and suppliers | Insurance, licences and certificates with expiry; a carrier with a lapsed document cannot be booked until an admin lifts the block; onboarding checklists and supplier performance |
 | Supplier risk | Each client's suppliers behind its tier 1 sites, entered by hand or pasted from a sheet, with the items that depend on each; a strike, fire, closure, flood or sanctions recorded at a supplier or a region lists the order lines and shipments at risk with days of cover from stock and raises an exception; items that depend on one supplier or one country. Loops in the map are refused. Inbound purchase orders imported from a sheet, line by line, with each supplier updating its own lines through a link with no account; late lines also show under stock at risk |
-| Risk & resilience | A risk register across suppliers, lanes, carriers, sites and IT (likelihood, impact, owner, mitigation, review date, overdue and uncovered risks flagged), continuity playbooks per scenario with trigger and steps, and time-to-recover against time-to-survive stress tests per node — lose a port for two weeks and see which nodes run out before they recover, with their linked playbooks. Cover is counted stock where held, a stated assumption otherwise; a risk cascade shows one loss spreading to the nodes and clients that share its shipments, day by day on a scrubber, in 3D or flat; a supplier from the supplier map can be the node lost, with the order lines, sites and client behind it and survival from recorded stock cover only |
+| Risk & resilience | A risk register across suppliers, lanes, carriers, sites and IT (likelihood, impact, owner, mitigation, review date, overdue and uncovered risks flagged), continuity playbooks per scenario with trigger and steps, and time-to-recover against time-to-survive stress tests per node — lose a port for two weeks and see which nodes run out before they recover, with their linked playbooks. Cover is counted stock where held, a stated assumption otherwise; the same loss can be run through the twin’s simulated futures beside the cover estimate, labelled simulated, with the median recovery time, its range and the share of futures that run out; a risk cascade shows one loss spreading to the nodes and clients that share its shipments, day by day on a scrubber, in 3D or flat; a supplier from the supplier map can be the node lost, with the order lines, sites and client behind it and survival from recorded stock cover only |
 | Client handling instructions | Written once per client, site, lane or item and shown at the step they apply to; a person ticks each one, and missed instructions are counted |
 | Returns | Reverse flows with their own steps and SLAs, from request and authorisation to inspection and disposal; cost kept internal and the client's return charge billed once |
 | Brand returns | Returns for e-commerce brands, routed by the brand's own rules to a warehouse, repair or liquidation; carrier pickup booked by a person, check-in with photo references and a grade, and the refund or replacement message to the brand's own system held in an outbox (not sent); a lost or damaged return opens as a carrier claim |
@@ -987,6 +989,23 @@ and reports events recorded after their shipment's latest seal. What the seals p
 a change made there after sealing shows. They travel in the same file, so whoever changes the file after export
 can rewrite them too; that, and a removed shipment, show only as a digest different from the one you were sent.
 
+### A receipt anyone can check
+
+**Ops room → Everyday work → Receipt** saves one file about one thing an agent proposed or did. Send its digest separately,
+as for the log above. Whoever gets it runs, with only Node 18:
+
+```bash
+node tools/verify-receipt.mjs receipt.json <digest>
+```
+
+The script uses none of the app's code. It checks that no line was changed, moved, added or dropped, that a shipment's records
+match its sealed history, and that the lines agree with each other: work done alone had earned it, was inside the limits and
+had no fault found, and other work had a person's approval first. It names the line that fails.
+
+A client's copy leaves whole lines out and says why, so it has the same digest as the full copy. A receipt does not prove that
+the facts were true, that nothing was left unsaid, that the decision was good, or who made the file: no server key signs it yet.
+The agents' own records are in no sealed history, so only the digest covers those lines.
+
 ### Backups and restore
 
 The free plan has no downloadable backups or point-in-time recovery, and the project stays on the free plan, so
@@ -1018,7 +1037,7 @@ not covered.
 - `src/kernel/` – the engine: events, projections, rules, simulator, radar, twin, agents, carbon, evolution
 - `src/ui/` – the apps on top
 - `server/`, `functions/`, `supabase/` – the standalone form's backend: the Claude proxy, the scheduled worker, EDI, alerts, carrier tracking, the analytics feed, and the database schema with its row-level security
-- `tools/` – things that run on their own, such as the log verifier for an auditor
+- `tools/` – things that run on their own, such as the log and receipt verifiers
 - `tests/logic/` – checks of the engine (unit tests and diagnostics); `tests/browser/` – Playwright tests and walk-throughs of the bundle
 - `.github/workflows/ci.yml` – the checks that gate `main`
 - GitHub Issues – the backlog, labelled `artifact`, `code` or `third builder` for the session that builds each item
