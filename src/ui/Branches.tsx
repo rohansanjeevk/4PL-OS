@@ -156,7 +156,7 @@ export function BranchBar() {
           Move on {d} day{d === 1 ? '' : 's'}
         </button>
       ))}
-      <button className="shrink-0 rounded-[4px] bg-white px-2 py-0.5 font-medium text-ink" onClick={() => openBranch(null)}>
+      <button className="shrink-0 rounded-[4px] bg-raise px-2 py-0.5 font-medium text-ink" onClick={() => openBranch(null)}>
         Back to {wsName(b)}
       </button>
     </div>

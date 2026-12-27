@@ -71,7 +71,7 @@ export function BrsrExport({ clientId, ships }: { clientId: string; ships: Shipm
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <label className="text-[12.5px]">
           Year{' '}
-          <select aria-label="Financial year" className="rounded border border-line bg-white px-1.5 py-1 text-[12.5px]" value={fy} onChange={(e) => setFy(Number(e.target.value))}>
+          <select aria-label="Financial year" className="rounded border border-line bg-raise px-1.5 py-1 text-[12.5px]" value={fy} onChange={(e) => setFy(Number(e.target.value))}>
             {years.map((y) => (
               <option key={y} value={y}>
                 {fyLabel(y)}
