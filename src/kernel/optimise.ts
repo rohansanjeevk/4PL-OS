@@ -85,8 +85,8 @@ export interface MipResult {
 }
 /** Solve a model. `start`: an answer already known (a value a column), so the result is never worse than it. */
 export async function solveMip(m: Mip, o: { seconds?: number; gap?: number; start?: ArrayLike<number> } = {}): Promise<MipResult> {
-  const t0 = Date.now();
-  const secs = () => (Date.now() - t0) / 1000;
+  const t0 = performance.now();
+  const secs = () => (performance.now() - t0) / 1000;
   let h: Highs;
   try {
     h = await engine();
@@ -181,14 +181,14 @@ export interface Exact {
 async function solveNetwork(p: Problem): Promise<Exact> {
   const solve = await highs();
   const { lp, y, x } = networkModel(p);
-  const t0 = Date.now();
+  const t0 = performance.now();
   let r: ReturnType<HighsSolve>;
   try {
     r = solve(lp, { time_limit: TIME_LIMIT_S, output_flag: false, mip_rel_gap: 1e-6 });
   } catch (e) {
-    return { status: 'failed', seconds: (Date.now() - t0) / 1000, note: (e as Error).message };
+    return { status: 'failed', seconds: (performance.now() - t0) / 1000, note: (e as Error).message };
   }
-  const seconds = (Date.now() - t0) / 1000;
+  const seconds = (performance.now() - t0) / 1000;
   if (/infeasible/i.test(r.Status)) return { status: 'infeasible', seconds, note: 'No layout meets the service and carbon limits together.' };
   const val = (v: string) => (r.Columns[v]?.Primal ?? 0) > 0.5;
   const open = new Set([...y].filter(([, v]) => val(v)).map(([id]) => id));

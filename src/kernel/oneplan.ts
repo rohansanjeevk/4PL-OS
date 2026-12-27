@@ -1098,9 +1098,9 @@ const PARTS_SHARE = 0.45;
 /** The one plan for a book: never worse, on the book's own prices, than today's step-by-step plan it starts from. */
 export async function solveBook(built: Built, o: SolveOptions = {}): Promise<OnePlan> {
   const { book: b, today } = built;
-  const t0 = Date.now();
+  const t0 = performance.now();
   const limit = o.seconds ?? PLAN_SECONDS;
-  const secs = () => (Date.now() - t0) / 1000;
+  const secs = () => (performance.now() - t0) / 1000;
   const solve = o.solve ?? solveMip;
   const todayFig = figuresOf(b, today);
   // a plan over the carbon limit is no starting point, and staying within it may cost some lateness
