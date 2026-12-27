@@ -11,6 +11,7 @@ import { fmtMoney, rankLeg, tenderEvent, TENDER_WINDOW_H, toInr, type Ccy, type 
 import {
   awardDecision,
   bidErrors,
+  bidMandateWithdrawn,
   carrierInvitation,
   linkBid,
   counterDraft,
@@ -328,6 +329,7 @@ function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: Re
                     {r.bid.via === 'link' && <span className="ml-1 rounded-[3px] bg-amberbg px-1 text-[10.5px] text-amber">via practice link (simulated)</span>}
                     {r.bid.revisions > 0 && <span className="text-muted"> · revised</span>}
                     {r.bid.note && <div className="text-[11px] text-muted">{r.bid.note}</div>}
+                    {bidMandateWithdrawn(r.bid) && <div className="text-[11px] text-muted">Mandate withdrawn — cannot be awarded</div>}
                     {draft && (
                       <details className="mt-1">
                         <summary className="cursor-pointer text-[12px] text-muted">Counter-offer draft</summary>
@@ -347,7 +349,7 @@ function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: Re
                   <td className="py-1.5 text-right">
                     {o.status === 'open' && (
                       <span className="flex justify-end gap-1.5">
-                        <Btn kind="line" disabled={busy || !k.isAdmin || !k.canWrite || !!r.bid.note?.includes('mandate withdrawn')} title={r.bid.note?.includes('mandate withdrawn') ? 'That outside agent’s mandate was withdrawn, so this bid cannot be awarded' : k.isAdmin ? undefined : 'Awarding a spot leg needs admin access'} onClick={() => award(r.bid.id)}>
+                        <Btn kind="line" disabled={busy || !k.isAdmin || !k.canWrite || bidMandateWithdrawn(r.bid)} title={bidMandateWithdrawn(r.bid) ? 'That outside agent’s mandate was withdrawn, so this bid cannot be awarded' : k.isAdmin ? undefined : 'Awarding a spot leg needs admin access'} onClick={() => award(r.bid.id)}>
                           Award
                         </Btn>
                         {!closed && (

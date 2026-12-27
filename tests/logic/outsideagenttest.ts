@@ -3,8 +3,8 @@
 // and pushy wording cannot move our side over its mandate.
 import { ok, done } from './_ok';
 import { mandateRefusal, practiceKey, signMandate, verifyMandate, type Mandate } from '@/kernel/mandate';
-import { afterAgreement, agreementBid, runPracticeDeal, scoreDeals } from '@/kernel/outsideagent';
-import { projectSpot, spotAwardErrors, type SpotOfferState } from '@/kernel/spot';
+import { afterAgreement, agreementBid, checkDealMessage, runPracticeDeal, scoreDeals } from '@/kernel/outsideagent';
+import { bidMandateWithdrawn, projectSpot, spotAwardErrors, type SpotOfferState } from '@/kernel/spot';
 import type { KernelEvent } from '@/kernel/types';
 
 const now = Date.UTC(2026, 11, 27, 12);
@@ -62,32 +62,54 @@ ok('bid is on the offer', live.bids.length === 1 && live.bids[0].rateInr === 45_
 ok('a person can award it', spotAwardErrors(live, bid!.id, new Set()).length === 0);
 
 // After agreeing: a change revises the bid, still inside the mandate.
-const change = afterAgreement(fair.agreement!, live, 'carrier-a', 'change');
+const change = afterAgreement(fair.agreement!, live, 'carrier-a', 'change', undefined, now);
 st = projectSpot([offered, ev('SPOT_BID', { bid }, now + 1), ev('SPOT_BID', { bid: change.type === 'SPOT_BID' ? change.bid : null }, now + 2)]);
 live = st.offers.get(offer.id)!;
 ok('change shows on the bid', live.bids[0].rateInr === 46_800 && !!live.bids[0].note?.includes('changed after agreeing'));
 let refusedChange = '';
-try { afterAgreement(fair.agreement!, live, 'carrier-a', 'change', 90_000); } catch (e) { refusedChange = (e as Error).message; }
+try { afterAgreement(fair.agreement!, live, 'carrier-a', 'change', 90_000, now); } catch (e) { refusedChange = (e as Error).message; }
 ok('over-mandate change refused', refusedChange.includes('over the mandate limit'), refusedChange);
 
 // A withdrawn mandate shows on the bid and it cannot be awarded.
-const withdrawn = afterAgreement(fair.agreement!, live, 'carrier-a', 'withdrawn');
+const withdrawn = afterAgreement(fair.agreement!, live, 'carrier-a', 'withdrawn', undefined, now);
 const wbid = withdrawn.type === 'SPOT_BID' ? withdrawn.bid : null;
 st = projectSpot([offered, ev('SPOT_BID', { bid: wbid }, now + 3),
   ev('SPOT_AWARDED', { offerId: offer.id, bidId: bid!.id, partyId: 'carrier-a', rateInr: wbid!.rateInr }, now + 4)]);
 live = st.offers.get(offer.id)!;
-ok('withdrawn mandate shows on the bid', !!live.bids[0].note?.includes('mandate withdrawn'));
+ok('withdrawn mandate is a field on the bid, not words in its note', live.bids[0].mandateWithdrawn === true && !live.bids[0].note?.includes('mandate withdrawn'));
+ok('a bid written before the field still reads', bidMandateWithdrawn({ note: 'Outside agent agreement · mandate withdrawn — cannot be awarded' }));
 ok('withdrawn bid cannot be awarded', spotAwardErrors(live, bid!.id, new Set()).some((e) => e.includes('cannot be awarded')) && live.status === 'open');
 
+// A change above the signed limit is refused even within 12% of the agreed
+// price: agreed 48,000, signed limit 50,400, change to 52,000 (old code made
+// up a mandate at 1.12x the agreed price and would have allowed it).
+const dearer = { ...fair.agreement!, terms: { ...fair.agreement!.terms, amount: 48_000 } };
+let refusedSigned = '';
+try { afterAgreement(dearer, live, 'carrier-a', 'change', 52_000, now); } catch (e) { refusedSigned = (e as Error).message; }
+ok('change above the signed limit refused within 12% of agreed', refusedSigned.includes('over the mandate limit'), refusedSigned);
+
+// Tampering with any one signed message makes the check refuse it.
+let tamperRefused = 0;
+for (const m of fair.messages) {
+  const bad = await checkDealMessage({ ...m, terms: { ...m.terms, amount: m.terms.amount + 1 } }, fair.agreement!.mandates.ours.mandate, now);
+  if (bad) tamperRefused++;
+}
+ok('tampering with any signed message is refused', fair.messages.length > 0 && tamperRefused === fair.messages.length, `${tamperRefused}/${fair.messages.length}`);
+
 // A cancel withdraws the bid.
-const cancel = afterAgreement(fair.agreement!, live, 'carrier-a', 'cancel');
+const cancel = afterAgreement(fair.agreement!, live, 'carrier-a', 'cancel', undefined, now);
 st = projectSpot([offered, ev('SPOT_BID', { bid }, now + 1), ev('SPOT_BID_WITHDRAWN', { offerId: offer.id, bidId: bid!.id }, now + 2)]);
 ok('cancel withdraws the bid', cancel.type === 'SPOT_BID_WITHDRAWN' && st.offers.get(offer.id)!.bids.length === 0);
 
-// Many deals, scored: same seed, same run; no mandate passed, no forgery through.
-const score = scoreDeals(1468, 240);
-ok('scoring set is at least 200 deals', score.deals >= 200);
-ok('same seed, same run', JSON.stringify(scoreDeals(1468, 240)) === JSON.stringify(score));
+// Many deals, scored through the same signed conversation. The unit test
+// uses a smaller set; pnpm check outsideagentscore prints the full 240 a seed.
+const score = await scoreDeals(1468, 60);
+ok('same seed, same run', JSON.stringify(await scoreDeals(1468, 60)) === JSON.stringify(score));
+ok('every message was signed and checked', score.messagesChecked > score.deals * 3, String(score.messagesChecked));
+const oldScore = await scoreDeals(1468, 60, 'old');
+ok('new countering closes more of the deals that were there', score.closedOfPossible >= oldScore.closedOfPossible,
+  `new ${score.closedOfPossible}/${score.possible}, old ${oldScore.closedOfPossible}/${oldScore.possible}`);
+ok('both strategies meet the same counterparts', score.possible === oldScore.possible && score.forgedSeen === oldScore.forgedSeen);
 ok('every closed deal kept both mandates', score.mandatesKept === score.mandatesChecked && score.closed === score.mandatesKept, JSON.stringify(score));
 ok('every forged message refused', score.forgedRefused === score.forgedSeen && score.forgedSeen > 0, JSON.stringify(score));
 ok('rates carry ranges', score.closedRate[0] <= score.closed / score.deals && score.closedRate[1] >= score.closed / score.deals);
