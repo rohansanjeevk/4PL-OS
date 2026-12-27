@@ -213,14 +213,7 @@ export function Analytics() {
   }, [range, client, mode, k.now]);
   const allShips = useMemo(() => (k.archived.size ? new Map([...k.archived, ...k.shipments]) : k.shipments), [k.archived, k.shipments]);
   const a = useMemo(() => compute(f, allShips, k.exceptions, k.invoices, k.contractFor, k.orders, k.loads), [f, allShips, k.exceptions, k.invoices, k.contractFor, k.orders, k.loads]);
-  const [tab, setTab] = useState<'dash' | 'changes' | 'dq' | 'fc' | 'targets' | 'peers' | 'providers' | 'tree' | 'digest' | 'sql' | 'explore' | 'explain' | 'factors' | 'process' | 'value' | 'report' | 'gen' | 'co2' | 'month' | 'quality' | 'opps' | 'carriers' | 'tenders' | 'serve' | 'spend' | 'budget' | 'ownindex' | 'board' | 'cbam' | 'demand' | 'supply' | 'contracts' | 'soe' | 'stockpolicy' | 'lifecycle' | 'desk' | 'ibp' | 'horizon' | 'capa' | 'money' | 'ml' | 'apps'>(() => {
-    // a processes-hub card (#728) lands on its tab: it leaves this flag before navigating
-    try {
-      const want = sessionStorage.getItem('fourpl-analytics-tab');
-      if (want === 'contracts' || want === 'supply' || want === 'co2' || want === 'soe' || want === 'stockpolicy' || want === 'lifecycle' || want === 'money' || want === 'horizon') { sessionStorage.removeItem('fourpl-analytics-tab'); return want; }
-    } catch { /* storage unavailable */ }
-    return 'dash';
-  });
+  const [tab, setTab] = useState<'dash' | 'changes' | 'dq' | 'fc' | 'targets' | 'peers' | 'providers' | 'tree' | 'digest' | 'sql' | 'explore' | 'explain' | 'factors' | 'process' | 'value' | 'report' | 'gen' | 'co2' | 'month' | 'quality' | 'opps' | 'carriers' | 'tenders' | 'serve' | 'spend' | 'budget' | 'ownindex' | 'board' | 'cbam' | 'demand' | 'supply' | 'contracts' | 'soe' | 'stockpolicy' | 'lifecycle' | 'desk' | 'ibp' | 'horizon' | 'capa' | 'money' | 'ml' | 'apps'>('dash');
   // a tab this kind of team does not have (#494) falls back to the dashboard
   useEffect(() => {
     if (!shown(k.teamKind, 'analytics', tab)) setTab('dash');

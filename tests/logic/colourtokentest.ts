@@ -47,4 +47,20 @@ for (const text of ['ink', 'muted', 'faint'])
       const c = t && on ? contrast(t, on) : 0;
       ok(`${text} on ${surface} reads in ${scheme}`, c >= 4.5, `${c.toFixed(2)}:1`);
     });
+// Amber and green as words (#1436), on every surface they are written on: their own background, a picked or pointed-at row, and
+// amber on its own 15% tint. Read from the stylesheet's tokens, so a look's stylesheet can be added to the list.
+const mixed = (a: string, b: string, t: number) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * t + parseInt(b.slice(i, i + 2), 16) * (1 - t)).toString(16).padStart(2, '0')).join('');
+for (const file of ['src/index.css']) {
+  const sheet = readFileSync(resolve(file), 'utf8');
+  // a token the sheet does not set is the app's own
+  const of = (name: string) => (/light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\)/i.exec(new RegExp(`--${name}:\\s*([^;]+);`).exec(sheet)?.[1] ?? '') ?? [, ...pair(name)]).slice(1) as string[];
+  for (const [text, tint] of [['amber', 0.15], ['ok', 0]] as const)
+    ['light', 'dark'].forEach((scheme, i) => {
+      const t = of(text)[i];
+      const on: [string, string][] = ['bg', 'panel', 'raise', 'sel', 'hover', `${text}bg`].map((x) => [x, of(x)[i]]);
+      if (tint) for (const x of ['bg', 'panel', 'raise']) on.push([`its tint on ${x}`, mixed(t, of(x)[i], tint)]);
+      const low = on.map(([x, v]) => [x, contrast(t, v)] as const).filter(([, c]) => c < 4.5);
+      ok(`${file}: ${text} reads on every surface in ${scheme}`, on.length > 5 && !low.length, low.map(([x, c]) => `${x} ${c.toFixed(2)}:1`).join(', '));
+    });
+}
 done();
