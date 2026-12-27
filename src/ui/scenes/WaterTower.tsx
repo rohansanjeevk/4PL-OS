@@ -9,8 +9,8 @@ import { cx } from '../bits';
 import { day, dur } from '../format';
 import { useUi } from '../Shell';
 import { layoutWater, type Crate, type Paint } from '../viz/waterLayout';
+import { Hull, WaterDefs } from './waterparts';
 
-const FILL: Record<Paint, string> = { past: 'var(--red)', late: 'var(--amber)', risk: 'var(--scene-chalk)', ok: 'var(--scene-under)' };
 const WORD: Record<Paint, string> = { past: 'past its clock', late: 'late', risk: 'at risk', ok: 'on time' };
 const fig = (n: number) => n.toLocaleString('en-IN');
 const clock = (n: Need, now: number) => (n.past ? `${dur(now - n.due)} past its clock` : `${dur(n.due - now)} left on its clock`);
@@ -140,19 +140,7 @@ export default function WaterTower({ choice, onChoice, tools }: RiverProps) {
       <div ref={box} className="relative mt-1">
         {w > 0 && (
           <svg role="group" aria-label={summary} width={w} height={H} className="block select-none" onPointerLeave={() => (setOver(null), setOverDay(null))}>
-            <defs>
-              <linearGradient id="wt-sea" x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0" stopColor="var(--scene-sea1)" />
-                <stop offset="1" stopColor="var(--scene-sea2)" />
-              </linearGradient>
-              <linearGradient id="wt-far" x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0" stopColor="var(--scene-far)" stopOpacity=".55" />
-                <stop offset="1" stopColor="var(--scene-sea1)" stopOpacity=".75" />
-              </linearGradient>
-              <pattern id="wt-ribs" width="4" height="8" patternUnits="userSpaceOnUse">
-                <path d="M0 0h1.4v8H0z" fill="#000" opacity=".16" />
-              </pattern>
-            </defs>
+            <WaterDefs id="wt" />
             <g transform={`translate(0 ${lift})`} onClick={press} onFocus={(e) => { const c = boxAt(e); if (c) setAt(c.key); }} onKeyDown={(e) => { const c = boxAt(e); if (c) step(e, c); }} onPointerOver={(e) => setOver(e.pointerType === 'touch' ? null : (boxAt(e)?.key ?? null))}>
               {/* the sea behind the cut, to the horizon */}
               <rect x={0} width={w} y={L.waterY - 15} height={16} fill="url(#wt-far)" pointerEvents="none" />
@@ -225,21 +213,6 @@ function Key({ paint, doors, children }: { paint: Paint; doors: boolean; childre
       <svg width={doors ? 12 : 20} height={doors ? 11 : 7} aria-hidden="true"><Hull paint={paint} w={doors ? 12 : 20} h={doors ? 11 : 7} doors={doors} /></svg>
       {children}
     </span>
-  );
-}
-
-/** The long side of a container, or its door end. At risk has an amber edge, so the four are told apart without their colour. */
-function Hull({ paint, w, h, doors }: { paint: Paint; w: number; h: number; doors?: boolean }) {
-  return (
-    <>
-      <rect width={w} height={h} rx={1} fill={FILL[paint]} />
-      {doors && w > 9 && <path d={`M${w * 0.3} 1V${h - 1}M${w * 0.5} 1V${h - 1}M${w * 0.7} 1V${h - 1}`} stroke="#000" strokeWidth=".8" opacity=".3" />}
-      {!doors && w > 9 && <rect x={w > 54 ? 38 : 0} width={w > 54 ? w - 38 : w} height={h} rx={1} fill="url(#wt-ribs)" />}
-      <rect y={h - Math.min(1.6, h / 5)} width={w} height={Math.min(1.6, h / 5)} fill="#000" opacity=".22" />
-      <rect width={w} height={Math.min(1.4, h / 5)} fill="#fff" opacity=".38" />
-      {paint === 'risk' && <rect x=".75" y=".75" width={Math.max(0.5, w - 1.5)} height={h - 1.5} fill="none" stroke="var(--amber)" strokeWidth="1.5" />}
-      {paint === 'past' && w > 9 && <path d={`M${w - Math.min(6, w / 4)} 0H${w}V${h}H${w - Math.min(6, w / 4)}z`} fill="#fff" opacity=".85" />}
-    </>
   );
 }
 

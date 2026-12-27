@@ -37,6 +37,7 @@ import { TrackingLink } from './TrackingLink';
 import { bandsFor } from '@/kernel/tracklink';
 import { primaryMode } from '@/kernel/analytics';
 import { Journey, type JourneyTarget } from './Journey';
+import { JourneyScene } from './JourneyScene';
 import { SeeAsItWas, ThenAndNow } from './TimeMachine';
 
 export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
@@ -136,6 +137,7 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
 
       {/* keyed: a form half filled in on one shipment must not still be there on the next (#1164) */}
       <div key={k.workspace + id} ref={body} className="scroll-y min-h-0 flex-1">
+        <JourneyScene s={s} now={asOf ?? k.now} live={asOf == null} exceptions={view.exc} errs={errs} knownAt={knownAt} />
         <Journey key={id} s={s} now={asOf ?? k.now} live={asOf == null} exceptions={view.exc} errs={errs} knownAt={knownAt} onOpen={openMark} />
         {/* replay */}
         <div className={cx('border-y border-line px-4 py-2', asOf != null && 'bg-aibg')}>
