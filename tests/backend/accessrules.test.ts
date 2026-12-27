@@ -67,6 +67,22 @@ describe.skipIf(!(URL && ANON && SERVICE))('database access rules', () => {
     expect((await event('ben', ev(`e_sens_s_${tag}`, 'SENSOR_LIMITS_SET', who.ben.id, { scope: 'shipment' }))).error).toBeNull();
   });
 
+  test('only an admin adds, uses or removes a small app; everyone still reads it (#1462)', async () => {
+    const app = { appId: `app_${tag}`, versionId: `v_${tag}` };
+    const cases: [string, Record<string, unknown>][] = [
+      ['APP_VERSION_ADDED', { ...app, def: { title: 'A', reads: ['shipments'], code: 'function app() {}' } }],
+      ['APP_VERSION_USED', app],
+      ['APP_REMOVED', app],
+      ['APP_REMOVED', { appId: app.appId }],
+    ];
+    for (const [i, [type, extra]] of cases.entries()) {
+      expect((await event('ben', ev(`e_app_b_${i}_${tag}`, type, who.ben.id, extra))).error).toBeTruthy();
+      expect((await event('ana', ev(`e_app_a_${i}_${tag}`, type, who.ana.id, extra))).error).toBeNull();
+    }
+    const read = await who.ben.c.from('docs').select('id').eq('team_id', team).like('id', `live_e_app_a_%_${tag}`);
+    expect(read.data).toHaveLength(cases.length);
+  });
+
   test('an event cannot name another person as its author', async () => {
     expect((await event('ben', ev(`e_imp_${tag}`, 'NOTE_ADDED', who.ana.id))).error).toBeTruthy();
     expect((await event('ana', ev(`e_imp2_${tag}`, 'NOTE_ADDED', who.ben.id))).error).toBeTruthy();
