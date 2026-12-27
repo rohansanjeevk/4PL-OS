@@ -5,7 +5,7 @@ import { gunzipSync } from 'node:zlib';
 import { ok, done } from './_ok';
 import { BASEMAP } from '../../src/assets/basemap';
 import { closeDateLine, decodeBasemap, nePlacesFrom, scaleAt, scaleRanges, ZOOM_10M, ZOOM_50M } from '../../src/kernel/basemapdata';
-import { byClassText, cityCandidates, cityMinZoom, labelBox, layoutLabels, regionsInView, roadLinesGeoJSON, ROADS_MIN_ZOOM, type LabelCandidate } from '../../src/kernel/maplabels';
+import { byClassText, cityCandidates, cityMinZoom, labelBox, layoutLabels, pinBox, regionsInView, roadLinesGeoJSON, ROADS_MIN_ZOOM, type LabelCandidate } from '../../src/kernel/maplabels';
 import { decodeRoads } from '../../src/kernel/roads';
 import { encodeBasemap } from '../../scripts/basemap-format.mjs';
 
@@ -105,4 +105,9 @@ const plain: Ring = [[0, 0], [1, 0], [1, 1], [0, 0]];
 ok('a ring that stays on one side is left as it is', closeDateLine(plain) === plain);
 ok('a ring across the date line carries on past 180', closeDateLine([[170, 0], [-179, 0], [-179, 1], [170, 0]]).join(' ') === '170,0 181,0 181,1 170,0');
 ok('a ring round the pole is closed along it', closeDateLine([[-180, -80], [0, -70], [90, -70], [179, -80], [-180, -80]]).slice(-3).join(' ') === '180,-90 -180,-90 -180,-80');
+// a pin the screen draws, with a name beside it (#1441)
+const at = proj(73.79, 20);
+const nashik = [c('t', 'Nashik', 73.79, 20, 1), c('u', 'Pune', 73.8, 18.5, 2)];
+ok('a town under the pin and its name is left out, and one elsewhere is not', layoutLabels(nashik, 6, proj, 1000, 1000).length === 2 && layoutLabels(nashik, 6, proj, 1000, 1000, [pinBox('Nashik', at.x, at.y)]).map((l) => l.text).join() === 'Pune');
+ok('a pin with no name takes only its own room', pinBox('', 100, 100)[2] < pinBox('Nashik', 100, 100)[2]);
 done();

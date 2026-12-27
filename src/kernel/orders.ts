@@ -62,6 +62,8 @@ export interface Tender {
   ccy: Ccy;
   rateInr: number;
   expiresAt: number;
+  /** the rate card its price came from (#1499): the leg is then settled by that card's terms, not as one all-in amount */
+  card?: { id: string; version: number };
 }
 export type Ccy = 'INR' | 'USD' | 'EUR';
 
@@ -78,7 +80,7 @@ export type OrderEvent =
   | { type: 'SECURING_TICKED'; loadId: string; item: string; done: boolean }
   | { type: 'TENDER_SENT'; tender: Tender }
   // via 'link': the carrier answered from their tender link (#381), with the vehicle and driver's phone on an acceptance
-  | { type: 'TENDER_RESPONSE'; tenderId: string; loadId: string; response: 'accepted' | 'rejected'; reason?: string; via: 'manual' | 'email' | 'sim' | 'link'; vehicle?: string; driverPhone?: string }
+  | { type: 'TENDER_RESPONSE'; tenderId: string; loadId: string; response: 'accepted' | 'rejected'; reason?: string; via: 'manual' | 'email' | 'sim' | 'link'; vehicle?: string; driverPhone?: string; nonce?: string }
   | { type: 'TENDER_WITHDRAWN'; tenderId: string; loadId: string }
   | { type: 'LOAD_BOOKED'; loadId: string; bookedShipmentId: string }
   // a booking message written to the team's EDI outbox by the scheduled worker; never sent by the OS (#105)
@@ -199,10 +201,16 @@ export interface Quote {
   rateInr: number;
   transitH: number;
   basis: string;
+  /** set when the price is a rate card's (#1499) */
+  card?: { id: string; version: number };
 }
 
-export function quote(partyId: string, leg: { mode: Mode; from: string; to: string; transitH: number }, eq: Equipment, weightKg: number, volumeCbm: number, laneId: string): Quote {
-  const km = distanceKm(leg.from, leg.to);
+/** Cargo on one pallet in a warehouse, for its price. */
+export const PALLET_CBM = 1.6;
+
+/** `leg.km`: the km the truck runs where that is not the direct road, as on a trip with several stops (#1478). */
+export function quote(partyId: string, leg: { mode: Mode; from: string; to: string; transitH: number; km?: number }, eq: Equipment, weightKg: number, volumeCbm: number, laneId: string): Quote {
+  const km = leg.km ?? distanceKm(leg.from, leg.to);
   const m = mult(partyId, `${leg.from}-${leg.to}`);
   const tm = mult(partyId, `${leg.from}-${leg.to}-t`, 0.9, 1.12);
   if (leg.mode === 'ocean' && eq.type === 'LCL') {
@@ -224,7 +232,7 @@ export function quote(partyId: string, leg: { mode: Mode; from: string; to: stri
     return { partyId, rate, ccy: 'USD', rateInr: toInr(rate, 'USD'), transitH: leg.transitH * tm, basis: `${fmtMoney(perKg, 'USD').replace(/\.00$/, '')}/kg × ${Math.round(chg)} kg` };
   }
   if (leg.mode === 'warehouse') {
-    const pallets = Math.max(1, Math.ceil(volumeCbm / 1.6));
+    const pallets = Math.max(1, Math.ceil(volumeCbm / PALLET_CBM));
     const days = Math.max(1, Math.round(leg.transitH / 24) || 4);
     const rate = Math.round(38 * m * pallets * days);
     return { partyId, rate, ccy: 'INR', rateInr: rate, transitH: leg.transitH, basis: `₹${Math.round(38 * m)}/pallet-day × ${pallets} × ${days} d` };
@@ -314,10 +322,13 @@ export interface Ranked extends Quote {
   carbonInr: number; // the same, at the internal carbon price (0 when carbon is not priced in)
 }
 
-/** `price` replaces a carrier's catalogue quote with a better-founded price (a contract or a bid) before ranking (#1173). */
-export function rankLeg(load: LoadPlan, legSeq: number, weightKg: number, volumeCbm: number, cards: Map<string, Scorecard>, w: Weights = activeWeights(), carbonPriceInr = 0, price?: (q: Quote) => Quote): Ranked[] {
-  const leg = laneLegTemplates(load.laneId).find((l) => l.seq === legSeq)!;
-  const quotes = eligibleParties(leg.mode, leg.from).map((p) => quote(p.id, leg, load.equipment, weightKg, volumeCbm, load.laneId)).map((q) => (price ? price(q) : q));
+/** `price` replaces a carrier's catalogue quote with a better-founded price (a contract or a bid) before ranking (#1173).
+ *  `parties` names the carriers to rank instead of the practice catalogue's own (agreed.ts, #1499).
+ *  A load approved as a trip is quoted on the trip's own km, so the plan, the ask and the freight audit agree (#1478). */
+export function rankLeg(load: LoadPlan & { trip?: { km: number } }, legSeq: number, weightKg: number, volumeCbm: number, cards: Map<string, Scorecard>, w: Weights = activeWeights(), carbonPriceInr = 0, price?: (q: Quote) => Quote, parties?: { id: string }[]): Ranked[] {
+  const lane = laneLegTemplates(load.laneId).find((l) => l.seq === legSeq)!;
+  const leg = load.trip && lane.mode === 'road' ? { ...lane, km: load.trip.km } : lane;
+  const quotes = (parties ?? eligibleParties(leg.mode, leg.from)).map((p) => quote(p.id, leg, load.equipment, weightKg, volumeCbm, load.laneId)).map((q) => (price ? price(q) : q));
   // with a carbon price, a carrier's cost is its rate plus what its emissions would cost
   const co2 = new Map(quotes.map((q) => [q.partyId, quoteCo2(q.partyId, leg.mode, leg.from, leg.to, weightKg).kg]));
   const all = (q: Quote) => q.rateInr + ((co2.get(q.partyId) ?? 0) / 1000) * carbonPriceInr;
@@ -394,7 +405,7 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
   const orders = new Map<string, OrderState>();
   const loads = new Map<string, LoadState>();
   const tenders = new Map<string, TenderState>();
-  const pools = new Map<string, { orderIds: string[]; delivery: number }>(); // shared loads approved and not cancelled (#420)
+  const pools = new Map<string, { orderIds: string[]; delivery: number; booked?: { clientId: string; shipmentId: string; orderIds: string[] }[] }>(); // shared loads approved and not cancelled (#420); booked ones carry each client's shipment (#1469)
   for (const e of events) {
     switch (e.type) {
       case 'SHARED_LOAD_APPROVED': {
@@ -402,9 +413,17 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
         if (p?.id && Array.isArray(p.orderIds) && !pools.has(p.id)) pools.set(p.id, { orderIds: p.orderIds, delivery: p.delivery });
         break;
       }
-      case 'SHARED_LOAD_CANCELLED':
-        pools.delete((e as Extract<KernelEvent, { type: 'SHARED_LOAD_CANCELLED' }>).poolId);
+      case 'SHARED_LOAD_BOOKED': {
+        const b = (e as Extract<KernelEvent, { type: 'SHARED_LOAD_BOOKED' }>);
+        const p = pools.get(b.poolId);
+        if (p && !p.booked && Array.isArray(b.booking?.shipments)) p.booked = b.booking.shipments;
         break;
+      }
+      case 'SHARED_LOAD_CANCELLED': {
+        const id = (e as Extract<KernelEvent, { type: 'SHARED_LOAD_CANCELLED' }>).poolId;
+        if (!pools.get(id)?.booked) pools.delete(id); // cancelling before booking frees the orders; after, it does not
+        break;
+      }
       case 'ORDER_CREATED': {
         const o = (e as Ev<'ORDER_CREATED'>).order;
         orders.set(o.id, { ...o, createdAt: e.recordedAt, createdBy: e.actor, source: e.source, status: 'Open' });
@@ -472,7 +491,7 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
           t.reason = r.reason;
           t.via = r.via;
           if (r.vehicle) t.vehicle = r.vehicle;
-          if (r.driverPhone) t.driverPhone = r.driverPhone;
+          if (typeof r.driverPhone === 'string' && r.driverPhone) t.driverPhone = r.driverPhone; // not once purged (#392)
         }
         break;
       }
@@ -542,6 +561,13 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
       o.status = 'Planned';
       o.poolId = id;
       o.promisedAt = p.delivery;
+      const mine = p.booked?.find((x) => x.orderIds.includes(o.id));
+      if (mine) {
+        o.shipmentId = mine.shipmentId;
+        const s = shipments.get(mine.shipmentId);
+        o.status = s?.actualDelivery ? 'Delivered' : s?.legs.some((x) => x.milestones.some((m) => m.act != null)) ? 'In transit' : 'Booked';
+        if (s) o.promisedAt = s.predictedEta;
+      }
     }
   }
   return { orders, loads, tenders: [...tenders.values()] };
@@ -571,15 +597,16 @@ export function tenderEvent(load: LoadState, legSeq: number, r: Ranked, actor: s
     ...base(load.id, actor, source),
     id: evtId('tender', id),
     type: 'TENDER_SENT',
-    tender: { id, loadId: load.id, legSeq, partyId: r.partyId, rank: r.rank, rate: r.rate, ccy: r.ccy, rateInr: Math.round(r.rateInr), expiresAt: clock.now() + TENDER_WINDOW_H[leg.mode] * H },
+    tender: { id, loadId: load.id, legSeq, partyId: r.partyId, rank: r.rank, rate: r.rate, ccy: r.ccy, rateInr: Math.round(r.rateInr), expiresAt: clock.now() + TENDER_WINDOW_H[leg.mode] * H, ...(r.card ? { card: r.card } : {}) },
   } as KernelEvent;
 }
 
-/** The best-ranked carrier not yet tried on this leg. `blocked` carriers (a lapsed document, #130) are passed over. */
-export function nextToTender(load: LoadState, legSeq: number, cards: Map<string, Scorecard>, blocked?: { has: (partyId: string) => boolean }): Ranked | undefined {
+/** The best-ranked carrier not yet tried on this leg. `blocked` carriers (a lapsed document, #130) are passed over.
+ *  `ranked` is the list to choose from when the caller has a better one than the catalogue's (agreed.ts, #1499). */
+export function nextToTender(load: LoadState, legSeq: number, cards: Map<string, Scorecard>, blocked?: { has: (partyId: string) => boolean }, ranked?: Ranked[]): Ranked | undefined {
   const leg = load.legs.find((x) => x.seq === legSeq)!;
   const tried = new Set(leg.tenders.map((t) => t.partyId));
-  return rankLeg(load, legSeq, load.weightKg, load.volumeCbm, cards).find((r) => !tried.has(r.partyId) && !blocked?.has(r.partyId));
+  return (ranked ?? rankLeg(load, legSeq, load.weightKg, load.volumeCbm, cards)).find((r) => !tried.has(r.partyId) && !blocked?.has(r.partyId));
 }
 
 // ---------- simulated carriers ----------

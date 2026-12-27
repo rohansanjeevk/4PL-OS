@@ -1,0 +1,4 @@
+---
+section: must-know
+---
+- **#1469 shared-load booking (sandbox only).** New events in `kernel/sharedloads.ts`: `SHARED_LOAD_OFFERED {poolId, offers}`, `SHARED_LOAD_RESPONSE {poolId, legSeq, response}` and `SHARED_LOAD_BOOKED {poolId, booking}` (one bill, one shipment per client with its exact share), all family `orders`; `PoolState.status` gains `offered`/`covered`/`booked`. `KernelApi` gains `bookSharedLoad(poolId)`, which refuses in the live workspace and re-checks opt-outs (`stepErrors`) before creating one simulated shipment per client on the same legs and booking reference. `billRow` charges a shared shipment its share (`sharedRevenue` in `billing.ts`), so the usual draft invoice bills it after delivery and proof. `projectOrders` marks booked pool orders `Booked` with their own shipment; cancelling after booking does not free them. No migration.

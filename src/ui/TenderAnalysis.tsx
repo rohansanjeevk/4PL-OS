@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { tenderHighlights } from '@/kernel/ai';
+import { tenderHighlights } from '@/kernel/aitasks';
 import { PARTY } from '@/kernel/ref';
 import { DEFAULT_COUNTER, validCounter, type LaneRanking, type RfqState } from '@/kernel/rfq';
 import { analyseLane, checkHighlights } from '@/kernel/tenderanalysis';

@@ -12,7 +12,8 @@ import { kpiTree } from '@/kernel/kpitree';
 import { HISTORY_W } from '@/kernel/mforecast';
 import { buildDigest, digestByRules, digestFacts, DIGEST_ROLE_LABEL, type DigestRole, type DigestTab } from '@/kernel/digest';
 import { newNumbers } from '@/kernel/briefing';
-import { AiError, digestProse } from '@/kernel/ai';
+import { AiError } from '@/kernel/ai';
+import { digestProse } from '@/kernel/aitasks';
 import { Btn, cx, Intro, PageHead } from './bits';
 
 const D = 864e5;

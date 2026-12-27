@@ -29,8 +29,9 @@ export function orderPath({ order, load, shipment, bill, invoices, receivables, 
   const receivable = active && receivables.find(r => r.invoiceId === active.id);
   const paid = !!(receivable && receivable.amountInr > 0 && receivable.receivedInr > 0 && receivable.outstandingInr <= 0.005);
   const planned = !!load || !!order.poolId;
-  const agreed = !!load && load.legs.length > 0 && load.legs.every(l => !!l.accepted);
-  const booked = load?.status === 'Booked' && !!shipment;
+  const poolBooked = !!order.poolId && events.some(e => e.type === 'SHARED_LOAD_BOOKED' && e.poolId === order.poolId);
+  const agreed = poolBooked || (!!load && load.legs.length > 0 && load.legs.every(l => !!l.accepted));
+  const booked = !!shipment && (load?.status === 'Booked' || poolBooked);
   const movement = shipment && earliest(shipment.legs.flatMap(l => l.milestones.map(m => m.act)));
   const proofAt = shipment && earliest(shipment.events.flatMap(e => e.type === 'POD_UPLOADED' || (e.type === 'MILESTONE' && e.classifier === 'ACT' && e.pod) ? [e.occurredAt] : []));
   const bookedAt = load && latest(events.filter(e => e.type === 'LOAD_BOOKED' && e.loadId === load.id).map(e => e.recordedAt));
@@ -41,7 +42,7 @@ export function orderPath({ order, load, shipment, bill, invoices, receivables, 
   const steps = [
     step('ordered', 'Ordered', true, order.createdAt),
     step('planned', 'Planned', planned, load?.createdAt ?? (poolAt || undefined)),
-    step('carrier', 'Carrier agreed', agreed, agreed ? latest(load!.legs.map(l => l.accepted?.respondedAt)) : undefined),
+    step('carrier', 'Carrier agreed', agreed, agreed && load ? latest(load.legs.map(l => l.accepted?.respondedAt)) : undefined),
     step('booked', 'Booked', !!booked, bookedAt),
     step('moving', 'Moving', movement != null, movement),
     step('delivered', 'Delivered', shipment?.actualDelivery != null, shipment?.actualDelivery),
@@ -54,9 +55,9 @@ export function orderPath({ order, load, shipment, bill, invoices, receivables, 
   let gap: PathGap | undefined;
   if (order.status === 'Cancelled') gap = { reason: 'This order was cancelled.', screen: 'Orders' };
   else if (!planned) gap = { reason: 'Plan this order into a load.', screen: 'Orders' };
-  else if (order.poolId && !load) gap = { reason: 'This shared load is waiting for its next step.', screen: 'Orders → Shared loads' };
+  else if (order.poolId && !load && !shipment) gap = { reason: 'This shared load is waiting to be offered to carriers and booked.', screen: 'Orders → Shared loads' };
   else if (!agreed) gap = { reason: 'A carrier has not agreed to every leg.', screen: 'Orders → Loads & tenders' };
-  else if (load?.status === 'Booked' && !shipment) gap = { reason: 'The booked shipment is not available.', screen: 'Orders → Loads & tenders' };
+  else if ((load?.status === 'Booked' || poolBooked) && !shipment) gap = { reason: 'The booked shipment is not available.', screen: 'Orders → Loads & tenders' };
   else if (!booked) gap = { reason: 'The covered load has not been booked.', screen: 'Orders → Loads & tenders' };
   else if (movement == null) gap = { reason: 'No movement has been reported.', screen: 'Shipment detail' };
   else if (shipment?.actualDelivery == null) gap = { reason: 'Delivery has not been reported.', screen: 'Shipment detail' };

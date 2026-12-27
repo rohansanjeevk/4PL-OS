@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, PARTY } from '@/kernel/ref';
 import { ageing, cashByWeek, DEFAULT_TERMS, duePayables, openPayables, openReceivables, projectPay, runItems, type Ageing, type PayRun } from '@/kernel/payables';
-import { conv } from '@/kernel/audit';
+import { accruedTotal, conv } from '@/kernel/audit';
 import { gstPosition, type GstHeads } from '@/kernel/gst';
 import { TdsPanel } from './Tds';
 import { PayoutSteps } from './PayoutSteps';
@@ -37,7 +37,7 @@ export function PayablesView() {
   const [days, setDays] = useState(7);
   const due = duePayables(st, now + days * D);
   const weeks = cashByWeek(st, now);
-  const accrue = k.accrualRows.filter((r) => r.state === 'accrue').reduce((a, r) => a + Math.max(0, r.expectedInr - r.invoicedInr), 0);
+  const accrue = accruedTotal(k.accrualRows);
   const admin = k.can('PAYRUN_DECIDED');
   const approvedIds = useMemo(() => new Set(st.runs.filter((r) => r.status === 'approved').map((r) => r.id)), [st.runs]);
   const [recv, setRecv] = useState<Record<string, string>>({});
@@ -114,7 +114,7 @@ export function PayablesView() {
         </tbody>
       </table>
       <p className="mt-1 max-w-[820px] text-[12px] text-muted">
-        Measured from approved invoices on both sides. Carriers are paid the net of TDS, and the TDS is deposited by the 7th of the following month. Apart from these weeks: about {inr(accrue)} of freight is delivered but not yet invoiced by carriers (an estimate from contract rates, with no due date yet), so it is not in any week above.
+        Measured from approved invoices on both sides. Carriers are paid the net of TDS, and the TDS is deposited by the 7th of the following month. Apart from these weeks: about {inr(accrue)} of freight has no approved invoice yet, counting every leg that has started, those still on their way and bills in review (an estimate from contract rates, the same figure as Accruals). It has no due date, so it is not in any week above.
       </p>
 
       <EarlyPayPanel st={st} />

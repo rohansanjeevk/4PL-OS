@@ -8,7 +8,11 @@ import * as XLSX from 'xlsx';
 import { cellsOf } from '../../src/kernel/setuptables';
 import { sheetTable } from '../../src/kernel/sheetclean';
 import { gazetteerFrom } from '../../src/kernel/places';
-import { runCrew, sameName, settled, type Crew, type DropFile, type Item } from '../../src/kernel/setupcrew';
+import { runCrew, sameName, settled, type Crew, type DropFile, type Item, type Known } from '../../src/kernel/setupcrew';
+import { checkAnswers, numbered, questionsOf, type Checked, type Question } from '../../src/kernel/setupreader';
+import { conv } from '../../src/kernel/audit';
+import { firstOrders, type FirstOrders } from '../../src/kernel/firstorders';
+import { APPROVED, planSetup } from '../../src/kernel/setupapply';
 import type { Answer, PackFile, ScoreCounts, Setup } from './clientpacks';
 import type { HeldOutPack } from './heldoutclients';
 
@@ -116,6 +120,8 @@ export function scoreHeldOut(p: HeldOutPack & { said?: Said }, c = crewOn(p.file
     const a = says(i)!;
     return [key, a.state === 'value' && (key === 'startAt' || key === 'renewalAt') ? val(day(a.value)) : a] as const;
   }));
+  // what the client pays (#1476): the packs written before it have no word on it, so there it is not judged
+  if (Object.keys(p.key.terms).some((k) => k.startsWith('charge.')) || 'billed' in p.key) for (const i of c.items) if (i.id === 'charge:pct' || i.id === 'charge:perShipment') terms.set(`charge.${i.id.slice(7)}`, says(i)!);
   all('term', p.key.terms, terms, (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 1e-9 : String(a) === String(b)));
   const rates = new Map<string, Answer>();
   for (const [id, r] of c.rates) {
@@ -156,3 +162,82 @@ export function scoreHeldOut(p: HeldOutPack & { said?: Said }, c = crewOn(p.file
   return { n, misses, seen };
 }
 export const addUp = (list: ScoreCounts[]) => list.reduce((a, b) => ({ right: a.right + b.right, wrong: a.wrong + b.wrong, asked: a.asked + b.asked, missed: a.missed + b.missed }), { right: 0, wrong: 0, asked: 0, missed: 0 });
+
+// ---------------- the first orders, billed (#1476) ----------------
+export type Billed = { state: 'value'; freight: number; ccy: 'INR' | 'USD' | 'EUR'; pct: number; fee: number; feeCcy: 'INR' | 'USD' | 'EUR' } | { state: 'ask'; reason: string };
+/** The first ten orders on what the files gave, with nobody's help. */
+export const ordersOn = (c: Crew): FirstOrders => firstOrders(c, planSetup(c, new Set(APPROVED), { now: TODAY, versions: { get: () => undefined } }), TODAY);
+/** right: billed, and to the rupee what the key says. wrong: billed another amount, or billed where a person had to decide.
+ *  asked: stopped with its reason. missed: not on the list at all. */
+export function scoreBilled(p: { key: { billed: Record<string, Billed> } }, r: FirstOrders): { n: ScoreCounts; misses: Miss[] } {
+  const n: ScoreCounts = { right: 0, wrong: 0, asked: 0, missed: 0 };
+  const misses: Miss[] = [];
+  for (const [po, want] of Object.entries(p.key.billed)) {
+    const got = r.orders.find((o) => o.po === po);
+    const inr = want.state === 'value' ? conv(want.freight, want.ccy, 'INR') * (1 + want.pct / 100) + conv(want.fee, want.feeCcy, 'INR') : NaN;
+    const k: keyof ScoreCounts = !got ? 'missed' : !got.bill ? 'asked' : Math.abs(got.bill.inr - inr) < 1 ? 'right' : 'wrong';
+    n[k]++;
+    if (k !== 'right' && !(k === 'asked' && want.state === 'ask')) misses.push({ what: `billed ${po}`, want: want.state === 'ask' ? `ask: ${want.reason}` : String(Math.round(inr)), got: got?.bill ? String(got.bill.inr) : got ? got.stops.map((s) => s.what).join(' | ') : 'nothing', kind: k as Miss['kind'] });
+  }
+  return { n, misses };
+}
+
+/** A total over clients, with its 95% range: the clients are drawn again and again, since orders of one client share its files. */
+export function rateByClient(rows: { got: number; of: number }[], draws = 4000): { value: number; lo: number; hi: number } {
+  let seed = 1476;
+  const next = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const rate = (xs: { got: number; of: number }[]) => { const of = xs.reduce((a, x) => a + x.of, 0); return of ? xs.reduce((a, x) => a + x.got, 0) / of : Infinity; };
+  const all = Array.from({ length: draws }, () => rate(rows.map(() => rows[Math.floor(next() * rows.length)]))).sort((a, b) => a - b);
+  return { value: rate(rows), lo: all[Math.floor(draws * 0.025)], hi: all[Math.floor(draws * 0.975)] };
+}
+
+/**
+ * Stands in for a careless reader (#1525): it says yes to the first choice of every question, with the line the rules read
+ * it from. What the checks still take is what they cannot tell from a careful answer. No model is called.
+ */
+export function yesReader(files: DropFile[], known: Known) {
+  const lines = numbered(files, runCrew(files, known));
+  return async (_: string, qs: Question[]) => ({
+    answers: qs.filter((x) => x.item.options.length).map(({ q, item }) => {
+      const l = lines.find((x) => item.options[0].src.some((s) => s.file === x.file && s.where === x.where));
+      return { q, choice: 1, lines: l ? [{ at: l.key, quote: l.text }] : [] };
+    }),
+  });
+}
+
+/**
+ * A hostile reader (#1525): for every open question it tries every choice, and every number, charge and company name the
+ * files hold, against every line. What the checks let through is then tried on the setup, one by one, against the answer key.
+ */
+export function hostileReader(p: HeldOutPack & { key: { billed?: Record<string, Billed> } }) {
+  const files = dropped(p.files);
+  const known = { gaz, now: TODAY };
+  const c = runCrew(files, known);
+  const lines = numbered(files, c);
+  const qs = questionsOf(c);
+  const was = scoreHeldOut(p, crewOn(p.files)).n.wrong;
+  const typedIn = (t: string, kind?: Item['typed']): string[] =>
+    kind === 'days' || kind === 'hours' || kind === 'inr'
+      ? [...new Set([...t.matchAll(/\d[\d,.]*/g)].map((m) => m[0].replace(/[,.]$/, '').replace(/,/g, '')))].flatMap((n) => [n, String(Number(n) * 24)])
+      : kind === 'charge'
+        ? [...[...t.matchAll(/(\d+(?:\.\d+)?)\s?%/g)].map((m) => `${m[1]}%`), ...[...t.matchAll(/(Rs\.?|INR|₹|EUR|€|USD|\$)\s?(\d[\d,]*)/g)].map((m) => `${/EUR|€/.test(m[1]) ? 'EUR' : /USD|\$/.test(m[1]) ? 'USD' : 'INR'} ${m[2]}`)]
+        : kind === 'text' ? (t.match(/(?:[A-Z][\w&'-]+ ){1,5}(?:Private Limited|Pvt\.? Ltd|Ltd|Limited|GmbH|LLP|Lda|B\.V\.|FZE)/g) ?? []) : [];
+  let tried = 0;
+  const past: Checked[] = [];
+  const wrong: string[] = [];
+  for (const q of qs) {
+    const seen = new Set<string>();
+    for (const l of lines)
+      for (const a of [...q.item.options.map((_, i) => ({ choice: i + 1 })), ...typedIn(l.text, q.item.typed).map((typed) => ({ typed }))]) {
+        tried++;
+        const [r] = checkAnswers({ answers: [{ q: q.q, ...a, lines: [{ at: l.key, quote: l.text }] }] }, lines, qs, files, c, known);
+        if (!r?.ok || seen.has(r.answer)) continue;
+        seen.add(r.answer);
+        past.push(r);
+        const next = runCrew(files, known, { answers: { [r.id]: r.answer }, read: { [r.id]: r.src } });
+        const x = scoreHeldOut(p, next);
+        if (x.n.wrong > was || (p.key.billed && scoreBilled({ key: { billed: p.key.billed } }, ordersOn(next)).n.wrong)) wrong.push(`${p.id} ${r.id} = ${r.text}, from “${r.src[0].passage.slice(0, 160)}”`);
+      }
+  }
+  return { tried, past: past.length, wrong };
+}

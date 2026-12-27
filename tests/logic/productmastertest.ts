@@ -3,7 +3,7 @@
 import { ok, done } from './_ok';
 import { DEFAULT_PACK, PACKAGING, packOf, piecesOfLine, planPacking } from '../../src/kernel/loading';
 import { boxesOf, choosePlan } from '../../src/kernel/pack3d';
-import { labelsFor } from '../../src/kernel/cartons';
+import { labelsFor } from '../../src/kernel/cartonlabels';
 import { densityOf, importBatches, productErrors, projectProducts, readProducts, sampleProductRows, STARTER_CATEGORIES, type Product, type ProductMaster } from '../../src/kernel/product';
 import { guessMapping, toRecords } from '../../src/kernel/sheets';
 import { HANDLING } from '../../src/kernel/pack3d';

@@ -61,15 +61,49 @@ describe.skipIf(!(URL && ANON && SERVICE))('database access rules', () => {
     expect((await put('ben', 'events', `live_batch_${tag}`, batch)).error).toBeTruthy();
   });
 
+  test("only an admin sets or removes a client's standing rule for the one plan; a contributor keeps a wish (#1452)", async () => {
+    const rule = { id: `r_${tag}`, clientId: 'KES', kind: 'carrier', value: 'MAEU', want: false };
+    for (const on of [true, false]) {
+      expect((await event('ben', ev(`e_rule_b_${on}_${tag}`, 'PLAN_RULE_SET', who.ben.id, { rule, on, note: 'n' }))).error).toBeTruthy();
+      expect((await event('ana', ev(`e_rule_a_${on}_${tag}`, 'PLAN_RULE_SET', who.ana.id, { rule, on, note: 'n' }))).error).toBeNull();
+    }
+    expect((await event('ben', ev(`e_wish_k_${tag}`, 'PLAN_WISH_KEPT', who.ben.id))).error).toBeNull();
+    expect((await event('ben', ev(`e_wish_d_${tag}`, 'PLAN_WISH_DROPPED', who.ben.id))).error).toBeNull();
+    // everyone on the team still reads the rule
+    const read = await who.ben.c.from('docs').select('id').eq('team_id', team).eq('id', `live_e_rule_a_true_${tag}`);
+    expect(read.data).toHaveLength(1);
+  });
+
   test('a contributor stores day-to-day events, under their own name or a system label', async () => {
     expect((await event('ben', ev(`e_note_${tag}`, 'NOTE_ADDED', who.ben.id))).error).toBeNull();
     expect((await event('ben', ev(`e_sys_${tag}`, 'NOTE_ADDED', 'system'))).error).toBeNull();
     expect((await event('ben', ev(`e_sens_s_${tag}`, 'SENSOR_LIMITS_SET', who.ben.id, { scope: 'shipment' }))).error).toBeNull();
   });
 
+  test('only an admin adds, uses or removes a small app; everyone still reads it (#1462)', async () => {
+    const app = { appId: `app_${tag}`, versionId: `v_${tag}` };
+    const cases: [string, Record<string, unknown>][] = [
+      ['APP_VERSION_ADDED', { ...app, def: { title: 'A', reads: ['shipments'], code: 'function app() {}' } }],
+      ['APP_VERSION_USED', app],
+      ['APP_REMOVED', app],
+      ['APP_REMOVED', { appId: app.appId }],
+    ];
+    for (const [i, [type, extra]] of cases.entries()) {
+      expect((await event('ben', ev(`e_app_b_${i}_${tag}`, type, who.ben.id, extra))).error).toBeTruthy();
+      expect((await event('ana', ev(`e_app_a_${i}_${tag}`, type, who.ana.id, extra))).error).toBeNull();
+    }
+    const read = await who.ben.c.from('docs').select('id').eq('team_id', team).like('id', `live_e_app_a_%_${tag}`);
+    expect(read.data).toHaveLength(cases.length);
+  });
+
   test('an event cannot name another person as its author', async () => {
     expect((await event('ben', ev(`e_imp_${tag}`, 'NOTE_ADDED', who.ana.id))).error).toBeTruthy();
     expect((await event('ana', ev(`e_imp2_${tag}`, 'NOTE_ADDED', who.ben.id))).error).toBeTruthy();
+  });
+
+  test('only an admin sets the limit all agents share (#1464)', async () => {
+    expect((await event('ben', ev(`e_shared_b_${tag}`, 'AGENT_SHARED_LIMIT_SET', who.ben.id, { perDayInr: 1e9 }))).error).toBeTruthy();
+    expect((await event('ana', ev(`e_shared_a_${tag}`, 'AGENT_SHARED_LIMIT_SET', who.ana.id, { perDayInr: 5000 }))).error).toBeNull();
   });
 
   test('only an admin writes archives and compacts, and only what the archive holds', async () => {

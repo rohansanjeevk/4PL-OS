@@ -4,7 +4,7 @@
 import { useId, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, MODE_LABEL, PARTY } from '@/kernel/ref';
-import { bookingAdvice } from '@/kernel/ai';
+import { bookingAdvice } from '@/kernel/aitasks';
 import { advicePrompt, aloneSpend, bookingOutcome, bookingRecord, booksAlone, draftBooking, bookingStanding, needsCarrier, PRICE_LABEL, projectBookings, readAdvice, sameBooking, type BookingAdvice, type BookingState, type CarrierOption, type LegProposal } from '@/kernel/bookingagent';
 import { DEFAULT_WEIGHTS, scoreCarriers } from '@/kernel/carrierscore';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
@@ -18,6 +18,7 @@ import { Def } from './Explore';
 import { Negotiations } from './Negotiations';
 import { ReceiptButton } from './ReceiptButton';
 import { abs } from './format';
+import { SeeAsItWas } from './TimeMachine';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -194,6 +195,9 @@ function Proposal({ p, scores, onOpenLoad }: { p: BookingState; scores: Map<stri
           {place(p.legs[0]?.from)} to {place(p.legs[p.legs.length - 1]?.to)}
         </span>
         <span className="tnum ml-auto text-section font-semibold">{inr(cost)}</span>
+        <span className="w-full text-small text-muted">
+          <SeeAsItWas at={p.decided?.at ?? p.at} label={p.decided ? 'See it as it was when decided' : 'See it as it was when proposed'} />
+        </span>
       </header>
       <dl className="flex flex-wrap gap-x-6 gap-y-1 px-4 pt-1 text-small">
         <div>

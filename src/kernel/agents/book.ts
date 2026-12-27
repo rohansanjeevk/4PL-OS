@@ -4,7 +4,7 @@ import type { KernelEvent } from '../types';
 import { AGENT, type AgentId } from '../ops';
 import { acceptance, type Acceptance } from '../overrides';
 import { judge, projectBars, type Bars } from '../autonomy';
-import { wilson } from '../metrics';
+import { wilson } from '../stats';
 import type { Fault } from '../checker';
 import { DEFAULT_AGENT_LIMITS, DEFAULT_MODE, isDesk, AGENT_MODES, validAgentLimits, type AgentLimits, type AgentMode, type Comparison, type Decision, type DutyId, type ExistingId, type Outcome, type Policy, type Proposal, type StopScope } from './contract';
 import { DUTIES, EXISTING, isDuty, isScope } from './registry';
@@ -75,6 +75,8 @@ export function limitErrors(b: AgentBook, duty: DutyId, moneyInr: number | null,
 
 export function projectAgents(events: Iterable<KernelEvent>): AgentBook {
   const b: AgentBook = { proposals: new Map(), modes: {}, limits: {}, stops: new Map(), changes: [], ai: [] };
+  // the last proposal about each target: a newer one takes its place, so no other can still be waiting
+  const latest = new Map<string, BookedProposal>();
   for (const e of events) {
     if (!e.type.startsWith('AGENT_')) continue;
     const at = e.recordedAt;
@@ -88,8 +90,12 @@ export function projectAgents(events: Iterable<KernelEvent>): AgentBook {
         }
         for (const p of e.proposals) {
           if (!p?.id || b.proposals.has(p.id) || p.duty !== e.duty) continue;
-          for (const o of b.proposals.values()) if (o.status === 'waiting' && o.duty === p.duty && o.target.kind === p.target.kind && o.target.id === p.target.id) o.status = 'replaced';
-          b.proposals.set(p.id, { ...p, at, shadow: e.shadow, status: e.shadow ? 'shadow' : 'waiting' });
+          const about = `${p.duty}|${p.target.kind}|${p.target.id}`;
+          const old = latest.get(about);
+          if (old?.status === 'waiting') old.status = 'replaced';
+          const now: BookedProposal = { ...p, at, shadow: e.shadow, status: e.shadow ? 'shadow' : 'waiting' };
+          b.proposals.set(p.id, now);
+          latest.set(about, now);
         }
         if (e.ai?.calls) b.ai.push({ at, duty: e.duty, calls: e.ai.calls, chars: e.ai.chars });
         break;

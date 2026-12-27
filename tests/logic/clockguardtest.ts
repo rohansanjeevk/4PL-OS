@@ -33,5 +33,7 @@ const clock = readFileSync(path.join(root, 'clock.ts'), 'utf8');
 ok('clock.ts holds the one real-time read', direct.test(clock) || /RealDate\.now\(\)/.test(clock));
 const kernel = readFileSync(path.join(root, 'kernel.tsx'), 'utf8');
 const put = kernel.indexOf('const put = useCallback');
-ok('the kernel refuses a write on live while the clock is set, before anything is written', put > 0 && kernel.indexOf('liveClockRefusal(wsRef.current)', put) > put && kernel.indexOf('liveClockRefusal(wsRef.current)', put) < kernel.indexOf('q.put(', put));
+// inside a branch the check reads 'sandbox': a branch writes only to its own layer, never to live (branchtest)
+const refusal = put > 0 ? kernel.slice(put).search(/liveClockRefusal\((currentBranch\(\) \? 'sandbox' : )?wsRef\.current\)/) : -1;
+ok('the kernel refuses a write on live while the clock is set, before anything is written', refusal > 0 && put + refusal < kernel.indexOf('q.put(', put));
 done();

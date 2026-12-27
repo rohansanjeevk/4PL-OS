@@ -27,10 +27,11 @@ import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat } from './bits';
 import { TabNav, usePathTabs } from './paths';
-import { CHARGE_LABEL, chargeFromText, conv, marketCards, money, simInvoices, withArchived, type CardState, type ChargeCode, type Invoice, type InvoiceLine, type InvoiceState, type LineStatus, type RateCard } from '@/kernel/audit';
+import { accruedTotal, CHARGE_LABEL, chargeFromText, conv, marketCards, money, simInvoices, withArchived, type CardState, type ChargeCode, type Invoice, type InvoiceLine, type InvoiceState, type LineStatus, type RateCard } from '@/kernel/audit';
 import { FX_SAMPLE, fxRate, type Ccy } from '@/kernel/orders';
 import { CLIENT, LOC, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
-import { connectorsHere, GMAIL_ONLY_IN_CLAUDE, AiError, draftDispute, gmailCreateDraft } from '@/kernel/ai';
+import { connectorsHere, GMAIL_ONLY_IN_CLAUDE, AiError, gmailCreateDraft } from '@/kernel/ai';
+import { draftDispute } from '@/kernel/aitasks';
 import { hash } from '@/kernel/ids';
 import { docInvoiceId, draftOf, isInvoiceItem } from '@/kernel/beforepaying';
 import { settleInvoiceItem } from './invoiceitem';
@@ -545,7 +546,7 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
                 Dispute {flagged.length} line{flagged.length > 1 ? 's' : ''} ({money(inv.overbilled, inv.ccy)})
               </Btn>
             )}
-            {!flagged.length && !blocking.length && inv.holds.length > 0 && <span className="text-[12px] text-amber">Lines match; waiting on the hold above.</span>}
+            {!flagged.length && !blocking.length && inv.holds.length > 0 && <span className="text-[12px] text-amber">{inv.totalOff ? 'The lines match but do not come to the total. Ask the carrier which is right.' : 'Lines match; waiting on the hold above.'}</span>}
             {blocking.length > 0 && <span className="text-[12px] text-amber">{blocking.length} line{blocking.length > 1 ? 's need' : ' needs'} a match or evidence before approval. Accept with a reason if you have proof outside the system.</span>}
             <Btn disabled={busy || sodBlocked || !k.canWrite} onClick={() => run(() => k.approveInvoice(inv, inv.total, 'Approved in full despite flags'))} title="Pay everything as billed; the flags stay on record">
               Approve in full anyway
@@ -860,14 +861,14 @@ function Accruals() {
       return end != null && k.now - end > 10 * 864e5;
     })
     .slice(0, 12);
-  const total = byMonth.reduce((a, b) => a + b.accrue, 0);
+  const total = accruedTotal(rows);
   return (
     <div className="scroll-y h-full">
       <PageHead
-        title={`${inr(total)} of freight cost incurred but not yet invoiced`}
+        title={`${inr(total)} of freight cost with no approved invoice yet`}
         sub={
           <Intro className="" more="The contracted rate is the tender or rate card, plus demurrage and storage worked out from events. Other currencies are converted at the current exchange rates.">
-            An estimate at contracted rates, for every leg that has started and has no approved invoice.
+            An estimate at contracted rates, for every leg that has started: those still on their way and those whose bill is in review count too.
           </Intro>
         }
       />
@@ -1019,6 +1020,7 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
         </td>
         <td className="px-2 py-1.5 first:pl-5 last:pr-5">
           {c.mode === 'warehouse' ? LOC[c.from]?.name : `${LOC[c.from]?.name} → ${LOC[c.to]?.name}`}
+          {c.clientId && <span className="block text-[11.5px] text-muted">Agreed for {CLIENT[c.clientId]?.name ?? c.clientId} only</span>}
           <div className="text-[11px] text-faint">{MODE_LABEL[c.mode]}</div>
         </td>
         <td className="tnum px-2 py-1.5 first:pl-5 last:pr-5">

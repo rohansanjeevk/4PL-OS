@@ -10,7 +10,7 @@
 import type { ExceptionState, ShipmentState } from './types';
 import { shipSla } from './sla';
 import { type Filter } from './analytics';
-import { wilson } from './metrics';
+import { wilson } from './stats';
 import { rng } from './ids';
 import type { FamilyId } from './eventfamily';
 

@@ -2,10 +2,11 @@ import { measure, describe, type Schedule, type Terms } from './freetime';
 // Freight audit & pay: rate cards, FX, invoices, three-way match (invoice vs contract vs events),
 // disputes, approvals, accruals. All of it projected from the same event log.
 import type { KernelEvent, Mode, ShipmentState } from './types';
-import { LOC, PARTY, PARTIES } from './ref';
+import { LOC, PARTY, PARTIES, canonicalRef } from './ref';
 import { D, H, hash, rng } from './ids';
 import { fxRate, quote, type Ccy, type Equipment, type LoadState } from './orders';
 import { PROFILES, distanceKm, eligibleParties } from './sim';
+import { sizeOnCard } from './cardsize';
 import { buildIndex } from './intake';
 import { allowedText, extrasFor, fuelLine, projectDiesel, type DieselPrice, type ExtraCharge, type FuelClause, type Gate } from './surcharges';
 import type { FamilyId } from './eventfamily';
@@ -62,6 +63,8 @@ export interface RateCard {
   validTo: number;
   /** the document the card was read from, when it came from the contract reader */
   source?: string;
+  /** the client these prices were agreed for (#1499): only that client's loads and shipments use them; every client's when absent */
+  clientId?: string;
   /** fuel surcharge by the diesel price (#387); replaces a flat fuel charge (surcharges.ts) */
   fuel?: FuelClause;
   /** the extra charges the contract allows (#387) */
@@ -122,6 +125,17 @@ type Ev<T extends AuditEvent['type']> = Extract<KernelEvent, { type: T }>;
 // ---------- money helpers ----------
 export const conv = (v: number, from: Ccy, to: Ccy) => (from === to ? v : (v * fxRate(from)) / fxRate(to));
 export const money = (v: number, c: Ccy) => numberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { style: 'currency', currency: c, maximumFractionDigits: c === 'INR' ? 0 : 2 }).format(v);
+
+/** Rounding allowed between two amounts that should be the same. */
+export const near = (c: Ccy) => (c === 'INR' ? 1 : 0.05);
+/**
+ * How far an invoice's stated total is from the sum of its lines: above zero when it asks for more, null when they agree
+ * within rounding (#1423). Each line may be rounded by itself, so a long invoice is allowed half a unit a line.
+ */
+export function totalGap(total: number, lines: readonly { amount: number }[], c: Ccy): number | null {
+  const gap = Math.round((total - lines.reduce((a, l) => a + l.amount, 0)) * 100) / 100;
+  return Math.abs(gap) <= Math.max(near(c), (c === 'INR' ? 0.5 : 0.005) * lines.length) + 1e-9 ? null : gap;
+}
 
 export function chargeFromText(t: string): ChargeCode {
   const s = t.toLowerCase();
@@ -288,6 +302,24 @@ export function cardAt(card: CardState, t: number): CardState {
   if (!fit || fit.version === card.version) return card;
   return { ...fit, history: card.history, versions: vs, ...(card.earlier ? { earlier: card.earlier } : {}) };
 }
+/**
+ * The card as one client sees it (#1499). A carrier has one card a lane, and its versions may be agreed for different
+ * clients: a client's own versions come before those that hold for everybody, and another client's are left out.
+ */
+export function cardForClient(card: CardState | undefined, clientId: string): CardState | undefined {
+  const all: (RateCard & { publishedBy: string; publishedAt: number })[] = card ? (card.versions?.length ? card.versions : [card]) : [];
+  if (!card || !(all.some((v) => v.clientId) || card.earlier?.some((v) => v.clientId))) return card;
+  const me = canonicalRef('client', clientId);
+  const own = (v: RateCard) => !!v.clientId && canonicalRef('client', v.clientId) === me;
+  const pick = (vs: typeof all) => (vs.some(own) ? vs.filter(own) : vs.filter((v) => !v.clientId));
+  const mine = pick(all);
+  const earlier = pick(card.earlier ?? []);
+  const top = mine[mine.length - 1] ?? earlier[earlier.length - 1];
+  if (!top) return undefined;
+  const { earlier: _all, ...rest } = card;
+  void _all;
+  return { ...top, history: rest.history, versions: mine, ...(earlier.length ? { earlier } : {}), ...(card.mergedFrom ? { mergedFrom: card.mergedFrom } : {}) };
+}
 
 /** Terms used when a leg has no rate card of its own. */
 export const DEFAULT_DEMURRAGE = { freeDays: 4, perDay: 85, ccy: 'USD' as Ccy };
@@ -319,13 +351,23 @@ export interface ChargeEvidence {
   dieselAheadFrom?: number;
   gates?: Map<string, Gate>;
 }
+/** Why a card has no price for a size, in words. */
+export const noSizeText = (card: RateCard, size: string | undefined) => {
+  const has = Object.keys(card.base).join(', ') || 'no size';
+  return size ? `No price for ${size} on rate card v${card.version}, which has ${has}.` : `The size of this trip is not on record, and rate card v${card.version} prices by size: ${has}.`;
+};
 export function legContract(s: ShipmentState, legSeq: number, cards: Map<string, CardState>, loadByShipment: Map<string, LoadState>, ev?: ChargeEvidence): LegContract {
   const leg = s.legs.find((l) => l.seq === legSeq)!;
   const load = loadByShipment.get(s.id);
   const tender = load?.legs.find((l) => l.seq === legSeq)?.accepted;
-  const latest = cards.get(`rc:${leg.partyId}:${leg.from}:${leg.to}`);
-  const card = latest ? cardAt(latest, leg.milestones[0]?.act ?? leg.milestones[0]?.plannedAt ?? NaN) : undefined;
-  const eqType = String(leg.details.equipment ?? load?.equipment.type ?? '40HC');
+  const latest = cardForClient(cards.get(`rc:${leg.partyId}:${leg.from}:${leg.to}`), s.plan.clientId);
+  const moved = latest ? cardAt(latest, leg.milestones[0]?.act ?? leg.milestones[0]?.plannedAt ?? NaN) : undefined;
+  // a tender sent at the card's price (#1499) is settled by the version it named, extras and all, not as one all-in amount
+  const named = tender?.card && tender.partyId === leg.partyId ? (latest?.versions?.find((v) => v.version === tender.card!.version) ?? (latest?.version === tender.card.version ? latest : undefined)) : undefined;
+  const card = named && latest ? { ...latest, ...named } : moved;
+  const size = leg.details.equipment ?? load?.equipment.type;
+  const eqType = String(size ?? '40HC');
+  const priced = card && (eqType === 'LCL' && leg.mode === 'ocean' ? (card.base.LCL != null ? 'LCL' : undefined) : sizeOnCard(card.base, size == null ? undefined : eqType));
   // LCL (#180): charged by the revenue tonne; no container of its own, so no per-container charges or demurrage
   const lcl = leg.mode === 'ocean' && eqType === 'LCL';
   const wm = Math.max(1, load?.volumeCbm ?? 0, s.plan.weightKg / 1000);
@@ -335,13 +377,17 @@ export function legContract(s: ShipmentState, legSeq: number, cards: Map<string,
     out.card = { id: card.id, version: card.version, publishedBy: card.publishedBy, publishedAt: card.publishedAt };
     out.allows = allowedText(card);
   }
-  if (tender && tender.partyId === leg.partyId) {
+  if (tender && tender.partyId === leg.partyId && !named) {
     out.source = 'tender';
     out.allIn = true;
     out.expected.push({ code: 'BASE', amount: tender.rate, ccy: tender.ccy, why: `Accepted tender on ${load!.ref}: ${money(tender.rate, tender.ccy)} all-in` });
+  } else if (card && priced == null) {
+    // no price for this size: the freight stays unchecked, and another size's price is never used (#1499)
+    out.evidenceMissing.push('BASE');
+    (out.missingTerms ??= {}).BASE = noSizeText(card, size == null ? undefined : eqType);
   } else if (card) {
     out.source = 'ratecard';
-    const per = lcl ? (card.base.LCL ?? 0) : (card.base[eqType] ?? card.base['*'] ?? Object.values(card.base)[0] ?? 0);
+    const per = card.base[priced!];
     const qty = lcl ? +wm.toFixed(2) : card.basis === 'kg' ? s.plan.weightKg : card.basis === 'pallet-day' ? Math.max(1, Number(leg.details.pallets ?? 10)) * Math.max(1, Math.round((leg.milestones[leg.milestones.length - 1].plannedAt - leg.milestones[0].plannedAt) / D)) : units;
     out.expected.push({ code: 'BASE', amount: per * qty, ccy: card.ccy, why: `Rate card v${card.version}: ${money(per, card.ccy)} per ${lcl ? 'W/M' : card.basis === 'kg' ? 'kg' : card.basis === 'container' ? eqType : card.basis} × ${qty.toLocaleString('en-IN')}` });
     for (const c of card.charges) {
@@ -454,6 +500,8 @@ export interface InvoiceState extends Invoice {
   source: string;
   matches: LineMatch[];
   holds: string[];
+  /** its total less its lines, when they do not agree (`totalGap`); such an invoice is never Clean (#1423) */
+  totalOff?: number;
   status: InvoiceStatus;
   overbilled: number; // invoice ccy, sum of positive variance on flagged lines
   overbilledInr: number;
@@ -773,6 +821,12 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
       const s = shipments.get(sid)!;
       if (s.actualDelivery && !s.podUploaded && ids.carrier(s.legs[s.legs.length - 1].partyId) === carrier) inv.holds.push(`${s.plan.ref}: proof of delivery not received`);
     }
+    // a total its lines do not come to is never clean (#1423). A credit note is matched to its dispute, not paid
+    const off = totalGap(inv.total, inv.lines, inv.ccy);
+    if (off != null) {
+      inv.totalOff = off;
+      if (!(inv.total < 0)) inv.holds.push(`The lines come to ${money(inv.total - off, inv.ccy)} and the total says ${money(inv.total, inv.ccy)}: ${money(Math.abs(off), inv.ccy)} ${off > 0 ? 'more' : 'less'} than the lines`);
+    }
     inv.holds = [...new Set(inv.holds)];
     inv.usesCardsBy = [...used].map((u) => ({ by: u.split('|')[0], at: Number(u.split('|')[1]) }));
     const flagged = inv.matches.filter((m) => m.status === 'over' || m.status === 'included' || m.status === 'unexpected' || m.status === 'duplicate');
@@ -848,6 +902,10 @@ export function accruals(shipments: Map<string, ShipmentState>, contractFor: (si
   }
   return rows;
 }
+
+/** Freight with no approved invoice yet, at contract cost: every leg that has started, so one still on its way and one
+ *  whose bill is in review count too. The one definition of this figure (Accruals, Payables & cash). */
+export const accruedTotal = (rows: AccrualRow[]) => rows.reduce((a, r) => a + (r.state === 'accrue' ? r.expectedInr : 0), 0);
 
 // ---------- simulated carrier invoices ----------
 export function simInvoices(shipments: Map<string, ShipmentState>, contractFor: (sid: string, seq: number) => LegContract, existing: InvoiceState[], now: number, max = 30): Invoice[] {

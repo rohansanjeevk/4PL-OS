@@ -23,7 +23,7 @@
 // Billed amounts and estimates are never added: every amount here is billed, agreed or credited.
 import type { KernelEvent, ShipmentState } from './types';
 import type { CardState, InvoiceState, LegContract, LineMatch } from './audit';
-import { CHARGE_LABEL, conv, money } from './audit';
+import { CHARGE_LABEL, conv, money, near } from './audit';
 import type { Ccy } from './orders';
 import type { Gate } from './surcharges';
 import type { FamilyId } from './eventfamily';
@@ -37,8 +37,6 @@ import { evtId, hash } from './ids';
 const D = 864e5;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const inrOf = (v: number, c: Ccy) => r2(conv(v, c, 'INR'));
-/** Rounding allowed between two amounts that should be the same. */
-export const near = (c: Ccy) => (c === 'INR' ? 1 : 0.05);
 export const MAX_CHASES = 3;
 export const REPLY_MAX = 6000;
 
@@ -270,7 +268,7 @@ function nextStep(inv: InvoiceState, st: FinanceState, carbon: CarbonLine[], now
 
   if (inv.status === 'Clean' || inv.status === 'Review') {
     const sum = r2(inv.lines.reduce((a, l) => a + l.amount, 0));
-    const totalOff = Math.abs(inv.total - sum) > near(inv.ccy) ? r2(inv.total - sum) : null;
+    const totalOff = inv.totalOff ?? null;
     const flagged = inv.matches.filter((m) => FLAGGED.has(m.status) && m.variance > 0);
     const print = inv.matches.map((m) => `${m.n}:${m.status}:${m.amount}`).join(',') + `|${inv.total}`;
     if (flagged.length) {

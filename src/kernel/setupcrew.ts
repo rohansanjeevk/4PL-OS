@@ -9,7 +9,8 @@
 // The whole thing is one function of the files and the answers given so far: nothing is kept between runs, and
 // nothing is written until a person approves (setupapply.ts). Rules only, unless a person asks for Claude to read the
 // free text as well (`Told.claude`); its values are marked and always wait for a person.
-import { clientContractPrompt, termLabel, TERM_KEYS, type CTerm, type TermKey } from './clientcontract';
+import { TERM_KEYS, type TermKey } from './clientcontract';
+import { clientContractPrompt, termLabel, type CTerm } from './clientcontractread';
 import { locate, passages, readByRules, type Term } from './contract';
 import { money } from './audit';
 import { bareName, type Ccy } from './orders';
@@ -17,9 +18,10 @@ import { fold, type Gazetteer } from './places';
 import { CLIENTS, LOC, PARTIES, type Location } from './ref';
 import { clientIn, flat, instructionsIn, isDraft, legalForm, isOld, lineOf, pagesMissing, saysFirst, signedBy, swapsIn, termsIn, words, type Handling, type OpenTerm } from './setuptext';
 import { ccysIn, countryOf, EACH, look, moneyCols, otherCcy, perIn, sheetIs, spare, splitMoney, styleIn, TABLE, truckIn, unpivot, unread, USED, type TableKind } from './setuptables';
+import { chargesIn, readCharge, type Charge } from './setupcharge';
 import { FACT, lastTime, plain as plainWords, likelyDuty, likelyTerms, linesOf, quantities, weighs, type Line } from './setupleft';
 import { gridOf, heldIn, oneSize, sizeWords } from './setupgrid';
-import { badGrouping, blocksOf, holds, propose, splitPairs, termsSheet, type Block } from './setupsheet';
+import { badGrouping, blocksOf, holds, propose, splitPairs, termsSheet, type Block, type Proposal } from './setupsheet';
 import { bothWays, cleanRows, column, dateStyle, isAmbiguous, plainNumber, questions, readDate, withCurrency, type Answers, type Clean, type Table } from './sheetclean';
 import { matchPlace, modeOf, type NamePick } from './shipsheet';
 import type { SheetMapping } from './sheets';
@@ -84,9 +86,13 @@ export interface Item {
   ask?: { q: string; why: string; /** the same question in words the client can answer; '' when it is the team's to settle */ toClient: string };
   /** the answer a person gave, as an option id, or `=` and what they typed */
   answered?: string;
+  /** set when that answer was read by Claude and checked by rules: the lines it rests on (#1525) */
+  read?: Src[];
   /** a person may type a value that no file gives */
-  typed?: 'days' | 'hours' | 'text' | 'inr';
+  typed?: 'days' | 'hours' | 'text' | 'inr' | 'charge' | 'place';
   note?: string;
+  /** the value holds for its own dates; the question is only what comes after them */
+  sure?: true;
   /** for an instruction: the step it is shown at, and the site or place it names */
   step?: 'PICKED_UP' | 'DELIVERED';
   at?: string;
@@ -142,6 +148,13 @@ export interface ShipRow {
   departed?: string;
   delivered?: string;
   weightKg?: number;
+  /** the client's order it carries, by the number on the order sheet */
+  order?: string;
+  /** the truck or container the row names, and how many when a column says it */
+  equipment?: string;
+  units?: number;
+  /** the row is marked cancelled: nothing is set up from it, and an order on it has no shipment */
+  off?: true;
   /** why the row can't be used as it stands */
   ask?: string;
 }
@@ -155,6 +168,8 @@ export interface OrderRow {
   ready?: string;
   required?: string;
   weightKg?: number;
+  equipment?: string;
+  units?: number;
   ask?: string;
 }
 export interface Crew {
@@ -168,10 +183,16 @@ export interface Crew {
   /** the terms of a carrier's contract beside the base rate, by option id */
   extras: Map<string, { carrier: string; term: Term }>;
   shipments: ShipRow[];
+  /** the rows of the shipment files marked cancelled, which nothing else is set up from */
+  dropped: ShipRow[];
+  /** what the client pays on top of the carrier's price, by option id (setupcharge.ts) */
+  charges: Map<string, Charge>;
   orders: OrderRow[];
   /** a carrier's spelling, folded, to the one it stands for */
   alias: Map<string, string>;
   /** rates the sheet names without a figure the OS can use, each held by a question */
+  /** sheets whose headings are new to the OS, by the file and sheet they are, as read */
+  unknown: Map<string, { table: Table; own: Proposal | null }>;
   unpriced: { file: string; carrier: string; from: string; to: string; equipment: string; validFrom?: string }[];
   invoices: { file: string; rows: string[][]; mapping: SheetMapping }[];
 }
@@ -184,7 +205,14 @@ export interface ClaudeRead {
   terms: CTerm[];
   handling: { text: string; quote: string }[];
 }
-export type Told = { answers?: Record<string, string>; claude?: Record<string, ClaudeRead> };
+export type Told = {
+  answers?: Record<string, string>;
+  claude?: Record<string, ClaudeRead>;
+  /** the lines behind an answer that Claude gave and the rules checked (setupreader.ts, #1525); the rest are a person's */
+  read?: Record<string, Src[]>;
+  /** what a sheet of new headings holds, column by column, as Claude gave it and the cells bear out: in place of the crew's own proposal */
+  columns?: Record<string, Proposal & { src: Src[] }>;
+};
 
 // ---------------- small things ----------------
 // An answer runs the whole crew again, so what depends only on the files is kept: the sheet as read, and where a name is.
@@ -303,7 +331,8 @@ const TERM_CLIENT: Record<string, string> = { paymentDays: 'how many days you ha
 const MONEY_TERMS = (k: TermKey) => k === 'paymentDays' || k.startsWith('penalty');
 const MODE_TEXT: Record<MoveMode, string> = { ocean: 'by sea', air: 'by air', road: 'by road' };
 const PER_TEXT = { container: 'container', kg: 'kg', trip: 'trip' } as const;
-export const rateText = (r: RateData) => `${money(r.amount, r.ccy)} per ${PER_TEXT[r.basis]}${r.equipment === '*' ? '' : `, ${r.equipment}`}, ${dayOf(r.validFrom)} to ${dayOf(r.validTo)}`;
+const exact = (n: number, ccy: Ccy) => (ccy === 'INR' && !Number.isInteger(n) ? `₹${n.toFixed(2)}` : money(n, ccy));
+export const rateText = (r: RateData) => `${exact(r.amount, r.ccy)} per ${PER_TEXT[r.basis]}${r.equipment === '*' ? '' : `, ${r.equipment}`}, ${dayOf(r.validFrom)} to ${dayOf(r.validTo)}`;
 
 /** The option a person or the files settled on; undefined while the item waits. */
 export function settled(i: Item | undefined): Option | undefined {
@@ -317,16 +346,30 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
   const answers = told.answers ?? {};
   const items: Item[] = [];
   const reports: FileReport[] = [];
-  const crew: Crew = { files: reports, items, missing: [], rates: new Map(), places: new Map(), extras: new Map(), shipments: [], orders: [], alias: new Map(), unpriced: [], invoices: [] };
+  const crew: Crew = { files: reports, items, missing: [], rates: new Map(), places: new Map(), extras: new Map(), shipments: [], dropped: [], charges: new Map(), orders: [], alias: new Map(), unpriced: [], invoices: [], unknown: new Map() };
   const push = (i: Item) => {
     const a = answers[i.id];
+    const typedBy = (): Src[] => told.read?.[i.id] ?? [{ file: '', where: '', passage: '', by: 'person' }];
     if (a && a.startsWith('=') && i.typed) {
       const raw = a.slice(1).trim();
       const n = Number(raw);
-      const good = i.typed === 'text' ? raw.length > 1 : n > 0 && Number.isFinite(n);
-      if (good) i.options.push({ id: a, value: i.typed === 'text' ? raw : n, text: i.typed === 'text' ? raw : i.typed === 'inr' ? money(n, 'INR') : `${n} ${i.typed}`, src: [{ file: '', where: '', passage: '', by: 'person' }] });
+      const charge = i.typed === 'charge' ? readCharge(raw) : null;
+      const spot = i.typed === 'place' && i.id.startsWith('place:') ? placeOf(raw, /^place:port/.test(i.id) ? 'ocean' : /^place:airport/.test(i.id) ? 'air' : 'road', 'to', known.gaz) : undefined;
+      const good = i.typed === 'charge' ? !!charge : i.typed === 'place' ? false : i.typed === 'text' ? raw.length > 1 : n > 0 && Number.isFinite(n);
+      if (spot?.sure && spot.suggest) {
+        // a place the list does not know, put at the nearest town it does; its own name stays
+        const pick: NamePick = 'use' in spot.suggest ? spot.suggest : { add: { ...(spot.suggest.add as Location), id: refIdOf(i.label), name: i.label } };
+        crew.places.set(`${i.id.slice(6)}|${a}`, pick);
+        i.options.push({ id: a, value: raw, text: `At ${raw}`, src: typedBy() });
+      } else if (charge) {
+        crew.charges.set(`${i.id}|${a}`, charge);
+        i.options.push({ id: a, value: raw, text: chargeText(charge), src: typedBy() });
+      } else if (good) i.options.push({ id: a, value: i.typed === 'text' ? raw : n, text: i.typed === 'text' ? raw : i.typed === 'inr' ? money(n, 'INR') : `${n} ${i.typed}`, src: typedBy() });
     }
-    if (a && i.options.some((o) => o.id === a)) i.answered = a;
+    if (a && i.options.some((o) => o.id === a)) {
+      i.answered = a;
+      if (told.read?.[i.id]) i.read = told.read[i.id];
+    }
     items.push(i);
     return i;
   };
@@ -345,7 +388,7 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
 
   // ---- 1. sort the pile
   const texts: { name: string; text: string; kind: FileKind; rep: FileReport }[] = [];
-  const tables: { name: string; sheet?: string; rows: string[][]; from: number[]; notes: Block['notes']; said?: SheetMapping; kind: TableKind; rep: FileReport }[] = [];
+  const tables: { heads?: string; name: string; sheet?: string; rows: string[][]; from: number[]; notes: Block['notes']; said?: SheetMapping; kind: TableKind; rep: FileReport }[] = [];
   for (const f of files) {
     const rep = (kind: FileReport['kind'], why: string, sheet?: string): FileReport => {
       const r: FileReport = { name: f.name, ...(sheet ? { sheet } : {}), kind, why, took: '', problems: [], unclear: [] };
@@ -384,7 +427,8 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
     }
     const sheets = f.sheets!.filter((s) => s.rows.some((x) => x.filter((c) => c.trim()).length >= 2));
     const gaz = known.gaz ?? { places: [], sources: {}, keys: [] };
-    for (const s of sheets) {
+    for (const s0 of sheets) {
+      const s = { ...s0, rows: kept(s0.rows, `year:${f.name}`, () => withYear(s0.rows, `${titleOf(f.name)} ${sheets.length > 1 ? s0.name : ''}`)) };
       const sheet = sheets.length > 1 ? s.name : undefined;
       const terms = termsSheet(s.rows);
       if (terms) {
@@ -400,7 +444,7 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
         const is = kept(rows, 'is', () => sheetIs(rows));
         const where = [sheet, part && `table ${part}`].filter(Boolean).join(', ') || undefined;
         // lanes down the side and a carrier over each column of prices: read as one row per price
-        const grid = kept(rows, `grid:${gaz.places.length}`, () => gridOf(rows, gaz, carriersIn(files), titleOf(f.name)));
+        const grid = kept(rows, `grid:${gaz.places.length}`, () => gridOf(b.rows, gaz, carriersIn(files), titleOf(f.name)) ?? gridOf(rows, gaz, carriersIn(files), titleOf(f.name)));
         if (grid) {
           const at = `${f.name}${where ? `/${where}` : ''}`;
           const names1 = grid.carriers.map((c) => `“${c}”`).join(', ');
@@ -410,27 +454,30 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
           }
           const r = rep('rates', `it has a column of prices for each of ${many(grid.carriers.length, 'carrier')}`, where);
           for (const x of grid.none) r.problems.push({ where: `row ${b.from[x.row - 1] ?? x.row}`, msg: `no price for ${x.what}` });
-          return void tables.push({ name: f.name, sheet: where, rows: grid.rows, from: grid.from.map((n) => b.from[n - 1] ?? n), notes: b.notes, kind: 'rates', rep: r });
+          return void tables.push({ heads: grid.heads, name: f.name, sheet: where, rows: grid.rows, from: grid.from.map((n) => b.from[n - 1] ?? n), notes: b.notes, kind: 'rates', rep: r });
         }
         if (is) return void tables.push({ name: f.name, sheet: where, rows, from: b.from, notes: b.notes, kind: is.kind, rep: rep(is.kind, is.why, where) });
         // headings nobody knows: what the cells look like is proposed, as one question, and used on a yes
         const known1 = (k: TableKind): SheetMapping => Object.fromEntries(look(rows, k).matches.filter((m) => m.how === 'name' && !m.doubt).map((m) => [m.field.key, m.column]));
-        const guess = is ? null : kept(rows, `guess:${gaz.places.length}`, () => propose(top, known1, gaz));
+        const own = kept(rows, `guess:${gaz.places.length}`, () => propose(top, known1, gaz));
+        const at = `${f.name}${where ? `/${where}` : ''}`;
+        const read = told.columns?.[at];
+        const guess: Proposal | null = read ?? own;
+        crew.unknown.set(at, { table: top, own });
         const kinds: TableKind[] = ['rates', 'shipments', 'orders', 'sites', 'carriers', 'invoices'];
         const cols = guess ? Object.entries(guess.map).filter(([k]) => USED[guess.kind].includes(k)).map(([k, h]) => `“${h}” is the ${(TABLE[guess.kind].fields.find((x) => x.key === k)?.label ?? k).toLowerCase()}`) : [];
-        const at = `${f.name}${where ? `/${where}` : ''}`;
         const i = push({
           id: `kind:${at}`,
           section: 'files',
           label,
-          options: [...(guess ? [{ id: guess.kind, value: guess.kind, text: `Yes, ${FILE_KINDS[guess.kind].toLowerCase()}`, src: [{ file: f.name, where: `row ${b.from[top.headerRow - 1] ?? 1}`, passage: `${cols.join(', ')}.`, by: 'rules' as const }] }] : []), ...kinds.filter((k) => k !== guess?.kind).map((k) => ({ id: k, value: k, text: FILE_KINDS[k], src: [] })), { id: 'none', value: 'none', text: 'Leave it out', src: rows.map((r, j) => ({ r, j })).filter((x) => x.r.some((c) => c.trim())).slice(0, 10).map((x) => ({ file: f.name, where: `row ${b.from[x.j] ?? x.j + 1}`, passage: x.r.filter((c) => c.trim()).join(' · ').slice(0, 300), by: 'rules' as const })) }],
+          options: [...(guess ? [{ id: guess.kind, value: guess.kind, text: `Yes, ${FILE_KINDS[guess.kind].toLowerCase()}`, src: [{ file: f.name, where: `row ${b.from[top.headerRow - 1] ?? 1}`, passage: `${cols.join(', ')}.`, by: read ? ('claude' as const) : ('rules' as const) }] }] : []), ...kinds.filter((k) => k !== guess?.kind).map((k) => ({ id: k, value: k, text: FILE_KINDS[k], src: [] })), { id: 'none', value: 'none', text: 'Leave it out', src: rows.map((r, j) => ({ r, j })).filter((x) => x.r.some((c) => c.trim())).slice(0, 10).map((x) => ({ file: f.name, where: `row ${b.from[x.j] ?? x.j + 1}`, passage: x.r.filter((c) => c.trim()).join(' · ').slice(0, 300), by: 'rules' as const })) }],
           ask: guess ? { q: `Is ${label} read the right way?`, why: `Its headings are new to the OS. By what stands in them: ${cols.join(', ')}.`, toClient: '' } : { q: `What is ${label}?`, why: 'Its columns fit none of the kinds this can read.', toClient: '' },
         });
         const kind = settled(i)?.id;
         const ok = kind && kind !== 'none' ? (kind as TableKind) : undefined;
         const r = rep(ok ?? 'unknown', ok ? 'you said so' : guess ? 'its headings are new, so it waits for your yes' : 'none of its columns is one this can read', where);
         if (!ok) return;
-        tables.push({ name: f.name, sheet: where, rows, from: b.from, notes: b.notes, kind: ok, said: propose(look(rows, ok).table, known1, gaz, ok)?.map, rep: r });
+        tables.push({ name: f.name, sheet: where, rows, from: b.from, notes: b.notes, kind: ok, said: read?.kind === ok ? read.map : propose(look(rows, ok).table, known1, gaz, ok)?.map, rep: r });
       });
     }
     if (!sheets.length) rep('unknown', 'it has no rows in it');
@@ -469,10 +516,16 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
     line: (at: number) => string;
     /** the one truck or container the lines above the table, or the file's name, give for every price */
     size?: string;
+    /** how the sheet's own headings say its freight moves */
+    by?: MoveMode;
+    /** the column that names the order a shipment carries */
+    orderCol?: string;
     /** a column the rates may hang on, while what it means is a question */
     hangs?: string;
     recs: { /** what a remark on the row, or a line above it, says that a person should weigh */ said: string; row: number; /** its place in the cleaned rows */ at: number; get: (k: string) => string; raw: (k: string) => string; src: (...keys: string[]) => Src }[];
   }
+  /** the order numbers of the order sheets: a column of the shipment file that repeats them names the order */
+  const orderNos = new Set(tables.filter((t) => t.kind === 'orders').flatMap((t) => { const l = look(t.rows, 'orders', t.said); const h = l.matches.find((m) => m.field.key === 'po')?.column; return h ? column(l.table, h).map((x) => orderKey(x.v)) : []; }));
   const reads: Read[] = tables.map((t) => {
     const at = t.sheet ? `${t.name}/${t.sheet}` : t.name;
     const { spec } = TABLE[t.kind];
@@ -482,10 +535,13 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
     const above = t.kind === 'rates' ? [over, titleOf(t.name)].filter(Boolean).join(' · ') : over;
     const table = { ...shared, rows: shared.rows.map((r) => [...r]) }; // rows are filled in below; the kept table stays as it was read
     const rowNo = (n: number) => t.from[(wide?.from[n - 1] ?? n) - 1] ?? n;
+    // which order a shipment carries: by the numbers in the column, whatever its heading says
+    const orderCol = t.kind === 'shipments' && orderNos.size > 1 ? table.headers.find((h) => { const v = h ? column(table, h).map((x) => x.v) : []; return v.length > 1 && v.filter((x) => ordersIn(x, orderNos).length).length > v.length / 2; }) : undefined;
     const map: SheetMapping = {};
     for (const m of matches) {
       if (!m.column) continue;
       if (!USED[t.kind].includes(m.field.key)) continue;
+      if (m.field.key === 'ref' && m.how === 'similar' && m.column === orderCol) continue; // it holds the orders' numbers
       if (!t.said && (m.how === 'similar' || m.doubt)) {
         const i = push({
           id: `col:${at}:${m.field.key}`,
@@ -498,11 +554,22 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
       }
       map[m.field.key] = m.column;
     }
+    if (orderCol && map.ref === orderCol && spare(table, Object.values(map), 'codes').length) delete map.ref; // it is the order's number, and another column may hold the shipment's
     // a column the setup needs and no heading names: the columns it could be are offered, never taken
     const guess = (key: string, what: 'dates' | 'codes', label: string) => {
-      if (map[key]) return;
-      const c = spare(table, Object.values(map), what);
+      if (map[key] || items.some((i) => i.id === `col:${at}:${key}` && !settled(i))) return;
+      const all = spare(table, Object.values(map), what);
+      const c = all.some((h) => h !== orderCol) ? all.filter((h) => h !== orderCol) : all;
       if (!c.length) return;
+      // the one other column of dates, never before the day it leaves: that is the day it arrives, whatever its heading
+      const other = key === 'arrive' ? map.depart : key === 'depart' ? map.arrive : undefined;
+      if (what === 'dates' && c.length === 1 && other && !/\b(?:invoice|bill|valid|updated?|booked|booking|entered|paid|pay|order(?:ed)?|created|e-?way|doc\w*|cut)\b/i.test(c[0])) {
+        const day = (h: string, i: number) => { const v = (table.rows[i]?.[table.headers.indexOf(h)] ?? '').trim(); return Date.parse(readDate(v, 'dmy').iso ?? readDate(v, 'mdy').iso ?? ''); };
+        const gaps = table.rows.flatMap((_, i) => { const [a, b] = [day(map.depart ?? c[0], i), day(map.arrive ?? c[0], i)]; return i >= table.headerRow && Number.isFinite(a) && Number.isFinite(b) ? [(b - a) / 864e5] : []; });
+        if (gaps.length > 1 && gaps.every((g) => g >= 0 && g < 90) && gaps.some((g) => g > 0)) return void (map[key] = c[0]);
+      }
+      // the order's number is known, and one other column holds a number that never repeats: the trip's own
+      if (what === 'codes' && key === 'ref' && orderCol && c.length === 1 && c[0] !== orderCol && !/\b(?:container|seal|awb|airway|lr|gr|bill|bl|b\/l|vehicle|truck|lorry|plate|registration|flight|vessel|voyage|invoice|driver|phone|e-?way|order|po|indent)\b/i.test(c[0])) return void (map[key] = c[0]);
       const i = push({ id: `find:${at}:${key}`, section: 'files', label: t.name, options: [...c.map((h) => ({ id: h, value: h, text: `“${h}”`, src: [{ file: t.name, where: `row ${rowNo(table.headerRow)}`, passage: `${h}: ${column(table, h)[0]?.v ?? ''}`, by: 'rules' as const }] })), { id: 'none', value: 'none', text: 'None of them', src: [] }], ask: { q: `Which column of ${t.name} is ${label}?`, why: 'No heading says it.', toClient: `In ${t.name}, which column is ${label}?` } });
       const a = settled(i)?.id;
       if (a && a !== 'none') map[key] = a;
@@ -512,7 +579,7 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
       guess('arrive', 'dates', 'the day it should arrive');
     }
     // "Job" beside another column of numbers that never repeat: which of the two is the shipment is not for the OS to say
-    if (t.kind === 'shipments' && map.ref && /^(?:job|run|load|trip|movement|cons|indent)\.?$/i.test(map.ref.trim()) && spare(table, Object.values(map), 'codes').length) delete map.ref;
+    if (t.kind === 'shipments' && map.ref && /^(?:job|run|load|trip|movement|cons|indent)\.?$/i.test(map.ref.trim()) && spare(table, Object.values(map), 'codes').some((h) => h !== orderCol)) delete map.ref;
     if (t.kind === 'shipments' && !['container', 'lr', 'mbl', 'mawb', 'booking'].some((k) => map[k])) guess('ref', 'codes', 'the shipment number');
     if (t.kind === 'rates' && !map.rate) {
       const c = moneyCols(table);
@@ -626,23 +693,40 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
         said: remark ? remark.replace(/^made up[.\s/,;]*/i, '') : over ? over.text : '',
         row: rowNo(i + 1),
         at: i,
-        get: (k) => (col(k) < 0 ? '' : (cells[col(k)] ?? '').trim()),
+        get: (k) => (col(k) < 0 || (k === 'carrier' && NOBODY.test((cells[col(k)] ?? '').trim())) ? '' : (cells[col(k)] ?? '').trim()),
         raw,
         src: (...keys) => ({ file: t.name, where: `${t.sheet ? `${t.sheet}, ` : ''}row ${rowNo(i + 1)}`, passage: keys.filter((k) => raw(k)).map((k) => `${map[k]}: ${raw(k)}`).join(' · '), by: 'rules' }),
       });
     });
-    return { name: t.name, at, kind: t.kind, rep: t.rep, table, map, clean, line, held, spareCells: (n: number) => table.headers.flatMap((h, j): [string, string][] => (h && !Object.values(map).includes(h) && table.rows[n]?.[j]?.trim() ? [[h, table.rows[n][j].trim()]] : [])), answers: said, ...(t.kind === 'rates' && !map.equipment && !hangs && oneSize(above) ? { size: oneSize(above) } : {}), per: perIn(map.rate ?? '') ?? perIn(above), foreign, ...(hangs ? { hangs } : {}), recs };
+    return { name: t.name, at, kind: t.kind, rep: t.rep, table, map, clean, line, held, spareCells: (n: number) => table.headers.flatMap((h, j): [string, string][] => (h && !Object.values(map).includes(h) && table.rows[n]?.[j]?.trim() ? [[h, table.rows[n][j].trim()]] : [])), answers: said, ...(t.kind === 'rates' && !map.equipment && !hangs && oneSize(above) ? { size: oneSize(above) } : {}), per: perIn(map.rate ?? '') ?? perIn(above), foreign, ...(hangs ? { hangs } : {}), ...(orderCol ? { orderCol } : {}), by: t.kind === 'rates' || t.kind === 'shipments' || t.kind === 'carriers' ? headMode(t.heads ?? table.headers.join(' · '), `${above} · ${titleOf(t.name)}`) : undefined, recs };
   });
   const of = (k: TableKind) => reads.filter((r) => r.kind === k);
+  // the truck or container of a trip, and how many: named in a column of their own on either sheet
+  const sizes = new Set(of('rates').flatMap((r) => r.recs.map((x) => fold(x.get('equipment')))).filter(Boolean));
+  const loadCols = (r: Read) => {
+    const cells = (h: string) => column(r.table, h).map((c) => c.v.trim()).filter(Boolean);
+    const free = r.table.headers.filter((h) => h && h !== r.orderCol && (!Object.values(r.map).includes(h) || h === r.map.container || h === r.map.equipment));
+    const size = free.find((h) => { const v = cells(h); return v.length > 0 && v.every((c) => sizes.has(fold(c)) || sizeWords(c) === c || BOX.test(c)); });
+    if (size && size === r.map.container) delete r.map.container;
+    // "No. of boxes" counts containers beside a column of container sizes, and cartons anywhere else
+    const count = free.find((h) => h !== size && COUNT.test(h) && (r.kind === 'shipments' || !/\bbox/i.test(h) || !!size) && (() => { const v = cells(h); return v.length > 0 && v.every((c) => /^\d{1,2}$/.test(c) && Number(c) > 0); })());
+    const at = (h: string | undefined, n: number) => (h ? (r.table.rows[n]?.[r.table.headers.indexOf(h)] ?? '').trim() : '');
+    return (n: number) => { const e = at(size, n), u = at(count, n); return { ...(e ? { equipment: e } : {}), ...(u ? { units: Number(u) } : {}) }; };
+  };
   for (const r of of('shipments')) {
+    const load = loadCols(r);
+    const orderAt = (n: number) => (r.orderCol ? (r.table.rows[n]?.[r.table.headers.indexOf(r.orderCol)] ?? '').trim() : '');
     for (const x of r.recs) {
       if (!x.get('ref') && !x.get('origin') && !x.get('destination')) continue;
+      const kg = Number(x.get('weight'));
+      const order = orderAt(x.at);
+      const row: ShipRow = { file: r.name, row: x.row, ref: x.get('ref') || x.get('container') || x.get('lr') || x.get('mbl') || x.get('mawb') || x.get('booking'), carrier: x.get('carrier'), from: x.get('origin'), to: x.get('destination'), mode: moveMode(x.get('mode')), planned: isoDay(x.get('planned')), depart: x.get('depart') || undefined, arrive: x.get('arrive') || undefined, departed: x.get('departed') || undefined, delivered: x.get('delivered') || x.get('arrived') || undefined, ...(kg > 0 ? { weightKg: kg } : {}), ...(order ? { order } : {}), ...load(x.at) };
       if (/\bcancel/i.test(r.table.rows[x.at].join(' '))) {
         r.rep.problems.push({ where: `row ${x.row}`, msg: `${x.get('ref') || 'the shipment'} is marked cancelled, so it is left out`, row: r.line(x.at) });
+        crew.dropped.push({ ...row, off: true });
         continue;
       }
-      const kg = Number(x.get('weight'));
-      crew.shipments.push({ file: r.name, row: x.row, ref: x.get('ref') || x.get('container') || x.get('lr') || x.get('mbl') || x.get('mawb') || x.get('booking'), carrier: x.get('carrier'), from: x.get('origin'), to: x.get('destination'), mode: moveMode(x.get('mode')), planned: isoDay(x.get('planned')), depart: x.get('depart') || undefined, arrive: x.get('arrive') || undefined, departed: x.get('departed') || undefined, delivered: x.get('delivered') || x.get('arrived') || undefined, ...(kg > 0 ? { weightKg: kg } : {}) });
+      crew.shipments.push(row);
     }
     if (r.map.planned)
       push({ id: `planned:${r.at}`, section: 'files', label: `${r.name}, column “${r.map.planned}”`, options: [{ id: 'depart', value: 'depart', text: 'The day it leaves', src: [] }, { id: 'arrive', value: 'arrive', text: 'The day it arrives', src: [] }], ask: { q: `Is “${r.map.planned}” the day a shipment leaves or arrives?`, why: 'The column does not say, and lateness is counted from the arrival.', toClient: `In ${r.name}, is “${r.map.planned}” the day a shipment leaves or the day it arrives?` } });
@@ -652,7 +736,10 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
     const byRef = new Map<string, ShipRow[]>();
     for (const x of mine) if (x.ref) byRef.set(fold(x.ref), [...(byRef.get(fold(x.ref)) ?? []), x]);
     for (const x of mine) {
-      const note = r.recs.find((y) => y.row === x.row)?.said;
+      const rec = r.recs.find((y) => y.row === x.row);
+      const off = ['depart', 'arrive', 'planned'].map((k) => dayClash(rec?.raw(k) ?? '', rec?.get(k) ?? '')).find(Boolean);
+      if (off) x.ask ??= off;
+      const note = rec?.said;
       if (note) x.ask ??= `the file says of it: “${note}”`;
       const twins = byRef.get(fold(x.ref)) ?? [];
       const [a, b] = [stamp(x.depart, 12), stamp(x.arrive, 23.98)];
@@ -668,6 +755,7 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
     const net = r.table.headers.findIndex((h) => /\bnet\b/i.test(h) && /\b(?:kgs?|mt|weight|wt|mass)\b/i.test(h) && !EACH.test(h) && !/\btare\b/i.test(h));
     const under = (x: Read['recs'][number]) => net >= 0 && /\bgross\b/i.test(r.map.weight ?? '') && plainNumber(r.table.rows[x.at][net] ?? '') > plainNumber(x.raw('weight'));
     const each = r.table.headers.find((h) => EACH.test(h) && /\b(?:kgs?|mt|weight|wt|gross)\b/i.test(h));
+    const load = loadCols(r);
     for (const x of r.recs) {
       if (!x.get('po')) {
         if (r.held.has(x.at)) continue; // the question about those rows shows it
@@ -675,7 +763,7 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
         continue;
       }
       const kg = Number(x.get('weight'));
-      crew.orders.push({ file: r.name, row: x.row, po: x.get('po'), client: x.get('client'), from: x.get('origin'), to: x.get('destination'), ready: isoDay(x.get('ready')), required: isoDay(x.get('required')), ...(kg > 0 && x.get('weight') ? { weightKg: kg } : {}), ...(r.held.has(x.at) ? { ask: 'rows with no order number stand under it, and they may be part of it' } : !r.map.weight && each ? { ask: `the sheet gives “${each}”, not the weight of the order` } : r.map.weight && !x.raw('weight') ? { ask: 'it has no weight' } : under(x) ? { ask: `its gross weight, ${x.raw('weight')}, is below its net weight, ${r.table.rows[x.at][net]}` } : x.said ? { ask: `the file says of it: “${x.said}”` } : badGrouping(x.raw('weight')) ? { ask: `“${x.raw('weight')}” may be mistyped` } : {}) });
+      crew.orders.push({ file: r.name, row: x.row, po: x.get('po'), client: x.get('client'), from: x.get('origin'), to: x.get('destination'), ready: isoDay(x.get('ready')), required: isoDay(x.get('required')), ...(kg > 0 && x.get('weight') ? { weightKg: kg } : {}), ...load(x.at), ...(r.held.has(x.at) ? { ask: 'rows with no order number stand under it, and they may be part of it' } : !r.map.weight && each ? { ask: `the sheet gives “${each}”, not the weight of the order` } : r.map.weight && !x.raw('weight') ? { ask: 'it has no weight' } : under(x) ? { ask: `its gross weight, ${x.raw('weight')}, is below its net weight, ${r.table.rows[x.at][net]}` } : x.said ? { ask: `the file says of it: “${x.said}”` } : badGrouping(x.raw('weight')) ? { ask: `“${x.raw('weight')}” may be mistyped` } : {}) });
     }
     // two revisions of one order are not two lines of it
     const rev = r.table.headers.findIndex((h) => /^(?:rev(?:ision)?|ver(?:sion)?|amend(?:ment)?)\b/i.test(h));
@@ -684,11 +772,15 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
   }
 
   // a message that speaks of one order or shipment may change it: the row waits, with the message beside it
+  const tail = (s: string) => /(\d{3,})\D*$/.exec(s)?.[1] ?? '';
+  const tails = [...new Set([...crew.orders.map((o) => o.po), ...crew.shipments.map((x) => x.ref)])].map(tail);
   for (const t of texts.filter((x) => x.kind === 'mail'))
     for (const row of [...crew.orders, ...crew.shipments]) {
       const ref = 'po' in row ? row.po : row.ref;
       if (ref.length < 5) continue;
-      const p = passages(flat(t.text)).find((x) => ` ${fold(x.s)} `.includes(` ${fold(ref)} `));
+      const end = tail(ref);
+      const short = end && tails.filter((x) => x === end).length === 1 ? new RegExp(`\\b(?:orders?|po|so|trips?|shipments?|consignments?|loads?|jobs?|numbers?|no|and|#)\\W{0,3}${end}\\b`, 'i') : null;
+      const p = passages(flat(t.text)).find((x) => ` ${fold(x.s)} `.includes(` ${fold(ref)} `) || (short?.test(x.s) && CHANGES.test(x.s)));
       if (p) row.ask ??= `${t.name} also speaks of it: “${words(p.s)}”`;
     }
   for (const [list, one] of [[crew.shipments, 'shipment'], [crew.orders, 'order']] as const)
@@ -759,7 +851,8 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
     if (opts.length) {
       const here = CLIENTS.find((c) => opts.some((o) => sameName(c.name, String(o.value)) === 'same'));
       push({ id: 'client:name', section: 'client', label: 'Name', options: opts, typed: 'text', ...(why ? { ask: { q: 'Which name is the client’s?', why, toClient: 'What is the registered name of your company, as it should stand on our records?' } } : {}), ...(here ? { note: `${here.name} is already on record. This setup would add to it.` } : {}) });
-    } else crew.missing.push({ id: 'client', rank: 0, what: 'No client name', blocks: 'nothing can be set up', toClient: 'What is the registered name of your company, as it should stand on our records?' });
+    } else if (answers['client:name']?.startsWith('=')) push({ id: 'client:name', section: 'client', label: 'Name', options: [], typed: 'text', ask: { q: 'Which name is the client’s?', why: 'No file gives a name the rules can read.', toClient: '' } });
+    else crew.missing.push({ id: 'client', rank: 0, what: 'No client name', blocks: 'nothing can be set up', toClient: 'What is the registered name of your company, as it should stand on our records?' });
   }
 
   // ---- 4. the terms, from every text, side by side where they differ
@@ -860,6 +953,44 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
     }
   }
 
+  // ---- 4b. what the client pays on top of the carrier's price: nothing can be billed without it
+  {
+    const seen = texts.filter((t) => t.kind !== 'carrier').map((t) => ({ t, paper: t.kind !== 'mail', ...chargesIn(readLines(t)) }));
+    const src = (t: { name: string; text: string }, x: { said: string; at: number }): Src => ({ file: t.name, where: lineOf(t.text, x.at), passage: x.said, by: 'rules' });
+    const open = seen.flatMap((x) => (x.open ? [{ t: x.t, ...x.open }] : []));
+    const found = (kind: 'pct' | 'perShipment') => seen.flatMap(({ t, paper, list }) => list.filter((r) => (kind === 'pct' ? r.pct != null : r.fee != null)).map((r) => ({ ...r, src: src(t, r), doubt: isDraft(t.text) && paper ? 'The document is a draft, or not signed.' : !paper ? 'Only a message says it, not the agreement.' : pagesMissing(t.text) ? `${up1(pagesMissing(t.text))} is missing, and it may change this.` : r.doubt })));
+    for (const kind of ['pct', 'perShipment'] as const) {
+      const all = found(kind);
+      if (!all.length) continue;
+      const id = `charge:${kind}`;
+      const opts: Option[] = [];
+      for (const r of all) {
+        const oid = kind === 'pct' ? `v:${r.pct}` : `v:${r.fee}:${r.ccy}`;
+        const had = opts.find((o) => o.id === oid);
+        if (had) { had.src.push(r.src); continue; }
+        const c: Charge = kind === 'pct' ? { pct: r.pct } : { fee: r.fee, ccy: r.ccy };
+        crew.charges.set(`${id}|${oid}`, c);
+        opts.push({ id: oid, value: (kind === 'pct' ? r.pct : r.fee)!, text: chargeText(c), src: [r.src] });
+      }
+      const files = uniq(all.map((r) => r.src.file));
+      const doubt = all.every((r) => r.doubt) ? all[0].doubt : all.find((r) => r.doubt && r.src.file !== all.find((y) => !y.doubt)!.src.file && opts.length > 1)?.doubt ?? '';
+      const why = opts.length > 1 ? (files.length > 1 ? `${files.join(' and ')} do not say the same.` : `${files[0]} gives ${opts.length} figures.`) : open.length ? `${open[0].t.name} leaves it open: “${open[0].said}”` : doubt;
+      push({ id, section: 'billing', label: kind === 'pct' ? 'Our charge, on the carrier’s price' : 'Our charge, for each shipment', options: opts, typed: 'charge', ...(why ? { ask: { q: opts.length > 1 ? 'Which charge is right?' : `Is this what the client pays: ${opts[0].text}?`, why, toClient: 'Please confirm in writing what you pay us for our work, on top of the carrier’s price.' } } : {}) });
+    }
+    const got = items.filter((i) => i.id.startsWith('charge:'));
+    const pass = seen.flatMap((x) => (x.passOn && x.paper ? [src(x.t, x.passOn)] : []));
+    if (!got.length && texts.some((t) => t.kind === 'agreement')) {
+      const why = open.length ? `${open[0].t.name} says: “${open[0].said}”` : 'No file says it, and without it no order can be billed.';
+      push({ id: 'charge:none', section: 'billing', label: 'Our charge', typed: 'charge', options: [], ask: { q: 'What does the client pay you on top of the carrier’s price?', why, toClient: 'What do we charge you for our work: a percentage on the carrier’s price, an amount for each shipment, or both?' } });
+    }
+    // a fixed amount alone does not say who pays the carrier's price, and a client may pay the carriers itself
+    const direct = seen.flatMap((x) => (x.direct ? [src(x.t, x.direct)] : []));
+    if (got.length && direct.length)
+      push({ id: 'charge:freight', section: 'billing', label: 'The carrier’s price', options: [{ id: 'passed', value: 'passed', text: 'Billed on to the client as it is', src: pass }, ...(got.some((i) => i.id === 'charge:pct') ? [] : [{ id: 'not', value: 'not', text: 'Not billed: the client pays the carrier', src: direct }])], ask: { q: 'Does the client’s bill hold the carrier’s price too?', why: `${direct[0].file} says: “${direct[0].passage}”`, toClient: 'Do we bill you the carrier’s price as well as our own charge, or do you pay the carrier yourself?' } });
+    else if (got.some((i) => i.id === 'charge:perShipment') && !got.some((i) => i.id === 'charge:pct'))
+      push({ id: 'charge:freight', section: 'billing', label: 'The carrier’s price', options: [{ id: 'passed', value: 'passed', text: 'Billed on to the client as it is', src: pass }, { id: 'not', value: 'not', text: 'Not billed: the client pays the carrier', src: [] }], ...(pass.length ? {} : { ask: { q: 'Does the client’s bill hold the carrier’s price too?', why: 'The files give an amount for each shipment and do not say who pays the carrier.', toClient: 'Do we bill you the carrier’s price as well as our own charge, or do you pay the carrier yourself?' } }) });
+  }
+
   // ---- 5. carriers: one company, however it is spelt, but a near miss is asked
   const carrierSeen = new Map<string, { name: string; srcs: Src[]; mode?: MoveMode }>();
   const seeCarrier = (name: string, src: Src, mode?: MoveMode) => {
@@ -873,9 +1004,9 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
     for (const x of r.recs) seeCarrier(x.get('name'), x.src('name', 'kind', 'code'), moveMode(x.get('kind')));
     r.rep.took = many(r.recs.length, 'carrier');
   }
-  const rowMode = (r: Read, x: Read['recs'][number]) => moveMode(x.get('mode')) ?? (truckIn(x.get('equipment'), basisOf(x.get('basis')) ?? r.per) ? 'road' as const : undefined);
+  const rowMode = (r: Read, x: Read['recs'][number]) => moveMode(x.get('mode')) ?? (truckIn(x.get('equipment'), basisOf(x.get('basis')) ?? r.per) ? 'road' as const : r.by);
   for (const r of of('rates')) for (const x of r.recs) seeCarrier(x.get('carrier'), x.src('carrier'), rowMode(r, x));
-  for (const r of of('shipments')) for (const x of r.recs) seeCarrier(x.get('carrier'), x.src('carrier'), moveMode(x.get('mode')));
+  for (const r of of('shipments')) for (const x of r.recs) seeCarrier(x.get('carrier'), x.src('carrier'), moveMode(x.get('mode')) ?? r.by);
   for (const r of of('invoices')) for (const x of r.recs) seeCarrier(x.get('carrier'), x.src('carrier'), moveMode(x.get('mode')));
   /** spelling -> the name it stands for, once settled; a spelling in doubt is in neither */
   const alias = crew.alias;
@@ -891,6 +1022,12 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
       for (const b of keys.slice(i + 1)) {
         const [x, y] = [carrierSeen.get(a)!, carrierSeen.get(b)!];
         if (sameName(x.name, y.name) !== 'near') continue;
+        // "Caspar" on the tracker and "Caspar Ocean" on the rate sheet: the short name of the only carrier that starts so
+        const [short, long] = a.length < b.length ? [a, b] : [b, a];
+        if (`${long} `.startsWith(`${short} `) && long.slice(short.length).trim().split(' ').every((w) => TRADE.has(w)) && keys.filter((k) => k !== short && `${k} `.startsWith(`${short} `)).length === 1 && !of('rates').some((r) => r.recs.some((z) => nameKey(z.get('carrier')) === short))) {
+          alias.set(short, long);
+          continue;
+        }
         const it = push({
           id: `same:${a}|${b}`,
           section: 'carriers',
@@ -945,8 +1082,48 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
   for (const r of of('rates')) for (const x of r.recs) for (const e of ['origin', 'destination'] as const) seePlace(x.get(e), modeFor(x.get('carrier'), rowMode(r, x)), e === 'origin' ? 'from' : 'to', x.src(e));
   for (const r of of('shipments')) for (const x of r.recs) for (const e of ['origin', 'destination'] as const) seePlace(x.get(e), modeOfRow(crew, x.get('origin'), x.get('destination'), moveMode(x.get('mode')), of('rates')) ?? modeFor(x.get('carrier')), e === 'origin' ? 'from' : 'to', x.src(e));
   const showPick = (p: NamePick) => ('use' in p ? `${LOC[p.use]?.name ?? p.use}, on record` : `${p.add.name}, ${(p.add as Location).country}`);
+  /** a town that has namesakes abroad is the one at home, when every other place of these files that moves by road is in one country */
+  const homeOf = (m: ReturnType<typeof matchPlace>, mode: MoveMode = 'road'): typeof m => {
+    if (mode !== 'road' || m.sure || !m.suggest || 'use' in m.suggest) return m;
+    const at = m.suggest.add as Location;
+    const twins = m.others.filter((o) => o.country === home && (Math.abs(o.lat - at.lat) > 0.01 || Math.abs(o.lon - at.lon) > 0.01) && fold(o.name) === fold(at.name));
+    return home && at.country === home && !twins.length && /have that name$/.test(m.why) ? { ...m, sure: true, why: `the only one in ${home}, where every other place reached by road in these files is` } : m;
+  };
+  const inFiles = new Set([...placeSeen.values()].filter((p) => p.mode === 'road').flatMap((p) => { const m = placeOf(p.text, 'road', p.end, known.gaz); const l = !m.sure || !m.suggest ? undefined : 'use' in m.suggest ? LOC[m.suggest.use] : (m.suggest.add as Location); return l ? [l.country] : []; }));
+  const home = inFiles.size === 1 ? [...inFiles][0] : '';
+  /** "PVG - Shanghai" in any sheet: the airport or port these files mean by that name */
+  const codeBy = (text: string) => {
+    const all = uniq(files.flatMap((f) => (f.sheets ?? []).flatMap((h) => h.rows.flatMap((r) => r.flatMap((v) => { const m = /^([A-Z]{3}(?:[A-Z]{2})?)\s*(?:[-–:/]\s*|\()([^()]+?)\)?$/.exec(v.trim()) ?? (([, b, a] = []) => (a ? [v, a, b] : null))(/^([^()]+?)\s*(?:[-–/]\s*|\()([A-Z]{3}(?:[A-Z]{2})?)\)?$/.exec(v.trim()) ?? []); return m && fold(m[2]) === fold(text) ? [m[1]] : []; })))));
+    return all.length === 1 ? all[0] : '';
+  };
+  /** the country the client's own site list puts a town in */
+  const countryBy = (text: string) => {
+    const all = uniq(of('sites').flatMap((r) => r.recs.flatMap((x) => {
+      const where = [x.get('city'), x.get('address')].filter(Boolean).join(', ');
+      if (!` ${fold(where)} `.includes(` ${fold(text)} `)) return [];
+      const c = countryOf(x.get('country')) || countryOf((where.split(',').pop() ?? '').trim());
+      return c && known.gaz?.places.some((y) => y.country === c) ? [c] : [];
+    })));
+    return all.length === 1 ? all[0] : '';
+  };
   for (const [k, p] of placeSeen) {
-    const m = placeOf(p.text, p.mode, p.end, known.gaz);
+    let m = homeOf(placeOf(p.text, p.mode, p.end, known.gaz), p.mode);
+    const code = m.sure || p.mode === 'road' ? '' : codeBy(p.text);
+    if (code) {
+      const there = placeOf(code, p.mode, p.end, known.gaz);
+      if (there.sure) m = { ...there, why: `${code}, as these files write it` };
+    }
+    const land = m.sure || p.mode !== 'road' ? '' : countryBy(p.text);
+    if (land) {
+      const there = placeOf(`${p.text}, ${land}`, p.mode, p.end, known.gaz);
+      if (there.sure) m = { ...there, why: `${there.why}, as the site list has it` };
+      else if (!m.suggest) {
+        // "Santa Maria da Feira", where the list has Feira in the same country: offered, never taken
+        const like = (known.gaz?.places ?? []).filter((y) => y.kind === 'city' && y.country === land && fold(y.name).length > 3 && (` ${fold(p.text)}`.endsWith(` ${fold(y.name)}`) || `${fold(p.text)} `.startsWith(`${fold(y.name)} `)));
+        const at = like.length === 1 ? placeOf(`${like[0].name}, ${land}`, p.mode, p.end, known.gaz) : undefined;
+        if (at?.suggest) m = { sure: false, suggest: 'use' in at.suggest ? at.suggest : { add: { ...(at.suggest.add as Location), id: refIdOf(p.text), name: p.text } }, why: `the place list has ${like[0].name} there and not the full name`, others: [] };
+      }
+    }
     const opts: Option[] = [];
     const add = (pick: NamePick) => {
       const id = 'use' in pick ? `use:${pick.use}` : `add:${pick.add.id}:${(pick.add as Location).country}`;
@@ -956,7 +1133,7 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
     };
     if (m.suggest) add(m.suggest);
     if (!m.sure) for (const o of m.others.slice(0, 4)) add({ add: { id: refIdOf(o.name), name: o.name, code: (o.code || refIdOf(o.name)).slice(0, 14), kind: o.kind === 'port' ? 'port' : o.kind === 'airport' ? 'airport' : p.end === 'from' ? 'plant' : 'customer', country: o.country, lat: o.lat, lon: o.lon, tz: o.tz } });
-    push({ id: `place:${k}`, section: 'sites', label: p.text, options: opts, ...(m.sure ? { note: opts[0] && !opts[0].id.startsWith('use:') ? `Placed at the town, ${m.why}. Not the gate.` : undefined } : { ask: { q: `Which place is “${p.text}”?`, why: up1(`${m.why}.`), toClient: `Which town and country is “${p.text}”, and does it have a site address?` } }) });
+    push({ id: `place:${k}`, section: 'sites', label: p.text, options: opts, ...(m.sure ? { note: opts[0] && !opts[0].id.startsWith('use:') ? `Placed at the town, ${m.why}. Not the gate.` : undefined } : { typed: 'place' as const, ask: { q: `Which place is “${p.text}”?`, why: up1(`${m.why}.`), toClient: `Which town and country is “${p.text}”, and does it have a site address?` } }) });
   }
   for (const r of of('sites')) {
     const names = new Map<string, { row: number; city: string }>();
@@ -981,7 +1158,7 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
       const kind = siteKind(x.get('kind')) ?? (x.get('kind') ? undefined : siteKind(name));
       const lat = Number(x.get('lat')), lon = Number(x.get('lon'));
       const country = countryOf(x.get('country'));
-      const town = city ? placeOf([city, country].filter(Boolean).join(', '), 'road', 'to', known.gaz) : undefined;
+      const town = city ? homeOf(placeOf([city, country].filter(Boolean).join(', '), 'road', 'to', known.gaz)) : undefined;
       const near = town?.sure && town.suggest ? ('use' in town.suggest ? LOC[town.suggest.use] : (town.suggest.add as Location)) : undefined;
       const own = x.get('lat') && x.get('lon') && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && country;
       const spot = own ? { country, lat, lon, tz: near?.tz ?? '' } : near ? { country: near.country, lat: near.lat, lon: near.lon, tz: near.tz } : undefined;
@@ -1109,27 +1286,44 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
       groups.set(k, [...(groups.get(k) ?? []), r]);
     }
     // a message that talks money about a lane is set beside the sheet, never merged into it
-    const talk = texts.filter((t) => t.kind === 'mail' || t.kind === 'annex').flatMap((t) => passages(flat(t.text)).filter((p) => RATE_TALK.test(p.s) && MONEY.test(p.s) && !/\b(?:not|budget|turnover|insur|declared)\b/i.test(p.s)).map((p) => ({ p, src: { file: t.name, where: lineOf(t.text, p.at), passage: words(p.s), by: 'rules' as const } })));
+    /** who wrote the message a passage stands in, in a thread with several */
+    const sender = (text: string, at: number) => [...text.slice(0, at).matchAll(/^\s*From:([^\n]*)/gim)].pop()?.[1] ?? /^\s*([^\n]{3,120})/.exec(text)?.[1] ?? '';
+    /** a price by the kilo is a small number: "will be 4.25 a kilo" */
+    const byKilo = rates.some((r) => r.data.basis === 'kg');
+    const SMALL = /(?<![\w/,.:-])\d{1,3}\.\d{1,2}(?![\w/,:%-]|\.\d)/g;
+    const talk = texts.filter((t) => t.kind === 'mail' || t.kind === 'annex' || (t.kind === 'carrier' && /^\s*From:/im.test(t.text))).flatMap((t) => passages(flat(t.text)).filter((p) => RATE_TALK.test(p.s) && MONEY.test(p.s) && !/\b(?:not|budget|turnover|insur|declared)\b/i.test(p.s)).map((p) => ({ p, from: sender(t.text, p.at), src: { file: t.name, where: lineOf(t.text, p.at), passage: words(p.s), by: 'rules' as const } })));
     // "Thoothukudi is 21,900 from this month": a figure close to a rate, beside its town or carrier, with no word for money
-    const loose = texts.filter((t) => t.kind === 'mail' || t.kind === 'annex').flatMap((t) => readLines(t).filter((l) => !talk.some((x) => x.src.file === t.name && touches(x.src.passage, l.said))).map((l) => ({ l, nums: [...l.s.matchAll(/(?<![\w/-])\d{1,3}(?:,\d{2,3})+(?![\w/-])|(?<![\w/,.-])\d{3,7}(?![\w/,-])/g)].map((m) => Number(m[0].replace(/,/g, ''))), src: { file: t.name, where: lineOf(t.text, l.at), passage: l.said, by: 'rules' as const } }))).filter((x) => x.nums.length);
-    const allPlaces = uniq(rates.flatMap((r) => [fold(r.data.from), fold(r.data.to)]));
+    const loose = texts.filter((t) => t.kind === 'mail' || t.kind === 'annex' || (t.kind === 'carrier' && /^\s*From:/im.test(t.text))).flatMap((t) => readLines(t).filter((l) => !talk.some((x) => x.src.file === t.name && touches(x.src.passage, l.said))).map((l) => ({ l, from: sender(t.text, l.at), nums: [...l.s.matchAll(/(?<![\w/-])\d{1,3}(?:,\d{2,3})+(?![\w/-])|(?<![\w/,.-])\d{3,7}(?![\w/,-])/g)].map((m) => Number(m[0].replace(/,/g, ''))).concat(byKilo ? [...l.s.matchAll(SMALL)].map((m) => Number(m[0])) : []), src: { file: t.name, where: lineOf(t.text, l.at), passage: l.said, by: 'rules' as const } }))).filter((x) => x.nums.length);
+    // "LHR" on the sheet is "London" in a letter: by a row of the client's own sheets that holds both, or the place itself
+    const towns1 = new Map<string, string[]>();
+    const townsOf = (text: string) => { const had = towns1.get(text) ?? uniq([fold(text), ...(/^[A-Z]{3}$/.test(text.trim()) ? [...files.flatMap((f) => (f.sheets ?? []).flatMap((h) => h.rows.filter((r) => r.some((v) => v.trim() === text.trim())).flatMap((r) => r.filter((v) => v.trim() !== text.trim() && known.gaz && holds([v], known.gaz) === 'place' && !/^[A-Z]{3}$/.test(v.trim())).map(fold)))), ...items.filter((i) => i.id === `place:${placeKey(text, 'air')}` || i.id === `place:${placeKey(text, 'ocean')}`).flatMap((i) => (settled(i) ? [fold(settled(i)!.text).split(' ')[0]] : []))] : [])]); towns1.set(text, had); return had; };
+    const allPlaces = uniq(rates.flatMap((r) => [...townsOf(r.data.from), ...townsOf(r.data.to)]));
     const firstWord = (n: string) => fold(n).split(' ')[0];
     const allCarriers = uniq(rates.map((r) => firstWord(r.data.carrier))).filter((w) => w.length > 3);
     // a message that names places or a carrier is about those rates only; one that names none may be about any
-    const heardFor = (d: RateData) => [...loose.filter(({ l, nums }) => {
+    const heardFor = (d: RateData) => [...loose.filter(({ l, nums, from }) => {
       const has = (w: string) => ` ${fold(l.s)} `.includes(` ${fold(w)} `);
-      if (!(has(d.to) || (has(d.from) && has(firstWord(d.carrier))) || (has(firstWord(d.carrier)) && !allPlaces.some(has)))) return false;
+      const [goes, starts] = [townsOf(d.to).some(has), townsOf(d.from).some(has)];
+      if (!(goes || (starts && has(firstWord(d.carrier))) || (has(firstWord(d.carrier)) && !allPlaces.some(has)))) return false;
       if (allCarriers.some(has) && !has(firstWord(d.carrier))) return false;
+      // "Penang to Frankfurt will be 4.25" is not about Kuala Lumpur to Frankfurt
+      if (goes && !starts && allPlaces.some((w) => !townsOf(d.to).includes(w) && new RegExp(`\\b${w} (?:to|-) `).test(`${fold(l.s)} `))) return false;
+      const writes = allCarriers.filter((w) => ` ${fold(from)} `.includes(` ${w} `));
+      if (!allCarriers.some(has) && writes.length && !writes.includes(firstWord(d.carrier))) return false;
       // a sentence that repeats one of the lane's rates is about that one
       const named = rates.filter((r) => nums.includes(r.data.amount) && (has(r.data.to) || has(firstWord(r.data.carrier))));
       if (named.length && !named.some((r) => r.data === d)) return false;
       return nums.some((n) => n !== d.amount && n > d.amount * 0.6 && n < d.amount * 1.6);
     }).map((x) => ({ src: x.src })),
-      ...talk.filter(({ p }) => {
+      ...talk.filter(({ p, from }) => {
         const has = (w: string) => ` ${fold(p.s)} `.includes(` ${w} `);
         const [places, carriers] = [allPlaces.filter(has), allCarriers.filter(has)];
-        const spoken = places.length > 1 ? places.includes(fold(d.from)) && places.includes(fold(d.to)) : !places.length || places.includes(fold(d.to)) || places.includes(fold(d.from));
-        return spoken && (!carriers.length || carriers.includes(firstWord(d.carrier)));
+        const [f1, t1] = [townsOf(d.from).some((x) => places.includes(x)), townsOf(d.to).some((x) => places.includes(x))];
+        const spoken = places.length > 1 ? f1 && t1 : !places.length || t1 || f1;
+        // a carrier that writes about "our price" speaks of its own
+        const writes = carriers.length ? [] : allCarriers.filter((w) => ` ${fold(from)} `.includes(` ${w} `));
+        const about = carriers.length ? carriers : writes;
+        return spoken && (!about.length || about.includes(firstWord(d.carrier)));
       })];
     for (const [k, list] of groups) {
       list.sort((a, b) => a.data.validFrom - b.data.validFrom || a.data.validTo - b.data.validTo);
@@ -1166,6 +1360,7 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
           section: 'rates',
           label: `${carrierSeen.get(carrierKey(first.carrier))?.name ?? first.carrier}, ${lane}${first.equipment === '*' ? '' : `, ${first.equipment}`}`,
           options: opts,
+          ...(why && opts.length === 1 && !run[0].doubt && !mail.length ? { sure: true as const } : {}),
           ...(why ? { ask: { q: opts.length > 1 ? `Which rate is right for ${lane}?` : run[0].doubt ? `Is this rate right for ${lane}?` : mail.length ? `Does the message change the rate for ${lane}?` : `Is there a newer rate for ${lane}?`, why, toClient: opts.length > 1 ? `${up1(files.join(' and '))} give more than one rate for ${lane} over the same dates. Which one applies?` : run[0].doubt ? `Please confirm the rate for ${lane}, and when it applies.` : mail.length ? `Your message mentions a rate for ${lane}. Please send the rate sheet it changes, with its dates.` : `The rate for ${lane} ended on ${dayOf(end)}. Please send the current one.` } } : {}),
         });
         if (opts.length === 1 && why) opts[0].text = run[0].doubt ? `Yes, ${opts[0].text}` : `${mail.length ? 'No, keep' : 'Keep'} ${opts[0].text}`;
@@ -1338,6 +1533,67 @@ export const placeKey = (text: string, mode?: MoveMode) => `${mode === 'ocean' ?
 export const carrierOf = (c: Pick<Crew, 'alias'>, name: string) => c.alias.get(nameKey(name)) ?? nameKey(name);
 
 // ---------------- helpers of the crew ----------------
+export const chargeText = (c: Charge) => [c.pct != null ? (c.pct ? `${c.pct}% on the carrier’s price` : 'The carrier’s price, with nothing on top') : '', c.fee != null ? `${money(c.fee, c.ccy ?? 'INR')} for each shipment` : ''].filter(Boolean).join(' and ');
+/** What the client pays, once every question about it is settled; otherwise the questions that hold it. */
+export function chargeOf(c: Crew): { charge: Charge & { passOn: boolean }; items: Item[] } | { waits: Item[] } {
+  const items = c.items.filter((i) => i.id.startsWith('charge:'));
+  const waits = items.filter((i) => !settled(i));
+  if (waits.length || !items.length) return { waits };
+  const all = items.flatMap((i) => c.charges.get(`${i.id}|${settled(i)!.id}`) ?? []);
+  const pct = all.find((x) => x.pct != null)?.pct;
+  const fee = all.find((x) => x.fee != null);
+  return { items, charge: { ...(pct != null ? { pct } : {}), ...(fee ? { fee: fee.fee, ccy: fee.ccy } : {}), passOn: pct != null || settled(items.find((i) => i.id === 'charge:freight'))?.id !== 'not' } };
+}
+/** An order number as it is compared: letters and figures only. */
+export const orderKey = (s: string) => fold(s).replace(/ /g, '');
+/** The order numbers a cell names: one, or several with a comma, a slash or "and" between them. */
+export const ordersIn = (cell: string, known: Set<string>): string[] => {
+  if (known.has(orderKey(cell))) return [orderKey(cell)];
+  // "311" for order PB/311, where only one order ends so
+  if (/^\s*\d{3,}\s*$/.test(cell)) {
+    const ends = [...known].filter((k) => k.endsWith(cell.trim()) && !/\d/.test(k.slice(0, -cell.trim().length).slice(-1)));
+    if (ends.length === 1) return ends;
+  }
+  return uniq(cell.split(/\s*(?:,|;|\+|&|\band\b|\n)\s*/i).map(orderKey).filter((x) => known.has(x)));
+};
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** "6 Jan" under "Lorry register, January 2027": the title gives the year. Left as it is when the title gives no year or
+ *  two, or when a month stands before the one it names. */
+export function withYear(rows: string[][], name: string): string[][] {
+  const DAY = /^(?:[A-Za-z]{3,9},?\s+)?\d{1,2}(?:st|nd|rd|th)?[\s-]([A-Za-z]{3,9})\.?$/;
+  const month = (v: string) => MONTHS.indexOf((DAY.exec(v.trim())?.[1] ?? '').slice(0, 3).toLowerCase());
+  const seen = rows.flatMap((r) => r.map(month)).filter((m) => m >= 0);
+  if (!seen.length) return rows;
+  const top = `${rows.slice(0, 5).filter((r) => !r.some((v) => month(v) >= 0) && r.filter((v) => v.trim()).length < 3).map((r) => r.join(' ')).join(' ')} ${name}`;
+  const years = [...new Set(top.match(/\b20\d\d\b/g) ?? [])];
+  if (years.length !== 1) return rows;
+  const said = [...top.matchAll(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/gi)].map((m) => MONTHS.indexOf(m[1].toLowerCase()));
+  const first = said.length ? Math.min(...said) : 0;
+  if ((said.length && seen.some((m) => m < first || m > Math.max(...said) + 6)) || (!said.length && Math.max(...seen) - Math.min(...seen) > 5)) return rows;
+  return rows.map((r) => r.map((v) => (month(v) >= 0 ? `${v.trim().replace(/\.$/, '')} ${years[0]}` : v)));
+}
+/** How freight moves by the words over a sheet: "Airline", "POL", "Haulier". Two answers are none. */
+const headMode = (heads: string, above: string): MoveMode | undefined => {
+  const by = (s: string) => [/\b(?:airlines?|air ?freight|flights?|airports?|aol|aod|flies|lands|by air)\b/i.test(s) && 'air', /\b(?:shipping lines?|liner|vessel|pol|pod\b(?=.*\bpol)|(?:load|discharge|loading) port|port of (?:loading|discharge)|port to port|ocean|sea ?freight|sailings?|by sea)\b/i.test(s) && 'ocean', /\b(?:transporters?|hauliers?|haulers?|truck(?:er|ers|s|ing)?|lorr(?:y|ies)|trailers?|road|by road)\b/i.test(s) && 'road'].filter(Boolean) as MoveMode[];
+  const [h, a] = [by(heads), by(above)];
+  return h.length === 1 ? h[0] : !h.length && a.length === 1 ? a[0] : undefined;
+};
+/** A message that says something is not as the sheet has it. */
+const CHANGES = /\b(?:cancel\w*|hold|chang\w*|instead|not|no longer|off|now|more|less|fewer|extra|wait|wrong|correct\w*|short|added|reduced|increased|moved|later|earlier|postpon\w*|weigh\w*|kgs?|tonnes?|mt)\b/i;
+/** What stands in a carrier's column while nobody is chosen. */
+const NOBODY = /^(?:not (?:yet )?(?:fixed|decided|known|given|booked|awarded|assigned|named)|to be \w+|tb[acd]|open|pending|none|nil|n\.?\/?a\.?|\?+|-+|–|unassigned|by (?:sea|air|road|rail))$/i;
+/** "Fri 9 Jan 2027" where the 9th is a Saturday: the day or the date is wrong. */
+const dayClash = (raw: string, iso: string): string => {
+  const d = /\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\b/i.exec(raw)?.[1].toLowerCase();
+  const t = Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
+  const is = Number.isNaN(t) ? '' : ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date(t).getUTCDay()];
+  return d && is && d !== is ? `“${raw}” does not agree: ${dayOf(t)} is a ${new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' }).format(t)}` : '';
+};
+/** Words a company adds to its name to say what it does. */
+const TRADE = new Set('lines line shipping ocean sea seaways marine maritime container containers cargo air airways airlines airfreight freight frete fret transport transports transportes trasporti transporter transporters roadlines roadways road carriers carrier movers haulage hauliers haulier logistics logistica logistik trucking trucks overland express services service spedition feeder feeders forwarders forwarding goods agency agencies cross border'.split(' '));
+/** A container size as a tracker writes it: "40HC", "1 x 20'". */
+const BOX = /^(?:(?:1|one)\s*x\s*)?(?:20|40|45)\s*(?:'|’|ft|feet)?\s*(?:gp|dv|dc|std|hc|hq|rf|reefer|high cube|ot|fr)?$/i;
+const COUNT = /^(?:(?:no|nos|number|qty|quantity|count|how many)\.?\s*(?:of\s+)?)?(?:trucks?|vehicles?|containers?|boxes|trailers?|lorr(?:y|ies)|flights?)(?:\s+(?:needed|used|count|qty|nos?\.?))?$/i;
 /** The day a shipment counts for a rate: when it leaves, or when it arrives if no file says more. */
 const shipDay = (s: ShipRow) => s.planned ?? isoDay(s.depart) ?? isoDay(s.departed) ?? isoDay(s.arrive);
 /** "Prices hold from 1 December 2026 to 31 March 2027" above a sheet with no columns of dates: written into each row. */
@@ -1383,7 +1639,7 @@ const readLines = (f: { name: string; text: string }) => {
   return lineKeep.get(k)!;
 };
 /** Remarks that change a row, or may: a careful person reads them before using it. */
-const WEIGH = /\b(?:on hold|hold(?:s)? for|not ready|do not (?:send|use|ship|load)|to be (?:confirmed|weighed|advised|given|agreed)|tbc|new (?:date|day|rate)|withdrawn|not awarded|awarded|below that|only (?:if|for|when)|approx\w*|not weighed|\bnet\b, |suspended|rejected|provisional|or more\b|minimum of)/i;
+const WEIGH = /\b(?:on hold|hold(?:s)? for|not ready|do not (?:send|use|ship|load)|to be (?:confirmed|weighed|advised|given|agreed)|tbc|new (?:date|day|rate)|withdrawn|not awarded|awarded|below that|only (?:if|for|when|from|(?:up ?)?to|until|till)\b|(?:until|till|up ?to|from|after|before) \d{1,2}(?:st|nd|rd|th)?[ ./-](?:[a-z]{3,9}|\d{1,2})\b|approx\w*|not weighed|\bnet\b, |suspended|rejected|provisional|or more\b|minimum of)/i;
 /** Whether the other cells of the column are numbers with figures in them, so that one without is not a record. */
 const codeCol = (t: Table, h?: string) => { const v = h ? column(t, h).map((x) => x.v) : []; return v.length > 2 && v.filter((x) => /\d/.test(x)).length >= v.length * 0.7; };
 const moveMode = (raw: string): MoveMode | undefined => {
@@ -1394,7 +1650,7 @@ const modeOfRow = (_c: Crew, from: string, to: string, said: MoveMode | undefine
   said ?? rates.flatMap((r) => r.recs).filter((x) => fold(x.get('origin')) === fold(from) && fold(x.get('destination')) === fold(to)).map((x) => moveMode(x.get('mode'))).find(Boolean);
 const basisOf = (raw: string): RateData['basis'] | undefined => {
   const t = raw.trim().toLowerCase().replace(/^(?:per|a|an|one|each|every|full)\s+(?:full\s+)?/, '');
-  return /^(?:trip|truck|load|vehicle|ftl)$/.test(t) ? 'trip' : /^(?:container|cntr|box|ctr)$/.test(t) ? 'container' : /^(?:kg|kgs|kilo|kilogram)$/.test(t) ? 'kg' : undefined;
+  return /^(?:trip|truck|lorry|trailer|load|vehicle|ftl)$/.test(t) ? 'trip' : /^(?:container|cntr|box|ctr)$/.test(t) ? 'container' : /^(?:kg|kgs|kilo|kilogram)$/.test(t) ? 'kg' : undefined;
 };
 type SiteKind = 'plant' | 'dc' | 'customer';
 const KIND_TEXT: Record<SiteKind, string> = { plant: 'Plant', dc: 'Warehouse', customer: 'Delivery place' };

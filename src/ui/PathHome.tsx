@@ -6,17 +6,22 @@ import { awaiting } from '@/kernel/evooverview';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { APP_LABEL, NEEDS, defaultError, pathById, SOURCE_TEXT, type AppId, type NeedId, type PathId } from '@/kernel/paths';
+import { pathBlurb } from '@/kernel/menu';
 import { TOUR_ROLES } from '@/kernel/tourroles';
 import { isBreached } from '@/kernel/rules';
 import { groupedCount } from '@/kernel/excgroups';
 import { renewals } from '@/kernel/clientcontract';
 import { useUi, type Route } from './Shell';
 import { openTab, usePaths } from './paths';
+import { TeamMenuCard } from './TeamMenu';
+import { useTeamMenu } from './menu';
 import { useTracks } from './useTracks';
 import { Btn, cx } from './bits';
 
 /** The Executive path's one-page view (#800), loaded only when that path is open. */
 const ExecHome = lazy(() => import('./ExecHome'));
+/** What waits in apps the team's menu leaves out (#1406), loaded only when it leaves some out. */
+const HiddenWaiting = lazy(() => import('./HiddenWaiting'));
 
 /**
  * Each count reads the same data with the same filter as the badge or tab it opens (Shell's rail badges, the
@@ -56,6 +61,7 @@ export function PathHome() {
   const def = pathById(p.active, p.kind) ?? p.available[p.available.length - 1];
   const counts = useNeedCounts();
   const tracks = useTracks();
+  const { menu, hidden } = useTeamMenu();
   const open = (app: AppId, tab?: string) => {
     if (tab) openTab(app, tab);
     ui.go(app as Route);
@@ -71,9 +77,9 @@ export function PathHome() {
         <header>
           <div className="text-[12px] text-muted">Your path</div>
           <h1 className="text-[18px] font-semibold">{def.label}</h1>
-          <p className="text-[13px] text-muted">{def.blurb}</p>
+          <p className="text-[13px] text-muted">{pathBlurb(def, menu, p.kind)}</p>
           <p className="mt-1 text-[12px] text-muted">
-            {SOURCE_TEXT[p.source]} The search box (Ctrl K) still reaches every screen, and “Everything” shows every app.
+            {p.source === 'none' && hidden.length ? 'Nothing chosen yet, so you see your team’s whole menu.' : SOURCE_TEXT[p.source]} The search box (Ctrl K) still reaches every screen, {hidden.length ? 'including those your team’s menu leaves out.' : 'and “Everything” shows every app.'}
             {p.suspended && ' A tour or lesson is open, so every app shows in the bar until it closes.'}
           </p>
         </header>
@@ -116,6 +122,12 @@ export function PathHome() {
             </>
           )}
         </section>
+
+        {hidden.length > 0 && (
+          <Suspense fallback={<p className="text-small text-muted">Looking in the apps outside your menu…</p>}>
+            <HiddenWaiting hidden={hidden} counts={counts} above={def.needs} />
+          </Suspense>
+        )}
 
         <div className="grid gap-4 md:grid-cols-2">
           <section aria-label="Screens in this path" className="rounded-[5px] border border-line bg-raise p-3">
@@ -167,6 +179,7 @@ export function PathHome() {
         </div>
 
         <ChoosePaths />
+        <TeamMenuCard />
         {k.can('PATH_DEFAULT_SET') && <TeamDefaults />}
       </div>
     </div>
@@ -176,6 +189,7 @@ export function PathHome() {
 /** The person's own paths: several may be ticked, and the switch in the top bar moves between them in one click. */
 function ChoosePaths() {
   const p = usePaths();
+  const { menu } = useTeamMenu();
   const [picked, setPicked] = useState<PathId[] | null>(null);
   const now = picked ?? (p.source === 'mine' ? p.paths : []);
   const [msg, setMsg] = useState<string | null>(null);
@@ -200,7 +214,7 @@ function ChoosePaths() {
             <input type="checkbox" className="mt-[2px] h-3.5 w-3.5" checked={now.includes(d.id)} onChange={() => toggle(d.id)} aria-label={d.label} />
             <span>
               <span className="block text-[13px] font-semibold">{d.label}</span>
-              <span className="block text-[12px] leading-[1.35] text-muted">{d.blurb}</span>
+              <span className="block text-[12px] leading-[1.35] text-muted">{pathBlurb(d, menu, p.kind)}</span>
             </span>
           </label>
         ))}

@@ -8,9 +8,9 @@
 // shipment carries a DOC_MISMATCH exception.
 import type { ShipmentState } from './types';
 import { CLIENT, LOC, LOCATIONS } from './ref';
-import { locate } from './contract';
+import { locate } from './locate';
 import { excId, type RuleHit } from './rules';
-import { containerValid } from './docread';
+import { containerValid } from './containerno';
 import { HS_UNREAD_WARNING, hsReviewProblem, hsSupported, normValue, parseValue, readHsCodes, valueSupported, type HsReviewReason } from './docEvidence';
 import type { FamilyId } from './eventfamily';
 export { normValue, parseValue } from './docEvidence';

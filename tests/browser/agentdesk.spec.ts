@@ -1,6 +1,6 @@
 // The agents' control room (#1181): everything starts in shadow with limits at zero, an admin changes that and it shows on
 // every screen, and a stop holds until an admin starts it again. The gate itself is proved in tests/logic/agentgatetest.ts.
-import { test, expect, loadDemo } from './fixtures';
+import { ahead, test, expect, loadDemo, movableClock } from './fixtures';
 
 test('agents: the team and its jobs, and stopping one agent and then all', async ({ app }) => {
   const { page } = app;
@@ -34,13 +34,14 @@ test('agents: the team and its jobs, and stopping one agent and then all', async
 test('agents: they look by themselves while the app is open, one tab at a time, and an admin sets the mode', async ({ app }) => {
   const { page } = app;
   test.setTimeout(120_000);
+  await movableClock(page);
   await loadDemo(app);
   await app.open('ops');
   await page.getByRole('button', { name: /^Everyday work/ }).click();
   const desk = page.getByLabel('Agents’ everyday work');
   await expect(desk).toContainText('They have not looked yet in this browser');
   // nobody presses anything: the first round comes some 15 seconds after opening
-  await expect(desk).toContainText('Last looked', { timeout: 45_000 });
+  await ahead(page, desk.getByText(/Last looked/), 'the agents look by themselves');
   await page.getByRole('button', { name: /^Exceptions queue/ }).click();
   await expect(desk).toContainText('until a person has decided'); // it worked in shadow, and its answers are only counted
   await expect(page.getByRole('heading', { name: 'Nothing waits for you' })).toBeVisible();
@@ -54,8 +55,11 @@ test('agents: they look by themselves while the app is open, one tab at a time, 
   const stamp = () => page.evaluate(() => localStorage.getItem('fourpl.agentsRun.sandbox'));
   const before = await stamp();
   const second = await page.context().newPage();
+  await movableClock(second, await page.evaluate(() => Date.now()));
   await second.goto(page.url());
-  await second.waitForTimeout(20_000);
+  await expect(second.getByText('Who is in the room')).toBeVisible();
+  await second.clock.runFor(20_000);
+  await second.waitForTimeout(2_000); // a round takes a moment to write its time
   expect(await stamp()).toBe(before);
   expect(app.errors).toEqual([]);
 });
