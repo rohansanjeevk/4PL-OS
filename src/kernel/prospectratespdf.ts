@@ -1044,16 +1044,24 @@ function readDocument(lines: Line[]): Draft {
       if (c || u) ctx = { ...ctx, ...(c ? { currency: c } : {}), ...(u ? { per: u } : {}) };
     }
     // labelled places above a table: "Port of loading: Shanghai   Port of discharge: Nhava Sheva"
-    const hits = labelled(near && !headAt(lines, i + 1) ? [ln, next] : [ln]);
+    // a line with a price takes nothing from the line under it: that may be the next lane
+    const priced = !!plain(ln.text).match(MONEY);
+    const hits = labelled(near && !priced && !headAt(lines, i + 1) ? [ln, next] : [ln]);
     const o = hits.find((h) => h.key === 'origin')?.value;
     const d = hits.find((h) => h.key === 'destination')?.value;
     const l = hits.find((h) => h.key === 'lane')?.value;
     const before = ctx.lane;
-    if (o && d && !plain(ln.text).match(MONEY)) ctx = { ...ctx, lane: [tidy(o), tidy(d)] };
-    else if (l && laneOf(l, true)) ctx = { ...ctx, lane: laneOf(l, true) };
-    else if (o && !plain(ln.text).match(MONEY) && !ctx.lane?.[1]) ctx = { ...ctx, lane: [tidy(o), ''] };
-    else if (d && !plain(ln.text).match(MONEY) && ctx.lane && !ctx.lane[1]) ctx = { ...ctx, lane: [ctx.lane[0], tidy(d)] };
-    if (ctx.lane !== before && ctx.lane?.[0] && ctx.lane[1]) out.sections.push(ctx.lane);
+    // a new origin starts a new lane, so its rates are never left under the one before; a new destination keeps the origin
+    let place: Ctx['lane'];
+    if (l && laneOf(l, true)) place = laneOf(l, true);
+    if (!priced && o) place = [tidy(o), d ? tidy(d) : tidy(o) === before?.[0] ? before[1] : ''];
+    else if (!priced && d && before) place = [before[0], tidy(d)];
+    if (place && (place[0] !== before?.[0] || place[1] !== before?.[1])) {
+      // the words above belong to the lane they stood under
+      endPara();
+      ctx = { ...ctx, lane: place };
+      if (place[0] && place[1]) out.sections.push(place);
+    }
     // the rest is text: lines run on into one paragraph until one stops short, or a new number or bullet starts
     const text = ln.cells.map((c) => c.s).join(' ');
     const runsOn = para && ln.cells.length === 1 && para.last.cells.length === 1 && para.last.page === ln.page && ln.y - para.last.y < ln.h * 1.9 && !NUMBERED.test(text) && para.last.cells[0].x1 > wide * 0.8 && Math.abs(para.last.h - ln.h) < 1.5;
@@ -1165,16 +1173,18 @@ export function readRatesPdf(name: string, pages: PlacedPage[], notes: string[] 
 
   // charges only under the last of several lanes may be for that lane or for all of them: the page does not say
   const under = d.sections;
-  if (new Set(under.map((l) => l.join('|'))).size > 1) {
-    const last = under[under.length - 1].join('|');
+  if (new Set(under.map((l) => JSON.stringify(l))).size > 1) {
+    // the two ends are compared one by one: a place as printed can hold any mark, "Mundra | Adani" too
+    const last = under[under.length - 1];
+    const inLast = (c: RateCells) => c.origin === last[0] && c.destination === last[1];
     const byLane = d.rows.filter((r) => r.cells.charge && !r.cells.equipment && r.cells.origin && r.cells.destination);
-    if (byLane.length && byLane.every((r) => `${r.cells.origin}|${r.cells.destination}` === last)) for (const r of byLane) {
+    if (byLane.length && byLane.every((r) => inLast(r.cells))) for (const r of byLane) {
       delete r.cells.origin;
       delete r.cells.destination;
       r.needLane = true;
-      r.unsure = `${r.unsure ? `${r.unsure} ` : ''}It is printed after the last lane, ${last.replace('|', ' to ')}, and the page does not say whether it is for that lane or for every lane.`;
+      r.unsure = `${r.unsure ? `${r.unsure} ` : ''}It is printed after the last lane, ${last.join(' to ')}, and the page does not say whether it is for that lane or for every lane.`;
     }
-    for (const c of d.clauses) if (`${c.cells.origin}|${c.cells.destination}` === last && !byLane.length) {
+    for (const c of d.clauses) if (inLast(c.cells) && !byLane.length) {
       delete c.cells.origin;
       delete c.cells.destination;
     }
@@ -1440,7 +1450,7 @@ export function checkRates(all: PdfAgreement[]): Record<string, RateCheck> {
       for (const r of used) for (const t of said.get(r.id) ?? []) n.set(t, (n.get(t) ?? 0) + 1);
       for (const r of used) for (const t of said.get(r.id) ?? []) {
         // the same thing missing from every row is missing from the agreement
-        if (used.length > 1 && n.get(t) === used.length && /^Enter the (?:carrier|origin|destination|currency)|charged per/.test(t)) {
+        if (used.length > 1 && n.get(t) === used.length && /^Enter (?:the (?:carrier|origin|destination|currency)|what the rate is charged per)\.$/.test(t)) {
           if (!out.head.includes(t)) out.head.push(t);
         } else (out.rows[r.id] ??= []).push(t);
       }

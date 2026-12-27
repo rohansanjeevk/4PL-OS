@@ -34,13 +34,14 @@ export function sampleRatePdfs(now: number): { name: string; carrier: string; by
   const sea = of('Blue Harbour Lines');
   const ocean = top('Blue Harbour Lines', 'Ocean freight agreement');
   let y = 132;
-  const periods = [...new Set(sea.map((r) => `${r['Valid From']}|${r['Valid To']}`))];
+  const period = (r: Row) => `${r['Valid From']} to ${r['Valid To']}`;
+  const periods = [...new Set(sea.map(period))];
   for (const p of periods) {
-    const own = sea.filter((r) => `${r['Valid From']}|${r['Valid To']}` === p && base(r));
-    y = text(ocean, y, [`Rates valid from ${p.replace('|', ' to ')}`]) + 4;
+    const own = sea.filter((r) => period(r) === p && base(r));
+    y = text(ocean, y, [`Rates valid from ${p}`]) + 4;
     y = table(ocean, y, [['Port of loading', 40], ['Port of discharge', 150], ...own.map((r, i): [string, number, boolean] => [`${r.Equipment} (${r.Currency})`, 340 + i * 100, true])], [[own[0].Origin, own[0].Destination, ...own.map((r) => comma(r.Rate))]]) + 14;
   }
-  const extras = sea.filter((r) => !base(r) && `${r['Valid From']}|${r['Valid To']}` === periods[0]);
+  const extras = sea.filter((r) => !base(r) && period(r) === periods[0]);
   text(ocean, y + 4, [
     'Surcharges',
     ...extras.map((r, i) => `${i + 1}. ${r.Charge === 'Demurrage' ? `Demurrage: ${r['Free time']} free days at the port of discharge, then ${r.Currency} ${comma(r.Rate)} per container per day.` : `${r.Charge}: ${r.Currency} ${comma(r.Rate)} ${UNIT[r.Per]}.`}`),

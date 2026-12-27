@@ -56,6 +56,16 @@ ok('a charge that goes up with the days is listed, not made one figure', made['o
 ok('rates by weight break are kept as steps, and none of them reaches the audit as a rate', made['air-tariff.pdf'].rows.filter((r) => !r.cells.charge).every((r) => r.use && r.step) && table([made['air-tariff.pdf']]).items.filter((r) => r.code === 'BASE').every((r) => r.per === 'clause' && r.rate == null));
 ok('charges printed after the last of several lanes are not given to that lane', made['ocean-blocks.pdf'].rows.filter((r) => r.cells.charge).every((r) => r.needLane && !r.cells.origin));
 
+const piped = await sheet('piped.pdf', 'Carrier: Test Lines', 'Valid from 1 April 2026 to 31 March 2027.', 'POL: Mundra', 'POD: Hamburg', '20GP: USD 1,320', 'POL: Mundra | Adani', 'POD: Jebel Ali', '20GP: USD 275', 'BAF: USD 145 per container');
+const baf = piped.rows.find((r) => r.cells.charge);
+ok('a lane whose place is printed with a bar is named with both its ends', !!baf?.needLane && baf.unsure!.includes('the last lane, Mundra | Adani to Jebel Ali, and'), JSON.stringify(piped.rows));
+const lanesOf = (a: PdfAgreement) => a.rows.filter((r) => !r.cells.charge).map((r) => `${r.cells.origin ?? a.head.origin} to ${r.cells.destination ?? a.head.destination} ${r.cells.rate}`).join('; ');
+ok('a price printed right above the next lane stays with its own', lanesOf(piped) === 'Mundra to Hamburg 1,320; Mundra | Adani to Jebel Ali 275', lanesOf(piped));
+const apart = await sheet('apart.pdf', 'Carrier: Test Lines', 'Valid from 1 April 2026 to 31 March 2027.', 'POL: Mundra', '', '', '', 'POD: Hamburg', '20GP: USD 1,320', 'POL: Chennai port', '', '', '', 'POD: Jebel Ali', '20GP: USD 275', 'POD: Singapore', '20GP: USD 310', 'Route: Mundra to Rotterdam', '20GP: USD 1,400', 'Route: Mundra to Singapore', '20GP: USD 350');
+ok('so do prices under lanes printed in other ways', lanesOf(apart) === 'Mundra to Hamburg 1,320; Chennai port to Jebel Ali 275; Chennai port to Singapore 310; Mundra to Rotterdam 1,400; Mundra to Singapore 350', lanesOf(apart));
+const oceanText = (await placedPages(sampleRatePdfs(now)[0].bytes))[0].items.map((i) => i.s);
+ok('the sample ocean agreement prints both its periods in words', oceanText.filter((t) => /^Rates valid from \d\d-[A-Z][a-z]{2}-\d{4} to \d\d-[A-Z][a-z]{2}-\d{4}$/.test(t)).length === 2, oceanText.filter((t) => /valid/.test(t)).join('; '));
+
 // ---- clauses in a sentence ----
 const rate = 'Freight from Pune to Chennai port is INR 40,000 per trip for a 32 ft MXL.';
 const said = async (s: string) => sheet('clause.pdf', 'Carrier: Test Roadways', 'Valid from 1 April 2026 to 31 March 2027.', rate, s);
@@ -152,6 +162,8 @@ const bare = await sheet('bare.pdf', 'Rates valid from 1 April 2026 to 31 March 
 ok('the carrier, currency and unit are asked for when the page has none', bare.rows.length === 2 && ['carrier', 'currency', 'charged per'].every((w) => problems(bare).head.some((x) => x.includes(w))) && !bare.head.currency, JSON.stringify([bare.head, problems(bare)]));
 const dated = await sheet('dated.pdf', 'Carrier: Test Roadways', [[40, 'Lane'], [200, 'From'], [300, 'To'], [400, 'Rate per trip (INR)']], [[40, 'Pune - Mundra'], [200, '01-Apr-2026'], [300, '30-Sep-2026'], [400, '31,000']], [[40, 'Pune - Mundra'], [200, '01-Oct-2026'], [300, '31-Mar-2027'], [400, '33,000']]);
 ok('From and To over dates are read as dates, and over places as places', table([dated]).items.map((r) => `${r.origin} ${r.destination} ${r.rate} ${new Date(r.validFrom! + 5.5 * 3600_000).toISOString().slice(0, 10)}`).join('; ') === 'Pune Mundra 31000 2026-04-01; Pune Mundra 33000 2026-10-01' && bare.rows[0].cells.destination === 'Mundra', JSON.stringify(dated.rows));
+const odd = { ...bare, head: { ...bare.head, carrier: 'Test Roadways', currency: 'INR' }, rows: bare.rows.map((r) => ({ ...r, cells: { ...r.cells, per: 'charged per bag' } })) };
+ok('a unit typed on the rows that the audit does not know is put right on each row, not once for the agreement', !problems(odd).head.some((x) => /not a unit/.test(x)) && odd.rows.every((r) => problems(odd).rows[r.id]?.some((x) => /^"charged per bag" is not a unit/.test(x))), JSON.stringify(problems(odd)));
 const teu = await sheet('teu.pdf', 'Carrier: Test Lines', 'Valid from 1 April 2026 to 31 March 2027.', 'Freight from Mundra to Singapore is USD 300 per TEU.');
 ok('a price per TEU is not taken as a price per container', !teu.rows[0]?.cells.per && /two/.test(teu.rows[0]?.unsure ?? ''), JSON.stringify(teu.rows));
 const twice = { ...(await sheet('twice.pdf', 'Carrier: Test Roadways', 'Valid from 1 April 2026 to 31 March 2027.', rate, rate.replace('40,000', '41,000'))), others: 'none' as const };
