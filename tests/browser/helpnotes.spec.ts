@@ -1,5 +1,4 @@
 // The "?" beside a figure (#1430): its note can be read whole, on a phone and on a laptop, wherever the "?" sits.
-// NOTES=all opens up to twelve "?" on every tab of Analytics, Freight audit and Orders instead of the few below.
 import { test, expect, loadDemo } from './fixtures';
 
 /** How many px of an open note are cut off sideways by the window or by anything it sits in. */
@@ -19,24 +18,22 @@ const cut = () => {
 
 for (const width of [390, 1440])
   test(`every note is inside its area at ${width} px`, async ({ app }) => {
-    test.setTimeout(process.env.NOTES ? 900_000 : 180_000);
+    test.setTimeout(240_000);
     const { page } = app;
     await loadDemo(app);
     await page.setViewportSize({ width: 390, height: 844 });
     const main = page.locator('main');
     const bad: string[] = [];
     let seen = 0;
-    for (const [route, few] of [['analytics', ['dash', 'carriers', 'spend', 'co2']], ['audit', ['invoices', 'dnd']], ['orders', ['stock']]] as const) {
+    for (const [route, tabs] of [['analytics', ['dash', 'carriers', 'spend', 'co2', 'peers', 'serve', 'opps', 'quality', 'value', 'explore', 'targets', 'process', 'dq', 'month', 'tenders']], ['audit', ['invoices', 'dnd']], ['orders', ['stock']]] as const) {
       await page.setViewportSize({ width: 390, height: 844 }); // the tabs are one list on a phone
       await app.open(route);
       const pick = main.getByLabel('Tab', { exact: true }).first();
-      const tabs = process.env.NOTES ? await pick.locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value)) : few;
       for (const t of tabs) {
         await page.setViewportSize({ width: 390, height: 844 });
         await pick.selectOption(t);
         await page.setViewportSize({ width, height: 844 });
         await page.waitForTimeout(700);
-        if (process.env.NOTES) console.log(`${route}/${t} at ${seen}`);
         const marks = main.getByRole('button', { name: /^How is .* calculated\?$/ });
         for (let i = 0; i < Math.min(12, await marks.count()); i++) {
           if (!(await marks.nth(i).isVisible())) continue;
