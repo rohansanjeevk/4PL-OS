@@ -6,6 +6,7 @@ import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ok, done } from './_ok';
+import { sharedAt } from './_shared';
 import { makeSeal } from '../../src/kernel/chain';
 import { makePlan, creationEvent, script } from '../../src/kernel/sim';
 import { project } from '../../src/kernel/projector';
@@ -29,6 +30,7 @@ const seal = async (m: typeof A): Promise<KernelEvent> => {
   return { id: `seal-${m.id}`, aggregateId: `chain:${m.id}`, shipmentId: m.id, type: 'CHAIN_SEALED', seal: s, occurredAt: T0 + H, recordedAt: T0 + H, source: 'system', actor: 'boss' } as KernelEvent;
 };
 const log: KernelEvent[] = [...A.events, ...B.events, await seal(A), await seal(B)];
+log.push(sharedAt(T0, 5000));
 let now = T0 + 2 * H;
 
 // ---------- two jobs with a judgement of their own, through the real gate ----------
@@ -153,7 +155,7 @@ try {
 
   // ---------- changed after it was made ----------
   const amount = change(r, 'money', (d) => (d.doneInr = d.proposedInr = 900));
-  ok('a changed amount fails on the line for the money', names(check(amount.x).broken, amount.n, /the money.*changed after/), check(amount.x).broken.join('\n'));
+  ok('a changed amount fails on the line for the money', names(check(amount.x).broken.filter((x) => !/all agents share/.test(x)), amount.n, /the money.*changed after/), check(amount.x).broken.join('\n'));
   const limit = change(r, 'limits', (d) => (d.inForce.perActionInr = d.applied.perActionInr = 9e6));
   ok('a changed limit fails on the line for the limits', names(check(limit.x).broken, limit.n, /limits in force.*changed after/), check(limit.x).broken.join('\n'));
   const nFault = p.lines.filter((l) => l.kind === 'check').findIndex((l) => (l.data!.faults as unknown[]).length);
@@ -183,7 +185,18 @@ try {
   const f2 = await forge(r, 'limits', (d) => (d.inForce.perActionInr = 9e6));
   ok('a limit raised in one place still shows, on the limits', names(f2.broken, f2.n, /not the ones in force/), f2.broken.join('\n'));
   const f3 = await forge(r, 'spent', (d) => ((d.inr = 1200), (d.items[0].inr = 1200)));
-  ok('a day’s total over the limit shows', names(f3.broken, f3.n, /over the limit of INR 2,500 in 24 hours/), f3.broken.join('\n'));
+  ok('a day’s total over the limit shows', names(f3.broken.filter((x) => !/all agents share/.test(x)), f3.n, /over the limit of INR 2,500 in 24 hours/), f3.broken.join('\n'));
+  // the limit all agents share (#1459): for this job no other line repeats it, so what is not cross-checked shows only on the digest
+  ok('it shows the shared limit and what the agents had spent', r.lines.some((l) => l.kind === 'shared' && l.data!.perDayInr === 5000 && l.data!.spentInr === 1000 && l.data!.comesTo === 2400 && l.data!.ok === true));
+  for (const [what, edit, why] of [
+    ['a step over the shared limit', (d) => (d.perDayInr = 2399), /all agents may spend alone|truly whether/],
+    ['a shared total that leaves out the step', (d) => (d.comesTo = 1000), /do not add up/],
+    ['a shared line that contradicts the job’s own 24 hours', (d) => ((d.parts[0].inr = 10), (d.spentInr = 10), (d.comesTo = 1410)), /another amount for this agent/],
+    ['a step counted for less than the money', (d) => ((d.stepInr = 1), (d.comesTo = 1001)), /for this step/],
+  ] as [string, (d: any) => void, RegExp][]) {
+    const f = await forge(r, 'shared', edit);
+    ok(`${what} shows`, names(f.broken, f.n, why), f.broken.join('\n'));
+  }
   const f4 = await forge(r, 'check', (d) => (d.faults = [{ check: 'money', why: 'x' }]));
   ok('done alone with a fault on record shows', names(f4.broken, f4.n, /a person had to decide/), f4.broken.join('\n'));
   const f5 = await forge(p, 'decision', (d) => ((d.by = null), (d.decision = 'none yet')));

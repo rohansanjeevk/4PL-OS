@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ok, done } from './_ok';
+import { sharedAt } from './_shared';
 import { weekStart } from '../../src/kernel/surcharges';
 import { advicePrompt, aloneSpend, autopilotWaits, bookingEvents, bookingOutcome, bookingRecord, bookingStanding, cancelBookingEvents, draftBooking, guardAutopilot, guardBooking, projectBookings, proposeBooking, proposeBookings, readAdvice, refuseBooking, spentAlone, type BookingCtx, type BookingProposal } from '../../src/kernel/bookingagent';
 import { ADMIN_ONLY, ADMIN_ONLY_AWAITING_DB, allows, refused, type Role } from '../../src/kernel/roles';
@@ -47,7 +48,7 @@ const RECORD = Array.from({ length: N }, (_, i) => past(i)).flat();
 const pastShips = (late: number[] = []) => new Map(Array.from({ length: N + 4 }, (_, i) => [`SOLD${i}`, { ...pastLeg(late.includes(i), PAST + i * H + 5 * 24 * H), id: `SOLD${i}` }]));
 const ships = pastShips();
 const ctx = (extra: KernelEvent[] = [], o: Partial<BookingCtx> = {}): BookingCtx => {
-  const events = sorted([...BASE, ...RECORD, ...extra]);
+  const events = sorted([...BASE, ...RECORD, sharedAt(PAST), ...extra]);
   const now = o.now ?? NOW;
   const ord = projectOrders(events, ships, now);
   const audit = projectAudit(events, none, ord.loads, undefined, true);

@@ -9,7 +9,7 @@ are rules it can't break. It says how far the plan can be from the best there is
 a load; then it is made like any other and the carriers the plan chose are asked. With no solver, the step-by-step plan is
 the answer and says so. No AI is used.
 
-What it saved, on made-up books played through a simulator the planner can't see into (freight, refusals, lateness and
+Over a practice year, with orders arriving day by day, it saves about 1% (#1453). Books planned once show more. What it saved there, on made-up books played through a simulator the planner can't see into (freight, refusals, lateness and
 missed minimums; 95% range over the books):
 
 | Books | Total cost | Late orders, step by step → one plan | Time to plan |

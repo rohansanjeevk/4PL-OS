@@ -5,7 +5,7 @@ import type { Filter } from '@/kernel/analytics';
 import type { ShipmentState } from '@/kernel/types';
 import { CLIENT } from '@/kernel/ref';
 import { DIMENSION, MEASURE, OTHER_DEFINITIONS, buildRows } from '@/kernel/metrics';
-import { HISTORY_W, FC_MEASURES } from '@/kernel/mforecast';
+import { HISTORY_W, FC_MEASURES, leanText } from '@/kernel/mforecast';
 import { targetFor } from '@/kernel/slabudget';
 import { newRisks, projectMTargets, tKey, views, type Standing, type TargetDim } from '@/kernel/mtargets';
 import { Btn, cx, Empty, Intro, PageHead } from './bits';
@@ -156,7 +156,7 @@ export function TargetsView({ f, ships }: { f: Filter; ships: Map<string, Shipme
                   {fmt(x.measure, x.value)}
                 </td>
                 <td className="text-right">{x.last4 != null ? fmt(x.measure, x.last4) : '—'}</td>
-                <td className="text-right">{x.ahead ? `${fmt(x.measure, x.ahead.mid)} (${fmt(x.measure, x.ahead.lo)} to ${fmt(x.measure, x.ahead.hi)})` : '—'}</td>
+                <td className="text-right">{x.ahead ? `${fmt(x.measure, x.ahead.mid)} (${fmt(x.measure, x.ahead.lo)} to ${fmt(x.measure, x.ahead.hi)})` : '—'}{x.fc && leanText(x.fc) && <div className="text-small text-amber">{leanText(x.fc)}</div>}</td>
                 <td className={cx('pl-4 font-medium', TONE[x.standing])}>
                   {WORD[x.standing]}
                   {(p.risks.get(tKey(x)) ?? []).length > 0 && x.standing === 'unlikely' && <div className="text-[11.5px] font-normal text-muted">recorded as at risk</div>}

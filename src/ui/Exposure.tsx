@@ -2,17 +2,18 @@
 // the line a limit's editor shows before a change is saved. All of it is worked out in kernel/exposure.ts.
 import { useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { projectLimits } from '@/kernel/ops';
 import { earnedKinds, projectBars, standings } from '@/kernel/autonomy';
 import { acceptance, decidedMoves } from '@/kernel/overrides';
 import { bookingStanding, projectBookings } from '@/kernel/bookingagent';
 import { earnedActions } from '@/kernel/agents/book';
 import { DUTIES } from '@/kernel/agents/registry';
+import { SHARED_ON_LIVE, sharedLimit, sharedParts } from '@/kernel/sharedlimit';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { KIND_LABEL } from '@/kernel/outreach';
-import { askRule, changeLine, openMoves, proveWorstDay, RULES_ASKED, rupees, settingsOf, stepText, withChange, worstDay, type Channel, type ExposureChange, type ExposureSettings, type Proof } from '@/kernel/exposure';
+import { askRule, changeLine, proveWorstDay, RULES_ASKED, rupees, settingsOf, stepText, withChange, worstDay, type Channel, type ExposureChange, type ExposureSettings, type Proof } from '@/kernel/exposure';
 import { Def } from './Explore';
-import { Chevron, cx, SectionHead } from './bits';
+import { Btn, Chevron, cx, SectionHead } from './bits';
+import { rel } from './format';
 
 function useSettings(): ExposureSettings {
   const k = useKernel();
@@ -50,12 +51,15 @@ export function Exposure() {
   const s = useSettings();
   const w = useMemo(() => worstDay(s), [s]);
   const [open, setOpen] = useState(false);
-  const headline =
-    w.moneyInr == null
-      ? `There is no ceiling. The ops room’s budget is for one plan, and nothing counts the plans in a day.${w.boundedInr ? ` Everything else adds up to at most ${rupees(w.boundedInr)}.` : ''}`
-      : w.moneyInr
-        ? `At most ${rupees(w.moneyInr)}, if every agent did all that its limits allow.`
-        : 'Nothing: as the settings stand, every step that spends money waits for a person.';
+  // what each agent's own limits would let through together, were there no shared one
+  const own = useMemo(() => worstDay({ ...s, sharedInr: Infinity }).ownInr, [s]);
+  const headline = w.moneyInr
+    ? own > w.moneyInr
+      ? `At most ${rupees(w.moneyInr)}: the limit all agents share. Their own limits add up to ${rupees(own)}.`
+      : `At most ${rupees(w.moneyInr)}, if every agent did all that its limits allow.`
+    : own > 0
+      ? `Nothing: the limit all agents share is ${s.sharedInr > 0 ? 'too low for any step' : 'not set'}, so every step that spends money waits for a person. Their own limits add up to ${rupees(own)}.`
+      : 'Nothing: as the settings stand, every step that spends money waits for a person.';
   return (
     <section id="worst-day" aria-label="The most agents could spend alone in a day">
       <SectionHead
@@ -66,7 +70,8 @@ export function Exposure() {
         }
       />
       <div className="px-5 text-body">
-        <p className={cx('max-w-[90ch]', w.moneyInr == null && 'font-medium text-amber')}>{headline}</p>
+        <p className="max-w-[90ch]">{headline}</p>
+        <SharedLimitForm />
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="mt-1 inline-flex min-h-8 items-center gap-1.5 font-medium text-ai hover:underline">
           <Chevron open={open} /> How it adds up
         </button>
@@ -76,11 +81,77 @@ export function Exposure() {
   );
 }
 
+/** The limit every agent acting alone shares (#1459): what it is, what has gone in the last 24 hours, and an admin's change to it. */
+function SharedLimitForm() {
+  const k = useKernel();
+  const now = useMemo(() => sharedLimit(k.events), [k.events]);
+  const parts = useMemo(() => sharedParts(k.events, k.now), [k.events, k.now]);
+  const spent = parts.reduce((a, p) => a + p.inr, 0);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [msg, setMsg] = useState('');
+  const admin = k.can('AGENT_SHARED_LIMIT_SET');
+  if (k.workspace === 'live' && !SHARED_ON_LIVE)
+    return (
+      <p role="note" aria-label="Limit all agents share" className="mt-1 max-w-[90ch] text-muted">
+        One limit for all agents together cannot be set in the live workspace yet, so nothing here spends money without a person.
+      </p>
+    );
+  const value = draft === null ? now.perDayInr : Math.round(Number(draft));
+  const bad = draft !== null && (draft.trim() === '' || !Number.isFinite(value) || value < 0);
+  const changed = !bad && value !== now.perDayInr;
+  const save = async () => {
+    setMsg('');
+    try {
+      await k.record({ type: 'AGENT_SHARED_LIMIT_SET', perDayInr: value }, 'agents', `shared:${Date.now()}`);
+      setDraft(null);
+      setMsg('Saved.');
+    } catch (e) {
+      setMsg((e as Error)?.message ?? 'The limit could not be saved.');
+    }
+  };
+  return (
+    <form
+      aria-label="Limit all agents share"
+      className="mt-2 max-w-[90ch]"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (admin && changed) void save();
+      }}
+    >
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-small text-muted">
+          Most all agents may spend alone in 24 hours (₹)
+          <input type="number" min={0} step="any" disabled={!admin} value={draft ?? now.perDayInr} onChange={(e) => (setMsg(''), setDraft(e.target.value))} className="tnum mt-0.5 block h-8 w-[150px] rounded-control border border-line bg-raise px-2 text-right text-[16px] text-ink sm:text-body" />
+        </label>
+        <Btn type="submit" kind="line" disabled={!admin || !changed}>
+          Save the shared limit
+        </Btn>
+        <span role="status" className="pb-1.5 text-small text-muted">
+          {msg || (!admin ? 'Only an admin changes this limit.' : '')}
+        </span>
+      </div>
+      {changed && (
+        <div className="mt-1.5">
+          <ExposureLine change={{ sharedInr: value }} />
+        </div>
+      )}
+      <p className="mt-1 text-small text-muted">
+        {now.by ? `Set by ${k.nameOf(now.by)} ${rel(now.at!, k.now)}. ` : 'Never set, so nothing that spends goes ahead alone. '}
+        {!Number.isFinite(spent)
+          ? 'What agents have spent alone in the last 24 hours is not known, so everything that spends waits.'
+          : spent > 0
+            ? `${rupees(spent)} spent alone in the last 24 hours: ${parts.map((p) => `${p.name} ${rupees(p.inr)}`).join(', ')}.${now.perDayInr > 0 && spent >= now.perDayInr ? ' The rest waits for a person until some of it is a day old.' : ''}`
+            : 'Nothing spent alone in the last 24 hours.'}{' '}
+        It sits on top of each agent’s own limits and replaces none.
+      </p>
+    </form>
+  );
+}
+
 function Detail({ s }: { s: ExposureSettings }) {
   const k = useKernel();
   const w = useMemo(() => worstDay(s), [s]);
   const earned = useEarned(w.channels);
-  const left = useMemo(() => (w.endless ? openMoves(k.shipments.values(), projectLimits(k.events)) : null), [w, k.shipments, k.events]);
   const [proof, setProof] = useState<Proof | null>(null);
   useEffect(() => {
     let on = true;
@@ -90,7 +161,7 @@ function Detail({ s }: { s: ExposureSettings }) {
   }, [s]);
   const [amount, setAmount] = useState('100000');
   const inr = Math.max(0, Number(amount) || 0);
-  const stepOf = (c: Channel) => w.steps.find((x) => x.id === c.id);
+  const stepOf = (c: Channel) => w.own.find((x) => x.id === c.id);
   return (
     <div className="mt-1 grid gap-x-8 gap-y-4 lg:grid-cols-2">
       <div>
@@ -102,20 +173,19 @@ function Detail({ s }: { s: ExposureSettings }) {
             return (
               <li key={c.id}>
                 <span className="font-medium">{c.name}: </span>
-                {c.perDayInr == null
-                  ? `${stepText(w.endless!)} on one plan, then the same on the next, without end.`
-                  : step
-                    ? `${stepText(step)}, ${rupees(c.perDayInr)} together.`
-                    : `up to ${c.actions} ${c.unit[c.actions === 1 ? 0 : 1]}, none of which spends money.`}
+                {step
+                  ? `${stepText(step)}, ${rupees(c.perDayInr)} together.`
+                  : `up to ${c.actions} ${c.unit[c.actions === 1 ? 0 : 1]}, none of which spends money.`}
                 <div className="text-small text-muted">
                   It could {c.records.join(', ')}.
-                  {c.perDayInr == null && ` Someone starts each plan; nobody has to approve its moves. A move is made once on a shipment, so the shipments on record now allow at most ${left!.moves} more ${left!.moves === 1 ? 'move' : 'moves'}, ${rupees(left!.inr)}.`}
+                  {c.id === 'lead.room' && ' Counted over every plan.'}
                   {!earned.get(c.id) && ' It has not earned acting alone yet, so today everything still waits for a person.'}
                 </div>
               </li>
             );
           })}
         </ul>
+        {w.ownInr > w.moneyInr && <p className="mt-2">By their own limits they add up to {rupees(w.ownInr)}, and the limit they share stops them at {rupees(w.moneyInr)}, whoever spends first.</p>}
         <h3 className="mt-3 font-semibold">Messages with nobody approving each</h3>
         <p className="mt-1 text-muted">
           {w.messages.kinds.length ? `To simulated carriers, with no limit on how many: ${w.messages.kinds.map((x) => KIND_LABEL[x].toLowerCase()).join(', ')}.` : 'None is set to go alone.'}
