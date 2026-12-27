@@ -77,5 +77,14 @@
   :root:is([data-look='waterline'], [data-look='mix']) nav[aria-label='Apps'] :is(.text-\[\#8b8a85\]) { color: #b7d3d4; }
   /* a filled badge: its words take the page's colour, which reads on every status colour in light and dark */
   :root:is([data-look='waterline'], [data-look='mix']) :is(.bg-red, .bg-amber, .bg-ai, .bg-ok).text-white { color: var(--bg); }
+  /* the scene on the Tower (ui/scenes/WaterTower.tsx): the head's sky runs down to the water, so the head has no line of its own */
+  :root:is([data-look='waterline'], [data-look='mix']) .water-scene {
+    --scene-sea1: light-dark(#1c7f82, #0e525a); --scene-sea2: light-dark(#04333d, #020e13); --scene-line: light-dark(#ffffff, #8fb9c0); --scene-words: #ffffff; --scene-far: light-dark(#a9c3c9, #35525e); --scene-letter: #08242a;
+    --scene-chalk: light-dark(#f4f5ef, #dfe4df); --scene-under: light-dark(#9ccbc5, #5f9c99); --scene-day: light-dark(rgb(255 255 255 / .6), rgb(255 255 255 / .08));
+  }
+  :root:is([data-look='waterline'], [data-look='mix']) .water-sky { background: linear-gradient(light-dark(#d9e6ea, #142c36), light-dark(#f7faf9, #2a4350)); }
+  :root:is([data-look='waterline'], [data-look='mix']) main .scroll-y:has([data-scene]) > .bg-panel:has(> div > h1) { background-image: linear-gradient(light-dark(#d3e1e6, #16303b), light-dark(#d9e6ea, #142c36)); background-size: 100% 100%; border-bottom-width: 0; padding-bottom: 10px; }
+  :root:is([data-look='waterline'], [data-look='mix']) .water-box { transition: transform var(--t-slow) var(--ease-move), opacity var(--t-quick); }
+  :root:is([data-look='waterline'], [data-look='mix']) .water-box:focus-visible { outline: 2px solid var(--ai); outline-offset: 3px; }
   @media (max-width: 639px) { :root:is([data-look='waterline'], [data-look='mix']) h1.text-page { font-size: 27px; line-height: 30px; } :root:is([data-look='waterline'], [data-look='mix']) .stat-row :is(.text-figure, .text-page, .text-\[20px\], .text-\[24px\]) { font-size: 26px; line-height: 28px; } }
 }
