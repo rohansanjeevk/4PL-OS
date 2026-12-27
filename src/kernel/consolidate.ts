@@ -85,7 +85,8 @@ export interface Candidate {
   costTogether: number;
   costSeparately: number;
   savingInr: number;
-  /** a leg nobody has an agreed rate for (#1514): the group saves units, and its costs and saving are not known (0 here, never shown) */
+  /** some load here has no agreed rate (#1514): the group saves units, and its saving is not known. `costTogether` is the agreed price of
+   *  the shared load where that one is known; a cost of 0 is a cost not known, never shown */
   noRate?: boolean;
   co2SavedKg: number;
   startAt: number;
@@ -138,7 +139,7 @@ export function findConsolidations(orders: Iterable<OrderState>, cards: Map<stri
       const one = price(together),
         each = singles.map(price);
       const noRate = [one, ...each].some((p) => p.open.length > 0);
-      const costTogether = noRate ? 0 : one.inr;
+      const costTogether = one.open.length ? 0 : one.inr;
       const costSeparately = noRate ? 0 : each.reduce((a, p) => a + p.inr, 0);
       const unitsSep = singles.reduce((a, s) => a + (s.equipment.mode === 'air' ? 0 : s.equipment.count), 0);
       // with no price to go by, only a group that needs fewer units is worth showing
@@ -162,7 +163,7 @@ export function findConsolidations(orders: Iterable<OrderState>, cards: Map<stri
         unitsSaved: together.equipment.mode === 'air' ? 0 : unitsSep - together.equipment.count,
         costTogether,
         costSeparately,
-        savingInr: costSeparately - costTogether,
+        savingInr: noRate ? 0 : costSeparately - costTogether,
         ...(noRate ? { noRate } : {}),
         co2SavedKg: Math.max(0, singles.reduce((a, s) => a + unitTripsKg(s.equipment, laneId), 0) - unitTripsKg(together.equipment, laneId)),
         startAt: together.startAt,

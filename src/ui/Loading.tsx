@@ -377,7 +377,7 @@ function BeforeAfter({ fit }: { fit: FitCheck }) {
           : fit.fitsAsPriced
             ? `The group fits in the ${fit.together.planned} × ${fit.together.type} ${fit.noRate ? 'it was planned for' : 'the saving was priced on'}.`
             : `The group needs ${fit.together.units.length} × ${fit.together.type}, not the ${fit.together.planned} ${fit.noRate ? 'it was planned for' : 'the saving was priced on, so the together cost is too low'}.`}{' '}
-        {fit.noRate && 'No carrier has an agreed rate here, so no cost is shown. '}
+        {fit.noRate && 'An agreed rate is missing for these loads, so no cost is shown. '}
         Nothing is planned from here: plan the group under Orders.
       </p>
     </div>

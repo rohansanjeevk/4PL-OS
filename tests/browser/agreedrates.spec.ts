@@ -78,11 +78,12 @@ test('the one plan uses the agreed rate, asks that carrier at it, and names the 
 
   await app.open('orders');
   const main = page.locator('main');
-  // the group finder: money where there is a rate, trucks where there is none
+  // the group finder: the shared truck's price where it is agreed, no saving where a truck alone has no rate, and trucks only with none at all
   const groups = main.getByRole('region', { name: 'Could travel together' });
-  await expect(groups).toContainText('saves ₹41,250');
+  await expect(groups).toContainText('₹41,250 as one load at the agreed rate');
+  await expect(groups).not.toContainText('saves ₹');
   await expect(groups).toContainText('saves 1 truck');
-  await expect(groups).toContainText('No carrier has an agreed rate here, so no cost is shown');
+  await expect(groups).toContainText('No carrier has an agreed rate for the shared load, so no cost is shown');
 
   await main.getByRole('button', { name: 'One plan', exact: true }).click();
   const view = main.getByTestId('one-plan');

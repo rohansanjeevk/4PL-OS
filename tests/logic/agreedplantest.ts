@@ -159,6 +159,8 @@ ok('no client’s orders are on a load priced at another’s rates', foreign ===
   const of = (c: string) => g.find((q) => q.clientId === c)!;
   ok('two orders that become one truck save one agreed trip', of('ORI').savingInr === 40_000 && of('ORI').costTogether === 40_000 && !of('ORI').noRate);
   ok('with no agreed rate the group shows the truck it saves and no money', of('ZEN').noRate === true && of('ZEN').unitsSaved === 1 && of('ZEN').savingInr === 0 && combineFit(of('ZEN')).noRate === true);
+  const size = findConsolidations([order('ORI', 'BHW', 'GGN', 6000, 25, 1), order('ORI', 'BHW', 'GGN', 6000, 25, 1)], cards, NOW, ctxOf(card('SFX', 'BHW', 'GGN', { base: { [L]: 41_250 }, clientId: 'ORI' })))[0];
+  ok('with a rate for the shared truck only, its price is known and the saving is not', size.together.type === L && size.costTogether === 41_250 && size.noRate === true && size.savingInr === 0 && size.unitsSaved === 1, JSON.stringify(size));
   ok('a sample client is priced as before', of('KES').savingInr === findConsolidations(pair('KES'), cards, NOW)[0].savingInr && !of('KES').noRate);
   const mix = [order('ORI', 'BHW', 'GGN', 4000, 14, 1), order('ZEN', 'BHW', 'GGN', 4000, 14, 1)];
   const no = findSharedLoads(mix, cards, NOW, { agreed: some });

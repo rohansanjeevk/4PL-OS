@@ -313,7 +313,7 @@ function Consolidations({ onPlan }: { onPlan: (orders: OrderState[]) => void }) 
         <Chevron open={open} className="self-center" />
         <span className="text-section font-semibold">Could travel together</span>
         <span className="text-[12.5px] text-muted">
-          {groups.length} group{groups.length === 1 ? '' : 's'} of open orders, {priced ? `about ${inr(total)} cheaper` : 'fewer trucks or containers'}{co2 > 0 ? ` and ${fmtKg(co2)} CO2e less` : ''} than moving each on its own{priced ? ', at the best-ranked quotes' : ''}.{priced < groups.length ? ` For ${groups.length - priced} no saving is known: no carrier has an agreed rate.` : ''} Nothing is merged until you plan it.
+          {groups.length} group{groups.length === 1 ? '' : 's'} of open orders, {priced ? `about ${inr(total)} cheaper` : 'fewer trucks or containers'}{co2 > 0 ? ` and ${fmtKg(co2)} CO2e less` : ''} than moving each on its own{priced ? ', at the best-ranked quotes' : ''}.{priced < groups.length ? ` For ${groups.length - priced} no saving is known, because an agreed rate is missing.` : ''} Nothing is merged until you plan it.
         </span>
       </button>
       {open && (
@@ -378,7 +378,7 @@ function Group({ g, onPlan }: { g: Candidate; onPlan: () => void }) {
             </div>
           )}
           <div className="mt-1 text-[12px] text-muted">
-            {g.noRate ? 'No carrier has an agreed rate here, so no cost is shown' : `${inr(g.costTogether)} as one load, ${inr(g.costSeparately)} separately`} · pickup {abs(g.startAt)} · delivery {abs(g.delivery)}
+            {g.noRate ? (g.costTogether ? `${inr(g.costTogether)} as one load at the agreed rate. Not every order has an agreed rate on its own, so the saving isn’t known` : 'No carrier has an agreed rate for the shared load, so no cost is shown') : `${inr(g.costTogether)} as one load, ${inr(g.costSeparately)} separately`} · pickup {abs(g.startAt)} · delivery {abs(g.delivery)}
           </div>
         </div>
         <table className="w-full border-collapse text-[12px]">
