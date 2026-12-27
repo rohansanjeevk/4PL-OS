@@ -1,0 +1,45 @@
+// Intake → Client setup (#1384) in a real browser: a practice client's pile becomes one setup, a disagreement is settled
+// by a person, the last 90 days run through it, and one approval writes it. A file that is not made up is not read.
+import { test, expect, loadDemo } from './fixtures';
+
+test('a pile of files becomes one setup a person approves', async ({ app }) => {
+  const { page } = app;
+  test.setTimeout(180_000);
+  await loadDemo(app);
+  await page.evaluate(() => (location.hash = 'intake'));
+  const m = page.locator('main');
+  await m.getByRole('button', { name: 'Client setup', exact: true }).click();
+  await expect(m.getByRole('heading', { name: 'Set up a client from their files' })).toBeVisible();
+  await expect(m.getByText('Practice files only.', { exact: true })).toBeVisible();
+
+  // a file with nothing that says it is made up is refused
+  await m.getByLabel('The client’s files').setInputFiles({ name: 'agreement.txt', mimeType: 'text/plain', buffer: Buffer.from('Service agreement. Payment within 30 days from the invoice date.') });
+  await expect(m.getByText(/it does not say it is made up/)).toBeVisible();
+  await m.getByRole('button', { name: 'Start again' }).click();
+
+  await m.getByRole('button', { name: 'Try a practice client' }).click();
+  await expect(m.getByRole('region', { name: 'The files' }).getByText('Client agreement')).toBeVisible();
+  // the value and the words it came from
+  await expect(m.getByRole('region', { name: 'Service levels' }).getByText('On-time target: 95%')).toBeVisible();
+
+  // two files disagree: both are shown, and a person picks
+  const pay = m.getByRole('group', { name: /Which is right for “payment”\?/ });
+  await expect(pay.getByRole('radio')).toHaveCount(2);
+  await expect(pay.getByRole('radio', { checked: true })).toHaveCount(0);
+  await pay.getByRole('radio', { name: /45 days/ }).check();
+  await expect(pay.getByRole('radio', { name: /45 days/ })).toBeChecked();
+
+  // the last 90 days
+  const past = m.getByRole('region', { name: 'Dress rehearsal' });
+  await expect(past.getByText('Would have counted as late')).toBeVisible();
+  await expect(past.getByText(/billed twice/)).toBeVisible();
+
+  // what is still open is left out and listed; the approval writes the rest
+  const approve = m.getByRole('region', { name: 'Approve the setup' });
+  await expect(approve.getByText(/left out for now/)).toBeVisible();
+  await approve.getByRole('button', { name: 'Approve this setup' }).click();
+  await expect(m.getByText(/Kestrelay Home Appliances Private Limited is set up in the sandbox/)).toBeVisible();
+  await expect(approve.getByRole('button', { name: 'Approve this setup' })).toBeDisabled();
+  expect(app.errors).toEqual([]);
+  expect(app.outside).toEqual([]);
+});

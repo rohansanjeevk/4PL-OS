@@ -1,0 +1,137 @@
+// How the setup crew (#1384) is scored: a pile of made-up files in, and each answer it gives held against the key.
+//   right   the value the files give          wrong   any other value, or one the files do not give at all
+//   asked   put to a person as a question     missed  nothing said about it
+// A wrong value counts as worse than a question, so the two are never added together.
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import * as XLSX from 'xlsx';
+import { cellsOf } from '../../src/kernel/setuptables';
+import { sheetTable } from '../../src/kernel/sheetclean';
+import { gazetteerFrom } from '../../src/kernel/places';
+import { runCrew, sameName, settled, type Crew, type DropFile, type Item } from '../../src/kernel/setupcrew';
+import type { Answer, PackFile, ScoreCounts, Setup } from './clientpacks';
+import type { HeldOutPack } from './heldoutclients';
+
+export const TODAY = Date.UTC(2026, 11, 27);
+export const gaz = gazetteerFrom(JSON.parse(gunzipSync(readFileSync('src/assets/places.gz.wasm')).toString('utf8')));
+/** The files as the screen would hand them over: a workbook through SheetJS, a CSV as rows, anything else as text. */
+export const dropped = (files: PackFile[]): DropFile[] =>
+  files.map((f) => {
+    if (f.encoding === 'base64-xlsx') {
+      const wb = XLSX.read(f.content, { type: 'base64', cellDates: true });
+      return { name: f.name, sheets: wb.SheetNames.map((name) => ({ name, rows: sheetTable(XLSX, wb.Sheets[name]) })) };
+    }
+    return /\.csv$/i.test(f.name) ? { name: f.name, sheets: [{ name: 'Sheet1', rows: cellsOf(f.content) }] } : { name: f.name, text: f.content };
+  });
+export const crewOn = (files: PackFile[]) => runCrew(dropped(files), { gaz, now: TODAY });
+/** The same, after a person said yes to every reading the crew proposed for a sheet with headings it did not know. */
+export function crewAfterYes(files: PackFile[]) {
+  const c = crewOn(files);
+  const answers = Object.fromEntries(c.items.filter((i) => i.id.startsWith('kind:') && i.options[0]?.text.startsWith('Yes,')).map((i) => [i.id, i.options[0].id]));
+  return { crew: runCrew(dropped(files), { gaz, now: TODAY }, { answers }), said: Object.keys(answers).length };
+}
+
+const val = (value: string | number): Answer => ({ state: 'value', value });
+const ask = (reason = ''): Answer => ({ state: 'ask', reason });
+const says = (i: Item | undefined): Answer | undefined => (!i ? undefined : settled(i) ? val(settled(i)!.value) : ask(i.ask?.q));
+const waits = (c: Crew, ...ids: string[]) => ids.some((id) => c.items.some((i) => i.id.startsWith(id) && i.ask && !settled(i)));
+
+/** The crew's setup in the words of the scorer that came with the ten packs (#1385). Anything it states beyond the key is
+ *  passed on too, and that scorer counts it as wrong. */
+export function forPacks(c: Crew): Setup {
+  const s: Setup = { client: {}, contract: {}, rates: {}, shipments: {}, orders: {}, sites: {}, instructions: {} };
+  const put = (o: Record<string, Answer>, k: string, a: Answer | undefined) => { if (a) o[k in o ? `${k} again` : k] = a; };
+  put(s.client!, 'name', says(c.items.find((i) => i.id === 'client:name')));
+  for (const i of c.items) {
+    if (i.id.startsWith('term:')) put(s.contract!, i.id.slice(5), says(i));
+    if (i.id.startsWith('rate:')) put(s.rates!, 'amountInr', says(i));
+    if (i.id.startsWith('site:')) put(s.sites!, 'name', val(i.label));
+    if (i.id.startsWith('handling:')) put(s.instructions!, i.id.startsWith('handling:cutoff') ? 'deliveryCutoff' : 'handling', says(i));
+    if (i.id.startsWith('when:')) put(s.instructions!, 'ambiguousDate', says(i));
+  }
+  if (c.shipments.some((x) => x.carrier) || c.rates.size) put(s.rates!, 'carrier', waits(c, 'same:') ? ask() : says(c.items.find((i) => i.id.startsWith('carrier:'))));
+  for (const x of c.shipments) {
+    put(s.shipments!, 'reference', x.ref ? val(x.ref) : waits(c, `col:${x.file}:ref`) ? ask() : undefined);
+    put(s.shipments!, 'plannedDate', x.planned ?? x.arrive ? val((x.planned ?? x.arrive)!) : waits(c, `date:`) ? ask() : undefined);
+  }
+  for (const x of c.orders) {
+    put(s.orders!, 'reference', val(x.po));
+    put(s.orders!, 'weightKg', x.weightKg != null ? val(x.weightKg) : waits(c, `unit:${x.file}`) ? ask() : undefined);
+  }
+  return s;
+}
+
+export interface Miss {
+  what: string;
+  want: string;
+  got: string;
+  kind: 'wrong' | 'missed' | 'asked';
+}
+const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const day = (v: string | number | undefined) => (typeof v === 'number' ? new Date(v).toISOString().slice(0, 10) : (v ?? '').slice(0, 10));
+/** One of the packs the crew was not written against, scored entry by entry. */
+export function scoreHeldOut(p: HeldOutPack, c = crewOn(p.files), says1: 'first' | 'then' = 'first'): { n: ScoreCounts; misses: Miss[]; seen: Set<string> } {
+  const n: ScoreCounts = { right: 0, wrong: 0, asked: 0, missed: 0 };
+  const misses: Miss[] = [];
+  const mark = (what: string, want: Answer | undefined, got: Answer | undefined, same = (a: string | number, b: string | number) => a === b) => {
+    const show = (a?: Answer) => (!a ? 'nothing' : a.state === 'ask' ? `ask: ${a.reason}` : String(a.value));
+    const k: keyof ScoreCounts = !got ? 'missed' : got.state === 'ask' ? 'asked' : want?.state === 'value' && same(want.value, got.value) ? 'right' : 'wrong';
+    if (!want && k !== 'wrong') return; // a question or a silence about something the key does not name costs nothing here
+    n[k]++;
+    if (k !== 'right' && !(k === 'asked' && want?.state === 'ask')) misses.push({ what, want: show(want), got: show(got), kind: k });
+  };
+  // what a proposed reading of a sheet would give, once a person says yes to it, is a question until then
+  const later = says1 === 'first' ? crewAfterYes(p.files) : null;
+  const then = later?.said ? scoreHeldOut(p, later.crew, 'then').seen : new Set<string>();
+  const seen = new Set<string>();
+  const all = (part: string, key: Record<string, Answer>, got: Map<string, Answer>, same?: (a: string | number, b: string | number) => boolean) => {
+    for (const k of Object.keys(key)) if (got.has(k)) seen.add(`${part} ${k}`);
+    for (const [k, want] of Object.entries(key)) mark(`${part} ${k}`, want, got.get(k) ?? (then.has(`${part} ${k}`) ? ask('a reading of the sheet, proposed') : undefined), same);
+    for (const [k, a] of got) if (!(k in key)) mark(`${part} ${k}`, undefined, a);
+  };
+  mark('client', p.key.client, says(c.items.find((i) => i.id === 'client:name')), (a, b) => sameName(String(a), String(b)) === 'same');
+  const terms = new Map(c.items.filter((i) => i.id.startsWith('term:')).map((i) => {
+    const key = i.id.slice(5);
+    const a = says(i)!;
+    return [key, a.state === 'value' && (key === 'startAt' || key === 'renewalAt') ? val(day(a.value)) : a] as const;
+  }));
+  all('term', p.key.terms, terms, (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 1e-9 : String(a) === String(b)));
+  const rates = new Map<string, Answer>();
+  for (const [id, r] of c.rates) {
+    const item = c.items.find((i) => i.id.startsWith('rate:') && id.startsWith(`${i.id}|`) && i.options.some((o) => id === `${i.id}|${o.id}`))!;
+    rates.set(`${r.carrier}|${r.from}|${r.to}|${r.equipment}|${day(r.validFrom)}`, item && settled(item) ? val(r.amount) : ask());
+  }
+  const rateFiles = c.files.filter((f) => f.kind === 'rates').map((f) => f.name);
+  for (const k of Object.keys(p.key.rates)) if (!rates.has(k) && rateFiles.some((f) => waits(c, `col:${f}`, `currency:${f}`, `basis:${f}`, `valid:${f}`, `fill:${f}`, `find:${f}`, `ccy:${f}`, `what:${f}`) || c.items.some((i) => i.ask && !settled(i) && i.id.startsWith('date:') && i.id.includes(f)))) rates.set(k, ask('a question about the file'));
+  for (const u of c.unpriced) rates.set(`${u.carrier}|${u.from}|${u.to}|${u.equipment}|${u.validFrom}`, ask('no figure'));
+  all('rate', p.key.rates, rates);
+  const orders = new Map<string, Answer>();
+  for (const o of c.orders) {
+    const had = orders.get(o.po);
+    if (o.ask) { orders.set(o.po, ask(o.ask)); continue; }
+    orders.set(o.po, o.weightKg == null || had?.state === 'ask' ? (waits(c, `unit:${o.file}`, `col:${o.file}:weight`) ? ask() : (had ?? undefined)!) : val(+(Number(had?.value ?? 0) + o.weightKg).toFixed(3)));
+  }
+  for (const [k, v] of orders) if (!v) orders.delete(k);
+  all('order', p.key.orders, orders, (a, b) => Math.abs(Number(a) - Number(b)) < 0.51);
+  const ships = new Map<string, Answer>();
+  for (const s of c.shipments) if (s.ref) {
+    if (s.ask) { ships.set(s.ref, ask(s.ask)); continue; }
+    const open = c.items.some((i) => i.ask && !settled(i) && (i.id.startsWith(`planned:${s.file}`) || ((i.id.startsWith('date:') || i.id.startsWith('col:') || i.id.startsWith('find:')) && i.id.includes(s.file))));
+    if (s.arrive) ships.set(s.ref, val(day(s.arrive)));
+    else if (open) ships.set(s.ref, ask());
+  }
+  if (c.shipments.some((s) => !s.ref) && c.items.some((i) => i.ask && !settled(i) && /^(?:find|col):.*:ref$/.test(i.id))) for (const k of Object.keys(p.key.shipments)) if (!ships.has(k)) ships.set(k, ask('which column is the number'));
+  all('shipment', p.key.shipments, ships);
+  all('site', p.key.sites, new Map(c.items.filter((i) => i.id.startsWith('site:')).map((i) => [i.label, /one site or two/.test(i.ask?.q ?? '') && !settled(i) ? ask() : val(i.label)])));
+  const used = new Set<Item>();
+  const hs = c.items.filter((i) => i.section === 'handling');
+  for (const [k, want] of Object.entries(p.key.handling)) {
+    const i = hs.find((x) => x.options.some((o) => squash(`${o.text} ${o.src.map((s) => s.passage).join(' ')}`).includes(squash(k))));
+    if (i) used.add(i);
+    const a = says(i);
+    mark(`handling ${k}`, want, a?.state === 'value' ? val(/^\d\d:\d\d/.test(String(a.value)) ? String(a.value).slice(0, 5) : 'text') : a);
+  }
+  for (const i of hs) if (!used.has(i)) mark(`handling ${i.options[0].text}`, undefined, says(i));
+  return { n, misses, seen };
+}
+export const addUp = (list: ScoreCounts[]) => list.reduce((a, b) => ({ right: a.right + b.right, wrong: a.wrong + b.wrong, asked: a.asked + b.asked, missed: a.missed + b.missed }), { right: 0, wrong: 0, asked: 0, missed: 0 });

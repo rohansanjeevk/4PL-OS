@@ -143,6 +143,7 @@ export const APP_TOURS: AppTour[] = [
     blurb: 'Bring outside information in: files, sheets, documents and email. A person checks it first.',
     steps: [
       { title: 'Connect your data', body: 'Start here: drop the spreadsheet you already keep. The OS matches its columns, asks about dates and units it cannot tell, shows every row, and puts your shipments on the map.', route: 'intake', target: 'Connect your data' },
+      { title: 'Client setup', body: 'Drop the pile of files a new client sent. The OS says what each one is, joins them into one setup with the passage behind every value, and asks when two files disagree. The client’s last 90 days run through it before a person approves. Practice files only, in the sandbox.', route: 'intake', target: 'Client setup' },
       { title: 'The inbox', body: 'Everything that comes in lands here first, and an unknown reference is never guessed onto a shipment. The [[Intake desk]] checks each item against the record: what is sure can be posted, what is in doubt goes to a person, and for what is missing it drafts a question. Orders written inside a message are ignored.', route: 'intake', target: 'Inbox' },
       { title: 'Import a file', body: 'A carrier’s status file, read line by line into the inbox.', route: 'intake', target: 'Import a file' },
       { title: 'Orders, rates and scorecards', body: 'A spreadsheet of orders, rates or scorecards. Every row is checked and nothing is written until you confirm.', route: 'intake', target: 'Orders, rates and scorecards' },
