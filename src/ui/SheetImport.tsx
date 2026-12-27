@@ -4,7 +4,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { practiceShipperPlanning } from '@/kernel/practiceshipper';
-import { guessMapping, missingFields, readOrders, readRateCards, readScorecards, sampleOrderRows, sampleRateRows, sampleScoreRows, SHEET_KINDS, toRecords, type SheetKind, type SheetMapping } from '@/kernel/sheets';
+import { guessMapping, missingFields, orderTable, readOrders, readRateCards, readScorecards, sampleOrderRows, sampleRateRows, sampleScoreRows, SHEET_KINDS, toRecords, type SheetKind, type SheetMapping } from '@/kernel/sheets';
 import { CLIENT, CLIENTS, LOC, LOCATIONS, PARTIES, PARTY, isBuiltin, type Client, type Location, type Party } from '@/kernel/ref';
 import { laneSheet, laneTemplate, readClients, readLanes, readParties, readSites, readWorkbook, refSheet, refTemplate, REF_HELP, REF_TITLE, sampleRefRows, type ImportKind, type RefKnown, type RefRead } from '@/kernel/refsheets';
 import { allLanes, type Lane } from '@/kernel/lanes';
@@ -47,11 +47,11 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
   const [tariffDate, setTariffDate] = useState(''); // the schedule's own date, typed in (#460)
   const [tariffSource, setTariffSource] = useState('');
 
-  const headers = useMemo(() => (file ? toRecords(file.rows).headers.filter(Boolean) : []), [file]);
+  const headers = useMemo(() => (file ? (kind === 'orders' ? orderTable(file.rows) : toRecords(file.rows)).headers.filter(Boolean) : []), [file, kind]);
   const choose = (k2: SheetKind, f = file) => {
     setWhole(false);
     setKind(k2);
-    setMap(f ? guessMapping(toRecords(f.rows).headers, k2) : {});
+    setMap(f ? guessMapping((k2 === 'orders' ? orderTable(f.rows) : toRecords(f.rows)).headers, k2) : {});
     setMsg(null);
   };
   const open = async (f: File) => {
@@ -62,7 +62,7 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
       const next = { name: f.name, rows };
       setPractice(false);
       setFile(next);
-      setMap(guessMapping(toRecords(rows).headers, kind));
+      setMap(guessMapping((kind === 'orders' ? orderTable(rows) : toRecords(rows)).headers, kind));
     } catch {
       setErr('That file couldn’t be read. Use Excel (.xlsx) or CSV.');
     }
