@@ -1,6 +1,6 @@
 // The team's menu (#1406): an admin starts from a ready-made menu, the bar gets short, a hidden app is found by search,
 // by link and by its keys and added back in one click, and a new live workspace starts short.
-import { test, expect } from './fixtures';
+import { test, expect, loadDemo } from './fixtures';
 
 test('a short menu, and the way back to a hidden app', async ({ app }) => {
   const { page } = app;
@@ -85,6 +85,29 @@ test('a decision waiting in a hidden app is on Home, and opens there', async ({ 
   await outside.getByRole('button', { name: /Open exceptions/ }).click();
   await expect(page).toHaveURL(/#exceptions$/);
   await expect(page.getByRole('note', { name: 'Not in your menu' })).toBeVisible();
+  expect(app.errors).toEqual([]);
+});
+
+test('a plan waiting in a hidden ops room shows on Home in the bar, and on the page', async ({ app }) => {
+  const { page } = app;
+  test.setTimeout(240_000);
+  await loadDemo(app);
+  await page.evaluate(() => (location.hash = 'ops'));
+  const main = page.locator('main');
+  const rail = page.getByRole('navigation', { name: 'Apps' });
+  const convene = main.getByRole('button', { name: /Convene the room|Convene again/ }).first();
+  await expect(convene).toBeVisible({ timeout: 90_000 });
+  await convene.click();
+  await expect(rail.getByRole('button', { name: /^Ops room/ })).toHaveText(/1$/, { timeout: 90_000 });
+  await page.evaluate(() => (location.hash = 'home'));
+  const card = main.getByRole('region', { name: 'Your team’s menu' });
+  await card.getByRole('radio', { name: 'Finance teams' }).check();
+  await card.getByRole('button', { name: 'Save the team’s menu' }).click();
+  await expect(rail.getByRole('button', { name: /^Ops room/ })).toHaveCount(0);
+  await expect(rail.getByRole('button', { name: /^Home/ })).toHaveText(/1$/);
+  await main.getByRole('button', { name: /Ops room plans waiting for a decision/ }).first().click();
+  await expect(page).toHaveURL(/#ops$/);
+  await expect(main.getByRole('button', { name: /^Approve / }).first()).toBeVisible();
   expect(app.errors).toEqual([]);
 });
 
