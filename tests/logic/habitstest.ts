@@ -1,8 +1,9 @@
 // The OS learns how you decide (#1413): planted habits are found, habits that are not there are not invented, and one that
 // turned out worse carries a warning. Every history goes through the real reader; the counts are printed for the report.
 import { ok, done } from './_ok';
-import { ASK_RUN, decisionCases, habitsOf, offerFor, outcomeOf, outcomeText, planKey, settingsOf, tail, teamPatterns, type DecisionCase, type Habits } from '../../src/kernel/habits';
+import { ASK_RUN, comparable, decisionCases, habitsOf, offerFor, outcomeOf, outcomeText, planKey, settingsOf, tail, teamPatterns, type DecisionCase, invoiceKey } from '../../src/kernel/habits';
 import { planHistory, type Planted } from '../../src/kernel/habitpractice';
+import { matchInvoices, projectAudit } from '../../src/kernel/audit';
 import type { KernelEvent } from '../../src/kernel/types';
 import type { LeverKind } from '../../src/kernel/mitigate';
 
@@ -20,7 +21,8 @@ const everShown = (cases: DecisionCase[], who: string) => habitsOf(who, cases, [
 const sized = (i: number) => 8 + (i % 9); // 8 to 16 decisions of each kind
 
 // ---- no habits: what it invents ----
-const PEOPLE = 300;
+// 300 people for the figures in the change note (HABIT_PEOPLE=300 pnpm check habitstest); fewer in every run, as it is slow
+const PEOPLE = Number(process.env.HABIT_PEOPLE) || 60;
 const kindsSeen: Record<string, number> = {};
 const invented = (label: string, take: number | ((i: number) => number), put: number) => {
   let people = 0, patterns = 0;
@@ -51,7 +53,7 @@ for (const n of [8, 12, 16, 24]) {
   }
   console.log(`planted habits followed 93% of the time, ${n} decisions each: found ${found} of ${PEOPLE * 4} (${Math.round((found / PEOPLE / 4) * 100)}%), invented beside them ${extra}`);
   if (n === 24) ok('with 24 decisions nearly every planted habit is found', found / PEOPLE / 4 > 0.8, String(found));
-  ok(`at ${n} decisions few of those shown are invented`, extra <= Math.max(3, 0.05 * (found + extra)), `${extra} of ${found + extra}`);
+  ok(`at ${n} decisions few of those shown are invented`, extra <= Math.max(1, 0.05 * (found + extra)), `${extra} of ${found + extra}`);
 }
 
 // ---- one clear habit, and the guards ----
@@ -106,14 +108,18 @@ for (let s = 0; s < PEOPLE; s++) {
     if (hb.patterns.find((x) => x.key === key)!.outcome?.verdict === 'worse') warned++;
     if (offerFor(hb, key, 'leave', all)) offeredBad++;
   }
-  const same = team(one({ n: 24, take: 0.85, goodTake: 0.7, goodLeave: 0.7 }));
-  if (outcomeOf(key, 'take', same)?.verdict === 'worse') falseWarn++;
+}
+// a wrong warning is a small share, so it needs many people to measure; it does not need the replay
+const SAME = 500;
+for (let s = 0; s < SAME; s++) {
+  const g = one({ n: 24, take: 0.85, goodTake: 0.7, goodLeave: 0.7 });
+  if (outcomeOf(key, 'take', [...casesOf('u', g, 17000 + s), ...casesOf('w', [{ ...g[0], n: 24, take: 0.2 }], 29000 + s)])?.verdict === 'worse') falseWarn++;
 }
 const shownBad = (() => { let n = 0; for (let s = 0; s < PEOPLE; s++) if (habitsOf('u', casesOf('u', bad, 7000 + s), [], now, []).patterns.some((x) => x.key === key)) n++; return n; })();
-console.log(`a habit that is late 75% of the time against 5%: shown for ${shownBad} of ${PEOPLE}, warned on ${warned}, still offered first ${offeredBad}; warned wrongly where there is no difference: ${falseWarn} of ${PEOPLE}`);
+console.log(`a habit that is late 75% of the time against 5%: shown for ${shownBad} of ${PEOPLE}, warned on ${warned}, still offered first ${offeredBad}; warned wrongly where there is no difference: ${falseWarn} of ${SAME}`);
 ok('a losing habit is warned about nearly always', shownBad > 0 && warned / shownBad > 0.95, `${warned} of ${shownBad}`);
 ok('and is not offered first when it is', offeredBad <= shownBad - warned);
-ok('a habit that is no worse is seldom warned about', falseWarn / PEOPLE <= 0.05, String(falseWarn));
+ok('a habit that is no worse is seldom warned about', falseWarn / SAME <= 0.05, String(falseWarn));
 const few = outcomeOf(key, 'take', five(3));
 ok('no word on outcomes with too few known', few === null);
 ok('the warning does not claim a cause', /does not prove/.test(outcomeText(key, 'take', { chosen: { good: 2, n: 10 }, other: { good: 9, n: 10 }, verdict: 'worse', costInr: 0 })));
@@ -125,11 +131,38 @@ ok('what the room ordered alone is not a person’s decision', (() => {
 })());
 ok('a plan that did not keep its choices is left out', (() => { const x = planHistory('u', one(), now, 1); return !decisionCases({ events: x.events.map((e) => (e.type === 'OPS_PLAN' ? { ...e, plan: { ...e.plan, candidates: undefined } } : e)), invoices: [], ships: x.ships }).length; })());
 
+// ---- carrier invoices, through the freight audit's own match ----
+{
+  const ship = (id: string): any => ({ id, plan: { ref: id.toUpperCase(), refs: {}, clientId: 'KES', weightKg: 8000, origin: 'GGN', destination: 'BHW' }, legs: [{ seq: 1, mode: 'road', from: 'GGN', to: 'BHW', partyId: 'TCI', details: {}, milestones: [{ code: 'PICKED_UP', plannedAt: now - 99 * D, act: now - 99 * D }, { code: 'DELIVERED', plannedAt: now - 98 * D, act: now - 98 * D }] }], actualDelivery: now - 98 * D, podUploaded: true, plannedEta: now - 98 * D, predictedEta: now - 98 * D, events: [] });
+  const N = 14;
+  const fleet = new Map(Array.from({ length: N }, (_, i) => [`v${i}`, ship(`v${i}`)] as [string, any]));
+  const ev = (x: object, at: number, actor = 'u') => ({ id: `q${at}${JSON.stringify(x).length}`, aggregateId: 'a', shipmentId: 'a', occurredAt: at, recordedAt: at, source: 'manual', actor, ...x }) as unknown as KernelEvent;
+  const card = { id: 'rc:TCI:GGN:BHW', version: 1, partyId: 'TCI', from: 'GGN', to: 'BHW', mode: 'road', ccy: 'INR', basis: 'trip', base: { '*': 100000 }, charges: [], validFrom: now - 200 * D, validTo: now + 100 * D };
+  const evs: KernelEvent[] = [ev({ type: 'RATECARD_PUBLISHED', card }, now - 200 * D)];
+  for (let i = 0; i < N; i++) {
+    const t = now - (60 - i * 4) * D;
+    evs.push(ev({ type: 'INVOICE_RECEIVED', invoice: { id: `i${i}`, partyId: 'TCI', number: `T-${i}`, date: t, ccy: 'INR', lines: [{ n: 1, code: 'BASE', description: 'Freight', ref: `V${i}`, amount: 110000 }], total: 110000 } }, t));
+    if (i === 0) evs.push(ev({ type: 'INVOICE_APPROVED', invoiceId: 'i0', amount: 110000 }, t + 1e6, 'desk:finance'));
+    else if (i === 1) evs.push(ev({ type: 'INVOICE_DISPUTED', invoiceId: 'i1', lines: [1], amount: 10000, note: '' }, t + 1e6), ev({ type: 'DISPUTE_SETTLED', invoiceId: 'i1', credit: 10000 }, t + 5e6));
+    else evs.push(ev({ type: 'INVOICE_LINE_OVERRIDE', invoiceId: `i${i}`, line: 1, reason: 'agreed by phone' }, t + 1e6), ev({ type: 'INVOICE_APPROVED', invoiceId: `i${i}`, amount: 110000 }, t + 2e6));
+  }
+  const m = matchInvoices(projectAudit(evs, fleet, new Map()));
+  const ic = decisionCases({ events: evs, invoices: m.invoices, ships: fleet });
+  const k = invoiceKey('BASE', 'TCI');
+  const own = ic.filter((c) => c.key === k);
+  ok('an accepted line, a dispute and nothing an agent did are read', own.length === N - 1 && own.filter((c) => c.choice === 'accept').length === N - 2 && own.filter((c) => c.choice === 'dispute').length === 1, JSON.stringify(own.map((c) => c.choice)));
+  ok('money that came back is on the dispute only', own.every((c) => c.good === (c.choice === 'dispute')));
+  const twice = matchInvoices(projectAudit([...evs, ev({ type: 'INVOICE_RECEIVED', invoice: { id: 'd1', partyId: 'TCI', number: 'T-again', date: now, ccy: 'INR', lines: [{ n: 1, code: 'BASE', description: 'Freight', ref: 'V3', amount: 110000 }], total: 110000 } }, now - 9e6), ev({ type: 'INVOICE_LINE_OVERRIDE', invoiceId: 'd1', line: 1, reason: 'pay it' }, now - 8e6)], fleet, new Map()));
+  const dup = twice.invoices.find((x) => x.id === 'd1')!;
+  ok('a charge billed twice is never a case, even when someone accepted it', /Already billed/.test(dup.matches[0].why) && !comparable(dup.matches[0]) && !decisionCases({ events: [...evs, ev({ type: 'INVOICE_LINE_OVERRIDE', invoiceId: 'd1', line: 1, reason: 'pay it' }, now - 8e6)], invoices: twice.invoices, ships: fleet }).some((c) => c.id.startsWith('d1')));
+  const hi = habitsOf('u', ic, [], now);
+  ok('the habit of accepting is found, and offered before “Dispute”', offerFor(hi, k, 'dispute', ic)?.choice === 'accept' && hi.patterns.some((x) => x.key === k && x.k === 12 && x.n === 13), JSON.stringify(hi.patterns.map((x) => [x.key, x.k, x.n])));
+}
+
 // ---- the team ----
 const crowd = (n: number, take = 1) => Array.from({ length: n }, (_, i) => casesOf(`t${i}`, one({ take }), 40 + i)).flat().sort((a, b) => a.at - b.at);
 ok('a team pattern needs five people', !teamPatterns(crowd(4), [], now).length && teamPatterns(crowd(5), [], now).some((x) => x.key === key && x.people === 5));
 ok('and names nobody', !/t\d/.test(JSON.stringify(teamPatterns(crowd(6), [], now).map((x) => ({ ...x, key: '' })))));
 ok('someone who opted out is left out of it', !teamPatterns(crowd(5), [{ type: 'KNOWHOW_OPT_OUT', optOut: true, actor: 't0', recordedAt: now } as unknown as KernelEvent], now).length);
 ok('the chance of a count is worked out right', Math.abs(tail(8, 8, 0.5) - 1 / 256) < 1e-9 && Math.abs(tail(7, 8, 0.5) - 9 / 256) < 1e-9);
-export type { Habits };
 done();

@@ -3,7 +3,8 @@
 //
 //   case      one decision a person made, with the choice the OS put first at the time. Two areas for now:
 //             plan      a move the twin priced for a client's shipments: paid for, or left out (ops.ts)
-//             invoice   a charge above or outside the contract: disputed, accepted, or approved as billed (audit.ts)
+//             invoice   a charge above or outside the contract: disputed, accepted, or approved as billed (audit.ts). Never
+//                       one billed twice
 //             Never one an agent or the room made alone, and never one where the choices cannot be read from the record
 //   kind      what is counted together: the move or charge for one client or carrier, and the move or charge for everyone
 //   pattern   at least MIN_N decisions on MIN_DAYS days, SHARE of them the same way, and unlikely to be chance once every
@@ -20,7 +21,7 @@
 // A pattern whose outcomes on record are worse than the other choice's is listed with that warning and not offered first.
 // Pure: reads projections, writes nothing. It says what was decided, never how fast or how well a person works.
 import type { KernelEvent, ShipmentState } from './types';
-import { CHARGE_LABEL, type ChargeCode, type InvoiceState } from './audit';
+import { CHARGE_LABEL, type ChargeCode, type InvoiceState, type LineMatch } from './audit';
 import { FLAGGED } from './dispute';
 import { LEVER, type LeverKind } from './mitigate';
 import type { Plan, PlanAction } from './ops';
@@ -64,6 +65,12 @@ export const invoiceKey = (code: ChargeCode, partyId = '*') => `invoice|${code}|
 const wideOf = (key: string) => [...key.split('|').slice(0, 2), '*'].join('|');
 const isWide = (key: string) => key.endsWith('|*');
 const human = (id: string) => isPerson(id) && !isDesk(id);
+
+/**
+ * A charge above what the contract gives. A line billed twice, or by a carrier that did not carry the load, has nothing to be
+ * compared with (no expected amount): paying one is never a habit to learn or to offer.
+ */
+export const comparable = (m: Pick<LineMatch, 'variance' | 'expected'>) => m.variance > 0 && m.expected != null;
 
 // ---------- the reader ----------
 /** Every decision a person made that can be read with the choices it had, oldest first. */
@@ -118,7 +125,7 @@ export function decisionCases(inp: { events: readonly KernelEvent[]; invoices: r
     if (!list) continue;
     const codes = new Map<ChargeCode, Set<number>>();
     // a line a person accepted keeps the difference it was flagged for
-    for (const m of i.matches) if (m.variance > 0 && (FLAGGED.has(m.status) || m.status === 'accepted')) codes.set(m.code, new Set([...(codes.get(m.code) ?? []), m.n]));
+    for (const m of i.matches) if (comparable(m) && (FLAGGED.has(m.status) || m.status === 'accepted')) codes.set(m.code, new Set([...(codes.get(m.code) ?? []), m.n]));
     for (const [code, lines] of codes) {
       const a = list.filter((x) => !x.lines || [...x.lines].some((n) => lines.has(n))).sort((x, y) => x.at - y.at)[0];
       if (!a || !human(a.by)) continue;
