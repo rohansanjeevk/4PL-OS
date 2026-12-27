@@ -562,12 +562,8 @@ export function legInr(r: PlanRoute, i: number, partyId: string, type: string): 
   const air = r.mode === 'air';
   const kg = air ? 10_000 : 1000;
   const eq: Equipment = { mode: r.mode, type, count: 1, utilVol: 0, utilWt: 0, label: '' };
-  const q = quote(partyId, { mode: l.mode, from: l.from, to: l.to, transitH: l.mode === 'warehouse' ? (l.dwellH ?? 72) : l.transitH }, eq, kg, 1, r.laneId).rateInr;
-  if (air && l.mode === 'air') return q / kg;
-  if (!r.trip) return q;
-  // a trip runs the km of all its stops: the direct rate, for that distance
-  const t = TRIP_TRUCKS.find((x) => x.type === type)!;
-  return (q * Math.max(t.min, r.km * t.perKm)) / Math.max(t.min, distanceKm(l.from, l.to) * t.perKm);
+  const q = quote(partyId, { mode: l.mode, from: l.from, to: l.to, transitH: l.mode === 'warehouse' ? (l.dwellH ?? 72) : l.transitH, ...(r.trip ? { km: r.km } : {}) }, eq, kg, 1, r.laneId).rateInr;
+  return air && l.mode === 'air' ? q / kg : q;
 }
 
 /** Makes choices one at a time, so that today's plan and the model price a load by exactly the same rule. */

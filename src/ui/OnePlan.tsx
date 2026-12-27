@@ -427,7 +427,8 @@ function LoadCard({ why, onAsk, about, l, state, hold, approved, onOpenLoad }: {
   // left the screen before the carriers were asked, or one could not be: offered again
   const unasked = !ask && !step && load?.status === 'Planning' && load.legs.some((g) => !g.tenders.length);
   useEffect(() => {
-    if (!made || asked.current) return;
+    // a trip is asked at its own km, so not before the load knows it is one
+    if (!made || asked.current || (r.trip && !made.trip)) return;
     asked.current = true;
     void (async () => {
       try {
@@ -441,7 +442,7 @@ function LoadCard({ why, onAsk, about, l, state, hold, approved, onOpenLoad }: {
       setStep('');
       setAsk(null);
     })();
-  }, [made, c, k]);
+  }, [made, c, k, r.trip]);
   const approve = async () => {
     setErr('');
     setStep('Approving…');
