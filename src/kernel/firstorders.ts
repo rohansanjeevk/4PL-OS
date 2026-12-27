@@ -11,7 +11,7 @@ import { draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvo
 import { projectOrders } from './orders';
 import { fold } from './places';
 import { project } from './projector';
-import type { SetupPlan } from './setupapply';
+import { APPROVED, planSetup, type SetupPlan } from './setupapply';
 import { carrierOf, chargeOf, dayOf, openItems, orderKey, ordersIn, settled, stamp, type Crew, type Item, type OrderRow, type ShipRow, type Src } from './setupcrew';
 import type { KernelEvent } from './types';
 
@@ -70,7 +70,10 @@ function priceFor(base: Record<string, number>, size: string | undefined): strin
   return near.length === 1 ? near[0] : undefined;
 }
 
-export function firstOrders(c: Crew, plan: SetupPlan, now: number, limit = FIRST): FirstOrders {
+export function firstOrders(c: Crew, given: SetupPlan, now: number, limit = FIRST): FirstOrders {
+  // with no name for the client nothing can be billed, and what else would stop an order is still worth knowing
+  const named = !!given.client;
+  const plan = named ? given : planSetup(c, new Set(APPROVED), { now, versions: { get: () => undefined }, standIn: 'Client to be named' });
   const open = openItems(c);
   const byPo = new Map<string, OrderRow[]>();
   for (const o of c.orders) if (o.po) byPo.set(orderKey(o.po), [...(byPo.get(orderKey(o.po)) ?? []), o]);
@@ -110,14 +113,14 @@ export function firstOrders(c: Crew, plan: SetupPlan, now: number, limit = FIRST
     const ask = (id: string) => c.items.find((i) => i.id === id && i.ask && !settled(i));
 
     // ---- the order itself
-    if (!plan.client) stop('order', 'client', 'The client’s name is not settled', [ask('client:name')], srcOf(ask('client:name')));
+    if (!named) stop('order', 'client', 'The client’s name is not settled', [ask('client:name')], srcOf(ask('client:name')));
     const off = (trips.get(key) ?? []).length > 0 && trips.get(key)!.every((s) => s.off); // a cancelled trip needs no other reason
     const held = off ? undefined : rows.find((r) => r.ask);
     if (held) stop('order', `order:${key}`, `Order ${o.po}: ${held.ask}`, [ask(`rows:${held.file}`), ask(`fill:${held.file}`)], rowOf(held, held.po));
     const weights = rows.map((r) => r.weightKg);
     const kg = weights.every((w) => w != null) ? +weights.reduce<number>((a, w) => a + w!, 0).toFixed(3) : undefined;
     if (kg) f.weightKg = kg;
-    if (!held && plan.client) f.done.push({ step: 'order', text: [o.po, kg ? kgText(kg) : 'weight not given', rows.length > 1 ? `${rows.length} lines` : ''].filter(Boolean).join(', ') });
+    if (!held && named) f.done.push({ step: 'order', text: [o.po, kg ? kgText(kg) : 'weight not given', rows.length > 1 ? `${rows.length} lines` : ''].filter(Boolean).join(', ') });
 
     // ---- the load: the trip in the shipment file that carries it
     const all = trips.get(key) ?? [];

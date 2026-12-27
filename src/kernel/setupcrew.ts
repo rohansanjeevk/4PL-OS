@@ -1059,8 +1059,29 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
   };
   const inFiles = new Set([...placeSeen.values()].filter((p) => p.mode === 'road').flatMap((p) => { const m = placeOf(p.text, 'road', p.end, known.gaz); const l = !m.sure || !m.suggest ? undefined : 'use' in m.suggest ? LOC[m.suggest.use] : (m.suggest.add as Location); return l ? [l.country] : []; }));
   const home = inFiles.size === 1 ? [...inFiles][0] : '';
+  /** the country the client's own site list puts a town in */
+  const countryBy = (text: string) => {
+    const all = uniq(of('sites').flatMap((r) => r.recs.flatMap((x) => {
+      const where = [x.get('city'), x.get('address')].filter(Boolean).join(', ');
+      if (!` ${fold(where)} `.includes(` ${fold(text)} `)) return [];
+      const c = countryOf(x.get('country')) || countryOf((where.split(',').pop() ?? '').trim());
+      return c && known.gaz?.places.some((y) => y.country === c) ? [c] : [];
+    })));
+    return all.length === 1 ? all[0] : '';
+  };
   for (const [k, p] of placeSeen) {
-    const m = homeOf(placeOf(p.text, p.mode, p.end, known.gaz), p.mode);
+    let m = homeOf(placeOf(p.text, p.mode, p.end, known.gaz), p.mode);
+    const land = m.sure || p.mode !== 'road' ? '' : countryBy(p.text);
+    if (land) {
+      const there = placeOf(`${p.text}, ${land}`, p.mode, p.end, known.gaz);
+      if (there.sure) m = { ...there, why: `${there.why}, as the site list has it` };
+      else if (!m.suggest) {
+        // "Santa Maria da Feira", where the list has Feira in the same country: offered, never taken
+        const like = (known.gaz?.places ?? []).filter((y) => y.kind === 'city' && y.country === land && fold(y.name).length > 3 && (` ${fold(p.text)}`.endsWith(` ${fold(y.name)}`) || `${fold(p.text)} `.startsWith(`${fold(y.name)} `)));
+        const at = like.length === 1 ? placeOf(`${like[0].name}, ${land}`, p.mode, p.end, known.gaz) : undefined;
+        if (at?.suggest) m = { sure: false, suggest: 'use' in at.suggest ? at.suggest : { add: { ...(at.suggest.add as Location), id: refIdOf(p.text), name: p.text } }, why: `the place list has ${like[0].name} there and not the full name`, others: [] };
+      }
+    }
     const opts: Option[] = [];
     const add = (pick: NamePick) => {
       const id = 'use' in pick ? `use:${pick.use}` : `add:${pick.add.id}:${(pick.add as Location).country}`;
@@ -1223,9 +1244,11 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
       groups.set(k, [...(groups.get(k) ?? []), r]);
     }
     // a message that talks money about a lane is set beside the sheet, never merged into it
-    const talk = texts.filter((t) => t.kind === 'mail' || t.kind === 'annex').flatMap((t) => passages(flat(t.text)).filter((p) => RATE_TALK.test(p.s) && MONEY.test(p.s) && !/\b(?:not|budget|turnover|insur|declared)\b/i.test(p.s)).map((p) => ({ p, src: { file: t.name, where: lineOf(t.text, p.at), passage: words(p.s), by: 'rules' as const } })));
+    /** who wrote the message a passage stands in, in a thread with several */
+    const sender = (text: string, at: number) => [...text.slice(0, at).matchAll(/^\s*From:([^\n]*)/gim)].pop()?.[1] ?? '';
+    const talk = texts.filter((t) => t.kind === 'mail' || t.kind === 'annex').flatMap((t) => passages(flat(t.text)).filter((p) => RATE_TALK.test(p.s) && MONEY.test(p.s) && !/\b(?:not|budget|turnover|insur|declared)\b/i.test(p.s)).map((p) => ({ p, from: sender(t.text, p.at), src: { file: t.name, where: lineOf(t.text, p.at), passage: words(p.s), by: 'rules' as const } })));
     // "Thoothukudi is 21,900 from this month": a figure close to a rate, beside its town or carrier, with no word for money
-    const loose = texts.filter((t) => t.kind === 'mail' || t.kind === 'annex').flatMap((t) => readLines(t).filter((l) => !talk.some((x) => x.src.file === t.name && touches(x.src.passage, l.said))).map((l) => ({ l, nums: [...l.s.matchAll(/(?<![\w/-])\d{1,3}(?:,\d{2,3})+(?![\w/-])|(?<![\w/,.-])\d{3,7}(?![\w/,-])/g)].map((m) => Number(m[0].replace(/,/g, ''))), src: { file: t.name, where: lineOf(t.text, l.at), passage: l.said, by: 'rules' as const } }))).filter((x) => x.nums.length);
+    const loose = texts.filter((t) => t.kind === 'mail' || t.kind === 'annex').flatMap((t) => readLines(t).filter((l) => !talk.some((x) => x.src.file === t.name && touches(x.src.passage, l.said))).map((l) => ({ l, from: sender(t.text, l.at), nums: [...l.s.matchAll(/(?<![\w/-])\d{1,3}(?:,\d{2,3})+(?![\w/-])|(?<![\w/,.-])\d{3,7}(?![\w/,-])/g)].map((m) => Number(m[0].replace(/,/g, ''))), src: { file: t.name, where: lineOf(t.text, l.at), passage: l.said, by: 'rules' as const } }))).filter((x) => x.nums.length);
     // "LHR" on the sheet is "London" in a letter: by a row of the client's own sheets that holds both, or the place itself
     const towns1 = new Map<string, string[]>();
     const townsOf = (text: string) => { const had = towns1.get(text) ?? uniq([fold(text), ...(/^[A-Z]{3}$/.test(text.trim()) ? [...files.flatMap((f) => (f.sheets ?? []).flatMap((h) => h.rows.filter((r) => r.some((v) => v.trim() === text.trim())).flatMap((r) => r.filter((v) => v.trim() !== text.trim() && known.gaz && holds([v], known.gaz) === 'place' && !/^[A-Z]{3}$/.test(v.trim())).map(fold)))), ...items.filter((i) => i.id === `place:${placeKey(text, 'air')}` || i.id === `place:${placeKey(text, 'ocean')}`).flatMap((i) => (settled(i) ? [fold(settled(i)!.text).split(' ')[0]] : []))] : [])]); towns1.set(text, had); return had; };
@@ -1233,22 +1256,27 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
     const firstWord = (n: string) => fold(n).split(' ')[0];
     const allCarriers = uniq(rates.map((r) => firstWord(r.data.carrier))).filter((w) => w.length > 3);
     // a message that names places or a carrier is about those rates only; one that names none may be about any
-    const heardFor = (d: RateData) => [...loose.filter(({ l, nums }) => {
+    const heardFor = (d: RateData) => [...loose.filter(({ l, nums, from }) => {
       const has = (w: string) => ` ${fold(l.s)} `.includes(` ${fold(w)} `);
       const [goes, starts] = [townsOf(d.to).some(has), townsOf(d.from).some(has)];
       if (!(goes || (starts && has(firstWord(d.carrier))) || (has(firstWord(d.carrier)) && !allPlaces.some(has)))) return false;
       if (allCarriers.some(has) && !has(firstWord(d.carrier))) return false;
+      const writes = allCarriers.filter((w) => ` ${fold(from)} `.includes(` ${w} `));
+      if (!allCarriers.some(has) && writes.length && !writes.includes(firstWord(d.carrier))) return false;
       // a sentence that repeats one of the lane's rates is about that one
       const named = rates.filter((r) => nums.includes(r.data.amount) && (has(r.data.to) || has(firstWord(r.data.carrier))));
       if (named.length && !named.some((r) => r.data === d)) return false;
       return nums.some((n) => n !== d.amount && n > d.amount * 0.6 && n < d.amount * 1.6);
     }).map((x) => ({ src: x.src })),
-      ...talk.filter(({ p }) => {
+      ...talk.filter(({ p, from }) => {
         const has = (w: string) => ` ${fold(p.s)} `.includes(` ${w} `);
         const [places, carriers] = [allPlaces.filter(has), allCarriers.filter(has)];
         const [f1, t1] = [townsOf(d.from).some((x) => places.includes(x)), townsOf(d.to).some((x) => places.includes(x))];
         const spoken = places.length > 1 ? f1 && t1 : !places.length || t1 || f1;
-        return spoken && (!carriers.length || carriers.includes(firstWord(d.carrier)));
+        // a carrier that writes about "our price" speaks of its own
+        const writes = carriers.length ? [] : allCarriers.filter((w) => ` ${fold(from)} `.includes(` ${w} `));
+        const about = carriers.length ? carriers : writes;
+        return spoken && (!about.length || about.includes(firstWord(d.carrier)));
       })];
     for (const [k, list] of groups) {
       list.sort((a, b) => a.data.validFrom - b.data.validFrom || a.data.validTo - b.data.validTo);

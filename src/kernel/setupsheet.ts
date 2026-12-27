@@ -44,14 +44,14 @@ export function blocksOf(rows: string[][]): Block[] {
     if (!n) return void (gap = true, cur.rows.push([]), cur.from.push(i + 1));
     const next = rows.slice(i + 1).find((x) => filled(x).length);
     // a title line belongs to the table under it
-    const starts = gap && body > 1 && (n === 1 ? headLike(next) && !isBody(next, rows, i) : headLike(r) && differs(r, next));
+    const starts = gap && body > 1 && sameShape(cur.rows) && (n === 1 ? headLike(next) && !isBody(next, rows, i) : headLike(r) && differs(r, next));
     if (starts) {
       out.push(cur);
       cur = { rows: [], from: [], notes: [] };
       body = 0;
     }
     gap = false;
-    if (n === 1 && body > 1) return void (cur.notes.push({ row: i + 1, text: filled(r)[0] }), cur.rows.push([]), cur.from.push(i + 1));
+    if (n === 1 && body > 1 && sameShape(cur.rows)) return void (cur.notes.push({ row: i + 1, text: filled(r)[0] }), cur.rows.push([]), cur.from.push(i + 1));
     if (n > 1) body++;
     cur.rows.push(r.map(plainCell));
     cur.from.push(i + 1);
@@ -59,6 +59,8 @@ export function blocksOf(rows: string[][]): Block[] {
   out.push(cur);
   return out;
 }
+/** Two rows filled in the same places: a table. Lines of notes above one are each filled their own way. */
+const sameShape = (rows: string[][]) => { const seen = rows.map((r) => r.map((c, j) => (c.trim() ? j : '')).filter((x) => x !== '').join()).filter((x) => x.includes(',')); return new Set(seen).size < seen.length; };
 const isBody = (r: string[] | undefined, rows: string[][], i: number) => { const at = r ? rows.indexOf(r, i) : -1; const next = at < 0 ? undefined : rows.slice(at + 1).find((x) => filled(x).length); return !differs(r ?? [], next); };
 /** The row below holds a figure, a date or a code where this one holds a word. */
 const differs = (r: string[], next?: string[]) => !!next && filled(next).length > 1 && r.some((c, j) => c.trim() && !/\d/.test(c) && /\d/.test(next[j] ?? ''));

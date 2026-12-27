@@ -306,19 +306,43 @@ const LEGAL = String.raw`(?:\(Pty\.?\) Ltd\.?|\(Private\) Limited|S\.A\. de C\.V
 const [HERE, THERE] = ['(?<![A-Za-zÀ-ɏ])', '(?![A-Za-zÀ-ɏ])'];
 const US = /\b(?:4PL|logistics (?:provider|partner|service|manager)|service provider|lead logistics|freight (?:manager|forwarder)|fourth[- ]party|the provider|partner|(?:the |freight |transport |logistics )co-?ordinator)\b/i;
 const tidyName = (raw: string) => {
-  const s = words(raw).replace(/^.*?\b(?:between|parties|customer|client)\b\s*:?\s+/i, '').replace(/^[A-Za-z ]{2,24}:\s*/, '').replace(/^(?:(?:we|i) (?:are|am|,)|this is)\s+/i, '').replace(/^(?:M\/s\.?|Messrs\.?)\s+/i, '').replace(/^(?:[AQ][.:]|\(?[a-z0-9]{1,2}[.)])\s+(?=[A-Z])/, '');
+  const s = words(raw).replace(/^.*?\b(?:between|parties|customer|client)\b\s*:?\s+/i, '').replace(/^[A-Za-z ]{2,24}:\s*/, '').replace(/^(?:(?:we|i) (?:are|am|,)|this is)\s+/i, '').replace(/^(?:M\/s\.?|Messrs\.?)\s+/i, '').replace(/^(?:[a-z]+\s+)+(?=[A-Z])/, '').replace(/^(?:[AQ][.:]|\(?[a-z0-9]{1,2}[.)])\s+(?=[A-Z])/, '');
   const legal = new RegExp(`^(.*?${HERE}${LEGAL})${THERE}`, 'i').exec(s);
   return (legal ? legal[1] : s.replace(/\s*[,(].*$/, '')).replace(/^[\s,–—-]+|[\s,;–—-]+$/g, '');
 };
+/** The companies a paper names, and what it calls each: "(the Coordinator)", "who arrange how the garments travel". When all
+ *  but one are said to be the coordinator, that one is the client. Null when the words do not settle it. */
+function partiesIn(t: string, src: string): { name: string; passage: string; at: number } | null {
+  const NAME = new RegExp(String.raw`(?<![A-Za-z\u00c0-\u024f&])((?:[A-Z\u00c0-\u00de][\w\u00c0-\u024f&'.-]*\s+(?:(?:and|of|do|da|de|del|la|&|y|e)\s+)?){1,6}${LEGAL})${THERE}`, 'g');
+  const all = [...t.matchAll(NAME)].map((m) => ({ name: title(tidyName(m[1].replace(/^(?:And|The|Between|With|For|From|This|That|Dear|We)\s+(?=[A-Z])/, ''))), at: m.index!, end: m.index! + m[0].length }));
+  const first = new Map<string, (typeof all)[number]>();
+  for (const x of all) if (!first.has(x.name.toLowerCase())) first.set(x.name.toLowerCase(), x);
+  const list = [...first.values()];
+  if (list.length < 2 || list.length > 4) return null;
+  // what a paper says of a company stands right after its name, before the next one
+  const said = (x: (typeof all)[number]) => t.slice(x.end, Math.min(x.end + 170, ...all.filter((y) => y.at > x.at).map((y) => y.at))).replace(/\n\s*\n[\s\S]*$/, '');
+  const provider = (x: (typeof all)[number]) => {
+    const s = said(x);
+    const called = /(?:["\u201c'\u2018]|\bcalled\s+|\(\s*)(?:the\s+)?([A-Za-z0-9 -]{2,40})/i.exec(s)?.[1] ?? '';
+    return /\b(?:co-?ordinat\w*|4pl|desk|service provider|provider|partner|forwarder|logistics (?:partner|provider|manager))\b/i.test(called) || /\bwho (?:arranges?|books?|moves?|organi[sz]es?|looks? after|handles?)\b/i.test(s) || /\b(?:freight|logistics|forward\w*|co-?ordinat\w*|supply desk|4pl)\b/i.test(x.name);
+  };
+  const client = (x: (typeof all)[number]) => /(?:["\u201c'\u2018]|\bcalled\s+|\(\s*)(?:the\s+)?(?:company|client|customer|principal|shipper|exporter|manufacturer|seller)\b/i.test(said(x));
+  const [us, them] = [list.filter(provider), list.filter((x) => !provider(x))];
+  if (!us.length || them.length !== 1 || us.some(client)) return null;
+  const x = them[0];
+  return { name: x.name, passage: words(src.slice(x.at, Math.min(src.length, x.end + 60)).split('\n')[0]), at: x.at };
+}
 /** The client's name as an agreement gives it: by its role, on a "Client:" line, or as the party that is not the provider. */
 export function clientIn(text: string): { names: { name: string; passage: string; at: number }[]; sure: boolean } {
   const t = flat(text);
   const src = text.replace(/\r\n/g, ' \n').replace(/\r/g, '\n');
   const one = (raw: string, all: string, at: number) => ({ names: [{ name: tidyName(src.slice(t.indexOf(raw, at), t.indexOf(raw, at) + raw.length)), passage: words(all), at }], sure: true });
+  const sides = partiesIn(t, src);
   const role = /([A-Z][^\n"“”()]{2,140}?)\s*\(\s*(?:hereinafter\s+)?(?:(?:referred to as|called)\s+)?(?:the\s+)?["“'‘]?(?:the\s+)?(?:client|customer|principal|shipper)["”'’]?\s*\)/i.exec(t);
   if (role) return one(role[1], role[0], role.index);
   const label = /^[ \t]*(?:client|customer|principal|account)(?:\s+name)?[ \t]*[:–-][ \t]*([^\n]{2,90})$/im.exec(t);
   if (label) return one(label[1], label[0], label.index);
+  if (sides) return { names: [sides], sure: true };
   // "We are Nuru Juu Energy Supplies Limited, of Nairobi. You are our freight coordinator."
   const we = new RegExp(String.raw`(?:^|[.\n]\s*)We are ((?:[A-Z][\w&'.-]*\s+(?:and\s+|of\s+|&\s+)?){1,6}${LEGAL})${THERE}`, 'm').exec(t);
   if (we && !US.test(we[1])) return one(we[1], we[0], we.index);
@@ -338,7 +362,9 @@ export function clientIn(text: string): { names: { name: string; passage: string
     if (US.test(name) || all.has(name.toLowerCase())) continue;
     all.set(name.toLowerCase(), { name, passage: words(src.slice(m.index!, m.index! + m[0].length)), at: m.index! + m[0].indexOf(m[1]) });
   }
-  return { names: [...all.values()], sure: all.size === 1 };
+  // the one company the paper names may be the coordinator
+  const only = [...all.values()][0];
+  return { names: [...all.values()], sure: all.size === 1 && !/\b(?:freight|logistics|forward\w*|co-?ordinat\w*|supply desk|4pl)\b/i.test(only.name) };
 }
 /** "RANGAVATI COATINGS LIMITED" as a name is written on a record. */
 const title = (s: string) => (s === s.toUpperCase() && s.length > 6 ? s.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()).replace(/\b(And|Of)\b/g, (w) => w.toLowerCase()).replace(/\b(Llp|Llc|Gmbh|Fze|Bv|Nv)\b/g, (w) => w.toUpperCase()) : s);

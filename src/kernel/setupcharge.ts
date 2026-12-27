@@ -58,7 +58,7 @@ const amounts = (s: string) => [...s.matchAll(MONEY)].map((m) => ({ v: Number(m[
 /** Who moves the goods, or the price they ask for it. */
 const FREIGHT = /\b(?:freight|carriers?|hauliers?|haulage|hauliers|transporters?|airlines?|shipping lines?|trucke?r?s?|lorr(?:y|ies)|transport|truckers?)\b/i;
 /** The coordinator's own earning. */
-const EARN = /\b(?:management|service|handling|co-?ordinati(?:on|ng)|co-?ordinator'?s?|agency|admin\w*|our|your|its|their|partner'?s?|4pl'?s?)\s+(?:own\s+)?(?:\w+\s+)?(?:fees?|charges?|commission|remuneration|earnings?|margin|mark-?\s?up|cut|share|work|part|reward|pay)\b|\bfees?\b|\bcommission\b|\bmark-?\s?up\b|\bremunerat\w*|\bfor (?:your|its|their|the) (?:trouble|work|services?|efforts?|pains)\b|\bearn(?:s|ings?)?\b/i;
+const EARN = /\b(?:management|service|handling|co-?ordinati(?:on|ng)|co-?ordinator'?s?|agency|admin\w*|our|your|its|their|partner'?s?|4pl'?s?)\s+(?:own\s+)?(?:\w+\s+)?(?:fees?|charges?|commission|remuneration|earnings?|margin|mark-?\s?up|cut|share|work|part|reward|pay)\b|\bfees?\b|\bcommission\b|\bmark-?\s?up\b|\bremunerat\w*|\bfor (?:your|its|their|the)(?: own)? (?:trouble|work|services?|efforts?|pains)\b|\bearn(?:s|ings?)?\b/i;
 const ON_TOP = /\b(?:on top|plus|adds?|added|adding|over and above|in addition|additional|extra|then|besides|as well as|together with|increased by|further|put|puts)\b/i;
 /** A heading or a sentence before it that is about what the client pays the team. */
 const ABOUT = /\b(?:remunerat\w*|(?:pay|pays|paid|owe|owes) (?:you|us|the)|(?:you|we|4pl|partner|coordinator|co-ordinator|provider) (?:is|are|gets?|will be|shall be) paid|is paid|fees?|charges?|charging|commercial\w*|billing|bills?|prices?|money|invoic\w*|payment)\b/i;
@@ -97,7 +97,7 @@ export function chargesIn(lines: Line[]): ChargesIn {
     const before = EARN.test(l.near) && /^(?:it|this|that|these|the same)\b/i.test(plain); // "Your own earning sits below it. It is ..."
     if (pcts.length && (EARN.test(plain) || before || (ON_TOP.test(plain) && about)) && overFreight) {
       for (const p of pcts) out.list.push({ pct: p.v, said: l.said, at: l.at, doubt: why || (pcts.length > 1 ? 'The sentence gives more than one percentage.' : '') });
-    } else if (pcts.length && (EARN.test(s) || (ON_TOP.test(s) && (about || freight)) || range) && !/\b(?:fuel|diesel|toll|surcharge|on time|advance)\b/i.test(s)) for (const p of pcts) out.list.push({ pct: p.v, said: l.said, at: l.at, doubt: why || (freight ? 'It does not say that this is your charge.' : 'It does not say what the percentage is taken on.') });
+    } else if (pcts.length && (EARN.test(s) || (ON_TOP.test(s) && (about || freight))) && !/\b(?:fuel|diesel|toll|surcharge|on time|advance)\b/i.test(s)) for (const p of pcts) out.list.push({ pct: p.v, said: l.said, at: l.at, doubt: why || (freight ? 'It does not say that this is your charge.' : 'It does not say what the percentage is taken on.') });
     // a fixed amount for each shipment
     const money = amounts(plain);
     if (money.length && (EARN.test(plain) || before || (ON_TOP.test(plain) && (about || !!out.passOn)) || (about && FREIGHT.test(around) && PER.test(plain))) && (PER.test(plain) || PER_BOX.test(plain))) {

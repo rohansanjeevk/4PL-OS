@@ -34,14 +34,14 @@ export interface SetupPlan {
 export const APPROVED: SectionId[] = ['client', 'sites', 'carriers', 'lanes', 'rates', 'service', 'deadlines', 'handling', 'billing'];
 const ASKED = 'still a question';
 
-export function planSetup(c: Crew, sections: Set<SectionId>, ctx: { now: number; versions: { get: (id: string) => { version: number } | undefined } }): SetupPlan {
+export function planSetup(c: Crew, sections: Set<SectionId>, ctx: { now: number; versions: { get: (id: string) => { version: number } | undefined }; /** used while the client's name is a question, to see what else would stop; such a plan is never written */ standIn?: string }): SetupPlan {
   const plan: SetupPlan = { clientHere: false, parties: [], locations: [], lanes: [], cards: [], clientRates: [], instructions: [], left: [], ids: { place: () => undefined, party: () => undefined } };
   const leave = (i: Pick<Item, 'section' | 'label'>, why: string) => void plan.left.push({ section: i.section, label: i.label, why });
   const inSection = (s: SectionId) => (sections.has(s) ? c.items.filter((i) => i.section === s) : []);
 
   // ---- the client: everything else hangs on it
   const named = c.items.find((i) => i.id === 'client:name');
-  const name = settled(named)?.value;
+  const name = settled(named)?.value ?? ctx.standIn;
   if (!name || !sections.has('client')) {
     plan.left.push({ section: 'client', label: 'Name', why: name ? 'the client section is not approved' : named ? ASKED : 'no file gives it' });
     return plan;

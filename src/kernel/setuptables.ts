@@ -136,6 +136,33 @@ export interface Look {
   /** the lines above the headings, as one text */
   above: string;
 }
+const under = (t: Table, h: string): 'dates' | 'figures' | 'codes' | 'words' => {
+  if (dated(t, h)) return 'dates';
+  const v = column(t, h).map((x) => x.v.trim()).filter(Boolean);
+  if (v.length && v.filter((x) => /^[\d.,\s]+\s*(?:kgs?|kilos?|mt|t|tonnes?)?\.?$/i.test(x)).length >= v.length * 0.7) return 'figures';
+  return v.length && v.every((x) => /\d/.test(x) && !/\s\w+\s/.test(x)) ? 'codes' : 'words';
+};
+type Shape = [key: string, heading: RegExp, under: ReturnType<typeof under>];
+const ENDS: Shape[] = [
+  ['origin', /^(?:load(?:s|ed|ing)?|pick(?:ed|s)?[- ]?up|port out|out of|start(?:s|ing)?|collect(?:s|ed|ion)?|leaves?|departs?)\b(?:\s+(?:at|in|from|port|point|place|town|city))?$/i, 'words'],
+  ['destination', /^(?:unload(?:s|ed|ing)?|drop(?:s|ped)?(?:[- ]?off)?|port in|into|deliver(?:s|ed|y)?|discharg(?:e|es|ed|ing)|ends?|arrives?|going|goes|bound|lands?)\b(?:\s+(?:at|in|to|for|port|point|place|town|city))?$/i, 'words'],
+  ['carrier', /^(?:the )?(?:haulier|carrier|transporter|shipping line|airline|trucker|operator)\b/i, 'words'],
+];
+const SHAPES: Partial<Record<TableKind, Shape[]>> = {
+  rates: [...ENDS, ['validTo', /^(?:last|until|till|up ?to|ends?|expir\w*|(?:good|valid|holds?) (?:till|until|to|up ?to))\b/i, 'dates'], ['validFrom', /^(?:first|from|starts?|since|effective|applies|as (?:of|from)|(?:good|valid|holds?)(?: from)?)\b/i, 'dates']],
+  shipments: [
+    ...ENDS,
+    ['depart', /^(?:planned |expected )?(?:sail(?:s|ing)?|depart(?:s|ure)?|leav(?:es|ing)|load(?:s|ing)?|dispatch|despatch|collect(?:s|ion)?|pick[- ]?up|fl(?:y|ies|ight)|start(?:s)?|goes out|rolls)\b(?:\s+(?:on|day|date|planned|plan))?$/i, 'dates'],
+    ['arrive', /^(?:planned |expected )?(?:arriv(?:es|al)|due|lands?|landing|reach(?:es)?|deliver(?:s|y)?|unload(?:s|ing)?|berth(?:s|ing)?|there)\b(?:\s+(?:in|on|by|at|day|date|planned|plan))?$/i, 'dates'],
+    ['ref', /^(?:our |desk )?(?:journey|trip|booking|shipment|consignment|load|job|run|docket|movement|move|transport|voyage)\b(?:\s*(?:no|number|id|ref\w*|code)\.?)?$/i, 'codes'],
+  ],
+  orders: [
+    ['po', /^(?:our |your |client'?s? |customer'?s? |sales |purchase |export |dispatch )?(?:orders?|po|p\.o\.|indent|requisition)\b(?:\s*(?:no|number|id|ref\w*|code)\.?)?$/i, 'codes'],
+    ['weight', /^(?!.*\b(?:net|tare|each|per|limit|max\w*)\b).*\b(?:weight|wt|gross|kgs?|kilos?|tonnes?|mt)\b/i, 'figures'],
+    ['destination', /^(?:going to|goes to|for|ship(?:s|ped)? to|deliver(?:s|ed|y)? (?:to|at)|depot|store|buyer'?s store|bound for)$/i, 'words'],
+  ],
+  sites: [['name', /^(?:called|names?(?: of (?:place|site|store))?|places?|sites?|stores?|depots?|units?|buildings?)$/i, 'words']],
+};
 const looked = new WeakMap<string[][], Map<string, Look>>();
 /** A sheet read as one kind. The same sheet is asked about many times over, so the answer is kept with its rows. */
 export function look(rows: string[][], kind: TableKind, said?: SheetMapping): Look {
@@ -175,6 +202,17 @@ function lookAt(rows: string[][], kind: TableKind, said?: SheetMapping): Look {
     if (!g.length && unit && qty && !heads.some((x) => /\b(?:weight|wt)\b/i.test(x)) && column(table, unit).some((x) => unitIn(x.v))) known.weight = qty;
   }
   const matches = suggestMatches(table, fields, spec, known).map((m) => (kind === 'orders' && m.field.key === 'weight' && EACH.test(m.column) ? { ...m, column: '', how: 'none' as const, doubt: undefined } : m)).map((m) => (m.how === 'similar' && QUIET.has(m.field.key) ? { ...m, column: '', how: 'none' as const, doubt: undefined } : m));
+  const mode = matches.find((m) => m.field.key === 'mode');
+  const byMode = mode && !mode.column ? heads.find((h) => { const v = column(table, h).map((x) => x.v.trim()); return v.length > 1 && v.every((x) => /^(?:by )?(?:road|air|sea|ocean|ship|truck|surface|flight|water)$/i.test(x)); }) : undefined;
+  if (byMode) Object.assign(mode!, { column: byMode, how: 'name', doubt: undefined, sample: column(table, byMode)[0]?.v ?? '' });
+  // a heading nobody listed, read by its first word and by what stands under it: "Unloads at" over towns, "Sails" over dates
+  const taken = () => matches.flatMap((m) => (m.column && m.how !== 'similar' ? [m.column] : []));
+  for (const [key, re, what] of SHAPES[kind] ?? []) {
+    const m = matches.find((x) => x.field.key === key);
+    if (!m || (m.column && m.how !== 'similar') || said?.[key]) continue;
+    const fit = heads.filter((h) => !taken().includes(h) && re.test(h.trim()) && under(table, h) === what);
+    if (fit.length === 1) Object.assign(m, { column: fit[0], how: 'name', doubt: undefined, sample: column(table, fit[0])[0]?.v ?? '' });
+  }
   return { table, matches, by: (key) => matches.some((m) => m.field.key === key && m.column && m.how !== 'similar'), above: rows.slice(0, table.headerRow - 1).map((r) => r.filter((c) => c.trim()).join(' ')).filter(Boolean).join(' · ') };
 }
 /** "Rs per trip" and "USD per box" in one column: the currency and what the rate is charged per, as two columns. */
