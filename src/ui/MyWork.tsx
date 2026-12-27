@@ -1,5 +1,5 @@
 import { waitingFor } from '@/kernel/agents/book';
-import { openTab } from './paths';
+import { openTab, usePathTabs } from './paths';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT } from '@/kernel/ref';
@@ -18,6 +18,8 @@ import type { Note } from '@/kernel/notes';
 const D = 864e5;
 // #547: the playbook review queue and "what the app learned from my work" load only when opened
 const PlaybookQueue = lazy(async () => ({ default: (await import('./KnowHow')).PlaybookQueue }));
+// #1413: how this person usually decides, and the switch for each
+const HowIDecide = lazy(async () => ({ default: (await import('./HowIDecide')).HowIDecide }));
 const LearnedFromMe = lazy(async () => ({ default: (await import('./KnowHow')).LearnedFromMe }));
 
 /** One person's desk: what is theirs, what nobody has picked up, what is waiting on them, and the shift handover. */
@@ -30,7 +32,8 @@ export function MyWork() {
   const [allTeam, setAllTeam] = useState(false);
   const [older, setOlder] = useState(false);
   const [teamView, setTeamView] = useState(false);
-  const [knowView, setKnowView] = useState<null | 'queue' | 'mine'>(null);
+  const [knowView, setKnowView] = useState<null | 'queue' | 'mine' | 'decide'>(null);
+  usePathTabs('mywork', ['desk', 'decide'], knowView === 'decide' ? 'decide' : 'desk', (t) => setKnowView(t === 'decide' ? 'decide' : null)); // a decision’s “How you decide” link opens it here
 
   const w = useMemo(() => myWork(k.exceptions, k.shipments, k.watching, k.me, k.now), [k.exceptions, k.shipments, k.watching, k.me, k.now]);
   const plansWaiting = k.plans.filter((p) => !p.decided && k.now - p.createdAt < 3 * D);
@@ -115,14 +118,14 @@ export function MyWork() {
       <div className="h-full overflow-y-auto">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line bg-panel px-5 pb-3 pt-4">
           <div>
-            <div className="text-[12px] text-muted">My work · learning from experience</div>
-            <h1 className="text-page font-semibold">{knowView === 'queue' ? 'Playbook drafts' : 'What the app learned from my work'}</h1>
+            <div className="text-[12px] text-muted">My work · {knowView === 'decide' ? 'yours to see and switch off' : 'learning from experience'}</div>
+            <h1 className="text-page font-semibold">{knowView === 'queue' ? 'Playbook drafts' : knowView === 'decide' ? 'How you decide' : 'What the app learned from my work'}</h1>
           </div>
           <Btn kind="line" onClick={() => setKnowView(null)}>
             Back to my desk
           </Btn>
         </div>
-        <Suspense fallback={<p className="p-4 text-[12.5px] text-muted">Loading…</p>}>{knowView === 'queue' ? <PlaybookQueue /> : <LearnedFromMe />}</Suspense>
+        <Suspense fallback={<p className="p-4 text-[12.5px] text-muted">Loading…</p>}>{knowView === 'queue' ? <PlaybookQueue /> : knowView === 'decide' ? <HowIDecide /> : <LearnedFromMe />}</Suspense>
       </div>
     );
   if (teamView && k.isAdmin)
@@ -164,6 +167,9 @@ export function MyWork() {
               Playbook drafts
             </Btn>
           )}
+          <Btn kind="line" onClick={() => setKnowView('decide')} title="The choices you nearly always make, and whether they are offered first">
+            How you decide
+          </Btn>
           <Btn kind="line" onClick={() => setKnowView('mine')} title="What the app learned from the cases you handled, and the opt-out">
             Learned from my work
           </Btn>

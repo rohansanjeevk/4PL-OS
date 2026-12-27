@@ -13,6 +13,8 @@ const AcctExport = lazy(() => import('./AcctExport').then((m) => ({ default: m.A
 const MoneyFlow = lazy(() => import('./MoneyFlow').then((m) => ({ default: m.MoneyFlow })));
 // every invoice from arrival to outcome (#1403) loads when its tab is opened
 const BeforePaying = lazy(() => import('./BeforePaying').then((m) => ({ default: m.BeforePaying })));
+// how this person usually decides a charge like this (#1413) loads with an invoice in review
+const InvoiceHabit = lazy(() => import('./HabitLines').then((m) => ({ default: m.InvoiceHabit })));
 import { PriceSteps } from './PriceSteps';
 import { Dnd } from './Dnd';
 import { ContractReader } from './ContractReader';
@@ -24,8 +26,9 @@ import { peekFocus } from './noteopen';
 import { BillsAtArrival, CustomsReady, EuCarbon, FinanceDesk, Loading, ProspectAudit, Recoveries } from './screens';
 import { useKernel } from '@/kernel/kernel';
 import type { ShipmentState } from '@/kernel/types';
+import type { Lead } from './HabitLines';
 import { useUi } from './Shell';
-import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat } from './bits';
+import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat, useDialog } from './bits';
 import { NumberBox } from './NumberBox';
 import { openTab, TabNav, usePathTabs } from './paths';
 import { accruedTotal, CHARGE_LABEL, chargeFromText, conv, marketCards, money, simInvoices, withArchived, type CardState, type ChargeCode, type Invoice, type InvoiceLine, type InvoiceState, type LineStatus, type RateCard } from '@/kernel/audit';
@@ -406,6 +409,7 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
   const [ovLine, setOvLine] = useState<number | null>(null);
   const [ovReason, setOvReason] = useState('');
   const [disputing, setDisputing] = useState(false);
+  const [lead, setLead] = useState<Lead>(null); // this person usually accepts a charge like this, so that comes first (#1413)
   const [credit, setCredit] = useState(inv.dispute ? String(inv.dispute.amount.toFixed(2)) : '');
   const flagged = inv.matches.filter((m) => m.status === 'over' || m.status === 'included' || m.status === 'unexpected' || m.status === 'duplicate');
   const blocking = inv.matches.filter((m) => m.status === 'no-evidence' || m.status === 'unmatched');
@@ -576,9 +580,19 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
         {inv.status === 'Review' && (
           <>
             {flagged.length > 0 && (
-              <Btn kind="solid" disabled={busy || !k.canWrite} onClick={() => setDisputing(true)}>
-                Dispute {flagged.length} line{flagged.length > 1 ? 's' : ''} ({money(inv.overbilled, inv.ccy)})
-              </Btn>
+              <>
+                <Suspense fallback={null}>
+                  <InvoiceHabit inv={inv} onLead={setLead} />
+                </Suspense>
+                {lead && (
+                  <Btn kind="solid" disabled={busy || !k.canWrite} onClick={() => setOvLine(flagged[0].n)}>
+                    Accept with a reason
+                  </Btn>
+                )}
+                <Btn kind={lead && !lead.beyond ? 'line' : 'solid'} disabled={busy || !k.canWrite} onClick={() => setDisputing(true)}>
+                  Dispute {flagged.length} line{flagged.length > 1 ? 's' : ''} ({money(inv.overbilled, inv.ccy)})
+                </Btn>
+              </>
             )}
             {!flagged.length && !blocking.length && inv.holds.length > 0 && <span className="text-[12px] text-amber">{inv.totalOff ? 'The lines match but do not come to the total. Ask the carrier which is right.' : 'Lines match; waiting on the hold above.'}</span>}
             {blocking.length > 0 && <span className="text-[12px] text-amber">{blocking.length} line{blocking.length > 1 ? 's need' : ' needs'} a match or evidence before approval. Accept with a reason if you have proof outside the system.</span>}
@@ -620,6 +634,7 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
   const rules = useMemo(() => ruleLetter(pack), [pack]);
   const [subject, setSubject] = useState(rules.subject);
   const [body, setBody] = useState(rules.body);
+  const [given, setGiven] = useState({ subject, body }); // the letter as it was given: anything else was typed
   const [by, setBy] = useState<'rules' | 'claude'>('rules');
   const [to, setTo] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -628,7 +643,7 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
   const valid = recips.length > 0 && recips.every((r) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r));
   const field = 'w-full rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[13px]';
   return (
-    <Modal title={`Dispute ${inv.number} · ${money(amount, inv.ccy)}`} onClose={onClose} wide>
+    <Modal title={`Dispute ${inv.number} · ${money(amount, inv.ccy)}`} onClose={onClose} wide typed={!!to.trim() || subject !== given.subject || body !== given.body}>
       <div className="space-y-2 p-4">
         <div className="flex flex-wrap gap-2">
           <Btn
@@ -653,6 +668,7 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
                 else {
                   setSubject(r.subject);
                   setBody(r.body);
+                  setGiven({ subject: r.subject, body: r.body });
                   setBy('claude');
                 }
               } catch (e) {
@@ -665,7 +681,7 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
             Rewrite with Claude
           </Btn>
           {by === 'claude' && (
-            <Btn disabled={!!busy} onClick={() => (setSubject(rules.subject), setBody(rules.body), setBy('rules'))}>
+            <Btn disabled={!!busy} onClick={() => (setSubject(rules.subject), setBody(rules.body), setGiven({ subject: rules.subject, body: rules.body }), setBy('rules'))}>
               Back to the rule-based letter
             </Btn>
           )}
@@ -715,10 +731,14 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
   );
 }
 
-function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+function Modal({ title, onClose, children, wide, typed = false }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean; /** something typed would be lost: Escape and a click outside ask first */ typed?: boolean }) {
+  const [asking, setAsking] = useState(false);
+  const leave = () => (typed ? setAsking(true) : onClose());
+  const dialog = useDialog(leave); // focus stays inside, Escape closes, focus returns (#347)
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-black/30 p-4 pt-[6vh]" onClick={onClose}>
-      <div className={cx('rounded-[6px] border border-line bg-raise shadow-2xl', wide ? 'w-[min(820px,96vw)]' : 'w-[min(600px,96vw)]')} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
+    // a press outside leaves the focus where it was, so Keep typing returns to the same box
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-black/30 p-4 pt-[6vh]" onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()} onClick={leave}>
+      <div className={cx('rounded-[6px] border border-line bg-raise shadow-2xl', wide ? 'w-[min(820px,96vw)]' : 'w-[min(600px,96vw)]')} onClick={(e) => e.stopPropagation()} ref={dialog} tabIndex={-1} aria-modal="true" role="dialog" aria-label={title}>
         <div className="flex items-center border-b border-line px-4 py-3">
           <div className="flex-1 text-[14px] font-semibold">{title}</div>
           <button onClick={onClose} className="px-2 text-muted hover:text-ink" aria-label="Close">
@@ -726,6 +746,25 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose: () 
           </button>
         </div>
         {children}
+      </div>
+      {asking && <AskDiscard onKeep={() => setAsking(false)} onDiscard={onClose} />}
+    </div>
+  );
+}
+
+/** Asked over a dialog that holds typed text (#1548). Escape and a click outside keep the text. */
+function AskDiscard({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => void }) {
+  const dialog = useDialog(onKeep);
+  return (
+    <div className="fixed inset-0 z-10 flex items-start justify-center bg-black/30 p-4 pt-[20vh]" onClick={(e) => (e.stopPropagation(), onKeep())}>
+      <div className="w-[min(360px,92vw)] rounded-[6px] border border-line bg-raise p-4 shadow-2xl" onClick={(e) => e.stopPropagation()} ref={dialog} tabIndex={-1} aria-modal="true" role="alertdialog" aria-label="Discard what you typed?">
+        <p className="text-[14px] font-semibold">Discard what you typed?</p>
+        <div className="mt-3 flex gap-2">
+          <Btn kind="solid" onClick={onKeep}>
+            Keep typing
+          </Btn>
+          <Btn onClick={onDiscard}>Discard</Btn>
+        </div>
       </div>
     </div>
   );
@@ -759,11 +798,13 @@ function EnterInvoice({ init, onEntered, onClose }: { init: Partial<Invoice>; on
   const [lines, setLines] = useState<InvoiceLine[]>(init.lines?.length ? init.lines : [{ n: 1, code: 'BASE', description: 'Freight charges', ref: '', amount: 0 }]);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const now = JSON.stringify([partyId, number, date, ccy, lines]);
+  const [given] = useState(now); // the form as it opened: anything else was typed
   const total = lines.reduce((a, l) => a + (Number(l.amount) || 0), 0);
   const set = (i: number, p: Partial<InvoiceLine>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...p } : l)));
   const field = 'h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[16px] sm:text-[12.5px]';
   return (
-    <Modal title={init.docRef ? `Invoice from ${init.docRef}` : 'Enter a carrier invoice'} onClose={onClose} wide>
+    <Modal title={init.docRef ? `Invoice from ${init.docRef}` : 'Enter a carrier invoice'} onClose={onClose} wide typed={now !== given}>
       <div className="space-y-3 p-4">
         <div className="grid grid-cols-2 gap-2 text-[12.5px] text-muted sm:grid-cols-4">
           <label>
@@ -807,10 +848,10 @@ function EnterInvoice({ init, onEntered, onClose }: { init: Partial<Invoice>; on
             {lines.map((l, i) => (
               <tr key={i}>
                 <td className="pr-1 pb-1">
-                  <input className={cx(field, 'w-full')} value={l.description} onChange={(e) => set(i, { description: e.target.value, code: chargeFromText(e.target.value) })} />
+                  <input aria-label={`Line ${i + 1} description`} className={cx(field, 'w-full')} value={l.description} onChange={(e) => set(i, { description: e.target.value, code: chargeFromText(e.target.value) })} />
                 </td>
                 <td className="pr-1 pb-1">
-                  <select className={field} value={l.code} onChange={(e) => set(i, { code: e.target.value as ChargeCode })}>
+                  <select aria-label={`Line ${i + 1} charge type`} className={field} value={l.code} onChange={(e) => set(i, { code: e.target.value as ChargeCode })}>
                     {(Object.keys(CHARGE_LABEL) as ChargeCode[]).map((c) => (
                       <option key={c} value={c}>
                         {CHARGE_LABEL[c]}
@@ -819,13 +860,13 @@ function EnterInvoice({ init, onEntered, onClose }: { init: Partial<Invoice>; on
                   </select>
                 </td>
                 <td className="pr-1 pb-1">
-                  <input className={cx(field, 'mono w-full')} value={l.ref} onChange={(e) => set(i, { ref: e.target.value })} />
+                  <input aria-label={`Line ${i + 1} container, AWB, LR or reference`} className={cx(field, 'mono w-full')} value={l.ref} onChange={(e) => set(i, { ref: e.target.value })} />
                 </td>
                 <td className="pr-1 pb-1">
                   <NumberBox aria-label={`Line ${i + 1} amount`} className={cx(field, 'w-28 text-right')} value={l.amount} onValue={(amount) => set(i, { amount })} />
                 </td>
                 <td className="pb-1">
-                  <button className="px-1 text-muted hover:text-red" onClick={() => setLines(lines.filter((_, j) => j !== i).map((x, j) => ({ ...x, n: j + 1 })))} aria-label="Remove line">
+                  <button className="px-1 text-muted hover:text-red" onClick={() => setLines(lines.filter((_, j) => j !== i).map((x, j) => ({ ...x, n: j + 1 })))} aria-label={`Remove line ${i + 1}`}>
                     ✕
                   </button>
                 </td>
