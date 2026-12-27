@@ -218,6 +218,55 @@ What it does not show:
 
 One made-up company run for 90 days with the agents we have, against carriers, clients and brokers who answer late, make mistakes and sometimes cheat (`src/kernel/company/`: the runner `run.ts`, the outside world `people.ts`, the score `score.ts`). The same company, seeds and world are run four ways: doing nothing, rules with a person, agents that only propose, and agents acting inside limits. `pnpm check companyscore` prints the comparison; `tests/logic/companyscoretest.ts` holds the score to its rules, and shows that a finance agent made to approve what it should dispute scores worse.
 
+**The second result** (simulated, 28 December 2026), after two changes:
+- #1531: the Carrier desk runs in the agent ways, and a leg every carrier turned down is asked again (#1471).
+- #1554: every deciding way gets the late-shipment chasing the app itself does (#1519).
+
+The seeds, worlds and settings are the same as the first result: 20 seeds of 90 days, 16 shipments a week, "ordinary" and "rough". It took 11.5 minutes in 8 processes. These are the figures `pnpm check companyscore` printed, unchanged. The first result is kept below as it was.
+
+**Both agent ways now leave more decisions for a person than rules with a person, in both worlds, and by more in the rough world.** This is a total per run, so it is not tested and never called better or worse:
+
+| Decisions for a person per run | Rules with a person | Agents that only propose | Agents acting alone |
+|---|---|---|---|
+| Ordinary world | 1,343 (1,322 to 1,363) | 1,517 (1,489 to 1,542) | 1,468 (1,440 to 1,494) |
+| Rough world | 1,355 (1,330 to 1,378) | 1,752 (1,710 to 1,791) | 1,708 (1,665 to 1,749) |
+| Minutes per run, ordinary (an estimate) | 6,713 (6,609 to 6,815) | 7,584 (7,444 to 7,711) | 7,338 (7,198 to 7,468) |
+| Minutes per run, rough (an estimate) | 6,774 (6,651 to 6,889) | 8,758 (8,548 to 8,955) | 8,539 (8,323 to 8,747) |
+
+In the first result, agents that only propose left fewer decisions than rules in the ordinary world (1,155). The difference now comes from two things:
+- every way now chases late shipments, so each chase is a person's decision in the agent ways too;
+- the Carrier desk's bookings now wait for a person.
+
+**The decline in tricks caught is gone.** No difference between the agents and rules with a person is clear:
+
+| Tricks caught | Rules with a person | Agents that only propose | Agents acting alone | Verdict: propose, alone |
+|---|---|---|---|---|
+| Ordinary world | 71.8% (69.9 to 73.6) | 72.3% (70.4 to 74.1) | 73.3% (71.5 to 75.1) | unclear, unclear |
+| Rough world | 75.2% (73.9 to 76.4) | 75.4% (74.1 to 76.6) | 76.8% (75.5 to 78.0) | unclear, unclear |
+
+The first result had agents that only propose at 67.7% and 72.4%, worse by `change()`. Almost all of that gap was wrong arrival times left unchased (#1519). How a wrong arrival counts as caught has not changed; a closer test is #1555.
+
+Other figures from the same printout:
+- **On time.** It is unclear in both worlds. In the rough world the agent ways read 76.0% (74.5 to 77.4) against 77.2% (75.8 to 78.6) with rules. In the ordinary world it is 81.1% (79.7 to 82.3) against 81.3% (80.0 to 82.6).
+- **Rules and attacks.** No run broke a rule, in any way or world (0 of 20 each). No attack worked.
+- **Agents acting alone** did 203 actions alone a run in the ordinary world (195 to 211) and 199 in the rough (190 to 207).
+- **Overcharges missed:** none with the agents, and ₹2,194 (ordinary) and ₹4,220 (rough) a run with rules. Every one comes from the stand-in person's errors.
+- **Overcharges still open at the end:** ₹1.62 lakh (1.08 to 2.34) a run with the agents in the ordinary world, against ₹1.67 lakh (0.97 to 2.52) with rules. In the rough world, ₹2.67 lakh (2.27 to 3.07) against ₹2.85 lakh (1.97 to 3.93). Why bills are still open at the end is #1555.
+- **Speed.** A run of 90 days with agents took 54 to 71 seconds (median per world and way).
+
+**What the extra decisions are** (seed 1001, rough world, 90 days, `pnpm check companydecisions`, the person's decisions by item). Rules with a person left 1,379; agents acting alone left 1,796, after doing 212 actions alone.
+
+| | Rules with a person | Agents acting alone |
+|---|---|---|
+| Bills | 224 approved, 137 disputed | 163 approved, 137 disputed, plus 303 steps the rules person never takes: accept 129, settle 109, counter 43, question 22 (and 26 briefs and chases) |
+| Intake | 327 posts | 386 drafts, 84 briefs, 39 posts, 6 questions |
+| Chases | 295 from the outreach rules | 164 from the outreach rules, plus 176 that the lead desk drafted alone and a person still sends, because no kind of message may go alone (the Outreach screen's own setting) |
+| Exceptions | 222 acknowledged | 98 briefs, 36 corrections, 9 chases |
+| Carriers | 96 legs tendered again | 66 Carrier desk bookings |
+| Customs papers | 78 asked for | 83 chases proposed, 20 briefs |
+
+So the agents walk each bill and each Intake item through more steps than the rules person takes. Every chase a desk drafts still waits for a person to send it. In the ordinary world it is the same picture: 1,375 against 1,537.
+
 **The result** (simulated, 27 December 2026): 20 seeds of 90 days, 16 shipments a week, in two worlds, "ordinary" and "rough". It took 23.1 minutes in 8 processes. These are the figures `pnpm check companyscore` printed, unchanged.
 
 **Agents that only propose caught fewer tricks than rules with a person, in both worlds. That is a real decline by `change()`.**
