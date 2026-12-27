@@ -8,6 +8,8 @@ import { connectorsHere } from '@/kernel/ai';
 import { CLIENTS, PARTIES } from '@/kernel/ref';
 import { ARRIVES, connectionPlan, feedSources, HOLDS, projectDataPlan, projectImports, ROUTE_WORD, SYSTEMS, type ArriveId, type DataPlan, type FeedEnv, type Holds, type SystemId } from '@/kernel/datafeeds';
 import { practice4pl, practiceShipper } from '@/kernel/connectpractice';
+import { connectPracticeOptions, runConnectPractice } from '@/kernel/connectpracticereaders';
+import type { PracticeReaderRun } from '@/kernel/practicereaders';
 import { untouched, withdrawEvents } from '@/kernel/shipsheet';
 import { useUi } from './Shell';
 import { openTab } from './paths';
@@ -131,9 +133,11 @@ function PlanView({ env, have, go, pick }: { env: FeedEnv; have: ReturnType<type
   const saved = useMemo(() => projectDataPlan(k.events), [k.events]);
   const [draft, setDraft] = useState<DataPlan | null>(null);
   const [msg, setMsg] = useState('');
+  const [practiceRuns, setPracticeRuns] = useState<Record<string, PracticeReaderRun>>({});
   const p = draft ?? saved ?? { systems: [], arrives: [], carriers: [] };
   const flip = <T,>(l: T[], x: T) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x]);
   const items = connectionPlan(p, env, have);
+  const practiceOptions = connectPracticeOptions(p.systems);
   const may = k.canWrite && k.can('DATA_PLAN_SET');
   return (
     <section aria-label="Your connections" className="border-t border-line" data-testid="connection-plan">
@@ -174,6 +178,25 @@ function PlanView({ env, have, go, pick }: { env: FeedEnv; have: ReturnType<type
                 <div className="text-small text-muted">
                   {x.route}. {x.note}
                 </div>
+                {x.id === 'system' && k.canSimulate && k.workspace === 'sandbox' && practiceOptions.length > 0 && (
+                  <div className="mt-2 space-y-2" aria-label="Simulated system samples">
+                    <p className="text-small text-muted">These samples are simulated and stay in this page. A live connection needs a sign-in or key kept on the server (#1206).</p>
+                    {practiceOptions.map(option => {
+                      const run = practiceRuns[option.id];
+                      return <div key={option.id} className="text-small">
+                        <Btn kind="line" onClick={() => setPracticeRuns(previous => ({ ...previous, [option.id]: runConnectPractice(option.id, k.workspace) }))}>Try a sample from {option.name}</Btn>
+                        {run && <div className="mt-1" data-testid={`connect-practice-${option.id}`}>
+                          <p className="font-medium">Simulated candidates</p>
+                          {run.candidates.length ? <ul className="list-disc pl-5">{run.candidates.map((c, i) => <li key={i}>{c}</li>)}</ul> : <p>None.</p>}
+                          <p className="font-medium">Refused from the sample</p>
+                          {run.refused.length ? <ul className="list-disc pl-5">{run.refused.map((reason, i) => <li key={i}>{reason}</li>)}</ul> : <p>Nothing refused.</p>}
+                          <p className="font-medium">Refused from a deliberately broken sample</p>
+                          {run.brokenRefused.length ? <ul className="list-disc pl-5">{run.brokenRefused.map((reason, i) => <li key={i}>{reason}</li>)}</ul> : <p>Nothing refused.</p>}
+                        </div>}
+                      </div>;
+                    })}
+                  </div>
+                )}
               </div>
               <div className="flex flex-col items-end gap-1 text-small">
                 <span className={x.state === 'now' ? 'text-ok' : x.state === 'practice' ? 'text-amber' : 'text-muted'}>{x.done ? 'Here' : ROUTE_WORD[x.state]}</span>
