@@ -3,7 +3,8 @@
 // the exemption notifications the team adds, which apply to a shipment only when the shipment claims them.
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { exemptionErrors, LEVEL_LABEL, lookupTariff, tariffBook, tariffCode, tariffDate, scheduleDate, WORKED_EXAMPLE, type Exemption } from '@/kernel/tariff';
+import { exemptionErrors, LEVEL_LABEL, lookupTariff, tariffBook, tariffCode, tariffDate, WORKED_EXAMPLE, type Exemption } from '@/kernel/tariff';
+import { scheduleDate } from '@/kernel/sheetreads';
 import { dutyOn } from '@/kernel/landed';
 import { Btn, cx, Intro } from './bits';
 import { Loading, SheetImport } from './screens';

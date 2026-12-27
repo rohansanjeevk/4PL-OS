@@ -11,6 +11,7 @@
 // check (container and air waybill check digits, a date that cannot be read, invoice lines that do not add up
 // to the total), times the OCR's own confidence in the words of the value (1 for a PDF text layer or a text
 // file). It is the reader's estimate, not a measured accuracy.
+import * as clock from './clock';
 import type { ShipmentState } from './types';
 import { CLIENT, LOC, LOCATIONS, PARTIES, PARTY } from './ref';
 import { parseWhen, resolveLocation, type Candidate, type RefType } from './intake';
@@ -543,7 +544,7 @@ function statusPlace(text: string): { location?: string; raw?: string; unknown?:
 }
 
 /** Reads a plain carrier status sentence into a milestone, or undefined when it is not one (#530). */
-export function parseStatus(text: string, refs: Partial<Record<RefType, string>>, now = Date.now()): StatusReading | undefined {
+export function parseStatus(text: string, refs: Partial<Record<RefType, string>>, now = clock.now()): StatusReading | undefined {
   if (STATUS_INSTRUCTION.test(text)) return undefined;
   // cut a quoted older message: everything from its header down is not this message's news
   const cut = text.search(/^\s*(?:>|On .{0,80}wrote:|-{2,}\s*Original Message|From:.*\nSent:)/im);

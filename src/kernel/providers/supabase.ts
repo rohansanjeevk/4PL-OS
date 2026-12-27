@@ -5,6 +5,7 @@
 //
 // The project URL and publishable (anon) key are public by design: row-level security is the guard.
 // The service-role key never goes into the browser or a build.
+import * as clock from '../clock';
 import type { Listing, MarketQuote, MarketRequest } from '../marketplace';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Backend, RawDoc } from '../store';
@@ -799,7 +800,7 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
       async savePrefs(p) {
         const { data: u } = await sb.auth.getUser();
         if (!u.user) throw new Error('Sign in to change your alerts.');
-        const row = { team_id: team, user_id: u.user.id, plans: p.plans, radar: p.radar, quiet_from: p.quietFrom, quiet_to: p.quietTo, tz: p.tz, updated_at: new Date().toISOString() };
+        const row = { team_id: team, user_id: u.user.id, plans: p.plans, radar: p.radar, quiet_from: p.quietFrom, quiet_to: p.quietTo, tz: p.tz, updated_at: new Date(clock.now()).toISOString() };
         const { error } = await sb.from('notify_prefs').upsert(row, { onConflict: 'team_id,user_id' });
         if (error && /radar/.test(error.message)) {
           // the radar column's migration is not applied yet: save the rest rather than refuse the change

@@ -1,5 +1,6 @@
 // Evolution controller: the loop that writes, tests, ships, watches and rolls back the OS's own code,
 // and rewrites its own improvement strategy. Runs in whichever browser has the OS open.
+import * as clock from './clock';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { onTime, primaryMode } from './analytics';
 import { useKernel } from './kernel';
@@ -283,7 +284,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
   const lastWrite = useRef(0);
   const write = useCallback(async (e: EvolveEvent, key: string) => {
     // never the same moment twice: a promotion counts only after the check that allows it, and events are read in time order (#908)
-    const t = (lastWrite.current = Math.max(Date.now(), lastWrite.current + 1));
+    const t = (lastWrite.current = Math.max(clock.now(), lastWrite.current + 1));
     const kk = kRef.current;
     await kk.writeRaw({ ...e, id: evtId('evolve', key), aggregateId: 'evolve', shipmentId: '_evolve', occurredAt: t, recordedAt: t, source: 'manual', actor: kk.me } as KernelEvent);
   }, []);
@@ -309,7 +310,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
         if (!a) evBy.set(e.shipmentId, (a = []));
         a.push(e);
       }
-      const ds: Dataset = { ...(await buildBench(evBy, all, Date.now(), { source: 'live', label: 'Live history', max: 2000 })), workspace };
+      const ds: Dataset = { ...(await buildBench(evBy, all, clock.now(), { source: 'live', label: 'Live history', max: 2000 })), workspace };
       if (kRef.current.workspace === workspace) setLiveBench(ds);
       return ds;
     } finally {
@@ -325,7 +326,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     const t0 = performance.now();
     try {
       const W = new World(cfg.opts);
-      const now = Math.floor(Date.now() / D) * D;
+      const now = Math.floor(clock.now() / D) * D;
       const n = Math.round(cfg.days * cfg.perDay);
       const all = new Map<string, ShipmentState>();
       const evBy = new Map<string, KernelEvent[]>();
@@ -413,7 +414,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     const key = finalKey(kind, bench, c.after);
     sameWorkspace(ds);
     await write({ type: 'FINAL_SET_CHOSEN', key, kind, bench, ...c, harness: HARNESS }, `final:${key}`);
-    return { key, kind, bench, ...c, harness: HARNESS, chosenAt: Date.now(), checks: [], retired: null };
+    return { key, kind, bench, ...c, harness: HARNESS, chosenAt: clock.now(), checks: [], retired: null };
   };
   const scoreKind = async (kind: GatedKind, code: string, items: Dataset) => {
     const { test } = parts(kind, items);
@@ -569,7 +570,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     const kk = kRef.current;
     const live = evoRef.current.active[m.kind] ?? (SEED[m.kind] as ModuleState);
     const all = [...kk.shipments.values(), ...kk.archived.values()];
-    const t = Date.now();
+    const t = clock.now();
     const ctx = { hc: new HistCache(all.filter((s) => s.actualDelivery)), net: new NetIndex(all) };
     // the facts the live version is given: the built-in arrival, not one another version has already moved
     const ships = all
@@ -615,10 +616,10 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     const inLive = kRef.current.workspace === 'live' && gated(m.kind);
     if (inLive && !(st && provenReal(st, evo.finalSets))) throw new Error('Only a version that also passed on real deliveries can run in Live.');
     const expectedLift = inLive ? +st!.real!.held!.lift.toFixed(4) : st?.metrics && st?.baseline ? +lift(st.metrics, st.baseline).toFixed(4) : 0;
-    await write({ type: 'MODULE_PROMOTED', moduleId: m.id, kind: m.kind, expectedLift, auto }, `${m.id}:promote:${Date.now()}`);
+    await write({ type: 'MODULE_PROMOTED', moduleId: m.id, kind: m.kind, expectedLift, auto }, `${m.id}:promote:${clock.now()}`);
   };
   const reject = async (m: ModuleState, reason: string) => write({ type: 'MODULE_REJECTED', moduleId: m.id, reason: reason.slice(0, 200) }, `${m.id}:reject`);
-  const rollback = async (m: ModuleState, reason: string, auto = false) => write({ type: 'MODULE_ROLLED_BACK', moduleId: m.id, kind: m.kind, reason: reason.slice(0, 200), auto }, `${m.id}:rollback:${Date.now()}`);
+  const rollback = async (m: ModuleState, reason: string, auto = false) => write({ type: 'MODULE_ROLLED_BACK', moduleId: m.id, kind: m.kind, reason: reason.slice(0, 200), auto }, `${m.id}:rollback:${clock.now()}`);
 
   // ---------- the improvement step ----------
   const lineage = (kind: ModuleKind) =>
@@ -781,7 +782,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     if (cur.parentVersion && y.n >= 8) {
       const py = yieldOf(cur.parentVersion);
       if (py.n >= 3 && y.rate < py.rate) {
-        await write({ type: 'STRATEGY_ADOPTED', version: cur.parentVersion, reason: `Reverted: v${cur.version} passed ${Math.round(y.rate * 100)}% of attempts vs ${Math.round(py.rate * 100)}% under v${cur.parentVersion}` }, `strategy:revert:${cur.version}:${Date.now()}`);
+        await write({ type: 'STRATEGY_ADOPTED', version: cur.parentVersion, reason: `Reverted: v${cur.version} passed ${Math.round(y.rate * 100)}% of attempts vs ${Math.round(py.rate * 100)}% under v${cur.parentVersion}` }, `strategy:revert:${cur.version}:${clock.now()}`);
         step(`Strategy v${cur.version} underperformed its parent. Reverted to v${cur.parentVersion}.`);
         return;
       }
@@ -813,7 +814,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
       setJob((j) => (j ? { ...j, label: `${j.label}: done` } : null));
     }
   };
-  const adoptStrategy = (version: number, reason: string) => write({ type: 'STRATEGY_ADOPTED', version, reason }, `strategy:adopt:${version}:${Date.now()}`);
+  const adoptStrategy = (version: number, reason: string) => write({ type: 'STRATEGY_ADOPTED', version, reason }, `strategy:adopt:${version}:${clock.now()}`);
 
   // ---------- supervisor: watch promoted modules on deliveries after promotion ----------
   useEffect(() => {
@@ -892,7 +893,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
       const kk = kRef.current;
       const st = evoRef.current;
       const live = st.active.eta ?? (SEED.eta as ModuleState);
-      const t = Date.now();
+      const t = clock.now();
       let ctx: { hc: HistCache; net: NetIndex } | undefined;
       for (const m of shadowing(st.modules.values())) {
         const ships = nextBatch(kk.shipments.values(), st.shadow.get(shadowKey(m.id, live.id)), t);
@@ -940,15 +941,15 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
       if (busy.current) return;
       // a hidden or offline tab (a laptop asleep overnight) only loses its calls half way: wait for the next turn (#6)
       if (document.hidden || navigator.onLine === false) {
-        setNextCycleAt(Date.now() + cadenceMin * 60_000);
+        setNextCycleAt(clock.now() + cadenceMin * 60_000);
         return;
       }
       const kind = GATED[turn.current++ % GATED.length];
       setCyclesLeft((c) => c - 1);
       await improveRef.current(kind, true);
-      setNextCycleAt(Date.now() + cadenceMin * 60_000);
+      setNextCycleAt(clock.now() + cadenceMin * 60_000);
     };
-    setNextCycleAt(Date.now() + 8000);
+    setNextCycleAt(clock.now() + 8000);
     const first = setTimeout(run, 8000);
     const iv = setInterval(run, cadenceMin * 60_000);
     return () => {
@@ -961,7 +962,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
   const viewData = useCallback(() => {
     const kk = kRef.current;
     return {
-      now: Date.now(),
+      now: clock.now(),
       shipments: [...kk.shipments.values(), ...kk.archived.values()].slice(0, 600).map((s) => ({
         ref: s.plan.ref,
         client: CLIENT[s.plan.clientId]?.short ?? s.plan.clientId,
@@ -1004,7 +1005,7 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
   };
   const pinView = async (module: ModuleDef) => {
     if (!evo.modules.has(module.id)) await write({ type: 'MODULE_PROPOSED', module }, `${module.id}:proposed`);
-    await write({ type: 'MODULE_PROMOTED', moduleId: module.id, kind: 'view', expectedLift: 0, auto: false }, `${module.id}:promote:${Date.now()}`);
+    await write({ type: 'MODULE_PROMOTED', moduleId: module.id, kind: 'view', expectedLift: 0, auto: false }, `${module.id}:promote:${clock.now()}`);
   };
   const unpinView = (m: ModuleState) => rollback(m, 'Unpinned');
   const proposeView = async (module: ModuleDef) => {

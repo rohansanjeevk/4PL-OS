@@ -88,7 +88,9 @@ interface Log {
   /** times recorded at a gate or by a broker, by shipment */
   outside: Map<string, number[]>;
 }
-const logs = new WeakMap<readonly KernelEvent[], Log>();
+// kept with how long the log was, since a practice run adds to one array all year: without that, the Checker would go on reading the
+// log as it stood the first time it looked
+const logs = new WeakMap<readonly KernelEvent[], { g: Log; n: number }>();
 const push = <K, V>(m: Map<K, V[]>, k: K, v: V) => void (m.get(k)?.push(v) ?? m.set(k, [v]));
 const lane = (mode: Mode, from: string, to: string) => `${mode}|${from}|${to}`;
 const laneId = (partyId: string, from: string, to: string) => `rc:${partyId}:${from}:${to}`;
@@ -102,7 +104,7 @@ function cardInForce(g: Log, partyId: string, from: string, to: string, day: num
 const sameCarrier = (a: string, b: string) => a === b || canonicalRef('party', a) === canonicalRef('party', b);
 function read(events: readonly KernelEvent[]): Log {
   const had = logs.get(events);
-  if (had) return had;
+  if (had && had.n === events.length) return had.g;
   const g: Log = { steps: new Map(), news: new Map(), pod: new Set(), delivered: new Set(), resolved: new Set(), chases: [], invoices: new Map(), came: new Map(), settled: new Map(), overridden: new Set(), disputed: new Map(), cards: new Map(), loads: new Map(), gone: new Set(), booked: new Map(), tenders: new Map(), orders: new Map(), space: new Map(), created: [], gate: new Map(), siteFree: new Map(), returned: new Map(), outside: new Map() };
   const appts = new Map<string, { sid: string; site: string }>();
   const filings = new Map<string, string>();
@@ -229,7 +231,7 @@ function read(events: readonly KernelEvent[]): Log {
     const was = g.gate.get(a.sid);
     g.gate.set(a.sid, { site: a.site, arrivedAt: r.arrivedAt ?? (was?.site === a.site ? was.arrivedAt : undefined), releasedAt: r.releasedAt ?? (was?.site === a.site ? was.releasedAt : undefined) });
   }
-  logs.set(events, g);
+  logs.set(events, { g, n: events.length });
   return g;
 }
 
