@@ -138,14 +138,14 @@ export interface Commands {
 /** Bring one decision back: checked again, then proposed through a person's command. Throws with the reason when it no
  *  longer fits. A plan comes back unapproved, under a new id; a load comes back planned, with no carrier, so a person
  *  still tenders and books it. Returns what was made. */
-export async function bringBack(d: Decision, b: Pick<BranchInfo, 'from' | 'name'> & { movedOn?: number }, t: Today, run: Commands, me: string, now: number): Promise<string> {
+export async function bringBack(d: Decision, b: Pick<BranchInfo, 'from' | 'name'> & Partial<Pick<BranchInfo, 'id' | 'colour'>> & { movedOn?: number }, t: Today, run: Commands, me: string, now: number): Promise<string> {
   const no = stillFits(d, b, t);
   if (no) throw new Error(no);
   // into live a load comes back with real carriers only; the autopilot is never switched on from a branch
   if (d.kind === 'load' && d.load) return run.planLoad([...d.load.orderIds], d.load.laneId, { simulated: b.from === 'live' ? false : d.load.simulated, autopilot: false });
   if (d.kind === 'plan' && d.plan) {
     const id = `${d.plan.id}-from-${b.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 20)}`;
-    const p: Plan = { ...JSON.parse(JSON.stringify(d.plan)), id, createdAt: now, by: me, summary: `Brought back from the branch "${b.name}". ${d.plan.summary}` };
+    const p: Plan = { ...JSON.parse(JSON.stringify(d.plan)), id, createdAt: now, by: me, summary: `Brought back from the branch "${b.name}". ${d.plan.summary}`, ...(b.id ? { branch: { id: b.id, name: b.name, colour: b.colour ?? '' } } : {}) };
     await run.savePlan(p);
     return id;
   }
