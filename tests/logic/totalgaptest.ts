@@ -7,6 +7,7 @@ import { payBoard } from '../../src/kernel/beforepaying';
 import { overpayments } from '../../src/kernel/findings';
 import { projectRecoveries } from '../../src/kernel/recovery';
 import { auditProspect, type ProspectLine } from '../../src/kernel/prospect';
+import { invoicesMatched } from '../../src/kernel/metrics';
 import type { KernelEvent } from '../../src/kernel/types';
 
 const D = 864e5;
@@ -47,6 +48,13 @@ ok('a tax line counts as a line', a.of('tax').status === 'Review' && a.of('tax')
 ok('a credit note keeps its own rules', a.of('credit').status === 'Clean' && !a.of('credit').holds.length);
 ok('a total that is not a number is never clean', a.of('broken').status === 'Review');
 ok('a foreign currency allows 5 cents, exactly', totalGap(100.05, [{ amount: 100 }], 'USD') === null && totalGap(100.06, [{ amount: 100 }], 'USD') === 0.06 && totalGap(101, [{ amount: 100 }], 'INR') === null);
+
+const forty = Array.from({ length: 40 }, () => ({ amount: 100 }));
+ok('a 40-line invoice may be out by half a rupee a line, and no more', totalGap(4020, forty, 'INR') === null && totalGap(3980, forty, 'INR') === null && totalGap(4020.01, forty, 'INR') === 20.01 && totalGap(3979.99, forty, 'INR') === -20.01);
+ok('and by half a cent a line in another currency', totalGap(4000.2, forty, 'USD') === null && totalGap(4000.21, forty, 'USD') === 0.21);
+ok('two lines or fewer keep the flat rupee', totalGap(202, forty.slice(0, 2), 'INR') === 2);
+const first = invoicesMatched(a.m.invoices);
+ok('“Matched first time” leaves out a total its lines do not come to', first.n === 7 && first.k === 3, JSON.stringify(first));
 
 const st = { invoices: a.m.invoices, ledger: projectRecoveries(base, now), threads: projectThreads(base), ships, cards: a.p.cards, contractFor: a.m.contractFor, sandbox: false };
 const steps = financeProposals(st, now);

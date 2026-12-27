@@ -125,10 +125,13 @@ export const money = (v: number, c: Ccy) => numberFormat(c === 'INR' ? 'en-IN' :
 
 /** Rounding allowed between two amounts that should be the same. */
 export const near = (c: Ccy) => (c === 'INR' ? 1 : 0.05);
-/** How far an invoice's stated total is from the sum of its lines: above zero when it asks for more, null when they agree within rounding (#1423). */
+/**
+ * How far an invoice's stated total is from the sum of its lines: above zero when it asks for more, null when they agree
+ * within rounding (#1423). Each line may be rounded by itself, so a long invoice is allowed half a unit a line.
+ */
 export function totalGap(total: number, lines: readonly { amount: number }[], c: Ccy): number | null {
   const gap = Math.round((total - lines.reduce((a, l) => a + l.amount, 0)) * 100) / 100;
-  return Math.abs(gap) <= near(c) ? null : gap;
+  return Math.abs(gap) <= Math.max(near(c), (c === 'INR' ? 0.5 : 0.005) * lines.length) + 1e-9 ? null : gap;
 }
 
 export function chargeFromText(t: string): ChargeCode {
