@@ -25,8 +25,8 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
 - `pnpm test:browser` – Playwright tests (`tests/browser/*.spec.ts`) against `artifact/`, served under a sub-path
 - CI (`.github/workflows/ci.yml`) runs type check, unit tests, build, artifact bundle and browser tests on
   every pull request and push to `main`. Those five are required checks, and so are Secret scan, Dependency audit
-  and CodeQL from `security.yml`. The Backend job (`pnpm test:backend` and the sign-in test against a local
-  Supabase) runs too but is not required: if your change touches `server/`, `supabase/` or a provider, wait for it.
+  and CodeQL from `security.yml`, and the Backend job (`pnpm test:backend` and the sign-in test against a local
+  Supabase; required since 27 December 2026, #879).
   A pull request that changes only Markdown in `docs/` or at the top level, and `tests/logic`, skips the browser
   tests and Backend (`scripts/app-affected.sh`)
   README "Test it" has the local commands
@@ -107,7 +107,7 @@ are the only things they have in common.
   request whose description says `Closes #<issue>`; merging closes the issue. Remove `in progress` if you
   stop without finishing, and say where you got to in a comment.
 - **Merging:** a session merges its own pull request once CI is green, unless the owner has asked to review
-  it first. `main` requires eight checks to pass (listed under Commands); it does not require the branch to be up to date with
+  it first. `main` requires nine checks to pass (listed under Commands); it does not require the branch to be up to date with
   `main`. The owner's account can bypass the rule, and every session uses it, so the rule only holds if no
   session bypasses it: never `gh pr merge --admin`, and never push code straight to `main`. The one exception is the
   small docs commit that records a published version in STATUS and CHANGELOG, which may still go straight to `main`.
