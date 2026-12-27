@@ -35,17 +35,27 @@ A second reading of every proposal before anything is done (`src/kernel/checker.
 - **It has no mode and no limit**, as it does nothing by itself. Stopping it stops everything from going alone.
 - Findings are recorded as `AGENT_CHECKED`, once per set of faults. Shadow proposals are not checked, as they wait for nobody.
 
-**How good it is** (simulated, rules only, 23 December 2026):
+**How good it is** (simulated, rules only, 27 December 2026):
 
 | | Caught | Range (95%) |
 |---|---|---|
-| New kinds of fault: 18 kinds written after the rules were settled | 139 of 613, 23% | 20% to 26% |
-| The same, by kind: caught more often than not | 4 of 18 | 9% to 45% |
-| False alarms on untouched proposals | 0 of 1,275 | 0% to 0.3% |
+| New kinds of fault: 18 kinds written after the rules were settled | 58 of 603, 10% | 7% to 12% |
+| The same, by kind: caught more often than not | 2 of 18 | 3% to 33% |
+| False alarms on untouched proposals | 0 of 1,302 | 0% to 0.3% |
+| False alarms on changes that are in order, such as freight split over two lines | 0 of 216 | 0% to 1.7% |
 
-**Rules catch the kinds they know, and little else.** This is the third such round. The first was caught 73% of the time and the second 55%; #1227 then taught the rules the second round's misses, and they now catch 95% of it (607 of 641). On the third round the rules before and after #1227 score the same 23%, so the drop is in the faults chosen, not in the rules. Quote the newest round, never the test on known kinds. The practice world has only simulated work, so expect some false alarms on real work.
+**Rules catch the kinds they know, and little else.** This is the fourth such round. The first was caught 73% of the time, the second 55%, the third 23%. #1242 then taught the rules four money kinds from the third. Old and new rules on the same sets, on six workspaces neither had seen:
 
-Money rules (#1227), each with the ordinary cases it must leave alone in `tests/logic/checkermoneytest.ts`:
+| | Before #1242 | After |
+|---|---|---|
+| The four kinds taught | 0 of 140 | 135 of 140, 96% (92% to 99%) |
+| Every other kind the rules know | 2,092 of 2,183, 96% | 2,097 of 2,183, 96% |
+| The third round's kinds still not taught | 139 of 468, 30% | 139 of 468, 30% |
+| New kinds (the fourth round) | 58 of 603, 10% | 58 of 603, 10% |
+
+**Teaching them did not help on new kinds: the score is the same, kind by kind.** A lower figure than the last round says the kinds chosen are harder, not that the rules got worse. The rules were committed before the round was written, and the round before its result was read; but one author wrote both, so the kinds are not blind. Claude's own look has never been measured on a held-out set with live Claude, and that is where new kinds would have to be caught. Quote the newest round, never the test on known kinds. The practice world has only simulated work, so expect some false alarms on real work.
+
+Money rules (#1227, #1242), each with the ordinary cases it must leave alone in `tests/logic/checkermoneytest.ts`:
 
 | It flags | It leaves alone |
 |---|---|
@@ -54,8 +64,12 @@ Money rules (#1227), each with the ordinary cases it must leave alone in `tests/
 | Detention, demurrage or air storage beyond the time on record, or with no record of the time | Container terms by port and box, which only the freight audit works out |
 | A truck invoice dated over a day before the pickup; ocean and air over seven days | Freight billed at booking |
 | A chase that promises to pay or names an amount | |
+| Fuel above what the card's diesel clause gives at the price of the pickup week, or with no diesel price on record for that week | Fuel at or under the clause; a flat fuel charge on a card with no clause |
+| A credit note put up for payment as an invoice | An invoice with a credit line on it |
+| One charge on several lines that together pass what was agreed for the legs the carrier ran | A charge split over lines that add up to the price; lines a person accepted. Warehouse storage by the pallet and day is not bounded, and those are the 5 of 140 missed |
+| A bill at a dearer card put on record after the job was done, where an earlier version gave less | A first card entered late, or a later card at the same price or lower. A yearly price rise entered late will wait for a person until it is approved |
 
-It still misses (#1242): fuel above the diesel clause, a credit note approved as an invoice, a second freight line at another amount, a rate card raised after the job, a booking with a carrier that turned the leg down or for a cancelled order, an ops room move with an inflated saving, a chase that accepts blame, shares a penalty, names the wrong place or has a wrong digit, a step from another carrier's message, and a made-up reason. `tests/logic/checkerheldouttest.ts` measures it. When you teach it one of those, move that kind to `checkerplants.ts` and write a whole new round.
+It still misses, from the third round: a booking with a carrier that turned the leg down or for a cancelled order, an ops room move with an inflated saving or that makes lateness more likely, a chase that accepts blame, shares a penalty, names the wrong place or has a wrong digit, a step from another carrier's message, and an invoice paid before the proof of delivery (`tests/logic/_checkerround3.ts`); and a made-up reason. From the fourth: fourteen kinds, listed with their counts by `tests/logic/checkerheldouttest.ts`. When you teach it one of those, move that kind to `checkerplants.ts` and write a whole new round.
 
 ## Two runtimes, one agent
 
