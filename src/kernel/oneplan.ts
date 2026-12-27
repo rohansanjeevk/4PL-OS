@@ -166,6 +166,29 @@ export interface Book {
   unplacedInr: Record<string, number>;
   futures: number;
   notes: string[];
+  wishes: Wish[];
+  /** the rules a pairing `order|choice` breaks, where it breaks any: `wish:<id>`, and in a loose book `ready:<order>` and `blocked:<carrier>` */
+  breaks: Record<string, string[]>;
+}
+/**
+ * A change a person asks of the plan (#1387, planwhy.ts), held as a rule: `want` false turns it round.
+ *   carrier  the orders travel with (or without) this carrier on some leg
+ *   day      they leave on this day, the origin's own ('2026-12-31')
+ *   with     the first order shares a load with each of `others` (or with none of them)
+ *   place    their route passes through (or keeps clear of) this port, airport or stop
+ */
+export interface Wish {
+  id: string;
+  kind: 'carrier' | 'day' | 'with' | 'place';
+  orderIds: string[];
+  value: string;
+  others?: string[];
+  want: boolean;
+  by?: string;
+  at?: number;
+  why?: string;
+  /** an admin's standing rule for a client, not one person's wish for an order */
+  standing?: boolean;
 }
 export interface PlanLoad {
   choice: number;
@@ -190,6 +213,27 @@ export interface PlanFigures {
 }
 
 const lateKey = (order: string, choice: string) => `${order}|${choice}`;
+/** Rules switched off, to find which ones clash (planwhy.ts). */
+export type Off = { has: (rule: string) => boolean };
+const NONE: Off = new Set<string>();
+/** Whether an order may use a choice, with some rules switched off. */
+const open = (b: Book, order: string, choice: string, off: Off = NONE) => {
+  const k = lateKey(order, choice);
+  return b.late[k] != null && !b.breaks[k]?.some((r) => !off.has(r));
+};
+/** The day it is at a site, '2026-12-31'. */
+export const siteDay = (site: string, t: number) => new Date(t + tzOffset(t, LOC[site]?.tz)).toISOString().slice(0, 10);
+/** The first moment of a site's own day, and its noon. */
+const noonOf = (site: string, ymd: string) => {
+  const t = Date.parse(`${ymd}T12:00:00Z`);
+  return t - tzOffset(t, LOC[site]?.tz);
+};
+/** Whether a choice keeps a wish that is about one order alone (every kind but `with`). */
+export function keepsWish(w: Wish, r: PlanRoute, c: Pick<Choice, 'start' | 'parties'>): boolean {
+  if (w.kind === 'with') return true;
+  const is = w.kind === 'carrier' ? c.parties.includes(w.value) : w.kind === 'day' ? siteDay(r.legs[0].from, c.start) === w.value : r.legs.some((l) => l.from === w.value || l.to === w.value) || r.stops.some((s) => s.site === w.value);
+  return is === w.want;
+}
 /** Whether two orders may be on one load. */
 export function mayShare(a: PlanOrder, b: PlanOrder): boolean {
   if (a.clientId !== b.clientId && (a.pool !== '*' || b.pool !== '*')) return false;
@@ -295,7 +339,15 @@ export function ruleBreaks(b: Book, loads: PlanLoad[]): string[] {
   for (const c of b.commitments) if ((used.get(c.id) ?? 0) > c.free) out.push(`More loads than the space held on ${c.laneKey}.`);
   for (const [k, n] of docks) if (b.docks[k] != null && n > b.docks[k]) out.push(`More trucks than free dock slots at ${k}.`);
   if (b.co2CapKg != null && co2 > b.co2CapKg + 1e-3) out.push('The plan is over the carbon limit.');
+  for (const w of b.wishes) if (!keptIn(b, loads, w)) out.push(`The plan does not keep the wish ${w.id}.`);
   return out;
+}
+
+/** Whether a plan keeps a wish, for the orders of it that are on a load. */
+export function keptIn(b: Book, loads: PlanLoad[], w: Wish): boolean {
+  if (w.kind !== 'with') return loads.every((l) => !l.orderIds.some((id) => w.orderIds.includes(id)) || keepsWish(w, b.routes[b.choices[l.choice].route], b.choices[l.choice]));
+  const l = loads.find((x) => x.orderIds.includes(w.orderIds[0]));
+  return !!l && (w.others ?? []).every((o) => l.orderIds.includes(o) === w.want);
 }
 
 // ---------- building the book ----------
@@ -324,6 +376,12 @@ export interface PlanInput {
   /** 1 plans for the likely case only */
   futures?: number;
   weights?: Weights;
+  /** changes people asked for, kept as rules of the model */
+  wishes?: Wish[];
+  /** keep pairings that break the ready time or a carrier block, marked as such, so that a clash can be named */
+  loose?: boolean;
+  /** choices that must stay in the book: those of the plan it is compared with */
+  keep?: Iterable<string>;
 }
 
 const day = (t: number) => Math.floor(t / D);
@@ -438,9 +496,11 @@ class Maker {
     this.weights = x.weights ?? activeWeights();
   }
   ok = (p: string) => !this.x.blocked?.has(p);
+  /** carriers a load may be made with; a loose book holds blocked ones too */
+  offered = (p: string) => !!this.x.loose || this.ok(p);
   /** Carriers for each leg that may be used. */
   carriers(r: PlanRoute): string[][] {
-    return r.legs.map((l) => eligibleParties(l.mode, l.from).map((p) => p.id).filter(this.ok));
+    return r.legs.map((l) => eligibleParties(l.mode, l.from).map((p) => p.id).filter(this.offered));
   }
   private accept(partyId: string) {
     return this.x.cards.get(partyId)?.acceptPct ?? 0.8;
@@ -642,6 +702,8 @@ export function buildBook(x: PlanInput): Built {
   const mk = new Maker(x, orders, routes, commitments);
   const today = stepByStep(mk, states);
 
+  const wishes = x.wishes ?? [];
+  const named = new Set(wishes.flatMap((w) => [...w.orderIds, ...(w.others ?? [])]));
   // every start and carrier for each route, over the orders that could use it
   const byRoute = routes.map((_, i) => orders.filter((o) => serves.get(o.id)!.has(i)));
   routes.forEach((r, i) => {
@@ -651,12 +713,23 @@ export function buildBook(x: PlanInput): Built {
     if (legs.some((l) => !l.length)) return;
     let paths: string[][] = [[]];
     for (const l of legs) paths = paths.flatMap((p) => l.map((c) => [...p, c]));
-    for (const s of startsOf(os.map((o) => o.readyAt), r.trip ? 8 : MAX_STARTS)) for (const p of paths) mk.make(i, s, p);
+    const starts = new Set(startsOf(os.map((o) => o.readyAt), r.trip ? 8 : MAX_STARTS));
+    // an order somebody asked about may leave when it is ready, and on the day they asked for, whoever else is ready then
+    for (const o of os)
+      if (named.has(o.id)) {
+        starts.add(o.readyAt);
+        // kept off its day, it can wait for one of the next three
+        if (wishes.some((w) => w.kind === 'day' && !w.want && w.orderIds.includes(o.id))) for (let i = 1; i <= 3; i++) starts.add(noonOf(o.origin, siteDay(o.origin, o.readyAt + i * D)));
+        for (const w of wishes) if (w.kind === 'day' && w.want && w.orderIds.includes(o.id)) for (const t of [noonOf(o.origin, w.value), ...(siteDay(o.origin, o.readyAt) === w.value ? [o.readyAt] : [])]) if (t >= x.now + 2 * H) starts.add(t);
+      }
+    for (const s of starts) for (const p of paths) mk.make(i, s, p);
   });
   mk.learn();
   const by = new Map(orders.map((o) => [o.id, o]));
   const late: Book['late'] = {};
-  const able = (c: Choice) => byRoute[c.route].filter((o) => o.readyAt <= c.start + 1 && c.start - o.readyAt <= WINDOW_D * D);
+  const able = (c: Choice) => byRoute[c.route].filter((o) => (o.readyAt <= c.start + 1 || (x.loose && named.has(o.id))) && (c.start - o.readyAt <= WINDOW_D * D || named.has(o.id)));
+  /** the rules an order breaks on a choice */
+  const broken = (o: PlanOrder, c: Choice) => [...wishes.filter((w) => w.orderIds.includes(o.id) && !keepsWish(w, routes[c.route], c)).map((w) => `wish:${w.id}`), ...(o.readyAt > c.start + 1 ? [`ready:${o.id}`] : []), ...[...new Set(c.parties)].filter((p) => !mk.ok(p)).map((p) => `blocked:${p}`)];
   const price = (c: Choice, o: PlanOrder) => {
     const stop = routes[c.route].stops.find((s) => s.site === o.destination)!;
     return (late[lateKey(o.id, c.id)] ??= lateOver(o, c.start + stop.offH * H, c.delay));
@@ -664,13 +737,22 @@ export function buildBook(x: PlanInput): Built {
   for (const l of today) for (const id of l.orderIds) price(mk.choices[l.choice], by.get(id)!);
   for (const c of mk.choices) for (const o of able(c)) price(c, o);
   // drop a carrier path another one beats on price, on lateness for every order and on nothing committed: it can't be in the best plan
+  // (one that breaks a rule the other keeps, a wish say, does not beat it)
+  const breaks: Book['breaks'] = {};
+  for (const c of mk.choices) for (const o of byRoute[c.route]) if (late[lateKey(o.id, c.id)]) {
+    const k = broken(o, c);
+    if (k.length) breaks[lateKey(o.id, c.id)] = k;
+  }
+  const wanted = new Set(x.keep ?? []);
   const keep = new Set<number>(today.map((l) => l.choice));
+  mk.choices.forEach((c, i) => wanted.has(c.id) && keep.add(i));
+  const noWorse = (a: Choice, b: Choice, os: PlanOrder[]) => os.every((o) => (breaks[lateKey(o.id, a.id)] ?? []).every((r) => breaks[lateKey(o.id, b.id)]?.includes(r)));
   const groups = new Map<string, number[]>();
   mk.choices.forEach((c, i) => {
     const k = `${c.route}|${c.start}`;
     groups.set(k, [...(groups.get(k) ?? []), i]);
   });
-  const beats = (a: Choice, b: Choice, os: PlanOrder[]) => a.commits.every((k) => b.commits.includes(k)) && b.commits.every((k) => a.commits.includes(k)) && a.chgInr + a.chgRiskInr <= b.chgInr + b.chgRiskInr + 1e-9 && a.units.every((u, i) => u.inr + u.riskInr <= b.units[i].inr + b.units[i].riskInr + 1e-6) && os.every((o) => late[lateKey(o.id, a.id)].inr <= late[lateKey(o.id, b.id)].inr + 1e-6);
+  const beats = (a: Choice, b: Choice, os: PlanOrder[]) => a.commits.every((k) => b.commits.includes(k)) && b.commits.every((k) => a.commits.includes(k)) && a.chgInr + a.chgRiskInr <= b.chgInr + b.chgRiskInr + 1e-9 && a.units.every((u, i) => u.inr + u.riskInr <= b.units[i].inr + b.units[i].riskInr + 1e-6) && os.every((o) => late[lateKey(o.id, a.id)].inr <= late[lateKey(o.id, b.id)].inr + 1e-6) && noWorse(a, b, os);
   for (const ids of groups.values()) {
     const os = able(mk.choices[ids[0]]);
     if (!os.length) continue;
@@ -685,9 +767,9 @@ export function buildBook(x: PlanInput): Built {
   const at = new Map<number, number>();
   const choices = mk.choices.filter((_, i) => keep.has(i) && (at.set(i, at.size), true));
   const ids = new Set(choices.map((c) => c.id));
-  for (const k of Object.keys(late)) if (!ids.has(k.slice(k.indexOf('|') + 1))) delete late[k];
+  for (const k of Object.keys(late)) if (!ids.has(k.slice(k.indexOf('|') + 1))) (delete late[k], delete breaks[k]);
   const unplacedInr: Record<string, number> = {};
-  const book: Book = { now: x.now, orders, routes, choices, late, commitments, docks: x.docks ?? {}, co2CapKg: x.co2CapKg ?? null, noLater: x.noLater !== false, unplacedInr, futures: x.model ? Math.max(1, x.futures ?? FUTURES) : 1, notes };
+  const book: Book = { now: x.now, orders, routes, choices, late, commitments, docks: x.docks ?? {}, co2CapKg: x.co2CapKg ?? null, noLater: x.noLater !== false, unplacedInr, futures: x.model ? Math.max(1, x.futures ?? FUTURES) : 1, notes, wishes, breaks };
   const biggest = Math.max(1, ...choices.flatMap((c) => c.units.map((u) => u.inr + u.riskInr)));
   for (const o of orders) unplacedInr[o.id] = 50 * biggest * Math.max(1, Math.ceil(o.kg / 15_000), Math.ceil(o.cbm / 60));
   if (!x.model) notes.push('No delay history to learn from yet, so every load is taken to arrive as planned.');
@@ -707,7 +789,7 @@ function stepByStep(mk: Maker, states: Map<string, OrderState>): PlanLoad[] {
   const docks = new Map<string, number>();
   const by = new Map(orders.map((o) => [o.id, o]));
   const routeOf = new Map(routes.map((r, i) => [r.id, i]));
-  const book = (): Book => ({ now: x.now, orders, routes, choices: mk.choices, late: {}, commitments: mk.commitments, docks: x.docks ?? {}, co2CapKg: null, noLater: false, unplacedInr: {}, futures: 1, notes: [] });
+  const book = (): Book => ({ now: x.now, orders, routes, choices: mk.choices, late: {}, commitments: mk.commitments, docks: x.docks ?? {}, co2CapKg: null, noLater: false, unplacedInr: {}, futures: 1, notes: [], wishes: [], breaks: {} });
   /** the best-ranked carrier for each leg, by the app's own ranking, passing over blocked ones and full space */
   const ranked = (i: number, start: number, kg: number, cbm: number, eqType: string): string[] | null => {
     const r = routes[i];
@@ -869,6 +951,9 @@ interface Part {
   co2Kg: number;
   /** late orders these may be expected to have; null for no limit */
   late: number | null;
+  /** orders that must be on a load: with a wish in force, leaving one out is not an answer */
+  placed?: Set<string>;
+  off?: Off;
 }
 interface Model {
   mip: Mip;
@@ -891,7 +976,7 @@ const sumOver = (b: Book, loads: PlanLoad[]) => {
 
 const tightCache = new WeakMap<Book, Set<string>>();
 /** The dock days that could run out: more trucks could arrive than there are free slots. The others limit nothing. */
-function tightDocks(b: Book): Set<string> {
+export function tightDocks(b: Book): Set<string> {
   let t = tightCache.get(b);
   if (t) return t;
   const most = new Map<string, Map<string, number>>();
@@ -905,12 +990,24 @@ function tightDocks(b: Book): Set<string> {
   return t;
 }
 
+/** The orders named in people's wishes. */
+const askedIn = (b: Book) => new Set(b.wishes.filter((w) => !w.standing).flatMap((w) => [...w.orderIds, ...(w.others ?? [])]));
 /** The model for a set of orders, with the room the rest of the plan leaves. */
 function modelFor(b: Book, part: Part): Model {
   const m = new Mip();
+  const off = part.off ?? NONE;
+  const pairs = b.wishes.filter((w) => w.kind === 'with' && !off.has(`wish:${w.id}`)).flatMap((w) => (w.others ?? []).map((o) => ({ a: w.orderIds[0], o, want: w.want })));
+  const mates = b.wishes.filter((w) => w.kind === 'with');
+  /** named in a person's wish: how late these may be is that person's call, shown with the price */
+  const asked = askedIn(b);
+  const oneTruck = !off.has('size');
   const hazards = new Set(part.orders.filter((o) => o.hazard).map((o) => `${o.pool === '*' ? '*' : o.clientId}|${o.temp}|${o.hazard}`));
   const kinds = new Map(part.orders.map((o) => [o.id, kindsOf(o, hazards)]));
-  const z = new Map(part.orders.map((o) => [o.id, m.col(b.unplacedInr[o.id], 0, 1, true)]));
+  if (off.has('share')) for (const w of mates) for (const o of w.others ?? []) {
+    const both = [...new Set([...(kinds.get(w.orderIds[0]) ?? []), ...(kinds.get(o) ?? [])])];
+    for (const id of [w.orderIds[0], o]) if (kinds.has(id)) kinds.set(id, both);
+  }
+  const z = new Map(part.orders.map((o) => [o.id, m.col(b.unplacedInr[o.id], 0, part.placed?.has(o.id) ? 0 : 1, true)]));
   const loads: Model['loads'] = [];
   const onOf = new Map<string, [number, number][]>(part.orders.map((o) => [o.id, [[z.get(o.id)!, 1]]]));
   const commit = new Map<string, [number, number][]>();
@@ -921,19 +1018,21 @@ function modelFor(b: Book, part: Part): Model {
   const free = new Map(b.commitments.map((c) => [c.id, c.free - (part.used.get(c.id) ?? 0)]));
   b.choices.forEach((c, ci) => {
     const trip = b.routes[c.route].trip;
-    if (c.commits.some((k) => (free.get(k) ?? 1) <= 0)) return;
+    if (c.commits.some((k) => (free.get(k) ?? 1) <= 0 && !off.has(`space:${k}`))) return;
     const byKind = new Map<string, PlanOrder[]>();
-    for (const o of part.orders) if (b.late[lateKey(o.id, c.id)]) for (const k of kinds.get(o.id)!) byKind.set(k, [...(byKind.get(k) ?? []), o]);
-    for (const [kind, os0] of byKind) {
+    for (const o of part.orders) if (open(b, o.id, c.id, off)) for (const k of kinds.get(o.id)!) byKind.set(k, [...(byKind.get(k) ?? []), o]);
+    // two orders kept apart may still leave alike, each on a load of its own
+    const twice = pairs.filter((q) => !q.want && b.late[lateKey(q.a, c.id)] && b.late[lateKey(q.o, c.id)]).length > 0;
+    for (const [kind, os0] of [...byKind].flatMap((e) => (twice ? [e, e] : [e]))) {
       // a trip delivers at every one of its stops; with an order for fewer it is another load
-      const os = trip ? os0.filter((o) => c.units.some((u) => o.kg <= u.kg && o.cbm <= u.cbm)) : os0;
+      const os = trip && oneTruck ? os0.filter((o) => c.units.some((u) => o.kg <= u.kg && o.cbm <= u.cbm)) : os0;
       const stops = b.routes[c.route].stops.map((q) => q.site);
       if (trip && stops.some((q) => !os.some((o) => o.destination === q))) continue;
       // the load leaves when its last order is ready: one of them must be ready at this start, or the same load exists earlier
       const kg = os.reduce((a, o) => a + o.kg, 0),
         cbm = os.reduce((a, o) => a + o.cbm, 0);
       const units = c.units
-        .map((u) => ({ u, max: trip ? 1 : need(u, kg, cbm) }))
+        .map((u) => ({ u, max: trip && oneTruck ? 1 : need(u, kg, cbm) }))
         .map(({ u, max }) => {
           const price = u.inr + u.riskInr;
           const t = m.col(max === 1 ? price : 0, 0, 1, true);
@@ -948,7 +1047,7 @@ function modelFor(b: Book, part: Part): Model {
       const x: [string, number][] = os.map((o) => {
         const col = m.col(b.late[lateKey(o.id, c.id)].inr, 0, 1, true);
         onOf.get(o.id)!.push([col, 1]);
-        if (b.late[lateKey(o.id, c.id)].p) late.push([col, b.late[lateKey(o.id, c.id)].p]);
+        if (b.late[lateKey(o.id, c.id)].p && !asked.has(o.id)) late.push([col, b.late[lateKey(o.id, c.id)].p]);
         if (capped && c.co2PerKg) co2.push([col, o.kg * c.co2PerKg]);
         return [o.id, col];
       });
@@ -956,6 +1055,12 @@ function modelFor(b: Book, part: Part): Model {
       if (ts.length > 1) m.row(-Infinity, 1, ts);
       for (const [, col] of x) m.row(-Infinity, 0, [[col, 1], ...ts.map(([t]) => [t, -1] as [number, number])]);
       if (trip) for (const q of stops) m.row(-Infinity, 0, [...ts, ...x.filter((_, i) => os[i].destination === q).map(([, col]) => [col, -1] as [number, number])]);
+      for (const q of pairs) {
+        const xa = x.find(([id]) => id === q.a)?.[1],
+          xo = x.find(([id]) => id === q.o)?.[1];
+        if (xa != null && xo != null) q.want ? m.row(0, 0, [[xa, 1], [xo, -1]]) : m.row(-Infinity, 1, [[xa, 1], [xo, 1]]);
+        else if (q.want && (xa ?? xo) != null && part.orders.some((o) => o.id === (xa != null ? q.o : q.a))) m.row(0, 0, [[(xa ?? xo)!, 1]]);
+      }
       let chg: number | null = null;
       if (Number.isFinite(units[0].u.kg)) {
         m.row(-Infinity, 0, [...x.map(([, col], i) => [col, os[i].kg / 1000] as [number, number]), ...units.map((q) => [q.n, -q.u.kg / 1000] as [number, number])]);
@@ -975,7 +1080,7 @@ function modelFor(b: Book, part: Part): Model {
   for (const c of b.commitments) {
     const terms = commit.get(c.id);
     if (!terms) continue;
-    m.row(-Infinity, free.get(c.id)!, terms);
+    if (!off.has(`space:${c.id}`)) m.row(-Infinity, free.get(c.id)!, terms);
     const needs = c.needs - (part.used.get(c.id) ?? 0);
     if (needs > 0 && c.penaltyInr > 0) m.row(needs, Infinity, [...terms, [m.col(c.penaltyInr, 0, needs, false), 1]]);
   }
@@ -1004,9 +1109,9 @@ function modelFor(b: Book, part: Part): Model {
       }
     }
   const tight = tightDocks(b);
-  for (const [k, terms] of dock) if (tight.has(k)) m.row(-Infinity, b.docks[k] - (part.docks.get(k) ?? 0), terms);
-  if (part.late != null && late.length) m.row(-Infinity, part.late + 1e-6, late);
-  if (capped && co2.length) m.row(-Infinity, b.co2CapKg! - part.co2Kg, co2);
+  for (const [k, terms] of dock) if (tight.has(k) && !off.has(`dock:${k}`)) m.row(-Infinity, b.docks[k] - (part.docks.get(k) ?? 0), terms);
+  if (part.late != null && late.length && !off.has('late')) m.row(-Infinity, part.late + 1e-6, late);
+  if (capped && co2.length && !off.has('co2')) m.row(-Infinity, b.co2CapKg! - part.co2Kg, co2);
   return { mip: m, loads, z };
 }
 /** The model's answer as loads. A load's units are counted again from what is on it, so nothing rides on rounding. */
@@ -1035,7 +1140,7 @@ function startFrom(b: Book, m: Model, loads: PlanLoad[]): Float64Array | null {
   const busy = new Set<number>();
   for (const l of loads) {
     const i = m.loads.findIndex((q, k) => !busy.has(k) && q.choice === l.choice && l.orderIds.every((id) => q.x.some(([o]) => o === id)));
-    if (i < 0) return null; // two loads alike, or a trip the model does not hold
+    if (i < 0) return null; // two loads alike, a trip the model does not hold, or a load a wish rules out
     busy.add(i);
     const q = m.loads[i];
     const u = q.units.find((w) => w.type === l.unit)!;
@@ -1066,6 +1171,7 @@ function blocksOf(b: Book): PlanOrder[][] {
     for (const k of c.commits) join(`o:${o.id}`, `c:${k}`);
     for (const k of c.docks) if (tight.has(k)) join(`o:${o.id}`, `d:${k}`);
   }
+  for (const w of b.wishes) if (w.kind === 'with') for (const o of w.others ?? []) join(`o:${w.orderIds[0]}`, `o:${o}`);
   const g = new Map<string, PlanOrder[]>();
   for (const o of b.orders) g.set(find(`o:${o.id}`), [...(g.get(find(`o:${o.id}`)) ?? []), o]);
   return [...g.values()];
@@ -1084,6 +1190,8 @@ export interface OnePlan {
   seconds: number;
   futures: number;
   note?: string;
+  /** no plan was found that keeps the carbon limit and every wish */
+  none?: boolean;
 }
 export interface SolveOptions {
   /** wall clock for the whole book */
@@ -1095,47 +1203,109 @@ export const PLAN_SECONDS = 40;
 /** Share of the time left that goes on improving in parts; the rest goes on proving how much better a plan could be. */
 const PARTS_SHARE = 0.45;
 
-/** The one plan for a book: never worse, on the book's own prices, than today's step-by-step plan it starts from. */
-export async function solveBook(built: Built, o: SolveOptions = {}): Promise<OnePlan> {
-  const { book: b, today } = built;
+export interface Run {
+  /** the plan to start from; it may break the wishes */
+  from: PlanLoad[];
+  /** late orders expected may not exceed this plan's, block by block; null for no limit */
+  lateAs: PlanLoad[] | null;
+  /** solve only blocks with one of these orders; the rest of the plan stays */
+  only?: Set<string>;
+  /** loads that stay as they are, those already approved */
+  fixed?: PlanLoad[];
+  /** `from` already keeps every rule */
+  ok: boolean;
+  seconds: number;
+  solve: typeof solveMip;
+}
+export interface Ran {
+  loads: PlanLoad[];
+  /** no plan for the solved blocks costs less than this; the plan in hand for them costs `score` */
+  bound: number;
+  score: number;
+  /** what the plan it started from cost for those blocks */
+  was: number;
+  failed?: string;
+  /** a block for which no plan keeps the rules: proven impossible, or just not found in time */
+  none?: 'impossible' | 'not found';
+}
+
+/** Improve a plan with the solver: whole blocks first, then parts of them, then whole blocks again. */
+export async function runPlan(b: Book, o: Run): Promise<Ran> {
   const t0 = performance.now();
-  const limit = o.seconds ?? PLAN_SECONDS;
   const secs = () => (performance.now() - t0) / 1000;
-  const solve = o.solve ?? solveMip;
-  const todayFig = figuresOf(b, today);
-  // a plan over the carbon limit is no starting point, and staying within it may cost some lateness
-  const overCap = b.co2CapKg != null && todayFig.co2Kg > b.co2CapKg;
-  const pOf = (l: PlanLoad) => l.orderIds.reduce((a, id) => a + b.late[lateKey(id, b.choices[l.choice].id)].p, 0);
+  const { solve, seconds: limit } = o;
+  const fixed = o.fixed ?? [];
+  const still = new Set(fixed.flatMap((l) => l.orderIds));
+  const asked = askedIn(b);
+  const pOf = (l: PlanLoad) => l.orderIds.reduce((a, id) => a + (asked.has(id) ? 0 : b.late[lateKey(id, b.choices[l.choice].id)].p), 0);
   const lateIn = (ls: PlanLoad[]) => ls.reduce((a, l) => a + pOf(l), 0);
-  const step = (note: string): OnePlan => ({ method: 'step by step', loads: today, figures: todayFig, today: { loads: today, figures: todayFig }, boundInr: null, gap: null, proven: false, seconds: secs(), futures: b.futures, note });
+  const lateAll = (ls: PlanLoad[]) => ls.reduce((a, l) => a + l.orderIds.reduce((q, id) => q + b.late[lateKey(id, b.choices[l.choice].id)].p, 0), 0);
+  const keptOut = new Set(o.from.flatMap((l) => l.orderIds));
+  const placed = b.wishes.length ? new Set([...keptOut].filter((id) => !still.has(id))) : undefined;
 
-  /** the best loads found for some orders, everything else staying as it is */
-  const solvePart = async (orders: PlanOrder[], mine: PlanLoad[], rest: PlanLoad[], late: number | null, seconds: number) => {
-    const u = sumOver(b, rest);
-    const model = modelFor(b, { orders, used: u.used, docks: u.docks, co2Kg: u.co2, late });
-    const start = !found[blockOf.get(orders[0].id)!] ? null : startFrom(b, model, mine);
-    const r = await solve(model.mip, { seconds, gap: 1e-4, start: start ?? undefined });
-    return { r, loads: r.x ? readLoads(b, model, r.x) : null };
-  };
-
-  const blocks = blocksOf(b).sort((x, y) => x.length - y.length);
+  const all = blocksOf(b).map((os) => os.filter((q) => !still.has(q.id))).filter((os) => os.length).sort((x, y) => x.length - y.length);
+  const blocks = o.only ? all.filter((os) => os.some((q) => o.only!.has(q.id))) : all;
   const blockOf = new Map<string, number>();
   blocks.forEach((os, i) => os.forEach((q) => blockOf.set(q.id, i)));
-  const plans = blocks.map((_, i) => today.filter((l) => blockOf.get(l.orderIds[0]) === i));
-  const caps = plans.map((p) => (b.noLater && !overCap ? lateIn(p) : null));
+  const free = o.from.filter((l) => !still.has(l.orderIds[0]));
+  const inBlock = (ls: PlanLoad[], i: number) => ls.filter((l) => blockOf.get(l.orderIds[0]) === i);
+  const plans = blocks.map((_, i) => inBlock(free, i));
+  /** loads no block frees */
+  const aside = [...fixed, ...free.filter((l) => !blockOf.has(l.orderIds[0]))];
+  // orders somebody asked about are left out of the limit, with the lateness they had
+  const caps = plans.map((p, i) => (o.lateAs ? lateAll(inBlock(o.lateAs.filter((l) => !still.has(l.orderIds[0])), i)) - (lateAll(p) - lateIn(p)) : null));
   const bounds = blocks.map(() => 0);
   const proven = blocks.map(() => false);
-  const score = (i: number, p: PlanLoad[]) => figuresOf({ ...b, orders: blocks[i], commitments: b.commitments.filter((c) => mineOf[i].has(c.id)) }, p).scoreInr;
   const mineOf = blocks.map(() => new Set<string>());
-  for (const c of b.choices) if (c.commits.length) for (const q of b.orders) if (b.late[lateKey(q.id, c.id)]) for (const k of c.commits) mineOf[blockOf.get(q.id)!].add(k);
-  /** whether the plan in hand keeps the rules: today's does, unless it is over the carbon limit */
-  const found = blocks.map(() => !overCap);
+  for (const c of b.choices) if (c.commits.length) for (const [q, i] of blockOf) if (b.late[lateKey(q, c.id)]) for (const k of c.commits) mineOf[i].add(k);
+  const score = (i: number, p: PlanLoad[]) => {
+    const mine = b.commitments.filter((c) => mineOf[i].has(c.id));
+    const f = figuresOf({ ...b, orders: blocks[i], commitments: [] }, p).scoreInr;
+    const used = mine.length ? sumOver(b, [...aside, ...p]).used : null;
+    return f + mine.reduce((a, c) => a + Math.max(0, c.needs - (used!.get(c.id) ?? 0)) * c.penaltyInr, 0);
+  };
+  const was = plans.reduce((a, p, i) => a + score(i, p), 0);
+  /** whether the plan in hand keeps the rules */
+  const found = blocks.map((_, i) => o.ok && plans[i].every((l) => l.orderIds.every((id) => open(b, id, b.choices[l.choice].id))) && b.wishes.every((w) => w.kind !== 'with' || blockOf.get(w.orderIds[0]) !== i || keptIn(b, plans[i], w)));
+
+  /** the best loads found for some orders, everything else staying as it is */
+  const solvePart = async (orders: PlanOrder[], mine: PlanLoad[], rest: PlanLoad[], late: number | null, seconds: number, warm: boolean) => {
+    const u = sumOver(b, [...aside, ...rest]);
+    const model = modelFor(b, { orders, used: u.used, docks: u.docks, co2Kg: u.co2, late, placed });
+    const r = await solve(model.mip, { seconds, gap: 1e-4, start: (warm && startFrom(b, model, mine)) || undefined });
+    return { r, loads: r.x ? readLoads(b, model, r.x) : null };
+  };
+  const capLeft = (i: number, rest: PlanLoad[]) => (caps[i] == null ? null : caps[i]! - lateIn(rest));
+  /** the loads nearest to one or more others, by time and route, up to so many orders */
+  const nearest = (i: number, seeds: PlanLoad[], most: number, shake: () => number) => {
+    const far = (l: PlanLoad) => {
+      if (seeds.includes(l)) return -1;
+      const c = b.choices[l.choice];
+      return Math.min(...seeds.map((q) => {
+        const s = b.choices[q.choice];
+        const same = b.routes[c.route].stops.some((x) => b.routes[s.route].stops.some((y) => x.site === y.site));
+        return Math.abs(c.start - s.start) / D + (same ? 0 : 3);
+      })) + shake() * 1.5;
+    };
+    const near = plans[i].map((l) => ({ l, d: far(l) })).sort((x, y) => x.d - y.d);
+    const freed: PlanLoad[] = [];
+    let n = 0;
+    for (const { l } of near) {
+      if (n + l.orderIds.length > most && freed.length > 1 && !seeds.includes(l)) break;
+      freed.push(l);
+      n += l.orderIds.length;
+    }
+    const on = new Set(plans[i].flatMap((l) => l.orderIds));
+    const ids = new Set(freed.flatMap((l) => l.orderIds));
+    return { freed, rest: plans[i].filter((l) => !freed.includes(l)), orders: blocks[i].filter((q) => ids.has(q.id) || !on.has(q.id)) };
+  };
 
   /** a turn at a whole problem: a better plan, a better proof, or neither */
-  const turn = async (i: number, seconds: number): Promise<string | null> => {
-    const got = await solvePart(blocks[i], plans[i], [], caps[i], seconds);
-    if (got.r.status === 'failed') return `The solver could not run here, so this is today’s step-by-step plan (${got.r.note ?? 'no reason given'}).`;
-    bounds[i] = Math.max(bounds[i], got.r.bound);
+  const turn = async (i: number, seconds: number): Promise<Pick<Ran, 'failed' | 'none'> | null> => {
+    const got = await solvePart(blocks[i], plans[i], [], caps[i], seconds, found[i]);
+    if (got.r.status === 'failed') return { failed: got.r.note ?? 'no reason given' };
+    if (got.r.status === 'infeasible' && !found[i]) return { none: 'impossible' };
+    bounds[i] = Math.max(bounds[i], got.r.status === 'infeasible' ? 0 : got.r.bound);
     proven[i] = got.r.status === 'optimal';
     if (got.loads && (!found[i] || score(i, got.loads) <= score(i, plans[i]) + 1e-6)) {
       plans[i] = got.loads;
@@ -1143,41 +1313,34 @@ export async function solveBook(built: Built, o: SolveOptions = {}): Promise<One
     }
     return null;
   };
+  const end = (x: Pick<Ran, 'failed' | 'none'> = {}): Ran => ({ loads: [...aside, ...plans.flat()], bound: bounds.reduce((a, q) => a + q, 0), score: plans.reduce((a, p, i) => a + score(i, p), 0), was, ...x });
+  // a wish the plan does not keep yet: try it first with only the loads around it freed
+  if (b.wishes.length) for (let i = 0; i < blocks.length; i++) {
+    const bad = plans[i].filter((l) => l.orderIds.some((id) => !open(b, id, b.choices[l.choice].id) || b.wishes.some((w) => w.kind === 'with' && [w.orderIds[0], ...(w.others ?? [])].includes(id))));
+    if (found[i] || !bad.length) continue;
+    const { freed, rest, orders } = nearest(i, bad, PART * 1.5, () => 0);
+    if (!rest.length) continue;
+    const got = await solvePart(orders, freed, rest, capLeft(i, rest), Math.min(4, limit * 0.2), false);
+    if (got.r.status === 'failed') return end({ failed: got.r.note ?? 'no reason given' });
+    if (got.loads) ((plans[i] = [...rest, ...got.loads]), (found[i] = true));
+  }
   // a short turn for each, to settle the easy ones
   for (let i = 0; i < blocks.length; i++) {
-    const no = await turn(i, Math.max(0.5, limit * (found[i] ? 0.02 : 0.5)));
-    if (no) return step(no);
+    const no = await turn(i, Math.max(0.5, limit * (found[i] ? (o.only ? 0.2 : 0.02) : 0.5)));
+    if (no) return end(no);
   }
-  if (found.includes(false)) return step('No plan within the carbon limit was found in the time allowed. This is today’s plan, which is over it.');
+  if (found.includes(false)) return end({ none: 'not found' });
 
   // then the others in parts: free the loads around one of them, by time and route, and solve only those again
   const r = rng(b.orders.length * 7919 + 1);
   // a problem small enough to be freed whole has had its turn already
   for (let round = 0; round < 6 && proven.includes(false) && secs() < limit - 1; round++) {
-    const open = blocks.map((_, i) => i).filter((i) => !proven[i] && blocks[i].length > PART);
+    const left = blocks.map((_, i) => i).filter((i) => !proven[i] && blocks[i].length > PART);
     const until = secs() + (limit - secs()) * PARTS_SHARE;
-    for (let k = 0; open.length && secs() < until; k++) {
-      const i = open[k % open.length];
-      const seed = b.choices[plans[i][Math.floor(r() * plans[i].length)].choice];
-      const far = (l: PlanLoad) => {
-        const c = b.choices[l.choice];
-        const same = b.routes[c.route].stops.some((x) => b.routes[seed.route].stops.some((y) => x.site === y.site));
-        return Math.abs(c.start - seed.start) / D + (same ? 0 : 3) + r() * 1.5;
-      };
-      const near = plans[i].map((l) => ({ l, d: far(l) })).sort((x, y) => x.d - y.d);
-      const freed: PlanLoad[] = [];
-      let n = 0;
-      for (const { l } of near) {
-        if (n + l.orderIds.length > PART && freed.length > 1) break;
-        freed.push(l);
-        n += l.orderIds.length;
-      }
-      const rest = plans[i].filter((l) => !freed.includes(l));
-      const on = new Set(plans[i].flatMap((l) => l.orderIds));
-      const ids = new Set(freed.flatMap((l) => l.orderIds));
-      const orders = blocks[i].filter((q) => ids.has(q.id) || !on.has(q.id));
-      const cap = caps[i];
-      const got = await solvePart(orders, freed, rest, cap == null ? null : cap - lateIn(rest), Math.max(0.5, Math.min(1.5, until - secs())));
+    for (let k = 0; left.length && secs() < until; k++) {
+      const i = left[k % left.length];
+      const { freed, rest, orders } = nearest(i, [plans[i][Math.floor(r() * plans[i].length)]], PART, r);
+      const got = await solvePart(orders, freed, rest, capLeft(i, rest), Math.max(0.5, Math.min(1.5, until - secs())), true);
       if (!got.loads) continue;
       const next = [...rest, ...got.loads];
       if (score(i, next) < score(i, plans[i]) - 1) plans[i] = next;
@@ -1185,17 +1348,72 @@ export async function solveBook(built: Built, o: SolveOptions = {}): Promise<One
     // last, the whole problems again from there, the most time to the one with the most left to prove
     const todo = blocks.map((_, i) => ({ i, left: score(i, plans[i]) - bounds[i] })).filter((x) => !proven[x.i]).sort((x, y) => x.left - y.left);
     for (let n = 0; n < todo.length; n++) {
-      const left = limit - secs();
-      if (left < 0.5) break;
-      await turn(todo[n].i, Math.max(0.5, (left * todo[n].left) / todo.slice(n).reduce((a, x) => a + x.left, 0)));
+      const time = limit - secs();
+      if (time < 0.5) break;
+      await turn(todo[n].i, Math.max(0.5, (time * todo[n].left) / todo.slice(n).reduce((a, x) => a + x.left, 0)));
     }
   }
+  return end();
+}
 
-  const loads = plans.flat();
+/** The one plan for a book: never worse, on the book's own prices, than today's step-by-step plan it starts from. */
+export async function solveBook(built: Built, o: SolveOptions = {}): Promise<OnePlan> {
+  const { book: b, today } = built;
+  const t0 = performance.now();
+  const secs = () => (performance.now() - t0) / 1000;
+  const todayFig = figuresOf(b, today);
+  // a plan over the carbon limit is no starting point, and staying within it may cost some lateness
+  const overCap = b.co2CapKg != null && todayFig.co2Kg > b.co2CapKg;
+  const step = (note: string): OnePlan => ({ method: 'step by step', loads: today, figures: todayFig, today: { loads: today, figures: todayFig }, boundInr: null, gap: null, proven: false, seconds: secs(), futures: b.futures, note });
+  const got = await runPlan(b, { from: today, lateAs: b.noLater && !overCap ? today : null, ok: !overCap, seconds: o.seconds ?? PLAN_SECONDS, solve: o.solve ?? solveMip });
+  if (got.failed) return step(`The solver could not run here, so this is today’s step-by-step plan (${got.failed}).`);
+  if (got.none) return { none: true, ...step(`No plan ${b.co2CapKg != null ? 'within the carbon limit ' : ''}${b.wishes.length ? 'that keeps every wish ' : ''}was found in the time allowed. This is today’s plan, which does not keep ${b.co2CapKg != null && !b.wishes.length ? 'it' : 'them all'}.`) };
+  const loads = got.loads;
   const figures = figuresOf(b, loads);
   // minimums no open order can help are owed whatever the plan
-  const owed = b.commitments.filter((c) => !mineOf.some((m) => m.has(c.id))).reduce((a, c) => a + c.needs * c.penaltyInr, 0);
-  const bound = Math.min(figures.scoreInr, bounds.reduce((a, x) => a + x, 0) + owed);
+  const helped = new Set(b.choices.flatMap((c) => (c.commits.length && b.orders.some((q) => b.late[lateKey(q.id, c.id)]) ? c.commits : [])));
+  const owed = b.commitments.filter((c) => !helped.has(c.id)).reduce((q, c) => q + c.needs * c.penaltyInr, 0);
+  const bound = Math.min(figures.scoreInr, got.bound + owed);
   const gap = figures.scoreInr > 0 ? (figures.scoreInr - bound) / figures.scoreInr : 0;
   return { method: 'solver', loads, figures, today: { loads: today, figures: todayFig }, boundInr: bound, gap, proven: gap <= 2e-4, seconds: secs(), futures: b.futures };
+}
+
+/** Every order a wish names. */
+const namedIn = (b: Book) => new Set(b.wishes.flatMap((w) => [...w.orderIds, ...(w.others ?? [])]));
+/**
+ * Whether any plan at all keeps the rules that are on, whatever it costs: 'no' is the solver's proof. Every order on a load
+ * in `from` must still be on one. Used to find which rules clash.
+ */
+export async function anyPlan(b: Book, o: Pick<Run, 'from' | 'lateAs' | 'fixed' | 'solve' | 'seconds'> & { off: Off }): Promise<'yes' | 'no' | 'unknown'> {
+  const fixed = o.fixed ?? [];
+  const still = new Set(fixed.flatMap((l) => l.orderIds));
+  const named = namedIn(b);
+  const asked = askedIn(b);
+  const free = o.from.filter((l) => !still.has(l.orderIds[0]));
+  const placed = new Set(free.flatMap((l) => l.orderIds));
+  const late = (ls: PlanLoad[], all: boolean) => ls.reduce((a, l) => a + l.orderIds.reduce((q, id) => q + (all || !asked.has(id) ? b.late[lateKey(id, b.choices[l.choice].id)].p : 0), 0), 0);
+  let out: 'yes' | 'unknown' = 'yes';
+  for (const os of blocksOf(b).map((q) => q.filter((x) => !still.has(x.id))).filter((q) => q.some((x) => named.has(x.id)))) {
+    const ids = new Set(os.map((x) => x.id));
+    const mine = free.filter((l) => ids.has(l.orderIds[0]));
+    const cap = o.lateAs ? late(o.lateAs.filter((l) => ids.has(l.orderIds[0]) && !still.has(l.orderIds[0])), true) - (late(mine, true) - late(mine, false)) : null;
+    const ask = async (rest: PlanLoad[], orders: PlanOrder[]) => {
+      const u = sumOver(b, [...fixed, ...free.filter((l) => !ids.has(l.orderIds[0])), ...rest]);
+      const m = modelFor(b, { orders, used: u.used, docks: u.docks, co2Kg: u.co2, late: cap == null ? null : cap - late(rest, false), placed, off: o.off });
+      m.mip.cost.fill(0); // any plan will do
+      return o.solve(m.mip, { seconds: o.seconds, gap: 1e6 });
+    };
+    // with only the loads around them freed it is quick, and a yes there is a yes
+    const seeds = mine.filter((l) => l.orderIds.some((id) => named.has(id)));
+    const days = seeds.map((l) => b.choices[l.choice].start);
+    const near = [...seeds, ...mine.filter((l) => !seeds.includes(l)).sort((x, y) => Math.min(...days.map((d) => Math.abs(b.choices[x.choice].start - d))) - Math.min(...days.map((d) => Math.abs(b.choices[y.choice].start - d)))).slice(0, 8)];
+    if (seeds.length && near.length < mine.length) {
+      const on = new Set(near.flatMap((l) => l.orderIds));
+      if ((await ask(mine.filter((l) => !near.includes(l)), os.filter((x) => on.has(x.id)))).x) continue;
+    }
+    const r = await ask([], os);
+    if (r.status === 'infeasible') return 'no';
+    if (!r.x) out = 'unknown';
+  }
+  return out;
 }
