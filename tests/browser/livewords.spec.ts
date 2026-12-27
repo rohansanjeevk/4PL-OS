@@ -40,6 +40,9 @@ test('no empty screen in Live sends a new company to the simulator', async ({ ap
     await expect(connect, `${hash} ${tab}`).toBeVisible();
     expect(await main.innerText(), `${hash} ${tab}`).not.toMatch(ONLY_IN_SANDBOX);
   }
+  // still on Radar: with nothing to watch, it does not say that it looked and found nothing
+  await expect(main.getByRole('heading', { name: 'Nothing on the network yet' })).toBeVisible();
+  await expect(main.getByText('No disruptions found')).toHaveCount(0);
   await page.evaluate(() => (location.hash = 'globe'));
   await expect(main.getByRole('heading', { name: 'Nothing on the network yet' })).toBeVisible();
   await expect(main.getByRole('button', { name: 'bring in your shipments' })).toBeVisible();

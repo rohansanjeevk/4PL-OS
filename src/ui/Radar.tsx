@@ -36,7 +36,7 @@ export function Radar() {
     <div className="scroll-y h-full">
       <PageHead
         eyebrow="Radar"
-        title={incidents.length ? `${incidents.length} disruption${incidents.length === 1 ? '' : 's'} found, with ${exposed.size} of our shipments heading in` : r ? 'No disruptions found' : 'Building the network picture…'}
+        title={incidents.length ? `${incidents.length} disruption${incidents.length === 1 ? '' : 's'} found, with ${exposed.size} of our shipments heading in` : r ? (r.journeys ? 'No disruptions found' : 'Nothing on the network yet') : 'Building the network picture…'}
         sub={
           k.radarSource === 'network'
             ? `Listening to ${k.panel ? k.panel.ships.length.toLocaleString('en-IN') : '…'} simulated journeys from the wider network through the same ports, plus your own. Sensed ${r ? rel(r.at, Date.now()) : '…'}.`
