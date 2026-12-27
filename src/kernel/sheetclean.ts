@@ -150,7 +150,7 @@ export function readDate(raw: string, style?: DateStyle): DateRead {
   const day = new Date(Date.UTC(+y, mo - 1, d));
   if (mo < 1 || mo > 12 || day.getUTCDate() !== d || +y < 2000 || +y > 2100) return {};
   const iso = `${y}-${p2(mo)}-${p2(d)}`;
-  const t = /^[T,\s]*(\d{1,2})[:.](\d\d)(?::\d\d(?:\.\d+)?)?\s*(am|pm)?\s*(z|utc|gmt|[+-]\d\d:?\d\d)?/i.exec(rest);
+  const t = /^[T,\s]*(\d{1,2})[:.](\d\d)(?::\d\d(?:\.\d+)?)?\s*(am|pm)?\s*(z|utc|gmt|[+-]\d\d:?\d\d)?\s*(?:hrs?|lt|local)?\s*$/i.exec(rest);
   if (!t) return rest.trim() && !/^[T,\s]*(hrs?|lt|local)?$/i.test(rest) ? {} : { iso };
   let h = +t[1];
   if (t[3]) h = (h % 12) + (/pm/i.test(t[3]) ? 12 : 0);

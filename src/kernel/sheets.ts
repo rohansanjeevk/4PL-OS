@@ -21,7 +21,8 @@ import { clientByText } from './orders';
 import type { CardState, RateCard } from './audit';
 import { CLIENT, LOC, PARTIES, type Party } from './ref';
 import { lanesFor } from './lanes';
-import { parseWhen, resolveLocation } from './intake';
+import { locationProblem, parseWhen, resolveLocation } from './intake';
+import { dateStyle, isAmbiguous, readDate, type DateStyle } from './sheetclean';
 import { hash } from './ids';
 import { wilson } from './stats';
 import { gstSplit, SAC_LABEL, stateName } from './gst';
@@ -355,6 +356,14 @@ const num = (s: string | undefined) => {
 };
 const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 /** A date as people type it, plus the "18 Dec 2026" and "18-Dec-26" forms spreadsheets show; undefined when unreadable. */
+export function checkedSheetDate(raw: string, tz?: string, style?: DateStyle): number | undefined {
+  const s = raw.trim();
+  if (/^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b/.test(s)) {
+    const value = readDate(s, style);
+    return value.iso ? parseWhen(value.iso, tz) : undefined;
+  }
+  return sheetDate(s, tz);
+}
 export function sheetDate(raw: string, tz?: string): number | undefined {
   const s = raw.trim();
   const m = /^(\d{1,2})[ \-/]([A-Za-z]{3})[A-Za-z]*\.?[ \-/,]+(\d{2}|\d{4})(?:[ T]+(\d{1,2}):(\d{2}))?$/.exec(s);
@@ -382,7 +391,7 @@ export function orderTable(rows: string[][]) {
  * Order lines to orders: rows with the same PO become one order. A PO whose first row has a problem is not
  * imported, and each problem names its row. `existing` holds order ids already on record.
  */
-export function readOrders(rows: string[][], m: SheetMapping, existing: { has: (id: string) => boolean }): { orders: Order[]; errors: RowError[]; rows: number } {
+export function readOrders(rows: string[][], m: SheetMapping, existing: { has: (id: string) => boolean }, preferredDateStyle?: DateStyle): { orders: Order[]; errors: RowError[]; rows: number } {
   const { records, ambiguous } = orderTable(rows);
   if (ambiguous) return { orders: [], errors: [{ row: 1, msg: 'More than one row could be the column headings. Leave one heading row in the file and try again.' }], rows: records.length };
   const miss = missingFields(m, 'orders');
@@ -395,7 +404,7 @@ export function readOrders(rows: string[][], m: SheetMapping, existing: { has: (
     return decimals.length > 1 || decimals.some(d => !/^\d+$/.test(d)) || !/^(?:\d{1,3}(?:,\d{3})+|\d{1,3}(?:,\d{2})*,\d{3})$/.test(integer);
   };
   // The general date reader accepts prefixes; order dates must use the whole cell.
-  const orderDate = (raw: string, tz: string) => {
+  const orderDate = (raw: string, tz: string, style?: DateStyle) => {
     const value = raw.trim();
     const numeric = /^\d+(?:\.\d+)?$/;
     const iso = /^\d{4}-\d{2}-\d{2}(?:[ T](?:\d{1,2}:\d{2}|\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:[zZ]|[+-]\d{2}:?\d{2})))?$/;
@@ -406,8 +415,13 @@ export function readOrders(rows: string[][], m: SheetMapping, existing: { has: (
       const [year, month, day] = parts.slice(1).map(Number), check = new Date(Date.UTC(year, month - 1, day));
       if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return undefined;
     }
-    return value && (numeric.test(value) || iso.test(value) || dayFirst.test(value) || monthName.test(value)) ? sheetDate(value, tz) : undefined;
+    return value && (numeric.test(value) || iso.test(value) || dayFirst.test(value) || monthName.test(value)) ? checkedSheetDate(value, tz, style) : undefined;
   };
+  const styleFor = (key: string) => {
+    const found = dateStyle(records.map(({ row, r }) => ({ row, v: get(r, m, key) })));
+    return found.state === 'known' ? found.style : found.state === 'mixed' ? undefined : preferredDateStyle;
+  };
+  const readyStyle = styleFor('ready'), requiredStyle = styleFor('required');
   const by = new Map<string, { o: Order; row: number; err: RowError[] }>();
   const errors: RowError[] = [];
   for (const { row, r } of records) {
@@ -420,8 +434,8 @@ export function readOrders(rows: string[][], m: SheetMapping, existing: { has: (
     const clientId = clientByText(g('client'));
     const origin = resolveLocation(g('origin'));
     const destination = resolveLocation(g('destination'));
-    const readyAt = origin ? orderDate(g('ready'), LOC[origin].tz) : undefined;
-    const requiredAt = destination ? orderDate(g('required'), LOC[destination].tz) : undefined;
+    const readyAt = origin ? orderDate(g('ready'), LOC[origin].tz, readyStyle) : undefined;
+    const requiredAt = destination ? orderDate(g('required'), LOC[destination].tz, requiredStyle) : undefined;
     const w = num(g('weight')),
       v = num(g('volume')),
       q = num(g('qty'));
@@ -456,11 +470,11 @@ export function readOrders(rows: string[][], m: SheetMapping, existing: { has: (
     }
     const err = lineErr;
     if (!clientId) err.push({ row, msg: `unknown client "${g('client')}"` });
-    if (!origin) err.push({ row, msg: `unknown place "${g('origin')}"` });
-    if (!destination) err.push({ row, msg: `unknown place "${g('destination')}"` });
+    if (!origin) err.push({ row, msg: locationProblem(g('origin')) });
+    if (!destination) err.push({ row, msg: locationProblem(g('destination')) });
     if (origin && destination && !lanesFor(origin, destination, clientId).length) err.push({ row, msg: `no lane ${LOC[origin].name} → ${LOC[destination].name}` });
-    if (origin && !readyAt) err.push({ row, msg: `Ready date "${g('ready')}" is missing or unreadable. Enter a valid date in this row, such as 05 Jan 2027.` });
-    if (destination && !requiredAt) err.push({ row, msg: `Required date "${g('required')}" is missing or unreadable. Enter a valid date in this row, such as 30 Jan 2027.` });
+    if (origin && !readyAt) err.push({ row, msg: isAmbiguous(g('ready')) && !readyStyle ? `Ready date "${g('ready')}" could be day first or month first. Choose the date order.` : `Ready date "${g('ready')}" is missing or unreadable. Enter a valid date in this row, such as 05 Jan 2027.` });
+    if (destination && !requiredAt) err.push({ row, msg: isAmbiguous(g('required')) && !requiredStyle ? `Required date "${g('required')}" could be day first or month first. Choose the date order.` : `Required date "${g('required')}" is missing or unreadable. Enter a valid date in this row, such as 30 Jan 2027.` });
     by.set(po, {
       row,
       err,
@@ -494,6 +508,8 @@ const CCYS: Ccy[] = ['INR', 'USD', 'EUR'];
  */
 export function readRateCards(rows: string[][], m: SheetMapping, cards: Map<string, CardState>, at: number, source: string): { cards: RateCard[]; errors: RowError[]; rows: number; kept: Record<string, string[]> } {
   const { records } = toRecords(rows);
+  const styleFor = (key: string) => { const d = dateStyle(records.map(({ row, r }) => ({ row, v: get(r, m, key) }))); return d.state === 'known' ? d.style : undefined; };
+  const fromStyle = styleFor('validFrom'), toStyle = styleFor('validTo');
   const miss = missingFields(m, 'rates');
   if (miss.length) return { cards: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length, kept: {} };
   const out = new Map<string, RateCard>();
@@ -504,12 +520,12 @@ export function readRateCards(rows: string[][], m: SheetMapping, cards: Map<stri
     const err: string[] = [];
     const party = partyByText(g('carrier'));
     if (!party) err.push(`unknown carrier "${g('carrier')}"`);
-    const from = resolveLocation(g('origin'));
-    const to = resolveLocation(g('destination'));
-    if (!from) err.push(`unknown place "${g('origin')}"`);
-    if (!to) err.push(`unknown place "${g('destination')}"`);
     const modeRaw = g('mode').trim().toLowerCase();
     const mode = (modeRaw ? MODES.find((x) => x === modeRaw) : (party?.kind as Mode | undefined)) ?? undefined;
+    const from = resolveLocation(g('origin'), mode);
+    const to = resolveLocation(g('destination'), mode);
+    if (!from) err.push(locationProblem(g('origin')));
+    if (!to) err.push(locationProblem(g('destination')));
     if (modeRaw && !mode) err.push(`mode "${g('mode')}" is not ocean, air or road`);
     if (party && mode && party.kind !== mode) err.push(`${party.name} does not run ${mode}`);
     const rate = num(g('rate'));
@@ -520,10 +536,10 @@ export function readRateCards(rows: string[][], m: SheetMapping, cards: Map<stri
     const basisRaw = g('basis').trim().toLowerCase().replace(/^per\s+/, '');
     const basis = basisRaw ? BASES.find((x) => x === basisRaw) : mode ? DEFAULT_BASIS[mode] : undefined;
     if (basisRaw && !basis) err.push(`"${g('basis')}" is not container, kg or trip`);
-    const vf = g('validFrom') ? sheetDate(g('validFrom')) : at;
-    const vt = g('validTo') ? sheetDate(g('validTo')) : at + 365 * D;
-    if (vf == null) err.push(`unreadable date "${g('validFrom')}"`);
-    if (vt == null) err.push(`unreadable date "${g('validTo')}"`);
+    const vf = g('validFrom') ? checkedSheetDate(g('validFrom'), undefined, fromStyle) : at;
+    const vt = g('validTo') ? checkedSheetDate(g('validTo'), undefined, toStyle) : at + 365 * D;
+    if (vf == null) err.push(isAmbiguous(g('validFrom')) ? `date "${g('validFrom')}" could be day first or month first; choose the date order` : `unreadable date "${g('validFrom')}"`);
+    if (vt == null) err.push(isAmbiguous(g('validTo')) ? `date "${g('validTo')}" could be day first or month first; choose the date order` : `unreadable date "${g('validTo')}"`);
     if (vf != null && vt != null && vt <= vf) err.push('valid to is not after valid from');
     if (err.length || !party || !from || !to || !mode || !ccy || !basis || vf == null || vt == null) {
       errors.push(...err.map((msg) => ({ row, msg })));
@@ -602,6 +618,8 @@ function pcts(values: string[]): (number | null | undefined)[] {
 /** Rows of a carrier's scorecard to reported figures, one per carrier and period. */
 export function readScorecards(rows: string[][], m: SheetMapping, source: string): { scores: ReportedScore[]; errors: RowError[]; rows: number } {
   const { records } = toRecords(rows);
+  const styleFor = (key: string) => { const d = dateStyle(records.map(({ row, r }) => ({ row, v: get(r, m, key) }))); return d.state === 'known' ? d.style : undefined; };
+  const fromStyle = styleFor('from'), toStyle = styleFor('to');
   const miss = missingFields(m, 'scores');
   if (miss.length) return { scores: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
   const col = (k: string) => pcts(records.map(({ r }) => get(r, m, k)));
@@ -615,8 +633,8 @@ export function readScorecards(rows: string[][], m: SheetMapping, source: string
     const err: string[] = [];
     const party = partyByText(g('carrier'));
     if (!party) err.push(`unknown carrier "${g('carrier')}"`);
-    const from = sheetDate(g('from'));
-    const to = sheetDate(g('to'));
+    const from = checkedSheetDate(g('from'), undefined, fromStyle);
+    const to = checkedSheetDate(g('to'), undefined, toStyle);
     if (from == null) err.push(`unreadable date "${g('from')}"`);
     if (to == null) err.push(`unreadable date "${g('to')}"`);
     if (from != null && to != null && to <= from) err.push('period to is not after period from');
@@ -804,7 +822,7 @@ export function sampleScoreRows(partyIds: string[], now: number, seed = 1): stri
 export function sampleOrderRows(orders: Order[]): string[][] {
   const when = (t: number, tz: string) => {
     const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map((x) => [x.type, x.value]));
-    return `${p.day}-${p.month}-${p.year} ${p.hour}:${p.minute}`;
+    return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
   };
   const out = [['PO number', 'Customer', 'Ship from', 'Ship to', 'Cargo ready', 'Due date', 'Incoterm', 'SKU', 'Description', 'Quantity', 'Gross weight kg', 'CBM']];
   for (const o of orders) for (const l of o.lines) out.push([o.ref, CLIENT[o.clientId].short, LOC[o.origin].code, LOC[o.destination].code, when(o.readyAt, LOC[o.origin].tz), when(o.requiredAt, LOC[o.destination].tz).slice(0, 10), o.incoterm, l.sku, l.description, String(l.qty), String(l.weightKg), String(l.volumeCbm)]);
