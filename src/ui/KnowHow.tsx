@@ -3,30 +3,9 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { deriveExceptions } from '@/kernel/rules';
-import {
-  checkReword,
-  creditLine,
-  DRAFT_MIN_CASES,
-  EXPERT_MIN_GOOD_LO,
-  EXPERT_MIN_RESOLVED,
-  hoursOf,
-  knowHow,
-  MIN_COMPARE,
-  personName,
-  personStats,
-  projectReviews,
-  publishEvent,
-  rewordPrompt,
-  sharingAllowed,
-  stepLine,
-  topicLabel,
-  type Draft,
-  type Group,
-  type Hours,
-  type Share,
-  type TopicStats,
-} from '@/kernel/knowhow';
-import { rewordPlaybook } from '@/kernel/ai';
+import { checkReword, creditLine, DRAFT_MIN_CASES, EXPERT_MIN_GOOD_LO, EXPERT_MIN_RESOLVED, hoursOf, knowHow, MIN_COMPARE, personName, personStats, projectReviews, publishEvent, rewordPrompt, stepLine, topicLabel, type Draft, type Group, type Hours, type Share, type TopicStats } from '@/kernel/knowhow';
+import { sharingAllowed } from '@/kernel/datasharing';
+import { rewordPlaybook } from '@/kernel/aitasks';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { isPractice, PRACTICE_TEAM } from '@/kernel/workload';
 import { Btn, cx, Intro } from './bits';

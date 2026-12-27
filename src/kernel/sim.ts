@@ -240,7 +240,10 @@ export function script(id: string, plan: ShipmentPlan, injected: Extract<KernelE
           injKnown = Math.max(injKnown, d.occurredAt);
         }
       }
-      carry += Math.max(-6, noise) + extra;
+      const came = carry + Math.max(-6, noise);
+      carry = came + extra;
+      // a move shortens what is left of a journey: the step it brings forward cannot have happened before it was ordered
+      if (mit) carry = Math.max(carry, Math.min(came + unmitigated + (extra - mitigatedTo), (mit.at - m.plannedAt) / H + 1 / 60));
       const at = Math.round(m.plannedAt + carry * H);
       prevEnd = at;
       // estimates: big delays become known ahead of time, but carriers differ in how much of it they admit

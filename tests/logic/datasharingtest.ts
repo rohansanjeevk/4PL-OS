@@ -6,7 +6,7 @@ import { activeUses, cleanUses, consented, consentSpells, handOff, hidesClients,
 import { roleFor, allows } from '../../src/kernel/roles';
 import { LOC } from '../../src/kernel/ref';
 import { sources } from '../../src/kernel/sources';
-import { sharingAllowed } from '../../src/kernel/knowhow';
+import { sharingAllowed } from '../../src/kernel/datasharing';
 
 const D = 864e5;
 const H = 36e5;

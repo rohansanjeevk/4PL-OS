@@ -17,7 +17,7 @@
 // proposals out, no AI, so it runs the same in the browser and in the worker.
 import type { ShipmentState } from './types';
 import { buildIndex, postable, REF_KEYS, resolve, type Candidate, type RefType, type StagingItem } from './intake';
-import { candidatesOf, EXPECTED, READ_KIND_LABEL, READ_LABEL, readDocument, referencesOf, summaryOf, SURE, type ReadKey, type ReadKind, type Reading } from './docread';
+import { candidatesOf, EXPECTED, invoiceOf, READ_KIND_LABEL, READ_LABEL, readDocument, referencesOf, summaryOf, SURE, type ReadKey, type ReadKind, type Reading } from './docread';
 import { DOC_LABEL, mismatches, placeOf, FIELD_LABEL, type Doc, type FieldKey } from './docs';
 import { CLIENTS, LOC, MILESTONE_LABEL, PARTIES, PARTY } from './ref';
 import type { Chase } from './outreach';
@@ -101,7 +101,7 @@ export function stageText(source: 'email' | 'document', text: string, label: str
     label: label.slice(0, 120),
     candidates: candidatesOf(r),
     raw: { snippet: body.trim().slice(0, 280), summary: `${summaryOf(r)}${note ? ` ${note}` : ''}`, docKind: r.kind },
-    extracted: { references: referencesOf(r), injectionDetected: givesInstructions(text), reading: storedReading(r), eway: readEway(body), ...(source === 'email' ? { sender: senderOf(from) } : {}) },
+    extracted: { references: referencesOf(r), ...(r.kind === 'INVOICE' ? { invoice: invoiceOf(r) } : {}), injectionDetected: givesInstructions(text), reading: storedReading(r), eway: readEway(body), ...(source === 'email' ? { sender: senderOf(from) } : {}) },
   };
 }
 

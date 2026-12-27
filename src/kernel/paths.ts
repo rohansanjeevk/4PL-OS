@@ -62,9 +62,9 @@ export const APP_LABEL: Record<AppId, string> = {
 
 /** The tabs of the apps that have many, by the id each app uses. The test checks each id is in its app's code. */
 export const APP_TABS: Partial<Record<AppId, readonly string[]>> = {
-  audit: ['invoices', 'desk', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'papers', 'bills', 'claims', 'recoveries', 'eucarbon', 'billing', 'pay', 'acct', 'comply', 'prospect'],
-  orders: ['orders', 'loads', 'booking', 'shared', 'trips', 'replan', 'parcels', 'carriers', 'quotes', 'market', 'space', 'loading', 'stock', 'lanecost', 'landed', 'returns', 'brandreturns', 'instructions'],
-  analytics: ['dash', 'tree', 'digest', 'changes', 'dq', 'fc', 'targets', 'peers', 'providers', 'explore', 'sql', 'explain', 'factors', 'month', 'demand', 'supply', 'desk', 'ibp', 'money', 'horizon', 'stockpolicy', 'quality', 'capa', 'opps', 'carriers', 'tenders', 'serve', 'spend', 'budget', 'ownindex', 'board', 'process', 'value', 'co2', 'cbam', 'contracts', 'soe', 'lifecycle', 'report', 'gen', 'ml'],
+  audit: ['invoices', 'before', 'desk', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'papers', 'bills', 'claims', 'recoveries', 'eucarbon', 'billing', 'pay', 'acct', 'comply', 'prospect'],
+  orders: ['orders', 'loads', 'oneplan', 'booking', 'shared', 'trips', 'replan', 'parcels', 'carriers', 'quotes', 'market', 'space', 'loading', 'stock', 'lanecost', 'landed', 'returns', 'brandreturns', 'instructions'],
+  analytics: ['dash', 'tree', 'digest', 'changes', 'dq', 'fc', 'targets', 'peers', 'providers', 'explore', 'sql', 'explain', 'factors', 'month', 'demand', 'supply', 'desk', 'ibp', 'money', 'horizon', 'stockpolicy', 'quality', 'capa', 'opps', 'carriers', 'tenders', 'serve', 'spend', 'budget', 'ownindex', 'board', 'process', 'value', 'co2', 'cbam', 'contracts', 'soe', 'lifecycle', 'report', 'gen', 'apps', 'ml'],
   network: ['map', 'lanes', 'master', 'docks', 'warehouse', 'storage', 'partners', 'suppliers', 'risk'],
   clients: ['tracking', 'notices', 'weekly', 'log', 'contract', 'review'],
   ops: ['room', 'agents', 'teach'],
@@ -117,7 +117,7 @@ export const PATHS: PathDef[] = [
     blurb: 'Run shipments day to day: the control tower, exceptions, orders and trips, intake and the ops room.',
     apps: ['home', 'tower', 'mywork', 'exceptions', 'shipments', 'intake', 'orders', 'ops', 'radar', 'globe', 'clients', 'processes'],
     tabs: {
-      orders: ['orders', 'loads', 'booking', 'shared', 'trips', 'replan', 'parcels', 'loading', 'returns', 'brandreturns', 'instructions'],
+      orders: ['orders', 'loads', 'oneplan', 'booking', 'shared', 'trips', 'replan', 'parcels', 'loading', 'returns', 'brandreturns', 'instructions'],
       clients: ['tracking', 'notices', 'weekly', 'log'],
     },
     needs: ['breached', 'mine', 'handovers', 'exceptions', 'staged', 'plans', 'agents', 'radar', 'loads'],
@@ -125,6 +125,7 @@ export const PATHS: PathDef[] = [
     links: [
       { label: 'Process map: the paths shipments actually took', app: 'analytics', tab: 'process' },
       { label: 'Docks and appointments', app: 'network', tab: 'docks' },
+      { label: 'Your apps: small screens made for your team', app: 'analytics', tab: 'apps' },
       { label: 'Customs papers: imports with something missing before they arrive', app: 'audit', tab: 'papers' },
       { label: 'Bills of lading at arrival: surrendered or not', app: 'audit', tab: 'bills' },
     ],
@@ -135,8 +136,8 @@ export const PATHS: PathDef[] = [
     blurb: 'Plan ahead: demand and supply, forecasts, stock, network design, the twin and what-ifs.',
     apps: ['home', 'analytics', 'processes', 'orders', 'twin', 'network', 'radar', 'tower'],
     tabs: {
-      analytics: ['demand', 'soe', 'supply', 'desk', 'ibp', 'stockpolicy', 'money', 'horizon', 'fc', 'targets', 'month', 'quality', 'explore', 'sql', 'gen', 'process', 'ml'],
-      orders: ['space', 'stock', 'lanecost', 'landed', 'trips', 'replan', 'loading'],
+      analytics: ['demand', 'soe', 'supply', 'desk', 'ibp', 'stockpolicy', 'money', 'horizon', 'fc', 'targets', 'month', 'quality', 'explore', 'sql', 'gen', 'apps', 'process', 'ml'],
+      orders: ['space', 'stock', 'lanecost', 'landed', 'oneplan', 'trips', 'replan', 'loading'],
       network: ['map', 'lanes', 'warehouse', 'storage', 'docks', 'suppliers'],
     },
     needs: ['plans', 'radar', 'loads'],
@@ -159,7 +160,7 @@ export const PATHS: PathDef[] = [
     blurb: 'Check carrier invoices and recover what is owed, pay carriers, bill clients, export to accounts and watch cost.',
     apps: ['home', 'audit', 'analytics', 'orders'],
     tabs: {
-      audit: ['invoices', 'desk', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'claims', 'recoveries', 'eucarbon', 'billing', 'pay', 'acct', 'prospect'],
+      audit: ['invoices', 'before', 'desk', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'claims', 'recoveries', 'eucarbon', 'billing', 'pay', 'acct', 'prospect'],
       analytics: ['dash', 'spend', 'budget', 'money', 'serve', 'opps', 'contracts', 'month', 'ownindex', 'value', 'explain'],
       orders: ['quotes', 'lanecost', 'landed'],
     },

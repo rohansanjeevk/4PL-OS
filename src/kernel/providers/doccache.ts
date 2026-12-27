@@ -6,6 +6,7 @@
 // that are gone. Row-level security still decides what comes back; a person who loses access sees the copy
 // emptied on the next load. The copy is kept per signed-in person and team, and deleted on sign-out.
 
+import * as clock from '../clock';
 export interface CachedDoc {
   id: string;
   data: Record<string, unknown>;
@@ -125,7 +126,7 @@ export function idbCache(scope: string): DocCache | null {
         if (all) {
           docs.delete(range(collection));
           for (const d of all) docs.put({ scope, collection, id: d.id, data: d.data, at: d.at });
-          meta.put({ scope, collection, savedAt: Date.now() });
+          meta.put({ scope, collection, savedAt: clock.now() });
         } else {
           // a partial change to a collection that was never saved in full is dropped (the meta row marks it saved);
           // the writes go in from the count's own callback so the transaction is certain to be still open

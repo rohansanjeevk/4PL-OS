@@ -21,9 +21,10 @@
 //                 is approved one at a time, with a reason, and nothing is sent to the site from here
 import type { KernelEvent, ShipmentState } from './types';
 import { LOC } from './ref';
-import { wilson } from './metrics';
+import { wilson } from './stats';
 import { unconfirmed } from './stock';
 import type { FamilyId } from './eventfamily';
+import { dateFormat } from './intl';
 
 const H = 36e5;
 const MIN = 6e4;
@@ -92,7 +93,7 @@ export interface DockState {
 export function tzOffset(t: number, tz?: string): number {
   if (!tz) return 0;
   try {
-    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(t).map((x) => [x.type, x.value]));
+    const p = Object.fromEntries(dateFormat('en-US', { timeZone: tz, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(t).map((x) => [x.type, x.value]));
     return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - Math.floor(t / 1000) * 1000;
   } catch {
     return 0;

@@ -18,6 +18,7 @@
 // Two gaps in the log are said wherever they bite: a weather warning's kind and level are not recorded on a
 // leg, so weather learns from legs with weather recorded on them, whatever the warning; and no strike is
 // recorded on a leg, so a port strike learns from port congestion recorded at that port.
+import * as clock from './clock';
 import type { DisruptionKind, KernelEvent, Mode, ShipmentState } from './types';
 import type { Effect } from './twin';
 import type { StressDef } from './stress';
@@ -314,7 +315,7 @@ export function learnedForEffect(history: readonly LegDelayObs[], adopted: Map<s
 export function withLearnedDelays(def: StressDef, history: readonly LegDelayObs[], adopted: Map<string, AdoptedDelay>, opt: { portKind?: DisruptionKind; sampleStart?: number } = {}): StressDef {
   const learned = (effects: Effect[]) => effects.flatMap((e) => learnedForEffect(history, adopted, e, opt.portKind));
   const basis = (effects: Effect[]) => [...new Map(learned(effects).map((l) => [l.key, l.text])).values()];
-  const sample = def.effects({ start: opt.sampleStart ?? Date.now() });
+  const sample = def.effects({ start: opt.sampleStart ?? clock.now() });
   if (!basis(sample).length) return def;
   return {
     ...def,

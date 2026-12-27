@@ -23,7 +23,7 @@ import type { Ccy } from './orders';
 import type { KernelEvent } from './types';
 import { legSla } from './sla';
 import { LOC, PARTIES, PARTY } from './ref';
-import { wilson } from './metrics';
+import { wilson } from './stats';
 import { hash, rng } from './ids';
 import { legKm, quoteCo2 } from './carbon';
 import type { FamilyId } from './eventfamily';

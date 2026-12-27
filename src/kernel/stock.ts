@@ -12,8 +12,8 @@
 import type { ShipmentState } from './types';
 import type { OrderState } from './orders';
 import { primaryMode, type Filter } from './analytics';
-import { delayLimitH } from './process';
-import { wilson } from './metrics';
+import { delayLimitH } from './sla';
+import { wilson } from './stats';
 import type { FamilyId } from './eventfamily';
 
 const H = 36e5;

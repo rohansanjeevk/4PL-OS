@@ -1,5 +1,5 @@
 import { RolePreviewChip } from "./RolePanel";
-import { ActingAloneBanner, ActingAloneChip } from "./ActingAlone";
+import { ActingAloneChip } from "./ActingAlone";
 import React, {
   createContext,
   memo,
@@ -49,6 +49,7 @@ import {
   NewShipment,
   Loading,
   AgentRuns,
+  ActingAloneBanner,
   Later,
   Palette,
   PathHome,
@@ -293,7 +294,7 @@ const NAV: {
   {
     r: "processes",
     label: "Processes",
-    key: "h",
+    key: "c",
     icon: <path d="M2 4.5h3v3H2zM6.5 4.5h3v3h-3zM11 4.5h3v3h-3zM5 6h1.5M9.5 6H11M3.5 7.5v4h9v-4M3.5 11.5h9" />,
   },
   {
@@ -612,7 +613,11 @@ export function Shell() {
             onOpenPlan={onOpenPlan}
           />
           <PreviewBanner />
-          {k.status === "ready" && <ActingAloneBanner go={go} />}
+          {k.status === "ready" && (
+            <Later>
+              <ActingAloneBanner go={go} />
+            </Later>
+          )}
           {k.status === "ready" && (
             <Later>
               <AgentRuns />
@@ -1176,8 +1181,8 @@ const Help = memo(function Help({ onClose }: { onClose: () => void }) {
   const rows: [string, string][] = [
     ["⌘K or /", "Find anything, run a command"],
     [
-      "g t · g s · g e · g o · g a · g w · g r · g f · g p · g y · g v · g i · g n · g d",
-      "Go to Tower, Shipments, Exceptions, Orders, Audit, Globe (w), Radar, Twin (f), Ops room (p), Analytics (y), Evolution (v), Intake, Network, Sim & data",
+      "g t · g m · g s · g e · g o · g a · g w · g r · g f · g p · g c · g u · g y · g v · g i · g n · g d",
+      "Go to Tower, My work, Shipments, Exceptions, Orders, Audit, Globe (w), Radar, Twin (f), Ops room (p), Processes (c), Client updates (u), Analytics (y), Evolution (v), Intake, Network, Sim & data",
     ],
     ["g h", "Go to your path’s home"],
     ["j / k", "Move down / up a list"],

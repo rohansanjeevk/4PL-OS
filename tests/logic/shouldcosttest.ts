@@ -2,13 +2,15 @@
 // defaults and an admin's change to them, tolls per lane and truck (typed in or from a sheet), the diesel price shared
 // with the fuel clauses (#387), and a missing input listed rather than guessed.
 import { ok, done } from './_ok';
-import { DEFAULT_INPUTS, DEFAULT_TRUCK, aprilBefore, dieselForTrip, gapToRate, inputErrors, legKm, projectCostInputs, readTolls, sampleTollRows, shouldCost, truckFromText, type ShouldCostInputs } from '../../src/kernel/shouldcost';
-import { fuelSurcharge, projectDiesel, readDiesel, weekStart } from '../../src/kernel/surcharges';
+import { DEFAULT_INPUTS, DEFAULT_TRUCK, aprilBefore, dieselForTrip, gapToRate, inputErrors, legKm, projectCostInputs, sampleTollRows, shouldCost, truckFromText, type ShouldCostInputs } from '../../src/kernel/shouldcost';
+import { fuelSurcharge, projectDiesel, weekStart } from '../../src/kernel/surcharges';
 import { guessMapping, toRecords } from '../../src/kernel/sheets';
 import { allows } from '../../src/kernel/roles';
-import { sources, SOURCE_MAP } from '../../src/kernel/sources';
+import { sources } from '../../src/kernel/sources';
+import { SOURCE_MAP } from '../../src/kernel/sourcemap';
 import { OTHER_DEFINITIONS } from '../../src/kernel/metrics';
 import { laneById } from '../../src/kernel/lanes';
+import { readDiesel, readTolls } from '../../src/kernel/sheetreads';
 
 const H = 36e5;
 const D = 864e5;

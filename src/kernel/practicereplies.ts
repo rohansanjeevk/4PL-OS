@@ -128,3 +128,7 @@ function item(s: ShipmentState, ask: AskedState, id: string, step: Step, papers:
     papers: { askId: ask.id, shipmentId: s.id, from, docs: made, ...(wait && later ? { promised: later } : {}) },
   };
 }
+
+/** For the practice year's outside world (#1375): the papers a request is about, and one answer to it as an item in
+ *  Intake, so a holder there answers in the same words and with the same papers as here. */
+export { wanted as papersWanted, item as answerItem };
