@@ -1422,12 +1422,13 @@ export async function runPlan(b: Book, o: Run): Promise<Ran> {
   const aside = [...fixed, ...free.filter((l) => !blockOf.has(l.orderIds[0]))];
   // orders somebody asked about are left out of the limit, with the lateness they had
   const caps = plans.map((p, i) => (o.lateAs ? lateAll(inBlock(o.lateAs.filter((l) => !still.has(l.orderIds[0])), i)) - (lateAll(p) - lateIn(p)) : null));
-  /** How late a block may be now. A change to a plan in hand may use what the other blocks leave of the whole limit (they are
-   *  not planned again, so what they leave would go unused), and never needs to be better than step by step in its own. */
+  /** How late a block may be now. A change to a plan in hand may itself make orders late (one is ready two days later, say): that
+   *  much is allowed while the whole plan keeps the whole limit. More is not, or a small change would move orders to use it up. */
+  const began = plans.map(lateIn);
   const capOf = (i: number) => {
     if (caps[i] == null || !o.near) return caps[i];
     const left = o.lateAs!.reduce((a, l) => a + pOf(l), 0) - lateIn(aside) - plans.reduce((a, p, j) => a + (j === i ? 0 : lateIn(p)), 0);
-    return Math.max(left, caps[i]!);
+    return Math.max(caps[i]!, Math.min(left, began[i]));
   };
   const bounds = blocks.map(() => 0);
   const proven = blocks.map(() => false);

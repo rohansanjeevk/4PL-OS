@@ -23,7 +23,7 @@ On twelve practice books of 200 orders (simulated; averages, with 95% ranges; th
 | One new order, planned around | 1.7 s (at most 2.5) | 0.3 of 113 (at most 1) | 7.8% (6.5% to 9.1%) |
 | The same, everything planned again | 40 s | 19 of 113 (4 to 34) | 7.9% (6.5% to 9.2%) |
 | A carrier's no | 1.5 s (at most 2.4) | 0.1 of 112 (at most 1) | |
-| An order ready two days later | 1.1 s (at most 1.4) | 1 of 113 | |
+| An order ready two days later | 1.1 s (at most 1.4) | 1 of 113 (at most 3) | |
 
 These savings are the plan's own estimate. Played out in the simulator on ten such books, as in #1386, the final plan saves 6.4% (5.4% to
 7.4%), against 6.2% (5.0% to 7.4%) then: nothing was lost. Those are books planned once; over a practice year the saving is about 1%
