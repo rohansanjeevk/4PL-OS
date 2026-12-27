@@ -4,7 +4,8 @@
 import { ok, done } from './_ok';
 import { readFileSync } from 'node:fs';
 import { chargesIn, readCharge } from '../../src/kernel/setupcharge';
-import { askFirst, firstOrders, sizeKey } from '../../src/kernel/firstorders';
+import { sizeKey } from '../../src/kernel/cardsize';
+import { askFirst, firstOrders } from '../../src/kernel/firstorders';
 import { APPROVED, planSetup } from '../../src/kernel/setupapply';
 import { openItems, ordersIn, runCrew, settled, withYear, type DropFile } from '../../src/kernel/setupcrew';
 import { gridOf } from '../../src/kernel/setupgrid';

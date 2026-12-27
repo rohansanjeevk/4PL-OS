@@ -89,10 +89,11 @@ const withWish = (b: Book, w: Wish): Book => {
       commitments: b.commitments.map((c) => (rules.has(`space:${c.id}`) ? c : { ...c, free: 99 })),
       co2CapKg: rules.has('co2') ? b.co2CapKg : null,
       orders: b.orders,
-      routes: rules.has('size') ? b.routes : b.routes,
+      // without the rule on size, a trip's one truck holds any load
+      choices: b.choices.map((c) => (rules.has('size') || !b.routes[c.route].trip ? c : { ...c, units: c.units.map((u) => ({ ...u, kg: Infinity, cbm: Infinity })) })),
     });
-    const every = [...new Set([...Object.values(b.breaks).flat(), 'wish:k', 'dock:Y|1', 'space:c1', ...(b.co2CapKg != null ? ['co2'] : [])])].filter((q) => q !== 'wish:w');
-    // the fewest rules that can't hold with the wish, over every subset; 'size' is not relaxed here, so skip books where it matters
+    const every = [...new Set([...Object.values(b.breaks).flat(), 'wish:k', 'dock:Y|1', 'space:c1', 'size', ...(b.co2CapKg != null ? ['co2'] : [])])].filter((q) => q !== 'wish:w');
+    // the fewest rules that can't hold with the wish, over every subset
     let fewest = Infinity;
     for (let mask = 0; mask < 1 << every.length; mask++) {
       const set = every.filter((_, i) => mask & (1 << i));

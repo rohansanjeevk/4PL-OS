@@ -16,9 +16,9 @@
 //                keep coming back for a client are offered to an admin as a standing rule. Nothing here books anything
 import { CLIENT, LOC, PARTY } from './ref';
 import { D, H } from './ids';
-import { anyPlan, buildBook, figuresOf, keepsWish, keptIn, mayShare, runPlan, siteDay, tightDocks, type Book, type Built, type OnePlan, type PlanInput, type PlanLoad, type PlanOrder, type Wish } from './oneplan';
+import { anyPlan, buildBook, figuresOf, keepsWish, keptIn, mayShare, REFUSED_D, runPlan, siteDay, tightDocks, typesOf, type Book, type Built, type OnePlan, type PlanInput, type PlanLoad, type PlanOrder, type PlanRoute, type Wish } from './oneplan';
 import { solveMip } from './optimise';
-import { eligibleParties } from './sim';
+import { Tariffs } from './planprices';
 import type { KeptWish, StandingRule } from './planwhyevents';
 
 export type { Wish } from './oneplan';
@@ -266,6 +266,7 @@ function ruleWords(j: AskJob, r: string): ClashRule {
   }
   if (kind === 'ready') return { id: r, text: `${of(x).ref} is not ready until ${dayText(siteDay(of(x).origin, of(x).readyAt))}.`, relax: `Pick ${dayText(siteDay(of(x).origin, of(x).readyAt))} or later, or have it ready sooner.` };
   if (kind === 'blocked') return { id: r, text: `${party(x)} is blocked, so it may not be sent work.`, relax: 'Lift the block under Carriers, if the reason for it is settled.' };
+  if (kind === 'refused') return { id: r, text: `${party(x)} turned this down in the last ${REFUSED_D} days.`, relax: 'Ask them yourself on the load, or pick another carrier.' };
   if (kind === 'dock') {
     const [site, day] = x.split('|');
     return { id: r, text: `The dock at ${place(site)} has ${b.docks[x] || 'no'} free slot${b.docks[x] === 1 ? '' : 's'} on ${dayText(new Date(Number(day) * D).toISOString().slice(0, 10))}.`, relax: 'Move or cancel an appointment there, or pick another day.' };
@@ -419,7 +420,9 @@ export const ruleText = (r: StandingRule) => `${CLIENT[r.clientId]?.short ?? r.c
  * a choice that keeps them. An order with none is named in a note and planned without the rule.
  */
 export function wishesFor(x: PlanInput, kept: KeptWish[], rules: StandingRule[]): { wishes: Wish[]; notes: string[] } {
+  if (!kept.length && !rules.length) return { wishes: [], notes: [] };
   const free = buildBook({ ...x, wishes: [] }).book;
+  const tariffs = new Tariffs(x.agreed);
   const ids = new Set(free.orders.map((o) => o.id));
   const notes: string[] = [];
   const wishes: Wish[] = [];
@@ -432,9 +435,9 @@ export function wishesFor(x: PlanInput, kept: KeptWish[], rules: StandingRule[])
     const w: Wish = { id: r.id, kind: r.kind, orderIds: [], value: r.value, want: r.want, standing: true };
     const out: string[] = [];
     for (const o of free.orders) if (o.clientId === r.clientId) {
+      const may = (q: PlanRoute, i: number) => tariffs.carriers(tariffs.of(o.clientId, q), q, i, typesOf(q).map((t) => t.type), o.readyAt).filter((p) => !x.blocked?.has(p));
       const routes = free.routes.filter((q) => q.legs[0].from === o.origin && q.stops.some((s) => s.site === o.destination));
-      const may = (l: { mode: Parameters<typeof eligibleParties>[0]; from: string }) => eligibleParties(l.mode, l.from).map((p) => p.id).filter((p) => !x.blocked?.has(p));
-      const can = routes.some((q) => (r.kind === 'place' ? keepsWish(w, q, { start: 0, parties: [] }) : r.want ? q.legs.some((l) => may(l).includes(r.value)) : q.legs.every((l) => may(l).some((p) => p !== r.value))));
+      const can = routes.some((q) => (r.kind === 'place' ? keepsWish(w, q, { start: 0, parties: [] }) : r.want ? q.legs.some((_, i) => may(q, i).includes(r.value)) : q.legs.every((_, i) => may(q, i).some((p) => p !== r.value))));
       if (can) w.orderIds.push(o.id);
       else out.push(o.ref);
     }

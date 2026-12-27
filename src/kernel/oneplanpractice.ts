@@ -20,7 +20,7 @@ import type { Lane } from './lanes';
 import type { LatenessSettings } from './lateness';
 import { practiceTrips } from './practicetrips';
 import { sampleOrders, type Order, type OrderState } from './orders';
-import { CBM_KG, costOfArrival, legInr, legsAt, type Book, type PlanLoad } from './oneplan';
+import { CBM_KG, costOfArrival, legInr, legsAt, palletsOf, type Book, type PlanLoad } from './oneplan';
 import type { Location } from './ref';
 
 const roadH = (a: string, b: string) => Math.max(5, (distanceKm(a, b) / 420) * 24);
@@ -137,11 +137,12 @@ export function runPlan(b: Book, loads: PlanLoad[], runs: number, next: (route: 
       });
       const os = l.orderIds.map((id) => by.get(id)!);
       const kg = os.reduce((a, o) => a + o.kg, 0),
-        chg = Math.max(kg, os.reduce((a, o) => a + o.cbm, 0) * CBM_KG);
+        cbm = os.reduce((a, o) => a + o.cbm, 0),
+        chg = Math.max(kg, cbm * CBM_KG);
       const u = c.units.find((x) => x.type === l.unit)!;
-      f.freightInr += l.count * u.inr + chg * c.chgInr;
+      f.freightInr += l.count * u.inr + chg * c.chgInr + (c.palletInr ? palletsOf(cbm) * c.palletInr : 0);
       // a refusal costs the difference to the carrier that took it
-      if (refused.some(Boolean)) f.freightInr += refused.reduce((a, no, i) => a + (no ? (legInr(r, i, parties[i], l.unit) - legInr(r, i, c.parties[i], l.unit)) * (r.legs[i].mode === 'air' ? chg : r.mode === 'air' ? 1 : l.count) : 0), 0);
+      if (refused.some(Boolean)) f.freightInr += refused.reduce((a, no, i) => a + (no ? (legInr(r, i, parties[i], l.unit) - legInr(r, i, c.parties[i], l.unit)) * (r.legs[i].mode === 'warehouse' ? palletsOf(cbm) : r.legs[i].mode === 'air' ? chg : r.mode === 'air' ? 1 : l.count) : 0), 0);
       f.co2Kg += l.count * u.co2Kg + kg * c.co2PerKg;
       const legs = legsAt(r, c.start, parties);
       const id = `run:${r.id}:${c.start}:${parties.join('+')}:${k}`;

@@ -43,19 +43,25 @@ export function labelBox(text: string, x: number, y: number): [number, number, n
   const w = Math.ceil(text.length * 6.2) + 8;
   return [x + 5, y - 8, x + 5 + w, y + 8];
 }
+/** The room a pin and the name beside it take (#1441): the map keeps its own labels out of it, so a place named after its town
+ * is not written twice. The name is 12 px bold, so a little wider than a label. */
+export function pinBox(text: string, x: number, y: number): [number, number, number, number] {
+  return [x - 10, y - 12, x + (text ? 26 + Math.ceil(text.length * 7) : 10), y + 12];
+}
 const overlaps = (a: [number, number, number, number], b: [number, number, number, number]) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
 /**
  * The labels to show: candidates shown at this zoom, inside the view, in priority order, each kept only when its
  * box overlaps no label already kept and the budget is not spent. `project` turns [lon, lat] into screen pixels.
  * Our sites are always placed when in view (they are what the map is about) but still never overlap each other.
+ * `taken` is room already used by something else on the map.
  */
-export function layoutLabels(cands: LabelCandidate[], zoom: number, project: (lon: number, lat: number) => { x: number; y: number }, width: number, height: number): PlacedLabel[] {
+export function layoutLabels(cands: LabelCandidate[], zoom: number, project: (lon: number, lat: number) => { x: number; y: number }, width: number, height: number, taken: [number, number, number, number][] = []): PlacedLabel[] {
   const budget = labelBudget(zoom, width, height);
   const site = (c: LabelCandidate) => (c.kind === 'site' ? 0 : 1);
   const shown = cands.filter((c) => c.minZoom <= zoom).sort((a, b) => site(a) - site(b) || a.priority - b.priority || a.text.localeCompare(b.text));
   const placed: PlacedLabel[] = [];
-  const boxes: [number, number, number, number][] = [];
+  const boxes: [number, number, number, number][] = [...taken];
   for (const c of shown) {
     if (c.kind !== 'site' && placed.length >= budget) break;
     const { x, y } = project(c.lon, c.lat);

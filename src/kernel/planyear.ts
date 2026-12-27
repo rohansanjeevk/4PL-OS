@@ -29,8 +29,6 @@ import { practiceBook, practiceLanes, practiceStores } from './oneplanpractice';
 import { projectOrders, rankLeg, scorecards, buildEquipment, TENDER_WINDOW_H, type Equipment, type LoadPlan, type LoadState, type Order, type OrderState } from './orders';
 import { drawOrders, orderRates, PAST_W, type Later, type Ready } from './planahead';
 import { project } from './projector';
-import { distanceKm } from './sim';
-import { TRIP_TRUCKS } from './trips';
 import { fitSteps, type StepModel } from './twin';
 import { makeWorld } from './company/people';
 import type { MakeWorld, OutsideWorld, RunResult, RunSettings, WorldStep } from './company/contract';
@@ -110,8 +108,6 @@ export interface Approved {
   orderIds: string[];
   /** hours after the start each stop is reached; one entry unless it is a trip */
   stops: { site: string; offH: number }[];
-  /** the trip's road km over the direct road's, in price; 1 for a direct load */
-  tripShare: number;
   /** held space it was planned on, `allocationId|week` */
   held: string[];
   /** what the plan expected its lateness to cost */
@@ -225,15 +221,13 @@ export function plannedWorld(book: YearBook, y: YearSettings, plan: Planner, hol
         }
         if (r.trip) out.push({ ...base(), id: evtId('sim', 'year', id, 'TRIP'), type: 'TRIP_APPROVED', loadId: id, origin: r.legs[0].from, stops: r.stops.map((q) => ({ destination: q.site, orderIds: os.filter((o) => o.destination === q.site).map((o) => o.id) })), truck: l.unit, km: Math.round(r.km), departAt: c.start, serviceMin: 45 } as KernelEvent);
         r.legs.forEach((g, i) => {
-          const q = rankLeg({ ...plan1, equipment }, i + 1, kg, cbm, cards).find((v) => v.partyId === c.parties[i]);
+          const q = rankLeg({ ...plan1, equipment, ...(r.trip ? { trip: { km: Math.round(r.km) } } : {}) }, i + 1, kg, cbm, cards).find((v) => v.partyId === c.parties[i]);
           if (!q) return; // the runner asks its own best one
           const tid = `tdr_${hash(`${id}:${i + 1}:${q.partyId}:0`)}`;
           out.push({ ...base(), id: evtId('tender', tid), type: 'TENDER_SENT', tender: { id: tid, loadId: id, legSeq: i + 1, partyId: q.partyId, rank: q.rank, rate: q.rate, ccy: q.ccy, rateInr: Math.round(q.rateInr), expiresAt: t + TENDER_WINDOW_H[g.mode] * H } } as KernelEvent);
         });
-        const truck = r.trip ? TRIP_TRUCKS.find((q) => q.type === l.unit)! : null;
-        const tripShare = truck ? Math.max(truck.min, r.km * truck.perKm) / Math.max(truck.min, distanceKm(r.legs[0].from, r.legs[0].to) * truck.perKm) : 1;
         const held = c.commits.map((k) => b.commitments.find((q) => q.id === k)!).map((q) => `${book.allocations.find((a) => a.partyId === q.partyId && a.laneKey === q.laneKey)!.id}|${q.week}`);
-        approved.push({ loadId: id, at: t, orderIds: l.orderIds, stops: r.stops, tripShare, held, lateInr: l.orderIds.reduce((q, o) => q + b.late[`${o}|${c.id}`].inr, 0), slipH: c.slipH ?? 0 });
+        approved.push({ loadId: id, at: t, orderIds: l.orderIds, stops: r.stops, held, lateInr: l.orderIds.reduce((q, o) => q + b.late[`${o}|${c.id}`].inr, 0), slipH: c.slipH ?? 0 });
       }
       return out;
     };
@@ -297,7 +291,7 @@ export function yearFigures(run: RunResult, book: YearBook, w: Pick<YearWorld, '
     }
     for (const g of l.legs) {
       const got = g.accepted ?? g.tenders[g.tenders.length - 1];
-      if (got) f.freightInr += got.rateInr * a.tripShare;
+      if (got) f.freightInr += got.rateInr;
       if (g.tenders.length && g.accepted !== g.tenders[0]) f.refused++;
     }
     const sh = l.shipmentId ? ships.get(l.shipmentId) : undefined;

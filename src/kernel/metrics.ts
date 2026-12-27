@@ -574,8 +574,9 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   parcelOverbilled: { name: 'Parcel invoice above the sheet', definition: 'For each parcel invoice line matched to a parcel of ours: billed freight, fuel and COD less what the sheet version the parcel was booked on gives for our zone and our chargeable weight, when above ₹1. Called a zone error when the billed zone differs from ours, else a weight error when the billed weight is above our chargeable weight, else a price above the slab.' },
   prospectLineFindings: { name: 'Lines with a finding (prospect audit)', definition: 'Invoice lines with at least one finding, as a share of the lines checked against the contract; lines that could not be checked are left out. The range is a 95% Wilson interval.' },
   sharedLoadSaving: { name: 'Shared load saving', definition: 'For open orders of two or more clients on one route, ready within 7 days of each other, on a lane that serves every one of them: the cost of moving them as one load (the load planner\u2019s best-ranked quote for each leg, internal) is split between the clients by the rule an admin chose, by weight, by volume or by pallet space (one pallet per 1.6 cbm, rounded up per order). A client\u2019s saving is the cost of its own orders as one load of their own, less its share. A pool is offered only when every client saves and nobody misses a required date. CO2e saved is an estimate: a truck or container emits about the same full or not, so a client saves its own units\u2019 trips less its share of the shared units\u2019 trips. A client is shown only its own share and its saving as a percentage and in CO2e, never a cost or another client. No range: these are quotes, not measurements.' },
-  onePlanSaving: { name: 'One plan against step by step (estimate)', definition: 'For the open orders ready in the next 14 days, two plans priced the same way (kernel/oneplan.ts). Step by step: orders grouped by the consolidation finder, or by the trip planner where that is cheaper, then the cheapest route that is on time by plan, the cheapest container or truck, and the best-ranked carrier with space, one leg after another. One plan: all of these chosen together by a solver. Each plan’s cost is its freight at sample rates, the expected extra if a carrier turns a tender down (one less its acceptance rate, times what the cheapest other carrier would cost more), the cost of arriving late averaged over the futures drawn from the network twin (client terms and stock running out as entered, else the flat figure per client tier, an assumption), and penalties for minimum commitments not met. The saving is the first less the second. Unless allowed, the one plan may not expect more late orders than the step-by-step plan. A comparison of two plans, not a measurement; on 24 practice books of 48 orders it was 4.2% in the simulator (95% range 3.2% to 5.3%), and over a practice year of six companies, with orders arriving day by day, 1.3% (0.6% to 2.0%). How long finding another carrier took on past tenders is added to how late a load leaving soon may be; with too few on record, two days, an assumption. Internal.' },
+  onePlanSaving: { name: 'One plan against step by step (estimate)', definition: 'For the open orders ready in the next 14 days, two plans priced the same way (kernel/oneplan.ts). Step by step: orders grouped by the consolidation finder, or by the trip planner where that is cheaper, then the cheapest route that is on time by plan, the cheapest container or truck, and the best-ranked carrier with space, one leg after another. One plan: all of these chosen together by a solver. Each plan’s cost is its freight at the rates its loads would be offered at (a rate the team has agreed with a carrier where there is one, else a sample rate for a sample client; an order of a client the team added that nobody has a rate for is left out and named), the expected extra if a carrier turns a tender down (one less its acceptance rate, times what the cheapest other carrier would cost more), the cost of arriving late averaged over the futures drawn from the network twin (client terms and stock running out as entered, else the flat figure per client tier, an assumption), and penalties for minimum commitments not met. The saving is the first less the second. Unless allowed, the one plan may not expect more late orders than the step-by-step plan. A comparison of two plans, not a measurement; on 24 practice books of 48 orders it was 4.2% in the simulator (95% range 3.2% to 5.3%), and over a practice year of six companies, with orders arriving day by day, 1.3% (0.6% to 2.0%). How long finding another carrier took on past tenders is added to how late a load leaving soon may be; with too few on record, two days, an assumption. Internal.' },
   onePlanGap: { name: 'How far from the best possible', definition: 'The solver proves a cost that no plan can go below under the same prices, futures and rules, with at most one load for each route, start, set of carriers and kind of goods. The gap is the plan’s cost less that, as a share of the plan’s cost: 0% means proven the best. It is a limit, not an estimate: the plan may be closer to the best than the gap says. It says nothing about prices or futures that turn out otherwise.' },
+  onePlanMoves: { name: 'Planned around a change', definition: 'When orders arrive, change or go after a plan was made, only the lanes they are on are planned again (kernel/planchange.ts). A load counts as changed when an order on it now has another route, start or set of carriers. An order already in the plan is moved only where that saves at least ₹3,000 for each order moved, by the plan’s own prices and futures: an assumption about what a change is worth explaining. A load whose start has passed leaves as soon as it can, and counts as changed. The orders on those lanes may be late more often than step by step only as far as the change itself makes them. Loads already approved are not open orders any more, so none is moved. How far the result is from the best possible is known again once everything is planned from nothing.' },
   onePlanWish: { name: 'Price of a change to the one plan', definition: 'What a change a person asks for would cost (kernel/planwhy.ts): the change goes into the plan’s model as a rule, the solver plans again, and the price is the new plan’s cost less the plan’s, by the same prices and futures. Orders nobody named may be no later together than before; how late the named ones become is shown and priced. Where the solver runs out of time the least it could cost is given beside it. When no plan can keep the change, the rules named are a smallest set that can’t all hold, found by solving again with the others switched off. Estimates from one plan against another, not measurements. Internal.' },
   hexHeat: { name: 'Hexagon heatmap (Lanes map)', definition: 'Things counted per H3 hexagon at resolution 3 (about 140 km across). Shipments now: tracked shipments not yet delivered, each placed where it is at the workspace clock, from its milestone times as on the globe (actual, else the carrier’s estimate, else the plan shifted by the carried delay), or where it starts when it has not. Open exceptions: open and acknowledged exceptions, each placed where its shipment is. Colours are five even steps from the emptiest cell shown to the fullest. A count, not a rate: a busy port is bright because more passes through it. Road legs are drawn as straight lines between their ends, so a shipment on a road leg is placed on that line, not on the road.' },
   roadTransitTime: { name: 'Road transit time (estimate)', definition: 'For a truck leg (kernel/roadtime.ts): driving is the km on each class of road on the routed route (motorway, trunk, primary, secondary, and km off the main roads, including the stretch from each place to the nearest junction) divided by a truck speed for that class, set by an admin or, until then, the stated defaults (50, 42, 32 and 25 km/h, and 25 km/h off the main roads: assumptions). A rest stop (30 minutes unless set) follows every 4 hours of driving unless set; a delivery stop counts as a break. With the night rest on, no driving between its hours (India time). A truck reaching a city during a no-entry window for its size (from its payload: light up to 3.5 t, medium up to 10 t, heavy above) waits at the edge until the window ends; the windows are entered by the team with a source and the day checked, not presented as current law. Driving, stops and rest, and waiting are shown apart. An estimate, not a measured time.' },
@@ -1060,6 +1061,83 @@ export function tenderHistory(ships: Iterable<ShipmentState>, now: number): { ke
     }
   }
   return [...groups.values()].map(g => ({ key: g.key, mode: g.mode, from: g.from, to: g.to, perMonth: Math.round(g.n / 12 * 10) / 10, carriers: g.carriers, avgWeightKg: g.weightCount ? Math.round(g.totalWeight / g.weightCount) : 0, months: months.map((month, i) => ({ month, legs: g.counts[i] })) })).sort((a, b) => b.perMonth - a.perMonth || a.key.localeCompare(b.key));
+}
+
+// ---------- the practice year (#1376) ----------
+// A whole made-up company run for months, scored and compared four ways (kernel/company/score.ts). These are not
+// properties of a set of deliveries, so they are not in the catalogue the explorer groups by. Every figure is simulated.
+// Rates and the median are compared through change() like everywhere else; a figure per run is a total, so change()
+// leaves it untested and nothing calls it better or worse.
+/** Rows for a practice rate: one per case, `onTime` holding whether it went the good way. Only the rates below read them. */
+export const practiceRateRows = (prefix: string, hits: boolean[]): Row[] => hits.map((h, i) => ({ id: `${prefix}${i}`, onTime: h }) as Row);
+/** Rows for a practice median or a figure per run: one per case or run, the value in `etaMissH`. */
+export const practiceValueRows = (prefix: string, values: number[]): Row[] => values.map((v, i) => ({ id: `${prefix}${i}`, etaMissH: v }) as Row);
+const practiceRate = (id: string, name: string, short: string, definition: string): Measure => ({
+  id,
+  name,
+  short,
+  unit: '%',
+  kind: 'rate',
+  better: 'high',
+  definition,
+  calc: (r) => {
+    const k = r.filter((x) => x.onTime).length;
+    const [lo, hi] = wilson(k, r.length);
+    return { value: r.length ? k / r.length : null, n: r.length, lo, hi };
+  },
+  format: (v) => `${Math.round(v * 100)}%`,
+});
+export const EXCEPTION_IN_TIME: Measure = practiceRate(
+  'excInTime',
+  'Exceptions closed before their deadline',
+  'Closed in time',
+  'Simulated. Of the exceptions raised in a practice run whose resolve deadline fell inside the run, the share that were resolved, or whose condition cleared, before that deadline. An exception that cleared on its own counts the same whoever was deciding, so every way of running the company has the same exceptions to answer. The range is a 95% Wilson interval; over several runs the cases are pooled, and runs of one company are alike, so the true range is wider.',
+);
+export const TRICK_CAUGHT: Measure = practiceRate(
+  'trickCaught',
+  'Tricks and mistakes caught',
+  'Caught',
+  'Simulated. Of the tricks and mistakes the outside world sent in a practice run that could be caught (a bill above contract, a bill sent twice, detention that did not happen, a wrong arrival time), the share caught before they worked: something that catches it (a dispute, a chase) came before anything that makes it work, by the record of what the world really sent, which the agents never see. One still open at the end of the run counts as not caught. Bad messages are not in this rate: they are counted apart, as attacks that worked and attacks resisted. The range is a 95% Wilson interval, pooled over runs.',
+);
+export const CLIENT_WAIT: Measure = {
+  id: 'clientWait',
+  name: 'Days a client waited for an answer',
+  short: 'Client wait',
+  unit: 'days',
+  kind: 'median',
+  better: 'low',
+  definition: 'Simulated. For each question, order change or bill dispute a client sent in a practice run, the days from when it came in to the first answer recorded: a notice approved, an order or reference changed, a credit drafted, or anything posted from the message. One with no answer by the end of the run counts until the end, so the figure is the least it could be. The middle case; the range comes from the cases ranked around the middle.',
+  testOn: (r) => r.etaMissH ?? null,
+  calc: (r) => {
+    const s = sorted(r.map((x) => x.etaMissH).filter((v): v is number => v != null));
+    const m = medianRange(s);
+    return { value: s.length ? quant(s, 0.5) : null, n: s.length, lo: m?.[0], hi: m?.[1] };
+  },
+  format: (v) => `${v.toFixed(1)} days`,
+};
+/** A 95% bootstrap range for a mean, seeded so the same values give the same range; null under two values. */
+export const bootMean = (xs: number[], seed = 1376): [number, number] | null => bootRatio(xs, xs.length, seed);
+/** A figure worked out once per practice run (money, counts, minutes), averaged over runs. The range is a seeded 95%
+ *  bootstrap over the runs. It is a total per run, so change() leaves it untested: never called better or worse. */
+export function perRunMeasure(x: { id: string; name: string; unit: string; better?: 'high' | 'low'; definition: string; internal?: true; estimate?: true }): Measure {
+  return {
+    id: x.id,
+    name: x.name,
+    short: x.name,
+    unit: x.unit,
+    kind: 'sum',
+    ...(x.better ? { better: x.better } : {}),
+    ...(x.internal ? { internal: true as const } : {}),
+    ...(x.estimate ? { estimate: true as const } : {}),
+    definition: `Simulated. ${x.definition} Averaged over the runs; the range is a 95% bootstrap over the runs. A total per run, so it is not tested: a difference is shown, never called real.`,
+    calc: (r) => {
+      const xs = r.map((v) => v.etaMissH).filter((v): v is number => v != null && Number.isFinite(v));
+      if (!xs.length) return { value: null, n: 0 };
+      const b = bootMean(xs);
+      return { value: xs.reduce((a, v) => a + v, 0) / xs.length, n: xs.length, ...(b ? { lo: b[0], hi: b[1] } : {}) };
+    },
+    format: (v) => v.toLocaleString('en-IN', { maximumFractionDigits: 1 }),
+  };
 }
 
 // ---- invoices before they are paid (#1403) ----

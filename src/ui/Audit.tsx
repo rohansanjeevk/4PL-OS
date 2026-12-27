@@ -1037,6 +1037,7 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
         </td>
         <td className="px-2 py-1.5 first:pl-5 last:pr-5">
           {c.mode === 'warehouse' ? LOC[c.from]?.name : `${LOC[c.from]?.name} → ${LOC[c.to]?.name}`}
+          {c.clientId && <span className="block text-[11.5px] text-muted">Agreed for {CLIENT[c.clientId]?.name ?? c.clientId} only</span>}
           <div className="text-[11px] text-faint">{MODE_LABEL[c.mode]}</div>
         </td>
         <td className="tnum px-2 py-1.5 first:pl-5 last:pr-5">

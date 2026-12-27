@@ -32,8 +32,15 @@ export const PATH_LESSON: Lesson = {
       'Search for it with Ctrl K, or switch to Everything',
       ['Ask an admin to add it', 'It cannot be reached from this path', 'Reload the page'],
     ),
+    question(
+      'menu',
+      'Your team’s menu leaves out Radar. What does that change?',
+      'Read the first lines under “Your team’s menu”, further down the same page.',
+      'Only the bar: search still opens Radar, and you can add it to your own menu there',
+      ['You no longer have permission to open Radar', 'Radar stops working for the team', 'Its warnings are deleted'],
+    ),
   ],
-  wrap: 'A path hides clutter, never screens: the search box, the g-key shortcuts and the Everything path reach every one. While a tour or lesson is open, every app shows so the steps can find what they point at.',
+  wrap: 'A path hides clutter, never screens: the search box, the g-key shortcuts and the Everything path reach every one. A team’s menu works the same way: an admin leaves out the apps the team does not use, and anyone can add one back for themselves. While a tour or lesson is open, every app shows so the steps can find what they point at.',
 };
 
 export const PATHS_TRACK: Track = {

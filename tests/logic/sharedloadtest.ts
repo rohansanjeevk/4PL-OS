@@ -2,7 +2,9 @@
 // split by the admin's rule, each client's saving is shown, conflicting goods are refused with the reason, an
 // opted-out client is never pooled, and what one client sees never names or prices the other.
 import { ok, done } from './_ok';
-import { approvalErrors, basisOf, clientShare, findSharedLoads, goodsConflict, goodsOf, palletsOf, pricePool, projectSharedLoads, type SharedPool } from '../../src/kernel/sharedloads';
+import { approvalErrors, basisOf, clientShare, findSharedLoads, goodsConflict, goodsOf, palletsOf, pricePool, projectSharedLoads, sharedBooking, sharedOffers, splitBill, stepErrors, type SharedPool } from '../../src/kernel/sharedloads';
+import { draftInvoice, sharedRevenue, type BillRow } from '../../src/kernel/billing';
+import { bookLegs } from '../../src/kernel/sim';
 import { findConsolidations } from '../../src/kernel/consolidate';
 import { projectOrders, sampleOrders, scorecards, type Order, type OrderState } from '../../src/kernel/orders';
 import { applyLanes, laneById, laneDuration, lanesFor } from '../../src/kernel/lanes';
@@ -162,4 +164,49 @@ ok('no shared load holds goods that conflict', fs.pools.every((x) => {
 }));
 ok('biggest saving first', fs.pools.every((x, i) => !i || fs.pools[i - 1].savingInr >= x.savingInr));
 ok('fast enough to recompute on every change', ms < 1000, `${ms} ms`);
+// ---------- approval to two invoices (#1469) ----------
+for (const rule of ['weight', 'volume', 'pallets'] as const) {
+  const priced = pricePool([A, B], lane, rule, cards, now);
+  const parts = splitBill(priced, 100001);
+  ok(`shares add up to the carrier bill to the rupee (${rule})`, parts.reduce((a, x) => a + x.shareInr, 0) === 100001 && parts.every((x) => Number.isInteger(x.shareInr)));
+}
+const offers = sharedOffers(p, cards, now);
+ok('the one load is offered to the best-ranked carrier on each leg', offers.length >= 1 && offers.every((o) => o.partyId && o.rateInr > 0 && o.expiresAt > now));
+const offered = mod('SHARED_LOAD_OFFERED', { poolId: p.id, offers }, 3);
+const agreed = offers.map((o, i) => mod('SHARED_LOAD_RESPONSE', { poolId: p.id, legSeq: o.legSeq, response: 'accepted' }, 4 + i));
+const covered = projectSharedLoads([approve, offered, ...agreed]).pools.get(p.id)!;
+ok('every leg agreed covers the load', covered.status === 'covered' && covered.offers!.every((o) => o.response === 'accepted'));
+ok('an opted-out client stops the next step', stepErrors(covered, { contracts: optOut }).some((x) => /opted out/.test(x)));
+const booking = sharedBooking(covered, (c) => `SH-${c}`);
+ok('the carrier bill comes once and the shares equal it', booking.billInr === offers.reduce((a, o) => a + o.rateInr, 0) && booking.shipments.reduce((a, x) => a + x.shareInr, 0) === booking.billInr);
+const bookedEv = mod('SHARED_LOAD_BOOKED', { poolId: p.id, booking }, 9);
+const bookedState = projectSharedLoads([approve, offered, ...agreed, bookedEv]).pools.get(p.id)!;
+ok('booking points each client at its own shipment on the same booking', bookedState.status === 'booked' && booking.shipments.length === 2 && new Set(booking.shipments.map((x) => x.shipmentId)).size === 2);
+const afterBook = project([A, B], [approve, offered, ...agreed, bookedEv, mod('SHARED_LOAD_CANCELLED', { poolId: p.id, reason: 'too late' }, 10)]);
+ok('cancelling after booking does not free the orders', afterBook.get('A')?.status === 'Booked' && afterBook.get('A')?.shipmentId === 'SH-KES' && afterBook.get('B')?.shipmentId === 'SH-NWA');
+// each client's shipment: same carrier legs, own orders only; delivery and proof are per client
+const { legs } = bookLegs(p.laneId, p.startAt, booking.legs.map((l) => l.partyId), 1469, p.equipment.type);
+const shipEvents: KernelEvent[] = booking.shipments.flatMap((mine) => {
+  const os = [A, B].filter((o) => mine.orderIds.includes(o.id));
+  const plan = { ref: `SHR-${mine.clientId}`, clientId: mine.clientId, origin: p.origin, destination: p.destination, incoterm: 'DAP', refs: { PO: os.map((o) => o.ref).join(', '), Load: booking.bookingRef }, legs: structuredClone(legs), weightKg: os.reduce((a, o) => a + o.weightKg, 0), pieces: 10, sim: { seed: 1469, profile: p.laneId }, lines: os.flatMap((o) => o.lines.map((l) => ({ sku: l.sku, description: l.description, qty: l.qty, needBy: o.requiredAt, site: o.destination, po: o.ref }))) };
+  const last = legs[legs.length - 1];
+  const deliveredAt = last.milestones[last.milestones.length - 1].plannedAt;
+  return [
+    { id: `c-${mine.shipmentId}`, aggregateId: mine.shipmentId, shipmentId: mine.shipmentId, type: 'SHIPMENT_CREATED', plan, occurredAt: now, recordedAt: now, source: 'manual', actor: 'u' },
+    { id: `m-${mine.shipmentId}`, aggregateId: mine.shipmentId, shipmentId: mine.shipmentId, type: 'MILESTONE', legSeq: last.seq, code: last.milestones[last.milestones.length - 1].code, classifier: 'ACT', at: deliveredAt, occurredAt: deliveredAt, recordedAt: deliveredAt, source: 'sim', actor: 'sim', pod: true },
+  ] as unknown as KernelEvent[];
+});
+const ships = projectShips(shipEvents, now + 30 * D);
+ok('a carrier milestone reaches every shipment in the load, proof per client', [...ships.values()].every((x) => x.actualDelivery != null && x.podUploaded) && new Set([...ships.values()].map((x) => x.legs.map((l) => l.partyId).join())).size === 1);
+const rows: BillRow[] = booking.shipments.map((mine) => {
+  const s = ships.get(mine.shipmentId)!;
+  const revenue = sharedRevenue(mine.shareInr, clientShare(p, mine.clientId)!.text);
+  return { s, revenue, revenueInr: mine.shareInr, costInr: mine.shareInr, marginInr: 0 };
+});
+const invoices = ['KES', 'NWA'].map((c, i) => draftInvoice(rows, c, now, now + 60 * D, 18, 1, `INV-${i}`, [], undefined, undefined, { requireProof: true })!);
+ok('two clients, two separate invoices for their shares', invoices.every(Boolean) && invoices[0].lines.length === 1 && invoices[1].lines.length === 1 && invoices.reduce((a, x) => a + x.subtotalInr, 0) === booking.billInr);
+for (const [i, me, other] of [[0, 'KES', 'NWA'], [1, 'NWA', 'KES']] as const) {
+  const seen = JSON.stringify([invoices[i], clientShare(p, me), ships.get(`SH-${me}`)?.plan]);
+  ok(`${me}'s invoice, notice and shipment never name ${other}`, !words(other).some((w) => seen.includes(w)) && !seen.includes(`PO-${other}`), seen.slice(0, 200));
+}
 done();

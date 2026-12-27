@@ -5,6 +5,7 @@
 // and a few short calls. The other AI tasks, with their prompts and the readers that check the replies, are in
 // aitasks.ts, which only the screens that use them import (#1392). A new task goes there.
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { inBranch } from './branches';
 import { ALL_CLIENTS, heldBack, NO_BLOCK, type AiBlock } from './aipolicy';
 import { damagePrompt, damageSuggestionFrom, type DamageSuggestion } from './damage';
 
@@ -49,18 +50,21 @@ function guarded(raw: any): any {
   };
   return g;
 }
+// Nothing leaves a branch (#1380): no model and no connectors inside one, so every feature takes its rule fallback.
 export const getSample = () =>
   (samplePromise ??= (
-    window.claude?.use
+    inBranch()
+      ? Promise.resolve(null)
+      : window.claude?.use
       ? window.claude.use('sample').catch(() => null)
       : sampleProvider
         ? sampleProvider().catch(() => null)
         : Promise.resolve(null)
   ).then(guarded));
 /** Whether Gmail and the other connectors can be reached: only inside the Claude artifact, never on the standalone site (#364). */
-export const connectorsHere = () => typeof window !== 'undefined' && !!window.claude?.use;
+export const connectorsHere = () => typeof window !== 'undefined' && !!window.claude?.use && !inBranch();
 export const GMAIL_ONLY_IN_CLAUDE = 'Gmail works in the Claude version of the OS. Here, copy the text instead.';
-export const getMcp = () => (mcpPromise ??= window.claude?.use ? window.claude.use('mcp').catch(() => null) : Promise.resolve(null));
+export const getMcp = () => (mcpPromise ??= !inBranch() && window.claude?.use ? window.claude.use('mcp').catch(() => null) : Promise.resolve(null));
 
 export class AiError extends Error {
   code: string;
