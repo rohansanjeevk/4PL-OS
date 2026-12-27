@@ -29,7 +29,16 @@ test('different clients\' part-loads are offered as one shared load and approved
   expect(first).not.toContain(b);
   expect(first).not.toContain('₹');
   await pool.getByRole('button', { name: 'Approve as one load' }).click();
-  await expect(view.locator('section[aria-label="Approved shared loads"]')).toBeVisible();
-  await expect(view.locator('section[aria-label="Approved shared loads"]')).toContainText(/approved by/);
+  const approved = view.locator('section[aria-label="Approved shared loads"]');
+  await expect(approved).toBeVisible();
+  await expect(approved).toContainText(/approved by/);
+  // sandbox: offer the one load, record each carrier agreeing, then a person books it (#1469)
+  await approved.getByRole('button', { name: 'Offer to carriers' }).first().click();
+  const agreed = approved.getByRole('button', { name: 'Carrier agreed' });
+  await expect(agreed.first()).toBeVisible();
+  while ((await agreed.count()) > 0) await agreed.first().click();
+  await approved.getByRole('button', { name: 'Book shared load' }).first().click();
+  await expect(approved.getByTestId('shared-booking').first()).toContainText(/Booked SHL-/);
+  await expect(approved.getByTestId('shared-booking').first()).toContainText(/carrier bill ₹/);
   expect(app.errors).toEqual([]);
 });

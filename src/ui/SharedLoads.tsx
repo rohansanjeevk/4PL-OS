@@ -9,7 +9,8 @@ import { fmtKg } from '@/kernel/carbon';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { profileLabel } from '@/kernel/lanes';
 import { projectInstructions } from '@/kernel/instructions';
-import { approvalErrors, clientShare, findSharedLoads, optedOut, projectSharedLoads, RULE_LABEL, SPLIT_RULES, WINDOW_D, type PoolState, type SharedPool, type SplitRule } from '@/kernel/sharedloads';
+import { approvalErrors, clientShare, findSharedLoads, optedOut, projectSharedLoads, RULE_LABEL, sharedOffers, SPLIT_RULES, stepErrors, WINDOW_D, type PoolState, type SharedPool, type SplitRule } from '@/kernel/sharedloads';
+import { PARTY } from '@/kernel/ref';
 import { Btn, cx, Empty, PageHead } from './bits';
 import { abs } from './format';
 import { Def } from './Explore';
@@ -26,7 +27,7 @@ export function SharedLoadsView() {
   const instructions = useMemo(() => projectInstructions(k.events).active, [k.events]);
   const ctx = useMemo(() => ({ rule: st.rule, contracts: k.clientContracts, instructions }), [st.rule, k.clientContracts, instructions]);
   const found = useMemo(() => findSharedLoads(k.orders.values(), k.cards, Date.now(), ctx), [k.orders, k.cards, ctx]);
-  const approved = [...st.pools.values()].filter((p) => p.status === 'approved' && p.orderIds.every((id) => k.orders.get(id)?.poolId === p.id));
+  const approved = [...st.pools.values()].filter((p) => p.status !== 'cancelled' && p.orderIds.every((id) => k.orders.get(id)?.poolId === p.id));
   const [err, setErr] = useState<string | null>(null);
   const admin = k.can('SHARED_LOAD_RULE_SET');
 
@@ -47,6 +48,34 @@ export function SharedLoadsView() {
     setErr(null);
     try {
       await k.record({ type: 'SHARED_LOAD_CANCELLED', poolId: p.id, reason: 'Cancelled by a person' }, 'pool', `${p.id}:cancel:${Date.now()}`);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const offer = async (p: PoolState) => {
+    setErr(null);
+    const errors = stepErrors(p, ctx);
+    if (errors.length) return setErr(errors.join(' '));
+    try {
+      await k.record({ type: 'SHARED_LOAD_OFFERED', poolId: p.id, offers: sharedOffers(p, k.cards, Date.now()) }, 'pool', `${p.id}:offer:${Date.now()}`);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const respond = async (p: PoolState, legSeq: number) => {
+    setErr(null);
+    const errors = stepErrors(p, ctx);
+    if (errors.length) return setErr(errors.join(' '));
+    try {
+      await k.record({ type: 'SHARED_LOAD_RESPONSE', poolId: p.id, legSeq, response: 'accepted' }, 'pool', `${p.id}:response:${legSeq}`);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const book = async (p: PoolState) => {
+    setErr(null);
+    try {
+      await k.bookSharedLoad(p.id);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     }
@@ -123,10 +152,10 @@ export function SharedLoadsView() {
       {approved.length > 0 && (
         <section aria-label="Approved shared loads">
           <h2 className="text-section font-semibold">Approved shared loads</h2>
-          <p className="mt-0.5 text-[12.5px] text-muted">Each is one load for planning. Tendering a shared load to carriers is not built yet: each client’s shipment would share one carrier booking.</p>
+          <p className="mt-0.5 text-[12.5px] text-muted">{k.canSimulate ? 'Sandbox: offer the one load to carriers, record each carrier agreeing, then a person books it. Each client gets its own shipment on the same booking and is invoiced its share of the one carrier bill.' : 'Booking a shared load is sandbox only for now; in the live workspace an approved load stays here.'}</p>
           <div className="mt-2 space-y-2">
             {approved.map((p) => (
-              <Pool key={p.id} p={p} approved={p} onCancel={() => void cancel(p)} canApprove={k.canWrite} />
+              <Pool key={p.id} p={p} approved={p} onCancel={() => void cancel(p)} canApprove={k.canWrite} sandbox={k.canSimulate} onOffer={() => void offer(p)} onRespond={(legSeq) => void respond(p, legSeq)} onBook={() => void book(p)} />
             ))}
           </div>
         </section>
@@ -170,7 +199,7 @@ export function SharedLoadsView() {
   );
 }
 
-function Pool({ p, approved, canApprove, onApprove, onCancel }: { p: SharedPool; approved?: PoolState; canApprove: boolean; onApprove?: () => void; onCancel?: () => void }) {
+function Pool({ p, approved, canApprove, sandbox, onApprove, onCancel, onOffer, onRespond, onBook }: { p: SharedPool; approved?: PoolState; canApprove: boolean; sandbox?: boolean; onApprove?: () => void; onCancel?: () => void; onOffer?: () => void; onRespond?: (legSeq: number) => void; onBook?: () => void }) {
   const [show, setShow] = useState(false);
   return (
     <div className="rounded-[5px] border border-line bg-raise p-3" data-testid="shared-pool">
@@ -183,9 +212,15 @@ function Pool({ p, approved, canApprove, onApprove, onCancel }: { p: SharedPool;
           <span className="tnum font-semibold text-ok">saves {inr(p.savingInr)}</span>
           {p.co2SavedKg > 0 && <span className="tnum text-[12.5px] text-muted">{fmtKg(p.co2SavedKg)} CO2e</span>}
           {approved ? (
-            <Btn disabled={!canApprove} onClick={onCancel}>
-              Cancel
-            </Btn>
+            <>
+              {sandbox && approved.status === 'approved' && <Btn kind="solid" disabled={!canApprove} onClick={onOffer}>Offer to carriers</Btn>}
+              {sandbox && approved.status === 'covered' && <Btn kind="solid" disabled={!canApprove} onClick={onBook}>Book shared load</Btn>}
+              {approved.status !== 'booked' && (
+                <Btn disabled={!canApprove} onClick={onCancel}>
+                  Cancel
+                </Btn>
+              )}
+            </>
           ) : (
             <Btn kind="solid" disabled={!canApprove} onClick={onApprove}>
               Approve as one load
@@ -197,6 +232,17 @@ function Pool({ p, approved, canApprove, onApprove, onCancel }: { p: SharedPool;
         {p.equipment.label} · {inr(p.costTogether)} as one load, {inr(p.costSeparately)} with each client moving alone · split {RULE_LABEL[p.rule].toLowerCase()} · pickup {abs(p.startAt)} · delivery {abs(p.delivery)}
         {approved && ` · approved by ${approved.approvedBy} ${abs(approved.approvedAt)}`}
       </div>
+      {approved && approved.status !== 'approved' && (
+        <div className="mt-1 text-[12px] text-muted" data-testid="shared-booking">
+          {approved.booking
+            ? `Booked ${approved.booking.bookingRef} · carrier bill ${inr(approved.booking.billInr)} once · ${approved.booking.shipments.map((x) => `${name(x.clientId)} share ${inr(x.shareInr)}`).join(' · ')}`
+            : (approved.offers ?? []).map((o) => (
+                <span key={o.legSeq} className="mr-3">
+                  Leg {o.legSeq}: {PARTY[o.partyId]?.name ?? o.partyId} {inr(o.rateInr)} {o.response ? `(${o.response})` : sandbox ? <button className="underline" disabled={!canApprove} onClick={() => onRespond?.(o.legSeq)}>Carrier agreed</button> : '(waiting)'}
+                </span>
+              ))}
+        </div>
+      )}
       <table className="mt-2 w-full text-[12.5px]">
         <thead className="text-left text-[11.5px] text-muted">
           <tr>

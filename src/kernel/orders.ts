@@ -394,7 +394,7 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
   const orders = new Map<string, OrderState>();
   const loads = new Map<string, LoadState>();
   const tenders = new Map<string, TenderState>();
-  const pools = new Map<string, { orderIds: string[]; delivery: number }>(); // shared loads approved and not cancelled (#420)
+  const pools = new Map<string, { orderIds: string[]; delivery: number; booked?: { clientId: string; shipmentId: string; orderIds: string[] }[] }>(); // shared loads approved and not cancelled (#420); booked ones carry each client's shipment (#1469)
   for (const e of events) {
     switch (e.type) {
       case 'SHARED_LOAD_APPROVED': {
@@ -402,9 +402,17 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
         if (p?.id && Array.isArray(p.orderIds) && !pools.has(p.id)) pools.set(p.id, { orderIds: p.orderIds, delivery: p.delivery });
         break;
       }
-      case 'SHARED_LOAD_CANCELLED':
-        pools.delete((e as Extract<KernelEvent, { type: 'SHARED_LOAD_CANCELLED' }>).poolId);
+      case 'SHARED_LOAD_BOOKED': {
+        const b = (e as Extract<KernelEvent, { type: 'SHARED_LOAD_BOOKED' }>);
+        const p = pools.get(b.poolId);
+        if (p && !p.booked && Array.isArray(b.booking?.shipments)) p.booked = b.booking.shipments;
         break;
+      }
+      case 'SHARED_LOAD_CANCELLED': {
+        const id = (e as Extract<KernelEvent, { type: 'SHARED_LOAD_CANCELLED' }>).poolId;
+        if (!pools.get(id)?.booked) pools.delete(id); // cancelling before booking frees the orders; after, it does not
+        break;
+      }
       case 'ORDER_CREATED': {
         const o = (e as Ev<'ORDER_CREATED'>).order;
         orders.set(o.id, { ...o, createdAt: e.recordedAt, createdBy: e.actor, source: e.source, status: 'Open' });
@@ -542,6 +550,13 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
       o.status = 'Planned';
       o.poolId = id;
       o.promisedAt = p.delivery;
+      const mine = p.booked?.find((x) => x.orderIds.includes(o.id));
+      if (mine) {
+        o.shipmentId = mine.shipmentId;
+        const s = shipments.get(mine.shipmentId);
+        o.status = s?.actualDelivery ? 'Delivered' : s?.legs.some((x) => x.milestones.some((m) => m.act != null)) ? 'In transit' : 'Booked';
+        if (s) o.promisedAt = s.predictedEta;
+      }
     }
   }
   return { orders, loads, tenders: [...tenders.values()] };

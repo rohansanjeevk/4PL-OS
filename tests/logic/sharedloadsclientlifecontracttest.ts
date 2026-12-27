@@ -106,8 +106,8 @@ const finding: PoolFinding = { pools: [good], refused: [refusal], excluded: [exc
 ok('a finding carries its pools, refusals, exclusions and the rule used',
   finding.pools[0].id === 'shl_sample' && finding.refused[0].reason.includes('sample') &&
   finding.excluded[0].clientId === 'VEL' && ctx.rule === 'pallets');
-ok('all three shared-load events map to the orders family',
-  Object.keys(SHARED_LOAD_EVENT_FAMILY).length === 3 &&
+ok('all six shared-load events map to the orders family',
+  Object.keys(SHARED_LOAD_EVENT_FAMILY).length === 6 &&
   Object.values(SHARED_LOAD_EVENT_FAMILY).every((f) => f === 'orders'));
 const ruleEvent: SharedLoadEvent = { type: 'SHARED_LOAD_RULE_SET', rule: 'volume' };
 const poolState: PoolState = { ...good, status: 'approved', approvedBy: 'alice', approvedAt: now };
