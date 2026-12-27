@@ -34,8 +34,9 @@ export function cellsOf(text: string): string[][] {
 
 const more = (fields: Field[], extra: Record<string, string[]>, required?: string[]): Field[] => fields.map((f) => ({ ...f, aliases: [...f.aliases, ...(extra[f.key] ?? [])], ...(required ? { required: required.includes(f.key) } : {}) }));
 const SITE_FIELDS: Field[] = [
-  ...more(SHEET_KINDS.sites.fields, { name: ['hub', 'hub name', 'store', 'store name', 'warehouse', 'warehouse name', 'branch', 'facility', 'place name', 'delivery point', 'outlet', 'outlet name', 'drop point', 'depot', 'depot name', 'godown', 'godown name', 'yard', 'name of unit', 'premises', 'facility'], country: ['land'], kind: ['category'] }, ['name']),
-  { key: 'city', label: 'City', aliases: ['city', 'town', 'city town', 'site city', 'location city', 'city name', 'near', 'at'] },
+  ...more(SHEET_KINDS.sites.fields, { name: ['hub', 'hub name', 'store', 'store name', 'warehouse', 'warehouse name', 'branch', 'facility', 'place name', 'delivery point', 'outlet', 'outlet name', 'drop point', 'depot', 'depot name', 'godown', 'godown name', 'yard', 'name of unit', 'premises', 'stock point', 'stocking point', 'unit', 'unit name', 'place', 'location', 'location name', 'plant', 'plant name', 'factory', 'establishment', 'address name', 'our place', 'door', 'point'], country: ['land', 'emirate country', 'state country', 'country region'], kind: ['category'] }, ['name']),
+  { key: 'city', label: 'City', aliases: ['city', 'town', 'city town', 'site city', 'location city', 'city name', 'near', 'at', 'postcode and town', 'town and postcode', 'zip and city', 'city and pin', 'city pin', 'town village', 'city state'] },
+  { key: 'address', label: 'Address', aliases: ['address', 'full address', 'where', 'street address', 'site address', 'postal address', 'where it is', 'located at', 'situated at', 'address line', 'plot', 'street', 'area'] },
 ];
 const PLANNED: Field = { key: 'planned', label: 'Planned date', aliases: ['planned date', 'plan date', 'planned', 'scheduled date', 'schedule date', 'shipment date', 'date'] };
 export type TableKind = 'rates' | 'shipments' | 'orders' | 'sites' | 'carriers' | 'invoices';
@@ -68,12 +69,12 @@ export const TABLE: Record<TableKind, { fields: Field[]; spec: CleanSpec }> = {
   },
   orders: {
     fields: more(SHEET_KINDS.orders.fields, {
-      po: ['order id', 'sales order', 'sales order no', 'so', 'so no', 'so number', 'sto', 'sto no', 'sto number', 'order reference', 'client po', 'customer po', 'indent', 'indent no', 'schedule no', 'schedule number', 'requisition', 'requisition no', 'po ref no', 'indent ref', 'depot order', 'export order', 'call off', 'sale contract', 'do no', 'delivery order'],
+      po: ['order id', 'sales order', 'sales order no', 'so', 'so no', 'so number', 'sto', 'sto no', 'sto number', 'order reference', 'client po', 'customer po', 'indent', 'indent no', 'schedule no', 'schedule number', 'requisition', 'requisition no', 'po ref no', 'indent ref', 'depot order', 'export order', 'call off', 'pi no', 'pi number', 'proforma no', 'proforma', 'job order', 'work order no', 'order ref', 'our order', 'sale contract', 'do no', 'delivery order'],
       destination: ['destination city', 'to hub', 'to store', 'to site', 'to city', 'city', 'town', 'deliver at', 'ship to city', 'delivery city'],
       origin: ['from hub', 'from site', 'from city', 'source'],
       ready: ['dispatch by', 'dispatch on', 'dispatch date', 'ex works date', 'ready from', 'available from', 'ship by', 'ship date'],
       required: ['needed on', 'needed by', 'required on', 'due on', 'in store date', 'arrive by', 'need by', 'delivery on', 'deliver on', 'date required', 'delivery by', 'expected delivery', 'wanted', 'need date'],
-      weight: ['gross kg', 'gross kgs', 'wt kgs', 'weight kgs', 'kgs', 'gross mass kg', 'wt', 'weight in kg', 'total weight', 'total weight kg', 'gross mass', 'gw', 'gross weight in kg', 'gross weight mt', 'gross wt mt', 'weight mt', 'weight tonnes', 'weight t'],
+      weight: ['gross kg', 'gross kgs', 'wt kgs', 'weight kgs', 'kgs', 'gross mass kg', 'wt', 'weight in kg', 'total weight', 'total weight kg', 'gross mass', 'gw', 'gross weight in kg', 'gross weight mt', 'gross wt mt', 'weight mt', 'weight tonnes', 'weight t', 'gross kilos', 'kilos', 'kilograms', 'g w', 'g wt', 'gr wt', 'total kg', 'total kgs', 'gross tonnes', 'tonnes', 'weight in tonnes', 'weight in mt', 'load kg'],
     }, ['po', 'weight']).concat({ key: 'weightUnit', label: 'Weight unit', aliases: ['weight unit', 'uom', 'unit', 'unit of measure', 'wt unit'] }),
     spec: { dates: ['ready', 'required'], numbers: ['qty', 'weight', 'volume'], weight: 'weight', unitField: 'weightUnit' },
   },
@@ -86,18 +87,18 @@ export const USED: Record<TableKind, string[]> = {
   rates: ['carrier', 'origin', 'destination', 'rate', 'mode', 'currency', 'basis', 'equipment', 'validFrom', 'validTo'],
   shipments: ['planned', 'ref', 'client', 'mode', 'origin', 'destination', 'depart', 'arrive', 'departed', 'arrived', 'delivered', 'status', 'weight', 'weightUnit', 'carrier', 'container', 'lr', 'mbl', 'mawb', 'booking'],
   orders: ['po', 'client', 'origin', 'destination', 'ready', 'required', 'weight', 'weightUnit'],
-  sites: ['name', 'kind', 'code', 'country', 'lat', 'lon', 'city'],
+  sites: ['name', 'kind', 'code', 'country', 'lat', 'lon', 'city', 'address'],
   carriers: ['name', 'kind', 'code'],
   invoices: PROSPECT_FIELDS.invoices.fields.map((f) => f.key),
 };
 /** Fields nobody is asked about when their column's name is only close: the setup does without them. */
-const QUIET = new Set(['client', 'mode', 'status', 'weightUnit', 'departed', 'arrived', 'code', 'equipment', 'container', 'lr', 'mbl', 'mawb', 'booking']);
+const QUIET = new Set(['address', 'client', 'mode', 'status', 'weightUnit', 'departed', 'arrived', 'code', 'equipment', 'container', 'lr', 'mbl', 'mawb', 'booking']);
 
 // ---------------- what a heading says besides its name ----------------
 const RATE_HEAD = /^(?:(?:base|freight|trip|contract|agreed|our)\s+)*(?:rate|freight|price|tariff|cost|charges?)\b|^(?:in\s+)?(?:[a-z]{3}|rs)\s+(?:per|a)\s+(?:trip|container|kg|truck)\b/i;
 export const perIn = (s: string): 'container' | 'kg' | 'trip' | undefined => {
-  const m = /(?:\bper\s+|\/\s*|\ba\s+)(trip|truck|load|vehicle|container|cntr|box|kg|kgs|kilo)\b/i.exec(s);
-  return !m ? undefined : /^(?:trip|truck|load|vehicle)/i.test(m[1]) ? 'trip' : /^k/i.test(m[1]) ? 'kg' : 'container';
+  const m = /(?:\bper\s+(?:full\s+)?|\/\s*|\ba\s+|\bfor\s+(?:one|each|every|1)\s+|\beach\s+)(trip|truck|load|vehicle|trailer|lorry|container|cntr|box|kg|kgs|kilo)\b/i.exec(s);
+  return !m ? undefined : /^(?:trip|truck|load|vehicle|trailer|lorry)/i.test(m[1]) ? 'trip' : /^k/i.test(m[1]) ? 'kg' : 'container';
 };
 export const ccysIn = (s: string) => [...new Set([/₹|\binr\b|\brs\b|\brupees\b/i.test(s) && 'INR', /\busd\b|us\$|\bdollars\b/i.test(s) && 'USD', /€|\beur\b|\beuros?\b/i.test(s) && 'EUR'].filter(Boolean) as string[])];
 /** A column named after a container or truck size holds the rates for that size. */
@@ -110,7 +111,7 @@ export const sizeIn = (h: string): string | undefined => {
 export const otherCcy = (s: string) => /\b(AED|SAR|QAR|OMR|KWD|BHD|GBP|CNY|RMB|SGD|JPY|CHF|AUD|CAD|LKR|BDT|NPR|ZAR|KES|THB|VND|IDR|MYR|TRY|PLN|SEK|DKK|NOK)\b|£/i.exec(s)?.[0].toUpperCase().replace('£', 'GBP');
 /** "ETA (dd/mm/yyyy)": the heading says how its dates are written. */
 export const styleIn = (h: string) => (/\bdd?\s*[-/.]\s*mm?\b/i.test(h) ? ('dmy' as const) : /\bmm?\s*[-/.]\s*dd?\b/i.test(h) ? ('mdy' as const) : undefined);
-const aDate = (v: string) => !!(readDate(v, 'dmy').iso ?? readDate(v, 'mdy').iso);
+const aDate = (v: string) => !/^\d+(?:\.\d+)?$/.test(v.trim()) && !!(readDate(v, 'dmy').iso ?? readDate(v, 'mdy').iso);
 const dated = (t: Table, h: string) => { const c = column(t, h).slice(0, 30); return c.length > 0 && c.filter((x) => aDate(x.v)).length > c.length / 2; };
 /** Columns of dates, or of codes that never repeat, that no field took: offered when a field the setup needs was not found. */
 export const spare = (t: Table, taken: string[], what: 'dates' | 'codes') =>
@@ -176,6 +177,15 @@ function lookAt(rows: string[][], kind: TableKind, said?: SheetMapping): Look {
   const matches = suggestMatches(table, fields, spec, known).map((m) => (kind === 'orders' && m.field.key === 'weight' && EACH.test(m.column) ? { ...m, column: '', how: 'none' as const, doubt: undefined } : m)).map((m) => (m.how === 'similar' && QUIET.has(m.field.key) ? { ...m, column: '', how: 'none' as const, doubt: undefined } : m));
   return { table, matches, by: (key) => matches.some((m) => m.field.key === key && m.column && m.how !== 'similar'), above: rows.slice(0, table.headerRow - 1).map((r) => r.filter((c) => c.trim()).join(' ')).filter(Boolean).join(' · ') };
 }
+/** "Rs per trip" and "USD per box" in one column: the currency and what the rate is charged per, as two columns. */
+export function splitMoney(rows: string[][]): string[][] {
+  const table = look(rows, 'rates').table;
+  const at = table.headerRow - 1;
+  const ONE = /^\s*((?:inr|rs\.?|rupees|₹|usd|us\$|\$|eur|euros?|€|[A-Z]{3}))\s*(?:\/|per|a)\s*([A-Za-z]+)\.?\s*$/i;
+  const j = table.headers.findIndex((h) => { const v = h ? column(table, h).map((x) => x.v) : []; return v.length > 0 && v.every((c) => ONE.test(c)) && v.length * 2 > table.rows.filter((r, i) => i > at && r.length).length; });
+  if (j < 0) return rows;
+  return rows.map((r, i) => { if (i < at || !r.some((c) => c.trim())) return r; const m = i === at ? ['', 'Currency', 'Per'] : (ONE.exec(r[j] ?? '') ?? ['', '', '']); return [...r.slice(0, j), i > at && m[1] ? (ccysIn(`${m[1]} `)[0] ?? (/\$/.test(m[1]) ? 'USD' : m[1].toUpperCase())) : m[1], m[2], ...r.slice(j + 1)]; });
+}
 /** A sheet with a column of rates for each container size, as one row per size. Row numbers are kept in `from`. */
 export function unpivot(rows: string[][]): { rows: string[][]; from: number[] } | null {
   const l = look(rows, 'rates');
@@ -206,11 +216,15 @@ export function sheetIs(rows: string[][]): { kind: TableKind; why: string } | nu
   if (orders.by('po') && !moves && !rates.by('rate') && (orders.by('weight') || ((orders.by('qty') || orders.by('volume')) && (orders.by('ready') || orders.by('required') || orders.by('destination'))))) return { kind: 'orders', why: said(orders, 'po', 'ready', 'required', 'weight') };
   const priced = moneyCols(ships.table);
   if (rates.by('carrier') && rates.by('origin') && rates.by('destination') && priced.length && !ships.by('ref')) return { kind: 'rates', why: said(rates, 'carrier', 'origin', 'destination') };
-  if (!priced.length && ships.by('origin') && ships.by('destination') && (['planned', 'depart', 'arrive', 'departed', 'delivered', 'arrived'].some(ships.by) || spare(ships.table, [], 'dates').length)) return { kind: 'shipments', why: said(ships, 'ref', 'carrier', 'origin', 'destination') };
+  // a sheet with no number for a shipment and a column of plain figures in the hundreds or more may be prices under a word nobody knows
+  const maybePriced = !ships.by('ref') && !['planned', 'depart', 'arrive', 'departed', 'delivered', 'arrived'].some(ships.by) && !spare(ships.table, [], 'codes').some((h) => column(ships.table, h).some((x) => /[A-Za-z]/.test(x.v)));
+  if (!priced.length && !maybePriced && ships.by('origin') && ships.by('destination') && (['planned', 'depart', 'arrive', 'departed', 'delivered', 'arrived'].some(ships.by) || spare(ships.table, [], 'dates').length)) return { kind: 'shipments', why: said(ships, 'ref', 'carrier', 'origin', 'destination') };
   const sites = look(rows, 'sites');
   const carriers = look(rows, 'carriers');
-  if (carriers.by('name') && carriers.by('kind') && !sites.by('city') && !sites.by('lat')) return { kind: 'carriers', why: said(carriers, 'name', 'kind', 'code') };
-  if (sites.by('name') && (sites.by('city') || sites.by('country') || sites.by('lat'))) return { kind: 'sites', why: said(sites, 'name', 'city', 'country') };
+  // a carrier list names each carrier once; a sheet where they come back is a list of something they move
+  const twice = (() => { const c = carriers.matches.find((m) => m.field.key === 'name')?.column; const v = c ? column(carriers.table, c).map((x) => x.v.toLowerCase()) : []; return new Set(v).size < v.length; })();
+  if (carriers.by('name') && carriers.by('kind') && !sites.by('city') && !sites.by('lat') && !twice && spare(carriers.table, [], 'dates').length < 2) return { kind: 'carriers', why: said(carriers, 'name', 'kind', 'code') };
+  if (sites.by('name') && (sites.by('city') || sites.by('country') || sites.by('lat') || sites.by('address'))) return { kind: 'sites', why: said(sites, 'name', 'city', 'country') };
   return null;
 }
 /** The mode a truck size or a price per trip gives away. A sea container moves by road too, so its size says nothing. */

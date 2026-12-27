@@ -17,7 +17,11 @@ import { buildClientPacks, baselineSetup, scorePack } from '../synth/clientpacks
 import { heldOutPacks } from '../synth/heldoutclients';
 import { freshPacks } from '../synth/freshclients';
 import { lastPacks } from '../synth/lastclients';
-import { addUp, crewOn, forPacks, gaz, scoreHeldOut, TODAY } from '../synth/scorecrew';
+import { openPacks } from '../synth/openclients';
+import { gridOf, heldIn, sizeWords } from '../../src/kernel/setupgrid';
+import { likelyTerms, linesOf } from '../../src/kernel/setupleft';
+import { legalForm } from '../../src/kernel/setuptext';
+import { addUp, crewOn, forPacks, gaz, scoreHeldOut, showsWords, TODAY } from '../synth/scorecrew';
 
 const crew = (files: DropFile[], answers: Record<string, string> = {}) => runCrew(files, { gaz, now: TODAY }, { answers });
 const item = (c: Crew, id: string) => c.items.find((i) => i.id === id);
@@ -31,11 +35,13 @@ const before = addUp(packs.map((p) => scorePack(baselineSetup(p), p.key).total))
 ok('the ten client packs: no wrong value, nothing left unsaid', mine.wrong === 0 && mine.missed === 0, JSON.stringify(mine));
 ok('the ten client packs: at least 104 values right', mine.right >= 104, JSON.stringify(mine));
 ok('the readers alone did worse on the same files', before.wrong > 0 && before.right < mine.right, JSON.stringify(before));
-for (const [name, list, floor] of [['14 harder clients', heldOutPacks(), 354], ['8 more', freshPacks(), 160], ['the last 6', lastPacks(), 153]] as const) {
+for (const [name, list, floor, silent] of [['14 harder clients', heldOutPacks(), 354, 2], ['8 more', freshPacks(), 168, 2], ['the last 6', lastPacks(), 160, 0], ['8 with the words each value stands in', openPacks(), 138, 0]] as const) {
   const all = list.map((p) => ({ p, ...scoreHeldOut(p) }));
   const n = addUp(all.map((x) => x.n));
   ok(`${name}: no wrong value`, n.wrong === 0, all.flatMap((x) => x.misses.filter((m) => m.kind === 'wrong').map((m) => `${x.p.id} ${m.what}: ${m.got}`)).join('; '));
   ok(`${name}: at least ${floor} values right`, n.right >= floor, JSON.stringify(n));
+  // a miss is a value nobody is told about, so it may not come back
+  ok(`${name}: at most ${silent} values passed over in silence`, n.missed <= silent, all.flatMap((x) => x.misses.filter((m) => m.kind === 'missed').map((m) => `${x.p.id} ${m.what}`)).join('; '));
 }
 
 // ---------------- the practice client, end to end ----------------
@@ -49,17 +55,18 @@ const all = new Set<SectionId>(APPROVED);
 const ctx = { now: TODAY, versions: new Map<string, { version: number }>() };
 const plan = planSetup(c, all, ctx);
 ok('an open question is left out of what is written, and listed', plan.contract?.terms.paymentDays === undefined && plan.left.some((l) => l.section === 'billing' && l.label === 'Payment'), JSON.stringify(plan.left));
-const answers = Object.fromEntries(openItems(c).map((i) => [i.id, i.id === 'carrier:marrowstrait line' ? i.options.find((o) => o.id === 'new:ocean')!.id : i.options[0].id]));
+const answers = Object.fromEntries(openItems(c).map((i) => [i.id, i.id === 'carrier:marrowstrait line' ? i.options.find((o) => o.id === 'new:ocean')!.id : (i.options[0]?.id ?? '=30')]));
 const full = crew(pile, answers);
 ok('answers settle the questions', openItems(full).length === 0 || openItems(full).every((i) => !(i.id in answers)), openItems(full).map((i) => i.id).join());
 const settledPlan = planSetup(crew(pile, { ...answers, ...Object.fromEntries(openItems(full).filter((i) => i.options.length).map((i) => [i.id, i.options[0].id])) }), all, ctx);
-ok('a whole setup is planned: client, carriers, places, lanes, rates, terms and instructions', settledPlan.client?.name === SAMPLE_CLIENT && settledPlan.parties.length === 3 && settledPlan.cards.length === 5 && settledPlan.lanes.length === 5 && settledPlan.contract?.terms.paymentDays === 45 && settledPlan.instructions.length === 2, `${planText(settledPlan).join(', ')} ${JSON.stringify(settledPlan.left)}`);
+ok('a whole setup is planned: client, carriers, places, lanes, rates, terms and instructions', settledPlan.client?.name === SAMPLE_CLIENT && settledPlan.parties.length === 3 && settledPlan.cards.length === 8 && settledPlan.lanes.length === 7 && settledPlan.contract?.terms.paymentDays === 45 && settledPlan.instructions.length === 2, `${planText(settledPlan).join(', ')} ${JSON.stringify(settledPlan.left)}`);
 {
   const has = { place: (id: string) => !!LOC[id] || settledPlan.locations.some((l) => l.id === id), client: (id: string) => settledPlan.client?.id === id };
   ok('every lane it writes passes the same check as a lane made by hand', settledPlan.lanes.every((l) => laneErrors(l, has).length === 0), settledPlan.lanes.flatMap((l) => laneErrors(l, has)).join());
   const ids = new Set([...Object.keys(LOC), ...settledPlan.locations.map((l) => l.id)]);
   ok('its rates only name places on record or written with them', settledPlan.cards.every((r) => ids.has(r.from) && ids.has(r.to)));
-  ok('a rate card says which file it came from', settledPlan.cards.every((r) => /rates in force\.csv/.test(r.source ?? '')));
+  ok('the price table by carrier gives a rate for each price in it', settledPlan.cards.filter((r) => /truck prices by carrier\.csv/.test(r.source ?? '')).length === 3);
+  ok('a rate card says which file it came from', settledPlan.cards.every((r) => /rates in force\.csv|truck prices by carrier\.csv/.test(r.source ?? '')));
 }
 const noRates = planSetup(full, new Set(APPROVED.filter((s) => s !== 'rates')), ctx);
 ok('a section that is not approved is not written', noRates.cards.length === 0 && noRates.lanes.length > 0);
@@ -97,9 +104,70 @@ ok('two tables on one sheet are read apart, with the sheet’s own row numbers',
   ok('two tables of one file ask their own questions', q.length === 2 && q[0].id !== q[1].id, q.map((i) => i.id).join());
   ok('no two items share an id', [c, full].every((x) => new Set(x.items.map((i) => i.id)).size === x.items.length));
 }
+
+// ---------------- what it saw and could not place (#1463) ----------------
+{
+  const terms = 'SERVICE AGREEMENT between Brindlemoor Foods Private Limited (the "Client") and the 4PL.\n\nPayment: within 30 days from the invoice date.\n\n';
+  const odd = 'The blue lamp over door two is lit for 40 minutes after each shift.';
+  const x = crew([text('agreement.txt', `${terms}${odd}`)]);
+  const l = x.items.find((i) => i.section === 'left');
+  ok('a sentence with a figure that no rule placed becomes a question that shows it', !!l?.ask && !settled(l) && l.options[0].src[0].passage === odd, JSON.stringify(x.items.filter((i) => i.section === 'left')));
+  ok('it counts apart from the other questions, and blocks nothing', tally(x).left === 1 && planSetup(x, all, ctx).client?.name === 'Brindlemoor Foods Private Limited');
+  const told = crew([text('agreement.txt', `${terms}${odd}`)], { [l!.id]: 'unload' });
+  ok('a person can say that it is an instruction, and it is kept in its own words', planSetup(told, all, ctx).instructions.some((i) => i.text.includes('blue lamp')) && tally(told).left === 0);
+  const term = crew([text('agreement.txt', `${terms}${odd}`)], { [l!.id]: 'term:noticeDays', 'term:noticeDays': '=40' });
+  ok('or that it is a term, and then types the value', settled(item(term, 'term:noticeDays'))?.value === 40);
+}
+{
+  // a likely reading is shown with its value and never taken by itself
+  const x = crew([text('letter.txt', 'SERVICE AGREEMENT between Brindlemoor Foods Private Limited (the "Client") and the 4PL.\n\nWith lorries we are patient. We start counting at 5 hours past the slot.\n\nThe stamped challan has to be with us in 72 hours.')]);
+  ok('a term read from the words around it is asked, with its value', item(x, 'term:podH')?.options[0].value === 72 && !settled(item(x, 'term:podH')) && item(x, 'term:late.road')?.options[0].value === 5 && !settled(item(x, 'term:late.road')), JSON.stringify(x.items.filter((i) => i.id.startsWith('term:'))));
+  const at = likelyTerms(linesOf('When it is critical, ring back in one hour and put it right in ten hours.'), { refs: new Set(), paper: true });
+  ok('a time to answer and a time to solve go to the verbs beside them', at.map((t) => `${t.key}=${t.value}`).join() === 'ackH.critical=1,resolveH.critical=10');
+  ok('a table in a letter is read under its headings', likelyTerms(linesOf('Trouble        You answer in     You fix in\nHigh           4 hours           24 hours'), { refs: new Set(), paper: true }).map((t) => `${t.key}=${t.value}`).join() === 'ackH.high=4,resolveH.high=24');
+}
+{
+  // the two ways a wrong value used to pass without a question
+  const agreed = 'SERVICE AGREEMENT between Brindlemoor Foods Private Limited (the "Client") and the 4PL.\n\n';
+  const a = crew([text('agreement.txt', `${agreed}Payment: the Client pays each invoice within 60 days from the invoice date.`), text('mail.txt', 'From: stores\n\nAccounts tell me that bills are being cleared at 75 days now.')]);
+  ok('another file with another figure for the same thing: both are shown and neither is taken', !settled(item(a, 'term:paymentDays')) && item(a, 'term:paymentDays')!.options.length === 2, JSON.stringify(item(a, 'term:paymentDays')));
+  const b = crew([text('agreement.txt', `${agreed}For every late delivery the Client deducts INR 10,000, save that where the goods are chilled the deduction is INR 25,000.`)]);
+  ok('two amounts in one sentence: neither is taken by itself', !settled(item(b, 'term:penalty.perLate')) && !!item(b, 'term:penalty.perLate')?.ask, JSON.stringify(item(b, 'term:penalty.perLate')));
+  const two = crew([text('agreement.txt', agreed), text('annex.txt', 'ANNEX to the agreement\nBrindlemoor Foods LLP\n\nClient: Brindlemoor Foods LLP')]);
+  ok('one name with two legal forms is asked', !settled(item(two, 'client:name')) && item(two, 'client:name')!.options.length === 2 && legalForm('X Pvt. Ltd.') === legalForm('X Private Limited') && legalForm('X LLP') !== legalForm('X Limited'), JSON.stringify(item(two, 'client:name')));
+}
+{
+  const bad = crew([sheet('orders.csv', [['PO number', 'Ship to', 'Gross weight kg', 'MADE UP'], ['A-1001', 'Pune', '400', ''], ['', 'Indore', '650', ''], ['A-1003', 'Nagpur', '700', '']])]);
+  const q = item(bad, 'left:rows:orders.csv');
+  ok('a row that could not be used is shown and asked about, not dropped', !!q?.ask && /Indore/.test(q.options[0].src[0].passage) && /650/.test(q.options[0].src[0].passage), JSON.stringify(q));
+  const none = crew([sheet('odd.csv', [['Alpha', 'Beta', 'Gamma'], ['MADE UP', 'one', 'x7'], ['two', 'three', 'x9']])]);
+  ok('a sheet nobody can name is asked about with its rows in view', (item(none, 'kind:odd.csv')?.options.flatMap((o) => o.src).length ?? 0) >= 3, JSON.stringify(item(none, 'kind:odd.csv')));
+}
+
+// ---------------- price tables with a column per carrier (#1463) ----------------
+{
+  const amounts = (rows: string[][]) => (gridOf(rows, gaz)?.rows ?? []).filter((x) => /\d/.test(x[4] ?? '')).map((x) => x.slice(0, 5).join('|'));
+  const top = ['MADE UP. INR per trip, 32 ft MXL, valid 1 December 2026 to 31 March 2027', '', '', ''];
+  ok('lanes down the side, carriers across the top: one rate per price', amounts([top, ['From', 'To', 'Harivelu Roadlines', 'Tawnyridge Transport'], ['Chakan', 'Hosur', '62500', '60900'], ['Chakan', 'Sanand', '44200', 'N.Q.']]).join() === 'Harivelu Roadlines|Chakan|Hosur|32 ft MXL|62500,Tawnyridge Transport|Chakan|Hosur|32 ft MXL|60900,Harivelu Roadlines|Chakan|Sanand|32 ft MXL|44200');
+  ok('two truck sizes under one carrier, its name over the first only', amounts([['', '', 'Harivelu Roadlines', '', 'Tawnyridge Transport'], ['From', 'To', '32 ft SXL', '20 ft', '32 ft SXL'], ['Chakan', 'Hosur', '21500', '16800', '20900']]).join() === 'Harivelu Roadlines|Chakan|Hosur|32 ft SXL|21500,Harivelu Roadlines|Chakan|Hosur|20 ft|16800,Tawnyridge Transport|Chakan|Hosur|32 ft SXL|20900');
+  ok('the lane in one column', amounts([['Lane', 'Truck', 'Harivelu Roadlines', 'Tawnyridge Transport'], ['Chakan - Hosur', 'Flatbed 40 ft', '3950', '4100'], ['Chakan - Indore', 'Flatbed 40 ft', '2200', '']]).join() === 'Harivelu Roadlines|Chakan|Hosur|Flatbed 40 ft|3950,Tawnyridge Transport|Chakan|Hosur|Flatbed 40 ft|4100,Harivelu Roadlines|Chakan|Indore|Flatbed 40 ft|2200');
+  ok('every lane from one town that only the line above names', amounts([['All runs start in Ludhiana', '', ''], ['To', 'Harivelu Roadlines', 'Tawnyridge Transport'], ['Jammu', '26500', '27250']]).join() === 'Harivelu Roadlines|Ludhiana|Jammu||26500,Tawnyridge Transport|Ludhiana|Jammu||27250');
+  for (const [what, head] of [['months', ['From', 'To', 'January', 'February']], ['towns', ['From', 'Via', 'Mumbai', 'Chennai']], ['old and new rates', ['From', 'To', 'Old rate', 'New rate']], ['weight breaks', ['From', 'To', '+45 kg', '+100 kg']], ['one carrier beside a price nobody names', ['From', 'To', 'Harivelu Roadlines', 'Previous price']]] as const)
+    ok(`columns that are ${what} are never read as carriers`, gridOf([[...head], ['Chakan', 'Hosur', '62500', '60900'], ['Chakan', 'Sanand', '44200', '43100']], gaz) === null);
+  const odd = crew([sheet('table.csv', [top, ['From', 'To', 'Velora', 'Kestrin'], ['Chakan', 'Hosur', '62500', '60900']])]);
+  ok('names that nothing says are carriers are asked about first', odd.rates.size === 0 && /Velora/.test(item(odd, 'kind:table.csv')?.ask?.q ?? ''), JSON.stringify(item(odd, 'kind:table.csv')));
+  const sure = crew([sheet('table.csv', [top, ['From', 'To', 'Harivelu Roadlines', 'Tawnyridge Transport'], ['Chakan', 'Hosur', '62500', '60900'], ['Chakan', 'Sanand', '44200', 'no quote']])]);
+  ok('the currency, the unit, the truck and the dates above the table reach every price', [...sure.rates.values()].length === 3 && [...sure.rates.values()].every((v) => v.ccy === 'INR' && v.basis === 'trip' && v.equipment === '32 ft MXL' && new Date(v.validFrom).toISOString().slice(0, 10) === '2026-12-01'), JSON.stringify([...sure.rates.values()]));
+  ok('a carrier with no quote gets no rate, and the file says so', sure.files[0].problems.some((p) => /Tawnyridge Transport, Chakan to Sanand/.test(p.msg)));
+  ok('dates are taken from a line only when it says from when until when', heldIn('Printed 1 December 2026') === null && heldIn('valid 1 December 2026 to 31 March 2027')?.to === '31 March 2027' && heldIn('1 Jan 2027, 5 Jan 2027 and 9 Jan 2027') === null);
+  ok('a truck or a box by its size', sizeWords('Harivelu Roadlines 32 ft MXL') === '32 ft MXL' && sizeWords('Mega trailer') === 'Mega trailer' && sizeWords('Harivelu Roadlines') === '');
+  const hang = crew([sheet('rates.csv', [['Carrier', 'From', 'To', 'Rate INR per trip', 'Valid from', 'Valid to', 'Grade', 'MADE UP'], ['Harivelu Roadlines', 'Pune', 'Indore', '41,000', '01-Jan-2027', '31-Dec-2027', 'Alpha', ''], ['Harivelu Roadlines', 'Pune', 'Nagpur', '38,500', '01-Jan-2027', '31-Dec-2027', 'Beta', '']])]);
+  ok('while a column a rate may hang on is a question, the rate waits too', hang.items.filter((i) => i.id.startsWith('rate:')).length === 2 && hang.items.filter((i) => i.id.startsWith('rate:')).every((i) => !settled(i)), JSON.stringify(hang.items.map((i) => i.id)));
+}
+ok('a question counts as asked only when it shows the words', (() => { const x = crew([text('agreement.txt', 'SERVICE AGREEMENT between Brindlemoor Foods Private Limited (the "Client") and the 4PL.\n\nThe blue lamp over door two is lit for 40 minutes after each shift.')]); const l = x.items.find((i) => i.section === 'left')!; return showsWords(l, 'handling lamp', { file: 'agreement.txt', words: 'The blue lamp over door two is lit for 40 minutes after each shift.' }) && !showsWords(l, 'handling lamp', { file: 'agreement.txt', words: 'The green lamp is never lit at all by anyone.' }) && !showsWords(l, 'handling lamp', { file: 'other.txt', words: 'The blue lamp over door two is lit for 40 minutes after each shift.' }); })());
 {
   const l = lettersTo(c);
   ok('the questions for the client name no amount and are a draft', l.n > 0 && !/₹|INR|Rs|USD/.test(l.body), l.body);
-  ok('the head counts add up', tally(c).open === openItems(c).length);
+  ok('the head counts add up', tally(c).open + tally(c).left === openItems(c).length);
 }
 done();

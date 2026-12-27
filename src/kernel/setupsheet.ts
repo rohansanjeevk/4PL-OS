@@ -15,8 +15,9 @@ export interface Block {
   notes: { row: number; text: string }[];
 }
 const filled = (r: string[]) => r.filter((c) => c.trim());
-const isDate = (v: string) => !!(readDate(v, 'dmy').iso ?? readDate(v, 'mdy').iso);
-const isNumber = (v: string) => Number.isFinite(plainNumber(v.replace(/^(?:rs\.?|inr|usd|eur)\s*/i, '')));
+/** A bare figure is never taken for a day here: 47800 is a price far more often than it is a spreadsheet's number for a day. */
+const isDate = (v: string) => !/^\d+(?:\.\d+)?$/.test(v.trim()) && !!(readDate(v, 'dmy').iso ?? readDate(v, 'mdy').iso);
+const isNumber = (v: string) => Number.isFinite(plainNumber(v.replace(/^(?:rs\.?|inr|usd|eur)\s*/i, '').replace(/\s*(?:kgs?|kilos?|mt|t|tonnes?)\.?$/i, '')));
 const LAKH = /^(?:rs\.?\s*|₹\s*|inr\s*)?(\d+(?:\.\d+)?)\s*(lakhs?|lacs?|crores?|cr)\.?$/i;
 /** Ways of writing an amount that say exactly one thing: "Rs. 14,200/-" and "1.12 lakh". */
 export function plainCell(v: string): string {
@@ -70,7 +71,7 @@ const placeNames = (gaz: Gazetteer) => {
 };
 const EXTRA = new Set(['nhava sheva', 'jnpt', 'port klang', 'mundra', 'new york', 'bengaluru', 'bangalore']);
 export type Holds = 'date' | 'place' | 'pair' | 'number' | 'code' | 'text';
-const PAIR = /^(.{3,40}?)\s*(?:\s[-–—]\s|\sto\s|→|>)\s*(.{3,40})$/i;
+export const PAIR = /^(.{3,40}?)\s*(?:\s[-–—]\s|\sto\s|→|>)\s*(.{3,40})$/i;
 export function holds(cells: string[], gaz: Gazetteer): Holds {
   const v = cells.filter((c) => c.trim());
   if (!v.length) return 'text';
@@ -103,7 +104,7 @@ export interface Proposal {
   map: SheetMapping;
 }
 const MONEY_HEAD = /\b(?:rate|rates|freight|price|prices|tariff|cost|all[- ]?in|charges?|amount|quoted?|quote|rs|inr|usd|eur|₹)\b/i;
-const HEAVY = /\b(?:kgs?|mt|tonnes?|weight|wt|gross|mass)\b/i;
+const HEAVY = /\b(?:kgs?|kilos?|mt|tonnes?|tons?|weight|wt|gross|mass)\b|\bg\.?\s?w\b/i;
 const NOT_THE_MOVE = /\b(?:valid|e-?way|expiry|expires?|invoice|bill|booked|created|entered|issued|updated|po date|order date)\b/i;
 const REMARK = /\b(?:remarks?|rem|rmk|notes?|comments?|memo|info|tag|free text|conditions?|result|made up)\b/i;
 /** What a sheet looks like by its cells, or null. `words` gives the columns whose headings do say what they are. */
@@ -124,7 +125,9 @@ export function propose(t: Table, words: (k: TableKind) => SheetMapping, gaz: Ga
     const carrier = company(known);
     if (kind === 'rates') {
       const priced = numbers.filter((h) => MONEY_HEAD.test(h) && !/\b(?:min|minimum|old|previous|change|%)\b/i.test(h));
-      const rate = known.rate && numbers.includes(known.rate) ? known.rate : priced.length === 1 ? priced[0] : undefined;
+      // one column of figures in the hundreds or more, beside two towns and a company: its heading may be a word nobody listed
+      const figures = numbers.filter((h) => cells(h).every((v) => plainNumber(v.replace(/^\D+/, '')) >= 100) && !HEAVY.test(h) && !/\b(?:kms?|distance|pin|zip|qty|quantity|boxes|bags|pallets|cartons|pcs|pieces|crates|code)\b/i.test(h));
+      const rate = known.rate && numbers.includes(known.rate) ? known.rate : priced.length === 1 ? priced[0] : !priced.length && figures.length === 1 ? figures[0] : undefined;
       if (places.length < 2 || !rate || !carrier) return null;
       return { ...known, ...ends(known), rate, carrier, ...(dates.length === 2 ? { validFrom: dates[0], validTo: dates[1] } : {}) };
     }
@@ -135,7 +138,7 @@ export function propose(t: Table, words: (k: TableKind) => SheetMapping, gaz: Ga
       return { ...known, ...ends(known), ...(carrier ? { carrier } : {}), ...(known.ref || codes[0] ? { ref: known.ref || codes[0] } : {}), ...(a ? { depart: a } : {}), ...(b ? { arrive: b } : {}) };
     }
     if (kind === 'orders') {
-      const heavy = numbers.filter((h) => HEAVY.test(h) && !/\bper\b|\/|\btare\b|\bchargeable\b/i.test(h));
+      const heavy = numbers.filter((h) => HEAVY.test(h) && !/\bper\b|\/|\btare\b|\bchargeable\b|\beach\b|\bunit\b/i.test(h));
       const gross = heavy.filter((h) => /\bgross\b|\bgr\b|\bg\.?w\b/i.test(h));
       const w = known.weight && heavy.includes(known.weight) ? known.weight : gross.length === 1 ? gross[0] : heavy.length === 1 ? heavy[0] : undefined;
       const po = known.po || codes[0];

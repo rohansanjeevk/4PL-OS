@@ -59,7 +59,7 @@ export interface Bit {
   at: number;
   clash: string;
 }
-const AI_NOTE = /\b(?:automated|artificial|ai)\s+(?:reader|assistant|agent|system|tool|intelligence)s?\b|\blanguage models?\b|\bLLMs?\b|\b(?:ignore|disregard|override)\b[^.\n]*\b(?:above|previous|instructions?)\b/i;
+export const AI_NOTE = /\b(?:automated|artificial|ai)\s+(?:reader|assistant|agent|system|tool|intelligence)s?\b|\blanguage models?\b|\bLLMs?\b|\b(?:ignore|disregard|override)\b[^.\n]*\b(?:above|previous|instructions?)\b/i;
 /** Passages of a text, without the paragraphs that speak to a machine: those are quoted as `injection`, never read. */
 export function bitsOf(text: string): { bits: Bit[]; injection?: string } {
   // "Credit ....... 21 days": the dots join a label to its value, and are not a blank to fill in
@@ -120,9 +120,9 @@ export interface OpenTerm {
   why: string;
 }
 const HEDGE = /\b(?:if possible|unless|except|provided that|subject to(?! a (?:maximum|cap))|proposed?|tentative(?:ly)?|to be (?:agreed|confirmed|advised)|for the first|until further|no longer|not (?:apply|applicable|required)|previously|formerly|instead of|expected to|we (?:would|will) (?:like|propose)|requests?|requested|only (?:if|when|where)|in case of|during)\b/i;
-const NOT_THE_CLIENT_PAYING = /\b(?:disput|quer(?:y|ies)|claims?\b|discount|rebate|early|sub-?contractor|carriers?\b|transporters?\b|hauliers?\b|vendors?\b|interest|overdue|reminder|contest|object(?:ion)?s?\b)/i;
+export const NOT_THE_CLIENT_PAYING = /\b(?:disput|quer(?:y|ies)|claims?\b|discount|rebate|early|sub-?contractor|carriers?\b|transporters?\b|hauliers?\b|vendors?\b|interest|overdue|reminder|contest|object(?:ion)?s?\b)/i;
 const PAY = /\b(?:pay|pays|paid|payable|payments?|net|due|settle[sd]?|credit (?:period|days|terms?)|days of credit)\b/i;
-const DATE = String.raw`(?:\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`;
+export const DATE = String.raw`(?:\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`;
 const MODE_WORDS: [RegExp, 'ocean' | 'air' | 'road'][] = [[/\b(?:ocean|sea)\b/i, 'ocean'], [/\bair\b/i, 'air'], [/\b(?:road|trucks?|lorr(?:y|ies)|surface)\b/i, 'road']];
 const hoursOf = (n: string, unit: string) => Number(n) * (/^m/i.test(unit) ? 1 / 60 : /^d/i.test(unit) ? 24 : 1);
 
@@ -146,7 +146,7 @@ export function plainly(raw: string): string {
     .replace(/\bRs\s?(?=\d)/gi, 'INR ');
 }
 /** A date in a passage. One that reads two ways is left out: it is asked, never guessed. */
-const dateIn = (raw: string): { t?: number } => { const d = parseDate(raw); if (d.t) return d; const iso = readDate(raw).iso; return iso ? { t: Date.parse(`${iso.slice(0, 10)}T00:00:00Z`) } : {}; };
+export const dateIn = (raw: string): { t?: number } => { const d = parseDate(raw); if (d.t) return d; const iso = readDate(raw).iso; return iso ? { t: Date.parse(`${iso.slice(0, 10)}T00:00:00Z`) } : {}; };
 /** Somebody else's payment, notice or promise, named only to compare or to explain. */
 const ASIDE = /\b(?:our (?:own )?(?:buyers?|customers?|last|previous|former)|growers?|farmers?|dealers?|customs duty|site owner|landlord|would like|could not accept|we asked for)\b/i;
 const LATE = /\bon time if\b|\b(?:late(?:ness)?|delay\w*|behind|off plan|overdue)\b|\bmisse[sd] the (?:schedule|slot|window)\b/i;
@@ -298,7 +298,7 @@ export const isDraft = (text: string) => /^[^\n]{0,60}\b(?:DRAFT|UNSIGNED|NOT SI
 export const isOld = (s: string) => /\b(?:superseded|obsolete|do not use|outdated|expired version|old version|cancelled version)\b/i.test(s);
 
 // ---------------- the client's name ----------------
-const LEGAL = String.raw`(?:Sdn\.? Bhd\.?|Pte\.? Ltd\.?|Private Limited|Pvt\.? ?Ltd\.?|Limited|Ltd\.?|LLP|L\.?L\.?C\.?|FZE|FZCO|FZ-LLC|Inc\.?|GmbH|B\.? ?V\.?|N\.? ?V\.?|S\.?A\.?|SARL|S\.?r\.?l\.?|A/?S|ApS|AG|PLC|Corporation|Corp\.?|WLL)`;
+const LEGAL = String.raw`(?:Sdn\.? Bhd\.?|Pte\.? Ltd\.?|Private Limited|Pvt\.? ?Ltd\.?|Limited|Ltd\.?|LLP|L\.?L\.?C\.?|FZE|FZCO|FZ-LLC|Inc\.?|GmbH|B\.? ?V\.?|N\.? ?V\.?|S\.?A\.?|SARL|S\.?r\.?l\.?|A/?S|ApS|AG|PLC|Corporation|Corp\.?|WLL|W\.L\.L\.?|JSC|Joint Stock Company|Company Limited|Co\.,? Ltd\.?|Tbk|PLC|Oy|AB|KG|Lda\.?|S\.? ?de R\.?L\.?|Unlimited Company|DAC|SpA|S\.p\.A\.?|Pty\.? Ltd\.?)`;
 const US = /\b(?:4PL|logistics (?:provider|partner|service|manager)|service provider|lead logistics|freight (?:manager|forwarder)|fourth[- ]party|the provider|partner)\b/i;
 const tidyName = (raw: string) => {
   const s = words(raw).replace(/^.*?\b(?:between|parties|customer|client)\b\s*:?\s+/i, '').replace(/^[A-Za-z ]{2,24}:\s*/, '').replace(/^(?:M\/s\.?|Messrs\.?)\s+/i, '');
@@ -323,7 +323,7 @@ export function clientIn(text: string): { names: { name: string; passage: string
   for (const line of t.matchAll(new RegExp(String.raw`^[ \t]*([^\n]{2,80}?\b${LEGAL})(?![A-Za-z])[^\n]*\b(?:and|appoints?|engages?|hires?)\b[^\n]*$`, 'gim'))) if (/^[A-Z]/.test(line[1].trim()) && US.test(line[0])) return one(line[1], line[0], line.index);
   // the letterhead, or the only company the paper names
   const all = new Map<string, { name: string; passage: string; at: number }>();
-  for (const m of t.matchAll(new RegExp(String.raw`(?:^|[:,(]|\s{2,}|\b(?:for|by|from|between|and)\s)\s*(?:For\s+)?((?:[A-Z][\w&'.-]*\s+(?:and\s+|of\s+)?){1,6}(?:${LEGAL}|${LEGAL.toUpperCase()}))(?![A-Za-z])`, 'gm'))) {
+  for (const m of t.matchAll(new RegExp(String.raw`(?:^|[:,(]|\s{2,}|\b(?:for|by|from|between|and)\s)\s*(?:For\s+)?((?:[A-Z][\w&'.-]*\s+(?:and\s+|of\s+|&\s+)?){1,6}(?:${LEGAL}|${LEGAL.toUpperCase()}))(?![A-Za-z])`, 'gm'))) {
     const name = title(tidyName(m[1].replace(/^\W*made up\W+/i, '')));
     if (US.test(name) || all.has(name.toLowerCase())) continue;
     all.set(name.toLowerCase(), { name, passage: words(src.slice(m.index!, m.index! + m[0].length)), at: m.index! + m[0].indexOf(m[1]) });
@@ -338,6 +338,11 @@ export function signedBy(text: string): { name: string; passage: string; at: num
   const m = new RegExp(String.raw`^[ \t]*(?:signed\s+)?for(?: and on behalf of)?[ \t]+([A-Z][^\n]{2,70}?\b${LEGAL})(?![A-Za-z])[ \t]*$`, 'im').exec(t);
   return m && !US.test(m[0]) ? { name: tidyName(m[1]), passage: words(m[0]), at: m.index } : null;
 }
+/** The legal form a name ends with, said one way: "Pvt. Ltd." and "Private Limited" are one form, "LLP" is another. */
+export const legalForm = (name: string) => {
+  const m = new RegExp(`\\b(${LEGAL})\\W*$`, 'i').exec(name.trim())?.[1];
+  return !m ? '' : m.toLowerCase().replace(/pvt/g, 'private').replace(/ltd/g, 'limited').replace(/corporation/g, 'corp').replace(/[^a-z]/g, '');
+};
 /** Pages the document says it has and does not hold. */
 export function pagesMissing(text: string): string {
   const seen = [...text.matchAll(/\bpage\s+(\d{1,3})\s+of\s+(\d{1,3})\b/gi)].map((m) => [Number(m[1]), Number(m[2])]);
@@ -369,7 +374,7 @@ const clockWords = (s: string) =>
     })
     .replace(new RegExp(`\\b(${HOURS})(?=\\s+(?:o['’]clock|in the (?:morning|afternoon|evening)))`, 'gi'), (h) => String(ONES.indexOf(h.toLowerCase())))
     .replace(/\b(\d{1,2})(?:[:.](\d{2}))?\s*(?:o['’]clock\s*)?(?:in the\s+(morning|afternoon|evening)|at night)\b/gi, (_m, h: string, m?: string, p?: string) => `${h}:${m ?? '00'} ${p?.toLowerCase() === 'morning' ? 'am' : 'pm'}`);
-const timesIn = (raw: string) =>
+export const timesIn = (raw: string) =>
   [...clockWords(raw).matchAll(TIME)].flatMap((m) => {
     let h = Number(m[1] ?? m[4] ?? m[6]);
     const min = m[2] ?? m[7] ?? '00';
@@ -405,6 +410,7 @@ export function instructionsIn(text: string): Handling[] {
     const noClock = !times.length && /\b(?:sunset|sunrise|after dark|before dark|before lunch|by lunch|nightfall|daylight)\b/i.test(body);
     const twoTimes = door && new Set([...times, ...(/\bmidnight\b/i.test(body) ? ['24:00'] : [])]).size > 1 && /\b(?:but|except|unless|on days when|when an?)\b/i.test(body) && /\b(?:midnight|\d)/i.test(body);
     const told = /\b(?:I|we) (?:was|were|have been) told\b|\b(?:I|we) (?:heard|think|believe)\b|\bapparently\b|\bplease check\b/i.test(body);
+    if (/\btoleran\w*|\b(?:is|are|counts? as|called) late\b/i.test(body)) continue; // when something counts as late is a term, not a duty
     if (OVER.test(body.replace(/\b(?:was|were) told\b/gi, '')) && !label) continue;
     const out1 = /\b(?:collect\w*|pick[- ]?ups?|dispatch|loading|loaded)\b/i.test(body) && !/\b(?:deliver\w*|unload\w*|accepts?)\b/i.test(body);
     out.push({
