@@ -27,7 +27,7 @@ function snapshot() {
   const receivables = projectPay(events, [], billing.invoices, T + 20 * H).receivables;
   return { shipment, bill, path: orderPath({ order: state, load: loadState, shipment, bill, invoices: billing.invoices, receivables, events }) };
 }
-const doneStep = (id: string) => snapshot().path.steps.find(s => s.id === id)?.done;
+const doneStep = (id: string): boolean => snapshot().path.steps.find(s => s.id === id)?.done ?? false;
 ok('new order starts with the plan gap', doneStep('ordered') && /plan/i.test(snapshot().path.gap?.reason ?? ''));
 events.push(e('LOAD_PLANNED', T + 1, { load }));
 ok('planning is projected and a carrier gap is shown', doneStep('planned') && /carrier/i.test(snapshot().path.gap?.reason ?? ''));
