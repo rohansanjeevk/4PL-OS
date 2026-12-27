@@ -330,7 +330,7 @@ export function Globe() {
       )}
 
       {/* lane heatmap controls and legend (#210) */}
-      <div className="absolute bottom-[68px] left-4 w-[350px] rounded-[5px] border border-line px-3 py-2 text-[12px]" style={glass} aria-label="Lane colours">
+      <div className="absolute bottom-[68px] left-4 w-[350px] max-w-[calc(100%-2rem)] rounded-[5px] border border-line px-3 py-2 text-[12px]" style={glass} aria-label="Lane colours">
         <div className="flex items-center gap-2">
           <span className="whitespace-nowrap text-muted">Colour lanes by</span>
           <select className="h-6 min-w-0 flex-1 rounded-[4px] border border-line bg-transparent px-1 text-[12px]" value={heatM} onChange={(e) => (setHeatM(e.target.value), setLaneSel(null))} aria-label="Colour lanes by">
