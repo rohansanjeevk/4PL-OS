@@ -125,7 +125,7 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning, onWelc
   const actions = useKernelActions();
   const ui = useUi();
   const paths = usePaths();
-  const { hidden, add } = useTeamMenu();
+  const { hidden, add, canSet } = useTeamMenu();
   const [q, setQ] = useState('');
   const deferredQ = useDeferredValue(q); // typing stays instant; the fleet search follows (#675 slice 5)
   const [i, setI] = useState(0);
@@ -149,6 +149,7 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning, onWelc
     const more = APPS.filter((a) => !nav.some(([r]) => r === a)).map((a) => [a as Route, `Go to ${APP_LABEL[a]}`] as [Route, string]);
     const cmds: Item[] = [
       ...[...nav, ...more].filter(([r]) => shown(k.teamKind, r)).map(([r, l]) => ({ id: `nav-${r}`, group: 'Go to', label: l, app: r, hint: (hidden as string[]).includes(r) ? 'Not in your menu' : undefined, run: () => ui.go(r) })),
+      ...(canSet ? [{ id: 'menu', group: 'Your menu', label: 'Choose your team’s menu', about: 'Which apps the team sees in the bar on the left. Under “Your team’s menu” on Home.', run: () => ui.go('home') }] : []),
       ...hidden.map((a) => ({ id: `menu-${a}`, group: 'Your menu', label: `Add ${APP_LABEL[a]} to my menu`, about: 'Puts an app your team’s menu leaves out back in the bar on the left, for you, in this browser.', run: () => add(a) })),
       ...paths.available.map((d) => ({ id: `path-${d.id}`, group: 'Paths', label: `Switch to the ${d.label} path`, about: d.blurb, run: () => paths.switchTo(d.id) })),
       { id: 'late', group: 'Views', label: 'Show late shipments', about: 'The Shipments list, only those predicted to arrive late.', run: () => (ui.setShipFilter({ risk: 'late' }), ui.go('shipments')) },
@@ -216,7 +217,7 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning, onWelc
     // search by meaning (#315): shipments, exceptions and past cases, by what the words mean
     const seek: Item[] = onMeaning ? [{ id: 'meaning', group: 'Search by meaning', about: 'Finds shipments, exceptions and past cases by what the words mean, not only how they are spelled.', label: t ? `Search by meaning: “${deferredQ.trim()}”` : 'Search shipments, exceptions and past cases by meaning', run: () => onMeaning(deferredQ.trim()) }] : [];
     return question ? [...ask, ...seek, ...ships, ...c] : [...last, ...ships, ...c, ...ask, ...seek];
-  }, [deferredQ, k.list, k.shipments, k.workspace, k.canWrite, k.canSimulate, k.autoSim, k.teamKind, actions, ui, onAsk, onMeaning, onWelcome, paths, hidden, add]);
+  }, [deferredQ, k.list, k.shipments, k.workspace, k.canWrite, k.canSimulate, k.autoSim, k.teamKind, actions, ui, onAsk, onMeaning, onWelcome, paths, hidden, add, canSet]);
 
   useEffect(() => setI(0), [q]);
   const at = items[i] as Item | undefined;

@@ -40,10 +40,13 @@ test('a short menu, and the way back to a hidden app', async ({ app }) => {
   await expect(rail.getByRole('button', { name: /^Radar/ })).toBeVisible();
 
   // a link and the keys open hidden apps too; an admin can add one for everybody
-  await page.evaluate(() => (location.hash = 'globe'));
-  await expect(note).toContainText('Globe is not in');
+  await page.keyboard.press('g');
+  await page.keyboard.press('s');
+  await expect(note).toContainText('Shipments is not in');
+  await page.evaluate(() => (location.hash = 'processes'));
+  await expect(note).toContainText('Processes is not in');
   await note.getByRole('button', { name: 'Add for the team' }).click();
-  await expect(rail.getByRole('button', { name: /^Globe/ })).toBeVisible();
+  await expect(rail.getByRole('button', { name: /^Processes/ })).toBeVisible();
 
   // it is still there after a reload, and an added app can be taken out again
   await page.reload();
