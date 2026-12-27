@@ -61,6 +61,19 @@ describe.skipIf(!(URL && ANON && SERVICE))('database access rules', () => {
     expect((await put('ben', 'events', `live_batch_${tag}`, batch)).error).toBeTruthy();
   });
 
+  test("only an admin sets or removes a client's standing rule for the one plan; a contributor keeps a wish (#1452)", async () => {
+    const rule = { id: `r_${tag}`, clientId: 'KES', kind: 'carrier', value: 'MAEU', want: false };
+    for (const on of [true, false]) {
+      expect((await event('ben', ev(`e_rule_b_${on}_${tag}`, 'PLAN_RULE_SET', who.ben.id, { rule, on, note: 'n' }))).error).toBeTruthy();
+      expect((await event('ana', ev(`e_rule_a_${on}_${tag}`, 'PLAN_RULE_SET', who.ana.id, { rule, on, note: 'n' }))).error).toBeNull();
+    }
+    expect((await event('ben', ev(`e_wish_k_${tag}`, 'PLAN_WISH_KEPT', who.ben.id))).error).toBeNull();
+    expect((await event('ben', ev(`e_wish_d_${tag}`, 'PLAN_WISH_DROPPED', who.ben.id))).error).toBeNull();
+    // everyone on the team still reads the rule
+    const read = await who.ben.c.from('docs').select('id').eq('team_id', team).eq('id', `live_e_rule_a_true_${tag}`);
+    expect(read.data).toHaveLength(1);
+  });
+
   test('a contributor stores day-to-day events, under their own name or a system label', async () => {
     expect((await event('ben', ev(`e_note_${tag}`, 'NOTE_ADDED', who.ben.id))).error).toBeNull();
     expect((await event('ben', ev(`e_sys_${tag}`, 'NOTE_ADDED', 'system'))).error).toBeNull();

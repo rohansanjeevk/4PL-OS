@@ -521,7 +521,7 @@ The OS now writes, tests, ships, watches and rolls back its own code. This is a 
 
 - `sources.truth` is the simulator's hidden world, used only for answer keys. It is null in production, and the answer-key panels hide themselves.
 
-- `SOURCE_MAP` lists every input area (milestones, truck positions, documents, orders, tender responses, rates and FX, invoices, network traffic, reference data, AI, storage) with what feeds it today, what replaces it in production and the seam in the code. It is shown in Sim & data.
+- `SOURCE_MAP` (`kernel/sourcemap.ts`) lists every input area (milestones, truck positions, documents, orders, tender responses, rates and FX, invoices, network traffic, reference data, AI, storage) with what feeds it today, what replaces it in production and the seam in the code. It is shown in Sim & data.
 
 - **For the repo export:** the project is already a standard React, TypeScript and Tailwind app. The kernel (events, projector, rules, radar, twin, evolve) has no UI dependencies and runs headless under Node, which is how it is tested. Still to do at export time: an HTTP `Backend` behind `kernel/store.ts`, server-side Claude calls behind `kernel/ai.ts`, and real providers behind each seam.
 

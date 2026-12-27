@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { ok, done } from './_ok';
-import { groupNewsAi, setSampleProvider } from '../../src/kernel/ai';
+import { setSampleProvider } from '../../src/kernel/ai';
+import { groupNewsAi } from '../../src/kernel/aitasks';
 import { groupStories, storiesFromAi, type NewsSignal } from '../../src/kernel/worldnews';
 
 const golden = JSON.parse(readFileSync('tests/fixtures/ai/news-goldens.json', 'utf8'));

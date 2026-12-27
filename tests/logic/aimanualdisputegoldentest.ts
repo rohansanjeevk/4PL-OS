@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { ok, done } from './_ok';
-import { AiError, draftDispute, draftEscalation, escalationPrompt, readRoutine, setSampleProvider } from '../../src/kernel/ai';
+import { AiError, setSampleProvider } from '../../src/kernel/ai';
+import { draftDispute, draftEscalation, escalationPrompt, readRoutine } from '../../src/kernel/aitasks';
 import { gradeReply, type GoldenCase } from '../../src/kernel/aibench';
 import { readReply, routinePrompt } from '../../src/kernel/agents/taughtread';
 import { routineErrors } from '../../src/kernel/agents/taughtlist';
