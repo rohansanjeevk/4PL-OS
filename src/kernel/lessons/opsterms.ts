@@ -13,6 +13,7 @@ export const OPS_TERMS: Term[] = [
   { term: 'Load', plain: 'One or more orders planned to travel together in one truck or container, before carriers are asked to move it.' },
   { term: 'Load securing', aka: ['securing'], plain: 'Straps, bags, battens and blocking that stop goods moving in a truck or container when it brakes, turns or rolls at sea.' },
   { term: 'Ops room', plain: 'A team of assistants in the OS that works one disruption together and proposes a plan of recovery moves, which a person approves.' },
+  { term: 'Practice year', plain: 'A made-up company run for a month or more by the agents, by plain rules with a person and by nobody, against made-up carriers and clients who are late, wrong or dishonest, to see what the agents would have done. Everything in it is simulated.' },
   { term: 'Packing list', plain: 'A document listing every package in a shipment with what is in it, its size and weight.' },
   { term: 'PO', aka: ['purchase order'], plain: 'Purchase order: the client’s order for goods, with its own number, saying what is needed, where and by when.' },
   { term: 'Radar', plain: 'The part of the OS that learns what normal looks like for each port, road and carrier and warns when one starts to slip, before anyone announces it.' },

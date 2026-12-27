@@ -16,6 +16,8 @@ export const Radar = on(() => import('./Radar'), 'Radar');
 export const Twin = on(() => import('./Twin'), 'Twin');
 export const MyWork = on(() => import('./MyWork'), 'MyWork');
 export const Ops = on(() => import('./Ops'), 'Ops');
+// Ops room → Practice year (#1377): a made-up company run four ways, loaded only when the tab is opened
+export const PracticeYear = on(() => import('./PracticeYear'), 'PracticeYear');
 export const Evolution = on(() => import('./Evolution'), 'Evolution');
 export const ClientView = on(() => import('./ClientView'), 'ClientView');
 export const Analytics = on(() => import('./Analytics'), 'Analytics');

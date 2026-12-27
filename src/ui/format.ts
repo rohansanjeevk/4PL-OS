@@ -2,26 +2,28 @@ import { LOC } from '@/kernel/ref';
 
 const H = 3600_000;
 
+// Each of these rounds first and splits after (#1438): split first, the last half minute of an hour read "31h 60m".
+const MIN = 60_000;
+
 export function rel(t: number, now: number): string {
   const d = t - now;
   const a = Math.abs(d);
   const s = d < 0 ? ' ago' : '';
   const p = d > 0 ? 'in ' : '';
-  if (a < 60_000) return 'now';
-  if (a < H) return `${p}${Math.round(a / 60_000)}m${s}`;
-  if (a < 48 * H) return `${p}${Math.round(a / H)}h${s}`;
+  if (a < MIN) return 'now';
+  const m = Math.round(a / MIN);
+  if (m < 60) return `${p}${m}m${s}`;
+  const h = Math.round(a / H);
+  if (h < 48) return `${p}${h}h${s}`;
   return `${p}${Math.round(a / (24 * H))}d${s}`;
 }
 
 export function dur(ms: number): string {
   const a = Math.abs(ms);
-  const sign = ms < 0 ? '−' : '';
-  if (a < H) return `${sign}${Math.round(a / 60_000)}m`;
-  if (a < 48 * H) {
-    const h = Math.floor(a / H);
-    const m = Math.round((a % H) / 60_000);
-    return `${sign}${h}h${m ? ` ${m}m` : ''}`;
-  }
+  const all = Math.round(a / MIN);
+  const sign = ms < 0 && all ? '−' : '';
+  if (all < 60) return `${sign}${all}m`;
+  if (all < 48 * 60) return `${sign}${Math.floor(all / 60)}h${all % 60 ? ` ${all % 60}m` : ''}`;
   return `${sign}${(a / (24 * H)).toFixed(1)}d`;
 }
 
@@ -54,6 +56,6 @@ export const day = (t: number) =>
 
 export const signedH = (h: number) => {
   if (Math.abs(h) < 1) return 'on time';
-  const v = Math.abs(h) >= 48 ? `${(Math.abs(h) / 24).toFixed(1)}d` : `${Math.round(Math.abs(h))}h`;
+  const v = Math.round(Math.abs(h)) >= 48 ? `${(Math.abs(h) / 24).toFixed(1)}d` : `${Math.round(Math.abs(h))}h`;
   return h > 0 ? `+${v}` : `−${v}`;
 };
