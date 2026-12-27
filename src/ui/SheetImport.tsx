@@ -39,7 +39,7 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
   const [kind, setKind] = useState<SheetKind>(initial ?? kinds[0]);
   const [whole, setWhole] = useState(false);
   const [practice, setPractice] = useState(false); // the file came from "Try a sample file"
-  const [file, setFile] = useState<{ name: string; rows: string[][] } | null>(null);
+  const [file, setFile] = useState<{ name: string; rows: string[][]; orderRows: string[][] } | null>(null);
   const [map, setMap] = useState<SheetMapping>({});
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -47,11 +47,11 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
   const [tariffDate, setTariffDate] = useState(''); // the schedule's own date, typed in (#460)
   const [tariffSource, setTariffSource] = useState('');
 
-  const headers = useMemo(() => (file ? toRecords(file.rows).headers.filter(Boolean) : []), [file]);
+  const headers = useMemo(() => (file ? toRecords(kind === 'orders' ? file.orderRows : file.rows).headers.filter(Boolean) : []), [file, kind]);
   const choose = (k2: SheetKind, f = file) => {
     setWhole(false);
     setKind(k2);
-    setMap(f ? guessMapping(toRecords(f.rows).headers, k2) : {});
+    setMap(f ? guessMapping(toRecords(k2 === 'orders' ? f.orderRows : f.rows).headers, k2) : {});
     setMsg(null);
   };
   const open = async (f: File) => {
@@ -59,10 +59,11 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
     setMsg(null);
     try {
       const rows = await readFileRows(f, true);
-      const next = { name: f.name, rows };
+      const orderRows = /\.(xlsx|xlsm|xls|ods)$/i.test(f.name) ? rows : await readFileRows(f, true, true);
+      const next = { name: f.name, rows, orderRows };
       setPractice(false);
       setFile(next);
-      setMap(guessMapping(toRecords(rows).headers, kind));
+      setMap(guessMapping(toRecords(kind === 'orders' ? orderRows : rows).headers, kind));
     } catch {
       setErr('That file couldn’t be read. Use Excel (.xlsx) or CSV.');
     }
@@ -110,7 +111,7 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
     if (!file) return null;
     switch (kind) {
       case 'orders':
-        return { kind, ...readOrders(file.rows, map, k.orders) } as const;
+        return { kind, ...readOrders(file.orderRows, map, k.orders) } as const;
       case 'rates':
         return { kind, ...readRateCards(file.rows, map, k.rateCards, Date.now(), `Spreadsheet: ${file.name}`) } as const;
       case 'scores':
@@ -250,7 +251,7 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
               </Btn>
             </>
           )}
-          {file && <span className="text-[12.5px] text-muted">{file.name} · {toRecords(file.rows).records.length} rows</span>}
+          {file && <span className="text-[12.5px] text-muted">{file.name} · {toRecords(kind === 'orders' ? file.orderRows : file.rows).records.length} rows</span>}
         </div>
         {kind === 'tariff' && (
           <div className="flex flex-wrap items-end gap-2 text-[12px]">
