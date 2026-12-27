@@ -31,6 +31,14 @@
 //               link is practice only and the screen says so
 //   yard        gate stages for a booked truck (WMS_TRUCK_GATE: arrived, on dock, released), so the yard view
 //               shows the warehouse's own trucks waiting, on a dock and gone
+//   count       a cycle count of a location or an item (WMS_STOCK_COUNTED): counted pallets and units beside what
+//               the system holds, with the difference shown, never fixed up silently
+//   adjustment  the difference recorded with a reason (WMS_STOCK_ADJUSTED: damaged, found, miscounted or lost).
+//               A small one is applied by the counter; one over the threshold (more than 2 pallets, or more
+//               than 5% of the system stock of that item, whichever is larger) waits for a second person to
+//               approve it (WMS_ADJUSTMENT_APPROVED), and the same person cannot approve their own, enforced
+//               here. Stock, the customer's view and storage billing follow approved adjustments only, from
+//               the day one is applied
 //   storage     each day, the pallets a customer has stored or picked-and-waiting at the end of the day (UTC) is
 //               that day's pallet-days
 //   billing     A bill for a period is pallet-days × the storage rate (a per-item rate where the customer has
@@ -80,6 +88,9 @@ export type WmsEvent =
   | { type: 'WMS_TRUCK_GATE'; slotId: string; stage: WmsGateStage; at: number }
   | { type: 'WMS_DISPATCH_REQUESTED'; requestId: string; customerId: string; orderRef: string; wantedAt: number; lines: WmsRequestLine[]; note?: string; simulated?: boolean }
   | { type: 'WMS_DISPATCH_DECLINED'; requestId: string; reason: string }
+  | { type: 'WMS_STOCK_COUNTED'; countId: string; customerId: string; sku: string; location?: string; countedPallets: number; countedUnits: number; at: number; simulated?: boolean }
+  | { type: 'WMS_STOCK_ADJUSTED'; adjustmentId: string; countId: string; reason: WmsAdjustReason; at: number; simulated?: boolean }
+  | { type: 'WMS_ADJUSTMENT_APPROVED'; adjustmentId: string; at: number }
   | { type: 'WMS_BILL_APPROVED'; billId: string; customerId: string; from: number; to: number; totalInr: number; simulated?: boolean };
 
 /** A per-item storage rate, in place of the customer’s base pallet-day rate for that item. */
@@ -88,6 +99,12 @@ export interface WmsSkuRate {
   storagePalletDayInr: number;
 }
 
+export type WmsAdjustReason = 'damaged' | 'found' | 'miscounted' | 'lost';
+export const WMS_ADJUST_REASONS: WmsAdjustReason[] = ['damaged', 'found', 'miscounted', 'lost'];
+/** An adjustment over this many pallets, or over this share of the system stock of the item, whichever is
+ *  larger, waits for a second person. */
+export const WMS_ADJUST_THRESHOLD_PALLETS = 2;
+export const WMS_ADJUST_THRESHOLD_PCT = 5;
 export type WmsSlotKind = 'receiving' | 'dispatch';
 export type WmsGateStage = 'arrived' | 'on dock' | 'released';
 
@@ -108,6 +125,9 @@ export const WMS_EVENT_FAMILY: Record<WmsEvent['type'], FamilyId> = {
   WMS_TRUCK_GATE: 'warehouse',
   WMS_DISPATCH_REQUESTED: 'warehouse',
   WMS_DISPATCH_DECLINED: 'warehouse',
+  WMS_STOCK_COUNTED: 'warehouse',
+  WMS_STOCK_ADJUSTED: 'warehouse',
+  WMS_ADJUSTMENT_APPROVED: 'warehouse',
   WMS_BILL_APPROVED: 'billing',
 };
 
@@ -221,6 +241,38 @@ export interface WmsSlot {
   times: number;
   simulated: boolean;
 }
+export interface WmsCount {
+  countId: string;
+  customerId: string;
+  sku: string;
+  location?: string;
+  countedPallets: number;
+  countedUnits: number;
+  systemPallets: number;
+  systemUnits: number;
+  by: string;
+  at: number;
+  simulated: boolean;
+}
+export interface WmsAdjustment {
+  adjustmentId: string;
+  countId: string;
+  customerId: string;
+  sku: string;
+  location?: string;
+  reason: WmsAdjustReason;
+  deltaPallets: number;
+  deltaUnits: number;
+  status: 'waiting' | 'approved';
+  /** the counter who recorded it */
+  by: string;
+  at: number;
+  approvedBy?: string;
+  appliedAt?: number;
+  /** pallets an approved adjustment took out of stock: storage is charged until the day it was applied */
+  removed: WmsPallet[];
+  simulated: boolean;
+}
 export interface WmsState {
   sites: Map<string, { aisles: number; bays: number; levels: number; locations: string[] }>;
   customers: Map<string, WmsCustomer>;
@@ -233,6 +285,8 @@ export interface WmsState {
   slots: Map<string, WmsSlot>;
   bills: Map<string, WmsApprovedBill>;
   requests: Map<string, WmsRequest>;
+  counts: Map<string, WmsCount>;
+  adjustments: Map<string, WmsAdjustment>;
   /** events refused by the rules above, with the reason, so a screen can say why something did not happen */
   refused: { type: string; reason: string; at: number; by: string }[];
 }
@@ -261,18 +315,57 @@ export const pickListFromRequest = (st: WmsState, x: WmsRequest): WmsEvent =>
 const pickStatus = (pk: WmsPick): 'open' | 'picking' | 'picked' =>
   !pk.picked.length ? 'open' : pk.lines.every((l) => pk.picked.filter((x) => x.sku === l.sku).length >= sum(pk.lines, l.sku, 'pallets')) ? 'picked' : 'picking';
 
+export function adjustmentNeedsSecondPerson(count: Pick<WmsCount, 'countedPallets' | 'systemPallets'>): boolean {
+  const threshold = Math.max(WMS_ADJUST_THRESHOLD_PALLETS, Math.ceil((count.systemPallets * WMS_ADJUST_THRESHOLD_PCT) / 100));
+  return Math.abs(count.countedPallets - count.systemPallets) > threshold;
+}
+/** Apply an approved adjustment to stock, or say why not. Stock must still be what the count saw. */
+function applyAdjustment(st: WmsState, adj: WmsAdjustment, at: number): string | null {
+  const count = st.counts.get(adj.countId)!;
+  const c = st.customers.get(adj.customerId)!;
+  const stock = adj.location ? [palletAt(st, c.site, adj.location)].filter((x): x is WmsPallet => !!x) : fifoPallets(st, adj.customerId, adj.sku);
+  if (stock.length !== count.systemPallets) return `stock of ${adj.sku} has moved since the count (${count.systemPallets} pallets then, ${stock.length} now): count again`;
+  if (adj.deltaPallets < 0) {
+    const out = stock.slice(0, -adj.deltaPallets);
+    for (const x of out) st.pallets.delete(palletKey(x.site, x.location));
+    adj.removed = out;
+  } else if (adj.deltaPallets > 0) {
+    const site = st.sites.get(c.site);
+    const empty = adj.location ? [adj.location] : (site?.locations.filter((l) => !palletAt(st, c.site, l)) ?? []);
+    if (empty.length < adj.deltaPallets) return 'no empty location for the pallets the count found';
+    const per = Math.round(adj.deltaUnits / adj.deltaPallets);
+    empty.slice(0, adj.deltaPallets).forEach((location, i) => {
+      st.pallets.set(palletKey(c.site, location), { site: c.site, location, customerId: adj.customerId, sku: adj.sku, units: i === adj.deltaPallets - 1 ? adj.deltaUnits - per * (adj.deltaPallets - 1) : per, asnId: `count-${adj.countId}`, at });
+    });
+  } else if (adj.deltaUnits) {
+    let left = adj.deltaUnits;
+    for (const x of stock) {
+      if (!left) break;
+      const take = left > 0 ? left : Math.max(left, -x.units);
+      x.units += take;
+      left -= take;
+    }
+    if (left) return `the counted units cannot be taken from the pallets of ${adj.sku} in stock`;
+  }
+  return null;
+}
+/** Record a count's difference as an adjustment with its reason. Payload for `record()`. */
+export function adjustmentFor(count: WmsCount, reason: WmsAdjustReason, at: number): WmsEvent {
+  return { type: 'WMS_STOCK_ADJUSTED', adjustmentId: `adj-${count.countId}`, countId: count.countId, reason, at, ...(count.simulated ? { simulated: true } : {}) };
+}
+
 /** Whose log is read: the team's own, or the client-safe copy a customer reads in its portal (`client_events`). The copy
  *  has no site layout, dock setup or other customers, so what depends on those was decided when the team wrote it. */
 export type WmsLog = 'team' | 'customer copy';
 /** The warehouse as the log tells it, as of `asOf` (default: everything). */
 export function projectWms(events: readonly KernelEvent[], asOf = Infinity, log: WmsLog = 'team'): WmsState {
   const copy = log === 'customer copy';
-  const st: WmsState = { sites: new Map(), customers: new Map(), asns: new Map(), pallets: new Map(), picks: new Map(), dockSetup: new Map(), carrierLinks: new Map(), slots: new Map(), bills: new Map(), requests: new Map(), refused: [] };
+  const st: WmsState = { sites: new Map(), customers: new Map(), asns: new Map(), pallets: new Map(), picks: new Map(), dockSetup: new Map(), carrierLinks: new Map(), slots: new Map(), bills: new Map(), requests: new Map(), counts: new Map(), adjustments: new Map(), refused: [] };
   let cur: KernelEvent | undefined;
   const no = (type: string, reason: string) => st.refused.push({ type, reason, at: cur?.recordedAt ?? 0, by: cur?.actor ?? '' });
   // events written in the same millisecond can come back in any order (a batch, the practice loader): within one
   // millisecond, apply them in the order the rules need: site, customer, notice, receipt, putaway, pick list, pick, dispatch
-  const rank: Record<string, number> = { WMS_SITE_SET: 0, WMS_CUSTOMER_SET: 1, WMS_ASN_SET: 2, WMS_DISPATCH_REQUESTED: 2, WMS_DISPATCH_DECLINED: 3, WMS_RECEIVED: 3, WMS_PUTAWAY: 4, WMS_PICK_LIST_SET: 5, WMS_PICKED: 6, WMS_DISPATCHED: 7, WMS_DOCK_SETUP_SET: 8, WMS_CARRIER_LINK_SET: 9, WMS_SLOT_BOOKED: 10, WMS_TRUCK_GATE: 11, WMS_SLOT_CANCELLED: 12, WMS_BILL_APPROVED: 13 };
+  const rank: Record<string, number> = { WMS_SITE_SET: 0, WMS_CUSTOMER_SET: 1, WMS_ASN_SET: 2, WMS_DISPATCH_REQUESTED: 2, WMS_DISPATCH_DECLINED: 3, WMS_RECEIVED: 3, WMS_PUTAWAY: 4, WMS_PICK_LIST_SET: 5, WMS_PICKED: 6, WMS_DISPATCHED: 7, WMS_DOCK_SETUP_SET: 8, WMS_CARRIER_LINK_SET: 9, WMS_SLOT_BOOKED: 10, WMS_TRUCK_GATE: 11, WMS_SLOT_CANCELLED: 12, WMS_STOCK_COUNTED: 13, WMS_STOCK_ADJUSTED: 14, WMS_ADJUSTMENT_APPROVED: 15, WMS_BILL_APPROVED: 16 };
   // picks written in one millisecond apply oldest-putaway first, so a batch cannot break first in, first out
   const putaways = events.filter((e) => e.type === 'WMS_PUTAWAY') as (KernelEvent & { location: string; at: number })[];
   const putawayAt = (e: KernelEvent) => {
@@ -440,6 +533,52 @@ export function projectWms(events: readonly KernelEvent[], asOf = Infinity, log:
       if (!rq || rq.declined || st.picks.has(requestPickId(e.requestId))) { no(e.type, 'only a request still open, with no pick list, can be declined'); continue; }
       if (!e.reason?.trim()) { no(e.type, 'declining needs a reason: the customer reads it'); continue; }
       rq.declined = { at: raw.recordedAt, reason: e.reason.trim().slice(0, 300) };
+    } else if (e.type === 'WMS_STOCK_COUNTED') {
+      const c = st.customers.get(e.customerId);
+      if (!c) { no(e.type, 'no such customer'); continue; }
+      if (st.counts.has(e.countId)) { no(e.type, 'that count already exists'); continue; }
+      if (!e.sku?.trim() || e.sku.length > 60 || !Number.isInteger(e.countedPallets) || e.countedPallets < 0 || e.countedPallets > 1000 || !Number.isFinite(e.countedUnits) || e.countedUnits < 0 || !Number.isFinite(e.at) || e.at > raw.recordedAt) { no(e.type, 'a count needs an item, whole counted pallets, counted units and a time not in the future'); continue; }
+      let systemPallets = 0, systemUnits = 0;
+      if (e.location) {
+        if (!copy && !st.sites.get(c.site)?.locations.includes(e.location)) { no(e.type, `no location ${e.location} at the customer’s site`); continue; }
+        const pallet = palletAt(st, c.site, e.location);
+        if (pallet && (pallet.customerId !== e.customerId || pallet.sku !== e.sku.trim())) { no(e.type, `${e.location} holds ${pallet.customerId === e.customerId ? pallet.sku : 'another customer’s pallet'}, not ${e.sku.trim()}`); continue; }
+        if (e.countedPallets > 1) { no(e.type, 'a location holds one pallet, so a location count is 0 or 1 pallets'); continue; }
+        systemPallets = pallet ? 1 : 0;
+        systemUnits = pallet?.units ?? 0;
+      } else {
+        const stock = fifoPallets(st, e.customerId, e.sku.trim());
+        systemPallets = stock.length;
+        systemUnits = stock.reduce((a, x) => a + x.units, 0);
+      }
+      st.counts.set(e.countId, { countId: e.countId, customerId: e.customerId, sku: e.sku.trim(), ...(e.location ? { location: e.location } : {}), countedPallets: e.countedPallets, countedUnits: e.countedUnits, systemPallets, systemUnits, by: raw.actor, at: e.at, simulated: !!e.simulated });
+    } else if (e.type === 'WMS_STOCK_ADJUSTED') {
+      const count = st.counts.get(e.countId);
+      if (!count) { no(e.type, 'no such count'); continue; }
+      if (st.adjustments.has(e.adjustmentId) || [...st.adjustments.values()].some((x) => x.countId === e.countId)) { no(e.type, 'that count already has an adjustment'); continue; }
+      if (!WMS_ADJUST_REASONS.includes(e.reason)) { no(e.type, 'an adjustment needs a reason: damaged, found, miscounted or lost'); continue; }
+      if (!Number.isFinite(e.at) || e.at < count.at || e.at > raw.recordedAt) { no(e.type, 'an adjustment comes after its count, not in the future'); continue; }
+      const deltaPallets = count.countedPallets - count.systemPallets;
+      const deltaUnits = count.countedUnits - count.systemUnits;
+      if (!deltaPallets && !deltaUnits) { no(e.type, 'that count agrees with the system, so there is nothing to adjust'); continue; }
+      const adj: WmsAdjustment = { adjustmentId: e.adjustmentId, countId: e.countId, customerId: count.customerId, sku: count.sku, ...(count.location ? { location: count.location } : {}), reason: e.reason, deltaPallets, deltaUnits, status: 'waiting', by: raw.actor, at: e.at, removed: [], simulated: !!e.simulated };
+      if (adjustmentNeedsSecondPerson(count)) { st.adjustments.set(e.adjustmentId, adj); continue; }
+      const why = applyAdjustment(st, adj, e.at);
+      if (why) { no(e.type, why); continue; }
+      adj.status = 'approved';
+      adj.appliedAt = e.at;
+      st.adjustments.set(e.adjustmentId, adj);
+    } else if (e.type === 'WMS_ADJUSTMENT_APPROVED') {
+      const adj = st.adjustments.get(e.adjustmentId);
+      if (!adj || adj.status !== 'waiting') { no(e.type, 'no adjustment waiting for a second person under that id'); continue; }
+      const count = st.counts.get(adj.countId)!;
+      if (!raw.actor || raw.actor === adj.by || raw.actor === count.by) { no(e.type, 'an adjustment over the threshold waits for a second person: the counter cannot approve their own'); continue; }
+      if (!Number.isFinite(e.at) || e.at < adj.at || e.at > raw.recordedAt) { no(e.type, 'an approval comes after the adjustment, not in the future'); continue; }
+      const why = applyAdjustment(st, adj, e.at);
+      if (why) { no(e.type, why); continue; }
+      adj.status = 'approved';
+      adj.approvedBy = raw.actor;
+      adj.appliedAt = e.at;
     } else if (e.type === 'WMS_BILL_APPROVED') {
       const c = st.customers.get(e.customerId);
       if (!c) { no(e.type, 'no such customer'); continue; }
@@ -500,6 +639,12 @@ export function wmsKey(st: WmsState, ev: WmsEvent, now: number): string {
       return ev.requestId;
     case 'WMS_DISPATCH_DECLINED':
       return `${ev.requestId}:declined`;
+    case 'WMS_STOCK_COUNTED':
+      return ev.countId;
+    case 'WMS_STOCK_ADJUSTED':
+      return ev.adjustmentId;
+    case 'WMS_ADJUSTMENT_APPROVED':
+      return `${ev.adjustmentId}:approved`;
     case 'WMS_BILL_APPROVED':
       return ev.billId;
   }
@@ -690,6 +835,7 @@ function palletDaysOf(st: WmsState, customerId: string, from: number, to: number
   const stays = [
     ...[...st.pallets.values()].filter((x) => x.customerId === customerId).map((x) => ({ sku: x.sku, in: x.at, out: Infinity })),
     ...[...st.picks.values()].filter((pk) => pk.customerId === customerId).flatMap((pk) => pk.picked.map((x) => ({ sku: x.sku, in: x.at, out: pk.dispatched?.at ?? Infinity }))),
+    ...[...st.adjustments.values()].filter((a) => a.customerId === customerId && a.appliedAt !== undefined).flatMap((a) => a.removed.map((x) => ({ sku: x.sku, in: x.at, out: a.appliedAt! }))),
   ];
   for (let d = dayStart(from); d < to; d += D) {
     const end = Math.min(d + D, to) - 1;
@@ -784,7 +930,7 @@ export function wmsInvoiceLine(bill: WmsBill, customerName: string): InvoiceLine
   };
 }
 
-/** Everything a warehouse customer may see: its own stock, notices, requests, pick lists, dock slots and draft bill.
+/** Everything a warehouse customer may see: its own stock, notices, requests, pick lists, dock slots, approved stock adjustments and draft bill.
  *  Nothing of others. The portal gives the client-safe copy it can read; the warehouse, its own log. */
 export function customerView(events: readonly KernelEvent[], customerId: string, from: number, to: number, log: WmsLog = 'team') {
   const st = projectWms(events, Infinity, log);
@@ -803,6 +949,7 @@ export function customerView(events: readonly KernelEvent[], customerId: string,
       ...(pk.dispatched ? { shipmentRef: pk.dispatched.shipmentRef, dispatchedAt: pk.dispatched.at } : {}),
     })),
     dockSlots: [...st.slots.values()].filter((x) => x.customerId === customerId && x.status !== 'cancelled').sort((a, b) => a.start - b.start).map((x) => ({ kind: x.kind, ref: x.kind === 'receiving' ? st.asns.get(x.refId)?.ref : st.picks.get(x.refId)?.orderRef, carrier: x.carrier, dock: x.dock, start: x.start, status: x.status })),
+    adjustments: [...st.adjustments.values()].filter((a) => a.customerId === customerId && a.status === 'approved').sort((a, b) => (a.appliedAt ?? 0) - (b.appliedAt ?? 0)).map((a) => ({ sku: a.sku, ...(a.location ? { location: a.location } : {}), deltaPallets: a.deltaPallets, deltaUnits: a.deltaUnits, reason: a.reason, at: a.appliedAt })),
     bill: wmsBill(events, customerId, from, to, log),
     approvedBills: [...st.bills.values()].filter((b) => b.customerId === customerId).sort((a, b) => a.from - b.from).map((b) => ({ from: b.from, to: b.to, totalInr: b.totalInr })),
   };
@@ -878,7 +1025,7 @@ export function wmsCard(health: string, attention: boolean): ProcessCard {
     issue: 516,
     title: 'Warehouse for customers',
     framework: 'A light warehouse management layer for a 3PL operator storing for several brands: every receipt, putaway, pick, dispatch and dock slot is an event, picks are first in, first out by putaway time, and each customer sees only its own stock, slots and bill.',
-    what: 'In the sandbox with practice customers, and in the live workspace with your own clients: receiving against advance notices with shortages shown, putaway to empty locations, stock per customer per location, pick lists from order lines, oldest-first picks, dispatch against a shipment, receiving and dispatch dock slots (carriers book by a link in the sandbox only), a yard view of the warehouse’s own trucks, and monthly bills to each customer’s cut-off day — storage per pallet-day at per-item rates, handling per pallet in and out, topped up to a minimum monthly charge. A handheld scanner page counts receipts in, puts pallets away and confirms picks. A person approves the bill and it becomes a draft client invoice line (SAC 996729) with GST, never sent. Storage stops on dispatch.',
+    what: 'In the sandbox with practice customers, and in the live workspace with your own clients: receiving against advance notices with shortages shown, putaway to empty locations, stock per customer per location, pick lists from order lines, oldest-first picks, dispatch against a shipment, receiving and dispatch dock slots (carriers book by a link in the sandbox only), a yard view of the warehouse’s own trucks, cycle counts with adjustments recorded by reason (over the threshold, a second person approves), and monthly bills to each customer’s cut-off day — storage per pallet-day at per-item rates, handling per pallet in and out, topped up to a minimum monthly charge. A handheld scanner page counts receipts in, puts pallets away and confirms picks. A person approves the bill and it becomes a draft client invoice line (SAC 996729) with GST, never sent. Storage stops on dispatch.',
     stages: ['Notice', 'Book a dock slot', 'Receive', 'Put away', 'Pick oldest first', 'Dispatch', 'Approve the monthly bill'],
     route: 'network',
     click: ['Warehouse for customers'],
