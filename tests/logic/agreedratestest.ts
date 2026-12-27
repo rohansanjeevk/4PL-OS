@@ -61,7 +61,7 @@ ok('a price for another size is not used, and the sizes it has are named', other
 const kes = legOffers(load('KES'), 1, none, ctxOf());
 const usual = rankLeg(load('KES'), 1, 8000, 30, none);
 ok('a sample client with no agreed rate keeps the practice prices, marked as practice', kes.basis === 'practice' && JSON.stringify(kes.ranked) === JSON.stringify(usual) && ids(kes.noRate) === 'SFX,OLD', j(kes.noRate));
-ok('with no look at the rate cards (Live) nothing changes', legOffers(load('ORI'), 1, none, null).basis === 'catalogue' && JSON.stringify(legOffers(load('ORI'), 1, none, null).ranked) === JSON.stringify(rankLeg(load('ORI'), 1, 8000, 30, none)));
+ok('with no look at the rate cards (the practice year) nothing changes', legOffers(load('ORI'), 1, none, null).basis === 'catalogue' && JSON.stringify(legOffers(load('ORI'), 1, none, null).ranked) === JSON.stringify(rankLeg(load('ORI'), 1, 8000, 30, none)));
 
 // ---- a client's own rate is that client's alone
 const orion = card('SFX', { [TRUCK]: 41_250 }, { clientId: 'ORI' });

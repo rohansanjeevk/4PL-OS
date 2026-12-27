@@ -7,6 +7,7 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, MODE_LABEL, PARTY } from '@/kernel/ref';
 import { legOffers } from '@/kernel/agreed';
+import { useAgreed } from './useAgreed';
 import { fmtMoney, rankLeg, tenderEvent, TENDER_WINDOW_H, toInr, type Ccy, type LoadState, type Ranked, type TenderState } from '@/kernel/orders';
 import {
   awardDecision,
@@ -133,19 +134,21 @@ function NewSpotOffer({ choices, offers }: { choices: LegChoice[]; offers: SpotO
   const [key, setKey] = useState(choices[0].key);
   const choice = choices.find((c) => c.key === key) ?? choices[0];
   const leg = choice.load.legs.find((l) => l.seq === choice.legSeq)!;
+  const agreed = useAgreed();
   const ranked = useMemo(() => {
-    const ctx = k.workspace === 'sandbox' ? { rateCards: k.rateCards, evidence: { diesel: k.diesel, sandbox: true }, now: Date.now() } : null;
-    const o = legOffers(choice.load, choice.legSeq, k.cards, ctx);
+    const o = legOffers(choice.load, choice.legSeq, k.cards, agreed);
     // a carrier with no agreed rate can be asked for a bid, and no usual price is shown for it (#1499)
     return [
-      ...o.ranked.map((r) => ({ partyId: r.partyId, rank: r.rank, price: `${o.basis === 'agreed' ? 'agreed' : o.basis === 'practice' ? 'practice price' : 'usual'} ${fmtMoney(r.rate, r.ccy)}` })),
-      ...o.noRate.map((x, i) => ({ partyId: x.partyId, rank: o.ranked.length + i + 1, price: 'no agreed rate' })),
+      ...o.ranked.map((r) => ({ partyId: r.partyId, rank: r.rank, listed: undefined as true | undefined, price: `${o.basis === 'agreed' ? 'agreed' : o.basis === 'practice' ? 'practice price' : 'usual'} ${fmtMoney(r.rate, r.ccy)}` })),
+      ...o.noRate.map((x, i) => ({ partyId: x.partyId, rank: o.ranked.length + i + 1, price: x.listed ? 'not one of your carriers' : 'no agreed rate', listed: x.listed })),
     ];
-  }, [choice, k.cards, k.rateCards, k.diesel, k.workspace]);
+  }, [choice, k.cards, agreed]);
+  /** asked unless somebody unticks it: the best five, and in Live only carriers the team has (#1513) */
+  const usual = (r: { rank: number; listed?: true }) => r.rank <= 5 && !r.listed;
   const askable = ranked.filter((r) => !k.blockedCarriers.has(r.partyId));
   const blocked = ranked.filter((r) => k.blockedCarriers.has(r.partyId));
   const [picked, setPicked] = useState<Record<string, boolean> | null>(null);
-  const pool = askable.filter((r) => (picked ? picked[r.partyId] : r.rank <= 5)).map((r) => r.partyId);
+  const pool = askable.filter((r) => (picked ? picked[r.partyId] : usual(r))).map((r) => r.partyId);
   const [hours, setHours] = useState(TENDER_WINDOW_H[leg.mode]);
   const [ceiling, setCeiling] = useState('');
   const [err, setErr] = useState<string | null>(null);
@@ -207,8 +210,8 @@ function NewSpotOffer({ choices, offers }: { choices: LegChoice[]; offers: SpotO
             <input
               type="checkbox"
               className="h-4 w-4 accent-[var(--ink)]"
-              checked={picked ? !!picked[r.partyId] : r.rank <= 5}
-              onChange={(e) => setPicked({ ...Object.fromEntries(askable.map((x) => [x.partyId, picked ? !!picked[x.partyId] : x.rank <= 5])), [r.partyId]: e.target.checked })}
+              checked={picked ? !!picked[r.partyId] : usual(r)}
+              onChange={(e) => setPicked({ ...Object.fromEntries(askable.map((x) => [x.partyId, picked ? !!picked[x.partyId] : usual(x)])), [r.partyId]: e.target.checked })}
             />
             {carrier(r.partyId)} <span className="text-muted">{r.price}</span>
           </label>
@@ -278,6 +281,7 @@ function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: Re
         ccy: bid.ccy,
         rateInr: bid.rateInr,
         rank: row.rank,
+        priced: 'bid',
       };
       const ev = tenderEvent(load, o.legSeq, rankedBid, k.me) as unknown as { tender: { id: string } };
       await k.sendTender(load, o.legSeq, rankedBid);

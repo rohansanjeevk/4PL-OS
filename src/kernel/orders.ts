@@ -64,6 +64,8 @@ export interface Tender {
   expiresAt: number;
   /** the rate card its price came from (#1499): the leg is then settled by that card's terms, not as one all-in amount */
   card?: { id: string; version: number };
+  /** where a price without a card came from (#1513): a person typed it (the event says who and when), or a carrier bid it */
+  priced?: 'typed' | 'bid';
 }
 export type Ccy = 'INR' | 'USD' | 'EUR';
 
@@ -82,6 +84,8 @@ export type OrderEvent =
   // via 'link': the carrier answered from their tender link (#381), with the vehicle and driver's phone on an acceptance
   | { type: 'TENDER_RESPONSE'; tenderId: string; loadId: string; response: 'accepted' | 'rejected'; reason?: string; via: 'manual' | 'email' | 'sim' | 'link'; vehicle?: string; driverPhone?: string; nonce?: string }
   | { type: 'TENDER_WITHDRAWN'; tenderId: string; loadId: string }
+  // a person confirms or replaces the price of an accepted tender that came from the practice formula (#1513); the tender itself stays
+  | { type: 'TENDER_PRICE_SET'; tenderId: string; loadId: string; rate: number; ccy: Ccy; rateInr: number }
   | { type: 'LOAD_BOOKED'; loadId: string; bookedShipmentId: string }
   // a booking message written to the team's EDI outbox by the scheduled worker; never sent by the OS (#105)
   | { type: 'BOOKING_MESSAGE_WRITTEN'; loadId: string; legSeq: number; partyId: string; format: 'IFTMIN'; path: string; controlRef: string }
@@ -103,6 +107,7 @@ export const ORDER_EVENT_FAMILY: Record<OrderEvent['type'], FamilyId> = {
   TENDER_SENT: 'orders',
   TENDER_RESPONSE: 'orders',
   TENDER_WITHDRAWN: 'orders',
+  TENDER_PRICE_SET: 'orders',
   LOAD_BOOKED: 'orders',
   BOOKING_MESSAGE_WRITTEN: 'shipments',
   TRIP_APPROVED: 'orders',
@@ -203,6 +208,8 @@ export interface Quote {
   basis: string;
   /** set when the price is a rate card's (#1499) */
   card?: { id: string; version: number };
+  /** set when a person typed the price, or a carrier bid it (#1513) */
+  priced?: 'typed' | 'bid';
 }
 
 /** Cargo on one pallet in a warehouse, for its price. */
@@ -356,6 +363,10 @@ export interface TenderState extends Tender {
   respondedAt?: number;
   reason?: string;
   via?: string;
+  /** Live only (#1513): its price came from the practice formula, before that was stopped. It is no agreement until a person says so */
+  formula?: true;
+  /** a person confirmed or replaced a formula price: who, when, and what it was */
+  settled?: { by: string; at: number; was: { rate: number; ccy: Ccy } };
   /** from a carrier's tender link (#381) */
   vehicle?: string;
   driverPhone?: string;
@@ -380,7 +391,8 @@ export interface LoadState extends LoadPlan {
   plannedDelivery: number;
   requiredAt: number;
   shipmentId?: string;
-  costInr: number; // accepted legs + best quote for the rest
+  costInr: number; // accepted legs + best quote for the rest; in Live, agreed and typed prices only (#1513)
+  live?: true; // planned in the live workspace
   messages?: { legSeq: number; partyId: string; format: 'IFTMIN'; path: string; at: number }[]; // booking messages in the outbox, not sent
   equipmentSet?: { by: string; at: number; was: string }; // a person chose the container option (#180); was: the label before
   securing?: Record<string, { by: string; at: number }>; // securing checklist lines ticked by the loader (#179), by line key
@@ -405,6 +417,8 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
   const orders = new Map<string, OrderState>();
   const loads = new Map<string, LoadState>();
   const tenders = new Map<string, TenderState>();
+  const offered = new Map<string, string>(); // spot offer -> load and leg
+  const awarded = new Set<string>(); // legs a bid was awarded on, with the carrier and its price
   const pools = new Map<string, { orderIds: string[]; delivery: number; booked?: { clientId: string; shipmentId: string; orderIds: string[] }[] }>(); // shared loads approved and not cancelled (#420); booked ones carry each client's shipment (#1469)
   for (const e of events) {
     switch (e.type) {
@@ -446,7 +460,7 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
       case 'LOAD_PLANNED': {
         const l = (e as Ev<'LOAD_PLANNED'>).load;
         const legs = laneLegTemplates(l.laneId).map((t) => ({ seq: t.seq, mode: t.mode, from: t.from, to: t.to, tenders: [] as TenderState[] }));
-        loads.set(l.id, { ...l, createdAt: e.recordedAt, createdBy: e.actor, status: 'Planning', legs, weightKg: 0, volumeCbm: 0, plannedDelivery: l.startAt + laneDuration(l.laneId), requiredAt: Infinity, costInr: 0 });
+        loads.set(l.id, { ...l, createdAt: e.recordedAt, createdBy: e.actor, status: 'Planning', legs, weightKg: 0, volumeCbm: 0, plannedDelivery: l.startAt + laneDuration(l.laneId), requiredAt: Infinity, costInr: 0, ...(e.ws === 'live' ? { live: true as const } : {}) });
         break;
       }
       case 'LOAD_CANCELLED': {
@@ -477,7 +491,9 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
       }
       case 'TENDER_SENT': {
         const t = (e as Ev<'TENDER_SENT'>).tender;
-        const ts: TenderState = { ...t, sentAt: e.recordedAt, sentBy: e.actor, status: 'sent' };
+        // in Live, a price that no card, person or bid stands behind is the formula's (#1513). A bid awarded before tenders said so counts
+        const made = e.ws === 'live' && !t.card && !t.priced && !awarded.has(`${t.loadId}|${t.legSeq}|${t.partyId}|${t.rateInr}`);
+        const ts: TenderState = { ...t, sentAt: e.recordedAt, sentBy: e.actor, status: 'sent', ...(made ? { formula: true as const } : {}) };
         tenders.set(t.id, ts);
         loads.get(t.loadId)?.legs.find((x) => x.seq === t.legSeq)?.tenders.push(ts);
         break;
@@ -492,6 +508,21 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
           t.via = r.via;
           if (r.vehicle) t.vehicle = r.vehicle;
           if (typeof r.driverPhone === 'string' && r.driverPhone) t.driverPhone = r.driverPhone; // not once purged (#392)
+        }
+        break;
+      }
+      case 'SPOT_OFFERED':
+        offered.set(e.offer.id, `${e.offer.loadId}|${e.offer.legSeq}`);
+        break;
+      case 'SPOT_AWARDED':
+        if (offered.has(e.offerId)) awarded.add(`${offered.get(e.offerId)}|${e.partyId}|${e.rateInr}`);
+        break;
+      case 'TENDER_PRICE_SET': {
+        const t = tenders.get(e.tenderId);
+        if (t?.formula && t.status === 'accepted' && Number.isFinite(e.rate) && e.rate > 0) {
+          t.settled = { by: e.actor, at: e.recordedAt, was: { rate: t.rate, ccy: t.ccy } };
+          Object.assign(t, { rate: e.rate, ccy: e.ccy, rateInr: Math.round(toInr(e.rate, e.ccy)) });
+          delete t.formula;
         }
         break;
       }
@@ -577,6 +608,7 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
 export function loadCost(l: LoadState, cards: Map<string, Scorecard>) {
   let total = 0;
   for (const leg of l.legs) {
+    if (leg.accepted?.formula || (l.live && !leg.accepted)) continue; // nobody agreed a price (#1513)
     if (leg.accepted) total += leg.accepted.rateInr;
     else total += rankLeg(l, leg.seq, l.weightKg, l.volumeCbm, cards)[0]?.rateInr ?? 0;
   }
@@ -598,7 +630,7 @@ export function tenderEvent(load: LoadState, legSeq: number, r: Ranked, actor: s
     ...base(load.id, actor, source, now),
     id: evtId('tender', id),
     type: 'TENDER_SENT',
-    tender: { id, loadId: load.id, legSeq, partyId: r.partyId, rank: r.rank, rate: r.rate, ccy: r.ccy, rateInr: Math.round(r.rateInr), expiresAt: now + TENDER_WINDOW_H[leg.mode] * H, ...(r.card ? { card: r.card } : {}) },
+    tender: { id, loadId: load.id, legSeq, partyId: r.partyId, rank: r.rank, rate: r.rate, ccy: r.ccy, rateInr: Math.round(r.rateInr), expiresAt: now + TENDER_WINDOW_H[leg.mode] * H, ...(r.card ? { card: r.card } : {}), ...(r.priced ? { priced: r.priced } : {}) },
   } as KernelEvent;
 }
 

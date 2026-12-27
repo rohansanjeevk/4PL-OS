@@ -9,8 +9,9 @@
 //   none       a load of a client the team added, on a leg where nobody has an agreed rate: no price is filled in. The
 //              carriers on record are listed with the reason, and a person types the rate or asks for bids
 //
-// Sample cards (samplecards.ts) are made up, so they never count as agreed. Practice in the sandbox only: with no
-// context (`ctx` null) a load is ranked as it always was.
+// Sample cards (samplecards.ts) are made up, so they never count as agreed. In Live (`ctx.live`, #1513) there is no practice
+// price for anybody, and the carriers this app lists by itself are kept apart from those the team added. With no context
+// (`ctx` null: tests and the practice year) a load is ranked as it always was, except a live one, which has no price then.
 import { cardAt, cardForClient, conv, legContract, money, noSizeText, SAMPLE_CARD_SOURCE, type CardState, type ChargeEvidence } from './audit';
 import type { BookingPrice } from './bookingagent';
 import { sizeOnCard } from './cardsize';
@@ -26,11 +27,15 @@ export interface AgreedCtx {
   rateCards: Map<string, CardState>;
   evidence: ChargeEvidence;
   now: number;
+  /** the live workspace: agreed or typed prices only (#1513) */
+  live?: boolean;
 }
 export interface NoRate {
   partyId: string;
   /** why it has no agreed rate for this leg, in words */
   why: string;
+  /** Live: it comes with the app and nobody on the team added it or has a rate with it */
+  listed?: true;
 }
 export interface LegOffers {
   /** `catalogue`: ranked as before, with no look at the rate cards (Live) */
@@ -79,6 +84,9 @@ const isSample = (c: { publishedBy: string; source?: string }) => c.publishedBy 
 export const isPracticeClient = (id: string) => isBuiltin.client(id);
 const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
+/** A carrier as the app ships it. One the team has edited is the team's own. */
+const isListed = (p: (typeof PARTIES)[number]) => isBuiltin.party(p.id) && !isBuiltin.edited(p);
+
 /** The carriers on record that can run a leg: the practice catalogue's own, and those the team added. */
 export function carriersOn(leg: { mode: LoadState['legs'][number]['mode']; from: string; to: string }, rateCards?: Map<string, CardState>) {
   const usual = new Set(eligibleParties(leg.mode, leg.from).map((p) => p.id));
@@ -114,7 +122,7 @@ function whyNoRate(load: LoadState, leg: { from: string; to: string }, partyId: 
 /** Who a leg of a load can be offered to, and at what price. `score` holds the carriers' scorecards. */
 export function legOffers(load: LoadState, legSeq: number, score: Map<string, Scorecard>, ctx: AgreedCtx | null, w?: Weights, carbonPriceInr = 0): LegOffers {
   const rank = (price?: (q: Quote) => Quote, parties?: { id: string }[]) => rankLeg(load, legSeq, load.weightKg, load.volumeCbm, score, w, carbonPriceInr, price, parties);
-  if (!ctx) return { basis: 'catalogue', ranked: rank(), noRate: [] };
+  if (!ctx) return load.live ? { basis: 'none', ranked: [], noRate: [] } : { basis: 'catalogue', ranked: rank(), noRate: [] };
   const leg = laneLegTemplates(load.laneId).find((l) => l.seq === legSeq)!;
   const all = carriersOn(leg, ctx.rateCards);
   const t = startOf(load, ctx.now);
@@ -125,7 +133,7 @@ export function legOffers(load: LoadState, legSeq: number, score: Map<string, Sc
     const price = contractPrice(load, legSeq, p.id, ctx);
     if (price) agreed.set(p.id, price);
   }
-  const rest = (skip: (id: string) => boolean) => all.filter((p) => !skip(p.id)).map((p) => ({ partyId: p.id, why: whyNoRate(load, leg, p.id, ctx) }));
+  const rest = (skip: (id: string) => boolean) => all.filter((p) => !skip(p.id)).map((p): NoRate => ({ partyId: p.id, why: whyNoRate(load, leg, p.id, ctx), ...(ctx.live && isListed(p) && !ctx.rateCards.has(`rc:${p.id}:${leg.from}:${leg.to}`) ? { listed: true as const } : {}) })).sort((a, b) => Number(!!a.listed) - Number(!!b.listed));
   if (agreed.size) {
     const price = (q: Quote): Quote => {
       const a = agreed.get(q.partyId)!;
@@ -133,7 +141,7 @@ export function legOffers(load: LoadState, legSeq: number, score: Map<string, Sc
     };
     return { basis: 'agreed', ranked: rank(price, all.filter((p) => agreed.has(p.id))), noRate: rest((id) => agreed.has(id)) };
   }
-  if (isPracticeClient(load.clientId)) {
+  if (isPracticeClient(load.clientId) && !ctx.live) {
     const ranked = rank();
     return { basis: 'practice', ranked, noRate: rest((id) => ranked.some((r) => r.partyId === id)) };
   }
@@ -144,14 +152,19 @@ export function legOffers(load: LoadState, legSeq: number, score: Map<string, Sc
 export function typedOffer(load: LoadState, legSeq: number, partyId: string, rate: number, ccy: Ccy, score: Map<string, Scorecard>): Ranked {
   if (!(Number.isFinite(rate) && rate > 0)) throw new Error('A rate is an amount above zero.');
   const leg = laneLegTemplates(load.laneId).find((l) => l.seq === legSeq)!;
-  return rankLeg(load, legSeq, load.weightKg, load.volumeCbm, score, undefined, 0, (q) => ({ ...q, rate, ccy, rateInr: Math.round(toInr(rate, ccy)), basis: 'Rate typed in for this load', transitH: leg.transitH }), [{ id: partyId }])[0];
+  return rankLeg(load, legSeq, load.weightKg, load.volumeCbm, score, undefined, 0, (q) => ({ ...q, rate, ccy, rateInr: Math.round(toInr(rate, ccy)), basis: 'Rate typed in for this load', priced: 'typed' as const, transitH: leg.transitH }), [{ id: partyId }])[0];
 }
 
 /** What a load costs: accepted rates, and the best offer for each other leg. `open` names the legs nobody has a price for,
  *  which are left out of the sum and never counted as nothing. */
-export function loadPrice(load: LoadState, score: Map<string, Scorecard>, ctx: AgreedCtx | null): { inr: number; open: number[]; practice: boolean } {
-  const out = { inr: 0, open: [] as number[], practice: false };
+export function loadPrice(load: LoadState, score: Map<string, Scorecard>, ctx: AgreedCtx | null): { inr: number; open: number[]; practice: boolean; formula: number[] } {
+  const out = { inr: 0, open: [] as number[], practice: false, formula: [] as number[] };
   for (const g of load.legs) {
+    // Live, before #1513: accepted at a price nobody agreed. It is named, and left out of the sum
+    if (g.accepted?.formula) {
+      out.formula.push(g.seq);
+      continue;
+    }
     if (g.accepted) {
       out.inr += g.accepted.rateInr;
       continue;
