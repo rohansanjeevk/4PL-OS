@@ -186,6 +186,11 @@ function lookAt(rows: string[][], kind: TableKind, said?: SheetMapping): Look {
       const c = heads.find((x) => x.trim().toLowerCase() === name);
       if (c && dated(table, c)) known[key] = c;
     }
+    // over towns they are the two ends of the trip, whether or not the sheet has a period
+    for (const [key, name] of [['origin', 'from'], ['destination', 'to']] as const) {
+      const c = heads.find((x) => x.trim().toLowerCase() === name);
+      if (c && !known[key] && under(table, c) === 'words') known[key] = c;
+    }
   }
   // "Ex" and "Upto" over towns are the two ends of a trip, whatever "upto" means on another sheet
   for (const name of ['upto', 'up to']) {

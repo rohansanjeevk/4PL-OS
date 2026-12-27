@@ -7,7 +7,8 @@
 // or that no file has it. Nothing is guessed to get past a stop, and nothing is written: the events live in this function.
 import { conv, matchInvoices, projectAudit } from './audit';
 import { mayCharge } from './setupcharge';
-import { draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoice } from './billing';
+import { draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoice, type ClientInvoiceState } from './billing';
+import { orderPath, type PathStepId } from './orderpath';
 import { projectOrders } from './orders';
 import { fold } from './places';
 import { project } from './projector';
@@ -229,8 +230,15 @@ export function firstOrders(c: Crew, given: SetupPlan, now: number, limit = FIRS
 
   // ---- delivered, proved and billed by the OS's own code
   const ships = project(events, last);
-  const audit = matchInvoices(projectAudit(events, ships, projectOrders(events, ships, last).loads), { party: (id) => plan.parties.find((p) => p.id === id) });
+  const book = projectOrders(events, ships, last);
+  const audit = matchInvoices(projectAudit(events, ships, book.loads), { party: (id) => plan.parties.find((p) => p.id === id) });
   const bill = projectBilling(events);
+  /** whether an order got through a step, as every screen of the OS reads it (orderpath.ts) */
+  const passed = (r: BillRow, step: PathStepId, invoices: ClientInvoice[] = []) => {
+    const order = book.orders.get(`o:${r.s.id}`);
+    const at = order && orderPath({ order, load: book.loads.get(`l:${r.s.id}`), shipment: r.s, bill: r, invoices: invoices.map((i) => ({ ...i, status: 'draft' as const, draftedAt: last, credits: [] }) as unknown as ClientInvoiceState), receivables: [], events }).steps.find((s) => s.id === step);
+    return at?.done ? { at: at.at } : null;
+  };
   const rows: BillRow[] = [...ships.values()].map((s) => {
     const cost = (seq: number) => { const x = audit.contractFor(s.id, seq); return x.source === 'none' ? null : x.expected.reduce((a, e) => a + conv(e.amount, e.ccy, 'INR'), 0); };
     const revenue = revenueFor(s, bill.rates, cost);
@@ -239,8 +247,8 @@ export function firstOrders(c: Crew, given: SetupPlan, now: number, limit = FIRS
   for (const r of rows) {
     const f = moved.get(r.s.id)!;
     if (f.stops.length) continue;
-    f.done.push({ step: 'delivery', text: 'on the planned day, simulated', at: r.s.actualDelivery }, { step: 'proof', text: 'simulated', at: r.s.actualDelivery });
-    if (r.revenueInr == null) { f.stops.push({ key: `bill:${r.revenue?.missing[0] ?? ''}`, step: 'invoice', what: r.revenue?.missing[0] ?? 'No client rate covers it', items: [] }); continue; }
+    for (const [step, id, text] of [['delivery', 'delivered', 'on the planned day, simulated'], ['proof', 'proof', 'simulated']] as const) { const p = passed(r, id); if (p) f.done.push({ step, text, ...p }); }
+    if (r.revenueInr == null || !passed(r, 'priced')) { f.stops.push({ key: `bill:${r.revenue?.missing[0] ?? ''}`, step: 'invoice', what: r.revenue?.missing[0] ?? 'No client rate covers it', items: [] }); continue; }
     const freight = audit.contractFor(r.s.id, 1);
     const had = f.bill;
     f.bill = { inr: Math.round(((had?.inr ?? 0) + r.revenueInr) * 100) / 100, how: [had?.how, r.revenue!.lines.map((l) => l.how).join('; ')].filter(Boolean).join('; '), freight: [...(had?.freight ?? []), ...freight.expected.map((e) => ({ amount: e.amount, ccy: e.ccy, src: { file: (plan.cards.find((x) => x.id === freight.card?.id && x.version === freight.card.version)?.source ?? '').replace(/^Client setup: /, ''), where: 'its row', passage: e.why, by: 'rules' as const } }))] };
@@ -248,7 +256,9 @@ export function firstOrders(c: Crew, given: SetupPlan, now: number, limit = FIRS
   }
   for (const f of orders) if (f.stops.length) delete f.bill;
   const billed = rows.filter((r) => moved.get(r.s.id)!.bill);
-  const invoice = plan.client && billed.length ? draftInvoice(billed, plan.client.id, 0, last + 1, 0, 1, 'practice') : null;
+  const invoice = plan.client && billed.length ? draftInvoice(billed, plan.client.id, 0, last + 1, 0, 1, 'practice', [], undefined, undefined, { requireProof: true }) : null;
+  // a bill counts only when the order is on the invoice, with its proof
+  for (const r of billed) if (!invoice || !passed(r, 'draft', [invoice])) { const f = moved.get(r.s.id)!; delete f.bill; f.stops.push({ key: 'invoice', step: 'invoice', what: 'It did not reach the practice invoice', items: [] }); }
 
   const stops = new Map<string, FirstOrders['stops'][number]>();
   for (const f of orders) for (const s of f.stops) { const had = stops.get(s.key); if (had) had.orders.push(f.po); else stops.set(s.key, { ...s, orders: [f.po] }); }

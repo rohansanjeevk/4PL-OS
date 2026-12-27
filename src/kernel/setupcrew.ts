@@ -549,6 +549,8 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
         const gaps = table.rows.flatMap((_, i) => { const [a, b] = [day(map.depart ?? c[0], i), day(map.arrive ?? c[0], i)]; return i >= table.headerRow && Number.isFinite(a) && Number.isFinite(b) ? [(b - a) / 864e5] : []; });
         if (gaps.length > 1 && gaps.every((g) => g >= 0 && g < 90) && gaps.some((g) => g > 0)) return void (map[key] = c[0]);
       }
+      // the order's number is known, and one other column holds a number that never repeats: the trip's own
+      if (what === 'codes' && key === 'ref' && orderCol && c.length === 1 && c[0] !== orderCol && !/\b(?:container|seal|awb|airway|lr|gr|bill|bl|b\/l|vehicle|truck|lorry|plate|registration|flight|vessel|voyage|invoice|driver|phone|e-?way|order|po|indent)\b/i.test(c[0])) return void (map[key] = c[0]);
       const i = push({ id: `find:${at}:${key}`, section: 'files', label: t.name, options: [...c.map((h) => ({ id: h, value: h, text: `“${h}”`, src: [{ file: t.name, where: `row ${rowNo(table.headerRow)}`, passage: `${h}: ${column(table, h)[0]?.v ?? ''}`, by: 'rules' as const }] })), { id: 'none', value: 'none', text: 'None of them', src: [] }], ask: { q: `Which column of ${t.name} is ${label}?`, why: 'No heading says it.', toClient: `In ${t.name}, which column is ${label}?` } });
       const a = settled(i)?.id;
       if (a && a !== 'none') map[key] = a;
