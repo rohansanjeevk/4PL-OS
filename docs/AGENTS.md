@@ -157,6 +157,15 @@ A person can teach a routine for a kind of exception. It is **data, never code**
 
 To add a check or an action: add it to the lists, `holds` or `effects`, and the words, and extend `tests/logic/taughttest.ts`. Never add one that contacts a client by itself, spends money or changes a limit.
 
+## Receipts (#1383)
+
+`src/kernel/receipt.ts` makes one file about one proposal, and `tools/verify-receipt.mjs` checks it without the app.
+
+- **A new action needs nothing.** The receipt reads the contract, the gate's own records and the log.
+- **A client's copy leaves whole lines out, never rewords one.** A new kind of line needs a case in `clientCopy`. The default leaves out words about money and other clients, but a line with amounts or colleagues' names must be left out by its kind.
+- **A receipt is not made from a shadow answer** before a person has decided the same case, nor from a history that no longer matches its seal.
+- The checker writes the gate's rules out again on purpose. When a rule in `gate.ts` changes, change it there too.
+
 ## Where people see them
 
 **Ops room → Everyday work** (`src/ui/AgentDesk.tsx`) lists what waits for a person and every job with its mode, limits, record and stop button. A duty appears there by itself once its entry has a `load`. State `saves` on an action (minutes, and what that assumes) to have it counted in "Time saved", which is always shown as an estimate.
