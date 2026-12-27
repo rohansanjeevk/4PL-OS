@@ -1,6 +1,6 @@
 // The control room for agents (#1181): what waits for a person, then every agent's jobs with their mode, limits, record
 // and a stop button. Shadow answers are counted, never shown, until a person has decided the same case.
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { AGENT, type AgentId } from '@/kernel/ops';
 import { projectBars } from '@/kernel/autonomy';
@@ -15,12 +15,14 @@ import { useUi, type Route } from './Shell';
 import { openTab } from './paths';
 import { AgentMark } from './AgentMark';
 import { CheckerPanel, CheckNote } from './Checker';
+import { Exposure, ExposureLine } from './Exposure';
 import { Rehearsed } from './Rehearsed';
 import { lastRun, stampRun } from './AgentRuns';
 import { Def } from './Explore';
 import { Btn, Chevron, cx, Intro, PageHead, SectionHead, Stat } from './bits';
 import { dur, rel } from './format';
 
+const Receipt = lazy(() => import('./Receipt').then((m) => ({ default: m.Receipt })));
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 /** cards in view before "Show all": the team stays within reach below them */
 const SHOW = 5;
@@ -139,6 +141,8 @@ export function AgentDesk() {
         )}
       </section>
 
+      <Exposure />
+
       <section aria-label="The team">
         <SectionHead title="The team" />
         <div className="px-5 pb-2">
@@ -195,6 +199,30 @@ function StopButton({ scope }: { scope: StopScope }) {
       )}
       {act.err}
     </span>
+  );
+}
+
+/** Opens the receipt of one proposal (#1383): its proof, to save or print. */
+function ReceiptButton({ p, plain }: { p: BookedProposal; plain?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const title = p.title.includes(p.target.ref) ? p.title : `${p.title}: ${p.target.ref}`;
+  return (
+    <>
+      {plain ? (
+        <button type="button" aria-label={`Receipt: ${title}`} className="text-ai hover:underline" onClick={() => setOpen(true)}>
+          Receipt
+        </button>
+      ) : (
+        <Btn onClick={() => setOpen(true)}>
+          Receipt<span className="sr-only">: {title}</span>
+        </Btn>
+      )}
+      {open && (
+        <Suspense fallback={null}>
+          <Receipt proposalId={p.id} title={title} onClose={() => setOpen(false)} />
+        </Suspense>
+      )}
+    </>
   );
 }
 
@@ -259,6 +287,7 @@ function Card({ p }: { p: BookedProposal }) {
               <Btn disabled={act.busy || k.role === 'viewer'} onClick={() => setOther('refused')}>
                 Refuse
               </Btn>
+              <ReceiptButton p={p} />
               {blocked && <span className="text-small text-muted">{blocked}</span>}
             </div>
           ) : (
@@ -390,6 +419,7 @@ function DutyDetail({ id, f, mode }: { id: DutyId; f: DutyFigures; mode: AgentMo
           {field('perActionInr', 'Most for one action (₹)', 500)}
           {field('perDayInr', 'Most together (₹)', 1000)}
           {!(cur.perDay > 0) && <p className="text-small text-muted">At 0 actions, nothing is done alone.</p>}
+          {draft && <ExposureLine change={{ duty: id, limits: draft }} />}
           {draft && (
             <div className="flex gap-1.5">
               <Btn kind="solid" busy={act.busy} disabled={act.busy} onClick={async () => (await act.run(() => k.setAgentLimits(id, draft))) && setDraft(null)}>
@@ -458,7 +488,7 @@ function DutyDetail({ id, f, mode }: { id: DutyId; f: DutyFigures; mode: AgentMo
                     {p.done!.moneyInr ? ` · ${inr(p.done!.moneyInr)}` : ''}
                     {p.outcome ? ` · ${p.outcome.why}` : ''}
                   </span>
-                  {p.done!.outside && <span className="text-red"> Outside the settings: {p.done!.outside}</span>}
+                  {p.done!.outside && <span className="text-red"> Outside the settings: {p.done!.outside}</span>} <ReceiptButton p={p} plain />
                 </li>
               ))}
             </ul>

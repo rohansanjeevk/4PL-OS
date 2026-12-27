@@ -8,6 +8,7 @@ import { useUi } from './Shell';
 import { QuotesView } from './Quotes';
 import { InventoryView } from './Inventory';
 import { LaneCostView } from './LaneCost';
+import { RoadPracticeDocuments } from './RoadPracticeDocuments';
 import { LandedCompareView } from './LandedCompare';
 import { ReturnsView } from './Returns';
 import { BrandReturnsView } from './BrandReturns';
@@ -33,7 +34,7 @@ import { allLanes, laneById, laneDuration, laneEnds, laneFrom, lanesFor, laneTo,
 import { NoLanesNote } from './LaneSetup';
 import { TenderLink } from './TenderLink';
 import { parseCsv, parseWhen } from '@/kernel/intake';
-import { guessMapping, orderSheet, readOrders } from '@/kernel/sheets';
+import { guessMapping, orderSheet, readOrders, toRecords } from '@/kernel/sheets';
 import { ExportXlsx } from './xlsx';
 import { connectorsHere, GMAIL_ONLY_IN_CLAUDE, AiError, classifyTenderReply, gmailCreateDraft } from '@/kernel/ai';
 import { abs, day, dur, rel } from './format';
@@ -591,8 +592,8 @@ function ImportOrders({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const parsed = useMemo(() => {
     if (!text.trim()) return null;
-    const rows = parseCsv(text);
-    const r = readOrders(rows, guessMapping(rows[0] ?? [], 'orders'), k.orders);
+    const rows = parseCsv(text, true);
+    const r = readOrders(rows, guessMapping(toRecords(rows).headers, 'orders'), k.orders);
     return { orders: r.orders, errors: r.errors.map((e) => (e.row > 1 ? `row ${e.row}: ${e.msg}` : e.msg)) };
   }, [text, k.orders]);
 
@@ -799,6 +800,8 @@ function LoadPanel({ load }: { load: LoadState }) {
           </label>
         </div>
       )}
+
+      {k.canSimulate && k.workspace === 'sandbox' && load.simulated && load.status === 'Booked' && load.legs.some(l => l.mode === 'road') && <RoadPracticeDocuments key={load.id} load={load} />}
 
       {load.legs.map((leg) => (
         <LegTender key={leg.seq} load={load} legSeq={leg.seq} weights={w} carbonPrice={carbonPrice} disabled={busy || !live || !k.canWrite} run={run} />

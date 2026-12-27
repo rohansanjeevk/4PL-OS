@@ -38,6 +38,9 @@ async function highs(): Promise<HighsSolve> {
   return loader;
 }
 
+/** Solves any model written in LP format, for another module's own model (#1382). Throws where the solver cannot load. */
+export const solveLp: (lp: string) => Promise<ReturnType<HighsSolve>> = async (lp) => (await highs())(lp, { time_limit: TIME_LIMIT_S, output_flag: false, mip_rel_gap: 1e-9 });
+
 const num = (x: number) => (Math.abs(x) < 1e-9 ? '0' : x.toPrecision(15).replace(/\.?0+(e|$)/, '$1'));
 function term(c: number, v: string) {
   return `${c < 0 ? '-' : '+'} ${num(Math.abs(c))} ${v}`;
