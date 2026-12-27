@@ -11,8 +11,8 @@
 //              again with the orders that came since. An approved load is never taken back
 //   carriers   the plan's carriers are asked first, as the One plan screen asks them. From there on the year decides:
 //              they accept, turn down, go quiet or roll a sailing by their own character, the stand-in person asks the next
-//              one, and the load leaves later if that takes long. The runner's person stops when every carrier has said no;
-//              here they are asked again, the best first, a day after the last answer. The same in both ways
+//              one, and the load leaves later if that takes long. The runner asks a load nobody took again,
+//              the best carrier first, a day after the last answer (#1471). The same in both ways
 //
 // Counted at the end, from the log: what the carriers that took each load agreed, what each arrival cost against the
 // order's own terms (`costOfArrival`), and minimums missed on space held. What carriers bill on top is left out, since both
@@ -118,8 +118,6 @@ export interface Approved {
   lateInr: number;
   /** hours it expected to lose finding carriers */
   slipH: number;
-  /** a carrier for every leg was found */
-  booked?: boolean;
 }
 export interface Round {
   at: number;
@@ -239,30 +237,6 @@ export function plannedWorld(book: YearBook, y: YearSettings, plan: Planner, hol
       }
       return out;
     };
-    /** Legs nobody has taken a day after the last answer: the best carrier not asked yet, else the best one once more. */
-    const askAgain = (events: KernelEvent[], t: number): KernelEvent[] => {
-      const waiting = new Set(approved.filter((a) => !a.booked).map((a) => a.loadId));
-      if (!waiting.size) return [];
-      const booked = new Set(events.filter((e) => e.type === 'LOAD_BOOKED').map((e) => e.aggregateId));
-      for (const a of approved) if (booked.has(a.loadId)) a.booked = true;
-      const mine = events.filter((e) => waiting.has(e.aggregateId) || (e.type === 'ORDER_CREATED' && by.has(e.aggregateId)));
-      const out: KernelEvent[] = [];
-      let cards: ReturnType<typeof scorecards> | null = null;
-      for (const l of projectOrders(mine, new Map(), t).loads.values())
-        for (const g of l.legs) {
-          const last = g.tenders[g.tenders.length - 1];
-          if (l.status === 'Booked' || !last || g.accepted || g.live || t - (last.respondedAt ?? last.expiresAt) < D) continue;
-          if (!cards) {
-            const ships = project(events, t);
-            cards = scorecards(ships.values(), [...projectOrders(events, ships, t).tenders.values()]);
-          }
-          const ranked = rankLeg(l, g.seq, l.weightKg, l.volumeCbm, cards);
-          const q = ranked.find((v) => !g.tenders.some((x) => x.partyId === v.partyId)) ?? ranked[0];
-          const tid = `tdr_${hash(`${l.id}:${g.seq}:${q.partyId}:${g.tenders.length}`)}`;
-          out.push({ aggregateId: l.id, shipmentId: l.id, occurredAt: t, recordedAt: t, source: 'sim', actor: 'sim', id: evtId('tender', tid), type: 'TENDER_SENT', tender: { id: tid, loadId: l.id, legSeq: g.seq, partyId: q.partyId, rank: q.rank, rate: q.rate, ccy: q.ccy, rateInr: Math.round(q.rateInr), expiresAt: t + TENDER_WINDOW_H[g.mode] * H } } as KernelEvent);
-        }
-      return out;
-    };
     return {
       parties: world.parties,
       decide: (item, at) => world.decide(item, at),
@@ -273,7 +247,6 @@ export function plannedWorld(book: YearBook, y: YearSettings, plan: Planner, hol
           const { order, at } = book.orders[next++];
           mine.push({ aggregateId: order.id, shipmentId: order.id, occurredAt: at, recordedAt: at, source: 'sim', actor: 'sim', id: evtId('sim', 'year', order.id, 'ORDER'), type: 'ORDER_CREATED', order } as KernelEvent);
         }
-        mine.push(...askAgain([...log, ...said.events] as KernelEvent[], to));
         const round = after(from);
         // orders of this step are written after it, so a planning day sees the ones that came before it
         if (round <= to) mine.push(...planRound(log, to));

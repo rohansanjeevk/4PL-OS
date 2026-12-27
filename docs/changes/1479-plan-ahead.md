@@ -29,4 +29,5 @@ Forecasts against the one plan without them: 0.1% dearer (1.5% dearer to 1.2% ch
 booking, and searches still going on; with too short a record a refusal is taken to cost two days, and the plan says that this
 is an assumption. The saving is the same; what the plan expects of a load is nearer to what happens.
 
-`PLANYEAR='futures=8' pnpm check planyear` runs it again.
+`PLANYEAR='futures=8' pnpm check planyear` runs it again. The runs are from before #1495, which moved asking a load nobody took
+again into the runner itself; two quarters run again since then came out the same way.
