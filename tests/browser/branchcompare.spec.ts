@@ -41,6 +41,13 @@ test('compare a branch and bring a decision back', async ({ app }) => {
   await expect(cmp.getByTestId('compare-first')).not.toBeEmpty();
   await expect(cmp).toContainText('On-time rate');
   await expect(cmp).toContainText('(internal)');
+  // the shipments still open, played on the same draws in both (#1493): a forecast, said to be simulated
+  await cmp.getByRole('button', { name: 'Play 200 futures' }).click();
+  const fut = cmp.getByTestId('futures');
+  await expect(fut).toContainText('Late deliveries expected', { timeout: 30_000 });
+  await expect(fut).toContainText('in 8 of 10 futures');
+  await expect(fut).toContainText('200 simulated futures');
+  await expect(fut).toContainText('(estimate)');
   const pick = cmp.getByRole('checkbox', { name: /^Bring back: Put 1 order on one load/ });
   await expect(pick).toBeEnabled();
   await pick.check();

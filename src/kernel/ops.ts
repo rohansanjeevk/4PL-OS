@@ -95,6 +95,9 @@ export interface Plan {
   revises?: string;
   /** a weather warning the plan was priced around (#456): its delay is an assumption, in both futures */
   weather?: { id: string; name: string; assumes: string[]; effects: Effect[] };
+  /** a branch that came with the plan (#1493): where it was tried, for the person approving to open and look around.
+   *  Branches are kept in one browser, so it opens only where it was made. */
+  branch?: { id: string; name: string; colour: string };
 }
 export interface Selection {
   method: 'exact' | 'best found' | 'greedy';
