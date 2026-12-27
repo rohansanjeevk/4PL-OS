@@ -8,7 +8,11 @@
 //               simple on purpose: it is what the past errors below are measured against
 //   range       from how wrong the same method was before: at each horizon h (1 to 8 weeks), the method run as
 //               of every past week, compared with what came; the 10th to 90th percentile of those errors added
-//               to the level. With fewer than 5 past errors at a horizon, the 1-week errors widened by √h
+//               to the level. With fewer than 5 past errors at a horizon, the 1-week errors widened by √h.
+//               The range always reaches the forecast itself: when a measure has moved one way for weeks, every past
+//               error has the same sign and the percentiles alone would leave the forecast outside its range (#1424)
+//   lean        said wherever the range was widened that way: the past forecasts missed in one direction, so this one is
+//               likely to as well. `leanText` puts it in words
 //   coverage    how often past actuals fell inside their 10% to 90% range, which should be about 80%. Shown
 //               beside each forecast so a person can see whether to believe the range
 //   none        under 8 weeks with a value: no forecast, which the screen says
@@ -76,7 +80,15 @@ export interface Forecast {
   /** share of past actuals inside their 10% to 90% range at 1 week ahead, and how many were checked */
   coverage: { share: number; n: number } | null;
   weeksWithValue: number;
+  /** set when the range had to be widened to reach the forecast: which way what came differed from the past forecasts
+   *  (`more` when they were too low), whether every one of them did, and the first week ahead it holds for */
+  lean?: { way: 'more' | 'less'; all: boolean; fromWeek: number };
 }
+/** The one line to show beside a forecast that is likely to be off in a known direction; empty otherwise. */
+export const leanText = (fc: Pick<Forecast, 'lean'>): string =>
+  fc.lean ? `Past forecasts of this measure were ${fc.lean.all ? 'all' : 'nearly all'} too ${fc.lean.way === 'more' ? 'low' : 'high'}, so expect ${fc.lean.way} than this${fc.lean.fromWeek > 1 ? ` from week ${fc.lean.fromWeek}` : ''}.` : '';
+/** The level with the 10th and 90th percentile errors added, reaching the level itself when both are on one side of it. */
+const around = (lvl: number, [lo, hi]: readonly [number, number]) => ({ lo: lvl + Math.min(0, lo), hi: lvl + Math.max(0, hi) });
 /** Keep a forecast inside what the measure can be: a share between 0 and 1, never below 0 for the rest except delay. */
 const clamp = (measureId: string, v: number) => (MEASURE[measureId].kind === 'rate' ? Math.min(1, Math.max(0, v)) : measureId === 'delay' ? v : Math.max(0, v));
 export function forecast(rows: Row[], measureId: string, now: number): Forecast | null {
@@ -114,17 +126,24 @@ export function forecast(rows: Row[], measureId: string, now: number): Forecast 
       if (l2 != null && vals[j] != null) prior.push(vals[j]! - l2);
     }
     if (prior.length < 5) continue;
-    ranges.push({ lo: lvl + q(prior, 0.1), hi: lvl + q(prior, 0.9), v: vals[i]! });
+    ranges.push({ ...around(lvl, [q(prior, 0.1), q(prior, 0.9)]), v: vals[i]! });
   }
   const lvl = levelAt(vals, vals.length)!;
   const start = weekOf(now);
   const ahead: Ahead[] = [];
+  let lean: Forecast['lean'];
   for (let h = 1; h <= AHEAD_W; h++) {
     const b = band(h) ?? [0, 0];
-    ahead.push({ week: start + (h - 1) * W, mid: clamp(measureId, lvl), lo: clamp(measureId, lvl + b[0]), hi: clamp(measureId, lvl + b[1]) });
+    const way = b[0] > 0 ? 'more' : b[1] < 0 ? 'less' : null;
+    if (way && (!lean || lean.way === way)) {
+      const past = errs[h - 1].length >= 5 ? errs[h - 1] : errs[0];
+      lean = { way, all: (lean?.all ?? true) && past.every((e) => (way === 'more' ? e > 0 : e < 0)), fromWeek: lean?.fromWeek ?? h };
+    }
+    const r = around(lvl, b);
+    ahead.push({ week: start + (h - 1) * W, mid: clamp(measureId, lvl), lo: clamp(measureId, r.lo), hi: clamp(measureId, r.hi) });
   }
   const inside = ranges.filter((r) => r.v >= r.lo && r.v <= r.hi).length;
-  return { measure: measureId, history, ahead, coverage: ranges.length ? { share: inside / ranges.length, n: ranges.length } : null, weeksWithValue: have };
+  return { measure: measureId, history, ahead, coverage: ranges.length ? { share: inside / ranges.length, n: ranges.length } : null, weeksWithValue: have, ...(lean ? { lean } : {}) };
 }
 
 /** Forecasts for every slice of a dimension with enough weeks, busiest first. */

@@ -9,6 +9,9 @@ import { QuotesView } from './Quotes';
 import { InventoryView } from './Inventory';
 import { LaneCostView } from './LaneCost';
 import { RoadPracticeDocuments } from './RoadPracticeDocuments';
+import { OrderPath } from './OrderPath';
+import { orderPath } from '@/kernel/orderpath';
+import { projectPay } from '@/kernel/payables';
 import { LandedCompareView } from './LandedCompare';
 import { ReturnsView } from './Returns';
 import { BrandReturnsView } from './BrandReturns';
@@ -157,6 +160,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
   const [importing, setImporting] = useState(false);
   const [busy, setBusy] = useState(false);
   const list = useMemo(() => [...k.orders.values()].filter((o) => (show === 'open' ? o.status === 'Open' : true)).sort((a, b) => a.readyAt - b.readyAt), [k.orders, show]);
+  const receivables = useMemo(() => k.workspace === 'sandbox' ? projectPay(k.events, k.invoices, k.clientInvoices, k.now).receivables : [], [k.workspace, k.events, k.invoices, k.clientInvoices, k.now]);
   const waiting = [...k.orders.values()].filter((o) => o.status === 'Open').length;
   const chosen = [...sel].map((id) => k.orders.get(id)!).filter((o) => o && o.status === 'Open');
   const sameLane = chosen.length > 0 && chosen.every((o) => o.origin === chosen[0].origin && o.destination === chosen[0].destination && o.clientId === chosen[0].clientId);
@@ -262,6 +266,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
                     ) : (
                       o.status
                     )}
+                    {k.workspace === 'sandbox' && <OrderPath path={orderPath({ order: o, load: o.loadId ? k.loads.get(o.loadId) : undefined, shipment: o.shipmentId ? k.shipments.get(o.shipmentId) : undefined, bill: o.shipmentId && k.shipments.has(o.shipmentId) ? k.billRow(k.shipments.get(o.shipmentId)!) : undefined, invoices: k.clientInvoices, receivables, events: k.events })} />}
                   </td>
                   <td className="tnum whitespace-nowrap px-2">{slack == null ? <span className="text-faint">—</span> : slack >= 0 ? <span className="text-ok">{dur(slack)} to spare</span> : <span className="font-semibold text-red">{dur(-slack)} late</span>}</td>
                 </tr>

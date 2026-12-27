@@ -132,6 +132,7 @@ export type KernelEvent =
   | (Base & import('./agents/taughtlist').RoutineEvent) // routines a person taught an agent, from a fixed list (#1190)
   | (Base & import('./aipolicy').ClientAiEvent) // AI switched off for a client or every client (#487), admin only
   | (Base & import('./allocation').AllocationEvent)
+  | (Base & import('./apps/contract').AppEvent) // small apps a person adds, their versions and which is in use (#1388)
   | (Base & import('./audit').AuditEvent)
   | (Base & import('./autonomy').AutonomyEvent)
   | (Base & import('./billing').BillingEvent)
@@ -231,6 +232,7 @@ export type KernelEvent =
   | (Base & import('./roadtime').RoadTimeEvent) // road speeds, rests and city no-entry hours (#459)
   | (Base & import('./scenario').ScenarioEvent)
   | (Base & import('./sensors').SensorEvent)
+  | (Base & import('./sharedlimit').SharedLimitEvent) // the one daily limit every agent acting alone shares (#1459), admin only
   | (Base & import('./sharedloads').SharedLoadEvent)
   | (Base & import('./sheets').ScorecardEvent)
   | (Base & import('./shipsheet').ShipSheetEvent) // an imported shipment taken out again (#1204)

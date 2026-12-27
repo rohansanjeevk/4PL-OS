@@ -38,6 +38,11 @@ test('warehouse for customers: receive, put away, bill, and each customer sees o
   await expect(page.getByTestId('wms-slot').filter({ hasText: 'carrier link (practice)' }).first()).toContainText('receiving');
   await expect(view).toContainText('Practice carrier link');
   await expect(view).toContainText('/dock.html#t=');
+  // value-added tasks: the practice customer opens with kitting and labelling on its bill
+  await expect(view).toContainText('Value-added tasks');
+  await expect(page.getByTestId('wms-task').filter({ hasText: 'kitting' })).toHaveCount(2);
+  await expect(view).toContainText('Kitting');
+  await expect(view).toContainText('Labelling');
   // billing: the monthly bill to the cut-off day, per-item rates and a minimum, approved into a draft invoice
   await expect(view).toContainText('Stock and monthly bills');
   await expect(view).toContainText('Minimum monthly charge top-up');
@@ -46,6 +51,16 @@ test('warehouse for customers: receive, put away, bill, and each customer sees o
   await lumen.getByRole('button', { name: 'Approve monthly bill and draft client invoice' }).click();
   await expect(lumen.getByTestId('wms-invoice-draft')).toContainText('SAC 996729', { timeout: 30_000 });
   await expect(lumen.getByTestId('wms-invoice-draft')).toContainText('never sent');
+  // cycle count: count an item one pallet short, adjust with a reason, stock follows
+  await expect(view).toContainText('Cycle counts and stock adjustments');
+  await view.getByLabel('Item to count').selectOption({ label: 'Kiran Foods (practice): RICE-25KG' });
+  await view.getByLabel('Counted pallets').fill('3');
+  await view.getByLabel('Counted units').fill('120');
+  await view.getByRole('button', { name: 'Record count' }).click();
+  const countRow = page.getByTestId('wms-count').filter({ hasText: 'RICE-25KG' }).first();
+  await expect(countRow).toContainText('counted 3 pallets', { timeout: 30_000 });
+  await countRow.getByRole('button', { name: /Record adjustment/ }).click();
+  await expect(countRow).toContainText('adjustment lost, approved', { timeout: 30_000 });
   // a customer's own view
   await view.getByRole('button', { name: 'Kiran Foods (practice)', exact: true }).click();
   const cv = page.getByTestId('wms-customer-view');
@@ -53,5 +68,6 @@ test('warehouse for customers: receive, put away, bill, and each customer sees o
   await expect(cv).not.toContainText('Lumen');
   await expect(cv).not.toContainText('LAMP-200');
   await expect(cv).toContainText('dispatch slot for PRACTICE-ORDER-KIRAN-1');
+  await expect(cv).toContainText('Stock adjustment');
   expect(app.errors).toEqual([]);
 });

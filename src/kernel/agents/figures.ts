@@ -8,7 +8,8 @@ import { projectOutreach } from '../outreach';
 import { projectReplan } from '../replan';
 import { projectTriage } from '../triage';
 import type { DutyId, ExistingId } from './contract';
-import { DUTIES } from './registry';
+import { DUTIES, SPENDS } from './registry';
+import { sharedLimit } from '../sharedlimit';
 import { aloneToday, comparedCases, isStopped, limitsOf, modeOf, type AgentBook, type BookedProposal } from './book';
 
 const DAY = 864e5;
@@ -53,8 +54,10 @@ export function dutyFigures(b: AgentBook, duty: DutyId, now: number): DutyFigure
     aiCalls: b.ai.filter((x) => x.duty === duty && recent(x.at)).reduce((s, x) => s + x.calls, 0),
   };
 }
-/** Duties that may do something with nobody approving, as the settings stand. */
-export const actingAlone = (b: AgentBook): DutyId[] => (Object.keys(b.modes) as DutyId[]).filter((d) => modeOf(b, d) === 'alone' && limitsOf(b, d).perDay > 0 && !isStopped(b, d));
+/** Duties that may do something with nobody approving, as the settings stand. One whose every such action spends money may not
+ *  while the limit all agents share (`sharedInr`, #1459) is unset. */
+export const actingAlone = (b: AgentBook, sharedInr: number): DutyId[] =>
+  (Object.keys(b.modes) as DutyId[]).filter((d) => modeOf(b, d) === 'alone' && limitsOf(b, d).perDay > 0 && !isStopped(b, d) && (sharedInr > 0 || Object.values(DUTIES[d].actions).some((a) => a.alone && !a.effects.some((t) => SPENDS.has(t)))));
 
 /** Work that existed before the contract, read from its own record. */
 export interface ExistingStatus {
@@ -68,11 +71,13 @@ export interface ExistingStatus {
 }
 export function existingStatus(id: ExistingId, x: { events: KernelEvent[]; plans: PlanState[]; reviews: Iterable<RecordedReview> }, now: number): ExistingStatus {
   const today = (t: number) => t > now - DAY;
+  const shared = sharedLimit(x.events).perDayInr > 0;
+  const HELD = 'Proposes; a person approves until the limit all agents share is set';
   switch (id) {
     case 'lead.room': {
       const verdicts = [...x.reviews].flatMap((r) => r.review.moves.map((m) => m.verdict)).filter((v) => v === 'on time' || v === 'late anyway');
       return {
-        how: actsAlone(projectLimits(x.events)) ? 'Acts alone inside the ops room’s limits' : 'Proposes a plan; a person approves',
+        how: actsAlone(projectLimits(x.events)) ? (shared ? 'Acts alone inside the ops room’s limits' : HELD) : 'Proposes a plan; a person approves',
         waiting: x.plans.filter((p) => !p.decided && now - p.createdAt < 3 * DAY).length,
         aloneToday: actedAlone(x.events).filter((a) => today(a.at)).reduce((n, a) => n + a.approved.length, 0),
         turnedOut: { k: verdicts.filter((v) => v === 'on time').length, n: verdicts.length },
@@ -81,7 +86,7 @@ export function existingStatus(id: ExistingId, x: { events: KernelEvent[]; plans
     case 'carrier.booking': {
       const book = projectBookings(x.events);
       const all = [...book.proposals.values()];
-      return { how: booksAlone(book.limits) ? 'May book alone inside its own limits once earned, simulated' : 'Proposes; a person approves', waiting: all.filter((p) => p.status === 'waiting').length, aloneToday: all.filter((p) => p.made?.alone && today(p.made.at)).length };
+      return { how: booksAlone(book.limits) ? (shared ? 'May book alone inside its own limits once earned, simulated' : HELD) : 'Proposes; a person approves', waiting: all.filter((p) => p.status === 'waiting').length, aloneToday: all.filter((p) => p.made?.alone && today(p.made.at)).length };
     }
     case 'carrier.outreach': {
       const o = projectOutreach(x.events);
