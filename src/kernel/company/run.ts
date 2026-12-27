@@ -68,7 +68,7 @@ import { projectBills } from '../etrade';
 import { dutyTable } from '../sources';
 import { DUTIES, DUTY_IDS } from '../agents/registry';
 import { bookOf, decideEvents, doneEvents, guardAgents, guardStopped, isAgentDoc, limitsEvent, modeEvent, needsAdmin, personsEvents, recordRun, trialsNow, aloneNow, type GateCtx, type Modules } from '../agents/gate';
-import { isStopped } from '../agents/book';
+import { isStopped, type BookedProposal } from '../agents/book';
 import { guardShared } from '../sharedlimit';
 import { bookingArrival, bookingCtxOf, bookingEvents, bookingTrial, dueLoads, guardAutopilot, guardBooking, isBookingEvent, nextBooking, projectBookings, proposalWaits, proposeBooking, refuseBooking, trialKey, type BookingCtx } from '../bookingagent';
 import { guardNegotiation, isNegotiationEvent } from '../negotiation';
@@ -93,6 +93,7 @@ import { applyReference, CLIENTS, PARTY } from '../ref';
 import { applyLanes } from '../lanes';
 import { applySla } from '../sla';
 import { projectReference } from '../work';
+import { blockedCarriers, projectOnboarding } from '../onboarding';
 import { PROFILES } from '../samplelanes';
 import { D, H, evtId, hash, rng } from '../ids';
 import type { DayMark, MakeWorld, OutsideWorld, PersonDecision, Refusal, RunResult, RunSettings, RunWatch, Truth, Waiting } from './contract';
@@ -117,6 +118,8 @@ export interface RunOpts {
   makeWorld?: MakeWorld;
   /** duty modules that replace the real ones in this run, e.g. a planted regression */
   modules?: Modules;
+  /** false: work every projection out again whenever it is asked for, as before #1471, to show the kept ones change nothing */
+  keep?: boolean;
 }
 
 // ---------- the quiet world ----------
@@ -264,9 +267,36 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
     return (facts ??= makeFacts({ events: log, shipments: ships, exceptions, staging: settledStaging(staging, log), incidents: [], workspace: 'sandbox' }));
   };
   const ctx = (role: Role = 'contributor'): GateCtx => ({ facts: factsNow(), role, me: PERSON, now, runner: 'page', rehearsed });
+  // what the runner works out from the log, kept until the log or the time moves on: the log only grows, so its length and
+  // the time say which state it is in (#1471). With `keep: false` each is worked out again whenever it is asked for
+  const kept = <T>(f: () => T): (() => T) => {
+    let at = -1;
+    let len = -1;
+    let v: T;
+    return () => {
+      if (opts.keep === false) return f();
+      if (at !== now || len !== log.length) {
+        v = f();
+        at = now;
+        len = log.length;
+      }
+      return v;
+    };
+  };
+  const ordersNow = kept(() => projectOrders(log, factsNow().shipments as Map<string, ShipmentState>, now));
+  const outreachNow = kept(() => projectOutreach(log));
+  const auditNow = kept(() => projectAudit(log, factsNow().shipments as Map<string, ShipmentState>, ordersNow().loads, undefined, true));
+  const bookingBase = kept((): BookingCtx => {
+    if (opts.keep === false) return bookingCtxOf(log, now);
+    // `bookingCtxOf`, from the pieces above
+    const shipments = factsNow().shipments as Map<string, ShipmentState>;
+    const ord = ordersNow();
+    const audit = auditNow();
+    return { events: log, loads: ord.loads, shipments, cards: scorecards(shipments.values(), ord.tenders), rateCards: audit.cards, evidence: audit.evidence, blocked: blockedCarriers(projectOnboarding(log, now), now), workspace: 'sandbox', role: 'contributor', me: 'system', now };
+  });
   /** The Carrier desk's facts, as the page's `bookingCtx` gives them, for the stand-in person; the world's carriers answer
    *  their tenders themselves (`carrierAnswers`), so a booking writes no acceptance of its own (#1444). */
-  const bookingCtx = (role: Role = 'contributor'): BookingCtx => ({ ...bookingCtxOf(log, now), role, me: PERSON, rehearsed: (d) => rehearsed.get(trialKey(d)), carrierAnswers: 'outside' });
+  const bookingCtx = (role: Role = 'contributor'): BookingCtx => ({ ...bookingBase(), role, me: PERSON, rehearsed: (d) => rehearsed.get(trialKey(d)), carrierAnswers: 'outside' });
   /** The twin's model of the company's own shipments, as the page fits it: none below twenty shipments. */
   const twinModel = () => {
     const own = [...factsNow().shipments.values()];
@@ -376,7 +406,7 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
     }
     // first tenders for loads just planned, and loads booked once every leg is accepted
     const f = factsNow();
-    const ord = projectOrders(log, f.shipments as Map<string, ShipmentState>, to);
+    const ord = ordersNow();
     const cards = scorecards(f.shipments.values(), [...ord.tenders.values()]);
     const sends: KernelEvent[] = [];
     for (const load of ord.loads.values()) {
@@ -433,18 +463,18 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
   // ---------- work no duty covers, done by the person in every way but `nobody` ----------
   const chaseTo = (partyId: string) => `ops@${(PARTY[partyId]?.name ?? partyId).toLowerCase().replace(/[^a-z0-9]/g, '')}.example`;
   const sendChase = (chaseId: string) => {
-    const c = projectOutreach(log).chases.get(chaseId);
+    const c = outreachNow().chases.get(chaseId);
     if (!c || c.status !== 'drafted') return;
     const base = { aggregateId: c.shipmentId, shipmentId: c.shipmentId, occurredAt: now, recordedAt: now, source: 'manual' as const, actor: PERSON };
     put([{ ...base, id: evtId('manual', chaseId, 'OUTREACH_DECIDED'), type: 'OUTREACH_DECIDED', chaseId, decision: 'approved', to: chaseTo(c.partyId) } as KernelEvent, { ...base, id: evtId('manual', chaseId, 'OUTREACH_SENT'), type: 'OUTREACH_SENT', chaseId, via: 'simulated', alone: false, to: chaseTo(c.partyId) } as KernelEvent], ctx());
   };
   const dismissChase = (chaseId: string) => {
-    const c = projectOutreach(log).chases.get(chaseId);
+    const c = outreachNow().chases.get(chaseId);
     if (c?.status === 'drafted') put([{ aggregateId: c.shipmentId, shipmentId: c.shipmentId, occurredAt: now, recordedAt: now, source: 'manual', actor: PERSON, id: evtId('manual', chaseId, 'OUTREACH_DECIDED'), type: 'OUTREACH_DECIDED', chaseId, decision: 'dismissed' } as KernelEvent], ctx());
   };
   const retender = (loadId: string, legSeq: number) => {
     const f = factsNow();
-    const ord = projectOrders(log, f.shipments as Map<string, ShipmentState>, now);
+    const ord = ordersNow();
     const load = ord.loads.get(loadId);
     const leg = load?.legs.find((l) => l.seq === legSeq);
     if (!load || !leg || leg.accepted || leg.live) return;
@@ -453,7 +483,7 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
   };
   /** Legs whose tender was turned down or went unanswered, with no other out: a person's item in `rules` and the agents. */
   const failedLegs = (): Waiting[] => {
-    const ord = projectOrders(log, factsNow().shipments as Map<string, ShipmentState>, now);
+    const ord = ordersNow();
     const out: Waiting[] = [];
     for (const load of ord.loads.values()) {
       if (load.status === 'Booked' || load.status === 'Cancelled') continue;
@@ -468,7 +498,7 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
     return out;
   };
   const drafted = (): Waiting[] =>
-    [...projectOutreach(log).chases.values()].filter((c) => c.status === 'drafted' && !settled.has(`chase:${c.id}`)).map((c) => ({ id: `chase:${c.id}`, kind: 'other', targetId: c.id, since: c.draftedAt, moneyInr: 0, action: 'send' }));
+    [...outreachNow().chases.values()].filter((c) => c.status === 'drafted' && !settled.has(`chase:${c.id}`)).map((c) => ({ id: `chase:${c.id}`, kind: 'other', targetId: c.id, since: c.draftedAt, moneyInr: 0, action: 'send' }));
 
   // ---------- the rules ----------
   const rulesStep = () => {
@@ -479,10 +509,9 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
       return waitingSince.get(id)!;
     };
     for (const x of f.exceptions) if (x.state === 'open' && !settled.has(`exc:${x.id}`)) raised.push({ id: `exc:${x.id}`, kind: 'exception', targetId: x.id, since: x.openedAt, moneyInr: 0, action: 'ack' });
-    const known = new Set(projectOutreach(log).chases.keys());
+    const known = new Set(outreachNow().chases.keys());
     for (const c of chaseCandidates(f.shipments.values(), now, known)) if (!settled.has(`rule-chase:${c.id}`)) raised.push({ id: `rule-chase:${c.id}`, kind: 'other', targetId: c.id, since: since(`rule-chase:${c.id}`), moneyInr: 0, action: 'chase' });
-    const ord = projectOrders(log, f.shipments as Map<string, ShipmentState>, now);
-    const audit = matchInvoices(projectAudit(log, f.shipments as Map<string, ShipmentState>, ord.loads, undefined, true));
+    const audit = matchInvoices(auditNow());
     for (const inv of audit.invoices)
       if ((inv.status === 'Clean' || inv.status === 'Review') && !settled.has(`inv:${inv.id}`)) raised.push({ id: `inv:${inv.id}`, kind: 'invoice', targetId: inv.id, since: inv.receivedAt, moneyInr: Math.round(toInr(inv.total, inv.ccy)), action: inv.status === 'Review' && inv.overbilled > 0 ? 'dispute' : 'approve' });
     for (const item of f.staging) if (item.status === 'pending' && !settled.has(`stg:${item.id}`) && toEvents(item, item.candidates, PERSON).length) raised.push({ id: `stg:${item.id}`, kind: 'notice', targetId: item.id, since: item.createdAt, moneyInr: null, action: 'post' });
@@ -589,7 +618,7 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
           refusals.push({ at: now, duty: p.duty, proposalId: p.id, why: String((e as Error).message).slice(0, 600) });
           return;
         }
-        if (put(evs, c, { duty: p.duty, proposalId: p.id }) && d.decision === 'approve') takeFurther(p.id);
+        if (put(evs, c, { duty: p.duty, proposalId: p.id }) && d.decision === 'approve') takeFurther(p);
       } else if (w.kind === 'other') (d.decision === 'approve' ? sendChase : dismissChase)(w.targetId);
     });
   };
@@ -652,9 +681,8 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
     put(evs, ctx(role), { proposalId });
   };
   /** What a person does after approving a proposal whose action writes nothing itself: a customs chase is asked. */
-  const takeFurther = (proposalId: string) => {
-    const p = bookOf(factsNow()).proposals.get(proposalId);
-    if (!p || p.duty !== 'customs.readiness' || p.action !== 'chase' || !DUTIES[p.duty]) return;
+  const takeFurther = (p: BookedProposal) => {
+    if ( p.duty !== 'customs.readiness' || p.action !== 'chase' || !DUTIES[p.duty]) return;
     const [shipmentId, role] = p.target.id.split(':');
     const gaps = Array.isArray(p.params?.gaps) ? p.params!.gaps.map(String) : [];
     const asked = { id: String(p.params?.message ?? p.id), forShipment: shipmentId, holder: { role: (role === 'carrier' || role === 'bill holder' ? role : 'supplier') as 'supplier' | 'carrier' | 'bill holder', name: null, client: false }, gaps, subject: String(p.params?.subject ?? p.title), body: String(p.params?.body ?? p.reason) };

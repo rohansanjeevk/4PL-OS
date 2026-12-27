@@ -126,6 +126,11 @@ ok('and that run too is the same with the real clock moved and Math.random fixed
 const agentsA = runCompany(settings('agents-propose', 30), undefined, { makeWorld: answering });
 ok('the agents work the message and the bill through the gate', agentsA.log.some((e) => e.type === 'AGENT_PROPOSED' && e.duty === 'intake.post' && !e.shadow) && agentsA.log.some((e) => e.type === 'AGENT_PROPOSED' && e.duty === 'finance.audit'));
 
+// ---------- what the runner keeps between writes changes nothing (#1471) ----------
+const whole = (r: ReturnType<typeof runCompany>) => JSON.stringify({ log: r.log, refusals: r.refusals, decisions: r.decisions, staging: r.staging, days: r.days, truth: r.truth });
+const keptRun = runCompany({ ...settings('agents-propose', 21), world: 'rough' });
+ok('the projections the runner keeps give the same run, event by event, as working everything out again each time', whole(keptRun) === whole(runCompany({ ...settings('agents-propose', 21), world: 'rough' }, undefined, { keep: false })), `${keptRun.log.length} events`);
+
 // ---------- a leg nobody took is asked again (#1471) ----------
 const rough = (kind: RunSettings['decider']['kind'], days = 45) => runCompany({ ...settings(kind, days), world: 'rough' });
 for (const kind of ['nobody', 'rules', 'agents-propose'] as const) {
