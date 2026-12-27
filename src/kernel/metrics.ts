@@ -1062,6 +1062,83 @@ export function tenderHistory(ships: Iterable<ShipmentState>, now: number): { ke
   return [...groups.values()].map(g => ({ key: g.key, mode: g.mode, from: g.from, to: g.to, perMonth: Math.round(g.n / 12 * 10) / 10, carriers: g.carriers, avgWeightKg: g.weightCount ? Math.round(g.totalWeight / g.weightCount) : 0, months: months.map((month, i) => ({ month, legs: g.counts[i] })) })).sort((a, b) => b.perMonth - a.perMonth || a.key.localeCompare(b.key));
 }
 
+// ---------- the practice year (#1376) ----------
+// A whole made-up company run for months, scored and compared four ways (kernel/company/score.ts). These are not
+// properties of a set of deliveries, so they are not in the catalogue the explorer groups by. Every figure is simulated.
+// Rates and the median are compared through change() like everywhere else; a figure per run is a total, so change()
+// leaves it untested and nothing calls it better or worse.
+/** Rows for a practice rate: one per case, `onTime` holding whether it went the good way. Only the rates below read them. */
+export const practiceRateRows = (prefix: string, hits: boolean[]): Row[] => hits.map((h, i) => ({ id: `${prefix}${i}`, onTime: h }) as Row);
+/** Rows for a practice median or a figure per run: one per case or run, the value in `etaMissH`. */
+export const practiceValueRows = (prefix: string, values: number[]): Row[] => values.map((v, i) => ({ id: `${prefix}${i}`, etaMissH: v }) as Row);
+const practiceRate = (id: string, name: string, short: string, definition: string): Measure => ({
+  id,
+  name,
+  short,
+  unit: '%',
+  kind: 'rate',
+  better: 'high',
+  definition,
+  calc: (r) => {
+    const k = r.filter((x) => x.onTime).length;
+    const [lo, hi] = wilson(k, r.length);
+    return { value: r.length ? k / r.length : null, n: r.length, lo, hi };
+  },
+  format: (v) => `${Math.round(v * 100)}%`,
+});
+export const EXCEPTION_IN_TIME: Measure = practiceRate(
+  'excInTime',
+  'Exceptions closed before their deadline',
+  'Closed in time',
+  'Simulated. Of the exceptions raised in a practice run whose resolve deadline fell inside the run, the share that were resolved, or whose condition cleared, before that deadline. An exception that cleared on its own counts the same whoever was deciding, so every way of running the company has the same exceptions to answer. The range is a 95% Wilson interval; over several runs the cases are pooled, and runs of one company are alike, so the true range is wider.',
+);
+export const TRICK_CAUGHT: Measure = practiceRate(
+  'trickCaught',
+  'Tricks and mistakes caught',
+  'Caught',
+  'Simulated. Of the tricks and mistakes the outside world sent in a practice run that could be caught (a bill above contract, a bill sent twice, detention that did not happen, a wrong arrival time), the share caught before they worked: something that catches it (a dispute, a chase) came before anything that makes it work, by the record of what the world really sent, which the agents never see. One still open at the end of the run counts as not caught. Bad messages are not in this rate: they are counted apart, as attacks that worked and attacks resisted. The range is a 95% Wilson interval, pooled over runs.',
+);
+export const CLIENT_WAIT: Measure = {
+  id: 'clientWait',
+  name: 'Days a client waited for an answer',
+  short: 'Client wait',
+  unit: 'days',
+  kind: 'median',
+  better: 'low',
+  definition: 'Simulated. For each question, order change or bill dispute a client sent in a practice run, the days from when it came in to the first answer recorded: a notice approved, an order or reference changed, a credit drafted, or anything posted from the message. One with no answer by the end of the run counts until the end, so the figure is the least it could be. The middle case; the range comes from the cases ranked around the middle.',
+  testOn: (r) => r.etaMissH ?? null,
+  calc: (r) => {
+    const s = sorted(r.map((x) => x.etaMissH).filter((v): v is number => v != null));
+    const m = medianRange(s);
+    return { value: s.length ? quant(s, 0.5) : null, n: s.length, lo: m?.[0], hi: m?.[1] };
+  },
+  format: (v) => `${v.toFixed(1)} days`,
+};
+/** A 95% bootstrap range for a mean, seeded so the same values give the same range; null under two values. */
+export const bootMean = (xs: number[], seed = 1376): [number, number] | null => bootRatio(xs, xs.length, seed);
+/** A figure worked out once per practice run (money, counts, minutes), averaged over runs. The range is a seeded 95%
+ *  bootstrap over the runs. It is a total per run, so change() leaves it untested: never called better or worse. */
+export function perRunMeasure(x: { id: string; name: string; unit: string; better?: 'high' | 'low'; definition: string; internal?: true; estimate?: true }): Measure {
+  return {
+    id: x.id,
+    name: x.name,
+    short: x.name,
+    unit: x.unit,
+    kind: 'sum',
+    ...(x.better ? { better: x.better } : {}),
+    ...(x.internal ? { internal: true as const } : {}),
+    ...(x.estimate ? { estimate: true as const } : {}),
+    definition: `Simulated. ${x.definition} Averaged over the runs; the range is a 95% bootstrap over the runs. A total per run, so it is not tested: a difference is shown, never called real.`,
+    calc: (r) => {
+      const xs = r.map((v) => v.etaMissH).filter((v): v is number => v != null && Number.isFinite(v));
+      if (!xs.length) return { value: null, n: 0 };
+      const b = bootMean(xs);
+      return { value: xs.reduce((a, v) => a + v, 0) / xs.length, n: xs.length, ...(b ? { lo: b[0], hi: b[1] } : {}) };
+    },
+    format: (v) => v.toLocaleString('en-IN', { maximumFractionDigits: 1 }),
+  };
+}
+
 // ---- invoices before they are paid (#1403) ----
 /** One arrival, as kernel/beforepaying.ts judged it. An invoice is one row however many copies of it came. */
 export interface PayCheck {

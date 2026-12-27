@@ -4,7 +4,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useKernelActions, useKernelData } from '@/kernel/kernel';
 import { activePath, isPathId, pathById, pathsFor, projectPaths, resolvePaths, splitTabs, type AppId, type PathDef, type PathId, type PathSource, type PathState, type TeamKind } from '@/kernel/paths';
 import { isTourRole, myTourRole, type TourRole } from '@/kernel/tourroles';
+import { menuTabs, pathBlurb } from '@/kernel/menu';
 import { Chevron, cx } from './bits';
+import { useTeamMenu } from './menu';
 
 export interface PathApi {
   kind: TeamKind;
@@ -137,7 +139,8 @@ export function usePathTabs<T extends string>(app: AppId, ids: readonly T[], ope
     tabBus.addEventListener('tab', take);
     return () => tabBus.removeEventListener('tab', take);
   }, [app]);
-  return splitTabs(p.view, app, ids, open, p.kind);
+  const { menu } = useTeamMenu();
+  return menuTabs(p.suspended ? null : menu, app, splitTabs(p.view, app, ids, open, p.kind), open);
 }
 
 /** Which tabs belong together, in the order they are listed. A tab named in no group is listed last, under "Other". */
@@ -293,7 +296,7 @@ export function MoreTabs<T extends string>({ more, label, onTab }: { more: reado
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="menu"
-        title="Tabs outside your path"
+        title="Tabs outside your path or your team’s menu"
         className="h-7 whitespace-nowrap rounded-control px-2.5 text-left text-body text-muted hover:bg-hover xl:w-full"
       >
         More ({more.length}) <Chevron open className="align-[-1px]" />
@@ -335,6 +338,7 @@ export function PathSwitch({ onManage }: { onManage: () => void }) {
       document.removeEventListener('keydown', esc);
     };
   }, [open]);
+  const { menu } = useTeamMenu();
   const mine = p.paths.length > 1 ? p.paths : [];
   const label = (id: PathId) => pathById(id, p.kind)?.label ?? id;
   const short = (id: PathId) => (id === 'commercial' ? 'Commercial' : id === 'risk' ? 'Risk' : label(id));
@@ -382,7 +386,7 @@ export function PathSwitch({ onManage }: { onManage: () => void }) {
                 {d.label}
                 {p.paths.includes(d.id) && <span className="ml-1.5 text-[11px] font-normal text-muted">one of yours</span>}
               </div>
-              <div className="text-[11.5px] leading-[1.3] text-muted">{d.blurb}</div>
+              <div className="text-[11.5px] leading-[1.3] text-muted">{pathBlurb(d, menu, p.kind)}</div>
             </button>
           ))}
           <div className="mt-1 border-t border-line2 px-3 pb-1 pt-1.5">
