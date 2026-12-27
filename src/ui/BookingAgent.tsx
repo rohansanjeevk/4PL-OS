@@ -309,6 +309,7 @@ function Options({ g, pick, scores, onPick, advised }: { g: LegProposal; pick?: 
                 <div className={cx('text-small', o.price.kind === 'contract' && o.price.complete ? 'text-muted' : 'text-amber')}>
                   {PRICE_LABEL[o.price.kind]}
                   {o.price.kind === 'contract' && !o.price.complete && ', incomplete'}
+                  {o.price.kind === 'contract' && o.price.complete && o.price.estimate && ', fuel estimated'}
                 </div>
               </td>
               <td className={num}>
