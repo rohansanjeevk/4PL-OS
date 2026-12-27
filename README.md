@@ -715,11 +715,17 @@ of them speak DCSA Track & Trace 2.2, so it is one connector with a small entry 
   maps to the milestone (by `STD_CODE` in `kernel/ref.ts`), and it happened at that milestone's place. Planned
   times, empty containers, transshipment ports and unknown places are left out. An actual already recorded is
   never overwritten. The milestone's note says which carrier reported it.
+- CMA CGM sends a vessel's arrival only as an actual or a planned time (`PLN`), never an estimate (#1252). For a
+  carrier marked `plannedAsExpected` in `carriers.ts` (only CMA CGM), the latest planned arrival, by when the
+  carrier gave it, is recorded as the expected arrival, and its note says it is the carrier's schedule and when it
+  was given. An estimate or actual in the same answer wins over it, a recorded actual is never overwritten and our
+  own planned time is not changed. Other carriers' planned times are still left out.
 - A carrier is switched on by its key, as an Edge Function secret: `CARRIER_<SCAC>_KEY` (for example
   `CARRIER_MAEU_KEY`), plus `CARRIER_<SCAC>_SECRET` where the carrier issues an id and a secret (Hapag-Lloyd).
-  The endpoint and key header in the code are unverified until each portal approves the account, and can be
-  overridden with `CARRIER_<SCAC>_URL` and `CARRIER_<SCAC>_HEADER`.
-- Accounts: Maersk and CMA CGM have applications pending (as ceo-dashboards, ops@ceo-dashboards.com).
+  CMA CGM's endpoint and `KeyId` header are confirmed (#95, 23 December); the others are unverified until each
+  portal approves the account. Any of them can be overridden with `CARRIER_<SCAC>_URL` and `CARRIER_<SCAC>_HEADER`.
+- Accounts: CMA CGM approved our access on 22 December and its key is set; Maersk's application is pending (as
+  ceo-dashboards, ops@ceo-dashboards.com).
   Hapag-Lloyd and MSC need a customer or partner review. ONE, Evergreen, HMM, Yang Ming and ZIM go through
   each carrier.
 
