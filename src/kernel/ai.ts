@@ -489,6 +489,10 @@ export async function rewordPlaybook(prompt: string, signal?: AbortSignal): Prom
 }
 
 // ---------- a routine in plain words (#1190) ----------
+/** Claude's reading of a typed question about the one plan (#1387): which change it asks for, never a figure. Untrusted: planwhy.ts `readReply` keeps only real ids. */
+export async function readPlanQuestion(prompt: string, signal?: AbortSignal): Promise<unknown> {
+  return sampleJson(prompt.slice(0, 24_000), { signal, cache: false, maxTokens: 400 });
+}
 /** Claude's reading of a described routine (prompt from agents/taughtread.ts). Untrusted: `readReply` keeps only what the fixed lists allow, and a person edits the rest. */
 export async function readRoutine(prompt: string, signal?: AbortSignal): Promise<unknown> {
   return sampleJson(prompt.slice(0, 8000), { signal, cache: false, maxTokens: 1500 });
