@@ -125,6 +125,7 @@ export const ADMIN_ONLY = new Set<string>([
   'EUA_PRICE_SET', // EU allowance prices behind the carbon surcharge estimate (#1034, #1104)
   'WMS_CUSTOMER_SET', // a warehouse customer's storage and handling rates are what it is charged (#516)
   'EARLYPAY_DECIDED', // accepting early payment changes who a payment run pays (#515)
+  'PLAN_RULE_SET', // a client's standing rule for the one plan changes every later plan for that client (#1387, #1452)
 ]);
 /**
  * Admin-only types the page enforces before the database knows them. A type moves into ADMIN_ONLY in the pull request
@@ -144,7 +145,6 @@ export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'APP_VERSION_ADDED',
   'APP_VERSION_USED',
   'APP_REMOVED',
-  'PLAN_RULE_SET', // a client's standing rule for the one plan (#1387), sandbox only; the database rule is for the code session
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];
