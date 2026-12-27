@@ -19,7 +19,8 @@ import { guessMapping, readOrders, readRateCards, toRecords } from '../../src/ke
 import { readDocument, candidatesOf } from '../../src/kernel/docread';
 import { readByRules } from '../../src/kernel/contract';
 import { factLine, parseQuestion, retrieve } from '../../src/kernel/ask';
-import { askWithClaude, extractText, readContractWithClaude, setSampleProvider } from '../../src/kernel/ai';
+import { setSampleProvider } from '../../src/kernel/ai';
+import { askWithClaude, extractText, readContractWithClaude } from '../../src/kernel/aitasks';
 import type { Synth } from '../synth/synth4pl';
 import type { Client } from './openrouter';
 

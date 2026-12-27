@@ -4,7 +4,8 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC, PARTY } from '@/kernel/ref';
-import { BOX_LABEL, chooseBox, type BoxChoice } from '@/kernel/boxchoice';
+import { BOX_LABEL } from '@/kernel/boxchoice';
+import { chooseBox, type BoxChoice } from '@/kernel/boxcost';
 import { BoxMarketLine } from './MarketBeside';
 import type { CardState } from '@/kernel/audit';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';

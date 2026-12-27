@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { checkAnswer, askPrompt, parseQuestion } from '../../src/kernel/ask';
 import { settingsFromJson, scenarioPrompt } from '../../src/kernel/scenario';
 import { VIEW_DOC, viewPrompt } from '../../src/kernel/evolve';
-import { escalationPrompt } from '../../src/kernel/ai';
+import { escalationPrompt } from '../../src/kernel/aitasks';
 import { failedUsage, partialUsage } from '../../server/ai/handler';
 import { project } from '../../src/kernel/projector';
 import { makePlan, creationEvent } from '../../src/kernel/sim';

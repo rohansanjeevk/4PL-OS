@@ -6,7 +6,8 @@ import { DEFAULT_INPUTS, DEFAULT_TRUCK, aprilBefore, dieselForTrip, gapToRate, i
 import { fuelSurcharge, projectDiesel, weekStart } from '../../src/kernel/surcharges';
 import { guessMapping, toRecords } from '../../src/kernel/sheets';
 import { allows } from '../../src/kernel/roles';
-import { sources, SOURCE_MAP } from '../../src/kernel/sources';
+import { sources } from '../../src/kernel/sources';
+import { SOURCE_MAP } from '../../src/kernel/sourcemap';
 import { OTHER_DEFINITIONS } from '../../src/kernel/metrics';
 import { laneById } from '../../src/kernel/lanes';
 import { readDiesel, readTolls } from '../../src/kernel/sheetreads';

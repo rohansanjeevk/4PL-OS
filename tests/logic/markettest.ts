@@ -7,7 +7,8 @@ import { aboveMarket, bidGap, cardMarket, DEFAULT_MARKET, invoiceMarketNotes, is
 import { guessMapping, toRecords } from '../../src/kernel/sheets';
 import { PORTAL_EVENT_TYPES } from '../../src/kernel/portal';
 import { ADMIN_ONLY } from '../../src/kernel/roles';
-import { sources, SOURCE_MAP } from '../../src/kernel/sources';
+import { sources } from '../../src/kernel/sources';
+import { SOURCE_MAP } from '../../src/kernel/sourcemap';
 import { OTHER_DEFINITIONS } from '../../src/kernel/metrics';
 import { readMarket } from '../../src/kernel/sheetreads';
 

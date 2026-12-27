@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { AiError, briefingProse } from '@/kernel/ai';
+import { AiError } from '@/kernel/ai';
+import { briefingProse } from '@/kernel/aitasks';
 import { BRIEF_ROLE_LABEL, briefingByRules, briefingFacts, briefingFrom, buildBriefing, defaultBriefRole, newNumbers, type BriefItem, type BriefRole } from '@/kernel/briefing';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { useUi, type Route } from './Shell';

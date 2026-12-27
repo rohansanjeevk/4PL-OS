@@ -3,35 +3,15 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT } from '@/kernel/ref';
 import { MODE_SLA, CLIENT_PROFILES } from '@/kernel/sla';
-import { AiError, createClaudeDoc, readClientContractWithClaude } from '@/kernel/ai';
+import { AiError, createClaudeDoc } from '@/kernel/ai';
+import { readClientContractWithClaude } from '@/kernel/aitasks';
 import { buildRows } from '@/kernel/metrics';
 import { ruleName } from '@/kernel/rules';
 import { targetFor } from '@/kernel/slabudget';
 import { DEFAULT_TERMS, projectPay } from '@/kernel/payables';
-import {
-  SAMPLE_CLIENT_CONTRACT,
-  CLOCK_KEYS,
-  clockParts,
-  TERM_KEYS,
-  cleanTerms,
-  creditTarget,
-  overridden,
-  penalties,
-  penaltyCredits,
-  penaltyReason,
-  quarterOf,
-  quarterReview,
-  readClientContract,
-  renewalText,
-  renewals,
-  sumInr,
-  termValue,
-  termsFrom,
-  verifyClient,
-  type ClientTerms,
-  type CReading,
-  type TermKey,
-} from '@/kernel/clientcontract';
+import { CLOCK_KEYS, clockParts, TERM_KEYS, cleanTerms, creditTarget, overridden, penalties, penaltyCredits, penaltyReason, quarterOf, renewalText, renewals, sumInr, type ClientTerms, type TermKey } from '@/kernel/clientcontract';
+import { SAMPLE_CLIENT_CONTRACT, readClientContract, termValue, termsFrom, verifyClient, type CReading } from '@/kernel/clientcontractread';
+import { quarterReview } from '@/kernel/clientreview';
 import type { Mode } from '@/kernel/types';
 import { Btn, cx, Empty, Intro } from './bits';
 import { ShareClientReport } from './ClientReportShare';

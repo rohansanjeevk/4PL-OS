@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { ok, done } from './_ok';
-import { readClientContractWithClaude, readContractWithClaude, setSampleProvider } from '../../src/kernel/ai';
+import { setSampleProvider } from '../../src/kernel/ai';
+import { readClientContractWithClaude, readContractWithClaude } from '../../src/kernel/aitasks';
 import { readByRules, verify, type Reading } from '../../src/kernel/contract';
-import { readClientContract, verifyClient, type CReading } from '../../src/kernel/clientcontract';
+import { readClientContract, verifyClient, type CReading } from '../../src/kernel/clientcontractread';
 
 const cases = JSON.parse(readFileSync('tests/fixtures/ai/contract-goldens.json', 'utf8'));
 // The graders require the expected value and only evidence from the supplied synthetic document.

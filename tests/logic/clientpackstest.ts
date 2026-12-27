@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { readClientContract } from '../../src/kernel/clientcontract';
+import { readClientContract } from '../../src/kernel/clientcontractread';
 import { ok, done } from './_ok';
 import { baselineSetup, buildClientPacks, scorePack, type Setup } from '../synth/clientpacks';
 

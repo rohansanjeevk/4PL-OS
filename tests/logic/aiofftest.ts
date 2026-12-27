@@ -2,7 +2,8 @@
 // in kernel/ai.ts then holds back every call to Claude that carries that client's data, so the screens use their
 // rule-based answers (rule 3). Claude is a stand-in here that counts calls: a held-back call never reaches it.
 import { ok, done } from './_ok';
-import { AiError, createClaudeDoc, imagesAvailable, reportSummary, sampleJson, setAiBlock, setSampleProvider } from '../../src/kernel/ai';
+import { AiError, createClaudeDoc, imagesAvailable, sampleJson, setAiBlock, setSampleProvider } from '../../src/kernel/ai';
+import { reportSummary } from '../../src/kernel/aitasks';
 import { ALL_CLIENTS, NO_BLOCK, aiBlock, aiOffFor, clientAiErrors, heldBack, projectAiSettings } from '../../src/kernel/aipolicy';
 import { allows, roleFor } from '../../src/kernel/roles';
 import type { KernelEvent, ShipmentState } from '../../src/kernel/types';

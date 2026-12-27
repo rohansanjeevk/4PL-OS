@@ -849,6 +849,10 @@ export function accruals(shipments: Map<string, ShipmentState>, contractFor: (si
   return rows;
 }
 
+/** Freight with no approved invoice yet, at contract cost: every leg that has started, so one still on its way and one
+ *  whose bill is in review count too. The one definition of this figure (Accruals, Payables & cash). */
+export const accruedTotal = (rows: AccrualRow[]) => rows.reduce((a, r) => a + (r.state === 'accrue' ? r.expectedInr : 0), 0);
+
 // ---------- simulated carrier invoices ----------
 export function simInvoices(shipments: Map<string, ShipmentState>, contractFor: (sid: string, seq: number) => LegContract, existing: InvoiceState[], now: number, max = 30): Invoice[] {
   const have = new Set(existing.flatMap((i) => i.matches.map((m) => `${m.shipmentId}|${i.partyId}`)));
