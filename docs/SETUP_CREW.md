@@ -219,7 +219,13 @@ How it would be judged, settled before it is run:
   between clients. The rules alone billed 14 of 71 on the last 12.
 - Refused answers are counted too: many right ones refused means the checks are too tight, not that Claude reads badly.
 
-It needs the owner's yes to the budget, and a key with a spending limit that the owner puts in place.
+The owner said yes to this on 27 December 2026, for Opus only and $6.60 at most (#1544). It runs by hand from GitHub, once
+(`.github/workflows/setup-reader-test.yml`), with a key the owner puts in the repository secret `SETUP_TEST_ANTHROPIC_KEY`. Before
+each call it counts the prompt and sets aside the most that call can cost, and it stops when that no longer fits. The 12 clients
+are in `tests/synth/liveclients1.ts` to `liveclients3.ts`. They have 96 orders, 57 of which can be billed. **Until the result is
+here, nobody reads or scores them.**
+
+One thing differs from the app: a refusal is not passed to another model, so that every call is at the price above.
 
 ## What it does not do yet
 
