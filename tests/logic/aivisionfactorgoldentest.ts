@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { ok, done } from './_ok';
-import { extractImages, factorSummary, setSampleProvider } from '../../src/kernel/ai';
+import { setSampleProvider } from '../../src/kernel/ai';
+import { extractImages, factorSummary } from '../../src/kernel/aitasks';
 import { candidatesOf, readDocument } from '../../src/kernel/docread';
 import { factLines, fitFactors, summarize, type FactorDef, type Outcome } from '../../src/kernel/factors';
 import type { Row } from '../../src/kernel/metrics';

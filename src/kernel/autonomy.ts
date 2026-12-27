@@ -13,7 +13,7 @@ import type { KernelEvent } from './types';
 import type { RecordedReview } from './review';
 import type { Acceptance } from './overrides';
 import { LEVER, type LeverKind } from './mitigate';
-import { wilson } from './metrics';
+import { wilson } from './stats';
 import type { FamilyId } from './eventfamily';
 
 export const MIN_APPROVALS = 8;

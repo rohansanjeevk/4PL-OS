@@ -11,7 +11,7 @@ import { RULES, excId } from './rules';
 import { onTime, primaryMode } from './analytics';
 import { project } from './projector';
 import { LEVER, type LeverKind } from './mitigate';
-import { wilson } from './metrics';
+import { wilson } from './stats';
 import { evtId } from './ids';
 
 const H = 36e5;

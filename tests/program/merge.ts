@@ -11,9 +11,9 @@ const READERS: [RegExp, string[]][] = [
   [/^src\/kernel\/intake\.ts$/, ['imports.orders', 'imports.rates', 'status.emails', 'injection.intake']],
   [/^src\/kernel\/docread\.ts$/, ['docs.messy', 'status.emails', 'injection.intake']],
   [/^src\/kernel\/docs\.ts$/, ['docs.messy', 'injection.intake']],
-  [/^src\/kernel\/contract\.ts$/, ['injection.contract']],
+  [/^src\/kernel\/(contract|locate)\.ts$/, ['injection.contract']],
   [/^src\/kernel\/ask\.ts$/, ['ask.os']],
-  [/^src\/kernel\/ai\.ts$/, ['status.emails', 'injection.intake', 'injection.contract', 'ask.os']],
+  [/^src\/kernel\/(ai|aitasks)\.ts$/, ['status.emails', 'injection.intake', 'injection.contract', 'ask.os']],
   [/^src\/kernel\/audit\.ts$/, ['judge.audit']],
   [/^src\/kernel\/(rules|projector)\.ts$/, ['judge.alerts']],
   // the tests themselves

@@ -9,19 +9,14 @@
 //
 // Nothing here is stored: it is worked out from the shipments in view, so it follows the workspace and
 // the page filters.
-import type { DisruptionKind, MilestoneCode, Mode, ShipmentState } from './types';
+import type { DisruptionKind, MilestoneCode, ShipmentState } from './types';
 import { MILESTONE_LABEL, PARTY } from './ref';
 import { LEVER } from './mitigate';
-import { MODE_SLA } from './sla';
+import { delayLimitH } from './sla';
 import { wilson, type Row } from './metrics';
 
 const H = 36e5;
-/**
- * A revised time counts as a further delay when it is later than the shipment was already running by more
- * than the mode's standard delay limit (`MODE_SLA[mode].etaDriftH`). The standard limit is used, not the
- * alert threshold the system may tune for itself, so the map does not move when alerting is tuned.
- */
-export const delayLimitH = (mode: Mode) => MODE_SLA[mode].etaDriftH;
+export { delayLimitH };
 
 export type StepKind = 'milestone' | 'delay' | 'disruption' | 'action' | 'pod';
 export interface Step {

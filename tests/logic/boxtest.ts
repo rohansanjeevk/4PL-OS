@@ -2,7 +2,8 @@
 // revenue tonne, the cheapest option that fits (including a case where LCL wins and one where a high cube
 // avoids a second box), the event that sets a load's equipment, and LCL downstream (quotes, packing, audit).
 import { ok, done } from './_ok';
-import { BOX_TYPES, chooseBox, lclEquipment, oceanLeg, revenueTonnes } from '../../src/kernel/boxchoice';
+import { BOX_TYPES, oceanLeg, revenueTonnes } from '../../src/kernel/boxchoice';
+import { chooseBox, lclEquipment } from '../../src/kernel/boxcost';
 import { conv, legContract, marketCards, type CardState, type RateCard } from '../../src/kernel/audit';
 import { planPacking } from '../../src/kernel/loading';
 import { fxRate, projectOrders, quote, type Equipment, type LoadState, type OrderLine } from '../../src/kernel/orders';
