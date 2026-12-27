@@ -33,3 +33,36 @@ export function triangleIcon() {
   g.fill();
   return { atlas: c, mapping: { triangle: { x: 0, y: 0, width: px, height: px, anchorX: px / 2, anchorY: px / 2, mask: true } } };
 }
+
+/** For a small round dot in a list or a legend (`inline-block h-2 w-2 rounded-full`): the classes that give it another shape and
+ *  leave its place in the line alone. Whole words, so the stylesheet is built with them. */
+export const DOT_SHAPE: Record<MarkShape, string> = {
+  circle: '',
+  triangle: '!rounded-none scale-[1.35] [clip-path:polygon(50%_6%,100%_94%,0_94%)]',
+  diamond: '!rounded-none scale-110 [clip-path:polygon(50%_0,100%_50%,50%_100%,0_50%)]',
+};
+
+/** A triangle for a drawn map (MapLibre), kept as distances from its edge so that it takes any colour and stays sharp at any size.
+ *  Its corners are `R` from the middle of the picture; with `line`, only its outline is drawn, that thick. */
+export function triangleSdf(R: number, line = 0) {
+  const n = 2 * Math.ceil(R + 8);
+  const c = markCorners('triangle', R / 1.42)!;
+  const data = new Uint8ClampedArray(n * n * 4).fill(255);
+  for (let i = 0; i < n * n; i++) {
+    const x = (i % n) + 0.5 - n / 2;
+    const y = Math.floor(i / n) + 0.5 - n / 2;
+    let edge = Infinity;
+    let inside = true;
+    c.forEach(([ax, ay], k) => {
+      const [bx, by] = c[(k + 1) % 3];
+      const [dx, dy, px, py] = [bx - ax, by - ay, x - ax, y - ay];
+      const t = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy)));
+      edge = Math.min(edge, Math.hypot(px - t * dx, py - t * dy));
+      if (dx * py - dy * px < 0) inside = false;
+    });
+    const d = line ? edge - line / 2 : inside ? -edge : edge;
+    // MapLibre's own scale: the edge at three quarters, one eighth for each pixel
+    data[i * 4 + 3] = Math.round(255 * Math.max(0, Math.min(1, 0.75 - d / 8)));
+  }
+  return { width: n, height: n, data };
+}

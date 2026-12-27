@@ -1,6 +1,7 @@
 // Disruptions and weather on the live map (#848): what the radar measures and what the weather warnings forecast, each
 // said as what it is and never added together. Picking one lists our shipments heading in. The full working is on the
 // Radar screen; this is the way there from the map.
+import { markPath } from './markshape';
 import type { ReactNode } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import type { LiveAlert, LiveShip } from '@/kernel/livemap';
@@ -9,9 +10,13 @@ import { useUi } from './Shell';
 import { WeatherCredit } from './WeatherFeed';
 import { rel } from './format';
 
-/** The ring on the map, in the list and in the legend. */
+/** The ring on the map, in the list and in the legend: a triangle for the radar, a circle for the weather. */
 export function AlertMark({ kind }: { kind: LiveAlert['kind'] }) {
-  return <i className={cx('inline-block h-3 w-3 shrink-0 rounded-full border-2', kind === 'radar' ? 'border-red' : 'border-amber')} />;
+  return (
+    <svg width="12" height="12" viewBox="-6 -6 12 12" aria-hidden className="inline-block shrink-0 overflow-visible" data-shape={kind === 'radar' ? 'triangle' : 'circle'}>
+      {kind === 'radar' ? <path d={markPath('triangle', 4.4)} transform="translate(0 1)" fill="none" stroke="var(--red)" strokeWidth="2" strokeLinejoin="round" /> : <circle r="5" fill="none" stroke="var(--amber)" strokeWidth="2" />}
+    </svg>
+  );
 }
 /** A carrier has no place to head for: its shipments are on its legs. */
 const onLegs = (a: LiveAlert) => a.kind === 'radar' && !a.sites.length;
