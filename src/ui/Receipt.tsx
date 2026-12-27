@@ -15,7 +15,8 @@ export function Receipt({ proposalId, title, onClose }: { proposalId: string; ti
   const [err, setErr] = useState<string | null>(null);
   const [client, setClient] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  // while a seal is on its way: how many seals its histories had before
+  const [sealing, setSealing] = useState<number | null>(null);
   const [round, setRound] = useState(0);
   const now = useRef(k);
   now.current = k;
@@ -34,6 +35,14 @@ export function Receipt({ proposalId, title, onClose }: { proposalId: string; ti
 
   const shipOf = (id: string) => k.shipments.get(id) ?? k.archived.get(id);
   const about = full?.lines[0].data as { reference: string; shipments: { id: string }[] } | undefined;
+  const ids = about?.shipments.map((x) => x.id) ?? [];
+  const seals = ids.reduce((n, id) => n + (shipOf(id)?.events.filter((e) => e.type === 'CHAIN_SEALED').length ?? 0), 0);
+  // the seal is written before it is back in the shipment read here, so the receipt is made again only once it shows
+  useEffect(() => {
+    if (sealing == null || seals <= sealing) return;
+    setSealing(null);
+    setRound((n) => n + 1);
+  }, [sealing, seals]);
   const who = full && clientOfReceipt(full, shipOf);
   const s = about?.shipments[0] && shipOf(about.shipments[0].id);
   const r = full && client && who && 'clientId' in who && s ? clientCopy(full, s, otherNames(s, [...k.shipments.values(), ...k.archived.values()])) : full;
@@ -69,21 +78,21 @@ export function Receipt({ proposalId, title, onClose }: { proposalId: string; ti
               {loose > 0 && (
                 <p className="mt-2 text-small text-amber">
                   {loose === 1 ? 'One fact is' : `${loose} facts are`} not sealed yet, so a later change to {loose === 1 ? 'it' : 'them'} would not show.{' '}
-                  {k.canWrite && about!.shipments.length > 0 && (
+                  {k.canWrite && ids.length > 0 && (
                     <Btn
                       kind="line"
-                      busy={busy}
-                      disabled={busy}
+                      busy={sealing != null}
+                      disabled={sealing != null}
                       onClick={async () => {
-                        setBusy(true);
+                        setSealing(seals);
                         setSaid(null);
                         try {
-                          await k.sealHistories(about!.shipments.map((x) => x.id));
-                          setRound((n) => n + 1);
+                          if (await k.sealHistories(ids)) return;
+                          setSealing(null);
+                          setRound((n) => n + 1); // already sealed, by somebody else
                         } catch (e) {
+                          setSealing(null);
                           setSaid((e as Error)?.message ?? 'It could not be sealed. Try again.');
-                        } finally {
-                          setBusy(false);
                         }
                       }}
                     >
@@ -94,6 +103,7 @@ export function Receipt({ proposalId, title, onClose }: { proposalId: string; ti
               )}
               <div ref={paper} className="mt-3">
                 <h3 className="text-body font-semibold">{title}</h3>
+                <p className="text-small text-muted">Numbers missing below are raw records, kept in the file.</p>
                 <dl aria-label="Lines of the receipt" className="mt-1">
                   {r.lines.filter((l) => l.kind !== 'event' && l.kind !== 'sealrest').map((l) => (
                     <div key={l.n} className="border-t border-line2 py-1.5">

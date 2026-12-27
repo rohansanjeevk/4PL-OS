@@ -202,21 +202,21 @@ function StopButton({ scope }: { scope: StopScope }) {
 /** Opens the receipt of one proposal (#1383): its proof, to save or print. */
 function ReceiptButton({ p, plain }: { p: BookedProposal; plain?: boolean }) {
   const [open, setOpen] = useState(false);
-  const label = `Receipt: ${p.title}`;
+  const title = p.title.includes(p.target.ref) ? p.title : `${p.title}: ${p.target.ref}`;
   return (
     <>
       {plain ? (
-        <button type="button" aria-label={label} className="text-ai hover:underline" onClick={() => setOpen(true)}>
+        <button type="button" aria-label={`Receipt: ${title}`} className="text-ai hover:underline" onClick={() => setOpen(true)}>
           Receipt
         </button>
       ) : (
         <Btn onClick={() => setOpen(true)}>
-          Receipt<span className="sr-only">: {p.title}</span>
+          Receipt<span className="sr-only">: {title}</span>
         </Btn>
       )}
       {open && (
         <Suspense fallback={null}>
-          <Receipt proposalId={p.id} title={p.title} onClose={() => setOpen(false)} />
+          <Receipt proposalId={p.id} title={title} onClose={() => setOpen(false)} />
         </Suspense>
       )}
     </>

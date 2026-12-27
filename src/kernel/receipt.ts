@@ -348,7 +348,7 @@ const rs = (v: unknown) => (typeof v === 'number' ? `₹${v.toLocaleString('en-I
 export function lineWords(l: Line): string {
   if (!l.data) return `Left out of this copy. ${l.leftOut}`;
   const d = l.data as Record<string, any>;
-  const three = (v: Record<string, number>) => (v.perDay ? `${v.perDay} actions, ${rs(v.perActionInr)} for one, ${rs(v.perDayInr)} together in 24 hours` : 'none, so a person decides everything');
+  const three = (v: Record<string, number>) => (v.perDay ? `${v.perDay} actions, ${rs(v.perActionInr)} for one, ${rs(v.perDayInr)} together in 24 hours` : 'None, so a person decides everything');
   switch (l.kind) {
     case 'about':
       return `${d.actionName}: ${d.reference}. ${d.agent}, ${d.job}. ${d.state === 'done' ? 'Done' : `Not carried out: ${d.state}`}. Receipt made ${utc(d.madeAt)}.${d.simulated ? ' Practice data: everything here is simulated.' : ''}`;
