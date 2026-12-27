@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { RetentionSettings } from './Retention';
 import { useKernel } from '@/kernel/kernel';
 import { logExport, proofOf, verify, verifyProof, type Verdict } from '@/kernel/chain';
 import type { KernelEvent, ShipmentState } from '@/kernel/types';
@@ -106,6 +107,7 @@ export function HistoryIntegrity() {
       </div>
       <ProofCheck />
       <LogExport all={all} />
+      <RetentionSettings />
     </section>
   );
 }

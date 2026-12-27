@@ -113,6 +113,7 @@ import { PLANWHY_EVENT_FAMILY } from './planwhyevents';
 import { PLAYBOOK_EVENT_FAMILY } from './playbooks';
 import { PORTAL_QUESTION_EVENT_FAMILY } from './portalask';
 import { PORTAL_QUOTE_EVENT_FAMILY } from './portalquote';
+import { PRIVACY_EVENT_FAMILY } from './privacy';
 import { PROCESS_CERT_EVENT_FAMILY } from './processes';
 import { PRODUCT_EVENT_FAMILY } from './product';
 import { PYJOB_EVENT_FAMILY } from './pyjobs';
@@ -288,6 +289,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...PRACTICE_MARKET_EVENT_FAMILY,
   ...PRACTICE_RAIL_EVENT_FAMILY,
   ...PRACTICE_TRUST_EVENT_FAMILY,
+  ...PRIVACY_EVENT_FAMILY,
   ...PROCESS_CERT_EVENT_FAMILY,
   ...PRODUCT_EVENT_FAMILY,
   ...PYJOB_EVENT_FAMILY,
