@@ -3,6 +3,7 @@
 // these tasks pull in the contract, document, scenario and question readers, which the first screen does not need
 // (#1392): import it from a screen that loads on demand, never from kernel.tsx or Shell.tsx.
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import * as clock from './clock';
 import { AiError, aiMessage, getSample, sampleJson, unit } from './ai';
 import type { Candidate, RefType } from './intake';
 import { contractPrompt, fromClaude, verify, type Reading } from './contract';
@@ -131,7 +132,7 @@ export async function extractImages(images: Blob[], signal?: AbortSignal): Promi
 export { readPdf } from './docscan';
 
 // ---------- escalation writer ----------
-export function escalationPrompt(x: ExceptionState, s: ShipmentState, tone: string, now = Date.now()) {
+export function escalationPrompt(x: ExceptionState, s: ShipmentState, tone: string, now = clock.now()) {
   const leg = s.legs.find((l) => l.seq === (x.legSeq || s.currentLeg)) ?? s.legs[0];
   const party = PARTY[leg.partyId];
   const timeline = s.legs
@@ -169,7 +170,7 @@ Requirements:
 Return only JSON: {"subject": "...", "body": "..."}`;
 }
 
-export async function draftEscalation(x: ExceptionState, s: ShipmentState, tone: string, signal?: AbortSignal, now = Date.now()): Promise<{ subject: string; body: string }> {
+export async function draftEscalation(x: ExceptionState, s: ShipmentState, tone: string, signal?: AbortSignal, now = clock.now()): Promise<{ subject: string; body: string }> {
   const r = await sampleJson(escalationPrompt(x, s, tone, now), { signal, cache: false });
   const subject = typeof r?.subject === 'string' ? r.subject.slice(0, 200) : `Escalation: ${s.plan.ref}`;
   const body = typeof r?.body === 'string' ? r.body.slice(0, 6000) : '';
@@ -255,6 +256,10 @@ export async function rewordPlaybook(prompt: string, signal?: AbortSignal): Prom
 }
 
 // ---------- a routine in plain words (#1190) ----------
+/** Claude's reading of a typed question about the one plan (#1387): which change it asks for, never a figure. Untrusted: planwhy.ts `readReply` keeps only real ids. */
+export async function readPlanQuestion(prompt: string, signal?: AbortSignal): Promise<unknown> {
+  return sampleJson(prompt.slice(0, 24_000), { signal, cache: false, maxTokens: 400 });
+}
 /** Claude's reading of a described routine (prompt from agents/taughtread.ts). Untrusted: `readReply` keeps only what the fixed lists allow, and a person edits the rest. */
 export async function readRoutine(prompt: string, signal?: AbortSignal): Promise<unknown> {
   return sampleJson(prompt.slice(0, 8000), { signal, cache: false, maxTokens: 1500 });
@@ -379,6 +384,12 @@ export async function checkReadingWithClaude(r: DocReading, text: string, signal
 export async function readDocWithClaude(text: string) {
   const j = await sampleJson(docPrompt(text), { maxTokens: 2000 });
   return fromClaudeDoc(j, text);
+}
+
+/** Claude reads a message for how goods and doors are handled (#1384); an instruction whose quote is not in the text is dropped. */
+export async function readHandlingWithClaude(text: string) {
+  const { fromClaudeHandling, handlingPrompt } = await import('./setupcrew');
+  return fromClaudeHandling(await sampleJson(handlingPrompt(text), { maxTokens: 2000 }), text);
 }
 
 // ---------- client notices ----------

@@ -28,7 +28,10 @@ import type { MilestoneCode, Source } from '@/kernel/types';
 // everything a team brings in, from one place (#1204); its file loads when the tab is opened
 const ConnectData = lazy(() => import('./ConnectData').then((m) => ({ default: m.ConnectData })));
 
-type Tab = 'connect' | 'inbox' | 'file' | 'sheet' | 'document' | 'email' | 'feeds';
+// a new client's pile of files, read into one setup (#1384)
+const SetupCrew = lazy(() => import('./SetupCrew').then((m) => ({ default: m.SetupCrew })));
+
+type Tab = 'connect' | 'setup' | 'inbox' | 'file' | 'sheet' | 'document' | 'email' | 'feeds';
 
 const SRC_LABEL: Record<Source, string> = { csv: 'File', email: 'Email', document: 'Document', manual: 'Manual', sim: 'Simulator', system: 'System', edi: 'EDI file', driver: 'Driver', sensor: 'Sensor', portal: 'Client portal', link: 'Carrier link' };
 
@@ -43,6 +46,7 @@ export function Intake() {
   };
   const tabs: [Tab, string][] = [
     ['connect', 'Connect your data'],
+    ['setup', 'Client setup'],
     ['inbox', `Inbox${pending ? ` (${pending})` : ''}`],
     ['file', 'Import a file'],
     ['sheet', 'Orders, rates and scorecards'],
@@ -56,6 +60,7 @@ export function Intake() {
       <TabRow name="Intake views" tabs={tabs} open={tab} onTab={setTab} />
       <div className="min-h-0 flex-1">
         {tab === 'connect' && <Loading><ConnectData /></Loading>}
+        {tab === 'setup' && <Loading><SetupCrew /></Loading>}
         {tab === 'inbox' && <Inbox open={open} setOpen={setOpen} />}
         {tab === 'file' && <FileImport onStaged={go} />}
         {tab === 'sheet' && (
@@ -163,7 +168,7 @@ function Review({ item, note }: { item: StagingItem; note: React.ReactNode }) {
             Open the original in Gmail
           </a>
         )}
-        {!!item.extracted?.invoice && <p className="mt-1 text-[12.5px] text-muted">The invoice waits in Freight audit → From documents, where it is checked against the contract and entered.</p>}
+        {!!item.extracted?.invoice && <p className="mt-1 text-[12.5px] text-muted">{done ? 'The invoice went on to the freight audit.' : 'The invoice waits in Freight audit → Before paying, where it is checked against the contract.'}</p>}
         {!papers && (
         <div className="mt-2 flex flex-wrap gap-x-4 text-[12.5px]">
           <span>

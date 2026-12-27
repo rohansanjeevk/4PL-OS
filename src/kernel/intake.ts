@@ -1,3 +1,4 @@
+import * as clock from './clock';
 import type { KernelEvent, MilestoneCode, ShipmentState, Source, StoredDoc } from './types';
 import { hash } from './ids';
 import { LOC, LOCATIONS } from './ref';
@@ -382,7 +383,7 @@ export function buildIndex(list: ShipmentState[]) {
 
 const ORDER: RefType[] = ['container', 'mbl', 'mawb', 'hbl', 'hawb', 'lr', 'eway', 'po', 'shipment'];
 
-export function resolve(c: Candidate, idx: Map<string, string>, ships: Map<string, ShipmentState>, now = Date.now()): Candidate {
+export function resolve(c: Candidate, idx: Map<string, string>, ships: Map<string, ShipmentState>, now = clock.now()): Candidate {
   const out: Candidate = { ...c, errors: [...c.errors], warnings: [...c.warnings] };
   // taught aliases apply to items already waiting in the inbox
   if (!out.code && out.rawCode) out.code = codeFromText(out.rawCode);
@@ -477,7 +478,7 @@ export const paperRows = (item: StagingItem, by: { actor: string; at: number }, 
   (item.papers?.docs ?? []).map((d, i) => ({ id: id(i), aggregateId: item.papers!.shipmentId, shipmentId: item.papers!.shipmentId, type: 'DOC_ATTACHED', doc: d.doc, ...(d.replaces ? { replaces: d.replaces } : {}), occurredAt: by.at, recordedAt: by.at, source: 'document', actor: by.actor }) as KernelEvent);
 
 export function toEvents(item: StagingItem, cands: Candidate[], actor: string): KernelEvent[] {
-  const t = Date.now();
+  const t = clock.now();
   const ok = cands.filter(postable);
   const rows: KernelEvent[] = ok.map((c) => ({
     id: `evt_${item.source}_${item.id}_${c.row}`,

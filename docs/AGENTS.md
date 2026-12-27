@@ -25,6 +25,15 @@ A kind of action earns acting alone by the ops room's own rule (`autonomy.ts`): 
 
 The limits count a rolling 24 hours: how many actions, the most for one, and the most together. At zero actions nothing is done alone, not even what costs nothing.
 
+## The most they could do in a day
+
+`src/kernel/exposure.ts` (#1382) adds up the limits in force: the most all agents together could commit in any 24 hours with nobody approving it, and the actions that reach it. It assumes the worst about everything that is not a setting: every kind of action has earned acting alone, there is work enough, and each action costs up to its limit.
+
+- **One limit that all agents share** (#1459, `src/kernel/sharedlimit.ts`). It sits on top of each one's own limits and replaces none, so it can only make the rules stricter. An admin sets it (`AGENT_SHARED_LIMIT_SET`); at zero, where it starts, nothing that spends goes ahead alone. Each gate asks `sharedWaits` or `sharedLeft`, and `guardShared` checks every write once more inside the kernel's `put`: after the gates, with what was written here and is not back in the log yet, and with nothing awaited before the write is held. So two agents on one page cannot both use the last of it. Two people's pages that write in the same instant still can: that check has to be in the database (#1464), and until then the live workspace has no shared limit and spends nothing alone.
+- **The ops room's day counts every plan** (#1395). `perIncidentInr` is the budget of one plan; `perDayInr` is the most all plans may order alone in any 24 hours, starting at zero. `spentAlone` reads what has gone, `withinLimits` gives a plan only what is left, and `guardRoom` checks it again as each record is written. It is refused to turn on acting alone without one, and a setting saved before there was one lets nothing go alone.
+- **A new way to act alone, or a new limit, needs a channel in `channelsOf`,** with a limit for the day, and a part in `sharedParts`. Without them the figure is too low; `guardShared` refuses spending that no part counts.
+- It covers one document at a time, as the app writes them. `tests/logic/exposuretest.ts` compares it with a search of every sequence and with random runs of the real gates. `tests/logic/sharedlimittest.ts` does the same for the shared limit, with all three gates on one log whose writes come back late.
+
 ## The Checker
 
 A second reading of every proposal before anything is done (`src/kernel/checker.ts`, #1189). It reads the log itself, never another agent's judgement, and takes nothing in a proposal's evidence as true. It looks for seven things: the right shipment, facts still current, money that adds up, contract terms, capacity left, no client told, and a record behind each step.
@@ -148,6 +157,17 @@ A person can teach a routine for a kind of exception. It is **data, never code**
 - **The test** (`backtest`) replays up to 100 closed cases with only what was on record at each moment. It leaves out people who opted out of being an example.
 
 To add a check or an action: add it to the lists, `holds` or `effects`, and the words, and extend `tests/logic/taughttest.ts`. Never add one that contacts a client by itself, spends money or changes a limit.
+
+## Receipts (#1383)
+
+`src/kernel/receipt.ts` makes one file about one proposal, and `tools/verify-receipt.mjs` checks it without the app.
+
+- **A new action needs nothing.** The receipt reads the contract, the gate's own records and the log.
+- **A client's copy leaves whole lines out, never rewords one.** A new kind of line needs a case in `clientCopy`. The default leaves out words about money and other clients, but a line with amounts or colleagues' names must be left out by its kind.
+- **A receipt is not made from a shadow answer** before a person has decided the same case, nor from a history that no longer matches its seal.
+- The checker writes the gate's rules out again on purpose. When a rule in `gate.ts` changes, change it there too.
+- **Bookings and ops room moves** (#1451) have limits of their own, so `src/kernel/receiptspend.ts` makes theirs, as version 2 of the same format. It works out what stood just before the step with the gates' own functions and decides nothing. A changed limit in `bookingagent.ts` or `ops.ts` is changed in `receiptspend.ts` and in section 6 of the checker too.
+- A move ordered alone before the ops room had a ceiling for a day (#1395) has no receipt, and says why.
 
 ## Where people see them
 

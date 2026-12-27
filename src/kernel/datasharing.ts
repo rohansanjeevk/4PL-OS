@@ -21,6 +21,7 @@
 //   window      records from the last `HISTORY_DAYS` days up to now
 //   workspaces  only the live workspace's agreement can ever lead to sharing: `handOff` returns nothing in the
 //               sandbox, whose rows are simulated and shown as such
+import * as clock from './clock';
 import type { ExceptionState, KernelEvent, Mode, ShipmentState } from './types';
 import type { InvoiceState } from './audit';
 import type { LoadState } from './orders';
@@ -399,6 +400,6 @@ export function handOff(a: Agreement, preview: Preview, ctx: { ws: Workspace; no
  * Whether a published playbook may go beyond the team: only while the team's data-sharing agreement (#545) includes
  * "lessons and playbooks", consented under the terms in force, at `at` (the wall clock: consent is a real-world act).
  */
-export function sharingAllowed(events: readonly { type: string }[], at = Date.now()): boolean {
+export function sharingAllowed(events: readonly { type: string }[], at = clock.now()): boolean {
   return consented(projectSharing(events as readonly KernelEvent[]), 'lessons', at);
 }

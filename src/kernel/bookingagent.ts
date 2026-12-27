@@ -8,7 +8,7 @@
 //   waits       a booking waits for a person unless every line of `aloneErrors` passes. Both limits start at zero
 //   earned      and only once its record has earned it (#1209), by the ops room's own rule and bars (`judge`): people
 //               approved its first choice unchanged, and what it booked arrived on time. The autopilot goes through the
-//               same limits and record (`autopilotWaits`, `guardAutopilot`)
+//               same limits and record (`autopilotWaits`, `guardAutopilot`). Both also share one limit with every other agent (#1459)
 //   booking     the usual tender at that price and its (simulated) acceptance, so the load reads as covered. Turning a
 //               covered load into a shipment stays a person's step in Orders
 //   the gate    `guardBooking` runs inside the kernel's `put`, the one way to write: it works the booking out again from
@@ -33,6 +33,7 @@ import { legOnTime } from './sla';
 import { wilson } from './stats';
 import { checkBooking } from './checker';
 import { judge, projectBars } from './autonomy';
+import { sharedWaits } from './sharedlimit';
 import { evtId, H, hash } from './ids';
 import { rehearsalWaits, type Rehearsal, type Trial } from './agents/rehearse';
 import { PARTY } from './ref';
@@ -64,6 +65,8 @@ export interface BookingPrice {
   why: string;
   /** false when part of the price is not known yet, so a person must look */
   complete: boolean;
+  /** set when part of the price rests on an assumption, in words (#1390): it never books alone */
+  estimate?: string;
   offerId?: string;
   bidId?: string;
 }
@@ -266,15 +269,16 @@ export function contractPrice(load: LoadState, legSeq: number, partyId: string, 
   const card = cardAt(latest, start);
   if (!(card.validFrom <= start && start <= card.validTo)) return null; // an expired card is not an agreed price
   const open = { ...load, legs: load.legs.map((l) => ({ ...l, accepted: undefined })) };
-  const c = legContract(s, legSeq, ctx.rateCards, new Map([[s.id, open]]), ctx.evidence);
+  const c = legContract(s, legSeq, ctx.rateCards, new Map([[s.id, open]]), { ...ctx.evidence, dieselAheadFrom: ctx.now });
   if (c.source !== 'ratecard' || !c.expected.length) return null;
   const rate = Math.round(c.expected.reduce((a, x) => a + conv(x.amount, x.ccy, card.ccy), 0));
   if (!(rate > 0)) return null;
   // a truck or box size the card does not name is priced from another size, and a missing diesel price leaves fuel out
   const sized = leg.mode === 'warehouse' || leg.mode === 'air' || card.base[load.equipment.type] != null || card.base['*'] != null;
   const fuel = !c.evidenceMissing.includes('FUEL');
-  const note = !sized ? ' The card has no rate for this equipment.' : !fuel ? ' Fuel is not counted: no diesel price is on record.' : '';
-  return { kind: 'contract', rate, ccy: card.ccy, rateInr: Math.round(toInr(rate, card.ccy)), why: `Rate card v${card.version}: ${c.expected.map((x) => `${x.code === 'BASE' ? 'freight' : x.code.toLowerCase()} ${money(x.amount, x.ccy)}`).join(', ')}.${note}`, complete: sized && fuel };
+  const estimate = c.expected.find((x) => x.estimate)?.estimate;
+  const note = !sized ? ' The card has no rate for this equipment.' : !fuel ? ' Fuel is not counted: no diesel price is on record.' : estimate ? ` ${estimate}` : '';
+  return { kind: 'contract', rate, ccy: card.ccy, rateInr: Math.round(toInr(rate, card.ccy)), why: `Rate card v${card.version}: ${c.expected.map((x) => `${x.code === 'BASE' ? 'freight' : x.code.toLowerCase()} ${money(x.amount, x.ccy)}`).join(', ')}.${note}`, complete: sized && fuel, ...(estimate ? { estimate } : {}) };
 }
 const offerOn = (offers: Iterable<SpotOfferState>, loadId: string, legSeq: number) => [...offers].find((o) => o.status === 'open' && o.loadId === loadId && o.legSeq === legSeq);
 
@@ -379,6 +383,7 @@ function limitWaits(costInr: number, book: BookingBook, c: OnRecord, exceptLoad?
   if (!(costInr <= l.perBookingInr)) out.push(`${inr(costInr)} is over the limit of ${inr(l.perBookingInr)} a booking.`);
   const spent = spentAlone(book, c, exceptLoad);
   if (!(spent + costInr <= l.perDayInr)) out.push(`With ${inr(spent)} booked alone in the last 24 hours, this would pass the limit of ${inr(l.perDayInr)}.`);
+  out.push(...sharedWaits(costInr, c.events, c.now, spent));
   const st = bookingStanding(book, c);
   if (!st.earned) out.push(`Booking alone is not earned yet. ${st.why}`);
   return out;
@@ -412,6 +417,7 @@ export function aloneErrors(d: Draft, book: BookingBook, c: OnRecord): string[] 
     else if (o.price.kind === 'spot') out.push(`Leg ${g.legSeq} is priced on a spot bid, which an admin awards.`);
     else if (o.price.kind === 'sample') out.push(`Leg ${g.legSeq} has no contract rate, so the price is not agreed.`);
     else if (!o.price.complete) out.push(`The contract price for leg ${g.legSeq} is not complete.`);
+    else if (o.price.estimate) out.push(`The contract price for leg ${g.legSeq} is an estimate: ${o.price.estimate}`);
   }
   if (d.plannedDelivery > d.requiredAt) out.push('The planned delivery is after the required date.');
   if ([...book.proposals.values()].some((p) => p.loadId === d.loadId && (p.status === 'refused' || p.status === 'cancelled'))) out.push('A person refused or cancelled a booking for this load before.');

@@ -25,9 +25,7 @@ import type { Ccy } from './orders';
 import type { DockState } from './docks';
 import { sacFor, type InvoiceLineOut } from './billing';
 import { CHARGE_LABEL, conv, money, type ChargeCode, type InvoiceState, type RateCard } from './audit';
-import { missingFields, sheetDate, toRecords, type RowError, type SheetMapping } from './sheets';
-import { LOC, canonicalRef } from './ref';
-import { resolveLocation } from './intake';
+import { canonicalRef } from './ref';
 import type { FamilyId } from './eventfamily';
 
 const H = 36e5;
@@ -143,6 +141,18 @@ export function projectPlaceDiesel(events: Iterable<{ type: string; actor: strin
   return m;
 }
 export const dieselFor = (prices: Map<number, DieselPrice>, t: number) => prices.get(weekStart(t));
+/** The diesel price for a leg priced ahead (#1390): the week's own price, or, when that week has none yet and has not
+ *  passed by `now`, the latest earlier price on record, flagged as an estimate. A week that has passed never borrows a
+ *  price: the freight audit judges it only on that week's own price. */
+export function dieselAhead(prices: Map<number, DieselPrice>, t: number, now: number): { price: DieselPrice; estimate: boolean } | null {
+  const own = dieselFor(prices, t);
+  if (own) return { price: own, estimate: false };
+  const ws = weekStart(t);
+  if (ws < weekStart(now)) return null;
+  let best: DieselPrice | undefined;
+  for (const p of prices.values()) if (p.weekStart < ws && (!best || p.weekStart > best.weekStart)) best = p;
+  return best ? { price: best, estimate: true } : null;
+}
 
 // ---------- the fuel surcharge ----------
 export interface Surcharge {
@@ -181,6 +191,8 @@ export interface ExtraExpected {
   amount: number;
   ccy: Ccy;
   why: string;
+  /** set when the amount rests on an assumption (#1390): what was assumed, in words */
+  estimate?: string;
 }
 export interface ExtrasOut {
   expected: ExtraExpected[];
@@ -189,20 +201,24 @@ export interface ExtrasOut {
 type Leg = ShipmentState['legs'][number];
 
 /** The fuel line for a leg whose card has a clause, or the reason it cannot be worked out yet. */
-export function fuelLine(card: RateCard, leg: Leg, baseFreight: number, prices: Map<number, DieselPrice>): ExtraExpected | null {
+/** The fuel line for a leg whose card has a clause, or the reason it cannot be worked out yet. With `aheadFrom` (a price
+ *  worked out before the leg runs, as a booking is), a week with no diesel price yet uses the latest one, as an estimate. */
+export function fuelLine(card: RateCard, leg: Leg, baseFreight: number, prices: Map<number, DieselPrice>, aheadFrom?: number): ExtraExpected | null {
   const f = card.fuel;
   if (!f) return null;
   const first = leg.milestones[0];
   const t = first?.act ?? first?.plannedAt;
   if (t == null) return null;
-  const p = dieselFor(prices, t);
-  if (!p) return null;
+  const got = aheadFrom != null ? dieselAhead(prices, t, aheadFrom) : (p0 => (p0 ? { price: p0, estimate: false } : null))(dieselFor(prices, t));
+  if (!got) return null;
+  const p = got.price;
   const s = fuelSurcharge(f, p.inrPerL, baseFreight);
   return {
     code: 'FUEL',
     amount: s.amount,
     ccy: card.ccy,
-    why: `Fuel clause v${card.version}: diesel ₹${p.inrPerL}/L in the week of ${weekLabel(p.weekStart)} against a base of ₹${f.baseInrPerL}/L, ${s.steps} whole step${s.steps === 1 ? '' : 's'} of ₹${f.stepInr} × ${f.pctPerStep}% = ${s.pct}% of base freight ${money(baseFreight, card.ccy)}${s.steps === 0 ? ' (no surcharge at or below the base; no credit)' : ''}`,
+    ...(got.estimate ? { estimate: `Fuel is an estimate at the diesel price of the week of ${weekLabel(p.weekStart)}: the week of ${weekLabel(weekStart(t))} has no price yet.` } : {}),
+    why: `Fuel clause v${card.version}: diesel ₹${p.inrPerL}/L in the week of ${weekLabel(p.weekStart)}${got.estimate ? ` (the latest on record; the week of ${weekLabel(weekStart(t))} has none yet, so this is an estimate)` : ''} against a base of ₹${f.baseInrPerL}/L, ${s.steps} whole step${s.steps === 1 ? '' : 's'} of ₹${f.stepInr} × ${f.pctPerStep}% = ${s.pct}% of base freight ${money(baseFreight, card.ccy)}${s.steps === 0 ? ' (no surcharge at or below the base; no credit)' : ''}`,
   };
 }
 
@@ -252,42 +268,6 @@ export function allowedText(card: Pick<RateCard, 'version' | 'charges' | 'fuel' 
 }
 
 // ---------- diesel prices from a sheet ----------
-/** Rows of weekly diesel prices. A date anywhere in a week stands for that week; a second row for a week is an error. */
-export function readDiesel(rows: string[][], m: SheetMapping): { prices: DieselPrice[]; errors: RowError[]; rows: number } {
-  const { records } = toRecords(rows);
-  const miss = missingFields(m, 'diesel');
-  if (miss.length) return { prices: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
-  const out = new Map<number | string, DieselPrice>();
-  const errors: RowError[] = [];
-  for (const { row, r } of records) {
-    const g = (k: string) => (m[k] ? (r[m[k]] ?? '') : '');
-    const t = sheetDate(g('week'), 'Asia/Kolkata');
-    const v = Number(g('price').replace(/[,\s₹]/g, '').replace(/(inr|\/l|per litre|\/litre)$/i, ''));
-    const err: string[] = [];
-    if (t == null) err.push(`unreadable date "${g('week')}"`);
-    if (!(v >= 1 && v <= 1000)) err.push(`price "${g('price')}" is not ₹ per litre between 1 and 1,000`);
-    if (err.length || t == null) {
-      errors.push(...err.map((msg) => ({ row, msg })));
-      continue;
-    }
-    const ws = weekStart(t);
-    // an optional place (#407): that place's own price for the should-cost estimate, not the fuel clauses' price
-    const placeText = g('place').trim();
-    const place = placeText ? resolveLocation(placeText) : undefined;
-    if (placeText && !place) {
-      errors.push({ row, msg: `unknown place "${placeText}"` });
-      continue;
-    }
-    const key = place ? `${place}|${ws}` : ws;
-    if (out.has(key)) {
-      errors.push({ row, msg: `a second price for the week of ${weekLabel(ws)}${place ? ` at ${LOC[place]?.name ?? place}` : ''}` });
-      continue;
-    }
-    out.set(key, place ? { weekStart: ws, inrPerL: v, place } : { weekStart: ws, inrPerL: v });
-  }
-  return { prices: [...out.values()].sort((a, b) => a.weekStart - b.weekStart || (a.place ?? '').localeCompare(b.place ?? '')), errors, rows: records.length };
-}
-
 /** Sample weekly prices for the sandbox (the screen gates the button on canSimulate). */
 export function sampleDieselRows(now: number, weeks = 12, seed = 1): string[][] {
   const rows: string[][] = [['Week', 'Diesel ₹ per litre']];

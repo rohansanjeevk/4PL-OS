@@ -6,6 +6,7 @@ import type { LessonCtx, Track } from '../academy';
 import type { KernelEvent } from '../types';
 import { did, openScreen, openShipment, pick } from './opsteps';
 import { orderIdsOf } from './opscases';
+import { MAPS_LESSON } from './maps';
 
 /** Whether a list of order ids includes one of the case's orders. */
 const hasMine = (c: LessonCtx, ids: unknown) => Array.isArray(ids) && ids.some((id) => orderIdsOf(c.facts).includes(String(id)));
@@ -223,5 +224,6 @@ export const ROAD: Track = {
       ],
       wrap: 'Re-planning proposes, people decide. Trips already out to tender are left alone, because changing them means talking to the carrier.',
     },
+    MAPS_LESSON, // what the maps simplify and estimate (#732)
   ],
 };
