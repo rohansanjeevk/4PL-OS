@@ -150,7 +150,7 @@ export const TAB_GROUPS: Partial<Record<AppId, readonly (readonly [string, reado
     ['Cost', ['spend', 'budget', 'serve', 'ownindex', 'month']],
     ['Clients', ['lifecycle', 'contracts', 'report']],
     ['Carbon', ['co2', 'cbam']],
-    ['Explore the data', ['explore', 'explain', 'factors', 'sql', 'gen', 'dq']],
+    ['Explore the data', ['explore', 'explain', 'factors', 'sql', 'gen', 'apps', 'dq']],
   ],
   audit: [
     ['Carrier bills', ['invoices', 'desk', 'accruals', 'dnd', 'claims', 'recoveries', 'eucarbon']],

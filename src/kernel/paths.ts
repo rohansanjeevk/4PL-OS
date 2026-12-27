@@ -57,7 +57,7 @@ export const APP_LABEL: Record<AppId, string> = {
 export const APP_TABS: Partial<Record<AppId, readonly string[]>> = {
   audit: ['invoices', 'desk', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'papers', 'bills', 'claims', 'recoveries', 'eucarbon', 'billing', 'pay', 'acct', 'comply', 'prospect'],
   orders: ['orders', 'loads', 'booking', 'shared', 'trips', 'replan', 'parcels', 'carriers', 'quotes', 'market', 'space', 'loading', 'stock', 'lanecost', 'landed', 'returns', 'brandreturns', 'instructions'],
-  analytics: ['dash', 'tree', 'digest', 'changes', 'dq', 'fc', 'targets', 'peers', 'providers', 'explore', 'sql', 'explain', 'factors', 'month', 'demand', 'supply', 'desk', 'ibp', 'money', 'horizon', 'stockpolicy', 'quality', 'capa', 'opps', 'carriers', 'tenders', 'serve', 'spend', 'budget', 'ownindex', 'board', 'process', 'value', 'co2', 'cbam', 'contracts', 'soe', 'lifecycle', 'report', 'gen', 'ml'],
+  analytics: ['dash', 'tree', 'digest', 'changes', 'dq', 'fc', 'targets', 'peers', 'providers', 'explore', 'sql', 'explain', 'factors', 'month', 'demand', 'supply', 'desk', 'ibp', 'money', 'horizon', 'stockpolicy', 'quality', 'capa', 'opps', 'carriers', 'tenders', 'serve', 'spend', 'budget', 'ownindex', 'board', 'process', 'value', 'co2', 'cbam', 'contracts', 'soe', 'lifecycle', 'report', 'gen', 'apps', 'ml'],
   network: ['map', 'lanes', 'master', 'docks', 'warehouse', 'storage', 'partners', 'suppliers', 'risk'],
   clients: ['tracking', 'notices', 'weekly', 'log', 'contract', 'review'],
   ops: ['room', 'agents', 'teach'],
@@ -118,6 +118,7 @@ export const PATHS: PathDef[] = [
     links: [
       { label: 'Process map: the paths shipments actually took', app: 'analytics', tab: 'process' },
       { label: 'Docks and appointments', app: 'network', tab: 'docks' },
+      { label: 'Your apps: small screens made for your team', app: 'analytics', tab: 'apps' },
       { label: 'Customs papers: imports with something missing before they arrive', app: 'audit', tab: 'papers' },
       { label: 'Bills of lading at arrival: surrendered or not', app: 'audit', tab: 'bills' },
     ],
@@ -128,7 +129,7 @@ export const PATHS: PathDef[] = [
     blurb: 'Plan ahead: demand and supply, forecasts, stock, network design, the twin and what-ifs.',
     apps: ['home', 'analytics', 'processes', 'orders', 'twin', 'network', 'radar', 'tower'],
     tabs: {
-      analytics: ['demand', 'soe', 'supply', 'desk', 'ibp', 'stockpolicy', 'money', 'horizon', 'fc', 'targets', 'month', 'quality', 'explore', 'sql', 'gen', 'process', 'ml'],
+      analytics: ['demand', 'soe', 'supply', 'desk', 'ibp', 'stockpolicy', 'money', 'horizon', 'fc', 'targets', 'month', 'quality', 'explore', 'sql', 'gen', 'apps', 'process', 'ml'],
       orders: ['space', 'stock', 'lanecost', 'landed', 'trips', 'replan', 'loading'],
       network: ['map', 'lanes', 'warehouse', 'storage', 'docks', 'suppliers'],
     },

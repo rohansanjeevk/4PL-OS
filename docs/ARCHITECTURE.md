@@ -174,6 +174,7 @@ inputs (seams) ──> events ──> projections ──> apps
 | `academy.ts`, `glossary.ts`, `lessons/` | The Academy (#542): tracks of lessons, practice cases set up in the sandbox (`SITUATIONS`), step checks, `LESSON_*` progress events and `projectLessons`; the glossary of terms lessons link to; the tracks themselves (see "Academy lessons" below) |
 | `paths.ts` | Paths, views by job (#729): the one list of paths (apps in the rail, tabs in front, what the home counts, Academy tracks, process links), the shipper edition's paths, `PATHS_CHOSEN` and `PATH_DEFAULT_SET` and the order that decides a person's paths (`resolvePaths`), `splitTabs` for the "More" menu; the frame side is `ui/paths.tsx` and the home `ui/PathHome.tsx` |
 | `features.ts`, `evolve.ts`, `evolution.tsx`, `sandbox.ts` | Self-evolution: features, the frozen scoring harness, the improvement loop, the worker sandbox |
+| `apps/` | Your own apps (#1388): `contract.ts` (an app is a name, what it may read from a fixed list, and `function app(data)` returning a screen described as data; `readScreen` checks and cuts what comes back; `APP_*` events and `projectApps`), `feed.ts` (the data for one run, field by field, only what was asked for), `run.ts` (one run in `sandbox.ts`, 3 seconds), `commands.ts` (the five things a button may propose, in the host's words), `starters.ts` (three hand-written apps). Sandbox workspace only. Drawn by `ui/apps/AppScreen.tsx`. A new part of a screen or a new command is added here, never in an app |
 
 ## Apps (`src/ui`)
 
