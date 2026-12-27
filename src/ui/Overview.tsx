@@ -3,7 +3,7 @@ import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, ModeIcon, PageHead, SectionHead, Sev, SlaClock, Stat } from './bits';
 import { CLIENTS, CLIENT, LOC } from '@/kernel/ref';
-import { ArrivalsList, ArrivalsRiver, Briefing, Later, LiveSetup, Loading, ScreenBoundary, SlaBudgetPanel, StockPanel } from './screens';
+import { ArrivalsList, Briefing, Later, LiveSetup, Loading, ScreenBoundary, SlaBudgetPanel, StockPanel, TowerPicture } from './screens';
 import { isBreached } from '@/kernel/rules';
 import { isLate } from '@/kernel/sla';
 import type { Mode, ShipmentState } from '@/kernel/types';
@@ -111,7 +111,7 @@ export function Overview() {
       {/* its height is kept while its file arrives, so nothing below it jumps */}
       <ScreenBoundary compact>
         <Suspense fallback={<div className="min-h-[430px] border-b border-line" />}>
-          <ArrivalsRiver choice={choice} onChoice={setChoice} />
+          <TowerPicture choice={choice} onChoice={setChoice} />
         </Suspense>
       </ScreenBoundary>
       <div className="stat-row border-b border-line bg-panel">

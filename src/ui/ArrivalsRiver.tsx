@@ -21,10 +21,12 @@ export interface RiverChoice {
 export interface RiverProps {
   choice: RiverChoice;
   onChoice: (c: RiverChoice) => void;
+  /** what a look adds at the end of the heading's line (#1506): nothing in Current */
+  tools?: React.ReactNode;
 }
 
 /** One model for the picture and the list, so they cannot disagree. */
-function useRiver(): { data: RiverData; skipped: boolean } {
+export function useRiver(): { data: RiverData; skipped: boolean } {
   const k = useKernel();
   const { cal, skipped } = useArrivalLater();
   const slot = Math.floor(k.now / 300_000);
@@ -36,20 +38,21 @@ function useRiver(): { data: RiverData; skipped: boolean } {
   return { data, skipped };
 }
 
-const COURSES: Course[] = ['ok', 'risk', 'late'];
+export const same = (s: Stretch | null, d: number) => !!s && s.a === d && s.b === d;
+export const COURSES: Course[] = ['ok', 'risk', 'late'];
 const wd = (t: number, s: 'short' | 'narrow' | 'long') => new Intl.DateTimeFormat('en-GB', { weekday: s }).format(t);
-const span = (d: RiverData, s: Stretch | null) => {
+export const span = (d: RiverData, s: Stretch | null) => {
   if (!s) return 'Past due and the next two weeks';
   const name = (i: number) => (i === PAST ? 'Past due' : i === 0 ? 'Today' : `${wd(d.days[i], 'short')} ${day(d.days[i])}`);
   return s.a === s.b ? name(s.a) : `${name(s.a)} to ${name(s.b).replace(/^Today$/, 'today')}`;
 };
-const counts = (items: RiverItem[]) => {
+export const counts = (items: RiverItem[]) => {
   const t = tally(items);
   return `${t.total} due${t.late ? `, ${t.late} late` : ''}${t.risk ? `, ${t.risk} at risk` : ''}`;
 };
 
 /** The sign for a course: the same shape as on the picture, so the colour never stands alone. */
-function Sign({ c }: { c: Course }) {
+export function Sign({ c }: { c: Course }) {
   return (
     <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" className="shrink-0">
       {c === 'risk' ? <circle cx="5" cy="5" r="3.3" fill="none" stroke="var(--amber)" strokeWidth="1.6" /> : <circle cx="5" cy="5" r={c === 'late' ? 4 : 2.6} fill={c === 'late' ? 'var(--amber)' : 'var(--s1)'} />}
@@ -57,9 +60,99 @@ function Sign({ c }: { c: Course }) {
   );
 }
 
+/** Late, at risk and on time: how many, and a press shows only those. */
+export function CourseChips({ data, choice, onChoice }: RiverProps & { data: RiverData }) {
+  const { course } = choice;
+  const all = useMemo(() => tally(chosen(data.items, null, null)), [data.items]);
+  return (
+    <div className="flex flex-wrap gap-1" role="group" aria-label="Show by status">
+      {COURSES.map((c) => (
+        <button
+          key={c}
+          aria-pressed={course === c}
+          onClick={() => onChoice({ ...choice, course: course === c ? null : c })}
+          title={c === 'late' ? 'Expected past its due date by more than its service level allows' : c === 'risk' ? 'Not late, with an open exception or a radar warning' : 'Expected within its service level, nothing open'}
+          className={cx('flex h-7 items-center gap-1.5 rounded-control border px-2 text-small', course === c ? 'border-line bg-sel font-medium text-ink' : 'border-transparent text-muted hover:bg-hover')}
+        >
+          <Sign c={c} />
+          {COURSE_LABEL[c]} <span className="tnum font-semibold text-ink">{all[c]}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The days under the picture: the same choice by keyboard, and the count for each day in words and figures. */
+export function DayRow({ data, choice, onChoice, x0, narrow, overDay }: RiverProps & { data: RiverData; x0: number; narrow: boolean; overDay: number | null }) {
+  const { days: sel, course } = choice;
+  const filtered = !!sel || !!course;
+  const setDays = (days: Stretch | null) => onChoice({ ...choice, days });
+  const byDay = useMemo(() => {
+    const m = new Map<number, RiverItem[]>();
+    for (const i of chosen(data.items, null, null)) (m.get(i.day) ?? m.set(i.day, []).get(i.day)!).push(i);
+    return m;
+  }, [data.items]);
+  // on a phone a column is too narrow for three figures: the row then keeps the dates, and a press says the count
+  const tight = narrow && [...byDay].some(([d, its]) => d !== PAST && its.length > 99);
+  // the row of days: arrows move, Shift with an arrow stretches the choice, Enter or Space chooses
+  const dayRow = useRef<HTMLDivElement>(null);
+  const [focusDay, setFocusDay] = useState(0);
+  const anchor = useRef(0);
+  const key = (e: React.KeyboardEvent, i: number) => {
+    if (e.key === 'Escape' && filtered) {
+      e.stopPropagation();
+      return onChoice({ days: null, course: null });
+    }
+    const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? PAST : e.key === 'End' ? RIVER_DAYS - 1 : null;
+    if (to == null) return;
+    e.preventDefault();
+    const t = Math.max(PAST, Math.min(RIVER_DAYS - 1, to));
+    if (e.shiftKey) {
+      if (!sel || (i !== sel.a && i !== sel.b)) anchor.current = i;
+      setDays(stretch(anchor.current, t));
+    } else anchor.current = t;
+    setFocusDay(t);
+    dayRow.current?.querySelector<HTMLElement>(`[data-day="${t}"]`)?.focus();
+  };
+  return (
+    <div ref={dayRow} role="group" aria-label="Days due. Shift with an arrow key stretches the choice" className="grid border-t border-line" style={{ gridTemplateColumns: `${x0}px repeat(${RIVER_DAYS}, minmax(0, 1fr))` }}>
+      {Array.from({ length: RIVER_DAYS + 1 }, (_, n) => n + PAST).map((i) => {
+        const its = byDay.get(i) ?? [];
+        const t = tally(its);
+        const picked = !!sel && inStretch(i, sel);
+        const name = i === PAST ? 'Past due' : i === 0 ? 'Today' : `${wd(data.days[i], 'long')} ${day(data.days[i])}`;
+        return (
+          <button
+            key={i}
+            data-day={i}
+            tabIndex={i === focusDay ? 0 : -1}
+            aria-pressed={picked}
+            aria-label={`${name}: ${its.length ? counts(its) : 'none due'}`}
+            onFocus={() => setFocusDay(i)}
+            onKeyDown={(e) => key(e, i)}
+            onClick={(e) => {
+              if (e.shiftKey && sel) return setDays(stretch(anchor.current, i));
+              anchor.current = i;
+              setDays(same(sel, i) ? null : stretch(i, i));
+            }}
+            className={cx('flex min-h-[46px] flex-col pt-1.5 leading-tight', i === PAST ? 'items-start' : 'items-center', picked ? 'bg-sel text-ink' : overDay === i ? 'bg-hover text-ink' : 'text-muted hover:bg-hover')}
+          >
+            <span className={cx('whitespace-nowrap text-label', i === 0 && 'font-semibold text-ink')}>
+              {i === PAST ? 'Past due' : narrow ? new Date(data.days[i]).getDate() : i === 0 ? 'Today' : `${wd(data.days[i], 'short')} ${new Date(data.days[i]).getDate()}`}
+            </span>
+            {(!tight || i === PAST) && <span className={cx('tnum', narrow && i !== PAST ? 'text-label' : 'text-body', t.total ? 'font-semibold text-ink' : 'text-faint')}>{t.total}</span>}
+            {/* on a phone the row is named once, at its start */}
+            {(!tight || i === PAST) && (t.late > 0 || (narrow && i === PAST)) && <span className="tnum whitespace-nowrap text-label text-amber">{!narrow ? `${t.late} late` : i === PAST ? `${t.late || ''} late`.trim() : t.late}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 let drawnOnce = false;
 
-export function ArrivalsRiver({ choice, onChoice }: RiverProps) {
+export function ArrivalsRiver({ choice, onChoice, tools }: RiverProps) {
   const k = useKernel();
   const ui = useUi();
   const { data, skipped } = useRiver();
@@ -86,17 +179,11 @@ export function ArrivalsRiver({ choice, onChoice }: RiverProps) {
   const shown = useMemo(() => chosen(data.items, null, null), [data.items]);
   const later = data.items.length - shown.length;
   const laterLate = tally(data.items).late - tally(shown).late;
-  const all = tally(shown);
   const { days: sel, course } = choice;
   const on = (i: RiverItem) => inStretch(i.day, sel) && (!course || i.course === course);
   const filtered = !!sel || !!course;
   const H = river.height + 4;
   const colW = (o.x1 - x0) / RIVER_DAYS;
-  const byDay = useMemo(() => {
-    const m = new Map<number, RiverItem[]>();
-    for (const i of shown) (m.get(i.day) ?? m.set(i.day, []).get(i.day)!).push(i);
-    return m;
-  }, [shown]);
 
   // the stream runs in from the left once, when the Tower is first opened
   const ready = w > 0 && river.bands.length > 0;
@@ -112,7 +199,6 @@ export function ArrivalsRiver({ choice, onChoice }: RiverProps) {
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
   const setDays = (days: Stretch | null) => onChoice({ ...choice, days });
-  const same = (s: Stretch | null, d: number) => !!s && s.a === d && s.b === d;
   const down = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     const { x } = at(e);
@@ -150,27 +236,6 @@ export function ArrivalsRiver({ choice, onChoice }: RiverProps) {
     if (d?.moved) setDays(d.before);
   };
 
-  // the row of days: arrows move, Shift with an arrow stretches the choice, Enter or Space chooses
-  const dayRow = useRef<HTMLDivElement>(null);
-  const [focusDay, setFocusDay] = useState(0);
-  const anchor = useRef(0);
-  const key = (e: React.KeyboardEvent, i: number) => {
-    if (e.key === 'Escape' && filtered) {
-      e.stopPropagation();
-      return onChoice({ days: null, course: null });
-    }
-    const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? PAST : e.key === 'End' ? RIVER_DAYS - 1 : null;
-    if (to == null) return;
-    e.preventDefault();
-    const t = Math.max(PAST, Math.min(RIVER_DAYS - 1, to));
-    if (e.shiftKey) {
-      if (!sel || (i !== sel.a && i !== sel.b)) anchor.current = i;
-      setDays(stretch(anchor.current, t));
-    } else anchor.current = t;
-    setFocusDay(t);
-    dayRow.current?.querySelector<HTMLElement>(`[data-day="${t}"]`)?.focus();
-  };
-
   const nowX = xOf(k.now, o);
   const dim = (i: RiverItem) => (on(i) ? 1 : 0.13);
   const fade = { transition: 'opacity .18s' };
@@ -187,20 +252,14 @@ export function ArrivalsRiver({ choice, onChoice }: RiverProps) {
             {later ? `${later} more due after ${day(data.days[RIVER_DAYS] - 1)}${laterLate ? `, ${laterLate} of them late` : ''}` : `Nothing due after ${day(data.days[RIVER_DAYS] - 1)}`}
           </div>
         </div>
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Show by status">
-          {COURSES.map((c) => (
-            <button
-              key={c}
-              aria-pressed={course === c}
-              onClick={() => onChoice({ ...choice, course: course === c ? null : c })}
-              title={c === 'late' ? 'Expected past its due date by more than its service level allows' : c === 'risk' ? 'Not late, with an open exception or a radar warning' : 'Expected within its service level, nothing open'}
-              className={cx('flex h-7 items-center gap-1.5 rounded-control border px-2 text-small', course === c ? 'border-line bg-sel font-medium text-ink' : 'border-transparent text-muted hover:bg-hover')}
-            >
-              <Sign c={c} />
-              {COURSE_LABEL[c]} <span className="tnum font-semibold text-ink">{all[c]}</span>
-            </button>
-          ))}
-        </div>
+        {tools ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <CourseChips data={data} choice={choice} onChoice={onChoice} />
+            {tools}
+          </div>
+        ) : (
+          <CourseChips data={data} choice={choice} onChoice={onChoice} />
+        )}
       </div>
 
       <div className="px-5">
@@ -300,41 +359,7 @@ export function ArrivalsRiver({ choice, onChoice }: RiverProps) {
           {hover && <Tip m={hover} w={w} h={H} now={k.now} />}
         </div>
 
-        {/* the days: the same choice by keyboard, and the count for each day in words and figures */}
-        {w > 0 && (
-          <div ref={dayRow} role="group" aria-label="Days due. Shift with an arrow key stretches the choice" className="grid border-t border-line" style={{ gridTemplateColumns: `${x0}px repeat(${RIVER_DAYS}, minmax(0, 1fr))` }}>
-            {Array.from({ length: RIVER_DAYS + 1 }, (_, n) => n + PAST).map((i) => {
-              const its = byDay.get(i) ?? [];
-              const t = tally(its);
-              const picked = !!sel && inStretch(i, sel);
-              const name = i === PAST ? 'Past due' : i === 0 ? 'Today' : `${wd(data.days[i], 'long')} ${day(data.days[i])}`;
-              return (
-                <button
-                  key={i}
-                  data-day={i}
-                  tabIndex={i === focusDay ? 0 : -1}
-                  aria-pressed={picked}
-                  aria-label={`${name}: ${its.length ? counts(its) : 'none due'}`}
-                  onFocus={() => setFocusDay(i)}
-                  onKeyDown={(e) => key(e, i)}
-                  onClick={(e) => {
-                    if (e.shiftKey && sel) return setDays(stretch(anchor.current, i));
-                    anchor.current = i;
-                    setDays(same(sel, i) ? null : stretch(i, i));
-                  }}
-                  className={cx('flex min-h-[46px] flex-col pt-1.5 leading-tight', i === PAST ? 'items-start' : 'items-center', picked ? 'bg-sel text-ink' : overDay === i ? 'bg-hover text-ink' : 'text-muted hover:bg-hover')}
-                >
-                  <span className={cx('whitespace-nowrap text-label', i === 0 && 'font-semibold text-ink')}>
-                    {i === PAST ? 'Past due' : narrow ? new Date(data.days[i]).getDate() : i === 0 ? 'Today' : `${wd(data.days[i], 'short')} ${new Date(data.days[i]).getDate()}`}
-                  </span>
-                  <span className={cx('tnum', narrow && i !== PAST ? 'text-label' : 'text-body', t.total ? 'font-semibold text-ink' : 'text-faint')}>{t.total}</span>
-                  {/* on a phone the row is named once, at its start */}
-                  {(t.late > 0 || (narrow && i === PAST)) && <span className="tnum whitespace-nowrap text-label text-amber">{!narrow ? `${t.late} late` : i === PAST ? `${t.late || ''} late`.trim() : t.late}</span>}
-                </button>
-              );
-            })}
-          </div>
-        )}
+        {w > 0 && <DayRow data={data} choice={choice} onChoice={onChoice} x0={x0} narrow={narrow} overDay={overDay} />}
       </div>
 
       <div className="mt-1 flex min-h-10 flex-wrap sm:min-h-7 items-center gap-x-3 px-5 text-small text-muted" aria-live="polite">
@@ -362,7 +387,7 @@ export function ArrivalsRiver({ choice, onChoice }: RiverProps) {
 
 const rangeText = (i: RiverItem) => (i.lo != null && i.hi != null ? `${day(i.lo)} to ${day(i.hi)}` : null);
 
-function Tip({ m, w, h, now }: { m: Mark; w: number; h: number; now: number }) {
+export function Tip({ m, w, h, now }: { m: Pick<Mark, 'item' | 'x' | 'y'>; w: number; h: number; now: number }) {
   const i = m.item;
   const W = 264;
   const left = Math.max(0, Math.min(w - W, m.x + 14 + W > w ? m.x - W - 14 : m.x + 14));
