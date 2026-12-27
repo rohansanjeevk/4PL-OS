@@ -3,7 +3,8 @@
 // internal. Nothing is booked: a wish kept changes the plan, and its loads still wait for a person.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { getSample, readPlanQuestion } from '@/kernel/ai';
+import { getSample } from '@/kernel/ai';
+import { readPlanQuestion } from '@/kernel/aitasks';
 import { runTask } from '@/kernel/workers';
 import { D } from '@/kernel/ids';
 import { LOC, PARTY } from '@/kernel/ref';

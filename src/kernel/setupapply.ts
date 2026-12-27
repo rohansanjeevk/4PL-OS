@@ -1,14 +1,16 @@
 // What one approval of a new client's setup writes (#1384). It uses the records that exist today (clients, carriers,
 // places, lanes, rate cards, the client's agreement, handling instructions), so each can be corrected later on its own
 // screen. A value that is still a question is never written: it is listed in `left`, and so is what hangs on it.
-import { cleanTerms, termLabel, termsFrom, type ClientTerms, type TermKey } from './clientcontract';
+import { cleanTerms, type ClientTerms, type TermKey } from './clientcontract';
+import { termLabel, termsFrom } from './clientcontractread';
 import type { RateCard, RateCharge } from './audit';
 import { hash } from './ids';
 import type { Instruction } from './instructions';
 import type { Lane } from './lanes';
 import { fold } from './places';
 import { CLIENTS, LOC, PARTY, type Client, type Location, type Party } from './ref';
-import { carrierOf, placeKey, sameName, settled, type Crew, type Item, type MoveMode, type SectionId } from './setupcrew';
+import type { ClientRate } from './billing';
+import { carrierOf, chargeOf, placeKey, sameName, settled, type Crew, type Item, type MoveMode, type SectionId } from './setupcrew';
 import { refId } from './work';
 
 export interface SetupPlan {
@@ -20,23 +22,27 @@ export interface SetupPlan {
   locations: Location[];
   lanes: Lane[];
   cards: RateCard[];
+  /** what the client is billed: the carrier's price with a percentage on top, an amount for each shipment, or both */
+  clientRates: ClientRate[];
   contract?: { terms: ClientTerms; evidence: Record<string, string> };
   instructions: Instruction[];
   /** what is not written, and why */
   left: { section: SectionId; label: string; why: string }[];
+  /** the record a name in the files stands for, once it is settled; the first orders are run with it (firstorders.ts) */
+  ids: { place: (text: string, mode?: MoveMode) => string | undefined; party: (carrier: string) => string | undefined };
 }
 /** The sections a person approves one by one. The questions about the files have no record of their own. */
 export const APPROVED: SectionId[] = ['client', 'sites', 'carriers', 'lanes', 'rates', 'service', 'deadlines', 'handling', 'billing'];
 const ASKED = 'still a question';
 
-export function planSetup(c: Crew, sections: Set<SectionId>, ctx: { now: number; versions: { get: (id: string) => { version: number } | undefined } }): SetupPlan {
-  const plan: SetupPlan = { clientHere: false, parties: [], locations: [], lanes: [], cards: [], instructions: [], left: [] };
+export function planSetup(c: Crew, sections: Set<SectionId>, ctx: { now: number; versions: { get: (id: string) => { version: number } | undefined }; /** used while the client's name is a question, to see what else would stop; such a plan is never written */ standIn?: string }): SetupPlan {
+  const plan: SetupPlan = { clientHere: false, parties: [], locations: [], lanes: [], cards: [], clientRates: [], instructions: [], left: [], ids: { place: () => undefined, party: () => undefined } };
   const leave = (i: Pick<Item, 'section' | 'label'>, why: string) => void plan.left.push({ section: i.section, label: i.label, why });
   const inSection = (s: SectionId) => (sections.has(s) ? c.items.filter((i) => i.section === s) : []);
 
   // ---- the client: everything else hangs on it
   const named = c.items.find((i) => i.id === 'client:name');
-  const name = settled(named)?.value;
+  const name = settled(named)?.value ?? ctx.standIn;
   if (!name || !sections.has('client')) {
     plan.left.push({ section: 'client', label: 'Name', why: name ? 'the client section is not approved' : named ? ASKED : 'no file gives it' });
     return plan;
@@ -60,6 +66,12 @@ export function planSetup(c: Crew, sections: Set<SectionId>, ctx: { now: number;
       return pick.use;
     }
     const add = pick.add as Location;
+    // "PEN" on one sheet and "Penang" on another are one airport
+    const twin = (add.kind === 'airport' || add.kind === 'port') && add.code ? plan.locations.find((l) => l.kind === add.kind && l.code === add.code && Math.abs(l.lat - add.lat) < 0.01 && Math.abs(l.lon - add.lon) < 0.01) : undefined;
+    if (twin) {
+      placed.set(key, twin.id);
+      return twin.id;
+    }
     let id = add.id;
     for (let n = 2; LOC[id] || taken.has(id); n++) id = `${add.id.slice(0, 20)}-${n}`;
     taken.add(id);
@@ -95,6 +107,8 @@ export function planSetup(c: Crew, sections: Set<SectionId>, ctx: { now: number;
     if (!settled(i)) leave(i, ASKED);
   }
 
+  plan.ids = { place: placeId, party };
+
   // ---- lanes
   for (const i of inSection('lanes')) {
     const o = settled(i);
@@ -112,7 +126,8 @@ export function planSetup(c: Crew, sections: Set<SectionId>, ctx: { now: number;
   // ---- rates, one card per carrier and lane, one version per period
   const cards = new Map<string, { items: { data: import('./setupcrew').RateData; src: string; file: string }[]; partyId: string; from: string; to: string; mode: MoveMode; key: string }>();
   for (const i of inSection('rates')) {
-    const o = settled(i);
+    // a price that has run out still holds for the days it was good for; the question about a newer one stays open
+    const o = settled(i) ?? (i.sure ? i.options[0] : undefined);
     if (!i.id.startsWith('rate:')) {
       if (!o) leave(i, ASKED);
       continue;
@@ -178,6 +193,20 @@ export function planSetup(c: Crew, sections: Set<SectionId>, ctx: { now: number;
     plan.contract = { terms: cleanTerms(t.terms), evidence: t.evidence };
   }
 
+  // ---- what the client is billed. A fixed amount alone still bills the carrier's price on, unless the files say otherwise
+  if (sections.has('billing')) {
+    const c1 = chargeOf(c);
+    for (const i of 'waits' in c1 ? c1.waits : []) leave(i, ASKED);
+    if ('charge' in c1) {
+      const start = c.items.find((i) => i.id === 'term:startAt');
+      const from = Number(settled(start)?.value);
+      const one = { clientId: plan.client.id, mode: 'any' as const, validFrom: Number.isFinite(from) && start ? from : 0 };
+      const { pct, fee, ccy, passOn } = c1.charge;
+      if (passOn) plan.clientRates.push({ ...one, id: `CR-${plan.client.id}-1`, basis: 'markup', value: pct ?? 0, ccy: 'INR' });
+      if (fee != null) plan.clientRates.push({ ...one, id: `CR-${plan.client.id}-2`, basis: 'perShipment', value: fee, ccy: ccy ?? 'INR' });
+    }
+  }
+
   // ---- handling
   for (const i of inSection('handling')) {
     const o = settled(i);
@@ -218,6 +247,7 @@ export const planText = (p: SetupPlan): string[] =>
     p.client && !p.clientHere ? `client ${p.client.name}` : '',
     p.locations.length ? `${p.locations.length} place${p.locations.length === 1 ? '' : 's'}` : '',
     p.parties.length ? `${p.parties.length} carrier${p.parties.length === 1 ? '' : 's'}` : '',
+    p.clientRates.length ? 'what the client is billed' : '',
     p.lanes.length ? `${p.lanes.length} lane${p.lanes.length === 1 ? '' : 's'}` : '',
     p.cards.length ? `${p.cards.length} rate card${p.cards.length === 1 ? '' : 's'}` : '',
     p.contract ? `${Object.keys(p.contract.evidence).length} agreement terms` : '',

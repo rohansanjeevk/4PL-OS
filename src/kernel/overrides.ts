@@ -10,7 +10,7 @@
 import type { KernelEvent } from './types';
 import type { PlanState } from './ops';
 import type { LeverKind } from './mitigate';
-import { wilson } from './metrics';
+import { wilson } from './stats';
 import type { FamilyId } from './eventfamily';
 
 export const MIN_DECIDED = 8;

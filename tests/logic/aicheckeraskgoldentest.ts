@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { ok, done } from './_ok';
-import { askWithClaude, checkerLook, setSampleProvider } from '../../src/kernel/ai';
+import { checkerLook, setSampleProvider } from '../../src/kernel/ai';
+import { askWithClaude } from '../../src/kernel/aitasks';
 import { gradeAskReply, gradeCheckerReply } from '../../src/kernel/aicheckeraskbench';
 import { checkProposal, lookFacts, lookPrompt, readLook } from '../../src/kernel/checker';
 import { makeFacts, type Proposal } from '../../src/kernel/agents/contract';

@@ -123,6 +123,17 @@ type Ev<T extends AuditEvent['type']> = Extract<KernelEvent, { type: T }>;
 export const conv = (v: number, from: Ccy, to: Ccy) => (from === to ? v : (v * fxRate(from)) / fxRate(to));
 export const money = (v: number, c: Ccy) => numberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { style: 'currency', currency: c, maximumFractionDigits: c === 'INR' ? 0 : 2 }).format(v);
 
+/** Rounding allowed between two amounts that should be the same. */
+export const near = (c: Ccy) => (c === 'INR' ? 1 : 0.05);
+/**
+ * How far an invoice's stated total is from the sum of its lines: above zero when it asks for more, null when they agree
+ * within rounding (#1423). Each line may be rounded by itself, so a long invoice is allowed half a unit a line.
+ */
+export function totalGap(total: number, lines: readonly { amount: number }[], c: Ccy): number | null {
+  const gap = Math.round((total - lines.reduce((a, l) => a + l.amount, 0)) * 100) / 100;
+  return Math.abs(gap) <= Math.max(near(c), (c === 'INR' ? 0.5 : 0.005) * lines.length) + 1e-9 ? null : gap;
+}
+
 export function chargeFromText(t: string): ChargeCode {
   const s = t.toLowerCase();
   if (/gst|igst|cgst|sgst|vat|\btax\b/.test(s)) return 'TAX';
@@ -454,6 +465,8 @@ export interface InvoiceState extends Invoice {
   source: string;
   matches: LineMatch[];
   holds: string[];
+  /** its total less its lines, when they do not agree (`totalGap`); such an invoice is never Clean (#1423) */
+  totalOff?: number;
   status: InvoiceStatus;
   overbilled: number; // invoice ccy, sum of positive variance on flagged lines
   overbilledInr: number;
@@ -773,6 +786,12 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
       const s = shipments.get(sid)!;
       if (s.actualDelivery && !s.podUploaded && ids.carrier(s.legs[s.legs.length - 1].partyId) === carrier) inv.holds.push(`${s.plan.ref}: proof of delivery not received`);
     }
+    // a total its lines do not come to is never clean (#1423). A credit note is matched to its dispute, not paid
+    const off = totalGap(inv.total, inv.lines, inv.ccy);
+    if (off != null) {
+      inv.totalOff = off;
+      if (!(inv.total < 0)) inv.holds.push(`The lines come to ${money(inv.total - off, inv.ccy)} and the total says ${money(inv.total, inv.ccy)}: ${money(Math.abs(off), inv.ccy)} ${off > 0 ? 'more' : 'less'} than the lines`);
+    }
     inv.holds = [...new Set(inv.holds)];
     inv.usesCardsBy = [...used].map((u) => ({ by: u.split('|')[0], at: Number(u.split('|')[1]) }));
     const flagged = inv.matches.filter((m) => m.status === 'over' || m.status === 'included' || m.status === 'unexpected' || m.status === 'duplicate');
@@ -848,6 +867,10 @@ export function accruals(shipments: Map<string, ShipmentState>, contractFor: (si
   }
   return rows;
 }
+
+/** Freight with no approved invoice yet, at contract cost: every leg that has started, so one still on its way and one
+ *  whose bill is in review count too. The one definition of this figure (Accruals, Payables & cash). */
+export const accruedTotal = (rows: AccrualRow[]) => rows.reduce((a, r) => a + (r.state === 'accrue' ? r.expectedInr : 0), 0);
 
 // ---------- simulated carrier invoices ----------
 export function simInvoices(shipments: Map<string, ShipmentState>, contractFor: (sid: string, seq: number) => LegContract, existing: InvoiceState[], now: number, max = 30): Invoice[] {

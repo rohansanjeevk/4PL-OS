@@ -1,5 +1,6 @@
 // What the first screen must not download (#1165): follows every import that is not on demand from src/main.tsx and
-// checks that the Supabase client, which the Claude artifact never uses, is not among them.
+// checks that the Supabase client, which the Claude artifact never uses, is not among them, nor the large kernel files
+// that only screens loading on demand need (#1392).
 import { ok, done } from './_ok';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -33,5 +34,12 @@ ok('the sign-in gate is on the first screen', from.has(join(root, 'src/ui/SignIn
 ok('the Supabase client is not', reaches('@supabase/') === '', reaches('@supabase/'));
 ok('nor is its provider', reaches('providers/supabase.ts') === '', reaches('providers/supabase.ts'));
 ok('nor is the sign-in page', reaches('ui/SignIn.tsx') === '', reaches('ui/SignIn.tsx'));
+
+// Each of these was once downloaded at the start because something the kernel loads imported it for one small helper.
+// If one fails, import the helper from its own file (docs/ARCHITECTURE.md) instead of taking the file off this list.
+for (const f of ['metrics', 'aitasks', 'contract', 'docread', 'trips', 'process', 'loading'].map((n) => `src/kernel/${n}.ts`)) {
+  ok(`${f} exists`, existsSync(join(root, f)));
+  ok(`${f} arrives with the screens that need it`, reaches(f) === '', reaches(f));
+}
 
 done();

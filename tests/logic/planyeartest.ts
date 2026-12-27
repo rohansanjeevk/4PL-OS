@@ -61,8 +61,8 @@ for (const [name, x] of [['step by step', a], ['the other plan', b]] as const) {
 // ---------- the time a refusal costs ----------
 const T = (partyId: string, sentAt: number, status: string, respondedAt?: number) => ({ partyId, sentAt, status, respondedAt });
 const leg = (mode: string, ts: ReturnType<typeof T>[]) => ({ mode, tenders: ts, accepted: ts.find((t) => t.status === 'accepted') });
-const waits = tenderWaits([{ legs: [leg('road', [T('A', 0, 'accepted', 2 * H)]), leg('road', [T('A', 0, 'rejected', H), T('B', 20 * H, 'accepted', 24 * H)]), leg('road', [T('A', 0, 'expired')])] } as unknown as LoadState]);
-ok('waits are read from the first ask to the yes, and a leg still open is left out', JSON.stringify(waits) === JSON.stringify({ road: { yes: [2], no: [24] } }), JSON.stringify(waits));
+const waits = tenderWaits([{ status: 'Booked', legs: [leg('road', [T('A', 0, 'accepted', 2 * H)]), leg('road', [T('A', 0, 'rejected', H), T('B', 20 * H, 'accepted', 24 * H)]), leg('road', [T('A', 0, 'expired')])] } as unknown as LoadState], 30 * H);
+ok('waits are read from the first ask to the yes, and a leg still open counts so far', JSON.stringify(waits) === JSON.stringify({ by: { road: { yes: [2], no: [24, 30] } }, book: [] }), JSON.stringify(waits));
 
 const NOW = Date.UTC(2026, 11, 21, 4);
 const stores = practiceStores(NOW);
@@ -73,12 +73,12 @@ const x: PlanInput = { orders: p.orders, now: NOW, cards: scorecards([], []), la
 const plain = buildBook(x);
 const first = (Math.min(...plain.book.choices.map((c) => c.start)) - NOW) / H;
 const no = Array(10).fill(first + 24);
-const slow = buildBook({ ...x, waits: { road: { yes: [1], no }, ocean: { yes: [1], no }, air: { yes: [1], no } } });
+const slow = buildBook({ ...x, waits: { by: { road: { yes: [1], no }, ocean: { yes: [1], no }, air: { yes: [1], no } }, book: [] } });
 const mean = (v: number[]) => v.reduce((q, z) => q + z, 0) / v.length;
 const soon = slow.book.choices.filter((c) => c.start - NOW < (first + 12) * H),
   far = slow.book.choices.filter((c) => c.start - NOW > (first + 27) * H);
 ok('a load leaving soon may leave later when a carrier says no', soon.length > 0 && soon.every((c) => mean(c.delay) > 0 || c.commits.length > 0) && soon.some((c) => mean(c.delay) > 0), `${soon.length} choices, ${soon.slice(0, 3).map((c) => mean(c.delay).toFixed(1)).join(', ')} h`);
 ok('one with time enough to ask again does not', far.length > 0 && far.every((c) => mean(c.delay) === 0), `${far.length} choices`);
-ok('with no such record nothing is added', plain.book.choices.every((c) => mean(c.delay) === 0) && buildBook({ ...x, waits: {} }).book.choices.every((c) => mean(c.delay) === 0));
+ok('told nothing of waits it adds none, and with too short a record it says what it assumes', plain.book.choices.every((c) => mean(c.delay) === 0) && buildBook({ ...x, waits: { by: {}, book: [] } }).book.notes.some((n) => n.includes('an assumption') && n.includes('refusals')));
 ok('and today’s plan stays as it was, only dearer to be late with', JSON.stringify(slow.today.map((l) => [l.orderIds, slow.book.choices[l.choice].id])) === JSON.stringify(plain.today.map((l) => [l.orderIds, plain.book.choices[l.choice].id])) && figuresOf(slow.book, slow.today).latenessInr >= figuresOf(plain.book, plain.today).latenessInr);
 done();

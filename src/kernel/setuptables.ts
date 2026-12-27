@@ -44,8 +44,8 @@ export const TABLE: Record<TableKind, { fields: Field[]; spec: CleanSpec }> = {
   rates: {
     fields: more(SHEET_KINDS.rates.fields, {
       carrier: ['haulier', 'hauler', 'shipping line', 'line', 'liner', 'airline', 'trucker', 'service provider', 'logistics partner', 'supplier', 'vendor name', 'operator', 'contractor', 'provider', 'freight provider', 'moved by', 'truck by', 'truck operator', 'awarded to', 'company'],
-      origin: ['loading', 'load at', 'loading city', 'from city', 'source', 'from place', 'port of loading', 'load port', 'loading port', 'pick up', 'pickup', 'pick up point', 'pickup point', 'loading point', 'ldg point', 'ex', 'origin port city', 'start point', 'loading at'],
-      destination: ['end point', 'unloading at', 'unloading', 'unload at', 'unloading city', 'to city', 'to place', 'port of discharge', 'discharge port', 'delivery', 'drop', 'drop point', 'unloading point', 'unldg point', 'dest', 'discharge', 'destination port city'],
+      origin: ['out of', 'loading', 'load at', 'loading city', 'from city', 'source', 'from place', 'port of loading', 'load port', 'loading port', 'pick up', 'pickup', 'pick up point', 'pickup point', 'loading point', 'ldg point', 'ex', 'origin port city', 'start point', 'loading at'],
+      destination: ['into', 'end point', 'unloading at', 'unloading', 'unload at', 'unloading city', 'to city', 'to place', 'port of discharge', 'discharge port', 'delivery', 'drop', 'drop point', 'unloading point', 'unldg point', 'dest', 'discharge', 'destination port city'],
       rate: ['ocean freight', 'sea freight', 'air freight', 'road freight', 'base freight', 'tariff', 'cost', 'all in', 'freight rs', 'quoted freight'],
       equipment: ['equipment type', 'container size', 'size', 'vehicle size', 'type of vehicle', 'box', 'body type', 'body', 'eqpt', 'truck size', 'vehicle type and size', 'veh', 'vehicle', 'ctr', 'unit type', 'truck class', 'container'],
       validFrom: ['from date', 'w e f', 'with effect from', 'start date', 'valid', 'applicable from', 'date from', 'good from', 'eff', 'applies from', 'starts', 'wef', 'effective from', 'start date', 'price valid from', 'first day'],
@@ -58,18 +58,18 @@ export const TABLE: Record<TableKind, { fields: Field[]; spec: CleanSpec }> = {
   // the undated "planned date" is offered before the readers' own dates, so it is never taken for one of them
   shipments: {
     fields: [PLANNED, ...more(SHIPMENT_FIELDS, {
-      ref: ['shipment reference', 'reference no', 'reference number', 'trip', 'trip no', 'trip number', 'trip ref', 'run no', 'run', 'run id', 'movement', 'movement no', 'movement id', 'consignment id', 'load no', 'load', 'move no', 'job', 'load id', 'docket', 'docket no', 'gr no', 'consignment', 'cons'],
-      carrier: ['hauler', 'haulier', 'logistics partner', 'service provider', 'operator', 'contractor', 'provider', 'moved by', 'truck by', 'trucker', 'company'],
-      origin: ['loading', 'loading city', 'load at', 'loading point', 'ldg point', 'ex', 'pick up point', 'pickup point', 'origin port city', 'start point', 'loading at'],
-      destination: ['end point', 'unloading at', 'unloading', 'unloading city', 'unload at', 'unloading point', 'unldg point', 'dest', 'discharge', 'drop point', 'to depot', 'destination port city'],
-      depart: ['dispatch', 'dispatch on', 'pick up', 'pickup', 'loading on', 'leaves', 'leaving', 'collection', 'collection date', 'planned pick up', 'planned dispatch', 'start', 'depart', 'gate out', 'load on', 'loads on', 'sails', 'leaves sails', 'gate out date', 'out', 'leaving', 'loading date'],
-      arrive: ['arrive', 'arrives', 'slot', 'slot date', 'delivery on', 'deliver on', 'due', 'due on', 'deliver by', 'planned delivery date', 'reach by', 'expected', 'expected on', 'expected arrival', 'must arrive by', 'due in', 'to reach by', 'appointment', 'expected at depot', 'planned at destination', 'arriving', 'reaching on', 'on site date', 'planned end', 'delivery due'],
+      ref: ['shipment reference', 'reference no', 'reference number', 'trip', 'trip no', 'trip number', 'trip ref', 'truck job', 'truck job no', 'truck run', 'despatch no', 'dispatch no', 'dispatch id', 'run no', 'run', 'run id', 'movement', 'movement no', 'movement id', 'consignment id', 'load no', 'load', 'move no', 'job', 'load id', 'docket', 'docket no', 'gr no', 'consignment', 'cons', 'our ref', 'board no', 'sl lr', 'lr sl'],
+      carrier: ['hauler', 'haulier', 'logistics partner', 'service provider', 'operator', 'contractor', 'provider', 'moved by', 'truck by', 'trucker', 'company', 'line', 'liner', 'shipping line', 'airline'],
+      origin: ['out of', 'loading', 'loading city', 'load at', 'loading point', 'ldg point', 'ex', 'pick up point', 'pickup point', 'origin port city', 'start point', 'loading at'],
+      destination: ['into', 'end point', 'unloading at', 'unloading', 'unloading city', 'unload at', 'unloading point', 'unldg point', 'dest', 'discharge', 'drop point', 'to depot', 'destination port city'],
+      depart: ['flies', 'flies on', 'flight date', 'fly', 'sailing', 'sailing on', 'planned loading', 'planned sailing', 'planned departure date', 'loading day', 'load date', 'loads', 'rolls', 'sets off', 'dispatch', 'dispatch on', 'pick up', 'pickup', 'loading on', 'leaves', 'leaving', 'collection', 'collection date', 'planned pick up', 'planned dispatch', 'start', 'depart', 'gate out', 'load on', 'loads on', 'sails', 'leaves sails', 'gate out date', 'out', 'leaving', 'loading date'],
+      arrive: ['lands', 'lands plan', 'lands on', 'landing', 'landing date', 'berths', 'planned landing', 'planned unloading', 'unloads', 'unloading date', 'arrive', 'arrives', 'slot', 'slot date', 'delivery on', 'deliver on', 'due', 'due on', 'deliver by', 'planned delivery date', 'reach by', 'expected', 'expected on', 'expected arrival', 'must arrive by', 'due in', 'to reach by', 'appointment', 'expected at depot', 'planned at destination', 'arriving', 'reaching on', 'on site date', 'planned end', 'delivery due', 'in', 'comes in'],
     })],
     spec: { ...SHIPMENT_SPEC, dates: ['planned', ...SHIPMENT_SPEC.dates] },
   },
   orders: {
     fields: more(SHEET_KINDS.orders.fields, {
-      po: ['order id', 'sales order', 'sales order no', 'so', 'so no', 'so number', 'sto', 'sto no', 'sto number', 'order reference', 'client po', 'customer po', 'indent', 'indent no', 'schedule no', 'schedule number', 'requisition', 'requisition no', 'po ref no', 'indent ref', 'depot order', 'export order', 'call off', 'pi no', 'pi number', 'proforma no', 'proforma', 'job order', 'work order no', 'order ref', 'our order', 'sale contract', 'do no', 'delivery order'],
+      po: ['order id', 'sales order', 'sales order no', 'so', 'so no', 'so number', 'sto', 'sto no', 'sto number', 'order reference', 'client po', 'customer po', 'indent', 'indent no', 'schedule no', 'schedule number', 'requisition', 'requisition no', 'po ref no', 'indent ref', 'depot order', 'export order', 'call off', 'pi no', 'pi number', 'proforma no', 'proforma', 'job order', 'work order no', 'order ref', 'our order', 'sale contract', 'do no', 'do number', 'delivery order', 'delivery order no', 'delivery order number'],
       destination: ['destination city', 'to hub', 'to store', 'to site', 'to city', 'city', 'town', 'deliver at', 'ship to city', 'delivery city'],
       origin: ['from hub', 'from site', 'from city', 'source'],
       ready: ['dispatch by', 'dispatch on', 'dispatch date', 'ex works date', 'ready from', 'available from', 'ship by', 'ship date'],
@@ -95,9 +95,9 @@ export const USED: Record<TableKind, string[]> = {
 const QUIET = new Set(['address', 'client', 'mode', 'status', 'weightUnit', 'departed', 'arrived', 'code', 'equipment', 'container', 'lr', 'mbl', 'mawb', 'booking']);
 
 // ---------------- what a heading says besides its name ----------------
-const RATE_HEAD = /^(?:(?:base|freight|trip|contract|agreed|our)\s+)*(?:rate|freight|price|tariff|cost|charges?)\b|^(?:in\s+)?(?:[a-z]{3}|rs)\s+(?:per|a)\s+(?:trip|container|kg|truck)\b/i;
+const RATE_HEAD = /^(?:rs|inr|usd|eur|us\$|[₹$€])\.?$|^(?:(?:base|freight|trip|contract|agreed|our)\s+)*(?:rate|freight|price|tariff|cost|charges?)\b|^(?:in\s+)?(?:[a-z]{3}|rs)\s+(?:per|a)\s+(?:trip|container|kg|truck)\b/i;
 export const perIn = (s: string): 'container' | 'kg' | 'trip' | undefined => {
-  const m = /(?:\bper\s+(?:full\s+)?|\/\s*|\ba\s+|\bfor\s+(?:one|each|every|1)\s+(?:full\s+)?|\beach\s+)(trip|truck|load|vehicle|trailer|lorry|container|cntr|box|kg|kgs|kilo)\b/i.exec(s);
+  const m = /(?:\bper\s+(?:full\s+)?|\/\s*|\ba\s+|\bfor\s+(?:one|each|every|1|a)\s+(?:full\s+)?(?:\d{1,2}(?:\.\d)?\s?(?:t|mt|ton(?:ne)?s?|ft|feet)\s+)?|\beach\s+)(trip|truck|load|vehicle|trailer|lorry|container|cntr|box|kg|kgs|kilo)\b/i.exec(s);
   return !m ? undefined : /^(?:trip|truck|load|vehicle|trailer|lorry)/i.test(m[1]) ? 'trip' : /^k/i.test(m[1]) ? 'kg' : 'container';
 };
 export const ccysIn = (s: string) => [...new Set([/₹|\binr\b|\brs\b|\brupees\b/i.test(s) && 'INR', /\busd\b|us\$|\bdollars\b/i.test(s) && 'USD', /€|\beur\b|\beuros?\b/i.test(s) && 'EUR'].filter(Boolean) as string[])];
@@ -136,6 +136,33 @@ export interface Look {
   /** the lines above the headings, as one text */
   above: string;
 }
+const under = (t: Table, h: string): 'dates' | 'figures' | 'codes' | 'words' => {
+  if (dated(t, h)) return 'dates';
+  const v = column(t, h).map((x) => x.v.trim()).filter(Boolean);
+  if (v.length && v.filter((x) => /^[\d.,\s]+\s*(?:kgs?|kilos?|mt|t|tonnes?)?\.?$/i.test(x)).length >= v.length * 0.7) return 'figures';
+  return v.length && v.every((x) => /\d/.test(x) && !/\s\w+\s/.test(x)) ? 'codes' : 'words';
+};
+type Shape = [key: string, heading: RegExp, under: ReturnType<typeof under>];
+const ENDS: Shape[] = [
+  ['origin', /^(?:load(?:s|ed|ing)?|pick(?:ed|s)?[- ]?up|port out|out of|start(?:s|ing)?|collect(?:s|ed|ion)?|leaves?|departs?)\b(?:\s+(?:at|in|from|port|point|place|town|city))?$/i, 'words'],
+  ['destination', /^(?:unload(?:s|ed|ing)?|drop(?:s|ped)?(?:[- ]?off)?|port in|into|deliver(?:s|ed|y)?|discharg(?:e|es|ed|ing)|ends?|arrives?|coming|comes|going|goes|bound|lands?)\b(?:\s+(?:at|in|to|for|port|point|place|town|city))?$/i, 'words'],
+  ['carrier', /^(?:the )?(?:haulier|carrier|transporter|shipping line|airline|trucker|operator)\b/i, 'words'],
+];
+const SHAPES: Partial<Record<TableKind, Shape[]>> = {
+  rates: [...ENDS, ['validTo', /^(?:last|until|till|up ?to|ends?|expir\w*|(?:good|valid|holds?) (?:till|until|to|up ?to))\b|\b(?:until|till|up ?to|to)$/i, 'dates'], ['validFrom', /^(?:first|from|starts?|since|effective|applies|as (?:of|from)|(?:good|valid|holds?)(?: from)?)\b|\bfrom$/i, 'dates']],
+  shipments: [
+    ...ENDS,
+    ['depart', /^(?:planned |expected )?(?:sail(?:s|ing)?|depart(?:s|ure)?|leav(?:es|ing)|load(?:s|ing)?|dispatch|despatch|collect(?:s|ion)?|pick[- ]?up|fl(?:y|ies|ight)|start(?:s)?|goes out|rolls)\b(?:\s+(?:on|day|date|planned|plan))?$/i, 'dates'],
+    ['arrive', /^(?:planned |expected )?(?:arriv(?:es|al)|due|lands?|landing|reach(?:es)?|deliver(?:s|y)?|unload(?:s|ing)?|berth(?:s|ing)?|there)\b(?:\s+(?:in|on|by|at|day|date|planned|plan))?$/i, 'dates'],
+    ['ref', /^(?:our |desk )?(?:journey|trip|booking|shipment|consignment|load|job|run|docket|movement|move|transport|voyage)\b(?:\s*(?:no|number|id|ref\w*|code)\.?)?$/i, 'codes'],
+  ],
+  orders: [
+    ['po', /^(?:our |your |client'?s? |customer'?s? |sales |purchase |export |dispatch )?(?:orders?|po|p\.o\.|indent|requisition)\b(?:\s*(?:no|number|id|ref\w*|code)\.?)?$/i, 'codes'],
+    ['weight', /^(?!.*\b(?:net|tare|each|per|limit|max\w*)\b).*\b(?:weight|wt|gross|kgs?|kilos?|tonnes?|mt)\b/i, 'figures'],
+    ['destination', /^(?:going to|goes to|for|ship(?:s|ped)? to|deliver(?:s|ed|y)? (?:to|at)|depot|store|buyer'?s store|bound for)$/i, 'words'],
+  ],
+  sites: [['name', /^(?:called|names?(?: of (?:place|site|store))?|places?|sites?|stores?|depots?|units?|buildings?)$/i, 'words']],
+};
 const looked = new WeakMap<string[][], Map<string, Look>>();
 /** A sheet read as one kind. The same sheet is asked about many times over, so the answer is kept with its rows. */
 export function look(rows: string[][], kind: TableKind, said?: SheetMapping): Look {
@@ -159,6 +186,11 @@ function lookAt(rows: string[][], kind: TableKind, said?: SheetMapping): Look {
       const c = heads.find((x) => x.trim().toLowerCase() === name);
       if (c && dated(table, c)) known[key] = c;
     }
+    // over towns they are the two ends of the trip, whether or not the sheet has a period
+    for (const [key, name] of [['origin', 'from'], ['destination', 'to']] as const) {
+      const c = heads.find((x) => x.trim().toLowerCase() === name);
+      if (c && !known[key] && under(table, c) === 'words') known[key] = c;
+    }
   }
   // "Ex" and "Upto" over towns are the two ends of a trip, whatever "upto" means on another sheet
   for (const name of ['upto', 'up to']) {
@@ -175,6 +207,23 @@ function lookAt(rows: string[][], kind: TableKind, said?: SheetMapping): Look {
     if (!g.length && unit && qty && !heads.some((x) => /\b(?:weight|wt)\b/i.test(x)) && column(table, unit).some((x) => unitIn(x.v))) known.weight = qty;
   }
   const matches = suggestMatches(table, fields, spec, known).map((m) => (kind === 'orders' && m.field.key === 'weight' && EACH.test(m.column) ? { ...m, column: '', how: 'none' as const, doubt: undefined } : m)).map((m) => (m.how === 'similar' && QUIET.has(m.field.key) ? { ...m, column: '', how: 'none' as const, doubt: undefined } : m));
+  const mode = matches.find((m) => m.field.key === 'mode');
+  const byMode = mode && !mode.column ? heads.find((h) => { const v = column(table, h).map((x) => x.v.trim()); return v.length > 1 && v.every((x) => /^(?:by )?(?:road|air|sea|ocean|ship|truck|surface|flight|water)$/i.test(x)); }) : undefined;
+  if (byMode) Object.assign(mode!, { column: byMode, how: 'name', doubt: undefined, sample: column(table, byMode)[0]?.v ?? '' });
+  // a heading nobody listed, read by its first word and by what stands under it: "Unloads at" over towns, "Sails" over dates
+  const taken = () => matches.flatMap((m) => (m.column && m.how !== 'similar' ? [m.column] : []));
+  for (const [key, re, what] of SHAPES[kind] ?? []) {
+    const m = matches.find((x) => x.field.key === key);
+    if (!m || (m.column && m.how !== 'similar') || said?.[key]) continue;
+    const fit = heads.filter((h) => !taken().includes(h) && re.test(h.trim()) && under(table, h) === what);
+    if (fit.length === 1) Object.assign(m, { column: fit[0], how: 'name', doubt: undefined, sample: column(table, fit[0])[0]?.v ?? '' });
+  }
+  // "Load" over "21,6 t" and "6.200 kg": the cells say that it is the weight
+  const wt = kind === 'orders' ? matches.find((x) => x.field.key === 'weight') : undefined;
+  if (wt && !wt.column && !said?.weight) {
+    const fit = heads.filter((h) => !taken().includes(h) && !EACH.test(h) && !/\b(?:net|tare|max\w*|limit)\b/i.test(h) && (() => { const v = column(table, h).map((x) => x.v.trim()); return v.length > 1 && v.every((x) => /^[\d.,\s]+\s*(?:kgs?|kilos?|mt|t|tonnes?)?\.?$/i.test(x)) && v.filter((x) => /[a-z]/i.test(x)).length >= v.length * 0.7; })());
+    if (fit.length === 1) Object.assign(wt, { column: fit[0], how: 'name', doubt: undefined, sample: column(table, fit[0])[0]?.v ?? '' });
+  }
   return { table, matches, by: (key) => matches.some((m) => m.field.key === key && m.column && m.how !== 'similar'), above: rows.slice(0, table.headerRow - 1).map((r) => r.filter((c) => c.trim()).join(' ')).filter(Boolean).join(' · ') };
 }
 /** "Rs per trip" and "USD per box" in one column: the currency and what the rate is charged per, as two columns. */

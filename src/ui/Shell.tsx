@@ -56,7 +56,10 @@ import {
   ControlRoom,
   Welcome,
   StaleNote,
+  TimeControl,
+  PastBar,
 } from "./screens";
+import { useViewAt } from "@/kernel/timemachine";
 import type { Shape } from "./Skeleton";
 import { remember } from "./recent";
 import { CONTROL_ROOM_EVENT } from "./controlroomOpen";
@@ -478,6 +481,7 @@ export function Shell() {
   }, [ready, k.workspace, openedId]);
   // the note on stale data loads only once a feed is on record (#1205)
   const hasFeeds = useMemo(() => k.events.some((e) => e.type === "DATA_IMPORTED" || e.type === "CONNECTOR_SYNCED"), [k.events]);
+  const pastAt = useViewAt(); // looking at an earlier day (#1379)
   const welcoming = welcome || (route === "tower" && ready && k.workspace === "sandbox" && !k.list.length);
 
   // the badge counts rows in the Exceptions list: one radar warning counts once (#510)
@@ -611,6 +615,11 @@ export function Shell() {
             onOpenPlan={onOpenPlan}
           />
           <PreviewBanner />
+          {pastAt !== null && (
+            <Later>
+              <PastBar />
+            </Later>
+          )}
           {k.status === "ready" && (
             <Later>
               <ActingAloneBanner go={go} />
@@ -1068,6 +1077,11 @@ const TopBar = memo(function TopBar({
           >
             Academy
           </button>
+        )}
+        {status === "ready" && (
+          <Later>
+            <TimeControl />
+          </Later>
         )}
         {status === "ready" && <ActingAloneChip go={go} />}
         <RolePreviewChip />
