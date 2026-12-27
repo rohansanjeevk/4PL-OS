@@ -10,6 +10,7 @@ import { DEFAULT_WEIGHTS, scoreCarriers } from '@/kernel/carrierscore';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { AGENT } from '@/kernel/ops';
 import { AgentMark } from './AgentMark';
+import { ExposureLine } from './Exposure';
 import { Rehearsed } from './Rehearsed';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat } from './bits';
 import { Def } from './Explore';
@@ -387,6 +388,11 @@ function LimitsPanel() {
             {msg || (!admin ? 'Only an admin changes these limits.' : '')}
           </span>
         </form>
+        {!bad && (a !== limits.perBookingInr || b !== limits.perDayInr) && (
+          <div className="mt-2 max-w-[90ch]">
+            <ExposureLine change={{ booking: { perBookingInr: a, perDayInr: b } }} />
+          </div>
+        )}
         {changes.length > 0 && (
           <details className="mt-2 text-small">
             <summary className="cursor-pointer text-muted">
