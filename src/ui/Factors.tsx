@@ -70,7 +70,7 @@ export function FactorsView({ f, ships }: { f: Filter; ships: Map<string, Shipme
             <p data-testid="factors-summary">{ai?.for === key ? ai.text : rules}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-muted">
               <span>{ai?.for === key ? 'Written by Claude from the figures below.' : 'Written by rules from the figures below.'}</span>
-              <Btn
+              <Btn busy={!!busy}
                 kind="ai"
                 disabled={busy}
                 onClick={async () => {

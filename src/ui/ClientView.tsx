@@ -1,4 +1,4 @@
-import { fmtKg } from '@/kernel/carbon';
+import { fmtKg, partsText } from '@/kernel/carbon';
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { AiError, gmailCreateDraft, rewriteNotice } from '@/kernel/ai';
@@ -91,7 +91,7 @@ function Tracking({ rows, clientId }: { rows: TrackRow[]; clientId: string }) {
               <th className="pr-2 font-normal">Planned delivery</th>
               <th className="pr-2 font-normal">Expected</th>
               <th className="pr-2 text-right font-normal">Against plan</th>
-              <th className="pr-2 text-right font-normal" title="Estimated from distance, weight and indicative factors per mode (ISO 14083 structure), not carrier-reported figures">CO2e (estimate)</th>
+              <th className="pr-2 text-right font-normal" title="Estimated from distance, weight and indicative factors per mode (ISO 14083 structure), not carrier-reported figures">{shown.some((r) => r.co2MeasuredKg > 0) ? 'CO2e' : 'CO2e (estimate)'}</th>
               <th className="pr-2 font-normal">Latest update</th>
               <th className="font-normal">References</th>
             </tr>
@@ -115,7 +115,7 @@ function Tracking({ rows, clientId }: { rows: TrackRow[]; clientId: string }) {
                   {!r.delivered && <span className="text-muted"> (forecast)</span>}
                 </td>
                 <td className={cx('tnum pr-2 text-right', r.lateH >= noticeAfterH(r.mode) && 'font-semibold text-red')}>{lateText(r.lateH)}</td>
-                <td className="tnum pr-2 text-right">{fmtKg(r.co2Kg)}</td>
+                <td className="tnum pr-2 text-right">{r.co2MeasuredKg > 0 ? partsText({ estimatedKg: r.co2Kg, measuredKg: r.co2MeasuredKg }) : fmtKg(r.co2Kg)}</td>
                 <td className="pr-2">{r.last ? `${r.last.what}, ${r.last.where}, ${abs(r.last.at)}` : <span className="text-muted">none yet</span>}</td>
                 <td className="mono text-[11.5px] text-muted" title={Object.entries(r.refs).map(([key, v]) => `${key} ${v}`).join('\n')}>
                   {Object.entries(r.refs)

@@ -45,12 +45,13 @@ import { projectTaxMarkets, taxLabelFor } from '@/kernel/taxmarkets';
 import { Btn, cx, Empty, PageHead } from './bits';
 import { day } from './format';
 import { Findings } from './RecoveryFindings';
+import { RecoveryFlow } from './RecoveryFlow';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const pct = (v: number | null, d = 1) => (v == null ? '—' : `${(v * 100).toFixed(d)}%`);
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
 const TONE: Record<string, string> = { raised: 'text-ink', acknowledged: 'text-ai', agreed: 'text-ai', realised: 'text-ok', rejected: 'text-red', 'written-off': 'text-faint' };
-type Tab = 'ledger' | 'findings' | 'chase' | 'statement' | 'value';
+type Tab = 'ledger' | 'flow' | 'findings' | 'chase' | 'statement' | 'value';
 
 function useRecoveries() {
   const k = useKernel();
@@ -64,6 +65,7 @@ function useRecoveries() {
 export function Recoveries() {
   const { k, ledger } = useRecoveries();
   const [tab, setTab] = useState<Tab>('ledger');
+  const [wanted, setWanted] = useState<string | null>(null);
   const open = ledger.cases.filter(isOpen);
   const due = open.filter((c) => chaseDue(c, k.now)).length;
   const sim = k.workspace === 'sandbox';
@@ -80,20 +82,22 @@ export function Recoveries() {
         {(
           [
             ['ledger', `Ledger (${open.length} open)`],
+            ['flow', 'Where it went'],
             ['findings', 'Findings'],
             ['chase', `Ageing and chases${due ? ` (${due} due)` : ''}`],
             ['statement', 'Gainshare statement'],
             ['value', 'Value'],
           ] as [Tab, string][]
         ).map(([t, l]) => (
-          <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', tab === t ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+          <button key={t} aria-pressed={tab === t} onClick={() => (setTab(t), setWanted(null))} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', tab === t ? 'bg-ink text-bg' : 'hover:bg-hover')}>
             {l}
           </button>
         ))}
       </div>
       {sim && <p className="border-b border-line bg-amberbg px-5 py-1.5 text-[12px] text-amber">Sandbox: these recoveries, invoices and claims are simulated. Practice cases are marked as such.</p>}
       <div className="scroll-y min-h-0 flex-1">
-        {tab === 'ledger' && <Ledger />}
+        {tab === 'ledger' && <Ledger start={wanted} />}
+        {tab === 'flow' && <RecoveryFlow cases={ledger.cases} onOpen={(id) => (setWanted(id), setTab('ledger'))} />}
         {tab === 'findings' && <Findings />}
         {tab === 'chase' && <Chase />}
         {tab === 'statement' && <Statement />}
@@ -103,10 +107,10 @@ export function Recoveries() {
   );
 }
 
-function Ledger() {
+function Ledger({ start }: { start: string | null }) {
   const { k, ledger, ships } = useRecoveries();
-  const [sel, setSel] = useState<string | null>(null);
-  const [show, setShow] = useState<'open' | 'all'>('open');
+  const [sel, setSel] = useState<string | null>(start);
+  const [show, setShow] = useState<'open' | 'all'>(start ? 'all' : 'open');
   const [msg, setMsg] = useState('');
   const cand = useMemo(() => candidates(k.invoices, k.claims, ships, ledger), [k.invoices, k.claims, ships, ledger]);
   const list = show === 'open' ? ledger.cases.filter(isOpen) : ledger.cases;

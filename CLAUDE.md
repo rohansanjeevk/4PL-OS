@@ -18,7 +18,7 @@ Read `docs/ARCHITECTURE.md` before changing the kernel.
 - `pnpm check` / `pnpm check <name>` – runs one file in `tests/logic` as a script; the files that do not
   import `./_ok` are diagnostics that print findings, not tests
 - `pnpm check:bundle` – after `pnpm build:artifact`: `artifact/` must be ready to publish (every file it refers to
-  is in it by a relative path, at most 256 files, none over 32 MiB, no outside hosts beyond the allowed list)
+  is in it by a relative path, at most 400 files, none over 32 MiB, no outside hosts beyond the allowed list)
 - `pnpm test:backend` – the Supabase provider and row-level security against a running Supabase
   (`pnpm supabase start`); the sign-in browser test is `playwright test --config tests/backend/playwright.config.ts`
   (README "Backend and sign-in")
@@ -74,9 +74,9 @@ The same source is published as a Claude artifact and runs standalone. Keep both
 
 Artifact constraints to respect in shared code:
 
-- The artifact is **a folder of files** (#309): at most 256 files, 32 MiB each, and at most 64 MiB in one publish call,
-  so it goes up in parts (`node scripts/publish-plan.mjs`, #361). `check:bundle` holds the whole folder to a 150 MiB
-  budget; only extensions the service serves are allowed (a binary fetched as bytes ships as `.wasm`, #359). Claude
+- The artifact is **a folder of files** (#309): at most 32 MiB a file, and at most 256 files and 64 MiB in one publish call,
+  so it goes up in parts (`node scripts/publish-plan.mjs`, #361). `check:bundle` holds the whole folder to our own budget, 400 files
+  and 150 MiB; only extensions the service serves are allowed (a binary fetched as bytes ships as `.wasm`, #359). Claude
   serves it under a sub-path, so every reference must be relative (Parcel's `--public-url ./` does this).
 - **A new top-level screen loads on demand**: add it to `src/ui/screens.tsx`, not as a static import in
   `Shell.tsx`. Inside a screen, a heavy part used by few people (a 3D view, a big library) can be

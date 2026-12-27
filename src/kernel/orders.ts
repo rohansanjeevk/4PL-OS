@@ -312,9 +312,10 @@ export interface Ranked extends Quote {
   carbonInr: number; // the same, at the internal carbon price (0 when carbon is not priced in)
 }
 
-export function rankLeg(load: LoadPlan, legSeq: number, weightKg: number, volumeCbm: number, cards: Map<string, Scorecard>, w: Weights = activeWeights(), carbonPriceInr = 0): Ranked[] {
+/** `price` replaces a carrier's catalogue quote with a better-founded price (a contract or a bid) before ranking (#1173). */
+export function rankLeg(load: LoadPlan, legSeq: number, weightKg: number, volumeCbm: number, cards: Map<string, Scorecard>, w: Weights = activeWeights(), carbonPriceInr = 0, price?: (q: Quote) => Quote): Ranked[] {
   const leg = laneLegTemplates(load.laneId).find((l) => l.seq === legSeq)!;
-  const quotes = eligibleParties(leg.mode, leg.from).map((p) => quote(p.id, leg, load.equipment, weightKg, volumeCbm, load.laneId));
+  const quotes = eligibleParties(leg.mode, leg.from).map((p) => quote(p.id, leg, load.equipment, weightKg, volumeCbm, load.laneId)).map((q) => (price ? price(q) : q));
   // with a carbon price, a carrier's cost is its rate plus what its emissions would cost
   const co2 = new Map(quotes.map((q) => [q.partyId, quoteCo2(q.partyId, leg.mode, leg.from, leg.to, weightKg).kg]));
   const all = (q: Quote) => q.rateInr + ((co2.get(q.partyId) ?? 0) / 1000) * carbonPriceInr;

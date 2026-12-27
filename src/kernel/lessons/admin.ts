@@ -211,7 +211,7 @@ export const ADMIN: Track = {
           done: 'Off again, and both changes are in the history.',
         },
       ],
-      wrap: 'When the terms change, every use goes off until an admin agrees again. Playbooks reach other teams only while “Lessons and playbooks” is on in the live workspace.',
+      wrap: 'When the terms change, every use goes off until an admin agrees again. Playbooks reach other teams only while “Lessons and playbooks” is on in the live workspace. In the sandbox, “Lane rate and reliability indices” shows simulated rate, transit and on-time indices only above 5 teams and 20 observations, with methodology, licence wording and downloads; no live API or key exists yet.',
     },
     {
       id: 'ad-governance-duplicate',
@@ -243,7 +243,7 @@ export const ADMIN: Track = {
           ['They are rewritten to the new id', 'They are deleted', 'They stop counting anywhere'],
         ),
       ],
-      wrap: 'The duplicate leaves every list, its old id still resolves to the survivor, and data quality, analytics and carrier scorecards group it under the canonical carrier.',
+      wrap: 'The duplicate leaves every list, its old id still resolves to the survivor, and data quality, analytics and carrier scorecards group it under the canonical carrier. Its rate cards and invoices follow: the freight audit prices a leg or invoice that names the duplicate on the surviving carrier’s card.',
     },
     {
       id: 'ad-governance-quality',
@@ -437,6 +437,13 @@ export const ADMIN: Track = {
           'Read the line above the stress-test table: counted stock cover where a site holds stock, otherwise the assumed cover you set.',
           'No stock is counted for it, so its survival time is the assumption you entered, not a measurement',
           ['The carrier guaranteed that cover', 'The figure is measured from past shocks', 'The node cannot be stress-tested'],
+        ),
+        question(
+          'supplier',
+          'In the risk cascade you make a supplier the node lost, and a receiving site is grey. What does grey mean?',
+          'Suppliers linked to a site under \u201cSupplier risk\u201d appear in the cascade\u2019s \u201cNode lost\u201d list. Read the note under the cascade when one is chosen.',
+          'No stock cover is on record for the items it needs, so when it runs out is not known',
+          ['It lasts until the supplier is back', 'It runs out on the assumed cover of 10 days', 'It takes nothing from that supplier'],
         ),
       ],
       wrap: 'The twin\u2019s stress test simulates the futures themselves; this screen compares recovery with survival per node and links each at-risk node to its playbook.',

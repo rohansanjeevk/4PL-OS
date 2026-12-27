@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import type { ExceptionState, ResolutionCode } from '@/kernel/types';
 import { Btn } from './bits';
 import { abs } from './format';
 import { Escalation } from './Escalation';
-import { NotesPanel } from './Notes';
+import { NotesPanel, Unsaved } from './Notes';
+import { useDraft, useHold } from './drafts';
 
 export const REASONS: { v: ResolutionCode; l: string }[] = [
   { v: 'CARRIER_CONFIRMED_NEW_ETA', l: 'Carrier confirmed new ETA' },
@@ -15,18 +16,27 @@ export const REASONS: { v: ResolutionCode; l: string }[] = [
   { v: 'NO_ACTION_NEEDED', l: 'No action needed' },
 ];
 
+const FIRST: ResolutionCode = 'CARRIER_CONFIRMED_NEW_ETA';
+
 export function ExcActions({ x, compact = false, resolveSignal = 0 }: { x: ExceptionState; compact?: boolean; resolveSignal?: number }) {
   const k = useKernel();
-  const [resolving, setResolving] = useState(false);
-  const [reason, setReason] = useState<ResolutionCode>('CARRIER_CONFIRMED_NEW_ETA');
-  const [note, setNote] = useState('');
-  const [commenting, setCommenting] = useState(false);
-  const [text, setText] = useState('');
+  // what is typed belongs to this exception, not to the panel (#1164)
+  const target = { kind: 'exception', id: x.id } as const;
+  const resolution = useDraft<{ open: boolean; reason: ResolutionCode; note: string }>(k, target, 'resolve');
+  const { open: resolving, reason, note } = resolution.value ?? { open: false, reason: FIRST, note: '' };
+  const comment = useDraft<{ open: boolean; text: string }>(k, target, 'comment');
+  const { open: commenting, text } = comment.value ?? { open: false, text: '' };
   const [busy, setBusy] = useState(false);
   const [esc, setEsc] = useState(false);
   const done = x.state === 'resolved' || x.state === 'cleared';
+  useHold(k, target, 'escalation', esc);
+  const setResolving = (open: boolean) => resolution.set(open || note.trim() || reason !== FIRST ? { open, reason, note } : null);
+  const signalled = useRef(resolveSignal); // a panel that opens later must not answer an earlier press of r
   useEffect(() => {
-    if (resolveSignal) setResolving(true);
+    if (resolveSignal === signalled.current) return;
+    signalled.current = resolveSignal;
+    if (!done) setResolving(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resolveSignal]);
   const run = async (f: () => Promise<void>) => {
     setBusy(true);
@@ -53,10 +63,10 @@ export function ExcActions({ x, compact = false, resolveSignal = 0 }: { x: Excep
               Assign to me
             </Btn>
           )}
-          <Btn kind="line" disabled={busy || ro} onClick={() => setResolving((r) => !r)} title="Resolve (r)">
+          <Btn kind="line" disabled={busy || ro} onClick={() => setResolving(!resolving)} title="Resolve (r)">
             Resolve…
           </Btn>
-          <Btn disabled={busy || ro} onClick={() => setCommenting((c) => !c)}>
+          <Btn disabled={busy || ro} onClick={() => comment.set(commenting && !text.trim() ? null : { open: !commenting, text })}>
             Comment
           </Btn>
           <Btn kind="ai" onClick={() => setEsc(true)} title="Claude drafts an email to the carrier; you approve it">
@@ -69,24 +79,29 @@ export function ExcActions({ x, compact = false, resolveSignal = 0 }: { x: Excep
           className="space-y-1.5 rounded-[4px] border border-line bg-raise p-2"
           onSubmit={(e) => {
             e.preventDefault();
-            run(async () => {
-              await k.resolve(x.id, x.shipmentId, reason, note.trim() || undefined);
-              setResolving(false);
-            });
+            run(() => resolution.save(() => k.resolve(x.id, x.shipmentId, reason, note.trim() || undefined)));
           }}
         >
-          <select value={reason} onChange={(e) => setReason(e.target.value as ResolutionCode)} className="h-7 w-full rounded-[4px] border border-line bg-raise px-1.5 text-[16px] sm:text-[12.5px]" aria-label="Resolution reason">
+          <select value={reason} onChange={(e) => resolution.set({ open: true, reason: e.target.value as ResolutionCode, note })} className="h-7 w-full rounded-[4px] border border-line bg-raise px-1.5 text-[16px] sm:text-[12.5px]" aria-label="Resolution reason">
             {REASONS.map((r) => (
               <option key={r.v} value={r.v}>
                 {r.l}
               </option>
             ))}
           </select>
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note for the audit trail (optional)" className="h-7 w-full rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]" />
-          <Btn kind="solid" type="submit" disabled={busy}>
+          <input value={note} readOnly={resolution.saving} onChange={(e) => resolution.set({ open: true, reason, note: e.target.value })} placeholder="Note for the audit trail (optional)" className="h-7 w-full rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]" />
+          <Btn kind="solid" type="submit" disabled={busy || resolution.saving}>
             Resolve
           </Btn>
         </form>
+      )}
+      {done && !resolution.saving && note.trim() && (
+        <Unsaved
+          target={target}
+          what={`This exception ${x.state === 'resolved' ? 'was resolved' : 'cleared'} before your resolution was saved. The note you had typed:`}
+          text={note.trim()}
+          onDone={() => resolution.set(null)}
+        />
       )}
       {commenting && (
         <form
@@ -94,15 +109,11 @@ export function ExcActions({ x, compact = false, resolveSignal = 0 }: { x: Excep
           onSubmit={(e) => {
             e.preventDefault();
             if (!text.trim()) return;
-            run(async () => {
-              await k.comment(x.id, x.shipmentId, text.trim());
-              setText('');
-              setCommenting(false);
-            });
+            run(() => comment.save(() => k.comment(x.id, x.shipmentId, text.trim())));
           }}
         >
-          <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a comment" className="h-7 flex-1 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]" />
-          <Btn kind="solid" type="submit" disabled={busy}>
+          <input autoFocus={!text} value={text} readOnly={comment.saving} onChange={(e) => comment.set({ open: true, text: e.target.value })} placeholder="Add a comment" className="h-7 flex-1 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]" />
+          <Btn kind="solid" type="submit" disabled={busy || comment.saving}>
             Post
           </Btn>
         </form>
@@ -127,7 +138,7 @@ export function ExcActions({ x, compact = false, resolveSignal = 0 }: { x: Excep
           )}
         </ul>
       ) : null}
-      {!compact && <NotesPanel target={{ kind: 'exception', id: x.id }} className="pt-1" />}
+      {!compact && <NotesPanel target={target} className="pt-1" />}
     </div>
   );
 }

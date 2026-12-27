@@ -2,7 +2,9 @@
 // ships in the artifact folder. While it loads and draws, no request leaves the page's origin: no tile server,
 // no glyphs, no sprites, no CDN. MapLibre and its basemap come in their own files, only when the tab opens.
 // Picking a site shows it close up (#333) without any request either.
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 test('lanes map: lanes and sites on a bundled basemap, with no outside request', async ({ app, page, site }) => {
   test.setTimeout(180_000);

@@ -26,7 +26,7 @@ test('delivery dates with their likelihood, the cost of an earlier one, and how 
   await sec.getByRole('button', { name: 'What would an earlier 90% date cost?' }).click();
   await expect(sec).toContainText(/Nothing extra|No lever still open/);
   await sec.getByRole('button', { name: /How have dates like these held/ }).click();
-  await expect(sec).toContainText(/How such dates have held|Not enough shipments forecast/);
+  await expect(sec).toContainText(/How such dates have held|Not enough shipments forecast/, { timeout: 45_000 }); // scores the last weeks' forecasts, slow on a busy machine
   await page.keyboard.press('Escape');
   await page.evaluate(() => (location.hash = 'analytics'));
   await main.getByRole('button', { name: 'Client report pack' }).click();

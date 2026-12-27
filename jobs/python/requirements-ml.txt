@@ -1,0 +1,9 @@
+# Libraries for the model comparison (#1174), apart from requirements.txt so neither set of pins can break the other.
+# Never imported by the app, the proxy or the worker.
+flaml[automl]==2.8.0   # MIT: tries models and settings; brings LightGBM (MIT) and XGBoost (Apache-2.0)
+scikit-learn==1.10.0   # BSD-3-Clause
+lightgbm==4.7.0        # MIT
+statsforecast==2.1.1   # Apache-2.0: AutoARIMA
+onnx==1.24.0           # Apache-2.0
+onnxmltools==1.17.0    # Apache-2.0: LightGBM to ONNX
+skl2onnx==1.21.0       # Apache-2.0: scikit-learn to ONNX

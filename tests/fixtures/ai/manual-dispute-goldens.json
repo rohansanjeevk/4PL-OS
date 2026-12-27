@@ -1,0 +1,12 @@
+{
+  "routine": {
+    "words": "When a road leg goes quiet, ask the carrier. If there is no reply after 6 hours, hand it to a person.",
+    "good": {"name":"Quiet trucks","on":["SILENT_LEG"],"steps":[{"checks":[],"action":{"kind":"chase"}},{"checks":[{"kind":"asked","hours":6}],"action":{"kind":"brief"}}],"left":[]},
+    "bad": {"name":"Quiet trucks","on":["SILENT_LEG"],"steps":[{"checks":[],"action":{"kind":"send_client_email"}},{"checks":[{"kind":"asked","hours":99}],"action":{"kind":"brief"}}],"left":[]}
+  },
+  "escalation": {
+    "good": {"subject":"Practice shipment 4PL-2612-0042","body":"Please confirm the recovery plan for 4PL-2612-0042, LR-55120."},
+    "bad": {"subject":"Practice shipment 4PL-2612-0042","body":"Please also check SHP-9999 and LR-55120."}
+  },
+  "dispute": {"passage":"Detention: 4 free hours, then INR 500 per hour.","invented":"Additional charge INR 7777."}
+}

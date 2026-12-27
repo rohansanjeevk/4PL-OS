@@ -254,7 +254,7 @@ const fieldsOf = (kind: SheetKind | Field[]) => (Array.isArray(kind) ? kind : SH
  * 3.215 shown as 3.22 imports as 3.215. Dates (read with cellDates) become "dd-mm-yyyy hh:mm" as the sheet shows
  * them; a number formatted with leading zeros (a PO shown as 000123) keeps its shown text.
  */
-export function sheetRows(X: typeof XLSXNS, ws: XLSXNS.WorkSheet): string[][] {
+export function sheetRows(X: typeof XLSXNS, ws: XLSXNS.WorkSheet, opts: { iso?: boolean } = {}): string[][] {
   if (!ws?.['!ref']) return [];
   const r = X.utils.decode_range(ws['!ref']);
   const p2 = (n: number) => String(n).padStart(2, '0');
@@ -269,7 +269,8 @@ export function sheetRows(X: typeof XLSXNS, ws: XLSXNS.WorkSheet): string[][] {
       else if (c.t === 'd' && c.v instanceof Date) {
         // SheetJS 0.20 gives a date cell as the sheet's wall-clock time in UTC, whatever the browser's time zone
         const d = c.v;
-        t = `${p2(d.getUTCDate())}-${p2(d.getUTCMonth() + 1)}-${d.getUTCFullYear()}${d.getUTCHours() || d.getUTCMinutes() ? ` ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}` : ''}`;
+        // `iso` writes yyyy-mm-dd, so a real date cell is told apart from a date typed as text (#1204)
+        t = `${opts.iso ? d.toISOString().slice(0, 10) : `${p2(d.getUTCDate())}-${p2(d.getUTCMonth() + 1)}-${d.getUTCFullYear()}`}${d.getUTCHours() || d.getUTCMinutes() ? ` ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}` : ''}`;
       } else if (c.t === 'n') t = c.w && /^0\d+$/.test(c.w) ? c.w : String(c.v);
       else if (c.t === 'b') t = c.v ? 'TRUE' : 'FALSE';
       else if (c.t === 'e') t = '';
@@ -282,12 +283,12 @@ export function sheetRows(X: typeof XLSXNS, ws: XLSXNS.WorkSheet): string[][] {
 }
 
 /** Rows of cells (first row the header) to records keyed by header; blank rows are dropped but keep their numbers. */
-export function toRecords(rows: string[][]): { headers: string[]; records: { row: number; r: Record<string, string> }[] } {
+export function toRecords(rows: string[][], headerRow?: number): { headers: string[]; records: { row: number; r: Record<string, string> }[] } {
   // The header is the first row with two or more cells filled, so the note lines on top of a workbook this OS
   // exported (a title, what it is, whether it is simulated) are skipped and the file imports again as it is.
   const filled = (cells: string[] | undefined) => (cells ?? []).filter((c) => String(c ?? '').trim()).length;
   const found = rows.slice(0, 10).findIndex((r) => filled(r) >= 2);
-  const at = found < 0 ? 0 : found;
+  const at = headerRow ?? (found < 0 ? 0 : found);
   const headers = (rows[at] ?? []).map((h) => String(h ?? '').trim());
   const records: { row: number; r: Record<string, string> }[] = [];
   rows.slice(at + 1).forEach((cells, i) => {
@@ -305,11 +306,13 @@ export interface RowError {
   /** the sheet the row is on, when a whole workbook is read (#371) */
   sheet?: string;
 }
-/** A number as a sheet holds it: thousands separators, spaces and a currency sign or code are ignored; NaN when unreadable. */
+/** A number as a sheet holds it: thousands separators, spaces and a currency sign or code are ignored, a trailing /- (exactly that many rupees, no paise, as Indian invoices write it) is part of the number, and a number in parentheses is negative, as accounting exports write a credit; NaN when unreadable. */
 export const sheetNum = (s: string | undefined) => num(s);
 const num = (s: string | undefined) => {
   if (s == null) return NaN;
-  const t = s.replace(/[,\s₹$€]/g, '').replace(/(inr|usd|eur)$/i, '');
+  const t = s.replace(/[,\s₹$€]/g, '').replace(/(inr|usd|eur)$/i, '').replace(/(\d)\/-$/, '$1').replace(/(\d)\/-(\))$/, '$1$2');
+  const credit = /^\((\d+(?:\.\d+)?)\)$/.exec(t);
+  if (credit) return -Number(credit[1]);
   return t === '' ? NaN : Number(t);
 };
 const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -335,6 +338,27 @@ export function readOrders(rows: string[][], m: SheetMapping, existing: { has: (
   const { records } = toRecords(rows);
   const miss = missingFields(m, 'orders');
   if (miss.length) return { orders: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
+  // A comma decimal must not be silently read as thousands in an order.
+  const badGrouping = (raw: string) => {
+    const value = raw.replace(/[^0-9.,]/g, '');
+    if (!value.includes(',')) return false;
+    const [integer, ...decimals] = value.split('.');
+    return decimals.length > 1 || decimals.some(d => !/^\d+$/.test(d)) || !/^(?:\d{1,3}(?:,\d{3})+|\d{1,3}(?:,\d{2})*,\d{3})$/.test(integer);
+  };
+  // The general date reader accepts prefixes; order dates must use the whole cell.
+  const orderDate = (raw: string, tz: string) => {
+    const value = raw.trim();
+    const numeric = /^\d+(?:\.\d+)?$/;
+    const iso = /^\d{4}-\d{2}-\d{2}(?:[ T](?:\d{1,2}:\d{2}|\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:[zZ]|[+-]\d{2}:?\d{2})))?$/;
+    const dayFirst = /^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}(?:[ T,]+\d{1,2}[:.]\d{2})?$/;
+    const monthName = /^\d{1,2}[ \-/][A-Za-z]{3,}\.?[ \-/,]+(?:\d{2}|\d{4})(?:[ T,]+\d{1,2}[:.]\d{2})?$/;
+    const parts = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+    if (parts) {
+      const [year, month, day] = parts.slice(1).map(Number), check = new Date(Date.UTC(year, month - 1, day));
+      if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return undefined;
+    }
+    return value && (numeric.test(value) || iso.test(value) || dayFirst.test(value) || monthName.test(value)) ? sheetDate(value, tz) : undefined;
+  };
   const by = new Map<string, { o: Order; row: number; err: RowError[] }>();
   const errors: RowError[] = [];
   for (const { row, r } of records) {
@@ -347,17 +371,34 @@ export function readOrders(rows: string[][], m: SheetMapping, existing: { has: (
     const clientId = clientByText(g('client'));
     const origin = resolveLocation(g('origin'));
     const destination = resolveLocation(g('destination'));
-    const readyAt = origin ? sheetDate(g('ready'), LOC[origin].tz) : undefined;
-    const requiredAt = destination ? sheetDate(g('required'), LOC[destination].tz) : undefined;
+    const readyAt = origin ? orderDate(g('ready'), LOC[origin].tz) : undefined;
+    const requiredAt = destination ? orderDate(g('required'), LOC[destination].tz) : undefined;
     const w = num(g('weight')),
       v = num(g('volume')),
       q = num(g('qty'));
     const lineErr: RowError[] = [];
-    if (!(w >= 0)) lineErr.push({ row, msg: `weight "${g('weight')}" is not a number` });
-    if (!(v >= 0)) lineErr.push({ row, msg: `volume "${g('volume')}" is not a number` });
+    for (const [key, label] of [['weight', 'Weight in kg'], ['volume', 'Volume in cubic metres'], ['qty', 'Quantity']] as const) {
+      if (badGrouping(g(key))) lineErr.push({ row, msg: `${label} "${g(key)}" has unclear commas or decimal points. Use a decimal point and complete thousands groups in this row.` });
+    }
+    if (!badGrouping(g('weight')) && !(Number.isFinite(w) && w >= 0)) lineErr.push({ row, msg: `Weight "${g('weight')}" must be a number of kg of zero or more. Enter a valid weight in this row.` });
+    if (!badGrouping(g('volume')) && !(Number.isFinite(v) && v >= 0)) lineErr.push({ row, msg: `Volume "${g('volume')}" must be a number of cubic metres of zero or more. Enter a valid volume in this row.` });
+    if (!badGrouping(g('qty')) && g('qty').trim() && !(Number.isFinite(q) && q > 0)) lineErr.push({ row, msg: `Quantity "${g('qty')}" must be a number above zero. Enter a valid quantity in this row.` });
     const line = { sku: g('sku'), description: g('description'), qty: q > 0 ? q : 1, weightKg: w || 0, volumeCbm: v || 0 };
     const ex = by.get(po);
     if (ex) {
+      // A repeated PO is another line of the same order, not permission to ignore its order-level fields.
+      const repeatProblem = (msg: string) => lineErr.push({ row, msg });
+      if (!clientId) repeatProblem(`Client "${g('client')}" is missing or unknown. Enter the same known client as row ${ex.row}.`);
+      else if (clientId !== ex.o.clientId) repeatProblem(`Client differs from row ${ex.row}. Enter the same client for every line of this PO.`);
+      if (!origin) repeatProblem(`Origin "${g('origin')}" is missing or unknown. Enter the same origin as row ${ex.row}.`);
+      else if (origin !== ex.o.origin) repeatProblem(`Origin differs from row ${ex.row}. Enter the same origin for every line of this PO.`);
+      if (!destination) repeatProblem(`Destination "${g('destination')}" is missing or unknown. Enter the same destination as row ${ex.row}.`);
+      else if (destination !== ex.o.destination) repeatProblem(`Destination differs from row ${ex.row}. Enter the same destination for every line of this PO.`);
+      if (!readyAt) repeatProblem(`Ready date "${g('ready')}" is missing or unreadable. Enter the same valid date as row ${ex.row}.`);
+      else if (readyAt !== ex.o.readyAt) repeatProblem(`Ready date differs from row ${ex.row}. Enter the same ready date for every line of this PO.`);
+      if (!requiredAt) repeatProblem(`Required date "${g('required')}" is missing or unreadable. Enter the same valid date as row ${ex.row}.`);
+      else if (requiredAt + 18 * 3600_000 !== ex.o.requiredAt) repeatProblem(`Required date differs from row ${ex.row}. Enter the same required date for every line of this PO.`);
+      if (g('incoterm').trim() && g('incoterm').trim().toUpperCase() !== ex.o.incoterm.trim().toUpperCase()) repeatProblem(`Incoterm differs from row ${ex.row}. Enter the same incoterm for every line of this PO.`);
       ex.err.push(...lineErr);
       ex.o.lines.push(line);
       ex.o.weightKg += line.weightKg;
@@ -369,8 +410,8 @@ export function readOrders(rows: string[][], m: SheetMapping, existing: { has: (
     if (!origin) err.push({ row, msg: `unknown place "${g('origin')}"` });
     if (!destination) err.push({ row, msg: `unknown place "${g('destination')}"` });
     if (origin && destination && !lanesFor(origin, destination, clientId).length) err.push({ row, msg: `no lane ${LOC[origin].name} → ${LOC[destination].name}` });
-    if (origin && !readyAt) err.push({ row, msg: `unreadable ready date "${g('ready')}"` });
-    if (destination && !requiredAt) err.push({ row, msg: `unreadable required date "${g('required')}"` });
+    if (origin && !readyAt) err.push({ row, msg: `Ready date "${g('ready')}" is missing or unreadable. Enter a valid date in this row, such as 05 Jan 2027.` });
+    if (destination && !requiredAt) err.push({ row, msg: `Required date "${g('required')}" is missing or unreadable. Enter a valid date in this row, such as 30 Jan 2027.` });
     by.set(po, {
       row,
       err,

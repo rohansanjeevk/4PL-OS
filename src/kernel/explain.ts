@@ -8,7 +8,7 @@
 //    milestones, and each stage is compared with its plan. A stage with an unreported end is a gap,
 //    never a zero.
 import type { MilestoneCode, Mode, ShipmentState } from './types';
-import { change, MIN_N, type Change, type Dimension, type Measure, type Row } from './metrics';
+import { change, MIN_N, rowChainKg, type Change, type Dimension, type Measure, type Row } from './metrics';
 
 const H = 36e5;
 
@@ -35,7 +35,7 @@ function partsFor(m: Measure, cap: [number, number]): ((rows: Row[]) => Parts) |
         return { num: p.reduce((a, x) => a + x.revenueInr! - x.costInr! + (x.recoveredInr ?? 0), 0), den: p.reduce((a, x) => a + x.revenueInr!, 0) };
       };
     case 'intensity':
-      return (r) => ({ num: r.reduce((a, x) => a + x.co2Kg * 1000, 0), den: r.reduce((a, x) => a + x.tkm, 0) });
+      return (r) => ({ num: r.reduce((a, x) => a + rowChainKg(x) * 1000, 0), den: r.reduce((a, x) => a + x.tkm, 0) });
     case 'exceptions':
       return (r) => ({ num: r.reduce((a, x) => a + x.exceptions, 0), den: r.length });
     default:

@@ -8,6 +8,7 @@ import { WEEK } from '../../src/kernel/allocation';
 import { roleFor } from '../../src/kernel/roles';
 import { fitRisk } from '../../src/kernel/work/mlforest';
 import { fitVolume } from '../../src/kernel/work/mlets';
+import { fitSeries } from '../../src/kernel/work/mlseries';
 import { fitUnusual } from '../../src/kernel/work/mliforest';
 import type { MlEngine } from '../../src/kernel/mlengine';
 import { creationEvent, dueEvents, makePlan } from '../../src/kernel/sim';
@@ -47,15 +48,15 @@ const ships = new Map(
     return [id, project([c, ...dueEvents(project([c], now).get(id)!, new Set(), now)], now).get(id)!] as const;
   }),
 );
-const engine: MlEngine = { id: 't', label: '', volumeLabel: '', unusualLabel: '', risk: fitRisk, volume: fitVolume, unusual: fitUnusual };
+const engine: MlEngine = { id: 't', label: '', volumeLabel: '', unusualLabel: '', risk: fitRisk, volume: fitVolume, unusual: fitUnusual, series: fitSeries };
 const data = { ships, invoices: [], now, required: () => undefined, project: (evs: KernelEvent[], asOf: number) => [...project(evs, now, asOf).values()][0] };
 const t = buildRisk({ ships: ships.values(), now, leadD: 7, project: data.project });
 const fit = await fitRisk(riskJob(t, 936));
 const c = judgeRisk(t, fit, ships);
 const again = await runWatch(risk, data, engine, 936);
 ok('a watch gives the answer the screen gave', 'run' in again && JSON.stringify(again.run) === JSON.stringify(riskRun(t, fit, c)));
-const better = riskRun(t, fit, { ...c, change: { ...c.change, verdict: 'better' } });
-const unclear = riskRun(t, fit, { ...c, change: { ...c.change, verdict: 'unclear' } });
+const better = riskRun(t, fit, { ...c, used: 'model' });
+const unclear = riskRun(t, fit, { ...c, used: 'simple' });
 ok('the model is used only when it is clearly better', better.model && !unclear.model && unclear.way === 'the delay already showing');
 const delay = new Map(t.open.map((o) => [o.sid, o.simple]));
 ok('the simple rule never points at a shipment with no delay showing', unclear.flagged.every((f) => delay.get(f.id)! > 0));

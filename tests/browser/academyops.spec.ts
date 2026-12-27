@@ -1,6 +1,8 @@
 // The Academy's Control tower, Road operations and Ocean and air tracks (#543, part A): a learner completes lessons
 // of each track on an empty sandbox by following their steps. Each step ticks only after the real action.
-import { test, expect, type App } from './fixtures';
+import { test, expect, type App, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 async function openLesson(app: App, title: string) {
   const { page } = app;
@@ -182,6 +184,8 @@ test('control tower: an escalation and the twin', async ({ app, context }) => {
   await main.getByRole('option').filter({ hasText: ref }).first().click();
   await main.locator('div.bg-panel').filter({ hasText: ref }).last().getByRole('button', { name: 'Draft escalation' }).click();
   const dialog = app.page.getByRole('dialog', { name: 'Draft escalation' });
+  await dialog.getByRole('button', { name: 'Draft with Claude' }).click();
+  await expect(dialog.getByText('Claude isn’t available in this view.', { exact: false })).toBeVisible();
   await dialog.getByLabel('Subject').fill(`Breakdown on ${ref}: revised arrival needed`);
   await dialog.getByLabel('Body').fill(`Your truck on ${ref} has broken down. Please send the revised arrival time and the recovery plan by 4 pm today.`);
   await dialog.getByRole('button', { name: 'Copy text' }).click();

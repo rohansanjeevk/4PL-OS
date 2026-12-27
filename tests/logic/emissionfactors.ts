@@ -26,7 +26,7 @@ ok('reverse trade does not match', !!quoteCo2('MAEU', 'ocean', 'NLRTM', 'INNSA',
 ok('source, row, version and date visible', ['private test row', '60% load', 'v3.3', '2026-10'].every(v => t.factor?.label.includes(v)));
 const s = { plan: { weightKg: 2000, clientId: 'C' }, actualDelivery: 1, legs: [{ mode: 'road', partyId: 'TCI', from: 'PNQ', to: 'BHW', details, seq: 1 }] } as unknown as ShipmentState;
 const report = clientReport([s], 'C', 0, 2);
-ok('shipment and report agree without exposing source notes', shipmentCo2(s).kg === t.kg && report.total.kg === Math.round(t.kg) && report.methods[0] === 'GLEC v3.3 · 2026-10');
+ok('shipment and report agree without exposing source notes', shipmentCo2(s).measuredKg === t.kg && shipmentCo2(s).estimatedKg === 0 && report.measured.kg === Math.round(t.kg) && report.total.kg === Math.round(t.kg) && report.methods[0] === 'GLEC v3.3 · 2026-10');
 const override: Factor = { mode: 'road', partyId: 'TCI', version: '1', month: '2026-11', source: 'test fleet', grams: 50 };
 applyFactors([...defaults, event(override)]);
 ok('carrier average wins over class default', truck().factor?.grams === 50);

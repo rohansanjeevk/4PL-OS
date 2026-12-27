@@ -56,8 +56,14 @@ export interface SyncRun {
   refused: { row: number; ref?: string; msg: string }[];
   attempts: number;
   error?: string;
+  /** every refused record, where `refused` keeps only the first 50 (#1205) */
+  refusedCount?: number;
+  /** the field names the connector sent, and how the dates in each read, so feed health can see a change of format */
+  columns?: string[];
+  dates?: Record<string, DateOrder>;
 }
-export type ConnectorEvent = { type: 'CONNECTION_SET'; connection: Connection } | ({ type: 'CONNECTOR_SYNCED' } & SyncRun);
+export type DateOrder = 'dmy' | 'mdy' | 'iso';
+export type ConnectorEvent = { type: 'CONNECTION_SET'; connection: Connection; /** a person confirmed the mapping after the format changed (#1205) */ confirmed?: boolean } | ({ type: 'CONNECTOR_SYNCED' } & SyncRun);
 
 /** Security-pack family of each ConnectorEvent event (#487): a new type above does not type-check until it is mapped
  *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
@@ -143,10 +149,29 @@ export function connectionErrors(c: Connection): string[] {
 export const connectionId = (connectorId: string, entity: ConnectorEntity, name: string) => `${connectorId}-${entity}-${hash(name.trim().toLowerCase()).slice(0, 6)}`.toLowerCase().replace(/[^a-z0-9-]/g, '');
 
 // ---------- a sync ----------
+/** How each field's dates read, where the values settle it; one that fits both day first and month first is left out. */
+export function dateOrders(records: ExternalRecord[]): Record<string, DateOrder> {
+  const out: Record<string, DateOrder> = {};
+  for (const f of recordFields(records)) {
+    const vals = records.map((r) => (r[f] ?? '').trim()).filter(Boolean);
+    const iso = vals.filter((v) => /^\d{4}-\d{1,2}-\d{1,2}(\D|$)/.test(v)).length;
+    const parts = vals.map((v) => /^(\d{1,2})[-/.](\d{1,2})[-/.]\d{2,4}(\D|$)/.exec(v)).filter((m) => m != null);
+    // nine in ten must be dates: an item code can look like one
+    if (vals.length && iso >= vals.length * 0.9) out[f] = 'iso';
+    else if (vals.length && parts.length >= vals.length * 0.9) {
+      const dmy = parts.some((m) => +m[1] > 12);
+      const mdy = parts.some((m) => +m[2] > 12);
+      if (dmy !== mdy) out[f] = dmy ? 'dmy' : 'mdy';
+    }
+  }
+  return out;
+}
 const toRows = (records: ExternalRecord[]): string[][] => {
   const head = recordFields(records);
   return [head, ...records.map((r) => head.map((h) => r[h] ?? ''))];
 };
+/** Records, not reasons: one record can be refused for two reasons. */
+const rowsIn = (errors: { row: number }[]) => new Set(errors.map((e) => e.row)).size;
 export interface SyncResult {
   run: SyncRun;
   orders: Order[];
@@ -154,9 +179,10 @@ export interface SyncResult {
 }
 /** Read the records through the mapping, as the spreadsheet import would. Writes nothing: the caller writes `orders` or `products` (not on a test run) and logs `run`. */
 export function readRecords(c: Connection, records: ExternalRecord[], ctx: { orders: { has: (id: string) => boolean }; master: Pick<ProductMaster, 'items' | 'categories'> }, test: boolean, attempts = 1): SyncResult {
-  const base = { connectionId: c.id, entity: c.entity, test, fetched: records.length, attempts };
+  const dates = dateOrders(records);
+  const base = { connectionId: c.id, entity: c.entity, test, fetched: records.length, attempts, ...(records.length ? { columns: recordFields(records) } : {}), ...(Object.keys(dates).length ? { dates } : {}) };
   const bad = mappingErrors(c.mapping, c.entity, recordFields(records));
-  if (records.length && bad.length) return { run: { ...base, taken: 0, already: 0, refused: [{ row: 1, msg: bad.join('; ') }] }, orders: [], products: [] };
+  if (records.length && bad.length) return { run: { ...base, taken: 0, already: 0, refused: [{ row: 1, msg: bad.join('; ') }], refusedCount: records.length }, orders: [], products: [] };
   const rows = toRows(records);
   const refOf = (row: number) => {
     const r = records[row - 2];
@@ -168,10 +194,10 @@ export function readRecords(c: Connection, records: ExternalRecord[], ctx: { ord
     const r = readOrders(rows, c.mapping, ctx.orders);
     const already = r.errors.filter((e) => / already exists$/.test(e.msg));
     const refused = refusedOf(r.errors.filter((e) => !/ already exists$/.test(e.msg)));
-    return { run: { ...base, taken: r.orders.length, already: already.length, refused: refused.slice(0, MAX_REFUSED_LOGGED) }, orders: r.orders, products: [] };
+    return { run: { ...base, taken: r.orders.length, already: already.length, refused: refused.slice(0, MAX_REFUSED_LOGGED), refusedCount: rowsIn(refused) }, orders: r.orders, products: [] };
   }
   const r = readProducts(rows, c.mapping, ctx.master);
-  return { run: { ...base, taken: r.products.length, already: r.counts.unchanged, refused: refusedOf(r.errors).slice(0, MAX_REFUSED_LOGGED) }, orders: [], products: r.products };
+  return { run: { ...base, taken: r.products.length, already: r.counts.unchanged, refused: refusedOf(r.errors).slice(0, MAX_REFUSED_LOGGED), refusedCount: rowsIn(r.errors) }, orders: [], products: r.products };
 }
 /** Fetch with retries: up to MAX_ATTEMPTS, waiting a little longer each time. A connection that is paused is not fetched. */
 export async function fetchWithRetry(con: Connector, c: Connection, ctx: { now: number; run: number; shipper?: ShipperPlanning }, wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<{ records: ExternalRecord[]; attempts: number; error?: string }> {

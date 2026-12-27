@@ -5,7 +5,7 @@ import type { Mode } from '@/kernel/types';
 import { FALLBACK } from '@/kernel/lateness';
 import { clientCopy, laneName, newLane, priceLane, projectQuotes, ratesFromQuote, winRate, type Quote, type QuoteLane, type QuoteState } from '@/kernel/quote';
 import { askedByLabel, offerFor, orderFromRequest, orderIdFor, projectRequests, quoteFromRequest, REQUEST_STATUS, type QuoteRequest, type RequestState, type Via } from '@/kernel/portalquote';
-import { Btn, cx, Empty, Intro, ModeIcon, PageHead } from './bits';
+import { Btn, cx, Empty, Intro, ModeIcon, PageHead, rowOpen } from './bits';
 import { QuoteRequestForm } from './QuoteRequestForm';
 import { day } from './format';
 
@@ -64,7 +64,7 @@ export function QuotesView() {
           </thead>
           <tbody>
             {list.map((q) => (
-              <tr key={q.id} onClick={() => (setSel(q.id), setCreating(false))} className={cx('cursor-pointer border-b border-line2', cur?.id === q.id ? 'bg-sel' : 'hover:bg-hover')}>
+              <tr key={q.id} {...rowOpen(() => (setSel(q.id), setCreating(false)))} className={cx('cursor-pointer border-b border-line2', cur?.id === q.id ? 'bg-sel' : 'hover:bg-hover')}>
                 <td className="mono px-5 py-1.5">{q.number}</td>
                 <td>{q.clientId ? CLIENT[q.clientId]?.name ?? q.clientId : `${q.prospect ?? 'Prospect'} (prospect)`}</td>
                 <td>{q.title}</td>
@@ -125,7 +125,7 @@ function NewQuote({ count, from, onDone }: { count: number; from?: QuoteRequest 
             <option value="">A prospect</option>
           </select>
         </label>
-        {!clientId && <input className={cx(input, 'w-[180px]')} placeholder="Prospect’s name" value={prospect} onChange={(e) => setProspect(e.target.value)} />}
+        {!clientId && <input className={cx(input, 'w-[180px]')} aria-label="Prospect’s name" placeholder="Prospect’s name" value={prospect} onChange={(e) => setProspect(e.target.value)} />}
         <label className="flex items-center gap-1.5">
           Title <input className={cx(input, 'w-[200px]')} value={title} onChange={(e) => setTitle(e.target.value)} />
         </label>

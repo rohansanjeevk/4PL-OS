@@ -2,9 +2,12 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, PARTY } from '@/kernel/ref';
 import { projectInventory } from '@/kernel/inventory';
+import { ordersByShipment } from '@/kernel/stock';
+import { stakes } from '@/kernel/suppliers';
+import { DEFAULT_WEIGHTS, scoreCarriers } from '@/kernel/carrierscore';
 import {
-  RISK_SCOPES, RISK_SCOPE_LABEL, playbookErrors, practiceRisk, projectRisk, registerFlags, resilienceNodes,
-  resilienceStress, riskBand, riskEntryErrors, riskScore, type Playbook, type RiskEntry, type RiskScope,
+  ON_TIME_FLOOR, RISK_SCOPES, RISK_SCOPE_LABEL, SUGGESTION_SOURCE_LABEL, playbookErrors, practiceRisk, projectRisk, registerFlags, resilienceNodes,
+  resilienceStress, riskBand, riskEntryErrors, riskScore, suggestRisks, type Playbook, type RiskEntry, type RiskScope, type RiskSuggestion,
 } from '@/kernel/risk';
 import { Btn, cx, Empty, Intro, PageHead } from './bits';
 import { RiskCascade } from './RiskCascade';
@@ -20,9 +23,19 @@ export function RiskResilience() {
   const k = useKernel();
   const state = useMemo(() => projectRisk(k.events), [k.events]);
   const flags = useMemo(() => registerFlags(state, k.now), [state, k.now]);
-  const nodes = useMemo(
-    () => resilienceNodes(k.shipments.values(), projectInventory(k.events, k.shipments.values(), k.now).positions),
-    [k.events, k.shipments, k.now],
+  const positions = useMemo(() => projectInventory(k.events, k.shipments.values(), k.now).positions, [k.events, k.shipments, k.now]);
+  const nodes = useMemo(() => resilienceNodes(k.shipments.values(), positions), [k.shipments, positions]);
+  const supply = useMemo(
+    () => ({ map: k.supply, held: stakes(k.shipments.values(), k.orders.values(), ordersByShipment(k.orders)), positions, named: k.onboarding.names, now: k.now }),
+    [k.supply, k.shipments, k.orders, positions, k.onboarding.names, k.now],
+  );
+  const scores = useMemo(
+    () => scoreCarriers({ ships: [...k.archived.values(), ...k.shipments.values()], invoices: k.invoices, tenders: k.tenders, from: k.now - 90 * 864e5, to: k.now, weights: DEFAULT_WEIGHTS }),
+    [k.archived, k.shipments, k.invoices, k.tenders, k.now],
+  );
+  const suggestions = useMemo(
+    () => suggestRisks({ state, radar: k.radar, supply: k.supply, scores, nodes, nameOf: subjectName }),
+    [state, k.radar, k.supply, scores, nodes],
   );
   const [shockDays, setShockDays] = useState(14);
   const [recoveryDays, setRecoveryDays] = useState(3);
@@ -37,6 +50,10 @@ export function RiskResilience() {
   const [form, setForm] = useState({ scope: 'site' as RiskScope, subject: '', title: '', likelihood: 3, impact: 3, owner: '', mitigation: '' });
   const [pb, setPb] = useState({ scenario: '', title: '', trigger: '', steps: '', owner: '', node: '' });
 
+  const applySuggestion = (x: RiskSuggestion) => {
+    setForm({ ...form, scope: x.scope, subject: x.subject, title: x.title, likelihood: x.likelihood, impact: x.impact, mitigation: form.mitigation || 'None yet' });
+    setMsg('Suggestion copied into the form below. Change what you disagree with, name an owner, then add it.');
+  };
   const addEntry = async () => {
     const entry: RiskEntry = {
       id: `risk-${Date.now()}`, ...form, status: 'open', reviewAt: k.now + 90 * 864e5,
@@ -118,6 +135,25 @@ export function RiskResilience() {
           </tbody>
         </table>
       )}
+      {suggestions.length > 0 && (
+        <section className="mt-4" aria-label="Suggested risks">
+          <h3 className="text-[13px] font-semibold">Suggested from what the system sees ({suggestions.length})</h3>
+          <p className="mt-0.5 max-w-[980px] text-muted">
+            From the disruption radar, single sources in the supplier map and carriers whose on-time rate is clearly under {ON_TIME_FLOOR}%. Likelihood and impact are a starting point; nothing goes on the register until a person adds it.
+          </p>
+          <ul className="mt-1.5 grid gap-1.5" data-testid="risk-suggestions">
+            {suggestions.slice(0, 12).map((x) => (
+              <li key={x.id} className="flex flex-wrap items-start gap-2 rounded-[4px] border border-line2 px-2.5 py-1.5">
+                <div className="min-w-[280px] flex-1">
+                  <div>{x.title} <span className="tnum text-muted">· {x.likelihood} × {x.impact}</span></div>
+                  <div className="text-[12px] text-muted">{SUGGESTION_SOURCE_LABEL[x.source]}: {x.reason}</div>
+                </div>
+                <Btn kind="line" onClick={() => applySuggestion(x)}>Use in the form</Btn>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <select aria-label="Risk scope" className={input} value={form.scope} onChange={(e) => setForm({ ...form, scope: e.target.value as RiskScope })}>
           {RISK_SCOPES.map((s) => <option key={s} value={s}>{RISK_SCOPE_LABEL[s]}</option>)}
@@ -192,7 +228,7 @@ export function RiskResilience() {
         </tbody>
       </table>
       {onlyAtRisk && !atRisk.length && <p className="mt-2 text-muted">Every node survives this shock on these assumptions. Lengthen the shock or shorten the assumed cover to find the breaking point.</p>}
-      <RiskCascade results={results} ships={() => k.shipments.values()} shockDays={shockDays} recoveryDays={recoveryDays} nameOf={subjectName} />
+      <RiskCascade results={results} ships={() => k.shipments.values()} shockDays={shockDays} recoveryDays={recoveryDays} nameOf={subjectName} supply={supply} />
       </div>
     </div>
   );

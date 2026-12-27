@@ -66,8 +66,11 @@ describe.skipIf(!(URL && ANON && SERVICE))('alerts with approve and reject links
     team = t.data.id;
     const rows = [];
     for (let i = 0; i < fixture.length; i += 800) rows.push({ team_id: team, collection: 'events', id: `batch-${i}`, data: { kind: 'batch', source: 'sim', label: 'fixture', events: fixture.slice(i, i + 800) } });
-    const w = await admin.from('docs').insert(rows);
-    if (w.error) throw w.error;
+    // one batch a statement, as the app writes them: together they ran close to the database's 8 s limit (#879)
+    for (const row of rows) {
+      const w = await admin.from('docs').insert(row);
+      if (w.error) throw w.error;
+    }
     for (const role of ['contributor', 'admin', 'viewer'] as const) {
       const email = `${role}-${tag}@example.test`;
       const u = await admin.auth.admin.createUser({ email, email_confirm: true });

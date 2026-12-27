@@ -28,7 +28,7 @@ export type ProspectFile = 'invoices' | 'rates' | 'shipments';
 export const PROSPECT_FIELDS: Record<ProspectFile, { label: string; help: string; fields: Field[] }> = {
   invoices: {
     label: 'Carrier invoices',
-    help: 'One row per invoice line: the invoice number, carrier, date, the shipment reference (container, LR, air waybill or bill of lading), the lane, the charge and its amount. Rows with the same carrier, invoice number and date make one invoice.',
+    help: 'Spreadsheets need one row per invoice line: the invoice number, carrier, date, the shipment reference (container, LR, air waybill or bill of lading), the lane, the charge and its amount. Rows with the same carrier, invoice number and date make one invoice. PDFs are read into the same rows, which you confirm.',
     fields: [
       { key: 'invoice', label: 'Invoice number', required: true, aliases: ['invoice', 'invoice no', 'invoice number', 'inv no', 'bill no', 'bill number', 'document no', 'document number', 'voucher no'] },
       { key: 'carrier', label: 'Carrier', required: true, aliases: ['carrier', 'vendor', 'supplier', 'transporter', 'provider', 'party', 'vendor name', 'carrier name'] },
@@ -37,12 +37,12 @@ export const PROSPECT_FIELDS: Record<ProspectFile, { label: string; help: string
       { key: 'origin', label: 'Origin', required: true, aliases: ['origin', 'from', 'pol', 'origin city', 'loading', 'pickup'] },
       { key: 'destination', label: 'Destination', required: true, aliases: ['destination', 'to', 'pod', 'destination city', 'delivery', 'unloading'] },
       { key: 'charge', label: 'Charge', required: true, aliases: ['charge', 'charge description', 'description', 'charge type', 'charge head', 'particulars', 'item', 'narration'] },
-      { key: 'amount', label: 'Amount', required: true, aliases: ['amount', 'line amount', 'charge amount', 'net amount', 'value', 'taxable value', 'line total'] },
-      { key: 'currency', label: 'Currency', aliases: ['currency', 'ccy', 'cur'], hint: 'INR, USD or EUR; INR when left out' },
+      { key: 'amount', label: 'Amount', required: true, aliases: ['amount', 'line amount', 'charge amount', 'net amount', 'value', 'taxable value', 'line total', 'freight amount', 'amt'] },
+      { key: 'currency', label: 'Currency', aliases: ['currency', 'ccy', 'cur', 'currency code'], hint: 'INR, USD or EUR; INR when left out' },
       { key: 'mode', label: 'Mode', aliases: ['mode', 'transport mode'], hint: 'ocean, air or road; taken from the rate card or the equipment when left out' },
       { key: 'equipment', label: 'Equipment', aliases: ['equipment', 'container type', 'equipment type', 'vehicle', 'truck', 'truck type', 'vehicle type'], hint: '20GP, 40HC or a truck type' },
       { key: 'qty', label: 'Quantity', aliases: ['quantity', 'qty', 'containers', 'no of containers', 'units', 'trucks', 'pallet days'], hint: 'containers, trucks or pallet-days the line charges for; 1 when left out' },
-      { key: 'weight', label: 'Weight kg', aliases: ['weight kg', 'weight', 'chargeable weight', 'gross weight', 'kg', 'chargeable weight kg'], hint: 'needed for charges by the kg' },
+      { key: 'weight', label: 'Weight kg', aliases: ['weight kg', 'weight', 'chargeable weight', 'gross weight', 'kg', 'chargeable weight kg', 'weight mt', 'weight in mt', 'weight tonne', 'weight tonnes', 'weight in tonnes', 'mt', 'tonnes'], hint: 'needed for charges by the kg; a weight in metric tonnes is read as kg' },
       { key: 'unitRate', label: 'Unit rate', aliases: ['unit rate', 'rate', 'unit price', 'rate per unit', 'price'], hint: 'checked against the quantity and the amount' },
       { key: 'total', label: 'Invoice total', aliases: ['invoice total', 'invoice amount', 'total', 'grand total', 'invoice value', 'total amount'], hint: 'checked against the sum of the invoice’s lines' },
       { key: 'serviceDate', label: 'Service date', aliases: ['service date', 'shipment date', 'pickup date', 'departure', 'sailing date', 'dispatch date', 'lr date'], hint: 'the date the rate applies to; the invoice date when left out' },
@@ -55,11 +55,11 @@ export const PROSPECT_FIELDS: Record<ProspectFile, { label: string; help: string
       { key: 'carrier', label: 'Carrier', required: true, aliases: ['carrier', 'vendor', 'supplier', 'transporter', 'provider', 'party'] },
       { key: 'origin', label: 'Origin', required: true, aliases: ['origin', 'from', 'pol', 'lane from'] },
       { key: 'destination', label: 'Destination', required: true, aliases: ['destination', 'to', 'pod', 'lane to'] },
-      { key: 'rate', label: 'Rate', required: true, aliases: ['rate', 'base rate', 'price', 'amount', 'freight', 'tariff'] },
+      { key: 'rate', label: 'Rate', required: true, aliases: ['rate', 'base rate', 'price', 'amount', 'amt', 'freight', 'freight amount', 'tariff'] },
       { key: 'charge', label: 'Charge', aliases: ['charge', 'charge type', 'charge head', 'surcharge', 'component', 'description'], hint: 'blank or freight for the base rate' },
-      { key: 'per', label: 'Per', aliases: ['per', 'basis', 'charged per', 'unit', 'uom'], hint: 'container, kg, trip, shipment, day, hour, stop, tonne or pallet-day; clause for a fuel surcharge by the diesel price' },
+      { key: 'per', label: 'Per', aliases: ['per', 'basis', 'charged per', 'unit', 'uom'], hint: 'container, kg, trip, shipment, day, hour, stop, tonne or pallet-day; clause for a fuel surcharge by the diesel price, or a fuel rate written as a percentage of base freight' },
       { key: 'equipment', label: 'Equipment', aliases: ['equipment', 'container', 'container type', 'vehicle', 'truck', 'truck type'], hint: 'any when left out' },
-      { key: 'currency', label: 'Currency', aliases: ['currency', 'ccy', 'cur'], hint: 'INR, USD or EUR; INR when left out' },
+      { key: 'currency', label: 'Currency', aliases: ['currency', 'ccy', 'cur', 'currency code'], hint: 'INR, USD or EUR; INR when left out' },
       { key: 'mode', label: 'Mode', aliases: ['mode', 'transport mode'] },
       { key: 'validFrom', label: 'Valid from', aliases: ['valid from', 'effective', 'effective from', 'start'] },
       { key: 'validTo', label: 'Valid to', aliases: ['valid to', 'valid until', 'expiry', 'expires', 'end'] },
@@ -78,7 +78,7 @@ export const PROSPECT_FIELDS: Record<ProspectFile, { label: string; help: string
       { key: 'mode', label: 'Mode', aliases: ['mode', 'transport mode'] },
       { key: 'equipment', label: 'Equipment', aliases: ['equipment', 'container type', 'truck type', 'vehicle'] },
       { key: 'count', label: 'Containers or trucks', aliases: ['containers', 'trucks', 'count', 'units', 'quantity', 'qty'] },
-      { key: 'weight', label: 'Weight kg', aliases: ['weight kg', 'weight', 'chargeable weight', 'gross weight', 'kg'] },
+      { key: 'weight', label: 'Weight kg', aliases: ['weight kg', 'weight', 'chargeable weight', 'gross weight', 'kg', 'weight mt', 'weight in mt', 'weight tonne', 'weight tonnes', 'weight in tonnes', 'mt', 'tonnes'] },
       { key: 'pickup', label: 'Picked up or sailed', aliases: ['pickup', 'picked up', 'departed', 'departure', 'sailed', 'loaded', 'dispatched'] },
       { key: 'discharged', label: 'Discharged or arrived', aliases: ['discharged', 'discharge', 'arrived', 'arrival', 'arrived port'] },
       { key: 'gateOut', label: 'Gate out', aliases: ['gate out', 'out gate', 'collected', 'released', 'release'] },
@@ -90,6 +90,19 @@ export const PROSPECT_FIELDS: Record<ProspectFile, { label: string; help: string
 
 // ---------------------------------------------------------------------------------------------------------------
 // what the files hold, read
+
+// A report may have merged group headings above its column headings. Allow one missing
+// required name only when the other headings identify a unique row; a person still maps it.
+export function prospectTable(rows: string[][], file: ProspectFile) {
+  const fields = PROSPECT_FIELDS[file].fields;
+  const required = fields.filter(f => f.required).length;
+  const scored = rows.slice(0, 10).map((r, i) => ({ i, missing: missingFields(guessMapping(r, fields), fields).length }));
+  const complete = scored.filter(c => c.missing === 0);
+  const candidates = complete.length ? complete : required >= 3 ? scored.filter(c => c.missing === 1) : [];
+  const table = toRecords(rows, candidates.length === 1 ? candidates[0].i : undefined);
+  return { ...table, ambiguous: candidates.length > 1 };
+}
+
 
 export interface ProspectLine {
   row: number;
@@ -119,8 +132,10 @@ export interface ProspectRate {
   /** BASE for the base rate */
   code: ChargeCode;
   per: string;
-  /** missing only for a fuel clause */
+  /** missing only for a fuel clause or a fuel percentage */
   rate?: number;
+  /** fuel surcharge as a percentage of base freight, where the card writes it that way */
+  pct?: number;
   equipment: string;
   ccy: Ccy;
   mode?: Mode;
@@ -162,6 +177,21 @@ function ccyOf(raw: string): Ccy | undefined {
   if (!t) return 'INR';
   return CCY_WORDS.find(([re]) => re.test(t))?.[1];
 }
+// An amount often carries its own currency ("$1,700", "1700 USD") and the file has no currency column:
+// that sign or code is the currency, not decoration to strip and then default to rupees (#1311).
+const CCY_IN_AMOUNT: [RegExp, Ccy][] = [
+  [/₹|\brs\.?(?=[\s\d(+-])|inr(?![a-z])/i, 'INR'],
+  [/\$|usd(?![a-z])/i, 'USD'],
+  [/€|eur(?![a-z])/i, 'EUR'],
+];
+function resolveCcy(amountRaw: string, currencyRaw: string): { ccy?: Ccy; error?: string } {
+  const explicit = currencyRaw.trim() ? ccyOf(currencyRaw) : undefined;
+  if (currencyRaw.trim() && !explicit) return {};
+  const inAmount = [...new Set(CCY_IN_AMOUNT.filter(([re]) => re.test(amountRaw)).map(([, c]) => c))];
+  if (inAmount.length > 1) return { error: `amount "${amountRaw}" names more than one currency` };
+  if (explicit && inAmount[0] && explicit !== inAmount[0]) return { error: `amount "${amountRaw}" is in ${inAmount[0]} but the currency column says ${explicit}` };
+  return { ccy: explicit ?? inAmount[0] ?? 'INR' };
+}
 export function modeOf(raw: string): Mode | undefined {
   const t = raw.trim().toLowerCase();
   if (!t) return undefined;
@@ -172,7 +202,51 @@ export function modeOf(raw: string): Mode | undefined {
   return undefined;
 }
 const yes = (raw: string) => /^(y|yes|true|1|rcm)$/i.test(raw.trim());
-const dateOf = (raw: string) => (raw.trim() ? sheetDate(raw) : undefined);
+// Commas are accepted only as complete thousands groups; a comma decimal cannot be read safely.
+function badSeparators(raw: string) {
+  const value = raw.replace(/[^0-9.,]/g, '');
+  if (!value.includes(',')) return false;
+  const [integer, ...decimals] = value.split('.');
+  if (decimals.length > 1 || decimals.some(d => !/^\d+$/.test(d))) return true;
+  return !/^(?:\d{1,3}(?:,\d{3})+|\d{1,3}(?:,\d{2})*,\d{3})$/.test(integer);
+}
+const prospectNum = (raw: string) => badSeparators(raw) ? NaN : sheetNum(raw);
+// A currency code at either end of an amount ("USD 1,700") is read by resolveCcy; strip it for the number.
+// A weight often carries its unit ("1,200 kg", "10 MT"); PTL files also put the unit in the
+// heading ("Weight (MT)") over plain numbers. Metric tonnes read as kg; any other unit is refused.
+const weightNum = (raw: string, header = '') => {
+  const t = raw.trim();
+  const tonnes = /\s*(?:mt|metric tonnes?|tonnes?|tons?)\.?$/i;
+  if (tonnes.test(t)) return prospectNum(t.replace(tonnes, '')) * 1000;
+  const v = prospectNum(t.replace(/\s*(?:kg|kgs|kilograms?)\.?$/i, ''));
+  return /\bmt\b|tonnes?/i.test(header) && !/(?:kg|kgs|kilograms?)\.?$/i.test(t) ? v * 1000 : v;
+};
+// An accounting export marks a credit with a trailing Cr and a debit with Dr ("12,000 Cr" is -12000).
+const amountNum = (raw: string) => {
+  const t = raw.trim();
+  const credit = /\bcr\.?$/i.test(t);
+  const v = prospectNum(t.replace(/\s*\b(?:cr|dr)\.?$/i, '').replace(/(?:inr|usd|eur|rs\.?)(?![a-z])/gi, ''));
+  return credit && Number.isFinite(v) ? -Math.abs(v) : v;
+};
+const numberIssue = (raw: string, ordinary: string) => badSeparators(raw)
+  ? `"${raw}" has ambiguous number separators; use a decimal point and complete thousands groups (for example 1,200.50).`
+  : ordinary;
+
+// Do not let the general intake parser silently accept a valid prefix followed by unrelated text.
+const dateOf = (raw: string) => {
+  const s = raw.trim();
+  const numeric = /^\d+(?:\.\d+)?$/;
+  const iso = /^\d{4}-\d{2}-\d{2}(?:[ T](?:\d{1,2}:\d{2}|\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:[zZ]|[+-]\d{2}:?\d{2})))?$/;
+  const parts = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (parts) {
+    const [year, month, day] = parts.slice(1).map(Number);
+    const check = new Date(Date.UTC(year, month - 1, day));
+    if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return undefined;
+  }
+  const dayFirst = /^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}(?:[ T,]+\d{1,2}[:.]\d{2})?$/;
+  const monthName = /^\d{1,2}[ \-/][A-Za-z]{3,}\.?[ \-/,]+(?:\d{2}|\d{4})(?:[ T,]+\d{1,2}[:.]\d{2})?$/;
+  return s && (numeric.test(s) || iso.test(s) || dayFirst.test(s) || monthName.test(s)) ? sheetDate(s) : undefined;
+};
 
 /** Container and truck types in one spelling, so 40' HC on a rate card and 40HC on an invoice are the same box. */
 export function normEquipment(raw?: string): string {
@@ -195,26 +269,49 @@ export const placeKey = (name: string) => resolveLocation(name) ?? `x:${name.toL
 /** A shipment reference as the audit compares it: no spaces or dashes, any case. */
 export const refKey = (ref: string) => ref.toUpperCase().replace(/[\s-]/g, '');
 
+/** Refuse headings that would overwrite a different column when keyed by name. */
+function duplicateHeaderError(rows: string[][], headers: string[]): RowError | undefined {
+  const seen = new Set<string>();
+  const duplicate = headers.find(h => {
+    if (!h) return false;
+    if (seen.has(h)) return true;
+    seen.add(h);
+    return false;
+  });
+  if (!duplicate) return undefined;
+  const index = rows.findIndex(r => r.length === headers.length && r.every((h, i) => String(h ?? '').trim() === headers[i]));
+  return { row: index < 0 ? 1 : index + 1, msg: `Repeated column heading "${duplicate}"; rename the columns so each has a distinct name.` };
+}
+
 export function readProspectInvoices(rows: string[][], m: SheetMapping): ProspectRead<ProspectLine> {
-  const { records } = toRecords(rows);
+  const { headers, records, ambiguous } = prospectTable(rows, 'invoices');
+  if (ambiguous) return { items: [], errors: [{ row: 1, msg: 'More than one possible header row; leave one header row in the file.' }], rows: records.length };
+  const duplicate = duplicateHeaderError(rows, headers);
+  if (duplicate) return { items: [], errors: [duplicate], rows: records.length };
   const miss = missingFields(m, PROSPECT_FIELDS.invoices.fields);
   if (miss.length) return { items: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
   const items: ProspectLine[] = [];
   const errors: RowError[] = [];
   for (const { row, r } of records) {
     const g = (k: string) => get(r, m, k);
+    // Do not interpret a subtotal as a charge or guess missing invoice details.
+    const summary = Object.values(r).some(v => /^(?:sub[ -]*total|grand total|total)\s*:?$/i.test(v.trim()));
+    if (summary && (!g('invoice') || !g('carrier') || !g('date') || !g('ref') || !g('charge'))) {
+      errors.push({ row, msg: 'This looks like a total or subtotal row. Remove the summary row from the file and choose it again.' });
+      continue;
+    }
     const err: string[] = [];
-    const amount = sheetNum(g('amount'));
-    if (!Number.isFinite(amount)) err.push(`amount "${g('amount')}" is not a number`);
+    const amount = amountNum(g('amount'));
+    if (!Number.isFinite(amount)) err.push(numberIssue(g('amount'), `amount "${g('amount')}" is not a number`));
     const date = dateOf(g('date'));
     if (date == null) err.push(`unreadable date "${g('date')}"`);
-    const ccy = ccyOf(g('currency'));
-    if (!ccy) err.push(`currency "${g('currency')}" is not INR, USD or EUR`);
+    const { ccy, error: ccyError } = resolveCcy(g('amount'), g('currency'));
+    if (!ccy) err.push(ccyError ?? `currency "${g('currency')}" is not INR, USD or EUR`);
     for (const k of ['invoice', 'carrier', 'origin', 'destination', 'charge'] as const) if (!g(k)) err.push(`no ${PROSPECT_FIELDS.invoices.fields.find((f) => f.key === k)!.label.toLowerCase()}`);
     const opt = (k: string) => {
       if (!g(k)) return undefined;
-      const v = sheetNum(g(k));
-      if (!Number.isFinite(v)) err.push(`${k === 'qty' ? 'quantity' : k === 'unitRate' ? 'unit rate' : k === 'total' ? 'invoice total' : 'weight'} "${g(k)}" is not a number`);
+      const v = k === 'unitRate' || k === 'total' ? amountNum(g(k)) : k === 'weight' ? weightNum(g(k), m.weight) : prospectNum(g(k));
+      if (!Number.isFinite(v)) err.push(numberIssue(g(k), `${k === 'qty' ? 'quantity' : k === 'unitRate' ? 'unit rate' : k === 'total' ? 'invoice total' : 'weight'} "${g(k)}" is not a number`));
       return v;
     };
     const qty = opt('qty');
@@ -234,6 +331,7 @@ export function readProspectInvoices(rows: string[][], m: SheetMapping): Prospec
 }
 
 const PER_WORDS: [RegExp, string][] = [
+  [/%|percent|pct/, 'percent'],
   [/clause|diesel|variable|index/, 'clause'],
   [/pallet/, 'pallet-day'],
   [/container|box|teu|feu|unit|cntr/, 'container'],
@@ -252,7 +350,10 @@ const perOf = (raw: string) => {
 };
 
 export function readProspectRates(rows: string[][], m: SheetMapping): ProspectRead<ProspectRate> {
-  const { records } = toRecords(rows);
+  const { headers, records, ambiguous } = prospectTable(rows, 'rates');
+  if (ambiguous) return { items: [], errors: [{ row: 1, msg: 'More than one possible header row; leave one header row in the file.' }], rows: records.length };
+  const duplicate = duplicateHeaderError(rows, headers);
+  if (duplicate) return { items: [], errors: [duplicate], rows: records.length };
   const miss = missingFields(m, PROSPECT_FIELDS.rates.fields);
   if (miss.length) return { items: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
   const items: ProspectRate[] = [];
@@ -266,29 +367,38 @@ export function readProspectRates(rows: string[][], m: SheetMapping): ProspectRe
     const per = perOf(g('per'));
     if (per == null) err.push(`"${g('per')}" is not a unit the audit knows (container, kg, trip, shipment, day, hour, stop, tonne, pallet-day or clause)`);
     const rateRaw = g('rate');
-    const rate = rateRaw ? sheetNum(rateRaw) : undefined;
+    // A fuel surcharge is often a percentage of base freight ("12.5%", "12.5% of base freight"),
+    // or the percentage sits in the Per column. It is not a flat amount (#1343).
+    const pctMatch = code === 'FUEL' ? /^\s*([\d.,]+)\s*%(?:\s+of\s+(?:the\s+)?(?:base\s+)?freight)?\s*$/i.exec(rateRaw) : null;
+    const pct = pctMatch ? prospectNum(pctMatch[1]) : per === 'percent' && code === 'FUEL' ? amountNum(rateRaw) : undefined;
+    const rate = pct == null && rateRaw ? amountNum(rateRaw) : undefined;
     const clause = per === 'clause' || (code === 'FUEL' && rateRaw && /clause|diesel|variable|as per/i.test(rateRaw));
-    if (!clause && !(rate != null && rate > 0)) err.push(`rate "${rateRaw}" is not a number above zero`);
-    const ccy = ccyOf(g('currency'));
-    if (!ccy) err.push(`currency "${g('currency')}" is not INR, USD or EUR`);
+    if (per === 'percent' && code !== 'FUEL') err.push('a percentage rate is only read for a fuel surcharge');
+    else if (pct != null && !(pct > 0)) err.push(numberIssue(rateRaw, `fuel percentage "${rateRaw}" is not a number above zero`));
+    else if (!clause && pct == null && !(rate != null && rate > 0)) err.push(numberIssue(rateRaw, `rate "${rateRaw}" is not a number above zero`));
+    const { ccy, error: ccyError } = resolveCcy(rateRaw, g('currency'));
+    if (!ccy) err.push(ccyError ?? `currency "${g('currency')}" is not INR, USD or EUR`);
     const vf = g('validFrom') ? dateOf(g('validFrom')) : undefined;
     const vt = g('validTo') ? dateOf(g('validTo')) : undefined;
     if (g('validFrom') && vf == null) err.push(`unreadable date "${g('validFrom')}"`);
     if (g('validTo') && vt == null) err.push(`unreadable date "${g('validTo')}"`);
     if (vf != null && vt != null && vt <= vf) err.push('valid to is not after valid from');
-    const free = g('free') ? sheetNum(g('free')) : undefined;
-    if (free != null && !(free >= 0)) err.push(`free time "${g('free')}" is not a number`);
+    const free = g('free') ? prospectNum(g('free')) : undefined;
+    if (free != null && !(free >= 0)) err.push(numberIssue(g('free'), `free time "${g('free')}" is not a number`));
     if (err.length || !ccy || per == null) {
       errors.push(...err.map((msg) => ({ row, msg })));
       continue;
     }
-    items.push({ row, carrier: g('carrier'), origin: g('origin'), destination: g('destination'), code, per: clause ? 'clause' : per, rate: rate != null && Number.isFinite(rate) && rate > 0 ? rate : undefined, equipment: g('equipment'), ccy, mode: modeOf(g('mode')), validFrom: vf, validTo: vt, free, reverseCharge: g('reverseCharge') ? yes(g('reverseCharge')) : undefined });
+    items.push({ row, carrier: g('carrier'), origin: g('origin'), destination: g('destination'), code, per: clause ? 'clause' : per, rate: rate != null && Number.isFinite(rate) && rate > 0 ? rate : undefined, ...(pct != null && pct > 0 ? { pct } : {}), equipment: g('equipment'), ccy, mode: modeOf(g('mode')), validFrom: vf, validTo: vt, free, reverseCharge: g('reverseCharge') ? yes(g('reverseCharge')) : undefined });
   }
   return { items, errors, rows: records.length };
 }
 
 export function readProspectShipments(rows: string[][], m: SheetMapping): ProspectRead<ProspectLeg> {
-  const { records } = toRecords(rows);
+  const { headers, records, ambiguous } = prospectTable(rows, 'shipments');
+  if (ambiguous) return { items: [], errors: [{ row: 1, msg: 'More than one possible header row; leave one header row in the file.' }], rows: records.length };
+  const duplicate = duplicateHeaderError(rows, headers);
+  if (duplicate) return { items: [], errors: [duplicate], rows: records.length };
   const miss = missingFields(m, PROSPECT_FIELDS.shipments.fields);
   if (miss.length) return { items: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
   const items: ProspectLeg[] = [];
@@ -308,8 +418,8 @@ export function readProspectShipments(rows: string[][], m: SheetMapping): Prospe
     };
     const n = (k: string) => {
       if (!g(k)) return undefined;
-      const v = sheetNum(g(k));
-      if (!(v >= 0)) err.push(`"${g(k)}" is not a number`);
+      const v = k === 'weight' ? weightNum(g(k), m.weight) : prospectNum(g(k));
+      if (!(v >= 0)) err.push(numberIssue(g(k), `"${g(k)}" is not a number`));
       return v;
     };
     const leg: ProspectLeg = { row, ref: g('ref'), carrier: g('carrier'), origin: g('origin') || undefined, destination: g('destination') || undefined, mode: modeOf(g('mode')), equipment: g('equipment') || undefined, count: n('count'), weightKg: n('weight'), pickup: when('pickup'), discharged: when('discharged'), gateOut: when('gateOut', true), delivered: when('delivered', true), pod: g('pod') ? yes(g('pod')) : undefined };
@@ -324,7 +434,7 @@ export function readProspectShipments(rows: string[][], m: SheetMapping): Prospe
 
 /** Reads the three files with the columns guessed from their headers: for the sample pack and the tests. */
 export function guessProspect(files: { invoices: string[][]; rates: string[][]; shipments?: string[][] }, simulated: boolean, names: string[] = []): ProspectPack & { errors: Record<ProspectFile, RowError[]> } {
-  const map = (rows: string[][], f: ProspectFile) => guessMapping(toRecords(rows).headers, PROSPECT_FIELDS[f].fields);
+  const map = (rows: string[][], f: ProspectFile) => guessMapping(prospectTable(rows, f).headers, PROSPECT_FIELDS[f].fields);
   const inv = readProspectInvoices(files.invoices, map(files.invoices, 'invoices'));
   const rates = readProspectRates(files.rates, map(files.rates, 'rates'));
   const legs = files.shipments ? readProspectShipments(files.shipments, map(files.shipments, 'shipments')) : { items: [], errors: [], rows: 0 };
@@ -381,7 +491,8 @@ export interface Query {
   invoice: string;
   date: number;
   ref: string;
-  row: number;
+  /** Source invoice row, when the matching shipment line can be found. */
+  row?: number;
   ccy: Ccy;
   amount: number;
   amountInr: number;
@@ -454,12 +565,23 @@ function buildCards(rates: ProspectRate[], parties: Map<string, Party>): { cards
     versions.forEach((vr, i) => {
       const first = vr.find((r) => r.code === 'BASE') ?? vr[0];
       const mode: Mode = vr.find((r) => r.mode)?.mode ?? inferMode(undefined, first.equipment, first.per);
-      const basis: RateCard['basis'] = first.code === 'BASE' && (first.per === 'container' || first.per === 'kg' || first.per === 'trip' || first.per === 'pallet-day') ? first.per : mode === 'ocean' ? 'container' : mode === 'air' ? 'kg' : mode === 'warehouse' ? 'pallet-day' : 'trip';
+      // A base rate per tonne is priced by weight, as a per-kg rate at a thousandth of the figure (#1345);
+      // reading it as per trip would report a correct PTL invoice as billed many times over.
+      const basis: RateCard['basis'] = first.code === 'BASE' && first.per === 'tonne' ? 'kg' : first.code === 'BASE' && (first.per === 'container' || first.per === 'kg' || first.per === 'trip' || first.per === 'pallet-day') ? first.per : mode === 'ocean' ? 'container' : mode === 'air' ? 'kg' : mode === 'warehouse' ? 'pallet-day' : 'trip';
       const card: RateCard = { id, version: i + 1, partyId: carrierKey(first.carrier), from: placeKey(first.origin), to: placeKey(first.destination), mode, ccy: first.ccy, basis, base: {}, charges: [], validFrom: first.validFrom ?? 0, validTo: first.validTo ?? 8.64e15, source: 'Prospect rate sheet' };
       const extras: ExtraCharge[] = [];
       for (const r of vr) {
         if (r.code === 'BASE') {
-          if (r.rate != null) card.base[normEquipment(r.equipment) || '*'] = r.rate;
+          if (r.rate != null) card.base[normEquipment(r.equipment) || '*'] = r.per === 'tonne' ? r.rate / 1000 : r.rate;
+          continue;
+        }
+        if (r.code === 'FUEL' && r.pct != null) {
+          // A percentage of base freight can be priced only where this version has one base
+          // figure. With several equipment bases it is allowed but not checked, as a diesel
+          // clause is, rather than priced off the wrong box (#1343).
+          const bases = [...new Map(vr.filter((x) => x.code === 'BASE' && x.rate != null).map((x) => [`${x.rate}|${x.ccy}|${x.per}`, x])).values()];
+          if (bases.length === 1) card.charges.push({ code: 'FUEL', amount: bases[0].rate! / (bases[0].per === 'tonne' ? 1000 : 1) * r.pct / 100, ccy: bases[0].ccy, per: bases[0].per === 'kg' || bases[0].per === 'tonne' ? 'kg' : bases[0].per === 'container' || bases[0].per === 'trip' ? 'container' : 'shipment' });
+          else card.fuel = { baseInrPerL: 0, stepInr: 1, pctPerStep: 0 };
           continue;
         }
         if (r.code === 'FUEL' && r.per === 'clause') {
@@ -675,7 +797,7 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
       // the same line twice on one invoice (same reference, charge and amount): the second is billed twice
       const sameKey = `${refKey(pl.ref)}|${m.code}|${pl.charge.toLowerCase()}|${m.amount}`;
       const firstN = seen.get(sameKey);
-      if (firstN != null && m.code !== 'TAX' && m.status !== 'duplicate') {
+      if (firstN != null && m.amount > 0 && m.code !== 'TAX' && m.status !== 'duplicate') {
         checkedLines++;
         checkedInr += inr(m.amount, inv.ccy);
         add('duplicate', m.amount, `The same line (${pl.ref}, ${pl.charge}, ${money(m.amount, inv.ccy)}) appears twice on invoice ${g.number}; the first is row ${lineOf.get(`${inv.id}|${firstN}`)!.row}`);
@@ -765,7 +887,8 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
     for (const h of inv.holds) {
       const ref = h.split(':')[0];
       if (!allExported.has(refKey(ref))) continue;
-      queries.push({ id: `${inv.id}:hold:${hash(h)}`, kind: 'hold', carrier: g.carrier.trim(), invoice: g.number, date: inv.date, ref, row: g.lines[0].row, ccy: inv.ccy, amount: 0, amountInr: 0, why: holdText(h) });
+      const row = g.lines.find(l => refKey(l.ref) === refKey(ref))?.row;
+      queries.push({ id: `${inv.id}:hold:${hash(h)}`, kind: 'hold', carrier: g.carrier.trim(), invoice: g.number, date: inv.date, ref, row, ccy: inv.ccy, amount: 0, amountInr: 0, why: holdText(h) });
     }
   }
 
@@ -773,7 +896,7 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
   const live = matched.invoices.filter((i) => !i.duplicateOf);
   const sig = (i: (typeof live)[number]) => `${i.partyId}|${i.ccy}|${[...new Set(i.lines.map((l) => refKey(l.ref)).filter(Boolean))].sort().join(',')}`;
   const bySig = new Map<string, typeof live>();
-  for (const i of live) if (i.lines.some((l) => l.ref)) bySig.set(sig(i), [...(bySig.get(sig(i)) ?? []), i]);
+  for (const i of live) if (i.total > 0 && i.lines.some((l) => l.ref)) bySig.set(sig(i), [...(bySig.get(sig(i)) ?? []), i]);
   for (const list of bySig.values()) {
     const sorted = list.slice().sort((a, b) => a.date - b.date);
     for (let j = 1; j < sorted.length; j++) {
@@ -890,8 +1013,17 @@ function assumptions(pack: ProspectPack): string[] {
 // ---------------------------------------------------------------------------------------------------------------
 // the report as a workbook (the screen prints it as a page too)
 
+// Invoice dates are India calendar dates. Represent that day at UTC midnight for an Excel date cell,
+// so the UTC date format cannot shift the displayed day back to the previous date.
+function invoiceDayForExport(t: number): number {
+  const d = new Date(t + 5.5 * 3600_000);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+}
 const DATA_LINE = 'The prospect’s own files, read in this browser and not stored by 4PL OS.';
-export function reportSheets(r: ProspectReport, who: string): SheetSpec[] {
+/** `from` says where each row was read when the invoices came as PDFs (#1349): their row numbers mean little without it. */
+export function reportSheets(r: ProspectReport, who: string, from?: Record<number, string>): SheetSpec[] {
+  const place: Col[] = from ? [{ key: 'from', label: 'PDF and page' }] : [];
+  const at = <T extends { row?: number }>(x: T) => (from ? { ...x, from: (x.row != null && from[x.row]) || '' } : x);
   const audience = 'client' as const;
   const common = { audience, simulated: r.simulated, dataLine: DATA_LINE };
   const period = r.period ? `${dayText(r.period.from)} to ${dayText(r.period.to)}` : 'no dates';
@@ -920,7 +1052,7 @@ export function reportSheets(r: ProspectReport, who: string): SheetSpec[] {
         { key: 'kind', label: 'Finding' },
         { key: 'carrier', label: 'Carrier' },
         { key: 'invoice', label: 'Invoice' },
-        { key: 'date', label: 'Invoice date', type: 'date' },
+        { key: 'date', label: 'Invoice date (India)', type: 'date' },
         { key: 'ref', label: 'Reference' },
         { key: 'charge', label: 'Charge' },
         { key: 'ccy', label: 'Currency' },
@@ -931,8 +1063,9 @@ export function reportSheets(r: ProspectReport, who: string): SheetSpec[] {
         { key: 'basis', label: 'Rests on' },
         { key: 'evidence', label: 'Evidence' },
         { key: 'row', label: 'Row in the invoice file', type: 'number' },
+        ...place,
       ],
-      rows: r.findings.map((f) => ({ ...f, kind: FINDING_LABEL[f.kind], basis: f.basis === 'contract' ? 'The contract or the invoice' : 'The rate sheet being complete' })),
+      rows: r.findings.map((f) => ({ ...at(f), date: invoiceDayForExport(f.date), kind: FINDING_LABEL[f.kind], basis: f.basis === 'contract' ? 'The contract or the invoice' : 'The rate sheet being complete' })),
     },
     {
       ...common,
@@ -942,13 +1075,15 @@ export function reportSheets(r: ProspectReport, who: string): SheetSpec[] {
         { key: 'kind', label: 'What' },
         { key: 'carrier', label: 'Carrier' },
         { key: 'invoice', label: 'Invoice' },
-        { key: 'date', label: 'Invoice date', type: 'date' },
+        { key: 'date', label: 'Invoice date (India)', type: 'date' },
         { key: 'ref', label: 'Reference' },
         { key: 'ccy', label: 'Currency' },
         { key: 'amount', label: 'Amount', type: 'money', dp: 2 },
         { key: 'why', label: 'Why' },
+        { key: 'row', label: 'Row in the invoice file', type: 'number' },
+        ...place,
       ],
-      rows: r.queries.map((q) => ({ ...q, kind: q.kind === 'near-duplicate' ? 'Possible duplicate' : 'Hold' })),
+      rows: r.queries.map((q) => ({ ...at(q), date: invoiceDayForExport(q.date), kind: q.kind === 'near-duplicate' ? 'Possible duplicate' : 'Hold' })),
     },
     {
       ...common,
@@ -963,8 +1098,9 @@ export function reportSheets(r: ProspectReport, who: string): SheetSpec[] {
         { key: 'amount', label: 'Amount', type: 'money', dp: 2 },
         { key: 'reason', label: 'Why not checked' },
         { key: 'row', label: 'Row in the invoice file', type: 'number' },
+        ...place,
       ],
-      rows: r.unchecked.map((u) => ({ ...u })),
+      rows: r.unchecked.map((u) => ({ ...at(u) })),
     },
   ];
 }

@@ -45,8 +45,8 @@ ok('a setting written as the system, or an invalid one, is ignored', ch.length =
 ok('each change says whether acting alone was turned on, changed or turned off, and by whom', ch.map((c) => c.what).join() === 'on,changed,off' && ch[0].by === 'ann' && ch[2].by === 'bob');
 ok('the limits in force are the last valid setting', projectLimits(lev.slice(0, 3)).perActionInr === 20000 && projectLimits(lev.slice(0, 3)).by === 'ann' && !actsAlone(projectLimits(lev)));
 // acting alone is checked in code when the moves are recorded, and recorded as such
-const dplan = { id: 'P1', ref: 'OPS-1', budgetInr: 60000, actions: plan.actions.map((x: any) => ({ ...x, sid: 's' + x.id, legSeq: 1 })), exceptions: [], resources: [], notices: [{ clientId: 'c', subject: 's', body: 'b' }] } as any;
-const ships = new Map(['s1', 's2', 's3'].map((id) => [id, { id, mitigations: [] }])) as any;
+const dplan = { id: 'P1', ref: 'OPS-1', budgetInr: 60000, actions: plan.actions.map((x: any) => ({ ...x, sid: 's' + x.id, ref: 'R' + x.id, clientId: 'KES', legSeq: 1 })), exceptions: [], resources: [], notices: [{ clientId: 'c', subject: 's', body: 'b' }] } as any;
+const ships = new Map(['s1', 's2', 's3'].map((id) => [id, { id, mitigations: [], plan: { ref: 'R' + id.slice(1), clientId: 'KES', refs: {}, weightKg: 1000 }, legs: [{ seq: 1, mode: 'ocean', from: 'SHA', to: 'NSA', partyId: 'MAEU', details: {}, milestones: [{ code: 'CUSTOMS_CLEARED' }] }] }])) as any;
 const earned = earnedKinds(st);
 let threw = '';
 try { decisionEvents(dplan, ['1'], ships, [], 'ann', true, 9); } catch (e) { threw = (e as Error).message; }

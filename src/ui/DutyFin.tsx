@@ -1,0 +1,91 @@
+// Payables → Duty financing (#1283, sandbox only): a simulated import whose duty is assessed is shown a practice
+// offer from a simulated lender, and a person may request it. Illustrative terms; nothing is sent, borrowed or
+// paid, and every line says so.
+import { useMemo, useState } from 'react';
+import { useKernel } from '@/kernel/kernel';
+import { dutyFinBlock, dutyFinRequest, dutyOffer, DUTYFIN_NOTE, practiceDutyAssessments, projectDutyFin } from '@/kernel/dutyfin';
+import { projectLimits } from '@/kernel/ops';
+import { Btn } from './bits';
+import { day } from './format';
+
+const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
+
+export function DutyFinPanel() {
+  const k = useKernel();
+  const now = Date.now();
+  const [msg, setMsg] = useState('');
+  const rows = useMemo(() => practiceDutyAssessments(now), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const st = useMemo(() => projectDutyFin(k.events), [k.events]);
+  const limit = useMemo(() => projectLimits(k.events).perActionInr, [k.events]);
+  if (k.workspace !== 'sandbox') return null;
+  const request = (id: string) => {
+    const a = rows.find((x) => x.id === id)!;
+    try {
+      const e = dutyFinRequest(a, st, k.workspace, { byPerson: true, perActionLimitInr: limit });
+      void k.record(e, 'dutyfin', e.requestId).catch((x) => setMsg((x as Error).message));
+    } catch (x) {
+      setMsg((x as Error).message);
+    }
+  };
+  return (
+    <section className="mt-6" aria-label="Duty financing" data-testid="dutyfin">
+      <h2 className="text-section font-semibold">Duty financing</h2>
+      <p className="mt-1 max-w-[820px] text-[12px] text-amber">{DUTYFIN_NOTE}</p>
+      <p className="mt-1 max-w-[820px] text-[12px] text-muted">
+        An importer whose duty is assessed could finance that duty through a regulated lender. Here a simulated lender shows practice terms beside each simulated assessment, and a person may request the offer. The admin limit for acting alone starts at {inr(limit)}, so nothing is requested without a person, and requesting sends, borrows and pays nothing.
+      </p>
+      {msg && (
+        <p className="mt-1 text-[12px] text-red" role="alert">
+          {msg}
+        </p>
+      )}
+      <table className="tnum mt-2 w-full max-w-[1000px]" aria-label="Duty financing">
+        <thead className="text-left text-[11.5px] text-muted">
+          <tr className="border-b border-line">
+            <th className="py-1 font-normal">Simulated import</th>
+            <th className="text-right font-normal">Duty assessed</th>
+            <th className="font-normal">Assessed</th>
+            <th className="font-normal">Practice offer (simulated, illustrative)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((a) => {
+            const offer = dutyOffer(a);
+            const r = st.get(a.id);
+            const block = dutyFinBlock(a, st, k.workspace, { byPerson: true, perActionLimitInr: limit });
+            return (
+              <tr key={a.id} className="border-b border-line2 align-top" data-testid="dutyfin-row">
+                <td className="py-1.5">
+                  {a.reference}
+                  <span className="block text-[12px] text-muted">{a.client}</span>
+                </td>
+                <td className="text-right">{inr(a.dutyInr)}</td>
+                <td>{day(a.assessedAt)}</td>
+                <td className="py-1.5">
+                  {'refused' in offer ? (
+                    <span className="text-[12px] text-muted">No practice offer: {offer.refused}.</span>
+                  ) : (
+                    <div className="text-[12px]">
+                      {inr(offer.amountInr)} for {offer.termDays} days, fee {inr(offer.feeInr)}, {offer.annualRatePct}% a year (simulated, illustrative).
+                      {r ? (
+                        <div>Requested by {k.nameOf(r.requestedBy)} on {day(r.requestedAt)}. Nothing was sent, borrowed or paid.</div>
+                      ) : (
+                        !block && (
+                          <div className="mt-1">
+                            <Btn kind="line" disabled={!k.canWrite} onClick={() => request(a.id)}>
+                              Request the practice offer
+                            </Btn>
+                          </div>
+                        )
+                      )}
+                    </div>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
+}

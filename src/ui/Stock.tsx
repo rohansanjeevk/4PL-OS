@@ -9,7 +9,7 @@ import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Def } from './Explore';
 import { OpenClaim } from './Claims';
-import { Btn, Chevron, cx } from './bits';
+import { Btn, Chevron, cx, rowOpen } from './bits';
 import { day } from './format';
 import { TRANSIT_DAYS, lateInboundLines, projectInbound } from '@/kernel/inbound';
 
@@ -70,7 +70,7 @@ export function StockPanel() {
           ) : (
             <>
               <span>Arrivals from each shipment's predicted ETA</span>
-              <Btn kind="line" disabled={busy || !twinReady || !risk.open} onClick={runTheTwin} title={twinReady ? 'Run 300 futures of every open shipment and read the chance each line misses its date' : 'The twin needs at least 20 shipments to learn from'}>
+              <Btn busy={!!busy} kind="line" disabled={busy || !twinReady || !risk.open} onClick={runTheTwin} title={twinReady ? 'Run 300 futures of every open shipment and read the chance each line misses its date' : 'The twin needs at least 20 shipments to learn from'}>
                 {busy ? 'Running the twin…' : 'Check against the twin'}
               </Btn>
             </>
@@ -137,7 +137,7 @@ function SiteRow({ s, open, onToggle, onShip }: { s: SiteRisk; open: boolean; on
   const cell = 'border-b border-line2 px-3 py-1.5';
   return (
     <>
-      <tr className={cx('cursor-pointer hover:bg-hover', open && 'bg-sel')} onClick={onToggle} aria-expanded={open}>
+      <tr className={cx('cursor-pointer hover:bg-hover', open && 'bg-sel')} {...rowOpen(onToggle)} aria-expanded={open}>
         <td className={cx(cell, 'pl-5')}>
           <Chevron open={open} className="mr-1.5 align-[-1px]" />
           <span className="font-medium">{CLIENT[s.clientId]?.short ?? s.clientId}</span> <span className="text-muted">· {place(s.site)}</span>

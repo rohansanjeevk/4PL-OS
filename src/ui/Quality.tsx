@@ -125,7 +125,7 @@ export function QualityView({ f }: { f: Filter }) {
             </tbody>
           </table>
         ) : (
-          <Btn
+          <Btn busy={!!busy}
             kind="line"
             disabled={busy}
             onClick={() => {

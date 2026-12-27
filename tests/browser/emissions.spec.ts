@@ -22,10 +22,10 @@ test('client emissions report, target and modal shift', async ({ app }) => {
   await expect(box).toContainText('Choose a client');
 
   // the client with a baseline: the first whose Set target button is enabled
-  const values = await main.getByLabel('Client').locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean));
+  const values = await main.getByLabel('Client', { exact: true }).locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean));
   let chosen = '';
   for (const v of values) {
-    await main.getByLabel('Client').selectOption(v);
+    await main.getByLabel('Client', { exact: true }).selectOption(v);
     if (await box.getByRole('button', { name: 'Set target' }).isEnabled()) {
       chosen = v;
       break;

@@ -13,6 +13,8 @@ export interface RuleHit {
   severity: Severity;
   title: string;
   detail: string;
+  /** the fact behind the rule was recorded anew then, so an answer given before it does not settle this (#1220) */
+  since?: number;
   /** the radar incident behind this hit, when one warning raised it on several shipments (#510) */
   incidentId?: string;
 }
@@ -161,6 +163,7 @@ export const RULES: Rule[] = [
         if (eta <= exp) continue;
         hits.push({
           legSeq: l.seq,
+          since: l.ewaySetAt,
           openedAt: Math.min(now, Math.max(s.lastEventAt, exp - 24 * H)),
           severity: now > exp ? 'high' : 'medium',
           title: now > exp ? 'E-way bill has expired in transit' : 'E-way bill expires before arrival',
@@ -255,10 +258,12 @@ export function deriveExceptions(
     }
   }
   const out = new Map<string, ExceptionState>();
+  const since = new Map<string, number>();
   for (const s of shipments.values()) {
     for (const r of RULES) {
       for (const h of r.evaluate(s, t)) {
         const id = excId(s.id, r.id, h.legSeq);
+        if (h.since != null) since.set(id, h.since);
         // a clock cannot start before the shipment was in the system: freight registered part-way
         // through its journey must not arrive already past its SLA
         const opened = Math.max(h.openedAt, s.createdAt);
@@ -321,6 +326,9 @@ export function deriveExceptions(
         if (x.state === 'open') x.state = 'acknowledged';
         x.ackedAt ??= e.recordedAt;
         x.ackedBy ??= e.actor;
+      } else if (e.type === 'EXC_RESOLVE' && e.recordedAt < (since.get(id) ?? -Infinity)) {
+        // resolved for the bill before this one: the renewed bill runs out on its own account
+        if (e.text) x.comments.push({ at: e.recordedAt, by: e.actor, text: e.text });
       } else if (e.type === 'EXC_COMMENT') x.comments.push({ at: e.recordedAt, by: e.actor, text: e.text });
       else if (e.type === 'AI_DRAFT') x.comments.push({ at: e.recordedAt, by: e.actor, text: `Escalation drafted with AI: “${e.subject}”${e.gmailDraftId ? ' (saved to Gmail drafts)' : ''}` });
       else if (e.type === 'EXC_RESOLVE') {

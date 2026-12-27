@@ -271,7 +271,7 @@ export function NewShipment({ onClose, onCreated }: { onClose: () => void; onCre
           <Btn kind="line" onClick={onClose}>
             Cancel
           </Btn>
-          <Btn
+          <Btn busy={!!busy}
             kind="solid"
             disabled={busy || !k.canWrite || CLIENTS.length === 0}
             onClick={async () => {

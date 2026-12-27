@@ -19,7 +19,7 @@
 //                of road at the admin-set truck speeds, rest stops, an optional night rest, and waiting at a city
 //                edge for its no-entry hours for the trip's truck size; each stop then shows those parts
 // Distances are great-circle with a road factor of 1.3, as the simulator's road legs.
-import { legTime, timingNote, truckSize, windowsAt, type ByClass, type NoEntry, type RoadTiming } from './roadtime';
+import { legTime, timingNote, truckSize, windowsAt, type ByClass, type NoEntry, type RoadSpan, type RoadTiming } from './roadtime';
 
 export interface TripTruck {
   type: string;
@@ -71,6 +71,8 @@ export interface StopParts {
   waitFor?: { city: string; until: number; id: string };
   /** when the truck reached the city edge, before waiting */
   reachAt: number;
+  /** the drive, rests and wait to this stop in the order they happen (#1078) */
+  spans?: RoadSpan[];
 }
 export const DEFAULT_TRIP_SETTINGS = { speedKmh: 40, serviceMin: 45 };
 export interface TripStop {
@@ -95,7 +97,7 @@ export interface Trip {
   costInr: number;
   lateStops: number;
   /** the trip's time in parts (#459), when road time is used */
-  parts?: Omit<StopParts, 'waitFor' | 'reachAt'>;
+  parts?: Omit<StopParts, 'waitFor' | 'reachAt' | 'spans'>;
 }
 export interface TripPlan {
   origin: string;
@@ -200,7 +202,7 @@ function evalRoute(route: Drop[], c: Ctx, keep?: TripTruck): Trip | null {
       const lt = legTime(t, leg === 0 ? {} : scale(c.cls(at, x.destination) ?? { estimated: leg }, slow), T, { drivenH, windows: leg === 0 && at === x.destination ? [] : c.win(x.destination, truck.kg) });
       t = lt.arriveAt;
       drivenH = 0; // a delivery stop is a break
-      parts = { driveMin: lt.driveMin, stopMin: lt.stopMin, restMin: lt.restMin, waitMin: lt.waitMin, reachAt: lt.reachAt, ...(lt.waitFor ? { waitFor: lt.waitFor } : {}) };
+      parts = { driveMin: lt.driveMin, stopMin: lt.stopMin, restMin: lt.restMin, waitMin: lt.waitMin, reachAt: lt.reachAt, spans: lt.spans, ...(lt.waitFor ? { waitFor: lt.waitFor } : {}) };
     } else t += ((leg * slow) / c.set.speedKmh) * 36e5;
     stops.push({ destination: x.destination, orderIds: x.orderIds, kmFromPrev: Math.round(leg), arriveAt: t, dueAt: x.dueAt, late: t > x.dueAt, ...(parts ? { parts } : {}) });
     t += c.set.serviceMin * 6e4;

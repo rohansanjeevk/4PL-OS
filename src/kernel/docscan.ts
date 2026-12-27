@@ -8,6 +8,7 @@
 import type * as PdfJs from 'pdfjs-dist';
 import type TesseractNs from 'tesseract.js';
 import type { OcrWord, ReadVia } from './docread';
+import type { PlacedPage, PlacedText } from './prospectpdf';
 
 type PdfLib = typeof PdfJs;
 type TesseractLib = typeof TesseractNs;
@@ -95,6 +96,89 @@ export async function readPdf(file: Blob, onStep?: (s: string) => void): Promise
   }
 }
 
+/** Why a PDF was refused, in plain words the screen can show as they are. */
+export class PdfRefused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PdfRefused';
+  }
+}
+/** Every page is read or the file is refused: a page left out in silence would be a charge left out of an audit. */
+export const PDF_PAGES = 60;
+/** Scanned pages are slow to read (OCR), so fewer of them. */
+export const SCAN_PAGES = 12;
+
+/** A page's own text with its place: x across and y down, as a person sees the page. */
+export async function placedText(lib: Pick<PdfLib, 'Util'>, p: PdfJs.PDFPageProxy): Promise<PlacedText[]> {
+  const vp = p.getViewport({ scale: 1 });
+  const items: PlacedText[] = [];
+  for (const x of (await p.getTextContent()).items) {
+    if (!('str' in x) || !x.str.trim()) continue;
+    const [a, b, , , e, f] = lib.Util.transform(vp.transform, x.transform) as number[]; // the page's own turn taken out
+    if (Math.abs(b) > Math.abs(a)) continue; // text up the side of the page (a stamp or a watermark)
+    items.push({ s: x.str, x: e, y: f, w: x.width, h: Math.hypot(a, b) || x.height });
+  }
+  return items;
+}
+
+/**
+ * Every piece of text of a PDF with its place on the page, for a reader that needs the table's columns (#1349). A page
+ * with no text of its own is read by OCR. Refused with a reason when it is locked, damaged or too long.
+ */
+export async function readPdfPlaced(file: Blob, onStep?: (s: string) => void): Promise<{ pages: PlacedPage[]; notes: string[] }> {
+  onStep?.('Opening the PDF…');
+  const lib = await loadPdfJs();
+  const task = lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), useSystemFonts: true });
+  const doc = await task.promise.catch((e: unknown) => {
+    const locked = (e as { name?: string })?.name === 'PasswordException';
+    throw new PdfRefused(locked ? 'This PDF is locked with a password. Save a copy without the password and choose that.' : 'This file is not a PDF that can be opened. It may be damaged; ask for it again.');
+  });
+  try {
+    if (doc.numPages > PDF_PAGES) throw new PdfRefused(`This PDF has ${doc.numPages} pages; at most ${PDF_PAGES} can be read at once. Split it and choose the parts.`);
+    const pages: PlacedPage[] = [];
+    const blank: number[] = [];
+    for (let i = 1; i <= doc.numPages; i++) {
+      onStep?.(`Reading page ${i} of ${doc.numPages}…`);
+      const items = await placedText(lib, await doc.getPage(i));
+      if (items.reduce((n, x) => n + x.s.replace(/\s/g, '').length, 0) < 20) blank.push(i);
+      pages.push({ page: i, via: 'pdf-text', items });
+    }
+    if (!blank.length) return { pages, notes: [] };
+    if (blank.length > SCAN_PAGES) throw new PdfRefused(`${blank.length} pages of this PDF are scans; at most ${SCAN_PAGES} can be read at once. Split it and choose the parts.`);
+    const images: Blob[] = [];
+    for (const n of blank) {
+      onStep?.(`Rendering scanned page ${n}…`);
+      const p = await doc.getPage(n);
+      const vp = p.getViewport({ scale: 2 });
+      const c = document.createElement('canvas');
+      c.width = vp.width;
+      c.height = vp.height;
+      await p.render({ canvas: c, canvasContext: c.getContext('2d')!, viewport: vp }).promise;
+      const img = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'));
+      if (!img) throw new PdfRefused(`Page ${n} is a scan that could not be drawn to be read. Type its charges into an Excel or CSV file instead.`);
+      images.push(img);
+    }
+    const list = blank.join(', ');
+    const notes: string[] = [];
+    try {
+      const r = await ocr(images, onStep);
+      blank.forEach((n, i) => {
+        const words = r.words.filter((w) => w.image === i && w.box && w.text.trim());
+        pages[n - 1] = { page: n, via: 'ocr', items: words.map((w) => ({ s: w.text, x: w.box!.x0 / 2, y: w.box!.y1 / 2, w: (w.box!.x1 - w.box!.x0) / 2, h: (w.box!.y1 - w.box!.y0) / 2, conf: w.confidence / 100 })) };
+      });
+    } catch (e) {
+      const why = e instanceof OcrUnavailable ? 'this browser cannot read scans' : 'the scan reader could not start';
+      if (blank.length === doc.numPages) throw new PdfRefused(`This PDF is a scan, and ${why}. Type its charges into an Excel or CSV file instead.`);
+      notes.push(`Page ${list} has no text in it and was not read: ${why}. Check whether it holds charges.`);
+    }
+    const nothing = blank.filter((n) => pages[n - 1].via === 'ocr' && !pages[n - 1].items.length);
+    if (nothing.length && nothing.length < doc.numPages) notes.push(`Page ${nothing.join(', ')} is blank or could not be read. Check whether it holds charges.`);
+    return { pages, notes };
+  } finally {
+    void task.destroy();
+  }
+}
+
 // ---------- Tesseract ----------
 // The tiny module wasm-feature-detect uses to test for WebAssembly SIMD.
 const SIMD_PROBE = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]);
@@ -162,7 +246,7 @@ export async function ocr(images: (Blob | HTMLCanvasElement)[], onStep?: (s: str
       onStep?.(images.length > 1 ? `Reading page ${i + 1} of ${images.length}…` : 'Reading the text…');
       const { data } = await worker.recognize(images[i], {}, { text: true, blocks: true });
       text += data.text + '\n\n';
-      for (const b of data.blocks ?? []) for (const p of b.paragraphs) for (const l of p.lines) for (const w of l.words) words.push({ text: w.text, confidence: w.confidence });
+      for (const b of data.blocks ?? []) for (const p of b.paragraphs) for (const l of p.lines) for (const w of l.words) words.push({ text: w.text, confidence: w.confidence, box: w.bbox, image: i });
     }
     const confidence = words.length ? words.reduce((a, w) => a + w.confidence, 0) / words.length / 100 : 0;
     return { text, words, confidence: Math.round(confidence * 100) / 100 };

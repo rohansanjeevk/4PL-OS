@@ -4,11 +4,12 @@ import { useKernel } from '@/kernel/kernel';
 import { CLIENT, CLIENTS, LOC, LOCATIONS, PARTIES, PARTY, isBuiltin, type Client, type Location, type Party } from '@/kernel/ref';
 import { refId } from '@/kernel/work';
 import { useUi } from './Shell';
-import { Btn, cx, PageHead } from './bits';
+import { Btn, cx, PageHead, Waiting } from './bits';
 import { allLanes } from '@/kernel/lanes';
 import { LaneBook } from './LaneSetup';
 import { GstEdit, gstSummary } from './GstEdit';
 import { Loading, SheetImport } from './screens';
+import { openTab } from './paths';
 import { describePlace, kindFor, loadGazetteer, nearestPlace, searchPlaces, type Gazetteer, type Place } from '@/kernel/places';
 
 // the map under the place form: MapLibre loads only when the Places tab is opened (#375)
@@ -63,7 +64,7 @@ function AddClient({ compact }: { compact?: boolean }) {
           <option value="premium">Premium (tighter clocks)</option>
         </select>
       </label>
-      <Btn kind="solid" type="submit" disabled={!ok || busy || !k.canWrite}>
+      <Btn busy={!!busy} kind="solid" type="submit" disabled={!ok || busy || !k.canWrite}>
         {busy ? 'Adding…' : compact ? 'Add' : 'Add client'}
       </Btn>
     </form>
@@ -95,6 +96,13 @@ export function LiveSetup() {
         <p className="mt-1 max-w-[80ch] text-[12.5px] text-muted">
           This book holds only what your team brings in. The simulator is off here and nothing simulated is shown. To practise or run the guided demo, switch to Sandbox at the top right; the two never mix.
         </p>
+      </div>
+      <div className="flex max-w-[900px] flex-wrap items-center justify-between gap-3 border-b border-line px-6 py-4">
+        <div className="min-w-0">
+          <div className="text-[14px] font-semibold">Quickest: one spreadsheet of your shipments</div>
+          <p className="mt-0.5 text-[12.5px] text-muted">It adds the clients, carriers and places it names, and puts your freight on the map. Or go step by step below.</p>
+        </div>
+        <Btn kind="solid" onClick={() => (openTab('intake', 'connect'), ui.go('intake'))}>Connect your data</Btn>
       </div>
       <ol className="max-w-[900px] px-6">
         <Step n={1} done={clients.length > 0} title="Add the clients you work for">
@@ -479,7 +487,7 @@ export function MasterData() {
                 {gazError ? (
                   <p className="text-amber">The place list did not load ({gazError}). Type the position, or click the map.</p>
                 ) : !gaz ? (
-                  <p>Loading the place list…</p>
+                  <Waiting inline>Loading the place list…</Waiting>
                 ) : (
                   <p>Type a name to find its position in a list of {gaz.places.length.toLocaleString('en-IN')} towns, airports and seaports kept in the app, or click the map. Nothing is looked up online.</p>
                 )}
@@ -487,7 +495,7 @@ export function MasterData() {
                 {!found && !l.tz && <p className="mt-1">Without a match, times for a new place are shown in this browser's time zone.</p>}
                 {gaz && <p className="mt-1 text-[11px]">Sources: towns from GeoNames (CC BY 4.0), airports from OpenFlights (ODbL), seaports from the NGA World Port Index; time zones from timezone-boundary-builder (ODbL).</p>}
               </div>
-              <Suspense fallback={<div className="h-[220px] rounded-[4px] border border-line bg-panel" />}>
+              <Suspense fallback={<div className="grid h-[220px] place-items-center rounded-[4px] border border-line bg-panel"><Waiting className="text-[12px]">Loading the map…</Waiting></div>}>
                 <PlaceMap lat={l.lat === '' ? null : lat} lon={l.lon === '' ? null : lon} label={l.name.trim() || undefined} onPick={pickPoint} />
               </Suspense>
             </div>

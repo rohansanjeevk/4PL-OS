@@ -295,8 +295,10 @@ const quant = (a: Float32Array, thr: number): Quant => {
  * the ops room plans around, #456). They move the baseline too, so a move is priced against the same assumption.
  * `seedAt`: a shipment's place in the draws of an earlier, wider run (#834), so one shipment rerun alone with a lever
  * gets the same futures it had in that run and the difference is the lever alone.
+ * `allow`: by shipment id, the hours after plan before it counts as late, where that is not the client's own allowance
+ * (a rehearsal against a load's required date, #1188).
  */
-export function runTwin(M: StepModel, own: ShipmentState[], t: number, sc: Scenario | null, incidents: Incident[] = [], n = 400, cost: CostModel = DEFAULT_COST, mods?: Mods, world?: Effect[], seedAt?: Record<string, number>): TwinResult {
+export function runTwin(M: StepModel, own: ShipmentState[], t: number, sc: Scenario | null, incidents: Incident[] = [], n = 400, cost: CostModel = DEFAULT_COST, mods?: Mods, world?: Effect[], seedAt?: Record<string, number>, allow?: Record<string, number>): TwinResult {
   const t0 = performance.now();
   const hot = new Map<string, number>();
   // an incident the radar has just found is not in the learned levels yet; one that has run for days already is
@@ -366,7 +368,7 @@ export function runTwin(M: StepModel, own: ShipmentState[], t: number, sc: Scena
       }),
     );
     if (!steps.length) return;
-    const thr = shipSla(s).etaDriftH;
+    const thr = allow?.[s.id] ?? shipSla(s).etaDriftH;
     const premium = CLIENT[s.plan.clientId]?.sla === 'premium';
     const lc: LateCost = cost.of?.(s) ?? { perDay: premium ? cost.premium : cost.standard, perLate: 0, parts: [], assumed: true };
     const rate = lc.perDay;

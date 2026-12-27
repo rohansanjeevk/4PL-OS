@@ -1,0 +1,12 @@
+import { ok, done } from './_ok';
+import { guessMapping } from '../../src/kernel/sheets';
+import { PROSPECT_FIELDS, readProspectInvoices, readProspectRates } from '../../src/kernel/prospect';
+const h = ['Invoice', 'Carrier', 'Invoice date', 'Reference', 'Origin', 'Destination', 'Charge', 'Amount'];
+const m = guessMapping(h, PROSPECT_FIELDS.invoices.fields);
+const read = (date: string) => readProspectInvoices([h, ['SIM-1', 'Practice carrier', date, 'REF-1', 'Alpha', 'Beta', 'freight', '1200']], m);
+for (const date of ['2026-12-21', '21/12/2026', '21-Dec-26', '21 Dec 2026', '2026-12-21T10:30:00Z']) ok(`supported date ${date} is read`, read(date).items.length === 1);
+for (const date of ['2026-12-21 nonsense', '21/12/2026 extra', '21-Dec-26xyz', '2026-02-30', '2026-02-30T10:30:00Z', '2026-12-21T10:30:45']) ok(`unreadable date ${date} is refused with its row`, read(date).errors.some(e => e.row === 2 && e.msg.includes('unreadable date')) && !read(date).items.length);
+const rh = ['Carrier', 'Origin', 'Destination', 'Rate', 'Valid from'];
+const rates = readProspectRates([rh, ['Practice carrier', 'Alpha', 'Beta', '1000', '2026-12-21 invalid']], guessMapping(rh, PROSPECT_FIELDS.rates.fields));
+ok('rate validity dates reject trailing text too', !rates.items.length && rates.errors.some(e => e.row === 2 && e.msg.includes('unreadable date')));
+done();

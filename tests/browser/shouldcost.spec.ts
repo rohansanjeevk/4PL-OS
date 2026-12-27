@@ -1,7 +1,7 @@
 // Should-cost estimate per lane (#407): an admin enters a week's diesel price and a toll for a sandbox lane and a
 // 32 ft truck; the Should-cost tab shows each input and the total, and the road rate card shows the estimate beside
 // its contracted rate. The cost build-up itself is checked in tests/logic/shouldcosttest.ts.
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, sampleRateCards } from './fixtures';
 
 test('the should-cost estimate lists its inputs and sits beside a road rate card', async ({ app }) => {
   const { page } = app;
@@ -9,11 +9,8 @@ test('the should-cost estimate lists its inputs and sits beside a road rate card
   await loadDemo(app);
   await app.open('audit');
   await page.getByRole('button', { name: /^Rate cards/ }).click();
-  // the sandbox may already have seeded sample rate cards (#430); press the button only when there are none
   const road = page.locator('tbody tr').filter({ hasText: 'Bhiwandi DC → Gurugram DC' }).first();
-  const seed = page.getByRole('button', { name: 'Publish rate cards from current market quotes' });
-  await expect(seed.or(road)).toBeVisible({ timeout: 30_000 });
-  if (await seed.isVisible()) await seed.click();
+  await sampleRateCards(page);
   await expect(road).toBeVisible({ timeout: 30_000 });
 
   const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);

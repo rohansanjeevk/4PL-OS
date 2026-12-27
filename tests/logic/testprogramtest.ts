@@ -3,8 +3,9 @@
 // caught on the pull request rather than at night.
 import { ok, done } from './_ok';
 import { openRouter, jsonFrom, dailyLimitHit } from '../program/openrouter';
-import { SUITES, context, runSuites, statusFacts, captureSyntheticFailures } from '../program/aisuites';
+import { SUITES, context, runSuites, statusFacts, captureSyntheticFailures, captureStatusFailures } from '../program/aisuites';
 import { buildSynth4pl } from '../synth/synth4pl';
+import { extractText, setSampleProvider } from '../../src/kernel/ai';
 
 const reply = (content: string, status = 200, extra: Record<string, unknown> = {}) =>
   new Response(JSON.stringify(status === 200 ? { model: 'stand-in/model', provider: 'test', choices: [{ message: { content } }], usage: { prompt_tokens: 10, completion_tokens: 5 } } : extra), { status });
@@ -84,6 +85,17 @@ ok('every suite ran', results.length === SUITES.length && results.every((r) => !
 ok('every suite scored something', results.every((r) => r.metrics.some((m) => m.n > 0)), results.filter((r) => !r.metrics.some((m) => m.n > 0)).map((r) => r.suite).join(', '));
 ok('the night stays within the free key’s budget', client.used() <= 20, `${client.used()} requests`);
 ok('each suite records the model that answered', results.every((r) => r.models.includes('stand-in/model')));
+const statusReplay = results.find(r => r.suite === 'status.emails')?.statusReplay;
+ok('failed status extraction retains synthetic input, expected fact, stand-in JSON and answering model', !!statusReplay && statusReplay.source === 'synthetic-model-untrusted' && statusReplay.samples.length === 2 && statusReplay.samples.every(x => !!x.input && !!x.expected.code && Number.isFinite(x.expected.at) && x.outcome === 'miss' && x.model === 'stand-in/model' && JSON.parse(x.reply ?? '{}').events.length === 0));
+const sample = statusReplay!.samples[0];
+setSampleProvider(async () => ({ json: async () => JSON.parse(sample.reply!) }));
+try {
+  const reproduced = await extractText('email', sample.input);
+  ok('the retained stand-in reply replays the same missed actual event offline', !reproduced.candidates.some(c => c.code === sample.expected.code && c.classifier === 'ACT'));
+} finally { setSampleProvider(null); }
+const bounded = captureStatusFailures([sample, { ...sample, input: 'x'.repeat(5001) }, { ...sample, reply: 'x'.repeat(5001) }, sample, sample]);
+ok('status replay excludes oversized cases and limits complete samples', bounded.samples.length === 2 && bounded.omitted === 3 && bounded.samples.every(x => x.input === sample.input));
+ok('status replay preserves a gateway failure without fabricating a reply', captureStatusFailures([{ ...sample, reply: null, outcome: 'error' }]).samples[0].reply === null);
 const get = (suite: string, key: string) => results.find((r) => r.suite === suite)?.metrics.find((m) => m.key === key);
 const orders = get('imports.orders', 'orders');
 ok('renamed headers the OS knows still read every order', !!orders && orders.k === orders.n && orders.n === 10, JSON.stringify(orders));

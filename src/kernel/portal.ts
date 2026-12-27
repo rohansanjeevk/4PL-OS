@@ -1,6 +1,7 @@
 // The client portal (#12): what a signed-in client user sees, worked out in the browser from the client-safe
 // copy of the event log (`client_events`, made by a database trigger from an allowlist). Nothing here reads
 // `docs`, and nothing here writes. The copy holds only live shipment creations, steps, proof-of-delivery uploads,
+// a shipment taken out of an import again (`SHIPMENT_WITHDRAWN`, so it leaves the client's page too, #1213),
 // the updates a person approved for this client and the client's own quotes (prices only, kernel/portalquote.ts),
 // so no cost or margin can reach a client (rule 11) and nothing simulated is shown (rule 8). The figures are the app's own: rows from `buildRows`, values from each measure's
 // `calc` in `metrics.ts` (rule 9).
@@ -16,9 +17,13 @@ import { project } from './projector';
 
 const D = 864e5;
 
-/** The event types the client-safe copy holds (supabase/migrations/…_client_portal.sql, …_portal_quotes.sql and …_gainshare_portal.sql, `client_safe`). */
-export const PORTAL_EVENT_TYPES = ['SHIPMENT_CREATED', 'MILESTONE', 'POD_UPLOADED', 'CLIENT_NOTICE_APPROVED', 'QUOTE_REQUESTED', 'QUOTE_SENT', 'QUOTE_OUTCOME', 'QUOTE_ANSWERED', 'GAINSHARE_STATEMENT_SHARED', 'CLIENT_REPORT_SHARED', 'REVIEW_PACK_SHARED'] as const;
-const PROJECTED = new Set<string>(['SHIPMENT_CREATED', 'MILESTONE', 'POD_UPLOADED']);
+/** The warehouse's part of the copy (#516), for a client whose goods the team stores: `client_safe_warehouse` in
+ *  supabase/migrations/20261224150000_warehouse_portal.sql. */
+export const PORTAL_WAREHOUSE_TYPES = ['WMS_CUSTOMER_SET', 'WMS_ASN_SET', 'WMS_RECEIVED', 'WMS_PUTAWAY', 'WMS_PICK_LIST_SET', 'WMS_PICKED', 'WMS_DISPATCHED', 'WMS_SLOT_BOOKED', 'WMS_SLOT_CANCELLED', 'WMS_TRUCK_GATE', 'WMS_BILL_APPROVED', 'WMS_DISPATCH_REQUESTED', 'WMS_DISPATCH_DECLINED'] as const;
+/** The event types the client-safe copy holds (supabase/migrations/…_client_portal.sql, …_portal_quotes.sql and …_gainshare_portal.sql, `client_safe`).
+ *  `SHIPMENT_WITHDRAWN` is read here already; passing it through `client_safe` is the database part of #1213, still to come. */
+export const PORTAL_EVENT_TYPES = ['SHIPMENT_CREATED', 'MILESTONE', 'POD_UPLOADED', 'SHIPMENT_WITHDRAWN', 'CLIENT_NOTICE_APPROVED', 'QUOTE_REQUESTED', 'QUOTE_SENT', 'QUOTE_OUTCOME', 'QUOTE_ANSWERED', 'GAINSHARE_STATEMENT_SHARED', 'CLIENT_REPORT_SHARED', 'REVIEW_PACK_SHARED', 'DEMAND_FORECAST_SHARED', 'DEMAND_CLIENT_PROPOSAL_SET', 'DEMAND_CLIENT_PROPOSAL_DECIDED', ...PORTAL_WAREHOUSE_TYPES] as const;
+const PROJECTED = new Set<string>(['SHIPMENT_CREATED', 'MILESTONE', 'POD_UPLOADED', 'SHIPMENT_WITHDRAWN']);
 
 export interface PortalUpdate {
   id: string;
@@ -46,6 +51,8 @@ export interface PortalView {
   delay: Cell;
   /** an estimate (rule 10): never added to a measured figure */
   co2: Cell;
+  /** on a carrier figure or an entered GLEC default; no value when there is none */
+  co2Measured: Cell;
   updates: PortalUpdate[];
   /** when the newest event in the copy was recorded; 0 with none */
   latestAt: number;
@@ -87,6 +94,7 @@ export function portalView(events: KernelEvent[], clientId: string, now: number,
     onTime: MEASURE.onTime.calc(rows),
     delay: MEASURE.delay.calc(rows),
     co2: MEASURE.co2.calc(rows),
+    co2Measured: MEASURE.co2Measured.calc(rows),
     updates,
     latestAt: evs.reduce((a, e) => Math.max(a, e.recordedAt), 0),
   };

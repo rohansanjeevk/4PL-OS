@@ -46,8 +46,8 @@ export function KpiTreeView({ f, ships }: { f: Filter; ships: Map<string, Shipme
     const leak = n.note?.startsWith('leak:') ? Number(n.note.slice(5)) : 0;
     return (
       <div key={n.id}>
-        <div className={cx('tnum grid grid-cols-[minmax(220px,1fr)_230px_170px_90px] items-center gap-3 border-b border-line2 py-1.5', depth === 0 && 'font-semibold')} data-node={n.id}>
-          <div className="flex items-center" style={{ paddingLeft: depth * 18 }}>
+        <div className={cx('tnum grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-b border-line2 py-1.5 md:grid-cols-[minmax(220px,1fr)_230px_170px_90px]', depth === 0 && 'font-semibold')} style={{ '--in': `${depth * 18 + 20}px` } as React.CSSProperties} data-node={n.id}>
+          <div className="col-span-2 flex items-center md:col-span-1" style={{ paddingLeft: depth * 18 }}>
             {n.children.length ? (
               <button className="mr-1 w-4 text-muted hover:text-ink" aria-label={`${isOpen ? 'Close' : 'Open'} ${label}`} aria-expanded={isOpen} onClick={() => toggle(n.id)}>
                 <Chevron open={isOpen} />
@@ -59,12 +59,13 @@ export function KpiTreeView({ f, ships }: { f: Filter; ships: Map<string, Shipme
             {MEASURE[n.measure]?.internal && <span className="ml-2 text-[11px] font-normal text-muted">internal</span>}
             {MEASURE[n.measure]?.estimate && <span className="ml-2 text-[11px] font-normal text-muted">an estimate</span>}
           </div>
-          <div className="text-right">
+          {/* on a phone the value and the verdict sit under the name (#1025) */}
+          <div className="col-span-2 pl-[var(--in)] md:col-span-1 md:pl-0 md:text-right">
             {v.main}
             {v.range && <span className="font-normal text-muted"> ({v.range})</span>}
             {leak > 0 && <div className="text-[11.5px] font-normal text-red">{money(leak, 'INR')} with no contract basis</div>}
           </div>
-          <div className={cx('font-normal', TONE[n.verdict] ?? 'text-muted')}>{n.measure === 'group' ? '' : n.measure === 'stage' && n.delta != null && n.verdict !== 'few' ? `${VERDICT_TEXT[n.verdict]} (${hours(n.delta)})` : n.measure === 'spend' ? '' : VERDICT_TEXT[n.verdict]}</div>
+          <div className={cx('pl-[var(--in)] font-normal md:pl-0', TONE[n.verdict] ?? 'text-muted')}>{n.measure === 'group' ? '' : n.measure === 'stage' && n.delta != null && n.verdict !== 'few' ? `${VERDICT_TEXT[n.verdict]} (${hours(n.delta)})` : n.measure === 'spend' ? '' : VERDICT_TEXT[n.verdict]}</div>
           <div className="text-right font-normal">
             {n.sids.length > 0 && (
               <button className="text-ai hover:underline" onClick={() => setShown(shown === n.id ? null : n.id)}>
@@ -119,8 +120,8 @@ export function KpiTreeView({ f, ships }: { f: Filter; ships: Map<string, Shipme
           Close all
         </button>
       </div>
-      <div className="scroll-x mt-3 max-w-[1100px] [&>*]:min-w-[760px]" role="tree" aria-label="KPI tree lines">
-        <div className="grid grid-cols-[minmax(220px,1fr)_230px_170px_90px] gap-3 border-b border-line pb-1 text-muted">
+      <div className="scroll-x mt-3 max-w-[1100px] md:[&>*]:min-w-[760px]" role="tree" aria-label="KPI tree lines">
+        <div className="hidden grid-cols-[minmax(220px,1fr)_230px_170px_90px] gap-3 border-b border-line pb-1 text-muted md:grid">
           <span>Measure</span>
           <span className="text-right">This period (range)</span>
           <span>Against the period before</span>

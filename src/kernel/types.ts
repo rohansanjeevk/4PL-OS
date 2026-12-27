@@ -130,12 +130,15 @@ export type KernelEvent =
   | CoreEvent
   | (Base & import('./academy').LessonEvent) // Academy progress (#542)
   | (Base & import('./acctexport').AcctEvent)
+  | (Base & import('./agents/contract').AgentWorkEvent) // what agents propose and do, and an admin's modes and limits (#1181)
+  | (Base & import('./agents/taughtlist').RoutineEvent) // routines a person taught an agent, from a fixed list (#1190)
   | (Base & import('./aipolicy').ClientAiEvent) // AI switched off for a client or every client (#487), admin only
   | (Base & import('./allocation').AllocationEvent)
   | (Base & import('./audit').AuditEvent)
   | (Base & import('./autonomy').AutonomyEvent)
   | (Base & import('./billing').BillingEvent)
   | (Base & import('./boards').BoardEvent)
+  | (Base & import('./bookingagent').BookingAgentEvent) // carrier bookings proposed, approved, made and cancelled by the Carrier desk, and its limits (#1173)
   | (Base & import('./brandreturns').BrandReturnEvent) // returns for e-commerce brands: routing, check-in, held webhook (#518)
   | (Base & import('./budget').BudgetEvent)
   | (Base & import('./capa').CapaEvent)
@@ -155,8 +158,10 @@ export type KernelEvent =
   | (Base & import('./connectors').ConnectorEvent) // ERP/TMS/WMS connections and their sync log (#550)
   | (Base & import('./contractlife').ContractLifeEvent) // contract lifecycle: recorded contracts and obligations (#722)
   | (Base & import('./costserve').CostServeEvent) // TDABC activity times and rates, admin-set (#721)
+  | (Base & import('./customsasked').CustomsReadyEvent) // a person asked for a paper customs will want (#1186)
   | (Base & import('./customsfiling').CustomsFilingEvent) // customs declarations through a broker: prepared, approved, sent, statuses (#560)
   | (Base & import('./damage').DamageEvent)
+  | (Base & import('./datafeeds').DataFeedEvent) // sources of data as a person confirmed them, and each file that came in (#1204)
   | (Base & import('./datasharing').SharingEvent) // the data-sharing agreement (#545), admin only
   | (Base & import('./decarbon').DecarbonEvent) // decarbonisation programme: science-based target and chosen levers (#726)
   | (Base & import('./demand').DemandEvent) // demand planning: sales history, statistical runs, overrides, final plans (#712)
@@ -164,9 +169,16 @@ export type KernelEvent =
   | (Base & import('./docks').DockEvent)
   | (Base & import('./docmake').DocMakeEvent)
   | (Base & import('./docs').DocEvent)
+  | (Base & import('./dutyfin').DutyFinEvent) // duty financing, simulated lender, sandbox only (#1283)
+  | (Base & import('./earlypay').EarlyPayEvent) // early payment for carriers, simulated lender, sandbox only (#515)
   | (Base & import('./edi/practice').PracticeEdiEvent) // practice-only EDI rejection log
   | (Base & import('./electric').ElectricEvent)
+  | (Base & import('./etrade').ETradeEvent) // our record of bills of lading: issued, transferred, surrendered, back to paper (#1035)
+  | (Base & import('./eucarbon').EuCarbonEvent) // EU allowance prices for the carbon surcharge estimate (#1034)
   | (Base & import('./evolve').EvolveEvent)
+  | (Base & import('./eway').EwayEvent) // an e-way bill's number and validity as a person recorded them (#1220)
+  | (Base & import('./feedhealth').FeedHealthEvent) // a feed's problem set aside, or the feed ended (#1205)
+  | (Base & import('./financeaudit').FinanceAuditEvent) // what passed with a carrier about an invoice (#1183)
   | (Base & import('./findings').FindingEvent) // container releases and GST supplier statements for the recovery detectors (#567)
   | (Base & import('./gst').GstEvent)
   | (Base & import('./ibpcycle').IbpCycleEvent)
@@ -189,6 +201,7 @@ export type KernelEvent =
   | (Base & import('./mlwatch').MlWatchEvent) // ML bench questions a person keeps running (#937)
   | (Base & import('./monthend').ForecastEvent)
   | (Base & import('./mtargets').MTargetEvent)
+  | (Base & import('./negotiation').NegotiationEvent) // the Carrier desk's counter-offers and their limits (#1185)
   | (Base & import('./notes').NoteEvent)
   | (Base & import('./onboarding').OnboardingEvent)
   | (Base & import('./openmeteo').FeedEvent)
@@ -207,7 +220,9 @@ export type KernelEvent =
   | (Base & import('./privacy').PrivacyEvent)
   | (Base & import('./processes').ProcessCertEvent) // a dated certificate for a process's Academy track (#728)
   | (Base & import('./product').ProductEvent) // the product master and the guesses by type of goods (#462)
+  | (Base & import('./pyjobs').PyJobEvent) // Python jobs' forecasts and process report, sandbox only (#448)
   | (Base & import('./quote').QuoteEvent)
+  | (Base & import('./railpractice').RailPracticeEvent) // synthetic rake movements (#1288)
   | (Base & import('./raterequest').RateRequestEvent) // weekly rate requests to transporters by link (#406)
   | (Base & import('./recovery').RecoveryEvent) // recovery ledger and gainshare terms (#566)
   | (Base & import('./replan').ReplanEvent) // re-planning proposals and their thresholds (#696)
@@ -220,6 +235,7 @@ export type KernelEvent =
   | (Base & import('./sensors').SensorEvent)
   | (Base & import('./sharedloads').SharedLoadEvent)
   | (Base & import('./sheets').ScorecardEvent)
+  | (Base & import('./shipsheet').ShipSheetEvent) // an imported shipment taken out again (#1204)
   | (Base & import('./sla').SlaEvent)
   | (Base & import('./slabudget').TargetEvent)
   | (Base & import('./slotting').SlotEvent)
@@ -243,6 +259,7 @@ export type KernelEvent =
   | (Base & import('./weather').WeatherEvent)
   | (Base & import('./webhooks').WebhookEvent) // a client webhook paused by the worker after repeated failures (#383)
   | (Base & import('./whtwin').WhEvent)
+  | (Base & import('./wms').WmsEvent) // light warehouse for 3PL operators: sites, customers, notices, receipts, putaway, pick lists, picks, dispatch (#516)
   | (Base & import('./work').WorkEvent)
   | (Base & import('./world').WorldEvent)
   | (Base & import('./worldnews').NewsEvent)
@@ -296,6 +313,8 @@ export interface MilestoneState extends PlannedMilestone {
 export interface LegState extends Omit<LegPlan, 'milestones'> {
   milestones: MilestoneState[];
   status: 'planned' | 'active' | 'done';
+  /** when the e-way bill in `details` was recorded, if it was after the shipment was created (#1220) */
+  ewaySetAt?: number;
 }
 
 export type ShipmentStatus =

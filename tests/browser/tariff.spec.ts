@@ -1,7 +1,7 @@
 // The customs tariff at eight digits (#460): the sample schedule imported under Master data → Customs tariff with its
 // date and source, the specific-duty row refused, a lookup saying the level it used, an exemption added, and an import
 // shipment's landed cost using the tariff with its date, falling back with the level shown, and the exemption claimed.
-import { test, expect } from './fixtures';
+import { test, expect, paperless } from './fixtures';
 
 test('the tariff is imported with its date, looked up by level, and used by landed cost with a claimed exemption', async ({ app }) => {
   const { page } = app;
@@ -51,9 +51,9 @@ test('the tariff is imported with its date, looked up by level, and used by land
   await expect(tm.getByRole('table', { name: 'Exemption notifications' })).toContainText('basic duty 5%');
 
   // an import from China: the sample document gives HS 8418.10 at six digits
+  const ref = await paperless(page, 'CNSHA');
   await page.evaluate(() => (location.hash = 'shipments'));
-  await main.getByLabel('Filter shipments').fill('Shanghai');
-  await main.getByLabel('Status').selectOption('In transit');
+  await main.getByLabel('Filter shipments').fill(ref);
   await main.locator('tbody tr').first().click();
   const aside = page.locator('aside');
   await aside.getByRole('button', { name: /^Documents/ }).click();

@@ -40,7 +40,7 @@ export const ANALYTICS_PLANNING: Track = {
           ['Small clients are less reliable', 'Their carriers report less often', 'It is a mistake'],
         ),
       ],
-      wrap: 'Say the figure with its range, and call a change real only when the OS does. Each figure’s definition is one click away under its name.',
+      wrap: 'Say the figure with its range, and call a change real only when the OS does. Each figure’s definition is one click away under its name. On Forecasts, the nightly Python model (simulated, sandbox only) sits beside the built-in forecast with its backtest score and range; it never replaces the built-in one until the gain is shown to be real.',
     },
     {
       id: 'an-network',
@@ -137,7 +137,7 @@ export const ANALYTICS_PLANNING: Track = {
           ['Which worker is fastest', 'Which client sends the most orders', 'The step with the most staff'],
         ),
       ],
-      wrap: 'Try a what-if (another shift, people on the busiest step, a peak day) and compare it with the plan side by side.',
+      wrap: 'Try a what-if (another shift, people on the busiest step, a peak day) and compare it with the plan side by side. Separately, the sandbox has a warehouse for practice customers: receiving against advance notices with shortages shown, putaway to empty locations, stock per customer per location, pick lists from order lines picked oldest putaway first, dispatch against a shipment (storage stops then), receiving and dispatch dock slots (carriers book by a practice link; a real link needs a server route), a yard view of the warehouse’s own trucks, and monthly storage and handling bills to each customer’s cut-off day, at per-item rates with a minimum monthly charge: a person approves the bill and it becomes a draft client invoice line (SAC 996729, GST, never sent), with each customer seeing only its own stock, notices, pick lists, dock slots and bill.',
     },
     {
       id: 'an-demand',
@@ -335,7 +335,7 @@ export const ANALYTICS_PLANNING: Track = {
         {
           id: 'choose-lever',
           do: 'Choose one lever on the cost curve.',
-          hint: 'On the “Emissions” tab, in “Decarbonisation programme”, tick a lever in the table. Choosing records a plan and spends nothing; the work itself still needs its ordinary approvals.',
+          hint: 'On the “Emissions” tab, in “Decarbonisation programme”, pick blocks on the curve to try levers against the pathway, then press “Record these levers”, or tick one in the table. Recording a plan spends nothing; the work itself still needs its ordinary approvals.',
           show: { route: 'analytics', click: ['Emissions'], target: 'Levers on the cost curve' },
           check: (c) => did(c, 'DECARBON_LEVER_SET', (e) => e.chosen === true),
           done: 'The chosen tonnes and the gap still to find are updated.',

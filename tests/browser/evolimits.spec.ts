@@ -62,7 +62,7 @@ test('Live runs only what passed on real deliveries, and practice cannot take it
   await button('Live').click();
   await page.evaluate(() => (location.hash = 'evolution'));
   await button('Overview').click();
-  await expect(over).toContainText('Nothing yet. The OS runs the predictor and the warning rule it came with.');
+  await expect(over).toContainText('Nothing yet. The OS runs the versions it came with.');
   const list = over.getByRole('region', { name: 'Needs real deliveries' });
   await expect(list).toContainText('Delay others met');
   await list.getByRole('button', { name: 'Open' }).click();

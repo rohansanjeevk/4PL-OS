@@ -41,6 +41,7 @@ supabase/functions/feed/feed.mjs
 supabase/functions/team/team.mjs
 supabase/functions/custody/custody.mjs
 supabase/functions/errors/errors.mjs
+supabase/functions/pyjobs/pyjobs.mjs
 
 # the Claude artifact build (pnpm build:artifact)
 /artifact/
@@ -59,3 +60,4 @@ tests/program/out/
 
 # street-level map tile files, built by scripts/gen-tiles.sh and uploaded to R2 by the owner (#706)
 .tiles/
+jobs/out/

@@ -22,6 +22,9 @@
 import type { KernelEvent, ShipmentState } from './types';
 import type { FamilyId } from './eventfamily';
 import type { Position } from './inventory';
+import type { RadarState } from './radar';
+import type { SupplyMap } from './suppliers';
+import type { CarrierScore } from './carrierscore';
 
 const D = 864e5;
 export const RISK_SCOPES = ['supplier', 'lane', 'carrier', 'site', 'it'] as const;
@@ -277,4 +280,117 @@ export function practiceRisk(now: number): RiskEvent[] {
     { type: 'RISK_ENTRY_SET', entry: it },
     { type: 'RISK_PLAYBOOK_SET', playbook },
   ];
+}
+
+// ---- Suggested register entries (#751) ----
+//
+// The register is written by people. These are suggestions for a person to look at and, if they agree,
+// put on the register themselves: nothing here writes an event. Three sources, each stated in the reason:
+//   radar      an incident the disruption radar has raised now (a place or a carrier), with the tracked
+//              shipments heading into it
+//   supplier   a single source in a client's supplier map: a supplier fed by only one sub-supplier
+//   carrier    a carrier whose on-time rate on the scorecard is clearly low: the top of its range is
+//              under 80% over at least five shipments
+// Likelihood and impact are a starting point on stated rules, for the person to change before adding:
+//   radar      likelihood 4 for a high or critical incident (it is happening), else 3; impact from the
+//              tracked shipments heading into it (10 or more 4, 3 or more 3, else 2), one more if a
+//              premium client is among them
+//   supplier   likelihood 2, impact 4 (one supplier stopping stops what depends on it)
+//   carrier    likelihood 4 if the top of the on-time range is under 60%, else 3; impact from the
+//              shipments that carrier carries in flight now (10 or more 4, 3 or more 3, else 2)
+// A subject already on the register, open or being mitigated, is not suggested again.
+
+export type SuggestionSource = 'radar' | 'supplier' | 'carrier';
+export const SUGGESTION_SOURCE_LABEL: Record<SuggestionSource, string> = {
+  radar: 'Disruption radar', supplier: 'Supplier map', carrier: 'Carrier scorecard',
+};
+export interface RiskSuggestion {
+  /** deterministic: the same evidence suggests the same id */
+  id: string;
+  source: SuggestionSource;
+  scope: RiskScope;
+  subject: string;
+  title: string;
+  likelihood: number;
+  impact: number;
+  /** why it is suggested, in plain words, with the counts it rests on */
+  reason: string;
+}
+export const ON_TIME_FLOOR = 80;
+const MIN_SCORED = 5;
+const clamp5 = (n: number) => Math.max(1, Math.min(5, Math.round(n)));
+const byCount = (n: number) => (n >= 10 ? 4 : n >= 3 ? 3 : 2);
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+
+export function suggestRisks(inp: {
+  state: RiskState;
+  radar?: RadarState | null;
+  supply?: Pick<SupplyMap, 'nodes' | 'links'>;
+  scores?: readonly CarrierScore[];
+  nodes?: readonly ResilienceNode[];
+  /** names for ids, where the caller has them (sites, carriers) */
+  nameOf?: (scope: RiskScope, subject: string) => string;
+}): RiskSuggestion[] {
+  const name = inp.nameOf ?? ((_: RiskScope, s: string) => s);
+  const onRegister = new Set(inp.state.entries.filter((r) => r.status !== 'closed').map((r) => `${r.scope}:${r.subject}`));
+  const out = new Map<string, RiskSuggestion>();
+  const add = (x: Omit<RiskSuggestion, 'id'>) => {
+    const key = `${x.scope}:${x.subject}`;
+    if (onRegister.has(key)) return;
+    const id = `risk-suggest-${x.source}-${x.scope}-${slug(x.subject)}`;
+    const cur = out.get(key);
+    if (cur && riskScore(cur) >= riskScore(x)) return;
+    out.set(key, { id, ...x });
+  };
+
+  for (const inc of inp.radar?.incidents ?? []) {
+    const scope: RiskScope | null = inc.kind === 'carrier' ? (inc.party ? 'carrier' : null) : inc.loc ? 'site' : null;
+    const subject = inc.kind === 'carrier' ? inc.party : inc.loc;
+    if (!scope || !subject) continue;
+    const n = inc.affected.length;
+    const premium = inc.affected.some((a) => a.premium);
+    add({
+      source: 'radar', scope, subject,
+      title: `${inc.title}, again or for longer`,
+      likelihood: inc.severity === 'high' || inc.severity === 'critical' ? 4 : 3,
+      impact: clamp5(byCount(n) + (premium ? 1 : 0)),
+      reason: `The radar shows ${Math.round(inc.excessH)} hours of delay over normal here, from ${inc.n} report${inc.n === 1 ? '' : 's'}; ${n} tracked shipment${n === 1 ? ' is' : 's are'} heading into it${premium ? ', a premium client among them' : ''}.`,
+    });
+  }
+
+  if (inp.supply) {
+    const feeders = new Map<string, Set<string>>();
+    for (const l of inp.supply.links.values()) {
+      const f = feeders.get(l.to) ?? new Set<string>();
+      f.add(l.from);
+      feeders.set(l.to, f);
+    }
+    const nodeName = (id: string) => (id.includes('|') ? name('site', id.slice(id.indexOf('|') + 1)) : inp.supply!.nodes.get(id)?.name ?? id);
+    for (const [to, from] of feeders) {
+      if (from.size !== 1) continue;
+      const only = [...from][0];
+      add({
+        source: 'supplier', scope: 'supplier', subject: nodeName(only),
+        title: `${nodeName(only)} is the only supplier feeding ${nodeName(to)}`,
+        likelihood: 2, impact: 4,
+        reason: `The supplier map shows one link into ${nodeName(to)}, from ${nodeName(only)}, and no second source.`,
+      });
+    }
+  }
+
+  const carried = new Map((inp.nodes ?? []).filter((n) => n.scope === 'carrier').map((n) => [n.subject, n.shipments]));
+  for (const s of inp.scores ?? []) {
+    const p = s.parts.onTime;
+    if (p.value == null || p.n < MIN_SCORED || p.hi == null || p.hi >= ON_TIME_FLOOR) continue;
+    const n = carried.get(s.partyId) ?? 0;
+    add({
+      source: 'carrier', scope: 'carrier', subject: s.partyId,
+      title: `${name('carrier', s.partyId)} delivers late too often`,
+      likelihood: p.hi < 60 ? 4 : 3,
+      impact: byCount(n),
+      reason: `On time ${Math.round(p.value)}% (range ${Math.round(p.lo ?? 0)} to ${Math.round(p.hi)}%) over ${p.n} legs on the scorecard; ${n} in flight with this carrier now.`,
+    });
+  }
+
+  return [...out.values()].sort((a, b) => riskScore(b) - riskScore(a) || a.title.localeCompare(b.title));
 }

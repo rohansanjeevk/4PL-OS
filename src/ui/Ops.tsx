@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { checkMoves, type Fault } from '@/kernel/checker';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
-import { actedAlone, actsAlone, AGENT, convene, limitChanges, projectLimits, withinLimits, type AgentId, type Limits, type Msg, type Plan, type PlanState } from '@/kernel/ops';
-import { fitSteps, runTwin, type Mods } from '@/kernel/twin';
-import { frontier, revisedPlan, type FrontierPoint } from '@/kernel/frontier';
+import { actedAlone, actsAlone, AGENT, convene, limitChanges, projectLimits, ROOM, withinLimits, type Limits, type Msg, type Plan, type PlanState } from '@/kernel/ops';
+import { waitingFor } from '@/kernel/agents/book';
+import { fitSteps } from '@/kernel/twin';
 import { acceptance, decidedMoves, PAYBACK } from '@/kernel/overrides';
 import { earnedKinds, projectBars, standings } from '@/kernel/autonomy';
 import type { LateCost } from '@/kernel/lateness';
@@ -12,9 +13,13 @@ import { connectorsHere, GMAIL_ONLY_IN_CLAUDE, getSample, gmailCreateDraft, samp
 import { CLIENT } from '@/kernel/ref';
 import { shipSla } from '@/kernel/sla';
 import type { Incident } from '@/kernel/radar';
-import { Btn, Chevron, cx, Intro, PageHead, SectionHead } from './bits';
+import { Btn, Chevron, cx, Intro, PageHead, SectionHead, Waiting } from './bits';
+import { AgentMark } from './AgentMark';
 import { rel } from './format';
+import { TabRow, usePathTabs } from './paths';
+import { Skeleton } from './Skeleton';
 import { sevDot } from './RadarBits';
+import { OpsPaths } from './OpsPaths';
 import { DecisionCheck } from './DecisionCheck';
 import { useDemoCmd } from './demoBus';
 import { onPlanRequest } from '@/kernel/inbox';
@@ -31,7 +36,47 @@ const LEVELS: { v: Limits['level']; label: string; what: string }[] = [
   { v: 2, label: 'Act alone', what: 'Agents order small moves of kinds that have earned it and clearly pay for themselves, up to the limits an admin sets. The rest waits for a person.' },
 ];
 
+const TeachRoutine = lazy(() => import('./TeachRoutine').then((m) => ({ default: m.TeachRoutine })));
+const AgentDesk = lazy(() => import('./AgentDesk').then((m) => ({ default: m.AgentDesk })));
+
+/** The room for incidents, and the control room for the agents' everyday work (#1181). */
 export function Ops() {
+  const k = useKernel();
+  const [tab, setTab] = useState<'room' | 'agents' | 'teach'>('room');
+  const n = waitingFor(k.agentBook).length;
+  const tabs = [
+    ['room', 'Incidents'],
+    ['agents', `Everyday work${n ? ` (${n})` : ''}`],
+    ['teach', 'Teach a routine'],
+  ] as const;
+  const split = usePathTabs('ops', tabs.map(([t]) => t), tab, setTab);
+  useEffect(() => onPlanRequest(() => setTab('room')), []);
+  return (
+    <div className="flex h-full flex-col">
+      <TabRow name="Ops room views" tabs={tabs} more={split.more} open={tab} onTab={setTab} />
+      {/* the room stays in place behind the other tab, so a session under way is not lost */}
+      <div className="min-h-0 flex-1" hidden={tab !== 'room'}>
+        <Room />
+      </div>
+      {tab === 'teach' && (
+        <div className="min-h-0 flex-1">
+          <Suspense fallback={<Skeleton shape="list" />}>
+            <TeachRoutine onDesk={() => setTab('agents')} />
+          </Suspense>
+        </div>
+      )}
+      {tab === 'agents' && (
+        <div className="min-h-0 flex-1">
+          <Suspense fallback={<Skeleton shape="list" />}>
+            <AgentDesk />
+          </Suspense>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Room() {
   const k = useKernel();
   const ui = useUi();
   // the limits are a team setting in the event log, set by an admin (#247); nothing is kept in this browser
@@ -51,6 +96,13 @@ export function Ops() {
   const wxView = warnings.find((v) => v.w.id === wxId) ?? null;
   const plan: PlanState | null = (sel ? k.plans.find((p) => p.id === sel) : null) ?? (draftPlan && draftPlan.id === sel ? draftPlan : null);
   const latestFor = (i: Incident) => k.plans.find((p) => p.incidentId === i.id && Date.now() - p.createdAt < 3 * 864e5);
+
+  // on a phone the parts are one long page: a plan that opens is brought to the top
+  const planRef = useRef<HTMLElement>(null);
+  const planId = running ? null : plan?.id;
+  useEffect(() => {
+    if (planId && window.matchMedia('(max-width: 1023px)').matches) planRef.current?.scrollIntoView({ block: 'start' });
+  }, [planId]);
 
   // a plan opened from the alerts inbox (#378)
   useEffect(() => onPlanRequest((id) => setSel(id)), []);
@@ -220,9 +272,9 @@ export function Ops() {
                 Agents can only pick moves the twin has priced, and every number in a plan comes from the twin.
               </Intro>
               <div className="mt-3 grid gap-x-6 gap-y-2.5 text-body sm:grid-cols-2 2xl:grid-cols-3">
-                {(Object.keys(AGENT) as AgentId[]).map((a) => (
+                {ROOM.map((a) => (
                   <div key={a} className="flex items-center gap-2.5">
-                    <Chip a={a} />
+                    <AgentMark a={a} />
                     <span className="min-w-0 leading-tight">
                       <span className="block font-medium">{AGENT[a].name}</span>
                       <span className="text-small text-muted">{AGENT[a].role}</span>
@@ -237,15 +289,16 @@ export function Ops() {
           </aside>
         </div>
       ) : (
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-px bg-line max-lg:overflow-y-auto lg:grid-cols-[230px_minmax(0,1fr)_minmax(0,340px)] xl:grid-cols-[minmax(0,300px)_minmax(0,1fr)_minmax(0,430px)]">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-px bg-line max-lg:auto-rows-max max-lg:overflow-y-auto lg:grid-cols-[230px_minmax(0,1fr)_minmax(0,340px)] xl:grid-cols-[minmax(0,300px)_minmax(0,1fr)_minmax(0,430px)]">
           {/* incidents and past plans */}
-          <aside className="scroll-y bg-bg">
+          {/* below lg the three parts are one page that scrolls, not three slits; an open plan comes first */}
+          <aside className="scroll-y bg-bg max-lg:!overflow-visible">
             {work}
             {rules}
           </aside>
 
           {/* the room */}
-          <section className="scroll-y bg-bg">
+          <section className="scroll-y bg-bg max-lg:!overflow-visible">
         {running ? (
           <Thread title={running.title} msgs={running.msgs} live onStop={() => ctl.current?.abort()} endRef={endRef} />
         ) : plan ? (
@@ -254,7 +307,11 @@ export function Ops() {
           </section>
 
       {/* the plan */}
-      <section className="scroll-y bg-bg">{plan && !running ? (
+      <section ref={planRef} className={cx('scroll-y bg-bg max-lg:!overflow-visible', plan && !running && 'max-lg:order-first')}>{plan && !running ? (
+          <>
+          <button className="flex w-full items-center gap-1.5 border-b border-line2 px-5 py-2 text-left text-body font-medium text-muted lg:hidden" onClick={() => setSel(null)}>
+            <Chevron className="rotate-180" /> Back to incidents
+          </button>
           <PlanPanel
             key={plan.id}
             plan={plan}
@@ -266,16 +323,12 @@ export function Ops() {
             }}
             canReconvene={incidents.some((i) => i.id === plan.incidentId)}
           />
+          </>
         ) : <div className="p-4 text-[12.5px] text-muted">{running ? 'The plan appears here when the room closes.' : sel ? (k.status === 'ready' ? 'That plan is not in this workspace. Plans drafted by the scheduled worker are in Live.' : 'Loading the plan…') : 'No plan selected.'}</div>}</section>
         </div>
       )}
     </div>
   );
-}
-
-function Chip({ a }: { a: AgentId }) {
-  const init = { twin: 'TW', lead: 'TL', carrier: 'CD', customs: 'CU', finance: 'FI', comms: 'CC' }[a];
-  return <span className={cx('grid h-7 w-7 shrink-0 place-items-center rounded-[5px] text-[10.5px] font-semibold', a === 'twin' ? 'bg-aibg text-ai' : a === 'lead' ? 'bg-ink text-bg' : 'border border-line bg-raise text-ink')}>{init}</span>;
 }
 
 function Thread({ title, msgs, live, onStop, endRef, plan }: { title: string; msgs: Msg[]; live?: boolean; onStop?: () => void; endRef?: React.RefObject<HTMLDivElement | null>; plan?: Plan }) {
@@ -301,7 +354,7 @@ function Thread({ title, msgs, live, onStop, endRef, plan }: { title: string; ms
       <ol className="space-y-3 px-4 py-3">
         {msgs.map((m, i) => (
           <li key={i} className="flex gap-2.5">
-            <Chip a={m.agent} />
+            <AgentMark a={m.agent} />
             <div className="min-w-0 flex-1">
               <div className="text-[12px]">
                 <span className="font-semibold">{AGENT[m.agent].name}</span> <span className="text-muted">· {AGENT[m.agent].role}</span>
@@ -326,7 +379,7 @@ function Thread({ title, msgs, live, onStop, endRef, plan }: { title: string; ms
             </div>
           </li>
         ))}
-        {live && <li className="animate-pulse pl-[38px] text-[12.5px] text-ai">{msgs.length ? 'The desks are working…' : 'The twin is simulating every open move…'}</li>}
+        {live && <li className="pl-[38px] text-[12.5px]"><Waiting inline tone="ai">{msgs.length ? 'The desks are working…' : 'The twin is simulating every open move…'}</Waiting></li>}
       </ol>
       <div ref={endRef} />
     </div>
@@ -417,126 +470,6 @@ function Capacity({ plan, onCapacity, canReconvene }: { plan: PlanState; onCapac
   );
 }
 
-/** What lateness costs on this shipment, part by part, as the move was priced. */
-const H_MS = 3600_000;
-/** The trade-off frontier (#244): the best plan at a range of budgets, each run through the twin. */
-function TradeOff({ plan }: { plan: PlanState }) {
-  const k = useKernel();
-  const [pts, setPts] = useState<FrontierPoint[] | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [pick, setPick] = useState<number | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
-  const build = () => {
-    setBusy(true);
-    setMsg(null);
-    setTimeout(() => {
-      try {
-        const net = k.radarSource === 'network' && k.panel ? k.panel.ships : [];
-        const now = Date.now();
-        const model = fitSteps([...net, ...k.shipments.values(), ...k.archived.values()], now);
-        const ships = plan.perShip.map((x) => k.shipments.get(x.sid)).filter((x): x is NonNullable<typeof x> => !!x);
-        const byId = new Map((plan.candidates ?? []).map((c) => [c.id, c]));
-        const incidents = k.radar?.incidents ?? [];
-        const run = (ids: string[]) => {
-          const mods: Mods = new Map();
-          for (const id of ids) {
-            const a = byId.get(id);
-            if (a) mods.set(a.sid, [...(mods.get(a.sid) ?? []), { kind: a.kind, legSeq: a.legSeq }]);
-          }
-          const fc = runTwin(model, ships, now, null, incidents, 200, k.lateCost, mods, plan.weather?.effects);
-          return { late: fc.expScen, exposure: fc.costScen, perShip: fc.ships.map((x) => ({ sid: x.sid, ref: x.ref, clientId: x.clientId, plannedEta: x.plannedEta, pBase: +x.base.pLate.toFixed(3), pPlan: +x.scen.pLate.toFixed(3), etaPlan: Math.round(x.plannedEta + x.scen.p50 * H_MS) })) };
-        };
-        const out = frontier(plan, run);
-        setPts(out);
-        setPick(out.findIndex((p) => p.chosen));
-      } catch (e) {
-        setMsg((e as Error).message);
-      } finally {
-        setBusy(false);
-      }
-    }, 20);
-  };
-  const W = 380,
-    Hh = 170,
-    L = 34,
-    B = 26;
-  const maxX = pts ? Math.max(1, ...pts.map((p) => p.cost), plan.budgetInr) : 1;
-  const ys = pts ? pts.map((p) => p.late) : [0, 1];
-  const span = Math.max(0.5, Math.max(...ys) - Math.min(...ys));
-  const minY = Math.max(0, Math.min(...ys) - span * 0.15),
-    maxY = Math.max(...ys) + span * 0.15;
-  const x = (v: number) => L + (v / maxX) * (W - L - 10);
-  const y = (v: number) => 22 + (1 - (v - minY) / (maxY - minY)) * (Hh - B - 22);
-  const sel = pts && pick != null && pick >= 0 ? pts[pick] : null;
-  const use = async () => {
-    if (!sel) return;
-    try {
-      const r = revisedPlan(plan, sel, k.me, Date.now());
-      await k.savePlan(r);
-      setMsg(`Recorded as ${r.ref}. Approve it in the plan list as usual.`);
-    } catch (e) {
-      setMsg((e as Error).message);
-    }
-  };
-  return (
-    <div className="rounded-[5px] border border-line p-3" aria-label="Trade-off">
-      <div className="flex items-center gap-2">
-        <h3 className="text-[13px] font-semibold">What more money would buy</h3>
-        {!pts && (
-          <Btn className="ml-auto" disabled={busy} onClick={build}>
-            {busy ? 'Running the twin…' : 'Show the trade-off'}
-          </Btn>
-        )}
-      </div>
-      <p className="mt-1 text-[11.5px] text-muted">The best set of moves at budgets from nothing to twice this incident’s, each run through the twin (200 futures). A point over the budget is shown, not offered.</p>
-      {pts && (
-        <>
-          <svg viewBox={`0 0 ${W} ${Hh}`} className="mt-2 w-full" role="img" aria-label="Late deliveries against the cost of the moves">
-            <line x1={L} x2={W - 10} y1={Hh - B} y2={Hh - B} stroke="currentColor" className="text-line" />
-            <line x1={L} x2={L} y1={22} y2={Hh - B} stroke="currentColor" className="text-line" />
-            <line x1={x(plan.budgetInr)} x2={x(plan.budgetInr)} y1={22} y2={Hh - B} stroke="#8a96a8" strokeDasharray="3 3" />
-            <text x={x(plan.budgetInr) + (x(plan.budgetInr) > W - 60 ? -3 : 3)} y={30} fontSize={9.5} textAnchor={x(plan.budgetInr) > W - 60 ? 'end' : 'start'} fill="currentColor" className="text-muted">budget</text>
-            <text x={L - 4} y={y(maxY) + 4} fontSize={9.5} textAnchor="end" fill="currentColor" className="text-muted">{maxY.toFixed(1)}</text>
-            <text x={L - 4} y={y(minY) + 3} fontSize={9.5} textAnchor="end" fill="currentColor" className="text-muted">{minY.toFixed(1)}</text>
-            <text x={W - 10} y={Hh - 8} fontSize={9.5} textAnchor="end" fill="currentColor" className="text-muted">{inr(maxX)}</text>
-            <text x={L} y={Hh - 8} fontSize={9.5} fill="currentColor" className="text-muted">₹0 · cost of the moves →</text>
-            <polyline fill="none" stroke="#257de0" strokeWidth={2} points={pts.filter((p) => p.onFrontier).map((p) => `${x(p.cost)},${y(p.late)}`).join(' ')} />
-            {pts.map((p, i) => (
-              <g key={i} onClick={() => setPick(i)} style={{ cursor: 'pointer' }}>
-                <title>{`${p.ids.length} moves for ${inr(p.cost)}: ${p.late.toFixed(1)} late expected, exposure ${inr(p.exposure)}, net ${inr(p.net)}${p.within ? '' : ' (over the budget)'}${p.chosen ? ' · the room’s plan' : ''}`}</title>
-                <circle cx={x(p.cost)} cy={y(p.late)} r={9} fill="transparent" />
-                <circle cx={x(p.cost)} cy={y(p.late)} r={p.chosen ? 5.5 : 4} fill={p.within ? '#257de0' : '#ffffff'} stroke={p.within ? '#ffffff' : '#257de0'} strokeWidth={2} opacity={p.onFrontier ? 1 : 0.45} />
-                {pick === i && <circle cx={x(p.cost)} cy={y(p.late)} r={9} fill="none" stroke="#f47230" strokeWidth={2} />}
-              </g>
-            ))}
-            <text x={4} y={11} fontSize={9.5} fill="currentColor" className="text-muted">late deliveries expected ↓ better</text>
-          </svg>
-          <div className="mt-1 flex flex-wrap gap-x-4 text-[11px] text-muted">
-            <span>● within budget</span>
-            <span>○ over budget</span>
-            <span>larger dot: the room’s plan</span>
-            <span>line: the best buy at each cost</span>
-          </div>
-          {sel && (
-            <div className="tnum mt-2 rounded-[4px] bg-raise p-2 text-[12px]" data-testid="frontier-pick">
-              <b>{sel.ids.length} moves for {inr(sel.cost)}</b>: late deliveries {plan.forecast.lateBase} → {sel.late.toFixed(1)}, exposure {inr(sel.exposure)}, net {inr(sel.net)}
-              {sel.chosen ? ' · this is the room’s plan' : ''}
-              {!sel.within && <div className="text-amber">Over this incident’s budget of {inr(plan.budgetInr)}: raise the budget under Autonomy and convene again to use it.</div>}
-              {sel.within && !sel.chosen && !plan.decided && (
-                <div className="mt-1">
-                  <Btn disabled={!k.canWrite} onClick={use}>
-                    Use this plan instead
-                  </Btn>
-                </div>
-              )}
-            </div>
-          )}
-        </>
-      )}
-      {msg && <div className="mt-2 text-[12px] text-ai">{msg}</div>}
-    </div>
-  );
-}
 const WHY = ['Too expensive for what it saves', 'The carrier or broker cannot be relied on for this', 'The client would not want it', 'Not needed: the shipment will be fine', 'Already handled another way'];
 /** A reason for turning down a move (#246), kept so the room can learn from it. */
 function WhyNot({ planId, moveId }: { planId: string; moveId: string }) {
@@ -605,6 +538,8 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
   const done = plan.decided;
   const approved = new Set(done?.approved ?? []);
   const pending = plan.actions.filter((a) => !approved.has(a.id));
+  // the Checker's faults in moves still to decide (#1189): it holds them back from being ordered alone, and a person sees why
+  const faults = useMemo(() => (!plan.decided || plan.decided.auto ? checkMoves(plan, plan.actions.filter((a) => !plan.decided?.approved.includes(a.id)).map((a) => a.id), k.shipments) : new Map<string, Fault[]>()), [plan, k.shipments]);
   const chosen = pending.filter((a) => on.has(a.id));
   const cost = chosen.reduce((s, a) => s + a.costInr, 0);
   const review = useMemo(() => (done && !done.rejected ? reviewPlan(plan, k.archived.size ? new Map([...k.archived, ...k.shipments]) : k.shipments, (s) => shipSla(s).etaDriftH, Date.now()) : null), [plan, done, k.shipments, k.archived]);
@@ -657,10 +592,10 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
         </div>
       )}
 
+      {(plan.candidates?.length ?? 0) > 0 && <OpsPaths plan={plan} />}
       {plan.selection && plan.actions.length > 0 && <Chosen sel={plan.selection} />}
       {!done && <DecisionCheck key={plan.id} actions={plan.actions} sandbox={k.workspace === 'sandbox'} />}
       {plan.resources && plan.resources.length > 0 && <Capacity plan={plan} onCapacity={onCapacity} canReconvene={canReconvene && !plan.decided} />}
-      {(plan.candidates?.length ?? 0) > 0 && <TradeOff plan={plan} />}
 
       <div>
         <h3 className="text-[13px] font-semibold">Moves</h3>
@@ -688,6 +623,9 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
                     {AGENT[a.by].name}: {(a.reason ?? '').replace(`${AGENT[a.by].name}: `, '') || LEVER[a.kind].what}
                   </div>
                   {a.lateCost && <LateCostLine lc={a.lateCost} />}
+                  {faults.get(a.id)?.map((f, i) => (
+                    <div key={i} className="text-amber">The Checker: {f.why}</div>
+                  ))}
                   {done && !done.auto && !isDone && <WhyNot planId={plan.id} moveId={a.id} />}
                 </div>
               </li>
@@ -698,7 +636,7 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
 
       {!done || pending.length ? (
         <div className="space-y-1.5">
-          <Btn
+          <Btn busy={!!busy}
             kind="solid"
             disabled={busy || !k.canWrite || limits.level === 0 || (!!done && !chosen.length)}
             onClick={async () => {

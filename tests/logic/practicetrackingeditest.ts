@@ -1,0 +1,131 @@
+// Direct tests for the sandbox-only practice modules (issue #1151): invented tracking records and
+// synthetic EDI samples only. Nothing here touches a live workspace, a carrier or the network;
+// bad and non-synthetic inputs must be refused or held for review, never turned into events.
+import { ok, done } from './_ok';
+import { makePlan, creationEvent } from '../../src/kernel/sim';
+import { project } from '../../src/kernel/projector';
+import { inWorkspace } from '../../src/kernel/work';
+import {
+  roadTrackingSamples,
+  readPracticeRoadTracking,
+  type PracticeRoadEvent,
+  type PracticeTrackingResult,
+  type Review,
+} from '../../src/kernel/tracking/practice';
+import {
+  PRACTICE_EDI_EVENT_FAMILY,
+  practiceEdiSample,
+  projectPracticeEdiRejections,
+  readPracticeEdi,
+  type PracticeEdiEvent,
+  type PracticeEdiKind,
+  type PracticeEdiResult,
+} from '../../src/kernel/edi/practice';
+import type { KernelEvent, ShipmentState } from '../../src/kernel/types';
+
+const now = Date.UTC(2026, 11, 16, 8);
+const throws = (fn: () => unknown) => { try { fn(); return false; } catch { return true; } };
+
+// ---------- tracking/practice: samples ----------
+const samples = roadTrackingSamples('sandbox');
+ok('two invented samples, both marked simulated', samples.length === 2 && samples.every((s) => s.simulated === true));
+ok('sample ids, feeds and kinds are the made-up pair', samples.map((s) => `${s.eventId}/${s.feed}/${s.kind}`).join() === 'sample-toll-1/fastag/toll_crossing,sample-sim-1/sim/trip_arrived');
+ok('sample vehicle, LR and places are plainly simulated', samples.every((s) => s.vehicle === 'SIM-TRUCK-01' && s.lr === 'SIM-LR-01' && s.place.startsWith('SIM-')));
+ok('only the SIM sample carries driver consent', samples[0].driverConsent === undefined && samples[1].driverConsent === true);
+ok('sample times are UTC with seconds', samples.every((s) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(s.at)));
+ok('live workspace cannot get tracking samples', throws(() => roadTrackingSamples('live')));
+ok('an unknown workspace cannot get tracking samples', throws(() => roadTrackingSamples('elsewhere' as never)));
+
+// a sandbox road shipment the good record can match exactly
+let shipment: ShipmentState | undefined;
+for (let i = 0; i < 500 && !shipment; i++) {
+  const p = makePlan(i, 77, now - 5 * 864e5);
+  if (!p.plan.legs.some((l) => l.mode === 'road' && l.milestones.some((m) => m.code === 'ARRIVED'))) continue;
+  shipment = project([creationEvent(p.id, p.plan, p.createdAt)], now).get(p.id);
+}
+if (!shipment) throw new Error('No practice road fixture');
+const leg = shipment.legs.find((l) => l.mode === 'road' && l.milestones.some((m) => m.code === 'ARRIVED'))!;
+const arrived = leg.milestones.find((m) => m.code === 'ARRIVED')!;
+const good: PracticeRoadEvent = { ...samples[1], vehicle: String(leg.details.vehicle), lr: String(leg.details.lr), place: arrived.locationId };
+const read = (rs: PracticeRoadEvent[], ss: Iterable<ShipmentState> = [shipment!], at = now): PracticeTrackingResult =>
+  readPracticeRoadTracking('sandbox', rs, ss, at);
+
+const one = read([good]);
+const ev = one.events[0] as Extract<KernelEvent, { type: 'MILESTONE' }>;
+ok('a consented SIM arrival becomes one simulated milestone', one.events.length === 1 && one.review.length === 0 && one.known === 0 && ev.code === 'ARRIVED' && ev.source === 'sim' && ev.actor === 'sim');
+ok('the milestone lands on the exact leg and place, in the sandbox only', ev.shipmentId === shipment.id && ev.legSeq === leg.seq && ev.locationId === arrived.locationId && inWorkspace(ev, 'sandbox') && !inWorkspace(ev, 'live'));
+ok('the note says it is simulated practice', /Simulated SIM trip tracking \(trip_arrived\); practice only/.test(ev.note ?? ''));
+ok('replaying the same record is known, not duplicated', read([good, good]).events.length === 1 && read([good, good]).known === 1 && read([good]).events[0].id === ev.id);
+ok('no records means no events, no review, none known', JSON.stringify(read([])) === JSON.stringify({ events: [], review: [], known: 0 }));
+ok('live workspace cannot read practice tracking', throws(() => readPracticeRoadTracking('live', [good], [shipment!], now)));
+
+// ---------- tracking/practice: bad inputs are held for review, with reasons ----------
+const reviewOf = (rs: unknown[], at = now): Review[] => read(rs as PracticeRoadEvent[], [shipment!], at).review;
+ok('null and empty records are invalid, with no id invented', reviewOf([null, {}]).every((r) => r.eventId === '' && r.reason === 'Invalid or non-synthetic practice record'));
+ok('a non-synthetic record is refused', reviewOf([{ ...good, simulated: false }])[0].reason === 'Invalid or non-synthetic practice record');
+ok('an unknown feed is refused', reviewOf([{ ...good, feed: 'gps' }])[0].reason === 'Invalid or non-synthetic practice record');
+ok('blank vehicle, LR or place are refused', reviewOf([{ ...good, vehicle: ' ' }, { ...good, lr: '' }, { ...good, place: '' }]).length === 3);
+ok('an over-long event id is refused', reviewOf([{ ...good, eventId: 'x'.repeat(101) }]).length === 1);
+ok('a non-string time is refused', reviewOf([{ ...good, at: 123 }])[0].reason === 'Invalid or non-synthetic practice record');
+ok('SIM without driver consent is held', reviewOf([{ ...good, driverConsent: undefined }])[0].reason === 'Driver consent is not recorded');
+ok('a FASTag toll crossing is not a milestone', reviewOf([{ ...samples[0], vehicle: good.vehicle, lr: good.lr, place: good.place }])[0].reason === 'A toll crossing is not a pickup, departure, arrival or delivery milestone');
+ok('unsupported feed/kind pairs are held', reviewOf([{ ...good, feed: 'fastag' }, { ...good, kind: 'toll_crossing' }]).every((r) => r.reason === 'Unsupported feed and status combination'));
+ok('offset, impossible and unpadded times are refused', reviewOf([{ ...good, at: '2026-12-16T07:00:00+05:30' }, { ...good, at: '2026-02-30T07:00:00Z' }, { ...good, at: '2026-12-16 07:00:00Z' }]).every((r) => r.reason === 'A valid UTC event time is required'));
+ok('a future actual is refused', reviewOf([{ ...good, at: '2027-01-01T00:00:00Z' }])[0].reason === 'An actual event cannot be in the future');
+ok('a non-finite now refuses the record', reviewOf([good], Number.NaN)[0].reason === 'An actual event cannot be in the future');
+ok('unknown vehicle/LR is not guessed', reviewOf([{ ...good, vehicle: 'UNKNOWN' }])[0].reason === 'Vehicle and LR do not uniquely identify a road leg');
+ok('bad records write no events', read([null, { ...good, simulated: false }] as unknown as PracticeRoadEvent[]).events.length === 0);
+
+// ---------- edi/practice: samples and filenames ----------
+const kinds: PracticeEdiKind[] = ['x12-214', 'iftsta', 'x12-210', 'invoic'];
+const ediSamples = kinds.map((k) => practiceEdiSample('sandbox', k));
+ok('sample filenames say simulated and name the format', ediSamples.map((s) => s.name).join() === 'simulated-status-214.edi,simulated-status-iftsta.edi,simulated-invoice-210.edi,simulated-invoice-invoic.edi');
+ok('every EDI sample is marked simulated', ediSamples.every((s) => s.simulated === true && s.text.length > 0));
+ok('sample texts carry their own format markers', ediSamples[0].text.includes('ST*214') && ediSamples[1].text.includes('IFTSTA') && ediSamples[2].text.includes('ST*210') && ediSamples[3].text.includes('INVOIC'));
+ok('the four samples are distinct files', new Set(ediSamples.map((s) => s.text)).size === 4);
+ok('live workspace cannot get any EDI sample', kinds.every((k) => throws(() => practiceEdiSample('live', k))));
+ok('the rejection event family is audit', PRACTICE_EDI_EVENT_FAMILY.PRACTICE_EDI_REJECTED === 'audit' && Object.keys(PRACTICE_EDI_EVENT_FAMILY).length === 1);
+
+// ---------- edi/practice: reading, refusing bad inputs ----------
+const noShips = new Map<string, ShipmentState>();
+const readEdi = (name: string, text: string, ships = noShips): PracticeEdiResult => readPracticeEdi('sandbox', name, text, ships, now);
+ok('live workspace cannot read practice EDI', throws(() => readPracticeEdi('live', ediSamples[0].name, ediSamples[0].text, noShips, now)));
+const garbage = readEdi('notes.txt', 'hello there');
+ok('non-EDI text is rejected with a reason and no events', garbage.status === 'rejected' && garbage.format === 'unknown' && !!garbage.reason && garbage.events.length === 0 && garbage.staging === null);
+ok('rejected counts are all zero', JSON.stringify(garbage.counts) === JSON.stringify({ milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 }));
+ok('an empty file is rejected as empty', readEdi('x.edi', '').reason === 'The file is empty.');
+const truncated = readEdi('broken.edi', ediSamples[0].text.slice(0, -12));
+ok('a truncated sample is rejected, not partly read', truncated.status === 'rejected' && truncated.events.length === 0 && !!truncated.reason);
+for (const s of ediSamples.slice(0, 2)) {
+  const r = readEdi(s.name, s.text);
+  ok(`${s.name}: unmatched status is staged as simulated, writing nothing`, r.status === 'ok' && r.events.length === 0 && r.counts.staged === 1 && r.staging?.source === 'sim' && (r.staging?.label ?? '').startsWith('Simulated practice: ') && !('ws' in (r.staging ?? {})));
+}
+for (const s of ediSamples.slice(2)) {
+  const r = readEdi(s.name, s.text);
+  ok(`${s.name}: invoice with no sandbox shipment is rejected`, r.status === 'rejected' && /does not uniquely match a sandbox shipment/.test(r.reason ?? '') && r.events.length === 0 && r.counts.invoices === 0);
+}
+
+// an invoice sample against its one sandbox shipment, read directly
+const p = makePlan(7, 77, now - 100000);
+const ship = project([creationEvent(p.id, { ...p.plan, ref: 'SAMPLE-REF' }, p.createdAt)], now).get(p.id)!;
+const ships = new Map([[ship.id, ship]]);
+for (const s of ediSamples.slice(2)) {
+  const r = readEdi(s.name, s.text, ships);
+  const e = r.events[0];
+  ok(`${s.name}: matches the one sandbox shipment as a simulated invoice`, r.status === 'ok' && r.events.length === 1 && e?.type === 'INVOICE_RECEIVED' && e.shipmentId === ship.id && e.source === 'sim' && inWorkspace(e, 'sandbox') && !inWorkspace(e, 'live'));
+  const wrong = readEdi(s.name, s.text.replace('SAMPLE-REF', 'UNKNOWN-REF'), ships);
+  ok(`${s.name}: a wrong reference is rejected with no events`, wrong.status === 'rejected' && wrong.events.length === 0);
+}
+
+// ---------- edi/practice: rejection projection ----------
+const rejection = (id: string, recordedAt: number, extra: Partial<KernelEvent> = {}): KernelEvent =>
+  ({ id, aggregateId: ship.id, shipmentId: ship.id, type: 'PRACTICE_EDI_REJECTED', name: 'bad.edi', format: 'X12', reason: `why ${id}`, occurredAt: recordedAt, recordedAt, source: 'sim', actor: 'sim', ...extra } as KernelEvent);
+const projected = projectPracticeEdiRejections([rejection('old', now - 1000), rejection('new', now), rejection('live-one', now + 1000, { ws: 'live' })]);
+ok('rejections project newest first, live ones excluded', projected.map((e) => e.id).join() === 'new,old');
+ok('projected rejections keep name, format and reason', projected[0].name === 'bad.edi' && projected[0].format === 'X12' && projected[0].reason === 'why new');
+ok('other event types do not project as rejections', projectPracticeEdiRejections([creationEvent(p.id, p.plan, p.createdAt)]).length === 0);
+ok('no events projects to no rejections', projectPracticeEdiRejections([]).length === 0);
+const typed: PracticeEdiEvent = { type: 'PRACTICE_EDI_REJECTED', name: 'x.edi', format: 'IFTSTA', reason: 'bad envelope' };
+ok('the rejection event type carries exactly its fields', Object.keys(typed).sort().join() === 'format,name,reason,type');
+
+done();

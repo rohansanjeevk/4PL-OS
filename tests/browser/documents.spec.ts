@@ -1,6 +1,6 @@
 // Documents on the shipment: a document is attached and read, each difference from the booking is listed
 // with both values side by side, an open difference raises an exception, and a person settles it.
-import { test, expect } from './fixtures';
+import { test, expect, paperless } from './fixtures';
 
 test('a document attached, read by rules, and its difference settled', async ({ app }) => {
   const { page } = app;
@@ -14,9 +14,10 @@ test('a document attached, read by rules, and its difference settled', async ({ 
     }, { timeout: 90_000, message: 'demo data loaded' })
     .toBe(true);
   await page.getByRole('button', { name: 'Exit the guided demo' }).click();
+  const ref = await paperless(page);
   await page.evaluate(() => (location.hash = 'shipments'));
   const main = page.locator('main');
-  await main.getByLabel('Status').selectOption('In transit');
+  await main.getByLabel('Filter shipments').fill(ref);
   await main.locator('tbody tr').first().click();
   const aside = page.locator('aside');
   await aside.getByRole('button', { name: /^Documents/ }).click();

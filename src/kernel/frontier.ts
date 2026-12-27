@@ -17,6 +17,7 @@ export interface Outcome {
   exposure: number; // INR
   co2Kg?: number; // the moves' extra emissions, an estimate
   perShip?: Plan['perShip']; // each shipment's chances with this set
+  runs?: { late: number[]; cost: number[] }; // late deliveries and cost of lateness in each future, for ranges (planpaths.ts)
 }
 export interface FrontierPoint extends Outcome {
   budget: number;

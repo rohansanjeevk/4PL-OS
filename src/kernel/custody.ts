@@ -1,8 +1,8 @@
 // #422. Only the explicit fields below go into the client copy. No raw events,
 // document paths, actors, free-text notes, device identifiers or order descriptions.
 import { canon, logExport, sha256, verify } from './chain';
-import { legCo2 } from './carbon';
-import { legEstimate } from './carbonreport';
+import { isSourced, legCo2 } from './carbon';
+import { legEstimate, legSplit } from './carbonreport';
 import { LOC } from './ref';
 import { journeyOf, legAt, limitsOf, readingsOf } from './sensors';
 import type { PlanLine } from './stock';
@@ -80,12 +80,15 @@ export async function custodyOf(s: ShipmentState, lines: PlanLine[], index: numb
     if (!samples.some(r => r.shockG != null)) gaps.push('No shock readings');
     const canEstimate = s.plan.weightKg > 0 && !!l.partyId && (l.mode === 'warehouse' ? l.milestones.length >= 2 : LOC[l.from] && LOC[l.to]);
     const estimate = canEstimate ? legEstimate(s, l) : null;
-    const co2eKg = estimate && Object.values(estimate).every(Number.isFinite) ? estimate : null;
-    if (!co2eKg) gaps.push('Missing inputs for emissions');
+    const known = !!estimate && Object.values(estimate).every(Number.isFinite);
+    // a leg on a carrier figure or an entered GLEC default keeps that part apart; other legs' records are unchanged
+    const split = known && isSourced(legCo2(s, l)) ? legSplit(s, l) : null;
+    const co2eKg = split ? (split.estimated.kg > 0 ? split.estimated : null) : known ? estimate : null;
+    if (!known) gaps.push('Missing inputs for emissions');
     return {
       sequence: l.seq, mode: l.mode, origin: identifier(l.from), destination: identifier(l.to), assignedCarrier: identifier(l.partyId),
-      from, until, milestones, handovers, samples, co2eKg, gaps,
-      factorMethod: co2eKg ? legCo2(s, l).factor?.publicMethod ?? 'Warehouse dwell' : null,
+      from, until, milestones, handovers, samples, co2eKg, ...(split ? { co2eMeasuredKg: split.measured } : {}), gaps,
+      factorMethod: known ? legCo2(s, l).factor?.publicMethod ?? 'Warehouse dwell' : null,
     };
   });
   const sources = proof.events.flatMap((e, i) =>

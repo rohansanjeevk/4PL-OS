@@ -12,8 +12,9 @@
 //   runs        seeded: the same seed gives the same run, so a what-if is compared on the same draws. Figures are
 //               the middle of RUNS seeds with their range (lowest to highest); every one is simulated
 //   view        the same scenario drawn live in 3D in the browser; the 3D view is only a picture of the model
-import { Simulation, buildScenario, ShiftingBottleneck, utilisationReport, type ScenarioSpec, type NodeSpec, type TrackSpec } from 'openflow3d';
+import { Simulation, buildScenario, LiveFleet, ShiftingBottleneck, utilisationReport, vda5050Report, type ScenarioSpec, type NodeSpec, type TrackSpec } from 'openflow3d';
 import type { WhSetup } from './whtwin';
+import type { Recording } from './robotreplay';
 
 export const ENGINE = { name: 'openflow3d', version: '1.0.0-rc.8', licence: 'Apache-2.0', url: 'https://github.com/davidscotttufts/openflow3d' };
 export const RUNS = 5;
@@ -184,3 +185,24 @@ export function liveSim(spec: ScenarioSpec): Simulation {
   buildScenario(sim, spec);
   return sim;
 }
+
+/** The same scenario with a recorded robot fleet replayed on top (#281): each VDA 5050 state message is reported to a
+ *  live fleet at its recorded second, through openflow3d's own reader. Messages it cannot place (no usable position)
+ *  are counted, not drawn. A replay of past messages, in the sandbox: nothing here is live. */
+export function replaySim(spec: ScenarioSpec, rec: Recording): { sim: Simulation; fleet: LiveFleet; placed: number; skipped: number } {
+  const sim = liveSim(spec);
+  const fleet = new LiveFleet(sim, { id: 'recorded-robots', kind: 'amr', max: 64 });
+  let placed = 0,
+    skipped = 0;
+  for (const m of rec.messages) {
+    const r = vda5050Report(m.state);
+    if (!r) {
+      skipped++;
+      continue;
+    }
+    placed++;
+    sim.at(m.t, () => fleet.report({ ...r, info: { ...r.info, replay: rec.name } }));
+  }
+  return { sim, fleet, placed, skipped };
+}
+

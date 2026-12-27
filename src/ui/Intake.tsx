@@ -1,23 +1,33 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
+import { readEway } from '@/kernel/eway';
+import { EwayFromItem } from './EwayForm';
 import { useUi } from './Shell';
-import { Btn, cx, Empty, Intro, PageHead } from './bits';
-import { TabRow } from './paths';
+import { Btn, cx, Empty, Intro, PageHead, Waiting } from './bits';
+import { TabRow, usePathTabs } from './paths';
+import { FeedHealth, Loading } from './screens';
 import { readFileRows } from './xlsx';
 import { SheetImport } from './SheetImport';
 import { useEvolution } from '@/kernel/evolution';
 import { runModule } from '@/kernel/sandbox';
 import { buildIndex, mappedCandidate, genericCandidate, parseCsv, postable, resolve, sampleEmail, sampleFile, TEMPLATES, type Candidate, type GenericMapping, type RefType, type StagingItem } from '@/kernel/intake';
+import { senderOf, stageText } from '@/kernel/intakedesk';
 import { connectorsHere, extractText, gmailSearch, gmailThreadText, type MailThread } from '@/kernel/ai';
+import { isDesk } from '@/kernel/agents/contract';
+import { DeskBar, DeskChip, DeskNote, useDesk } from './IntakeDesk';
 import { DocImport } from './DocRead';
 import { Outreach } from './Outreach';
 import { PracticeWhatsapp } from './PracticeWhatsapp';
 import { PracticeEdi } from './PracticeEdi';
+import { FIELD_LABEL, mismatches, type FieldKey } from '@/kernel/docs';
 import { LOC, MILESTONE_LABEL } from '@/kernel/ref';
 import { abs, absAt, rel } from './format';
 import type { MilestoneCode, Source } from '@/kernel/types';
 
-type Tab = 'inbox' | 'file' | 'sheet' | 'document' | 'email';
+// everything a team brings in, from one place (#1204); its file loads when the tab is opened
+const ConnectData = lazy(() => import('./ConnectData').then((m) => ({ default: m.ConnectData })));
+
+type Tab = 'connect' | 'inbox' | 'file' | 'sheet' | 'document' | 'email' | 'feeds';
 
 const SRC_LABEL: Record<Source, string> = { csv: 'File', email: 'Email', document: 'Document', manual: 'Manual', sim: 'Simulator', system: 'System', edi: 'EDI file', driver: 'Driver', sensor: 'Sensor', portal: 'Client portal', link: 'Carrier link' };
 
@@ -31,16 +41,20 @@ export function Intake() {
     setTab('inbox');
   };
   const tabs: [Tab, string][] = [
+    ['connect', 'Connect your data'],
     ['inbox', `Inbox${pending ? ` (${pending})` : ''}`],
     ['file', 'Import a file'],
     ['sheet', 'Orders, rates and scorecards'],
     ['document', 'Read a document'],
     ['email', 'Read email'],
+    ['feeds', 'Feed health'],
   ];
+  usePathTabs('intake', tabs.map(([t]) => t), tab, setTab); // takes a tab another screen asked for
   return (
     <div className="flex h-full flex-col">
       <TabRow name="Intake views" tabs={tabs} open={tab} onTab={setTab} />
       <div className="min-h-0 flex-1">
+        {tab === 'connect' && <Loading><ConnectData /></Loading>}
         {tab === 'inbox' && <Inbox open={open} setOpen={setOpen} />}
         {tab === 'file' && <FileImport onStaged={go} />}
         {tab === 'sheet' && (
@@ -50,6 +64,13 @@ export function Intake() {
         )}
         {tab === 'document' && <DocImport onStaged={go} />}
         {tab === 'email' && <EmailImport onStaged={go} />}
+        {tab === 'feeds' && (
+          <div className="scroll-y h-full">
+            <Loading>
+              <FeedHealth />
+            </Loading>
+          </div>
+        )}
       </div>
       {!k.canWrite && <div className="border-t border-line bg-amberbg px-3 py-1.5 text-[12.5px] text-amber">You have view-only access, so you can look but not import or post.</div>}
     </div>
@@ -67,10 +88,12 @@ function Inbox({ open, setOpen }: { open: string | null; setOpen: (id: string | 
   }, [open, list, setOpen]);
 
   const waiting = k.staging.filter((s) => s.status === 'pending').length;
+  const book = useDesk();
   return (
     <div className="h-full min-h-0 max-lg:overflow-y-auto lg:grid lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:grid-rows-[auto_minmax(0,1fr)]">
       <div className="lg:col-span-2">
-        <PageHead title={waiting ? `${waiting} item${waiting === 1 ? '' : 's'} waiting for review` : 'Nothing waiting for review'} sub="Everything that comes in lands here first. Nothing reaches the event log until someone posts it." />
+        <PageHead title={waiting ? `${waiting} item${waiting === 1 ? '' : 's'} waiting for review` : 'Nothing waiting for review'} sub="Everything that comes in lands here first. Nothing reaches the event log until someone posts it, or the Intake desk does within the limit an admin has set." />
+        <DeskBar book={book} />
       </div>
       <div className="flex min-h-0 flex-col border-line lg:border-r">
         <div className="flex gap-1 border-b border-line px-4 py-1.5">
@@ -89,9 +112,10 @@ function Inbox({ open, setOpen }: { open: string | null; setOpen: (id: string | 
                   <div className="flex items-center gap-2">
                     <span className="rounded-[3px] bg-raise px-1.5 text-[11px] text-muted ring-1 ring-line">{SRC_LABEL[s.source]}</span>
                     <span className="truncate font-medium">{s.label}</span>
+                    <DeskChip book={book} item={s} />
                   </div>
                   <div className="mt-0.5 text-[12px] text-muted">
-                    {n} event{n === 1 ? '' : 's'} · {k.nameOf(s.createdBy)} · {rel(s.createdAt, k.now)}
+                    {s.papers ? (s.papers.docs.length ? `${s.papers.docs.length} paper${s.papers.docs.length === 1 ? '' : 's'}` : 'papers to follow') : `${n} event${n === 1 ? '' : 's'}`} · {k.nameOf(s.createdBy)} · {rel(s.createdAt, k.now)}
                     {s.status === 'posted' && <span className="text-ok"> · {s.postedEventIds?.length ?? 0} posted</span>}
                     {s.status === 'rejected' && <span className="text-red"> · rejected</span>}
                   </div>
@@ -102,12 +126,12 @@ function Inbox({ open, setOpen }: { open: string | null; setOpen: (id: string | 
           {!list.length && <li className="px-5 py-6 text-muted">{show === 'pending' ? 'Nothing waiting. Import a file, read a document or pull carrier emails to start.' : 'Nothing posted yet.'}</li>}
         </ul>
       </div>
-      <div className="min-h-0 max-lg:border-t max-lg:border-line">{sel ? <Review key={sel.id + sel.status} item={sel} /> : <Empty title="Pick an item to review" />}</div>
+      <div className="min-h-0 max-lg:border-t max-lg:border-line">{sel ? <Review key={sel.id + sel.status} item={sel} note={<DeskNote book={book} item={sel} />} /> : <Empty title="Pick an item to review" />}</div>
     </div>
   );
 }
 
-function Review({ item }: { item: StagingItem }) {
+function Review({ item, note }: { item: StagingItem; note: React.ReactNode }) {
   const k = useKernel();
   const ui = useUi();
   const idx = useMemo(() => buildIndex(k.list), [k.list]);
@@ -115,6 +139,7 @@ function Review({ item }: { item: StagingItem }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const resolved = useMemo(() => cands.map((c) => resolve(c, idx, k.shipments)), [cands, idx, k.shipments]);
+  const papers = item.papers;
   const ok = resolved.filter(postable).length;
   const unmatched = resolved.filter((c) => c.include && !c.shipmentId).length;
   const done = item.status !== 'pending';
@@ -138,6 +163,7 @@ function Review({ item }: { item: StagingItem }) {
           </a>
         )}
         {!!item.extracted?.invoice && <p className="mt-1 text-[12.5px] text-muted">The invoice waits in Freight audit → From documents, where it is checked against the contract and entered.</p>}
+        {!papers && (
         <div className="mt-2 flex flex-wrap gap-x-4 text-[12.5px]">
           <span>
             <b className="tnum">{ok}</b> ready to post
@@ -145,8 +171,11 @@ function Review({ item }: { item: StagingItem }) {
           {unmatched > 0 && <span className="text-amber">{unmatched} need a shipment match</span>}
           <span className="text-muted">{resolved.filter((c) => c.include && c.errors.length).length} with problems</span>
         </div>
+        )}
+        <EwayFromItem item={item} shipmentIds={[...new Set(resolved.map((c) => c.shipmentId).filter((x): x is string => !!x))]} />
+        {note}
       </div>
-      <div className="scroll-y scroll-x min-h-0 flex-1">
+      {papers ? <Papers item={item} /> : <div className="scroll-y scroll-x min-h-0 flex-1">
         <table className="w-full min-w-[800px] border-collapse text-[12.5px]">
           <thead>
             <tr className="text-left text-[11.5px] text-muted">
@@ -221,12 +250,23 @@ function Review({ item }: { item: StagingItem }) {
           </tbody>
         </table>
         {!resolved.length && <div className="px-5 py-8 text-muted">No events were found in this item.</div>}
-      </div>
+      </div>}
       <div className="flex flex-wrap items-center gap-2 border-t border-line bg-panel px-5 py-2">
         {done ? (
           <span className="text-muted">
-            {item.status === 'posted' ? `Posted ${item.postedEventIds?.length ?? 0} events` : 'Rejected'} by {k.nameOf(item.postedBy)} · {item.postedAt ? abs(item.postedAt) : ''}
+            {papers ? (item.status === 'posted' ? 'Attached' : papers.docs.length ? 'Rejected' : 'Noted') : item.status === 'posted' ? `Posted ${item.postedEventIds?.length ?? 0} event${item.postedEventIds?.length === 1 ? '' : 's'}` : 'Rejected'} by {isDesk(item.postedBy) ? 'the Intake desk, alone' : k.nameOf(item.postedBy)} · {item.postedAt ? abs(item.postedAt) : ''}
           </span>
+        ) : papers ? (
+          <>
+            {papers.docs.length > 0 && (
+              <Btn kind="solid" busy={busy} disabled={busy || !k.canWrite} onClick={() => { setBusy(true); setMsg(null); k.postStaging(item, []).catch(() => setMsg('Attaching failed. Nothing changed; try again.')).finally(() => setBusy(false)); }}>
+                Attach to the shipment
+              </Btn>
+            )}
+            <Btn kind={papers.docs.length ? undefined : 'solid'} disabled={busy || !k.canWrite} onClick={() => k.rejectStaging(item)}>
+              {papers.docs.length ? 'Reject' : 'Noted'}
+            </Btn>
+          </>
         ) : (
           <>
             <Btn
@@ -263,6 +303,47 @@ function Review({ item }: { item: StagingItem }) {
 }
 
 // ---------------- file import ----------------
+/** Papers that answer a request on Audit → Customs papers (#1238): what each says, and the paper it corrects. */
+function Papers({ item }: { item: StagingItem }) {
+  const k = useKernel();
+  const ui = useUi();
+  const p = item.papers!;
+  const s = k.shipments.get(p.shipmentId);
+  const known = [...(k.docs.get(p.shipmentId) ?? []), ...(k.replacedDocs.get(p.shipmentId) ?? []).map((r) => r.doc)];
+  return (
+    <div className="scroll-y min-h-0 flex-1 space-y-3 px-5 py-3 text-body" data-testid="intake-papers">
+      <p>
+        {item.raw?.snippet}{' '}
+        {s && (
+          <button className="font-medium text-ai hover:underline" onClick={() => ui.select(s.id)}>
+            Open {s.plan.ref}
+          </button>
+        )}
+      </p>
+      {p.docs.map(({ doc, replaces }) => (
+        <section key={doc.id} className="rounded-card border border-line bg-raise p-3">
+          <h3 className="font-semibold">{doc.name}</h3>
+          {replaces && <p className="text-small text-muted">Takes the place of {known.find((d) => d.id === replaces)?.name ?? 'a paper no longer here'}, which stays on record.</p>}
+          <dl className="mt-1 grid grid-cols-[minmax(110px,max-content)_1fr] gap-x-3 gap-y-0.5">
+            {Object.entries(doc.fields).map(([key, f]) => (
+              <Fragment key={key}>
+                <dt className="text-muted">{FIELD_LABEL[key as FieldKey]}</dt>
+                <dd className="break-words">{key === 'grossWeightKg' ? `${Number(f!.value).toLocaleString('en-IN')} kg` : f!.value}</dd>
+              </Fragment>
+            ))}
+          </dl>
+          {s &&
+            mismatches(s, [doc], new Map()).map((m) => (
+              <p key={m.field} className="mt-1 text-amber">
+                {FIELD_LABEL[m.field]}: {m.document} here, {m.booking} on the booking.
+              </p>
+            ))}
+        </section>
+      ))}
+    </div>
+  );
+}
+
 function FileImport({ onStaged }: { onStaged: (id: string) => void }) {
   const k = useKernel();
   const [table, setTable] = useState<{ name: string; headers: string[]; rows: Record<string, string>[] } | null>(null);
@@ -402,7 +483,7 @@ function FileImport({ onStaged }: { onStaged: (id: string) => void }) {
               </div>
               {tpl === 'generic' && (
                 <div className="flex flex-wrap items-center gap-2 rounded-[4px] border border-line bg-aibg px-3 py-2 text-[12.5px]">
-                  <Btn
+                  <Btn busy={!!teach.busy}
                     kind="ai"
                     disabled={teach.busy}
                     onClick={async () => {
@@ -578,7 +659,7 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
           label: (th.subject || t.subject).slice(0, 120),
           candidates: ex.candidates,
           raw: { threadId: t.id, viewUrl: th.viewUrl ?? t.viewUrl, snippet: t.snippet.slice(0, 280), summary: ex.summary, docKind: ex.docKind },
-          extracted: { references: ex.references, injectionDetected: ex.injectionDetected },
+          extracted: { references: ex.references, injectionDetected: ex.injectionDetected, sender: senderOf(t.sender), eway: readEway(th.text) },
         });
       }
       if (last) onStaged(last);
@@ -601,7 +682,7 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
         label: subj.slice(0, 120),
         candidates: ex.candidates,
         raw: { snippet: paste.slice(0, 280), summary: ex.summary, docKind: ex.docKind },
-        extracted: { references: ex.references, injectionDetected: ex.injectionDetected },
+        extracted: { references: ex.references, injectionDetected: ex.injectionDetected, sender: senderOf(/^From:\s*(.+)$/im.exec(paste)?.[1]), eway: readEway(paste) },
       });
       setPaste('');
       onStaged(id);
@@ -609,6 +690,17 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
       setErr((e as Error).message);
     } finally {
       setStep(null);
+    }
+  };
+
+  const readByRules = async () => {
+    setErr(null);
+    try {
+      const id = await k.stage(stageText('email', paste, paste.match(/^Subject:\s*(.+)$/im)?.[1] ?? 'Pasted email', Date.now()));
+      setPaste('');
+      onStaged(id);
+    } catch {
+      setErr('Saving failed. Nothing was kept; try again.');
     }
   };
 
@@ -682,6 +774,9 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
             <Btn kind="solid" disabled={!!step || paste.trim().length < 30 || !k.canWrite} onClick={extractPaste}>
               Extract events
             </Btn>
+            <Btn kind="line" disabled={!!step || paste.trim().length < 30 || !k.canWrite} onClick={readByRules} title="Reads one plain status message by fixed rules, with no Claude call.">
+              Read by rules
+            </Btn>
             {k.canSimulate && (
               <Btn kind="line" disabled={!k.list.length} onClick={() => setPaste(sampleEmail(k.list, k.now))} title="A realistic arrival notice for one of the practice shipments. It includes a planted instruction, to show the guardrail.">
                 Use a sample carrier email
@@ -695,7 +790,7 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
       <PracticeWhatsapp onStaged={onStaged} />
       {(step || err) && (
         <div className="sticky bottom-0 flex items-center gap-3 border-t border-line bg-panel px-5 py-2">
-          {step && <span>{step}</span>}
+          {step && <Waiting inline tone={step.startsWith('Claude') ? 'ai' : 'muted'}>{step}</Waiting>}
           {step && (
             <Btn kind="line" onClick={() => ctl.current?.abort()}>
               Stop

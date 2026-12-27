@@ -2,7 +2,9 @@
 // on the stress test, and the supply plan surface. Headless browsers may have no WebGL: each visual must then show
 // its flat view and say so; where 3D draws, its canvas is there. The flat view, the controls and the table or summary
 // carry the same facts either way.
-import { test, expect, loadDemo, prepare, type App } from './fixtures';
+import { test, expect, loadDemo, prepare, type App, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 /** The visual drew in 3D (and has a canvas) or says it is flat; either way the flat view opens on request. */
 async function drawnOrFlat(app: App, testId: string, flatLabel: string) {
@@ -18,6 +20,24 @@ async function drawnOrFlat(app: App, testId: string, flatLabel: string) {
   } else await expect(page.getByTestId(`${testId}-drawn`)).toContainText('cannot draw 3D');
   await expect(frame.getByRole('img', { name: flatLabel })).toBeVisible();
   return mode;
+}
+
+/** No two names showing on the risk cascade cover each other (#1025). */
+async function namesApart({ page }: App) {
+  const frame = page.getByTestId('risk-cascade');
+  await expect(frame).toHaveAttribute('data-mode', /^(3d-webgpu|3d-webgl|unavailable|flat)$/, { timeout: 30_000 });
+  await frame.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
+  const { shown, clashes } = await frame.evaluate((el) => {
+    const svg = [...el.querySelectorAll('svg[aria-label="Risk cascade, flat view"] g > text')];
+    const names = svg.length ? svg : [...el.querySelectorAll('canvas ~ div > div')].filter((d) => d.textContent && getComputedStyle(d).visibility === 'visible');
+    const b = names.map((n) => ({ t: n.textContent, r: n.getBoundingClientRect() }));
+    const clashes = b.flatMap((p, i) => b.slice(i + 1).filter((q) => p.r.left < q.r.right - 1 && p.r.right > q.r.left + 1 && p.r.top < q.r.bottom - 3 && p.r.bottom > q.r.top + 3).map((q) => `${p.t} / ${q.t}`));
+    return { shown: b.length, clashes };
+  });
+  expect(clashes).toEqual([]);
+  expect(shown).toBeGreaterThan(1);
+  await frame.screenshot({ path: test.info().outputPath(`risk-390-${await frame.getAttribute('data-mode')}.png`) });
 }
 
 test('futures fan and risk cascade on the demo book', async ({ app }) => {
@@ -59,7 +79,11 @@ test('futures fan and risk cascade on the demo book', async ({ app }) => {
   const cas = main.getByLabel('Risk cascade', { exact: true });
   await expect(cas).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('cascade-summary')).toContainText(/Day 0: .* is lost; \d+ shipments in flight pass through it\./);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await namesApart(app); // as first drawn, 3D where the browser can
   await drawnOrFlat(app, 'risk-cascade', 'Risk cascade, flat view');
+  await namesApart(app);
+  await page.setViewportSize({ width: 1440, height: 1000 });
   // the scrubber: with ten days of assumed cover and seventeen to recover, exposed nodes run out on day 10
   await cas.locator('#cascade-day').fill('10');
   await expect(page.getByTestId('cascade-day')).toContainText('day 10 of 17');
@@ -123,5 +147,40 @@ test('supply plan surface: gaps as peaks with their range and options', async ({
   await expect(peaks.first()).toContainText(/Short [\d,]+ units \([\d,]+–[\d,]+\), supplier/);
   await expect(peaks.first()).toContainText('Options:');
   await expect(peaks.first()).toContainText('est. ₹');
+  expect(app.errors).toEqual([]);
+});
+
+// #1033: a supplier from the supplier map as the node lost, with its order lines, sites and client
+test('risk cascade: a supplier can be the node lost', async ({ app }) => {
+  const { page } = app;
+  test.setTimeout(240_000);
+  await loadDemo(app);
+  await app.open('network');
+  await page.getByRole('button', { name: /^Risk & resilience/ }).click();
+  const cas = page.locator('main').getByLabel('Risk cascade', { exact: true });
+  await expect(cas).toContainText('No supplier can be lost here yet', { timeout: 30_000 });
+  await page.getByRole('button', { name: /^Supplier risk/ }).click();
+  await page.getByLabel('Supplier risk').getByRole('button', { name: 'Use a sample supplier map' }).click();
+  await expect(page.getByTestId('supply-risk').first()).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: /^Risk & resilience/ }).click();
+  const pick = cas.getByLabel('Node lost in the cascade');
+  const value = await pick.locator('option', { hasText: 'Sample raw material mill (tier 3)' }).getAttribute('value');
+  await pick.selectOption(value!);
+  await expect(page.getByTestId('cascade-supplier-note')).toContainText('the assumed cover is not used here');
+  await expect(page.getByTestId('cascade-summary')).toContainText(/Sample raw material mill \(tier 3\) is lost; \d+ order lines? not yet handed over depends? on it\./);
+  await cas.getByText('The cascade as a table').click();
+  const table = cas.getByRole('table', { name: 'Risk cascade as a table' });
+  await expect(table).toContainText('Supplier: Sample component maker (tier 2)');
+  await expect(table).toContainText('Client: ');
+  await expect(table).not.toContainText('assumption');
+  await cas.getByText(/^The \d+ order lines? behind this supplier/).click();
+  await expect(cas.getByRole('table', { name: 'Order lines behind the supplier' }).getByRole('row').nth(1)).toContainText(/not recorded|\d days/);
+  await cas.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/cascade-supplier.png' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await cas.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.screenshot({ path: 'test-results/cascade-supplier-390.png' });
   expect(app.errors).toEqual([]);
 });

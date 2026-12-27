@@ -9,6 +9,8 @@ test('open orders that could travel together are offered, and planned on request
   await main.getByRole('button', { name: 'Generate 12 sample orders' }).click();
   await expect(main.locator('tbody tr').first()).toBeVisible();
   for (let i = 0; i < 3; i++) await main.getByRole('button', { name: '+ 10 sample orders' }).click();
+  // a batch still arriving would add orders to a group after it was read
+  await expect(main.getByRole('heading', { name: '42 orders waiting for a load' })).toBeVisible();
   const panel = main.locator('section[aria-label="Could travel together"]');
   await expect(panel).toBeVisible();
   await expect(panel).toContainText(/\d+ groups? of open orders, about ₹[\d,]+ cheaper/);

@@ -13,7 +13,7 @@ import { CLIENT, LOC, PARTY } from './ref';
 import { canalPassAt, runTwin, type CostModel, type Effect, type Scenario, type StepModel, type TwinResult } from './twin';
 import type { Incident } from './radar';
 import type { Shock } from './world';
-import { INTENSITY, shipmentCo2 } from './carbon';
+import { INTENSITY, chainKg, shipmentCo2 } from './carbon';
 import { D, H } from './ids';
 
 export interface StressInput {
@@ -233,7 +233,7 @@ export interface StressResult {
   exposureRange: [number, number]; // 10th to 90th percentile of the extra cost of lateness across futures
   affectedLegs: number; // legs that pay the extra freight or go the longer way
   extraFreightInr: number;
-  co2BaseKg: number; // the in-flight book, as planned
+  co2BaseKg: number; // the in-flight book as planned, whichever factor a leg has: a base for a percentage, never shown as tonnes
   co2ExtraKg: number;
   resilience: number | null;
   byClient: Group[];
@@ -301,7 +301,7 @@ export function runStress(model: StepModel, own: ShipmentState[], now: number, d
     co2Extra = 0,
     co2Base = 0;
   for (const s of live) {
-    co2Base += shipmentCo2(s).kg;
+    co2Base += chainKg(shipmentCo2(s));
     for (const a of affectedLegs(s, effects, now)) {
       legs++;
       if (a.km && def.extraKm) co2Extra += ((s.plan.weightKg / 1000) * def.extraKm * INTENSITY.ocean) / 1000;

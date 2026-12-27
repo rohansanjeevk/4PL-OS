@@ -62,7 +62,7 @@ export function TenderAnalysis({ ranking, tender }: { ranking: LaneRanking; tend
     <details className="my-2 rounded border border-line bg-raise p-3 text-[12.5px]">
       <summary className="cursor-pointer font-medium">Bid analysis and counter-offers</summary>
       <div className="my-2 flex flex-wrap items-center gap-3">
-        <Btn kind="line" disabled={busy} onClick={review}>{busy ? 'Reviewing…' : 'Highlight trade-offs with Claude'}</Btn>
+        <Btn busy={!!busy} kind="line" disabled={busy} onClick={review}>{busy ? 'Reviewing…' : 'Highlight trade-offs with Claude'}</Btn>
         <span role="status" className="text-muted">{lines?.length ? 'Claude highlights are marked below.' : lines ? 'No verified highlights. Showing the ranking analysis.' : 'Based on the ranking. The award is yours to approve.'}</span>
       </div>
       <ul className="list-disc space-y-1 pl-4">

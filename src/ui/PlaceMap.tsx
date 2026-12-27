@@ -12,7 +12,7 @@ import { LOCATIONS } from '@/kernel/ref';
 import { straightKm, type RoadRoute } from '@/kernel/roads';
 import { byClassText, routeLonLat, type LabelCandidate } from '@/kernel/maplabels';
 import { runTask } from '@/kernel/workers';
-import { baseStyle, mapMaxZoom, useMapExtras } from './mapkit';
+import { baseStyle, mapMaxZoom, useMapExtras, useMapTheme } from './mapkit';
 
 /** The road leg to the nearest site is shown when a site is within this straight distance. */
 const NEAR_SITE_KM = 400;
@@ -123,6 +123,7 @@ export default function PlaceMap({ lat, lon, label, onPick }: { lat: number | nu
   }, [leg, styled]);
 
   const siteLabels = useMemo<LabelCandidate[]>(() => LOCATIONS.map((l, i) => ({ id: `site:${l.id}`, text: l.name, lon: l.lon, lat: l.lat, kind: 'site', priority: i, minZoom: 5 })), []);
+  useMapTheme(map.current, styled, baseStyle);
   const extras = useMapExtras(styled ? map.current : null, styled, siteLabels);
 
   return (

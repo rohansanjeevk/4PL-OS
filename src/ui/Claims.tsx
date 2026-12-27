@@ -1,12 +1,13 @@
 import { claimAmount } from '@/kernel/claimamount';
 import { InsuranceLedger } from './CargoInsurance';
 import { projectCounts } from '@/kernel/cartons';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, PARTY, MODE_LABEL } from '@/kernel/ref';
 import { ClaimSensors } from './Sensors';
 import { CLAIM_WARNING_HOURS, urgentClaims, KIND_LABEL, pendingClocks, evidenceFor, limitsForLeg, bookingNoticeDeadline, ROAD_ACT, ROAD_RULES, LIMITATION_ACT, shortages, type ClaimKind, type ClaimState } from '@/kernel/claims';
-import { NotesPanel } from './Notes';
+import { NotesPanel, Unsaved } from './Notes';
+import { useDraft, useHasDraft, useStay } from './drafts';
 import { takeFocus } from './noteopen';
 import type { Ccy } from '@/kernel/orders';
 import type { ExceptionState, ShipmentState } from '@/kernel/types';
@@ -31,7 +32,14 @@ export function Claims() {
   const open = useMemo(() => k.claims.filter((x) => x.status === 'Open' || x.status === 'Notice given' || x.status === 'Filed'), [k.claims]);
   const dueSoon = useMemo(() => urgentClaims(k.claims, k.now), [k.claims, k.now]);
   const list = show === 'urgent' ? dueSoon : show === 'open' ? open : k.claims;
-  const c = list.find((x) => x.id === sel) ?? list[0];
+  const listed = list.find((x) => x.id === sel);
+  // a claim someone is writing about stays, whatever happens to the list; and the one shown is the one selected, so a
+  // new claim at the top does not take its place (#1164)
+  const stay = useStay(k, sel ? { kind: 'claim', id: sel } : null, !!listed);
+  const c = listed ?? (stay ? k.claims.find((x) => x.id === sel) : undefined) ?? list[0];
+  useEffect(() => {
+    if (c && c.id !== sel) setSel(c.id);
+  }, [c, sel]);
   const claimed = k.claims.reduce((a, x) => a + x.amountInr, 0);
   const recovered = k.claims.reduce((a, x) => a + x.recoveredInr, 0);
   const settledClaimed = k.claims.filter((x) => x.status === 'Settled').reduce((a, x) => a + x.amountInr, 0);
@@ -94,7 +102,7 @@ export function Claims() {
           </ul>
         </div>
         <div className="scroll-y">
-          {c && <ClaimPanel key={c.id} c={c} onClosed={() => { setSel(c.id); setShow('all'); }} onShip={(id) => ui.select(id)} />}
+          {c && <ClaimPanel key={c.id} c={c} left={!listed && stay} onClosed={() => { setSel(c.id); setShow('all'); }} onShip={(id) => ui.select(id)} />}
           <div className="px-5 pb-4">
             <InsuranceLedger />
           </div>
@@ -104,7 +112,7 @@ export function Claims() {
   );
 }
 
-function ClaimPanel({ c, onShip, onClosed }: { c: ClaimState; onClosed: () => void; onShip: (id: string) => void }) {
+function ClaimPanel({ c, left: gone, onShip, onClosed }: { c: ClaimState; left: boolean; onClosed: () => void; onShip: (id: string) => void }) {
   const k = useKernel();
   const s = k.shipments.get(c.shipmentId) ?? k.archived.get(c.shipmentId);
   const x = c.exceptionId ? k.exceptions.find((e) => e.id === c.exceptionId) : undefined;
@@ -112,25 +120,34 @@ function ClaimPanel({ c, onShip, onClosed }: { c: ClaimState; onClosed: () => vo
   const clocks = pendingClocks(c, k.now);
   const notice = clocks.find((x) => x.which === 'notice');
   const filing = clocks.find((x) => x.which === 'bar');
-  const [ref, setRef] = useState('');
-  const [rec, setRec] = useState('');
+  const target = { kind: 'claim', id: c.id } as const;
+  const draft = useDraft<{ ref: string; rec: string; note: string }>(k, target, 'step');
+  const typed = draft.value ?? { ref: '', rec: '', note: '' };
+  const { ref, rec, note } = typed;
+  const type = (v: Partial<typeof typed>) => {
+    const next = { ...typed, ...v };
+    draft.set(next.ref || next.rec || next.note ? next : null);
+  };
   const recovery = claimAmount(rec, true);
-  const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
+  const unsaved = useHasDraft(k, target);
+  const [working, setBusy] = useState(false);
+  const busy = working || draft.saving;
   const run = async (f: () => Promise<void>) => {
     setBusy(true);
     try {
-      await f();
-      setRef('');
-      setRec('');
-      setNote('');
+      await draft.save(f);
     } finally {
       setBusy(false);
     }
   };
   const done = c.status === 'Settled' || c.status === 'Rejected' || c.status === 'Withdrawn';
   return (
-    <div className="space-y-3 p-4">
+    <div className="space-y-3 p-4" data-claim={c.id}>
+      {gone && (
+        <p role="status" className="rounded-[4px] border border-line bg-amberbg px-3 py-2 text-[12.5px] text-amber">
+          This claim is no longer in the list shown. {unsaved ? 'It stays here because you have not finished writing about it. Your text is kept, and saves to this claim only.' : 'Pick another from the list to move on.'}
+        </p>
+      )}
       <div>
         <div className="text-[12px] text-muted">
           {c.id} · opened {abs(c.openedAt)} by {k.nameOf(c.openedBy)} · from {c.from === 'exception' ? 'an exception' : c.from === 'receipt' ? 'the count at delivery' : 'a person'}
@@ -186,7 +203,7 @@ function ClaimPanel({ c, onShip, onClosed }: { c: ClaimState; onClosed: () => vo
           <div className="text-[12.5px] font-medium">Next step</div>
           <div className="flex flex-wrap items-end gap-2">
             {(c.status === 'Open' || c.status === 'Notice given' || (c.status === 'Filed' && !c.noticeAt)) && (
-              <input className={cx(field, 'w-56')} placeholder="Carrier's reference (optional)" value={ref} onChange={(e) => setRef(e.target.value)} aria-label="Carrier's reference" />
+              <input className={cx(field, 'w-56')} placeholder="Carrier's reference (optional)" value={ref} readOnly={busy} onChange={(e) => type({ ref: e.target.value })} aria-label="Carrier's reference" />
             )}
             {(c.status === 'Open' || (c.status === 'Filed' && !c.noticeAt)) && (
               <Btn kind="line" disabled={busy} onClick={() => run(() => k.claimStep(c.id, c.shipmentId, { type: 'CLAIM_NOTICE_SENT', ref: ref.trim() || undefined }))}>
@@ -202,10 +219,10 @@ function ClaimPanel({ c, onShip, onClosed }: { c: ClaimState; onClosed: () => vo
           <div className="flex flex-wrap items-end gap-2 border-t border-line pt-2">
             <label className="text-[12px] text-muted">
               Recovered ({c.ccy})
-              <input className={cx(field, 'tnum mt-0.5 block w-28')} inputMode="decimal" aria-invalid={!!rec && recovery === null} value={rec} onChange={(e) => setRec(e.target.value)} />
+              <input className={cx(field, 'tnum mt-0.5 block w-28')} inputMode="decimal" aria-invalid={!!rec && recovery === null} value={rec} readOnly={busy} onChange={(e) => type({ rec: e.target.value })} />
               {rec && recovery === null && <span role="alert">Enter zero or a positive amount with up to two decimal places.</span>}
             </label>
-            <input className={cx(field, 'w-56')} placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Settlement note" />
+            <input className={cx(field, 'w-56')} placeholder="Note (optional)" value={note} readOnly={busy} onChange={(e) => type({ note: e.target.value })} aria-label="Settlement note" />
             <Btn kind="line" disabled={busy || recovery === null} onClick={() => run(() => k.claimStep(c.id, c.shipmentId, { type: 'CLAIM_SETTLED', recovered: recovery!, ccy: c.ccy, note: note.trim() || undefined }).then(onClosed))}>
               Record settlement
             </Btn>
@@ -224,7 +241,15 @@ function ClaimPanel({ c, onShip, onClosed }: { c: ClaimState; onClosed: () => vo
           {c.status === 'Settled' ? `Settled ${day(c.settledAt!)}: ${money(c.recovered!, c.recoveredCcy!)} recovered (${inr(c.recoveredInr)}).` : `${c.status} ${day(c.closedAt!)}.`} {c.note}
         </p>
       )}
-      <NotesPanel target={{ kind: 'claim', id: c.id }} className="border-t border-line pt-3" />
+      {done && !busy && draft.value && (
+        <Unsaved
+          target={target}
+          what="This claim was closed before your step was saved. What you had typed:"
+          text={[ref && `Carrier's reference: ${ref}`, rec && `Recovered (${c.ccy}): ${rec}`, note].filter(Boolean).join('\n')}
+          onDone={() => draft.set(null)}
+        />
+      )}
+      <NotesPanel target={target} className="border-t border-line pt-3" />
     </div>
   );
 }

@@ -4,7 +4,7 @@
 // the bundled basemap and contact no tile host (tests/browser/lanemap.spec.ts holds that end).
 import { ok, done } from './_ok';
 import { readFileSync } from 'node:fs';
-import { TILE_MARKETS, TILES_ATTRIBUTION, cleanTilesUrl, marketAt, tilesBaseUrl, tilesGlyphsUrl, tilesSourceUrl, tilesSpriteUrl } from '../../src/kernel/maptiles';
+import { TILE_MARKETS, TILES_ATTRIBUTION, cleanTilesUrl, lookFor, marketAt, tilesBaseUrl, tilesGlyphsUrl, tilesSourceUrl, tilesSpriteUrl } from '../../src/kernel/maptiles';
 import { contentSecurityPolicy, tilesOrigin } from '../../scripts/security-headers.mjs';
 
 const json = (JSON.parse(readFileSync('scripts/tile-markets.json', 'utf8')) as { markets: { id: string; name: string; bbox: number[]; maxzoom: number; file: string }[] }).markets;
@@ -48,6 +48,9 @@ const base = 'https://tiles.example.com';
 ok('a market source address uses the pmtiles protocol', tilesSourceUrl(base, TILE_MARKETS[0]) === 'pmtiles://https://tiles.example.com/in.pmtiles');
 ok('label fonts come from the same bucket', tilesGlyphsUrl(base) === 'https://tiles.example.com/fonts/{fontstack}/{range}.pbf');
 ok('label icons come from the same bucket', tilesSpriteUrl(base) === 'https://tiles.example.com/sprites/v4/light');
+ok('a dark screen gets the dark icons (#1060)', tilesSpriteUrl(base, 'dark') === 'https://tiles.example.com/sprites/v4/dark');
+ok('the look follows the page background', lookFor('rgb(242, 241, 236)') === 'light' && lookFor('rgb(16, 17, 19)') === 'dark' && lookFor('rgba(16 17 19 / 1)') === 'dark');
+ok('a colour it cannot read is light, as before', lookFor('') === 'light' && lookFor('#101113') === 'light');
 
 // the Content-Security-Policy names the bucket only when MAP_TILES_URL is set, for tile reads and label icons
 const withTiles = contentSecurityPolicy('https://abcdefgh.supabase.co', 'https://tiles.example.com');

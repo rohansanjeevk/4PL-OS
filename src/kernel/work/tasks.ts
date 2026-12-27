@@ -13,11 +13,13 @@ import { forecastAll } from '../demandfc';
 import { fitRisk } from './mlforest';
 import { fitVolume } from './mlets';
 import { fitUnusual } from './mliforest';
+import { fitSeries } from './mlseries';
 import { runTwin, type Quant, type Scenario, type StepModel } from '../twin';
 import type { Incident } from '../radar';
 import type { ShipmentState } from '../types';
 import type { LeverKind } from '../mitigate';
 import { CLIENT_SLA } from '../sla';
+import { rehearseAll } from '../agents/rehearse';
 type ClientSla = (typeof CLIENT_SLA)[string];
 
 /** One shipment's futures with levers pulled (#834), on the same draws it had in the run at `t` (its place `seed`), so
@@ -47,6 +49,8 @@ export async function roadPaths(pairs: { a: { lat: number; lon: number; country?
 export const TASKS = {
   /** one shipment's futures with levers pulled, for the futures fan (#834) */
   twinShip,
+  /** agents' plans tried in the twin before they are proposed (#1188) */
+  rehearse: rehearseAll,
   /** statistical demand forecasts for every series (#712) */
   demandForecast: forecastAll,
   /** the ML bench's late-risk model, trained and scored on held-back history (#936) */
@@ -55,6 +59,8 @@ export const TASKS = {
   mlVolume: fitVolume,
   /** the ML bench's unusual rows (#939) */
   mlUnusual: fitUnusual,
+  /** the ML bench's weekly rates and carrier on-time shares, with the same forecasts made from past dates (#941) */
+  mlSeries: fitSeries,
   /** road routes drawn on the maps (#705) */
   roadPaths,
   /** the staffed warehouse twin: a day, RUNS seeds */

@@ -4,7 +4,7 @@
 // carton labels and network design read the master through `packOf` / `densityOf`.
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { PACK_KINDS, categoryErrors, hasSize, productErrors, type Category, type Product } from '@/kernel/product';
+import { PACK_KINDS, categoryErrors, hasSize, mergedSkuNote, productErrors, type Category, type Product } from '@/kernel/product';
 import { PACKAGING, type Pack } from '@/kernel/loading';
 import { Btn, cx } from './bits';
 import { Loading, SheetImport } from './screens';
@@ -41,9 +41,16 @@ export function ProductMasterView() {
   const [msg, setMsg] = useState('');
   const [q, setQ] = useState('');
   const items = useMemo(() => [...master.items.values()].sort((a, b) => a.sku.localeCompare(b.sku)), [master]);
-  const shown = useMemo(() => items.filter((p) => !q || `${p.sku} ${p.description ?? ''} ${p.clientId ?? ''}`.toLowerCase().includes(q.toLowerCase())).slice(0, 300), [items, q]);
+  // the merged SKUs each item also answers to (#744)
+  const mergedInto = useMemo(() => {
+    const m = new Map<string, string[]>();
+    for (const [from, to] of master.merged ?? []) m.set(to, [...(m.get(to) ?? []), from]);
+    return m;
+  }, [master]);
+  const shown = useMemo(() => items.filter((p) => !q || `${p.sku} ${(mergedInto.get(p.sku) ?? []).join(' ')} ${p.description ?? ''} ${p.clientId ?? ''}`.toLowerCase().includes(q.toLowerCase())).slice(0, 300), [items, q, mergedInto]);
   const draft = fromDraft(d);
-  const errs = d.sku.trim() ? productErrors(draft, master.categories) : [];
+  const kept = master.merged?.get(d.sku.trim());
+  const errs = !d.sku.trim() ? [] : kept ? [mergedSkuNote(d.sku.trim(), kept)] : productErrors(draft, master.categories);
   const canItem = k.canWrite && k.can('PRODUCT_SET');
   const save = async (p: Product, removed?: boolean) => {
     setBusy(true);
@@ -173,7 +180,10 @@ export function ProductMasterView() {
         <tbody>
           {shown.map((p) => (
             <tr key={p.sku}>
-              <td className={cx(cell, 'mono')}>{p.sku}</td>
+              <td className={cx(cell, 'mono')}>
+                {p.sku}
+                {mergedInto.has(p.sku) && <span className="block font-sans text-[11px] text-faint">also {mergedInto.get(p.sku)!.join(', ')}, merged</span>}
+              </td>
               <td className={cell}>{p.clientId ?? ''}</td>
               <td className={cell}>{p.description ?? ''}</td>
               <td className={cx(cell, 'tnum')}>{hasSize(p) ? `${p.pack ?? 'carton'}, ${size(p)}` : <span className="text-amber">no size: guess for {catName(p.category)}</span>}</td>

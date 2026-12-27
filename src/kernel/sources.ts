@@ -1,6 +1,12 @@
+import { ondcSearchPracticeSample, readOndcSearchPractice } from './ondcsearchpractice';
+import { tivePracticeSample, readTivePractice } from './tivepractice';
+import { otmPracticeSample, readOtmPractice } from './otmpractice';
+import { project44PracticeSample, readProject44Practice } from './project44practice';
+import { readNetSuiteOrders, netSuitePracticeSample } from './netsuitepractice';
 // Data-source seams. Everything the OS knows arrives through one of these. Today most are simulated or
 // manual; moving to production means replacing the provider behind a seam, not touching the apps on top.
 // Rule for new code: apps and engines read from `sources`, never from the simulator directly.
+import type { Workspace } from './work';
 import type { ShipmentState } from './types';
 import { buildPanel, resetPanel } from './panel';
 import { LIVE_WORLD, type World } from './world';
@@ -13,10 +19,22 @@ import { rateRequestMarket } from './raterequest';
 import { manualCostInputs, type CostInputFeed } from './shouldcost';
 import type { WeatherWarning } from './weather';
 import type { SharingBatch } from './datasharing';
+import { noFeedServer, type FeedServer } from './datafeeds';
 import { readTallyXml, writeTallyXml } from './tally';
+import { readSapOrders, readSapDeliveries, sapPracticeSamples } from './sappractice';
 import { practiceEway, practiceEinvoice } from './gstpractice/payload';
+import { readRfidPractice, rfidPracticeSamples } from './tracking/rfidpractice';
+import { roadDocumentPracticeSamples, readPracticeVehicles, readPracticeLicences, checkPracticeRoadDocuments } from './roaddocpractice';
 import { readPracticeRoadTracking, roadTrackingSamples } from './tracking/practice';
-import { practiceEdiSample, readPracticeEdi } from './edi/practice';
+import { fourKitesPracticeSample, readFourKitesPractice } from './fourkitespractice';
+import { sapTmPracticeSample, readSapTmPractice } from './saptmpractice';
+import { ondcStatusPracticeSample, readOndcStatusPractice } from './ondcstatuspractice';
+import { overhaulPracticeSample, readOverhaulPractice } from './overhaulpractice';
+import { railPracticeSamples, readRailPractice } from './railpractice';
+import { practiceEdi990Sample, practiceEdiSample, readPracticeEdi } from './edi/practice';
+import { readDynamicsOrders, dynamicsPracticeSample } from './dynamicspractice';
+import { readZohoOrders, zohoPracticeSample } from './zohopractice';
+import { latestPyJobRun, type PyJobRunView } from './pyjobs';
 
 /** Journeys from the wider network (beyond the shipments tracked in this store), as known at a moment. */
 export interface NetworkFeed {
@@ -98,14 +116,44 @@ const simulatedNetwork: NetworkFeed = {
 
 export const sources: {
   network: NetworkFeed;
+  /** Synthetic NetSuite REST orders, offline and sandbox only. */
+  practiceRail: { enabled: false; samples: typeof railPracticeSamples; read: typeof readRailPractice };
+  practiceNetSuite: { live: false; sample: typeof netSuitePracticeSample; orders: typeof readNetSuiteOrders };
   /** Illustrative sandbox GST drafts only; no provider is connected. */
   practiceGst: { enabled: false; eway: typeof practiceEway; einvoice: typeof practiceEinvoice };
   /** Offline sample messages only; no provider is connected or polls without a key. */
+  practiceRfid: { enabled: false; samples: typeof rfidPracticeSamples; read: typeof readRfidPractice };
+  practiceRoadDocuments: { enabled: false; samples: typeof roadDocumentPracticeSamples; vehicles: typeof readPracticeVehicles; licences: typeof readPracticeLicences; check: typeof checkPracticeRoadDocuments };
   practiceRoadTracking: { enabled: false; samples: typeof roadTrackingSamples; read: typeof readPracticeRoadTracking };
   /** Offline, sandbox-only synthetic EDI status messages (#552). */
-  practiceEdi: { sample: typeof practiceEdiSample; read: typeof readPracticeEdi };
+  practiceOndcSearch: { sample: typeof ondcSearchPracticeSample; read: typeof readOndcSearchPractice };
+  practiceTive: { sample: typeof tivePracticeSample; read: typeof readTivePractice };
+  practiceOtm: { sample: typeof otmPracticeSample; read: typeof readOtmPractice };
+  practiceProject44: { sample: typeof project44PracticeSample; read: typeof readProject44Practice };
+  practiceEdi: { sample: typeof practiceEdiSample; sample990: typeof practiceEdi990Sample; read: typeof readPracticeEdi };
   /** Sandbox-only Tally XML practice interchange: no transport or credentials. */
   tally: { read: typeof readTallyXml; write: typeof writeTallyXml };
+  /** Synthetic SAP OData examples, offline and sandbox only. */
+  practiceOndcStatus: { sample: typeof ondcStatusPracticeSample; read: typeof readOndcStatusPractice };
+  practiceOverhaul: { sample: typeof overhaulPracticeSample; read: typeof readOverhaulPractice };
+  practiceSapTm: { sample: typeof sapTmPracticeSample; read: typeof readSapTmPractice };
+  practiceSap: { live: false; sample: typeof sapPracticeSamples; orders: typeof readSapOrders; deliveries: typeof readSapDeliveries };
+  /** Recorded VDA 5050 robot messages replayed in the sandbox's 3D warehouse (#281): a file, or the sample. No broker is
+   *  connected (live: false); loaded on demand so the first screen does not carry it. Throws outside the sandbox */
+  practiceRobots: {
+    live: false;
+    read: (ws: Workspace, name: string, text: string) => Promise<import('./robotreplay').Recording>;
+    sample: (ws: Workspace) => Promise<import('./robotreplay').Recording>;
+    observe: (ws: Workspace, rec: import('./robotreplay').Recording) => Promise<import('./robotreplay').RobotObservations>;
+  };
+  /** Lenders for early payment to carriers (#515): a simulated lender in the sandbox only, loaded on demand. No real
+   *  lender is connected (live: false); one would be an RBI-regulated provider behind this seam, after legal advice */
+  lenders: { live: false; load: (ws: Workspace) => Promise<import('./earlypay').Lender[]> };
+  /** Synthetic Dynamics OData orders, offline and sandbox only. */
+  practiceFourKites: { sample: typeof fourKitesPracticeSample; read: typeof readFourKitesPractice };
+  practiceDynamics: { live: false; sample: typeof dynamicsPracticeSample; orders: typeof readDynamicsOrders };
+  /** Synthetic Zoho Books sales orders, offline and sandbox only. */
+  practiceZoho: { live: false; sample: typeof zohoPracticeSample; orders: typeof readZohoOrders };
   /** the simulator's hidden world: an answer key for scoring the radar and the twin. Null in production. */
   truth: World | null;
   /** customs duty and tax rates by HS code (#103). The built-in table holds sample rates; live shipments get no duty estimate from it */
@@ -125,12 +173,42 @@ export const sources: {
   weather: WeatherFeed;
   /** where consented, anonymised rows go (#545): nowhere today; the pooled data store (#546) plugs in here */
   sharing: SharingSink;
+  /** what only a server can do for a feed (#1204, #1206): keys, a mail address, scheduled files. Off until #1206 */
+  feeds: FeedServer;
+  /** the nightly Python jobs' results (#448): PYJOB_FORECAST/PYJOB_RUN sandbox events marked simulated, read
+   *  back for Forecasts. Sandbox only; null in the live workspace and until a run has arrived */
+  pyjobs: { id: string; label: string; simulated: true; read: (events: readonly { type: string }[], ws: Workspace) => PyJobRunView | null };
 } = {
   network: simulatedNetwork,
+  practiceRail: { enabled: false, samples: railPracticeSamples, read: readRailPractice },
+  practiceNetSuite: { live: false, sample: netSuitePracticeSample, orders: readNetSuiteOrders },
   practiceGst: { enabled: false, eway: practiceEway, einvoice: practiceEinvoice },
+  practiceRfid: { enabled: false, samples: rfidPracticeSamples, read: readRfidPractice },
+  practiceRoadDocuments: { enabled: false, samples: roadDocumentPracticeSamples, vehicles: readPracticeVehicles, licences: readPracticeLicences, check: checkPracticeRoadDocuments },
   practiceRoadTracking: { enabled: false, samples: roadTrackingSamples, read: readPracticeRoadTracking },
-  practiceEdi: { sample: practiceEdiSample, read: readPracticeEdi },
+  practiceOndcSearch: { sample: ondcSearchPracticeSample, read: readOndcSearchPractice },
+  practiceTive: { sample: tivePracticeSample, read: readTivePractice },
+  practiceOtm: { sample: otmPracticeSample, read: readOtmPractice },
+  practiceProject44: { sample: project44PracticeSample, read: readProject44Practice },
+  practiceEdi: { sample: practiceEdiSample, sample990: practiceEdi990Sample, read: readPracticeEdi },
   tally: { read: readTallyXml, write: writeTallyXml },
+  practiceOndcStatus: { sample: ondcStatusPracticeSample, read: readOndcStatusPractice },
+  practiceOverhaul: { sample: overhaulPracticeSample, read: readOverhaulPractice },
+  practiceSapTm: { sample: sapTmPracticeSample, read: readSapTmPractice },
+  practiceSap: { live: false, sample: sapPracticeSamples, orders: readSapOrders, deliveries: readSapDeliveries },
+  practiceRobots: {
+    live: false,
+    read: async (ws, name, text) => (await import('./robotreplay')).readRecording(ws, name, text),
+    sample: async (ws) => {
+      const m = await import('./robotreplay');
+      return m.readRecording(ws, m.SAMPLE_RECORDING_NAME, m.sampleRecordingText(), { sample: true });
+    },
+    observe: async (ws, rec) => (await import('./robotreplay')).observeRecording(ws, rec),
+  },
+  lenders: { live: false, load: async (ws) => (ws === 'sandbox' ? [(await import('./lenders/simulated')).simulatedLender] : []) },
+  practiceFourKites: { sample: fourKitesPracticeSample, read: readFourKitesPractice },
+  practiceDynamics: { live: false, sample: dynamicsPracticeSample, orders: readDynamicsOrders },
+  practiceZoho: { live: false, sample: zohoPracticeSample, orders: readZohoOrders },
   truth: LIVE_WORLD,
   duty: sampleDutyTable,
   tariff: logTariff,
@@ -140,6 +218,13 @@ export const sources: {
   costInputs: manualCostInputs,
   weather: noWeatherFeed,
   sharing: noSharing,
+  feeds: noFeedServer,
+  pyjobs: {
+    id: 'pyjobs',
+    label: 'Nightly Python jobs on simulated sandbox data (forecasts and process mining)',
+    simulated: true,
+    read: (events, ws) => (ws === 'sandbox' ? latestPyJobRun(events) : null),
+  },
 };
 
 /** The duty table to use (#460): the imported tariff when this workspace has one, else `sources.duty` (sample rates,
@@ -181,5 +266,6 @@ export const SOURCE_MAP: SourceRow[] = [
   { area: 'Weather warnings', feeds: 'Disruption radar (warned ahead), lanes, Twin stress test', today: 'Typed in or imported from a sheet by the team (Radar → Weather warned ahead); practice warnings in the sandbox only. Standalone: also forecast-derived warnings from Open-Meteo, fetched by the scheduled worker every 3 hours (#425) on its free plan, which is for non-commercial use only', kind: 'manual', production: 'Open-Meteo on a paid plan, or another forecast or warning feed (IMD district warnings), before any commercial use; an admin can switch the free source off or record commercial use, which stops it', seam: 'kernel/sources.ts → sources.weather (WeatherFeed, off); WEATHER_WARNING_SET events' },
   { area: 'Shared data (outgoing)', feeds: 'Pooled benchmarks, marketplace, models, lessons (#546)', today: 'In the artifact nothing leaves the team: an admin records consent per use and sees the anonymised rows that would be shared (Sim & data → Data sharing). Signed in to the team database, a person sends the agreed rows from the live workspace to the pooled store, which reads consent from the team\u2019s log and shows pooled benchmarks only above 5 teams and 20 prices', kind: 'manual', production: 'The pooled data store (migration 20261222070000_pooled_store.sql), which receives only consented, anonymised rows from the live workspace', seam: 'kernel/sources.ts → sources.sharing (SharingSink, off); poolSink in kernel/pool.ts over Backend.pool; DATA_SHARING_SET events; handOff in kernel/datasharing.ts' },
   { area: 'AI', feeds: 'Extraction, drafting, Evolution, briefs', today: 'Claude through the artifact’s built-in connection (each viewer’s own usage)', kind: 'ai', production: 'Claude API from a backend, with keys, budgets and audit held server-side', seam: 'kernel/ai.ts → sampleJson() and friends' },
+  { area: 'Python forecasts and process mining', feeds: 'Analytics → Forecasts', today: 'Sandbox only: the nightly Python jobs run on simulated data and their results arrive as PYJOB_FORECAST and PYJOB_RUN events marked simulated; until a run arrives the screen says so. Nothing in the live workspace', kind: 'simulated', production: 'The same jobs on the live log, through the ingest function, once the owner enables that run (code session)', seam: 'kernel/sources.ts → sources.pyjobs (PYJOB_FORECAST, PYJOB_RUN events; kernel/pyjobs.ts latestPyJobRun)' },
   { area: 'Storage', feeds: 'The event log', today: 'Artifact database (25,000-document cap) or this browser', kind: 'connected', production: 'An event store (Postgres or Kafka-backed) behind the same Backend interface', seam: 'kernel/store.ts → Backend' },
 ];

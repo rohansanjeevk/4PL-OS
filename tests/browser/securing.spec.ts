@@ -1,6 +1,8 @@
 // Load securing (#179): the Loading tab shows, for a planned load, what securing each unit needs against the
 // CTU Code with the rule behind each line, and the loader ticks a line of the checklist.
-import { test, expect } from './fixtures';
+import { test, expect, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 test('load securing lists what each unit needs and the loader ticks a line', async ({ app }) => {
   const { page } = app;

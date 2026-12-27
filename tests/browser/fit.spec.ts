@@ -2,7 +2,9 @@
 // phone. It checks what a person would call broken and nothing finer: the page never scrolls sideways, the header's
 // controls stay on screen and off each other, text stays inside its button, and long content can be scrolled to.
 import type { Page } from '@playwright/test';
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 const ROUTES = ['tower', 'home', 'mywork', 'globe', 'radar', 'twin', 'ops', 'shipments', 'exceptions', 'intake', 'network', 'data', 'orders', 'audit', 'clients', 'processes', 'analytics', 'evolution', 'academy'];
 /** Tabs that overflowed or cut their content off before. */

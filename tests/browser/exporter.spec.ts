@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, paperless } from './fixtures';
 
 test('compares exporter documents with both source passages', async ({ app }) => {
   const { page } = app;
@@ -10,7 +10,9 @@ test('compares exporter documents with both source passages', async ({ app }) =>
     return m ? Number(m[1]) >= 60 && Number(m[2]) >= 20 : false;
   }, { timeout: 90_000 }).toBe(true);
   await page.getByRole('button', { name: 'Exit the guided demo' }).click();
+  const ref = await paperless(page);
   await page.evaluate(() => (location.hash = 'shipments'));
+  await page.locator('main').getByLabel('Filter shipments').fill(ref);
   await page.locator('main tbody tr').first().click();
   const aside = page.locator('aside');
   await aside.getByRole('button', { name: /^Documents/ }).click();

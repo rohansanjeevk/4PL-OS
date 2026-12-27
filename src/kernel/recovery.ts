@@ -63,6 +63,7 @@ for (const d of [
   { id: 'gst-input', label: 'GST input credit follow-up', from: 'audit', blurb: 'Carrier invoice missing from the GST supplier statement: ask the carrier to file. Realise it once the credit shows' },
   { id: 'parcel-zone', label: 'Parcel zone error', from: 'audit', blurb: 'A parcel billed in a dearer zone than its pincodes fall in on the published sheet (#698, parcel.ts)' },
   { id: 'post-payment', label: 'Post-payment audit', from: 'audit', blurb: 'Found by the monthly audit of invoices already paid' },
+  { id: 'eu-carbon', label: 'EU carbon surcharge', from: 'audit', blurb: 'An EU ETS or FuelEU Maritime surcharge above, or outside, what the contract allows (#1034, eucarbon.ts)' },
   { id: 'other', label: 'Other', from: 'manual', blurb: 'Anything else asked back from a carrier' },
 ] as RecoveryTypeDef[])
   registerRecoveryType(d);
@@ -307,6 +308,8 @@ export function casesFromInvoice(inv: InvoiceState, ships: Map<string, ShipmentS
   for (const m of inv.matches) {
     const type = AUDIT_TYPE[m.status];
     if (!type || taken.has(m.n)) continue;
+    // an EU carbon line with no contract on record is a question to the carrier, not a claim (#1034, eucarbon.ts)
+    if (m.status === 'no-evidence' && (m.code === 'ETS' || m.code === 'FUELEU')) continue;
     const s = m.shipmentId ? ships.get(m.shipmentId) : undefined;
     const key = `${s?.plan.clientId ?? ''}|${type}`;
     const g = groups.get(key) ?? { type, clientId: s?.plan.clientId, shipmentId: s?.id, lines: [] };

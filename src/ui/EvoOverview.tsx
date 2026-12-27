@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useEvolution } from '@/kernel/evolution';
-import { SEED } from '@/kernel/evolve';
+import { gated, SEED } from '@/kernel/evolve';
 import { awaiting, descent, headline, needReal } from '@/kernel/evooverview';
 import { OTHER_DEFINITIONS, wilson } from '@/kernel/metrics';
 import { Btn, cx, PageHead, Stat } from './bits';
 import { Def } from './Explore';
 import { rel } from './format';
+import { EvoCustoms } from './EvoCustoms';
 
-const KIND = { eta: 'Arrival times', rule: 'Early warnings' };
+const KIND = { eta: 'Arrival times', rule: 'Early warnings', customs: 'Customs clearance' };
 const pct = (x: number) => `${x >= 0 ? '+' : '−'}${Math.abs(x * 100).toFixed(1)}%`;
 const signed = (x: number) => `${x < 0 ? '−' : ''}${Math.abs(x).toFixed(1)}`;
 
@@ -35,7 +36,7 @@ export function EvoOverview({ onReview, onData }: { onReview: (id?: string) => v
   const e = p?.eta ?? null;
   const r = p?.rule ?? null;
   const [lo, hi] = wilson(r?.caught ?? 0, Math.max(1, r?.late ?? 1));
-  const tried = [...evo.modules.values()].filter((m) => (m.kind === 'eta' || m.kind === 'rule') && m.author !== 'system').length;
+  const tried = [...evo.modules.values()].filter((m) => gated(m.kind) && m.author !== 'system').length;
   const back = steps.filter((s) => s.end?.how === 'rolled back').length;
   const def = OTHER_DEFINITIONS.evoProgress;
   const rt = k.evoRuntime;
@@ -92,7 +93,7 @@ export function EvoOverview({ onReview, onData }: { onReview: (id?: string) => v
                 <span className="min-w-0 flex-1 basis-[180px]">
                   <span className="font-medium">{m.title}</span>
                   <span className="block text-small text-muted">
-                    {m.kind === 'eta' || m.kind === 'rule' ? KIND[m.kind] : 'Other'}, {m.final?.passed ? 'passed every test' : 'passed the held-out test, final check to come'}, {rel(m.proposedAt, Date.now())}
+                    {gated(m.kind) ? KIND[m.kind] : 'Other'}, {m.final?.passed ? 'passed every test' : 'passed the held-out test, final check to come'}, {rel(m.proposedAt, Date.now())}
                   </span>
                 </span>
                 <Btn onClick={() => onReview(m.id)}>Open</Btn>
@@ -112,7 +113,7 @@ export function EvoOverview({ onReview, onData }: { onReview: (id?: string) => v
                 <span className="min-w-0 flex-1 basis-[180px]">
                   <span className="font-medium">{m.title}</span>
                   <span className="block text-small text-muted">
-                    {m.kind === 'eta' || m.kind === 'rule' ? KIND[m.kind] : 'Other'}, {rel(m.proposedAt, Date.now())}
+                    {gated(m.kind) ? KIND[m.kind] : 'Other'}, {rel(m.proposedAt, Date.now())}
                   </span>
                 </span>
                 <Btn onClick={() => onReview(m.id)}>Open</Btn>
@@ -122,11 +123,13 @@ export function EvoOverview({ onReview, onData }: { onReview: (id?: string) => v
         </section>
       )}
 
+      <EvoCustoms />
+
       <section className="px-5 py-4" aria-label="Line of descent">
         <h3 className="mb-1 text-section font-semibold">What went live, and what it delivered</h3>
         {steps.length > 0 && <p className="mb-1 text-small text-muted">Better or worse than the version before it. A check made in the sandbox used practice shipments.</p>}
         {!steps.length ? (
-          <p className="text-body text-muted">Nothing yet. The OS runs the predictor and the warning rule it came with.</p>
+          <p className="text-body text-muted">Nothing yet. The OS runs the versions it came with.</p>
         ) : (
           <ul className="max-w-[960px]" data-testid="descent">
             {steps.map((s) => (
@@ -146,7 +149,7 @@ export function EvoOverview({ onReview, onData }: { onReview: (id?: string) => v
                 {s.end?.reason && <div className="text-small text-muted">{s.end.reason}</div>}
               </li>
             ))}
-            <li className="border-t border-line2 py-2.5 text-small text-muted">Before these: “{SEED.eta.title}” and “{SEED.rule.title}”, which the OS came with.</li>
+            <li className="border-t border-line2 py-2.5 text-small text-muted">Before these: “{SEED.eta.title}”, “{SEED.rule.title}” and “{SEED.customs.title}”, which the OS came with.</li>
           </ul>
         )}
       </section>

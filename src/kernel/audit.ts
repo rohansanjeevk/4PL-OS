@@ -9,9 +9,11 @@ import { PROFILES, distanceKm, eligibleParties } from './sim';
 import { buildIndex } from './intake';
 import { allowedText, extrasFor, fuelLine, projectDiesel, type DieselPrice, type ExtraCharge, type FuelClause, type Gate } from './surcharges';
 import type { FamilyId } from './eventfamily';
+import { NO_MERGES, mergedIds, type MergedIds } from './mergedids';
+import { foldCards } from './mergedcards';
 
 // ---------- types ----------
-export type ChargeCode = 'BASE' | 'FUEL' | 'THC' | 'DO' | 'DOC' | 'DEMURRAGE' | 'STORAGE' | 'DETENTION' | 'TAX' | 'OTHER' | 'LOADING' | 'UNLOADING' | 'STOP' | 'TOLL';
+export type ChargeCode = 'BASE' | 'FUEL' | 'THC' | 'DO' | 'DOC' | 'DEMURRAGE' | 'STORAGE' | 'DETENTION' | 'TAX' | 'OTHER' | 'LOADING' | 'UNLOADING' | 'STOP' | 'TOLL' | 'ETS' | 'FUELEU';
 export const CHARGE_LABEL: Record<ChargeCode, string> = {
   BASE: 'Base freight',
   FUEL: 'Fuel / bunker surcharge',
@@ -28,6 +30,9 @@ export const CHARGE_LABEL: Record<ChargeCode, string> = {
   UNLOADING: 'Unloading',
   STOP: 'Extra delivery stop',
   TOLL: 'Toll',
+  // EU carbon surcharges on ocean freight (#1034, eucarbon.ts)
+  ETS: 'EU ETS surcharge',
+  FUELEU: 'FuelEU Maritime surcharge',
 };
 
 export interface RateCharge {
@@ -93,7 +98,9 @@ export type AuditEvent =
   | { type: 'INVOICE_APPROVED'; invoiceId: string; amount: number; note?: string }
   | ({ type: 'INVOICE_DISPUTED'; invoiceId: string; lines: number[]; amount: number; note: string } & Partial<import('./dispute').DisputeRecord>)
   | { type: 'DISPUTE_SETTLED'; invoiceId: string; credit: number; note?: string }
-  | { type: 'INVOICE_EXPORTED'; invoiceIds: string[]; batch: string };
+  | { type: 'INVOICE_EXPORTED'; invoiceIds: string[]; batch: string }
+  /** how far a billed line may sit from the contract, per charge (#1219); admin only. The whole set each time */
+  | { type: 'AUDIT_TOLERANCE_SET'; tolerances: Tolerances };
 
 /** Security-pack family of each AuditEvent event (#487): a new type above does not type-check until it is mapped
  *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
@@ -106,6 +113,7 @@ export const AUDIT_EVENT_FAMILY: Record<AuditEvent['type'], FamilyId> = {
   INVOICE_DISPUTED: 'audit',
   DISPUTE_SETTLED: 'audit',
   INVOICE_EXPORTED: 'audit',
+  AUDIT_TOLERANCE_SET: 'audit',
 };
 
 type Ev<T extends AuditEvent['type']> = Extract<KernelEvent, { type: T }>;
@@ -117,6 +125,9 @@ export const money = (v: number, c: Ccy) => new Intl.NumberFormat(c === 'INR' ? 
 export function chargeFromText(t: string): ChargeCode {
   const s = t.toLowerCase();
   if (/gst|igst|cgst|sgst|vat|\btax\b/.test(s)) return 'TAX';
+  // EU carbon surcharges (#1034), before fuel: "FuelEU" is not a fuel surcharge
+  if (/\bfuel ?eu\b/.test(s)) return 'FUELEU';
+  if (/\b(eu ?)?ets\b|\beua\b|emissions? trading|(emissions?|carbon) surcharge/.test(s)) return 'ETS';
   // whole words where a short word hides inside longer ones: "airport" and "transport" are not "port",
   // "repair" and "chair" are not "air", "dock" is not "doc", "database" is not "base" (#338)
   if (/demurr|\bport storage|storage at (the )?port\b|ground rent/.test(s)) return 'DEMURRAGE';
@@ -254,6 +265,10 @@ export interface CardState extends RateCard {
   history: { version: number; publishedBy: string; publishedAt: number }[];
   /** every version published, oldest first, so a leg is priced on the terms in force when it moved (#477) */
   versions?: (RateCard & { publishedBy: string; publishedAt: number })[];
+  /** after a merge (#744): what the duplicates' cards agreed, used only for dates this card does not cover */
+  earlier?: (RateCard & { publishedBy: string; publishedAt: number })[];
+  /** the ids of the cards merged into this one */
+  mergedFrom?: string[];
 }
 /**
  * The version of a card in force at a moment: the newest version whose validity covers it, or the newest version
@@ -263,8 +278,12 @@ export function cardAt(card: CardState, t: number): CardState {
   const vs = card.versions;
   if (!vs?.length || !Number.isFinite(t)) return card;
   const fit = vs.filter((v) => (v.validFrom ?? -Infinity) <= t && t <= (v.validTo ?? Infinity)).sort((a, b) => b.version - a.version)[0];
+  if (!fit) {
+    const old = card.earlier?.filter((v) => (v.validFrom ?? -Infinity) <= t && t <= (v.validTo ?? Infinity)).sort((a, b) => b.publishedAt - a.publishedAt)[0];
+    if (old) return { ...old, history: card.history, versions: vs, earlier: card.earlier };
+  }
   if (!fit || fit.version === card.version) return card;
-  return { ...fit, history: card.history, versions: vs };
+  return { ...fit, history: card.history, versions: vs, ...(card.earlier ? { earlier: card.earlier } : {}) };
 }
 
 /** Terms used when a leg has no rate card of its own. */
@@ -289,6 +308,8 @@ export interface ChargeEvidence {
   gateOuts?: Map<string, number>; // explicitly supplied actual gate-out evidence
   returns?: Map<string, number>;
   releases?: Map<string, number>;
+  /** merged place id -> the place it now reads as (#744) */
+  places?: Record<string, string>;
   diesel: Map<number, DieselPrice>;
   gates?: Map<string, Gate>;
 }
@@ -333,7 +354,7 @@ export function legContract(s: ShipmentState, legSeq: number, cards: Map<string,
   }
   // the contract's extras, from our own events (#387): payable under either basis
   if (card?.extras?.length) {
-    const x = extrasFor(card, s, leg, ev?.gates);
+    const x = extrasFor(card, s, leg, ev?.gates, units);
     for (const e of x.expected) if (!out.expected.some((y) => y.code === e.code)) out.expected.push(e);
     out.evidenceMissing.push(...x.missing);
   }
@@ -345,11 +366,12 @@ export function legContract(s: ShipmentState, legSeq: number, cards: Map<string,
     const usable = card && (ev?.sandbox || (card.publishedBy !== 'system' && card.source !== SAMPLE_CARD_SOURCE)) && anchor >= card.validFrom && anchor <= card.validTo ? card : undefined;
     const rates = usable?.containerTerms?.filter(t => t.equipment === equipment) ?? [];
     const key = s.id + ':' + legSeq;
+    const port = (id: string) => ev?.places?.[id] ?? id;
     const origin: NonNullable<Terms['origin']> = { release: ev?.releases?.get(key) };
     const selected: Terms = { source: 'missing', demurrage: usable?.demurrage, detention: usable?.detention };
     for (const t of rates) {
-      if (t.direction === 'import' && t.port === leg.to) selected[t.kind] = t;
-      if (t.direction === 'export' && t.port === leg.from) origin[t.kind] = t;
+      if (t.direction === 'import' && port(t.port) === port(leg.to)) selected[t.kind] = t;
+      if (t.direction === 'export' && port(t.port) === port(leg.from)) origin[t.kind] = t;
     }
     if (origin.demurrage || origin.detention) selected.origin = origin;
     if (selected.demurrage || selected.detention || selected.origin) {
@@ -416,6 +438,8 @@ export interface LineMatch extends InvoiceLine {
   variance: number; // billed - expected, invoice currency (positive = overbilled)
   why: string;
   override?: string;
+  /** its shipment was found in the archive, not in the live log (#1219) */
+  archived?: boolean;
 }
 export type InvoiceStatus = 'Clean' | 'Review' | 'Disputed' | 'Approved' | 'Exported';
 export interface InvoiceState extends Invoice {
@@ -439,7 +463,46 @@ export interface InvoiceState extends Invoice {
 
 /** The fixed part of a tolerance never exceeds this share of the line, so it cannot swallow a small line (#483). */
 export const TOL_ABS_CAP_SHARE = 0.05;
-const TOL: Record<ChargeCode, { pct: number; absInr: number }> = {
+export interface Tolerance {
+  /** share of the contract amount, 0.02 for 2% */
+  pct: number;
+  /** fixed amount in rupees, never more than TOL_ABS_CAP_SHARE of the line */
+  absInr: number;
+}
+export type Tolerances = Partial<Record<ChargeCode, Tolerance>>;
+/** The most an admin may set: beyond it an overcharge would pass as a match. */
+export const TOL_MAX: Tolerance = { pct: 0.1, absInr: 5000 };
+/** Tax is checked against the GST rates and a charge outside the contract has nothing to be near, so neither can be set. */
+export const TOL_FIXED: ReadonlySet<ChargeCode> = new Set(['TAX', 'OTHER']);
+export const TOL_CODES = () => (Object.keys(DEFAULT_TOLERANCES) as ChargeCode[]).filter((c) => !TOL_FIXED.has(c));
+export function toleranceErrors(t: Tolerances): string[] {
+  const out: string[] = [];
+  for (const [code, v] of Object.entries(t ?? {}) as [ChargeCode, Tolerance][]) {
+    if (!Object.hasOwn(DEFAULT_TOLERANCES, code) || TOL_FIXED.has(code)) out.push(`${CHARGE_LABEL[code] ?? code} has no tolerance to set.`);
+    else if (!(Number.isFinite(v?.pct) && v.pct >= 0 && v.pct <= TOL_MAX.pct)) out.push(`${CHARGE_LABEL[code]}: the percentage is from 0 to ${TOL_MAX.pct * 100}.`);
+    else if (!(Number.isFinite(v.absInr) && v.absInr >= 0 && v.absInr <= TOL_MAX.absInr)) out.push(`${CHARGE_LABEL[code]}: the fixed amount is from ₹0 to ₹${TOL_MAX.absInr.toLocaleString('en-IN')}.`);
+  }
+  return out;
+}
+/** Build the event; refuses anyone but an admin, and values out of range. */
+export function toleranceEvent(tolerances: Tolerances, isAdmin: boolean): Extract<AuditEvent, { type: 'AUDIT_TOLERANCE_SET' }> {
+  if (!isAdmin) throw new Error('Only an admin can set the tolerances.');
+  const err = toleranceErrors(tolerances);
+  if (err.length) throw new Error(err.join(' '));
+  return { type: 'AUDIT_TOLERANCE_SET', tolerances };
+}
+export interface ToleranceSetting {
+  tolerances: Tolerances;
+  by: string;
+  at: number;
+}
+/** Every setting, oldest first. One out of range or written as the system is ignored: it is an admin's decision. */
+export const projectTolerances = (events: Iterable<KernelEvent>): ToleranceSetting[] => {
+  const out: ToleranceSetting[] = [];
+  for (const e of events) if (e.type === 'AUDIT_TOLERANCE_SET' && e.actor !== 'system' && e.tolerances && !toleranceErrors(e.tolerances).length) out.push({ tolerances: e.tolerances, by: e.actor, at: e.recordedAt });
+  return out;
+};
+export const DEFAULT_TOLERANCES: Record<ChargeCode, Tolerance> = {
   BASE: { pct: 0.02, absInr: 500 },
   FUEL: { pct: 0.05, absInr: 300 },
   THC: { pct: 0.03, absInr: 300 },
@@ -454,14 +517,71 @@ const TOL: Record<ChargeCode, { pct: number; absInr: number }> = {
   UNLOADING: { pct: 0.03, absInr: 200 },
   STOP: { pct: 0.03, absInr: 200 },
   TOLL: { pct: 0.05, absInr: 200 },
+  ETS: { pct: 0.03, absInr: 200 },
+  FUELEU: { pct: 0.03, absInr: 200 },
 };
 
-export function projectAudit(events: KernelEvent[], shipments: Map<string, ShipmentState>, loads: Map<string, LoadState>, gates?: Map<string, Gate>, sandbox = false, gateOuts?: Map<string, number>) {
+const normRef = (s: string) => s.toUpperCase().replace(/[\s-]/g, '');
+const REF_ORDER = ['container', 'mbl', 'mawb', 'hbl', 'hawb', 'lr', 'eway', 'po', 'shipment'];
+const refFinder = (ships: Iterable<ShipmentState>) => {
+  const idx = buildIndex([...ships]);
+  return (ref: string) => {
+    const n = normRef(ref);
+    for (const t of REF_ORDER) {
+      const hit = idx.get(`${t}:${n}`);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+};
+/**
+ * The shipment a billed reference is for: the live one, unless this carrier has no leg on it and an archived one with
+ * the same reference (a container used again) was carried by them.
+ */
+function billedFinder(shipments: Map<string, ShipmentState>, archived: Map<string, ShipmentState>, ids: MergedIds) {
+  const live = refFinder(shipments.values());
+  const old = refFinder([...archived.values()].filter((s) => !shipments.has(s.id)));
+  const carried = (s: ShipmentState | undefined, partyId: string) => !!s?.legs.some((l) => ids.carrier(l.partyId) === ids.carrier(partyId));
+  return (ref: string, partyId: string) => {
+    const a = live(ref);
+    if (a && carried(shipments.get(a), partyId)) return a;
+    const b = old(ref);
+    return a && !(b && carried(archived.get(b), partyId)) ? a : b;
+  };
+}
+/**
+ * The archived shipments an invoice bills for (#1219). A carrier can bill after a delivered shipment was compacted into
+ * the archive; without this its invoice reads as "no shipment". Only those billed are taken, so an audit does not
+ * carry the whole archive.
+ */
+export function archivedBilled(events: Iterable<KernelEvent>, shipments: Map<string, ShipmentState>, archived: Map<string, ShipmentState> | undefined): Map<string, ShipmentState> {
+  const out = new Map<string, ShipmentState>();
+  if (!archived?.size) return out;
+  const find = billedFinder(shipments, archived, mergedIds(events));
+  for (const e of events)
+    if (e.type === 'INVOICE_RECEIVED') {
+      const { lines, partyId } = (e as Ev<'INVOICE_RECEIVED'>).invoice;
+      for (const l of lines) {
+        const id = l.ref ? find(l.ref, partyId) : undefined;
+        if (id && !shipments.has(id)) out.set(id, archived.get(id)!);
+      }
+    }
+  return out;
+}
+/** Live shipments and archived ones in one map; the live one wins. The same map when there is nothing archived. */
+export const withArchived = (shipments: Map<string, ShipmentState>, archived: Map<string, ShipmentState> | undefined) => (archived?.size ? new Map([...archived, ...shipments]) : shipments);
+
+export function projectAudit(events: KernelEvent[], shipments: Map<string, ShipmentState>, loads: Map<string, LoadState>, gates?: Map<string, Gate>, sandbox = false, gateOuts?: Map<string, number>, archive?: Map<string, ShipmentState>) {
+  const ids = mergedIds(events);
+  const archived = archivedBilled(events, shipments, archive);
   const cards = new Map<string, CardState>();
   const fx: { ccy: Ccy; rate: number; date: number; by: string; at: number }[] = [];
   const invoices = new Map<string, InvoiceState>();
   const flow: KernelEvent[] = [];
   const returns = new Map<string, number>(), releases = new Map<string, number>();
+  // an archived shipment's own events left the log with it: its container times are read from the archive
+  for (const s of archived.values())
+    for (const e of s.events) if (e.type === 'CONTAINER_EMPTY_RELEASED' || e.type === 'CONTAINER_RETURNED') (e.type === 'CONTAINER_RETURNED' ? returns : releases).set(e.shipmentId + ':' + e.legSeq, e.at);
   for (const e of events) {
     switch (e.type) {
       case 'CONTAINER_EMPTY_RELEASED':
@@ -492,11 +612,12 @@ export function projectAudit(events: KernelEvent[], shipments: Map<string, Shipm
       case 'INVOICE_DISPUTED':
       case 'DISPUTE_SETTLED':
       case 'INVOICE_EXPORTED':
+      case 'AUDIT_TOLERANCE_SET':
         flow.push(e);
         break;
     }
   }
-  return { cards, fx, invoices, flow, shipments, loads, evidence: { diesel: projectDiesel(events), gates, sandbox, returns, releases, gateOuts } as ChargeEvidence };
+  return { cards: foldCards(cards, ids), fx, invoices, flow, shipments, archived, loads, ids, evidence: { diesel: projectDiesel(events), gates, sandbox, returns, releases, gateOuts, ...(ids.none ? {} : { places: ids.places }) } as ChargeEvidence };
 }
 
 /** The GST rates a carrier's freight invoice can carry, percent: goods transport and other logistics services. */
@@ -555,19 +676,13 @@ export function makeContractFor(
 }
 
 export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?: PartyLookup } = {}) {
-  const { cards, invoices, flow, shipments, loads, evidence } = p;
+  const { cards, invoices, flow, loads, evidence, archived, ids = NO_MERGES } = p;
+  const shipments = withArchived(p.shipments, archived);
   const partyOf: PartyLookup = opts.party ?? ((id) => PARTY[id]);
-  const idx = buildIndex([...shipments.values()]);
   const loadByShipment = new Map<string, LoadState>();
   for (const l of loads.values()) if (l.shipmentId) loadByShipment.set(l.shipmentId, l);
-  const norm = (s: string) => s.toUpperCase().replace(/[\s-]/g, '');
-  const findShipment = (ref: string) => {
-    for (const t of ['container', 'mbl', 'mawb', 'hbl', 'hawb', 'lr', 'eway', 'po', 'shipment']) {
-      const hit = idx.get(`${t}:${norm(ref)}`);
-      if (hit) return hit;
-    }
-    return undefined;
-  };
+  const norm = normRef;
+  const findShipment = billedFinder(p.shipments, archived, ids);
   const overrides = new Map<string, Map<number, string>>();
   for (const e of flow)
     if (e.type === 'INVOICE_LINE_OVERRIDE') {
@@ -577,6 +692,12 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
       overrides.set(o.invoiceId, m);
     }
 
+  // a decided invoice keeps the tolerances it was decided on, so changing them never rewrites what was approved or
+  // disputed; an open one is judged on those in force now
+  const settings = projectTolerances(flow);
+  const decidedAt = new Map<string, number>();
+  for (const e of flow) if ((e.type === 'INVOICE_APPROVED' || e.type === 'INVOICE_DISPUTED' || e.type === 'DISPUTE_SETTLED') && !decidedAt.has(e.invoiceId)) decidedAt.set(e.invoiceId, e.recordedAt);
+
   const list = [...invoices.values()].sort((a, b) => a.receivedAt - b.receivedAt);
   const seenNumber = new Map<string, string>(); // party|number -> invoice id
   const billed = new Map<string, string>(); // shipment|leg|code -> invoice id (first)
@@ -585,18 +706,28 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
 
   for (const inv of list) {
     const ov = overrides.get(inv.id);
-    const numKey = `${inv.partyId}|${norm(inv.number)}`;
-    if (seenNumber.has(numKey)) inv.duplicateOf = seenNumber.get(numKey);
+    const carrier = ids.carrier(inv.partyId); // a merged duplicate bills as the carrier that stayed (#744)
+    const numKey = `${carrier}|${norm(inv.number)}`;
+    // a credit note (negative total) is not a second receipt of the invoice it credits, and it does not
+    // claim the number against a later invoice either
+    if (inv.total < 0) { /* credit note: no duplicate marking */ }
+    else if (seenNumber.has(numKey)) inv.duplicateOf = seenNumber.get(numKey);
     else seenNumber.set(numKey, inv.id);
     const used = new Set<string>();
+    const until = decidedAt.get(inv.id) ?? Infinity;
+    const inForce = settings.filter((x) => x.at <= until);
+    const setting = inForce[inForce.length - 1];
     inv.matches = inv.lines.map((ln) => {
       const base: LineMatch = { ...ln, status: 'unmatched', variance: 0, why: '' };
+      // a negative line is a credit against an earlier billing, not a second billing of the same charge:
+      // it is never duplicate or without basis, and it does not claim the billed slot for that charge
+      if (ln.amount < 0) return { ...base, status: 'under', expected: 0, variance: ln.amount, why: 'Credit line: it reduces what was billed earlier, so nothing is claimed back on it' };
       if (inv.duplicateOf) return { ...base, status: 'duplicate', variance: ln.amount, why: `Invoice number already received (${inv.number})` };
       if (ln.code === 'TAX') return taxLine(inv, ln, base, partyOf);
-      const sid = findShipment(ln.ref);
+      const sid = findShipment(ln.ref, inv.partyId);
       if (!sid) return { ...base, why: `No shipment matches “${ln.ref}”` };
       const s = shipments.get(sid)!;
-      const leg = s.legs.find((l) => l.partyId === inv.partyId);
+      const leg = s.legs.find((l) => ids.carrier(l.partyId) === carrier);
       if (!leg) return { ...base, shipmentId: sid, status: 'unexpected', variance: ln.amount, why: `${partyOf(inv.partyId)?.name ?? inv.partyId} didn’t carry any leg of ${s.plan.ref}` };
       const c = contractFor(sid, leg.seq);
       if (c.card && c.source === 'ratecard') used.add(`${c.card.publishedBy}|${c.card.publishedAt}`);
@@ -607,15 +738,21 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
       const exp = c.expected.find((x) => x.code === ln.code);
       let m: LineMatch;
       if (!exp) {
-        if (c.allIn && (ln.code === 'FUEL' || ln.code === 'THC' || ln.code === 'DO' || ln.code === 'DOC'))
+        if (c.allIn && (ln.code === 'FUEL' || ln.code === 'THC' || ln.code === 'DO' || ln.code === 'DOC' || ln.code === 'ETS' || ln.code === 'FUELEU'))
           m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'included', expected: 0, variance: ln.amount, why: 'Included in the all-in tender rate' };
         else if (c.evidenceMissing.includes(ln.code)) m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'no-evidence', why: c.missingTerms?.[ln.code] ?? 'The milestones that prove this charge haven’t been reported yet' };
         else if (c.source === 'none') m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'no-evidence', why: 'No rate card or tender for this carrier and lane' };
         else m = { ...base, shipmentId: sid, legSeq: leg.seq, status: 'unexpected', expected: 0, variance: ln.amount, why: `No contract basis for “${ln.description}”${c.allows ? `: ${c.allows}` : ''}` };
       } else {
         const e = conv(exp.amount, exp.ccy, inv.ccy);
-        const tol = conv(toleranceFor(ln.code, conv(e, inv.ccy, 'INR')), 'INR', inv.ccy);
+        const eInr = conv(e, inv.ccy, 'INR');
+        const tol = conv(toleranceFor(ln.code, eInr, setting?.tolerances), 'INR', inv.ccy);
         const v = ln.amount - e;
+        // a line that matches only because someone widened the tolerance: they cannot also approve it, as with a rate card
+        if (setting && v > 0 && v <= tol) {
+          const fits = (t?: Tolerances) => v <= conv(toleranceFor(ln.code, eInr, t), 'INR', inv.ccy);
+          inForce.forEach((x, i) => fits(x.tolerances) && !fits(inForce[i - 1]?.tolerances) && used.add(`${x.by}|${x.at}`));
+        }
         // nothing is due (inside free time, no stop after the first): any amount billed is over, whatever the tolerance (#387)
         const nothingDue = (e === 0 && ln.amount > 0) || (c.container && (ln.code === 'DEMURRAGE' || ln.code === 'DETENTION') && v > 0.005);
         m = { ...base, shipmentId: sid, legSeq: leg.seq, expected: e, variance: v, status: nothingDue ? 'over' : Math.abs(v) <= tol ? 'ok' : v > 0 ? 'over' : 'under', why: exp.why + (exp.ccy !== inv.ccy ? ` (converted at ${fxRate(exp.ccy)}/${fxRate(inv.ccy)})` : '') };
@@ -624,10 +761,11 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
       if (ov?.has(ln.n)) m = { ...m, status: 'accepted', override: ov.get(ln.n) };
       return m;
     });
+    if (archived.size) for (const m of inv.matches) if (m.shipmentId && archived.has(m.shipmentId)) m.archived = true;
     // POD hold
     for (const sid of new Set(inv.matches.map((m) => m.shipmentId).filter(Boolean) as string[])) {
       const s = shipments.get(sid)!;
-      if (s.actualDelivery && !s.podUploaded && s.legs[s.legs.length - 1].partyId === inv.partyId) inv.holds.push(`${s.plan.ref}: proof of delivery not received`);
+      if (s.actualDelivery && !s.podUploaded && ids.carrier(s.legs[s.legs.length - 1].partyId) === carrier) inv.holds.push(`${s.plan.ref}: proof of delivery not received`);
     }
     inv.holds = [...new Set(inv.holds)];
     inv.usesCardsBy = [...used].map((u) => ({ by: u.split('|')[0], at: Number(u.split('|')[1]) }));
@@ -768,7 +906,7 @@ export const partyList = PARTIES;
  * amount capped at TOL_ABS_CAP_SHARE of the line, whichever is larger (#483). On a large line the fixed
  * amount is unchanged; on a small line it no longer passes a double-digit percentage overcharge.
  */
-export function toleranceFor(code: ChargeCode, expectedInr: number): number {
-  const t = TOL[code];
+export function toleranceFor(code: ChargeCode, expectedInr: number, set: Tolerances = {}): number {
+  const t = (TOL_FIXED.has(code) ? undefined : set[code]) ?? DEFAULT_TOLERANCES[code];
   return Math.max(t.pct * expectedInr, Math.min(t.absInr, TOL_ABS_CAP_SHARE * Math.abs(expectedInr)));
 }

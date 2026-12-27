@@ -17,7 +17,16 @@ test('team notes on an exception and a shipment, internal, with edits kept', asy
   await page.getByRole('button', { name: 'Exit the guided demo' }).click();
   await page.evaluate(() => (location.hash = 'exceptions'));
 
-  const notes = main.locator('[data-notes^="exception:"]').first();
+  // the panel beside the list shows notes on whichever exception is selected
+  await expect(main.locator('[data-notes^="exception:"]').first()).toContainText('Team notes');
+
+  // the demo keeps running: an exception that clears leaves the list, and the panel moves on to another (#1160). So
+  // open its shipment, which keeps every exception it has had, and follow one of them by its reference
+  await main.getByRole('button', { name: /^Open shipment/ }).click();
+  const target = await page.locator('li[id^="exc-"] [data-notes^="exception:"]').first().getAttribute('data-notes');
+  expect(target).toMatch(/^exception:./);
+  const notes = page.locator(`[data-notes="${target}"]`);
+  await expect(notes).toHaveCount(1);
   await expect(notes).toContainText('Team notes');
   await expect(notes).toContainText('never shown to clients');
   await notes.getByRole('button', { name: 'Add a note' }).click();

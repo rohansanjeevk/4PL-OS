@@ -1,0 +1,9 @@
+{
+  "good": { "pick": ["L1b"], "why": "The second carrier has a better service record." },
+  "bad": [
+    { "reply": { "pick": ["L9a"], "why": "A carrier." }, "failure": "unknown option" },
+    { "reply": { "pick": ["L1a", "L1b"], "why": "Two choices." }, "failure": "choose one option per leg" },
+    { "reply": { "pick": ["L1a"], "why": "It saves 987654321 rupees." }, "failure": "unsupported figure" },
+    { "reply": { "pick": [], "why": "A carrier." }, "failure": "choose one option per leg" }
+  ]
+}

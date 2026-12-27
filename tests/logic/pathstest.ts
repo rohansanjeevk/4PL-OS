@@ -32,7 +32,7 @@ for (const a of APPS) {
 ok('Everything shows every app but Home and the Academy', APPS.every((a) => a === 'home' || a === 'academy' || PATHS.find((p) => p.id === 'everything')!.apps.includes(a)));
 
 // every tab of a tabbed app is in its app's code, and is kept in front by some path (or the app is in a path that keeps all)
-const FILE: Partial<Record<AppId, string>> = { audit: 'Audit.tsx', orders: 'Orders.tsx', analytics: 'Analytics.tsx', network: 'Network.tsx', clients: 'ClientView.tsx' };
+const FILE: Partial<Record<AppId, string>> = { audit: 'Audit.tsx', orders: 'Orders.tsx', analytics: 'Analytics.tsx', network: 'Network.tsx', clients: 'ClientView.tsx', ops: 'Ops.tsx' };
 for (const [app, ids] of Object.entries(APP_TABS) as [AppId, string[]][]) {
   const src = read(FILE[app]!);
   ok(`${app}: its screen splits tabs by path`, src.includes(`usePathTabs('${app}'`) && /<(MoreTabs|TabNav|TabRow)\b[^>]*more=\{split\.more\}/.test(src));
@@ -93,7 +93,7 @@ ok('front and More together are every tab, once', (() => {
 // events: map, permissions
 ok('both events are in the security pack', EVENT_FAMILY.PATHS_CHOSEN === PATH_EVENT_FAMILY.PATHS_CHOSEN && EVENT_FAMILY.PATH_DEFAULT_SET === 'workspace');
 ok('choosing your own paths needs only a contributor', roleFor('PATHS_CHOSEN') === 'contributor');
-ok('a default is admin only, awaiting its database rule', roleFor('PATH_DEFAULT_SET') === 'admin' && ADMIN_ONLY_AWAITING_DB.has('PATH_DEFAULT_SET') && !ADMIN_ONLY.has('PATH_DEFAULT_SET'));
+ok('a default is admin only, in the database too (#1042)', roleFor('PATH_DEFAULT_SET') === 'admin' && ADMIN_ONLY.has('PATH_DEFAULT_SET') && !ADMIN_ONLY_AWAITING_DB.has('PATH_DEFAULT_SET'));
 
 // who sees which path
 let t = 0;

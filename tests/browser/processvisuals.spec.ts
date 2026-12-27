@@ -4,8 +4,10 @@
 // the Tower and the command palette, full screen, with counts, a ticker and a map (a flat 2D map where asked), and
 // Esc returns to the app. WebGL or WebGPU may be off headless, so the fallbacks and the controls are what is asserted.
 import { mkdirSync } from 'node:fs';
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, WITH_3D } from './fixtures';
 import { PROCESSES } from '../../src/kernel/processes';
+
+test.use(WITH_3D);
 
 const LIVE = PROCESSES.filter((d) => d.status === 'live').length;
 const SHOTS = 'test-results/visuals';
@@ -103,7 +105,19 @@ test('control room: from the Tower and the palette, counts, ticker, map, Esc ret
   await expect(room.getByTestId('cr-flat-map')).toBeVisible();
   await expect(room.getByTestId('cr-legend')).toContainText('Flat map (2D)');
   await page.waitForTimeout(500);
+  // the land is filled in (#1033): the grid, lanes and dots alone cover far less than this share of the map
+  const filled = await room.getByTestId('cr-flat-map').evaluate((el) => {
+    const c = el as HTMLCanvasElement;
+    const px = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 3; i < px.length; i += 4) if (px[i] === 255) n++;
+    return n / (px.length / 4);
+  });
+  expect(filled).toBeGreaterThan(0.12);
   await page.screenshot({ path: `${SHOTS}/control-room-2d.png` });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${SHOTS}/control-room-2d-390.png` });
   await room.getByRole('button', { name: 'Exit (Esc)' }).click();
   await expect(room).toBeHidden();
   await page.evaluate(() => localStorage.removeItem('4pl.drawing'));

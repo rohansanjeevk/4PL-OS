@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FIRST_SCREEN_BUDGET } from '../../scripts/bundle-limit.mjs';
 import { VENDOR } from '../../scripts/vendor.mjs';
 
 const script = fileURLToPath(new URL('../../scripts/check-bundle.mjs', import.meta.url));
@@ -71,6 +72,14 @@ ok('a script from an outside host fails naming the host', outside.code === 1 && 
 
 const outsideInCode = bundle((dir) => putIn(dir, 'app.js', 'el.src = "https://evil.example/x.js";\n'));
 ok('a script source set in code to an outside host fails', outsideInCode.code === 1 && outsideInCode.out.includes('loads from evil.example'));
+
+// the first screen's budget (#1044): only what index.html loads counts, not a file that loads later
+const heavy = bundle((dir) => putIn(dir, 'app.js', ' '.repeat(FIRST_SCREEN_BUDGET)));
+ok('a first screen over its budget fails and says what to do', heavy.code === 1 && heavy.out.includes('before the first screen, over the') && heavy.out.includes('on demand'), heavy.out);
+const heavyLater = bundle((dir) => putIn(dir, 'chunk.12345678.js', ' '.repeat(FIRST_SCREEN_BUDGET)));
+ok('the same size in a file that loads later passes', heavyLater.code === 0, heavyLater.out);
+const nearly = bundle((dir) => putIn(dir, 'app.js', ' '.repeat(FIRST_SCREEN_BUDGET - 1024)));
+ok('a first screen just under its budget passes', nearly.code === 0, nearly.out);
 
 const firstVendor = VENDOR[0][0];
 const noVendor = bundle((dir) => rmSync(join(dir, firstVendor)));

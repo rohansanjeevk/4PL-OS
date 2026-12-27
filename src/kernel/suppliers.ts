@@ -27,10 +27,11 @@
 //                 1 suppliers, or on tier 1 suppliers all in one country
 import type { KernelEvent, ShipmentState, Severity } from './types';
 import type { OrderState } from './orders';
-import type { Position } from './inventory';
+import type { InventoryEvent, Position } from './inventory';
 import type { RuleHit } from './rules';
 import { linesOf, type PlanLine } from './stock';
 import { LOC } from './ref';
+import { hash, rng } from './ids';
 import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
@@ -491,25 +492,87 @@ export function concentration(map: SupplyMap, ships: Iterable<ShipmentState>, or
 }
 
 // ---------- sample map, for the sandbox only ----------
-/** A sample map behind the busiest tier 1 site with lines not yet handed over, and a closure at its tier 2
- *  supplier. Nothing outside the sandbox: returns no events when `canSimulate` is false. */
+/** A sample map behind the busiest tier 1 site with lines not yet handed over, and up to two more of the same client's
+ *  sites that ship somewhere else, so a loss reaches more than one receiving site; and a closure at its tier 2 supplier. Nothing outside the sandbox: returns no events when `canSimulate` is false. */
 export function sampleSupply(canSimulate: boolean, ships: Iterable<ShipmentState>, orders: Iterable<OrderState>, now: number, byShip?: Map<string, OrderState[]>): SupplierEvent[] {
   if (!canSimulate) return [];
   const st = [...stakes(ships, orders, byShip)].map(([k, ss]) => ({ k, ss: ss.filter((s) => s.kind === 'shipment' && s.handover >= now - D) })).filter((x) => x.ss.length);
   if (!st.length) return [];
-  st.sort((a, b) => b.ss.length - a.ss.length || a.k.localeCompare(b.k));
+  // a client with more than one receiving site first, so a loss can leave some sites standing (#1153); then the busiest
+  const clientOf = (k: string) => k.slice(0, k.indexOf('|'));
+  const wide = (k: string) => (new Set(st.filter((x) => clientOf(x.k) === clientOf(k)).flatMap((x) => x.ss.flatMap((s) => s.lines.map((l) => l.site)))).size > 1 ? 1 : 0);
+  const rank = new Map(st.map((x) => [x.k, wide(x.k)]));
+  st.sort((a, b) => rank.get(b.k)! - rank.get(a.k)! || b.ss.length - a.ss.length || a.k.localeCompare(b.k));
   const { k, ss } = st[0];
   const clientId = k.slice(0, k.indexOf('|'));
   const country = LOC[tier1Site(k)]?.country ?? 'IN';
-  const skus = [...new Set(ss.flatMap((s) => s.lines.map((l) => l.sku)))].slice(0, 3);
+  const skusOf = (list: Stake[]) => [...new Set(list.flatMap((s) => s.lines.map((l) => l.sku)))].slice(0, 3);
+  const goesTo = (list: Stake[]) => list.flatMap((s) => s.lines.map((l) => l.site ?? ''));
+  const reached = new Set(goesTo(ss));
+  const linked = [{ k, skus: skusOf(ss) }];
+  for (const x of st.slice(1)) {
+    if (linked.length === 3 || !x.k.startsWith(`${clientId}|`) || !goesTo(x.ss).some((site) => !reached.has(site))) continue;
+    for (const site of goesTo(x.ss)) reached.add(site);
+    linked.push({ k: x.k, skus: skusOf(x.ss) });
+  }
   const t2 = `smp-t2-${clientId}`.slice(0, 40);
   const t3 = `smp-t3-${clientId}`.slice(0, 40);
   return [
     { type: 'SUPPLIER_NODE_SET', node: { id: t2, clientId, name: 'Sample component maker (tier 2)', country, region: 'Sample region', supplies: 'Components' }, sample: true },
     { type: 'SUPPLIER_NODE_SET', node: { id: t3, clientId, name: 'Sample raw material mill (tier 3)', country, region: 'Sample region', supplies: 'Raw material' }, sample: true },
-    { type: 'SUPPLIER_LINK_SET', link: { clientId, from: t2, to: k, skus, supplies: 'Components' }, sample: true },
+    ...linked.map((l): SupplierEvent => ({ type: 'SUPPLIER_LINK_SET', link: { clientId, from: t2, to: l.k, skus: l.skus, supplies: 'Components' }, sample: true })),
     { type: 'SUPPLIER_LINK_SET', link: { clientId, from: t3, to: t2, skus: [], supplies: 'Raw material' }, sample: true },
     { type: 'SUPPLY_DISRUPTION_SET', disruption: { id: `smp-closure-${clientId}`, kind: 'closure', supplier: t2, from: now - D, until: now + 10 * D, source: 'Sample record for practice', note: 'Plant closed after an inspection (sample)' }, sample: true },
+  ];
+}
+
+/** Simulated stock behind the sample map (#1153): a count and five weeks of dispatches for the items the sample suppliers
+ *  feed, at the sites that receive them and the tier 1 sites that ship them. Every other receiving site runs low, so in
+ *  the risk cascade some run out before the supplier is back and some do not. Cover already on record is left alone. */
+export function sampleSupplyStock(canSimulate: boolean, map: Pick<SupplyMap, 'links'>, held: Map<string, Stake[]>, positions: readonly Position[], now: number): InventoryEvent[] {
+  if (!canSimulate) return [];
+  const known = new Set(positions.filter((p) => p.coverD != null).map((p) => `${p.site}|${p.sku}`));
+  const items = new Map<string, { site: string; sku: string; description: string; qty: number; receives: boolean }>();
+  for (const l of map.links.values()) {
+    if (!(l as Partial<Recorded>).sample || !isTier1(l.to)) continue;
+    for (const s of held.get(l.to) ?? [])
+      for (const x of s.lines) {
+        if (l.skus.length && !l.skus.includes(x.sku)) continue;
+        for (const [site, receives] of [[x.site, true], [tier1Site(l.to), false]] as const) {
+          if (!site) continue;
+          const k = `${site}|${x.sku}`;
+          const cur = items.get(k);
+          items.set(k, { site, sku: x.sku, description: x.description, qty: Math.max(cur?.qty ?? 0, x.qty), receives: receives || !!cur?.receives });
+        }
+      }
+  }
+  const all = [...items.entries()].sort(([a], [b]) => (a < b ? -1 : 1));
+  // sites in the order their next line is due, so the first two, one low and one covered, are always in the picture
+  const due = new Map<string, number>();
+  for (const l of map.links.values())
+    for (const s of isTier1(l.to) ? (held.get(l.to) ?? []) : [])
+      for (const x of s.lines) if (x.site && (!l.skus.length || l.skus.includes(x.sku))) due.set(x.site, Math.min(due.get(x.site) ?? Infinity, s.handover));
+  const receiving = [...new Set(all.filter(([, x]) => x.receives).map(([, x]) => x.site))].sort((a, b) => (due.get(a) ?? Infinity) - (due.get(b) ?? Infinity) || (a < b ? -1 : 1));
+  const counts: Extract<InventoryEvent, { type: 'STOCK_COUNTED' }>['counts'] = [];
+  const moves: Extract<InventoryEvent, { type: 'STOCK_MOVED' }>['moves'] = [];
+  for (const [k, x] of all) {
+    if (known.has(k)) continue;
+    const r = rng(parseInt(hash(`supply-stock|${k}`).slice(0, 6), 36));
+    const base = Math.max(3, Math.round(x.qty / 20));
+    let used = 0;
+    for (let d = 0; d < 35; d++) {
+      const qty = Math.max(1, Math.round(base * (0.75 + r() * 0.5)));
+      if (d < 28) used += qty;
+      moves.push({ site: x.site, sku: x.sku, qty, at: now - 2 * 36e5 - d * D });
+    }
+    const n = receiving.indexOf(x.site);
+    const coverD = x.receives && n % 2 === 0 ? 4 + (n % 4) * 2 + r() * 3 : 34 + r() * 20;
+    counts.push({ site: x.site, sku: x.sku, qty: Math.round((used / 28) * coverD), description: x.description });
+  }
+  if (!counts.length) return [];
+  return [
+    { type: 'STOCK_COUNTED', at: now - 36e5, counts, note: 'Sample count behind the sample supplier map (simulated)', sample: true },
+    { type: 'STOCK_MOVED', kind: 'dispatch', moves, note: 'Sample dispatches behind the sample supplier map (simulated)', sample: true },
   ];
 }
 

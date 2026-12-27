@@ -11,7 +11,7 @@ import { allLanes } from '@/kernel/lanes';
 import { CLIENT, LOC, LOCATIONS } from '@/kernel/ref';
 import { shipSla } from '@/kernel/sla';
 import type { ShipmentState } from '@/kernel/types';
-import { Btn, cx } from './bits';
+import { Btn, cx, Waiting } from './bits';
 import { abs, signedH } from './format';
 import { SimTrigger, Spark, sevDot } from './RadarBits';
 import { useDemoCmd } from './demoBus';
@@ -452,7 +452,7 @@ export function Globe() {
             Open Radar
           </button>
         </div>
-        {!incidents.length && <div className="px-3 py-4 text-[12.5px] text-muted">{radar ? 'Nothing unusual. Every place and carrier is within its own recent normal.' : 'Building the network picture…'}</div>}
+        {!incidents.length && <div className="px-3 py-4 text-[12.5px] text-muted">{radar ? 'Nothing unusual. Every place and carrier is within its own recent normal.' : <Waiting inline>Building the network picture…</Waiting>}</div>}
         {incidents.map((i) => (
           <button key={i.id} onClick={() => focusIncident(i)} className={cx('block w-full border-b border-line2 px-3 py-2.5 text-left hover:bg-hover', incSel === i.id && 'bg-sel')}>
             <div className="flex items-start gap-2">

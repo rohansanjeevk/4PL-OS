@@ -4,7 +4,8 @@
 // A new top-level screen goes here, not as a static import in Shell.tsx.
 import { reportError } from '@/kernel/errorreport';
 import { Component, lazy, Suspense, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
-import { Btn } from './bits';
+import { Btn, Waiting } from './bits';
+import { Skeleton, type Shape } from './Skeleton';
 
 const on = <T extends Record<string, unknown>, K extends keyof T>(load: () => Promise<T>, name: K) =>
   lazy(async () => ({ default: (await load())[name] as ComponentType<any> }));
@@ -36,15 +37,22 @@ export const MeaningSearch = on(() => import('./MeaningSearch'), 'MeaningSearch'
 export const Palette = on(() => import('./Palette'), 'Palette');
 // Overview extras (#675 slice 6): setup, briefing, stock-at-risk and the SLA budget panel load after
 // the Overview itself, so the landing screen paints without them.
+// The arrivals river and the deliveries it filters (#1074), in one file of their own.
+export const ArrivalsRiver = on(() => import('./ArrivalsRiver'), 'ArrivalsRiver');
+export const ArrivalsList = on(() => import('./ArrivalsRiver'), 'ArrivalsList');
 export const LiveSetup = on(() => import('./Setup'), 'LiveSetup');
 export const Briefing = on(() => import('./Briefing'), 'Briefing');
 export const StockPanel = on(() => import('./Stock'), 'StockPanel');
 export const SlaBudgetPanel = on(() => import('./SlaBudget'), 'SlaBudgetPanel');
+// The welcome (#1073): what an empty sandbox opens on, and the command palette's "Show the welcome"
+export const Welcome = on(() => import('./Welcome'), 'Welcome');
 export const Detail = on(() => import('./Detail'), 'Detail');
 export const Demo = on(() => import('./Demo'), 'Demo');
 // The Academy (#542): its screen, and the lesson bar shown across screens while a lesson is open
 export const Academy = on(() => import('./Academy'), 'Academy');
 // The Processes hub (#728): one card per end-to-end process, its stages with live status, and its Academy track
+// The agents at work while the app is open (#1181): draws nothing
+export const AgentRuns = on(() => import('./AgentRuns'), 'AgentRuns');
 export const Processes = on(() => import('./Processes'), 'Processes');
 // The control room (#835): the control tower as a wall display, opened from the Tower or the command palette
 export const ControlRoom = on(() => import('./ControlRoom'), 'ControlRoom');
@@ -54,6 +62,11 @@ export const NewShipment = on(() => import('./NewShipment'), 'NewShipment');
 // Master data → Import from Excel (#371): the spreadsheet importer (and SheetJS) load only when it is opened
 export const SheetImport = on(() => import('./SheetImport'), 'SheetImport');
 // Freight audit → Prospect audit (#486): a prospect's invoices audited in the page, nothing stored
+// electronic trade documents (#1035): the bill record on a shipment, and the arrivals still waiting for a surrendered bill
+export const ETradeDocs = on(() => import('./ETradeDocs'), 'ETradeDocs');
+// imports whose customs papers are missing or disagree (#1186)
+export const CustomsReady = on(() => import('./CustomsReady'), 'CustomsReady');
+export const BillsAtArrival = on(() => import('./BillsAtArrival'), 'BillsAtArrival');
 export const ProspectAudit = on(() => import('./ProspectAudit'), 'ProspectAudit');
 // Analytics → Demand planning (#712): sales history, the statistical forecast, overrides and the consensus plan
 export const DemandPlanning = on(() => import('./DemandPlanning'), 'DemandPlanning');
@@ -64,18 +77,30 @@ export const PlanMoney = on(() => import('./PlanMoney'), 'PlanMoney');
 // Analytics → ML bench (#935): guided predictions a person trains on the team's own history
 export const MlBench = on(() => import('./MlBench'), 'MlBench');
 // Freight audit → Recoveries (#566): the recovery ledger, chases, the gainshare statement and the value view
+// Freight audit → EU carbon (#1034): ETS and FuelEU surcharges against the contract and an estimate
+// Freight audit → Finance desk (#1183): what Finance proposes per invoice, and disputes followed to the credit note
+export const FinanceDesk = on(() => import('./FinanceDesk'), 'FinanceDesk');
+export const EuCarbon = on(() => import('./EuCarbon'), 'EuCarbon');
 export const Recoveries = on(() => import('./Recoveries'), 'Recoveries');
 
 // Network → Supplier risk (#419): the supplier map beyond tier 1 and what a disruption puts at risk
 export const SupplierRisk = on(() => import('./SupplierRisk'), 'SupplierRisk');
 // Sim & data → Data sharing (#545): consent per use and the preview of what would be shared
 export const DataSharing = on(() => import('./DataSharing'), 'DataSharing');
+// Feed health (#1205): under the list of sources, and the note on a screen resting on a feed with a problem
+export const FeedHealth = on(() => import('./FeedHealth'), 'FeedHealth');
+export const StaleNote = on(() => import('./StaleNote'), 'StaleNote');
+// Sim & data → Practice readers (#1287): the offline sample readers, loaded only when opened
+export const PracticeReaders = on(() => import('./PracticeReaders'), 'PracticeReaders');
 // Sim & data → Security and privacy (#487): the security pack and AI off per client
 export const SecurityPrivacy = on(() => import('./SecurityPrivacy'), 'SecurityPrivacy');
 // The alerts inbox (#378): opened from the bell in the header of the standalone app
 export const Inbox = on(() => import('./Inbox'), 'Inbox');
 // A path's home (#729): what needs the person now for their job, the path's apps, tracks and processes
 export const PathHome = on(() => import('./PathHome'), 'PathHome');
+// What a client user sees after signing in (#12); the team never opens it
+export const ClientPortal = on(() => import('./ClientPortal'), 'ClientPortal');
+
 /**
  * A screen's file that did not arrive (#452). The standalone site is redeployed often; a page opened before a
  * deploy asks for files whose names have since changed, and the host answers with the app's page instead of a
@@ -124,11 +149,11 @@ export class ScreenBoundary extends Component<{ children: ReactNode; compact?: b
   }
 }
 
-/** Shown for the moment a screen's file is on its way. */
-export function Loading({ children }: { children: ReactNode }) {
+/** For the moment a screen's file is on its way: the outline of what is coming. */
+export function Loading({ children, shape }: { children: ReactNode; shape?: Shape }) {
   return (
     <ScreenBoundary>
-      <Suspense fallback={<div className="p-6 text-muted">Loading…</div>}>{children}</Suspense>
+      <Suspense fallback={shape ? <Skeleton shape={shape} /> : <Waiting className="p-6">Loading…</Waiting>}>{children}</Suspense>
     </ScreenBoundary>
   );
 }

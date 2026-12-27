@@ -14,7 +14,7 @@ import { FETCH_10M_AT, loadBasemap, loadNePlaces, scaleAt, scaleRanges, type Bas
 import { AIRPORT_MIN_ZOOM, PORT_MIN_ZOOM, ROAD_CLASS_MIN_ZOOM, ROAD_COLOURS, cityCandidates, layoutLabels, regionsInView, roadLinesGeoJSON, type LabelCandidate } from '@/kernel/maplabels';
 import { loadRoads } from '@/kernel/roads';
 import { loadGazetteer } from '@/kernel/places';
-import { TILES_ATTRIBUTION, TILES_MIN_ZOOM, marketAt, tilesBaseUrl, tilesGlyphsUrl, tilesSourceUrl, tilesSpriteUrl, type TileMarket } from '@/kernel/maptiles';
+import { TILES_ATTRIBUTION, TILES_MIN_ZOOM, lookFor, marketAt, tilesBaseUrl, tilesGlyphsUrl, tilesSourceUrl, tilesSpriteUrl, type TileMarket } from '@/kernel/maptiles';
 
 // MapLibre would look for its worker beside its own file, which bundling moves; point it at the copy the build
 // emits into the folder (both Parcel and Vite turn this into a relative file of their own).
@@ -30,6 +30,49 @@ export function cssColour(name: string, fallback: string): string {
   const c = getComputedStyle(probe).color;
   probe.remove();
   return c || fallback;
+}
+
+/**
+ * The page background as the browser resolves it now, kept current while the screen is open (#1161): the app's own
+ * theme switch and the device's are both followed. The map cannot read CSS variables, so whatever takes its colours
+ * from cssColour() works them out again when this changes.
+ */
+export function usePageColour(): string {
+  const [bg, setBg] = useState(() => cssColour('--bg', '#f2f1ec'));
+  useEffect(() => {
+    const read = () => setBg(cssColour('--bg', '#f2f1ec'));
+    read();
+    const seen = new MutationObserver(read);
+    seen.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
+    const device = matchMedia('(prefers-color-scheme: dark)');
+    device.addEventListener('change', read);
+    return () => {
+      seen.disconnect();
+      device.removeEventListener('change', read);
+    };
+  }, []);
+  return bg;
+}
+
+/**
+ * Repaints an open map when the theme changes (#1161). `build` is the function that made the map's style: only its
+ * colours are applied again, so the view, the data and what is picked stay as they are. Returns the page background;
+ * an effect that sets a colour of its own lists it as a dependency, and comes after this hook.
+ */
+export function useMapTheme(map: maplibregl.Map | null, styled: boolean, build: () => StyleSpecification): string {
+  const bg = usePageColour();
+  const make = useRef(build);
+  make.current = build;
+  useEffect(() => {
+    if (!map || !styled) return;
+    const next = make.current();
+    for (const layer of next.layers) {
+      if (!map.getLayer(layer.id)) continue;
+      for (const [prop, value] of Object.entries(layer.paint ?? {})) if (prop.endsWith('-color')) map.setPaintProperty(layer.id, prop as never, value as never);
+    }
+    if (typeof next.sprite === 'string' && map.getSprite()[0]?.url !== next.sprite) map.setSprite(next.sprite);
+  }, [map, styled, bg]);
+  return bg;
 }
 
 const EMPTY = { type: 'FeatureCollection' as const, features: [] };
@@ -91,7 +134,7 @@ export function baseStyle(own: { sources?: Record<string, SourceSpecification>; 
   layers.push(...(own.layers ?? []));
   const tiles = tilesBaseUrl();
   // label fonts and icons come from the tile bucket itself (#706); without tiles the style names neither
-  return tiles ? { version: 8, glyphs: tilesGlyphsUrl(tiles), sprite: tilesSpriteUrl(tiles), sources, layers } : { version: 8, sources, layers };
+  return tiles ? { version: 8, glyphs: tilesGlyphsUrl(tiles), sprite: tilesSpriteUrl(tiles, lookFor(cssColour('--bg', '#f2f1ec'))), sources, layers } : { version: 8, sources, layers };
 }
 
 export interface TilesStatus {
@@ -126,6 +169,8 @@ export function useMapExtras(map: maplibregl.Map | null, styled: boolean, sites:
   const sitesRef = useRef(sites);
   sitesRef.current = sites;
   const redraw = useRef<() => void>(() => {});
+  const page = usePageColour();
+  const retile = useRef<() => void>(() => {});
 
   useEffect(() => {
     if (!map || !styled) return;
@@ -185,6 +230,9 @@ export function useMapExtras(map: maplibregl.Map | null, styled: boolean, sites:
     // pmtiles protocol and the Protomaps style layers arrive in their own files, only when a tile address is
     // configured; a failed bucket leaves the bundled basemap drawing underneath.
     const tileBase = tilesBaseUrl();
+    // the same reading as the basemap's colours and icons in baseStyle(), so the streets never differ from them
+    let look = lookFor(cssColour('--bg', '#f2f1ec'));
+    let tileAsk = 0;
     let tileMarket: TileMarket | null = null;
     let tileLayerIds: string[] = [];
     let tileLibs: Promise<typeof import('@protomaps/basemaps')> | null = null;
@@ -213,6 +261,8 @@ export function useMapExtras(map: maplibregl.Map | null, styled: boolean, sites:
         return;
       }
       tileMarket = want;
+      // only the latest request draws: a theme change can ask again before the first has loaded
+      const ask = ++tileAsk;
       setTiles({ configured: true, state: 'loading', market: want.name });
       tileLibs ??= (async () => {
         const [{ Protocol }, basemaps] = await Promise.all([import('pmtiles'), import('@protomaps/basemaps')]);
@@ -224,12 +274,12 @@ export function useMapExtras(map: maplibregl.Map | null, styled: boolean, sites:
       })();
       tileLibs
         .then((basemaps) => {
-          if (!live || tileMarket?.id !== want.id) return;
+          if (!live || ask !== tileAsk || tileMarket?.id !== want.id) return;
           map.addSource('tiles', { type: 'vector', url: tilesSourceUrl(tileBase, want), attribution: TILES_ATTRIBUTION });
           // under the hexagon layer and the bundled roads, so lanes and sites stay on top; no background layer,
           // so the bundled basemap still shows outside the market and if the bucket cannot be read
           const anchor = map.getLayer('hex') ? 'hex' : map.getLayer('roads-3') ? 'roads-3' : undefined;
-          for (const layer of basemaps.layers('tiles', basemaps.namedFlavor('light'), { lang: 'en' })) {
+          for (const layer of basemaps.layers('tiles', basemaps.namedFlavor(look), { lang: 'en' })) {
             if (layer.type === 'background') continue;
             const id = `tiles-${layer.id}`;
             map.addLayer({ ...layer, id } as never, anchor);
@@ -238,8 +288,17 @@ export function useMapExtras(map: maplibregl.Map | null, styled: boolean, sites:
           setTiles({ configured: true, state: 'drawn', market: want.name });
         })
         .catch(() => {
-          if (live && tileMarket?.id === want.id) setTiles({ configured: true, state: 'failed', market: want.name });
+          if (live && ask === tileAsk && tileMarket?.id === want.id) setTiles({ configured: true, state: 'failed', market: want.name });
         });
+    };
+
+    // the streets have a look of their own: drop them and draw the other one
+    retile.current = () => {
+      const now = lookFor(cssColour('--bg', '#f2f1ec'));
+      if (now === look) return;
+      look = now;
+      dropTiles();
+      updateTiles();
     };
 
     // --- labels
@@ -347,6 +406,9 @@ export function useMapExtras(map: maplibregl.Map | null, styled: boolean, sites:
       overlay.remove();
     };
   }, [map, styled, opts.roads, opts.places]);
+
+  // a new theme: the streets in its look (#1161)
+  useEffect(() => retile.current(), [page]);
 
   // new sites: lay the labels out again
   useEffect(() => redraw.current(), [sites]);

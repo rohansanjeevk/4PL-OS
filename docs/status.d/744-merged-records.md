@@ -1,0 +1,4 @@
+---
+section: must-know
+---
+- #744 (cloud builder): **merged ids have one definition**, `kernel/mergedids.ts`: `mergedIds(events)` for a projection (it must be given, and keyed on, `MERGE_EVENT_TYPES`), `canonicalRef` in `ref.ts` for comparing ids of a shipment on a screen. `projectAudit`, `projectBilling`, `projectContracts`, `projectProducts`, `projectContractLife`, `applySla` and `projectPay` follow approved merges. Their maps are a `MergedMap`: listing gives each record once, `get` and `has` also answer to a merged id; a copy of one (`new Map(m)`, or sent to a worker) answers to canonical ids only. `CardState` gains optional `earlier` and `mergedFrom`, `ContractState` optional `covers`, `ProductMaster` optional `merged`, `ChargeEvidence` optional `places`. No new event type and no migration.

@@ -8,7 +8,7 @@ import { Btn } from './bits';
 export const loadXlsx = () => import('xlsx');
 
 /** A file's first sheet as rows of text cells (CSV is read without SheetJS). */
-export async function readFileRows(f: File, exact = false): Promise<string[][]> {
+export async function readFileRows(f: File, exact = false, preserveCsvRows = false): Promise<string[][]> {
   if (/\.(xlsx|xlsm|xls|ods)$/i.test(f.name)) {
     const X = await loadXlsx();
     const wb = X.read(await f.arrayBuffer(), { type: 'array', cellDates: exact });
@@ -17,7 +17,7 @@ export async function readFileRows(f: File, exact = false): Promise<string[][]> 
     if (exact) return sheetRows(X, ws);
     return (X.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '', blankrows: true }) as unknown[][]).map((r) => r.map((x) => String(x ?? '').trim()));
   }
-  return parseCsv(await f.text());
+  return parseCsv(await f.text(), preserveCsvRows);
 }
 
 /** Every sheet of a workbook as rows of cell values (#371); a CSV file is one sheet named after the file. */
@@ -28,6 +28,15 @@ export async function readFileSheets(f: File): Promise<{ name: string; rows: str
     return wb.SheetNames.map((name) => ({ name, rows: sheetRows(X, wb.Sheets[name]) }));
   }
   return [{ name: f.name.replace(/\.[^.]+$/, ''), rows: parseCsv(await f.text()) }];
+}
+
+/** Every sheet of a file for the "Connect your data" reader (#1204): merged cells filled in, date cells as yyyy-mm-dd. */
+export async function readTables(f: File): Promise<{ name: string; rows: string[][] }[]> {
+  if (!/\.(xlsx|xlsm|xls|ods)$/i.test(f.name)) return [{ name: f.name.replace(/\.[^.]+$/, ''), rows: parseCsv(await f.text()) }];
+  const X = await loadXlsx();
+  const wb = X.read(await f.arrayBuffer(), { type: 'array', cellDates: true });
+  const { sheetTable } = await import('@/kernel/sheetclean');
+  return wb.SheetNames.map((name) => ({ name, rows: sheetTable(X, wb.Sheets[name]) }));
 }
 
 /** Rows of text cells as an .xlsx file, for sample files. */
@@ -57,7 +66,7 @@ export async function downloadWorkbook(spec: SheetSpec, now = Date.now()) {
 export function ExportXlsx({ spec, label = 'Export to Excel' }: { spec: () => SheetSpec; label?: string }) {
   const [busy, setBusy] = useState(false);
   return (
-    <Btn
+    <Btn busy={!!busy}
       kind="line"
       disabled={busy}
       onClick={async () => {

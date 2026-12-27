@@ -4,7 +4,9 @@
 // Runs only when the data has been generated (it is not committed): SYNTH_FIXTURE=1 pnpm check synth4pl, then
 // pnpm build:artifact and pnpm exec playwright test synth4pl. Timings go to tests/synth/out/browser-timings.json.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { test, expect } from './fixtures';
+import { test, expect, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 const STORE = 'tests/synth/out/local-store.json';
 const ROUTES = ['tower', 'shipments', 'exceptions', 'mywork', 'intake', 'orders', 'audit', 'analytics', 'network', 'clients', 'ops', 'radar', 'twin', 'globe', 'evolution', 'data'];

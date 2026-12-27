@@ -9,6 +9,9 @@ import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { ALLOWED_HOSTS } from '../../scripts/bundle-hosts.mjs';
+import { WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 const DIST = process.env.CSP_DIST ? resolve(process.env.CSP_DIST) : '';
 test.skip(!DIST || !existsSync(join(DIST, '_headers')), 'set CSP_DIST to a standalone build (pnpm build) to run');

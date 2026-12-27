@@ -1,6 +1,8 @@
 // Scale (#100): add simulated shipments with history through the scale test, then open every screen and time it.
 // CI adds 1,000; set SCALE_N=10000 locally for the full test (timings are printed and recorded in STATUS).
-import { test, expect } from './fixtures';
+import { test, expect, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 const ROUTES = ['tower', 'mywork', 'globe', 'radar', 'twin', 'ops', 'shipments', 'exceptions', 'intake', 'network', 'data', 'orders', 'audit', 'analytics', 'evolution'];
 const N = Number(process.env.SCALE_N ?? 1000);

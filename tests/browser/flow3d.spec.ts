@@ -1,6 +1,8 @@
 // Automated warehouse (#278, #279, #280): the site as a goods-to-person automated layout, drawn live in 3D by openflow3d,
 // labelled simulated, with seeded hours whose figures carry a range.
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 test('automated warehouse: 3D view, editable layout and seeded figures with ranges', async ({ app }) => {
   const { page } = app;

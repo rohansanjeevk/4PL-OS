@@ -16,10 +16,10 @@ import type { FamilyId } from './eventfamily';
 export const MIN_DECIDED = 8;
 export const LOOKBACK = 60;
 export const PAYBACK = 2;
-export interface Decided {
+export interface Decided<K extends string = LeverKind> {
   planId: string;
   moveId: string;
-  kind: LeverKind;
+  kind: K;
   approved: boolean;
   at: number;
   by: string;
@@ -47,8 +47,8 @@ export function decidedMoves(plans: PlanState[], events: KernelEvent[]): Decided
   }
   return out.sort((a, b) => a.at - b.at);
 }
-export interface Acceptance {
-  kind: LeverKind;
+export interface Acceptance<K extends string = LeverKind> {
+  kind: K;
   n: number;
   approved: number;
   rate: number;
@@ -58,8 +58,9 @@ export interface Acceptance {
   /** the room proposes this kind only where it pays back PAYBACK times its cost */
   held: boolean;
 }
-export function acceptance(moves: Decided[]): Acceptance[] {
-  const by = new Map<LeverKind, Decided[]>();
+/** Also used for the everyday actions of agents (agents/book.ts), where the kind is the action. */
+export function acceptance<K extends string = LeverKind>(moves: Decided<K>[]): Acceptance<K>[] {
+  const by = new Map<K, Decided<K>[]>();
   for (const m of moves) by.set(m.kind, [...(by.get(m.kind) ?? []), m]);
   return [...by.entries()]
     .map(([kind, all]) => {

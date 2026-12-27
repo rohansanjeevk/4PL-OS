@@ -227,9 +227,9 @@ ok('halfway through: progress says so and the certificate is refused', (() => {
 const p = projectLessons(all);
 const r = certify(soeDef, p, 'u1');
 ok('every lesson done: the certificate is offered, naming the track', r.ok && r.e.type === 'PROCESS_CERTIFIED' && r.e.processId === 'soe' && r.e.lessons.join() === 'an-soe-bridge,an-soe-actions' && r.key === 'u1:cert:soe');
-ok('IBP now needs all eight of its lessons', (() => {
+ok('IBP needs all of its lessons', (() => {
   const r2 = certify(ibp, p, 'u1');
-  return !r2.ok && /0 of 8/.test(r2.reason);
+  return !r2.ok && ibp.track!.lessons.length >= 8 && r2.reason.includes(`0 of ${ibp.track!.lessons.length}`);
 })());
 ok('every module merged since the hub can be certified once its lessons are done', MERGED.every(([, id]) => {
   const d = processById(id)!;

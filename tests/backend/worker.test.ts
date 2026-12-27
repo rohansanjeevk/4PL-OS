@@ -48,8 +48,11 @@ describe.skipIf(!(URL && ANON && SERVICE))('scheduled worker against Supabase', 
     const evs = live ? fixture.map((e) => ({ ...e, ws: 'live' as const })) : fixture;
     const rows = [];
     for (let i = 0; i < evs.length; i += 800) rows.push({ team_id: t.data.id, collection: 'events', id: `batch-${i}`, data: { kind: 'batch', source: 'sim', label: 'fixture', events: evs.slice(i, i + 800) } });
-    const w = await admin.from('docs').insert(rows);
-    if (w.error) throw w.error;
+    // one batch a statement, as the app writes them: together they ran close to the database's 8 s limit (#879)
+    for (const row of rows) {
+      const w = await admin.from('docs').insert(row);
+      if (w.error) throw w.error;
+    }
     return t.data.id as string;
   };
 

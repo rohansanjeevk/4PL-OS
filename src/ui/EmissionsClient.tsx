@@ -6,7 +6,7 @@ import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
 import { CLIENT, LOC, MODE_LABEL } from '@/kernel/ref';
 import { fmtKg } from '@/kernel/carbon';
-import { BASELINE_DAYS, MIN_BASELINE, clientReport, draftTarget, modalShift, projectEmissionTargets, targetStatus, trend, type EmissionsTarget, type Est, type TrendMonth } from '@/kernel/carbonreport';
+import { BASELINE_DAYS, MIN_BASELINE, clientReport, draftTarget, modalShift, projectEmissionTargets, targetStatus, trend, type EmissionsTarget, type Est, type EstParts, type TrendMonth } from '@/kernel/carbonreport';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { DEFAULT_PATH_SETTINGS, LEVERS, LEVER_LABEL, PATH_ASSUMPTIONS, pathway, type LeverId, type PathMonth } from '@/kernel/carbonpath';
 import { money } from '@/kernel/audit';
@@ -191,6 +191,10 @@ export function ClientEmissions({ f, ships }: { f: Filter; ships: Map<string, Sh
         <BrsrExport clientId="" ships={list} />
       </>
     );
+  // two bases, two sets of columns: the measured ones appear once a carrier figure or an entered default covers a leg
+  const both = r.measured.kg > 0;
+  const measuredHead = both ? ['Measured', 'Likely range, measured'] : [];
+  const measuredCells = (x: EstParts) => (both ? (x.measured.kg > 0 ? [fmtKg(x.measured.kg), range(x.measured)] : ['none', '–']) : []);
   const name = CLIENT[clientId]?.name ?? clientId;
   const status = target ? targetStatus(months, target) : null;
   const byDate = Date.parse(by);
@@ -219,28 +223,38 @@ export function ClientEmissions({ f, ships }: { f: Filter; ships: Map<string, Sh
       ) : (
         <div className="grid gap-x-8 gap-y-5 px-4 py-4 lg:grid-cols-2">
           <div>
-            <Head title="Total and intensity" note={`${r.shipments} shipments, ${Math.round(r.tkm).toLocaleString('en-IN')} tonne-km`} />
-            <p className="text-[22px] font-semibold leading-tight" data-testid="client-co2-total">
-              {fmtKg(r.total.kg)} CO2e
-            </p>
-            <p className="text-[12px] text-muted">likely {range(r.total, ' CO2e')}</p>
+            <Head title={both ? 'Emissions and intensity' : 'Total and intensity'} note={`${r.shipments} shipments, ${Math.round(r.tkm).toLocaleString('en-IN')} tonne-km`} />
+            <div data-testid="client-co2-total">
+              <p className="text-figure font-semibold">
+                {fmtKg(r.estimated.kg)} CO2e{both && <span className="text-body font-normal text-muted"> estimated</span>}
+              </p>
+              <p className="text-small text-muted">likely {range(r.estimated, ' CO2e')}</p>
+              {both && (
+                <>
+                  <p className="mt-1.5 text-figure font-semibold">
+                    {fmtKg(r.measured.kg)} CO2e<span className="text-body font-normal text-muted"> measured</span>
+                  </p>
+                  <p className="text-small text-muted">likely {range(r.measured, ' CO2e')}, on a carrier figure or an entered GLEC default. Never added to the estimate.</p>
+                </>
+              )}
+            </div>
             <p className="mt-2 text-[12.5px]">{g(r.intensity)} CO2e per tonne-km</p>
           </div>
           <div>
             <Head title="By mode" note="ISO 14083 structure: moving the goods, and handling at hubs" />
             <Table
               label="Emissions by mode"
-              head={['Mode', 'Tonne-km', 'Transport', 'Hubs', 'Total', 'Likely range']}
-              rows={r.byMode.map((m) => [MODE_LABEL[m.mode], Math.round(m.tkm).toLocaleString('en-IN'), fmtKg(m.transport.kg), fmtKg(m.hubs), fmtKg(m.total.kg), range(m.total)])}
+              head={['Mode', 'Tonne-km', 'Estimated', 'Of it, hubs', 'Likely range', ...measuredHead]}
+              rows={r.byMode.map((m) => [MODE_LABEL[m.mode], Math.round(m.tkm).toLocaleString('en-IN'), fmtKg(m.estimated.kg), fmtKg(m.hubs), range(m.estimated), ...measuredCells(m)])}
             />
           </div>
           <div>
             <Head title="By lane" />
-            <Table label="Emissions by lane" head={['Lane', 'Legs', 'Total', 'Likely range']} rows={r.byLane.slice(0, 8).map((l) => [`${MODE_LABEL[l.mode]}: ${place(l.from)} to ${place(l.to)}`, l.legs, fmtKg(l.total.kg), range(l.total)])} />
+            <Table label="Emissions by lane" head={['Lane', 'Legs', 'Estimated', 'Likely range', ...measuredHead]} rows={r.byLane.slice(0, 8).map((l) => [`${MODE_LABEL[l.mode]}: ${place(l.from)} to ${place(l.to)}`, l.legs, fmtKg(l.estimated.kg), range(l.estimated), ...measuredCells(l)])} />
           </div>
           <div>
             <Head title="By carrier" note="The simulated index applies only to placeholder estimates" />
-            <Table label="Emissions by carrier" head={['Carrier', 'Total', 'g per tonne-km', 'Index']} rows={r.byCarrier.slice(0, 8).map((c) => [c.name, fmtKg(c.total.kg), c.intensity, c.index.toFixed(2)])} />
+            <Table label="Emissions by carrier" head={['Carrier', 'Estimated', ...(both ? ['Measured'] : []), 'g per tonne-km', 'Index']} rows={r.byCarrier.slice(0, 8).map((c) => [c.name, fmtKg(c.estimated.kg), ...(both ? [c.measured.kg > 0 ? fmtKg(c.measured.kg) : 'none'] : []), c.intensity, c.index.toFixed(2)])} />
           </div>
         </div>
       )}

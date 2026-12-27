@@ -4,8 +4,9 @@ import { useUi } from './Shell';
 import { backtest, KIND_LABEL, truthFor, type Backtest, type Incident } from '@/kernel/radar';
 import { sources } from '@/kernel/sources';
 import { CLIENT, LOC } from '@/kernel/ref';
-import { AiError, incidentBrief } from '@/kernel/ai';
-import { Btn, cx, PageHead, Sev, Stat } from './bits';
+import { incidentBrief } from '@/kernel/ai';
+import { ruleIncidentBrief } from '@/kernel/incidentbrief';
+import { Btn, cx, PageHead, rowOpen, Sev, Stat, Waiting } from './bits';
 import { day, rel } from './format';
 import { incidentFacts, SimTrigger, Spark, sevDot } from './RadarBits';
 import { WeatherAhead } from './Weather';
@@ -68,7 +69,7 @@ export function Radar() {
         <section className="bg-bg">
           {!incidents.length && (
             <div className="space-y-1 px-4 py-6">
-              <div className="text-[14px] font-semibold">{r ? 'Nothing unusual right now' : 'Building the network picture…'}</div>
+              <div className="text-[14px] font-semibold">{r ? 'Nothing unusual right now' : <Waiting inline className="text-ink">Building the network picture…</Waiting>}</div>
               {r && <div className="text-muted">Every port, customs point, air gateway, road corridor and carrier is within its own recent normal. Trigger a disruption below to watch the radar find it, or replay the last 14 days on the globe.</div>}
             </div>
           )}
@@ -111,6 +112,7 @@ function IncidentDetail({ inc }: { inc: Incident }) {
   const k = useKernel();
   const ui = useUi();
   const [brief, setBrief] = useState<string | null>(null);
+  const [briefBy, setBriefBy] = useState<'rules' | 'claude'>('rules');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const ctl = useRef<AbortController | null>(null);
@@ -167,7 +169,7 @@ function IncidentDetail({ inc }: { inc: Incident }) {
             </thead>
             <tbody>
               {inc.affected.slice(0, 14).map((a) => (
-                <tr key={a.sid} className="cursor-pointer border-t border-line2 hover:bg-hover" onClick={() => ui.select(a.sid)}>
+                <tr key={a.sid} className="cursor-pointer border-t border-line2 hover:bg-hover" {...rowOpen(() => ui.select(a.sid))}>
                   <td className="mono py-1 pr-2">{a.ref}</td>
                   <td className="py-1 pr-2">
                     {CLIENT[a.clientId]?.short}
@@ -196,7 +198,7 @@ function IncidentDetail({ inc }: { inc: Incident }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Btn
+        <Btn busy={!!busy}
           kind="ai"
           disabled={busy}
           onClick={async () => {
@@ -205,8 +207,13 @@ function IncidentDetail({ inc }: { inc: Incident }) {
             ctl.current = new AbortController();
             try {
               setBrief(await incidentBrief(incidentFacts(inc, (c) => CLIENT[c]?.name ?? c), ctl.current.signal));
-            } catch (e) {
-              setErr(e instanceof AiError ? e.message : 'The brief could not be written.');
+              setBriefBy('claude');
+            } catch {
+              if (!ctl.current.signal.aborted) {
+                setBrief(ruleIncidentBrief(inc, (c) => CLIENT[c]?.name ?? c, k.canSimulate));
+                setBriefBy('rules');
+                setErr('AI was unavailable; a rule-based draft is shown.');
+              }
             } finally {
               setBusy(false);
             }
@@ -224,7 +231,7 @@ function IncidentDetail({ inc }: { inc: Incident }) {
       {brief && (
         <div className="rounded-[5px] border border-line bg-aibg p-3">
           <div className="mb-1 flex items-center gap-2 text-[11.5px] text-ai">
-            Drafted by Claude from the evidence above. Check before sending.
+            {briefBy === 'claude' ? 'Drafted by Claude from the evidence above.' : 'Drafted by rules from the evidence above.'} Check before sending.
             <button
               className="ml-auto underline"
               onClick={() => {
@@ -408,7 +415,7 @@ function AnswerKey() {
             Because the world here is simulated, the true strikes, storms and outages are known. This replays the radar day by day over the last 60 days, seeing only what had been reported by each day, and checks it against what really happened. A real deployment has no answer key; this is how to earn trust before one.
           </div>
         </div>
-        <Btn kind="line" disabled={busy || !k.radarIndex} onClick={run}>
+        <Btn busy={!!busy} kind="line" disabled={busy || !k.radarIndex} onClick={run}>
           {busy ? 'Replaying 60 days…' : bt ? 'Score again' : 'Score the last 60 days'}
         </Btn>
       </div>

@@ -1,3 +1,4 @@
+import { newBatchSeed } from '@/kernel/sim';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { shown } from '@/kernel/teamkind';
 import { useProductMaster } from './usePacks';
@@ -15,14 +16,19 @@ import { AllocationsView } from './Allocations';
 import { LoadingView } from './Loading';
 import { SharedLoadsView } from './SharedLoads';
 import { TripsView } from './Trips';
+import { BidCompare } from './BidCompare';
+import { judge, rowsFromLeg, type Limits } from '@/kernel/bidcompare';
 import { Marketplace } from './Marketplace';
 // Re-planning (#696) loads when its tab is opened
 const ReplanView = lazy(async () => ({ default: (await import('./Replan')).ReplanView }));
+// the Carrier desk's bookings (#1173) load when its tab is opened
+const BookingAgentView = lazy(async () => ({ default: (await import('./BookingAgent')).BookingAgentView }));
 import { Btn, Chevron, cx, Empty, Intro, ModeIcon, PageHead, useDialog } from './bits';
 import { TabNav, usePathTabs } from './paths';
 import { CLIENTS, CLIENT, LOC, LOCATIONS, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
 import { CARBON_PRICE_DEFAULT, fmtKg } from '@/kernel/carbon';
-import { activeWeights, buildEquipment, fmtMoney, loadCost, ORDER_CSV_HEADERS, rankLeg, sampleOrders, TENDER_WINDOW_H, type LoadState, type Order, type OrderState, type Ranked, type TenderState, type Weights } from '@/kernel/orders';
+import { autopilotWaits } from '@/kernel/bookingagent';
+import { activeWeights, buildEquipment, fmtMoney, loadCost, nextToTender, ORDER_CSV_HEADERS, rankLeg, sampleOrders, TENDER_WINDOW_H, type LoadState, type Order, type OrderState, type Ranked, type TenderState, type Weights } from '@/kernel/orders';
 import { allLanes, laneById, laneDuration, laneEnds, laneFrom, lanesFor, laneTo, profileLabel } from '@/kernel/lanes';
 import { NoLanesNote } from './LaneSetup';
 import { TenderLink } from './TenderLink';
@@ -38,7 +44,7 @@ import { combineFit } from '@/kernel/loading';
 // Parcels (#698) load when the tab is opened
 const ParcelsView = lazy(async () => ({ default: (await import('./Parcels')).ParcelsView }));
 
-type Tab = 'orders' | 'loads' | 'shared' | 'trips' | 'replan' | 'parcels' | 'carriers' | 'quotes' | 'market' | 'space' | 'loading' | 'stock' | 'lanecost' | 'landed' | 'returns' | 'brandreturns' | 'instructions';
+type Tab = 'orders' | 'loads' | 'booking' | 'shared' | 'trips' | 'replan' | 'parcels' | 'carriers' | 'quotes' | 'market' | 'space' | 'loading' | 'stock' | 'lanecost' | 'landed' | 'returns' | 'brandreturns' | 'instructions';
 const inr = (v: number) => fmtMoney(Math.round(v), 'INR');
 
 export function Orders() {
@@ -50,6 +56,7 @@ export function Orders() {
   const tabs: [Tab, string][] = [
     ['orders', `Orders${openOrders ? ` (${openOrders} open)` : ''}`],
     ['loads', `Loads & tenders${active ? ` (${active})` : ''}`],
+    ['booking', 'Carrier desk'],
     ['shared', 'Shared loads'],
     ['trips', 'Trips'],
     ['replan', 'Re-planning'],
@@ -85,6 +92,16 @@ export function Orders() {
           />
         )}
         {tab === 'loads' && <Loads open={openLoad} setOpen={setOpenLoad} />}
+        {tab === 'booking' && (
+          <Suspense fallback={<p className="px-5 py-3 text-muted">Loading…</p>}>
+            <BookingAgentView
+              onOpenLoad={(id) => {
+                setOpenLoad(id);
+                setTab('loads');
+              }}
+            />
+          </Suspense>
+        )}
         {tab === 'shared' && <SharedLoadsView />}
         {tab === 'trips' && <TripsView />}
         {tab === 'replan' && (
@@ -136,7 +153,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
         <p className="mb-3">Orders are client demand: a PO with goods ready at an origin and needed at a destination by a date. You plan them into loads, tender each leg to carriers, and booking turns the load into a tracked shipment.</p>
         {!allLanes().length && <NoLanesNote className="mb-3" />}
         <div className="flex flex-wrap gap-2">
-          <Btn kind="solid" disabled={!k.canWrite || busy || !k.canSimulate} title={k.canSimulate ? undefined : 'Sample data is for the sandbox only'} onClick={async () => { setBusy(true); try { await k.createOrders(sampleOrders(12, Date.now(), Math.floor(Math.random() * 1e9), practiceShipperPlanning({ canSimulate: k.canSimulate, kind: k.teamKind })), 'sim'); } finally { setBusy(false); } }}>
+          <Btn kind="solid" disabled={!k.canWrite || busy || !k.canSimulate} title={k.canSimulate ? undefined : 'Sample data is for the sandbox only'} onClick={async () => { setBusy(true); try { await k.createOrders(sampleOrders(12, Date.now(), newBatchSeed(k.orders.size, 12, 0), practiceShipperPlanning({ canSimulate: k.canSimulate, kind: k.teamKind })), 'sim'); } finally { setBusy(false); } }}>
             Generate 12 sample orders
           </Btn>
           <Btn kind="line" disabled={!k.canWrite} onClick={() => setCreating(true)}>New order</Btn>
@@ -152,7 +169,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
         <Btn kind="line" disabled={!k.canWrite} onClick={() => setCreating(true)}>New order</Btn>
         <Btn kind="line" disabled={!k.canWrite} onClick={() => setImporting(true)}>Import CSV</Btn>
         <ExportXlsx spec={() => orderSheet(list, k.workspace === 'sandbox')} />
-        <Btn disabled={!k.canWrite || busy || !k.canSimulate} title={k.canSimulate ? undefined : 'Sample data is for the sandbox only'} onClick={async () => { setBusy(true); try { await k.createOrders(sampleOrders(10, Date.now(), Math.floor(Math.random() * 1e9), practiceShipperPlanning({ canSimulate: k.canSimulate, kind: k.teamKind })), 'sim'); } finally { setBusy(false); } }}>
+        <Btn disabled={!k.canWrite || busy || !k.canSimulate} title={k.canSimulate ? undefined : 'Sample data is for the sandbox only'} onClick={async () => { setBusy(true); try { await k.createOrders(sampleOrders(10, Date.now(), newBatchSeed(k.orders.size, 10, 0), practiceShipperPlanning({ canSimulate: k.canSimulate, kind: k.teamKind })), 'sim'); } finally { setBusy(false); } }}>
           + 10 sample orders
         </Btn>
       </PageHead>
@@ -482,7 +499,7 @@ function PlanDialog({ orders, onClose, onDone }: { orders: OrderState[]; onClose
               <input type="checkbox" checked={autopilot && k.canSimulate} disabled={!k.canSimulate} title={k.canSimulate ? undefined : 'In Live, a person sends each tender'} onChange={(e) => setAutopilot(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--ink)]" />
               <span>
                 Autopilot
-                <span className="block text-muted">Tender the top-ranked carrier on every leg now, move to the next one on a rejection or expiry, and book as soon as every leg is covered. Runs while someone has the OS open.</span>
+                <span className="block text-muted">Tenders the top-ranked carrier on each leg, moves to the next one on a rejection or expiry, and books once every leg is covered. It goes only as far as the limits for booking alone (Carrier desk) and its record allow; otherwise each step waits for a person. Runs while someone has the OS open.</span>
               </span>
             </label>
           </>
@@ -501,7 +518,7 @@ function PlanDialog({ orders, onClose, onDone }: { orders: OrderState[]; onClose
             }
           }}
         >
-          {autopilot && k.canSimulate ? 'Plan and start tendering' : 'Plan load'}
+          {autopilot && k.canSimulate ? 'Plan with autopilot' : 'Plan load'}
         </Btn>
         <Btn onClick={onClose}>Cancel</Btn>
       </div>
@@ -580,7 +597,7 @@ function ImportOrders({ onClose }: { onClose: () => void }) {
   }, [text, k.orders]);
 
   const sample = () => {
-    const os = sampleOrders(5, Date.now(), Math.floor(Math.random() * 1e9), practiceShipperPlanning({ canSimulate: k.canSimulate, kind: k.teamKind }));
+    const os = sampleOrders(5, Date.now(), newBatchSeed(k.orders.size, 5, 0), practiceShipperPlanning({ canSimulate: k.canSimulate, kind: k.teamKind }));
     const iso = (t: number, tz: string) => {
       const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map((x) => [x.type, x.value]));
       return `${p.day}-${p.month}-${p.year} ${p.hour}:${p.minute}`;
@@ -703,6 +720,14 @@ function LoadPanel({ load }: { load: LoadState }) {
   const os = load.orderIds.map((id) => k.orders.get(id)).filter(Boolean) as OrderState[];
   const cost = loadCost(load, k.cards);
   const late = load.plannedDelivery > load.requiredAt;
+  // the autopilot is held to the Carrier desk's limits and record (#1209)
+  const holds = useMemo(() => {
+    const open = load.autopilot && load.status !== 'Booked' && load.status !== 'Cancelled' ? load.legs.find((g) => !g.accepted && !g.live) : undefined;
+    if (!open && load.status !== 'Covered') return [];
+    if (!load.autopilot) return [];
+    const r = open && nextToTender(load, open.seq, k.cards, k.blockedCarriers);
+    return autopilotWaits(load, r ? { legSeq: open!.seq, rateInr: r.rateInr, partyId: r.partyId } : null, { events: k.events, loads: k.loads, shipments: k.shipments, now: Date.now() });
+  }, [load, k.events, k.loads, k.shipments, k.cards, k.blockedCarriers]);
   const run = async (f: () => Promise<unknown>, done?: string) => {
     setBusy(true);
     setMsg(null);
@@ -730,6 +755,11 @@ function LoadPanel({ load }: { load: LoadState }) {
         </div>
         <div className="mt-0.5 text-[12.5px] text-muted">Orders: {os.map((o) => o.ref).join(', ')}</div>
       </div>
+      {holds.length > 0 && (
+        <p role="note" aria-label="Autopilot" className="border-b border-line bg-amberbg px-4 py-2 text-small text-amber">
+          Autopilot is waiting for a person: {load.status === 'Covered' ? 'book this load below' : 'send the tender below'}. {holds.join(' ')}
+        </p>
+      )}
       <div className="grid grid-cols-3 border-b border-line">
         <div className="border-r border-line px-4 py-2">
           <div className="text-[11.5px] text-muted">Pickup</div>
@@ -828,6 +858,16 @@ function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load
   const leg = load.legs.find((l) => l.seq === legSeq)!;
   const ranked = useMemo(() => rankLeg(load, legSeq, load.weightKg, load.volumeCbm, k.cards, weights, carbonPrice), [load, legSeq, k.cards, weights, carbonPrice]);
   const minCo2 = Math.min(...ranked.map((r) => r.co2Kg));
+  // the comparison chart (#1078): open on the first leg that still needs a carrier, a button on the others
+  const [compare, setCompare] = useState(() => !disabled && load.legs.find((l) => !l.accepted && !l.live)?.seq === legSeq);
+  const [limits, setLimits] = useState<Limits>({});
+  const compareRows = useMemo(() => rowsFromLeg(ranked, k.cards), [ranked, k.cards]);
+  const out = new Set(compareRows.filter((r) => judge(r, limits).out.length).map((r) => r.id));
+  const openCarrier = (id: string) => {
+    const tr = document.getElementById(`carrier-row-${load.id}-${legSeq}-${id}`);
+    tr?.scrollIntoView({ block: 'center' });
+    (tr?.querySelector<HTMLElement>('button') ?? tr)?.focus({ preventScroll: true });
+  };
   const byParty = new Map(leg.tenders.map((t) => [t.partyId, t]));
   const [replyFor, setReplyFor] = useState<TenderState | null>(null);
   const [mailFor, setMailFor] = useState<TenderState | null>(null);
@@ -852,7 +892,13 @@ function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load
           <span className="rounded-[3px] bg-sel px-1.5 text-[11.5px] text-muted">Not covered</span>
         )}
         <span className="text-[11.5px] text-faint">reply window {TENDER_WINDOW_H[leg.mode]}h</span>
+        {ranked.length > 1 && (
+          <span className="ml-auto">
+            <Btn onClick={() => (setCompare(!compare), setLimits({}))}>{compare ? 'Hide the comparison' : 'Compare carriers'}</Btn>
+          </span>
+        )}
       </div>
+      {compare && ranked.length > 1 && <BidCompare label={`Compare the carriers for leg ${leg.seq}`} rows={compareRows} limits={limits} setLimits={setLimits} onOpen={openCarrier} priceOf="for this leg" note={compareRows.some((r) => r.onTime) && 'The table’s on-time figure pulls a short record towards an average, so it can differ from the plain count here.'} />}
       <table className="mt-2 w-full text-[12.5px]">
         <thead>
           <tr className="text-left text-[11px] text-muted">
@@ -872,7 +918,7 @@ function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load
           {ranked.map((r: Ranked) => {
             const t = byParty.get(r.partyId);
             return (
-              <tr key={r.partyId} className={cx('border-t border-line2 align-top', t?.status === 'accepted' && 'bg-okbg')}>
+              <tr key={r.partyId} id={`carrier-row-${load.id}-${legSeq}-${r.partyId}`} tabIndex={-1} className={cx('border-t border-line2 align-top', out.has(r.partyId) && 'text-faint', t?.status === 'accepted' && 'bg-okbg')}>
                 <td className="tnum py-1 pr-2 text-muted">{r.rank}</td>
                 <td className="py-1 pr-2">
                   {PARTY[r.partyId]?.name}

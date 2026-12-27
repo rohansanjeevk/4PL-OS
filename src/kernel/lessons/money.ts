@@ -153,7 +153,7 @@ export const MONEY: Track = {
           { done: 'Right. A run fixes each invoice’s TDS when it is drafted, so later changes never rewrite it.' },
         ),
       ],
-      wrap: 'Keep carriers’ tax details current, and the payment run takes the right TDS by itself. The quarterly summary for your accountant is under the same table.',
+      wrap: 'Keep carriers’ tax details current, and the payment run takes the right TDS by itself. The quarterly summary for your accountant is under the same table. In the sandbox, an approved carrier invoice can be offered to a simulated lender with made-up terms: if the offer is accepted for the carrier, the payment run repays the lender instead of the carrier. No money moves and it is not an offer of credit. Beside it, duty financing shows a simulated import with duty assessed a practice offer from the same simulated lender — amount, term, fee and annual rate, all illustrative — and a person may request it; nothing is sent, borrowed or paid.',
     },
     {
       id: 'money-billing',
@@ -190,7 +190,7 @@ export const MONEY: Track = {
           done: 'Approved. In live work it now goes to the client from your accounting system.',
         },
       ],
-      wrap: 'Client rates in, invoice drafted, a person approves. The [[margin]] you see on this tab is internal and never on anything the client sees.',
+      wrap: 'Client rates in, invoice drafted, a person approves. The [[margin]] you see on this tab is internal and never on anything the client sees. The sandbox can also prepare illustrative practice GST payload drafts — e-way bill and e-invoice data from simulated shipments and approved practice invoices, with limited field and tax checks — but nothing is filed with a provider or government portal, and passing those checks does not establish compliance or acceptance.',
     },
     {
       id: 'money-acct',

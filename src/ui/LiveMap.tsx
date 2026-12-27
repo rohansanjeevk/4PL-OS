@@ -26,7 +26,7 @@ import { LiveSite } from './LiveSite';
 import { Btn, cx } from './bits';
 import { useUi } from './Shell';
 import { abs, day, rel, signedH } from './format';
-import { baseStyle, cssColour, mapMaxZoom, useMapExtras, type TilesStatus } from './mapkit';
+import { baseStyle, cssColour, mapMaxZoom, useMapExtras, useMapTheme, type TilesStatus } from './mapkit';
 
 const SERIES = { ocean: '#257de0', air: '#f47230' } as const;
 const TONES: { id: LiveTone; label: string; dot: string; text: string }[] = [
@@ -224,6 +224,7 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
     const used = new Set([...sites.map((s) => s.id)]);
     return [...used].flatMap((id, i) => (LOC[id] ? [{ id: `site:${id}`, text: `\u00a0\u00a0\u00a0${LOC[id].name}`, lon: LOC[id].lon, lat: LOC[id].lat, kind: 'site' as const, priority: i, minZoom: 0 }] : []));
   }, [sites, lanes]);
+  const page = useMapTheme(map.current, styled, style);
   const extras = useMapExtras(styled ? map.current : null, styled, labels);
 
   // --- data
@@ -305,7 +306,7 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
     m.setPaintProperty('live-lanes', 'line-color', measure ? (['match', ['get', 'step'], ...LANE_RAMP.flatMap((c, i) => [i, cssColour(c, '#257de0')]), muted] as never) : modeColour(muted));
     const full = pick ? 0.15 : measure ? 0.9 : 0.45;
     m.setPaintProperty('live-lanes', 'line-opacity', lane && !pick ? (['case', ['==', ['get', 'key'], lane], 1, 0.15] as never) : full);
-  }, [measure, lane, pick, styled]);
+  }, [measure, lane, pick, styled, page]);
   const open = (x: LiveShip) => {
     own.current = false;
     setPick(x.id);

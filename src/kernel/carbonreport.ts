@@ -6,7 +6,7 @@
 // intensities for each mode, and is itself an assumption. Hub handling uses one factor and has no range.
 // A target is the one stored fact: EMISSIONS_TARGET_SET, written by a person.
 import type { KernelEvent, Mode, ShipmentState } from './types';
-import { INTENSITY, carrierIndex, legCo2, quoteCo2 } from './carbon';
+import { INTENSITY, carrierIndex, isSourced, type LegCo2, legCo2, quoteCo2 } from './carbon';
 import { LOC, PARTY } from './ref';
 import { optionStats, type Option, type OptionStats } from './netchange';
 import type { CardState } from './audit';
@@ -38,10 +38,26 @@ export function legEstimate(s: ShipmentState, leg: ShipmentState['legs'][number]
   addLeg(range, c.transportKg, c.hubKg, leg.mode);
   return { kg: c.kg, lo: Math.min(c.kg, range.lo), hi: Math.max(c.kg, range.hi) };
 }
+/** The two bases of a figure, each with its range; never added together (carbon.ts Co2Parts). */
+export interface EstParts {
+  estimated: Est;
+  measured: Est;
+}
+const parts = (): EstParts => ({ estimated: est(), measured: est() });
+function addSplit(p: EstParts, c: Pick<LegCo2, 'factor' | 'transportKg' | 'hubKg'>, mode: Mode) {
+  addLeg(isSourced(c) ? p.measured : p.estimated, c.transportKg, 0, mode);
+  addLeg(p.estimated, 0, c.hubKg, mode);
+}
+/** One leg on its two bases, with the same range as `legEstimate`. */
+export function legSplit(s: ShipmentState, leg: ShipmentState['legs'][number]): EstParts {
+  const p = parts();
+  addSplit(p, legCo2(s, leg), leg.mode);
+  return p;
+}
 
 const round = (e: Est): Est => ({ kg: Math.round(e.kg), lo: Math.round(e.lo), hi: Math.round(e.hi) });
 
-export interface ModeRow {
+export interface ModeRow extends EstParts {
   mode: Mode;
   tkm: number;
   /** moving the goods, well-to-wheel */
@@ -50,14 +66,14 @@ export interface ModeRow {
   hubs: number;
   total: Est;
 }
-export interface LaneRow {
+export interface LaneRow extends EstParts {
   mode: Mode;
   from: string;
   to: string;
   legs: number;
   total: Est;
 }
-export interface CarrierRow {
+export interface CarrierRow extends EstParts {
   partyId: string;
   name: string;
   tkm: number;
@@ -67,13 +83,15 @@ export interface CarrierRow {
   /** the carrier's efficiency against the mode average, simulated here */
   index: number;
 }
-export interface ClientReport {
+export interface ClientReport extends EstParts {
   methods: string[];
   clientId: string;
   from: number;
   to: number;
   shipments: number;
   tkm: number;
+  /** the whole chain on either basis: for the intensity, the pathway's share and a form that asks for one total (BRSR). On a
+   *  screen or in a report show `estimated` and `measured` apart */
   total: Est;
   /** g CO2e per tonne-km, whole chain, with its range */
   intensity: Est;
@@ -88,10 +106,11 @@ const perTkm = (e: Est, tkm: number): Est => (tkm ? { kg: +((e.kg * 1000) / tkm)
 /** A client's emissions for the shipments delivered in [from, to), by mode, lane and carrier; '' for the whole book. */
 export function clientReport(ships: Iterable<ShipmentState>, clientId: string, from: number, to: number): ClientReport {
   const total = est();
+  const split = parts();
   const methods = new Set<string>();
-  const modes = new Map<Mode, { tkm: number; transport: Est; hubs: number; total: Est }>();
+  const modes = new Map<Mode, { tkm: number; transport: Est; hubs: number; total: Est } & EstParts>();
   const lanes = new Map<string, LaneRow>();
-  const carriers = new Map<string, { tkm: number; total: Est }>();
+  const carriers = new Map<string, { tkm: number; total: Est } & EstParts>();
   let tkm = 0,
     n = 0;
   for (const s of ships) {
@@ -102,22 +121,27 @@ export function clientReport(ships: Iterable<ShipmentState>, clientId: string, f
       if (c.factor) methods.add(c.factor.publicMethod);
       tkm += c.tkm;
       addLeg(total, c.transportKg, c.hubKg, l.mode);
-      const m = modes.get(l.mode) ?? modes.set(l.mode, { tkm: 0, transport: est(), hubs: 0, total: est() }).get(l.mode)!;
+      addSplit(split, c, l.mode);
+      const m = modes.get(l.mode) ?? modes.set(l.mode, { tkm: 0, transport: est(), hubs: 0, total: est(), ...parts() }).get(l.mode)!;
       m.tkm += c.tkm;
       addLeg(m.transport, c.transportKg, 0, l.mode);
       m.hubs += c.hubKg;
       addLeg(m.total, c.transportKg, c.hubKg, l.mode);
+      addSplit(m, c, l.mode);
       const lk = `${l.mode}|${l.from}|${l.to}`;
-      const ln = lanes.get(lk) ?? lanes.set(lk, { mode: l.mode, from: l.from, to: l.to, legs: 0, total: est() }).get(lk)!;
+      const ln = lanes.get(lk) ?? lanes.set(lk, { mode: l.mode, from: l.from, to: l.to, legs: 0, total: est(), ...parts() }).get(lk)!;
       ln.legs++;
       addLeg(ln.total, c.transportKg, c.hubKg, l.mode);
+      addSplit(ln, c, l.mode);
       if (l.mode !== 'warehouse') {
-        const cr = carriers.get(l.partyId) ?? carriers.set(l.partyId, { tkm: 0, total: est() }).get(l.partyId)!;
+        const cr = carriers.get(l.partyId) ?? carriers.set(l.partyId, { tkm: 0, total: est(), ...parts() }).get(l.partyId)!;
         cr.tkm += c.tkm;
         addLeg(cr.total, c.transportKg, c.hubKg, l.mode);
+        addSplit(cr, c, l.mode);
       }
     }
   }
+  const apart = (p: EstParts): EstParts => ({ estimated: round(p.estimated), measured: round(p.measured) });
   return {
     clientId,
     from,
@@ -126,12 +150,13 @@ export function clientReport(ships: Iterable<ShipmentState>, clientId: string, f
     shipments: n,
     tkm: Math.round(tkm),
     total: round(total),
+    ...apart(split),
     intensity: perTkm(total, tkm),
-    byMode: [...modes].map(([mode, v]) => ({ mode, tkm: Math.round(v.tkm), transport: round(v.transport), hubs: Math.round(v.hubs), total: round(v.total) })).sort((a, b) => b.total.kg - a.total.kg),
-    byLane: [...lanes.values()].map((l) => ({ ...l, total: round(l.total) })).sort((a, b) => b.total.kg - a.total.kg),
+    byMode: [...modes].map(([mode, v]) => ({ mode, tkm: Math.round(v.tkm), transport: round(v.transport), hubs: Math.round(v.hubs), total: round(v.total), ...apart(v) })).sort((a, b) => b.total.kg - a.total.kg),
+    byLane: [...lanes.values()].map((l) => ({ ...l, total: round(l.total), ...apart(l) })).sort((a, b) => b.total.kg - a.total.kg),
     byCarrier: [...carriers]
       .filter(([, v]) => v.tkm > 0)
-      .map(([partyId, v]) => ({ partyId, name: PARTY[partyId]?.name ?? partyId, tkm: Math.round(v.tkm), total: round(v.total), intensity: +((v.total.kg * 1000) / v.tkm).toFixed(1), index: carrierIndex(partyId) }))
+      .map(([partyId, v]) => ({ partyId, name: PARTY[partyId]?.name ?? partyId, tkm: Math.round(v.tkm), total: round(v.total), ...apart(v), intensity: +((v.total.kg * 1000) / v.tkm).toFixed(1), index: carrierIndex(partyId) }))
       .sort((a, b) => b.total.kg - a.total.kg),
   };
 }

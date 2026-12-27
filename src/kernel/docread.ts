@@ -132,6 +132,9 @@ export interface OcrWord {
   text: string;
   /** 0 to 100, as Tesseract gives it */
   confidence: number;
+  /** where it is on the image, and which image (0-based), when the reader needs the page's layout (#1349) */
+  box?: { x0: number; y0: number; x1: number; y1: number };
+  image?: number;
 }
 export type ReadVia = 'pdf-text' | 'ocr' | 'text';
 export interface Reading {

@@ -3,6 +3,7 @@
 import { test, expect } from './fixtures';
 
 test('what worked last time, from too few cases to cited suggestions', async ({ app }) => {
+  test.setTimeout(240_000);
   const { page } = app;
   await app.open();
   await page.getByRole('button', { name: 'Guided demo' }).click();
@@ -23,10 +24,17 @@ test('what worked last time, from too few cases to cited suggestions', async ({ 
     await expect(panel).toContainText('Too few similar cases');
     await fill.click();
   }
-  await expect(panel).toContainText('closed exceptions of this kind on other shipments', { timeout: 30_000 });
-  await expect(panel).toContainText('practice history');
+  // the practice data is random, so the first exception may still be of a rare kind: go down the list to one with enough
+  // cases (#879)
   const first = panel.locator('tbody tr[aria-expanded]').first();
-  await expect(first).toBeVisible();
+  const options = main.getByRole('listbox').first().getByRole('option').getByRole('button');
+  let at = 0;
+  await expect(async () => {
+    if (!(await first.isVisible())) await options.nth(at++ % (await options.count())).click({ timeout: 2_000 });
+    await expect(first).toBeVisible({ timeout: 1_500 });
+  }).toPass({ timeout: 60_000 });
+  await expect(panel).toContainText('closed exceptions of this kind on other shipments, matched on');
+  await expect(panel).toContainText('Some of these cases are practice history');
   await first.click();
   await expect(panel).toContainText('The cases this rests on');
   await expect(panel).toContainText(/delivered (on time|late)|not yet delivered/);

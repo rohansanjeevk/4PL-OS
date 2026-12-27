@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC } from '@/kernel/ref';
+import type { KernelEvent } from '@/kernel/types';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
+import { projectInventory } from '@/kernel/inventory';
 import { ordersByShipment } from '@/kernel/stock';
 import {
   SUPPLIER_ROWS_HEADER,
@@ -14,7 +16,9 @@ import {
   linkErrors,
   nodeErrors,
   readSupplierRows,
+  projectSupply,
   sampleSupply,
+  sampleSupplyStock,
   stakes,
   supplierName,
   tierOf,
@@ -65,12 +69,16 @@ export function SupplierRisk() {
 
   const useSample = async () => {
     if (!k.canSimulate) return;
-    const evs = sampleSupply(k.canSimulate, k.shipments.values(), k.orders.values(), Date.now(), byShip);
+    const t = Date.now();
+    const evs = sampleSupply(k.canSimulate, k.shipments.values(), k.orders.values(), t, byShip);
     if (!evs.length) return setMsg({ ok: false, t: 'No simulated shipment is waiting to be picked up with order lines on it. Generate some shipments first.' });
     for (const [i, e] of evs.entries()) await write(e, `sample:${i}`);
+    // stock for the items on that map, so the risk cascade can say which sites run out (#1153)
+    const sampleMap = projectSupply(evs.map((e, i) => ({ ...e, id: `s${i}`, aggregateId: '', shipmentId: '', occurredAt: t, recordedAt: t + i, source: 'sim', actor: '' }) as unknown as KernelEvent));
+    for (const [i, e] of sampleSupplyStock(k.canSimulate, sampleMap, st, projectInventory(k.events, k.shipments.values(), t, undefined, byShip).positions, t).entries()) await k.record(e, 'inv', `supply-sample:${t}:${i}`);
     const first = evs[0];
     if (first.type === 'SUPPLIER_NODE_SET') setClient(first.node.clientId);
-    setMsg({ ok: true, t: 'Sample supplier map and a sample closure recorded.' });
+    setMsg({ ok: true, t: 'Sample supplier map, a sample closure and simulated stock counts for its items recorded.' });
   };
   const addNode = async () => {
     const node: SubSupplier = { id: `s${Date.now().toString(36)}`, clientId: cl, name: nf.name.trim(), country: nf.country.trim().toUpperCase(), ...(nf.region.trim() ? { region: nf.region.trim() } : {}), ...(nf.supplies.trim() ? { supplies: nf.supplies.trim() } : {}) };
@@ -126,7 +134,7 @@ export function SupplierRisk() {
             <Intro className="" more={<>A client’s tier 1 supplier is the site its orders ship from. Add the suppliers behind it, say which items depend on each, and record a strike, fire, closure, flood or sanctions at a supplier or across a region. The order lines not yet handed over that depend on it are listed with the days of cover from stock at the receiving site, and each shipment at risk gets an exception.</>}>
               The suppliers behind each client’s orders, and which orders and stock are at risk when something happens to one. The map is internal: clients never see it.
             </Intro>
-            {sim && <div className="text-small text-amber">Practice data: shipments are simulated{map.hasSample ? ', and the sample suppliers and closure are made up' : ''}.</div>}
+            {sim && <div className="text-small text-amber">Practice data: shipments are simulated{map.hasSample ? ', and the sample suppliers and closure are made up, with the stock counts behind them' : ''}.</div>}
           </>
         }
       />

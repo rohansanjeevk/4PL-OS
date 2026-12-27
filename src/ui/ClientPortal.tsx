@@ -1,11 +1,12 @@
 // The client portal (#12): the page a client user sees after signing in, in place of the app. It reads only
 // the client-safe copy of the live event log for their own client (`client_events`, kernel/portal.ts), so it
 // holds no costs, carriers' rates, margins, other clients or practice data. Its only writes are a client's own
-// quote requests and answers (#188), through two database functions that force the client to their own.
+// quote requests and answers (#188), forecast comments (#1043), and warehouse notices and dispatch requests (#516),
+// each through a database function that forces the client to their own.
 import { useEffect, useMemo, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { KernelEvent } from '@/kernel/types';
-import { answerPortalQuote, clientEvents, createTrackingLink, listTrackingLinks, portalReference, requestPortalQuote, revokeTrackingLink, trackingLinkFor, type ClientMembership } from '@/kernel/providers/supabase';
+import { answerPortalQuote, clientEvents, proposePortalForecast, createTrackingLink, listTrackingLinks, portalReference, requestPortalDispatch, requestPortalQuote, revokeTrackingLink, sendPortalNotice, trackingLinkFor, type ClientMembership } from '@/kernel/providers/supabase';
 import { PortalAsk } from './PortalAsk';
 import { PortalCustody } from './PortalCustody';
 import { TrackingLink, type TrackingApi } from './TrackingLink';
@@ -16,19 +17,22 @@ import { laneName } from '@/kernel/quote';
 import { sharedStatements } from '@/kernel/recovery';
 import { scorecardLines, sharedPacks, sharedReports } from '@/kernel/clientreport';
 import { QuoteRequestForm } from './QuoteRequestForm';
+import { PortalWarehouse, storesHere, type OnDispatch, type OnNotice } from './PortalWarehouse';
+import { PortalForecastPanel, type OnPropose } from './PortalForecast';
+import { portalForecast } from '@/kernel/demand';
 import { portalCalibration, portalCsv, portalSheet, portalView, withRange, type PortalView } from '@/kernel/portal';
 import { ExportXlsx } from './xlsx';
-import { fmtKg } from '@/kernel/carbon';
+import { fmtKg, partsText } from '@/kernel/carbon';
 import { CLIENT, MODE_LABEL } from '@/kernel/ref';
 import { MEASURE } from '@/kernel/metrics';
 import type { TrackRow } from '@/kernel/client';
-import { Btn, cx, Empty, ModeIcon, Stat } from './bits';
+import { Btn, cx, Empty, ModeIcon, Stat, Waiting } from './bits';
 import { abs, day, signedH } from './format';
 
 const PICK_KEY = 'fourpl.portal';
 const DAYS = 90;
 type Show = 'open' | 'delivered' | 'all';
-type Tab = 'shipments' | 'updates' | 'quotes' | 'statements' | 'reports';
+type Tab = 'shipments' | 'updates' | 'quotes' | 'statements' | 'reports' | 'forecast' | 'warehouse';
 type Load = { s: 'loading' } | { s: 'error'; message: string } | { s: 'ready'; events: KernelEvent[]; at: number; lanesError?: string };
 
 const keyOf = (m: ClientMembership) => `${m.teamId}|${m.clientId}`;
@@ -129,7 +133,7 @@ export function ClientPortal({ sb, members, email, onSignOut }: { sb: SupabaseCl
         </Btn>
       </header>
       <main className="min-h-0 flex-1">
-        {load.s === 'loading' && <p className="px-4 py-6 text-[13px] text-muted">Loading your shipments…</p>}
+        {load.s === 'loading' && <Waiting className="px-4 py-6 text-[13px]">Loading your shipments…</Waiting>}
         {load.s === 'error' && <p className="px-4 py-6 text-[13px] text-red">Your shipments could not be loaded: {load.message}</p>}
         {view && load.s === 'ready' && (
           <Portal
@@ -149,6 +153,18 @@ export function ClientPortal({ sb, members, email, onSignOut }: { sb: SupabaseCl
               await answerPortalQuote(sb, pick.teamId, quoteId, version, answer, reason);
               setTick((t) => t + 1);
             }}
+            onPropose={async (p) => {
+              await proposePortalForecast(sb, pick.teamId, p);
+              setTick((t) => t + 1);
+            }}
+            onNotice={async (n) => {
+              await sendPortalNotice(sb, pick.teamId, n);
+              setTick((t) => t + 1);
+            }}
+            onDispatch={async (r) => {
+              await requestPortalDispatch(sb, pick.teamId, r);
+              setTick((t) => t + 1);
+            }}
           />
         )}
       </main>
@@ -161,13 +177,15 @@ type OnAnswer = (quoteId: string, version: number, answer: 'accepted' | 'decline
 
 type Tracking = { api: TrackingApi; cal: Calibration };
 type Custody = { sb: SupabaseClient; teamId: string };
-function Portal({ view, events, now, loadedAt, lanesError, tracking, custody, onRequest, onAnswer }: { view: PortalView; events: KernelEvent[]; now: number; loadedAt: number; lanesError?: string; tracking?: Tracking; custody?: Custody; onRequest: OnRequest; onAnswer: OnAnswer }) {
+function Portal({ view, events, now, loadedAt, lanesError, tracking, custody, onRequest, onAnswer, onPropose, onNotice, onDispatch }: { view: PortalView; events: KernelEvent[]; now: number; loadedAt: number; lanesError?: string; tracking?: Tracking; custody?: Custody; onRequest: OnRequest; onAnswer: OnAnswer; onPropose: OnPropose; onNotice: OnNotice; onDispatch: OnDispatch }) {
   const [tab, setTab] = useState<Tab>('shipments');
   const quotes = useMemo(() => portalQuotes(events, view.clientId, now), [events, view.clientId, now]);
   const waiting = quotes.filter((q) => q.status === 'offered').length;
   const statements = useMemo(() => sharedStatements(events, view.clientId), [events, view.clientId]);
   const reports = useMemo(() => sharedReports(events, view.clientId), [events, view.clientId]);
   const packs = useMemo(() => sharedPacks(events, view.clientId), [events, view.clientId]);
+  const stores = useMemo(() => storesHere(events, view.clientId), [events, view.clientId]);
+  const forecast = useMemo(() => portalForecast(events, view.clientId), [events, view.clientId]);
   const download = () => {
     const blob = new Blob([portalCsv(events, view.clientId, now, DAYS)], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
@@ -183,7 +201,7 @@ function Portal({ view, events, now, loadedAt, lanesError, tracking, custody, on
         <Stat label="In transit" value={view.open} sub={late ? `${late} expected a day or more after plan` : 'none expected a day or more late'} tone={late ? 'amber' : undefined} />
         <Stat label={`On time, last ${DAYS} days`} value={view.onTime.value == null ? '–' : MEASURE.onTime.format(view.onTime.value)} sub={view.onTime.value == null ? 'no deliveries yet' : `${withRange('onTime', view.onTime)}, ${view.delivered.value} delivered`} />
         <Stat label="Median delivery against plan" value={view.delay.value == null ? '–' : MEASURE.delay.format(view.delay.value)} sub={view.delay.value == null ? 'no deliveries yet' : withRange('delay', view.delay)} />
-        <Stat label={`Emissions, last ${DAYS} days (estimate)`} value={view.co2.value == null ? '–' : MEASURE.co2.format(view.co2.value)} sub="from distance, weight and standard factors, not measured" />
+        <Stat label={`Emissions, last ${DAYS} days (estimate)`} value={view.co2.value == null ? '–' : MEASURE.co2.format(view.co2.value)} sub={view.co2Measured.value == null ? 'from distance, weight and standard factors, not measured' : `from standard factors; a further ${MEASURE.co2Measured.format(view.co2Measured.value)} is on carrier figures, not added`} />
       </section>
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
         <div className="flex flex-wrap gap-1" role="tablist">
@@ -192,7 +210,9 @@ function Portal({ view, events, now, loadedAt, lanesError, tracking, custody, on
               ['shipments', `Shipments (${view.rows.length})`],
               ['updates', `Updates from your team (${view.updates.length})`],
               ['quotes', waiting ? `Quotes (${waiting} to answer)` : `Quotes (${quotes.length})`],
+              ...(stores ? ([['warehouse', 'Warehouse']] as [Tab, string][]) : []),
               ...(reports.length || packs.length ? ([['reports', `Service reports (${reports.length + packs.length})`]] as [Tab, string][]) : []),
+              ...(forecast ? ([['forecast', `Demand forecast (${forecast.cycle})`]] as [Tab, string][]) : []),
               ...(statements.length ? ([['statements', `Recovery statements (${statements.length})`]] as [Tab, string][]) : []),
             ] as [Tab, string][]
           ).map(([t, label]) => (
@@ -208,7 +228,7 @@ function Portal({ view, events, now, loadedAt, lanesError, tracking, custody, on
         {(view.delivered.value || view.open) ? <ExportXlsx label="Download shipments (Excel)" spec={() => portalSheet(events, view.clientId, Date.now(), DAYS)} /> : null}
       </div>
       {custody && tab === 'shipments' && <PortalAsk sb={custody.sb} teamId={custody.teamId} clientId={view.clientId} />}
-      {tab === 'shipments' ? <Shipments view={view} now={now} tracking={tracking} custody={custody} /> : tab === 'updates' ? <Updates view={view} /> : tab === 'statements' ? <Statements statements={statements} /> : tab === 'reports' ? <Reports reports={reports} packs={packs} /> : <Quotes clientId={view.clientId} quotes={quotes} now={now} lanesError={lanesError} onRequest={onRequest} onAnswer={onAnswer} />}
+      {tab === 'shipments' ? <Shipments view={view} now={now} tracking={tracking} custody={custody} /> : tab === 'updates' ? <Updates view={view} /> : tab === 'warehouse' ? <PortalWarehouse events={events} clientId={view.clientId} now={now} onNotice={onNotice} onDispatch={onDispatch} /> : tab === 'statements' ? <Statements statements={statements} /> : tab === 'reports' ? <Reports reports={reports} packs={packs} /> : tab === 'forecast' && forecast ? <PortalForecastPanel forecast={forecast} onPropose={onPropose} /> : <Quotes clientId={view.clientId} quotes={quotes} now={now} lanesError={lanesError} onRequest={onRequest} onAnswer={onAnswer} />}
       <p className="px-4 pb-6 pt-2 text-[11.5px] text-muted">
         Live shipments only. Times are in your time zone; expected times of shipments in transit are forecasts. On time means within the mode&apos;s grace of the planned delivery, and the ranges say how sure each figure is with this many shipments.
         Emissions are estimates from indicative factors per mode, on the structure of ISO 14083, not figures reported by carriers.
@@ -261,7 +281,7 @@ function Shipments({ view, now, tracking, custody }: { view: PortalView; now: nu
                 <th className="pr-2 text-right font-normal">Against plan</th>
                 <th className="pr-2 font-normal">Latest step</th>
                 <th className="pr-2 font-normal">Next step</th>
-                <th className="pr-2 text-right font-normal">CO2e (estimate)</th>
+                <th className="pr-2 text-right font-normal">{shown.some((r) => r.co2MeasuredKg > 0) ? 'CO2e' : 'CO2e (estimate)'}</th>
                 <th className="font-normal">References</th>
               </tr>
             </thead>
@@ -292,7 +312,7 @@ function Shipments({ view, now, tracking, custody }: { view: PortalView; now: nu
                   <td className={cx('tnum pr-2 text-right', r.lateH >= 24 && 'font-semibold text-red')}>{signedH(r.lateH)}</td>
                   <td className="pr-2">{r.last ? `${r.last.what}, ${r.last.where}, ${abs(r.last.at)}` : <span className="text-muted">none yet</span>}</td>
                   <td className="pr-2">{r.next ? `${r.next.what}, ${r.next.where}, ${abs(r.next.at)}` : <span className="text-muted">{r.delivered ? 'delivered' : 'none planned'}</span>}</td>
-                  <td className="tnum pr-2 text-right">{fmtKg(r.co2Kg)}</td>
+                  <td className="tnum pr-2 text-right">{r.co2MeasuredKg > 0 ? partsText({ estimatedKg: r.co2Kg, measuredKg: r.co2MeasuredKg }) : fmtKg(r.co2Kg)}</td>
                   <td className="mono text-[11.5px] text-muted">
                     {Object.entries(r.refs)
                       .map(([key, v]) => `${key} ${v}`)

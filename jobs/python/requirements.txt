@@ -1,0 +1,4 @@
+# Optional libraries for the Python jobs (#448). The jobs run without them (built-in models, standard library only);
+# the nightly and manual runs install these. Never imported by the app, the proxy or the worker.
+statsforecast==2.1.1   # Apache-2.0: AutoETS, AutoARIMA, SeasonalNaive
+pm4py==2.7.23.18       # AGPL-3.0-or-later: runs only inside this batch job, never bundled or served

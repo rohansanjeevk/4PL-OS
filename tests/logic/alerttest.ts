@@ -33,8 +33,7 @@ ok('the link is added only when sending', withLink(msg.text, `https://x.test/act
 ok('tokens are long and random; only the hash is kept', t.length === 43 && newToken() !== t && (await tokenHash(t)).length === 64 && (await tokenHash(t)) !== t);
 
 const ships = new Map([
-  ['s1', { id: 's1', legs: [], mitigations: [] }],
-  ['s2', { id: 's2', legs: [], mitigations: [] }],
+  ...(['1', '2'].map((n) => [`s${n}`, { id: `s${n}`, plan: { ref: `M${n}`, refs: {}, weightKg: 1000 }, legs: [{ seq: 1, mode: 'ocean', from: 'SHA', to: 'NSA', partyId: 'MAEU', details: {}, milestones: [{ code: 'DISCHARGED' }] }], mitigations: [] }]) as [string, object][]),
 ]) as never;
 const d = decisionEvents(plan, ['a1', 'a2'], ships, [], 'user-1', false, at(6));
 ok('approving orders the moves and records the person', d.moves === 2 && d.events.filter((e) => e.type === 'MITIGATION').every((e) => e.actor === 'user-1') && d.events.at(-1)!.type === 'OPS_PLAN_DECIDED');
@@ -56,9 +55,10 @@ ok('moves over the plan budget are refused', /over the plan's budget/.test(refus
 const created = { id: 'p', aggregateId: 'plan-1', shipmentId: '_ops', type: 'OPS_PLAN', plan, occurredAt: at(5), recordedAt: at(5), source: 'system', actor: 'system' } as KernelEvent;
 const rej = rejectionEvent(plan, 'user-1', at(6));
 for (const automatic of [false, true]) {
-  const limited = { ...plan, budgetInr: 40000 };
+  // at the price the move really has, since the Checker prices each again before one is ordered alone (#1189)
+  const limited = { ...plan, budgetInr: 13000, actions: plan.actions.map((a) => ({ ...a, costInr: 7000 })) };
   const first = decisionEvents(limited, ['a1'], ships, [], 'user-1', automatic, at(6), {
-    limits: { level: 2, perActionInr: 20000, perIncidentInr: 40000 }, earned: new Set(['HOT_BOX']),
+    limits: { level: 2, perActionInr: 7000, perIncidentInr: 13000 }, earned: new Set(['HOT_BOX']),
   }).events;
   const state = projectPlans([{ ...created, plan: limited } as KernelEvent, ...first])[0];
   refused = '';
@@ -68,7 +68,7 @@ for (const automatic of [false, true]) {
     refused = String(e);
   }
   ok('later approval counts the earlier ' + (automatic ? 'automatic' : 'manual') + ' order', /over the plan's budget/.test(refused));
-  const exact = decisionEvents({ ...state, budgetInr: 50000 }, ['a1', 'a2'], ships, [], 'user-2', false, at(7));
+  const exact = decisionEvents({ ...state, budgetInr: 14000 }, ['a1', 'a2'], ships, [], 'user-2', false, at(7));
   ok('exact budget orders only the remaining move after auto=' + automatic, exact.moves === 1 && exact.events[0].shipmentId === 's2');
 }
 const p1 = projectPlans([created, rej])[0];

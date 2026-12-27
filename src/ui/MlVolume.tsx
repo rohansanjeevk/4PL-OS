@@ -13,7 +13,7 @@ import { Btn, cx, Intro, PageHead, SectionHead, Stat } from './bits';
 import { Def } from './Explore';
 import { day } from './format';
 import { KeepWatch } from './MlWatches';
-import { BAR_MODEL, BAR_SIMPLE, cap, DIFFERENCE, FIELD, Foot, Questions, seriesName, Steps, usePractice, type Asked } from './mlbits';
+import { cap, DIFFERENCE, FIELD, Foot, MissBars, Questions, seriesName, Steps, usePractice, WeekChart, type Asked } from './mlbits';
 
 const STEPS = ['Question', 'Your data', 'Forecast', 'Result', 'Past check'] as const;
 const KIND: Record<VolumeKind, { label: string; pick: string; counts: string }> = {
@@ -23,6 +23,7 @@ const KIND: Record<VolumeKind, { label: string; pick: string; counts: string }> 
 };
 const n0 = (v: number) => Math.round(v).toLocaleString('en-IN');
 const n1 = VOLUME_MISS.format;
+const CHART = { label: 'Shipments a week', format: n0, unit: ' shipments' };
 
 interface Made {
   series: VolumeSeries;
@@ -73,7 +74,7 @@ export function MlVolume({ ships, watches, start, ...asked }: { ships: Map<strin
     }
   };
 
-  const best = out?.check.best;
+  const best = out?.check.used;
   const mid = best ? best.ahead.reduce((a, w) => a + w.mid, 0) / best.ahead.length : 0;
   const headline =
     step < 3 || !out || !best
@@ -156,7 +157,7 @@ export function MlVolume({ ships, watches, start, ...asked }: { ships: Map<strin
               <Stat label="Weeks with none" value={table.y.filter((v) => !v).length} sub={`of ${table.y.length}`} />
             </div>
             <p className="mt-3 text-muted">{KIND[kind].counts} This week is not finished, so it is left out, and so is the week of the first shipment.</p>
-            {table.y.length > 1 && <Weeks series={table} />}
+            {table.y.length > 1 && <WeekChart y={table.y} thisWeek={table.thisWeek} {...CHART} />}
             <Foot>
               {!table.short && (
                 <Btn kind="solid" onClick={() => setStep(2)}>
@@ -171,7 +172,7 @@ export function MlVolume({ ships, watches, start, ...asked }: { ships: Map<strin
         {step === 2 && table && (
           <>
             <p>
-              The bench tries a trained model beside the plain average of the last 8 weeks{table.y.length >= YEAR_WEEKS ? ' and the same week last year' : ''}, and uses whichever was closest on past weeks.
+              The bench tries a trained model beside the plain average of the last 8 weeks{table.y.length >= YEAR_WEEKS ? ' and the same week last year' : ''}, and uses the average unless another way was clearly closer on past weeks.
             </p>
             <Intro className="mt-2 text-muted" more={<>{mlEngine().volumeLabel}. It chooses how much weight recent weeks get and whether to follow a trend. Each past forecast sees only the weeks before its date. The same data gives the same answer each time.</>}>
               It runs in the background on this computer and takes a moment.
@@ -204,12 +205,12 @@ function verdict(c: VolumeCheck): string {
   if (v === 'better') return 'On past weeks the trained model was clearly closer than the average of the last 8 weeks.';
   if (v === 'worse') return 'On past weeks the average of the last 8 weeks was clearly closer than the trained model.';
   if (v === 'few') return 'There are too few past dates to say whether the trained model beats the average of the last 8 weeks.';
-  return 'On past weeks the trained model and the average of the last 8 weeks were about equally close, so the plain average is just as good here.';
+  return 'On past weeks the trained model and the average of the last 8 weeks were about equally close, so the forecast uses the plain average.';
 }
 
 function Result({ out: { series, check }, onCheck }: { out: Made; onCheck: () => void }) {
   const f = volumeFacts(series.y);
-  const best = check.best;
+  const best = check.used;
   const move = f.last4 - f.before4;
   return (
     <>
@@ -219,7 +220,7 @@ function Result({ out: { series, check }, onCheck }: { out: Made; onCheck: () =>
           See the past check
         </button>
       </p>
-      <Weeks series={series} ahead={best.ahead} />
+      <WeekChart y={series.y} thisWeek={series.thisWeek} ahead={best.ahead} {...CHART} />
       <div className="scroll-x mt-3">
         <table className="w-full max-w-[760px]" aria-label="Forecast by week">
           <thead>
@@ -264,7 +265,6 @@ function Result({ out: { series, check }, onCheck }: { out: Made; onCheck: () =>
 }
 
 function PastCheck({ c }: { c: VolumeCheck }) {
-  const top = Math.max(...c.scores.map((s) => s.miss.value!), 0.1);
   return (
     <>
       <p>
@@ -275,98 +275,16 @@ function PastCheck({ c }: { c: VolumeCheck }) {
         <Def name={VOLUME_MISS.name} text={VOLUME_MISS.definition} />
       </h2>
       <p className="text-small text-muted">Average miss, shipments a week. Shorter is better.</p>
-      <div className="mt-2 grid max-w-[860px] gap-2" role="list" aria-label="Average miss of each way of forecasting">
-        {c.scores.map((s) => (
-          <div key={s.method} role="listitem" className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[210px_minmax(0,1fr)_190px] sm:items-center">
-            <span>
-              {METHOD_TEXT[s.method].label}
-              {s === c.best && <span className="text-muted"> (used)</span>}
-            </span>
-            <span className="h-3.5 rounded-label bg-sel">
-              <span className="block h-full rounded-label" style={{ width: `${(s.miss.value! / top) * 100}%`, background: s.method === 'ets' ? BAR_MODEL : BAR_SIMPLE }} />
-            </span>
-            <span className="tnum sm:text-right">
-              <b>{n1(s.miss.value!)}</b> (likely {n1(s.miss.lo!)} to {n1(s.miss.hi!)})
-            </span>
-          </div>
-        ))}
-      </div>
+      <MissBars rows={c.scores.map((x) => ({ label: METHOD_TEXT[x.method].label, used: x === c.used, model: x.method === 'ets', miss: x.miss }))} format={n1} />
       <p className="mt-3" data-testid="ml-verdict">
         <b>{DIFFERENCE[c.change.verdict]}.</b> {verdict(c)}
       </p>
       <h2 className="mt-5 text-section font-semibold">Did the range hold?</h2>
       <p className="mt-0.5">
-        {rateText(c.best.inside, c.best.tests)} of past weeks fell inside it. It is meant to hold about 80%.{' '}
-        {c.best.inside / c.best.tests < 0.7 ? 'It held less often than that, so allow for more swing than it shows.' : c.best.inside / c.best.tests > 0.9 ? 'It held more often than that, so it is on the wide side.' : ''}
+        {rateText(c.used.inside, c.used.tests)} of past weeks fell inside it. It is meant to hold about 80%.{' '}
+        {c.used.inside / c.used.tests < 0.7 ? 'It held less often than that, so allow for more swing than it shows.' : c.used.inside / c.used.tests > 0.9 ? 'It held more often than that, so it is on the wide side.' : ''}
       </p>
-      <p className="mt-2 text-small text-muted">The way used is the one that did best on these same weeks, so expect the next miss to be a little larger.</p>
+      <p className="mt-2 text-small text-muted">The plain average is used unless another way was clearly closer. The range is as wide as the misses before each date.</p>
     </>
-  );
-}
-
-/** Past weeks, and the weeks ahead with their range. This week is under way, so there is a gap for it. */
-function Weeks({ series, ahead }: { series: VolumeSeries; ahead?: VolumeCheck['best']['ahead'] }) {
-  const y0 = series.y.slice(-52);
-  const from = series.thisWeek - y0.length * WEEK;
-  const W = 760,
-    H = 190,
-    L = 34,
-    R = 10,
-    T = 12,
-    B = 24;
-  const n = y0.length + (ahead ? 1 + ahead.length : 0);
-  const max = Math.max(1, ...y0, ...(ahead ?? []).map((w) => w.hi));
-  const x = (i: number) => L + (i / Math.max(1, n - 1)) * (W - L - R);
-  const y = (v: number) => T + (1 - v / max) * (H - T - B);
-  const at = y0.length + 1; // where the weeks ahead start
-  const line = (p: [number, number][]) => p.map(([a, b], i) => `${i ? 'L' : 'M'}${a.toFixed(1)},${b.toFixed(1)}`).join('');
-  const ticks = [0, Math.floor(y0.length / 2), ...(ahead ? [at] : []), n - 1].filter((v, i, a) => a.indexOf(v) === i);
-  const wk = (i: number) => day(from + i * WEEK);
-  return (
-    <figure className="mt-3 max-w-[760px]">
-      {/* on a phone the chart is wider than the screen: open it at the newest weeks */}
-      <div className="scroll-x" ref={(el) => void (el && (el.scrollLeft = el.scrollWidth))}>
-        <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-sm:min-w-[600px]" role="img" aria-label={ahead ? 'Shipments a week: past weeks and the forecast' : 'Shipments a week'}>
-          {[0, 0.5, 1].map((f) => (
-            <g key={f}>
-              <line x1={L} x2={W - R} y1={y(f * max)} y2={y(f * max)} stroke="currentColor" strokeOpacity={f ? 0.08 : 0.2} />
-              <text x={L - 6} y={y(f * max) + 4} textAnchor="end" fontSize={11} fill="currentColor" fillOpacity={0.6}>
-                {f * max >= 10 || f * max === Math.round(f * max) ? Math.round(f * max) : (f * max).toFixed(1)}
-              </text>
-            </g>
-          ))}
-          {ticks.map((i) => (
-            <text key={i} x={x(i)} y={H - 6} textAnchor={i === n - 1 ? 'end' : i ? 'middle' : 'start'} fontSize={11} fill="currentColor" fillOpacity={0.6}>
-              {wk(i)}
-            </text>
-          ))}
-          {ahead && <path d={`${line([...ahead.map((w, i) => [x(at + i), y(w.hi)] as [number, number]), ...ahead.map((w, i) => [x(at + i), y(w.lo)] as [number, number]).reverse()])}Z`} fill={BAR_SIMPLE} fillOpacity={0.15} />}
-          <path d={line(y0.map((v, i) => [x(i), y(v)]))} fill="none" stroke={BAR_MODEL} strokeWidth={2} />
-          {ahead && <path d={line(ahead.map((w, i) => [x(at + i), y(w.mid)]))} fill="none" stroke={BAR_SIMPLE} strokeWidth={2} />}
-          {y0.map((v, i) => (
-            <circle key={i} cx={x(i)} cy={y(v)} r={4} fill={BAR_MODEL} fillOpacity={0.01}>
-              <title>{`Week of ${wk(i)}: ${v} shipments`}</title>
-            </circle>
-          ))}
-          {ahead?.map((w, i) => (
-            <circle key={`a${i}`} cx={x(at + i)} cy={y(w.mid)} r={4} fill={BAR_SIMPLE}>
-              <title>{`Week of ${wk(at + i)}: about ${n0(w.mid)}, likely ${n0(w.lo)} to ${n0(w.hi)}`}</title>
-            </circle>
-          ))}
-        </svg>
-      </div>
-      {ahead && (
-        <figcaption className="flex flex-wrap gap-x-4 text-small text-muted">
-          <span>
-            <span className="mr-1.5 inline-block h-[2px] w-4 align-middle" style={{ background: BAR_MODEL }} />
-            Past weeks
-          </span>
-          <span>
-            <span className="mr-1.5 inline-block h-[2px] w-4 align-middle" style={{ background: BAR_SIMPLE }} />
-            Forecast, with its likely range
-          </span>
-        </figcaption>
-      )}
-    </figure>
   );
 }

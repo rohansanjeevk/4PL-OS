@@ -1,7 +1,9 @@
 // Container choice (#180): with sample rate cards published, the Loading tab prices 20 ft, 40 ft, high cube
 // and LCL for a sea group and a sea load, marks the cheapest that fits, and a person can set a load's
 // container before it is tendered.
-import { test, expect, sampleRateCards } from './fixtures';
+import { test, expect, sampleRateCards, WITH_3D } from './fixtures';
+
+test.use(WITH_3D);
 
 test('container choice prices the options and sets a planned load’s container', async ({ app }) => {
   const { page } = app;

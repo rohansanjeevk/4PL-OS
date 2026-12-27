@@ -2,7 +2,7 @@
 // as Claude does, opens it, answers the few allowed outside
 // requests locally (so no test depends on the network), stops the globe animating, and collects
 // page errors and console errors so a test can assert there were none.
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Locator, type Page } from '@playwright/test';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ALLOWED_HOSTS } from '../../scripts/bundle-hosts.mjs';
@@ -10,6 +10,10 @@ import { startServer } from '../../scripts/serve-artifact.mjs';
 
 /** The artifact folder; ARTIFACT=path/to/folder tests another copy. */
 export const ARTIFACT_DIR = resolve(process.env.ARTIFACT ?? 'artifact');
+
+/** For a file whose tests open a map or a 3D view: `test.use(WITH_3D)` at the top. Without it the browser has no WebGL or
+ *  WebGPU, so the app shows its flat versions and a 3D view logs an error, which fails a test that checks for none. */
+export const WITH_3D = { launchOptions: { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] } };
 
 export interface App {
   page: Page;
@@ -25,7 +29,9 @@ export async function prepare(page: Page, url: string): Promise<App> {
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(`console: ${m.text().slice(0, 300)}`);
   });
-  await page.addInitScript('window.__GLOBE_STATIC = true;');
+  // the same practice shipments every run (kernel/sim.ts): random ones left a test without the case it needs now and
+  // then (#879). PRACTICE_SEED=n tries another set.
+  await page.addInitScript(`window.__GLOBE_STATIC = true; window.__PRACTICE_SEED = ${Number(process.env.PRACTICE_SEED) || 1};`);
   const own = new URL(url).origin;
   await page.route(/^https?:\/\//, (route) => {
     const u = route.request().url();
@@ -66,6 +72,35 @@ export const test = base.extend<{ app: App }, { site: { url: string; requests: s
 });
 export { expect };
 
+/**
+ * Lets a test move the page's clock on with `ahead`; call it before opening the app. Time passes as usual until then.
+ * Playwright's clock also swaps the browser's frame timer for a plain 16 ms one, which asks a software-drawn map for
+ * frames faster than it can paint them (a screenshot then took up to a minute), so the browser's own one is put back.
+ */
+export async function movableClock(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __frames: [typeof requestAnimationFrame, typeof cancelAnimationFrame] };
+    w.__frames = [window.requestAnimationFrame.bind(window), window.cancelAnimationFrame.bind(window)];
+  });
+  await page.clock.install();
+  await page.addInitScript(() => {
+    const [ask, cancel] = (window as unknown as { __frames: [typeof requestAnimationFrame, typeof cancelAnimationFrame] }).__frames;
+    window.requestAnimationFrame = (cb) => ask(() => cb(performance.now()));
+    window.cancelAnimationFrame = cancel;
+  });
+}
+
+/**
+ * Waits for something the simulator brings about in a minute or more, by moving the page's clock on 20 seconds at a time
+ * (#879). The test calls `movableClock` before it opens the app.
+ */
+export async function ahead(page: Page, seen: Locator, message: string) {
+  await expect(async () => {
+    if (!(await seen.isVisible())) await page.clock.fastForward(20_000);
+    await expect(seen, message).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 180_000 });
+}
+
 /** Loads the guided demo's practice network (about 100 shipments in flight and 60 days of history), then leaves the demo. */
 export async function loadDemo(app: App) {
   const { page } = app;
@@ -93,4 +128,42 @@ export async function sampleRateCards(page: Page) {
   await expect(cards.or(btn).first()).toBeVisible({ timeout: 30_000 });
   if (!(await cards.isVisible())) await btn.click({ timeout: 5_000 }).catch(() => {}); // the seed may land first
   await expect(cards).toBeVisible({ timeout: 30_000 });
+}
+
+/**
+ * A shipment on its way with no papers, by its reference: one of the demo's, `from` a given origin if named, with the
+ * papers the simulator gave it taken out of this browser's store. A test that attaches its own papers starts from this,
+ * so it never depends on which papers a random demo shipment happened to get (#1228).
+ */
+export async function paperless(page: Page, from?: string): Promise<string> {
+  let ref = '';
+  await expect(async () => {
+    ref = await page.evaluate((origin) => {
+      type Ev = { type: string; shipmentId: string; classifier?: string; code?: string; plan?: { ref: string; origin: string; sim?: unknown } };
+      type Stored = { event?: Ev; events?: Ev[] };
+      const KEY = 'fourpl-os-local-v1';
+      const store = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, Stored>;
+      const all = Object.values(store).flatMap((d) => (d.event ? [d.event] : (d.events ?? [])));
+      const acts = (id: string) => new Set(all.filter((e) => e.shipmentId === id && e.type === 'MILESTONE' && e.classifier === 'ACT').map((e) => e.code));
+      const moving = (id: string) => (acts(id).has('DEPARTED') || acts(id).has('PICKED_UP')) && !acts(id).has('ARRIVED') && !acts(id).has('DELIVERED');
+      const s = all.find((e) => e.type === 'SHIPMENT_CREATED' && (!origin || e.plan!.origin === origin) && moving(e.shipmentId));
+      if (!s) return '';
+      delete s.plan!.sim; // the simulator adds nothing more to it
+      const gone = (e: Ev) => e.type === 'DOC_ATTACHED' && e.shipmentId === s.shipmentId;
+      const kept = Object.entries(store).filter(([, d]) => !(d.event && gone(d.event))).map(([path, d]) => [path, d.events ? { ...d, events: d.events.filter((e) => !gone(e)) } : d]);
+      localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(kept)));
+      return s.plan!.ref;
+    }, from);
+    expect(ref).not.toBe('');
+    await page.reload();
+    await expect(page.locator('main')).toBeVisible();
+    // a write that was waiting when the page closed could have put them back
+    const back = await page.evaluate((r) => {
+      const evs = Object.values(JSON.parse(localStorage.getItem('fourpl-os-local-v1') ?? '{}') as Record<string, { event?: { type: string }; events?: { type: string }[] }>).flatMap((d) => (d.event ? [d.event] : (d.events ?? []))) as { type: string; shipmentId: string; plan?: { ref: string; sim?: unknown } }[];
+      const s = evs.find((e) => e.plan?.ref === r)!;
+      return !!s.plan!.sim || evs.some((e) => e.type === 'DOC_ATTACHED' && e.shipmentId === s.shipmentId);
+    }, ref);
+    expect(back).toBe(false);
+  }).toPass({ timeout: 60_000 });
+  return ref;
 }

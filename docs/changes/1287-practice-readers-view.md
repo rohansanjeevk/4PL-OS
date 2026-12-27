@@ -1,0 +1,3 @@
+## Practice readers view in the sandbox (#1287)
+
+Sim & data gains a Practice readers section listing the offline readers behind `kernel/sources.ts` — SAP, NetSuite, Dynamics, Zoho, project44, FourKites, Oracle OTM, SAP TM, Tive, Overhaul and ONDC quotes and status — each labelled simulated with what it reads. Loading a reader’s built-in sample shows the candidates it would make, what the sample refused, and what a copy with one reference broken on purpose is refused for, with reasons. Sandbox only, lazy-loaded, and nothing is written to the log; the reader files are unchanged. Academy wrap-up, tour step and README row included; no processes-hub card exists for connectors, so none was added.

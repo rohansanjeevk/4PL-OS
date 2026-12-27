@@ -13,15 +13,22 @@ import type { Incident } from './radar';
 import { runTwin, type CostModel, type Effect, type Mods, type StepModel } from './twin';
 import { candidatesFor, defaultCapacity, LEVER, resourceLabel, type Candidate, type LeverKind } from './mitigate';
 import type { FamilyId } from './eventfamily';
+import { checkMoves } from './checker';
 
-export type AgentId = 'twin' | 'lead' | 'carrier' | 'customs' | 'finance' | 'comms';
-export const AGENT: Record<AgentId, { name: string; role: string }> = {
-  twin: { name: 'Twin analyst', role: 'Prices every option by simulating it' },
-  lead: { name: 'Tower lead', role: 'Sets priorities and owns the plan' },
-  carrier: { name: 'Carrier desk', role: 'Terminals, hauliers and carrier recovery' },
-  customs: { name: 'Customs desk', role: 'Brokers and clearance' },
-  finance: { name: 'Finance', role: 'Checks cost against exposure' },
-  comms: { name: 'Client comms', role: 'Tells clients early, with dates' },
+/** The team: the six who sit in this room, and the desks that only do everyday work (#1180, agents/registry.ts). A job
+ *  belongs to one of them; never add a second agent for a job one already has. */
+export type AgentId = 'twin' | 'lead' | 'carrier' | 'customs' | 'finance' | 'comms' | 'intake' | 'planning' | 'checker';
+export const ROOM: AgentId[] = ['twin', 'lead', 'carrier', 'customs', 'finance', 'comms'];
+export const AGENT: Record<AgentId, { name: string; role: string; mark: string }> = {
+  twin: { name: 'Twin analyst', role: 'Prices every option by simulating it', mark: 'TW' },
+  lead: { name: 'Tower lead', role: 'Sets priorities and owns the plan', mark: 'TL' },
+  carrier: { name: 'Carrier desk', role: 'Terminals, hauliers and carrier recovery', mark: 'CD' },
+  customs: { name: 'Customs desk', role: 'Brokers and clearance', mark: 'CU' },
+  finance: { name: 'Finance', role: 'Checks cost against exposure', mark: 'FI' },
+  comms: { name: 'Client comms', role: 'Tells clients early, with dates', mark: 'CC' },
+  intake: { name: 'Intake desk', role: 'Reads mail and documents', mark: 'IN' },
+  planning: { name: 'Planning desk', role: 'Watches demand, stock and trips', mark: 'PL' },
+  checker: { name: 'Checker', role: 'Looks for faults in what the others propose', mark: 'CH' },
 };
 export interface Msg {
   agent: AgentId;
@@ -238,7 +245,7 @@ export function decisionEvents(
   if (bad.length) throw new Error(`Not moves of plan ${plan.ref}: ${bad.join(', ')}`);
   const previous = new Set(plan.decided?.approved ?? []);
   const combined = new Set([...previous, ...approved]);
-  const total = plan.actions.filter((a) => combined.has(a.id)).reduce((s, a) => s + a.costInr, 0);
+  let total = plan.actions.filter((a) => combined.has(a.id)).reduce((s, a) => s + a.costInr, 0);
   if (total > plan.budgetInr) throw new Error(`The moves cost ${Math.round(total)} INR, over the plan's budget of ${Math.round(plan.budgetInr)} INR`);
   // with no person approving, every move must be one the limits in force allow: an earned kind, under the per-move
   // limit, the set within the per-incident limit (#247). With no limits given, nothing is ordered alone.
@@ -247,6 +254,11 @@ export function decisionEvents(
     const ok = new Set(withinLimits(plan, alone.limits, alone.earned));
     const over = approved.filter((id) => !ok.has(id));
     if (over.length) throw new Error(`Not within the limit for acting alone, so a person must approve: ${over.join(', ')}`);
+    // the Checker reads each move again (#1189): one with a fault is left in the plan for a person
+    const faults = checkMoves(plan, approved, ships);
+    approved = approved.filter((id) => !faults.has(id));
+    if (!approved.length) return { events: [], moves: 0, exceptions: 0 };
+    total = plan.actions.filter((a) => previous.has(a.id) || approved.includes(a.id)).reduce((s, a) => s + a.costInr, 0);
   }
   const events: KernelEvent[] = [];
   let moves = 0;

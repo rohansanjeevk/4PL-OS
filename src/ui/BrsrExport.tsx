@@ -87,7 +87,7 @@ export function BrsrExport({ clientId, ships }: { clientId: string; ships: Shipm
           Print or save as PDF
         </Btn>
         <span className="text-[12px] text-muted" data-testid="brsr-summary">
-          {pack.report.shipments ? `${pack.report.shipments.toLocaleString('en-IN')} shipments, ${t(pack.report.total.kg)} t CO2e (likely ${t(pack.report.total.lo)} to ${t(pack.report.total.hi)} t)` : 'No deliveries in that year.'}
+          {pack.report.shipments ? `${pack.report.shipments.toLocaleString('en-IN')} shipments, ${t(pack.report.total.kg)} t CO2e (likely ${t(pack.report.total.lo)} to ${t(pack.report.total.hi)} t)${pack.report.measured.kg > 0 ? `: ${t(pack.report.estimated.kg)} t estimated, ${t(pack.report.measured.kg)} t measured` : ', all estimated'}` : 'No deliveries in that year.'}
         </span>
       </div>
       {pack.placeholders && <p className="mt-1.5 text-[12px] text-muted">Some tonne-km rest on placeholder factors. Enter carrier figures or GLEC defaults before sending this to a customer.</p>}
@@ -118,8 +118,9 @@ export function BrsrExport({ clientId, ships }: { clientId: string; ships: Shipm
                     <tr className="border-b border-gray-400 text-left">
                       <th>Mode</th>
                       <th>Tonne-km</th>
-                      <th>t CO2e</th>
+                      <th>Estimated, t CO2e</th>
                       <th>Likely range, t</th>
+                      {pack.report.measured.kg > 0 && <th>Measured, t CO2e</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -127,10 +128,11 @@ export function BrsrExport({ clientId, ships }: { clientId: string; ships: Shipm
                       <tr key={m.mode} className="border-b border-gray-200">
                         <td>{MODE_LABEL[m.mode]}</td>
                         <td>{m.tkm.toLocaleString('en-IN')}</td>
-                        <td>{t(m.total.kg)}</td>
+                        <td>{t(m.estimated.kg)}</td>
                         <td>
-                          {t(m.total.lo)} to {t(m.total.hi)}
+                          {t(m.estimated.lo)} to {t(m.estimated.hi)}
                         </td>
+                        {pack.report.measured.kg > 0 && <td>{m.measured.kg > 0 ? `${t(m.measured.kg)} (${t(m.measured.lo)} to ${t(m.measured.hi)})` : 'none'}</td>}
                       </tr>
                     ))}
                   </tbody>

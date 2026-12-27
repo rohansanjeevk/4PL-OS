@@ -56,7 +56,7 @@ export function PromiseDates({ s }: { s: ShipmentState }) {
           </dl>
           <div className="mt-2">
             {!opts ? (
-              <Btn
+              <Btn busy={!!busy}
                 kind="line"
                 disabled={busy}
                 onClick={() => {

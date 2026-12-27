@@ -24,6 +24,7 @@ import { AiError, createClaudeDoc, reportSummary } from '@/kernel/ai';
 import type { Mode } from '@/kernel/types';
 
 const IbpCycleView = lazy(() => import('./IbpCycle').then((m) => ({ default: m.IbpCycleView })));
+const PlanningDeskView = lazy(() => import('./PlanningDesk').then((m) => ({ default: m.PlanningDesk })));
 const LongHorizonView = lazy(() => import('./LongHorizon').then((m) => ({ default: m.LongHorizon })));
 
 const inr = (v: number) => money(Math.round(v), 'INR');
@@ -48,6 +49,7 @@ type Range = '30' | '60' | '90' | 'mtd';
 import { GeneratedViews } from './Evolution';
 import { useDemoCmd } from './demoBus';
 import { Def, Explore } from './Explore';
+import { DashboardSpread } from './charts/SpreadPanel';
 import { Explain } from './Explain';
 import { Value } from './Value';
 import { MonthEndView } from './MonthEnd';
@@ -63,6 +65,7 @@ import { CarbonFactors } from './CarbonFactors';
 import { CbamPack } from './CbamPack';
 import { DemandPlanning, MlBench, SupplyPlanning, PlanMoney, Loading } from './screens';
 import { ClientEmissions } from './EmissionsClient';
+import { EmissionsFlow } from './EmissionsFlow';
 import { ProcessMapView } from './ProcessMap';
 import { ContractLife } from './ContractLife';
 import { ClientLife } from './ClientLife';
@@ -77,31 +80,35 @@ import { lineOtif, ordersByShipment, stockAtRisk } from '@/kernel/stock';
 import { buildRows, MEASURE, OTHER_DEFINITIONS, rateText, wilson } from '@/kernel/metrics';
 import { monthOf } from '@/kernel/monthend';
 import { slaBudget, targetFor } from '@/kernel/slabudget';
-import { emissions, fmtKg, HUB_KG_PER_T, INTENSITY, type Emissions } from '@/kernel/carbon';
+import { chainKg, emissions, fmtKg, HUB_KG_PER_T, INTENSITY, partsText, type Co2Parts, type Emissions } from '@/kernel/carbon';
 import { clientReport, modalShift, projectEmissionTargets, targetStatus, trend } from '@/kernel/carbonreport';
 import { electricDefaults, electricModel, savedElectric } from '@/kernel/electric';
 import { DEFAULT_TRUCK } from '@/kernel/shouldcost';
 import { sources } from '@/kernel/sources';
 import { DEFAULT_PATH_SETTINGS, PATH_ASSUMPTIONS, clientPathway, pathway } from '@/kernel/carbonpath';
 
-function EmissionsView({ em, extra }: { em: Emissions; extra?: React.ReactNode }) {
+function EmissionsView({ em, flow, extra }: { em: Emissions; flow: React.ReactNode; extra?: React.ReactNode }) {
   const k = useKernel();
   if (!em.shipments) return <div className="scroll-y h-full"><CarbonFactors /><Empty title="No deliveries in this period">Emissions are counted for shipments delivered in the selected range. Widen the range, or backfill history in Sim &amp; data.</Empty></div>;
   const air = em.byMode.find((m) => m.mode === 'air');
-  const Bars = ({ rows, unit }: { rows: { label: string; value: number; note?: string }[]; unit: string }) => {
-    const max = Math.max(1, ...rows.map((r) => r.value));
+  const both = em.measuredKg > 0;
+  /** Estimated and measured as two bars on one scale, never stacked and never added. */
+  const Bars = ({ rows }: { rows: ({ label: string; note?: string } & Co2Parts)[] }) => {
+    const max = Math.max(1, ...rows.flatMap((r) => [r.estimatedKg, r.measuredKg]));
+    const width = (kg: number) => `${Math.max(0.5, (kg / max) * 100)}%`;
     return (
-      <div className="space-y-[5px]">
+      <div className="space-y-2.5">
         {rows.map((r) => (
-          <div key={r.label} className="grid grid-cols-[minmax(0,1fr)_48px_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,150px)] xl:grid-cols-[minmax(0,200px)_minmax(0,1fr)_minmax(0,150px)] text-[12.5px]" title={`${r.label}: ${fmtKg(r.value)} ${unit}${r.note ? ` · ${r.note}` : ''}`}>
-            <span className="truncate">{r.label}</span>
-            <span className="h-[12px]">
-              <span className="block h-full rounded-r-[4px]" style={{ width: `${Math.max(0.5, (r.value / max) * 100)}%`, background: 'var(--s1)' }} />
-            </span>
-            <span className="tnum truncate text-right">
-              {fmtKg(r.value)}
-              {r.note ? <span className="text-muted"> · {r.note}</span> : null}
-            </span>
+          <div key={r.label} className="text-body" title={`${r.label}: ${partsText(r)} CO2e${r.note ? ` · ${r.note}` : ''}`}>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <span className="truncate">{r.label}</span>
+              <span className="tnum">
+                {both ? partsText(r) : fmtKg(r.estimatedKg)}
+                {r.note ? <span className="text-muted"> · {r.note}</span> : null}
+              </span>
+            </div>
+            {(r.estimatedKg > 0 || !(r.measuredKg > 0)) && <div className="mt-1 h-[4px] rounded-full" style={{ width: width(r.estimatedKg), background: 'var(--s1)' }} />}
+            {r.measuredKg > 0 && <div className="mt-1 h-[4px] rounded-full" style={{ width: width(r.measuredKg), background: 'var(--s2)' }} />}
           </div>
         ))}
       </div>
@@ -109,33 +116,34 @@ function EmissionsView({ em, extra }: { em: Emissions; extra?: React.ReactNode }
   };
   return (
     <div className="scroll-y h-full">
-      <PageHead title={`About ${fmtKg(em.kg)} CO2e from delivered freight`} sub={<>An estimate, well-to-wheel, for shipments delivered in the dates above.{k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: the shipments are simulated.</div>}</>} />
-      <CarbonFactors />
+      <PageHead title={both ? `About ${fmtKg(em.estimatedKg)} estimated and ${fmtKg(em.measuredKg)} measured CO2e from delivered freight` : `About ${fmtKg(em.estimatedKg)} CO2e from delivered freight`} sub={<>{both ? 'Well-to-wheel, for shipments delivered in the dates above. The two rest on different evidence, so they are never added.' : 'An estimate, well-to-wheel, for shipments delivered in the dates above.'}{k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: the shipments are simulated.</div>}</>} />
       <div className="stat-row border-b border-line bg-panel">
-        <Tile label="Estimated emissions, delivered freight" value={`${fmtKg(em.kg)} CO2e`} sub={`${em.shipments} shipments, well-to-wheel`} />
+        <Tile label="Estimated emissions, delivered freight" value={`${fmtKg(em.estimatedKg)} CO2e`} sub={`${em.shipments} shipments, well-to-wheel`} />
+        {both && <Tile label="Measured emissions, delivered freight" value={`${fmtKg(em.measuredKg)} CO2e`} sub={`${Math.round((em.measuredTkm / em.tkm) * 100)}% of the tonne-km, on a carrier figure or entered default`} />}
         <Tile label="Intensity" value={`${em.intensity} g`} sub="CO2e per tonne-km, whole chain" />
-        <Tile label="Per shipment" value={fmtKg(em.kg / em.shipments)} sub={`${Math.round(em.tkm / 1000).toLocaleString('en-IN')} thousand tonne-km moved`} />
-        <Tile label="Air freight share" value={air ? `${Math.round((air.kg / em.kg) * 100)}%` : '0%'} sub={air ? `from ${Math.round((air.tkm / em.tkm) * 100)}% of the tonne-km` : 'no air legs in this period'} />
+        <Tile label={both ? 'Estimated, per shipment' : 'Per shipment'} value={fmtKg(em.estimatedKg / em.shipments)} sub={`${both ? `and ${fmtKg(em.measuredKg / em.shipments)} measured · ` : ''}${Math.round(em.tkm / 1000).toLocaleString('en-IN')} thousand tonne-km moved`} />
+        <Tile label="Air freight share" value={air ? `${Math.round((chainKg(air) / chainKg(em)) * 100)}%` : '0%'} sub={air ? `from ${Math.round((air.tkm / em.tkm) * 100)}% of the tonne-km` : 'no air legs in this period'} />
       </div>
-      <div className="grid gap-px bg-line lg:grid-cols-2">
+      {flow}
+      <div className="grid gap-px bg-line lg:grid-cols-3">
         <div className="bg-bg">
           <Section title="By mode" note="kg CO2e, with each mode’s own intensity">
-            <Bars unit="CO2e" rows={em.byMode.filter((m) => m.kg > 0).map((m) => ({ label: MODE_LABEL[m.mode], value: m.kg, note: m.tkm ? `${Math.round((m.kg * 1000) / m.tkm)} g/tkm` : 'handling' }))} />
-          </Section>
-          <Section title="By client" note="what each client’s freight emitted: their Scope 3 transport">
-            <Bars unit="CO2e" rows={em.byClient.map((c) => ({ label: CLIENT[c.clientId]?.short ?? c.clientId, value: c.kg, note: `${c.shipments} shipments` }))} />
+            <Bars rows={em.byMode.filter((m) => chainKg(m) > 0).map((m) => ({ ...m, label: MODE_LABEL[m.mode], note: m.tkm ? `${Math.round(m.intensity)} g/tkm` : 'handling' }))} />
           </Section>
         </div>
         <div className="bg-bg">
-          <Section title="By lane" note="total, and per shipment">
-            <Bars unit="CO2e" rows={em.byLane.slice(0, 9).map((l) => ({ label: l.lane, value: l.kg, note: `${fmtKg(l.perShipmentKg)} each` }))} />
+          <Section title="By route type" note={both ? 'estimated and measured apart' : 'estimated, and per shipment'}>
+            <Bars rows={em.byLane.slice(0, 9).map((l) => ({ ...l, label: l.lane, note: both ? `${l.shipments} shipment${l.shipments === 1 ? '' : 's'}` : `${fmtKg(l.estimatedKg / l.shipments)} each` }))} />
           </Section>
-          <Section title="By carrier" note="total, and intensity per tonne-km">
-            <Bars unit="CO2e" rows={em.byCarrier.slice(0, 9).map((c) => ({ label: c.name, value: c.kg, note: `${c.intensity} g/tkm` }))} />
+        </div>
+        <div className="bg-bg">
+          <Section title="By carrier" note={both ? 'estimated and measured apart, and intensity' : 'estimated, and intensity per tonne-km'}>
+            <Bars rows={em.byCarrier.slice(0, 9).map((c) => ({ ...c, label: c.name, note: `${c.intensity} g/tkm` }))} />
           </Section>
         </div>
       </div>
       {extra}
+      <CarbonFactors />
       <div className="border-t border-line bg-panel px-4 py-3 text-[12.5px] text-muted">
         <span className="font-medium text-ink">Method. </span>
         Estimated from tonne-km and well-to-wheel factors, plus {HUB_KG_PER_T} kg per tonne at each port or airport handling. Where no row matches, the simulated carrier index adjusts a placeholder of {INTENSITY.ocean} g ocean, {INTENSITY.air} g air or {INTENSITY.road} g road per tonne-km.
@@ -165,6 +173,7 @@ const ANALYTICS_VIEWS = [
   ['demand', 'Demand planning'],
   ['supply', 'Supply planning'],
   ['money', 'Plan in money'],
+  ['desk', 'Planning desk'],
   ['ibp', 'IBP monthly cycle'],
   ['horizon', 'Long horizon'],
   ['quality', 'Prediction quality'],
@@ -202,7 +211,7 @@ export function Analytics() {
   }, [range, client, mode, k.now]);
   const allShips = useMemo(() => (k.archived.size ? new Map([...k.archived, ...k.shipments]) : k.shipments), [k.archived, k.shipments]);
   const a = useMemo(() => compute(f, allShips, k.exceptions, k.invoices, k.contractFor, k.orders, k.loads), [f, allShips, k.exceptions, k.invoices, k.contractFor, k.orders, k.loads]);
-  const [tab, setTab] = useState<'dash' | 'changes' | 'dq' | 'fc' | 'targets' | 'peers' | 'providers' | 'tree' | 'digest' | 'sql' | 'explore' | 'explain' | 'factors' | 'process' | 'value' | 'report' | 'gen' | 'co2' | 'month' | 'quality' | 'opps' | 'carriers' | 'tenders' | 'serve' | 'spend' | 'budget' | 'ownindex' | 'board' | 'cbam' | 'demand' | 'supply' | 'contracts' | 'soe' | 'stockpolicy' | 'lifecycle' | 'ibp' | 'horizon' | 'capa' | 'money' | 'ml'>(() => {
+  const [tab, setTab] = useState<'dash' | 'changes' | 'dq' | 'fc' | 'targets' | 'peers' | 'providers' | 'tree' | 'digest' | 'sql' | 'explore' | 'explain' | 'factors' | 'process' | 'value' | 'report' | 'gen' | 'co2' | 'month' | 'quality' | 'opps' | 'carriers' | 'tenders' | 'serve' | 'spend' | 'budget' | 'ownindex' | 'board' | 'cbam' | 'demand' | 'supply' | 'contracts' | 'soe' | 'stockpolicy' | 'lifecycle' | 'desk' | 'ibp' | 'horizon' | 'capa' | 'money' | 'ml'>(() => {
     // a processes-hub card (#728) lands on its tab: it leaves this flag before navigating
     try {
       const want = sessionStorage.getItem('fourpl-analytics-tab');
@@ -267,7 +276,7 @@ export function Analytics() {
       <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
         <TabNav app="analytics" name="Analytics views" front={split.front} more={split.more} open={tab} label={(t) => ANALYTICS_VIEWS.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} />
         <div className="scroll-y min-h-0 min-w-0 flex-1">
-        {tab === 'dash' ? <Dashboard a={a} f={f} onExplain={openExplain} /> : tab === 'changes' ? <ChangesView f={f} ships={allShips} onExplain={openExplain} /> : tab === 'dq' ? <DataQualityView ships={allShips} /> : tab === 'fc' ? <ForecastsView f={f} ships={allShips} /> : tab === 'targets' ? <TargetsView f={f} ships={allShips} /> : tab === 'sql' ? <WorkbenchView /> : tab === 'digest' ? <DigestsView ships={allShips} onOpen={(t) => setTab(t === 'dq' ? 'dq' : t === 'tree' ? 'tree' : t === 'targets' ? 'targets' : 'changes')} /> : tab === 'tree' ? <KpiTreeView f={f} ships={allShips} /> : tab === 'peers' ? <PeersView f={f} ships={allShips} /> : tab === 'providers' ? <ProviderCompareView f={f} ships={allShips} /> : tab === 'value' ? <Value f={f} /> : tab === 'process' ? <ProcessMapView f={f} ships={allShips} /> : tab === 'explain' ? <Explain f={f} ships={allShips} measureId={explainM} setMeasureId={setExplainM} /> : tab === 'explore' ? <Explore f={f} ships={allShips} /> : tab === 'factors' ? <FactorsView f={f} ships={allShips} /> : tab === 'month' ? <MonthEndView f={f} /> : tab === 'quality' ? <QualityView f={f} /> : tab === 'capa' ? <Suspense fallback={<p>Loading quality improvement…</p>}><CapaView /></Suspense> : tab === 'opps' ? <OpportunitiesView f={f} /> : tab === 'carriers' ? <CarriersView f={f} /> : tab === 'tenders' ? <TendersView /> : tab === 'serve' ? <CostServeView f={f} /> : tab === 'spend' ? <SpendView /> : tab === 'budget' ? <FreightBudgetView /> : tab === 'ownindex' ? <OwnIndexView /> : tab === 'board' ? <BoardView /> : tab === 'gen' ? <GeneratedViews /> : tab === 'cbam' ? <CbamPack /> : tab === 'demand' ? <Loading><DemandPlanning /></Loading> : tab === 'supply' ? <Loading><SupplyPlanning /></Loading> : tab === 'money' ? <Loading><PlanMoney /></Loading> : tab === 'ibp' ? <Suspense fallback={<p>Loading IBP cycle…</p>}><IbpCycleView /></Suspense> : tab === 'horizon' ? <Suspense fallback={<p>Loading long horizon…</p>}><LongHorizonView /></Suspense> : tab === 'ml' ? <Loading><MlBench ships={allShips} /></Loading> : tab === 'contracts' ? <ContractLife /> : tab === 'soe' ? <SoeWeekly /> : tab === 'stockpolicy' ? <InventoryPolicy /> : tab === 'lifecycle' ? <ClientLife /> : tab === 'co2' ? <EmissionsView em={em} extra={<><ClientEmissions f={f} ships={allShips} /><DecarbonProgramme ships={allShips} /></>} /> : <Report a={a} f={f} />}
+        {tab === 'dash' ? <Dashboard a={a} f={f} onExplain={openExplain} /> : tab === 'changes' ? <ChangesView f={f} ships={allShips} onExplain={openExplain} /> : tab === 'dq' ? <DataQualityView ships={allShips} /> : tab === 'fc' ? <ForecastsView f={f} ships={allShips} /> : tab === 'targets' ? <TargetsView f={f} ships={allShips} /> : tab === 'sql' ? <WorkbenchView /> : tab === 'digest' ? <DigestsView ships={allShips} onOpen={(t) => setTab(t === 'dq' ? 'dq' : t === 'tree' ? 'tree' : t === 'targets' ? 'targets' : 'changes')} /> : tab === 'tree' ? <KpiTreeView f={f} ships={allShips} /> : tab === 'peers' ? <PeersView f={f} ships={allShips} /> : tab === 'providers' ? <ProviderCompareView f={f} ships={allShips} /> : tab === 'value' ? <Value f={f} /> : tab === 'process' ? <ProcessMapView f={f} ships={allShips} /> : tab === 'explain' ? <Explain f={f} ships={allShips} measureId={explainM} setMeasureId={setExplainM} /> : tab === 'explore' ? <Explore f={f} ships={allShips} /> : tab === 'factors' ? <FactorsView f={f} ships={allShips} /> : tab === 'month' ? <MonthEndView f={f} /> : tab === 'quality' ? <QualityView f={f} /> : tab === 'capa' ? <Suspense fallback={<p>Loading quality improvement…</p>}><CapaView /></Suspense> : tab === 'opps' ? <OpportunitiesView f={f} /> : tab === 'carriers' ? <CarriersView f={f} /> : tab === 'tenders' ? <TendersView /> : tab === 'serve' ? <CostServeView f={f} /> : tab === 'spend' ? <SpendView /> : tab === 'budget' ? <FreightBudgetView /> : tab === 'ownindex' ? <OwnIndexView /> : tab === 'board' ? <BoardView /> : tab === 'gen' ? <GeneratedViews /> : tab === 'cbam' ? <CbamPack /> : tab === 'demand' ? <Loading><DemandPlanning /></Loading> : tab === 'supply' ? <Loading><SupplyPlanning /></Loading> : tab === 'money' ? <Loading><PlanMoney /></Loading> : tab === 'desk' ? <Loading><PlanningDeskView /></Loading> : tab === 'ibp' ? <Suspense fallback={<p>Loading IBP cycle…</p>}><IbpCycleView /></Suspense> : tab === 'horizon' ? <Suspense fallback={<p>Loading long horizon…</p>}><LongHorizonView /></Suspense> : tab === 'ml' ? <Loading><MlBench ships={allShips} /></Loading> : tab === 'contracts' ? <ContractLife /> : tab === 'soe' ? <SoeWeekly /> : tab === 'stockpolicy' ? <InventoryPolicy /> : tab === 'lifecycle' ? <ClientLife /> : tab === 'co2' ? <EmissionsView em={em} flow={<EmissionsFlow f={f} ships={allShips} simulated={k.workspace === 'sandbox'} />} extra={<><ClientEmissions f={f} ships={allShips} /><DecarbonProgramme ships={allShips} /></>} /> : <Report a={a} f={f} />}
         </div>
       </div>
     </div>
@@ -314,13 +323,14 @@ function Dashboard({ a, f, onExplain }: { a: A; f: Filter; onExplain: (measureId
         />
       </div>
 
+      <DashboardSpread f={f} />
       <div className="grid gap-px bg-line xl:grid-cols-2">
         <Section title="On-time rate by week" note="Hover for the week's numbers.">
           <WeeklyLine data={a.weekly} />
           <WeeklyBars data={a.weekly} />
         </Section>
-        <Section title="Delivery vs plan by lane" note="Dot is the median; the bar spans the middle half of shipments (25th to 75th percentile).">
-          <LaneChart lanes={a.lanes} />
+        <Section title="Exceptions by rule" note={a.exc.length ? undefined : 'No exceptions in range.'}>
+          <RuleBars data={a.exc} />
         </Section>
       </div>
       <div className="grid gap-px bg-line xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
@@ -344,9 +354,6 @@ function Dashboard({ a, f, onExplain }: { a: A; f: Filter; onExplain: (measureId
                 </div>
               ))}
             </div>
-          </Section>
-          <Section title="Exceptions by rule" note={a.exc.length ? undefined : 'No exceptions in range.'}>
-            <RuleBars data={a.exc} />
           </Section>
         </div>
       </div>
@@ -535,54 +542,6 @@ function WeeklyBars({ data }: { data: A['weekly'] }) {
           <div className="text-muted">Week of {day(data[hov].start)}</div>
           <div className="tnum">
             {data[hov].onTime} on time · {data[hov].delivered - data[hov].onTime} late
-          </div>
-        </Tip>
-      )}
-    </div>
-  );
-}
-
-function LaneChart({ lanes }: { lanes: A['lanes'] }) {
-  const [ref, w] = useWidth<HTMLDivElement>();
-  const [hov, setHov] = useState<number | null>(null);
-  const labelW = Math.min(170, w * 0.36);
-  const row = 30;
-  const h = lanes.length * row + 26;
-  const vals = lanes.flatMap((l) => [l.p25, l.p75, 0]);
-  const lo = Math.min(...vals),
-    hi = Math.max(...vals, 1);
-  const pad = (hi - lo) * 0.08 || 4;
-  const X = (v: number) => labelW + ((v - (lo - pad)) / (hi + pad - (lo - pad))) * (w - labelW - 16);
-  return (
-    <div ref={ref} className="relative">
-      <svg width={w} height={h} role="img" aria-label="Delivery versus plan by lane">
-        <line x1={X(0)} x2={X(0)} y1={0} y2={h - 20} stroke="var(--axis)" />
-        <text x={X(0)} y={h - 6} textAnchor="middle" fontSize="11" fill="var(--muted)">
-          on plan
-        </text>
-        <text x={w - 16} y={h - 6} textAnchor="end" fontSize="11" fill="var(--muted)">
-          later →
-        </text>
-        {lanes.map((l, i) => {
-          const y = i * row + 14;
-          return (
-            <g key={l.lane} onPointerEnter={() => setHov(i)} onPointerLeave={() => setHov(null)} tabIndex={0} onFocus={() => setHov(i)} onBlur={() => setHov(null)} style={{ outline: 'none' }}>
-              <rect x={0} y={y - row / 2} width={w} height={row} fill={hov === i ? 'var(--hover)' : 'transparent'} />
-              <text x={0} y={y + 4} fontSize="12" fill="var(--ink)">
-                {l.lane.length > 26 ? `${l.lane.slice(0, 25)}…` : l.lane}
-              </text>
-              <line x1={X(l.p25)} x2={X(l.p75)} y1={y} y2={y} stroke="var(--s1)" strokeWidth="6" strokeLinecap="round" opacity="0.35" />
-              <circle cx={X(l.p50)} cy={y} r="5" fill="var(--s1)" stroke="var(--bg)" strokeWidth="2" />
-            </g>
-          );
-        })}
-      </svg>
-      {hov != null && (
-        <Tip x={X(lanes[hov].p50)} y={hov * row + 24} w={w}>
-          <div className="text-[13px] font-semibold">{signedH(lanes[hov].p50)} median</div>
-          <div className="text-muted">{lanes[hov].lane}</div>
-          <div className="tnum">
-            middle half {signedH(lanes[hov].p25)} to {signedH(lanes[hov].p75)} · {lanes[hov].n} shipments
           </div>
         </Tip>
       )}
@@ -811,17 +770,19 @@ function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof use
   if (em.shipments) {
     lines.push('');
     lines.push('## Emissions from your freight');
-    lines.push(`Your ${em.shipments} delivered shipments emitted ${fmtKg(em.kg)} CO2e well-to-wheel, or ${em.intensity} g per tonne-km across ${em.tkm.toLocaleString('en-IN')} tonne-km. This is the transport part of your Scope 3 emissions for the period.`);
+    const both = em.measuredKg > 0;
+    lines.push(`Your ${em.shipments} delivered shipments emitted ${both ? `${partsText(em).replace(', ', ' and ')} CO2e` : `an estimated ${fmtKg(em.estimatedKg)} CO2e`} well-to-wheel, at ${em.intensity} g per tonne-km across ${em.tkm.toLocaleString('en-IN')} tonne-km. This is the transport part of your Scope 3 emissions for the period.`);
+    if (both) lines.push('Measured is freight moved on a carrier figure or an entered GLEC default. Estimated is the rest, and all hub handling. They rest on different evidence, so they are shown apart and not added.');
     lines.push('');
-    lines.push('| Mode | CO2e | Share | Tonne-km |');
-    lines.push('| --- | --- | --- | --- |');
-    for (const m of em.byMode.filter((x) => x.kg > 0)) lines.push(`| ${MODE_LABEL[m.mode]} | ${fmtKg(m.kg)} | ${Math.round((m.kg / em.kg) * 100)}% | ${m.tkm.toLocaleString('en-IN')} |`);
+    lines.push(both ? '| Mode | Estimated CO2e | Measured CO2e | Tonne-km |' : '| Mode | Estimated CO2e | Tonne-km |');
+    lines.push(both ? '| --- | --- | --- | --- |' : '| --- | --- | --- |');
+    for (const m of em.byMode.filter((x) => chainKg(x) > 0)) lines.push(`| ${MODE_LABEL[m.mode]} | ${fmtKg(m.estimatedKg)} | ${both ? `${m.measuredKg ? fmtKg(m.measuredKg) : 'none'} | ` : ''}${m.tkm.toLocaleString('en-IN')} |`);
     lines.push('');
-    lines.push('Estimated from tonne-km and well-to-wheel factors, plus hub handling. ' + em.methods.join(' · '));
+    lines.push('Worked out from tonne-km and well-to-wheel factors, plus hub handling. ' + em.methods.join(' · '));
     const shipsAll = k.archived.size ? [...k.archived.values(), ...k.shipments.values()] : [...k.shipments.values()];
     const cr = clientReport(shipsAll, clientId, f.from, f.to);
     lines.push('');
-    lines.push(`With an assumed range for transport factors, the total is between ${fmtKg(cr.total.lo)} and ${fmtKg(cr.total.hi)} CO2e, and the intensity between ${cr.intensity.lo} and ${cr.intensity.hi} g per tonne-km.`);
+    lines.push(`With an assumed range for transport factors, the estimated part is between ${fmtKg(cr.estimated.lo)} and ${fmtKg(cr.estimated.hi)} CO2e${both ? `, the measured part between ${fmtKg(cr.measured.lo)} and ${fmtKg(cr.measured.hi)}` : ''}, and the intensity between ${cr.intensity.lo} and ${cr.intensity.hi} g per tonne-km.`);
     const tgt = projectEmissionTargets(k.events).get(clientId);
     if (tgt) {
       const st = targetStatus(trend(shipsAll, clientId, k.now, tgt), tgt);
@@ -865,7 +826,7 @@ function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof use
   }
   lines.push('');
   lines.push('## How these figures are calculated');
-  for (const id of ['onTime', 'delay', 'co2']) lines.push(`- **${MEASURE[id].name}.** ${MEASURE[id].definition}`);
+  for (const id of ['onTime', 'delay', 'co2', ...(em.measuredKg > 0 ? ['co2Measured'] : [])]) lines.push(`- **${MEASURE[id].name}.** ${MEASURE[id].definition}`);
   if (risk.lines.length) lines.push(`- **${OTHER_DEFINITIONS.stockAtRisk.name}.** ${OTHER_DEFINITIONS.stockAtRisk.definition}`);
   if (lo.lines) lines.push(`- **${OTHER_DEFINITIONS.lineOtif.name}.** ${OTHER_DEFINITIONS.lineOtif.definition}`);
   if (em.shipments) for (const id of ['emissionsReport', 'emissionsTarget', 'modalShift', ...(clientId && projectEmissionTargets(k.events).has(clientId) ? ['carbonPathway'] : [])]) lines.push(`- **${OTHER_DEFINITIONS[id].name}.** ${OTHER_DEFINITIONS[id].definition}`);

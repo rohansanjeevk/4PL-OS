@@ -1,9 +1,10 @@
 // Spot capacity pool (#189): a spot load leg is offered to a pool of carriers at once, with a closing
 // time, instead of tendered one carrier at a time down the waterfall (kernel/orders.ts).
 //
-// Carriers bid a price for the leg. Bids are entered by hand from the carrier's reply (or, in the sandbox
-// only, generated as practice bids and marked simulated); a carrier bidding for itself from the portal or
-// a link is a later slice, as it needs the carrier-side pages and their database rules. Each bid is ranked
+// Carriers bid a price for the leg. Bids are entered by hand from the carrier's reply, generated as
+// practice bids in the sandbox, or submitted by the carrier itself through a practice link in the
+// sandbox (SPOT_CARRIER_LINK_SET, token after the # as the driver, supplier and dock links do), seeing
+// only its own invitation. A real carrier route or sign-in needs server and database rules (#12). Each bid is ranked
 // on cost, the carrier's on-time record (the scorecard in orders.ts, one definition) and the leg's
 // estimated emissions with that carrier (kernel/carbon.ts, an estimate). A carrier blocked for a lapsed
 // document (#130) is kept out of the pool, cannot bid and cannot be awarded.
@@ -43,8 +44,8 @@ export interface SpotBid {
   rate: number;
   ccy: Ccy;
   rateInr: number;
-  /** 'manual': entered from the carrier's reply. 'sample': practice data, sandbox only */
-  via: 'manual' | 'sample';
+  /** 'manual': entered from the carrier’s reply. 'sample': practice data. 'link': the carrier’s own practice-link bid, sandbox only */
+  via: 'manual' | 'sample' | 'link';
   note?: string;
 }
 
@@ -63,7 +64,8 @@ export type SpotEvent =
   | { type: 'SPOT_BID_WITHDRAWN'; offerId: string; bidId: string }
   | { type: 'SPOT_AWARDED'; offerId: string; bidId: string; partyId: string; rateInr: number }
   | { type: 'SPOT_CANCELLED'; offerId: string; reason: string }
-  | { type: 'SPOT_LIMITS_SET'; limits: SpotLimits };
+  | { type: 'SPOT_LIMITS_SET'; limits: SpotLimits }
+  | { type: 'SPOT_CARRIER_LINK_SET'; linkId: string; offerId: string; partyId: string; expiresAt: number; simulated: true };
 
 /** Security-pack family of each SpotEvent event (#487): a new type above does not type-check until it is mapped
  *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
@@ -74,6 +76,7 @@ export const SPOT_EVENT_FAMILY: Record<SpotEvent['type'], FamilyId> = {
   SPOT_AWARDED: 'orders',
   SPOT_CANCELLED: 'orders',
   SPOT_LIMITS_SET: 'orders',
+  SPOT_CARRIER_LINK_SET: 'orders',
 };
 
 type Ev<T extends SpotEvent['type']> = Extract<KernelEvent, { type: T }>;
@@ -92,6 +95,9 @@ export interface SpotOfferState extends SpotOffer {
   cancelled?: { by: string; at: number; reason: string };
 }
 
+export interface SpotCarrierLink { linkId: string; offerId: string; partyId: string; expiresAt: number; simulated: true }
+export interface SpotState { offers: Map<string, SpotOfferState>; limits: SpotLimits; links: Map<string, SpotCarrierLink> }
+
 export const spotOfferId = (loadId: string, legSeq: number, at: number) => `spot_${hash(`${loadId}:${legSeq}:${at}`).slice(0, 10)}`;
 export const isClosed = (o: Pick<SpotOffer, 'closesAt'>, now: number) => now > o.closesAt;
 
@@ -102,8 +108,9 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 export const withinLimit = (o: Pick<SpotOffer, 'ceilingInr'>, rateInr: number, limits: SpotLimits) =>
   limits.maxAwardInr > 0 && rateInr <= limits.maxAwardInr && (o.ceilingInr == null || rateInr <= o.ceilingInr);
 
-export function projectSpot(events: KernelEvent[]): { offers: Map<string, SpotOfferState>; limits: SpotLimits } {
+export function projectSpot(events: KernelEvent[]): SpotState {
   const offers = new Map<string, SpotOfferState>();
+  const links = new Map<string, SpotCarrierLink>();
   let limits: SpotLimits = DEFAULT_SPOT_LIMITS;
   for (const e of events) {
     switch (e.type) {
@@ -127,10 +134,19 @@ export function projectSpot(events: KernelEvent[]): { offers: Map<string, SpotOf
         // a bid counts only from a carrier in the pool, at a real price, recorded by the closing time
         if (!o || o.status !== 'open' || !o.partyIds.includes(b.partyId)) break;
         if (!(finite(b.rate) && b.rate > 0 && finite(b.rateInr) && b.rateInr > 0) || e.recordedAt > o.closesAt) break;
+        if (b.via === 'link') { const l = links.get(spotCarrierLinkId(b.offerId, b.partyId)); if (!l || e.recordedAt > l.expiresAt) break; }
         const i = o.bids.findIndex((x) => x.partyId === b.partyId);
         const st: SpotBidState = { ...b, by: e.actor, at: e.recordedAt, revisions: i >= 0 ? o.bids[i].revisions + 1 : 0 };
         if (i >= 0) o.bids[i] = st;
         else o.bids.push(st);
+        break;
+      }
+      case 'SPOT_CARRIER_LINK_SET': {
+        const x = e as Ev<'SPOT_CARRIER_LINK_SET'>;
+        const o = offers.get(x.offerId);
+        if (!o || o.status !== 'open' || !o.partyIds.includes(x.partyId) || x.simulated !== true) break;
+        if (x.linkId !== spotCarrierLinkId(x.offerId, x.partyId) || links.has(x.linkId) || !finite(x.expiresAt) || x.expiresAt > o.closesAt || x.expiresAt <= e.recordedAt) break;
+        links.set(x.linkId, { linkId: x.linkId, offerId: x.offerId, partyId: x.partyId, expiresAt: x.expiresAt, simulated: true });
         break;
       }
       case 'SPOT_BID_WITHDRAWN': {
@@ -157,7 +173,7 @@ export function projectSpot(events: KernelEvent[]): { offers: Map<string, SpotOf
       }
     }
   }
-  return { offers, limits };
+  return { offers, limits, links };
 }
 
 /** Checks an offer before it is written. Empty when it may go out. `blocked` is the lapsed-document set (#130). */
@@ -197,6 +213,52 @@ export function spotAwardErrors(o: SpotOfferState, bidId: string, blocked: { has
   if (!bid) err.push('That bid is no longer on this offer.');
   else if (blocked.has(bid.partyId)) err.push(`${name(bid.partyId)} is blocked for a lapsed document and cannot be awarded the leg.`);
   return err;
+}
+
+// ---------- carrier practice link (sandbox only) ----------
+/** A carrier link’s deterministic id. Practice only: a real link’s token is minted and checked by a
+ *  server route with a database rule (#12, the code session’s part), never derived in the page. */
+export const spotCarrierLinkId = (offerId: string, partyId: string) => `spotlink-${offerId}-${partyId}`;
+/** The page a carrier opens; the token goes after the # so it never reaches a server log. */
+export const spotCarrierLinkUrl = (origin: string, linkId: string) => `${origin.replace(/\/+$/, '')}/spot.html#t=${linkId}`;
+
+/** Offer one carrier in the pool its practice bidding link, expiring at the close. Payload for record(). */
+export function spotCarrierLinkFor(o: SpotOfferState, partyId: string, simulated?: boolean): SpotEvent {
+  if (!simulated) throw new Error('Carrier bidding links here are practice only; a real link needs the carrier route and sign-in (#12).');
+  if (o.status !== 'open') throw new Error('This offer is no longer open.');
+  if (!o.partyIds.includes(partyId)) throw new Error(`${name(partyId)} was not asked on this offer.`);
+  return { type: 'SPOT_CARRIER_LINK_SET', linkId: spotCarrierLinkId(o.id, partyId), offerId: o.id, partyId, expiresAt: o.closesAt, simulated: true };
+}
+
+/** What the carrier opening its link sees: only its own invitation — the lane, the dates and the closing
+ *  time. Never the ceiling, another carrier’s bid, revenue or margin (rule 11). Null for an unknown link. */
+export function carrierInvitation(st: SpotState, linkId: string, load: LoadState | undefined) {
+  const link = st.links.get(linkId);
+  const o = link && st.offers.get(link.offerId);
+  const leg = load?.legs.find((l) => l.seq === o?.legSeq);
+  if (!link || !o || !load || !leg || load.id !== o.loadId) return null;
+  const own = o.bids.find((b) => b.partyId === link.partyId);
+  return {
+    linkId, simulated: true as const, carrier: name(link.partyId), loadRef: load.ref, legSeq: o.legSeq,
+    mode: leg.mode, from: LOC[leg.from]?.name ?? leg.from, to: LOC[leg.to]?.name ?? leg.to,
+    startAt: load.startAt, requiredAt: load.requiredAt, closesAt: o.closesAt, status: o.status,
+    ownBid: own ? { rate: own.rate, ccy: own.ccy } : undefined,
+  };
+}
+
+/** A bid submitted through a carrier’s practice link. Payload for record(); refused with the reason when
+ *  the link is unknown or expired, bidding has closed, or the carrier is blocked. It joins the ranking
+ *  like any other bid. */
+export function linkBid(st: SpotState, linkId: string, rate: number, ccy: Ccy, blocked: { has: (partyId: string) => boolean }, now: number): SpotEvent {
+  const link = st.links.get(linkId);
+  if (!link) throw new Error('That bidding link is not recognised.');
+  if (now > link.expiresAt) throw new Error('That bidding link has expired, so the bid is not recorded.');
+  const o = st.offers.get(link.offerId);
+  if (!o) throw new Error('That offer is no longer there.');
+  const bid: SpotBid = { id: `sbid_${o.id}_${link.partyId}_link`, offerId: o.id, partyId: link.partyId, rate, ccy, rateInr: Math.round(toInr(rate, ccy)), via: 'link' };
+  const errs = bidErrors(o, bid, blocked, now);
+  if (errs.length) throw new Error(errs.join(' '));
+  return { type: 'SPOT_BID', bid };
 }
 
 // ---------- ranking ----------

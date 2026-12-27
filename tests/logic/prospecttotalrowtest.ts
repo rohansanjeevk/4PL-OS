@@ -1,0 +1,14 @@
+import { ok, done } from './_ok';
+import { parseCsv } from '../../src/kernel/intake';
+import { guessMapping } from '../../src/kernel/sheets';
+import { PROSPECT_FIELDS, prospectTable, readProspectInvoices } from '../../src/kernel/prospect';
+const head = 'Invoice;Carrier;Invoice date;Reference;Origin;Destination;Charge;Amount';
+const line = 'SIM-1;Practice carrier;21/12/2026;REF-1;Alpha;Beta;freight;1200';
+const rows = parseCsv(`${head}\n${line}\nSubtotal;;;;;;;1200\nGrand total;;;;;;;1200`, true);
+const read = readProspectInvoices(rows, guessMapping(prospectTable(rows, 'invoices').headers, PROSPECT_FIELDS.invoices.fields));
+ok('valid invoice is retained without counting the totals as charges', read.items.length === 1 && read.items[0].amount === 1200);
+ok('subtotal and total explain which row to remove', [3, 4].every(row => read.errors.some(e => e.row === row && e.msg.includes('total or subtotal') && e.msg.includes('Remove the summary row'))) && read.errors.length === 2);
+const complete = parseCsv(`${head}\nTotal;Practice carrier;21/12/2026;REF-2;Alpha;Beta;freight;1200`, true);
+const valid = readProspectInvoices(complete, guessMapping(prospectTable(complete, 'invoices').headers, PROSPECT_FIELDS.invoices.fields));
+ok('a complete invoice line with Total as its identifier is not discarded', valid.items.length === 1 && !valid.errors.length);
+done();

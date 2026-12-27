@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { CLIENT, CLIENTS, LOC, MODE_LABEL } from '@/kernel/ref';
+import { CLIENT, CLIENTS, LOC, MODE_LABEL, canonicalRef } from '@/kernel/ref';
 import { laneVolumes } from '@/kernel/rfq';
 import { BASIS_LABEL, sampleClientRates, type BillRow, type ClientInvoiceState, type RateBasis } from '@/kernel/billing';
 import type { Mode } from '@/kernel/types';
@@ -41,8 +41,9 @@ export function Billing() {
   const byClient = useMemo(() => {
     const m = new Map<string, { rows: BillRow[]; ready: BillRow[]; unpriced: number; billed: number; revenue: number; cost: number; margin: number; marginRev: number }>();
     for (const r of inPeriod) {
-      let a = m.get(r.s.plan.clientId);
-      if (!a) m.set(r.s.plan.clientId, (a = { rows: [], ready: [], unpriced: 0, billed: 0, revenue: 0, cost: 0, margin: 0, marginRev: 0 }));
+      const client = canonicalRef('client', r.s.plan.clientId); // a merged client's shipments are billed to the one that stayed
+      let a = m.get(client);
+      if (!a) m.set(client, (a = { rows: [], ready: [], unpriced: 0, billed: 0, revenue: 0, cost: 0, margin: 0, marginRev: 0 }));
       a.rows.push(r);
       if (r.revenueInr == null) a.unpriced++;
       else {
@@ -80,7 +81,7 @@ export function Billing() {
             Add what each client is charged: carrier cost plus a percentage, or agreed amounts per kg, TEU, km or shipment. Revenue and margin are then worked out for every delivered shipment, and client invoices can be drafted for a person to approve.
           </p>
           {k.canSimulate && (
-            <Btn kind="solid" className="mt-3" disabled={!k.canWrite || !!busy} onClick={() => run('sample', async () => void (await Promise.all(sampleClientRates(CLIENTS.map((c) => c.id), Date.now()).map((r) => k.saveClientRate(r)))))} title="A different commercial arrangement for each sample shipper">
+            <Btn busy={!!(busy === 'sample')} kind="solid" className="mt-3" disabled={!k.canWrite || !!busy} onClick={() => run('sample', async () => void (await Promise.all(sampleClientRates(CLIENTS.map((c) => c.id), Date.now()).map((r) => k.saveClientRate(r)))))} title="A different commercial arrangement for each sample shipper">
               {busy === 'sample' ? 'Adding…' : 'Use sample client rates'}
             </Btn>
           )}

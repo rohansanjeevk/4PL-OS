@@ -24,5 +24,12 @@ test('kpi tree: drill down to shipments, client version carries no cost', async 
   await expect(lines).not.toContainText('Cost per kg');
   await expect(lines).not.toContainText('internal');
   await expect(lines).toContainText('Emission intensity');
+  // on a phone each value sits under its measure's name, with no sideways scrolling (#1025)
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(lines.locator('[data-node="onTime"]')).toContainText(/\d+\.\d% \(/);
+  expect(await lines.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+  const past = await lines.locator('[data-node] > div').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().right > innerWidth).length);
+  expect(past, 'cells past the right edge').toBe(0);
+  await page.screenshot({ path: test.info().outputPath('kpi-390.png') });
   expect(app.errors).toEqual([]);
 });

@@ -126,7 +126,7 @@ export function QuoteRequestForm({ clientId, submitLabel, onSubmit, onCancel, di
         </ul>
       )}
       <div className="flex gap-2">
-        <Btn kind="solid" type="submit" disabled={busy || disabled}>
+        <Btn busy={!!busy} kind="solid" type="submit" disabled={busy || disabled}>
           {busy ? 'Sending…' : submitLabel}
         </Btn>
         {onCancel && (

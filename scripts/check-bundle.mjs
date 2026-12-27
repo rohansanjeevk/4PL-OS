@@ -1,18 +1,19 @@
 // Checks the artifact folder that `pnpm build:artifact` writes (#309), as Claude needs it:
-// - index.html at the top, at most 256 files, none over 32 MiB, at most FOLDER_BUDGET (150 MiB) in all (#357, #361; it is published in parts by
+// - index.html at the top, at most FOLDER_FILES files (our budget), none over 32 MiB, at most FOLDER_BUDGET (150 MiB) in all (#357, #361; it is published in parts by
 //   scripts/publish-plan.mjs), no name starting with
 //   _ or . (the publishing limits);
 // - every file ends in an extension the artifact service serves (#359: .drc and .ktx2 were refused);
 // - every file the page or its scripts refer to is in the folder, by a relative path (Claude serves the
 //   artifact under a sub-path, so "/x.js" would miss);
 // - the document readers' files (scripts/vendor.mjs, #314) are in the folder;
+// - what the page downloads before the first screen is within FIRST_SCREEN_BUDGET (#1044);
 // - no script or stylesheet from an outside address other than the few listed in bundle-hosts.mjs.
 //   node scripts/check-bundle.mjs [folder]
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { ALLOWED_HOSTS, LINK_ONLY_HOSTS } from './bundle-hosts.mjs';
-import { folderOverLimit, publishPlan } from './bundle-limit.mjs';
+import { FIRST_SCREEN_BUDGET, folderOverLimit, publishPlan, FOLDER_FILES } from './bundle-limit.mjs';
 import { VENDOR } from './vendor.mjs';
 
 const dir = process.argv[2] ?? 'artifact';
@@ -20,7 +21,7 @@ if (!existsSync(join(dir, 'index.html'))) {
   console.error(`${dir}/index.html not found: run pnpm build:artifact first`);
   process.exit(1);
 }
-const MAX_FILES = 256;
+const MAX_FILES = FOLDER_FILES;
 const MAX_BYTES = 32 * 1024 * 1024;
 const files = readdirSync(dir, { recursive: true }).map(String).filter((f) => statSync(join(dir, f)).isFile());
 const have = new Set(files.map((f) => f.split('\\').join('/')));
@@ -36,7 +37,7 @@ for (const f of files) {
   const ext = f.includes('.') ? f.slice(f.lastIndexOf('.') + 1).toLowerCase() : '';
   if (!SERVED.has(ext)) problems.push(`${f}: .${ext || '(none)'} is not served by the artifact service; ship it under a served extension such as .wasm`);
 }
-if (files.length > MAX_FILES) problems.push(`${files.length} files: at most ${MAX_FILES} can be published`);
+if (files.length > MAX_FILES) problems.push(`${files.length} files: our budget is ${MAX_FILES} (one publish call takes 256; the rest go in further calls)`);
 for (const f of files) {
   const size = statSync(join(dir, f)).size;
   if (size > MAX_BYTES) problems.push(`${f} is ${Math.round(size / 1048576)} MiB: at most 32 MiB a file`);
@@ -89,11 +90,13 @@ for (const f of have) {
 
 const total = folder.total;
 const start = first.reduce((a, f) => a + statSync(join(dir, f)).size, statSync(join(dir, 'index.html')).size);
+if (start > FIRST_SCREEN_BUDGET)
+  problems.push(`${kb(start)} before the first screen, over the ${kb(FIRST_SCREEN_BUDGET)} budget: load what the first screen does not show on demand (src/ui/screens.tsx)`);
 if (problems.length) {
   console.error(`${dir}/ (${files.length} files, ${kb(total)}) is not ready to publish:`);
   for (const p of [...new Set(problems)]) console.error(`  - ${p}`);
   process.exit(1);
 }
 console.log(
-  `${dir}/ is ready to publish: ${files.length} files, ${kb(total)} in all (${kb(folder.headroom)} under the 150 MiB folder budget, ${publishPlan(files.map((f) => ({ name: f.split('\\').join('/'), size: statSync(join(dir, f)).size }))).batches.length} publish calls), ${kb(start)} before the first screen; outside hosts allowed: ${ALLOWED_HOSTS.join(', ')}`,
+  `${dir}/ is ready to publish: ${files.length} files, ${kb(total)} in all (${kb(folder.headroom)} under the 150 MiB folder budget, ${publishPlan(files.map((f) => ({ name: f.split('\\').join('/'), size: statSync(join(dir, f)).size }))).batches.length} publish calls), ${kb(start)} before the first screen (budget ${kb(FIRST_SCREEN_BUDGET)}); outside hosts allowed: ${ALLOWED_HOSTS.join(', ')}`,
 );

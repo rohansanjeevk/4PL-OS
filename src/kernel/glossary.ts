@@ -13,7 +13,7 @@ export interface Term {
   plain: string;
 }
 
-export const GLOSSARY: Term[] = [
+const ALL: Term[] = [
   { term: '3PL', aka: ['third-party logistics'], plain: 'A company that moves or stores goods for others with its own trucks, warehouses or staff.' },
   { term: '4PL', aka: ['fourth-party logistics'], plain: 'A company that runs the whole supply chain for a client and manages the carriers and 3PLs who do the moving. This app is built for a 4PL.' },
   { term: 'Acknowledge', plain: 'Saying "I have seen this and I am on it". It stops the first clock on an exception and tells the team who has it.' },
@@ -33,6 +33,8 @@ export const GLOSSARY: Term[] = [
   { term: 'E-way bill', plain: 'An Indian electronic permit needed to move goods worth more than a set amount by road. It has a validity that depends on the distance.' },
   { term: 'ETA', aka: ['estimated time of arrival'], plain: 'Estimated time of arrival: when the goods are now expected, which can differ from the plan.' },
   { term: 'Exception', plain: 'Something about a shipment that needs a person: it is running late, a step is overdue, a truck has gone quiet. Rules raise them; people acknowledge and resolve them.' },
+  { term: 'Exception brief', plain: 'What the Tower lead hands to a person: the facts, where each was recorded and what to decide. Exceptions on one shipment, or late deliveries that lost time at the same step, share one brief.' },
+  { term: 'False alarm', plain: 'An exception about something that did not go wrong, usually because an update never arrived. It is cleared only when a recorded fact contradicts it.' },
   { term: 'Free time', plain: 'The days a container can stay at the port or with the customer before demurrage or detention charges start.' },
   { term: 'Freight audit', plain: 'Checking each carrier invoice line against the agreed rates and what was actually moved before paying it.' },
   { term: 'FTL', aka: ['full truck load'], plain: 'Full truck load: one customer’s goods fill a truck that goes straight from pick-up to delivery.' },
@@ -68,14 +70,30 @@ export const GLOSSARY: Term[] = [
   { term: 'Time bar', plain: 'The last day a claim can be made. After it, the claim is lost, however good the evidence.' },
   { term: 'Timeline', plain: 'The list of a shipment’s steps with the planned, estimated and actual time of each.' },
   { term: 'Tonne-km', aka: ['tonne-kilometre'], plain: 'One tonne of goods moved one kilometre: the unit freight emissions are worked out in.' },
+  { term: 'Tower lead', plain: 'The agent that sets priorities in the ops room and looks at every new exception: it clears false alarms with proof, prepares the routine step and hands the rest to a person with a brief.' },
   { term: 'Voucher', aka: ['vouchers'], plain: 'One entry in the accounts, such as a sale, a purchase or a payment, as accounting software like Tally expects it.' },
   { term: 'Warehouse twin', plain: 'A model of a warehouse that plays a day minute by minute, many times over, to show where people, docks or space run out.' },
   ...OPS_TERMS,
   ...NEW_TERMS,
   ...PROCESS_TERMS,
-].sort((a, b) => a.term.localeCompare(b.term, 'en', { sensitivity: 'base' }));
+];
 
 const norm = (s: string) => s.trim().toLowerCase();
+
+/** One entry per term: the first one listed is kept, with the others' other names. Two pull requests that add the same term each pass alone, so a
+ *  second entry must not break `main` once both have merged (#879). */
+export function uniqueTerms(terms: Term[]): Term[] {
+  const out = new Map<string, Term>();
+  for (const t of terms) {
+    const first = out.get(norm(t.term));
+    if (!first) out.set(norm(t.term), t);
+    else if (t.aka) out.set(norm(t.term), { ...first, aka: [...new Set([...(first.aka ?? []), ...t.aka])] });
+  }
+  return [...out.values()];
+}
+
+export const GLOSSARY: Term[] = uniqueTerms(ALL).sort((a, b) => a.term.localeCompare(b.term, 'en', { sensitivity: 'base' }));
+
 const INDEX = new Map<string, Term>();
 for (const t of GLOSSARY) for (const n of [t.term, ...(t.aka ?? [])]) INDEX.set(norm(n), t);
 

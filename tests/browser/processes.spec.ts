@@ -3,6 +3,10 @@
 // behind "More"; a learner works through IBP lessons, then completes the quality track and takes its dated
 // certificate, which the card, the Academy and team progress show.
 import { test, expect, loadDemo } from './fixtures';
+import { processById } from '../../src/kernel/processes';
+
+/** how many lessons the IBP track has now, so a new one needs no change here */
+const IBP_LESSONS = processById('ibp')!.track!.lessons.length;
 
 test('processes hub: live status, a stage link, a completed track and its certificate', async ({ app }) => {
   const { page } = app;
@@ -59,7 +63,7 @@ test('processes hub: live status, a stage link, a completed track and its certif
   // the IBP track, from the card
   await nav.click();
   const card = main.getByTestId('process-ibp');
-  await card.getByRole('button', { name: 'Learn it (0 of 8 lessons)' }).click();
+  await card.getByRole('button', { name: `Learn it (0 of ${IBP_LESSONS} lessons)` }).click();
   await expect(card.getByTestId('certificate-locked')).toBeVisible();
   const bar = page.getByRole('region', { name: 'Lesson' });
   const step = bar.getByTestId('lesson-step');
@@ -84,7 +88,7 @@ test('processes hub: live status, a stage link, a completed track and its certif
 
   // 2. plan demand and agree it
   await nav.click();
-  await main.getByTestId('process-ibp').getByRole('button', { name: 'Learn it (1 of 8 lessons)' }).click();
+  await main.getByTestId('process-ibp').getByRole('button', { name: `Learn it (1 of ${IBP_LESSONS} lessons)` }).click();
   await main.getByTestId('process-ibp').getByRole('listitem', { name: 'Track lesson: Plan demand and agree it' }).getByRole('button', { name: 'Start' }).click();
   await begin();
   await analytics.click();
@@ -119,7 +123,7 @@ test('processes hub: live status, a stage link, a completed track and its certif
   await nav.click();
   const ibpDone = main.getByTestId('process-ibp');
   await expect(ibpDone.getByTestId('process-line')).toContainText('This cycle');
-  await ibpDone.getByRole('button', { name: 'Learn it (2 of 8 lessons)' }).click();
+  await ibpDone.getByRole('button', { name: `Learn it (2 of ${IBP_LESSONS} lessons)` }).click();
   await expect(ibpDone.getByTestId('certificate-locked')).toBeVisible();
   await expect(ibpDone.getByRole('button', { name: 'Take the certificate' })).toHaveCount(0);
 

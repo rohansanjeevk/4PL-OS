@@ -34,6 +34,16 @@ export interface Candidate {
   warnings: string[];
 }
 
+/** Papers that came with a message: an answer to a request on Audit → Customs papers (#1238). */
+export interface StagedPapers {
+  askId: string;
+  shipmentId: string;
+  /** who sent them, as the request named them */
+  from: string;
+  docs: { doc: import('./docs').Doc; replaces?: string }[];
+  /** no paper yet, but they say when it will come */
+  promised?: number;
+}
 export interface StagingItem {
   id: string;
   source: Source;
@@ -48,16 +58,21 @@ export interface StagingItem {
   postedAt?: number;
   postedBy?: string;
   postedEventIds?: string[];
+  papers?: StagedPapers;
 }
 
 // ---------- CSV ----------
-export function parseCsv(text: string): string[][] {
+export function parseCsv(text: string, preserveRows = false): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = '';
   let q = false;
+  let embeddedLines = 0;
   const s = text.replace(/^﻿/, '');
-  const delim = (s.split('\n')[0].match(/;/g)?.length ?? 0) > (s.split('\n')[0].match(/,/g)?.length ?? 0) ? ';' : s.split('\n')[0].includes('\t') && !s.split('\n')[0].includes(',') ? '\t' : ',';
+  // the first line that has separators decides: a title line above the header has none (#1204)
+  const lines = s.split('\n', 10);
+  const head = lines.find((l) => (l.match(/[;,\t]/g)?.length ?? 0) >= 2) ?? lines[0];
+  const delim = (head.match(/;/g)?.length ?? 0) > (head.match(/,/g)?.length ?? 0) ? ';' : head.includes('\t') && !head.includes(',') ? '\t' : ',';
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
     if (q) {
@@ -65,7 +80,10 @@ export function parseCsv(text: string): string[][] {
         cell += '"';
         i++;
       } else if (c === '"') q = false;
-      else cell += c;
+      else {
+        if (c === '\n' || (c === '\r' && s[i + 1] !== '\n')) embeddedLines++;
+        cell += c;
+      }
     } else if (c === '"') q = true;
     else if (c === delim) {
       row.push(cell);
@@ -73,7 +91,9 @@ export function parseCsv(text: string): string[][] {
     } else if (c === '\n' || c === '\r') {
       if (c === '\r' && s[i + 1] === '\n') i++;
       row.push(cell);
-      if (row.some((x) => x.trim() !== '')) rows.push(row);
+      if (preserveRows || row.some((x) => x.trim() !== '')) rows.push(row);
+      if (preserveRows) for (let n = 0; n < embeddedLines; n++) rows.push([]);
+      embeddedLines = 0;
       row = [];
       cell = '';
     } else cell += c;
@@ -332,7 +352,7 @@ export function mappedCandidate(o: unknown, i: number): Candidate {
 
 // ---------- matching ----------
 const norm = (s: string) => s.toUpperCase().replace(/[\s-]/g, '');
-const REF_KEYS: Record<RefType, string[]> = {
+export const REF_KEYS: Record<RefType, string[]> = {
   container: ['Container'],
   mbl: ['MBL'],
   hbl: ['HBL'],
@@ -341,7 +361,7 @@ const REF_KEYS: Record<RefType, string[]> = {
   lr: ['LR'],
   eway: ['E-way bill'],
   po: ['PO'],
-  shipment: [],
+  shipment: ['Shipment no'], // the client's own number, kept by the shipments import (#1204)
 };
 
 export function buildIndex(list: ShipmentState[]) {
@@ -349,6 +369,8 @@ export function buildIndex(list: ShipmentState[]) {
   for (const s of list) {
     idx.set(`shipment:${norm(s.plan.ref)}`, s.id);
     for (const [t, keys] of Object.entries(REF_KEYS) as [RefType, string[]][]) for (const k of keys) if (s.plan.refs[k]) idx.set(`${t}:${norm(s.plan.refs[k])}`, s.id);
+    // a message may still quote the e-way bill the shipment came with, after a renewal under a new number (#1220)
+    for (const l of s.plan.legs ?? []) if (l.details?.ewayBill) idx.set(`eway:${norm(String(l.details.ewayBill))}`, s.id);
     for (const l of s.legs) {
       if (l.details.container) idx.set(`container:${norm(String(l.details.container))}`, s.id);
       if (l.details.lr) idx.set(`lr:${norm(String(l.details.lr))}`, s.id);
@@ -360,7 +382,7 @@ export function buildIndex(list: ShipmentState[]) {
 
 const ORDER: RefType[] = ['container', 'mbl', 'mawb', 'hbl', 'hawb', 'lr', 'eway', 'po', 'shipment'];
 
-export function resolve(c: Candidate, idx: Map<string, string>, ships: Map<string, ShipmentState>): Candidate {
+export function resolve(c: Candidate, idx: Map<string, string>, ships: Map<string, ShipmentState>, now = Date.now()): Candidate {
   const out: Candidate = { ...c, errors: [...c.errors], warnings: [...c.warnings] };
   // taught aliases apply to items already waiting in the inbox
   if (!out.code && out.rawCode) out.code = codeFromText(out.rawCode);
@@ -418,7 +440,7 @@ export function resolve(c: Candidate, idx: Map<string, string>, ships: Map<strin
         const d = Math.abs(m.act - out.at) / 3600_000;
         out.warnings.push(d < 1 ? 'Already reported (same time)' : `Already reported ${d.toFixed(0)}h apart; posting overrides it`);
       }
-      if (out.at != null && out.classifier === 'ACT' && out.at > Date.now() + 2 * 3600_000) out.errors.push('Actual time is in the future');
+      if (out.at != null && out.classifier === 'ACT' && out.at > now + 2 * 3600_000) out.errors.push('Actual time is in the future');
     }
   }
   if (!out.location && out.rawLocation?.trim() && !resolveLocation(out.rawLocation) && !out.warnings.some((w) => w.startsWith('Place "')))
@@ -450,10 +472,14 @@ export function postingDocs(item: Pick<StagingItem, 'source' | 'label'>, evs: Ke
   );
 }
 
+/** The papers of an item as attached to its shipment, by whoever posts it. */
+export const paperRows = (item: StagingItem, by: { actor: string; at: number }, id: (i: number) => string): KernelEvent[] =>
+  (item.papers?.docs ?? []).map((d, i) => ({ id: id(i), aggregateId: item.papers!.shipmentId, shipmentId: item.papers!.shipmentId, type: 'DOC_ATTACHED', doc: d.doc, ...(d.replaces ? { replaces: d.replaces } : {}), occurredAt: by.at, recordedAt: by.at, source: 'document', actor: by.actor }) as KernelEvent);
+
 export function toEvents(item: StagingItem, cands: Candidate[], actor: string): KernelEvent[] {
   const t = Date.now();
   const ok = cands.filter(postable);
-  return ok.map((c) => ({
+  const rows: KernelEvent[] = ok.map((c) => ({
     id: `evt_${item.source}_${item.id}_${c.row}`,
     aggregateId: c.shipmentId!,
     shipmentId: c.shipmentId!,
@@ -470,6 +496,7 @@ export function toEvents(item: StagingItem, cands: Candidate[], actor: string): 
     source: item.source,
     actor,
   }));
+  return [...rows, ...paperRows(item, { actor, at: t }, (i) => `evt_${item.source}_${item.id}_p${i}`)];
 }
 
 // ---------- samples built from live shipments, so a demo import really matches ----------

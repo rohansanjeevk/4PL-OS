@@ -9,6 +9,9 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Billing } from './Billing';
 // the accounting export (#386) loads when its tab is opened
 const AcctExport = lazy(() => import('./AcctExport').then((m) => ({ default: m.AcctExport })));
+// the money flow (#1076) loads when it is chosen
+const MoneyFlow = lazy(() => import('./MoneyFlow').then((m) => ({ default: m.MoneyFlow })));
+import { PriceSteps } from './PriceSteps';
 import { Dnd } from './Dnd';
 import { ContractReader } from './ContractReader';
 import { Claims } from './Claims';
@@ -16,12 +19,13 @@ import { CardTermsEditor, CardTermsText, DieselPrices } from './CardTerms';
 import { CardMarketLine, InvoiceMarketNotes } from './MarketBeside';
 import { ShouldCostCard, ShouldCostTab } from './ShouldCost';
 import { peekFocus } from './noteopen';
-import { Loading, ProspectAudit, Recoveries } from './screens';
+import { BillsAtArrival, CustomsReady, EuCarbon, FinanceDesk, Loading, ProspectAudit, Recoveries } from './screens';
 import { useKernel } from '@/kernel/kernel';
+import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat } from './bits';
 import { TabNav, usePathTabs } from './paths';
-import { CHARGE_LABEL, chargeFromText, conv, marketCards, money, simInvoices, type CardState, type ChargeCode, type Invoice, type InvoiceLine, type InvoiceState, type LineStatus, type RateCard } from '@/kernel/audit';
+import { CHARGE_LABEL, chargeFromText, conv, marketCards, money, simInvoices, withArchived, type CardState, type ChargeCode, type Invoice, type InvoiceLine, type InvoiceState, type LineStatus, type RateCard } from '@/kernel/audit';
 import { FX_SAMPLE, fxRate, type Ccy } from '@/kernel/orders';
 import { CLIENT, LOC, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
 import { connectorsHere, GMAIL_ONLY_IN_CLAUDE, AiError, draftDispute, gmailCreateDraft } from '@/kernel/ai';
@@ -31,8 +35,10 @@ import { PackEvidence, PackExport } from './DisputePack';
 import { invoicesMatched } from '@/kernel/metrics';
 import { abs, day, rel } from './format';
 
-type Tab = 'invoices' | 'accruals' | 'cards' | 'diesel' | 'shouldcost' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'acct' | 'comply' | 'prospect' | 'recoveries';
+type Tab = 'invoices' | 'desk' | 'accruals' | 'cards' | 'diesel' | 'shouldcost' | 'fx' | 'billing' | 'dnd' | 'claims' | 'pay' | 'acct' | 'comply' | 'papers' | 'bills' | 'prospect' | 'recoveries' | 'eucarbon';
 const inr = (v: number) => money(Math.round(v), 'INR');
+/** A late invoice can bill a shipment already in the archive (#1219). */
+const shipOf = (k: { shipments: Map<string, ShipmentState>; archived: Map<string, ShipmentState> }, id = '') => k.shipments.get(id) ?? k.archived.get(id);
 const ST: Record<LineStatus, { label: string; tone: string }> = {
   ok: { label: 'Matches', tone: 'text-ok' },
   under: { label: 'Under contract', tone: 'text-ok' },
@@ -56,6 +62,7 @@ export function Audit() {
   const claimsOpen = k.claims.filter((c) => c.status === 'Open' || c.status === 'Notice given' || c.status === 'Filed').length;
   const tabs: [Tab, string][] = [
     ['invoices', `Invoices${review ? ` (${review} to review)` : ''}`],
+    ['desk', 'Finance desk'],
     ['accruals', 'Accruals'],
     ['cards', `Rate cards (${k.rateCards.size})`],
     ['diesel', 'Diesel prices'],
@@ -64,10 +71,13 @@ export function Audit() {
     ['dnd', `Demurrage and detention${dndHot ? ` (${dndHot})` : ''}`],
     ['claims', `Claims${claimsOpen ? ` (${claimsOpen} open)` : ''}`],
     ['recoveries', 'Recoveries'],
+    ['eucarbon', 'EU carbon'],
     ['billing', `Client billing${draftsN ? ` (${draftsN} to approve)` : ''}`],
     ['pay', 'Payables & cash'],
     ['acct', 'Accounting export'],
     ['comply', 'Compliance'],
+    ['papers', 'Customs papers'],
+    ['bills', 'Bills at arrival'],
     ['prospect', 'Prospect audit'],
   ].filter(([t]) => shown(k.teamKind, 'audit', t)) as [Tab, string][];
   // a tab this kind of team does not have (#494) falls back to the first one
@@ -81,6 +91,11 @@ export function Audit() {
       <TabNav app="audit" name="Audit views" front={split.front} more={split.more} open={tab} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} note="Every invoice line is checked against the contract (tender or rate card) and against our own milestone events." />
       <div className="scroll-y min-h-0 min-w-0 flex-1">
         {tab === 'invoices' && (k.rateCards.size ? <Invoices /> : <Setup />)}
+        {tab === 'desk' && (
+          <Loading>
+            <FinanceDesk />
+          </Loading>
+        )}
         {tab === 'accruals' && <Accruals />}
         {tab === 'cards' && <CardsTab />}
         {tab === 'diesel' && <DieselPrices />}
@@ -94,11 +109,26 @@ export function Audit() {
           </Suspense>
         )}
         {tab === 'comply' && <ComplianceView />}
+        {tab === 'papers' && (
+          <Loading>
+            <CustomsReady />
+          </Loading>
+        )}
+        {tab === 'bills' && (
+          <Loading>
+            <BillsAtArrival />
+          </Loading>
+        )}
         {tab === 'dnd' && <Dnd />}
         {tab === 'claims' && <Claims />}
         {tab === 'recoveries' && (
           <Loading>
             <Recoveries />
+          </Loading>
+        )}
+        {tab === 'eucarbon' && (
+          <Loading>
+            <EuCarbon />
           </Loading>
         )}
         {tab === 'prospect' && (
@@ -155,6 +185,7 @@ function Invoices() {
   const k = useKernel();
   const [show, setShow] = useState<'open' | 'Clean' | 'Review' | 'Disputed' | 'done'>('open');
   const [sel, setSel] = useState<string | null>(null);
+  const [flow, setFlow] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [entering, setEntering] = useState<Partial<Invoice> | null>(null);
   const [fromDocs, setFromDocs] = useState(false);
@@ -219,11 +250,16 @@ function Invoices() {
               ['done', 'Approved'],
             ] as const
           ).map(([v, l]) => (
-            <button key={v} onClick={() => setShow(v)} className={cx('h-[26px] px-2.5 text-[12px]', show === v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
+            <button key={v} onClick={() => (setShow(v), setFlow(false))} className={cx('h-[26px] px-2.5 text-[12px]', show === v && !flow ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
               {l}
             </button>
           ))}
         </div>
+        {k.invoices.length > 0 && (
+          <button aria-pressed={flow} onClick={() => setFlow(!flow)} className={cx('h-[26px] rounded-control border border-line px-2.5 text-small', flow ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
+            Where the money goes
+          </button>
+        )}
         <div className="ml-auto flex flex-wrap gap-2">
           <Btn
             kind="solid"
@@ -247,7 +283,7 @@ function Invoices() {
               const rows = [['Batch', 'Carrier', 'Invoice', 'Date', 'Currency', 'Billed', 'Approved', 'INR', 'Shipments'].join(',')];
               for (const i of approvedNotExported)
                 // carrier names and invoice numbers come from carriers' documents: quoted, and never run as a formula (#487)
-                rows.push([batch, PARTY[i.partyId]?.name ?? '', i.number, new Date(i.date).toISOString().slice(0, 10), i.ccy, i.total.toFixed(2), (i.approvedAmount ?? i.total).toFixed(2), conv(i.approvedAmount ?? i.total, i.ccy, 'INR').toFixed(0), [...new Set(i.matches.map((m) => k.shipments.get(m.shipmentId ?? '')?.plan.ref).filter(Boolean))].join(' ')].map((v) => csvCell(v)).join(','));
+                rows.push([batch, PARTY[i.partyId]?.name ?? '', i.number, new Date(i.date).toISOString().slice(0, 10), i.ccy, i.total.toFixed(2), (i.approvedAmount ?? i.total).toFixed(2), conv(i.approvedAmount ?? i.total, i.ccy, 'INR').toFixed(0), [...new Set(i.matches.map((m) => shipOf(k, m.shipmentId)?.plan.ref).filter(Boolean))].join(' ')].map((v) => csvCell(v)).join(','));
               setExported(rows.join('\n'));
             }}
           >
@@ -258,6 +294,10 @@ function Invoices() {
       {busy && <div className="border-b border-line bg-panel px-5 py-1.5 text-body text-muted">{busy}</div>}
       {!k.invoices.length ? (
         <Empty title="No carrier invoices yet">Simulate a batch of carrier invoices for delivered shipments (about a third come with the kinds of errors audit exists to catch), enter one by hand, or send an invoice Claude read from a PDF in Intake.</Empty>
+      ) : flow ? (
+        <Loading>
+          <MoneyFlow onOpen={(id) => (setShow(['Approved', 'Exported'].includes(k.invoices.find((i) => i.id === id)?.status ?? '') ? 'done' : 'open'), setSel(id), setFlow(false))} />
+        </Loading>
       ) : (
         <div className="grid min-h-0 flex-1 max-lg:flex-none lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
           <ul className="scroll-y min-h-0 border-line max-lg:max-h-[40dvh] lg:border-r">
@@ -359,10 +399,14 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
           {ships.map((sid, i) => (
             <span key={sid}>
               {i ? ', ' : ''}
-              <button className="mono underline decoration-dotted" onClick={() => ui.select(sid)}>
-                {k.shipments.get(sid)?.plan.ref}
-              </button>{' '}
-              ({CLIENT[k.shipments.get(sid)?.plan.clientId ?? '']?.short})
+              {k.shipments.has(sid) ? (
+                <button className="mono underline decoration-dotted" onClick={() => ui.select(sid)}>
+                  {shipOf(k, sid)?.plan.ref}
+                </button>
+              ) : (
+                <span><span className="mono">{shipOf(k, sid)?.plan.ref}</span>, archived</span>
+              )}{' '}
+              ({CLIENT[shipOf(k, sid)?.plan.clientId ?? '']?.short})
             </span>
           ))}
         </div>
@@ -390,6 +434,7 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
         ))}
       </div>
       <div className="scroll-y scroll-x min-h-0 flex-1">
+        <PriceSteps inv={inv} />
         <table className="w-full min-w-[600px] text-[12.5px]">
           <thead>
             <tr className="text-left text-[11.5px] text-muted">
@@ -485,7 +530,7 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-line bg-panel px-4 py-2">
-        {sodBlocked && (inv.status === 'Clean' || inv.status === 'Review' || inv.status === 'Disputed') && <span className="w-full text-[12px] text-amber">You published a rate card this invoice is checked against within the last 7 days, so someone else must approve it (separation of duties).</span>}
+        {sodBlocked && (inv.status === 'Clean' || inv.status === 'Review' || inv.status === 'Disputed') && <span className="w-full text-[12px] text-amber">You changed a rate card or tolerance this invoice is checked against within the last 7 days, so someone else must approve it (separation of duties).</span>}
         {inv.status === 'Clean' && (
           <Btn kind="solid" disabled={busy || sodBlocked || !k.can('INVOICE_APPROVED')} onClick={() => run(() => k.approveInvoice(inv, inv.total, 'Matched contract and events'))}>
             Approve {money(inv.total, inv.ccy)}
@@ -532,8 +577,8 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
   const amount = flagged.reduce((a, m) => a + Math.max(0, m.variance), 0);
   // the dispute pack (#415): the evidence for each flagged line, from the record only
   const pack = useMemo(
-    () => buildPack(inv, { shipments: k.shipments, cards: k.rateCards, contractFor: k.contractFor, gates: k.dockGates, simulated: k.workspace !== 'live' || inv.source === 'sim' }),
-    [inv, k.shipments, k.rateCards, k.contractFor, k.dockGates, k.workspace],
+    () => buildPack(inv, { shipments: withArchived(k.shipments, k.archived), cards: k.rateCards, contractFor: k.contractFor, gates: k.dockGates, simulated: k.workspace !== 'live' || inv.source === 'sim' }),
+    [inv, k.shipments, k.archived, k.rateCards, k.contractFor, k.dockGates, k.workspace],
   );
   const rules = useMemo(() => ruleLetter(pack), [pack]);
   const [subject, setSubject] = useState(rules.subject);
@@ -994,6 +1039,7 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
           v{c.version}
           <div className="text-[11px] text-faint">
             {k.nameOf(c.publishedBy)} · {rel(c.publishedAt, k.now)}
+            {c.mergedFrom && <div title="Its carrier or place was a merged duplicate. This card prices the lane; the duplicate’s terms count only for dates this card does not cover.">holds a merged duplicate’s card</div>}
             {c.source && <div title="Read from this document and approved before publishing">from {c.source}</div>}
           </div>
         </td>
@@ -1066,7 +1112,7 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
                     try {
                       // a passage whose term was edited no longer says what the card says (#415)
                       if (schedules.includes(undefined)) throw new Error('Check the free time terms.');
-                      const { history, versions, publishedBy, publishedAt, ...base } = draft as CardState;
+                      const { history, versions, earlier, mergedFrom, publishedBy, publishedAt, ...base } = draft as CardState;
                       const changed = freeText !== (c.containerTerms ?? []).map(describe).join('\n');
                       const passages = keptPassages(c, draft)?.filter(p => !changed || (p.code !== 'DEMURRAGE' && p.code !== 'DETENTION'));
                       await k.publishCards([{ ...base, containerTerms: schedules as Schedule[], version: c.version + 1, passages }]);

@@ -90,6 +90,13 @@ export function tilesSourceUrl(base: string, market: TileMarket): string {
 export function tilesGlyphsUrl(base: string): string {
   return `${base}/fonts/{fontstack}/{range}.pbf`;
 }
-export function tilesSpriteUrl(base: string): string {
-  return `${base}/sprites/v4/light`;
+/** The streets come in two looks (#1060): their fills, labels and icons must match the screen they sit in. */
+export type TileLook = 'light' | 'dark';
+export function tilesSpriteUrl(base: string, look: TileLook = 'light'): string {
+  return `${base}/sprites/v4/${look}`;
+}
+/** The look for a page background, given as the browser resolves it: rgb(23, 25, 28). Anything else reads as light. */
+export function lookFor(background: string): TileLook {
+  const m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(background.trim());
+  return m && 0.2126 * Number(m[1]) + 0.7152 * Number(m[2]) + 0.0722 * Number(m[3]) < 128 ? 'dark' : 'light';
 }

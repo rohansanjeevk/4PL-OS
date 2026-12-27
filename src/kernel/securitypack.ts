@@ -24,12 +24,15 @@ import { PORTAL_EVENT_TYPES } from './portal';
 // One line per event module, in alphabetical order of module: put a new one in its place, not at the end (#862).
 import { LESSON_EVENT_FAMILY } from './academy';
 import { ACCT_EVENT_FAMILY } from './acctexport';
+import { AGENT_WORK_EVENT_FAMILY } from './agents/contract';
+import { ROUTINE_EVENT_FAMILY } from './agents/taughtlist';
 import { CLIENT_AI_EVENT_FAMILY } from './aipolicy';
 import { ALLOCATION_EVENT_FAMILY } from './allocation';
 import { AUDIT_EVENT_FAMILY } from './audit';
 import { AUTONOMY_EVENT_FAMILY } from './autonomy';
 import { BILLING_EVENT_FAMILY } from './billing';
 import { BOARD_EVENT_FAMILY } from './boards';
+import { BOOKING_AGENT_EVENT_FAMILY } from './bookingagent';
 import { BRAND_RETURN_EVENT_FAMILY } from './brandreturns';
 import { BUDGET_EVENT_FAMILY } from './budget';
 import { CAPA_EVENT_FAMILY } from './capa';
@@ -49,8 +52,10 @@ import { COMPLIANCE_EVENT_FAMILY } from './compliance';
 import { CONNECTOR_EVENT_FAMILY } from './connectors';
 import { CONTRACT_LIFE_EVENT_FAMILY } from './contractlife';
 import { COST_SERVE_EVENT_FAMILY } from './costserve';
+import { CUSTOMS_READY_EVENT_FAMILY } from './customsasked';
 import { CUSTOMS_FILING_EVENT_FAMILY } from './customsfiling';
 import { DAMAGE_EVENT_FAMILY } from './damage';
+import { DATA_FEED_EVENT_FAMILY } from './datafeeds';
 import { SHARING_EVENT_FAMILY } from './datasharing';
 import { DECARBON_EVENT_FAMILY } from './decarbon';
 import { DEMAND_EVENT_FAMILY } from './demand';
@@ -58,9 +63,16 @@ import { DND_EVENT_FAMILY } from './dnd';
 import { DOCK_EVENT_FAMILY } from './docks';
 import { DOC_MAKE_EVENT_FAMILY } from './docmake';
 import { DOC_EVENT_FAMILY } from './docs';
+import { DUTYFIN_EVENT_FAMILY } from './dutyfin';
+import { EARLYPAY_EVENT_FAMILY } from './earlypay';
 import { PRACTICE_EDI_EVENT_FAMILY } from './edi/practice';
 import { ELECTRIC_EVENT_FAMILY } from './electric';
+import { E_TRADE_EVENT_FAMILY } from './etrade';
+import { EU_CARBON_EVENT_FAMILY } from './eucarbon';
 import { EVOLVE_EVENT_FAMILY } from './evolve';
+import { EWAY_EVENT_FAMILY } from './eway';
+import { FEED_HEALTH_EVENT_FAMILY } from './feedhealth';
+import { FINANCE_AUDIT_EVENT_FAMILY } from './financeaudit';
 import { FINDING_EVENT_FAMILY } from './findings';
 import { GST_EVENT_FAMILY } from './gst';
 import { IBP_CYCLE_EVENT_FAMILY } from './ibpcycle';
@@ -83,6 +95,7 @@ import { MASTER_DATA_EVENT_FAMILY } from './masterdata';
 import { ML_WATCH_EVENT_FAMILY } from './mlwatch';
 import { FORECAST_EVENT_FAMILY } from './monthend';
 import { M_TARGET_EVENT_FAMILY } from './mtargets';
+import { NEGOTIATION_EVENT_FAMILY } from './negotiation';
 import { NOTE_EVENT_FAMILY } from './notes';
 import { ONBOARDING_EVENT_FAMILY } from './onboarding';
 import { WEATHER_FEED_EVENT_FAMILY } from './openmeteo';
@@ -101,7 +114,9 @@ import { PORTAL_QUOTE_EVENT_FAMILY } from './portalquote';
 import { PRIVACY_EVENT_FAMILY } from './privacy';
 import { PROCESS_CERT_EVENT_FAMILY } from './processes';
 import { PRODUCT_EVENT_FAMILY } from './product';
+import { PYJOB_EVENT_FAMILY } from './pyjobs';
 import { QUOTE_EVENT_FAMILY } from './quote';
+import { PRACTICE_RAIL_EVENT_FAMILY } from './railpractice';
 import { RATE_REQUEST_EVENT_FAMILY } from './raterequest';
 import { RECOVERY_EVENT_FAMILY } from './recovery';
 import { REPLAN_EVENT_FAMILY } from './replan';
@@ -114,6 +129,7 @@ import { SCENARIO_EVENT_FAMILY } from './scenario';
 import { SENSOR_EVENT_FAMILY } from './sensors';
 import { SHARED_LOAD_EVENT_FAMILY } from './sharedloads';
 import { SCORECARD_EVENT_FAMILY } from './sheets';
+import { SHIP_SHEET_EVENT_FAMILY } from './shipsheet';
 import { SLA_EVENT_FAMILY } from './sla';
 import { TARGET_EVENT_FAMILY } from './slabudget';
 import { SLOT_EVENT_FAMILY } from './slotting';
@@ -137,6 +153,7 @@ import { VIEW_EVENT_FAMILY } from './views';
 import { WEATHER_EVENT_FAMILY } from './weather';
 import { WEBHOOK_EVENT_FAMILY } from './webhooks';
 import { WH_EVENT_FAMILY } from './whtwin';
+import { WMS_EVENT_FAMILY } from './wms';
 import { WORK_EVENT_FAMILY } from './work';
 import { WORLD_EVENT_FAMILY } from './world';
 import { NEWS_EVENT_FAMILY } from './worldnews';
@@ -180,11 +197,13 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...CORE_EVENT_FAMILY,
   // alphabetical order: put a new one in its place, not at the end (#862)
   ...ACCT_EVENT_FAMILY,
+  ...AGENT_WORK_EVENT_FAMILY,
   ...ALLOCATION_EVENT_FAMILY,
   ...AUDIT_EVENT_FAMILY,
   ...AUTONOMY_EVENT_FAMILY,
   ...BILLING_EVENT_FAMILY,
   ...BOARD_EVENT_FAMILY,
+  ...BOOKING_AGENT_EVENT_FAMILY,
   ...BRAND_RETURN_EVENT_FAMILY,
   ...BUDGET_EVENT_FAMILY,
   ...CAPA_EVENT_FAMILY,
@@ -203,7 +222,9 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...CONTRACT_LIFE_EVENT_FAMILY,
   ...COST_SERVE_EVENT_FAMILY,
   ...CUSTOMS_FILING_EVENT_FAMILY,
+  ...CUSTOMS_READY_EVENT_FAMILY,
   ...DAMAGE_EVENT_FAMILY,
+  ...DATA_FEED_EVENT_FAMILY,
   ...DECARBON_EVENT_FAMILY,
   ...DEMAND_EVENT_FAMILY,
   ...DISRUPTION_DELAY_EVENT_FAMILY,
@@ -211,10 +232,17 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...DOC_EVENT_FAMILY,
   ...DOC_MAKE_EVENT_FAMILY,
   ...DOCK_EVENT_FAMILY,
+  ...DUTYFIN_EVENT_FAMILY,
+  ...E_TRADE_EVENT_FAMILY,
+  ...EARLYPAY_EVENT_FAMILY,
   ...ELECTRIC_EVENT_FAMILY,
   ...EMISSION_FACTOR_EVENT_FAMILY,
   ...EMISSIONS_TARGET_EVENT_FAMILY,
+  ...EU_CARBON_EVENT_FAMILY,
   ...EVOLVE_EVENT_FAMILY,
+  ...EWAY_EVENT_FAMILY,
+  ...FEED_HEALTH_EVENT_FAMILY,
+  ...FINANCE_AUDIT_EVENT_FAMILY,
   ...FINDING_EVENT_FAMILY,
   ...FORECAST_EVENT_FAMILY,
   ...GST_EVENT_FAMILY,
@@ -235,6 +263,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...MARKETPLACE_EVENT_FAMILY,
   ...MASTER_DATA_EVENT_FAMILY,
   ...ML_WATCH_EVENT_FAMILY,
+  ...NEGOTIATION_EVENT_FAMILY,
   ...NEWS_EVENT_FAMILY,
   ...NOTE_EVENT_FAMILY,
   ...NOTICE_EVENT_FAMILY,
@@ -253,10 +282,12 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...PORTAL_QUOTE_EVENT_FAMILY,
   ...PRACTICE_EDI_EVENT_FAMILY,
   ...PRACTICE_MARKET_EVENT_FAMILY,
+  ...PRACTICE_RAIL_EVENT_FAMILY,
   ...PRACTICE_TRUST_EVENT_FAMILY,
   ...PRIVACY_EVENT_FAMILY,
   ...PROCESS_CERT_EVENT_FAMILY,
   ...PRODUCT_EVENT_FAMILY,
+  ...PYJOB_EVENT_FAMILY,
   ...QUERY_EVENT_FAMILY,
   ...QUOTE_EVENT_FAMILY,
   ...RATE_REQUEST_EVENT_FAMILY,
@@ -267,11 +298,13 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...RFQ_EVENT_FAMILY,
   ...RISK_EVENT_FAMILY,
   ...ROAD_TIME_EVENT_FAMILY,
+  ...ROUTINE_EVENT_FAMILY,
   ...SCENARIO_EVENT_FAMILY,
   ...SCORECARD_EVENT_FAMILY,
   ...SENSOR_EVENT_FAMILY,
   ...SHARED_LOAD_EVENT_FAMILY,
   ...SHARING_EVENT_FAMILY,
+  ...SHIP_SHEET_EVENT_FAMILY,
   ...SLA_EVENT_FAMILY,
   ...SLOT_EVENT_FAMILY,
   ...SOE_EVENT_FAMILY,
@@ -295,6 +328,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...WEATHER_FEED_EVENT_FAMILY,
   ...WEBHOOK_EVENT_FAMILY,
   ...WH_EVENT_FAMILY,
+  ...WMS_EVENT_FAMILY,
   ...WORK_EVENT_FAMILY,
   ...WORLD_EVENT_FAMILY,
   ...YARD_EVENT_FAMILY,
@@ -336,6 +370,7 @@ export const TABLES: Record<string, TableRow> = {
   'public.admin_event_types': { holds: 'The event types only an admin may write', personal: '–', read: 'Anyone signed in' },
   'public.docs': { holds: 'The store collections above (events, archive, telemetry, staging)', personal: 'See the event families', read: 'Members of the team; contributors and admins write' },
   'public.client_events': { holds: 'The client-safe copy of allowlisted event types, rebuilt from named fields', personal: 'References and place names; the delivery flag only', read: 'That client’s portal users and team members' },
+  'public.warehouse_refs': { holds: 'Which client a warehouse notice, pick list, dock slot or dispatch request belongs to', personal: '–', read: 'Members of the team' },
   'public.shipment_clients': { holds: 'Which client a shipment belongs to', personal: '–', read: 'Members of the team' },
   'public.team_reference': { holds: 'Folded lanes, places and clients for the portal', personal: '–', read: 'Nobody signed in (functions only)' },
   'public.ai_calls': { holds: 'Log of Claude calls: size, tokens, cost, outcome. Never the prompt', personal: 'User id', read: 'The person’s own calls; admins the team’s' },

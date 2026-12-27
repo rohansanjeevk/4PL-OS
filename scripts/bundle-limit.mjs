@@ -8,8 +8,16 @@
 const MiB = 1024 * 1024;
 export const PUBLISH_CALL_BYTES = 64 * MiB; // the service's limit for one call
 export const BATCH_BYTES = 60 * MiB; // what publishPlan puts in one call, leaving room
-export const BATCH_FILES = 256;
+export const BATCH_FILES = 256; // the service's limit for one call, not for the artifact
+/** Files in the whole folder: our own budget, so code splitting stays sensible. No limit of the service is known for the whole. */
+export const FOLDER_FILES = 400;
 export const FOLDER_BUDGET = 150 * MiB;
+/**
+ * What index.html and the files it names may add up to (#1044): everyone downloads this before the first screen. If a change goes over,
+ * load the new part on demand (src/ui/screens.tsx) or move the one helper it needs to its own file. Raise the number
+ * only for something the first screen shows, and say so in the pull request.
+ */
+export const FIRST_SCREEN_BUDGET = 1800 * 1024;
 /** @deprecated the old name: the folder limit is now FOLDER_BUDGET */
 export const MAX_FOLDER_BYTES = FOLDER_BUDGET;
 

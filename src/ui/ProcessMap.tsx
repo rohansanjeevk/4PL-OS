@@ -10,7 +10,7 @@ import { openTab } from './paths';
 import { ibpCycleCard, projectIbpCycles } from '@/kernel/ibpcycle';
 import { capaCard, projectCapa } from '@/kernel/capa';
 import { Def, Drill } from './Explore';
-import { Btn, Chevron, cx, Empty, PageHead } from './bits';
+import { Btn, Chevron, cx, Empty, PageHead, rowOpen } from './bits';
 import { categoryCard, clientLifeCard, contractLifeCard, costServeCard, masterDataCard, riskResilienceCard, supplyPlanCard, type ProcessCard } from '@/kernel/processhub';
 import { clientLifeViews, projectClientLife } from '@/kernel/clientlife';
 import { bridge as soeBridge, plannedWeeks, projectSoe, soeCard } from '@/kernel/soe';
@@ -25,6 +25,9 @@ import { contractRegister, projectContractLife } from '@/kernel/contractlife';
 import { day } from './format';
 import { decarbonCard, decarbonProgramme, exampleTarget, projectDecarbon, TEAM_SCOPE } from '@/kernel/decarbon';
 import { CLIENTS } from '@/kernel/ref';
+import { dataIndicesCard, sampleDataIndices } from '@/kernel/dataindices';
+import { projectWms, wmsCard } from '@/kernel/wms';
+import { dutyFinCard, projectDutyFin } from '@/kernel/dutyfin';
 
 const hrs = (h: number) => (Math.abs(h) >= 48 ? `${(h / 24).toFixed(1)} d` : `${h.toFixed(Math.abs(h) < 10 ? 1 : 0)} h`);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -101,6 +104,8 @@ function ProcessCards() {
   const lifeOverdue = life.reduce((n, v) => n + v.due.filter((d) => d.overdueDays > 0).length, 0);
   const lifePending = life.reduce((n, v) => n + v.changes.filter((c) => c.status === 'proposed').length, 0);
   const cycles = useMemo(() => projectIbpCycles(k.events), [k.events]);
+  const wms = useMemo(() => projectWms(k.events), [k.events]);
+  const wmsOpenPicks = [...wms.picks.values()].filter((x) => x.status !== 'dispatched').length;
   const awaiting = [...cycles.values()].filter((c) => !c.decision?.signedAt).length;
   const cards: ProcessCard[] = [
     ibpCycleCard(`${cycles.size} cycles · ${awaiting} awaiting sign-off${k.workspace === 'sandbox' ? ' (simulated)' : ''}`, awaiting > 0),
@@ -147,6 +152,22 @@ function ProcessCards() {
     clientLifeCard(
       `${life.filter((v) => v.stage === 'run').length} clients in run · ${lifeOverdue} governance review${lifeOverdue === 1 ? '' : 's'} overdue · ${lifePending} change request${lifePending === 1 ? '' : 's'} waiting`,
       lifeOverdue > 0 || lifePending > 0,
+    ),
+    wmsCard(
+      wms.customers.size
+        ? `${wms.customers.size}${k.workspace === 'sandbox' ? ' practice' : ''} customer${wms.customers.size === 1 ? '' : 's'} · ${wms.pallets.size} pallets stored · ${wmsOpenPicks} pick list${wmsOpenPicks === 1 ? '' : 's'} open${k.workspace === 'sandbox' ? ' (simulated)' : ''}`
+        : k.workspace === 'sandbox'
+          ? 'Load the practice warehouse under Network to receive, pick and dispatch for two made-up customers'
+          : 'No warehouse customers yet: set a site and a customer up under Network',
+      false,
+    ),
+    dutyFinCard(
+      k.workspace === 'sandbox' ? `${projectDutyFin(k.events).size} practice requests recorded (simulated; nothing sent, borrowed or paid)` : 'Simulated sandbox slice only; no regulated lender is connected',
+      false,
+    ),
+    dataIndicesCard(
+      k.workspace === 'sandbox' ? `${sampleDataIndices(k.now).length} simulated lane indices above the 5-team and 20-observation thresholds` : 'Simulated sandbox slice only; no live licensed index or API key yet',
+      false,
     ),
   ];
   return (
@@ -394,7 +415,7 @@ export function ProcessMapView({ f, ships }: { f: Filter; ships: Map<string, Shi
               </thead>
               <tbody>
                 {map.edges.map((e) => (
-                  <tr key={e.key} className={cx('cursor-pointer hover:bg-raise', is('edge', e.key) && 'bg-sel')} onClick={() => toggle('edge', e.key)}>
+                  <tr key={e.key} className={cx('cursor-pointer hover:bg-raise', is('edge', e.key) && 'bg-sel')} {...rowOpen(() => toggle('edge', e.key))}>
                     <td className={cell}>{nodeTitle(e.from)}</td>
                     <td className={cell}>{nodeTitle(e.to)}</td>
                     <td className={cx(cell, 'tnum text-right')}>{e.n}</td>
@@ -469,7 +490,7 @@ export function ProcessMapView({ f, ships }: { f: Filter; ships: Map<string, Shi
             </thead>
             <tbody>
               {map.carriers.map((c) => (
-                <tr key={c.partyId} className={cx(c.off > 0 && 'cursor-pointer', 'hover:bg-raise', is('carrier', c.partyId) && 'bg-sel')} onClick={() => c.off > 0 && toggle('carrier', c.partyId)}>
+                <tr key={c.partyId} className={cx(c.off > 0 && 'cursor-pointer', 'hover:bg-raise', is('carrier', c.partyId) && 'bg-sel')} {...(c.off > 0 ? rowOpen(() => toggle('carrier', c.partyId)) : {})}>
                   <td className={cell}>{c.name}</td>
                   <td className={cx(cell, 'tnum text-right')}>{c.legs}</td>
                   <td className={cx(cell, 'tnum text-right')}>{c.off}</td>
@@ -511,7 +532,7 @@ function RateBar({ rate, lo, hi, max, faint }: { rate: number; lo: number; hi: n
 
 function VariantRow({ v, max, on, onClick, cell }: { v: Variant; max: number; on: boolean; onClick: () => void; cell: string }) {
   return (
-    <tr className={cx('cursor-pointer hover:bg-raise', on && 'bg-sel')} onClick={onClick} aria-selected={on}>
+    <tr className={cx('cursor-pointer hover:bg-raise', on && 'bg-sel')} {...rowOpen(onClick)} aria-selected={on}>
       <td className={cx(cell, 'whitespace-nowrap')}>{v.journey}</td>
       <td className={cx(cell, v.asPlanned ? 'text-muted' : '')}>{v.note.charAt(0).toUpperCase() + v.note.slice(1)}</td>
       <td className={cx(cell, 'tnum text-right')}>{v.n}</td>

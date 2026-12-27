@@ -21,6 +21,7 @@ import { conv } from './audit';
 import type { ClientRate } from './billing';
 import type { Finding } from './findings';
 import { PARTY, CLIENT } from './ref';
+import { mergedIds } from './mergedids';
 
 const D = 864e5;
 export const CONTRACT_KINDS = ['client', 'carrier', 'warehouse'] as const;
@@ -141,6 +142,13 @@ export function projectContractLife(events: KernelEvent[]): ContractLifeState {
   const recordHistory = new Map<string, VersionEntry[]>();
   const clientHistory = new Map<string, VersionEntry[]>();
   const sorted = [...events].sort((x, y) => x.recordedAt - y.recordedAt || x.id.localeCompare(y.id));
+  // a record, obligation or saved contract that names a merged duplicate reads under the record that stayed (#744)
+  const ids = mergedIds(events);
+  const partyOf = (kind: ContractKind, id: string) => (kind === 'client' ? ids.contract(id) : ids.carrier(id));
+  const contractOf = (id: string) => {
+    const [kind, ...rest] = id.split(':');
+    return kind === 'client' || kind === 'carrier' || kind === 'warehouse' ? `${kind}:${partyOf(kind, rest.join(':'))}` : id;
+  };
   for (const e of sorted) {
     if (e.type === 'CONTRACT_RECORD_SET') {
       const id = e.record?.id ?? e.recordId;
@@ -150,16 +158,16 @@ export function projectContractLife(events: KernelEvent[]): ContractLifeState {
         records.delete(id);
         hist.push({ version: hist.length + 1, by: e.actor, at: e.recordedAt, note: 'Record removed' });
       } else if (!contractRecordErrors(e.record).length) {
-        records.set(id, e.record);
+        records.set(id, ids.none ? e.record : { ...e.record, partyId: partyOf(e.record.kind, e.record.partyId) });
         hist.push({ version: hist.length + 1, by: e.actor, at: e.recordedAt, note: hist.length ? 'Record updated' : 'Record created' });
       }
     } else if (e.type === 'CONTRACT_OBLIGATION_SET') {
       const id = e.obligation?.id ?? e.obligationId;
       if (!id) continue;
       if (!e.obligation) obligations.delete(id);
-      else if (!obligationErrors(e.obligation).length) obligations.set(id, e.obligation);
+      else if (!obligationErrors(e.obligation).length) obligations.set(id, ids.none ? e.obligation : { ...e.obligation, contractId: contractOf(e.obligation.contractId) });
     } else if (e.type === 'CLIENT_CONTRACT_SET') {
-      const hist = clientHistory.get(e.clientId) ?? clientHistory.set(e.clientId, []).get(e.clientId)!;
+      const hist = clientHistory.get(ids.contract(e.clientId)) ?? clientHistory.set(ids.contract(e.clientId), []).get(ids.contract(e.clientId))!;
       hist.push({ version: hist.length + 1, by: e.actor, at: e.recordedAt, note: e.terms ? 'Client contract terms saved' : 'Client contract terms removed' });
     }
   }

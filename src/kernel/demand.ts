@@ -25,8 +25,11 @@
 //               as its source. `clientForecastLines` is the client-safe view a portal may show: that client's
 //               consensus lines with their ranges, and no other client's. Copying those lines into
 //               `client_events`, the client-writable row-level security and the portal panel are the code
-//               session's part of #733; until then the team records a client's comment on its behalf, as it
-//               records a supplier's reply in supply planning
+//               session's part of #733 (#1043): a planner shares a client's lines (DEMAND_FORECAST_SHARED, rebuilt
+//               by the database's `client_safe` from named fields), the client proposes through the database
+//               function `propose_portal_forecast`, which writes DEMAND_CLIENT_PROPOSAL_SET only for a series and
+//               period of its own latest shared draft (supabase/migrations/20261222230000_demand_client_proposal.sql),
+//               and `portalForecast` is what the portal shows. The team can still record a comment on its behalf
 //
 // The contract other IBP parts read (#713 to #716): `planLines(state, grain, cycle?)` gives one PlanLine per
 // series and period with stat, lo, hi, final, the override and whether it is final; `projectDemand` is the state.
@@ -75,6 +78,7 @@ export type DemandEvent =
   | { type: 'DEMAND_OVERRIDE_SET'; cycle: string; grain: Grain; key: string; period: string; qty: number | null; reason: string; team: OverrideTeam; sourceClient?: string }
   | { type: 'DEMAND_CLIENT_PROPOSAL_SET'; proposalId: string; cycle: string; grain: Grain; key: string; period: string; qty: number; comment: string; client: string; simulated?: boolean }
   | { type: 'DEMAND_CLIENT_PROPOSAL_DECIDED'; proposalId: string; decision: 'accepted' | 'declined'; note: string }
+  | { type: 'DEMAND_FORECAST_SHARED'; client: string; cycle: string; grain: Grain; status: 'draft' | 'final'; lines: SharedForecastLine[] }
   | { type: 'DEMAND_PLAN_FINALISED'; cycle: string; grain: Grain; runId: string; asOf: string; part: number; parts: number; lines: FinalLine[]; simulated?: boolean };
 
 export const DEMAND_EVENT_FAMILY: Record<DemandEvent['type'], FamilyId> = {
@@ -83,6 +87,7 @@ export const DEMAND_EVENT_FAMILY: Record<DemandEvent['type'], FamilyId> = {
   DEMAND_OVERRIDE_SET: 'automation',
   DEMAND_CLIENT_PROPOSAL_SET: 'orders',
   DEMAND_CLIENT_PROPOSAL_DECIDED: 'automation',
+  DEMAND_FORECAST_SHARED: 'exceptions',
   DEMAND_PLAN_FINALISED: 'automation',
 };
 
@@ -527,6 +532,91 @@ export function clientForecastLines(st: DemandState, grain: Grain, client: strin
   return plan.lines
     .filter((l) => l.customer === client)
     .map((l) => ({ key: l.key, sku: l.sku, site: l.site, period: l.period, final: l.final, finalLo: l.finalLo, finalHi: l.finalHi, status: plan.status }));
+}
+
+// ---------- the client portal (#1043) ----------
+/** One shared line: the consensus figure and its range, nothing else (no statistical figure, no override reason, no cost). */
+export interface SharedForecastLine {
+  key: string;
+  sku: string;
+  site: string;
+  period: string;
+  final: number;
+  finalLo: number;
+  finalHi: number;
+}
+export const SHARE_MAX_LINES = 400;
+/**
+ * The event that shares one client's consensus lines with its portal: a person shares it (rule 4), and a simulated
+ * plan is never shared (rule 8). The lines are `clientForecastLines`, so no other client's series can be in it.
+ */
+export function shareForecastEvent(st: DemandState, grain: Grain, client: string, cycle?: string): { ok: true; event: Extract<DemandEvent, { type: 'DEMAND_FORECAST_SHARED' }>; key: string } | { ok: false; reason: string } {
+  const plan = planFor(st, grain, cycle);
+  if (!plan) return { ok: false, reason: 'There is no plan to share yet.' };
+  if (plan.simulated) return { ok: false, reason: 'A plan made from practice history is not shared with a client.' };
+  const lines = clientForecastLines(st, grain, client, plan.cycle).map(({ key, sku, site, period, final, finalLo, finalHi }) => ({ key, sku, site, period, final, finalLo, finalHi }));
+  if (!lines.length) return { ok: false, reason: 'This client has no series in the plan.' };
+  if (lines.length > SHARE_MAX_LINES) return { ok: false, reason: `This client has ${lines.length} lines in the plan; at most ${SHARE_MAX_LINES} can be shared at once.` };
+  const event = { type: 'DEMAND_FORECAST_SHARED' as const, client, cycle: plan.cycle, grain, status: plan.status, lines };
+  return { ok: true, event, key: `share:${client}:${plan.cycle}:${grain}:${hash(JSON.stringify(event))}` };
+}
+export interface PortalProposal {
+  proposalId: string;
+  key: string;
+  period: string;
+  qty: number;
+  comment: string;
+  at: number;
+  status: 'pending' | 'accepted' | 'declined';
+}
+export interface PortalForecast {
+  client: string;
+  cycle: string;
+  grain: Grain;
+  status: 'draft' | 'final';
+  sharedAt: number;
+  lines: SharedForecastLine[];
+  /** this client's proposals on this cycle and grain, newest first */
+  proposals: PortalProposal[];
+}
+/**
+ * What the portal shows from the client's copy (`client_events`): the newest shared forecast for this client and its
+ * own proposals with their decisions. Anything naming another client, or a line of another client's series, is left out
+ * whatever the caller passes.
+ */
+export function portalForecast(events: readonly KernelEvent[], client: string): PortalForecast | null {
+  let latest: { e: KernelEvent; x: Ev<'DEMAND_FORECAST_SHARED'> } | null = null;
+  const props = new Map<string, PortalProposal & { cycle: string; grain: Grain }>();
+  const decided = new Map<string, 'accepted' | 'declined'>();
+  for (const e of events) {
+    if (e.ws !== 'live') continue;
+    if (e.type === 'DEMAND_FORECAST_SHARED') {
+      const x = e as Ev<'DEMAND_FORECAST_SHARED'>;
+      if (x.client !== client || !okGrain(x.grain) || !Array.isArray(x.lines)) continue;
+      if (!latest || e.recordedAt >= latest.e.recordedAt) latest = { e, x };
+    } else if (e.type === 'DEMAND_CLIENT_PROPOSAL_SET') {
+      const x = e as Ev<'DEMAND_CLIENT_PROPOSAL_SET'>;
+      if (x.client !== client || props.has(x.proposalId) || proposalErrors(x).length) continue;
+      props.set(x.proposalId, { proposalId: x.proposalId, cycle: x.cycle, grain: x.grain, key: x.key, period: x.period, qty: x.qty, comment: x.comment, at: e.recordedAt, status: 'pending' });
+    } else if (e.type === 'DEMAND_CLIENT_PROPOSAL_DECIDED') {
+      const x = e as Ev<'DEMAND_CLIENT_PROPOSAL_DECIDED'>;
+      if (!decided.has(x.proposalId) && (x.decision === 'accepted' || x.decision === 'declined')) decided.set(x.proposalId, x.decision);
+    }
+  }
+  if (!latest) return null;
+  const { x } = latest;
+  return {
+    client,
+    cycle: x.cycle,
+    grain: x.grain,
+    status: x.status === 'final' ? 'final' : 'draft',
+    sharedAt: latest.e.recordedAt,
+    lines: x.lines.filter((l) => splitKey(l.key).customer === client).sort((a, b) => a.key.localeCompare(b.key) || a.period.localeCompare(b.period)),
+    proposals: [...props.values()]
+      .filter((p) => p.cycle === x.cycle && p.grain === x.grain)
+      .map(({ cycle: _c, grain: _g, ...p }): PortalProposal => ({ ...p, status: decided.get(p.proposalId) ?? 'pending' }))
+      .sort((a, b) => b.at - a.at),
+  };
 }
 
 /** The events that finalise a draft plan, 400 lines to an event. Null when it is already final. */

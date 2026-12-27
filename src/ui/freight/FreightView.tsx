@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Spin } from '../bits';
 
 export function FreightView({ yard }: { yard: boolean }) {
   const [open, setOpen] = useState(false);
@@ -29,7 +30,10 @@ export function FreightView({ yard }: { yard: boolean }) {
       {open && (
         <>
           <p className="my-1 text-muted">Simulated example. This layout does not show live positions. Drag to turn and scroll to zoom.</p>
-          <div role="status">{message}</div>
+          <div role="status" className="flex items-center gap-2">
+            {message.endsWith('…') && <Spin />}
+            {message}
+          </div>
           <div ref={host} role="img" aria-label={'Simulated ' + name} className="h-[360px] w-full cursor-grab overflow-hidden rounded" />
         </>
       )}

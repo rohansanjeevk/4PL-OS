@@ -1,0 +1,22 @@
+import { ok, done } from './_ok';
+import * as X from 'xlsx';
+import { sheetRows, guessMapping } from '../../src/kernel/sheets';
+import { PROSPECT_FIELDS, prospectTable, readProspectInvoices } from '../../src/kernel/prospect';
+
+const head = ['Invoice', 'Carrier', 'Invoice date', 'Reference', 'Origin', 'Destination', 'Charge', 'Amount'];
+const line = ['SIM-1', 'Practice carrier', '21/12/2026', 'REF-1', 'Alpha', 'Beta', 'freight', 1200];
+const ws = X.utils.aoa_to_sheet([['Invoice report'], ['Period', 'Practice'], head, [], line]);
+ws['!merges'] = [X.utils.decode_range('A1:H1')];
+const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Invoices');
+const back = X.read(X.write(wb, { type: 'array', bookType: 'xlsx' }), { type: 'array', cellDates: true });
+const rows = sheetRows(X, back.Sheets.Invoices);
+const table = prospectTable(rows, 'invoices');
+const mapping = guessMapping(table.headers, PROSPECT_FIELDS.invoices.fields);
+const read = readProspectInvoices(rows, mapping);
+ok('merged title and period line do not hide invoice headings', table.headers[0] === 'Invoice' && !table.ambiguous && read.items.length === 1 && read.items[0].row === 5 && read.items[0].amount === 1200 && !read.errors.length);
+const ambiguous = [head, line.map(String), head, line.map(String)];
+const refused = readProspectInvoices(ambiguous, guessMapping(head, PROSPECT_FIELDS.invoices.fields));
+ok('multiple possible headings are refused with a clear reason', !refused.items.length && refused.errors.some(e => e.msg.includes('More than one possible header row')));
+const partial = [['Odd invoice id', 'Odd provider', 'Amount'], ['SIM-1', 'Practice carrier', '1200']];
+ok('unknown headers still remain available for manual mapping', prospectTable(partial, 'invoices').headers[0] === 'Odd invoice id');
+done();

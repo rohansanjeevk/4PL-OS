@@ -9,7 +9,7 @@
 // carries money (rule 11), and the carrier breakdown is left out: a customer's questionnaire asks for totals.
 import type { Mode, ShipmentState } from './types';
 import { legCo2 } from './carbon';
-import { clientReport, type ClientReport, type Est } from './carbonreport';
+import { clientReport, type ClientReport, type Est, type EstParts } from './carbonreport';
 import { CLIENT, LOC, MODE_LABEL } from './ref';
 import type { SheetSpec } from './sheets';
 import { aprilBefore } from './shouldcost';
@@ -32,6 +32,11 @@ export const FACTOR_KIND_LABEL: Record<FactorKind, string> = {
   placeholder: 'Indicative placeholder factor (simulated, not for reporting)',
 };
 
+/**
+ * SEBI's BRSR format (Annexure I, Principle 6, leadership indicator 4, read 23 December 2026) asks for "Total Scope 3
+ * emissions" in tonnes of CO2 equivalent, one figure. So this pack keeps one total, with its estimated and measured
+ * parts beside it, and is the only place the two are added; by mode and by lane they stay apart (#1150).
+ */
 export interface BrsrPack {
   fy: number;
   label: string;
@@ -82,6 +87,10 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 const day = (t: number) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(t);
 const place = (id: string) => LOC[id]?.name ?? id;
 
+/** The two bases apart, each with its range; a basis with nothing in it is left out. */
+const apart = (p: EstParts) =>
+  [p.estimated.kg > 0 || !(p.measured.kg > 0) ? `Estimated: ${tRange(p.estimated)}` : '', p.measured.kg > 0 ? `Measured, on a carrier figure or an entered GLEC default: ${tRange(p.measured)}` : ''].filter(Boolean).join('. ');
+
 /** The questions a listed customer's value chain questionnaire asks about transport, answered from the pack. */
 export function brsrAnswers(p: BrsrPack): { question: string; answer: string }[] {
   const r = p.report;
@@ -91,9 +100,10 @@ export function brsrAnswers(p: BrsrPack): { question: string; answer: string }[]
     { question: 'Scope of this statement', answer: `${p.scopeName}: ${r.shipments.toLocaleString('en-IN')} shipments delivered in the period, every leg from pickup to delivery, with handling at ports, airports and warehouses` },
     { question: 'Where it sits in your inventory', answer: 'Scope 3: category 4, upstream transportation and distribution, for freight you pay for; category 9, downstream, for freight your customers pay for' },
     { question: 'Greenhouse gas emissions from transport', answer: r.shipments ? `${tRange(r.total)}, well-to-wheel` : 'No shipments delivered in the period' },
+    { question: 'What that total rests on', answer: r.shipments ? `${apart(r)}. The questionnaire asks for one total; the two parts rest on different evidence, so read them apart` : 'No shipments delivered in the period' },
     { question: 'Activity', answer: `${r.tkm.toLocaleString('en-IN')} tonne-km` },
     { question: 'Emissions intensity', answer: r.tkm ? `${r.intensity.kg} g CO2e per tonne-km (likely ${r.intensity.lo} to ${r.intensity.hi} g)` : 'None: no tonne-km in the period' },
-    ...r.byMode.map((m) => ({ question: `Of which ${MODE_LABEL[m.mode].toLowerCase()}`, answer: `${tRange(m.total)} over ${m.tkm.toLocaleString('en-IN')} tonne-km` })),
+    ...r.byMode.map((m) => ({ question: `Of which ${MODE_LABEL[m.mode].toLowerCase()}`, answer: `${apart(m)}. Over ${m.tkm.toLocaleString('en-IN')} tonne-km` })),
     { question: 'Method', answer: 'ISO 14083:2023 and the GLEC Framework: each leg is tonne-km times a well-to-wheel intensity for its mode, plus a fixed amount for each handling at a hub' },
     { question: 'Emission factors used', answer: r.methods.length ? r.methods.join('; ') : 'None' },
     { question: 'Data quality', answer: p.quality.filter((q) => q.tkm > 0).map((q) => `${pct(q.share)} of tonne-km on a ${FACTOR_KIND_LABEL[q.kind].charAt(0).toLowerCase()}${FACTOR_KIND_LABEL[q.kind].slice(1)}`).join('; ') || 'No tonne-km in the period' },
@@ -108,20 +118,22 @@ export function brsrSheets(p: BrsrPack, simulated: boolean): SheetSpec[] {
   const base = { audience: 'client' as const, simulated, note: `${p.scopeName}, ${p.label}. Estimated transport emissions on the ISO 14083 structure, each with an assumed range.${p.placeholders ? ' Some figures rest on placeholder factors and are not fit to report as they stand.' : ''}` };
   const r = p.report;
   const t = (k: string, label: string) => ({ key: k, label, type: 'number' as const, dp: 2 });
+  const split = [t('estimated', 'Estimated, t CO2e'), t('estimatedLo', 'Estimated, likely low'), t('estimatedHi', 'Estimated, likely high'), t('measured', 'Measured, t CO2e'), t('measuredLo', 'Measured, likely low'), t('measuredHi', 'Measured, likely high')];
+  const splitRow = (p: EstParts) => ({ estimated: tonnes(p.estimated.kg), estimatedLo: tonnes(p.estimated.lo), estimatedHi: tonnes(p.estimated.hi), measured: tonnes(p.measured.kg), measuredLo: tonnes(p.measured.lo), measuredHi: tonnes(p.measured.hi) });
   const modeName = (m: Mode) => MODE_LABEL[m];
   return [
     { ...base, title: `Transport emissions ${p.label}`, columns: [{ key: 'question', label: 'Question' }, { key: 'answer', label: 'Answer' }], rows: brsrAnswers(p) },
     {
       ...base,
       title: 'By mode',
-      columns: [{ key: 'mode', label: 'Mode' }, { key: 'tkm', label: 'Tonne-km', type: 'number', dp: 0 }, t('transport', 'Transport, t CO2e'), t('hubs', 'Hub handling, t CO2e'), t('total', 'Total, t CO2e'), t('lo', 'Likely low, t CO2e'), t('hi', 'Likely high, t CO2e')],
-      rows: r.byMode.map((m) => ({ mode: modeName(m.mode), tkm: m.tkm, transport: tonnes(m.transport.kg), hubs: tonnes(m.hubs), total: tonnes(m.total.kg), lo: tonnes(m.total.lo), hi: tonnes(m.total.hi) })),
+      columns: [{ key: 'mode', label: 'Mode' }, { key: 'tkm', label: 'Tonne-km', type: 'number', dp: 0 }, ...split, t('hubs', 'Of the estimated, hub handling, t CO2e')],
+      rows: r.byMode.map((m) => ({ mode: modeName(m.mode), tkm: m.tkm, ...splitRow(m), hubs: tonnes(m.hubs) })),
     },
     {
       ...base,
       title: 'By lane',
-      columns: [{ key: 'mode', label: 'Mode' }, { key: 'from', label: 'From' }, { key: 'to', label: 'To' }, { key: 'legs', label: 'Legs', type: 'number', dp: 0 }, t('total', 'Total, t CO2e'), t('lo', 'Likely low, t CO2e'), t('hi', 'Likely high, t CO2e')],
-      rows: r.byLane.map((l) => ({ mode: modeName(l.mode), from: place(l.from), to: place(l.to), legs: l.legs, total: tonnes(l.total.kg), lo: tonnes(l.total.lo), hi: tonnes(l.total.hi) })),
+      columns: [{ key: 'mode', label: 'Mode' }, { key: 'from', label: 'From' }, { key: 'to', label: 'To' }, { key: 'legs', label: 'Legs', type: 'number', dp: 0 }, ...split],
+      rows: r.byLane.map((l) => ({ mode: modeName(l.mode), from: place(l.from), to: place(l.to), legs: l.legs, ...splitRow(l) })),
     },
     {
       ...base,

@@ -4,9 +4,11 @@
 // to the inbox, where milestones are posted, and an invoice waits in Freight audit → From documents.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
+import { readEway } from '@/kernel/eway';
 import { Btn, cx, Intro, PageHead } from './bits';
 import { aiMessage, AiError, checkReadingWithClaude, extractImages, extractText, getSample, imagesAvailable, readPdf } from '@/kernel/ai';
 import { OcrUnavailable, scanFile, sampleImage, type ScanResult } from '@/kernel/docscan';
+import { givesInstructions, storedReading } from '@/kernel/intakedesk';
 import { candidatesOf, invoiceOf, pdfFromLines, READ_KIND_LABEL, READ_LABEL, readDocument, referencesOf, sampleDocs, summaryOf, SURE, type ReadKey, type ReadKind, type Reading, type SampleDoc } from '@/kernel/docread';
 import { MILESTONE_LABEL } from '@/kernel/ref';
 import { abs } from './format';
@@ -129,8 +131,9 @@ function Fields({ doc, setDoc, ai, onStaged }: { doc: Open; setDoc: (d: Open | n
         extracted: {
           references: referencesOf(r),
           invoice: inv,
-          injectionDetected: false,
-          reading: { kind: r.kind, via: r.via, ocrConfidence: r.ocrConfidence, fields: r.fields.map(({ key, value, confidence, edited, check }) => ({ key, value, confidence, ...(edited ? { edited } : {}), ...(check ? { verdict: check.verdict } : {}) })) },
+          injectionDetected: givesInstructions(doc.scan.text),
+          reading: storedReading(r),
+          eway: readEway(doc.scan.text),
         },
       });
       onStaged(id);
@@ -288,9 +291,11 @@ function ClaudeRead({ onStaged, ctl, busy }: { onStaged: (id: string) => void; c
     ctl.current = new AbortController();
     try {
       let ex;
+      let words = ''; // the text itself, when there is one: rules read an e-way bill's validity from it
       if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) {
         const { text, images } = await readPdf(f, setStep);
         setStep('Claude is reading the document…');
+        words = text;
         if (text) ex = await extractText('document', text, ctl.current.signal);
         else if (images.length) {
           if (!imgs) throw new AiError('images_unavailable', aiMessage('images_unavailable'));
@@ -302,7 +307,8 @@ function ClaudeRead({ onStaged, ctl, busy }: { onStaged: (id: string) => void; c
         ex = await extractImages([f], ctl.current.signal);
       } else {
         setStep('Claude is reading the text…');
-        ex = await extractText('document', await f.text(), ctl.current.signal);
+        words = await f.text();
+        ex = await extractText('document', words, ctl.current.signal);
       }
       setStep('Saving to the inbox…');
       const id = await k.stage({
@@ -310,7 +316,7 @@ function ClaudeRead({ onStaged, ctl, busy }: { onStaged: (id: string) => void; c
         label: `${ex.docKind.replace('_', ' ')} · ${f.name}`.slice(0, 120),
         candidates: ex.candidates,
         raw: { filename: f.name, summary: ex.summary, docKind: ex.docKind },
-        extracted: { references: ex.references, invoice: ex.invoice, injectionDetected: ex.injectionDetected },
+        extracted: { references: ex.references, invoice: ex.invoice, injectionDetected: ex.injectionDetected, eway: readEway(words) },
       });
       onStaged(id);
     } catch (e) {

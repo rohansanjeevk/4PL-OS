@@ -8,7 +8,10 @@
 //   sample-tariff    the sandbox's made-up customs tariff (the same rows "Try a sample file" makes), dated today
 //   exporter-docs    an air export with two commercial invoices: one whose HS list could not be read, and its correction
 //   spot-load        four orders for one truck from Bhiwandi to Gurugram, planned as a load that no carrier covers yet
+//   booking-load     the same load with two more days to deliver, for the Carrier desk (#1173)
+//   negotiate-load   the same load offered to three carriers whose practice bids are a little high, for counter-offers (#1185)
 //   tender-history   a truck delivered about forty days ago, so the last full months hold a completed leg on its lane
+//   lane-prices      28 weeks of practice bids on one road lane, rising steadily, for the ML bench (#941)
 //
 // Cases that write the tariff need admin access on the standalone build with Supabase, like the money track's others.
 import type { KernelEvent } from '../types';
@@ -17,10 +20,12 @@ import { CLIENT, LOC, PARTY } from '../ref';
 import { readDocByRules, type Doc } from '../docs';
 import { tariffBatches, type TariffLine } from '../tariff';
 import type { CbamLine } from '../cbam';
-import { buildEquipment } from '../orders';
+import { buildEquipment, rankLeg, type LoadPlan } from '../orders';
 import { SITUATIONS, type Situation, type SituationInput } from '../academy';
 import { practiceShip, roadOrders } from './opscases';
 import { deliveredTruck } from './businesscases';
+import { PRACTICE_LANES, PRACTICE_UNIT, PRACTICE_WEEKS, practicePrices } from '../mlratepractice';
+import { rateKey } from '../mlrate';
 
 const D = 24 * H;
 const IST = 5.5 * H;
@@ -143,6 +148,31 @@ export function spotLoad(s: SituationInput): Situation {
   return { events: [...base.events, planned], facts: { ...base.facts, loadId: id, loadRef } };
 }
 
+/** The same load with two more days to deliver, so the only thing between it and a booking is the limit (#1173). */
+export function bookingLoad(s: SituationInput): Situation {
+  const c = spotLoad(s);
+  return { ...c, events: c.events.map((e) => (e.type === 'ORDER_CREATED' ? { ...e, order: { ...e.order, requiredAt: e.order.requiredAt + 2 * D } } : e) as KernelEvent) };
+}
+
+/** The same load, offered to three carriers whose practice bids are 12% to 13% over the middle of their usual quotes, so there is
+ *  room under them whether or not the workspace has rate cards (#1185). */
+export function negotiateLoad(s: SituationInput): Situation {
+  const c = bookingLoad(s);
+  const loadId = String(c.facts.loadId);
+  const load = (c.events.find((e) => e.type === 'LOAD_PLANNED') as unknown as { load: LoadPlan }).load;
+  const quotes = rankLeg(load, 1, Number(c.facts.kg), Number(c.facts.kg) / 220, new Map());
+  const mid = quotes.map((q) => q.rateInr).sort((a, b) => a - b)[Math.floor(quotes.length / 2)];
+  const offerId = `spot_${hash(`lesson-offer:${keyOf(s)}`).slice(0, 10)}`;
+  const partyIds = quotes.slice(0, 3).map((q) => q.partyId);
+  const at = s.now - 10 * 60_000;
+  const offered = { ...sim('_spot', `_spot:${offerId}`, at), id: evtId('sim', 'lesson-offer', offerId), type: 'SPOT_OFFERED', offer: { id: offerId, loadId, legSeq: 1, partyIds, closesAt: s.now + 6 * H } } as unknown as KernelEvent;
+  const bids = partyIds.map((partyId, i) => {
+    const rate = Math.round(mid * (1.12 + i * 0.005));
+    return { ...sim('_spot', `_spot:${offerId}`, at + (i + 1) * 1000), id: evtId('sim', 'lesson-bid', offerId, partyId), type: 'SPOT_BID', bid: { id: `sbid_${offerId}_${partyId}`, offerId, partyId, rate, ccy: 'INR', rateInr: rate, via: 'sample' } } as unknown as KernelEvent;
+  });
+  return { events: [...c.events, offered, ...bids], facts: { ...c.facts, offerId } };
+}
+
 // ---------- shipment history for a tender ----------
 
 /** A truck delivered about forty days ago: its month is a full month behind, so a tender drafted from history finds it. */
@@ -153,11 +183,26 @@ export function tenderHistoryCase(s: SituationInput): Situation {
   return { events: t.events, facts: { ...t.facts, laneKey: `road|${l.from}|${l.to}`, laneFrom: LOC[l.from]?.name ?? l.from, laneTo: LOC[l.to]?.name ?? l.to, carrier: PARTY[l.partyId]?.name ?? l.partyId } };
 }
 
+// ---------- weekly prices for the ML bench ----------
+
+/** Half a year of weekly bids on one road lane, made to rise steadily, so the learner can forecast and check it. */
+export function lanePrices(s: SituationInput): Situation {
+  const lane = PRACTICE_LANES[0];
+  const ref = refOf(s);
+  return {
+    events: practicePrices(s.now, [lane], keyOf(s)),
+    facts: { ref, from: LOC[lane.from]?.name ?? lane.from, to: LOC[lane.to]?.name ?? lane.to, weeks: PRACTICE_WEEKS, rateKey: rateKey('bid', 'road', lane.from, lane.to, PRACTICE_UNIT) },
+  };
+}
+
 export const NEW_CASES: Record<string, (s: SituationInput) => Situation> = {
   'cbam-goods': cbamGoods,
   'sample-tariff': sampleTariff,
   'exporter-docs': exporterDocs,
   'spot-load': spotLoad,
+  'booking-load': bookingLoad,
+  'negotiate-load': negotiateLoad,
   'tender-history': tenderHistoryCase,
+  'lane-prices': lanePrices,
 };
 Object.assign(SITUATIONS, NEW_CASES);

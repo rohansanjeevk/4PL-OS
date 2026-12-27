@@ -2,6 +2,8 @@ export type BundleFile = { name: string; size: number };
 export declare const PUBLISH_CALL_BYTES: number;
 export declare const BATCH_BYTES: number;
 export declare const BATCH_FILES: number;
+/** What the page may download before the first screen, in bytes (#1044). */
+export declare const FIRST_SCREEN_BUDGET: number;
 export declare const FOLDER_BUDGET: number;
 /** @deprecated the folder limit is now FOLDER_BUDGET */
 export declare const MAX_FOLDER_BYTES: number;

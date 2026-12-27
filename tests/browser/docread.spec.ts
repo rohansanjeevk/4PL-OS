@@ -71,10 +71,10 @@ test('without WebAssembly SIMD, a photo asks for the details by hand and a text 
   await page.addInitScript(() => {
     const validate = WebAssembly.validate.bind(WebAssembly);
     // the probe is a 31-byte module using a SIMD instruction (prefix 0xfd)
-    WebAssembly.validate = (b: BufferSource) => {
+    WebAssembly.validate = ((b: BufferSource) => {
       const u = b instanceof ArrayBuffer ? new Uint8Array(b) : new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
       return u.byteLength === 31 && u.includes(0xfd) ? false : validate(b);
-    };
+    }) as typeof WebAssembly.validate;
   });
   const requested: string[] = [];
   page.on('request', (r) => requested.push(r.url()));

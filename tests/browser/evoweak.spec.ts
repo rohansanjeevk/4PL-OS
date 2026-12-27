@@ -14,7 +14,7 @@ test('a weak spot or a person’s own words can aim a round, and the panel fits 
         const json = async (...a: unknown[]) => {
           w.__prompts.push(JSON.stringify(a));
           const n = w.__prompts.length;
-          return { candidates: [{ title: `Aimed try ${n}`, rationale: 'A stand-in.', code: `function predictDelayH(f) {\n  return f.carriedDelayH + ${n};\n}` }] };
+          return { candidates: [{ title: `Aimed try ${n}`, rationale: 'A stand-in.', code: JSON.stringify(a).includes('predictClearanceH') ? `function predictClearanceH(f) {\n  return f.customs.plannedH + ${n};\n}` : `function predictDelayH(f) {\n  return f.carriedDelayH + ${n};\n}` }] };
         };
         return { json, limits: async () => ({}) };
       },
@@ -49,6 +49,16 @@ test('a weak spot or a person’s own words can aim a round, and the panel fits 
   await expect(weak).toContainText(/of all wrong calls|No group is clearly worse/, { timeout: 60_000 });
   await weak.getByRole('button', { name: 'Arrival times' }).click();
   await expect(weak).toContainText('Biggest loss');
+
+  // customs clearance (#1072): its own groups, and a round aimed at one of them
+  await weak.getByRole('button', { name: 'Customs clearance' }).click();
+  await expect(weak).toContainText(/times the average per clearance/, { timeout: 60_000 });
+  const before = (await prompts()).length;
+  await weak.getByRole('button', { name: 'Work on this' }).first().click();
+  await expect.poll(async () => (await prompts()).length, { timeout: 60_000 }).toBeGreaterThan(before);
+  expect((await prompts())[before]).toContain('AIM OF THIS ROUND');
+  expect((await prompts())[before]).toContain('predictClearanceH');
+  await expect(page.getByText(/customs clearance.*: done/i)).toBeVisible({ timeout: 60_000 });
 
   for (const [width, height] of [[1024, 768], [390, 844]] as const) {
     await page.setViewportSize({ width, height });

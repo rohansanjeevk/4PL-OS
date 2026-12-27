@@ -2,7 +2,7 @@
 // its limit and not delivered counts as late, the split is by time with no outcome from the future, the same data
 // trains to the same answer, the model finds a pattern that is there and is not called better when there is none.
 import { ok, done } from './_ok';
-import { bandOf, buildRisk, judgeRisk, lookAt, outcomeOf, reasons, RISK_INPUTS, riskJob, MAX_ROWS, type RiskTable } from '../../src/kernel/mlrisk';
+import { bandOf, buildRisk, judgeRisk, lookAt, outcomeOf, rankOpen, reasons, RISK_INPUTS, riskJob, standsOut, MAX_ROWS, type RiskTable } from '../../src/kernel/mlrisk';
 import { auc, fitRisk, rngOf, splitByTime } from '../../src/kernel/work/mlforest';
 import { creationEvent, dueEvents, makePlan } from '../../src/kernel/sim';
 import { project } from '../../src/kernel/projector';
@@ -80,12 +80,28 @@ const c = judgeRisk(good.t, fit, good.m);
 ok('the same data and seed give the same answer', JSON.stringify(fit) === JSON.stringify(again));
 ok('a pattern that is there is found and called better', c.change.verdict === 'better' && c.model.late > c.simple.late, JSON.stringify([c.model, c.simple]));
 ok('the input behind it comes first, with its direction', fit.drivers[0].input === 4 && fit.drivers[0].sign === 1 && fit.drivers[0].weight > 0.7, JSON.stringify(fit.drivers[0]));
-ok('the risky open shipment is high and the other is not', bandOf(c, fit.open[0]) === 'high' && bandOf(c, fit.open[1]) !== 'high', fit.open.join());
+ok('the risky open shipment is high and the other is not', bandOf(c, 'model', fit.open[0]) === 'high' && bandOf(c, 'model', fit.open[1]) !== 'high', fit.open.join());
 ok('its reason names that input', reasons(good.t, fit, good.t.open[0].x)[0] === RISK_INPUTS[4].more && reasons(good.t, fit, good.t.open[1].x).length === 0);
 ok('a reassuring fact is never given as a reason', reasons(good.t, { ...fit, drivers: [{ input: 0, weight: 1, sign: -1 }] }, RISK_INPUTS.map(() => 0)).length === 0);
-ok('high means more likely late than not', c.bands[0].least >= 0.5 && bandOf(c, 0.49) !== 'high');
+ok('high means more likely late than not', c.levels.model[0].least >= 0.5 && bandOf(c, 'model', 0.49) !== 'high');
 const flat = made(false);
 ok('with nothing to learn it is not called better', judgeRisk(flat.t, noise, flat.m).change.verdict !== 'better');
-ok('bands cover every held-back shipment once', c.bands.reduce((a, b) => a + b.n, 0) === c.tested && c.tested === 120);
+ok('bands cover every held-back shipment once', [c.levels.model, c.levels.simple].every((l) => l.reduce((a, b) => a + b.n, 0) === c.tested) && c.tested === 120);
+// which way ranks the open shipments (#1269)
+ok('the model ranks them when it is clearly better', c.used === 'model' && rankOpen(good.t, fit, c).every((o, i, l) => !i || l[i - 1].score >= o.score) && rankOpen(good.t, fit, c)[0].score === Math.max(...fit.open));
+ok('the simple rule stays in use when it is not', judgeRisk(flat.t, noise, flat.m).used === 'simple');
+const backwards = judgeRisk(good.t, { ...fit, test: fit.test.map((p) => ({ ...p, score: 1 - p.score })) }, good.m);
+ok('and when the model has it backwards', backwards.change.verdict !== 'better' && backwards.used === 'simple');
+const pt: RiskTable = { ...t, open: t.rows.slice(-60).map((r) => ({ sid: r.sid, ref: r.ref, dueAt: r.at, x: r.x, simple: r.simple })) }; // this book has none open
+const pf = await fitRisk(riskJob(pt, 1));
+const pc = judgeRisk(pt, pf, byId);
+const bySimple = rankOpen(pt, pf, { ...pc, used: 'simple' });
+ok('ranked by the delay showing, the longest share of what is allowed comes first', bySimple.length === 60 && bySimple.every((o, i, l) => o.score === o.simple && (!i || l[i - 1].simple >= o.simple)));
+ok('a shipment with no delay is low', bySimple.every((o) => o.simple > 0 || o.band === 'low') && bySimple.some((o) => o.band !== 'low'));
+const delayed = bySimple.find((o) => o.simple > 0)!;
+ok('its delay is the first thing that stands out', /^running .+ behind plan, with .+ allowed$/.test(standsOut(pt, pf, { ...pc, used: 'simple' }, delayed)[0]), standsOut(pt, pf, { ...pc, used: 'simple' }, delayed).join());
+const byModel = rankOpen(pt, pf, pc, 'model');
+ok('either ranking can be asked for, whichever is recommended', JSON.stringify(rankOpen(pt, pf, pc, 'simple')) === JSON.stringify(bySimple) && byModel.every((o, i, l) => !i || l[i - 1].score >= o.score) && byModel.length === bySimple.length && byModel[0].score === Math.max(...pf.open));
+ok('the model’s list gives the model’s reasons', byModel.every((o) => JSON.stringify(standsOut(pt, pf, { ...pc, used: 'simple' }, o, 'model')) === JSON.stringify(reasons(pt, pf, o.x))));
 ok('the measure counts late shipments', RISK_FOUND.calc(riskRows([{ s: ships[0], late: true }, { s: ships[1], late: false }])).value === 0.5);
 done();

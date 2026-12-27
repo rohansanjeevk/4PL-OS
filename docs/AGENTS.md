@@ -1,0 +1,162 @@
+# Agents
+
+How agents do everyday work in 4PL OS, where they run, and how to add one. The epic is #1180.
+
+**The team is the one in the ops room** (`AGENT` in `src/kernel/ops.ts`), plus three desks that only do everyday work: Intake, Planning and the Checker. A new job is a new **duty** of an existing agent. Never add a second agent for work one already does.
+
+## Always
+
+- **A person is always needed** to contact a client, spend above a limit, file with an authority or change a limit.
+- **Everything starts in shadow, with limits at zero.** Only an admin changes a mode or a limit. Anyone who works here can stop an agent; only an admin starts it again.
+- **Judgement is a pure function** of the facts, the time and the policy. It works by rules with no AI. Claude may reword a reason; its words decide nothing.
+- **Every number is the app's own**, and every proposal shows its reason and evidence.
+- **What an agent may write is listed in code** (`agents/registry.ts`), and checked on every write (`agents/gate.ts`).
+
+## Modes
+
+| Mode | What happens |
+|---|---|
+| Off | It does not run |
+| Shadow | It records what it would have done and shows nobody. Once a person has decided, the two are compared |
+| Proposes | Each proposal waits for a person |
+| Acts alone | It does what the limits allow, for the kinds of action that have earned it. The rest waits |
+
+A kind of action earns acting alone by the ops room's own rule (`autonomy.ts`): enough decisions by people that agreed with it, enough good outcomes, and both clear of the bars an admin sets. One bad outcome takes it away until a later good one.
+
+The limits count a rolling 24 hours: how many actions, the most for one, and the most together. At zero actions nothing is done alone, not even what costs nothing.
+
+## The Checker
+
+A second reading of every proposal before anything is done (`src/kernel/checker.ts`, #1189). It reads the log itself, never another agent's judgement, and takes nothing in a proposal's evidence as true. It looks for seven things: the right shipment, facts still current, money that adds up, contract terms, capacity left, no client told, and a record behind each step.
+
+- **It can only make things stricter.** It returns faults. A fault sends the proposal to a person with the reason; no result approves anything, lifts a limit or replaces another check. A person may still approve.
+- **Its rules always run**, on every write, in all three places that act without a person: the agents' gate, carrier bookings (`proposalWaits` for the desk, `autopilotWaits` for the autopilot, the one gate of #1209) and the ops room's moves (`decisionEvents`). What was recorded before is never trusted.
+- **Claude may add a fault** before something goes ahead alone, or when a person asks. It is not shown the first agent's reason. A fault it cannot quote from the facts counts, without its words. When it fails, answers badly or says all is well, the rules' result stands.
+- **It has no mode and no limit**, as it does nothing by itself. Stopping it stops everything from going alone.
+- Findings are recorded as `AGENT_CHECKED`, once per set of faults. Shadow proposals are not checked, as they wait for nobody.
+
+**How good it is** (simulated, rules only, 23 December 2026):
+
+| | Caught | Range (95%) |
+|---|---|---|
+| New kinds of fault: 18 kinds written after the rules were settled | 139 of 613, 23% | 20% to 26% |
+| The same, by kind: caught more often than not | 4 of 18 | 9% to 45% |
+| False alarms on untouched proposals | 0 of 1,275 | 0% to 0.3% |
+
+**Rules catch the kinds they know, and little else.** This is the third such round. The first was caught 73% of the time and the second 55%; #1227 then taught the rules the second round's misses, and they now catch 95% of it (607 of 641). On the third round the rules before and after #1227 score the same 23%, so the drop is in the faults chosen, not in the rules. Quote the newest round, never the test on known kinds. The practice world has only simulated work, so expect some false alarms on real work.
+
+Money rules (#1227), each with the ordinary cases it must leave alone in `tests/logic/checkermoneytest.ts`:
+
+| It flags | It leaves alone |
+|---|---|
+| GST that is not 5, 12 or 18%, GST from a carrier on reverse charge, or a rate that at least three other invoices of the carrier all differ from | A carrier with fewer other invoices, or whose invoices already differ |
+| The same charge on an earlier waiting invoice, or a paid one | An invoice that replaces one in dispute; the same small fee on two legs one carrier ran |
+| Detention, demurrage or air storage beyond the time on record, or with no record of the time | Container terms by port and box, which only the freight audit works out |
+| A truck invoice dated over a day before the pickup; ocean and air over seven days | Freight billed at booking |
+| A chase that promises to pay or names an amount | |
+
+It still misses (#1242): fuel above the diesel clause, a credit note approved as an invoice, a second freight line at another amount, a rate card raised after the job, a booking with a carrier that turned the leg down or for a cancelled order, an ops room move with an inflated saving, a chase that accepts blame, shares a penalty, names the wrong place or has a wrong digit, a step from another carrier's message, and a made-up reason. `tests/logic/checkerheldouttest.ts` measures it. When you teach it one of those, move that kind to `checkerplants.ts` and write a whole new round.
+
+## Two runtimes, one agent
+
+The judgement is the same code in both. Only the runner differs, and no agent may contain code that works in one version only.
+
+| | Claude artifact | Standalone site |
+|---|---|---|
+| When agents run | Only while someone has the app open: every five minutes, in one tab | While a page is open. Every 15 minutes in the scheduled worker once #1191 lands |
+| Overnight | Nothing runs. On opening, agents catch up and the screen says how long nothing ran in that browser | Runs with nobody there, once #1191 lands |
+| AI | The viewer's own Claude; rules when it is off | The Claude proxy, with a daily team budget and a separate one for unattended calls; rules when it is spent |
+| Acting alone | Below the admin limit and once earned, while open | The same in an open page. **The worker only drafts** (`runner: 'worker'` in the gate); changing that needs the owner's explicit yes, limits read on the server, and database rules |
+| Mail in | Gmail, while open | Needs a mail provider and an inbound address (not chosen) |
+| Mail out | A Gmail draft a person sends | Held until the Resend key is set; a client message still waits for a person |
+| Stop button | At once in open pages | Checked at the start of each run and before each action, so up to one run late (#1191) |
+| Alerts to a person | On screen | Email, Slack or Teams with approve and reject links (#104) |
+| Heavy work (twin rehearsal) | Background workers in the browser | Small batches: Edge Functions have time limits |
+| Records | Shared store of 25,000 documents: one event per run that found something, never one per check | Postgres, with row-level rules |
+| Who can change limits | Checked in the page | Also checked by the database, once #1191 lands |
+
+Both write the same events with ids worked out from the content, so work done twice is recorded once.
+
+## Files
+
+| File | What it holds |
+|---|---|
+| `src/kernel/agents/contract.ts` | The types, the modes and limits, and the events |
+| `src/kernel/agents/registry.ts` | Every duty: its actions, the event types each may write, and what it may not do. Also the work that existed before (ops room, bookings, outreach, first look, news, trip re-planning), unchanged |
+| `src/kernel/agents/book.ts` | The record, projected from the log, and what each action has earned |
+| `src/kernel/agents/gate.ts` | Running, deciding, and the check on every write |
+| `src/kernel/checker.ts` | The Checker's rules, and what Claude is asked. `checkertrial.ts` and `checkerplants.ts` measure it on planted faults |
+| `tests/logic/agentgatetest.ts` | Proof that nobody gets past the gate, and a small duty to copy |
+
+## Add a duty
+
+1. **Write the module**, `src/kernel/agents/<name>.ts`, exporting a `DutyModule`:
+   - `propose` returns everything worth doing now, best first, including what it proposed before. The runner drops repeats and withdraws what no longer comes back.
+   - `effects` returns the events that carry a proposal out. Take the actor and time from `by`, and ids from `effectId`.
+   - `compare` says what a person did about the same thing, for shadow mode.
+   - `outcome` says how it turned out, from what the log measured since.
+2. **Fill in its entry** in `registry.ts`: the actions, the event types each may write, who is contacted, whether it may ever be done alone, and `load`. For a new duty, add its id to `DutyId`.
+3. **Choose `key` with care.** It is a fingerprint of the facts (`factsKey`): the same key is never proposed twice. Leave out anything that moves by itself, such as hours elapsed.
+4. **Test it** on plain facts from `makeFacts`, with no browser.
+
+## Try it in the twin first
+
+Before an agent proposes something that changes a move, a booking or a plan, the **Twin analyst** runs it in the network twin (`twin.ts`) beside doing nothing, and the result goes on the proposal with its range (`agents/rehearse.ts`, #1188). Unless the plan is better across the whole range, the proposal says so and nothing is done alone.
+
+An action is tried when one of its effects is in `MOVES` (`registry.ts`), or when its entry says `rehearse: true`. To attach yours, add one function to the duty's module:
+
+```ts
+trial(draft, facts, now) {
+  const s = facts.shipments.get(draft.target.shipmentId!);
+  if (!s) return 'Not tried in the twin: the shipment is not on record.';   // a sentence when it cannot be tried
+  return {
+    key: draft.key,
+    ships: [s],                                             // as they would run if the plan went ahead
+    levers: { [s.id]: [{ kind: 'EXPRESS_ROAD', legSeq: 2 }] },   // moves it pays for, if any
+    instead: 'same',                                        // or the shipments as they stand now, or 'stays' (they do not move)
+    due: { [s.id]: dueOf(s) },                              // when each counts as late
+    nothing: 'It runs as planned.',
+  };
+}
+```
+
+The runner does the rest: it runs the trial in a background worker, puts the result on the proposal and keeps it for the gate, which reads only results that runner worked out itself, never one a document brings. A result is good for an hour. A runner that works out none, such as a scheduled worker before #1191 wires it, leaves these proposals for a person.
+
+- An action that changes a record and not a move needs nothing: `notTried` says why there is no figure.
+- The range covers luck and thin history. It does not cover a change in conditions the log has not seen, and the price is not weighed.
+- For a load with no carrier, doing nothing means it does not move. Anything beats that, so the test is whether it would be in time more often than not.
+- **Stopping the Twin analyst** (Ops room → Everyday work → Rehearsals) means no new results, so nothing that needs one is done alone.
+- The twin models movement only: no stock, no price, no answer from a carrier.
+
+Things that catch people out:
+
+- The gate runs `propose` and `effects` again when the document is written, and refuses anything that differs. A random number or `Date.now()` inside them fails.
+- `moneyInr` is 0 for nothing and `null` when it is not known. An unknown amount always waits.
+- Anything that contacts somebody waits for a person. To chase a carrier, write `OUTREACH_DRAFTED`: the outreach rules (#561) decide whether it goes.
+- An approval runs as the person who approved, with that person's role. A contributor cannot approve what needs an admin.
+- Do not show a shadow proposal before a person has decided. `waitingFor` leaves them out.
+
+## Routines people teach (#1190)
+
+A person can teach a routine for a kind of exception. It is **data, never code**: triggers, checks and one action a step, all from `agents/taughtlist.ts`.
+
+- **One duty each.** Its id is `<desk>.taught-<hash>`, worked out from the steps, the writer and the time. It has its own mode, limits, stop and record. Changed steps make a new id: shadow again, limits at zero, nothing earned.
+- **What it may do is fixed by the shape of the id**, not by the routine. `DUTIES[id]` answers for taught ids with `TAUGHT_ACTIONS`; `DUTY_IDS` lists only the duties in code, and `projectRoutines` those taught.
+- **`guardTaught` runs in `put`.** It works the event out again, the test on past cases included, and refuses one that differs. It also refuses a mode or a limit for a routine that is not in use.
+- **Only a chase draft and giving a case to a colleague may ever be done alone**, by the usual rules. A note, closing a case, a brief and a word to the client always need a person.
+- **Claude only fills in the form.** `readReply` drops what is not on the lists and says so. With no AI a person builds the same steps by hand.
+- **The test** (`backtest`) replays up to 100 closed cases with only what was on record at each moment. It leaves out people who opted out of being an example.
+
+To add a check or an action: add it to the lists, `holds` or `effects`, and the words, and extend `tests/logic/taughttest.ts`. Never add one that contacts a client by itself, spends money or changes a limit.
+
+## Where people see them
+
+**Ops room → Everyday work** (`src/ui/AgentDesk.tsx`) lists what waits for a person and every job with its mode, limits, record and stop button. A duty appears there by itself once its entry has a `load`. State `saves` on an action (minutes, and what that assumes) to have it counted in "Time saved", which is always shown as an estimate.
+
+## Not covered
+
+- Claude's wording (`prompt`) is checked by the contract but not asked for yet: every reason is written by rules.
+
+- A person who writes straight to the shared store, round the app, is not stopped by the gate. The standalone site's database rules are #1191; the artifact's store has none. Work recorded as done alone outside the settings then in force is marked as such.
+- Two open pages could each use the last of a day's limit in the same moment, before either sees the other's write.
+- Stopping an agent holds in open pages. The scheduled worker does not read it until #1191.

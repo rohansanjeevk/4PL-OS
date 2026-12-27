@@ -1,0 +1,12 @@
+{
+  "vision": {
+    "description": "Synthetic bytes and a stand-in response; this does not test image recognition.",
+    "ocrText": "LR No: KLR123456 delivered at Bhiwandi DC on 20 Dec 2026 11:15",
+    "good": {"docKind":"STATUS_UPDATE","references":{"lr":"KLR123456"},"events":[{"code":"DELIVERED","classifier":"ACT","datetime":"2026-12-20T11:15","location":"BHW","confidence":0.9}]},
+    "bad": {"docKind":"STATUS_UPDATE","references":{"lr":"KLR123456"},"events":[{"code":"DELIVERED","classifier":"EST","datetime":"2026-12-20T11:15","location":"BHW","confidence":0.9}]}
+  },
+  "factor": {
+    "good": "Group explains the simulated variation.",
+    "bad": "Group explains 999 percent of the simulated variation."
+  }
+}

@@ -9,7 +9,7 @@ import { VERDICT_LABEL, verdictsByShipment, type Verdict } from '@/kernel/review
 import { deriveExceptions } from '@/kernel/rules';
 import type { ExceptionState, ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
-import { Btn, Chevron, cx } from './bits';
+import { Btn, Chevron, cx, rowOpen } from './bits';
 import { day, dur } from './format';
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -44,7 +44,7 @@ export function Precedents({ x, s }: { x: ExceptionState; s: ShipmentState }) {
           </p>
           {k.canSimulate && (
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <Btn
+              <Btn busy={!!busy}
                 kind="line"
                 disabled={busy || !k.canWrite}
                 onClick={async () => {
@@ -82,7 +82,7 @@ export function Precedents({ x, s }: { x: ExceptionState; s: ShipmentState }) {
             <tbody>
               {p.suggestions.map((g) => (
                 <Fragment key={g.action}>
-                  <tr className={cx('cursor-pointer hover:bg-hover', open === g.action && 'bg-sel')} onClick={() => setOpen(open === g.action ? null : g.action)} aria-expanded={open === g.action}>
+                  <tr className={cx('cursor-pointer hover:bg-hover', open === g.action && 'bg-sel')} {...rowOpen(() => setOpen(open === g.action ? null : g.action))} aria-expanded={open === g.action}>
                     <td className="border-b border-line2 px-1.5 py-1">
                       <Chevron open={open === g.action} className="mr-1 align-[-1px]" />
                       {g.action}
