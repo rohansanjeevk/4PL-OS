@@ -135,6 +135,7 @@ export const ADMIN_ONLY = new Set<string>([
   'APP_VERSION_ADDED',
   'APP_VERSION_USED',
   'APP_REMOVED',
+  'AGENT_SHARED_LIMIT_SET', // the daily limit all agents share (#1459, database rule #1464); live once `SHARED_ON_LIVE` is turned on
 ]);
 /**
  * Admin-only types the page enforces before the database knows them. A type moves into ADMIN_ONLY in the pull request
@@ -146,7 +147,10 @@ export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'AGENT_LIMITS_SET',
   'AGENT_MODE_SET',
   'AGENT_RESUMED',
-  'AGENT_SHARED_LIMIT_SET', // the daily limit all agents share (#1459); sandbox only until the database has the rule (`SHARED_ON_LIVE`)
+  // adding, using and removing a small app (#1388); sandbox workspace only until the database has the rule
+  'APP_VERSION_ADDED',
+  'APP_VERSION_USED',
+  'APP_REMOVED',
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];
