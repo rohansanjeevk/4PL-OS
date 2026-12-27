@@ -44,7 +44,7 @@ export function TeamMenuCard() {
     <section aria-label="Your team’s menu" className="rounded-card border border-line bg-raise p-3">
       <h2 className="text-section font-semibold">Your team’s menu</h2>
       <p className="mt-0.5 max-w-[80ch] text-body text-muted">
-        Hide the apps your team does not use. This only tidies the menu; it is not a permission. Search, links and the Academy still open every app, and each person’s role still decides what they may do.
+        Hide the apps your team does not use. This only tidies the menu; it is not a permission. Search, links and the Academy still open every app, and each person’s role still decides what they may do. Anything waiting for a decision in a hidden app is listed on Home.
       </p>
       {k.workspace === 'sandbox' && <p className="mt-1 text-small text-amber">Sandbox: this sets the practice menu. The live workspace has its own.</p>}
       <p className="mt-1 text-small text-muted">

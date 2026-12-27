@@ -5,7 +5,8 @@
 // what is in both. A shipper team's hidden screens (teamkind.ts) come off first.
 //
 // Hiding is not a permission. Search, links, the g-key shortcuts, tours and lessons open every app as before; what a
-// person may do is decided by their role (roles.ts).
+// person may do is decided by their role (roles.ts). And it never hides a decision: Home lists what waits for a person
+// in a hidden app (menuwaits.ts).
 //
 //   what is stored    PATH_DEFAULT_SET { scope: 'team', key: 'menu', menu: { package, apps } | null }, admin only like
 //                     every path default. The latest wins; null shows everything. `apps` is the list as saved, so a
@@ -15,7 +16,7 @@
 //   one person        may add an app back to their own bar; that is kept in their browser (ui/menu.tsx)
 //
 // Pure: no React, no storage. The first screen loads this, so it stays small.
-import { APPS, PATHS, railApps, type AppId, type MenuChoice, type PathId } from './paths';
+import { APPS, PATHS, railApps, type AppId, type MenuChoice, type PathDef, type PathId } from './paths';
 import { shown, type TeamKind } from './teamkind';
 
 /** The apps a menu can hold. Home and the Academy are always within reach, so they are not a choice. */
@@ -36,10 +37,10 @@ export interface MenuPackage {
 }
 
 export const PACKAGES: MenuPackage[] = [
-  { id: '4pl', label: '4PLs and forwarders', blurb: 'Run freight for clients: shipments, exceptions, orders and tenders, freight audit, client updates and reports.', only: '4pl', paths: ['operations', 'finance', 'commercial'], without: ['globe', 'radar', 'ops', 'processes'], also: ['network'] },
+  { id: '4pl', label: '4PLs and forwarders', blurb: 'Run freight for clients: shipments, early warnings, the agents’ proposals, orders and tenders, freight audit and client updates.', only: '4pl', paths: ['operations', 'finance', 'commercial'], without: ['globe', 'processes'], also: ['network'] },
   { id: 'finance', label: 'Finance teams', blurb: 'Check carrier invoices, recover what is owed, pay, and watch what freight costs.', paths: ['finance'], also: ['intake'] },
-  { id: 'maker', label: 'Manufacturers and exporters', blurb: 'Ship your own goods: orders, shipments, carrier invoices, and the emissions papers customers and customs ask for.', paths: ['operations', 'finance', 'sustainability'], without: ['mywork', 'globe', 'radar', 'ops', 'clients', 'processes', 'twin'], also: ['network'] },
-  { id: 'importer', label: 'Importers and brands', blurb: 'Bring goods in: suppliers, customs papers, free time at the port, landed cost and returns.', paths: ['operations', 'finance', 'risk'], without: ['mywork', 'globe', 'radar', 'ops', 'clients', 'processes', 'twin'] },
+  { id: 'maker', label: 'Manufacturers and exporters', blurb: 'Ship your own goods: orders, shipments, carrier invoices, and the emissions papers customers and customs ask for.', paths: ['operations', 'finance', 'sustainability'], without: ['mywork', 'globe', 'ops', 'clients', 'processes', 'twin'], also: ['network'] },
+  { id: 'importer', label: 'Importers and brands', blurb: 'Bring goods in: suppliers, customs papers, free time at the port, landed cost and returns.', paths: ['operations', 'finance', 'risk'], without: ['mywork', 'globe', 'ops', 'clients', 'processes', 'twin'] },
   { id: 'planner', label: 'Planners', blurb: 'Plan demand, supply, stock and lanes, and try a change before making it.', paths: ['planning'], without: ['processes'] },
   { id: 'seller', label: 'Online sellers', blurb: 'Parcels and small orders: what is on its way, what is late and what is coming back.', paths: ['operations'], without: ['mywork', 'globe', 'radar', 'ops', 'clients', 'processes'] },
   { id: 'warehouse', label: 'Warehouse operators', blurb: 'Goods in and out of a building: docks, storage, orders, returns, and what each customer is billed.', paths: ['operations'], without: ['tower', 'globe', 'radar', 'ops', 'clients', 'processes'], also: ['network', 'audit'] },
@@ -121,6 +122,9 @@ export function menuTabs<T extends string>(menu: TeamMenu | null, app: AppId, sp
   if (!front.some((t) => keep.has(t))) return split;
   return { front, more: [...split.front.filter((t) => !front.includes(t)), ...split.more] };
 }
+
+/** A path's line, true to a short menu: Everything is then every app in the menu. */
+export const pathBlurb = (d: PathDef, menu: TeamMenu | null, kind: TeamKind): string => (d.id === 'everything' && hiddenApps(menu, kind).length ? 'Every app in your team’s menu.' : d.blurb);
 
 /** Why a menu cannot be saved, or null. */
 export function menuError(apps: readonly string[], kind: TeamKind): string | null {

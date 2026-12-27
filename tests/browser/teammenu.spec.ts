@@ -63,6 +63,31 @@ test('a short menu, and the way back to a hidden app', async ({ app }) => {
   expect(app.errors).toEqual([]);
 });
 
+test('a decision waiting in a hidden app is on Home, and opens there', async ({ app }) => {
+  const { page } = app;
+  await app.open();
+  await page.getByRole('button', { name: 'Generate 100 simulated shipments' }).click();
+  await expect(page.getByRole('navigation', { name: 'Apps' }).getByRole('button', { name: /^Exceptions/ })).toContainText(/\d/, { timeout: 60_000 });
+  await page.evaluate(() => (location.hash = 'home'));
+  const main = page.locator('main');
+  const outside = main.getByRole('region', { name: 'Waiting in apps outside your menu' });
+  const card = main.getByRole('region', { name: 'Your team’s menu' });
+  await expect(card).toBeVisible();
+  await expect(outside).toHaveCount(0);
+  await card.getByRole('radio', { name: 'Finance teams' }).check();
+  await card.getByRole('button', { name: 'Save the team’s menu' }).click();
+  await expect(card.getByRole('status')).toContainText('Saved');
+  await expect(main).toContainText('Every app in your team’s menu.');
+  // it is there on a path that does not count exceptions, too
+  await page.getByRole('button', { name: 'Choose a path' }).click();
+  await page.getByRole('menu', { name: 'Paths' }).getByRole('menuitemradio', { name: /^Finance/ }).click();
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Finance');
+  await outside.getByRole('button', { name: /Open exceptions/ }).click();
+  await expect(page).toHaveURL(/#exceptions$/);
+  await expect(page.getByRole('note', { name: 'Not in your menu' })).toBeVisible();
+  expect(app.errors).toEqual([]);
+});
+
 test('a new live workspace starts with a short menu; the sandbox keeps every app', async ({ app }) => {
   const { page } = app;
   await app.open();
