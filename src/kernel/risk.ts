@@ -1,8 +1,9 @@
 // Risk and resilience (#723): a risk register, continuity playbooks, and time-to-recover /
 // time-to-survive stress tests. Bounded slice, honestly: the register and playbooks are recorded by
-// people as events; the stress test is arithmetic on stated assumptions plus counted exposure
-// (shipments through a node, stock cover at a site), not a twin simulation — the twin's own stress
-// test (kernel/stress.ts, Twin → Stress test) remains the place for simulated futures, and supplier
+// people as events; the stress test here is arithmetic on stated assumptions plus counted exposure
+// (shipments through a node, stock cover at a site). Beside it, kernel/stress.ts `twinTtrTts` (#751)
+// runs the same loss through the twin’s simulated futures for site and carrier nodes, labelled
+// simulated with its range; supplier
 // risk beyond tier 1 (kernel/suppliers.ts) and the radar keep feeding what they already feed.
 //
 // Register (ISO 31000 style): each risk names its scope (supplier, lane, carrier, site, IT), subject,
