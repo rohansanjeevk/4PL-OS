@@ -38,9 +38,9 @@ export function TowerPicture(p: RiverProps) {
   };
   const tools = (
     <div role="group" aria-label="Picture" className="flex h-7 items-center overflow-hidden rounded-control border border-line bg-raise text-small">
-      {(['scene', 'chart'] as const).map((s) => (
-        <button key={s} type="button" aria-pressed={show === s} onClick={() => pick(s)} className={cx('h-full px-2.5 capitalize', show === s ? 'bg-sel font-medium' : 'text-muted hover:bg-hover')}>
-          {s}
+      {([['scene', 'Scene'], ['chart', 'Chart']] as const).map(([s, name]) => (
+        <button key={s} type="button" aria-pressed={show === s} onClick={() => pick(s)} className={cx('h-full px-2.5', show === s ? 'bg-sel font-medium' : 'text-muted hover:bg-hover')}>
+          {name}
         </button>
       ))}
     </div>
