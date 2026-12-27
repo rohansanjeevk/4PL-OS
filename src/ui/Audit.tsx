@@ -620,6 +620,7 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
   const rules = useMemo(() => ruleLetter(pack), [pack]);
   const [subject, setSubject] = useState(rules.subject);
   const [body, setBody] = useState(rules.body);
+  const [given, setGiven] = useState({ subject, body }); // the letter as it was given: anything else was typed
   const [by, setBy] = useState<'rules' | 'claude'>('rules');
   const [to, setTo] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -628,7 +629,7 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
   const valid = recips.length > 0 && recips.every((r) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r));
   const field = 'w-full rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[13px]';
   return (
-    <Modal title={`Dispute ${inv.number} · ${money(amount, inv.ccy)}`} onClose={onClose} wide>
+    <Modal title={`Dispute ${inv.number} · ${money(amount, inv.ccy)}`} onClose={onClose} wide typed={!!to.trim() || subject !== given.subject || body !== given.body}>
       <div className="space-y-2 p-4">
         <div className="flex flex-wrap gap-2">
           <Btn
@@ -653,6 +654,7 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
                 else {
                   setSubject(r.subject);
                   setBody(r.body);
+                  setGiven({ subject: r.subject, body: r.body });
                   setBy('claude');
                 }
               } catch (e) {
@@ -665,7 +667,7 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
             Rewrite with Claude
           </Btn>
           {by === 'claude' && (
-            <Btn disabled={!!busy} onClick={() => (setSubject(rules.subject), setBody(rules.body), setBy('rules'))}>
+            <Btn disabled={!!busy} onClick={() => (setSubject(rules.subject), setBody(rules.body), setGiven({ subject: rules.subject, body: rules.body }), setBy('rules'))}>
               Back to the rule-based letter
             </Btn>
           )}
@@ -715,10 +717,13 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
   );
 }
 
-function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
-  const dialog = useDialog(onClose); // focus stays inside, Escape closes, focus returns (#347)
+function Modal({ title, onClose, children, wide, typed = false }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean; /** something typed would be lost: Escape and a click outside ask first */ typed?: boolean }) {
+  const [asking, setAsking] = useState(false);
+  const leave = () => (typed ? setAsking(true) : onClose());
+  const dialog = useDialog(leave); // focus stays inside, Escape closes, focus returns (#347)
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-black/30 p-4 pt-[6vh]" onClick={onClose}>
+    // a press outside leaves the focus where it was, so Keep typing returns to the same box
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-black/30 p-4 pt-[6vh]" onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()} onClick={leave}>
       <div className={cx('rounded-[6px] border border-line bg-raise shadow-2xl', wide ? 'w-[min(820px,96vw)]' : 'w-[min(600px,96vw)]')} onClick={(e) => e.stopPropagation()} ref={dialog} tabIndex={-1} aria-modal="true" role="dialog" aria-label={title}>
         <div className="flex items-center border-b border-line px-4 py-3">
           <div className="flex-1 text-[14px] font-semibold">{title}</div>
@@ -727,6 +732,25 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose: () 
           </button>
         </div>
         {children}
+      </div>
+      {asking && <AskDiscard onKeep={() => setAsking(false)} onDiscard={onClose} />}
+    </div>
+  );
+}
+
+/** Asked over a dialog that holds typed text (#1548). Escape and a click outside keep the text. */
+function AskDiscard({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => void }) {
+  const dialog = useDialog(onKeep);
+  return (
+    <div className="fixed inset-0 z-10 flex items-start justify-center bg-black/30 p-4 pt-[20vh]" onClick={(e) => (e.stopPropagation(), onKeep())}>
+      <div className="w-[min(360px,92vw)] rounded-[6px] border border-line bg-raise p-4 shadow-2xl" onClick={(e) => e.stopPropagation()} ref={dialog} tabIndex={-1} aria-modal="true" role="alertdialog" aria-label="Discard what you typed?">
+        <p className="text-[14px] font-semibold">Discard what you typed?</p>
+        <div className="mt-3 flex gap-2">
+          <Btn kind="solid" onClick={onKeep}>
+            Keep typing
+          </Btn>
+          <Btn onClick={onDiscard}>Discard</Btn>
+        </div>
       </div>
     </div>
   );
@@ -760,11 +784,13 @@ function EnterInvoice({ init, onEntered, onClose }: { init: Partial<Invoice>; on
   const [lines, setLines] = useState<InvoiceLine[]>(init.lines?.length ? init.lines : [{ n: 1, code: 'BASE', description: 'Freight charges', ref: '', amount: 0 }]);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const now = JSON.stringify([partyId, number, date, ccy, lines]);
+  const [given] = useState(now); // the form as it opened: anything else was typed
   const total = lines.reduce((a, l) => a + (Number(l.amount) || 0), 0);
   const set = (i: number, p: Partial<InvoiceLine>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...p } : l)));
   const field = 'h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[16px] sm:text-[12.5px]';
   return (
-    <Modal title={init.docRef ? `Invoice from ${init.docRef}` : 'Enter a carrier invoice'} onClose={onClose} wide>
+    <Modal title={init.docRef ? `Invoice from ${init.docRef}` : 'Enter a carrier invoice'} onClose={onClose} wide typed={now !== given}>
       <div className="space-y-3 p-4">
         <div className="grid grid-cols-2 gap-2 text-[12.5px] text-muted sm:grid-cols-4">
           <label>
