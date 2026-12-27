@@ -98,7 +98,7 @@ export function runForward(days: number): number {
 export function wrapBackend(base: Backend): Backend {
   const b = currentBranch();
   if (!b) return base;
-  clock.clockWorkspace('sandbox');
+  clock.clockWorkspace('sandbox'); // not the live workspace, even when made from it: its clock may be moved on
   const ahead = aheadOf(b.id);
   if (ahead > 0) clock.setClock(clock.realTime() + ahead);
   return branchBackend(base, b);
