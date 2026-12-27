@@ -60,3 +60,52 @@ test('new shipment and open a claim: focus is held, Escape closes, focus returns
   await expect(claim).toBeFocused();
   expect(app.errors).toEqual([]);
 });
+
+test('enter a carrier invoice: by keyboard alone, every box named, focus held, Escape closes (#1548)', async ({ app }) => {
+  const { page } = app;
+  await loadDemo(app);
+  await page.evaluate(() => (location.hash = 'audit'));
+  const main = page.locator('main');
+  const invoices = main.getByRole('button', { name: /^Invoices/ }).or(main.getByRole('tab', { name: /^Invoices/ })).first();
+  await invoices.click();
+  const enter = main.getByRole('button', { name: 'Enter invoice' }).first();
+  await enter.focus();
+  await page.keyboard.press('Enter');
+  const dlg = page.getByRole('dialog', { name: 'Enter a carrier invoice' });
+  await expect(dlg).toHaveAttribute('aria-modal', 'true');
+  await expect.poll(() => focusInside(dlg)).toBe(true);
+  for (const box of ['Line 1 description', 'Line 1 container, AWB, LR or reference', 'Line 1 amount']) await expect(dlg.getByRole('textbox', { name: box })).toBeVisible();
+  await expect(dlg.getByRole('combobox', { name: 'Line 1 charge type' })).toBeVisible();
+  await tabsStayInside(page, dlg, 20);
+  await page.keyboard.press('Escape');
+  await expect(dlg).toHaveCount(0);
+  await expect(enter).toBeFocused();
+
+  // once something is typed, Escape and a click outside ask first, and Keep typing goes back to the same box
+  await page.keyboard.press('Enter');
+  const number = dlg.getByLabel('Invoice number');
+  await number.fill('VRL/7781');
+  const ask = page.getByRole('alertdialog', { name: 'Discard what you typed?' });
+  await page.keyboard.press('Escape');
+  await expect(ask.getByRole('button', { name: 'Keep typing' })).toBeFocused();
+  await tabsStayInside(page, ask, 4);
+  await page.keyboard.press('Escape'); // a second Escape keeps the text too
+  await expect(ask).toHaveCount(0);
+  await expect(number).toBeFocused();
+  await expect(number).toHaveValue('VRL/7781');
+  await page.mouse.click(5, 300);
+  await ask.getByRole('button', { name: 'Keep typing' }).click();
+  await expect(number).toBeFocused();
+  await expect(number).toHaveValue('VRL/7781');
+  await page.keyboard.press('Escape');
+  await ask.getByRole('button', { name: 'Discard' }).click();
+  await expect(dlg).toHaveCount(0);
+  await expect(enter).toBeFocused();
+  // nothing typed: a click outside closes at once
+  await page.keyboard.press('Enter');
+  await expect(dlg).toBeVisible();
+  await page.mouse.click(5, 300);
+  await expect(dlg).toHaveCount(0);
+  await expect(ask).toHaveCount(0);
+  expect(app.errors).toEqual([]);
+});
