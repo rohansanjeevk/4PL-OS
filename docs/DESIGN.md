@@ -33,6 +33,7 @@ a repo-wide replacement conflicts with every open pull request.
 - **Lines**: `border-line` around things, `border-line2` between rows.
 - **Status**: `red`, `amber` and `ok` mean something is wrong, needs care or is fine. Never decoration. `ai` marks what
   Claude does, links and focus.
+- Text on a filled `red` or `ai` badge is `text-bg`, never white: the fills turn light in dark mode.
 - A colour never carries the meaning alone: a word or a sign goes with it.
 - An opacity works on every token (`bg-ink/70`): `tailwind.config.js` mixes it with transparent.
 - A new colour or shadow is declared with `light-dark()` in the `:root, .scheme-dark` block, or the globe breaks.

@@ -47,6 +47,14 @@ for (const text of ['ink', 'muted', 'faint'])
       const c = t && on ? contrast(t, on) : 0;
       ok(`${text} on ${surface} reads in ${scheme}`, c >= 4.5, `${c.toFixed(2)}:1`);
     });
+// A count or a severity in a filled badge is written in the page's own colour, which turns dark when the fill turns light:
+// white was 3.0:1 on the dark theme's red and 2.5:1 on its blue (#1435)
+for (const fill of ['red', 'ai', 'amber'])
+  ['light', 'dark'].forEach((scheme, i) => {
+    const c = contrast(pair('bg')[i], pair(fill)[i]);
+    ok(`bg on ${fill}, a filled badge, reads in ${scheme}`, c >= 4.5, `${c.toFixed(2)}:1`);
+  });
+for (const file of ['src/ui/bits.tsx', 'src/ui/InboxBell.tsx']) ok(`${file} puts no fixed white on a token's fill`, !/bg-(red|ai|amber|ok)\b[^'"`]*\btext-white\b/.test(readFileSync(resolve(file), 'utf8')));
 // Amber and green as words (#1436), on every surface they are written on: their own background, a picked or pointed-at row, and
 // amber on its own 15% tint. Read from the stylesheet's tokens, so a look's stylesheet can be added to the list.
 const mixed = (a: string, b: string, t: number) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * t + parseInt(b.slice(i, i + 2), 16) * (1 - t)).toString(16).padStart(2, '0')).join('');
