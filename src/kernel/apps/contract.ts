@@ -329,8 +329,10 @@ export interface AppState {
 /** The apps the team has, oldest first. Live-workspace events are ignored: apps are for practice data for now. */
 export function projectApps(events: readonly { type: string; recordedAt: number; actor?: string; ws?: string }[]): AppState[] {
   const apps = new Map<string, AppState & { count: number }>();
-  for (const e0 of events) {
-    if (!e0.type.startsWith('APP_') || e0.ws === 'live') continue;
+  // events of the same millisecond come in the order of their ids, so a version can be put in use before it is added
+  const late = (e: { type: string }) => (e.type === 'APP_VERSION_ADDED' ? 0 : 1);
+  const own = events.filter((e) => e.type.startsWith('APP_') && e.ws !== 'live').sort((a, b) => a.recordedAt - b.recordedAt || late(a) - late(b));
+  for (const e0 of own) {
     const e = e0 as typeof e0 & AppEvent;
     if (typeof e.appId !== 'string' || !e.appId) continue;
     const a = apps.get(e.appId);
