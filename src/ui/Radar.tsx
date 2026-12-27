@@ -411,7 +411,7 @@ function AnswerKey() {
     }
   };
   const scored = bt?.shocks.filter((s) => s.trafficked) ?? [];
-  if (!sources.truth) return null; // real data has no answer key
+  if (!sources.truth || !k.canSimulate) return null; // real data has no answer key
   return (
     <div className="border-t border-line bg-panel px-4 py-3">
       <div className="flex flex-wrap items-center gap-3">

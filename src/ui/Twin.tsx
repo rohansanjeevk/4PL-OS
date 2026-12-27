@@ -577,6 +577,7 @@ function Check() {
       setBusy(false);
     }
   };
+  if (!k.canSimulate && !k.panel) return null; // it is scored on the wider network's journeys, and Live has none
   return (
     <div className="border-t border-line bg-panel px-5 py-3">
       <div className="flex flex-wrap items-center gap-3">

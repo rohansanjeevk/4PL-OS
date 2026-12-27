@@ -1,15 +1,23 @@
 // Empty screens in Live (#1549): they name what fills them there, never the simulator, the demo data or practice history,
 // which exist only in the sandbox.
-import { test, expect } from './fixtures';
+import { test, expect, WITH_3D } from './fixtures';
 
-const ONLY_IN_SANDBOX = /simulator run|Generate shipments|demo data|backfill|Trigger a disruption/i;
+test.use(WITH_3D); // the globe
+
+const ONLY_IN_SANDBOX = /simulator|simulated|Generate shipments|demo data|backfill|Trigger a disruption|running normally/i;
 
 test('no empty screen in Live sends a new company to the simulator', async ({ app }) => {
   const { page } = app;
   test.setTimeout(120_000);
   await app.open();
   const main = page.locator('main');
-  const open = (tab: string) => main.getByRole('button', { name: tab, exact: true }).or(main.getByRole('tab', { name: tab, exact: true })).first().click();
+  const open = async (tab: string) => {
+    const it = main.getByRole('button', { name: tab, exact: true }).or(main.getByRole('tab', { name: tab, exact: true })).or(main.getByRole('menuitem', { name: tab, exact: true })).first();
+    const more = main.getByRole('button', { name: /^More \(/ });
+    await expect(it.or(more).first()).toBeVisible();
+    if (!(await it.isVisible())) await more.click(); // a path keeps some tabs behind it
+    await it.click();
+  };
   const connect = main.getByRole('button', { name: 'Connect your data' });
 
   // the sandbox keeps its own way
@@ -33,7 +41,12 @@ test('no empty screen in Live sends a new company to the simulator', async ({ ap
     expect(await main.innerText(), `${hash} ${tab}`).not.toMatch(ONLY_IN_SANDBOX);
   }
   await page.evaluate(() => (location.hash = 'globe'));
-  await expect(main.locator('aside').first()).toBeVisible();
+  await expect(main.getByRole('heading', { name: 'Nothing on the network yet' })).toBeVisible();
+  await expect(main.getByRole('button', { name: 'bring in your shipments' })).toBeVisible();
+  await expect(main.getByText(ONLY_IN_SANDBOX)).toHaveCount(0);
+
+  await page.evaluate(() => (location.hash = 'ops'));
+  await expect(main.getByText('When the radar finds a disruption')).toBeVisible();
   await expect(main.getByText(ONLY_IN_SANDBOX)).toHaveCount(0);
 
   await page.evaluate(() => (location.hash = 'twin'));

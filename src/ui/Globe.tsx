@@ -13,6 +13,7 @@ import { shipSla } from '@/kernel/sla';
 import type { ShipmentState } from '@/kernel/types';
 import { Btn, cx, Waiting } from './bits';
 import { abs, signedH } from './format';
+import { openTab } from './paths';
 import { SimTrigger, Spark, sevDot } from './RadarBits';
 import { useDemoCmd } from './demoBus';
 import { MEASURE, buildRows } from '@/kernel/metrics';
@@ -301,7 +302,7 @@ export function Globe() {
           <span className={cx('inline-block h-2 w-2 rounded-full', live ? 'bg-ok' : 'bg-amber')} style={live ? { animation: 'pulse-dot 2s infinite' } : undefined} />
           {live ? 'Live' : 'Replay'} · {abs(t)}
         </div>
-        <h1 className="mt-0.5 text-[22px] font-semibold leading-tight text-white">{incidents.length ? `${incidents.length} ${incidents.length === 1 ? 'disruption' : 'disruptions'} on the network` : 'The network is running normally'}</h1>
+        <h1 className="mt-0.5 text-[22px] font-semibold leading-tight text-white">{incidents.length ? `${incidents.length} ${incidents.length === 1 ? 'disruption' : 'disruptions'} on the network` : radar && !radar.journeys ? 'Nothing on the network yet' : 'The network is running normally'}</h1>
         <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px]">
           {(
             [
@@ -321,11 +322,23 @@ export function Globe() {
 
       {own.size === 0 && live && (
         <div className="absolute left-4 top-[150px] max-w-[330px] rounded-[5px] border border-line px-3 py-2 text-[12.5px]" style={glass}>
-          You are seeing the wider network only. To put your own freight on the globe,{' '}
-          <button className="text-ai underline" onClick={() => ui.go('data')}>
-            generate simulated shipments
-          </button>
-          .
+          {k.canSimulate ? (
+            <>
+              You are seeing the wider network only. To put your own freight on the globe,{' '}
+              <button className="text-ai underline" onClick={() => ui.go('data')}>
+                generate simulated shipments
+              </button>
+              .
+            </>
+          ) : (
+            <>
+              None of your freight is moving yet. To put it on the globe,{' '}
+              <button className="text-ai underline" onClick={() => (openTab('intake', 'connect'), ui.go('intake'))}>
+                bring in your shipments
+              </button>
+              .
+            </>
+          )}
         </div>
       )}
 
@@ -384,7 +397,7 @@ export function Globe() {
             ['#3fe0c5', 'Tracked shipment, on plan'],
             ['#ffb648', 'Heading into trouble, or open exception'],
             ['#ff5b4a', 'Running late'],
-            ['#7db4ff', 'Wider network traffic (simulated)'],
+            ...(k.canSimulate ? [['#7db4ff', 'Wider network traffic (simulated)'] as const] : []),
           ] as const
         ).map(([c, l]) => (
           <div key={l} className="flex items-center gap-1.5">
@@ -452,7 +465,7 @@ export function Globe() {
             Open Radar
           </button>
         </div>
-        {!incidents.length && <div className="px-3 py-4 text-[12.5px] text-muted">{radar ? 'Nothing unusual. Every place and carrier is within its own recent normal.' : <Waiting inline>Building the network picture…</Waiting>}</div>}
+        {!incidents.length && <div className="px-3 py-4 text-[12.5px] text-muted">{radar && !radar.journeys ? 'Nothing to watch yet: there are no journeys here.' : radar ? 'Nothing unusual. Every place and carrier is within its own recent normal.' : <Waiting inline>Building the network picture…</Waiting>}</div>}
         {incidents.map((i) => (
           <button key={i.id} onClick={() => focusIncident(i)} className={cx('block w-full border-b border-line2 px-3 py-2.5 text-left hover:bg-hover', incSel === i.id && 'bg-sel')}>
             <div className="flex items-start gap-2">
