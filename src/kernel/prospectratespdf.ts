@@ -13,7 +13,7 @@ import { readByRules } from './contract';
 import { hash } from './ids';
 import { resolveLocation } from './intake';
 import { ANY_CHARGE, carrierKey, dateOf, modeOf, normEquipment, placeKey, PROSPECT_FIELDS, readProspectRates } from './prospect';
-import { ccysIn, columnOf, COMPANY, dateIn, labelled, letterhead, linesOf, minConf, POOR_SCAN, SCAN_FLOOR, type Cell, type Line, type PlacedPage } from './prospectpdf';
+import { ccysIn, columnOf, COMPANY, dateIn, isMoney, labelled, letterhead, linesOf, minConf, POOR_SCAN, SCAN_FLOOR, type Cell, type Line, type PlacedPage } from './prospectpdf';
 import { guessMapping, type Field, type SheetMapping } from './sheets';
 
 const D = 24 * 3600_000;
@@ -127,7 +127,7 @@ const NAMES: [RegExp, string][] = [
   [/\bpeak season(?: surcharge)?|\bpss\b/i, 'Peak season surcharge'],
   [/\bcongestion(?: surcharge)?/i, 'Congestion surcharge'],
   [/\bwar risk(?: surcharge)?/i, 'War risk surcharge'],
-  [/\bsecurity (?:screening |surcharge|fee|charges?)(?:surcharge|fee|charges?)?|\bisps\b|\bssc\b/i, 'Security surcharge'],
+  [/\bsecurity (?:screening |surcharge|fee|charges?)(?:surcharge|fee|charges?)?|\bisps\b|\bssc\b|^security$/i, 'Security surcharge'],
   [/\bcurrency adjustment(?: factor)?|\bcaf\b/i, 'Currency adjustment'],
   [/\bcustoms (?:clearance|examination)\b/i, 'Customs clearance'],
   [/\bhamali\b|\blabou?r (?:charges?|cost)/i, 'Labour charges'],
@@ -283,7 +283,7 @@ const extra: Partial<Record<RateKey, string[]>> = {
   free: ['free period', 'free time days', 'freetime', 'free days at destination'],
 };
 const TABLE_FIELDS: Field[] = (PROSPECT_FIELDS.rates.fields as Field[]).filter((f) => f.key !== 'reverseCharge').map((f) => ({ ...f, aliases: [...f.aliases, ...(extra[f.key as RateKey] ?? [])] }));
-const LANE_COL = /^(?:trade ?)?(?:lane|route|sector|from ?[-/] ?to|from to|origin ?[-/] ?destination|port pair|city pair)$/i;
+const LANE_COL = /^(?:trade ?)?(?:lane|route|routing|sector|from ?[-/] ?to|from to|origin ?[-/] ?destination|port pair|city pair)$/i;
 const DATES_COL = /^(?:validity|valid|validity period|period|valid from ?[-/] ?to)$/i;
 const REMARK_COL = /^(?:remarks?|notes?|comments?|conditions?|inclusions?|exclusions?)$/i;
 const BREAK = /^(?:[+<>≥-]\s?\d{2,4}\s?(?:kgs?|k)?|\d{2,4}\s?(?:kgs?|k)?\s?(?:-|–|to)\s?\d{2,4}\s?(?:kgs?|k)?|\d{2,4}\s?(?:kgs?|k)\s?\+?|N|normal)$/i;
@@ -299,6 +299,8 @@ interface Col {
   min?: boolean;
   /** a place at the head of its column: a table with one end of the lane down the side and the other across the top */
   place?: string;
+  /** a whole lane at the head of its column, with the equipment down the side */
+  over?: [string, string];
   /** its heading is itself a charge ("BAF", "Loading") */
   charge?: string;
   ccy?: string;
@@ -329,6 +331,13 @@ function headFrom(cells: (Cell & { over?: string })[]): Head | undefined {
   const places = cells.slice(1).filter((c) => resolveLocation(c.s)).length;
   if (side && cells.length > 2 && places * 2 >= cells.length - 1 && cells.slice(1).every((c) => /^[A-Z][A-Za-z .()-]+$/.test(c.s)) && !cells.slice(1).some((c) => TABLE_FIELDS.some((f) => guessMapping([bare(c.s)], [f])[f.key]))) return { cols: cells.map((c, i) => (i ? { x0: c.x0, x1: c.x1, name: c.s, place: c.s } : { x0: c.x0, x1: c.x1, name: corner, key: side })), score: cells.length };
   // two headings with one name map to the first only, as the spreadsheet reader does
+  const across = cells.map((c) => (/\s(?:to|[-–])\s/i.test(c.s) && !namesIn(c.s).length ? laneOf(c.s) ?? laneOf(c.s, true) : undefined));
+  const lanes = across.filter((l) => l && l.some((x) => resolveLocation(x))).length;
+  if (lanes && lanes >= cells.length - 1 && !cells.some((c) => dateIn(c.s))) {
+    const cols: Col[] = cells.map((c, i) => (across[i] ? { x0: c.x0, x1: c.x1, name: c.s, over: across[i] } : { x0: c.x0, x1: c.x1, name: names[i], key: 'equipment' }));
+    if (cols[0].over) cols.unshift({ x0: 0, x1: cells[0].x0 - 12, name: '', key: 'equipment' });
+    return { cols, score: lanes + 1 };
+  }
   const m = guessMapping(names, TABLE_FIELDS);
   const taken = new Set<string>();
   const cols: Col[] = cells.map((c, i) => {
@@ -386,6 +395,8 @@ const SIZE = /^(?:20|40|45)$/;
 /** The heading that starts at a line, and how many lines it takes. */
 function headAt(lines: Line[], i: number): { head: Head; n: number } | undefined {
   const first = lines[i];
+  // cards side by side, each with its own words and amounts, are not a table with lanes across the top
+  if (lines[i + 1] && lanesAcross(first) && sideBySide(lines[i + 1])) return undefined;
   // a sentence over a table is read as text; it is not a heading's first line
   const starts = first.cells.length > 1 || (first.text.length < 50 && !/[.;:]$/.test(first.text) && !windowIn(first.text));
   // one cell alone starts a heading only as the name over several columns
@@ -433,6 +444,10 @@ interface Item {
   pays: { col: Col; raw: string }[];
   unsure: string[];
   noLane?: boolean;
+  /** a charge named in a column the rules have no name for */
+  stray?: string;
+  /** amounts in such columns */
+  unread: string[];
 }
 const LANE_KEYS = ['origin', 'destination', 'lane'] as const;
 
@@ -471,14 +486,21 @@ class TableReader {
   }
   /** Takes a line that belongs to the table; false when it does not. */
   take(ln: Line, ctx: Ctx): boolean {
-    const it: Item = { ln, ctx: { ...ctx }, text: ln.text, cells: {}, pays: [], unsure: [] };
+    const it: Item = { ln, ctx: { ...ctx }, text: ln.text, cells: {}, pays: [], unsure: [], unread: [] };
     for (const c of ln.cells) {
       const col = columnOf(c, this.head.cols);
-      if (col.key === 'rate' || col.place || col.equip || col.breakAt || col.charge || col.min) {
+      if (col.key === 'rate' || col.place || col.over || col.equip || col.breakAt || col.charge || col.min) {
         const at = it.pays.find((p) => p.col === col);
         if (at) at.raw += ` ${c.s}`;
         else it.pays.push({ col, raw: c.s });
-      } else if (col.key) it.cells[col.key] = it.cells[col.key] ? `${it.cells[col.key]} ${c.s}` : c.s;
+      } else if (col.key === 'remark' && c.s.length < 30 && perIn(c.s) && !namesIn(c.s.replace(/\bb\/?l\b|\bawb\b/i, '')).length) it.cells.per = c.s;
+      else if (col.key) it.cells[col.key] = it.cells[col.key] ? `${it.cells[col.key]} ${c.s}` : c.s;
+      else if (!amountIn(c.s)) {
+        // a column whose heading the rules do not know can still hold a lane or a charge, and says so itself
+        const l = /\s?[-–]\s?|\bto\b/i.test(c.s) ? laneOf(c.s, true) : undefined;
+        if (l?.every((x) => resolveLocation(x))) it.cells.lane ??= c.s;
+        else if (namesIn(c.s).length === 1 && c.s.length < 40) it.stray ??= c.s;
+      } else if (isMoney(c.s) && !/\b(?:distance|kms?|weight|kgs?|days?|time|value|no|hsn|sac|total)\b/i.test(col.name)) it.unread.push(`${c.s}${col.name ? ` under "${col.name}"` : ''}`);
     }
     const paid = it.pays.filter((p) => amountIn(p.raw) || INCL_CELL.test(p.raw) || OPEN_CELL.test(p.raw) || NOTHING.test(p.raw));
     if (ln.cells.length === 1 && ln.cells[0].s.split(' ').length > 6) return false;
@@ -506,7 +528,7 @@ class TableReader {
     const laned = LANE_KEYS.some(has);
     const lanes = LANE_KEYS.filter(has);
     // with places across the top the other end of the lane is the column's
-    const matrix = this.head.cols.some((c) => c.place);
+    const matrix = this.head.cols.some((c) => c.place || c.over);
     let beside = false;
     // a cell printed over two lines, with its row's other cells between them, is one label
     const labels: { key: (typeof LANE_KEYS)[number] | 'carrier'; y: number; s: string; page: number }[] = [];
@@ -547,7 +569,7 @@ class TableReader {
       }
     }
     const end = (i: Item, k: 'origin' | 'destination') => i.cells[k] || i.ctx.lane?.[k === 'origin' ? 0 : 1];
-    const lane = (i: Item) => (matrix && !!(i.cells.origin || i.cells.destination)) || !!i.cells.lane || !!(end(i, 'origin') && end(i, 'destination'));
+    const lane = (i: Item) => (matrix && (this.head.cols.some((c) => c.over) || !!(i.cells.origin || i.cells.destination))) || !!i.cells.lane || !!(end(i, 'origin') && end(i, 'destination'));
     items.forEach((it, n) => {
       const prev = items[n - 1];
       if (laned && !lane(it)) {
@@ -591,7 +613,7 @@ class TableReader {
       if (col.min || NOTHING.test(raw.trim())) continue;
       // "Direct" under "Service" says how, not what is charged; under "Charge" any words are a charge
       const vague = /^(?:service|item|type|particulars|details|description)$/i.test(this.head.cols.find((c) => c.key === 'charge')?.name ?? '');
-      const word = it.cells.charge;
+      const word = it.cells.charge ?? it.stray;
       const name = (col.charge && spelt(col.charge)) ?? (word && vague && !namesIn(word).length && !baseName(word) && !/charge|fee\b|cost\b/i.test(word) ? undefined : word && spelt(word));
       const isBase = !name || baseName(name);
       const a = amountIn(raw);
@@ -602,6 +624,7 @@ class TableReader {
         continue;
       }
       const cells: RateCells = { ...base, rate: a.rate };
+      if (col.over) [cells.origin, cells.destination] = col.over;
       if (col.place) cells[base.origin && it.cells.origin ? 'destination' : 'origin'] = col.place;
       if (!isBase) {
         cells.charge = name;
@@ -614,7 +637,7 @@ class TableReader {
       const own = it.cells.per?.trim();
       const teu = col.teu || TEU.test(`${own ?? ''} ${raw}`);
       let per = a.per ?? (own ? unitOf(own) : undefined) ?? (own ? undefined : (col.per ?? (teu ? undefined : it.ctx.per)));
-      if (!per && !teu && !own && isBox(col.equip)) {
+      if (!per && !teu && !own && isBase && isBox(equip)) {
         per = 'container';
         out.hints.add('A price under a container size was taken as a price per container.');
       }
@@ -638,6 +661,7 @@ class TableReader {
         out.hints.add('The rates are headed "all-in", so a charge that is not listed counts as not allowed.');
       }
     }
+    for (const u of it.unread) out.clauses.push({ page, text: it.text, cells: {}, why: `${u} was not read: the rules do not know what this column is.` });
     if (it.cells.remark) readSentence(it.cells.remark, page, it.text, { ...it.ctx, ...(base.origin && base.destination ? { lane: [base.origin, base.destination] as [string, string] } : {}) }, out);
   }
 }
@@ -658,9 +682,10 @@ function freeOf(cells: RateCells, n: string, hours: boolean) {
 
 const IN = /\b(?:inclusive of|includ(?:es|ed|ing|e)|incl\.?|covers?|all[- ]in(?:clusive)?)\b/i;
 const OUT = /\b(?:not includ\w*|do(?:es)? not include|exclud\w*|exclusive of|extra|additional(?:ly)?|in addition|at actuals?|as per actuals?|at cost|payable separately|billed separately|charged separately|separately|over and above)\b/i;
-const MAYBE = /\b(?:may (?:apply|levy|charge|impose|be (?:charged|levied|applied|imposed))|subject to|at (?:the )?(?:\w+'?s?|its|our) (?:sole )?discretion|as applicable|if applicable|to be (?:advised|agreed|confirmed)|tba|tbc|on request|prevailing|from time to time)\b/i;
+const MAYBE = /\b(?:may (?:apply|levy|charge|impose|be (?:charged|levied|applied|imposed))|subject to (?!an? min|min)|at (?:the )?(?:\w+'?s?|its|our) (?:sole )?discretion|as applicable|if applicable|to be (?:advised|agreed|confirmed)|tba|tbc|on request|prevailing|from time to time)\b/i;
 const CHANGES = /\bsubject to (?:change|revision|review|(?:general )?(?:rate )?increase|gri)|\bfrom time to time\b|\bdiscretion\b|\bwithout notice\b/i;
 const NOT_A_RATE = /\b(?:liabilit\w*|insur\w*|penalt\w*|interest|deposit|guarantee|payment|credit (?:period|limit)|invoices? (?:shall|will|must|are|is)|claims?|turnover|volume commitment|minimum volume|damages|compensat\w*|capped|loss of)\b/i;
+const NONE = /^(?:no|nil)\b[^.]{0,60}\b(?:charges?|surcharges?|fees?)\b|\b(?:shall|will|are|is) not (?:be )?(?:payable|charged|levied|applicable|billed)\b/i;
 const NO_OTHERS = /\bno (?:other|additional|further|extra) (?:charges?|surcharges?|costs?|fees?)\b|\ball[- ]inclusive\b|\bnothing (?:else|further) (?:is|shall be) (?:payable|charged)/i;
 
 function readSentence(raw: string, page: number, words: string, ctx: Ctx, out: Draft, at = 0) {
@@ -703,6 +728,7 @@ function readSentence(raw: string, page: number, words: string, ctx: Ctx, out: D
     const w = windowIn(s);
     for (const n of names) {
       if (n.name === 'Fuel surcharge' && /diesel|\bindex|linked/i.test(s)) out.rows.push({ page, text: words, cells: { ...where, charge: n.name, per: 'clause' }, unsure: 'It follows the diesel price, so what is billed is allowed and not checked.' });
+      else if (NONE.test(s)) clause('It says this is not payable.', n.name, 'included');
       else if (OUT.test(s)) clause('It says this is charged on top, and gives no amount.', n.name, 'open');
       else if (IN.test(s)) clause('It says this is included in the rate.', n.name, 'included');
       else if (MAYBE.test(s)) clause('It says this may be charged, and gives no amount.', n.name);
@@ -742,7 +768,7 @@ function readSentence(raw: string, page: number, words: string, ctx: Ctx, out: D
   if (timed && names.length === 1) return time(timed.name, s, money, cells, page, words, out, clause);
   // what is left is an amount or several, each for freight or for a charge
   let read = 0;
-  let last: { name?: string; per?: string } | undefined;
+  let last: { name?: string; per?: string; equip?: string } | undefined;
   const isBase = (t: string) => /\b(?:freight|rate|tariff|haulage|transport\w*)\b/i.test(t);
   // "20GP $260, 40HC $390" puts the equipment right before its amount, "$260 per 20GP and $390 per 40HC" after it
   const beside = (t: string) => {
@@ -771,6 +797,8 @@ function readSentence(raw: string, page: number, words: string, ctx: Ctx, out: D
     }
     const nextOwns = money[i + 1] ? beside(after) : undefined;
     const equip = beside(before) ?? (nextOwns ? undefined : equipIn(after)) ?? (i === 0 ? equipIn(before) : undefined);
+    // a second amount beside one with equipment, and none of its own: whose it is was not read
+    if (!name && !equip && last && !last.name && last.equip) return;
     if (equip) row.equipment = equip;
     const unsure: string[] = [];
     const teu = TEU.test(after);
@@ -787,7 +815,7 @@ function readSentence(raw: string, page: number, words: string, ctx: Ctx, out: D
     // "Loading and unloading Rs. 500" names two charges and one amount
     for (const n of ahead.slice(1)) clause(`It names ${ahead[0].name.toLowerCase()} and this beside one amount (${m[0]}).`, n.name);
     read++;
-    last = { name, per: row.per };
+    last = { name, per: row.per, equip };
     out.rows.push({ page, text: words, cells: row, ...(unsure.length ? { unsure: unsure.join(' ') } : {}) });
   });
   if (read < money.length) clause(read ? `Only ${read} of its ${money.length} amounts were read.` : 'It has an amount, and does not say in words the rules know what it is for.', names.length === 1 && !read ? names[0].name : undefined);
@@ -853,7 +881,7 @@ function readDocument(lines: Line[]): Draft {
     if (!para) return;
     const p = para;
     para = undefined;
-    const all = sentences(p.text);
+    const all = sentences(unnumbered(p.text));
     for (const [n, s] of all.entries()) {
       const t = plain(unnumbered(s));
       // "5. Congestion surcharge." before the clause itself is its title

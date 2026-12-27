@@ -50,7 +50,7 @@ export const PROSPECT_FIELDS: Record<ProspectFile, { label: string; help: string
   },
   rates: {
     label: 'Rate cards and contracts',
-    help: 'One row per carrier, lane and rate. Leave Charge blank (or write freight) for the base rate; a row with a charge such as fuel, THC, documentation, loading or demurrage is a surcharge the contract allows. A charge the contract allows without stating its amount is written with Per as clause, and is listed as not checked. PDFs are read into the same rows, which you confirm. Rows for a later period of the same lane make a new version.',
+    help: 'One row per carrier, lane and rate. Leave Charge blank (or write freight) for the base rate; a row with a charge such as fuel, THC, documentation, loading or demurrage is a surcharge the contract allows. A charge the contract allows without stating its amount is written with Per as clause, and is listed as not checked, as is one priced by equipment. PDFs are read into the same rows, which you confirm. Rows for a later period of the same lane make a new version.',
     fields: [
       { key: 'carrier', label: 'Carrier', required: true, aliases: ['carrier', 'vendor', 'supplier', 'transporter', 'provider', 'party'] },
       { key: 'origin', label: 'Origin', required: true, aliases: ['origin', 'from', 'pol', 'lane from'] },
@@ -550,15 +550,16 @@ interface Party {
   reverseCharge?: boolean;
 }
 /**
- * A card holds one amount for each surcharge. One priced by equipment (loading at 600 a small truck and 900 a big one)
- * would be checked against whichever row came first, so it counts as allowed with no amount instead: not checked, and
- * never a finding (#1402).
+ * A card holds one amount for each kind of surcharge. One priced by equipment (loading at 600 a small truck and 900 a big
+ * one), or two that the audit has no code of their own for (a seal fee and a security charge), would be checked against
+ * whichever row came first. Those count as allowed with no amount instead: not checked, and never a finding (#1402).
  */
 function oneAmountEach(rates: ProspectRate[]): ProspectRate[] {
-  const key = (r: ProspectRate) => [carrierKey(r.carrier), placeKey(r.origin), placeKey(r.destination), r.validFrom ?? '', r.validTo ?? '', r.code, r.code === 'OTHER' ? (r.name ?? '').toLowerCase() : ''].join('|');
+  const key = (r: ProspectRate) => [carrierKey(r.carrier), placeKey(r.origin), placeKey(r.destination), r.validFrom ?? '', r.validTo ?? '', r.code].join('|');
   const by = new Map<string, ProspectRate[]>();
   for (const r of rates) if (r.code !== 'BASE' && r.per !== 'clause') by.set(key(r), [...(by.get(key(r)) ?? []), r]);
-  const mixed = new Set([...by].filter(([, rs]) => new Set(rs.map((r) => normEquipment(r.equipment))).size > 1 && new Set(rs.map((r) => `${r.rate}|${r.pct}|${r.ccy}|${r.per}|${r.free}`)).size > 1).map(([k]) => k));
+  const kinds = (r: ProspectRate) => `${normEquipment(r.equipment)}|${r.code === 'OTHER' ? (r.name ?? '').toLowerCase() : ''}`;
+  const mixed = new Set([...by].filter(([, rs]) => new Set(rs.map(kinds)).size > 1 && new Set(rs.map((r) => `${r.rate}|${r.pct}|${r.ccy}|${r.per}|${r.free}`)).size > 1).map(([k]) => k));
   if (!mixed.size) return rates;
   return rates.map((r) => (r.code !== 'BASE' && mixed.has(key(r)) ? { ...r, per: 'clause', rate: undefined, pct: undefined } : r));
 }
@@ -870,7 +871,7 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
             const leg = shipments.get(m.shipmentId)?.legs.find((l) => l.partyId === inv.partyId);
             const on = leg?.milestones[0]?.act ?? leg?.milestones[0]?.plannedAt ?? pl.serviceDate ?? pl.date;
             if (allowsOpen(versionAt(cardFor(pl.carrier, pl.origin, pl.destination), on), m, pl.charge)) {
-              skip('The contract allows this charge but does not state its amount');
+              skip('The contract allows this charge but gives no single amount to check it against');
               break;
             }
           }

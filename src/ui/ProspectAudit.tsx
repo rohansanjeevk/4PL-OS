@@ -13,6 +13,7 @@ import { SAMPLE_PROSPECT, sampleProspect } from '@/kernel/prospectsample';
 import { guessMapping, missingFields, toWorkbook, type RowError, type SheetMapping } from '@/kernel/sheets';
 import { money } from '@/kernel/audit';
 import type { PdfFile } from '@/kernel/prospectpdf';
+import type { PdfAgreement } from '@/kernel/prospectratespdf';
 import { Btn, cx, Intro, PageHead, Stat, Waiting } from './bits';
 import { loadXlsx, readFileRows, saveFile } from './xlsx';
 import { day } from './format';
@@ -20,6 +21,7 @@ import { prospectErrorText } from './prospectErrorText';
 
 // only a prospect with PDFs needs the reader and its table
 const PdfReview = lazy(() => import('./ProspectPdf').then((m) => ({ default: m.PdfReview })));
+const RatesReview = lazy(() => import('./ProspectRatesPdf').then((m) => ({ default: m.RatesReview })));
 
 type Slot = {
   name: string;
@@ -27,6 +29,8 @@ type Slot = {
   map: SheetMapping;
   /** invoices confirmed from PDFs: the files, to look at again, and where each row came from */
   pdf?: { files: PdfFile[]; from: Record<number, string> };
+  /** rates confirmed from PDFs: the agreements, to look at again (#1402) */
+  agreements?: PdfAgreement[];
 };
 interface Kept {
   who: string;
@@ -35,6 +39,8 @@ interface Kept {
   report: ProspectReport | null;
   /** rows read from PDFs and not confirmed yet: no part of the audit */
   review?: PdfFile[];
+  /** the same for rate agreements */
+  rateReview?: PdfAgreement[];
   /** the PDFs themselves, by file id, so a person can open the page beside the rows */
   blobs?: Record<string, Blob>;
 }
@@ -56,7 +62,7 @@ export function ProspectAudit() {
     kept = next;
     setSt(next);
   };
-  const loaded = ORDER.some((f) => st.files[f]) || !!st.review;
+  const loaded = ORDER.some((f) => st.files[f]) || !!st.review || !!st.rateReview;
   // the browser asks before the page closes or reloads while a prospect's files are open
   useEffect(() => {
     if (!loaded) return;
@@ -72,7 +78,7 @@ export function ProspectAudit() {
     const { invoices, rates, shipments } = st.files;
     return { invoices: invoices ? readProspectInvoices(invoices.rows, invoices.map) : null, rates: rates ? readProspectRates(rates.rows, rates.map) : null, shipments: shipments ? readProspectShipments(shipments.rows, shipments.map) : null };
   }, [st.files]);
-  const ready = !!reads.invoices?.items.length && !!reads.rates?.items.length && !st.review;
+  const ready = !!reads.invoices?.items.length && !!reads.rates?.items.length && !st.review && !st.rateReview;
 
   const readPdfs = async (files: { name: string; blob: Blob }[], sample: boolean) => {
     const [{ readPdfPlaced, PdfRefused }, { addPdfFiles, readInvoicePdf }] = await Promise.all([import('@/kernel/docscan'), import('@/kernel/prospectpdf')]);
@@ -96,11 +102,37 @@ export function ProspectAudit() {
     // a sample among them keeps the whole marked as sample data (rule 8)
     set({ ...kept, simulated: sample || (before.length > 0 && kept.simulated), review: addPdfFiles(before.filter((x) => !x.refused), read), blobs: { ...kept.blobs, ...blobs } });
   };
-  const openPdfs = async (files: { name: string; blob: Blob }[], sample = false) => {
+  // rate agreements the same way (#1402): read in the page, and no part of the audit until a person confirms the rows
+  const readRatePdfs = async (files: { name: string; blob: Blob }[], sample: boolean) => {
+    const [{ readPdfPlaced, PdfRefused }, { addRatePdfs, readRatesPdf }] = await Promise.all([import('@/kernel/docscan'), import('@/kernel/prospectratespdf')]);
+    const read: PdfAgreement[] = [];
+    const blobs: Record<string, Blob> = {};
+    for (const [i, { name, blob }] of files.entries()) {
+      let one: PdfAgreement;
+      try {
+        const { pages, notes } = await readPdfPlaced(blob, (s) => setStep(files.length > 1 ? `File ${i + 1} of ${files.length}: ${s}` : s));
+        one = readRatesPdf(name, pages, notes);
+      } catch (e) {
+        const why = e instanceof PdfRefused ? e.message.replace('its charges', 'its rates') : 'This PDF could not be read. Save its rates as an Excel (.xlsx) or CSV file and choose that instead.';
+        one = { id: `rates-${i}-${name}`, name, print: '', head: {}, rows: [], clauses: [], notes: [], hints: [], refused: why };
+      }
+      read.push(one);
+      blobs[one.id] = blob;
+    }
+    const before = kept.rateReview ?? kept.files.rates?.agreements ?? [];
+    set({ ...kept, simulated: sample || (before.length > 0 && kept.simulated), rateReview: addRatePdfs(before.filter((x) => !x.refused), read), blobs: { ...kept.blobs, ...blobs } });
+  };
+  const confirmRates = async () => {
+    const { rateRows } = await import('@/kernel/prospectratespdf');
+    const agreements = (kept.rateReview ?? []).filter((a) => a.rows.some((r) => r.use));
+    const { rows, map } = rateRows(agreements);
+    set({ ...kept, files: { ...kept.files, rates: { name: agreements.length === 1 ? agreements[0].name : `${agreements.length} PDF agreements`, rows, map, agreements } }, rateReview: undefined, report: null });
+  };
+  const openPdfs = async (files: { name: string; blob: Blob }[], sample = false, f: ProspectFile = 'invoices') => {
     setErr(null);
     setStep('Opening the PDF…');
     try {
-      await readPdfs(files, sample);
+      await (f === 'rates' ? readRatePdfs : readPdfs)(files, sample);
     } catch {
       setErr('The PDF reader could not start. Check the connection and try again, or choose an Excel or CSV file.');
     } finally {
@@ -116,7 +148,7 @@ export function ProspectAudit() {
   };
   const openAll = (f: ProspectFile, files: File[]) => {
     const pdfs = files.filter(isPdf);
-    if (pdfs.length && pdfs.length === files.length && f === 'invoices') return openPdfs(pdfs.map((x) => ({ name: x.name, blob: x })));
+    if (pdfs.length && pdfs.length === files.length && f !== 'shipments') return openPdfs(pdfs.map((x) => ({ name: x.name, blob: x })), false, f);
     if (files.length > 1) return setErr('Choose either PDFs, as many as you like, or one Excel or CSV file.');
     return open(f, files[0]);
   };
@@ -124,7 +156,7 @@ export function ProspectAudit() {
     setErr(null);
     try {
       const rows = await readFileRows(file, true, true);
-      set({ ...st, files: { ...st.files, [f]: { name: file.name, rows, map: guessMapping(prospectTable(rows, f).headers, PROSPECT_FIELDS[f].fields) } }, simulated: false, report: null, ...(f === 'invoices' ? { review: undefined } : {}) });
+      set({ ...st, files: { ...st.files, [f]: { name: file.name, rows, map: guessMapping(prospectTable(rows, f).headers, PROSPECT_FIELDS[f].fields) } }, simulated: false, report: null, ...(f === 'invoices' ? { review: undefined } : f === 'rates' ? { rateReview: undefined } : {}) });
     } catch {
       setErr('This file could not be read. Save it as an Excel (.xlsx) or CSV file, then choose it again.');
     }
@@ -146,6 +178,16 @@ export function ProspectAudit() {
     const slot = (name: string, rows: string[][], f: ProspectFile): Slot => ({ name, rows, map: guessMapping(prospectTable(rows, f).headers, PROSPECT_FIELDS[f].fields) });
     set({ who: SAMPLE_PROSPECT, files: { rates: slot('sample-rate-sheet.xlsx', p.rates, 'rates'), shipments: slot('sample-shipments.xlsx', p.shipments, 'shipments') }, simulated: true, report: null });
     await openPdfs(one.map((x) => ({ name: x.name, blob: new Blob([x.bytes as BlobPart], { type: 'application/pdf' }) })), true);
+  };
+  // the practice prospect's invoices and shipments, with its rate sheet as the agreements its carriers would send
+  const sampleRates = async () => {
+    setErr(null);
+    setStep('Making the sample PDFs…');
+    const { sampleRatePdfs } = await import('@/kernel/prospectratespdfsample');
+    const p = sampleProspect(k.now);
+    const slot = (name: string, rows: string[][], f: ProspectFile): Slot => ({ name, rows, map: guessMapping(prospectTable(rows, f).headers, PROSPECT_FIELDS[f].fields) });
+    set({ who: SAMPLE_PROSPECT, files: { invoices: slot('sample-invoices.xlsx', p.invoices, 'invoices'), shipments: slot('sample-shipments.xlsx', p.shipments, 'shipments') }, simulated: true, report: null });
+    await openPdfs(sampleRatePdfs(k.now).map((x) => ({ name: x.name, blob: new Blob([x.bytes as BlobPart], { type: 'application/pdf' }) })), true, 'rates');
   };
   const run = () => {
     setBusy(true);
@@ -186,6 +228,11 @@ export function ProspectAudit() {
               Try sample PDF invoices
             </Btn>
           )}
+          {k.canSimulate && (
+            <Btn onClick={sampleRates} disabled={!!step}>
+              Try sample PDF rates
+            </Btn>
+          )}
           {loaded && (
             <Btn kind="line" onClick={clear}>
               Clear their files
@@ -203,7 +250,7 @@ export function ProspectAudit() {
 
       <div className="grid gap-px border-b border-line bg-line lg:grid-cols-3">
         {ORDER.map((f) => (
-          <FileSlot key={f} f={f} slot={st.files[f]} result={reads[f]} busy={!!step} onOpen={(files) => openAll(f, files)} onReview={() => set({ ...st, review: st.files[f]?.pdf?.files })} onMap={(map) => set({ ...st, files: { ...st.files, [f]: { ...st.files[f]!, map } }, report: null })} onRemove={() => set({ ...st, files: { ...st.files, [f]: undefined }, report: null })} />
+          <FileSlot key={f} f={f} slot={st.files[f]} result={reads[f]} busy={!!step} onOpen={(files) => openAll(f, files)} onReview={() => set({ ...st, ...(f === 'rates' ? { rateReview: st.files.rates?.agreements } : { review: st.files[f]?.pdf?.files }) })} onMap={(map) => set({ ...st, files: { ...st.files, [f]: { ...st.files[f]!, map } }, report: null })} onRemove={() => set({ ...st, files: { ...st.files, [f]: undefined }, report: null })} />
         ))}
       </div>
 
@@ -213,11 +260,17 @@ export function ProspectAudit() {
         </Suspense>
       )}
 
+      {st.rateReview && (
+        <Suspense fallback={<Waiting className="p-5">Opening the rates…</Waiting>}>
+          <RatesReview files={st.rateReview} blobs={st.blobs ?? {}} replaces={st.files.rates && !st.files.rates.agreements ? st.files.rates.name : undefined} onChange={(change) => set({ ...kept, rateReview: change(kept.rateReview ?? []) })} onConfirm={confirmRates} onCancel={() => set({ ...st, rateReview: undefined })} />
+        </Suspense>
+      )}
+
       <section className="flex flex-wrap items-center gap-3 border-b border-line bg-bg p-5">
         <Btn kind="solid" disabled={!ready || busy} onClick={run}>
           {busy ? 'Auditing…' : st.report ? 'Run the audit again' : 'Run the audit'}
         </Btn>
-        {!ready && <span className="text-[12.5px] text-muted">{st.review ? 'Confirm the rows read from the PDFs first.' : 'Needs the invoices and the rate cards; the shipment export is optional.'}</span>}
+        {!ready && <span className="text-[12.5px] text-muted">{st.review || st.rateReview ? 'Confirm the rows read from the PDFs first.' : 'Needs the invoices and the rate cards; the shipment export is optional.'}</span>}
       </section>
 
       {st.report && <Report r={st.report} who={st.who.trim() || 'the prospect'} from={st.files.invoices?.pdf?.from} />}
@@ -229,17 +282,19 @@ function FileSlot({ f, slot, result, busy, onOpen, onReview, onMap, onRemove }: 
   const spec = PROSPECT_FIELDS[f];
   const headers = useMemo(() => (slot ? prospectTable(slot.rows, f).headers.filter(Boolean) : []), [slot, f]);
   const missing = slot ? missingFields(slot.map, spec.fields) : [];
+  const takesPdf = f !== 'shipments';
+  const fromPdf = !!slot?.pdf || !!slot?.agreements;
   return (
     <section className="space-y-2 bg-bg p-5" aria-label={spec.label}>
       <h2 className="text-section font-semibold">{spec.label}</h2>
       <p className="text-[12px] text-muted">{spec.help}</p>
       <div className="flex flex-wrap items-center gap-2">
         <label className="inline-flex h-7 cursor-pointer items-center rounded-[4px] border border-line bg-raise px-2.5 text-[12.5px] font-medium hover:bg-hover">
-          {slot?.pdf ? 'Add PDFs or choose another file' : slot ? 'Choose another file' : f === 'invoices' ? 'Choose PDFs, or an Excel or CSV file' : 'Choose a file'}
+          {fromPdf ? 'Add PDFs or choose another file' : slot ? 'Choose another file' : takesPdf ? 'Choose PDFs, or an Excel or CSV file' : 'Choose a file'}
           <input
             type="file"
-            accept={f === 'invoices' ? '.pdf,.xlsx,.xls,.csv,application/pdf' : '.xlsx,.xls,.csv'}
-            multiple={f === 'invoices'}
+            accept={takesPdf ? '.pdf,.xlsx,.xls,.csv,application/pdf' : '.xlsx,.xls,.csv'}
+            multiple={takesPdf}
             disabled={busy}
             className="sr-only"
             aria-label={`${spec.label} file`}
@@ -261,13 +316,13 @@ function FileSlot({ f, slot, result, busy, onOpen, onReview, onMap, onRemove }: 
           <p className={cx('text-[12.5px]', result.errors.length ? 'text-amber' : 'text-muted')} data-testid={`prospect-${f}-read`}>
             {slot.name}: {result.items.length.toLocaleString('en-IN')} of {result.rows.toLocaleString('en-IN')} rows read{result.errors.length ? `; ${result.errors.length} problems, those rows are left out` : ''}
           </p>
-          {slot.pdf && (
+          {fromPdf && (
             <button className="text-[12px] text-muted underline" onClick={onReview}>
               See or change the rows
             </button>
           )}
           {missing.length > 0 && <p className="text-[12.5px] text-red">Choose a column for {missing.join(', ')}.</p>}
-          {!slot.pdf && <details open={missing.length > 0}>
+          {!fromPdf && <details open={missing.length > 0}>
             <summary className="cursor-pointer text-[12px] text-muted">Columns</summary>
             <div className="mt-2 grid gap-x-3 gap-y-1.5 sm:grid-cols-2">
               {spec.fields.map((fl) => (
