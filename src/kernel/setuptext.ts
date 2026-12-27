@@ -29,7 +29,7 @@ const NUMWORD = [...ONES, ...TENS, 'hundred'].join('|');
 const RUN = new RegExp(`\\b(?:${NUMWORD})(?:(?:[ -]+(?:and[ -]+)?)(?:${NUMWORD}))*\\b`, 'gi');
 export function wordNumber(s: string): number {
   let total = 0;
-  for (const w of s.toLowerCase().split(/[ -]+/)) {
+  for (const w of s.toLowerCase().replace(/^one[ -](?!hundred\b|and\b)(?=[a-z])/, '').split(/[ -]+/)) {
     if (w === 'and') continue;
     if (w === 'hundred') total = Math.max(1, total) * 100;
     else if (ONES.includes(w)) total += ONES.indexOf(w);
@@ -45,7 +45,7 @@ export function figures(s: string): { s: string; clash: string } {
       if (wordNumber(w) !== Number(d)) clash ||= words(m);
       return `${d}${pct || /%|cent/i.test(mid) ? '%' : ''}`;
     })
-    .replace(RUN, (w, at: number, all: string) => (/^\s*(?:%|per ?cent|(?:calendar |working |business )?(?:days?|hours?|months?|minutes?|weeks?)\b)/i.test(all.slice(at + w.length)) ? String(wordNumber(w)) : w))
+    .replace(RUN, (w, at: number, all: string) => (/^\s*(?:%|per ?cent|(?:calendar |working |business |clear )?(?:days?|hours?|months?|minutes?|weeks?)\b)/i.test(all.slice(at + w.length)) ? String(wordNumber(w)) : w))
     .replace(/(\d)\s*per ?cent\b/gi, '$1%');
   return { s: out, clash };
 }
@@ -264,6 +264,7 @@ export function doubtOf(key: TermKey, value: number | string, s: string, now: nu
     if (new Set(all).size > 1) return 'It gives more than one figure, each for a part of the work or of the time.';
   }
   if (key === 'paymentDays') {
+    if (/^\W*(?:if|when|where|for)\b[^,]{0,60}\b(?:by the|before the|reach\w*|arriv\w*|received|later than|comes? in|handed in)\b/i.test(s)) return 'It depends on when the invoice arrives.';
     if (/\b(?:working|business)\s+days?\b/i.test(s)) return 'It counts working days, and the terms are kept in calendar days.';
     if (/\bend of (?:the )?month|\bmonth[- ]end\b|\bEOM\b|\blast day of/i.test(s) || /\bdays?\s+(?:of|from|after)\s+(?:the\s+)?(?:receipt of (?:the )?goods|delivery|proof of delivery|POD|shipment|dispatch)\b/i.test(s)) return 'The days do not run from the invoice date.';
     if (!/\bnet\s+\d/i.test(s) && !/\binvoic/i.test(s) && !/\bcredit period\b/i.test(s)) return 'It does not say what the days run from.';
@@ -305,7 +306,7 @@ const LEGAL = String.raw`(?:\(Pty\.?\) Ltd\.?|\(Private\) Limited|S\.A\. de C\.V
 const [HERE, THERE] = ['(?<![A-Za-zÀ-ɏ])', '(?![A-Za-zÀ-ɏ])'];
 const US = /\b(?:4PL|logistics (?:provider|partner|service|manager)|service provider|lead logistics|freight (?:manager|forwarder)|fourth[- ]party|the provider|partner|(?:the |freight |transport |logistics )co-?ordinator)\b/i;
 const tidyName = (raw: string) => {
-  const s = words(raw).replace(/^.*?\b(?:between|parties|customer|client)\b\s*:?\s+/i, '').replace(/^[A-Za-z ]{2,24}:\s*/, '').replace(/^(?:(?:we|i) (?:are|am|,)|this is)\s+/i, '').replace(/^(?:M\/s\.?|Messrs\.?)\s+/i, '');
+  const s = words(raw).replace(/^.*?\b(?:between|parties|customer|client)\b\s*:?\s+/i, '').replace(/^[A-Za-z ]{2,24}:\s*/, '').replace(/^(?:(?:we|i) (?:are|am|,)|this is)\s+/i, '').replace(/^(?:M\/s\.?|Messrs\.?)\s+/i, '').replace(/^(?:[AQ][.:]|\(?[a-z0-9]{1,2}[.)])\s+(?=[A-Z])/, '');
   const legal = new RegExp(`^(.*?${HERE}${LEGAL})${THERE}`, 'i').exec(s);
   return (legal ? legal[1] : s.replace(/\s*[,(].*$/, '')).replace(/^[\s,–—-]+|[\s,;–—-]+$/g, '');
 };
@@ -321,7 +322,9 @@ export function clientIn(text: string): { names: { name: string; passage: string
   // "We are Nuru Juu Energy Supplies Limited, of Nairobi. You are our freight coordinator."
   const we = new RegExp(String.raw`(?:^|[.\n]\s*)We are ((?:[A-Z][\w&'.-]*\s+(?:and\s+|of\s+|&\s+)?){1,6}${LEGAL})${THERE}`, 'm').exec(t);
   if (we && !US.test(we[1])) return one(we[1], we[0], we.index);
-  const two = /\bbetween\s+([^\n]{3,120}?)\s+and\s+([^\n]{3,120}?)(?=[.;(\n]|$)/i.exec(t);
+  // "between us; when you have signed" names nobody: both sides have to start as a name does
+  const named = (s: string) => /^[A-Z\u00c0-\u024f]/.test(tidyName(s)) && !/^(?:us|you|them|now|the (?:two|parties|date)|both)\b/i.test(tidyName(s));
+  const two = [...t.matchAll(/\bbetween\s+([^\n]{3,120}?)\s+and\s+([^\n]{3,120}?)(?=[.;(\n]|$)/gi)].find((m) => (US.test(m[1]) || named(m[1])) && (US.test(m[2]) || named(m[2])));
   if (two) {
     const [a, b] = [US.test(two[1]), US.test(two[2])];
     if (a !== b) return one(a ? two[2] : two[1], two[0], two.index);

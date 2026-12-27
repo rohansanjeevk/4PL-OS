@@ -73,14 +73,17 @@ const placeNames = (gaz: Gazetteer) => {
   if (names?.gaz !== gaz) names = { gaz, set: new Set(gaz.places.flatMap((p) => [fold(p.name), ...(p.alt ? [fold(p.alt)] : [])])) };
   return names.set;
 };
+const codes = new WeakMap<Gazetteer, Set<string>>();
+/** Airport and port codes: "BLR-AMS" is a lane. */
+const codesOf = (gaz: Gazetteer) => { if (!codes.has(gaz)) codes.set(gaz, new Set(gaz.places.filter((p) => p.kind !== 'city' && p.code).map((p) => p.code.slice(-3)))); return codes.get(gaz)!; };
 const EXTRA = new Set(['nhava sheva', 'jnpt', 'port klang', 'mundra', 'new york', 'bengaluru', 'bangalore']);
 export type Holds = 'date' | 'place' | 'pair' | 'number' | 'code' | 'text';
-export const PAIR = /^(.{3,40}?)\s*(?:\s[-–—]\s|\sto\s|→|>)\s*(.{3,40})$/i;
+export const PAIR = /^(.{3,40}?)\s*(?:\s[-–—]\s|\s[Tt][Oo]\s|→|>|(?<=[A-Za-z])[-–—/](?=[A-Z]))\s*(.{3,40})$/;
 export function holds(cells: string[], gaz: Gazetteer): Holds {
   const v = cells.filter((c) => c.trim());
   if (!v.length) return 'text';
   const set = placeNames(gaz);
-  const known = (x: string) => { const f = fold(x.replace(/,.*$/, '')); return f.length > 2 && (set.has(f) || EXTRA.has(f)); };
+  const known = (x: string) => { const f = fold(x.replace(/,.*$/, '')); return f.length > 2 && (set.has(f) || EXTRA.has(f) || (/^[A-Z]{3}$/.test(x.trim()) && codesOf(gaz).has(x.trim()))); };
   const share = (t: (x: string) => boolean) => v.filter(t).length / v.length;
   if (share(isDate) >= 0.6) return 'date';
   if (share((x) => isNumber(x)) >= 0.7) return 'number';

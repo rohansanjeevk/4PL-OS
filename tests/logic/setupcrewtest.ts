@@ -60,7 +60,7 @@ const all = new Set<SectionId>(APPROVED);
 const ctx = { now: TODAY, versions: new Map<string, { version: number }>() };
 const plan = planSetup(c, all, ctx);
 ok('an open question is left out of what is written, and listed', plan.contract?.terms.paymentDays === undefined && plan.left.some((l) => l.section === 'billing' && l.label === 'Payment'), JSON.stringify(plan.left));
-const answers = Object.fromEntries(openItems(c).map((i) => [i.id, i.id === 'carrier:marrowstrait line' ? i.options.find((o) => o.id === 'new:ocean')!.id : (i.options[0]?.id ?? '=30')]));
+const answers = Object.fromEntries(openItems(c).map((i) => [i.id, i.id === 'carrier:marrowstrait line' ? i.options.find((o) => o.id === 'new:ocean')!.id : (i.options[0]?.id ?? (i.typed === 'charge' ? '=8%' : '=30'))]));
 const full = crew(pile, answers);
 ok('answers settle the questions', openItems(full).length === 0 || openItems(full).every((i) => !(i.id in answers)), openItems(full).map((i) => i.id).join());
 const settledPlan = planSetup(crew(pile, { ...answers, ...Object.fromEntries(openItems(full).filter((i) => i.options.length).map((i) => [i.id, i.options[0].id])) }), all, ctx);

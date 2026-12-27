@@ -19,15 +19,17 @@ export interface Grid {
   sure: boolean;
   /** cells that name a lane and a carrier and give no price */
   none: { row: number; what: string }[];
+  /** the headings as the sheet has them: "POL" says these prices are by sea */
+  heads: string;
 }
 const cell = (r: string[] | undefined, j: number) => (r?.[j] ?? '').replace(/\s+/g, ' ').trim();
-const NO_PRICE = /^(?:[-–—./x]+|n\.?\s?[aq]\.?|nil|none|no (?:quote|rate|price|service|offer)\w*|not (?:quoted|offered|available|served|given)|on request|tbc|tba|declined|regret\w*)$/i;
+const NO_PRICE = /^(?:[-–—./x]+|n[./\s]{0,2}[aq]\.?|nil|none|no (?:quote|rate|price|service|offer)\w*|not (?:quoted|offered|available|served|given)|on request|tbc|tba|declined|regret\w*)$/i;
 const price = (v: string) => { const n = plainNumber(v.replace(/^(?:rs\.?|inr|usd|eur|us\$|[₹$€])\s*/i, '').replace(/\s*(?:\/-|rs\.?|inr|usd|eur|[₹$€])$/i, '')); return Number.isFinite(n) && n >= 10 && (/^[\d,.]+$/.test(v.trim()) || !readDate(v, 'dmy').iso) ? n : NaN; };
 /** Words over a column of figures that say it is something other than a carrier's price. */
 const NOT_A_NAME = /\b(?:rates?|prices?|old|new|current|previous|last|proposed|target|budget|avg|average|min(?:imum)?|max(?:imum)?|lowest|best|total|diff\w*|change|km|kms|distance|days?|hours?|transit|time|weight|kgs?|cbm|volume|qty|quantity|boxes|cartons|pallets|trips|no\.? of|loads|gst|tax|toll|diesel|fuel|surcharge|thc|bl fee|detention|insurance|remarks?|valid\w*|from|to|date|month|jan\w*|feb\w*|mar(?:ch)?|apr\w*|may|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*|q[1-4]|zone|slab|per|sr|sl|s\.?no)\b|^\W*[+<>]?\s*\d|%/i;
 const COMPANY = /\b(?:lines?|shipping|transports?|transporters?|roadlines|roadways|logistics|cargo|carriers?|movers|haulage|haul(?:i|)ers?|freight|express|couriers?|air(?:ways|lines|freight)?|ocean|seaways|maritime|containers?|trucking|wheels|overland|fracht|spedition|trasporti|transportes?|supply chain|forward(?:ers|ing)|agenc(?:y|ies)|services|brothers|bros|and sons|co|ltd|pvt|llp|gmbh|b\.?v|s\.?a|inc)\b/i;
 /** The one size a text names; '' when it names none or several. */
-export const oneSize = (s: string) => { const all = [...new Set([...s.matchAll(new RegExp(SIZE.source, 'gi'))].map((m) => m[0].trim().toLowerCase()))]; return all.length === 1 ? sizeWords(s) : ''; };
+export const oneSize = (s: string) => { const all = [...new Set([...s.matchAll(new RegExp(SIZE.source, 'gi'))].map((m) => m[0].trim().toLowerCase()))]; return all.length === 1 && !/^(?:one\s+)?(?:full|standard|open|closed)?\s*(?:trailer|truck|container)s?$/i.test(all[0]) ? sizeWords(s) : ''; };
 /** "EUR / trip" under a carrier's name: what its prices are in, not a part of the name. */
 const UNIT = /^\(?(?:(?:inr|rs\.?|usd|us\$|eur|euros?|[₹$€])\s*)?(?:(?:\/|per|a)\s*(?:trip|truck|load|vehicle|container|cntr|box|kg|kilo))?\)?$/i;
 const LANE_HEAD = /\b(?:lane|route|sector|from\s*[-–>/]+\s*to|leg|stretch|corridor|trade|run|journey|od pair|o-d)\b/i;
@@ -68,7 +70,8 @@ export function gridOf(rows: string[][], gaz: Gazetteer, carriersSeen: string[] 
     const priced: number[] = [];
     for (let j = 0; j < wide; j++) {
       const v = down(j).filter((c) => !NO_PRICE.test(c));
-      if (v.length && v.every((c) => price(c) >= 10)) priced.push(j);
+      // a word among the prices leaves that lane without one; it does not make the column something else
+      if (v.length && !v.some((c) => sizeWords(c) || UNIT.test(c)) && v.filter((c) => price(c) >= 10).length >= Math.max(1, v.length * 0.7)) priced.push(j);
     }
     if (priced.length < 2) continue;
     // names on the row above the sizes: a merged cell leaves the next ones empty
@@ -130,7 +133,7 @@ export function gridOf(rows: string[][], gaz: Gazetteer, carriersSeen: string[] 
       if (!a && !b) return;
       for (const c of named) {
         const v = cell(r, c.j);
-        if (!v || NO_PRICE.test(v)) { none.push({ row: i + 1, what: `${c.name}, ${a} to ${b}${v ? `: “${v}”` : ''}` }); continue; }
+        if (!v || NO_PRICE.test(v) || !(price(v) >= 10)) { none.push({ row: i + 1, what: `${c.name}, ${a} to ${b}${v ? `: “${v}”` : ''}` }); continue; }
         out.push([c.name, a, b, c.size || (size != null ? cell(r, size) : '') || one, v, vf != null ? cell(r, vf) : (spread?.from ?? ''), vt != null ? cell(r, vt) : (spread?.to ?? ''), ...keep.map((j) => cell(r, j))]);
         from.push(i + 1);
       }
@@ -138,7 +141,7 @@ export function gridOf(rows: string[][], gaz: Gazetteer, carriersSeen: string[] 
     if (!from.length) continue;
     const seen = new Set(carriersSeen.map(fold));
     const sure = names.some((n) => seen.has(fold(n))) || names.filter((n) => COMPANY.test(n)).length >= names.length / 2;
-    return { rows: out, from, carriers: names, sure, none };
+    return { rows: out, from, carriers: names, sure, none, heads: rest.map(head).join(' · ') };
   }
   return null;
 }

@@ -44,8 +44,8 @@ export const TABLE: Record<TableKind, { fields: Field[]; spec: CleanSpec }> = {
   rates: {
     fields: more(SHEET_KINDS.rates.fields, {
       carrier: ['haulier', 'hauler', 'shipping line', 'line', 'liner', 'airline', 'trucker', 'service provider', 'logistics partner', 'supplier', 'vendor name', 'operator', 'contractor', 'provider', 'freight provider', 'moved by', 'truck by', 'truck operator', 'awarded to', 'company'],
-      origin: ['loading', 'load at', 'loading city', 'from city', 'source', 'from place', 'port of loading', 'load port', 'loading port', 'pick up', 'pickup', 'pick up point', 'pickup point', 'loading point', 'ldg point', 'ex', 'origin port city', 'start point', 'loading at'],
-      destination: ['end point', 'unloading at', 'unloading', 'unload at', 'unloading city', 'to city', 'to place', 'port of discharge', 'discharge port', 'delivery', 'drop', 'drop point', 'unloading point', 'unldg point', 'dest', 'discharge', 'destination port city'],
+      origin: ['out of', 'loading', 'load at', 'loading city', 'from city', 'source', 'from place', 'port of loading', 'load port', 'loading port', 'pick up', 'pickup', 'pick up point', 'pickup point', 'loading point', 'ldg point', 'ex', 'origin port city', 'start point', 'loading at'],
+      destination: ['into', 'end point', 'unloading at', 'unloading', 'unload at', 'unloading city', 'to city', 'to place', 'port of discharge', 'discharge port', 'delivery', 'drop', 'drop point', 'unloading point', 'unldg point', 'dest', 'discharge', 'destination port city'],
       rate: ['ocean freight', 'sea freight', 'air freight', 'road freight', 'base freight', 'tariff', 'cost', 'all in', 'freight rs', 'quoted freight'],
       equipment: ['equipment type', 'container size', 'size', 'vehicle size', 'type of vehicle', 'box', 'body type', 'body', 'eqpt', 'truck size', 'vehicle type and size', 'veh', 'vehicle', 'ctr', 'unit type', 'truck class', 'container'],
       validFrom: ['from date', 'w e f', 'with effect from', 'start date', 'valid', 'applicable from', 'date from', 'good from', 'eff', 'applies from', 'starts', 'wef', 'effective from', 'start date', 'price valid from', 'first day'],
@@ -58,12 +58,12 @@ export const TABLE: Record<TableKind, { fields: Field[]; spec: CleanSpec }> = {
   // the undated "planned date" is offered before the readers' own dates, so it is never taken for one of them
   shipments: {
     fields: [PLANNED, ...more(SHIPMENT_FIELDS, {
-      ref: ['shipment reference', 'reference no', 'reference number', 'trip', 'trip no', 'trip number', 'trip ref', 'run no', 'run', 'run id', 'movement', 'movement no', 'movement id', 'consignment id', 'load no', 'load', 'move no', 'job', 'load id', 'docket', 'docket no', 'gr no', 'consignment', 'cons'],
+      ref: ['shipment reference', 'reference no', 'reference number', 'trip', 'trip no', 'trip number', 'trip ref', 'truck job', 'truck job no', 'truck run', 'despatch no', 'dispatch no', 'dispatch id', 'run no', 'run', 'run id', 'movement', 'movement no', 'movement id', 'consignment id', 'load no', 'load', 'move no', 'job', 'load id', 'docket', 'docket no', 'gr no', 'consignment', 'cons'],
       carrier: ['hauler', 'haulier', 'logistics partner', 'service provider', 'operator', 'contractor', 'provider', 'moved by', 'truck by', 'trucker', 'company'],
-      origin: ['loading', 'loading city', 'load at', 'loading point', 'ldg point', 'ex', 'pick up point', 'pickup point', 'origin port city', 'start point', 'loading at'],
-      destination: ['end point', 'unloading at', 'unloading', 'unloading city', 'unload at', 'unloading point', 'unldg point', 'dest', 'discharge', 'drop point', 'to depot', 'destination port city'],
-      depart: ['dispatch', 'dispatch on', 'pick up', 'pickup', 'loading on', 'leaves', 'leaving', 'collection', 'collection date', 'planned pick up', 'planned dispatch', 'start', 'depart', 'gate out', 'load on', 'loads on', 'sails', 'leaves sails', 'gate out date', 'out', 'leaving', 'loading date'],
-      arrive: ['arrive', 'arrives', 'slot', 'slot date', 'delivery on', 'deliver on', 'due', 'due on', 'deliver by', 'planned delivery date', 'reach by', 'expected', 'expected on', 'expected arrival', 'must arrive by', 'due in', 'to reach by', 'appointment', 'expected at depot', 'planned at destination', 'arriving', 'reaching on', 'on site date', 'planned end', 'delivery due'],
+      origin: ['out of', 'loading', 'loading city', 'load at', 'loading point', 'ldg point', 'ex', 'pick up point', 'pickup point', 'origin port city', 'start point', 'loading at'],
+      destination: ['into', 'end point', 'unloading at', 'unloading', 'unloading city', 'unload at', 'unloading point', 'unldg point', 'dest', 'discharge', 'drop point', 'to depot', 'destination port city'],
+      depart: ['flies', 'flies on', 'flight date', 'fly', 'sailing', 'sailing on', 'planned loading', 'planned sailing', 'planned departure date', 'loading day', 'load date', 'loads', 'rolls', 'sets off', 'dispatch', 'dispatch on', 'pick up', 'pickup', 'loading on', 'leaves', 'leaving', 'collection', 'collection date', 'planned pick up', 'planned dispatch', 'start', 'depart', 'gate out', 'load on', 'loads on', 'sails', 'leaves sails', 'gate out date', 'out', 'leaving', 'loading date'],
+      arrive: ['lands', 'lands plan', 'lands on', 'landing', 'landing date', 'berths', 'planned landing', 'planned unloading', 'unloads', 'unloading date', 'arrive', 'arrives', 'slot', 'slot date', 'delivery on', 'deliver on', 'due', 'due on', 'deliver by', 'planned delivery date', 'reach by', 'expected', 'expected on', 'expected arrival', 'must arrive by', 'due in', 'to reach by', 'appointment', 'expected at depot', 'planned at destination', 'arriving', 'reaching on', 'on site date', 'planned end', 'delivery due'],
     })],
     spec: { ...SHIPMENT_SPEC, dates: ['planned', ...SHIPMENT_SPEC.dates] },
   },
@@ -97,7 +97,7 @@ const QUIET = new Set(['address', 'client', 'mode', 'status', 'weightUnit', 'dep
 // ---------------- what a heading says besides its name ----------------
 const RATE_HEAD = /^(?:(?:base|freight|trip|contract|agreed|our)\s+)*(?:rate|freight|price|tariff|cost|charges?)\b|^(?:in\s+)?(?:[a-z]{3}|rs)\s+(?:per|a)\s+(?:trip|container|kg|truck)\b/i;
 export const perIn = (s: string): 'container' | 'kg' | 'trip' | undefined => {
-  const m = /(?:\bper\s+(?:full\s+)?|\/\s*|\ba\s+|\bfor\s+(?:one|each|every|1)\s+(?:full\s+)?|\beach\s+)(trip|truck|load|vehicle|trailer|lorry|container|cntr|box|kg|kgs|kilo)\b/i.exec(s);
+  const m = /(?:\bper\s+(?:full\s+)?|\/\s*|\ba\s+|\bfor\s+(?:one|each|every|1|a)\s+(?:full\s+)?(?:\d{1,2}(?:\.\d)?\s?(?:t|mt|ton(?:ne)?s?|ft|feet)\s+)?|\beach\s+)(trip|truck|load|vehicle|trailer|lorry|container|cntr|box|kg|kgs|kilo)\b/i.exec(s);
   return !m ? undefined : /^(?:trip|truck|load|vehicle|trailer|lorry)/i.test(m[1]) ? 'trip' : /^k/i.test(m[1]) ? 'kg' : 'container';
 };
 export const ccysIn = (s: string) => [...new Set([/₹|\binr\b|\brs\b|\brupees\b/i.test(s) && 'INR', /\busd\b|us\$|\bdollars\b/i.test(s) && 'USD', /€|\beur\b|\beuros?\b/i.test(s) && 'EUR'].filter(Boolean) as string[])];
