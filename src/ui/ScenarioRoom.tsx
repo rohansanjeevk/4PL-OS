@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { AiError, getSample, scenarioFromText } from '@/kernel/ai';
+import { AiError, getSample } from '@/kernel/ai';
+import { scenarioFromText } from '@/kernel/aitasks';
 import { CLIENT, LOC, LOCATIONS } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { fmtKg } from '@/kernel/carbon';

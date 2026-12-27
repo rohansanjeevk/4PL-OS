@@ -88,6 +88,8 @@ interface HexLayer {
   failed?: boolean;
 }
 
+/** The width under which the map stands over its key and lists instead of beside them (Tailwind's `md`). */
+const narrow = () => matchMedia('(max-width: 767px)').matches;
 const plural = (n: number, w: string) => `${n.toLocaleString('en')} ${w}${n === 1 ? '' : 's'}`;
 const laneName = (l: MapLane) => `${LOC[l.from]?.name ?? l.from} → ${LOC[l.to]?.name ?? l.to}`;
 /** Close-ups stop at this zoom: close enough for the main roads around the site, far enough to show its road legs. */
@@ -119,6 +121,7 @@ export function LaneMap({ selection = null, onClear }: { selection?: LaneSelecti
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const [flowSlot, setFlowSlot] = useState<HTMLDivElement | null>(null);
   const ui = useUi();
+  const screen = useRef<HTMLDivElement>(null);
 
   const panelShips = k.panel?.ships ?? null;
   const useWider = wide && !!panelShips;
@@ -162,6 +165,8 @@ export function LaneMap({ selection = null, onClear }: { selection?: LaneSelecti
         pitchWithRotate: false,
         renderWorldCopies: true,
         maxZoom: mapMaxZoom(),
+        // the phone's screen scrolls, so one finger scrolls it and two move the map; else a thumb on the map is stuck there
+        cooperativeGestures: narrow(),
       });
     } catch {
       setState('failed');
@@ -172,6 +177,17 @@ export function LaneMap({ selection = null, onClear }: { selection?: LaneSelecti
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     m.on('load', () => setStyled(true));
     m.on('idle', () => setState((s) => (s === 'failed' ? s : 'ready')));
+    // the credit opens over a third of a phone's map: fold it to its button after five seconds, the soonest OpenStreetMap's
+    // guidelines allow without a touch (osmfoundation.org/wiki/Attribution, read 27 December 2026)
+    let fold: ReturnType<typeof setTimeout> | undefined;
+    if (narrow())
+      m.once('idle', () => {
+        fold = setTimeout(() => {
+          const credit = m.getContainer().querySelector('.maplibregl-ctrl-attrib');
+          credit?.classList.remove('maplibregl-compact-show');
+          credit?.removeAttribute('open');
+        }, 5_000);
+      });
     m.on('error', (e) => {
       // a WebGL failure cannot recover; other errors (a bad feature) leave the map usable
       if (/webgl/i.test(String(e.error?.message ?? ''))) setState('failed');
@@ -205,6 +221,7 @@ export function LaneMap({ selection = null, onClear }: { selection?: LaneSelecti
       if (id) setSite(String(id));
     });
     return () => {
+      clearTimeout(fold);
       m.remove();
       map.current = null;
     };
@@ -312,7 +329,14 @@ export function LaneMap({ selection = null, onClear }: { selection?: LaneSelecti
     framed.current = close.site.id;
     m.fitBounds(close.bounds, { padding: 40, maxZoom: CLOSE_MAX_ZOOM, duration: 600 });
   }, [close, styled]);
-  const openSite = (id: string) => setSite(id);
+  // on a phone the lists are under the map: a row picked there moves the map, so bring the map back into view
+  const toMap = () => {
+    if (narrow()) screen.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const openSite = (id: string) => {
+    setSite(id);
+    toMap();
+  };
   const backToAll = () => {
     setSite(null);
     framed.current = null;
@@ -321,6 +345,7 @@ export function LaneMap({ selection = null, onClear }: { selection?: LaneSelecti
 
   const focusLane = (l: MapLane) => {
     setPick(l.key);
+    toMap();
     const m = map.current;
     if (!m) return;
     let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
@@ -356,8 +381,9 @@ export function LaneMap({ selection = null, onClear }: { selection?: LaneSelecti
   const used = net.sites.filter((s) => s.tracked + s.wider > 0).length;
 
   return (
-    <div className="flex h-full flex-col" aria-label="Lanes map">
-      <div className="flex flex-wrap items-center gap-3 border-b border-line bg-panel px-3 py-2 text-[12px]">
+    // on a phone (#1429) the whole screen scrolls: the map first, at a height of its own, then its key, then the lists
+    <div className="flex h-full flex-col max-md:overflow-y-auto" aria-label="Lanes map" ref={screen}>
+      <div className="flex flex-wrap items-center gap-3 border-b border-line bg-panel px-3 py-2 text-[12px] max-md:order-2 max-md:shrink-0">
         <span className="flex items-center gap-1.5 text-muted">
           <i className="inline-block h-[3px] w-4 rounded" style={{ background: SERIES.ocean }} /> Ocean
         </span>
@@ -406,8 +432,8 @@ export function LaneMap({ selection = null, onClear }: { selection?: LaneSelecti
           {roadsLine(extras.roads)} {extras.roads.state === 'drawn' ? ROADS_NOTE : ''}
         </span>
       </div>
-      <div className="flex min-h-0 flex-1 max-md:flex-col">
-        <div className="relative min-w-0 flex-1 max-md:min-h-[45%]" ref={setBox}>
+      <div className="flex min-h-0 flex-1 max-md:contents">
+        <div className="relative min-w-0 flex-1 max-md:order-1 max-md:h-[320px] max-md:flex-none max-md:border-b max-md:border-line" ref={setBox}>
           {/* inline, because MapLibre's stylesheet sets .maplibregl-map to position: relative, which left the box 0 px tall (#366) */}
           <div ref={host} style={{ position: 'absolute', inset: 0 }} data-testid="lane-map" data-state={state} data-selected={selection ? chosenKey : undefined} data-zoom={extras.zoom} data-scale={extras.scale} data-roads={extras.roads.state} data-tiles={extras.tiles.state} data-labels={extras.labelCount} />
           {state === 'failed' && (
@@ -478,7 +504,7 @@ export function LaneMap({ selection = null, onClear }: { selection?: LaneSelecti
             </div>
           )}
         </div>
-        <aside className="scroll-y shrink-0 border-line max-md:min-h-0 max-md:flex-1 max-md:border-t md:w-[300px] md:border-l bg-panel p-3 text-[12.5px]">
+        <aside className="scroll-y shrink-0 border-line max-md:order-3 max-md:overflow-visible md:w-[300px] md:border-l bg-panel p-3 text-[12.5px]">
           {flows && <div ref={setFlowSlot} className="mb-4 border-b border-line2 pb-3" data-testid="lanemap-flow-slot" />}
           {close ? (
             <SiteClose close={close} onBack={backToAll} onLane={focusLane} onShipment={(id) => ui.select(id)} pick={pick} />

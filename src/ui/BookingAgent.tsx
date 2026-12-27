@@ -4,7 +4,7 @@
 import { useId, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, MODE_LABEL, PARTY } from '@/kernel/ref';
-import { bookingAdvice } from '@/kernel/ai';
+import { bookingAdvice } from '@/kernel/aitasks';
 import { advicePrompt, aloneSpend, bookingOutcome, bookingRecord, booksAlone, draftBooking, bookingStanding, needsCarrier, PRICE_LABEL, projectBookings, readAdvice, sameBooking, type BookingAdvice, type BookingState, type CarrierOption, type LegProposal } from '@/kernel/bookingagent';
 import { DEFAULT_WEIGHTS, scoreCarriers } from '@/kernel/carrierscore';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';

@@ -106,7 +106,7 @@ otherwise.
 | Area | What it does |
 |---|---|
 | Connect your data | The first tab of Intake: drop an untidy spreadsheet of shipments, orders or rates; the OS matches the columns, asks what the file does not say (dates, units, currency, places), shows every row, and puts shipments on the map. Lists the connections to make and what each feed switches on; those that need a key wait for the server. In the sandbox, selected systems can show their simulated reader samples and refusals without connecting (#1354) |
-| Client setup | Intake → Client setup: drop the pile of files a new client sent (agreement, rate sheets, shipment and order sheets, site list, mails). The OS says what each file is and joins them into one setup: client, sites, carriers, lanes, rates, service levels, deadlines, handling and billing terms, each value with the file and the words it came from. Two files that disagree stand side by side for a person to pick, what it saw and could not place is listed for a person to say what it is, what no file says is listed by what it blocks, and the questions for the client are drafted for a person to send. The client's last 90 days run through the setup before it is approved: what would have been late, what freight would have cost, which invoices would have been questioned. One approval, by section. Works by rules; Claude reads the letters only when asked, and its values wait for a check. Practice files only, sandbox only (#1384, #1463) |
+| Client setup | Intake → Client setup: drop the pile of files a new client sent (agreement, rate sheets, shipment and order sheets, site list, mails). The OS says what each file is and joins them into one setup: client, sites, carriers, lanes, rates, service levels, deadlines, handling and billing terms, each value with the file and the words it came from. Two files that disagree stand side by side for a person to pick, what it saw and could not place is listed for a person to say what it is, what no file says is listed by what it blocks, and the questions for the client are drafted for a person to send. The client's last 90 days run through the setup before it is approved: what would have been late, what freight would have cost, which invoices would have been questioned. Its first ten orders run through in practice too, from order to invoice: each is billed, or says what stops it and which line of which file that comes from, and the questions an order waits on come first. One approval, by section. Works by rules; Claude reads the letters only when asked, and its values wait for a check. Practice files only, sandbox only (#1384, #1463, #1476) |
 | Intake | Orders and documents from pasted text, files and photos (and Gmail, in the artifact) into a queue, read by Claude or by rules |
 | Feed health | Intake → Feed health: every source of data with its last arrival, what is usual for it from its own history, and records taken and refused. It says when a feed goes quiet, fails, refuses more than usual or changes its format, suggests the new column match for a person to confirm, and marks the screens resting on it. EDI, carrier tracking, sensors and mail do not log each arrival yet, so they read "not known" |
 | E-way bill renewals | On a road leg inside India, and on its e-way bill exception: record the bill's new number and validity, and where you saw it. The exception clears, and comes back if the renewed bill runs out too. Intake reads a validity from a transporter's message or a document by rules, and a person confirms it onto the shipment; "please extend it" is never taken for a new validity |
@@ -727,11 +727,17 @@ of them speak DCSA Track & Trace 2.2, so it is one connector with a small entry 
   maps to the milestone (by `STD_CODE` in `kernel/ref.ts`), and it happened at that milestone's place. Planned
   times, empty containers, transshipment ports and unknown places are left out. An actual already recorded is
   never overwritten. The milestone's note says which carrier reported it.
+- CMA CGM sends a vessel's arrival only as an actual or a planned time (`PLN`), never an estimate (#1252). For a
+  carrier marked `plannedAsExpected` in `carriers.ts` (only CMA CGM), the latest planned arrival, by when the
+  carrier gave it, is recorded as the expected arrival, and its note says it is the carrier's schedule and when it
+  was given. An estimate or actual in the same answer wins over it, a recorded actual is never overwritten and our
+  own planned time is not changed. Other carriers' planned times are still left out.
 - A carrier is switched on by its key, as an Edge Function secret: `CARRIER_<SCAC>_KEY` (for example
   `CARRIER_MAEU_KEY`), plus `CARRIER_<SCAC>_SECRET` where the carrier issues an id and a secret (Hapag-Lloyd).
-  The endpoint and key header in the code are unverified until each portal approves the account, and can be
-  overridden with `CARRIER_<SCAC>_URL` and `CARRIER_<SCAC>_HEADER`.
-- Accounts: Maersk and CMA CGM have applications pending (as ceo-dashboards, ops@ceo-dashboards.com).
+  CMA CGM's endpoint and `KeyId` header are confirmed (#95, 23 December); the others are unverified until each
+  portal approves the account. Any of them can be overridden with `CARRIER_<SCAC>_URL` and `CARRIER_<SCAC>_HEADER`.
+- Accounts: CMA CGM approved our access on 22 December and its key is set; Maersk's application is pending (as
+  ceo-dashboards, ops@ceo-dashboards.com).
   Hapag-Lloyd and MSC need a customer or partner review. ONE, Evergreen, HMM, Yang Ming and ZIM go through
   each carrier.
 
@@ -998,6 +1004,19 @@ longer matches, catches a changed event whose links alone were recomputed (the s
 and reports events recorded after their shipment's latest seal. What the seals protect is the log in the store:
 a change made there after sealing shows. They travel in the same file, so whoever changes the file after export
 can rewrite them too; that, and a removed shipment, show only as a digest different from the one you were sent.
+
+### Personal data kept only as long as needed
+
+Driver phone numbers, the receiver's name and signature, the phone's location at delivery, delivery photos and cargo
+sensor readings are kept for a period per kind that an admin sets on the history-integrity screen (`RETENTION_SET`;
+starting values 90 days for phones and locations, 365 for the rest: this product's defaults, not legal advice). On
+each run the scheduled worker (`server/privacy`, issue #392) removes what is older, in the event documents and in the
+archive: photos and signatures are deleted from the private bucket, and each field is replaced by a salted SHA-256
+commitment, so the tamper-evident history still verifies, with `tools/verify-log.mjs` too, and the export lists
+which events were purged. A seal made before this change is renewed first; a history already broken is purged but
+never sealed over. Each run that removes anything records the kinds and how many (`PERSONAL_DATA_PURGED`), never the
+data. `PURGE=off` as an Edge Function secret stops it. It needs the `…_personal_data_retention.sql` migration and
+`pnpm deploy:worker` (and the pod function, whose captures now carry a random nonce).
 
 ### A receipt anyone can check
 

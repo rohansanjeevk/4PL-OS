@@ -4,7 +4,7 @@
 // For team leads only, and never shown to a client.
 import type { ExceptionState, ShipmentState } from './types';
 import { H } from './ids';
-import { medianRange } from './metrics';
+import { medianRange } from './stats';
 import { byUrgency, dueAt } from './work';
 import { forecastLane, weeklyVolumes, weekStart, WEEK } from './allocation';
 

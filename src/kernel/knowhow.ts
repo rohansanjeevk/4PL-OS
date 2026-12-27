@@ -17,16 +17,14 @@
 // Pure: reads events, writes nothing. In the sandbox the simulator's steps are credited to practice names
 // (kernel/workload.ts), and `practiceHandling` adds varied handling to practice history, so the evidence there is
 // simulated and says so.
-import * as clock from './clock';
 import type { ExceptionState, KernelEvent, ResolutionCode } from './types';
 import { ruleName } from './rules';
 import { playbookFor } from './playbooks';
 import { LEVER, type LeverKind } from './mitigate';
-import { medianRange, wilson } from './metrics';
+import { medianRange, wilson } from './stats';
 import { creditTo, isPractice, practiceName, PRACTICE_TEAM } from './workload';
 import { evtId, hash } from './ids';
 import { REASON_LABEL } from './precedent';
-import { consented, projectSharing } from './datasharing';
 import type { FamilyId } from './eventfamily';
 
 const H = 36e5;
@@ -729,14 +727,6 @@ export function knowHowLessons(reviews: Reviews): KnowHowLesson[] {
       simulated: p.evidence.simulated,
     }));
 }
-/**
- * Whether a published playbook may go beyond the team: only while the team's data-sharing agreement (#545) includes
- * "lessons and playbooks", consented under the terms in force, at `at` (the wall clock: consent is a real-world act).
- */
-export function sharingAllowed(events: readonly { type: string }[], at = clock.now()): boolean {
-  return consented(projectSharing(events as readonly KernelEvent[]), 'lessons', at);
-}
-
 // ---------- AI wording (with the rule wording as the fallback) ----------
 /** The prompt for Claude's rewording of a draft's steps. */
 export function rewordPrompt(d: Draft): string {

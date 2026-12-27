@@ -2,28 +2,9 @@
 // penalties from the clauses, the feeds into targets, the cost of lateness and payment terms, renewal
 // reminders, the contract reader with every term tied to its passage, and a review with nothing internal.
 import { ok, done } from './_ok';
-import {
-  SAMPLE_CLIENT_CONTRACT,
-  cleanTerms,
-  creditTarget,
-  fromClaudeClient,
-  overridden,
-  penalties,
-  penaltyCredits,
-  penaltyOf,
-  penaltyReason,
-  projectContracts,
-  quarterOf,
-  quarterReview,
-  readClientContract,
-  renewals,
-  renewalText,
-  sumInr,
-  termsFrom,
-  verifyClient,
-  withContractPenalties,
-  withContractTargets,
-} from '../../src/kernel/clientcontract';
+import { cleanTerms, creditTarget, overridden, penalties, penaltyCredits, penaltyOf, penaltyReason, projectContracts, quarterOf, renewals, renewalText, sumInr, withContractPenalties, withContractTargets } from '../../src/kernel/clientcontract';
+import { SAMPLE_CLIENT_CONTRACT, fromClaudeClient, readClientContract, termsFrom, verifyClient } from '../../src/kernel/clientcontractread';
+import { quarterReview } from '../../src/kernel/clientreview';
 import { applySla, shipSla, podHours, MODE_SLA, LANE_SLA, clientLateH } from '../../src/kernel/sla';
 import { chargeFor, lateCostOf } from '../../src/kernel/lateness';
 import { projectPay, DEFAULT_TERMS } from '../../src/kernel/payables';
@@ -126,6 +107,8 @@ ok('it shows penalties due and credited', /₹1,88,000 in total/.test(md) && /Cr
 ok('it says the figures are simulated and that emissions are an estimate', /simulated/.test(md) && /an estimate/.test(md));
 ok('no cost, revenue or margin reaches it', !/77,?777|99,?999|margin|revenue/i.test(md));
 const md2 = quarterReview({ clientId: 'KES', q, now, rows: [], before: [], target: { value: 0.9, source: 'default' }, pen: [], credited: { draftInr: 0, approvedInr: 0 }, exceptions: [], refOf: (id) => id, simulated: false });
-ok('with no contract and no deliveries it says so and invents nothing', /standard allowance for each mode applies/.test(md2) && /no late-delivery penalty clause|has no late-delivery penalty clause/.test(md2) && /standard, to be agreed/.test(md2) && !/simulated/.test(md2));
+ok('with no contract and no deliveries it says so and invents nothing', /standard allowance for each mode applies/.test(md2) && /No contract is on record for this client, so no late-delivery penalty is worked out/.test(md2) && !/contract on record has|against the contract/.test(md2) && /standard, to be agreed/.test(md2) && !/simulated/.test(md2));
+const md3 = quarterReview({ clientId: 'KES', q, now, rows: [], before: [], target: { value: 0.9, source: 'default' }, contract: { ...c, terms: { ref: 'X-1' } }, pen: [], credited: { draftInr: 0, approvedInr: 0 }, exceptions: [], refOf: (id) => id, simulated: false });
+ok('a contract without the clause is still said to have none', /The contract on record has no late-delivery penalty clause/.test(md3) && /Service against the contract/.test(md3));
 applySla([]);
 done();

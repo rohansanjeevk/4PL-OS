@@ -65,15 +65,13 @@ async function walk(app: App, name: string) {
   await expect(route).toBeVisible();
   await answer('The ends, between a site and a main road');
 
-  // the lanes map: roads and town names appear close up. On a phone the lesson leaves the map no height, so the hint says
-  // to close it, look and come back
+  // the lanes map: roads and town names appear close up, on a phone too with the lesson open (#1429)
   await expect(step).toContainText('open Bhiwandi DC on the lanes map');
-  await hinted('“Lanes map”', '“Sites in use”', 'press Close', '“Continue”');
+  await hinted('“Lanes map”', '“Sites in use”', 'Press + on it');
   await showMe();
   const map = page.getByTestId('lane-map');
   await expect(map).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
   await expect(main.getByText('Sites in use: pick one')).toBeVisible();
-  if (phone) await bar.getByRole('button', { name: 'Close the lesson' }).click();
   await page.getByRole('table', { name: 'Sites' }).getByRole('button', { name: 'Bhiwandi DC' }).click();
   await expect(page.getByTestId('site-closeup')).toBeVisible();
   await page.waitForTimeout(1_200); // the map moves for 0.6 s
@@ -99,10 +97,6 @@ async function walk(app: App, name: string) {
       }
     expect(met, 'a road lane under the pointer').toBe(true);
     await expect(card).toContainText(/Along roads [\d,]+ km: .*km (motorway|trunk|primary|secondary)/);
-  }
-  if (phone) {
-    await page.getByRole('button', { name: 'Academy', exact: true }).first().click();
-    await main.getByRole('listitem', { name: `Lesson: ${TITLE}` }).getByRole('button', { name: 'Continue' }).click();
   }
   await answer('Main roads and more town names');
 

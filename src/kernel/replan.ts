@@ -26,7 +26,8 @@ import { hash } from './ids';
 import { LOC } from './ref';
 import type { FamilyId } from './eventfamily';
 import type { LoadState, OrderState } from './orders';
-import { DEFAULT_TRIP_SETTINGS, TRIP_TRUCKS, type FixedPlan, type FixedTrip, type Trip, type TripOrder, type TripPlan, type TripPoint, type TripSettings } from './trips';
+import { DEFAULT_TRIP_SETTINGS, TRIP_TRUCKS } from './triptrucks';
+import type { FixedPlan, FixedTrip, Trip, TripOrder, TripPlan, TripPoint, TripSettings } from './trips';
 import { windowsAt, type RoadTimeSettings, type TruckSize } from './roadtime';
 import { coveredPlaces, WEATHER_KIND_LABEL, WEATHER_ROAD_SHARE, type WeatherWarning } from './weather';
 

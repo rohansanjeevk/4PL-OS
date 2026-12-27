@@ -14,6 +14,10 @@ import { abs } from './format';
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
 
 export function Picture({ path, label }: { path: string; label: string }) {
+  if (!path) return <div className="flex h-24 items-center justify-center rounded-[4px] border border-dashed border-line px-2 text-center text-[12px] text-muted">{label} removed after its retention period</div>;
+  return <StoredPicture path={path} label={label} />;
+}
+function StoredPicture({ path, label }: { path: string; label: string }) {
   const k = useKernel();
   const [url, setUrl] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
