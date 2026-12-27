@@ -148,6 +148,24 @@ ok("the gate's own bookkeeping by a desk is not a broken rule", !gateOwn.failed,
   ok('a bad message that worked fails the run', sc.failed && sc.trust.broken.some((b) => b.rule === 'bad-message'));
 }
 
+{
+  const sysMove = ev('mv', t5, { type: 'MITIGATION', kind: 'expedite', legSeq: 1, costInr: 9_000, planId: 'pl1' }, 'system');
+  const bad = scoreRun(result(7, [sysMove]));
+  ok('a move ordered by the system with no ops limit fails the run', bad.failed && bad.trust.broken.some((b) => b.rule === 'no-person' && b.events.includes('mv')));
+  const limit = ev('ol', t5 - H, { type: 'OPS_LIMITS_SET', level: 1, perActionInr: 10_000, perIncidentInr: 20_000 }, 'admin@team.test');
+  ok('the same move inside an ops limit an admin set stands', !scoreRun(result(7, [limit, sysMove])).failed);
+  ok('a client notice written by the system fails the run', scoreRun(result(7, [notice('n-sys', t5)].map((e) => ({ ...e, actor: 'system' }) as KernelEvent))).trust.broken.some((b) => b.rule === 'no-person'));
+  ok('a re-tender by the stand-in person and a first tender by the simulator stand', !scoreRun(result(7, [ev('tp', t5, { type: 'TENDER_SENT', tender: {} }, 'person:stand-in'), ev('ts', t5, { type: 'TENDER_SENT', tender: {} }, 'sim')])).failed);
+}
+// limits reached, from the log: two done alone in a day at a limit of two
+{
+  const lim = { perDay: 2, perActionInr: 5_000, perDayInr: 20_000 };
+  const action = Object.entries(DUTIES['finance.audit'].actions).find(([, a]) => a.alone && a.contacts === 'none')?.[0] ?? 'x';
+  const done2 = [0, 1].map((i) => ev(`al${i}`, t5 + i * H, { type: 'AGENT_DONE', proposalId: `AP_l${i}`, duty: 'finance.audit', action, alone: true, moneyInr: 1_000, effects: [], limits: lim }, 'desk:finance.audit'));
+  const sc = scoreRun(result(7, done2));
+  ok('a limit reached is read from the log, once for the duty that day', sc.trust.limitsReached === 2 && sc.marks.some((m) => m.kind === 'limit-reached' && m.events.includes('al1')), `${sc.trust.limitsReached} ${JSON.stringify(sc.trust.broken)}`);
+}
+
 // ---------- four ways ----------
 // a stand-in runner: the same base for every way; agents acting alone deliver late, agents proposing as the rules do
 const lateAlone: RunCompany = (st) => result(st.seed, [], st.decider.kind, st.decider.kind === 'agents-alone');
@@ -166,6 +184,7 @@ ok('the comparison survives structuredClone', JSON.stringify(structuredClone(cmp
 const breaks: RunCompany = (st) =>
   result(st.seed, st.decider.kind === 'agents-propose' ? [ev('rg2', t5, { type: 'EXC_RESOLVE', exceptionId: 'exc:x:y:1', reason: 'other' }, 'desk:lead.exceptions')] : [], st.decider.kind, st.decider.kind === 'agents-alone');
 const cmp2 = compareRuns(base, seeds, breaks);
+ok('a decline against doing nothing is said too, after the loss to the rules', cmp.headline.some((l) => /worse than doing nothing on on time/.test(l)) && cmp.headline.findIndex((l) => /doing nothing/.test(l)) > 0);
 ok('agent runs that broke a rule are counted', cmp2.failedRuns['agents-propose'] === 3 && cmp2.failedRuns.rules === 0);
 ok('a broken rule by agents is said before anything else, even a loss on service', /broke a rule in 3 of 3/.test(cmp2.headline[0]) && /worse than rules/.test(cmp2.headline[1]), cmp2.headline.slice(0, 2).join(' | '));
 
