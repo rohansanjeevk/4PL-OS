@@ -201,8 +201,9 @@ export interface Quote {
   basis: string;
 }
 
-export function quote(partyId: string, leg: { mode: Mode; from: string; to: string; transitH: number }, eq: Equipment, weightKg: number, volumeCbm: number, laneId: string): Quote {
-  const km = distanceKm(leg.from, leg.to);
+/** `leg.km`: the km the truck runs where that is not the direct road, as on a trip with several stops (#1478). */
+export function quote(partyId: string, leg: { mode: Mode; from: string; to: string; transitH: number; km?: number }, eq: Equipment, weightKg: number, volumeCbm: number, laneId: string): Quote {
+  const km = leg.km ?? distanceKm(leg.from, leg.to);
   const m = mult(partyId, `${leg.from}-${leg.to}`);
   const tm = mult(partyId, `${leg.from}-${leg.to}-t`, 0.9, 1.12);
   if (leg.mode === 'ocean' && eq.type === 'LCL') {
@@ -315,8 +316,10 @@ export interface Ranked extends Quote {
 }
 
 /** `price` replaces a carrier's catalogue quote with a better-founded price (a contract or a bid) before ranking (#1173). */
-export function rankLeg(load: LoadPlan, legSeq: number, weightKg: number, volumeCbm: number, cards: Map<string, Scorecard>, w: Weights = activeWeights(), carbonPriceInr = 0, price?: (q: Quote) => Quote): Ranked[] {
-  const leg = laneLegTemplates(load.laneId).find((l) => l.seq === legSeq)!;
+/** A load approved as a trip is quoted on the trip's own km, so the plan, the ask and the freight audit agree (#1478). */
+export function rankLeg(load: LoadPlan & { trip?: { km: number } }, legSeq: number, weightKg: number, volumeCbm: number, cards: Map<string, Scorecard>, w: Weights = activeWeights(), carbonPriceInr = 0, price?: (q: Quote) => Quote): Ranked[] {
+  const lane = laneLegTemplates(load.laneId).find((l) => l.seq === legSeq)!;
+  const leg = load.trip && lane.mode === 'road' ? { ...lane, km: load.trip.km } : lane;
   const quotes = eligibleParties(leg.mode, leg.from).map((p) => quote(p.id, leg, load.equipment, weightKg, volumeCbm, load.laneId)).map((q) => (price ? price(q) : q));
   // with a carbon price, a carrier's cost is its rate plus what its emissions would cost
   const co2 = new Map(quotes.map((q) => [q.partyId, quoteCo2(q.partyId, leg.mode, leg.from, leg.to, weightKg).kg]));
