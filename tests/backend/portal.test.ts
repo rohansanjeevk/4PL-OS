@@ -107,4 +107,22 @@ describe.skipIf(!(URL && ANON && SERVICE))('the client portal reads only its own
     const { data } = await as.kes.from('docs').select('id').eq('team_id', team);
     expect(data ?? []).toEqual([]);
   });
+
+  test('a shipment taken out of an import leaves the client’s page, without the reason (#1213)', async () => {
+    const evs = book(7, 'KES', true);
+    const id = evs[0].shipmentId!;
+    const w1 = await as.ana.from('docs').insert({ team_id: team, collection: 'events', id: `batch-w1-${tag}`, data: { kind: 'batch', source: 'manual', label: 'fixture', events: evs } });
+    expect(w1.error).toBeNull();
+    expect(portalView(await clientEvents(as.kes, team, 'KES'), 'KES', now).rows.some((r) => r.id === id)).toBe(true);
+    const out = { id: `wd-${id}`, aggregateId: id, shipmentId: id, type: 'SHIPMENT_WITHDRAWN', importId: `imp-${tag}`, reason: 'wrong spreadsheet, internal note', occurredAt: now, recordedAt: now, source: 'manual', ws: 'live' };
+    const w2 = await as.ana.from('docs').insert({ team_id: team, collection: 'events', id: `batch-w2-${tag}`, data: { kind: 'batch', source: 'manual', label: 'fixture', events: [out] } });
+    expect(w2.error).toBeNull();
+    const after = await clientEvents(as.kes, team, 'KES');
+    const copy = after.find((e) => e.type === 'SHIPMENT_WITHDRAWN');
+    expect(copy?.shipmentId).toBe(id);
+    expect(JSON.stringify(copy)).not.toMatch(/reason|importId|spreadsheet/);
+    expect(portalView(after, 'KES', now).rows.some((r) => r.id === id)).toBe(false);
+    // another client's copy does not get it
+    expect((await clientEvents(as.ana, team, 'AUR')).some((e) => e.type === 'SHIPMENT_WITHDRAWN')).toBe(false);
+  });
 });

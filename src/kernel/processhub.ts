@@ -23,6 +23,25 @@ export interface ProcessCard {
   attention: boolean;
 }
 
+/** The tab each card's button opens, by its id in `APP_TABS` (kernel/paths.ts); a further label in `click` is a tab inside it.
+ *  A card whose screen has one view needs none. */
+export const CARD_TAB: Record<string, string | undefined> = {
+  'ibp-monthly-cycle': 'ibp',
+  'quality-capa': 'capa',
+  'master-data-governance': 'master',
+  'cost-to-serve-tdabc': 'serve',
+  'supply-planning': 'supply',
+  'decarbonisation-programme': 'co2',
+  'spend-category-management': 'spend',
+  'contract-lifecycle': 'contracts',
+  'risk-resilience': 'risk',
+  'soe-weekly-bridge': 'soe',
+  'inventory-optimisation': 'stockpolicy',
+  'client-lifecycle': 'lifecycle',
+  'warehouse-for-customers': 'storage',
+  'duty-financing': 'pay',
+};
+
 /** Master data governance (#727). Health is filled in by the caller from
  *  `projectMasterGovernance` + `qualityScores` (kernel/masterdata.ts). */
 export function masterDataCard(health: string, attention: boolean): ProcessCard {
