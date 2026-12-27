@@ -34,7 +34,8 @@ import { TabNav, usePathTabs } from './paths';
 import { CLIENTS, CLIENT, LOC, LOCATIONS, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
 import { CARBON_PRICE_DEFAULT, fmtKg } from '@/kernel/carbon';
 import { autopilotWaits } from '@/kernel/bookingagent';
-import { activeWeights, buildEquipment, fmtMoney, loadCost, nextToTender, ORDER_CSV_HEADERS, rankLeg, sampleOrders, TENDER_WINDOW_H, type LoadState, type Order, type OrderState, type Ranked, type TenderState, type Weights } from '@/kernel/orders';
+import { legOffers, loadPrice, typedOffer, type AgreedCtx, type NoRate } from '@/kernel/agreed';
+import { activeWeights, buildEquipment, type Ccy, fmtMoney, nextToTender, ORDER_CSV_HEADERS, sampleOrders, TENDER_WINDOW_H, type LoadState, type Order, type OrderState, type Ranked, type TenderState, type Weights } from '@/kernel/orders';
 import { allLanes, laneById, laneDuration, laneEnds, laneFrom, lanesFor, laneTo, profileLabel } from '@/kernel/lanes';
 import { NoLanesNote } from './LaneSetup';
 import { TenderLink } from './TenderLink';
@@ -444,8 +445,12 @@ function PlanDialog({ orders, onClose, onDone }: { orders: OrderState[]; onClose
     return { id: 'x', ref: '', clientId: ids[0].clientId, orderIds: ids.map((o) => o.id), laneId, equipment: buildEquipment(laneId, w, v), startAt, simulated, autopilot, createdAt: 0, createdBy: '', status: 'Planning', legs: (lane?.legs ?? []).map((l, i) => ({ seq: i + 1, mode: l.mode, from: l.from, to: l.to, tenders: [] })), weightKg: w, volumeCbm: v, plannedDelivery: delivery, requiredAt: required, costInr: 0 };
   };
   const together = fake(orders);
-  const cost = together ? loadCost(together, k.cards) : 0;
-  const separate = orders.length > 1 ? orders.reduce((a, o) => a + loadCost(fake([o])!, k.cards), 0) : cost;
+  const agreed = useAgreed();
+  const price = together && loadPrice(together, k.cards, agreed);
+  const cost = price?.inr ?? 0;
+  const singles = orders.length > 1 && laneId ? orders.map((o) => loadPrice(fake([o])!, k.cards, agreed)) : [];
+  // a saving is only shown when every load on both sides of it has a price
+  const separate = singles.length && !price?.open.length && singles.every((x) => !x.open.length) ? singles.reduce((a, x) => a + x.inr, 0) : cost;
 
   return (
     <Modal title={`Plan a load · ${CLIENT[orders[0].clientId]?.short} · ${orders.length} order${orders.length > 1 ? 's' : ''}`} onClose={onClose}>
@@ -503,7 +508,7 @@ function PlanDialog({ orders, onClose, onDone }: { orders: OrderState[]; onClose
               </dd>
               <dt className="text-muted">Estimated cost</dt>
               <dd className="tnum">
-                {inr(cost)} at the best-ranked quotes
+                {price?.open.length ? <span className="text-amber">No carrier has an agreed rate for {price.open.length === together!.legs.length ? 'this load' : `leg ${price.open.join(', ')}`} yet. You can enter one once the load is planned.</span> : `${inr(cost)} at the best-ranked quotes${price?.practice ? ', practice prices' : ''}`}
                 {orders.length > 1 && separate > cost && <span className="text-ok"> · saves {inr(separate - cost)} versus moving them separately</span>}
               </dd>
             </dl>
@@ -737,16 +742,18 @@ function LoadPanel({ load }: { load: LoadState }) {
   const [msg, setMsg] = useState<string | null>(null);
   const live = load.status !== 'Booked' && load.status !== 'Cancelled';
   const os = load.orderIds.map((id) => k.orders.get(id)).filter(Boolean) as OrderState[];
-  const cost = loadCost(load, k.cards);
+  const agreed = useAgreed();
+  const price = useMemo(() => loadPrice(load, k.cards, agreed), [load, k.cards, agreed]);
   const late = load.plannedDelivery > load.requiredAt;
   // the autopilot is held to the Carrier desk's limits and record (#1209)
   const holds = useMemo(() => {
     const open = load.autopilot && load.status !== 'Booked' && load.status !== 'Cancelled' ? load.legs.find((g) => !g.accepted && !g.live) : undefined;
     if (!open && load.status !== 'Covered') return [];
     if (!load.autopilot) return [];
-    const r = open && nextToTender(load, open.seq, k.cards, k.blockedCarriers);
+    const r = open && nextToTender(load, open.seq, k.cards, k.blockedCarriers, legOffers(load, open.seq, k.cards, agreed).ranked);
+    if (open && !r) return [`No carrier left to ask on leg ${open.seq} has an agreed rate.`];
     return autopilotWaits(load, r ? { legSeq: open!.seq, rateInr: r.rateInr, partyId: r.partyId } : null, { events: k.events, loads: k.loads, shipments: k.shipments, now: Date.now() });
-  }, [load, k.events, k.loads, k.shipments, k.cards, k.blockedCarriers]);
+  }, [load, k.events, k.loads, k.shipments, k.cards, k.blockedCarriers, agreed]);
   const run = async (f: () => Promise<unknown>, done?: string) => {
     setBusy(true);
     setMsg(null);
@@ -791,7 +798,8 @@ function LoadPanel({ load }: { load: LoadState }) {
         </div>
         <div className="px-4 py-2">
           <div className="text-[11.5px] text-muted">{load.legs.every((l) => l.accepted) ? 'Agreed cost' : 'Cost at best quotes'}</div>
-          <div className="tnum font-medium">{inr(cost)}</div>
+          {price.open.length < load.legs.length && <div className="tnum font-medium">{inr(price.inr)}</div>}
+          {price.open.length > 0 && <div className="text-[11.5px] text-amber">{price.open.length === load.legs.length ? 'No agreed rate' : `without leg ${price.open.join(', ')}: no agreed rate`}</div>}
         </div>
       </div>
 
@@ -865,7 +873,7 @@ Mode: ${leg.mode}
 Equipment: ${load.equipment.label}
 Cargo: ${Math.round(load.weightKg).toLocaleString('en-IN')} kg, ${load.volumeCbm.toFixed(1)} cbm, ${os.map((o) => o.lines.map((l) => l.description).join(', ')).join('; ')}
 Ready for pickup: ${abs(load.startAt)}
-Offered rate: ${fmtMoney(t.rate, t.ccy)} all-in, excluding GST
+${t.card ? `Agreed rate: ${fmtMoney(t.rate, t.ccy)}, as in our rate card v${t.card.version}, excluding GST` : `Offered rate: ${fmtMoney(t.rate, t.ccy)} all-in, excluding GST`}
 
 Please confirm acceptance or decline by ${abs(t.expiresAt)}. After that time the offer lapses and the load moves to the next carrier.
 
@@ -877,7 +885,9 @@ Regards,
 function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load: LoadState; legSeq: number; weights: Weights; carbonPrice: number; disabled: boolean; run: (f: () => Promise<unknown>, done?: string) => Promise<void> }) {
   const k = useKernel();
   const leg = load.legs.find((l) => l.seq === legSeq)!;
-  const ranked = useMemo(() => rankLeg(load, legSeq, load.weightKg, load.volumeCbm, k.cards, weights, carbonPrice), [load, legSeq, k.cards, weights, carbonPrice]);
+  const agreed = useAgreed();
+  const offers = useMemo(() => legOffers(load, legSeq, k.cards, agreed, weights, carbonPrice), [load, legSeq, k.cards, agreed, weights, carbonPrice]);
+  const ranked = offers.ranked;
   const minCo2 = Math.min(...ranked.map((r) => r.co2Kg));
   // the comparison chart (#1078): open on the first leg that still needs a carrier, a button on the others
   const [compare, setCompare] = useState(() => !disabled && load.legs.find((l) => !l.accepted && !l.live)?.seq === legSeq);
@@ -890,9 +900,52 @@ function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load
     (tr?.querySelector<HTMLElement>('button') ?? tr)?.focus({ preventScroll: true });
   };
   const byParty = new Map(leg.tenders.map((t) => [t.partyId, t]));
+  // carriers asked at a typed rate, by a bid, or before a card changed: they stay in view with their answer
+  const others = [...byParty.values()].filter((t) => !ranked.some((r) => r.partyId === t.partyId));
+  const noRate = offers.noRate.filter((x) => !['sent', 'accepted'].includes(byParty.get(x.partyId)?.status ?? ''));
   const [replyFor, setReplyFor] = useState<TenderState | null>(null);
   const [mailFor, setMailFor] = useState<TenderState | null>(null);
   const live = leg.live;
+  const tenderState = (t: TenderState) => (
+    <div>
+      <span className={cx(t.status === 'accepted' ? 'text-ok' : t.status === 'sent' ? 'text-amber' : 'text-red')}>
+        {t.status === 'sent' ? `Sent · lapses ${rel(t.expiresAt, k.now)}` : t.status[0].toUpperCase() + t.status.slice(1)}
+      </span>
+      {t.reason && <div className="text-[11px] text-muted">{t.reason}</div>}
+      {t.vehicle && (
+        <div className="text-[11px] text-muted">
+          Vehicle {t.vehicle}
+          {t.driverPhone ? ` · driver ${t.driverPhone}` : ''}
+          {t.via === 'link' ? ' · from the carrier link' : ''}
+        </div>
+      )}
+      {t.status === 'sent' && !disabled && (
+        <div className="mt-0.5 flex flex-wrap gap-1">
+          <button className="rounded-[3px] px-1 text-[11.5px] text-ok hover:bg-okbg" onClick={() => run(() => k.respondTender(t, 'accepted', undefined, 'manual'))}>
+            Accepted
+          </button>
+          <button className="rounded-[3px] px-1 text-[11.5px] text-red hover:bg-redbg" onClick={() => run(() => k.respondTender(t, 'rejected', 'Declined', 'manual'))}>
+            Declined
+          </button>
+          <button className="rounded-[3px] px-1 text-[11.5px] text-ai hover:bg-aibg" onClick={() => setReplyFor(t)}>
+            Paste reply
+          </button>
+          <button className="rounded-[3px] px-1 text-[11.5px] text-ai hover:bg-aibg" onClick={() => setMailFor(t)}>
+            Email
+          </button>
+          <button className="rounded-[3px] px-1 text-[11.5px] text-muted hover:bg-hover" onClick={() => run(() => k.withdrawTender(t))}>
+            Withdraw
+          </button>
+          <TenderLink load={load} tender={t} orders={os} />
+        </div>
+      )}
+      {t.status === 'accepted' && !disabled && (
+        <button className="mt-0.5 rounded-[3px] px-1 text-[11.5px] text-muted hover:bg-hover" onClick={() => run(() => k.withdrawTender(t))}>
+          Release
+        </button>
+      )}
+    </div>
+  );
   const os = load.orderIds.map((id) => k.orders.get(id)).filter(Boolean) as OrderState[];
   const next = ranked.find((r) => !byParty.has(r.partyId) && !k.blockedCarriers.has(r.partyId));
 
@@ -920,7 +973,8 @@ function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load
         )}
       </div>
       {compare && ranked.length > 1 && <BidCompare label={`Compare the carriers for leg ${leg.seq}`} rows={compareRows} limits={limits} setLimits={setLimits} onOpen={openCarrier} priceOf="for this leg" note={compareRows.some((r) => r.onTime) && 'The table’s on-time figure pulls a short record towards an average, so it can differ from the plain count here.'} />}
-      <table className="mt-2 w-full text-[12.5px]">
+      {offers.basis === 'practice' && <p className="mt-1 text-[12px] text-muted">Practice prices, made up. No carrier has an agreed rate on this leg.</p>}
+      {ranked.length > 0 && <table className="mt-2 w-full text-[12.5px]">
         <thead>
           <tr className="text-left text-[11px] text-muted">
             <th className="py-1 pr-2 font-medium">#</th>
@@ -961,44 +1015,7 @@ function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load
                 <td className="tnum py-1 pr-2 text-right font-medium">{(r.score * 100).toFixed(0)}</td>
                 <td className="py-1">
                   {t ? (
-                    <div>
-                      <span className={cx(t.status === 'accepted' ? 'text-ok' : t.status === 'sent' ? 'text-amber' : 'text-red')}>
-                        {t.status === 'sent' ? `Sent · lapses ${rel(t.expiresAt, k.now)}` : t.status[0].toUpperCase() + t.status.slice(1)}
-                      </span>
-                      {t.reason && <div className="text-[11px] text-muted">{t.reason}</div>}
-                      {t.vehicle && (
-                        <div className="text-[11px] text-muted">
-                          Vehicle {t.vehicle}
-                          {t.driverPhone ? ` · driver ${t.driverPhone}` : ''}
-                          {t.via === 'link' ? ' · from the carrier link' : ''}
-                        </div>
-                      )}
-                      {t.status === 'sent' && !disabled && (
-                        <div className="mt-0.5 flex flex-wrap gap-1">
-                          <button className="rounded-[3px] px-1 text-[11.5px] text-ok hover:bg-okbg" onClick={() => run(() => k.respondTender(t, 'accepted', undefined, 'manual'))}>
-                            Accepted
-                          </button>
-                          <button className="rounded-[3px] px-1 text-[11.5px] text-red hover:bg-redbg" onClick={() => run(() => k.respondTender(t, 'rejected', 'Declined', 'manual'))}>
-                            Declined
-                          </button>
-                          <button className="rounded-[3px] px-1 text-[11.5px] text-ai hover:bg-aibg" onClick={() => setReplyFor(t)}>
-                            Paste reply
-                          </button>
-                          <button className="rounded-[3px] px-1 text-[11.5px] text-ai hover:bg-aibg" onClick={() => setMailFor(t)}>
-                            Email
-                          </button>
-                          <button className="rounded-[3px] px-1 text-[11.5px] text-muted hover:bg-hover" onClick={() => run(() => k.withdrawTender(t))}>
-                            Withdraw
-                          </button>
-                          <TenderLink load={load} tender={t} orders={os} />
-                        </div>
-                      )}
-                      {t.status === 'accepted' && !disabled && (
-                        <button className="mt-0.5 rounded-[3px] px-1 text-[11.5px] text-muted hover:bg-hover" onClick={() => run(() => k.withdrawTender(t))}>
-                          Release
-                        </button>
-                      )}
-                    </div>
+                    tenderState(t)
                   ) : !leg.accepted && !live && !disabled && r === next ? (
                     <Btn kind="line" onClick={() => run(() => k.sendTender(load, legSeq, r))}>
                       Send tender
@@ -1015,11 +1032,82 @@ function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load
             );
           })}
         </tbody>
-      </table>
-      {!leg.accepted && !live && !next && <p className="mt-1 text-[12.5px] text-red">Every carrier on this leg has been tried. Release an earlier rejection by re-tendering out of order, or change the route.</p>}
+      </table>}
+      {others.length > 0 && (
+        <ul className="mt-2 space-y-1 text-[12.5px]" aria-label={`Asked at another price for leg ${leg.seq}`}>
+          {others.map((t) => (
+            <li key={t.id} className="flex flex-wrap items-start gap-x-3">
+              <span>
+                {PARTY[t.partyId]?.name} at <span className="tnum">{fmtMoney(t.rate, t.ccy)}</span>
+              </span>
+              {tenderState(t)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {(noRate.length > 0 || offers.basis === 'none') && !leg.accepted && <NoRateList load={load} legSeq={legSeq} none={offers.basis === 'none'} rows={noRate} disabled={disabled || !!live} run={run} />}
+      {!leg.accepted && !live && !next && ranked.length > 0 && <p className="mt-1 text-[12.5px] text-red">Every carrier on this leg has been tried. Release an earlier rejection by re-tendering out of order, or change the route.</p>}
       {replyFor && <ReplyDialog t={replyFor} load={load} onClose={() => setReplyFor(null)} />}
       {mailFor && <TenderMail t={mailFor} {...tenderText(load, leg, mailFor, os)} onClose={() => setMailFor(null)} />}
     </section>
+  );
+}
+
+/** What the offers are priced on: the rate cards in the sandbox; Live ranks as before (#1499). */
+function useAgreed(): AgreedCtx | null {
+  const k = useKernel();
+  return useMemo(() => (k.workspace === 'sandbox' ? { rateCards: k.rateCards, evidence: { diesel: k.diesel, sandbox: true }, now: Date.now() } : null), [k.workspace, k.rateCards, k.diesel]);
+}
+
+/** Carriers on record with no agreed rate for a leg. No price is filled in: a person types the one the carrier gave (#1499). */
+function NoRateList({ load, legSeq, none, rows, disabled, run }: { load: LoadState; legSeq: number; none: boolean; rows: NoRate[]; disabled: boolean; run: (f: () => Promise<unknown>, done?: string) => Promise<void> }) {
+  const k = useKernel();
+  const [rates, setRates] = useState<Record<string, string>>({});
+  const [ccy, setCcy] = useState<Ccy>('INR');
+  const list = (
+    <ul className="mt-1 space-y-1.5" aria-label={`No agreed rate for leg ${legSeq}`}>
+      {rows.map((x) => {
+        const name = PARTY[x.partyId]?.name ?? x.partyId;
+        const rate = Number(rates[x.partyId]);
+        const blocked = k.blockedCarriers.get(x.partyId);
+        return (
+          <li key={x.partyId} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="min-w-[180px] flex-1">
+              {name}
+              <span className="block text-[11.5px] text-muted">{blocked ? `Blocked: ${blocked.why}` : x.why}</span>
+            </span>
+            {!disabled && !blocked && (
+              <span className="flex items-center gap-1.5">
+                <input type="number" min={0} inputMode="decimal" value={rates[x.partyId] ?? ''} onChange={(e) => setRates({ ...rates, [x.partyId]: e.target.value })} placeholder="Rate" aria-label={`Rate from ${name}`} className="h-7 w-[104px] rounded-[4px] border border-line bg-raise px-1.5" />
+                <select value={ccy} onChange={(e) => setCcy(e.target.value as Ccy)} aria-label={`Currency for ${name}`} className="h-7 rounded-[4px] border border-line bg-raise px-1">
+                  {(['INR', 'USD', 'EUR'] as const).map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+                <Btn kind="line" disabled={!(rate > 0)} onClick={() => run(() => k.sendTender(load, legSeq, typedOffer(load, legSeq, x.partyId, rate, ccy, k.cards)))}>
+                  Send tender
+                </Btn>
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+  if (!none)
+    return (
+      <details className="mt-2 text-[12.5px]">
+        <summary className="cursor-pointer text-muted">
+          {rows.length} other carrier{rows.length === 1 ? ' has' : 's have'} no agreed rate for this leg
+        </summary>
+        {list}
+      </details>
+    );
+  return (
+    <div className="mt-2 text-[12.5px]">
+      <p className="text-amber">No carrier has an agreed rate for this leg, so no price is filled in. {rows.length ? 'Type the rate a carrier gives you, or ask for bids in Analytics, under Tenders.' : 'Add a carrier in Setup, or its rate card in Freight audit.'}</p>
+      {rows.length > 0 && list}
+    </div>
   );
 }
 

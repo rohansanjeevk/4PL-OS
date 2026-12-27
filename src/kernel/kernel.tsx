@@ -27,6 +27,7 @@ import type { MilestoneCode } from './types';
 import { practicePrices } from './mlratepractice';
 import { buildEquipment, oneClient, nextToTender, projectOrders, scorecards, simResponse, tenderEvent, type Equipment, type LoadState, type Order, type OrderState, type Ranked, type Scorecard, type TenderState } from './orders';
 import { bookLegs } from './sim';
+import { legOffers } from './agreed';
 import { setFx, type Ccy } from './orders';
 import { BOX_TYPES, oceanLeg } from './boxchoice';
 import { practiceHistory } from './precedent';
@@ -1440,7 +1441,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       }
       for (const leg of load.legs) {
         if (leg.accepted || leg.live) continue;
-        const r = nextToTender(load, leg.seq, cards, blockedRef.current);
+        const r = nextToTender(load, leg.seq, cards, blockedRef.current, legOffers(load, leg.seq, cards, bookingCtx.current()).ranked); // agreed rates first (#1499)
         if (!r) continue;
         const ev = tenderEvent(load, leg.seq, r, 'system', 'system');
         if (eventIds.has(ev.id) || queued.current.has(ev.id)) continue;
