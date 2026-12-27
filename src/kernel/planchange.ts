@@ -19,7 +19,7 @@ import type { OrderState } from './orders';
 /** What moving an order off its load must save to be worth explaining: an assumption. */
 export const STAY_INR = 3000;
 /** Time for the solver on one change. */
-export const CHANGE_SECONDS = 2;
+export const CHANGE_SECONDS = 1.6;
 
 export interface ChangeJob {
   built: Built;

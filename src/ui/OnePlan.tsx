@@ -378,7 +378,7 @@ function Result({ change, state, since, around, hold, approved, onOpenLoad }: { 
             {n}
           </p>
         ))}
-        {state.moves && <p className="mt-2 text-body" data-testid="plan-moves">{movedText(state.moves, ref)}</p>}
+        {state.moves && <p className="mt-2 text-body" data-testid="plan-moves">{movedText(state.moves, ref)}<Def name={OTHER_DEFINITIONS.onePlanMoves.name} text={OTHER_DEFINITIONS.onePlanMoves.definition} /></p>}
         {since && (
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2" data-testid="plan-changed">
             <p className="text-body text-amber">Orders have changed since this was worked out: {[since.fresh.length && `${since.fresh.length} to add`, since.moved.length && `${since.moved.length} with a new date, size or place`, since.gone.length && `${since.gone.length} gone`].filter(Boolean).join(', ')}.</p>
