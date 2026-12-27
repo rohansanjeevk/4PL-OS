@@ -7,4 +7,4 @@ section: session-log
   1,379. The finance desk takes each bill through steps the rules person never takes (accept, settle, counter, question:
   303), Intake drafts before posting (386 drafts beside 39 posts and 84 briefs, against 327 posts in rules), every chase
   the lead desk drafts alone still waits for a person to send it, since no message kind goes alone (176), and the Carrier
-  desk's bookings (66). Points 2 (a closer test of a caught wrong arrival) and 4 (bills still open at the end) are not done.
+  desk's bookings (66). Points 2 and 4 are #1555.
