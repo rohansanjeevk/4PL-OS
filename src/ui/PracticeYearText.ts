@@ -40,11 +40,11 @@ export const VERDICT: Record<Verdict, { text: string; tone: 'ok' | 'red' | 'mute
 };
 
 /** The page's title. It names bad news and nothing else: good news is left to the score's own sentences, in their order. */
-export function titleOf(c: Comparison): { text: string; bad: boolean } {
+export function titleOf(c: Comparison): { text: string; bad: boolean; unclear?: true } {
   if (AGENT_WAYS.some((k) => c.failedRuns[k] > 0)) return { text: 'The agents broke a rule', bad: true };
   if (c.rows.some((r) => AGENT_WAYS.some((k) => r.verdict[k] === 'worse'))) return { text: 'The agents did worse than rules with a person', bad: true };
   // with no tested difference at all, that is the answer, and the number of runs is part of it
-  if (!c.rows.some((r) => AGENT_WAYS.some((k) => r.verdict[k] === 'better' || r.verdict[k] === 'changed'))) return { text: `With ${c.seeds.length} runs each way, no clear difference between the agents and rules with a person`, bad: false };
+  if (!c.rows.some((r) => AGENT_WAYS.some((k) => r.verdict[k] === 'better' || r.verdict[k] === 'changed'))) return { text: `With ${c.seeds.length} runs each way, no clear difference between the agents and rules with a person`, bad: false, unclear: true };
   return { text: 'One made-up company, run four ways', bad: false };
 }
 

@@ -97,6 +97,7 @@ inApp('a real comparison runs in the app, says what it found, and opens a mark',
   const worse = await page.getByTestId('py-table').getByText('Worse than rules').count();
   const title = page.getByRole('heading', { level: 1 });
   if (worse) await expect(title).toHaveText('The agents did worse than rules with a person');
+  if (/no clear difference/.test(await title.innerText())) await expect(headline(page)).toContainText('can miss a real difference');
   await expect(headline(page)).toContainText('Simulated: 3 made-up runs of one company');
   await page.getByTestId('py-run').locator('[data-mark] > button').first().click();
   await expect(page.getByTestId('py-opened')).toContainText('What the agent knew and did');

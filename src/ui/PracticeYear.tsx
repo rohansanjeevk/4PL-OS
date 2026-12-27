@@ -186,6 +186,7 @@ function Verdict({ c }: { c: Comparison }) {
           ))}
         </ul>
       )}
+      {titleOf(c).unclear && <p className="mt-1.5 max-w-[100ch] text-body">That is not proof that they are equal: {c.seeds.length} runs of {c.days} days can miss a real difference. More or longer runs may show one.</p>}
     </section>
   );
 }
@@ -237,7 +238,7 @@ function FourWays({ r: { comparison: c, neutral, noWin } }: { r: YearResult }) {
               const [lo, hi] = span(r);
               const est = WAYS.map((k) => r.by[k]).find((f) => f.basis === 'estimated');
               return (
-                <Line key={r.figure} name={r.figure} note={`${neutral.includes(r.figure) ? 'A count, neither good nor bad.' : r.better === 'high' ? 'Higher is better.' : 'Lower is better.'}${est ? ` Estimated: ${est.assumes ?? 'assumption not given'}.` : ''}`}>
+                <Line key={r.figure} name={r.figure} note={`${neutral.includes(r.figure) ? 'Shown for what it is, not as good or bad.' : r.better === 'high' ? 'Higher is better.' : 'Lower is better.'}${est ? ` Estimated: ${est.assumes ?? 'assumption not given'}.` : ''}`}>
                   {(k) => {
                     const v = !isAgentWay(k) || neutral.includes(r.figure) ? null : r.verdict[k] === 'better' && noWin.includes(r.figure) ? { text: 'Higher, but not a win', tone: 'muted' as const } : VERDICT[r.verdict[k]];
                     return (
