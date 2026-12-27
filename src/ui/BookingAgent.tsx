@@ -15,6 +15,7 @@ import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat } from './
 import { Def } from './Explore';
 import { Negotiations } from './Negotiations';
 import { abs } from './format';
+import { SeeAsItWas } from './TimeMachine';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -191,6 +192,9 @@ function Proposal({ p, scores, onOpenLoad }: { p: BookingState; scores: Map<stri
           {place(p.legs[0]?.from)} to {place(p.legs[p.legs.length - 1]?.to)}
         </span>
         <span className="tnum ml-auto text-section font-semibold">{inr(cost)}</span>
+        <span className="w-full text-small text-muted">
+          <SeeAsItWas at={p.decided?.at ?? p.at} label={p.decided ? 'See it as it was when decided' : 'See it as it was when proposed'} />
+        </span>
       </header>
       <dl className="flex flex-wrap gap-x-6 gap-y-1 px-4 pt-1 text-small">
         <div>

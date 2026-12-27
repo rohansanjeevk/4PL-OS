@@ -1131,7 +1131,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const roadSet = useProjection(vk(['ROAD_TIMING_SET', 'NO_ENTRY_SET'], workspace), () => projectRoadTime(events, { live: workspace === 'live' }));
   const replanChecked = useRef(new Set<string>());
   useEffect(() => {
-    if (!canWrite || status !== 'ready') return;
+    if (!canWrite || status !== 'ready' || viewAt !== null) return; // nothing is written in the past view (#1379)
     const roadOk = (o: OrderState) => lanesFor(o.origin, o.destination, o.clientId).some((l) => l.legs.every((g) => g.mode === 'road'));
     // checked once per page for each set of facts and thresholds: a check that found nothing is not run again until either changes
     const th = JSON.stringify(replan.thresholds);
@@ -1152,7 +1152,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     })(), 6000);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ord, replan, roadSet, weatherWarnings, canWrite, status]);
+  }, [ord, replan, roadSet, weatherWarnings, canWrite, status, viewAt]);
 
   // names for actors / assignees
   useEffect(() => {
@@ -1514,7 +1514,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   // the first time the radar warns about a shipment is recorded once, so its SLA clock is the same for everyone
   const raisedSent = useRef(new Set<string>());
   useEffect(() => {
-    if (!canWrite || status !== 'ready') return;
+    if (!canWrite || status !== 'ready' || viewAt !== null) return; // nothing is written in the past view (#1379)
     const fresh = radarHits.filter((h) => !radarRaised.has(`exc:${h.shipmentId}:RADAR:${h.hit.legSeq}`) && !raisedSent.current.has(`exc:${h.shipmentId}:RADAR:${h.hit.legSeq}`)).slice(0, 40);
     if (!fresh.length) return;
     const t = clock.now();
@@ -1524,7 +1524,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       writeEvent({ id: evtId('radar', exceptionId), aggregateId: exceptionId, shipmentId: h.shipmentId, type: 'RADAR_RAISED', exceptionId, occurredAt: t, recordedAt: t, source: 'system', actor: 'system' } as KernelEvent).catch(() => {});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [radarHits, canWrite, status]);
+  }, [radarHits, canWrite, status, viewAt]);
 
   // ---- ops room: plans are events; approving one orders its levers and takes ownership of its exceptions ----
   const agentBook = useProjection(vk(AGENT_EVENT_TYPES), () => projectAgents(events));
@@ -1532,7 +1532,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const reviews = useProjection(vk(['OPS_REVIEWED']), () => projectReviews(events));
   // record a plan's review once it is final: a deterministic id makes a repeat by another viewer harmless
   useEffect(() => {
-    if (status !== 'ready' || !canWrite) return;
+    if (status !== 'ready' || !canWrite || viewAt !== null) return; // nothing is written in the past view (#1379)
     const now = clock.now();
     const all = archived.size ? new Map([...archived, ...shipments]) : shipments;
     for (const p of plans) {
@@ -1542,7 +1542,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       writeEvent({ id: reviewEventId(p.id), aggregateId: p.id, shipmentId: '_ops', type: 'OPS_REVIEWED', planId: p.id, review: toRecord(r), occurredAt: now, recordedAt: now, source: 'system', actor: 'system' } as KernelEvent).catch(() => {});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, canWrite, plans, reviews, shipments, archived]);
+  }, [status, canWrite, plans, reviews, shipments, archived, viewAt]);
 
   // ---- team master data, handover, watching ----
   const work = useProjection(vk(['HANDOVER_READ','SHIFT_HANDOVER','SHIPMENT_WATCH'], me), () => projectWork(events, me));
@@ -2570,7 +2570,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const [answerRound, setAnswerRound] = useState(0);
   const answering = useRef(new Set<string>());
   useEffect(() => {
-    if (workspace !== 'sandbox' || !confirmed || !canWrite || !askedP.size) return;
+    if (workspace !== 'sandbox' || !confirmed || !canWrite || !askedP.size || viewAt !== null) return; // nothing is written in the past view (#1379)
     const have = new Set(stagingDocs.map((d) => d.id));
     const due = answersDue({ asked: askedP, ships: shipments, docs: docsP.docs, now: clock.now(), has: (id) => have.has(id) || answering.current.has(id) });
     for (const it of due.items) {
@@ -2580,7 +2580,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (due.next == null) return;
     const t = setTimeout(() => setAnswerRound((n) => n + 1), Math.max(500, due.next - clock.now() + 200));
     return () => clearTimeout(t);
-  }, [workspace, confirmed, canWrite, askedP, stagingDocs, shipments, docsP, put, answerRound]);
+  }, [workspace, confirmed, canWrite, askedP, stagingDocs, shipments, docsP, put, answerRound, viewAt]);
 
   // made-up rate cards and diesel prices come with the sandbox's practice data (#430): seeded once it holds
   // simulated shipments, with fixed ids, so a reload or a second open copy adds nothing. Never in Live (rule 6)
@@ -2593,10 +2593,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     await putBatch(evs, 'sim', 'Sample rate cards and diesel prices (practice data)').catch(() => evs.forEach((e) => queued.current.delete(e.id)));
   };
   useEffect(() => {
-    if (workspace !== 'sandbox' || !confirmed || !canWrite || !hasSim) return;
+    if (workspace !== 'sandbox' || !confirmed || !canWrite || !hasSim || viewAt !== null) return; // nothing is written in the past view (#1379)
     const t = setTimeout(() => void seedRef.current(), 4000);
     return () => clearTimeout(t);
-  }, [workspace, confirmed, canWrite, hasSim]);
+  }, [workspace, confirmed, canWrite, hasSim, viewAt]);
 
   // Memoised, so a provider render that changed no projection (above all a clock tick) hands
   // screens the very object they already have (#675).
