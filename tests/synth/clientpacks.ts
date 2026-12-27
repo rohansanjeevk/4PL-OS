@@ -22,7 +22,7 @@ const val = (value: string | number, source: string): Answer => ({ state: 'value
 const ask = (reason: string): Answer => ({ state: 'ask', reason });
 const csv = (rows: string[][]) => rows.map(row => row.map(cell => /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell).join(',')).join('\n');
 
-/** Files are UTF-8 text/CSV, suitable for saving under each pack id as a folder. */
+/** Text and CSV files are UTF-8; the workbook is base64 XLSX. Save files under each pack id. */
 export function buildClientPacks(seed: number): ClientPack[] {
   if (!Number.isSafeInteger(seed)) throw new Error('Seed must be a safe integer.');
   let state = seed >>> 0;
