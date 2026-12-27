@@ -1,0 +1,85 @@
+/* Engraved Ledger (#1506): the way money is printed. Tinted security paper, ink rules, fat-faced figures, no shadows.
+   In The Mix it dresses only the finance screen. On screen only: print and PDF always use Current. */
+@font-face { font-family: 'Look Alegreya'; src: url('../../assets/lookfonts/alegreya-400.woff2') format('woff2'); font-weight: 400 499; font-display: swap; size-adjust: 112%; ascent-override: 80%; descent-override: 20%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: 'Look Alegreya'; src: url('../../assets/lookfonts/alegreya-400-ext.woff2') format('woff2'); font-weight: 400 499; font-display: swap; size-adjust: 112%; ascent-override: 80%; descent-override: 20%; line-gap-override: 0%; unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0; }
+@font-face { font-family: 'Look Alegreya'; src: url('../../assets/lookfonts/alegreya-500.woff2') format('woff2'); font-weight: 500 599; font-display: swap; size-adjust: 112%; ascent-override: 80%; descent-override: 20%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: 'Look Alegreya'; src: url('../../assets/lookfonts/alegreya-700.woff2') format('woff2'); font-weight: 600 900; font-display: swap; size-adjust: 112%; ascent-override: 80%; descent-override: 20%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: 'Look Alegreya'; src: url('../../assets/lookfonts/alegreya-700-ext.woff2') format('woff2'); font-weight: 600 900; font-display: swap; size-adjust: 112%; ascent-override: 80%; descent-override: 20%; line-gap-override: 0%; unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0; }
+@font-face { font-family: 'Look Rozha'; src: url('../../assets/lookfonts/rozha.woff2') format('woff2'); font-weight: 400; font-display: swap; ascent-override: 92%; descent-override: 30%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: 'Look Rozha'; src: url('../../assets/lookfonts/rozha-ext.woff2') format('woff2'); font-weight: 400; font-display: swap; ascent-override: 92%; descent-override: 30%; line-gap-override: 0%; unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0; }
+@media screen {
+  :is(:root[data-look='engraved'], :root[data-look='mix'] main[data-route='audit']), :root[data-look='engraved'] .scheme-dark {
+    --bg: light-dark(#e4eae8, #14191b);
+    --panel: light-dark(#ecefee, #191f22);
+    --raise: light-dark(#f8faf9, #20282b);
+    --ink: light-dark(#0c2a24, #e8f0ec);
+    --muted: light-dark(#38544d, #b0c2bb);
+    --faint: light-dark(#446058, #9db1a9);
+    --line: light-dark(#aebfb8, #3a4a48);
+    --line2: light-dark(#ccd7d2, #283433);
+    --sel: light-dark(#d2dfd8, #2b3a38);
+    --hover: light-dark(#dfe8e4, #232e2f);
+    --rail: #0f3a31;
+    --railink: #cfe0d8;
+    --amber: light-dark(#7d4b05, #e8b56a);
+    --amberbg: light-dark(#f0e2c6, #3a2e16);
+    --red: light-dark(#96143f, #ff94ab);
+    --redbg: light-dark(#f2d6df, #441c2a);
+    --ok: light-dark(#17623f, #7ccba0);
+    --okbg: light-dark(#d2e8db, #173427);
+    --ai: light-dark(#36447f, #aab6f0);
+    --aibg: light-dark(#dcdff0, #272d4c);
+    --s1: light-dark(#4358ad, #7385dc);
+    --s2: light-dark(#bb3a55, #ec6b80);
+    --q1: light-dark(#a9c4ba, #2a4a42);
+    --q2: light-dark(#7ba595, #3d6d60);
+    --q3: light-dark(#4d8370, #5a9684);
+    --q4: light-dark(#2a604f, #8dc0b0);
+    --q5: light-dark(#0f3a31, #cde6dc);
+    --grid: light-dark(#cad5d0, #2a3635);
+    --axis: light-dark(#8fa49c, #566a66);
+    --r-control: 2px;
+    --r-card: 2px;
+    --r-label: 1px;
+    --shadow-rest: 0 0 0 0 transparent;
+    --shadow-lift: 0 0 0 1px var(--ink);
+    --shadow-float: 0 0 0 1px var(--ink), 0 14px 30px -10px light-dark(rgb(12 42 36 / .3), rgb(0 0 0 / .7));
+    --t-base: 160ms;
+    --t-slow: 420ms;
+    --font-text: 'Look Alegreya', 'IBM Plex Sans', system-ui, sans-serif;
+    --font-mono: 'Look Alegreya', 'IBM Plex Mono', ui-monospace, monospace;
+    --font-head: 'Look Rozha', Georgia, serif;
+    --w-head: 400;
+    --wd-head: 100%;
+    --ls-head: -.004em;
+    --font-sub: var(--font-text);
+    --w-sub: 700;
+    --wd-sub: 100%;
+    --ls-sub: 0;
+    color: var(--ink);
+  }
+  :is(:root[data-look='engraved'], :root[data-look='mix'] main[data-route='audit']) { font-feature-settings: 'tnum' 1, 'lnum' 1; font-family: var(--font-text); }
+  :root[data-look='engraved'] body { font-feature-settings: 'tnum' 1, 'lnum' 1; }
+  :root[data-look='engraved'] body { font-family: var(--font-text); }
+  :is(:root[data-look='engraved'], :root[data-look='mix'] main[data-route='audit']) .mono { font-family: var(--font-mono); }
+  :is(:root[data-look='engraved'], :root[data-look='mix'] main[data-route='audit']) :is(h1, .text-page) { font-family: var(--font-head); font-weight: var(--w-head); font-stretch: var(--wd-head); letter-spacing: var(--ls-head); }
+  :is(:root[data-look='engraved'], :root[data-look='mix'] main[data-route='audit']) :is(h2, h3, .text-section) { font-family: var(--font-sub); font-weight: var(--w-sub); font-stretch: var(--wd-sub); letter-spacing: var(--ls-sub); }
+  :is(:root[data-look='engraved'], :root[data-look='mix'] main[data-route='audit']) :is(.text-figure, .text-\[18px\], .text-\[20px\], .text-\[24px\], .stat-row .tnum):is(.font-semibold) { font-family: var(--font-head); font-weight: var(--w-head); font-stretch: var(--wd-head); letter-spacing: var(--ls-head); }
+  :is(:root[data-look='engraved'], :root[data-look='mix'] main[data-route='audit']) :is(h2, h3, .text-section) { font-size: 16px; }
+  :is(:root[data-look='engraved'], :root[data-look='mix'] main[data-route='audit']) h1.text-page { font-size: 30px; line-height: 34px; }
+  :is(:root[data-look='engraved'], :root[data-look='mix'] main[data-route='audit']) .stat-row :is(.text-figure, .text-page, .text-\[20px\], .text-\[24px\]) { font-size: 30px; line-height: 32px; }
+  /* one sheet of paper: its tint runs across the whole window, not across each box */
+  :is(:root[data-look='engraved'], :root[data-look='mix'] main[data-route='audit']) :is(.bg-bg, .bg-panel), :root[data-look='engraved'] body, :root[data-look='mix'] main[data-route='audit'] { background-image: linear-gradient(100deg, light-dark(#d6e6dc, #17211f), light-dark(#e2e3ee, #181c26) 55%, light-dark(#eee3e6, #21191e)); background-attachment: fixed; }
+  :is(:root[data-look='engraved'], :root[data-look='mix'] main[data-route='audit']) .bg-panel:has(> div > h1) { border-bottom: 3px double var(--ink); }
+  :is(:root[data-look='engraved'], :root[data-look='mix'] main[data-route='audit']) thead :is(th, tr) { border-bottom-color: var(--ink); }
+  :is(:root[data-look='engraved'], :root[data-look='mix'] main[data-route='audit']) thead th { font-weight: 500; }
+  :root[data-look='engraved'] nav[aria-label='Apps'] { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='76' height='120' fill='none' stroke='%239fc9b9' stroke-opacity='.2' stroke-width='.7'%3E%3Cpath d='M2 0c13 20 13 40 0 60s-13 40 0 60'/%3E%3Cpath d='M2 0c-13 20 -13 40 0 60s13 40 0 60'/%3E%3Cpath d='M8 0c13 20 13 40 0 60s-13 40 0 60'/%3E%3Cpath d='M8 0c-13 20 -13 40 0 60s13 40 0 60'/%3E%3Cpath d='M14 0c13 20 13 40 0 60s-13 40 0 60'/%3E%3Cpath d='M14 0c-13 20 -13 40 0 60s13 40 0 60'/%3E%3Cpath d='M20 0c13 20 13 40 0 60s-13 40 0 60'/%3E%3Cpath d='M20 0c-13 20 -13 40 0 60s13 40 0 60'/%3E%3Cpath d='M26 0c13 20 13 40 0 60s-13 40 0 60'/%3E%3Cpath d='M26 0c-13 20 -13 40 0 60s13 40 0 60'/%3E%3Cpath d='M32 0c13 20 13 40 0 60s-13 40 0 60'/%3E%3Cpath d='M32 0c-13 20 -13 40 0 60s13 40 0 60'/%3E%3Cpath d='M38 0c13 20 13 40 0 60s-13 40 0 60'/%3E%3Cpath d='M38 0c-13 20 -13 40 0 60s13 40 0 60'/%3E%3Cpath d='M44 0c13 20 13 40 0 60s-13 40 0 60'/%3E%3Cpath d='M44 0c-13 20 -13 40 0 60s13 40 0 60'/%3E%3Cpath d='M50 0c13 20 13 40 0 60s-13 40 0 60'/%3E%3Cpath d='M50 0c-13 20 -13 40 0 60s13 40 0 60'/%3E%3Cpath d='M56 0c13 20 13 40 0 60s-13 40 0 60'/%3E%3Cpath d='M56 0c-13 20 -13 40 0 60s13 40 0 60'/%3E%3Cpath d='M62 0c13 20 13 40 0 60s-13 40 0 60'/%3E%3Cpath d='M62 0c-13 20 -13 40 0 60s13 40 0 60'/%3E%3Cpath d='M68 0c13 20 13 40 0 60s-13 40 0 60'/%3E%3Cpath d='M68 0c-13 20 -13 40 0 60s13 40 0 60'/%3E%3Cpath d='M74 0c13 20 13 40 0 60s-13 40 0 60'/%3E%3Cpath d='M74 0c-13 20 -13 40 0 60s13 40 0 60'/%3E%3C/svg%3E") 0 0 / 76px 120px, #0f3a31; }
+  :root[data-look='engraved'] nav[aria-label='Apps'] > span[aria-hidden] { background: #e8f0ec; border-radius: 1px; }
+  :root[data-look='engraved'] nav[aria-label='Apps'] > span[aria-hidden]::before { display: none; }
+  :root[data-look='engraved'] nav[aria-label='Apps'] button[aria-current] { color: #0c2a24; }
+  :root[data-look='engraved'] nav[aria-label='Apps'] button:not([aria-current]):hover { background: rgb(0 0 0 / .25); }
+  :root[data-look='engraved'] nav[aria-label='Apps'] :is(.text-\[\#8b8a85\]) { color: #b9d0c6; }
+  /* a filled badge: its words take the page's colour, which reads on every status colour in light and dark */
+  :is(:root[data-look='engraved'], :root[data-look='mix'] main[data-route='audit']) :is(.bg-red, .bg-amber, .bg-ai, .bg-ok).text-white { color: var(--bg); }
+  @media (max-width: 639px) { :is(:root[data-look='engraved'], :root[data-look='mix'] main[data-route='audit']) h1.text-page { font-size: 25px; line-height: 28px; } :is(:root[data-look='engraved'], :root[data-look='mix'] main[data-route='audit']) .stat-row :is(.text-figure, .text-page, .text-\[20px\], .text-\[24px\]) { font-size: 25px; line-height: 27px; } }
+}
