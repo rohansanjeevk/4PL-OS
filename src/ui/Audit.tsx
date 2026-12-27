@@ -634,7 +634,7 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
   const rules = useMemo(() => ruleLetter(pack), [pack]);
   const [subject, setSubject] = useState(rules.subject);
   const [body, setBody] = useState(rules.body);
-  const [given, setGiven] = useState({ subject, body }); // the letter as it was given: anything else was typed
+  const [given, setGiven] = useState({ subject, body }); // the rules' letter: anything else was typed, or rewritten by Claude, and is asked about before it is lost
   const [by, setBy] = useState<'rules' | 'claude'>('rules');
   const [to, setTo] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -668,7 +668,6 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
                 else {
                   setSubject(r.subject);
                   setBody(r.body);
-                  setGiven({ subject: r.subject, body: r.body });
                   setBy('claude');
                 }
               } catch (e) {

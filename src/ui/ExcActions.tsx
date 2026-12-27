@@ -31,11 +31,24 @@ export function ExcActions({ x, compact = false, resolveSignal = 0 }: { x: Excep
   const done = x.state === 'resolved' || x.state === 'cleared';
   useHold(k, target, 'escalation', esc);
   const setResolving = (open: boolean) => resolution.set(open || note.trim() || reason !== FIRST ? { open, reason, note } : null);
+  // opening the form moves the keyboard into it: the reason first, then the note (#1550)
+  const reasonBox = useRef<HTMLSelectElement>(null);
+  const toForm = useRef(false);
+  const ro = !k.canWrite;
+  useEffect(() => {
+    if (!toForm.current || !reasonBox.current) return;
+    toForm.current = false;
+    reasonBox.current.focus();
+  });
+  const openForm = () => {
+    toForm.current = true;
+    setResolving(true);
+  };
   const signalled = useRef(resolveSignal); // a panel that opens later must not answer an earlier press of r
   useEffect(() => {
     if (resolveSignal === signalled.current) return;
     signalled.current = resolveSignal;
-    if (!done) setResolving(true);
+    if (!done && !ro) openForm(); // as the button is, off for someone who cannot write
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resolveSignal]);
   const run = async (f: () => Promise<void>) => {
@@ -46,7 +59,6 @@ export function ExcActions({ x, compact = false, resolveSignal = 0 }: { x: Excep
       setBusy(false);
     }
   };
-  const ro = !k.canWrite;
 
   return (
     <div className="space-y-2">
@@ -63,7 +75,7 @@ export function ExcActions({ x, compact = false, resolveSignal = 0 }: { x: Excep
               Assign to me
             </Btn>
           )}
-          <Btn kind="line" disabled={busy || ro} onClick={() => setResolving(!resolving)} title="Resolve (r)">
+          <Btn kind="line" disabled={busy || ro} onClick={() => (resolving ? setResolving(false) : openForm())} title="Resolve (r)">
             Resolve…
           </Btn>
           <Btn disabled={busy || ro} onClick={() => comment.set(commenting && !text.trim() ? null : { open: !commenting, text })}>
@@ -82,14 +94,14 @@ export function ExcActions({ x, compact = false, resolveSignal = 0 }: { x: Excep
             run(() => resolution.save(() => k.resolve(x.id, x.shipmentId, reason, note.trim() || undefined)));
           }}
         >
-          <select value={reason} onChange={(e) => resolution.set({ open: true, reason: e.target.value as ResolutionCode, note })} className="h-7 w-full rounded-[4px] border border-line bg-raise px-1.5 text-[16px] sm:text-[12.5px]" aria-label="Resolution reason">
+          <select ref={reasonBox} value={reason} onChange={(e) => resolution.set({ open: true, reason: e.target.value as ResolutionCode, note })} className="h-7 w-full rounded-[4px] border border-line bg-raise px-1.5 text-[16px] sm:text-[12.5px]" aria-label="Resolution reason">
             {REASONS.map((r) => (
               <option key={r.v} value={r.v}>
                 {r.l}
               </option>
             ))}
           </select>
-          <input value={note} readOnly={resolution.saving} onChange={(e) => resolution.set({ open: true, reason, note: e.target.value })} placeholder="Note for the audit trail (optional)" className="h-7 w-full rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]" />
+          <input value={note} readOnly={resolution.saving} onChange={(e) => resolution.set({ open: true, reason, note: e.target.value })} placeholder="Note for the audit trail (optional)" aria-label="Note for the audit trail, optional" className="h-7 w-full rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]" />
           <Btn kind="solid" type="submit" disabled={busy || resolution.saving}>
             Resolve
           </Btn>
@@ -112,7 +124,7 @@ export function ExcActions({ x, compact = false, resolveSignal = 0 }: { x: Excep
             run(() => comment.save(() => k.comment(x.id, x.shipmentId, text.trim())));
           }}
         >
-          <input autoFocus={!text} value={text} readOnly={comment.saving} onChange={(e) => comment.set({ open: true, text: e.target.value })} placeholder="Add a comment" className="h-7 flex-1 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]" />
+          <input autoFocus={!text} value={text} readOnly={comment.saving} onChange={(e) => comment.set({ open: true, text: e.target.value })} placeholder="Add a comment" aria-label="Comment" className="h-7 flex-1 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]" />
           <Btn kind="solid" type="submit" disabled={busy || comment.saving}>
             Post
           </Btn>
