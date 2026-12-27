@@ -164,7 +164,7 @@ function becauseOf(b: Book, w: Wish, was: PlanLoad[], now: PlanLoad[]): string[]
   if (now.length !== was.length) out.push(`The change takes ${Math.abs(now.length - was.length)} ${now.length > was.length ? 'more' : 'fewer'} load${Math.abs(now.length - was.length) > 1 ? 's' : ''} in all.`);
   const pa = b.choices[a.choice].parties,
     pc = b.choices[c.choice].parties;
-  if (pa.join() !== pc.join() && w.kind !== 'carrier') out.push(`Its carrier changes from ${list(pa.map(party), 'then')} to ${list(pc.map(party), 'then')}.`);
+  if (pa.join() !== pc.join() && w.kind !== 'carrier') out.push(`Its carrier changes from ${pa.map(party).join(', then ')} to ${pc.map(party).join(', then ')}.`);
   if (b.choices[a.choice].route !== b.choices[c.choice].route && w.kind !== 'place') out.push(`Its route changes to ${b.routes[b.choices[c.choice].route].label}.`);
   return out;
 }

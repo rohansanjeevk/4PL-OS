@@ -42,6 +42,7 @@ function Result({ a, base, onUse, canKeep }: { a: Answer; base: Base; onUse?: (a
     <div className="mt-2 rounded-control border border-line bg-surface p-2.5" data-testid="plan-answer">
       <div className="text-small text-muted">
         {wishText(a.wish, base.book.orders)}
+        {a.wish.kind === 'day' && ', by the clock where it leaves'}
         {d && <Def name={OTHER_DEFINITIONS.onePlanWish.name} text={OTHER_DEFINITIONS.onePlanWish.definition} />}
       </div>
       <p className={cx('font-semibold', a.kind === 'impossible' && 'text-red')}>{answerText(a, base.book.orders)}</p>

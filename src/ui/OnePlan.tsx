@@ -75,7 +75,7 @@ function Compare({ a, b }: { a: PlanFigures; b: PlanFigures }) {
                 <td className="py-1 pr-2">{label}</td>
                 <td className="px-2 text-right">{show(f(a))}</td>
                 <td className="px-2 text-right">{show(f(b))}</td>
-                <td className="pl-2 text-right">{s === show(0) ? 'same' : `${s} ${d < 0 ? 'less' : 'more'}`}</td>
+                <td className="pl-2 text-right">{s === show(0) ? 'same' : `${s} ${d > 0 ? 'more' : label.startsWith('L') ? 'fewer' : 'less'}`}</td>
               </tr>
             );
           })}
