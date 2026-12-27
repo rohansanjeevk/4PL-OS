@@ -1,5 +1,6 @@
 // The ops room with model replies (stand-ins shaped like the live run's): the room's text names moves by
 // shipment reference, never by the board's ids, and every chosen move carries its own one-line reason.
+import './_clock'; // the room needs a move worth making, which depends on the sample world's date
 import { ok, done } from './_ok';
 import { buildPanel, resetPanel } from '../../src/kernel/panel';
 import { ObsIndex, computeRadar } from '../../src/kernel/radar';
