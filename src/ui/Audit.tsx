@@ -545,7 +545,7 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
                 Dispute {flagged.length} line{flagged.length > 1 ? 's' : ''} ({money(inv.overbilled, inv.ccy)})
               </Btn>
             )}
-            {!flagged.length && !blocking.length && inv.holds.length > 0 && <span className="text-[12px] text-amber">Lines match; waiting on the hold above.</span>}
+            {!flagged.length && !blocking.length && inv.holds.length > 0 && <span className="text-[12px] text-amber">{inv.totalOff ? 'The lines match but do not come to the total. Ask the carrier which is right.' : 'Lines match; waiting on the hold above.'}</span>}
             {blocking.length > 0 && <span className="text-[12px] text-amber">{blocking.length} line{blocking.length > 1 ? 's need' : ' needs'} a match or evidence before approval. Accept with a reason if you have proof outside the system.</span>}
             <Btn disabled={busy || sodBlocked || !k.canWrite} onClick={() => run(() => k.approveInvoice(inv, inv.total, 'Approved in full despite flags'))} title="Pay everything as billed; the flags stay on record">
               Approve in full anyway
