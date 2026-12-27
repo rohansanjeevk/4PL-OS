@@ -19,12 +19,12 @@ import type { KernelEvent, Mode, ShipmentState } from './types';
 import type { Role } from './roles';
 import type { FamilyId } from './eventfamily';
 import type { AgentId } from './ops';
-import { cardAt, conv, legContract, money, projectAudit, type CardState, type ChargeEvidence } from './audit';
+import { projectAudit, type CardState, type ChargeEvidence } from './audit';
 import { laneKeyOf, projectAllocations, weeklyVolumes, weekStart, type Volumes } from './allocation';
-import { projectOrders, rankLeg, scorecards, tenderEvent, toInr, type Ccy, type LoadState, type Quote, type Ranked, type Scorecard } from './orders';
+import { projectOrders, rankLeg, scorecards, tenderEvent, type Ccy, type LoadState, type Quote, type Ranked, type Scorecard } from './orders';
 import { blockedCarriers, projectOnboarding } from './onboarding';
+import { contractPrice, legOffers, startOf, trialShipment } from './agreed';
 import { projectSpot, type SpotOfferState } from './spot';
-import { bookLegs } from './sim';
 import { project } from './projector';
 import { forecastOf } from './promise';
 import { runTwin, type StepModel } from './twin';
@@ -69,6 +69,8 @@ export interface BookingPrice {
   estimate?: string;
   offerId?: string;
   bidId?: string;
+  /** the rate card a contract price came from (#1499) */
+  card?: { id: string; version: number };
 }
 export interface CarrierOption {
   partyId: string;
@@ -249,37 +251,7 @@ export const SHORTLIST = 3;
 export const needsCarrier = (l: LoadState) =>
   l.simulated && !l.autopilot && (l.status === 'Planning' || l.status === 'Tendering') && l.legs.some((g) => !g.accepted && !g.live);
 
-const startOf = (l: LoadState, now: number) => Math.max(l.startAt, now + 2 * H);
-/** The load as the shipment it would become with these carriers, for pricing and the twin only; it is never written. */
-export function trialShipment(load: LoadState, parties: Record<number, string>, now: number): ShipmentState | null {
-  const { legs } = bookLegs(load.laneId, startOf(load, now), load.legs.map((l) => parties[l.seq] ?? l.accepted?.partyId ?? ''), 1, load.equipment.type);
-  const id = `trial:${load.id}`;
-  const plan = { ref: load.ref, clientId: load.clientId, origin: legs[0].from, destination: legs[legs.length - 1].to, incoterm: 'DAP', refs: {}, legs, weightKg: Math.round(load.weightKg), pieces: 0 };
-  const e = { id: `trial:${load.id}`, aggregateId: id, shipmentId: id, type: 'SHIPMENT_CREATED', plan, occurredAt: now, recordedAt: now, source: 'system', actor: 'system' } as unknown as KernelEvent;
-  return project([e], now).get(id) ?? null;
-}
-/** The contract's price for a carrier on a leg, worked out by the freight audit's own rule (`legContract`). */
-export function contractPrice(load: LoadState, legSeq: number, partyId: string, ctx: BookingCtx): BookingPrice | null {
-  const s = trialShipment(load, { [legSeq]: partyId }, ctx.now);
-  const leg = s?.legs.find((l) => l.seq === legSeq);
-  if (!s || !leg || leg.partyId !== partyId) return null;
-  const latest = ctx.rateCards.get(`rc:${partyId}:${leg.from}:${leg.to}`);
-  if (!latest) return null;
-  const start = leg.milestones[0]?.plannedAt ?? ctx.now;
-  const card = cardAt(latest, start);
-  if (!(card.validFrom <= start && start <= card.validTo)) return null; // an expired card is not an agreed price
-  const open = { ...load, legs: load.legs.map((l) => ({ ...l, accepted: undefined })) };
-  const c = legContract(s, legSeq, ctx.rateCards, new Map([[s.id, open]]), { ...ctx.evidence, dieselAheadFrom: ctx.now });
-  if (c.source !== 'ratecard' || !c.expected.length) return null;
-  const rate = Math.round(c.expected.reduce((a, x) => a + conv(x.amount, x.ccy, card.ccy), 0));
-  if (!(rate > 0)) return null;
-  // a truck or box size the card does not name is priced from another size, and a missing diesel price leaves fuel out
-  const sized = leg.mode === 'warehouse' || leg.mode === 'air' || card.base[load.equipment.type] != null || card.base['*'] != null;
-  const fuel = !c.evidenceMissing.includes('FUEL');
-  const estimate = c.expected.find((x) => x.estimate)?.estimate;
-  const note = !sized ? ' The card has no rate for this equipment.' : !fuel ? ' Fuel is not counted: no diesel price is on record.' : estimate ? ` ${estimate}` : '';
-  return { kind: 'contract', rate, ccy: card.ccy, rateInr: Math.round(toInr(rate, card.ccy)), why: `Rate card v${card.version}: ${c.expected.map((x) => `${x.code === 'BASE' ? 'freight' : x.code.toLowerCase()} ${money(x.amount, x.ccy)}`).join(', ')}.${note}`, complete: sized && fuel, ...(estimate ? { estimate } : {}) };
-}
+export { contractPrice, trialShipment } from './agreed';
 const offerOn = (offers: Iterable<SpotOfferState>, loadId: string, legSeq: number) => [...offers].find((o) => o.status === 'open' && o.loadId === loadId && o.legSeq === legSeq);
 
 /** What the agent proposes for a load now, from the log alone. Null when the load needs nothing from it. */
@@ -293,6 +265,9 @@ export function draftBooking(load: LoadState | undefined, ctx: BookingCtx): Omit
     if (leg.accepted || leg.live) continue;
     const offer = offerOn(offers.values(), load.id, leg.seq);
     const prices = new Map<string, BookingPrice>();
+    // only carriers with an agreed rate, and those that bid; a sample client's load falls back on the practice catalogue (#1499)
+    const offers1 = legOffers(load, leg.seq, ctx.cards, ctx);
+    const parties = offers1.basis === 'practice' ? undefined : [...new Set([...offers1.ranked.map((r) => r.partyId), ...(offer?.bids ?? []).map((b) => b.partyId)])].map((id) => ({ id }));
     const price = (q: Quote): Quote => {
       const bid = offer?.bids.find((b) => b.partyId === q.partyId);
       const p: BookingPrice = bid
@@ -301,11 +276,11 @@ export function draftBooking(load: LoadState | undefined, ctx: BookingCtx): Omit
       prices.set(q.partyId, p);
       return { ...q, rate: p.rate, ccy: p.ccy, rateInr: p.rateInr, basis: p.why };
     };
-    const leftOut: LegProposal['leftOut'] = [];
+    const leftOut: LegProposal['leftOut'] = parties ? offers1.noRate.filter((x) => !parties.some((y) => y.id === x.partyId)).map((x) => ({ partyId: x.partyId, why: 'no agreed rate for this load' })) : [];
     const week = weekStart(start);
     const key = laneKeyOf(leg.mode, leg.from, leg.to);
     const options: CarrierOption[] = [];
-    for (const r of rankLeg(load, leg.seq, load.weightKg, load.volumeCbm, ctx.cards, undefined, 0, price)) {
+    for (const r of rankLeg(load, leg.seq, load.weightKg, load.volumeCbm, ctx.cards, undefined, 0, price, parties)) {
       const held = allocations.filter((a) => a.partyId === r.partyId && a.laneKey === key && a.from <= week && a.to > week).reduce((s, a) => s + a.perWeek, 0);
       // shipments leaving that week, and loads covered by the carrier but not yet a shipment
       const used = (volumesOf(ctx.shipments).get(key)?.get(week)?.get(r.partyId) ?? 0) + [...ctx.loads.values()].filter((l) => l.status !== 'Booked' && l.status !== 'Cancelled' && weekStart(startOf(l, ctx.now)) === week && l.legs.some((g) => laneKeyOf(g.mode, g.from, g.to) === key && g.accepted?.partyId === r.partyId)).length;
@@ -529,7 +504,7 @@ export function bookingEvents(proposalId: string, how: { alone: true } | { alone
   const legs: MadeLeg[] = [];
   const tenders: KernelEvent[] = [];
   for (const { g, o } of chosen) {
-    const r = { partyId: o.partyId, rank: o.rank, rate: o.price.rate, ccy: o.price.ccy, rateInr: o.price.rateInr } as Ranked;
+    const r = { partyId: o.partyId, rank: o.rank, rate: o.price.rate, ccy: o.price.ccy, rateInr: o.price.rateInr, ...(o.price.card ? { card: o.price.card } : {}) } as Ranked;
     const sent = { ...tenderEvent(load, g.legSeq, r, actor), occurredAt: ctx.now + 2, recordedAt: ctx.now + 2 } as Extract<KernelEvent, { type: 'TENDER_SENT' }>;
     const tenderId = sent.tender.id;
     if (o.price.kind === 'spot') tenders.push({ ...at(ctx, `_spot:${o.price.offerId}`, actor, 2), id: evtId('manual', 'spot', `award:${o.price.offerId}`, 'SPOT_AWARDED'), type: 'SPOT_AWARDED', offerId: o.price.offerId, bidId: o.price.bidId, partyId: o.partyId, rateInr: o.price.rateInr } as unknown as KernelEvent);
