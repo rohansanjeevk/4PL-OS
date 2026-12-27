@@ -6,3 +6,6 @@ done. On simulated work it catches these 135 times in 140, up from none, with no
 on 216 changes that were in order. On eighteen new kinds of fault, written after the rules were settled, it catches 10% (58 of
 603), exactly as the old rules do: rules catch the kinds they are written for and nothing beyond them. The control room shows
 the new figure.
+
+One cost to know about: a carrier's yearly price rise that is entered after jobs were done looks the same as a card raised
+after the job, so those bills wait for a person to approve them.
