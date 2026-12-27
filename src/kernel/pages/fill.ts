@@ -17,7 +17,7 @@ import { measureShown, type TeamKind } from '../teamkind';
 import { dayMoreInr } from '../triagefield';
 import type { ExceptionState, ShipmentState } from '../types';
 import { byUrgency } from '../work';
-import { filterWords, parsedOf, type OpenId, type PageBlock, type PageFilter, type PageSpec } from './spec';
+import { filterWords, isPast, parsedOf, type OpenId, type PageBlock, type PageFilter, type PageSpec } from './spec';
 
 const D = 864e5;
 const H = 36e5;
@@ -210,6 +210,11 @@ export function fillPage(page: PageSpec, i: FillInput): FilledPage {
       return { kind: 'headline', text: `${count(under.length, 'shipment')} under way${what.length ? `: ${what.join(', ')}` : ''}, ${late ? `${num(late)} running late` : 'none running late'}.` };
     }
     if (!ms.length) return { kind: 'headline', text: `No shipment matches${what.length ? `: ${what.join(', ')}` : ''}.` };
+    if (f.when && !isPast(f.when) && !f.states) {
+      const due = ms.filter((m) => !m.s.actualDelivery).length;
+      const who = filterWords({ ...f, when: undefined });
+      return { kind: 'headline', text: `${count(due, 'shipment')} still to arrive ${f.when}${who.length ? `: ${who.join(', ')}` : ''}.`, ...(ms.length > due ? { more: `${count(ms.length - due, 'other')} already delivered.` } : {}) };
+    }
     const worst = ms.filter((m) => !m.s.actualDelivery).sort((a, c) => c.s.driftH - a.s.driftH)[0]?.s;
     return {
       kind: 'headline',
@@ -274,10 +279,13 @@ export function fillPage(page: PageSpec, i: FillInput): FilledPage {
         };
       }
       case 'timeline': {
-        const ss = find(f).map((m) => m.s).sort((a, c) => (a.actualDelivery ?? a.predictedEta) - (c.actualDelivery ?? c.predictedEta));
-        const rows = f.states?.length ? find(f).slice(0, ROWS).map((m) => m.s) : ss.slice(0, ROWS);
+        const all = find(f).map((m) => m.s);
+        const end = (x: ShipmentState) => x.actualDelivery ?? x.predictedEta;
+        // what is still to come has first call on the rows, then the latest delivered; drawn in order of date. A state such
+        // as late keeps the order of the search instead, the most pressing first
+        const rows = f.states?.length ? all.slice(0, ROWS) : [...all].sort((a, c) => Number(!!a.actualDelivery) - Number(!!c.actualDelivery) || (a.actualDelivery ? end(c) - end(a) : end(a) - end(c))).slice(0, ROWS).sort((a, c) => end(a) - end(c));
         const ts = rows.flatMap((s) => [s.plannedEta, s.actualDelivery ?? s.predictedEta]);
-        return { kind: 'timeline', rows, total: ss.length, from: Math.min(i.now, ...ts), to: Math.max(i.now, ...ts) };
+        return { kind: 'timeline', rows, total: all.length, from: Math.min(i.now, ...ts), to: Math.max(i.now, ...ts) };
       }
       case 'map': {
         const ships = find(f).map((m) => m.s).filter((s) => !s.actualDelivery);

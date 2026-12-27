@@ -9,7 +9,7 @@ import { useKernel } from '@/kernel/kernel';
 import { buildRows, type Row } from '@/kernel/metrics';
 import { pageWithClaude } from '@/kernel/pages/claude';
 import { fillPage } from '@/kernel/pages/fill';
-import { pageByRules, readFilterWords } from '@/kernel/pages/rules';
+import { notRead, pageByRules, readFilterWords } from '@/kernel/pages/rules';
 import { filterWords, pageIdOf, projectPages, readPage, type KeptPage, type PageSpec } from '@/kernel/pages/spec';
 import { NEEDS, railApps, type AppId } from '@/kernel/paths';
 import { CLIENTS } from '@/kernel/ref';
@@ -239,6 +239,7 @@ export function AskPage({ question, kept, onAsk, onClose }: { question: string; 
       setSaving(false);
     }
   };
+  const unread = notRead(question);
   const left = [...made.dropped, ...(filled?.left ?? [])];
   return (
     <div>
@@ -259,6 +260,11 @@ export function AskPage({ question, kept, onAsk, onClose }: { question: string; 
         )}
         {isKept && !kept && <span className="basis-full" role="status">Kept. It is listed when you open Ask the OS, and opens with that day’s data.</span>}
         {err && <span className="basis-full text-red">{err}</span>}
+        {unread.length > 0 && (
+          <div className="basis-full text-amber" role="note" data-testid="page-not-read">
+            Not taken into account: {unread.map((x) => `“${x}”`).join(', ')}. What is shown is wider than you asked.
+          </div>
+        )}
         {left.length > 0 && (
           <div className="basis-full text-amber" role="note" data-testid="page-left-out">
             Left out: {left.join('; ')}.

@@ -162,3 +162,12 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
   if (by) return page([headM('onTime', past), fig('onTime', past), chart('onTime', by, past)], past);
   return { kind: 'cannot', why: 'No client, carrier, place, period or measure in it was recognised, so there is nothing to build a page from.' };
 }
+
+const NOT_READ = /\b(yesterday|(?:this|last|next) (?:quarter|year)|(?:since|before|after|until) (?:yesterday|january|february|march|april|may|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:over|under|above|below|more than|less than|at least) [\d.,]+ ?[a-z%]*|forecasts?|predict\w*)\b/gi;
+/** Words that would narrow the answer and that neither the rules nor a filter can hold. The page says it left them out, so
+ *  "deliveries yesterday" never passes off a longer period as yesterday's. Two clients in one question count too. */
+export function notRead(q: string): string[] {
+  const out = [...new Set((q.match(NOT_READ) ?? []).map((x) => x.toLowerCase().trim()))];
+  const clients = CLIENTS.filter((c) => q.toLowerCase().includes(c.short.toLowerCase()));
+  return clients.length > 1 ? [...out, ...clients.slice(1).map((c) => c.short)] : out;
+}

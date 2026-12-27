@@ -3,7 +3,7 @@
 import { ok, done } from './_ok';
 import { TUNE, HELD } from './askpagequestions';
 import { faults, type Got } from './_askpagescore';
-import { pageByRules } from '../../src/kernel/pages/rules';
+import { notRead, pageByRules } from '../../src/kernel/pages/rules';
 import { pageIdOf, projectPages, readPage, type PageSpec } from '../../src/kernel/pages/spec';
 import { pagePrompt, readWritten } from '../../src/kernel/pages/claude';
 import { fillPage, type FillInput, type Filled } from '../../src/kernel/pages/fill';
@@ -22,8 +22,12 @@ const H = 36e5;
 const miss = (cs: typeof TUNE) => cs.flatMap((c) => { const f = faults(c, pageByRules(c.q, now) as Got); return f.length ? [`${c.q}: ${f.join(', ')}`] : []; });
 ok('the set has at least 60 questions, 20 of them held aside, none twice', TUNE.length + HELD.length >= 60 && HELD.length === 20 && new Set([...TUNE, ...HELD].map((c) => c.q.toLowerCase())).size === TUNE.length + HELD.length);
 ok('the questions the rules were written against all give the right page', miss(TUNE).length === 0, miss(TUNE).join(' | '));
+// Run once when the rules were finished: 19 of 20. The rules were not changed for the miss, so it is written down, not fixed.
+ok('the questions held aside: 19 of 20, with the miss known', miss(HELD).map((x) => x.split(':')[0]).join() === 'what will diesel cost next year', miss(HELD).join(' | '));
 ok('every page the rules lay out passes the check whole', [...TUNE, ...HELD].every((c) => { const r = pageByRules(c.q, now); if (r.kind !== 'page') return true; const x = readPage(r.page); return x.dropped.length === 0 && x.page!.blocks.length === r.page.blocks.length; }));
 ok('“this client” is the one open behind the question', (() => { const r = pageByRules('why is this client unhappy?', now, { client: 'AUR' }); return r.kind === 'page' && r.page.blocks.every((b) => b.filter.client === 'AUR'); })());
+
+ok('words that would narrow it and cannot be held are named', notRead('deliveries yesterday').join() === 'yesterday' && notRead('shipments over 5 tonnes').join() === 'over 5 tonnes' && notRead('Aurum vs Kestrel on time').length === 1 && [...TUNE, ...HELD].filter((c) => c.want).every((c) => !notRead(c.q).length));
 
 // ---------- the check ----------
 const drop = (b: unknown) => readPage({ blocks: [{ kind: 'headline', about: 'shipments', filter: {} }, b] });
@@ -66,6 +70,7 @@ const kesRows = base.rows({ from: now - 90 * 864e5, to: now + 1, client: 'KES' }
 ok('a figure is the catalogue’s own, with its range', JSON.stringify(of(kes, 'figure')[0].cell) === JSON.stringify(MEASURE.onTime.calc(kesRows)) && of(kes, 'figure')[0].cell.lo != null);
 ok('the same page filled later shows later data', (() => { const more = [...exc, { ...exc[0], id: 'new', shipmentId: ships.find((s) => s.plan.clientId === 'KES' && !s.actualDelivery)!.id }]; return of(fill('why is Kestrel unhappy?', { exceptions: more }), 'exceptions')[0].total === of(kes, 'exceptions')[0].total + 1; })());
 ok('where things are leaves out what was delivered', of(fill('where are my shipments right now'), 'action')[0].ids!.length === ships.filter((s) => !s.actualDelivery).length && /under way/.test(of(fill('where are my shipments right now'), 'headline')[0].text));
+ok('arrivals say how many are still to come, and draw those first', (() => { const x = fill('what is due in the next 30 days'); const due = ships.filter((s) => !s.actualDelivery && s.predictedEta >= now && s.predictedEta < now + 30 * 864e5).length; return of(x, 'headline')[0].text.startsWith(`${due} shipment`) && of(x, 'timeline')[0].rows.filter((s) => !s.actualDelivery).length === Math.min(12, due); })());
 ok('a viewer sees no cost or margin, and is told', (() => { const x = fill('margin by client', { role: 'viewer' }); return !x.internal && !of(x, 'figure').length && !of(x, 'chart').length && x.left.length > 0; })());
 ok('an admin does, and the page says it is internal', fill('margin by client').internal && of(fill('margin by client'), 'figure').length === 3);
 ok('a shipper team has no margin or revenue, and no button to client updates', (() => { const s = { kind: 'shipper' as const, app: (a: string, t?: string) => shown('shipper', a, t) }; return !of(fill('margin by client', s), 'figure').length && !of(fill('why is Kestrel unhappy?', s), 'action').some((a) => a.open === 'updates') && fill('why is Kestrel unhappy?', s).left.length > 0; })());

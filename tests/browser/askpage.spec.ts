@@ -109,3 +109,49 @@ test('what to decide, a client left unnamed, and a question no record answers', 
   await shot(page, 'arrivals');
   expect(app.errors).toEqual([]);
 });
+
+// A stand-in for Claude, not Claude: it answers with one good part, one that brings its own figure, and one about everybody.
+test('Claude’s page is checked: what brings its own figure or widens the question is left out and said', async ({ app }) => {
+  const { page } = app;
+  await load(app);
+  await page.addInitScript(() => {
+    const json = async () => ({
+      blocks: [
+        { kind: 'headline', about: 'client', filter: { client: 'KES' } },
+        { kind: 'figure', measure: 'onTime', filter: { client: 'KES' }, value: 99.9 },
+        { kind: 'figure', measure: 'delay', filter: { client: 'KES' } },
+        { kind: 'table', of: 'shipments', filter: {} },
+      ],
+    });
+    (window as unknown as { claude: unknown }).claude = { use: async (n: string) => (n === 'sample' ? Object.assign(json, { json }) : null) };
+  });
+  await page.reload();
+  const dlg = await openAsk(page, 'Why is Kestrel unhappy?');
+  await expect(dlg).toContainText('Claude chose the parts.');
+  await expect(dlg.getByTestId('page-headline')).toContainText('Kestrel');
+  await expect(dlg.getByTestId('page-left-out')).toContainText('only the log may fill it');
+  await expect(dlg.getByTestId('page-left-out')).toContainText('not about the client you asked for');
+  await expect(dlg).not.toContainText('99.9');
+  await expect(dlg.getByRole('region', { name: 'Shipments' })).toHaveCount(0);
+  await shot(page, 'claude');
+  expect(app.errors).toEqual([]);
+});
+
+test('the live workspace: nothing on record is said as that, never as practice data, and kept pages stay apart', async ({ app }) => {
+  const { page } = app;
+  await load(app);
+  const first = await openAsk(page, 'What should I decide before lunch?');
+  await first.getByRole('button', { name: 'Keep this page' }).click();
+  await expect(first.getByRole('button', { name: 'Remove from your pages' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('group', { name: 'Workspace' }).getByRole('button', { name: 'Live' }).click();
+  const dlg = await openAsk(page, 'how did we do last week');
+  await expect(dlg.getByTestId('page-headline')).toContainText('Nothing was delivered');
+  await expect(dlg).not.toContainText('practice data');
+  await dlg.getByRole('button', { name: 'Keep this page' }).click();
+  await page.keyboard.press('Escape');
+  const list = (await openAsk(page)).getByRole('region', { name: 'Pages you kept' });
+  await expect(list).toContainText('how did we do last week');
+  await expect(list).not.toContainText('before lunch');
+  expect(app.errors).toEqual([]);
+});
