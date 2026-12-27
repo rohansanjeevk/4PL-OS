@@ -20,20 +20,9 @@
 //                edge for its no-entry hours for the trip's truck size; each stop then shows those parts
 // Distances are great-circle with a road factor of 1.3, as the simulator's road legs.
 import { legTime, timingNote, truckSize, windowsAt, type ByClass, type NoEntry, type RoadSpan, type RoadTiming } from './roadtime';
+import { DEFAULT_TRIP_SETTINGS, TRIP_TRUCKS, type TripTruck } from './triptrucks';
 
-export interface TripTruck {
-  type: string;
-  kg: number;
-  cbm: number;
-  perKm: number;
-  min: number;
-}
-/** The Indian road trucks the load builder uses (kernel/orders.ts ROAD_IN): sample rates. */
-export const TRIP_TRUCKS: TripTruck[] = [
-  { type: 'Tata 407 (2.5 t)', cbm: 14, kg: 2500, perKm: 28, min: 4500 },
-  { type: '20 ft SXL (7 t)', cbm: 32, kg: 7000, perKm: 44, min: 7500 },
-  { type: '32 ft MXL (15 t)', cbm: 62, kg: 15000, perKm: 62, min: 11000 },
-];
+export { DEFAULT_TRIP_SETTINGS, TRIP_TRUCKS, type TripTruck };
 export interface TripPoint {
   id: string;
   lat: number;
@@ -74,7 +63,6 @@ export interface StopParts {
   /** the drive, rests and wait to this stop in the order they happen (#1078) */
   spans?: RoadSpan[];
 }
-export const DEFAULT_TRIP_SETTINGS = { speedKmh: 40, serviceMin: 45 };
 export interface TripStop {
   destination: string;
   orderIds: string[];

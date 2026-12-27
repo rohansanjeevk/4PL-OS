@@ -3,7 +3,7 @@
 // Practice files only for now, and only in the sandbox. Nothing is saved before the approval, and the questions for the
 // client are drafts a person sends.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { readClientContractWithClaude, readHandlingWithClaude, readPdf } from '@/kernel/ai';
+import { readClientContractWithClaude, readHandlingWithClaude, readPdf } from '@/kernel/aitasks';
 import { money } from '@/kernel/audit';
 import { askFirst, firstOrders, STEPS, type Asked, type FirstOrders, type StepId } from '@/kernel/firstorders';
 import { useKernel } from '@/kernel/kernel';

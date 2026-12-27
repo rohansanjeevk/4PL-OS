@@ -1,7 +1,8 @@
 // What one approval of a new client's setup writes (#1384). It uses the records that exist today (clients, carriers,
 // places, lanes, rate cards, the client's agreement, handling instructions), so each can be corrected later on its own
 // screen. A value that is still a question is never written: it is listed in `left`, and so is what hangs on it.
-import { cleanTerms, termLabel, termsFrom, type ClientTerms, type TermKey } from './clientcontract';
+import { cleanTerms, type ClientTerms, type TermKey } from './clientcontract';
+import { termLabel, termsFrom } from './clientcontractread';
 import type { RateCard, RateCharge } from './audit';
 import { hash } from './ids';
 import type { Instruction } from './instructions';

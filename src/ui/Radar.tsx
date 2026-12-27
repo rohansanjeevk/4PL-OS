@@ -4,7 +4,7 @@ import { useUi } from './Shell';
 import { backtest, KIND_LABEL, truthFor, type Backtest, type Incident } from '@/kernel/radar';
 import { sources } from '@/kernel/sources';
 import { CLIENT, LOC } from '@/kernel/ref';
-import { incidentBrief } from '@/kernel/ai';
+import { incidentBrief } from '@/kernel/aitasks';
 import { ruleIncidentBrief } from '@/kernel/incidentbrief';
 import { Btn, cx, PageHead, rowOpen, Sev, Stat, Waiting } from './bits';
 import { day, rel } from './format';

@@ -5,7 +5,8 @@
 import { ok, done } from './_ok';
 import { readFileSync } from 'node:fs';
 import { gradeReply, type GoldenCase } from '../../src/kernel/aibench';
-import { AiError, briefingProse, classifyTenderReply, draftDispute, extractText, imagesAvailable, reportSummary, rewriteNotice, sampleJson, setSampleProvider } from '../../src/kernel/ai';
+import { AiError, classifyTenderReply, imagesAvailable, sampleJson, setSampleProvider } from '../../src/kernel/ai';
+import { briefingProse, draftDispute, extractText, reportSummary, rewriteNotice } from '../../src/kernel/aitasks';
 
 (globalThis as { window?: unknown }).window ??= {}; // ai.ts looks for the artifact's window.claude first
 

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { ok, done } from './_ok';
-import { extractText, setSampleProvider } from '../../src/kernel/ai';
+import { setSampleProvider } from '../../src/kernel/ai';
+import { extractText } from '../../src/kernel/aitasks';
 import { candidatesOf, readDocument } from '../../src/kernel/docread';
 
 const golden = JSON.parse(readFileSync('tests/fixtures/ai/status-email-818.json', 'utf8'));

@@ -9,7 +9,8 @@
 // The whole thing is one function of the files and the answers given so far: nothing is kept between runs, and
 // nothing is written until a person approves (setupapply.ts). Rules only, unless a person asks for Claude to read the
 // free text as well (`Told.claude`); its values are marked and always wait for a person.
-import { clientContractPrompt, termLabel, TERM_KEYS, type CTerm, type TermKey } from './clientcontract';
+import { TERM_KEYS, type TermKey } from './clientcontract';
+import { clientContractPrompt, termLabel, type CTerm } from './clientcontractread';
 import { locate, passages, readByRules, type Term } from './contract';
 import { money } from './audit';
 import { bareName, type Ccy } from './orders';

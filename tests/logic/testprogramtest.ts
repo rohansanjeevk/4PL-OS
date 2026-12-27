@@ -5,7 +5,8 @@ import { ok, done } from './_ok';
 import { openRouter, jsonFrom, dailyLimitHit } from '../program/openrouter';
 import { SUITES, context, runSuites, statusFacts, captureSyntheticFailures, captureStatusFailures } from '../program/aisuites';
 import { buildSynth4pl } from '../synth/synth4pl';
-import { extractText, setSampleProvider } from '../../src/kernel/ai';
+import { setSampleProvider } from '../../src/kernel/ai';
+import { extractText } from '../../src/kernel/aitasks';
 
 const reply = (content: string, status = 200, extra: Record<string, unknown> = {}) =>
   new Response(JSON.stringify(status === 200 ? { model: 'stand-in/model', provider: 'test', choices: [{ message: { content } }], usage: { prompt_tokens: 10, completion_tokens: 5 } } : extra), { status });
