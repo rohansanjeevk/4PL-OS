@@ -5,7 +5,7 @@
 //                from the log as it was just before the step, by the gates' own functions (bookingagent.ts, ops.ts). Nothing here
 //                decides anything, and neither gate is changed by it
 //   allowed      each limit, what the step came to against it, and whether the limits or a person let it through. The ops room's
-//                ceiling for a day (#1395) counts the moves ordered with this one
+//                ceiling for a day (#1395) counts the moves ordered with this one, and so does the limit all agents share (#1459)
 //   client       a booking's copy leaves out what every carrier charges and their names, and a move's leaves out the other moves
 import type { KernelEvent, ShipmentState } from './types';
 import { isSeal } from './chain';
@@ -23,7 +23,8 @@ import { project } from './projector';
 import { shipSla } from './sla';
 import { EXISTING } from './agents/registry';
 import { isStopped, projectAgents } from './agents/book';
-import { clientCopy, collect, finish, histories, LATEST, namesBut, type Part, type Receipt } from './receipt';
+import { clientCopy, collect, finish, histories, LATEST, namesBut, sharedLine, type Part, type Receipt } from './receipt';
+import { sharedWaits } from './sharedlimit';
 
 const DAY = 24 * H;
 export interface SpendInput {
@@ -57,6 +58,8 @@ function spentLine(items: Spent[], total: number, at: number) {
   if (known !== Number.isFinite(total) || (known && Math.abs(items.reduce((a, i) => a + i.inr!, 0) - total) > 0.005)) throw new Error('What was done alone in the 24 hours before could not be added up, so no receipt was made.');
   return { from: at - DAY, actions: items.length, inr: known ? total : null, items };
 }
+/** The shared limit as one more row, where there was one. */
+const sharedRow = ({ line: l }: ReturnType<typeof sharedLine>) => (l.perDayInr == null || !('ok' in l) ? [] : [{ limit: 'sharedInr', inr: l.comesTo as number | null, most: l.perDayInr, ok: l.ok }]);
 /** Each limit, and what the step came to against it. */
 const tested = (on: boolean, rows: [limit: string, inr: number | null, most: number][]) => rows.map(([limit, inr, most]) => ({ limit, inr, most, ok: on && inr != null && inr <= most }));
 
@@ -141,12 +144,14 @@ export async function bookingReceipt(proposalId: string, x: SpendInput): Promise
   add('spent', spent);
   const cost = made?.costInr ?? p.totalInr;
   add('money', { proposedInr: p.totalInr, ...(made ? { doneInr: made.costInr } : {}) });
-  add('allowed', { by: made?.alone ? 'limits' : made || p.decided ? 'a person' : 'nobody', on, tests: tested(on, [['perBookingInr', cost, lim.perBookingInr], ['perDayInr', spent.inr == null ? null : spent.inr + cost, lim.perDayInr]]), waits: made?.alone ? [] : p.waits });
+  const shared = sharedLine(before, when, cost, !!made?.alone, spent.inr ?? Infinity);
+  add('shared', shared.line);
+  add('allowed', { by: made?.alone ? 'limits' : made || p.decided ? 'a person' : 'nobody', on, tests: [...tested(on, [['perBookingInr', cost, lim.perBookingInr], ['perDayInr', spent.inr == null ? null : spent.inr + cost, lim.perDayInr]]), ...sharedRow(shared)], waits: made?.alone ? [] : p.waits });
 
   if (p.decided) add('decision', { decision: p.decided.decision, at: p.decided.at, by: 'a person' });
   else add('decision', { decision: made?.alone ? 'alone, within limits' : 'none yet', by: made?.alone ? 'nobody' : null });
   const said = [p.decided?.reason, p.cancelled?.reason && `cancelled because ${p.cancelled.reason}`].filter(Boolean).join('; ');
-  add('people', { ...(p.decided ? { decidedBy: x.nameOf(p.decided.by) } : {}), ...(said ? { said } : {}), ...(lim.by ? { limitsSetBy: x.nameOf(lim.by) } : {}) });
+  add('people', { ...(p.decided ? { decidedBy: x.nameOf(p.decided.by) } : {}), ...(said ? { said } : {}), ...(lim.by ? { limitsSetBy: x.nameOf(lim.by) } : {}), ...(shared.by ? { sharedSetBy: x.nameOf(shared.by) } : {}) });
   if (made) {
     const mine = new Set(made.legs.map((l) => l.tenderId));
     const wrote = events.filter((e) => (e.type === 'AGENT_BOOKING_DECIDED' && e.proposalId === p.id && e.decision === 'approved') || (e.type === 'AGENT_BOOKING_MADE' && e.proposalId === p.id) || (e.type === 'TENDER_SENT' && mine.has(e.tender.id)) || (e.type === 'TENDER_RESPONSE' && mine.has(e.tenderId)) || (e.type === 'SPOT_AWARDED' && offers.has(e.offerId) && e.recordedAt >= made.at));
@@ -252,8 +257,10 @@ export async function moveReceipt(planId: string, moveId: string, x: SpendInput)
   const moves = (alone ? acted!.approved : [a.id]).map((m) => ({ moveId: m, inr: m === a.id ? cost : (plan.actions.find((o) => o.id === m)?.costInr ?? 0) }));
   const together = moves.reduce((n, m) => n + m.inr, 0);
   add('together', { planId: plan.id, moves, inr: together });
-  const tests = tested(on, [['perActionInr', cost, lim.perActionInr], ['perIncidentInr', together, lim.perIncidentInr], ['perDayInr', spent.inr == null ? null : spent.inr + together, lim.perDayInr]]);
-  const waits = alone ? [] : [...(standing?.earned ? [] : ['This kind of move had not earned being ordered alone.']), ...(a.avoidedInr >= cost ? [] : ['It costs more than it is expected to avoid.'])];
+  const shared = sharedLine(before, when, together, alone);
+  add('shared', shared.line);
+  const tests = [...tested(on, [['perActionInr', cost, lim.perActionInr], ['perIncidentInr', together, lim.perIncidentInr], ['perDayInr', spent.inr == null ? null : spent.inr + together, lim.perDayInr]]), ...sharedRow(shared)];
+  const waits = alone ? [] : [...(standing?.earned ? [] : ['This kind of move had not earned being ordered alone.']), ...(a.avoidedInr >= cost ? [] : ['It costs more than it is expected to avoid.']), ...sharedWaits(together, before, when)];
   add('allowed', { by: alone ? 'limits' : order || turnedDown ? 'a person' : 'nobody', on, tests, waits });
 
   if (alone) add('decision', { decision: 'alone, within limits', by: 'nobody' });
@@ -261,7 +268,7 @@ export async function moveReceipt(planId: string, moveId: string, x: SpendInput)
   else add('decision', { decision: 'none yet', by: null });
   const why = turnedDown && events.flatMap((e) => (e.type === 'MOVE_DECLINED' && e.planId === plan.id && e.moveId === a.id ? [e.reason] : [])).pop();
   const person = order && !alone ? decided!.actor : turnedDown?.by;
-  add('people', { ...(person ? { decidedBy: x.nameOf(person) } : {}), ...(why ? { said: why } : {}), ...(lim.by ? { limitsSetBy: x.nameOf(lim.by) } : {}) });
+  add('people', { ...(person ? { decidedBy: x.nameOf(person) } : {}), ...(why ? { said: why } : {}), ...(lim.by ? { limitsSetBy: x.nameOf(lim.by) } : {}), ...(shared.by ? { sharedSetBy: x.nameOf(shared.by) } : {}) });
   if (order) {
     const wrote = [order, decided!, ...(alone ? [acted!] : [])] as KernelEvent[];
     add('done', { proposalId: id, at: order.recordedAt, alone, by: alone ? 'the agent' : 'a person', wrote: wrote.map((e) => e.id) });

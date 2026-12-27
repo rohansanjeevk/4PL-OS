@@ -232,6 +232,7 @@ export type KernelEvent =
   | (Base & import('./roadtime').RoadTimeEvent) // road speeds, rests and city no-entry hours (#459)
   | (Base & import('./scenario').ScenarioEvent)
   | (Base & import('./sensors').SensorEvent)
+  | (Base & import('./sharedlimit').SharedLimitEvent) // the one daily limit every agent acting alone shares (#1459), admin only
   | (Base & import('./sharedloads').SharedLoadEvent)
   | (Base & import('./sheets').ScorecardEvent)
   | (Base & import('./shipsheet').ShipSheetEvent) // an imported shipment taken out again (#1204)

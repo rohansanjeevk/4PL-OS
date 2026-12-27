@@ -1,6 +1,7 @@
 // The most all agents could do in a day (#1382): the figure by rule equals a search of every sequence through the functions the
 // gates use, the solver's own answer; and no random run of the real gates goes above it. The ops room's day is in roomceilingtest.ts.
 import { ok, done } from './_ok';
+import { sharedAt } from './_shared';
 import { projectAgents, limitErrors, type AgentBook } from '../../src/kernel/agents/book';
 import { bookOf, decideEvents, doneEvents, guardAgents, limitsEvent, modeEvent, recordRun, aloneNow, type GateCtx } from '../../src/kernel/agents/gate';
 import { effectId, makeFacts, type Draft, type DutyModule } from '../../src/kernel/agents/contract';
@@ -22,7 +23,8 @@ import { askRule, changeLine, channelsOf, CHEAPEST_MOVE_INR, exposureModel, prov
 
 const H = 36e5;
 const T0 = Date.UTC(2026, 11, 1);
-const zero = settingsOf([], 'sandbox');
+// each part by its own limits: the one they share (#1459) is out of the way here, and is proved in sharedlimittest.ts
+const zero = { ...settingsOf([], 'sandbox'), sharedInr: 1e12 };
 const D = 'finance.audit' as const;
 const duty = (s: ExposureSettings, limits: { perDay: number; perActionInr: number; perDayInr: number }, id: string = D): ExposureSettings => ({ ...s, duties: s.duties.map((d) => (d.id === id ? { ...d, mode: 'alone', limits } : d)) });
 const booked = (s: ExposureSettings, perBookingInr: number, perDayInr: number) => withChange(s, { booking: { perBookingInr, perDayInr } });
@@ -48,7 +50,7 @@ const talks = { ...full, outreach: { kinds: ['status' as const], stopped: false 
 ok('and no message leaves alone in the live workspace', worstDay(talks).messages.kinds.length === 1 && worstDay(talks).messages.perNegotiation === 3 && !worstDay({ ...talks, workspace: 'live' }).messages.kinds.length && worstDay({ ...talks, workspace: 'live' }).messages.perNegotiation === 0);
 ok('a job that spends nothing is counted by its actions, not in rupees', (() => { const c = channelsOf(duty(zero, { perDay: 5, perActionInr: 1000, perDayInr: 1000 }, 'intake.post'))[0]; return c.perDayInr === 0 && c.actions === 5 && c.records.includes('record steps on shipments'); })());
 const ev = (type: string, body: object, at = T0, actor = 'boss') => ({ id: `${type}${at}`, aggregateId: 'x', shipmentId: '_agents', type, occurredAt: at, recordedAt: at, source: 'manual', actor, ...body }) as unknown as KernelEvent;
-const LOG = [ev('AGENT_MODE_SET', { duty: D, mode: 'alone' }), ev('AGENT_LIMITS_SET', { duty: D, limits: { perDay: 4, perActionInr: 100, perDayInr: 300 } }), ev('AGENT_BOOKING_LIMITS_SET', { perBookingInr: 50, perDayInr: 200 }), ev('OPS_LIMITS_SET', { level: 2, perActionInr: 5000, perIncidentInr: 9000, perDayInr: 12_000 }), ev('OUTREACH_ALONE_SET', { kinds: ['pod'] })];
+const LOG = [ev('AGENT_SHARED_LIMIT_SET', { perDayInr: 1e6 }), ev('AGENT_MODE_SET', { duty: D, mode: 'alone' }), ev('AGENT_LIMITS_SET', { duty: D, limits: { perDay: 4, perActionInr: 100, perDayInr: 300 } }), ev('AGENT_BOOKING_LIMITS_SET', { perBookingInr: 50, perDayInr: 200 }), ev('OPS_LIMITS_SET', { level: 2, perActionInr: 5000, perIncidentInr: 9000, perDayInr: 12_000 }), ev('OUTREACH_ALONE_SET', { kinds: ['pod'] })];
 const read = settingsOf(LOG, 'sandbox');
 ok('the settings in force are read from the log', worstDay(read).moneyInr === 12_500 && read.outreach.kinds.join() === 'pod');
 ok('stopping the Checker leaves everything that spends to a person', !channelsOf(settingsOf([...LOG, ev('AGENT_STOPPED', { scope: 'checker' }, T0 + 1)], 'sandbox')).length);
@@ -82,7 +84,7 @@ for (let perDay = 0; perDay <= 4; perDay++)
     }
 ok(`a job’s worst day equals the largest total any sequence reaches (${tried} settings)`, !wrong, wrong);
 const bookBook = (per: number, day: number, spent: number[]) => ({ limits: { perBookingInr: per, perDayInr: day }, changes: [], proposals: new Map(spent.map((c, i) => [`p${i}`, { id: `p${i}`, loadId: `x${i}`, legs: [], status: 'booked', made: { alone: true, at: T0, costInr: c, legs: [] } }])) }) as unknown as BookingBook;
-const empty = { events: [], loads: new Map(), shipments: new Map(), now: T0 + 1 } as Parameters<typeof bookingErrors>[2];
+const empty = { events: [sharedAt(T0)], loads: new Map(), shipments: new Map(), now: T0 + 1 } as Parameters<typeof bookingErrors>[2];
 wrong = '';
 tried = 0;
 for (let per = 0; per <= 6; per++)
@@ -101,7 +103,7 @@ for (const [per, plan, day] of [[4000, 4000, 4000], [5000, 14_000, 20_000], [700
   for (let p = 0; p < 60; p++) {
     const costs = [...Array.from({ length: 5 }, () => per), plan % per || per, (day - spent) % per || per];
     const actions = costs.map((costInr, i) => ({ id: `a${i}`, kind: 'HOT_BOX', costInr, avoidedInr: costInr * 1000, uses: [] }));
-    const ids = withinLimits({ actions, resources: [] } as unknown as Parameters<typeof withinLimits>[0], l, new Set(['HOT_BOX' as const]), spent);
+    const ids = withinLimits({ actions, resources: [] } as unknown as Parameters<typeof withinLimits>[0], l, new Set(['HOT_BOX' as const]), spent, Infinity);
     const cost = actions.filter((a) => ids.includes(a.id)).reduce((n, a) => n + a.costInr, 0);
     if (cost > plan) wrong = `${per}/${plan}: ${cost} on one plan`;
     spent += cost;
@@ -123,12 +125,13 @@ for (let i = 0; i < N; i++) {
   if (r() < 0.5) s = duty(s, { perDay: pick(9), perActionInr: pick(5) * 100, perDayInr: pick(5) * 100 }, 'intake.post');
   if (r() < 0.8) s = booked(s, pick(9) * 13_333, pick(9) * 50_000);
   if (r() < 0.3) s = room(s, pick(9) * 2500, pick(9) * 10_000, pick(9) * 15_000);
+  if (r() < 0.6) s = { ...s, sharedInr: pick(9) * 40_000 };
   const p = await proveWorstDay(s);
   if (p.status === 'agrees') agree++;
   else said = `${p.status} ${p.moneyInr} ${worstDay(s).moneyInr}\n${exposureModel(s)}`;
 }
 ok(`the solver’s most equals the rule’s on ${N} random settings`, agree === N, said);
-const openEnd = exposureModel(room(zero, 5000, 10_000, 30_000)).replace(/ c\d+: v0 <= 30000\n/, '');
+const openEnd = exposureModel(room(zero, 5000, 10_000, 30_000)).replace(/ c\d+: v0 <= 30000\n/, '').replace(/ c\d+: \+ v0 <= [\d.e+]+\n/, '');
 ok('and it would notice a part with no limit for the day', /unbounded/i.test((await solveLp(openEnd)).Status), openEnd);
 
 // ---------- random runs of the agents' gate ----------
@@ -175,6 +178,8 @@ for (let i = 0; i < RUNS; i++) {
   now = start + 1000;
   const l = { perDay: 1 + pick(5), perActionInr: 200 + pick(8) * 100, perDayInr: 300 + pick(12) * 100 };
   put([limitsEvent(D, l, gctx())]);
+  // in half the runs the limit all agents share is the lower of the two
+  log.push(sharedAt(now, r() < 0.5 ? 200 + pick(8) * 100 : 1e9));
   const most = worstDay(settingsOf(log, 'sandbox'));
   let k = 0;
   while (now < start + 60 * H) {
@@ -230,7 +235,7 @@ reached = 0;
 for (let i = 0; i < 5; i++) {
   const per = Math.round(cost * (1 + r() * 0.6)),
     day = i === 0 ? cost * 2 : Math.round(cost * (1.2 + r() * 4));
-  const wrote: KernelEvent[] = [{ ...ev('AGENT_BOOKING_LIMITS_SET', { perBookingInr: per, perDayInr: day }, NOW - 60_000), shipmentId: '_booking' }];
+  const wrote: KernelEvent[] = [{ ...ev('AGENT_BOOKING_LIMITS_SET', { perBookingInr: per, perDayInr: day }, NOW - 60_000), shipmentId: '_booking' }, sharedAt(NOW - 60_000, i % 2 ? Math.round(cost * (1.1 + r() * 2)) : 1e12)];
   let at = NOW;
   for (const c of cases) {
     at += Math.round((0.5 + r() * 7) * H);
@@ -263,8 +268,8 @@ const piloted = (l: KernelEvent[]) => l.map((e) => (e.type === 'LOAD_PLANNED' &&
 above = '';
 let sent = 0,
   desk = 0;
-for (let i = 0; i < 5; i++) {
-  const wrote: KernelEvent[] = [{ ...ev('AGENT_BOOKING_LIMITS_SET', { perBookingInr: Math.round(cost * 1.3), perDayInr: Math.round(cost * (1.5 + r() * 2)) }, NOW - 60_000), shipmentId: '_booking' }];
+for (let i = 0; i < 8; i++) {
+  const wrote: KernelEvent[] = [{ ...ev('AGENT_BOOKING_LIMITS_SET', { perBookingInr: Math.round(cost * 1.3), perDayInr: Math.round(cost * (1.5 + r() * 2)) }, NOW - 60_000), shipmentId: '_booking' }, sharedAt(NOW - 60_000, i % 2 ? Math.round(cost * (1.2 + r())) : 1e12)];
   const did: { at: number; inr: number }[] = [];
   let at = NOW;
   for (const c of cases) {

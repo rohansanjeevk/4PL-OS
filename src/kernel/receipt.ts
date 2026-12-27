@@ -24,6 +24,7 @@ import { isDesk, type Proposal } from './agents/contract';
 import { DUTIES, needsTwin } from './agents/registry';
 import { agentStandings, bareLimits, isStopped, limitsOf, modeOf, projectAgents } from './agents/book';
 import { projectRoutines } from './agents/taughtlist';
+import { sharedLimit, sharedParts } from './sharedlimit';
 
 const DAY = 864e5;
 export type LineKind =
@@ -46,6 +47,7 @@ export type LineKind =
   | 'money'
   | 'options'
   | 'together'
+  | 'shared'
   | 'allowed'
   | 'decision'
   | 'people'
@@ -73,6 +75,7 @@ export const LINE_LABEL: Record<LineKind, string> = {
   money: 'The money',
   options: 'The carriers it chose from',
   together: 'Counted against the limit for one plan',
+  shared: 'The limit all agents share',
   allowed: 'Which limit allowed it',
   decision: 'Who decided',
   people: 'Names',
@@ -222,6 +225,17 @@ export async function finish(out: Part[], version: 1 | 2): Promise<Receipt> {
   return { kind: '4pl-os/receipt', version, copy: 'full', digest: link, lines, how: HOW, notProved: NOT_PROVED };
 }
 
+/** The limit all agents share (#1459) as it stood just before a step, what each had spent alone, and where the step takes it. A step
+ *  done alone before there was one says so. `desk` is the bookings' own figure, where the caller has it. */
+export function sharedLine(before: KernelEvent[], when: number, stepInr: number, alone: boolean, desk?: number) {
+  const { perDayInr, at, by } = sharedLimit(before);
+  if (alone && !perDayInr) return { line: { perDayInr: null }, by };
+  const parts = sharedParts(before, when, desk);
+  const spent = parts.reduce((a, p) => a + p.inr, 0);
+  const known = (v: number) => (Number.isFinite(v) ? v : null);
+  return { line: { perDayInr, ...(at ? { setAt: at } : {}), from: when - DAY, spentInr: known(spent), parts: parts.map((p) => ({ ...p, inr: known(p.inr) })), stepInr, comesTo: known(spent + stepInr), ok: perDayInr > 0 && spent + stepInr <= perDayInr }, by };
+}
+
 /** The receipt in full. Throws where there is nothing to make one from, or where a history no longer matches its seals. */
 export async function receiptOf(x: ReceiptInput): Promise<Receipt> {
   const { events } = x;
@@ -281,11 +295,13 @@ export async function receiptOf(x: ReceiptInput): Promise<Receipt> {
     add('spent', { from: p.done.at - DAY, actions: earlier.length, inr: earlier.reduce((a, e) => a + e.inr, 0), items: earlier });
   }
   add('money', { proposedInr: p.moneyInr, ...(p.done ? { doneInr: p.done.moneyInr } : {}) });
+  const shared = p.done?.moneyInr ? sharedLine(before, when, p.done.moneyInr, p.done.alone) : null;
+  if (shared) add('shared', shared.line);
 
   // ---- who, what and how it turned out ----
   if (p.decided) add('decision', { decision: p.decided.decision, at: p.decided.at, by: 'a person' });
   else add('decision', { decision: p.done?.alone ? 'alone, within limits' : 'none yet', by: p.done?.alone ? 'nobody' : null });
-  add('people', { ...(p.decided ? { decidedBy: x.nameOf(p.decided.by), ...(p.decided.reason ? { said: p.decided.reason } : {}) } : {}), ...(lim.by ? { limitsSetBy: x.nameOf(lim.by) } : {}) });
+  add('people', { ...(p.decided ? { decidedBy: x.nameOf(p.decided.by), ...(p.decided.reason ? { said: p.decided.reason } : {}) } : {}), ...(lim.by ? { limitsSetBy: x.nameOf(lim.by) } : {}), ...(shared?.by ? { sharedSetBy: x.nameOf(shared.by) } : {}) });
   if (p.done) {
     add('done', { proposalId: p.id, at: p.done.at, alone: p.done.alone, by: isDesk(p.done.by) ? 'the agent' : 'a person', wrote: p.done.effects });
     const wrote = new Set(p.done.effects);
@@ -331,6 +347,7 @@ export function clientCopy(r: Receipt, s: ShipmentState | null, others: Iterable
       case 'spent':
       case 'money':
       case 'together':
+      case 'shared':
       case 'allowed':
         return 'It holds internal amounts.';
       case 'options':
@@ -394,6 +411,7 @@ export const LIMIT_WORDS: [string, string][] = [
   ['perActionInr', 'for one move'],
   ['perIncidentInr', 'for one plan'],
   ['perDayInr', 'in 24 hours'],
+  ['sharedInr', 'for all agents in 24 hours'],
 ];
 /** One line of the receipt as a person reads it. */
 export function lineWords(l: Line): string {
@@ -441,6 +459,11 @@ export function lineWords(l: Line): string {
       return (d.legs as any[]).map((g) => `Leg ${g.legSeq}, ${g.from} to ${g.to}: ${g.options.map((o: any) => `${o.rank}. ${o.name}, ${rs(o.rateInr)} (${o.price.toLowerCase()})${o.partyId === g.chosen ? ', chosen' : ''}`).join('; ') || 'nobody passed the checks'}.${g.leftOut.length ? ` Left out: ${g.leftOut.map((o: any) => `${o.name} (${o.why})`).join(', ')}.` : ''}`).join(' ');
     case 'together':
       return d.moves.length === 1 ? `This move only, ${rs(d.inr)}.` : `${d.moves.length} moves ordered alone together, this one included, ${rs(d.inr)}.`;
+    case 'shared': {
+      if (d.perDayInr == null) return 'There was none yet when it went ahead.';
+      const who = (d.parts as any[]).map((p) => `${p.name} ${rs(p.inr)}`).join(', ');
+      return `${rs(d.perDayInr)} in 24 hours. Agents had spent ${rs(d.spentInr)} alone before it${who ? ` (${who})` : ''}, and it brings that to ${rs(d.comesTo)}${d.ok ? '' : ', which the limit does not allow alone'}.`;
+    }
     case 'allowed': {
       const each = (d.tests as any[]).map((t) => `${rs(t.inr)} against ${rs(t.most)} ${LIMIT_WORDS.find(([k]) => k === t.limit)?.[1] ?? ''}`).join('; ');
       const lead = d.by === 'limits' ? 'It was inside every limit, so it went ahead alone' : `${d.by === 'a person' ? 'None: a person decided' : 'None: it waits for a person'}. ${d.on ? 'Measured against the limits' : 'Acting alone was off'}`;
@@ -449,7 +472,7 @@ export function lineWords(l: Line): string {
     case 'decision':
       return d.by === 'a person' ? `A person ${{ approved: 'approved it', changed: 'did something else', refused: 'refused it' }[d.decision as string]}, ${utc(d.at)}.` : d.by === 'nobody' ? 'Nobody: it was done alone, within limits.' : 'Nobody has decided yet.';
     case 'people':
-      return [d.decidedBy && `Decided by ${d.decidedBy}${d.said ? `, who said: ${d.said}` : ''}`, d.limitsSetBy && `Limits set by ${d.limitsSetBy}`].filter(Boolean).join('. ') || 'Nobody is named.';
+      return [d.decidedBy && `Decided by ${d.decidedBy}${d.said ? `, who said: ${d.said}` : ''}`, d.limitsSetBy && `Limits set by ${d.limitsSetBy}`, d.sharedSetBy && `Shared limit set by ${d.sharedSetBy}`].filter(Boolean).join('. ') || 'Nobody is named.';
     case 'done':
       return `${utc(d.at)}, by ${d.by}. It wrote ${d.wrote.length} record${d.wrote.length === 1 ? '' : 's'}.`;
     case 'outcome':

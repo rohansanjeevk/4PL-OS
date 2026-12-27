@@ -3,11 +3,12 @@
 // what the card allows, diesel prices from a sheet, and approved carrier charges passed through to a client.
 import { ok, done } from './_ok';
 import { chargeFromText, matchInvoices, projectAudit, type Invoice, type RateCard } from '../../src/kernel/audit';
-import { allowedText, dieselFor, fuelSurcharge, gatesFrom, passThroughLines, projectDiesel, readDiesel, sampleDieselRows, termsErrors, weekStart, type FuelClause } from '../../src/kernel/surcharges';
+import { allowedText, dieselFor, fuelSurcharge, gatesFrom, passThroughLines, projectDiesel, sampleDieselRows, termsErrors, weekStart, type FuelClause } from '../../src/kernel/surcharges';
 import { projectDocks, dayStart } from '../../src/kernel/docks';
 import { guessMapping, toRecords } from '../../src/kernel/sheets';
 import { cleanTerms } from '../../src/kernel/clientcontract';
 import { allows } from '../../src/kernel/roles';
+import { readDiesel } from '../../src/kernel/sheetreads';
 
 const H = 36e5;
 const D = 864e5;

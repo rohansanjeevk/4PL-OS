@@ -128,6 +128,7 @@ import { RISK_EVENT_FAMILY } from './risk';
 import { ROAD_TIME_EVENT_FAMILY } from './roadtime';
 import { SCENARIO_EVENT_FAMILY } from './scenario';
 import { SENSOR_EVENT_FAMILY } from './sensors';
+import { SHARED_LIMIT_EVENT_FAMILY } from './sharedlimit';
 import { SHARED_LOAD_EVENT_FAMILY } from './sharedloads';
 import { SCORECARD_EVENT_FAMILY } from './sheets';
 import { SHIP_SHEET_EVENT_FAMILY } from './shipsheet';
@@ -304,6 +305,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...SCENARIO_EVENT_FAMILY,
   ...SCORECARD_EVENT_FAMILY,
   ...SENSOR_EVENT_FAMILY,
+  ...SHARED_LIMIT_EVENT_FAMILY,
   ...SHARED_LOAD_EVENT_FAMILY,
   ...SHARING_EVENT_FAMILY,
   ...SHIP_SHEET_EVENT_FAMILY,

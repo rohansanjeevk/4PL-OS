@@ -94,6 +94,8 @@ export const FeedHealth = on(() => import('./FeedHealth'), 'FeedHealth');
 export const StaleNote = on(() => import('./StaleNote'), 'StaleNote');
 // Sim & data → Practice readers (#1287): the offline sample readers, loaded only when opened
 export const PracticeReaders = on(() => import('./PracticeReaders'), 'PracticeReaders');
+// The banner after an admin changes what may go ahead alone (#247, #1459)
+export const ActingAloneBanner = on(() => import('./ActingAloneBanner'), 'ActingAloneBanner');
 // Sim & data → Outside agents (#1389): signed mandates and a practice deal, loaded only when opened
 export const OutsideAgents = on(() => import('./OutsideAgents'), 'OutsideAgents');
 // Sim & data → Security and privacy (#487): the security pack and AI off per client
