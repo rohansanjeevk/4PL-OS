@@ -8,6 +8,8 @@ export default defineConfig({
   timeout: 120_000,
   expect: { timeout: 15_000 },
   fullyParallel: true,
+  // measured on 27 December 2026 (#879): three or four at once saved 5 to 8%, about what two runs of the same code differ by,
+  // and four made a map test fail. The four processors are already busy drawing maps
   workers: process.env.CI ? 2 : undefined,
   retries: process.env.CI ? 1 : 0,
   forbidOnly: !!process.env.CI,
