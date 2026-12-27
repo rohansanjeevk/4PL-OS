@@ -420,6 +420,7 @@ export const ruleText = (r: StandingRule) => `${CLIENT[r.clientId]?.short ?? r.c
  * a choice that keeps them. An order with none is named in a note and planned without the rule.
  */
 export function wishesFor(x: PlanInput, kept: KeptWish[], rules: StandingRule[]): { wishes: Wish[]; notes: string[] } {
+  if (!kept.length && !rules.length) return { wishes: [], notes: [] };
   const free = buildBook({ ...x, wishes: [] }).book;
   const ids = new Set(free.orders.map((o) => o.id));
   const notes: string[] = [];

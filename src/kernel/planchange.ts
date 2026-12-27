@@ -14,6 +14,7 @@
 // Loads already approved are not open orders any more, so they are never moved. Every hard rule holds as in the plan itself.
 import { buildBook, figuresOf, loadOn, mayShare, ruleBreaks, runPlan, type Book, type Built, type HeldLoad, type OnePlan, type PlanInput, type PlanLoad } from './oneplan';
 import { solveMip } from './optimise';
+import type { OrderState } from './orders';
 
 /** What moving an order off its load must save to be worth explaining: an assumption. */
 export const STAY_INR = 3000;
@@ -125,6 +126,18 @@ export function movesOf(job: Pick<ChangeJob, 'built' | 'was'>, loads: PlanLoad[]
   return { moved, added: b.orders.filter((o) => !job.was[o.id]).map((o) => o.id), loads: new Set(moved.map((id) => job.was[id])).size, of: new Set(Object.values(job.was)).size };
 }
 
+/** What is different for the open orders since a plan was made, by order. `back`: orders whose approved load was cancelled. */
+export function changesSince(was: Iterable<OrderState>, open: Iterable<OrderState>, approved: Set<string>, back: Set<string>): { fresh: string[]; moved: string[]; gone: string[] } {
+  const old = new Map([...was].map((o) => [o.id, o]));
+  const now = new Map([...open].map((o) => [o.id, o]));
+  const same = (a: OrderState, c: OrderState) => a.readyAt === c.readyAt && a.requiredAt === c.requiredAt && a.weightKg === c.weightKg && a.volumeCbm === c.volumeCbm && a.origin === c.origin && a.destination === c.destination;
+  return {
+    fresh: [...now.keys()].filter((id) => !old.has(id) || back.has(id)),
+    moved: [...now].filter(([id, o]) => old.has(id) && !approved.has(id) && !back.has(id) && !same(old.get(id)!, o)).map(([id]) => id),
+    gone: [...old.keys()].filter((id) => !now.has(id) && !approved.has(id)),
+  };
+}
+
 export interface Changed {
   plan: OnePlan;
   moves: Moves;
@@ -143,7 +156,10 @@ export async function planChange(job: ChangeJob, o: { seconds?: number; solve?: 
   if (whole) await o.onStep?.(as(first));
   const over = b.co2CapKg != null && today.co2Kg > b.co2CapKg;
   const r = await runPlan(b, { from: first, lateAs: b.noLater && !over ? built.today : null, only, near: true, ok: b.co2CapKg == null || figuresOf(b, first).co2Kg <= b.co2CapKg, seconds: o.seconds ?? CHANGE_SECONDS, solve: o.solve ?? solveMip, onStep: o.onStep && ((q) => o.onStep!(as(q.loads))) });
-  if (r.failed) return as(first, `The solver could not run here, so the orders that changed are on the cheapest load that fits them (${r.failed}).`);
+  if (r.failed) {
+    const c = as(first, `The solver could not run here, so the orders that changed are on the cheapest load that fits them (${r.failed}).`);
+    return { ...c, plan: { ...c.plan, method: 'step by step' } };
+  }
   if (r.none) return as(first, 'The solver found nothing better in the time, so the orders that changed are on the cheapest load that fits them. Plan everything again to look further.');
   return as(r.loads);
 }
