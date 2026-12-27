@@ -35,8 +35,7 @@ export const COMPANIES = {
 export const LENGTHS = [
   { days: 30, label: '30 days' },
   { days: 90, label: '90 days' },
-  { days: 180, label: 'Half a year' },
-  { days: 365, label: 'A year' },
+  // half a year and a year come back when the runner is quicker
 ] as const;
 export const WORLDS: Record<Roughness, { label: string; what: string }> = {
   calm: { label: 'Calm', what: 'most parties answer and bill correctly' },

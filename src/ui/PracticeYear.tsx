@@ -143,7 +143,7 @@ function Setup({ choice: c, set, busy, onRun, again }: { choice: Choice; set: (c
     <section aria-label="What to run" className="px-5 py-4">
       <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
         <Pick label="Company" value={c.company} set={(company) => set({ ...c, company })} disabled={busy} options={(Object.keys(COMPANIES) as Choice['company'][]).map((v) => ({ v, label: COMPANIES[v].label }))} note={COMPANIES[c.company].what} />
-        <Pick label="Length" value={c.days} set={(days) => set({ ...c, days })} disabled={busy} options={LENGTHS.map((x) => ({ v: x.days as number, label: x.label }))} note={c.days > 30 ? 'Slow: 90 days takes more than ten times as long to work out as 30.' : 'The quickest. Longer runs take much longer to work out.'} />
+        <Pick label="Length" value={c.days} set={(days) => set({ ...c, days })} disabled={busy} options={LENGTHS.map((x) => ({ v: x.days as number, label: x.label }))} note={`${c.days > 30 ? 'Slow: this takes more than ten times as long to work out as 30 days. ' : ''}Longer runs come when the runner is quicker.`} />
         <Pick label="Outside world" value={c.world} set={(world) => set({ ...c, world })} disabled={busy} options={ROUGHNESS.map((v) => ({ v, label: WORLDS[v].label }))} note={`Carriers, clients and brokers: ${WORLDS[c.world].what}.`} />
         <Pick
           label="What agents may do alone"
