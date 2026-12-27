@@ -18,7 +18,14 @@ export type PathId = 'operations' | 'planning' | 'finance' | 'commercial' | 'sus
 
 export type PathEvent =
   | { type: 'PATHS_CHOSEN'; paths: PathId[] }
-  | { type: 'PATH_DEFAULT_SET'; scope: 'role' | 'person'; key: string; paths: PathId[] | null };
+  | { type: 'PATH_DEFAULT_SET'; scope: 'role' | 'person'; key: string; paths: PathId[] | null }
+  | { type: 'PATH_DEFAULT_SET'; scope: 'team'; key: 'menu'; paths: null; menu: MenuChoice | null }; // the team's menu, read by menu.ts (#1406)
+
+/** The apps a team keeps in the bar, and the ready-made menu it started from (menu.ts). */
+export interface MenuChoice {
+  package: string;
+  apps: AppId[];
+}
 
 /** Security-pack family of each PathEvent (#487): a new type above does not type-check until it is mapped here. */
 export const PATH_EVENT_FAMILY: Record<PathEvent['type'], FamilyId> = {
