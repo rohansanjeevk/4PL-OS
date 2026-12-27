@@ -239,11 +239,11 @@ export const APP_TOURS: AppTour[] = [
     id: 'app-analytics',
     app: 'analytics',
     lesson: 'an-ranges',
-    screens: ['Analytics', 'DemandPlanning', 'SupplyPlanning', 'PlanMoney', 'MlBench'],
+    screens: ['Analytics', 'DemandPlanning', 'SupplyPlanning', 'PlanMoney', 'MlBench', 'YourApps'],
     title: 'Analytics',
     blurb: 'Every measure from one definition, with its range, and only real changes called out.',
     steps: [
-      { title: 'Dashboard and KPI tree', body: 'On-time rate, transit time, exceptions and cost for the period, each with its range; the KPI tree breaks them down by mode, carrier, [[lane]] and stage. What changed calls out only moves too large to be chance, the Workbench asks the data in SQL, read only, and the [[ML bench]] trains a prediction, such as a lane’s rate, and checks it against the past.', route: 'analytics', click: ['Dashboard'], target: 'Dashboard', lesson: 'an-ml-bench' },
+      { title: 'Dashboard and KPI tree', body: 'On-time rate, transit time, exceptions and cost for the period, each with its range; the KPI tree breaks them down by mode, carrier, [[lane]] and stage. What changed calls out only moves too large to be chance, the Workbench asks the data in SQL, read only, and the [[ML bench]] trains a prediction, such as a lane’s rate, and checks it against the past. Your apps holds small screens made for your team.', route: 'analytics', click: ['Dashboard'], target: 'Dashboard', lesson: 'an-ml-bench' },
       { title: 'Carrier review pack', body: 'One carrier’s quarter from its own records only, ready to hand over: on-time by [[lane]], claims, rates against the market, and the actions agreed.', route: 'analytics', click: ['Carriers'], target: 'Quarterly review pack for one carrier', lesson: 'money-carrier-review' },
       { title: 'Tenders, spend and cost to serve', body: 'Draft a [[tender]] from the last twelve months of completed legs, or offer one uncovered load to a pool of carriers at once as a [[spot load]]; in the sandbox a carrier bids through a practice link seeing only its own invitation. Freight spend groups by category and client and adds up to approved spend; Cost to serve keeps estimated time apart from measured figures. Internal only.', route: 'analytics', click: ['Tenders'], target: 'Spot loads', lesson: 'rd-spot' },
       { title: 'CBAM pack', body: 'For goods sold into the EU under [[CBAM]]: each export’s goods line and its plant’s emissions answer, packed per importer and quarter. On the Emissions tab, the decarbonisation programme sets a target pathway and ranks levers by cost per tonne; measured and estimated stay apart.', route: 'analytics', click: ['CBAM pack'], target: 'CBAM data pack', lesson: 'money-cbam' },

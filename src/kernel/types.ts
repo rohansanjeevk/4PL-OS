@@ -132,6 +132,7 @@ export type KernelEvent =
   | (Base & import('./agents/taughtlist').RoutineEvent) // routines a person taught an agent, from a fixed list (#1190)
   | (Base & import('./aipolicy').ClientAiEvent) // AI switched off for a client or every client (#487), admin only
   | (Base & import('./allocation').AllocationEvent)
+  | (Base & import('./apps/contract').AppEvent) // small apps a person adds, their versions and which is in use (#1388)
   | (Base & import('./audit').AuditEvent)
   | (Base & import('./autonomy').AutonomyEvent)
   | (Base & import('./billing').BillingEvent)
