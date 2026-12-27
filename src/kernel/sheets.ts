@@ -330,14 +330,25 @@ export function sheetDate(raw: string, tz?: string): number | undefined {
 const get = (rec: Record<string, string>, m: SheetMapping, key: string) => (m[key] ? (rec[m[key]] ?? '') : '');
 
 // ---------------- orders ----------------
+// Locate order headings below report titles or group headings without assigning unknown columns.
+export function orderTable(rows: string[][]) {
+  const fields = SHEET_KINDS.orders.fields;
+  const required = fields.filter(f => f.required).length;
+  const scored = rows.slice(0, 10).map((r, i) => ({ i, missing: missingFields(guessMapping(r, fields), fields).length }));
+  const complete = scored.filter(c => c.missing === 0);
+  const candidates = complete.length ? complete : required >= 3 ? scored.filter(c => c.missing === 1) : [];
+  return { ...toRecords(rows, candidates.length === 1 ? candidates[0].i : undefined), ambiguous: candidates.length > 1 };
+}
+
 /**
  * Order lines to orders: rows with the same PO become one order. A PO whose first row has a problem is not
  * imported, and each problem names its row. `existing` holds order ids already on record.
  */
 export function readOrders(rows: string[][], m: SheetMapping, existing: { has: (id: string) => boolean }): { orders: Order[]; errors: RowError[]; rows: number } {
-  const { records } = toRecords(rows);
+  const { records, ambiguous } = orderTable(rows);
+  if (ambiguous) return { orders: [], errors: [{ row: 1, msg: 'More than one row could be the column headings. Leave one heading row in the file and try again.' }], rows: records.length };
   const miss = missingFields(m, 'orders');
-  if (miss.length) return { orders: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
+  if (miss.length) return { orders: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}. Choose matching columns or add these headings to the file.` }], rows: records.length };
   // A comma decimal must not be silently read as thousands in an order.
   const badGrouping = (raw: string) => {
     const value = raw.replace(/[^0-9.,]/g, '');
