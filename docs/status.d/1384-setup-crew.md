@@ -1,4 +1,0 @@
----
-section: must-know
----
-- #1384 (Apps and setup builder, cloud): Intake has a new tab `setup`, "Client setup". `kernel/setupcrew.ts` `runCrew(files, known, told)` is one function of the files and the answers; the readers (`sheetclean.ts`, `sheets.ts`, `clientcontract.ts`, `contract.ts`, `shipsheet.ts`, `prospect.ts`) are unchanged. No new event type and no `KernelApi` change: an approval writes through `importReference`, `publishCards` and `k.record` (`CLIENT_CONTRACT_SET`, `INSTRUCTION_SET` with `sample: true`). `ai.ts` has one new call, `readHandlingWithClaude`. **Practice files only**: `PRACTICE_ONLY` in `setupcrew.ts` refuses a file that does not say it is made up, and the tab is closed in the live workspace. Opening it to real client files is the owner's decision. A change to a reader or to these files must keep `setupcrewtest` at no wrong value; how it scores and what it cannot read is in `docs/SETUP_CREW.md`.
