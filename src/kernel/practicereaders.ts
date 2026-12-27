@@ -37,6 +37,7 @@ export const PRACTICE_READERS: PracticeReaderInfo[] = [
   { id: 'overhaul', name: 'Overhaul', reads: 'Device events into sensor reading candidates', simulated: true },
   { id: 'project44', name: 'project44', reads: 'A granular shipment event into a milestone candidate', simulated: true },
   { id: 'rail-rake', name: 'Rail rake', reads: 'Invented rake station arrivals and departures into movement candidates (not a FOIS specification)', simulated: true },
+  { id: 'road-documents', name: 'Road documents', reads: 'Invented vehicle and driver validity records (not a ULIP specification)', simulated: true },
   { id: 'sap', name: 'SAP S/4HANA', reads: 'Sales orders and deliveries (OData) into order and delivery candidates', simulated: true },
   { id: 'sap-tm', name: 'SAP TM', reads: 'Freight orders (OData) matched to practice loads', simulated: true },
   { id: 'tive', name: 'Tive', reads: 'A device data stream into a sensor reading candidate', simulated: true },
@@ -190,6 +191,16 @@ export function runPracticeReader(id: string, ws: Workspace): PracticeReaderRun 
       out.candidates = r.events.map(eventLine);
       out.refused = r.review.map((x) => x.reason);
       out.brokenRefused = broken.review.map((x) => x.reason);
+      break;
+    }
+    case 'road-documents': {
+      const sample = sources.practiceRoadDocuments.samples(ws);
+      const vehicles = sources.practiceRoadDocuments.vehicles(ws, sample.vehicle);
+      const licences = sources.practiceRoadDocuments.licences(ws, sample.licence);
+      out.candidates = [...vehicles.records.map(v => `Vehicle ${v.plate}: five document dates (simulated)`), ...licences.records.map(l => `Licence ${l.licence}: valid until ${l.validThrough} (simulated)`)];
+      out.refused = [...refusedLines(vehicles.refused, vehicles.error), ...refusedLines(licences.refused, licences.error)];
+      const broken = sources.practiceRoadDocuments.vehicles(ws, sample.vehicle.replace('SIM-TRUCK-01', '?'));
+      out.brokenRefused = refusedLines(broken.refused, broken.error);
       break;
     }
     case 'sap': {

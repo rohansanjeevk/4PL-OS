@@ -11,6 +11,7 @@ import { did, done, openScreen, question } from './steps';
 import { openShipment, openScreen as openApp } from './opsteps';
 import { CONNECT_DATA_LESSON } from './connectdata';
 import { INTAKE_DESK_LESSON } from './intakedesk';
+import { PARCELS_LESSON } from './parcels';
 import './newcases'; // registers the practice cases these lessons name
 
 /** The practice draft invoice "Add practice markets" makes for the German practice client (ui/TaxMarkets.tsx). */
@@ -839,7 +840,7 @@ const ADMIN: Lesson[] = [
 /** The new lessons by track id. */
 export const NEW_LESSONS: Record<string, Lesson[]> = {
   money: MONEY,
-  road: ROAD,
+  road: [...ROAD, PARCELS_LESSON],
   tower: [...TOWER, INTAKE_DESK_LESSON],
   'ocean-air': OCEAN_AIR,
   'analytics-planning': ANALYTICS,
