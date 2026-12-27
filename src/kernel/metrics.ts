@@ -1196,3 +1196,15 @@ export const SAID_DEFINITIONS = {
   heldUp: `Of what was said in the period and has a known outcome, the share that was right, with its 95% range; no rate under ${MIN_N} known outcomes. Open, unknown and refused ones are never right or wrong.`,
   saidMiss: 'Typical miss: hours between the predicted time and the actual delivery, either way; the middle case. Arrivals are taken a set time before the planned delivery.',
 };
+
+// ---------- how a person usually decides (#1413) ----------
+export const HABIT_DEFINITION = {
+  name: 'How often you chose this',
+  definition: 'Of your own decisions of one kind in the last 180 days, the share with this choice, with its 95% range. At most three from one day count. A decision made while the choice was already offered first counts only if you went against it. It is shown from 8 decisions on 3 different days, when at least 75% went one way and that is unlikely to be chance after allowing for every kind of decision looked at.',
+};
+/** How one choice turned out against the others, from outcomes on record. The cases may differ, so it shows what followed, not why. */
+export function turnedOut(chosen: { good: number; n: number }, other: { good: number; n: number }): Verdict {
+  const rows = (x: { good: number; n: number }) => Array.from({ length: x.n }, (_, i) => ({ onTime: i < x.good }) as Row);
+  const m = { id: 'turned-out', kind: 'rate', better: 'high', calc: (rs: Row[]) => ({ value: rs.length ? rs.filter((r) => r.onTime).length / rs.length : null, n: rs.length }) } as unknown as Measure;
+  return change(m, rows(chosen), rows(other)).verdict;
+}

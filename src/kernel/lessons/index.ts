@@ -12,6 +12,7 @@ import { ANALYTICS_PLANNING } from './analytics';
 import { ADMIN } from './admin';
 import { withNewLessons } from './newfeatures';
 import { BEFORE_PAYING_LESSON } from './beforepaying';
+import { HABITS_LESSON } from './habits';
 import { PATHS_TRACK } from './paths';
 import { IBP_CYCLE_TRACK } from './ibpcycle';
 import { LONG_HORIZON_TRACK } from './longhorizon';
@@ -24,7 +25,7 @@ import { PREDICTIONS_LESSON } from './predictions';
 // the lessons on features merged since 20 December (#699) are added to these tracks by `withNewLessons`
 export const TRACKS: Track[] = withNewLessons([
   FIRST_DAY,
-  TOWER,
+  { ...TOWER, lessons: [...TOWER.lessons, HABITS_LESSON] }, // what your own decisions show (#1413)
   ROAD,
   OCEAN_AIR,
   { ...MONEY, lessons: [...MONEY.lessons, BEFORE_PAYING_LESSON] }, // checking invoices as they arrive (#1403)
