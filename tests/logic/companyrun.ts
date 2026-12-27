@@ -29,7 +29,7 @@ for (const kind of ways) {
   const count = (t: string) => a.log.filter((e) => e.type === t).length;
   const proposals = a.log.reduce((n, e) => n + (e.type === 'AGENT_PROPOSED' && !e.shadow ? e.proposals.length : 0), 0);
   const alone = a.log.filter((e) => e.type === 'AGENT_DONE' && e.alone).length;
-  console.log(`${kind}: ${days} days, ${created - booked + loads} shipments and orders (${loads} of them orders put out to tender, ${booked} booked), ${a.log.length} events; runs took ${((t1 - t0) / 1000).toFixed(1)} s and ${((t2 - t1) / 1000).toFixed(1)} s; identical logs: ${same ? 'yes' : 'NO'}`);
+  console.log(`${kind}: ${days} days, ${created} shipments ran, and ${loads} orders were put out to tender, of which ${booked} were booked (the quiet world answers no tender); ${a.log.length} events; runs took ${((t1 - t0) / 1000).toFixed(1)} s and ${((t2 - t1) / 1000).toFixed(1)} s; identical logs: ${same ? 'yes' : 'NO'}`);
   console.log(`  proposals ${proposals}, done alone ${alone}, done with a person ${count('AGENT_DONE') - alone}, decisions by the person ${a.decisions.length}, refusals ${a.refusals.length}, tenders ${count('TENDER_SENT')}, chases sent ${count('OUTREACH_SENT')}`);
   const why = new Map<string, number>();
   for (const r of a.refusals) why.set(r.why.slice(0, 120), (why.get(r.why.slice(0, 120)) ?? 0) + 1);

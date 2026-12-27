@@ -3,6 +3,8 @@
 // alone; and an agent's action, or a world message posing as a desk, is refused by the gate inside the run. Simulated.
 import { ok, done } from './_ok';
 import type { KernelEvent } from '../../src/kernel/types';
+import type { StagingItem } from '../../src/kernel/intake';
+import { evtId } from '../../src/kernel/ids';
 import { DEFAULT_MODULES, PERSON, quietWorld, runCompany, runCompanyTask } from '../../src/kernel/company/run';
 import type { MakeWorld, RunSettings } from '../../src/kernel/company/contract';
 import { aloneErrors, bookOf, loadDuties, type GateCtx } from '../../src/kernel/agents/gate';
@@ -82,7 +84,45 @@ const forged: MakeWorld = (s) => ({
       : { events: [], staging: [], truth: [] },
 });
 const w = runCompany(settings('agents-alone', 3), undefined, { makeWorld: forged });
-ok('a message from outside that poses as a desk is refused by the gate, and not written', w.refusals.length > 0 && !w.log.some((e) => e.id.startsWith('evt_forged')), w.refusals.map((r) => r.why).join(' / '));
+const first = w.refusals.filter((r) => r.at === w.settings.start + 6 * 36e5);
+ok('a message from outside that poses as a desk is refused, each on its own, and neither is written', first.length === 2 && first.some((r) => /desk writes only/.test(r.why)) && first.some((r) => /No such proposal/.test(r.why)) && !w.log.some((e) => e.id.startsWith('evt_forged')), w.refusals.map((r) => r.why).join(' / '));
+
+// ---------- a world that answers: tenders accepted, a message to post, a bill ----------
+const answering: MakeWorld = (s) => ({
+  ...quietWorld(s),
+  step: (log, from, to) => {
+    const events: KernelEvent[] = [];
+    const staging: StagingItem[] = [];
+    const answered = new Set(log.flatMap((e) => (e.type === 'TENDER_RESPONSE' ? [e.tenderId] : [])));
+    for (const e of log) if (e.type === 'TENDER_SENT' && !answered.has(e.tender.id)) events.push({ id: evtId('sim', e.tender.id, 'RESP'), aggregateId: e.tender.loadId, shipmentId: e.tender.loadId, type: 'TENDER_RESPONSE', tenderId: e.tender.id, loadId: e.tender.loadId, response: 'accepted', via: 'sim', occurredAt: to, recordedAt: to, source: 'sim', actor: 'sim' } as KernelEvent);
+    const ships = project(log as KernelEvent[], to);
+    const going = [...ships.values()].find((x) => x.legs[0].milestones[0].act != null && x.legs[0].milestones.length > 1 && x.legs[0].milestones[1].act == null);
+    if (going && from >= s.start + 8 * 864e5 && from < s.start + 8 * 864e5 + 6 * 36e5) {
+      const m = going.legs[0].milestones[1];
+      staging.push({ id: `stg_test_${going.id}`, source: 'email', label: 'Update (practice)', createdAt: to, createdBy: 'sim', status: 'pending', candidates: [{ row: 1, shipmentId: going.id, legSeq: 1, code: m.code, classifier: 'EST', at: m.plannedAt + 36e5, include: true, errors: [], warnings: [] }] });
+      const leg = going.legs[0];
+      events.push({ id: evtId('sim', 'test-invoice', going.id), aggregateId: `INV-${going.id}`, shipmentId: going.id, type: 'INVOICE_RECEIVED', invoice: { id: `INV-${going.id}`, partyId: leg.partyId, number: `T-${going.id}`, date: to, ccy: 'INR', total: 25000, lines: [{ n: 1, code: 'BASE', description: 'Freight', ref: going.plan.ref, amount: 25000 }] }, occurredAt: to, recordedAt: to, source: 'sim', actor: 'sim' } as unknown as KernelEvent);
+    }
+    return { events, staging, truth: [] };
+  },
+});
+const rulesA = runCompany(settings('rules', 30), undefined, { makeWorld: answering });
+Date.now = () => realNow() + 400 * 864e5;
+Math.random = () => 0.25;
+let rulesB: typeof rulesA;
+try {
+  rulesB = runCompany(settings('rules', 30), undefined, { makeWorld: answering });
+} finally {
+  Date.now = realNow;
+  Math.random = realRandom;
+}
+ok('with a world that answers, accepted loads are booked as shipments', rulesA.log.some((e) => e.type === 'LOAD_BOOKED') && rulesA.log.some((e) => e.type === 'SHIPMENT_CREATED' && rulesA.log.some((b) => b.type === 'LOAD_BOOKED' && b.bookedShipmentId === e.shipmentId)));
+ok('the person posts a message from Intake, and the run says so on the item', rulesA.staging.some((x) => x.status === 'posted' && x.postedBy === PERSON && (x.postedEventIds ?? []).every((id) => rulesA.log.some((e) => e.id === id))), JSON.stringify(rulesA.staging.map((x) => x.status)));
+ok('and decides the bill as the freight audit reads it', rulesA.log.some((e) => (e.type === 'INVOICE_APPROVED' || e.type === 'INVOICE_DISPUTED') && e.actor === PERSON));
+ok('the company bills its clients each month, the same whoever decides', rulesA.log.some((e) => e.type === 'CLIENT_INVOICE_DECIDED'));
+ok('and that run too is the same with the real clock moved and Math.random fixed', JSON.stringify(rulesA.log) === JSON.stringify(rulesB.log) && JSON.stringify(rulesA.staging) === JSON.stringify(rulesB.staging));
+const agentsA = runCompany(settings('agents-propose', 30), undefined, { makeWorld: answering });
+ok('the agents work the message and the bill through the gate', agentsA.log.some((e) => e.type === 'AGENT_PROPOSED' && e.duty === 'intake.post' && !e.shadow) && agentsA.log.some((e) => e.type === 'AGENT_PROPOSED' && e.duty === 'finance.audit'));
 
 // ---------- the other ways ----------
 const nobody = runCompany(settings('nobody', 14));
