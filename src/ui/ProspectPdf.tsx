@@ -85,7 +85,7 @@ const FileCard = memo(function FileCard({ f, blob, few, onChange }: { f: PdfFile
 // a card draws again only when its own file changed; `onChange` always works on the newest list
 }, (a, b) => a.f === b.f && a.blob === b.blob);
 
-function OpenPdf({ blob, name }: { blob: Blob; name: string }) {
+export function OpenPdf({ blob, name }: { blob: Blob; name: string }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     const u = URL.createObjectURL(blob);

@@ -66,6 +66,14 @@ ok('the floor and ceiling are the admin’s shares of it', T.floor >= MID * 0.9 
 ok('a spot offer’s own ceiling holds as well', negotiationTerms(S, ctx([SET, ...spot(BID, Math.round(MID * 1.03))])).terms!.ceiling === Math.round(MID * 1.03));
 ok('contract rates come first, then three or more past rates, then the market; they are never mixed', pickTarget([null, priceRef('past', 'p', [5, 6]), priceRef('market', 'm', [9])])!.target.kind === 'market' && pickTarget([null, priceRef('past', 'p', [5, 6, 7]), priceRef('market', 'm', [9])])!.target.mid === 6 && pickTarget([null, null, null]) === null);
 
+// ---- a client the team added: the sample catalogue is no market for it (#1514)
+{
+  const mine = (c: BookingCtx): BookingCtx => ({ ...c, rateCards: new Map(), loads: new Map([...c.loads].map(([id, l]) => [id, id === loadId ? { ...l, clientId: 'NEWCO' } : l])) });
+  const x = negotiationTerms(S, mine(cs));
+  ok('with no agreed or past rate for a client the team added there is no target, not one from sample prices', !x.terms && x.no.some((q) => /no contract, past or market rate/.test(q)), JSON.stringify(x));
+  ok('a sample client still has the market to go by', negotiationTerms(S, { ...cs, rateCards: new Map() }).terms?.target.kind === 'market');
+}
+
 // ---- it starts off ----
 ok('with no limits set nothing is negotiated', /An admin sets them/.test(refuse(() => openNegotiation(S, ctx(spot(BID))))));
 for (const [c, r] of [[0, 3], [8, 0]]) ok(`nor with only one of ceiling and rounds (${c}, ${r})`, /An admin sets them/.test(refuse(() => openNegotiation(S, ctx([limits(5, c, r), ...spot(BID)])))));

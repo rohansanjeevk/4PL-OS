@@ -171,6 +171,7 @@ export function planSetup(c: Crew, sections: Set<SectionId>, ctx: { now: number;
         validFrom: first.validFrom,
         validTo: first.validTo,
         source: `Client setup: ${[...new Set(list.map((r) => r.file))].join(', ')}`,
+        ...(plan.client ? { clientId: plan.client.id } : {}), // the client's own rates, never offered on another client's loads (#1499)
         passages: list.filter((r) => r.src).map((r) => ({ code: 'BASE' as const, text: r.src.slice(0, 1000) })).slice(0, 1),
       });
     }

@@ -8,6 +8,7 @@ import type { Filter } from '@/kernel/analytics';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, PageHead } from './bits';
 import { day } from './format';
+import { useAgreed } from './useAgreed';
 
 const inr = (v: number) => (Math.abs(v) >= 1e7 ? `₹${(v / 1e7).toFixed(2)} cr` : Math.abs(v) >= 1e5 ? `₹${(v / 1e5).toFixed(1)} lakh` : `₹${Math.round(v).toLocaleString('en-IN')}`);
 const KIND: Record<Kind, string> = { carrier: 'Carrier on a lane', mode: 'Mode', port: 'Port', consolidate: 'Consolidation' };
@@ -26,16 +27,17 @@ export function OpportunitiesView({ f }: { f: Filter }) {
   const ui = useUi();
   const [by, setBy] = useState<'inr' | 'co2'>('inr');
   const [kind, setKind] = useState<Kind | ''>('');
+  const agreed = useAgreed();
   const list = useMemo(() => {
     const history = k.archived.size ? [...k.archived.values(), ...k.shipments.values()] : [...k.shipments.values()];
     const delivered = history.filter((s) => s.actualDelivery != null && s.actualDelivery >= f.from && s.actualDelivery < f.to && (!f.client || s.plan.clientId === f.client) && (!f.mode || s.modes.includes(f.mode)));
     const requiredBy = new Map<string, number>();
     for (const l of k.loads.values()) if (l.shipmentId) requiredBy.set(l.shipmentId, Math.min(...l.orderIds.map((id) => k.orders.get(id)?.requiredAt ?? Infinity)));
-    const consolidations = findConsolidations(k.orders.values(), k.cards, Date.now())
+    const consolidations = findConsolidations(k.orders.values(), k.cards, Date.now(), agreed)
       .filter((c) => !f.client || c.clientId === f.client)
       .map((c) => ({ key: c.key, savingInr: c.savingInr, co2SavedKg: c.co2SavedKg, members: c.members, laneLabel: `${LOC[c.origin]?.name} → ${LOC[c.destination]?.name} (${CLIENT[c.clientId]?.short})`, risk: c.left.length ? `${c.left.length} order${c.left.length === 1 ? '' : 's'} on the lane would miss their date by waiting and are left out; the rest wait up to ${Math.round(Math.max(...c.members.map((m) => m.waitH)))} h.` : `The orders wait up to ${Math.round(Math.max(...c.members.map((m) => m.waitH)))} h and all still meet their required dates.` }));
     return findOpportunities({ delivered, history, cards: k.rateCards, loads: k.loads, contractFor: k.contractFor, requiredBy, consolidations });
-  }, [k.archived, k.shipments, k.loads, k.orders, k.cards, k.rateCards, k.contractFor, f]);
+  }, [k.archived, k.shipments, k.loads, k.orders, k.cards, k.rateCards, k.contractFor, f, agreed]);
   const shown = list.filter((o) => !kind || o.kind === kind).sort((a, b) => (by === 'inr' ? b.savingInr - a.savingInr : b.co2SavedKg - a.co2SavedKg));
   if (!k.rateCards.size) return <Empty title="No rate cards yet">Opportunities are priced from contract rate cards. Load or publish rate cards in Freight audit first.</Empty>;
   return (

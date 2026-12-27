@@ -392,6 +392,13 @@ export async function readHandlingWithClaude(text: string) {
   return fromClaudeHandling(await sampleJson(handlingPrompt(text), { maxTokens: 2000 }), text);
 }
 
+/** Claude answers the questions the setup crew's rules left open (#1525). Refused while the owner's switch is off. */
+export async function askSetupReader(prompt: string) {
+  const { CLAUDE_READS_SETUP, MOST_OUT } = await import('./setupreader');
+  if (!CLAUDE_READS_SETUP) throw new AiError('unavailable', 'Reading a new client’s files with Claude is switched off.');
+  return sampleJson(prompt, { maxTokens: MOST_OUT, cache: false });
+}
+
 // ---------- client notices ----------
 /** Claude rewrites a rule-based client notice; a rewrite that drops a date, reference or figure is refused (client.ts keepsFacts). */
 export async function rewriteNotice(start: { subject: string; body: string }, prompt: string, signal?: AbortSignal): Promise<{ subject: string; body: string; missing: string[] }> {

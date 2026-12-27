@@ -10,7 +10,7 @@ test('practice orders are planned together, compared with step by step, and an a
   await main.getByRole('button', { name: 'One plan', exact: true }).click();
   const view = main.getByTestId('one-plan');
   await expect(view).toContainText('Nothing is booked until you approve a load');
-  await expect(view).toContainText('Sandbox: simulated orders and carriers, sample rates');
+  await expect(view).toContainText('Sandbox: simulated orders and carriers. Sample rates, except where your team has agreed one');
   await view.getByRole('button', { name: 'Add 30 practice orders' }).first().click();
   const go = view.getByRole('button', { name: 'Work out one plan' });
   await expect(go).toBeEnabled({ timeout: 30_000 });
@@ -30,7 +30,39 @@ test('practice orders are planned together, compared with step by step, and an a
   // the approved load's own orders leaving the list do not make the rest of the plan stale
   await expect(view).not.toContainText('Orders have changed');
   await expect(view.getByTestId('plan-load').nth(1).getByRole('button', { name: 'Approve and ask carriers' })).toBeEnabled();
-  await done.click();
+  // new orders arrive: only what they touch is planned again, and the approved load is left alone (#1475)
+  await view.getByRole('button', { name: 'Add 30 practice orders' }).first().click();
+  const since = view.getByTestId('plan-changed');
+  await expect(since).toContainText(/\d+ to add/, { timeout: 30_000 });
+  await expect(view.getByTestId('plan-load').nth(1).getByRole('button', { name: 'Approve and ask carriers' })).toBeDisabled();
+  await since.getByRole('button', { name: 'Plan the change' }).click();
+  await expect(view.getByTestId('plan-moves')).toContainText(/Planned around the change, with \d+ orders added/, { timeout: 30_000 });
+  await expect(view.getByTestId('plan-moves')).toContainText('only where that saves at least ₹3,000, an assumption');
+  await expect(view.getByTestId('plan-changed')).toHaveCount(0);
+  await expect(view).not.toContainText('No load found for');
+  // from nothing again: the best plan so far is on the screen while the solver looks on, and can be taken
+  // (with more orders again, so that the solver is still at it when the plan is taken)
+  await view.getByRole('button', { name: 'Add 30 practice orders' }).first().click();
+  await expect(view.getByTestId('plan-changed')).toBeVisible({ timeout: 30_000 });
+  // The solver can finish a moment after its first better plan, which leaves no time to look and then click from out here
+  // (it made this test fail on main). So the page itself notes what it showed and takes the plan the moment it is there.
+  await page.evaluate(() => {
+    const w = window as unknown as { livePlan?: { text: string; approve: boolean } };
+    const see = new MutationObserver(() => {
+      const live = document.querySelector('[data-testid="plan-live"]');
+      if (!live) return;
+      see.disconnect();
+      const button = (from: ParentNode | null, name: string) => [...(from?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === name);
+      w.livePlan = { text: live.textContent ?? '', approve: !button(document.querySelector('[data-testid="plan-load"]'), 'Approve and ask carriers')!.disabled };
+      button(live, 'Use this plan')!.click();
+    });
+    see.observe(document.body, { childList: true, subtree: true });
+  });
+  await view.getByRole('button', { name: 'Plan again', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { livePlan?: { text: string; approve: boolean } }).livePlan), { timeout: 60_000 }).toEqual({ text: expect.stringContaining('best plan so far'), approve: false });
+  await expect(view.getByTestId('plan-live')).toHaveCount(0);
+  await expect(view.getByTestId('plan-load').nth(1).getByRole('button', { name: 'Approve and ask carriers' })).toBeEnabled();
+  await main.getByRole('button', { name: /^Loads & tenders/ }).first().click();
   await expect(main).toContainText(/Tender|Waiting|sent/i);
   expect(app.errors).toEqual([]);
 });

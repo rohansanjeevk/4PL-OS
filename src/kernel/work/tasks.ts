@@ -6,7 +6,8 @@ import { simulate } from '../whtwin';
 import { runAutomated } from '../flowsim';
 import { compareAutomated, outageBase, outageOne } from '../flowwhatif';
 import { optimiseNetwork } from '../optimise';
-import { solveBook } from '../oneplan';
+import { solveBook, type Built, type SolveOptions } from '../oneplan';
+import { planChange, type ChangeJob } from '../planchange';
 import { findClash, priceWish } from '../planwhy';
 import { evalTrips, planTrips, type FixedTrip, type TripOrder, type TripPoint, type TripSettings } from '../trips';
 import { roadMatrixByClass, roadRoute, roadsFor, type RoadRoute } from '../roads';
@@ -81,7 +82,9 @@ export const TASKS = {
   /** network design solved exactly with HiGHS, with its gap to the search and the cost of each limit */
   optimiseNetwork,
   /** loads, routes, carriers and dates decided together (#1386) */
-  onePlan: solveBook,
+  onePlan: (built: Built, o?: SolveOptions, onStep?: SolveOptions['onStep']) => solveBook(built, { ...o, onStep }),
+  /** the same plan with something changed, planned again around the change (#1475) */
+  planChange: (job: ChangeJob, o?: { seconds?: number }) => planChange(job, o),
   planWish: priceWish,
   planClash: findClash,
   /** multi-drop road trips for a site's orders on a day (#388), on road km from the road network where it has them (#458) */
