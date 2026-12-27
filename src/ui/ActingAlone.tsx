@@ -52,7 +52,7 @@ export function ActingAloneChip({ go }: { go: (r: 'ops') => void }) {
         reveal(on ? 'acted-alone' : 'autonomy');
       }}
       aria-label="Acting alone"
-      title={on ? `The ops room may order moves of earned kinds with no person approving, up to ${inr(lim.perActionInr)} a move and ${inr(lim.perIncidentInr)} an incident. Open the list of moves that acted alone.` : 'The ops room orders nothing by itself: every move waits for a person.'}
+      title={on ? `The ops room may order moves of earned kinds with no person approving, up to ${inr(lim.perActionInr)} a move, ${inr(lim.perIncidentInr)} a plan and ${inr(lim.perDayInr)} in any 24 hours. Open the list of moves that acted alone.` : 'The ops room orders nothing by itself: every move waits for a person.'}
       className={cx('flex h-7 items-center gap-1.5 rounded-[4px] px-2 text-[12px]', on ? 'bg-amberbg font-medium text-amber hover:opacity-90' : 'text-muted hover:text-ink max-xl:hidden')}
     >
       {on && <span className="h-1.5 w-1.5 rounded-full bg-amber" />}
@@ -62,10 +62,10 @@ export function ActingAloneChip({ go }: { go: (r: 'ops') => void }) {
 }
 
 export const changeText = (c: LimitChange, name: (id: string) => string) => {
-  const to = `up to ${inr(c.to.perActionInr)} a move and ${inr(c.to.perIncidentInr)} an incident`;
+  const to = `up to ${inr(c.to.perActionInr)} a move, ${inr(c.to.perIncidentInr)} a plan and ${inr(c.to.perDayInr)} in any 24 hours`;
   if (c.what === 'on') return `${name(c.by)} turned on acting alone in the ops room: moves of earned kinds, ${to}, with no person approving.`;
   if (c.what === 'off') return `${name(c.by)} turned off acting alone in the ops room. Every move now waits for a person.`;
-  return `${name(c.by)} changed the limit for acting alone in the ops room to ${to}, from ${inr(c.from.perActionInr)} a move.`;
+  return `${name(c.by)} changed the limit for acting alone in the ops room to ${to}, from ${inr(c.from.perActionInr)} a move and ${inr(c.from.perDayInr)} in 24 hours.`;
 };
 
 export function ActingAloneBanner({ go }: { go: (r: 'ops') => void }) {
