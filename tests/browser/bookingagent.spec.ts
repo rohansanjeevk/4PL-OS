@@ -1,7 +1,10 @@
 // The Carrier desk's bookings (#1173) in the sandbox: with the limits at zero every booking waits for a person, and a limit
 // by itself does not change that: booking alone has to be earned too (#1209; the earned path is in bookingagenttest.ts).
 // A booking can be cancelled, with a reason.
-import { test, expect, sampleRateCards, type App } from './fixtures';
+import { test, expect, movableClock, sampleRateCards, type App } from './fixtures';
+
+/** A Sunday (11:30 India time): the practice load leaves next week, which has no diesel price yet (#1390). */
+const SUNDAY = Date.UTC(2026, 11, 27, 6);
 
 const LESSON = 'Let the Carrier desk propose a carrier';
 /** Each start of the lesson plans one more practice load with no carrier; returns its reference. */
@@ -25,6 +28,7 @@ async function practiceLoad(app: App, before = '') {
 test('bookings wait at a zero limit, still wait below one until it is earned, and can be cancelled', async ({ app }) => {
   test.setTimeout(240_000);
   const { page } = app;
+  await movableClock(page, SUNDAY);
   await app.open();
   const main = page.locator('main');
   const { ref, bar } = await practiceLoad(app);
@@ -42,13 +46,15 @@ test('bookings wait at a zero limit, still wait below one until it is earned, an
 
   // at zero: it waits, a person approves, and the load is covered
   const card = view.getByTestId('booking-proposal').filter({ hasText: ref });
-  // the practice diesel prices land a few seconds after the rate cards; until then a contract price says it is incomplete
+  // the practice diesel prices land a few seconds after the rate cards; until then a contract price says it is incomplete.
+  // On a Sunday the load leaves next week, which has no price yet: fuel is then estimated at this week's price (#1390)
   await expect(async () => {
     await view.getByRole('button', { name: 'Look for carriers' }).click();
     await expect(view.getByRole('status').first()).toContainText('0 booked alone, 1 waiting', { timeout: 3_000 });
     await expect(card).toContainText('Contract rate', { timeout: 3_000 });
     await expect(card).not.toContainText('incomplete', { timeout: 1_000 });
   }).toPass({ timeout: 60_000 });
+  await expect(card).toContainText('fuel estimated');
   await expect(card.getByTestId('booking-waits')).toContainText('No limit for booking alone is set');
   // the twin tried it first, in a background worker, and the proposal says so (#1188)
   await expect(card.getByRole('group', { name: 'Tried in the twin' })).toContainText(/Better than doing nothing\..*With no carrier the load does not move\./);
