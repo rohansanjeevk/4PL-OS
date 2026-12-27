@@ -151,7 +151,7 @@ const p = waitingFor(projectAgents(log), id)[0];
 ok('set to act alone with no limit and no record, it still waits for a person', !!p && aloneErrors(p, gate('admin', 'admin')).length >= 2 && fails(() => doneEvents(p.id, true, { [id]: taughtModule(id) }, gate('admin', 'admin')), /person must decide/));
 now += 60_000;
 put([limitsEvent(id, { perDay: 5, perActionInr: 0, perDayInr: 0 }, gate('admin', 'admin'))], 'admin', 'admin');
-ok('it is counted among those acting alone', actingAlone(projectAgents(log)).includes(id));
+ok('it is counted among those acting alone', actingAlone(projectAgents(log), 0).includes(id));
 ok('a limit alone is not enough: it has earned nothing', aloneErrors(p, gate('admin', 'admin')).some((e) => /earned/.test(e)));
 now += 60_000;
 put(decideEvents(p.id, 'approved', undefined, { [id]: taughtModule(id) }, gate('contributor', 'ben')), 'contributor', 'ben');

@@ -23,13 +23,15 @@ function useStops() {
   return useMemo(() => moments(k.logNow().events), [k]);
 }
 
-/** The top-bar button and its panel: pick a day and time, or step from event to event. */
+/** The top-bar button and its panel: pick a day and time, or step from event to event. On a phone the top bar has no
+ *  room for it (the maps lost their height, #1379): there the past opens from "See it as it was" on a shipment, a
+ *  proposal or a claim, and the past bar has Back to now. */
 export function TimeControl() {
   const at = useViewAt();
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   return (
-    <div className="relative">
+    <div className={cx('relative', at === null && !open && 'max-sm:hidden')}>
       <button
         ref={btn}
         onClick={() => setOpen((o) => !o)}

@@ -128,7 +128,7 @@ export function OnePlanView({ onOpenLoad }: { onOpenLoad: (id: string) => void }
     await new Promise((r) => setTimeout(r, 30)); // let the words show before the reading starts
     try {
       const now = Date.now();
-      const facts = planInput({ events: k.events, orders: k.orders, shipments: k.shipments, cards: k.cards, lateness: k.lateness, blocked: k.blockedCarriers, contracts: k.clientContracts }, now, model, { noLater: !later });
+      const facts = planInput({ events: k.events, orders: k.orders, shipments: k.shipments, cards: k.cards, lateness: k.lateness, blocked: k.blockedCarriers, contracts: k.clientContracts, loads: k.loads }, now, model, { noLater: !later });
       const kept = wishesFor(facts, asked.wishes, asked.rules);
       let x: PlanInput = { ...facts, wishes: kept.wishes };
       let built = buildBook(x);

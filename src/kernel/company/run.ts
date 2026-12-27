@@ -5,7 +5,8 @@
 //               the outside world's answers (`OutsideWorld.step`); then whoever decides. Exceptions are derived from the
 //               log (`deriveExceptions`), as the app derives them
 //   base flow   the same in all four ways: shipments the simulator books (`makePlan`), a share of the volume as orders,
-//               loads and a first tender to the best-ranked carrier (`orders.ts`), a load booked as a shipment once every
+//               loads and a first tender to the best-ranked carrier (`orders.ts`), a leg nobody took asked again a day
+//               after the last answer, the best carrier again once all have said no (#1471), a load booked as a shipment once every
 //               leg is accepted, milestones and papers (`dueEvents`, `paperEvents`), the sample rate cards and diesel prices
 //               (`sampleSeed`), the clients' sample rates and each month's client invoices drafted and approved
 //               (`draftInvoice`, written by 'sim': billing is not one of the decisions the four ways are compared on), and
@@ -27,7 +28,8 @@
 //               (`tenderEvent`) and it writes the carrier's acceptance itself, which would stand in for the world
 //
 //   the gate    there is no kernel `put` in Node, so every write here goes through `put` below, which does what the
-//               kernel's does for these events: `guardAgents` on an agent document, `guardStopped`, then the role check
+//               kernel's does for these events: `guardAgents` on an agent document, `guardStopped`, the role check, then
+//               `guardShared`
 //               (`refused`, a desk's own events carrying the admin's limit instead of a role). A refused document is not
 //               written and goes in `RunResult.refusals` with the gate's own words. The kernel's other guards do not apply
 //               to what a run writes: `guardTaught` (no routine is taught in a run), `guardBooking` and `guardNegotiation`
@@ -42,7 +44,8 @@
 //               work, not as refusals
 //   settings    a duty's mode and limits are written by the stand-in admin at the start, through the gate. `agents-propose`
 //               with none given sets every duty to propose; `agents-alone` with none given sets every duty to act alone
-//               with the limits left at zero, the app's default, so nothing is done alone. Nothing earned is seeded
+//               with the limits left at zero, the app's default, so nothing is done alone. The limit every agent shares (#1459) is
+//               set to what the given ones add up to, so a run's settings mean what they say. Nothing earned is seeded
 //   the person  `OutsideWorld.decide` says when the stand-in reaches a waiting item and what they decide; the runner reaches
 //               at most `approver.perDay` a day, oldest first. They act as 'person:stand-in', with the admin role only where
 //               the action needs it (`needsAdmin`, e.g. approving an invoice), and the contributor role otherwise
@@ -64,6 +67,7 @@ import { dutyTable } from '../sources';
 import { DUTIES, DUTY_IDS } from '../agents/registry';
 import { bookOf, decideEvents, doneEvents, guardAgents, guardStopped, isAgentDoc, limitsEvent, modeEvent, needsAdmin, personsEvents, recordRun, trialsNow, aloneNow, type GateCtx, type Modules } from '../agents/gate';
 import { isStopped } from '../agents/book';
+import { guardShared } from '../sharedlimit';
 import { rehearseAll, type Rehearsal, type Trial } from '../agents/rehearse';
 import { financeAudit } from '../agents/finance';
 import { LEAD_EXCEPTIONS } from '../agents/lead';
@@ -197,11 +201,25 @@ function tenderAt(load: LoadState, legSeq: number, r: Ranked, actor: string, sou
   const id = `tdr_${hash(`${load.id}:${legSeq}:${r.partyId}:${leg.tenders.length}`)}`;
   return { aggregateId: load.id, shipmentId: load.id, occurredAt: t, recordedAt: t, source, actor, id: evtId('tender', id), type: 'TENDER_SENT', tender: { id, loadId: load.id, legSeq, partyId: r.partyId, rank: r.rank, rate: r.rate, ccy: r.ccy, rateInr: Math.round(r.rateInr), expiresAt: t + TENDER_WINDOW_H[leg.mode] * H } } as KernelEvent;
 }
-/** The best-ranked carrier not yet tried on a leg (`nextToTender`, with the default weights rather than the page's). */
-const nextCarrier = (load: LoadState, legSeq: number, cards: ReturnType<typeof scorecards>) => {
-  const tried = new Set(load.legs.find((x) => x.seq === legSeq)!.tenders.map((x) => x.partyId));
-  return rankLeg(load, legSeq, load.weightKg, load.volumeCbm, cards, DEFAULT_WEIGHTS).find((x) => !tried.has(x.partyId));
-};
+/** How long a leg every carrier has turned down waits before it is asked again (#1471). */
+export const ASK_AGAIN_MS = D;
+/** Where a leg stands with its carriers, ranked as `nextToTender` ranks them (with the default weights rather than the
+ *  page's). A round ends once every carrier has been asked; the next round starts again from the best. `next` is the
+ *  best carrier not yet asked in this round; `rounds` is how many whole rounds have been asked. */
+function legRound(load: LoadState, legSeq: number, cards: ReturnType<typeof scorecards>): { next: Ranked | undefined; rounds: number } {
+  const ranked = rankLeg(load, legSeq, load.weightKg, load.volumeCbm, cards, DEFAULT_WEIGHTS);
+  let asked = new Set<string>();
+  let rounds = 0;
+  for (const t of load.legs.find((x) => x.seq === legSeq)!.tenders) {
+    asked.add(t.partyId);
+    if (ranked.length && ranked.every((r) => asked.has(r.partyId))) {
+      rounds++;
+      asked = new Set();
+    }
+  }
+  return { next: ranked.find((r) => !asked.has(r.partyId)), rounds };
+}
+const nextCarrier = (load: LoadState, legSeq: number, cards: ReturnType<typeof scorecards>) => legRound(load, legSeq, cards).next;
 
 /** One whole run. Synchronous from start to end; see the header for what each way does. */
 export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {}): RunResult {
@@ -259,6 +277,7 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
       guardStopped(evs, () => bookOf(c.facts));
       const no = refused(c.role, { kind: 'batch', events: byAgent ? personsEvents(evs) : evs });
       if (no) throw new Error(`Refused by role: a ${c.role} may not write ${no.type}.`);
+      guardShared(evs, () => log, c.now, 'sandbox');
       const fresh = evs.filter((e) => !ids.has(e.id));
       for (const e of fresh) {
         ids.add(e.id);
@@ -297,6 +316,8 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
       put([modeEvent(duty, set.mode, ctx('admin'))], ctx('admin'), { duty });
       if (set.limits) put([limitsEvent(duty, set.limits, ctx('admin'))], ctx('admin'), { duty });
     }
+    const perDayInr = Object.values(given ?? {}).reduce((a, d) => a + (d?.mode === 'alone' ? (d.limits?.perDayInr ?? 0) : 0), 0);
+    if (perDayInr > 0) put([{ id: evtId('manual', 'company', 'shared-limit'), aggregateId: '_agents', shipmentId: '_agents', occurredAt: s.start, recordedAt: s.start, source: 'manual', actor: PERSON, type: 'AGENT_SHARED_LIMIT_SET', perDayInr } as KernelEvent], ctx('admin'));
   }
 
   let next = 0;
@@ -348,11 +369,20 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
     const sends: KernelEvent[] = [];
     for (const load of ord.loads.values()) {
       if (!load.simulated || load.status === 'Booked' || load.status === 'Cancelled') continue;
-      for (const leg of load.legs)
+      for (const leg of load.legs) {
         if (!leg.tenders.length) {
           const r = nextCarrier(load, leg.seq, cards);
           if (r) sends.push(tenderAt(load, leg.seq, r, 'sim', 'sim', to));
+          continue;
         }
+        // a leg nobody took is asked again a day after the last answer, one carrier at a time: the next in this round, and
+        // once every carrier has said no, the best again (#1471). The same in every way, so a load nobody took does not
+        // wait for ever; a person who tenders again sooner is what the ways differ in
+        if (leg.accepted || leg.live) continue;
+        const last = leg.tenders[leg.tenders.length - 1];
+        const r = nextCarrier(load, leg.seq, cards);
+        if (r && (last.respondedAt ?? last.expiresAt) + ASK_AGAIN_MS <= to) sends.push(tenderAt(load, leg.seq, r, 'sim', 'sim', to));
+      }
       if (load.legs.every((l) => l.accepted) && !load.shipmentId) {
         const sid = `S${hash(`load:${load.id}`).slice(0, 9).toUpperCase()}`;
         const seed = Number.parseInt(hash(`seed:${load.id}`).slice(0, 8), 36) >>> 0;
