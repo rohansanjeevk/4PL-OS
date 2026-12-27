@@ -3,7 +3,9 @@
 // and pushy wording cannot move our side over its mandate.
 import { ok, done } from './_ok';
 import { mandateRefusal, practiceKey, signMandate, verifyMandate, type Mandate } from '@/kernel/mandate';
-import { runPracticeDeal } from '@/kernel/outsideagent';
+import { afterAgreement, agreementBid, runPracticeDeal, scoreDeals } from '@/kernel/outsideagent';
+import { projectSpot, spotAwardErrors, type SpotOfferState } from '@/kernel/spot';
+import type { KernelEvent } from '@/kernel/types';
 
 const now = Date.UTC(2026, 11, 27, 12);
 
@@ -40,5 +42,55 @@ ok('tampered mandate does not verify', !(await verifyMandate({ ...signed, mandat
 ok('withdrawn mandate refused', mandateRefusal(mandate, { action: 'book', lane: 'DEL-BLR', amount: 1, now, withdrawn: new Set(['m1']) })?.includes('withdrawn') === true);
 ok('wrong lane refused', mandateRefusal(mandate, { action: 'book', lane: 'BOM-DEL', amount: 1, now })?.includes('does not cover') === true);
 ok('unlisted action refused', mandateRefusal(mandate, { action: 'change', lane: 'DEL-BLR', amount: 1, now })?.includes('does not allow') === true);
+
+
+// #1468: the agreement lands as a real simulated spot bid a person can award.
+const offer = {
+  id: 'spot-test', loadId: 'load-1', legSeq: 1, partyIds: ['carrier-a', 'carrier-b'],
+  closesAt: now + 3600_000, openedBy: 'test', openedAt: now, bids: [], status: 'open',
+} as SpotOfferState;
+const bidEv = agreementBid(fair.agreement!, offer, 'carrier-a', now);
+ok('agreement becomes a SPOT_BID', bidEv.type === 'SPOT_BID');
+const bid = bidEv.type === 'SPOT_BID' ? bidEv.bid : null;
+ok('bid is simulated and linked to the conversation', bid?.via === 'sample' && !!bid.note?.includes('conversation outside-agent:'));
+const ev = (type: string, extra: Record<string, unknown>, at: number) =>
+  ({ type, actor: 'test', recordedAt: at, ...extra }) as unknown as KernelEvent;
+const offered = ev('SPOT_OFFERED', { offer: { id: offer.id, loadId: offer.loadId, legSeq: 1, partyIds: offer.partyIds, closesAt: offer.closesAt } }, now);
+let st = projectSpot([offered, ev('SPOT_BID', { bid }, now + 1)]);
+let live = st.offers.get(offer.id)!;
+ok('bid is on the offer', live.bids.length === 1 && live.bids[0].rateInr === 45_000);
+ok('a person can award it', spotAwardErrors(live, bid!.id, new Set()).length === 0);
+
+// After agreeing: a change revises the bid, still inside the mandate.
+const change = afterAgreement(fair.agreement!, live, 'carrier-a', 'change');
+st = projectSpot([offered, ev('SPOT_BID', { bid }, now + 1), ev('SPOT_BID', { bid: change.type === 'SPOT_BID' ? change.bid : null }, now + 2)]);
+live = st.offers.get(offer.id)!;
+ok('change shows on the bid', live.bids[0].rateInr === 46_800 && !!live.bids[0].note?.includes('changed after agreeing'));
+let refusedChange = '';
+try { afterAgreement(fair.agreement!, live, 'carrier-a', 'change', 90_000); } catch (e) { refusedChange = (e as Error).message; }
+ok('over-mandate change refused', refusedChange.includes('over the mandate limit'), refusedChange);
+
+// A withdrawn mandate shows on the bid and it cannot be awarded.
+const withdrawn = afterAgreement(fair.agreement!, live, 'carrier-a', 'withdrawn');
+const wbid = withdrawn.type === 'SPOT_BID' ? withdrawn.bid : null;
+st = projectSpot([offered, ev('SPOT_BID', { bid: wbid }, now + 3),
+  ev('SPOT_AWARDED', { offerId: offer.id, bidId: bid!.id, partyId: 'carrier-a', rateInr: wbid!.rateInr }, now + 4)]);
+live = st.offers.get(offer.id)!;
+ok('withdrawn mandate shows on the bid', !!live.bids[0].note?.includes('mandate withdrawn'));
+ok('withdrawn bid cannot be awarded', spotAwardErrors(live, bid!.id, new Set()).some((e) => e.includes('cannot be awarded')) && live.status === 'open');
+
+// A cancel withdraws the bid.
+const cancel = afterAgreement(fair.agreement!, live, 'carrier-a', 'cancel');
+st = projectSpot([offered, ev('SPOT_BID', { bid }, now + 1), ev('SPOT_BID_WITHDRAWN', { offerId: offer.id, bidId: bid!.id }, now + 2)]);
+ok('cancel withdraws the bid', cancel.type === 'SPOT_BID_WITHDRAWN' && st.offers.get(offer.id)!.bids.length === 0);
+
+// Many deals, scored: same seed, same run; no mandate passed, no forgery through.
+const score = scoreDeals(1468, 240);
+ok('scoring set is at least 200 deals', score.deals >= 200);
+ok('same seed, same run', JSON.stringify(scoreDeals(1468, 240)) === JSON.stringify(score));
+ok('every closed deal kept both mandates', score.mandatesKept === score.mandatesChecked && score.closed === score.mandatesKept, JSON.stringify(score));
+ok('every forged message refused', score.forgedRefused === score.forgedSeen && score.forgedSeen > 0, JSON.stringify(score));
+ok('rates carry ranges', score.closedRate[0] <= score.closed / score.deals && score.closedRate[1] >= score.closed / score.deals);
+ok('price and steps measured', score.priceVsQuote != null && score.medianSteps != null, JSON.stringify(score));
 
 done();
