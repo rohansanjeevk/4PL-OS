@@ -6,12 +6,12 @@ import { DIMENSION, OTHER_DEFINITIONS, buildRows } from '@/kernel/metrics';
 import { layout, nodeTitle, processMap, type PEdge, type PNode, type ProcessMap, type Variant } from '@/kernel/process';
 import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
-import { openTab } from './paths';
+import { openStageWith } from './openStage';
 import { ibpCycleCard, projectIbpCycles } from '@/kernel/ibpcycle';
 import { capaCard, projectCapa } from '@/kernel/capa';
 import { Def, Drill } from './Explore';
 import { Btn, Chevron, cx, Empty, PageHead, rowOpen } from './bits';
-import { categoryCard, clientLifeCard, contractLifeCard, costServeCard, masterDataCard, riskResilienceCard, supplyPlanCard, type ProcessCard } from '@/kernel/processhub';
+import { categoryCard, clientLifeCard, contractLifeCard, costServeCard, masterDataCard, riskResilienceCard, supplyPlanCard, CARD_TAB, type ProcessCard } from '@/kernel/processhub';
 import { clientLifeViews, projectClientLife } from '@/kernel/clientlife';
 import { bridge as soeBridge, plannedWeeks, projectSoe, soeCard } from '@/kernel/soe';
 import { adoptedPolicies, projectStockPolicy, stockPolicyCard } from '@/kernel/stockpolicy';
@@ -188,29 +188,7 @@ function ProcessCards() {
             <div className="mt-2 flex gap-1">
               <Btn
                 kind="solid"
-                onClick={() => {
-                  if (c.id === 'ibp-monthly-cycle') openTab('analytics', 'ibp');
-                  if (c.id === 'quality-capa') openTab('analytics', 'capa');
-                  if (c.id === 'master-data-governance') {
-                    try { sessionStorage.setItem('fourpl-master-tab', 'governance'); } catch { /* storage unavailable */ }
-                  }
-                  if (c.id === 'contract-lifecycle') {
-                    try { sessionStorage.setItem('fourpl-analytics-tab', 'contracts'); } catch { /* storage unavailable */ }
-                  }
-                  if (c.id === 'supply-planning') {
-                    try { sessionStorage.setItem('fourpl-analytics-tab', 'supply'); } catch { /* storage unavailable */ }
-                  }
-                  if (c.id === 'decarbonisation-programme') {
-                    try { sessionStorage.setItem('fourpl-analytics-tab', 'co2'); } catch { /* storage unavailable */ }
-                  }
-                  if (c.id === 'soe-weekly-bridge') {
-                    try { sessionStorage.setItem('fourpl-analytics-tab', 'soe'); } catch { /* storage unavailable */ }
-                  }
-                  if (c.id === 'client-lifecycle') {
-                    try { sessionStorage.setItem('fourpl-analytics-tab', 'lifecycle'); } catch { /* storage unavailable */ }
-                  }
-                  ui.go(c.route as Parameters<typeof ui.go>[0]);
-                }}
+                onClick={() => void openStageWith(ui.go, c.route, c.click?.slice(1), CARD_TAB[c.id])}
               >
                 Open {c.click?.join(' → ') ?? c.title}
               </Btn>
