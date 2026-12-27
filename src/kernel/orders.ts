@@ -201,6 +201,9 @@ export interface Quote {
   basis: string;
 }
 
+/** Cargo on one pallet in a warehouse, for its price. */
+export const PALLET_CBM = 1.6;
+
 /** `leg.km`: the km the truck runs where that is not the direct road, as on a trip with several stops (#1478). */
 export function quote(partyId: string, leg: { mode: Mode; from: string; to: string; transitH: number; km?: number }, eq: Equipment, weightKg: number, volumeCbm: number, laneId: string): Quote {
   const km = leg.km ?? distanceKm(leg.from, leg.to);
@@ -225,7 +228,7 @@ export function quote(partyId: string, leg: { mode: Mode; from: string; to: stri
     return { partyId, rate, ccy: 'USD', rateInr: toInr(rate, 'USD'), transitH: leg.transitH * tm, basis: `${fmtMoney(perKg, 'USD').replace(/\.00$/, '')}/kg × ${Math.round(chg)} kg` };
   }
   if (leg.mode === 'warehouse') {
-    const pallets = Math.max(1, Math.ceil(volumeCbm / 1.6));
+    const pallets = Math.max(1, Math.ceil(volumeCbm / PALLET_CBM));
     const days = Math.max(1, Math.round(leg.transitH / 24) || 4);
     const rate = Math.round(38 * m * pallets * days);
     return { partyId, rate, ccy: 'INR', rateInr: rate, transitH: leg.transitH, basis: `₹${Math.round(38 * m)}/pallet-day × ${pallets} × ${days} d` };

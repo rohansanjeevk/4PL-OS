@@ -54,7 +54,7 @@ import { projectInstructions, type Instruction } from './instructions';
 import { laneById, lanesFor, laneDuration, legMilestones, type LaneLeg } from './lanes';
 import { chargeFor, FALLBACK, type LatenessSettings } from './lateness';
 import { Mip, solveMip } from './optimise';
-import { activeWeights, oceanUnit, quote, rankLeg, type Equipment, type LoadState, type OrderState, type Scorecard, type Weights } from './orders';
+import { activeWeights, oceanUnit, PALLET_CBM, quote, rankLeg, type Equipment, type LoadState, type OrderState, type Scorecard, type Weights } from './orders';
 import { findSharedLoads, goodsOf, noShareRule, optedOut } from './sharedloads';
 import { ordersByShipment } from './stock';
 import { distanceKm, eligibleParties } from './sim';
@@ -133,6 +133,9 @@ export interface Choice {
   /** air only: price and expected refusal cost for each chargeable kg */
   chgInr: number;
   chgRiskInr: number;
+  /** where the route stands in a warehouse: price and expected refusal cost for each pallet, for the whole stay (#1521) */
+  palletInr?: number;
+  palletRiskInr?: number;
   co2PerKg: number;
   /** hours late against plan in the twin's futures, best to worst */
   delay: number[];
@@ -285,6 +288,8 @@ export function loadOn(b: Book, choice: number, orderIds: string[]): PlanLoad | 
   }
   return best?.l ?? null;
 }
+/** Pallets a warehouse charges for, as its quote counts them (orders.ts). */
+export const palletsOf = (cbm: number) => Math.max(1, Math.ceil(cbm / PALLET_CBM - 1e-9));
 /** What a plan costs and causes, by the book's own prices and futures. */
 export function figuresOf(b: Book, loads: PlanLoad[]): PlanFigures {
   const by = new Map(b.orders.map((o) => [o.id, o]));
@@ -309,8 +314,9 @@ export function figuresOf(b: Book, loads: PlanLoad[]): PlanFigures {
       f.daysLate += x.days;
     }
     const chg = Math.max(kg, cbm * CBM_KG);
-    f.freightInr += l.count * u.inr + chg * c.chgInr;
-    f.refusalInr += l.count * u.riskInr + chg * c.chgRiskInr;
+    const pallets = c.palletInr ? palletsOf(cbm) : 0;
+    f.freightInr += l.count * u.inr + chg * c.chgInr + pallets * (c.palletInr ?? 0);
+    f.refusalInr += l.count * u.riskInr + chg * c.chgRiskInr + pallets * (c.palletRiskInr ?? 0);
     f.co2Kg += l.count * u.co2Kg + kg * c.co2PerKg;
     if (b.routes[c.route].mode !== 'air') f.units += l.count;
     for (const k of c.commits) used.set(k, (used.get(k) ?? 0) + 1);
@@ -556,13 +562,15 @@ export function legsAt(r: PlanRoute, start: number, parties: string[]): LegState
   });
 }
 
-/** One leg's price with a carrier for one unit of a type, or for `Loose` cargo by air one chargeable kg (its road legs: the truck). */
+/** One leg's price with a carrier for one unit of a type, or for `Loose` cargo by air one chargeable kg (its road legs: the truck);
+ *  for a stay in a warehouse, one pallet for the whole stay. */
 export function legInr(r: PlanRoute, i: number, partyId: string, type: string): number {
   const l = r.legs[i];
   const air = r.mode === 'air';
   const kg = air ? 10_000 : 1000;
   const eq: Equipment = { mode: r.mode, type, count: 1, utilVol: 0, utilWt: 0, label: '' };
-  const q = quote(partyId, { mode: l.mode, from: l.from, to: l.to, transitH: l.mode === 'warehouse' ? (l.dwellH ?? 72) : l.transitH, ...(r.trip ? { km: r.km } : {}) }, eq, kg, 1, r.laneId).rateInr;
+  const q = quote(partyId, { mode: l.mode, from: l.from, to: l.to, transitH: l.mode === 'warehouse' ? (l.dwellH ?? 72) : l.transitH, ...(r.trip ? { km: r.km } : {}) }, eq, kg, l.mode === 'warehouse' ? 1000 * PALLET_CBM : 1, r.laneId).rateInr;
+  if (l.mode === 'warehouse') return q / 1000;
   return air && l.mode === 'air' ? q / kg : q;
 }
 
@@ -638,7 +646,15 @@ class Maker {
     const units: UnitPrice[] = [];
     let chgInr = 0,
       chgRiskInr = 0,
+      palletInr = 0,
+      palletRiskInr = 0,
       co2PerKg = 0;
+    // a warehouse charges for the pallets on the load, whatever carries them
+    r.legs.forEach((l, i) => {
+      if (l.mode !== 'warehouse') return;
+      palletInr += legPrice(i, '')(parties[i]);
+      palletRiskInr += risk(i, legPrice(i, ''));
+    });
     if (r.mode === 'air') {
       const u: UnitPrice = { type: 'Loose', kg: Infinity, cbm: Infinity, inr: 0, riskInr: 0, co2Kg: 0 };
       r.legs.forEach((l, i) => {
@@ -647,7 +663,7 @@ class Maker {
           const per = legPrice(i, 'Loose');
           chgInr += per(parties[i]);
           chgRiskInr += risk(i, per);
-        } else {
+        } else if (l.mode !== 'warehouse') {
           u.inr += legPrice(i, 'Loose')(parties[i]);
           u.riskInr += risk(i, legPrice(i, 'Loose'));
         }
@@ -659,16 +675,17 @@ class Maker {
       for (const t of types) {
         const u: UnitPrice = { ...t, inr: 0, riskInr: 0, co2Kg: 0 };
         r.legs.forEach((l, i) => {
+          if (l.mode === 'warehouse') return;
           u.inr += legPrice(i, t.type)(parties[i]);
           u.riskInr += risk(i, legPrice(i, t.type));
           // a unit emits about the same full or part full (consolidate.ts, an assumption)
-          if (l.mode !== 'warehouse') u.co2Kg += ((t.kg / 1000) * REFERENCE_FILL * (r.trip ? r.km : distanceKm(l.from, l.to)) * INTENSITY[l.mode as Exclude<Mode, 'warehouse'>]) / 1000;
+          u.co2Kg += ((t.kg / 1000) * REFERENCE_FILL * (r.trip ? r.km : distanceKm(l.from, l.to)) * INTENSITY[l.mode as Exclude<Mode, 'warehouse'>]) / 1000;
         });
         units.push(u);
       }
     }
     const docks = r.stops.map((s) => dockKey(s.site, start + s.offH * H)).filter((k) => this.x.docks?.[k] != null);
-    this.choices.push({ id, route, start, parties, units, chgInr, chgRiskInr, co2PerKg, delay: [0], commits, docks });
+    this.choices.push({ id, route, start, parties, units, chgInr, chgRiskInr, ...(palletInr ? { palletInr, palletRiskInr } : {}), co2PerKg, delay: [0], commits, docks });
     this.at.set(id, this.choices.length - 1);
     return this.choices.length - 1;
   }
@@ -908,7 +925,7 @@ export function buildBook(x: PlanInput): Built {
     const k = `${c.route}|${c.start}`;
     groups.set(k, [...(groups.get(k) ?? []), i]);
   });
-  const beats = (a: Choice, b: Choice, os: PlanOrder[]) => a.commits.every((k) => b.commits.includes(k)) && b.commits.every((k) => a.commits.includes(k)) && a.chgInr + a.chgRiskInr <= b.chgInr + b.chgRiskInr + 1e-9 && a.units.every((u, i) => u.inr + u.riskInr <= b.units[i].inr + b.units[i].riskInr + 1e-6) && os.every((o) => late[lateKey(o.id, a.id)].inr <= late[lateKey(o.id, b.id)].inr + 1e-6) && noWorse(a, b, os);
+  const beats = (a: Choice, b: Choice, os: PlanOrder[]) => a.commits.every((k) => b.commits.includes(k)) && b.commits.every((k) => a.commits.includes(k)) && a.chgInr + a.chgRiskInr <= b.chgInr + b.chgRiskInr + 1e-9 && (a.palletInr ?? 0) + (a.palletRiskInr ?? 0) <= (b.palletInr ?? 0) + (b.palletRiskInr ?? 0) + 1e-9 && a.units.every((u, i) => u.inr + u.riskInr <= b.units[i].inr + b.units[i].riskInr + 1e-6) && os.every((o) => late[lateKey(o.id, a.id)].inr <= late[lateKey(o.id, b.id)].inr + 1e-6) && noWorse(a, b, os);
   for (const ids of groups.values()) {
     const os = able(mk.choices[ids[0]]);
     if (!os.length) continue;
@@ -985,7 +1002,7 @@ function stepByStep(mk: Maker, states: Map<string, OrderState>): PlanLoad[] {
         if (!l) continue;
         if (mk.choices[c].docks.some((k) => (docks.get(k) ?? 0) + l.count > (x.docks?.[k] ?? Infinity))) continue;
         const u = mk.choices[c].units.find((q) => q.type === l.unit)!;
-        const inr = l.count * u.inr + Math.max(kg, cbm * CBM_KG) * mk.choices[c].chgInr;
+        const inr = l.count * u.inr + Math.max(kg, cbm * CBM_KG) * mk.choices[c].chgInr + palletsOf(cbm) * (mk.choices[c].palletInr ?? 0);
         const lateH = Math.max(...os.map((o) => start + r.stops.find((s) => s.site === o.destination)!.offH * H - o.requiredAt)) / H;
         const eta = start + r.stops[r.stops.length - 1].offH * H;
         const on = lateH <= 0;
@@ -1115,7 +1132,7 @@ interface Part {
 }
 interface Model {
   mip: Mip;
-  loads: { choice: number; kind: string; x: [order: string, col: number][]; units: { type: string; t: number; n: number }[]; chg: number | null }[];
+  loads: { choice: number; kind: string; x: [order: string, col: number][]; units: { type: string; t: number; n: number }[]; chg: number | null; pal: number | null }[];
   z: Map<string, number>;
 }
 const sumOver = (b: Book, loads: PlanLoad[]) => {
@@ -1229,9 +1246,17 @@ function modelFor(b: Book, part: Part): Model {
         m.row(0, Infinity, [[chg, 1], ...x.map(([, col], i) => [col, -os[i].kg] as [number, number])]);
         m.row(0, Infinity, [[chg, 1], ...x.map(([, col], i) => [col, -os[i].cbm * CBM_KG] as [number, number])]);
       }
+      let pal: number | null = null;
+      if (c.palletInr) {
+        pal = m.col(c.palletInr + (c.palletRiskInr ?? 0), 0, Infinity, true);
+        m.row(0, Infinity, [[pal, 1], ...x.map(([, col], i) => [col, -os[i].cbm / PALLET_CBM] as [number, number])]);
+        m.row(0, Infinity, [[pal, 1], ...ts.map(([t]) => [t, -1] as [number, number])]);
+      }
+      // an empty truck counts towards no commitment: without this the solver may send one where that is cheaper than the penalty
+      if (c.commits.length && !trip) m.row(-Infinity, 0, [...ts, ...x.map(([, col]) => [col, -1] as [number, number])]);
       for (const k of c.commits) commit.set(k, [...(commit.get(k) ?? []), ...ts]);
       for (const k of c.docks) dock.set(k, [...(dock.get(k) ?? []), ...units.map((q) => [q.n, 1] as [number, number])]);
-      loads.push({ choice: ci, kind, x, units: units.map(({ type, t, n }) => ({ type, t, n })), chg });
+      loads.push({ choice: ci, kind, x, units: units.map(({ type, t, n }) => ({ type, t, n })), chg, pal });
     }
   });
   for (const terms of onOf.values()) m.row(1, 1, terms);
@@ -1306,6 +1331,7 @@ function startFrom(b: Book, m: Model, loads: PlanLoad[]): Float64Array | null {
     x[u.n] = l.count;
     for (const [id, c] of q.x) if (l.orderIds.includes(id)) ((x[c] = 1), on.add(id));
     if (q.chg != null) x[q.chg] = Math.max(l.orderIds.reduce((a, id) => a + by.get(id)!.kg, 0), l.orderIds.reduce((a, id) => a + by.get(id)!.cbm * CBM_KG, 0));
+    if (q.pal != null) x[q.pal] = palletsOf(l.orderIds.reduce((a, id) => a + by.get(id)!.cbm, 0));
   }
   for (const [id, c] of m.z) if (!on.has(id)) x[c] = 1;
   return x;

@@ -34,6 +34,8 @@ export function tiny(seed: number): Book {
         id: `${q.id}:${p}`, route, start, parties: [p],
         units: air ? [{ type: 'Loose', kg: Infinity, cbm: Infinity, inr: 3000 * f, riskInr: 0, co2Kg: 0 }] : [{ type: 'S', kg: 7000, cbm: 32, inr: 9000 * f, riskInr: 200, co2Kg: 100 }, { type: 'L', kg: 15000, cbm: 62, inr: 14000 * f, riskInr: 100, co2Kg: 210 }],
         chgInr: air ? 4 * f : 0, chgRiskInr: air ? 0.2 : 0, co2PerKg: air ? 0.2 : 0, delay: [0],
+        // a stay in a warehouse on the way, priced by the pallet (#1521)
+        ...(q.id === 'Y' && p === 'q' ? { palletInr: 400 * f, palletRiskInr: 30 } : {}),
         commits: p === 'p' && r() < 0.5 ? ['c1'] : [], docks: r() < 0.5 ? ['Y|1'] : [],
       };
       choices.push(c);
