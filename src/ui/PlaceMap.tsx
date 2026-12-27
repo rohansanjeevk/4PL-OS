@@ -124,7 +124,7 @@ export default function PlaceMap({ lat, lon, label, onPick }: { lat: number | nu
 
   const siteLabels = useMemo<LabelCandidate[]>(() => LOCATIONS.map((l, i) => ({ id: `site:${l.id}`, text: l.name, lon: l.lon, lat: l.lat, kind: 'site', priority: i, minZoom: 5 })), []);
   useMapTheme(map.current, styled, baseStyle);
-  const extras = useMapExtras(styled ? map.current : null, styled, siteLabels);
+  const extras = useMapExtras(styled ? map.current : null, styled, siteLabels, { pin: valid(lat, lon) ? { lon: lon!, lat, text: label ?? '' } : null });
 
   return (
     <div>
