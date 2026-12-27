@@ -15,6 +15,12 @@ test('an invoice amount and a rate keep their decimals as typed', async ({ app }
   await rate.pressSequentially('4.62');
   await expect(rate).toHaveValue('4.62');
 
+  await main.getByRole('button', { name: 'Should-cost', exact: true }).click();
+  const margin = main.getByRole('region', { name: 'Inputs' }).locator('input').first();
+  await margin.fill('');
+  await margin.pressSequentially('1.35');
+  await expect(margin).toHaveValue('1.35');
+
   await main.getByRole('button', { name: /^Invoices/ }).click();
   await main.getByRole('button', { name: 'Enter invoice' }).click();
   const form = page.getByRole('dialog');

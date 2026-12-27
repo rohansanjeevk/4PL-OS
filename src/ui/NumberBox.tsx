@@ -3,18 +3,22 @@
 import { useState } from 'react';
 import { typedNumber } from '@/kernel/typednumber';
 
-export function NumberBox({ value, onValue, ...rest }: { value: number; onValue: (v: number) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'>) {
-  const [text, setText] = useState(String(value));
-  // a value changed from outside, such as another line moving into this row, replaces the text; "5." and "" stay as typed
-  const shown = (typedNumber(text) ?? 0) === value ? text : String(value);
+/** With `optional` an empty box is no number; without it, it is 0. */
+type Bound = { optional?: false; value: number; onValue: (v: number) => void } | { optional: true; value: number | undefined; onValue: (v: number | undefined) => void };
+
+export function NumberBox({ value, onValue, optional, ...rest }: Bound & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'>) {
+  const own = String(value ?? '');
+  const [text, setText] = useState(own);
+  const read = (t: string) => typedNumber(t) ?? (optional ? undefined : 0);
   return (
     <input
       {...rest}
       inputMode="decimal"
-      value={shown}
+      // a value changed from outside, such as another line moving into this row, replaces the text; "5." and "" stay as typed
+      value={read(text) === value ? text : own}
       onChange={(e) => {
         setText(e.target.value);
-        onValue(typedNumber(e.target.value) ?? 0);
+        (onValue as (v: number | undefined) => void)(read(e.target.value));
       }}
     />
   );
