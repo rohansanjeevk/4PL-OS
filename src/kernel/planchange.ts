@@ -12,7 +12,7 @@
 //              cost nearly the same differ in as little as can be. That figure is an assumption, and it is said on the screen
 //
 // Loads already approved are not open orders any more, so they are never moved. Every hard rule holds as in the plan itself.
-import { buildBook, figuresOf, loadOn, mayShare, ruleBreaks, runPlan, type Book, type Built, type HeldLoad, type OnePlan, type PlanInput, type PlanLoad } from './oneplan';
+import { buildBook, choiceId, figuresOf, loadOn, mayShare, ruleBreaks, runPlan, type Book, type Built, type HeldLoad, type OnePlan, type PlanInput, type PlanLoad } from './oneplan';
 import { solveMip } from './optimise';
 import type { OrderState } from './orders';
 
@@ -39,9 +39,9 @@ export interface Moves {
   loads: number;
   of: number;
 }
-const key = (l: Pick<HeldLoad, 'route' | 'start' | 'parties'>) => `${l.route.id}@${l.start}:${l.parties.join('+')}`;
+const key = (l: Pick<HeldLoad, 'route' | 'start' | 'parties' | 'tariff'>) => choiceId(l.route, l.start, l.parties, l.tariff);
 /** A plan's loads as another book can hold them. */
-export const heldOf = (b: Book, loads: PlanLoad[]): HeldLoad[] => loads.map((l) => ({ route: b.routes[b.choices[l.choice].route], start: b.choices[l.choice].start, parties: b.choices[l.choice].parties, orderIds: l.orderIds }));
+export const heldOf = (b: Book, loads: PlanLoad[]): HeldLoad[] => loads.map((l) => ({ route: b.routes[b.choices[l.choice].route], start: b.choices[l.choice].start, parties: b.choices[l.choice].parties, orderIds: l.orderIds, ...(b.choices[l.choice].tariff ? { tariff: b.choices[l.choice].tariff } : {}) }));
 
 /** The new facts, with the plan in hand laid over them. */
 export function changeJob(prev: { book: Book; loads: PlanLoad[] }, x: PlanInput, stayInr = STAY_INR): ChangeJob {
@@ -54,7 +54,7 @@ export function changeJob(prev: { book: Book; loads: PlanLoad[] }, x: PlanInput,
   const on: Record<string, string> = {};
   const touched = new Set<string>();
   const loads: PlanLoad[] = [];
-  const at = new Map(b.choices.map((c, i) => [`${b.routes[c.route].id}@${c.start}:${c.parties.join('+')}`, i]));
+  const at = new Map(b.choices.map((c, i) => [c.id, i]));
   for (const l of held) {
     const ids = l.orderIds.filter((id) => by.has(id));
     for (const id of ids) was[id] = key(l);

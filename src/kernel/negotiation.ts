@@ -19,6 +19,7 @@ import type { KernelEvent } from './types';
 import type { FamilyId } from './eventfamily';
 import { cardAt, conv } from './audit';
 import { contractPrice, type BookingCtx } from './bookingagent';
+import { isPracticeClient } from './agreed';
 import { rankLeg, type Ccy } from './orders';
 import { cardRate, DEFAULT_COUNTER, projectRfqs, type Bid, type CounterLimits } from './rfq';
 import { counterRate } from './tenderanalysis';
@@ -242,7 +243,8 @@ function bidOf(s: Subject, ctx: BookingCtx) {
       // a price by weight or volume says little about another load's
       const flat = (leg.mode === 'road' || leg.mode === 'ocean') && load.equipment.type !== 'LCL';
       const past = !flat ? [] : [...ctx.loads.values()].filter((l) => l.id !== load.id && l.equipment.type === load.equipment.type).flatMap((l) => l.legs.filter((g) => g.mode === leg.mode && g.from === leg.from && g.to === leg.to && g.accepted && g.accepted.sentAt > ctx.now - PAST_DAYS * D).map((g) => to(g.accepted!.rateInr)));
-      const market = rankLeg(load, o.legSeq, load.weightKg, load.volumeCbm, ctx.cards).map((q) => to(q.rateInr));
+      // the sample catalogue says nothing of a client the team added (#1514)
+      const market = isPracticeClient(load.clientId) ? rankLeg(load, o.legSeq, load.weightKg, load.volumeCbm, ctx.cards).map((q) => to(q.rateInr)) : [];
       return [priceRef('contract', 'Contract rates in force on this leg', contract), priceRef('past', `Rates accepted on this leg in ${PAST_DAYS} days`, past), priceRef('market', 'Carriers’ usual quotes, sample catalogue (simulated)', market)];
     };
     const closed = bidErrors(o, bid, ctx.blocked, ctx.now);

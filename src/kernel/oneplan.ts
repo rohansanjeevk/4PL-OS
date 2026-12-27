@@ -10,8 +10,9 @@
 //   route        a lane of the lane book from the order's origin to its destination, or a road trip with two to
 //                MAX_STOPS stops that saves distance over separate trucks
 //   choice       a route, a start and a carrier for each leg. A start is always a time some order is ready: a load
-//                leaves when its last order is. Its prices are the sample rate catalogue's (orders.ts `quote`), one
-//                unit at a time, so a load costs its units (or, by air, its chargeable weight)
+//                leaves when its last order is. Its prices are what its carriers would then be asked at (planprices.ts):
+//                agreed rates for a client that has them, the sample rate catalogue for a sample client without, and no
+//                price at all for a client the team added where nobody has agreed one: such a route is not offered
 //   futures      how late each choice arrives is read from the network twin (twin.ts): FUTURES draws of the delays the
 //                log teaches, kept as 21 values from best to worst. An order's cost of lateness on a choice is the mean
 //                over them, so a plan that is on time only when all goes well is not preferred
@@ -54,10 +55,13 @@ import { projectInstructions, type Instruction } from './instructions';
 import { laneById, lanesFor, laneDuration, legMilestones, type LaneLeg } from './lanes';
 import { chargeFor, FALLBACK, type LatenessSettings } from './lateness';
 import { Mip, solveMip } from './optimise';
-import { activeWeights, oceanUnit, PALLET_CBM, quote, rankLeg, type Equipment, type LoadState, type OrderState, type Scorecard, type Weights } from './orders';
+import { type AgreedCtx } from './agreed';
+import { Tariffs, type LegPrice } from './planprices';
+export { legInr } from './planprices';
+import { activeWeights, oceanUnit, PALLET_CBM, rankLeg, type Equipment, type LoadState, type OrderState, type Scorecard, type Weights } from './orders';
 import { findSharedLoads, goodsOf, noShareRule, optedOut } from './sharedloads';
 import { ordersByShipment } from './stock';
-import { distanceKm, eligibleParties } from './sim';
+import { distanceKm } from './sim';
 import { planTrips, TRIP_TRUCKS } from './trips';
 import { runTwin, type StepModel } from './twin';
 
@@ -122,6 +126,11 @@ export interface UnitPrice {
   cbm: number;
   inr: number; // freight for one unit
   riskInr: number; // expected extra if a carrier refuses
+  /** agreed rates only (#1514): what a load costs once, whatever is on it, and each kg on it */
+  loadInr?: number;
+  kgInr?: number;
+  /** legs priced at an agreed rate; none when not set */
+  agreedLegs?: number;
   co2Kg: number;
 }
 export interface Choice {
@@ -129,6 +138,8 @@ export interface Choice {
   route: number;
   start: number;
   parties: string[];
+  /** the client whose agreed rates it is priced at (planprices.ts): only its orders may use it. Not set on practice prices */
+  tariff?: string;
   units: UnitPrice[];
   /** air only: price and expected refusal cost for each chargeable kg */
   chgInr: number;
@@ -177,8 +188,17 @@ export interface Book {
   wishes: Wish[];
   /** the rules a pairing `order|choice` breaks, where it breaks any: `wish:<id>`, and in a loose book `ready:<order>` and `blocked:<carrier>` */
   breaks: Record<string, string[]>;
+  /** orders left out because nobody has an agreed rate for them (#1514), a lane and client at a time */
+  noRate?: NoRateOrders[];
   /** a plan already in hand (planchange.ts): the choice each order is on, and what moving one order must save to be worth it */
   stay?: { on: Record<string, string>; inr: number };
+}
+export interface NoRateOrders {
+  clientId: string;
+  origin: string;
+  destination: string;
+  orderIds: string[];
+  refs: string[];
 }
 /** A load of a plan already made, as another book can hold it. */
 export interface HeldLoad {
@@ -186,6 +206,7 @@ export interface HeldLoad {
   start: number;
   parties: string[];
   orderIds: string[];
+  tariff?: string;
 }
 /**
  * A change a person asks of the plan (#1387, planwhy.ts), held as a rule: `want` false turns it round.
@@ -272,6 +293,8 @@ function kindsOf(o: PlanOrder, hazards: Set<string>): string[] {
 export const CBM_KG = 167; // chargeable kg a cbm by air, as the rate catalogue
 /** Units of a type a set of orders needs. */
 const need = (u: UnitPrice, kg: number, cbm: number) => Math.max(1, Math.ceil(kg / u.kg - 1e-9), Math.ceil(cbm / u.cbm - 1e-9));
+/** What a load costs beyond its units, at agreed rates: once, and for each kg. */
+const onceOf = (u: UnitPrice, kg: number) => (u.loadInr ?? 0) + kg * (u.kgInr ?? 0);
 /** The cheapest way to carry these orders on this choice, or null when none can. */
 export function loadOn(b: Book, choice: number, orderIds: string[]): PlanLoad | null {
   const c = b.choices[choice];
@@ -283,7 +306,7 @@ export function loadOn(b: Book, choice: number, orderIds: string[]): PlanLoad | 
   for (const u of c.units) {
     const n = need(u, kg, cbm);
     if (trip && n > 1) continue;
-    const inr = n * (u.inr + u.riskInr);
+    const inr = n * (u.inr + u.riskInr) + onceOf(u, kg);
     if (!best || inr < best.inr - 1e-6) best = { l: { choice, orderIds, unit: u.type, count: n }, inr };
   }
   return best?.l ?? null;
@@ -315,7 +338,7 @@ export function figuresOf(b: Book, loads: PlanLoad[]): PlanFigures {
     }
     const chg = Math.max(kg, cbm * CBM_KG);
     const pallets = c.palletInr ? palletsOf(cbm) : 0;
-    f.freightInr += l.count * u.inr + chg * c.chgInr + pallets * (c.palletInr ?? 0);
+    f.freightInr += l.count * u.inr + onceOf(u, kg) + chg * c.chgInr + pallets * (c.palletInr ?? 0);
     f.refusalInr += l.count * u.riskInr + chg * c.chgRiskInr + pallets * (c.palletRiskInr ?? 0);
     f.co2Kg += l.count * u.co2Kg + kg * c.co2PerKg;
     if (b.routes[c.route].mode !== 'air') f.units += l.count;
@@ -352,6 +375,7 @@ export function ruleBreaks(b: Book, loads: PlanLoad[]): string[] {
     os.forEach((o, i) => {
       on.set(o.id, (on.get(o.id) ?? 0) + 1);
       if (o.readyAt > c.start + 1) out.push(`${o.ref} leaves before it is ready.`);
+      if (!b.late[lateKey(o.id, c.id)]) out.push(`${o.ref} is on a load priced for somebody else.`);
       if (o.origin !== r.legs[0].from || !r.stops.some((s) => s.site === o.destination)) out.push(`${o.ref} is on a route that does not serve it.`);
       for (const p of os.slice(i + 1)) if (!mayShare(o, p)) out.push(`${o.ref} and ${p.ref} may not travel together.`);
     });
@@ -412,6 +436,8 @@ export interface PlanInput {
   keep?: Iterable<string>;
   /** the loads of the plan in hand, offered as they are; one whose start has passed is offered as soon as a load can leave */
   held?: HeldLoad[];
+  /** the rates the team has agreed, as loads are offered at them (agreed.ts); without it every load is at practice prices */
+  agreed?: AgreedCtx | null;
   /** carriers that turned an order's load down lately, by order: `carrier|lane` (`refusedLately`). Not asked again for it where a leg has another */
   refused?: Record<string, string[]>;
 }
@@ -494,7 +520,7 @@ export function planInput(
   w: { events: KernelEvent[]; orders: Map<string, OrderState>; shipments: Map<string, ShipmentState>; cards: Map<string, Scorecard>; lateness: LatenessSettings; blocked: { has: (partyId: string) => boolean }; contracts: Map<string, { terms: { sharedLoads?: boolean } }>; loads?: Map<string, PlannedLoad> },
   now: number,
   model: StepModel | null,
-  more: Pick<PlanInput, 'co2CapKg' | 'noLater' | 'share' | 'futures'> = {},
+  more: Pick<PlanInput, 'co2CapKg' | 'noLater' | 'share' | 'futures' | 'agreed'> = {},
 ): PlanInput {
   const { allocations } = projectAllocations(w.events);
   const vols = weeklyVolumes(w.shipments.values());
@@ -562,17 +588,15 @@ export function legsAt(r: PlanRoute, start: number, parties: string[]): LegState
   });
 }
 
-/** One leg's price with a carrier for one unit of a type, or for `Loose` cargo by air one chargeable kg (its road legs: the truck);
- *  for a stay in a warehouse, one pallet for the whole stay. */
-export function legInr(r: PlanRoute, i: number, partyId: string, type: string): number {
-  const l = r.legs[i];
-  const air = r.mode === 'air';
-  const kg = air ? 10_000 : 1000;
-  const eq: Equipment = { mode: r.mode, type, count: 1, utilVol: 0, utilWt: 0, label: '' };
-  const q = quote(partyId, { mode: l.mode, from: l.from, to: l.to, transitH: l.mode === 'warehouse' ? (l.dwellH ?? 72) : l.transitH, ...(r.trip ? { km: r.km } : {}) }, eq, kg, l.mode === 'warehouse' ? 1000 * PALLET_CBM : 1, r.laneId).rateInr;
-  if (l.mode === 'warehouse') return q / 1000;
-  return air && l.mode === 'air' ? q / kg : q;
+/** The containers or trucks a route's loads may use; by air, one entry for loose cargo. */
+export function typesOf(r: PlanRoute): { type: string; kg: number; cbm: number }[] {
+  if (r.mode === 'air') return [{ type: 'Loose', kg: Infinity, cbm: Infinity }];
+  if (r.mode === 'ocean') return ['20GP', '40GP', '40HC'].map((type) => ({ type, ...oceanUnit(type) }));
+  if (LOC[r.legs[0].from]?.country === 'IN') return TRIP_TRUCKS.map((t) => ({ type: t.type, kg: t.kg, cbm: t.cbm }));
+  return [{ type: '13.6 m trailer', kg: 24_000, cbm: 90 }];
 }
+/** A choice's id: a load of a plan in hand is found again by it (planchange.ts). */
+export const choiceId = (r: Pick<PlanRoute, 'id'>, start: number, parties: string[], tariff = '') => `${r.id}@${start}:${parties.join('+')}${tariff ? `#${tariff}` : ''}`;
 
 /** Makes choices one at a time, so that today's plan and the model price a load by exactly the same rule. */
 class Maker {
@@ -583,8 +607,10 @@ class Maker {
   readonly orders: PlanOrder[];
   readonly routes: PlanRoute[];
   readonly commitments: Commitment[];
-  constructor(x: PlanInput, orders: PlanOrder[], routes: PlanRoute[], commitments: Commitment[]) {
+  readonly tariffs: Tariffs;
+  constructor(x: PlanInput, orders: PlanOrder[], routes: PlanRoute[], commitments: Commitment[], tariffs: Tariffs) {
     this.x = x;
+    this.tariffs = tariffs;
     this.orders = orders;
     this.routes = routes;
     this.commitments = commitments;
@@ -598,15 +624,15 @@ class Maker {
   /** carriers a load may be made with; a loose book holds blocked ones too */
   offered = (p: string) => !!this.x.loose || this.ok(p);
   /** Whether a carrier has just turned a leg down for one of these orders, where another could take it. */
-  refusing(ids: string[], r: PlanRoute, i: number, partyId: string): boolean {
+  refusing(ids: string[], r: PlanRoute, i: number, partyId: string, tariff = '', start = 0): boolean {
     const no = ids.flatMap((id) => this.x.refused?.[id] ?? []);
     if (!no.length) return false;
     const on = (p: string) => no.includes(`${p}|${laneKeyOf(r.legs[i].mode, r.legs[i].from, r.legs[i].to)}`);
-    return on(partyId) && eligibleParties(r.legs[i].mode, r.legs[i].from).some((p) => !on(p.id) && this.ok(p.id));
+    return on(partyId) && this.tariffs.carriers(tariff, r, i, typesOf(r).map((t) => t.type), start).some((p) => !on(p) && this.ok(p));
   }
   /** Carriers for each leg that may be used. */
-  carriers(r: PlanRoute): string[][] {
-    return r.legs.map((l) => eligibleParties(l.mode, l.from).map((p) => p.id).filter(this.offered));
+  carriers(r: PlanRoute, tariff = '', start = 0): string[][] {
+    return r.legs.map((_, i) => this.tariffs.carriers(tariff, r, i, typesOf(r).map((t) => t.type), start).filter(this.offered));
   }
   /** how often first asks are taken, over all carriers; null with too few to say */
   private readonly usual: number | null;
@@ -626,66 +652,61 @@ class Maker {
     }
     return out;
   }
-  make(route: number, start: number, parties: string[]): number {
-    const id = `${this.routes[route].id}@${start}:${parties.join('+')}`;
+  /** The choice, or -1 where some carrier has no price in any size (agreed rates only). */
+  make(route: number, start: number, parties: string[], tariff = ''): number {
+    const id = choiceId(this.routes[route], start, parties, tariff);
     const hit = this.at.get(id);
     if (hit != null) return hit;
     const r = this.routes[route];
     const legs = legsAt(r, start, parties);
     const commits = this.commitsOf(legs);
     const held = (i: number) => commits.some((k) => k.includes(`|${parties[i]}|${laneKeyOf(r.legs[i].mode, r.legs[i].from, r.legs[i].to)}|`));
-    const all = this.carriers(r);
-    // expected extra for a refusal on leg i, given each carrier's price
-    const risk = (i: number, price: (p: string) => number) => {
+    const types = typesOf(r).filter((t) => r.legs.every((_, i) => this.tariffs.leg(tariff, r, i, t.type, start).by.has(parties[i])));
+    if (!types.length) return -1;
+    /** expected extra for a refusal on leg i: what the cheapest other carrier would cost more for this much freight */
+    const risk = (i: number, type: string, of: (p: LegPrice) => number) => {
       if (held(i)) return 0;
-      const mine = price(parties[i]);
-      const other = Math.min(...all[i].filter((p) => p !== parties[i]).map(price));
-      return Number.isFinite(other) ? (1 - this.accept(parties[i])) * Math.max(0, other - mine) : 0;
+      const by = this.tariffs.leg(tariff, r, i, type, start).by;
+      const other = Math.min(...[...by].filter(([p]) => p !== parties[i] && this.offered(p)).map(([, p]) => of(p)));
+      return Number.isFinite(other) ? (1 - this.accept(parties[i])) * Math.max(0, other - of(by.get(parties[i])!)) : 0;
     };
-    const legPrice = (i: number, type: string) => (p: string) => legInr(r, i, p, type);
     const units: UnitPrice[] = [];
     let chgInr = 0,
       chgRiskInr = 0,
       palletInr = 0,
       palletRiskInr = 0,
       co2PerKg = 0;
-    // a warehouse charges for the pallets on the load, whatever carries them
-    r.legs.forEach((l, i) => {
-      if (l.mode !== 'warehouse') return;
-      palletInr += legPrice(i, '')(parties[i]);
-      palletRiskInr += risk(i, legPrice(i, ''));
-    });
-    if (r.mode === 'air') {
-      const u: UnitPrice = { type: 'Loose', kg: Infinity, cbm: Infinity, inr: 0, riskInr: 0, co2Kg: 0 };
+    const air = r.mode === 'air';
+    for (const t of types) {
+      const u: UnitPrice = { type: t.type, kg: t.kg, cbm: t.cbm, inr: 0, riskInr: 0, co2Kg: 0 };
+      let once = 0,
+        perKg = 0,
+        agreed = 0;
+      // a card may charge by the unit, the kg and the load at once: a refusal is weighed on a unit filled as usual, or a tonne by air
+      const typical = air ? 1000 : t.kg * REFERENCE_FILL;
       r.legs.forEach((l, i) => {
-        co2PerKg += quoteCo2(parties[i], l.mode, l.from, l.to, 1000).kg / 1000;
-        if (l.mode === 'air') {
-          const per = legPrice(i, 'Loose');
-          chgInr += per(parties[i]);
-          chgRiskInr += risk(i, per);
-        } else if (l.mode !== 'warehouse') {
-          u.inr += legPrice(i, 'Loose')(parties[i]);
-          u.riskInr += risk(i, legPrice(i, 'Loose'));
+        const at = this.tariffs.leg(tariff, r, i, t.type, start);
+        const p = at.by.get(parties[i])!;
+        if (at.basis === 'agreed') agreed++;
+        // the practice prices by the chargeable kg and by the pallet are the same whatever unit carries the load
+        if (t === types[0]) {
+          chgInr += p.chg;
+          chgRiskInr += risk(i, t.type, (q) => q.chg);
+          palletInr += p.pallet;
+          palletRiskInr += risk(i, t.type, (q) => q.pallet);
+          if (air) co2PerKg += quoteCo2(parties[i], l.mode, l.from, l.to, 1000).kg / 1000;
         }
+        u.inr += p.unit;
+        once += p.load;
+        perKg += p.kg;
+        u.riskInr += risk(i, t.type, (q) => q.unit + q.load + q.kg * typical);
+        // a unit emits about the same full or part full (consolidate.ts, an assumption)
+        if (!air && l.mode !== 'warehouse') u.co2Kg += ((t.kg / 1000) * REFERENCE_FILL * (r.trip ? r.km : distanceKm(l.from, l.to)) * INTENSITY[l.mode as Exclude<Mode, 'warehouse'>]) / 1000;
       });
-      units.push(u);
-    } else {
-      const inIndia = LOC[r.legs[0].from]?.country === 'IN';
-      const types = r.mode === 'ocean' ? ['20GP', '40GP', '40HC'].map((type) => ({ type, ...oceanUnit(type) })) : inIndia ? TRIP_TRUCKS.map((t) => ({ type: t.type, kg: t.kg, cbm: t.cbm })) : [{ type: '13.6 m trailer', kg: 24_000, cbm: 90 }];
-      for (const t of types) {
-        const u: UnitPrice = { ...t, inr: 0, riskInr: 0, co2Kg: 0 };
-        r.legs.forEach((l, i) => {
-          if (l.mode === 'warehouse') return;
-          u.inr += legPrice(i, t.type)(parties[i]);
-          u.riskInr += risk(i, legPrice(i, t.type));
-          // a unit emits about the same full or part full (consolidate.ts, an assumption)
-          u.co2Kg += ((t.kg / 1000) * REFERENCE_FILL * (r.trip ? r.km : distanceKm(l.from, l.to)) * INTENSITY[l.mode as Exclude<Mode, 'warehouse'>]) / 1000;
-        });
-        units.push(u);
-      }
+      units.push({ ...u, ...(once ? { loadInr: once } : {}), ...(perKg ? { kgInr: perKg } : {}), ...(agreed ? { agreedLegs: agreed } : {}) });
     }
     const docks = r.stops.map((s) => dockKey(s.site, start + s.offH * H)).filter((k) => this.x.docks?.[k] != null);
-    this.choices.push({ id, route, start, parties, units, chgInr, chgRiskInr, ...(palletInr ? { palletInr, palletRiskInr } : {}), co2PerKg, delay: [0], commits, docks });
+    this.choices.push({ id, route, start, parties, ...(tariff ? { tariff } : {}), units, chgInr, chgRiskInr, ...(palletInr ? { palletInr, palletRiskInr } : {}), co2PerKg, delay: [0], commits, docks });
     this.at.set(id, this.choices.length - 1);
     return this.choices.length - 1;
   }
@@ -838,12 +859,28 @@ export function buildBook(x: PlanInput): Built {
   const notes: string[] = [];
   const open = x.orders.filter((o) => o.status === 'Open' && o.readyAt <= x.now + HORIZON_D * D);
   const states = new Map(open.map((o) => [o.id, o]));
-  const orders: PlanOrder[] = open.map((o) => {
+  const all: PlanOrder[] = open.map((o) => {
     const g = goodsOf(o, instructions);
     const alone = !x.share || out.has(o.clientId) || !!noShareRule(o, instructions);
     return { id: o.id, ref: o.ref, clientId: o.clientId, origin: o.origin, destination: o.destination, kg: o.weightKg, cbm: o.volumeCbm, readyAt: readyFrom(o, x.now), requiredAt: o.requiredAt, pool: alone ? o.clientId : '*', temp: g.temp, hazard: g.hazard, sensitive: g.sensitive, late: latePartsOf(o, x.lateness, x.runsOutAt) };
   });
-  const { routes, serves } = routesFor(orders);
+  const tariffs = new Tariffs(x.agreed);
+  // an order every route of which has a leg nobody has agreed a rate for is left out and named, never planned at a made-up price
+  const known = routesFor(all);
+  const pricedOn = (o: PlanOrder, i: number) => tariffs.priced(tariffs.of(o.clientId, known.routes[i]), known.routes[i], typesOf(known.routes[i]).map((t) => t.type), o.readyAt);
+  const noRate: NoRateOrders[] = [];
+  const orders = all.filter((o) => {
+    const on = [...known.serves.get(o.id)!];
+    if (!on.length || on.some((i) => pricedOn(o, i))) return true;
+    let g = noRate.find((q) => q.clientId === o.clientId && q.origin === o.origin && q.destination === o.destination);
+    if (!g) noRate.push((g = { clientId: o.clientId, origin: o.origin, destination: o.destination, orderIds: [], refs: [] }));
+    g.orderIds.push(o.id);
+    g.refs.push(o.ref);
+    return false;
+  });
+  const { routes, serves } = noRate.length ? routesFor(orders) : known;
+  const skipped = orders.filter((o) => [...serves.get(o.id)!].some((i) => !routes[i].trip && !tariffs.priced(tariffs.of(o.clientId, routes[i]), routes[i], typesOf(routes[i]).map((t) => t.type), o.readyAt)));
+  const own = orders.filter((o) => [...serves.get(o.id)!].some((i) => tariffs.of(o.clientId, routes[i]))).length;
   const first = weekStart(x.now);
   const commitments: Commitment[] = [];
   const lastReady = Math.max(x.now, ...orders.map((o) => o.readyAt));
@@ -855,7 +892,7 @@ export function buildBook(x: PlanInput): Built {
       const whole = w + WEEK <= lastReady + 3 * D;
       commitments.push({ id: `${a.id}|${a.partyId}|${a.laneKey}|${w}`, partyId: a.partyId, laneKey: a.laneKey, week: w, free: Math.max(0, a.perWeek - used), needs: whole ? Math.max(0, (a.minPerWeek ?? 0) - used) : 0, penaltyInr: a.penaltyInr ?? 0 });
     }
-  const mk = new Maker(x, orders, routes, commitments);
+  const mk = new Maker(x, orders, routes, commitments, tariffs);
   const today = stepByStep(mk, states);
   // a trip of the plan in hand that no list above has is offered again; a lane that is gone from the lane book is not
   const heldOn = (x.held ?? []).flatMap((l) => {
@@ -874,10 +911,17 @@ export function buildBook(x: PlanInput): Built {
   routes.forEach((r, i) => {
     const os = byRoute[i];
     if (!os.length) return;
-    const legs = mk.carriers(r);
-    if (legs.some((l) => !l.length)) return;
-    let paths: string[][] = [[]];
-    for (const l of legs) paths = paths.flatMap((p) => l.map((c) => [...p, c]));
+    // the clients on this route, by whose rates they are planned at
+    const tariffsOn = [...new Set(os.map((o) => tariffs.of(o.clientId, r)))];
+    const pathsAt = (tariff: string, start: number) => {
+      const legs = mk.carriers(r, tariff, start);
+      if (legs.some((l) => !l.length)) return [];
+      let paths: string[][] = [[]];
+      for (const l of legs) paths = paths.flatMap((p) => l.map((c) => [...p, c]));
+      return paths;
+    };
+    const usual = tariffsOn.includes('') ? pathsAt('', 0) : [];
+    if (!usual.length && tariffsOn.join() === '') return;
     const starts = new Set(startsOf(os.map((o) => o.readyAt), r.trip ? 8 : MAX_STARTS));
     // an order somebody asked about may leave when it is ready, and on the day they asked for, whoever else is ready then
     for (const o of os)
@@ -892,16 +936,16 @@ export function buildBook(x: PlanInput): Built {
       for (const o of os) if (!inHand.has(o.id)) starts.add(o.readyAt);
       for (const l of heldOn) if (l.i === i) starts.add(l.start);
     }
-    for (const s of starts) for (const p of paths) mk.make(i, s, p);
+    for (const s of starts) for (const t of tariffsOn) for (const p of t ? pathsAt(t, s) : usual) mk.make(i, s, p, t);
   });
-  const heldAt = heldOn.filter((l) => l.parties.every(mk.offered)).map((l) => mk.make(l.i, l.start, l.parties));
+  const heldAt = heldOn.filter((l) => l.parties.every(mk.offered) && l.orderIds.some((id) => orders.some((o) => o.id === id && tariffs.of(o.clientId, routes[l.i]) === (l.tariff ?? '')))).map((l) => mk.make(l.i, l.start, l.parties, l.tariff)).filter((i) => i >= 0);
   mk.learn();
   mk.waitFor();
   const by = new Map(orders.map((o) => [o.id, o]));
   const late: Book['late'] = {};
-  const able = (c: Choice) => byRoute[c.route].filter((o) => (o.readyAt <= c.start + 1 || (x.loose && named.has(o.id))) && (c.start - o.readyAt <= WINDOW_D * D || named.has(o.id)));
+  const able = (c: Choice) => byRoute[c.route].filter((o) => tariffs.of(o.clientId, routes[c.route]) === (c.tariff ?? '') && (o.readyAt <= c.start + 1 || (x.loose && named.has(o.id))) && (c.start - o.readyAt <= WINDOW_D * D || named.has(o.id)));
   /** the rules an order breaks on a choice */
-  const broken = (o: PlanOrder, c: Choice) => [...(x.refused?.[o.id] ? c.parties.filter((p, i) => mk.refusing([o.id], routes[c.route], i, p)).map((p) => `refused:${p}`) : []), ...wishes.filter((w) => w.orderIds.includes(o.id) && !keepsWish(w, routes[c.route], c)).map((w) => `wish:${w.id}`), ...(o.readyAt > c.start + 1 ? [`ready:${o.id}`] : []), ...[...new Set(c.parties)].filter((p) => !mk.ok(p)).map((p) => `blocked:${p}`)];
+  const broken = (o: PlanOrder, c: Choice) => [...(x.refused?.[o.id] ? c.parties.filter((p, i) => mk.refusing([o.id], routes[c.route], i, p, c.tariff, c.start)).map((p) => `refused:${p}`) : []), ...wishes.filter((w) => w.orderIds.includes(o.id) && !keepsWish(w, routes[c.route], c)).map((w) => `wish:${w.id}`), ...(o.readyAt > c.start + 1 ? [`ready:${o.id}`] : []), ...[...new Set(c.parties)].filter((p) => !mk.ok(p)).map((p) => `blocked:${p}`)];
   const price = (c: Choice, o: PlanOrder) => {
     const stop = routes[c.route].stops.find((s) => s.site === o.destination)!;
     return (late[lateKey(o.id, c.id)] ??= lateOver(o, c.start + stop.offH * H, c.delay));
@@ -922,10 +966,10 @@ export function buildBook(x: PlanInput): Built {
   const noWorse = (a: Choice, b: Choice, os: PlanOrder[]) => os.every((o) => (breaks[lateKey(o.id, a.id)] ?? []).every((r) => breaks[lateKey(o.id, b.id)]?.includes(r)));
   const groups = new Map<string, number[]>();
   mk.choices.forEach((c, i) => {
-    const k = `${c.route}|${c.start}`;
+    const k = `${c.route}|${c.start}|${c.tariff ?? ''}`;
     groups.set(k, [...(groups.get(k) ?? []), i]);
   });
-  const beats = (a: Choice, b: Choice, os: PlanOrder[]) => a.commits.every((k) => b.commits.includes(k)) && b.commits.every((k) => a.commits.includes(k)) && a.chgInr + a.chgRiskInr <= b.chgInr + b.chgRiskInr + 1e-9 && (a.palletInr ?? 0) + (a.palletRiskInr ?? 0) <= (b.palletInr ?? 0) + (b.palletRiskInr ?? 0) + 1e-9 && a.units.every((u, i) => u.inr + u.riskInr <= b.units[i].inr + b.units[i].riskInr + 1e-6) && os.every((o) => late[lateKey(o.id, a.id)].inr <= late[lateKey(o.id, b.id)].inr + 1e-6) && noWorse(a, b, os);
+  const beats = (a: Choice, b: Choice, os: PlanOrder[]) => a.commits.every((k) => b.commits.includes(k)) && b.commits.every((k) => a.commits.includes(k)) && a.chgInr + a.chgRiskInr <= b.chgInr + b.chgRiskInr + 1e-9 && (a.palletInr ?? 0) + (a.palletRiskInr ?? 0) <= (b.palletInr ?? 0) + (b.palletRiskInr ?? 0) + 1e-9 && b.units.every((u) => a.units.some((v) => v.type === u.type && v.inr + v.riskInr <= u.inr + u.riskInr + 1e-6 && (v.loadInr ?? 0) <= (u.loadInr ?? 0) + 1e-6 && (v.kgInr ?? 0) <= (u.kgInr ?? 0) + 1e-9)) && os.every((o) => late[lateKey(o.id, a.id)].inr <= late[lateKey(o.id, b.id)].inr + 1e-6) && noWorse(a, b, os);
   for (const ids of groups.values()) {
     const os = able(mk.choices[ids[0]]);
     if (!os.length) continue;
@@ -942,11 +986,13 @@ export function buildBook(x: PlanInput): Built {
   const ids = new Set(choices.map((c) => c.id));
   for (const k of Object.keys(late)) if (!ids.has(k.slice(k.indexOf('|') + 1))) (delete late[k], delete breaks[k]);
   const unplacedInr: Record<string, number> = {};
-  const book: Book = { now: x.now, orders, routes, choices, late, commitments, docks: x.docks ?? {}, co2CapKg: x.co2CapKg ?? null, noLater: x.noLater !== false, unplacedInr, futures: x.model ? Math.max(1, x.futures ?? FUTURES) : 1, notes, wishes, breaks };
-  const biggest = Math.max(1, ...choices.flatMap((c) => c.units.map((u) => u.inr + u.riskInr)));
+  const book: Book = { now: x.now, orders, routes, choices, late, commitments, docks: x.docks ?? {}, co2CapKg: x.co2CapKg ?? null, noLater: x.noLater !== false, unplacedInr, futures: x.model ? Math.max(1, x.futures ?? FUTURES) : 1, notes, wishes, breaks, ...(noRate.length ? { noRate } : {}) };
+  const biggest = Math.max(1, ...choices.flatMap((c) => c.units.map((u) => u.inr + u.riskInr + onceOf(u, Number.isFinite(u.kg) ? u.kg : 15_000))));
   for (const o of orders) unplacedInr[o.id] = 50 * biggest * Math.max(1, Math.ceil(o.kg / 15_000), Math.ceil(o.cbm / 60));
   const asked = Object.values(x.waits?.by ?? {}).reduce((a, m) => a + m.no.length, 0);
   if (x.waits && x.futures !== 1) notes.push(asked >= FEW_WAITS ? `How long a new carrier takes to find is learnt from ${asked} past refusals.` : `Too few refusals on record to learn from, so one is taken to cost ${ASSUMED_NO_H} hours: an assumption.`);
+  if (own) notes.push(own === orders.length ? 'Priced at the rates the team has agreed with carriers.' : `${own} of ${orders.length} orders are priced at the rates the team has agreed with carriers, the others at practice prices.`);
+  if (skipped.length) notes.push(`${skipped.length > 3 ? `${skipped.length} orders` : skipped.map((o) => o.ref).join(', ')} could also go another way that nobody has an agreed rate for, so that way is not compared.`);
   if (!x.model) notes.push('No delay history to learn from yet, so every load is taken to arrive as planned.');
   if (orders.some((o) => o.late.some((p) => p.source.startsWith('assumption')))) notes.push('Where no cost of lateness is entered for a client or site, the flat figure per client tier is used: an assumption.');
   return { book, today: today.map((l) => ({ ...l, choice: at.get(l.choice)! })) };
@@ -966,7 +1012,7 @@ function stepByStep(mk: Maker, states: Map<string, OrderState>): PlanLoad[] {
   const routeOf = new Map(routes.map((r, i) => [r.id, i]));
   const book = (): Book => ({ now: x.now, orders, routes, choices: mk.choices, late: {}, commitments: mk.commitments, docks: x.docks ?? {}, co2CapKg: null, noLater: false, unplacedInr: {}, futures: 1, notes: [], wishes: [], breaks: {} });
   /** the best-ranked carrier for each leg, by the app's own ranking, passing over blocked ones and full space */
-  const ranked = (ids: string[], i: number, start: number, kg: number, cbm: number, eqType: string): string[] | null => {
+  const ranked = (ids: string[], i: number, start: number, kg: number, cbm: number, eqType: string, tariff: string): string[] | null => {
     const r = routes[i];
     const parties: string[] = [];
     for (let k = 0; k < r.legs.length; k++) {
@@ -977,7 +1023,8 @@ function stepByStep(mk: Maker, states: Map<string, OrderState>): PlanLoad[] {
         const c = mk.commitments.find((q) => q.partyId === p && q.week === weekStart(l.milestones[0].plannedAt) && q.laneKey === laneKeyOf(l.mode, l.from, l.to));
         return !c || (spent.get(c.id) ?? 0) < c.free;
       };
-      const best = rankLeg(load, r.trip ? 1 : k + 1, kg, cbm, x.cards, mk.weights).find((q) => mk.ok(q.partyId) && space(q.partyId) && !mk.refusing(ids, r, k, q.partyId));
+      const list = tariff ? mk.tariffs.ranked(tariff, r, k, eqType, start, kg, cbm, x.cards, mk.weights) : rankLeg(load, r.trip ? 1 : k + 1, kg, cbm, x.cards, mk.weights);
+      const best = list.find((q) => mk.ok(q.partyId) && space(q.partyId) && !mk.refusing(ids, r, k, q.partyId, tariff, start));
       if (!best) return null;
       parties.push(best.partyId);
     }
@@ -995,14 +1042,21 @@ function stepByStep(mk: Maker, states: Map<string, OrderState>): PlanLoad[] {
       for (const i of options) {
         const start = ready + wait * D;
         const r = routes[i];
-        const p0 = ranked(ids, i, start, kg, cbm, r.mode === 'ocean' ? '40HC' : r.mode === 'air' ? 'Loose' : TRIP_TRUCKS[2].type);
+        const tariff = mk.tariffs.of(os[0].clientId, r);
+        if (os.some((o) => mk.tariffs.of(o.clientId, r) !== tariff)) continue;
+        const usual = r.mode === 'ocean' ? '40HC' : r.mode === 'air' ? 'Loose' : TRIP_TRUCKS[2].type;
+        // agreed rates may be for some sizes only: the first size every leg has a carrier for
+        const sizes = tariff ? [usual, ...typesOf(r).map((t) => t.type).filter((t) => t !== usual)] : [usual];
+        let p0: string[] | null = null;
+        for (const t of sizes) if ((p0 = ranked(ids, i, start, kg, cbm, t, tariff))) break;
         if (!p0) continue;
-        const c = mk.make(i, start, p0);
+        const c = mk.make(i, start, p0, tariff);
+        if (c < 0) continue;
         const l = loadOn(book(), c, ids);
         if (!l) continue;
         if (mk.choices[c].docks.some((k) => (docks.get(k) ?? 0) + l.count > (x.docks?.[k] ?? Infinity))) continue;
         const u = mk.choices[c].units.find((q) => q.type === l.unit)!;
-        const inr = l.count * u.inr + Math.max(kg, cbm * CBM_KG) * mk.choices[c].chgInr + palletsOf(cbm) * (mk.choices[c].palletInr ?? 0);
+        const inr = l.count * u.inr + onceOf(u, kg) + Math.max(kg, cbm * CBM_KG) * mk.choices[c].chgInr + palletsOf(cbm) * (mk.choices[c].palletInr ?? 0);
         const lateH = Math.max(...os.map((o) => start + r.stops.find((s) => s.site === o.destination)!.offH * H - o.requiredAt)) / H;
         const eta = start + r.stops[r.stops.length - 1].offH * H;
         const on = lateH <= 0;
@@ -1023,7 +1077,7 @@ function stepByStep(mk: Maker, states: Map<string, OrderState>): PlanLoad[] {
   const cons = (list: PlanOrder[]) => {
     const res: string[][] = [];
     const kinds = new Set(list.map(kind));
-    for (const k of kinds) for (const c of findConsolidations(list.filter((o) => kind(o) === k).map((o) => states.get(o.id)!), x.cards, x.now)) res.push(c.members.map((m) => m.order.id));
+    for (const k of kinds) for (const c of findConsolidations(list.filter((o) => kind(o) === k).map((o) => states.get(o.id)!), x.cards, x.now, x.agreed)) res.push(c.members.map((m) => m.order.id));
     return res;
   };
   // road trips, a client, a site and a ready day at a time
@@ -1096,7 +1150,7 @@ function stepByStep(mk: Maker, states: Map<string, OrderState>): PlanLoad[] {
   let best = single(own);
   if (x.share) {
     const contracts = new Map([...(x.optedOut ?? [])].map((c) => [c, { terms: { sharedLoads: false } as never }]));
-    const pools = findSharedLoads(rest.map((o) => states.get(o.id)!), x.cards, x.now, { contracts, instructions: x.instructions }).pools.map((p) => p.orderIds).filter((ids) => ids.every((a, i) => ids.slice(i + 1).every((c) => mayShare(by.get(a)!, by.get(c)!))));
+    const pools = findSharedLoads(rest.map((o) => states.get(o.id)!), x.cards, x.now, { contracts, instructions: x.instructions, agreed: x.agreed }).pools.map((p) => p.orderIds).filter((ids) => ids.every((a, i) => ids.slice(i + 1).every((c) => mayShare(by.get(a)!, by.get(c)!))));
     const inP = new Set(pools.flat());
     const mixed = single([...pools, ...cons(rest.filter((o) => !inP.has(o.id)))]);
     if (score(mixed) < score(best)) best = mixed;
@@ -1132,7 +1186,7 @@ interface Part {
 }
 interface Model {
   mip: Mip;
-  loads: { choice: number; kind: string; x: [order: string, col: number][]; units: { type: string; t: number; n: number }[]; chg: number | null; pal: number | null }[];
+  loads: { choice: number; kind: string; x: [order: string, col: number][]; units: { type: string; t: number; n: number; w: number | null }[]; chg: number | null; pal: number | null }[];
   z: Map<string, number>;
 }
 const sumOver = (b: Book, loads: PlanLoad[]) => {
@@ -1210,7 +1264,8 @@ function modelFor(b: Book, part: Part): Model {
         .map((u) => ({ u, max: trip && oneTruck ? 1 : need(u, kg, cbm) }))
         .map(({ u, max }) => {
           const price = u.inr + u.riskInr;
-          const t = m.col(max === 1 ? price : 0, 0, 1, true);
+          const once = u.loadInr ?? 0;
+          const t = m.col(once + (max === 1 ? price : 0), 0, 1, true);
           const n = max === 1 ? t : m.col(price, 0, max, true);
           if (n !== t) {
             m.row(0, Infinity, [[n, 1], [t, -1]]);
@@ -1219,13 +1274,20 @@ function modelFor(b: Book, part: Part): Model {
           if (u.co2Kg && capped) co2.push([n, u.co2Kg]);
           return { type: u.type, t, n, u };
         });
+      // each kg at its rate; where the rate depends on the size, the difference counts on the size the load uses
+      const perKg = Math.min(...units.map((q) => q.u.kgInr ?? 0));
+      const more = units.map((q) => {
+        const extra = (q.u.kgInr ?? 0) - perKg;
+        return extra > 1e-9 ? m.col(extra, 0, Infinity, false) : null;
+      });
       const x: [string, number][] = os.map((o) => {
-        const col = m.col(b.late[lateKey(o.id, c.id)].inr + moveInr(b, o.id, c.id), 0, 1, true);
+        const col = m.col(b.late[lateKey(o.id, c.id)].inr + moveInr(b, o.id, c.id) + o.kg * perKg, 0, 1, true);
         onOf.get(o.id)!.push([col, 1]);
         if (b.late[lateKey(o.id, c.id)].p && !asked.has(o.id)) late.push([col, b.late[lateKey(o.id, c.id)].p]);
         if (capped && c.co2PerKg) co2.push([col, o.kg * c.co2PerKg]);
         return [o.id, col];
       });
+      units.forEach((q, i) => more[i] != null && m.row(-kg, Infinity, [[more[i]!, 1], ...x.map(([, col], k) => [col, -os[k].kg] as [number, number]), [q.t, -kg]]));
       const ts = units.map((q) => [q.t, 1] as [number, number]);
       if (ts.length > 1) m.row(-Infinity, 1, ts);
       for (const [, col] of x) m.row(-Infinity, 0, [[col, 1], ...ts.map(([t]) => [t, -1] as [number, number])]);
@@ -1256,7 +1318,7 @@ function modelFor(b: Book, part: Part): Model {
       if (c.commits.length && !trip) m.row(-Infinity, 0, [...ts, ...x.map(([, col]) => [col, -1] as [number, number])]);
       for (const k of c.commits) commit.set(k, [...(commit.get(k) ?? []), ...ts]);
       for (const k of c.docks) dock.set(k, [...(dock.get(k) ?? []), ...units.map((q) => [q.n, 1] as [number, number])]);
-      loads.push({ choice: ci, kind, x, units: units.map(({ type, t, n }) => ({ type, t, n })), chg, pal });
+      loads.push({ choice: ci, kind, x, units: units.map(({ type, t, n }, i) => ({ type, t, n, w: more[i] })), chg, pal });
     }
   });
   for (const terms of onOf.values()) m.row(1, 1, terms);
@@ -1305,13 +1367,15 @@ function readLoads(b: Book, m: Model, x: ArrayLike<number>): PlanLoad[] {
     if (!ids.length) continue;
     const u = l.units.find((q) => x[q.t] > 0.5);
     const tight = loadOn(b, l.choice, ids);
-    // with a carbon limit the solver may prefer a dearer type that emits less
-    if (b.co2CapKg == null && tight) out.push(tight);
-    else if (u) {
+    let own: PlanLoad | null = null;
+    if (u) {
       const os = ids.map((id) => b.orders.find((o) => o.id === id)!);
       const p = b.choices[l.choice].units.find((q) => q.type === u.type)!;
-      out.push({ choice: l.choice, orderIds: ids, unit: u.type, count: need(p, os.reduce((a, o) => a + o.kg, 0), os.reduce((a, o) => a + o.cbm, 0)) });
+      own = { choice: l.choice, orderIds: ids, unit: u.type, count: need(p, os.reduce((a, o) => a + o.kg, 0), os.reduce((a, o) => a + o.cbm, 0)) };
     }
+    // the solver may prefer a dearer type for a rule's sake: one that emits less, or fewer trucks where dock slots are short
+    if (tight && (!own || (b.co2CapKg == null && (tight.count <= own.count || !b.choices[l.choice].docks.length)))) out.push(tight);
+    else if (own) out.push(own);
   }
   return out;
 }
@@ -1329,6 +1393,7 @@ function startFrom(b: Book, m: Model, loads: PlanLoad[]): Float64Array | null {
     const u = q.units.find((w) => w.type === l.unit)!;
     x[u.t] = 1;
     x[u.n] = l.count;
+    if (u.w != null) x[u.w] = l.orderIds.reduce((a, id) => a + by.get(id)!.kg, 0);
     for (const [id, c] of q.x) if (l.orderIds.includes(id)) ((x[c] = 1), on.add(id));
     if (q.chg != null) x[q.chg] = Math.max(l.orderIds.reduce((a, id) => a + by.get(id)!.kg, 0), l.orderIds.reduce((a, id) => a + by.get(id)!.cbm * CBM_KG, 0));
     if (q.pal != null) x[q.pal] = palletsOf(l.orderIds.reduce((a, id) => a + by.get(id)!.cbm, 0));

@@ -32,7 +32,8 @@
 import type { KernelEvent } from './types';
 import type { ClientTerms } from './clientcontract';
 import type { Instruction } from './instructions';
-import { loadCost, rankLeg, TENDER_WINDOW_H, type Ccy, type Equipment, type LoadPlan, type OrderState, type Scorecard } from './orders';
+import { legOffers, loadPrice, type AgreedCtx } from './agreed';
+import { loadCost, rankLeg, TENDER_WINDOW_H, type Ccy, type Equipment, type LoadPlan, type LoadState, type OrderState, type Scorecard } from './orders';
 import { draftLoad, unitTripsKg, WINDOW_D } from './consolidate';
 import { laneLegTemplates, lanesFor, laneServes, type Lane } from './lanes';
 import { CLIENT, LOC } from './ref';
@@ -181,6 +182,14 @@ export interface PoolContext {
   rule?: SplitRule;
   contracts?: Map<string, { terms: ClientTerms }>;
   instructions?: Instruction[];
+  /** the rates loads are offered at (agreed.ts, #1499); without it every load is priced from the catalogue */
+  agreed?: AgreedCtx | null;
+}
+/** What a load costs for all these clients: a rate each of them may use, the dearest where they differ; null where one has none (#1514). */
+function priceFor(l: LoadState, clients: string[], cards: Map<string, Scorecard>, agreed?: AgreedCtx | null): number | null {
+  if (!agreed) return loadCost(l, cards);
+  const ps = clients.map((clientId) => loadPrice({ ...l, clientId }, cards, agreed));
+  return ps.some((p) => p.open.length) ? null : Math.max(...ps.map((p) => p.inr));
 }
 
 /** The lane in the book from origin to destination that serves every client named, if any. */
@@ -189,16 +198,16 @@ export function laneForAll(origin: string, destination: string, clients: string[
 }
 
 /** Price a set of orders as one shared load on a lane, split by the rule. Pure; the costs are the load planner's own. */
-export function pricePool(orders: OrderState[], laneId: string, rule: SplitRule, cards: Map<string, Scorecard>, now: number): SharedPool {
+export function pricePool(orders: OrderState[], laneId: string, rule: SplitRule, cards: Map<string, Scorecard>, now: number, agreed?: AgreedCtx | null): SharedPool {
   const together = draftLoad(orders, laneId, now);
-  const costTogether = loadCost(together, cards);
+  const costTogether = priceFor(together, [...clientsIn(orders)], cards, agreed) ?? 0;
   const tripsTogether = unitTripsKg(together.equipment, laneId);
   const byClient = new Map<string, OrderState[]>();
   for (const o of orders) byClient.set(o.clientId, [...(byClient.get(o.clientId) ?? []), o]);
   const total = orders.reduce((a, o) => a + basisOf(o, rule), 0) || 1;
   const shares: Share[] = [...byClient].map(([clientId, os]) => {
     const alone = draftLoad(os, laneId, now);
-    const aloneInr = loadCost(alone, cards);
+    const aloneInr = priceFor(alone, [clientId], cards, agreed) ?? 0;
     const basis = os.reduce((a, o) => a + basisOf(o, rule), 0);
     const share = basis / total;
     const costInr = share * costTogether;
@@ -303,7 +312,13 @@ export function findSharedLoads(orders: Iterable<OrderState>, cards: Map<string,
           if (draftLoad(next, lane.id, now).plannedDelivery <= Math.min(...next.map((x) => x.requiredAt))) group = next;
           continue;
         }
-        const p = pricePool(next, lane.id, rule, cards, now);
+        if (ctx.agreed && clients.some((c) => loadPrice({ ...draftLoad(next, lane.id, now), clientId: c }, cards, ctx.agreed!).open.length)) {
+          // no saving is shown on a price nobody agreed (#1514)
+          const key = `${clients.sort().join('|')}|${o.origin}|${o.destination}|rate`;
+          if (!refused.has(key)) refused.set(key, { key, a: side(group.find((m) => m.clientId !== o.clientId) ?? group[0]), b: side(o), reason: 'No carrier has an agreed rate for both clients on this route, so no saving can be worked out.' });
+          continue;
+        }
+        const p = pricePool(next, lane.id, rule, cards, now, ctx.agreed);
         if (poolHolds(p) && (!best || p.savingInr >= best.savingInr)) {
           group = next;
           best = p;
@@ -417,11 +432,24 @@ export function stepErrors(pool: PoolState, ctx: PoolContext = {}): string[] {
   return err;
 }
 
-/** The one load offered to carriers: the best-ranked carrier for each leg, on the usual ranking and windows. */
-export function sharedOffers(pool: SharedPool, cards: Map<string, Scorecard>, now: number): SharedOffer[] {
+/** The one load offered to carriers: the best-ranked carrier for each leg, on the usual ranking and windows. With `agreed`, at the
+ *  rates the saving was worked out at (`priceFor`, #1514); empty where some leg has no rate the clients may use. */
+export function sharedOffers(pool: SharedPool, cards: Map<string, Scorecard>, now: number, agreed?: AgreedCtx | null): SharedOffer[] {
   const load: LoadPlan = { id: pool.id, ref: pool.id, clientId: pool.shares[0].clientId, orderIds: pool.orderIds, laneId: pool.laneId, equipment: pool.equipment, startAt: pool.startAt, simulated: true, autopilot: false };
-  return laneLegTemplates(pool.laneId).map((leg) => {
-    const top = rankLeg(load, leg.seq, pool.weightKg, pool.volumeCbm, cards)[0];
+  const templates = laneLegTemplates(pool.laneId);
+  let tops = templates.map((leg) => (agreed ? undefined : rankLeg(load, leg.seq, pool.weightKg, pool.volumeCbm, cards)[0]));
+  if (agreed) {
+    // the dearest client's rates, as the shared price was: nobody is offered less than a client's agreement allows
+    const sums = pool.shares.map(({ clientId }) => {
+      const l = { ...load, clientId, weightKg: pool.weightKg, volumeCbm: pool.volumeCbm, legs: templates.map((t) => ({ ...t, tenders: [] })) } as unknown as LoadState;
+      return templates.map((leg) => legOffers(l, leg.seq, cards, agreed).ranked[0]);
+    });
+    if (sums.some((xs) => xs.some((x) => !x))) return [];
+    const sum = (xs: (typeof sums)[number]) => xs.reduce((a, x) => a + x.rateInr, 0);
+    tops = sums.reduce((a, b) => (sum(b) > sum(a) ? b : a));
+  }
+  return templates.map((leg, i) => {
+    const top = tops[i]!;
     return { legSeq: leg.seq, partyId: top.partyId, rate: top.rate, ccy: top.ccy, rateInr: Math.round(top.rateInr), expiresAt: now + TENDER_WINDOW_H[leg.mode] * H };
   });
 }

@@ -13,6 +13,7 @@ import { approvalErrors, clientShare, findSharedLoads, optedOut, projectSharedLo
 import { PARTY } from '@/kernel/ref';
 import { Btn, cx, Empty, PageHead } from './bits';
 import { abs } from './format';
+import { useAgreed } from './useAgreed';
 import { Def } from './Explore';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
@@ -25,7 +26,8 @@ export function SharedLoadsView() {
   const k = useKernel();
   const st = useMemo(() => projectSharedLoads(k.events), [k.events]);
   const instructions = useMemo(() => projectInstructions(k.events).active, [k.events]);
-  const ctx = useMemo(() => ({ rule: st.rule, contracts: k.clientContracts, instructions }), [st.rule, k.clientContracts, instructions]);
+  const agreed = useAgreed();
+  const ctx = useMemo(() => ({ rule: st.rule, contracts: k.clientContracts, instructions, agreed }), [st.rule, k.clientContracts, instructions, agreed]);
   const found = useMemo(() => findSharedLoads(k.orders.values(), k.cards, Date.now(), ctx), [k.orders, k.cards, ctx]);
   const approved = [...st.pools.values()].filter((p) => p.status !== 'cancelled' && p.orderIds.every((id) => k.orders.get(id)?.poolId === p.id));
   const [err, setErr] = useState<string | null>(null);
@@ -56,8 +58,10 @@ export function SharedLoadsView() {
     setErr(null);
     const errors = stepErrors(p, ctx);
     if (errors.length) return setErr(errors.join(' '));
+    const offers = sharedOffers(p, k.cards, Date.now(), agreed);
+    if (!offers.length) return setErr('No carrier has an agreed rate for every client on this load now, so there is no price to offer it at.');
     try {
-      await k.record({ type: 'SHARED_LOAD_OFFERED', poolId: p.id, offers: sharedOffers(p, k.cards, Date.now()) }, 'pool', `${p.id}:offer:${Date.now()}`);
+      await k.record({ type: 'SHARED_LOAD_OFFERED', poolId: p.id, offers }, 'pool', `${p.id}:offer:${Date.now()}`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     }

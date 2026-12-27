@@ -9,10 +9,10 @@ import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { runTask, watchTask } from '@/kernel/workers';
 import { changeJob, changesSince, heldOf, STAY_INR, type Moves } from '@/kernel/planchange';
 import { SOLVER } from '@/kernel/optimise';
-import { rankLeg } from '@/kernel/orders';
+import { agreedKey, legOffers } from '@/kernel/agreed';
 import { laneById } from '@/kernel/lanes';
 import { fmtKg } from '@/kernel/carbon';
-import { buildBook, figuresOf, HORIZON_D, PLAN_SECONDS, planInput, type Built, type OnePlan, type PlanFigures, type PlanInput, type PlanLoad } from '@/kernel/oneplan';
+import { buildBook, figuresOf, HORIZON_D, PLAN_SECONDS, planInput, type Built, type NoRateOrders, type OnePlan, type PlanFigures, type PlanInput, type PlanLoad } from '@/kernel/oneplan';
 import { wishesFor, type Answer, type Base } from '@/kernel/planwhy';
 import { projectWishes } from '@/kernel/planwhyevents';
 import { practiceBook, practiceLanes, practiceStores } from '@/kernel/oneplanpractice';
@@ -21,6 +21,7 @@ import { useTwinModel } from './twinModel';
 import { PlanWhy, WishList } from './PlanWhy';
 import { Btn, cx, Empty, Intro, PageHead, SectionHead, Waiting } from './bits';
 import { Def } from './Explore';
+import { useAgreed } from './useAgreed';
 import { abs } from './format';
 
 const H = 36e5;
@@ -47,9 +48,9 @@ let kept: { workspace: string; k: Kept } | null = null;
 export const loadKey = (l: PlanLoad) => [...l.orderIds].sort().join(',');
 
 /** The step-by-step figures and the one plan's, side by side. */
-function Compare({ a, b }: { a: PlanFigures; b: PlanFigures }) {
+function Compare({ a, b, agreed }: { a: PlanFigures; b: PlanFigures; agreed: boolean }) {
   const rows: [string, (f: PlanFigures) => number, (v: number) => string, string?][] = [
-    ['Freight, at sample rates', (f) => f.freightInr, inr],
+    [agreed ? 'Freight' : 'Freight, at sample rates', (f) => f.freightInr, inr],
     ['If a carrier turns it down (expected)', (f) => f.refusalInr, inr],
     ['Arriving late (expected)', (f) => f.latenessInr, inr],
     ['Minimum commitments missed', (f) => f.shortfallInr, inr],
@@ -91,6 +92,7 @@ function Compare({ a, b }: { a: PlanFigures; b: PlanFigures }) {
 export function OnePlanView({ onOpenLoad }: { onOpenLoad: (id: string) => void }) {
   const k = useKernel();
   const model = useTwinModel();
+  const agreed = useAgreed();
   const [ready, setState] = useState<Kept | null>(kept?.workspace === k.workspace ? kept.k : null);
   // the best plan so far while the solver is still looking for a better one
   const [live, setLive] = useState<Kept | null>(null);
@@ -118,10 +120,13 @@ export function OnePlanView({ onOpenLoad }: { onOpenLoad: (id: string) => void }
   const back = useMemo(() => new Set([...(state?.done ?? [])].filter(([, id]) => k.loads.get(id)?.status === 'Cancelled').flatMap(([x]) => x.split(','))), [state, k.loads]);
   const since = useMemo(() => {
     if (!state) return null;
-    const c = changesSince(state.built.book.orders.flatMap((o) => state.input.orders.find((q) => q.id === o.id) ?? []), open, new Set([...state.done.keys()].flatMap((x) => x.split(',')).filter((id) => !back.has(id))), back);
+    const left = new Set(state.built.book.noRate?.flatMap((g) => g.orderIds) ?? []); // no agreed rate: named on their own
+    const c = changesSince(state.built.book.orders.flatMap((o) => state.input.orders.find((q) => q.id === o.id) ?? []), open.filter((o) => !left.has(o.id)), new Set([...state.done.keys()].flatMap((x) => x.split(',')).filter((id) => !back.has(id))), back);
     return c.fresh.length + c.moved.length + c.gone.length ? c : null;
   }, [state, open, back]);
   const changed = !!since;
+  /** a rate agreed, changed or withdrawn since the plan was worked out */
+  const repriced = useMemo(() => !!state && agreedKey(state.input.agreed) !== agreedKey(agreed), [state, agreed]);
 
   const asked = useMemo(() => projectWishes(k.events), [k.events]);
   // a wish taken back, or a standing rule changed, since the plan was worked out
@@ -137,7 +142,7 @@ export function OnePlanView({ onOpenLoad }: { onOpenLoad: (id: string) => void }
     await new Promise((r) => setTimeout(r, 30)); // let the words show before the reading starts
     try {
       const now = Date.now();
-      const facts = planInput({ events: k.events, orders: k.orders, shipments: k.shipments, cards: k.cards, lateness: k.lateness, blocked: k.blockedCarriers, contracts: k.clientContracts, loads: k.loads }, now, model, { noLater: !later });
+      const facts = planInput({ events: k.events, orders: k.orders, shipments: k.shipments, cards: k.cards, lateness: k.lateness, blocked: k.blockedCarriers, contracts: k.clientContracts, loads: k.loads }, now, model, { noLater: !later, agreed });
       const kept = wishesFor(facts, asked.wishes, asked.rules);
       let x: PlanInput = { ...facts, wishes: kept.wishes };
       let built = buildBook(x);
@@ -185,7 +190,7 @@ export function OnePlanView({ onOpenLoad }: { onOpenLoad: (id: string) => void }
     await new Promise((r) => setTimeout(r, 30));
     try {
       const now = Date.now();
-      const facts = planInput({ events: k.events, orders: k.orders, shipments: k.shipments, cards: k.cards, lateness: k.lateness, blocked: k.blockedCarriers, contracts: k.clientContracts, loads: k.loads }, now, model, { noLater: !later });
+      const facts = planInput({ events: k.events, orders: k.orders, shipments: k.shipments, cards: k.cards, lateness: k.lateness, blocked: k.blockedCarriers, contracts: k.clientContracts, loads: k.loads }, now, model, { noLater: !later, agreed });
       const rules = wishesFor(facts, asked.wishes, asked.rules);
       let x: PlanInput = { ...facts, wishes: rules.wishes };
       if (carbon) {
@@ -253,7 +258,7 @@ export function OnePlanView({ onOpenLoad }: { onOpenLoad: (id: string) => void }
   return (
     <div data-testid="one-plan">
       <PageHead
-        title={p ? (p.method === 'step by step' ? 'Step-by-step plan: the solver did not run' : saves > 1 ? `One plan is ${inr(saves)} cheaper (${pct1(saves / p.today.figures.totalInr)})` : 'One plan finds nothing better than step by step') : open.length ? `${open.length} open orders to plan together` : 'No open orders to plan'}
+        title={p ? (!state.built.book.orders.length && state.built.book.noRate ? 'No order can be planned: nobody has agreed a rate' : p.method === 'step by step' ? 'Step-by-step plan: the solver did not run' : saves > 1 ? `One plan is ${inr(saves)} cheaper (${pct1(saves / p.today.figures.totalInr)})` : 'One plan finds nothing better than step by step') : open.length ? `${open.length} open orders to plan together` : 'No open orders to plan'}
         sub={
           <>
             <Intro
@@ -265,7 +270,7 @@ export function OnePlanView({ onOpenLoad }: { onOpenLoad: (id: string) => void }
             >
               Loads, routes, carriers and dates chosen together. Nothing is booked until you approve a load.
             </Intro>
-            <div className="text-small text-amber">Sandbox: simulated orders and carriers, sample rates.</div>
+            <div className="text-small text-amber">Sandbox: simulated orders and carriers. Sample rates, except where your team has agreed one with a carrier.</div>
           </>
         }
       >
@@ -314,6 +319,7 @@ export function OnePlanView({ onOpenLoad }: { onOpenLoad: (id: string) => void }
       )}
       <WishList {...asked} />
       {ruled && <p className="mx-5 mt-2 text-body text-amber">Wishes or rules have changed since this was worked out. Plan again to use them.</p>}
+      {repriced && <p className="mx-5 mt-2 text-body text-amber">Agreed rates have changed since this was worked out. Plan again to use them.</p>}
       {state && p && <Result change={change} state={state} since={live ? null : since} around={busy ? undefined : around} hold={live ? 'Still looking for a better plan: use this one to approve its loads' : changed ? 'Orders have changed: plan the change first' : ''} approved={approved} onOpenLoad={onOpenLoad} />}
     </div>
   );
@@ -355,7 +361,7 @@ function Result({ change, state, since, around, hold, approved, onOpenLoad }: { 
         note={`${b.orders.length} orders, worked out ${abs(state.at)}`}
       />
       <div className="px-5">
-        <Compare a={p.today.figures} b={p.figures} />
+        <Compare a={p.today.figures} b={p.figures} agreed={b.choices.some((c) => c.tariff)} />
         <p className="mt-2 text-small text-muted" data-testid="plan-gap">
           {p.method === 'step by step' ? (
             p.note
@@ -388,6 +394,7 @@ function Result({ change, state, since, around, hold, approved, onOpenLoad }: { 
             <span className="text-small text-muted">Only the loads it touches are planned again.</span>
           </div>
         )}
+        {b.noRate && <NoRate groups={b.noRate} />}
         {p.figures.unplaced.length > 0 && <p className="mt-2 text-body text-red">No load found for {p.figures.unplaced.map((id) => ref.get(id)).join(', ')}: no route, carrier, space or dock slot fits. Plan these by hand.</p>}
       </div>
       <SectionHead title={`${loads.length} loads to approve, soonest first`} note="Approving makes the load and asks the carriers named. Nothing else is booked." />
@@ -409,8 +416,30 @@ function Result({ change, state, since, around, hold, approved, onOpenLoad }: { 
   );
 }
 
+/** Orders with no price: named by client and lane, never planned at a made-up one (#1514). */
+function NoRate({ groups }: { groups: NoRateOrders[] }) {
+  const n = groups.reduce((a, g) => a + g.orderIds.length, 0);
+  return (
+    <div className="mt-2 text-body" data-testid="plan-no-rate">
+      <p className="text-amber">
+        {count(n, 'order')} {n === 1 ? 'is' : 'are'} not in the plan, because no carrier has an agreed rate for {n === 1 ? 'it' : 'them'}:
+      </p>
+      <ul className="mt-0.5">
+        {groups.map((g) => (
+          <li key={`${g.clientId}|${g.origin}|${g.destination}`}>
+            <span className="font-medium">{CLIENT[g.clientId]?.short ?? g.clientId}</span>, {place(g.origin)} → {place(g.destination)}: <span className="mono">{g.refs.slice(0, 4).join(', ')}</span>
+            {g.refs.length > 4 && ` and ${g.refs.length - 4} more`}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-0.5 text-small text-muted">Add the carrier’s rate card under Freight audit and plan again, or plan the load under Orders and type the rate the carrier gives you.</p>
+    </div>
+  );
+}
+
 function LoadCard({ why, onAsk, about, l, state, hold, approved, onOpenLoad }: { why: (orderId: string) => ReactNode; onAsk?: (orderId: string) => void; about: string | null; l: PlanLoad; state: Kept; hold: string; approved: Approved; onOpenLoad: (id: string) => void }) {
   const k = useKernel();
+  const agreed = useAgreed();
   const b = state.built.book;
   const c = b.choices[l.choice];
   const r = b.routes[c.route];
@@ -433,8 +462,10 @@ function LoadCard({ why, onAsk, about, l, state, hold, approved, onOpenLoad }: {
     void (async () => {
       try {
         for (const g of made.legs) {
-          const q = rankLeg(made, g.seq, made.weightKg, made.volumeCbm, k.cards).find((x) => x.partyId === c.parties[g.seq - 1]);
-          if (q && !g.tenders.length) await k.sendTender(made, g.seq, q);
+          // the price is the one the load is offered at everywhere: agreed where there is a rate, else a practice price (#1499)
+          const q = legOffers(made, g.seq, k.cards, agreed).ranked.find((x) => x.partyId === c.parties[g.seq - 1]);
+          if (!q) throw new Error(`${name(c.parties[g.seq - 1])} has no agreed rate for leg ${g.seq} any more. Open the load to ask somebody else.`);
+          if (!g.tenders.length) await k.sendTender(made, g.seq, q);
         }
       } catch (e) {
         setErr(`The load is made, but not every carrier was asked: ${String((e as Error)?.message ?? e)}`);
@@ -442,7 +473,7 @@ function LoadCard({ why, onAsk, about, l, state, hold, approved, onOpenLoad }: {
       setStep('');
       setAsk(null);
     })();
-  }, [made, c, k, r.trip]);
+  }, [made, c, k, r.trip, agreed]);
   const approve = async () => {
     setErr('');
     setStep('Approving…');
@@ -464,6 +495,7 @@ function LoadCard({ why, onAsk, about, l, state, hold, approved, onOpenLoad }: {
     }
   };
   const past = c.start < Date.now();
+  const rates = c.units.find((x) => x.type === l.unit)?.agreedLegs ?? 0;
   return (
     <div className="rounded-card border border-line bg-raise p-3" data-testid="plan-load">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -502,6 +534,7 @@ function LoadCard({ why, onAsk, about, l, state, hold, approved, onOpenLoad }: {
         <span>Leaves {abs(c.start)}</span>
         <span>{r.mode === 'air' ? 'Loose cargo by air' : `${l.count} × ${l.unit}`}</span>
         <span>{c.parties.map(name).join(', then ')}</span>
+        {c.tariff && <span>{rates === c.parties.length ? 'at agreed rates' : `${rates} of ${c.parties.length} legs at agreed rates, the rest at practice prices`}</span>}
       </div>
       <ul className="tnum mt-1.5 space-y-0.5 text-body">
         {os.map((o) => {
