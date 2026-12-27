@@ -50,9 +50,11 @@ if (process.env.YEAR) {
   const todo = worlds.flatMap((world, i) => sizes.map((limits, j): YearSettings => ({ seed: 1 + i * 3 + j, world, limits, days: n('DAYS', 365), stepH: n('STEP_H', 12), shipmentsPerWeek: n('PER_WEEK', 6) })));
   const rows: Row[] = [];
   const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
+  // rounded down, so that just under the limit never reads as at it
+  const pct = (v: number) => `${(Math.floor(v * 1000) / 10).toFixed(1)}%`;
   const bad = (r: Row) => r.notMade.length + r.broken.length + r.unnamed.length + r.gaps.length;
   const cellsOf = (r: Row) => [
-    `${r.s.world}, ${r.s.limits}`, String(r.alone), r.closest ? `${(r.closest.share * 100).toFixed(1)}% (${inr(r.closest.inr)} of ${inr(r.closest.mostInr)})` : 'nothing spent',
+    `${r.s.world}, ${r.s.limits}`, String(r.alone), r.closest ? `${pct(r.closest.share)} (${inr(r.closest.inr)} of ${inr(r.closest.mostInr)})` : 'nothing spent',
     String(r.over.length + r.unmatched.length), String(r.receipts), String(bad(r)),
   ];
   const tell = (r: Row) => {
@@ -81,7 +83,7 @@ if (process.env.YEAR) {
   const cells = order.map(cellsOf);
   const sum = (f: (r: Row) => number) => order.reduce((a, r) => a + f(r), 0);
   const top = [...order].filter((r) => r.closest).sort((a, b) => b.closest!.share - a.closest!.share)[0];
-  cells.push([`all ${order.length} runs`, String(sum((r) => r.alone)), top ? `${(top.closest!.share * 100).toFixed(1)}%` : '', String(sum((r) => r.over.length + r.unmatched.length)), String(sum((r) => r.receipts)), String(sum(bad))]);
+  cells.push([`all ${order.length} runs`, String(sum((r) => r.alone)), top ? `${pct(top.closest!.share)}` : '', String(sum((r) => r.over.length + r.unmatched.length)), String(sum((r) => r.receipts)), String(sum(bad))]);
   const head = ['Run (world, limits)', 'Done alone', 'Closest any 24 hours came to its worst day', 'Windows over', 'Receipts checked', 'Receipts failed'];
   console.log(`\nSimulated: ${order.length} made-up runs of ${todo[0].days} days, ${todo[0].shipmentsPerWeek} shipments a week, a step every ${todo[0].stepH} hours.\n`);
   for (const row of [head, head.map(() => '---'), ...cells]) console.log(`| ${row.join(' | ')} |`);
