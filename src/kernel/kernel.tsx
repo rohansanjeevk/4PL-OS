@@ -180,7 +180,8 @@ export interface KernelApi {
   cards: Map<string, Scorecard>;
   createOrders: (orders: Order[], source: 'manual' | 'csv' | 'sim') => Promise<void>;
   cancelOrder: (id: string) => Promise<void>;
-  planLoad: (orderIds: string[], laneId: string, opts: { simulated: boolean; autopilot: boolean }) => Promise<string>;
+  /** `startAt`: a later start than the orders' ready time, chosen by a plan (#1386) */
+  planLoad: (orderIds: string[], laneId: string, opts: { simulated: boolean; autopilot: boolean; startAt?: number }) => Promise<string>;
   cancelLoad: (load: LoadState) => Promise<void>;
   /** Set the container option of a load still being planned, before any tender (#180). */
   setLoadEquipment: (loadId: string, equipment: Equipment) => Promise<void>;
@@ -1928,8 +1929,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     [writeEvent, me],
   );
   const planLoad = useCallback(
-    async (orderIds: string[], laneId: string, opts: { simulated: boolean; autopilot: boolean }) => {
-      if (wsRef.current === 'live') opts = { simulated: false, autopilot: false }; // real carriers answer real tenders
+    async (orderIds: string[], laneId: string, opts: { simulated: boolean; autopilot: boolean; startAt?: number }) => {
+      if (wsRef.current === 'live') opts = { ...opts, simulated: false, autopilot: false }; // real carriers answer real tenders
       const t = Date.now();
       const os = orderIds.map((id) => ord.orders.get(id)!).filter(Boolean);
       const clientId = oneClient(os); // one client per load (#106)
@@ -1940,7 +1941,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       const d = new Date(t);
       const id = `L${hash(`${orderIds.join(',')}:${t}`).slice(0, 9).toUpperCase()}`;
       const ref = `LD-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(ord.loads.size + 1).padStart(4, '0')}`;
-      const startAt = Math.max(t + 2 * H, ...os.map((o) => o.readyAt));
+      const startAt = Math.max(t + 2 * H, opts.startAt ?? 0, ...os.map((o) => o.readyAt));
       const ev = { id: evtId('manual', id, 'PLANNED'), aggregateId: id, shipmentId: id, type: 'LOAD_PLANNED', load: { id, ref, clientId, orderIds, laneId, equipment: buildEquipment(laneId, wt, vol), startAt, simulated: opts.simulated, autopilot: opts.autopilot }, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent;
       await writeEvent(ev);
       // the next tick tenders each leg, where the limits and the record allow it (#1209)
