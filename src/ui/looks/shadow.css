@@ -54,6 +54,8 @@
     --wd-sub: 82%;
     --ls-sub: -.004em;
   }
+  :root[data-look='shadow'] body { font-family: var(--font-text); }
+  :root[data-look='shadow'] .mono { font-family: var(--font-mono); }
   :root[data-look='shadow'] :is(h1, .text-page) { font-family: var(--font-head); font-weight: var(--w-head); font-stretch: var(--wd-head); letter-spacing: var(--ls-head); }
   :root[data-look='shadow'] :is(h2, h3, .text-section) { font-family: var(--font-sub); font-weight: var(--w-sub); font-stretch: var(--wd-sub); letter-spacing: var(--ls-sub); }
   :root[data-look='shadow'] :is(.text-figure, .text-\[18px\], .text-\[20px\], .text-\[24px\], .stat-row .tnum):is(.font-semibold) { font-family: var(--font-head); font-weight: var(--w-head); font-stretch: var(--wd-head); letter-spacing: var(--ls-head); }

@@ -50,9 +50,6 @@
   --t-slow: 320ms;
   --ease-enter: cubic-bezier(.2, .8, .2, 1);
   --ease-move: cubic-bezier(.4, 0, .2, 1);
-  /* type (#1506): a look (ui/looks) changes the face and the weight of a heading; the sizes stay in the scale */
-  --font-text: 'IBM Plex Sans', system-ui, sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
   /* shadcn compatibility */
   --background: 45 14% 94%;
   --foreground: 220 9% 10%;
@@ -107,11 +104,11 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 13px/1.45 var(--font-text);
+  font: 13px/1.45 'IBM Plex Sans', system-ui, sans-serif;
   font-feature-settings: 'tnum' 1;
   overflow: hidden;
 }
-.mono { font-family: var(--font-mono); font-size: 12px; letter-spacing: -0.01em; }
+.mono { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12px; letter-spacing: -0.01em; }
 .tnum { font-variant-numeric: tabular-nums; }
 button { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--ai); outline-offset: 1px; }

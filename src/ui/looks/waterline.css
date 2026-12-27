@@ -54,19 +54,21 @@
     --wd-sub: 100%;
     --ls-sub: -.005em;
   }
+  :root:is([data-look='waterline'], [data-look='mix']) body { font-family: var(--font-text); }
+  :root:is([data-look='waterline'], [data-look='mix']) .mono { font-family: var(--font-mono); }
   :root:is([data-look='waterline'], [data-look='mix']) :is(h1, .text-page) { font-family: var(--font-head); font-weight: var(--w-head); font-stretch: var(--wd-head); letter-spacing: var(--ls-head); }
   :root:is([data-look='waterline'], [data-look='mix']) :is(h2, h3, .text-section) { font-family: var(--font-sub); font-weight: var(--w-sub); font-stretch: var(--wd-sub); letter-spacing: var(--ls-sub); }
   :root:is([data-look='waterline'], [data-look='mix']) :is(.text-figure, .text-\[18px\], .text-\[20px\], .text-\[24px\], .stat-row .tnum):is(.font-semibold) { font-family: var(--font-head); font-weight: var(--w-head); font-stretch: var(--wd-head); letter-spacing: var(--ls-head); }
   :root:is([data-look='waterline'], [data-look='mix']) h1.text-page { font-size: 32px; line-height: 36px; }
   :root:is([data-look='waterline'], [data-look='mix']) .stat-row :is(.text-figure, .text-page, .text-\[20px\], .text-\[24px\]) { font-size: 32px; line-height: 34px; }
   /* the page's head is the sky, and the line under it is the water */
-  :root:is([data-look='waterline'], [data-look='mix']) main .bg-panel:has(> div > h1) {
+  :is(:root[data-look='waterline'] main, :root[data-look='mix'] main:not([data-route='audit'])) .bg-panel:has(> div > h1) {
     border-bottom-color: transparent; padding-bottom: 22px;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='10' fill='none' stroke='%231b7f97' stroke-width='1.4'%3E%3Cpath d='M0 5c20-5 40-5 60 0s40 5 60 0 40-3.500 60 0 40 3.500 60 0'/%3E%3C/svg%3E"), linear-gradient(light-dark(#d3e1e6, #16303b), var(--panel));
     background-repeat: repeat-x, no-repeat; background-position: 0 100%, 0 0; background-size: 240px 10px, 100% 100%;
   }
   :root:is([data-look='waterline'], [data-look='mix']) body > * header.bg-panel { background: light-dark(#d3e1e6, #16303b); border-bottom-color: transparent; }
-  :root:is([data-look='waterline'], [data-look='mix']) .stat-row > * { border-right-color: transparent; }
+  :is(:root[data-look='waterline'] main, :root[data-look='mix'] main:not([data-route='audit'])) .stat-row > * { border-right-color: transparent; }
   :root:is([data-look='waterline'], [data-look='mix']) thead th { color: var(--muted); }
   :root:is([data-look='waterline'], [data-look='mix']) nav[aria-label='Apps'] { background: linear-gradient(#14666c, #0a3d46 34%, #03222a); }
   :root:is([data-look='waterline'], [data-look='mix']) nav[aria-label='Apps'] > span[aria-hidden] { background: rgb(255 255 255 / .17); }
