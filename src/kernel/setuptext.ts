@@ -299,10 +299,12 @@ export const isOld = (s: string) => /\b(?:superseded|obsolete|do not use|outdate
 
 // ---------------- the client's name ----------------
 const LEGAL = String.raw`(?:Sdn\.? Bhd\.?|Pte\.? Ltd\.?|Private Limited|Pvt\.? ?Ltd\.?|Limited|Ltd\.?|LLP|L\.?L\.?C\.?|FZE|FZCO|FZ-LLC|Inc\.?|GmbH|B\.? ?V\.?|N\.? ?V\.?|S\.?A\.?|SARL|S\.?r\.?l\.?|A/?S|ApS|AG|PLC|Corporation|Corp\.?|WLL|W\.L\.L\.?|JSC|Joint Stock Company|Company Limited|Co\.,? Ltd\.?|Tbk|PLC|Oy|AB|KG|Lda\.?|S\.? ?de R\.?L\.?|Unlimited Company|DAC|SpA|S\.p\.A\.?|Pty\.? Ltd\.?)`;
-const US = /\b(?:4PL|logistics (?:provider|partner|service|manager)|service provider|lead logistics|freight (?:manager|forwarder)|fourth[- ]party|the provider|partner)\b/i;
+/** A letter with an accent is a letter too: the "as" that ends Cortiças is no legal form. */
+const [HERE, THERE] = ['(?<![A-Za-zÀ-ɏ])', '(?![A-Za-zÀ-ɏ])'];
+const US = /\b(?:4PL|logistics (?:provider|partner|service|manager)|service provider|lead logistics|freight (?:manager|forwarder)|fourth[- ]party|the provider|partner|(?:the |freight |transport |logistics )co-?ordinator)\b/i;
 const tidyName = (raw: string) => {
   const s = words(raw).replace(/^.*?\b(?:between|parties|customer|client)\b\s*:?\s+/i, '').replace(/^[A-Za-z ]{2,24}:\s*/, '').replace(/^(?:M\/s\.?|Messrs\.?)\s+/i, '');
-  const legal = new RegExp(`^(.*?\\b${LEGAL})(?![A-Za-z])`, 'i').exec(s);
+  const legal = new RegExp(`^(.*?${HERE}${LEGAL})${THERE}`, 'i').exec(s);
   return (legal ? legal[1] : s.replace(/\s*[,(].*$/, '')).replace(/^[\s,–—-]+|[\s,;–—-]+$/g, '');
 };
 /** The client's name as an agreement gives it: by its role, on a "Client:" line, or as the party that is not the provider. */
@@ -320,7 +322,7 @@ export function clientIn(text: string): { names: { name: string; passage: string
     if (a !== b) return one(a ? two[2] : two[1], two[0], two.index);
     return { names: [two[1], two[2]].map((n) => ({ name: tidyName(n), passage: words(two[0]), at: two.index })), sure: false };
   }
-  for (const line of t.matchAll(new RegExp(String.raw`^[ \t]*([^\n]{2,80}?\b${LEGAL})(?![A-Za-z])[^\n]*\b(?:and|appoints?|engages?|hires?)\b[^\n]*$`, 'gim'))) if (/^[A-Z]/.test(line[1].trim()) && US.test(line[0])) return one(line[1], line[0], line.index);
+  for (const line of t.matchAll(new RegExp(String.raw`^[ \t]*([^\n]{2,80}?${HERE}${LEGAL})${THERE}[^\n]*\b(?:and|appoints?|engages?|hires?)\b[^\n]*$`, 'gim'))) if (/^[A-Z]/.test(line[1].trim()) && US.test(line[0])) return one(line[1], line[0], line.index);
   // the letterhead, or the only company the paper names
   const all = new Map<string, { name: string; passage: string; at: number }>();
   for (const m of t.matchAll(new RegExp(String.raw`(?:^|[:,(]|\s{2,}|\b(?:for|by|from|between|and)\s)\s*(?:For\s+)?((?:[A-Z][\w&'.-]*\s+(?:and\s+|of\s+|&\s+)?){1,6}(?:${LEGAL}|${LEGAL.toUpperCase()}))(?![A-Za-z])`, 'gm'))) {
@@ -335,12 +337,12 @@ const title = (s: string) => (s === s.toUpperCase() && s.length > 6 ? s.toLowerC
 /** Who signs for the client: "For X Private Limited" above a signature line. */
 export function signedBy(text: string): { name: string; passage: string; at: number } | null {
   const t = text.replace(/\r\n/g, ' \n');
-  const m = new RegExp(String.raw`^[ \t]*(?:signed\s+)?for(?: and on behalf of)?[ \t]+([A-Z][^\n]{2,70}?\b${LEGAL})(?![A-Za-z])[ \t]*$`, 'im').exec(t);
+  const m = new RegExp(String.raw`^[ \t]*(?:signed\s+)?for(?: and on behalf of)?[ \t]+([A-Z][^\n]{2,70}?${HERE}${LEGAL})${THERE}[ \t]*$`, 'im').exec(t);
   return m && !US.test(m[0]) ? { name: tidyName(m[1]), passage: words(m[0]), at: m.index } : null;
 }
 /** The legal form a name ends with, said one way: "Pvt. Ltd." and "Private Limited" are one form, "LLP" is another. */
 export const legalForm = (name: string) => {
-  const m = new RegExp(`\\b(${LEGAL})\\W*$`, 'i').exec(name.trim())?.[1];
+  const m = new RegExp(`${HERE}(${LEGAL})\\W*$`, 'i').exec(name.trim())?.[1];
   return !m ? '' : m.toLowerCase().replace(/pvt/g, 'private').replace(/ltd/g, 'limited').replace(/corporation/g, 'corp').replace(/[^a-z]/g, '');
 };
 /** Pages the document says it has and does not hold. */
@@ -403,7 +405,9 @@ export function instructionsIn(text: string): Handling[] {
     if (body.length < 5 || body.length > 240 || /\?$/.test(body) || /(?:INR|USD|EUR|Rs\.?|[₹$€])\s?\d/i.test(body)) continue;
     const paper = PAPER.test(body.replace(/\bproof of delivery\b/i, ''));
     const times = timesIn(body);
-    const door = times.length > 0 && DOOR.test(body) && LIMIT.test(body) && !paper;
+    // "the dispatch office answers the phone until 18:00" is about people at a desk, not about a truck at a door
+    const desk = /\b(?:office|phone|telephone|helpline|help ?desk|reception|counter|canteen|switchboard)\b/i.test(body) && !/\b(?:trucks?|lorr(?:y|ies)|vehicles?|trailers?|containers?|deliver\w*|unload\w*|collect\w*|pick[- ]?ups?|loading|goods)\b/i.test(body);
+    const door = times.length > 0 && DOOR.test(body) && LIMIT.test(body) && !paper && !desk;
     const goods = CARE.test(body) && FORCE.test(body) && !paper;
     const bare = OPENER.test(body) && (CARE.test(body) || /\b(?:deliver|unload|load)\b/i.test(body)) && !paper;
     if (!label && !door && !goods && !bare) continue;

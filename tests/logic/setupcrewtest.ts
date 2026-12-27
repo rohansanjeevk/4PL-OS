@@ -137,9 +137,16 @@ ok('two tables on one sheet are read apart, with the sheet’s own row numbers',
   ok('one name with two legal forms is asked', !settled(item(two, 'client:name')) && item(two, 'client:name')!.options.length === 2 && legalForm('X Pvt. Ltd.') === legalForm('X Private Limited') && legalForm('X LLP') !== legalForm('X Limited'), JSON.stringify(item(two, 'client:name')));
 }
 {
-  const bad = crew([sheet('orders.csv', [['PO number', 'Ship to', 'Gross weight kg', 'MADE UP'], ['A-1001', 'Pune', '400', ''], ['', 'Indore', '650', ''], ['A-1003', 'Nagpur', '700', '']])]);
-  const q = item(bad, 'left:rows:orders.csv');
-  ok('a row that could not be used is shown and asked about, not dropped', !!q?.ask && /Indore/.test(q.options[0].src[0].passage) && /650/.test(q.options[0].src[0].passage), JSON.stringify(q));
+  const rows = [['PO number', 'Ship to', 'Gross weight kg', 'MADE UP'], ['A-1001', 'Pune', '400', ''], ['', 'Indore', '650', ''], ['A-1003', 'Nagpur', '700', '']];
+  const gap = crew([sheet('orders.csv', rows)]);
+  const q = item(gap, 'fill:orders.csv');
+  ok('a line of an order sheet with no number is shown and asked about, not dropped', !!q?.ask && /Indore/.test(q.options[0].src[0].passage) && /650/.test(q.options[0].src[0].passage), JSON.stringify(q));
+  ok('the order above it waits, because its weight may not be whole', !!gap.orders.find((o) => o.po === 'A-1001')?.ask && !gap.orders.find((o) => o.po === 'A-1003')?.ask, JSON.stringify(gap.orders));
+  const kg = (c: Crew, po: string) => c.orders.filter((o) => o.po === po).reduce((n, o) => n + (o.weightKg ?? 0), 0);
+  const yes = crew([sheet('orders.csv', rows)], { 'fill:orders.csv': 'yes' });
+  ok('a yes adds the line to the order above', kg(yes, 'A-1001') === 1050 && !yes.orders.some((o) => o.ask), JSON.stringify(yes.orders));
+  const no = crew([sheet('orders.csv', rows)], { 'fill:orders.csv': 'no' });
+  ok('a no leaves it out, and still shows it', kg(no, 'A-1001') === 400 && /Indore/.test(item(no, 'left:rows:orders.csv')?.options[0].src[0].passage ?? ''), JSON.stringify(no.items.map((i) => i.id)));
   const none = crew([sheet('odd.csv', [['Alpha', 'Beta', 'Gamma'], ['MADE UP', 'one', 'x7'], ['two', 'three', 'x9']])]);
   ok('a sheet nobody can name is asked about with its rows in view', (item(none, 'kind:odd.csv')?.options.flatMap((o) => o.src).length ?? 0) >= 3, JSON.stringify(item(none, 'kind:odd.csv')));
 }
@@ -163,6 +170,31 @@ ok('two tables on one sheet are read apart, with the sheet’s own row numbers',
   ok('a truck or a box by its size', sizeWords('Harivelu Roadlines 32 ft MXL') === '32 ft MXL' && sizeWords('Mega trailer') === 'Mega trailer' && sizeWords('Harivelu Roadlines') === '');
   const hang = crew([sheet('rates.csv', [['Carrier', 'From', 'To', 'Rate INR per trip', 'Valid from', 'Valid to', 'Grade', 'MADE UP'], ['Harivelu Roadlines', 'Pune', 'Indore', '41,000', '01-Jan-2027', '31-Dec-2027', 'Alpha', ''], ['Harivelu Roadlines', 'Pune', 'Nagpur', '38,500', '01-Jan-2027', '31-Dec-2027', 'Beta', '']])]);
   ok('while a column a rate may hang on is a question, the rate waits too', hang.items.filter((i) => i.id.startsWith('rate:')).length === 2 && hang.items.filter((i) => i.id.startsWith('rate:')).every((i) => !settled(i)), JSON.stringify(hang.items.map((i) => i.id)));
+}
+// ---------------- what the first blind set showed (#1463) ----------------
+{
+  const deal = 'SERVICE AGREEMENT between Brindlemoor Foods Private Limited (the "Client") and the 4PL.\n\nPayment is due 30 days from the invoice date.\n\n';
+  const said = (c: Crew, re: RegExp) => c.items.filter((i) => i.ask && !settled(i) && re.test(JSON.stringify(i)));
+  const mixed = [['Trip', 'Carrier', 'From', 'To', 'Planned departure', 'Planned arrival', 'MADE UP'], ['T-1001', 'Harivelu Roadlines', 'Pune', 'Indore', '26/12/2026', '28/12/2026', ''], ['T-1002', 'Harivelu Roadlines', 'Pune', 'Indore', '12/28/2026', '12/30/2026', ''], ['T-1003', 'Harivelu Roadlines', 'Pune', 'Indore', '04/01/2027', '05/01/2027', '']];
+  const q = item(crew([sheet('trips.csv', mixed)]), 'mixed:trips.csv');
+  ok('a sheet that writes its dates both ways: the rows that fit both are asked', !!q?.ask && /T-1003/.test(JSON.stringify(q)) && !/T-1002/.test(JSON.stringify(q)), JSON.stringify(q));
+  ok('the answer is used', crew([sheet('trips.csv', mixed)], { 'mixed:trips.csv': 'dmy' }).shipments.find((x) => x.ref === 'T-1003')?.arrive === '2027-01-05');
+  const noFrom = crew([sheet('trips.csv', [['Trip', 'Order', 'Haulier', 'To', 'Leaves', 'Planned arrival', 'MADE UP'], ['T-118', 'E-4410', 'Harivelu Roadlines', 'Indore', '3 Feb 2027', '4 Feb 2027', ''], ['T-119', 'E-4411', 'Harivelu Roadlines', 'Nagpur', '5 Feb 2027', '8 Feb 2027', '']])], { 'kind:trips.csv': 'shipments' });
+  ok('shipments with no place of loading are kept', noFrom.shipments.length === 2, JSON.stringify(noFrom.shipments));
+  const draft = crew([text('agreement.txt', deal), { name: 'addendum.txt', text: 'DRAFT v2, NOT AGREED (made up)\nADDENDUM 1 to the agreement\n\nThe provider would pay INR 4,000 for each shipment that is late.' }]);
+  ok('a draft is left out only after a person sees what it would set', said(draft, /INR 4,000 for each shipment/).some((i) => i.id === 'old:addendum.txt'), JSON.stringify(draft.items.map((i) => i.id)));
+  const desk = crew([text('agreement.txt', deal), text('mail.txt', 'From: Hetal\nTo: the coordinator\n\nOur dispatch office has moved, and the accounts desk answers the phone until 18:00.')]);
+  ok('a desk that answers the phone until six is no latest time for a truck', !desk.items.some((i) => i.section === 'handling' && settled(i)), JSON.stringify(desk.items.filter((i) => i.section === 'handling')));
+  for (const s of ['Hooks are not allowed near them.', 'Two pallets high is the maximum.', 'Crankshafts lie in their cradles, strapped at both ends.', 'Could the loading team hang one moisture strip on each container door?', 'Pre-cool the box for one hour before loading.'])
+    ok(`“${s}” is put to a person`, said(crew([text('agreement.txt', deal), text('note.txt', `From: Hetal\nTo: the coordinator\n\n${s}`)]), new RegExp(s.slice(0, 20).replace(/[?.]/g, '.'))).length > 0);
+  const sites = crew([sheet('sites.csv', [['Name', 'City', 'Kind', 'Remark', 'MADE UP'], ['Pune Plant', 'Pune', 'Plant', 'Trucks report at Gate 2 with the slip', ''], ['Indore Depot', 'Indore', 'Depot', 'Six loading bays in all', '']])]);
+  ok('a remark beside a site is asked about, not passed over', said(sites, /report at Gate 2/).length > 0 && said(sites, /Six loading bays/).length > 0, JSON.stringify(sites.items.map((i) => i.id)));
+  const forms = crew([text('agreement.txt', 'CONTRACT\n\nBetween Brindlemoor Cortiças, Lda., of Porto, called "we", and the transport coordinator, called "you".')]);
+  ok('an accent inside a name does not end it', item(forms, 'client:name')?.options[0].text === 'Brindlemoor Cortiças, Lda.', JSON.stringify(item(forms, 'client:name')));
+  const units = gridOf([['Loading', 'Unloading', 'km', 'Harivelu Roadlines', 'Tawnyridge Transport'], ['', '', '', 'EUR / trip', 'EUR / trip'], ['Pune', 'Indore', '640', '980', '940'], ['Pune', 'Nagpur', '1690', '2150', '']], gaz, [], 'tariff - trailer 13.6 m');
+  ok('a line of units under the carriers, and the truck in the name of the file', units?.rows.filter((r) => r[0] === 'Harivelu Roadlines').map((r) => r.slice(0, 5).join('|')).join() === 'Harivelu Roadlines|Pune|Indore|trailer 13.6 m|980,Harivelu Roadlines|Pune|Nagpur|trailer 13.6 m|2150' && units.rows.some((r) => r.includes('Rate (EUR / trip)')), JSON.stringify(units));
+  const shares = likelyTerms(linesOf('We expect nine shipments in ten to be on time.'), { refs: new Set(), paper: true });
+  ok('nine in ten is a share', shares.some((x) => x.key === 'onTimeTarget' && x.value === 0.9), JSON.stringify(shares));
 }
 ok('a question counts as asked only when it shows the words', (() => { const x = crew([text('agreement.txt', 'SERVICE AGREEMENT between Brindlemoor Foods Private Limited (the "Client") and the 4PL.\n\nThe blue lamp over door two is lit for 40 minutes after each shift.')]); const l = x.items.find((i) => i.section === 'left')!; return showsWords(l, 'handling lamp', { file: 'agreement.txt', words: 'The blue lamp over door two is lit for 40 minutes after each shift.' }) && !showsWords(l, 'handling lamp', { file: 'agreement.txt', words: 'The green lamp is never lit at all by anyone.' }) && !showsWords(l, 'handling lamp', { file: 'other.txt', words: 'The blue lamp over door two is lit for 40 minutes after each shift.' }); })());
 {

@@ -34,7 +34,7 @@ export function cellsOf(text: string): string[][] {
 
 const more = (fields: Field[], extra: Record<string, string[]>, required?: string[]): Field[] => fields.map((f) => ({ ...f, aliases: [...f.aliases, ...(extra[f.key] ?? [])], ...(required ? { required: required.includes(f.key) } : {}) }));
 const SITE_FIELDS: Field[] = [
-  ...more(SHEET_KINDS.sites.fields, { name: ['hub', 'hub name', 'store', 'store name', 'warehouse', 'warehouse name', 'branch', 'facility', 'place name', 'delivery point', 'outlet', 'outlet name', 'drop point', 'depot', 'depot name', 'godown', 'godown name', 'yard', 'name of unit', 'premises', 'stock point', 'stocking point', 'unit', 'unit name', 'place', 'location', 'location name', 'plant', 'plant name', 'factory', 'establishment', 'address name', 'our place', 'door', 'point'], country: ['land', 'emirate country', 'state country', 'country region'], kind: ['category'] }, ['name']),
+  ...more(SHEET_KINDS.sites.fields, { name: ['hub', 'hub name', 'store', 'store name', 'warehouse', 'warehouse name', 'branch', 'facility', 'place name', 'delivery point', 'outlet', 'outlet name', 'drop point', 'depot', 'depot name', 'godown', 'godown name', 'yard', 'name of unit', 'premises', 'stock point', 'stocking point', 'unit', 'unit name', 'place', 'location', 'location name', 'plant', 'plant name', 'factory', 'establishment', 'address name', 'our place', 'door', 'point'], country: ['land', 'emirate country', 'state country', 'country region'], kind: ['category', 'what it is'] }, ['name']),
   { key: 'city', label: 'City', aliases: ['city', 'town', 'city town', 'site city', 'location city', 'city name', 'near', 'at', 'postcode and town', 'town and postcode', 'zip and city', 'city and pin', 'city pin', 'town village', 'city state'] },
   { key: 'address', label: 'Address', aliases: ['address', 'full address', 'where', 'street address', 'site address', 'postal address', 'where it is', 'located at', 'situated at', 'address line', 'plot', 'street', 'area'] },
 ];
@@ -97,7 +97,7 @@ const QUIET = new Set(['address', 'client', 'mode', 'status', 'weightUnit', 'dep
 // ---------------- what a heading says besides its name ----------------
 const RATE_HEAD = /^(?:(?:base|freight|trip|contract|agreed|our)\s+)*(?:rate|freight|price|tariff|cost|charges?)\b|^(?:in\s+)?(?:[a-z]{3}|rs)\s+(?:per|a)\s+(?:trip|container|kg|truck)\b/i;
 export const perIn = (s: string): 'container' | 'kg' | 'trip' | undefined => {
-  const m = /(?:\bper\s+(?:full\s+)?|\/\s*|\ba\s+|\bfor\s+(?:one|each|every|1)\s+|\beach\s+)(trip|truck|load|vehicle|trailer|lorry|container|cntr|box|kg|kgs|kilo)\b/i.exec(s);
+  const m = /(?:\bper\s+(?:full\s+)?|\/\s*|\ba\s+|\bfor\s+(?:one|each|every|1)\s+(?:full\s+)?|\beach\s+)(trip|truck|load|vehicle|trailer|lorry|container|cntr|box|kg|kgs|kilo)\b/i.exec(s);
   return !m ? undefined : /^(?:trip|truck|load|vehicle|trailer|lorry)/i.test(m[1]) ? 'trip' : /^k/i.test(m[1]) ? 'kg' : 'container';
 };
 export const ccysIn = (s: string) => [...new Set([/₹|\binr\b|\brs\b|\brupees\b/i.test(s) && 'INR', /\busd\b|us\$|\bdollars\b/i.test(s) && 'USD', /€|\beur\b|\beuros?\b/i.test(s) && 'EUR'].filter(Boolean) as string[])];

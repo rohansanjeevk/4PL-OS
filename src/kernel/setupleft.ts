@@ -32,7 +32,7 @@ export interface Likely {
 }
 
 // ---------------- sentences, with what stands around them ----------------
-const CELLS = /[ \t]{3,}|\t|\s\|\s/;
+const CELLS = /[ \t]{3,}|\t|\s\|\s|\s*\.{4,}\s*/;
 const ITEM = /^\s*(?:[-*•–]|\(?(?:\d{1,2}(?:\.\d{1,2})*|[a-z]|[ivx]{1,4})[.)]|\d{1,2}\.\d{1,2}|Q\.|A\.|Q:|A:)\s+/i;
 const HEADER = /^\s*(?:from|to|cc|bcc|subject|date|sent|re|fwd?|attach\w*)\s*:/i;
 const GREETING = /^(?:dear|hello|hi|good (?:morning|afternoon|day)|regards|best|kind|warm|thanks?|thank you|sincerely|yours|happy|merry|cheers|namaste)\b.{0,60}$/i;
@@ -42,11 +42,12 @@ const MADE_UP = /\bmade[\s-]?up\b|\bsimulated\b|\bfictional\b|\bfictitious\b|\bi
 export function linesOf(text: string): Line[] {
   const src = text.replace(/\r\n/g, ' \n').replace(/\r/g, '\n');
   // a full stop that ends no sentence is taken out; every change keeps the length
-  const t = src.replace(/\b(Rs|Pvt|Ltd|Inc|Corp|Co|No|Nos|Art|Cl|Sec|approx|incl|excl|e\.g|i\.e|St|Mr|Mrs|Ms|Dr|viz|etc|a\.m|p\.m|vs|Fig|w\.e\.f)\.(?!\s*\n)/gi, (_m, w: string) => `${w} `).replace(/\b([A-Z])\.(?=\s?[A-Z]\.|\s[A-Z][a-z])/g, '$1 ');
+  const t = src.replace(/\b(Rs|Pvt|Ltd|Inc|Corp|Co|No|Nos|Art|Cl|Sec|approx|incl|excl|e\.g|i\.e|St|Mr|Mrs|Ms|Dr|viz|etc|a\.m|p\.m|vs|Fig|w\.e\.f)\.(?!\s*\n)/gi, (_m, w: string) => `${w} `).replace(/(?<![\d°]\s?)\b([A-Z])\.(?=\s?[A-Z]\.|\s[A-Z][a-z])/g, '$1 ');
   const out: Line[] = [];
   let at0 = 0;
   const rows = t.split('\n').map((s) => { const r = { s, at: at0, cells: s.trim().split(CELLS).filter((c) => c.trim()).length }; at0 += s.length + 1; return r; });
-  let head = '', asked = '', top: { s: string; at: number }[] | null = null;
+  const title = rows.find((r) => r.s.trim())?.s.trim() ?? '';
+  let head = title.length < 90 && CARE_HEAD.test(title) && !HEADER.test(title) ? words(title) : '', asked = '', top: { s: string; at: number }[] | null = null;
   let near: string[] = [];
   const put = (s: string, at: number, said: string) => {
     const one = words(s).replace(ITEM, '').replace(/[\s,;:([*–-]*\b(?:made[\s-]?up|simulated|fictional)\b[^.:]*$/i, (m, at: number) => (at > 5 ? '' : m)).trim();
@@ -83,7 +84,7 @@ export function linesOf(text: string): Line[] {
     }
     i = end;
     const bare = s.trim().replace(ITEM, '');
-    if (/^\s*Q[.:]\s/i.test(s) || (/\?\s*$/.test(bare) && bare.length < 90)) { asked = plain(words(bare)); near = []; continue; }
+    if (/^\s*Q[.:]\s/i.test(s) || (/\?\s*$/.test(bare) && bare.length < 90 && !REQUEST.test(bare))) { asked = plain(words(bare)); near = []; continue; }
     if (GREETING.test(bare)) continue;
     // a short line on its own, or "2. Payment." in front of its sentence, is a heading
     if (bare.length < 60 && !/\d/.test(bare.replace(/^\d+/, '')) && !/[.!?;,]$/.test(bare) && bare.split(/\s+/).length <= 7) { [head, asked] = [bare.replace(/:$/, ''), '']; near = []; continue; }
@@ -107,6 +108,9 @@ function plain(raw: string): string {
     .replace(new RegExp(`\\b(?:the )?first (?:day )?of (${MONTHS}),? (\\d{4})`, 'gi'), '1 $1 $2')
     .replace(new RegExp(`\\b(?:the )?(?:last day|end) of (${MONTHS}),? (\\d{4})`, 'gi'), (_m, mo: string, y: string) => { const d = new Date(Date.UTC(Number(y), new Date(`1 ${mo} 2000 UTC`).getUTCMonth() + 1, 0)); return `${d.getUTCDate()} ${mo} ${y}`; })
     .replace(/\bhalf an hour\b/gi, '30 minutes')
+    .replace(/\b(?:a )?quarter of an hour\b/gi, '15 minutes')
+    // "nine shipments in ten" is a share
+    .replace(/\b(six|seven|eight|nine|[6-9])((?:\s+[a-z]+)?)\s+(?:out of|in|of)\s+(?:every |each )?(?:ten|10)\b/gi, (_m, n: string, w: string) => `${(Number(n) || ['six', 'seven', 'eight', 'nine'].indexOf(n.toLowerCase()) + 6) * 10}% of${w || ' them'}`)
     .replace(/\ba (day|week|month)(?='s?\b| notice| before| ahead)/gi, '1 $1')
     .replace(/\bthe same (day|evening|night)\b/gi, 'the same $1');
   return plainly(figures(s).s)
@@ -149,7 +153,7 @@ export function likelyTerms(lines: Line[], known: { refs: Set<string>; paper: bo
 
     // ---- a level of trouble, with one time to answer and one to solve
     const level = (/\b(critical|high|medium|low)\b/i.exec(s) ?? (/^(?:it|such|this|that|these|then|here|for (?:it|this|these))\b/i.test(s) ? /\b(critical|high|medium|low)\b/i.exec(l.near) : null) ?? /^(critical|high|medium|low)\b/i.exec(l.head))?.[1].toLowerCase();
-    const vague = /\b(?:same|next)(?: working| business)? day\b|\bwithin the (?:day|week)\b|\bsame evening\b/gi;
+    const vague = /\b(?:same|next)(?: working| business)? day\b|\bwithin the (?:day|week)\b|\bsame evening\b|\bby the end of (?:the|that) (?:day|week)\b|\b(?:straight|right) away\b|\bat once\b|\bimmediately\b/gi;
     // "a critical alert within 1 hour and a high alert within 4": each time belongs to the level before it
     const levels = [...s.matchAll(/\b(critical|high|medium|low)\b/gi)];
     if (new Set(levels.map((m) => m[1].toLowerCase())).size > 1) {
@@ -227,13 +231,13 @@ export function likelyTerms(lines: Line[], known: { refs: Set<string>; paper: bo
         if (!d.t) continue;
         const before = s.slice(Math.max(0, m.index! - 45), m.index!);
         const ends = [...before.matchAll(/\b(?:end\w*|until|till|to|over|expir\w*|clos\w*|last day|runs? out|finish\w*|through|valid)\b/gi)].pop();
-        const starts = [...before.matchAll(/\b(?:begin\w*|start\w*|commenc\w*|effect\w*|in force|opened|opens|from|since|with you on)\b/gi)].pop();
+        const starts = [...before.matchAll(/\b(?:begin\w*|start\w*|commenc\w*|effect\w*|in(?:to)? force|opened|opens|from|since|with you on)\b/gi)].pop();
         if (!ends && !starts) continue;
         add((ends?.index ?? -1) > (starts?.index ?? -1) ? 'renewalAt' : 'startAt', d.t, true);
       }
     }
     if (known.paper) {
-      const code = /\b(?=[A-Z0-9/-]*\d)(?=[A-Z0-9/-]*[A-Z])[A-Z0-9]{1,}(?:[/-][A-Z0-9]+)+\b/.exec(s)?.[0] ?? /\b(?=[A-Z]*\d)[A-Z]{2,}\d{3,}\b/.exec(s)?.[0] ?? /\b(?:order|agreement|contract|ref(?:erence)?|file|letter)\s*(?:no|number|ref)?\s*[.:]?\s*:?\s*(\d{5,14})\b/i.exec(s)?.[1];
+      const code = /\b(?=[A-Z0-9/-]*\d)(?=[A-Z0-9/-]*[A-Z])[A-Z0-9]{1,}(?:[/-][A-Z0-9]+)+\b/.exec(s)?.[0] ?? /\b[A-Z]{2,}[A-Za-z0-9]*(?:[/-][A-Za-z0-9]+)*[/-][A-Za-z0-9]*\d[A-Za-z0-9]*\b/.exec(s)?.[0] ?? /\b(?=[A-Z]*\d)[A-Z]{2,}\d{3,}\b/.exec(s)?.[0] ?? /\b(?:order|agreement|contract|ref(?:erence)?|file|letter)\s*(?:no|number|ref)?\s*[.:]?\s*:?\s*(\d{5,14})\b/i.exec(s)?.[1];
       if (code && !known.refs.has(code.toLowerCase()) && /\b(?:number|no|ref(?:erence)?|file|quote|bearing|letter|agreement|contract|order no)\b/i.test(cue) && !/\b(?:IATF|ISO|certificate|licen[cs]e|GST|PAN|vendor code|annex\w*|schedule|not mix)\b/i.test(s.slice(0, s.indexOf(code) + code.length))) add('ref', code, true);
     }
   });
@@ -241,13 +245,16 @@ export function likelyTerms(lines: Line[], known: { refs: Set<string>; paper: bo
 }
 
 // ---------------- a duty nobody placed ----------------
-const GOODS = /\b(?:pallets?|cartons?|box(?:es)?|crates?|bags?|sacks?|rolls?|bales?|drums?|cans?|cylinders?|parcels?|containers?|reefers?|trucks?|lorr(?:y|ies)|vehicles?|trailers?|vans?|drivers?|helpers?|loads?|goods|cargo|consignments?|deliver(?:y|ies)|forklifts?|tarpaulins?|gates?|docks?|doors?|yard|sheds?|site|seals?|floor|unload\w*|loading|loaded|stack\w*|garments|frames?|sheets|tiles|tops|chairs|motors|panels|bottles|vials|plants|machines? (?:must|shall)|logger|straps?|ramp|labels?|barcode)\b/i;
-const VERB = 'hang|stack|lay|put|place|strap|lash|tie|wrap|cover|line|load|unload|keep|carry|lift|move|open|close|shut|check|clean|sweep|wash|dry|count|weigh|photograph|take|bring|leave|ring|call|phone|ask|tell|show|report|wait|park|reverse|switch|turn|use|wear|avoid|hand|give|send|apply|book|secure|fix|seal|mark|label|separate|drive|handle|deliver|collect|store|protect|pack|remove|refuse|inspect|record|scan|note|bring|return|announce|register|pre-?cool';
-const ORDER = new RegExp(`(?:^|[;:,] (?:so |and |then )?)(?:(?:please|pls|kindly|also|then|and|but|always|first|at [a-z ]{3,20}|on (?:site|arrival)|in [a-z ]{3,20}|for [a-z ]{3,24}|before [a-z ]{3,40}|after [a-z ]{3,40}|until [a-z ]{3,40}|if [^,]{3,60}),?\\s+)*(?:to\\s+)?(?:do not|don['’]t|never|no\\s+\\w+ing|only|nobody|nothing|${VERB})\\b`, 'i');
+const GOODS = /\b(?:pallets?|cartons?|box(?:es)?|crates?|bags?|sacks?|rolls?|bales?|drums?|cans?|cylinders?|parcels?|containers?|reefers?|trucks?|lorr(?:y|ies)|vehicles?|trailers?|vans?|drivers?|helpers?|loads?|goods|cargo|consignments?|deliver(?:y|ies)|forklifts?|tarpaulins?|gates?|docks?|doors?|yard|sheds?|site|seals?|floor|unload\w*|loading|loaded|stack\w*|garments|frames?|sheets|tiles|tops|chairs|motors|panels|bottles|vials|plants|machines? (?:must|shall)|logger|straps?|ramp|labels?|barcode|bins?|totes?|cradles?|racks?|trolleys?|dunnage|packaging|hooks?|stopp?ers?|skids?|coils?)\b/i;
+const VERB = 'hang|stack|lay|put|place|strap|lash|tie|wrap|cover|line|load|unload|keep|carry|lift|move|open|close|shut|check|clean|sweep|wash|dry|count|weigh|photograph|take|bring|leave|ring|call|phone|ask|tell|show|report|wait|park|reverse|switch|turn|use|wear|avoid|hand|give|send|apply|book|secure|fix|seal|mark|label|separate|drive|handle|deliver|collect|store|protect|pack|remove|refuse|inspect|record|scan|note|bring|return|announce|register|pre-?cool|set|let|make sure|ensure|start|stop|pass|sign|fill|empty|position|tighten|offload|cool|heat|warm|insert|attach|pad|block|chock|brace|stow|fold|roll|drain|loosen|spread|insulate';
+const ORDER = new RegExp(`(?:^|[;:,] (?:so |and |then )?)(?:(?:please|pls|kindly|also|then|and|but|always|first|at [a-z ]{3,20}|on (?:site|arrival)|in [a-z ]{3,20}|for [a-z ]{3,24}|before [a-z ]{3,40}|after [a-z ]{3,40}|until [a-z ]{3,40}|if [^,]{3,60}),?\\s+)*(?:to\\s+)?(?:do not|don['’]t|never|no\\s+\\w+|only|nobody|nothing|${VERB})\\b`, 'i');
 const MUST = new RegExp(`\\b(?:must|shall|should|may not|can ?not|has to|have to|had better|is to|are to|needs?|never|not allowed|forbidden|not accepted|only|always|do not|don['’]t|tell (?:the )?drivers?|please|pls|kindly)\\b`, 'i');
-const DONE = /\b(?:is|are|gets?|goes|go|rides?|travels?|stands?|comes?|be)\s+(?:\w+ ){0,2}?(?:\w{3,}ed|put|hung|kept|laid|tied|bound|shut|sent|left|swept|set|driven|taken|given|held|built|broken|on|inside|in|into|under|between|upright|flat|first|last|to the (?:bottom|top|front|back))\b/i;
+const DONE = /\b(?:is|are|gets?|goes|go|rides?|travels?|stands?|comes?|lies?|sits?|hangs?|be)\s+(?:\w+ ){0,2}?(?:\w{3,}ed|put|hung|kept|laid|tied|bound|shut|sent|left|swept|set|driven|taken|given|held|built|broken|on|inside|in|into|under|between|upright|flat|first|last|back|to the (?:bottom|top|front|back))\b/i;
+/** How goods are held or placed, and what is forbidden or the most allowed: a duty whatever the goods are called. */
+const HELD = /\b(?:strapped|lashed|wedged|chocked|(?:shrink-?)?wrapped|padded|tied (?:down|up)|bolted|secured|upright|face (?:up|down)|not allowed|not permitted|forbidden|prohibited|is the (?:maximum|limit|most))\b/i;
+const REQUEST = /\b(?:could|would|can|will) (?:you|your|the|somebody|someone)\b/i;
 /** A sentence that tells somebody what to do with the goods, the truck or the door. */
-export const isDuty = (s: string) => !/\?\s*$/.test(s) && ((GOODS.test(s) && (ORDER.test(s) || MUST.test(s) || DONE.test(s))) || (new RegExp(`^(?:please |pls |kindly )?(?:do not|don['’]t|never|no\\s+\\w+ing|${VERB})\\b`, 'i').test(s) && s.split(' ').length > 3) || /\b(?:safety (?:shoes|vests?|boots)|helmets?|vests?|gloves|ramp|tail[- ]?lift|crane|gate ?pass|dry ice|blankets?)\b/i.test(s));
+export const isDuty = (s: string) => (!/\?\s*$/.test(s) || REQUEST.test(s)) && (HELD.test(s) || (GOODS.test(s) && REQUEST.test(s)) || (GOODS.test(s) && (ORDER.test(s) || MUST.test(s) || DONE.test(s))) || (new RegExp(`^(?:please |pls |kindly )?(?:do not|don['’]t|never|no\\s+\\w+ing|${VERB})\\b`, 'i').test(s) && s.split(' ').length > 3) || /\b(?:safety (?:shoes|vests?|boots)|helmets?|vests?|gloves|ramp|tail[- ]?lift|crane|gate ?pass|dry ice|blankets?)\b/i.test(s));
 /** Headings over notes for the people who load, move and deliver. */
 const CARE_HEAD = /\b(?:pack\w*|load\w*|unload\w*|handling|on the road|care of|cargo|drivers?|warehouse|site rules?|storage|stowage|transport notes|cold chain|at the (?:gate|dock|store|site)|goods|do'?s)\b/i;
 const QUIET = /\b(?:invoices?|payments?|rates?|quotations?|agreement|contract|parties|party|meeting|e-?mail|courts?|law|tell me|call me|let me know|see you|attached|enclosed|find attached|sheet you|which one|do you have|not know|argue|verify|asking them)\b/i;
@@ -264,4 +271,4 @@ export const weighs = (l: Line) => {
 /** The one time of day in a sentence about when a door or a load closes, as HH:MM; undefined when there is none or more than one. */
 export const lastTime = (s: string) => { const t = [...new Set(timesIn(s))]; return t.length === 1 && /\b(?:till|until|by|before|after|later|latest|last|shuts?|clos\w*|up to|not later|stops?|ends?|locked|from)\b/i.test(s) ? t[0] : undefined; };
 /** Something in it that a person has to weigh, said by the quantities it holds: "36 hours", "95%", "Rs 6,000". */
-export const quantities = (s: string) => [...spansIn(s).map((x) => ({ v: Number(x.n), h: x.h })), ...[...s.matchAll(/(\d+(?:\.\d+)?)\s*%/g)].map((m) => ({ v: Number(m[1]) / 100, h: NaN })), ...[...s.matchAll(/\bINR\s?(\d[\d,]*)/gi)].map((m) => ({ v: Number(m[1].replace(/,/g, '')), h: NaN }))];
+export const quantities = (s: string) => [...[...s.matchAll(new RegExp(DATE, 'g'))].flatMap((m) => { const t = dateIn(m[0]).t; return t ? [{ v: t, h: NaN }] : []; }), ...spansIn(s).map((x) => ({ v: Number(x.n), h: x.h })), ...[...s.matchAll(/(\d+(?:\.\d+)?)\s*%/g)].map((m) => ({ v: Number(m[1]) / 100, h: NaN })), ...[...s.matchAll(/\bINR\s?(\d[\d,]*)/gi)].map((m) => ({ v: Number(m[1].replace(/,/g, '')), h: NaN }))];

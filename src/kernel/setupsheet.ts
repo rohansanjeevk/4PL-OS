@@ -64,6 +64,10 @@ const isBody = (r: string[] | undefined, rows: string[][], i: number) => { const
 const differs = (r: string[], next?: string[]) => !!next && filled(next).length > 1 && r.some((c, j) => c.trim() && !/\d/.test(c) && /\d/.test(next[j] ?? ''));
 
 // ---------------- what stands in a column ----------------
+const KINDS = String.raw`(?:hc|hq|gp|dv|dc|std|rf|ot|fr|mxl|sxl|reefer|dry|open(?: body| top)?|closed(?: body)?|container(?: body)?|trailer|truck|lorry|box|flat ?bed|curtain ?sider|tautliner|high cube|standard)`;
+/** A truck or container, wherever it stands in a heading or a line: "32 ft MXL", "20' container", "14 tonne truck", "mega trailer". */
+export const SIZE = new RegExp(String.raw`(?:\b(?:trailer|truck|container)\s\d{1,2}(?:\.\d{1,2})?\s?(?:m|ft|metres?)\b|\b\d{1,2}(?:\.\d{1,2})?\s?(?:m|metre)\s(?:trailer|truck)\b|\b\d{2}(?:\.\d)?\s?(?:ft|feet|foot|'|’)(?:\s?-?\s?${KINDS}\b)*|\b\d{1,2}(?:\.\d)?\s?-?(?:mt|t|ton(?:ne)?s?)\b(?:\s${KINDS}\b)*|\b\d{1,2}[- ]?wheel(?:er|s)?\b|\b(?:(?:mega|box|reefer|frigo|curtain|open|closed|flat ?bed|semi|full|standard)[- ]?)+(?:trailer|truck|container)s?\b|\b(?:flat ?bed|curtain ?sider|tautliner)(?:\s\d{2}\s?(?:ft|feet|'))?)`, 'i');
+export const sizeWords = (s: string) => SIZE.exec(s)?.[0].trim() ?? '';
 let names: { gaz: Gazetteer; set: Set<string> } | null = null;
 const placeNames = (gaz: Gazetteer) => {
   if (names?.gaz !== gaz) names = { gaz, set: new Set(gaz.places.flatMap((p) => [fold(p.name), ...(p.alt ? [fold(p.alt)] : [])])) };
@@ -115,7 +119,7 @@ export function propose(t: Table, words: (k: TableKind) => SheetMapping, gaz: Ga
   if (rows < 1 || heads.length < 2) return null;
   const all = heads.filter((h) => !REMARK.test(h) && !/^(?:sr?\.?|sl\.?|s\/n|s\.? ?no\.?|no\.?|#|srl)$/i.test(h.trim())).map((h) => ({ h, is: holds(cells(h), gaz), v: cells(h) }));
   const of = (is: Holds) => all.filter((x) => x.is === is).map((x) => x.h);
-  const [dates, places, numbers, codes] = [of('date').filter((h) => !NOT_THE_MOVE.test(h)), of('place'), of('number'), of('code')];
+  const [dates, places, numbers, codes] = [of('date').filter((h) => !NOT_THE_MOVE.test(h)), of('place'), of('number'), of('code').filter((h) => !cells(h).every((v) => sizeWords(v)))];
   const texts = all.filter((x) => x.is === 'text' && x.v.length >= rows * 0.8);
   // a company does several of the jobs, so its name comes back; a name that never does is a site or a customer
   const company = (known: SheetMapping) => known.carrier || [...texts].filter((x) => x.v.some((v) => v.trim().includes(' '))).sort((a, b) => new Set(a.v).size - new Set(b.v).size || heads.indexOf(a.h) - heads.indexOf(b.h)).find((x) => new Set(x.v).size < x.v.length)?.h;
@@ -150,10 +154,12 @@ export function propose(t: Table, words: (k: TableKind) => SheetMapping, gaz: Ga
     }
     return null;
   };
-  const order: TableKind[] = only ? [only] : [...(codes.length || words('shipments').ref ? (['shipments', 'orders'] as const) : []), 'rates', 'shipments', 'orders', 'sites'];
+  // a column of money beside two columns of towns is a price list, whatever else stands in it
+  const priceList = places.length > 1 && numbers.some((h) => MONEY_HEAD.test(h)) && !codes.length;
+  const order: TableKind[] = only ? [only] : [...(priceList ? (['rates'] as const) : []), ...(codes.length || words('shipments').ref ? (['shipments', 'orders'] as const) : []), 'rates', 'shipments', 'orders', 'sites'];
   for (const kind of order) {
     if (kind === 'shipments' && !only && numbers.some((h) => MONEY_HEAD.test(h))) continue;
-    if (kind === 'sites' && !only && (dates.length || codes.length > 1)) continue;
+    if (kind === 'sites' && !only && (dates.length || codes.length > 1 || numbers.filter((h) => cells(h).every((v) => plainNumber(v.replace(/^\D+/, '')) >= 100)).length > 1)) continue;
     const map = try1(kind);
     if (map) return { kind, map: Object.fromEntries(Object.entries(map).filter(([, v]) => v)) as SheetMapping };
   }

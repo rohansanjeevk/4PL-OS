@@ -6,7 +6,9 @@
 // may not be carriers (months, weight breaks, towns, old and new) is never turned.
 import { fold, type Gazetteer } from './places';
 import { readDate, plainNumber } from './sheetclean';
-import { holds, PAIR } from './setupsheet';
+import { holds, PAIR, SIZE, sizeWords } from './setupsheet';
+
+export { sizeWords };
 
 export interface Grid {
   rows: string[][];
@@ -24,18 +26,16 @@ const price = (v: string) => { const n = plainNumber(v.replace(/^(?:rs\.?|inr|us
 /** Words over a column of figures that say it is something other than a carrier's price. */
 const NOT_A_NAME = /\b(?:rates?|prices?|old|new|current|previous|last|proposed|target|budget|avg|average|min(?:imum)?|max(?:imum)?|lowest|best|total|diff\w*|change|km|kms|distance|days?|hours?|transit|time|weight|kgs?|cbm|volume|qty|quantity|boxes|cartons|pallets|trips|no\.? of|loads|gst|tax|toll|diesel|fuel|surcharge|thc|bl fee|detention|insurance|remarks?|valid\w*|from|to|date|month|jan\w*|feb\w*|mar(?:ch)?|apr\w*|may|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*|q[1-4]|zone|slab|per|sr|sl|s\.?no)\b|^\W*[+<>]?\s*\d|%/i;
 const COMPANY = /\b(?:lines?|shipping|transports?|transporters?|roadlines|roadways|logistics|cargo|carriers?|movers|haulage|haul(?:i|)ers?|freight|express|couriers?|air(?:ways|lines|freight)?|ocean|seaways|maritime|containers?|trucking|wheels|overland|fracht|spedition|trasporti|transportes?|supply chain|forward(?:ers|ing)|agenc(?:y|ies)|services|brothers|bros|and sons|co|ltd|pvt|llp|gmbh|b\.?v|s\.?a|inc)\b/i;
-const KINDS = String.raw`(?:hc|hq|gp|dv|dc|std|rf|ot|fr|mxl|sxl|reefer|dry|open(?: body| top)?|closed(?: body)?|container(?: body)?|trailer|truck|lorry|box|flat ?bed|curtain ?sider|tautliner|high cube|standard)`;
-/** A truck or container, wherever it stands in a heading or a line: "32 ft MXL", "20' container", "14 tonne truck", "mega trailer". */
-const SIZE = new RegExp(String.raw`(?:\b\d{2}(?:\.\d)?\s?(?:ft|feet|foot|'|’)(?:\s?-?\s?${KINDS}\b)*|\b\d{1,2}(?:\.\d)?\s?-?(?:mt|t|ton(?:ne)?s?)\b(?:\s${KINDS}\b)*|\b\d{1,2}[- ]?wheel(?:er|s)?\b|\b(?:(?:mega|box|reefer|frigo|curtain|open|closed|flat ?bed|semi|full|standard)[- ]?)+(?:trailer|truck|container)s?\b|\b(?:flat ?bed|curtain ?sider|tautliner)(?:\s\d{2}\s?(?:ft|feet|'))?)`, 'i');
-export const sizeWords = (s: string) => SIZE.exec(s)?.[0].trim() ?? '';
 /** The one size a text names; '' when it names none or several. */
-const oneSize = (s: string) => { const all = [...new Set([...s.matchAll(new RegExp(SIZE.source, 'gi'))].map((m) => m[0].trim().toLowerCase()))]; return all.length === 1 ? sizeWords(s) : ''; };
+export const oneSize = (s: string) => { const all = [...new Set([...s.matchAll(new RegExp(SIZE.source, 'gi'))].map((m) => m[0].trim().toLowerCase()))]; return all.length === 1 ? sizeWords(s) : ''; };
+/** "EUR / trip" under a carrier's name: what its prices are in, not a part of the name. */
+const UNIT = /^\(?(?:(?:inr|rs\.?|usd|us\$|eur|euros?|[₹$€])\s*)?(?:(?:\/|per|a)\s*(?:trip|truck|load|vehicle|container|cntr|box|kg|kilo))?\)?$/i;
 const LANE_HEAD = /\b(?:lane|route|sector|from\s*[-–>/]+\s*to|leg|stretch|corridor|trade|run|journey|od pair|o-d)\b/i;
 const FROM_HEAD = /^(?:from|ex|origin|loading(?: point| port| at)?|load(?: at| port)?|port of loading|pol|pick[- ]?up(?: point)?|start(?: point)?|source|dispatch from|from (?:place|city|port|plant|site))$/i;
 const TO_HEAD = /^(?:to|up ?to|destination|destn?|unloading(?: point| port| at)?|discharge(?: port)?|port of discharge|pod|delivery(?: point| place| at)?|drop(?: point)?|end(?: point)?|deliver to|consignee (?:city|town)|to (?:place|city|port|depot|site|town)|towards)$/i;
 const SIZE_HEAD = /^(?:equipment(?: type)?|truck(?: type| size)?|vehicle(?: type| size)?|container(?: type| size)?|size|box|trailer(?: type)?|eqpt|unit|type|lorry(?: type)?|body(?: type)?|transport unit)$/i;
 const FROM_DATE = /^(?:valid from|from date|start(?:s| date)?|effective(?: from| date)?|w\.?e\.?f\.?|applicable from)$/i;
-const TO_DATE = /^(?:valid (?:to|till|until|upto|up to)|to date|end(?:s| date)?|expir(?:y|es)(?: date)?|till|until)$/i;
+const TO_DATE = /^(?:(?:valid |good )?(?:to|till|until|upto|up to)|to date|end(?:s| date)?|expir(?:y|es)(?: date)?)$/i;
 
 /** The two dates between which the lines above a table say its prices hold, in the sheet's own words. */
 export function heldIn(above: string): { from: string; to: string } | null {
@@ -56,7 +56,8 @@ const startIn = (above: string, gaz: Gazetteer) => {
   return '';
 };
 
-export function gridOf(rows: string[][], gaz: Gazetteer, carriersSeen: string[] = []): Grid | null {
+/** `title` is the file's own name, which often says the truck. */
+export function gridOf(rows: string[][], gaz: Gazetteer, carriersSeen: string[] = [], title = ''): Grid | null {
   const filled = (r?: string[]) => (r ?? []).filter((c) => c.trim()).length;
   const wide = Math.max(0, ...rows.slice(0, 40).map((r) => r.length));
   for (let h = 0; h < Math.min(rows.length - 1, 12); h++) {
@@ -71,12 +72,17 @@ export function gridOf(rows: string[][], gaz: Gazetteer, carriersSeen: string[] 
     }
     if (priced.length < 2) continue;
     // names on the row above the sizes: a merged cell leaves the next ones empty
-    const up = h > 0 && filled(rows[h - 1]) >= 1 && priced.some((j) => cell(rows[h - 1], j)) && !rows[h - 1].some((c, j) => c.trim() && !priced.includes(j) && !/^(?:lane|route|carriers?|sector|\W*)$/i.test(c.trim())) ? rows[h - 1] : null;
+    // headings over two rows: "From, To" and the names above, the sizes or "EUR / trip" alone below
+    const low = h > 0 && filled(rows[h - 1]) > 2 && rows[h].every((c, j) => !c.trim() || priced.includes(j)) && !rows[h - 1].some((c) => /\d{2,}/.test(c) && Number.isFinite(price(c)));
+    const up = low ? rows[h - 1] : h > 0 && filled(rows[h - 1]) >= 1 && priced.some((j) => cell(rows[h - 1], j)) && !rows[h - 1].some((c, j) => c.trim() && !priced.includes(j) && !/^(?:lane|route|carriers?|sector|\W*)$/i.test(c.trim())) ? rows[h - 1] : null;
     let last = '';
+    let unit = '';
     const cols = priced.map((j) => {
       const own = cell(rows[h], j);
       if (up && cell(up, j)) last = cell(up, j);
-      const full = up && last ? `${last} ${own}` : own;
+      const isUnit = !!up && UNIT.test(own);
+      if (isUnit) unit ||= own;
+      const full = isUnit ? last : up && last ? `${last} ${own}` : own;
       const size = sizeWords(full);
       const name = (size ? full.replace(size, ' ') : full).replace(/\((?:rs|inr|usd|eur|₹|\$|€|per|in)?[^A-Za-z]*\)/gi, ' ').replace(/[([][^)\]]*$|\(\s*\)/g, ' ').replace(/^[\s,:/|–—-]+|[\s,:/|–—-]+$/g, '').replace(/\s+/g, ' ');
       return { j, name, size };
@@ -89,8 +95,8 @@ export function gridOf(rows: string[][], gaz: Gazetteer, carriersSeen: string[] 
     if (names.length < 2) continue;
     const others = cols.filter((c) => !named.includes(c));
     if (others.some((c) => !/^(?:l1|lowest|best|cheapest|min\w*|max\w*|avg|average)\b/i.test(c.name) && /\b(?:rates?|prices?|old|new|freight|previous|budget|target|jan\w*|feb\w*|mar(?:ch)?|apr\w*|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*)\b/i.test(c.name))) return null;
-    const rest = Array.from({ length: wide }, (_, j) => j).filter((j) => !priced.includes(j) && cell(rows[h], j));
-    const head = (j: number) => cell(rows[h], j);
+    const rest = Array.from({ length: wide }, (_, j) => j).filter((j) => !priced.includes(j) && (cell(rows[h], j) || (low && cell(rows[h - 1], j))));
+    const head = (j: number) => cell(rows[h], j) || (low ? cell(rows[h - 1], j) : '');
     const what = new Map(rest.map((j) => [j, holds(down(j), gaz)]));
     // a sheet that already names the carrier on each row is the ordinary kind
     if (rest.some((j) => /\b(?:carrier|transporter|haulier|vendor|shipping line|airline|supplier)\b/i.test(head(j)))) return null;
@@ -110,7 +116,7 @@ export function gridOf(rows: string[][], gaz: Gazetteer, carriersSeen: string[] 
     const size = rest.find((j) => SIZE_HEAD.test(head(j)) || (j !== pair && down(j).length === body.length && down(j).every((c) => sizeWords(c))));
     const vf = rest.find((j) => FROM_DATE.test(head(j)) && what.get(j) === 'date'), vt = rest.find((j) => TO_DATE.test(head(j)) && what.get(j) === 'date');
     const spread = vf == null && vt == null ? heldIn(above) : null;
-    const one = size == null && !named.some((c) => c.size) ? oneSize(above) : '';
+    const one = size == null && !named.some((c) => c.size) ? oneSize(above) || oneSize(title) : '';
     // columns the prices may hang on, kept so that the crew asks what they mean
     const keep = rest.filter((j) => j !== pair && j !== size && j !== vf && j !== vt && what.get(j) !== 'place' && !FROM_HEAD.test(head(j)) && !TO_HEAD.test(head(j)));
     const out: string[][] = [], from: number[] = [];
@@ -118,7 +124,7 @@ export function gridOf(rows: string[][], gaz: Gazetteer, carriersSeen: string[] 
     rows.forEach((r, i) => {
       if (i < (up ? h - 1 : h)) return void (out.push(r), from.push(i + 1));
       if (i < h) return void (out.push([]), from.push(i + 1));
-      if (i === h) return void (out.push(['Carrier', 'Origin', 'Destination', 'Equipment', 'Rate', 'Valid from', 'Valid to', ...keep.map(head)]), from.push(i + 1));
+      if (i === h) return void (out.push(['Carrier', 'Origin', 'Destination', 'Equipment', unit ? `Rate (${unit})` : 'Rate', 'Valid from', 'Valid to', ...keep.map(head)]), from.push(i + 1));
       if (filled(r) < 2) return;
       const [a, b] = ends!(r);
       if (!a && !b) return;
