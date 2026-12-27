@@ -27,7 +27,7 @@ const card = (x: Partial<RateCard> = {}): RateCard => ({ id: 'rc:SFX:BHW:GGN', v
 const book = (evs: KernelEvent[], ships = new Map<string, ShipmentState>(), ws: 'live' | 'sandbox' = 'live') => {
   const loads = projectOrders(evs, ships, now).loads;
   const audit = projectAudit(evs, ships, loads, undefined, ws === 'sandbox');
-  const ctx: LivePriceCtx = { workspace: ws, live: ws === 'live', loads, events: evs, rateCards: audit.cards, evidence: audit.evidence, now };
+  const ctx: LivePriceCtx = { workspace: ws, live: ws === 'live', loads, events: evs, rateCards: audit.cards, evidence: audit.evidence, now, me: 'ana' };
   return { loads, load: loads.get('L1')!, audit, ctx };
 };
 const refusal = (e: KernelEvent, evs: KernelEvent[], ws: 'live' | 'sandbox' = 'live') => {
@@ -106,6 +106,24 @@ const sb = run(at(tenderEvent(load, 1, asRanked('DLV'), 'ana'), ''), [], 'sandbo
 ok('in the sandbox a practice tender is checked against as before', !sb.load.legs[0].accepted?.formula && sb.contract.source === 'tender' && sb.contract.expected[0].amount === was);
 const awarded = at(tenderEvent(load, 1, asRanked('DLV', { rate: 39_900, rateInr: 39_900 }), 'ana'));
 ok('a bid awarded in Live before tenders said so is still an agreement', !projectOrders([...start, { ...offer, recordedAt: now - 4.8 * D }, { ...E({ type: 'SPOT_AWARDED', offerId: 'so', bidId: 'b', partyId: 'DLV', rateInr: 39_900 }), recordedAt: now - 4.7 * D }, awarded] as KernelEvent[], new Map(), now).loads.get('L1')!.legs[0].tenders[0].formula);
+
+// only the signed-in person counts as a person: not a desk, the simulator, a colleague's name or no name at all
+const bidTender = tenderEvent(load, 1, { ...typed, rate: 39_900, rateInr: 39_900, priced: 'bid' }, 'ana');
+const byPerson: [string, KernelEvent, KernelEvent[]][] = [
+  ['a typed price', sent, start],
+  ['an awarded bid', bidTender, [...start, offer, bid]],
+  ['a price confirmed or replaced', set(was), [...start, old, accept(old)]],
+  ['a booking on a formula price', E({ type: 'LOAD_BOOKED', loadId: 'L1', bookedShipmentId: 'S1' }), [...start, old, accept(old)]],
+];
+for (const [what, e, evs] of byPerson) {
+  ok(`${what} is taken from the signed-in person`, refusal(e, evs) === '', refusal(e, evs));
+  for (const actor of ['desk:carrier', 'system', 'sim', 'priya', '', undefined]) ok(`${what} is refused from ${actor === undefined ? 'a missing actor' : actor || 'an empty actor'}`, !!refusal({ ...e, actor } as KernelEvent, evs));
+  for (const me of ['desk:carrier', 'system', 'sim', '']) {
+    let refused = false;
+    try { guardLivePrices([{ ...e, actor: me } as KernelEvent], () => ({ ...book(evs).ctx, me }), 'live'); } catch { refused = true; }
+    ok(`${what} is refused even if the signed-in name were "${me}"`, refused);
+  }
+}
 
 // ---- 3. figures only shown
 const two = book([order('O1'), order('O2')]);
