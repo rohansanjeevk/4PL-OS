@@ -107,7 +107,8 @@ test('a plan waiting in a hidden ops room shows on Home in the bar, and on the p
   await expect(rail.getByRole('button', { name: /^Home/ })).toHaveText(/1$/);
   await main.getByRole('button', { name: /Ops room plans waiting for a decision/ }).first().click();
   await expect(page).toHaveURL(/#ops$/);
-  await expect(main.getByRole('button', { name: /^Approve / }).first()).toBeVisible();
+  await expect(main.getByRole('heading', { name: '1 plan waits for your decision' })).toBeVisible();
+  await expect(main.getByRole('button', { name: /Awaiting you/ })).toBeVisible();
   expect(app.errors).toEqual([]);
 });
 
