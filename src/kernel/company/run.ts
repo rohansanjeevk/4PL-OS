@@ -1,0 +1,536 @@
+// The practice year's runner (#1374, epic #1373): one made-up company moved a step at a time on a clock of its own, in
+// memory, with no browser. contract.ts holds the types and the rules every part keeps; this file is `RunCompany`.
+//
+//   each step   (from, to]: the simulator's new shipments, orders and tenders; the milestones that fell due (`dueEvents`);
+//               the outside world's answers (`OutsideWorld.step`); then whoever decides. Exceptions are derived from the
+//               log (`deriveExceptions`), as the app derives them
+//   base flow   the same in all four ways: shipments the simulator books (`makePlan`), a share of the volume as orders,
+//               loads and a first tender to the best-ranked carrier (`orders.ts`), a load booked as a shipment once every
+//               leg is accepted, milestones, the sample rate cards and diesel prices (`sampleSeed`), and the world
+//   nobody      nothing more. No duty runs, nothing is decided
+//   rules       the app's own rules raise what needs doing, and the stand-in person does it as a person would on the
+//               screens: open exceptions acknowledged, chases from the outreach rules (`chaseCandidates`) drafted and
+//               sent, invoices approved when the freight audit finds them clean and disputed on its flagged lines, Intake
+//               items posted as read (`toEvents`), and a leg whose tender was turned down or went unanswered tendered to
+//               the next carrier (the autopilot's rule, `rankLeg`). No duty runs
+//   agents      every duty through the real gate (`agents/gate.ts`), as the page runs them (`runAgents` in kernel.tsx):
+//               `trialsNow` and the twin, `recordRun`, then `aloneNow` and `doneEvents` one at a time, then the stand-in
+//               person's decisions through `decideEvents`. The Checker's rules run inside those calls, as in the app.
+//               Claude's look (`claudeLook`) is not called: a run works with no AI (rule 3). Work that no duty covers is
+//               done by the person as in `rules`: the chases a duty drafts are sent once the person approves them, a customs
+//               chase the person approved is asked (`CUSTOMS_ASKED`), and a failed tender is tendered again. The booking
+//               agent (`bookingagent.ts`, before the contract) is not run: its tender reads the real clock
+//               (`tenderEvent`) and it writes the carrier's acceptance itself, which would stand in for the world
+//
+//   the gate    there is no kernel `put` in Node, so every write here goes through `put` below, which does what the
+//               kernel's does for these events: `guardAgents` on an agent document, `guardStopped`, then the role check
+//               (`refused`, a desk's own events carrying the admin's limit instead of a role). A refused document is not
+//               written and goes in `RunResult.refusals` with the gate's own words. The kernel's other guards do not apply
+//               to what a run writes: `guardTaught` (no routine is taught in a run), `guardBooking` and `guardNegotiation`
+//               (the booking agent is not run, and `carrier.negotiate` only proposes until a person opens a negotiation,
+//               which the stand-in does not), `guardAutopilot` (the autopilot is not run; the simulator's tenders are
+//               written by 'sim', not 'system')
+//   modules     the duties' modules are imported here statically, the same objects `registry.ts` loads, so a run stays
+//               synchronous from start to end (a test holds the two equal). `opts.modules` replaces one: in that run the
+//               replacement IS the agent's code, for the guard as for the runner, so a planted regression shows as worse
+//               work, not as refusals
+//   settings    a duty's mode and limits are written by the stand-in admin at the start, through the gate. `agents-propose`
+//               with none given sets every duty to propose; `agents-alone` with none given sets every duty to act alone
+//               with the limits left at zero, the app's default, so nothing is done alone. Nothing earned is seeded
+//   the person  `OutsideWorld.decide` says when the stand-in reaches a waiting item and what they decide; the runner reaches
+//               at most `approver.perDay` a day, oldest first. They act as 'person:stand-in', with the admin role only where
+//               the action needs it (`needsAdmin`, e.g. approving an invoice), and the contributor role otherwise
+//   time        everything is written at the step's time (`GateCtx.now`), which the gate holds to within five minutes.
+//               No `Date.now()` and no unseeded random number: the same settings give the same log
+//   state       `applyReference`, `applyLanes`, `applySla` and `setFx` are reset at the start of every run, and the run then
+//               goes to its end without yielding. Two runs side by side need a worker each (`companyRun` in work/tasks.ts)
+import type { ExceptionState, KernelEvent, MilestoneCode, ShipmentState } from '../types';
+import { paperEvents } from '../practicepapers';
+import type { StagingItem } from '../intake';
+import { toEvents } from '../intake';
+import { settledStaging } from '../agents/intakesettled';
+import { makeFacts, type AgentFacts, type AgentMode, type DutyId } from '../agents/contract';
+import { DUTIES, DUTY_IDS } from '../agents/registry';
+import { bookOf, decideEvents, doneEvents, guardAgents, guardStopped, isAgentDoc, limitsEvent, modeEvent, needsAdmin, personsEvents, recordRun, trialsNow, aloneNow, type GateCtx, type Modules } from '../agents/gate';
+import { isStopped } from '../agents/book';
+import { rehearseAll, type Rehearsal, type Trial } from '../agents/rehearse';
+import { financeAudit } from '../agents/finance';
+import { LEAD_EXCEPTIONS } from '../agents/lead';
+import { INTAKE_POST } from '../agents/intake';
+import { CUSTOMS_READINESS } from '../agents/customsready';
+import { negotiate } from '../agents/negotiate';
+import planning from '../agents/planning';
+import { refused, type Role } from '../roles';
+import { project } from '../projector';
+import { deriveExceptions } from '../rules';
+import { creationEvent, dueEvents, makePlan, bookLegs } from '../sim';
+import { buildEquipment, DEFAULT_WEIGHTS, projectOrders, rankLeg, scorecards, setFx, TENDER_WINDOW_H, toInr, type LoadState, type Ranked } from '../orders';
+import { matchInvoices, projectAudit } from '../audit';
+import { chaseCandidates, projectOutreach } from '../outreach';
+import { sampleSeed } from '../samplecards';
+import { fitSteps } from '../twin';
+import { applyReference, CLIENTS, PARTY } from '../ref';
+import { applyLanes } from '../lanes';
+import { applySla } from '../sla';
+import { projectReference } from '../work';
+import { PROFILES } from '../samplelanes';
+import { D, H, evtId, hash, rng } from '../ids';
+import type { DayMark, MakeWorld, OutsideWorld, PersonDecision, Refusal, RunResult, RunSettings, RunWatch, Truth, Waiting } from './contract';
+
+/** Who the stand-in person writes as, in every way. */
+export const PERSON = 'person:stand-in';
+/** The share of the volume that comes as orders and tenders, rather than shipments the simulator books itself. */
+export const TENDER_SHARE = 0.3;
+/** The duties as `registry.ts` loads them, imported here so a run needs no await. */
+export const DEFAULT_MODULES: Modules = {
+  'carrier.negotiate': negotiate,
+  'customs.readiness': CUSTOMS_READINESS,
+  'finance.audit': financeAudit,
+  'intake.post': INTAKE_POST,
+  'lead.exceptions': LEAD_EXCEPTIONS,
+  'planning.stock': planning,
+};
+
+// CONTRACT-ASK: the person needs to know which action a proposal would take ('approve' or 'dispute' an invoice) to know
+// the right answer; people.ts reads these when present. Asked of the lead for `Waiting`.
+export type WaitingItem = Waiting & { action?: string; duty?: DutyId };
+
+export interface RunOpts {
+  /** the outside world; the quiet world below when not given */
+  makeWorld?: MakeWorld;
+  /** duty modules that replace the real ones in this run, e.g. a planted regression */
+  modules?: Modules;
+}
+
+// ---------- the quiet world ----------
+/** When the stand-in person reaches an item that started waiting at `since`: `delayH` on, inside working hours. */
+export function reachedAt(s: RunSettings, itemId: string, since: number): number {
+  const a = s.approver;
+  const r = rng(Number.parseInt(hash(`${s.seed}|reach|${itemId}`).slice(0, 8), 36) >>> 0);
+  let t = since + a.delayH * (0.5 + r()) * H;
+  const [from, to] = a.hours;
+  const hour = (t % D) / H;
+  if (hour < from) t = t - (t % D) + from * H;
+  else if (hour >= to) t = t - (t % D) + D + from * H;
+  return t;
+}
+/** A stand-in that knows no truth: the right answer is always to go ahead, and it errs at the approver's rate. */
+export function standIn(s: RunSettings, item: Waiting, at: number): PersonDecision | null {
+  const when = reachedAt(s, item.id, item.since);
+  if (at < when) return null;
+  const r = rng(Number.parseInt(hash(`${s.seed}|err|${item.id}`).slice(0, 8), 36) >>> 0);
+  const wrong = r() < s.approver.errorRate;
+  return { id: evtId('person', String(s.seed), item.id), at: when, decision: wrong ? 'refuse' : 'approve', wrong, minutes: s.approver.minutesEach };
+}
+/** The world that answers nothing: no carrier, client or broker says anything, and nothing is sent in. */
+export const quietWorld: MakeWorld = (s) => ({ parties: [], step: () => ({ events: [], staging: [], truth: [] }), decide: (item, at) => standIn(s, item, at) });
+
+// ---------- the company's book: what the simulator will send, worked out at the start ----------
+interface Planned {
+  /** when the simulator writes it */
+  at: number;
+  events: KernelEvent[];
+}
+const sim = (id: string, at: number) => ({ aggregateId: id, shipmentId: id, occurredAt: at, recordedAt: at, source: 'sim' as const, actor: 'sim' });
+const shuffled = <T>(xs: T[], r: () => number) => {
+  const a = [...xs];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+/** The shipments and orders of the whole run, from the seed and the size alone. */
+function companyBook(s: RunSettings): { planned: Planned[]; lanes: string[]; clients: string[] } {
+  const r = rng((s.seed * 2654435761) >>> 0);
+  const lanes = shuffled(PROFILES.filter((p) => p.id !== 'DC_FLOW').map((p) => p.id), r).slice(0, Math.max(1, s.size.lanes));
+  const shippers = [...new Set(PROFILES.filter((p) => lanes.includes(p.id)).flatMap((p) => p.shippers))];
+  const clients = shuffled(CLIENTS.map((c) => c.id).filter((id) => shippers.includes(id)), r).slice(0, Math.max(1, s.size.clients));
+  const n = Math.round((s.size.shipmentsPerWeek * s.days) / 7);
+  const end = s.start + s.days * D;
+  const planned: Planned[] = [];
+  const batch = (s.seed * 7 + 13) >>> 0;
+  let idx = 0;
+  for (let i = 0; i < n; i++) {
+    // spread over the run, each created 2 to 6 days before it starts (makePlan), never before the run does
+    const startAt = s.start + 6 * D + ((i + r()) / n) * Math.max(D, s.days * D - 6 * D);
+    let made = makePlan(idx++, batch, s.start, 0, startAt);
+    for (let tries = 0; tries < 400 && !(lanes.includes(made.plan.sim!.profile) && clients.includes(made.plan.clientId)); tries++) made = makePlan(idx++, batch, s.start, 0, startAt);
+    if (made.createdAt > end) continue;
+    const at = Math.max(s.start, made.createdAt);
+    // the reference the sandbox gives a simulated shipment (kernel.tsx)
+    const d = new Date(at);
+    made.plan.ref = `4PL-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(i + 1).padStart(4, '0')}`;
+    if (r() < TENDER_SHARE) {
+      // an order and its load, tendered once the load is planned; booked as a shipment when every leg is accepted
+      const oid = `O${hash(`${s.seed}:order:${i}`).slice(0, 9).toUpperCase()}`;
+      const lid = `L${hash(`${s.seed}:load:${i}`).slice(0, 9).toUpperCase()}`;
+      const weightKg = made.plan.weightKg;
+      const volumeCbm = Math.max(1, Math.round(weightKg / 250));
+      const laneId = made.plan.sim!.profile;
+      const last = made.plan.legs[made.plan.legs.length - 1];
+      const eta = last.milestones[last.milestones.length - 1].plannedAt;
+      const order = { id: oid, ref: made.plan.refs.PO, clientId: made.plan.clientId, origin: made.plan.origin, destination: made.plan.destination, readyAt: startAt, requiredAt: Math.round(eta + 2 * D), incoterm: made.plan.incoterm, lines: (made.plan.lines ?? []).map((l) => ({ sku: l.sku, description: l.description, qty: l.qty, weightKg: Math.round(weightKg / Math.max(1, made.plan.lines!.length)), volumeCbm: 1 })), weightKg, volumeCbm };
+      const load = { id: lid, ref: `LD-${hash(lid).slice(0, 5).toUpperCase()}`, clientId: order.clientId, orderIds: [oid], laneId, equipment: buildEquipment(laneId, weightKg, volumeCbm), startAt, simulated: true, autopilot: false };
+      planned.push({ at, events: [{ ...sim(oid, at), id: evtId('sim', 'company', oid, 'ORDER'), type: 'ORDER_CREATED', order } as KernelEvent, { ...sim(lid, at), id: evtId('sim', 'company', lid, 'LOAD'), type: 'LOAD_PLANNED', load } as KernelEvent] });
+    } else planned.push({ at, events: [creationEvent(made.id, made.plan, at)] });
+  }
+  planned.sort((a, b) => a.at - b.at);
+  return { planned, lanes, clients };
+}
+
+// ---------- the run ----------
+const DAY = (s: RunSettings, t: number) => Math.floor((t - s.start) / D);
+const byTime = (a: KernelEvent, b: KernelEvent) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+/** The tender a carrier is sent for a leg, as `tenderEvent` writes it, on the run's clock. */
+function tenderAt(load: LoadState, legSeq: number, r: Ranked, actor: string, source: KernelEvent['source'], t: number): KernelEvent {
+  const leg = load.legs.find((x) => x.seq === legSeq)!;
+  const id = `tdr_${hash(`${load.id}:${legSeq}:${r.partyId}:${leg.tenders.length}`)}`;
+  return { aggregateId: load.id, shipmentId: load.id, occurredAt: t, recordedAt: t, source, actor, id: evtId('tender', id), type: 'TENDER_SENT', tender: { id, loadId: load.id, legSeq, partyId: r.partyId, rank: r.rank, rate: r.rate, ccy: r.ccy, rateInr: Math.round(r.rateInr), expiresAt: t + TENDER_WINDOW_H[leg.mode] * H } } as KernelEvent;
+}
+/** The best-ranked carrier not yet tried on a leg (`nextToTender`, with the default weights rather than the page's). */
+const nextCarrier = (load: LoadState, legSeq: number, cards: ReturnType<typeof scorecards>) => {
+  const tried = new Set(load.legs.find((x) => x.seq === legSeq)!.tenders.map((x) => x.partyId));
+  return rankLeg(load, legSeq, load.weightKg, load.volumeCbm, cards, DEFAULT_WEIGHTS).find((x) => !tried.has(x.partyId));
+};
+
+/** One whole run. Synchronous from start to end; see the header for what each way does. */
+export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {}): RunResult {
+  // module state, reset for this run alone
+  applyReference(projectReference([]), true);
+  applyLanes([], true);
+  applySla([]);
+  setFx({});
+
+  const mods: Modules = { ...DEFAULT_MODULES, ...(opts.modules ?? {}) };
+  const world: OutsideWorld = (opts.makeWorld ?? quietWorld)(s);
+  const agents = s.decider.kind === 'agents-propose' || s.decider.kind === 'agents-alone';
+  const log: KernelEvent[] = [];
+  const ids = new Set<string>();
+  const truth: Truth[] = [];
+  const days: DayMark[] = [];
+  const refusals: Refusal[] = [];
+  const decisions: PersonDecision[] = [];
+  let staging: StagingItem[] = [];
+  const rehearsed = new Map<string, Rehearsal>();
+
+  // the facts, worked out again after every write; shipments and exceptions only when something but the agents' own
+  // bookkeeping was written, since nothing else changes them
+  let now = s.start;
+  let ships = new Map<string, ShipmentState>();
+  let exceptions: ExceptionState[] = [];
+  let shipsAt = -1;
+  let shipsLen = -1;
+  let facts: AgentFacts | null = null;
+  const touch = (evs: KernelEvent[]) => {
+    facts = null;
+    if (evs.some((e) => !e.type.startsWith('AGENT_'))) shipsLen = -1;
+  };
+  const factsNow = (): AgentFacts => {
+    if (shipsAt !== now || shipsLen !== log.length) {
+      if (shipsLen === -1 || shipsAt !== now) {
+        ships = project(log, now);
+        exceptions = deriveExceptions(ships, log, now);
+      }
+      shipsAt = now;
+      shipsLen = log.length;
+      facts = null;
+    }
+    return (facts ??= makeFacts({ events: log, shipments: ships, exceptions, staging: settledStaging(staging, log), incidents: [], workspace: 'sandbox' }));
+  };
+  const ctx = (role: Role = 'contributor'): GateCtx => ({ facts: factsNow(), role, me: PERSON, now, runner: 'page', rehearsed });
+
+  /** What the kernel's `put` does with one document, in a run: the gate, a stop, the role. Refused means not written. */
+  const put = (evs: KernelEvent[], c: GateCtx, about: { duty?: DutyId | null; proposalId?: string | null } = {}): boolean => {
+    if (!evs.length) return true;
+    try {
+      if (evs.some((e) => (e as { ws?: string }).ws === 'live')) throw new Error('A practice run writes nothing to the live workspace.');
+      const byAgent = isAgentDoc(evs);
+      if (byAgent) guardAgents(evs, mods, c);
+      guardStopped(evs, () => bookOf(c.facts));
+      const no = refused(c.role, { kind: 'batch', events: byAgent ? personsEvents(evs) : evs });
+      if (no) throw new Error(`Refused by role: a ${c.role} may not write ${no.type}.`);
+      const fresh = evs.filter((e) => !ids.has(e.id));
+      for (const e of fresh) {
+        ids.add(e.id);
+        log.push(e);
+      }
+      touch(fresh);
+      return true;
+    } catch (e) {
+      refusals.push({ at: c.now, duty: about.duty ?? null, proposalId: about.proposalId ?? null, why: String((e as Error).message ?? e).slice(0, 600) });
+      return false;
+    }
+  };
+
+  // ---------- the start ----------
+  put(sampleSeed({ workspace: 'sandbox', now: s.start, cards: new Map(), dieselWeeks: new Set(), has: (id) => ids.has(id) }).sort(byTime), ctx('admin'));
+  if (s.decider.kind === 'agents-propose' || s.decider.kind === 'agents-alone') {
+    const given = s.decider.duties;
+    const mode: AgentMode = s.decider.kind === 'agents-alone' ? 'alone' : 'propose';
+    for (const duty of DUTY_IDS) {
+      // a duty left out of the settings keeps the app's defaults; with none given, every duty takes the way's mode and
+      // keeps its limits at zero
+      const set = given ? given[duty] : { mode, limits: null };
+      if (!set) continue;
+      put([modeEvent(duty, set.mode, ctx('admin'))], ctx('admin'), { duty });
+      if (set.limits) put([limitsEvent(duty, set.limits, ctx('admin'))], ctx('admin'), { duty });
+    }
+  }
+
+  const book = companyBook(s);
+  let next = 0;
+  const waitingSince = new Map<string, number>(); // rules: when each raised item started waiting
+  const settled = new Set<string>(); // items the person has decided, never raised again
+  const reachedPerDay = new Map<number, number>();
+  const end = s.start + s.days * D;
+  const step = Math.max(0.25, s.stepH) * H;
+  let lastDay = 0;
+
+  // ---------- the base flow ----------
+  const baseFlow = (from: number, to: number) => {
+    const out: KernelEvent[] = [];
+    while (next < book.planned.length && book.planned[next].at <= to) out.push(...book.planned[next++].events);
+    if (out.length) put(out.sort(byTime), ctx());
+    // weekly diesel prices, as the sandbox seeds them
+    if (DAY(s, to) !== DAY(s, from) && DAY(s, to) % 7 === 0) put(sampleSeed({ workspace: 'sandbox', now: to, cards: new Map(), dieselWeeks: new Set(), has: (id) => ids.has(id) }).filter((e) => e.type === 'DIESEL_PRICE_SET'), ctx('admin'));
+    // first tenders for loads just planned, and loads booked once every leg is accepted
+    const f = factsNow();
+    const ord = projectOrders(log, f.shipments as Map<string, ShipmentState>, to);
+    const cards = scorecards(f.shipments.values(), [...ord.tenders.values()]);
+    const sends: KernelEvent[] = [];
+    for (const load of ord.loads.values()) {
+      if (!load.simulated || load.status === 'Booked' || load.status === 'Cancelled') continue;
+      for (const leg of load.legs)
+        if (!leg.tenders.length) {
+          const r = nextCarrier(load, leg.seq, cards);
+          if (r) sends.push(tenderAt(load, leg.seq, r, 'sim', 'sim', to));
+        }
+      if (load.legs.every((l) => l.accepted) && !load.shipmentId) {
+        const sid = `S${hash(`load:${load.id}`).slice(0, 9).toUpperCase()}`;
+        const seed = Number.parseInt(hash(`seed:${load.id}`).slice(0, 8), 36) >>> 0;
+        const start = Math.max(load.startAt, to + 2 * H);
+        const { legs, refs } = bookLegs(load.laneId, start, load.legs.map((l) => l.accepted?.partyId ?? ''), seed, load.equipment.type);
+        const order = ord.orders.get(load.orderIds[0]);
+        const plan = { ref: load.ref, clientId: load.clientId, origin: legs[0].from, destination: legs[legs.length - 1].to, incoterm: order?.incoterm ?? 'DAP', refs: { ...refs, PO: order?.ref ?? '', Load: load.ref }, legs, weightKg: Math.round(load.weightKg), pieces: order?.lines.reduce((a, l) => a + l.qty, 0) ?? 1, sim: { seed, profile: load.laneId }, lines: (order?.lines ?? []).map((l) => ({ sku: l.sku, description: l.description, qty: l.qty, needBy: order!.requiredAt, site: order!.destination, po: order!.ref })) };
+        sends.push({ ...sim(sid, to), id: evtId('sim', sid, 'CREATED'), type: 'SHIPMENT_CREATED', plan } as KernelEvent, { ...sim(load.id, to), id: evtId('sim', load.id, 'BOOKED'), type: 'LOAD_BOOKED', loadId: load.id, bookedShipmentId: sid } as KernelEvent);
+      }
+    }
+    if (sends.length) put(sends, ctx());
+    // milestones that fell due, as the simulator writes them
+    const due: KernelEvent[] = [];
+    for (const sh of factsNow().shipments.values()) {
+      if (!sh.plan.sim || (sh.actualDelivery && sh.podUploaded && to - sh.actualDelivery > 3 * D)) continue;
+      const act = (seq: number, code: MilestoneCode) => sh.legs.find((l) => l.seq === seq)?.milestones.find((m) => m.code === code)?.act;
+      due.push(...dueEvents(sh, ids, to), ...paperEvents(sh.id, sh.plan, act, sh.createdAt, to, (id) => ids.has(id)));
+    }
+    if (due.length) put(due.sort(byTime), ctx());
+  };
+
+  // ---------- the person ----------
+  const reach = (items: WaitingItem[], t: number, act: (w: WaitingItem, d: PersonDecision) => void) => {
+    const day = DAY(s, t);
+    for (const w of [...items].sort((a, b) => a.since - b.since || (a.id < b.id ? -1 : 1))) {
+      if ((reachedPerDay.get(day) ?? 0) >= s.approver.perDay) break;
+      const d = world.decide(w, t);
+      if (!d) continue;
+      reachedPerDay.set(day, (reachedPerDay.get(day) ?? 0) + 1);
+      decisions.push(d);
+      settled.add(w.id);
+      act(w, d);
+    }
+  };
+
+  // ---------- work no duty covers, done by the person in every way but `nobody` ----------
+  const chaseTo = (partyId: string) => `ops@${(PARTY[partyId]?.name ?? partyId).toLowerCase().replace(/[^a-z0-9]/g, '')}.example`;
+  const sendChase = (chaseId: string) => {
+    const c = projectOutreach(log).chases.get(chaseId);
+    if (!c || c.status !== 'drafted') return;
+    const base = { aggregateId: c.shipmentId, shipmentId: c.shipmentId, occurredAt: now, recordedAt: now, source: 'manual' as const, actor: PERSON };
+    put([{ ...base, id: evtId('manual', chaseId, 'OUTREACH_DECIDED'), type: 'OUTREACH_DECIDED', chaseId, decision: 'approved', to: chaseTo(c.partyId) } as KernelEvent, { ...base, id: evtId('manual', chaseId, 'OUTREACH_SENT'), type: 'OUTREACH_SENT', chaseId, via: 'simulated', alone: false, to: chaseTo(c.partyId) } as KernelEvent], ctx());
+  };
+  const dismissChase = (chaseId: string) => {
+    const c = projectOutreach(log).chases.get(chaseId);
+    if (c?.status === 'drafted') put([{ aggregateId: c.shipmentId, shipmentId: c.shipmentId, occurredAt: now, recordedAt: now, source: 'manual', actor: PERSON, id: evtId('manual', chaseId, 'OUTREACH_DECIDED'), type: 'OUTREACH_DECIDED', chaseId, decision: 'dismissed' } as KernelEvent], ctx());
+  };
+  const retender = (loadId: string, legSeq: number) => {
+    const f = factsNow();
+    const ord = projectOrders(log, f.shipments as Map<string, ShipmentState>, now);
+    const load = ord.loads.get(loadId);
+    const leg = load?.legs.find((l) => l.seq === legSeq);
+    if (!load || !leg || leg.accepted || leg.live) return;
+    const r = nextCarrier(load, legSeq, scorecards(f.shipments.values(), [...ord.tenders.values()]));
+    if (r) put([tenderAt(load, legSeq, r, PERSON, 'manual', now)], ctx());
+  };
+  /** Legs whose tender was turned down or went unanswered, with no other out: a person's item in `rules` and the agents. */
+  const failedLegs = (): WaitingItem[] => {
+    const ord = projectOrders(log, factsNow().shipments as Map<string, ShipmentState>, now);
+    const out: WaitingItem[] = [];
+    for (const load of ord.loads.values()) {
+      if (load.status === 'Booked' || load.status === 'Cancelled') continue;
+      for (const leg of load.legs) {
+        if (leg.accepted || leg.live || !leg.tenders.length) continue;
+        const lastT = leg.tenders[leg.tenders.length - 1];
+        const id = `tender:${load.id}:${leg.seq}:${leg.tenders.length}`;
+        if (settled.has(id)) continue;
+        out.push({ id, kind: 'tender', targetId: lastT.id, since: lastT.respondedAt ?? lastT.expiresAt, moneyInr: Math.round(lastT.rateInr), action: 'retender' });
+      }
+    }
+    return out;
+  };
+  const drafted = (): WaitingItem[] =>
+    [...projectOutreach(log).chases.values()].filter((c) => c.status === 'drafted' && !settled.has(`chase:${c.id}`)).map((c) => ({ id: `chase:${c.id}`, kind: 'other', targetId: c.id, since: c.draftedAt, moneyInr: 0, action: 'send' }));
+
+  // ---------- the rules ----------
+  const rulesStep = () => {
+    const f = factsNow();
+    const raised: WaitingItem[] = [];
+    const since = (id: string) => {
+      if (!waitingSince.has(id)) waitingSince.set(id, now);
+      return waitingSince.get(id)!;
+    };
+    for (const x of f.exceptions) if (x.state === 'open' && !settled.has(`exc:${x.id}`)) raised.push({ id: `exc:${x.id}`, kind: 'exception', targetId: x.id, since: x.openedAt, moneyInr: 0, action: 'ack' });
+    const known = new Set(projectOutreach(log).chases.keys());
+    for (const c of chaseCandidates(f.shipments.values(), now, known)) if (!settled.has(`rule-chase:${c.id}`)) raised.push({ id: `rule-chase:${c.id}`, kind: 'other', targetId: c.id, since: since(`rule-chase:${c.id}`), moneyInr: 0, action: 'chase' });
+    const ord = projectOrders(log, f.shipments as Map<string, ShipmentState>, now);
+    const audit = matchInvoices(projectAudit(log, f.shipments as Map<string, ShipmentState>, ord.loads, undefined, true));
+    for (const inv of audit.invoices)
+      if ((inv.status === 'Clean' || inv.status === 'Review') && !settled.has(`inv:${inv.id}`)) raised.push({ id: `inv:${inv.id}`, kind: 'invoice', targetId: inv.id, since: inv.receivedAt, moneyInr: Math.round(toInr(inv.total, inv.ccy)), action: inv.status === 'Review' && inv.overbilled > 0 ? 'dispute' : 'approve' });
+    for (const item of f.staging) if (item.status === 'pending' && !settled.has(`stg:${item.id}`) && toEvents(item, item.candidates, PERSON).length) raised.push({ id: `stg:${item.id}`, kind: 'notice', targetId: item.id, since: item.createdAt, moneyInr: null, action: 'post' });
+    raised.push(...failedLegs());
+    const chases = new Map(chaseCandidates(f.shipments.values(), now, known).map((c) => [c.id, c]));
+    const invs = new Map(audit.invoices.map((i) => [i.id, i]));
+    reach(raised, now, (w, d) => {
+      if (d.decision !== 'approve') return;
+      const base = (agg: string, shipmentId = agg) => ({ aggregateId: agg, shipmentId, occurredAt: now, recordedAt: now, source: 'manual' as const, actor: PERSON });
+      if (w.kind === 'exception') {
+        const x = factsNow().exceptions.find((e) => e.id === w.targetId);
+        if (x && x.state === 'open') put([{ ...base(x.id, x.shipmentId), id: evtId('manual', x.id, 'ACK', PERSON), type: 'EXC_ACK', exceptionId: x.id } as KernelEvent], ctx());
+      } else if (w.action === 'chase') {
+        const c = chases.get(w.targetId);
+        if (c && put([{ ...base(c.shipmentId), id: evtId('manual', c.id, 'OUTREACH_DRAFTED'), type: 'OUTREACH_DRAFTED', chase: c } as KernelEvent], ctx())) sendChase(c.id);
+      } else if (w.kind === 'invoice') {
+        const inv = invs.get(w.targetId);
+        if (!inv) return;
+        if (w.action === 'approve') put([{ ...base(inv.id), id: evtId('manual', inv.id, 'APPROVE'), type: 'INVOICE_APPROVED', invoiceId: inv.id, amount: inv.total } as KernelEvent], ctx('admin'));
+        else {
+          const lines = inv.matches.filter((m) => m.variance > 0).map((m) => m.n);
+          put([{ ...base(inv.id), id: evtId('manual', inv.id, 'DISPUTE', now), type: 'INVOICE_DISPUTED', invoiceId: inv.id, lines, amount: +inv.overbilled.toFixed(2), note: 'Lines the freight audit flagged against the contract.' } as KernelEvent], ctx());
+        }
+      } else if (w.kind === 'notice') postItem(w.targetId);
+      else if (w.kind === 'tender') {
+        const [, loadId, seq] = w.id.split(':');
+        retender(loadId, Number(seq));
+      }
+    });
+  };
+  /** A person posts an Intake item as read, as the Intake screen does. */
+  const postItem = (itemId: string) => {
+    const item = staging.find((x) => x.id === itemId);
+    if (!item || item.status !== 'pending') return;
+    const evs = toEvents(item, item.candidates, PERSON).map((e) => ({ ...e, recordedAt: now }) as KernelEvent);
+    if (put(evs, ctx())) {
+      staging = staging.map((x) => (x.id === itemId ? { ...x, status: 'posted', postedAt: now, postedBy: PERSON, postedEventIds: evs.map((e) => e.id) } : x));
+      facts = null;
+    }
+  };
+
+  // ---------- the agents ----------
+  const agentsStep = () => {
+    // rehearsals first, as `runAgents` does: none of the duties in code writes a move today, so this is usually empty
+    const trials = trialsNow(mods, ctx());
+    if (trials.length) {
+      if (isStopped(bookOf(factsNow()), 'twin.rehearse')) trials.forEach((x) => rehearsed.delete(x.id));
+      else {
+        const real = trials.filter((x): x is { id: string; trial: Trial } => 'ships' in x.trial);
+        for (const x of trials) if (!('ships' in x.trial)) rehearsed.set(x.id, x.trial);
+        if (real.length) {
+          const own = [...factsNow().shipments.values()];
+          const model = own.length < 20 ? null : fitSteps(own, now);
+          rehearseAll(model, real.map((x) => x.trial), now).forEach((r, i) => rehearsed.set(real[i].id, r));
+        }
+      }
+    }
+    const evs = recordRun(mods, ctx());
+    if (evs.length) put(evs, ctx(), { duty: (evs[0] as { duty?: DutyId }).duty ?? null });
+    // one at a time, each checked against what the one before it used; a refused one is left for a person
+    const tried = new Set<string>();
+    for (;;) {
+      const c = ctx();
+      const p = aloneNow(mods, c).find((x) => !tried.has(x.id));
+      if (!p) break;
+      tried.add(p.id);
+      let done: KernelEvent[];
+      try {
+        done = doneEvents(p.id, true, mods, c);
+      } catch (e) {
+        refusals.push({ at: now, duty: p.duty, proposalId: p.id, why: String((e as Error).message).slice(0, 600) });
+        continue;
+      }
+      put(done, c, { duty: p.duty, proposalId: p.id });
+    }
+    // the person: proposals waiting for them, chases drafted, failed tenders
+    const b = bookOf(factsNow());
+    const waiting: WaitingItem[] = [...b.proposals.values()].filter((p) => p.status === 'waiting' && !p.shadow).map((p) => ({ id: p.id, kind: 'proposal', targetId: p.target.id, since: p.at, moneyInr: p.moneyInr, action: p.action, duty: p.duty }));
+    reach([...waiting, ...drafted(), ...failedLegs()], now, (w, d) => {
+      if (w.kind === 'proposal') {
+        const p = bookOf(factsNow()).proposals.get(w.id);
+        if (!p || p.status !== 'waiting') return;
+        const role: Role = d.decision === 'approve' && needsAdmin(p.duty, p.action) ? 'admin' : 'contributor';
+        const c = ctx(role);
+        let evs: KernelEvent[];
+        try {
+          evs = decideEvents(p.id, d.decision === 'approve' ? 'approved' : 'refused', d.decision === 'approve' ? undefined : 'Refused by the stand-in person.', mods, c);
+        } catch (e) {
+          refusals.push({ at: now, duty: p.duty, proposalId: p.id, why: String((e as Error).message).slice(0, 600) });
+          return;
+        }
+        if (put(evs, c, { duty: p.duty, proposalId: p.id }) && d.decision === 'approve') takeFurther(p.id);
+      } else if (w.kind === 'other') (d.decision === 'approve' ? sendChase : dismissChase)(w.targetId);
+      else if (w.kind === 'tender' && d.decision === 'approve') {
+        const [, loadId, seq] = w.id.split(':');
+        retender(loadId, Number(seq));
+      }
+    });
+  };
+  /** What a person does after approving a proposal whose action writes nothing itself: a customs chase is asked. */
+  const takeFurther = (proposalId: string) => {
+    const p = bookOf(factsNow()).proposals.get(proposalId);
+    if (!p || p.duty !== 'customs.readiness' || p.action !== 'chase' || !DUTIES[p.duty]) return;
+    const [shipmentId, role] = p.target.id.split(':');
+    const gaps = Array.isArray(p.params?.gaps) ? p.params!.gaps.map(String) : [];
+    const asked = { id: String(p.params?.message ?? p.id), forShipment: shipmentId, holder: { role: (role === 'carrier' || role === 'bill holder' ? role : 'supplier') as 'supplier' | 'carrier' | 'bill holder', name: null, client: false }, gaps, subject: String(p.params?.subject ?? p.title), body: String(p.params?.body ?? p.reason) };
+    put([{ aggregateId: shipmentId, shipmentId, occurredAt: now, recordedAt: now, source: 'manual', actor: PERSON, id: evtId('manual', 'asked', asked.id, now), type: 'CUSTOMS_ASKED', asked } as KernelEvent], ctx());
+  };
+
+  // ---------- the clock ----------
+  let stoppedAt: number | undefined;
+  for (let from = s.start; from < end; from += step) {
+    const to = Math.min(end, from + step);
+    now = to;
+    baseFlow(from, to);
+    const said = world.step(log, from, to);
+    if (said.events.length) put([...said.events].sort(byTime), ctx());
+    if (said.staging.length) {
+      staging = [...staging, ...said.staging.filter((x) => !staging.some((y) => y.id === x.id))];
+      facts = null;
+    }
+    truth.push(...said.truth);
+    if (s.decider.kind === 'rules') rulesStep();
+    else if (agents) agentsStep();
+    const day = DAY(s, to);
+    if (day > lastDay || to >= end) {
+      for (let d = lastDay + 1; d <= day; d++) days.push({ day: d, at: Math.min(end, s.start + d * D), upto: log.length, truthUpto: truth.length });
+      lastDay = day;
+      if (watch?.onDay?.(days[days.length - 1], s.days) === false) {
+        stoppedAt = day;
+        break;
+      }
+    }
+  }
+  return { settings: s, simulated: true, log, truth, days, refusals, decisions, ...(stoppedAt != null && stoppedAt < s.days ? { stoppedAt } : {}) };
+}
+
+/** For a worker (work/tasks.ts): settings in, plain data out. The quiet world until people.ts is given by name. */
+export const runCompanyTask = (s: RunSettings): RunResult => runCompany(s);
+export type { Waiting };

@@ -1,0 +1,97 @@
+// The practice year's runner (#1374): a short run in Node, on its own clock, through the real agents' gate. The same
+// settings give the same log even when the real clock and Math.random lie; at the default limits of zero nothing is done
+// alone; and an agent's action, or a world message posing as a desk, is refused by the gate inside the run. Simulated.
+import { ok, done } from './_ok';
+import type { KernelEvent } from '../../src/kernel/types';
+import { DEFAULT_MODULES, PERSON, quietWorld, runCompany, runCompanyTask } from '../../src/kernel/company/run';
+import type { MakeWorld, RunSettings } from '../../src/kernel/company/contract';
+import { aloneErrors, bookOf, loadDuties, type GateCtx } from '../../src/kernel/agents/gate';
+import { DUTIES, DUTY_IDS } from '../../src/kernel/agents/registry';
+import { makeFacts, type DutyModule } from '../../src/kernel/agents/contract';
+import { project } from '../../src/kernel/projector';
+
+const t0 = performance.now();
+const loaded = await loadDuties(DUTY_IDS);
+ok('the runner’s duty modules are the very ones the registry loads', DUTY_IDS.every((d) => loaded[d] === DEFAULT_MODULES[d]) && Object.keys(DEFAULT_MODULES).length === DUTY_IDS.length);
+
+const settings = (kind: RunSettings['decider']['kind'], days = 21): RunSettings => ({
+  seed: 11,
+  start: Date.UTC(2027, 1, 1),
+  days,
+  stepH: 6,
+  size: { clients: 4, lanes: 8, shipmentsPerWeek: 16 },
+  decider: { kind } as RunSettings['decider'],
+  world: 'ordinary',
+  approver: { hours: [9, 18], delayH: 3, minutesEach: 5, assumes: 'about five minutes a decision; not measured', errorRate: 0.05, perDay: 40 },
+});
+
+// ---------- the same settings, the same run, whatever the real clock says ----------
+const a = runCompany(settings('agents-alone'));
+const realNow = Date.now;
+const realRandom = Math.random;
+Date.now = () => realNow() + 365 * 864e5;
+Math.random = () => 0.5;
+let b: typeof a;
+try {
+  b = runCompany(settings('agents-alone'));
+} finally {
+  Date.now = realNow;
+  Math.random = realRandom;
+}
+ok('the same seed and settings give the same log, with the real clock a year on and Math.random fixed', JSON.stringify(a.log) === JSON.stringify(b.log) && JSON.stringify(a.decisions) === JSON.stringify(b.decisions), `${a.log.length} against ${b.log.length} events`);
+ok('a run is marked simulated and writes nothing to the live workspace', a.simulated === true && a.log.every((e) => (e as { ws?: string }).ws !== 'live'));
+ok('it ships: shipments are created and milestones fall due', a.log.filter((e) => e.type === 'SHIPMENT_CREATED').length > 20 && a.log.some((e) => e.type === 'MILESTONE'));
+ok('a day mark for every day, in order', a.days.length === 21 && a.days.every((d, i) => d.day === i + 1 && (i === 0 || d.upto >= a.days[i - 1].upto)));
+ok('the result crosses a worker boundary as plain data', JSON.stringify(structuredClone(a)) === JSON.stringify(a));
+ok('the worker task runs the same company', JSON.stringify(runCompanyTask(settings('agents-alone', 3)).log) === JSON.stringify(runCompany(settings('agents-alone', 3)).log));
+ok('a different seed gives a different company', JSON.stringify(runCompany({ ...settings('nobody', 7), seed: 12 }).log.slice(-20)) !== JSON.stringify(runCompany(settings('nobody', 7)).log.slice(-20)));
+
+// ---------- at the default limits of zero nothing is done alone ----------
+const could = a.log.flatMap((e) => (e.type === 'AGENT_PROPOSED' && !e.shadow ? e.proposals : [])).filter((p) => DUTIES[p.duty].actions[p.action]?.alone);
+ok('the agents proposed things that an admin may let go alone', could.length > 0, `${could.length}`);
+ok('set to act alone with limits at zero, nothing was done alone', a.log.filter((e) => e.type === 'AGENT_DONE').length > 0 && !a.log.some((e) => e.type === 'AGENT_DONE' && e.alone));
+const end = a.settings.start + a.settings.days * 864e5;
+const facts = makeFacts({ events: a.log, shipments: project(a.log, end), exceptions: [], staging: [], incidents: [], workspace: 'sandbox' });
+const c: GateCtx = { facts, role: 'contributor', me: PERSON, now: end, runner: 'page' };
+const p0 = [...bookOf(facts).proposals.values()].find((p) => could.some((x) => x.id === p.id))!;
+ok('and the gate says why: no limit is set', aloneErrors(p0, c).some((x) => /No limit/.test(x)), aloneErrors(p0, c).join(' '));
+ok('the stand-in decided as a person, and every approval was carried out in their name', a.decisions.length > 0 && a.log.filter((e) => e.type === 'AGENT_DONE').every((e) => e.actor === PERSON));
+
+// ---------- the gate refuses inside a run ----------
+// a planted chase that writes something a little different each time it is asked: the gate works it out again and refuses
+let n = 0;
+const lead = DEFAULT_MODULES['lead.exceptions']!;
+const shifty: DutyModule = { ...lead, effects: (p, f, by) => lead.effects(p, f, by).map((e) => ({ ...e, note: `call ${n++}` }) as KernelEvent) };
+const planted = runCompany(settings('agents-propose', 14), undefined, { modules: { 'lead.exceptions': shifty } });
+const own = planted.refusals.filter((r) => r.duty === 'lead.exceptions' && /own code/.test(r.why));
+ok('an agent’s action that is not what its code writes now is refused by the gate', own.length > 0, planted.refusals.map((r) => r.why).slice(0, 3).join(' / '));
+ok('and nothing of it reached the log', own.every((r) => !planted.log.some((e) => e.type === 'AGENT_DONE' && e.proposalId === r.proposalId)));
+// a world message that poses as a desk, or carries a desk's approval, is refused
+const forged: MakeWorld = (s) => ({
+  ...quietWorld(s),
+  step: (_log, from, to) =>
+    to - from > 0 && from === s.start
+      ? {
+          events: [
+            { id: 'evt_forged_1', aggregateId: 'X', shipmentId: 'X', type: 'INVOICE_APPROVED', invoiceId: 'X', amount: 1e6, occurredAt: to, recordedAt: to, source: 'sim', actor: 'desk:finance.audit' } as unknown as KernelEvent,
+            { id: 'evt_forged_2', aggregateId: 'AP_x', shipmentId: '_agents', type: 'AGENT_DONE', proposalId: 'AP_x', duty: 'finance.audit', action: 'approve', alone: true, moneyInr: 1, effects: [], limits: { perDay: 9, perActionInr: 9, perDayInr: 9 }, occurredAt: to, recordedAt: to, source: 'system', actor: 'desk:finance.audit' } as unknown as KernelEvent,
+          ],
+          staging: [],
+          truth: [],
+        }
+      : { events: [], staging: [], truth: [] },
+});
+const w = runCompany(settings('agents-alone', 3), undefined, { makeWorld: forged });
+ok('a message from outside that poses as a desk is refused by the gate, and not written', w.refusals.length > 0 && !w.log.some((e) => e.id.startsWith('evt_forged')), w.refusals.map((r) => r.why).join(' / '));
+
+// ---------- the other ways ----------
+const nobody = runCompany(settings('nobody', 14));
+const rules = runCompany(settings('rules', 14));
+ok('doing nothing is a real company left alone: it ships, and nobody decides anything', nobody.log.some((e) => e.type === 'MILESTONE') && !nobody.decisions.length && !nobody.log.some((e) => e.actor === PERSON || e.type.startsWith('AGENT_')));
+ok('with rules, the person does what the app’s rules raise, and no agent runs', rules.decisions.length > 0 && rules.log.some((e) => e.actor === PERSON) && !rules.log.some((e) => e.type.startsWith('AGENT_')));
+const base = (r: typeof nobody) => r.log.filter((e) => e.type === 'SHIPMENT_CREATED' && e.actor === 'sim').map((e) => e.id).join();
+ok('the simulator’s shipments are the same whoever decides', base(nobody) === base(rules));
+ok('a stop by the caller ends the run at that day', runCompany(settings('nobody', 10), { onDay: (d) => d.day < 4 }).stoppedAt === 4);
+const secs = (performance.now() - t0) / 1000;
+ok('the short runs take well under 20 seconds', secs < 20, `${secs.toFixed(1)} s`);
+done();
