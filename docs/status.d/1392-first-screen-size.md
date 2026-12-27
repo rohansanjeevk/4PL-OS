@@ -1,7 +1,7 @@
 ---
 section: must-know
 ---
-- #1392 (artifact session): the first screen is 1,466 KB (was 1,780 KB; limit still 1,800 KB). No event, seam or `KernelApi`
+- #1392 (artifact session): the first screen is 1,439 KB (was 1,759 KB; limit still 1,800 KB). No event, seam or `KernelApi`
   change; some exports moved so the kernel no longer pulls in screen-only code. **Code the kernel loads must not import:**
   `metrics.ts` (take `wilson` and `medianRange` from `stats.ts`; `metrics.ts` still exports both), `aitasks.ts` (AI tasks and
   their prompts; the gateway `sampleJson`, `getSample`, `AiError`, Gmail and Docs calls stay in `ai.ts`), `contract.ts`

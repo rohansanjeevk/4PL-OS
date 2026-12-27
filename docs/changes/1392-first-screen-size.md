@@ -1,6 +1,6 @@
 ## A smaller first screen (#1392)
 
-The first screen downloads 1,466 KB instead of 1,780 KB, against the unchanged limit of 1,800 KB. Nothing looks or works
+The first screen downloads 1,439 KB instead of 1,759 KB, against the unchanged limit of 1,800 KB. Nothing looks or works
 differently. Parts that only other screens use were in the first download because a small helper beside them was needed at
 the start. They now arrive with the screens that use them: the catalogue of measures, the longer AI tasks with the readers
 that check their replies, the contract and document readers, the scenario room's engine, the client review, the load and trip
