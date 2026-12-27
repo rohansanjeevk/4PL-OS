@@ -2,6 +2,7 @@
 // by itself does not change that: booking alone has to be earned too (#1209; the earned path is in bookingagenttest.ts).
 // A booking can be cancelled, with a reason.
 import { test, expect, movableClock, sampleRateCards, type App } from './fixtures';
+import { checkBothCopies } from './receiptfile';
 
 /** A Sunday (11:30 India time): the practice load leaves next week, which has no diesel price yet (#1390). */
 const SUNDAY = Date.UTC(2026, 11, 27, 6);
@@ -63,6 +64,14 @@ test('bookings wait at a zero limit, still wait below one until it is earned, an
   await card.getByRole('button', { name: 'Approve and book' }).click();
   const byPerson = view.getByRole('region', { name: 'Approved by a person' }).getByTestId('booking-made');
   await expect(byPerson.filter({ hasText: ref })).toContainText('Covered, not yet a shipment');
+
+  // its receipt (#1451): the limits it was measured against, and both copies checked without the app
+  await byPerson.getByRole('button', { name: `Receipt: Carrier booking for ${ref}` }).click();
+  const receipt = page.getByRole('dialog', { name: /^Receipt/ });
+  await expect(receipt).toContainText('None: a person decided. Acting alone was off');
+  expect(await checkBothCopies(page)).toContain('Decided by a person, not by the limits.');
+  await expect(receipt).toContainText('Left out of this copy. It holds what carriers charge.');
+  await page.keyboard.press('Escape');
 
   // cancelled, with a reason: the load needs a carrier again
   await byPerson.getByRole('button', { name: 'Cancel booking' }).click();
