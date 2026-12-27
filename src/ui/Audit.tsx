@@ -27,7 +27,7 @@ import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat } from './bits';
 import { TabNav, usePathTabs } from './paths';
-import { CHARGE_LABEL, chargeFromText, conv, marketCards, money, simInvoices, withArchived, type CardState, type ChargeCode, type Invoice, type InvoiceLine, type InvoiceState, type LineStatus, type RateCard } from '@/kernel/audit';
+import { accruedTotal, CHARGE_LABEL, chargeFromText, conv, marketCards, money, simInvoices, withArchived, type CardState, type ChargeCode, type Invoice, type InvoiceLine, type InvoiceState, type LineStatus, type RateCard } from '@/kernel/audit';
 import { FX_SAMPLE, fxRate, type Ccy } from '@/kernel/orders';
 import { CLIENT, LOC, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
 import { connectorsHere, GMAIL_ONLY_IN_CLAUDE, AiError, gmailCreateDraft } from '@/kernel/ai';
@@ -861,14 +861,14 @@ function Accruals() {
       return end != null && k.now - end > 10 * 864e5;
     })
     .slice(0, 12);
-  const total = byMonth.reduce((a, b) => a + b.accrue, 0);
+  const total = accruedTotal(rows);
   return (
     <div className="scroll-y h-full">
       <PageHead
-        title={`${inr(total)} of freight cost incurred but not yet invoiced`}
+        title={`${inr(total)} of freight cost with no approved invoice yet`}
         sub={
           <Intro className="" more="The contracted rate is the tender or rate card, plus demurrage and storage worked out from events. Other currencies are converted at the current exchange rates.">
-            An estimate at contracted rates, for every leg that has started and has no approved invoice.
+            An estimate at contracted rates, for every leg that has started: those still on their way and those whose bill is in review count too.
           </Intro>
         }
       />
