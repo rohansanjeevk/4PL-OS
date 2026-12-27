@@ -143,6 +143,18 @@ export function projectPlaceDiesel(events: Iterable<{ type: string; actor: strin
   return m;
 }
 export const dieselFor = (prices: Map<number, DieselPrice>, t: number) => prices.get(weekStart(t));
+/** The diesel price for a leg priced ahead (#1390): the week's own price, or, when that week has none yet and has not
+ *  passed by `now`, the latest earlier price on record, flagged as an estimate. A week that has passed never borrows a
+ *  price: the freight audit judges it only on that week's own price. */
+export function dieselAhead(prices: Map<number, DieselPrice>, t: number, now: number): { price: DieselPrice; estimate: boolean } | null {
+  const own = dieselFor(prices, t);
+  if (own) return { price: own, estimate: false };
+  const ws = weekStart(t);
+  if (ws < weekStart(now)) return null;
+  let best: DieselPrice | undefined;
+  for (const p of prices.values()) if (p.weekStart < ws && (!best || p.weekStart > best.weekStart)) best = p;
+  return best ? { price: best, estimate: true } : null;
+}
 
 // ---------- the fuel surcharge ----------
 export interface Surcharge {
@@ -181,6 +193,8 @@ export interface ExtraExpected {
   amount: number;
   ccy: Ccy;
   why: string;
+  /** set when the amount rests on an assumption (#1390): what was assumed, in words */
+  estimate?: string;
 }
 export interface ExtrasOut {
   expected: ExtraExpected[];
@@ -189,20 +203,24 @@ export interface ExtrasOut {
 type Leg = ShipmentState['legs'][number];
 
 /** The fuel line for a leg whose card has a clause, or the reason it cannot be worked out yet. */
-export function fuelLine(card: RateCard, leg: Leg, baseFreight: number, prices: Map<number, DieselPrice>): ExtraExpected | null {
+/** The fuel line for a leg whose card has a clause, or the reason it cannot be worked out yet. With `aheadFrom` (a price
+ *  worked out before the leg runs, as a booking is), a week with no diesel price yet uses the latest one, as an estimate. */
+export function fuelLine(card: RateCard, leg: Leg, baseFreight: number, prices: Map<number, DieselPrice>, aheadFrom?: number): ExtraExpected | null {
   const f = card.fuel;
   if (!f) return null;
   const first = leg.milestones[0];
   const t = first?.act ?? first?.plannedAt;
   if (t == null) return null;
-  const p = dieselFor(prices, t);
-  if (!p) return null;
+  const got = aheadFrom != null ? dieselAhead(prices, t, aheadFrom) : (p0 => (p0 ? { price: p0, estimate: false } : null))(dieselFor(prices, t));
+  if (!got) return null;
+  const p = got.price;
   const s = fuelSurcharge(f, p.inrPerL, baseFreight);
   return {
     code: 'FUEL',
     amount: s.amount,
     ccy: card.ccy,
-    why: `Fuel clause v${card.version}: diesel ₹${p.inrPerL}/L in the week of ${weekLabel(p.weekStart)} against a base of ₹${f.baseInrPerL}/L, ${s.steps} whole step${s.steps === 1 ? '' : 's'} of ₹${f.stepInr} × ${f.pctPerStep}% = ${s.pct}% of base freight ${money(baseFreight, card.ccy)}${s.steps === 0 ? ' (no surcharge at or below the base; no credit)' : ''}`,
+    ...(got.estimate ? { estimate: `Fuel is an estimate at the diesel price of the week of ${weekLabel(p.weekStart)}: the week of ${weekLabel(weekStart(t))} has no price yet.` } : {}),
+    why: `Fuel clause v${card.version}: diesel ₹${p.inrPerL}/L in the week of ${weekLabel(p.weekStart)}${got.estimate ? ` (the latest on record; the week of ${weekLabel(weekStart(t))} has none yet, so this is an estimate)` : ''} against a base of ₹${f.baseInrPerL}/L, ${s.steps} whole step${s.steps === 1 ? '' : 's'} of ₹${f.stepInr} × ${f.pctPerStep}% = ${s.pct}% of base freight ${money(baseFreight, card.ccy)}${s.steps === 0 ? ' (no surcharge at or below the base; no credit)' : ''}`,
   };
 }
 

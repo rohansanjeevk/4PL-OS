@@ -1,0 +1,12 @@
+import { ok, done } from './_ok';
+import { connectPracticeOptions, runConnectPractice } from '../../src/kernel/connectpracticereaders';
+const options = connectPracticeOptions(['sap','otm','netsuite','dynamics','tally','zoho','sap-tm']);
+ok('named systems expose their matching readers once', ['sap','otm','netsuite','dynamics','tally','zoho','sap-tm'].every(id => options.some(o => o.id === id)) && new Set(options.map(o => o.id)).size === options.length);
+ok('systems without readers add no sample options', !connectPracticeOptions(['sheets','other']).length);
+const sap = runConnectPractice('sap','sandbox');
+ok('SAP sample returns simulated order and delivery candidates and broken refusal reasons', sap.candidates.some(c => c.includes('Order') && c.includes('simulated')) && sap.candidates.some(c => c.includes('Delivery')) && sap.brokenRefused.length > 0);
+const live = runConnectPractice('sap','live');
+ok('live workspace never runs a sample', !live.candidates.length && live.refused.length > 0);
+const tally = runConnectPractice('tally','sandbox');
+ok('Tally returns simulated candidates or explains the unavailable XML parser', tally.candidates.every(c => c.includes('simulated')) && (tally.candidates.length > 0 || tally.refused.some(r => r.includes('XML parser unavailable'))));
+done();
