@@ -27,7 +27,8 @@ import { useDemoCmd } from './demoBus';
 import { onPlanRequest } from '@/kernel/inbox';
 import { weatherDef, weatherView, windowText } from '@/kernel/weather';
 import { sources } from '@/kernel/sources';
-import { SharedUnset, useSharedLimit } from './ActingAlone';
+import { useSharedLimit } from './ActingAlone';
+import { SharedUnset } from './ActingAloneBanner';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { planAccuracy, reviewPlan, REVIEW_AFTER_D, VERDICT_LABEL, type PlanReview } from '@/kernel/review';
 

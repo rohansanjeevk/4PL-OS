@@ -16,7 +16,7 @@ import { openTab } from './paths';
 import { AgentMark } from './AgentMark';
 import { CheckerPanel, CheckNote } from './Checker';
 import { Exposure, ExposureLine } from './Exposure';
-import { SharedUnset } from './ActingAlone';
+import { SharedUnset } from './ActingAloneBanner';
 import { Rehearsed } from './Rehearsed';
 import { ReceiptButton } from './ReceiptButton';
 import { lastRun, stampRun } from './AgentRuns';

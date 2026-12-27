@@ -11,7 +11,7 @@ import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { AGENT } from '@/kernel/ops';
 import { AgentMark } from './AgentMark';
 import { ExposureLine } from './Exposure';
-import { SharedUnset } from './ActingAlone';
+import { SharedUnset } from './ActingAloneBanner';
 import { Rehearsed } from './Rehearsed';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat } from './bits';
 import { Def } from './Explore';
