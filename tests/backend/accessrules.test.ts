@@ -101,6 +101,11 @@ describe.skipIf(!(URL && ANON && SERVICE))('database access rules', () => {
     expect((await event('ana', ev(`e_imp2_${tag}`, 'NOTE_ADDED', who.ben.id))).error).toBeTruthy();
   });
 
+  test('only an admin sets the limit all agents share (#1464)', async () => {
+    expect((await event('ben', ev(`e_shared_b_${tag}`, 'AGENT_SHARED_LIMIT_SET', who.ben.id, { perDayInr: 1e9 }))).error).toBeTruthy();
+    expect((await event('ana', ev(`e_shared_a_${tag}`, 'AGENT_SHARED_LIMIT_SET', who.ana.id, { perDayInr: 5000 }))).error).toBeNull();
+  });
+
   test('only an admin writes archives and compacts, and only what the archive holds', async () => {
     const e = ev(`e_arch_${tag}`, 'NOTE_ADDED', who.ben.id, { aggregateId: `SA-${tag}`, shipmentId: `SA-${tag}` });
     expect((await event('ben', e)).error).toBeNull();
