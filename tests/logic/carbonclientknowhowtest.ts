@@ -243,7 +243,7 @@ ok(
 ok(
   'every know-how event sits in the workspace family',
   Object.values(KNOW_HOW_EVENT_FAMILY).every((f) => f === 'workspace') &&
-    Object.keys(KNOW_HOW_EVENT_FAMILY).length === 4,
+    Object.keys(KNOW_HOW_EVENT_FAMILY).length >= 4, // at least: the list grows (#806)
 );
 ok(
   'practice styles cover the six practice colleagues with rates in range',

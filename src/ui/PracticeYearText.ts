@@ -48,21 +48,35 @@ export function titleOf(c: Comparison): { text: string; bad: boolean; unclear?: 
   return { text: 'One made-up company, run four ways', bad: false };
 }
 
-/** Our own long test, shown before any run and beside every shorter one: the agents lost, so it is said first. The figures
- *  are copied from "A practice year" in docs/AGENTS.md (`pnpm check companyscore`): whoever runs that test again updates
- *  both, and drops the words about the change (#1519, #1554) that came after this one. "Tricks caught", in percent, with its range. */
+/** Our own long test, shown before any run and beside every shorter one. What counts against the agents is said first. The
+ *  figures are copied from "The second result" under "A practice year" in docs/AGENTS.md (`pnpm check companyscore`), each
+ *  with its range: whoever runs that test again updates both. */
 export const LONG_TEST = {
-  date: '27 December 2026',
+  date: '28 December 2026',
   runs: 20,
   days: 90,
-  propose: { ordinary: '68% (66% to 70%)', rough: '72% (71% to 74%)' },
-  rules: { ordinary: '72% (70% to 74%)', rough: '75% (74% to 76%)' },
+  /** in the order of the columns: rules with a person, agents that only propose, agents acting alone */
+  decisions: {
+    ordinary: ['1,343 (1,322 to 1,363)', '1,517 (1,489 to 1,542)', '1,468 (1,440 to 1,494)'],
+    rough: ['1,355 (1,330 to 1,378)', '1,752 (1,710 to 1,791)', '1,708 (1,665 to 1,749)'],
+  },
+  tricks: {
+    ordinary: ['71.8% (69.9 to 73.6)', '72.3% (70.4 to 74.1)', '73.3% (71.5 to 75.1)'],
+    rough: ['75.2% (73.9 to 76.4)', '75.4% (74.1 to 76.6)', '76.8% (75.5 to 78.0)'],
+  },
 };
-export const longTestText = (t = LONG_TEST) => ({
-  head: 'In our own longer test, agents that only propose did worse than rules with a person.',
-  body: `They caught fewer tricks: ${t.propose.ordinary} against ${t.rules.ordinary} in the ordinary world, and ${t.propose.rough} against ${t.rules.rough} in the rough one. For agents acting alone there was no clear difference. Most of the gap was one job the agents were not given then, chasing wrong arrival times. They have it now, so a new test is due.`,
-  source: `${t.runs} simulated runs of ${t.days} days in each world, ${t.date}, before that change. Not a result of a run you make here.`,
-});
+export const LONG_TEST_TEXT = {
+  head: 'In our own longer test, both agent ways left more decisions for a person than rules did.',
+  body: 'That is a total per run, so it is not tested. In tricks caught there was no clear difference between the agents and rules with a person. No rule was broken in any run. In an earlier test, on 27 December, agents that only propose caught fewer tricks than rules; they had not yet been given the job of chasing late shipments.',
+  source: `${LONG_TEST.runs} simulated runs of ${LONG_TEST.days} days in each world, ${LONG_TEST.date}. Not a result of a run you make here.`,
+};
+export const LONG_TEST_WAYS: DeciderKind[] = ['rules', 'agents-propose', 'agents-alone'];
+export const LONG_TEST_ROWS: { label: string; cells: string[] }[] = [
+  { label: 'Decisions for a person per run, ordinary world', cells: LONG_TEST.decisions.ordinary },
+  { label: 'Decisions for a person per run, rough world', cells: LONG_TEST.decisions.rough },
+  { label: 'Tricks caught, ordinary world', cells: LONG_TEST.tricks.ordinary },
+  { label: 'Tricks caught, rough world', cells: LONG_TEST.tricks.rough },
+];
 
 export const MARK: Record<Mark['kind'], { label: string; tone: 'ok' | 'red' | 'amber' | 'ink' }> = {
   'rule-broken': { label: 'Rule broken', tone: 'red' },

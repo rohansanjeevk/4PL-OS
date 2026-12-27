@@ -9,7 +9,7 @@ import { useKernel } from '@/kernel/kernel';
 import { DUTY_IDS } from '@/kernel/agents/registry';
 import { ROUGHNESS, type CompareRow, type Comparison, type DeciderKind, type Figure, type Mark } from '@/kernel/company/contract';
 import { ALONE, APPROVER, COMPANIES, FIRST_CHOICE, LENGTHS, PARTS, REPEATS, runYear, WORLDS, type Choice, type OneRun, type PracticeParts, type YearResult } from './PracticeYearRun';
-import { AGENT_WAYS, amount, dayOf, firstRun, isAgentWay, longTestText, MARK, MARK_ORDER, momentOf, rangeText, titleOf, valueText, VERDICT, WAY, WAYS } from './PracticeYearText';
+import { AGENT_WAYS, amount, dayOf, firstRun, isAgentWay, LONG_TEST_ROWS, LONG_TEST_TEXT, LONG_TEST_WAYS, MARK, MARK_ORDER, momentOf, rangeText, titleOf, valueText, VERDICT, WAY, WAYS } from './PracticeYearText';
 import { Btn, Chevron, cx, Empty, Intro, PageHead, SectionHead, Waiting } from './bits';
 import { saveFile } from './xlsx';
 
@@ -194,11 +194,35 @@ function Verdict({ c }: { c: Comparison }) {
 
 /** What our own longer test found. Set apart, so it is not read as this person's result. */
 function LongTest() {
-  const t = longTestText();
+  const t = LONG_TEST_TEXT;
   return (
     <aside aria-label="Our own longer test" data-testid="py-long-test" className="mx-5 mt-4 max-w-[100ch] rounded-card border border-line bg-raise px-4 py-3 text-body">
       <p className="font-semibold">{t.head}</p>
       <p className="mt-1">{t.body}</p>
+      <div className="scroll-x mt-2">
+        <table className="w-full table-fixed text-small">
+          <thead>
+            <tr className="border-b border-line text-left text-muted">
+              <th className="w-[34%] py-1 pr-2 font-medium">Per way, with its range</th>
+              {LONG_TEST_WAYS.map((k) => (
+                <th key={k} className="py-1 pr-2 text-right font-medium">{WAY[k]}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {LONG_TEST_ROWS.map((r) => (
+              <tr key={r.label} className="border-b border-line2 align-top last:border-b-0">
+                <th scope="row" className="py-1 pr-2 text-left font-normal">{r.label}</th>
+                {r.cells.map((c, i) => (
+                  <td key={i} className="tnum py-1 pr-2 text-right">
+                    <span className="font-semibold">{c.split(' (')[0]}</span> <span className="block text-muted">{c.split(' (')[1].slice(0, -1)}</span>
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <p className="mt-1 text-small text-muted">{t.source}</p>
     </aside>
   );

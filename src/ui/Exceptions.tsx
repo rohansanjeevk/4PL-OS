@@ -101,6 +101,19 @@ export function Exceptions() {
   }, []);
   const setExcSel = ui.setExcSel;
   const selectShip = ui.select;
+  // below 1,024 px there is no room beside the list: a tap opens the exception over it, and Back returns to the list (#1546).
+  // It is remembered by id, so one that is resolved and leaves the list closes by itself
+  const [openedId, setOpenedId] = useState<string | null>(null);
+  const opened = !!sel && openedId === sel.id && !ui.selected;
+  const back = useRef<HTMLButtonElement>(null);
+  const pick = useCallback((id: string) => (setExcSel(id), setOpenedId(id)), [setExcSel]);
+  const close = () => {
+    setOpenedId(null);
+    requestAnimationFrame(() => listRef.current?.querySelector<HTMLElement>('[aria-selected="true"] button')?.focus());
+  };
+  useEffect(() => {
+    if (opened) back.current?.focus(); // shown only on a narrow screen; elsewhere this does nothing
+  }, [opened]);
 
   // moving the selection into a group with j/k opens it, so the selected row is visible; the first
   // selection on arrival does not (the group starts folded), and collapsing by hand sticks until
@@ -127,6 +140,7 @@ export function Exceptions() {
       if (e.key === 'j') setExcSel(rows[Math.min(rows.length - 1, selIdx + 1)].id);
       else if (e.key === 'k') setExcSel(rows[Math.max(0, selIdx - 1)].id);
       else if (e.key === 'Enter' && sel) selectShip(sel.shipmentId);
+      else if (e.key === 'Escape' && opened) close();
       else if (e.key === 'e' && sel?.state === 'open' && k.canWrite) k.ack(sel.id, sel.shipmentId);
       else if (e.key === 'm' && sel && k.canWrite && sel.state !== 'resolved' && sel.state !== 'cleared') k.assign(sel.id, sel.shipmentId, k.me);
       else if (e.key === 'r' && sel) setResolveSig((n) => n + 1);
@@ -136,7 +150,7 @@ export function Exceptions() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, selIdx, sel, k.canWrite, k.ack, k.assign, k.me, setExcSel, selectShip]);
+  }, [rows, selIdx, sel, opened, k.canWrite, k.ack, k.assign, k.me, setExcSel, selectShip]);
 
   // keep the selected row in view. Where the field scrolls with the list (a phone, a low window), only on arrival and for
   // the keys: picking a mark must not scroll the field away from under the finger
@@ -159,7 +173,7 @@ export function Exceptions() {
   ];
 
   return (
-    <div className="flex h-full flex-col">
+    <div className={cx('relative flex h-full flex-col', opened && 'max-lg:[&>*:not(:last-child)]:invisible')}>
       <PageHead title={!counts.live ? 'No open exceptions' : `${counts.live} open exception${counts.live === 1 ? '' : 's'}, ${counts.breached || 'none'} past SLA`} />
       <div className="flex flex-wrap items-center gap-1 border-b border-line bg-panel px-5 py-2">
         {tabs.map(([v, l]) => (
@@ -185,8 +199,8 @@ export function Exceptions() {
       ) : (
         <div className={cx('grid min-h-0 flex-1', !ui.selected && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)]')}>
           {/* the field stays above the list on a wide screen; on a phone or a low window both scroll together */}
-          <div className="scroll-y flex min-h-0 flex-col border-r border-line lg:[@media(min-height:760px)]:overflow-hidden">
-          {hasField && <TriageField rows={inView} sel={sel?.id} onSelect={setExcSel} onOpen={selectShip} picked={picked} onPick={setPicked} />}
+          <div className={cx('scroll-y flex min-h-0 flex-col border-r border-line lg:[@media(min-height:760px)]:overflow-hidden', opened && 'max-lg:invisible')}>
+          {hasField && <TriageField rows={inView} sel={sel?.id} onSelect={setExcSel} onRow={pick} onOpen={selectShip} picked={picked} onPick={setPicked} />}
           <ul ref={listRef} className="lg:[@media(min-height:760px)]:min-h-0 lg:[@media(min-height:760px)]:flex-1 lg:[@media(min-height:760px)]:overflow-y-auto" style={{ scrollbarWidth: 'thin' }} role="listbox" aria-label="Exceptions">
             {display.slice(0, shown).map((row) =>
               row.kind === 'single' ? (
@@ -198,7 +212,7 @@ export function Exceptions() {
                   assigneeName={row.x.assignee ? k.nameOf(row.x.assignee) : undefined}
                   tag={leadTag(lead.byExc.get(row.x.id))}
                   now={k.now}
-                  onSelect={setExcSel}
+                  onSelect={pick}
                   onOpen={selectShip}
                 />
               ) : (
@@ -212,6 +226,7 @@ export function Exceptions() {
                   nameOf={k.nameOf}
                   now={k.now}
                   onSelect={setExcSel}
+                  onRow={pick}
                   onOpen={selectShip}
                 />
               ),
@@ -228,7 +243,12 @@ export function Exceptions() {
           </ul>
           </div>
           {sel && !ui.selected && (
-            <div className="scroll-y hidden min-h-0 bg-panel lg:block">
+            <div className={cx('scroll-y min-h-0 bg-panel', opened ? 'max-lg:absolute max-lg:inset-0 max-lg:z-20' : 'max-lg:hidden')}>
+              <div className="sticky top-0 z-10 border-b border-line bg-panel px-3 py-1.5 lg:hidden">
+                <button ref={back} onClick={close} className="h-8 rounded-control px-2 text-body font-medium hover:bg-hover">
+                  ‹ Back to the list
+                </button>
+              </div>
               <ExcPanel key={sel.id} x={sel} left={stay} resolveSig={resolveSig} lead={lead} />
             </div>
           )}
@@ -305,6 +325,7 @@ const GroupRow = memo(function GroupRow({
   nameOf,
   now,
   onSelect,
+  onRow,
   onOpen,
 }: {
   group: ExceptionGroup;
@@ -315,6 +336,8 @@ const GroupRow = memo(function GroupRow({
   nameOf: (id?: string) => string;
   now: number;
   onSelect: (id: string) => void;
+  /** one of its members pressed: the person wants that exception, not only to see where it is */
+  onRow: (id: string) => void;
   onOpen: (shipmentId: string) => void;
 }) {
   const holdsSel = selId != null;
@@ -357,7 +380,7 @@ const GroupRow = memo(function GroupRow({
                 inGroup
                 assigneeName={x.assignee ? nameOf(x.assignee) : undefined}
                 now={now}
-                onSelect={onSelect}
+                onSelect={onRow}
                 onOpen={onOpen}
               />
             ))}
