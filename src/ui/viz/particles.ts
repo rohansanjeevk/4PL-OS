@@ -191,6 +191,7 @@ async function webgpu(host: HTMLElement): Promise<ParticleView | null> {
       // the promise also settles when the device is destroyed on purpose, which `dispose` does
       void device.lost.then(() => !disposed && gone());
     },
+    finished: () => device.queue.onSubmittedWorkDone(),
     lose: () => device.destroy(),
     dispose() {
       disposed = true;

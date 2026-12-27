@@ -19,11 +19,14 @@ export const REASON_TEXT: Record<Reason, string> = {
   chosen: 'set in this browser',
   battery: 'simpler while the battery is low',
   slow: 'simpler, to keep the page quick',
-  lost: 'simpler, as the graphics device stopped twice',
+  lost: 'simpler, after the graphics device stopped',
 };
 
 /** A frame longer than this has slipped: under 40 a second, which the eye sees on anything that moves. */
 export const SLIP_MS = 25;
+/** A graphics card answers a frame or two late even when it keeps up; only a wait past this means it is behind. */
+export const CARD_MS = 60;
+export const cardLag = (ms: number) => (ms > CARD_MS ? ms : 0);
 /** Frames judged together; a level goes only after two such runs in a row were bad. */
 export const RUN = 45;
 /** Share of slipped frames that makes a run bad. */

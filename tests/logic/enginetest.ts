@@ -184,6 +184,33 @@ const settle = () => new Promise((r) => setTimeout(r, 0));
 {
   const pg = page();
   const e = new Engine(pg.env);
+  const a = picture();
+  await e.stage(a.options);
+  // the page keeps its pace; the card answers after `late` frames
+  const answers: { at: number; f: () => void }[] = [];
+  let late = 2;
+  let n = 0;
+  a.now().finished = () => new Promise<void>((r) => void answers.push({ at: n + late, f: r }));
+  const go = async (frames: number) => {
+    for (let i = 0; i < frames && a.now().level === 'full'; i++) {
+      await pg.run(1, 16);
+      n++;
+      for (const x of answers.splice(0)) if (x.at <= n) x.f(); else answers.push(x);
+      await settle();
+    }
+  };
+  await go(WARM_UP + 3 * RUN);
+  ok('a card that answers a frame or two late is keeping up', a.now().level === 'full');
+  late = 10;
+  const drawn = a.now().times.length;
+  await go(20);
+  ok('one that falls behind is sent no more frames until it answers', a.now().times.length - drawn < 18);
+  await go(4 * RUN);
+  ok('and is slow, even when the page is not', a.now().level === 'standard' && e.limit().why === 'slow');
+}
+{
+  const pg = page();
+  const e = new Engine(pg.env);
   const none = picture([]);
   const s = await e.stage(none.options);
   ok('where nothing starts it says so and runs no clock', s.level() === null && none.said.at(-1)!.join() === ',' && !pg.running());

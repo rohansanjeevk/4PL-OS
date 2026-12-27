@@ -2,7 +2,7 @@
 // the rest once: one clock for all of them, none of it running while the tab is hidden or the picture is off screen,
 // one frame and no more when nothing moves, a lower level for all when frames slip or the battery is low, and a new
 // start when the graphics device is lost. It draws nothing itself, and loads with the first screen that uses it.
-import { below, LEVELS, lower, Meter, type FrameTimes, type Level, type Reason } from './levels';
+import { below, cardLag, LEVELS, lower, Meter, type FrameTimes, type Level, type Reason } from './levels';
 
 export interface Painter {
   canvas: HTMLCanvasElement;
@@ -11,6 +11,11 @@ export interface Painter {
   dispose(): void;
   /** called once if the graphics device goes away by itself */
   onLost?: (gone: () => void) => void;
+  /**
+   * Settles when the graphics card has finished what was sent so far. WebGPU queues frames without holding the page back,
+   * so without this a card that falls behind would look smooth to the clock.
+   */
+  finished?: () => Promise<unknown>;
   /** take the graphics device away, for tests */
   lose?: () => void;
 }
@@ -51,10 +56,14 @@ interface Running {
   level: () => Level | null;
   moving: () => boolean;
   draw: (t: number) => void;
+  /** absent while its painter has no queue to wait for */
+  finished?: () => Promise<unknown>;
   restart: () => void;
 }
 /** Losing the device twice within this time means the level itself is not safe here. */
 const LOST_AGAIN_MS = 60_000;
+/** A graphics card this far behind is left to catch up before it is sent another frame. */
+const BEHIND_MS = 100;
 
 export class Engine {
   private stages = new Set<Running>();
@@ -63,6 +72,9 @@ export class Engine {
   private start: number;
   private env: Env;
   private meter = new Meter();
+  /** how long the graphics card took over the last frame asked about, ms; one question at a time */
+  private card = 0;
+  private asked: number | null = null;
   /** what holds the level down, by reason; the lowest wins */
   private holds = new Map<Reason, Level>();
 
@@ -102,6 +114,7 @@ export class Engine {
     let turn = 0; // a start still under way when another begins is thrown away
     let floor: Level = 'full'; // this picture's own limit, after its device was lost twice
     let lostAt = -Infinity;
+    let had: Level | null = null; // the level a lost device was on, until something starts again
 
     // the first time it starts again at the same level; twice in a minute and this picture goes one down
     const lost = () => {
@@ -109,6 +122,7 @@ export class Engine {
       const t = this.env.now();
       if (level && t - lostAt < LOST_AGAIN_MS) floor = below(level);
       lostAt = t;
+      had = level;
       void begin();
     };
     const begin = async () => {
@@ -134,7 +148,9 @@ export class Engine {
         run.dirty = true;
         this.meter.reset();
         // lower than allowed only because nothing better starts here: no reason to give
-        o.onLevel?.(l, l !== from ? null : from === cap.level ? cap.why : 'lost');
+        const fell = had && had !== l;
+        had = null;
+        o.onLevel?.(l, fell ? 'lost' : l !== from ? null : from === cap.level ? cap.why : 'lost');
         this.wake();
         return;
       }
@@ -152,6 +168,9 @@ export class Engine {
         } catch {
           lost(); // one picture's fault must not stop the clock for the others
         }
+      },
+      get finished() {
+        return painter?.finished?.bind(painter);
       },
       restart: () => void begin(),
     };
@@ -197,18 +216,39 @@ export class Engine {
     const t0 = this.env.now();
     const t = (t0 - this.start) / 1000;
     let moved = false;
+    // a card still busy with an old frame gets no new one: frames in a queue only make the picture later
+    const wait = this.asked == null ? 0 : t0 - this.asked;
+    const behind = wait > BEHIND_MS;
     for (const s of [...this.stages]) {
       if (!this.wanted(s)) continue;
+      if (behind && s.finished) {
+        moved ||= s.moving();
+        continue;
+      }
       moved ||= s.moving();
       s.dirty = false;
       s.draw(t);
     }
     const draw = this.env.now() - t0;
-    const slow = this.last > 0 && moved && this.meter.push(stamp - this.last, draw, this.env.busy());
+    const slow = this.last > 0 && moved && this.meter.push(Math.max(stamp - this.last, cardLag(Math.max(this.card, wait))), draw, this.env.busy());
+    if (moved) this.ask();
     this.last = stamp;
     if ([...this.stages].some(this.wanted)) this.raf = this.env.frame(this.tick);
     if (slow) this.hold('slow', below(this.highest()));
   };
+  /** Ask each card in view how long it takes to finish this frame. While it has not answered, it is still at it. */
+  private ask() {
+    if (this.asked != null) return;
+    const waits = [...this.stages].filter((s) => s.seen).flatMap((s) => s.finished?.() ?? []);
+    if (!waits.length) return void (this.card = 0);
+    const t = (this.asked = this.env.now());
+    const end = () => {
+      this.asked = null;
+      this.card = this.env.now() - t;
+    };
+    void Promise.all(waits).then(end, end);
+  }
+
   /** The highest level in use: where none reached `full`, going down from `full` would change nothing. */
   private highest(): Level {
     let out: Level = 'still';

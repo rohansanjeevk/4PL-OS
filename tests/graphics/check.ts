@@ -2,7 +2,7 @@
 // opens in any browser. It draws the process flows' own particles through the app's own engine, times each level, and
 // has a button for each thing only a person can judge. Nothing is sent anywhere: the result is text to copy.
 import { Engine, type Stage } from '@/ui/engine/engine';
-import { LEVEL_TEXT, Meter, REASON_TEXT, type Level } from '@/ui/engine/levels';
+import { cardLag, LEVEL_TEXT, Meter, REASON_TEXT, type Level } from '@/ui/engine/levels';
 import { engine } from '@/ui/engine/page';
 import { particlePainter, type ParticleView, type Rgba } from '@/ui/viz/particles';
 import { PARTICLE_STRIDE } from '@/kernel/processflow';
@@ -57,21 +57,29 @@ async function time(level: Level, n: number): Promise<string> {
     const m = new Meter();
     const gaps: number[] = [];
     const draws: number[] = [];
+    const card: number[] = [];
+    let asked: number | null = null;
     let last = await frame();
     const t0 = last;
     let fell = 0;
     while (last - t0 < SECONDS * 1000) {
       const t = await frame();
       const a = performance.now();
-      v.draw((t - t0) / 1000);
+      // as the engine does: no new frame for a card still busy with an old one
+      const wait = asked == null ? 0 : a - asked;
+      if (wait <= 100) v.draw((t - t0) / 1000);
       const d = performance.now() - a;
-      if (m.push(t - last, d) && !fell) fell = t - t0;
+      if (m.push(Math.max(t - last, cardLag(Math.max(card[card.length - 1] ?? 0, wait))), d) && !fell) fell = t - t0;
+      if (v.finished && asked == null) {
+        asked = a;
+        void v.finished().then(() => ((asked = null), card.push(performance.now() - a)));
+      }
       gaps.push(t - last);
       draws.push(d);
       last = t;
     }
     const at = (xs: number[], p: number) => [...xs].sort((x, y) => x - y)[Math.min(xs.length - 1, Math.floor(xs.length * p))];
-    return `${gaps.length} frames in ${f1((last - t0) / 1000)} s; ${f1(at(gaps, 0.5))} ms a frame (middle), ${f1(at(gaps, 0.95))} ms (95th percentile), ${f1(at(draws, 0.5))} ms of it drawing on the main thread${fell ? `; the engine would go one level down after ${f1(fell / 1000)} s` : ''}`;
+    return `${gaps.length} frames in ${f1((last - t0) / 1000)} s; ${f1(at(gaps, 0.5))} ms a frame (middle), ${f1(at(gaps, 0.95))} ms (95th percentile), ${f1(at(draws, 0.5))} ms of it drawing on the main thread${v.finished ? (card.length ? `; ${f1(at(card, 0.5))} ms until the graphics card was done (middle of ${card.length})` : '; the graphics card never caught up') : ''}${fell ? `; the engine would go one level down after ${f1(fell / 1000)} s` : ''}`;
   } finally {
     v.dispose();
   }
