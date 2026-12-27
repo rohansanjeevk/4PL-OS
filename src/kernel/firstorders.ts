@@ -164,7 +164,9 @@ export function firstOrders(c: Crew, given: SetupPlan, now: number, limit = FIRS
         stop('carrier', `carrier:${ck}`, `Who “${s.carrier}” is, is still a question`, q, srcOf(q[0]) ?? line);
       }
       for (const [text, id] of [[s.from, from], [s.to, to]] as const) if (!id) {
-        const q = open.filter((i) => i.id.startsWith('place:') && fold(i.label) === fold(text));
+        const own = open.filter((i) => i.id.startsWith('place:') && fold(i.label) === fold(text));
+        // while nobody has said how the carrier moves freight, a port cannot be told from a town
+        const q = own.length || s.mode ? own : open.filter((i) => i.id === `carrier:${ck}`);
         stop('carrier', `place:${fold(text)}`, text ? `Where “${text}” is, is still a question` : `Shipment ${name} does not say where it ${text === s.from ? 'starts' : 'ends'}`, q, srcOf(q[0]) ?? line);
       }
       const onLane = plan.cards.filter((x) => x.partyId === partyId && x.from === from && x.to === to);

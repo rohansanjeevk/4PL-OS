@@ -58,7 +58,7 @@ const amounts = (s: string) => [...s.matchAll(MONEY)].map((m) => ({ v: Number(m[
 /** Who moves the goods, or the price they ask for it. */
 const FREIGHT = /\b(?:freight|carriers?|hauliers?|haulage|hauliers|transporters?|airlines?|shipping lines?|trucke?r?s?|lorr(?:y|ies)|transport|truckers?)\b/i;
 /** The coordinator's own earning. */
-const EARN = /\b(?:management|service|handling|co-?ordinati(?:on|ng)|co-?ordinator'?s?|agency|admin\w*|our|your|its|their|partner'?s?|4pl'?s?)\s+(?:own\s+)?(?:\w+\s+)?(?:fees?|charges?|commission|remuneration|earnings?|margin|mark-?\s?up|cut|share|work|part|reward|pay)\b|\bfees?\b|\bcommission\b|\bmark-?\s?up\b|\bremunerat\w*|\bfor (?:your|its|their|the)(?: own)? (?:trouble|work|services?|efforts?|pains)\b|\bearn(?:s|ings?)?\b/i;
+const EARN = /\b(?:management|service|handling|co-?ordinati(?:on|ng)|co-?ordinator'?s?|agency|admin\w*|our|your|its|their|partner'?s?|4pl'?s?)\s+(?:own\s+)?(?:\w+\s+)?(?:fees?|charges?|commission|remuneration|earnings?|income|margin|mark-?\s?up|cut|share|work|part|reward|pay)\b|\bfees?\b|\bcommission\b|\bmark-?\s?up\b|\bremunerat\w*|\bfor (?:your|its|their|the)(?: own)? (?:trouble|work|services?|efforts?|pains)\b|\bearn(?:s|ings?)?\b/i;
 const ON_TOP = /\b(?:on top|plus|adds?|added|adding|over and above|in addition|additional|extra|then|besides|as well as|together with|increased by|further|put|puts)\b/i;
 /** A heading or a sentence before it that is about what the client pays the team. */
 const ABOUT = /\b(?:remunerat\w*|(?:pay|pays|paid|owe|owes) (?:you|us|the)|(?:you|we|4pl|partner|coordinator|co-ordinator|provider) (?:is|are|gets?|will be|shall be) paid|is paid|fees?|charges?|charging|commercial\w*|billing|bills?|prices?|money|invoic\w*|payment)\b/i;

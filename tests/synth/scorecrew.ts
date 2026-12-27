@@ -180,3 +180,12 @@ export function scoreBilled(p: { key: { billed: Record<string, Billed> } }, r: F
   }
   return { n, misses };
 }
+
+/** A total over clients, with its 95% range: the clients are drawn again and again, since orders of one client share its files. */
+export function rateByClient(rows: { got: number; of: number }[], draws = 4000): { value: number; lo: number; hi: number } {
+  let seed = 1476;
+  const next = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const rate = (xs: { got: number; of: number }[]) => { const of = xs.reduce((a, x) => a + x.of, 0); return of ? xs.reduce((a, x) => a + x.got, 0) / of : Infinity; };
+  const all = Array.from({ length: draws }, () => rate(rows.map(() => rows[Math.floor(next() * rows.length)]))).sort((a, b) => a - b);
+  return { value: rate(rows), lo: all[Math.floor(draws * 0.025)], hi: all[Math.floor(draws * 0.975)] };
+}

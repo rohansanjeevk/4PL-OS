@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { readClientContractWithClaude, readHandlingWithClaude, readPdf } from '@/kernel/ai';
 import { money } from '@/kernel/audit';
+import { askFirst, firstOrders, STEPS, type Asked, type FirstOrders, type StepId } from '@/kernel/firstorders';
 import { useKernel } from '@/kernel/kernel';
 import { loadGazetteer, type Gazetteer } from '@/kernel/places';
 import { APPROVED, planSetup, planText } from '@/kernel/setupapply';
@@ -59,6 +60,12 @@ export function SetupCrew() {
   const practice = useMemo(() => (crew ? rehearse(crew) : null), [crew]);
   const sections = useMemo(() => new Set(APPROVED.filter((s) => !off.has(s))), [off]);
   const plan = useMemo(() => (crew ? planSetup(crew, sections, { now, versions: k.rateCards }) : null), [crew, sections, now, k.rateCards]);
+  const first = useMemo(() => {
+    if (!crew || !crew.orders.length) return null;
+    const run = firstOrders(crew, planSetup(crew, new Set(APPROVED), { now, versions: k.rateCards }), now);
+    return { run, ask: askFirst(crew, run) };
+  }, [crew, now, k.rateCards]);
+  const asked = useMemo(() => new Set(first?.ask.first.flatMap((g) => g.items.map((i) => i.id)) ?? []), [first]);
 
   const take = async (list: File[]) => {
     setErr('');
@@ -102,6 +109,7 @@ export function SetupCrew() {
       if (!plan.clientHere || plan.parties.length || plan.locations.length || plan.lanes.length) await k.importReference({ clients: plan.clientHere ? [] : [plan.client], parties: plan.parties, locations: plan.locations, lanes: plan.lanes }, label);
       if (plan.cards.length) await k.publishCards(plan.cards);
       if (plan.contract) await k.record({ type: 'CLIENT_CONTRACT_SET', clientId: plan.client.id, terms: plan.contract.terms, evidence: plan.contract.evidence }, 'clientcontract', `${plan.client.id}:${Date.now()}`);
+      for (const r of plan.clientRates) await k.saveClientRate(r);
       for (const i of plan.instructions) await k.record({ type: 'INSTRUCTION_SET', instruction: i, sample: true }, 'hi', i.id);
       setDone(`${plan.client.name} is set up in the sandbox: ${planText(plan).join(', ')}.${plan.left.length ? ` ${many(plan.left.length, 'item')} left out, listed below.` : ''}`);
       head.current?.scrollIntoView({ block: 'start' });
@@ -183,8 +191,9 @@ export function SetupCrew() {
             <Stat label="Not in any file" value={n.missing} sub={n.missing ? 'listed by what they block' : 'nothing missing'} tone={n.missing ? 'amber' : undefined} />
           </div>
           <Files crew={crew} />
-          {(['files', ...APPROVED] as SectionId[]).map((s) => <Section key={s} id={s} items={crew.items.filter((i) => i.section === s && (s !== 'files' || i.ask))} answers={answers} answer={give} />)}
-          <Leftovers items={crew.items.filter((i) => i.section === 'left')} answers={answers} answer={give} />
+          {first && <First run={first.run} ask={first.ask} answers={answers} answer={give} />}
+          {(['files', ...APPROVED] as SectionId[]).map((s) => <Section key={s} id={s} items={crew.items.filter((i) => i.section === s && !asked.has(i.id) && (s !== 'files' || i.ask))} answers={answers} answer={give} />)}
+          <Leftovers items={crew.items.filter((i) => i.section === 'left' && !asked.has(i.id))} answers={answers} answer={give} />
           <Gaps crew={crew} />
           <Letter crew={crew} />
           <Practice r={practice} />
@@ -206,7 +215,7 @@ export function SetupCrew() {
               </div>
               <p className="mt-3 max-w-[90ch] text-body">
                 {plan?.client ? <>Approving writes {planText(plan).join(', ') || 'nothing new'}.{plan.clientHere && ` ${plan.client.name} is already on record.`}</> : 'The client’s name has to be settled first: everything else hangs on it.'}{' '}
-                <span className="text-muted">A question that is still open is left out, not filled in. Each record can be corrected later on its own screen. Orders and shipments are not written; bring them in under “Connect your data”.</span>
+                <span className="text-muted">A question that is still open is left out, not filled in. Each record can be corrected later on its own screen. The practice orders are not written; bring real orders and shipments in under “Connect your data”.</span>
               </p>
               {!!n.left && <p className="mt-2 text-body text-amber">{many(n.left, 'line')} in the files {n.left === 1 ? 'is' : 'are'} still not placed, listed under “{SECTIONS.left}”. You can approve without {n.left === 1 ? 'it' : 'them'}.</p>}
               {!!plan?.left.length && (
@@ -310,6 +319,75 @@ function Section({ id, items, answers, answer }: { id: SectionId; items: Item[];
     </section>
   );
 }
+/** What a person may type in their own words, and how it is written. */
+const OWN: Partial<Record<NonNullable<Item['typed']>, string>> = { text: 'Something else', charge: '6%, or INR 350, or both', place: 'A town the list knows' };
+/** The first ten orders of the client's own sheet, run in practice on the setup as it stands (#1476). */
+function First({ run, ask, answers, answer }: { run: FirstOrders; ask: Asked; answers: Record<string, string>; answer: Give }) {
+  const billed = run.orders.filter((o) => o.bill);
+  const total = billed.reduce((n, o) => n + o.bill!.inr, 0);
+  const waits = ask.first.filter((g) => g.items.length);
+  const lines = run.stops.filter((s) => !s.items.length);
+  const last = (o: FirstOrders['orders'][number]) => (Object.keys(STEPS) as StepId[]).filter((s) => o.done.some((d) => d.step === s)).pop();
+  return (
+    <section aria-label="First ten orders">
+      <SectionHead title="First ten orders" note="In practice only. Deliveries and proofs are simulated, and nothing is written" />
+      <div className="stat-row border-y border-line2">
+        <Stat label="Billed on this setup" value={`${billed.length} of ${run.orders.length}`} sub={billed.length === run.orders.length ? 'every order gets to an invoice' : 'the others say what stops them'} tone={billed.length === run.orders.length ? 'ok' : 'amber'} />
+        <Stat label="Practice invoice" value={billed.length ? money(total, 'INR') : 'None yet'} sub="before tax, made up from the client’s own files" />
+        <Stat label="Questions before the first bill" value={ask.before ?? 'Not known'} sub={ask.before == null ? 'no order can be billed yet' : ask.before ? 'answer these first' : 'an order can be billed now'} tone={ask.before === 0 ? 'ok' : 'amber'} />
+        <Stat label="Questions that can wait" value={ask.later.length + ask.mayChange.length} sub="they stop none of these orders" />
+      </div>
+      {waits.length > 0 && (
+        <div className="px-5 pt-3">
+          <h3 className="text-body font-semibold">Answer these first</h3>
+          <p className="text-small text-muted">Orders wait on them. What the client pays comes first, then the question that holds the most orders. Once answered, a question moves to its own section below.</p>
+          <ul>
+            {waits.map((g) => {
+              const same = g.items.length > 1 && g.items.every((i) => i.options.length === 1);
+              return (
+                <li key={g.key} className="border-b border-line2 py-2 text-body">
+                  <p className="text-small text-amber">{many(g.orders.length, 'order')} {g.orders.length === 1 ? 'waits' : 'wait'} on {g.items.length > 1 ? 'these' : 'this'}: {g.orders.join(', ')}</p>
+                  {same && <Btn className="my-1" onClick={() => answer(Object.fromEntries(g.items.map((i) => [i.id, i.options[0].id])))}>Yes to all {g.items.length}</Btn>}
+                  <div className="grid gap-3">{g.items.map((i) => <Ask key={i.id} i={i} given={answers[i.id]} answer={answer} />)}</div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+      {ask.mayChange.length > 0 && <p className="px-5 pt-2 text-body text-amber">{many(ask.mayChange.length, 'line')} in the files {ask.mayChange.length === 1 ? 'speaks' : 'speak'} of a price nothing here uses, so a bill may be short: “{ask.mayChange[0].options[0]?.src[0]?.passage}”</p>}
+      {lines.length > 0 && (
+        <div className="px-5 pt-3">
+          <h3 className="text-body font-semibold">Stopped, and no question fits</h3>
+          <ul>
+            {lines.map((s) => (
+              <li key={s.key} className="border-b border-line2 py-1.5 text-body [overflow-wrap:anywhere]">
+                {s.what}. <span className="text-muted">{s.orders.join(', ')}</span>
+                <span className="block text-small text-muted">{s.src ? <><b className="font-medium">{[s.src.file, s.src.where].filter(Boolean).join(', ')}</b>: “{s.src.passage}”</> : 'No file has it. Ask the client or the carrier.'}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <details className="px-5 py-3 text-body">
+        <summary className="cursor-pointer font-medium">Each order, step by step</summary>
+        <ul className="mt-1">
+          {run.orders.map((o) => (
+            <li key={o.po} className="grid gap-x-4 gap-y-0.5 border-b border-line2 py-1.5 md:grid-cols-[minmax(0,180px)_minmax(0,1fr)_auto]">
+              <span className="font-medium [overflow-wrap:anywhere]">{o.po}</span>
+              <span className="min-w-0 text-muted">
+                {o.route ? `${o.carrier || 'No carrier'}, ${o.route}. ` : ''}
+                {o.bill ? o.bill.how : <span className="text-amber">Stops at {STEPS[o.stops[0].step].toLowerCase()}{last(o) ? ` after ${STEPS[last(o)!].toLowerCase()}` : ''}: {o.stops.map((s) => s.what).join('; ')}</span>}
+              </span>
+              <span className="text-right font-medium">{o.bill ? money(o.bill.inr, 'INR') : ''}</span>
+            </li>
+          ))}
+        </ul>
+        {run.more > 0 && <p className="mt-1 text-small text-muted">{many(run.more, 'more order')} on the sheet {run.more === 1 ? 'is' : 'are'} not run here.</p>}
+      </details>
+    </section>
+  );
+}
 function Told({ i }: { i: Item }) {
   const o = settled(i);
   return (
@@ -346,10 +424,11 @@ function Ask({ i, given, answer }: { i: Item; given?: string; answer: Give }) {
       </div>
       {i.typed && (
         <form className="mt-1.5 flex flex-wrap items-center gap-2" onSubmit={(e) => (e.preventDefault(), own.trim() && (answer(i.id, `=${own.trim()}`), setOwn('')))}>
-          <input value={own} onChange={(e) => setOwn(e.target.value)} inputMode={i.typed === 'text' ? 'text' : 'decimal'} aria-label={`Your own answer: ${i.ask!.q}`} placeholder={i.typed === 'text' ? 'Something else' : i.typed === 'inr' ? 'Amount in rupees' : `Number of ${i.typed}`} className="h-7 w-[200px] rounded-control border border-line bg-raise px-2 text-[16px] sm:text-body" />
+          <input value={own} onChange={(e) => setOwn(e.target.value)} inputMode={OWN[i.typed] ? 'text' : 'decimal'} aria-label={`Your own answer: ${i.ask!.q}`} placeholder={OWN[i.typed] ?? (i.typed === 'inr' ? 'Amount in rupees' : `Number of ${i.typed}`)} className="h-7 w-[200px] rounded-control border border-line bg-raise px-2 text-[16px] sm:text-body" />
           <Btn type="submit" kind="line" disabled={!own.trim()}>Use this</Btn>
         </form>
       )}
+      {given?.startsWith('=') && !picked && <p role="status" className="mt-1 text-small text-red">{i.typed === 'charge' ? `“${given.slice(1)}” was not understood. Write it as 6%, INR 350, or 6% + INR 350.` : i.typed === 'place' ? `The place list does not know “${given.slice(1)}” for certain. Try the nearest larger town with its country, like “Porto, Portugal”.` : `“${given.slice(1)}” was not understood.`}</p>}
       {given && <Btn className="mt-1" onClick={() => answer(i.id, '')}>Leave it open</Btn>}
     </fieldset>
   );

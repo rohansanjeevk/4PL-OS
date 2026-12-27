@@ -1547,7 +1547,7 @@ export function withYear(rows: string[][], name: string): string[][] {
   if (years.length !== 1) return rows;
   const said = [...top.matchAll(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/gi)].map((m) => MONTHS.indexOf(m[1].toLowerCase()));
   const first = said.length ? Math.min(...said) : 0;
-  if (seen.some((m) => m < first) || (!said.length && Math.max(...seen) - Math.min(...seen) > 5)) return rows;
+  if ((said.length && seen.some((m) => m < first || m > Math.max(...said) + 6)) || (!said.length && Math.max(...seen) - Math.min(...seen) > 5)) return rows;
   return rows.map((r) => r.map((v) => (month(v) >= 0 ? `${v.trim().replace(/\.$/, '')} ${years[0]}` : v)));
 }
 /** How freight moves by the words over a sheet: "Airline", "POL", "Haulier". Two answers are none. */
