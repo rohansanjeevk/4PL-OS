@@ -1,7 +1,11 @@
 // The Carrier desk's bookings (#1173) in the sandbox: with the limits at zero every booking waits for a person, and a limit
 // by itself does not change that: booking alone has to be earned too (#1209; the earned path is in bookingagenttest.ts).
 // A booking can be cancelled, with a reason.
-import { test, expect, sampleRateCards, type App } from './fixtures';
+import { test, expect, movableClock, sampleRateCards, type App } from './fixtures';
+import { checkBothCopies } from './receiptfile';
+
+/** A Sunday (11:30 India time): the practice load leaves next week, which has no diesel price yet (#1390). */
+const SUNDAY = Date.UTC(2026, 11, 27, 6);
 
 const LESSON = 'Let the Carrier desk propose a carrier';
 /** Each start of the lesson plans one more practice load with no carrier; returns its reference. */
@@ -25,6 +29,7 @@ async function practiceLoad(app: App, before = '') {
 test('bookings wait at a zero limit, still wait below one until it is earned, and can be cancelled', async ({ app }) => {
   test.setTimeout(240_000);
   const { page } = app;
+  await movableClock(page, SUNDAY);
   await app.open();
   const main = page.locator('main');
   const { ref, bar } = await practiceLoad(app);
@@ -42,13 +47,15 @@ test('bookings wait at a zero limit, still wait below one until it is earned, an
 
   // at zero: it waits, a person approves, and the load is covered
   const card = view.getByTestId('booking-proposal').filter({ hasText: ref });
-  // the practice diesel prices land a few seconds after the rate cards; until then a contract price says it is incomplete
+  // the practice diesel prices land a few seconds after the rate cards; until then a contract price says it is incomplete.
+  // On a Sunday the load leaves next week, which has no price yet: fuel is then estimated at this week's price (#1390)
   await expect(async () => {
     await view.getByRole('button', { name: 'Look for carriers' }).click();
     await expect(view.getByRole('status').first()).toContainText('0 booked alone, 1 waiting', { timeout: 3_000 });
     await expect(card).toContainText('Contract rate', { timeout: 3_000 });
     await expect(card).not.toContainText('incomplete', { timeout: 1_000 });
   }).toPass({ timeout: 60_000 });
+  await expect(card).toContainText('fuel estimated');
   await expect(card.getByTestId('booking-waits')).toContainText('No limit for booking alone is set');
   // the twin tried it first, in a background worker, and the proposal says so (#1188)
   await expect(card.getByRole('group', { name: 'Tried in the twin' })).toContainText(/Better than doing nothing\..*With no carrier the load does not move\./);
@@ -57,6 +64,14 @@ test('bookings wait at a zero limit, still wait below one until it is earned, an
   await card.getByRole('button', { name: 'Approve and book' }).click();
   const byPerson = view.getByRole('region', { name: 'Approved by a person' }).getByTestId('booking-made');
   await expect(byPerson.filter({ hasText: ref })).toContainText('Covered, not yet a shipment');
+
+  // its receipt (#1451): the limits it was measured against, and both copies checked without the app
+  await byPerson.getByRole('button', { name: `Receipt: Carrier booking for ${ref}` }).click();
+  const receipt = page.getByRole('dialog', { name: /^Receipt/ });
+  await expect(receipt).toContainText('None: a person decided. Acting alone was off');
+  expect(await checkBothCopies(page)).toContain('Decided by a person, not by the limits.');
+  await expect(receipt).toContainText('Left out of this copy. It holds what carriers charge.');
+  await page.keyboard.press('Escape');
 
   // cancelled, with a reason: the load needs a carrier again
   await byPerson.getByRole('button', { name: 'Cancel booking' }).click();
@@ -72,6 +87,7 @@ test('bookings wait at a zero limit, still wait below one until it is earned, an
   await limits.getByLabel('Most in 24 hours, ₹').fill('500000');
   await limits.getByRole('button', { name: 'Save limits' }).click();
   await expect(limits).toContainText('limited to ₹5,00,000 a booking');
+  await expect(limits.getByRole('note', { name: 'Limit all agents share' })).toContainText('is not set, so nothing is booked alone');
   await view.getByRole('button', { name: 'Look for carriers' }).click();
   await expect(view.getByRole('status').first()).toContainText('0 booked alone, 2 waiting');
   await expect(limits.getByLabel('Earned')).toContainText('not earned yet');

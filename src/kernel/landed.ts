@@ -16,6 +16,7 @@
 // Where a shipment carries several HS codes and the documents do not split the value, the highest rate is
 // used and the screen says so. Measured and estimated parts are shown side by side, never added into one
 // figure (rule 10); the duties and taxes are an estimate and are totalled only among themselves.
+import * as clock from './clock';
 import type { ShipmentState } from './types';
 import type { Doc } from './docs';
 import { parseValue } from './docs';
@@ -146,7 +147,7 @@ export function landedCost(s: ShipmentState, docs: Doc[], legCostInr: (seq: numb
     else if (hasUnresolvedHs(docs)) notes.push('A document has HS codes that need review, so duties are not estimated from a partial list.');
     else if (!hs.length) notes.push('No HS code has been read from the documents, so duties are not estimated.');
     else {
-      const claim = opts.claims?.length ? { ids: opts.claims, at: opts.at ?? Date.now() } : undefined;
+      const claim = opts.claims?.length ? { ids: opts.claims, at: opts.at ?? clock.now() } : undefined;
       const rs = hs.map((h) => ({ hs: h, r: table.rate(h, importInto, claim) })).filter((x) => x.r) as { hs: string; r: DutyRate }[];
       if (!rs.length) notes.push(`The duty table has no rate for HS ${hs.join(', ')} into ${LOC[s.plan.destination]?.country ?? importInto}${importInto !== 'IN' ? ' (the built-in sample covers imports into India only)' : ''}.`);
       else {

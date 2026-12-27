@@ -1,7 +1,7 @@
 // Stress test: every scenario in the library runs through the twin against today's book, the shock is the
 // only difference from the baseline, groups add up to the whole, and the parameters are stated.
 import { ok, done } from './_ok';
-import { STRESS_LIBRARY, affectedLegs, busiestCarrier, replaysFromWorld, runStress } from '../../src/kernel/stress';
+import { STRESS_LIBRARY, affectedLegs, busiestCarrier, replaysFromWorld, runStress, twinTtrTts } from '../../src/kernel/stress';
 import { fitSteps } from '../../src/kernel/twin';
 import { project } from '../../src/kernel/projector';
 import { makePlan, creationEvent, dueEvents } from '../../src/kernel/sim';
@@ -68,4 +68,24 @@ if (replays[0]) {
 }
 const none = runStress(model, ships, now, { ...STRESS_LIBRARY[6] }, { start: now }, [], 100);
 ok('a carrier scenario with no carrier chosen changes nothing', Math.abs(none.extraLate) < 1e-9 && none.affectedLegs === 0);
+
+// TTR/TTS in the twin’s futures (#751): the cover arithmetic’s loss, simulated beside it.
+const portNode = { key: 'site:INNSA', scope: 'site' as const, subject: 'INNSA', shipments: 0, clients: 0, coverDays: 9, coverBasis: 'stock cover' as const };
+const twinPort = twinTtrTts(model, ships, now, portNode, { shockDays: 14, recoveryDays: 3, assumedCoverDays: 10 }, 9, [], 200)!;
+console.log(`     twin TTR/TTS INNSA: median ${twinPort.ttrDays?.median.toFixed(1)} days (${twinPort.ttrDays?.lo.toFixed(1)} to ${twinPort.ttrDays?.hi.toFixed(1)}), ${Math.round((twinPort.runsOutShare ?? 0) * 100)}% of futures run out, ${twinPort.hit} of ${twinPort.shipments} shipments touched`);
+ok('twin TTR/TTS is labelled simulated and states TTS is the cover estimate', twinPort.simulated === true && twinPort.basis.includes('Simulated') && twinPort.basis.includes('TTS is the cover estimate, not simulated') && twinPort.ttsDays === 9);
+ok('twin TTR range is ordered and the shortfall is the same range past cover', !!twinPort.ttrDays && !!twinPort.shortfallDays && twinPort.ttrDays.lo <= twinPort.ttrDays.median && twinPort.ttrDays.median <= twinPort.ttrDays.hi && Math.abs(twinPort.shortfallDays.median - Math.max(0, twinPort.ttrDays.median - 9)) < 1e-9 && twinPort.shortfallDays.lo <= twinPort.shortfallDays.median && twinPort.shortfallDays.median <= twinPort.shortfallDays.hi);
+ok('losing the port for two weeks delays shipments through it and some futures run out', twinPort.shipments > 0 && twinPort.hit > 0 && twinPort.ttrDays!.median > 9 && twinPort.ttrDays!.hi > twinPort.ttrDays!.median && twinPort.runsOutShare! > 0 && twinPort.runsOutShare! <= 1);
+const twinAgain = twinTtrTts(model, ships, now, portNode, { shockDays: 14, recoveryDays: 3, assumedCoverDays: 10 }, 9, [], 200)!;
+ok('the same twin TTR/TTS run gives the same answer', twinAgain.ttrDays!.median === twinPort.ttrDays!.median && twinAgain.runsOutShare === twinPort.runsOutShare);
+const calm = twinTtrTts(model, ships, now, portNode, { shockDays: 0, recoveryDays: 0, assumedCoverDays: 10 }, 9, [], 200)!;
+ok('no disruption means nothing is delayed and no futures run out', calm.ttrDays === null && calm.shortfallDays === null && calm.runsOutShare === 0 && calm.hit === 0 && calm.shipments > 0);
+const noStock = twinTtrTts(model, ships, now, portNode, { shockDays: 14, recoveryDays: 3, assumedCoverDays: 0 }, 0, [], 200)!;
+ok('with no cover at all, at least as many futures run out as with nine days', noStock.runsOutShare! >= twinPort.runsOutShare! && noStock.shortfallDays!.median === noStock.ttrDays!.median);
+const carrierId = busiestCarrier(ships, 'ocean')!;
+const twinCarrier = twinTtrTts(model, ships, now, { key: `carrier:${carrierId}`, scope: 'carrier', subject: carrierId, shipments: 0, clients: 0, coverDays: null, coverBasis: 'assumption' }, { shockDays: 14, recoveryDays: 3, assumedCoverDays: 10 }, 10, [], 200)!;
+ok('a carrier node runs in the twin too, range ordered', twinCarrier.shipments > 0 && twinCarrier.ttrDays!.lo <= twinCarrier.ttrDays!.median && twinCarrier.ttrDays!.median <= twinCarrier.ttrDays!.hi && twinCarrier.runsOutShare! >= 0 && twinCarrier.runsOutShare! <= 1);
+ok('a lane node has no twin effect and is not simulated', twinTtrTts(model, ships, now, { key: 'lane:INNSA→NLRTM', scope: 'lane', subject: 'INNSA→NLRTM', shipments: 1, clients: 1, coverDays: null, coverBasis: 'assumption' }, { shockDays: 14, recoveryDays: 3, assumedCoverDays: 10 }, 10, [], 50) === null);
+const emptyNode = twinTtrTts(model, ships, now, { ...portNode, key: 'site:ZZZZ', subject: 'ZZZZ' }, { shockDays: 14, recoveryDays: 3, assumedCoverDays: 10 }, 9, [], 50)!;
+ok('a node with no shipments through it reports no simulated figure, not zero', emptyNode.shipments === 0 && emptyNode.ttrDays === null && emptyNode.runsOutShare === null && emptyNode.simulated === true);
 done();

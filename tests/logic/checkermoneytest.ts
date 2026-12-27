@@ -4,6 +4,7 @@ import { ok, done } from './_ok';
 import type { KernelEvent } from '../../src/kernel/types';
 import { checkProposal } from '../../src/kernel/checker';
 import { PARTY } from '../../src/kernel/ref';
+import { weekStart } from '../../src/kernel/surcharges';
 import type { Proposal } from '../../src/kernel/agents/contract';
 
 const H = 36e5;
@@ -70,6 +71,34 @@ ok('container detention needs the day the empty came back', /nothing on record/.
 // ---------- dates ----------
 ok('a truck invoice dated before the pickup is flagged; one the same day is not', /before that leg began/.test(faults([...base, inv('i', [['BASE', 100000]], { date: START - 3 * D })], 'i')) && faults([...base, inv('i', [['BASE', 100000]], { date: START - 5 * H })], 'i') === '');
 ok('ocean freight billed at booking is not', !/before that leg/.test(sea('DEMURRAGE', 255, [], START - 14 * D)) && /before that leg/.test(sea('DEMURRAGE', 255, [], START - 30 * D)));
+
+// ---------- #1242: the diesel clause, credit notes, one charge on several lines, a card published after the job ----------
+const week = (t: number) => weekStart(t);
+const diesel = (inr: number, t = START) => E('DIESEL_PRICE_SET', { prices: [{ weekStart: week(t), inrPerL: inr }] }, t);
+const clause = { fuel: { baseInrPerL: 86, stepInr: 1, pctPerStep: 0.5 } };
+const fuel = (amount: number, more: KernelEvent[] = [diesel(90)]) => faults([card(clause), ...steps(A), ...more, inv('i', [['BASE', 100000], ['FUEL', amount]])], 'i');
+ok('fuel at what the diesel clause gives is not flagged; a quarter more is', fuel(2000) === '' && /diesel ₹90 a litre that week, gives INR 2,000/.test(fuel(2500)), `${fuel(2000)} / ${fuel(2500)}`);
+ok('it goes by the week of the pickup, not another week', /gives INR 0/.test(fuel(2000, [diesel(86), diesel(90, START + 8 * D)])) && fuel(2000, [diesel(86, START - 8 * D), diesel(90)]) === '');
+ok('with no diesel price for that week the fuel line waits', /no diesel price is on record for the week/.test(fuel(2000, [diesel(90, START - 8 * D)])));
+ok('a flat fuel charge on a card with no clause is still held to the card', faults([card({ charges: [{ code: 'FUEL', amount: 7000, ccy: 'INR', per: 'shipment' }] }), ...steps(A), inv('i', [['BASE', 100000], ['FUEL', 7000]])], 'i') === '');
+
+const credit = faults([...base, inv('i', [['BASE', -100000], ['TAX', -12000]])], 'i');
+ok('a credit note is not an invoice to pay', credit === 'N-i is a credit note for INR 1,12,000: the carrier owes it to us, so there is nothing to pay.', credit);
+ok('an invoice with a credit line on it still is', faults([...base, inv('i', [['BASE', 100000], ['LOADING', -1200]])], 'i') === '', faults([...base, inv('i', [['BASE', 100000], ['LOADING', -1200]])], 'i'));
+
+const lines = (...ls: L[]) => faults([...base, inv('i', ls)], 'i');
+ok('a second freight line of another amount is flagged', /Lines 1 and 2 bill the same charge on SHP-A000001: INR 1,15,000 together, and INR 1,00,000 was agreed/.test(lines(['BASE', 100000], ['BASE', 15000])), lines(['BASE', 100000], ['BASE', 15000]));
+ok('freight split over two lines that add up to the price is not', lines(['BASE', 60000], ['BASE', 40000]) === '', lines(['BASE', 60000], ['BASE', 40000]));
+ok('nor is freight for each of two legs, at each leg’s price', faults([card(), card({ base: { '*': 90000 } }, 'TCI', 'BHW', 'GGN'), ...steps(two), inv('i', [['BASE', 100000], ['BASE', 90000]])], 'i', [two]) === '');
+ok('nor lines a person accepted', faults([...base, inv('i', [['BASE', 100000], ['BASE', 15000]]), E('INVOICE_LINE_OVERRIDE', { invoiceId: 'i', line: 2, reason: 'agreed' })], 'i') === '');
+
+const later = (x: object, at: number) => ({ ...card({ version: 2, ...x }), recordedAt: at }) as KernelEvent;
+const billedOn = (amount: number, ...cards: KernelEvent[]) => faults([...cards, ...steps(A), inv('i', [['BASE', amount]])], 'i');
+const DONE = START + 2 * D;
+ok('a bill on a dearer card published after the job is flagged', /published on .*, after the job was done\. The card on record until then, v1, gives INR 1,00,000/.test(billedOn(140000, card(), later({ base: { '*': 140000 } }, DONE + D))), billedOn(140000, card(), later({ base: { '*': 140000 } }, DONE + D)));
+ok('a dearer card published before the job is what was agreed', billedOn(140000, card(), later({ base: { '*': 140000 } }, START - D)) === '');
+ok('a first card put on record late has nothing to be compared with, so it stands', billedOn(140000, later({ version: 1, base: { '*': 140000 } }, DONE + D)) === '');
+ok('a later card at the same price or a lower one changes nothing', billedOn(100000, card(), later({}, DONE + D)) === '' && billedOn(90000, card(), later({ base: { '*': 90000 } }, DONE + D)) === '');
 
 // ---------- the archive and the admin's tolerance ----------
 ok('a late invoice for an archived shipment is read from the archive, not called unknown', faults([card(), inv('i', [['BASE', 100000]])], 'i', [], [A]) === '' && /matches no one shipment/.test(faults([card(), inv('i', [['BASE', 100000]])], 'i', [])));
