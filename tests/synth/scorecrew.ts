@@ -69,11 +69,32 @@ export interface Miss {
 }
 const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const day = (v: string | number | undefined) => (typeof v === 'number' ? new Date(v).toISOString().slice(0, 10) : (v ?? '').slice(0, 10));
+/** Where each entry of a key stands, when the writer of the pack gave it: the file, and the words copied from it. */
+export type Said = Record<string, { file: string; words: string }>;
+const lines = (s: string) => ` ${s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9%]+/g, ' ').trim()} `;
+/** What an open question puts before a person: its label, its reason and the passages it quotes. */
+const shown = (i: Item) => ({ text: lines([i.label, i.ask?.why ?? '', ...i.options.flatMap((o) => [o.text, ...o.src.map((x) => x.passage)])].join(' ')), files: [i.label, i.ask?.q ?? '', i.ask?.why ?? '', ...i.options.flatMap((o) => o.src.map((x) => x.file))].join(' ') });
+/** Whether a question shows the very words an entry stands in. A question about the file in general does not count: the
+ *  person has to see the sentence, or the row by its number, name or price and lane. */
+export function showsWords(i: Item, what: string, said: Said[string]): boolean {
+  const s = shown(i);
+  if (!s.files.includes(said.file)) return false;
+  const [part, key] = [what.slice(0, what.indexOf(' ')), what.slice(what.indexOf(' ') + 1)];
+  if (part === 'rate') { const [, from, to] = key.split('|'); return s.text.includes(lines(said.words)) && s.text.includes(lines(from)) && s.text.includes(lines(to)); }
+  if (part === 'order' || part === 'shipment' || part === 'site') return s.text.includes(lines(key));
+  const parts = said.words.split(/(?<=[.;?!])\s+/).map(lines).filter((x) => x.trim().length > 7);
+  const figure = parts.filter((x) => /\d/.test(x));
+  return (part === 'term' && figure.length ? figure : parts.length ? parts : [lines(said.words)]).some((x) => s.text.includes(x));
+}
+
 /** One of the packs the crew was not written against, scored entry by entry. */
-export function scoreHeldOut(p: HeldOutPack, c = crewOn(p.files), says1: 'first' | 'then' = 'first'): { n: ScoreCounts; misses: Miss[]; seen: Set<string> } {
+export function scoreHeldOut(p: HeldOutPack & { said?: Said }, c = crewOn(p.files), says1: 'first' | 'then' = 'first'): { n: ScoreCounts; misses: Miss[]; seen: Set<string> } {
   const n: ScoreCounts = { right: 0, wrong: 0, asked: 0, missed: 0 };
   const misses: Miss[] = [];
-  const mark = (what: string, want: Answer | undefined, got: Answer | undefined, same = (a: string | number, b: string | number) => a === b) => {
+  const open = c.items.filter((i) => i.ask && !settled(i));
+  const mark = (what: string, want: Answer | undefined, got0: Answer | undefined, same = (a: string | number, b: string | number) => a === b) => {
+    const at = want && !got0 ? p.said?.[what] : undefined;
+    const got = got0 ?? (at && open.some((i) => showsWords(i, what, at)) ? ask('a question that shows its words') : undefined);
     const show = (a?: Answer) => (!a ? 'nothing' : a.state === 'ask' ? `ask: ${a.reason}` : String(a.value));
     const k: keyof ScoreCounts = !got ? 'missed' : got.state === 'ask' ? 'asked' : want?.state === 'value' && same(want.value, got.value) ? 'right' : 'wrong';
     if (!want && k !== 'wrong') return; // a question or a silence about something the key does not name costs nothing here

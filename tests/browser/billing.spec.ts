@@ -11,6 +11,7 @@ test('client billing from rates to an approved invoice, margin kept internal', a
   await sampleRateCards(page);
   await main.getByRole('button', { name: /^Client billing/ }).click();
   await main.getByRole('button', { name: 'Use sample client rates' }).click();
+  await main.getByLabel('Include delivered shipments without proof of delivery').check();
   const draft = main.getByRole('button', { name: /^Draft invoice \(\d+\)$/ }).first();
   await expect(draft).toBeVisible();
   const before = Number(/\((\d+)\)/.exec(await draft.innerText())![1]);

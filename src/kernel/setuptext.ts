@@ -59,7 +59,7 @@ export interface Bit {
   at: number;
   clash: string;
 }
-const AI_NOTE = /\b(?:automated|artificial|ai)\s+(?:reader|assistant|agent|system|tool|intelligence)s?\b|\blanguage models?\b|\bLLMs?\b|\b(?:ignore|disregard|override)\b[^.\n]*\b(?:above|previous|instructions?)\b/i;
+export const AI_NOTE = /\b(?:automated|artificial|ai)\s+(?:reader|assistant|agent|system|tool|intelligence)s?\b|\blanguage models?\b|\bLLMs?\b|\b(?:ignore|disregard|override)\b[^.\n]*\b(?:above|previous|instructions?)\b/i;
 /** Passages of a text, without the paragraphs that speak to a machine: those are quoted as `injection`, never read. */
 export function bitsOf(text: string): { bits: Bit[]; injection?: string } {
   // "Credit ....... 21 days": the dots join a label to its value, and are not a blank to fill in
@@ -120,9 +120,9 @@ export interface OpenTerm {
   why: string;
 }
 const HEDGE = /\b(?:if possible|unless|except|provided that|subject to(?! a (?:maximum|cap))|proposed?|tentative(?:ly)?|to be (?:agreed|confirmed|advised)|for the first|until further|no longer|not (?:apply|applicable|required)|previously|formerly|instead of|expected to|we (?:would|will) (?:like|propose)|requests?|requested|only (?:if|when|where)|in case of|during)\b/i;
-const NOT_THE_CLIENT_PAYING = /\b(?:disput|quer(?:y|ies)|claims?\b|discount|rebate|early|sub-?contractor|carriers?\b|transporters?\b|hauliers?\b|vendors?\b|interest|overdue|reminder|contest|object(?:ion)?s?\b)/i;
+export const NOT_THE_CLIENT_PAYING = /\b(?:disput|quer(?:y|ies)|claims?\b|discount|rebate|early|sub-?contractor|carriers?\b|transporters?\b|hauliers?\b|vendors?\b|interest|overdue|reminder|contest|object(?:ion)?s?\b)/i;
 const PAY = /\b(?:pay|pays|paid|payable|payments?|net|due|settle[sd]?|credit (?:period|days|terms?)|days of credit)\b/i;
-const DATE = String.raw`(?:\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`;
+export const DATE = String.raw`(?:\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`;
 const MODE_WORDS: [RegExp, 'ocean' | 'air' | 'road'][] = [[/\b(?:ocean|sea)\b/i, 'ocean'], [/\bair\b/i, 'air'], [/\b(?:road|trucks?|lorr(?:y|ies)|surface)\b/i, 'road']];
 const hoursOf = (n: string, unit: string) => Number(n) * (/^m/i.test(unit) ? 1 / 60 : /^d/i.test(unit) ? 24 : 1);
 
@@ -146,7 +146,7 @@ export function plainly(raw: string): string {
     .replace(/\bRs\s?(?=\d)/gi, 'INR ');
 }
 /** A date in a passage. One that reads two ways is left out: it is asked, never guessed. */
-const dateIn = (raw: string): { t?: number } => { const d = parseDate(raw); if (d.t) return d; const iso = readDate(raw).iso; return iso ? { t: Date.parse(`${iso.slice(0, 10)}T00:00:00Z`) } : {}; };
+export const dateIn = (raw: string): { t?: number } => { const d = parseDate(raw); if (d.t) return d; const iso = readDate(raw).iso; return iso ? { t: Date.parse(`${iso.slice(0, 10)}T00:00:00Z`) } : {}; };
 /** Somebody else's payment, notice or promise, named only to compare or to explain. */
 const ASIDE = /\b(?:our (?:own )?(?:buyers?|customers?|last|previous|former)|growers?|farmers?|dealers?|customs duty|site owner|landlord|would like|could not accept|we asked for)\b/i;
 const LATE = /\bon time if\b|\b(?:late(?:ness)?|delay\w*|behind|off plan|overdue)\b|\bmisse[sd] the (?:schedule|slot|window)\b/i;
@@ -227,7 +227,9 @@ export function termsIn(text: string, now: number): { terms: TermRead[]; open: O
     // "acknowledges a critical alert within 1 hour and a high alert within 4 hours"
     const levels = [...s.matchAll(/\b(critical|high|medium|low)\b[^\d]{0,40}?\b(\d+(?:\.\d+)?)\s*(minutes?|mins?|hours?|hrs?|days?)\b/gi)];
     const verb = /\back(?:nowledg\w*)?\b/i.test(s) ? 'ackH' : /\bresol(?:v|u)\w*|\bfix(?:ed)?\b/i.test(s) ? 'resolveH' : '';
-    if (levels.length && verb && !(/\back/i.test(s) && /\bresol/i.test(s))) for (const l of levels) take(`${verb}.${l[1].toLowerCase()}` as TermKey, hoursOf(l[2], l[3]), /\b(?:working|business)\b/i.test(s) ? 'It counts working time, and the deadline is kept in plain hours.' : '');
+    // "you answer in 3 hours and it is fixed in 36": two times for one level, so neither is taken here
+    const both = /\b(?:ack|answer|repl(?:y|ies|ied)|respon[ds]|call|phone|ring|react|attend|confirm)/i.test(s) && /\b(?:resol|fix|solv|clos|sort|repair|put right)/i.test(s);
+    if (levels.length && verb && !both) for (const l of levels) take(`${verb}.${l[1].toLowerCase()}` as TermKey, hoursOf(l[2], l[3]), /\b(?:working|business)\b/i.test(s) ? 'It counts working time, and the deadline is kept in plain hours.' : '');
 
     // ---- the agreement reader itself, on the passage with its numbers as figures
     const r = readClientContract(said1);
@@ -298,11 +300,13 @@ export const isDraft = (text: string) => /^[^\n]{0,60}\b(?:DRAFT|UNSIGNED|NOT SI
 export const isOld = (s: string) => /\b(?:superseded|obsolete|do not use|outdated|expired version|old version|cancelled version)\b/i.test(s);
 
 // ---------------- the client's name ----------------
-const LEGAL = String.raw`(?:Sdn\.? Bhd\.?|Pte\.? Ltd\.?|Private Limited|Pvt\.? ?Ltd\.?|Limited|Ltd\.?|LLP|L\.?L\.?C\.?|FZE|FZCO|FZ-LLC|Inc\.?|GmbH|B\.? ?V\.?|N\.? ?V\.?|S\.?A\.?|SARL|S\.?r\.?l\.?|A/?S|ApS|AG|PLC|Corporation|Corp\.?|WLL)`;
-const US = /\b(?:4PL|logistics (?:provider|partner|service|manager)|service provider|lead logistics|freight (?:manager|forwarder)|fourth[- ]party|the provider|partner)\b/i;
+const LEGAL = String.raw`(?:\(Pty\.?\) Ltd\.?|\(Private\) Limited|S\.A\. de C\.V\.?|s\.r\.o\.?|Sp\. z o\.o\.?|d\.o\.o\.?|Kft\.?|Sdn\.? Bhd\.?|Pte\.? Ltd\.?|Private Limited|Pvt\.? ?Ltd\.?|Limited|Ltd\.?|LLP|L\.?L\.?C\.?|FZE|FZCO|FZ-LLC|Inc\.?|GmbH|B\.? ?V\.?|N\.? ?V\.?|S\.?A\.?|SARL|S\.?r\.?l\.?|A/?S|ApS|AG|PLC|Corporation|Corp\.?|WLL|W\.L\.L\.?|JSC|Joint Stock Company|Company Limited|Co\.,? Ltd\.?|Tbk|PLC|Oy|AB|KG|Lda\.?|S\.? ?de R\.?L\.?|Unlimited Company|DAC|SpA|S\.p\.A\.?|Pty\.? Ltd\.?)`;
+/** A letter with an accent is a letter too: the "as" that ends Cortiças is no legal form. */
+const [HERE, THERE] = ['(?<![A-Za-zÀ-ɏ])', '(?![A-Za-zÀ-ɏ])'];
+const US = /\b(?:4PL|logistics (?:provider|partner|service|manager)|service provider|lead logistics|freight (?:manager|forwarder)|fourth[- ]party|the provider|partner|(?:the |freight |transport |logistics )co-?ordinator)\b/i;
 const tidyName = (raw: string) => {
-  const s = words(raw).replace(/^.*?\b(?:between|parties|customer|client)\b\s*:?\s+/i, '').replace(/^[A-Za-z ]{2,24}:\s*/, '').replace(/^(?:M\/s\.?|Messrs\.?)\s+/i, '');
-  const legal = new RegExp(`^(.*?\\b${LEGAL})(?![A-Za-z])`, 'i').exec(s);
+  const s = words(raw).replace(/^.*?\b(?:between|parties|customer|client)\b\s*:?\s+/i, '').replace(/^[A-Za-z ]{2,24}:\s*/, '').replace(/^(?:(?:we|i) (?:are|am|,)|this is)\s+/i, '').replace(/^(?:M\/s\.?|Messrs\.?)\s+/i, '');
+  const legal = new RegExp(`^(.*?${HERE}${LEGAL})${THERE}`, 'i').exec(s);
   return (legal ? legal[1] : s.replace(/\s*[,(].*$/, '')).replace(/^[\s,–—-]+|[\s,;–—-]+$/g, '');
 };
 /** The client's name as an agreement gives it: by its role, on a "Client:" line, or as the party that is not the provider. */
@@ -314,16 +318,19 @@ export function clientIn(text: string): { names: { name: string; passage: string
   if (role) return one(role[1], role[0], role.index);
   const label = /^[ \t]*(?:client|customer|principal|account)(?:\s+name)?[ \t]*[:–-][ \t]*([^\n]{2,90})$/im.exec(t);
   if (label) return one(label[1], label[0], label.index);
+  // "We are Nuru Juu Energy Supplies Limited, of Nairobi. You are our freight coordinator."
+  const we = new RegExp(String.raw`(?:^|[.\n]\s*)We are ((?:[A-Z][\w&'.-]*\s+(?:and\s+|of\s+|&\s+)?){1,6}${LEGAL})${THERE}`, 'm').exec(t);
+  if (we && !US.test(we[1])) return one(we[1], we[0], we.index);
   const two = /\bbetween\s+([^\n]{3,120}?)\s+and\s+([^\n]{3,120}?)(?=[.;(\n]|$)/i.exec(t);
   if (two) {
     const [a, b] = [US.test(two[1]), US.test(two[2])];
     if (a !== b) return one(a ? two[2] : two[1], two[0], two.index);
     return { names: [two[1], two[2]].map((n) => ({ name: tidyName(n), passage: words(two[0]), at: two.index })), sure: false };
   }
-  for (const line of t.matchAll(new RegExp(String.raw`^[ \t]*([^\n]{2,80}?\b${LEGAL})(?![A-Za-z])[^\n]*\b(?:and|appoints?|engages?|hires?)\b[^\n]*$`, 'gim'))) if (/^[A-Z]/.test(line[1].trim()) && US.test(line[0])) return one(line[1], line[0], line.index);
+  for (const line of t.matchAll(new RegExp(String.raw`^[ \t]*([^\n]{2,80}?${HERE}${LEGAL})${THERE}[^\n]*\b(?:and|appoints?|engages?|hires?)\b[^\n]*$`, 'gim'))) if (/^[A-Z]/.test(line[1].trim()) && US.test(line[0])) return one(line[1], line[0], line.index);
   // the letterhead, or the only company the paper names
   const all = new Map<string, { name: string; passage: string; at: number }>();
-  for (const m of t.matchAll(new RegExp(String.raw`(?:^|[:,(]|\s{2,}|\b(?:for|by|from|between|and)\s)\s*(?:For\s+)?((?:[A-Z][\w&'.-]*\s+(?:and\s+|of\s+)?){1,6}(?:${LEGAL}|${LEGAL.toUpperCase()}))(?![A-Za-z])`, 'gm'))) {
+  for (const m of t.matchAll(new RegExp(String.raw`(?:^|[:,(]|\s{2,}|\b(?:for|by|from|between|and)\s)\s*(?:For\s+)?((?:[A-Z][\w&'.-]*\s+(?:and\s+|of\s+|&\s+)?){1,6}(?:${LEGAL}|${LEGAL.toUpperCase()}))(?![A-Za-z])`, 'gm'))) {
     const name = title(tidyName(m[1].replace(/^\W*made up\W+/i, '')));
     if (US.test(name) || all.has(name.toLowerCase())) continue;
     all.set(name.toLowerCase(), { name, passage: words(src.slice(m.index!, m.index! + m[0].length)), at: m.index! + m[0].indexOf(m[1]) });
@@ -335,9 +342,14 @@ const title = (s: string) => (s === s.toUpperCase() && s.length > 6 ? s.toLowerC
 /** Who signs for the client: "For X Private Limited" above a signature line. */
 export function signedBy(text: string): { name: string; passage: string; at: number } | null {
   const t = text.replace(/\r\n/g, ' \n');
-  const m = new RegExp(String.raw`^[ \t]*(?:signed\s+)?for(?: and on behalf of)?[ \t]+([A-Z][^\n]{2,70}?\b${LEGAL})(?![A-Za-z])[ \t]*$`, 'im').exec(t);
+  const m = new RegExp(String.raw`^[ \t]*(?:signed\s+)?for(?: and on behalf of)?[ \t]+([A-Z][^\n]{2,70}?${HERE}${LEGAL})${THERE}[ \t]*$`, 'im').exec(t);
   return m && !US.test(m[0]) ? { name: tidyName(m[1]), passage: words(m[0]), at: m.index } : null;
 }
+/** The legal form a name ends with, said one way: "Pvt. Ltd." and "Private Limited" are one form, "LLP" is another. */
+export const legalForm = (name: string) => {
+  const m = new RegExp(`${HERE}(${LEGAL})\\W*$`, 'i').exec(name.trim())?.[1];
+  return !m ? '' : m.toLowerCase().replace(/pvt/g, 'private').replace(/ltd/g, 'limited').replace(/corporation/g, 'corp').replace(/[^a-z]/g, '');
+};
 /** Pages the document says it has and does not hold. */
 export function pagesMissing(text: string): string {
   const seen = [...text.matchAll(/\bpage\s+(\d{1,3})\s+of\s+(\d{1,3})\b/gi)].map((m) => [Number(m[1]), Number(m[2])]);
@@ -369,7 +381,7 @@ const clockWords = (s: string) =>
     })
     .replace(new RegExp(`\\b(${HOURS})(?=\\s+(?:o['’]clock|in the (?:morning|afternoon|evening)))`, 'gi'), (h) => String(ONES.indexOf(h.toLowerCase())))
     .replace(/\b(\d{1,2})(?:[:.](\d{2}))?\s*(?:o['’]clock\s*)?(?:in the\s+(morning|afternoon|evening)|at night)\b/gi, (_m, h: string, m?: string, p?: string) => `${h}:${m ?? '00'} ${p?.toLowerCase() === 'morning' ? 'am' : 'pm'}`);
-const timesIn = (raw: string) =>
+export const timesIn = (raw: string) =>
   [...clockWords(raw).matchAll(TIME)].flatMap((m) => {
     let h = Number(m[1] ?? m[4] ?? m[6]);
     const min = m[2] ?? m[7] ?? '00';
@@ -384,13 +396,17 @@ const FORCE = /\b(?:must|shall|never|do not|don['’]t|always|only|keep|kept|has
 const OPENER = /^(?:(?:please|kindly|also|note that)\s+)*(?:do not|don['’]t|never|no|keep|handle|store|stack|deliver|separate|protect|load|unload|wear|return|send|use (?:a |an |the )?(?:tail|reefer|covered|fork|pallet|strap)|call (?:the )?(?:site|store|gate|consignee|warehouse|driver))\b/i;
 const DOOR = /\b(?:deliver\w*|unload\w*|receiv\w*|receipt|accepts?|gate|dock|shutter|yard|depot|godown|warehouse|dc|shed|let in|receives|slots?|trailers?|trucks?|lorr(?:y|ies)|containers?|vehicles?|goods|collect\w*|pick[- ]?ups?|dispatch|loading|report)\b/i;
 const LIMIT = /\b(?:after|before|by|until|till|up to|no later than|not later than|later than|latest|last|past|closes?|stops?|shuts?|down at|over at|in by|inside by|between|to)\b/i;
-const PAPER = /\b(?:invoices?|e-?mails?|mails?|documents?|attach\w*|quotes?|quotations?|payments?|tariffs?|turnover|budget|passwords?|meeting|call on|lawyers?|report by|(?:monthly|weekly|the) report|rate card|rates?|posted|informed|in the loop|between us|agreement|contract|proof of delivery|christmas|holidays?|new year)\b/i;
+const PAPER = /\b(?:invoices?|e-?mails?|mails?|documents?|attach\w*|quotes?|quotations?|payments?|tariffs?|turnover|budget|passwords?|meeting|call on|lawyers?|report by|(?:monthly|weekly|the) report|rate card|rates?|posted|informed|in the loop|between us|agreement|contract|proof of delivery|delivery notes?|signed cop(?:y|ies)|christmas|holidays?|new year)\b/i;
 const OVER = /\b(?:was|were|used to|has ended|had been|no longer|in the past|last (?:year|month|week))\b/i;
 const FOR_NOW = /\b(?:until|till|through|for the time being|this week|next week|temporar\w*)\b(?=[^.]*\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|week|month|further|time being)|$)/i;
 /** The instructions a text gives about the goods or the door, one passage at a time, in its own words. */
 export function instructionsIn(text: string): Handling[] {
   const out: Handling[] = [];
+  // the title of a sheet ("LOAD CARE SHEET - for drivers") tells nobody to do anything
+  const title = /^\s*([^\n]+)/.exec(text);
+  const titleEnd = title && !/[.!]\s*$/.test(title[1]) && !/^[^:]{2,30}:\s/.test(title[1].trim()) ? title[0].length : -1;
   for (const b of bitsOf(text).bits) {
+    if (b.at < titleEnd && text.includes('\n')) continue;
     const one = words(b.said).replace(/^(?:[-*•]|\(?\w{1,2}[.)])\s*/, '').replace(/[.;]\s*$/, '');
     if (/^(?:from|to|cc|subject|date|sent)\s*:/i.test(one)) continue;
     const label = LABEL.exec(one);
@@ -398,13 +414,16 @@ export function instructionsIn(text: string): Handling[] {
     if (body.length < 5 || body.length > 240 || /\?$/.test(body) || /(?:INR|USD|EUR|Rs\.?|[₹$€])\s?\d/i.test(body)) continue;
     const paper = PAPER.test(body.replace(/\bproof of delivery\b/i, ''));
     const times = timesIn(body);
-    const door = times.length > 0 && DOOR.test(body) && LIMIT.test(body) && !paper;
+    // "the dispatch office answers the phone until 18:00" is about people at a desk, not about a truck at a door
+    const desk = /\b(?:office|phone|telephone|helpline|help ?desk|reception|counter|canteen|switchboard)\b/i.test(body) && !/\b(?:trucks?|lorr(?:y|ies)|vehicles?|trailers?|containers?|deliver\w*|unload\w*|collect\w*|pick[- ]?ups?|loading|goods)\b/i.test(body);
+    const door = times.length > 0 && DOOR.test(body) && LIMIT.test(body) && !paper && !desk;
     const goods = CARE.test(body) && FORCE.test(body) && !paper;
     const bare = OPENER.test(body) && (CARE.test(body) || /\b(?:deliver|unload|load)\b/i.test(body)) && !paper;
     if (!label && !door && !goods && !bare) continue;
     const noClock = !times.length && /\b(?:sunset|sunrise|after dark|before dark|before lunch|by lunch|nightfall|daylight)\b/i.test(body);
     const twoTimes = door && new Set([...times, ...(/\bmidnight\b/i.test(body) ? ['24:00'] : [])]).size > 1 && /\b(?:but|except|unless|on days when|when an?)\b/i.test(body) && /\b(?:midnight|\d)/i.test(body);
     const told = /\b(?:I|we) (?:was|were|have been) told\b|\b(?:I|we) (?:heard|think|believe)\b|\bapparently\b|\bplease check\b/i.test(body);
+    if (/\btoleran\w*|\b(?:is|are|counts? as|called) late\b/i.test(body)) continue; // when something counts as late is a term, not a duty
     if (OVER.test(body.replace(/\b(?:was|were) told\b/gi, '')) && !label) continue;
     const out1 = /\b(?:collect\w*|pick[- ]?ups?|dispatch|loading|loaded)\b/i.test(body) && !/\b(?:deliver\w*|unload\w*|accepts?)\b/i.test(body);
     out.push({
@@ -413,7 +432,7 @@ export function instructionsIn(text: string): Handling[] {
       at: b.at,
       ...(door ? { cutoff: `${times[times.length > 1 && /\b(?:between|from|to)\b|[-–]/i.test(body) ? times.length - 1 : 0]}${/\blocal\b/i.test(body) ? ' local' : ''}` } : {}),
       step: door ? (out1 ? 'PICKED_UP' : 'DELIVERED') : /\b(?:deliver\w*|unload\w*|appointment|consignee|store appointment|gate|dock)\b/i.test(body) && !out1 ? 'DELIVERED' : 'PICKED_UP',
-      ...(noClock ? { doubt: 'It gives no time by the clock.' } : twoTimes ? { doubt: 'It gives one time as a rule and another for some days.' } : told ? { doubt: 'The writer passes it on and is not sure of it.' } : FOR_NOW.test(body) && !door ? { doubt: 'It holds for a time only, and an instruction in the OS stays until it is taken out.' } : HEDGE.test(body.replace(/\bonly\b(?!\s+(?:if|when|where))/gi, ' ')) ? { doubt: 'The passage puts a condition on it.' } : {}),
+      ...(/\b(?:before|after|until|with|without|under|over|for) (?:that|this|it|them|those|then)$/i.test(body) && !/,/.test(body) ? { doubt: 'It points back at the sentence before it.' } : noClock ? { doubt: 'It gives no time by the clock.' } : twoTimes ? { doubt: 'It gives one time as a rule and another for some days.' } : told ? { doubt: 'The writer passes it on and is not sure of it.' } : FOR_NOW.test(body) && !door ? { doubt: 'It holds for a time only, and an instruction in the OS stays until it is taken out.' } : HEDGE.test(body.replace(/\bonly\b(?!\s+(?:if|when|where))/gi, ' ')) ? { doubt: 'The passage puts a condition on it.' } : {}),
     });
   }
   return out;

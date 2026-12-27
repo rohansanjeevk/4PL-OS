@@ -15,10 +15,12 @@ import { money } from './audit';
 import { bareName, type Ccy } from './orders';
 import { fold, type Gazetteer } from './places';
 import { CLIENTS, LOC, PARTIES, type Location } from './ref';
-import { clientIn, flat, instructionsIn, isDraft, isOld, lineOf, pagesMissing, saysFirst, signedBy, swapsIn, termsIn, words, type Handling, type OpenTerm } from './setuptext';
-import { ccysIn, countryOf, EACH, look, moneyCols, otherCcy, perIn, sheetIs, spare, styleIn, TABLE, truckIn, unpivot, unread, USED, type TableKind } from './setuptables';
-import { badGrouping, blocksOf, propose, splitPairs, termsSheet, type Block } from './setupsheet';
-import { bothWays, cleanRows, column, dateStyle, isAmbiguous, plainNumber, questions, withCurrency, type Answers, type Clean, type Table } from './sheetclean';
+import { clientIn, flat, instructionsIn, isDraft, legalForm, isOld, lineOf, pagesMissing, saysFirst, signedBy, swapsIn, termsIn, words, type Handling, type OpenTerm } from './setuptext';
+import { ccysIn, countryOf, EACH, look, moneyCols, otherCcy, perIn, sheetIs, spare, splitMoney, styleIn, TABLE, truckIn, unpivot, unread, USED, type TableKind } from './setuptables';
+import { FACT, lastTime, plain as plainWords, likelyDuty, likelyTerms, linesOf, quantities, weighs, type Line } from './setupleft';
+import { gridOf, heldIn, oneSize, sizeWords } from './setupgrid';
+import { badGrouping, blocksOf, holds, propose, splitPairs, termsSheet, type Block } from './setupsheet';
+import { bothWays, cleanRows, column, dateStyle, isAmbiguous, plainNumber, questions, readDate, withCurrency, type Answers, type Clean, type Table } from './sheetclean';
 import { matchPlace, modeOf, type NamePick } from './shipsheet';
 import type { SheetMapping } from './sheets';
 
@@ -55,6 +57,7 @@ export const SECTIONS = {
   deadlines: 'Exception deadlines',
   handling: 'Handling instructions',
   billing: 'Agreement and billing terms',
+  left: 'Seen and not placed',
 } as const;
 export type SectionId = keyof typeof SECTIONS;
 export type ReadBy = 'rules' | 'claude' | 'person';
@@ -104,7 +107,7 @@ export interface FileReport {
   why: string;
   /** what was taken from it */
   took: string;
-  problems: { where: string; msg: string }[];
+  problems: { where: string; msg: string; /** the row itself, when leaving it out is for a person to agree to */ row?: string }[];
   /** text in the file written to steer a reader; quoted, never followed */
   injection?: string;
   /** passages with something in them that no rule could settle */
@@ -198,6 +201,8 @@ const up1 = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 export const dayOf = (t: number) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(t);
 const isoMs = (iso?: string) => (iso ? Date.parse(`${iso.slice(0, 10)}T00:00:00Z`) : NaN);
 const isoDay = (v: string | undefined) => (v && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : undefined);
+/** A file's name as words: "rates_32ft.csv" is "rates 32ft". */
+const titleOf = (name: string) => name.replace(/\.\w+$/, '').replace(/[_-]+/g, ' ');
 const many = (n: number, one: string, more = `${one}s`) => `${n.toLocaleString('en-IN')} ${n === 1 ? one : more}`;
 const uniq = <T,>(l: T[]) => [...new Set(l)];
 
@@ -206,6 +211,14 @@ export const PRACTICE_ONLY = true;
 const MARK = /\bmade[\s-]?up\b|\bsimulated\b|\bfictional\b|\bfictitious\b|\bpractice (?:data|file|client|sample)\b|\bsample data\b/i;
 const allText = (f: DropFile) => f.text ?? (f.sheets ?? []).map((s) => s.rows.map((r) => r.join(' ')).join('\n')).join('\n');
 export const saysPractice = (f: DropFile) => MARK.test(allText(f)) || MARK.test(f.name.replace(/[_-]+/g, ' '));
+
+/** Names the files give as carriers, in a column that says so: a price table's columns are checked against them. */
+const carriersIn = (files: DropFile[]) => uniq(files.flatMap((f) => (f.sheets ?? []).flatMap((s) => kept(s.rows, 'carriers', () => {
+  const at = s.rows.findIndex((r) => r.some((c) => CARRIER_HEAD.test(c.trim())));
+  const j = at < 0 ? -1 : s.rows[at].findIndex((c) => CARRIER_HEAD.test(c.trim()));
+  return j < 0 ? [] : s.rows.slice(at + 1).map((r) => (r[j] ?? '').trim()).filter((v) => /[A-Za-z]{3}/.test(v));
+}))));
+const CARRIER_HEAD = /^(?:carrier|transporter|haulier|hauler|shipping line|line|airline|trucker|truck by|moved by|logistics partner|transport company|by)(?: name)?$/i;
 
 /** Edits between two short names, stopping early once they are plainly different. */
 function edits(a: string, b: string): number {
@@ -236,12 +249,19 @@ export function textIs(name: string, text: string): { kind: FileKind; why: strin
   if (readByRules(text).terms.some((t) => t.kind === 'base')) return { kind: 'carrier', why: 'it states freight rates' };
   if (/\b(?:to all dealers|dear dealers?|circular to)\b/i.test(head)) return null; // written to somebody else
   const parts = new Set(termsIn(text, 0).terms.map((t) => t.key)).size;
+  if (/\bletter of agreement\b/i.test(`${name} ${head}`) && !/^(?:from|to|subject|sent|cc)\s*:/im.test(head) && parts > 1) return { kind: 'agreement', why: 'it calls itself a letter of agreement and sets terms' };
   if (/\b(?:letter of (?:award|intent)|award you)\b/i.test(head) && parts > 2) return { kind: 'agreement', why: 'it awards the work and sets its terms' };
   if (/^\W*minutes\b/im.test(head)) return { kind: 'annex', why: 'it is the minutes of a meeting' };
+  if (!/^(?:from|to|subject|sent|cc)\s*:/im.test(head) && !/\.(eml|msg)$/i.test(name) && new Set(likelyTerms(readLines({ name, text }), { refs: new Set(), paper: true }).map((x) => x.key)).size > 5) return { kind: /\b(?:annex|annexure|amendment|addendum|appendix|schedule [a-z0-9])\b/i.test(head) ? 'annex' : 'agreement', why: 'it sets out the terms of the work' };
   if (/^(?:from|to|subject|sent|cc)\s*:/im.test(head) || /\.(eml|msg)$/i.test(name) || /^\s*(?:hi|dear|hello|please|good (?:morning|afternoon))\b/im.test(head)) return { kind: 'mail', why: 'it is written as a message' };
-  if (/\b(?:annex|annexure|amendment|addendum|schedule [a-z0-9])\b/i.test(head)) return { kind: 'annex', why: 'it calls itself an annex or amendment' };
+  if (/\b(?:annex|annexure|appendix|amendment|addendum|schedule [a-z0-9])\b/i.test(head)) return { kind: 'annex', why: 'it calls itself an annex or amendment' };
   if (/\b(?:agreement|contract|terms of service|work order|term sheet|scope of work)\b/i.test(head) || parts > 1) return { kind: 'agreement', why: 'it is written as an agreement' };
-  if (instructionsIn(text).length) return { kind: 'mail', why: 'it gives handling instructions' };
+  const all = readLines({ name, text });
+  const likely = new Set(likelyTerms(all, { refs: new Set(), paper: true }).map((x) => x.key));
+  if (likely.size > 2) return { kind: 'agreement', why: 'it sets out terms' };
+  if (instructionsIn(text).length || all.some(likelyDuty)) return { kind: 'mail', why: 'it gives handling instructions' };
+  if (likely.size) return { kind: 'mail', why: 'it speaks of the terms' };
+  if (all.some((l) => weighs(l) && !FACT.test(l.s))) return { kind: 'mail', why: 'it is a note with something in it to check' };
   return null;
 }
 
@@ -310,6 +330,17 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
     items.push(i);
     return i;
   };
+  /** A passage nobody placed, as a question. A person says what it is, or that it sets nothing up. */
+  const leftOver = (x: { id: string; src: Src; why: string }) => {
+    const i = push({ id: x.id, section: 'left', label: `${x.src.file}, ${x.src.where}`, options: [{ id: 'none', value: 'none', text: 'It sets nothing up', src: [x.src] }, { id: 'load', value: 'load', text: 'An instruction for loading or collection', src: [] }, { id: 'unload', value: 'unload', text: 'An instruction for delivery', src: [] }, ...LEFT_TERMS.map((k) => ({ id: `term:${k}`, value: k, text: `A term: ${termName(k).toLowerCase()}`, src: [] }))], ask: { q: 'Does this belong in the setup?', why: x.why, toClient: '' } });
+    const a = settled(i)?.id;
+    const said: Src = { ...x.src, by: 'person' };
+    if (a === 'load' || a === 'unload') push({ id: `handling:${x.id}`, section: 'handling', step: a === 'load' ? 'PICKED_UP' : 'DELIVERED', label: 'All shipments', options: [{ id: 'kept', value: x.src.passage, text: x.src.passage, src: [said] }] });
+    else if (a?.startsWith('term:') && !items.some((y) => y.id === a)) {
+      const key = a.slice(5) as TermKey;
+      push({ id: a, section: TERM_SECTION(key), label: termName(key), options: [], typed: key.startsWith('penalty') ? 'inr' : /Days$/.test(key) ? 'days' : 'hours', ask: { q: `What should “${termName(key).toLowerCase()}” be?`, why: `${x.src.file} says: “${x.src.passage}”`, toClient: `Please confirm ${TERM_CLIENT[key] ?? termName(key).toLowerCase()}.` } });
+    }
+  };
   const yesNo = (yes: string, no: string, src: Src[]): Option[] => [{ id: 'yes', value: 'yes', text: yes, src }, { id: 'no', value: 'no', text: no, src: [] }];
 
   // ---- 1. sort the pile
@@ -364,15 +395,27 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
       blocks.forEach((b, n) => {
         const part = blocks.length > 1 ? `${n + 1}` : '';
         const label = `${f.name}${sheet ? `, sheet ${sheet}` : ''}${part ? `, table ${part}` : ''}`;
-        const rows = kept(b.rows, `pairs:${gaz.places.length}`, () => splitPairs(b.rows, look(b.rows, 'shipments').table.headerRow - 1, gaz) ?? b.rows);
+        const rows = kept(b.rows, `pairs:${gaz.places.length}`, () => splitMoney(splitPairs(b.rows, look(b.rows, 'shipments').table.headerRow - 1, gaz) ?? b.rows));
         const top = look(rows, 'shipments').table;
         const is = kept(rows, 'is', () => sheetIs(rows));
         const where = [sheet, part && `table ${part}`].filter(Boolean).join(', ') || undefined;
+        // lanes down the side and a carrier over each column of prices: read as one row per price
+        const grid = kept(rows, `grid:${gaz.places.length}`, () => gridOf(rows, gaz, carriersIn(files), titleOf(f.name)));
+        if (grid) {
+          const at = `${f.name}${where ? `/${where}` : ''}`;
+          const names1 = grid.carriers.map((c) => `“${c}”`).join(', ');
+          if (!grid.sure) {
+            const i = push({ id: `kind:${at}`, section: 'files', label, options: [{ id: 'rates', value: 'rates', text: 'Yes, each is a carrier', src: [{ file: f.name, where: `row ${b.from[0] ?? 1}`, passage: `${names1}: a column of prices each`, by: 'rules' }] }, { id: 'none', value: 'none', text: 'Leave it out', src: [] }], ask: { q: `Are ${names1} the carriers in ${label}?`, why: 'It looks like a price table with a column per carrier, and nothing else names them.', toClient: `In ${f.name}, are ${names1} the carriers, each with its own price?` } });
+            if (settled(i)?.id !== 'rates') return void rep('unknown', 'it looks like a price table with a column per carrier, so it waits for your yes', where);
+          }
+          const r = rep('rates', `it has a column of prices for each of ${many(grid.carriers.length, 'carrier')}`, where);
+          for (const x of grid.none) r.problems.push({ where: `row ${b.from[x.row - 1] ?? x.row}`, msg: `no price for ${x.what}` });
+          return void tables.push({ name: f.name, sheet: where, rows: grid.rows, from: grid.from.map((n) => b.from[n - 1] ?? n), notes: b.notes, kind: 'rates', rep: r });
+        }
         if (is) return void tables.push({ name: f.name, sheet: where, rows, from: b.from, notes: b.notes, kind: is.kind, rep: rep(is.kind, is.why, where) });
         // headings nobody knows: what the cells look like is proposed, as one question, and used on a yes
         const known1 = (k: TableKind): SheetMapping => Object.fromEntries(look(rows, k).matches.filter((m) => m.how === 'name' && !m.doubt).map((m) => [m.field.key, m.column]));
         const guess = is ? null : kept(rows, `guess:${gaz.places.length}`, () => propose(top, known1, gaz));
-        if (part && !guess) return void rep('unknown', 'a second table on the sheet, and none of its columns is one this can read', where);
         const kinds: TableKind[] = ['rates', 'shipments', 'orders', 'sites', 'carriers', 'invoices'];
         const cols = guess ? Object.entries(guess.map).filter(([k]) => USED[guess.kind].includes(k)).map(([k, h]) => `“${h}” is the ${(TABLE[guess.kind].fields.find((x) => x.key === k)?.label ?? k).toLowerCase()}`) : [];
         const at = `${f.name}${where ? `/${where}` : ''}`;
@@ -380,7 +423,7 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
           id: `kind:${at}`,
           section: 'files',
           label,
-          options: [...(guess ? [{ id: guess.kind, value: guess.kind, text: `Yes, ${FILE_KINDS[guess.kind].toLowerCase()}`, src: [{ file: f.name, where: `row ${b.from[top.headerRow - 1] ?? 1}`, passage: `${cols.join(', ')}.`, by: 'rules' as const }] }] : []), ...kinds.filter((k) => k !== guess?.kind).map((k) => ({ id: k, value: k, text: FILE_KINDS[k], src: [] })), { id: 'none', value: 'none', text: 'Leave it out', src: [] }],
+          options: [...(guess ? [{ id: guess.kind, value: guess.kind, text: `Yes, ${FILE_KINDS[guess.kind].toLowerCase()}`, src: [{ file: f.name, where: `row ${b.from[top.headerRow - 1] ?? 1}`, passage: `${cols.join(', ')}.`, by: 'rules' as const }] }] : []), ...kinds.filter((k) => k !== guess?.kind).map((k) => ({ id: k, value: k, text: FILE_KINDS[k], src: [] })), { id: 'none', value: 'none', text: 'Leave it out', src: rows.map((r, j) => ({ r, j })).filter((x) => x.r.some((c) => c.trim())).slice(0, 10).map((x) => ({ file: f.name, where: `row ${b.from[x.j] ?? x.j + 1}`, passage: x.r.filter((c) => c.trim()).join(' · ').slice(0, 300), by: 'rules' as const })) }],
           ask: guess ? { q: `Is ${label} read the right way?`, why: `Its headings are new to the OS. By what stands in them: ${cols.join(', ')}.`, toClient: '' } : { q: `What is ${label}?`, why: 'Its columns fit none of the kinds this can read.', toClient: '' },
         });
         const kind = settled(i)?.id;
@@ -396,7 +439,7 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
   // a draft beside a signed agreement is left out until a person says otherwise
   if (texts.some((t) => t.kind === 'agreement' && !isDraft(t.text)))
     for (const t of texts.filter((x) => (x.kind === 'agreement' || x.kind === 'annex') && isDraft(x.text))) {
-      const i = push({ id: `old:${t.name}`, section: 'files', label: t.name, options: [{ id: 'leave', value: 'leave', text: 'Leave the draft out', src: [{ file: t.name, where: 'line 1', passage: words(t.text.trim().split('\n')[0]).slice(0, 160), by: 'rules' }] }, { id: 'use', value: 'use', text: 'Set it beside the signed one', src: [] }], ask: { q: `Does the draft ${t.name} still matter?`, why: 'It is a draft, and a signed agreement is here too.', toClient: '' } });
+      const i = push({ id: `old:${t.name}`, section: 'files', label: t.name, options: [{ id: 'leave', value: 'leave', text: 'Leave the draft out', src: [{ file: t.name, where: 'line 1', passage: words(t.text.trim().split('\n')[0]).slice(0, 160), by: 'rules' }, ...inDraft(t)] }, { id: 'use', value: 'use', text: 'Set it beside the signed one', src: [] }], ask: { q: `Does the draft ${t.name} still matter?`, why: `It is a draft, and a signed agreement is here too.${inDraft(t).length ? ' What it would set is shown with it.' : ''}`, toClient: inDraft(t).length ? `${t.name} is a draft. Has it been agreed since, or may we leave it out?` : '' } });
       if (settled(i)?.id === 'use') continue;
       texts.splice(texts.indexOf(t), 1);
       t.rep.why = 'it is a draft beside a signed agreement, so nothing is taken from it';
@@ -418,14 +461,25 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
     per?: RateData['basis'];
     /** a currency the OS does not price in, when the sheet names one */
     foreign?: string;
+    /** rows of an order sheet that wait until a person says whose the unnumbered rows are */
+    held: Set<number>;
+    /** the cells of a row that no field took, with their headings */
+    spareCells: (at: number) => [string, string][];
+    /** a row in its own words, each cell under its heading */
+    line: (at: number) => string;
+    /** the one truck or container the lines above the table, or the file's name, give for every price */
+    size?: string;
+    /** a column the rates may hang on, while what it means is a question */
+    hangs?: string;
     recs: { /** what a remark on the row, or a line above it, says that a person should weigh */ said: string; row: number; /** its place in the cleaned rows */ at: number; get: (k: string) => string; raw: (k: string) => string; src: (...keys: string[]) => Src }[];
   }
   const reads: Read[] = tables.map((t) => {
     const at = t.sheet ? `${t.name}/${t.sheet}` : t.name;
     const { spec } = TABLE[t.kind];
     // a column of rates per container size becomes a row per size; `rowNo` keeps the sheet's own numbers
-    const wide = t.kind === 'rates' ? kept(t.rows, 'wide', () => unpivot(t.rows)) : null;
-    const { table: shared, matches, above } = look(wide?.rows ?? t.rows, t.kind, t.said);
+    const wide = t.kind === 'rates' ? kept(t.rows, 'wide', () => withDates(unpivot(t.rows), t.rows)) : null;
+    const { table: shared, matches, above: over } = look(wide?.rows ?? t.rows, t.kind, t.said);
+    const above = t.kind === 'rates' ? [over, titleOf(t.name)].filter(Boolean).join(' · ') : over;
     const table = { ...shared, rows: shared.rows.map((r) => [...r]) }; // rows are filled in below; the kept table stays as it was read
     const rowNo = (n: number) => t.from[(wide?.from[n - 1] ?? n) - 1] ?? n;
     const map: SheetMapping = {};
@@ -466,10 +520,17 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
       const a = settled(i)?.id;
       if (a && a !== 'none') map.rate = a;
     }
+    // a column of trucks or containers under a heading nobody listed: "Trailer: Mega trailer"
+    if (t.kind === 'rates' && !map.equipment) {
+      const h = table.headers.find((x) => x && !Object.values(map).includes(x) && (() => { const v = column(table, x); return v.length > 0 && v.every((c) => sizeWords(c.v)); })());
+      if (h) map.equipment = h;
+    }
+    let hangs = '';
     if (t.kind === 'rates' && !map.equipment)
       for (const h of unread(table, Object.values(map))) {
         const i = push({ id: `what:${at}:${h}`, section: 'files', label: `${t.name}, column “${h}”`, options: yesNo('The truck or container the rate is for', 'Nothing the rate depends on', [{ file: t.name, where: `row ${rowNo(table.headerRow)}`, passage: `${h}: ${column(table, h)[0]?.v ?? ''}`, by: 'rules' }]), ask: { q: `What does “${h}” say about a rate?`, why: 'It changes from row to row, and a rate may hold only for that.', toClient: `In ${t.name}, what does the column “${h}” mean?` } });
         if (settled(i)?.id === 'yes') map.equipment ??= h;
+        else if (!settled(i)) hangs ||= h;
       }
     const said: Answers = {};
     for (const h of Object.values(map)) if (h && styleIn(h)) said[`date:${h}`] = styleIn(h)!;
@@ -502,12 +563,30 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
       const j = table.headers.indexOf(map[spec.weight!]);
       clean.rows.forEach((r, i) => { if (i >= table.headerRow && r[j] && Number(r[j])) r[j] = String(+(Number(r[j]) * 100).toFixed(3)); });
     }
+    // a column that writes its dates both ways cannot say how to read one that fits either: those rows wait for a person
+    const twice = clean.bad.filter((b) => /could be two dates/.test(b.msg) && !items.some((i) => i.id === `date:${map[b.field]}:${at}` && !settled(i)));
+    if (twice.length) {
+      const rowsOf = uniq(twice.map((b) => b.row));
+      const i = push({
+        id: `mixed:${at}`,
+        section: 'files',
+        label: t.name,
+        options: [{ id: 'leave', value: 'leave', text: 'Go on without those dates', src: rowsOf.slice(0, 12).map((n) => ({ file: t.name, where: `row ${rowNo(n)}`, passage: lineAt(table, n - 1), by: 'rules' as const })) }, { id: 'dmy', value: 'dmy', text: 'They are day first', src: [] }, { id: 'mdy', value: 'mdy', text: 'They are month first', src: [] }],
+        ask: { q: `Which day is meant on ${many(rowsOf.length, 'row')} of ${t.name}?`, why: `The sheet writes some dates day first and some month first, and ${uniq(twice.map((b) => table.rows[b.row - 1][table.headers.indexOf(map[b.field])]?.trim())).slice(0, 4).join(', ')} fit both.`, toClient: `In ${t.name}, some dates are day first and some month first. Which day is ${uniq(twice.map((b) => table.rows[b.row - 1][table.headers.indexOf(map[b.field])]?.trim())).slice(0, 6).join(', ')}?` },
+      });
+      const a = settled(i)?.id;
+      if (a === 'dmy' || a === 'mdy') for (const b of twice) { const j = table.headers.indexOf(map[b.field]); clean.rows[b.row - 1][j] = readDate(table.rows[b.row - 1][j], a).iso ?? ''; }
+    }
     const problems = clean.bad.filter((b) => !/unit of|could be two dates/.test(b.msg));
-    t.rep.problems.push(...problems.map((b) => ({ where: `row ${rowNo(b.row)}`, msg: b.msg })));
+    t.rep.problems.push(...problems.map((b) => ({ where: `row ${rowNo(b.row)}`, msg: b.msg, row: lineAt(table, b.row - 1) })));
+    const line = (n: number) => lineAt(table, n);
     const recs: Read['recs'] = [];
-    // a sheet that names the carrier once for a group of rows
+    // a sheet that names the carrier, or the order, once for a group of rows
     let fill = false;
-    const cj = map.carrier ? table.headers.indexOf(map.carrier) : -1;
+    const held = new Set<number>(); // rows such a question holds, until it is answered
+    const idKey = t.kind === 'orders' ? 'po' : 'carrier';
+    const one = t.kind === 'orders' ? 'order' : 'carrier';
+    const cj = map[idKey] ? table.headers.indexOf(map[idKey]) : -1;
     if (cj >= 0) {
       let above1 = '';
       const gaps: number[] = [];
@@ -517,8 +596,9 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
         else if (above1) gaps.push(i + 1);
       });
       if (gaps.length) {
-        const i = push({ id: `fill:${at}`, section: 'files', label: t.name, options: yesNo('Yes, the carrier above', 'No, leave those rows out', []), ask: { q: `In ${t.name}, do rows with no carrier belong to the carrier above?`, why: `${gaps.length === 1 ? `Row ${rowNo(gaps[0])} leaves` : `${gaps.length} rows, from row ${rowNo(gaps[0])}, leave`} it blank.`, toClient: `In ${t.name}, does a row with no carrier belong to the carrier named above it?` } });
+        const i = push({ id: `fill:${at}`, section: 'files', label: t.name, options: yesNo(`Yes, the ${one} above`, 'No, leave those rows out', gaps.slice(0, 12).map((n) => ({ file: t.name, where: `row ${rowNo(n)}`, passage: line(n - 1), by: 'rules' as const }))), ask: { q: `In ${t.name}, do rows with no ${one === 'order' ? 'order number' : 'carrier'} belong to the ${one} above?`, why: `${gaps.length === 1 ? `Row ${rowNo(gaps[0])} leaves` : `${gaps.length} rows, from row ${rowNo(gaps[0])}, leave`} it blank.`, toClient: `In ${t.name}, does a row with no ${one === 'order' ? 'order number' : 'carrier'} belong to the ${one} named above it?` } });
         fill = settled(i)?.id === 'yes';
+        if (t.kind === 'orders' && !settled(i)) for (const n of gaps) { held.add(n - 1); for (let k = n - 2; k >= table.headerRow; k--) if (clean.rows[k]?.[cj]) { held.add(k); break; } }
       }
       if (fill) {
         let last = '';
@@ -551,14 +631,14 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
         src: (...keys) => ({ file: t.name, where: `${t.sheet ? `${t.sheet}, ` : ''}row ${rowNo(i + 1)}`, passage: keys.filter((k) => raw(k)).map((k) => `${map[k]}: ${raw(k)}`).join(' · '), by: 'rules' }),
       });
     });
-    return { name: t.name, at, kind: t.kind, rep: t.rep, table, map, clean, answers: said, per: perIn(map.rate ?? '') ?? perIn(above), foreign, recs };
+    return { name: t.name, at, kind: t.kind, rep: t.rep, table, map, clean, line, held, spareCells: (n: number) => table.headers.flatMap((h, j): [string, string][] => (h && !Object.values(map).includes(h) && table.rows[n]?.[j]?.trim() ? [[h, table.rows[n][j].trim()]] : [])), answers: said, ...(t.kind === 'rates' && !map.equipment && !hangs && oneSize(above) ? { size: oneSize(above) } : {}), per: perIn(map.rate ?? '') ?? perIn(above), foreign, ...(hangs ? { hangs } : {}), recs };
   });
   const of = (k: TableKind) => reads.filter((r) => r.kind === k);
   for (const r of of('shipments')) {
     for (const x of r.recs) {
-      if (!x.get('ref') && !x.get('origin')) continue;
+      if (!x.get('ref') && !x.get('origin') && !x.get('destination')) continue;
       if (/\bcancel/i.test(r.table.rows[x.at].join(' '))) {
-        r.rep.problems.push({ where: `row ${x.row}`, msg: `${x.get('ref') || 'the shipment'} is marked cancelled, so it is left out` });
+        r.rep.problems.push({ where: `row ${x.row}`, msg: `${x.get('ref') || 'the shipment'} is marked cancelled, so it is left out`, row: r.line(x.at) });
         continue;
       }
       const kg = Number(x.get('weight'));
@@ -590,11 +670,12 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
     const each = r.table.headers.find((h) => EACH.test(h) && /\b(?:kgs?|mt|weight|wt|gross)\b/i.test(h));
     for (const x of r.recs) {
       if (!x.get('po')) {
-        r.rep.problems.push({ where: `row ${x.row}`, msg: 'no order number' });
+        if (r.held.has(x.at)) continue; // the question about those rows shows it
+        r.rep.problems.push({ where: `row ${x.row}`, msg: 'no order number', row: r.line(x.at) });
         continue;
       }
       const kg = Number(x.get('weight'));
-      crew.orders.push({ file: r.name, row: x.row, po: x.get('po'), client: x.get('client'), from: x.get('origin'), to: x.get('destination'), ready: isoDay(x.get('ready')), required: isoDay(x.get('required')), ...(kg > 0 && x.get('weight') ? { weightKg: kg } : {}), ...(!r.map.weight && each ? { ask: `the sheet gives “${each}”, not the weight of the order` } : r.map.weight && !x.raw('weight') ? { ask: 'it has no weight' } : under(x) ? { ask: `its gross weight, ${x.raw('weight')}, is below its net weight, ${r.table.rows[x.at][net]}` } : x.said ? { ask: `the file says of it: “${x.said}”` } : badGrouping(x.raw('weight')) ? { ask: `“${x.raw('weight')}” may be mistyped` } : {}) });
+      crew.orders.push({ file: r.name, row: x.row, po: x.get('po'), client: x.get('client'), from: x.get('origin'), to: x.get('destination'), ready: isoDay(x.get('ready')), required: isoDay(x.get('required')), ...(kg > 0 && x.get('weight') ? { weightKg: kg } : {}), ...(r.held.has(x.at) ? { ask: 'rows with no order number stand under it, and they may be part of it' } : !r.map.weight && each ? { ask: `the sheet gives “${each}”, not the weight of the order` } : r.map.weight && !x.raw('weight') ? { ask: 'it has no weight' } : under(x) ? { ask: `its gross weight, ${x.raw('weight')}, is below its net weight, ${r.table.rows[x.at][net]}` } : x.said ? { ask: `the file says of it: “${x.said}”` } : badGrouping(x.raw('weight')) ? { ask: `“${x.raw('weight')}” may be mistyped` } : {}) });
     }
     // two revisions of one order are not two lines of it
     const rev = r.table.headers.findIndex((h) => /^(?:rev(?:ision)?|ver(?:sion)?|amend(?:ment)?)\b/i.test(h));
@@ -661,6 +742,12 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
         else if (like === 'near' && opts.length === 1) (why ||= 'The files write the name differently.'), add(h.name, h.srcs);
       }
       if (opts.length > 1 && !why) why = 'The documents name different clients.';
+      // one name with two legal forms is two companies, or a slip that ends up on every invoice
+      const forms = new Map(said.filter((x) => legalForm(x.name) && sameName(x.name, String(opts[0].value)) === 'same').map((x) => [legalForm(x.name), x]));
+      if (forms.size > 1) {
+        opts.splice(0, 1, ...[...forms.values()].map((x) => ({ id: `name:${fold(x.name)}`, value: x.name, text: x.name, src: said.filter((y) => sameName(y.name, x.name) === 'same' && legalForm(y.name) === legalForm(x.name)).map((y) => y.src) })));
+        why ||= 'The documents give the name with different legal forms.';
+      }
     } else if (confirmed.length) {
       for (const h of confirmed) add(h.name, [...h.inDoc, ...h.srcs]);
       if (opts.length > 1) why = 'More than one name on the sheets is in the agreement.';
@@ -677,7 +764,9 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
 
   // ---- 4. the terms, from every text, side by side where they differ
   {
-    const found = new Map<TermKey, { t: { value: number | string }; src: Src; doubt: string }[]>();
+    const found = new Map<TermKey, { t: { value: number | string }; src: Src; doubt: string; likely?: boolean }[]>();
+    const likely: { key: TermKey; own: boolean; x: { t: { value: number | string }; src: Src; doubt: string; likely: true } }[] = [];
+    const refsSeen = new Set([...crew.orders.map((o) => o.po), ...crew.shipments.map((x) => x.ref)].filter(Boolean).map((r) => r.toLowerCase()));
     const opened: { o: OpenTerm; src: Src }[] = [];
     const firsts: string[] = [];
     const agreements = texts.filter((t) => t.kind === 'agreement');
@@ -698,6 +787,19 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
         const doubt = draft ? 'The document is a draft, or not signed.' : gone && MONEY_TERMS(t.key) ? `${up1(gone)} is missing, and it may change this.` : f.kind === 'mail' ? 'Only a message says it, not the agreement.' : t.doubt;
         found.set(t.key, [...(found.get(t.key) ?? []), { t, src: { file: f.name, where: lineOf(f.text, t.at), passage: t.passage, by: 'rules' }, doubt }]);
       }
+      // what the words around a passage point at: a term nothing else gave is asked, and a figure that differs from the one
+      // already read stands beside it
+      for (const m of likelyTerms(readLines(f), { refs: refsSeen, paper })) {
+        const src: Src = { file: f.name, where: lineOf(f.text, m.at), passage: m.said, by: 'rules' };
+        const had = found.get(m.key) ?? [];
+        if (had.some((x) => x.src.file === f.name && touches(x.src.passage, m.said) && !x.likely)) continue;
+        if (m.value === undefined) {
+          if (!opened.some((x) => x.o.key === m.key && x.src.file === f.name) && !had.some((x) => x.src.file === f.name)) opened.push({ o: { key: m.key, passage: m.said, at: m.at, why: m.why }, src });
+          continue;
+        }
+        if (had.some((x) => x.t.value === m.value && !x.likely)) continue;
+        likely.push({ key: m.key, own: m.own, x: { t: { value: m.value }, src, doubt: f.kind === 'mail' ? 'Only a message says it, not the agreement.' : m.why, likely: true } });
+      }
       const took = all.length;
       for (const t of told.claude?.[f.name]?.terms ?? []) {
         const at = locate(f.text, t.evidence);
@@ -706,6 +808,15 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
         if (!had) found.set(t.key, [...(found.get(t.key) ?? []), { t, src: { file: f.name, where: lineOf(f.text, at), passage: words(t.evidence), by: 'claude' }, doubt: 'Claude read this, and the rules did not. Check it against the passage.' }]);
       }
       if (took) f.rep.took = many(took, 'term');
+    }
+    for (const l of likely) {
+      const had = found.get(l.key) ?? [];
+      // beside a term that is already read, only a sentence that names the subject itself counts as another answer
+      // a sentence that repeats the value and gives another one beside it is about the same thing
+      const beside = had.some((x) => !x.likely && typeof x.t.value === 'number' && quantities(plainWords(l.x.src.passage)).some((q) => [q.v, q.h, q.h / 24].includes(x.t.value as number)));
+      if (had.some((x) => !x.likely) && ((!l.own && !beside) || l.key === 'ref')) continue;
+      if (had.some((x) => x.t.value === l.x.t.value && x.src.file === l.x.src.file && x.src.passage === l.x.src.passage)) continue;
+      found.set(l.key, [...had, l.x]);
     }
     // minutes that leave a clause open, or say another copy reads differently: the clause waits
     const lines = (t: string) => t.split('\n');
@@ -851,36 +962,38 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
     const names = new Map<string, { row: number; city: string }>();
     for (const x of r.recs) {
       const name = x.get('name');
+      // the town, from its own column or from the address: "Survey 77, Shameerpet"
+      const city = x.get('city') || townIn(x.get('address'), known.gaz);
       if (!name) {
-        r.rep.problems.push({ where: `row ${x.row}`, msg: 'no site name' });
+        r.rep.problems.push({ where: `row ${x.row}`, msg: 'no site name', row: r.line(x.at) });
         continue;
       }
-      const src = x.src('name', 'city', 'country', 'kind');
+      const src = x.src('name', 'city', 'address', 'country', 'kind');
       const key = fold(name);
       const twice = names.get(key);
       if (twice) {
         const first = items.find((i) => i.id === `site:${key}`);
-        if (fold(x.get('city')) !== fold(twice.city) && first) first.ask = { q: `Is ${name} one site or two?`, why: `Row ${twice.row} puts it in ${twice.city || 'no town'} and row ${x.row} in ${x.get('city') || 'no town'}.`, toClient: `Your site list has ${name} in ${twice.city} and in ${x.get('city')}. Are these two sites, and what should each be called?` };
+        if (fold(city) !== fold(twice.city) && first) first.ask = { q: `Is ${name} one site or two?`, why: `Row ${twice.row} puts it in ${twice.city || 'no town'} and row ${x.row} in ${city || 'no town'}.`, toClient: `Your site list has ${name} in ${twice.city} and in ${city}. Are these two sites, and what should each be called?` };
         r.rep.problems.push({ where: `row ${x.row}`, msg: `${name} is already on row ${twice.row}` });
         continue;
       }
-      names.set(key, { row: x.row, city: x.get('city') });
+      names.set(key, { row: x.row, city: city });
       const kind = siteKind(x.get('kind')) ?? (x.get('kind') ? undefined : siteKind(name));
       const lat = Number(x.get('lat')), lon = Number(x.get('lon'));
       const country = countryOf(x.get('country'));
-      const town = x.get('city') ? placeOf([x.get('city'), country].filter(Boolean).join(', '), 'road', 'to', known.gaz) : undefined;
+      const town = city ? placeOf([city, country].filter(Boolean).join(', '), 'road', 'to', known.gaz) : undefined;
       const near = town?.sure && town.suggest ? ('use' in town.suggest ? LOC[town.suggest.use] : (town.suggest.add as Location)) : undefined;
       const own = x.get('lat') && x.get('lon') && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && country;
       const spot = own ? { country, lat, lon, tz: near?.tz ?? '' } : near ? { country: near.country, lat: near.lat, lon: near.lon, tz: near.tz } : undefined;
       if (!spot || !spot.tz) {
-        push({ id: `site:${key}`, section: 'sites', label: name, options: [{ id: 'keep', value: name, text: 'Leave it out for now', src: [src] }], ask: { q: `Where is ${name}?`, why: x.get('city') ? `“${x.get('city')}” could not be placed for certain.` : 'The list gives no town.', toClient: `What is the address of ${name}?` } });
+        push({ id: `site:${key}`, section: 'sites', label: name, options: [{ id: 'keep', value: name, text: 'Leave it out for now', src: [src] }], ask: { q: `Where is ${name}?`, why: city ? `“${city}” could not be placed for certain.` : 'The list gives no town.', toClient: `What is the address of ${name}?` } });
         continue;
       }
       const kinds = kind ? [kind] : (['plant', 'dc', 'customer'] as const);
       const id = refIdOf(name);
       const opts = kinds.map((k): Option => {
         crew.places.set(`site:${key}|add:${k}`, { add: { id, name, code: (x.get('code') || id).toUpperCase().slice(0, 14), kind: k, ...spot } });
-        return { id: `add:${k}`, value: name, text: `${KIND_TEXT[k]}${x.get('city') ? ` in ${x.get('city')}` : ''}, ${spot.country}`, src: [src] };
+        return { id: `add:${k}`, value: name, text: `${KIND_TEXT[k]}${city ? ` in ${city}` : ''}, ${spot.country}`, src: [src] };
       });
       push({ id: `site:${key}`, section: 'sites', label: name, options: opts, note: own ? undefined : 'Placed at the town. The list gives no address or position.', ...(kind ? {} : { ask: { q: `What kind of site is ${name}?`, why: 'The list does not say.', toClient: `Is ${name} a plant, a warehouse or a place you deliver to?` } }) });
     }
@@ -914,7 +1027,7 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
     for (const x of r.recs) {
       const amount = Number(x.get('rate'));
       const src = x.src('carrier', 'origin', 'destination', 'rate', 'currency', 'basis', 'validFrom', 'validTo');
-      const skip = (msg: string) => r.rep.problems.push({ where: `row ${x.row}`, msg });
+      const skip = (msg: string) => r.rep.problems.push({ where: `row ${x.row}`, msg, row: r.line(x.at) });
       if (!x.get('carrier') || !x.get('origin') || !x.get('destination')) { skip('no carrier or place, so the rate is left out'); continue; }
       if (!(amount > 0)) {
         // "on request" is not a rate and not nothing: the lane has a carrier and no price
@@ -933,7 +1046,7 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
       if (!ccy || !basis || Number.isNaN(start) || Number.isNaN(end)) continue; // a question above holds it
       if (end <= start) { skip('it ends before it starts'); continue; }
       took++;
-      rates.push({ src, doubt: badGrouping(x.raw('rate')) ? `“${x.raw('rate')}” may be mistyped.` : /^(?:l1, )?awarded$/i.test(x.said) ? '' : x.said ? `The sheet says of it: “${x.said}”.` : '', data: { carrier: x.get('carrier'), from: x.get('origin'), to: x.get('destination'), mode, ccy: ccy as Ccy, basis, equipment: x.get('equipment') || '*', amount, validFrom: start, validTo: end + D - 1 } });
+      rates.push({ src, doubt: r.hangs ? `What “${r.hangs}” says about it is still a question.` : badGrouping(x.raw('rate')) ? `“${x.raw('rate')}” may be mistyped.` : /^(?:l1, )?awarded$/i.test(x.said) ? '' : x.said ? `The sheet says of it: “${x.said}”.` : '', data: { carrier: x.get('carrier'), from: x.get('origin'), to: x.get('destination'), mode, ccy: ccy as Ccy, basis, equipment: x.get('equipment') || r.size || '*', amount, validFrom: start, validTo: end + D - 1 } });
     }
     r.rep.took = many(took, 'rate');
   }
@@ -997,17 +1110,27 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
     }
     // a message that talks money about a lane is set beside the sheet, never merged into it
     const talk = texts.filter((t) => t.kind === 'mail' || t.kind === 'annex').flatMap((t) => passages(flat(t.text)).filter((p) => RATE_TALK.test(p.s) && MONEY.test(p.s) && !/\b(?:not|budget|turnover|insur|declared)\b/i.test(p.s)).map((p) => ({ p, src: { file: t.name, where: lineOf(t.text, p.at), passage: words(p.s), by: 'rules' as const } })));
+    // "Thoothukudi is 21,900 from this month": a figure close to a rate, beside its town or carrier, with no word for money
+    const loose = texts.filter((t) => t.kind === 'mail' || t.kind === 'annex').flatMap((t) => readLines(t).filter((l) => !talk.some((x) => x.src.file === t.name && touches(x.src.passage, l.said))).map((l) => ({ l, nums: [...l.s.matchAll(/(?<![\w/-])\d{1,3}(?:,\d{2,3})+(?![\w/-])|(?<![\w/,.-])\d{3,7}(?![\w/,-])/g)].map((m) => Number(m[0].replace(/,/g, ''))), src: { file: t.name, where: lineOf(t.text, l.at), passage: l.said, by: 'rules' as const } }))).filter((x) => x.nums.length);
     const allPlaces = uniq(rates.flatMap((r) => [fold(r.data.from), fold(r.data.to)]));
     const firstWord = (n: string) => fold(n).split(' ')[0];
     const allCarriers = uniq(rates.map((r) => firstWord(r.data.carrier))).filter((w) => w.length > 3);
     // a message that names places or a carrier is about those rates only; one that names none may be about any
-    const heardFor = (d: RateData) =>
-      talk.filter(({ p }) => {
+    const heardFor = (d: RateData) => [...loose.filter(({ l, nums }) => {
+      const has = (w: string) => ` ${fold(l.s)} `.includes(` ${fold(w)} `);
+      if (!(has(d.to) || (has(d.from) && has(firstWord(d.carrier))) || (has(firstWord(d.carrier)) && !allPlaces.some(has)))) return false;
+      if (allCarriers.some(has) && !has(firstWord(d.carrier))) return false;
+      // a sentence that repeats one of the lane's rates is about that one
+      const named = rates.filter((r) => nums.includes(r.data.amount) && (has(r.data.to) || has(firstWord(r.data.carrier))));
+      if (named.length && !named.some((r) => r.data === d)) return false;
+      return nums.some((n) => n !== d.amount && n > d.amount * 0.6 && n < d.amount * 1.6);
+    }).map((x) => ({ src: x.src })),
+      ...talk.filter(({ p }) => {
         const has = (w: string) => ` ${fold(p.s)} `.includes(` ${w} `);
         const [places, carriers] = [allPlaces.filter(has), allCarriers.filter(has)];
         const spoken = places.length > 1 ? places.includes(fold(d.from)) && places.includes(fold(d.to)) : !places.length || places.includes(fold(d.to)) || places.includes(fold(d.from));
         return spoken && (!carriers.length || carriers.includes(firstWord(d.carrier)));
-      });
+      })];
     for (const [k, list] of groups) {
       list.sort((a, b) => a.data.validFrom - b.data.validFrom || a.data.validTo - b.data.validTo);
       // rows whose periods overlap speak of the same time: the same figure is one rate, another figure is a disagreement
@@ -1033,10 +1156,10 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
         const lane = `${first.from} to ${first.to}`;
         const end = Math.max(...run.map((r) => r.data.validTo));
         const lastRun = n === runs.length - 1;
-        const after = lastRun ? crew.shipments.filter((s) => laneKeyOf(s.from, s.to) === laneKeyOf(first.from, first.to) && (!s.carrier || mayBe(s.carrier, first.carrier)) && isoMs(s.planned ?? isoDay(s.depart) ?? isoDay(s.departed)) > end) : [];
+        const after = lastRun ? crew.shipments.filter((s) => laneKeyOf(s.from, s.to) === laneKeyOf(first.from, first.to) && (!s.carrier || mayBe(s.carrier, first.carrier)) && isoMs(shipDay(s)) > end) : [];
         const mail = heardFor(first);
         const files = uniq(run.map((r) => r.src.file));
-        const why = opts.length > 1 ? `${files.length > 1 ? files.join(' and ') : `${files[0]}, ${run.map((r) => r.src.where).join(' and ')},`} give different rates for the same time.` : run[0].doubt ? run[0].doubt : mail.length ? `${mail[0].src.file} also talks about a rate: “${mail[0].src.passage}”.` : after.length ? `It ended on ${dayOf(end)}, before ${after.length === 1 ? `shipment ${after[0].ref || `on row ${after[0].row}`}, planned for ${dayOf(isoMs(after[0].planned ?? isoDay(after[0].depart) ?? isoDay(after[0].departed)))}` : many(after.length, 'later shipment')}.` : lastRun && end < known.now ? `It ended on ${dayOf(end)}.` : '';
+        const why = opts.length > 1 ? `${files.length > 1 ? files.join(' and ') : `${files[0]}, ${run.map((r) => r.src.where).join(' and ')},`} give different rates for the same time.` : run[0].doubt ? run[0].doubt : mail.length ? `${mail[0].src.file} also talks about a rate: “${mail[0].src.passage}”.` : after.length ? `It ended on ${dayOf(end)}, before ${after.length === 1 ? `shipment ${after[0].ref || `on row ${after[0].row}`}, planned for ${dayOf(isoMs(shipDay(after[0])))}` : many(after.length, 'later shipment')}.` : lastRun && end < known.now ? `It ended on ${dayOf(end)}.` : '';
         if (mail.length && opts.length === 1) opts[0].src.push(...mail.map((m) => m.src));
         push({
           id,
@@ -1083,6 +1206,7 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
   }
 
   // ---- 9. handling, and dates nobody can place
+  const siteNotes: { id: string; src: Src }[] = [];
   {
     const seen: { h: Handling; src: Src; site: string; doubt: string }[] = [];
     const towns = [...placeSeen.values()].map((p) => p.text);
@@ -1104,6 +1228,11 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
         if (at < 0 || list.some((h) => fold(h.passage).includes(fold(c.quote)) || fold(c.quote).includes(fold(h.text)))) continue;
         seen.push({ h: { text: c.text, passage: c.quote, at, step: /\b(?:deliver|unload|consignee)/i.test(c.text) ? 'DELIVERED' : 'PICKED_UP' }, src: src(c.quote, at, 'claude'), site: siteIn(`${c.text} ${c.quote}`), doubt: 'Claude read this, and the rules did not. Check it against the passage.' });
       }
+      // a duty the plain rules did not take is still put to a person
+      for (const l of readLines(f)) {
+        if (!likelyDuty(l) || seen.some((x) => x.src.file === f.name && touches(x.src.passage, l.said)) || shownIn(items, f.name, l.said)) continue;
+        seen.push({ h: dutyOf(l), src: src(l.said, l.at, 'rules'), site: siteIn(l.said), doubt: 'It reads like an instruction, and the rules are not sure of it.' });
+      }
       if (list.length) f.rep.took = [f.rep.took, many(list.length, 'instruction')].filter(Boolean).join(', ');
       // a date that can be read two ways is asked wherever it stands, unless a term above already holds it
       for (const m of f.text.matchAll(/\b\d{1,2}[/.-]\d{1,2}[/.-](?:\d{4}|\d{2})\b/g)) {
@@ -1116,6 +1245,18 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
         push({ id, section: 'files', label: `${m[0]} in ${f.name}`, options: (['dmy', 'mdy'] as const).map((w) => ({ id: w, value: w, text: both[w], src: [src(words(s?.s ?? m[0]), m.index!, 'rules')] })), ask: { q: `What day is ${m[0]}?`, why: `“${words(s?.s ?? m[0])}” can be read either way.`, toClient: `In ${f.name}, is ${m[0]} the ${both.dmy.replace(/ \(.*/, '')} or the ${both.mdy.replace(/ \(.*/, '')}?` } });
       }
     }
+    // a site list often says, in a last column, how its door works
+    for (const r of of('sites'))
+      for (const x of r.recs)
+        for (const [h, v] of r.spareCells(x.at)) {
+          if (v.split(/\s+/).length < 3 || /^made up\b/i.test(v)) continue;
+          const src: Src = { file: r.name, where: `row ${x.row}`, passage: v, by: 'rules' };
+          const list = instructionsIn(v);
+          for (const i of list) seen.push({ h: i, src, site: x.get('name'), doubt: i.doubt ?? '' });
+          const l = list.length ? undefined : linesOf(/[.!?]$/.test(v) ? v : `${v}.`).find((y) => likelyDuty(y) || lastTime(y.s));
+          if (l) seen.push({ h: dutyOf(l), src, site: x.get('name'), doubt: `It stands under “${h}”, and the rules are not sure it is an instruction.` });
+          else if (!list.length) siteNotes.push({ id: `left:${r.at}:${x.row}:${h}`, src: { ...src, passage: `${x.get('name')}: ${v}` } });
+        }
     const byKey = new Map<string, typeof seen>();
     for (const x of seen) {
       const k = x.h.cutoff ? `cutoff:${fold(x.site)}:${x.h.step}` : `text:${fold(x.h.text)}`;
@@ -1135,6 +1276,8 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
     }
   }
 
+  for (const a of siteNotes) leftOver({ ...a, why: 'It stands beside a site, and it does not read like an instruction.' });
+
   // ---- 10. invoices, for the rehearsal only
   for (const r of of('invoices')) {
     // a carrier whose spelling a person settled is written the settled way, so its invoices meet its rates
@@ -1142,6 +1285,47 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
     const rows = r.clean.rows.map((c, i) => (i >= r.table.headerRow && c.length && j >= 0 && alias.has(nameKey(c[j])) ? c.map((v, n) => (n === j ? carrierSeen.get(alias.get(nameKey(v))!)?.name ?? v : v)) : c));
     crew.invoices.push({ file: r.name, rows: rows.slice(r.table.headerRow - 1), mapping: r.map });
     r.rep.took = `${many(r.recs.length, 'invoice line')}, for the rehearsal`;
+  }
+
+  // ---- 11. what was seen and not placed: every sentence, cell and row with something in it that nothing above used
+  for (const f of texts) {
+    const said = new Set<string>();
+    for (const l of readLines(f)) {
+      const k = fold(l.said);
+      if (said.has(k) || !weighs(l)) continue;
+      said.add(k);
+      const near = shownIn(items, f.name, l.said);
+      // a sentence can hold two things: the one that was taken does not speak for the other
+      const more = near && near.every((i) => settled(i) && !i.ask) ? quantities(l.s).filter((q) => !near.some((i) => i.options.some((o) => typeof o.value !== 'number' ? String(o.value).includes(String(q.v)) : [q.v, q.h, q.h / 24].some((v) => Math.abs(v - Number(o.value)) < 1e-6)))) : [];
+      const term = more.length ? near?.find((i) => i.id.startsWith('term:') && more.some((q) => sort(q) === sortOf(i))) : undefined;
+      if (term) {
+        // two figures of one kind, and only one was taken: which holds when is for a person
+        term.ask = { q: `Is this right: ${term.options[0].text}?`, why: `The same sentence gives another figure: “${l.said}”`, toClient: `Please confirm ${TERM_CLIENT[term.id.slice(5)] ?? term.label.toLowerCase()}. ${f.name} gives more than one figure for it.` };
+        const a = answers[term.id];
+        if (a && term.options.some((o) => o.id === a)) term.answered = a;
+        continue;
+      }
+      if (near && !(more.length && near.some((i) => i.id.startsWith('term:')))) continue;
+      const where = lineOf(f.text, l.at);
+      if (!near && FACT.test(l.s) && !likelyDuty(l)) {
+        f.rep.unclear.push({ where, passage: l.said, why: 'It reads as something about the company, so nobody is asked.' });
+        continue;
+      }
+      leftOver({ id: `left:${f.name}:${l.at}`, src: { file: f.name, where, passage: l.said, by: 'rules' }, why: near ? `A term was read from it, and it holds another figure too.` : 'The rules found nothing in the setup that it belongs to.' });
+    }
+  }
+  for (const r of reads) {
+    if (r.kind !== 'sites')
+      for (const x of r.recs)
+        for (const [h, v] of r.spareCells(x.at)) {
+          if (v.split(/\s+/).length < 4 || /^made up\b/i.test(v) || crewSays(items, r.name, v)) continue;
+          const l = linesOf(/[.!?]$/.test(v) ? v : `${v}.`).find((y) => likelyDuty(y) || weighs(y));
+          if (l) leftOver({ id: `left:${r.at}:${x.row}:${h}`, src: { file: r.name, where: `row ${x.row}`, passage: `${h}: ${v}`, by: 'rules' }, why: 'It stands beside a row, and nothing in the setup uses it.' });
+        }
+  }
+  for (const f of reports) {
+    const rows = f.problems.filter((p) => p.row);
+    if (rows.length) push({ id: `left:rows:${f.name}${f.sheet ? `/${f.sheet}` : ''}`, section: 'left', label: `${f.name}${f.sheet ? `, ${f.sheet}` : ''}`, options: [{ id: 'none', value: 'none', text: rows.length === 1 ? 'Leave the row out' : 'Leave them out', src: rows.slice(0, 12).map((p) => ({ file: f.name, where: p.where, passage: p.row!, by: 'rules' as const })) }], ask: { q: `${rows.length === 1 ? 'One row' : `${rows.length} rows`} could not be used. Is that right?`, why: `${uniq(rows.map((p) => up1(p.msg))).slice(0, 4).join('. ')}.`, toClient: '' } });
   }
 
   crew.missing.push(...whatIsMissing(crew, texts.length > 0, rates.map((r) => r.data), laneKeyOf));
@@ -1154,6 +1338,50 @@ export const placeKey = (text: string, mode?: MoveMode) => `${mode === 'ocean' ?
 export const carrierOf = (c: Pick<Crew, 'alias'>, name: string) => c.alias.get(nameKey(name)) ?? nameKey(name);
 
 // ---------------- helpers of the crew ----------------
+/** The day a shipment counts for a rate: when it leaves, or when it arrives if no file says more. */
+const shipDay = (s: ShipRow) => s.planned ?? isoDay(s.depart) ?? isoDay(s.departed) ?? isoDay(s.arrive);
+/** "Prices hold from 1 December 2026 to 31 March 2027" above a sheet with no columns of dates: written into each row. */
+function withDates(wide: { rows: string[][]; from: number[] } | null, own: string[][]): { rows: string[][]; from: number[] } | null {
+  const rows = wide?.rows ?? own;
+  const l = look(rows, 'rates');
+  if (['validFrom', 'validTo'].some((k) => l.matches.some((m) => m.field.key === k && m.column))) return wide;
+  const held = heldIn(l.above);
+  if (!held) return wide;
+  const at = l.table.headerRow - 1;
+  const w = l.table.headers.length;
+  const pad = (r: string[]) => Array.from({ length: w }, (_, j) => r[j] ?? '');
+  return { rows: rows.map((r, i) => (i < at || !r.some((c) => c.trim()) ? r : i === at ? [...pad(r), 'Valid from', 'Valid to'] : [...pad(r), held.from, held.to])), from: wide?.from ?? rows.map((_, i) => i + 1) };
+}
+/** The town an address ends with, when the place list knows it; '' when it does not. */
+function townIn(address: string, gaz: Gazetteer | null): string {
+  if (!address || !gaz) return '';
+  for (const part of address.split(/[,;]/).reverse()) {
+    const t = part.replace(/\b[A-Z]{0,2}[-\s]?\d[\dA-Z -]*\b/g, ' ').replace(/[^A-Za-zÀ-ž' -]/g, ' ').trim();
+    if (t.length > 2 && holds([t], gaz) === 'place') return t;
+  }
+  return '';
+}
+/** A row in its own words, each cell under its heading. */
+const lineAt = (t: Table, n: number) => t.headers.flatMap((h, j) => (h && t.rows[n]?.[j]?.trim() ? [`${h}: ${t.rows[n][j].trim()}`] : [])).join(' · ');
+/** What sort of quantity a term is, so that a second one of the same sort in its sentence is noticed. */
+const sort = (q: { v: number; h: number }) => (Number.isNaN(q.h) ? (q.v <= 1.5 ? 'share' : q.v > 1e11 ? 'day' : 'money') : 'time');
+const sortOf = (i: Item) => (i.id.startsWith('term:penalty') ? 'money' : i.id === 'term:onTimeTarget' ? 'share' : i.id === 'term:startAt' || i.id === 'term:renewalAt' ? 'day' : i.id === 'term:ref' ? 'name' : 'time');
+/** The terms a person can say a leftover sentence is about, and then type. */
+const LEFT_TERMS: TermKey[] = ['paymentDays', 'noticeDays', 'podH', 'late.road', 'late.ocean', 'late.air', 'penalty.perLate', 'penalty.perDay', 'penalty.cap'];
+/** The items that show a passage of a file, or null when none does. */
+const shownIn = (items: Item[], file: string, said: string): Item[] | null => { const l = items.filter((i) => i.options.some((o) => o.src.some((x) => x.file === file && x.passage && touches(x.passage, said))) || (i.ask?.why.includes(file) && fold(i.ask.why).includes(fold(said)))); return l.length ? l : null; };
+/** The terms a draft would set, in its own words, so that a person sees what leaving it out leaves out. */
+const inDraft = (t: { name: string; text: string }): Src[] => readLines(t).filter((l) => weighs(l) && !FACT.test(l.s) && !isDraft(l.said)).slice(0, 8).map((l) => ({ file: t.name, where: lineOf(t.text, l.at), passage: l.said, by: 'rules' }));
+const crewSays = (items: Item[], file: string, said: string) => items.some((i) => fold([i.ask?.why ?? '', ...i.options.flatMap((o) => o.src.filter((x) => x.file === file).map((x) => x.passage))].join(' ')).includes(fold(said)));
+const dutyOf = (l: Line): Handling => { const t = lastTime(l.s); const step = /\b(?:deliver\w*|unload\w*|consignee|receiv\w*|on site|gate|arriv\w*|report)\b/i.test(l.s) && !/\b(?:loading|loaded|load|collect\w*|pick\w*)\b/i.test(l.s) ? 'DELIVERED' : 'PICKED_UP'; return { text: up1(l.said.replace(/[.;]\s*$/, '')), passage: l.said, at: l.at, step, ...(t ? { cutoff: t } : {}) }; };
+/** Whether two passages are one, or one holds the other. */
+const touches = (a: string, b: string) => { const [x, y] = [fold(a), fold(b)]; return x === y || (y.length > 11 && x.includes(y)) || (x.length > 11 && y.includes(x)); };
+const lineKeep = new Map<string, Line[]>();
+const readLines = (f: { name: string; text: string }) => {
+  const k = `${f.name}\u0000${f.text}`;
+  if (!lineKeep.has(k)) { if (lineKeep.size > 200) lineKeep.clear(); lineKeep.set(k, linesOf(f.text)); }
+  return lineKeep.get(k)!;
+};
 /** Remarks that change a row, or may: a careful person reads them before using it. */
 const WEIGH = /\b(?:on hold|hold(?:s)? for|not ready|do not (?:send|use|ship|load)|to be (?:confirmed|weighed|advised|given|agreed)|tbc|new (?:date|day|rate)|withdrawn|not awarded|awarded|below that|only (?:if|for|when)|approx\w*|not weighed|\bnet\b, |suspended|rejected|provisional|or more\b|minimum of)/i;
 /** Whether the other cells of the column are numbers with figures in them, so that one without is not a record. */
@@ -1165,7 +1393,7 @@ const moveMode = (raw: string): MoveMode | undefined => {
 const modeOfRow = (_c: Crew, from: string, to: string, said: MoveMode | undefined, rates: { recs: { get: (k: string) => string }[] }[]): MoveMode | undefined =>
   said ?? rates.flatMap((r) => r.recs).filter((x) => fold(x.get('origin')) === fold(from) && fold(x.get('destination')) === fold(to)).map((x) => moveMode(x.get('mode'))).find(Boolean);
 const basisOf = (raw: string): RateData['basis'] | undefined => {
-  const t = raw.trim().toLowerCase().replace(/^per\s+/, '');
+  const t = raw.trim().toLowerCase().replace(/^(?:per|a|an|one|each|every|full)\s+(?:full\s+)?/, '');
   return /^(?:trip|truck|load|vehicle|ftl)$/.test(t) ? 'trip' : /^(?:container|cntr|box|ctr)$/.test(t) ? 'container' : /^(?:kg|kgs|kilo|kilogram)$/.test(t) ? 'kg' : undefined;
 };
 type SiteKind = 'plant' | 'dc' | 'customer';
@@ -1229,6 +1457,7 @@ export function lettersTo(c: Crew): { subject: string; body: string; n: number }
 }
 /** Counts for the head of the screen: what the files settled, what waits, what nobody said. */
 export const tally = (c: Crew) => {
-  const mine = c.items.filter((i) => i.section !== 'files' && i.options.length);
-  return { settled: mine.filter((i) => settled(i)).length, open: openItems(c).length, missing: c.missing.length };
+  const mine = c.items.filter((i) => i.section !== 'files' && i.section !== 'left' && i.options.length);
+  const open = openItems(c);
+  return { settled: mine.filter((i) => settled(i)).length, open: open.filter((i) => i.section !== 'left').length, left: open.filter((i) => i.section === 'left').length, missing: c.missing.length };
 };
