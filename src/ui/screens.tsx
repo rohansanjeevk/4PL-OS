@@ -96,6 +96,8 @@ export const StaleNote = on(() => import('./StaleNote'), 'StaleNote');
 export const PracticeReaders = on(() => import('./PracticeReaders'), 'PracticeReaders');
 // The banner after an admin changes what may go ahead alone (#247, #1459)
 export const ActingAloneBanner = on(() => import('./ActingAloneBanner'), 'ActingAloneBanner');
+// Sim & data → Outside agents (#1389): signed mandates and a practice deal, loaded only when opened
+export const OutsideAgents = on(() => import('./OutsideAgents'), 'OutsideAgents');
 // Sim & data → Security and privacy (#487): the security pack and AI off per client
 export const SecurityPrivacy = on(() => import('./SecurityPrivacy'), 'SecurityPrivacy');
 // The alerts inbox (#378): opened from the bell in the header of the standalone app

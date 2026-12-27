@@ -30,6 +30,7 @@ Everything is an event, projected in `src/kernel/wms.ts` (rule 1).
 | `WMS_STOCK_COUNTED` | a cycle count of a location or an item: counted pallets and units beside what the system holds | contributor |
 | `WMS_STOCK_ADJUSTED` | the count's difference recorded with a reason (damaged, found, miscounted, lost); small ones apply at once | contributor |
 | `WMS_ADJUSTMENT_APPROVED` | a second person approves an over-threshold adjustment; the counter cannot approve their own | contributor |
+| `WMS_TASK_DONE` | value-added work (kitting, labelling, repacking, other) in units, cartons or pallets, against a customer and where it applies a pick list or notice | contributor |
 | `WMS_BILL_APPROVED` | a person approved a customer’s monthly bill for a finished period, at its total | contributor (the client invoice it becomes still needs an admin to approve) |
 
 Rules kept in code, whoever writes the event: a new layout keeps every location that holds a pallet; a customer with
@@ -50,7 +51,7 @@ instead of an event being kept that changes nothing.
 Storage is charged per pallet-day, by item: each day, the pallets a customer has stored or picked and waiting at
 the end of the day (UTC); storage stops on dispatch, not on picking. An item with its own storage rate is charged
 at that rate, the rest at the customer's base rate. Handling is charged per pallet received and per pallet
-dispatched, both at the customer's handling rate until a separate outbound rate is set.
+dispatched, both at the customer's handling rate until a separate outbound rate is set. Value-added tasks are charged per task kind and unit at the customer's task rates, which sit with its other rates in the admin-only customer setting; a task with no rate set shows on the bill at zero.
 
 The monthly bill runs to the customer's cut-off day (the most recent completed month, in UTC) and is topped up to
 its minimum monthly charge where storage and handling come to less, as its own line. A person approves that bill
@@ -63,7 +64,7 @@ a draft a person approves in client billing and is never sent (rule 4). The figu
 ## What each party sees
 
 `customerView()` gives a customer its own stock, its notices with any shortages, its requests, pick lists and dispatches,
-its own draft bill, its approved stock adjustments with their reasons and its approved monthly bills: never
+its own draft bill, its approved stock adjustments with their reasons, its value-added tasks and its approved monthly bills: never
 another customer's, and never a cost (rule 11). The operator sees all customers. In the portal the database decides what
 is there: only live events of that client, rebuilt from named fields, without the note on a count, a truck's number, the
 reason a slot was cancelled, the site's layout or who did it.
