@@ -5,7 +5,8 @@ test('an order shows its simulated path and the next step', async ({ app }) => {
   await app.open('orders');
   const main = app.page.locator('main');
   const generate = main.getByRole('button', { name: 'Generate 12 sample orders' });
-  if (await generate.isVisible()) await generate.click();
+  await expect(generate).toBeVisible();
+  await generate.click();
   const path = main.getByTestId('order-path').first();
   await expect(path).toBeVisible();
   await expect(path).toContainText('Simulated');
