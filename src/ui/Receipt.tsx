@@ -103,7 +103,7 @@ export function Receipt({ proposalId, title, onClose }: { proposalId: string; ti
               )}
               <div ref={paper} className="mt-3">
                 <h3 className="text-body font-semibold">{title}</h3>
-                <p className="text-small text-muted">Numbers missing below are raw records, kept in the file.</p>
+                <p className="text-small text-muted">{client ? 'Numbers missing below are raw records. The file has those a client may see.' : 'Numbers missing below are raw records, kept in the file.'}</p>
                 <dl aria-label="Lines of the receipt" className="mt-1">
                   {r.lines.filter((l) => l.kind !== 'event' && l.kind !== 'sealrest').map((l) => (
                     <div key={l.n} className="border-t border-line2 py-1.5">
