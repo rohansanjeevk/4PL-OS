@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { measureShown, revenueOfFor } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC, PARTY } from '@/kernel/ref';
@@ -18,6 +18,29 @@ const S2 = '#f47230'; // previous period
 export function Def({ name, text, align = 'left' }: { name: string; text: string; align?: 'left' | 'right' }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
+  const note = useRef<HTMLSpanElement>(null);
+  // the note stays inside the area it sits in (#1430): the window, a panel or a table that scrolls sideways
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const at = ref.current!.getBoundingClientRect();
+      let lo = 0;
+      let hi = document.documentElement.clientWidth;
+      for (let e = ref.current!.parentElement; e; e = e.parentElement) {
+        if (getComputedStyle(e).overflowX === 'visible') continue;
+        const left = e.getBoundingClientRect().left + e.clientLeft;
+        if (e.clientWidth < 200) continue; // too narrow to hold a note: a cell, not an area
+        lo = Math.max(lo, left);
+        hi = Math.min(hi, left + e.clientWidth);
+      }
+      const width = Math.min(300, hi - lo - 16);
+      const x = Math.max(lo + 8, Math.min(hi - 8 - width, align === 'right' ? at.right - width : at.left));
+      Object.assign(note.current!.style, { width: `${width}px`, left: `${x - at.left}px` });
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [open, align]);
   useEffect(() => {
     if (!open) return;
     const off = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
@@ -44,7 +67,7 @@ export function Def({ name, text, align = 'left' }: { name: string; text: string
         ?
       </button>
       {open && (
-        <span role="note" className={cx('absolute top-5 z-30 block w-[300px] whitespace-normal rounded-[5px] border border-line bg-raise p-3 text-left text-[12.5px] font-normal leading-[1.45] text-ink shadow-lg', align === 'right' ? 'right-0' : 'left-0')}>
+        <span ref={note} role="note" className="absolute top-5 z-30 block w-[300px] whitespace-normal rounded-control border border-line bg-raise p-3 text-left text-small font-normal text-ink shadow-float">
           <span className="mb-1 block font-semibold">{name}</span>
           {text}
         </span>

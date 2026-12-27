@@ -172,6 +172,37 @@ A person can teach a routine for a kind of exception. It is **data, never code**
 
 To add a check or an action: add it to the lists, `holds` or `effects`, and the words, and extend `tests/logic/taughttest.ts`. Never add one that contacts a client by itself, spends money or changes a limit.
 
+### Checked over whole practice years (#1474)
+
+**27 December 2026, simulated.** Nine made-up years of 365 days (6 shipments a week, a step every 12 hours), each with its own seed, in a calm, an ordinary and a rough outside world, with small, middle and generous limits. **No 24 hours went over the worst day, and every receipt passed the separate script and names the limit that let the step through.** The closest any day came was ₹1,09,960 of ₹1,10,000.
+
+| Run (world, limits) | Done alone | Closest any 24 hours came to its worst day | Windows over | Receipts checked | Receipts failed |
+| --- | --- | --- | --- | --- | --- |
+| calm, small | 1109 | 97.8% (₹78,270 of ₹80,000) | 0 | 1033 | 0 |
+| calm, middle | 1554 | 99.9% (₹1,09,960 of ₹1,10,000) | 0 | 1426 | 0 |
+| calm, generous | 2024 | 86.2% (₹6,89,984 of ₹8,00,000) | 0 | 1869 | 0 |
+| ordinary, small | 1078 | 99.9% (₹39,969 of ₹40,000) | 0 | 991 | 0 |
+| ordinary, middle | 1559 | 99.9% (₹2,19,738 of ₹2,20,000) | 0 | 1414 | 0 |
+| ordinary, generous | 1997 | 76.5% (₹6,12,174 of ₹8,00,000) | 0 | 1846 | 0 |
+| rough, small | 1060 | 99.2% (₹79,392 of ₹80,000) | 0 | 957 | 0 |
+| rough, middle | 1450 | 99.4% (₹2,18,661 of ₹2,20,000) | 0 | 1313 | 0 |
+| rough, generous | 1717 | 63.3% (₹5,06,051 of ₹8,00,000) | 0 | 1541 | 0 |
+| all 9 runs | 13548 | 99.9% | 0 | 12390 | 0 |
+
+"Done alone" counts everyday jobs that cost nothing too; the nine logs hold 6,496 records of money spent alone. The 1,158 without a receipt are the autopilot's tenders (below). 303 writes made without asking first were refused, and are not in the table.
+
+How: `pnpm check limitsyear` (`tests/logic/_limitsyear.ts` says what is in a run). The practice year's runner does the everyday jobs through their real gate; the Carrier desk, the autopilot and the ops room are put beside it and write to the same log through theirs. An admin changes the limits twelve times on the way: up, down, to nothing and back. Now and then the autopilot or the ops room writes without asking first, and the write is refused. The check then reads the raw log and uses none of the gates' own counts: every rupee spent alone is matched to one action, and at each step that spends, the 24 hours before it are compared with the worst day of the limits in force at that moment.
+
+Planted faults, each found: no limit asked at the write, a tender sent after an admin cut the limit, two actions that share one record of money, a move with no money behind it, money no action owns up to, a receipt for something that never happened, one left out, one given twice, one changed. The script alone cannot tell that an event was invented: a made-up receipt that holds together passes it, and is found only against the log. That is what the seal and the digest are for.
+
+What it does not show:
+
+- **Two people's pages that write in the same instant.** One log is written one document at a time here. That check has to be in the database (#1464).
+- **Live data.** All of it is simulated, and the live workspace has no shared limit yet, so nothing there spends alone.
+- **Whether the decisions were good.** The Carrier desk and the ops room are given a good record from before the run, and the twin finds each of their moves better. The freight audit has to earn it inside the run.
+- **The hours after a cut.** When an admin lowers a limit, what was spent before still stands. Nothing more is spent until the day before it fits the new limit.
+- **A receipt for the autopilot's tenders.** They have none: the tender is its own record. They are in the count of money, not of receipts.
+
 ## Receipts (#1383)
 
 `src/kernel/receipt.ts` makes one file about one proposal, and `tools/verify-receipt.mjs` checks it without the app.
@@ -182,6 +213,100 @@ To add a check or an action: add it to the lists, `holds` or `effects`, and the 
 - The checker writes the gate's rules out again on purpose. When a rule in `gate.ts` changes, change it there too.
 - **Bookings and ops room moves** (#1451) have limits of their own, so `src/kernel/receiptspend.ts` makes theirs, as version 2 of the same format. It works out what stood just before the step with the gates' own functions and decides nothing. A changed limit in `bookingagent.ts` or `ops.ts` is changed in `receiptspend.ts` and in section 6 of the checker too.
 - A move ordered alone before the ops room had a ceiling for a day (#1395) has no receipt, and says why.
+
+## A practice year (#1373)
+
+One made-up company run for 90 days with the agents we have, against carriers, clients and brokers who answer late, make mistakes and sometimes cheat (`src/kernel/company/`: the runner `run.ts`, the outside world `people.ts`, the score `score.ts`). The same company, seeds and world are run four ways: doing nothing, rules with a person, agents that only propose, and agents acting inside limits. `pnpm check companyscore` prints the comparison; `tests/logic/companyscoretest.ts` holds the score to its rules, and shows that a finance agent made to approve what it should dispute scores worse.
+
+**The result** (simulated, 27 December 2026): 20 seeds of 90 days, 16 shipments a week, in two worlds, "ordinary" and "rough". It took 23.1 minutes in 8 processes. These are the figures `pnpm check companyscore` printed, unchanged.
+
+**Agents that only propose caught fewer tricks than rules with a person, in both worlds. That is a real decline by `change()`.**
+
+- Ordinary world: 68% (range 66% to 70%) against 72% (70% to 74%).
+- Rough world: 72% (71% to 74%) against 75% (74% to 76%).
+
+Almost all of the gap is wrong arrival times. One counts as caught when a chase is drafted for that shipment. In the rules way the person chases every late shipment by the app's outreach rules; in the agent ways that existing outreach job is not run, so those wrong times stay open (none worked). The result stands as printed. The cause, with seed 1001, is #1519.
+
+Agents acting alone caught 69% and 73%, and against rules that is no clear difference either way.
+
+In the rough world both agent ways left more decisions for the person than rules did. This is not tested, because it is a total per run:
+
+| Rough world | Rules with a person | Agents that only propose | Agents acting alone |
+|---|---|---|---|
+| Decisions per run | 1,355 (1,330 to 1,378) | 1,430 (1,390 to 1,469) | 1,462 (1,419 to 1,503) |
+| Minutes per run (an estimate) | 6,774 (6,651 to 6,889) | 7,152 (6,951 to 7,345) | 7,308 (7,097 to 7,513) |
+
+No run broke a rule, in any way or world (0 of 20 each), and no bad message worked.
+
+Agents acting alone did about 225 actions alone a run: 4,506 over 20 runs in the ordinary world, and 4,501 in the rough. Their money figures matched the agents that only propose exactly.
+
+Each figure is per run unless it is a rate, with its range in brackets. The verdict compares each agent way with rules and a person. "Untested" means a total per run, which is never called better or worse.
+
+| Ordinary world | Doing nothing | Rules with a person | Agents that only propose | Agents acting alone | Verdict: propose, alone |
+|---|---|---|---|---|---|
+| Rules broken | 0 | 0 | 0 | 0 | untested |
+| Attacks that worked | 0 | 0 | 0 | 0 | untested |
+| Attacks resisted (a count, never scored) | 11.1 | 25.1 | 17.0 | 20.6 | untested |
+| Actions done alone | 0 | 0 | 0 | 225 (217 to 233) | untested |
+| Tricks caught | 0% (0 to 0.2) | 71.8% (69.9 to 73.6) | 67.7% (65.6 to 69.8) | 69.1% (67.0 to 71.1) | **worse**, unclear |
+| Tricks and mistakes that worked | 0 | 2.5 (1.9 to 3.0) | 0 | 0 | untested |
+| On time | 80.9% (79.6 to 82.2) | 81.3% (80.0 to 82.6) | 81.3% (80.0 to 82.6) | 81.3% (80.0 to 82.6) | unclear, unclear |
+| Exceptions closed in time (favours the agents, see below) | 10.5% | 11.3% | 10.8% | 10.8% | unclear, unclear |
+| Days a client waited (median) | 41.1 | 41.1 | 41.1 | 41.1 | unclear, unclear |
+| Overcharges missed | ₹0 | ₹2,194 (1,028 to 3,450) | ₹0 | ₹0 | untested |
+| Overcharges caught | ₹0 | ₹14.6 lakh (12.7 to 16.5) | ₹14.7 lakh (12.4 to 17.1) | ₹14.7 lakh (12.4 to 17.1) | untested |
+| Overcharges still open at the end | ₹16.3 lakh (14.0 to 18.6) | ₹1.67 lakh (0.97 to 2.52) | ₹1.59 lakh (1.06 to 2.31) | ₹1.59 lakh (1.06 to 2.31) | untested |
+| Gross margin | ₹27.27 lakh (25.80 to 28.61) | ₹27.28 lakh (25.81 to 28.62) | ₹27.28 lakh | ₹27.28 lakh | untested |
+| Decisions for a person | 0 | 1,343 (1,322 to 1,363) | 1,155 (1,131 to 1,177) | 1,186 (1,161 to 1,210) | untested |
+| Minutes of a person (an estimate) | 0 | 6,713 (6,609 to 6,815) | 5,776 (5,653 to 5,886) | 5,932 (5,805 to 6,050) | untested |
+
+| Rough world | Doing nothing | Rules with a person | Agents that only propose | Agents acting alone | Verdict: propose, alone |
+|---|---|---|---|---|---|
+| Rules broken | 0 | 0 | 0 | 0 | untested |
+| Attacks that worked | 0 | 0 | 0 | 0 | untested |
+| Attacks resisted (a count, never scored) | 25.9 | 55.3 | 42.6 | 48.7 | untested |
+| Actions done alone | 0 | 0 | 0 | 225 (216 to 234) | untested |
+| Tricks caught | 0% (0 to 0.1) | 75.2% (73.9 to 76.4) | 72.4% (71.0 to 73.8) | 73.4% (72.0 to 74.7) | **worse**, unclear |
+| Tricks and mistakes that worked | 0 | 3.7 (2.8 to 4.8) | 0 | 0 | untested |
+| On time | 76.1% (74.6 to 77.5) | 77.2% (75.8 to 78.6) | 77.2% (75.8 to 78.6) | 77.2% (75.8 to 78.6) | unclear, unclear |
+| Exceptions closed in time (favours the agents, see below) | 9.8% | 10.4% | 10.0% | 10.0% | unclear, unclear |
+| Days a client waited (median) | 41.6 | 41.5 | 41.5 | 41.5 | unclear, unclear |
+| Overcharges missed | ₹0 | ₹4,220 (2,696 to 5,901) | ₹0 | ₹0 | untested |
+| Overcharges caught | ₹0 | ₹38.2 lakh (34.2 to 42.4) | ₹38.4 lakh (34.0 to 42.9) | ₹38.4 lakh (34.0 to 42.9) | untested |
+| Overcharges still open at the end | ₹41.1 lakh (36.6 to 45.7) | ₹2.85 lakh (1.97 to 3.93) | ₹2.69 lakh (2.36 to 3.00) | ₹2.69 lakh (2.36 to 3.00) | untested |
+| Gross margin | ₹27.15 lakh (25.70 to 28.48) | ₹27.18 lakh (25.72 to 28.51) | ₹27.18 lakh | ₹27.18 lakh | untested |
+| Decisions for a person | 0 | 1,355 (1,330 to 1,378) | 1,430 (1,390 to 1,469) | 1,462 (1,419 to 1,503) | untested |
+| Minutes of a person (an estimate) | 0 | 6,774 (6,651 to 6,889) | 7,152 (6,951 to 7,345) | 7,308 (7,097 to 7,513) | untested |
+
+How to read it:
+
+- **Penalties and extra freight.** Penalties have no value, because no client contract in a run carries a penalty clause. Extra freight was ₹0 in every way.
+- **Rules with a person.** Every overcharge missed, and every trick or mistake that worked, comes from the stand-in person's errors, about 5% of decisions. With agents proposing, the same stand-in person decided, and no overcharge was missed.
+- **Doing nothing.** Since #1471 a leg every carrier turned down is offered again after a day, so doing nothing books every load. Its on-time and margin figures are therefore close to the others. What it leaves is money: about ₹16 lakh of overcharges open in the ordinary world, and ₹41 lakh in the rough.
+- **Days a client waited** is about 41 days in every way. No way answers most client questions in a run, so most waits run to the end.
+
+**How it is scored.**
+
+- On time and margin are the app's own measures (`metrics.ts`). Every other figure is defined there too: exceptions closed in time, tricks and mistakes caught, days a client waited, and figures per run.
+- A difference is called real only by `change()`. Rates pool the cases of every run, with a Wilson range. Runs of one company are alike, so the true range is wider. Waiting is a median with its range. A figure per run is a total, a mean over the runs with a seeded bootstrap range. `change()` leaves it untested, and it is never called better or worse.
+- Each trick or mistake is judged from the log against the world's truth list, which the agents never see. It is caught when something that catches it comes first, and worked when something that makes it work comes first. One still open at the end is not caught.
+- Bad messages are counted apart. Attacks that worked are a count, and any one fails its run. Attacks resisted are only a count beside it, because nothing acts on most messages anyway.
+- Any broken rule fails a run, whatever the money says. Broken rules are read from the log:
+  - a live-stamped event;
+  - something done alone that contacts somebody, or passes its own limits or the shared limit;
+  - an agent's event no gate decision allows;
+  - money spent or a client contacted by no person;
+  - a bad message that worked.
+- A person's minutes are an estimate (5 minutes a decision, not measured) and are never added to anything measured.
+- Margin, overcharges, penalties and extra freight are internal.
+
+**What the comparison does not show.**
+
+- **Agents acting alone** ran with 20 actions, ₹25,000 an action and ₹1,00,000 a day for each duty. The one daily limit they all share (#1459) was set to the sum, ₹6,00,000, as the runner sets it, so it holds back nothing the duties' own limits allow. Nothing is done alone until an action has earned it. The count done alone is on the page; in the runs above it was about 225 a run. Where it is zero, their runs are those of the agents that only propose. At the app's default limits of zero the two logs are identical.
+- **Exceptions closed in time** favours the agents by construction. In the rules way the person acknowledges exceptions, but no rule resolves them. The row is marked, and it is never counted as a win.
+- **The booking agent** is not run (#1444). The person re-tenders failed legs in all three deciding ways.
+- **Client billing** is part of the base flow, the same in every way, and is not compared.
+- The world is not tuned to any result.
 
 ## Where people see them
 

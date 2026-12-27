@@ -53,7 +53,7 @@ export function inFigures(s: string): string {
 const MONEY = /(?:\b(INR|USD|EUR|Rs\.?|rupees|euros?|dollars)|([₹$€]))\s?(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s?(?:\/-\s*)?(?:(INR|USD|EUR|rupees|euros?|dollars|Rs)\b|([₹$€]))/gi;
 const ccyOf = (s: string): Ccy => (/usd|\$|dollar/i.test(s) ? 'USD' : /eur|€/i.test(s) ? 'EUR' : 'INR');
 /** Money that names a currency the OS keeps; "forty dirhams" is none. */
-const amounts = (s: string) => [...s.matchAll(MONEY)].map((m) => ({ v: Number(m[3] ?? m[4]), ccy: ccyOf(m[1] ?? m[2] ?? m[5] ?? m[6]), at: m.index!, end: m.index! + m[0].length })).filter((x) => x.v > 0);
+export const amounts = (s: string) => [...s.matchAll(MONEY)].map((m) => ({ v: Number(m[3] ?? m[4]), ccy: ccyOf(m[1] ?? m[2] ?? m[5] ?? m[6]), at: m.index!, end: m.index! + m[0].length })).filter((x) => x.v > 0);
 
 /** Who moves the goods, or the price they ask for it. */
 const FREIGHT = /\b(?:freight|carriers?|hauliers?|haulage|hauliers|transporters?|airlines?|shipping lines?|trucke?r?s?|lorr(?:y|ies)|transport|truckers?)\b/i;
