@@ -1,21 +1,20 @@
-// A small particle drawer for the process flows (#835): WebGPU where the browser has it, WebGL 2 where it does not,
-// and plain 2D canvas when neither starts. All three draw the same particles from kernel/processflow.ts and move
+// The particles of the process flows (#835), as painters for the graphics engine (#1415): WebGPU at full, WebGL 2 at
+// standard, 2D canvas at light and still. The engine picks the level and runs the clock. All draw the same particles from kernel/processflow.ts and move
 // them the same way (`particleAt`, copied into the shaders), so the picture does not depend on the device.
 // No library: the shaders are a few lines, and nothing loads until a flow is opened.
 import { PARTICLE_STRIDE, particleAt } from '@/kernel/processflow';
+import type { Painter } from '../engine/engine';
+import type { Level } from '../engine/levels';
 
 export type Drawer = 'webgpu' | 'webgl' | '2d';
 export type Rgba = [number, number, number, number];
 
-export interface ParticleView {
+export interface ParticleView extends Painter {
   kind: Drawer;
-  canvas: HTMLCanvasElement;
   set(data: Float32Array): void;
   /** palette by particle kind: item, waiting, overdue, stream (0 to 1, not premultiplied) */
   colors(c: Rgba[]): void;
   resize(w: number, h: number, dpr: number): void;
-  draw(t: number): void;
-  dispose(): void;
 }
 
 /** A design token (a CSS custom property) as RGBA, read through the browser so light-dark() resolves. */
@@ -148,6 +147,7 @@ async function webgpu(host: HTMLElement): Promise<ParticleView | null> {
   const uni = new Float32Array(20);
   const ubuf = device.createBuffer({ size: uni.byteLength, usage: B.UNIFORM | B.COPY_DST });
   const bind = device.createBindGroup({ layout, entries: [{ binding: 0, resource: { buffer: ubuf } }] });
+  let disposed = false;
   let vbuf: any = null;
   let count = 0;
   let w = 1,
@@ -187,7 +187,13 @@ async function webgpu(host: HTMLElement): Promise<ParticleView | null> {
       pass.end();
       device.queue.submit([enc.finish()]);
     },
+    onLost(gone) {
+      // the promise also settles when the device is destroyed on purpose, which `dispose` does
+      void device.lost.then(() => !disposed && gone());
+    },
+    lose: () => device.destroy(),
     dispose() {
+      disposed = true;
       vbuf?.destroy();
       ubuf.destroy();
       device.destroy?.();
@@ -233,6 +239,7 @@ function webgl(host: HTMLElement): ParticleView | null {
   gl.enableVertexAttribArray(lb);
   gl.vertexAttribPointer(lb, 4, gl.FLOAT, false, PARTICLE_STRIDE * 4, 16);
   const U = { res: gl.getUniformLocation(prog, 'res'), time: gl.getUniformLocation(prog, 'time'), dpr: gl.getUniformLocation(prog, 'dpr'), col: gl.getUniformLocation(prog, 'col') };
+  let disposed = false;
   let count = 0;
   let w = 1,
     h = 1,
@@ -271,7 +278,12 @@ function webgl(host: HTMLElement): ParticleView | null {
       gl.bindVertexArray(vao);
       gl.drawArrays(gl.POINTS, 0, count);
     },
+    onLost(gone) {
+      canvas.addEventListener('webglcontextlost', () => !disposed && gone(), { once: true });
+    },
+    lose: () => gl.getExtension('WEBGL_lose_context')?.loseContext(),
     dispose() {
+      disposed = true;
       gl.deleteBuffer(buf);
       gl.deleteProgram(prog);
       gl.getExtension('WEBGL_lose_context')?.loseContext();
@@ -333,21 +345,10 @@ function plain(host: HTMLElement): ParticleView | null {
   };
 }
 
-/** The best drawer this browser starts, tried in order from `prefer` down: WebGPU, WebGL 2, then 2D. */
-export async function createParticleView(host: HTMLElement, prefer: Drawer = 'webgpu'): Promise<ParticleView | null> {
-  const order: Drawer[] = prefer === 'webgpu' ? ['webgpu', 'webgl', '2d'] : prefer === 'webgl' ? ['webgl', '2d'] : ['2d'];
-  for (const d of order) {
-    try {
-      const v = d === 'webgpu' ? await webgpu(host) : d === 'webgl' ? webgl(host) : plain(host);
-      if (v) return v;
-    } catch {
-      /* try the next drawer */
-    }
-  }
-  return null;
+/** The particle painter for a level of the engine, or null where that level does not start. */
+export async function particlePainter(host: HTMLElement, level: Level): Promise<ParticleView | null> {
+  return level === 'full' ? webgpu(host) : level === 'standard' ? webgl(host) : plain(host);
 }
-
-export const DRAWER_TEXT: Record<Drawer, string> = { webgpu: 'Drawn with WebGPU', webgl: 'Drawn with WebGL', '2d': 'Drawn in 2D' };
 
 /** True when the person asked for less motion: the drawings then show one still frame. */
 export const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;

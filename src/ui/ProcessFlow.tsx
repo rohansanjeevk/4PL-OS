@@ -1,89 +1,76 @@
 // Processes in motion (#835): one process's stages as a live flow of dots, loaded only when a card's flow is opened.
 // The dots are the hub's own live counts (kernel/processflow.ts shapes them; nothing is counted here): they pile up
 // where work sits, overdue items glow red, items waiting on a person amber, and dots on the joins show which way work
-// goes. Each stage is a button that opens where it is worked. WebGPU, WebGL or 2D (viz/particles.ts); with reduced
-// motion, one still frame; the same facts as a table for a keyboard or a screen reader.
+// goes. Each stage is a button that opens where it is worked. The graphics engine (engine/engine.ts) picks how it is
+// drawn and moves it (viz/particles.ts); every level, down to one still frame, stands behind the same counts in words,
+// and the same facts are in a table for a keyboard or a screen reader.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ProcessDef } from '@/kernel/processes';
 import type { ProcessStatus } from '@/kernel/processstatus';
 import { flowModel, particleField, type StageBox } from '@/kernel/processflow';
-import { createParticleView, DRAWER_TEXT, preferredDrawer, reducedMotion, tokenRgba, type Drawer, type ParticleView } from './viz/particles';
+import type { Stage } from './engine/engine';
+import { LEVEL_TEXT, REASON_TEXT, type Level, type Reason } from './engine/levels';
+import { engine } from './engine/page';
+import { particlePainter, tokenRgba, type ParticleView } from './viz/particles';
 import { cx } from './bits';
 
 export function ProcessFlow({ def, st, simulated, openStage }: { def: ProcessDef; st: ProcessStatus; simulated: boolean; openStage: (route: string, click?: string[], tab?: string) => void }) {
   const model = useMemo(() => flowModel(st), [st]);
   const host = useRef<HTMLDivElement>(null);
   const cols = useRef<(HTMLButtonElement | null)[]>([]);
-  const view = useRef<ParticleView | null>(null);
-  const [drawer, setDrawer] = useState<Drawer | 'none' | null>(null);
+  const stage = useRef<Stage<ParticleView> | null>(null);
+  const [drawn, setDrawn] = useState<{ level: Level | null; why: Reason | null } | null>(null);
   const [table, setTable] = useState(false);
-  const still = useMemo(reducedMotion, []);
 
-  // start the best drawer once; it keeps its canvas until the flow closes
+  // lay the particles out over the stage buttons: for a new painter, and when the card changes size or the counts change
+  const place = (v: ParticleView) => {
+    const el = host.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const boxes: StageBox[] = cols.current.slice(0, model.stages.length).map((c) => {
+      const b = c?.getBoundingClientRect();
+      if (!b) return { cx: 0, cy: 0, rx: 0, ry: 0 };
+      const pileH = Math.max(30, b.height - 58);
+      return { cx: b.left - r.left + b.width / 2, cy: b.top - r.top + 10 + pileH / 2, rx: Math.min(60, b.width * 0.36), ry: pileH * 0.42 };
+    });
+    v.resize(r.width, r.height, Math.min(2, window.devicePixelRatio || 1));
+    v.colors([tokenRgba(el, '--q3', 0.9), tokenRgba(el, '--amber'), tokenRgba(el, '--red'), tokenRgba(el, '--faint', 0.6)]);
+    v.set(particleField(model, boxes));
+  };
+  const placeNow = useRef(place);
+  placeNow.current = place;
+
+  // one stage on the page's engine for as long as the flow is open
   useEffect(() => {
     const el = host.current;
     if (!el) return;
     let gone = false;
-    void createParticleView(el, preferredDrawer()).then((v) => {
-      if (gone) return v?.dispose();
-      view.current = v;
-      setDrawer(v?.kind ?? 'none');
-    });
+    const again = () => {
+      const v = stage.current?.painter();
+      if (v) placeNow.current(v);
+      stage.current?.redraw();
+    };
+    const ro = new ResizeObserver(again);
+    void engine()
+      .stage<ParticleView>({ host: el, make: (l) => particlePainter(el, l), ready: (v) => placeNow.current(v), onLevel: (level, why) => !gone && setDrawn({ level, why }) })
+      .then((s) => {
+        if (gone) return s.dispose();
+        stage.current = s;
+        ro.observe(el);
+      });
     return () => {
       gone = true;
-      view.current?.dispose();
-      view.current = null;
+      ro.disconnect();
+      stage.current?.dispose();
+      stage.current = null;
     };
   }, []);
 
-  // lay the particles out over the stage buttons, and again when the card changes size or the counts change
   useEffect(() => {
-    const el = host.current;
-    const v = view.current;
-    if (!el || !v) return;
-    const layout = () => {
-      const r = el.getBoundingClientRect();
-      const boxes: StageBox[] = cols.current.slice(0, model.stages.length).map((c) => {
-        const b = c?.getBoundingClientRect();
-        if (!b) return { cx: 0, cy: 0, rx: 0, ry: 0 };
-        const pileH = Math.max(30, b.height - 58);
-        return { cx: b.left - r.left + b.width / 2, cy: b.top - r.top + 10 + pileH / 2, rx: Math.min(60, b.width * 0.36), ry: pileH * 0.42 };
-      });
-      v.resize(r.width, r.height, Math.min(2, window.devicePixelRatio || 1));
-      v.colors([tokenRgba(el, '--q3', 0.9), tokenRgba(el, '--amber'), tokenRgba(el, '--red'), tokenRgba(el, '--faint', 0.6)]);
-      v.set(particleField(model, boxes));
-      v.draw(0);
-    };
-    layout();
-    const ro = new ResizeObserver(layout);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [model, drawer]);
-
-  // move them while the flow is on screen, unless the person asked for less motion
-  useEffect(() => {
-    const el = host.current;
-    if (!el || !view.current || still) return;
-    let raf = 0;
-    let shown = true;
-    const t0 = performance.now();
-    const tick = () => {
-      raf = 0;
-      if (!shown || !view.current) return;
-      view.current.draw((performance.now() - t0) / 1000);
-      raf = requestAnimationFrame(tick);
-    };
-    const io = new IntersectionObserver(([e]) => {
-      shown = e.isIntersecting;
-      if (shown && !raf) raf = requestAnimationFrame(tick);
-    });
-    io.observe(el);
-    raf = requestAnimationFrame(tick);
-    return () => {
-      io.disconnect();
-      if (raf) cancelAnimationFrame(raf);
-    };
-  }, [drawer, still]);
+    const v = stage.current?.painter();
+    if (v) placeNow.current(v);
+    stage.current?.redraw();
+  }, [model]);
 
   return (
     <div className="px-3 pb-2" role="group" aria-label={`Flow of ${def.title}`} data-testid="process-flow">
@@ -138,7 +125,7 @@ export function ProcessFlow({ def, st, simulated, openStage }: { def: ProcessDef
         <span>{model.legend} Dots on the joins show which way work goes, not how fast.</span>
         {simulated && <span className="text-amber">Simulated data.</span>}
         <span className="ml-auto" data-testid="flow-drawer">
-          {drawer === null ? 'Starting the drawing…' : drawer === 'none' ? 'The drawing could not start; the table has the same facts.' : `${DRAWER_TEXT[drawer]}${still ? ', still (reduced motion)' : ''}`}
+          {!drawn ? 'Starting the drawing…' : !drawn.level ? 'The drawing could not start; the table has the same facts.' : `${LEVEL_TEXT[drawn.level]}${drawn.why ? ` (${REASON_TEXT[drawn.why]})` : ''}`}
         </span>
         <button type="button" aria-expanded={table} onClick={() => setTable(!table)} className="text-ai hover:underline">
           {table ? 'Hide the table' : 'Show as a table'}

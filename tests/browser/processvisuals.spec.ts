@@ -23,7 +23,7 @@ test('process flow: live dots from the hub, a table, a still frame and a stage l
   await card.getByRole('button', { name: 'See it flow' }).click();
   const flow = card.getByRole('group', { name: 'Flow of Control tower' });
   await expect(flow).toBeVisible({ timeout: 30_000 });
-  await expect(flow.getByTestId('flow-drawer')).toHaveText(/Drawn with WebGPU|Drawn with WebGL|Drawn in 2D|could not start/, { timeout: 30_000 });
+  await expect(flow.getByTestId('flow-drawer')).toHaveText(/Drawn with WebGPU|Drawn with WebGL|Drawn in 2D|One still picture|could not start/, { timeout: 30_000 });
   await expect(flow.getByTestId('flow-legend')).toContainText(/Each dot is (one item|up to \d+ items)/);
   await expect(flow.getByTestId('flow-legend')).toContainText('Simulated data');
   // the stage counts are the card's own (the simulator keeps moving, so both are read together)
@@ -47,7 +47,7 @@ test('process flow: live dots from the hub, a table, a still frame and a stage l
   await page.locator('nav[aria-label="Apps"] button[title^="Processes"]').click();
   const o2d = main.getByTestId('process-order-to-delivery');
   await o2d.getByRole('button', { name: 'See it flow' }).click();
-  await expect(o2d.getByTestId('flow-drawer')).toContainText('still (reduced motion)', { timeout: 30_000 });
+  await expect(o2d.getByTestId('flow-drawer')).toContainText('One still picture (reduced motion)', { timeout: 30_000 });
   expect(app.errors).toEqual([]);
 });
 

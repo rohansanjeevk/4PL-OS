@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4PL OS graphics check</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 900px; margin: 24px auto; padding: 0 16px; }
+  #stage { position: relative; height: 320px; border: 1px solid #8886; border-radius: 8px; overflow: hidden; }
+  button { font: inherit; padding: 6px 12px; margin: 8px 6px 0 0; }
+  pre { white-space: pre-wrap; border: 1px solid #8886; border-radius: 8px; padding: 12px; font-size: 13px; }
+  li { margin: 6px 0; }
+</style>
+</head>
+<body>
+<h1>4PL OS graphics check</h1>
+<p>Dots drawn by the app’s own graphics engine. They stand for nothing: this page only tests drawing. Nothing is sent anywhere.</p>
+<p id="now" role="status">Starting…</p>
+<div id="stage"></div>
+<button id="time">Time every level (about a minute)</button>
+<button id="lose">Take the graphics device away</button>
+<button id="click">Click test</button>
+<button id="copy">Copy the result</button>
+<h2>What to look for</h2>
+<ol>
+  <li><b>Time every level.</b> Keep this tab in front and touch nothing. Compare each line with “Empty page”: that is your screen’s own speed. Middle times close to it are smooth. A line that says the engine would go down is a level this machine cannot hold with that many dots.</li>
+  <li><b>By eye.</b> The dots should glide, not jump, and look the same at each level: same places, same colours.</li>
+  <li><b>Take the graphics device away.</b> The dots may blink, then must go on by themselves at the same level. Press it again within a minute: they must go on one level lower, and the line above the picture must say so.</li>
+  <li><b>Click test,</b> while the dots move. More than 100 ms would be felt as late.</li>
+  <li><b>Hide the tab</b> for ten seconds and come back. The dots go on. In the browser’s task manager this tab should use next to no processor time while hidden.</li>
+  <li><b>Scroll</b> until the picture is out of sight: the same, next to no processor time.</li>
+  <li><b>Less motion.</b> Turn on “reduce motion” in your system settings. The picture must stand still at once and say “reduced motion”. Turn it off: it moves again.</li>
+  <li><b>Battery.</b> On a laptop in Chrome or Edge, unplugged at 20% or less, it must say it is simpler while the battery is low.</li>
+</ol>
+<h2>Result</h2>
+<pre id="out">Not timed yet.</pre>
+<script type="module">/*SCRIPT*/</script>
+</body>
+</html>
