@@ -15,7 +15,6 @@ import { D } from './ids';
 import { spentAlone as roomSpent } from './ops';
 import { projectBookings, spentAlone as deskSpent } from './bookingagent';
 import { projectOrders } from './orders';
-import { projectAgents } from './agents/book';
 import { isDesk } from './agents/contract';
 import { DUTIES, EXISTING, SPENDS } from './agents/registry';
 
@@ -51,8 +50,14 @@ const recent = (e: KernelEvent, t: number) => e.recordedAt > t - D;
  *  bookings' own figure where the caller has it already. */
 export function sharedParts(events: Log, t: number, desk?: number): SharedPart[] {
   const jobs = new Map<string, number>();
-  if (events.some((e) => e.type === 'AGENT_DONE' && e.alone && recent(e, t)))
-    for (const p of projectAgents(events).proposals.values()) if (p.done?.alone && p.done.at > t - D) jobs.set(p.duty, (jobs.get(p.duty) ?? 0) + (p.done.moneyInr ?? 0));
+  // read from the records themselves: every waiting proposal asks this, and working out the agents' whole book each time was most of a
+  // practice year's running time. A job done alone counts once, however often it is written
+  const seen = new Set<string>();
+  for (const e of events)
+    if (e.type === 'AGENT_DONE' && e.alone && recent(e, t) && !seen.has(e.proposalId)) {
+      seen.add(e.proposalId);
+      jobs.set(e.duty, (jobs.get(e.duty) ?? 0) + (e.moneyInr ?? 0));
+    }
   const all = events as KernelEvent[];
   const booked = desk ?? (events.some((e) => recent(e, t) && ((e.type === 'AGENT_BOOKING_MADE' && e.alone) || (e.type === 'TENDER_SENT' && e.actor === 'system'))) ? deskSpent(projectBookings(all), { events: all, loads: projectOrders(all, NO_SHIPS, t).loads, shipments: NO_SHIPS, now: t }) : 0);
   return [

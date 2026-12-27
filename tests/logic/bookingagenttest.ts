@@ -47,8 +47,8 @@ const N = 14;
 const RECORD = Array.from({ length: N }, (_, i) => past(i)).flat();
 const pastShips = (late: number[] = []) => new Map(Array.from({ length: N + 4 }, (_, i) => [`SOLD${i}`, { ...pastLeg(late.includes(i), PAST + i * H + 5 * 24 * H), id: `SOLD${i}` }]));
 const ships = pastShips();
-const ctx = (extra: KernelEvent[] = [], o: Partial<BookingCtx> = {}): BookingCtx => {
-  const events = sorted([...BASE, ...RECORD, sharedAt(PAST), ...extra]);
+const ctx = (extra: KernelEvent[] = [], o: Partial<BookingCtx> = {}, as = (e: KernelEvent) => e): BookingCtx => {
+  const events = sorted([...BASE.map(as), ...RECORD, sharedAt(PAST), ...extra]);
   const now = o.now ?? NOW;
   const ord = projectOrders(events, ships, now);
   const audit = projectAudit(events, none, ord.loads, undefined, true);
@@ -169,6 +169,15 @@ ok('inside the limit and earned, it goes', wait(cL) === '' && push(cL) === '');
 ok('one rupee over, it waits', /over the limit/.test(wait(cL, COST + 1)) && /over the limit/.test(push(cL, COST + 1)));
 const day = ctx([limit(COST, COST), sent(ctx().loads.get(loadId(1))!)].map((e) => (e.type === 'TENDER_SENT' ? ({ ...e, recordedAt: NOW - 1000, occurredAt: NOW - 1000, tender: { ...e.tender, expiresAt: NOW + 9 * H } } as KernelEvent) : e)));
 ok('one day’s limit covers the autopilot and the desk together', spentAlone(projectBookings(day.events), day) === COST && /in the last 24 hours/.test(wait(day)) && /in the last 24 hours/.test(refuse(() => alone(day, 2))));
+// several tenders in one document are judged one after another (#1396): here each alone is inside the limit, and what matters is the lot
+const flown = (perDayInr: number, sharedInr = 1e9) => {
+  const own = (e: KernelEvent) => e.type === 'LOAD_PLANNED' && [0, 1, 2].some((i) => loadId(i) === e.load.id);
+  return ctx([limit(COST, perDayInr), sharedAt(NOW - 60_000, sharedInr)], {}, (e) => (own(e) ? ({ ...e, load: { ...(e as Extract<KernelEvent, { type: 'LOAD_PLANNED' }>).load, autopilot: true } } as KernelEvent) : e));
+};
+const several = (c: BookingCtx, n: number) => refuse(() => guardAutopilot(Array.from({ length: n }, (_, i) => sent(c.loads.get(loadId(i))!)), () => c));
+ok('three tenders in one document that together pass the day’s limit are refused, though each alone would go', several(flown(2 * COST), 1) === '' && /in the last 24 hours, this would pass the limit/.test(several(flown(2 * COST), 3)), several(flown(2 * COST), 3));
+ok('two that fit in the same limit go through, and so do three when it is higher', several(flown(2 * COST), 2) === '' && several(flown(3 * COST), 3) === '', several(flown(3 * COST), 3));
+ok('the limit every agent shares counts them one after another too', several(flown(9 * COST, 2 * COST), 2) === '' && /they may spend together/.test(several(flown(9 * COST, 2 * COST), 3)));
 const covered = piloted(ctx([p0, ...okd]));
 const book = (load: LoadState) => ({ id: 'bk', aggregateId: load.id, shipmentId: load.id, type: 'LOAD_BOOKED', loadId: load.id, bookedShipmentId: 'S9', occurredAt: NOW, recordedAt: NOW, source: 'system', actor: 'system' }) as KernelEvent;
 ok('it does not turn a covered load into a shipment at a zero limit either, and a person still can', /A person must do this/.test(refuse(() => guardAutopilot([book(covered.load)], () => covered.c))) && refuse(() => guardAutopilot([{ ...book(covered.load), actor: 'u1' } as KernelEvent], () => covered.c)) === '');
