@@ -6,6 +6,7 @@ import { simulate } from '../whtwin';
 import { runAutomated } from '../flowsim';
 import { compareAutomated, outageBase, outageOne } from '../flowwhatif';
 import { optimiseNetwork } from '../optimise';
+import { solveBook } from '../oneplan';
 import { evalTrips, planTrips, type FixedTrip, type TripOrder, type TripPoint, type TripSettings } from '../trips';
 import { roadMatrixByClass, roadRoute, roadsFor, type RoadRoute } from '../roads';
 import type { ByClass } from '../roadtime';
@@ -75,6 +76,8 @@ export const TASKS = {
   outageOne,
   /** network design solved exactly with HiGHS, with its gap to the search and the cost of each limit */
   optimiseNetwork,
+  /** loads, routes, carriers and dates decided together (#1386) */
+  onePlan: solveBook,
   /** multi-drop road trips for a site's orders on a day (#388), on road km from the road network where it has them (#458) */
   planTrips: async (origin: string, orders: TripOrder[], points: TripPoint[], settings: TripSettings) => {
     const r = await roadInputs(origin, orders, points);

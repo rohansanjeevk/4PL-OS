@@ -21,6 +21,8 @@ import { judge, rowsFromLeg, type Limits } from '@/kernel/bidcompare';
 import { Marketplace } from './Marketplace';
 // Re-planning (#696) loads when its tab is opened
 const ReplanView = lazy(async () => ({ default: (await import('./Replan')).ReplanView }));
+// the one plan (#1386) loads when its tab is opened
+const OnePlanView = lazy(async () => ({ default: (await import('./OnePlan')).OnePlanView }));
 // the Carrier desk's bookings (#1173) load when its tab is opened
 const BookingAgentView = lazy(async () => ({ default: (await import('./BookingAgent')).BookingAgentView }));
 import { Btn, Chevron, cx, Empty, Intro, ModeIcon, PageHead, useDialog } from './bits';
@@ -44,7 +46,7 @@ import { combineFit } from '@/kernel/loading';
 // Parcels (#698) load when the tab is opened
 const ParcelsView = lazy(async () => ({ default: (await import('./Parcels')).ParcelsView }));
 
-type Tab = 'orders' | 'loads' | 'booking' | 'shared' | 'trips' | 'replan' | 'parcels' | 'carriers' | 'quotes' | 'market' | 'space' | 'loading' | 'stock' | 'lanecost' | 'landed' | 'returns' | 'brandreturns' | 'instructions';
+type Tab = 'orders' | 'loads' | 'oneplan' | 'booking' | 'shared' | 'trips' | 'replan' | 'parcels' | 'carriers' | 'quotes' | 'market' | 'space' | 'loading' | 'stock' | 'lanecost' | 'landed' | 'returns' | 'brandreturns' | 'instructions';
 const inr = (v: number) => fmtMoney(Math.round(v), 'INR');
 
 export function Orders() {
@@ -56,6 +58,7 @@ export function Orders() {
   const tabs: [Tab, string][] = [
     ['orders', `Orders${openOrders ? ` (${openOrders} open)` : ''}`],
     ['loads', `Loads & tenders${active ? ` (${active})` : ''}`],
+    ['oneplan', 'One plan'],
     ['booking', 'Carrier desk'],
     ['shared', 'Shared loads'],
     ['trips', 'Trips'],
@@ -92,6 +95,16 @@ export function Orders() {
           />
         )}
         {tab === 'loads' && <Loads open={openLoad} setOpen={setOpenLoad} />}
+        {tab === 'oneplan' && (
+          <Suspense fallback={<p className="px-5 py-3 text-muted">Loading…</p>}>
+            <OnePlanView
+              onOpenLoad={(id) => {
+                setOpenLoad(id);
+                setTab('loads');
+              }}
+            />
+          </Suspense>
+        )}
         {tab === 'booking' && (
           <Suspense fallback={<p className="px-5 py-3 text-muted">Loading…</p>}>
             <BookingAgentView
