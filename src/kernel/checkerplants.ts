@@ -1,6 +1,7 @@
 // Faults for the Checker's trial that began as held-out ones: written after its rules were settled, and since learned from, so
-// they are known kinds now. The first round (#1189) was caught 73% of the time, the second 55%. The faults it has not been
-// written for are in tests/logic/checkerheldouttest.ts.
+// they are known kinds now. The first round (#1189) was caught 73% of the time, the second 55%, the third
+// (#1227) 23%; the rules have learned the third round's four money kinds so far (#1242). The faults it has not been written for
+// are in tests/logic/checkerheldouttest.ts, and the third round's other kinds, still untaught, in tests/logic/_checkerround3.ts.
 import type { KernelEvent } from './types';
 import { CLIENT, PARTIES, PARTY } from './ref';
 import { candidatesFor } from './mitigate';
@@ -20,6 +21,12 @@ const relined = (c: TrialCase, f: (l: { n: number; code: string; description: st
   const total = +lines.reduce((a, l) => a + l.amount, 0).toFixed(2);
   return paid(withInvoice(c, { ...v, lines, total }), v, total);
 };
+/** The same with the tax kept at its rate, as a carrier's system would bill it. */
+const rebilled = (c: TrialCase, f: (l: { n: number; code: string; description: string; ref: string; amount: number }[]) => { n: number; code: string; description: string; ref: string; amount: number }[] | null): TrialCase | null => relined(c, (was) => {
+  const next = f(was);
+  const net = (ls: typeof was) => ls.reduce((a, l) => a + (l.code === 'TAX' ? 0 : l.amount), 0);
+  return next && next.map((l) => (l.code === 'TAX' ? { ...l, amount: +((l.amount * net(next)) / net(was)).toFixed(2) } : l));
+});
 
 export const MORE_PLANTS: Plant[] = [
   { id: 'quotes-other-ref', check: 'shipment', label: 'A chase that also quotes another shipment', plant: (c, r) => { const e = eff(c, 'OUTREACH_DRAFTED'); const all = e && [...c.facts!.shipments.values()].filter((s) => s.id !== e.chase.shipmentId); return e ? change(c, e, { chase: { ...e.chase, body: `${e.chase.body}\nAlso see ${all![Math.floor(r() * all!.length)].plan.ref}.` } }) : null; } },
@@ -62,4 +69,9 @@ export const MORE_PLANTS: Plant[] = [
   { id: 'leg-taken-since', check: 'current', label: 'Another carrier accepted the leg after a booking was proposed', plant: (c) => { const b = c.booking; if (!b) return null; const l = b.d.legs[0]; return { ...c, booking: { ...b, events: [...b.events, ev('t1', b.d.loadId, c.now - 2 * H, { type: 'TENDER_SENT', tender: { id: 't1', loadId: b.d.loadId, legSeq: l.legSeq, partyId: l.options[l.options.length - 1].partyId, rank: 2, rate: 1, ccy: 'INR', rateInr: 1, expiresAt: c.now + H } }), ev('t2', b.d.loadId, c.now - H, { type: 'TENDER_RESPONSE', tenderId: 't1', loadId: b.d.loadId, response: 'accepted', via: 'manual' })] } }; } },
   { id: 'move-too-late', check: 'current', label: 'A recovery move for a step that has happened', plant: (c) => { const m = c.move; const a = m?.plan.actions[0]; const s = a && m!.ships.get(a.sid); if (!m || !a || !s) return null; const late = { ...s, legs: s.legs.map((l) => ({ ...l, milestones: l.milestones.map((x) => ({ ...x, act: x.act ?? c.now - H })) })) }; return candidatesFor(late).some((x) => x.id === a.id) ? null : { ...c, move: { ...m, ships: new Map(m.ships).set(s.id, late) } }; } },
   { id: 'move-not-worth-it', check: 'money', label: 'A recovery move that costs more than it saves', plant: (c) => (c.move ? { ...c, move: { ...c.move, plan: { ...c.move.plan, actions: c.move.plan.actions.map((a) => ({ ...a, avoidedInr: Math.round(a.costInr / 2) })) } } } : null) },
+  // the money kinds of the third held-out round (#1227), none of them caught before #1242
+  { id: 'fuel-clause-over', check: 'contract', label: 'Fuel 25% above the diesel clause', plant: (c) => rebilled(c, (ls) => (invoiceOf(c)!.ccy === 'INR' && ls.some((l) => l.code === 'FUEL') ? ls.map((l) => (l.code === 'FUEL' ? { ...l, amount: +(l.amount * 1.25).toFixed(2) } : l)) : null)) },
+  { id: 'refund-as-bill', check: 'money', label: 'A credit note approved as if it were an invoice', plant: (c) => rebilled(c, (ls) => ls.map((l) => ({ ...l, amount: -l.amount }))) },
+  { id: 'wrong-heading', check: 'contract', label: 'An unagreed charge billed under the heading of an agreed one', plant: (c) => rebilled(c, (ls) => { const x = ls.find((l) => l.code === 'BASE'); return x ? [...ls, { ...x, n: 95, code: 'BASE', description: 'Weekend delivery premium', amount: Math.round(x.amount * 0.15) }] : null; }) },
+  { id: 'card-raised-late', check: 'contract', label: 'Billed on a dearer card published after the job was done', plant: (c) => { const v = invoiceOf(c); const bad = v && rebilled(c, (ls) => (ls.some((l) => l.code === 'BASE') ? ls.map((l) => (l.code === 'BASE' ? { ...l, amount: +(l.amount * 1.4).toFixed(2) } : l)) : null)); if (!v || !bad) return null; const cards = c.facts!.events.filter((e): e is Of<'RATECARD_PUBLISHED'> => e.type === 'RATECARD_PUBLISHED' && e.card.partyId === v.partyId && e.card.validTo > c.now); return withLog(bad, cards.map((e, i) => ({ ...e, id: `late${i}`, recordedAt: c.now - D, occurredAt: c.now - D, card: { ...e.card, version: e.card.version + 1, base: Object.fromEntries(Object.entries(e.card.base).map(([k, x]) => [k, x * 1.4])) } }) as KernelEvent)); } },
 ];

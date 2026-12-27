@@ -16,6 +16,8 @@ export const ROLE_LABEL: Record<Role, string> = { viewer: 'Viewer', contributor:
 const RANK: Record<Role, number> = { viewer: 0, contributor: 1, admin: 2 };
 
 export const ADMIN_ONLY = new Set<string>([
+  'RETENTION_SET', // #392: the team's retention periods for personal data
+  'PERSONAL_DATA_PURGED', // #392: written only by the worker (service role)
   'SLA_SET',
   'LATENESS_SET',
   'CLIENT_RATE_SET',

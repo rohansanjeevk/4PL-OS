@@ -251,13 +251,15 @@ export interface ClientLifeView {
   simulated?: boolean;
 }
 
-/** Client health, 0 to 100, with every driver named: service against the contract target where
+/** Client health, 0 to 100, with every driver named: service against the agreed (or standard) target where
  *  measured, governance kept or missed, commitments delivered or overdue, changes waiting, and
  *  the renewal clock. Only known facts move the score; an unmeasured driver says so at 0. */
 export function healthScore(x: {
   stage: ClientStage;
   onTime?: number | null;
   onTimeTarget?: number;
+  /** false when the target is the standard one, not agreed with the client */
+  targetAgreed?: boolean;
   overdueReviews: number;
   overdueCi: number;
   pendingChanges: number;
@@ -268,7 +270,7 @@ export function healthScore(x: {
   const add = (label: string, points: number) => { if (points !== 0) drivers.push({ label, points }); };
   if (x.onTime != null && x.onTimeTarget != null) {
     const gap = x.onTime - x.onTimeTarget;
-    add(`On time ${(x.onTime * 100).toFixed(1)}% against a ${(x.onTimeTarget * 100).toFixed(0)}% contract target`,
+    add(`On time ${(x.onTime * 100).toFixed(1)}% against a ${(x.onTimeTarget * 100).toFixed(0)}% ${x.targetAgreed === false ? 'standard target, none agreed yet' : 'agreed target'}`,
       gap >= 0 ? 0 : Math.max(-30, Math.round(gap * 200)));
   } else if (x.stage === 'run' || x.stage === 'hypercare' || x.stage === 'renewal') {
     drivers.push({ label: 'On-time service not measured yet: no points either way', points: 0 });
@@ -292,8 +294,8 @@ export function clientLifeViews(input: {
   state: ClientLifeState;
   contracts: Map<string, ContractState>;
   now: number;
-  /** measured on-time per client where the caller has it (metrics), with its contract target */
-  service?: Map<string, { onTime: number | null; target: number }>;
+  /** measured on-time per client where the caller has it (metrics), with its target and whether that was agreed */
+  service?: Map<string, { onTime: number | null; target: number; agreed?: boolean }>;
 }): ClientLifeView[] {
   const { state, now } = input;
   return input.clientIds.map((clientId) => {
@@ -330,7 +332,7 @@ export function clientLifeViews(input: {
       reviews, due, changes, commitments,
       renewal: renewal ? { state: renewal.state, noticeBy: renewal.noticeBy, days: renewal.days } : undefined,
       health: healthScore({
-        stage, onTime: svc?.onTime, onTimeTarget: svc?.target,
+        stage, onTime: svc?.onTime, onTimeTarget: svc?.target, targetAgreed: svc?.agreed,
         overdueReviews: due.filter((d) => d.overdueDays > 0).length,
         overdueCi: commitments.filter((c) => c.state === 'overdue').length,
         pendingChanges: changes.filter((c) => c.status === 'proposed').length,
@@ -344,7 +346,7 @@ export function clientLifeViews(input: {
 const ymd = (t: number) => new Date(t).toISOString().slice(0, 10);
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 
-/** The QBR pack: service against the contract (clientcontract `quarterReview`, #489), value
+/** The QBR pack: service against the contract or the standard target (clientcontract `quarterReview`, #489), value
  *  delivered (value.ts lines, measured and estimated kept apart), carrier review lines
  *  (carrierreview.ts), governance and decisions, change requests, improvement commitments,
  *  health with its drivers, and the security pack reference. Assembled, never recomputed;
@@ -364,7 +366,7 @@ export function qbrPack(x: {
   L.push(`Lifecycle stage: ${STAGE_LABEL[v.stage]}. Client health ${v.health.score} of 100.`, '');
   L.push('## Health and what drives it', '');
   for (const d of v.health.drivers) L.push(`- ${d.label}${d.points ? ` (${d.points > 0 ? '+' : ''}${d.points})` : ''}`);
-  L.push('', '## Service against the contract', '', x.serviceMd.trim(), '');
+  L.push('', '## Service', '', x.serviceMd.trim(), '');
   L.push('## Value delivered', '');
   if (!x.valueLines.length) L.push('No value lines for this period.');
   for (const l of x.valueLines) L.push(`- **${l.title}** (${l.basis}): ${l.headline}`);

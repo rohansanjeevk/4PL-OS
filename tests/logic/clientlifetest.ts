@@ -9,7 +9,8 @@ import {
   GO_LIVE_ITEMS, changeErrors, clientLifeViews, handoverPack, healthScore, practiceClientLife,
   projectClientLife, qbrPack, stageMoveErrors, type ClientLifeEvent,
 } from '../../src/kernel/clientlife';
-import { quarterOf, quarterReview, type ContractState } from '../../src/kernel/clientcontract';
+import { quarterOf, type ContractState } from '../../src/kernel/clientcontract';
+import { quarterReview } from '../../src/kernel/clientreview';
 import { valueDelivered } from '../../src/kernel/value';
 import { clientLifeCard } from '../../src/kernel/processhub';
 import { TRACKS } from '../../src/kernel/lessons/index';
@@ -68,7 +69,7 @@ const pack = qbrPack({
   simulated: true,
 });
 ok('the QBR pack carries service, value, carriers, governance, changes, commitments and security',
-  ['Service against the contract', 'Value delivered', 'Carriers serving you', 'Governance',
+  ['Service against the target', 'Value delivered', 'Carriers serving you', 'Governance',
     'Change requests', 'Continuous-improvement commitments', 'Security and data', 'simulated']
     .every((s) => pack.includes(s)));
 ok('the QBR pack shows health with its drivers and no margin',
@@ -114,6 +115,10 @@ ok('an unstarted client sits at design, labelled as such',
 ok('health names the service gap, overdue governance and renewal clock',
   kes.health.score < 100 && kes.health.drivers.some((d) => d.label.includes('On time 90.0%')) &&
   kes.health.drivers.some((d) => d.label.includes('notice deadline')));
+
+// a standard target is never called the client's contract or agreed target (#1426)
+const targetWords = (targetAgreed?: boolean) => healthScore({ stage: 'run', onTime: 0.72, onTimeTarget: 0.95, targetAgreed, overdueReviews: 0, overdueCi: 0, pendingChanges: 0 }).drivers[1].label;
+ok('the driver says whether the target was agreed', /95% standard target, none agreed yet/.test(targetWords(false)) && /95% agreed target/.test(targetWords(true)), targetWords(false));
 
 // health arithmetic: only known facts move the score
 const h = healthScore({ stage: 'run', overdueReviews: 1, overdueCi: 2, pendingChanges: 1 });
