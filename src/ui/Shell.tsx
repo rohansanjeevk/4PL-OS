@@ -57,6 +57,8 @@ import {
   StaleNote,
   TimeControl,
   PastBar,
+  BranchControl,
+  BranchBar,
 } from "./screens";
 import { useViewAt } from "@/kernel/timemachine";
 import type { Shape } from "./Skeleton";
@@ -596,7 +598,7 @@ export function Shell() {
           breached={breached}
         />
 
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col" style={k.branch ? { boxShadow: `inset 0 3px 0 ${k.branch.colour}` } : undefined}>
           <TopBar
             teamKind={k.teamKind}
             onPracticeKind={actions.setPracticeKind}
@@ -614,6 +616,11 @@ export function Shell() {
             onOpenPlan={onOpenPlan}
           />
           <PreviewBanner />
+          {k.branch && (
+            <Later>
+              <BranchBar />
+            </Later>
+          )}
           {pastAt !== null && (
             <Later>
               <PastBar />
@@ -1076,6 +1083,11 @@ const TopBar = memo(function TopBar({
         {status === "ready" && (
           <Later>
             <TimeControl />
+          </Later>
+        )}
+        {status === "ready" && (
+          <Later>
+            <BranchControl />
           </Later>
         )}
         {status === "ready" && <ActingAloneChip go={go} />}

@@ -1,5 +1,6 @@
 import * as clock from './clock';
 import * as tm from './timemachine';
+import { currentBranch, wrapBackend, type BranchInfo } from './branches';
 import { scheduleErrors } from './freetime';
 import { PRACTICE_KIND_KEY, effectiveKind, type TeamKind } from './teamkind';
 import { planRefusal, planUsage, projectPlan, type PlanAction } from './plans';
@@ -165,6 +166,8 @@ export interface KernelApi {
   /** how long the main projection took, and how much the snapshot saved (#100) */
   perf: { projectMs: number; shipments: number; events: number; reused: number };
   archived: Map<string, ShipmentState>;
+  /** The branch this tab is working in (#1380), or null for the workspace itself. */
+  branch: BranchInfo | null;
   /** The whole log of this workspace as known now, whatever the past view shows (#1379): its event log and the
    *  archive's events, both in `recordedAt` order. For stepping between moments and for "then and now". */
   logNow: () => { events: KernelEvent[]; archive: KernelEvent[] };
@@ -593,12 +596,14 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const [members, setMembers] = useState<Person[] | null>(null);
   const [autoSim, setAutoSimState] = useState(ls.get('fourpl.autoSim') !== '0');
   const [lastTick, setLastTick] = useState<number | null>(null);
-  const [workspace, setWorkspaceState] = useState<Workspace>(ls.get('fourpl.ws') === 'live' ? 'live' : 'sandbox');
+  // inside a branch (#1380) the kernel runs it as a sandbox of its own: nothing it writes is stamped live
+  const [workspace, setWorkspaceState] = useState<Workspace>(currentBranch() ? 'sandbox' : ls.get('fourpl.ws') === 'live' ? 'live' : 'sandbox');
   const wsRef = useRef(workspace);
   wsRef.current = workspace;
   // the live workspace runs on the real clock only (#1378): entering it puts the real clock back
   useEffect(() => clock.clockWorkspace(workspace), [workspace]);
   const setWorkspace = (w: Workspace) => {
+    if (currentBranch()) return; // a branch is one book: leave it to change workspace
     clock.clockWorkspace(w);
     setWorkspaceState(w);
     ls.set('fourpl.ws', w);
@@ -622,7 +627,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   // connect
   useEffect(() => {
     let alive = true;
-    (prepared ? Promise.resolve(prepared) : connect()).then(async (b) => {
+    (prepared ? Promise.resolve(prepared) : connect()).then(wrapBackend).then(async (b) => {
       if (!alive) return;
       const q = new WriteQueue(b, 3);
       // the queue reports on every write; show the latest count once per burst
@@ -2638,6 +2643,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       actualRole,
       can,
       archived,
+      branch: backend?.branch ?? null,
       logNow,
       rateCards: auditP.cards,
       fxEntries: auditP.fx,

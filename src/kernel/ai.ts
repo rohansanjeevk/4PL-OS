@@ -2,6 +2,7 @@
 // templates, validation of what comes back, and plain error codes for the UI.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import * as clock from './clock';
+import { inBranch } from './branches';
 import type { Candidate, RefType } from './intake';
 import { contractPrompt, fromClaude, verify, type Reading } from './contract';
 import { clientContractPrompt, fromClaudeClient, verifyClient, type CReading } from './clientcontract';
@@ -57,18 +58,21 @@ function guarded(raw: any): any {
   };
   return g;
 }
+// Nothing leaves a branch (#1380): no model and no connectors inside one, so every feature takes its rule fallback.
 export const getSample = () =>
   (samplePromise ??= (
-    window.claude?.use
+    inBranch()
+      ? Promise.resolve(null)
+      : window.claude?.use
       ? window.claude.use('sample').catch(() => null)
       : sampleProvider
         ? sampleProvider().catch(() => null)
         : Promise.resolve(null)
   ).then(guarded));
 /** Whether Gmail and the other connectors can be reached: only inside the Claude artifact, never on the standalone site (#364). */
-export const connectorsHere = () => typeof window !== 'undefined' && !!window.claude?.use;
+export const connectorsHere = () => typeof window !== 'undefined' && !!window.claude?.use && !inBranch();
 export const GMAIL_ONLY_IN_CLAUDE = 'Gmail works in the Claude version of the OS. Here, copy the text instead.';
-export const getMcp = () => (mcpPromise ??= window.claude?.use ? window.claude.use('mcp').catch(() => null) : Promise.resolve(null));
+export const getMcp = () => (mcpPromise ??= !inBranch() && window.claude?.use ? window.claude.use('mcp').catch(() => null) : Promise.resolve(null));
 
 export class AiError extends Error {
   code: string;

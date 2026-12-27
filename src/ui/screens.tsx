@@ -93,6 +93,9 @@ export const StaleNote = on(() => import('./StaleNote'), 'StaleNote');
 // The time machine (#1379): the top-bar control and the bar shown while looking at an earlier day, loaded on demand
 export const TimeControl = on(() => import('./TimeMachine'), 'TimeControl');
 export const PastBar = on(() => import('./TimeMachine'), 'PastBar');
+// Branches (#1380): the top-bar control and the bar shown while working in a branch, loaded on demand
+export const BranchControl = on(() => import('./Branches'), 'BranchControl');
+export const BranchBar = on(() => import('./Branches'), 'BranchBar');
 // Sim & data → Practice readers (#1287): the offline sample readers, loaded only when opened
 export const PracticeReaders = on(() => import('./PracticeReaders'), 'PracticeReaders');
 // Sim & data → Security and privacy (#487): the security pack and AI off per client
