@@ -227,7 +227,9 @@ export function termsIn(text: string, now: number): { terms: TermRead[]; open: O
     // "acknowledges a critical alert within 1 hour and a high alert within 4 hours"
     const levels = [...s.matchAll(/\b(critical|high|medium|low)\b[^\d]{0,40}?\b(\d+(?:\.\d+)?)\s*(minutes?|mins?|hours?|hrs?|days?)\b/gi)];
     const verb = /\back(?:nowledg\w*)?\b/i.test(s) ? 'ackH' : /\bresol(?:v|u)\w*|\bfix(?:ed)?\b/i.test(s) ? 'resolveH' : '';
-    if (levels.length && verb && !(/\back/i.test(s) && /\bresol/i.test(s))) for (const l of levels) take(`${verb}.${l[1].toLowerCase()}` as TermKey, hoursOf(l[2], l[3]), /\b(?:working|business)\b/i.test(s) ? 'It counts working time, and the deadline is kept in plain hours.' : '');
+    // "you answer in 3 hours and it is fixed in 36": two times for one level, so neither is taken here
+    const both = /\b(?:ack|answer|repl(?:y|ies|ied)|respon[ds]|call|phone|ring|react|attend|confirm)/i.test(s) && /\b(?:resol|fix|solv|clos|sort|repair|put right)/i.test(s);
+    if (levels.length && verb && !both) for (const l of levels) take(`${verb}.${l[1].toLowerCase()}` as TermKey, hoursOf(l[2], l[3]), /\b(?:working|business)\b/i.test(s) ? 'It counts working time, and the deadline is kept in plain hours.' : '');
 
     // ---- the agreement reader itself, on the passage with its numbers as figures
     const r = readClientContract(said1);
@@ -298,12 +300,12 @@ export const isDraft = (text: string) => /^[^\n]{0,60}\b(?:DRAFT|UNSIGNED|NOT SI
 export const isOld = (s: string) => /\b(?:superseded|obsolete|do not use|outdated|expired version|old version|cancelled version)\b/i.test(s);
 
 // ---------------- the client's name ----------------
-const LEGAL = String.raw`(?:Sdn\.? Bhd\.?|Pte\.? Ltd\.?|Private Limited|Pvt\.? ?Ltd\.?|Limited|Ltd\.?|LLP|L\.?L\.?C\.?|FZE|FZCO|FZ-LLC|Inc\.?|GmbH|B\.? ?V\.?|N\.? ?V\.?|S\.?A\.?|SARL|S\.?r\.?l\.?|A/?S|ApS|AG|PLC|Corporation|Corp\.?|WLL|W\.L\.L\.?|JSC|Joint Stock Company|Company Limited|Co\.,? Ltd\.?|Tbk|PLC|Oy|AB|KG|Lda\.?|S\.? ?de R\.?L\.?|Unlimited Company|DAC|SpA|S\.p\.A\.?|Pty\.? Ltd\.?)`;
+const LEGAL = String.raw`(?:\(Pty\.?\) Ltd\.?|\(Private\) Limited|S\.A\. de C\.V\.?|s\.r\.o\.?|Sp\. z o\.o\.?|d\.o\.o\.?|Kft\.?|Sdn\.? Bhd\.?|Pte\.? Ltd\.?|Private Limited|Pvt\.? ?Ltd\.?|Limited|Ltd\.?|LLP|L\.?L\.?C\.?|FZE|FZCO|FZ-LLC|Inc\.?|GmbH|B\.? ?V\.?|N\.? ?V\.?|S\.?A\.?|SARL|S\.?r\.?l\.?|A/?S|ApS|AG|PLC|Corporation|Corp\.?|WLL|W\.L\.L\.?|JSC|Joint Stock Company|Company Limited|Co\.,? Ltd\.?|Tbk|PLC|Oy|AB|KG|Lda\.?|S\.? ?de R\.?L\.?|Unlimited Company|DAC|SpA|S\.p\.A\.?|Pty\.? Ltd\.?)`;
 /** A letter with an accent is a letter too: the "as" that ends Cortiças is no legal form. */
 const [HERE, THERE] = ['(?<![A-Za-zÀ-ɏ])', '(?![A-Za-zÀ-ɏ])'];
 const US = /\b(?:4PL|logistics (?:provider|partner|service|manager)|service provider|lead logistics|freight (?:manager|forwarder)|fourth[- ]party|the provider|partner|(?:the |freight |transport |logistics )co-?ordinator)\b/i;
 const tidyName = (raw: string) => {
-  const s = words(raw).replace(/^.*?\b(?:between|parties|customer|client)\b\s*:?\s+/i, '').replace(/^[A-Za-z ]{2,24}:\s*/, '').replace(/^(?:M\/s\.?|Messrs\.?)\s+/i, '');
+  const s = words(raw).replace(/^.*?\b(?:between|parties|customer|client)\b\s*:?\s+/i, '').replace(/^[A-Za-z ]{2,24}:\s*/, '').replace(/^(?:(?:we|i) (?:are|am|,)|this is)\s+/i, '').replace(/^(?:M\/s\.?|Messrs\.?)\s+/i, '');
   const legal = new RegExp(`^(.*?${HERE}${LEGAL})${THERE}`, 'i').exec(s);
   return (legal ? legal[1] : s.replace(/\s*[,(].*$/, '')).replace(/^[\s,–—-]+|[\s,;–—-]+$/g, '');
 };
@@ -316,6 +318,9 @@ export function clientIn(text: string): { names: { name: string; passage: string
   if (role) return one(role[1], role[0], role.index);
   const label = /^[ \t]*(?:client|customer|principal|account)(?:\s+name)?[ \t]*[:–-][ \t]*([^\n]{2,90})$/im.exec(t);
   if (label) return one(label[1], label[0], label.index);
+  // "We are Nuru Juu Energy Supplies Limited, of Nairobi. You are our freight coordinator."
+  const we = new RegExp(String.raw`(?:^|[.\n]\s*)We are ((?:[A-Z][\w&'.-]*\s+(?:and\s+|of\s+|&\s+)?){1,6}${LEGAL})${THERE}`, 'm').exec(t);
+  if (we && !US.test(we[1])) return one(we[1], we[0], we.index);
   const two = /\bbetween\s+([^\n]{3,120}?)\s+and\s+([^\n]{3,120}?)(?=[.;(\n]|$)/i.exec(t);
   if (two) {
     const [a, b] = [US.test(two[1]), US.test(two[2])];
@@ -391,13 +396,17 @@ const FORCE = /\b(?:must|shall|never|do not|don['’]t|always|only|keep|kept|has
 const OPENER = /^(?:(?:please|kindly|also|note that)\s+)*(?:do not|don['’]t|never|no|keep|handle|store|stack|deliver|separate|protect|load|unload|wear|return|send|use (?:a |an |the )?(?:tail|reefer|covered|fork|pallet|strap)|call (?:the )?(?:site|store|gate|consignee|warehouse|driver))\b/i;
 const DOOR = /\b(?:deliver\w*|unload\w*|receiv\w*|receipt|accepts?|gate|dock|shutter|yard|depot|godown|warehouse|dc|shed|let in|receives|slots?|trailers?|trucks?|lorr(?:y|ies)|containers?|vehicles?|goods|collect\w*|pick[- ]?ups?|dispatch|loading|report)\b/i;
 const LIMIT = /\b(?:after|before|by|until|till|up to|no later than|not later than|later than|latest|last|past|closes?|stops?|shuts?|down at|over at|in by|inside by|between|to)\b/i;
-const PAPER = /\b(?:invoices?|e-?mails?|mails?|documents?|attach\w*|quotes?|quotations?|payments?|tariffs?|turnover|budget|passwords?|meeting|call on|lawyers?|report by|(?:monthly|weekly|the) report|rate card|rates?|posted|informed|in the loop|between us|agreement|contract|proof of delivery|christmas|holidays?|new year)\b/i;
+const PAPER = /\b(?:invoices?|e-?mails?|mails?|documents?|attach\w*|quotes?|quotations?|payments?|tariffs?|turnover|budget|passwords?|meeting|call on|lawyers?|report by|(?:monthly|weekly|the) report|rate card|rates?|posted|informed|in the loop|between us|agreement|contract|proof of delivery|delivery notes?|signed cop(?:y|ies)|christmas|holidays?|new year)\b/i;
 const OVER = /\b(?:was|were|used to|has ended|had been|no longer|in the past|last (?:year|month|week))\b/i;
 const FOR_NOW = /\b(?:until|till|through|for the time being|this week|next week|temporar\w*)\b(?=[^.]*\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|week|month|further|time being)|$)/i;
 /** The instructions a text gives about the goods or the door, one passage at a time, in its own words. */
 export function instructionsIn(text: string): Handling[] {
   const out: Handling[] = [];
+  // the title of a sheet ("LOAD CARE SHEET - for drivers") tells nobody to do anything
+  const title = /^\s*([^\n]+)/.exec(text);
+  const titleEnd = title && !/[.!]\s*$/.test(title[1]) && !/^[^:]{2,30}:\s/.test(title[1].trim()) ? title[0].length : -1;
   for (const b of bitsOf(text).bits) {
+    if (b.at < titleEnd && text.includes('\n')) continue;
     const one = words(b.said).replace(/^(?:[-*•]|\(?\w{1,2}[.)])\s*/, '').replace(/[.;]\s*$/, '');
     if (/^(?:from|to|cc|subject|date|sent)\s*:/i.test(one)) continue;
     const label = LABEL.exec(one);
@@ -423,7 +432,7 @@ export function instructionsIn(text: string): Handling[] {
       at: b.at,
       ...(door ? { cutoff: `${times[times.length > 1 && /\b(?:between|from|to)\b|[-–]/i.test(body) ? times.length - 1 : 0]}${/\blocal\b/i.test(body) ? ' local' : ''}` } : {}),
       step: door ? (out1 ? 'PICKED_UP' : 'DELIVERED') : /\b(?:deliver\w*|unload\w*|appointment|consignee|store appointment|gate|dock)\b/i.test(body) && !out1 ? 'DELIVERED' : 'PICKED_UP',
-      ...(noClock ? { doubt: 'It gives no time by the clock.' } : twoTimes ? { doubt: 'It gives one time as a rule and another for some days.' } : told ? { doubt: 'The writer passes it on and is not sure of it.' } : FOR_NOW.test(body) && !door ? { doubt: 'It holds for a time only, and an instruction in the OS stays until it is taken out.' } : HEDGE.test(body.replace(/\bonly\b(?!\s+(?:if|when|where))/gi, ' ')) ? { doubt: 'The passage puts a condition on it.' } : {}),
+      ...(/\b(?:before|after|until|with|without|under|over|for) (?:that|this|it|them|those|then)$/i.test(body) && !/,/.test(body) ? { doubt: 'It points back at the sentence before it.' } : noClock ? { doubt: 'It gives no time by the clock.' } : twoTimes ? { doubt: 'It gives one time as a rule and another for some days.' } : told ? { doubt: 'The writer passes it on and is not sure of it.' } : FOR_NOW.test(body) && !door ? { doubt: 'It holds for a time only, and an instruction in the OS stays until it is taken out.' } : HEDGE.test(body.replace(/\bonly\b(?!\s+(?:if|when|where))/gi, ' ')) ? { doubt: 'The passage puts a condition on it.' } : {}),
     });
   }
   return out;

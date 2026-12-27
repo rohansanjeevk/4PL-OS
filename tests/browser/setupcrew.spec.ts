@@ -30,6 +30,16 @@ test('a pile of files becomes one setup a person approves', async ({ app }) => {
   await pay.getByRole('radio', { name: /45 days/ }).check();
   await expect(pay.getByRole('radio', { name: /45 days/ })).toBeChecked();
 
+  // a price table with a column per carrier is read as rates, and names the lane with no quote
+  await expect(m.getByRole('region', { name: 'The files' }).getByText(/a column of prices for each of 2 carriers/)).toBeVisible();
+
+  // a line nobody could place is shown, and a person says what it is (#1463)
+  const left = m.getByRole('region', { name: 'Seen and not placed' });
+  const line = left.getByRole('combobox', { name: /Our own van brings spare parts/ });
+  await expect(line).toHaveValue('');
+  await line.selectOption({ label: 'It sets nothing up' });
+  await expect(left.getByText('Nothing open')).toBeVisible();
+
   // the last 90 days
   const past = m.getByRole('region', { name: 'Dress rehearsal' });
   await expect(past.getByText('Would have counted as late')).toBeVisible();

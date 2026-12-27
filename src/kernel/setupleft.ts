@@ -19,6 +19,10 @@ export interface Line {
   near: string;
   /** the heading or the question it stands under */
   head: string;
+  /** the page or its heading is about how goods are packed, loaded, moved or received */
+  care: boolean;
+  /** the title at the head of the page */
+  top?: boolean;
 }
 export interface Likely {
   key: TermKey;
@@ -42,18 +46,19 @@ const MADE_UP = /\bmade[\s-]?up\b|\bsimulated\b|\bfictional\b|\bfictitious\b|\bi
 export function linesOf(text: string): Line[] {
   const src = text.replace(/\r\n/g, ' \n').replace(/\r/g, '\n');
   // a full stop that ends no sentence is taken out; every change keeps the length
-  const t = src.replace(/\b(Rs|Pvt|Ltd|Inc|Corp|Co|No|Nos|Art|Cl|Sec|approx|incl|excl|e\.g|i\.e|St|Mr|Mrs|Ms|Dr|viz|etc|a\.m|p\.m|vs|Fig|w\.e\.f)\.(?!\s*\n)/gi, (_m, w: string) => `${w} `).replace(/(?<![\d°]\s?)\b([A-Z])\.(?=\s?[A-Z]\.|\s[A-Z][a-z])/g, '$1 ');
+  const t = src.replace(/(?<=[a-z])( +)\.(?= +\d)/g, (_m, g: string) => `${g} `).replace(/\b(Rs|Pvt|Ltd|Inc|Corp|Co|No|Nos|Art|Cl|Sec|approx|incl|excl|e\.g|i\.e|St|Mr|Mrs|Ms|Dr|viz|etc|a\.m|p\.m|vs|Fig|w\.e\.f)\.(?!\s*\n)/gi, (_m, w: string) => `${w} `).replace(/(?<![\d°]\s?)\b([A-Z])\.(?=\s?[A-Z]\.|\s[A-Z][a-z])/g, '$1 ');
   const out: Line[] = [];
+  const title = t.split('\n').find((r) => r.trim())?.trim().slice(0, 90) ?? '';
   let at0 = 0;
   const rows = t.split('\n').map((s) => { const r = { s, at: at0, cells: s.trim().split(CELLS).filter((c) => c.trim()).length }; at0 += s.length + 1; return r; });
-  const title = rows.find((r) => r.s.trim())?.s.trim() ?? '';
   let head = title.length < 90 && CARE_HEAD.test(title) && !HEADER.test(title) ? words(title) : '', asked = '', top: { s: string; at: number }[] | null = null;
   let near: string[] = [];
   const put = (s: string, at: number, said: string) => {
     const one = words(s).replace(ITEM, '').replace(/[\s,;:([*–-]*\b(?:made[\s-]?up|simulated|fictional)\b[^.:]*$/i, (m, at: number) => (at > 5 ? '' : m)).trim();
     if (one.length < 4 || HEADER.test(one) || AI_NOTE.test(one)) return;
     const f = plain(one);
-    out.push({ s: f, said: words(said).replace(ITEM, ''), at, near: near.slice(-2).join(' '), head: asked || head });
+    out.push({ s: f, said: words(said).replace(ITEM, ''), at, near: near.slice(-2).join(' '), head: asked || head, care: CARE_HEAD.test(head) || CARE_HEAD.test(title), ...(title && src.slice(0, at).trim() === '' && !/[.!?]\s*$/.test(title) ? { top: true } : {}) });
+   
     near.push(f);
   };
   for (let i = 0; i < rows.length; i++) {
@@ -103,7 +108,7 @@ export function linesOf(text: string): Line[] {
 }
 const MONTHS = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
 /** The sentence said plainly: figures for words, shares of a hundred as per cent, the last day of a month as its date. */
-function plain(raw: string): string {
+export function plain(raw: string): string {
   const s = raw
     .replace(new RegExp(`\\b(?:the )?first (?:day )?of (${MONTHS}),? (\\d{4})`, 'gi'), '1 $1 $2')
     .replace(new RegExp(`\\b(?:the )?(?:last day|end) of (${MONTHS}),? (\\d{4})`, 'gi'), (_m, mo: string, y: string) => { const d = new Date(Date.UTC(Number(y), new Date(`1 ${mo} 2000 UTC`).getUTCMonth() + 1, 0)); return `${d.getUTCDate()} ${mo} ${y}`; })
@@ -123,13 +128,13 @@ const ENDC = /\b(?:notice|stop(?:ping)? (?:sooner|earlier|before)|sooner|come ou
 const PODC = /\b(?:proof of delivery|POD|challan|delivery (?:note|paper|slip|receipt|proof)|gate[- ]?out slip|LR|CMR|signed (?:acknowledge?ment|receipt|copy|paper|note|slip|sheet)|receipt signed|stamped|stamp|acknowledge?ment|e-?pod)\b/i;
 const LATEC = /\b(?:late(?:ness)?|behind|past|delay\w*|toleran\w*|grace|overdue|off plan|beyond|(?:after|from) (?:the |its )?(?:plan\w*|slot|schedule\w*|appointment|time))\b/i;
 const ONT = /\b(?:on[- ]time\w*|on (?:the |its )?(?:planned|agreed|promised|right|given) (?:day|date|time)|punctual\w*|as planned|to plan|in (?:the |its |their )?(?:slots?|window)|on schedule|in time|(?:meet|keep|hit|make)\w* the (?:planned|agreed|promised|given) (?:time|date|day|slot)s?|OTIF|OTD)\b/i;
-const CUT = /\b(?:deduct\w*|credits?|cuts?|hold back|held back|with(?:hold|held)\w*|off (?:the|one|that|your)|penalt\w*|fine[sd]?|damages|compensat\w*|gives? (?:us|back)|costs?|takes? off|refund\w*|rebate|discount|less|forfeit\w*)\b/i;
+const CUT = /\b(?:deduct\w*|credits?|cuts?|hold back|held back|with(?:hold|held)\w*|off (?:the|one|that|your)|penalt\w*|fine[sd]?|damages|compensat\w*|gives? (?:us|back)|costs?|takes? off|refund\w*|rebate|discount|less|forfeit\w*|reduc\w*)\b/i;
 const CAP = /\b(?:stops? at|never\b[^.]{0,30}\b(?:more|above|over|exceed\w*|beyond)|not\b[^.]{0,20}\b(?:above|more than|over|exceed\w*|beyond)|maximum|max|ceiling|cap(?:ped)?|at (?:the )?most|up to|limit(?:ed)?|aggregate|no more than)\b/i;
 const ACK = /\b(?:acknowledg\w*|respon[ds]\w*|repl(?:y|ies|ied)|answers?(?:ed)?|rings?|call(?:s|ed)? back|picks? up|react\w*|first (?:answer|reply|response|call|word)|hear from|confirm\w*|attend\w*|speak\w*|come back to)\b/i;
 const RES = /\b(?:resol\w*|solv\w*|clos(?:e|es|ed|ing|ure)|fix\w*|put (?:it |things )?right|finish\w*|over|settl\w*|cured?|sort(?:s|ed)?|repair\w*|done|clear(?:s|ed)?|end(?:s|ed)?)\b/i;
 const MODES: [RegExp, 'ocean' | 'air' | 'road'][] = [[/\b(?:ocean|sea|ships?|vessels?|berth\w*|sailings?)\b/i, 'ocean'], [/\b(?:air|planes?|flights?|flown|landing|airport|airfreight)\b/i, 'air'], [/\b(?:road|trucks?|lorr(?:y|ies)|surface|trailers?|vehicles?|vans?|trips?)\b/i, 'road']];
 /** Sentences about the company, its past or its own affairs: a figure in one of them sets nothing up. */
-export const FACT = /\b(?:employ\w*|people|persons|staff|workers|tailors|turnover|revenue|founded|started|since (?:18|19|20)\d\d|in (?:19|20)\d\d\b(?! *(?:to|until))|sold|exported|shipped (?:over|about|some)|last (?:year|season|month|audit|quarter)|this year|insur\w*|(?:own|transit|marine) cover|polic(?:y|ies)|licen[cs]\w*|certif\w*|accredit\w*|square (?:met\w*|feet)|sq\.? ?ft|million|crore|lakh (?:vials|pieces|metres|tonnes)|holidays?|wedding|cricket|match|guarantee|GST|VAT|tax\w*|inspector|audit\w*|records|courts?|law|bonus|wages|old transporter|anniversary|grand(?:father|mother)|capacity|machines|installed|record for|visitors|canteen|lunch|birthday|office)\b/i;
+export const FACT = /\b(?:employ\w*|people|persons|staff|workers|tailors|turnover|revenue|founded|(?:we|company|business|family|works) started|started (?:in|as|with|by)|since (?:18|19|20)\d\d|in (?:19|20)\d\d\b(?! *(?:to|until))|sold|exported|shipped (?:over|about|some)|last (?:year|season|month|audit|quarter)|this year|insur\w*|(?:own|transit|marine) cover|polic(?:y|ies)|licen[cs]\w*|certif\w*|accredit\w*|square (?:met\w*|feet)|sq\.? ?ft|million|crore|lakh (?:vials|pieces|metres|tonnes)|holidays?|wedding|cricket|match|guarantee|GST|VAT|tax\w*|inspector|audit\w*|records|courts?|law|bonus|wages|old transporter|anniversary|grand(?:father|mother)|capacity|machines|installed|record for|visitors|canteen|lunch|birthday|office)\b/i;
 const OTHERS = /\b(?:our (?:own )?(?:buyers?|customers?|last|previous|former|suppliers?|agents?)|previous(?:ly)? (?:transporter|carrier|partner)|old (?:transporter|carrier|partner)|growers?|farmers?|sub-?contractors?|landlord|discount|early payment|disput\w*|claims?\b|interest)\b/i;
 const NOT_LATE = /\b(?:nobody|not (?:be )?(?:late|counted|called)|nuisance|no one)\b/i;
 const num = (s: string) => Number(s.replace(/,/g, ''));
@@ -248,8 +253,8 @@ export function likelyTerms(lines: Line[], known: { refs: Set<string>; paper: bo
 const GOODS = /\b(?:pallets?|cartons?|box(?:es)?|crates?|bags?|sacks?|rolls?|bales?|drums?|cans?|cylinders?|parcels?|containers?|reefers?|trucks?|lorr(?:y|ies)|vehicles?|trailers?|vans?|drivers?|helpers?|loads?|goods|cargo|consignments?|deliver(?:y|ies)|forklifts?|tarpaulins?|gates?|docks?|doors?|yard|sheds?|site|seals?|floor|unload\w*|loading|loaded|stack\w*|garments|frames?|sheets|tiles|tops|chairs|motors|panels|bottles|vials|plants|machines? (?:must|shall)|logger|straps?|ramp|labels?|barcode|bins?|totes?|cradles?|racks?|trolleys?|dunnage|packaging|hooks?|stopp?ers?|skids?|coils?)\b/i;
 const VERB = 'hang|stack|lay|put|place|strap|lash|tie|wrap|cover|line|load|unload|keep|carry|lift|move|open|close|shut|check|clean|sweep|wash|dry|count|weigh|photograph|take|bring|leave|ring|call|phone|ask|tell|show|report|wait|park|reverse|switch|turn|use|wear|avoid|hand|give|send|apply|book|secure|fix|seal|mark|label|separate|drive|handle|deliver|collect|store|protect|pack|remove|refuse|inspect|record|scan|note|bring|return|announce|register|pre-?cool|set|let|make sure|ensure|start|stop|pass|sign|fill|empty|position|tighten|offload|cool|heat|warm|insert|attach|pad|block|chock|brace|stow|fold|roll|drain|loosen|spread|insulate';
 const ORDER = new RegExp(`(?:^|[;:,] (?:so |and |then )?)(?:(?:please|pls|kindly|also|then|and|but|always|first|at [a-z ]{3,20}|on (?:site|arrival)|in [a-z ]{3,20}|for [a-z ]{3,24}|before [a-z ]{3,40}|after [a-z ]{3,40}|until [a-z ]{3,40}|if [^,]{3,60}),?\\s+)*(?:to\\s+)?(?:do not|don['’]t|never|no\\s+\\w+|only|nobody|nothing|${VERB})\\b`, 'i');
-const MUST = new RegExp(`\\b(?:must|shall|should|may not|can ?not|has to|have to|had better|is to|are to|needs?|never|not allowed|forbidden|not accepted|only|always|do not|don['’]t|tell (?:the )?drivers?|please|pls|kindly)\\b`, 'i');
-const DONE = /\b(?:is|are|gets?|goes|go|rides?|travels?|stands?|comes?|lies?|sits?|hangs?|be)\s+(?:\w+ ){0,2}?(?:\w{3,}ed|put|hung|kept|laid|tied|bound|shut|sent|left|swept|set|driven|taken|given|held|built|broken|on|inside|in|into|under|between|upright|flat|first|last|back|to the (?:bottom|top|front|back))\b/i;
+const MUST = new RegExp(`\\b(?:must|shall|should|may not|can ?not|has to|have to|had better|is (?:not )?to|are (?:not )?to|needs?|never|not allowed|forbidden|not accepted|only|always|do not|don['’]t|tell (?:the )?drivers?|please|pls|kindly)\\b`, 'i');
+const DONE = /\b(?:is|are|gets?|goes|go|rides?|travels?|stands?|comes?|lies?|sits?|hangs?|be)\s+(?:\w+ ){0,2}?(?:\w{3,}ed|put|hung|kept|laid|tied|bound|shut|sent|left|swept|set|driven|taken|given|held|built|broken|on|inside|in|into|under|between|upright|flat|first|last|back|standing|lying|(?:\w+ )?up|to the (?:bottom|top|front|back))\b/i;
 /** How goods are held or placed, and what is forbidden or the most allowed: a duty whatever the goods are called. */
 const HELD = /\b(?:strapped|lashed|wedged|chocked|(?:shrink-?)?wrapped|padded|tied (?:down|up)|bolted|secured|upright|face (?:up|down)|not allowed|not permitted|forbidden|prohibited|is the (?:maximum|limit|most))\b/i;
 const REQUEST = /\b(?:could|would|can|will) (?:you|your|the|somebody|someone)\b/i;
@@ -258,7 +263,7 @@ export const isDuty = (s: string) => (!/\?\s*$/.test(s) || REQUEST.test(s)) && (
 /** Headings over notes for the people who load, move and deliver. */
 const CARE_HEAD = /\b(?:pack\w*|load\w*|unload\w*|handling|on the road|care of|cargo|drivers?|warehouse|site rules?|storage|stowage|transport notes|cold chain|at the (?:gate|dock|store|site)|goods|do'?s)\b/i;
 const QUIET = /\b(?:invoices?|payments?|rates?|quotations?|agreement|contract|parties|party|meeting|e-?mail|courts?|law|tell me|call me|let me know|see you|attached|enclosed|find attached|sheet you|which one|do you have|not know|argue|verify|asking them)\b/i;
-export const likelyDuty = (l: Line) => (isDuty(l.s) || (CARE_HEAD.test(l.head) && GOODS.test(l.s) && l.s.split(' ').length > 4)) && !FACT.test(l.s.replace(/\bpeople\b/i, '')) && !QUIET.test(l.s) && !(MADE_UP.test(l.s) && l.s.length < 90) && l.said.length <= 240;
+export const likelyDuty = (l: Line) => !l.top && (isDuty(l.s) || (l.care && !/\?\s*$/.test(l.s) && !new RegExp(DATE).test(l.s) && !/\b(?:confirm\w*|question)\b/i.test(l.s) && l.s.split(' ').length > 4 && !/^(?:from|for|to|by|questions?)\b.{0,60}$/i.test(l.s))) && !FACT.test(l.s.replace(/\b(?:people|persons|staff|lunch|canteen|match|office|holidays?)\b/gi, '')) && !QUIET.test(l.s) && !(MADE_UP.test(l.s) && l.s.length < 90) && l.said.length <= 240;
 
 /** A sentence with something in it that could belong to the setup: an amount, a time, a share, a date, a clock or a duty. */
 export const weighs = (l: Line) => {

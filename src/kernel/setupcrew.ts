@@ -17,7 +17,7 @@ import { fold, type Gazetteer } from './places';
 import { CLIENTS, LOC, PARTIES, type Location } from './ref';
 import { clientIn, flat, instructionsIn, isDraft, legalForm, isOld, lineOf, pagesMissing, saysFirst, signedBy, swapsIn, termsIn, words, type Handling, type OpenTerm } from './setuptext';
 import { ccysIn, countryOf, EACH, look, moneyCols, otherCcy, perIn, sheetIs, spare, splitMoney, styleIn, TABLE, truckIn, unpivot, unread, USED, type TableKind } from './setuptables';
-import { FACT, lastTime, likelyDuty, likelyTerms, linesOf, quantities, weighs, type Line } from './setupleft';
+import { FACT, lastTime, plain as plainWords, likelyDuty, likelyTerms, linesOf, quantities, weighs, type Line } from './setupleft';
 import { gridOf, heldIn, oneSize, sizeWords } from './setupgrid';
 import { badGrouping, blocksOf, holds, propose, splitPairs, termsSheet, type Block } from './setupsheet';
 import { bothWays, cleanRows, column, dateStyle, isAmbiguous, plainNumber, questions, readDate, withCurrency, type Answers, type Clean, type Table } from './sheetclean';
@@ -812,7 +812,9 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
     for (const l of likely) {
       const had = found.get(l.key) ?? [];
       // beside a term that is already read, only a sentence that names the subject itself counts as another answer
-      if (had.some((x) => !x.likely) && (!l.own || l.key === 'ref')) continue;
+      // a sentence that repeats the value and gives another one beside it is about the same thing
+      const beside = had.some((x) => !x.likely && typeof x.t.value === 'number' && quantities(plainWords(l.x.src.passage)).some((q) => [q.v, q.h, q.h / 24].includes(x.t.value as number)));
+      if (had.some((x) => !x.likely) && ((!l.own && !beside) || l.key === 'ref')) continue;
       if (had.some((x) => x.t.value === l.x.t.value && x.src.file === l.x.src.file && x.src.passage === l.x.src.passage)) continue;
       found.set(l.key, [...had, l.x]);
     }

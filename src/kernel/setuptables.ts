@@ -181,7 +181,7 @@ function lookAt(rows: string[][], kind: TableKind, said?: SheetMapping): Look {
 export function splitMoney(rows: string[][]): string[][] {
   const table = look(rows, 'rates').table;
   const at = table.headerRow - 1;
-  const ONE = /^\s*((?:inr|rs\.?|rupees|₹|usd|us\$|\$|eur|euros?|€|[A-Z]{3}))\s*(?:\/|per|a)\s*([A-Za-z]+)\.?\s*$/i;
+  const ONE = /^\s*((?:inr|rs\.?|rupees|₹|usd|us\$|\$|eur|euros?|€|[A-Z]{3}))(?:\s*\/\s*|\s+(?:per|a)\s+)([A-Za-z]+)\.?\s*$/i;
   const j = table.headers.findIndex((h) => { const v = h ? column(table, h).map((x) => x.v) : []; return v.length > 0 && v.every((c) => ONE.test(c)) && v.length * 2 > table.rows.filter((r, i) => i > at && r.length).length; });
   if (j < 0) return rows;
   return rows.map((r, i) => { if (i < at || !r.some((c) => c.trim())) return r; const m = i === at ? ['', 'Currency', 'Per'] : (ONE.exec(r[j] ?? '') ?? ['', '', '']); return [...r.slice(0, j), i > at && m[1] ? (ccysIn(`${m[1]} `)[0] ?? (/\$/.test(m[1]) ? 'USD' : m[1].toUpperCase())) : m[1], m[2], ...r.slice(j + 1)]; });

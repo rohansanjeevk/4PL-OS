@@ -280,7 +280,7 @@ type Give = (id: string | Record<string, string>, v?: string) => void;
 const BY = { rules: '', claude: 'read by Claude', person: 'typed by you' } as const;
 const Sources = ({ o }: { o: Option }) => (
   <>
-    {o.src.filter((s) => s.passage || s.by === 'person').slice(0, 4).map((s, i) => (
+    {o.src.filter((s) => s.passage || s.by === 'person').slice(0, 12).map((s, i) => (
       <span key={i} className="block text-small text-muted [overflow-wrap:anywhere]">
         {s.by === 'person' ? BY.person : <><b className="font-medium">{s.file}, {s.where}</b>{s.by === 'claude' && <span className="text-ai"> ({BY.claude})</span>}: “{s.passage}”</>}
       </span>
