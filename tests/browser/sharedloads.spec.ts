@@ -34,9 +34,13 @@ test('different clients\' part-loads are offered as one shared load and approved
   await expect(approved).toContainText(/approved by/);
   // sandbox: offer the one load, record each carrier agreeing, then a person books it (#1469)
   await approved.getByRole('button', { name: 'Offer to carriers' }).first().click();
-  const agreed = approved.getByRole('button', { name: 'Carrier agreed' });
-  await expect(agreed.first()).toBeVisible();
-  while ((await agreed.count()) > 0) await agreed.first().click();
+  await expect(approved.getByRole('button', { name: 'Carrier agreed' }).first()).toBeVisible();
+  // the button is redrawn as each carrier agrees, so ask for it again on each try
+  await expect(async () => {
+    const agreed = approved.getByRole('button', { name: 'Carrier agreed' });
+    if ((await agreed.count()) > 0) await agreed.first().click({ timeout: 2_000 });
+    await expect(approved.getByRole('button', { name: 'Carrier agreed' })).toHaveCount(0, { timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
   await approved.getByRole('button', { name: 'Book shared load' }).first().click();
   await expect(approved.getByTestId('shared-booking').first()).toContainText(/Booked SHL-/);
   await expect(approved.getByTestId('shared-booking').first()).toContainText(/carrier bill ₹/);
