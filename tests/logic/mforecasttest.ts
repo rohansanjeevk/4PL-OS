@@ -2,7 +2,7 @@
 // widening with the horizon, coverage near 80% on a steady series, no forecast with too few weeks, shares kept
 // between 0 and 1, and slices.
 import { ok, done } from './_ok';
-import { series, forecast, bySlice, weekOf, AHEAD_W, HISTORY_W, MIN_WEEKS } from '../../src/kernel/mforecast';
+import { series, forecast, leanText, bySlice, weekOf, AHEAD_W, HISTORY_W, MIN_WEEKS } from '../../src/kernel/mforecast';
 import { standing } from '../../src/kernel/mtargets';
 import { MEASURE } from '../../src/kernel/metrics';
 
@@ -56,6 +56,10 @@ const short = standing(book(12, 40, (w) => 0.95 - 0.07 * (w - 1)), { measure: 'o
 ok('a target above the forecast is never called likely', short.ahead!.mid < short.value && short.standing !== 'likely', JSON.stringify(short.ahead));
 const falling = forecast(book(12, 40, (w) => 0.2 + 0.07 * (w - 1)), 'onTime', now)!;
 ok('and when it has kept falling', falling.ahead.every((a) => a.lo <= a.mid && a.mid <= a.hi), JSON.stringify(falling.ahead[0]));
+ok('past forecasts all too low: the forecast says to expect more', rising.lean?.way === 'more' && leanText(rising) === 'Past forecasts of this measure were all too low, so expect more than this.', JSON.stringify(rising.lean));
+ok('past forecasts all too high: it says to expect less', falling.lean?.way === 'less' && leanText(falling) === 'Past forecasts of this measure were all too high, so expect less than this.', JSON.stringify(falling.lean));
+ok('a steady measure says neither', f.lean === undefined && leanText(f) === '');
+ok('one miss the other way is “nearly all”, and a lean that starts later says when', leanText({ lean: { way: 'more', all: false, fromWeek: 3 } }) === 'Past forecasts of this measure were nearly all too low, so expect more than this from week 3.');
 // slices
 const two = [...book(HISTORY_W, 40, 0.9, 'A'), ...book(HISTORY_W, 20, 0.6, 'B'), ...book(3, 40, 0.6, 'C')];
 const sl = bySlice(two, 'onTime', 'carrier', now);

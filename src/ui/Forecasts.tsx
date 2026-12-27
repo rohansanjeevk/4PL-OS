@@ -4,7 +4,7 @@ import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
 import type { ShipmentState } from '@/kernel/types';
 import { MEASURE, OTHER_DEFINITIONS, buildRows, type Row } from '@/kernel/metrics';
-import { FC_DIMS, FC_MEASURES, HISTORY_W, bySlice, forecast, type Forecast } from '@/kernel/mforecast';
+import { FC_DIMS, FC_MEASURES, HISTORY_W, bySlice, forecast, leanText, type Forecast } from '@/kernel/mforecast';
 import { sources } from '@/kernel/sources';
 import { bestPyJobForecasts, type PyJobRunView } from '@/kernel/pyjobs';
 import { cx, Empty, Intro, PageHead } from './bits';
@@ -222,6 +222,7 @@ export function ForecastsView({ f, ships }: { f: Filter; ships: Map<string, Ship
           <div className="tnum mb-1">
             Next week: <b>{m.format(shown.ahead[0].mid)}</b> ({m.format(shown.ahead[0].lo)} to {m.format(shown.ahead[0].hi)}) · in 8 weeks {m.format(shown.ahead[7].mid)} ({m.format(shown.ahead[7].lo)} to {m.format(shown.ahead[7].hi)}) · <span className={cx(shown.coverage && shown.coverage.n >= 5 && (shown.coverage.share < 0.65 || shown.coverage.share > 0.95) && 'text-amber')}>{covText(shown)}</span>
           </div>
+          {leanText(shown) && <p className="mb-1 text-amber" data-testid="fc-lean">{leanText(shown)}</p>}
           <Chart fc={shown} />
         </div>
       )}
@@ -261,7 +262,10 @@ export function ForecastsView({ f, ships }: { f: Filter; ships: Map<string, Ship
                 <td className="text-right">
                   {m.format(s.fc.ahead[7].lo)} to {m.format(s.fc.ahead[7].hi)}
                 </td>
-                <td className={cx('pl-4', s.fc.coverage && s.fc.coverage.n >= 5 && (s.fc.coverage.share < 0.65 || s.fc.coverage.share > 0.95) && 'text-amber')}>{covText(s.fc)}</td>
+                <td className={cx('pl-4', s.fc.coverage && s.fc.coverage.n >= 5 && (s.fc.coverage.share < 0.65 || s.fc.coverage.share > 0.95) && 'text-amber')}>
+                  {covText(s.fc)}
+                  {leanText(s.fc) && <div className="text-small text-amber">{leanText(s.fc)}</div>}
+                </td>
               </tr>
             ))}
           </tbody>
