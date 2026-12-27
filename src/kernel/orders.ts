@@ -10,6 +10,7 @@ import { distanceKm, eligibleParties, PROFILES } from './sim';
 import { laneById, laneDuration, laneLegTemplates } from './lanes';
 import type { FamilyId } from './eventfamily';
 import type { ShipperPlanning } from './practiceshipper';
+import { numberFormat } from './intl';
 
 // ---------- types ----------
 export interface OrderLine {
@@ -77,7 +78,7 @@ export type OrderEvent =
   | { type: 'SECURING_TICKED'; loadId: string; item: string; done: boolean }
   | { type: 'TENDER_SENT'; tender: Tender }
   // via 'link': the carrier answered from their tender link (#381), with the vehicle and driver's phone on an acceptance
-  | { type: 'TENDER_RESPONSE'; tenderId: string; loadId: string; response: 'accepted' | 'rejected'; reason?: string; via: 'manual' | 'email' | 'sim' | 'link'; vehicle?: string; driverPhone?: string }
+  | { type: 'TENDER_RESPONSE'; tenderId: string; loadId: string; response: 'accepted' | 'rejected'; reason?: string; via: 'manual' | 'email' | 'sim' | 'link'; vehicle?: string; driverPhone?: string; nonce?: string }
   | { type: 'TENDER_WITHDRAWN'; tenderId: string; loadId: string }
   | { type: 'LOAD_BOOKED'; loadId: string; bookedShipmentId: string }
   // a booking message written to the team's EDI outbox by the scheduled worker; never sent by the OS (#105)
@@ -124,7 +125,7 @@ export function fxFromEvents(events: Iterable<{ type: string }>): Partial<Record
 export const fxRate = (c: Ccy) => FX[c];
 export const toInr = (v: number, c: Ccy) => v * FX[c];
 export const fmtMoney = (v: number, c: Ccy) =>
-  new Intl.NumberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(v);
+  numberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(v);
 
 // ---------- load building ----------
 const OCEAN_EQ = [
@@ -471,7 +472,7 @@ export function projectOrders(events: KernelEvent[], shipments: Map<string, Ship
           t.reason = r.reason;
           t.via = r.via;
           if (r.vehicle) t.vehicle = r.vehicle;
-          if (r.driverPhone) t.driverPhone = r.driverPhone;
+          if (typeof r.driverPhone === 'string' && r.driverPhone) t.driverPhone = r.driverPhone; // not once purged (#392)
         }
         break;
       }

@@ -16,7 +16,7 @@ const shellSrc = read('Shell.tsx');
 
 // screens.tsx: export const X = on(() => import('./File'), 'X')
 const LAZY = new Map<string, string>();
-for (const m of screensSrc.matchAll(/export const (\w+) = on\(\(\) => import\('\.\/(\w+)'\)/g)) LAZY.set(m[1], m[2]);
+for (const m of screensSrc.matchAll(/export const (\w+) = on\(\(\) => import\('\.\/([\w/]+)'\)/g)) LAZY.set(m[1], m[2]);
 ok('screens.tsx lists its screens', LAZY.size >= 20, String(LAZY.size));
 
 // the routes, from Shell.tsx

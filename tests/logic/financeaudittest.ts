@@ -2,6 +2,7 @@
 // its matched credit note, a line the record cannot prove becomes a question; replies are read by rule and never
 // approve anything by themselves; and nothing but a fully matched invoice may ever go ahead without a person.
 import { ok, done } from './_ok';
+import { sharedAt } from './_shared';
 import { archivedBilled, chargeFromText, matchInvoices, projectAudit, withArchived, type Invoice, type RateCard } from '../../src/kernel/audit';
 import { projectRecoveries, prevention } from '../../src/kernel/recovery';
 import { financeProposals, followed, mayGoAlone, projectThreads, publishedLately, readReply, replyEvent, simulatedReply, splitCredit, stepEvents, type FinanceState } from '../../src/kernel/financeaudit';
@@ -200,7 +201,7 @@ clock += H;
 glog.push(E({ type: 'INVOICE_APPROVED', invoiceId: 'over', amount: 112000 }, clock));
 run();
 ok('a person paying an overcharge in full is compared with the dispute it would have raised', comparedCases(book()).some((p) => p.target.id === 'over' && !p.compared!.agreed && /Approved ₹1,12,000/.test(p.compared!.did)));
-glog = [...steps, ...base];
+glog = [...steps, ...base, sharedAt(clock)];
 clock += H;
 put([modeEvent('finance.audit', 'propose', ctx())], ctx());
 run();

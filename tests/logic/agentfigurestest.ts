@@ -3,6 +3,7 @@
 import { ok, done } from './_ok';
 import type { KernelEvent } from '../../src/kernel/types';
 import { projectAgents } from '../../src/kernel/agents/book';
+import { sharedAt } from './_shared';
 import { actingAlone, dutyFigures, existingStatus } from '../../src/kernel/agents/figures';
 import { OTHER_DEFINITIONS } from '../../src/kernel/metrics';
 
@@ -32,10 +33,14 @@ ok('turned out well counts known outcomes only', f.turnedOut.k === 1 && f.turned
 ok('agreement counts the cases a person has decided', f.agreed.k === 1 && f.agreed.n === 2 && f.differed.map((p) => p.id).join() === 's2');
 ok('the undecided shadow answer is a number and nothing else', f.hidden === 1 && !JSON.stringify(f).includes('s3'));
 ok('calls to Claude are counted', f.aiCalls === 2);
-ok('the job shows as acting alone, and not once it is stopped', actingAlone(b).join() === D && actingAlone(projectAgents([...log, ev(now, 'ravi', { type: 'AGENT_STOPPED', scope: 'finance' })])).length === 0);
-ok('nor with its limits back at zero', actingAlone(projectAgents([...log, ev(now, 'asha', { type: 'AGENT_LIMITS_SET', duty: D, limits: { perDay: 0, perActionInr: 0, perDayInr: 0 } })])).length === 0);
-ok('nothing acts alone on an empty log', actingAlone(projectAgents([])).length === 0);
+ok('the job shows as acting alone, and not once it is stopped', actingAlone(b, 1).join() === D && actingAlone(projectAgents([...log, ev(now, 'ravi', { type: 'AGENT_STOPPED', scope: 'finance' })]), 1).length === 0);
+ok('nor with its limits back at zero', actingAlone(projectAgents([...log, ev(now, 'asha', { type: 'AGENT_LIMITS_SET', duty: D, limits: { perDay: 0, perActionInr: 0, perDayInr: 0 } })]), 1).length === 0);
+ok('nothing acts alone on an empty log', actingAlone(projectAgents([]), 1).length === 0);
+ok('a job that only spends money does not count while the limit all agents share is unset (#1459)', actingAlone(b, 0).length === 0);
 const room = existingStatus('lead.room', { events: [], plans: [], reviews: [] }, now);
 ok('the ops room reads its own limits: a person approves until an admin says otherwise', /person approves/.test(room.how) && room.aloneToday === 0);
+const on = ev(now, 'asha', { type: 'OPS_LIMITS_SET', level: 2, perActionInr: 5000, perIncidentInr: 5000, perDayInr: 5000 });
+const how = (events: KernelEvent[]) => existingStatus('lead.room', { events, plans: [], reviews: [] }, now).how;
+ok('the ops room is said to act alone only once the shared limit is set too', /approves until the limit all agents share/.test(how([on])) && /^Acts alone/.test(how([on, sharedAt(now, 1)])));
 ok('each figure has one definition, and the estimate says it is one', ['agentAgreement', 'agentTimeSaved', 'agentTurnedOut'].every((k) => !!OTHER_DEFINITIONS[k]) && /estimate/i.test(OTHER_DEFINITIONS.agentTimeSaved.name));
 done();

@@ -199,7 +199,7 @@ const pack = qbrPack({
   securityLines: ['Security pack available on request.'], simulated: true,
 });
 ok('the QBR pack assembles service, value, governance and commitments, marked simulated',
-  ['quarterly business review', 'Service against the contract', 'Value delivered', 'Governance',
+  ['quarterly business review', '## Service', 'Value delivered', 'Governance',
     'Change requests', 'Continuous-improvement commitments', 'simulated'].every((s) => pack.includes(s)));
 ok('the QBR pack carries no money figure',
   !pack.includes('₹') && pack.includes('impact not priced'));

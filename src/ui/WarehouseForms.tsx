@@ -5,7 +5,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, CLIENTS, LOC, LOCATIONS } from '@/kernel/ref';
-import { bookWmsSlot, pickListFromOrder, pickListFromRequest, pickShortfall, requestStatus, skuRatesFrom, type WmsAsn, type WmsEvent, type WmsLine, type WmsPick, type WmsSlotKind, type WmsState } from '@/kernel/wms';
+import { bookWmsSlot, pickListFromOrder, pickListFromRequest, pickShortfall, requestStatus, skuRatesFrom, taskRatesFrom, type WmsAsn, type WmsEvent, type WmsLine, type WmsPick, type WmsSlotKind, type WmsState } from '@/kernel/wms';
 import { locationLabel, noticeFor, typedPickId } from '@/kernel/wmsscan';
 import { projectWh } from '@/kernel/whtwin';
 import { Btn, cx } from './bits';
@@ -74,7 +74,7 @@ export function SetupForms({ st, run, write, busy }: FormProps) {
   const twins = useMemo(() => projectWh(k.events).setups, [k.events]);
   const [s, setS] = useState({ site: '', aisles: '', bays: '', levels: '' });
   const [d, setD] = useState({ site: '', docks: '', slotMin: '60', openFrom: '', openTo: '', freeH: '', yardSpots: '' });
-  const [c, setC] = useState({ id: '', site: '', storage: '', handling: '', minimum: '', cutoff: '1', rates: '' });
+  const [c, setC] = useState({ id: '', site: '', storage: '', handling: '', minimum: '', cutoff: '1', rates: '', taskRates: '' });
   const sites = [...st.sites.keys()];
   const pickSite = (site: string) => {
     const now = st.sites.get(site), twin = twins.get(site)?.layout;
@@ -86,7 +86,7 @@ export function SetupForms({ st, run, write, busy }: FormProps) {
   };
   const pickClient = (id: string) => {
     const now = st.customers.get(id);
-    setC(now ? { id, site: now.site, storage: String(now.storagePalletDayInr), handling: String(now.inboundPalletInr), minimum: String(now.monthlyMinimumInr), cutoff: String(now.cutoffDay), rates: now.skuStorageRates.map((r) => `${r.sku}, ${r.storagePalletDayInr}`).join('\n') } : { id, site: c.site || sites[0] || '', storage: '', handling: '', minimum: '', cutoff: '1', rates: '' });
+    setC(now ? { id, site: now.site, storage: String(now.storagePalletDayInr), handling: String(now.inboundPalletInr), minimum: String(now.monthlyMinimumInr), cutoff: String(now.cutoffDay), rates: now.skuStorageRates.map((r) => `${r.sku}, ${r.storagePalletDayInr}`).join('\n'), taskRates: now.taskRates.map((r) => `${r.kind}, ${r.unit}, ${r.rateInr}`).join('\n') } : { id, site: c.site || sites[0] || '', storage: '', handling: '', minimum: '', cutoff: '1', rates: '', taskRates: '' });
   };
   const twin = twins.get(s.site);
   return (
@@ -138,7 +138,7 @@ export function SetupForms({ st, run, write, busy }: FormProps) {
             e.preventDefault();
             void run(async () => {
               const state = CLIENT[c.id]?.state;
-              await write({ type: 'WMS_CUSTOMER_SET', customerId: c.id, name: CLIENT[c.id]?.name ?? '', site: c.site, storagePalletDayInr: num(c.storage), inboundPalletInr: num(c.handling), ...(c.minimum.trim() ? { monthlyMinimumInr: num(c.minimum) } : {}), cutoffDay: num(c.cutoff), skuStorageRates: skuRatesFrom(c.rates), ...(state && /^\d{2}$/.test(state) ? { gstState: state } : {}) });
+              await write({ type: 'WMS_CUSTOMER_SET', customerId: c.id, name: CLIENT[c.id]?.name ?? '', site: c.site, storagePalletDayInr: num(c.storage), inboundPalletInr: num(c.handling), ...(c.minimum.trim() ? { monthlyMinimumInr: num(c.minimum) } : {}), cutoffDay: num(c.cutoff), skuStorageRates: skuRatesFrom(c.rates), taskRates: taskRatesFrom(c.taskRates), ...(state && /^\d{2}$/.test(state) ? { gstState: state } : {}) });
             });
           }}
         >
@@ -161,6 +161,7 @@ export function SetupForms({ st, run, write, busy }: FormProps) {
             <F label="Monthly minimum, ₹"><input className={cx(field, 'w-[90px]')} inputMode="decimal" value={c.minimum} onChange={(e) => setC({ ...c, minimum: e.target.value })} /></F>
             <F label="Cut-off day"><input className={cx(field, 'w-[56px]')} inputMode="numeric" value={c.cutoff} onChange={(e) => setC({ ...c, cutoff: e.target.value })} /></F>
             <F label="Item storage rates, one a line: item, ₹"><textarea className={cx(field, '!h-14 w-[220px] py-1')} value={c.rates} onChange={(e) => setC({ ...c, rates: e.target.value })} /></F>
+            <F label="Task rates, one a line: kitting, units, ₹"><textarea className={cx(field, '!h-14 w-[220px] py-1')} value={c.taskRates} onChange={(e) => setC({ ...c, taskRates: e.target.value })} /></F>
             <Btn kind="line" type="submit" disabled={busy || !c.id || !c.site}>Save the customer</Btn>
           </div>
           <p className="mt-1 text-[12px] text-muted">These are what the customer is charged. A changed rate applies to every monthly bill not yet approved.</p>

@@ -1,6 +1,7 @@
 import { applySla } from '../../src/kernel/sla';
 import { deriveExceptions, isBreached } from '../../src/kernel/rules';
-import { readClientContract, verifyClient, termsFrom, termValue, fromClaudeClient, type ClientTerms } from '../../src/kernel/clientcontract';
+import { type ClientTerms } from '../../src/kernel/clientcontract';
+import { readClientContract, verifyClient, termsFrom, termValue, fromClaudeClient } from '../../src/kernel/clientcontractread';
 import { dueAt } from '../../src/kernel/work';
 import { H } from '../../src/kernel/ids';
 import type { ShipmentState } from '../../src/kernel/types';

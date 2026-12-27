@@ -1,7 +1,8 @@
 import { describe, example } from '@/kernel/freetime';
 import { useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { AiError, getSample, readContractWithClaude, readPdf } from '@/kernel/ai';
+import { AiError, getSample } from '@/kernel/ai';
+import { readContractWithClaude, readPdf } from '@/kernel/aitasks';
 import { SAMPLE_CONTRACT, draftCards, readByRules, verify, type Reading, type Term } from '@/kernel/contract';
 import { LOC, LOCATIONS, PARTIES, PARTY } from '@/kernel/ref';
 import { money } from '@/kernel/audit';

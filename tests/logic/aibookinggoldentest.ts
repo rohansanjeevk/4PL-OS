@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { ok, done } from './_ok';
-import { bookingAdvice, setSampleProvider } from '../../src/kernel/ai';
+import { setSampleProvider } from '../../src/kernel/ai';
+import { bookingAdvice } from '../../src/kernel/aitasks';
 import { gradeBookingAdvice } from '../../src/kernel/aibookingbench';
 import { advicePrompt, draftBooking, proposeBooking, readAdvice, type BookingCtx } from '../../src/kernel/bookingagent';
 import { projectOrders, scorecards } from '../../src/kernel/orders';

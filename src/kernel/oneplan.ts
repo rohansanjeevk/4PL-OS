@@ -17,6 +17,9 @@
 //                over them, so a plan that is on time only when all goes well is not preferred
 //   a refusal    a carrier may turn a tender down. Its price carries the chance of that (one less its acceptance rate)
 //                times what the cheapest other carrier would cost more. Space already held is never refused
+//   waiting      a refusal also costs time: the next carrier is asked, and a load that was to leave soon leaves later. How
+//                long that takes is read from past tenders (`tenderWaits`), by mode, and added to each choice's futures as
+//                far as the time until its start does not cover it. With no such record nothing is added (#1453)
 //
 // The model, for order o, load l (a choice and a kind of goods) and container or truck type u:
 //   x_{o,l}  1 if the order travels on the load            z_o      1 if no load takes it, at a cost that makes it last
@@ -51,7 +54,7 @@ import { projectInstructions, type Instruction } from './instructions';
 import { lanesFor, laneDuration, legMilestones, type LaneLeg } from './lanes';
 import { chargeFor, FALLBACK, type LatenessSettings } from './lateness';
 import { Mip, solveMip } from './optimise';
-import { activeWeights, oceanUnit, quote, rankLeg, type Equipment, type OrderState, type Scorecard, type Weights } from './orders';
+import { activeWeights, oceanUnit, quote, rankLeg, type Equipment, type LoadState, type OrderState, type Scorecard, type Weights } from './orders';
 import { findSharedLoads, goodsOf, noShareRule, optedOut } from './sharedloads';
 import { ordersByShipment } from './stock';
 import { distanceKm, eligibleParties } from './sim';
@@ -133,6 +136,8 @@ export interface Choice {
   co2PerKg: number;
   /** hours late against plan in the twin's futures, best to worst */
   delay: number[];
+  /** the part of it lost finding carriers, on average; not set where there is time enough or no record */
+  slipH?: number;
   /** ids of the commitments a load on this choice counts towards */
   commits: string[];
   /** dock keys (`site|day`) it needs a slot on, a unit each */
@@ -376,12 +381,55 @@ export interface PlanInput {
   /** 1 plans for the likely case only */
   futures?: number;
   weights?: Weights;
+  /** how long past tenders took to find a carrier (`tenderWaits`) */
+  waits?: Waits | null;
+  /** carriers are asked no earlier than this many hours before a load leaves; as soon as the plan is made unless given */
+  askAheadH?: number;
   /** changes people asked for, kept as rules of the model */
   wishes?: Wish[];
   /** keep pairings that break the ready time or a carrier block, marked as such, so that a clash can be named */
   loose?: boolean;
   /** choices that must stay in the book: those of the plan it is compared with */
   keep?: Iterable<string>;
+}
+
+/** `by`: hours from the first ask to a carrier's yes, by mode: `yes` where the first one asked took it, `no` where it did not.
+ *  `book`: hours from the last carrier's yes to the start a load can be booked for. All sorted. */
+export interface Waits {
+  by: Partial<Record<Mode, { yes: number[]; no: number[] }>>;
+  book: number[];
+}
+/** A load is booked to start this long after it is booked, at the soonest. */
+const BOOK_AHEAD_H = 2;
+/** Fewer refusals than this for a mode, and every mode's are used together; fewer in all, and ASSUMED_NO_H is used. */
+const FEW_WAITS = 8;
+/** Until there is a record, a refusal is taken to cost two days: an assumption, said in the plan's notes. */
+const ASSUMED_NO_H = 48;
+/** An open leg nobody has been asked about for this long is given up, not a search still going on. */
+const GIVEN_UP_H = 72;
+/** What past tenders say about finding a carrier. A leg refused and still open counts for the hours it has taken by
+ *  `now`, unless it has been given up.
+ *  `bookedAt`: when a load was booked, where it was. */
+export function tenderWaits(loads: Iterable<Pick<LoadState, 'legs' | 'shipmentId' | 'status'>>, now: number, bookedAt: (shipmentId: string) => number | undefined = () => undefined): Waits {
+  const out: Waits['by'] = {};
+  const book: number[] = [];
+  for (const l of loads) {
+    if (l.status === 'Cancelled') continue;
+    const at = l.shipmentId ? bookedAt(l.shipmentId) : undefined;
+    const last = Math.max(...l.legs.map((g) => g.accepted?.respondedAt ?? Infinity));
+    if (at != null && at >= last) book.push(BOOK_AHEAD_H + (at - last) / H);
+    for (const g of l.legs) {
+      const first = g.tenders[0];
+      const got = g.accepted;
+      if (!first || (got ? !got.respondedAt : first.status === 'sent')) continue;
+      const last = g.tenders[g.tenders.length - 1];
+      if (!got && now - (last.respondedAt ?? last.expiresAt) > GIVEN_UP_H * H) continue;
+      const m = (out[g.mode] ??= { yes: [], no: [] });
+      m[got === first ? 'yes' : 'no'].push(Math.max(0, ((got?.respondedAt ?? now) - first.sentAt) / H));
+    }
+  }
+  for (const m of Object.values(out)) (m.yes.sort((a, b) => a - b), m.no.sort((a, b) => a - b));
+  return { by: out, book: book.sort((a, b) => a - b) };
 }
 
 const day = (t: number) => Math.floor(t / D);
@@ -396,7 +444,7 @@ export function dockKey(site: string, t: number): string {
 
 /** What the plan needs, read from the workspace's own records. Pure. */
 export function planInput(
-  w: { events: KernelEvent[]; orders: Map<string, OrderState>; shipments: Map<string, ShipmentState>; cards: Map<string, Scorecard>; lateness: LatenessSettings; blocked: { has: (partyId: string) => boolean }; contracts: Map<string, { terms: { sharedLoads?: boolean } }> },
+  w: { events: KernelEvent[]; orders: Map<string, OrderState>; shipments: Map<string, ShipmentState>; cards: Map<string, Scorecard>; lateness: LatenessSettings; blocked: { has: (partyId: string) => boolean }; contracts: Map<string, { terms: { sharedLoads?: boolean } }>; loads?: Map<string, Pick<LoadState, 'legs' | 'shipmentId' | 'status'>> },
   now: number,
   model: StepModel | null,
   more: Pick<PlanInput, 'co2CapKg' | 'noLater' | 'share' | 'futures'> = {},
@@ -418,7 +466,7 @@ export function planInput(
   }
   const runsOutAt: Record<string, number> = {};
   for (const p of projectInventory(w.events, w.shipments.values(), now, undefined, ordersByShipment(w.orders)).positions) if (p.outInD != null && p.outInD < STOCK_HORIZON_D) runsOutAt[`${p.site}|${p.sku}`] = now + p.outInD * D;
-  return { orders: [...w.orders.values()], now, cards: w.cards, lateness: w.lateness, model, blocked: w.blocked, allocations, allocationUsed, docks, runsOutAt, instructions: projectInstructions(w.events).active, optedOut: [...w.contracts].filter(([, c]) => optedOut(c.terms)).map(([id]) => id), ...more };
+  return { orders: [...w.orders.values()], now, cards: w.cards, lateness: w.lateness, model, blocked: w.blocked, allocations, allocationUsed, docks, runsOutAt, waits: w.loads ? tenderWaits(w.loads.values(), now, (id) => w.shipments.get(id)?.createdAt) : null, instructions: projectInstructions(w.events).active, optedOut: [...w.contracts].filter(([, c]) => optedOut(c.terms)).map(([id]) => id), ...more };
 }
 
 /** What lateness costs on an order, part by part, from the settings the whole app uses (lateness.ts). */
@@ -494,6 +542,10 @@ class Maker {
     this.routes = routes;
     this.commitments = commitments;
     this.weights = x.weights ?? activeWeights();
+    const w = Object.values(x.waits?.by ?? {});
+    const yes = w.reduce((a, m) => a + m.yes.length, 0),
+      no = w.reduce((a, m) => a + m.no.length, 0);
+    this.usual = yes + no >= 20 ? yes / (yes + no) : null;
   }
   ok = (p: string) => !this.x.blocked?.has(p);
   /** carriers a load may be made with; a loose book holds blocked ones too */
@@ -502,8 +554,13 @@ class Maker {
   carriers(r: PlanRoute): string[][] {
     return r.legs.map((l) => eligibleParties(l.mode, l.from).map((p) => p.id).filter(this.offered));
   }
+  /** how often first asks are taken, over all carriers; null with too few to say */
+  private readonly usual: number | null;
+  /** the chance a carrier takes a load: its own record, leaning on what is usual here where it is short (scorecards' weight, 6) */
   private accept(partyId: string) {
-    return this.x.cards.get(partyId)?.acceptPct ?? 0.8;
+    const c = this.x.cards.get(partyId);
+    if (this.usual == null) return c?.acceptPct ?? 0.8;
+    return ((c?.accepted ?? 0) + 6 * this.usual) / ((c?.tenders ?? 0) + 6);
   }
   commitsOf(legs: LegState[]): string[] {
     const out: string[] = [];
@@ -590,6 +647,42 @@ class Maker {
     const r = runTwin(m, ships, this.x.now, null, [], Math.max(n, 21), flat, undefined, undefined, Object.fromEntries(ships.map((s) => [s.id, 41])), zero);
     for (const s of r.ships) done.set(s.sid, n === 1 ? [s.base.grid[10]] : s.base.grid);
     for (const c of this.choices.slice(from)) c.delay = done.get(key(c)) ?? [0];
+  }
+  /** Add to each choice the time it may lose finding carriers, beyond what there is before its start. The same luck for all. */
+  waitFor() {
+    const w = this.x.waits;
+    if (!w || this.x.futures === 1) return;
+    let all = Object.values(w.by).flatMap((m) => m.no).sort((a, b) => a - b);
+    if (all.length < FEW_WAITS) all = [ASSUMED_NO_H];
+    const LUCK = 40;
+    const r = rng(1453);
+    const luck = Array.from({ length: LUCK }, () => Array.from({ length: 8 }, () => [r(), r()] as const));
+    const books = luck.map(() => r());
+    const at = (xs: number[], u: number) => (xs.length ? xs[Math.min(xs.length - 1, Math.floor(u * xs.length))] : 0);
+    for (const c of this.choices) {
+      const legs = this.routes[c.route].legs;
+      const ahead = Math.min((c.start - this.x.now) / H, this.x.askAheadH ?? Infinity);
+      const held = legs.map((l, i) => c.commits.some((k) => k.includes(`|${c.parties[i]}|${laneKeyOf(l.mode, l.from, l.to)}|`)));
+      const slips = luck.map((us, k) => {
+        let h = 0;
+        legs.forEach((l, i) => {
+          const [u, v] = us[i % us.length];
+          const m = w.by[l.mode];
+          const no = !held[i] && u < 1 - this.accept(c.parties[i]);
+          h = Math.max(h, no ? at(m && m.no.length >= FEW_WAITS ? m.no : all, v) : at(m?.yes ?? [], v));
+        });
+        return Math.max(0, h + (w.book.length ? at(w.book, books[k]) : BOOK_AHEAD_H) - ahead);
+      });
+      if (!slips.some((q) => q > 0)) continue;
+      c.slipH = slips.reduce((a, q) => a + q, 0) / slips.length;
+      const sums = c.delay.flatMap((q) => slips.map((z) => q + z)).sort((a, b) => a - b);
+      // as many values as the futures have, each the mean of an equal share of them
+      const n = Math.max(21, c.delay.length);
+      c.delay = Array.from({ length: n }, (_, i) => {
+        const part = sums.slice(Math.floor((i * sums.length) / n), Math.floor(((i + 1) * sums.length) / n));
+        return part.reduce((a, q) => a + q, 0) / part.length;
+      });
+    }
   }
 }
 
@@ -725,6 +818,7 @@ export function buildBook(x: PlanInput): Built {
     for (const s of starts) for (const p of paths) mk.make(i, s, p);
   });
   mk.learn();
+  mk.waitFor();
   const by = new Map(orders.map((o) => [o.id, o]));
   const late: Book['late'] = {};
   const able = (c: Choice) => byRoute[c.route].filter((o) => (o.readyAt <= c.start + 1 || (x.loose && named.has(o.id))) && (c.start - o.readyAt <= WINDOW_D * D || named.has(o.id)));
@@ -772,6 +866,8 @@ export function buildBook(x: PlanInput): Built {
   const book: Book = { now: x.now, orders, routes, choices, late, commitments, docks: x.docks ?? {}, co2CapKg: x.co2CapKg ?? null, noLater: x.noLater !== false, unplacedInr, futures: x.model ? Math.max(1, x.futures ?? FUTURES) : 1, notes, wishes, breaks };
   const biggest = Math.max(1, ...choices.flatMap((c) => c.units.map((u) => u.inr + u.riskInr)));
   for (const o of orders) unplacedInr[o.id] = 50 * biggest * Math.max(1, Math.ceil(o.kg / 15_000), Math.ceil(o.cbm / 60));
+  const asked = Object.values(x.waits?.by ?? {}).reduce((a, m) => a + m.no.length, 0);
+  if (x.waits && x.futures !== 1) notes.push(asked >= FEW_WAITS ? `How long a new carrier takes to find is learnt from ${asked} past refusals.` : `Too few refusals on record to learn from, so one is taken to cost ${ASSUMED_NO_H} hours: an assumption.`);
   if (!x.model) notes.push('No delay history to learn from yet, so every load is taken to arrive as planned.');
   if (orders.some((o) => o.late.some((p) => p.source.startsWith('assumption')))) notes.push('Where no cost of lateness is entered for a client or site, the flat figure per client tier is used: an assumption.');
   return { book, today: today.map((l) => ({ ...l, choice: at.get(l.choice)! })) };
@@ -1154,7 +1250,7 @@ function startFrom(b: Book, m: Model, loads: PlanLoad[]): Float64Array | null {
 }
 
 /** Orders that share no route, commitment or limited dock, as separate problems; one problem when there is a carbon limit. */
-function blocksOf(b: Book): PlanOrder[][] {
+export function blocksOf(b: Book): PlanOrder[][] {
   const up = new Map<string, string>();
   const find = (a: string): string => {
     const p = up.get(a) ?? a;

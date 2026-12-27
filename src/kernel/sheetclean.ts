@@ -7,7 +7,7 @@
 //
 // Pure: no React, no store, and SheetJS is passed in.
 import type * as XLSXNS from 'xlsx';
-import { guessMapping, normHeader, sheetRows, type Field, type SheetMapping } from './sheets';
+import { ambiguousSheetHeader, guessMapping, normHeader, sheetRows, type Field, type SheetMapping } from './sheets';
 
 // ---------------- the table inside a sheet ----------------
 /**
@@ -252,10 +252,10 @@ export function suggestMatches(t: Table, fields: Field[], kinds: FieldKinds, rem
   for (const [key, col] of Object.entries(byName)) if (col) take(key, col, 'name');
   for (const f of open()) {
     const names = new Set([f.label, ...f.aliases].map(normHeader));
-    const h = headers.find((x) => !used.has(x) && names.has(normHeader(plain(x))));
+    const h = headers.find((x) => !used.has(x) && names.has(normHeader(plain(x))) && !ambiguousSheetHeader(plain(x), f, fields, headers));
     if (h) take(f.key, h, 'name');
   }
-  const pairs = open().flatMap((f) => headers.filter((h) => !used.has(h)).map((h) => ({ f, h, s: closeness(h, f) }))).filter((p) => p.s >= 0.5).sort((a, b) => b.s - a.s || Number(!!b.f.required) - Number(!!a.f.required));
+  const pairs = open().flatMap((f) => headers.filter((h) => !used.has(h) && !ambiguousSheetHeader(plain(h), f, fields, headers)).map((h) => ({ f, h, s: closeness(h, f) }))).filter((p) => p.s >= 0.5).sort((a, b) => b.s - a.s || Number(!!b.f.required) - Number(!!a.f.required));
   for (const p of pairs) if (!got.has(p.f.key) && !used.has(p.h) && !looks(p.f.key, kinds, cells(p.h))) take(p.f.key, p.h, 'similar');
   return fields.map((field) => {
     const g = got.get(field.key);

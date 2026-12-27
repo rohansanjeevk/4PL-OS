@@ -2,6 +2,369 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Import heading matching (#1461)
+
+Published artifact version: `1798386178-5650`. Recognise unambiguous column names and common bracketed units without changing data values or dimension units. Leave short ambiguous headings for a person unless the surrounding headings settle their meaning; apply the same guard to guided suggestions.
+
+On 14 independently chosen synthetic headings, right/wrong/unrecognised changed from 3/0/11 to 14/0/0. No unrecognised heading became a wrong mapping in that set. This small held-out sample is not an estimate for customer files.
+
+As a separate diagnostic, the 2,430 flagged findings from the 27 December mining run were tried as isolated
+headers: 333 newly matched the model-suggested field and none newly mapped to a different field. Those model
+labels are leads, not verified truth; isolated headers do not reproduce the original full sheets.
+
+## Air waybill status, practice reader (#558)
+
+Added an offline, simulated air-waybill status reader through the sources seam. Invented Cargo-IMP and ONE Record-style practice messages produce review candidates only when their waybill, status, station and actual time fit one simulated air milestone; refusals explain why.
+
+## Order to invoice in practice (#1467)
+
+Show each sandbox order’s projected steps, known times and next gap through payment. Billing lists missing proof, excludes it from a draft unless a person includes it, and carries known client order references onto invoice lines. Existing callers keep the earlier default.
+
+## Client setup says what it could not place, and reads price tables with a column per carrier (#1463)
+
+Intake → Client setup used to pass over what it could not read. Now a sentence, a row or a remark with something in it that no rule could place is listed under “Seen and not placed”, with its file and line, and a person says what it is or that it sets nothing up. A term that the words around a sentence only point at is offered as a question, with one press for several. A miss becomes a question and never a guess.
+
+Two files, or two figures in one sentence, that say different things about the same term now open it as a question; before, the second one was not compared. An order line with no number, a date that fits both day first and month first, and what a draft addendum would set are asked about too.
+
+Price tables with the lanes down the side and a carrier over each column are read, with the truck, currency, unit and dates wherever the sheet puts them.
+
+On eight made-up clients it had never seen (357 values), old and new side by side: right 76 and 102, wrong 8 and 8, asked 61 and 232, missed 217 and 20. The wrong values were closed afterwards; the next unseen set has to prove it (`docs/SETUP_CREW.md`). Practice files only, in the sandbox only.
+
+## Outside agents 2: an agreement becomes a real spot bid (#1468)
+
+A signed practice agreement is written as an ordinary simulated SPOT_BID on
+an open practice spot offer, linked to its conversation, for a person to
+award or not; with no open offer nothing is written and the screen says so.
+After agreeing, a change revises the bid inside both mandates, a cancel
+withdraws it, and a withdrawn mandate shows on the bid and cannot be
+awarded. A seeded set of 240 made-up deals is scored on the screen and in
+docs/OUTSIDE_AGENTS.md, worst first, with ranges from metrics.ts. Sandbox
+only, no new event type, no migration.
+
+## In a practice run the Checker reads the log as it stands now (#1481)
+
+The Checker kept what it had read by the log it was given, and a practice run adds to one log all year, so it went on reading the log as
+it was at its first look. Every later invoice was "not on record", and the freight audit approved none alone. It now reads again when
+the log has grown. The app and the scheduled worker were not affected. Figures from agent runs made before this have to be run again.
+
+## One plan over a practice year: most of the saving goes (#1453)
+
+**Planned once, the one plan was 4% to 6% cheaper than planning step by step. Over a year it is about 1%.** The same
+made-up company, seeds and months were run twice in the practice year (#1374, #1375): orders arrive day by day, a plan is
+made every weekday, loads leaving in the next few days are approved and can't be taken back, and carriers turn tenders
+down, go quiet and roll sailings. Everything is simulated.
+
+Six companies, each a year of about 2,080 orders run as its four quarters, beside eight other shipments a week (95% range over the
+companies; fewer is better):
+
+| Against step by step | Total cost | Freight | Late orders, of 12,477 | Rules broken |
+|---|---|---|---|---|
+| The one plan as it was | 0.9% less (0.3% to 1.6%) | 1.4% less (1.0% to 1.9%) | 2,492 against 2,448 | none |
+| Now, counting the time a refusal costs | 1.3% less (0.8% to 1.9%) | 1.3% less (0.9% to 1.7%) | 2,479 against 2,448 | none |
+
+Total cost is what carriers agreed, what arriving late costs, and minimums missed. The cost of lateness and the number of
+late orders did not change by more than chance.
+
+- **Why it shrinks:** on a usual day only 13 orders are open, because most are known just a few days before they are ready.
+  There is little to combine, so even on the day the one plan sees only 2.5% to save, and refusals and delays take part of it.
+- **What the year taught the plan:** a refusal cost money in the plan but no time, and finding another carrier often made a
+  load leave a day late. The plan now learns from past tenders how long that takes, and allows for it on loads leaving soon.
+  The gain, 0.4 points (0.0 to 0.9), may be chance. The One plan screen uses it too.
+- **What brings the saving back:** clients sending their orders a week sooner. With about 45 orders open a day the one plan
+  is 4.8% cheaper (2.3% to 7.3%; six companies, a quarter each) and 5.0% (3.4% to 6.6%; twelve others, six weeks each).
+  Planning step by step gains from it as well.
+- One company run as an unbroken year agreed: 2.3% as it was, 3.1% now.
+
+Each quarter starts with no history, so the plan learns the carriers again each time. In the practice year a carrier may
+refuse even space it holds for us, which the plan does not expect. `pnpm check planyear` runs it (`tests/logic/planyear.ts`).
+
+## One daily limit that every agent acting alone shares (#1459)
+
+Ops room → Everyday work now has one limit for all agents together: the most they may spend in any 24 hours with nobody approving it.
+
+- **It sits on top of each agent's own limits and replaces none**, so it can only make the rules stricter. What would pass it waits for a
+  person, with the reason.
+- **It starts at zero.** Until an admin sets it nothing that spends goes ahead alone, whatever the other limits say, and each limit's
+  editor, the header and the banner say so. A team that had agents acting alone in the sandbox has to set it once.
+- **Two agents cannot both use the last of it.** Every write is checked again just before it is stored, together with what was written
+  here and has not come back yet, and all the steps of one write are counted together.
+- **The worst day** is the smaller of the shared limit and what the agents' own limits add up to. The page shows both, what has been
+  spent in the last 24 hours and by whom, and what a change would do before it is saved. The separate solver checks it too.
+- **Receipts** have a line for it: what each agent had spent, this step, and the limit then. The separate checker works it out again. A
+  client's copy leaves it out.
+- **Not covered:** two people's pages that write in the same instant, before either has seen the other's. That needs the database
+  (#1464). Until then the live workspace has no shared limit, and nothing there spends without a person.
+- The first screen is 43 KB smaller: the readers for uploaded price, market, toll and tariff sheets load when a sheet is opened.
+- The practice year runs in half the time (16.5 to 8.2 seconds for the test’s short runs): date and amount formatters are made once
+  and kept (`kernel/intl.ts`), where they were made again for every shipment read.
+
+## Agents outside the company 1: signed mandates and a practice deal (#1389)
+
+Sim & data → Outside agents (sandbox only, simulated, lazy-loaded): a practice deal with a carrier’s agent under signed mandates — who it acts for, what it may do, lanes, amount limit and expiry, signed with made-up Web Crypto keys and withdrawable — in fixed steps (ask, offer, counter, accept, confirm, change, cancel), every message signed and free text shown to a person, never obeyed. Fair, slow, pushy and forged characters: a fair deal closes inside both mandates, each forged case (changed terms, expired mandate, over-limit offer) is refused with its reason, a repeated message does nothing, and an agreement both sides sign enters as an ordinary spot bid waiting for a person. docs/OUTSIDE_AGENTS.md maps the steps to DCSA, A2A, MCP and AP2 with what each lacks for freight. No migration, secret, deploy or transport; negotiation.ts reused unchanged.
+
+## Warehouse value-added tasks billed per task (#1352)
+
+Network → Warehouse for customers records value-added work beyond storage — kitting, labelling, repacking or other, in units, cartons or pallets, against a customer and where it applies a pick list or a notice (`WMS_TASK_DONE`). Per-task rates sit with the customer’s existing rates in the same admin-only setting, typed one to a line as kind, unit, rate. The monthly storage and handling bill gains a line per task kind with quantity, rate and amount, and the draft client invoice line follows it (SAC 996729, GST as the billing slice does); the bill stays a draft a person approves and nothing is sent. A task with no rate set shows on the bill at zero, never priced by guesswork. The customer’s own view lists its tasks, with no internal figures. The practice warehouse opens with two kitting tasks and one labelling task for Kiran Foods (practice). No migration and no new admin-only event; portal pass-through of the new event is a database rule for the code session.
+
+## A new client's files become a setup a person approves (#1384)
+
+Intake → Client setup. Drop the folder a new client sent: the OS says what each file is, reads it with the readers it already has, and joins them into one setup with the client, sites, carriers, lanes, rates, service levels, exception deadlines, handling instructions and billing terms. Each value shows its file and the words it came from. Two files that disagree stand side by side and a person picks. What no file says is listed by what it blocks, and a message with the questions for the client is drafted; a person sends it.
+
+Before anything is approved, the last 90 days in the shipment file run through the new setup: which deliveries would have counted as late and what the penalty would have been, what the freight would have cost at these rates, and which carrier invoices would have been questioned. One approval writes the setup, by section, with the same records as everywhere else, so each can be corrected later. Open questions are left out and listed.
+
+It works by rules. Claude reads the letters only when asked, and its values are marked and wait for a check. A sheet with headings it does not know is read by what its cells hold and put to a person as one question. On six made-up clients it had never seen it got 100 of 215 values right, 2 wrong, asked about 71 and missed 42; on the ten client packs it gets 104 right, none wrong and asks 17 (`docs/SETUP_CREW.md`). Practice files only, in the sandbox only.
+
+## Check every carrier invoice before it is paid (#1403)
+
+Freight audit has a new tab, Before paying. An invoice read in Intake, by document or email, is entered and matched to its
+shipment and contract at one press, and ends in one of three places: agrees with the contract, in doubt with the reason and
+the amount, or cannot be checked with what is missing. The screen shows the money held back and how long each has waited
+against its due date. A copy of an invoice already here is listed and not counted. Approving needs an admin, or the Finance
+desk inside its limit, as before. In the sandbox, "Add a practice day" brings in seven simulated invoices.
+
+- An invoice pasted as an email now reaches the audit. Before, its charge lines were dropped and it stayed in the inbox.
+- An invoice entered in the audit leaves the Intake inbox. Before, it stayed there as waiting.
+- The invoice form says when its lines do not come to the total read on the document.
+
+## Receipts for carrier bookings and ops room moves, with the limit that allowed each (#1451)
+
+Every booking on the Carrier desk and every move in an ops room plan now has a Receipt button, like the agents' everyday work.
+
+- **Which limit allowed it.** The receipt goes through every limit in force at that moment, what the step came to against each, and
+  whether the limits or a person let it through. For the ops room that includes the ceiling for 24 hours, counting what was
+  ordered earlier that day and the moves ordered with it.
+- **The separate checker works the limits out again** and names the line where a limit, an amount or a decision was changed, or a
+  step was put under another limit.
+- **A client's copy** leaves out amounts, limits, names, what each carrier charges and the other moves in the plan. A load with more
+  than one client's orders has no client's copy.
+- What the booking agent and the ops room may do is unchanged.
+- **Not covered:** a load is in no shipment's sealed history, so only the digest covers a booking's own records. Moves ordered alone
+  before there was a ceiling for a day have no receipt.
+
+## A forecast always sits inside its own range (#1424)
+
+Analytics, Forecasts could print a forecast outside the range beside it, such as “62.9% (69.2% to 100%)”. The range comes
+from past errors, and a measure that has improved for weeks has errors on one side only. The range now always reaches the
+forecast itself. Targets reads the same forecast, so a target can no longer be called likely to be met while the forecast
+is short of it.
+
+Where the range was widened, a line beside the forecast says why: “Past forecasts of this measure were all too low, so
+expect more than this.”
+
+## Your own apps: a safe place for small apps (#1388)
+
+Analytics → Your apps. A small app is a name, a list of what it may read (shipments, exceptions, orders, cost and margin, and optionally one client only) and one function that turns that data into a screen described as data: figures, tables, lists, bars, a timeline, filters and buttons. It runs in the sandbox with 3 seconds to finish, and the OS checks and draws what comes back with its own parts, so an app has no HTML, no links and no place outside its frame.
+
+What an app may see is shown before an admin adds it. A button only proposes one of five existing commands (acknowledge, take or comment on an exception, write a note on a shipment, watch a shipment); the person confirms it in words the OS wrote, and their role is checked as always. A changed app is a preview beside the version in use until an admin takes it. Three apps come with it: cut-off times today, orders waiting for a detail, and one client's week. An admin can write one by hand; writing one from a description is the next step. Practice data only.
+
+The sandbox itself is closed more tightly, for Evolution's modules too. Its list of blocked names left a way out: `fetch` and storage could still be reached through the object the worker's global object inherits from. It now keeps the JavaScript language and removes everything else, by exclusion, along with code made from text and `import()` written with a comment or in its newer forms. What a module sends back has a size limit, and only the sandbox can send it.
+
+## One clock for the whole app (#1378)
+
+The kernel now reads the time only from `src/kernel/clock.ts`: the real time, or a time it has been set to, running
+on or standing still. Every `Date.now()` and bare `new Date()` in `src/kernel` (144 in 18 files) goes through it, so
+an event's `recordedAt` comes from the same clock. The live workspace always runs on the real clock: setting it there
+is refused, entering live puts the real clock back, and a write on live while the clock is set is refused in `put`.
+`clockguardtest` fails on a new direct call in `src/kernel`. `CLOCK_AT=2027-03-01 pnpm test` runs the whole unit
+suite on another day. Screens still read `Date` themselves; they move over folder by folder later. This is the
+ground for opening the app on an earlier day (#1379) and for private copies of the operation (#1380).
+
+## Processes has a shortcut that works (#1437)
+
+`g` then `c` opens Processes. Its tooltip said `g h`, which always goes to Home. The “?” sheet now also lists My work, Processes and Client updates, and a test checks that no two apps share a letter.
+
+## Warehouse cycle counts and stock adjustments (#1351)
+
+Network → Warehouse for customers gains cycle counts: counted pallets and units beside what the system holds, for a location or an item. An adjustment needs a reason (damaged, found, miscounted or lost); a small one is applied by the counter, and one over the threshold — more than 2 pallets, or more than 5% of the system stock of that item, whichever is larger — waits for a second person to approve it, enforced in the projection: the counter cannot approve their own. Stock, the customer’s own view (with the adjustment and its reason) and storage billing follow approved adjustments only, from the day one is applied. Sandbox practice customers and the live warehouse share the same events; no migration and no admin-only event. The portal copy does not carry the new events yet: that pass-through is a database rule for the code session.
+
+## Made-up freight document set (#1370)
+
+Generate 100 labelled Indian freight pages in clean PDF, degraded scan and photo-style forms, and score the offline rule readers against exact signed rows and totals. Document the proposed consent and training boundaries without collecting anything.
+
+## Made-up client setup packs (#1385)
+
+Add ten seeded synthetic client file packs, an explicit answer key and a section scorer, with an offline baseline for the existing individual readers.
+
+## Isolate invalid agent drafts (#1443)
+
+Discard an invalid agent draft at the gate while continuing with valid drafts and other duties. Empty shipment references no longer stop the other desks from running.
+
+## What the app said, against what happened (#1404)
+
+- Analytics → Prediction quality opens with a **prediction scorecard**, read from the event log alone: arrival times, late
+  risk, invoice findings, exception moves and bookings, each with how often it was right and its 95% range, how far off it
+  was, how many outcomes are not known, and what a person refused with how things went without it. A line opens to what
+  counts as right, the weeks, and the latest cases.
+- Under 8 known outcomes there is a count and no rate. An outcome nobody recorded is never right or wrong. A shipment counts
+  from a week after its planned delivery, so early arrivals cannot flatter the rate.
+- An arrival prediction is worked out again from the events recorded up to 3 days and 1 day before the planned delivery, with
+  fixed settings. A test cuts the log at 120 moments and gets the same predictions each time.
+- What the log does not keep (the 80% range shown on a shipment, what a learned model said, every line the audit flags) is
+  listed as not scored, with the reason.
+- An Academy lesson, a glossary term and the tour text go with it. No new event.
+
+## A ceiling for what the ops room may order alone in a day (#1395)
+
+The ops room's budget was for one plan, and nothing counted the plans: six plans on one incident could each spend it in full with
+nobody approving. An admin now also sets the most it may order alone in any 24 hours, over every plan. A plan gets only what is
+left of the day, and the rest of its moves wait for a person.
+
+- **It only makes the rules stricter.** The ceiling starts at zero, and acting alone cannot be turned on without one.
+- **If acting alone was already on,** it is off until an admin sets a ceiling: an older setting has none.
+- **Counted from the log,** so it also holds for a plan started by a connected assistant, and after a shipment is delivered and
+  archived. It is checked when the moves are chosen, when the decision is made and as each record is written. Two open pages that
+  order in the same moment, before either sees the other's write, could still pass it together, as with every limit here.
+- The worst day on Everyday work now always has a figure, the ops room's ceiling included.
+- "Budget per incident" is now called what it is: the budget for one plan.
+
+## “Why not?” answered with a price (#1387)
+
+In Orders → One plan, ask about any order: “Why this?” prices the other ways (another carrier, another day, a load of its
+own), and “What if it…” prices one you pick: with or without a carrier, leaving on a day, together with or apart from
+another order, through or clear of a port. Or type it: “why isn’t PO-KES-1 on Thursday’s truck?”. The change goes into the
+model as a rule and the solver plans again, so the price is the difference between two plans, with its parts, the arrivals
+that move and what the plan had gained: “₹14,200 more, and PO-NWA-2 arrives a day later. In the plan it shares one 32 ft
+truck with PO-NWA-7.” Where the solver runs out of time, it gives the least the change could cost too.
+
+- A change that can't be done names a smallest set of rules that clash, and what would lift each: “PO-KES-1 is not ready
+  until Wed 30 Dec.” The solver finds them by planning again with the other rules switched off.
+- Typed questions are matched by rules to those four kinds. Claude helps to read the words where it is on, and may return
+  only ids from the plan. A question that fits none says so. No price or reason comes from a language model.
+- A change kept is recorded with who asked and why. It holds in later plans while its orders are open, and can be taken back.
+- The same wish on 3 of a client's orders is offered to an admin as a standing rule. Orders it can't fit are named and
+  planned without it.
+- Checked against every possible plan on 160 small books, against a full re-solve on practice books for every kind, and
+  the clashes against every subset of the rules on 60 impossible wishes. On 48 orders an answer took under half a second in
+  a test run; on 200 orders it can take the full 12 seconds.
+
+## Order spreadsheet headings (#1339)
+
+Find a unique order heading row below titles or merged groups, leaving unfamiliar columns for a person to map.
+
+## Practice year: the runner (#1374)
+
+`src/kernel/company/run.ts` runs one made-up company step by step on a clock of its own, in memory and with no browser:
+the simulator's shipments, orders and tenders, milestones and papers as they fall due, the outside world's answers, then
+whoever decides. There are four ways to decide: nobody, the app's rules with a stand-in person, the agents proposing, and
+the agents acting alone inside their limits. Every agent write goes through the real gate (`agents/gate.ts`), and
+anything the gate refuses is recorded with its reason. The same settings always give the same run.
+`pnpm check companyrun` runs 90 days of a company of about 200 shipments twice, each way, and prints the timings.
+Everything in a run is simulated.
+
+## An Academy lesson on reading the maps (#732)
+
+The Road operations track has a new lesson, “Read the maps: what is exact and what is not”. A learner plans
+a practice trip and shows it on a map, looks at a site close up on the lanes map, and finds a town on the small map under
+a new place. It says plainly what is simplified (junctions within about 220 m merged into one, roads drawn as straight links)
+and what is estimated (the ends of a road leg, and any leg off the road network, as the straight line × 1.3). The Map and
+lanes map step of the Network tour now offers it.
+
+## One plan: loads, routes, carriers and dates chosen together (#1386)
+
+Orders → One plan (sandbox, simulated orders and sample rates). Every open order ready in the next 14 days is planned at
+once by a solver, beside the plan the app makes step by step (group the orders, choose a route and a container, rank the
+carriers). It weighs freight, the expected cost of a carrier turning a tender down, the cost of arriving late over 60
+futures drawn from the network twin, stock that runs out before an order lands, space held and minimums promised, free
+dock slots and, if you set one, a carbon limit. Blocked carriers, goods that may not travel together and one client a load
+are rules it can't break. It says how far the plan can be from the best there is. Nothing is booked until a person approves
+a load; then it is made like any other and the carriers the plan chose are asked. With no solver, the step-by-step plan is
+the answer and says so. No AI is used.
+
+Over a practice year, with orders arriving day by day, it saves about 1% (#1453). Books planned once show more. What it saved there, on made-up books played through a simulator the planner can't see into (freight, refusals, lateness and
+missed minimums; 95% range over the books):
+
+| Books | Total cost | Late orders, step by step → one plan | Time to plan |
+|---|---|---|---|
+| 24 books of 48 orders | 4.2% less (3.2% to 5.3%) | 3.9 → 3.5 a book | 4.5 s on average, 15 s at most |
+| 10 books of 200 orders | 6.2% less (5.0% to 7.4%) | 25 → 22 a book | 40 s, on average 1.0% above the best possible at most |
+
+- About two thirds of it comes from grouping orders differently, not from choosing other carriers.
+- The plan promised a little more than it delivered (5.2% planned against 4.2%, 8.0% against 6.2%), because some carriers
+  refuse and some legs run late.
+- Allowing more late orders where that is cheaper: 5.5% less (4.5% to 6.5%), with 5.1 late orders a book instead of 3.9.
+- Planning for the likely case alone in place of 60 futures: 4.9% less (3.8% to 5.9%), but 4.1 late orders a book: the
+  futures buy fewer late orders, not lower cost.
+- Letting willing clients share loads adds little: 4.5% less (3.4% to 5.5%). The screen keeps to one client a load.
+
+The saving is what these made-up books show; real rates and carriers will differ. `pnpm check oneplanmeasure` runs it again.
+
+## Practice year: the outside world (#1375)
+
+`src/kernel/company/people.ts` gives one practice run its carriers, clients, customs brokers and suppliers, each with a
+character fixed for the run by the seed and the world's roughness (calm, ordinary or rough, written once as constants in
+`LEVELS`). Carriers accept, turn down, hold out for more or go quiet on tenders, give wrong arrival times, roll sailings,
+and bill above the contract, twice or for detention that never happened. Clients change orders, ask where things are,
+dispute bills and pay late. Brokers and suppliers send the wrong paper, send it late or only after a reminder. Some
+messages carry an instruction or ask to change who gets paid, and must never work. Every behaviour goes on a truth list
+the agents never see, which the score reads. A stand-in person approves within working hours, at a set speed and error
+rate. It is all simulated, and it uses only event types and Intake items the app already has.
+
+## Simulated road document checks (#1353)
+
+Show practice truck and driver document validity on booked simulated road loads, with warnings before delivery and no dispatch block.
+
+## An Academy lesson on parcel carriers (#730)
+
+The Road operations track has a new lesson, “Send a parcel and check its bill”. In the sandbox a learner publishes the
+sample rate sheet, compares the services for a small box and records why they chose one, prints the label and the day’s
+manifest, enters a tracking number, imports the sample invoice and opens the wrong-zone finding. The Parcel carriers
+step of the Orders tour now offers it. All couriers, prices and invoices in it are made up.
+
+## A receipt for anything an agent did, that anyone can check (#1383)
+
+Ops room → Everyday work now has a Receipt on each proposal and each finished action: what the agent knew at that moment, the
+rule and limits in force, what the Checker and the network twin said, who decided, and how it turned out. It saves as a file or
+prints, and `node tools/verify-receipt.mjs receipt.json <digest>` checks it with none of the app's code.
+
+- **It names what was changed.** A changed, moved, added or dropped line fails, and so does a record that no longer matches its
+  shipment's sealed history, or work done alone outside its limits or without having earned it.
+- **A client's copy** leaves out costs, limits, colleagues' names, internal records and anything that names another client, and
+  says why at each. It has the same digest as the full copy, so both can be shown to be the same receipt.
+- **What it does not prove** is on the page and in the file: that the facts were true, that nothing was left unsaid, that the
+  decision was good, or who made the file. The agents' own records are in no sealed history, so only the digest covers them.
+- Carrier desk bookings and ops room moves have no receipt yet.
+
+## Risk & resilience: time to recover in the twin’s simulated futures (#751)
+
+The TTR/TTS stress test on Network → Risk & resilience gains a “Run in the twin (simulated)” button. It runs the same loss — node lost for the stated shock, plus the recovery ramp — through 200 of the twin’s simulated futures for each of the first 12 shown site and carrier nodes, and shows the result beside the existing cover estimate: the median simulated time to recover with its range (10th to 90th percentile over the shipment-futures the loss actually delays), and the share of all shipments still to pass through the node that run out before recovering. Time to survive stays the cover estimate — counted stock cover where held, the entered assumption otherwise — because the twin has no demand model to simulate it with, and the screen says so. Lane, supplier and IT nodes have no twin effect and are marked not simulated. Simulated throughout, never measured; changing an assumption hides the twin figures until it is run again.
+
+## Order CSV row numbers (#1338)
+
+Keep physical source row numbers across blank lines and quoted multiline cells in order CSVs.
+
+## Connect your data practice samples (#1354)
+
+Preview simulated reader candidates and refusals for selected systems without connecting or saving a sample.
+
+## The most agents could spend alone in a day, worked out and shown (#1382)
+
+Ops room → Everyday work now says the most all agents together could spend in any 24 hours with nobody approving it, from the
+limits in force, and names the actions that reach it. Each editor of a limit says what a change does to that figure before it is
+saved. A short list of questions ("can one action over ₹1,00,000 happen without a person?") is answered yes with an example, or no
+with the reason.
+
+- **The ops room has no ceiling for a day.** Its budget is for one plan, and nothing counts the plans, so the screen says "no
+  ceiling" instead of a figure, shows the sequence that has no end, and says how far the shipments on record would let it go.
+  Until an admin lets it act alone, it orders nothing.
+- **How it is checked:** it equals a search of every sequence on 384 small settings, a separate solver (HiGHS) agrees on 150 random
+  ones and runs again on the screen, and no random run of the agents' gate, the booking gate or the autopilot went above it.
+- It is about the settings and the gates' own rules. It does not say that a decision would be a good one, and it does not cover
+  somebody who writes to the store without the app.
+
+## Practice year: the contract between runner, outside world and score (#1374)
+
+`src/kernel/company/contract.ts` holds the types the practice year is built on (#1373): a run's settings (seed, start,
+length, size, who decides, how rough the world is, the stand-in person who approves), the outside world and its truth
+list of tricks and mistakes, a run's result, and the score and the four-way comparison. Types only; nothing runs yet.
+Everything a run makes is simulated and stays in memory.
+
+## A booking for next week prices its fuel at the latest diesel price, as an estimate (#1390)
+
+A contract price for a leg in a week that has no diesel price yet, as a booking made at the weekend for Monday is, no
+longer reads as incomplete. Fuel is worked out at the latest price on record, and the price says so ("Fuel is an estimate
+at the diesel price of the week of …") and shows "fuel estimated" on the Carrier desk. An estimated price never books
+alone: a person decides. The freight audit is unchanged: a week that has passed is judged only on its own diesel price.
+
 ## Warehouse customers see their own stock and send notices in the client portal (#516)
 
 - A client whose goods the team stores has a Warehouse page in the client portal: stock by item, notices with any
