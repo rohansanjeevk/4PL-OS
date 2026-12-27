@@ -490,15 +490,17 @@ export function Globe() {
             if (l) sc.current?.flyTo(l.lat, l.lon, 2.6);
           }}
         />
-        <div className="px-3 py-2">
-          {showTrigger ? (
-            <SimTrigger compact />
-          ) : (
-            <button className="text-[12.5px] text-ai underline" onClick={() => setShowTrigger(true)}>
-              Trigger a disruption in the simulator
-            </button>
-          )}
-        </div>
+        {k.canSimulate && (
+          <div className="px-3 py-2">
+            {showTrigger ? (
+              <SimTrigger compact />
+            ) : (
+              <button className="text-[12.5px] text-ai underline" onClick={() => setShowTrigger(true)}>
+                Trigger a disruption in the simulator
+              </button>
+            )}
+          </div>
+        )}
       </aside>
 
       {/* lane hover card */}
