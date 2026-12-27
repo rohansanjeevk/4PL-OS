@@ -369,17 +369,17 @@ const disputeCases = (inv: InvoiceState, st: FinanceState) => casesFromInvoice({
 /** What needs judgement first, plain approvals last. */
 export const STEP_ORDER: FinanceStep[] = ['escalate', 'settle', 'accept', 'counter', 'dispute', 'question', 'follow', 'chase', 'approve'];
 /** Finance's next step for every invoice that has one: at most one each, what needs judgement first. */
-const proposalsByState = new WeakMap<FinanceState, Map<number, FinanceProposal[]>>();
+const proposalsByState = new WeakMap<FinanceState, Map<number, { invoices: FinanceState['invoices']; out: FinanceProposal[] }>>();
 /** Every invoice's next step at one moment, worked out once for that state:
  *  proposing and then carrying a step out ask the same question (#1543). */
 export function financeProposals(st: FinanceState, now: number): FinanceProposal[] {
   let byNow = proposalsByState.get(st);
   if (!byNow) proposalsByState.set(st, (byNow = new Map()));
   const held = byNow.get(now);
-  if (held) return held;
+  if (held && held.invoices === st.invoices && held.invoices.length === st.invoices.length) return [...held.out];
   const out = financeProposalsNow(st, now);
-  byNow.set(now, out);
-  return out;
+  byNow.set(now, { invoices: st.invoices, out });
+  return [...out];
 }
 function financeProposalsNow(st: FinanceState, now: number): FinanceProposal[] {
   const carbon = new Map<string, CarbonLine[]>();

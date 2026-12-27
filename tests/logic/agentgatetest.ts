@@ -8,7 +8,7 @@ import { ADMIN_ONLY_AWAITING_DB, allowsEvent, refused, type Role } from '../../s
 import { AGENT, ROOM } from '../../src/kernel/ops';
 import { checkedWords, deskActor, effectId, makeFacts, type AgentFacts, type Draft, type DutyModule } from '../../src/kernel/agents/contract';
 import { DUTIES, DUTY_IDS, EXISTING, mayWriteAlone, SPENDS } from '../../src/kernel/agents/registry';
-import { agentStandings, comparedCases, isStopped, limitsOf, modeOf, projectAgents, projectAgentsFolded, shipmentEvents, waitingFor, type AgentBook } from '../../src/kernel/agents/book';
+import { agentStandings, comparedCases, foldedProjection, isStopped, limitsOf, modeOf, projectAgents, projectAgentsFolded, shipmentEvents, waitingFor, type AgentBook } from '../../src/kernel/agents/book';
 import { rng } from '../../src/kernel/ids';
 import { aloneErrors, aloneNow, bookOf, decideEvents, doneEvents, guardAgents, guardStopped, isAgentDoc, limitsEvent, modeEvent, personsEvents, recordRun, resumeEvent, stopEvent, type GateCtx } from '../../src/kernel/agents/gate';
 import { DEFAULT_BARS } from '../../src/kernel/autonomy';
@@ -228,5 +228,16 @@ ok('anything done alone outside the settings then in force is marked, not hidden
   ok('a shorter or different log rebuilds instead of folding', show(projectAgentsFolded(evs.slice(0, 50), 'fold-test')) === show(projectAgents(evs.slice(0, 50))));
   ok('events by shipment are the log filtered to that shipment',
     JSON.stringify(shipmentEvents(evs, 'S3', 'fold-test').map((e) => e.id)) === JSON.stringify(evs.filter((e) => e.shipmentId === 'S3').map((e) => e.id)));
+  // another log of the same length carrying the same ids but different events
+  // (a person decided the other way, a milestone says another time) is not
+  // the log the cache folded: it rebuilds, and the indexes read it, not the first
+  const other = evs.map((e, i) => (i % 3 ? e : { ...e, recordedAt: e.recordedAt + 7, decision: 'refused', reason: 'NO_ACTION_NEEDED' }) as KernelEvent);
+  ok('a same-length log with the same ids but different events rebuilds',
+    show(projectAgentsFolded(other, 'fold-test')) === show(projectAgents(other)) &&
+    JSON.stringify(shipmentEvents(other, 'S3', 'fold-test').map((e) => e.recordedAt)) === JSON.stringify(other.filter((e) => e.shipmentId === 'S3').map((e) => e.recordedAt)));
+  const notices = (log: KernelEvent[]) => foldedProjection(log, 'fold-test', 'notices', ['MILESTONE'], (rel) => rel.map((e) => e.recordedAt).join(','));
+  ok('a folded projection reads the log it is given, not an earlier same-length one',
+    notices(evs) === evs.filter((e) => e.type === 'MILESTONE').map((e) => e.recordedAt).join(',') &&
+    notices(other) === other.filter((e) => e.type === 'MILESTONE').map((e) => e.recordedAt).join(','));
 }
 done();

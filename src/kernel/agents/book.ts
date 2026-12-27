@@ -187,52 +187,85 @@ export function projectAgents(events: Iterable<KernelEvent>): AgentBook {
 
 // ---------- folding forward (#1543) ----------
 // The record is folded from the last result when only new events were added,
-// instead of re-running over the whole log after every write. A cache is
-// keyed by workspace and the log's first event, and is used only when the
-// event at the fold boundary is still the one last folded; anything else
-// (a shorter log, a different log, a replaced prefix) rebuilds from scratch.
+// instead of re-running over the whole log after every write. A cache is used
+// only when the log still begins with the very events it folded, checked by a
+// fingerprint of the event objects themselves: two logs can carry the same
+// ids (ids are made from the facts) and differ in what an event says, so an
+// id check alone reads one log's record for another. Anything else (a
+// shorter log, a different log, a replaced prefix) rebuilds from scratch.
 // The same events give the same record, event by event: the fold is the one
 // above, run over the new events only. The returned book is the cache's own
 // and is folded forward in place, so a caller must not keep it as a snapshot
 // of an earlier log.
+const serials = new WeakMap<object, number>();
+let nextSerial = 1;
+/** A number naming one object, for cache keys: the same object, the same number. */
+export const identityOf = (x: object | undefined | null): number => {
+  if (!x) return 0;
+  let n = serials.get(x);
+  if (!n) serials.set(x, (n = nextSerial++));
+  return n;
+};
+// Fingerprints of a log's prefixes, kept per log array: a log that only grows
+// (the practice year's) extends its fingerprint over the new events alone,
+// and a fresh array over the same events is fingerprinted once and then read
+// from the memo. Two hashes, so a collision does not pass one log for another.
+const fingerprints = new WeakMap<readonly KernelEvent[], Map<number, string>>();
+export function logFingerprint(events: readonly KernelEvent[], upto = events.length): string {
+  let memo = fingerprints.get(events);
+  if (!memo) fingerprints.set(events, (memo = new Map([[0, '0:0']])));
+  const held = memo.get(upto);
+  if (held) return held;
+  let from = 0;
+  for (const n of memo.keys()) if (n < upto && n > from) from = n;
+  let [a, b] = memo.get(from)!.split(':').map(Number);
+  for (let i = from; i < upto; i++) {
+    const n = identityOf(events[i]);
+    a = (Math.imul(a ^ n, 2654435761) >>> 0);
+    b = (Math.imul(b + n, 1597334677) ^ (b >>> 13)) >>> 0;
+  }
+  const out = `${a}:${b}`;
+  memo.set(upto, out);
+  return out;
+}
 interface FoldCache {
   book: AgentBook;
   state: FoldState;
   count: number;
-  firstId: string;
-  lastId: string;
+  print: string;
 }
 const foldCaches = new Map<string, FoldCache>();
 const MAX_CACHES = 8;
 
-function cacheFor<T extends { count: number; firstId: string; lastId: string }>(
+function cacheFor<T extends { count: number; print: string }>(
   caches: Map<string, T>, events: readonly KernelEvent[], workspace: string, make: () => T,
 ): T {
-  const firstId = events[0]?.id ?? '';
-  const key = `${workspace}|${firstId}`;
+  const key = `${workspace}|${events[0]?.id ?? ''}`;
   let c = caches.get(key);
-  if (!c || c.count > events.length || (c.count > 0 && events[c.count - 1]?.id !== c.lastId)) {
+  if (!c || c.count > events.length || logFingerprint(events, c.count) !== c.print) {
     c = make();
-    c.firstId = firstId;
     caches.delete(key);
     caches.set(key, c);
     while (caches.size > MAX_CACHES) caches.delete(caches.keys().next().value!);
   }
   return c;
 }
+const advanced = (c: { count: number; print: string }, events: readonly KernelEvent[]) => {
+  if (c.count < events.length) {
+    c.count = events.length;
+    c.print = logFingerprint(events);
+  }
+};
 
 export function projectAgentsFolded(events: readonly KernelEvent[], workspace = ''): AgentBook {
   const c = cacheFor(foldCaches, events, workspace, () => {
     const book = newBook();
     const state: FoldState = { latest: new Map(), alone: new Map() };
     foldStates.set(book, state);
-    return { book, state, count: 0, firstId: '', lastId: '' };
+    return { book, state, count: 0, print: '0:0' };
   });
-  if (c.count < events.length) {
-    foldAgents(c.book, c.state, events.slice(c.count));
-    c.count = events.length;
-    c.lastId = events[events.length - 1]?.id ?? '';
-  }
+  if (c.count < events.length) foldAgents(c.book, c.state, events.slice(c.count));
+  advanced(c, events);
   return c.book;
 }
 
@@ -241,43 +274,38 @@ export function projectAgentsFolded(events: readonly KernelEvent[], workspace = 
 interface ShipmentCache {
   byShipment: Map<string, KernelEvent[]>;
   count: number;
-  firstId: string;
-  lastId: string;
+  print: string;
 }
 const shipmentCaches = new Map<string, ShipmentCache>();
 export function shipmentEvents(events: readonly KernelEvent[], shipmentId: string | undefined, workspace = ''): KernelEvent[] {
   if (!shipmentId) return [];
-  const c = cacheFor(shipmentCaches, events, workspace, () => ({ byShipment: new Map(), count: 0, firstId: '', lastId: '' }));
+  const c = cacheFor(shipmentCaches, events, workspace, () => ({ byShipment: new Map(), count: 0, print: '0:0' }));
   for (let i = c.count; i < events.length; i++) {
     const e = events[i];
     const list = c.byShipment.get(e.shipmentId) ?? [];
     list.push(e);
     c.byShipment.set(e.shipmentId, list);
   }
-  if (c.count < events.length) {
-    c.count = events.length;
-    c.lastId = events[events.length - 1]?.id ?? '';
-  }
+  advanced(c, events);
   return c.byShipment.get(shipmentId) ?? [];
 }
 
 /** A projection over only the event types it reads, reworked only when one
  *  of those arrives: the relevant events are kept folded forward, so a duty
  *  proposing at every step does not re-read the whole log for a context that
- *  has not changed (#1543). Same boundary check as the book. */
+ *  has not changed (#1543). Same fingerprint check as the book. */
 interface ProjectionCache {
   relevant: KernelEvent[];
   value: unknown;
   count: number;
-  firstId: string;
-  lastId: string;
+  print: string;
 }
 const projectionCaches = new Map<string, ProjectionCache>();
 export function foldedProjection<T>(
   events: readonly KernelEvent[], workspace: string, key: string, types: readonly string[],
   project: (relevant: KernelEvent[]) => T,
 ): T {
-  const c = cacheFor(projectionCaches, events, `${workspace}|${key}`, () => ({ relevant: [], value: undefined, count: 0, firstId: '', lastId: '' }));
+  const c = cacheFor(projectionCaches, events, `${workspace}|${key}`, () => ({ relevant: [], value: undefined, count: 0, print: '0:0' }));
   let changed = c.count === 0;
   for (let i = c.count; i < events.length; i++) {
     if (types.includes(events[i].type)) {
@@ -285,10 +313,7 @@ export function foldedProjection<T>(
       changed = true;
     }
   }
-  if (c.count < events.length) {
-    c.count = events.length;
-    c.lastId = events[events.length - 1]?.id ?? '';
-  }
+  advanced(c, events);
   if (changed) c.value = project(c.relevant);
   return c.value as T;
 }

@@ -50,6 +50,12 @@ test('a habit is offered first, explained, and switched off', async ({ app }) =>
   await page.getByRole('button', { name: /^Invoices/ }).click();
   await page.getByRole('button', { name: 'Simulate carrier invoices' }).click();
   await expect(page.locator('main li button').filter({ hasText: 'over contract' }).first()).toBeVisible({ timeout: 30_000 });
+  // the invoices are on screen before the local store's debounced save lands
+  await page.waitForFunction(() => {
+    const store = JSON.parse(localStorage.getItem('fourpl-os-local-v1') ?? '{}');
+    const all = (Object.values(store) as { event?: any; events?: any[] }[]).flatMap((d) => (d.event ? [d.event] : (d.events ?? [])));
+    return all.filter((e) => e.type === 'INVOICE_RECEIVED').length >= 17;
+  }, undefined, { timeout: 30_000 });
   await page.evaluate(() => {
     const KEY = 'fourpl-os-local-v1';
     const store = JSON.parse(localStorage.getItem(KEY)!);

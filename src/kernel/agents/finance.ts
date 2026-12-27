@@ -9,6 +9,7 @@ import { projectEua } from '../eucarbon';
 import { projectRecoveries } from '../recovery';
 import { financeProposals, mayGoAlone, projectThreads, stepEvents, type FinanceProposal, type FinanceState, type FinanceStep } from '../financeaudit';
 import { effectId, type AgentFacts, type Comparison, type Draft, type DutyModule, type Json, type Outcome, type Proposal } from './contract';
+import { logFingerprint } from './book';
 
 /** With no recovery raised on it this long after, an approved invoice counts as approved rightly. */
 export const SETTLED_DAYS = 30;
@@ -30,23 +31,23 @@ export function financeState(f: AgentFacts): FinanceState {
 }
 /** Invoices and their recovery cases by id, indexed once per state (#1543):
  *  compare and outcome run for every finished proposal at every step. */
-const financeIndex = new WeakMap<FinanceState, { invoices: Map<string, FinanceState['invoices'][number]>; cases: Map<string, FinanceState['ledger']['cases']> }>();
+const financeIndex = new WeakMap<FinanceState, { invoices: Map<string, FinanceState['invoices'][number]>; cases: Map<string, FinanceState['ledger']['cases']>; heldInvoices: FinanceState['invoices']; heldCases: FinanceState['ledger']['cases'] }>();
 function indexOf(st: FinanceState) {
   let ix = financeIndex.get(st);
-  if (!ix) {
+  if (!ix || ix.heldInvoices !== st.invoices || ix.heldInvoices.length !== st.invoices.length || ix.heldCases !== st.ledger.cases || ix.heldCases.length !== st.ledger.cases.length) {
     const cases = new Map<string, FinanceState['ledger']['cases']>();
     for (const c of st.ledger.cases) {
       const ids = c.source.kind === 'audit' ? [c.source.invoiceId] : c.source.kind === 'finding' ? [...new Set((c.source.lines ?? []).map((l) => l.invoiceId))] : [];
       for (const id of ids) cases.set(id, [...(cases.get(id) ?? []), c]);
     }
-    ix = { invoices: new Map(st.invoices.map((i) => [i.id, i])), cases };
+    ix = { invoices: new Map(st.invoices.map((i) => [i.id, i])), cases, heldInvoices: st.invoices, heldCases: st.ledger.cases };
     financeIndex.set(st, ix);
   }
   return ix;
 }
 const lastByLog = new Map<string, number>();
 const lastRecordedAt = (f: AgentFacts) => {
-  const key = `${f.workspace}|${f.events.length}|${f.events[f.events.length - 1]?.id ?? ''}`;
+  const key = `${f.workspace}|${f.events.length}|${logFingerprint(f.events as KernelEvent[])}`;
   if (!lastByLog.has(key)) {
     if (lastByLog.size > 64) lastByLog.clear();
     lastByLog.set(key, f.events.reduce((a, e) => Math.max(a, e.recordedAt), 0));
