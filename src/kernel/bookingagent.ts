@@ -400,12 +400,19 @@ export function autopilotWaits(load: LoadState, next: { legSeq: number; rateInr:
 /** The kernel's check, in `put`, on a tender or a booking with no person behind it that is not the desk's own. */
 export function guardAutopilot(events: KernelEvent[], ctx: () => OnRecord): void {
   if (events.some(isBookingEvent)) return; // the desk's own bookings: `guardBooking` has compared every event
+  // one after another, each counting those before it in the same document (#1396)
+  const before: KernelEvent[] = [];
   for (const e of events) {
     if (e.actor !== 'system' || (e.type !== 'TENDER_SENT' && e.type !== 'LOAD_BOOKED')) continue;
-    const c = ctx();
+    let c = ctx();
+    if (before.length) {
+      const all = [...c.events, ...before];
+      c = { ...c, events: all, loads: projectOrders(all, c.shipments as Map<string, ShipmentState>, c.now).loads };
+    }
     const load = c.loads.get(e.type === 'TENDER_SENT' ? e.tender.loadId : e.loadId);
     const no = load ? autopilotWaits(load, e.type === 'TENDER_SENT' ? e.tender : null, c) : ['The load is not on record.'];
     if (no.length) throw new Error(`A person must do this. ${no.join(' ')}`);
+    before.push(e);
   }
 }
 /** Why a booking may not be made alone; empty when it may. Read from the log and the fresh draft, never from a proposal. */
