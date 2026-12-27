@@ -11,12 +11,14 @@ const D = 864e5;
 const when = (t: number) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const wsName = (b: BranchInfo) => (b.from === 'live' ? 'Live' : 'Sandbox');
 
-/** The top-bar button and its panel: make a branch of this workspace, open one, or throw one away. */
+/** The top-bar button and its panel: make a branch of this workspace, open one, or throw one away. A phone's top bar has
+ *  no room for it outside a branch (the maps lose their height): branches are made on a wider screen, and inside one the
+ *  branch bar shows on a phone too. */
 export function BranchControl() {
   const k = useKernelData();
   const [open, setOpen] = useState(false);
   return (
-    <div className="relative">
+    <div className={cx('relative', !k.branch && !open && 'max-sm:hidden')}>
       <button
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
