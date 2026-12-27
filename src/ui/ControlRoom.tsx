@@ -215,7 +215,8 @@ export function ControlRoom({ onClose }: { onClose: () => void }) {
         g.stroke();
       }
       const col = { ok: css('--ok'), risk: css('--amber'), late: css('--red') };
-      for (const h of heads) {
+      // late last, so no other mark at the same place hides one
+      for (const h of [...heads].sort((a, b) => Number(a.tone === 'late') - Number(b.tone === 'late'))) {
         const { lat, lon } = latLonOf(h.pos);
         const [x, y] = xy(lat, lon);
         g.fillStyle = col[h.tone];

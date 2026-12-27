@@ -552,7 +552,8 @@ export default function FlowLayer(p: FlowLayerProps) {
       g.fill();
       g.stroke();
     }
-    for (const d of drawn.heads) {
+    // the triangles last, as on the GPU
+    for (const d of [...drawn.heads].sort((a, b) => Number(isTri(a, colourBy, kind)) - Number(isTri(b, colourBy, kind)))) {
       const [x, y] = P(d.h.lon, d.h.lat);
       traceMark(g, isTri(d, colourBy, kind) ? 'triangle' : 'circle', x, y, d.touched ? 6 : d.h.moving ? 4 : 3);
       g.fillStyle = expected ? css(pal.panel) : css(d.colour);
