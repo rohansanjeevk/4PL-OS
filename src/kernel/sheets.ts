@@ -230,9 +230,24 @@ export const SHEET_KINDS: Record<SheetKind, { label: string; fields: Field[] }> 
 };
 
 export const normHeader = (s: string) => s.toLowerCase().replace(/[^a-z0-9%]/g, '').replace(/%/g, 'pct');
+// Words a bracketed note may hold when it only names a unit or a choice, e.g. "(₹/kg)" or "(dd-mm-yyyy)".
+const UNIT_NOTE_WORDS = ['₹', 'rs', 'inr', 'usd', 'eur', 'kg', 'kgs', 'l', 'litre', 'litres', 'trip', 'tonne', 'container', '20ft', '40ft', 'index', 'publisher', 'pub', 'ocean', 'sea', 'air', 'road', '8digits', '8digit', 'yes', 'no', 'y', 'n', 'date', 'yyyy', 'mm', 'dd', 'cm', 'm', 'ft', 'unit', 'per', 'value'];
+/** True when a part is made only of unit words run together (e.g. "yyyymmdd"), checked in linear passes, with no backtracking regular expression. */
+const unitWordsOnly = (part: string) => {
+  const ok = [true];
+  for (let i = 0; i < part.length; i++) if (ok[i]) for (const w of UNIT_NOTE_WORDS) if (part.startsWith(w, i)) ok[i + w.length] = true;
+  return !!ok[part.length];
+};
+/** True when a bracketed note only names units or choices, so the heading means the same without it. */
+const unitOnlyNote = (note: string) => {
+  const t = note.trim().toLowerCase().replace(/8[\s-]*digits?/g, ' 8digits ').trim();
+  if (!t || /^[\s/.,-]/.test(t)) return false;
+  const parts = t.split(/[\s/.,-]+/).filter(Boolean);
+  return parts.length > 0 && parts.every(unitWordsOnly);
+};
 /** Header matching alone drops recognised units or choices; raw values retain their meaning. */
 export const headerMatchKey = (s: string) => {
-  const heading = /^(?:length|width|height)\s*\((?:cm|mm|m)\)\s*$/i.test(s.trim()) ? s : s.replace(/\s*\(([^()]*)\)\s*$/, (all, note: string) => /^(?:(?:₹|rs\.?|inr|usd|eur|kg|kgs|l|litre|litres|trip|tonne|container|20ft|40ft|index|publisher|pub|ocean|sea|air|road|8\s*-?\s*digits?|yes|no|y|n|date|yyyy|mm|dd|cm|m|ft|unit|per|value)[\s/.,-]*)+$/i.test(note.trim()) ? '' : all);
+  const heading = /^(?:length|width|height)\s*\((?:cm|mm|m)\)\s*$/i.test(s.trim()) ? s : s.replace(/\s*\(([^()]*)\)\s*$/, (all, note: string) => (unitOnlyNote(note) ? '' : all));
   return normHeader(heading.replace(/#/g, ' number '));
 };
 /** Field key -> the file's header name ('' when not mapped). Same shape as intake's GenericMapping. */
