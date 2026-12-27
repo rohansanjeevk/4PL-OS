@@ -10,7 +10,7 @@ test('practice orders are planned together, compared with step by step, and an a
   await main.getByRole('button', { name: 'One plan', exact: true }).click();
   const view = main.getByTestId('one-plan');
   await expect(view).toContainText('Nothing is booked until you approve a load');
-  await expect(view).toContainText('Sandbox: simulated orders and carriers, sample rates');
+  await expect(view).toContainText('Sandbox: simulated orders and carriers. Sample rates, except where your team has agreed one');
   await view.getByRole('button', { name: 'Add 30 practice orders' }).first().click();
   const go = view.getByRole('button', { name: 'Work out one plan' });
   await expect(go).toBeEnabled({ timeout: 30_000 });

@@ -41,6 +41,7 @@ export interface LegOffers {
   noRate: NoRate[];
 }
 
+const severalStops = (l: Pick<LoadState, 'trip'>) => (l.trip?.stops.length ?? 0) > 1;
 export const startOf = (l: Pick<LoadState, 'startAt'>, now: number) => Math.max(l.startAt, now + 2 * H);
 /** The load as the shipment it would become with these carriers, for pricing and the twin only; it is never written. */
 export function trialShipment(load: LoadState, parties: Record<number, string>, now: number): ShipmentState | null {
@@ -52,6 +53,7 @@ export function trialShipment(load: LoadState, parties: Record<number, string>, 
 }
 /** The contract's price for a carrier on a leg, worked out by the freight audit's own rule (`legContract`). */
 export function contractPrice(load: LoadState, legSeq: number, partyId: string, ctx: AgreedCtx): BookingPrice | null {
+  if (severalStops(load)) return null; // a rate for the direct road says nothing of a trip with several stops (#1514)
   const s = trialShipment(load, { [legSeq]: partyId }, ctx.now);
   const leg = s?.legs.find((l) => l.seq === legSeq);
   if (!s || !leg || leg.partyId !== partyId) return null;
@@ -74,7 +76,7 @@ export function contractPrice(load: LoadState, legSeq: number, partyId: string, 
 
 const isSample = (c: { publishedBy: string; source?: string }) => c.publishedBy === 'system' || c.source === SAMPLE_CARD_SOURCE;
 /** A sample client, or a plant of the practice shipper: its loads are practice from end to end. */
-const practiceClient = (id: string) => isBuiltin.client(id);
+export const isPracticeClient = (id: string) => isBuiltin.client(id);
 const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 /** The carriers on record that can run a leg: the practice catalogue's own, and those the team added. */
@@ -84,6 +86,17 @@ export function carriersOn(leg: { mode: LoadState['legs'][number]['mode']; from:
   return PARTIES.filter((p) => p.kind === leg.mode && (usual.has(p.id) || (!isBuiltin.party(p.id) && here(p)) || !!rateCards?.has(`rc:${p.id}:${leg.from}:${leg.to}`)));
 }
 
+/** Whether anybody has published a rate for a leg that this client may use, in force that day or not. Sample cards are not counted. */
+export function hasAgreedCard(leg: { mode: LoadState['legs'][number]['mode']; from: string; to: string }, clientId: string, ctx: AgreedCtx): boolean {
+  return PARTIES.some((p) => {
+    const card = cardForClient(ctx.rateCards.get(`rc:${p.id}:${leg.from}:${leg.to}`), clientId);
+    return p.kind === leg.mode && !!card && (card.versions?.length ? card.versions : [card]).some((v) => !isSample(v));
+  });
+}
+
+/** The rates the team has agreed, as one word that changes when one is added, changed or withdrawn. */
+export const agreedKey = (ctx: AgreedCtx | null | undefined) => [...(ctx?.rateCards.values() ?? [])].filter((c) => !isSample(c)).map((c) => `${c.id}v${c.version}@${c.publishedAt}`).sort().join();
+
 function whyNoRate(load: LoadState, leg: { from: string; to: string }, partyId: string, ctx: AgreedCtx): string {
   const any = ctx.rateCards.get(`rc:${partyId}:${leg.from}:${leg.to}`);
   const card = cardForClient(any, load.clientId);
@@ -92,6 +105,7 @@ function whyNoRate(load: LoadState, leg: { from: string; to: string }, partyId: 
   const t = startOf(load, ctx.now);
   const c = cardAt(card, t);
   if (isSample(c)) return 'Only a sample rate on this lane, made up for practice.';
+  if (severalStops(load)) return 'Its agreed rate is for the direct road, not for a trip with several stops.';
   if (!(c.validFrom <= t && t <= c.validTo)) return `Its agreed rate holds from ${day(c.validFrom)} to ${day(c.validTo)}, not on ${day(t)}.`;
   if (sizeOnCard(c.base, load.equipment.type) == null) return noSizeText(c, load.equipment.type);
   return 'Its rate card gives no price for this load.';
@@ -119,7 +133,7 @@ export function legOffers(load: LoadState, legSeq: number, score: Map<string, Sc
     };
     return { basis: 'agreed', ranked: rank(price, all.filter((p) => agreed.has(p.id))), noRate: rest((id) => agreed.has(id)) };
   }
-  if (practiceClient(load.clientId)) {
+  if (isPracticeClient(load.clientId)) {
     const ranked = rank();
     return { basis: 'practice', ranked, noRate: rest((id) => ranked.some((r) => r.partyId === id)) };
   }

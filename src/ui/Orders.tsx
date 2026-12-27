@@ -35,7 +35,8 @@ import { TabNav, usePathTabs } from './paths';
 import { CLIENTS, CLIENT, LOC, LOCATIONS, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
 import { CARBON_PRICE_DEFAULT, fmtKg } from '@/kernel/carbon';
 import { autopilotWaits } from '@/kernel/bookingagent';
-import { legOffers, loadPrice, typedOffer, type AgreedCtx, type NoRate } from '@/kernel/agreed';
+import { legOffers, loadPrice, typedOffer, type NoRate } from '@/kernel/agreed';
+import { useAgreed } from './useAgreed';
 import { activeWeights, buildEquipment, type Ccy, fmtMoney, nextToTender, ORDER_CSV_HEADERS, sampleOrders, TENDER_WINDOW_H, type LoadState, type Order, type OrderState, type Ranked, type TenderState, type Weights } from '@/kernel/orders';
 import { allLanes, laneById, laneDuration, laneEnds, laneFrom, lanesFor, laneTo, profileLabel } from '@/kernel/lanes';
 import { NoLanesNote } from './LaneSetup';
@@ -300,8 +301,10 @@ function Consolidations({ onPlan }: { onPlan: (orders: OrderState[]) => void }) 
   const k = useKernel();
   const [open, setOpen] = useState(true);
   // recompute when orders change; the clock moving a few minutes does not change a grouping worth showing
-  const groups = useMemo(() => findConsolidations(k.orders.values(), k.cards, Date.now()), [k.orders, k.cards]);
+  const agreed = useAgreed();
+  const groups = useMemo(() => findConsolidations(k.orders.values(), k.cards, Date.now(), agreed), [k.orders, k.cards, agreed]);
   if (!groups.length) return null;
+  const priced = groups.filter((g) => !g.noRate).length;
   const total = groups.reduce((a, g) => a + g.savingInr, 0);
   const co2 = groups.reduce((a, g) => a + g.co2SavedKg, 0);
   return (
@@ -310,7 +313,7 @@ function Consolidations({ onPlan }: { onPlan: (orders: OrderState[]) => void }) 
         <Chevron open={open} className="self-center" />
         <span className="text-section font-semibold">Could travel together</span>
         <span className="text-[12.5px] text-muted">
-          {groups.length} group{groups.length === 1 ? '' : 's'} of open orders, about {inr(total)} cheaper{co2 > 0 ? ` and ${fmtKg(co2)} CO2e less` : ''} than moving each on its own, at the best-ranked quotes. Nothing is merged until you plan it.
+          {groups.length} group{groups.length === 1 ? '' : 's'} of open orders, {priced ? `about ${inr(total)} cheaper` : 'fewer trucks or containers'}{co2 > 0 ? ` and ${fmtKg(co2)} CO2e less` : ''} than moving each on its own{priced ? ', at the best-ranked quotes' : ''}.{priced < groups.length ? ` For ${groups.length - priced} no saving is known: no carrier has an agreed rate.` : ''} Nothing is merged until you plan it.
         </span>
       </button>
       {open && (
@@ -351,7 +354,7 @@ function Group({ g, onPlan }: { g: Candidate; onPlan: () => void }) {
           {LOC[g.origin]?.name} → {LOC[g.destination]?.name} · {g.members.length} orders · {Math.round(g.weightKg).toLocaleString('en-IN')} kg · {g.volumeCbm.toFixed(1)} cbm
         </span>
         <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="tnum font-semibold text-ok">saves {inr(g.savingInr)}</span>
+          {g.noRate ? <span className="text-amber">saves {g.unitsSaved} {g.together.mode === 'ocean' ? 'container' : 'truck'}{g.unitsSaved === 1 ? '' : 's'}</span> : <span className="tnum font-semibold text-ok">saves {inr(g.savingInr)}</span>}
           {g.co2SavedKg > 0 && <span className="tnum text-[12.5px] text-muted">{fmtKg(g.co2SavedKg)} CO2e</span>}
           <Btn kind="solid" disabled={!k.canWrite} onClick={onPlan}>
             Plan as one load
@@ -371,11 +374,11 @@ function Group({ g, onPlan }: { g: Candidate; onPlan: () => void }) {
           )}
           {fit && (
             <div className={cx('mt-1 text-[12px]', fit.fitsAsPriced ? 'text-muted' : 'text-amber')}>
-              {fit.fitsAsPriced ? `Packs into the ${g.together.label} as priced` : `Packs into ${fit.together.units.length} × ${g.together.type}, not the ${g.together.count} priced, so the saving is overstated`} · {inr(fit.perPieceTogether)} a package together, {inr(fit.perPieceSeparately)} separately
+              {fit.fitsAsPriced ? `Packs into the ${g.together.label}${g.noRate ? '' : ' as priced'}` : `Packs into ${fit.together.units.length} × ${g.together.type}, not the ${g.together.count} ${g.noRate ? 'planned, so fewer are saved' : 'priced, so the saving is overstated'}`}{g.noRate ? '' : ` · ${inr(fit.perPieceTogether)} a package together, ${inr(fit.perPieceSeparately)} separately`}
             </div>
           )}
           <div className="mt-1 text-[12px] text-muted">
-            {inr(g.costTogether)} as one load, {inr(g.costSeparately)} separately · pickup {abs(g.startAt)} · delivery {abs(g.delivery)}
+            {g.noRate ? 'No carrier has an agreed rate here, so no cost is shown' : `${inr(g.costTogether)} as one load, ${inr(g.costSeparately)} separately`} · pickup {abs(g.startAt)} · delivery {abs(g.delivery)}
           </div>
         </div>
         <table className="w-full border-collapse text-[12px]">
@@ -1056,12 +1059,6 @@ function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load
       {mailFor && <TenderMail t={mailFor} {...tenderText(load, leg, mailFor, os)} onClose={() => setMailFor(null)} />}
     </section>
   );
-}
-
-/** What the offers are priced on: the rate cards in the sandbox; Live ranks as before (#1499). */
-function useAgreed(): AgreedCtx | null {
-  const k = useKernel();
-  return useMemo(() => (k.workspace === 'sandbox' ? { rateCards: k.rateCards, evidence: { diesel: k.diesel, sandbox: true }, now: Date.now() } : null), [k.workspace, k.rateCards, k.diesel]);
 }
 
 /** Carriers on record with no agreed rate for a leg. No price is filled in: a person types the one the carrier gave (#1499). */

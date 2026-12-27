@@ -31,7 +31,8 @@
 import type { KernelEvent } from './types';
 import type { ClientTerms } from './clientcontract';
 import type { Instruction } from './instructions';
-import { loadCost, type Equipment, type OrderState, type Scorecard } from './orders';
+import { loadPrice, type AgreedCtx } from './agreed';
+import { loadCost, type Equipment, type LoadState, type OrderState, type Scorecard } from './orders';
 import { draftLoad, unitTripsKg, WINDOW_D } from './consolidate';
 import { lanesFor, laneServes, type Lane } from './lanes';
 import { CLIENT, LOC } from './ref';
@@ -180,6 +181,14 @@ export interface PoolContext {
   rule?: SplitRule;
   contracts?: Map<string, { terms: ClientTerms }>;
   instructions?: Instruction[];
+  /** the rates loads are offered at (agreed.ts, #1499); without it every load is priced from the catalogue */
+  agreed?: AgreedCtx | null;
+}
+/** What a load costs for all these clients: a rate each of them may use, the dearest where they differ; null where one has none (#1514). */
+function priceFor(l: LoadState, clients: string[], cards: Map<string, Scorecard>, agreed?: AgreedCtx | null): number | null {
+  if (!agreed) return loadCost(l, cards);
+  const ps = clients.map((clientId) => loadPrice({ ...l, clientId }, cards, agreed));
+  return ps.some((p) => p.open.length) ? null : Math.max(...ps.map((p) => p.inr));
 }
 
 /** The lane in the book from origin to destination that serves every client named, if any. */
@@ -188,16 +197,16 @@ export function laneForAll(origin: string, destination: string, clients: string[
 }
 
 /** Price a set of orders as one shared load on a lane, split by the rule. Pure; the costs are the load planner's own. */
-export function pricePool(orders: OrderState[], laneId: string, rule: SplitRule, cards: Map<string, Scorecard>, now: number): SharedPool {
+export function pricePool(orders: OrderState[], laneId: string, rule: SplitRule, cards: Map<string, Scorecard>, now: number, agreed?: AgreedCtx | null): SharedPool {
   const together = draftLoad(orders, laneId, now);
-  const costTogether = loadCost(together, cards);
+  const costTogether = priceFor(together, [...clientsIn(orders)], cards, agreed) ?? 0;
   const tripsTogether = unitTripsKg(together.equipment, laneId);
   const byClient = new Map<string, OrderState[]>();
   for (const o of orders) byClient.set(o.clientId, [...(byClient.get(o.clientId) ?? []), o]);
   const total = orders.reduce((a, o) => a + basisOf(o, rule), 0) || 1;
   const shares: Share[] = [...byClient].map(([clientId, os]) => {
     const alone = draftLoad(os, laneId, now);
-    const aloneInr = loadCost(alone, cards);
+    const aloneInr = priceFor(alone, [clientId], cards, agreed) ?? 0;
     const basis = os.reduce((a, o) => a + basisOf(o, rule), 0);
     const share = basis / total;
     const costInr = share * costTogether;
@@ -302,7 +311,13 @@ export function findSharedLoads(orders: Iterable<OrderState>, cards: Map<string,
           if (draftLoad(next, lane.id, now).plannedDelivery <= Math.min(...next.map((x) => x.requiredAt))) group = next;
           continue;
         }
-        const p = pricePool(next, lane.id, rule, cards, now);
+        if (ctx.agreed && clients.some((c) => loadPrice({ ...draftLoad(next, lane.id, now), clientId: c }, cards, ctx.agreed!).open.length)) {
+          // no saving is shown on a price nobody agreed (#1514)
+          const key = `${clients.sort().join('|')}|${o.origin}|${o.destination}|rate`;
+          if (!refused.has(key)) refused.set(key, { key, a: side(group.find((m) => m.clientId !== o.clientId) ?? group[0]), b: side(o), reason: 'No carrier has an agreed rate for both clients on this route, so no saving can be worked out.' });
+          continue;
+        }
+        const p = pricePool(next, lane.id, rule, cards, now, ctx.agreed);
         if (poolHolds(p) && (!best || p.savingInr >= best.savingInr)) {
           group = next;
           best = p;

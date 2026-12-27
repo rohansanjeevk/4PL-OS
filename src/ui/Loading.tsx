@@ -17,6 +17,7 @@ import { Def } from './Explore';
 import { Load3DPanel } from './Load3D';
 import { useProductMaster } from './usePacks';
 import { cx, Empty, PageHead } from './bits';
+import { useAgreed } from './useAgreed';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -28,7 +29,8 @@ type Pick = { kind: 'load'; id: string } | { kind: 'group'; key: string };
 export function LoadingView() {
   const k = useKernel();
   const loads = useMemo(() => [...k.loads.values()].filter((l) => l.status === 'Planning' || l.status === 'Tendering' || l.status === 'Covered').sort((a, b) => a.startAt - b.startAt), [k.loads]);
-  const groups = useMemo(() => findConsolidations(k.orders.values(), k.cards, Date.now()), [k.orders, k.cards]);
+  const agreed = useAgreed();
+  const groups = useMemo(() => findConsolidations(k.orders.values(), k.cards, Date.now(), agreed), [k.orders, k.cards, agreed]);
   const [pick, setPick] = useState<Pick | null>(null);
   const chosen: Pick | null = pick ?? (groups[0] ? { kind: 'group', key: groups[0].key } : loads[0] ? { kind: 'load', id: loads[0].id } : null);
 
@@ -339,6 +341,7 @@ function SecuringPanel({ p, modes, load }: { p: PackingPlan; modes: LoadState['l
 
 function BeforeAfter({ fit }: { fit: FitCheck }) {
   const d = OTHER_DEFINITIONS.loadCostPerPiece;
+  const cost = (v: number) => (fit.noRate ? 'no agreed rate' : inr(v));
   return (
     <div className="mt-3 rounded-[5px] border border-line bg-raise p-3 text-[12.5px]">
       <div className="mb-1.5 flex items-center gap-1.5 font-medium">
@@ -357,14 +360,14 @@ function BeforeAfter({ fit }: { fit: FitCheck }) {
           <tr>
             <td className="pr-6">Separately</td>
             <td className="tnum pr-6 text-right">{fit.unitsSeparately}</td>
-            <td className="tnum pr-6 text-right">{inr(fit.perPieceSeparately)}</td>
-            <td className="tnum text-right">{inr(fit.perCbmSeparately)}</td>
+            <td className="tnum pr-6 text-right">{cost(fit.perPieceSeparately)}</td>
+            <td className="tnum text-right">{cost(fit.perCbmSeparately)}</td>
           </tr>
           <tr>
             <td className="pr-6">Together</td>
             <td className="tnum pr-6 text-right">{fit.unitsTogether}</td>
-            <td className="tnum pr-6 text-right">{inr(fit.perPieceTogether)}</td>
-            <td className="tnum text-right">{inr(fit.perCbmTogether)}</td>
+            <td className="tnum pr-6 text-right">{cost(fit.perPieceTogether)}</td>
+            <td className="tnum text-right">{cost(fit.perCbmTogether)}</td>
           </tr>
         </tbody>
       </table>
@@ -372,8 +375,9 @@ function BeforeAfter({ fit }: { fit: FitCheck }) {
         {fit.together.mode === 'air'
           ? 'Air cargo is charged by weight, so travelling together changes the rate, not the units.'
           : fit.fitsAsPriced
-            ? `The group fits in the ${fit.together.planned} × ${fit.together.type} the saving was priced on.`
-            : `The group needs ${fit.together.units.length} × ${fit.together.type}, not the ${fit.together.planned} the saving was priced on, so the together cost is too low.`}{' '}
+            ? `The group fits in the ${fit.together.planned} × ${fit.together.type} ${fit.noRate ? 'it was planned for' : 'the saving was priced on'}.`
+            : `The group needs ${fit.together.units.length} × ${fit.together.type}, not the ${fit.together.planned} ${fit.noRate ? 'it was planned for' : 'the saving was priced on, so the together cost is too low'}.`}{' '}
+        {fit.noRate && 'No carrier has an agreed rate here, so no cost is shown. '}
         Nothing is planned from here: plan the group under Orders.
       </p>
     </div>

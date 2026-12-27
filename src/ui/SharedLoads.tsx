@@ -12,6 +12,7 @@ import { projectInstructions } from '@/kernel/instructions';
 import { approvalErrors, clientShare, findSharedLoads, optedOut, projectSharedLoads, RULE_LABEL, SPLIT_RULES, WINDOW_D, type PoolState, type SharedPool, type SplitRule } from '@/kernel/sharedloads';
 import { Btn, cx, Empty, PageHead } from './bits';
 import { abs } from './format';
+import { useAgreed } from './useAgreed';
 import { Def } from './Explore';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
@@ -24,7 +25,8 @@ export function SharedLoadsView() {
   const k = useKernel();
   const st = useMemo(() => projectSharedLoads(k.events), [k.events]);
   const instructions = useMemo(() => projectInstructions(k.events).active, [k.events]);
-  const ctx = useMemo(() => ({ rule: st.rule, contracts: k.clientContracts, instructions }), [st.rule, k.clientContracts, instructions]);
+  const agreed = useAgreed();
+  const ctx = useMemo(() => ({ rule: st.rule, contracts: k.clientContracts, instructions, agreed }), [st.rule, k.clientContracts, instructions, agreed]);
   const found = useMemo(() => findSharedLoads(k.orders.values(), k.cards, Date.now(), ctx), [k.orders, k.cards, ctx]);
   const approved = [...st.pools.values()].filter((p) => p.status === 'approved' && p.orderIds.every((id) => k.orders.get(id)?.poolId === p.id));
   const [err, setErr] = useState<string | null>(null);
