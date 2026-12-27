@@ -1065,11 +1065,13 @@ export function sampleWms(o: { canSimulate: boolean; now: number }): WmsEvent[] 
     { type: 'WMS_DISPATCHED', pickId: 'pick-practice-wc-lumen-1', shipmentRef: 'PRACTICE-SHP-LUMEN-1', at: day0 - 5 * D + 10 * 3600_000 },
     { type: 'WMS_PICK_LIST_SET', pickId: 'pick-practice-wc-kiran-1', customerId: 'wc-kiran', orderRef: 'PRACTICE-ORDER-KIRAN-1', lines: [{ sku: 'RICE-25KG', pallets: 2, units: 80 }], simulated: true },
   );
-  // value-added work in the last few days, billed per task on the monthly bill
+  // value-added work inside the most recent completed bill period (cut-off day 20), so it is on the
+  // monthly bill whatever day the practice warehouse is loaded, not fixed days before today
+  const billTo = wmsMonthPeriod(o.now, 20).to;
   ev.push(
-    { type: 'WMS_TASK_DONE', taskId: 'task-practice-kiran-kitting-1', customerId: 'wc-kiran', kind: 'kitting', quantity: 40, unit: 'units', pickId: 'pick-practice-wc-kiran-1', at: day0 - 6 * D + 11 * 3600_000, simulated: true },
-    { type: 'WMS_TASK_DONE', taskId: 'task-practice-kiran-kitting-2', customerId: 'wc-kiran', kind: 'kitting', quantity: 25, unit: 'units', at: day0 - 5 * D + 11 * 3600_000, simulated: true },
-    { type: 'WMS_TASK_DONE', taskId: 'task-practice-kiran-labelling-1', customerId: 'wc-kiran', kind: 'labelling', quantity: 100, unit: 'units', at: day0 - 4 * D + 11 * 3600_000, simulated: true },
+    { type: 'WMS_TASK_DONE', taskId: 'task-practice-kiran-kitting-1', customerId: 'wc-kiran', kind: 'kitting', quantity: 40, unit: 'units', pickId: 'pick-practice-wc-kiran-1', at: billTo - 3 * D + 11 * 3600_000, simulated: true },
+    { type: 'WMS_TASK_DONE', taskId: 'task-practice-kiran-kitting-2', customerId: 'wc-kiran', kind: 'kitting', quantity: 25, unit: 'units', at: billTo - 2 * D + 11 * 3600_000, simulated: true },
+    { type: 'WMS_TASK_DONE', taskId: 'task-practice-kiran-labelling-1', customerId: 'wc-kiran', kind: 'labelling', quantity: 100, unit: 'units', at: billTo - 1 * D + 11 * 3600_000, simulated: true },
   );
   // docks and yard: a setup, a carrier-link booking for a notice still expected, a dispatch slot for the open
   // pick list, one truck waiting in the yard today and the dispatched order's truck already released

@@ -235,6 +235,10 @@ ok('the practice customer has two kitting tasks and one labelling task', [...st.
 const taskBill = wmsMonthlyBill(sample, 'wc-kiran', now);
 const kitLine = taskBill.lines.find((l) => l.what === 'task' && l.label === 'Kitting')!;
 const labLine = taskBill.lines.find((l) => l.what === 'task' && l.label === 'Labelling')!;
+for (const at of [Date.UTC(2026, 0, 1), Date.UTC(2026, 0, 19), Date.UTC(2026, 0, 20), Date.UTC(2026, 0, 21), Date.UTC(2026, 11, 27), Date.UTC(2027, 1, 28)]) {
+  const b = wmsMonthlyBill(sampleWms({ canSimulate: true, now: at }).map((e) => wrap(e, at)), 'wc-kiran', at);
+  ok(`practice tasks are on the monthly bill whatever the date (${new Date(at).toISOString().slice(0, 10)})`, b.lines.some((l) => l.label === 'Kitting' && l.amountInr === 780) && b.lines.some((l) => l.label === 'Labelling' && l.amountInr === 300), JSON.stringify(b.lines));
+}
 ok('the monthly bill prices tasks per kind from the customer rates', kitLine.qty === 65 && kitLine.rateInr === 12 && kitLine.amountInr === 780 && labLine.qty === 100 && labLine.amountInr === 300, JSON.stringify(taskBill.lines));
 const taskLine = wmsInvoiceLine(taskBill, 'Kiran Foods (practice)');
 ok('the draft invoice line carries the task lines, SAC 996729, no margin', /Kitting 65 units at ₹12/.test(taskLine.how) && /Labelling 100 units at ₹3/.test(taskLine.how) && taskLine.sac === '996729' && !/margin|cost/i.test(taskLine.how), taskLine.how);
