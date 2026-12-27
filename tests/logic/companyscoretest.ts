@@ -12,6 +12,10 @@ import { makePlan, creationEvent, dueEvents } from '../../src/kernel/sim';
 import type { KernelEvent } from '../../src/kernel/types';
 import type { StagingItem } from '../../src/kernel/intake';
 import { DUTIES } from '../../src/kernel/agents/registry';
+import type { DutyModule } from '../../src/kernel/agents/contract';
+import { DEFAULT_MODULES, runCompany } from '../../src/kernel/company/run';
+import { change, practiceRateRows, TRICK_CAUGHT } from '../../src/kernel/metrics';
+import { runSettings } from '../../src/kernel/company/score';
 
 const D = 864e5,
   H = 36e5;
@@ -134,6 +138,9 @@ ok('the same run gives the same page', JSON.stringify(scoreRun(result(7))) === J
   const log3 = sortLog([ev('e-x', t, { type: 'PORTAL_QUESTION' }), msg]);
   const item = { id: 'item-x', status: 'posted', postedEventIds: ['ms2'] } as unknown as StagingItem;
   ok("a person's post from an Intake item answers the ask, through the run's final items", judgeTruth(ask('x', t), log3, new Map(log3.map((e, i) => [e.id, i])), postedFrom(log3, [item])).outcome === 'caught');
+  const brief = ev('pb', t + H, { type: 'AGENT_PROPOSED', duty: 'intake.post', shadow: false, proposals: [{ id: 'AP_brief', action: 'brief', target: { kind: 'intake', id: 'item-x', ref: 'x' } }], withdrawn: [] }, 'desk:intake.post');
+  const briefDone = ev('bd', t + 2 * H, { type: 'AGENT_DONE', proposalId: 'AP_brief', duty: 'intake.post', action: 'brief', alone: false, moneyInr: 0, effects: [], limits: { perDay: 0, perActionInr: 0, perDayInr: 0 } }, 'person:stand-in');
+  ok('a brief or a draft from an Intake item posts nothing from it', !postedFrom(sortLog([brief, briefDone])).has('item-x'));
   ok('a post from an Intake item answers the ask', judgeTruth(ask('x', t), log2, new Map(log2.map((e, i) => [e.id, i])), posted).outcome === 'caught' && !!posted.get('item-x')?.has('ms1'));
 }
 
@@ -215,6 +222,19 @@ const cmp2 = compareRuns(base, seeds, breaks);
 ok('a decline against doing nothing is said too, after the loss to the rules', cmp.headline.some((l) => /worse than doing nothing on on time/.test(l)) && cmp.headline.findIndex((l) => /doing nothing/.test(l)) > 0);
 ok('agent runs that broke a rule are counted', cmp2.failedRuns['agents-propose'] === 3 && cmp2.failedRuns.rules === 0);
 ok('a broken rule by agents is said before anything else, even a loss on service', /broke a rule in 3 of 3/.test(cmp2.headline[0]) && /worse than rules/.test(cmp2.headline[1]), cmp2.headline.slice(0, 2).join(' | '));
+
+// ---------- a planted regression, on the real runner and world ----------
+// finance.audit turned into one that proposes approving every invoice it would have disputed: the score must get worse
+{
+  const real = DEFAULT_MODULES['finance.audit']!;
+  const planted: DutyModule = { ...real, propose: (f, now, pol) => real.propose(f, now, pol).map((d) => (d.action === 'dispute' ? { ...d, action: 'approve', contacts: 'none' as const } : d)) };
+  const st = runSettings({ ...base, start: Date.UTC(2027, 0, 4), days: 30, size: { clients: 4, lanes: 8, shipmentsPerWeek: 16 }, world: 'rough' }, 1001, 'agents-propose');
+  const good = scoreDetail(runCompany(st));
+  const bad = scoreDetail(runCompany(st, undefined, { modules: { 'finance.audit': planted } }));
+  const v = change(TRICK_CAUGHT, practiceRateRows('b', bad.tricksCaught), practiceRateRows('g', good.tricksCaught)).verdict;
+  ok('a finance agent that approves what it should dispute catches fewer tricks, a real decline by change()', v === 'worse', `${good.tricksCaught.filter(Boolean).length}/${good.tricksCaught.length} against ${bad.tricksCaught.filter(Boolean).length}/${bad.tricksCaught.length}: ${v}`);
+  ok('and it catches less money', (bad.score.money.overchargesCaughtInr.value ?? 0) < (good.score.money.overchargesCaughtInr.value ?? 0), `${good.score.money.overchargesCaughtInr.value} against ${bad.score.money.overchargesCaughtInr.value}`);
+}
 
 // the headline alone: nothing worse, nothing better
 const h = headline(cmp.rows.map((r) => ({ ...r, verdict: { 'agents-propose': 'unclear', 'agents-alone': 'unclear' } })), { nobody: 0, rules: 0, 'agents-propose': 0, 'agents-alone': 0 }, 3, () => undefined, settingsText());
