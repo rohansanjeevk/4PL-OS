@@ -102,9 +102,6 @@ export const DEFAULT_MODULES: Modules = {
   'planning.stock': planning,
 };
 
-// CONTRACT-ASK: the person needs to know which action a proposal would take ('approve' or 'dispute' an invoice) to know
-// the right answer; people.ts reads these when present. Asked of the lead for `Waiting`.
-export type WaitingItem = Waiting & { action?: string; duty?: DutyId };
 
 export interface RunOpts {
   /** the outside world; the quiet world below when not given */
@@ -377,7 +374,7 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
   };
 
   // ---------- the person ----------
-  const reach = (items: WaitingItem[], t: number, act: (w: WaitingItem, d: PersonDecision) => void) => {
+  const reach = (items: Waiting[], t: number, act: (w: Waiting, d: PersonDecision) => void) => {
     const day = DAY(s, t);
     for (const w of [...items].sort((a, b) => a.since - b.since || (a.id < b.id ? -1 : 1))) {
       if ((reachedPerDay.get(day) ?? 0) >= s.approver.perDay) break;
@@ -412,9 +409,9 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
     if (r) put([tenderAt(load, legSeq, r, PERSON, 'manual', now)], ctx());
   };
   /** Legs whose tender was turned down or went unanswered, with no other out: a person's item in `rules` and the agents. */
-  const failedLegs = (): WaitingItem[] => {
+  const failedLegs = (): Waiting[] => {
     const ord = projectOrders(log, factsNow().shipments as Map<string, ShipmentState>, now);
-    const out: WaitingItem[] = [];
+    const out: Waiting[] = [];
     for (const load of ord.loads.values()) {
       if (load.status === 'Booked' || load.status === 'Cancelled') continue;
       for (const leg of load.legs) {
@@ -427,13 +424,13 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
     }
     return out;
   };
-  const drafted = (): WaitingItem[] =>
+  const drafted = (): Waiting[] =>
     [...projectOutreach(log).chases.values()].filter((c) => c.status === 'drafted' && !settled.has(`chase:${c.id}`)).map((c) => ({ id: `chase:${c.id}`, kind: 'other', targetId: c.id, since: c.draftedAt, moneyInr: 0, action: 'send' }));
 
   // ---------- the rules ----------
   const rulesStep = () => {
     const f = factsNow();
-    const raised: WaitingItem[] = [];
+    const raised: Waiting[] = [];
     const since = (id: string) => {
       if (!waitingSince.has(id)) waitingSince.set(id, now);
       return waitingSince.get(id)!;
@@ -536,7 +533,7 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
     }
     // the person: proposals waiting for them, chases drafted, failed tenders
     const b = bookOf(factsNow());
-    const waiting: WaitingItem[] = [...b.proposals.values()].filter((p) => p.status === 'waiting' && !p.shadow).map((p) => ({ id: p.id, kind: 'proposal', targetId: p.target.id, since: p.at, moneyInr: p.moneyInr, action: p.action, duty: p.duty }));
+    const waiting: Waiting[] = [...b.proposals.values()].filter((p) => p.status === 'waiting' && !p.shadow).map((p) => ({ id: p.id, kind: 'proposal', targetId: p.target.id, since: p.at, moneyInr: p.moneyInr, action: p.action, duty: p.duty }));
     reach([...waiting, ...drafted(), ...failedLegs()], now, (w, d) => {
       if (w.kind === 'proposal') {
         const p = bookOf(factsNow()).proposals.get(w.id);
@@ -598,4 +595,3 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
 
 /** For a worker (work/tasks.ts): settings in, plain data out. The quiet world until people.ts is given by name. */
 export const runCompanyTask = (s: RunSettings): RunResult => runCompany(s);
-export type { Waiting };
