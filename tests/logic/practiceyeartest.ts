@@ -18,10 +18,11 @@ ok('untested is never better or worse', !/better|worse/i.test(VERDICT.untested.t
 ok('no value says so, with no range', valueText({ value: null, lo: null, hi: null, basis: 'measured', unit: 'INR' }) === 'No value' && rangeText({ value: null, lo: 1, hi: 2, basis: 'measured', unit: 'INR' }) === '');
 ok('a value with no range says so', rangeText({ value: 4, lo: null, hi: null, basis: 'measured', unit: 'count' }) === 'no range');
 
+const CHOICE = { ...FIRST_CHOICE, days: 90 };
 const asked: RunSettings[] = [];
 const parts = standInParts('broken');
 const seen: number[] = [];
-const year = await runYear({ ...parts, run: (s) => (asked.push(s), parts.run(s)) }, FIRST_CHOICE, DUTY_IDS, new AbortController().signal, (d) => seen.push(d));
+const year = await runYear({ ...parts, run: (s) => (asked.push(s), parts.run(s)) }, CHOICE, DUTY_IDS, new AbortController().signal, (d) => seen.push(d));
 ok('every way runs every seed once', asked.length === 12 && DECIDERS.every((k) => [1, 2, 3].every((s) => asked.filter((x) => x.decider.kind === k && x.seed === s).length === 1)));
 ok('progress counts each run', seen.join() === Array.from({ length: 13 }, (_, i) => i).join(), seen.join());
 const alone = asked.find((s) => s.decider.kind === 'agents-alone')!.decider;
@@ -33,10 +34,10 @@ ok('the run opened first is the one that broke a rule', year!.runs[at].page.fail
 
 const stop = new AbortController();
 let runs = 0;
-const stopped = await runYear({ ...parts, run: (s) => (++runs === 3 && stop.abort(), parts.run(s)) }, FIRST_CHOICE, DUTY_IDS, stop.signal, () => {});
+const stopped = await runYear({ ...parts, run: (s) => (++runs === 3 && stop.abort(), parts.run(s)) }, CHOICE, DUTY_IDS, stop.signal, () => {});
 ok('a stop gives no result and starts no further run', stopped === null && runs === 3, `${runs}`);
 let threw = '';
-await runYear({ ...parts, run: async () => { throw new Error('no worker'); } }, FIRST_CHOICE, DUTY_IDS, new AbortController().signal, () => {}).catch((e) => (threw = e.message));
+await runYear({ ...parts, run: async () => { throw new Error('no worker'); } }, CHOICE, DUTY_IDS, new AbortController().signal, () => {}).catch((e) => (threw = e.message));
 ok('a run that fails is an error, not a score', threw === 'no worker');
 
 const r = resultFor('win', asked.find((s) => s.decider.kind === 'agents-alone')!);

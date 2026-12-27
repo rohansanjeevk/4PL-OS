@@ -16,6 +16,7 @@ test.afterAll(() => server?.close());
 const open = (page: Page, q: string) => page.goto(`${origin}tests/practiceyear/index.html?${q}`);
 const run = async (page: Page, q: string) => {
   await open(page, q);
+  await page.getByRole('button', { name: '90 days' }).click();
   await page.getByRole('button', { name: 'Run the practice year' }).click();
   await expect(page.getByTestId('py-table')).toBeVisible();
 };

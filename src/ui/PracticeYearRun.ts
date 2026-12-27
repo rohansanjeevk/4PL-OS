@@ -57,7 +57,8 @@ export interface Choice {
   /** how many times the company is run, each with its own luck */
   repeats: number;
 }
-export const FIRST_CHOICE: Choice = { company: 'middle', days: 90, world: 'ordinary', alone: 'more', repeats: 3 };
+/** 30 days first: tried on the unmerged parts, 90 days took more than ten times as long to work out. */
+export const FIRST_CHOICE: Choice = { company: 'middle', days: 30, world: 'ordinary', alone: 'more', repeats: 3 };
 export const REPEATS = [3, 5, 10];
 
 /** The stand-in person. Every number here is an assumption, and the screen says so. */
