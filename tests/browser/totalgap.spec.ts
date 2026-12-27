@@ -15,8 +15,10 @@ test('approving the clean invoices skips one whose total is above its lines', as
   await expect(bulk).toHaveText(/Approve [1-9]\d* clean/, { timeout: 30_000 });
   const clean = Number(/\d+/.exec((await bulk.textContent())!)![0]);
   const number = (await page.locator('main li button .mono').first().textContent())!;
-  // the carrier's paper said 5,000 more than its lines
-  await page.evaluate((no) => {
+  // the carrier's paper said 5,000 more than its lines. Changed as the page loads again, before the app starts: the open
+  // app saves what it holds a moment after each change and once more as it closes, over anything written here (#879)
+  await page.addInitScript((no) => {
+    if (window !== window.top) return;
     const KEY = 'fourpl-os-local-v1';
     const store = JSON.parse(localStorage.getItem(KEY)!);
     for (const d of Object.values(store) as { event?: any; events?: any[] }[]) for (const e of d.event ? [d.event] : (d.events ?? [])) if (e.type === 'INVOICE_RECEIVED' && e.invoice.number === no) e.invoice.total += 5000;
