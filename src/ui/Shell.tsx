@@ -890,7 +890,8 @@ const NavRail = memo(function NavRail({
               {radarN}
             </span>
           )}
-          {n.r === "ops" && plansWaiting > 0 && (
+          {/* with the ops room out of the bar, its waiting plans show on Home, which lists them (#1406) */}
+          {plansWaiting > 0 && (n.r === "ops" || (n.r === "home" && !!apps && !apps.includes("ops"))) && (
             <span className="tnum absolute right-1.5 top-1 rounded-[3px] bg-ai px-1 text-[10px] font-semibold text-white">
               {plansWaiting}
             </span>
