@@ -29,7 +29,11 @@ const settings = (kind: RunSettings['decider']['kind'], days = 21): RunSettings 
 });
 
 // ---------- the same settings, the same run, whatever the real clock says ----------
+const tShort = performance.now();
 const a = runCompany(settings('agents-alone'));
+const shortSecs = (performance.now() - tShort) / 1000;
+// the promise of #1374: one short run (21 days, the agents deciding) is a unit test under 20 seconds
+ok('a short run, 21 days with the agents, takes under 20 seconds', shortSecs < 20, `${shortSecs.toFixed(1)} s`);
 const realNow = Date.now;
 const realRandom = Math.random;
 Date.now = () => realNow() + 365 * 864e5;
@@ -165,6 +169,7 @@ const base = (r: typeof nobody) => r.log.filter((e) => e.type === 'SHIPMENT_CREA
 ok('the shipments the simulator books itself are the same whoever decides', base(nobody) === base(rules));
 ok('a stop by the caller ends the run at that day', runCompany(settings('nobody', 10), { onDay: (d) => d.day < 4 }).stoppedAt === 4);
 const secs = (performance.now() - t0) / 1000;
-// about 10 s on the test machine; a CI runner takes about three times as long, so this only catches a runaway
-ok('the short runs take well under 40 seconds', secs < 40, `${secs.toFixed(1)} s`);
+// the whole file, every run in it: about 10 s on the test machine and about three times that on a CI runner, so this
+// only catches a runaway. The 20-second promise is held on one short run above
+ok('all the runs in this file together take under 40 seconds', secs < 40, `${secs.toFixed(1)} s`);
 done();
