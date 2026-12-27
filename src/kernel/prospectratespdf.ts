@@ -358,6 +358,13 @@ function headFrom(cells: (Cell & { over?: string })[]): Head | undefined {
     return { cols, score: lanes + 1 };
   }
   const m = guessMapping(names, TABLE_FIELDS);
+  // a bare From and To can be places or dates, so the headings alone do not say (sheets.ts): they stand for places until
+  // the cells under them turn out to be dates (`flush`), and for dates where other headings name the places
+  const [fromAt, toAt] = [names.find((x) => /^from$/i.test(x)), names.find((x) => /^to$/i.test(x))];
+  if (fromAt && toAt && !Object.values(m).some((x) => x === fromAt || x === toAt)) {
+    if (!m.origin && !m.destination) [m.origin, m.destination] = [fromAt, toAt];
+    else if (!m.validFrom && !m.validTo) [m.validFrom, m.validTo] = [fromAt, toAt];
+  }
   const taken = new Set<string>();
   const cols: Col[] = cells.map((c, i) => {
     const said = `${c.over ?? ''} ${c.s}`;
@@ -552,6 +559,16 @@ class TableReader {
   flush() {
     const { items, out } = this;
     if (!items.length) return;
+    // "From" and "To" over dates are the dates the rates are for
+    const ends = this.head.cols.filter((c) => (c.key === 'origin' && /^from$/i.test(c.name)) || (c.key === 'destination' && /^to$/i.test(c.name)));
+    if (ends.length === 2 && items.every((i) => i.cells.origin && i.cells.destination && dateIn(i.cells.origin) && dateIn(i.cells.destination))) {
+      for (const c of ends) c.key = c.key === 'origin' ? 'validFrom' : 'validTo';
+      for (const i of items) {
+        [i.cells.validFrom, i.cells.validTo] = [i.cells.origin, i.cells.destination];
+        delete i.cells.origin;
+        delete i.cells.destination;
+      }
+    }
     const has = (k: NonNullable<Col['key']>) => this.head.cols.some((c) => c.key === k);
     const laned = LANE_KEYS.some(has);
     const lanes = LANE_KEYS.filter(has);
