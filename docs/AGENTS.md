@@ -194,6 +194,8 @@ One made-up company run for 90 days with the agents we have, against carriers, c
 - Ordinary world: 68% (range 66% to 70%) against 72% (70% to 74%).
 - Rough world: 72% (71% to 74%) against 75% (74% to 76%).
 
+Almost all of the gap is wrong arrival times. One counts as caught when a chase is drafted for that shipment. In the rules way the person chases every late shipment by the app's outreach rules; in the agent ways that existing outreach job is not run, so those wrong times stay open (none worked). The result stands as printed. The cause, with seed 1001, is #1519.
+
 Agents acting alone caught 69% and 73%, and against rules that is no clear difference either way.
 
 In the rough world both agent ways left more decisions for the person than rules did. This is not tested, because it is a total per run:
