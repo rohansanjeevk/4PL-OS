@@ -51,7 +51,7 @@ import { D, H, rng } from './ids';
 import { dayStart, projectDocks, slotsOf, tzOffset } from './docks';
 import { HORIZON_D as STOCK_HORIZON_D, projectInventory } from './inventory';
 import { projectInstructions, type Instruction } from './instructions';
-import { lanesFor, laneDuration, legMilestones, type LaneLeg } from './lanes';
+import { laneById, lanesFor, laneDuration, legMilestones, type LaneLeg } from './lanes';
 import { chargeFor, FALLBACK, type LatenessSettings } from './lateness';
 import { Mip, solveMip } from './optimise';
 import { activeWeights, oceanUnit, quote, rankLeg, type Equipment, type LoadState, type OrderState, type Scorecard, type Weights } from './orders';
@@ -174,6 +174,15 @@ export interface Book {
   wishes: Wish[];
   /** the rules a pairing `order|choice` breaks, where it breaks any: `wish:<id>`, and in a loose book `ready:<order>` and `blocked:<carrier>` */
   breaks: Record<string, string[]>;
+  /** a plan already in hand (planchange.ts): the choice each order is on, and what moving one order must save to be worth it */
+  stay?: { on: Record<string, string>; inr: number };
+}
+/** A load of a plan already made, as another book can hold it. */
+export interface HeldLoad {
+  route: PlanRoute;
+  start: number;
+  parties: string[];
+  orderIds: string[];
 }
 /**
  * A change a person asks of the plan (#1387, planwhy.ts), held as a rule: `want` false turns it round.
@@ -207,7 +216,7 @@ export interface PlanFigures {
   latenessInr: number;
   shortfallInr: number;
   totalInr: number; // without the cost of unplaced orders, which is not money
-  /** with it: what the solver minimises */
+  /** with it, and with the cost of moving orders where a plan is in hand: what the solver minimises */
   scoreInr: number;
   lateOrders: number; // expected
   daysLate: number; // expected
@@ -221,6 +230,8 @@ const lateKey = (order: string, choice: string) => `${order}|${choice}`;
 /** Rules switched off, to find which ones clash (planwhy.ts). */
 export type Off = { has: (rule: string) => boolean };
 const NONE: Off = new Set<string>();
+/** What it counts against a choice that it moves an order from where the plan in hand has it. No money: it is in the score only. */
+const moveInr = (b: Book, order: string, choice: string) => (b.stay && b.stay.on[order] != null && b.stay.on[order] !== choice ? b.stay.inr : 0);
 /** Whether an order may use a choice, with some rules switched off. */
 const open = (b: Book, order: string, choice: string, off: Off = NONE) => {
   const k = lateKey(order, choice);
@@ -280,6 +291,7 @@ export function figuresOf(b: Book, loads: PlanLoad[]): PlanFigures {
   const f: PlanFigures = { freightInr: 0, refusalInr: 0, latenessInr: 0, shortfallInr: 0, totalInr: 0, scoreInr: 0, lateOrders: 0, daysLate: 0, co2Kg: 0, units: 0, loads: loads.length, unplaced: [] };
   const used = new Map<string, number>();
   const seen = new Set<string>();
+  let moves = 0;
   for (const l of loads) {
     const c = b.choices[l.choice];
     const u = c.units.find((x) => x.type === l.unit)!;
@@ -288,6 +300,7 @@ export function figuresOf(b: Book, loads: PlanLoad[]): PlanFigures {
     for (const id of l.orderIds) {
       const o = by.get(id)!;
       seen.add(id);
+      moves += moveInr(b, id, c.id);
       kg += o.kg;
       cbm += o.cbm;
       const x = b.late[lateKey(id, c.id)];
@@ -305,7 +318,7 @@ export function figuresOf(b: Book, loads: PlanLoad[]): PlanFigures {
   for (const c of b.commitments) f.shortfallInr += Math.max(0, c.needs - (used.get(c.id) ?? 0)) * c.penaltyInr;
   f.unplaced = b.orders.filter((o) => !seen.has(o.id)).map((o) => o.id);
   f.totalInr = f.freightInr + f.refusalInr + f.latenessInr + f.shortfallInr;
-  f.scoreInr = f.totalInr + f.unplaced.reduce((a, id) => a + b.unplacedInr[id], 0);
+  f.scoreInr = f.totalInr + moves + f.unplaced.reduce((a, id) => a + b.unplacedInr[id], 0);
   return f;
 }
 /** Every hard rule a plan breaks, in plain words; empty when it breaks none. Checked apart from the solver. */
@@ -391,6 +404,10 @@ export interface PlanInput {
   loose?: boolean;
   /** choices that must stay in the book: those of the plan it is compared with */
   keep?: Iterable<string>;
+  /** the loads of the plan in hand, offered as they are; one whose start has passed is offered as soon as a load can leave */
+  held?: HeldLoad[];
+  /** carriers that turned an order's load down lately, by order: `carrier|lane` (`refusedLately`). Not asked again for it where a leg has another */
+  refused?: Record<string, string[]>;
 }
 
 /** `by`: hours from the first ask to a carrier's yes, by mode: `yes` where the first one asked took it, `no` where it did not.
@@ -442,9 +459,33 @@ export function dockKey(site: string, t: number): string {
   return `${site}|${day(t + o)}`;
 }
 
+type PlannedLoad = Pick<LoadState, 'legs' | 'shipmentId' | 'status' | 'orderIds' | 'laneId' | 'startAt'>;
+/** The carriers a load is with or waiting on, a leg each: carrier, lane and the week it leaves. */
+function asksOf(l: PlannedLoad): [string, string, number][] {
+  const legs = laneById(l.laneId)?.legs;
+  if (!legs) return [];
+  const at = legsAt({ legs } as PlanRoute, l.startAt, []);
+  return l.legs.flatMap((g, i): [string, string, number][] => {
+    const party = (g.accepted ?? g.live)?.partyId;
+    return party && at[i] && g.mode !== 'warehouse' ? [[party, laneKeyOf(g.mode, g.from, g.to), weekStart(at[i].milestones[0].plannedAt)]] : [];
+  });
+}
+/** A carrier's no on an order's load counts for this long when the order is planned again. */
+export const REFUSED_D = 3;
+/** The carriers that turned down, or let lapse, a load of each order in the last days: `carrier|lane`. */
+export function refusedLately(loads: Iterable<Pick<LoadState, 'legs' | 'orderIds'>>, now: number): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const l of loads)
+    for (const g of l.legs) for (const t of g.tenders) {
+      if ((t.status !== 'rejected' && t.status !== 'expired') || now - (t.respondedAt ?? t.expiresAt) > REFUSED_D * D) continue;
+      for (const id of l.orderIds) (out[id] ??= []).push(`${t.partyId}|${laneKeyOf(g.mode, g.from, g.to)}`);
+    }
+  return out;
+}
+
 /** What the plan needs, read from the workspace's own records. Pure. */
 export function planInput(
-  w: { events: KernelEvent[]; orders: Map<string, OrderState>; shipments: Map<string, ShipmentState>; cards: Map<string, Scorecard>; lateness: LatenessSettings; blocked: { has: (partyId: string) => boolean }; contracts: Map<string, { terms: { sharedLoads?: boolean } }>; loads?: Map<string, Pick<LoadState, 'legs' | 'shipmentId' | 'status'>> },
+  w: { events: KernelEvent[]; orders: Map<string, OrderState>; shipments: Map<string, ShipmentState>; cards: Map<string, Scorecard>; lateness: LatenessSettings; blocked: { has: (partyId: string) => boolean }; contracts: Map<string, { terms: { sharedLoads?: boolean } }>; loads?: Map<string, PlannedLoad> },
   now: number,
   model: StepModel | null,
   more: Pick<PlanInput, 'co2CapKg' | 'noLater' | 'share' | 'futures'> = {},
@@ -453,6 +494,8 @@ export function planInput(
   const vols = weeklyVolumes(w.shipments.values());
   const allocationUsed: Record<string, number> = {};
   for (const a of allocations) for (const [week, by] of vols.get(a.laneKey) ?? []) allocationUsed[`${a.id}|${week}`] = by.get(a.partyId) ?? 0;
+  // a load approved but not booked yet has taken its space too
+  for (const l of w.loads?.values() ?? []) if (l.status === 'Planning' || l.status === 'Tendering' || l.status === 'Covered') for (const [party, lane, week] of asksOf(l)) for (const a of allocations) if (a.partyId === party && a.laneKey === lane) allocationUsed[`${a.id}|${week}`] = (allocationUsed[`${a.id}|${week}`] ?? 0) + 1;
   const st = projectDocks(w.events, w.shipments, now);
   const docks: Record<string, number> = {};
   for (const [site, su] of st.setup)
@@ -466,7 +509,7 @@ export function planInput(
   }
   const runsOutAt: Record<string, number> = {};
   for (const p of projectInventory(w.events, w.shipments.values(), now, undefined, ordersByShipment(w.orders)).positions) if (p.outInD != null && p.outInD < STOCK_HORIZON_D) runsOutAt[`${p.site}|${p.sku}`] = now + p.outInD * D;
-  return { orders: [...w.orders.values()], now, cards: w.cards, lateness: w.lateness, model, blocked: w.blocked, allocations, allocationUsed, docks, runsOutAt, waits: w.loads ? tenderWaits(w.loads.values(), now, (id) => w.shipments.get(id)?.createdAt) : null, instructions: projectInstructions(w.events).active, optedOut: [...w.contracts].filter(([, c]) => optedOut(c.terms)).map(([id]) => id), ...more };
+  return { orders: [...w.orders.values()], now, cards: w.cards, lateness: w.lateness, model, blocked: w.blocked, allocations, allocationUsed, docks, runsOutAt, waits: w.loads ? tenderWaits(w.loads.values(), now, (id) => w.shipments.get(id)?.createdAt) : null, refused: w.loads ? refusedLately(w.loads.values(), now) : undefined, instructions: projectInstructions(w.events).active, optedOut: [...w.contracts].filter(([, c]) => optedOut(c.terms)).map(([id]) => id), ...more };
 }
 
 /** What lateness costs on an order, part by part, from the settings the whole app uses (lateness.ts). */
@@ -550,6 +593,13 @@ class Maker {
   ok = (p: string) => !this.x.blocked?.has(p);
   /** carriers a load may be made with; a loose book holds blocked ones too */
   offered = (p: string) => !!this.x.loose || this.ok(p);
+  /** Whether a carrier has just turned a leg down for one of these orders, where another could take it. */
+  refusing(ids: string[], r: PlanRoute, i: number, partyId: string): boolean {
+    const no = ids.flatMap((id) => this.x.refused?.[id] ?? []);
+    if (!no.length) return false;
+    const on = (p: string) => no.includes(`${p}|${laneKeyOf(r.legs[i].mode, r.legs[i].from, r.legs[i].to)}`);
+    return on(partyId) && eligibleParties(r.legs[i].mode, r.legs[i].from).some((p) => !on(p.id) && this.ok(p.id));
+  }
   /** Carriers for each leg that may be used. */
   carriers(r: PlanRoute): string[][] {
     return r.legs.map((l) => eligibleParties(l.mode, l.from).map((p) => p.id).filter(this.offered));
@@ -794,6 +844,15 @@ export function buildBook(x: PlanInput): Built {
     }
   const mk = new Maker(x, orders, routes, commitments);
   const today = stepByStep(mk, states);
+  // a trip of the plan in hand that no list above has is offered again; a lane that is gone from the lane book is not
+  const heldOn = (x.held ?? []).flatMap((l) => {
+    let i = routes.findIndex((r) => r.id === l.route.id);
+    if (i < 0 && !l.route.trip) return [];
+    if (i < 0) i = routes.push(l.route) - 1;
+    for (const id of l.orderIds) serves.get(id)?.add(i);
+    return [{ ...l, i, start: Math.max(l.start, x.now + 2 * H) }];
+  });
+  const inHand = new Set(heldOn.flatMap((l) => l.orderIds));
 
   const wishes = x.wishes ?? [];
   const named = new Set(wishes.flatMap((w) => [...w.orderIds, ...(w.others ?? [])]));
@@ -815,15 +874,21 @@ export function buildBook(x: PlanInput): Built {
         if (wishes.some((w) => w.kind === 'day' && !w.want && w.orderIds.includes(o.id))) for (let i = 1; i <= 3; i++) starts.add(noonOf(o.origin, siteDay(o.origin, o.readyAt + i * D)));
         for (const w of wishes) if (w.kind === 'day' && w.want && w.orderIds.includes(o.id)) for (const t of [noonOf(o.origin, w.value), ...(siteDay(o.origin, o.readyAt) === w.value ? [o.readyAt] : [])]) if (t >= x.now + 2 * H) starts.add(t);
       }
+    // an order new to the plan in hand may leave when it is ready, or with a load that is already planned
+    if (x.held) {
+      for (const o of os) if (!inHand.has(o.id)) starts.add(o.readyAt);
+      for (const l of heldOn) if (l.i === i) starts.add(l.start);
+    }
     for (const s of starts) for (const p of paths) mk.make(i, s, p);
   });
+  const heldAt = heldOn.filter((l) => l.parties.every(mk.offered)).map((l) => mk.make(l.i, l.start, l.parties));
   mk.learn();
   mk.waitFor();
   const by = new Map(orders.map((o) => [o.id, o]));
   const late: Book['late'] = {};
   const able = (c: Choice) => byRoute[c.route].filter((o) => (o.readyAt <= c.start + 1 || (x.loose && named.has(o.id))) && (c.start - o.readyAt <= WINDOW_D * D || named.has(o.id)));
   /** the rules an order breaks on a choice */
-  const broken = (o: PlanOrder, c: Choice) => [...wishes.filter((w) => w.orderIds.includes(o.id) && !keepsWish(w, routes[c.route], c)).map((w) => `wish:${w.id}`), ...(o.readyAt > c.start + 1 ? [`ready:${o.id}`] : []), ...[...new Set(c.parties)].filter((p) => !mk.ok(p)).map((p) => `blocked:${p}`)];
+  const broken = (o: PlanOrder, c: Choice) => [...(x.refused?.[o.id] ? c.parties.filter((p, i) => mk.refusing([o.id], routes[c.route], i, p)).map((p) => `refused:${p}`) : []), ...wishes.filter((w) => w.orderIds.includes(o.id) && !keepsWish(w, routes[c.route], c)).map((w) => `wish:${w.id}`), ...(o.readyAt > c.start + 1 ? [`ready:${o.id}`] : []), ...[...new Set(c.parties)].filter((p) => !mk.ok(p)).map((p) => `blocked:${p}`)];
   const price = (c: Choice, o: PlanOrder) => {
     const stop = routes[c.route].stops.find((s) => s.site === o.destination)!;
     return (late[lateKey(o.id, c.id)] ??= lateOver(o, c.start + stop.offH * H, c.delay));
@@ -840,6 +905,7 @@ export function buildBook(x: PlanInput): Built {
   const wanted = new Set(x.keep ?? []);
   const keep = new Set<number>(today.map((l) => l.choice));
   mk.choices.forEach((c, i) => wanted.has(c.id) && keep.add(i));
+  for (const i of heldAt) keep.add(i);
   const noWorse = (a: Choice, b: Choice, os: PlanOrder[]) => os.every((o) => (breaks[lateKey(o.id, a.id)] ?? []).every((r) => breaks[lateKey(o.id, b.id)]?.includes(r)));
   const groups = new Map<string, number[]>();
   mk.choices.forEach((c, i) => {
@@ -887,7 +953,7 @@ function stepByStep(mk: Maker, states: Map<string, OrderState>): PlanLoad[] {
   const routeOf = new Map(routes.map((r, i) => [r.id, i]));
   const book = (): Book => ({ now: x.now, orders, routes, choices: mk.choices, late: {}, commitments: mk.commitments, docks: x.docks ?? {}, co2CapKg: null, noLater: false, unplacedInr: {}, futures: 1, notes: [], wishes: [], breaks: {} });
   /** the best-ranked carrier for each leg, by the app's own ranking, passing over blocked ones and full space */
-  const ranked = (i: number, start: number, kg: number, cbm: number, eqType: string): string[] | null => {
+  const ranked = (ids: string[], i: number, start: number, kg: number, cbm: number, eqType: string): string[] | null => {
     const r = routes[i];
     const parties: string[] = [];
     for (let k = 0; k < r.legs.length; k++) {
@@ -898,7 +964,7 @@ function stepByStep(mk: Maker, states: Map<string, OrderState>): PlanLoad[] {
         const c = mk.commitments.find((q) => q.partyId === p && q.week === weekStart(l.milestones[0].plannedAt) && q.laneKey === laneKeyOf(l.mode, l.from, l.to));
         return !c || (spent.get(c.id) ?? 0) < c.free;
       };
-      const best = rankLeg(load, r.trip ? 1 : k + 1, kg, cbm, x.cards, mk.weights).find((q) => mk.ok(q.partyId) && space(q.partyId));
+      const best = rankLeg(load, r.trip ? 1 : k + 1, kg, cbm, x.cards, mk.weights).find((q) => mk.ok(q.partyId) && space(q.partyId) && !mk.refusing(ids, r, k, q.partyId));
       if (!best) return null;
       parties.push(best.partyId);
     }
@@ -916,7 +982,7 @@ function stepByStep(mk: Maker, states: Map<string, OrderState>): PlanLoad[] {
       for (const i of options) {
         const start = ready + wait * D;
         const r = routes[i];
-        const p0 = ranked(i, start, kg, cbm, r.mode === 'ocean' ? '40HC' : r.mode === 'air' ? 'Loose' : TRIP_TRUCKS[2].type);
+        const p0 = ranked(ids, i, start, kg, cbm, r.mode === 'ocean' ? '40HC' : r.mode === 'air' ? 'Loose' : TRIP_TRUCKS[2].type);
         if (!p0) continue;
         const c = mk.make(i, start, p0);
         const l = loadOn(book(), c, ids);
@@ -1141,7 +1207,7 @@ function modelFor(b: Book, part: Part): Model {
           return { type: u.type, t, n, u };
         });
       const x: [string, number][] = os.map((o) => {
-        const col = m.col(b.late[lateKey(o.id, c.id)].inr, 0, 1, true);
+        const col = m.col(b.late[lateKey(o.id, c.id)].inr + moveInr(b, o.id, c.id), 0, 1, true);
         onOf.get(o.id)!.push([col, 1]);
         if (b.late[lateKey(o.id, c.id)].p && !asked.has(o.id)) late.push([col, b.late[lateKey(o.id, c.id)].p]);
         if (capped && c.co2PerKg) co2.push([col, o.kg * c.co2PerKg]);
@@ -1294,6 +1360,8 @@ export interface SolveOptions {
   seconds?: number;
   /** another solver behind the same seam; the tests take it away */
   solve?: typeof solveMip;
+  /** told of each better plan as it is found (#1475): whole, keeping every rule, and no dearer than step by step */
+  onStep?: (p: OnePlan) => void | Promise<void>;
 }
 export const PLAN_SECONDS = 40;
 /** Share of the time left that goes on improving in parts; the rest goes on proving how much better a plan could be. */
@@ -1312,6 +1380,10 @@ export interface Run {
   ok: boolean;
   seconds: number;
   solve: typeof solveMip;
+  /** with `only`: a change to a plan in hand. Free just the loads around those orders first, then the whole of their problems */
+  near?: boolean;
+  /** told of each better plan, or better proof, as it is found; waited for, so that it can stop the work by throwing */
+  onStep?: (r: Ran) => void | Promise<void>;
 }
 export interface Ran {
   loads: PlanLoad[];
@@ -1337,7 +1409,7 @@ export async function runPlan(b: Book, o: Run): Promise<Ran> {
   const lateIn = (ls: PlanLoad[]) => ls.reduce((a, l) => a + pOf(l), 0);
   const lateAll = (ls: PlanLoad[]) => ls.reduce((a, l) => a + l.orderIds.reduce((q, id) => q + b.late[lateKey(id, b.choices[l.choice].id)].p, 0), 0);
   const keptOut = new Set(o.from.flatMap((l) => l.orderIds));
-  const placed = b.wishes.length ? new Set([...keptOut].filter((id) => !still.has(id))) : undefined;
+  const placed = b.wishes.length || o.near ? new Set([...keptOut].filter((id) => !still.has(id))) : undefined;
 
   const all = blocksOf(b).map((os) => os.filter((q) => !still.has(q.id))).filter((os) => os.length).sort((x, y) => x.length - y.length);
   const blocks = o.only ? all.filter((os) => os.some((q) => o.only!.has(q.id))) : all;
@@ -1350,6 +1422,14 @@ export async function runPlan(b: Book, o: Run): Promise<Ran> {
   const aside = [...fixed, ...free.filter((l) => !blockOf.has(l.orderIds[0]))];
   // orders somebody asked about are left out of the limit, with the lateness they had
   const caps = plans.map((p, i) => (o.lateAs ? lateAll(inBlock(o.lateAs.filter((l) => !still.has(l.orderIds[0])), i)) - (lateAll(p) - lateIn(p)) : null));
+  /** How late a block may be now. A change to a plan in hand may itself make orders late (one is ready two days later, say): that
+   *  much is allowed while the whole plan keeps the whole limit. More is not, or a small change would move orders to use it up. */
+  const began = plans.map(lateIn);
+  const capOf = (i: number) => {
+    if (caps[i] == null || !o.near) return caps[i];
+    const left = o.lateAs!.reduce((a, l) => a + pOf(l), 0) - lateIn(aside) - plans.reduce((a, p, j) => a + (j === i ? 0 : lateIn(p)), 0);
+    return Math.max(caps[i]!, Math.min(left, began[i]));
+  };
   const bounds = blocks.map(() => 0);
   const proven = blocks.map(() => false);
   const mineOf = blocks.map(() => new Set<string>());
@@ -1362,7 +1442,7 @@ export async function runPlan(b: Book, o: Run): Promise<Ran> {
   };
   const was = plans.reduce((a, p, i) => a + score(i, p), 0);
   /** whether the plan in hand keeps the rules */
-  const found = blocks.map((_, i) => o.ok && plans[i].every((l) => l.orderIds.every((id) => open(b, id, b.choices[l.choice].id))) && b.wishes.every((w) => w.kind !== 'with' || blockOf.get(w.orderIds[0]) !== i || keptIn(b, plans[i], w)));
+  const found = blocks.map((_, i) => o.ok && (caps[i] == null || lateIn(plans[i]) <= capOf(i)! + 1e-6) && plans[i].every((l) => l.orderIds.every((id) => open(b, id, b.choices[l.choice].id))) && b.wishes.every((w) => w.kind !== 'with' || blockOf.get(w.orderIds[0]) !== i || keptIn(b, plans[i], w)));
 
   /** the best loads found for some orders, everything else staying as it is */
   const solvePart = async (orders: PlanOrder[], mine: PlanLoad[], rest: PlanLoad[], late: number | null, seconds: number, warm: boolean) => {
@@ -1371,7 +1451,7 @@ export async function runPlan(b: Book, o: Run): Promise<Ran> {
     const r = await solve(model.mip, { seconds, gap: 1e-4, start: (warm && startFrom(b, model, mine)) || undefined });
     return { r, loads: r.x ? readLoads(b, model, r.x) : null };
   };
-  const capLeft = (i: number, rest: PlanLoad[]) => (caps[i] == null ? null : caps[i]! - lateIn(rest));
+  const capLeft = (i: number, rest: PlanLoad[]) => (caps[i] == null ? null : capOf(i)! - lateIn(rest));
   /** the loads nearest to one or more others, by time and route, up to so many orders */
   const nearest = (i: number, seeds: PlanLoad[], most: number, shake: () => number) => {
     const far = (l: PlanLoad) => {
@@ -1398,7 +1478,7 @@ export async function runPlan(b: Book, o: Run): Promise<Ran> {
 
   /** a turn at a whole problem: a better plan, a better proof, or neither */
   const turn = async (i: number, seconds: number): Promise<Pick<Ran, 'failed' | 'none'> | null> => {
-    const got = await solvePart(blocks[i], plans[i], [], caps[i], seconds, found[i]);
+    const got = await solvePart(blocks[i], plans[i], [], capOf(i), seconds, found[i]);
     if (got.r.status === 'failed') return { failed: got.r.note ?? 'no reason given' };
     if (got.r.status === 'infeasible' && !found[i]) return { none: 'impossible' };
     bounds[i] = Math.max(bounds[i], got.r.status === 'infeasible' ? 0 : got.r.bound);
@@ -1410,6 +1490,26 @@ export async function runPlan(b: Book, o: Run): Promise<Ran> {
     return null;
   };
   const end = (x: Pick<Ran, 'failed' | 'none'> = {}): Ran => ({ loads: [...aside, ...plans.flat()], bound: bounds.reduce((a, q) => a + q, 0), score: plans.reduce((a, p, i) => a + score(i, p), 0), was, ...x });
+  let told = Infinity;
+  /** say what there is now, when it is a whole plan and better than what was last said, or better proven */
+  const tell = async (proof = false) => {
+    if (!o.onStep || found.includes(false)) return;
+    const now = end();
+    if (!proof && now.score > told - 1) return;
+    told = now.score;
+    await o.onStep(now);
+  };
+  // a change to a plan in hand: first only the loads around the orders it is about
+  if (o.near && o.only) for (let i = 0; i < blocks.length; i++) {
+    const on = plans[i].filter((l) => l.orderIds.some((id) => o.only!.has(id)));
+    if (!on.length) continue;
+    const { freed, rest, orders } = nearest(i, on, PART * 1.5, () => 0);
+    if (!rest.length) continue;
+    const got = await solvePart(orders, freed, rest, capLeft(i, rest), Math.max(0.3, Math.min(1.5, limit * 0.4)), found[i]);
+    if (got.r.status === 'failed') return end({ failed: got.r.note ?? 'no reason given' });
+    if (got.loads && (!found[i] || score(i, [...rest, ...got.loads]) < score(i, plans[i]) - 1)) ((plans[i] = [...rest, ...got.loads]), (found[i] = true));
+    await tell();
+  }
   // a wish the plan does not keep yet: try it first with only the loads around it freed
   if (b.wishes.length) for (let i = 0; i < blocks.length; i++) {
     const bad = plans[i].filter((l) => l.orderIds.some((id) => !open(b, id, b.choices[l.choice].id) || b.wishes.some((w) => w.kind === 'with' && [w.orderIds[0], ...(w.others ?? [])].includes(id))));
@@ -1424,6 +1524,7 @@ export async function runPlan(b: Book, o: Run): Promise<Ran> {
   for (let i = 0; i < blocks.length; i++) {
     const no = await turn(i, Math.max(0.5, limit * (found[i] ? (o.only ? 0.2 : 0.02) : 0.5)));
     if (no) return end(no);
+    await tell(i === blocks.length - 1);
   }
   if (found.includes(false)) return end({ none: 'not found' });
 
@@ -1439,7 +1540,9 @@ export async function runPlan(b: Book, o: Run): Promise<Ran> {
       const got = await solvePart(orders, freed, rest, capLeft(i, rest), Math.max(0.5, Math.min(1.5, until - secs())), true);
       if (!got.loads) continue;
       const next = [...rest, ...got.loads];
-      if (score(i, next) < score(i, plans[i]) - 1) plans[i] = next;
+      if (score(i, next) >= score(i, plans[i]) - 1) continue;
+      plans[i] = next;
+      await tell();
     }
     // last, the whole problems again from there, the most time to the one with the most left to prove
     const todo = blocks.map((_, i) => ({ i, left: score(i, plans[i]) - bounds[i] })).filter((x) => !proven[x.i]).sort((x, y) => x.left - y.left);
@@ -1447,6 +1550,7 @@ export async function runPlan(b: Book, o: Run): Promise<Ran> {
       const time = limit - secs();
       if (time < 0.5) break;
       await turn(todo[n].i, Math.max(0.5, (time * todo[n].left) / todo.slice(n).reduce((a, x) => a + x.left, 0)));
+      await tell(true);
     }
   }
   return end();
@@ -1461,17 +1565,19 @@ export async function solveBook(built: Built, o: SolveOptions = {}): Promise<One
   // a plan over the carbon limit is no starting point, and staying within it may cost some lateness
   const overCap = b.co2CapKg != null && todayFig.co2Kg > b.co2CapKg;
   const step = (note: string): OnePlan => ({ method: 'step by step', loads: today, figures: todayFig, today: { loads: today, figures: todayFig }, boundInr: null, gap: null, proven: false, seconds: secs(), futures: b.futures, note });
-  const got = await runPlan(b, { from: today, lateAs: b.noLater && !overCap ? today : null, ok: !overCap, seconds: o.seconds ?? PLAN_SECONDS, solve: o.solve ?? solveMip });
-  if (got.failed) return step(`The solver could not run here, so this is today’s step-by-step plan (${got.failed}).`);
-  if (got.none) return { none: true, ...step(`No plan ${b.co2CapKg != null ? 'within the carbon limit ' : ''}${b.wishes.length ? 'that keeps every wish ' : ''}was found in the time allowed. This is today’s plan, which does not keep ${b.co2CapKg != null && !b.wishes.length ? 'it' : 'them all'}.`) };
-  const loads = got.loads;
-  const figures = figuresOf(b, loads);
   // minimums no open order can help are owed whatever the plan
   const helped = new Set(b.choices.flatMap((c) => (c.commits.length && b.orders.some((q) => b.late[lateKey(q.id, c.id)]) ? c.commits : [])));
   const owed = b.commitments.filter((c) => !helped.has(c.id)).reduce((q, c) => q + c.needs * c.penaltyInr, 0);
-  const bound = Math.min(figures.scoreInr, got.bound + owed);
-  const gap = figures.scoreInr > 0 ? (figures.scoreInr - bound) / figures.scoreInr : 0;
-  return { method: 'solver', loads, figures, today: { loads: today, figures: todayFig }, boundInr: bound, gap, proven: gap <= 2e-4, seconds: secs(), futures: b.futures };
+  const as = (r: Ran): OnePlan => {
+    const figures = figuresOf(b, r.loads);
+    const bound = Math.min(figures.scoreInr, r.bound + owed);
+    const gap = figures.scoreInr > 0 ? (figures.scoreInr - bound) / figures.scoreInr : 0;
+    return { method: 'solver', loads: r.loads, figures, today: { loads: today, figures: todayFig }, boundInr: bound, gap, proven: gap <= 2e-4, seconds: secs(), futures: b.futures };
+  };
+  const got = await runPlan(b, { from: today, lateAs: b.noLater && !overCap ? today : null, ok: !overCap, seconds: o.seconds ?? PLAN_SECONDS, solve: o.solve ?? solveMip, onStep: o.onStep && ((r) => o.onStep!(as(r))) });
+  if (got.failed) return step(`The solver could not run here, so this is today’s step-by-step plan (${got.failed}).`);
+  if (got.none) return { none: true, ...step(`No plan ${b.co2CapKg != null ? 'within the carbon limit ' : ''}${b.wishes.length ? 'that keeps every wish ' : ''}was found in the time allowed. This is today’s plan, which does not keep ${b.co2CapKg != null && !b.wishes.length ? 'it' : 'them all'}.`) };
+  return as(got);
 }
 
 /** Every order a wish names. */

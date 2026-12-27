@@ -16,7 +16,7 @@
 //                keep coming back for a client are offered to an admin as a standing rule. Nothing here books anything
 import { CLIENT, LOC, PARTY } from './ref';
 import { D, H } from './ids';
-import { anyPlan, buildBook, figuresOf, keepsWish, keptIn, mayShare, runPlan, siteDay, tightDocks, type Book, type Built, type OnePlan, type PlanInput, type PlanLoad, type PlanOrder, type Wish } from './oneplan';
+import { anyPlan, buildBook, figuresOf, keepsWish, keptIn, mayShare, REFUSED_D, runPlan, siteDay, tightDocks, type Book, type Built, type OnePlan, type PlanInput, type PlanLoad, type PlanOrder, type Wish } from './oneplan';
 import { solveMip } from './optimise';
 import { eligibleParties } from './sim';
 import type { KeptWish, StandingRule } from './planwhyevents';
@@ -266,6 +266,7 @@ function ruleWords(j: AskJob, r: string): ClashRule {
   }
   if (kind === 'ready') return { id: r, text: `${of(x).ref} is not ready until ${dayText(siteDay(of(x).origin, of(x).readyAt))}.`, relax: `Pick ${dayText(siteDay(of(x).origin, of(x).readyAt))} or later, or have it ready sooner.` };
   if (kind === 'blocked') return { id: r, text: `${party(x)} is blocked, so it may not be sent work.`, relax: 'Lift the block under Carriers, if the reason for it is settled.' };
+  if (kind === 'refused') return { id: r, text: `${party(x)} turned this down in the last ${REFUSED_D} days.`, relax: 'Ask them yourself on the load, or pick another carrier.' };
   if (kind === 'dock') {
     const [site, day] = x.split('|');
     return { id: r, text: `The dock at ${place(site)} has ${b.docks[x] || 'no'} free slot${b.docks[x] === 1 ? '' : 's'} on ${dayText(new Date(Number(day) * D).toISOString().slice(0, 10))}.`, relax: 'Move or cancel an appointment there, or pick another day.' };
@@ -419,6 +420,7 @@ export const ruleText = (r: StandingRule) => `${CLIENT[r.clientId]?.short ?? r.c
  * a choice that keeps them. An order with none is named in a note and planned without the rule.
  */
 export function wishesFor(x: PlanInput, kept: KeptWish[], rules: StandingRule[]): { wishes: Wish[]; notes: string[] } {
+  if (!kept.length && !rules.length) return { wishes: [], notes: [] };
   const free = buildBook({ ...x, wishes: [] }).book;
   const ids = new Set(free.orders.map((o) => o.id));
   const notes: string[] = [];

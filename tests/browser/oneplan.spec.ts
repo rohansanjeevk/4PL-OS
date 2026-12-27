@@ -30,7 +30,28 @@ test('practice orders are planned together, compared with step by step, and an a
   // the approved load's own orders leaving the list do not make the rest of the plan stale
   await expect(view).not.toContainText('Orders have changed');
   await expect(view.getByTestId('plan-load').nth(1).getByRole('button', { name: 'Approve and ask carriers' })).toBeEnabled();
-  await done.click();
+  // new orders arrive: only what they touch is planned again, and the approved load is left alone (#1475)
+  await view.getByRole('button', { name: 'Add 30 practice orders' }).first().click();
+  const since = view.getByTestId('plan-changed');
+  await expect(since).toContainText(/\d+ to add/, { timeout: 30_000 });
+  await expect(view.getByTestId('plan-load').nth(1).getByRole('button', { name: 'Approve and ask carriers' })).toBeDisabled();
+  await since.getByRole('button', { name: 'Plan the change' }).click();
+  await expect(view.getByTestId('plan-moves')).toContainText(/Planned around the change, with \d+ orders added/, { timeout: 30_000 });
+  await expect(view.getByTestId('plan-moves')).toContainText('only where that saves at least ₹3,000, an assumption');
+  await expect(view.getByTestId('plan-changed')).toHaveCount(0);
+  await expect(view).not.toContainText('No load found for');
+  // from nothing again: the best plan so far is on the screen while the solver looks on, and can be taken
+  // (with more orders again, so that the solver is still at it when the plan is taken)
+  await view.getByRole('button', { name: 'Add 30 practice orders' }).first().click();
+  await expect(view.getByTestId('plan-changed')).toBeVisible({ timeout: 30_000 });
+  await view.getByRole('button', { name: 'Plan again', exact: true }).click();
+  const live = view.getByTestId('plan-live');
+  await expect(live).toContainText('best plan so far', { timeout: 30_000 });
+  await expect(view.getByTestId('plan-load').first().getByRole('button', { name: 'Approve and ask carriers' })).toBeDisabled();
+  await live.getByRole('button', { name: 'Use this plan' }).click();
+  await expect(live).toHaveCount(0);
+  await expect(view.getByTestId('plan-load').nth(1).getByRole('button', { name: 'Approve and ask carriers' })).toBeEnabled();
+  await main.getByRole('button', { name: /^Loads & tenders/ }).first().click();
   await expect(main).toContainText(/Tender|Waiting|sent/i);
   expect(app.errors).toEqual([]);
 });
