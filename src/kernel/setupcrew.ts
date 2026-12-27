@@ -21,7 +21,7 @@ import { ccysIn, countryOf, EACH, look, moneyCols, otherCcy, perIn, sheetIs, spa
 import { chargesIn, readCharge, type Charge } from './setupcharge';
 import { FACT, lastTime, plain as plainWords, likelyDuty, likelyTerms, linesOf, quantities, weighs, type Line } from './setupleft';
 import { gridOf, heldIn, oneSize, sizeWords } from './setupgrid';
-import { badGrouping, blocksOf, holds, propose, splitPairs, termsSheet, type Block } from './setupsheet';
+import { badGrouping, blocksOf, holds, propose, splitPairs, termsSheet, type Block, type Proposal } from './setupsheet';
 import { bothWays, cleanRows, column, dateStyle, isAmbiguous, plainNumber, questions, readDate, withCurrency, type Answers, type Clean, type Table } from './sheetclean';
 import { matchPlace, modeOf, type NamePick } from './shipsheet';
 import type { SheetMapping } from './sheets';
@@ -86,6 +86,8 @@ export interface Item {
   ask?: { q: string; why: string; /** the same question in words the client can answer; '' when it is the team's to settle */ toClient: string };
   /** the answer a person gave, as an option id, or `=` and what they typed */
   answered?: string;
+  /** set when that answer was read by Claude and checked by rules: the lines it rests on (#1525) */
+  read?: Src[];
   /** a person may type a value that no file gives */
   typed?: 'days' | 'hours' | 'text' | 'inr' | 'charge' | 'place';
   note?: string;
@@ -189,6 +191,8 @@ export interface Crew {
   /** a carrier's spelling, folded, to the one it stands for */
   alias: Map<string, string>;
   /** rates the sheet names without a figure the OS can use, each held by a question */
+  /** sheets whose headings are new to the OS, by the file and sheet they are, as read */
+  unknown: Map<string, { table: Table; own: Proposal | null }>;
   unpriced: { file: string; carrier: string; from: string; to: string; equipment: string; validFrom?: string }[];
   invoices: { file: string; rows: string[][]; mapping: SheetMapping }[];
 }
@@ -201,7 +205,14 @@ export interface ClaudeRead {
   terms: CTerm[];
   handling: { text: string; quote: string }[];
 }
-export type Told = { answers?: Record<string, string>; claude?: Record<string, ClaudeRead> };
+export type Told = {
+  answers?: Record<string, string>;
+  claude?: Record<string, ClaudeRead>;
+  /** the lines behind an answer that Claude gave and the rules checked (setupreader.ts, #1525); the rest are a person's */
+  read?: Record<string, Src[]>;
+  /** what a sheet of new headings holds, column by column, as Claude gave it and the cells bear out: in place of the crew's own proposal */
+  columns?: Record<string, Proposal & { src: Src[] }>;
+};
 
 // ---------------- small things ----------------
 // An answer runs the whole crew again, so what depends only on the files is kept: the sheet as read, and where a name is.
@@ -335,9 +346,10 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
   const answers = told.answers ?? {};
   const items: Item[] = [];
   const reports: FileReport[] = [];
-  const crew: Crew = { files: reports, items, missing: [], rates: new Map(), places: new Map(), extras: new Map(), shipments: [], dropped: [], charges: new Map(), orders: [], alias: new Map(), unpriced: [], invoices: [] };
+  const crew: Crew = { files: reports, items, missing: [], rates: new Map(), places: new Map(), extras: new Map(), shipments: [], dropped: [], charges: new Map(), orders: [], alias: new Map(), unpriced: [], invoices: [], unknown: new Map() };
   const push = (i: Item) => {
     const a = answers[i.id];
+    const typedBy = (): Src[] => told.read?.[i.id] ?? [{ file: '', where: '', passage: '', by: 'person' }];
     if (a && a.startsWith('=') && i.typed) {
       const raw = a.slice(1).trim();
       const n = Number(raw);
@@ -348,13 +360,16 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
         // a place the list does not know, put at the nearest town it does; its own name stays
         const pick: NamePick = 'use' in spot.suggest ? spot.suggest : { add: { ...(spot.suggest.add as Location), id: refIdOf(i.label), name: i.label } };
         crew.places.set(`${i.id.slice(6)}|${a}`, pick);
-        i.options.push({ id: a, value: raw, text: `At ${raw}`, src: [{ file: '', where: '', passage: '', by: 'person' }] });
+        i.options.push({ id: a, value: raw, text: `At ${raw}`, src: typedBy() });
       } else if (charge) {
         crew.charges.set(`${i.id}|${a}`, charge);
-        i.options.push({ id: a, value: raw, text: chargeText(charge), src: [{ file: '', where: '', passage: '', by: 'person' }] });
-      } else if (good) i.options.push({ id: a, value: i.typed === 'text' ? raw : n, text: i.typed === 'text' ? raw : i.typed === 'inr' ? money(n, 'INR') : `${n} ${i.typed}`, src: [{ file: '', where: '', passage: '', by: 'person' }] });
+        i.options.push({ id: a, value: raw, text: chargeText(charge), src: typedBy() });
+      } else if (good) i.options.push({ id: a, value: i.typed === 'text' ? raw : n, text: i.typed === 'text' ? raw : i.typed === 'inr' ? money(n, 'INR') : `${n} ${i.typed}`, src: typedBy() });
     }
-    if (a && i.options.some((o) => o.id === a)) i.answered = a;
+    if (a && i.options.some((o) => o.id === a)) {
+      i.answered = a;
+      if (told.read?.[i.id]) i.read = told.read[i.id];
+    }
     items.push(i);
     return i;
   };
@@ -444,22 +459,25 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
         if (is) return void tables.push({ name: f.name, sheet: where, rows, from: b.from, notes: b.notes, kind: is.kind, rep: rep(is.kind, is.why, where) });
         // headings nobody knows: what the cells look like is proposed, as one question, and used on a yes
         const known1 = (k: TableKind): SheetMapping => Object.fromEntries(look(rows, k).matches.filter((m) => m.how === 'name' && !m.doubt).map((m) => [m.field.key, m.column]));
-        const guess = is ? null : kept(rows, `guess:${gaz.places.length}`, () => propose(top, known1, gaz));
+        const own = kept(rows, `guess:${gaz.places.length}`, () => propose(top, known1, gaz));
+        const at = `${f.name}${where ? `/${where}` : ''}`;
+        const read = told.columns?.[at];
+        const guess: Proposal | null = read ?? own;
+        crew.unknown.set(at, { table: top, own });
         const kinds: TableKind[] = ['rates', 'shipments', 'orders', 'sites', 'carriers', 'invoices'];
         const cols = guess ? Object.entries(guess.map).filter(([k]) => USED[guess.kind].includes(k)).map(([k, h]) => `“${h}” is the ${(TABLE[guess.kind].fields.find((x) => x.key === k)?.label ?? k).toLowerCase()}`) : [];
-        const at = `${f.name}${where ? `/${where}` : ''}`;
         const i = push({
           id: `kind:${at}`,
           section: 'files',
           label,
-          options: [...(guess ? [{ id: guess.kind, value: guess.kind, text: `Yes, ${FILE_KINDS[guess.kind].toLowerCase()}`, src: [{ file: f.name, where: `row ${b.from[top.headerRow - 1] ?? 1}`, passage: `${cols.join(', ')}.`, by: 'rules' as const }] }] : []), ...kinds.filter((k) => k !== guess?.kind).map((k) => ({ id: k, value: k, text: FILE_KINDS[k], src: [] })), { id: 'none', value: 'none', text: 'Leave it out', src: rows.map((r, j) => ({ r, j })).filter((x) => x.r.some((c) => c.trim())).slice(0, 10).map((x) => ({ file: f.name, where: `row ${b.from[x.j] ?? x.j + 1}`, passage: x.r.filter((c) => c.trim()).join(' · ').slice(0, 300), by: 'rules' as const })) }],
+          options: [...(guess ? [{ id: guess.kind, value: guess.kind, text: `Yes, ${FILE_KINDS[guess.kind].toLowerCase()}`, src: [{ file: f.name, where: `row ${b.from[top.headerRow - 1] ?? 1}`, passage: `${cols.join(', ')}.`, by: read ? ('claude' as const) : ('rules' as const) }] }] : []), ...kinds.filter((k) => k !== guess?.kind).map((k) => ({ id: k, value: k, text: FILE_KINDS[k], src: [] })), { id: 'none', value: 'none', text: 'Leave it out', src: rows.map((r, j) => ({ r, j })).filter((x) => x.r.some((c) => c.trim())).slice(0, 10).map((x) => ({ file: f.name, where: `row ${b.from[x.j] ?? x.j + 1}`, passage: x.r.filter((c) => c.trim()).join(' · ').slice(0, 300), by: 'rules' as const })) }],
           ask: guess ? { q: `Is ${label} read the right way?`, why: `Its headings are new to the OS. By what stands in them: ${cols.join(', ')}.`, toClient: '' } : { q: `What is ${label}?`, why: 'Its columns fit none of the kinds this can read.', toClient: '' },
         });
         const kind = settled(i)?.id;
         const ok = kind && kind !== 'none' ? (kind as TableKind) : undefined;
         const r = rep(ok ?? 'unknown', ok ? 'you said so' : guess ? 'its headings are new, so it waits for your yes' : 'none of its columns is one this can read', where);
         if (!ok) return;
-        tables.push({ name: f.name, sheet: where, rows, from: b.from, notes: b.notes, kind: ok, said: propose(look(rows, ok).table, known1, gaz, ok)?.map, rep: r });
+        tables.push({ name: f.name, sheet: where, rows, from: b.from, notes: b.notes, kind: ok, said: read?.kind === ok ? read.map : propose(look(rows, ok).table, known1, gaz, ok)?.map, rep: r });
       });
     }
     if (!sheets.length) rep('unknown', 'it has no rows in it');
@@ -833,7 +851,8 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
     if (opts.length) {
       const here = CLIENTS.find((c) => opts.some((o) => sameName(c.name, String(o.value)) === 'same'));
       push({ id: 'client:name', section: 'client', label: 'Name', options: opts, typed: 'text', ...(why ? { ask: { q: 'Which name is the client’s?', why, toClient: 'What is the registered name of your company, as it should stand on our records?' } } : {}), ...(here ? { note: `${here.name} is already on record. This setup would add to it.` } : {}) });
-    } else crew.missing.push({ id: 'client', rank: 0, what: 'No client name', blocks: 'nothing can be set up', toClient: 'What is the registered name of your company, as it should stand on our records?' });
+    } else if (answers['client:name']?.startsWith('=')) push({ id: 'client:name', section: 'client', label: 'Name', options: [], typed: 'text', ask: { q: 'Which name is the client’s?', why: 'No file gives a name the rules can read.', toClient: '' } });
+    else crew.missing.push({ id: 'client', rank: 0, what: 'No client name', blocks: 'nothing can be set up', toClient: 'What is the registered name of your company, as it should stand on our records?' });
   }
 
   // ---- 4. the terms, from every text, side by side where they differ
