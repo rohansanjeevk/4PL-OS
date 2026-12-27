@@ -2,8 +2,14 @@ import { useMemo } from 'react';
 import type { AgreedCtx } from '@/kernel/agreed';
 import { useKernel } from '@/kernel/kernel';
 
-/** What loads are priced on: the rate cards in the sandbox; Live ranks as before (#1499). */
-export function useAgreed(): AgreedCtx | null {
+/** What loads are priced on: the rate cards, in Live as in the sandbox
+ *  (#1499, #1513). A load with no agreed rate shows no made-up price; a
+ *  person types one. Sample cards never count as agreed, and the evidence
+ *  says sandbox only where it is. */
+export function useAgreed(): AgreedCtx {
   const k = useKernel();
-  return useMemo(() => (k.workspace === 'sandbox' ? { rateCards: k.rateCards, evidence: { diesel: k.diesel, sandbox: true }, now: Date.now() } : null), [k.workspace, k.rateCards, k.diesel]);
+  return useMemo(
+    () => ({ rateCards: k.rateCards, evidence: { diesel: k.diesel, sandbox: k.workspace === 'sandbox' }, now: Date.now() }),
+    [k.workspace, k.rateCards, k.diesel],
+  );
 }

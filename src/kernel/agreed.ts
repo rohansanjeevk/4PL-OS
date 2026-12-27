@@ -9,8 +9,8 @@
 //   none       a load of a client the team added, on a leg where nobody has an agreed rate: no price is filled in. The
 //              carriers on record are listed with the reason, and a person types the rate or asks for bids
 //
-// Sample cards (samplecards.ts) are made up, so they never count as agreed. Practice in the sandbox only: with no
-// context (`ctx` null) a load is ranked as it always was.
+// Sample cards (samplecards.ts) are made up, so they never count as agreed. Live prices this way too (#1513):
+// with no context (`ctx` null, callers that have no rate cards to pass) a load is ranked as it always was.
 import { cardAt, cardForClient, conv, legContract, money, noSizeText, SAMPLE_CARD_SOURCE, type CardState, type ChargeEvidence } from './audit';
 import type { BookingPrice } from './bookingagent';
 import { sizeOnCard } from './cardsize';
@@ -33,7 +33,7 @@ export interface NoRate {
   why: string;
 }
 export interface LegOffers {
-  /** `catalogue`: ranked as before, with no look at the rate cards (Live) */
+  /** `catalogue`: ranked as before, with no look at the rate cards (no context passed) */
   basis: 'agreed' | 'practice' | 'none' | 'catalogue';
   /** the carriers that can be offered the leg at a price, best first */
   ranked: Ranked[];
