@@ -717,7 +717,7 @@ export function runCrew(files: DropFile[], known: Known, told: Told = {}): Crew 
           for (const x of list) {
             const a = agreements.find((t) => t.name === x.src.file);
             const line = a ? lines(a.text)[Number(x.src.where.replace(/\D/g, '')) - 1] ?? '' : '';
-            if (new RegExp(`^\\s*(?:clause\\s+)?${clause.replace(/\./g, '\\.')}(?![\\d.]*\\d)`, 'i').test(line)) x.doubt = `${f.name} leaves it open: “${words(p).slice(0, 220)}”`;
+            if (/^\s*(?:clause\s+)?(\d+(?:\.\d+)*)/i.exec(line)?.[1] === clause) x.doubt = `${f.name} leaves it open: “${words(p).slice(0, 220)}”`;
           }
       }
     for (const key of TERM_KEYS) {

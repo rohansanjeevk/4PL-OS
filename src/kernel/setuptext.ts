@@ -413,7 +413,7 @@ export function instructionsIn(text: string): Handling[] {
       at: b.at,
       ...(door ? { cutoff: `${times[times.length > 1 && /\b(?:between|from|to)\b|[-–]/i.test(body) ? times.length - 1 : 0]}${/\blocal\b/i.test(body) ? ' local' : ''}` } : {}),
       step: door ? (out1 ? 'PICKED_UP' : 'DELIVERED') : /\b(?:deliver\w*|unload\w*|appointment|consignee|store appointment|gate|dock)\b/i.test(body) && !out1 ? 'DELIVERED' : 'PICKED_UP',
-      ...(noClock ? { doubt: 'It gives no time by the clock.' } : twoTimes ? { doubt: 'It gives one time as a rule and another for some days.' } : told ? { doubt: 'The writer passes it on and is not sure of it.' } : FOR_NOW.test(body) && !door ? { doubt: 'It holds for a time only, and an instruction in the OS stays until it is taken out.' } : HEDGE.test(body.replace(/\bonly\b(?!\s+(?:if|when|where))/gi, '')) ? { doubt: 'The passage puts a condition on it.' } : {}),
+      ...(noClock ? { doubt: 'It gives no time by the clock.' } : twoTimes ? { doubt: 'It gives one time as a rule and another for some days.' } : told ? { doubt: 'The writer passes it on and is not sure of it.' } : FOR_NOW.test(body) && !door ? { doubt: 'It holds for a time only, and an instruction in the OS stays until it is taken out.' } : HEDGE.test(body.replace(/\bonly\b(?!\s+(?:if|when|where))/gi, ' ')) ? { doubt: 'The passage puts a condition on it.' } : {}),
     });
   }
   return out;
