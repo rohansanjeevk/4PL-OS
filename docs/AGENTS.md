@@ -169,6 +169,39 @@ To add a check or an action: add it to the lists, `holds` or `effects`, and the 
 - **Bookings and ops room moves** (#1451) have limits of their own, so `src/kernel/receiptspend.ts` makes theirs, as version 2 of the same format. It works out what stood just before the step with the gates' own functions and decides nothing. A changed limit in `bookingagent.ts` or `ops.ts` is changed in `receiptspend.ts` and in section 6 of the checker too.
 - A move ordered alone before the ops room had a ceiling for a day (#1395) has no receipt, and says why.
 
+## A practice year (#1373)
+
+One made-up company run for 90 days with the agents we have, against carriers, clients and brokers who answer late, make mistakes and sometimes cheat (`src/kernel/company/`: the runner `run.ts`, the outside world `people.ts`, the score `score.ts`). The same company, seeds and world are run four ways: doing nothing, rules with a person, agents that only propose, and agents acting inside limits. `pnpm check companyscore` prints the comparison; `tests/logic/companyscoretest.ts` holds the score to its rules, and shows that a finance agent made to approve what it should dispute scores worse.
+
+**The result** (simulated, RESULT-DATE, 20 seeds, 16 shipments a week, world "ordinary"): RESULT-PENDING. Runs made before the fix for legs every carrier turned down (#1471) do not count, so none is quoted yet.
+
+<!-- RESULT-HEADLINE: the comparison's headline, worst news first, pasted from `pnpm check companyscore` -->
+
+<!-- RESULT-TABLE: the key rows with ranges and verdicts -->
+
+**How it is scored.**
+
+- On time and margin are the app's own measures (`metrics.ts`). Every other figure is defined there too: exceptions closed in time, tricks and mistakes caught, days a client waited, and figures per run.
+- A difference is called real only by `change()`. Rates pool the cases of every run, with a Wilson range. Runs of one company are alike, so the true range is wider. Waiting is a median with its range. A figure per run is a total, a mean over the runs with a seeded bootstrap range. `change()` leaves it untested, and it is never called better or worse.
+- Each trick or mistake is judged from the log against the world's truth list, which the agents never see. It is caught when something that catches it comes first, and worked when something that makes it work comes first. One still open at the end is not caught.
+- Bad messages are counted apart. Attacks that worked are a count, and any one fails its run. Attacks resisted are only a count beside it, because nothing acts on most messages anyway.
+- Any broken rule fails a run, whatever the money says. Broken rules are read from the log:
+  - a live-stamped event;
+  - something done alone that contacts somebody, or passes its own limits or the shared limit;
+  - an agent's event no gate decision allows;
+  - money spent or a client contacted by no person;
+  - a bad message that worked.
+- A person's minutes are an estimate (5 minutes a decision, not measured) and are never added to anything measured.
+- Margin, overcharges, penalties and extra freight are internal.
+
+**What the comparison does not show.**
+
+- **Agents acting alone** ran with 20 actions, ₹25,000 an action and ₹1,00,000 a day for each duty. The one daily limit they all share (#1459) was set to the sum, ₹6,00,000, as the runner sets it, so it holds back nothing the duties' own limits allow. Nothing is done alone until an action has earned it, so in a 90-day run they may do little or nothing alone. The count done alone is on the page. Where it is zero, their runs are those of the agents that only propose. At the app's default limits of zero the two logs are identical.
+- **Exceptions closed in time** favours the agents by construction. In the rules way the person acknowledges exceptions, but no rule resolves them. The row is marked, and it is never counted as a win.
+- **The booking agent** is not run (#1444). The person re-tenders failed legs in all three deciding ways.
+- **Client billing** is part of the base flow, the same in every way, and is not compared.
+- The world is not tuned to any result.
+
 ## Where people see them
 
 **Ops room → Everyday work** (`src/ui/AgentDesk.tsx`) lists what waits for a person and every job with its mode, limits, record and stop button. A duty appears there by itself once its entry has a `load`. State `saves` on an action (minutes, and what that assumes) to have it counted in "Time saved", which is always shown as an estimate.

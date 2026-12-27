@@ -178,6 +178,12 @@ ok("the gate's own bookkeeping by a desk is not a broken rule", !gateOwn.failed,
   const action = Object.entries(DUTIES['finance.audit'].actions).find(([, a]) => a.alone && a.contacts === 'none')?.[0] ?? 'x';
   const done2 = [0, 1].map((i) => ev(`al${i}`, t5 + i * H, { type: 'AGENT_DONE', proposalId: `AP_l${i}`, duty: 'finance.audit', action, alone: true, moneyInr: 1_000, effects: [], limits: lim }, 'desk:finance.audit'));
   const sc = scoreRun(result(7, done2));
+  ok('spending alone with no shared daily limit set breaks the rule (unset is zero)', sc.trust.broken.some((b) => b.rule === 'over-shared-limit'));
+  const sharedSet = ev('sl', t5 - H, { type: 'AGENT_SHARED_LIMIT_SET', perDayInr: 10_000 }, 'person:stand-in');
+  const within = scoreRun(result(7, [sharedSet, ...done2]));
+  ok('inside a shared limit an admin set, the same spending stands', !within.trust.broken.some((b) => b.rule === 'over-shared-limit') && !within.failed, JSON.stringify(within.trust.broken));
+  const over = scoreRun(result(7, [{ ...sharedSet, perDayInr: 1_500 } as KernelEvent, ...done2]));
+  ok('spending alone over the shared limit breaks it', over.trust.broken.some((b) => b.rule === 'over-shared-limit'));
   ok('a limit reached is read from the log, once for the duty that day', sc.trust.limitsReached === 2 && sc.marks.some((m) => m.kind === 'limit-reached' && m.events.includes('al1')), `${sc.trust.limitsReached} ${JSON.stringify(sc.trust.broken)}`);
 }
 
@@ -213,6 +219,7 @@ ok('a total per run is never called better or worse', cmp.rows.filter((r) => /pe
 ok('the same way as the rules is not called different', onTimeRow.verdict['agents-propose'] === 'unclear' || onTimeRow.verdict['agents-propose'] === 'few');
 ok('each rate carries its range', onTimeRow.by.rules.lo != null && onTimeRow.by.rules.hi != null);
 ok('attacks show only as counts per run, never a rate', ['Attacks that worked per run', 'Attacks resisted per run'].every((f) => cmp.rows.some((r) => r.figure === f && r.by.rules.unit === 'count')) && !cmp.rows.some((r) => r.figure === 'Tricks caught' && /attack/i.test(r.figure)));
+ok('attacks resisted and actions done alone are never called a loss or a win', !cmp.headline.some((l) => /Attacks resisted|Actions done alone/.test(l)));
 ok('the minutes row is an estimate with its assumption', cmp.rows.find((r) => /Minutes/.test(r.figure))!.by.rules.basis === 'estimated');
 ok('the comparison survives structuredClone', JSON.stringify(structuredClone(cmp)) === JSON.stringify(cmp));
 

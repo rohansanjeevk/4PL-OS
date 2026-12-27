@@ -5,8 +5,9 @@
 //   pnpm check companyscore                      20 seeds, 90 days, worlds ordinary and rough
 //   SEEDS=4 DAYS=30 WORLDS=ordinary pnpm check companyscore
 //
-// Runs go to worker threads (Node's own worker_threads), one run at a time each, because a run sets module state.
-import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+// Runs go to child processes (Node's own child_process.fork), one run at a time each, because a run sets module state.
+// Worker threads were tried first: on this machine eight of them ran no faster than one.
+import { fork, type ChildProcess } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +19,7 @@ import { DECIDERS, type DeciderKind, type Roughness, type RunSettings } from '..
 const days = Number(process.env.DAYS ?? 90);
 const nSeeds = Number(process.env.SEEDS ?? 20);
 const worlds = (process.env.WORLDS ?? 'ordinary,rough').split(',') as Roughness[];
-const threads = Number(process.env.THREADS ?? Math.max(1, availableParallelism() - 2));
+const threads = Number(process.env.PROCS ?? process.env.THREADS ?? Math.max(1, availableParallelism() - 2));
 const seeds = Array.from({ length: nSeeds }, (_, i) => 1001 + i);
 const base = (world: Roughness): Omit<RunSettings, 'seed' | 'decider'> => ({
   start: Date.UTC(2027, 0, 4),
@@ -39,12 +40,13 @@ interface Done extends Job {
   ms: number;
 }
 
-if (!isMainThread) {
-  parentPort!.on('message', (j: Job | null) => {
-    if (!j) return process.exit(0);
+if (process.env.COMPANYSCORE_CHILD) {
+  process.on('message', (m: unknown) => {
+    if (m === 'stop') return process.exit(0);
+    const j = m as Job;
     const t0 = performance.now();
     const detail = slimDetail(scoreDetail(runCompany(runSettings(base(j.world), j.seed, j.kind))));
-    parentPort!.postMessage({ ...j, detail, ms: performance.now() - t0 } satisfies Done);
+    process.send!({ ...j, detail, ms: performance.now() - t0 } satisfies Done);
   });
 } else {
   const t0 = performance.now();
@@ -53,33 +55,10 @@ if (!isMainThread) {
   const jobs: Job[] = worlds.flatMap((world) => order.flatMap((kind) => seeds.map((seed) => ({ world, seed, kind }))));
   const results: Done[] = [];
   const file = fileURLToPath(import.meta.url);
-  console.log(`Simulated. ${jobs.length} runs (${worlds.join(' and ')}, ${nSeeds} seeds, ${days} days, 16 shipments a week) on ${threads} threads.`);
-  await new Promise<void>((resolve, reject) => {
-    let next = 0,
-      live = 0;
-    const feed = (w: Worker) => {
-      if (next < jobs.length) w.postMessage(jobs[next++]);
-      else {
-        w.postMessage(null);
-        if (--live === 0) resolve();
-      }
-    };
-    for (let i = 0; i < Math.min(threads, jobs.length); i++) {
-      const w = new Worker(file, { workerData: i });
-      live++;
-      w.on('message', (d: Done) => {
-        results.push(d);
-        if (results.length % 20 === 0) console.log(`  ${results.length} of ${jobs.length} runs done, ${((performance.now() - t0) / 60000).toFixed(1)} min`);
-        feed(w);
-      });
-      w.on('error', reject);
-      feed(w);
-    }
-  });
-  void workerData;
+  const printed = new Set<Roughness>();
   const out = join(dirname(file), 'companyscore-result');
   mkdirSync(out, { recursive: true });
-  for (const world of worlds) {
+  function report(world: Roughness) {
     const by = Object.fromEntries(DECIDERS.map((k) => [k, seeds.map((s) => results.find((r) => r.world === world && r.kind === k && r.seed === s)!.detail)])) as Record<DeciderKind, ScoreDetail[]>;
     const c = compareDetails(base(world), seeds, by);
     console.log(`\n=== world: ${world} (simulated) ===`);
@@ -92,6 +71,33 @@ if (!isMainThread) {
     const ms = (k: DeciderKind) => results.filter((r) => r.world === world && r.kind === k).map((r) => r.ms);
     console.log(`\nSeconds a run, run and score, median: ${DECIDERS.map((k) => { const s = ms(k).sort((a, b) => a - b); return `${WAY_LABEL[k]} ${(s[Math.floor(s.length / 2)] / 1000).toFixed(0)}`; }).join('; ')}`);
     writeFileSync(join(out, `${world}.json`), JSON.stringify(c, null, 1));
+    console.log(`(${world} printed at ${((performance.now() - t0) / 60000).toFixed(1)} min)`);
   }
+  console.log(`Simulated. ${jobs.length} runs (${worlds.join(' and ')}, ${nSeeds} seeds, ${days} days, 16 shipments a week) in ${threads} processes.`);
+  await new Promise<void>((resolve, reject) => {
+    let next = 0,
+      live = 0;
+    const feed = (w: ChildProcess) => {
+      if (next < jobs.length) w.send(jobs[next++]);
+      else {
+        w.send('stop');
+        if (--live === 0) resolve();
+      }
+    };
+    for (let i = 0; i < Math.min(threads, jobs.length); i++) {
+      const w = fork(file, [], { env: { ...process.env, COMPANYSCORE_CHILD: String(i + 1) } });
+      live++;
+      w.on('message', (m) => {
+        const d = m as Done;
+        results.push(d);
+        // print a world as soon as all its runs are in, so a long second world never hides the first
+        for (const world of worlds) if (!printed.has(world) && results.filter((r) => r.world === world).length === seeds.length * DECIDERS.length) (printed.add(world), report(world));
+        if (results.length % 20 === 0) console.log(`  ${results.length} of ${jobs.length} runs done, ${((performance.now() - t0) / 60000).toFixed(1)} min`);
+        feed(w);
+      });
+      w.on('error', reject);
+      feed(w);
+    }
+  });
   console.log(`\nWall time: ${((performance.now() - t0) / 60000).toFixed(1)} min. Results also in node_modules/.cache/checks/companyscore-result/.`);
 }
