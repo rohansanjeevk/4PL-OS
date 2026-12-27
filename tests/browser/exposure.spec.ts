@@ -41,7 +41,7 @@ test('worst day: a limit says what it does before it is saved, and the ops room 
   await room.getByLabel('Limit for acting alone in 24 hours').fill('40000');
   await expect(room.getByRole('status', { name: 'Effect on the worst day' })).toContainText('goes from ₹90,000 to ₹1,30,000');
   await room.getByRole('button', { name: 'Save limits' }).click();
-  await expect(room.getByLabel('Acting alone')).toContainText('₹40,000 in any 24 hours. ₹0 used in the last 24 hours');
+  await expect(room.getByLabel('Acting alone', { exact: true })).toContainText('₹40,000 in any 24 hours. ₹0 used in the last 24 hours');
   await page.getByRole('status', { name: 'Limit for acting alone changed' }).getByRole('button', { name: 'The most in a day' }).click();
   await expect(worst).toBeInViewport();
   await expect(worst).toContainText('At most ₹1,30,000');
