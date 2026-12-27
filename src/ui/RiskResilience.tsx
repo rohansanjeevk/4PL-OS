@@ -9,8 +9,10 @@ import {
   ON_TIME_FLOOR, RISK_SCOPES, RISK_SCOPE_LABEL, SUGGESTION_SOURCE_LABEL, playbookErrors, practiceRisk, projectRisk, registerFlags, resilienceNodes,
   resilienceStress, riskBand, riskEntryErrors, riskScore, suggestRisks, type Playbook, type RiskEntry, type RiskScope, type RiskSuggestion,
 } from '@/kernel/risk';
+import { twinTtrTts, type TwinTtrTts } from '@/kernel/stress';
 import { Btn, cx, Empty, Intro, PageHead } from './bits';
 import { RiskCascade } from './RiskCascade';
+import { useTwinModel } from './twinModel';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
 const bandCls = { low: 'text-ok', medium: 'text-amber', high: 'text-red', extreme: 'font-semibold text-red' } as const;
@@ -46,6 +48,35 @@ export function RiskResilience() {
     [nodes, state, shockDays, recoveryDays, assumedCover],
   );
   const atRisk = results.filter((r) => r.atRisk);
+  // Twin TTR/TTS (#751): the same loss run through the twin’s simulated futures, on request because
+  // each node is its own run. Results are keyed to the assumptions they were run under; changing an
+  // assumption hides them rather than leaving a stale simulated figure beside a fresh cover estimate.
+  const model = useTwinModel();
+  const [twin, setTwin] = useState<{ key: string; byNode: Record<string, TwinTtrTts | null> }>({ key: '', byNode: {} });
+  const [twinBusy, setTwinBusy] = useState<string | null>(null);
+  const assumptionsKey = `${shockDays}|${recoveryDays}|${assumedCover}`;
+  const shown = (onlyAtRisk ? atRisk : results).slice(0, 40);
+  const twinTargets = shown.filter((r) => r.node.scope === 'site' || r.node.scope === 'carrier').slice(0, 12);
+  const runTwin = () => {
+    if (!model || twinBusy || !twinTargets.length) return;
+    const key = assumptionsKey;
+    const queue = [...twinTargets];
+    setTwin({ key, byNode: {} });
+    const step = () => {
+      const r = queue.shift();
+      if (!r) return setTwinBusy(null);
+      setTwinBusy(r.node.key);
+      setTimeout(() => {
+        try {
+          const out = twinTtrTts(model, [...k.shipments.values()], Date.now(), r.node, { shockDays, recoveryDays, assumedCoverDays: assumedCover }, r.ttsDays, k.radar?.incidents ?? [], 200);
+          setTwin((x) => (x.key === key ? { key, byNode: { ...x.byNode, [r.node.key]: out } } : x));
+        } finally {
+          step();
+        }
+      }, 20);
+    };
+    step();
+  };
   const [msg, setMsg] = useState('');
   const [form, setForm] = useState({ scope: 'site' as RiskScope, subject: '', title: '', likelihood: 3, impact: 3, owner: '', mitigation: '' });
   const [pb, setPb] = useState({ scenario: '', title: '', trigger: '', steps: '', owner: '', node: '' });
@@ -88,8 +119,8 @@ export function RiskResilience() {
         title={openRisks ? `${openRisks} open risk${openRisks === 1 ? '' : 's'}${flags.byBand.extreme + flags.byBand.high ? `, ${flags.byBand.extreme + flags.byBand.high} high or extreme` : ''}` : 'No open risk on the register'}
         sub={
           <>
-            <Intro className="" more={"The register covers suppliers, lanes, carriers, sites and IT, each with its likelihood, impact, owner and mitigation. Stress tests compare TTR with TTS for each site; the twin’s stress test (Twin → Stress test) simulates the futures themselves."}>
-              What could stop the network, the playbook for each, and whether each site would last until it recovers. Time to recover (TTR) and time to survive (TTS) are assumptions and cover estimates, not measurements.
+            <Intro className="" more={"The register covers suppliers, lanes, carriers, sites and IT, each with its likelihood, impact, owner and mitigation. Stress tests compare TTR with TTS for each node, and the same loss can be run through the twin’s simulated futures beside the cover estimate."}>
+              What could stop the network, the playbook for each, and whether each site would last until it recovers. Time to recover (TTR) and time to survive (TTS) are assumptions and cover estimates, not measurements; the twin column is simulated.
             </Intro>
             {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: risks, playbooks and shipments here are simulated.</div>}
           </>
@@ -198,33 +229,46 @@ export function RiskResilience() {
 
       <h2 className="mt-6 text-section font-semibold">Stress test: time to recover against time to survive</h2>
       <p className="mt-1 max-w-[980px] text-muted">
-        Lose each node in turn. TTR is the shock plus the ramp back to normal; TTS is counted stock cover where a site holds stock, otherwise the assumed cover below. A node where TTR exceeds TTS runs out before it recovers. Try the practice case: lose a port for two weeks (14 days).
+        Lose each node in turn. TTR is the shock plus the ramp back to normal; TTS is counted stock cover where a site holds stock, otherwise the assumed cover below. A node where TTR exceeds TTS runs out before it recovers. Try the practice case: lose a port for two weeks (14 days). The twin column runs the same loss through 200 simulated futures per node: the median recovery time across the shipment-futures the loss actually delays, with its range, and the share of all shipments still to pass through the node that run out before recovering. Shipments due after the node reopens are not delayed and count in that share; TTS stays the cover estimate. Simulated, never measured.
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-1.5 text-muted">Node lost for <input type="number" min={0} max={90} aria-label="Shock days" className={cx(input, 'w-[60px]')} value={shockDays} onChange={(e) => setShockDays(Math.max(0, Number(e.target.value) || 0))} /> days</label>
         <label className="flex items-center gap-1.5 text-muted">then <input type="number" min={0} max={60} aria-label="Recovery days" className={cx(input, 'w-[60px]')} value={recoveryDays} onChange={(e) => setRecoveryDays(Math.max(0, Number(e.target.value) || 0))} /> days to recover</label>
         <label className="flex items-center gap-1.5 text-muted">Assumed cover where none is counted <input type="number" min={0} max={90} aria-label="Assumed cover days" className={cx(input, 'w-[60px]')} value={assumedCover} onChange={(e) => setAssumedCover(Math.max(0, Number(e.target.value) || 0))} /> days</label>
         <label className="flex items-center gap-1.5 text-muted"><input type="checkbox" checked={onlyAtRisk} onChange={(e) => setOnlyAtRisk(e.target.checked)} /> Only nodes at risk</label>
+        <Btn kind="line" busy={!!twinBusy} disabled={!model || !!twinBusy || !twinTargets.length} title={model ? 'Run the first 12 shown site and carrier nodes through the twin, 200 simulated futures each' : 'The twin needs at least 20 shipments in the log to learn from'} onClick={runTwin}>
+          Run in the twin (simulated)
+        </Btn>
+        {!model && <span className="text-muted">The twin needs at least 20 shipments in the log to learn from.</span>}
+        {twin.key && twin.key !== assumptionsKey && !twinBusy && <span className="text-muted">Assumptions changed since the twin run; run it again for fresh simulated figures.</span>}
       </div>
       <table className="mt-2 w-full" aria-label="TTR against TTS by node">
         <thead className="text-left text-[11.5px] text-muted">
           <tr className="border-b border-line">
             <th className="py-1 font-normal">Node lost</th><th className="text-right font-normal">Shipments through it</th>
             <th className="text-right font-normal">TTR (days)</th><th className="text-right font-normal">TTS (days)</th>
-            <th className="text-right font-normal">Shortfall</th><th className="pl-3 font-normal">Playbook</th>
+            <th className="text-right font-normal">Shortfall</th><th className="text-right font-normal">Twin TTR, simulated (days)</th><th className="pl-3 font-normal">Playbook</th>
           </tr>
         </thead>
         <tbody>
-          {(onlyAtRisk ? atRisk : results).slice(0, 40).map((r) => (
+          {shown.map((r) => { const tw = twin.key === assumptionsKey ? twin.byNode[r.node.key] : undefined; return (
             <tr key={r.node.key} className="tnum border-b border-line2">
               <td className="py-1.5">{RISK_SCOPE_LABEL[r.node.scope]}: {subjectName(r.node.scope, r.node.subject)}{r.risks.length > 0 && <span className="ml-1 text-[11px] text-amber">on the register</span>}</td>
               <td className="text-right">{r.node.shipments} ({r.node.clients} clients)</td>
               <td className="text-right">{r.ttrDays.toFixed(0)}</td>
               <td className="text-right">{r.ttsDays.toFixed(1)} <span className="text-[11px] text-muted">({r.node.coverBasis})</span></td>
               <td className={cx('text-right', r.atRisk ? 'font-medium text-red' : 'text-ok')}>{r.atRisk ? `${r.shortfallDays.toFixed(1)} days short` : 'survives'}</td>
+              <td className="text-right" title={tw?.basis}>
+                {r.node.scope !== 'site' && r.node.scope !== 'carrier' ? <span className="text-muted">not simulated</span>
+                  : twinBusy === r.node.key ? <span className="text-muted">running…</span>
+                  : tw === undefined ? <span className="text-muted">not run</span>
+                  : !tw || tw.runsOutShare == null ? <span className="text-muted">no shipments to simulate</span>
+                  : !tw.ttrDays ? <span className="text-muted">none delayed in the futures</span>
+                  : <>{tw.ttrDays.median.toFixed(1)} <span className="text-[11px] text-muted">({tw.ttrDays.lo.toFixed(1)}–{tw.ttrDays.hi.toFixed(1)})</span><div className={cx('text-[11px]', tw.runsOutShare > 0 ? 'text-red' : 'text-ok')}>{Math.round(tw.runsOutShare * 100)}% of futures run out</div></>}
+              </td>
               <td className="pl-3">{r.playbooks.length ? r.playbooks.map((p) => p.scenario).join('; ') : <span className="text-muted">none linked</span>}</td>
             </tr>
-          ))}
+          ); })}
         </tbody>
       </table>
       {onlyAtRisk && !atRisk.length && <p className="mt-2 text-muted">Every node survives this shock on these assumptions. Lengthen the shock or shorten the assumed cover to find the breaking point.</p>}

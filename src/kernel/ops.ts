@@ -112,7 +112,7 @@ export type OpsEvent =
   | { type: 'OPS_PLAN'; plan: Plan }
   | { type: 'OPS_PLAN_DECIDED'; planId: string; approved: string[]; auto: boolean; rejected?: boolean }
   /** an admin setting the room's level and money limits (#247); admin only, see roles.ts */
-  | { type: 'OPS_LIMITS_SET'; level: 0 | 1 | 2; perActionInr: number; perIncidentInr: number }
+  | { type: 'OPS_LIMITS_SET'; level: 0 | 1 | 2; perActionInr: number; perIncidentInr: number; perDayInr?: number }
   /** moves the room ordered with no person approving them, and the limit that let it (#247) */
   | { type: 'OPS_ACTED_ALONE'; planId: string; approved: string[]; costInr: number; limits: Limits; limitsSetBy?: string; limitsSetAt?: number };
 
@@ -148,10 +148,11 @@ export function projectPlans(events: KernelEvent[]): PlanState[] {
 export interface Limits {
   level: 0 | 1 | 2; // 0 brief only, 1 propose and wait, 2 act alone inside the limits
   perActionInr: number; // the most one move may cost to be ordered alone; zero means nothing is ordered alone
-  perIncidentInr: number; // the plan's budget, and the most the moves ordered alone may cost together
+  perIncidentInr: number; // one plan's budget, and the most its moves ordered alone may cost together
+  perDayInr: number; // the most ordered alone in any 24 hours, over every plan (#1395); zero means nothing is ordered alone
 }
 /** Acting alone is off until an admin turns it on: the per-move limit starts at zero (#247, rule 4). */
-export const DEFAULT_LIMITS: Limits = { level: 1, perActionInr: 0, perIncidentInr: 60000 };
+export const DEFAULT_LIMITS: Limits = { level: 1, perActionInr: 0, perIncidentInr: 60000, perDayInr: 0 };
 export interface LimitsState extends Limits {
   by?: string;
   at?: number;
@@ -165,9 +166,10 @@ export interface LimitChange {
   what: 'on' | 'changed' | 'off' | 'set';
 }
 /** whether the room may order anything at all without a person */
-export const actsAlone = (l: Limits) => l.level === 2 && l.perActionInr > 0 && l.perIncidentInr > 0;
-const validLimits = (e: { level?: unknown; perActionInr?: unknown; perIncidentInr?: unknown }) =>
-  (e.level === 0 || e.level === 1 || e.level === 2) && typeof e.perActionInr === 'number' && Number.isFinite(e.perActionInr) && e.perActionInr >= 0 && typeof e.perIncidentInr === 'number' && Number.isFinite(e.perIncidentInr) && e.perIncidentInr >= 0;
+export const actsAlone = (l: Limits) => l.level === 2 && l.perActionInr > 0 && l.perIncidentInr > 0 && l.perDayInr > 0;
+const validLimits = (e: { level?: unknown; perActionInr?: unknown; perIncidentInr?: unknown; perDayInr?: unknown }) =>
+  (e.level === 0 || e.level === 1 || e.level === 2) && typeof e.perActionInr === 'number' && Number.isFinite(e.perActionInr) && e.perActionInr >= 0 && typeof e.perIncidentInr === 'number' && Number.isFinite(e.perIncidentInr) && e.perIncidentInr >= 0 &&
+  (e.perDayInr === undefined || (typeof e.perDayInr === 'number' && Number.isFinite(e.perDayInr) && e.perDayInr >= 0));
 /** Every change to the limits, oldest first. Only a person's setting counts: one written as the system is ignored,
  *  since the limits are an admin's decision (the kernel refuses OPS_LIMITS_SET from anyone but an admin). */
 export function limitChanges(events: KernelEvent[]): LimitChange[] {
@@ -175,7 +177,8 @@ export function limitChanges(events: KernelEvent[]): LimitChange[] {
   let cur: Limits = DEFAULT_LIMITS;
   for (const e of events) {
     if (e.type !== 'OPS_LIMITS_SET' || e.actor === 'system' || !validLimits(e)) continue;
-    const to: Limits = { level: e.level, perActionInr: e.perActionInr, perIncidentInr: e.perIncidentInr };
+    // a setting from before the day had a ceiling has none, so it lets nothing go alone until an admin sets one (#1395)
+    const to: Limits = { level: e.level, perActionInr: e.perActionInr, perIncidentInr: e.perIncidentInr, perDayInr: e.perDayInr ?? 0 };
     const a = actsAlone(cur),
       b = actsAlone(to);
     out.push({ at: e.recordedAt, by: e.actor, from: cur, to, what: !a && b ? 'on' : a && !b ? 'off' : a && b ? 'changed' : 'set' });
@@ -214,17 +217,61 @@ export function actedAlone(events: KernelEvent[]): ActedAlone[] {
     }
   return out.sort((a, b) => b.at - a.at);
 }
+const DAY = 24 * H;
+const moveKey = (sid: string, kind: string, legSeq: number) => `${sid}|${kind}|${legSeq}`;
+/**
+ * What the room ordered with no person approving in the 24 hours before `t`, over every plan, in rupees (#1395). Read from the
+ * moves themselves and from the record of each decision, because a delivered shipment's moves leave the log with it. A move is
+ * made once on a shipment, so one seen twice counts once. A decision with neither a price nor its plan on record leaves no room.
+ */
+export function spentAlone(events: readonly KernelEvent[], t: number): number {
+  const lately = events.filter((e) => e.recordedAt > t - DAY);
+  const plans = new Map<string, Plan>();
+  const cost = new Map<string, number>();
+  const add = (key: string, inr: number) => void cost.set(key, Math.max(cost.get(key) ?? 0, inr));
+  const priced = new Set(lately.flatMap((e) => (e.type === 'OPS_ACTED_ALONE' ? [e.planId] : [])));
+  for (const e of events) if (e.type === 'OPS_PLAN') plans.set(e.plan.id, e.plan);
+  for (const e of lately) {
+    if (e.type === 'MITIGATION' && e.actor === 'system') add(moveKey(e.shipmentId, e.kind, e.legSeq), e.costInr);
+    const alone = e.type === 'OPS_ACTED_ALONE' || (e.type === 'OPS_PLAN_DECIDED' && e.auto && !e.rejected && !priced.has(e.planId));
+    if (!alone || !e.approved.length) continue;
+    const moves = e.approved.map((id) => plans.get(e.planId)?.actions.find((a) => a.id === id));
+    if (moves.every((m) => !!m)) for (const m of moves) add(moveKey(m!.sid, m!.kind, m!.legSeq), m!.costInr);
+    else add(`plan|${e.planId}`, e.type === 'OPS_ACTED_ALONE' ? e.costInr : Infinity);
+  }
+  return [...cost.values()].reduce((a, c) => a + c, 0);
+}
+/**
+ * The last check before the ops room's records are written, whoever wrote them (#1395): acting alone is not turned on without a
+ * ceiling for the day, and nothing ordered alone takes the day over it. `log` holds what was written here and is not back yet.
+ */
+export function guardRoom(written: readonly KernelEvent[], log: () => readonly KernelEvent[], t: number): void {
+  for (const e of written)
+    if (e.type === 'OPS_LIMITS_SET' && (!validLimits(e) || (e.level === 2 && !((e.perDayInr ?? 0) > 0))))
+      throw new Error('Set the most the ops room may order alone in any 24 hours before it may act alone.');
+  if (!written.some((e) => (e.type === 'MITIGATION' && e.actor === 'system') || e.type === 'OPS_ACTED_ALONE' || (e.type === 'OPS_PLAN_DECIDED' && e.auto && e.approved.length > 0))) return;
+  const before = log();
+  const was = spentAlone(before, t);
+  const now = spentAlone([...before, ...written], t);
+  if (now === was && Number.isFinite(was)) return; // the record of moves already counted
+  const lim = projectLimits(before as KernelEvent[]);
+  if (!actsAlone(lim)) throw new Error('The ops room may not order a move alone, so a person must approve.');
+  if (now > lim.perDayInr) throw new Error(overDay(lim, was));
+}
+const overDay = (lim: Limits, spent: number) => `Over the most the ops room may order alone in 24 hours (${Math.round(lim.perDayInr)} INR, ${Number.isFinite(spent) ? `${Math.round(spent)} INR used` : 'use unknown'}), so a person must approve.`;
+
 /** what the room may do without asking: small, clearly worthwhile moves of kinds that have earned it (#247), up to
- *  the limits. Moves only: nothing here contacts a client, which always needs a person (rule 4). */
-export function withinLimits(plan: Plan, lim: Limits, earned: Set<LeverKind>): string[] {
+ *  the limits. Moves only: nothing here contacts a client, which always needs a person (rule 4). `spentInr` is what
+ *  it has ordered alone in the last 24 hours (`spentAlone`): a plan gets only what is left of the day. */
+export function withinLimits(plan: Plan, lim: Limits, earned: Set<LeverKind>, spentInr: number): string[] {
   if (!actsAlone(lim)) return [];
   // only kinds of move that have earned autonomy from their record are ordered alone
   const actions = plan.actions.filter((a) => earned.has(a.kind));
   // only moves that pay for themselves and are within the per-move limit; the best set of them within the
-  // per-incident limit and the plan's capacities
+  // plan's budget, what is left of the day and the plan's capacities
   const caps = new Map((plan.resources ?? []).map((r) => [r.id, r.cap]));
   const items = actions.filter((a) => a.costInr >= 0 && a.costInr <= lim.perActionInr && a.avoidedInr >= a.costInr).map((a) => ({ id: a.id, value: Math.max(1, a.avoidedInr - a.costInr), cost: a.costInr, uses: a.uses ?? [] }));
-  return exact(items, { budget: lim.perIncidentInr, capacity: (r) => caps.get(r) ?? defaultCapacity(r) }).ids;
+  return exact(items, { budget: Math.max(0, Math.min(lim.perIncidentInr, lim.perDayInr - spentInr)), capacity: (r) => caps.get(r) ?? defaultCapacity(r) }).ids;
 }
 
 /** The events that record a person's decision on a plan: the moves ordered, the plan's open exceptions taken
@@ -238,7 +285,7 @@ export function decisionEvents(
   who: string,
   auto: boolean,
   t: number,
-  alone?: { limits: LimitsState; earned: Set<LeverKind> },
+  alone?: { limits: LimitsState; earned: Set<LeverKind>; spentInr: number },
 ): { events: KernelEvent[]; moves: number; exceptions: number } {
   // ids and budget are checked in code, whoever approves (rule 4)
   const known = new Set(plan.actions.map((a) => a.id));
@@ -249,11 +296,12 @@ export function decisionEvents(
   let total = plan.actions.filter((a) => combined.has(a.id)).reduce((s, a) => s + a.costInr, 0);
   if (total > plan.budgetInr) throw new Error(`The moves cost ${Math.round(total)} INR, over the plan's budget of ${Math.round(plan.budgetInr)} INR`);
   // with no person approving, every move must be one the limits in force allow: an earned kind, under the per-move
-  // limit, the set within the per-incident limit (#247). With no limits given, nothing is ordered alone.
+  // limit, the set within the plan's budget (#247) and what is left of the day (#1395). With no limits given, nothing is ordered alone.
   if (auto) {
     if (!alone) throw new Error('No person approved these moves, and no limit for acting alone was given.');
-    const ok = new Set(withinLimits(plan, alone.limits, alone.earned));
+    const ok = new Set(withinLimits(plan, alone.limits, alone.earned, alone.spentInr));
     const over = approved.filter((id) => !ok.has(id));
+    if (over.length && withinLimits(plan, alone.limits, alone.earned, 0).length > ok.size) throw new Error(overDay(alone.limits, alone.spentInr));
     if (over.length) throw new Error(`Not within the limit for acting alone, so a person must approve: ${over.join(', ')}`);
     // the Checker reads each move again (#1189): one with a fault is left in the plan for a person
     const faults = checkMoves(plan, approved, ships);

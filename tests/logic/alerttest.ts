@@ -58,7 +58,7 @@ for (const automatic of [false, true]) {
   // at the price the move really has, since the Checker prices each again before one is ordered alone (#1189)
   const limited = { ...plan, budgetInr: 13000, actions: plan.actions.map((a) => ({ ...a, costInr: 7000 })) };
   const first = decisionEvents(limited, ['a1'], ships, [], 'user-1', automatic, at(6), {
-    limits: { level: 2, perActionInr: 7000, perIncidentInr: 13000 }, earned: new Set(['HOT_BOX']),
+    limits: { level: 2, perActionInr: 7000, perIncidentInr: 13000, perDayInr: 13000 }, earned: new Set(['HOT_BOX']), spentInr: 0,
   }).events;
   const state = projectPlans([{ ...created, plan: limited } as KernelEvent, ...first])[0];
   refused = '';
