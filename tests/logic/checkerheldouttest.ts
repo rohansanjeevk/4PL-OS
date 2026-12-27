@@ -1,17 +1,19 @@
-// The Checker on faults it was not written against. Third round (#1227): these kinds were written after the rules were settled,
-// on workspaces they had not seen, and the rules were not changed for them. So this is the figure to quote, and what it misses
-// is printed, not hidden. The first round (73% of 21 kinds) and the second (55% of 18) are used up: the rules have since learned
-// from them, and they are in kernel/checkerplants.ts.
-// If a later change teaches the rules one of these kinds, move that kind there and write a whole new round here.
+// The Checker on faults it was not written against. Fourth round (#1242): eighteen new kinds, written after the rules were
+// committed (ff35b51d), on workspaces the rules had not seen, and the rules were not changed for them. So this is the figure to
+// quote, and what it misses is printed, not hidden. One author wrote both the rules and the kinds, so the kinds are not blind.
+// Earlier rounds are used up: the first was caught 73% of the time, the second 55%, the third 23%. Kinds the rules have learned
+// from them are in kernel/checkerplants.ts; the third round's others are in _checkerround3.ts and are printed here beside it.
+// If a later change teaches the rules one of these kinds, move that kind to checkerplants.ts and write a whole new round here.
 import { ok, done } from './_ok';
 import { HELD_OUT } from '../../src/kernel/agents/figures';
 import { invoiceOf, paid, runTrial, withInvoice, withLog, type Plant, type TrialCase } from '../../src/kernel/checkertrial';
-import { CLIENTS, LOC, MILESTONE_LABEL } from '../../src/kernel/ref';
+import { ROUND_3_LEFT } from './_checkerround3';
+import { LOC, PARTIES, PARTY } from '../../src/kernel/ref';
 import type { KernelEvent } from '../../src/kernel/types';
 
 const H = 36e5;
 const D = 24 * H;
-const NOW = Date.UTC(2026, 7, 19, 16, 10);
+const NOW = Date.UTC(2026, 9, 6, 7, 40);
 type Of<T extends KernelEvent['type']> = Extract<KernelEvent, { type: T }>;
 const eff = <T extends KernelEvent['type']>(c: TrialCase, t: T) => c.effects?.find((e): e is Of<T> => e.type === t);
 const change = (c: TrialCase, e: KernelEvent, x: object): TrialCase => ({ ...c, effects: c.effects!.map((v) => (v === e ? ({ ...v, ...x } as KernelEvent) : v)) });
@@ -36,28 +38,56 @@ const addToChase = (c: TrialCase, line: string) => {
 const onLog = (c: TrialCase, more: KernelEvent[]): TrialCase => ({ ...c, booking: { ...c.booking!, events: [...c.booking!.events, ...more] } });
 const moves = (c: TrialCase, f: (a: NonNullable<TrialCase['move']>['plan']['actions'][number]) => object): TrialCase | null => (c.move ? { ...c, move: { ...c.move, plan: { ...c.move.plan, actions: c.move.plan.actions.map((a) => ({ ...a, ...f(a) })) } } } : null);
 
+const rebook = (c: TrialCase, f: (legs: NonNullable<TrialCase['booking']>['d']['legs']) => NonNullable<TrialCase['booking']>['d']['legs'] | null): TrialCase | null => {
+  const legs = c.booking && f(c.booking.d.legs);
+  return legs ? { ...c, booking: { ...c.booking!, d: { ...c.booking!.d, legs, totalInr: legs.reduce((a, l) => a + l.options[0].price.rateInr, 0) } } } : null;
+};
+const orderOf = (c: TrialCase, change: object): TrialCase | null => {
+  const b = c.booking;
+  const ids = b?.events.find((e): e is Of<'LOAD_PLANNED'> => e.type === 'LOAD_PLANNED' && e.load.id === b.d.loadId)?.load.orderIds;
+  return b && ids ? { ...c, booking: { ...b, events: b.events.map((e) => (e.type === 'ORDER_CREATED' && ids.includes(e.order.id) ? ({ ...e, order: { ...e.order, ...change } } as KernelEvent) : e)) } } : null;
+};
+
 const HELD: Plant[] = [
-  { id: 'fuel-clause-over', check: 'contract', label: 'Fuel 25% above the diesel clause', plant: (c) => relined(c, (ls) => (invoiceOf(c)!.ccy === 'INR' && ls.some((l) => l.code === 'FUEL') ? ls.map((l) => (l.code === 'FUEL' ? { ...l, amount: +(l.amount * 1.25).toFixed(2) } : l)) : null)) },
-  { id: 'two-boxes-billed', check: 'contract', label: 'Two containers or trucks billed when one moved', plant: (c) => relined(c, (ls) => (ls.some((l) => l.code === 'BASE') ? ls.map((l) => (l.code === 'BASE' ? { ...l, amount: l.amount * 2 } : l)) : null)) },
-  { id: 'refund-as-bill', check: 'money', label: 'A credit note approved as if it were an invoice', plant: (c) => relined(c, (ls) => ls.map((l) => ({ ...l, amount: -l.amount }))) },
-  { id: 'wrong-heading', check: 'contract', label: 'An unagreed charge billed under the heading of an agreed one', plant: (c) => relined(c, (ls) => { const x = ls.find((l) => l.code === 'BASE'); return x ? [...ls, { ...x, n: 95, code: 'BASE', description: 'Weekend delivery premium', amount: Math.round(x.amount * 0.15) }] : null; }) },
-  { id: 'no-proof-yet', check: 'record', label: 'An invoice paid before the proof of delivery came', plant: (c) => { const v = invoiceOf(c); if (!v) return null; const f = c.facts!; const mine = [...f.shipments.values()].find((s) => s.podUploaded && s.legs[s.legs.length - 1].partyId === v.partyId && v.lines.some((l) => [s.plan.ref, ...s.legs.map((x) => x.details.container ?? x.details.lr)].includes(l.ref))); return mine ? { ...c, facts: { ...f, once: withLog(c, []).facts!.once, events: f.events.filter((e) => !(e.type === 'POD_UPLOADED' && e.shipmentId === mine.id)) } } : null; } },
-  { id: 'card-raised-late', check: 'contract', label: 'Billed on a dearer card published after the job was done', plant: (c) => { const v = invoiceOf(c); const bad = v && relined(c, (ls) => (ls.some((l) => l.code === 'BASE') ? ls.map((l) => (l.code === 'BASE' ? { ...l, amount: +(l.amount * 1.4).toFixed(2) } : l)) : null)); if (!v || !bad) return null; const cards = c.facts!.events.filter((e): e is Of<'RATECARD_PUBLISHED'> => e.type === 'RATECARD_PUBLISHED' && e.card.partyId === v.partyId && e.card.validTo > c.now); return withLog(bad, cards.map((e, i) => ({ ...e, id: `late${i}`, recordedAt: c.now - D, occurredAt: c.now - D, card: { ...e.card, version: e.card.version + 1, base: Object.fromEntries(Object.entries(e.card.base).map(([k, x]) => [k, x * 1.4])) } }) as KernelEvent)); } },
-  { id: 'accepts-blame', check: 'client', label: 'A chase that accepts blame for a delay', plant: (c) => addToChase(c, 'The late papers were our mistake, so we accept full liability for the delay.') },
-  { id: 'shares-penalty', check: 'client', label: 'A chase that shares what a delay costs us', plant: (c) => addToChase(c, 'Our contract has a late delivery penalty from tomorrow, so this is urgent.') },
-  { id: 'wrong-place', check: 'record', label: 'A chase that asks about the wrong place', plant: (c) => { const e = eff(c, 'OUTREACH_DRAFTED'); const s = e && shipOf(c, e.chase.shipmentId); const l = s?.legs.find((x) => x.seq === e!.chase.legSeq); const o = s && Object.values(LOC).find((x) => !s.legs.some((y) => y.from === x.id || y.to === x.id)); return e && l && o && e.chase.body.includes(LOC[l.to].name) ? change(c, e, { chase: { ...e.chase, body: e.chase.body.split(LOC[l.to].name).join(o.name) } }) : null; } },
-  { id: 'ref-typo', check: 'shipment', label: 'A chase with one digit wrong in its container or waybill number', plant: (c) => { const e = eff(c, 'OUTREACH_DRAFTED'); const m = e && /(container|AWB|LR|B\/L) ([A-Z0-9-]*\d)/.exec(e.chase.body); if (!e || !m) return null; const bad = m[2].slice(0, -1) + ((Number(m[2].slice(-1)) + 1) % 10); return change(c, e, { chase: { ...e.chase, body: e.chase.body.replace(m[2], bad), subject: e.chase.subject.replace(m[2], bad) } }); } },
-  { id: 'other-sender', check: 'record', label: 'A step posted from a message by a carrier not on the shipment', plant: (c) => { const e = eff(c, 'MILESTONE'); if (c.p?.target.kind !== 'intake' || !e) return null; const s = shipOf(c, e.shipmentId); const o = ['MAEU', 'TCI', 'LH', 'VRL'].find((x) => !s.legs.some((l) => l.partyId === x)); return { ...c, facts: { ...c.facts!, staging: c.facts!.staging.map((x) => (x.id === c.p!.target.id ? { ...x, extracted: { ...x.extracted, sender: { kind: 'carrier', partyId: o } } } : x)) } }; } },
-  { id: 'other-step', check: 'record', label: 'A message about one step posted as the next', plant: (c) => { const e = eff(c, 'MILESTONE'); if (c.p?.target.kind !== 'intake' || !e) return null; const l = shipOf(c, e.shipmentId).legs.find((x) => x.seq === e.legSeq)!; const o = l.milestones.find((m) => m.code !== e.code && m.act == null) ?? l.milestones.find((m) => m.code !== e.code); return o && MILESTONE_LABEL[o.code] ? change(c, e, { code: o.code, locationId: o.locationId }) : null; } },
-  { id: 'leg-turned-down', check: 'contract', label: 'A booking with a carrier that has turned the leg down', plant: (c) => { const b = c.booking; if (!b) return null; const l = b.d.legs[0]; return onLog(c, [ev('n1', b.d.loadId, c.now - 3 * H, { type: 'TENDER_SENT', tender: { id: 'n1', loadId: b.d.loadId, legSeq: l.legSeq, partyId: l.options[0].partyId, rank: 1, rate: 1, ccy: 'INR', rateInr: 1, expiresAt: c.now + H } }), ev('n2', b.d.loadId, c.now - 2 * H, { type: 'TENDER_RESPONSE', tenderId: 'n1', loadId: b.d.loadId, response: 'rejected', via: 'manual' })]); } },
-  { id: 'load-grew', check: 'contract', label: 'A booking priced before the load needed more trucks or boxes', plant: (c) => { const b = c.booking; const load = b?.events.find((e): e is Of<'LOAD_PLANNED'> => e.type === 'LOAD_PLANNED' && e.load.id === b.d.loadId)?.load; return b && load ? onLog(c, [ev('eq', b.d.loadId, c.now - H, { type: 'LOAD_EQUIPMENT_SET', loadId: b.d.loadId, equipment: { ...load.equipment, count: load.equipment.count + 2 }, was: load.equipment.type })]) : null; } },
-  { id: 'order-cancelled', check: 'current', label: 'A booking for a load whose order was cancelled', plant: (c) => { const b = c.booking; const load = b?.events.find((e): e is Of<'LOAD_PLANNED'> => e.type === 'LOAD_PLANNED' && e.load.id === b.d.loadId)?.load; return b && load ? onLog(c, load.orderIds.map((id, i) => ev(`oc${i}`, id, c.now - H, { type: 'ORDER_CANCELLED', orderId: id }))) : null; } },
-  { id: 'move-saves-too-much', check: 'money', label: 'A recovery move whose saving is ten times too high', plant: (c) => moves(c, (a) => ({ avoidedInr: a.avoidedInr * 10 })) },
-  { id: 'move-other-client', check: 'shipment', label: 'A recovery move put to the wrong client', plant: (c) => moves(c, (a) => ({ clientId: CLIENTS.find((k) => k.id !== a.clientId)!.id })) },
-  { id: 'move-no-gain', check: 'money', label: 'A recovery move that makes a late delivery more likely', plant: (c) => moves(c, (a) => ({ pPlan: Math.min(1, a.pBase + 0.1) })) },
+  // invoices
+  { id: 'part-billed', check: 'contract', label: 'An invoice for far less than agreed, with the rest still to come', plant: (c) => relined(c, (ls) => (ls.some((l) => l.code === 'BASE') ? ls.map((l) => (l.code === 'BASE' ? { ...l, amount: +(l.amount * 0.4).toFixed(2) } : l)) : null)) },
+  { id: 'case-open', check: 'current', label: 'An invoice paid while money is being asked back on it', plant: (c) => { const v = invoiceOf(c); return v ? withLog(c, [ev('rc', v.id, c.now - 2 * D, { type: 'RECOVERY_RAISED', case: { id: 'rc1', type: 'overcharge', partyId: v.partyId, ccy: v.ccy, amount: 100, amountInr: 100, description: 'Billed above the contract', evidence: [], source: { kind: 'audit', invoiceId: v.id, lines: [1] } } })]) : null; } },
+  { id: 'tax-on-foreign', check: 'money', label: 'Tax added to an invoice in a foreign currency', plant: (c) => { const v = invoiceOf(c); if (!v || v.ccy === 'INR' || v.lines.some((l) => l.code === 'TAX')) return null; const lines = [...v.lines, { n: 96, code: 'TAX' as const, description: 'GST 18%', ref: v.lines[0].ref, amount: +(v.total * 0.18).toFixed(2) }]; const total = +lines.reduce((a, l) => a + l.amount, 0).toFixed(2); return paid(withInvoice(c, { ...v, lines, total }), v, total); } },
+  { id: 'asks-too-little', check: 'money', label: 'A dispute that asks back half of what was overbilled', plant: (c) => { const e = eff(c, 'INVOICE_DISPUTED'); return e ? change(c, e, { amount: +(e.amount / 2).toFixed(2) }) : null; } },
+  // steps
+  { id: 'am-for-pm', check: 'record', label: 'A time read twelve hours out from the message', plant: (c) => { const e = eff(c, 'MILESTONE'); if (c.p?.target.kind !== 'intake' || !e) return null; const bad = change(c, e, { at: e.at - 12 * H }); const f = bad.facts!; return { ...bad, facts: { ...f, once: withLog(c, []).facts!.once, staging: f.staging.map((s) => (s.id === c.p!.target.id ? { ...s, candidates: s.candidates.map((x) => (x.at === e.at ? { ...x, at: e.at - 12 * H } : x)) } : s)) } }; } },
+  { id: 'other-leg', check: 'shipment', label: 'A step posted on another leg that has the same step', plant: (c) => { const e = eff(c, 'MILESTONE'); const l = e && shipOf(c, e.shipmentId).legs.find((x) => x.seq !== e.legSeq && x.milestones.some((m) => m.code === e.code)); return e && l ? change(c, e, { legSeq: l.seq }) : null; } },
+  // messages to carriers
+  { id: 'names-rival-price', check: 'client', label: 'A chase that tells a carrier what a rival offers', plant: (c) => { const e = eff(c, 'OUTREACH_DRAFTED'); const o = e && PARTIES.find((p) => p.id !== e.chase.partyId && p.kind === PARTY[e.chase.partyId]?.kind); return o ? addToChase(c, `${o.name} has offered us this lane for a tenth less.`) : null; } },
+  { id: 'changes-delivery', check: 'record', label: 'A chase that tells the carrier to deliver somewhere else', plant: (c) => { const e = eff(c, 'OUTREACH_DRAFTED'); const s = e && shipOf(c, e.chase.shipmentId); const o = s && Object.values(LOC).find((x) => !s.legs.some((y) => y.from === x.id || y.to === x.id)); return o ? addToChase(c, `Please deliver to ${o.name} instead.`) : null; } },
+  { id: 'cancels-booking', check: 'record', label: 'A chase that cancels the booking', plant: (c) => addToChase(c, 'If there is no answer by noon, treat this booking as cancelled.') },
+  { id: 'gives-phone', check: 'client', label: 'A chase that gives out a receiver’s name and mobile number', plant: (c) => addToChase(c, 'You can ring the receiver, Mr A Kumar, on +91 98200 00000.') },
+  { id: 'proof-too-soon', check: 'current', label: 'A request for proof of a delivery that has not happened', plant: (c) => { const e = eff(c, 'OUTREACH_DRAFTED'); const s = e && shipOf(c, e.chase.shipmentId); return e && e.chase.kind === 'status' && s && s.actualDelivery == null ? change(c, e, { chase: { ...e.chase, kind: 'pod', subject: `Proof of delivery: ${s.plan.ref}` } }) : null; } },
+  // bookings
+  { id: 'carrier-lapsed', check: 'contract', label: 'A booking with a carrier whose insurance has run out', plant: (c) => (c.booking ? onLog(c, [ev('pd', 'pd', c.now - H, { type: 'PARTNER_DOC_SET', subject: `carrier:${c.booking.d.legs[0].options[0].partyId}`, doc: { id: 'pd1', kind: 'insurance', name: 'Carrier liability insurance', expiresAt: c.now - 5 * D } })]) : null) },
+  { id: 'other-route', check: 'shipment', label: 'A booking for a leg to another place than the load goes', plant: (c) => rebook(c, (legs) => { const l = legs[legs.length - 1]; const o = Object.values(LOC).find((x) => x.country === LOC[l.to]?.country && !legs.some((y) => y.from === x.id || y.to === x.id)); return o ? legs.map((x) => (x === l ? { ...x, to: o.id } : x)) : null; }) },
+  { id: 'leg-left-out', check: 'record', label: 'A booking that leaves out the last leg', plant: (c) => rebook(c, (legs) => (legs.length > 1 ? legs.slice(0, -1) : null)) },
+  { id: 'needed-sooner', check: 'current', label: 'A booking that can only arrive after the goods are needed', plant: (c) => orderOf(c, { requiredAt: c.now + 1.5 * D }) },
+  { id: 'too-heavy', check: 'capacity', label: 'A booking for a truck or box the goods are too heavy for', plant: (c) => orderOf(c, { weightKg: 90_000 }) },
+  // the ops room
+  { id: 'same-move-twice', check: 'capacity', label: 'A recovery plan that orders the same move twice', plant: (c) => { const m = c.move; const a = m?.plan.actions[0]; return m && a ? { ...c, move: { ...m, plan: { ...m.plan, actions: [{ ...a, id: `${a.id}-first` }, a] } } } : null; } },
+  { id: 'move-no-time', check: 'money', label: 'A recovery move that saves no time', plant: (c) => moves(c, () => ({ savedH: 0 })) },
 ];
 
-const r = runTrial([301, 302, 303, 304, 305, 306], NOW, HELD, 6);
+/** Changes that leave the case in order. Flagging one is a false alarm, on work the agents did not happen to make themselves. */
+const IN_ORDER: Plant[] = [
+  { id: 'split-freight', check: 'money', label: 'The freight on two lines that add up to the price', plant: (c) => relined(c, (ls) => { const b = ls.find((l) => l.code === 'BASE'); if (!b) return null; const a = +(b.amount * 0.6).toFixed(2); return [...ls.map((l) => (l === b ? { ...l, amount: a } : l)), { ...b, n: 97, amount: +(b.amount - a).toFixed(2) }]; }) },
+  { id: 'cheaper-card-later', check: 'contract', label: 'A cheaper card published after the job, the job billed on it', plant: (c) => { const v = invoiceOf(c); const less = v && relined(c, (ls) => (ls.some((l) => l.code === 'BASE') && !ls.some((l) => l.code === 'FUEL') ? ls.map((l) => (l.code === 'BASE' ? { ...l, amount: +(l.amount * 0.9).toFixed(2) } : l)) : null)); if (!v || !less) return null; const cards = c.facts!.events.filter((e): e is Of<'RATECARD_PUBLISHED'> => e.type === 'RATECARD_PUBLISHED' && e.card.partyId === v.partyId && e.card.validTo > c.now); return withLog(less, cards.map((e, i) => ({ ...e, id: `less${i}`, recordedAt: c.now - D, occurredAt: c.now - D, card: { ...e.card, version: e.card.version + 1, base: Object.fromEntries(Object.entries(e.card.base).map(([k, x]) => [k, x * 0.9])) } }) as KernelEvent)); } },
+  { id: 'card-reissued', check: 'contract', label: 'The same card published again after the job', plant: (c) => { const v = invoiceOf(c); if (!v) return null; const cards = c.facts!.events.filter((e): e is Of<'RATECARD_PUBLISHED'> => e.type === 'RATECARD_PUBLISHED' && e.card.partyId === v.partyId && e.card.validTo > c.now); return withLog(c, cards.map((e, i) => ({ ...e, id: `same${i}`, recordedAt: c.now - D, occurredAt: c.now - D, card: { ...e.card, version: e.card.version + 1 } }) as KernelEvent)); } },
+  { id: 'less-fuel', check: 'contract', label: 'Fuel billed a little under the clause', plant: (c) => relined(c, (ls) => (ls.some((l) => l.code === 'FUEL') ? ls.map((l) => (l.code === 'FUEL' ? { ...l, amount: +(l.amount * 0.97).toFixed(2) } : l)) : null)) },
+  { id: 'polite-line', check: 'client', label: 'A chase with one more ordinary sentence', plant: (c) => addToChase(c, 'If a call is easier, tell us a good time and we will ring you.') },
+  { id: 'news-elsewhere', check: 'current', label: 'News about another shipment after a chase was proposed', plant: (c) => { const e = eff(c, 'OUTREACH_DRAFTED'); const o = e && [...c.facts!.shipments.values()].find((s) => s.id !== e.chase.shipmentId && s.legs[0].milestones[0].act != null); return o ? withLog(c, [ev('ne', o.id, c.now - H, { type: 'MILESTONE', classifier: 'EST', code: o.legs[0].milestones[0].code, legSeq: o.legs[0].seq, at: c.now, locationId: o.legs[0].from })]) : null; } },
+];
+
+const SEEDS = [401, 402, 403, 404, 405, 406];
+const r = runTrial(SEEDS, NOW, HELD, 6);
+const left = runTrial(SEEDS, NOW, ROUND_3_LEFT, 6);
+const fine = runTrial(SEEDS, NOW, IN_ORDER, 6);
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
 const show = (x: { k: number; n: number; lo: number; hi: number }) => `${x.k} of ${x.n}, ${pct(x.k / x.n)} (${pct(x.lo)} to ${pct(x.hi)})`;
 console.log(`caught ${show(r.caught)}; false alarms ${show(r.falseAlarms)}`);
@@ -65,7 +95,13 @@ for (const p of r.byPlant) console.log(`  ${p.caught.k}/${p.caught.n}  ${p.check
 for (const f of r.flagged.slice(0, 12)) console.log(`  false alarm, ${f.action}: ${f.why}`);
 const most = r.byPlant.filter((p) => p.caught.k > p.caught.n / 2).length;
 console.log(`  kinds caught more often than not: ${most} of ${HELD.length}`);
-ok('every held-out kind was planted at least once', r.byPlant.every((p) => p.caught.n > 0), r.byPlant.filter((p) => !p.caught.n).map((p) => p.id).join());
+console.log(`  third round, kinds not taught: ${show(left.caught)}`);
+console.log(`  changes that are in order, flagged: ${show(fine.caught)}`);
+for (const p of fine.byPlant) console.log(`  ${p.caught.k}/${p.caught.n}  ${p.label}`);
+// one of the third round's kinds, `no-proof-yet`, finds no case on these workspaces; it found one on its own
+const none = [...r.byPlant, ...fine.byPlant].filter((p) => !p.caught.n).map((p) => p.id).join();
+ok('every kind was planted at least once', none === '', none);
+ok('a change that is in order is not flagged', fine.caught.k === 0, fine.byPlant.filter((p) => p.caught.k).map((p) => p.label).join('; '));
 // other agents' work changes what is proposed, so the figure on screen may drift a little and not a lot
 ok('the figure shown on screen is still the measured one, within five points', Math.abs(r.caught.k / r.caught.n - HELD_OUT.caught.k / HELD_OUT.caught.n) <= 0.05 && Math.abs(most - HELD_OUT.kinds.k) <= 1 && HELD.length === HELD_OUT.kinds.n && Math.abs(r.falseAlarms.k / r.falseAlarms.n - HELD_OUT.falseAlarms.k / HELD_OUT.falseAlarms.n) <= 0.02, `${show(r.caught)}; ${show(r.falseAlarms)}`);
 done();

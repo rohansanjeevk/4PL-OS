@@ -16,7 +16,9 @@ import { openTab } from './paths';
 import { AgentMark } from './AgentMark';
 import { CheckerPanel, CheckNote } from './Checker';
 import { Exposure, ExposureLine } from './Exposure';
+import { SharedUnset } from './ActingAloneBanner';
 import { Rehearsed } from './Rehearsed';
+import { ReceiptButton } from './ReceiptButton';
 import { lastRun, stampRun } from './AgentRuns';
 import { Def } from './Explore';
 import { Btn, Chevron, cx, Intro, PageHead, SectionHead, Stat } from './bits';
@@ -201,6 +203,8 @@ function StopButton({ scope }: { scope: StopScope }) {
   );
 }
 
+const receiptTitle = (p: BookedProposal) => (p.title.includes(p.target.ref) ? p.title : `${p.title}: ${p.target.ref}`);
+
 function Card({ p }: { p: BookedProposal }) {
   const k = useKernel();
   const ui = useUi();
@@ -262,6 +266,7 @@ function Card({ p }: { p: BookedProposal }) {
               <Btn disabled={act.busy || k.role === 'viewer'} onClick={() => setOther('refused')}>
                 Refuse
               </Btn>
+              <ReceiptButton of={{ proposalId: p.id }} title={receiptTitle(p)} />
               {blocked && <span className="text-small text-muted">{blocked}</span>}
             </div>
           ) : (
@@ -393,6 +398,7 @@ function DutyDetail({ id, f, mode }: { id: DutyId; f: DutyFigures; mode: AgentMo
           {field('perActionInr', 'Most for one action (₹)', 500)}
           {field('perDayInr', 'Most together (₹)', 1000)}
           {!(cur.perDay > 0) && <p className="text-small text-muted">At 0 actions, nothing is done alone.</p>}
+          {mode === 'alone' && inForce.perDay > 0 && inForce.perDayInr > 0 && <SharedUnset what="nothing that spends money is done alone" />}
           {draft && <ExposureLine change={{ duty: id, limits: draft }} />}
           {draft && (
             <div className="flex gap-1.5">
@@ -462,7 +468,7 @@ function DutyDetail({ id, f, mode }: { id: DutyId; f: DutyFigures; mode: AgentMo
                     {p.done!.moneyInr ? ` · ${inr(p.done!.moneyInr)}` : ''}
                     {p.outcome ? ` · ${p.outcome.why}` : ''}
                   </span>
-                  {p.done!.outside && <span className="text-red"> Outside the settings: {p.done!.outside}</span>}
+                  {p.done!.outside && <span className="text-red"> Outside the settings: {p.done!.outside}</span>} <ReceiptButton of={{ proposalId: p.id }} title={receiptTitle(p)} plain />
                 </li>
               ))}
             </ul>

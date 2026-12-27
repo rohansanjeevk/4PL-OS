@@ -25,8 +25,6 @@ import { ROAD_KM, ROAD_KM_SOURCE } from './roadkm.gen';
 import type { KernelEvent } from './types';
 import { LOC } from './ref';
 import { km as greatCircleKm } from './places';
-import { resolveLocation } from './intake';
-import { missingFields, sheetDate, toRecords, type RowError, type SheetMapping } from './sheets';
 import { projectDiesel, projectPlaceDiesel, weekLabel, weekStart, type DieselEntry } from './surcharges';
 
 const D = 864e5;
@@ -230,7 +228,7 @@ export interface CostLeg {
 }
 const r0 = (v: number) => Math.round(v);
 const inr = (v: number) => `₹${r0(v).toLocaleString('en-IN')}`;
-const placeName = (id: string) => LOC[id]?.name ?? id;
+export const placeName = (id: string) => LOC[id]?.name ?? id;
 const LINE_LABEL: Record<CostLine['key'], string> = { fuel: 'Fuel', tolls: 'Tolls', driver: 'Driver', wear: 'Maintenance and tyres', empty: 'Empty return', margin: 'Transporter margin' };
 
 /** The diesel price for a trip starting at `place` at `at`, from the latest week with a price no more than the
@@ -371,49 +369,6 @@ export function truckFromText(s: string): Truck | undefined {
   if (isTruck(v)) return v;
   return TRUCK_WORDS.find(([re]) => re.test(v))?.[1];
 }
-/** Rows of tolls per lane and truck. A second row for the same lane and truck is an error. */
-export function readTolls(rows: string[][], m: SheetMapping): { tolls: TollEntry[]; errors: RowError[]; rows: number } {
-  const { records } = toRecords(rows);
-  const miss = missingFields(m, 'tolls');
-  if (miss.length) return { tolls: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
-  const out = new Map<string, TollEntry>();
-  const errors: RowError[] = [];
-  for (const { row, r } of records) {
-    const g = (k: string) => (m[k] ? (r[m[k]] ?? '') : '');
-    const from = resolveLocation(g('from'));
-    const to = resolveLocation(g('to'));
-    const truck = truckFromText(g('truck'));
-    const toll = Number(g('toll').replace(/[,\s₹]/g, '').replace(/(inr|rs\.?)$/i, ''));
-    const pl = g('plazas').trim();
-    const plazas = pl ? Number(pl) : undefined;
-    const checkedAt = sheetDate(g('checked'), 'Asia/Kolkata');
-    const err: string[] = [];
-    if (!from) err.push(`unknown place "${g('from')}"`);
-    if (!to) err.push(`unknown place "${g('to')}"`);
-    if (!truck) err.push(`unknown truck "${g('truck')}"; use Tata 407, 20 ft SXL or 32 ft MXL`);
-    if (!(toll >= 0 && toll <= 1e6) || g('toll').trim() === '') err.push(`toll "${g('toll')}" is not ₹ a trip`);
-    if (plazas != null && !(Number.isInteger(plazas) && plazas >= 0 && plazas <= 200)) err.push(`plazas "${pl}" is not a whole number`);
-    if (checkedAt == null) err.push(`unreadable date "${g('checked')}"`);
-    if (err.length || !from || !to || !truck || checkedAt == null) {
-      errors.push(...err.map((msg) => ({ row, msg })));
-      continue;
-    }
-    const t: TollEntry = { from, to, truck, inrPerTrip: toll, checkedAt, ...(plazas != null ? { plazas } : {}) };
-    const bad = tollErrors(t);
-    if (bad.length) {
-      errors.push(...bad.map((msg) => ({ row, msg })));
-      continue;
-    }
-    const k = tollKey(from, to, truck);
-    if (out.has(k)) {
-      errors.push({ row, msg: `a second toll for ${placeName(from)} to ${placeName(to)}, ${truck}` });
-      continue;
-    }
-    out.set(k, t);
-  }
-  return { tolls: [...out.values()], errors, rows: records.length };
-}
-
 /** Sample tolls for the sandbox (the screen gates the button on canSimulate): made-up fees, about ₹2.6 a km for a 32 ft truck. */
 export function sampleTollRows(legs: CostLeg[], now: number, seed = 1): string[][] {
   const rows: string[][] = [['From', 'To', 'Truck', 'Toll ₹ a trip', 'Plazas', 'Checked on']];

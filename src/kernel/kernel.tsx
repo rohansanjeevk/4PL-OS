@@ -1,3 +1,4 @@
+import * as clock from './clock';
 import { scheduleErrors } from './freetime';
 import { PRACTICE_KIND_KEY, effectiveKind, type TeamKind } from './teamkind';
 import { planRefusal, planUsage, projectPlan, type PlanAction } from './plans';
@@ -73,7 +74,7 @@ import { applyReference, type Client, type CustomRef, type Location, type Party 
 import { applyLanes, laneById, laneErrors, lanesFor, laneServes, type Lane } from './lanes';
 import { checkGroup, planGroups, projectReplan, REPLAN_EVENT_TYPES, replanKey, toCheck } from './replan';
 import { projectRoadTime } from './roadtime';
-import { creditErrors, draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoiceState, type ClientRate, type InvoiceLineOut } from './billing';
+import { creditErrors, draftInvoice, projectBilling, revenueFor, type BillRow, type ClientInvoiceState, type ClientRate, type DraftInvoiceOptions, type InvoiceLineOut } from './billing';
 import { cleanGstSettings, collected, creditSplit, projectGst, type GstSettings } from './gst';
 import { collectedTax, creditTax, entityForClient, projectTaxMarkets, type MarketContext } from './taxmarkets';
 import { invoiceLines as returnInvoiceLines, projectGoodsReturns } from './returns';
@@ -91,7 +92,8 @@ import { bookingArrival, bookingEvents, bookingTrial, trialKey, cancelBookingEve
 import { guardNegotiation, isNegotiationEvent, openNegotiation, replyEvents, stopNegotiation, type Subject } from './negotiation';
 import { fitSteps } from './twin';
 import type { Rehearsal, Trial } from './agents/rehearse';
-import { decisionEvents, projectLimits, projectPlans, type Plan, type PlanState } from './ops';
+import { guardShared, sharedLeft } from './sharedlimit';
+import { decisionEvents, guardRoom, projectLimits, projectPlans, spentAlone, type Plan, type PlanState } from './ops';
 import { earnedKinds, projectBars, standings } from './autonomy';
 import { acceptance, decidedMoves } from './overrides';
 type Panel = Awaited<ReturnType<(typeof sources)['network']['load']>>;
@@ -180,7 +182,8 @@ export interface KernelApi {
   cards: Map<string, Scorecard>;
   createOrders: (orders: Order[], source: 'manual' | 'csv' | 'sim') => Promise<void>;
   cancelOrder: (id: string) => Promise<void>;
-  planLoad: (orderIds: string[], laneId: string, opts: { simulated: boolean; autopilot: boolean }) => Promise<string>;
+  /** `startAt`: a later start than the orders' ready time, chosen by a plan (#1386) */
+  planLoad: (orderIds: string[], laneId: string, opts: { simulated: boolean; autopilot: boolean; startAt?: number }) => Promise<string>;
   cancelLoad: (load: LoadState) => Promise<void>;
   /** Set the container option of a load still being planned, before any tender (#180). */
   setLoadEquipment: (loadId: string, equipment: Equipment) => Promise<void>;
@@ -340,7 +343,7 @@ export interface KernelApi {
   claimStep: (claimId: string, shipmentId: string, step: { type: 'CLAIM_NOTICE_SENT' | 'CLAIM_FILED'; ref?: string; amount?: number } | { type: 'CLAIM_SETTLED'; recovered: number; ccy: Ccy; note?: string } | { type: 'CLAIM_CLOSED'; outcome: 'rejected' | 'withdrawn'; note?: string }) => Promise<void>;
   saveClientRate: (r: ClientRate, removed?: boolean) => Promise<void>;
   /** gstPct is used only when the invoice cannot be split by state (#384): the team's or the client's state is not known */
-  draftClientInvoice: (clientId: string, from: number, to: number, gstPct: number) => Promise<string | null>;
+  draftClientInvoice: (clientId: string, from: number, to: number, gstPct: number, options?: DraftInvoiceOptions) => Promise<string | null>;
   /** the team's GSTIN, state, rates per SAC code and reverse-charge rate (#384), or the defaults */
   gst: GstSettings & { setBy?: string; setAt?: number };
   saveGstSettings: (s: GstSettings) => Promise<void>;
@@ -561,7 +564,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const [stagingDocs, setStagingDocs] = useState<RawDoc[]>([]);
   const [archiveDocs, setArchiveDocs] = useState<RawDoc[]>([]);
   const [confirmed, setConfirmed] = useState(false);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(clock.now());
   const [pending, setPending] = useState(0);
   const [fatal, setFatal] = useState<string | null>(null);
   const [me, setMe] = useState('local-user');
@@ -591,7 +594,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const [workspace, setWorkspaceState] = useState<Workspace>(ls.get('fourpl.ws') === 'live' ? 'live' : 'sandbox');
   const wsRef = useRef(workspace);
   wsRef.current = workspace;
+  // the live workspace runs on the real clock only (#1378): entering it puts the real clock back
+  useEffect(() => clock.clockWorkspace(workspace), [workspace]);
   const setWorkspace = (w: Workspace) => {
+    clock.clockWorkspace(w);
     setWorkspaceState(w);
     ls.set('fourpl.ws', w);
   };
@@ -728,8 +734,12 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   // exception. A threshold crossed between slots is picked up at the next slot, at most five minutes
   // later; the countdown to it keeps ticking on `now` itself (#675).
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 20_000);
-    return () => clearInterval(t);
+    const t = setInterval(() => setNow(clock.now()), 20_000);
+    const off = clock.onClock(() => setNow(clock.now())); // a set clock shows at once (#1378)
+    return () => {
+      clearInterval(t);
+      off();
+    };
   }, []);
   const coarseSlot = Math.floor(now / 300_000);
   const minuteSlot = Math.floor(now / 60_000);
@@ -828,7 +838,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       return;
     }
     let dead = false;
-    const t = Date.now();
+    const t = clock.now();
     const live = [...baseShipments.values()].filter((s) => !s.actualDelivery);
     const delivered = [...baseShipments.values(), ...archived.values()].filter((s) => s.actualDelivery);
     const ctx = { hc: new HistCache(delivered), net: new NetIndex([...baseShipments.values(), ...archived.values()]) };
@@ -909,7 +919,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const planGate = useRef<(a: PlanAction, adding?: number) => void>(() => {});
   planGate.current = (a, adding) => {
     if (wsRef.current !== 'live') return;
-    const why = planRefusal(projectPlan(events), planUsage(events, [...shipments.values(), ...archived.values()], Date.now()), a, { adding });
+    const why = planRefusal(projectPlan(events), planUsage(events, [...shipments.values(), ...archived.values()], clock.now()), a, { adding });
     if (why) throw new Error(why);
   };
   // AI off for a client (#487): every call to Claude passes the guard in ai.ts, which holds back a prompt carrying
@@ -958,7 +968,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       sources.network.reset();
       lastWorldRev.current = worldRev;
     }
-    const t = setTimeout(() => sources.network.load(Date.now()).then((p) => !dead && setPanel(p)).catch(() => {}), 400);
+    const t = setTimeout(() => sources.network.load(clock.now()).then((p) => !dead && setPanel(p)).catch(() => {}), 400);
     return () => {
       dead = true;
       clearTimeout(t);
@@ -971,13 +981,13 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (!panel && radarSource === 'network') return null;
     const own = [...shipments.values(), ...archived.values()];
     const ix = new ObsIndex(radarSource === 'network' && panel ? [...panel.ships, ...own] : own);
-    return { ix, radar: computeRadar(ix, [...shipments.values()], Date.now()) };
+    return { ix, radar: computeRadar(ix, [...shipments.values()], clock.now()) };
     // re-sense every couple of minutes, or when something new is reported
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panel, effSource, events.length, archived, radarSlot, evoOut, workspace]);
   const radar = sensed?.radar ?? null;
   const radarRaised = useProjection(vk(['RADAR_RAISED']), () => radarRaisedAt(events));
-  const radarHits = useMemo(() => radarHitsOf(radar, radarRaised, Date.now()), [radar, radarRaised]);
+  const radarHits = useMemo(() => radarHitsOf(radar, radarRaised, clock.now()), [radar, radarRaised]);
   const eventIds = useMemo(() => new Set(events.map((e) => e.id)), [events]);
   // finance's FX entries override the sample rates everywhere money is converted
   const fxLatest = useMemo(() => {
@@ -1103,7 +1113,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const roadOk = (o: OrderState) => lanesFor(o.origin, o.destination, o.clientId).some((l) => l.legs.every((g) => g.mode === 'road'));
     // checked once per page for each set of facts and thresholds: a check that found nothing is not run again until either changes
     const th = JSON.stringify(replan.thresholds);
-    const todo = toCheck(planGroups({ loads: ord.loads, orders: ord.orders, road: roadSet, warnings: weatherWarnings, now: Date.now(), roadOk }), replan)
+    const todo = toCheck(planGroups({ loads: ord.loads, orders: ord.orders, road: roadSet, warnings: weatherWarnings, now: clock.now(), roadOk }), replan)
       .filter((g) => !replanChecked.current.has(`${replanKey(g.key, g.fingerprint)}|${th}`))
       .slice(0, 4);
     if (!todo.length) return;
@@ -1114,7 +1124,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       for (const g of todo) {
         const p = await checkGroup(g, replan.thresholds, ord.orders).catch(() => null);
         if (!p) continue;
-        const t = Date.now();
+        const t = clock.now();
         await writeEvent({ id: evtId('system', 'replan', p.id), aggregateId: `_replan:${p.groupKey}`, shipmentId: '_replan', type: 'REPLAN_RAISED', proposal: p, occurredAt: t, recordedAt: t, source: 'system', actor: 'system' } as KernelEvent).catch(() => {});
       }
     })(), 6000);
@@ -1173,13 +1183,20 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const teachCtx = useRef<() => TeachCtx>(() => {
     throw new Error('not connected');
   });
-  const agentsWritten = useRef<KernelEvent[]>([]); // agent documents written here and not yet back in the log
+  // what agents, bookings and the ops room wrote here and is not yet back in the log. Every gate reads the one list, so that no two
+  // of them can each use the last of the limit they share (#1459)
+  const held = useRef<{ ws: Workspace; event: KernelEvent }[]>([]);
   const bookingCtx = useRef<() => BookingCtx>(() => {
     throw new Error('not connected');
   });
-  const bookingWritten = useRef<KernelEvent[]>([]); // booking documents written here and not yet back in the log
+  const roomLog = useRef<() => KernelEvent[]>(() => {
+    throw new Error('not connected');
+  });
   const put = useCallback(async (path: string, data: Record<string, unknown>) => {
     if (!queue.current) throw new Error('not connected');
+    // nothing is written on live while the clock is set, so a live `recordedAt` is always the real time (#1378)
+    const clockNo = clock.liveClockRefusal(wsRef.current);
+    if (clockNo) throw new clock.ClockRefused(clockNo);
     // Shared stores cannot enforce this event yet; neither direct nor batch writes may submit it.
     const document = data as { kind?: string; event?: { type?: string }; events?: { type?: string }[] };
     const pending = document.kind === 'event' ? [document.event] : document.kind === 'batch' ? document.events ?? [] : [];
@@ -1187,7 +1204,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       throw new Error('Emission factors are available only in local storage until shared permissions are enforced.');
     // role permissions, action by action: the kernel refuses what the role may not write, whatever the screen did
     // agents (#1181): what a desk or a stopped agent may write is decided from the log, before anything else is looked at.
-    // Nothing is awaited between the check and `agentsWritten`, so two writes at once cannot both use the last of a limit
+    // Nothing is awaited between the checks and `held`, so two writes at once cannot both use the last of a limit
     const written = pending as KernelEvent[];
     // a taught routine (#1190) is written only as its own code writes it now, test on past cases included
     if (isTaughtDoc(written)) (await import('./agents/taught')).guardTaught(written, teachCtx.current());
@@ -1207,18 +1224,19 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       guardNegotiation(pending as KernelEvent[], bookingCtx.current(), (e) => e.type === 'AGENT_DECIDED' || e.type === 'AGENT_DONE');
     }
     guardAutopilot(written, () => bookingCtx.current()); // the autopilot is held to the same limits and record (#1209)
+    guardRoom(written, () => roomLog.current(), clock.now()); // the ops room's ceiling for a day, over every plan (#1395)
+    guardShared(written, () => roomLog.current(), clock.now(), wsRef.current); // and the one limit every agent shares (#1459)
     // a live event document has its own path, so the sandbox and live copies of one event never share one (#303)
     // a batch too big for one shared-store document goes as parts that each fit (#918)
     const q = queue.current;
-    // held from here, before the write lands, so the next booking counts this one against the limits
-    if (byAgent) agentsWritten.current = [...agentsWritten.current, ...written];
-    const held = booking || written.some((e) => e.type === 'TENDER_SENT' && e.actor === 'system'); // the autopilot's too
-    if (held) bookingWritten.current.push(...(pending as KernelEvent[]));
+    // held from here, before the write lands, so the next step counts this one against the limits
+    const whole = byAgent || booking || written.some((e) => e.type === 'TENDER_SENT' && e.actor === 'system'); // the autopilot's too
+    const mine = written.filter((e) => whole || e.type === 'AGENT_SHARED_LIMIT_SET' || e.type === 'OPS_PLAN' || e.type === 'OPS_PLAN_DECIDED' || e.type === 'OPS_ACTED_ALONE' || e.type === 'OPS_LIMITS_SET' || e.type === 'MITIGATION').map((event) => ({ ws: wsRef.current, event }));
+    if (mine.length) held.current = [...held.current, ...mine];
     try {
       await Promise.all(fitDoc(workspacePath(path, wsRef.current), stampWorkspace(path, data, wsRef.current)).map((d) => q.put(d.path, d.data)));
     } catch (e) {
-      if (byAgent) agentsWritten.current = agentsWritten.current.filter((x) => !written.includes(x));
-      if (held) bookingWritten.current = bookingWritten.current.filter((x) => !(pending as KernelEvent[]).includes(x));
+      if (mine.length) held.current = held.current.filter((x) => !mine.includes(x));
       throw e;
     }
   }, [backend]);
@@ -1231,7 +1249,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
 
   const base = (shipmentId: string, aggregateId: string) => {
-    const t = Date.now();
+    const t = clock.now();
     return { aggregateId, shipmentId, occurredAt: t, recordedAt: t, source: 'manual' as const, actor: me };
   };
 
@@ -1242,19 +1260,19 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const assign = useCallback(
     (excId: string, shipmentId: string, who: string) =>
-      writeEvent({ ...base(shipmentId, excId), id: evtId('manual', excId, 'ASSIGN', who, Date.now()), type: 'EXC_ASSIGN', exceptionId: excId, assignee: who }),
+      writeEvent({ ...base(shipmentId, excId), id: evtId('manual', excId, 'ASSIGN', who, clock.now()), type: 'EXC_ASSIGN', exceptionId: excId, assignee: who }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [writeEvent, me],
   );
   const comment = useCallback(
     (excId: string, shipmentId: string, text: string) =>
-      writeEvent({ ...base(shipmentId, excId), id: evtId('manual', excId, 'C', me, Date.now()), type: 'EXC_COMMENT', exceptionId: excId, text: text.slice(0, 2000) }),
+      writeEvent({ ...base(shipmentId, excId), id: evtId('manual', excId, 'C', me, clock.now()), type: 'EXC_COMMENT', exceptionId: excId, text: text.slice(0, 2000) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [writeEvent, me],
   );
   const resolve = useCallback(
     (excId: string, shipmentId: string, reason: ResolutionCode, text?: string) =>
-      writeEvent({ ...base(shipmentId, excId), id: evtId('manual', excId, 'RES', me, Date.now()), type: 'EXC_RESOLVE', exceptionId: excId, reason, text: text?.slice(0, 2000) }),
+      writeEvent({ ...base(shipmentId, excId), id: evtId('manual', excId, 'RES', me, clock.now()), type: 'EXC_RESOLVE', exceptionId: excId, reason, text: text?.slice(0, 2000) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [writeEvent, me],
   );
@@ -1264,7 +1282,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     async (n: number, onProgress?: (done: number) => void, historyDays = 0) => {
       if (wsRef.current === 'live') throw new Error('The simulator only runs in the sandbox workspace.');
       const shipper = practiceShipperPlanning({ canSimulate: wsRef.current === 'sandbox', kind: practiceKindRef.current }); // the practice shipper (#494)
-      const t = Date.now();
+      const t = clock.now();
       const batchSeed = newBatchSeed(shipments.size, n, historyDays);
       const startNo = shipments.size + 1;
       let done = 0;
@@ -1293,7 +1311,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     async (n: number, historyDays: number, onProgress?: (done: number) => void) => {
       if (wsRef.current === 'live') throw new Error('The simulator only runs in the sandbox workspace.');
       const shipper = practiceShipperPlanning({ canSimulate: wsRef.current === 'sandbox', kind: practiceKindRef.current }); // the practice shipper (#494)
-      const t = Date.now();
+      const t = clock.now();
       const batchSeed = newBatchSeed(shipments.size, n, historyDays);
       const startNo = shipments.size + 1;
       let chunk: KernelEvent[] = [];
@@ -1326,7 +1344,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const bookLoadWith = useCallback(
     async (load: LoadState, orders: Map<string, OrderState>, shipCount: number, actor: string, source: KernelEvent['source']) => {
       planGate.current('shipment');
-      const t = Date.now();
+      const t = clock.now();
       const sid = `S${hash(`load:${load.id}`).slice(0, 9).toUpperCase()}`;
       const seed = Number.parseInt(hash(`seed:${load.id}`).slice(0, 8), 36) >>> 0;
       const start = Math.max(load.startAt, t + 2 * H);
@@ -1360,7 +1378,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     [put],
   );
   const simTick = useCallback(async () => {
-    const t = Date.now();
+    const t = clock.now();
     let written = 0;
     const jobs: Promise<void>[] = [];
     for (const s of shipments.values()) {
@@ -1450,7 +1468,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
         WEATHER: 'Weather delay injected',
         DATA_GAP: 'Data gap injected',
       };
-      const t = Date.now();
+      const t = clock.now();
       await writeEvent({
         id: evtId('sim', shipmentId, 'DIS', kind, t),
         aggregateId: shipmentId,
@@ -1478,7 +1496,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (!canWrite || status !== 'ready') return;
     const fresh = radarHits.filter((h) => !radarRaised.has(`exc:${h.shipmentId}:RADAR:${h.hit.legSeq}`) && !raisedSent.current.has(`exc:${h.shipmentId}:RADAR:${h.hit.legSeq}`)).slice(0, 40);
     if (!fresh.length) return;
-    const t = Date.now();
+    const t = clock.now();
     for (const h of fresh) {
       const exceptionId = `exc:${h.shipmentId}:RADAR:${h.hit.legSeq}`;
       raisedSent.current.add(exceptionId);
@@ -1494,7 +1512,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   // record a plan's review once it is final: a deterministic id makes a repeat by another viewer harmless
   useEffect(() => {
     if (status !== 'ready' || !canWrite) return;
-    const now = Date.now();
+    const now = clock.now();
     const all = archived.size ? new Map([...archived, ...shipments]) : shipments;
     for (const p of plans) {
       if (!p.decided || reviews.has(p.id)) continue;
@@ -1508,7 +1526,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   // ---- team master data, handover, watching ----
   const work = useProjection(vk(['HANDOVER_READ','SHIFT_HANDOVER','SHIPMENT_WATCH'], me), () => projectWork(events, me));
   const refEvent = (key: string) => {
-    const t = Date.now();
+    const t = clock.now();
     return { id: evtId('manual', 'ref', key, t), aggregateId: '_ref', shipmentId: '_ref', occurredAt: t, recordedAt: t, source: 'manual' as const, actor: me };
   };
   const saveClient = (client: Client, removed = false) => writeEvent({ ...refEvent(`c:${client.id}`), type: 'REF_CLIENT_SET', client, ...(removed ? { removed } : {}) });
@@ -1520,7 +1538,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     return writeEvent({ ...refEvent(`lane:${lane.id}`), type: 'REF_LANE_SET', lane, ...(removed ? { removed } : {}) });
   };
   const workEvent = (key: string) => {
-    const t = Date.now();
+    const t = clock.now();
     return { id: evtId('manual', 'work', key, me, t), aggregateId: '_work', shipmentId: '_work', occurredAt: t, recordedAt: t, source: 'manual' as const, actor: me };
   };
   const handOver = (text: string, open: { mine: number; pastSla: number; team: number }, to?: string) => {
@@ -1531,13 +1549,13 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const mentionCandidates = useMemo(() => mentionable(people).filter((p) => p.id !== me), [people, me]);
   const myMentions = useMemo(() => mentionsFor(notes, me, { unopened: true }), [notes, me]);
   const noteEvent = (noteId: string, key: string) => {
-    const t = Date.now();
+    const t = clock.now();
     return { id: evtId('manual', 'note', noteId, key, me, t), aggregateId: noteAggregate(noteId), shipmentId: NOTE_SHIPMENT, occurredAt: t, recordedAt: t, source: 'manual' as const, actor: me };
   };
   const addNote = async (target: NoteTarget, text: string, mentions: string[]) => {
     const errs = noteErrors(text, mentions, members ?? undefined);
     if (errs.length) throw new Error(errs.join(' '));
-    const noteId = hash(`${me}:${target.kind}:${target.id}:${Date.now()}:${text}`).slice(0, 12);
+    const noteId = hash(`${me}:${target.kind}:${target.id}:${clock.now()}:${text}`).slice(0, 12);
     await writeEvent({ ...noteEvent(noteId, 'add'), type: 'NOTE_ADDED', noteId, target: { kind: target.kind, id: target.id }, text: text.trim(), mentions: [...new Set(mentions)].filter((m) => m !== me) });
     return noteId;
   };
@@ -1553,7 +1571,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const openNote = (noteId: string) => writeEvent({ ...noteEvent(noteId, 'open'), id: evtId('manual', 'note', noteId, 'open', me), type: 'NOTE_OPENED', noteId });
   const markHandoverRead = (id: string) => writeEvent({ ...workEvent(`read:${id}`), id: evtId('manual', 'work', 'read', id, me), type: 'HANDOVER_READ', handoverId: id });
   const recordEmptyRelease = (shipmentId: string, legSeq: number, at: number) => {
-    const t = Date.now();
+    const t = clock.now();
     if (!Number.isFinite(at) || at > t) throw new Error('Enter the actual empty release time.');
     return writeEvent({ id: evtId('manual', shipmentId, 'EMPTY_RELEASED', legSeq), aggregateId: shipmentId, shipmentId, type: 'CONTAINER_EMPTY_RELEASED', legSeq, at, occurredAt: at, recordedAt: t, source: 'manual', actor: me });
   };
@@ -1564,7 +1582,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const err = damageError(s, captureId, text);
     if (err) throw new Error(err);
     const cap = s.events.find((e) => e.type === 'POD_CAPTURED' && e.captureId === captureId) as Extract<KernelEvent, { type: 'POD_CAPTURED' }>;
-    const t = Date.now();
+    const t = clock.now();
     await writeEvent({ id: evtId('manual', shipmentId, 'DAMAGE', captureId, t), aggregateId: shipmentId, shipmentId, type: 'DAMAGE_DECIDED', captureId, legSeq: cap.legSeq, damaged, ...(text ? { note: text } : {}), occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
   };
   const suggestDamage = async (shipmentId: string, captureId: string) => {
@@ -1589,7 +1607,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     } catch (e) {
       return ruleSuggestion(e instanceof AiError || e instanceof Error ? e.message : String(e));
     }
-    const t = Date.now();
+    const t = clock.now();
     // one suggestion per photo and prompt: asking again for the same photo writes nothing new
     await writeEvent({ id: evtId('manual', shipmentId, 'DAMAGE_SUGGESTED', captureId, cap.photo.sha256, DAMAGE_PROMPT_VERSION), aggregateId: shipmentId, shipmentId, type: 'DAMAGE_SUGGESTED', captureId, legSeq: cap.legSeq, damaged: g.damaged, confidence: g.confidence, reason: g.reason, by: 'claude', promptVersion: DAMAGE_PROMPT_VERSION, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
     return { suggestion: g, text: suggestionText(g) };
@@ -1599,33 +1617,33 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (wsRef.current !== 'sandbox') throw new Error('Sample photos are for practice shipments in the sandbox only.');
     const s = shipments.get(shipmentId);
     if (!s) throw new Error('No such shipment.');
-    const evs = samplePhotoEvents({ canSimulate: wsRef.current === 'sandbox', ship: s, now: Date.now() });
+    const evs = samplePhotoEvents({ canSimulate: wsRef.current === 'sandbox', ship: s, now: clock.now() });
     if (!evs.length) throw new Error('Sample photos are for practice shipments only.');
     await putBatch(evs, 'sim', 'sample driver photos');
     return evs.length;
   };
   const addPracticePrices = async () => {
     if (wsRef.current !== 'sandbox') throw new Error('Practice prices can be added in the sandbox only.');
-    const evs = practicePrices(Date.now());
+    const evs = practicePrices(clock.now());
     await putBatch(evs, 'sim', 'practice lane prices');
     return evs.length;
   };
   const recordReturn = (shipmentId: string, legSeq: number, at: number) => {
-    const t = Date.now();
+    const t = clock.now();
     return writeEvent({ id: evtId('manual', shipmentId, 'RETURNED', legSeq), aggregateId: shipmentId, shipmentId, type: 'CONTAINER_RETURNED', legSeq, at, occurredAt: at, recordedAt: t, source: 'manual', actor: me });
   };
   const recordRelease = (shipmentId: string, legSeq: number, at: number, ref?: string) => {
-    const t = Date.now();
+    const t = clock.now();
     return writeEvent({ id: evtId('manual', shipmentId, 'RELEASED', legSeq, at), aggregateId: shipmentId, shipmentId, type: 'CONTAINER_RELEASED', legSeq, at, ...(ref?.trim() ? { ref: ref.trim().slice(0, 60) } : {}), occurredAt: at, recordedAt: t, source: 'manual', actor: me });
   };
   const setSensorLimits = (scope: 'shipment' | 'client', key: string, limits: SensorLimits | null) => {
-    const t = Date.now();
+    const t = clock.now();
     const sid = scope === 'client' ? '_sensor' : key;
     return writeEvent({ id: evtId('manual', 'sensor', scope, key, t), aggregateId: scope === 'client' ? `_sensor:${key}` : key, shipmentId: sid, type: 'SENSOR_LIMITS_SET', scope, key, limits: limits ? cleanLimits(limits) : null, occurredAt: t, recordedAt: t, source: 'manual', actor: me });
   };
   const simSensors = async () => {
     if (wsRef.current === 'live') throw new Error('Sample sensor readings are for the sandbox only.');
-    const t = Date.now();
+    const t = clock.now();
     let n = 0;
     if (!CLIENT_SENSOR_LIMITS[SAMPLE_LIMITS.clientId]) await setSensorLimits('client', SAMPLE_LIMITS.clientId, SAMPLE_LIMITS.limits);
     // the dozen most recently started practice shipments of the sample client: enough to see, small enough to keep
@@ -1648,12 +1666,12 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   };
   const practiceFeeds = async () => {
     if (wsRef.current === 'live') throw new Error('Practice feeds are for the sandbox only.');
-    const events = (await import('./practicefeeds')).practiceFeedEvents(Date.now(), me);
+    const events = (await import('./practicefeeds')).practiceFeedEvents(clock.now(), me);
     const doc: StoredDoc = { kind: 'batch', source: 'sim', label: 'Practice feeds', events };
     await put(`events/bat_${hash(events.map((e) => e.id).join(','))}`, doc as unknown as Record<string, unknown>);
   };
   const billEvent = (key: string) => {
-    const t = Date.now();
+    const t = clock.now();
     return { id: evtId('manual', 'billing', key, t), aggregateId: '_billing', shipmentId: '_billing', occurredAt: t, recordedAt: t, source: 'manual' as const, actor: me };
   };
   const saveClientRate = (rate: ClientRate, removed = false) => writeEvent({ ...billEvent(`rate:${rate.id}`), type: 'CLIENT_RATE_SET', rate, ...(removed ? { removed } : {}) });
@@ -1668,7 +1686,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     // VAT or sales tax follows its invoice the same way (#559)
     const tax = inv.tax ? creditTax(inv.tax, amt) : undefined;
     const gstInr = tax ? collectedTax(tax) : gst ? collected(gst) : Math.round(amt * inv.gstPct) / 100;
-    const id = `CN${hash(`${invoiceId}:${n}:${Date.now()}`).slice(0, 9).toUpperCase()}`;
+    const id = `CN${hash(`${invoiceId}:${n}:${clock.now()}`).slice(0, 9).toUpperCase()}`;
     await writeEvent({ ...billEvent(`credit:${id}`), type: 'CLIENT_CREDIT_DRAFTED', note: { id, number: `CN-${inv.number.replace(/^INV-/, '')}-${n}`, invoiceId, clientId: inv.clientId, amountInr: amt, gstInr, totalInr: Math.round((amt + gstInr) * 100) / 100, reason: reason.trim().slice(0, 300), ...(gst ? { gst } : {}), ...(tax ? { tax } : {}) } });
     return [];
   };
@@ -1688,12 +1706,12 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     return inv.id;
   };
   const decideCreditNote = (creditId: string, decision: 'approved' | 'void') => writeEvent({ ...billEvent(`cdec:${creditId}:${decision}`), type: 'CLIENT_CREDIT_DECIDED', creditId, decision });
-  const draftClientInvoice = async (clientId: string, from: number, to: number, gstPct: number) => {
+  const draftClientInvoice = async (clientId: string, from: number, to: number, gstPct: number, options?: DraftInvoiceOptions) => {
     const b = billEvent(`inv:${clientId}`);
     const rows = [...shipments.values()].map(billRow);
-    const rets = returnInvoiceLines(projectGoodsReturns(events, Date.now()), clientId, from, to, billing.billed, (sid) => (shipments.get(sid) ?? archived.get(sid))?.plan.ref ?? sid);
+    const rets = returnInvoiceLines(projectGoodsReturns(events, clock.now()), clientId, from, to, billing.billed, (sid) => (shipments.get(sid) ?? archived.get(sid))?.plan.ref ?? sid);
     const pass = passThroughLines(audit.invoices, clientId, new Set(clientContracts.get(clientId)?.terms.passThrough ?? []), to, (sid) => shipments.get(sid) ?? archived.get(sid), billing.billed);
-    const inv = draftInvoice(rows, clientId, from, to, gstPct, billing.invoices.filter((i) => i.clientId === clientId).length + 1, `CI${hash(b.id).slice(0, 9).toUpperCase()}`, [...rets, ...pass], { supplier: gstSettings, recipient: CLIENT[clientId] ?? {}, settings: gstSettings }, marketFor(clientId));
+    const inv = draftInvoice(rows, clientId, from, to, gstPct, billing.invoices.filter((i) => i.clientId === clientId).length + 1, `CI${hash(b.id).slice(0, 9).toUpperCase()}`, [...rets, ...pass], { supplier: gstSettings, recipient: CLIENT[clientId] ?? {}, settings: gstSettings }, marketFor(clientId), options);
     if (!inv) return null;
     await writeEvent({ ...b, type: 'CLIENT_INVOICE_DRAFTED', invoice: inv });
     return inv.id;
@@ -1708,7 +1726,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const writeDecision = (invoiceId: string, decision: 'approved' | 'void') => writeEvent({ ...billEvent(`dec:${invoiceId}:${decision}`), type: 'CLIENT_INVOICE_DECIDED', invoiceId, decision });
   const createShipment = async (n: NewShipment) => {
     planGate.current('shipment');
-    const t = Date.now();
+    const t = clock.now();
     const sid = `S${hash(`manual:${me}:${t}:${n.clientId}`).slice(0, 9).toUpperCase()}`;
     const legs = manualLegs(n.legs);
     const d = new Date(t);
@@ -1728,18 +1746,18 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     return sid;
   };
   const importShipments = async (build: (ctx: { now: number; me: string; count: number }) => KernelEvent[], label: string) => {
-    const evs = build({ now: Date.now(), me, count: shipments.size + archived.size });
+    const evs = build({ now: clock.now(), me, count: shipments.size + archived.size });
     const adding = evs.filter((e) => e.type === 'SHIPMENT_CREATED').length;
     if (adding) planGate.current('shipment', adding);
     await putBatch(evs, 'csv', label);
     return evs.length;
   };
   const setShipmentRef = (shipmentId: string, key: string, value: string) => {
-    const t = Date.now();
+    const t = clock.now();
     return writeEvent({ id: evtId('manual', shipmentId, 'REF', key, t), aggregateId: shipmentId, shipmentId, type: 'SHIPMENT_REF_SET', key, value, occurredAt: t, recordedAt: t, source: 'manual', actor: me });
   };
   const recordEway: KernelApi['recordEway'] = async (shipmentId, legSeq, x, from) => {
-    const t = Date.now();
+    const t = clock.now();
     const { errors } = checkEway(shipments.get(shipmentId)?.legs.find((l) => l.seq === legSeq), x, t);
     if (errors.length || x.validUntil == null) throw new Error(errors.join(' '));
     const number = ewayDigits(x.number);
@@ -1749,12 +1767,12 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (from && from.status === 'pending' && !from.candidates.length) await saveStaging({ ...from, status: 'posted', postedAt: t, postedBy: me, postedEventIds: [id] });
   };
   const recordReceipt = (shipmentId: string, lines: { sku: string; po?: string; qty: number }[], note?: string) => {
-    const t = Date.now();
+    const t = clock.now();
     return writeEvent({ id: evtId('manual', shipmentId, 'RECEIVED', t), aggregateId: shipmentId, shipmentId, type: 'LINES_RECEIVED', lines, note: note?.trim() || undefined, occurredAt: t, recordedAt: t, source: 'manual', actor: me });
   };
   const openClaim = async (c: Omit<Claim, 'id'>) => {
     if (!validClaimAmount(c.amount)) throw new Error('Enter a valid positive claim amount.');
-    const t = Date.now();
+    const t = clock.now();
     const id = `CL${hash(`claim:${c.shipmentId}:${c.legSeq}:${c.kind}:${t}`).slice(0, 8).toUpperCase()}`;
     await writeEvent({ id: evtId('manual', id, 'OPENED'), aggregateId: id, shipmentId: c.shipmentId, type: 'CLAIM_OPENED', claim: { ...c, id }, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
     return id;
@@ -1764,7 +1782,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       throw new Error('Enter a valid positive claim amount.');
     if (step.type === 'CLAIM_SETTLED' && !validClaimAmount(step.recovered, true))
       throw new Error('Enter a valid recovery amount of zero or more.');
-    const t = Date.now();
+    const t = clock.now();
     return writeEvent({ id: evtId('manual', claimId, step.type, t), aggregateId: claimId, shipmentId, claimId, ...step, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
   };
   const setWatch = (shipmentId: string, on: boolean) => writeEvent({ ...workEvent(`watch:${shipmentId}`), type: 'SHIPMENT_WATCH', watchId: shipmentId, on });
@@ -1778,7 +1796,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   }, [plans, workspace]);
   const savePlan = useCallback(
     async (plan: Plan) => {
-      const t = Date.now();
+      const t = clock.now();
       const created = { id: evtId('ops', plan.id), aggregateId: plan.id, shipmentId: '_ops', type: 'OPS_PLAN', plan: JSON.parse(JSON.stringify(plan)), occurredAt: t, recordedAt: t, source: 'system', actor: me } as KernelEvent;
       await writeEvent(created);
       justSaved.current = { plan: projectPlans([created])[0], workspace };
@@ -1792,8 +1810,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
         ?? (auto && justSaved.current?.workspace === workspace && justSaved.current.plan.id === plan.id ? justSaved.current.plan : null);
       if (!current) throw new Error('Plan unavailable. Refresh before approving.');
       // acting alone is checked against the limits and earned kinds in the event log, not what the screen holds (#247)
-      const alone = auto ? { limits: projectLimits(events), earned: earnedKinds(standings(acceptance(decidedMoves(plans, events)), reviews.values(), projectBars(events))) } : undefined;
-      const d = decisionEvents(current, approved, shipments, exceptions, me, auto, Date.now(), alone);
+      const log = roomLog.current();
+      const alone = auto ? { limits: projectLimits(log), spentInr: spentAlone(log, clock.now()), sharedLeftInr: sharedLeft(log, clock.now()), earned: earnedKinds(standings(acceptance(decidedMoves(plans, events)), reviews.values(), projectBars(events))) } : undefined;
+      const d = decisionEvents(current, approved, shipments, exceptions, me, auto, clock.now(), alone);
       for (const e of d.events) await writeEvent(e);
       const moves = d.moves,
         n = d.exceptions;
@@ -1807,7 +1826,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const triggerWorldEvent = useCallback(
     async (kind: Shock['kind'], loc: string, days: number, magnitudeH: number, fast = false) => {
       if (wsRef.current === 'live') throw new Error('The simulator only runs in the sandbox workspace.');
-      const t = Date.now();
+      const t = clock.now();
       const overlay: Overlay = { id: hash(`${kind}|${loc}|${t}`).slice(0, 8), kind, loc, start: t, end: t + days * D, magnitudeH, createdAt: t, ...(fast ? { fast: true } : {}) };
       await writeEvent({ id: evtId('sim', 'world', overlay.id), aggregateId: '_world', shipmentId: '_world', type: 'WORLD_EVENT', overlay, occurredAt: t, recordedAt: t, source: 'sim', actor: me } as KernelEvent);
       setTimeout(() => tickRef.current().catch(() => {}), 1500);
@@ -1817,7 +1836,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const endWorldEvent = useCallback(
     async (id: string) => {
-      const t = Date.now();
+      const t = clock.now();
       await writeEvent({ id: evtId('sim', 'world', id, 'end'), aggregateId: '_world', shipmentId: '_world', type: 'WORLD_EVENT_ENDED', overlayId: id, endedAt: t, occurredAt: t, recordedAt: t, source: 'sim', actor: me } as KernelEvent);
       setTimeout(() => tickRef.current().catch(() => {}), 1500);
     },
@@ -1832,7 +1851,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (!queue.current || !isAdmin) return 0;
     const q = queue.current;
     const open = new Set(exceptions.filter((x) => x.state === 'open' || x.state === 'acknowledged').map((x) => x.shipmentId));
-    const plan = compactionPlan({ shipments, docs, archiveDocs, open, ws: wsRef.current, now: Date.now(), afterMs: 3 * D });
+    const plan = compactionPlan({ shipments, docs, archiveDocs, open, ws: wsRef.current, now: clock.now(), afterMs: 3 * D });
     const written = new Set<string>();
     let n = 0;
     for (const step of plan.steps) {
@@ -1862,7 +1881,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const staging = useMemo(() => settledStaging(stagedItems, events), [stagedItems, events]);
   const stage = useCallback(
     async (item: Omit<StagingItem, 'id' | 'createdAt' | 'createdBy' | 'status'>) => {
-      const t = Date.now();
+      const t = clock.now();
       const id = `stg_${hash(`${me}:${t}:${item.label}:${Math.random()}`)}`;
       const full: StagingItem = { ...item, id, createdAt: t, createdBy: me, status: 'pending' };
       await put(`staging/${id}`, JSON.parse(JSON.stringify(full)));
@@ -1877,22 +1896,22 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       // one document per shipment touched, keyed by its own event ids so two people posting at once both keep theirs (#906)
       for (const { path, doc } of postingDocs(item, evs)) await put(path, doc as unknown as Record<string, unknown>);
       const rest = cands.map((c) => ({ ...c }));
-      await saveStaging({ ...item, candidates: rest, status: 'posted', postedAt: Date.now(), postedBy: me, postedEventIds: evs.map((e) => e.id) });
+      await saveStaging({ ...item, candidates: rest, status: 'posted', postedAt: clock.now(), postedBy: me, postedEventIds: evs.map((e) => e.id) });
       return evs.length;
     },
     [put, saveStaging, me],
   );
-  const rejectStaging = useCallback(async (item: StagingItem) => saveStaging({ ...item, status: 'rejected', postedAt: Date.now(), postedBy: me }), [saveStaging, me]);
+  const rejectStaging = useCallback(async (item: StagingItem) => saveStaging({ ...item, status: 'rejected', postedAt: clock.now(), postedBy: me }), [saveStaging, me]);
   const recordMilestone = useCallback(
     async (shipmentId: string, legSeq: number, code: MilestoneCode, at: number, locationId: string, pod?: boolean) => {
-      const t = Date.now();
+      const t = clock.now();
       await writeEvent({ id: evtId('manual', shipmentId, legSeq, code, at, me), aggregateId: shipmentId, shipmentId, type: 'MILESTONE', classifier: 'ACT', code, legSeq, at, locationId, pod, occurredAt: at, recordedAt: t, source: 'manual', actor: me });
     },
     [writeEvent, me],
   );
   const logAiDraft = useCallback(
     async (excId: string, shipmentId: string, subject: string, to: string[], gmailDraftId?: string) => {
-      const t = Date.now();
+      const t = clock.now();
       await writeEvent({ id: evtId('manual', excId, 'AIDRAFT', t), aggregateId: excId, shipmentId, type: 'AI_DRAFT', exceptionId: excId, kind: 'escalation', subject: subject.slice(0, 300), to: to.slice(0, 10), gmailDraftId, promptVersion: 'escalation-v1', occurredAt: t, recordedAt: t, source: 'manual', actor: me });
     },
     [writeEvent, me],
@@ -1901,7 +1920,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   // ---- orders & tendering ----
   const createOrders = useCallback(
     async (list: Order[], source: 'manual' | 'csv' | 'sim') => {
-      const t = Date.now();
+      const t = clock.now();
       const evs: KernelEvent[] = list.map((o) => ({ id: evtId(source, 'order', o.id), aggregateId: o.id, shipmentId: o.id, type: 'ORDER_CREATED', order: o, occurredAt: t, recordedAt: t, source, actor: me }) as KernelEvent);
       for (let i = 0; i < evs.length; i += 40) {
         const chunk = evs.slice(i, i + 40);
@@ -1913,7 +1932,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const cancelOrder = useCallback(
     async (id: string) => {
-      const t = Date.now();
+      const t = clock.now();
       await writeEvent({ id: evtId('manual', id, 'CANCEL'), aggregateId: id, shipmentId: id, type: 'ORDER_CANCELLED', orderId: id, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
     },
     [writeEvent, me],
@@ -1928,9 +1947,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     [writeEvent, me],
   );
   const planLoad = useCallback(
-    async (orderIds: string[], laneId: string, opts: { simulated: boolean; autopilot: boolean }) => {
-      if (wsRef.current === 'live') opts = { simulated: false, autopilot: false }; // real carriers answer real tenders
-      const t = Date.now();
+    async (orderIds: string[], laneId: string, opts: { simulated: boolean; autopilot: boolean; startAt?: number }) => {
+      if (wsRef.current === 'live') opts = { ...opts, simulated: false, autopilot: false }; // real carriers answer real tenders
+      const t = clock.now();
       const os = orderIds.map((id) => ord.orders.get(id)!).filter(Boolean);
       const clientId = oneClient(os); // one client per load (#106)
       const lane = laneById(laneId);
@@ -1940,7 +1959,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       const d = new Date(t);
       const id = `L${hash(`${orderIds.join(',')}:${t}`).slice(0, 9).toUpperCase()}`;
       const ref = `LD-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(ord.loads.size + 1).padStart(4, '0')}`;
-      const startAt = Math.max(t + 2 * H, ...os.map((o) => o.readyAt));
+      const startAt = Math.max(t + 2 * H, opts.startAt ?? 0, ...os.map((o) => o.readyAt));
       const ev = { id: evtId('manual', id, 'PLANNED'), aggregateId: id, shipmentId: id, type: 'LOAD_PLANNED', load: { id, ref, clientId, orderIds, laneId, equipment: buildEquipment(laneId, wt, vol), startAt, simulated: opts.simulated, autopilot: opts.autopilot }, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent;
       await writeEvent(ev);
       // the next tick tenders each leg, where the limits and the record allow it (#1209)
@@ -1956,14 +1975,14 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       if (load.status !== 'Planning' || load.legs.some((g) => g.tenders.length)) throw new Error(`${load.ref} has tenders out, so its equipment can no longer change.`);
       if (!oceanLeg(load.laneId) || equipment.mode !== 'ocean' || !(BOX_TYPES as string[]).includes(equipment.type) || !(equipment.count >= 1 && equipment.count <= 40)) throw new Error('Only a container option for a sea lane can be set here.');
       if (equipment.type === load.equipment.type && equipment.count === load.equipment.count) return;
-      const t = Date.now();
+      const t = clock.now();
       await writeEvent({ id: evtId('manual', loadId, 'EQ', equipment.type, equipment.count, t), aggregateId: loadId, shipmentId: loadId, type: 'LOAD_EQUIPMENT_SET', loadId, equipment, was: load.equipment.label, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
     },
     [ord, writeEvent, me],
   );
   const cancelLoad = useCallback(
     async (load: LoadState) => {
-      const t = Date.now();
+      const t = clock.now();
       for (const leg of load.legs) for (const tt of leg.tenders) if (tt.status === 'sent' || tt.status === 'accepted') await writeEvent({ id: evtId('manual', tt.id, 'WD'), aggregateId: load.id, shipmentId: load.id, type: 'TENDER_WITHDRAWN', tenderId: tt.id, loadId: load.id, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
       await writeEvent({ id: evtId('manual', load.id, 'CANCEL'), aggregateId: load.id, shipmentId: load.id, type: 'LOAD_CANCELLED', loadId: load.id, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
     },
@@ -1971,14 +1990,14 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const respondTender = useCallback(
     async (tt: TenderState, response: 'accepted' | 'rejected', reason: string | undefined, via: 'manual' | 'email') => {
-      const t = Date.now();
+      const t = clock.now();
       await writeEvent({ id: evtId('manual', tt.id, 'RESP', t), aggregateId: tt.loadId, shipmentId: tt.loadId, type: 'TENDER_RESPONSE', tenderId: tt.id, loadId: tt.loadId, response, reason: reason?.slice(0, 300), via, occurredAt: t, recordedAt: t, source: via === 'email' ? 'email' : 'manual', actor: me } as KernelEvent);
     },
     [writeEvent, me],
   );
   const withdrawTender = useCallback(
     async (tt: TenderState) => {
-      const t = Date.now();
+      const t = clock.now();
       await writeEvent({ id: evtId('manual', tt.id, 'WD'), aggregateId: tt.loadId, shipmentId: tt.loadId, type: 'TENDER_WITHDRAWN', tenderId: tt.id, loadId: tt.loadId, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
     },
     [writeEvent, me],
@@ -1990,7 +2009,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const twinModel = useCallback(() => {
     const own = [...shipments.values()];
     const net = effSource === 'network' && panel ? panel.ships : [];
-    return net.length + own.length < 20 ? null : fitSteps([...net, ...own, ...archived.values()], Date.now());
+    return net.length + own.length < 20 ? null : fitSteps([...net, ...own, ...archived.values()], clock.now());
   }, [shipments, archived, panel, effSource]);
   /** Runs the trials and keeps each result by id; the gates read only from here. A failed run leaves them for a person. */
   const rehearseAll = useCallback(
@@ -2000,7 +2019,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       if (!trials.length) return;
       try {
         const { runTask } = await import('./workers');
-        const out = await runTask('rehearse', model, trials.map((x) => x.trial), Date.now(), radar?.incidents ?? []);
+        const out = await runTask('rehearse', model, trials.map((x) => x.trial), clock.now(), radar?.incidents ?? []);
         out.forEach((r, i) => rehearsed.current.set(trials[i].id, r));
       } catch (e) {
         console.warn('The twin could not try the agents’ plans:', e);
@@ -2010,9 +2029,19 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
 
   // ---- the booking agent (#1173) ----
+  const lastHeld = useRef<{ of: unknown; ws: Workspace; events: KernelEvent[] } | null>(null);
+  const heldHere = () => {
+    if (held.current.some((x) => x.ws === workspace && eventIds.has(x.event.id))) held.current = held.current.filter((x) => x.ws !== workspace || !eventIds.has(x.event.id));
+    if (lastHeld.current?.of !== held.current || lastHeld.current.ws !== workspace) lastHeld.current = { of: held.current, ws: workspace, events: held.current.filter((x) => x.ws === workspace).map((x) => x.event) };
+    return lastHeld.current.events;
+  };
+  roomLog.current = () => {
+    const extra = heldHere();
+    return extra.length ? [...events, ...extra] : events;
+  };
   bookingCtx.current = () => {
-    const t = Date.now();
-    const extra = (bookingWritten.current = bookingWritten.current.filter((e) => !eventIds.has(e.id)));
+    const t = clock.now();
+    const extra = heldHere();
     const evs = extra.length ? [...events, ...extra] : events;
     return { events: evs, loads: extra.length ? projectOrders(evs, shipments, t).loads : ord.loads, shipments, cards, rateCards: auditP.cards, evidence: auditP.evidence, blocked: blockedRef.current, workspace: wsRef.current, role: roleRef.current, me, now: t, rehearsed: (d) => rehearsed.current.get(trialKey(d)) };
   };
@@ -2090,7 +2119,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const invoiceNo = `SIM${hash(`${kind}:${shipmentId}`)}`;
     let text = sample.text.replaceAll('SAMPLE-REF', ref).replace('SIMINV210', invoiceNo).replace('SIMINV001', invoiceNo);
     if (broken) text = text.slice(0, -12);
-    const now = Date.now();
+    const now = clock.now();
     const result = sources.practiceEdi.read('sandbox', sample.name, text, shipments, now);
     if (result.status === 'rejected') {
       const reason = result.reason ?? 'The practice message could not be read.';
@@ -2110,16 +2139,15 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   // ---- agents' everyday work (#1181) ----
   const lastFacts = useRef<{ key: unknown[]; facts: AgentFacts } | null>(null);
   const agentFacts = () => {
-    if (agentsWritten.current.some((e) => eventIds.has(e.id))) agentsWritten.current = agentsWritten.current.filter((e) => !eventIds.has(e.id));
-    const extra = agentsWritten.current;
+    const extra = heldHere();
     const incidents = radar?.incidents ?? [];
     const key = [events, extra, shipments, archived, exceptions, staging, radar, wsRef.current];
     if (!lastFacts.current || key.some((x, i) => x !== lastFacts.current!.key[i]))
       lastFacts.current = { key, facts: makeFacts({ events: extra.length ? [...events, ...extra] : events, shipments, archived, exceptions, staging, incidents, workspace: wsRef.current }) };
     return lastFacts.current.facts;
   };
-  gateCtx.current = () => ({ facts: agentFacts(), role: roleRef.current, me, now: Date.now(), runner: 'page', rehearsed: rehearsed.current });
-  teachCtx.current = () => ({ facts: agentFacts(), me, now: Date.now(), people: [me, ...people.map((p) => p.id)] });
+  gateCtx.current = () => ({ facts: agentFacts(), role: roleRef.current, me, now: clock.now(), runner: 'page', rehearsed: rehearsed.current });
+  teachCtx.current = () => ({ facts: agentFacts(), me, now: clock.now(), people: [me, ...people.map((p) => p.id)] });
   const writeAgents = useCallback(
     async (evs: KernelEvent[], label: string) => {
       const doc: StoredDoc = evs.length === 1 ? { kind: 'event', event: evs[0] } : { kind: 'batch', source: 'system', label, events: evs };
@@ -2230,7 +2258,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     [putBatch, me],
   );  const sealHistories = useCallback(
     async (ids?: string[]) => {
-      const t = Date.now();
+      const t = clock.now();
       const all = new Map([...archived, ...shipments]);
       const evs: KernelEvent[] = [];
       for (const s of ids ? ids.map((i) => all.get(i)).filter((x): x is ShipmentState => !!x) : all.values()) {
@@ -2245,21 +2273,21 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const saveView = useCallback(
     async (page: ViewPage, name: string, filter: Record<string, string>, removed?: boolean) => {
-      const t = Date.now();
+      const t = clock.now();
       await writeEvent({ id: evtId('manual', 'view', me, page, name.trim().toLowerCase(), t), aggregateId: `_view:${me}`, shipmentId: '_view', type: 'VIEW_SAVED', owner: me, page, name: name.trim().slice(0, 60), filter: cleanFilter(filter), removed: removed || undefined, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
     },
     [writeEvent, me],
   );
   const setLateness = useCallback(
     async (scope: 'client' | 'site', key: string, values: LatenessValues | null) => {
-      const t = Date.now();
+      const t = clock.now();
       await writeEvent({ id: evtId('manual', 'late', scope, key, t), aggregateId: '_lateness', shipmentId: '_lateness', type: 'LATENESS_SET', scope, key, values: values ? cleanValues(values) : null, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
     },
     [writeEvent, me],
   );
   const rfqWrite = useCallback(
     async (e: Exclude<RfqEvent, { type: 'RFQ_AWARDED' }>) => {
-      const t = Date.now();
+      const t = clock.now();
       const rid = e.type === 'RFQ_OPENED' ? e.rfq.id : e.type === 'RFQ_BID' ? e.bid.rfqId : e.rfqId;
       const sub = e.type === 'RFQ_BID' ? e.bid.id : e.type === 'RFQ_BID_WITHDRAWN' ? e.bidId : '';
       await writeEvent({ id: evtId('manual', 'rfq', rid, e.type, sub, t), aggregateId: `_rfq:${rid}`, shipmentId: '_rfq', ...e, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
@@ -2271,7 +2299,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       // these names belong to every event: a payload field with one of them would be silently overwritten
       const clash = ['id', 'aggregateId', 'shipmentId', 'occurredAt', 'recordedAt', 'source', 'actor', 'ws'].find((f) => f in e);
       if (clash) throw new Error(`A module event may not carry a field named ${clash}.`);
-      const t = Date.now();
+      const t = clock.now();
       await writeEvent({ ...e, id: evtId('manual', area, key, e.type), aggregateId: `_${area}:${key}`, shipmentId: `_${area}`, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as unknown as KernelEvent);
     },
     [writeEvent, me],
@@ -2279,7 +2307,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const startLesson = useCallback(
     async (lesson: Lesson, trackId: string) => {
       const attempt = nextAttempt(lessons, me, lesson.id);
-      const r = planLessonStart(lesson, trackId, { learner: me, lessonId: lesson.id, attempt, now: Date.now(), canSimulate: wsRef.current === 'sandbox' });
+      const r = planLessonStart(lesson, trackId, { learner: me, lessonId: lesson.id, attempt, now: clock.now(), canSimulate: wsRef.current === 'sandbox' });
       if (!r.ok) throw new Error(r.reason);
       const batch: StoredDoc = { kind: 'batch', source: 'manual', label: `Academy lesson: ${lesson.title}`, events: r.events };
       await put(`events/bat_${hash(r.events[0].id)}`, batch as unknown as Record<string, unknown>);
@@ -2288,60 +2316,60 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const boardWrite = useCallback(
     async (kind: string, body: Record<string, unknown>) => {
-      const t = Date.now();
+      const t = clock.now();
       await writeEvent({ id: evtId('manual', 'board', me, kind, t), aggregateId: `_board:${me}`, shipmentId: '_board', type: kind, owner: me, ...body, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as unknown as KernelEvent);
     },
     [writeEvent, me],
   );
-  const boardPin = useCallback((title: string, source: PinSource) => boardWrite('BOARD_PINNED', { pinId: `p${Date.now().toString(36)}`, title: title.slice(0, 90), view: source }), [boardWrite]);
+  const boardPin = useCallback((title: string, source: PinSource) => boardWrite('BOARD_PINNED', { pinId: `p${clock.now().toString(36)}`, title: title.slice(0, 90), view: source }), [boardWrite]);
   const boardUnpin = useCallback((pinId: string) => boardWrite('BOARD_UNPINNED', { pinId }), [boardWrite]);
   const boardOrder = useCallback((order: string[]) => boardWrite('BOARD_ORDERED', { order }), [boardWrite]);
   const boardShare = useCallback((shared: boolean) => boardWrite('BOARD_SHARED', { shared }), [boardWrite]);
   const setTarget = useCallback(
     async (clientId: string, onTime: number | null) => {
-      const t = Date.now();
+      const t = clock.now();
       await writeEvent({ id: evtId('manual', 'target', clientId, t), aggregateId: `_target:${clientId}`, shipmentId: '_target', type: 'CLIENT_TARGET_SET', clientId, onTime, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
     },
     [writeEvent, me],
   );
   const keepForecast = useCallback(
     async (m: MonthEnd, scope: { client?: string; mode?: string }) => {
-      const t = Date.now();
+      const t = clock.now();
       await writeEvent({ id: evtId('manual', 'mfc', m.month, scope.client ?? '', scope.mode ?? '', t), aggregateId: `_forecast:${m.month}`, shipmentId: '_forecast', type: 'MONTH_FORECAST_KEPT', month: m.month, scope, madeAt: m.madeAt, onTime: m.onTimeBand, delivered: m.deliveredBand, exceptions: m.excBand, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
     },
     [writeEvent, me],
   );
   const tickStep = useCallback(
     async (x: ExceptionState, step: number, done: boolean) => {
-      const t = Date.now();
+      const t = clock.now();
       await writeEvent({ id: evtId('manual', 'pb', x.id, step, t), aggregateId: x.id, shipmentId: x.shipmentId, type: 'PLAYBOOK_STEP', exceptionId: x.id, step, done, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
     },
     [writeEvent, me],
   );
   const setSla = useCallback(
     async (scope: 'mode' | 'tier' | 'lane', key: string, values: Record<string, unknown> | null) => {
-      const t = Date.now();
+      const t = clock.now();
       await writeEvent({ id: evtId('manual', 'sla', scope, key, t), aggregateId: '_sla', shipmentId: '_sla', type: 'SLA_SET', scope, key, values, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
     },
     [writeEvent, me],
   );
   const approveNotice = useCallback(
     async (shipmentId: string, n: { clientId: string; kind: 'delay' | 'weekly'; subject: string; body: string; driftH?: number; periodFrom?: number; periodTo?: number; by: 'claude' | 'rules' }) => {
-      const t = Date.now();
+      const t = clock.now();
       await writeEvent({ id: evtId('manual', 'notice', shipmentId, n.clientId, n.kind, t), aggregateId: shipmentId === '_client' ? `_client:${n.clientId}` : shipmentId, shipmentId, type: 'CLIENT_NOTICE_APPROVED', ...n, subject: n.subject.slice(0, 300), body: n.body.slice(0, 8000), occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
     },
     [writeEvent, me],
   );
   const skipNotice = useCallback(
     async (shipmentId: string, clientId: string, driftH: number, note?: string) => {
-      const t = Date.now();
+      const t = clock.now();
       await writeEvent({ id: evtId('manual', 'noticeskip', shipmentId, t), aggregateId: shipmentId, shipmentId, type: 'CLIENT_NOTICE_SKIPPED', clientId, driftH, note: note?.trim() || undefined, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
     },
     [writeEvent, me],
   );
   const attachDoc = useCallback(
     async (shipmentId: string, doc: Doc) => {
-      const t = Date.now();
+      const t = clock.now();
       await writeEvent({ id: evtId('manual', 'doc', shipmentId, doc.sha256), aggregateId: shipmentId, shipmentId, type: 'DOC_ATTACHED', doc, occurredAt: t, recordedAt: t, source: 'document', actor: me } as KernelEvent);
     },
     [writeEvent, me],
@@ -2350,14 +2378,14 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     async (shipmentId: string, docId: string, replacementId: string, reason: HsReviewReason) => {
       const problem = hsReviewProblem(docsP.docs.get(shipmentId) ?? [], docId, replacementId, reason);
       if (problem) throw new Error(problem);
-      const t = Date.now();
+      const t = clock.now();
       await writeEvent({ id: evtId('manual', 'doc-hs-review', shipmentId, docId, replacementId, t), aggregateId: shipmentId, shipmentId, type: 'DOC_HS_REVIEWED', docId, replacementId, reason, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
     },
     [docsP.docs, writeEvent, me],
   );
   const decideMismatch = useCallback(
     async (shipmentId: string, m: Mismatch, right: 'document' | 'booking', note?: string) => {
-      const t = Date.now();
+      const t = clock.now();
       await writeEvent({ id: evtId('manual', 'docdec', m.docId, m.field, t), aggregateId: shipmentId, shipmentId, type: 'DOC_MISMATCH_DECIDED', docId: m.docId, field: m.field, right, note: note?.trim() || undefined, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
       if (right === 'document' && ['MBL', 'HBL', 'MAWB', 'HAWB', 'Container', 'PO'].includes(m.field))
         await writeEvent({ id: evtId('manual', shipmentId, 'REF', m.field, t), aggregateId: shipmentId, shipmentId, type: 'SHIPMENT_REF_SET', key: m.field, value: m.document, occurredAt: t, recordedAt: t, source: 'document', actor: me } as KernelEvent);
@@ -2366,17 +2394,17 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const addPracticeHistory = useCallback(async () => {
     if (wsRef.current === 'live') throw new Error('Practice history is for the sandbox only.');
-    const evs = practiceHistory([...archived.values(), ...shipments.values()], new Set(exceptions.map((x) => x.id)), Date.now());
+    const evs = practiceHistory([...archived.values(), ...shipments.values()], new Set(exceptions.map((x) => x.id)), clock.now());
     if (evs.length) await putBatch(evs, 'sim', `${evs.length / 2} practice resolutions`);
     return evs.length / 2;
   }, [archived, shipments, exceptions, putBatch]);
   const addPracticeRecoveries = useCallback(async () => {
-    const evs = practiceRecoveries({ canSimulate: wsRef.current === 'sandbox', now: Date.now(), clients: CLIENTS.map((c) => c.id), carriers: PARTIES.filter((p) => p.kind !== 'warehouse').map((p) => p.id), ships: [...archived.values(), ...shipments.values()], ledger: projectRecoveries(events, Date.now()) });
+    const evs = practiceRecoveries({ canSimulate: wsRef.current === 'sandbox', now: clock.now(), clients: CLIENTS.map((c) => c.id), carriers: PARTIES.filter((p) => p.kind !== 'warehouse').map((p) => p.id), ships: [...archived.values(), ...shipments.values()], ledger: projectRecoveries(events, clock.now()) });
     if (evs.length) await putBatch(evs, 'sim', `${evs.length} practice recovery events`);
     return evs.length;
   }, [archived, shipments, events, putBatch]);
   const addPracticeFindings = useCallback(async () => {
-    const t = Date.now();
+    const t = clock.now();
     const ships = new Map([...archived, ...shipments]);
     const { practiceFindings } = await import('./findings');
     const r = practiceFindings({ canSimulate: wsRef.current === 'sandbox', now: t, ships, invoices: audit.invoices, cards: auditP.cards, contractFor: audit.contractFor, runs: projectPay(events, audit.invoices, billing.invoices, t).runs });
@@ -2385,13 +2413,13 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   }, [archived, shipments, audit, auditP, events, billing, putBatch]);
   const addPracticeCarbon = useCallback(async () => {
     const { practiceCarbon } = await import('./eucarbonpractice');
-    const evs = practiceCarbon({ canSimulate: wsRef.current === 'sandbox', now: Date.now(), cards: auditP.cards, events });
+    const evs = practiceCarbon({ canSimulate: wsRef.current === 'sandbox', now: clock.now(), cards: auditP.cards, events });
     if (evs.length) await putBatch(evs, 'sim', `${evs.length} practice EU carbon events`);
     return evs.length;
   }, [auditP, events, putBatch]);
   const addPracticeHandling = useCallback(async () => {
     if (wsRef.current === 'live') throw new Error('Practice handling is for the sandbox only.');
-    const t = Date.now();
+    const t = clock.now();
     const hist = practiceHistory([...archived.values(), ...shipments.values()], new Set(exceptions.map((x) => x.id)), t);
     const evs = [...hist, ...practiceHandling([...events, ...hist], t)];
     if (evs.length) await putBatch(evs, 'sim', `${evs.length} practice handling events`);
@@ -2399,7 +2427,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   }, [archived, shipments, exceptions, events, putBatch]);
 
   const ev0 = (agg: string, source: KernelEvent['source'] = 'manual') => {
-    const t = Date.now();
+    const t = clock.now();
     return { aggregateId: agg, shipmentId: agg, occurredAt: t, recordedAt: t, source, actor: me };
   };
   const publishCards = useCallback(
@@ -2409,7 +2437,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
         const err = [...termsErrors(c), ...scheduleErrors(c), ...recoveryTermsErrors(c)];
         if (err.length) throw new Error(err.join(' '));
       }
-      const evs = cards.map((c) => ({ ...ev0(c.id, asSystem ? 'system' : 'manual'), ...(asSystem ? { actor: 'system' } : {}), id: evtId('manual', c.id, 'v', c.version, Date.now()), type: 'RATECARD_PUBLISHED', card: c }) as KernelEvent);
+      const evs = cards.map((c) => ({ ...ev0(c.id, asSystem ? 'system' : 'manual'), ...(asSystem ? { actor: 'system' } : {}), id: evtId('manual', c.id, 'v', c.version, clock.now()), type: 'RATECARD_PUBLISHED', card: c }) as KernelEvent);
       await putBatch(evs, 'manual', `${evs.length} rate cards`);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2425,7 +2453,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
         if (b) err.push(blockText(PARTY[a.partyId]?.name ?? a.partyId, b));
       }
       if (err.length) return err;
-      const t = Date.now();
+      const t = clock.now();
       await writeEvent({ id: evtId('manual', 'rfq', rfqId, 'RFQ_AWARDED', t), aggregateId: `_rfq:${rfqId}`, shipmentId: '_rfq', type: 'RFQ_AWARDED', rfqId, awards, note, occurredAt: t, recordedAt: t, source: 'manual', actor: me } as KernelEvent);
       await publishCards(cardsFor(r, awards, auditP.cards, t));
       return [];
@@ -2434,7 +2462,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const setFxRate = useCallback(
     async (ccy: Ccy, rate: number) => {
-      await writeEvent({ ...ev0('FX'), id: evtId('manual', 'FX', ccy, Date.now()), type: 'FX_RATE_SET', ccy, rate, date: Date.now() } as KernelEvent);
+      await writeEvent({ ...ev0('FX'), id: evtId('manual', 'FX', ccy, clock.now()), type: 'FX_RATE_SET', ccy, rate, date: clock.now() } as KernelEvent);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [writeEvent, me],
@@ -2446,7 +2474,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
         const err = warningErrors(w);
         if (err.length) throw new Error(err.join(' '));
       }
-      const t = Date.now();
+      const t = clock.now();
       const evs = ws.map((w) => ({ ...ev0('_wx'), id: evtId('manual', 'WX', w.id, hash(JSON.stringify(w)), t), type: 'WEATHER_WARNING_SET', warning: w, via: via.slice(0, 120), occurredAt: t }) as KernelEvent);
       await putBatch(evs, 'manual', `${evs.length} weather warnings`);
     },
@@ -2458,7 +2486,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       const w = weatherWarnings.find((x) => x.id === id);
       if (!w) return;
       const { by: _b, at: _a, via: _v, ...warning } = w;
-      await writeEvent({ ...ev0('_wx'), id: evtId('manual', 'WX', id, 'off', Date.now()), type: 'WEATHER_WARNING_SET', warning, removed: true } as KernelEvent);
+      await writeEvent({ ...ev0('_wx'), id: evtId('manual', 'WX', id, 'off', clock.now()), type: 'WEATHER_WARNING_SET', warning, removed: true } as KernelEvent);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [writeEvent, weatherWarnings, me],
@@ -2466,7 +2494,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const setDieselPrices = useCallback(
     async (prices: DieselPrice[], source: string) => {
       if (!prices.length) return;
-      const t = Date.now();
+      const t = clock.now();
       await writeEvent({ ...ev0('DIESEL'), id: evtId('manual', 'DIESEL', prices.map((p) => `${p.weekStart}:${p.inrPerL}`).join(','), t), type: 'DIESEL_PRICE_SET', prices, source: source.slice(0, 120) } as KernelEvent);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2482,7 +2510,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     [putBatch, me],
   );
   const overrideLine = useCallback(
-    async (inv: InvoiceState, line: number, reason: string) => writeEvent({ ...ev0(inv.id), id: evtId('manual', inv.id, 'OV', line, Date.now()), type: 'INVOICE_LINE_OVERRIDE', invoiceId: inv.id, line, reason: reason.slice(0, 300) } as KernelEvent),
+    async (inv: InvoiceState, line: number, reason: string) => writeEvent({ ...ev0(inv.id), id: evtId('manual', inv.id, 'OV', line, clock.now()), type: 'INVOICE_LINE_OVERRIDE', invoiceId: inv.id, line, reason: reason.slice(0, 300) } as KernelEvent),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [writeEvent, me],
   );
@@ -2492,7 +2520,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     [writeEvent, me],
   );
   const disputeInvoice = useCallback(
-    async (inv: InvoiceState, lines: number[], amount: number, note: string, pack?: DisputeRecord) => writeEvent({ ...ev0(inv.id), id: evtId('manual', inv.id, 'DISPUTE', Date.now()), type: 'INVOICE_DISPUTED', invoiceId: inv.id, lines, amount, note: note.slice(0, 2000), ...(pack ? { letter: pack.letter, attached: pack.attached, missing: pack.missing } : {}) } as KernelEvent),
+    async (inv: InvoiceState, lines: number[], amount: number, note: string, pack?: DisputeRecord) => writeEvent({ ...ev0(inv.id), id: evtId('manual', inv.id, 'DISPUTE', clock.now()), type: 'INVOICE_DISPUTED', invoiceId: inv.id, lines, amount, note: note.slice(0, 2000), ...(pack ? { letter: pack.letter, attached: pack.attached, missing: pack.missing } : {}) } as KernelEvent),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [writeEvent, me],
   );
@@ -2503,7 +2531,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const exportInvoices = useCallback(
     async (ids: string[]) => {
-      const batch = `EXP-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${hash(ids.join(',')).slice(0, 4).toUpperCase()}`;
+      const batch = `EXP-${new Date(clock.now()).toISOString().slice(0, 10).replace(/-/g, '')}-${hash(ids.join(',')).slice(0, 4).toUpperCase()}`;
       await writeEvent({ ...ev0('EXPORT'), id: evtId('manual', batch), type: 'INVOICE_EXPORTED', invoiceIds: ids, batch } as KernelEvent);
       return batch;
     },
@@ -2533,13 +2561,13 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   useEffect(() => {
     if (workspace !== 'sandbox' || !confirmed || !canWrite || !askedP.size) return;
     const have = new Set(stagingDocs.map((d) => d.id));
-    const due = answersDue({ asked: askedP, ships: shipments, docs: docsP.docs, now: Date.now(), has: (id) => have.has(id) || answering.current.has(id) });
+    const due = answersDue({ asked: askedP, ships: shipments, docs: docsP.docs, now: clock.now(), has: (id) => have.has(id) || answering.current.has(id) });
     for (const it of due.items) {
       answering.current.add(it.id);
       put(`staging/${it.id}`, JSON.parse(JSON.stringify(it))).catch(() => answering.current.delete(it.id));
     }
     if (due.next == null) return;
-    const t = setTimeout(() => setAnswerRound((n) => n + 1), Math.max(500, due.next - Date.now() + 200));
+    const t = setTimeout(() => setAnswerRound((n) => n + 1), Math.max(500, due.next - clock.now() + 200));
     return () => clearTimeout(t);
   }, [workspace, confirmed, canWrite, askedP, stagingDocs, shipments, docsP, put, answerRound]);
 
@@ -2548,7 +2576,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const seedRef = useRef<() => Promise<void>>(async () => {});
   seedRef.current = async () => {
     if (wsRef.current !== 'sandbox') return;
-    const evs = sampleSeed({ workspace: wsRef.current, now: Date.now(), cards: auditP.cards, dieselWeeks: new Set(auditP.evidence.diesel.keys()), has: (id) => eventIds.has(id) || queued.current.has(id) });
+    const evs = sampleSeed({ workspace: wsRef.current, now: clock.now(), cards: auditP.cards, dieselWeeks: new Set(auditP.evidence.diesel.keys()), has: (id) => eventIds.has(id) || queued.current.has(id) });
     if (!evs.length) return;
     evs.forEach((e) => queued.current.add(e.id));
     await putBatch(evs, 'sim', 'Sample rate cards and diesel prices (practice data)').catch(() => evs.forEach((e) => queued.current.delete(e.id)));
