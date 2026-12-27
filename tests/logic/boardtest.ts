@@ -1,7 +1,8 @@
 // Personal boards: pins, order and sharing replay from events per person; a chart can be built from a plain
 // question by rule, counting the matching shipments by the dimension asked for.
 import { ok, done } from './_ok';
-import { moved, projectBoards, questionView } from '../../src/kernel/boards';
+import { moved, projectBoards } from '../../src/kernel/boards';
+import { questionView } from '../../src/kernel/boardquestion';
 import { project } from '../../src/kernel/projector';
 import { makePlan, creationEvent } from '../../src/kernel/sim';
 import type { KernelEvent, ShipmentState } from '../../src/kernel/types';

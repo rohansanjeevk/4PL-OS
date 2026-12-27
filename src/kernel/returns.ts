@@ -18,7 +18,7 @@
 import type { KernelEvent, ShipmentState } from './types';
 import { LOC } from './ref';
 import { distanceKm } from './sim';
-import { medianRange, wilson } from './metrics';
+import { medianRange, wilson } from './stats';
 import type { InvoiceLineOut } from './billing';
 import type { FamilyId } from './eventfamily';
 

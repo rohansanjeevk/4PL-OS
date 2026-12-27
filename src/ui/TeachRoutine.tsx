@@ -4,7 +4,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { AGENT } from '@/kernel/ops';
-import { AiError, getSample, readRoutine } from '@/kernel/ai';
+import { AiError, getSample } from '@/kernel/ai';
+import { readRoutine } from '@/kernel/aitasks';
 import { CLIENTS, PARTIES } from '@/kernel/ref';
 import { ruleName } from '@/kernel/rules';
 import { rateText } from '@/kernel/metrics';

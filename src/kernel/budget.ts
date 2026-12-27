@@ -2,7 +2,7 @@
 // mode, typed in or imported from a sheet and kept as events; set against three figures that are never added together:
 //
 //   actual     approved carrier invoices matched to legs delivered in the month (measured)
-//   accrued    the contract cost of legs delivered in the month and not yet on an approved invoice (an estimate: the
+//   accrued    the contract cost of started legs, delivered or due in the month, not yet on an approved invoice (an estimate: the
 //              rate card's price, not a bill)
 //   forecast   the months left in the financial year at the run rate of the contract cost of delivered legs over the
 //              last three complete months, with a range from the 10th to the 90th percentile of the last six months

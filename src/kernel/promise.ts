@@ -7,7 +7,7 @@ import type { ShipmentState } from './types';
 import { runTwin, type CostModel, type StepModel, type TwinShip } from './twin';
 import { candidatesFor, type Candidate } from './mitigate';
 import type { Incident } from './radar';
-import { wilson } from './metrics';
+import { wilson } from './stats';
 
 const H = 36e5,
   D = 864e5;
