@@ -9,6 +9,5 @@ carrier gave, and the load says who typed it and when.
 - **Your carriers first.** The well-known names that come with the app are kept apart, closed, and never ticked for you.
 - **Loads offered before this** keep their record. The load says the price came from a formula, and it is left out of the agreed cost,
   the invoice check and any new letter until a person confirms or replaces it.
-- Groups, shared loads and opportunities show no saving in rupees in Live without an agreed rate. The ops room says its move prices
-  are assumed. On a phone, the note about sample rates is in view.
+- Groups, shared loads and opportunities show no saving in rupees in Live without an agreed rate. On a phone, the note about sample rates is in view.
 - The sandbox works as before. No migration.

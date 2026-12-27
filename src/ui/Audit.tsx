@@ -27,7 +27,7 @@ import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat } from './bits';
 import { NumberBox } from './NumberBox';
-import { TabNav, usePathTabs } from './paths';
+import { openTab, TabNav, usePathTabs } from './paths';
 import { accruedTotal, CHARGE_LABEL, chargeFromText, conv, marketCards, money, simInvoices, withArchived, type CardState, type ChargeCode, type Invoice, type InvoiceLine, type InvoiceState, type LineStatus, type RateCard } from '@/kernel/audit';
 import { FX_SAMPLE, fxRate, type Ccy } from '@/kernel/orders';
 import { CLIENT, LOC, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
@@ -100,7 +100,8 @@ export function Audit() {
     <div className="flex h-full flex-col xl:flex-row">
       <TabNav app="audit" name="Audit views" front={split.front} more={split.more} open={tab} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} note="Every invoice line is checked against the contract (tender or rate card) and against our own milestone events." />
       <div className="scroll-y min-h-0 min-w-0 flex-1">
-        {tab === 'invoices' && (k.rateCards.size ? <Invoices openId={openId} /> : <Setup />)}
+        {/* in Live an invoice can always be entered: one for a tendered load has its contract already (#1547) */}
+        {tab === 'invoices' && (k.rateCards.size || k.workspace === 'live' ? <Invoices openId={openId} onRates={() => setTab('cards')} /> : <Setup />)}
         {tab === 'before' && (
           <Loading>
             <BeforePaying onOpen={(id) => (setOpenId(id), setTab('invoices'))} onComplete={setCompleting} />
@@ -178,26 +179,51 @@ function CardsTab() {
   );
 }
 
+/** Opens the screen that reads a sheet of contracted rates (#1547). */
+function RateSheetButton() {
+  const k = useKernel();
+  const ui = useUi();
+  return (
+    <Btn kind="line" disabled={!k.canWrite} onClick={() => (openTab('intake', 'connect'), ui.go('intake'))}>
+      Bring in a rate sheet
+    </Btn>
+  );
+}
+
 function Setup() {
   const k = useKernel();
   const [busy, setBusy] = useState(false);
   return (
     <Empty title="No rate cards yet">
       <p className="mb-3">Freight audit needs a contract to check invoices against. Shipments booked through tenders already have one (the accepted all-in rate). Everything else is checked against rate cards: base rates per container, kg or trip, surcharges, and the free time behind demurrage and storage.</p>
-      {k.isAdmin ? (
-        <Btn kind="solid" disabled={busy || !k.canWrite || !k.canSimulate} title={k.canSimulate ? undefined : 'Sample rate cards are for the sandbox. In Live, add your contracted rates.'} onClick={async () => { setBusy(true); try { await k.publishCards(marketCards(Date.now()), true); } finally { setBusy(false); } }}>
-          Publish rate cards from current market quotes
-        </Btn>
+      {k.workspace === 'live' ? (
+        // sample rates are for the sandbox: here a team brings its own (#1547)
+        k.isAdmin ? (
+          <>
+            <p className="mb-3">Bring in the sheet your carriers’ rates are kept in (on the next screen, choose Rate cards), or read a contract with the button above.</p>
+            <RateSheetButton />
+          </>
+        ) : (
+          <p>Only an admin can add rate cards. Ask an admin.</p>
+        )
       ) : (
-        <p>Only an admin can publish rate cards. Ask an admin.</p>
+        <>
+          {k.isAdmin ? (
+            <Btn kind="solid" disabled={busy || !k.canWrite || !k.canSimulate} title={k.canSimulate ? undefined : 'Sample rate cards are for the sandbox. In Live, add your contracted rates.'} onClick={async () => { setBusy(true); try { await k.publishCards(marketCards(Date.now()), true); } finally { setBusy(false); } }}>
+              Publish rate cards from current market quotes
+            </Btn>
+          ) : (
+            <p>Only an admin can publish rate cards. Ask an admin.</p>
+          )}
+          <p className="mt-2 text-small">Sample rates for every carrier on every simulated lane, valid for a year. You can edit any card afterwards; each edit is a new version.</p>
+        </>
       )}
-      <p className="mt-2 text-small">Sample rates for every carrier on every simulated lane, valid for a year. You can edit any card afterwards; each edit is a new version.</p>
     </Empty>
   );
 }
 
 // ---------------- invoices ----------------
-function Invoices({ openId }: { openId: string | null }) {
+function Invoices({ openId, onRates }: { openId: string | null; onRates: () => void }) {
   const k = useKernel();
   const [show, setShow] = useState<'open' | 'Clean' | 'Review' | 'Disputed' | 'done'>('open');
   const [sel, setSel] = useState<string | null>(openId);
@@ -224,7 +250,7 @@ function Invoices({ openId }: { openId: string | null }) {
   return (
     <div className="flex h-full flex-col">
       <PageHead title={!k.invoices.length ? 'Carrier invoices' : toReview ? `${toReview} invoice${toReview === 1 ? '' : 's'} to review` : 'No invoice needs review'} sub="Every line is checked against the contract and our own milestone events.">
-        <Btn
+        {k.workspace !== 'live' && <Btn
           kind="line"
           disabled={!!busy || !k.canWrite || !k.canSimulate}
           title={k.canSimulate ? undefined : 'Simulated invoices are for the sandbox only'}
@@ -240,7 +266,7 @@ function Invoices({ openId }: { openId: string | null }) {
           }}
         >
           Simulate carrier invoices
-        </Btn>
+        </Btn>}
         <Btn kind="line" disabled={!k.canWrite} onClick={() => setEntering({ init: {} })}>
           Enter invoice
         </Btn>
@@ -308,7 +334,14 @@ function Invoices({ openId }: { openId: string | null }) {
         </div>
       </div>
       {busy && <div className="border-b border-line bg-panel px-5 py-1.5 text-body text-muted">{busy}</div>}
+      {!k.rateCards.size && (
+        <div role="note" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-panel px-5 py-2 text-body">
+          <span>No rate cards yet. An invoice for a tendered load is checked against the rate a person agreed or typed; any other goes to review with no contract to check it against.</span>
+          <Btn kind="line" onClick={onRates}>Add rate cards</Btn>
+        </div>
+      )}
       {!k.invoices.length ? (
+        k.workspace === 'live' ? <Empty title="No carrier invoices yet">Enter one by hand, or read a PDF or photo of one in Intake, Read a document. It is checked line by line as soon as it is added.</Empty> :
         <Empty title="No carrier invoices yet">Simulate a batch of carrier invoices for delivered shipments (about a third come with the kinds of errors audit exists to catch), enter one by hand, or send an invoice Claude read from a PDF in Intake.</Empty>
       ) : flow ? (
         <Loading>

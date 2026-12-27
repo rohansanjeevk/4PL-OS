@@ -33,6 +33,8 @@ export const VENDOR = [
   ['vendor/onnx/ort-wasm-simd-threaded.mjs', 'onnxruntime-web/dist/ort-wasm-simd-threaded.mjs'],
   ['vendor/onnx/ort-wasm-simd-threaded.wasm', 'onnxruntime-web/dist/ort-wasm-simd-threaded.wasm'],
   ['vendor/onnx/LICENSE.txt', 'scripts/licences/onnxruntime-web.txt'], // the package carries no licence file
+  // the looks' typefaces (#1506, src/assets/lookfonts): Anek Latin, Alegreya Sans, Rozha One, Archivo, SIL Open Font License 1.1
+  ['vendor/lookfonts/LICENSE.txt', 'scripts/licences/lookfonts.txt'],
   // all-MiniLM-L6-v2, int8 (21.9 MiB), the same bytes as Hugging Face's Xenova/all-MiniLM-L6-v2 onnx/model_int8.onnx;
   // named .wasm because the artifact service refuses file types it does not know (#326); meaningload.ts fetches the bytes
   ['vendor/minilm/all-MiniLM-L6-v2-int8.onnx.wasm', '@clay-design-system/embeddings/model/all-MiniLM-L6-v2-q8.onnx', 'afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1'],

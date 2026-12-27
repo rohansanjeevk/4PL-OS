@@ -47,6 +47,10 @@ export interface SpotBid {
   /** 'manual': entered from the carrier’s reply. 'sample': practice data. 'link': the carrier’s own practice-link bid, sandbox only */
   via: 'manual' | 'sample' | 'link';
   note?: string;
+  /** An outside agent whose mandate was withdrawn (#1490): the bid cannot be
+   *  awarded. Bids written before this field carried the words in the note;
+   *  those still read (bidMandateWithdrawn). */
+  mandateWithdrawn?: true;
 }
 
 export interface SpotLimits {
@@ -102,6 +106,11 @@ export const spotOfferId = (loadId: string, legSeq: number, at: number) => `spot
 export const isClosed = (o: Pick<SpotOffer, 'closesAt'>, now: number) => now > o.closesAt;
 
 const name = (partyId: string) => PARTY[partyId]?.name ?? partyId;
+
+/** Whether a bid came from an outside agent whose mandate was withdrawn:
+ *  the field (#1490), or the words older bids carried in their note. */
+export const bidMandateWithdrawn = (b: Pick<SpotBid, 'mandateWithdrawn' | 'note'>) =>
+  b.mandateWithdrawn === true || !!b.note?.includes('mandate withdrawn');
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 /** Whether an award at this price is within the admin's limit and the offer's ceiling. */
@@ -161,7 +170,7 @@ export function projectSpot(events: KernelEvent[]): SpotState {
         const bid = o?.bids.find((b) => b.id === x.bidId);
         // an award that does not match a bid on an open offer is ignored, whoever wrote it
         if (!o || o.status !== 'open' || !bid || bid.partyId !== x.partyId || Math.abs(bid.rateInr - x.rateInr) > 1) break;
-        if (bid.note?.includes('mandate withdrawn')) break; // an outside agent whose mandate was withdrawn cannot be awarded (#1468)
+        if (bidMandateWithdrawn(bid)) break; // an outside agent whose mandate was withdrawn cannot be awarded (#1468, #1490)
         o.status = 'awarded';
         o.award = { bidId: bid.id, partyId: bid.partyId, rateInr: bid.rateInr, withinLimit: withinLimit(o, bid.rateInr, limits), by: e.actor, at: e.recordedAt };
         break;
@@ -213,7 +222,7 @@ export function spotAwardErrors(o: SpotOfferState, bidId: string, blocked: { has
   const bid = o.bids.find((b) => b.id === bidId);
   if (!bid) err.push('That bid is no longer on this offer.');
   else if (blocked.has(bid.partyId)) err.push(`${name(bid.partyId)} is blocked for a lapsed document and cannot be awarded the leg.`);
-  else if (bid.note?.includes('mandate withdrawn')) err.push('That bid came from an outside agent whose mandate was withdrawn, so it cannot be awarded.');
+  else if (bidMandateWithdrawn(bid)) err.push('That bid came from an outside agent whose mandate was withdrawn, so it cannot be awarded.');
   return err;
 }
 

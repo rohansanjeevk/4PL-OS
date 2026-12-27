@@ -32,6 +32,16 @@ const add = (page: Page, event: object) =>
     s[`events/live_${(e as { id: string }).id}`] = { kind: 'event', event: e };
     localStorage.setItem(key as string, JSON.stringify(s));
   }, [KEY, event] as const);
+/** What the app has saved. It saves 300 ms after the last write (store.ts), after the screen has already changed, so this
+ *  waits for the booking itself to be in the saved copy. Only then may a test add to it: a save still to come would undo that. */
+const stored = async (page: Page) => {
+  type Ev = { type: string; tender?: { rate: number; priced?: string }; plan?: { ref: string }; ws?: string };
+  const read = () =>
+    page.evaluate((key) => (Object.values(JSON.parse(localStorage.getItem(key)!)) as { event?: Ev; events?: Ev[] }[]).flatMap((d) => (d.event ? [d.event] : (d.events ?? []))), KEY);
+  await expect.poll(async () => (await read()).map((e) => e.type), { message: 'the booking is saved' }).toEqual(expect.arrayContaining(['SHIPMENT_CREATED', 'LOAD_BOOKED']));
+  const evs = await read();
+  return { tenders: evs.filter((e) => e.type === 'TENDER_SENT').map((e) => ({ rate: e.tender!.rate, priced: e.tender!.priced, ws: e.ws })), ref: evs.find((e) => e.type === 'SHIPMENT_CREATED')!.plan!.ref };
+};
 /** A tab of a grouped app: the list on a computer, the drop-down on a phone. */
 const tab = async (page: Page, id: string, name: RegExp) => {
   const main = page.locator('main');
@@ -89,11 +99,7 @@ for (const [size, width, height] of [['1440', 1440, 1000], ['390', 390, 844]] as
     await shot(page, `booked-${size}`);
 
     // the invoice is checked against the typed price, and the letter quotes that and nothing else
-    const sent = await page.evaluate((key) => {
-      const all = Object.values(JSON.parse(localStorage.getItem(key)!)) as { event?: { type: string; tender?: { rate: number; priced?: string }; actor: string; ws?: string; plan?: { ref: string } }; events?: { type: string }[] }[];
-      const ev = all.flatMap((d) => (d.event ? [d.event] : (d.events ?? []))) as { type: string; tender?: { rate: number; priced?: string; partyId: string }; plan?: { ref: string }; ws?: string }[];
-      return { tenders: ev.filter((e) => e.type === 'TENDER_SENT').map((e) => ({ rate: e.tender!.rate, priced: e.tender!.priced, ws: e.ws })), ref: ev.find((e) => e.type === 'SHIPMENT_CREATED')!.plan!.ref };
-    }, KEY);
+    const sent = await stored(page);
     expect(sent.tenders).toEqual([{ rate: 43500.5, priced: 'typed', ws: 'live' }]);
     await add(page, E({ type: 'INVOICE_RECEIVED', invoice: { id: 'INV1', number: 'SR-101', partyId: 'SAFER', date: Date.now(), ccy: 'INR', lines: [{ n: 1, code: 'BASE', description: 'Freight', ref: sent.ref, amount: 52000 }], total: 52000 }, recordedAt: Date.now() }));
     await app.open('audit');

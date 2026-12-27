@@ -57,6 +57,15 @@ ok('a rate that has run out is not used, and the days it held for are given', pa
 const other = legOffers(load('ORI'), 1, none, ctxOf(card('SFX', { '19 ft': 28_000, '22 ft': 31_000 })));
 ok('a price for another size is not used, and the sizes it has are named', other.basis === 'none' && /No price for 32 ft MXL .* 19 ft, 22 ft/.test(other.noRate.find((x) => x.partyId === 'SFX')!.why), j(other.noRate));
 
+// ---- Live prices the same way (#1513): rate cards passed, evidence not sandbox
+const liveCtx = (...cs: CardState[]): AgreedCtx => ({ rateCards: new Map(cs.map((c) => [c.id, c])), evidence: { sandbox: false, diesel: new Map() }, now });
+const live = legOffers(load('ORI'), 1, none, liveCtx(card('SFX', { [TRUCK]: 41_250 })));
+ok('in Live a load is offered at the agreed rate, naming the card', live.basis === 'agreed' && ids(live.ranked) === 'SFX' && live.ranked[0].rate === 41_250, j(live.ranked));
+const liveBare = legOffers(load('ORI'), 1, none, liveCtx());
+ok('in Live with no rate card no made-up price is filled in', liveBare.basis === 'none' && !liveBare.ranked.length && liveBare.noRate.length === 5, j(liveBare));
+const liveSample = legOffers(load('ORI'), 1, none, liveCtx(card('DLV', { '*': 1 }, {}, 'system')));
+ok('in Live a sample card is never an agreed rate', liveSample.basis === 'none' && !liveSample.ranked.length, j(liveSample.noRate));
+
 // ---- the practice world stays as it was
 const kes = legOffers(load('KES'), 1, none, ctxOf());
 const usual = rankLeg(load('KES'), 1, 8000, 30, none);

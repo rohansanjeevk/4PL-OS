@@ -636,9 +636,7 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
                       {a.ref}
                     </button>
                     <span className="text-muted">{CLIENT[a.clientId]?.short}</span>
-                    <span className="tnum ml-auto" title="An assumed price for this kind of move, not a quote or an agreed rate">
-                      {inr(a.costInr)} <span className="text-muted">assumed</span>
-                    </span>
+                    <span className="tnum ml-auto">{inr(a.costInr)}</span>
                   </div>
                   <div className="text-muted">
                     {a.where} · late chance {pct(a.pBase)} → {pct(a.pPlan)} · saves {a.savedH} h · avoids {inr(a.avoidedInr)}
