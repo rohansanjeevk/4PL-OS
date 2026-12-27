@@ -89,11 +89,14 @@ test('an app cannot get out of its box', async ({ app }) => {
     `
     var names = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'WebTransport', 'indexedDB', 'caches', 'navigator', 'BroadcastChannel', 'Worker', 'importScripts', 'postMessage', 'FontFace', 'fonts', 'setTimeout', 'eval', 'Function', 'WebAssembly', 'document', 'window', 'localStorage', 'location'];
     var left = names.filter(function (n) { return globalThis[n] !== undefined; });
-    for (var o = Object.getPrototypeOf(globalThis), up = 0; o && o !== Object.prototype; o = Object.getPrototypeOf(o)) { up++; Object.getOwnPropertyNames(o).forEach(function (n) { if (o[n] !== undefined) left.push('inherited ' + n); }); }
+    var fixed = [];
+    for (var o = Object.getPrototypeOf(globalThis), up = 0; o && o !== Object.prototype; o = Object.getPrototypeOf(o)) { up++; Object.getOwnPropertyNames(o).forEach(function (n) { if (typeof o[n] === 'number') fixed.push(n); else if (o[n] !== undefined) left.push('inherited ' + n); }); }
     if ((function () {}).constructor || (async function () {}).constructor) left.push('code from text');
-    return [{ kind: 'text', text: 'Looked up ' + up + ' levels. Left: ' + (left.join(', ') || 'nothing') }, { kind: 'text', text: 'Also given: ' + Object.keys(data).filter(function (k) { return k === 'orders' || k === 'exceptions'; }).join() + '.' }];`,
+    return [{ kind: 'text', text: 'Looked up ' + up + ' levels. Left: ' + (left.join(', ') || 'nothing') + '. Fixed numbers: ' + (fixed.sort().join(', ') || 'none') }, { kind: 'text', text: 'Also given: ' + Object.keys(data).filter(function (k) { return k === 'orders' || k === 'exceptions'; }).join() + '.' }];`,
   );
-  await expect(screen.getByText(/^Looked up [1-9] levels\. Left: nothing$/)).toBeVisible();
+  // Chrome's worker carries two old constants, the numbers 0 and 1, that a script cannot remove. A number is no way out,
+  // so those two by name are the only thing that may remain. The whole line is compared, so a failure shows what is left.
+  await expect(screen.getByText(/^Looked up/)).toHaveText(/^Looked up [1-9] levels\. Left: nothing\. Fixed numbers: (?:none|PERSISTENT, TEMPORARY)$/);
   await expect(screen.getByText('Also given: .')).toBeVisible();
 
   // a dynamic import with a comment in it
