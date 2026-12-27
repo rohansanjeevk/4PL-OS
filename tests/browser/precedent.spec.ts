@@ -25,18 +25,18 @@ test('what worked last time, from too few cases to cited suggestions', async ({ 
     await fill.click();
   }
   // the practice data is random, so the first exception may still be of a rare kind: go down the list to one with enough
-  // cases (#879)
+  // cases. The simulator keeps running, so the exception on show can close or give way to another: then look again (#879)
   const first = panel.locator('tbody tr[aria-expanded]').first();
   const options = main.getByRole('listbox').first().getByRole('option').getByRole('button');
   let at = 0;
   await expect(async () => {
     if (!(await first.isVisible())) await options.nth(at++ % (await options.count())).click({ timeout: 2_000 });
     await expect(first).toBeVisible({ timeout: 1_500 });
-  }).toPass({ timeout: 60_000 });
-  await expect(panel).toContainText('closed exceptions of this kind on other shipments, matched on');
-  await expect(panel).toContainText('Some of these cases are practice history');
-  await first.click();
-  await expect(panel).toContainText('The cases this rests on');
-  await expect(panel).toContainText(/delivered (on time|late)|not yet delivered/);
+    await expect(panel).toContainText('closed exceptions of this kind on other shipments, matched on', { timeout: 1_500 });
+    await expect(panel).toContainText('Some of these cases are practice history', { timeout: 1_500 });
+    if ((await first.getAttribute('aria-expanded', { timeout: 1_500 })) !== 'true') await first.click({ timeout: 2_000 });
+    await expect(panel).toContainText('The cases this rests on', { timeout: 1_500 });
+    await expect(panel).toContainText(/delivered (on time|late)|not yet delivered/, { timeout: 1_500 });
+  }).toPass({ timeout: 90_000 });
   expect(app.errors).toEqual([]);
 });

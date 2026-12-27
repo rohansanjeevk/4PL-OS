@@ -11,6 +11,7 @@ import { aloneErrors, bookOf, loadDuties, type GateCtx } from '../../src/kernel/
 import { DUTIES, DUTY_IDS } from '../../src/kernel/agents/registry';
 import { makeFacts, type DutyModule } from '../../src/kernel/agents/contract';
 import { project } from '../../src/kernel/projector';
+import { projectOrders } from '../../src/kernel/orders';
 
 const t0 = performance.now();
 const loaded = await loadDuties(DUTY_IDS);
@@ -124,6 +125,23 @@ ok('the company bills its clients each month, the same whoever decides', rulesA.
 ok('and that run too is the same with the real clock moved and Math.random fixed', JSON.stringify(rulesA.log) === JSON.stringify(rulesB.log) && JSON.stringify(rulesA.staging) === JSON.stringify(rulesB.staging));
 const agentsA = runCompany(settings('agents-propose', 30), undefined, { makeWorld: answering });
 ok('the agents work the message and the bill through the gate', agentsA.log.some((e) => e.type === 'AGENT_PROPOSED' && e.duty === 'intake.post' && !e.shadow) && agentsA.log.some((e) => e.type === 'AGENT_PROPOSED' && e.duty === 'finance.audit'));
+
+// ---------- a leg nobody took is asked again (#1471) ----------
+const rough = (kind: RunSettings['decider']['kind']) => runCompany({ ...settings(kind, 45), world: 'rough' });
+for (const kind of ['nobody', 'rules'] as const) {
+  const r = rough(kind);
+  const end = r.settings.start + r.settings.days * 864e5;
+  const ord = projectOrders(r.log, project(r.log, end), end);
+  const stuck = [...ord.loads.values()].filter((l) => l.status !== 'Booked' && l.status !== 'Cancelled' && l.legs.some((g) => !g.accepted && !g.live && g.tenders.length && (g.tenders[g.tenders.length - 1].respondedAt ?? g.tenders[g.tenders.length - 1].expiresAt) < end - 7 * 864e5));
+  const retried = [...ord.loads.values()].filter((l) => l.legs.some((g) => g.tenders.length > new Set(g.tenders.map((t) => t.partyId)).size));
+  ok(`${kind}, rough world: no load waits more than a week with no carrier asked`, ord.loads.size > 10 && !stuck.length, `${stuck.length} of ${ord.loads.size}`);
+  ok(`${kind}, rough world: legs every carrier turned down were asked again, the best carrier first`, retried.length > 0 && retried.every((l) => l.legs.every((g) => {
+    const seen = new Set<string>();
+    const all = new Set(g.tenders.map((t) => t.partyId)).size;
+    return g.tenders.every((t, i) => (i > 0 && seen.size === all ? (seen.clear(), seen.add(t.partyId), t.rank === 1) : (seen.add(t.partyId), true)));
+  })), `${retried.length} loads asked again`);
+  if (kind === 'nobody') ok('and the same seed still gives the same log', JSON.stringify(r.log) === JSON.stringify(rough(kind).log));
+}
 
 // ---------- the other ways ----------
 const nobody = runCompany(settings('nobody', 14));
