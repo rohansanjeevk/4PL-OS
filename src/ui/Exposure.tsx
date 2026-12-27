@@ -2,7 +2,6 @@
 // the line a limit's editor shows before a change is saved. All of it is worked out in kernel/exposure.ts.
 import { useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { projectLimits } from '@/kernel/ops';
 import { earnedKinds, projectBars, standings } from '@/kernel/autonomy';
 import { acceptance, decidedMoves } from '@/kernel/overrides';
 import { bookingStanding, projectBookings } from '@/kernel/bookingagent';
@@ -10,7 +9,7 @@ import { earnedActions } from '@/kernel/agents/book';
 import { DUTIES } from '@/kernel/agents/registry';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { KIND_LABEL } from '@/kernel/outreach';
-import { askRule, changeLine, openMoves, proveWorstDay, RULES_ASKED, rupees, settingsOf, stepText, withChange, worstDay, type Channel, type ExposureChange, type ExposureSettings, type Proof } from '@/kernel/exposure';
+import { askRule, changeLine, proveWorstDay, RULES_ASKED, rupees, settingsOf, stepText, withChange, worstDay, type Channel, type ExposureChange, type ExposureSettings, type Proof } from '@/kernel/exposure';
 import { Def } from './Explore';
 import { Chevron, cx, SectionHead } from './bits';
 
@@ -50,12 +49,9 @@ export function Exposure() {
   const s = useSettings();
   const w = useMemo(() => worstDay(s), [s]);
   const [open, setOpen] = useState(false);
-  const headline =
-    w.moneyInr == null
-      ? `There is no ceiling. The ops room’s budget is for one plan, and nothing counts the plans in a day.${w.boundedInr ? ` Everything else adds up to at most ${rupees(w.boundedInr)}.` : ''}`
-      : w.moneyInr
-        ? `At most ${rupees(w.moneyInr)}, if every agent did all that its limits allow.`
-        : 'Nothing: as the settings stand, every step that spends money waits for a person.';
+  const headline = w.moneyInr
+    ? `At most ${rupees(w.moneyInr)}, if every agent did all that its limits allow.`
+    : 'Nothing: as the settings stand, every step that spends money waits for a person.';
   return (
     <section id="worst-day" aria-label="The most agents could spend alone in a day">
       <SectionHead
@@ -66,7 +62,7 @@ export function Exposure() {
         }
       />
       <div className="px-5 text-body">
-        <p className={cx('max-w-[90ch]', w.moneyInr == null && 'font-medium text-amber')}>{headline}</p>
+        <p className="max-w-[90ch]">{headline}</p>
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="mt-1 inline-flex min-h-8 items-center gap-1.5 font-medium text-ai hover:underline">
           <Chevron open={open} /> How it adds up
         </button>
@@ -80,7 +76,6 @@ function Detail({ s }: { s: ExposureSettings }) {
   const k = useKernel();
   const w = useMemo(() => worstDay(s), [s]);
   const earned = useEarned(w.channels);
-  const left = useMemo(() => (w.endless ? openMoves(k.shipments.values(), projectLimits(k.events)) : null), [w, k.shipments, k.events]);
   const [proof, setProof] = useState<Proof | null>(null);
   useEffect(() => {
     let on = true;
@@ -102,14 +97,12 @@ function Detail({ s }: { s: ExposureSettings }) {
             return (
               <li key={c.id}>
                 <span className="font-medium">{c.name}: </span>
-                {c.perDayInr == null
-                  ? `${stepText(w.endless!)} on one plan, then the same on the next, without end.`
-                  : step
-                    ? `${stepText(step)}, ${rupees(c.perDayInr)} together.`
-                    : `up to ${c.actions} ${c.unit[c.actions === 1 ? 0 : 1]}, none of which spends money.`}
+                {step
+                  ? `${stepText(step)}, ${rupees(c.perDayInr)} together.`
+                  : `up to ${c.actions} ${c.unit[c.actions === 1 ? 0 : 1]}, none of which spends money.`}
                 <div className="text-small text-muted">
                   It could {c.records.join(', ')}.
-                  {c.perDayInr == null && ` Someone starts each plan; nobody has to approve its moves. A move is made once on a shipment, so the shipments on record now allow at most ${left!.moves} more ${left!.moves === 1 ? 'move' : 'moves'}, ${rupees(left!.inr)}.`}
+                  {c.id === 'lead.room' && ' Counted over every plan.'}
                   {!earned.get(c.id) && ' It has not earned acting alone yet, so today everything still waits for a person.'}
                 </div>
               </li>

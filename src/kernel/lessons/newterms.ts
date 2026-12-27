@@ -36,6 +36,7 @@ export const NEW_TERMS: Term[] = [
   { term: 'ML bench', plain: 'A screen in Analytics that trains a prediction on the team’s own history in five steps, and checks it against the past.' },
   { term: 'No-entry window', aka: ['no-entry hours', 'no-entry'], plain: 'Hours when trucks of some sizes may not enter a city, set by its traffic police. A truck arriving inside one waits at the edge.' },
   { term: 'Past check', aka: ['held-back test', 'back-test'], plain: 'Making a prediction again for weeks that have already happened, using only what was known before them, to see how far off it would have been.' },
+  { term: 'Prediction scorecard', aka: ['scorecard of predictions'], plain: 'The list in Analytics that sets what the app predicted or suggested against what happened: how often it was right, how far off, and how many outcomes are not known.' },
   { term: 'Recovery finding', aka: ['finding', 'findings', 'recovery findings'], plain: 'Money a carrier probably owes back, found by a rule across invoices and trips, with its evidence. It becomes a claim only when a person opens a case.' },
   { term: 'Reverse charge', plain: 'When a business buys a service from another country, the buyer pays the VAT to its own tax office, so the invoice carries none.' },
   { term: 'Reweigh', aka: ['reweighs', 'weight correction'], plain: 'A carrier billing a higher weight than was shipped, after weighing again. A finding asks for the difference back when our records show less.' },

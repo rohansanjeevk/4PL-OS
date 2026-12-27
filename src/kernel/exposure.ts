@@ -3,22 +3,20 @@
 //   what counts    money committed by an event that spends (`SPENDS`), and messages that leave the team. A step a person approves
 //                  is not in it, whoever proposed it
 //   the limits     each is read where the gate reads it: a job's actions, most for one and most together (agents/book.ts); a
-//                  booking and a day of bookings, the autopilot's included (bookingagent.ts); a move and a plan (ops.ts). They
-//                  are separate, so the worst day is their sum
-//   no ceiling     the ops room's budget belongs to one plan, and nothing counts plans in a day. The answer is then null, never a
-//                  large number, with the sequence that has no end. `openMoves` says where the shipments on record would stop it
+//                  booking and a day of bookings, the autopilot's included (bookingagent.ts); a move, a plan and a day of the
+//                  ops room (ops.ts). They are separate, so the worst day is their sum. Each part has a limit for the day, the
+//                  ops room since #1395, so there is always a figure
 //   by rule        the largest total and the actions that reach it, worked out directly. It needs no solver
 //   by solver      the same limits as a small integer model (`exposureModel`) for HiGHS, solved separately and compared
 //   tested         against a search of every sequence on small limits, and against random runs of the real gates
 //
 // It takes the settings as they stand and assumes the worst about everything else: every kind of action has earned acting alone,
 // there is work enough, and each action costs up to its limit. It says nothing about whether a decision would be a good one.
-import type { KernelEvent, ShipmentState } from './types';
+import type { KernelEvent } from './types';
 import { projectLimits, type Limits } from './ops';
 import { booksAlone, projectBookings, type BookingLimits } from './bookingagent';
 import { KIND_LABEL, projectOutreach, type OutreachKind } from './outreach';
 import { negotiates, projectNegotiations, type NegotiationLimits } from './negotiation';
-import { candidatesFor } from './mitigate';
 import type { ActionInfo, AgentLimits, AgentMode, DutyId, ExistingId } from './agents/contract';
 import { DUTIES, DUTY_IDS, mayWriteAlone, SPENDS } from './agents/registry';
 import { bareLimits, isStopped, limitsOf, modeOf, projectAgents, type AgentBook } from './agents/book';
@@ -73,7 +71,7 @@ export function withChange(s: ExposureSettings, c: ExposureChange): ExposureSett
 /** The cheapest move the ops room can order (`candidatesFor`): under this, a limit lets nothing through. */
 export const CHEAPEST_MOVE_INR = 4000;
 export type ChannelId = DutyId | 'carrier.booking' | 'lead.room';
-/** One limit in force that lets something be done alone. `perDayInr` is null where nothing bounds a day. */
+/** One limit in force that lets something be done alone. */
 export interface Channel {
   id: ChannelId;
   name: string;
@@ -83,9 +81,8 @@ export interface Channel {
   oneInr: number;
   /** the most actions in 24 hours; null for no limit on how many */
   actions: number | null;
-  perDayInr: number | null;
-  /** the ops room only: the most one plan may commit */
-  perPlanInr?: number;
+  /** the most in 24 hours. Every part must have one: a part without it would leave the day without a figure */
+  perDayInr: number;
   /** what it could change on record, in words */
   records: string[];
 }
@@ -120,8 +117,8 @@ export function channelsOf(s: ExposureSettings): Channel[] {
   const b = s.booking;
   if (s.workspace === 'sandbox' && !b.stopped && booksAlone(b)) out.push({ id: 'carrier.booking', name: 'Carrier bookings', unit: ['booking', 'bookings'], oneInr: Math.min(b.perBookingInr, b.perDayInr), actions: null, perDayInr: b.perDayInr, records: ['send tenders to carriers', 'book carriers', 'turn a covered autopilot load into a shipment'] });
   const r = s.room;
-  const move = Math.min(r.perActionInr, r.perIncidentInr);
-  if (!r.stopped && r.level === 2 && move >= CHEAPEST_MOVE_INR) out.push({ id: 'lead.room', name: 'Ops room', unit: ['move', 'moves'], oneInr: move, actions: null, perDayInr: null, perPlanInr: r.perIncidentInr, records: ['order moves on shipments', 'close its own plans'] });
+  const move = Math.min(r.perActionInr, r.perIncidentInr, r.perDayInr);
+  if (!r.stopped && r.level === 2 && move >= CHEAPEST_MOVE_INR) out.push({ id: 'lead.room', name: 'Ops room', unit: ['move', 'moves'], oneInr: move, actions: null, perDayInr: r.perDayInr, records: ['order moves on shipments', 'close its own plans'] });
   return out;
 }
 
@@ -137,14 +134,10 @@ export interface Step {
 }
 export interface WorstDay {
   channels: Channel[];
-  /** the most money in any 24 hours; null when nothing bounds it */
-  moneyInr: number | null;
-  /** the same without the parts that have no ceiling */
-  boundedInr: number;
-  /** actions that reach `boundedInr` */
+  /** the most money in any 24 hours */
+  moneyInr: number;
+  /** actions that reach it */
   steps: Step[];
-  /** one plan of the ops room, which can be followed by another without end; null when there is a ceiling */
-  endless: Step | null;
   /** messages that may leave with nobody approving each: kinds with no limit on how many, and the most in one negotiation a
    *  person starts. The carriers are simulated, so both are for the sandbox only */
   messages: { kinds: OutreachKind[]; perNegotiation: number };
@@ -160,27 +153,14 @@ function split(c: Channel, total: number): Step {
 export const stepInr = (s: Step) => s.n * s.eachInr + s.lastInr;
 export function worstDay(s: ExposureSettings): WorstDay {
   const channels = channelsOf(s);
-  const paid = channels.filter((c) => c.perDayInr != null && c.perDayInr > 0);
-  const open = channels.find((c) => c.perDayInr == null);
-  const boundedInr = paid.reduce((a, c) => a + c.perDayInr!, 0);
+  const paid = channels.filter((c) => c.perDayInr > 0);
   const practice = s.workspace === 'sandbox';
   return {
     channels,
-    moneyInr: open ? null : boundedInr,
-    boundedInr,
-    steps: paid.map((c) => split(c, c.perDayInr!)),
-    endless: open ? split(open, open.perPlanInr!) : null,
+    moneyInr: paid.reduce((a, c) => a + c.perDayInr, 0),
+    steps: paid.map((c) => split(c, c.perDayInr)),
     messages: { kinds: practice && !s.outreach.stopped ? s.outreach.kinds : [], perNegotiation: practice && !s.negotiation.stopped && negotiates(s.negotiation) ? s.negotiation.rounds : 0 },
   };
-}
-/** Where the ops room would run out: every move still open on the shipments on record that its limit per move allows. A move
- *  is made once on a shipment, so without new shipments this is the most, whatever the number of plans. */
-export function openMoves(ships: Iterable<ShipmentState>, room: Limits): { moves: number; inr: number } {
-  let moves = 0,
-    inr = 0;
-  const most = Math.min(room.perActionInr, room.perIncidentInr);
-  for (const s of ships) for (const c of candidatesFor(s)) if (c.costInr <= most) (moves++, (inr += c.costInr));
-  return { moves, inr };
 }
 
 // ---------- the same limits as an integer model ----------
@@ -191,8 +171,8 @@ const num = (x: number) => (x === 0 ? '0' : x.toPrecision(15).replace(/\.?0+(e|$
  *   v_i ≤ one_i · n_i          no action above its limit
  *   n_i ≤ actions_i            where the number is limited
  *   v_i ≤ day_i                where the day is limited
- *   v_i ≤ plan_i · p_i         p_i whole plans, where only a plan is limited: nothing bounds p_i
- *   maximise Σ v_i             unbounded exactly when some part has no ceiling
+ *   v_i ≤ plan_i · p_i         p_i whole plans of the ops room, as many as it takes
+ *   maximise Σ v_i             unbounded only if some part had no limit for the day
  */
 export function exposureModel(s: ExposureSettings): string {
   const obj: string[] = [];
@@ -208,6 +188,7 @@ export function exposureModel(s: ExposureSettings): string {
     else if (c.id === 'lead.room') {
       whole.push(`p${i}`);
       row(`v${i} - ${num(s.room.perIncidentInr)} p${i} <= 0`);
+      row(`v${i} <= ${num(s.room.perDayInr)}`);
     } else row(`v${i} <= ${num(s.duties.find((d) => d.id === c.id)!.limits.perDayInr)}`);
   });
   if (!obj.length) return '';
@@ -216,7 +197,7 @@ export function exposureModel(s: ExposureSettings): string {
 export interface Proof {
   /** agrees: the solver found the same most. differs: it did not, so neither is to be trusted. unavailable: it did not run */
   status: 'agrees' | 'differs' | 'unavailable';
-  /** the solver's own answer; null for no ceiling */
+  /** the solver's own answer; null when it finds no ceiling, which always differs */
   moneyInr?: number | null;
 }
 /** Solves the model apart from the rule and compares the two. Where the solver cannot load, the rule's answer stands alone. */
@@ -229,7 +210,7 @@ export async function proveWorstDay(s: ExposureSettings): Promise<Proof> {
     // every model here has an answer (do nothing), so "infeasible or unbounded" can only mean unbounded
     const moneyInr = /unbounded/i.test(r.Status) ? null : r.Status === 'Optimal' ? r.ObjectiveValue : undefined;
     if (moneyInr === undefined) return { status: 'unavailable' };
-    const same = moneyInr === null || w.moneyInr === null ? moneyInr === w.moneyInr : Math.abs(moneyInr - w.moneyInr) <= Math.max(0.01, w.moneyInr * 1e-6);
+    const same = moneyInr !== null && Math.abs(moneyInr - w.moneyInr) <= Math.max(0.01, w.moneyInr * 1e-6);
     return { status: same ? 'agrees' : 'differs', moneyInr };
   } catch {
     return { status: 'unavailable' };
@@ -248,14 +229,7 @@ export function changeLine(from: ExposureSettings, to: ExposureSettings): string
   const a = worstDay(from),
     b = worstDay(to);
   const most = 'The most all agents could spend alone in any 24 hours';
-  if (b.moneyInr != null) {
-    if (a.moneyInr == null) return `${most} becomes ${rupees(b.moneyInr)}. Until now it has no ceiling.`;
-    return a.moneyInr === b.moneyInr ? `${most} stays at ${rupees(b.moneyInr)}.` : `${most} goes from ${rupees(a.moneyInr)} to ${rupees(b.moneyInr)}.`;
-  }
-  const plan = stepInr(b.endless!);
-  if (a.moneyInr != null) return `This leaves no ceiling for a day: each ops room plan could spend up to ${rupees(plan)} alone, and nothing counts the plans. The most in 24 hours is now ${rupees(a.moneyInr)}.`;
-  const was = stepInr(a.endless!);
-  return `A day still has no ceiling: each ops room plan could spend up to ${rupees(plan)} alone${was === plan ? '' : `, now ${rupees(was)}`}, and nothing counts the plans.${a.boundedInr === b.boundedInr ? '' : ` Everything else goes from ${rupees(a.boundedInr)} to ${rupees(b.boundedInr)}.`}`;
+  return a.moneyInr === b.moneyInr ? `${most} stays at ${rupees(b.moneyInr)}.` : `${most} goes from ${rupees(a.moneyInr)} to ${rupees(b.moneyInr)}.`;
 }
 
 // ---------- questions with a fixed answer ----------
@@ -280,7 +254,6 @@ export function askRule(id: RuleId, s: ExposureSettings, amountInr = 0): Answer 
       if (!top) return { yes: false, why: 'As the settings stand, nothing may spend money without a person.' };
       return top.oneInr > amountInr ? { yes: true, why: `${top.name}: 1 ${top.unit[0]} at ${rupees(top.oneInr)}.` } : { yes: false, why: `The most one action may cost is ${rupees(top.oneInr)} (${top.name}).` };
     case 'day':
-      if (w.moneyInr == null) return { yes: true, why: `Ops room: ${stepText(w.endless!)} on one plan, then the same on the next. Nothing counts plans in a day.` };
       if (!w.moneyInr) return { yes: false, why: 'As the settings stand, nothing may spend money without a person.' };
       return w.moneyInr > amountInr ? { yes: true, why: `Up to ${rupees(w.moneyInr)}: ${w.steps.map((x) => `${x.name}, ${stepText(x)}`).join('; ')}.` } : { yes: false, why: `The most is ${rupees(w.moneyInr)}.` };
     case 'disputed': {
