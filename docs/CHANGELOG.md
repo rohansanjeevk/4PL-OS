@@ -2,6 +2,321 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Warehouse customers see their own stock and send notices in the client portal (#516)
+
+- A client whose goods the team stores has a Warehouse page in the client portal: stock by item, notices with any
+  shortage, orders going out, dock slots, and the monthly bill with what has built up since.
+- It can tell the warehouse what is coming and ask for goods to be sent out. The warehouse sees both at once, and makes a
+  pick list from a request or declines it with a reason the customer reads.
+- Each client reads only its own, enforced in the database. Notes on a count, truck numbers, other customers and the
+  site's layout never reach it.
+- Needs the database change `20261224150000_warehouse_portal.sql`. Until it is applied the page does not appear.
+
+## Warehouse for customers in the live workspace, with a handheld scanner (#516)
+
+- The warehouse now runs on real work. In the live workspace a team sets up its own sites, docks and clients with their
+  storage and handling rates, enters notices, counts goods in, makes pick lists from open orders, dispatches against a
+  shipment reference and books dock slots. Nothing is filled in that nobody gave.
+- A handheld scanner page works on a phone or with a hand scanner: count a receipt pallet by pallet, put each pallet
+  away by scanning its location, and pick with the oldest pallet named first. Location labels print from the same screen.
+- When a rule refuses an entry, the reason is shown and nothing is saved.
+- Fixed: two sites with the same location names no longer share one stock position, a location used twice is no longer
+  taken for a repeat, and a pick list that stock cannot fill can be corrected so what was picked can leave.
+- Monthly bills use the client's own tax details, including clients billed by an entity outside India.
+
+## Record a renewed e-way bill (#1220)
+
+When a transporter extends an e-way bill or raises a new one, its number and new validity can now be recorded on the shipment's road leg or on the exception itself, with where they were seen. The expiry rule, the road papers check, carrier outreach and intake all read the newest record, so the exception clears. If the renewed bill runs out before the truck arrives, the exception is raised again, even when the first one was resolved.
+
+A transporter's message or a document that gives a new validity shows it in the intake inbox beside the bill on record, for a person to confirm. It is read by rules, with the words it came from; a request to extend, a plan or a refusal is not read as a validity, and a message about two bills is left to the person. The Intake desk passes such a message to a person and never records a bill itself.
+
+## Merged duplicates: rates, items and contracts follow the record that stayed (#744)
+
+Once a merge is approved in Network → Master data → Governance, the duplicate no longer lists or prices anything under its old id.
+
+- **Rate cards.** Merging two carriers makes their cards for a lane one card, under the carrier that stayed. The freight audit prices legs and invoices that name the duplicate on that card, reads the same invoice number sent under both ids as one invoice received twice, and the Checker agrees. The duplicate's terms still price a leg from a date the kept card does not cover. A card published after the merge is its next version.
+- **Client rates and contracts.** A merged client's rates, shipments and drafts bill under the client that stayed, and one contract holds for both: its on-time target, hours, payment days and late penalty. The contract register shows it once, with the duplicate's obligations on it.
+- **Items.** A merged SKU is listed once, orders that name the old SKU are packed as the item that stayed, and typing or importing the old SKU again is refused with the item to change.
+- A rate merged into one for another carrier, client or lane is not followed: both stay on file, and governance no longer offers such pairs as likely duplicates.
+
+Events are never rewritten: invoices, shipments and orders keep the id they were written with.
+
+## Prospect audit: carrier invoices from PDF (#1349)
+
+Published artifact version: `1798361454-edb3`. The free invoice audit now takes carrier invoices as PDFs, as many at once as the prospect has, beside Excel and CSV. The page reads each PDF's own text with its place on the page, and a scan by OCR, and turns the charges into rows: one lane with a list of charges, a lane on every line, a column per charge, tax columns, several invoices in one file, and credit notes. Each row is shown with the words it came from. A person corrects, unticks or adds rows and confirms them; until then nothing from a PDF is part of the audit.
+
+What a PDF does not say is asked for, not filled in. Rows that do not add up to the invoice total are pointed out, and the total is audited only when the person says the invoice really reads that way, so a misread charge does not become a finding. A locked, damaged or poor file, or one that is not an invoice, is refused with the reason. A second copy of the same document counts once. The report and its Excel file name the PDF and page behind each finding. Rules do the reading: no AI is used and nothing leaves the browser. The sandbox has sample PDFs.
+
+## Risk register: suggestions from what the system sees (#751)
+
+Network → Risk & resilience now lists suggested register entries from the disruption radar (an incident at a place or a carrier, with the tracked shipments heading into it), single sources in the supplier map (a supplier fed by only one sub-supplier), and carriers whose on-time rate on the scorecard is clearly under 80% (the top of its range, over at least five legs). Each suggestion states its reason and a starting likelihood and impact; "Use in the form" copies it into the add-risk form, where a person changes what they disagree with, names an owner and adds it (admin only, as before). Nothing is written until then, and a subject already on the register is not suggested again. In the sandbox the evidence is simulated.
+
+## Prospect audit: a weight in metric tonnes is read as kg (#1347)
+
+PTL invoice and shipment files often give weight in metric tonnes, in a `Weight (MT)` column or written `10 MT`. The prospect audit now reads that as 10,000 kg, so a rate per tonne or per kg can be checked against the line. Unknown weight units are still refused with their row.
+
+## Prospect audit: a base rate per tonne is priced by weight (#1345)
+
+A PTL rate card that prices base freight per tonne was read as a per-trip rate, so a correct invoice looked
+billed many times over. The audit now prices it against the shipment weight, and a fuel percentage of that base
+follows the same weight. Simulated regression in `tests/logic/prospecttest.ts`.
+
+## Prospect audit: fuel surcharge as a percentage of base freight (#1343)
+
+A rate card that prices fuel as a percentage of base freight now reads instead of refusing the row. Where the card version has one base figure, the audit checks the fuel line against that percentage; where several equipment bases make it ambiguous, the line is allowed but not checked rather than priced off the wrong box.
+
+## Prospect audit: credit amounts written with a trailing Cr (#1341)
+
+A credit note amount written `12,000 Cr` in a prospect invoice file was refused, so the credit never offset the original invoice. It now reads as -12000, and `12,000 Dr` as 12000; other trailing text is still refused with its row.
+
+## Order spreadsheet number separators (#1334)
+
+Refuse ambiguous comma decimals and non-finite weight or volume rather than silently changing order figures.
+
+## Prospect audit: a weight written with its unit reads (#1330)
+
+A weight written `1,200 kg` in a prospect invoice file or shipment export now reads as 1200 kg instead of refusing the row. An unknown unit is still refused with its row.
+
+## Order spreadsheet dates (#1335)
+
+Reject dates with unrecognised trailing text instead of silently accepting a date prefix.
+
+## Order spreadsheet quantities (#1331)
+
+Refuse an explicit invalid or nonpositive quantity with the row and a correction instead of silently changing it to one.
+
+## Order spreadsheet repeated PO checks (#1329)
+
+Refuse a repeated order when its client, route, dates or incoterm conflict, and explain the source row to correct.
+
+## Prospect audit query source rows (#1321)
+
+Include the original invoice-file row on each exported item worth asking about.
+
+## Prospect audit reads amounts written with a trailing /- (#1323)
+
+Indian invoice and rate-card exports commonly write a whole amount as "Rs. 12,000/-", where /- means exactly that many rupees and no paise. The sheet number reader refused every such line as not a number. It now reads a trailing /- as part of the number, including inside a parenthesised credit, and still refuses genuinely unreadable amounts. Simulated regression in prospecttest.
+
+## The Backend check tries a failed Supabase start once more (#879)
+
+On about one run in twenty, something on the test machine already held the database's port and the check failed before
+any test ran. The start is now tried a second time, and the log names what held the port. The tests are never repeated.
+
+## Prospect audit report dates (#1320)
+
+Keep the India invoice calendar date when exporting findings and queries, including when a worksheet is saved as CSV.
+
+## Prospect audit hold source rows (#1322)
+
+Match a shipment hold to the invoice row for that shipment instead of using the first row of the invoice.
+
+## Prospect audit reads the currency in the amount (#1311)
+
+An invoice or rate amount written with its own currency sign or code ("$1,700", "USD 1,700") and no currency column was read as rupees, because the sign was stripped and a blank currency defaulted to INR. The prospect readers now take the currency from the amount itself when the column is blank, and refuse a row whose amount and currency column disagree, with the reason. Simulated regression in prospecttest.
+
+## Prospect audit file problems (#1317)
+
+Explain file and row problems in plain words, with a practical next step for correcting the file or choosing its columns.
+
+## Prospect audit two-row headings (#1314)
+
+Offer the individual columns beneath merged headings for manual mapping when their row is unambiguous.
+
+## Prospect audit total rows (#1313)
+
+Explain when an incomplete invoice row appears to be a total or subtotal and how to remove it from the file.
+
+## Prospect audit column names (#1310)
+
+Recognise common amount and currency headings so explicit currencies are read from the file.
+
+## Prospect audit duplicate headings (#1307)
+
+Refuse files with repeated column headings and explain how to fix them, rather than silently choosing the last column.
+
+## Prospect audit: credit amounts in parentheses read as negative (#1304)
+
+Accounting exports often write a credit amount in parentheses, such as (20,000), instead of with a minus sign.
+The sheet number reader now reads a fully parenthesised number as negative, so a credit note in that form
+offsets the original invoice in the prospect audit instead of every line being refused as not a number.
+
+## Prospect audit number separators (#1305)
+
+Refuse comma-decimal and malformed grouped numbers with a clear reason instead of silently changing their value.
+
+## Prospect audit spreadsheet headings (#1300)
+
+Recognise an unambiguous invoice or rate table heading below a report title and period line. Explain when several rows could be headings.
+
+## Prospect audit date validation (#1302)
+
+Refuse dates with unrecognised trailing text instead of silently accepting a date prefix.
+
+## Prospect audit CSV row numbers (#1298)
+
+Keep blank and multiline CSV row positions so invoice findings and errors point to the original file.
+
+## A credit note is no longer read as billed twice (#1296)
+
+A negative invoice line is a credit against an earlier billing. The freight audit no longer flags it as a
+duplicate or a charge without basis, it does not claim the billed slot for that charge, and the prospect
+report adds no finding for it, so a credit note no longer cuts the recoverable amount. Billed totals stay
+net of the credit.
+
+## Road vehicle and driver document practice (#1294)
+
+Read invented, simulated VAHAN-style vehicle and Sarathi-style licence records, then compare their explicit validity dates with a booked practice road load’s planned delivery date. Missing or ambiguous inputs are refused. These shapes are not ULIP formats and no live lookup occurs.
+
+## Practice readers view gains container RFID and rail rake (#1292)
+
+Sim & data → Practice readers now lists fourteen offline readers: the container RFID gate-sighting reader (#1289) and the rail rake movement reader (#1290) join the twelve from #1287, each labelled simulated with what it reads and that its profile is invented, not a ULIP, Logistics Data Bank or FOIS specification. Loading either built-in sample shows the candidates it would make against a made-up practice shipment and what a copy with one reference broken on purpose is refused for, with reasons. Sandbox only, read through `kernel/sources.ts`, nothing written to the log; the reader files are unchanged. Academy wrap-up, tour step and README row updated.
+
+## Practice readers view in the sandbox (#1287)
+
+Sim & data gains a Practice readers section listing the offline readers behind `kernel/sources.ts` — SAP, NetSuite, Dynamics, Zoho, project44, FourKites, Oracle OTM, SAP TM, Tive, Overhaul and ONDC quotes and status — each labelled simulated with what it reads. Loading a reader’s built-in sample shows the candidates it would make, what the sample refused, and what a copy with one reference broken on purpose is refused for, with reasons. Sandbox only, lazy-loaded, and nothing is written to the log; the reader files are unchanged. Academy wrap-up, tour step and README row included; no processes-hub card exists for connectors, so none was added.
+
+## Rail rake movement practice (#1288)
+
+Read invented FOIS-style rake arrivals and departures as simulated sandbox movement candidates for an explicitly linked shipment and station. The kernel has no rail leg mode, so the reported station and time are projected as practice movements without inventing a rail leg. This is not a ULIP specification or live feed.
+
+## Container RFID gate practice (#1288)
+
+Read invented Logistics Data Bank-style port, CFS and ICD gate sightings into simulated milestone candidates only when the container, location and planned step match a sandbox shipment. Unsupported or ambiguous records are refused. This is not a ULIP specification or live feed.
+
+## ONDC logistics search practice (#1280)
+
+Read synthetic logistics `on_search` catalog prices into indicative, simulated carrier candidates for an explicitly linked practice lane. Missing and unmatched data is refused; no network, booking or quote acceptance is performed.
+
+## Duty financing: sandbox slice with a simulated lender (#1283)
+
+Beside early payment on Payables & cash, a simulated import whose duty is assessed is shown a practice offer from a simulated lender: amount, term, fee and annual rate, all labelled simulated and illustrative. A person may request it; the request is recorded as an event and nothing is sent, borrowed or paid. The admin limit for acting alone starts at zero, so nothing is requested without a person, and margin never appears client-side. No real lender, key, server route or migration; a real regulated-lender route stays for the code session.
+
+## ONDC logistics status practice (#1280)
+
+Read synthetic logistics `on_status` pickup and delivery updates into simulated milestone candidates when an explicitly linked order, fulfillment, carrier and location match a practice shipment. Unsupported and unmatched statuses are refused without network or event writes.
+
+## Carrier-side spot bidding through a practice link (#189)
+
+In the sandbox, a carrier in a spot pool can bid itself through a practice link (token after the #, as the driver, supplier and dock links do), seeing only its own invitation — the lane, dates and closing time, never the ceiling, other carriers' bids, revenue or margin. The bid lands as an event and joins the existing ranking; a bid after the closing time or from a blocked carrier is refused with the reason. Labelled simulated, sandbox only; a real carrier route or sign-in stays with the code session (#12), so #189 stays open for that part.
+
+## Tive sensor practice reader (#1276)
+
+Read synthetic Tive device-stream fields into simulated cargo sensor events for an explicitly linked sandbox shipment. Unsupported, malformed and unmatched measurements are refused; shock uses its own supplied time. No provider connection or writes.
+
+## Overhaul IoT practice reader (#1276)
+
+Read synthetic Overhaul device events into simulated cargo sensor candidates for explicitly linked sandbox shipments. Measured times, units and locations are checked; unsupported and unmatched readings are refused without a live connection or writes.
+
+## The two strike tests no longer wait in real time (#879)
+
+The browser tests for the guided demo's story and for a port strike on the lanes map waited about a minute for the
+simulator to spread the news. They now move the page's clock on, and take about a third to a half of the time.
+
+## The practice rate sheet no longer looks overdue in the evening (#879)
+
+In the sandbox, the practice feed that is meant to arrive as usual was shown as gone quiet from about 21:00 to midnight
+in India on weekdays, because that day's 09:00 run was left out. It is now included once it is past 09:00.
+
+## SAP TM freight order practice reader (#552)
+
+Read synthetic OData freight-order headers through the sandbox sources seam as simulated candidates matched to existing practice loads. Incomplete, duplicate, paged and unmatched records are refused; no connection or booking is made.
+
+## Oracle OTM practice transmission reader (#552)
+
+Read a narrow synthetic planned or actual shipment reference and shipment status XML through the sandbox sources seam. Explicit matching yields simulated shipment and milestone candidates or refusal reasons; nothing connects or writes.
+
+## FourKites status practice (#552)
+
+Read a narrow synthetic FourKites tracking update through the sources seam as a simulated delivery milestone candidate, with strict shipment, timestamp, stop and planned-milestone matching and refusal reasons. No live connection or event write.
+
+## project44 status practice (#552)
+
+Read a narrow synthetic project44 granular shipment event through the sources seam as a simulated milestone candidate, with strict shipment, time, stop and planned-milestone matching and refusal reasons. No live connection or event write.
+
+## Zoho Books practice JSON reader (#551)
+
+Added a sandbox-only reader for synthetic Zoho Books sales-order detail JSON. It requires explicit customer, item and planning mappings, lists refused records, and returns simulated review candidates without connecting or writing events.
+
+## Late shipments ranked two ways, side by side, with one recommended (#1269)
+
+Analytics → ML bench → late shipments now shows two rankings of the open shipments: by the delay already showing, as a
+share of what is allowed, and by the trained model. Each has its own past check score, risk levels and reasons, and a line
+says which to go by and why. The delay already showing is recommended unless the model is clearly better on the held-back
+shipments; the headline and watches follow the same choice. On simulated books with busier recent months the model had
+found 322 late shipments against 363 for the simple rule (#1174). Tests: `mlrisktest`, `mlwatchtest`, `mlbench.spec.ts`.
+
+## Browser tests draw 3D only where they are about it (#879)
+
+The test machines have no graphics card, so the globe, maps and 3D views took a third of the time of tests that only
+passed by them. 3D is now off in browser tests unless a file asks for it; the 29 files about maps and 3D views do. Two
+unsteady tests, on should-cost estimates and delivery dates, are also fixed.
+
+## Warehouse for customers, slice 5: billing (#1266)
+
+Part of #516. In the sandbox with practice customers, each warehouse customer’s monthly bill now runs to its
+cut-off day: storage per pallet-day by item at its per-item rates where set (else the base rate), handling per
+pallet received and dispatched, topped up to its minimum monthly charge as its own line. A person approves the
+monthly bill (`WMS_BILL_APPROVED`) and it becomes one client invoice line in client billing, SAC 996729 (storage
+and warehousing) with GST split by place of supply where the states are known; the invoice stays a draft a person
+approves there and is never sent. The figure is defined in `kernel/metrics.ts` (`warehouseBill`); a customer sees
+only its own bill, never a cost or margin. Slices 4 (customer portal) and 6 (live) are untouched.
+
+## Warehouse docks and yard, slice 3 (#1264)
+
+Part of #516. In the sandbox, the practice warehouse now books receiving slots for notices and dispatch slots for pick lists on the dock appointment rules in `docks.ts` (one truck per dock per slot, one live slot per notice or pick list), carriers book by a practice link (token after the `#`, as the driver and carrier links do), and a yard view shows the warehouse's own trucks waiting, on a dock and released. New events `WMS_DOCK_SETUP_SET`, `WMS_CARRIER_LINK_SET`, `WMS_SLOT_BOOKED`, `WMS_SLOT_CANCELLED` and `WMS_TRUCK_GATE`, projected in `kernel/wms.ts` with deterministic slot and link ids; each customer sees only its own dock slots. A real carrier link needs a server route that mints and checks the token and a database rule for its booking, so that part stays on #1264 for the code session and the screen says the link is practice only. Academy wrap-up, tour step, processes-hub card, README and `docs/WAREHOUSE.md` updated; simulated and sandbox only.
+
+## Dynamics 365 practice JSON reader (#551)
+
+Added a sandbox-only reader for synthetic Dynamics 365 Finance and Operations sales-order header and line OData examples. It joins by company and order, requires explicit mappings, lists refusals, and returns simulated review candidates without connecting or writing events.
+
+## Warehouse for customers, slice 2: outbound picks and dispatch (#1254)
+
+Part of #516. The sandbox warehouse for practice customers now sends goods out as well as receiving them: a
+practice order becomes a pick list in whole pallets (from order lines, rounded up from units), picks take the
+oldest putaway first — first in, first out, enforced in the projection, with a refusal naming the location to
+pick instead — and a fully picked list dispatches against a shipment. Storage is charged until dispatch, not
+until picking, and handling is charged per pallet dispatched beside per pallet received, so the draft bill has
+storage, receiving and picking lines. Each customer sees only its own stock, notices, pick lists and bill. The
+practice warehouse opens with one order already dispatched and one pick list open. Academy wrap-up, Network tour
+step, Processes hub card and README updated. Slices 4 and 6 (customer portal, live) still need migrations and
+stay with the code session.
+
+## NetSuite practice JSON reader (#551)
+
+Added a sandbox-only reader for synthetic NetSuite sales-order JSON. It requires explicit customer, item and planning mappings, lists refused records, and returns simulated review candidates without connecting or writing events.
+
+## SAP practice JSON reader (#551)
+
+Added a sandbox-only reader for synthetic SAP sales-order and outbound-delivery OData examples. It requires explicit client, item and planning mappings, lists rejected records, and returns simulated review candidates without connecting or writing events.
+
+## Python forecasts and process-mining report on Forecasts (#1250)
+
+Part of #448. Analytics → Forecasts now shows the latest nightly Python run beside the built-in forecast:
+each lane and client series' best model (lowest held-out backtest error) with its next-week and 8-week
+point and 80% range, its backtest score, and the built-in next week beside it, plus the process-mining
+report (fitness, exact plans, commonest deviations, longest waits). Read through `sources.pyjobs` in
+`kernel/sources.ts` (latest `PYJOB_RUN`/`PYJOB_FORECAST` events, simulated only) and defined in
+`kernel/metrics.ts`; labelled simulated and sandbox only, with an empty state until a run arrives. The
+Python model never replaces the built-in forecast. Academy wrap-up updated; no tour step added (Analytics
+tour is at its 8-step cap and has no Forecasts step). The pyjobs function, `jobs/python`, the workflow,
+migrations and the live-log run are untouched.
+
+## Recorded robot identities (#281)
+
+Robot replay now keeps manufacturer and serial together, matching the renderer. Robots from different manufacturers that share a serial no longer lose messages or mix observations; ambiguous combined identifiers are refused.
+
+## The 256-file limit is for one publish call, not the whole artifact (#1258)
+
+`check:bundle` and the project rules treated 256 files as the most the artifact may hold. It is the most one publish call takes, and `publish-plan` already splits by it. The folder now has a budget of our own, 400 files.
+
+## Practice EDI tender response preview (#552)
+
+Intake can preview a synthetic X12 990 acceptance or decline for an open simulated tender. The result is for review only; no response is recorded and no load is booked.
+
+## Offline routine, escalation and dispute goldens (#413)
+
+Added synthetic gateway cases and code graders for routine reading, escalation drafting and dispute rewrites. With no AI, the dispute keeps its rule-written letter; the routine and escalation remain available for a person to enter by hand.
+
 ## Whoever holds a customs paper answers when asked (#1238)
 
 Published artifact version: `1798020352-d65b`. In the sandbox, a request sent from Audit → Customs papers now gets a simulated answer. Most send the paper; some send one that is still wrong, some say when it will come and then send it, and a few stay silent. The answer waits in Intake with what each paper says. Attaching it runs the same checks, and the line becomes ready or says what is still wrong. The Intake desk can offer to attach papers that were asked for and agree with the record.
