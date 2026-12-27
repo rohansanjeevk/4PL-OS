@@ -5,7 +5,8 @@
 //               the outside world's answers (`OutsideWorld.step`); then whoever decides. Exceptions are derived from the
 //               log (`deriveExceptions`), as the app derives them
 //   base flow   the same in all four ways: shipments the simulator books (`makePlan`), a share of the volume as orders,
-//               loads and a first tender to the best-ranked carrier (`orders.ts`), a load booked as a shipment once every
+//               loads and a first tender to the best-ranked carrier (`orders.ts`), a leg nobody took asked again a day
+//               after the last answer, the best carrier again once all have said no (#1471), a load booked as a shipment once every
 //               leg is accepted, milestones and papers (`dueEvents`, `paperEvents`), the sample rate cards and diesel prices
 //               (`sampleSeed`), the clients' sample rates and each month's client invoices drafted and approved
 //               (`draftInvoice`, written by 'sim': billing is not one of the decisions the four ways are compared on), and
@@ -200,11 +201,25 @@ function tenderAt(load: LoadState, legSeq: number, r: Ranked, actor: string, sou
   const id = `tdr_${hash(`${load.id}:${legSeq}:${r.partyId}:${leg.tenders.length}`)}`;
   return { aggregateId: load.id, shipmentId: load.id, occurredAt: t, recordedAt: t, source, actor, id: evtId('tender', id), type: 'TENDER_SENT', tender: { id, loadId: load.id, legSeq, partyId: r.partyId, rank: r.rank, rate: r.rate, ccy: r.ccy, rateInr: Math.round(r.rateInr), expiresAt: t + TENDER_WINDOW_H[leg.mode] * H } } as KernelEvent;
 }
-/** The best-ranked carrier not yet tried on a leg (`nextToTender`, with the default weights rather than the page's). */
-const nextCarrier = (load: LoadState, legSeq: number, cards: ReturnType<typeof scorecards>) => {
-  const tried = new Set(load.legs.find((x) => x.seq === legSeq)!.tenders.map((x) => x.partyId));
-  return rankLeg(load, legSeq, load.weightKg, load.volumeCbm, cards, DEFAULT_WEIGHTS).find((x) => !tried.has(x.partyId));
-};
+/** How long a leg every carrier has turned down waits before it is asked again (#1471). */
+export const ASK_AGAIN_MS = D;
+/** Where a leg stands with its carriers, ranked as `nextToTender` ranks them (with the default weights rather than the
+ *  page's). A round ends once every carrier has been asked; the next round starts again from the best. `next` is the
+ *  best carrier not yet asked in this round; `rounds` is how many whole rounds have been asked. */
+function legRound(load: LoadState, legSeq: number, cards: ReturnType<typeof scorecards>): { next: Ranked | undefined; rounds: number } {
+  const ranked = rankLeg(load, legSeq, load.weightKg, load.volumeCbm, cards, DEFAULT_WEIGHTS);
+  let asked = new Set<string>();
+  let rounds = 0;
+  for (const t of load.legs.find((x) => x.seq === legSeq)!.tenders) {
+    asked.add(t.partyId);
+    if (ranked.length && ranked.every((r) => asked.has(r.partyId))) {
+      rounds++;
+      asked = new Set();
+    }
+  }
+  return { next: ranked.find((r) => !asked.has(r.partyId)), rounds };
+}
+const nextCarrier = (load: LoadState, legSeq: number, cards: ReturnType<typeof scorecards>) => legRound(load, legSeq, cards).next;
 
 /** One whole run. Synchronous from start to end; see the header for what each way does. */
 export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {}): RunResult {
@@ -354,11 +369,20 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
     const sends: KernelEvent[] = [];
     for (const load of ord.loads.values()) {
       if (!load.simulated || load.status === 'Booked' || load.status === 'Cancelled') continue;
-      for (const leg of load.legs)
+      for (const leg of load.legs) {
         if (!leg.tenders.length) {
           const r = nextCarrier(load, leg.seq, cards);
           if (r) sends.push(tenderAt(load, leg.seq, r, 'sim', 'sim', to));
+          continue;
         }
+        // a leg nobody took is asked again a day after the last answer, one carrier at a time: the next in this round, and
+        // once every carrier has said no, the best again (#1471). The same in every way, so a load nobody took does not
+        // wait for ever; a person who tenders again sooner is what the ways differ in
+        if (leg.accepted || leg.live) continue;
+        const last = leg.tenders[leg.tenders.length - 1];
+        const r = nextCarrier(load, leg.seq, cards);
+        if (r && (last.respondedAt ?? last.expiresAt) + ASK_AGAIN_MS <= to) sends.push(tenderAt(load, leg.seq, r, 'sim', 'sim', to));
+      }
       if (load.legs.every((l) => l.accepted) && !load.shipmentId) {
         const sid = `S${hash(`load:${load.id}`).slice(0, 9).toUpperCase()}`;
         const seed = Number.parseInt(hash(`seed:${load.id}`).slice(0, 8), 36) >>> 0;

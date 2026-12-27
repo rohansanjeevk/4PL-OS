@@ -135,6 +135,9 @@ const add = (d: AppDef) => ev({ type: 'APP_VERSION_ADDED', appId: id, versionId:
 const use = (d: AppDef) => ev({ type: 'APP_VERSION_USED', appId: id, versionId: versionIdOf(d) });
 const v1 = [add(d1), use(d1)];
 ok('the first version is in use', projectApps(v1)[0].live?.n === 1 && !projectApps(v1)[0].preview);
+// adding an app writes both events at once: in the same millisecond the log orders them by id, so either can come first (#879)
+const [added, used] = v1.map((e) => ({ ...e, recordedAt: NOW }));
+ok('the first version is in use whichever event comes first', projectApps([used, added])[0].live?.n === 1 && !projectApps([used, added])[0].preview);
 const v2 = [...v1, add(d2)];
 ok('a new version is a preview beside it', projectApps(v2)[0].live?.n === 1 && projectApps(v2)[0].preview?.n === 2);
 ok('what it newly reads is said', newReads(d1, d2, (c) => c).join() === 'orders' && newReads({ ...d1, client: 'KES' }, d1, () => 'Kestrel').join() === 'every client, not only Kestrel');

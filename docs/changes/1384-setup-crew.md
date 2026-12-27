@@ -1,7 +1,0 @@
-## A new client's files become a setup a person approves (#1384)
-
-Intake → Client setup. Drop the folder a new client sent: the OS says what each file is, reads it with the readers it already has, and joins them into one setup with the client, sites, carriers, lanes, rates, service levels, exception deadlines, handling instructions and billing terms. Each value shows its file and the words it came from. Two files that disagree stand side by side and a person picks. What no file says is listed by what it blocks, and a message with the questions for the client is drafted; a person sends it.
-
-Before anything is approved, the last 90 days in the shipment file run through the new setup: which deliveries would have counted as late and what the penalty would have been, what the freight would have cost at these rates, and which carrier invoices would have been questioned. One approval writes the setup, by section, with the same records as everywhere else, so each can be corrected later. Open questions are left out and listed.
-
-It works by rules. Claude reads the letters only when asked, and its values are marked and wait for a check. A sheet with headings it does not know is read by what its cells hold and put to a person as one question. On six made-up clients it had never seen it got 100 of 215 values right, 2 wrong, asked about 71 and missed 42; on the ten client packs it gets 104 right, none wrong and asks 17 (`docs/SETUP_CREW.md`). Practice files only, in the sandbox only.
