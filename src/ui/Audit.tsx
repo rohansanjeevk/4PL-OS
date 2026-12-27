@@ -26,6 +26,7 @@ import { useKernel } from '@/kernel/kernel';
 import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat } from './bits';
+import { NumberBox } from './NumberBox';
 import { TabNav, usePathTabs } from './paths';
 import { accruedTotal, CHARGE_LABEL, chargeFromText, conv, marketCards, money, simInvoices, withArchived, type CardState, type ChargeCode, type Invoice, type InvoiceLine, type InvoiceState, type LineStatus, type RateCard } from '@/kernel/audit';
 import { FX_SAMPLE, fxRate, type Ccy } from '@/kernel/orders';
@@ -788,7 +789,7 @@ function EnterInvoice({ init, onEntered, onClose }: { init: Partial<Invoice>; on
                   <input className={cx(field, 'mono w-full')} value={l.ref} onChange={(e) => set(i, { ref: e.target.value })} />
                 </td>
                 <td className="pr-1 pb-1">
-                  <input className={cx(field, 'w-28 text-right')} inputMode="decimal" value={String(l.amount)} onChange={(e) => set(i, { amount: Number(e.target.value.replace(/,/g, '')) || 0 })} />
+                  <NumberBox aria-label={`Line ${i + 1} amount`} className={cx(field, 'w-28 text-right')} value={l.amount} onValue={(amount) => set(i, { amount })} />
                 </td>
                 <td className="pb-1">
                   <button className="px-1 text-muted hover:text-red" onClick={() => setLines(lines.filter((_, j) => j !== i).map((x, j) => ({ ...x, n: j + 1 })))} aria-label="Remove line">
@@ -1070,7 +1071,7 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
                 {Object.entries(draft.base).map(([t, v]) => (
                   <label key={t} className="mb-1 flex items-center gap-2">
                     <span className="w-20 text-muted">{t === '*' ? `per ${draft.basis}` : t}</span>
-                    <input className={num} inputMode="decimal" value={v} onChange={(e) => setDraft({ ...draft, base: { ...draft.base, [t]: Number(e.target.value) || 0 } })} />
+                    <NumberBox className={num} value={v} onValue={(n) => setDraft({ ...draft, base: { ...draft.base, [t]: n } })} />
                   </label>
                 ))}
               </div>
@@ -1082,7 +1083,7 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
                       <span className="w-32 text-muted">
                         {CHARGE_LABEL[x.code].split(' (')[0]} ({x.ccy}/{x.per})
                       </span>
-                      <input className={num} inputMode="decimal" value={x.amount} onChange={(e) => setDraft({ ...draft, charges: draft.charges.map((y, j) => (j === i ? { ...y, amount: Number(e.target.value) || 0 } : y)) })} />
+                      <NumberBox className={num} value={x.amount} onValue={(amount) => setDraft({ ...draft, charges: draft.charges.map((y, j) => (j === i ? { ...y, amount } : y)) })} />
                     </label>
                   ))}
                 </div>
@@ -1107,7 +1108,7 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
                   </label>
                   <label className="flex items-center gap-2">
                     <span className="w-20 text-muted">{draft.demurrage.ccy}/day/ctr</span>
-                    <input className={num} inputMode="decimal" value={draft.demurrage.perDay} onChange={(e) => setDraft({ ...draft, demurrage: { ...draft.demurrage!, perDay: Number(e.target.value) || 0 } })} />
+                    <NumberBox className={num} value={draft.demurrage.perDay} onValue={(perDay) => setDraft({ ...draft, demurrage: { ...draft.demurrage!, perDay } })} />
                   </label>
                 </div>
               )}

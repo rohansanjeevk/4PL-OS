@@ -6,6 +6,7 @@ import { CHARGE_LABEL, money, type ChargeCode, type RateCard } from '@/kernel/au
 import { EXTRA_CODES, EXTRA_UNIT_LABEL, fuelErrors, weekLabel, weekStart, type ExtraCharge, type ExtraUnit } from '@/kernel/surcharges';
 import { recoveryTermsErrors } from '@/kernel/recoveryterms';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { NumberBox } from './NumberBox';
 import { abs } from './format';
 import { Later, SheetImport } from './screens';
 
@@ -66,7 +67,7 @@ export function CardTermsEditor({ draft, setDraft }: { draft: RateCard; setDraft
             ).map(([key, label]) => (
               <label key={key} className="mb-1 flex items-center gap-2">
                 <span className="w-28 text-muted">{label}</span>
-                <input className={num} inputMode="decimal" aria-label={label} value={f[key]} onChange={(e) => setDraft({ ...draft, fuel: { ...f, [key]: Number(e.target.value) || 0 } })} />
+                <NumberBox className={num} aria-label={label} value={f[key]} onValue={(v) => setDraft({ ...draft, fuel: { ...f, [key]: v } })} />
               </label>
             ))}
             {fErr.map((e) => (
@@ -90,7 +91,7 @@ export function CardTermsEditor({ draft, setDraft }: { draft: RateCard; setDraft
         {extras.map((x, i) => (
           <div key={x.code} className="mb-1 flex flex-wrap items-center gap-2">
             <span className="w-28 text-muted">{CHARGE_LABEL[x.code]}</span>
-            <input className={num} inputMode="decimal" aria-label={`${CHARGE_LABEL[x.code]} rate`} value={x.rate} onChange={(e) => setX(i, { rate: Number(e.target.value) || 0 })} />
+            <NumberBox className={num} aria-label={`${CHARGE_LABEL[x.code]} rate`} value={x.rate} onValue={(rate) => setX(i, { rate })} />
             <span className="text-muted">{x.ccy}</span>
             <select className={sel} aria-label={`${CHARGE_LABEL[x.code]} unit`} value={x.unit} onChange={(e) => setX(i, { unit: e.target.value as ExtraUnit })}>
               {unitsFor(x.code).map((u) => (
@@ -102,7 +103,7 @@ export function CardTermsEditor({ draft, setDraft }: { draft: RateCard; setDraft
             {x.code === 'DETENTION' && (
               <label className="flex items-center gap-1 text-muted">
                 free h
-                <input className={cx(num, 'w-12')} inputMode="decimal" aria-label="Detention free hours" value={x.freeH ?? ''} placeholder="site" onChange={(e) => setX(i, { freeH: e.target.value === '' ? undefined : Number(e.target.value) })} />
+                <NumberBox className={cx(num, 'w-12')} aria-label="Detention free hours" placeholder="site" optional value={x.freeH} onValue={(freeH) => setX(i, { freeH })} />
               </label>
             )}
             <button className="text-[12px] text-muted hover:underline" aria-label={`Remove ${CHARGE_LABEL[x.code]}`} onClick={() => setDraft({ ...draft, extras: extras.filter((_, j) => j !== i) })}>
@@ -148,9 +149,9 @@ function RecoveryTermsEditor({ draft, setDraft }: { draft: RateCard; setDraft: (
         {g ? (
           <>
             <span className="text-muted">credit</span>
-            <input className={num} inputMode="decimal" aria-label="Guarantee credit percent" value={g.creditPct} onChange={(e) => setDraft({ ...draft, serviceCredit: { ...g, creditPct: Number(e.target.value) || 0 } })} />
+            <NumberBox className={num} aria-label="Guarantee credit percent" value={g.creditPct} onValue={(creditPct) => setDraft({ ...draft, serviceCredit: { ...g, creditPct } })} />
             <span className="text-muted">% of base freight past</span>
-            <input className={num} inputMode="decimal" aria-label="Guarantee hours late" value={g.lateH} onChange={(e) => setDraft({ ...draft, serviceCredit: { ...g, lateH: Number(e.target.value) || 0 } })} />
+            <NumberBox className={num} aria-label="Guarantee hours late" value={g.lateH} onValue={(lateH) => setDraft({ ...draft, serviceCredit: { ...g, lateH } })} />
             <span className="text-muted">h late</span>
             <button className="text-[12px] text-muted hover:underline" onClick={() => setDraft({ ...draft, serviceCredit: undefined })}>
               Remove
@@ -165,7 +166,7 @@ function RecoveryTermsEditor({ draft, setDraft }: { draft: RateCard; setDraft: (
       <div className="mb-1 flex flex-wrap items-center gap-2">
         {t ? (
           <>
-            <input className={num} inputMode="decimal" aria-label="Tier discount percent" value={t.discountPct} onChange={(e) => tier({ discountPct: Number(e.target.value) || 0 })} />
+            <NumberBox className={num} aria-label="Tier discount percent" value={t.discountPct} onValue={(discountPct) => tier({ discountPct })} />
             <span className="text-muted">% off base freight from</span>
             <input className={num} inputMode="numeric" aria-label="Tier shipments a month" value={t.from} onChange={(e) => tier({ from: Math.round(Number(e.target.value) || 0) })} />
             <span className="text-muted">shipments a month</span>
