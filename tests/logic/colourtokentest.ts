@@ -50,7 +50,7 @@ for (const text of ['ink', 'muted', 'faint'])
 // Amber and green as words (#1436), on every surface they are written on: their own background, a picked or pointed-at row, and
 // amber on its own 15% tint. Read from the stylesheet's tokens, so a look's stylesheet can be added to the list.
 const mixed = (a: string, b: string, t: number) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * t + parseInt(b.slice(i, i + 2), 16) * (1 - t)).toString(16).padStart(2, '0')).join('');
-for (const file of ['src/index.css']) {
+for (const file of ['src/index.css', 'src/ui/looks/waterline.css', 'src/ui/looks/engraved.css', 'src/ui/looks/shadow.css']) {
   const sheet = readFileSync(resolve(file), 'utf8');
   // a token the sheet does not set is the app's own
   const of = (name: string) => (/light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\)/i.exec(new RegExp(`--${name}:\\s*([^;]+);`).exec(sheet)?.[1] ?? '') ?? [, ...pair(name)]).slice(1) as string[];
