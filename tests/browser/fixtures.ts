@@ -74,15 +74,16 @@ export { expect };
 
 /**
  * Lets a test move the page's clock on with `ahead`; call it before opening the app. Time passes as usual until then.
+ * With `startAt`, the page's clock starts at that moment instead of now (#1390: a test pinned to a weekday) and runs on from it.
  * Playwright's clock also swaps the browser's frame timer for a plain 16 ms one, which asks a software-drawn map for
  * frames faster than it can paint them (a screenshot then took up to a minute), so the browser's own one is put back.
  */
-export async function movableClock(page: Page) {
+export async function movableClock(page: Page, startAt?: number) {
   await page.addInitScript(() => {
     const w = window as unknown as { __frames: [typeof requestAnimationFrame, typeof cancelAnimationFrame] };
     w.__frames = [window.requestAnimationFrame.bind(window), window.cancelAnimationFrame.bind(window)];
   });
-  await page.clock.install();
+  await page.clock.install(startAt != null ? { time: startAt } : undefined);
   await page.addInitScript(() => {
     const [ask, cancel] = (window as unknown as { __frames: [typeof requestAnimationFrame, typeof cancelAnimationFrame] }).__frames;
     window.requestAnimationFrame = (cb) => ask(() => cb(performance.now()));
