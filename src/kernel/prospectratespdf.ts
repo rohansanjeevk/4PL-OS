@@ -19,10 +19,10 @@ import { guessMapping, type Field, type SheetMapping } from './sheets';
 const D = 24 * 3600_000;
 
 /** The rate file's own fields (prospect.ts), so a PDF and a spreadsheet can never drift apart. */
-export type RateKey = 'carrier' | 'origin' | 'destination' | 'rate' | 'charge' | 'per' | 'equipment' | 'currency' | 'mode' | 'validFrom' | 'validTo' | 'free' | 'reverseCharge';
+export type RateKey = 'carrier' | 'origin' | 'destination' | 'rate' | 'charge' | 'per' | 'equipment' | 'currency' | 'mode' | 'validFrom' | 'validTo' | 'free' | 'min' | 'reverseCharge';
 export type RateCells = Partial<Record<RateKey, string>>;
 /** What an agreement says once, in the order the screen asks for it. */
-export const RATE_HEAD: RateKey[] = ['carrier', 'validFrom', 'validTo', 'currency', 'per', 'mode', 'origin', 'destination', 'reverseCharge'];
+export const RATE_HEAD: RateKey[] = ['carrier', 'validFrom', 'validTo', 'currency', 'per', 'mode', 'origin', 'destination', 'min', 'reverseCharge'];
 
 export interface PdfRate {
   id: string;
@@ -35,6 +35,8 @@ export interface PdfRate {
   unsure?: string;
   /** its table has places for a lane and this row's are empty: it is not a charge for every lane */
   needLane?: boolean;
+  /** one step of a rate that changes by weight: shown, and not something the audit can price */
+  step?: string;
 }
 /**
  * What a person says a clause means: `included` in the freight (billed on its own, it is a finding); `open`, allowed with no
@@ -52,6 +54,8 @@ export interface PdfClause {
   why: string;
   /** given by the document's own words, or by a person; without it the agreement cannot be confirmed */
   answer?: ClauseAnswer;
+  /** a charge in steps: allowed and not checked, whatever else is said, so nobody can turn it into a claim */
+  locked?: boolean;
 }
 export interface PdfAgreement {
   id: string;
@@ -65,6 +69,14 @@ export interface PdfAgreement {
   others?: 'none' | 'open';
   /** a person says the agreement gives no start or no end, so its rates count for every date on that side */
   noDates?: boolean;
+  /** it mentions a minimum charge whose amount was not read */
+  minSaid?: boolean;
+  /** some of it was read from a picture, where whole rows can go missing */
+  scanned?: boolean;
+  /** how many rates a person counted on the pages */
+  counted?: string;
+  /** the counts a person said are meant to differ, as they stood then */
+  differs?: string;
   notes: string[];
   hints: string[];
   refused?: string;
@@ -135,7 +147,7 @@ const NAMES: [RegExp, string][] = [
   [/\bseal (?:fee|charges?)/i, 'Seal fee'],
   [/\b(?:vgm|ams|ens|isf|aci) (?:fee|filing|charges?|surcharge)/i, 'Filing fee'],
   [/\b(?:empty )?(?:repositioning|equipment imbalance)/i, 'Repositioning charge'],
-  [/\b(?:airport|ground|terminal|cargo) handling\b/i, 'Handling charge'],
+  [/\b(?:airport|ground|terminal|cargo) handling\b|\bhandling(?= (?:at|charges?|fee)\b)/i, 'Handling charge'],
   [/\b(?:general )?rate increase\b|\bgri\b/i, 'General rate increase'],
 ];
 interface Named {
@@ -263,6 +275,10 @@ interface Draft {
   others?: 'none';
   notes: Set<string>;
   hints: Set<string>;
+  /** minimums stated for freight or a charge, apart from its rate */
+  mins: { value: string; charge?: string; cells: RateCells }[];
+  /** the words of each minimum whose amount was read */
+  minRead: string[];
   /** the lanes that stand over a part of the page, in order */
   sections: [string, string][];
   /** sentences that give free time without a charge */
@@ -290,7 +306,7 @@ const LANE_COL = /^(?:trade ?)?(?:lane|route|routing|sector|from ?[-/] ?to|from 
 const DATES_COL = /^(?:validity|valid|validity period|period|valid from ?[-/] ?to)$/i;
 const REMARK_COL = /^(?:remarks?|notes?|comments?|conditions?|inclusions?|exclusions?)$/i;
 const BREAK = /^(?:[+<>≥-]\s?\d{2,4}\s?(?:kgs?|k)?|\d{2,4}\s?(?:kgs?|k)?\s?(?:-|–|to)\s?\d{2,4}\s?(?:kgs?|k)?|\d{2,4}\s?(?:kgs?|k)\s?\+?|N|normal)$/i;
-const MINIMUM = /^(?:min(?:imum)?\.?(?: charge)?|M)$/i;
+const MINIMUM = /^(?:min(?:imum)?\.?(?: (?:charges?|chgs?|freight|rate|amount|billing|bill))?|M)$/i;
 
 interface Col {
   x0: number;
@@ -435,7 +451,13 @@ function amountIn(raw: string): Amount | undefined {
   const per = m[4] ? perIn(m[4]) : undefined;
   return { rate: m[2], ...(ccy ? { ccy } : {}), ...(per ? { per } : {}) };
 }
+/** Words that say, or seem to say, that a carrier bills no less than some amount or weight. */
+const MIN = /\bminimum\b|\bmin\b\.?(?=\s*(?:charge|chg|chargeable|weight|wt|freight|bill|of\b|USD|INR|EUR|Rs|₹|\$|€|\d|\)|$))|\bnot less than\b[^.]{0,40}\b(?:per|kgs?|shipment|consignment|awb)\b/i;
+const MIN_ELSE = /\bminimum (?:annual |monthly |quarterly )?(?:volumes?|commitments?|notice|guarantee|age|temperature|insurance|period|wages?|quantity commitment)\b/gi;
+const minIn = (s: string) => MIN.exec(s.replace(MIN_ELSE, ' '));
 const NOTHING = /^(?:-+|–|—|nil|n\/?a|na|0+(?:\.0+)?)$/i;
+const SLAB = /^(?:[+<>≥≤]\s?\d{2,5}(?:\s?kgs?)?|\d{1,5}\s?(?:kgs?)?\s?(?:-|–|to)\s?\d{2,5}\s?kgs?|(?:up ?to|above|over|below|under)\s\d{2,5}\s?kgs?)$/i;
+const STEP = 'The rate changes by weight, which the audit cannot price, so freight on this lane is not checked.';
 const INCL_CELL = /^(?:incl(?:uded|usive|\.)?|all[- ]in)\b/i;
 const OPEN_CELL = /^(?:(?:as per |at )?(?:actuals?|cost)|extra|as applicable|as per (?:receipt|tariff|line)|vatos|on request|tba|tbc|tbd|at actuals?.*)$/i;
 
@@ -449,6 +471,8 @@ interface Item {
   noLane?: boolean;
   /** a charge named in a column the rules have no name for */
   stray?: string;
+  /** the weight range the row's rate is for */
+  slab?: string;
   /** amounts in such columns */
   unread: string[];
 }
@@ -498,6 +522,7 @@ class TableReader {
         else it.pays.push({ col, raw: c.s });
       } else if (col.key === 'remark' && c.s.length < 30 && perIn(c.s) && !namesIn(c.s.replace(/\bb\/?l\b|\bawb\b/i, '')).length) it.cells.per = c.s;
       else if (col.key) it.cells[col.key] = it.cells[col.key] ? `${it.cells[col.key]} ${c.s}` : c.s;
+      else if (SLAB.test(c.s.trim())) it.slab ??= c.s;
       else if (!amountIn(c.s)) {
         // a column whose heading the rules do not know can still hold a lane or a charge, and says so itself
         const l = /\s?[-–]\s?|\bto\b/i.test(c.s) ? laneOf(c.s, true) : undefined;
@@ -588,11 +613,10 @@ class TableReader {
       if (has('carrier') && !it.cells.carrier && prev?.cells.carrier && !beside) it.cells.carrier = prev.cells.carrier;
       if (has('charge') && has('rate') && has('equipment') && !it.cells.charge && prev?.cells.charge && !laned) it.cells.charge = prev.cells.charge;
     });
-    const breaks = this.head.cols.filter((c) => c.breakAt).length;
-    if (this.head.cols.some((c) => c.min)) out.notes.add('A minimum charge is printed here. The audit has no minimums, so a small shipment billed at the minimum would look overbilled. Check those findings by hand.');
-    for (const it of items) this.rows(it, breaks);
+    if (this.head.cols.some((c) => c.min)) out.minRead.push('minimum', 'min');
+    for (const it of items) this.rows(it);
   }
-  private rows(it: Item, breaks: number) {
+  private rows(it: Item) {
     const { out } = this;
     const base: RateCells = cellsOf(it.ctx);
     for (const k of ['carrier', 'origin', 'destination', 'equipment', 'mode', 'validFrom', 'validTo'] as const) if (it.cells[k]) base[k] = k === 'validFrom' || k === 'validTo' ? (dateIn(it.cells[k]) ?? it.cells[k]) : it.cells[k];
@@ -612,6 +636,11 @@ class TableReader {
     if (conf != null && conf < 0.7) it.unsure.push(`The scan was hard to read here (${Math.round(conf * 100)}% sure).`);
     const freeText = it.cells.free ?? '';
     const freeN = /\d+(?:\.\d+)?/.exec(freeText)?.[0];
+    // the row's own minimum: for its freight, or for its one charge; for anything else on the row its amount is not known
+    const least = it.pays.find((p) => p.col.min);
+    const leastIn = least && !NOTHING.test(least.raw.trim()) ? amountIn(least.raw) : undefined;
+    const minimum = least && !NOTHING.test(least.raw.trim()) ? (leastIn && !leastIn.rate.endsWith('%') ? `${leastIn.ccy ? `${leastIn.ccy} ` : ''}${leastIn.rate}` : 'unknown') : undefined;
+    const paying = it.pays.filter((p) => !p.col.min).length;
     for (const { col, raw } of it.pays) {
       if (col.min || NOTHING.test(raw.trim())) continue;
       // "Direct" under "Service" says how, not what is charged; under "Charge" any words are a charge
@@ -652,19 +681,22 @@ class TableReader {
       if (ccy) cells.currency = ccy;
       else if (it.cells.currency) cells.currency = it.cells.currency;
       if (freeN && !isBase) freeOf(cells, freeN, /hour|hrs?\b/i.test(`${freeText} ${this.head.cols.find((c) => c.key === 'free')?.per ?? ''}`));
-      const row = { page, text: it.text, cells, ...(it.noLane ? { needLane: true } : {}), ...(unsure.length ? { unsure: [...new Set(unsure)].join(' ') } : {}) };
+      if (minimum) cells.min = paying === 1 || isBase ? minimum : 'unknown';
+      if (it.slab) unsure.push(STEP);
+      const row: Draft['rows'][number] = { page, text: it.text, cells, ...(col.breakAt ?? it.slab ? { step: col.breakAt ?? it.slab } : {}), ...(it.noLane ? { needLane: true } : {}), ...(unsure.length ? { unsure: [...new Set(unsure)].join(' ') } : {}) };
       out.rows.push(row);
-      if (col.breakAt && breaks > 1) {
+      if (col.breakAt) {
         row.unsure = `The rate for ${col.breakAt}${/kg/i.test(col.breakAt) ? '' : ' kg'}. ${row.unsure ?? ''}`.trim();
-        out.off.add(row);
-        out.notes.add('Rates are printed by weight break, and the audit takes one rate per kg for a lane. Tick the break these shipments fall in.');
+        row.unsure += ` ${STEP}`;
       }
       if (col.allIn) {
         out.others ??= 'none';
         out.hints.add('The rates are headed "all-in", so a charge that is not listed counts as not allowed.');
       }
     }
-    for (const u of it.unread) out.clauses.push({ page, text: it.text, cells: {}, why: `${u} was not read: the rules do not know what this column is.` });
+    const timed = namesIn(it.text).find((x) => TIMED.test(x.name))?.name;
+    for (const u of it.unread) if (timed) out.clauses.push({ page, text: it.text, charge: timed, cells: {}, why: STEPS, answer: 'open', locked: true });
+    else out.clauses.push({ page, text: it.text, cells: {}, why: `${u} was not read: the rules do not know what this column is.` });
     if (it.cells.remark) readSentence(it.cells.remark, page, it.text, { ...it.ctx, ...(base.origin && base.destination ? { lane: [base.origin, base.destination] as [string, string] } : {}) }, out);
   }
 }
@@ -683,6 +715,8 @@ function freeOf(cells: RateCells, n: string, hours: boolean) {
 // ---------------------------------------------------------------------------------------------------------------
 // sentences
 
+const TIMED = /^(?:Demurrage|Detention|Halting charges|Storage)$/;
+const STEPS = 'Its charge changes with the days, the equipment or the calendar, which the audit cannot price. What is billed for it is listed as not checked.';
 const IN = /\b(?:inclusive of|includ(?:es|ed|ing|e)|incl\.?|covers?|all[- ]in(?:clusive)?)\b/i;
 const OUT = /\b(?:not includ\w*|do(?:es)? not include|exclud\w*|exclusive of|extra|additional(?:ly)?|in addition|at actuals?|as per actuals?|at cost|payable separately|billed separately|charged separately|separately|over and above)\b/i;
 const MAYBE = /\b(?:may (?:apply|levy|charge|impose|be (?:charged|levied|applied|imposed))|subject to (?!an? min|min)|at (?:the )?(?:\w+'?s?|its|our) (?:sole )?discretion|as applicable|if applicable|to be (?:advised|agreed|confirmed)|tba|tbc|on request|prevailing|from time to time)\b/i;
@@ -723,7 +757,6 @@ function readSentence(raw: string, page: number, words: string, ctx: Ctx, out: D
   }
   if (!money.length && !pct.length) {
     if (/\bfree\b/i.test(s) && /\d+\)?\s*(?:\w+ )?(?:days?|hours?|hrs?)\b/i.test(s)) out.free.push(words);
-    if (/\bminimum\b[^.]{0,30}\b(?:weight|charge|kgs?)\b/i.test(s)) out.notes.add(`It says "${s.length > 90 ? `${s.slice(0, 87)}...` : s}" The audit has no minimums, so a small shipment billed at the minimum would look overbilled. Check those findings by hand.`);
     if (!names.length) {
       if (!said && CHANGES.test(s) && /\b(?:rates?|charges?|surcharges?|tariffs?|freight)\b/i.test(s)) clause('It lets rates or charges change without saying by how much.');
       return;
@@ -756,6 +789,12 @@ function readSentence(raw: string, page: number, words: string, ctx: Ctx, out: D
     out.rows.push({ page, text: words, cells: { ...where, charge: fuel.name, per: 'clause' }, unsure: 'It follows the diesel price, so what is billed is allowed and not checked.' });
     return;
   }
+  // "12% of freight, minimum Rs. 500": the amount is the least of the share
+  if (fuel && pct.length === 1 && money.length === 1 && minIn(s.slice(0, money[0].index)) && !/%/.test(s.slice(money[0].index))) {
+    out.minRead.push(s);
+    out.rows.push({ page, text: words, cells: { ...where, charge: fuel.name, rate: `${pct[0][1]}%`, min: `${oneCcy(money[0][0]) ?? ''} ${money[0][2] ?? money[0][3]}`.trim(), ...(/\bfreight\b/i.test(s) ? { per: 'percent' } : {}) } });
+    return;
+  }
   if (pct.length && !money.length) {
     if (fuel && names.length === 1 && pct.length === 1) out.rows.push({ page, text: words, cells: { ...where, charge: fuel.name, rate: `${pct[0][1]}%`, ...(/\b(?:of|on)\b[^.]{0,20}\bfreight\b/i.test(s) ? { per: 'percent' } : {}) }, ...(/\bfreight\b/i.test(s) ? {} : { unsure: 'It does not say what this is a percentage of. The audit takes it on base freight: write percent if that is right.' }) });
     else for (const n of names) clause('It is a percentage. The audit prices a percentage only for one fuel surcharge.', n.name);
@@ -767,11 +806,11 @@ function readSentence(raw: string, page: number, words: string, ctx: Ctx, out: D
   if (own?.from) cells.validFrom = own.from;
   if (own?.to) cells.validTo = own.to;
   // free time and a daily or hourly charge after it
-  const timed = names.find((n) => /^(?:Demurrage|Detention|Halting charges|Storage)$/.test(n.name));
-  if (timed && names.length === 1) return time(timed.name, s, money, cells, page, words, out, clause);
+  const timed = names.find((n) => TIMED.test(n.name));
+  if (timed && names.length === 1) return time(timed.name, s, money, cells, page, words, out, ctx);
   // what is left is an amount or several, each for freight or for a charge
   let read = 0;
-  let last: { name?: string; per?: string; equip?: string } | undefined;
+  let last: { name?: string; per?: string; equip?: string; row: Draft['rows'][number] } | undefined;
   const isBase = (t: string) => /\b(?:freight|rate|tariff|haulage|transport\w*)\b/i.test(t);
   // "20GP $260, 40HC $390" puts the equipment right before its amount, "$260 per 20GP and $390 per 40HC" after it
   const beside = (t: string) => {
@@ -783,8 +822,14 @@ function readSentence(raw: string, page: number, words: string, ctx: Ctx, out: D
     const before = s.slice(i ? money[i - 1].index + money[i - 1][0].length : 0, m.index);
     const after = s.slice(end, money[i + 1]?.index ?? s.length);
     const row: RateCells = { ...(lane ? {} : cellsOf(ctx)), ...cells, rate: m[2] ?? m[3], currency: oneCcy(m[1] ?? m[4]) };
-    if (/\bmin(?:imum)?\b/i.test(before) || /^\s*\(?min(?:imum)?\b/i.test(after)) {
-      out.notes.add(`A minimum charge is stated (${m[0]}). The audit has no minimums, so a small shipment billed at the minimum would look overbilled. Check those findings by hand.`);
+    if (minIn(before) || (!money[i + 1] && /^\s*\(?min(?:imum)?\b/i.test(after))) {
+      const value = `${row.currency ? `${row.currency} ` : ''}${row.rate}`;
+      const named = names.filter((n) => n.at < end + after.length);
+      if (last) last.row.cells.min = value;
+      else if (named.length === 1) out.mins.push({ value, charge: named[0].name, cells: where });
+      else if (!named.length && isBase(`${before} ${after}`)) out.mins.push({ value, cells: where });
+      else return void read++; // a minimum for nobody knows what: left for the sweep to mark as not known
+      out.minRead.push(s);
       read++;
       return;
     }
@@ -818,16 +863,19 @@ function readSentence(raw: string, page: number, words: string, ctx: Ctx, out: D
     // "Loading and unloading Rs. 500" names two charges and one amount
     for (const n of ahead.slice(1)) clause(`It names ${ahead[0].name.toLowerCase()} and this beside one amount (${m[0]}).`, n.name);
     read++;
-    last = { name, per: row.per, equip };
-    out.rows.push({ page, text: words, cells: row, ...(unsure.length ? { unsure: unsure.join(' ') } : {}) });
+    // "INR 162 per kg above 100 kg" is one step of a rate by weight
+    const slab = !name && /\b(?:above|over|up ?to|below|under|exceeding|from)\s+\d[\d,]*\s*(?:-|to)?\s*\d*\s*kgs?\b|[+<>]\s?\d{2,5}\s?kgs?\b/i.exec(`${before} ${after}`)?.[0];
+    if (slab) unsure.push(STEP);
+    const made: Draft['rows'][number] = { page, text: words, cells: row, ...(slab ? { step: slab } : {}), ...(unsure.length ? { unsure: unsure.join(' ') } : {}) };
+    last = { name, per: row.per, equip, row: made };
+    out.rows.push(made);
   });
   if (read < money.length) clause(read ? `Only ${read} of its ${money.length} amounts were read.` : 'It has an amount, and does not say in words the rules know what it is for.', names.length === 1 && !read ? names[0].name : undefined);
 }
 
 /** Demurrage, detention and storage: the contract reader's own rules first, then a charge by the hour or the day. */
-function time(name: string, s: string, money: RegExpMatchArray[], cells: RateCells, page: number, words: string, out: Draft, clause: (why: string, charge?: string) => void) {
-  const steps = 'Its charge changes with the days, the equipment or the calendar. The audit takes one daily charge after free time.';
-  if (money.length > 1 || /\bslabs?\b|\bdays? \d+ ?(?:-|–|to|\+)|\bworking\b|\bbusiness\b|\bweekends?\b|\bholidays?\b/i.test(s)) return clause(steps, name);
+function time(name: string, s: string, money: RegExpMatchArray[], cells: RateCells, page: number, words: string, out: Draft, ctx: Ctx) {
+  if (money.length > 1 || /\bslabs?\b|\bdays? \d+ ?(?:-|–|to|\+)|\bworking\b|\bbusiness\b|\bweekends?\b|\bholidays?\b/i.test(s)) return void out.clauses.push({ page, text: words, charge: name, cells: whole(ctx), why: STEPS, answer: 'open', locked: true });
   const [t] = readByRules(s).terms;
   const row: RateCells = { ...cells, charge: name, rate: money[0][2] ?? money[0][3], currency: oneCcy(money[0][1] ?? money[0][4]) };
   if (t && (t.kind === 'demurrage' || t.kind === 'detention' || t.kind === 'storage') && t.perDay != null) {
@@ -873,7 +921,7 @@ interface Para {
 }
 
 function readDocument(lines: Line[]): Draft {
-  const out: Draft = { rows: [], off: new Set(), clauses: [], windows: [], notes: new Set(), hints: new Set(), sections: [], free: [] };
+  const out: Draft = { rows: [], off: new Set(), clauses: [], windows: [], notes: new Set(), hints: new Set(), mins: [], minRead: [], sections: [], free: [] };
   let ctx: Ctx = {};
   let table: TableReader | undefined;
   let para: (Para & { last: Line }) | undefined;
@@ -1057,17 +1105,39 @@ export function readRatesPdf(name: string, pages: PlacedPage[], notes: string[] 
   const text = pages.map((p) => p.items.map((i) => i.s).join(' ')).join('\n').replace(/\s+/g, ' ').trim();
   const id = `rates-${hash(`${name}|${text}`)}`;
   const file: PdfAgreement = { id, name, print: hash(text), head: {}, rows: [], clauses: [], notes: [...notes], hints: [] };
+  // a page that could not be read at all is noted there; rows can be missing just the same
+  if (notes.length || pages.some((p) => p.via === 'ocr')) file.scanned = true;
   const scanned = pages.flatMap((p) => (p.via === 'ocr' ? p.items : []));
   if (pages.every((p) => p.via === 'ocr')) {
     const mean = scanned.reduce((a, x) => a + (x.conf ?? 0), 0) / (scanned.length || 1);
     if (!scanned.length || mean < SCAN_FLOOR) return { ...file, refused: POOR_SCAN.replace('charges', 'rates') };
   }
-  if (scanned.length) file.notes.push('Some of this file is a scan, read by its picture. Rows of a scanned table are often missed and figures misread, so count the rows and check each one against the page.');
+  if (scanned.length) file.notes.push('Some of this file is a scan, read by its picture. Rows of a scanned table are often missed and figures misread, so check each one against the page.');
   const lines = pages.map(level).flatMap(linesOf);
   if (!lines.length) return { ...file, refused: NOT_A_RATE_SHEET };
   if (lines.slice(0, 14).some((l) => /\btax invoice\b/i.test(l.text)) || (labelled(lines.slice(0, 20)).some((h) => h.key === 'invoice' && h.rank === 3) && !/\b(?:rate (?:sheet|card|agreement)|tariff|agreement|contract)\b/i.test(lines.slice(0, 8).map((l) => l.text).join(' ')))) return { ...file, refused: IS_AN_INVOICE };
+  const head0: RateCells = {};
   const d = readDocument(lines);
   if (!d.rows.length) return { ...file, refused: NOT_A_RATE_SHEET };
+
+  // minimums: the ones read go to their rows; words about one that was not read leave its amount unknown for every row
+  let unknownMin = false;
+  for (const m of d.mins) {
+    const on = d.rows.filter((r) => (m.charge ? r.cells.charge && chargeFromText(r.cells.charge) === chargeFromText(m.charge) && (chargeFromText(m.charge) !== 'OTHER' || r.cells.charge === m.charge) : !r.cells.charge) && (!m.cells.origin || !r.cells.origin || r.cells.origin === m.cells.origin) && (!m.cells.destination || !r.cells.destination || r.cells.destination === m.cells.destination));
+    for (const r of on) r.cells.min ??= m.value;
+    if (!on.length) unknownMin = true;
+  }
+  const flat = (x: string) => plain(x).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const known = d.minRead.map(flat);
+  const loose = lines.flatMap((l) => l.cells).filter((c) => {
+    const m = minIn(c.s);
+    // the word and a little after it, to know it again in the sentence it was read from
+    return m && !known.some((k) => k.includes(flat(c.s.replace(MIN_ELSE, ' ').slice(m.index, m.index + 16))) || (k.length < 8 && MINIMUM.test(bare(c.s))));
+  });
+  if (loose.length || unknownMin) {
+    head0.min = 'unknown';
+    d.notes.add(`${loose.length ? `It says "${loose[0].s.length > 90 ? `${loose[0].s.slice(0, 87)}...` : loose[0].s}", and` : 'A minimum charge is stated, and'} what that comes to was not read. Enter the minimum charge if you know it. While it says unknown, a line billed above the worked-out amount is listed as not checked and nothing is claimed.`);
+  }
 
   // the audit takes one amount for a charge: one priced by equipment stays on the page as it is, and is not checked
   const code = (c: RateCells) => (c.charge ? chargeFromText(c.charge) : 'BASE');
@@ -1097,7 +1167,7 @@ export function readRatesPdf(name: string, pages: PlacedPage[], notes: string[] 
   const isPriced = (c: string) => priced.has(`${chargeFromText(c)}|${chargeFromText(c) === 'OTHER' ? c.toLowerCase() : ''}`);
   const seen = new Set<string>();
   const clauses = d.clauses.filter((c) => {
-    if (c.charge && isPriced(c.charge)) {
+    if (c.charge && !c.locked && isPriced(c.charge)) {
       if (c.mention || (c.answer === 'open' && /on top/.test(c.why))) return false;
       if (c.answer === 'included') {
         delete c.answer;
@@ -1113,7 +1183,7 @@ export function readRatesPdf(name: string, pages: PlacedPage[], notes: string[] 
   if (scanned.length) for (const r of d.rows) if (/^\d{1,3}\.\d{3}$/.test(r.cells.rate ?? '')) r.unsure = `${r.unsure ? `${r.unsure} ` : ''}A scan can turn a comma into a point: check whether this is ${r.cells.rate} or ${r.cells.rate!.replace('.', ',')}.`;
 
   // what every row says is said once
-  const head: RateCells = {};
+  const head: RateCells = { ...head0 };
   const carrier = d.rows.some((r) => r.cells.carrier) ? undefined : carrierOf(lines, d.hints);
   if (carrier) head.carrier = carrier;
   const once = (keys: RateKey[], cond = true) => {
@@ -1150,6 +1220,7 @@ export function readRatesPdf(name: string, pages: PlacedPage[], notes: string[] 
     rows: d.rows.map((r, i) => ({ ...r, id: `${id}-${i + 1}`, use: !d.off.has(r) })),
     clauses: clauses.map(({ mention: _m, ...c }, i) => ({ ...c, id: `${id}-c${i + 1}` })),
     ...(d.others ? { others: d.others } : {}),
+    ...(head0.min ? { minSaid: true } : {}),
     notes: [...file.notes, ...d.notes],
     hints: [...d.hints],
   };
@@ -1207,10 +1278,20 @@ function layOut(all: PdfAgreement[]): Laid {
     return w;
   };
   const docs = all.map((a) => {
-    const rows = a.rows.filter((r) => r.use).map((r) => ({ w: wide(a, r), needLane: !!r.needLane }));
+    const rows = a.rows.filter((r) => r.use).map((r) => {
+      const w = wide(a, r);
+      // one step of a rate that changes by weight: the lane is priced, and by nothing the audit can use
+      if (r.step) {
+        if (!w.mode && w.per === 'kg') w.mode = 'air';
+        w.per = 'clause';
+        delete w.rate;
+        delete w.min;
+      }
+      return { w, needLane: !!r.needLane };
+    });
     const open = a.clauses.filter((c) => c.answer === 'open').map((c) => ({ w: { ...wide(a, { id: c.id, cells: c.cells }), charge: c.charge ?? ANY_CHARGE, per: 'clause' }, needLane: false }));
     if (a.others === 'open' && rows.length) open.push({ w: { ...wide(a, { id: `${a.id}-others`, cells: {} }), charge: ANY_CHARGE, per: 'clause' }, needLane: false });
-    for (const o of open) for (const k of ['rate', 'equipment', 'currency', 'free'] as const) delete o.w[k];
+    for (const o of open) for (const k of ['rate', 'equipment', 'currency', 'free', 'min'] as const) delete o.w[k];
     return { a, rows: [...rows, ...open] };
   });
   const bases = docs.flatMap((d) => d.rows.filter((r) => isBaseRow(r.w) && r.w.origin && r.w.destination));
@@ -1298,6 +1379,8 @@ export interface RateCheck {
   /** clauses with no answer yet */
   open: number;
   used: number;
+  /** for a scan: the count a person gave and the rows ticked, and whether that settles it */
+  count?: 'asked' | 'differs' | 'settled';
 }
 const readable = (msg: string, w: Wide) => {
   const none = /^no (.+)$/.exec(msg);
@@ -1309,6 +1392,12 @@ const readable = (msg: string, w: Wide) => {
   if (/^valid to is not after/.test(msg)) return 'The end date is not after the start date.';
   return `${msg.replace(/^./, (c) => c.toUpperCase()).replace(/\.$/, '')}.`;
 };
+/** What was said when the counts did not agree, as they stood: a row added or taken off asks again. */
+export const countsNow = (a: PdfAgreement, used = a.rows.filter((r) => r.use).length) => `${(a.counted ?? '').trim()}/${used}`;
+function countOf(a: PdfAgreement, used: number): NonNullable<RateCheck['count']> {
+  if (!/^\d{1,4}$/.test((a.counted ?? '').trim())) return 'asked';
+  return Number(a.counted) === used || a.differs === countsNow(a, used) ? 'settled' : 'differs';
+}
 /** Runs the audit's own reader over the rows, and adds what the document left unsaid, so all of it is put right before anyone confirms. */
 export function checkRates(all: PdfAgreement[]): Record<string, RateCheck> {
   const { rows, problems } = layOut(all);
@@ -1329,6 +1418,7 @@ export function checkRates(all: PdfAgreement[]): Record<string, RateCheck> {
       const used = a.rows.filter((r) => r.use);
       const out: RateCheck = { head: [], rows: {}, open: a.clauses.filter((c) => !c.answer).length, used: used.length };
       if (!used.length) return [a.id, { ...out, open: 0 }];
+      if (a.scanned) out.count = countOf(a, used.length);
       const n = new Map<string, number>();
       for (const r of used) for (const t of said.get(r.id) ?? []) n.set(t, (n.get(t) ?? 0) + 1);
       for (const r of used) for (const t of said.get(r.id) ?? []) {
@@ -1342,12 +1432,13 @@ export function checkRates(all: PdfAgreement[]): Record<string, RateCheck> {
         const what = undated.every((r) => rateCell(a, r, 'validFrom')) ? 'end date' : undated.every((r) => rateCell(a, r, 'validTo')) ? 'start date' : 'start or end date';
         out.head.push(`${undated.length === used.length ? `No ${what} was found.` : `${undated.length} of the rows ${undated.length === 1 ? 'has' : 'have'} no ${what}.`} Enter what the agreement says, or tick that it gives none.`);
       }
+      if (a.minSaid && !a.head.min?.trim()) out.head.push('It mentions a minimum charge. Enter its amount, 0 when there is none, or unknown.');
       if (!a.others) out.head.push('Say what the agreement means for a charge it does not list.');
       return [a.id, out];
     }),
   );
 }
-export const rateReady = (c?: RateCheck) => !!c && (!c.used || (!c.head.length && !Object.keys(c.rows).length && !c.open));
+export const rateReady = (c?: RateCheck) => !!c && (!c.used || (!c.head.length && !Object.keys(c.rows).length && !c.open && (!c.count || c.count === 'settled')));
 export const canConfirmRates = (all: PdfAgreement[], checks = checkRates(all)) => all.some((a) => checks[a.id].used) && all.every((a) => rateReady(checks[a.id]));
 /** A blank row for a rate or charge the reader missed, for a person to fill in. */
 export const blankRate = (a: PdfAgreement, from?: PdfClause): PdfRate => ({ id: `${a.id}-m${a.rows.length + 1}`, page: from?.page ?? a.rows[0]?.page ?? 1, text: from ? `Added by you from: ${from.text}` : 'Added by you', cells: { ...(from?.cells ?? {}), ...(from?.charge ? { charge: from.charge } : {}) }, use: true });

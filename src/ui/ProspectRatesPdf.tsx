@@ -2,7 +2,7 @@
 // row is shown with the words it was read from. What the document does not say is asked for, not filled in, and a clause
 // that names a charge and did not become a row needs an answer. Until "Confirm" is pressed nothing here is in the audit.
 import { useMemo, useState } from 'react';
-import { blankRate, canConfirmRates, checkRates, RATE_HEAD, RATE_LABEL, rateReady, type ClauseAnswer, type PdfAgreement, type PdfClause, type PdfRate, type RateCheck, type RateKey } from '@/kernel/prospectratespdf';
+import { blankRate, canConfirmRates, checkRates, countsNow, RATE_HEAD, RATE_LABEL, rateReady, type ClauseAnswer, type PdfAgreement, type PdfClause, type PdfRate, type RateCheck, type RateKey } from '@/kernel/prospectratespdf';
 import { Btn, cx } from './bits';
 import { OpenPdf } from './ProspectPdf';
 
@@ -17,9 +17,10 @@ const COLS: { key: RateKey; w: string; right?: boolean }[] = [
   { key: 'destination', w: 'sm:w-[120px]' },
   { key: 'validFrom', w: 'sm:w-[108px]' },
   { key: 'validTo', w: 'sm:w-[108px]' },
-  { key: 'free', w: 'sm:w-[70px]', right: true },
+  { key: 'free', w: 'sm:w-[64px]', right: true },
+  { key: 'min', w: 'sm:w-[92px]', right: true },
 ];
-const HEAD_LABEL: Partial<Record<RateKey, string>> = { per: 'Per, where a row does not say', currency: 'Currency, where a row does not say' };
+const HEAD_LABEL: Partial<Record<RateKey, string>> = { min: 'Minimum, where a row does not say', per: 'Per, where a row does not say', currency: 'Currency, where a row does not say' };
 const ANSWERS: [ClauseAnswer, string][] = [
   ['included', 'Included in the rate: billed on its own, it is a finding'],
   ['open', 'Charged on top, no amount given: list it as not checked'],
@@ -97,6 +98,7 @@ function Agreement({ f, check, blob, onChange }: { f: PdfAgreement; check: RateC
                 </label>
               ))}
             </div>
+            {check.count && <Count f={f} check={check} onChange={put} />}
             {undated && (
               <label className="flex items-center gap-1.5 text-small">
                 <input type="checkbox" checked={!!f.noDates} onChange={(e) => put((x) => ({ ...x, noDates: e.target.checked || undefined }))} className="h-4 w-4 shrink-0 accent-[var(--ink)]" />
@@ -138,7 +140,7 @@ function Agreement({ f, check, blob, onChange }: { f: PdfAgreement; check: RateC
                         Page {c.page}: {c.text}
                       </p>
                     </div>
-                    <select className={cx(field, 'self-start')} value={c.answer ?? ''} onChange={(e) => answer(c, (e.target.value || undefined) as ClauseAnswer | undefined)} aria-label={`What clause ${i + 1} means${c.charge ? `: ${c.charge}` : ''}`}>
+                    <select className={cx(field, 'self-start')} disabled={c.locked} value={c.answer ?? ''} onChange={(e) => answer(c, (e.target.value || undefined) as ClauseAnswer | undefined)} aria-label={`What clause ${i + 1} means${c.charge ? `: ${c.charge}` : ''}`}>
                       <option value="">Choose what it means</option>
                       {ANSWERS.map(([v, t]) => (
                         <option key={v} value={v}>
@@ -152,7 +154,7 @@ function Agreement({ f, check, blob, onChange }: { f: PdfAgreement; check: RateC
             </div>
           )}
           <div className="scroll-x">
-            <table className="w-full border-collapse text-small max-sm:block sm:min-w-[1080px]" aria-label={`Rates in ${f.name}`}>
+            <table className="w-full border-collapse text-small max-sm:block sm:min-w-[1160px]" aria-label={`Rates in ${f.name}`}>
               <thead className="max-sm:hidden">
                 <tr className="text-left text-muted">
                   <th className="w-10 border-b border-line py-1 pr-2 font-medium">Use</th>
@@ -174,6 +176,27 @@ function Agreement({ f, check, blob, onChange }: { f: PdfAgreement; check: RateC
             Add a rate or charge that was missed
           </button>
         </div>
+      )}
+    </div>
+  );
+}
+
+/** Whole rows of a scan can go missing without a trace, so the rows are counted by eye before they are used. */
+function Count({ f, check, onChange }: { f: PdfAgreement; check: RateCheck; onChange: (next: (a: PdfAgreement) => PdfAgreement) => void }) {
+  return (
+    <div className="space-y-1.5 rounded-card border border-line bg-raise px-3 py-2 text-small" role="group" aria-label={`Count the rates in ${f.name}`}>
+      <label className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="font-medium">How many rates do the pages show?</span>
+        <input className={cx(field, 'max-w-[72px] tnum')} inputMode="numeric" value={f.counted ?? ''} onChange={(e) => onChange((x) => ({ ...x, counted: e.target.value || undefined }))} />
+        <span className="text-muted">Count every price: a line with three container sizes is three. {n(check.used)} {check.used === 1 ? 'is' : 'are'} ticked below.</span>
+      </label>
+      {check.count === 'asked' && <p className="text-red">This file is a scan, where whole rows can go missing. Enter the number you count.</p>}
+      {check.count === 'differs' && <p className="text-red">You counted {n(Number(f.counted))} and {n(check.used)} {check.used === 1 ? 'is' : 'are'} ticked. Add what was missed, untick what is not a rate, or say the difference is meant.</p>}
+      {(check.count === 'differs' || (check.count === 'settled' && f.differs === countsNow(f))) && (
+        <label className="flex items-center gap-1.5">
+          <input type="checkbox" checked={f.differs === countsNow(f)} onChange={(e) => onChange((x) => ({ ...x, differs: e.target.checked ? countsNow(x) : undefined }))} className="h-4 w-4 shrink-0 accent-[var(--ink)]" />
+          The numbers are meant to differ
+        </label>
       )}
     </div>
   );

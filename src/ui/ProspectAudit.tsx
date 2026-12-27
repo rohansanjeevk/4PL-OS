@@ -361,6 +361,43 @@ function FileSlot({ f, slot, result, busy, onOpen, onReview, onMap, onRemove }: 
   );
 }
 
+/** Lines billed above what the rate alone comes to, where a minimum of unknown amount may explain it: shown, and never claimed. */
+function Unclaimed({ r }: { r: ProspectReport }) {
+  const lines = r.unchecked.filter((u) => u.expected != null);
+  return (
+    <>
+      <p className="mt-3 text-small text-muted">Not claimed: these agreements have a minimum charge we could not apply. Ask for its amount before raising these lines.</p>
+      <div className="scroll-x">
+      <table className="w-full text-small" aria-label="Lines a minimum charge may explain">
+        <thead>
+          <tr className="border-b border-line text-left text-muted">
+            <th className="py-1 pr-3 font-medium">Carrier and invoice</th>
+            <th className="py-1 pr-3 font-medium">Reference and charge</th>
+            <th className="py-1 pr-3 text-right font-medium">Billed</th>
+            <th className="py-1 text-right font-medium">Worked out</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.slice(0, 60).map((u, i) => (
+            <tr key={i} className="tnum border-b border-line2">
+              <td className="py-1 pr-3">
+                {u.carrier}, {u.invoice}
+              </td>
+              <td className="py-1 pr-3">
+                {u.ref}, {u.charge}
+              </td>
+              <td className="py-1 pr-3 text-right">{money(u.amount, u.ccy)}</td>
+              <td className="py-1 text-right">{money(u.expected ?? 0, u.ccy)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      </div>
+      {lines.length > 60 && <p className="mt-1 text-small text-muted">{(lines.length - 60).toLocaleString('en-IN')} more in the Excel file.</p>}
+    </>
+  );
+}
+
 function printEl(el: HTMLElement | null) {
   if (!el) return;
   el.setAttribute('data-print-sheet', '');
@@ -542,6 +579,7 @@ function Report({ r, who, from }: { r: ProspectReport; who: string; from?: Recor
         ) : (
           <p className="text-[12.5px] text-muted">Every line was checked against the contract.</p>
         )}
+        {r.unchecked.some((u) => u.expected != null) && <Unclaimed r={r} />}
 
         <h3 className="mt-5 text-[13px] font-semibold">By carrier</h3>
         <table className="mt-1 w-full text-[12.5px]" aria-label="By carrier">

@@ -239,7 +239,7 @@
   {"lane": "Bhiwandi>Visakhapatnam", "charge": "BASE", "equipment": "32ftmxl", "rate": 84400, "currency": "INR", "per": "trip"},
   {"lane": "*", "charge": "DETENTION", "equipment": "", "rate": 1500, "currency": "INR", "per": "day", "free": 2}
  ]},
- "air-routes.pdf": {"validFrom": "2026-10-05", "validTo": "2027-04-04", "right": 7, "rows": [
+ "air-routes.pdf": {"validFrom": "2026-10-05", "validTo": "2027-04-04", "right": 8, "rows": [
   {"lane": "DEL>DXB", "charge": "BASE", "equipment": "", "rate": 74, "currency": "INR", "per": "kg"},
   {"lane": "DEL>DXB", "charge": "FUEL", "equipment": "", "rate": 21, "currency": "INR", "per": "kg"},
   {"lane": "DEL>DXB", "charge": "OTHER", "equipment": "", "rate": 9, "currency": "INR", "per": "kg"},

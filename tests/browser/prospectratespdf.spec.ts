@@ -1,5 +1,6 @@
 // Rate agreements as PDFs in the free audit (#1402), made-up agreements only: read in the page, asked about, corrected and
 // confirmed by a person, and only then audited; a file that cannot be read says why, and nothing is sent anywhere.
+import { readFileSync } from 'node:fs';
 import { test, expect } from './fixtures';
 import { pdfFromPages, type Drawn } from '../../src/kernel/prospectpdfsample';
 
@@ -68,5 +69,49 @@ test('the sample PDF agreements open for checking and stay marked as sample data
   await p.getByRole('button', { name: 'Run the audit' }).click();
   await expect(p.getByTestId('prospect-report')).toContainText('Sample data');
   await expect(p.getByTestId('prospect-headline')).toContainText('recoverable');
+  expect(app.errors).toEqual([]);
+});
+
+test('a scan is held until a person has counted its rates', async ({ app }) => {
+  const { page: p } = app;
+  test.setTimeout(180_000);
+  await app.open('audit');
+  await p.getByRole('button', { name: 'Prospect audit', exact: true }).click();
+  await p.getByLabel('Rate cards and contracts file').setInputFiles(pdf('scan.pdf', readFileSync('tests/fixtures/rates/scan-air-card.pdf')));
+  const count = p.getByRole('group', { name: 'Count the rates in scan.pdf' });
+  await expect(count).toContainText('Enter the number you count.', { timeout: 150_000 });
+  await count.getByRole('textbox').fill('40');
+  await expect(count).toContainText('You counted 40');
+  await expect(p.getByRole('button', { name: /^Confirm \d+ rates?$/ })).toBeDisabled();
+  await count.getByLabel('The numbers are meant to differ').check();
+  await expect(count).not.toContainText('You counted');
+  if (process.env.SHOTS) await count.scrollIntoViewIfNeeded();
+  if (process.env.SHOTS) for (const scheme of ['light', 'dark'] as const) for (const w of [1440, 390]) {
+    await p.emulateMedia({ colorScheme: scheme });
+    await p.setViewportSize({ width: w, height: 1000 });
+    await count.scrollIntoViewIfNeeded();
+    await p.screenshot({ path: `${process.env.SHOTS}/scan-${scheme}-${w}.png` });
+  }
+  expect(app.errors).toEqual([]);
+});
+
+test('a line an unknown minimum may explain is shown and not claimed', async ({ app }) => {
+  const { page: p } = app;
+  test.setTimeout(120_000);
+  await app.open('audit');
+  await p.getByRole('button', { name: 'Prospect audit', exact: true }).click();
+  await p.getByLabel('Carrier invoices file').setInputFiles({ name: 'invoices.csv', mimeType: 'text/csv', buffer: Buffer.from(INVOICES) });
+  await p.getByLabel('Rate cards and contracts file').setInputFiles({ name: 'rates.csv', mimeType: 'text/csv', buffer: Buffer.from('Carrier,Origin,Destination,Per,Equipment,Rate,Currency,Minimum charge\nKonkan Roadways,Pune,Chakan,trip,32 ft MXL,20000,INR,unknown\n') });
+  await p.getByRole('button', { name: 'Run the audit' }).click();
+  await expect(p.getByTestId('prospect-headline')).toContainText('₹900 recoverable'); // the toll the sheet does not allow
+  const lines = p.getByRole('table', { name: 'Lines a minimum charge may explain' });
+  await expect(lines).toContainText('₹21,800');
+  await expect(lines).toContainText('₹20,000');
+  if (process.env.SHOTS) for (const scheme of ['light', 'dark'] as const) for (const w of [1440, 390]) {
+    await p.emulateMedia({ colorScheme: scheme });
+    await p.setViewportSize({ width: w, height: 1000 });
+    await lines.scrollIntoViewIfNeeded();
+    await p.screenshot({ path: `${process.env.SHOTS}/min-${scheme}-${w}.png` });
+  }
   expect(app.errors).toEqual([]);
 });

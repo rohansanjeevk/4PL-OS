@@ -10,7 +10,7 @@ import { pdfFromPages, samplePdfInvoices, type Drawn } from '../../src/kernel/pr
 import { sampleRatePdfs } from '../../src/kernel/prospectratespdfsample';
 import { POOR_SCAN, type PlacedPage } from '../../src/kernel/prospectpdf';
 import { addRatePdfs, blankRate, canConfirmRates, checkRates, IS_AN_INVOICE, NOT_A_RATE_SHEET, rateRows, readRatesPdf, type PdfAgreement } from '../../src/kernel/prospectratespdf';
-import { auditProspect, guessProspect, readProspectRates, type ProspectReport } from '../../src/kernel/prospect';
+import { auditProspect, guessProspect, MINIMUM_UNKNOWN, readProspectRates, type ProspectReport } from '../../src/kernel/prospect';
 import { sampleProspect } from '../../src/kernel/prospectsample';
 
 const now = Date.UTC(2026, 11, 19, 6, 30);
@@ -51,9 +51,9 @@ for (const [name, t] of Object.entries(truth)) {
   const s = scoreRates(x, t);
   ok(`${name}: ${s.right} of ${s.total} right, ${s.asked} with something to ask, ${s.missed.length} missed, ${s.wrong.length} wrong`, !x.refused && !s.wrong.length && s.right >= t.right && s.right + s.asked + s.missed.length === s.total, [...s.wrong, ...s.missed].join(' | '));
 }
-ok('an amount that did not become a row is listed with its words', made['air-routes.pdf'].clauses.some((c) => /Handling at Delhi INR 3 per kg/.test(c.text) && !c.answer));
-ok('a charge that goes up with the days is listed, not made one figure', made['ocean-sideways.pdf'].clauses.some((c) => c.charge === 'Demurrage' && /changes with the days/.test(c.why) && !c.answer) && !made['ocean-sideways.pdf'].rows.some((r) => r.cells.charge === 'Demurrage'));
-ok('rates by weight break wait for a person to tick one', made['air-tariff.pdf'].rows.filter((r) => !r.cells.charge).every((r) => !r.use) && made['air-tariff.pdf'].notes.some((x) => /weight break/.test(x)));
+ok('a minimum after a charge in one sentence is that charge’s', made['air-routes.pdf'].rows.some((r) => /Handling/.test(r.cells.charge ?? '') && r.cells.min === 'INR 900') && !made['air-routes.pdf'].head.min, JSON.stringify(made['air-routes.pdf'].rows.map((r) => r.cells)));
+ok('a charge that goes up with the days is listed, not made one figure', made['ocean-sideways.pdf'].clauses.some((c) => c.charge === 'Demurrage' && /changes with the days/.test(c.why) && c.answer === 'open' && c.locked) && !made['ocean-sideways.pdf'].rows.some((r) => r.cells.charge === 'Demurrage'));
+ok('rates by weight break are kept as steps, and none of them reaches the audit as a rate', made['air-tariff.pdf'].rows.filter((r) => !r.cells.charge).every((r) => r.use && r.step) && table([made['air-tariff.pdf']]).items.filter((r) => r.code === 'BASE').every((r) => r.per === 'clause' && r.rate == null));
 ok('charges printed after the last of several lanes are not given to that lane', made['ocean-blocks.pdf'].rows.filter((r) => r.cells.charge).every((r) => r.needLane && !r.cells.origin));
 
 // ---- clauses in a sentence ----
@@ -95,6 +95,44 @@ ok('toll at actuals is not a finding, and is listed as not checked', !extra.find
 const seal = await toll('Seal fee of Rs. 500 per trip and security charges of Rs. 300 per trip are payable.');
 ok('two charges the audit has no code for are not checked against each other', seal.rows.length === 3 && !against(seal, 'Security charges', '300').findings.length, JSON.stringify([seal.rows.map((r) => r.cells), against(seal, 'Security charges', '300').findings]));
 
+// ---- minimum charges: a line is held to the larger of the two, and to neither when the minimum is not known ----
+const air = (amount: string, kg = '100', unit = '') => [['Invoice No', 'Carrier', 'Invoice Date', 'Reference', 'From', 'To', 'Mode', 'Chargeable Weight', 'Quantity', 'Unit Rate', 'Particulars', 'Amount', 'Currency'], ['A/1', 'Test Air', '05-Jun-2026', '176-10000001', 'Mumbai airport', 'Dubai airport', 'Air', kg, unit ? kg : '', unit, 'Air freight', amount, 'INR']];
+const excel = (min: string) => [['Carrier', 'Origin', 'Destination', 'Mode', 'Per', 'Rate', 'Currency', 'Min charge'], ['Test Air', 'Mumbai airport', 'Dubai airport', 'Air', 'kg', '40', 'INR', min]];
+const flown = async (...text: string[]) => ({ ...(await sheet('air.pdf', 'Carrier: Test Air', 'Valid from 1 April 2026 to 31 March 2027.', 'Air freight from Mumbai airport to Dubai airport is INR 40 per kg.', ...text)), others: 'none' as const });
+const claims = (r: ProspectReport) => r.findings.map((f) => `${f.kind} ${f.expected} ${f.recoverable}`).join('; ');
+const byExcel = (min: string, ...bill: [string, string?, string?]) => auditProspect(guessProspect({ invoices: air(...bill), rates: excel(min) }, true), now);
+const stated = await flown('Minimum freight charge is INR 6,000 per shipment.');
+const byPdf = (x: PdfAgreement, ...bill: [string, string?, string?]) => auditProspect({ ...guessProspect({ invoices: air(...bill), rates: excel('') }, true), rates: table([x]).items }, now);
+ok('a minimum in a sentence is read for the freight it is about', stated.rows[0].cells.min === 'INR 6,000' && !stated.head.min && canConfirmRates([stated]), JSON.stringify([stated.rows, stated.head, problems(stated)]));
+for (const [how, run] of [['Excel', (...x: [string, string?, string?]) => byExcel('6,000', ...x)], ['PDF', (...x: [string, string?, string?]) => byPdf(stated, ...x)]] as const) {
+  ok(`${how}: a shipment billed at the minimum gives no finding`, claims(run('6000')) === '' && !run('6000').unchecked.length, claims(run('6000')));
+  ok(`${how}: nor does its unit rate times its weight`, claims(run('6000', '100', '40')) === '', claims(run('6000', '100', '40')));
+  ok(`${how}: one billed above the minimum gives a finding for the part above`, claims(run('7000')) === 'rate 6000 1000', claims(run('7000')));
+  ok(`${how}: a shipment over the minimum by its weight is held to its rate`, claims(run('9000', '200')) === 'rate 8000 1000', claims(run('9000', '200')));
+}
+ok('with no minimum the same line is a finding for all of the difference', claims(byExcel('', '6000')) === 'rate 4000 2000', claims(byExcel('', '6000')));
+const unread = await flown('Minimum chargeable weight 150 kg.');
+const held = (r: ProspectReport) => !r.findings.length && r.unchecked.length === 1 && r.unchecked[0].reason === MINIMUM_UNKNOWN && r.unchecked[0].amount === 6000 && r.unchecked[0].expected === 4000 && r.recoverableInr === 0 && r.lineErrors.n === 0;
+ok('an unread minimum is listed as not checked, with what was billed and what the rate comes to', unread.head.min === 'unknown' && held(byPdf(unread, '6000')) && held(byExcel('unknown', '6000')), JSON.stringify([unread.head, byPdf(unread, '6000').unchecked, byExcel('unknown', '6000').unchecked]));
+ok('nor is anything claimed from its unit rate', !byExcel('unknown', '6000', '100', '40').findings.length);
+ok('a line at its rate is checked all the same', !byExcel('unknown', '4000').unchecked.length && byExcel('unknown', '4000').lineErrors.n === 1);
+ok('clearing it is not saying there is none', !canConfirmRates([{ ...unread, head: { ...unread.head, min: undefined } }]) && canConfirmRates([{ ...unread, head: { ...unread.head, min: '0' } }]));
+for (const s of ['Rates are subject to a minimum per air waybill.', 'Min. charge INR 900.', 'Shipments are billed at not less than 45 kg.']) ok(`"${s}" leaves the minimum unknown`, (await flown(s)).head.min === 'unknown', JSON.stringify((await flown(s)).head));
+ok('a minimum volume or notice is not a minimum charge', !(await flown('The minimum annual volume is 50 tonnes and the minimum notice is 30 days.')).head.min);
+
+// ---- rates in steps ----
+const breaks = { ...made['air-tariff.pdf'], others: 'none' as const };
+const heavy = air('99999', '20').map((r, i) => (i ? r.map((c) => (c === 'Test Air' ? 'Meridian Air Cargo' : c === '05-Jun-2026' ? '05-Dec-2026' : c)) : r));
+const stepped = auditProspect({ ...guessProspect({ invoices: heavy, rates: excel('') }, true), rates: table([breaks]).items }, now);
+ok('freight by weight break is not checked, however much is billed', canConfirmRates([breaks]) && !stepped.findings.length && stepped.unchecked.length === 1 && /weight breaks/.test(stepped.unchecked[0].reason), JSON.stringify([stepped.findings, stepped.unchecked]));
+const twoRates = auditProspect(guessProspect({ invoices: air('6000'), rates: [...excel(''), excel('')[1].map((c) => (c === '40' ? '35' : c))] }, true), now);
+ok('nor is freight with two rates for one lane in Excel', !twoRates.findings.length && twoRates.unchecked.length === 1, JSON.stringify(twoRates.findings));
+const sea = pack.shipments;
+const noDem = pack.rates.filter((r) => r[4] !== 'Demurrage');
+const demSteps = [...noDem, ...pack.rates.filter((r) => r[4] === 'Demurrage').map((r) => r.map((c, i) => (i === 5 ? 'clause' : i === 7 ? '' : c)))];
+const steps = auditProspect(guessProspect({ invoices: pack.invoices, rates: demSteps, shipments: sea }, true), now);
+ok('demurrage in steps is never recoverable, even with the port dates', viaExcel.findings.some((f) => /Demurrage/.test(f.charge) && f.kind === 'time') && !steps.findings.some((f) => /Demurrage/.test(f.charge) && f.kind !== 'duplicate') && steps.unchecked.some((u) => /Demurrage/.test(u.charge)), JSON.stringify(steps.findings.filter((f) => /Demurrage/.test(f.charge)).slice(0, 2)));
+
 // ---- a charge priced by equipment: the same from a PDF and from Excel ----
 const sized: string[][] = [['Carrier', 'Origin', 'Destination', 'Charge', 'Per', 'Equipment', 'Rate', 'Currency'], ['Test Roadways', 'Pune', 'Chennai port', '', 'trip', '32 ft MXL', '40000', 'INR'], ['Test Roadways', 'Pune', 'Chennai port', 'Loading', 'trip', '20 ft SXL', '600', 'INR'], ['Test Roadways', 'Pune', 'Chennai port', 'Loading', 'trip', '32 ft MXL', '900', 'INR']];
 const big = auditProspect(guessProspect({ invoices: bill('Loading charges', '900'), rates: sized }, true), now);
@@ -130,6 +168,12 @@ ok('an invoice is refused and sent to its own box', (await read('invoice.pdf', s
 const scan = (conf: number): PlacedPage[] => [{ page: 1, via: 'ocr', items: ['Freight', 'Pune', 'Hosur', '1,700.00'].map((s, i) => ({ s, x: 40 + i * 60, y: 90, w: 50, h: 9, conf })) }];
 ok('a scan too poor to read says so', readRatesPdf('blur.pdf', scan(0.3)).refused === POOR_SCAN.replace('charges', 'rates'));
 const good = readRatesPdf('scan.pdf', (await placedPages(sampleRatePdfs(now)[3].bytes)).map((p) => ({ ...p, via: 'ocr' as const, items: p.items.map((x) => ({ ...x, conf: /19,800/.test(x.s) ? 0.5 : 0.93 })) })));
+const seen = { ...good, others: 'none' as const };
+const lost = { ...seen, rows: seen.rows.slice(1) };
+ok('a scan is held until its rates are counted', problems(seen).count === 'asked' && !canConfirmRates([seen]) && canConfirmRates([{ ...seen, counted: '2' }]));
+ok('a scan with a missing row is held', problems({ ...lost, counted: '2' }).count === 'differs' && !canConfirmRates([{ ...lost, counted: '2' }]));
+ok('until a person says the numbers are meant to differ, and again when they change', canConfirmRates([{ ...lost, counted: '2', differs: '2/1' }]) && !canConfirmRates([{ ...lost, counted: '3', differs: '2/1' }]) && !canConfirmRates([{ ...lost, rows: [], counted: '2', differs: '2/1' }]));
+ok('a file that is not a scan is not counted', !problems(samples[0]).count);
 ok('a readable scan is read, says it is one, and marks the row it was unsure of', good.rows.length === 2 && good.notes.some((x) => /scan/.test(x)) && good.rows.filter((r) => /hard to read/.test(r.unsure ?? '')).length === 1, JSON.stringify(good));
 const again = addRatePdfs([samples[0]], [{ ...samples[0], id: 'x', name: 'copy.pdf' }]);
 ok('a second copy of one agreement is used once, and says so', again.length === 2 && !again[1].rows.length && /same document as sample-ocean/.test(again[1].refused ?? ''));
