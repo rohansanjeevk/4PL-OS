@@ -92,6 +92,12 @@ export const DataSharing = on(() => import('./DataSharing'), 'DataSharing');
 // Feed health (#1205): under the list of sources, and the note on a screen resting on a feed with a problem
 export const FeedHealth = on(() => import('./FeedHealth'), 'FeedHealth');
 export const StaleNote = on(() => import('./StaleNote'), 'StaleNote');
+// The time machine (#1379): the top-bar control and the bar shown while looking at an earlier day, loaded on demand
+export const TimeControl = on(() => import('./TimeMachine'), 'TimeControl');
+export const PastBar = on(() => import('./TimeMachine'), 'PastBar');
+// Branches (#1380): the top-bar control and the bar shown while working in a branch, loaded on demand
+export const BranchControl = on(() => import('./Branches'), 'BranchControl');
+export const BranchBar = on(() => import('./Branches'), 'BranchBar');
 // Sim & data → Practice readers (#1287): the offline sample readers, loaded only when opened
 export const PracticeReaders = on(() => import('./PracticeReaders'), 'PracticeReaders');
 // The banner after an admin changes what may go ahead alone (#247, #1459)

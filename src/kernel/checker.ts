@@ -454,7 +454,8 @@ function approval(id: string, paid: number, f: CheckFacts, g: Log, now: number, 
   if (g.settled.has(id)) say('current', `The invoice has already been ${g.settled.get(id)}.`);
   else if (g.disputed.has(id)) say('current', 'The invoice is in dispute.');
   const sum = v.lines.reduce((a, l) => a + l.amount, 0);
-  if (Math.abs(sum - v.total) > near(v)) say('money', `The lines add up to ${amount(sum, v)}, and the total is ${amount(v.total, v)}.`);
+  // each line may be rounded by itself: half a unit a line on a long invoice
+  if (Math.abs(sum - v.total) > Math.max(near(v), (v.ccy === 'INR' ? 0.5 : 0.005) * v.lines.length) + 1e-9) say('money', `The lines add up to ${amount(sum, v)}, and the total is ${amount(v.total, v)}.`);
   if (v.total < 0) return say('money', `${v.number} is a credit note for ${amount(-v.total, v)}: the carrier owes it to us, so there is nothing to pay.`);
   if (Math.abs(paid - v.total) > near(v)) say('money', `It would pay ${amount(paid, v)} on an invoice of ${amount(v.total, v)}.`);
   const twice = v.lines.find((a, i) => v.lines.some((b, j) => j < i && a.code !== 'TAX' && a.code === b.code && code(a.ref) === code(b.ref) && Math.abs(a.amount - b.amount) <= near(v)));

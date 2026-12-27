@@ -16,9 +16,8 @@
 import type { StagingItem } from './intake';
 import type { StoredReading } from './intakedesk';
 import { READ_LABEL, SURE, type ReadKey } from './docread';
-import { chargeFromText, conv, money, type Invoice, type InvoiceLine, type InvoiceState, type LegContract } from './audit';
+import { chargeFromText, conv, money, totalGap, type Invoice, type InvoiceLine, type InvoiceState, type LegContract } from './audit';
 import { FLAGGED } from './dispute';
-import { near } from './financeaudit';
 import { carbonLines } from './eucarbon';
 import { DEFAULT_TERMS } from './payables';
 import type { PayCheck } from './metrics';
@@ -77,7 +76,7 @@ export function lacking(s: StagingItem): string[] {
   else if (d.total != null) {
     const sum = d.lines!.reduce((a, l) => a + l.amount, 0);
     const ccy = d.ccy ?? 'INR';
-    if (Math.abs(sum - d.total) > near(ccy)) out.push(`lines that add up: they come to ${money(sum, ccy)} and the total says ${money(d.total, ccy)}`);
+    if (totalGap(d.total, d.lines!, ccy) != null) out.push(`lines that add up: they come to ${money(sum, ccy)} and the total says ${money(d.total, ccy)}`);
     else {
       const f = reading?.fields.find((x) => x.key === 'total');
       if (f && !f.edited && f.confidence < SURE) out.push(`a sure reading of the total: “${f.value}” is in doubt`);
@@ -181,8 +180,6 @@ function judged(i: InvoiceState, ask?: Map<number, string>): Pick<PayRow, 'outco
   if (flagged.length) return doubt(i.overbilled, i.duplicateOf ? [`Invoice number ${i.number} was already received`] : flagged.map(say));
   const why = i.matches.filter((m) => (m.status === 'no-evidence' || m.status === 'unmatched') && !ask?.has(m.n)).map(say);
   for (const [n, text] of ask ?? []) why.push(say({ description: i.lines.find((l) => l.n === n)?.description ?? `Line ${n}`, why: text }));
-  const sum = i.lines.reduce((a, l) => a + l.amount, 0);
-  if (Math.abs(i.total - sum) > near(i.ccy)) why.push(`The lines come to ${money(sum, i.ccy)} and the total says ${money(i.total, i.ccy)}`);
   why.push(...i.holds);
   if (!why.length && i.status !== 'Clean') why.push('A line needs a person to look at it');
   return why.length ? { outcome: 'cannot', why, ...none } : { outcome: 'agrees', why: [], ...none };

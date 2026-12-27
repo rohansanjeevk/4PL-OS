@@ -84,7 +84,7 @@ export function FreightBudgetView() {
         title="Freight budget against actual"
         sub={
           <>
-            <Intro className="" more="Accrued is the contract cost of delivered legs not yet invoiced. The forecast runs the year out at the recent rate.">
+            <Intro className="" more="Accrued is the contract cost of legs with no approved invoice yet, in the month they were or should be delivered. The forecast runs the year out at the recent rate.">
               Actual is approved carrier invoices (measured). Accrued and forecast are estimates, shown beside the actual and never added to it.
             </Intro>
             {k.workspace === 'sandbox' && <div className="text-small text-amber">Practice data: the shipments and invoices are simulated.</div>}

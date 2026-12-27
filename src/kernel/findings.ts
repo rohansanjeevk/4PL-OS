@@ -14,7 +14,8 @@
 //   index             a fuel line above the card's fuel clause at the week's diesel price (#387), or a rupee invoice for a
 //                     foreign-currency card billed at an exchange rate above finance's rate on the invoice date
 //   overpayment       paid twice (a re-sent invoice paid in a second run) or paid more than the amount approved now (a
-//                     credit settled after the run was drafted), from approved payment runs whose pay date has passed
+//                     credit settled after the run was drafted), from approved payment runs whose pay date has passed; or
+//                     approved for more than its lines come to, before the audit refused that (#1423)
 //   gst-input         carrier invoices missing from, or taxed differently on, the GST portal's supplier statement the
 //                     team imports (a spreadsheet they download; nothing here calls any portal). A matching report, not
 //                     tax advice
@@ -26,7 +27,7 @@
 //
 // Pure: reads state, writes nothing.
 import type { ShipmentState, LegState, Mode } from './types';
-import { CHARGE_LABEL, SAMPLE_CARD_SOURCE, cardAt, conv, gateOut, money, DEFAULT_DEMURRAGE, type CardState, type InvoiceState, type LegContract, type LineMatch, type RateCard } from './audit';
+import { CHARGE_LABEL, SAMPLE_CARD_SOURCE, cardAt, conv, gateOut, money, totalGap, DEFAULT_DEMURRAGE, type CardState, type InvoiceState, type LegContract, type LineMatch, type RateCard } from './audit';
 import type { Ccy } from './orders';
 import type { PayRunState } from './payables';
 import type { Doc } from './docs';
@@ -117,6 +118,7 @@ export const RULE_LABEL: Record<string, string> = {
   'fx-index': 'Exchange rate above finance’s rate',
   'paid-twice': 'Paid twice',
   'paid-over': 'Paid more than approved',
+  'over-lines': 'Approved above its lines',
   'gst-missing': 'Missing from the GST statement',
   'gst-differs': 'Tax differs on the GST statement',
   'post-payment': 'Monthly post-payment audit',
@@ -649,7 +651,8 @@ const lineSig = (i: InvoiceState) =>
 /**
  * Overpayments from the payment runs: an invoice paid twice (the same carrier's invoice number, or the same lines and
  * total sent again under a new number, paid in two runs), and an invoice paid more than the amount approved now (a
- * credit settled after its run was drafted). Only approved runs whose pay date has passed count as paid.
+ * credit settled after its run was drafted). Only approved runs whose pay date has passed count as paid. And an invoice
+ * approved for more than its lines come to, paid or not: the approval stands, and a person decides what to ask back.
  */
 export function overpayments(inp: { invoices: InvoiceState[]; runs: PayRunState[]; now: number; sandbox: boolean }): Finding[] {
   const paid = new Map<string, { run: PayRunState; amountInr: number }>();
@@ -717,6 +720,30 @@ export function overpayments(inp: { invoices: InvoiceState[]; runs: PayRunState[
         `Approved now at ${money(i.approvedAmount, i.ccy)} (₹${r2(approvedInr).toLocaleString('en-IN')})${i.credit ? `, after a credit of ${money(i.credit, i.ccy)} settled` : ''}${i.approvedAt ? ` on ${iso(i.approvedAt)}` : ''}`,
       ],
       at: p.run.payOn,
+      lines: [],
+      alsoAudit: false,
+      simulated: inp.sandbox,
+    });
+  }
+  for (const i of inp.invoices) {
+    if ((i.status !== 'Approved' && i.status !== 'Exported') || twice.has(i.id) || i.approvedAmount == null || !(i.total > 0) || !((i.totalOff ?? 0) > 0)) continue;
+    const over = totalGap(i.approvedAmount, i.lines, i.ccy); // a credit settled since has already taken its part off
+    if (over == null || over <= 0) continue;
+    const p = paid.get(i.id);
+    out.push({
+      id: fid(`ol:${i.id}`),
+      type: 'overpayment',
+      rule: 'over-lines',
+      title: `Approved above its lines: invoice ${i.number} from ${pname(i.partyId)}`,
+      partyId: i.partyId,
+      ccy: i.ccy,
+      amount: over,
+      amountInr: r2(conv(over, i.ccy, 'INR')),
+      evidence: [
+        `The lines of ${i.number} come to ${money(i.approvedAmount - over, i.ccy)}; its total says ${money(i.total, i.ccy)}`,
+        `Approved for ${money(i.approvedAmount, i.ccy)}${i.approvedAt ? ` on ${iso(i.approvedAt)}` : ''}${p ? `, paid in run ${p.run.number} on ${iso(p.run.payOn)}` : ', not paid yet'}`,
+      ],
+      at: i.approvedAt ?? i.date,
       lines: [],
       alsoAudit: false,
       simulated: inp.sandbox,
@@ -1161,7 +1188,7 @@ export const DETECTORS: { type: string; label: string; rules: string[] }[] = [
   {
     type: 'overpayment',
     label: 'Overpayments',
-    rules: ['paid-twice', 'paid-over'],
+    rules: ['paid-twice', 'paid-over', 'over-lines'],
   },
   {
     type: 'gst-input',
