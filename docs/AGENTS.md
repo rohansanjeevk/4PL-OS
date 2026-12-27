@@ -29,7 +29,7 @@ The limits count a rolling 24 hours: how many actions, the most for one, and the
 
 `src/kernel/exposure.ts` (#1382) adds up the limits in force: the most all agents together could commit in any 24 hours with nobody approving it, and the actions that reach it. It assumes the worst about everything that is not a setting: every kind of action has earned acting alone, there is work enough, and each action costs up to its limit.
 
-- **The ops room has no ceiling for a day.** `perIncidentInr` is the budget of one plan. Each plan starts from zero, a second one on the same incident too. A move is made once on a shipment, so in practice the shipments on record are what runs out (`openMoves`).
+- **The ops room has no ceiling for a day** (#1395). `perIncidentInr` is the budget of one plan. Each plan starts from zero, a second one on the same incident too. A move is made once on a shipment, so in practice the shipments on record are what runs out (`openMoves`).
 - **A new way to act alone, or a new limit, needs a channel in `channelsOf`.** Without one the figure is too low.
 - It covers one document at a time, as the app writes them. `tests/logic/exposuretest.ts` compares it with a search of every sequence and with random runs of the real gates.
 
