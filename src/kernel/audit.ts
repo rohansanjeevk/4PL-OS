@@ -242,6 +242,8 @@ export interface Expected {
   amount: number;
   ccy: Ccy;
   why: string;
+  /** set when the amount rests on an assumption (#1390): what was assumed, in words */
+  estimate?: string;
 }
 export interface LegContract {
   shipmentId: string;
@@ -311,6 +313,9 @@ export interface ChargeEvidence {
   /** merged place id -> the place it now reads as (#744) */
   places?: Record<string, string>;
   diesel: Map<number, DieselPrice>;
+  /** set only when pricing ahead, as a booking does (#1390): a leg whose week has no diesel price yet and has not
+   *  passed by this time is priced at the latest price on record, as an estimate. Never set when auditing an invoice. */
+  dieselAheadFrom?: number;
   gates?: Map<string, Gate>;
 }
 export function legContract(s: ShipmentState, legSeq: number, cards: Map<string, CardState>, loadByShipment: Map<string, LoadState>, ev?: ChargeEvidence): LegContract {
@@ -348,7 +353,7 @@ export function legContract(s: ShipmentState, legSeq: number, cards: Map<string,
   }
   // fuel by the diesel price, on the card's base freight (#387)
   if (card?.fuel && out.source === 'ratecard') {
-    const f = fuelLine(card, leg, out.expected[0]?.amount ?? 0, ev?.diesel ?? new Map());
+    const f = fuelLine(card, leg, out.expected[0]?.amount ?? 0, ev?.diesel ?? new Map(), ev?.dieselAheadFrom);
     if (f) out.expected.push(f);
     else out.evidenceMissing.push('FUEL');
   }

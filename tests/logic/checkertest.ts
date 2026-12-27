@@ -154,7 +154,7 @@ const s0 = w.ships.find((s) => candidatesFor(s).length > 0)!;
 const c0 = candidatesFor(s0)[0];
 const move = { ...c0, pBase: 0.8, pPlan: 0.1, savedH: 9, avoidedInr: c0.costInr * 4, by: 'carrier' as const, reason: '' };
 const plan = { id: 'PL1', ref: 'OPS-1', incidentTitle: 'x', actions: [move], exceptions: [], budgetInr: 1e6, resources: [] } as unknown as PlanState;
-const can = { limits: { level: 2 as const, perActionInr: 1e6, perIncidentInr: 1e6 }, earned: new Set([c0.kind]) };
+const can = { limits: { level: 2 as const, perActionInr: 1e6, perIncidentInr: 1e6, perDayInr: 1e6 }, earned: new Set([c0.kind]), spentInr: 0 };
 const order = (sh: typeof ships, auto: boolean) => decisionEvents(plan, [move.id], sh, [], 'boss', auto, T0, auto ? can : undefined);
 ok('a move with no fault is ordered alone inside the limits', order(ships, true).moves === 1, JSON.stringify([...checkMoves(plan, [move.id], ships)]));
 const busy = new Map(ships);
