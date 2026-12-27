@@ -1,5 +1,5 @@
 // Intake → Client setup (#1384) in a real browser: a practice client's pile becomes one setup, a disagreement is settled
-// by a person, the last 90 days run through it, and one approval writes it. A file that is not made up is not read.
+// by a person, the first ten orders and the last 90 days run through it, and one approval writes it. A file that is not made up is not read.
 import { test, expect, loadDemo } from './fixtures';
 
 test('a pile of files becomes one setup a person approves', async ({ app }) => {
@@ -22,6 +22,17 @@ test('a pile of files becomes one setup a person approves', async ({ app }) => {
   await expect(m.getByRole('region', { name: 'The files' }).getByText('Client agreement')).toBeVisible();
   // the value and the words it came from
   await expect(m.getByRole('region', { name: 'Service levels' }).getByText('On-time target: 95%')).toBeVisible();
+
+  // the first ten orders run in practice: billed, or stopped with the line of the file (#1476)
+  const first = m.getByRole('region', { name: 'First ten orders' });
+  await expect(first.getByText('8 of 10')).toBeVisible();
+  await expect(first.getByText(/Tawnyridge Transport, Chakan to Surat/).first()).toBeVisible();
+  await first.getByText('Each order, step by step').click();
+  await expect(first.getByText('₹49,640').first()).toBeVisible();
+  // the question an order waits on stands here, and answering it bills the order
+  const moves = first.getByRole('group', { name: /How does Marrowstrait Line move freight/ });
+  await moves.getByRole('radio', { name: /sea/i }).check();
+  await expect(first.getByText('9 of 10')).toBeVisible();
 
   // two files disagree: both are shown, and a person picks
   const pay = m.getByRole('group', { name: /Which is right for “payment”\?/ });

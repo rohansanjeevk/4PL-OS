@@ -14,7 +14,7 @@ import { JumpList } from './JumpList';
 import { PARTIES, MILESTONE_LABEL, STD_CODE } from '@/kernel/ref';
 import { PROFILES } from '@/kernel/sim';
 import { RULES } from '@/kernel/rules';
-import { SOURCE_MAP } from '@/kernel/sources';
+import { SOURCE_MAP } from '@/kernel/sourcemap';
 import { SlaEditor } from './SlaEditor';
 import { SensorLimitsEditor } from './Sensors';
 import { LatenessEditor } from './LatenessEditor';

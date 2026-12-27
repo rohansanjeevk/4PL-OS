@@ -44,14 +44,14 @@ export function blocksOf(rows: string[][]): Block[] {
     if (!n) return void (gap = true, cur.rows.push([]), cur.from.push(i + 1));
     const next = rows.slice(i + 1).find((x) => filled(x).length);
     // a title line belongs to the table under it
-    const starts = gap && body > 1 && (n === 1 ? headLike(next) && !isBody(next, rows, i) : headLike(r) && differs(r, next));
+    const starts = gap && body > 1 && sameShape(cur.rows) && (n === 1 ? headLike(next) && !isBody(next, rows, i) : headLike(r) && differs(r, next));
     if (starts) {
       out.push(cur);
       cur = { rows: [], from: [], notes: [] };
       body = 0;
     }
     gap = false;
-    if (n === 1 && body > 1) return void (cur.notes.push({ row: i + 1, text: filled(r)[0] }), cur.rows.push([]), cur.from.push(i + 1));
+    if (n === 1 && body > 1 && sameShape(cur.rows)) return void (cur.notes.push({ row: i + 1, text: filled(r)[0] }), cur.rows.push([]), cur.from.push(i + 1));
     if (n > 1) body++;
     cur.rows.push(r.map(plainCell));
     cur.from.push(i + 1);
@@ -59,6 +59,8 @@ export function blocksOf(rows: string[][]): Block[] {
   out.push(cur);
   return out;
 }
+/** Two rows filled in the same places: a table. Lines of notes above one are each filled their own way. */
+const sameShape = (rows: string[][]) => { const seen = rows.map((r) => r.map((c, j) => (c.trim() ? j : '')).filter((x) => x !== '').join()).filter((x) => x.includes(',')); return new Set(seen).size < seen.length; };
 const isBody = (r: string[] | undefined, rows: string[][], i: number) => { const at = r ? rows.indexOf(r, i) : -1; const next = at < 0 ? undefined : rows.slice(at + 1).find((x) => filled(x).length); return !differs(r ?? [], next); };
 /** The row below holds a figure, a date or a code where this one holds a word. */
 const differs = (r: string[], next?: string[]) => !!next && filled(next).length > 1 && r.some((c, j) => c.trim() && !/\d/.test(c) && /\d/.test(next[j] ?? ''));
@@ -73,14 +75,17 @@ const placeNames = (gaz: Gazetteer) => {
   if (names?.gaz !== gaz) names = { gaz, set: new Set(gaz.places.flatMap((p) => [fold(p.name), ...(p.alt ? [fold(p.alt)] : [])])) };
   return names.set;
 };
+const codes = new WeakMap<Gazetteer, Set<string>>();
+/** Airport and port codes: "BLR-AMS" is a lane. */
+const codesOf = (gaz: Gazetteer) => { if (!codes.has(gaz)) codes.set(gaz, new Set(gaz.places.filter((p) => p.kind !== 'city' && p.code).map((p) => p.code.slice(-3)))); return codes.get(gaz)!; };
 const EXTRA = new Set(['nhava sheva', 'jnpt', 'port klang', 'mundra', 'new york', 'bengaluru', 'bangalore']);
 export type Holds = 'date' | 'place' | 'pair' | 'number' | 'code' | 'text';
-export const PAIR = /^(.{3,40}?)\s*(?:\s[-–—]\s|\sto\s|→|>)\s*(.{3,40})$/i;
+export const PAIR = /^(.{3,40}?)\s*(?:\s[-–—]\s|\s[Tt][Oo]\s|→|>|(?<=[A-Za-z])[-–—/](?=[A-Z]))\s*(.{3,40})$/;
 export function holds(cells: string[], gaz: Gazetteer): Holds {
   const v = cells.filter((c) => c.trim());
   if (!v.length) return 'text';
   const set = placeNames(gaz);
-  const known = (x: string) => { const f = fold(x.replace(/,.*$/, '')); return f.length > 2 && (set.has(f) || EXTRA.has(f)); };
+  const known = (x: string) => { const f = fold(x.replace(/,.*$/, '')); return f.length > 2 && (set.has(f) || EXTRA.has(f) || (/^[A-Z]{3}$/.test(x.trim()) && codesOf(gaz).has(x.trim()))); };
   const share = (t: (x: string) => boolean) => v.filter(t).length / v.length;
   if (share(isDate) >= 0.6) return 'date';
   if (share((x) => isNumber(x)) >= 0.7) return 'number';

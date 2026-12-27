@@ -12,6 +12,10 @@ import { WEATHER_KINDS, WEATHER_KIND_LABEL, WEATHER_LEVELS, WEATHER_PORT_H, WEAT
 import { MODE_SLA } from './sla';
 import { chainKg, shipmentCo2 } from './carbon';
 import { onTime, primaryMode, type Filter } from './analytics';
+import { medianRange, wilson } from './stats';
+
+// the ranges themselves are in stats.ts, a small file the kernel can load without this catalogue (#1392)
+export { medianRange, wilson };
 
 const H = 36e5,
   D = 864e5;
@@ -165,16 +169,6 @@ const quant = (s: number[], p: number) => {
   const lo = Math.floor(i);
   return s[lo] + (s[Math.min(s.length - 1, lo + 1)] - s[lo]) * (i - lo);
 };
-/** Wilson score interval for a share: behaves sensibly at 0%, 100% and small counts. */
-export function wilson(k: number, n: number): [number, number] {
-  if (!n) return [NaN, NaN];
-  const z = 1.96,
-    p = k / n,
-    d = 1 + (z * z) / n;
-  const c = p + (z * z) / (2 * n),
-    w = z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n));
-  return [Math.max(0, (c - w) / d), Math.min(1, (c + w) / d)];
-}
 /** A share as text with its count and 95% Wilson range, e.g. "92% (46 of 50; likely range 81 to 97%)". */
 export function rateText(k: number, n: number): string {
   if (!n) return '— (none counted)';
@@ -188,13 +182,6 @@ export function invoicesMatched(invoices: readonly InvoiceState[]): { k: number;
   const k = invoices.filter((i) => i.matches.length > 0 && i.matches.every((m) => m.status === 'ok' || m.status === 'pass' || m.status === 'under')).length;
   const [lo, hi] = wilson(k, n);
   return { k, n, value: n ? k / n : null, lo, hi };
-}
-/** Range for a median from the order statistics around it (distribution-free). */
-export function medianRange(s: number[]): [number, number] | null {
-  const n = s.length;
-  if (n < 6) return null;
-  const h = 0.98 * Math.sqrt(n);
-  return [s[Math.max(0, Math.floor(n / 2 - h))], s[Math.min(n - 1, Math.ceil(n / 2 + h))]];
 }
 const inr = (v: number) => (Math.abs(v) >= 1e7 ? `₹${(v / 1e7).toFixed(2)} cr` : Math.abs(v) >= 1e5 ? `₹${(v / 1e5).toFixed(2)} lakh` : `₹${Math.round(v).toLocaleString('en-IN')}`);
 const hrs = (v: number) => {
@@ -587,7 +574,7 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   parcelOverbilled: { name: 'Parcel invoice above the sheet', definition: 'For each parcel invoice line matched to a parcel of ours: billed freight, fuel and COD less what the sheet version the parcel was booked on gives for our zone and our chargeable weight, when above ₹1. Called a zone error when the billed zone differs from ours, else a weight error when the billed weight is above our chargeable weight, else a price above the slab.' },
   prospectLineFindings: { name: 'Lines with a finding (prospect audit)', definition: 'Invoice lines with at least one finding, as a share of the lines checked against the contract; lines that could not be checked are left out. The range is a 95% Wilson interval.' },
   sharedLoadSaving: { name: 'Shared load saving', definition: 'For open orders of two or more clients on one route, ready within 7 days of each other, on a lane that serves every one of them: the cost of moving them as one load (the load planner\u2019s best-ranked quote for each leg, internal) is split between the clients by the rule an admin chose, by weight, by volume or by pallet space (one pallet per 1.6 cbm, rounded up per order). A client\u2019s saving is the cost of its own orders as one load of their own, less its share. A pool is offered only when every client saves and nobody misses a required date. CO2e saved is an estimate: a truck or container emits about the same full or not, so a client saves its own units\u2019 trips less its share of the shared units\u2019 trips. A client is shown only its own share and its saving as a percentage and in CO2e, never a cost or another client. No range: these are quotes, not measurements.' },
-  onePlanSaving: { name: 'One plan against step by step (estimate)', definition: 'For the open orders ready in the next 14 days, two plans priced the same way (kernel/oneplan.ts). Step by step: orders grouped by the consolidation finder, or by the trip planner where that is cheaper, then the cheapest route that is on time by plan, the cheapest container or truck, and the best-ranked carrier with space, one leg after another. One plan: all of these chosen together by a solver. Each plan’s cost is its freight at sample rates, the expected extra if a carrier turns a tender down (one less its acceptance rate, times what the cheapest other carrier would cost more), the cost of arriving late averaged over the futures drawn from the network twin (client terms and stock running out as entered, else the flat figure per client tier, an assumption), and penalties for minimum commitments not met. The saving is the first less the second. Unless allowed, the one plan may not expect more late orders than the step-by-step plan. A comparison of two plans, not a measurement; on 24 practice books of 48 orders it was 4.2% in the simulator (95% range 3.2% to 5.3%), and over a practice year of six companies, with orders arriving day by day, 1.3% (0.8% to 1.9%). Where past tenders show how long finding another carrier took, that time is added to how late a load leaving soon may be. Internal.' },
+  onePlanSaving: { name: 'One plan against step by step (estimate)', definition: 'For the open orders ready in the next 14 days, two plans priced the same way (kernel/oneplan.ts). Step by step: orders grouped by the consolidation finder, or by the trip planner where that is cheaper, then the cheapest route that is on time by plan, the cheapest container or truck, and the best-ranked carrier with space, one leg after another. One plan: all of these chosen together by a solver. Each plan’s cost is its freight at sample rates, the expected extra if a carrier turns a tender down (one less its acceptance rate, times what the cheapest other carrier would cost more), the cost of arriving late averaged over the futures drawn from the network twin (client terms and stock running out as entered, else the flat figure per client tier, an assumption), and penalties for minimum commitments not met. The saving is the first less the second. Unless allowed, the one plan may not expect more late orders than the step-by-step plan. A comparison of two plans, not a measurement; on 24 practice books of 48 orders it was 4.2% in the simulator (95% range 3.2% to 5.3%), and over a practice year of six companies, with orders arriving day by day, 1.3% (0.6% to 2.0%). How long finding another carrier took on past tenders is added to how late a load leaving soon may be; with too few on record, two days, an assumption. Internal.' },
   onePlanGap: { name: 'How far from the best possible', definition: 'The solver proves a cost that no plan can go below under the same prices, futures and rules, with at most one load for each route, start, set of carriers and kind of goods. The gap is the plan’s cost less that, as a share of the plan’s cost: 0% means proven the best. It is a limit, not an estimate: the plan may be closer to the best than the gap says. It says nothing about prices or futures that turn out otherwise.' },
   onePlanWish: { name: 'Price of a change to the one plan', definition: 'What a change a person asks for would cost (kernel/planwhy.ts): the change goes into the plan’s model as a rule, the solver plans again, and the price is the new plan’s cost less the plan’s, by the same prices and futures. Orders nobody named may be no later together than before; how late the named ones become is shown and priced. Where the solver runs out of time the least it could cost is given beside it. When no plan can keep the change, the rules named are a smallest set that can’t all hold, found by solving again with the others switched off. Estimates from one plan against another, not measurements. Internal.' },
   hexHeat: { name: 'Hexagon heatmap (Lanes map)', definition: 'Things counted per H3 hexagon at resolution 3 (about 140 km across). Shipments now: tracked shipments not yet delivered, each placed where it is at the workspace clock, from its milestone times as on the globe (actual, else the carrier’s estimate, else the plan shifted by the carried delay), or where it starts when it has not. Open exceptions: open and acknowledged exceptions, each placed where its shipment is. Colours are five even steps from the emptiest cell shown to the fullest. A count, not a rate: a busy port is bright because more passes through it. Road legs are drawn as straight lines between their ends, so a shipment on a road leg is placed on that line, not on the road.' },

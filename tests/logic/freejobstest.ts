@@ -63,6 +63,7 @@ ok('the issue leaves the decision to a person', /leads, not facts/.test(md) && /
 // ---- after-merge checks ----
 ok('a change to the sheet reader runs the two import suites', suitesFor(['src/kernel/sheets.ts']).join() === 'imports.orders,imports.rates');
 ok('a change to the AI gateway runs the suites that use it', suitesFor(['src/kernel/ai.ts']).join() === 'status.emails,injection.intake,injection.contract,ask.os');
+ok('a change to the AI tasks runs the same suites', suitesFor(['src/kernel/aitasks.ts']).join() === suitesFor(['src/kernel/ai.ts']).join());
 ok('a change to the audit runs the audit judge', suitesFor(['src/kernel/audit.ts']).join() === 'judge.audit');
 ok('a change to the suites themselves runs them all', suitesFor(['tests/program/aisuites.ts']).length === ALL_SUITES.length);
 ok('a change to no reader runs nothing', suitesFor(['README.md', 'src/ui/Shell.tsx', 'src/kernel/sheetsx.ts']).length === 0);

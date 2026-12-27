@@ -50,7 +50,7 @@ export async function preparePracticeWhatsapp(ws: Workspace, payload: PracticeWh
     let candidates: Candidate[] = rules, method = 'Rules', injectionDetected = false;
     if (useAi) {
       try {
-        const { extractText } = await import('./ai');
+        const { extractText } = await import('./aitasks');
         const ai = await extractText('email', message.text);
         if (!ai.injectionDetected && !read.statusBlocked && ai.candidates.length) { candidates = ai.candidates; method = 'AI suggestion'; }
         injectionDetected ||= ai.injectionDetected;

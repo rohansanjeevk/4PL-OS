@@ -3,7 +3,8 @@
 // the built-in one only when change() calls the gain real; it predicts only for modes it has learned (coverage); and
 // with nothing to learn it does not replace anything.
 import { ok, done } from './_ok';
-import { fit, predict, train, runCheck, replay, projectLearned, mayReplace, vector, FEATURE_NAMES, MIN_MODE_N, type Item } from '../../src/kernel/learneta';
+import { fit, predict, train, replay, projectLearned, mayReplace, vector, FEATURE_NAMES, MIN_MODE_N, type Item } from '../../src/kernel/learneta';
+import { runCheck } from '../../src/kernel/learnetacheck';
 import { ETA_MISS, change, predictionRows } from '../../src/kernel/metrics';
 import { chooseFinal } from '../../src/kernel/evolve';
 import { project } from '../../src/kernel/projector';

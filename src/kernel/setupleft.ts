@@ -7,7 +7,7 @@
 //
 // Neither ever settles a value: a miss becomes a question here, not a guess.
 import type { TermKey } from './clientcontract';
-import { AI_NOTE, DATE, dateIn, figures, NOT_THE_CLIENT_PAYING, plainly, timesIn, words } from './setuptext';
+import { ABOUT_FEES, AI_NOTE, DATE, dateIn, figures, NOT_THE_CLIENT_PAYING, plainly, timesIn, wordNumber, words } from './setuptext';
 
 export interface Line {
   /** the sentence with its numbers as figures, for the rules */
@@ -54,7 +54,7 @@ export function linesOf(text: string): Line[] {
   let head = title.length < 90 && CARE_HEAD.test(title) && !HEADER.test(title) ? words(title) : '', asked = '', top: { s: string; at: number }[] | null = null;
   let near: string[] = [];
   const put = (s: string, at: number, said: string) => {
-    const one = words(s).replace(ITEM, '').replace(/[\s,;:([*–-]*\b(?:made[\s-]?up|simulated|fictional)\b[^.:]*$/i, (m, at: number) => (at > 5 ? '' : m)).trim();
+    const one = words(s).replace(ITEM, '').replace(/\s*\((?:an?\s+)?(?:made[\s-]?up|simulated|fictional)\b.*$/i, '').replace(/[\s,;:([*–-]*\b(?:made[\s-]?up|simulated|fictional)\b[^.:]*$/i, (m, at: number) => (at > 5 ? '' : m)).trim();
     if (one.length < 4 || HEADER.test(one) || AI_NOTE.test(one)) return;
     const f = plain(one);
     out.push({ s: f, said: words(said).replace(ITEM, ''), at, near: near.slice(-2).join(' '), head: asked || head, care: CARE_HEAD.test(head) || CARE_HEAD.test(title), ...(title && src.slice(0, at).trim() === '' && !/[.!?]\s*$/.test(title) ? { top: true } : {}) });
@@ -70,9 +70,12 @@ export function linesOf(text: string): Line[] {
       if (!/\d/.test(r.s) && rows[i + 1]?.cells >= 2) { top = cells; continue; }
       const said = r.s;
       if (cells.length >= 3 && top) {
+        // "Counted in hours" over a table of bare numbers
+        const unit = /\b(?:counted|given|measured|times?|figures|all|stated)\b[^.\n]{0,30}\bin (hours|days|minutes)\b|\((hours|days|minutes)\)/i.exec(rows.slice(Math.max(0, i - 8), i).map((x) => x.s).join('\n'));
+        const word = unit?.[1] ?? unit?.[2];
         for (const c of cells.slice(1)) {
           const over = [...top].sort((a, b) => Math.abs(a.at - c.at) - Math.abs(b.at - c.at))[0];
-          put(`${cells[0].s}: ${over?.s ?? ''}: ${c.s}`, r.at, said);
+          put(`${cells[0].s}: ${over?.s ?? ''}: ${c.s}${word && /^\d+(?:\.\d+)?$/.test(c.s.trim()) ? ` ${word}` : ''}`, r.at, said);
         }
       } else put(`${cells[0].s}: ${cells.slice(1).map((c) => c.s).join(', ')}`, r.at, said);
       continue;
@@ -106,6 +109,7 @@ export function linesOf(text: string): Line[] {
   }
   return out;
 }
+const NUMS = '(?:(?:fifty|sixty|seventy|eighty|ninety)(?:[ -](?:one|two|three|four|five|six|seven|eight|nine))?)';
 const MONTHS = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
 /** The sentence said plainly: figures for words, shares of a hundred as per cent, the last day of a month as its date. */
 export function plain(raw: string): string {
@@ -118,7 +122,13 @@ export function plain(raw: string): string {
     .replace(/\b(six|seven|eight|nine|[6-9])((?:\s+[a-z]+)?)\s+(?:out of|in|of)\s+(?:every |each )?(?:ten|10)\b/gi, (_m, n: string, w: string) => `${(Number(n) || ['six', 'seven', 'eight', 'nine'].indexOf(n.toLowerCase()) + 6) * 10}% of${w || ' them'}`)
     .replace(/\ba (day|week|month)(?='s?\b| notice| before| ahead)/gi, '1 $1')
     .replace(/\bthe same (day|evening|night)\b/gi, 'the same $1');
-  return plainly(figures(s).s)
+  const n = `(\\d{1,3}|${NUMS})`;
+  const share = s
+    // "of every hundred trips, at least ninety-five", "ninety-seven orders in a hundred", "nine boxes in ten", "a tenth of the bill"
+    .replace(new RegExp(`\\b(?:out )?of (?:every|each|any|a) (?:100|hundred)\\s+([a-z]+)([^.]{0,40}?)\\b${n}\\b(?!\\s*(?:hours?|days?|%))`, 'gi'), (_m, w: string, mid: string, x: string) => `${mid} ${wordNumber(x) || x}% of ${w}`)
+    .replace(new RegExp(`\\b${n}\\s+([a-z]+\\s+)?(?:out of|in|of|from)\\s+(?:every |each |a |any |the )?(?:100|hundred)\\b`, 'gi'), (_m, x: string, w?: string) => `${wordNumber(x) || x}% of ${w ?? 'them'}`)
+    .replace(/\ba (tenth|fifth|quarter|twentieth) of\b/gi, (_m, w: string) => `${{ tenth: 10, fifth: 20, quarter: 25, twentieth: 5 }[w.toLowerCase()]}% of`);
+  return plainly(figures(share).s)
     .replace(/\b(\d{1,3}(?:\.\d+)?)\s+(?:[a-z]+\s+){0,2}?(?:out\s+)?(?:of|in|from)\s+(?:every |each |a |any )?(?:100|hundred)\b/gi, '$1%');
 }
 
@@ -127,7 +137,7 @@ const PAYC = /\b(?:pay\w*|paid|invoices?|money|credit (?:period|days|terms?)|day
 const ENDC = /\b(?:notice|stop(?:ping)? (?:sooner|earlier|before)|sooner|come out of|leave earlier|to leave|leav(?:e|ing) (?:it|us|the (?:agreement|contract))|terminat\w*|cancel (?:the|this)|end(?:s|ing)? (?:it|the (?:agreement|contract|arrangement)|this|early)|part ways|not satisfied|does not work out|quit|withdraw\w*|walk away|get out|before that date|warning|break (?:it|the) off)\b/i;
 const PODC = /\b(?:proof of delivery|POD|challan|delivery (?:note|paper|slip|receipt|proof)|gate[- ]?out slip|LR|CMR|signed (?:acknowledge?ment|receipt|copy|paper|note|slip|sheet)|receipt signed|stamped|stamp|acknowledge?ment|e-?pod)\b/i;
 const LATEC = /\b(?:late(?:ness)?|behind|past|delay\w*|toleran\w*|grace|overdue|off plan|beyond|(?:after|from) (?:the |its )?(?:plan\w*|slot|schedule\w*|appointment|time))\b/i;
-const ONT = /\b(?:on[- ]time\w*|on (?:the |its )?(?:planned|agreed|promised|right|given) (?:day|date|time)|punctual\w*|as planned|to plan|in (?:the |its |their )?(?:slots?|window)|on schedule|in time|(?:meet|keep|hit|make)\w* the (?:planned|agreed|promised|given) (?:time|date|day|slot)s?|OTIF|OTD)\b/i;
+const ONT = /\b(?:on[- ]time\w*|on (?:the |its )?(?:planned|agreed|promised|right|given) (?:day|date|time)|punctual\w*|as planned|to plan|in (?:the |its |their )?(?:slots?|window)|on schedule|in time|(?:meet|keep|hit|make)\w* the (?:planned|agreed|promised|given) (?:time|date|day|slot)s?|OTIF|OTD|not (?:be|arrive|run|come) late)\b/i;
 const CUT = /\b(?:deduct\w*|credits?|cuts?|hold back|held back|with(?:hold|held)\w*|off (?:the|one|that|your)|penalt\w*|fine[sd]?|damages|compensat\w*|gives? (?:us|back)|costs?|takes? off|refund\w*|rebate|discount|less|forfeit\w*|reduc\w*)\b/i;
 const CAP = /\b(?:stops? at|never\b[^.]{0,30}\b(?:more|above|over|exceed\w*|beyond)|not\b[^.]{0,20}\b(?:above|more than|over|exceed\w*|beyond)|maximum|max|ceiling|cap(?:ped)?|at (?:the )?most|up to|limit(?:ed)?|aggregate|no more than)\b/i;
 const ACK = /\b(?:acknowledg\w*|respon[ds]\w*|repl(?:y|ies|ied)|answers?(?:ed)?|rings?|call(?:s|ed)? back|picks? up|react\w*|first (?:answer|reply|response|call|word)|hear from|confirm\w*|attend\w*|speak\w*|come back to)\b/i;
@@ -243,7 +253,7 @@ export function likelyTerms(lines: Line[], known: { refs: Set<string>; paper: bo
     }
     if (known.paper) {
       const code = /\b(?=[A-Z0-9/-]*\d)(?=[A-Z0-9/-]*[A-Z])[A-Z0-9]{1,}(?:[/-][A-Z0-9]+)+\b/.exec(s)?.[0] ?? /\b[A-Z]{2,}[A-Za-z0-9]*(?:[/-][A-Za-z0-9]+)*[/-][A-Za-z0-9]*\d[A-Za-z0-9]*\b/.exec(s)?.[0] ?? /\b(?=[A-Z]*\d)[A-Z]{2,}\d{3,}\b/.exec(s)?.[0] ?? /\b(?:order|agreement|contract|ref(?:erence)?|file|letter)\s*(?:no|number|ref)?\s*[.:]?\s*:?\s*(\d{5,14})\b/i.exec(s)?.[1];
-      if (code && !known.refs.has(code.toLowerCase()) && /\b(?:number|no|ref(?:erence)?|file|quote|bearing|letter|agreement|contract|order no)\b/i.test(cue) && !/\b(?:IATF|ISO|certificate|licen[cs]e|GST|PAN|vendor code|annex\w*|schedule|not mix)\b/i.test(s.slice(0, s.indexOf(code) + code.length))) add('ref', code, true);
+      if (code && !known.refs.has(code.toLowerCase()) && /\b(?:number|no|paper no|ref(?:erence)?|file|quote|bearing|letter|agreement|contract|order no)\b/i.test(cue) && !/\b(?:IATF|ISO|certificate|licen[cs]e|GST|PAN|vendor code|annex\w*|schedule|not mix)\b/i.test(s.slice(0, s.indexOf(code) + code.length))) add('ref', code, true);
     }
   });
   return out;
@@ -259,7 +269,10 @@ const DONE = /\b(?:is|are|gets?|goes|go|rides?|travels?|stands?|comes?|lies?|sit
 const HELD = /\b(?:strapped|lashed|wedged|chocked|(?:shrink-?)?wrapped|padded|tied (?:down|up)|bolted|secured|upright|face (?:up|down)|not allowed|not permitted|forbidden|prohibited|is the (?:maximum|limit|most))\b/i;
 const REQUEST = /\b(?:could|would|can|will) (?:you|your|the|somebody|someone)\b/i;
 /** A sentence that tells somebody what to do with the goods, the truck or the door. */
-export const isDuty = (s: string) => (!/\?\s*$/.test(s) || REQUEST.test(s)) && (HELD.test(s) || (GOODS.test(s) && REQUEST.test(s)) || (GOODS.test(s) && (ORDER.test(s) || MUST.test(s) || DONE.test(s))) || (new RegExp(`^(?:please |pls |kindly )?(?:do not|don['’]t|never|no\\s+\\w+ing|${VERB})\\b`, 'i').test(s) && s.split(' ').length > 3) || /\b(?:safety (?:shoes|vests?|boots)|helmets?|vests?|gloves|ramp|tail[- ]?lift|crane|gate ?pass|dry ice|blankets?)\b/i.test(s));
+/** "We want kraft paper on the floor", "Sacks: eight high and not one more", "When it rains, loading stops". */
+const WISH = /^(?:we (?:want|expect|like|insist|ask)|(?:when|if|while) it (?:rains?|is (?:raining|wet|hot)|snows?))\b/i;
+const STACKED = /\b(?:(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+high|not one more|and no (?:more|higher))\b/i;
+export const isDuty = (s: string) => !ABOUT_FEES.test(s) && (!/\?\s*$/.test(s) || REQUEST.test(s)) && (HELD.test(s) || /\ballow (?:\d|half|an? |one|extra|some)|\bcarr(?:y|ies)\b[^.]*\b(?:originals?|papers?|permits?|list|documents?|copy|copies|certificates?)\b/i.test(s) || (GOODS.test(s) && (REQUEST.test(s) || WISH.test(s) || STACKED.test(s))) || (GOODS.test(s) && (ORDER.test(s) || MUST.test(s) || DONE.test(s))) || (new RegExp(`^(?:please |pls |kindly )?(?:do not|don['’]t|never|no\\s+\\w+ing|${VERB})\\b`, 'i').test(s) && s.split(' ').length > 3) || /\b(?:safety (?:shoes|vests?|boots)|helmets?|vests?|gloves|ramp|tail[- ]?lift|crane|gate ?pass|dry ice|blankets?)\b/i.test(s));
 /** Headings over notes for the people who load, move and deliver. */
 const CARE_HEAD = /\b(?:pack\w*|load\w*|unload\w*|handling|on the road|care of|cargo|drivers?|warehouse|site rules?|storage|stowage|transport notes|cold chain|at the (?:gate|dock|store|site)|goods|do'?s)\b/i;
 const QUIET = /\b(?:invoices?|payments?|rates?|quotations?|agreement|contract|parties|party|meeting|e-?mail|courts?|law|tell me|call me|let me know|see you|attached|enclosed|find attached|sheet you|which one|do you have|not know|argue|verify|asking them)\b/i;
@@ -270,7 +283,7 @@ export const weighs = (l: Line) => {
   const s = l.s;
   if (MADE_UP.test(s) && s.length < 110) return false;
   if (GREETING.test(s) || /^(?:signed|for side|made in|in witness|date[d:]|page \d)/i.test(s)) return false;
-  return spansIn(s).length > 0 || /\d\s*%|\bINR\s?\d|(?:USD|EUR|[$€£])\s?\d|\d\s?(?:USD|EUR)\b/i.test(s) || timesIn(s).length > 0 || new RegExp(DATE).test(s) || (likelyDuty(l) && s.length > 14) || /\b\d{1,3}(?:,\d{2,3})+\b/.test(s);
+  return spansIn(s).length > 0 || /\d\s*%|\bINR\s?\d|(?:USD|EUR|[$€£])\s?\d|\d\s?(?:USD|EUR|dollars|euros?|rupees)\b|\b(?:dollars|euros|rupees)\b.*\boff\b/i.test(s) || timesIn(s).length > 0 || new RegExp(DATE).test(s) || (likelyDuty(l) && s.length > 14) || /\b\d{1,3}(?:,\d{2,3})+\b/.test(s);
 };
 
 /** The one time of day in a sentence about when a door or a load closes, as HH:MM; undefined when there is none or more than one. */

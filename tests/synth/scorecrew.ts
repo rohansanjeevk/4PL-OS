@@ -9,6 +9,9 @@ import { cellsOf } from '../../src/kernel/setuptables';
 import { sheetTable } from '../../src/kernel/sheetclean';
 import { gazetteerFrom } from '../../src/kernel/places';
 import { runCrew, sameName, settled, type Crew, type DropFile, type Item } from '../../src/kernel/setupcrew';
+import { conv } from '../../src/kernel/audit';
+import { firstOrders, type FirstOrders } from '../../src/kernel/firstorders';
+import { APPROVED, planSetup } from '../../src/kernel/setupapply';
 import type { Answer, PackFile, ScoreCounts, Setup } from './clientpacks';
 import type { HeldOutPack } from './heldoutclients';
 
@@ -116,6 +119,8 @@ export function scoreHeldOut(p: HeldOutPack & { said?: Said }, c = crewOn(p.file
     const a = says(i)!;
     return [key, a.state === 'value' && (key === 'startAt' || key === 'renewalAt') ? val(day(a.value)) : a] as const;
   }));
+  // what the client pays (#1476): the packs written before it have no word on it, so there it is not judged
+  if (Object.keys(p.key.terms).some((k) => k.startsWith('charge.')) || 'billed' in p.key) for (const i of c.items) if (i.id === 'charge:pct' || i.id === 'charge:perShipment') terms.set(`charge.${i.id.slice(7)}`, says(i)!);
   all('term', p.key.terms, terms, (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 1e-9 : String(a) === String(b)));
   const rates = new Map<string, Answer>();
   for (const [id, r] of c.rates) {
@@ -156,3 +161,31 @@ export function scoreHeldOut(p: HeldOutPack & { said?: Said }, c = crewOn(p.file
   return { n, misses, seen };
 }
 export const addUp = (list: ScoreCounts[]) => list.reduce((a, b) => ({ right: a.right + b.right, wrong: a.wrong + b.wrong, asked: a.asked + b.asked, missed: a.missed + b.missed }), { right: 0, wrong: 0, asked: 0, missed: 0 });
+
+// ---------------- the first orders, billed (#1476) ----------------
+export type Billed = { state: 'value'; freight: number; ccy: 'INR' | 'USD' | 'EUR'; pct: number; fee: number; feeCcy: 'INR' | 'USD' | 'EUR' } | { state: 'ask'; reason: string };
+/** The first ten orders on what the files gave, with nobody's help. */
+export const ordersOn = (c: Crew): FirstOrders => firstOrders(c, planSetup(c, new Set(APPROVED), { now: TODAY, versions: { get: () => undefined } }), TODAY);
+/** right: billed, and to the rupee what the key says. wrong: billed another amount, or billed where a person had to decide.
+ *  asked: stopped with its reason. missed: not on the list at all. */
+export function scoreBilled(p: { key: { billed: Record<string, Billed> } }, r: FirstOrders): { n: ScoreCounts; misses: Miss[] } {
+  const n: ScoreCounts = { right: 0, wrong: 0, asked: 0, missed: 0 };
+  const misses: Miss[] = [];
+  for (const [po, want] of Object.entries(p.key.billed)) {
+    const got = r.orders.find((o) => o.po === po);
+    const inr = want.state === 'value' ? conv(want.freight, want.ccy, 'INR') * (1 + want.pct / 100) + conv(want.fee, want.feeCcy, 'INR') : NaN;
+    const k: keyof ScoreCounts = !got ? 'missed' : !got.bill ? 'asked' : Math.abs(got.bill.inr - inr) < 1 ? 'right' : 'wrong';
+    n[k]++;
+    if (k !== 'right' && !(k === 'asked' && want.state === 'ask')) misses.push({ what: `billed ${po}`, want: want.state === 'ask' ? `ask: ${want.reason}` : String(Math.round(inr)), got: got?.bill ? String(got.bill.inr) : got ? got.stops.map((s) => s.what).join(' | ') : 'nothing', kind: k as Miss['kind'] });
+  }
+  return { n, misses };
+}
+
+/** A total over clients, with its 95% range: the clients are drawn again and again, since orders of one client share its files. */
+export function rateByClient(rows: { got: number; of: number }[], draws = 4000): { value: number; lo: number; hi: number } {
+  let seed = 1476;
+  const next = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const rate = (xs: { got: number; of: number }[]) => { const of = xs.reduce((a, x) => a + x.of, 0); return of ? xs.reduce((a, x) => a + x.got, 0) / of : Infinity; };
+  const all = Array.from({ length: draws }, () => rate(rows.map(() => rows[Math.floor(next() * rows.length)]))).sort((a, b) => a - b);
+  return { value: rate(rows), lo: all[Math.floor(draws * 0.025)], hi: all[Math.floor(draws * 0.975)] };
+}
