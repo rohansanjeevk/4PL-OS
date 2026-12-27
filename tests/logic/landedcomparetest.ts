@@ -120,5 +120,11 @@ ok('left out of every total when an option cannot cost it', !mixed.spreadCounted
 ok('two to five options', compareLanded([opt({})], order, ctx()).errors.some((e) => /between 2 and 5/.test(e)) && compareLanded(Array(6).fill(opt({})), order, ctx()).errors.length > 0);
 ok('a bad quantity stops the comparison', compareLanded([opt({}), opt({})], { ...order, qty: 0 }, ctx()).results.every((x) => x.landedInr === null));
 ok('an option without a lane or price says so', compareLanded([opt({ laneId: 'X', unitPrice: 0 }), opt({})], order, ctx()).results[0].errors.length === 2);
+// a new option has no price yet, and a box can be emptied while typing: nothing worked out from them may show as NaN (#1427)
+const noPrice = compareLanded([opt({}), opt({ label: '', unitPrice: NaN })], order, ctx());
+ok('an option with no price has no cost of goods, and is never the cheapest', noPrice.results[1].goodsInr === null && noPrice.results[1].landedInr === null && noPrice.cheapest === 0, String(noPrice.results[1].goodsInr));
+ok('nor does one with a price of zero', compareLanded([opt({}), opt({ unitPrice: 0 })], order, ctx()).results[1].goodsInr === null);
+const emptied = compareLanded([opt({}), opt({})], { ...order, holdingRatePct: NaN, serviceLevelPct: NaN, dailyUse: 5 }, ctx());
+ok('an emptied box leaves its assumption out', !emptied.assumptions.some((a) => /NaN/.test(a)) && emptied.errors.length > 0, emptied.assumptions.join(' | '));
 ok('every assumption is stated', fob.assumptions.some((a) => /Insurance at 1.125%/.test(a)) && fob.assumptions.some((a) => /sample rates/.test(a)));
 done();
