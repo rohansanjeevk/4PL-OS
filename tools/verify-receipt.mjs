@@ -13,7 +13,9 @@
 //   5. what the lines say must fit together: one proposal, one shipment, the amount and the limits the same wherever they are
 //      given, the Checker clear, the mode, the day's total, a person's approval before the act, and the records it wrote;
 //   6. a receipt of version 2 is for a carrier booking or an ops room move (#1451). It also says which limit allowed the step, and
-//      every limit is worked out again here from the other lines: for a move, one move, one plan and the ceiling for 24 hours.
+//      every limit is worked out again here from the other lines: for a move, one move, one plan and the ceiling for 24 hours;
+//   7. the limit all agents share (#1459), for any step that spends: what each had spent must add up, the agent's own part must be
+//      the one given for it, and a step done alone must fit. A receipt made before there was such a limit has no line for it.
 //
 // Usage: node tools/verify-receipt.mjs receipt.json [digest you were sent]     exit 0 when every check passes, 1 otherwise
 import { createHash } from 'node:crypto';
@@ -28,7 +30,7 @@ function canon(v) {
 const NAME = {
   about: 'what this receipt is for', rule: 'what the job is allowed to do', routine: 'the routine a person taught', proposal: 'what was proposed', reason: 'why', evidence: 'evidence it gave',
   fact: 'on record at that moment', event: 'the record itself', seal: 'the seal on the history', sealrest: 'the rest of that seal', check: 'what the Checker found', twin: 'what the network twin showed', mode: 'how far it was allowed to go',
-  earned: 'whether it had earned acting alone', limits: 'the limits in force', spent: 'already done alone in the 24 hours before', money: 'the money', options: 'the carriers it chose from', together: 'what counted against the limit for one plan', allowed: 'which limit allowed it', decision: 'who decided', people: 'names',
+  earned: 'whether it had earned acting alone', limits: 'the limits in force', spent: 'already done alone in the 24 hours before', money: 'the money', options: 'the carriers it chose from', together: 'what counted against the limit for one plan', shared: 'the limit all agents share', allowed: 'which limit allowed it', decision: 'who decided', people: 'names',
   done: 'what was done', effect: 'what it wrote', outcome: 'how it turned out',
 };
 const DAY = 864e5;
@@ -125,6 +127,7 @@ r.lines.forEach((l, i) => {
 
 // ---- 5: whether the lines fit together ----
 const [rule, prop, mode, earned, limits, spent, money, decision, done, options, together, allowed] = ['rule', 'proposal', 'mode', 'earned', 'limits', 'spent', 'money', 'decision', 'done', 'options', 'together', 'allowed'].map(one);
+const shared = one('shared');
 // what the limits of version 2 are called, in the order they are given. The version is not in the digest, but `what` is
 const LIMITS = { booking: [['perBookingInr', 'for one booking'], ['perDayInr', 'in 24 hours']], move: [['perActionInr', 'for one move'], ['perIncidentInr', 'for one plan'], ['perDayInr', 'in 24 hours']] };
 const what = about?.data.what;
@@ -210,21 +213,23 @@ if (own) {
     if (!alone && parts.moves.length !== 1) fail(together, 'it was not ordered alone, so nothing was ordered alone with it.');
   }
   const share = what === 'move' ? parts?.inr : cost;
-  const comes = { perBookingInr: cost, perActionInr: cost, perIncidentInr: share, perDayInr: spent && share != null && spent.data.inr != null ? spent.data.inr + share : undefined };
+  const comes = { perBookingInr: cost, perActionInr: cost, perIncidentInr: share, perDayInr: spent && share != null && spent.data.inr != null ? spent.data.inr + share : undefined, sharedInr: shared?.data.comesTo ?? undefined };
   if (allowed) {
     const d = allowed.data;
     if (d.by !== (alone ? 'limits' : decision?.data.by === 'a person' ? 'a person' : 'nobody') && (alone || decision)) fail(allowed, 'it does not fit who decided.');
+    if (shared?.data.perDayInr != null) own.push(['sharedInr', 'for all agents in 24 hours']);
     if (d.tests.map((t) => t.limit).join() !== own.map(([k]) => k).join()) fail(allowed, 'it does not go through every limit.');
     for (const t of d.tests) {
       const name = own.find(([k]) => k === t.limit)?.[1] ?? safe(t.limit);
-      if (limits && t.most !== limits.data.inForce[t.limit]) fail(allowed, `it gives ${rs(t.most)} as the limit ${name}, and ${rs(limits.data.inForce[t.limit])} was in force.`);
+      const most = t.limit === 'sharedInr' ? shared?.data.perDayInr : limits?.data.inForce[t.limit];
+      if (most !== undefined && t.most !== most) fail(allowed, `it gives ${rs(t.most)} as the limit ${name}, and ${rs(most)} was in force.`);
       if (comes[t.limit] !== undefined && !near(t.inr, comes[t.limit])) fail(allowed, `it says the step came to ${rs(t.inr)} ${name}, and the other lines come to ${rs(comes[t.limit])}.`);
-      if (t.ok !== (d.on && typeof t.inr === 'number' && t.inr <= t.most)) fail(allowed, `it does not say truly whether the step was inside the limit ${name}.`);
+      if (t.ok !== ((d.on || t.limit === 'sharedInr') && typeof t.inr === 'number' && t.inr <= t.most)) fail(allowed, `it does not say truly whether the step was inside the limit ${name}.`);
       if (alone && !t.ok) fail(allowed, `${rs(t.inr)} is over the limit of ${rs(t.most)} ${name}, so a person had to decide.`);
     }
   }
   // the limits themselves, so that the lines above cannot vouch for each other
-  if (alone && limits) for (const [k, name] of own) if (comes[k] !== undefined && !(comes[k] <= limits.data.inForce[k])) fail(k === 'perDayInr' ? (spent ?? limits) : k === 'perIncidentInr' ? together : money, `${rs(comes[k])} is over the limit of ${rs(limits.data.inForce[k])} ${name}.`);
+  if (alone && limits) for (const [k, name] of own) if (k !== 'sharedInr' && comes[k] !== undefined && !(comes[k] <= limits.data.inForce[k])) fail(k === 'perDayInr' ? (spent ?? limits) : k === 'perIncidentInr' ? together : money, `${rs(comes[k])} is over the limit of ${rs(limits.data.inForce[k])} ${name}.`);
   if (alone && what === 'move' && money && !(money.data.avoidedInr >= cost)) fail(money, 'it cost more than it was expected to avoid, so a person had to decide.');
   // the records it wrote say the same
   const recs = new Map();
@@ -268,6 +273,23 @@ if (own) {
   if (!alone && money && what === 'booking' && options && done && !near(legs.reduce((a, g) => a + (g.options.find((o) => o.partyId === g.chosen)?.rateInr ?? NaN), 0), cost)) fail(money, 'it is not what the chosen carriers charge.');
 }
 
+// ---- 7: the limit all agents share ----
+if (shared?.data.perDayInr != null) {
+  const s = shared.data;
+  const near = (a, b) => typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= 0.005;
+  const known = s.parts.every((p) => typeof p.inr === 'number');
+  const step = what === 'move' ? together?.data.inr : money ? (money.data.doneInr ?? money.data.proposedInr) : undefined;
+  if (known ? !near(s.parts.reduce((a, p) => a + p.inr, 0), s.spentInr) : s.spentInr !== null) fail(shared, 'what the agents had spent does not add up to its total.');
+  if (step !== undefined && !near(s.stepInr, step)) fail(shared, `it counts ${rs(s.stepInr)} for this step, and the other lines come to ${rs(step)}.`);
+  if (s.spentInr !== null ? !near(s.spentInr + s.stepInr, s.comesTo) : s.comesTo !== null) fail(shared, 'the step and what was spent before it do not add up.');
+  const mine = s.parts.filter((p) => p.id === about?.data.duty);
+  if (about && spent && (mine.length > 1 || (spent.data.inr === null ? mine[0]?.inr !== null : !near(mine[0]?.inr ?? 0, spent.data.inr)))) fail(shared, 'it gives another amount for this agent than the line for the 24 hours before.');
+  if (mode && s.from !== mode.data.at - DAY) fail(shared, 'it is about other hours than the 24 before the act.');
+  if (s.ok !== (s.perDayInr > 0 && typeof s.comesTo === 'number' && s.comesTo <= s.perDayInr)) fail(shared, 'it does not say truly whether the step was inside the limit.');
+  if (done?.data.alone && !(s.perDayInr > 0 && s.comesTo !== null && s.comesTo <= s.perDayInr)) fail(shared, `${rs(s.comesTo)} is over the ${rs(s.perDayInr)} all agents may spend alone in 24 hours, so a person had to decide.`);
+  if (done?.data.alone && !(s.setAt <= done.data.at)) fail(shared, 'the limit was not set before the action.');
+} else if (done?.data.alone && !hidden('shared') && money && (money.data.doneInr ?? 0) > 0) notes.push('NOTE    This went ahead before there was one limit for all agents together, so none is checked here.');
+
 // ---- what it comes to ----
 const out = r.lines.filter((l) => l?.data === undefined).length;
 if (about) console.log(`${safe(about.data.actionName)}: ${safe(about.data.reference)}. ${safe(about.data.agent)}, ${safe(about.data.job)}. ${about.data.simulated ? 'PRACTICE DATA: simulated.' : 'Live workspace.'}`);
@@ -278,6 +300,7 @@ if (own && allowed) {
   for (const t of allowed.data.tests) console.log(`${rs(t.inr)} against ${rs(t.most)} ${own.find(([k]) => k === t.limit)?.[1] ?? safe(t.limit)}: ${t.ok ? 'inside' : allowed.data.on ? 'over' : 'acting alone was off'}.`);
   console.log(allowed.data.by === 'limits' ? 'Allowed by the limits.' : allowed.data.by === 'a person' ? 'Decided by a person, not by the limits.' : 'It waits for a person.');
 } else if (own) console.log('The limits are left out of this copy, so this script cannot check that it was inside them. The full copy has the same digest.');
+if (!own && shared?.data.perDayInr != null) console.log(`${rs(shared.data.comesTo)} against ${rs(shared.data.perDayInr)} for all agents in 24 hours: ${shared.data.ok ? 'inside' : 'over'}.`);
 if (!own && limits && done?.data.alone) console.log(`Limits in force: ${limits.data.inForce.perDay} actions, ${rs(limits.data.inForce.perActionInr)} for one, ${rs(limits.data.inForce.perDayInr)} in 24 hours. Money: ${rs(money?.data.doneInr)}.`);
 if (!own && done?.data.alone && (!limits || !money || !spent)) console.log('The limits or the amounts are left out of this copy, so this script cannot check that it was inside them. The full copy has the same digest.');
 for (const c of checks) for (const f of c.data.faults) console.log(`The Checker found: ${safe(f.why)}`);

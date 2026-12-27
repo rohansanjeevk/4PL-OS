@@ -9,6 +9,7 @@ import { useKernel } from '@/kernel/kernel';
 import { loadGazetteer, type Gazetteer } from '@/kernel/places';
 import { APPROVED, planSetup, planText } from '@/kernel/setupapply';
 import { dayOf, FILE_KINDS, lettersTo, runCrew, SECTIONS, settled, tally, type ClaudeRead, type Crew, type DropFile, type FileKind, type Item, type Option, type SectionId } from '@/kernel/setupcrew';
+import { READ } from '@/kernel/setupleft';
 import { rehearse, type Rehearsal } from '@/kernel/setuprehearsal';
 import { SAMPLE_CLIENT, sampleSetup } from '@/kernel/setupsample';
 import { cellsOf } from '@/kernel/setuptables';
@@ -111,6 +112,14 @@ export function SetupCrew() {
     }
   };
 
+  const give: Give = (id, v = '') => {
+    setDone('');
+    setAnswers((a) => {
+      const b = { ...a };
+      for (const [k1, v1] of typeof id === 'string' ? [[id, v]] : Object.entries(id)) if (v1) b[k1] = v1; else delete b[k1];
+      return b;
+    });
+  };
   const title = 'Set up a client from their files';
   if (!k.canSimulate)
     return (
@@ -170,10 +179,12 @@ export function SetupCrew() {
           <div className="stat-row border-y border-line2">
             <Stat label="Values from the files" value={n.settled} sub="each with its passage" tone="ok" />
             <Stat label="Questions" value={n.open} sub={n.open ? 'the files leave them open' : 'none left'} tone={n.open ? 'amber' : 'ok'} />
+            <Stat label="Seen and not placed" value={n.left} sub={n.left ? 'lines for you to place' : 'every line is used or set aside'} tone={n.left ? 'amber' : 'ok'} />
             <Stat label="Not in any file" value={n.missing} sub={n.missing ? 'listed by what they block' : 'nothing missing'} tone={n.missing ? 'amber' : undefined} />
           </div>
           <Files crew={crew} />
-          {(['files', ...APPROVED] as SectionId[]).map((s) => <Section key={s} id={s} items={crew.items.filter((i) => i.section === s && (s !== 'files' || i.ask))} answers={answers} answer={(id, v) => (setDone(''), setAnswers((a) => { const b = { ...a }; if (v) b[id] = v; else delete b[id]; return b; }))} />)}
+          {(['files', ...APPROVED] as SectionId[]).map((s) => <Section key={s} id={s} items={crew.items.filter((i) => i.section === s && (s !== 'files' || i.ask))} answers={answers} answer={give} />)}
+          <Leftovers items={crew.items.filter((i) => i.section === 'left')} answers={answers} answer={give} />
           <Gaps crew={crew} />
           <Letter crew={crew} />
           <Practice r={practice} />
@@ -197,6 +208,7 @@ export function SetupCrew() {
                 {plan?.client ? <>Approving writes {planText(plan).join(', ') || 'nothing new'}.{plan.clientHere && ` ${plan.client.name} is already on record.`}</> : 'The client’s name has to be settled first: everything else hangs on it.'}{' '}
                 <span className="text-muted">A question that is still open is left out, not filled in. Each record can be corrected later on its own screen. Orders and shipments are not written; bring them in under “Connect your data”.</span>
               </p>
+              {!!n.left && <p className="mt-2 text-body text-amber">{many(n.left, 'line')} in the files {n.left === 1 ? 'is' : 'are'} still not placed, listed under “{SECTIONS.left}”. You can approve without {n.left === 1 ? 'it' : 'them'}.</p>}
               {!!plan?.left.length && (
                 <details className="mt-2 text-body">
                   <summary className="cursor-pointer font-medium text-amber">{many(plan.left.length, 'item')} left out for now</summary>
@@ -263,10 +275,12 @@ function Files({ crew }: { crew: Crew }) {
   );
 }
 
+/** One answer, or several at once by question. */
+type Give = (id: string | Record<string, string>, v?: string) => void;
 const BY = { rules: '', claude: 'read by Claude', person: 'typed by you' } as const;
 const Sources = ({ o }: { o: Option }) => (
   <>
-    {o.src.filter((s) => s.passage || s.by === 'person').slice(0, 4).map((s, i) => (
+    {o.src.filter((s) => s.passage || s.by === 'person').slice(0, 12).map((s, i) => (
       <span key={i} className="block text-small text-muted [overflow-wrap:anywhere]">
         {s.by === 'person' ? BY.person : <><b className="font-medium">{s.file}, {s.where}</b>{s.by === 'claude' && <span className="text-ai"> ({BY.claude})</span>}: “{s.passage}”</>}
       </span>
@@ -274,12 +288,20 @@ const Sources = ({ o }: { o: Option }) => (
   </>
 );
 
-function Section({ id, items, answers, answer }: { id: SectionId; items: Item[]; answers: Record<string, string>; answer: (id: string, v: string) => void }) {
+function Section({ id, items, answers, answer }: { id: SectionId; items: Item[]; answers: Record<string, string>; answer: Give }) {
   if (!items.length) return null;
   const waits = items.filter((i) => i.ask && !settled(i));
+  // read from the words around it, with one value and its passage: checked by eye, then answered together
+  const read = waits.filter((i) => i.options.length === 1 && i.ask!.why === READ);
   return (
     <section aria-label={SECTIONS[id]}>
       <SectionHead title={SECTIONS[id]} note={waits.length ? <span className="text-amber">{many(waits.length, 'question')}</span> : 'Nothing open'} />
+      {read.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2 px-5 pb-2 text-body text-muted">
+          <span>{read.length} of these have one likely answer beside the words it was read from. Check them, then answer together.</span>
+          <Btn onClick={() => answer(Object.fromEntries(read.map((i) => [i.id, i.options[0].id])))}>Yes to all {read.length}</Btn>
+        </div>
+      )}
       <ul className="border-t border-line2">
         {[...waits, ...items.filter((i) => !waits.includes(i))].map((i) => (
           <li key={i.id} className="border-b border-line2 px-5 py-2 text-body">{i.ask ? <Ask i={i} given={answers[i.id]} answer={answer} /> : <Told i={i} />}</li>
@@ -301,7 +323,7 @@ function Told({ i }: { i: Item }) {
     </div>
   );
 }
-function Ask({ i, given, answer }: { i: Item; given?: string; answer: (id: string, v: string) => void }) {
+function Ask({ i, given, answer }: { i: Item; given?: string; answer: Give }) {
   const [own, setOwn] = useState('');
   const picked = settled(i);
   return (
@@ -333,6 +355,36 @@ function Ask({ i, given, answer }: { i: Item; given?: string; answer: (id: strin
   );
 }
 
+/** What the crew saw in the files and could not place. Each line is shown until a person says what it is, or that it sets nothing up. */
+function Leftovers({ items, answers, answer }: { items: Item[]; answers: Record<string, string>; answer: Give }) {
+  if (!items.length) return null;
+  const open = items.filter((i) => !settled(i));
+  const lines = items.filter((i) => i.options.length > 1);
+  return (
+    <section aria-label={SECTIONS.left}>
+      <SectionHead title={SECTIONS.left} note={open.length ? <span className="text-amber">{many(open.length, 'line')} to place</span> : 'Nothing open'} />
+      <div className="flex flex-wrap items-center gap-2 px-5 pb-2 text-body text-muted">
+        <span>The crew read these and found no place for them in the setup. Say what each one is, or that it sets nothing up.</span>
+        {open.length > 1 && <Btn onClick={() => answer(Object.fromEntries(open.map((i) => [i.id, 'none'])))}>None of the {open.length} matters</Btn>}
+      </div>
+      <ul className="border-t border-line2">
+        {items.filter((i) => !lines.includes(i)).map((i) => <li key={i.id} className="border-b border-line2 px-5 py-2 text-body"><Ask i={i} given={answers[i.id]} answer={answer} /></li>)}
+        {lines.map((i) => (
+          <li key={i.id} className="grid items-start gap-x-4 gap-y-1 border-b border-line2 px-5 py-2 text-body md:grid-cols-[minmax(0,1fr)_minmax(0,300px)]">
+            <div className="min-w-0 [overflow-wrap:anywhere]">
+              “{i.options[0].src[0].passage}”
+              <span className="block text-small text-muted"><b className="font-medium">{i.label}</b> {i.ask!.why}</span>
+            </div>
+            <select aria-label={`What this line is: ${i.options[0].src[0].passage.slice(0, 80)}`} value={settled(i)?.id ?? ''} onChange={(e) => answer(i.id, e.target.value)} className="h-7 w-full rounded-control border border-line bg-raise px-2 text-[16px] sm:text-body">
+              <option value="">Not placed yet</option>
+              {i.options.map((o) => <option key={o.id} value={o.id}>{o.text}</option>)}
+            </select>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 function Gaps({ crew }: { crew: Crew }) {
   if (!crew.missing.length) return null;
   return (

@@ -7,7 +7,7 @@
 // customer's own view shows only its own stock, notices, pick lists, dock slots and bill.
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { adjustmentFor, adjustmentNeedsSecondPerson, approveWmsBill, asnDifferences, atDock, bookWmsSlot, carrierLinkFor, carrierLinkUrl, customerView, liveSlotFor, nextPick, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, stockOf, suggestLocation, wmsBill, wmsBillId, wmsInvoiceLine, wmsKey, wmsMonthlyBill, wmsRefusal, yardView, WMS_ADJUST_REASONS, WMS_NOTE, WMS_SAC, type WmsAdjustReason, type WmsAsn, type WmsCustomer, type WmsEvent, type WmsPick, type WmsSlot, type WmsSlotKind } from '@/kernel/wms';
+import { adjustmentFor, adjustmentNeedsSecondPerson, approveWmsBill, asnDifferences, atDock, bookWmsSlot, carrierLinkFor, carrierLinkUrl, customerView, liveSlotFor, nextPick, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, stockOf, suggestLocation, wmsBill, wmsBillId, wmsInvoiceLine, wmsKey, wmsMonthlyBill, wmsRefusal, yardView, WMS_ADJUST_REASONS, WMS_TASK_KINDS, WMS_TASK_UNITS, WMS_NOTE, WMS_SAC, type WmsAdjustReason, type WmsAsn, type WmsCustomer, type WmsEvent, type WmsPick, type WmsTaskKind, type WmsTaskUnit, type WmsSlot, type WmsSlotKind } from '@/kernel/wms';
 import { draftInvoice } from '@/kernel/billing';
 import { CLIENT, LOC } from '@/kernel/ref';
 import { entityForClient, projectTaxMarkets } from '@/kernel/taxmarkets';
@@ -32,6 +32,10 @@ export function WarehouseCustomers() {
   const [countedPallets, setCountedPallets] = useState('');
   const [countedUnits, setCountedUnits] = useState('');
   const [adjustReason, setAdjustReason] = useState<WmsAdjustReason>('lost');
+  const [taskCustomer, setTaskCustomer] = useState('');
+  const [taskKind, setTaskKind] = useState<WmsTaskKind>('kitting');
+  const [taskUnit, setTaskUnit] = useState<WmsTaskUnit>('units');
+  const [taskQty, setTaskQty] = useState('');
   const [siteAt, setSiteAt] = useState('');
   const live = k.workspace !== 'sandbox';
   const events = useMemo(() => k.events.filter((e) => e.type.startsWith('WMS_')), [k.events]);
@@ -132,6 +136,14 @@ export function WarehouseCustomers() {
       if (!countSel) throw new Error('Nothing stored to count.');
       const at = Date.now();
       await write({ type: 'WMS_STOCK_COUNTED', countId: `count-${countSel.customerId}-${countSel.sku}-${at}`, customerId: countSel.customerId, sku: countSel.sku, countedPallets: Number(countedPallets), countedUnits: Number(countedUnits), at, ...(live ? {} : { simulated: true }) });
+    });
+  const recordTask = () =>
+    run(async () => {
+      const customerId = taskCustomer || customers[0]?.id;
+      if (!customerId) throw new Error('No warehouse customer yet.');
+      const at = Date.now();
+      await write({ type: 'WMS_TASK_DONE', taskId: `task-${customerId}-${taskKind}-${at}`, customerId, kind: taskKind, quantity: Number(taskQty), unit: taskUnit, at, ...(live ? {} : { simulated: true }) });
+      setTaskQty('');
     });
   const viewBill = (as && bills.get(as)) || null;
   const view = as && viewBill ? customerView(events, as, viewBill.from, viewBill.to) : null;
@@ -246,6 +258,11 @@ export function WarehouseCustomers() {
                 <ul className="mt-2 text-[12.5px]" aria-label="Customer stock adjustments">
                   {view.adjustments.map((a, i) => (
                     <li key={i}>Stock adjustment {day(a.at ?? 0)}: {a.sku} {a.deltaPallets > 0 ? '+' : ''}{a.deltaPallets} pallets, {a.reason}</li>
+                  ))}
+                </ul>
+                <ul className="mt-2 text-[12.5px]" aria-label="Customer value-added tasks">
+                  {view.tasks.map((t, i) => (
+                    <li key={i}>{t.kind}: {t.quantity.toLocaleString('en-IN')} {t.unit}, {day(t.at)}</li>
                   ))}
                 </ul>
                 <ul className="mt-2 text-[12.5px]" aria-label="Customer dock slots">
@@ -470,6 +487,33 @@ export function WarehouseCustomers() {
                       </li>
                     );
                   })}
+                </ul>
+                <h2 className="mt-5 text-section font-semibold">Value-added tasks</h2>
+                <p className="mt-1 max-w-[980px] text-[12.5px] text-muted">
+                  Kitting, labelling and repacking beyond storage, recorded against a customer and billed per task on its monthly bill at its own task rates, which sit with its other
+                  rates in the admin-only customer setting. A task with no rate set shows on the bill at zero, never priced by guesswork. The bill stays a draft a person approves and
+                  nothing is sent.{live ? '' : ' Simulated, sandbox only.'}
+                </p>
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px]">
+                  <select className="h-7 rounded-control border border-line bg-raise px-2" aria-label="Task customer" value={taskCustomer || customers[0]?.id || ''} onChange={(e) => setTaskCustomer(e.target.value)}>
+                    {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                  <select className="h-7 rounded-control border border-line bg-raise px-2" aria-label="Task kind" value={taskKind} onChange={(e) => setTaskKind(e.target.value as WmsTaskKind)}>
+                    {WMS_TASK_KINDS.map((x) => <option key={x} value={x}>{x}</option>)}
+                  </select>
+                  <input className="h-7 w-28 rounded-control border border-line bg-raise px-2" aria-label="Task quantity" inputMode="numeric" placeholder="Quantity" value={taskQty} onChange={(e) => setTaskQty(e.target.value)} />
+                  <select className="h-7 rounded-control border border-line bg-raise px-2" aria-label="Task unit" value={taskUnit} onChange={(e) => setTaskUnit(e.target.value as WmsTaskUnit)}>
+                    {WMS_TASK_UNITS.map((x) => <option key={x} value={x}>{x}</option>)}
+                  </select>
+                  <Btn kind="line" disabled={busy || !k.canWrite || taskQty === ''} onClick={recordTask}>Record task</Btn>
+                </div>
+                <ul className="mt-2 text-[12.5px]" aria-label="Value-added tasks done">
+                  {[...st.tasks.values()].sort((a, b) => b.at - a.at).map((t) => (
+                    <li key={t.taskId} className="py-0.5" data-testid="wms-task">
+                      {st.customers.get(t.customerId)?.name}: {t.kind} {t.quantity.toLocaleString('en-IN')} {t.unit}, {day(t.at)} by {t.by}
+                      {t.pickId ? ` · for ${st.picks.get(t.pickId)?.orderRef ?? t.pickId}` : ''}
+                    </li>
+                  ))}
                 </ul>
                 <h2 className="mt-5 text-section font-semibold">Stock and monthly bills</h2>
                 <p className="mt-1 max-w-[980px] text-[12.5px] text-muted">

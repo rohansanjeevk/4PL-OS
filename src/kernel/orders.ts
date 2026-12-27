@@ -10,6 +10,7 @@ import { distanceKm, eligibleParties, PROFILES } from './sim';
 import { laneById, laneDuration, laneLegTemplates } from './lanes';
 import type { FamilyId } from './eventfamily';
 import type { ShipperPlanning } from './practiceshipper';
+import { numberFormat } from './intl';
 
 // ---------- types ----------
 export interface OrderLine {
@@ -123,12 +124,8 @@ export function fxFromEvents(events: Iterable<{ type: string }>): Partial<Record
 }
 export const fxRate = (c: Ccy) => FX[c];
 export const toInr = (v: number, c: Ccy) => v * FX[c];
-const moneyIn = new Map<Ccy, Intl.NumberFormat>(); // kept: a quote is made thousands of times, and a formatter is slow to make
-export const fmtMoney = (v: number, c: Ccy) => {
-  let f = moneyIn.get(c);
-  if (!f) moneyIn.set(c, (f = new Intl.NumberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { style: 'currency', currency: c, maximumFractionDigits: 0 })));
-  return f.format(v);
-};
+export const fmtMoney = (v: number, c: Ccy) =>
+  numberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(v);
 
 // ---------- load building ----------
 const OCEAN_EQ = [

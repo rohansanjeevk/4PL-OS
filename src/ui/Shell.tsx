@@ -1,5 +1,5 @@
 import { RolePreviewChip } from "./RolePanel";
-import { ActingAloneBanner, ActingAloneChip } from "./ActingAlone";
+import { ActingAloneChip } from "./ActingAlone";
 import React, {
   createContext,
   memo,
@@ -49,6 +49,7 @@ import {
   NewShipment,
   Loading,
   AgentRuns,
+  ActingAloneBanner,
   Later,
   Palette,
   PathHome,
@@ -610,7 +611,11 @@ export function Shell() {
             onOpenPlan={onOpenPlan}
           />
           <PreviewBanner />
-          {k.status === "ready" && <ActingAloneBanner go={go} />}
+          {k.status === "ready" && (
+            <Later>
+              <ActingAloneBanner go={go} />
+            </Later>
+          )}
           {k.status === "ready" && (
             <Later>
               <AgentRuns />

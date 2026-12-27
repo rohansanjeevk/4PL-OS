@@ -67,11 +67,12 @@ Signed for both parties, ${day(start - 9 * D).replace(/-/g, ' ')}
   return [
     { name: 'KHA service agreement.txt', text: agreement },
     { name: 'rates in force.csv', sheets: [{ name: 'Sheet1', rows: sheet(1, start, end, MADE) }] },
+    { name: 'truck prices by carrier.csv', sheets: [{ name: 'Sheet1', rows: [[`${MADE}. 32 ft closed, INR per trip, from ${day(start)} to ${day(end)}`, '', '', ''], ['From', 'To', 'Harivelu Roadlines', 'Tawnyridge Transport'], ['Chakan', 'Nagpur', '29,400', '28,900'], ['Chakan', 'Surat', '17,250', 'no quote']] }] },
     { name: 'rates last year - superseded.csv', sheets: [{ name: 'Sheet1', rows: [['SUPERSEDED, replaced by the sheet in force', ...Array(9).fill('')], ...sheet(0.93, start - 365 * D, start - D, MADE)] }] },
     { name: 'shipments last 90 days.csv', sheets: [{ name: 'Sheet1', rows: ships }] },
     { name: 'sites.csv', sheets: [{ name: 'Sheet1', rows: [['Site name', 'City', 'Country', 'Type', 'Remark'], ['Kestrelay Chakan Plant', 'Chakan', 'India', 'Plant', MADE], ['Kestrelay Bengaluru Warehouse', 'Bengaluru', 'India', 'Warehouse', MADE], ['Kestrelay Hyderabad Warehouse', 'Hyderabad', 'India', 'Warehouse', MADE], ['Kestrelay Ahmedabad Store', 'Ahmedabad', 'India', '', MADE]] }] },
     { name: 'carrier invoices.csv', sheets: [{ name: 'Sheet1', rows: inv }] },
-    { name: 'mail from the warehouse.txt', text: `${MADE}\nFrom: warehouse desk, Kestrelay\nSubject: how we receive goods\n\nHello,\n\nThe Kestrelay Bengaluru Warehouse takes no trucks after 18:00.\nWashing machines must stay upright and are never stacked more than two high.\nThe canteen is closed next week.\n\nThanks\n` },
+    { name: 'mail from the warehouse.txt', text: `${MADE}\nFrom: warehouse desk, Kestrelay\nSubject: how we receive goods\n\nHello,\n\nThe Kestrelay Bengaluru Warehouse takes no trucks after 18:00.\nWashing machines must stay upright and are never stacked more than two high.\nThe canteen is closed next week.\nOur own van brings spare parts to Chakan at 11:00 on the first Tuesday of the month.\n\nThanks\n` },
     { name: 'mail from finance.txt', text: `${MADE}\nFrom: finance, Kestrelay\nSubject: payment\n\nHello,\n\nPlease note that we pay invoices within 60 days from the invoice date.\n\nRegards\n` },
   ];
 }

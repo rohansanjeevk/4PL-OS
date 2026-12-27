@@ -15,8 +15,9 @@ export interface Block {
   notes: { row: number; text: string }[];
 }
 const filled = (r: string[]) => r.filter((c) => c.trim());
-const isDate = (v: string) => !!(readDate(v, 'dmy').iso ?? readDate(v, 'mdy').iso);
-const isNumber = (v: string) => Number.isFinite(plainNumber(v.replace(/^(?:rs\.?|inr|usd|eur)\s*/i, '')));
+/** A bare figure is never taken for a day here: 47800 is a price far more often than it is a spreadsheet's number for a day. */
+const isDate = (v: string) => !/^\d+(?:\.\d+)?$/.test(v.trim()) && !!(readDate(v, 'dmy').iso ?? readDate(v, 'mdy').iso);
+const isNumber = (v: string) => Number.isFinite(plainNumber(v.replace(/^(?:rs\.?|inr|usd|eur)\s*/i, '').replace(/\s*(?:kgs?|kilos?|mt|t|tonnes?)\.?$/i, '')));
 const LAKH = /^(?:rs\.?\s*|₹\s*|inr\s*)?(\d+(?:\.\d+)?)\s*(lakhs?|lacs?|crores?|cr)\.?$/i;
 /** Ways of writing an amount that say exactly one thing: "Rs. 14,200/-" and "1.12 lakh". */
 export function plainCell(v: string): string {
@@ -63,6 +64,10 @@ const isBody = (r: string[] | undefined, rows: string[][], i: number) => { const
 const differs = (r: string[], next?: string[]) => !!next && filled(next).length > 1 && r.some((c, j) => c.trim() && !/\d/.test(c) && /\d/.test(next[j] ?? ''));
 
 // ---------------- what stands in a column ----------------
+const KINDS = String.raw`(?:hc|hq|gp|dv|dc|std|rf|ot|fr|mxl|sxl|reefer|dry|open(?: body| top)?|closed(?: body)?|container(?: body)?|trailer|truck|lorry|box|flat ?bed|curtain ?sider|tautliner|high cube|standard)`;
+/** A truck or container, wherever it stands in a heading or a line: "32 ft MXL", "20' container", "14 tonne truck", "mega trailer". */
+export const SIZE = new RegExp(String.raw`(?:\b(?:trailer|truck|container)\s\d{1,2}(?:\.\d{1,2})?\s?(?:m|ft|metres?)\b|\b\d{1,2}(?:\.\d{1,2})?\s?(?:m|metre)\s(?:trailer|truck)\b|\b\d{2}(?:\.\d)?\s?(?:ft|feet|foot|'|’)(?:\s?-?\s?${KINDS}\b)*|\b\d{1,2}(?:\.\d)?\s?-?(?:mt|t|ton(?:ne)?s?)\b(?:\s${KINDS}\b)*|\b\d{1,2}[- ]?wheel(?:er|s)?\b|\b(?:(?:mega|box|reefer|frigo|curtain|open|closed|flat ?bed|semi|full|standard)[- ]?)+(?:trailer|truck|container)s?\b|\b(?:flat ?bed|curtain ?sider|tautliner)(?:\s\d{2}\s?(?:ft|feet|'))?)`, 'i');
+export const sizeWords = (s: string) => SIZE.exec(s)?.[0].trim() ?? '';
 let names: { gaz: Gazetteer; set: Set<string> } | null = null;
 const placeNames = (gaz: Gazetteer) => {
   if (names?.gaz !== gaz) names = { gaz, set: new Set(gaz.places.flatMap((p) => [fold(p.name), ...(p.alt ? [fold(p.alt)] : [])])) };
@@ -70,7 +75,7 @@ const placeNames = (gaz: Gazetteer) => {
 };
 const EXTRA = new Set(['nhava sheva', 'jnpt', 'port klang', 'mundra', 'new york', 'bengaluru', 'bangalore']);
 export type Holds = 'date' | 'place' | 'pair' | 'number' | 'code' | 'text';
-const PAIR = /^(.{3,40}?)\s*(?:\s[-–—]\s|\sto\s|→|>)\s*(.{3,40})$/i;
+export const PAIR = /^(.{3,40}?)\s*(?:\s[-–—]\s|\sto\s|→|>)\s*(.{3,40})$/i;
 export function holds(cells: string[], gaz: Gazetteer): Holds {
   const v = cells.filter((c) => c.trim());
   if (!v.length) return 'text';
@@ -103,7 +108,7 @@ export interface Proposal {
   map: SheetMapping;
 }
 const MONEY_HEAD = /\b(?:rate|rates|freight|price|prices|tariff|cost|all[- ]?in|charges?|amount|quoted?|quote|rs|inr|usd|eur|₹)\b/i;
-const HEAVY = /\b(?:kgs?|mt|tonnes?|weight|wt|gross|mass)\b/i;
+const HEAVY = /\b(?:kgs?|kilos?|mt|tonnes?|tons?|weight|wt|gross|mass)\b|\bg\.?\s?w\b/i;
 const NOT_THE_MOVE = /\b(?:valid|e-?way|expiry|expires?|invoice|bill|booked|created|entered|issued|updated|po date|order date)\b/i;
 const REMARK = /\b(?:remarks?|rem|rmk|notes?|comments?|memo|info|tag|free text|conditions?|result|made up)\b/i;
 /** What a sheet looks like by its cells, or null. `words` gives the columns whose headings do say what they are. */
@@ -114,7 +119,7 @@ export function propose(t: Table, words: (k: TableKind) => SheetMapping, gaz: Ga
   if (rows < 1 || heads.length < 2) return null;
   const all = heads.filter((h) => !REMARK.test(h) && !/^(?:sr?\.?|sl\.?|s\/n|s\.? ?no\.?|no\.?|#|srl)$/i.test(h.trim())).map((h) => ({ h, is: holds(cells(h), gaz), v: cells(h) }));
   const of = (is: Holds) => all.filter((x) => x.is === is).map((x) => x.h);
-  const [dates, places, numbers, codes] = [of('date').filter((h) => !NOT_THE_MOVE.test(h)), of('place'), of('number'), of('code')];
+  const [dates, places, numbers, codes] = [of('date').filter((h) => !NOT_THE_MOVE.test(h)), of('place'), of('number'), of('code').filter((h) => !cells(h).every((v) => sizeWords(v)))];
   const texts = all.filter((x) => x.is === 'text' && x.v.length >= rows * 0.8);
   // a company does several of the jobs, so its name comes back; a name that never does is a site or a customer
   const company = (known: SheetMapping) => known.carrier || [...texts].filter((x) => x.v.some((v) => v.trim().includes(' '))).sort((a, b) => new Set(a.v).size - new Set(b.v).size || heads.indexOf(a.h) - heads.indexOf(b.h)).find((x) => new Set(x.v).size < x.v.length)?.h;
@@ -124,7 +129,9 @@ export function propose(t: Table, words: (k: TableKind) => SheetMapping, gaz: Ga
     const carrier = company(known);
     if (kind === 'rates') {
       const priced = numbers.filter((h) => MONEY_HEAD.test(h) && !/\b(?:min|minimum|old|previous|change|%)\b/i.test(h));
-      const rate = known.rate && numbers.includes(known.rate) ? known.rate : priced.length === 1 ? priced[0] : undefined;
+      // one column of figures in the hundreds or more, beside two towns and a company: its heading may be a word nobody listed
+      const figures = numbers.filter((h) => cells(h).every((v) => plainNumber(v.replace(/^\D+/, '')) >= 100) && !HEAVY.test(h) && !/\b(?:kms?|distance|pin|zip|qty|quantity|boxes|bags|pallets|cartons|pcs|pieces|crates|code)\b/i.test(h));
+      const rate = known.rate && numbers.includes(known.rate) ? known.rate : priced.length === 1 ? priced[0] : !priced.length && figures.length === 1 ? figures[0] : undefined;
       if (places.length < 2 || !rate || !carrier) return null;
       return { ...known, ...ends(known), rate, carrier, ...(dates.length === 2 ? { validFrom: dates[0], validTo: dates[1] } : {}) };
     }
@@ -135,7 +142,7 @@ export function propose(t: Table, words: (k: TableKind) => SheetMapping, gaz: Ga
       return { ...known, ...ends(known), ...(carrier ? { carrier } : {}), ...(known.ref || codes[0] ? { ref: known.ref || codes[0] } : {}), ...(a ? { depart: a } : {}), ...(b ? { arrive: b } : {}) };
     }
     if (kind === 'orders') {
-      const heavy = numbers.filter((h) => HEAVY.test(h) && !/\bper\b|\/|\btare\b|\bchargeable\b/i.test(h));
+      const heavy = numbers.filter((h) => HEAVY.test(h) && !/\bper\b|\/|\btare\b|\bchargeable\b|\beach\b|\bunit\b/i.test(h));
       const gross = heavy.filter((h) => /\bgross\b|\bgr\b|\bg\.?w\b/i.test(h));
       const w = known.weight && heavy.includes(known.weight) ? known.weight : gross.length === 1 ? gross[0] : heavy.length === 1 ? heavy[0] : undefined;
       const po = known.po || codes[0];
@@ -147,10 +154,12 @@ export function propose(t: Table, words: (k: TableKind) => SheetMapping, gaz: Ga
     }
     return null;
   };
-  const order: TableKind[] = only ? [only] : [...(codes.length || words('shipments').ref ? (['shipments', 'orders'] as const) : []), 'rates', 'shipments', 'orders', 'sites'];
+  // a column of money beside two columns of towns is a price list, whatever else stands in it
+  const priceList = places.length > 1 && numbers.some((h) => MONEY_HEAD.test(h)) && !codes.length;
+  const order: TableKind[] = only ? [only] : [...(priceList ? (['rates'] as const) : []), ...(codes.length || words('shipments').ref ? (['shipments', 'orders'] as const) : []), 'rates', 'shipments', 'orders', 'sites'];
   for (const kind of order) {
     if (kind === 'shipments' && !only && numbers.some((h) => MONEY_HEAD.test(h))) continue;
-    if (kind === 'sites' && !only && (dates.length || codes.length > 1)) continue;
+    if (kind === 'sites' && !only && (dates.length || codes.length > 1 || numbers.filter((h) => cells(h).every((v) => plainNumber(v.replace(/^\D+/, '')) >= 100)).length > 1)) continue;
     const map = try1(kind);
     if (map) return { kind, map: Object.fromEntries(Object.entries(map).filter(([, v]) => v)) as SheetMapping };
   }
