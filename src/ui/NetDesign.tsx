@@ -9,6 +9,7 @@ import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { buildProblem, FIXED_INR, search, type Layout } from '@/kernel/netdesign';
 import { Def } from './Explore';
 import { Btn, cx, Empty, PageHead } from './bits';
+import { FirstData } from './FirstData';
 import { runTask } from '@/kernel/workers';
 import { SOLVER, type NetworkOptimum } from '@/kernel/optimise';
 
@@ -126,7 +127,7 @@ export function NetDesign() {
         </label>
       </div>
       {!p.flows.length ? (
-        <Empty title="No shipments in this window">Network design works from the flows shipped in the window. Widen the window, or let the simulator run.</Empty>
+        <Empty title="No shipments in this window">Network design works from the flows shipped in the window. <FirstData practice="Widen the window, or let the simulator run." widen="Widen the window" /></Empty>
       ) : (
         <>
           <p className={cx(res.better ? 'text-ok' : 'text-muted')} data-testid="netdesign-verdict">

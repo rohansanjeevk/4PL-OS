@@ -6,6 +6,7 @@ import { conv, legContract } from '@/kernel/audit';
 import { DEFAULT_ASSUMPTIONS, assumptionErrors, assumptionsFor, costLane, laneHistory, projectAssumptions, type Assumptions, type LaneCost } from '@/kernel/lanecost';
 import type { ShipmentState } from '@/kernel/types';
 import { Btn, cx, Empty, PageHead } from './bits';
+import { FirstData } from './FirstData';
 import { day } from './format';
 import { Def } from './Explore';
 
@@ -96,7 +97,7 @@ export function LaneCostView() {
   const own = stored.get(`${client}|${item}`);
   const def = OTHER_DEFINITIONS.laneTotalCost;
 
-  if (!clients.length) return <Empty title="No delivered shipments yet">Stock and transport cost is worked out from delivered shipments. Load the demo data or let the simulator run.</Empty>;
+  if (!clients.length) return <Empty title="No delivered shipments yet">Stock and transport cost is worked out from delivered shipments. <FirstData practice="Load the demo data or let the simulator run." /></Empty>;
   const field = (key: keyof Assumptions, label: string, unit: string, step: number) => (
     <label className="flex items-center gap-1.5">
       <span className="text-muted">{label}</span>

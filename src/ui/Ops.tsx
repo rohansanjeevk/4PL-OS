@@ -224,10 +224,16 @@ function Room() {
         {!incidents.length && (
           <div className="px-5 py-2 text-body text-muted">
             None right now.{' '}
-            <button className="text-ai underline" onClick={() => ui.go('radar')}>
-              Trigger a disruption
-            </button>{' '}
-            in the Radar to give the room something to work.
+            {k.canSimulate ? (
+              <>
+                <button className="text-ai underline" onClick={() => ui.go('radar')}>
+                  Trigger a disruption
+                </button>{' '}
+                in the Radar to give the room something to work.
+              </>
+            ) : (
+              'When the radar finds a disruption, it appears here for the room to plan around.'
+            )}
           </div>
         )}
         {incidents.map((i) => {

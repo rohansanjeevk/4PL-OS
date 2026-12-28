@@ -17,6 +17,7 @@ import { compute, onTime, type Analytics as A, type Filter } from '@/kernel/anal
 import { CLIENTS, CLIENT, LOC, PARTY, MODE_LABEL, MILESTONE_LABEL } from '@/kernel/ref';
 import { RULES, DERIVED_RULES } from '@/kernel/rules';
 import { Btn, cx, Empty, ModeIcon, PageHead } from './bits';
+import { FirstData } from './FirstData';
 import { TabNav, usePathTabs } from './paths';
 import { day, dur, signedH } from './format';
 import { money } from '@/kernel/audit';
@@ -90,7 +91,7 @@ import { DEFAULT_PATH_SETTINGS, PATH_ASSUMPTIONS, clientPathway, pathway } from 
 
 function EmissionsView({ em, flow, extra }: { em: Emissions; flow: React.ReactNode; extra?: React.ReactNode }) {
   const k = useKernel();
-  if (!em.shipments) return <div className="scroll-y h-full"><CarbonFactors /><Empty title="No deliveries in this period">Emissions are counted for shipments delivered in the selected range. Widen the range, or backfill history in Sim &amp; data.</Empty></div>;
+  if (!em.shipments) return <div className="scroll-y h-full"><CarbonFactors /><Empty title="No deliveries in this period">Emissions are counted for shipments delivered in the selected range. <FirstData practice="Widen the range, or backfill history in Sim & data." widen="Widen the range" /></Empty></div>;
   const air = em.byMode.find((m) => m.mode === 'air');
   const both = em.measuredKg > 0;
   /** Estimated and measured as two bars on one scale, never stacked and never added. */
@@ -285,8 +286,18 @@ function Dashboard({ a, f, onExplain }: { a: A; f: Filter; onExplain: (measureId
   if (!a.delivered.length)
     return (
       <Empty title="Nothing delivered in this range yet">
-        <p className="mb-3">Analytics measure finished work. Widen the date range, or let the simulator run. To see the dashboard populated now, backfill history: about 150 simulated shipments that delivered over the past 60 days, with their full event trail.</p>
-        <BackfillButton />
+        Analytics measure finished work.{' '}
+        <FirstData
+          widen="Widen the date range"
+          practice={
+            <>
+              Widen the date range, or let the simulator run. To see the dashboard populated now, backfill history: about 150 simulated shipments that delivered over the past 60 days, with their full event trail.
+              <span className="mt-3 block">
+                <BackfillButton />
+              </span>
+            </>
+          }
+        />
       </Empty>
     );
   const worstLane = a.lanes[0];
@@ -360,7 +371,6 @@ function Dashboard({ a, f, onExplain }: { a: A; f: Filter; onExplain: (measureId
 function BackfillButton() {
   const k = useKernel();
   const [n, setN] = useState<number | null>(null);
-  if (!k.canSimulate) return <span className="text-[12.5px] text-muted">These fill in as your live shipments deliver.</span>;
   return (
     <Btn kind="solid" disabled={n !== null || !k.canWrite} onClick={async () => { setN(0); try { await k.simGenerate(150, (d) => setN(d), 60); } finally { setN(null); } }}>
       {n !== null ? `Backfilling… ${n}/150` : 'Backfill 60 days of history'}
