@@ -66,7 +66,8 @@ const token = (page: Page, name: string) =>
     return c;
   }, name);
 
-for (const [size, width, height] of [['computer', 1440, 900], ['phone', 390, 844]] as const)
+// the software that draws the map on the test machines is paid by the pixel: a small computer's window (#879)
+for (const [size, width, height] of [['computer', 1120, 720], ['phone', 390, 844]] as const)
   test(`Network's map: an open exception is a triangle and late a circle, in ${size === 'computer' ? 'every look' : 'two looks'}, on a ${size}`, async ({ app, page }) => {
     test.setTimeout(420_000);
     await page.setViewportSize({ width, height });
