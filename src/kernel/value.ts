@@ -3,6 +3,7 @@
 // Two kinds of figure are kept strictly apart. Measured figures are sums of things that happened
 // (an invoice line that exceeded its contract). Estimated figures rest on a model or an assumption
 // (what a delay would have cost had a plan not been approved) and always say which.
+import { savingOf } from './jointmoves';
 import type { ExceptionState, ShipmentState } from './types';
 import type { InvoiceState } from './audit';
 import { conv } from './audit';
@@ -70,7 +71,7 @@ export function valueDelivered(
     const acts = p.actions.filter((x) => p.decided!.approved.includes(x.id) && (!f.client || x.clientId === f.client));
     if (!acts.length) continue;
     const spend = acts.reduce((s, x) => s + x.costInr, 0);
-    const avoided = acts.reduce((s, x) => s + x.avoidedInr, 0);
+    const avoided = savingOf(acts); // moves on one shipment do not add up (#1592)
     net += avoided - spend;
     // how it turned out, for the shipments that have since been delivered
     const done = p.perShip.filter((x) => ctx.shipments.get(x.sid)?.actualDelivery);

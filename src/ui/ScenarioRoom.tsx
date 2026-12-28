@@ -415,6 +415,7 @@ function Result({ run, name, setName, onSave, saved }: { run: { settings: Scenar
                       </td>
                       <td className={cell}>
                         {m.label} <span className="text-muted">at {m.where}</span>
+                        {m.onTop && <div className="text-small text-muted">On top of the move above, it adds {inr(m.avoidedInr)}. Alone it would avoid {inr(m.onTop.aloneInr)}.</div>}
                       </td>
                       <td className={cx(cell, 'tnum text-right')}>{inr(m.costInr)}</td>
                       <td className={cx(cell, 'tnum text-right')}>{inr(m.avoidedInr)}</td>

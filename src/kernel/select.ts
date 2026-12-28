@@ -6,8 +6,9 @@
 // it ignores the capacity limits. It starts from the greedy answer, so it is never worse, and it stops at
 // a node or time limit; if it stops early it says so and reports the gap to its best bound.
 // Greedy (best value first, skip what no longer fits) is kept as the baseline, and as the answer when the
-// exact search is not run. Values are treated as adding up across moves; the chosen set is then re-run
-// jointly through the twin, which is where interactions show.
+// exact search is not run. Values are treated as adding up, so what does not add up is one item: moves on the same
+// shipment are priced together and at most one of their sets is taken (jointmoves.ts, `ONE_SET`).
+export const ONE_SET = 'one-set:';
 export interface Item {
   id: string;
   value: number; // INR: exposure avoided minus cost
@@ -28,7 +29,8 @@ export interface Selection {
   ms: number;
 }
 
-const fits = (it: Item, budgetLeft: number, used: Map<string, number>, lim: Limits) => it.cost <= budgetLeft + 1e-9 && it.uses.every((u) => (used.get(u.resource) ?? 0) + u.qty <= lim.capacity(u.resource));
+const capOf = (lim: Limits, r: string) => (r.startsWith(ONE_SET) ? 1 : lim.capacity(r));
+const fits = (it: Item, budgetLeft: number, used: Map<string, number>, lim: Limits) => it.cost <= budgetLeft + 1e-9 && it.uses.every((u) => (used.get(u.resource) ?? 0) + u.qty <= capOf(lim, u.resource));
 const take = (it: Item, used: Map<string, number>, sign: 1 | -1) => {
   for (const u of it.uses) used.set(u.resource, (used.get(u.resource) ?? 0) + sign * u.qty);
 };
@@ -119,7 +121,7 @@ export function exact(items: Item[], lim: Limits, opt: { maxNodes?: number; maxM
 export function marginal(items: Item[], lim: Limits, sel: Selection, budgetStep = 100_000) {
   const used = new Map<string, number>();
   for (const it of items) if (sel.ids.includes(it.id)) take(it, used, 1);
-  const binding = [...new Set(items.flatMap((x) => x.uses.map((u) => u.resource)))].filter((r) => (used.get(r) ?? 0) >= lim.capacity(r));
+  const binding = [...new Set(items.flatMap((x) => x.uses.map((u) => u.resource)))].filter((r) => !r.startsWith(ONE_SET) && (used.get(r) ?? 0) >= lim.capacity(r));
   const perResource = binding.map((r) => {
     const v = exact(items, { ...lim, capacity: (x) => lim.capacity(x) + (x === r ? 1 : 0) }, { maxMs: 120 }).value;
     return { resource: r, value: Math.max(0, v - sel.value) };
