@@ -23,6 +23,11 @@ test('the scene and the chart under it show the same arrivals', async ({ app }) 
   const scene = page.getByTestId('water-journey');
   await expect(scene).toContainText('Simulated.');
   await expect(scene.locator('circle')).toHaveCount(await page.getByTestId('journey-dots').locator('circle').count());
+  // the same words in both, from one function
+  const chance = /chance of arriving late: ([^.]+)\./;
+  const words = chance.exec(await page.getByTestId('journey-why').innerText())?.[1];
+  expect(chance.exec(await scene.locator('p').innerText())?.[1]).toBe(words);
+  expect(chance.exec((await scene.locator('svg').getAttribute('aria-label'))!)?.[1]).toBe(words);
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(scene).toBeVisible();
@@ -47,4 +52,27 @@ for (const how of ['fails', 'never comes'] as const)
     expect(asked, 'the file was asked for').toBeGreaterThan(0);
     await expect(page.getByTestId('water-journey')).toHaveCount(0);
     await expect(page.locator('aside').getByRole('alert')).toHaveCount(0);
+  });
+
+for (const width of [1440, 390])
+  test(`the page does not move when the scene arrives, at ${width} px`, async ({ app }) => {
+    test.setTimeout(150_000);
+    const { page } = app;
+    await page.addInitScript(() => localStorage.setItem('fourpl.look', 'waterline'));
+    let send = () => {};
+    const held = new Promise<void>((r) => (send = r));
+    await page.route(/\/WaterJourney\.[^/]*\.js/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await loadDemo(app);
+    await page.setViewportSize({ width, height: 900 });
+    await openOne(page);
+    const top = () => page.getByTestId('journey').evaluate((e) => Math.round(e.getBoundingClientRect().top));
+    await expect(page.getByTestId('water-journey-space')).toBeVisible();
+    await page.waitForTimeout(400); // the drawer has slid in
+    const before = await top();
+    send();
+    await expect(page.getByTestId('water-journey').locator('svg')).toBeVisible();
+    expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1);
   });

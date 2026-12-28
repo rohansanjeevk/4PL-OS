@@ -18,7 +18,7 @@ export function JourneyScene(p: JourneySceneProps) {
   const has = hasWater(useLookName());
   const Scene = useScene(WATER, has, false);
   if (!has || Scene === 'none') return null;
-  if (Scene === 'waiting') return <div className="h-[214px] border-b border-line" />;
+  if (Scene === 'waiting') return <div data-testid="water-journey-space" className="h-[273px] border-b border-line sm:h-[239px]" />;
   return (
     <OrElse instead={null}>
       <Scene {...p} />

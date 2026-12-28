@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { courseOf, riskReasons } from '@/kernel/arrivalsriver';
-import { arrivalDots, DOTS, journey } from '@/kernel/journey';
+import { arrivalDots, DOTS, journey, lateChance } from '@/kernel/journey';
 import { LOC, MODE_LABEL } from '@/kernel/ref';
 import { needsBy } from '@/kernel/towerscene';
 import { abs, day } from '../format';
@@ -61,7 +61,7 @@ export default function WaterJourney({ s, now, live, exceptions, errs, knownAt }
   const summary = done
     ? `Delivered ${abs(s.actualDelivery!)}, planned ${abs(s.plannedEta)}.`
     : dots
-      ? `Of ${DOTS} equally likely arrivals, an estimate, the first is ${abs(dots.times[0])}, half fall by ${abs(dots.times[DOTS / 2 - 1])} and the last is ${abs(dots.times[DOTS - 1])}. ${dots.late} would be late. Planned ${abs(s.plannedEta)}.`
+      ? `Of ${DOTS} equally likely arrivals, an estimate, the first is ${abs(dots.times[0])}, half fall by ${abs(dots.times[DOTS / 2 - 1])} and the last is ${abs(dots.times[DOTS - 1])}. Estimated chance of arriving late: ${lateChance(dots)}. Planned ${abs(s.plannedEta)}.`
       : `Expected ${abs(s.predictedEta)}, planned ${abs(s.plannedEta)}. Too few past predictions to show likely arrivals.`;
 
   const inX = (at0: number, width: number) => Math.min(W - width / 2 - 6, Math.max(width / 2 + 6, at0));
@@ -70,6 +70,11 @@ export default function WaterJourney({ s, now, live, exceptions, errs, knownAt }
   const near = lateIn && lateX! - planX < 110;
   const lateAt = lateX == null ? 0 : inX(near ? lateX + 40 : lateX, 96);
   const planAt = near ? Math.max(48, Math.min(planX, lateAt - 98)) : inX(planX, 84);
+  // the shipment's own name over it, beside the plan's post and never across it
+  const said = done ? `Delivered ${day(s.actualDelivery!)}` : live ? 'Now' : `As of ${day(now)}`;
+  const saidW = said.length * 6.4;
+  let saidX = Math.min(bow - boxW, W - saidW - 4);
+  if (planX > saidX - 5 && planX < saidX + saidW + 5) saidX = planX - saidW - 6 >= 4 ? planX - saidW - 6 : planX + 6;
   return (
     <section aria-label="Where it is and when it could arrive" data-testid="water-journey" className="water-scene border-b border-line pb-2">
       <div ref={box} className="water-sky">
@@ -91,7 +96,7 @@ export default function WaterJourney({ s, now, live, exceptions, errs, knownAt }
             <path d={`${line}V${H}H0Z`} fill="url(#wj-sea)" opacity=".88" />
             <path d={line} fill="none" stroke="var(--scene-line)" strokeWidth="1.5" />
             {/* over the water, which may stand higher than the box */}
-            <text x={bow - boxW} y={boxY - 6} fontSize="11" fontWeight="600" fill="var(--ink)" stroke="var(--scene-halo)" strokeWidth="3" paintOrder="stroke" strokeLinejoin="round">{done ? `Delivered ${day(s.actualDelivery!)}` : live ? 'Now' : `As of ${day(now)}`}</text>
+            <text x={saidX} y={boxY - 6} fontSize="11" fontWeight="600" fill="var(--ink)" stroke="var(--scene-halo)" strokeWidth="3" paintOrder="stroke" strokeLinejoin="round">{said}</text>
             {L.floats.map((f, i) => (
               <circle key={i} cx={f.x} cy={rest - f.up} r={f.r} fill={f.late ? 'var(--scene-late)' : 'var(--scene-chalk)'} />
             ))}
@@ -107,14 +112,14 @@ export default function WaterJourney({ s, now, live, exceptions, errs, knownAt }
           </svg>
         )}
       </div>
-      <p className="px-4 pt-2 text-small text-muted">
+      <p className="min-h-[76px] px-4 pt-2 text-small text-muted sm:min-h-[42px]">
         {s.plan.sim && 'Simulated. '}
         {done
           ? 'It has arrived, so the water is flat.'
           : dots
-            ? `The water rises where it could arrive. Each float is one of ${DOTS} equally likely arrivals, an estimate${dots.late ? `; ${dots.late === DOTS ? `all ${DOTS}` : dots.late} would be late` : ''}.`
+            ? `The water rises where it could arrive: each float is one of ${DOTS} equally likely arrivals. Estimated chance of arriving late: ${lateChance(dots)}.`
             : 'Too few past predictions for this mode to show likely arrivals, so the water is flat.'}
-        {L.cut && ` The part before ${day(L.lo)} is in the chart below.`}
+        {L.cut && ` Before ${day(L.lo)}, see the chart below.`}
       </p>
     </section>
   );
