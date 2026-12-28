@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT } from '@/kernel/ref';
 import { ALL_CLIENTS, aiOffFor, clientAiErrors, projectAiSettings, type ClientAiEvent } from '@/kernel/aipolicy';
+import { docReaderErrors, projectReaderChoice, READER_LABEL, type DocReaderEvent, type ReaderId } from '@/kernel/readersetting';
 import { CERT_PLAN, CONTROLS, FAMILIES, eventRows, packMarkdown, PROCESSORS, TABLES, type FamilyId } from '@/kernel/securitypack';
 import { Btn, cx } from './bits';
 import { abs } from './format';
@@ -21,6 +22,7 @@ const STATUS_TONE: Record<string, string> = {
 export function SecurityPrivacy() {
   const k = useKernel();
   const settings = useMemo(() => projectAiSettings(k.events), [k.events]);
+  const reader = useMemo(() => projectReaderChoice(k.events), [k.events]);
   const rows = useMemo(() => eventRows(), []);
   const canEdit = k.can('CLIENT_AI_SET') && k.canWrite;
   const [busy, setBusy] = useState(false);
@@ -50,6 +52,22 @@ export function SecurityPrivacy() {
       await k.record(e, 'ai', `${clientId}:${ai ? 'on' : 'off'}:${Date.now()}`);
       setNote('');
       setMsg(`Saved. AI is ${ai ? 'on' : 'off'} for ${name(clientId)} from now; the change is in the log below.`);
+    } catch (x) {
+      setMsg(`That didn't work: ${(x as { message?: string })?.message ?? String(x)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const writeReader = async (next: ReaderId) => {
+    const e: DocReaderEvent = { type: 'DOC_READER_SET', reader: next };
+    const errs = docReaderErrors(e);
+    if (errs.length) return setMsg(errs.join(' '));
+    setBusy(true);
+    setMsg(null);
+    try {
+      await k.record(e, 'ai', `reader:${next}:${Date.now()}`);
+      setMsg(`Saved. Documents are read ${next === 'claude' ? 'With Claude, after the page asks before a file first leaves the browser' : 'Private, in the browser only'} from now.`);
     } catch (x) {
       setMsg(`That didn't work: ${(x as { message?: string })?.message ?? String(x)}`);
     } finally {
@@ -166,6 +184,20 @@ export function SecurityPrivacy() {
           {settings.refused.length === 1 ? '' : 's'} to switch AI back on by someone not an admin on record {settings.refused.length === 1 ? 'was' : 'were'} not honoured.
         </p>
       )}
+
+      <h3 className={h3}>Document reader</h3>
+      <p className="mt-1 max-w-[80ch] text-[12.5px] text-muted">
+        Private reads documents with rules and OCR in the browser; nothing leaves it. With Claude runs Private first, then sends the page words and rows to Claude Haiku for corrections and missing
+        rows, after the page asks before a file first leaves the browser. Private stays the fallback when Claude is unavailable or the day’s budget is spent, and a person confirms every row.
+      </p>
+      <div className="mt-2 flex flex-wrap gap-2" data-testid="doc-reader">
+        {(Object.keys(READER_LABEL) as ReaderId[]).map((r) => (
+          <Btn key={r} kind={reader === r ? 'solid' : 'line'} disabled={!k.can('DOC_READER_SET') || !k.canWrite || busy || reader === r} onClick={() => writeReader(r)}>
+            {READER_LABEL[r]}
+          </Btn>
+        ))}
+        <span className="text-[12px] text-muted">Now: {READER_LABEL[reader]}{k.can('DOC_READER_SET') ? '' : ' · only an admin can change this'}</span>
+      </div>
 
       <h3 className={h3}>What is stored</h3>
       <p className="mt-1 max-w-[80ch] text-[12.5px] text-muted">

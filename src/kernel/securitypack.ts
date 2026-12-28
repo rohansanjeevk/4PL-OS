@@ -121,6 +121,7 @@ import { PYJOB_EVENT_FAMILY } from './pyjobs';
 import { QUOTE_EVENT_FAMILY } from './quote';
 import { PRACTICE_RAIL_EVENT_FAMILY } from './railpractice';
 import { RATE_REQUEST_EVENT_FAMILY } from './raterequest';
+import { DOC_READER_EVENT_FAMILY } from './readersetting';
 import { RECOVERY_EVENT_FAMILY } from './recovery';
 import { REPLAN_EVENT_FAMILY } from './replan';
 import { RETURN_EVENT_FAMILY } from './returns';
@@ -236,6 +237,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...DND_EVENT_FAMILY,
   ...DOC_EVENT_FAMILY,
   ...DOC_MAKE_EVENT_FAMILY,
+  ...DOC_READER_EVENT_FAMILY,
   ...DOCK_EVENT_FAMILY,
   ...DUTYFIN_EVENT_FAMILY,
   ...E_TRADE_EVENT_FAMILY,
