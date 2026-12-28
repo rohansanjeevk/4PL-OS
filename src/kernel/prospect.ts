@@ -31,7 +31,7 @@ export const PROSPECT_FIELDS: Record<ProspectFile, { label: string; help: string
     label: 'Carrier invoices',
     help: 'One row a bill with a column for each charge, or one row a charge: both are read. The file needs the bill number, carrier, date, the shipment reference (container, LR, air waybill or bill of lading) and the lane. Rows with the same carrier, bill number and date make one bill. PDFs are read into the same rows, which you confirm.',
     fields: [
-      { key: 'invoice', label: 'Invoice number', required: true, aliases: ['invoice', 'invoice no', 'invoice number', 'inv no', 'bill no', 'bill number', 'bill', 'document no', 'document number', 'voucher no'] },
+      { key: 'invoice', label: 'Invoice number', required: true, aliases: ['invoice', 'invoice no', 'invoice number', 'invoice id', 'inv no', 'bill no', 'bill number', 'bill', 'document no', 'document number', 'voucher no'] },
       { key: 'carrier', label: 'Carrier', required: true, aliases: ['carrier', 'vendor', 'supplier', 'transporter', 'provider', 'party', 'transporter name', 'shipping line', 'line', 'airline', 'airline agent', 'haulier', 'forwarder', 'supplier name', 'party name', 'vendor name', 'carrier name'] },
       { key: 'date', label: 'Invoice date', required: true, aliases: ['invoice date', 'date', 'bill date', 'document date', 'inv date'] },
       { key: 'ref', label: 'Shipment reference', required: true, aliases: ['reference', 'ref', 'container', 'container no', 'lr', 'lr no', 'lr number', 'lr number(s)', 'lr numbers', 'gr no', 'consignment no', 'awb', 'awb no', 'mawb', 'mawb no', 'hawb', 'bl', 'bl no', 'b/l', 'b/l no', 'container number', 'bol', 'shipment', 'shipment no', 'consignment', 'docket', 'docket no', 'booking'] },
@@ -54,8 +54,8 @@ export const PROSPECT_FIELDS: Record<ProspectFile, { label: string; help: string
     help: 'One row per carrier, lane and rate. Leave Charge blank (or write freight) for the base rate; a row with a charge such as fuel, THC, documentation, loading or demurrage is a surcharge the contract allows. A charge the contract allows without stating its amount is written with Per as clause, and is listed as not checked, as is one priced by equipment or in steps. PDFs are read into the same rows, which you confirm. Rows for a later period of the same lane make a new version.',
     fields: [
       { key: 'carrier', label: 'Carrier', required: true, aliases: ['carrier', 'vendor', 'supplier', 'transporter', 'provider', 'party', 'transporter name', 'shipping line', 'line', 'airline', 'airline agent', 'haulier', 'forwarder', 'supplier name', 'party name', 'vendor name', 'carrier name'] },
-      { key: 'origin', label: 'Origin', required: true, aliases: ['origin', 'from', 'pol', 'lane from', 'from place', 'origin city', 'origin port', 'origin location', 'loading', 'loading point', 'pickup'] },
-      { key: 'destination', label: 'Destination', required: true, aliases: ['destination', 'to', 'pod', 'lane to', 'to place', 'destination city', 'destination port', 'destination location', 'delivery', 'unloading', 'unloading point'] },
+      { key: 'origin', label: 'Origin', required: true, aliases: ['origin', 'from', 'pol', 'lane from', 'from place', 'origin city', 'origin port', 'origin location', 'loading point', 'pickup'] },
+      { key: 'destination', label: 'Destination', required: true, aliases: ['destination', 'to', 'pod', 'lane to', 'to place', 'destination city', 'destination port', 'destination location', 'delivery', 'unloading point'] },
       { key: 'rate', label: 'Rate', required: true, aliases: ['rate', 'base rate', 'price', 'amount', 'amt', 'freight', 'freight amount', 'freight rate', 'rate per trip', 'trip rate', 'all in rate', 'agreed rate', 'contract rate', 'tariff'] },
       { key: 'charge', label: 'Charge', aliases: ['charge', 'charge name', 'charge description', 'charge type', 'charge head', 'surcharge', 'component', 'description', 'particulars', 'item', 'narration'], hint: 'blank or freight for the base rate' },
       { key: 'per', label: 'Per', aliases: ['per', 'basis', 'charged per', 'unit', 'uom', 'tariff per', 'rate basis', 'charge basis'], hint: 'container, kg, trip, shipment, day, hour, stop, tonne or pallet-day; clause for a charge allowed without a stated amount or a fuel surcharge by the diesel price, or a fuel rate written as a percentage of base freight' },
@@ -156,6 +156,8 @@ export interface ProspectRate {
   validTo?: number;
   free?: number;
   reverseCharge?: boolean;
+  /** the agreement says it lists every charge, so one it leaves out has no basis */
+  complete?: boolean;
   /** the unit as the file gives it, where the audit cannot price by it: "per tonne per km" */
   unit?: string;
   /** the least the carrier bills for this charge on a shipment */
@@ -418,6 +420,8 @@ const perOf = (raw: string) => {
   return PER_WORDS.find(([re]) => re.test(t))?.[1];
 };
 
+/** The column in which an agreement read from a PDF says it allows no charge it does not list. */
+export const LISTS_ALL = 'Lists every charge';
 /** A unit the audit cannot price by, in words: "MT per km" is "per tonne per km". */
 const unitText = (raw: string) => `per ${raw.trim().toLowerCase().replace(/^per\s+/, '').replace(/\s*[/-]\s*(?=km|mile)/g, ' per ').replace(/\bmt\b/g, 'tonne')}`;
 
@@ -469,9 +473,9 @@ export function readProspectRates(rows: string[][], m: SheetMapping): ProspectRe
       continue;
     }
     const min: ProspectRate['min'] = MIN_UNKNOWN.test(minRaw) ? 'unknown' : minN ? { amount: minN, ccy: minCcy[0] ?? ccy } : undefined;
-    items.push({ row, ...(min ? { min } : {}), carrier: g('carrier'), origin: g('origin'), destination: g('destination'), code, ...(chargeText ? { name: chargeText } : {}), per: clause ? 'clause' : per, ...(unit === 'unpriced' ? { unit: unitText(perText) } : unit === 'percent' && code !== 'FUEL' ? { unit: 'as a percentage' } : {}), rate: rate != null && Number.isFinite(rate) && rate > 0 ? rate : undefined, ...(pct != null && pct > 0 ? { pct } : {}), equipment: g('equipment'), ccy, mode: modeOf(g('mode')), validFrom: vf, validTo: vt, free, reverseCharge: g('reverseCharge') ? yes(g('reverseCharge')) : undefined });
+    items.push({ row, ...(min ? { min } : {}), carrier: g('carrier'), origin: g('origin'), destination: g('destination'), code, ...(chargeText ? { name: chargeText } : {}), per: clause ? 'clause' : per, ...(unit === 'unpriced' ? { unit: unitText(perText) } : unit === 'percent' && code !== 'FUEL' ? { unit: 'as a percentage' } : {}), rate: rate != null && Number.isFinite(rate) && rate > 0 ? rate : undefined, ...(pct != null && pct > 0 ? { pct } : {}), equipment: g('equipment'), ccy, mode: modeOf(g('mode')), validFrom: vf, validTo: vt, free, reverseCharge: g('reverseCharge') ? yes(g('reverseCharge')) : undefined, ...(yes(g(LISTS_ALL)) ? { complete: true } : {}) });
   }
-  const others = new Set(items.filter((r) => r.code !== 'BASE').map((r) => carrierKey(r.carrier)));
+  const others = new Set(items.filter((r) => r.code !== 'BASE' || r.complete).map((r) => carrierKey(r.carrier)));
   return { items, errors, rows: records.length, ...(items.some((r) => !others.has(carrierKey(r.carrier))) ? { askListsAll: true } : {}) };
 }
 
@@ -798,7 +802,7 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
   const listed = onEveryLane(pack.rates, pack.lines);
   pack = { ...pack, rates: oneAmountEach(listed) };
   // a file that lists only freight for a carrier does not say its other charges were not agreed
-  const listsOthers = new Set(listed.filter((r) => r.code !== 'BASE').map((r) => carrierKey(r.carrier)));
+  const listsOthers = new Set(listed.filter((r) => r.code !== 'BASE' || r.complete).map((r) => carrierKey(r.carrier)));
   const hasNoBasis = (carrier: string) => pack.listsAll === 'yes' || (pack.listsAll !== 'no' && listsOthers.has(carrierKey(carrier)));
   const rowsOf = new Map<string, ProspectRate[]>();
   for (const r of listed) {
@@ -984,7 +988,9 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
   const times = new Map<string, number[]>();
   let freightLines = 0;
   let freightWithRate = 0;
-  const earlier = new Map<string, { charge: string; invoice: string }[]>(); // charges with no code, by carrier and shipment
+  // charges with no code of their own, by carrier and shipment, with when their invoice came
+  const uncoded = new Map<string, { charge: string; at: number }[]>();
+  for (const inv of matched.invoices) for (const m of inv.matches) if (m.code === 'OTHER' && m.shipmentId && !inv.duplicateOf) uncoded.set(`${inv.partyId}|${m.shipmentId}`, [...(uncoded.get(`${inv.partyId}|${m.shipmentId}`) ?? []), { charge: m.description, at: inv.receivedAt }]);
   const flaggedLines = new Set<string>();
   const nameOf = (id: string) => parties.get(id)?.name ?? id;
   const inr = (v: number, c: Ccy) => toInr(v, c);
@@ -1012,11 +1018,9 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
       }
       // a charge with no code of its own, or one priced by equipment: held to the agreement's own row for it
       if (pl.charge !== NOT_SPLIT && m.shipmentId && carried && card && m.amount > 0 && !inv.duplicateOf && m.code !== 'BASE' && m.code !== 'TAX') {
-        const key = `${inv.partyId}|${m.shipmentId}`;
-        const before = (earlier.get(key) ?? []).filter((x) => x.invoice !== inv.id);
+        const before = (uncoded.get(`${inv.partyId}|${m.shipmentId}`) ?? []).filter((x) => x.at < inv.receivedAt);
         // two charges without a code are the same charge only when their names say so
         const again = m.status === 'duplicate' && (m.code !== 'OTHER' || before.some((x) => sameCharge(x.charge, pl.charge) || nameKey(x.charge) === nameKey(pl.charge)));
-        if (m.code === 'OTHER') earlier.set(key, [...(earlier.get(key) ?? []), { charge: pl.charge, invoice: inv.id }]);
         const row = m.code === 'OTHER' || (openOf.get(card) ?? []).some((o) => o.code === m.code && !o.unit) ? rateFor(card, m.code, pl.charge, equipment) : undefined;
         if (!again && row && row !== 'many') {
           const count = loads.get(`pl:${refKey(pl.ref)}`)?.equipment.count ?? 1;
@@ -1310,8 +1314,11 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
   };
 }
 
-/** No amount to claim when charges without a basis are this share of what was billed before tax, or more. */
-export const NO_BASIS_SHARE = 0.25;
+/**
+ * No amount to claim when charges without a basis are this share of what was billed before tax, or more. Files read rightly came to 0 to 4%
+ * (the made-up files, the sample pack and three outside sets); a list said to be complete that held only freight came to 33%.
+ */
+export const NO_BASIS_SHARE = 0.15;
 /** Freight at this many times the agreed rate, or one part in this many, on most of a carrier's lines is a wrong unit or currency. */
 export const FAR_FROM_RATE = 2;
 /** Up to this many bills, a share says little about whether the columns are right. */
