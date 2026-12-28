@@ -39,6 +39,7 @@ import { autopilotWaits } from '@/kernel/bookingagent';
 import { legOffers, loadPrice, typedOffer, type NoRate } from '@/kernel/agreed';
 import { useAgreed } from './useAgreed';
 import { NumberBox } from './NumberBox';
+import { exactMoney } from '@/kernel/intl';
 import { activeWeights, buildEquipment, type Ccy, fmtMoney, nextToTender, ORDER_CSV_HEADERS, sampleOrders, TENDER_WINDOW_H, toInr, type LoadState, type Order, type OrderState, type Ranked, type TenderState, type Weights } from '@/kernel/orders';
 import { allLanes, laneById, laneDuration, laneEnds, laneFrom, lanesFor, laneTo, profileLabel } from '@/kernel/lanes';
 import { NoLanesNote } from './LaneSetup';
@@ -883,7 +884,7 @@ Mode: ${leg.mode}
 Equipment: ${load.equipment.label}
 Cargo: ${Math.round(load.weightKg).toLocaleString('en-IN')} kg, ${load.volumeCbm.toFixed(1)} cbm, ${os.map((o) => o.lines.map((l) => l.description).join(', ')).join('; ')}
 Ready for pickup: ${abs(load.startAt)}
-${t.card ? `Agreed rate: ${fmtMoney(t.rate, t.ccy)}, as in our rate card v${t.card.version}, excluding GST` : `Offered rate: ${fmtMoney(t.rate, t.ccy)} all-in, excluding GST`}
+${t.card ? `Agreed rate: ${exactMoney(t.rate, t.ccy)}, as in our rate card v${t.card.version}, excluding GST` : `Offered rate: ${exactMoney(t.rate, t.ccy)} all-in, excluding GST`}
 
 Please confirm acceptance or decline by ${abs(t.expiresAt)}. After that time the offer lapses and the load moves to the next carrier.
 
@@ -1255,7 +1256,7 @@ function ReplyDialog({ t, load, onClose }: { t: TenderState; load: LoadState; on
               setBusy(true);
               setErr(null);
               try {
-                setR(await classifyTenderReply(text, { carrier: PARTY[t.partyId]?.name ?? t.partyId, loadRef: load.ref, rate: fmtMoney(t.rate, t.ccy) }));
+                setR(await classifyTenderReply(text, { carrier: PARTY[t.partyId]?.name ?? t.partyId, loadRef: load.ref, rate: exactMoney(t.rate, t.ccy) }));
               } catch (e) {
                 setErr(e instanceof AiError ? e.message : 'Reading the reply failed.');
               } finally {

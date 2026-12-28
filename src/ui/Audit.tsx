@@ -41,6 +41,7 @@ import { hash } from '@/kernel/ids';
 import { docInvoiceId, draftOf, isInvoiceItem } from '@/kernel/beforepaying';
 import { settleInvoiceItem } from './invoiceitem';
 import type { StagingItem } from '@/kernel/intake';
+import { exactMoney } from '@/kernel/intl';
 import { SIM_NOTE, buildPack, disputeRecord, flaggedLines, keptPassages, letterProblem, ruleLetter } from '@/kernel/dispute';
 import { PackEvidence, PackExport } from './DisputePack';
 import { invoicesMatched } from '@/kernel/metrics';
@@ -612,12 +613,12 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
 function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => void }) {
   const k = useKernel();
   const flagged = flaggedLines(inv);
-  const amount = flagged.reduce((a, m) => a + Math.max(0, m.variance), 0);
   // the dispute pack (#415): the evidence for each flagged line, from the record only
   const pack = useMemo(
     () => buildPack(inv, { shipments: withArchived(k.shipments, k.archived), cards: k.rateCards, contractFor: k.contractFor, gates: k.dockGates, simulated: k.workspace !== 'live' || inv.source === 'sim' }),
     [inv, k.shipments, k.archived, k.rateCards, k.contractFor, k.dockGates, k.workspace],
   );
+  const amount = pack.amount; // the letter's own total
   const rules = useMemo(() => ruleLetter(pack), [pack]);
   const [subject, setSubject] = useState(rules.subject);
   const [body, setBody] = useState(rules.body);
@@ -630,7 +631,7 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
   const valid = recips.length > 0 && recips.every((r) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r));
   const field = 'w-full rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[13px]';
   return (
-    <Modal title={`Dispute ${inv.number} · ${money(amount, inv.ccy)}`} onClose={onClose} wide typed={!!to.trim() || subject !== given.subject || body !== given.body}>
+    <Modal title={`Dispute ${inv.number} · ${exactMoney(amount, inv.ccy)}`} onClose={onClose} wide typed={!!to.trim() || subject !== given.subject || body !== given.body}>
       <div className="space-y-2 p-4">
         <div className="flex flex-wrap gap-2">
           <Btn
@@ -645,8 +646,8 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
                   invoiceNo: inv.number,
                   invoiceDate: day(inv.date),
                   ccy: inv.ccy,
-                  total: money(amount, inv.ccy),
-                  lines: flagged.map((m) => ({ description: m.description, ref: m.ref, billed: money(m.amount, inv.ccy), expected: money(m.expected ?? 0, inv.ccy), reason: m.why })),
+                  total: exactMoney(amount, inv.ccy),
+                  lines: pack.lines.map((l) => ({ description: l.description, ref: l.ref, billed: exactMoney(l.billed, inv.ccy), expected: exactMoney(l.payable, inv.ccy), reason: l.why })),
                   pack: { letter: rules.body, passages: [...new Set(pack.lines.map((l) => l.passage?.text).filter((x): x is string => !!x))], simNote: pack.simulated ? SIM_NOTE : undefined },
                 });
                 // a draft that drops or changes a passage, or brings in a new figure, is refused (#415)
@@ -690,7 +691,7 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
         )}
       </div>
       <div className="flex flex-wrap gap-2 border-t border-line px-4 py-2.5">
-        <Btn kind="solid" disabled={!!busy || !k.canWrite} onClick={async () => { await k.disputeInvoice(inv, flagged.map((m) => m.n), +amount.toFixed(2), body, disputeRecord(pack, { subject, body, by })); onClose(); }}>
+        <Btn kind="solid" disabled={!!busy || !k.canWrite} onClick={async () => { await k.disputeInvoice(inv, flagged.map((m) => m.n), amount, body, disputeRecord(pack, { subject, body, by })); onClose(); }}>
           Record dispute
         </Btn>
         <Btn
