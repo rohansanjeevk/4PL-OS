@@ -4,13 +4,14 @@ import { useState } from 'react';
 import { LOC, MODE_LABEL } from '@/kernel/ref';
 import { INCOTERMS, newRequestId, requestErrors, requestRoutes, type QuoteRequest } from '@/kernel/portalquote';
 import { Btn, cx } from './bits';
+import { noRoutesNote } from './quoteRequestText';
 
 const D = 864e5;
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] text-ink sm:text-[12.5px]';
 const dateStr = (t: number) => new Date(t).toISOString().slice(0, 10);
 const fromDate = (s: string) => (s ? Date.parse(`${s}T09:00:00`) : NaN);
 
-export function QuoteRequestForm({ clientId, submitLabel, onSubmit, onCancel, disabled }: { clientId: string; submitLabel: string; onSubmit: (r: QuoteRequest) => Promise<void>; onCancel?: () => void; disabled?: boolean }) {
+export function QuoteRequestForm({ clientId, submitLabel, onSubmit, onCancel, disabled, audience = 'team' }: { clientId: string; submitLabel: string; onSubmit: (r: QuoteRequest) => Promise<void>; onCancel?: () => void; disabled?: boolean; audience?: 'team' | 'client' }) {
   const now = Date.now();
   const routes = requestRoutes(clientId); // the lanes in the lane book open to this client (#370)
   const routeKey = (x: { mode: string; from: string; to: string }) => `${x.mode}|${x.from}|${x.to}`;
@@ -115,7 +116,7 @@ export function QuoteRequestForm({ clientId, submitLabel, onSubmit, onCancel, di
       </label>
       {!routes.length && (
         <p className="text-[12px] text-amber" role="note">
-          There are no routes to ask about yet. The logistics team sets up its lanes in Network → Master data → Lanes.
+          {noRoutesNote(audience)}
         </p>
       )}
       {errors.length > 0 && (

@@ -560,6 +560,7 @@ function Quotes({ clientId, quotes, now, lanesError, onRequest, onAnswer }: { cl
         <div className="mb-4 rounded-[6px] border border-line bg-raise p-3">
           <QuoteRequestForm
             clientId={clientId}
+            audience="client"
             submitLabel="Send the request"
             onCancel={() => setAsking(false)}
             onSubmit={async (r) => {
