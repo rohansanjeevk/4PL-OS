@@ -84,7 +84,7 @@
   }
   :root:is([data-look='waterline'], [data-look='mix']) .water-sky { background: linear-gradient(light-dark(#d9e6ea, #142c36), light-dark(#f7faf9, #2a4350)); }
   :root:is([data-look='waterline'], [data-look='mix']) main .scroll-y:has([data-scene]) > .bg-panel:has(> div > h1) { background-image: linear-gradient(light-dark(#d3e1e6, #16303b), light-dark(#d9e6ea, #142c36)); background-size: 100% 100%; border-bottom-width: 0; padding-bottom: 10px; }
-  :root:is([data-look='waterline'], [data-look='mix']) .water-box { transition: transform var(--t-slow) var(--ease-move), opacity var(--t-quick); }
-  :root:is([data-look='waterline'], [data-look='mix']) .water-box:focus-visible { outline: 2px solid var(--ai); outline-offset: 3px; }
+  :root:is([data-look='waterline'], [data-look='mix']) .scene-mark { transition: transform var(--t-slow) var(--ease-move), opacity var(--t-quick); }
+  :root:is([data-look='waterline'], [data-look='mix']) .scene-mark:focus-visible { outline: 2px solid var(--ai); outline-offset: 3px; }
   @media (max-width: 639px) { :root:is([data-look='waterline'], [data-look='mix']) h1.text-page { font-size: 27px; line-height: 30px; } :root:is([data-look='waterline'], [data-look='mix']) .stat-row :is(.text-figure, .text-page, .text-\[20px\], .text-\[24px\]) { font-size: 26px; line-height: 28px; } }
 }

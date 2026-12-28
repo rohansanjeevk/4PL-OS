@@ -104,6 +104,8 @@ import { earnedKinds, projectBars, standings } from './autonomy';
 import { acceptance, decidedMoves } from './overrides';
 type Panel = Awaited<ReturnType<(typeof sources)['network']['load']>>;
 import { computeRadar, ObsIndex, radarHits as radarHitsOf, radarRaisedAt, type RadarState } from './radar';
+import { duePredictions, invoiceJudgedEvent, predictionsKeptEvent, projectJudged, projectKept } from './predkeep';
+import { fxRate } from './orders';
 import { LIVE_WORLD, type Overlay, type Shock } from './world';
 import { boxes, dndHits, projectReturns, type Box } from './dnd';
 import { unitsFor } from './audit';
@@ -250,7 +252,7 @@ export interface KernelApi {
   approveInvoice: (inv: InvoiceState, amount: number, note?: string) => Promise<void>;
   /** `pack`: the letter and what was attached, from the dispute pack (#415) */
   disputeInvoice: (inv: InvoiceState, lines: number[], amount: number, note: string, pack?: DisputeRecord) => Promise<void>;
-  settleDispute: (inv: InvoiceState, credit: number, note?: string) => Promise<void>;
+  settleDispute: (inv: InvoiceState, credit: number, note?: string, ref?: string) => Promise<void>;
   exportInvoices: (ids: string[]) => Promise<string>;
   // network sensing
   panel: Panel | null;
@@ -1555,6 +1557,37 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [radarHits, canWrite, status, viewAt]);
 
+  // ---- keeping what was predicted (#1447): the page writes each prediction and first invoice
+  // judgement once, in the sandbox and in Live; deterministic ids make a repeat harmless. The
+  // scheduled worker writing the same events is the code session's half.
+  const keptSent = useRef(new Set<string>());
+  useEffect(() => {
+    if (!canWrite || status !== 'ready' || viewAt !== null) return;
+    const now = clock.now();
+    const due = duePredictions(shipments.values(), projectKept(events), now).filter((k) => !keptSent.current.has(k.id));
+    if (due.length) void (async () => {
+      // conformal.ts pulls in metrics.ts, which loads with the screens that need it, not the first screen
+      const { adaptive, calibrationErrors, COVERAGE, rangeFor } = await import('./conformal');
+      const delivered = [...shipments.values(), ...archived.values()].filter((s) => s.actualDelivery != null);
+      const cal = delivered.length && delivered.length <= 1500 ? adaptive(calibrationErrors(delivered, (evs, asOf) => [...project(evs, now, asOf).values()][0])).cal : null;
+      const withRange = duePredictions(shipments.values(), projectKept(events), now, (s) => {
+        const r = cal ? rangeFor(s, cal, now) : null;
+        return r ? { lo: r.lo, hi: r.hi, coverage: COVERAGE } : null;
+      }).filter((k) => !keptSent.current.has(k.id));
+      const ev = predictionsKeptEvent(withRange.slice(0, 200), now);
+      if (ev) {
+        withRange.slice(0, 200).forEach((k) => keptSent.current.add(k.id));
+        writeEvent(ev).catch(() => withRange.slice(0, 200).forEach((k) => keptSent.current.delete(k.id)));
+      }
+    })();
+    const judged = projectJudged(events);
+    for (const inv of audit.invoices.filter((i) => !judged.has(i.id) && !keptSent.current.has(`judged|${i.id}`)).slice(0, 40)) {
+      keptSent.current.add(`judged|${inv.id}`);
+      writeEvent(invoiceJudgedEvent(inv, audit.contractFor, fxRate(inv.ccy), now)).catch(() => keptSent.current.delete(`judged|${inv.id}`));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shipments, archived, audit, events, canWrite, status, viewAt]);
+
   // ---- ops room: plans are events; approving one orders its levers and takes ownership of its exceptions ----
   const agentBook = useProjection(vk(AGENT_EVENT_TYPES), () => projectAgents(events));
   const plans = useProjection(vk(['OPS_PLAN','OPS_PLAN_DECIDED']), () => projectPlans(events));
@@ -2613,7 +2646,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     [writeEvent, me],
   );
   const settleDispute = useCallback(
-    async (inv: InvoiceState, credit: number, note?: string) => writeEvent({ ...ev0(inv.id), id: evtId('manual', inv.id, 'SETTLE'), type: 'DISPUTE_SETTLED', invoiceId: inv.id, credit, note } as KernelEvent),
+    async (inv: InvoiceState, credit: number, note?: string, ref?: string) => writeEvent({ ...ev0(inv.id), id: evtId('manual', inv.id, 'SETTLE'), type: 'DISPUTE_SETTLED', invoiceId: inv.id, credit, note, ...(ref?.trim() ? { ref: ref.trim().slice(0, 60) } : {}) } as KernelEvent),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [writeEvent, me],
   );

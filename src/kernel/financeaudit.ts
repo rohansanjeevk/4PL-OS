@@ -30,7 +30,8 @@ import type { Gate } from './surcharges';
 import type { FamilyId } from './eventfamily';
 import { FLAGGED, SIM_NOTE, buildPack, disputeRecord, lineEvidence, ruleLetter, type DisputePack } from './dispute';
 import { carbonLines, questionDraft, type CarbonLine, type EuaEntry } from './eucarbon';
-import { casesFromInvoice, chaseDraft, chaseDue, isOpen, type RecoveryLedger, type RecoveryState } from './recovery';
+import { casesFromInvoice, chaseDraft, chaseDue, isOpen, NO_CREDIT_REF, splitCredit, type RecoveryLedger, type RecoveryState } from './recovery';
+export { splitCredit };
 import { claimAmount } from './claimamount';
 import { PARTY } from './ref';
 import { evtId, hash } from './ids';
@@ -407,19 +408,6 @@ export function mayGoAlone(p: FinanceProposal, inv: InvoiceState | undefined, no
   if (inv.usesCardsBy.some((u) => u.by !== 'system' && now - u.at < 7 * D)) return 'Its rate card or tolerance changed in the last 7 days, so a person approves the invoice.';
   return null;
 }
-/** Shares of a credit across the cases it closes, in proportion to what each asked or agreed; the last takes the rounding. */
-export function splitCredit(cases: Pick<RecoveryState, 'id' | 'amount' | 'agreedAmount'>[], credit: number): Map<string, number> {
-  const w = cases.map((c) => c.agreedAmount ?? c.amount);
-  const sum = w.reduce((a, b) => a + b, 0);
-  const out = new Map<string, number>();
-  let left = r2(Math.min(credit, cases.reduce((a, c) => a + c.amount, 0)));
-  cases.forEach((c, i) => {
-    const v = i === cases.length - 1 ? left : r2((credit * w[i]) / (sum || 1));
-    out.set(c.id, r2(Math.min(v, c.amount, left)));
-    left = r2(left - out.get(c.id)!);
-  });
-  return out;
-}
 /**
  * The events that carry a step out, through the same event types and ids the Audit and Recoveries screens write, so a
  * step done in both places is recorded once. The step is judged again on the state given: one whose facts have changed
@@ -467,7 +455,7 @@ export function stepEvents(p: Pick<FinanceProposal, 'id'>, st: FinanceState, who
       const shares = splitCredit(cases, cur.creditAsked);
       return [
         ...cases.filter((c) => shares.get(c.id)! > 0).map((c) => rec(`${c.id}:realise`, { type: 'RECOVERY_REALISED', caseId: c.id, how: 'credit-note', ref, amount: shares.get(c.id)!, amountInr: inrOf(shares.get(c.id)!, c.ccy) })),
-        ev(evtId('manual', inv.id, 'SETTLE'), { type: 'DISPUTE_SETTLED', invoiceId: inv.id, credit: cur.creditAsked, note: `Credit note ${ref} received` }),
+        ev(evtId('manual', inv.id, 'SETTLE'), { type: 'DISPUTE_SETTLED', invoiceId: inv.id, credit: cur.creditAsked, note: `Credit note ${ref} received`, ref }),
       ];
     }
     case 'chase': {
@@ -511,6 +499,6 @@ export function followed(inv: InvoiceState, ledger: Pick<RecoveryLedger, 'cases'
     { label: 'Disputed', at: inv.dispute?.at, ...(inv.dispute ? { detail: money(inv.dispute.amount, inv.ccy) } : {}) },
     { label: 'Carrier replied', at: reply?.at },
     { label: 'Credit agreed', at: first(cs.map((c) => c.agreedAt)), ...(cs.some((c) => c.agreedAmount != null) ? { detail: money(cs.reduce((a, c) => a + (c.agreedAmount ?? 0), 0), inv.ccy) } : {}) },
-    { label: 'Credit note matched', at: first(back.map((c) => c.realisedAt)) ?? (inv.credit ? inv.approvedAt : undefined), ...(back.length ? { detail: [...new Set(back.map((c) => c.realisedRef))].join(', ') } : {}) },
+    { label: 'Credit note matched', at: first(back.map((c) => c.realisedAt)) ?? (inv.credit ? inv.approvedAt : undefined), ...(back.length ? { detail: [...new Set(back.map((c) => c.realisedRef || NO_CREDIT_REF))].join(', ') } : {}) },
   ];
 }

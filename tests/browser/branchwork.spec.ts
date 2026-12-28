@@ -52,9 +52,10 @@ test('in a branch: book a load and approve a plan, move on ten days, and the wor
   const card = desk.getByTestId('booking-proposal').filter({ hasText: ref });
   await expect(async () => {
     await desk.getByRole('button', { name: 'Look for carriers' }).click();
-    await expect(card.getByRole('button', { name: 'Approve and book' })).toBeVisible({ timeout: 3_000 });
+    // the sample diesel prices can land after the rate cards: a booking proposed in between has another price, so the app turns
+    // its button off and asks to look again
+    await card.getByRole('button', { name: 'Approve and book' }).click({ timeout: 3_000 });
   }).toPass({ timeout: 60_000 });
-  await card.getByRole('button', { name: 'Approve and book' }).click();
   await expect(desk.getByRole('region', { name: 'Approved by a person' }).getByTestId('booking-made').filter({ hasText: ref })).toBeVisible();
 
   // approve a plan: the ops room's practice plan, approved by a person

@@ -101,7 +101,8 @@ export type AuditEvent =
   | { type: 'INVOICE_LINE_OVERRIDE'; invoiceId: string; line: number; reason: string }
   | { type: 'INVOICE_APPROVED'; invoiceId: string; amount: number; note?: string }
   | ({ type: 'INVOICE_DISPUTED'; invoiceId: string; lines: number[]; amount: number; note: string } & Partial<import('./dispute').DisputeRecord>)
-  | { type: 'DISPUTE_SETTLED'; invoiceId: string; credit: number; note?: string }
+  /** `ref` is the credit note's number, when the person had it (#1605) */
+  | { type: 'DISPUTE_SETTLED'; invoiceId: string; credit: number; note?: string; ref?: string }
   | { type: 'INVOICE_EXPORTED'; invoiceIds: string[]; batch: string }
   /** how far a billed line may sit from the contract, per charge (#1219); admin only. The whole set each time */
   | { type: 'AUDIT_TOLERANCE_SET'; tolerances: Tolerances };

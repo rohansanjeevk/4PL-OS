@@ -10,6 +10,8 @@ import {
   AGE_BUCKETS,
   HOW_LABEL,
   STATUS_LABEL,
+  CARRIER_RIGHT,
+  NO_CREDIT_REF,
   ageDays,
   ageing,
   candidates,
@@ -180,7 +182,7 @@ function Ledger({ start }: { start: string | null }) {
                     <span className="font-medium">{typeLabel(x.type)}</span>
                     <span className="mono text-[12px] text-muted">{x.ref ?? x.id}</span>
                     {x.simulated && <span className="text-[11px] text-amber">practice</span>}
-                    <span className={cx('ml-auto text-[12px]', TONE[x.status])}>{STATUS_LABEL[x.status]}</span>
+                    <span className={cx('ml-auto text-[12px]', TONE[x.status])}>{statusOf(x)}</span>
                   </div>
                   <div className="flex gap-2 text-[12px] text-muted">
                     <span>{PARTY[x.partyId]?.name ?? x.partyId}</span>
@@ -282,6 +284,9 @@ function ByHand({ onRaise }: { onRaise: (c: RecoveryCase) => void }) {
   );
 }
 
+const statusOf = (c: RecoveryState) => (c.settled && !c.settled.credit ? CARRIER_RIGHT : STATUS_LABEL[c.status]);
+const num = (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+
 function CaseDetail({ c }: { c: RecoveryState }) {
   const k = useKernel();
   const pay = useMemo(() => projectPay(k.events, k.invoices, k.clientInvoices, k.now), [k.events, k.invoices, k.clientInvoices, k.now]);
@@ -313,11 +318,18 @@ function CaseDetail({ c }: { c: RecoveryState }) {
           Asked {c.amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })} {c.ccy} ({inr(c.amountInr)}) · raised {day(c.raisedAt)} · {ageDays(c, k.now)} days{c.carrierRef ? ` · carrier reference ${c.carrierRef}` : ''}
         </div>
         <div className={cx('mt-1 font-medium', TONE[c.status])}>
-          {STATUS_LABEL[c.status]}
+          {statusOf(c)}
           {c.status === 'agreed' && ` at ${c.agreedAmount?.toLocaleString('en-IN')} ${c.ccy}`}
-          {c.status === 'realised' && `: ${inr(c.realisedInr)}, ${HOW_LABEL[c.how!].toLowerCase()}, reference ${c.realisedRef}, ${day(c.realisedAt!)}`}
-          {c.note && ` · ${c.note}`}
+          {c.status === 'realised' && `: ${inr(c.realisedInr)}, ${HOW_LABEL[c.how!].toLowerCase()}, ${c.realisedRef ? `reference ${c.realisedRef}` : NO_CREDIT_REF}, ${day(c.realisedAt!)}`}
+          {c.note && c.note !== CARRIER_RIGHT && ` · ${c.note}`}
         </div>
+        {c.settled && (
+          <div className="text-muted" data-testid="case-settled">
+            {c.settled.credit
+              ? `Dispute settled by ${k.nameOf(c.settled.by)}, ${day(c.settled.at)}: ${num(c.settled.credit)} ${c.ccy} credited of ${num(c.settled.of)} asked${open ? `, ${c.settled.ref ? `credit note ${c.settled.ref}` : NO_CREDIT_REF}. This case is for the rest.` : '.'}`
+              : `Dispute settled by ${k.nameOf(c.settled.by)}, ${day(c.settled.at)}: no credit, the bill was approved in full.`}
+          </div>
+        )}
         {c.nextChase != null && <div className={cx('text-[12px]', chaseDue(c, k.now) ? 'text-red' : 'text-muted')}>Next chase {day(c.nextChase)}</div>}
       </div>
       <div>

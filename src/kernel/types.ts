@@ -219,6 +219,7 @@ export type KernelEvent =
   | (Base & import('./playbooks').PlaybookEvent)
   | (Base & import('./portalask').PortalQuestionEvent)
   | (Base & import('./portalquote').PortalQuoteEvent)
+  | (Base & import('./predkeep').PredKeepEvent) // predictions and invoice judgements kept as said (#1447)
   | (Base & import('./privacy').PrivacyEvent)
   | (Base & import('./processes').ProcessCertEvent) // a dated certificate for a process's Academy track (#728)
   | (Base & import('./product').ProductEvent) // the product master and the guesses by type of goods (#462)
