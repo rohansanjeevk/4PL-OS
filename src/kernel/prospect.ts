@@ -1308,7 +1308,7 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
     byCarrier: [...carriers.values()].map((c) => ({ ...c, billedInr: Math.round(c.billedInr) })).sort((a, b) => b.billedInr - a.billedInr),
     assumptions: assumptions(pack),
     coverage: [
-      `${pack.lines.length.toLocaleString('en-IN')} invoice lines on ${matched.invoices.length.toLocaleString('en-IN')} invoices from ${carriers.size} carriers, against ${cards.length} rate card versions${pack.legs.length ? ` and ${pack.legs.length.toLocaleString('en-IN')} rows of the shipment export` : ''}.`,
+      `${count(pack.lines.length, 'invoice line')} on ${count(matched.invoices.length, 'invoice')} from ${count(carriers.size, 'carrier')}, against ${count(cards.length, 'rate card version')}${pack.legs.length ? ` and ${pack.legs.length.toLocaleString('en-IN')} rows of the shipment export` : ''}.`,
       `${checkedLines.toLocaleString('en-IN')} lines were checked against the contract; ${unchecked.length.toLocaleString('en-IN')} could not be, listed with the reason.${underLines ? ` ${underLines.toLocaleString('en-IN')} were billed below the contract; nothing is claimed back for them.` : ''}`,
     ],
   };
@@ -1327,6 +1327,7 @@ const BILL_ONLY = 'The file gives one amount for the bill, not the charges in it
 const unpriced = (unit: string) => `The agreement prices this ${unit}, which this check can’t work out`;
 /** The agreement's own words for a size. */
 const sizeName = (rates: ProspectRate[], card: RateCard | undefined, size: string) => rates.find((r) => r.code === 'BASE' && normEquipment(r.equipment) === size && card?.partyId === carrierKey(r.carrier))?.equipment ?? size;
+const count = (n: number, what: string) => `${n.toLocaleString('en-IN')} ${what}${n === 1 ? '' : 's'}`;
 /** How many of the lines checked have a finding, and how many could not be checked, in one sentence. */
 function linesText(k: number, n: number, all: number) {
   const rest = all - n;
