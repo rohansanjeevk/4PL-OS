@@ -18,6 +18,7 @@ import {
   useKernelData,
 } from "@/kernel/kernel";
 import { COPY_BADGE, COPY_NOTE } from "@/kernel/keptwhere";
+import { inPractice, signInUrl } from "@/kernel/practice";
 import { knowsTeam } from "@/kernel/store";
 import { getSample } from "@/kernel/ai";
 import { useEvolution } from "@/kernel/evolution";
@@ -1188,6 +1189,11 @@ const SyncBadge = memo(function SyncBadge() {
       >
         <span className="h-2 w-2 shrink-0 rounded-full bg-amber" />
         <span className="max-xl:sr-only">{COPY_BADGE}</span>
+        {inPractice && (
+          <a href={signInUrl()} className="font-medium text-ai hover:underline">
+            Sign in
+          </a>
+        )}
       </span>
     );
   return (
