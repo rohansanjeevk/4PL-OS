@@ -1,7 +1,7 @@
 // No made-up price in Live (#1513). `quote()` is a practice formula; this test fails if a figure from it reaches a tender, the agreed
 // cost, the invoice check or a dispute letter in the live workspace, by a new write or from a tender sent before it was stopped.
 import { ok, done } from './_ok';
-import { legOffers, loadPrice, trialShipment, typedOffer } from '../../src/kernel/agreed';
+import { bookedCarriers, legOffers, loadPrice, trialShipment, typedOffer } from '../../src/kernel/agreed';
 import { SAMPLE_CARD_SOURCE, matchInvoices, projectAudit, type RateCard } from '../../src/kernel/audit';
 import { buildPack, ruleLetter } from '../../src/kernel/dispute';
 import { applyLanes } from '../../src/kernel/lanes';
@@ -95,6 +95,15 @@ const run = (t: KernelEvent, extra: KernelEvent[] = [], ws: 'live' | 'sandbox' =
 const old = at(tenderEvent(load, 1, asRanked('DLV'), 'ana'));
 const was = (old as Extract<KernelEvent, { type: 'TENDER_SENT' }>).tender.rate;
 const a = run(old);
+const otherLaneCard = card({ id: 'rc:DLV:BHW:BOM', partyId: 'DLV', to: 'BOM' });
+const otherLane = book([...start, E({ type: 'RATECARD_PUBLISHED', card: otherLaneCard }, 'priya')]);
+const otherLaneOffers = legOffers(otherLane.load, 1, none, otherLane.ctx);
+ok('a real card on another lane makes a carrier known without supplying a price here', otherLaneOffers.basis === 'none' && otherLaneOffers.ranked.length === 0 && otherLaneOffers.noRate.some((r) => r.partyId === 'DLV' && !r.listed && /No agreed rate/.test(r.why)));
+const sampleLane = book([...start, E({ type: 'RATECARD_PUBLISHED', card: { ...otherLaneCard, source: SAMPLE_CARD_SOURCE } }, 'priya')]);
+ok('a practice card alone does not make a built-in carrier known in Live', legOffers(sampleLane.load, 1, none, sampleLane.ctx).noRate.some((r) => r.partyId === 'DLV' && r.listed));
+const booked = bookedCarriers([a.load], true);
+ok('a booked live carrier is known on another load even without a rate card', booked.has('DLV') && legOffers(load, 1, none, { ...book(start).ctx, bookedCarriers: booked }).noRate.some((r) => r.partyId === 'DLV' && !r.listed));
+ok('an unbooked load or a practice booking does not make a carrier known in Live', !bookedCarriers([{ ...a.load, status: 'Covered' }], true).has('DLV') && !bookedCarriers([{ ...a.load, live: undefined }], true).has('DLV'));
 ok('a tender sent before at a formula price stays on record as it was, and is called that', a.load.legs[0].accepted?.formula === true && a.load.legs[0].accepted.rate === was && a.load.status === 'Booked');
 ok('its price is not an agreed cost', a.price.inr === 0 && a.price.formula.join() === '1' && loadCost(a.load, none) === 0 && a.load.costInr === 0);
 ok('the invoice is not checked against it, and says why', a.contract.source === 'none' && !formulaAmounts(a.contract.expected.map((x) => x.amount)).length && !formulaAmounts(a.inv.matches.map((x) => x.expected)).length && a.inv.overbilled === 0 && /formula, not an agreement/.test(a.inv.matches[0].why), JSON.stringify(a.inv.matches));
