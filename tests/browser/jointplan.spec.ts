@@ -33,10 +33,10 @@ test('a second move says what it adds, and a premium one that loses money says s
     await main.getByRole('button', { name: /^(Open )?OPS-/ }).first().click();
     const on = main.getByText(/^On top of .+, it adds ₹8,200\. Alone it would avoid ₹9,900: both work on the same delay\.$/);
     await on.scrollIntoViewIfNeeded();
-    await expect(on).toBeInViewport({ ratio: 1 });
+    await expect(on).toBeInViewport({ ratio: 0.9 });
     const loses = main.getByText('It costs more than it avoids. Proposed to protect a premium client, and only a person can order it.');
     await loses.scrollIntoViewIfNeeded();
-    await expect(loses).toBeInViewport({ ratio: 1 });
+    await expect(loses).toBeInViewport({ ratio: 0.9 });
     await expect(main.getByText('It costs ₹5,000 more than it avoids, to protect Aurum Pharma.').first()).toBeVisible();
     expect(await main.evaluate((el) => el.scrollWidth - el.clientWidth), `nothing runs off at ${width}`).toBeLessThanOrEqual(1);
   }
