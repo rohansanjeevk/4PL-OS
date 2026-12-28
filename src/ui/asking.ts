@@ -1,7 +1,7 @@
 // The report in the words of the public invoice check (#1621): a finding is a question for the carrier, not money owed. The app's
 // audit for a prospect keeps its own words. The same words go on the page, in its print and in the Excel file.
 import { money } from '@/kernel/audit';
-import { reportSheets, type Finding, type FindingKind, type ProspectReport } from '@/kernel/prospect';
+import { reportSheets, type Finding, type FindingKind, type ProspectReport, type ReportWords } from '@/kernel/prospect';
 import type { SheetSpec } from '@/kernel/sheets';
 
 const LABEL: Record<Exclude<FindingKind, 'duplicate'>, string> = {
@@ -25,7 +25,7 @@ const SAID: [RegExp, string][] = [
   [/No contract basis for (“[^”]*”)/g, '$1 is not in the agreed rates'],
   [/The recoverable amount is what the rate cards and the invoices themselves support\./g, 'The amount to ask about comes from the rates you gave and the invoices themselves.'],
   [/recoverable amount/g, 'amount to ask about'],
-  [/Recoverable on the contract/g, 'To ask about'],
+  [/(Recoverable|To ask about) on the contract/g, 'To ask about'],
   [/Recoverable/g, 'To ask about'],
   [/Recovery summary/g, 'Summary'],
   [/Worth asking about, not added above/g, 'Also worth a look, not added above'],
@@ -45,16 +45,18 @@ const SAID: [RegExp, string][] = [
 ];
 export const asking = (s: string) => SAID.reduce((a, [from, to]) => a.replace(from, to), s);
 
+const WORDS: ReportWords = { amount: 'To ask about', theAmount: 'the amount to ask about', title: 'What to ask about' };
 const n = (x: number) => x.toLocaleString('en-IN');
 /** "2 of 3 lines have something to ask about": a count, not a rate, because it is about this person's own few files. */
-export const askLines = (r: ProspectReport) => ({ count: `${n(r.lineErrors.k)} of ${n(r.lineErrors.n)}`, what: `${r.unchecked.length ? 'checked lines' : 'lines'} ${r.lineErrors.k === 1 ? 'has' : 'have'} something to ask about` });
+export const askLines = (r: ProspectReport) => (!r.lineErrors.n ? { count: 'None', what: 'of the lines could be checked' } : { count: `${n(r.lineErrors.k)} of ${n(r.lineErrors.n)}`, what: `${r.unchecked.length ? 'checked lines' : 'lines'} ${r.lineErrors.k === 1 ? 'has' : 'have'} something to ask about` });
 
 /** The first line. What was not checked stands beside the amount whenever there is any. */
 export function askHeadline(r: ProspectReport, rates: boolean): string {
   const billed = money(Math.round(r.billedInr), 'INR');
-  const amount = r.recoverableInr > 0 ? `${money(Math.round(r.recoverableInr), 'INR')} to ask about, out of ${billed} billed` : `Nothing to ask about was found in the ${billed} billed`;
+  const look = r.queries.length;
+  const amount = r.recoverableInr > 0 ? `${money(Math.round(r.recoverableInr), 'INR')} to ask about, out of ${billed} billed` : look ? `No clear mistake was found in the ${billed} billed` : `Nothing to ask about was found in the ${billed} billed`;
   const how = rates ? ', compared with the rates you gave.' : '. No agreed rates were given, so this is only what the invoices show by themselves: charges billed twice, sums that do not add up and tax that does not fit. No price was compared.';
-  return `${amount}${how}${r.uncheckedInr > 0 ? ` ${money(Math.round(r.uncheckedInr), 'INR')} was not checked.` : ''}`;
+  return `${amount}${how}${r.uncheckedInr > 0 ? ` ${money(Math.round(r.uncheckedInr), 'INR')} was not checked.` : ''}${look ? ` ${n(look)} thing${look === 1 ? ' is' : 's are'} also worth a look, below.` : ''}`;
 }
 
 /** Findings by what they are called here, the largest amount first. */
@@ -72,7 +74,7 @@ export function askKinds(findings: readonly Finding[]): { label: string; n: numb
 export function askSheets(r: ProspectReport, who: string, from?: Record<number, string>, limits: readonly string[] = []): SheetSpec[] {
   const lines = askLines(r);
   const mine = { ...r, byKind: askKinds(r.findings).map((k) => ({ ...k, kind: 'rate' as const })), assumptions: [...r.assumptions, ...limits.map((l) => `Not looked at: ${l}`)] };
-  return reportSheets(mine, who, from).map((s, i) => ({
+  return reportSheets(mine, who, from, WORDS).map((s, i) => ({
     ...s,
     title: asking(s.title),
     note: asking((s.note ?? '').replace(/Lines with a finding: .*$/, `${lines.count} ${lines.what}.`)),

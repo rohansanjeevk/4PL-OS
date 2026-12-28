@@ -1,57 +1,35 @@
-// What the audit's readers say about a file beside its rows (#1628), and the questions that follow. The names are agreed with the
-// builder of the readers; until their work is in, a read simply has none of them and nothing here shows.
-import type { ProspectRead, ProspectReport } from '@/kernel/prospect';
+// What the audit's readers say about a file beside its rows (#1628), and the questions that follow.
+import type { ProspectPack, ProspectRead, ProspectReport } from '@/kernel/prospect';
 import type { RowError } from '@/kernel/sheets';
 import { Btn } from './bits';
 
-/** A register with one row for each bill and its charges in columns, as it was understood. */
-export interface ReadAs {
-  bills: number;
-  chargesEach: number;
-  charges: string[];
-  tax: string[];
-  leftOut: string[];
-  /** the column taken as the bill's total. With no `charges`, it is all the file gives */
-  total?: string;
-}
-/** A column that cannot be what it was chosen for: `field` is the audit's key for it, `column` the file's heading. */
-export interface RefusedColumn {
-  column: string;
-  field: string;
-  /** a whole sentence; the reader puts the same one among its errors */
-  why: string;
-}
-/** In place of a figure, when the result cannot be right yet. */
-export interface HeldResult {
-  cause: string;
-  fix?: string;
-}
-export type ListsAll = 'yes' | 'no' | 'unsure';
+type ReadAs = NonNullable<ProspectRead<unknown>['readAs']>;
+type HeldResult = NonNullable<ProspectReport['held']>;
+export type ListsAll = NonNullable<ProspectPack['listsAll']>;
 
-type Read = Pick<ProspectRead<unknown>, 'items'> | null | undefined;
-export const readAsOf = (r: Read) => (r as { readAs?: ReadAs } | null | undefined)?.readAs;
-export const refusedOf = (r: Read) => (r as { refused?: RefusedColumn } | null | undefined)?.refused;
-export const asksListsAll = (r: Read) => !!(r as { askListsAll?: boolean } | null | undefined)?.askListsAll;
-export const heldOf = (r: ProspectReport | null) => (r as (ProspectReport & { held?: HeldResult }) | null)?.held;
-
+/** The file gives one amount for a whole bill, so no charge in it can be compared with a rate. */
+export const oneAmount = (r: Pick<ProspectRead<unknown>, 'readAs'> | null) => !!r?.readAs && !r.readAs.charges.length && !!r.readAs.total;
 /** The rows with a problem, less the refusal, which has a place of its own. */
-export function withoutRefusal(r: NonNullable<Read> & { errors: RowError[] }): RowError[] {
-  const why = refusedOf(r)?.why;
+export function withoutRefusal(r: Pick<ProspectRead<unknown>, 'errors' | 'refused'>): RowError[] {
+  const why = r.refused?.why;
   return why ? r.errors.filter((e) => e.msg !== why) : r.errors;
 }
 /** Bills sent twice, which a held result still lists, with no amount: its findings are empty. */
 export function sentTwice(r: ProspectReport): { carrier: string; invoice: string; why: string }[] {
-  return r.queries.filter((q) => (q.kind as string) === 'sent-twice').map((q) => ({ carrier: q.carrier, invoice: q.invoice, why: `${q.why.replace(/\.$/, '')}.` }));
+  const seen = new Map(r.queries.filter((q) => q.kind === 'sent-twice').map((q) => [`${q.carrier}|${q.invoice}`, { carrier: q.carrier, invoice: q.invoice, why: `${q.why.replace(/\.$/, '')}.` }] as const));
+  return [...seen.values()];
 }
 
 const n = (x: number) => x.toLocaleString('en-IN');
 export function ReadAsLine({ r }: { r: ReadAs }) {
-  const one = !r.charges.length && !!r.total;
+  const one = oneAmount({ readAs: r });
+  // the reader gives the most charges on any one bill
+  const each = one ? 'one amount each' : !r.charges.length ? 'one row for each charge' : r.chargesEach === 1 ? '1 charge each' : `up to ${n(r.chargesEach)} charges each`;
   const part = (label: string, xs: string[]) => xs.length > 0 && <li>{label}: {xs.join(', ')}</li>;
   return (
     <div className="text-body" data-testid="read-as">
       <p>
-        Read as: {n(r.bills)} bill{r.bills === 1 ? '' : 's'}, {one ? 'one amount each' : `${n(r.chargesEach)} charge${r.chargesEach === 1 ? '' : 's'} each`}.
+        Read as: {n(r.bills)} bill{r.bills === 1 ? '' : 's'}, {each}.
       </p>
       {one && <p className="mt-1">This file has one amount per bill, so only bills sent twice can be found. Add the charges to have prices checked.</p>}
       <ul className="mt-0.5 list-disc pl-5 text-small text-muted">

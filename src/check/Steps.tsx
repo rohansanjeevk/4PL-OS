@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Btn, cx } from '@/ui/bits';
 import type { CheckParts } from '@/ui/InvoiceCheck';
-import { ReadAsLine, readAsOf, refusedOf } from '@/ui/checkreads';
+import { ReadAsLine } from '@/ui/checkreads';
 import type { ProspectFile } from '@/kernel/prospect';
 import { rowsToFile, saveFile } from '@/ui/xlsx';
 import { blankName, blankRows } from './blank';
@@ -27,8 +27,8 @@ export function Steps({ p }: { p: CheckParts }) {
   const [noRates, setNoRates] = useState(false);
   const invoices = p.reads.invoices;
   const rates = p.reads.rates;
-  const done1 = !!invoices?.items.length && !refusedOf(invoices) && !p.review;
-  const haveRates = !!rates?.items.length && !refusedOf(rates) && !p.rateReview && !p.asking;
+  const done1 = !!invoices?.items.length && !invoices?.refused && !p.review;
+  const haveRates = !!rates?.items.length && !rates?.refused && !p.rateReview && !p.asking;
   // a rate file that was chosen and could not be read has to be put right or taken away first
   const done2 = haveRates || (noRates && !p.files.rates && !p.rateReview);
   const [open, setOpen] = useState<N>(() => (done1 ? (done2 ? 3 : 2) : 1));
@@ -59,7 +59,7 @@ export function Steps({ p }: { p: CheckParts }) {
 
   const read = (f: 'invoices' | 'rates') => {
     const r = p.reads[f];
-    if (!r || refusedOf(r)) return null;
+    if (!r || r.refused) return null;
     return { words: f === 'invoices' ? invoicesRead(r as NonNullable<typeof invoices>) : ratesRead(r as NonNullable<typeof rates>), out: leftOut(r.errors, p.files[f]?.examples ?? 0) };
   };
   const step = (n: N, title: string, done: boolean, summary: ReactNode, locked: boolean, body: ReactNode) => (
@@ -97,7 +97,7 @@ export function Steps({ p }: { p: CheckParts }) {
     return r && (
       <>
         <p className="font-medium">{r.words}</p>
-        {readAsOf(p.reads[f]) && <ReadAsLine r={readAsOf(p.reads[f])!} />}
+        {p.reads[f]?.readAs && <ReadAsLine r={p.reads[f].readAs} />}
         {r.out.length > 0 && (
           <ul className="mt-1 list-disc pl-5 text-small text-muted">
             {r.out.slice(0, 4).map((x) => (
@@ -221,7 +221,7 @@ function Picture({ f }: { f: 'invoices' | 'rates' }) {
           ))}
         </tbody>
       </table>
-      <figcaption className="mt-1 text-small text-muted">{f === 'invoices' ? 'A good example, made up: one row for each charge on an invoice. Your own column names are fine.' : 'A good example, made up: one row for each rate. Your own column names are fine.'}</figcaption>
+      <figcaption className="mt-1 text-small text-muted">{f === 'invoices' ? 'A good example, made up. One row for each bill or for each charge: both are read. Your own column names are fine.' : 'A good example, made up: one row for each rate. Your own column names are fine.'}</figcaption>
     </figure>
   );
 }

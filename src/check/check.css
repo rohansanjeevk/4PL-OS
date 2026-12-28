@@ -80,6 +80,7 @@ button.ck-row:hover { background: color-mix(in srgb, var(--cut) 9%, transparent)
 @keyframes ck-in { from { opacity: 0; } }
 .ck-pen.pen-ring path { animation: ck-draw .28s ease-out; }
 .ck-pen.pen-strike path { animation: ck-draw .3s ease-out calc(var(--i) * .32s + .2s) backwards; }
+.ck-amt ins { animation: ck-in .2s calc(var(--i) * .32s + .3s) backwards; }
 .ck-lines li[data-wrong] .ck-why { animation: ck-in .2s calc(var(--i) * .32s + .45s) backwards; }
 @media (prefers-reduced-motion: reduce) { .ck *, .ck-pen path { animation: none !important; } }
 
