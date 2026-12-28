@@ -40,7 +40,7 @@ ok('asked against realised is not skewed by the rest', real.askedInr === 1000 &&
 ok('the ageing table shows only the rest', ageing(part.cases, now).map((x) => [x.n, r2(x.total)]).join() === '1,499.55');
 ok('the next chase counts from the settlement', rest.nextChase === day(15));
 const letter = chaseDraft(rest, now);
-ok('its next letter asks only for the rest and thanks for the credit', /499\.55 INR/.test(letter.subject) && /Thank you for the credit of 1,000 INR, credit note CN-7, which we recorded on 2026-12-05\. That leaves 499\.55 INR/.test(letter.body) && /asking for 1,499\.55 INR/.test(letter.body), letter.body);
+ok('its next letter asks only for the rest and thanks for the credit', /₹499\.55$/.test(letter.subject) && /Thank you for the credit of ₹1,000, credit note CN-7, which we recorded on 2026-12-05\. That leaves ₹499\.55, /.test(letter.body) && /asking for ₹1,499\.55: /.test(letter.body), letter.body);
 ok('with no number the letter does not speak of one', !/credit note [,.]|not recorded/.test(chaseDraft(run(dispute, raise(day(2)), settle(day(5), 1000)).byId.get('RC1')!, now).body) && !/credit note number/.test(chaseDraft(run(dispute, raise(day(2)), settle(day(5), 1000)).byId.get('RC1')!, now).body));
 const later = run(dispute, raise(day(2)), settle(day(5), 1000), realise(day(9), 499.55));
 ok('the rest can come back later', back(later) === ASK && open(later) === 0, say(later));

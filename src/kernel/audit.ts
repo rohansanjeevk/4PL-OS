@@ -12,7 +12,7 @@ import { allowedText, extrasFor, fuelLine, projectDiesel, type DieselPrice, type
 import type { FamilyId } from './eventfamily';
 import { NO_MERGES, mergedIds, type MergedIds } from './mergedids';
 import { foldCards } from './mergedcards';
-import { exactMoney, numberFormat } from './intl';
+import { exactMoney, numberFormat, rateMoney } from './intl';
 
 // ---------- types ----------
 export type ChargeCode = 'BASE' | 'FUEL' | 'THC' | 'DO' | 'DOC' | 'DEMURRAGE' | 'STORAGE' | 'DETENTION' | 'TAX' | 'OTHER' | 'LOADING' | 'UNLOADING' | 'STOP' | 'TOLL' | 'ETS' | 'FUELEU';
@@ -391,13 +391,13 @@ export function legContract(s: ShipmentState, legSeq: number, cards: Map<string,
     out.source = 'ratecard';
     const per = card.base[priced!];
     const qty = lcl ? +wm.toFixed(2) : card.basis === 'kg' ? s.plan.weightKg : card.basis === 'pallet-day' ? Math.max(1, Number(leg.details.pallets ?? 10)) * Math.max(1, Math.round((leg.milestones[leg.milestones.length - 1].plannedAt - leg.milestones[0].plannedAt) / D)) : units;
-    out.expected.push({ code: 'BASE', amount: per * qty, ccy: card.ccy, why: `Rate card v${card.version}: ${exactMoney(per, card.ccy, 4)} per ${lcl ? 'W/M' : card.basis === 'kg' ? 'kg' : card.basis === 'container' ? eqType : card.basis} × ${qty.toLocaleString('en-IN')}` });
+    out.expected.push({ code: 'BASE', amount: per * qty, ccy: card.ccy, why: `Rate card v${card.version}: ${rateMoney(per, card.ccy)} per ${lcl ? 'W/M' : card.basis === 'kg' ? 'kg' : card.basis === 'container' ? eqType : card.basis} × ${qty.toLocaleString('en-IN')}` });
     for (const c of card.charges) {
       if (leg.mode === 'ocean' && (c.code === 'DEMURRAGE' || c.code === 'DETENTION')) continue;
       if (lcl && c.per === 'container') continue;
       if (card.fuel && c.code === 'FUEL') continue; // the fuel clause replaces a flat fuel charge (#387)
       const q = c.per === 'container' ? units : c.per === 'kg' ? s.plan.weightKg : 1;
-      out.expected.push({ code: c.code, amount: c.amount * q, ccy: c.ccy, why: `Rate card v${card.version}: ${exactMoney(c.amount, c.ccy, 4)} per ${c.per}${q > 1 ? ` × ${q.toLocaleString('en-IN')}` : ''}` });
+      out.expected.push({ code: c.code, amount: c.amount * q, ccy: c.ccy, why: `Rate card v${card.version}: ${rateMoney(c.amount, c.ccy)} per ${c.per}${q > 1 ? ` × ${q.toLocaleString('en-IN')}` : ''}` });
     }
   }
   // said in the invoice check, and so in no letter: a line with no evidence is not disputed

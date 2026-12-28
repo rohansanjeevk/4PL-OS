@@ -17,6 +17,8 @@ import {
   useKernelClock,
   useKernelData,
 } from "@/kernel/kernel";
+import { COPY_BADGE, COPY_NOTE } from "@/kernel/keptwhere";
+import { knowsTeam } from "@/kernel/store";
 import { getSample } from "@/kernel/ai";
 import { useEvolution } from "@/kernel/evolution";
 import { awaiting } from "@/kernel/evooverview";
@@ -692,7 +694,7 @@ export function Shell() {
                     size="lg"
                     slow="A team with a long history takes longer to read the first time. It is still coming in."
                   >
-                    Connecting to the shared store…
+                    {knowsTeam() ? "Connecting to the shared store…" : "Opening 4PL OS…"}
                   </Waiting>
                 ) : welcoming ? (
                   <Welcome onTour={demo ? undefined : onDemo} onClose={closeWelcome} />
@@ -1182,10 +1184,10 @@ const SyncBadge = memo(function SyncBadge() {
     return (
       <span
         className="flex items-center gap-1.5 text-amber"
-        title="The shared store isn't available here, so data stays in this browser only."
+        title={COPY_NOTE}
       >
         <span className="h-2 w-2 shrink-0 rounded-full bg-amber" />
-        <span className="max-xl:sr-only">This browser only</span>
+        <span className="max-xl:sr-only">{COPY_BADGE}</span>
       </span>
     );
   return (

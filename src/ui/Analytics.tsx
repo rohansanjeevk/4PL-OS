@@ -11,6 +11,7 @@ import { DigestsView } from './Digests';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 const CapaView = lazy(() => import('./Capa').then((m) => ({ default: m.CapaView })));
 import { FactorsView } from './Factors';
+import { aboutRate } from '@/kernel/intl';
 import { useKernel } from '@/kernel/kernel';
 import { shown } from '@/kernel/teamkind';
 import { compute, onTime, type Analytics as A, type Filter } from '@/kernel/analytics';
@@ -318,7 +319,7 @@ function Dashboard({ a, f, onExplain }: { a: A; f: Filter; onExplain: (measureId
       <div className="stat-row border-b border-line bg-panel max-xl:[--stat:240px]">
         <Tile label="On time" value={pct(a.otif)} sub={`${a.onTimeN} of ${a.delivered.length} delivered · likely range ${Math.round(otLo * 100)} to ${Math.round(otHi * 100)}%`} def={MEASURE.onTime} onExplain={() => onExplain('onTime')} />
         <Tile label="Median delivery vs plan" value={Number.isFinite(a.medianDelayH) ? signedH(a.medianDelayH) : '—'} sub="positive = late" def={MEASURE.delay} onExplain={() => onExplain('delay')} />
-        <Tile def={MEASURE.cost} label="Freight cost" value={inr(a.costTotalInr)} sub={Number.isFinite(a.costPerKg) ? `${inr(a.costPerKg)} per kg shipped` : 'at contract rates'} />
+        <Tile def={MEASURE.cost} label="Freight cost" value={inr(a.costTotalInr)} sub={Number.isFinite(a.costPerKg) ? `${aboutRate(a.costPerKg, 'INR')} per kg shipped` : 'at contract rates'} />
         <Tile def={OTHER_DEFINITIONS.excOpened} label="Exceptions opened" value={String(a.excOpened)} sub={a.resolveMedianH != null ? `median ${dur(a.resolveMedianH * 3600_000)} to resolve` : a.ackMedianH != null ? `median ${dur(a.ackMedianH * 3600_000)} to acknowledge` : 'none worked yet'} />
         <Tile def={OTHER_DEFINITIONS.overbilled} label="Overbilling caught" value={inr(a.overbilledInr)} sub={a.recoveredInr ? `${inr(a.recoveredInr)} recovered` : `${a.invoicesN} invoices audited`} />
         <Tile

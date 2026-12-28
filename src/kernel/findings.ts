@@ -27,7 +27,8 @@
 //
 // Pure: reads state, writes nothing.
 import type { ShipmentState, LegState, Mode } from './types';
-import { CHARGE_LABEL, SAMPLE_CARD_SOURCE, cardAt, conv, gateOut, money, totalGap, DEFAULT_DEMURRAGE, type CardState, type InvoiceState, type LegContract, type LineMatch, type RateCard } from './audit';
+import { exactMoney, rateMoney } from './intl';
+import { CHARGE_LABEL, SAMPLE_CARD_SOURCE, cardAt, conv, gateOut, totalGap, DEFAULT_DEMURRAGE, type CardState, type InvoiceState, type LegContract, type LineMatch, type RateCard } from './audit';
 import type { Ccy } from './orders';
 import type { PayRunState } from './payables';
 import type { Doc } from './docs';
@@ -46,7 +47,7 @@ const H = 36e5;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
 const hrs = (h: number) => (h >= 48 ? `${(h / 24).toFixed(1)} days` : `${Math.round(h)} h`);
-const kg = (v: number) => `${Math.round(v).toLocaleString('en-IN')} kg`;
+const kg = (v: number) => `${v.toLocaleString('en-IN', { maximumFractionDigits: 2 })} kg`;
 const pname = (id: string) => PARTY[id]?.name ?? id;
 const lname = (id: string) => LOC[id]?.name ?? id;
 
@@ -213,7 +214,7 @@ export function serviceFailures(inp: {
         `Leg ${l.seq} ${lname(l.from)} to ${lname(l.to)} with ${pname(l.partyId)}: planned to end ${iso(end.plannedAt)}, ended ${iso(end.act)} (from the shipment’s milestones)`,
         `The carrier’s own delay: ${hrs(ownH)}${lateStartH > 0 ? ` (ended ${hrs(lateEndH)} late, less ${hrs(lateStartH)} it started late)` : ''}`,
         `Guaranteed service on rate card v${card.version}: ${g.creditPct}% of base freight back when more than ${hrs(g.lateH)} late`,
-        `Base freight under the contract: ${money(base.amount, base.ccy)} (${base.why})`,
+        `Base freight under the contract: ${exactMoney(base.amount, base.ccy)} (${base.why})`,
       ];
       if (s.actualDelivery != null) {
         const allowH = shipSla(s).etaDriftH;
@@ -225,7 +226,7 @@ export function serviceFailures(inp: {
         );
         const ct = inp.contracts?.get(s.plan.clientId);
         const p = ct?.terms ? penaltyOf(s, ct.terms) : null;
-        if (p) ev.push(`The client contract’s late-delivery penalty on it: ₹${Math.round(p.amountInr).toLocaleString('en-IN')}`);
+        if (p) ev.push(`The client contract’s late-delivery penalty on it: ${exactMoney(p.amountInr, 'INR')}`);
       }
       out.push({
         id: fid(`sf:${s.id}:${l.seq}`),
@@ -323,7 +324,7 @@ export function demurrageDisputes(inp: {
           `Discharged at ${lname(l.to)} ${iso(disc.act)}${cus?.act != null ? `, customs cleared ${iso(cus.act)}` : ''} (from the shipment’s milestones)`,
           `Released ${iso(released)} ${rec ? `as recorded${rec.ref ? `, release reference ${rec.ref}` : ''}` : '(the AVAILABLE milestone)'}; planned ${hrs(plannedGapH)} after it was ready, so ${lostDays} whole day${lostDays === 1 ? '' : 's'} late`,
           `Gate-out ${iso(out_)}: ${days} days in the terminal, ${dm.freeDays} free (${card?.demurrage ? `rate card v${card.version}` : 'standard terms, no card'}), ${chargeable} chargeable`,
-          `Line ${m.n} billed ${money(m.amount, inv.ccy)}; ${disputedDays} day${disputedDays === 1 ? '' : 's'} × ${money(dm.perDay, dm.ccy)} × ${units} container${units === 1 ? '' : 's'} disputed`,
+          `Line ${m.n} billed ${exactMoney(m.amount, inv.ccy)}; ${disputedDays} day${disputedDays === 1 ? '' : 's'} × ${rateMoney(dm.perDay, dm.ccy)} × ${units} container${units === 1 ? '' : 's'} disputed`,
         ],
         at: inv.date,
         lines: [lineOf(inv, m)],
@@ -433,7 +434,7 @@ export function reweighs(inp: { ships: Map<string, ShipmentState>; invoices: Inv
         amount,
         amountInr: r2(conv(amount, inv.ccy, 'INR')),
         evidence: [
-          `Line ${m.n} “${m.description}”: ${money(m.amount, inv.ccy)} for ${kg(b)}, ${money(perKg, inv.ccy)} a kg`,
+          `Line ${m.n} “${m.description}”: ${exactMoney(m.amount, inv.ccy)} for ${kg(b)}, ${rateMoney(perKg, inv.ccy)} a kg`,
           ...w.notes,
           `Our chargeable weight ${kg(w.chargeableKg)} (${w.volumeKg != null && w.volumeKg > w.grossKg ? 'volume' : 'gross'}); ${kg(extra)} billed above it`,
         ],
@@ -518,7 +519,7 @@ export function volumeRebates(inp: {
   const out: Finding[] = [];
   for (const [key, g] of groups) {
     const ccy = g.lines[0].inv.ccy;
-    const amount = r2(g.lines.reduce((a, x) => a + x.owed, 0));
+    const amount = r2(g.lines.reduce((a, x) => a + r2(x.owed), 0));
     const clients = new Set(g.lines.map((x) => inp.ships.get(x.m.shipmentId!)?.plan.clientId));
     const one = g.lines.length === 1 ? inp.ships.get(g.lines[0].m.shipmentId!) : undefined;
     out.push({
@@ -538,7 +539,7 @@ export function volumeRebates(inp: {
         ...g.lines
           .slice(0, 15)
           .map(
-            (x) => `Invoice ${x.inv.number} line ${x.m.n}: billed ${money(x.m.amount, ccy)}, contract ${money(x.m.expected!, ccy)} less ${g.pct}% = ${money(x.m.expected! * (1 - g.pct / 100), ccy)}`,
+            (x) => `Invoice ${x.inv.number} line ${x.m.n}: billed ${exactMoney(x.m.amount, ccy)}, contract ${exactMoney(x.m.expected!, ccy)} less ${g.pct}% = ${exactMoney(x.m.expected! * (1 - g.pct / 100), ccy)}, ${exactMoney(x.owed, ccy)} to come back`,
           ),
         ...(g.lines.length > 15 ? [`and ${g.lines.length - 15} more lines`] : []),
       ].slice(0, 20),
@@ -608,9 +609,9 @@ export function indexErrors(inp: {
           amount: r2(over),
           amountInr: r2(conv(over, inv.ccy, 'INR')),
           evidence: [
-            `Line ${m.n} billed ${money(m.amount, inv.ccy)}`,
-            `The clause on rate card v${card.version} at the week’s diesel price: ${money(exp, inv.ccy)} (${e.why})`,
-            `${money(over, inv.ccy)} above the index`,
+            `Line ${m.n} billed ${exactMoney(m.amount, inv.ccy)}`,
+            `The clause on rate card v${card.version} at the week’s diesel price: ${exactMoney(m.amount - r2(over), inv.ccy)} (${e.why})`,
+            `${exactMoney(over, inv.ccy)} above the index`,
           ],
         });
       } else if (m.code === 'BASE' && inv.ccy === 'INR' && card.ccy !== 'INR' && m.expected != null && m.expected > 0) {
@@ -630,9 +631,9 @@ export function indexErrors(inp: {
           amount: r2(over),
           amountInr: r2(over),
           evidence: [
-            `Line ${m.n} billed ₹${r2(m.amount).toLocaleString('en-IN')} for ${money(inCard, card.ccy)} on rate card v${card.version}: ₹${(m.amount / inCard).toFixed(2)} to the ${card.ccy}`,
-            `Finance’s rate on ${iso(inv.date)}: ₹${f.rate.toFixed(2)} to the ${card.ccy} (entered for ${iso(f.date)})`,
-            `₹${r2(over).toLocaleString('en-IN')} above the amount at that rate`,
+            `Line ${m.n} billed ${exactMoney(m.amount, 'INR')} for ${exactMoney(inCard, card.ccy)} on rate card v${card.version}: ${rateMoney(m.amount / inCard, 'INR')} to the ${card.ccy}`,
+            `Finance’s rate on ${iso(inv.date)}: ${rateMoney(f.rate, 'INR')} to the ${card.ccy} (entered for ${iso(f.date)})`,
+            `${exactMoney(over, 'INR')} above the amount at that rate`,
           ],
         });
       }
@@ -685,9 +686,9 @@ export function overpayments(inp: { invoices: InvoiceState[]; runs: PayRunState[
         amount: r2(p.amountInr),
         amountInr: r2(p.amountInr),
         evidence: [
-          k.startsWith('no|') ? `The same invoice number ${i.number} was received twice` : `Invoice ${i.number} has the same lines and total (${money(i.total, i.ccy)}) as ${first.number}`,
-          `${first.number} dated ${iso(first.date)} paid in run ${p0.run.number} on ${iso(p0.run.payOn)}: ₹${r2(p0.amountInr).toLocaleString('en-IN')}`,
-          `${i.number} dated ${iso(i.date)} paid in run ${p.run.number} on ${iso(p.run.payOn)}: ₹${r2(p.amountInr).toLocaleString('en-IN')}`,
+          k.startsWith('no|') ? `The same invoice number ${i.number} was received twice` : `Invoice ${i.number} has the same lines and total (${exactMoney(i.total, i.ccy)}) as ${first.number}`,
+          `${first.number} dated ${iso(first.date)} paid in run ${p0.run.number} on ${iso(p0.run.payOn)}: ${exactMoney(p0.amountInr, 'INR')}`,
+          `${i.number} dated ${iso(i.date)} paid in run ${p.run.number} on ${iso(p.run.payOn)}: ${exactMoney(p.amountInr, 'INR')}`,
         ],
         at: p.run.payOn,
         lines: i.lines.map((l) => ({
@@ -716,8 +717,8 @@ export function overpayments(inp: { invoices: InvoiceState[]; runs: PayRunState[
       amount: r2(over),
       amountInr: r2(over),
       evidence: [
-        `Paid ₹${r2(p.amountInr).toLocaleString('en-IN')} in run ${p.run.number} on ${iso(p.run.payOn)}`,
-        `Approved now at ${money(i.approvedAmount, i.ccy)} (₹${r2(approvedInr).toLocaleString('en-IN')})${i.credit ? `, after a credit of ${money(i.credit, i.ccy)} settled` : ''}${i.approvedAt ? ` on ${iso(i.approvedAt)}` : ''}`,
+        `Paid ${exactMoney(p.amountInr, 'INR')} in run ${p.run.number} on ${iso(p.run.payOn)}`,
+        `Approved now at ${exactMoney(i.approvedAmount, i.ccy)} (${exactMoney(approvedInr, 'INR')})${i.credit ? `, after a credit of ${exactMoney(i.credit, i.ccy)} settled` : ''}${i.approvedAt ? ` on ${iso(i.approvedAt)}` : ''}`,
       ],
       at: p.run.payOn,
       lines: [],
@@ -740,8 +741,8 @@ export function overpayments(inp: { invoices: InvoiceState[]; runs: PayRunState[
       amount: over,
       amountInr: r2(conv(over, i.ccy, 'INR')),
       evidence: [
-        `The lines of ${i.number} come to ${money(i.approvedAmount - over, i.ccy)}; its total says ${money(i.total, i.ccy)}`,
-        `Approved for ${money(i.approvedAmount, i.ccy)}${i.approvedAt ? ` on ${iso(i.approvedAt)}` : ''}${p ? `, paid in run ${p.run.number} on ${iso(p.run.payOn)}` : ', not paid yet'}`,
+        `The lines of ${i.number} come to ${exactMoney(i.approvedAmount - over, i.ccy)}; its total says ${exactMoney(i.total, i.ccy)}`,
+        `Approved for ${exactMoney(i.approvedAmount, i.ccy)}${i.approvedAt ? ` on ${iso(i.approvedAt)}` : ''}${p ? `, paid in run ${p.run.number} on ${iso(p.run.payOn)}` : ', not paid yet'}`,
       ],
       at: i.approvedAt ?? i.date,
       lines: [],
@@ -928,10 +929,10 @@ export function gstFindings(invoices: InvoiceState[], statements: Map<string, Gs
         amount,
         amountInr: amount,
         evidence: [
-          `Invoice ${r.number} dated ${iso(r.date)}: GST billed ₹${r.taxInr.toLocaleString('en-IN')}${r.gstin ? `, carrier GSTIN ${r.gstin}` : ', no carrier GSTIN on record (matched by invoice number only)'}`,
+          `Invoice ${r.number} dated ${iso(r.date)}: GST billed ${exactMoney(r.taxInr, 'INR')}${r.gstin ? `, carrier GSTIN ${r.gstin}` : ', no carrier GSTIN on record (matched by invoice number only)'}`,
           r.status === 'missing'
             ? `Not found among the ${st.rows.length} rows of the supplier statement imported from “${st.via}”`
-            : `The supplier statement imported from “${st.via}” shows ₹${(r.statementTaxInr ?? 0).toLocaleString('en-IN')}`,
+            : `The supplier statement imported from “${st.via}” shows ${exactMoney(r.statementTaxInr ?? 0, 'INR')}`,
           'Ask the carrier to file or correct its return; the credit can be taken once it shows',
         ],
         at: r.date,
@@ -1128,7 +1129,7 @@ export function postPaymentAudit(
       amount,
       amountInr: r2(conv(amount, i.ccy, 'INR')),
       evidence: [
-        `Approved at ${money(i.approvedAmount!, i.ccy)}, all it billed${i.approvedAt ? `, on ${iso(i.approvedAt)}` : ''}`,
+        `Approved at ${exactMoney(i.approvedAmount!, i.ccy)}, all it billed${i.approvedAt ? `, on ${iso(i.approvedAt)}` : ''}`,
         ...g.f.slice(0, 18).map((f) => `${f.charge} (${f.ref}): ${f.evidence}`),
       ].slice(0, 20),
       at: i.date,

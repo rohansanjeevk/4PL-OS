@@ -1,3 +1,4 @@
+import { rateMoney } from '@/kernel/intl';
 import { describe, example } from '@/kernel/freetime';
 import { useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
@@ -5,7 +6,6 @@ import { AiError, getSample } from '@/kernel/ai';
 import { readContractWithClaude, readPdf } from '@/kernel/aitasks';
 import { SAMPLE_CONTRACT, draftCards, readByRules, verify, type Reading, type Term } from '@/kernel/contract';
 import { LOC, LOCATIONS, PARTIES, PARTY } from '@/kernel/ref';
-import { money } from '@/kernel/audit';
 import { Btn, cx, Waiting } from './bits';
 
 const toDay = (t?: number) => (t == null ? '' : new Date(t).toISOString().slice(0, 10));
@@ -214,7 +214,7 @@ export function ContractReader({ onClose }: { onClose: () => void }) {
                   </span>{' '}
                   <span className="text-muted">
                     · version {c.version}
-                    {c.version > 1 ? ' (replaces the current card)' : ''} · {Object.entries(c.base).map(([e, v]) => `${money(v, c.ccy)} per ${e === '*' ? c.basis : e}`).join(', ')}
+                    {c.version > 1 ? ' (replaces the current card)' : ''} · {Object.entries(c.base).map(([e, v]) => `${rateMoney(v, c.ccy)} per ${e === '*' ? c.basis : e}`).join(', ')}
                     {c.charges.length ? ` · ${c.charges.length} surcharge${c.charges.length === 1 ? '' : 's'}` : ''}
                     {c.containerTerms?.map(t => <span key={describe(t)}> · {describe(t)}</span>)}
                     {c.demurrage ? ` · demurrage ${c.demurrage.freeDays} days free` : ''}

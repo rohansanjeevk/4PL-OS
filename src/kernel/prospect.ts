@@ -11,6 +11,7 @@
 //
 // Pure: the screen (ui/ProspectAudit.tsx) reads the files with the spreadsheet importer and shows the report.
 import type { KernelEvent, LegState, MilestoneCode, Mode, ShipmentState } from './types';
+import { exactMoney, rateMoney } from './intl';
 import { CHARGE_LABEL, chargeFromText, conv, matchInvoices, money, projectAudit, toleranceFor, totalGap, type ChargeCode, type Invoice, type InvoiceLine, type LineMatch, type RateCard, type RateCharge } from './audit';
 import { fxRate, type Ccy, type LoadState } from './orders';
 import type { ExtraCharge } from './surcharges';
@@ -1033,7 +1034,7 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
           const due = conv(row.rate! * units, row.ccy, inv.ccy);
           const over = m.amount - due;
           const slack = Math.max(conv(toleranceFor(m.code, inr(due, inv.ccy)), 'INR', inv.ccy), 0.5);
-          m = { ...m, status: Math.abs(over) <= slack ? 'ok' : over > 0 ? 'over' : 'under', expected: due, variance: over, why: `The agreement has “${row.name ?? CHARGE_LABEL[m.code]}” at ${money(row.rate!, row.ccy)} per ${row.per || 'shipment'}${units !== 1 ? ` × ${units.toLocaleString('en-IN')}` : ''}` };
+          m = { ...m, status: Math.abs(over) <= slack ? 'ok' : over > 0 ? 'over' : 'under', expected: due, variance: over, why: `The agreement has “${row.name ?? CHARGE_LABEL[m.code]}” at ${rateMoney(row.rate!, row.ccy)} per ${row.per || 'shipment'}${units !== 1 ? ` × ${units.toLocaleString('en-IN')}` : ''}` };
         } else if (!again && m.status === 'no-evidence' && !row && !(rowsOf.get(`${card.id}|${card.validFrom}|${card.validTo}`) ?? []).some((r) => r.code === m.code || r.name === ANY_CHARGE)) {
           // no dates would settle it: the agreement has no such charge at all
           m = { ...m, status: 'unexpected', expected: 0, variance: m.amount, why: `The agreement has no ${CHARGE_LABEL[m.code].toLowerCase()}` };
@@ -1121,7 +1122,7 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
             break;
           }
           if (kind === 'rate' && assumed.has(`${m.shipmentId}|${inv.partyId}`)) {
-            ask('rate', m.variance, `Billed ${money(m.amount, inv.ccy)}. The bill doesn’t say which vehicle or container it was. ${g.carrier.trim()} has one rate for this lane, ${money(m.expected ?? 0, inv.ccy)} for ${sizeName(listed, card, equipment)}: was it that one?`);
+            ask('rate', m.variance, `Billed ${exactMoney(m.amount, inv.ccy)}. The bill doesn’t say which vehicle or container it was. ${g.carrier.trim()} has one rate for this lane, ${exactMoney(m.expected ?? 0, inv.ccy)} for ${sizeName(listed, card, equipment)}: was it that one?`);
             break;
           }
           add(kind, Math.max(0, m.variance), `${m.why}. Billed ${money(m.amount, inv.ccy)}, the contract supports ${money(m.expected ?? 0, inv.ccy)}${kind === 'rate' ? '. Was a special price agreed for this load?' : ''}`, m.expected);
@@ -1173,8 +1174,8 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
           checkedLines--;
           checkedInr -= inr(m.amount, inv.ccy);
           skip(MINIMUM_UNKNOWN, worked);
-        } else if (off && should > worked) add('arithmetic', diff, `${pl.qty.toLocaleString('en-IN')} × ${money(pl.unitRate, inv.ccy)} is ${money(worked, inv.ccy)} and the minimum charge is ${money(should, inv.ccy)}; the line says ${money(m.amount, inv.ccy)}`, should);
-        else if (off) add('arithmetic', diff, `${pl.qty.toLocaleString('en-IN')} × ${money(pl.unitRate, inv.ccy)} is ${money(should, inv.ccy)}; the line says ${money(m.amount, inv.ccy)}`, should);
+        } else if (off && should > worked) add('arithmetic', diff, `${pl.qty.toLocaleString('en-IN')} × ${rateMoney(pl.unitRate, inv.ccy)} is ${exactMoney(worked, inv.ccy)} and the minimum charge is ${exactMoney(should, inv.ccy)}; the line says ${exactMoney(m.amount, inv.ccy)}`, should);
+        else if (off) add('arithmetic', diff, `${pl.qty.toLocaleString('en-IN')} × ${rateMoney(pl.unitRate, inv.ccy)} is ${exactMoney(should, inv.ccy)}; the line says ${exactMoney(m.amount, inv.ccy)}`, should);
       }
     }
     // the invoice's own total against its lines
@@ -1184,7 +1185,7 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
       const diff = totalGap(stated, g.lines, inv.ccy) ?? 0; // the audit's own rule (#1423)
       const column = g.lines.find((l) => l.gap?.column)?.gap?.column;
       if (diff > 0 && column) {
-        queries.push({ id: `${inv.id}:total`, kind: 'total', carrier: g.carrier.trim(), invoice: g.number, date: inv.date, ref: '', row: g.lines[0].row, ccy: inv.ccy, amount: r2(diff), amountInr: Math.round(inr(diff, inv.ccy)), why: `The total is ${money(diff, inv.ccy)} more than the charges read, which is what “${column}” holds. Is that a charge?` });
+        queries.push({ id: `${inv.id}:total`, kind: 'total', carrier: g.carrier.trim(), invoice: g.number, date: inv.date, ref: '', row: g.lines[0].row, ccy: inv.ccy, amount: r2(diff), amountInr: Math.round(inr(diff, inv.ccy)), why: `The total is ${exactMoney(diff, inv.ccy)} more than the charges read, which is what “${column}” holds. Is that a charge?` });
       } else if (diff > 0) {
         findings.push({ id: `${inv.id}:total`, kind: 'arithmetic', basis: 'contract', carrier: g.carrier.trim(), invoice: g.number, date: inv.date, ref: '', row: g.lines[0].row, charge: 'Invoice total', ccy: inv.ccy, billed: stated, expected: r2(sum), recoverable: r2(diff), recoverableInr: Math.round(inr(diff, inv.ccy)), evidence: `The invoice total is ${money(stated, inv.ccy)}; its lines add up to ${money(sum, inv.ccy)}` });
       }
@@ -1380,7 +1381,7 @@ function reasonGroup(reason: string) {
 }
 function assumptions(pack: ProspectPack): string[] {
   const out = [
-    `Amounts in other currencies are shown in rupees at ${money(fxRate('USD'), 'INR')} a US dollar and ${money(fxRate('EUR'), 'INR')} a euro.`,
+    `Amounts in other currencies are shown in rupees at ${rateMoney(fxRate('USD'), 'INR')} a US dollar and ${rateMoney(fxRate('EUR'), 'INR')} a euro.`,
     'The amounts are what the rate cards and the invoices themselves support. Differences inside the audit’s tolerance (base freight within 2%, or ₹500 on a larger line — the fixed amount is capped at 5% of the line; surcharges within 3 to 5%) are not counted.',
     'Charges the contract does not allow assume the rate sheet lists every charge the contract allows; that part is shown on its own.',
     'GST on a rupee bill is taken as right when it is 5 or 18% of everything, or 5% of the freight and 18% of the other charges, or 12% on a bill before 22 September 2025. Tax above 18% of everything is a finding; any other amount is asked about. A carrier marked reverse charge should bill none.',

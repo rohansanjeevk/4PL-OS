@@ -69,7 +69,7 @@ const mar = (d: number) => Date.UTC(2026, 2, d);
   const age = ageing(L.cases, jan(25));
   ok('ageing counts open cases only, by carrier', age.length === 1 && age[0].n === 1 && age[0].total === 3000 && age[0].askedInr[0] === 3000);
   const draft = chaseDraft(c, jan(25));
-  ok('the chase draft names the amount and the evidence', draft.body.includes('3,000 INR') && draft.body.includes('evidence for C') && !draft.body.includes('Practice'));
+  ok('the chase draft names the amount and the evidence', draft.body.includes('asking for ₹3,000: ') && draft.body.includes('evidence for C') && !draft.body.includes('Practice'));
 }
 
 // ---------- open from audit and claims ----------
