@@ -13,12 +13,18 @@ export interface JourneySceneProps {
   knownAt: (sid: string) => number;
 }
 const WATER = sceneFile<JourneySceneProps>(() => import('./scenes/WaterJourney'));
+const ENGRAVED = sceneFile<JourneySceneProps>(() => import('./scenes/EngravedJourney'));
 
 export function JourneyScene(p: JourneySceneProps) {
-  const has = hasWater(useLookName());
-  const Scene = useScene(WATER, has, false);
-  if (!has || Scene === 'none') return null;
-  if (Scene === 'waiting') return <div data-testid="water-journey-space" className="h-[273px] border-b border-line sm:h-[239px]" />;
+  const look = useLookName();
+  const file = hasWater(look) ? WATER : look === 'engraved' ? ENGRAVED : null;
+  return file && <Shown key={file === WATER ? 'water' : look} {...p} file={file} />;
+}
+
+function Shown({ file, ...p }: JourneySceneProps & { file: typeof WATER }) {
+  const Scene = useScene(file, true, false);
+  if (Scene === 'none') return null;
+  if (Scene === 'waiting') return <div data-testid="journey-space" className="h-[273px] border-b border-line sm:h-[239px]" />;
   return (
     <OrElse instead={null}>
       <Scene {...p} />

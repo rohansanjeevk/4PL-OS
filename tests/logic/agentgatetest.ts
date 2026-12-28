@@ -6,7 +6,7 @@ import { sharedAt } from './_shared';
 import type { KernelEvent } from '../../src/kernel/types';
 import { ADMIN_ONLY_AWAITING_DB, allowsEvent, refused, type Role } from '../../src/kernel/roles';
 import { AGENT, ROOM } from '../../src/kernel/ops';
-import { checkedWords, deskActor, effectId, makeFacts, type AgentFacts, type Draft, type DutyModule } from '../../src/kernel/agents/contract';
+import { checkedWords, deskActor, effectId, makeFacts, proposalId, type AgentFacts, type Draft, type DutyModule } from '../../src/kernel/agents/contract';
 import { DUTIES, DUTY_IDS, EXISTING, mayWriteAlone, SPENDS } from '../../src/kernel/agents/registry';
 import { agentStandings, comparedCases, foldedProjection, isStopped, limitsOf, modeOf, projectAgents, projectAgentsFolded, shipmentEvents, waitingFor, type AgentBook } from '../../src/kernel/agents/book';
 import { rng } from '../../src/kernel/ids';
@@ -239,5 +239,51 @@ ok('anything done alone outside the settings then in force is marked, not hidden
   ok('a folded projection reads the log it is given, not an earlier same-length one',
     notices(evs) === evs.filter((e) => e.type === 'MILESTONE').map((e) => e.recordedAt).join(',') &&
     notices(other) === other.filter((e) => e.type === 'MILESTONE').map((e) => e.recordedAt).join(','));
+}
+// ---------- proposing only what changed gives the same drafts (#1543, second slice) ----------
+{
+  let full = 0;
+  const inc: DutyModule = {
+    ...audit,
+    propose: (f, n, pol) => (full++, audit.propose(f, n, pol)),
+    proposeChanged: (f, n, pol, ch) =>
+      ch.timeChanged
+        ? null
+        : [...ch.last.filter((d) => !ch.ids.has(d.target.id)), ...audit.propose(f, n, pol).filter((d) => ch.ids.has(d.target.id))].sort((a, b) => (a.target.id < b.target.id ? -1 : 1)),
+    draftStands: (p, appended) => appended.every((e) => e.aggregateId !== p.target.id && (e as { invoiceId?: string }).invoiceId !== p.target.id),
+  };
+  const mods2 = { 'finance.audit': inc };
+  const log2: KernelEvent[] = [sharedAt(T0), inv('J1', 100), inv('J2', 200)];
+  let now2 = T0 + H;
+  const ctx2 = (): GateCtx => ({ facts: makeFacts({ events: [...log2], shipments: new Map(), exceptions: [], staging: [], incidents: [], workspace: 'sandbox' }), role: 'admin', me: 'admin', now: now2, runner: 'page' });
+  const put2 = (evs: KernelEvent[]) => {
+    const c = ctx2();
+    if (isAgentDoc(evs)) guardAgents(evs, mods2, c);
+    log2.push(...evs);
+  };
+  put2([modeEvent(D, 'propose', ctx2())]);
+  put2(recordRun(mods2, ctx2()));
+  const afterFirst = full;
+  // an unrelated invoice arrives; deciding J1 must not ask for every draft again
+  log2.push(inv('J3', 300, now2));
+  const j1 = waitingFor(projectAgents(log2)).find((p) => p.target.id === 'J1')!;
+  put2(decideEvents(j1.id, 'approved', undefined, mods2, ctx2()));
+  ok('verifying one proposal after an unrelated event does not re-propose everything', full === afterFirst, `${full} full proposes`);
+  // the next run proposes only the changed target, with the same ids a full run gives
+  const evs = recordRun(mods2, ctx2());
+  put2(evs);
+  const want = audit.propose(ctx2().facts, now2, { mode: 'propose', limits: loose }).map((d) => proposalId(D, d, false)).sort();
+  const got = waitingFor(projectAgents(log2)).map((p) => p.id).sort();
+  ok('proposing only what changed gives the same waiting proposals as a full run', JSON.stringify(got) === JSON.stringify(want.filter((id) => id !== j1.id)), `${got} vs ${want}`);
+  ok('and the full propose was not run for it', full === afterFirst);
+  // a moved moment is asked in full
+  now2 += H;
+  put2(recordRun(mods2, ctx2()));
+  ok('a moved moment falls back to proposing in full', full === afterFirst + 1);
+  // a same-length log with the same ids but different events is not the last look's log
+  const other: KernelEvent[] = [log2[0], inv('J1', 999), inv('J2', 200)];
+  const ctx3 = (): GateCtx => ({ facts: makeFacts({ events: other, shipments: new Map(), exceptions: [], staging: [], incidents: [], workspace: 'sandbox' }), role: 'admin', me: 'admin', now: now2, runner: 'page' });
+  recordRun(mods2, ctx3());
+  ok('a divergent log with the same ids rebuilds instead of reusing the last look', full === afterFirst + 2);
 }
 done();

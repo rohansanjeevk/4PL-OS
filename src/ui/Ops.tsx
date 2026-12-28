@@ -1,3 +1,4 @@
+import { habitFileSoon } from './habitFile';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { checkMoves, type Fault } from '@/kernel/checker';
 import { useKernel } from '@/kernel/kernel';
@@ -47,7 +48,7 @@ const LEVELS: { v: Limits['level']; label: string; what: string }[] = [
 const PlanHabits = lazy(() => import('./HabitLines').then((m) => ({ default: m.PlanHabits })));
 const TeachRoutine = lazy(() => import('./TeachRoutine').then((m) => ({ default: m.TeachRoutine })));
 const ExposureLine = lazy(() => import('./Exposure').then((m) => ({ default: m.ExposureLine })));
-const AgentDesk = lazy(() => import('./AgentDesk').then((m) => ({ default: m.AgentDesk })));
+const AgentDesk = lazy(() => Promise.all([import('./AgentDesk'), habitFileSoon()]).then(([m]) => ({ default: m.AgentDesk }))); // both files at once
 
 /** The room for incidents, and the control room for the agents' everyday work (#1181). */
 export function Ops() {
