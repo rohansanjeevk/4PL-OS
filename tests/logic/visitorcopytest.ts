@@ -1,6 +1,6 @@
 // Whose store the artifact opens (#1623): the team's for whoever may write to it, a copy of their own for everybody else, who
 // never read the team's. The stand-in follows the platform's documentation: `can` answers null to somebody outside the team, a
-// refused write is `invalid_argument`, and a read is never refused, it only comes back empty.
+// refused write fails with a code that has varied (`not-found` seen, `invalid_argument` documented), and a read is never refused, it only comes back empty.
 import { ok, done } from './_ok';
 import { connect, openOwnCopy, type Backend } from '../../src/kernel/store';
 
@@ -14,13 +14,13 @@ const page = Object.assign(new EventTarget(), { setTimeout: globalThis.setTimeou
 Object.defineProperty(globalThis, 'window', { configurable: true, value: page });
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-interface Who { user?: object | null; userMs?: number; db?: boolean; dbMs?: number; writes?: 'yes' | 'no' | 'down'; throws?: boolean }
+interface Who { user?: object | null; userMs?: number; db?: boolean; dbMs?: number; writes?: 'yes' | 'no' | 'down'; code?: string | null; throws?: boolean }
 let read = 0;
 let touched: string[] = [];
 function enter(w: Who) {
   read = 0;
   touched = [];
-  const refuse = () => (w.writes === 'no' ? Promise.reject({ code: 'invalid_argument' }) : w.writes === 'down' ? Promise.reject({ code: 'unavailable' }) : Promise.resolve());
+  const refuse = () => (w.writes === 'no' ? Promise.reject(w.code === null ? new TypeError('Failed to fetch') : { code: w.code ?? 'not-found' }) : w.writes === 'down' ? Promise.reject({ code: 'unavailable' }) : Promise.resolve());
   const db = {
     collection: () => ({ onSnapshot: (cb: (s: unknown) => void) => (read++, cb({ docs: [{ id: 'team', data: () => ({ team: true }) }], metadata: { fromCache: false } }), () => {}) }),
     doc: (path: string) => ({ set: () => (touched.push(`set ${path}`), refuse()), delete: () => (touched.push(`delete ${path}`), refuse()) }),
@@ -48,6 +48,14 @@ fresh(); enter({ user: person(false), dbMs: 5000 });
 { const r = await took(() => connect(3000)); ok('at once, without waiting for a slow store', own(r.b) && r.ms < 300, `${r.ms} ms`); }
 fresh(); enter({ user: person(null), writes: 'no' });
 ok('a signed-in stranger the platform says nothing about is refused a write, so gets their own copy', own(await connect(200)) && touched.length === 1 && touched[0].startsWith('delete '), touched.join());
+for (const code of ['not-found', 'not_found', 'invalid_argument', 'invalid-argument', 'permission_denied', 'permission-denied', 'something_new']) {
+  fresh(); enter({ user: person(null), writes: 'no', code });
+  ok(`a write refused with ${code} is a no`, own(await connect(200)));
+}
+for (const code of ['unavailable', 'resource_exhausted', 'resource-exhausted', 'cancelled', 'revoked', null]) {
+  fresh(); enter({ user: person(null), writes: 'no', code });
+  ok(`one that fails with ${code ?? 'no code, a lost connection'} settles nothing, so it is as before`, (await connect(200)).mode === 'shared');
+}
 fresh(); enter({ user: person(null), writes: 'yes' });
 ok('a contributor the platform says nothing about still opens the team’s store', (await connect(200)).mode === 'shared');
 fresh(); enter({ user: person(null, true), writes: 'no' });

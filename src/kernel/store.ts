@@ -280,8 +280,9 @@ function localBackend(): Backend {
 // in this browser and never reads the team's. The platform says who may write in one of three ways:
 //   yes or no       `can('data.write')`
 //   nothing (null)  a visitor from outside the team, above all: then an editor or the owner may, and anybody else is asked of
-//                   the store itself, by deleting a document that never existed. That reads nothing and changes nothing, and
-//                   the store refuses it (`invalid_argument`) to whoever may not write. A read is never refused: somebody shut
+//                   the store itself, by deleting a document that never existed. That reads nothing and changes nothing. It
+//                   goes through for whoever may write, and is refused to anybody else (seen as `not-found` on the real
+//                   store, documented as `invalid_argument`), so any refusal that will not pass by itself is a no. A read is never refused: somebody shut
 //                   out sees an empty store, which would look like lost work or a dead app
 // What cannot be settled is treated as before: the team's store.
 const TEAM_KEY = 'fourpl.team'; // this browser has opened the team's store before
@@ -294,6 +295,10 @@ const teamHere = () => {
 };
 const within = <T>(p: Promise<T>, ms: number): Promise<T | null> => Promise.race([p.catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), ms))]);
 
+/** Failures that say nothing about the person: they pass, or the connection went. An error with no code is one of them. */
+const PASSING = new Set(['unavailable', 'resource_exhausted', 'cancelled', 'aborted', 'deadline_exceeded', 'timeout', 'revoked']);
+const passing = (e: any) => typeof e?.code !== 'string' || PASSING.has(e.code.toLowerCase().replace(/-/g, '_'));
+
 async function mayWrite(user: Promise<any>, db: Promise<any>, ms: number): Promise<boolean | null> {
   const u = await user;
   const said = await u?.can?.('data.write');
@@ -304,7 +309,7 @@ async function mayWrite(user: Promise<any>, db: Promise<any>, ms: number): Promi
   return within(
     d.doc('events/_may-this-person-write').delete().then(
       () => true,
-      (e: any) => (e?.code === 'invalid_argument' ? false : null),
+      (e: any) => (passing(e) ? null : false),
     ),
     ms,
   );

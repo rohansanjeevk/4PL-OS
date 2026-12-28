@@ -10,7 +10,7 @@ async function platform(page: Page, o: { can: boolean | null; dbMs?: number; wri
     w.__teamReads = 0;
     const db = {
       collection: () => ({ onSnapshot: (cb: any) => { w.__teamReads++; setTimeout(() => cb({ docs: [], metadata: { fromCache: false } }), 5); return () => {}; } }),
-      doc: () => ({ set: async () => { if (!o.writes) throw { code: 'invalid_argument' }; }, delete: async () => { if (!o.writes) throw { code: 'invalid_argument' }; } }),
+      doc: () => ({ set: async () => { if (!o.writes) throw { code: 'invalid_argument' }; }, delete: async () => { if (!o.writes) throw { code: 'not-found' }; } }),
     };
     const user = { can: async () => o.can, canEdit: async () => false, isOwner: async () => false, id: async () => 'u_1' };
     w.claude = { use: async (n: string) => (n === 'user' ? user : n === 'db' ? (await new Promise((r) => setTimeout(r, o.dbMs ?? 5)), db) : null) };
@@ -29,6 +29,7 @@ for (const can of [false, null])
     await expect(page.locator('main')).toContainText('Kept in this browser only, the Live workspace included.');
     await expect(page.locator('main')).toContainText('clearing this browser’s data clears it');
     expect(await reads(page)).toBe(0);
+    await expect(page.locator('header').getByText('Practice copy, in this browser')).toBeVisible();
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/data-1440.png` });
     await page.waitForTimeout(1500);
     await page.reload();
@@ -52,6 +53,7 @@ test('on a slow line a new visitor can start at once, and a team member is told 
   const { page } = app;
   await platform(page, { can: null, dbMs: 600_000 });
   await app.open();
+  await expect(page.getByText('Opening 4PL OS…')).toBeVisible();
   const card = page.getByRole('status').filter({ hasText: 'You can start now' });
   await expect(card).toBeVisible({ timeout: 6000 });
   for (const [w, h] of [[1440, 1000], [390, 844]] as const)
@@ -68,6 +70,7 @@ test('on a slow line a new visitor can start at once, and a team member is told 
 
   await page.evaluate(() => localStorage.setItem('fourpl.team', '1'));
   await page.reload();
+  await expect(page.getByText('Connecting to the shared store…')).toBeVisible();
   await expect(page.getByText('Your work is not lost')).toBeVisible({ timeout: 6000 });
   await page.waitForTimeout(15_000); // past the wait after which a new visitor's copy opens
   await expect(page.getByText('Your work is not lost')).toBeVisible();
