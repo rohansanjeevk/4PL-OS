@@ -1,7 +1,7 @@
 // Time formatting on screens (src/ui/format.ts): relative times, durations, local times at a place and
 // signed hours of drift. Pure functions, so every expected string is exact.
 import { ok, done } from './_ok';
-import { rel, dur, abs, absAt, day, signedH } from '../../src/ui/format';
+import { rel, dur, abs, absAt, day, signedH, took } from '../../src/ui/format';
 
 const M = 60_000;
 const H = 60 * M;
@@ -51,5 +51,8 @@ const rotterdam = absAt(t, 'NLRTM');
 ok('absAt: another time zone gives another clock', rotterdam.includes('07:00') && rotterdam.endsWith('Rotterdam local'), rotterdam);
 ok('absAt: an unknown place falls back to the plain time', absAt(t, 'NOWHERE') === abs(t) && absAt(t) === abs(t));
 ok('day: day and short month', /^17 Dec$/.test(day(Date.UTC(2026, 11, 17, 12))), day(Date.UTC(2026, 11, 17, 12)));
+
+// took: a solving time, never with the clock's decimals (#1575)
+for (const [ms, says] of [[0, 'under 1 ms'], [0.3000000002793968, 'under 1 ms'], [1, '1 ms'], [12.700000000186265, '13 ms'], [1234.5678, '1,235 ms']] as const) ok(`took ${ms}`, took(ms) === says, took(ms));
 
 done();

@@ -18,6 +18,9 @@ export function rel(t: number, now: number): string {
   return `${p}${Math.round(a / (24 * H))}d${s}`;
 }
 
+/** How long a computation took, in whole milliseconds. */
+export const took = (ms: number) => (ms < 1 ? 'under 1 ms' : `${Math.round(ms).toLocaleString('en-IN')} ms`);
+
 export function dur(ms: number): string {
   const a = Math.abs(ms);
   const all = Math.round(a / MIN);
