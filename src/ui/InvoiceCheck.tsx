@@ -19,6 +19,7 @@ import { Btn, cx, Stat, Waiting } from './bits';
 import { loadXlsx, readFileRows, saveFile } from './xlsx';
 import { day } from './format';
 import { prospectErrorText } from './prospectErrorText';
+import { FILE_HELP, labelOf, plainly, termsIn } from './freightwords';
 
 // only a prospect with PDFs needs the reader and its table
 const PdfReview = lazy(() => import('./ProspectPdf').then((m) => ({ default: m.PdfReview })));
@@ -286,8 +287,17 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
       try {
         const pack: ProspectPack = { lines: reads.invoices?.items ?? [], rates: reads.rates?.items ?? [], legs: reads.shipments?.items ?? [], simulated: st.simulated, files: ORDER.map((f) => st.files[f]?.name).filter(Boolean) as string[] };
         const report = auditProspect(pack, Date.now());
-        const name = (s: string) => (words.rateSheet ? s.replaceAll('Prospect rate sheet', words.rateSheet) : s);
-        set({ ...kept, report: { ...report, findings: report.findings.map((f) => ({ ...f, evidence: name(f.evidence) })), queries: report.queries.map((q) => ({ ...q, why: name(q.why) })) } });
+        const say = (s: string) => plainly(words.rateSheet ? s.replaceAll('Prospect rate sheet', words.rateSheet) : s);
+        set({
+          ...kept,
+          report: {
+            ...report,
+            findings: report.findings.map((f) => ({ ...f, evidence: say(f.evidence) })),
+            queries: report.queries.map((q) => ({ ...q, why: say(q.why) })),
+            unchecked: report.unchecked.map((u) => ({ ...u, reason: say(u.reason) })),
+            uncheckedByReason: report.uncheckedByReason.map((u) => ({ ...u, reason: say(u.reason) })),
+          },
+        });
       } catch {
         setErr(words.failed);
       } finally {
@@ -330,8 +340,8 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
     <>
       {st.report && (
         <div ref={around} tabIndex={-1} className="outline-none">
-          {next}
-          <Report r={st.report} who={st.who.trim() || words.who.none} words={words} rates={!!st.files.rates} page={!!layout} from={st.files.invoices?.pdf?.from} />
+          {!(st.report && heldOf(st.report)) && next}
+          {heldOf(st.report) ? <Held h={heldOf(st.report)!} /> : <Report r={st.report} who={st.who.trim() || words.who.none} words={words} rates={!!st.files.rates} page={!!layout} from={st.files.invoices?.pdf?.from} />}
         </div>
       )}
     </>
@@ -418,7 +428,7 @@ function FileSlot({ f, bare, help, slot, result, busy, onOpen, onReview, onMap, 
   return (
     <section className={cx('space-y-2', !bare && 'bg-bg p-5')} aria-label={spec.label}>
       {!bare && <h2 className="text-section font-semibold">{spec.label}</h2>}
-      {!bare && <p className="text-[12px] text-muted">{help ?? spec.help}</p>}
+      {!bare && <p className="text-[12px] text-muted">{help ?? (f === 'shipments' ? spec.help : FILE_HELP[f])}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <label className={cx('inline-flex cursor-pointer items-center rounded-[4px] border border-line bg-raise font-medium hover:bg-hover', bare ? 'min-h-11 px-4 text-body focus-within:ring-2 focus-within:ring-ai' : 'h-7 px-2.5 text-[12.5px]')}>
           {fromPdf ? 'Add PDFs or choose another file' : slot ? 'Choose another file' : takesPdf ? 'Choose PDFs, or an Excel or CSV file' : 'Choose a file'}
@@ -445,24 +455,24 @@ function FileSlot({ f, bare, help, slot, result, busy, onOpen, onReview, onMap, 
       {slot && result && (
         <>
           <p className={cx('text-[12.5px]', result.errors.length ? 'text-amber' : 'text-muted')} data-testid={`prospect-${f}-read`}>
-            {slot.name}: {result.items.length.toLocaleString('en-IN')} of {result.rows.toLocaleString('en-IN')} rows read{result.errors.length ? `; ${result.errors.length} problems, those rows are left out` : ''}
+            {slot.name}: {result.items.length.toLocaleString('en-IN')} of {result.rows.toLocaleString('en-IN')} rows read{result.errors.length ? `; ${result.errors.length.toLocaleString('en-IN')} problem${result.errors.length === 1 ? ', and that row is' : 's, and those rows are'} left out` : ''}
           </p>
           {fromPdf && (
             <button className="text-[12px] text-muted underline" onClick={onReview}>
               See or change the rows
             </button>
           )}
-          {missing.length > 0 && <p className="text-[12.5px] text-red">Choose a column for {missing.join(', ')}.</p>}
+          {missing.length > 0 && <p className="text-[12.5px] text-red">Choose a column for {missing.map(labelOf).join(', ')}.</p>}
           {!fromPdf && <details open={missing.length > 0}>
             <summary className="cursor-pointer text-[12px] text-muted">Columns</summary>
             <div className="mt-2 grid gap-x-3 gap-y-1.5 sm:grid-cols-2">
               {spec.fields.map((fl) => (
                 <label key={fl.key} className="text-[11.5px]">
                   <span className={cx(fl.required && !slot.map[fl.key] && 'text-red')}>
-                    {fl.label}
+                    {labelOf(fl.label)}
                     {fl.required ? '' : ' (optional)'}
                   </span>
-                  <select className={sel} value={slot.map[fl.key] ?? ''} onChange={(e) => onMap({ ...slot.map, [fl.key]: e.target.value })} aria-label={`Column for ${fl.label}`}>
+                  <select className={sel} value={slot.map[fl.key] ?? ''} onChange={(e) => onMap({ ...slot.map, [fl.key]: e.target.value })} aria-label={`Column for ${labelOf(fl.label)}`}>
                     <option value="">Not in the file</option>
                     {headers.map((h) => (
                       <option key={h} value={h}>
@@ -529,6 +539,26 @@ function Unclaimed({ r }: { r: ProspectReport }) {
   );
 }
 
+/** What the audit gives in place of a figure when its result cannot be right yet, most often a column chosen wrongly (#1628). */
+export interface HeldResult {
+  cause: string;
+  fix?: string;
+}
+const heldOf = (r: ProspectReport) => (r as ProspectReport & { held?: HeldResult }).held;
+/** No figure is shown: a wrong one would be sent to a carrier. */
+export function Held({ h }: { h: HeldResult }) {
+  return (
+    <section className="bg-bg p-5" aria-label="Not ready yet">
+      <div className="mx-auto max-w-[1000px] rounded-card border border-line bg-amberbg p-5 text-body" role="status" data-testid="check-held">
+        <h2 className="text-section font-semibold">This doesn’t look right yet</h2>
+        <p className="mt-1">{h.cause}</p>
+        <p className="mt-2">{h.fix ?? 'Open “Columns” under your file and check that each one is right, then run it again.'}</p>
+        <p className="mt-2 text-small text-muted">No amount is shown, because it would not be one you could ask a carrier about.</p>
+      </div>
+    </section>
+  );
+}
+
 function printEl(el: HTMLElement | null) {
   if (!el) return;
   el.setAttribute('data-print-sheet', '');
@@ -567,6 +597,7 @@ function Report({ r, who, from, words, rates, page: public_ }: { page: boolean; 
   const [all, setAll] = useState(false);
   const shown = all ? r.findings : r.findings.slice(0, 100);
   const kinds = r.byKind.filter((x) => x.n);
+  const terms = useMemo(() => termsIn([...r.findings.map((f) => `${f.charge} ${FINDING_LABEL[f.kind]} ${f.evidence}`), ...r.queries.map((q) => q.why), ...r.uncheckedByReason.map((u) => u.reason)].join(' ')), [r]);
   return (
     <section className="bg-bg p-5" aria-label="Recovery report">
       <div className={cx('mb-3 flex flex-wrap items-center gap-2', public_ && 'mx-auto max-w-[1000px]')}>
@@ -590,7 +621,7 @@ function Report({ r, who, from, words, rates, page: public_ }: { page: boolean; 
           </p>
         </header>
 
-        <div className="my-3 grid grid-cols-2 rounded-[4px] border border-line md:grid-cols-4">
+        <div className="my-3 grid grid-cols-1 rounded-[4px] border border-line min-[480px]:grid-cols-2 md:grid-cols-4">
           <Stat label={rates ? 'Recoverable on the contract' : 'Recoverable from the invoices alone'} value={inr(r.recoverableInr)} sub={r.recoverableRateSheetInr ? `${inr(r.recoverableRateSheetInr)} of it rests on the rate sheet listing every allowed charge` : 'from the rate cards and the invoices themselves'} tone={r.recoverableInr ? 'red' : 'ok'} />
           <Stat label="Billed" value={inr(r.billedInr)} sub={`${r.counts.lines.toLocaleString('en-IN')} invoice lines`} />
           <Stat label="Lines with a finding" value={r.lineErrors.n ? `${Math.round((r.lineErrors.k / r.lineErrors.n) * 1000) / 10}%` : '–'} sub={r.lineErrors.text} />
@@ -751,6 +782,20 @@ function Report({ r, who, from, words, rates, page: public_ }: { page: boolean; 
             ))}
           </tbody>
         </table>
+
+        {public_ && terms.length > 0 && (
+          <>
+            <h3 className="mt-5 text-[13px] font-semibold">Freight words in this report</h3>
+            <dl className="mt-1 space-y-1 text-small">
+              {terms.map((t) => (
+                <div key={t.term}>
+                  <dt className="inline font-medium">{t.term}: </dt>
+                  <dd className="inline text-muted">{t.means}.</dd>
+                </div>
+              ))}
+            </dl>
+          </>
+        )}
 
         <h3 className="mt-5 text-[13px] font-semibold">How this was checked</h3>
         <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[12px] text-muted">

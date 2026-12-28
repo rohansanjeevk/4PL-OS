@@ -1,7 +1,7 @@
 // The public page's shell (#1621): the opening, the check itself, what it needs and cannot do, and how to reach us. The check is
 // the app's own (ui/InvoiceCheck.tsx), with words for the person whose invoices they are. No store, no sign-in, no tracking: a
 // visitor's files are read here, held in memory and gone when the page closes.
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState, type CSSProperties } from 'react';
 import { Waiting } from '@/ui/bits';
 import type { CheckWords } from '@/ui/InvoiceCheck';
 import Opening from './Opening';
@@ -41,7 +41,7 @@ export function Check() {
     el.focus({ preventScroll: true });
   };
   return (
-    <div className="scroll-y h-full" data-testid="check-page">
+    <div className="scroll-y h-full" data-testid="check-page" style={{ '--below': '53px' } as CSSProperties}>
       <Opening onSample={() => setSample((n) => n + 1)} onOwn={() => show(tool.current)} />
       {/* the help bar holds to the foot from here on: over the opening it would lie on the opening's own button */}
       <div>
