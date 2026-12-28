@@ -11,7 +11,7 @@ const days = Array.from({ length: RIVER_DAYS + 1 }, (_, i) => t0 + i * D);
 const item = (n: number, day: number, course: RiverItem['course'], lateBy = 0) => ({ id: `S${n}`, ref: `R${n}`, day, course, due: t0 + (day + 0.5) * D, expected: t0 + (day + 0.5 + lateBy) * D }) as RiverItem;
 const need = (past: boolean, due = t0): Need => ({ title: 'x', due, past, more: 0 });
 const DESK = { days, x0: 144, x1: 1344, upper: 215, lower: 280 };
-const PHONE = { days, x0: 78, x1: 306, upper: 180, lower: 170 };
+const PHONE = { days, x0: 78, x1: 306, upper: 205, lower: 170 };
 
 const few = [item(1, 0, 'late', 3), item(2, 3, 'risk'), item(3, 3, 'ok'), item(4, PAST, 'late', 2), item(5, 12, 'late', 9), item(6, 5, 'late', 2), item(7, RIVER_DAYS, 'late', 1)];
 const needs = new Map([['S1', need(true)], ['S2', need(false)], ['S5', need(false)], ['S4', need(false)], ['S7', need(true)]]);

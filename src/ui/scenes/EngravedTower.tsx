@@ -35,7 +35,7 @@ const ENGRAVED: TowerDraw<EngravedLayout> = {
   testId: 'engraved-tower',
   className: 'engraved-scene',
   sky: '',
-  layout: (items, needs, { x0, x1, narrow, days }) => layoutEngraved(items, needs, { x0, x1, days, upper: narrow ? 180 : 215, lower: narrow ? 170 : 280 }),
+  layout: (items, needs, { x0, x1, narrow, days }) => layoutEngraved(items, needs, { x0, x1, days, upper: narrow ? 205 : 215, lower: narrow ? 170 : 280 }),
   shown: { up: 'are cut deep', down: 'are fine lines' },
   caption: (each) => `${each === 1 ? 'One line is one shipment' : `One line is ${each.toLocaleString('en-IN')} shipments`}, up to the day it is due, where it swells. It is cut deep while an exception on it is open.`,
   words: 'var(--muted)',

@@ -61,7 +61,7 @@ export function layoutEngraved(items: RiverItem[], needs: Map<string, Need>, o: 
       const list = above ? [...g.items].sort((a, b) => needs.get(a.id)!.due - needs.get(b.id)!.due) : g.items;
       for (let i = 0; i < list.length; i += each) {
         const its = list.slice(i, i + each);
-        const thick = h * (h > 5 ? 0.8 : 0.86);
+        const thick = h * (h > 5 ? 0.82 : 0.86);
         const w = Math.max(4, colW * 0.9 * (its.length / each));
         const c: Crate = { key: each === 1 ? its[0].id : `${g.day}|${above}|${g.paint}|${i}`, day: g.day, up: above, paint: g.paint, x: mid - w / 2, y: y + (h - thick) / 2, w, h: thick, items: its };
         // the lateness of one shipment, at its true length in days; a line that stands for several has no one length
