@@ -98,6 +98,9 @@ test('a letter Claude has rewritten is not lost to Escape or a click outside (#1
   await expect(letter).toHaveValue(/Thank you for looking into this\.$/);
   // back to the rules' letter there is nothing to lose
   await dialog.getByRole('button', { name: 'Back to the rule-based letter' }).click();
+  // that button is gone, and the focus stays in the dialog instead of dropping to the page
+  await expect(dialog.getByRole('button', { name: 'Back to the rule-based letter' })).toHaveCount(0);
+  await expect(dialog).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   expect(app.errors).toEqual([]);
