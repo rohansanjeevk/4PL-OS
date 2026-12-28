@@ -1,0 +1,106 @@
+/* The public check page (#1621): paper, ink and a red pen. Its own design; nothing here comes from the app's screens. */
+@font-face { font-family: 'Ck Rozha'; src: url('../assets/lookfonts/rozha.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Ck Rozha'; src: url('../assets/lookfonts/rozha-ext.woff2') format('woff2'); font-display: swap; unicode-range: U+20B9; }
+@font-face { font-family: 'Ck Text'; src: url('../assets/lookfonts/alegreya-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Ck Text'; src: url('../assets/lookfonts/alegreya-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+.ck {
+  color-scheme: light dark;
+  --desk: light-dark(#c3d4cc, #0e1716); --paper: light-dark(#f1f5f2, #1c2625); --slip: light-dark(#e9e0ea, #2a2430);
+  --ink: light-dark(#0c2a24, #e6efea); --soft: light-dark(#38544d, #aebfb8); --rule: light-dark(#a9bdb4, #3c4d49); --cut: light-dark(#0f3a31, #9fc9b9);
+  --pen: light-dark(#b3122f, #ff7f90); --penbg: light-dark(#f7dfe2, #3d1e25);
+  box-sizing: border-box; min-height: 100dvh; background: var(--desk); color: var(--ink);
+  font: 400 18px/1.35 'Ck Text', 'Gill Sans', 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums lining-nums;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 700px); gap: clamp(32px, 5vw, 88px); align-items: center; justify-content: center;
+  padding: 40px clamp(24px, 5vw, 88px);
+}
+.ck *, .ck *::before { box-sizing: border-box; margin: 0; }
+.ck h1 { font: 400 clamp(44px, 4.7vw, 74px)/.98 'Ck Rozha', Georgia, serif; letter-spacing: -.012em; text-wrap: balance; outline: none; }
+
+.ck h1 span { display: block; }
+.ck-side { max-width: 560px; justify-self: end; display: grid; gap: 20px; }
+.ck-name { font-weight: 700; }
+.ck-lead { font-size: 20px; color: var(--soft); max-width: 40ch; }
+.ck :focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; }
+
+.ck-slip { background: var(--slip); padding: 14px 18px 12px; max-width: 380px; }
+.ck-slip h2 { font-size: 18px; font-weight: 700; }
+.ck-slip p { font-size: 16px; color: var(--soft); }
+.ck-slip dl { margin: 6px 0; border-block: 1px solid var(--rule); }
+.ck-slip dl div { display: flex; justify-content: space-between; padding: 3px 0; }
+
+.ck-acts { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.ck-btn { min-height: 50px; padding: 0 22px; border: 1.5px solid var(--ink); border-radius: 2px; background: transparent; color: var(--ink); font: 700 18px/1.15 'Ck Text', sans-serif; cursor: pointer; }
+.ck-btn.main { background: var(--ink); color: var(--paper); }
+.ck-btn:disabled { cursor: default; }
+.ck-btn.main:disabled { background: transparent; color: var(--soft); border-style: dashed; border-color: var(--soft); }
+.ck-btn:not(:disabled):active { translate: 0 1px; }
+.ck-link { border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; min-height: 44px; cursor: pointer; }
+.ck-fail { color: var(--pen); flex-basis: 100%; }
+
+.ck-sheet { position: relative; background: var(--paper); padding: 0 34px 26px; }
+.ck-guil { display: block; width: calc(100% + 68px); height: 58px; margin: 0 -34px; }
+.ck-guil path { fill: none; stroke: var(--cut); stroke-width: .7; vector-effect: non-scaling-stroke; opacity: .75; }
+.ck-head { display: flex; justify-content: space-between; gap: 24px; padding: 12px 0 8px; }
+.ck-head div { display: grid; align-content: start; }
+.ck-head div + div { text-align: right; }
+.ck-head b { font: 400 27px/1.1 'Ck Rozha', Georgia, serif; }
+.ck-head span { font-size: 16px; color: var(--soft); }
+.ck-made { font-size: 16px; color: var(--pen); padding-bottom: 8px; }
+.ck-lines { list-style: none; padding: 0; border-top: 3px double var(--ink); }
+.ck-lines li { border-bottom: 1px solid var(--rule); }
+.ck-row { display: grid; grid-template-columns: 26px 1fr 124px; gap: 4px 8px; align-items: center; width: 100%; min-height: 48px; padding: 4px 6px 4px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+button.ck-row { cursor: pointer; }
+button.ck-row:hover { background: color-mix(in srgb, var(--cut) 9%, transparent); }
+.ck-n { color: var(--soft); font-size: 16px; }
+.ck-what { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; padding-right: 36px; }
+.ck-what small { font-size: 16px; color: var(--soft); min-width: 128px; }
+.ck-amt { position: relative; justify-self: end; font-size: 20px; padding: 2px 10px; }
+.ck-pen { position: absolute; overflow: visible; pointer-events: none; }
+.ck-pen path { fill: none; stroke: var(--pen); stroke-width: 2.6; stroke-linecap: round; vector-effect: non-scaling-stroke; stroke-dasharray: 1; }
+.ck-pen.ring { inset: -5px -8px; width: calc(100% + 16px); height: calc(100% + 10px); }
+.ck-pen.strike { inset: 0; width: 100%; height: 100%; }
+.ck-why { display: flex; flex-wrap: wrap; gap: 0 8px; padding: 0 16px 9px 34px; color: var(--pen); font-size: 18px; }
+.ck-why em { font-style: normal; margin-left: auto; color: var(--soft); font-size: 16px; }
+.ck-why.fine { color: var(--soft); }
+.ck-total { padding-top: 10px; }
+.ck-total div { display: flex; justify-content: space-between; align-items: center; padding-right: 16px; }
+.ck-total dd { font-size: 20px; }
+.ck-eng { display: block; height: 58px; font-family: 'Ck Rozha', Georgia, serif; color: var(--cut); overflow: visible; }
+.ck-eng.red { color: var(--pen); height: auto; width: min(100%, 380px); }
+
+/* the pen moves once, when it marks something */
+@keyframes ck-draw { from { stroke-dashoffset: 1; } }
+@keyframes ck-in { from { opacity: 0; } }
+.ck-pen.ring path { animation: ck-draw .28s ease-out; }
+.ck-pen.strike path { animation: ck-draw .3s ease-out calc(var(--i) * .32s + .2s) backwards; }
+.ck-lines li[data-wrong] .ck-why { animation: ck-in .2s calc(var(--i) * .32s + .45s) backwards; }
+@media (prefers-reduced-motion: reduce) { .ck *, .ck-pen path { animation: none !important; } }
+
+@media (max-width: 899px) {
+  .ck { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 14px 0 0; }
+  .ck-side { display: contents; }
+  .ck-name, .ck h1, .ck-lead, .ck-eng.red { margin-inline: 18px; }
+  .ck h1 { font-size: clamp(38px, 11vw, 54px); padding-top: 8px; scroll-margin-top: 8px; }
+  .ck-lead { font-size: 18px; padding: 10px 0 16px; max-width: 46ch; }
+  .ck-eng.red { width: min(calc(100% - 36px), 340px); margin-top: 8px; }
+  .ck-slip { position: sticky; top: 0; z-index: 2; max-width: none; padding: 9px 18px 8px; display: grid; grid-template-columns: auto 1fr; gap: 0 10px; border-bottom: 1px solid var(--rule); }
+  .ck-slip h2, .ck-slip p { font-size: 16px; }
+  .ck-slip dl { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; border: 0; margin: 2px 0; }
+  .ck-slip dl div { font-size: 16px; padding: 1px 0; }
+  .ck[data-at='done'] .ck-slip { position: static; order: 2; padding-block: 16px; }
+  .ck-slip > p:last-child { grid-column: 1 / -1; }
+  .ck-sheet { order: 1; padding: 0 18px 18px; }
+  .ck-to { display: none; }
+  .ck-guil { width: calc(100% + 36px); margin: 0 -18px; height: 40px; }
+  .ck-head { display: grid; gap: 0; padding: 8px 0 2px; }
+  .ck-head div + div { text-align: left; }
+  .ck-what { display: grid; padding-right: 0; line-height: 1.2; }
+  .ck-row { min-height: 52px; }
+  .ck-total div { padding-right: 16px; }
+  .ck-eng { height: 48px; }
+  .ck-acts { order: 3; position: sticky; bottom: 0; z-index: 3; background: var(--desk); padding: 10px 18px max(10px, env(safe-area-inset-bottom)); flex-wrap: nowrap; }
+  .ck-acts .ck-btn { flex: 1 1 auto; padding: 0 12px; }
+  .ck-acts .ck-btn.main { flex: 2 1 auto; }
+  .ck-acts:has(.ck-fail) { flex-wrap: wrap; }
+  .ck[data-at='done'] .ck-btn { flex: 1 1 0; font-size: 17px; }
+}
