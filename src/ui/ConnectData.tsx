@@ -1,7 +1,7 @@
 // Intake → Connect your data (#1204): one place to bring a team's data in. What the team uses gives the list of
 // connections to make; a file is dropped, matched, checked and only then written; and the page says what that switched
 // on. The reading is in kernel/sheetclean.ts and kernel/shipsheet.ts, the list of feeds in kernel/datafeeds.ts.
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { sources } from '@/kernel/sources';
 import { connectorsHere } from '@/kernel/ai';
@@ -21,6 +21,7 @@ import { abs } from './format';
 import { readTables } from './xlsx';
 import { ConnectFile, Link, Unlocks, type OpenFile } from './ConnectFile';
 import type { AppId } from '@/kernel/paths';
+import { onConnectChoice, takeConnectChoice } from './connectChoice';
 
 /** What is here, as the plan and the unlocks need it. */
 function useHave() {
@@ -35,6 +36,12 @@ export function ConnectData() {
   const k = useKernel();
   const ui = useUi();
   const [holds, setHolds] = useState<Holds>('shipments');
+  useEffect(() => {
+    const take = () => { const choice = takeConnectChoice(); if (choice) setHolds(choice); };
+    const unsubscribe = onConnectChoice(take);
+    take();
+    return unsubscribe;
+  }, []);
   const [file, setFile] = useState<OpenFile | null>(null);
   const [err, setErr] = useState('');
   const [over, setOver] = useState(false);
@@ -65,7 +72,7 @@ export function ConnectData() {
   const seed = () => 100 + Math.floor(Math.random() * 900);
   return (
     <div className="scroll-y h-full" data-testid="connect-data">
-      <PageHead title={have.shipments ? 'Connect your data' : 'Start with one spreadsheet of your shipments'} sub="Drop the file you already keep. The OS works out the columns, asks about what it cannot tell, and shows every row before anything is saved." />
+      <PageHead title={have.shipments || holds !== 'shipments' ? 'Connect your data' : 'Start with one spreadsheet of your shipments'} sub="Drop the file you already keep. The OS works out the columns, asks about what it cannot tell, and shows every row before anything is saved." />
 
       {env.artifact && (
         <p role="note" className="border-b border-line bg-amberbg px-5 py-2.5 text-body text-amber">
