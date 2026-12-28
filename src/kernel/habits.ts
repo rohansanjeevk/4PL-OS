@@ -16,6 +16,9 @@
 //   asked     five times running the same way, before there is a pattern: the screen may ask once whether to offer it first.
 //             A yes is the person's setting (HABIT_SET) and is never called learned
 //
+//   firm      also unlikely to be chance once every kind in every area is allowed for together. Only then does refusing move a
+//             proposal down its list, since that costs attention on work an agent thinks matters. Below it, it is only listed
+//
 // Three guards against habits that are not there. A choice the OS already puts first is not offered: that is our own
 // default coming back. A choice made while it was being offered first is not new evidence, though going against it is.
 // And one busy afternoon is not a habit: at most DAY_CAP decisions of a kind count from one day.
@@ -285,6 +288,8 @@ export interface Pattern {
   hi: number;
   cases: DecisionCase[];
   off: boolean;
+  /** it stands out among every kind of every area too, not only its own */
+  firm: boolean;
   outcome: OutcomeNote | null;
 }
 export interface Run {
@@ -304,7 +309,12 @@ export interface Habits {
   runs: Map<string, Run>;
   /** every kind that was ever offered along the way, for checking how often one is invented */
   ever: Set<string>;
+  /** every kind of proposal that was ever listed last by itself along the way */
+  down: Set<string>;
 }
+/** Whether a pattern changes the order: refusing needs the higher bar. */
+const acts = (choice: Choice, firm: boolean) => choice !== 'refuse' || firm;
+export const changesOrder = (p: Pick<Pattern, 'choice' | 'firm'>) => movesUp(p.choice) && acts(p.choice, p.firm);
 /**
  * One person's patterns now. The decisions are replayed in order, because whether one is evidence depends on what was
  * being offered when it was made.
@@ -314,7 +324,9 @@ export function habitsOf(who: string, all: readonly DecisionCase[], sets: readon
   const groups = new Map<string, DecisionCase[]>();
   const settings = new Map<string, Setting>();
   let offered = new Map<string, Choice>();
+  let firm = new Set<string>();
   const ever = new Set<string>();
+  const down = new Set<string>();
   const tallies: Tallies = new Map();
   let si = 0;
   const upTo = (t: number) => {
@@ -322,7 +334,9 @@ export function habitsOf(who: string, all: readonly DecisionCase[], sets: readon
   };
   const offeredFor = (key: string): Choice | undefined => {
     const s = settings.get(key);
-    return s?.first ?? (s?.off ? undefined : offered.get(key));
+    if (s?.first || s?.off) return s.first;
+    const c = offered.get(key);
+    return c && acts(c, firm.has(key)) ? c : undefined; // one only listed was not offered, so following it is still evidence
   };
   const refresh = (t: number) => {
     const rs = readings(groups, tallies, t);
@@ -330,6 +344,8 @@ export function habitsOf(who: string, all: readonly DecisionCase[], sets: readon
     // one that is shown stays while it still holds by itself, so it does not come and go as other kinds are added
     for (const r of rs) if (offered.get(r.key) === r.choice && r.p < 0.05 && strong(r) && !echo(r)) next.set(r.key, r.choice);
     offered = next;
+    firm = new Set(standIn(rs).map((r) => r.key));
+    for (const [k, c] of next) if (c === 'refuse' && firm.has(k)) down.add(k);
     for (const k of next.keys()) ever.add(k);
     return rs;
   };
@@ -355,7 +371,7 @@ export function habitsOf(who: string, all: readonly DecisionCase[], sets: readon
     .filter((r) => offered.get(r.key) === r.choice)
     .map((r): Pattern => {
       const [lo, hi] = wilson(r.k, r.n);
-      return { key: r.key, choice: r.choice, k: r.k, n: r.n, days: r.days, lo, hi, cases: r.cases, off: !!settings.get(r.key)?.off, outcome: outcomeOf(r.key, r.choice, others) };
+      return { key: r.key, choice: r.choice, k: r.k, n: r.n, days: r.days, lo, hi, cases: r.cases, off: !!settings.get(r.key)?.off, firm: firm.has(r.key), outcome: outcomeOf(r.key, r.choice, others) };
     })
     .sort((a, b) => b.k / b.n - a.k / a.n || b.n - a.n || a.key.localeCompare(b.key));
   const runs = new Map<string, Run>();
@@ -364,7 +380,7 @@ export function habitsOf(who: string, all: readonly DecisionCase[], sets: readon
     if (isWide(key) && !broad(last)) continue;
     if (last.length === ASK_RUN && last.every((c) => c.choice === last[0].choice) && new Set(last.map((c) => dayOf(c.at))).size >= MIN_DAYS) runs.set(key, { key, choice: last[0].choice, n: ASK_RUN });
   }
-  return { who, read: mine.length, looked: rs.length, patterns, settings, runs, ever };
+  return { who, read: mine.length, looked: rs.length, patterns, settings, runs, ever, down };
 }
 
 // ---------- how it turned out ----------
@@ -410,7 +426,7 @@ export function offerFor(h: Habits, key: string, first: Choice, cases: readonly 
       if (x === key) return null; // off for this client or carrier: the wider pattern does not come in by the back door
       continue;
     }
-    const p = h.patterns.find((q) => q.key === x);
+    const p = h.patterns.find((q) => q.key === x && acts(q.choice, q.firm));
     if (p) return p.choice === first || (movesUp(p.choice) && p.outcome?.verdict === 'worse') ? null : { why: 'learned', key: x, choice: p.choice, pattern: p };
   }
   for (const x of [key, wideOf(key)]) {

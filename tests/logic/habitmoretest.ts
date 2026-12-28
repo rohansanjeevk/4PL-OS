@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { ok, done } from './_ok';
 import { sharedAt } from './_shared';
-import { decisionCases, habitsOf, kindText, movesUp, offerFor, paidOver, planKey, settingsOf, type DecisionCase } from '../../src/kernel/habits';
+import { changesOrder, decisionCases, habitsOf, kindText, movesUp, offerFor, paidOver, planKey, settingsOf, type DecisionCase } from '../../src/kernel/habits';
 import { agentCases, agentKey, agreedAt, bandOf, BID_CLOSE_H, DUE_SOON_D, keepsPlace, listedLast, priceCases, priceKey, type UrgencyCtx } from '../../src/kernel/habitmore';
 import { answerHistory, planHistory, priceHistory, PRACTICE_AGREED, type AnswerPlanted, type Planted, type PricePlanted } from '../../src/kernel/habitpractice';
 import { agentStandings, projectAgents, waitingFor, type BookedProposal } from '../../src/kernel/agents/book';
@@ -42,27 +42,42 @@ const all = (seed: number, rate: number, hit: (area: string, i: number) => { n: 
 const area = (key: string) => key.split('|')[0];
 for (const [label, rate, limit] of [['even choices', 0.5, 0.05], ['60 to 40', 0.6, 0.05], ['70 to 30', 0.7, 1]] as const) {
   let people = 0;
+  let moved = 0;
   const by: Record<string, number> = {};
   for (let s = 0; s < PEOPLE; s++) {
-    const seen = habitsOf('u', all(1000 + s * 7, rate), [], now, []).ever;
+    const { ever: seen, down } = habitsOf('u', all(1000 + s * 7, rate), [], now, []);
+    if (down.size) moved++;
     if (seen.size) people++;
     for (const k of seen) by[area(k)] = (by[area(k)] ?? 0) + 1;
   }
   console.log(`invented, ${label}: ${people} of ${PEOPLE} people ever shown one ${JSON.stringify(by)}`);
+  console.log(`  of these, proposals ever moved down: ${moved} of ${PEOPLE} people`);
+  ok(`${label}: at most 5% of people ever have proposals moved down`, moved <= Math.max(2, 0.05 * PEOPLE), `${moved} of ${PEOPLE}`);
   if (limit < 1) ok(`${label}, over 99 kinds of decision: at most 5% of people are ever shown a habit`, people <= Math.max(2, limit * PEOPLE), `${people} of ${PEOPLE}`);
 }
 for (const n of [8, 12, 16, 24]) {
   const found: Record<string, number> = { plan: 0, price: 0, agent: 0 };
   let extra = 0;
+  let down = 0;
+  let quiet = 0; // refusals listed on the page only
+  let slipped = 0;
   const PUT: Record<string, number[]> = { plan: [3, 14], price: [4, 15], agent: [6, 27] };
   const keyOf = (a: string, i: number) => (a === 'plan' ? planKey(KINDS[Math.floor(i / 10)], NAMES[i % 10]) : a === 'price' ? priceKey(i < 10 ? 'some' : 'much', NAMES[i % 10]) : agentKey({ duty: DUTY[Math.floor(i / 10)][0], action: DUTY[Math.floor(i / 10)][1] } as never, NAMES[i % 10]));
   const planted = new Set(Object.entries(PUT).flatMap(([a, is]) => is.map((i) => keyOf(a, i))));
   for (let s = 0; s < PEOPLE; s++) {
     const h = habitsOf('u', all(5000 + s * 7, 0.4, (a, i) => (PUT[a].includes(i) ? { n, rate: 0.93 } : null)), [], now, []);
+    down += h.patterns.filter((p) => planted.has(p.key) && p.choice === 'refuse' && changesOrder(p)).length;
+    for (const p of h.patterns)
+      if (p.choice === 'refuse' && !p.firm) {
+        quiet++;
+        if (offerFor(h, p.key, 'agree', [])?.why === 'learned') slipped++;
+      }
     for (const p of h.patterns) planted.has(p.key) ? found[area(p.key)]++ : extra++;
   }
   const pct = (k: string) => `${Math.round((100 * found[k]) / (2 * PEOPLE))}%`;
-  console.log(`planted habits followed 93% of the time, ${n} decisions each: moves ${pct('plan')}, countering a price ${pct('price')}, refusing a proposal ${pct('agent')}; invented beside them ${extra}`);
+  console.log(`planted habits followed 93% of the time, ${n} decisions each: moves ${pct('plan')}, countering a price ${pct('price')}, refusing a proposal ${pct('agent')}; of those refusals, moved down ${Math.round((100 * down) / (2 * PEOPLE))}%; invented beside them ${extra}`);
+  ok(`at ${n} decisions a refusal below the higher bar moves nothing by itself`, !slipped, `${slipped} of ${quiet}`);
+  if (n === 16) ok('and some are below it, so that says something', quiet > 0, String(quiet));
   if (n === 24) ok('with 24 decisions most planted habits of each area are found', ['plan', 'price', 'agent'].every((k) => found[k] / (2 * PEOPLE) > 0.6), JSON.stringify(found));
   ok(`at ${n} decisions few of those shown are invented`, extra <= Math.max(1, 0.05 * (Object.values(found).reduce((a, b) => a + b, 0) + extra)), String(extra));
 }

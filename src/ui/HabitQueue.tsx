@@ -3,11 +3,10 @@
 // decides anything. Loads with an open offer, or with a proposal that waits.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { withArchived } from '@/kernel/audit';
 import type { BookedProposal } from '@/kernel/agents/book';
 import { didText, isWide, kindText, movesUp, offerFor, paidOver, type Offer } from '@/kernel/habits';
 import { agentKey, bandOf, keepsPlace, listedLast, priceKey, whoFor, type UrgencyCtx } from '@/kernel/habitmore';
-import { projectPay } from '@/kernel/payables';
+import { payTerms } from '@/kernel/payables';
 import { projectSpot, type SpotOfferState } from '@/kernel/spot';
 import { PARTY } from '@/kernel/ref';
 import { openTab } from './paths';
@@ -51,12 +50,15 @@ export function BidHabits({ offer: o, loadRef, onAskFirst }: { offer: SpotOfferS
 export function ProposalHabits({ waiting, onOrder }: { waiting: readonly BookedProposal[]; onOrder: (ids: readonly string[] | null) => void }) {
   const k = useKernel();
   const ui = useUi();
-  const { habits, cases, set } = useHabits();
+  const { habits, cases, ships, set } = useHabits();
   const [undone, setUndone] = useState(false);
-  const x: UrgencyCtx = useMemo(
-    () => ({ now: k.now, ships: withArchived(k.shipments, k.archived), invoices: new Map(k.invoices.map((i) => [i.id, i])), exceptions: k.exceptions, offers: projectSpot(k.events).offers, terms: projectPay(k.events, k.invoices, k.clientInvoices, 0).terms.carrier }),
-    [k.now, k.shipments, k.archived, k.invoices, k.exceptions, k.events, k.clientInvoices],
-  );
+  // the log is read again only when it changes. The time is the end of this hour, so that what falls due within it already
+  // counts as soon: being early only keeps a proposal in its place
+  const hour = Math.ceil(k.now / 36e5) * 36e5;
+  const offers = useMemo(() => projectSpot(k.events).offers, [k.events]);
+  const terms = useMemo(() => payTerms(k.events).carrier, [k.events]);
+  const invoices = useMemo(() => new Map(k.invoices.map((i) => [i.id, i])), [k.invoices]);
+  const x: UrgencyCtx = useMemo(() => ({ now: hour, ships, invoices, exceptions: k.exceptions, offers, terms }), [hour, ships, invoices, k.exceptions, offers, terms]);
   const read = useMemo(() => {
     const found = waiting.flatMap((p) => {
       const o = offerFor(habits, agentKey(p, whoFor(p, x) ?? undefined), 'agree', cases);
