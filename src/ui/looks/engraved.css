@@ -81,5 +81,8 @@
   :root[data-look='engraved'] nav[aria-label='Apps'] :is(.text-\[\#8b8a85\]) { color: #b9d0c6; }
   /* a filled badge: its words take the page's colour, which reads on every status colour in light and dark */
   :is(:root[data-look='engraved'], :root[data-look='mix'] main[data-route='audit']) :is(.bg-red, .bg-amber, .bg-ai, .bg-ok).text-white { color: var(--bg); }
+  :root[data-look='engraved'] .scene-mark { transition: transform var(--t-slow) var(--ease-move), opacity var(--t-quick); }
+  :root[data-look='engraved'] .scene-mark:focus-visible { outline: 2px solid var(--ai); outline-offset: 3px; }
+  :root[data-look='engraved'] .engraved-scene { --scene-day: light-dark(rgb(12 42 36 / .07), rgb(255 255 255 / .07)); }
   @media (max-width: 639px) { :is(:root[data-look='engraved'], :root[data-look='mix'] main[data-route='audit']) h1.text-page { font-size: 25px; line-height: 28px; } :is(:root[data-look='engraved'], :root[data-look='mix'] main[data-route='audit']) .stat-row :is(.text-figure, .text-page, .text-\[20px\], .text-\[24px\]) { font-size: 25px; line-height: 27px; } }
 }

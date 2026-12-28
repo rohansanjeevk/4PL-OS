@@ -3,6 +3,7 @@
 // after the current step are hidden and the current one is outlined. The planner turns the view by dragging.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { glideShare } from './glide';
 import type { Unit3D } from '@/kernel/pack3d';
 
 export interface ViewBox {
@@ -44,9 +45,9 @@ export class LoadScene {
     this.scene.add(sun);
     this.scene.add(this.unitGroup);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.1;
-    this.controls.addEventListener('change', () => (this.dirty = true));
+    // it glides to a stop after a turn, unless the person asked for less motion
+    this.controls.enableDamping = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.controls.addEventListener('change', () => this.moved());
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(host);
     this.resize();
@@ -62,6 +63,12 @@ export class LoadScene {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.dirty = true;
+  }
+
+  /** Draw again, and say where the view is seen from: the canvas's `data-view`, which tests read. */
+  private moved() {
+    this.dirty = true;
+    this.renderer.domElement.dataset.view = this.camera.position.toArray().map((v) => v.toFixed(3)).join(' ');
   }
 
   private releasePallet?: () => void;
@@ -147,7 +154,7 @@ export class LoadScene {
     this.camera.far = r * 10;
     this.camera.updateProjectionMatrix();
     this.controls.update();
-    this.dirty = true;
+    this.moved();
   }
 
   /** Shows the boxes up to a loading step (1-based) and outlines that step's box. */
@@ -163,8 +170,11 @@ export class LoadScene {
     this.dirty = true;
   }
 
-  private loop = () => {
+  private last = 0;
+  private loop = (t = 0) => {
     this.raf = requestAnimationFrame(this.loop);
+    this.controls.dampingFactor = glideShare(t - this.last);
+    this.last = t;
     this.controls.update();
     if (!this.dirty) return;
     this.dirty = false;

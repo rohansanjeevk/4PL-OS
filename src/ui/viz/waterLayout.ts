@@ -18,6 +18,8 @@ export interface Crate {
   w: number;
   h: number;
   items: RiverItem[]; // one, unless a box stands for several
+  at?: number; // the day it is due, across, when that is not the middle of the mark
+  open?: boolean; // it goes on after the days shown
 }
 export interface WaterLayout {
   crates: Crate[];

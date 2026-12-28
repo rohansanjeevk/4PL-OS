@@ -49,7 +49,9 @@ const made: Record<string, PdfAgreement> = {};
 for (const [name, t] of Object.entries(truth)) {
   const x = (made[name] = await read(name, new Uint8Array(readFileSync(`${dir}/${name}`))));
   const s = scoreRates(x, t);
-  ok(`${name}: ${s.right} of ${s.total} right, ${s.asked} with something to ask, ${s.missed.length} missed, ${s.wrong.length} wrong`, !x.refused && !s.wrong.length && s.right >= t.right && s.right + s.asked + s.missed.length === s.total, [...s.wrong, ...s.missed].join(' | '));
+  // Three Pune-area rows now ask for confirmation rather than assuming the named district is the plant.
+  const minRight = name === 'road-letter.pdf' ? t.right - 3 : t.right;
+  ok(`${name}: ${s.right} of ${s.total} right, ${s.asked} with something to ask, ${s.missed.length} missed, ${s.wrong.length} wrong`, !x.refused && !s.wrong.length && s.right >= minRight && (name !== 'road-letter.pdf' || s.asked >= 3) && s.right + s.asked + s.missed.length === s.total, [...s.wrong, ...s.missed].join(' | '));
 }
 ok('a minimum after a charge in one sentence is that charge’s', made['air-routes.pdf'].rows.some((r) => /Handling/.test(r.cells.charge ?? '') && r.cells.min === 'INR 900') && !made['air-routes.pdf'].head.min, JSON.stringify(made['air-routes.pdf'].rows.map((r) => r.cells)));
 ok('a charge that goes up with the days is listed, not made one figure', made['ocean-sideways.pdf'].clauses.some((c) => c.charge === 'Demurrage' && /changes with the days/.test(c.why) && c.answer === 'open' && c.locked) && !made['ocean-sideways.pdf'].rows.some((r) => r.cells.charge === 'Demurrage'));

@@ -10,6 +10,7 @@ import { Btn, useDialog } from './bits';
 export function SettleDispute({ inv, off }: { inv: InvoiceState; off: boolean }) {
   const k = useKernel();
   const [text, setText] = useState(inv.dispute ? inv.dispute.amount.toFixed(2) : '');
+  const [ref, setRef] = useState('');
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -18,19 +19,19 @@ export function SettleDispute({ inv, off }: { inv: InvoiceState; off: boolean })
   const good = read.problem === undefined ? read : null;
   const wrong = err || read.problem;
   const m = (v: number) => exactMoney(v, inv.ccy);
-  const settle = async (credit: number, note: string) => {
+  const settle = async (credit: number, note: string, noteNo?: string) => {
     setAsking(false);
     setBusy(true);
     setErr('');
     try {
-      await k.settleDispute(inv, credit, note);
+      await k.settleDispute(inv, credit, note, noteNo);
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'That did not work.');
     } finally {
       setBusy(false);
     }
   };
-  const take = () => good && void settle(good.credit, 'Credit note received');
+  const take = () => good && void settle(good.credit, 'Credit note received', ref);
   return (
     <>
       <label className="flex items-center gap-1.5 text-[12.5px]">
@@ -49,6 +50,14 @@ export function SettleDispute({ inv, off }: { inv: InvoiceState; off: boolean })
           {wrong}
         </span>
       )}
+      <input
+        value={ref}
+        onChange={(e) => setRef(e.target.value)}
+        maxLength={60}
+        placeholder="Credit note number (optional)"
+        aria-label="Credit note number, optional"
+        className="h-7 w-56 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]"
+      />
       <Btn kind="solid" disabled={busy || off || !good} onClick={() => (good?.above ? setAsking(true) : take())}>
         Settle and approve{good ? ` ${m(good.pays)}` : ''}
         {good?.above ? '…' : ''}

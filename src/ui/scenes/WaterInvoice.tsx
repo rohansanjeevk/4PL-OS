@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { InvoiceState } from '@/kernel/audit';
 import { invoiceLevels } from '@/kernel/moneyflow';
-import { numberFormat } from '@/kernel/intl';
 import { cx } from '../bits';
 import { layoutHull } from '../viz/hullLayout';
+import { invoiceWords } from './invoicewords';
 import { WaterDefs } from './waterparts';
 
 const H = 172;
@@ -23,10 +23,7 @@ export default function WaterInvoice({ inv }: { inv: InvoiceState }) {
   }, []);
   const l = useMemo(() => invoiceLevels(inv), [inv]);
   const L = useMemo(() => layoutHull(l, H), [l]);
-  // paise are shown on all of them or on none, so the three always add up as written
-  const diff = l.agreed == null ? null : l.billed - l.agreed;
-  const parts = [l.billed, l.agreed ?? 0].some((c) => c % 100 !== 0);
-  const say = (c: number, whole = false) => numberFormat(inv.ccy === 'INR' ? 'en-IN' : 'en-GB', { style: 'currency', currency: inv.ccy, minimumFractionDigits: parts && !whole ? 2 : 0, maximumFractionDigits: parts && !whole ? 2 : 0 }).format(c / 100);
+  const { diff, over, say, word, summary } = useMemo(() => invoiceWords(inv, l), [inv, l]);
 
   const narrow = w < 520;
   const W = Math.max(240, w);
@@ -34,9 +31,6 @@ export default function WaterInvoice({ inv }: { inv: InvoiceState }) {
   const hull = `M0 0H${bow + 26}C${bow + 14} ${H * 0.35} ${bow} ${H * 0.6} ${bow - 8} ${H}H0Z`;
   const markX = narrow ? 14 : 24;
   const discX = narrow ? W * 0.52 : W * 0.4;
-  const over = diff != null && diff > 0;
-  const word = diff == null ? 'No agreed price to check against' : diff === 0 ? 'Billed as agreed' : `${say(Math.abs(diff))} ${over ? 'over' : 'under'} what was agreed`;
-  const summary = `Billed ${say(l.billed)}. ${diff == null ? `${word}: ${l.why}.` : `Agreed ${say(l.agreed!)}. ${word}.`}`;
   // the band between the two, named when there is room for it
   const top = L.load == null ? 0 : Math.min(L.load, L.water);
   const band = L.load == null ? 0 : Math.abs(L.load - L.water);

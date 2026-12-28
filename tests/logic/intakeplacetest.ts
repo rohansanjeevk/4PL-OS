@@ -1,9 +1,8 @@
 import { ok, done } from './_ok';
-import { buildIndex, resolve, type Candidate } from '../../src/kernel/intake';
+import { buildIndex, genericCandidate, postable, resolve, type Candidate } from '../../src/kernel/intake';
 import type { ShipmentState } from '../../src/kernel/types';
 
-// #482: a status row naming a place the OS cannot place must warn, not silently
-// post at the milestone's planned place.
+// A named but unresolved place must be confirmed, never replaced by the planned place.
 const now = Date.now();
 const ship = {
   id: 's1',
@@ -48,13 +47,13 @@ const cand = (rawLocation?: string): Candidate => ({
 });
 
 const unplaced = resolve(cand('Plot 14, MIDC Phase 2, near Shiv Mandir'), idx, ships);
-ok('unplaced address falls back to the planned place', unplaced.location === 'INNSA', String(unplaced.location));
+ok('unplaced address is not replaced by the planned place', unplaced.location === undefined, String(unplaced.location));
 ok(
-  'unplaced address warns, naming the place and the planned place used',
-  unplaced.warnings.some((w) => w.includes('Plot 14, MIDC Phase 2, near Shiv Mandir') && w.includes('not recognised') && w.includes('planned place')),
-  unplaced.warnings.join(' | '),
+  'unplaced address requires confirmation and names the text',
+  unplaced.errors.some((w) => w.includes('Plot 14, MIDC Phase 2, near Shiv Mandir') && w.includes('needs confirmation')),
+  unplaced.errors.join(' | '),
 );
-ok('unplaced address is a warning, not an error', unplaced.errors.length === 0, unplaced.errors.join(' | '));
+ok('unplaced address cannot be posted', unplaced.errors.length > 0, unplaced.errors.join(' | '));
 
 const placed = resolve(cand('Nhava Sheva'), idx, ships);
 ok('recognised place resolves', placed.location === 'INNSA', String(placed.location));
@@ -64,6 +63,14 @@ const none = resolve(cand(undefined), idx, ships);
 ok('no place named: planned place, no warning', none.location === 'INNSA' && !none.warnings.some((w) => w.includes('not recognised')), none.warnings.join(' | '));
 
 const again = resolve(unplaced, idx, ships);
-ok('re-resolving does not duplicate the warning', again.warnings.filter((w) => w.includes('not recognised')).length === 1, again.warnings.join(' | '));
+ok('re-resolving does not duplicate the problem', again.errors.filter((w) => w.includes('needs confirmation')).length === 1, again.errors.join(' | '));
+const confirmed = resolve({ ...unplaced, location: 'INNSA' }, idx, ships);
+ok('a person’s confirmed place clears the problem and can be posted', !!postable(confirmed) && !confirmed.errors.some(w => w.includes('needs confirmation')));
+const local = genericCandidate({ Ref: '4PL-T-1', Status: 'Delivered', Date: '13-12-2026', Time: '10:00', Place: 'New York Street, London' }, 2, { ref: 'Ref', refType: 'shipment', code: 'Status', at: 'Date', time: 'Time', location: 'Place' });
+ok('an unresolved place does not invent a time zone', local.at === undefined);
+const chosen = resolve({ ...local, location: 'JFK' }, idx, ships, Date.UTC(2026, 11, 20));
+ok('confirming a place reads its own time zone and preserves the separate time cell', chosen.at === Date.UTC(2026, 11, 13, 15));
+const old = resolve({ ...local, rawTime: undefined, location: 'JFK' }, idx, ships, Date.UTC(2026, 11, 20));
+ok('an older staged row with a missing separate time cell must be re-imported', old.errors.some(x => /Re-import/.test(x)));
 
 done();
