@@ -32,7 +32,7 @@ export interface TowerDraw<L extends TowerLayout = TowerLayout> {
   className: string;
   /** the part that holds the head and the picture */
   sky: string;
-  layout: (items: RiverItem[], needs: Map<string, Need>, o: { x0: number; x1: number; narrow: boolean }) => L;
+  layout: (items: RiverItem[], needs: Map<string, Need>, o: { x0: number; x1: number; narrow: boolean; days: number[] }) => L;
   /** for somebody who does not see it: how those with an open exception, and the rest, are shown */
   shown: { up: string; down: string };
   caption: (each: number) => string;
@@ -40,9 +40,11 @@ export interface TowerDraw<L extends TowerLayout = TowerLayout> {
   Back: (p: { L: L; w: number }) => React.ReactNode;
   /** over the upper marks and under the lower ones; `chosen` is the stretch of days picked, in pixels */
   Between: (p: { L: L; w: number; chosen: [number, number] | null }) => React.ReactNode;
-  Mark: (p: { c: Crate; narrow: boolean }) => React.ReactNode;
+  Mark: (p: { c: Crate; narrow: boolean; L: L }) => React.ReactNode;
   Swatch: (p: { paint: Paint; narrow: boolean }) => React.ReactNode;
   ring: (c: Crate) => string;
+  /** a mark that needs one more word: in the key, and for somebody who does not see it */
+  extra?: { key: (L: L, narrow: boolean) => React.ReactNode; say: (c: Crate) => string };
 }
 
 export function TowerFrame<L extends TowerLayout>({ choice, onChoice, tools, draw }: RiverProps & { draw: TowerDraw<L> }) {
@@ -69,7 +71,7 @@ export function TowerFrame<L extends TowerLayout>({ choice, onChoice, tools, dra
   const slot = Math.floor(k.now / 60_000); // a clock can run out while the screen is open
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const needs = useMemo(() => needsBy(k.exceptions, k.now), [k.exceptions, slot]);
-  const L = useMemo(() => draw.layout(data.items, needs, { x0, x1: Math.max(x0 + 14, w - pad), narrow }), [draw, data.items, needs, x0, w, narrow]);
+  const L = useMemo(() => draw.layout(data.items, needs, { x0, x1: Math.max(x0 + 14, w - pad), narrow, days: data.days }), [draw, data.items, data.days, needs, x0, w, narrow]);
   const { days: sel, course } = choice;
   const filtered = !!sel || !!course;
   const on = (c: Crate) => inStretch(c.day, sel) && (!course || c.items.some((i) => i.course === course));
@@ -85,7 +87,7 @@ export function TowerFrame<L extends TowerLayout>({ choice, onChoice, tools, dra
   const lift = narrow ? 0 : 44; // room for the lines from the names to their boxes
   const H = L.height + lift;
   const name = (d: number) => (d === PAST ? 'past due' : d === 0 ? 'due today' : `due ${day(data.days[d])}`);
-  const say = (c: Crate) => (c.items.length === 1 ? `${c.items[0].ref}, ${name(c.day)}, ${WORD[c.paint]}${needs.has(c.items[0].id) ? `: ${needs.get(c.items[0].id)!.title}` : ''}` : `${c.items.length} shipments ${name(c.day)}, ${WORD[c.paint]}`);
+  const say = (c: Crate) => (c.items.length === 1 ? `${c.items[0].ref}, ${name(c.day)}, ${WORD[c.paint]}${needs.has(c.items[0].id) ? `: ${needs.get(c.items[0].id)!.title}` : ''}${draw.extra?.say(c) ?? ''}` : `${c.items.length} shipments ${name(c.day)}, ${WORD[c.paint]}`);
   const pickDay = (d: number) => onChoice({ ...choice, days: same(sel, d) ? null : stretch(d, d) });
   const open = (c: Crate) => (c.items.length === 1 ? ui.select(c.items[0].id) : onChoice({ ...choice, days: stretch(c.day, c.day) }));
 
@@ -125,7 +127,7 @@ export function TowerFrame<L extends TowerLayout>({ choice, onChoice, tools, dra
   // one string says which boxes are bright, so moving the pointer draws no box again
   const faint = filtered ? order.filter((c) => !on(c)).map((c) => c.key).join('\n') : '';
   const names = useMemo(() => new Map(L.crates.map((c) => [c.key, say(c)])), [L, needs]); // eslint-disable-line react-hooks/exhaustive-deps
-  const boxes = { cur: cur?.key, faint, names, narrow, Mark: draw.Mark };
+  const boxes = { cur: cur?.key, faint, names, narrow, L, Mark: draw.Mark as TowerDraw['Mark'] };
   const chosen: [number, number] | null = sel && [sel.a === PAST ? 0 : x0 + sel.a * L.colW, x0 + (sel.b + 1) * L.colW];
 
   const hov = over ? order.find((c) => c.key === over) : undefined;
@@ -186,7 +188,7 @@ export function TowerFrame<L extends TowerLayout>({ choice, onChoice, tools, dra
                   const c = boxOf.get(i.id);
                   if (!c) return null;
                   const x = pad + (n * (w - 2 * pad + 24)) / 3 + 1;
-                  const cx0 = c.x + c.w / 2;
+                  const cx0 = c.at ?? c.x + c.w / 2;
                   const y = -lift + 10 + (cx0 < x ? n : called.length - 1 - n) * 11;
                   return <path key={i.id} d={`M${x} ${-lift}V${y}H${cx0}V${c.y}`} fill="none" stroke="var(--ink)" strokeWidth="1" opacity={on(c) ? 0.55 : 0.12} pointerEvents="none" />;
                 })}
@@ -227,6 +229,7 @@ export function TowerFrame<L extends TowerLayout>({ choice, onChoice, tools, dra
                 {KEY[p]}
               </span>
             ))}
+            {draw.extra?.key(L, narrow)}
           </>
         )}
       </div>
@@ -240,16 +243,17 @@ interface BoxesProps {
   faint: string;
   names: Map<string, string>;
   narrow: boolean;
+  L: TowerLayout;
   Mark: TowerDraw['Mark'];
 }
 /** The boxes themselves, drawn again only when a shipment, the choice or the focus changes. */
-const Boxes = memo(function Boxes({ list, cur, faint, names, narrow, Mark }: BoxesProps) {
+const Boxes = memo(function Boxes({ list, cur, faint, names, narrow, L, Mark }: BoxesProps) {
   const off = new Set(faint ? faint.split('\n') : []);
   return (
     <>
       {list.map((c) => (
         <g key={c.key} data-box={c.key} role="button" tabIndex={c.key === cur ? 0 : -1} aria-label={names.get(c.key)} className="scene-mark cursor-pointer" style={{ transform: `translate(${c.x}px, ${c.y}px)`, opacity: off.has(c.key) ? 0.16 : 1 }}>
-          <Mark c={c} narrow={narrow} />
+          <Mark c={c} narrow={narrow} L={L} />
         </g>
       ))}
     </>
