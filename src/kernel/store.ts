@@ -212,9 +212,9 @@ function localBackend(): Backend {
     // must not push the save back for ever (#1543).
     if (persistTimer === undefined) {
       window.addEventListener('pagehide', flush);
-      persistSince = Date.now();
+      persistSince = performance.now();
     } else window.clearTimeout(persistTimer);
-    persistTimer = window.setTimeout(flush, Math.max(0, Math.min(300, persistSince + 1000 - Date.now())));
+    persistTimer = window.setTimeout(flush, Math.max(0, Math.min(300, persistSince + 1000 - performance.now())));
   };
   const emit = (col: string) => {
     const list: RawDoc[] = [];
