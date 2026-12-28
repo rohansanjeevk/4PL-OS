@@ -37,6 +37,7 @@ test('a tap opens an exception on a narrow screen', async ({ app }) => {
     await main.getByRole('button', { name: 'Resolve', exact: true }).click();
     await expect(back).toBeHidden();
     await expect(row).toBeVisible();
+    await expect(row, 'the keyboard is on the list, not lost with the one resolved').toBeFocused();
   }
   // wide: the detail stays beside the list
   await page.setViewportSize({ width: 1440, height: 1000 });

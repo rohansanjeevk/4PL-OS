@@ -111,9 +111,13 @@ export function Exceptions() {
     setOpenedId(null);
     requestAnimationFrame(() => listRef.current?.querySelector<HTMLElement>('[aria-selected="true"] button')?.focus());
   };
+  const wasOpened = useRef(false);
   useEffect(() => {
     if (opened) back.current?.focus(); // shown only on a narrow screen; elsewhere this does nothing
-  }, [opened]);
+    // one that is resolved, by a person or by itself, closes without Back: a keyboard left with nothing goes to the list (#879)
+    else if (wasOpened.current && !ui.selected && document.activeElement === document.body) listRef.current?.querySelector<HTMLElement>('[aria-selected="true"] button')?.focus();
+    wasOpened.current = opened;
+  }, [opened, ui.selected]);
 
   // moving the selection into a group with j/k opens it, so the selected row is visible; the first
   // selection on arrival does not (the group starts folded), and collapsing by hand sticks until
