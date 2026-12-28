@@ -58,9 +58,9 @@ button.ck-row:hover { background: color-mix(in srgb, var(--cut) 9%, transparent)
 .ck-what small { font-size: 16px; color: var(--soft); min-width: 128px; }
 .ck-amt { position: relative; justify-self: end; font-size: 20px; padding: 2px 10px; }
 .ck-pen { position: absolute; overflow: visible; pointer-events: none; }
-.ck-pen path { fill: none; stroke: var(--pen); stroke-width: 2.6; stroke-linecap: round; vector-effect: non-scaling-stroke; stroke-dasharray: 1; }
-.ck-pen.ring { inset: -5px -8px; width: calc(100% + 16px); height: calc(100% + 10px); }
-.ck-pen.strike { left: 0; top: 0; width: 100%; height: 31px; }
+.ck-pen path { fill: none; stroke: var(--pen); stroke-width: 2.6; stroke-linecap: round; vector-effect: non-scaling-stroke; /* longer than any stroke, as the dash is measured on the drawn length */ stroke-dasharray: 2; }
+.ck-pen.pen-ring { inset: -5px -8px; width: calc(100% + 16px); height: calc(100% + 10px); }
+.ck-pen.pen-strike { left: 0; top: 0; width: 100%; height: 31px; }
 .ck-amt { text-align: right; }
 .ck-amt ins { position: absolute; right: calc(100% + 10px); top: 2px; color: var(--pen); font-weight: 700; text-decoration: none; }
 .ck-why { display: flex; flex-wrap: wrap; gap: 0 8px; padding: 0 16px 9px 34px; color: var(--pen); font-size: 18px; }
@@ -69,16 +69,17 @@ button.ck-row:hover { background: color-mix(in srgb, var(--cut) 9%, transparent)
 .ck-lines li:nth-last-child(2) { border-bottom-color: var(--ink); }
 .ck-lines li[data-total] { border-bottom: 0; }
 [data-total] .ck-row { min-height: 66px; grid-template-columns: 26px 1fr auto; }
-[data-total] .ck-pen.strike { height: 100%; }
+[data-total] .ck-pen.pen-strike { height: 48px; }
+[data-total] .ck-amt ins { top: 10px; }
 .ck-made span { color: var(--soft); }
 .ck-eng { display: block; height: 48px; font-family: 'Ck Rozha', Georgia, serif; color: var(--cut); overflow: visible; }
 .ck-eng.red { color: var(--pen); height: auto; width: min(100%, 380px); }
 
 /* the pen moves once, when it marks something */
-@keyframes ck-draw { from { stroke-dashoffset: 1; } }
+@keyframes ck-draw { from { stroke-dashoffset: 2; } }
 @keyframes ck-in { from { opacity: 0; } }
-.ck-pen.ring path { animation: ck-draw .28s ease-out; }
-.ck-pen.strike path { animation: ck-draw .3s ease-out calc(var(--i) * .32s + .2s) backwards; }
+.ck-pen.pen-ring path { animation: ck-draw .28s ease-out; }
+.ck-pen.pen-strike path { animation: ck-draw .3s ease-out calc(var(--i) * .32s + .2s) backwards; }
 .ck-lines li[data-wrong] .ck-why { animation: ck-in .2s calc(var(--i) * .32s + .45s) backwards; }
 @media (prefers-reduced-motion: reduce) { .ck *, .ck-pen path { animation: none !important; } }
 

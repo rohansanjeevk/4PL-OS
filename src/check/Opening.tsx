@@ -95,8 +95,8 @@ export default function Opening({ onSample, onOwn }: { onSample: () => void; onO
             <span>Nhava Sheva to Rotterdam, 12 November 2026</span>
           </div>
         </div>
-        <p className="ck-made">Made-up invoice. No real companies. <span>Amounts before tax.</span></p>
-        <ol className="ck-lines">
+        <p className="ck-made">Made up. No real companies. <span>Amounts before tax.</span></p>
+        <ol className="ck-lines" role="list">
           {LINES.map((l, i) => {
             const f = by.get(i);
             const mine = marked.has(i);
@@ -198,10 +198,10 @@ function Ring({ seed }: { seed: number }) {
   const a0 = -2.5;
   let d = `M${p(a0, 0)}`;
   for (let i = 1; i <= 7; i++) d += `Q${p(a0 + (i - 0.5) * 0.96, i, 1.12)} ${p(a0 + i * 0.96, i, i === 7 ? 1.05 : 1)}`;
-  return <svg className="ck-pen ring" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d={d} pathLength={1} /></svg>;
+  return <svg className="ck-pen pen-ring" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d={d} pathLength={1} /></svg>;
 }
 function Strike({ seed }: { seed: number }) {
-  return <svg className="ck-pen strike" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d={`M-4 ${25 + wob(seed, 1) * 6}Q30 ${17 + wob(seed, 2) * 6} 52 ${21 + wob(seed, 3) * 5}T106 ${14 + wob(seed, 4) * 6}`} pathLength={1} /></svg>;
+  return <svg className="ck-pen pen-strike" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d={`M-4 ${25 + wob(seed, 1) * 6}Q30 ${17 + wob(seed, 2) * 6} 52 ${21 + wob(seed, 3) * 5}T106 ${14 + wob(seed, 4) * 6}`} pathLength={1} /></svg>;
 }
 
 /** The band across the head of the sheet: the rosette work of a printed value, drawn once. */

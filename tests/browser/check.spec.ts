@@ -72,10 +72,11 @@ const INVOICES = [
 const RATES = ['Carrier,Origin,Destination,Per,Equipment,Rate,Currency', 'Zqxroad Carriers,Pune,Chakan,trip,32 ft MXL,20000,INR'].join('\n');
 const csv = (name: string, text: string) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
 
-test('one press shows the made-up company’s report, marked as made up', async ({ page }) => {
+test('the answer, then one press, shows the made-up company’s report, marked as made up', async ({ page }) => {
   const seen = await open(page);
   expect(await page.title()).toContain('Check your freight invoices');
-  await page.getByRole('button', { name: /made-up company/i }).first().click();
+  await page.getByRole('button', { name: 'Show me' }).click();
+  await page.getByRole('button', { name: /six months of made-up/ }).click();
   await expect(report(page)).toBeVisible({ timeout: 30_000 });
   await expect(report(page)).toContainText('Sample data: every carrier, invoice and rate here is made up');
   await expect(page.getByTestId('prospect-headline')).toContainText(/₹[\d,]+ recoverable on ₹[\d,]+ billed/);
@@ -271,8 +272,10 @@ test('all three steps with the keyboard alone, on a phone’s width', async ({ p
 test('by keyboard, and at both widths in light and dark', async ({ page }) => {
   test.setTimeout(120_000);
   const seen = await open(page);
-  // tab to the made-up company and press Enter: the report has the focus next, so the next Tab is inside it
-  for (let i = 0; i < 40 && !/made-up company/i.test(await page.evaluate(() => document.activeElement?.closest('button')?.textContent ?? '')); i++) await page.keyboard.press('Tab');
+  // the answer, then the made-up company: the report has the focus next, so the next Tab is inside it
+  await tabTo(page, /^Show me$/);
+  await page.keyboard.press('Enter');
+  await tabTo(page, /six months of made-up/);
   await page.keyboard.press('Enter');
   await expect(report(page)).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => page.evaluate(() => !!document.activeElement?.querySelector('[data-testid="prospect-report"]'))).toBe(true);
@@ -294,4 +297,61 @@ test('by keyboard, and at both widths in light and dark', async ({ page }) => {
       }
     }
   expect(seen.errors).toEqual([]);
+});
+
+// ---------- the opening: find the mistakes on one made-up invoice ----------
+const line = (page: Page, n: number) => page.locator('.ck-lines .ck-row').nth(n - 1);
+const says = (page: Page) => page.locator('.ck-next');
+
+test('the opening: what to do is on a phone’s first screen, then each step says the next', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const seen = await open(page);
+  await expect(page.getByText('Pick a line you think is wrong.')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText('Made up. No real companies.')).toBeInViewport({ ratio: 1 });
+  for (const n of [1, 2, 3, 4, 5, 6, 7]) await expect(line(page, n)).toBeInViewport({ ratio: 1 });
+  const show = page.getByRole('button', { name: 'Show me' });
+  await expect(show).toBeInViewport({ ratio: 1 });
+  // the help bar never lies on the opening's own button
+  expect(await show.evaluate((e) => { const r = e.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === e; })).toBe(true);
+  await line(page, 2).click();
+  await expect(line(page, 2)).toHaveAttribute('aria-pressed', 'true');
+  await expect(says(page)).toHaveText('1 marked, 3 to go. Or see the answer now.');
+  await line(page, 3).click();
+  await line(page, 3).click(); // a mark is taken back by a second press
+  await expect(line(page, 3)).toHaveAttribute('aria-pressed', 'false');
+  await line(page, 4).click();
+  await show.click();
+  const found = page.getByRole('heading', { level: 1, name: 'You found 1 of 4.' });
+  await expect(found).toBeFocused();
+  await expect(page.getByRole('img', { name: '₹47,100 too much' })).toBeInViewport();
+  await expect(page.locator('.ck-lines [data-wrong]')).toHaveCount(4);
+  await expect(page.locator('.ck-lines [data-wrong] .ck-why')).toHaveText([/agreed rate is ₹1,24,000.*₹18,000.*You found it/, /Nothing in the agreement.*₹11,000.*You missed it/, /Already billed on line 5.*₹14,500/, /The lines add up to ₹3,60,000.*₹3,600/]);
+  await expect(page.locator('.ck-lines li').nth(3)).toContainText('This one is as agreed.');
+  // on a phone the main button is a report, as the files are elsewhere; the smaller one is the visitor's own
+  await expect(page.locator('.ck-acts button')).toHaveText(['See a full report', 'Check your own invoices']);
+  await page.locator('.ck-acts').getByRole('button', { name: 'Check your own invoices' }).click();
+  await expect(page.getByRole('heading', { name: 'Check your own invoices' })).toBeInViewport();
+  await page.getByRole('button', { name: 'Start again' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Some of these lines are wrong.' })).toBeFocused();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await show.click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('4 of the 9 are wrong.');
+  await expect(page.locator('.ck-acts button')).toHaveText(['Now check your own invoices', 'No files to hand? Try six months of made-up ones']);
+  expect(seen.errors).toEqual([]);
+});
+
+test('the opening with the keyboard, and with no movement when none is wanted', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page);
+  await tabTo(page, /^Invoice total, ₹3,63,600$/);
+  // a line that has the focus is not under the agreed rates or the bar
+  expect(await page.evaluate(() => { const r = document.activeElement!.getBoundingClientRect(); return r.top >= document.querySelector('.ck-slip')!.getBoundingClientRect().bottom - 1 && r.bottom <= document.querySelector('.ck-acts')!.getBoundingClientRect().top + 1; })).toBe(true);
+  await page.keyboard.press('Space');
+  await expect(line(page, 9)).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Show me' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'You found 1 of 4.' })).toBeFocused();
+  expect(await page.locator('.ck').evaluate((e) => e.getAnimations({ subtree: true }).length)).toBe(0);
 });

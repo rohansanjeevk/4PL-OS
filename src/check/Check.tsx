@@ -43,6 +43,8 @@ export function Check() {
   return (
     <div className="scroll-y h-full" data-testid="check-page">
       <Opening onSample={() => setSample((n) => n + 1)} onOwn={() => show(tool.current)} />
+      {/* the help bar holds to the foot from here on: over the opening it would lie on the opening's own button */}
+      <div>
       <main>
         <section ref={tool} tabIndex={-1} aria-labelledby="own" className="bg-bg px-5 pb-4 pt-6 outline-none">
           <div className="mx-auto max-w-[1000px]">
@@ -95,6 +97,7 @@ export function Check() {
           Free 20-minute call
         </a>
       </aside>
+      </div>
     </div>
   );
 }
