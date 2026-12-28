@@ -10,7 +10,7 @@ const TWO = 'MRBU 7129054';
 
 export interface PracticeLine {
   charge: string;
-  /** the container the charge is for; none for the tax on the whole invoice */
+  /** the container the charge is for; none for the invoice's own total, the last thing on the paper */
   ref: string;
   amount: number;
 }
@@ -23,7 +23,7 @@ export const LINES: PracticeLine[] = [
   { charge: 'Terminal handling', ref: TWO, amount: 14500 },
   { charge: 'Equipment repositioning', ref: TWO, amount: 11000 },
   { charge: 'Terminal handling', ref: ONE, amount: 14500 },
-  { charge: 'GST at 18%', ref: '', amount: 68400 },
+  { charge: 'Invoice total', ref: '', amount: 363600 },
 ];
 /** Per 40 ft container. The agreement lists every charge there is. */
 export const AGREED: { charge: string; amount: number }[] = [
@@ -31,16 +31,17 @@ export const AGREED: { charge: string; amount: number }[] = [
   { charge: 'Fuel surcharge', amount: 19750 },
   { charge: 'Terminal handling', amount: 14500 },
 ];
-export const BEFORE_TAX = LINES.reduce((t, l) => t + (l.ref ? l.amount : 0), 0);
-export const TOTAL = LINES.reduce((t, l) => t + l.amount, 0);
+const CHARGES = LINES.filter((l) => l.ref);
+/** What the carrier asks for. Amounts are before tax, and the paper says so. */
+export const TOTAL = LINES[CHARGES.length].amount;
 export const rupees = (n: number) => n.toLocaleString('en-IN');
 
 const DATE = '12-Nov-2026';
 /** The two sheets as a company would send them, read by the audit's own readers. */
 export const SHEETS = {
   invoices: [
-    ['Invoice No', 'Carrier', 'Invoice Date', 'Reference', 'From', 'To', 'Mode', 'Equipment', 'Particulars', 'Amount', 'Currency'],
-    ...LINES.map((l) => [NUMBER, CARRIER, DATE, l.ref || ONE, 'Nhava Sheva', 'Rotterdam', 'Ocean', '40HC', l.charge, String(l.amount), 'INR']),
+    ['Invoice No', 'Carrier', 'Invoice Date', 'Reference', 'From', 'To', 'Mode', 'Equipment', 'Particulars', 'Amount', 'Invoice total', 'Currency'],
+    ...CHARGES.map((l) => [NUMBER, CARRIER, DATE, l.ref, 'Nhava Sheva', 'Rotterdam', 'Ocean', '40HC', l.charge, String(l.amount), String(TOTAL), 'INR']),
   ],
   rates: [
     ['Carrier', 'Origin', 'Destination', 'Charge', 'Per', 'Rate', 'Equipment', 'Currency', 'Valid from', 'Valid to'],
@@ -61,16 +62,19 @@ export async function check(): Promise<Mistake[]> {
   const { auditProspect, guessProspect } = await import('@/kernel/prospect');
   const pack = guessProspect(SHEETS, true);
   return auditProspect(pack, Date.UTC(2026, 10, 30))
-    .findings.map((f) => ({ line: f.row - 2, kind: f.kind, agreed: f.expected ?? null, over: f.recoverable, why: plain(f) }))
+    .findings.map((f) => ({ line: at(f), kind: f.kind, agreed: f.expected ?? null, over: f.recoverable, why: plain(f) }))
     .sort((a, b) => a.line - b.line);
 }
 
+/** Where a finding is on the paper. The sum of the invoice is found on the whole of it, so it is the last line. */
+const at = (f: Finding) => (f.kind === 'arithmetic' ? CHARGES.length : f.row - 2);
+
 /** One plain reason, from the audit's finding and its figures. */
 function plain(f: Finding): string {
-  const l = LINES[f.row - 2];
+  const l = LINES[at(f)];
   if (f.kind === 'rate') return `The agreed rate is ₹${rupees(f.expected ?? 0)}.`;
   if (f.kind === 'duplicate') return `Already billed on line ${LINES.findIndex((x) => x.charge === l.charge && x.ref === l.ref) + 1}, for the same container.`;
   if (f.kind === 'nobasis') return 'Nothing in the agreement allows this charge.';
-  if (f.kind === 'gst') return `On ₹${rupees(BEFORE_TAX)} it should be ₹${rupees(f.expected ?? 0)}.`;
+  if (f.kind === 'arithmetic') return `The lines add up to ₹${rupees(f.expected ?? 0)}.`;
   return f.evidence;
 }

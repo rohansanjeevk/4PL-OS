@@ -1,10 +1,18 @@
 // The opening of the public check page (#1621): one made-up freight invoice beside what was agreed. The visitor marks the lines that
 // look wrong, then the page's own check marks it, as somebody in accounts would, with a red pen.
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { AGREED, BEFORE_TAX, CARRIER, check, CUSTOMER, LINES, NUMBER, rupees, TOTAL, type Mistake } from './practice';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { AGREED, CARRIER, check, CUSTOMER, LINES, NUMBER, rupees, TOTAL, type Mistake } from './practice';
 import './check.css';
 
 type State = { at: 'play' } | { at: 'checking' } | { at: 'failed' } | { at: 'done'; found: Mistake[] };
+
+const PHONE = '(max-width: 639px)';
+const isPhone = () => matchMedia(PHONE).matches;
+const onPhone = (then: () => void) => {
+  const m = matchMedia(PHONE);
+  m.addEventListener('change', then);
+  return () => m.removeEventListener('change', then);
+};
 
 export default function Opening({ onSample, onOwn }: { onSample: () => void; onOwn: () => void }) {
   const [marked, setMarked] = useState<ReadonlySet<number>>(new Set());
@@ -12,6 +20,7 @@ export default function Opening({ onSample, onOwn }: { onSample: () => void; onO
   const [count, setCount] = useState<number | null>(null); // how many lines are wrong, once the check has said so
   const head = useRef<HTMLHeadingElement>(null);
   const done = state.at === 'done';
+  const phone = useSyncExternalStore(onPhone, isPhone); // where most come from an email, with no files to hand
 
   // the check runs while the visitor reads: it says how many there are to find, and the answer is there when it is asked for
   useEffect(() => {
@@ -58,36 +67,20 @@ export default function Opening({ onSample, onOwn }: { onSample: () => void; onO
         {done ? (
           <>
             <h1 ref={head} tabIndex={-1}>
-              {showed ? `${found.length} of the ${LINES.length} lines are wrong.` : got === found.length ? `You found all ${got}.` : `You found ${got} of ${found.length}.`}
+              {showed ? `${found.length} of the ${LINES.length} are wrong.` : got === found.length ? `You found all ${got}.` : `You found ${got} of ${found.length}.`}
             </h1>
             <Engraved text={`₹${rupees(over)}`} label={`₹${rupees(over)} too much`} red />
             <p className="ck-lead">
-              too much on this one invoice of ₹{rupees(TOTAL)}.{wrongly ? ` You also marked ${wrongly} ${wrongly === 1 ? 'line that is' : 'lines that are'} right.` : ''} The check found {found.length === 4 ? 'all four' : `all ${found.length}`} in your browser just now. <button type="button" className="ck-link" onClick={again}>Start again</button>
+              too much on this one invoice of ₹{rupees(TOTAL)}, before tax.{wrongly ? ` You also marked ${wrongly} ${wrongly === 1 ? 'line that is' : 'lines that are'} right.` : ''} The check found {found.length === 4 ? 'all four' : `all ${found.length}`} in your browser just now. <button type="button" className="ck-link" onClick={again}>Start again</button>
             </p>
           </>
         ) : (
           <>
             <h1 ref={head} tabIndex={-1}>Some of these lines are wrong.</h1>
-            <p className="ck-do">Tap a line you think is wrong.</p>
+            <p className="ck-do">Pick a line you think is wrong.</p>
           </>
         )}
         <Slip />
-        <div className="ck-acts">
-          {done ? (
-            <>
-              <button type="button" className="ck-btn main" onClick={onOwn}>Now check your own invoices</button>
-              <button type="button" className="ck-link" onClick={onSample}>No files to hand? Try six months of made-up ones</button>
-            </>
-          ) : (
-            <>
-              <p className="ck-next" role="status">{next(marked.size, count)}</p>
-              <button type="button" className={marked.size ? 'ck-btn main' : 'ck-btn'} disabled={state.at === 'checking'} onClick={() => void run()}>
-                {state.at === 'checking' ? 'Checking…' : 'Show me'}
-              </button>
-            </>
-          )}
-          {state.at === 'failed' && <p role="alert" className="ck-fail">The check did not load. Look at your connection and press again.</p>}
-        </div>
       </div>
 
       <div className="ck-sheet">
@@ -102,7 +95,7 @@ export default function Opening({ onSample, onOwn }: { onSample: () => void; onO
             <span>Nhava Sheva to Rotterdam, 12 November 2026</span>
           </div>
         </div>
-        <p className="ck-made">Made-up invoice. No real companies.</p>
+        <p className="ck-made">Made-up invoice. No real companies. <span>Amounts before tax.</span></p>
         <ol className="ck-lines">
           {LINES.map((l, i) => {
             const f = by.get(i);
@@ -116,7 +109,7 @@ export default function Opening({ onSample, onOwn }: { onSample: () => void; onO
                   {l.ref && <small>{l.ref}</small>}
                 </span>
                 <span className="ck-amt">
-                  {rupees(l.amount)}
+                  {l.ref ? rupees(l.amount) : <Engraved text={`₹${rupees(l.amount)}`} label={rupees(l.amount)} />}
                   {!done && mine && <Ring seed={i} />}
                   {f && <Strike seed={i} />}
                   {f && <ins><span className="ck-sr">should be </span>{rupees(l.amount - f.over)}</ins>}
@@ -124,7 +117,7 @@ export default function Opening({ onSample, onOwn }: { onSample: () => void; onO
               </>
             );
             return (
-              <li key={i} data-line={i} data-wrong={f ? '' : undefined} style={{ '--i': found.findIndex((x) => x.line === i) } as React.CSSProperties}>
+              <li key={i} data-line={i} data-total={l.ref ? undefined : ''} data-wrong={f ? '' : undefined} style={{ '--i': found.findIndex((x) => x.line === i) } as React.CSSProperties}>
                 {done ? <div className="ck-row">{row}</div> : <button type="button" className="ck-row" aria-pressed={mine} aria-label={say} disabled={state.at === 'checking'} onClick={() => toggle(i)}>{row}</button>}
                 {f && (
                   <p className="ck-why">
@@ -137,10 +130,23 @@ export default function Opening({ onSample, onOwn }: { onSample: () => void; onO
             );
           })}
         </ol>
-        <dl className="ck-total">
-          <div><dt>Before tax</dt><dd>{rupees(BEFORE_TAX)}</dd></div>
-          <div><dt>Total</dt><dd><Engraved text={`₹${rupees(TOTAL)}`} label={`₹${rupees(TOTAL)}`} /></dd></div>
-        </dl>
+      </div>
+
+      <div className="ck-acts">
+        {done ? (
+          <>
+            <button type="button" className="ck-btn main" onClick={phone ? onSample : onOwn}>{phone ? 'See a full report' : 'Now check your own invoices'}</button>
+            <button type="button" className="ck-link" onClick={phone ? onOwn : onSample}>{phone ? 'Check your own invoices' : 'No files to hand? Try six months of made-up ones'}</button>
+          </>
+        ) : (
+          <>
+            <p className="ck-next" role="status">{next(marked.size, count)}</p>
+            <button type="button" className={marked.size ? 'ck-btn main' : 'ck-btn'} disabled={state.at === 'checking'} onClick={() => void run()}>
+              {state.at === 'checking' ? 'Checking…' : 'Show me'}
+            </button>
+          </>
+        )}
+        {state.at === 'failed' && <p role="alert" className="ck-fail">The check did not load. Look at your connection and press again.</p>}
       </div>
     </section>
   );
@@ -163,7 +169,6 @@ function Slip() {
         {AGREED.map((a) => (
           <div key={a.charge}><dt>{a.charge}</dt><dd>{rupees(a.amount)}</dd></div>
         ))}
-        <div><dt>GST</dt><dd>18%</dd></div>
       </dl>
       <p>No other charges.</p>
     </div>

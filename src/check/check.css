@@ -10,12 +10,13 @@
   --pen: light-dark(#b3122f, #ff7f90); --penbg: light-dark(#f7dfe2, #3d1e25);
   box-sizing: border-box; min-height: 100dvh; background: var(--desk); color: var(--ink);
   font: 400 18px/1.35 'Ck Text', 'Gill Sans', 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums lining-nums;
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 700px); gap: clamp(32px, 5vw, 88px); align-items: center; justify-content: center;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 700px); gap: clamp(32px, 5vw, 88px); align-content: center; justify-content: center; row-gap: 20px;
   padding: 40px clamp(24px, 5vw, 88px);
 }
 .ck *, .ck *::before { box-sizing: border-box; margin: 0; }
 .ck h1 { font: 400 clamp(44px, 4.7vw, 74px)/.98 'Ck Rozha', Georgia, serif; letter-spacing: -.012em; text-wrap: balance; outline: none; scroll-margin-top: 110px; }
-.ck-side { max-width: 560px; justify-self: end; display: grid; gap: 20px; }
+.ck-side, .ck-acts { width: 100%; max-width: 560px; justify-self: end; }
+.ck-side { grid-area: 1 / 1; align-self: end; display: grid; gap: 20px; }
 .ck-name { font-weight: 700; }
 .ck-do { font-size: 24px; font-weight: 700; color: var(--pen); }
 .ck-next { flex-basis: 100%; min-height: 1.35em; }
@@ -29,7 +30,7 @@
 .ck-slip dl { margin: 6px 0; border-block: 1px solid var(--rule); }
 .ck-slip dl div { display: flex; justify-content: space-between; padding: 3px 0; }
 
-.ck-acts { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.ck-acts { grid-area: 2 / 1; align-self: start; align-content: start; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .ck-btn { min-height: 50px; padding: 0 22px; border: 1.5px solid var(--ink); border-radius: 2px; background: transparent; color: var(--ink); font: 700 18px/1.15 'Ck Text', sans-serif; cursor: pointer; }
 .ck-btn.main { background: var(--ink); color: var(--paper); }
 .ck-btn:disabled { cursor: default; }
@@ -38,7 +39,7 @@
 .ck-link { border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; padding: 11px 0; margin-block: -11px; text-align: left; cursor: pointer; }
 .ck-fail { color: var(--pen); flex-basis: 100%; }
 
-.ck-sheet { position: relative; background: var(--paper); padding: 0 34px 26px; }
+.ck-sheet { grid-area: 1 / 2 / 3 / 3; align-self: center; position: relative; background: var(--paper); padding: 0 34px 26px; }
 .ck-guil { display: block; width: calc(100% + 68px); height: 58px; margin: 0 -34px; }
 .ck-guil path { fill: none; stroke: var(--cut); stroke-width: .7; vector-effect: non-scaling-stroke; opacity: .75; }
 .ck-head { display: flex; justify-content: space-between; gap: 24px; padding: 12px 0 8px; }
@@ -49,7 +50,7 @@
 .ck-made { font-size: 16px; color: var(--pen); padding-bottom: 8px; }
 .ck-lines { list-style: none; padding: 0; border-top: 3px double var(--ink); }
 .ck-lines li { border-bottom: 1px solid var(--rule); }
-.ck-row { display: grid; grid-template-columns: 26px 1fr 124px; gap: 4px 8px; align-items: center; width: 100%; min-height: 48px; padding: 4px 6px 4px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.ck-row { scroll-margin: 130px 0 100px; display: grid; grid-template-columns: 26px 1fr 124px; gap: 4px 8px; align-items: center; width: 100%; min-height: 48px; padding: 4px 6px 4px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
 button.ck-row { cursor: pointer; }
 button.ck-row:hover { background: color-mix(in srgb, var(--cut) 9%, transparent); }
 .ck-n { color: var(--soft); font-size: 16px; }
@@ -65,10 +66,12 @@ button.ck-row:hover { background: color-mix(in srgb, var(--cut) 9%, transparent)
 .ck-why { display: flex; flex-wrap: wrap; gap: 0 8px; padding: 0 16px 9px 34px; color: var(--pen); font-size: 18px; }
 .ck-why em { font-style: normal; margin-left: auto; color: var(--soft); font-size: 16px; }
 .ck-why.fine { color: var(--soft); }
-.ck-total { padding-top: 10px; }
-.ck-total div { display: flex; justify-content: space-between; align-items: center; padding-right: 16px; }
-.ck-total dd { font-size: 20px; }
-.ck-eng { display: block; height: 58px; font-family: 'Ck Rozha', Georgia, serif; color: var(--cut); overflow: visible; }
+.ck-lines li:nth-last-child(2) { border-bottom-color: var(--ink); }
+.ck-lines li[data-total] { border-bottom: 0; }
+[data-total] .ck-row { min-height: 66px; grid-template-columns: 26px 1fr auto; }
+[data-total] .ck-pen.strike { height: 100%; }
+.ck-made span { color: var(--soft); }
+.ck-eng { display: block; height: 48px; font-family: 'Ck Rozha', Georgia, serif; color: var(--cut); overflow: visible; }
 .ck-eng.red { color: var(--pen); height: auto; width: min(100%, 380px); }
 
 /* the pen moves once, when it marks something */
@@ -103,9 +106,8 @@ button.ck-row:hover { background: color-mix(in srgb, var(--cut) 9%, transparent)
   .ck-amt ins { display: block; position: static; }
   .ck-what { display: grid; padding-right: 0; line-height: 1.2; }
   .ck-row { min-height: 52px; }
-  .ck-total div { padding-right: 16px; }
-  .ck-eng { height: 48px; }
-  .ck-acts { order: 3; position: sticky; bottom: 0; z-index: 3; background: var(--desk); padding: 10px 18px max(10px, env(safe-area-inset-bottom)); flex-wrap: nowrap; }
+  .ck-eng { height: 42px; }
+  .ck-acts { order: 3; max-width: none; position: sticky; bottom: 0; z-index: 3; background: var(--desk); padding: 10px 18px max(10px, env(safe-area-inset-bottom)); flex-wrap: nowrap; }
   .ck-acts .ck-btn { flex: 1 0 auto; padding: 0 18px; }
   .ck-next { flex: 1 1 0; min-height: 0; line-height: 1.2; }
   .ck-next:empty { display: none; }
