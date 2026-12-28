@@ -43,3 +43,32 @@ consent, never a model provider's generated answers. Keep all test documents and
 training, with provenance and duplicate checks. Compare any proposed replacement with the current reader on
 the held-out set overall and for every document type; do not replace it if a type gets worse. This design does
 not authorize data collection, training, model changes or deployment.
+
+## Offline training-data review rules
+
+`kernel/trainingdata.ts` describes a possible future review using metadata only. It reads and stores no pages,
+labels, consents or identifying details; `mayCollect` is always false. It does not authenticate an admin or
+verify an approval, generator, redaction, provenance or duplicate check. A future implementation must do those
+things and must enforce deletion before any real document is collected or shared.
+
+- **What could be reviewed:** independently labelled made-up training pages, or real rows a person confirmed or
+  corrected and a person checked for removal of names, addresses, GSTINs, bank details, references and other
+  sensitive data. Model-generated answers are excluded even if a person accepts them. The 100 pages in this
+  document set, their scans, photos, crops and other derivatives stay held out; a complete lineage and duplicate
+  check must establish that separation. The reserved `freight-test-1370` manifest identifies this set and its
+  derivatives; unknown provenance is refused.
+- **Who agrees:** a team admin must make a separate, current and withdrawable choice specifically for document
+  reader training, under the version of the terms approved by both the owner and a lawyer. Consent to pooled
+  benchmarks or any other use is not consent to share documents.
+- **How long:** there is no default period. The owner and lawyer must approve a maximum retention period; an
+  real example's deadline is the earlier of that limit and the team's consent expiry. Withdrawal or expiry stops
+  use and flags existing copies for removal. Removing copies, stopping active runs and dealing with a model that
+  has already trained on them require a separately approved and implemented process; this review cannot do it.
+  A retention schedule for made-up training pages has not been set either.
+- **How origin is recorded:** a real page names its team and is marked real. A made-up page is marked simulated,
+  visibly labelled made up and tied to a known generator manifest. A file name or a label alone is not proof;
+  conflicting or unverified marks are refused. The metadata is an attestation that a future system must verify,
+  not proof of origin or de-identification.
+
+No wording, retention period or legal basis has been approved by this code. No live collection, sharing,
+training or model promotion is enabled.
