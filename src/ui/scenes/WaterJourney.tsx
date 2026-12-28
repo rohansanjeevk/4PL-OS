@@ -81,6 +81,8 @@ export default function WaterJourney({ s, now, live, exceptions, errs, knownAt }
               {lateX != null && late! - s.plannedEta > 3600_000 && lateX <= W && <text x={inX(said ? Math.max(lateX + 40, planX + 60) : lateX, 96)} y={12} fill="var(--amber)" fontWeight="600">Late after {day(late!)}</text>}
             </g>
             <g style={{ transform: `translate(${bow - boxW}px, ${boxY}px)` }} className="water-box">
+              {/* where it is now, or was delivered: its bow */}
+              <text x={boxW} y={-6} textAnchor="end" fontSize="11" fontWeight="600" fill="var(--ink)" stroke="var(--scene-halo)" strokeWidth="3" paintOrder="stroke" strokeLinejoin="round">{done ? `Delivered ${day(s.actualDelivery!)}` : live ? 'Now' : `As of ${day(now)}`}</text>
               <Hull paint={paint} w={boxW} h={14} />
               <text x="5" y="10.500" fontSize="11" fontWeight="600" fill={paint === 'risk' || paint === 'ok' ? 'var(--scene-letter)' : 'var(--bg)'} className="tnum">{s.plan.ref.split('-').pop()}</text>
             </g>
