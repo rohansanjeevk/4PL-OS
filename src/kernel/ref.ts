@@ -175,6 +175,8 @@ export const isBuiltin = {
   client: (id: string) => BUILTIN.clients.some((c) => c.id === id) || PRACTICE_PLANTS.some((c) => c.id === id),
   party: (id: string) => BUILTIN.parties.some((p) => p.id === id),
   location: (id: string) => BUILTIN.locations.some((l) => l.id === id),
+  /** a carrier that came with the app and that the team has changed since */
+  edited: (p: Party) => !BUILTIN.parties.includes(p),
 };
 export interface CustomRef {
   clients: (Client & { removed?: boolean })[];

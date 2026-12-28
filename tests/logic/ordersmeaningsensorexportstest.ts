@@ -51,7 +51,7 @@ ok('tender windows give ocean a day and road two hours', TENDER_WINDOW_H.road ==
 ok('the order CSV headers name every column once, in order', ORDER_CSV_HEADERS.split(',').join('|') === 'PO|Client|Origin|Destination|Ready|Required|Incoterm|SKU|Description|Qty|Weight kg|Volume cbm');
 ok('a company name loses its legal form and punctuation', bareName('Himalaya Fresh Foods Pvt. Ltd.') === 'himalaya fresh foods' && bareName('Acme GmbH') === 'acme' && bareName('Beta & Co., Inc.') === 'beta');
 ok('bare names keep the distinguishing words and numbers', bareName('  Route 66 Logistics LLP ') === 'route 66 logistics' && bareName('Ltd.') === '');
-const orderTypes: OrderEvent['type'][] = ['ORDER_CREATED', 'ORDER_CANCELLED', 'ORDER_PICKUP_MOVED', 'LOAD_PLANNED', 'LOAD_CANCELLED', 'LOAD_EQUIPMENT_SET', 'SECURING_TICKED', 'TENDER_SENT', 'TENDER_RESPONSE', 'TENDER_WITHDRAWN', 'LOAD_BOOKED', 'BOOKING_MESSAGE_WRITTEN', 'TRIP_APPROVED'];
+const orderTypes: OrderEvent['type'][] = ['ORDER_CREATED', 'ORDER_CANCELLED', 'ORDER_PICKUP_MOVED', 'LOAD_PLANNED', 'LOAD_CANCELLED', 'LOAD_EQUIPMENT_SET', 'SECURING_TICKED', 'TENDER_SENT', 'TENDER_RESPONSE', 'TENDER_WITHDRAWN', 'TENDER_PRICE_SET', 'LOAD_BOOKED', 'BOOKING_MESSAGE_WRITTEN', 'TRIP_APPROVED'];
 ok('every order event is mapped to a family, booking messages with shipments', orderTypes.every((t) => ORDER_EVENT_FAMILY[t] === (t === 'BOOKING_MESSAGE_WRITTEN' ? 'shipments' : 'orders')) && Object.keys(ORDER_EVENT_FAMILY).length === orderTypes.length);
 
 // ---------- meaning: the indexed documents, directly ----------

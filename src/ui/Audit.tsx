@@ -339,7 +339,7 @@ function Invoices({ openId, onRates }: { openId: string | null; onRates: () => v
       {busy && <div className="border-b border-line bg-panel px-5 py-1.5 text-body text-muted">{busy}</div>}
       {!k.rateCards.size && (
         <div role="note" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-panel px-5 py-2 text-body">
-          <span>No rate cards yet. An invoice for a tendered load is checked against the accepted rate; any other goes to review with no contract to check it against.</span>
+          <span>No rate cards yet. An invoice for a tendered load is checked against the rate a person agreed or typed; any other goes to review with no contract to check it against.</span>
           <Btn kind="line" onClick={onRates}>Add rate cards</Btn>
         </div>
       )}

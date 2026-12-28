@@ -111,7 +111,7 @@ export function SharedLoadsView() {
         sub={
           <>
             <div>Costs and savings in rupees are internal. A client is shown only its own share and its saving as a percentage and in CO2e, never another client’s name, goods or figures.</div>
-            <div className="text-small text-amber">{k.canSimulate ? 'Sandbox: these orders are simulated and the rates are sample figures.' : 'Rates are the load planner’s best-ranked quotes, not booked prices.'}</div>
+            <div className="text-small text-amber">{k.canSimulate ? 'Sandbox: these orders are simulated and the rates are sample figures.' : 'Rates are your agreed rates, not booked prices. A load with a leg nobody has an agreed rate for is not shown.'}</div>
           </>
         }
       />
