@@ -118,6 +118,8 @@ export interface ReadField {
   edited?: boolean;
   /** Claude's view, when someone asked it to check (ai.ts checkReading) */
   check?: FieldCheck;
+  /** which reader produced this row (#1368); absent means the rules */
+  reader?: 'private' | 'claude';
 }
 export interface FieldCheck {
   verdict: 'agree' | 'disagree' | 'unsure';
@@ -129,6 +131,7 @@ export interface ReadLine {
   amount: number;
   confidence: number;
   evidence: string;
+  reader?: 'private' | 'claude';
 }
 export interface OcrWord {
   text: string;

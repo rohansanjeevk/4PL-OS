@@ -6,7 +6,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { readEway } from '@/kernel/eway';
 import { Btn, cx, Intro, PageHead } from './bits';
-import { aiMessage, AiError, getSample, imagesAvailable } from '@/kernel/ai';
+import { aiMessage, AiError, getSample, haikuDocument, imagesAvailable } from '@/kernel/ai';
+import { privateRead, projectReaderChoice, READER_LABEL, readWithReader } from '@/kernel/readers';
 import { checkReadingWithClaude, extractImages, extractText, readPdf } from '@/kernel/aitasks';
 import { OcrUnavailable, scanFile, sampleImage, type ScanResult } from '@/kernel/docscan';
 import { givesInstructions, storedReading } from '@/kernel/intakedesk';
@@ -44,7 +45,7 @@ export function DocImport({ onStaged }: { onStaged: (id: string) => void }) {
     try {
       const scan = await scanFile(file, name, setStep);
       if (!scan.text.trim()) throw new Error('No text could be read from this file.');
-      setDoc({ name, file, scan, sample, reading: readDocument(scan.text, { via: scan.via, words: scan.words, ocrConfidence: scan.ocrConfidence }) });
+      setDoc({ name, file, scan, sample, reading: privateRead({ text: scan.text, via: scan.via, words: scan.words, ocrConfidence: scan.ocrConfidence }) });
     } catch (e) {
       setErr((e as Error)?.message || 'That document couldn’t be read.');
       // no OCR in this browser (#355): open the document with nothing read, so every field can be typed in by hand
@@ -108,6 +109,20 @@ function Fields({ doc, setDoc, ai, onStaged }: { doc: Open; setDoc: (d: Open | n
   const setKind = (kind: ReadKind) => setDoc({ ...doc, reading: readDocument(doc.scan.text, { via: doc.scan.via, words: doc.scan.words, ocrConfidence: doc.scan.ocrConfidence, kind }) });
   const cand = candidatesOf(r)[0];
   const inv = invoiceOf(r);
+  const choice = projectReaderChoice(k.events);
+  const [asked, setAsked] = useState(false);
+  const readClaude = async () => {
+    if (!asked) return setAsked(true);
+    setBusy('Claude Haiku is reading…');
+    setNote(null);
+    try {
+      const out = await readWithReader(choice, { text: doc.scan.text, via: doc.scan.via, words: doc.scan.words, ocrConfidence: doc.scan.ocrConfidence, kind: r.kind }, { consent: true, askHaiku: haikuDocument });
+      setDoc({ ...doc, reading: out.reading });
+      setNote([out.note, ...out.refused].filter(Boolean).join(' ') || 'Rows Claude produced are labelled With Claude; check each one before confirming.');
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const check = async () => {
     setBusy('Claude is checking the fields…');
@@ -188,6 +203,7 @@ function Fields({ doc, setDoc, ai, onStaged }: { doc: Open; setDoc: (d: Open | n
                 <td className="px-2 py-1">
                   <input value={f.value} onChange={(e) => set(f.key, e.target.value)} aria-label={`Value of ${READ_LABEL[f.key]}`} disabled={!k.canWrite} className="h-7 w-full min-w-[160px] rounded-[4px] border border-line bg-raise px-1.5 text-[16px] sm:text-[12.5px]" />
                   {f.edited && <div className="text-[11px] text-faint">changed by you</div>}
+                  <div className="text-[11px] text-faint">{READER_LABEL[f.reader ?? 'private']}</div>
                 </td>
                 <td className="whitespace-nowrap px-2 py-1.5">
                   <span className={cx('tnum', f.confidence >= 0.8 ? 'text-ok' : f.confidence >= SURE ? 'text-ink' : 'text-amber')}>{pct(f.confidence)}</span>
@@ -240,6 +256,7 @@ function Fields({ doc, setDoc, ai, onStaged }: { doc: Open; setDoc: (d: Open | n
                 <span className="min-w-[200px]">{l.description}</span>
                 <span className="tnum">{l.amount.toFixed(2)}</span>
                 <span className={cx('tnum text-[11.5px]', l.confidence >= SURE ? 'text-muted' : 'text-amber')}>{pct(l.confidence)} sure</span>
+            <span className="text-[11px] text-faint">{READER_LABEL[l.reader ?? 'private']}</span>
               </li>
             ))}
           </ul>
@@ -266,6 +283,12 @@ function Fields({ doc, setDoc, ai, onStaged }: { doc: Open; setDoc: (d: Open | n
             Ask Claude to check
           </Btn>
         )}
+        {choice === 'claude' && ai && (
+          <Btn kind="ai" disabled={!!busy || !doc.scan.text.trim()} onClick={readClaude}>
+            {asked ? 'Send the page words to Claude Haiku' : 'Read with Claude'}
+          </Btn>
+        )}
+        {choice === 'claude' && asked && <span className="text-[12px] text-muted">This sends the words read from this page and the Private rows to Claude Haiku, through the team’s Claude proxy. Nothing is kept until you confirm.</span>}
         <Btn disabled={!!busy} onClick={() => setDoc(null)}>
           Discard
         </Btn>
