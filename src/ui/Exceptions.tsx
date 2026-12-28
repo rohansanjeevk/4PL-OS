@@ -114,6 +114,20 @@ export function Exceptions() {
   useEffect(() => {
     if (opened) back.current?.focus(); // shown only on a narrow screen; elsewhere this does nothing
   }, [opened]);
+  // one that is resolved, by a person or by itself, closes without Back, and a row can leave the list while the keyboard is on
+  // it: the keyboard then goes to the selected row (#879). Someone who moved it away themselves is left alone: that is a blur,
+  // and React reports none for a part it takes away
+  const kept = useRef<{ el: HTMLElement; row: boolean } | null>(null);
+  const wasOpened = useRef(false);
+  useEffect(() => {
+    const at = kept.current;
+    const closed = wasOpened.current && !opened;
+    wasOpened.current = opened;
+    if (!at || opened || ui.selected || !(closed || at.row)) return;
+    const on = document.activeElement;
+    if (on === document.body ? !at.el.isConnected : on === at.el && !at.el.getClientRects().length)
+      listRef.current?.querySelector<HTMLElement>('[aria-selected="true"] button')?.focus();
+  });
 
   // moving the selection into a group with j/k opens it, so the selected row is visible; the first
   // selection on arrival does not (the group starts folded), and collapsing by hand sticks until
@@ -173,7 +187,11 @@ export function Exceptions() {
   ];
 
   return (
-    <div className={cx('relative flex h-full flex-col', opened && 'max-lg:[&>*:not(:last-child)]:invisible')}>
+    <div
+      className={cx('relative flex h-full flex-col', opened && 'max-lg:[&>*:not(:last-child)]:invisible')}
+      onFocus={(e) => (kept.current = { el: e.target, row: !!listRef.current?.contains(e.target) })}
+      onBlur={() => (kept.current = null)}
+    >
       <PageHead title={!counts.live ? 'No open exceptions' : `${counts.live} open exception${counts.live === 1 ? '' : 's'}, ${counts.breached || 'none'} past SLA`} />
       <div className="flex flex-wrap items-center gap-1 border-b border-line bg-panel px-5 py-2">
         {tabs.map(([v, l]) => (

@@ -67,7 +67,7 @@ const token = (page: Page, name: string) =>
   }, name);
 
 for (const [size, width, height] of [['computer', 1440, 900], ['phone', 390, 844]] as const)
-  test(`Network's map: an open exception is a triangle and late a circle, in every look, on a ${size}`, async ({ app, page }) => {
+  test(`Network's map: an open exception is a triangle and late a circle, in ${size === 'computer' ? 'every look' : 'two looks'}, on a ${size}`, async ({ app, page }) => {
     test.setTimeout(420_000);
     await page.setViewportSize({ width, height });
     await loadDemo(app);
@@ -102,7 +102,8 @@ for (const [size, width, height] of [['computer', 1440, 900], ['phone', 390, 844
     }
     await page.getByRole('button', { name: 'Fit all' }).click();
     await only(/^Late/, false);
-    for (const [name, id] of LOOKS) {
+    // the colours come from the look, not the width: every look on a computer, and two of them on a phone (#879)
+    for (const [name, id] of LOOKS.filter(([, l]) => size === 'computer' || shots || l === null || l === 'waterline')) {
       await look(page, name, id);
       for (const scheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme: scheme });
@@ -246,7 +247,7 @@ test('the risk cascade: a node lost or run out has a ring round it', async ({ ap
   await page.waitForTimeout(1500);
   await cas.locator('#cascade-day').fill('12');
   await page.waitForTimeout(600);
-  await everywhere(page, 'cascade-3d', () => view, () => Promise.resolve());
+  if (shots) await everywhere(page, 'cascade-3d', () => view, () => Promise.resolve()); // pictures only: scenelook checks that it follows the look
   await redBlind(page, 'cascade-3d-red-blind');
   await cas.getByRole('button', { name: 'Flat', exact: true }).click();
   const flat = page.getByRole('img', { name: 'Risk cascade, flat view' });
