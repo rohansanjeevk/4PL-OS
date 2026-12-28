@@ -3,6 +3,7 @@
 // after the current step are hidden and the current one is outlined. The planner turns the view by dragging.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { glideShare } from './glide';
 import type { Unit3D } from '@/kernel/pack3d';
 
 export interface ViewBox {
@@ -172,9 +173,7 @@ export class LoadScene {
   private last = 0;
   private loop = (t = 0) => {
     this.raf = requestAnimationFrame(this.loop);
-    // a tenth of what is left of a turn each sixtieth of a second, however fast this machine draws: counted in frames
-    // instead, a slow one glided for eight seconds (#1606)
-    this.controls.dampingFactor = 1 - Math.pow(0.9, Math.max(1, t - this.last) / (1000 / 60));
+    this.controls.dampingFactor = glideShare(t - this.last);
     this.last = t;
     this.controls.update();
     if (!this.dirty) return;

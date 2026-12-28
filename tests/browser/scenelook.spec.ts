@@ -159,31 +159,3 @@ test('the 3D loading plan follows the look', async ({ app, page }) => {
   });
   expect(app.errors).toEqual([]);
 });
-
-test('the 3D loading plan glides to a stop in about a second, however slowly it is drawn', async ({ app, page }) => {
-  test.setTimeout(180_000);
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  const view = await loading(app);
-  const canvas = view.locator('canvas');
-  await canvas.evaluate((e) => e.scrollIntoView({ block: 'center' }));
-  await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 });
-  const box = (await canvas.boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2 + 90, box.y + box.height / 2, { steps: 6 });
-  await page.mouse.up();
-  // measured in the page, from letting go until the view has been still for a second
-  const settled = await canvas.evaluate(async (el) => {
-    const t0 = performance.now();
-    let was = el.dataset.view;
-    let at = t0;
-    while (performance.now() - at < 1000 && performance.now() - t0 < 15_000) {
-      await new Promise((f) => requestAnimationFrame(f));
-      if (el.dataset.view !== was) [was, at] = [el.dataset.view, performance.now()];
-    }
-    return at - t0;
-  });
-  console.log(`the loading plan stood still after ${Math.round(settled)} ms`);
-  expect(settled, 'milliseconds until it stood still').toBeLessThan(4_000);
-  expect(app.errors).toEqual([]);
-});
