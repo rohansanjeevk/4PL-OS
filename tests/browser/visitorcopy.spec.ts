@@ -29,7 +29,7 @@ for (const can of [false, null])
     await expect(page.locator('main')).toContainText('Kept in this browser only, the Live workspace included.');
     await expect(page.locator('main')).toContainText('clearing this browser’s data clears it');
     expect(await reads(page)).toBe(0);
-    await expect(page.locator('header').getByText('Practice copy, in this browser')).toBeVisible();
+    await expect(page.locator('header').getByText('Practice copy', { exact: true })).toBeVisible();
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/data-1440.png` });
     await page.waitForTimeout(1500);
     await page.reload();
