@@ -5,10 +5,12 @@
 //             plan      a move the twin priced for a client's shipments: paid for, or left out (ops.ts)
 //             invoice   a charge above or outside the contract: disputed, accepted, or approved as billed (audit.ts). Never
 //                       one billed twice. "Approve as billed" is never moved up, only said, with what it has cost
+//             price     a carrier's bid above the agreed rate: awarded, countered, or not awarded (habitmore.ts)
+//             agent     an agent's proposal: agreed to, done another way, or refused (habitmore.ts)
 //             Never one an agent or the room made alone, and never one where the choices cannot be read from the record
 //   kind      what is counted together: the move or charge for one client or carrier, and the move or charge for everyone
 //   pattern   at least MIN_N decisions on MIN_DAYS days, SHARE of them the same way, and unlikely to be chance once every
-//             kind looked at is allowed for (Benjamini-Hochberg). For one client or carrier "by chance" is half, or what
+//             kind looked at in its area is allowed for (Benjamini-Hochberg). For one client or carrier "by chance" is half, or what
 //             the person does for all the others (from MIN_N decisions) if that is more: a habit for one must differ from the habit for everyone.
 //             For everyone together it is LEAN, so that leaning one way is not called a habit
 //   asked     five times running the same way, before there is a pattern: the screen may ask once whether to offer it first.
@@ -24,10 +26,11 @@ import type { KernelEvent, ShipmentState } from './types';
 import { CHARGE_LABEL, conv, type ChargeCode, type InvoiceState, type LineMatch } from './audit';
 import { FLAGGED } from './dispute';
 import { LEVER, type LeverKind } from './mitigate';
-import type { Plan, PlanAction } from './ops';
+import { AGENT, type Plan, type PlanAction } from './ops';
+import { DUTIES } from './agents/registry';
 import { onTime } from './analytics';
 import { isPerson, optedOut } from './knowhow';
-import { isDesk } from './agents/contract';
+import { isDesk, type DutyId } from './agents/contract';
 import { MIN_N, turnedOut, wilson, type Verdict } from './metrics';
 import { CLIENT, PARTY } from './ref';
 
@@ -44,7 +47,7 @@ export const LEAN = 0.65;
 export const ASK_RUN = 5;
 export const TEAM_MIN = 5;
 
-export type Choice = 'take' | 'leave' | 'dispute' | 'accept' | 'approve';
+export type Choice = 'take' | 'leave' | 'dispute' | 'accept' | 'approve' | 'award' | 'counter' | 'pass' | 'agree' | 'change' | 'refuse';
 export interface DecisionCase {
   id: string;
   key: string;
@@ -66,7 +69,7 @@ export interface DecisionCase {
 }
 export const planKey = (kind: LeverKind, clientId = '*') => `plan|${kind}|${clientId}`;
 export const invoiceKey = (code: ChargeCode, partyId = '*') => `invoice|${code}|${partyId}`;
-const wideOf = (key: string) => [...key.split('|').slice(0, 2), '*'].join('|');
+export const wideOf = (key: string) => [...key.split('|').slice(0, 2), '*'].join('|');
 export const isWide = (key: string) => key.endsWith('|*');
 /** "Any client" must not be one client under another name: no more than ONE_SHARE of its decisions may be for the same one. */
 const ONE_SHARE = 0.6;
@@ -75,7 +78,7 @@ function broad(cases: readonly DecisionCase[]): boolean {
   for (const c of cases) if (c.of !== '*') n.set(c.of, (n.get(c.of) ?? 0) + 1);
   return Math.max(0, ...n.values()) <= ONE_SHARE * cases.length;
 }
-const human = (id: string) => isPerson(id) && !isDesk(id);
+export const human = (id: string) => isPerson(id) && !isDesk(id);
 
 /**
  * A charge above what the contract gives. A line billed twice, or by a carrier that did not carry the load, has nothing to be
@@ -256,8 +259,14 @@ function readings(groups: ReadonlyMap<string, DecisionCase[]>, tallies: Tallies,
 const strong = (r: Read) => r.k / r.n >= SHARE;
 /** Our own default coming back: most of these had this choice first already. */
 const echo = (r: Read) => r.cases.filter((c) => c.first === r.choice).length * 2 > r.n;
-/** The kinds whose count stands out, allowing for how many were looked at. */
+/** The kinds whose count stands out, allowing for how many of its area were looked at. Each area by itself, so that answering
+ *  agents does not make a habit about invoices harder to see; the test measures what that costs over all areas together. */
 function stand(rs: Read[]): Read[] {
+  const areas = new Map<string, Read[]>();
+  for (const r of rs) areas.set(r.key.split('|')[0], [...(areas.get(r.key.split('|')[0]) ?? []), r]);
+  return [...areas.values()].flatMap(standIn);
+}
+function standIn(rs: Read[]): Read[] {
   const s = [...rs].sort((a, b) => a.p - b.p);
   let m = 0;
   s.forEach((r, i) => {
@@ -384,10 +393,14 @@ export type Offer =
   | { why: 'ask'; key: string; choice: Choice; n: number };
 /** The most a person accepted above the contract in the cases of this kind, INR: a larger one is not what they are used to. */
 export const mostAccepted = (cases: readonly DecisionCase[], who: string, key: string) => Math.max(0, ...cases.filter((c) => c.by === who && c.key === key && c.choice === 'accept').map((c) => c.overInr ?? 0));
-/** What approving as billed has cost above the contract, INR, in the cases a pattern counts. */
-export const paidOver = (p: Pattern) => p.cases.filter((c) => c.choice === 'approve').reduce((a, c) => a + (c.overInr ?? 0), 0);
-/** Paying a bill as it stands is never put first: it takes one press and nobody is asked why. The line only says what it has cost. */
-export const movesUp = (c: Choice) => c !== 'approve';
+/** Whether a choice pays more than was agreed. */
+export const paysOver = (c: Choice) => c === 'approve' || c === 'award';
+/** What that has cost above the contract or the agreed rate, INR, in the cases a pattern counts. */
+export const paidOver = (p: Pattern) => p.cases.filter((c) => paysOver(c.choice)).reduce((a, c) => a + (c.overInr ?? 0), 0);
+/** Paying a bill as it stands, or a price above the agreed one, is never put first: the line only says what it has cost. Nor is
+ *  agreeing with an agent. Refusing moves a proposal down its list, and countering a price moves up. */
+const SAID_ONLY = new Set<Choice>(['approve', 'award', 'pass', 'agree', 'change']);
+export const movesUp = (c: Choice) => !SAID_ONLY.has(c);
 /** What to put first for a decision of this kind, and why; null to leave the order alone. `first` is what is first now. */
 export function offerFor(h: Habits, key: string, first: Choice, cases: readonly DecisionCase[] = []): Offer | null {
   for (const x of [key, wideOf(key)]) {
@@ -445,13 +458,22 @@ export function teamPatterns(cases: readonly DecisionCase[], events: readonly Ke
 }
 
 // ---------- words ----------
+/** How far a bid is above the agreed rate. Fixed, so that no line is drawn to fit somebody's history. */
+export type Band = 'some' | 'much';
+export const BAND_PCT = 5;
+const BAND_TEXT: Record<Band, string> = { some: `up to ${BAND_PCT}% above`, much: `more than ${BAND_PCT}% above` };
 /** "Express final leg for Aurum", "Detention from TCI Freight", "Detention from any carrier" */
 export function kindText(key: string): string {
   const [area, what, who] = key.split('|');
   if (area === 'plan') return `${LEVER[what as LeverKind]?.label ?? what} for ${who === '*' ? 'any client' : (CLIENT[who]?.short ?? who)}`;
+  if (area === 'price') return `Bids ${BAND_TEXT[what as Band]} the agreed rate from ${who === '*' ? 'any carrier' : (PARTY[who]?.name ?? who)}`;
+  if (area === 'agent') {
+    const [duty, action] = what.split(':');
+    return `“${DUTIES[duty as DutyId]?.actions[action]?.label ?? action}”, proposed by ${AGENT[DUTIES[duty as DutyId]?.agent]?.name ?? 'an agent'}, for ${who === '*' ? 'anyone' : (CLIENT[who]?.short ?? PARTY[who]?.name ?? who)}`;
+  }
   return `${CHARGE_LABEL[what as ChargeCode] ?? what} above the contract from ${who === '*' ? 'any carrier' : (PARTY[who]?.name ?? who)}`;
 }
-const DID: Record<Choice, string> = { take: 'paid for it', leave: 'left it out', dispute: 'disputed it', accept: 'accepted the line', approve: 'approved it as billed' };
+const DID: Record<Choice, string> = { take: 'paid for it', leave: 'left it out', dispute: 'disputed it', accept: 'accepted the line', approve: 'approved it as billed', award: 'awarded it', counter: 'asked for a better price', pass: 'did not award it', agree: 'agreed', change: 'did something else', refuse: 'refused' };
 export const didText = (c: Choice) => DID[c];
 export const GOOD_TEXT = (key: string) => (key.startsWith('plan') ? 'arrived on time' : 'brought money back');
 export function outcomeText(key: string, choice: Choice, o: OutcomeNote): string {

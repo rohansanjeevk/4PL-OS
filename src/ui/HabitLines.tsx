@@ -15,7 +15,7 @@ import { useHabits } from './useHabits';
 
 /** Asked once for each kind: the first case it appears on is remembered here, so ignoring it is an answer too. */
 const SEEN = 'fourpl-habit-asked';
-function firstTime(me: string, key: string, at: string): boolean {
+export function firstTime(me: string, key: string, at: string): boolean {
   try {
     const all = JSON.parse(localStorage.getItem(SEEN) ?? '{}') as Record<string, string>;
     const id = `${me}:${key}`;
@@ -25,7 +25,7 @@ function firstTime(me: string, key: string, at: string): boolean {
     return true;
   }
 }
-function Line({ offer, about, place, more = '', cost = 0, set }: { offer: Offer; about: string; place: string; more?: string; cost?: number; set: ReturnType<typeof useHabits>['set'] }) {
+export function Line({ offer, about, place, more = '', cost = 0, set }: { offer: Offer; about: string; place: string; more?: string; cost?: number; set: ReturnType<typeof useHabits>['set'] }) {
   const k = useKernel();
   const ui = useUi();
   // counted over everyone, not only the client or carrier in view: the line says so
@@ -43,7 +43,7 @@ function Line({ offer, about, place, more = '', cost = 0, set }: { offer: Offer;
         </>
       ) : (
         <>
-          {about}: {offer.why === 'learned' && !movesUp(offer.choice) ? `you usually approve these in full, ${offer.pattern.k} of ${offer.pattern.n} times${over}. That has cost ${money(Math.round(cost), 'INR')} above the contract.` : <>{place}, because {offer.why === 'asked' ? 'you asked for this.' : `you ${didText(offer.choice)} ${offer.pattern.k} of ${offer.pattern.n} times${over}.`}{more}</>}{' '}
+          {about}: {offer.why === 'learned' && !movesUp(offer.choice) ? `you usually ${offer.choice === 'award' ? 'award these' : 'approve these in full'}, ${offer.pattern.k} of ${offer.pattern.n} times${over}. That has cost ${money(Math.round(cost), 'INR')} above the ${offer.choice === 'award' ? 'agreed rate' : 'contract'}.` : <>{place}, because {offer.why === 'asked' ? 'you asked for this.' : `you ${didText(offer.choice)} ${offer.pattern.k} of ${offer.pattern.n} times${over}.`}{more}</>}{' '}
           <button className="font-medium text-ai hover:underline" onClick={mine}>
             How you decide
           </button>
