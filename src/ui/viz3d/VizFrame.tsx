@@ -81,7 +81,8 @@ export function VizFrame<D>({ label, testId, load, data, flat, height = 320, onP
     sc.current?.update(data);
   }, [data]);
 
-  const show3d = want3d && (mode === '3d' || mode === 'loading');
+  // from the moment 3D is asked for, so the scene finds its place on the page however fast it loads
+  const show3d = want3d && mode !== 'unavailable';
   return (
     <div data-testid={testId} data-mode={mode === '3d' ? `3d-${kind.toLowerCase()}` : mode} className="relative">
       <div className="mb-1 flex flex-wrap items-center gap-2 text-[11.5px] text-muted">

@@ -66,6 +66,7 @@ async function follows(page: Page, name: string, view: Locator, reopen: () => Pr
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 90, box.y + box.height / 2 + 20, { steps: 6 });
   await page.mouse.up();
+  await page.waitForTimeout(1500); // the loading view glides to a stop
   const turned = await see('4-turned');
   expect(await apart(page, fresh, turned), `${name}: it turned`).toBeGreaterThan(5);
   await look(page, 'Current', null);
