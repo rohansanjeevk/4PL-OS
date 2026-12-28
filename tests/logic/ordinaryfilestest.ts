@@ -1,6 +1,6 @@
 // The free invoice check on freight files as companies keep them (#1628): each file's answer was worked out by hand first.
 import { ORDINARY } from './_ordinaryfiles';
-import { auditProspect, guessProspect, headline, NOT_RIGHT, PROSPECT_FIELDS, prospectTable, readProspectInvoices, readProspectRates, reportSheets } from '../../src/kernel/prospect';
+import { auditProspect, guessProspect, headline, NOT_INVOICES, NOT_RIGHT, PROSPECT_FIELDS, prospectTable, readProspectInvoices, readProspectRates, reportSheets } from '../../src/kernel/prospect';
 import { guessMapping } from '../../src/kernel/sheets';
 import { ok, done } from './_ok';
 
@@ -8,7 +8,7 @@ const NOW = Date.UTC(2026, 11, 28);
 for (const o of ORDINARY) {
   const pack = guessProspect({ invoices: o.invoices, rates: o.rates }, false);
   const errors = [...pack.errors.invoices, ...pack.errors.rates].map((e) => `${e.row}: ${e.msg}`);
-  ok(`${o.name}: every row is read`, !errors.length && pack.lines.length === o.answer.lines, `${pack.lines.length} lines; ${errors.join('; ')}`);
+  ok(`${o.name}: every row is read`, errors.length === (o.answer.leftOut ?? 0) && pack.lines.length === o.answer.lines, `${pack.lines.length} lines; ${errors.join('; ')}`);
   const r = auditProspect({ ...pack, listsAll: o.listsAll }, NOW);
   const key = (x: readonly (string | number)[]) => x.join(' ');
   const same = (a: string[], b: string[]) => a.slice().sort().join('|') === b.slice().sort().join('|');
@@ -16,6 +16,7 @@ for (const o of ORDINARY) {
   ok(`${o.name}: what can be claimed is right`, same(found, o.answer.found.map(key)), found.join(' | '));
   const asked = r.queries.filter((q) => q.kind !== 'hold' && q.kind !== 'sent-twice').map((q) => key([q.invoice, q.amount]));
   ok(`${o.name}: what is asked about is right`, same(asked, (o.answer.asked ?? []).map(key)), r.queries.map((q) => `${q.invoice} ${q.kind} ${q.amount} ${q.why}`).join(' | '));
+  if (o.answer.routes) ok(`${o.name}: the route is read only where it is a lane in the rates`, r.routes?.length === o.answer.routes, JSON.stringify(r.routes));
   const why = (o.answer.notChecked ?? []).map(([reason, n]) => ({ reason, n, got: r.unchecked.filter((u) => u.reason.startsWith(reason)).length }));
   ok(`${o.name}: what is not checked says why`, why.every((x) => x.n === x.got) && (!!o.answer.withheld || r.unchecked.length === why.reduce((a, x) => a + x.n, 0)), r.unchecked.map((u) => `${u.invoice} ${u.charge}: ${u.reason}`).join(' | '));
   ok(`${o.name}: ${o.answer.withheld ? 'no figure is given, with the cause' : 'the result stands'}`, o.answer.withheld ? o.answer.withheld.test(`${r.held?.cause} ${r.held?.fix}`) && r.recoverableInr === 0 && r.byCarrier.every((c) => !c.recoverableInr) : !r.held, JSON.stringify(r.held));
@@ -78,4 +79,23 @@ const share = (loading: number, bills: number, freight = 40000) => {
 ok('on many bills, a large share with no basis is held back', /% of the money billed before tax/.test(share(20000, 6).held?.cause ?? ''), JSON.stringify(share(20000, 6).held));
 ok('on a few bills with the freight right, it is asked about', !share(20000, 1).held && share(20000, 1).queries.some((q) => q.kind === 'nobasis' && q.amount === 20000) && !share(20000, 1).findings.length);
 ok('a small share is a finding', share(1000, 6).findings.length === 6 && !share(1000, 6).held);
+
+// ---- files from the accounts side (#1636) ----
+const of = (name: string) => ORDINARY.find((x) => x.name === name)!;
+const run = (o: { invoices: string[][]; rates: string[][] }) => auditProspect(guessProspect(o, false), NOW);
+const told = run(of('an accounts register with the route in the description'));
+ok('the page is told which routes came from the description', told.routes?.length === 1 && told.routes[0].invoice === '77' && told.routes[0].route === 'Bhiwandi to Nashik' && told.coverage.some((c) => /read from the description.*invoice 77, Bhiwandi to Nashik/.test(c)), JSON.stringify([told.routes, told.coverage]));
+ok('a missing reference is never made up', ![...told.findings, ...told.queries, ...told.unchecked].some((x) => /NO REF/.test(JSON.stringify({ ...x, id: '' }))));
+ok('prices with no route count as not checked, and nothing is held back for it', !told.held && told.uncheckedInr === 44000 && /not be checked/.test(told.lineErrors.text), `${told.uncheckedInr} ${told.lineErrors.text}`);
+ok('no exchange rates in the notes of a rupee file, and rates are called agreed rates', !told.assumptions.some((a) => /US dollar/.test(a)) && /against 1 agreed rate\./.test(told.coverage[0]) && run(of('sea tariff by port, dollars and rupees in one file')).assumptions.some((a) => /US dollar/.test(a)), told.coverage[0]);
+const fbl = readProspectInvoices(of('a vendor line item list from SAP').invoices, guessMapping(prospectTable(of('a vendor line item list from SAP').invoices, 'invoices').headers, PROSPECT_FIELDS.invoices.fields));
+ok('a SAP list says what was done to it, and its credit stays a credit', fbl.readAs?.notes?.length === 2 && fbl.items.map((x) => x.amount).join() === '47200,47200,47200,-5900', JSON.stringify([fbl.readAs, fbl.items.map((x) => x.amount)]));
+const positive = of('a vendor line item list from SAP').invoices.map((r) => r.map((c) => (/00-$/.test(c) ? c.slice(0, -1) : c === '5,900.00' ? '5,900.00-' : c)));
+ok('the same list with bills positive and the credit negative reads the same', guessProspect({ invoices: positive, rates: of('a vendor line item list from SAP').rates }, false).lines.map((x) => x.amount).join() === '47200,47200,47200,-5900');
+const junk = readProspectInvoices([['Name', 'City'], ['Ravi', 'Pune']], guessMapping(['Name', 'City'], PROSPECT_FIELDS.invoices.fields));
+ok('a list of people is refused in plain words', !junk.items.length && junk.errors.length === 1 && junk.errors[0].msg === NOT_INVOICES);
+const again = run({ invoices: [['Bill No', 'Bill Date', 'Transporter', 'LR No', 'From', 'To', 'Freight', 'GST', 'Total'], ['S-1', '02/11/2026', 'Tamarind Roadlines', 'LR1', 'Pune', 'Delhi', '45000', '2250', '47250'], ['S-4', '09/11/2026', 'Tamarind Roadlines', 'LR1', 'Pune', 'Delhi', '45000', '2250', '47250']], rates: [['Transporter', 'From', 'To', 'Rate'], ['Tamarind Roadlines', 'Pune', 'Delhi', '45000']] });
+ok('a bill whose lines are all findings is not listed again as a look-alike', again.findings.length === 1 && again.findings[0].kind === 'duplicate' && !again.queries.length, JSON.stringify(again.queries));
+const others = run({ invoices: [['Bill No', 'Bill Date', 'Transporter', 'Freight', 'GST', 'Total'], ['9', '02/11/2026', 'Tamarind Roadlines', '45000', '2250', '47250'], ['9', '02/11/2026', 'Copperpod Transport', '45000', '2250', '47250']], rates: of('a register with a route and no shipment reference').rates });
+ok('one number from two carriers is two bills', !others.findings.length && !others.queries.length && others.counts.invoices === 2, JSON.stringify([others.findings, others.queries]));
 done();

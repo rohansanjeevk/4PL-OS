@@ -227,9 +227,9 @@ ok('GST at the right rate passes; GST on the wrong base is found', !at(rowOf('R1
 ok('GST from a reverse-charge carrier is found', kindAt(rowOf('H1', 'CGST+SGST 5%')).includes('gst'));
 ok('no rate card for the carrier and lane: not checked, with why', rep.unchecked.some((u) => u.row === rowOf('U1', 'Freight') && /No rate card/.test(u.reason)));
 ok('no rate for the truck: not checked rather than priced on another truck', rep.unchecked.some((u) => u.row === rowOf('R3', 'Freight') && /no rate for/.test(u.reason)), JSON.stringify(rep.unchecked));
-ok('another number for the same references and total is worth asking about, and its freight is found billed twice', rep.queries.some((q) => q.kind === 'near-duplicate' && q.invoice === 'R2-A') && rep.findings.some((f) => f.invoice === 'R2-A' && f.kind === 'duplicate' && f.ref === 'LR3'));
+ok('another number for the same references and total: its freight is found billed twice, and it is not listed a second time to ask about (#1636)', !rep.queries.some((q) => q.kind === 'near-duplicate' && q.invoice === 'R2-A') && rep.findings.some((f) => f.invoice === 'R2-A' && f.kind === 'duplicate' && f.ref === 'LR3'));
 ok('a line whose quantity times unit rate is less than its amount is found', at(rowOf('R4', 'Loading'))[0]?.kind === 'arithmetic' && Math.abs(at(rowOf('R4', 'Loading'))[0].recoverable - 300) < 0.01, JSON.stringify(at(rowOf('R4', 'Loading'))));
-ok('the recoverable amount is the findings added up, and the queries are kept apart', rep.recoverableInr === rep.findings.reduce((a, f) => a + f.recoverableInr, 0) && rep.queriesInr > 0);
+ok('the recoverable amount is the findings added up, and the queries are kept apart', rep.recoverableInr === rep.findings.reduce((a, f) => a + f.recoverableInr, 0) && rep.queriesInr === rep.queries.filter((q) => q.kind === 'near-duplicate').reduce((a, q) => a + q.amountInr, 0));
 ok('billed equals checked plus not checked', Math.abs(rep.billedInr - rep.checkedInr - rep.uncheckedInr) <= rep.counts.lines);
 ok('without a shipment export, no holds, and the assumptions say so', !rep.queries.some((q) => q.kind === 'hold') && rep.assumptions.some((a) => /Without a shipment export/.test(a)));
 ok('the share of lines with a finding carries its range', rep.lineErrors.n > 0 && rep.lineErrors.range[0] <= rep.lineErrors.k / rep.lineErrors.n && /range/.test(rep.lineErrors.text));
