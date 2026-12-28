@@ -107,8 +107,9 @@ for (const [size, width, height] of [['computer', 1440, 900], ['phone', 390, 844
       await look(page, name, id);
       for (const scheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme: scheme });
-        if (shots) await page.waitForTimeout(900);
-        await expect.poll(async () => Number((await token(page, '--bg')).match(/\d+/g)![1]) < 100, { message: `${name} is ${scheme}` }).toBe(scheme === 'dark');
+        await page.waitForTimeout(900);
+        const ground = (await token(page, '--bg')).match(/\d+/g)!.map(Number);
+        expect(ground[1] < 100, `${name} is ${scheme}`).toBe(scheme === 'dark');
         const where = `${id ?? 'current'}-${scheme}-${width}`;
         await map.evaluate((e) => e.scrollIntoView({ block: 'center' }));
         await shot(page, `map-${where}`);
@@ -119,11 +120,9 @@ for (const [size, width, height] of [['computer', 1440, 900], ['phone', 390, 844
         if (Number(await map.getAttribute('data-ships')) > 0)
           await expect.poll(async () => triangles(await spots(page, map, red)), { message: `${where}: exceptions are triangles` }).toBeGreaterThan(0);
         await only(/^Late/, true);
-        // read until the map has drawn them
-        await expect(async () => {
-          const late = await spots(page, map, amber);
-          expect(mostlyRound(late), `${where}: late is round: ${JSON.stringify(late)}`).toBe(true);
-        }).toPass({ timeout: 15_000 });
+        await page.waitForTimeout(400);
+        const late = await spots(page, map, amber);
+        expect(mostlyRound(late), `${where}: late is round: ${JSON.stringify(late)}`).toBe(true);
         await only(/^Late/, false);
         // the buttons that name each state show the same shapes
         const key = (n: RegExp) => state.getByRole('button', { name: n }).locator('i').evaluate(dot);
