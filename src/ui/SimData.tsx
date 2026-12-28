@@ -8,6 +8,7 @@ import { TeamPlan } from './TeamPlan';
 import { ClientWebhooks } from './ClientWebhooks';
 import { useRef, useState } from 'react';
 import { HistoryIntegrity } from './Integrity';
+import { COPY_NOTE } from '@/kernel/keptwhere';
 import { useKernel } from '@/kernel/kernel';
 import { Btn, cx, Intro, ModeIcon, PageHead } from './bits';
 import { JumpList } from './JumpList';
@@ -68,7 +69,7 @@ export function SimData() {
       <PageHead
         eyebrow="Sim and data"
         title={`${k.list.length.toLocaleString('en-IN')} shipments from ${k.events.length.toLocaleString('en-IN')} events`}
-        sub={(k.canSimulate ? 'Simulated shipments. ' : '') + (k.mode === 'shared' ? 'Kept in the shared artifact database, for everyone with access.' : 'Kept in this browser only.')}
+        sub={(k.canSimulate ? 'Simulated shipments. ' : '') + (k.mode === 'shared' ? 'Kept in the shared artifact database, for everyone with access.' : COPY_NOTE)}
       />
       <div className="flex min-h-0 flex-1 flex-col [@container(min-width:1080px)]:flex-row">
       <JumpList name="Sections" sections={SECTIONS} box={box} />
@@ -181,7 +182,7 @@ export function SimData() {
           <h2 className={h2}>Store</h2>
           <dl className="grid grid-cols-[160px_minmax(0,1fr)] gap-y-1 text-[12.5px]">
             <dt className="text-muted">Where data lives</dt>
-            <dd>{k.mode === 'shared' ? 'Shared artifact database (everyone with access)' : 'This browser only'}</dd>
+            <dd>{k.mode === 'shared' ? 'Shared artifact database (everyone with access)' : COPY_NOTE}</dd>
             <dt className="text-muted">Events in the log</dt>
             <dd className="tnum">{k.events.length.toLocaleString('en-IN')}</dd>
             <dt className="text-muted">Documents used</dt>

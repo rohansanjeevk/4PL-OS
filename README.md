@@ -102,7 +102,7 @@ otherwise.
 | Ops room | Five AI agents build a costed recovery plan within capacity limits; decision intelligence compares checking a prerequisite with committing now, accounting for inaccurate or missing replies and showing where the decision changes. A person approves the plan. Approvals share one budget across batches, and each incident is reviewed afterwards. A kind of move can earn the right to be ordered alone, but only below a limit an admin sets, which starts at zero; the header shows it on every screen while it is on, and each move ordered alone is listed |
 | What worked last time | Past incidents like this one, and how the moves made then turned out |
 | Learning from experienced colleagues | My work → Playbook drafts: how each kind of exception, invoice dispute and claim was handled, by whom, how long it took and whether it stayed resolved, read from the log; experienced colleagues set against everyone else with ranges; the steps their good cases share drafted as a playbook that an admin edits, credits by name or anonymously and publishes beside the built-in steps. Nothing is published by itself. Each person sees what was learned from their work and can opt out. In the sandbox the cases are simulated practice history |
-| How you decide | My work → How you decide: the choices a person makes nearly every time on recovery moves and carrier charges, read from their own decisions in the log, with the count, its range, the cases and how it turned out. A pattern moves that choice up or down the list and says why, except paying in full, which is only said with its cost; it never decides, and the person can switch it off. One that turned out worse is not offered first. A lead sees only team patterns with at least five people behind them |
+| How you decide | My work → How you decide: the choices a person makes nearly every time on recovery moves, carrier charges, carriers' spot prices and agents' proposals, read from their own decisions in the log, with the count, its range, the cases and how it turned out. A pattern moves that choice up or down the list and says why, except paying more than agreed, which is only said with its cost. Proposals usually refused go last, counted and with one press to undo, and an urgent one keeps its place; it never decides, and the person can switch it off. One that turned out worse is not offered first. A lead sees only team patterns with at least five people behind them |
 | Promise dates | A delivery date with the chance of meeting it |
 | Cost of lateness | What a day late costs on each shipment, from penalty clauses and stock-outs, with its sources |
 
@@ -327,7 +327,7 @@ pnpm test:browser                    # Browser tests: tests/browser/*.spec.ts ag
 
 Every pull request is deployed to Cloudflare Pages with its own link, posted on the pull request, and
 `main` is deployed to a stable link (`.github/workflows/preview.yml`). A preview is the standalone build
-(`pnpm build`) in "This browser only" mode, with a banner on every screen saying it is a preview. It is not
+(`pnpm build`) in "Practice copy" mode, with a banner on every screen saying it is a preview. It is not
 the published artifact. The links are recorded in `docs/STATUS.md`.
 
 Setting it up, once, by the owner of the Cloudflare account:
@@ -348,7 +348,7 @@ problem at Cloudflare does not block merges.
 The standalone app can keep a team's data in Supabase (Postgres), with sign-in by emailed link and roles
 enforced on the server by row-level security. The schema is in `supabase/migrations`, and the provider
 sits behind the `Backend` seam (`src/kernel/providers/supabase.ts`). A build uses it only when
-`SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` are set; without them the app runs in "This browser only"
+`SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` are set; without them the app runs in "Practice copy"
 mode as before. The Claude artifact always uses its own shared store.
 
 - **Roles:** viewer (reads), contributor (writes), admin (also manages members and changes what the business has
@@ -549,7 +549,7 @@ request previews must stay off), add:
 The next deploy of `main` picks them up. The tests run the proxy against a stub of the Claude API
 (`pnpm test:backend`), so they spend nothing.
 
-Outside Claude the app runs in "This browser only" mode: data is kept in the browser's local storage and the
+Outside Claude the app runs in "Practice copy" mode: data is kept in the browser's local storage and the
 AI features use their rule-based fallbacks. See `docs/ARCHITECTURE.md` for what each environment supplies.
 
 ## Scheduled worker

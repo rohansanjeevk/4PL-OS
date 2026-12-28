@@ -9,6 +9,7 @@
 //               approved like any other (rule 4). A point over the budget is shown, not offered
 import type { Plan, PlanAction, Forecast, Msg } from './ops';
 import { worthByRule } from './ops';
+import { asPlanned, setItems } from './jointmoves';
 import { exact, type Item } from './select';
 
 export const STEPS = 9;
@@ -31,11 +32,10 @@ export interface FrontierPoint extends Outcome {
 const keyOf = (ids: string[]) => [...ids].sort().join(',');
 
 /** The candidate moves as items, valued the way the room values them. */
-export function itemsOf(plan: Plan): Item[] {
-  return (plan.candidates ?? []).filter((o) => worthByRule(o)).map((o) => ({ id: o.id, value: Math.max(1, o.avoidedInr - o.costInr), cost: o.costInr, uses: o.uses }));
-}
+const choice = (plan: Plan) => setItems(plan.candidates ?? [], plan.sets ?? [], worthByRule);
+export const itemsOf = (plan: Plan): Item[] => choice(plan).items;
 export function frontier(plan: Plan, run: (ids: string[]) => Outcome, steps = STEPS): FrontierPoint[] {
-  const items = itemsOf(plan);
+  const { items, movesOf } = choice(plan);
   const cap = new Map((plan.resources ?? []).map((r) => [r.id, r.cap]));
   const capacity = (r: string) => cap.get(r) ?? Infinity;
   const total = items.reduce((a, x) => a + x.cost, 0);
@@ -44,8 +44,9 @@ export function frontier(plan: Plan, run: (ids: string[]) => Outcome, steps = ST
   const sets = new Map<string, { ids: string[]; budget: number }>();
   for (const b of budgets) {
     const sel = exact(items, { budget: b, capacity }, { maxMs: 150 });
-    const k = keyOf(sel.ids);
-    if (!sets.has(k)) sets.set(k, { ids: sel.ids, budget: b });
+    const ids = movesOf(sel.ids).map((m) => m.id);
+    const k = keyOf(ids);
+    if (!sets.has(k)) sets.set(k, { ids, budget: b });
   }
   const own = keyOf(plan.actions.map((a) => a.id));
   if (!sets.has(own)) sets.set(own, { ids: plan.actions.map((a) => a.id), budget: plan.budgetInr });
@@ -66,7 +67,7 @@ export function frontier(plan: Plan, run: (ids: string[]) => Outcome, steps = ST
 export function revisedPlan(plan: Plan, p: FrontierPoint, who: string, t: number): Plan {
   if (!p.within) throw new Error(`That set costs more than the plan's budget of ${Math.round(plan.budgetInr)} INR`);
   const byId = new Map((plan.candidates ?? []).map((c) => [c.id, c]));
-  const actions: PlanAction[] = p.ids.map((id) => ({ ...byId.get(id)!, by: 'lead' as const, reason: `Chosen from the trade-off by ${who}` }));
+  const actions: PlanAction[] = asPlanned(p.ids.map((id) => byId.get(id)!), plan.sets ?? []).map((a) => ({ ...a, by: 'lead' as const, reason: `Chosen from the trade-off by ${who}`, ...(a.avoidedInr < a.costInr ? { protects: true as const } : {}) }));
   const forecast: Forecast = { ...plan.forecast, latePlan: +p.late.toFixed(1), exposurePlan: Math.round(p.exposure), costInr: Math.round(p.cost) };
   const n = (plan.revises ? Number(plan.ref.split('-r')[1] ?? 1) : 0) + 1;
   const msg: Msg = { agent: 'lead', at: t, byRule: true, text: `Revised from the trade-off by ${who}: ${actions.length} moves for ₹${Math.round(p.cost).toLocaleString('en-IN')}, expected late deliveries ${plan.forecast.lateBase} → ${forecast.latePlan}.` };

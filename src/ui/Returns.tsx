@@ -1,6 +1,7 @@
 // Orders → Returns (#131): returns linked to their shipments, moved through their steps by a person, with their
 // SLAs, the estimated cost apart from the agreed charge, and return rates with ranges.
 import { useMemo, useState } from 'react';
+import { rateMoney } from '@/kernel/intl';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, CLIENTS, LOC, LOCATIONS } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
@@ -433,7 +434,7 @@ export function ReturnsView() {
             </Btn>
             {(() => {
               const r = rateFor(st.rates, rateForm.clientId, now);
-              return <p className="text-[11.5px] text-muted">{r ? `In force: ${inr(r.perReturnInr)} a return; ${inr(r.perUnitInr.restock)} restocked, ${inr(r.perUnitInr.repair)} repaired, ${inr(r.perUnitInr.scrap)} scrapped a unit.` : 'No return rate for this client yet.'}</p>;
+              return <p className="text-[11.5px] text-muted">{r ? `In force: ${rateMoney(r.perReturnInr, 'INR')} a return; ${rateMoney(r.perUnitInr.restock, 'INR')} restocked, ${rateMoney(r.perUnitInr.repair, 'INR')} repaired, ${rateMoney(r.perUnitInr.scrap, 'INR')} scrapped a unit.` : 'No return rate for this client yet.'}</p>;
             })()}
           </form>
         </div>

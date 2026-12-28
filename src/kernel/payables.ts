@@ -107,13 +107,9 @@ export interface PayState {
   tds: TdsState;
 }
 
-export function projectPay(events: KernelEvent[], invoices: InvoiceState[], clientInvoices: ClientInvoiceState[], now: number): PayState {
+/** Payment terms on record, in days, by carrier and by client. */
+export function payTerms(events: KernelEvent[]): PayState['terms'] {
   const terms: PayState['terms'] = { carrier: {}, client: {} };
-  const payables = new Map<string, Payable>();
-  const tds = projectTds(events);
-  let heldInr = 0,
-    held = 0,
-    inReview = 0;
   // terms set here and the payment terms in a client's contract (#126), in the order they were recorded: the later one holds
   for (const e of events) {
     if (e.type === 'PAY_TERMS_SET') {
@@ -131,6 +127,15 @@ export function projectPay(events: KernelEvent[], invoices: InvoiceState[], clie
     for (const c of projectContracts(events).values())
       if (c.covers && c.terms.paymentDays != null) for (const id of c.covers) if ((setAt.get(id) ?? -Infinity) <= c.at) terms.client[id] = c.terms.paymentDays;
   }
+  return terms;
+}
+export function projectPay(events: KernelEvent[], invoices: InvoiceState[], clientInvoices: ClientInvoiceState[], now: number): PayState {
+  const terms = payTerms(events);
+  const payables = new Map<string, Payable>();
+  const tds = projectTds(events);
+  let heldInr = 0,
+    held = 0,
+    inReview = 0;
   for (const i of invoices) {
     if (i.status === 'Approved' || i.status === 'Exported') {
       const amountInr = Math.round(conv(i.approvedAmount ?? i.total, i.ccy, 'INR') * 100) / 100;

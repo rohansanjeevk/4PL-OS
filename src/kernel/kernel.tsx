@@ -1,6 +1,7 @@
 import * as clock from './clock';
 import * as tm from './timemachine';
 import { currentBranch, wrapBackend, type BranchInfo } from './branches';
+import { COPY_FULL } from './keptwhere';
 import { scheduleErrors } from './freetime';
 import { PRACTICE_KIND_KEY, effectiveKind, type TeamKind } from './teamkind';
 import { planRefusal, planUsage, projectPlan, type PlanAction } from './plans';
@@ -662,6 +663,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
               : `A change could not be saved (${e.code}).`,
         );
       queue.current = q;
+      b.onFull?.((full) => alive && setFatal(full ? COPY_FULL : null));
+      void b.late?.then(() => alive && setLoadNote('Your team’s store has answered. This is a practice copy in this browser: reload the page to open your team’s work.'));
       setBackend(b);
       if (b.identity) {
         try {

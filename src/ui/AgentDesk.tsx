@@ -1,6 +1,7 @@
 // The control room for agents (#1181): what waits for a person, then every agent's jobs with their mode, limits, record
 // and a stop button. Shadow answers are counted, never shown, until a person has decided the same case.
 import { useMemo, useState } from 'react';
+import { useHabitFile } from './habitFile';
 import { useKernel } from '@/kernel/kernel';
 import { AGENT, type AgentId } from '@/kernel/ops';
 import { projectBars } from '@/kernel/autonomy';
@@ -24,6 +25,7 @@ import { Def } from './Explore';
 import { Btn, Chevron, cx, Intro, PageHead, SectionHead, Stat } from './bits';
 import { dur, rel } from './format';
 
+// proposals of a kind this person usually refuses go last, among those that can wait (#1413)
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 /** cards in view before "Show all": the team stays within reach below them */
 const SHOW = 5;
@@ -80,6 +82,12 @@ export function AgentDesk() {
   const figures = useMemo(() => new Map(duties.map((d) => [d, dutyFigures(b, d, now)])), [b, now, duties]);
   const existing = useMemo(() => new Map(EXISTING_IDS.map((id) => [id, existingStatus(id, { events: k.events, plans: k.plans, reviews: k.reviews.values() }, now)])), [k.events, k.plans, k.reviews, now]);
   const waiting = waitingFor(b).sort((x, y) => (y.moneyInr ?? 0) - (x.moneyInr ?? 0) || x.at - y.at);
+  const [order, setOrder] = useState<readonly string[] | null>(null);
+  // which of them this person usually refuses (#1413); under the list when it comes late, so that no card moves
+  const habits = useHabitFile();
+  const lines = habits.file && waiting.length > 0 && <habits.file.ProposalHabits key={k.workspace} waiting={waiting} onOrder={setOrder} late={habits.late} />;
+  // the order is only used while it is about exactly these proposals; a new one is shown where it belongs at once
+  const inOrder = order && order.length === waiting.length && waiting.every((p) => order.includes(p.id)) ? order.map((id) => waiting.find((p) => p.id === id)!) : waiting;
   const f = [...figures.values()];
   const sum = (get: (x: DutyFigures) => number) => f.reduce((n, x) => n + get(x), 0);
   const aloneN = sum((x) => x.aloneToday) + [...existing.values()].reduce((n, x) => n + x.aloneToday, 0);
@@ -128,10 +136,11 @@ export function AgentDesk() {
       {k.workspace === 'sandbox' && <p className="px-5 pt-3 text-small text-amber">Practice data: what the agents work on here is simulated.</p>}
 
       <section aria-label="Waiting for a person">
-        <SectionHead title="Waiting for a person" note={waiting.length > 0 ? 'Most money first' : undefined} />
+        <SectionHead title="Waiting for a person" note={waiting.length > 0 ? (inOrder === waiting ? 'Most money first' : 'Most money first, after that the kinds you usually refuse') : undefined} />
         {!waiting.length && <p className="px-5 text-body text-muted">Nothing. Agents in shadow mode record their answers without showing them.</p>}
+        {!habits.late && lines}
         <ul className="space-y-2 px-5">
-          {waiting.slice(0, all ? 100 : SHOW).map((p) => (
+          {inOrder.slice(0, all ? 100 : SHOW).map((p) => (
             <Card key={p.id} p={p} />
           ))}
         </ul>
@@ -140,6 +149,7 @@ export function AgentDesk() {
             <Btn onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${waiting.length}`}</Btn>
           </div>
         )}
+        {habits.late && lines && <div className="pt-2">{lines}</div>}
       </section>
 
       <Exposure />
