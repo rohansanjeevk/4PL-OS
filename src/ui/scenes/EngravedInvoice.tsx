@@ -29,7 +29,7 @@ export default function EngravedInvoice({ inv }: { inv: InvoiceState }) {
   const strip = Math.floor(Math.max(80, W - 32 - (narrow ? 92 + 76 : 168 + 104)) / PITCH) * PITCH;
   const ink = over ? 'var(--red)' : 'var(--ink)';
   const say2 = (r: Ruling) => {
-    if (r.agreed == null) return 'not checked';
+    if (r.agreed == null) return r.twice ? 'billed twice' : 'not checked';
     const d = r.billed - r.agreed;
     return d === 0 ? 'matches' : `${d > 0 ? '+' : '−'}${say(Math.abs(d))}`;
   };
@@ -68,7 +68,7 @@ export default function EngravedInvoice({ inv }: { inv: InvoiceState }) {
             <li key={r.n} data-charge={r.n} className="grid grid-cols-[84px_minmax(0,1fr)_68px] items-center gap-x-2 sm:grid-cols-[160px_minmax(0,1fr)_96px]" style={{ height: ROW }}>
               <span className="truncate" title={r.label}>{r.label}</span>
               <Strip id={`${id}r${r.n}`} r={r} unit={R.unit} w={strip} />
-              <span className={cx('tnum text-right', r.agreed == null ? 'text-amber' : r.billed > r.agreed ? 'font-semibold text-red' : 'text-muted')}>{say2(r)}</span>
+              <span className={cx('tnum text-right', r.agreed == null && !r.twice ? 'text-amber' : r.twice || r.billed > r.agreed! ? 'font-semibold text-red' : 'text-muted')}>{say2(r)}</span>
             </li>
           ))}
         </ul>
@@ -76,7 +76,7 @@ export default function EngravedInvoice({ inv }: { inv: InvoiceState }) {
       <p className="min-h-[60px] px-4 pb-2 pt-1 text-small text-muted sm:min-h-[44px]">
         {inv.source === 'sim' && 'Simulated. '}
         {l.agreed == null && `${l.why}. `}
-        {anyOver || anyUnder ? `Even lines are a match. Each ${anyOver ? 'red' : 'dark'} band is ${say(R.unit, true)} ${anyOver ? 'more' : 'less'} than agreed${anyOver && anyUnder ? ', each green one that much less' : ''}.` : R.rows.some((r) => r.agreed != null) ? 'Even lines are a match.' : ''}
+        {anyOver || anyUnder ? `Even lines are a match. Each ${anyOver ? 'red' : 'green'} band is ${say(R.unit, true)} ${anyOver ? 'more' : 'less'} than agreed${anyOver && anyUnder ? ', each green one that much less' : ''}.` : R.rows.some((r) => r.agreed != null) ? 'Even lines are a match.' : ''}
         {left && ` ${left[0].toUpperCase()}${left.slice(1)}.`}
       </p>
     </section>

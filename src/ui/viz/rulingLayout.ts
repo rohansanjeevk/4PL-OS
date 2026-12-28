@@ -9,6 +9,7 @@ export interface Ruling {
   label: string;
   billed: number; // cents
   agreed: number | null; // null: nothing to hold it against, so only the billed ruling is drawn
+  twice: boolean; // billed before, on this number or for the same step
 }
 export interface Rulings {
   rows: Ruling[];
@@ -28,7 +29,8 @@ export function rulings(inv: Pick<InvoiceState, 'matches'>): Rulings {
       n: m.n,
       label: m.description || CHARGE_LABEL[m.code],
       billed: Math.round(m.amount * 100),
-      agreed: m.expected != null ? Math.round(m.expected * 100) : ['unexpected', 'included', 'duplicate'].includes(m.status) ? 0 : null,
+      agreed: m.expected != null ? Math.round(m.expected * 100) : m.status === 'unexpected' || m.status === 'included' ? 0 : null,
+      twice: m.status === 'duplicate',
     }));
   const off = (r: Ruling) => (r.agreed == null ? Infinity : Math.abs(r.billed - r.agreed));
   // those that differ most come first to a row; the rows then stand in the invoice's own order

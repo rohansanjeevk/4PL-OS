@@ -27,7 +27,7 @@ test('the scene says what the price steps say', async ({ app }) => {
   const scene = page.getByTestId('water-invoice');
   await expect(page.getByTestId('price-steps')).toBeVisible();
   await expect(scene).toHaveCount(0); // Current
-  await look(app, 'The Mix'); // where Freight audit is Engraved Ledger
+  await look(app, 'The Mix'); // where Freight audit is Engraved Ledger, with a scene of its own
   await expect(page.locator('html')).toHaveAttribute('data-look', 'mix');
   await expect(scene).toHaveCount(0);
   await look(app, 'The Waterline');
