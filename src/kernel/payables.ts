@@ -108,7 +108,7 @@ export interface PayState {
 }
 
 /** Payment terms on record, in days, by carrier and by client. */
-export function payTerms(events: readonly KernelEvent[]): PayState['terms'] {
+export function payTerms(events: KernelEvent[]): PayState['terms'] {
   const terms: PayState['terms'] = { carrier: {}, client: {} };
   // terms set here and the payment terms in a client's contract (#126), in the order they were recorded: the later one holds
   for (const e of events) {
