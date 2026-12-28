@@ -15,6 +15,7 @@ export function SettleDispute({ inv, off }: { inv: InvoiceState; off: boolean })
   const [err, setErr] = useState('');
   const says = useId();
   const read = readCredit(text, { total: inv.total, ccy: inv.ccy, disputed: inv.dispute?.amount ?? 0 });
+  const good = read.problem === undefined ? read : null;
   const wrong = err || read.problem;
   const m = (v: number) => exactMoney(v, inv.ccy);
   const settle = async (credit: number, note: string) => {
@@ -29,7 +30,7 @@ export function SettleDispute({ inv, off }: { inv: InvoiceState; off: boolean })
       setBusy(false);
     }
   };
-  const take = () => read.credit != null && void settle(read.credit, 'Credit note received');
+  const take = () => good && void settle(good.credit, 'Credit note received');
   return (
     <>
       <label className="flex items-center gap-1.5 text-[12.5px]">
@@ -48,16 +49,16 @@ export function SettleDispute({ inv, off }: { inv: InvoiceState; off: boolean })
           {wrong}
         </span>
       )}
-      <Btn kind="solid" disabled={busy || off || read.credit == null} onClick={() => (read.above ? setAsking(true) : take())}>
-        Settle and approve{read.credit == null ? '' : ` ${m(read.pays)}`}
-        {read.above ? '…' : ''}
+      <Btn kind="solid" disabled={busy || off || !good} onClick={() => (good?.above ? setAsking(true) : take())}>
+        Settle and approve{good ? ` ${m(good.pays)}` : ''}
+        {good?.above ? '…' : ''}
       </Btn>
       <Btn disabled={busy || off} onClick={() => void settle(0, 'Carrier provided support; paid in full')}>
         Carrier was right: pay in full
       </Btn>
-      {asking && read.credit != null && (
-        <Ask onNo={() => setAsking(false)} onYes={take} yes={`Approve ${m(read.pays)}`}>
-          The credit is {m(read.credit)} and {m(inv.dispute?.amount ?? 0)} is in dispute, so it is {m(read.above)} more. Of the bill of {m(inv.total)}, {m(read.pays)} will be approved to pay.
+      {asking && good && (
+        <Ask onNo={() => setAsking(false)} onYes={take} yes={`Approve ${m(good.pays)}`}>
+          The credit is {m(good.credit)} and {m(inv.dispute?.amount ?? 0)} is in dispute, so it is {m(good.above)} more. Of the bill of {m(inv.total)}, {m(good.pays)} will be approved to pay.
         </Ask>
       )}
     </>
