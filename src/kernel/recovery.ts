@@ -292,10 +292,39 @@ export const chaseDue = (c: Pick<RecoveryState, 'nextChase'>, now: number) => c.
 
 // ---------- opening cases from audit and claims ----------
 const AUDIT_TYPE: Record<string, string> = { over: 'overcharge', included: 'overcharge', unexpected: 'overcharge', duplicate: 'duplicate', 'no-evidence': 'no-evidence' };
+const overOf = (m: InvoiceState['matches'][number]) => (m.status === 'duplicate' || m.status === 'no-evidence' ? m.amount : Math.max(0, m.variance));
+/**
+ * What each flagged line is still over the contract, by line number, once the bill is decided (#1593). The part of the bill
+ * that was not approved, a credit as a rule, is money the team kept or has had back, so it comes off the lines it was
+ * about: those in dispute, or all that are flagged. It is shared in proportion, and the last line takes the rounding.
+ * A dispute settled with no credit means that the person found the carrier right, so nothing is over. Money paid before the
+ * credit was agreed is a finding of its own (`paid-over` in findings.ts), so it is not asked for here as well.
+ */
+function stillOver(inv: InvoiceState): Map<number, number> {
+  const flagged = inv.matches.filter((m) => AUDIT_TYPE[m.status] && overOf(m) > 0);
+  const out = new Map(flagged.map((m) => [m.n, r2(overOf(m))]));
+  if (inv.approvedAmount == null) return out; // not decided: all of it is in question
+  const about = inv.dispute ? flagged.filter((m) => inv.dispute!.lines.includes(m.n)) : flagged;
+  if (inv.credit === 0) {
+    for (const m of about) out.set(m.n, 0);
+    return out;
+  }
+  const sum = about.reduce((a, m) => a + out.get(m.n)!, 0);
+  const whole = Math.min(sum, Math.max(0, r2(inv.total - inv.approvedAmount) || 0));
+  let left = whole;
+  about.forEach((m, i) => {
+    const over = out.get(m.n)!;
+    const off = Math.max(0, Math.min(over, i === about.length - 1 ? left : r2((whole * over) / sum)));
+    out.set(m.n, r2(over - off));
+    left = r2(left - off);
+  });
+  return out;
+}
 /**
  * Cases for an invoice's flagged lines, one per client and type: overcharged, duplicate or unsupported lines. A line
  * already in a case (not rejected) is left out, so opening twice is harmless. The amount asked is the overbilled part
- * (the whole line for a duplicate or a line with no evidence), in the invoice's currency.
+ * (the whole line for a duplicate or a line with no evidence), in the invoice's currency, less what was never paid or has
+ * been credited (`stillOver`).
  */
 export function casesFromInvoice(inv: InvoiceState, ships: Map<string, ShipmentState>, ledger: Pick<RecoveryLedger, 'cases'>, at = clock.now()): RecoveryCase[] {
   const taken = new Set<number>();
@@ -305,10 +334,11 @@ export function casesFromInvoice(inv: InvoiceState, ships: Map<string, ShipmentS
     // a line a person took into a case from a finding (#567) is not offered again
     if (c.source.kind === 'finding') for (const l of c.source.lines ?? []) if (l.invoiceId === inv.id) taken.add(l.n);
   }
+  const over = stillOver(inv);
   const groups = new Map<string, { type: string; clientId?: string; shipmentId?: string; lines: InvoiceState['matches'] }>();
   for (const m of inv.matches) {
     const type = AUDIT_TYPE[m.status];
-    if (!type || taken.has(m.n)) continue;
+    if (!type || taken.has(m.n) || !(over.get(m.n)! > 0)) continue;
     // an EU carbon line with no contract on record is a question to the carrier, not a claim (#1034, eucarbon.ts)
     if (m.status === 'no-evidence' && (m.code === 'ETS' || m.code === 'FUELEU')) continue;
     const s = m.shipmentId ? ships.get(m.shipmentId) : undefined;
@@ -320,11 +350,12 @@ export function casesFromInvoice(inv: InvoiceState, ships: Map<string, ShipmentS
   }
   const out: RecoveryCase[] = [];
   for (const g of groups.values()) {
-    const amount = r2(g.lines.reduce((a, m) => a + (m.status === 'duplicate' || m.status === 'no-evidence' ? m.amount : Math.max(0, m.variance)), 0));
+    const amount = r2(g.lines.reduce((a, m) => a + over.get(m.n)!, 0));
     if (!(amount > 0)) continue;
     const lines = g.lines.map((m) => m.n);
     const evidence = g.lines.slice(0, 16).map((m) => `Line ${m.n} ${m.description}: billed ${m.amount.toFixed(2)} ${inv.ccy}${m.expected != null ? `, contract ${m.expected.toFixed(2)}` : ''}. ${m.why}`);
     if (inv.dispute) evidence.push(`Disputed on ${new Date(inv.dispute.at).toISOString().slice(0, 10)}${inv.dispute.attached?.length ? ` with ${inv.dispute.attached.length} documents attached` : ''}${inv.dispute.letter ? `: "${inv.dispute.letter.subject}"` : ''}`);
+    if (inv.credit) evidence.push(`Settled with a credit of ${inv.credit.toFixed(2)} ${inv.ccy}: what is asked here is what was paid over the contract after it`);
     if (inv.duplicateOf) evidence.push(`Invoice number already received as ${inv.duplicateOf}`);
     const s = g.shipmentId ? ships.get(g.shipmentId) : undefined;
     out.push({
