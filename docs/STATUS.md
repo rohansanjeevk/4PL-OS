@@ -35,6 +35,34 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #1591, #1589 (artifact session): show a price per kg, tonne, trip or unit, or an exchange rate, with `rateMoney()`; one that is worked out,
+  such as an average, with `aboutRate()` (both `kernel/intl.ts`). `money()` and `fmtMoney()` round to whole rupees: totals on screens only.
+  What a dispute asks for is `disputedTotal()` (`kernel/dispute.ts`). No contract change.
+- #1623 (artifact session): `connect()` in `kernel/store.ts` decides whose store opens. `can('data.write')` true: the team's;
+  false: this browser's. It answers null to people outside the team, so the store itself is then asked by deleting
+  `events/_may-this-person-write`, which never exists: going through is a yes, a passing failure is not settled, and any other refusal is a no (the real store
+  answers `not-found`). On the artifact a colleague set to Viewer also gets a copy of their own and no longer
+  sees the team's work. The store never refuses a read, it answers empty. `Backend` gains optional `onFull` and `late`. The
+  words are in `kernel/keptwhere.ts`. New storage key `fourpl.team`: this browser has opened the team's store.
+- #1592 (artifact session): in a plan, a move's `avoidedInr` is what it adds to the moves before it on the same shipment (`onTop`); on the table (`candidates`) it is what it avoids alone. Do not add up `avoidedInr` yourself: use `savingOf` in `kernel/jointmoves.ts`, which also reads older plans. `Plan.sets` holds the sets priced together. No new event type.
+- #1506 (artifact session): what every look's shipment scene works out is `ui/scenes/journeyparts.ts` (`useJourneyPicture`): the arrivals,
+  the axis, the words and where the labels go. `WaterJourney.tsx` and `EngravedJourney.tsx` only draw. No event, seam or `KernelApi` change.
+- #1413 slice 2 (artifact session): `kernel/habitmore.ts` reads spot bids (`priceCases`) and agents' proposals (`agentCases`) as
+  habits, and `keepsPlace` names the proposals that never move down. `habitsOf` now allows for many kinds within each area
+  (plans, invoices, prices, proposals); refusing moves a proposal down only if it also stands out over all of them together (`firm`). A new kind of proposal keeps its place until
+  `keepsPlace` can tell how urgent it is. `payTerms` is split out of `projectPay`. No new event, seam or `KernelApi` change; `kernel/agents/` must not read habits (tested).
+- #1447 (Muse, page and kernel side): new events `PREDICTIONS_KEPT` (batched, entry ids `pred|<shipmentId>|<leadH>`, first writing wins in `projectKept`) and `INVOICE_JUDGED` (deterministic id per invoice, first judging wins in `projectJudged`), in `kernel/predkeep.ts`, mapped in the security-pack family map (automation / audit). The page writes them once in the sandbox and in Live; a prediction is only kept within a day after its 3-day/1-day moment and before planned delivery. `predscore.ts` reads them (kept range and flagged-line rows; the matching `NOT_SCORED` lines are gone). Left for the code session: the scheduled worker (`server/`) writing the same events, and whether the database rules must change for the two new types.
+- **CI runs the browser tests in six parts, not four (#879).** The required check is still "Browser tests". Each part runs two tests at once, so a test's time costs half of that on one machine: please keep a new test that goes through every look, theme and width under 30 seconds, for example by checking the full set at one width only.
+- **What a page shows is saved a moment later (0.3 s).** A browser test that reads `fourpl-os-local-v1` first waits, with `expect.poll`, until what it needs is there.
+- #1506 (artifact session): what every look's Tower scene shares is `ui/scenes/TowerFrame.tsx`; a look gives it a layout and a drawing
+  (`TowerDraw`). `WaterTower.tsx` and `EngravedTower.tsx` are those two. No event, seam or `KernelApi` change.
+- #1605 (artifact session): `projectRecoveries` reads `INVOICE_DISPUTED` and `DISPUTE_SETTLED`. A part credit gives a second, closed case `<id>:credit` beside the open one. `DISPUTE_SETTLED` has an optional `ref`, the credit note's number, and `settleDispute` takes it as a fourth argument.
+- #1506 (artifact session): `ui/InvoiceScene.tsx` picks an invoice's scene by look: `WaterInvoice`, or `EngravedInvoice` drawn from
+  `viz/rulingLayout.ts`. The words beside both come from `scenes/invoicewords.ts`. No event, seam or `KernelApi` change.
+- #1590 (artifact session): `guardCredits` (`kernel/credit.ts`) runs in the kernel's `put` and refuses a `DISPUTE_SETTLED` whose credit is below zero, above its invoice, or different from one already on record. The event is unchanged.
+- #1506 (artifact session): `invoiceLevels()` in `kernel/moneyflow.ts` gives an invoice's billed and agreed price in whole paise, from
+  `priceSteps()`; agreed is null when the freight has no contract price. The scene is `ui/InvoiceScene.tsx`, mounted once in
+  `Audit.tsx` above `PriceSteps`. No event, seam or `KernelApi` change.
 - #1574 (artifact session): text a carrier reads writes an amount with `exactMoney()` (`kernel/intl.ts`), not `money()` or `fmtMoney()`, which
   round to whole rupees for screens. In a dispute pack, `payable` is what was billed less what is in dispute. No contract change.
 - #1506 (artifact session): `ui/scenes/load.tsx` puts a look's scene on a screen: `sceneFile` and `useScene` load it, and `OrElse`
@@ -1056,6 +1084,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1798448468-7a09` | `1e01234a` | 2026-12-28 | A visitor works in a practice copy of their own, and the shared store can no longer be read by anybody outside the team (#1623); moves on one shipment no longer count a delay twice (#1592); a price per unit as agreed (#1591); the payment export and settled cases keep the right amounts (#1590, #1593, #1594, #1605); Everyday work learns what you usually refuse (#1413); Engraved Ledger's Tower, shipment and invoice (#1506) |
 | `1798424723-f2f8` | `4b46d555` | 2026-12-28 | The Waterline opens the Tower and a shipment on a scene (#1506), a price in Live is agreed or typed, never made up (#1513), amounts a carrier reads keep their paise (#1574), empty screens in Live say what fills them (#1549), red and amber marks told apart by shape (#1556) and the rest of the change notes folded in with this entry |
 | `1798408543-ac44` | `4163593b` | 2026-12-28 | Five looks and a switch between them (#1506), the practice year screen (#1377), ask for a screen (#1411), set up a new team (#1402), outside agents bargaining (#1490), an invoice amount keeps its decimals (#1545), red and amber marks that differ in shape (#1537), readable fields in dark mode (#1433) and the rest of the change notes folded in with this entry |
 | `1798386178-5650` | `5fea9554` | 2026-12-27 | Every carrier invoice checked before payment (#1403), predictions against outcomes (#1404), your own apps (#1388), client setup from files (#1384), one plan and “why not?” (#1386, #1387), receipts (#1383), one daily limit for every agent (#1395, #1459), agents outside the company, practice only (#1389, #1468), cycle counts and tasks billed (#1351, #1352), one clock (#1378), two lessons (#730, #732); everything merged since `1798361454-edb3`. 287 files. |
@@ -1158,6 +1187,20 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next. New lines arrive from
 `docs/status.d/` (`section: session-log`).
 
+- **2026-12-28 · artifact session (a builder)** – #1623: visitors to the artifact get a practice copy in their own browser. Tested
+  with a stand-in for the platform, not yet with a real outside visitor.
+- 28 Dec, orchestration session (#879): the Backend job's "address already in use" on 54322 was the runner's own connection to GitHub (`Runner.Worker`), opened before the job, so neither reserving the ports (#1234) nor a second start (#1324) could help. CI now moves Supabase to 24320–24329 in its own copy of `supabase/config.jsonc`; local use keeps 54321.
+- Muse: #1618 (second slice of #1543) — duties propose only for changed targets, same proposals/ids as a full run; src/kernel/company/ untouched.
+- **2026-12-28 · artifact session (a builder)** – #1413 slice 2: carriers' spot prices and agents' proposals. Left out: Carrier
+  desk bookings, lane tenders, and turning a pattern into a taught routine (#1600).
+- The offline order-import benchmark checks its synthetic baseline and uses the generator’s known day-first date order; the model-score finding remains under investigation (#818).
+- The audit rate-sheet button opens Connect your data with Rate cards selected (#1561).
+- **2026-12-28 · artifact session, builder 3** – **The loading plan's look test (#1606).** It failed at times in CI because the view was still gliding when the picture was taken: the glide was counted in frames, so a slow machine took far longer. The glide now runs by the clock and is off with reduced motion, and the test compares where a 3D view is seen from. `data-view` on the canvas of every 3D scene in `viz3d` and `load3d` says so; use it in tests in place of comparing pictures.
+- #1594 (artifact session): the payment export is `paymentCsv` in `src/kernel/paymentexport.ts`. No event, seam or `KernelApi` change.
+- Spreadsheet and connector imports refuse ambiguous date orders and place matches instead of silently guessing. Confirmed place aliases can be saved for an explicitly selected source or connection (#1489).
+- Live ops room moves with assumed prices require a person, and Live spot bids must be entered by the signed-in person (#1573).
+- #1593 (artifact session): `casesFromInvoice` takes what was credited or not approved off the flagged lines. No event, seam or `KernelApi` change.
+- **2026-12-28 · artifact session, builder 3** – **3D views follow the look (#1585).** `ui/pagecolour.ts` is now the one place that turns page tokens into colours for maps, 3D scenes and canvases: `cssColour`, `tokenColor`, `usePageLook()` (changes when the look, or light and dark, does) and `useTokenColors(read)` for a scene's colours. `usePageColour` in `mapkit.ts` is gone; import from `pagecolour.ts`. A scene that builds coloured parts must rebuild or repaint when `data.colors` is a new object. Not done here: `ProcessFlow.tsx` keeps its old colours until its counts or size change; it is being rebuilt under #1415.
 - #1575 (artifact session): `took(ms)` in `src/ui/format.ts` writes a computing time. No event, seam or `KernelApi` change.
 - **2026-12-28 · artifact session, builder 3** – **Shapes for red and amber, the remaining places (#1556).** `ui/markshape.ts` now also holds `DOT_SHAPE` (classes that turn a small HTML dot into a triangle or a diamond) and `triangleSdf` (the triangle as a MapLibre image that takes any colour). On the live map an exception's circle in `live-ships` is drawn clear and kept for hover and click; the triangle is the `live-marks` layer above it, and the radar's is `live-ring-marks`. Left for later: `Detail.tsx` and `Journey.tsx` (the shipment scene) and `ProcessFlow.tsx` (the graphics engine, #1415). Tests: `tests/browser/moreshapes.spec.ts`, with the pixel reader shared in `tests/browser/_spots.ts`.
 - #1550 (artifact session): the resolve form takes the focus when opened, and a rewritten dispute letter counts as typed. No event, seam or `KernelApi` change.

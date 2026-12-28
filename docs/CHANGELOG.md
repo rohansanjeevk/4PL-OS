@@ -2,6 +2,164 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## A price per kg is shown as agreed, and reminders add up (#1591, #1589)
+
+Published artifact version: `1798448468-7a09`. A card at ₹6.35 a kg was listed as "₹6 per kg", and an exchange rate of 84.255 as ₹84.25.
+
+- A price per kg, tonne, trip, container or unit keeps the decimals it was agreed at: the rate card list and its charges, a rate sheet or
+  contract being read in, market figures beside a card, bids, the return rates and exchange rates. An average keeps its paise below ₹1,000.
+- The evidence in a recovery reminder is written to the paisa, so it adds up to what is asked. A weight keeps its decimals too.
+- "Dispute 1 line" shows the amount the letter asks for.
+
+## A visitor works in a practice copy of their own (#1623)
+
+On the published artifact, somebody who may not write to the team's store used to get a look-only app. They now get their own
+copy, kept in their browser, with everything in it usable, and the team's store is never read for them. Contributors and
+admins are unchanged. A colleague set to Viewer on the artifact counts as a visitor and gets a copy of their own too; on the
+standalone site a viewer still sees the team's work. When the store is slow, a new visitor can start at once by choice; a browser that has opened the team's
+store before is never given an empty copy without being asked. Simulator & data and Intake say where the data is kept, and the
+app says when the browser's storage is full instead of losing changes quietly.
+
+## The Backend check no longer fails on a taken port (#879)
+
+GitHub's own runner program sometimes held the port the test database needs, and the check failed before any test ran.
+In CI the test database now uses ports that outgoing connections never take.
+
+## Two moves on one shipment no longer count the same delay twice (#1592)
+
+In the demo, both open incidents got a plan that cost more than doing nothing: priority customs and an express final leg on the
+same shipment were each credited with the whole delay, though either one alone already brings it in on time.
+
+- The twin now prices the moves on a shipment together. A second move counts for what it adds, and the plan says so: "On top of
+  priority customs clearance, it adds ₹460. Alone it would avoid ₹6,730: both work on the same delay."
+- A move that adds less than it costs is left out, whoever picked it, and the room says why. Only a move that protects a premium
+  client may cost more than it avoids. The plan then says by how much, and only a person can order it.
+- A plan that its forecast shows losing money is never ordered without a person, and neither is any such move.
+- The trade-off, the scenario room, the limits for acting alone and Value delivered read the same figure. What the moves are said
+  to save now adds up to the plan's own forecast.
+- **Value delivered can go down** for plans approved before this: where a plan had two moves on one shipment, only the better one
+  is counted.
+
+## Engraved Ledger: a shipment as one line that parts (#1506)
+
+In Engraved Ledger a shipment opens with a scene above its journey chart. What is known is one engraved line, up to the present
+moment. From there it parts into 20, one for each of the equally likely arrivals the chart draws, an estimate. Each ends at its own
+moment, and is thick from when it would be late. With too few past predictions, or once delivered, there is no fan and the scene
+says why. If the scene cannot load, the shipment opens with its chart as before.
+
+## Agents propose only for what changed (#1618)
+
+Each duty now proposes only for the targets whose events changed since its last look, instead of every target at every step. The proposals and ids are the same event by event as a full run, proved by the extended incremental-vs-full test. Second slice of #1543; timings are reported honestly on the pull request.
+
+## How you decide reads carriers' prices and agents' proposals too (#1413)
+
+A spot bid above the agreed rate (up to 5%, or more) is read as asked for a better price, awarded or passed over. Someone who
+always asks sees "Ask for a better price" before Award; someone who always awards is told how often and what it cost, and
+Award never moves up. Proposals of a kind a person always refuses go last on Everyday work, with how many moved, why, and
+"Put them back". That takes a surer pattern than the rest: below it, the kind is only listed on How you decide.
+One that is late, closes soon, is about an open exception or money owed back, or whose urgency is not known keeps its place. What an agent has earned never reads any of it. Live reads awards only, against the team's own rate cards.
+
+## Keep the order-import benchmark scorable
+
+The synthetic order benchmark supplies its known day-first date order and reports an unreadable baseline instead of scoring an empty comparison.
+
+## Predictions and invoice judgements kept as said (#1447)
+
+The page now writes `PREDICTIONS_KEPT` (in batches, 3 days and 1 day before planned delivery, with the arrival range, its coverage and which predictor said it) and `INVOICE_JUDGED` (once per invoice, each line’s status, expected amount and difference, with the rate card version and exchange rate), in the sandbox and in Live, with deterministic ids so a repeat is harmless. The prediction scorecard reads the kept record: a kept learned or evolved prediction is scored as said, its range has its own line, and flagged invoice lines are scored from the judgement kept on the day. The scheduled worker writing the same events is still the code session’s half.
+
+## Open the rate-sheet import on rate cards
+
+The audit rate-sheet button opens Connect your data with Rate cards already selected.
+
+## Browser tests in six parts, and a steadier test (#879)
+
+There are a quarter more browser tests than a day ago, so CI now shares them between six machines instead of four. The
+test of "How you decide" in the ops room waits until the plan is saved before it reads it.
+
+## The 3D loading plan comes to rest quickly on a slow machine (#1606)
+
+- After a turn, the view glides to a stop in about the same time on every machine. Drawn slowly, it used to go on for eight seconds or more.
+- With reduced motion chosen on the device, it stops at once.
+
+## Engraved Ledger: the Tower as engraved lines (#1506)
+
+In Engraved Ledger the Tower opens on one engraved line for each open shipment. A line runs to the day the shipment is due and
+swells there. The lines lie in order of due date, so their ends make a stair, and a tall step is a busy day. Shipments with an open
+exception stand above the rest and are cut deep: red past its clock, amber when late, light inside when at risk. A late one is as
+long as it is late, with a notch on the day it is due. With many shipments one line stands for several, and the scene says how many.
+The named clocks, days, keyboard, phone, **Scene / Chart** choice and the chart when the scene cannot load work as in The Waterline.
+
+## A recovery case follows its dispute (#1605)
+
+A case opened for a disputed invoice stayed open after the dispute was settled on the invoice, and its next letter asked the
+carrier again for money it had already credited. The case now follows the settlement:
+
+- A full credit closes it, with the amount, the date and who settled it.
+- A part credit leaves it open for the rest. Its next letter thanks the carrier for the credit and asks only for what is left.
+- Settled with no credit, it closes as "The carrier was right".
+- The settle step has a box for the credit note's number. It can be left empty, and the case then says it was not recorded.
+- Money recorded in Recoveries and on the invoice counts once, whichever came first.
+- For a bill in dollars or euros, the rupees that came back are at the rate from the day the case was opened, because the
+  settlement does not record one.
+
+Cases left open before this change come right by themselves. Look at Recoveries before sending a reminder drafted earlier.
+
+## The payment export keeps the paise in rupees (#1594)
+
+An invoice approved at 43,500.55 was exported with 43501 in the INR column, while the accounting export said 43,500.55. The two
+files now round in the same way and agree to the paisa, for rupee and foreign invoices.
+
+## Ask about uncertain places and dates
+
+Import review asks for ambiguous dates and offers place choices instead of taking a street name as a location. Connected order records with an unresolved date are refused until the date order is chosen. Place codes and exact known names still resolve, and confirmed aliases still work.
+
+A chosen place can be reused for identical text within the current file. An admin can save a confirmed place alias for later syncs of one connection or future spreadsheets from an explicitly selected source.
+
+## Require approval for assumed move prices in Live
+
+Live ops room moves priced on assumptions wait for a person, regardless of acting-alone limits. Plans label those prices as assumed. A Live spot bid must be entered by the signed-in person; practice and link bids stay in the sandbox.
+
+## Recoveries no longer asks for money already credited (#1593)
+
+An overcharge that was disputed and credited before the bill was paid stayed under "Ready to open", and opening it asked the
+carrier for the same money again. How the dispute ended now decides:
+
+- A full credit leaves nothing to ask, a part credit leaves the rest, and a dispute settled with none leaves nothing: the carrier
+  was right.
+- A bill approved in full over the contract is still offered.
+- A bill paid before its credit was agreed: the credit is under Findings, as paid over what is owed, and only the rest is a case.
+
+## Engraved Ledger and The Mix: a bill checked the way money is printed (#1506)
+
+In Engraved Ledger and The Mix a carrier invoice opens with its difference as an engraved figure, and under it each charge as two
+rulings laid over each other, the agreed amount and the billed. Even lines are a match. Where they differ, each red band stands for
+a sum over the agreement that the scene names, so the bands can be counted; green bands are for a charge billed under it. A charge
+with no contract price has no bands and says so. The price steps and the lines below are unchanged. This completes The Mix.
+
+## A credit can no longer be more than its bill (#1590)
+
+Settling a dispute of ₹45,000.10 with 149955, a slipped point for 1499.55, approved the invoice at −₹1,04,955.
+
+- A credit above the bill, below zero, empty or unreadable is refused, with the reason beside the box. It is refused when it is
+  written as well, whichever screen or agent sends it, and a second credit cannot take the place of one on record.
+- A credit above what is in dispute but within the bill can be right, so the app says what will be approved and asks first.
+- Commas are read, and the button shows paise.
+- Check Audit, Approved, for an invoice approved at an amount you do not expect. Putting one right is the next step (#1599).
+
+## 3D views follow a change of look, or of light and dark, while they are open (#1585)
+
+- The risk cascade, the futures fan, capacity against demand and the 3D loading plan take the new colours at once, and keep their angle, day and step. So does the map on a page made from a question.
+- A 3D view opens again after "Flat". It used to stay on "Loading the 3D view…".
+- The 3D loading plan no longer turns back to its first angle when the same plan is worked out again.
+
+## The Waterline: an invoice and its load line (#1506)
+
+In The Waterline a carrier invoice opens with a hull above its price steps. The agreed price is the load line, the billed price
+is where the water stands, so a bill over its agreement is a ship loaded past its line. The difference, the billed and the agreed
+price stand in words beside it, and they are those of the price steps. Where the freight has no agreed price to check against,
+there is no load line and the scene says why. If the scene cannot load, the invoice opens as before. The Mix keeps Freight audit
+as Engraved Ledger, so it does not have this scene.
+
 ## Amounts a carrier reads keep their paise (#1574)
 
 Published artifact version: `1798424723-f2f8`. A price typed as ₹43,500.50 was written as ₹43,501 in the tender email and the dispute letter, so the letter's amounts did not add up:

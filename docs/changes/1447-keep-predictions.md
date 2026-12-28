@@ -1,3 +1,0 @@
-## Predictions and invoice judgements kept as said (#1447)
-
-The page now writes `PREDICTIONS_KEPT` (in batches, 3 days and 1 day before planned delivery, with the arrival range, its coverage and which predictor said it) and `INVOICE_JUDGED` (once per invoice, each line’s status, expected amount and difference, with the rate card version and exchange rate), in the sandbox and in Live, with deterministic ids so a repeat is harmless. The prediction scorecard reads the kept record: a kept learned or evolved prediction is scored as said, its range has its own line, and flagged invoice lines are scored from the judgement kept on the day. The scheduled worker writing the same events is still the code session’s half.
