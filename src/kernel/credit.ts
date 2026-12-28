@@ -18,7 +18,7 @@ export function creditProblem(credit: number, total: number, ccy: Ccy): string |
 }
 
 export type CreditRead =
-  | { problem: string; credit?: undefined }
+  | { problem: string; credit?: undefined; pays?: undefined; above?: undefined }
   /** `pays` is what will be approved; `above` is how far the credit passes the amount in dispute, 0 when it does not */
   | { problem?: undefined; credit: number; pays: number; above: number };
 
