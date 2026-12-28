@@ -68,6 +68,13 @@ ok('a move that takes the day over the ceiling is not written', /Over the most.*
 ok('nor two in one document that do so together', /Over the most/.test(said(() => guardRoom([move('b', 3000, T0), move('c', 3000, T0)], () => held, T0))));
 ok('nor any while acting alone is off', /person must approve/.test(said(() => guardRoom([move('b', 1, T0)], () => [], T0))) && /person must approve/.test(said(() => guardRoom([move('b', 1, T0)], () => old, T0))));
 ok('a move a person approved is not counted and not held back', !said(() => guardRoom([move('b', 9e6, T0 + H, 'ann')], () => held, T0 + H)) && spentAlone([...held, move('b', 9e6, T0, 'ann')], T0 + H) === 20_000);
+const high = [ev('OPS_LIMITS_SET', { level: 2, perActionInr: 1e9, perIncidentInr: 1e9, perDayInr: 1e9 })];
+const aloneDecision = ev('OPS_PLAN_DECIDED', { planId: 'P', approved: ['a'], auto: true }, T0, 'system');
+const aloneReceipt = ev('OPS_ACTED_ALONE', { planId: 'P', approved: ['a'], costInr: 5000, limits: LIM }, T0, 'system');
+ok('in Live even a small assumed-price move waits for a person regardless of a high limit', [move('b', 1, T0), aloneDecision, aloneReceipt].every(e => /assumed.*person must approve/i.test(said(() => guardRoom([e], () => high, T0, 'live')))));
+ok('in Live a person can approve a move and an empty automatic decision is allowed', !said(() => guardRoom([move('b', 1, T0, 'ann')], () => high, T0, 'live', () => 'ann')) && !said(() => guardRoom([ev('OPS_PLAN_DECIDED', { planId: 'P', approved: [], auto: true })], () => high, T0, 'live', () => 'ann')));
+ok('an agent or someone else cannot present a move as the signed-in person’s approval', ['system', 'desk:carrier', 'sim', 'other', ''].every(actor => !!said(() => guardRoom([move('b', 1, T0, actor)], () => high, T0, 'live', () => 'ann'))));
+ok('the sandbox still permits an assumed move within its limits', !said(() => guardRoom([move('b', 1, T0)], () => high, T0, 'sandbox')));
 const plan = six.convene(T0 + 100 * H).plan;
 const late = decisionEvents.bind(null, plan, plan.actions.map((a) => a.id), six.fleet, [], 'ann', true, T0 + 200 * H);
 ok('an order over what is left of the day is refused with the reason, even if the screen asked for it', /Over the most the ops room may order alone in 24 hours \(25000 INR, 20000 INR used\)/.test(said(() => late({ limits: LIM, earned: EARNED, spentInr: 20_000, sharedLeftInr: Infinity }))) && !said(() => late({ limits: LIM, earned: EARNED, spentInr: 15_000, sharedLeftInr: Infinity })));

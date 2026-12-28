@@ -27,11 +27,11 @@ const orderRows = [
   ['PO-3', 'Kestrel', 'Atlantis', 'BHW', 'soon', '30-01-2027', 'FOB', 'C1', 'Fans', '10', 'heavy', '1'],
   ['', 'Kestrel', 'CNSHA', 'BHW', '05-01-2027', '30-01-2027', 'FOB', 'D1', 'Fans', '1', '1', '1'],
 ];
-const ro = readOrders(orderRows, m, new Set());
+const ro = readOrders(orderRows, m, new Set(), 'dmy');
 ok('rows with the same PO become one order with summed weight and volume', ro.orders.length === 1 && ro.orders[0].lines.length === 2 && ro.orders[0].weightKg === 2000 && ro.orders[0].volumeCbm === 12.5);
 ok('every bad row is named with its spreadsheet row number', ro.errors.some((e) => e.row === 5 && /unknown client/.test(e.msg)) && ro.errors.some((e) => e.row === 6 && /unknown place "Atlantis"/.test(e.msg)) && ro.errors.some((e) => e.row === 6 && /weight/.test(e.msg)) && ro.errors.some((e) => e.row === 7 && /no PO/.test(e.msg)), JSON.stringify(ro.errors));
 ok('a blank row is skipped but keeps the numbering', ro.rows === 5);
-ok('an order already on record is not created twice', readOrders(orderRows, m, new Set([ro.orders[0].id])).errors.some((e) => /already exists/.test(e.msg)));
+ok('an order already on record is not created twice', readOrders(orderRows, m, new Set([ro.orders[0].id]), 'dmy').errors.some((e) => /already exists/.test(e.msg)));
 ok('a missing required column is one clear problem', readOrders(orderRows.map((r) => r.slice(0, 10)), guessMapping(head.slice(0, 10), 'orders'), new Set()).errors[0]?.msg.includes('Missing columns: Weight kg, Volume cbm. Choose matching columns'));
 const sample = sampleOrderRows(sampleOrders(3, now, 7));
 const rs = readOrders(sample, guessMapping(sample[0], 'orders'), new Set());

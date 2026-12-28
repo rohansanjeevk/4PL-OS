@@ -379,7 +379,7 @@ export function sampleTollRows(legs: CostLeg[], now: number, seed = 1): string[]
     if (d == null || seen.has(`${l.from}|${l.to}`)) continue;
     seen.add(`${l.from}|${l.to}`);
     const plazas = Math.max(1, Math.round(d / 70));
-    const day = new Date(now - ((seed % 20) + 3) * D + 5.5 * 36e5).toISOString().slice(0, 10).split('-').reverse().join('-');
+    const day = new Date(now - ((seed % 20) + 3) * D + 5.5 * 36e5).toISOString().slice(0, 10);
     for (const t of TRUCKS) rows.push([l.from, l.to, t, String(Math.round((d * per[t] * (0.9 + ((seed + plazas) % 7) / 30)) / 10) * 10), String(plazas), day]);
   }
   return rows;
