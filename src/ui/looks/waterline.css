@@ -79,7 +79,7 @@
   :root:is([data-look='waterline'], [data-look='mix']) :is(.bg-red, .bg-amber, .bg-ai, .bg-ok).text-white { color: var(--bg); }
   /* the scene on the Tower (ui/scenes/WaterTower.tsx): the head's sky runs down to the water, so the head has no line of its own */
   :root:is([data-look='waterline'], [data-look='mix']) .water-scene {
-    --scene-sea1: light-dark(#1c7f82, #0e525a); --scene-sea2: light-dark(#04333d, #020e13); --scene-line: light-dark(#ffffff, #8fb9c0); --scene-words: #ffffff; --scene-far: light-dark(#a9c3c9, #35525e); --scene-letter: #08242a; --scene-halo: light-dark(#e6eef0, #1d3743); --scene-topside: light-dark(#16232a, #1c2930); --scene-antifoul: light-dark(#a3331d, #8f3322); --scene-late: light-dark(#ffc46b, #edb55e);
+    --scene-sea1: light-dark(#1c7f82, #0e525a); --scene-sea2: light-dark(#04333d, #020e13); --scene-line: light-dark(#ffffff, #8fb9c0); --scene-words: #ffffff; --scene-far: light-dark(#a9c3c9, #35525e); --scene-letter: #08242a; --scene-halo: light-dark(#e6eef0, #1d3743); --scene-topside: light-dark(#16232a, #1c2930); --scene-antifoul: light-dark(#a3331d, #8f3322); --scene-dry: light-dark(#4a2c29, #452e2b); --scene-late: light-dark(#ffc46b, #edb55e);
     --scene-chalk: light-dark(#f4f5ef, #dfe4df); --scene-under: light-dark(#9ccbc5, #5f9c99); --scene-day: light-dark(rgb(255 255 255 / .6), rgb(255 255 255 / .08));
   }
   :root:is([data-look='waterline'], [data-look='mix']) .water-sky { background: linear-gradient(light-dark(#d9e6ea, #142c36), light-dark(#f7faf9, #2a4350)); }

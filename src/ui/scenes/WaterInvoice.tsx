@@ -53,6 +53,8 @@ export default function WaterInvoice({ inv }: { inv: InvoiceState }) {
               <rect width={W} height={H} fill="var(--scene-topside)" />
               {/* below the load line a ship is painted red; without an agreement there is no line to paint to */}
               {L.load != null && <rect y={L.load} width={W} height={H} fill="var(--scene-antifoul)" />}
+              {/* a bill under its agreement leaves some of that red dry: dull there, since it is good news */}
+              {L.load != null && L.water > L.load && <rect y={L.load} width={W} height={L.water - L.load} fill="var(--scene-dry)" />}
               <path d={`M0 ${H * 0.3}H${W}M0 ${H * 0.72}H${W}M${W * 0.27} 0V${H}M${W * 0.62} 0V${H}`} stroke="#000" strokeWidth="1" opacity=".28" />
             </g>
             <rect x={0} width={W} y={L.water} height={Math.max(0, H - L.water)} fill="url(#wi-sea)" opacity=".52" />
