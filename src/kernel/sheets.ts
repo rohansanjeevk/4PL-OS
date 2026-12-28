@@ -345,6 +345,16 @@ export interface RowError {
   /** the sheet the row is on, when a whole workbook is read (#371) */
   sheet?: string;
 }
+/** Source-specific place aliases are exact, explicitly taught text; unknown or removed targets are ignored. */
+export const placeAliasKey = (raw: string) => `place-alias:${raw.trim().toLowerCase()}`;
+export function applyPlaceAliases(rows: string[][], headers: string[], records: { row: number; r: Record<string, string> }[], mapping: SheetMapping, fields: string[], answers: Record<string, string>): string[][] {
+  const out = rows.map(row => [...row]);
+  for (const { row, r } of records) for (const field of fields) {
+    const column = mapping[field], j = headers.indexOf(column), raw = column && r[column], id = raw && answers[placeAliasKey(raw)];
+    if (j >= 0 && id && LOC[id]) out[row - 1][j] = id;
+  }
+  return out;
+}
 /** A number as a sheet holds it: thousands separators, spaces and a currency sign or code are ignored, a trailing /- (exactly that many rupees, no paise, as Indian invoices write it) is part of the number, and a number in parentheses is negative, as accounting exports write a credit; NaN when unreadable. */
 export const sheetNum = (s: string | undefined) => num(s);
 const num = (s: string | undefined) => {

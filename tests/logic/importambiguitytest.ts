@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { ok, done } from './_ok';
 import { locationChoices, resolveLocation } from '../../src/kernel/intake';
-import { checkedSheetDate, guessMapping, readOrders } from '../../src/kernel/sheets';
+import { applyPlaceAliases, checkedSheetDate, guessMapping, placeAliasKey, readOrders } from '../../src/kernel/sheets';
 import { connectionErrors, readRecords, type Connection } from '../../src/kernel/connectors';
 import { projectProducts } from '../../src/kernel/product';
 import { readDate } from '../../src/kernel/sheetclean';
@@ -63,6 +63,11 @@ const rec = Object.fromEntries(h.map((key, i) => [key, row[i]])), ctx = { orders
 const noChoice = readRecords(c, [rec], ctx, true), chosen = readRecords({ ...c, dateStyle: 'mdy' }, [rec], ctx, true);
 ok('a connected ambiguous date is refused until the person chooses', noChoice.orders.length === 0 && noChoice.run.refused.some(x => /date order/.test(x.msg)) && chosen.orders.length === 1 && chosen.orders[0].readyAt === month.orders[0].readyAt);
 const uncertainRecord = { ...rec, 'Ship from': 'Shanghai Road' };
+const aliasRows = [h, row.map((v, i) => i === 2 ? ' Shanghai Road ' : v)];
+const aliasRecords = [{ row: 2, r: Object.fromEntries(h.map((key, i) => [key, aliasRows[1][i]])) }];
+const aliasAnswers = { [placeAliasKey('Shanghai Road')]: 'CNSHA' };
+ok('a source alias applies to exact text without changing the original rows', applyPlaceAliases(aliasRows, h, aliasRecords, map, ['origin'], aliasAnswers)[1][2] === 'CNSHA' && aliasRows[1][2] === ' Shanghai Road ');
+ok('another source or an invalid saved target does not supply a place', applyPlaceAliases(aliasRows, h, aliasRecords, map, ['origin'], {})[1][2] === ' Shanghai Road ' && applyPlaceAliases(aliasRows, h, aliasRecords, map, ['origin'], { [placeAliasKey('Shanghai Road')]: 'NOT-A-PLACE' })[1][2] === ' Shanghai Road ');
 const unsaved = readRecords({ ...c, dateStyle: 'dmy' }, [uncertainRecord], ctx, true);
 const saved = { ...c, dateStyle: 'dmy' as const, placeAliases: { 'shanghai road': 'CNSHA' } };
 const matched = readRecords(saved, [uncertainRecord], ctx, true);

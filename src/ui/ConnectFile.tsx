@@ -149,7 +149,9 @@ export function ConnectFile({ file, holds, setHolds, onClose, go, have }: { have
         await k.importShipments((c) => importEvents(read.r, { importId, ...c }), label);
       } else if (read.kind === 'orders') await k.createOrders(read.orders, 'csv');
       else await k.publishCards(read.cards);
-      const src: DataSource = { id: sourceId(holds, name), name: name.trim(), holds, mapping: map, answers: Object.fromEntries(Object.entries(answers).filter(([id]) => asks.some((q) => q.id === id))), ...(fixed.client || fixed.mode ? { fixed } : {}) };
+      const id = sourceId(holds, name);
+      const placeAliases = Object.fromEntries(Object.entries(saved.find(s => s.id === id)?.answers ?? {}).filter(([key]) => key.startsWith('place-alias:')));
+      const src: DataSource = { id, name: name.trim(), holds, mapping: map, answers: { ...placeAliases, ...Object.fromEntries(Object.entries(answers).filter(([key]) => asks.some((q) => q.id === key))) }, ...(fixed.client || fixed.mode ? { fixed } : {}) };
       const dates = Object.fromEntries(dateNotes(table, map, spec, answers).flatMap((d) => (d.style ? [[d.column, d.style]] : [])));
       const updated = read.kind === 'shipments' ? read.r.updates.length : 0;
       await k.record({ type: 'DATA_SOURCE_SET', dataSource: src }, 'feeds', `src:${src.id}:${at}`);

@@ -4,7 +4,8 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { practiceShipperPlanning } from '@/kernel/practiceshipper';
-import { guessMapping, missingFields, orderTable, readOrders, readRateCards, readScorecards, sampleOrderRows, sampleRateRows, sampleScoreRows, SHEET_KINDS, toRecords, type SheetKind, type SheetMapping } from '@/kernel/sheets';
+import { applyPlaceAliases, guessMapping, missingFields, orderTable, placeAliasKey, readOrders, readRateCards, readScorecards, sampleOrderRows, sampleRateRows, sampleScoreRows, SHEET_KINDS, toRecords, type SheetKind, type SheetMapping } from '@/kernel/sheets';
+import { projectSources, sourceId, type DataSource } from '@/kernel/datafeeds';
 import { cleanRows, questions, type CleanSpec, type Table } from '@/kernel/sheetclean';
 import { locationChoices, resolveLocation } from '@/kernel/intake';
 import { CLIENT, CLIENTS, LOC, LOCATIONS, PARTIES, PARTY, isBuiltin, type Client, type Location, type Party } from '@/kernel/ref';
@@ -54,6 +55,12 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
   const [dateAnswers, setDateAnswers] = useState<Record<string, string>>({});
   const [placeInputs, setPlaceInputs] = useState<Record<string, string>>({});
   const [samePlaceInFile, setSamePlaceInFile] = useState(false);
+  const [placeSourceId, setPlaceSourceId] = useState('');
+  const [placeSourceName, setPlaceSourceName] = useState('');
+  const [rememberPlace, setRememberPlace] = useState(false);
+  const [localPlaceAliases, setLocalPlaceAliases] = useState<Record<string, Record<string, string>>>({});
+  const placeSources = useMemo(() => projectSources(k.events), [k.events]);
+  const placeSource = placeSources.find(s => s.id === placeSourceId);
 
   const headers = useMemo(() => (file ? (kind === 'orders' ? orderTable(file.orderRows) : toRecords(file.rows)).headers.filter(Boolean) : []), [file, kind]);
   const choose = (k2: SheetKind, f = file) => {
@@ -61,6 +68,8 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
     setKind(k2);
     setDateAnswers({});
     setPlaceInputs({});
+    setPlaceSourceId('');
+    setRememberPlace(false);
     setMap(f ? guessMapping((k2 === 'orders' ? orderTable(f.orderRows) : toRecords(f.rows)).headers, k2) : {});
     setMsg(null);
   };
@@ -74,6 +83,8 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
       setPractice(false);
       setDateAnswers({});
       setPlaceInputs({});
+      setPlaceSourceId('');
+      setRememberPlace(false);
       setFile(next);
       setMap(guessMapping((kind === 'orders' ? orderTable(orderRows) : toRecords(rows)).headers, kind));
     } catch {
@@ -121,7 +132,9 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
   }, [k.customRef]);
   const review = useMemo(() => {
     if (!file) return null;
-    const raw = kind === 'orders' ? file.orderRows : file.rows;
+    const original = kind === 'orders' ? file.orderRows : file.rows;
+    const originalParsed = kind === 'orders' ? orderTable(original) : toRecords(original);
+    const raw = placeSource ? applyPlaceAliases(original, originalParsed.headers, originalParsed.records, map, PLACE_FIELDS[kind] ?? [], { ...placeSource.answers, ...localPlaceAliases[placeSource.id] }) : original;
     const parsed = kind === 'orders' ? orderTable(raw) : toRecords(raw);
     const h = raw.findIndex(row => parsed.headers.length === row.length && parsed.headers.every((v, i) => v === String(row[i] ?? '').trim()));
     const table: Table = { headers: parsed.headers, headerRow: h < 0 ? 1 : h + 1, rows: raw, skipped: [], records: parsed.records.length };
@@ -135,7 +148,7 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
       return [{ row, column, value, choices }];
     }));
     return { ...clean, qs, places };
-  }, [file, kind, map, dateAnswers]);
+  }, [file, kind, map, dateAnswers, placeSource, localPlaceAliases]);
   const result = useMemo(() => {
     if (!file) return null;
     const rows = review?.rows ?? (kind === 'orders' ? file.orderRows : file.rows);
@@ -328,6 +341,17 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
             {missing.length > 0 && <p className="mt-2 text-[12.5px] text-red">Choose a column for {missing.join(', ')}.</p>}
           </section>
 
+          <section className="border-b border-line bg-bg p-5" aria-label="Place aliases">
+            <h2 className="font-semibold">Place aliases</h2>
+            <label className="mt-2 block text-[12.5px]">Source for remembered place aliases <select className={sel} value={placeSourceId} onChange={e => { setPlaceSourceId(e.target.value); setRememberPlace(false); }}><option value="">Do not use a saved source</option>{placeSources.map(s => <option key={s.id} value={s.id}>{s.name} ({s.holds})</option>)}</select></label>
+            {!placeSource && (kind === 'orders' || kind === 'rates') && <div className="mt-2 flex flex-wrap items-end gap-2"><label>New source name <input className={sel} value={placeSourceName} onChange={e => setPlaceSourceName(e.target.value)} maxLength={80} /></label><Btn disabled={busy || !k.canWrite || !k.can('DATA_SOURCE_SET') || !placeSourceName.trim()} onClick={() => {
+              const holds = kind === 'orders' ? 'orders' : 'rates', name = placeSourceName.trim(), id = sourceId(holds, name), existing = placeSources.find(s => s.id === id);
+              if (existing) { setPlaceSourceId(existing.id); return; }
+              const src: DataSource = { id, name, holds, mapping: map, answers: {} };
+              setBusy(true);
+              void k.record({ type: 'DATA_SOURCE_SET', dataSource: src }, 'feeds', `src:${id}:${Date.now()}`).then(() => setPlaceSourceId(id), x => setErr((x as Error).message)).finally(() => setBusy(false));
+            }}>Create source</Btn></div>}
+          </section>
           {review && (review.qs.length > 0 || review.places.length > 0) && <section className="border-b border-line bg-bg p-5" aria-label="Confirm dates and places">
             <h2 className="font-semibold">Confirm dates and places</h2>
             {review.qs.map(q => <label key={q.id} className="mt-2 block text-[12.5px]">{q.ask} <span className="text-muted">{q.detail}</span>
@@ -336,10 +360,11 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
               </select>
             </label>)}
             {review.places.length > 0 && <label className="mt-2 block text-[12.5px]"><input type="checkbox" checked={samePlaceInFile} onChange={e => setSamePlaceInFile(e.target.checked)} /> Use a chosen place for the same text elsewhere in this file</label>}
+            {placeSource && <label className="mt-2 block text-[12.5px]"><input type="checkbox" checked={rememberPlace} disabled={!k.canWrite || !k.can('DATA_SOURCE_SET')} onChange={e => setRememberPlace(e.target.checked)} /> Remember chosen places for future files from {placeSource.name}</label>}
             {review.places.map(p => {
               const key = `${p.row}:${p.column}`;
               const pick = (id: string) => {
-                if (!id || !file) return;
+                if (!id || !file || busy) return;
                 const isOrder = kind === 'orders', raw = isOrder ? file.orderRows : file.rows;
                 const sourceHeaders = (isOrder ? orderTable(raw) : toRecords(raw)).headers;
                 const column = sourceHeaders.indexOf(p.column);
@@ -352,11 +377,21 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
                   if (j >= 0) next[other.row - 1][j] = id;
                 }
                 setFile(isOrder ? { ...file, orderRows: next } : { ...file, rows: next });
+                if (rememberPlace && placeSource && k.canWrite && k.can('DATA_SOURCE_SET')) {
+                  const key = placeAliasKey(p.value);
+                  const existing = { ...placeSource.answers, ...localPlaceAliases[placeSource.id] };
+                  const saved = Object.keys(existing).filter(x => x.startsWith('place-alias:'));
+                  if (p.value.trim().length > 160 || (!existing[key] && saved.length >= 100)) return setErr('This source can keep at most 100 place aliases, each at most 160 characters.');
+                  const { by: _by, at: _at, ...src } = placeSource;
+                  const answers = { ...existing, [key]: id };
+                  setBusy(true);
+                  void k.record({ type: 'DATA_SOURCE_SET', dataSource: { ...src, answers } }, 'feeds', `src:${src.id}:${Date.now()}`).then(() => setLocalPlaceAliases(all => ({ ...all, [src.id]: Object.fromEntries(Object.entries(answers).filter(([name]) => name.startsWith('place-alias:'))) })), x => setErr((x as Error).message)).finally(() => setBusy(false));
+                }
               };
               return <div key={key} className="mt-2 text-[12.5px]"><label>Row {p.row}: “{p.value}” could be
-                <select className={sel} value="" onChange={e => pick(e.target.value)}><option value="">Choose a place</option>{p.choices.map(id => <option key={id} value={id}>{LOC[id]?.name ?? id} ({LOC[id]?.code ?? id})</option>)}</select>
+                <select className={sel} value="" disabled={busy} onChange={e => pick(e.target.value)}><option value="">Choose a place</option>{p.choices.map(id => <option key={id} value={id}>{LOC[id]?.name ?? id} ({LOC[id]?.code ?? id})</option>)}</select>
               </label><label>Or enter an exact place code <input className={sel} value={placeInputs[key] ?? ''} onChange={e => setPlaceInputs(a => ({ ...a, [key]: e.target.value }))} /></label>
-              <Btn disabled={!resolveLocation(placeInputs[key])} onClick={() => pick(resolveLocation(placeInputs[key]) ?? '')}>Use this place</Btn></div>;
+              <Btn disabled={busy || !resolveLocation(placeInputs[key])} onClick={() => pick(resolveLocation(placeInputs[key]) ?? '')}>Use this place</Btn></div>;
             })}
           </section>}
           <section className="border-b border-line bg-bg p-5" aria-label="Check">
