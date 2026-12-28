@@ -21,7 +21,8 @@ import { parseSchedule, describe } from './freetime';
 // a person exports the pack (print to PDF, or the letter and a list of the evidence as files) and sends it.
 import type { ShipmentState } from './types';
 import type { CardState, ChargeCode, InvoiceState, LegContract, LineMatch, RateCard } from './audit';
-import { CHARGE_LABEL, gateOut, money } from './audit';
+import { CHARGE_LABEL, gateOut } from './audit';
+import { exactMoney } from './intl';
 import type { Gate } from './surcharges';
 import { deliveryCaptures } from './podlink';
 import { LOC, PARTY } from './ref';
@@ -31,6 +32,8 @@ import { newNumbers } from './briefing';
 /** The lines a dispute is about: the same set the dispute dialog and the overbilled total use. */
 export const FLAGGED = new Set(['over', 'included', 'unexpected', 'duplicate']);
 export const flaggedLines = (inv: InvoiceState) => inv.matches.filter((m) => FLAGGED.has(m.status));
+
+const r2 = (v: number) => Math.round(v * 100) / 100;
 
 export interface PackTime {
   label: string;
@@ -185,7 +188,9 @@ function timesFor(code: LineMatch['code'], s: ShipmentState, leg: Leg, gates: Ma
 export function buildPack(inv: InvoiceState, ctx: PackContext): DisputePack {
   const lines: PackLine[] = [];
   for (const m of flaggedLines(inv)) {
-    const line: PackLine = { n: m.n, code: m.code, description: m.description, ref: m.ref, status: m.status, billed: m.amount, payable: m.expected ?? 0, disputed: Math.max(0, m.variance), why: m.why, times: [], missing: [] };
+    // what is payable is what is left, so the three amounts add up as printed (#1574)
+    const disputed = r2(Math.max(0, m.variance));
+    const line: PackLine = { n: m.n, code: m.code, description: m.description, ref: m.ref, status: m.status, billed: m.amount, payable: r2(m.amount - disputed), disputed, why: m.why, times: [], missing: [] };
     lines.push(line);
     const s = m.shipmentId ? ctx.shipments.get(m.shipmentId) : undefined;
     if (!s) {
@@ -273,7 +278,7 @@ export const SIM_NOTE = 'Practice data: this pack is built from simulated shipme
 
 /** The lines of evidence for one pack line, in words; shared by the rule letter and the facts given to Claude. */
 export function lineEvidence(l: PackLine, ccy: DisputePack['ccy']): string[] {
-  const out = [`Billed ${money(l.billed, ccy)}, payable ${money(l.payable, ccy)}, in dispute ${money(l.disputed, ccy)}. ${l.why}.`];
+  const out = [`Billed ${exactMoney(l.billed, ccy)}, payable ${exactMoney(l.payable, ccy)}, in dispute ${exactMoney(l.disputed, ccy)}. ${l.why}.`];
   if (l.basis?.kind === 'ratecard') out.push(`Contract basis: rate card v${l.basis.version}, valid ${dayOf(l.basis.validFrom)} to ${dayOf(l.basis.validTo)}${l.basis.doc ? `, read from ${l.basis.doc}` : ''}.`);
   else if (l.basis?.kind === 'tender') out.push(`Contract basis: ${l.basis.text}.`);
   if (l.passage) out.push(`The contract says: “${l.passage.text}”`);
@@ -293,7 +298,7 @@ export function ruleLetter(p: DisputePack): { subject: string; body: string } {
     for (const e of lineEvidence(l, p.ccy)) parts.push(`  ${e}`);
     parts.push('');
   }
-  parts.push(`Total in dispute: ${money(p.amount, p.ccy)}. The undisputed balance will be processed for payment as normal. Please send a credit note for the disputed amount, or documents that support the charges, within 7 days.`, '');
+  parts.push(`Total in dispute: ${exactMoney(p.amount, p.ccy)}. The undisputed balance will be processed for payment as normal. Please send a credit note for the disputed amount, or documents that support the charges, within 7 days.`, '');
   if (p.attached.length) {
     parts.push('Attached:');
     for (const a of p.attached) parts.push(`- ${a.label}`);

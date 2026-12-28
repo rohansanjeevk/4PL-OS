@@ -11,3 +11,12 @@ const once = <F, O>(kept: Map<string, F>, make: (locale: string, o: O) => F) => 
 /** `new Intl.DateTimeFormat`, kept. Throws on an unknown time zone, as that does. */
 export const dateFormat = once(dates, (locale, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, o));
 export const numberFormat = once(numbers, (locale, o: Intl.NumberFormatOptions) => new Intl.NumberFormat(locale, o));
+
+/**
+ * An amount as it stands, for anything a carrier reads (#1574): the paise or cents when there are any, none when there are not. Screens
+ * round to whole rupees, and a letter whose amounts are each rounded does not add up. `places` is more than 2 only for a price per unit.
+ */
+export const exactMoney = (v: number, c: 'INR' | 'USD' | 'EUR', places = 2) => {
+  const x = +v.toFixed(places);
+  return numberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { style: 'currency', currency: c, minimumFractionDigits: Number.isInteger(x) ? 0 : 2, maximumFractionDigits: places }).format(x);
+};

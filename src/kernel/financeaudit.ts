@@ -24,6 +24,7 @@
 import type { KernelEvent, ShipmentState } from './types';
 import type { CardState, InvoiceState, LegContract, LineMatch } from './audit';
 import { CHARGE_LABEL, conv, money, near } from './audit';
+import { exactMoney } from './intl';
 import type { Ccy } from './orders';
 import type { Gate } from './surcharges';
 import type { FamilyId } from './eventfamily';
@@ -229,9 +230,9 @@ function questionLetter(inv: InvoiceState, lines: LineMatch[], carbon: CarbonLin
   }
   const out = [...(sim ? ['Practice data: do not send this to a carrier.', ''] : []), `Dear ${nameOf(inv.partyId)} billing team,`, '', `We cannot check part of invoice ${inv.number} against our records:`, ''];
   for (const m of lines)
-    out.push(`Line ${m.n}, ${m.description}, ${money(m.amount, inv.ccy)} (${m.ref || 'no reference'}): ${m.status === 'unmatched' ? 'which shipment is this for? Please send the shipment, container or waybill number' : 'please send the document that shows the charge is due, with the dates it covers'}.`);
-  for (const c of carbon) out.push(`Line ${c.n}, ${CHARGE_LABEL[c.scheme]}, ${money(c.billed, c.ccy)}: ${c.outsideEu ? 'which EU or EEA port call is the charge for' : 'which published tariff was it billed from, and how was it worked out'}?`);
-  if (totalOff != null) out.push(`The lines add up to ${money(r2(inv.total - totalOff), inv.ccy)} and the invoice total is ${money(inv.total, inv.ccy)}. Which is right?`);
+    out.push(`Line ${m.n}, ${m.description}, ${exactMoney(m.amount, inv.ccy)} (${m.ref || 'no reference'}): ${m.status === 'unmatched' ? 'which shipment is this for? Please send the shipment, container or waybill number' : 'please send the document that shows the charge is due, with the dates it covers'}.`);
+  for (const c of carbon) out.push(`Line ${c.n}, ${CHARGE_LABEL[c.scheme]}, ${exactMoney(c.billed, c.ccy)}: ${c.outsideEu ? 'which EU or EEA port call is the charge for' : 'which published tariff was it billed from, and how was it worked out'}?`);
+  if (totalOff != null) out.push(`The lines add up to ${exactMoney(r2(inv.total - totalOff), inv.ccy)} and the invoice total is ${exactMoney(inv.total, inv.ccy)}. Which is right?`);
   out.push('', 'This is a question, not a dispute.');
   return { subject, body: out.join('\n') };
 }
@@ -243,7 +244,7 @@ function counterLetter(inv: InvoiceState, pack: DisputePack, r: ReplyReading, as
       ...(pack.simulated ? [`[${SIM_NOTE}]`, ''] : []),
       `Dear ${pack.carrier} billing team,`,
       '',
-      part ? `Thank you for your reply. You offer a credit of ${money(r.amount!, inv.ccy)} against ${money(asked, inv.ccy)} in dispute. The remaining ${money(r2(asked - r.amount!), inv.ccy)} still rests on our contract and records:` : `Thank you for your reply. The ${money(asked, inv.ccy)} in dispute still rests on our contract and records:`,
+      part ? `Thank you for your reply. You offer a credit of ${exactMoney(r.amount!, inv.ccy)} against ${exactMoney(asked, inv.ccy)} in dispute. The remaining ${exactMoney(r2(asked - r.amount!), inv.ccy)} still rests on our contract and records:` : `Thank you for your reply. The ${exactMoney(asked, inv.ccy)} in dispute still rests on our contract and records:`,
       '',
       ...pack.lines.flatMap((l) => [`Line ${l.n}: ${l.description} (${l.ref})`, ...lineEvidence(l, pack.ccy).map((x) => `  ${x}`), '']),
       'Please send a credit note for the full amount, or the documents that support the charge.',
