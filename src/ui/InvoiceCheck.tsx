@@ -642,7 +642,7 @@ function Report({ r, who, from, words, rates, page: public_ }: { page: boolean; 
           {ask ? <Stat label="Lines" value={askLines(r).count} sub={askLines(r).what} /> : (
             <Stat label="Lines with a finding" value={r.lineErrors.n ? `${Math.round((r.lineErrors.k / r.lineErrors.n) * 1000) / 10}%` : '–'} sub={r.lineErrors.text} />
           )}
-          <Stat label="Not checked" value={inr(r.uncheckedInr)} sub={`${r.unchecked.length.toLocaleString('en-IN')} lines; the reasons are below`} tone={r.uncheckedInr ? 'amber' : undefined} />
+          <Stat label="Not checked" value={inr(r.uncheckedInr)} sub={ask && !r.unchecked.length ? 'every line was checked' : `${r.unchecked.length.toLocaleString('en-IN')} lines; the reasons are below`} tone={r.uncheckedInr ? 'amber' : undefined} />
         </div>
 
         <h3 className="mt-4 text-[13px] font-semibold">{ask ? 'What to ask about' : 'What can be recovered'}</h3>
