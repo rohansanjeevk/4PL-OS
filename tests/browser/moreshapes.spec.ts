@@ -201,8 +201,8 @@ test('the radar and the weather list: critical is a diamond, a red warning a tri
     expect(await wx.filter({ hasText: '(orange)' }).locator('i').first().evaluate(dot), where).toEqual({ clip: 'none', colour: amber });
     expect(await wx.filter({ hasText: '(red)' }).locator('i').first().evaluate(dot), where).toEqual({ clip: expect.stringContaining('polygon(50% 6%'), colour: red });
   });
+  if (shots) await everywhere(page, 'weather', () => wx.last(), () => Promise.resolve());
   await wx.first().scrollIntoViewIfNeeded();
-  await shot(page, 'weather-1440');
   await redBlind(page, 'weather-red-blind-1440');
   expect(app.errors).toEqual([]);
 });
