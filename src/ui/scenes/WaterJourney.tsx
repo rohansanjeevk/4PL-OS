@@ -58,7 +58,6 @@ export default function WaterJourney({ s, now, live, exceptions, errs, knownAt }
   const late = dots?.lateFrom;
   const planX = L.x(s.plannedEta);
   const lateX = late == null ? null : L.x(late);
-  const said = lateX != null && Math.abs(lateX - planX) < 150;
   const summary = done
     ? `Delivered ${abs(s.actualDelivery!)}, planned ${abs(s.plannedEta)}.`
     : dots
@@ -66,6 +65,11 @@ export default function WaterJourney({ s, now, live, exceptions, errs, knownAt }
       : `Expected ${abs(s.predictedEta)}, planned ${abs(s.plannedEta)}. Too few past predictions to show likely arrivals.`;
 
   const inX = (at0: number, width: number) => Math.min(W - width / 2 - 6, Math.max(width / 2 + 6, at0));
+  const lateIn = lateX != null && late! - s.plannedEta > 3600_000 && lateX <= W;
+  // the two posts' names: side by side when the posts are close, the plan's on the left
+  const near = lateIn && lateX! - planX < 110;
+  const lateAt = lateX == null ? 0 : inX(near ? lateX + 40 : lateX, 96);
+  const planAt = near ? Math.max(48, Math.min(planX, lateAt - 98)) : inX(planX, 84);
   return (
     <section aria-label="Where it is and when it could arrive" data-testid="water-journey" className="water-scene border-b border-line pb-2">
       <div ref={box} className="water-sky">
@@ -75,19 +79,19 @@ export default function WaterJourney({ s, now, live, exceptions, errs, knownAt }
             <rect x={0} width={W} y={rest - 14} height={15} fill="url(#wj-far)" />
             {/* the plan, a post in the water; and the moment after which it counts as late */}
             {planX >= 0 && planX <= W && <path d={`M${planX} ${SKY - 4}V${H}`} stroke="var(--ink)" strokeWidth="1.5" />}
-            {lateX != null && late! - s.plannedEta > 3600_000 && lateX <= W && <path d={`M${lateX} ${SKY - 4}V${H}`} stroke="var(--amber)" strokeWidth="1.5" strokeDasharray="4 3" />}
+            {lateIn && <path d={`M${lateX} ${SKY - 4}V${H}`} stroke="var(--amber)" strokeWidth="1.5" strokeDasharray="4 3" />}
             <g fontSize="11" fill="var(--ink)" textAnchor="middle">
-              <text x={inX(said && lateX! >= planX ? planX - 34 : planX, 84)} y={12}>Planned {day(s.plannedEta)}</text>
-              {lateX != null && late! - s.plannedEta > 3600_000 && lateX <= W && <text x={inX(said ? Math.max(lateX + 40, planX + 60) : lateX, 96)} y={12} fill="var(--amber)" fontWeight="600">Late after {day(late!)}</text>}
+              {planX >= 0 && planX <= W && <text x={planAt} y={12}>Planned {day(s.plannedEta)}</text>}
+              {lateIn && <text x={lateAt} y={12} fill="var(--amber)" fontWeight="600">Late after {day(late!)}</text>}
             </g>
             <g style={{ transform: `translate(${bow - boxW}px, ${boxY}px)` }} className="water-box">
-              {/* where it is now, or was delivered: its bow */}
-              <text x={boxW} y={-6} textAnchor="end" fontSize="11" fontWeight="600" fill="var(--ink)" stroke="var(--scene-halo)" strokeWidth="3" paintOrder="stroke" strokeLinejoin="round">{done ? `Delivered ${day(s.actualDelivery!)}` : live ? 'Now' : `As of ${day(now)}`}</text>
               <Hull paint={paint} w={boxW} h={14} />
               <text x="5" y="10.500" fontSize="11" fontWeight="600" fill={paint === 'risk' || paint === 'ok' ? 'var(--scene-letter)' : 'var(--bg)'} className="tnum">{s.plan.ref.split('-').pop()}</text>
             </g>
             <path d={`${line}V${H}H0Z`} fill="url(#wj-sea)" opacity=".88" />
             <path d={line} fill="none" stroke="var(--scene-line)" strokeWidth="1.5" />
+            {/* over the water, which may stand higher than the box */}
+            <text x={bow - boxW} y={boxY - 6} fontSize="11" fontWeight="600" fill="var(--ink)" stroke="var(--scene-halo)" strokeWidth="3" paintOrder="stroke" strokeLinejoin="round">{done ? `Delivered ${day(s.actualDelivery!)}` : live ? 'Now' : `As of ${day(now)}`}</text>
             {L.floats.map((f, i) => (
               <circle key={i} cx={f.x} cy={rest - f.up} r={f.r} fill={f.late ? 'var(--scene-late)' : 'var(--scene-chalk)'} />
             ))}
@@ -108,7 +112,7 @@ export default function WaterJourney({ s, now, live, exceptions, errs, knownAt }
         {done
           ? 'It has arrived, so the water is flat.'
           : dots
-            ? `The water rises where it could arrive. Each float is one of ${DOTS} equally likely arrivals, an estimate${dots.late ? `; ${dots.late} would be late` : ''}.`
+            ? `The water rises where it could arrive. Each float is one of ${DOTS} equally likely arrivals, an estimate${dots.late ? `; ${dots.late === DOTS ? `all ${DOTS}` : dots.late} would be late` : ''}.`
             : 'Too few past predictions for this mode to show likely arrivals, so the water is flat.'}
         {L.cut && ` The part before ${day(L.lo)} is in the chart below.`}
       </p>
