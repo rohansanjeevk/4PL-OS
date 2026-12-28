@@ -5,8 +5,8 @@ import type { Mode } from '@/kernel/types';
 import { backtest, laneWeek, penaltiesIncurred, projectAllocations, sampleAllocations, weeklyVolumes, weekStart, WEEK, type Allocation } from '@/kernel/allocation';
 import { Btn, cx, Empty, Intro, PageHead } from './bits';
 import { planSource, projectDemand, siteIndex } from '@/kernel/demand';
+import { wholeInr as inr } from './numberwords';
 
-const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
 const wk = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const laneLabel = (k: string) => {
