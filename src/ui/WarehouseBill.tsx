@@ -1,9 +1,10 @@
 // A warehouse customer's bill, line by line (#516): the same table for the warehouse and for the customer's portal.
 import type { WmsBill } from '@/kernel/wms';
 import { day } from './format';
+import { wholeInr } from './numberwords';
 
 const D = 864e5;
-export const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
+export const inr = wholeInr;
 
 export function WarehouseBill({ bill }: { bill: WmsBill }) {
   return (

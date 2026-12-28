@@ -9,8 +9,9 @@ import { DUTIES } from '@/kernel/agents/registry';
 import { sharedLimit } from '@/kernel/sharedlimit';
 import { openTab } from './paths';
 import { cx } from './bits';
+import { compactInr } from './numberwords';
 
-export const inr = (v: number) => (Math.abs(v) >= 1e5 ? `₹${(v / 1e5).toFixed(1)} lakh` : `₹${Math.round(v).toLocaleString('en-IN')}`);
+export const inr = compactInr;
 
 /** scroll the ops room to a section once it has drawn */
 export const reveal = (id: string, tries = 20) => {

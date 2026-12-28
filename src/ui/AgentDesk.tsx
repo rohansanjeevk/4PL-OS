@@ -24,9 +24,9 @@ import { lastRun, stampRun } from './AgentRuns';
 import { Def } from './Explore';
 import { Btn, Chevron, cx, Intro, PageHead, SectionHead, Stat } from './bits';
 import { dur, rel } from './format';
+import { wholeInr as inr } from './numberwords';
 
 // proposals of a kind this person usually refuses go last, among those that can wait (#1413)
-const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 /** cards in view before "Show all": the team stays within reach below them */
 const SHOW = 5;
 const share = (s: Share | undefined, none: string) => (s?.n ? rateText(s.k, s.n) : none);
