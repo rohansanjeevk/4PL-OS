@@ -27,7 +27,7 @@ test('what the app said against what happened', async ({ app }) => {
   await expect(card).toContainText('By the week it was said');
   await expect(card.getByRole('listitem').filter({ hasText: /Delivery on/ }).first()).toContainText(/Right|Wrong|Too early|Not known/);
   await card.getByRole('button', { name: 'What cannot be scored yet, and why' }).click();
-  await expect(card).toContainText('The 80% arrival range shown on a shipment');
+  await expect(card).toContainText('Invoices passed as correct'); // the arrival range is kept as said now (#1447), so it left this list
   // on a phone the page does not scroll sideways
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(arrival).toBeVisible();

@@ -104,7 +104,6 @@ import { earnedKinds, projectBars, standings } from './autonomy';
 import { acceptance, decidedMoves } from './overrides';
 type Panel = Awaited<ReturnType<(typeof sources)['network']['load']>>;
 import { computeRadar, ObsIndex, radarHits as radarHitsOf, radarRaisedAt, type RadarState } from './radar';
-import { adaptive, calibrationErrors, COVERAGE, rangeFor } from './conformal';
 import { duePredictions, invoiceJudgedEvent, predictionsKeptEvent, projectJudged, projectKept } from './predkeep';
 import { fxRate } from './orders';
 import { LIVE_WORLD, type Overlay, type Shock } from './world';
@@ -1566,7 +1565,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (!canWrite || status !== 'ready' || viewAt !== null) return;
     const now = clock.now();
     const due = duePredictions(shipments.values(), projectKept(events), now).filter((k) => !keptSent.current.has(k.id));
-    if (due.length) {
+    if (due.length) void (async () => {
+      // conformal.ts pulls in metrics.ts, which loads with the screens that need it, not the first screen
+      const { adaptive, calibrationErrors, COVERAGE, rangeFor } = await import('./conformal');
       const delivered = [...shipments.values(), ...archived.values()].filter((s) => s.actualDelivery != null);
       const cal = delivered.length && delivered.length <= 1500 ? adaptive(calibrationErrors(delivered, (evs, asOf) => [...project(evs, now, asOf).values()][0])).cal : null;
       const withRange = duePredictions(shipments.values(), projectKept(events), now, (s) => {
@@ -1578,7 +1579,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
         withRange.slice(0, 200).forEach((k) => keptSent.current.add(k.id));
         writeEvent(ev).catch(() => withRange.slice(0, 200).forEach((k) => keptSent.current.delete(k.id)));
       }
-    }
+    })();
     const judged = projectJudged(events);
     for (const inv of audit.invoices.filter((i) => !judged.has(i.id) && !keptSent.current.has(`judged|${i.id}`)).slice(0, 40)) {
       keptSent.current.add(`judged|${inv.id}`);
