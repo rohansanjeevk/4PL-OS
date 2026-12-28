@@ -152,7 +152,7 @@ button.ck-row:hover { background: color-mix(in srgb, var(--cut) 9%, transparent)
   #root main :is(button, a, label).border:hover { background-color: var(--hover); }
   #root main button.bg-ink { background-color: var(--ink); color: var(--panel); }
   /* the one thing to do in an open step */
-  #root main :is([data-step='1'], [data-step='2']):not([data-done], :has([data-need='open'])) label.border { background-color: var(--ink); color: var(--panel); }
+  #root main :is([data-step='1'], [data-step='2']):not([data-done], :has([data-need='open'])) label.border, #root main [data-testid^='columns-'] label.border { background-color: var(--ink); color: var(--panel); }
   #root main p > a:not(.border) { padding-block: 13px; }
   #root main button:disabled.bg-ink { background: transparent; color: var(--muted); border: 1.5px dashed var(--muted); opacity: 1; }
   #root main :is(button, summary, select, input:not([type='checkbox'], [type='radio'], .sr-only)) { min-height: 44px; }

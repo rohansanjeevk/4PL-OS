@@ -55,6 +55,8 @@ test('a PDF invoice is read, confirmed by a person and audited; a row left out i
   await review.getByLabel('Use row 3').check();
   await review.getByRole('button', { name: 'Confirm 3 rows' }).click();
   await expect(report).toHaveCount(0);
+  // the rates are for freight only: the toll is a finding once a person says that is all that was agreed
+  await p.getByTestId('lists-all').getByRole('button', { name: 'Yes', exact: true }).click();
   await run.click();
   await expect(report).toContainText('Toll charges');
   await expect(report).toContainText('Charges the contract does not allow');

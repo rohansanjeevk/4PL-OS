@@ -330,7 +330,7 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
   const clear = () => set({ who: '', files: {}, simulated: false, report: null });
 
   // the columns asked for stay on the page until the file can be read, so the one being chosen does not go from under the hand
-  const columnsAsked = useRef<Partial<Record<ProspectFile, { rows: unknown; keys: string[] }>>>({});
+  const columnsAsked = useRef<Partial<Record<ProspectFile, { rows: unknown; keys: string[]; strange: boolean }>>>({});
   const columnsFor = (f: ProspectFile): string[] => {
     const [file, read] = [st.files[f], reads[f]];
     if (!file || !read || read.items.length) return delete columnsAsked.current[f], [];
@@ -339,20 +339,24 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
     // two heading rows, or one heading twice, are put right in the file and not by choosing
     if (!keys.size && !read.refused && !read.errors.some((e) => e.msg.startsWith('Missing columns'))) return [];
     for (const x of PROSPECT_FIELDS[f].fields) if ((x.required && !file.map[x.key]) || (read.refused && (read.refused.field === x.key || file.map[x.key] === read.refused.column))) keys.add(x.key);
-    columnsAsked.current[f] = { rows: file.rows, keys: [...keys] };
+    // not one heading was known when the file came: it is likely the wrong file
+    const strange = before?.rows === file.rows ? before.strange : !Object.values(file.map).some(Boolean);
+    columnsAsked.current[f] = { rows: file.rows, keys: [...keys], strange };
     return [...keys];
   };
   const onMap = (f: ProspectFile) => (map: SheetMapping) => set({ ...st, files: { ...st.files, [f]: { ...st.files[f]!, map } }, report: null, ...(f === 'rates' ? { listsAll: undefined } : {}) });
+  const onRemove = (f: ProspectFile) => set({ ...st, files: { ...st.files, [f]: undefined }, report: null });
   const onListsAll = (listsAll: ListsAll) => set({ ...st, listsAll, report: null });
   const need: CheckParts['need'] = (f) => {
     const keys = columnsFor(f);
     const file = st.files[f];
-    if (file && keys.length) return { open: true, columns: true, body: <ColumnsNeeded key={file.name} f={f} name={file.name} rows={file.rows} map={file.map} keys={keys} refused={reads[f]?.refused} onMap={onMap(f)} /> };
+    if (file && keys.length) return { open: true, columns: true, body: <ColumnsNeeded key={file.name} f={f} name={file.name} rows={file.rows} map={file.map} keys={keys} refused={reads[f]?.refused} onMap={onMap(f)} another={columnsAsked.current[f]?.strange && <ChooseFile f={f} bare chosen fromPdf={false} busy={!!step} onOpen={(files) => openAll(f, files)} onRemove={() => onRemove(f)} />} /> };
     if (f === 'rates' && asksAll && !reads.rates?.refused) return { open: !st.listsAll, columns: false, body: <ListsAllQuestion value={st.listsAll} onAnswer={onListsAll} /> };
     return null;
   };
-  const slot = (f: ProspectFile, bare = false) => (
-    <FileSlot key={f} f={f} bare={bare} asked={bare && !!need(f)?.columns} help={f === 'shipments' ? words.shipments : undefined} slot={st.files[f]} result={reads[f]} asksAll={f === 'rates' && asksAll} listsAll={st.listsAll} onListsAll={onListsAll} busy={!!step} onOpen={(files) => openAll(f, files)} onReview={() => set({ ...st, ...(f === 'rates' ? { rateReview: st.files.rates?.agreements } : { review: st.files[f]?.pdf?.files }) })} onMap={onMap(f)} onRemove={() => set({ ...st, files: { ...st.files, [f]: undefined }, report: null })} />
+  // a file that is likely the wrong one is offered its button above the columns, and not a second time here
+  const slot = (f: ProspectFile, bare = false) => bare && need(f)?.columns && columnsAsked.current[f]?.strange ? null : (
+    <FileSlot key={f} f={f} bare={bare} asked={bare && !!need(f)?.columns} help={f === 'shipments' ? words.shipments : undefined} slot={st.files[f]} result={reads[f]} asksAll={f === 'rates' && asksAll} listsAll={st.listsAll} onListsAll={onListsAll} busy={!!step} onOpen={(files) => openAll(f, files)} onReview={() => set({ ...st, ...(f === 'rates' ? { rateReview: st.files.rates?.agreements } : { review: st.files[f]?.pdf?.files }) })} onMap={onMap(f)} onRemove={() => onRemove(f)} />
   );
   const review = st.review && (
         <Suspense fallback={<Waiting className="p-5">Opening the rows…</Waiting>}>
@@ -457,11 +461,40 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
   );
 }
 
+/** The button for one file, and the way to take it out again. */
+function ChooseFile({ f, bare, chosen, fromPdf, busy, onOpen, onRemove }: { f: ProspectFile; bare?: boolean; chosen: boolean; fromPdf: boolean; busy: boolean; onOpen: (files: File[]) => void; onRemove: () => void }) {
+  const spec = PROSPECT_FIELDS[f];
+  const takesPdf = f !== 'shipments';
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <label className={cx('inline-flex cursor-pointer items-center rounded-[4px] border border-line bg-raise font-medium hover:bg-hover', bare ? 'min-h-11 px-4 text-body focus-within:ring-2 focus-within:ring-ai' : 'h-7 px-2.5 text-[12.5px]')}>
+        {fromPdf ? 'Add PDFs or choose another file' : chosen ? 'Choose another file' : takesPdf ? 'Choose PDFs, or an Excel or CSV file' : 'Choose a file'}
+        <input
+          type="file"
+          accept={takesPdf ? '.pdf,.xlsx,.xls,.csv,application/pdf' : '.xlsx,.xls,.csv'}
+          multiple={takesPdf}
+          disabled={busy}
+          className="sr-only"
+          aria-label={`${spec.label} file`}
+          onChange={(e) => {
+            const files = [...(e.target.files ?? [])];
+            e.target.value = ''; // the same file can be chosen again after it was left out
+            if (files.length) onOpen(files);
+          }}
+        />
+      </label>
+      {chosen && (
+        <button className="text-[12px] text-muted underline" onClick={onRemove}>
+          Remove
+        </button>
+      )}
+    </div>
+  );
+}
 function FileSlot({ f, bare, asked, help, slot, result: read, asksAll, listsAll, onListsAll, busy, onOpen, onReview, onMap, onRemove }: { /** the page asks for its columns itself, above */ asked: boolean; asksAll: boolean; listsAll?: ListsAll; onListsAll: (a: ListsAll) => void; f: ProspectFile; bare?: boolean; help?: string; slot?: Slot; result: ProspectRead<unknown> | null; busy: boolean; onOpen: (files: File[]) => void; onReview: () => void; onMap: (m: SheetMapping) => void; onRemove: () => void }) {
   const spec = PROSPECT_FIELDS[f];
   const headers = useMemo(() => (slot ? prospectTable(slot.rows, f).headers.filter(Boolean) : []), [slot, f]);
   const missing = slot ? missingFields(slot.map, spec.fields) : [];
-  const takesPdf = f !== 'shipments';
   const fromPdf = !!slot?.pdf || !!slot?.agreements;
   const refused = read?.refused;
   const readAs = read?.readAs;
@@ -471,29 +504,7 @@ function FileSlot({ f, bare, asked, help, slot, result: read, asksAll, listsAll,
     <section className={cx('space-y-2', !bare && 'bg-bg p-5')} aria-label={spec.label}>
       {!bare && <h2 className="text-section font-semibold">{spec.label}</h2>}
       {!bare && <p className="text-[12px] text-muted">{help ?? (f === 'shipments' ? spec.help : FILE_HELP[f])}</p>}
-      <div className="flex flex-wrap items-center gap-2">
-        <label className={cx('inline-flex cursor-pointer items-center rounded-[4px] border border-line bg-raise font-medium hover:bg-hover', bare ? 'min-h-11 px-4 text-body focus-within:ring-2 focus-within:ring-ai' : 'h-7 px-2.5 text-[12.5px]')}>
-          {fromPdf ? 'Add PDFs or choose another file' : slot ? 'Choose another file' : takesPdf ? 'Choose PDFs, or an Excel or CSV file' : 'Choose a file'}
-          <input
-            type="file"
-            accept={takesPdf ? '.pdf,.xlsx,.xls,.csv,application/pdf' : '.xlsx,.xls,.csv'}
-            multiple={takesPdf}
-            disabled={busy}
-            className="sr-only"
-            aria-label={`${spec.label} file`}
-            onChange={(e) => {
-              const files = [...(e.target.files ?? [])];
-              e.target.value = ''; // the same file can be chosen again after it was left out
-              if (files.length) onOpen(files);
-            }}
-          />
-        </label>
-        {slot && (
-          <button className="text-[12px] text-muted underline" onClick={onRemove}>
-            Remove
-          </button>
-        )}
-      </div>
+      <ChooseFile f={f} bare={bare} chosen={!!slot} fromPdf={fromPdf} busy={busy} onOpen={onOpen} onRemove={onRemove} />
       {slot && result && (
         <>
           {!asked && <p className={cx('text-[12.5px]', result.errors.length ? 'text-amber' : 'text-muted')} data-testid={`prospect-${f}-read`}>

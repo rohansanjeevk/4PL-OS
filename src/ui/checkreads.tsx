@@ -1,5 +1,5 @@
 // What the audit's readers say about a file beside its rows (#1628), and the questions that follow.
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { PROSPECT_FIELDS, prospectTable, type ProspectFile, type ProspectPack, type ProspectRead, type ProspectReport } from '@/kernel/prospect';
 import type { Field, RowError, SheetMapping } from '@/kernel/sheets';
 import { Btn, cx } from './bits';
@@ -65,7 +65,7 @@ export function ColumnSelect({ field: fl, headers, map, wrong, onMap }: { field:
 }
 const listed = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
 /** What was looked for in the headings and not found, and only the choices that are needed; the rest wait under "More columns". */
-export function ColumnsNeeded({ f, name, rows, map, keys, refused, onMap }: { f: ProspectFile; name: string; rows: string[][]; map: SheetMapping; keys: string[]; refused?: ProspectRead<unknown>['refused']; onMap: (m: SheetMapping) => void }) {
+export function ColumnsNeeded({ f, name, rows, map, keys, refused, another, onMap }: { /** the button for another file, where not one heading was known */ another?: ReactNode; f: ProspectFile; name: string; rows: string[][]; map: SheetMapping; keys: string[]; refused?: ProspectRead<unknown>['refused']; onMap: (m: SheetMapping) => void }) {
   const fields = PROSPECT_FIELDS[f].fields;
   const headers = useMemo(() => prospectTable(rows, f).headers.filter(Boolean), [rows, f]);
   const label = (x: Field) => labelOf(x.label).toLowerCase();
@@ -76,6 +76,12 @@ export function ColumnsNeeded({ f, name, rows, map, keys, refused, onMap }: { f:
   const both = !!refused && fields.filter((x) => map[x.key] === refused.column).length > 1;
   return (
     <div className="space-y-3" data-testid={`columns-${f}`}>
+      {another && (
+        <>
+          <p className="text-body font-medium">This does not look like a list of {f === 'shipments' ? 'shipments' : f}.</p>
+          {another}
+        </>
+      )}
       {refused ? (
         <p className="text-body text-red" role="alert" data-testid={`refused-${f}`}>
           {refused.why.replace(/\bEquipment\b/, labelOf('Equipment'))}
@@ -83,7 +89,7 @@ export function ColumnsNeeded({ f, name, rows, map, keys, refused, onMap }: { f:
         </p>
       ) : missing.length > 0 ? (
         <p className="max-w-[70ch] text-body" role="status">
-          We looked for {listed(missing.map(label))} in the headings of {name} and did not find {missing.length === 1 ? 'it' : 'them'}. Choose the column that holds {missing.length === 1 ? 'it' : 'each'}, or choose another file.
+          We looked for {listed(missing.map(label))} in the headings of {name} and did not find {missing.length === 1 ? 'it' : 'them'}. Choose the column that holds {missing.length === 1 ? 'it' : 'each'}{another ? ' if this is the right file' : ', or choose another file'}.
         </p>
       ) : (
         <p className="max-w-[70ch] text-body" role="status">No row of {name} could be read with these columns. Check each one, or choose another file.</p>
