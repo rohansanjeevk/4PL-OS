@@ -7,6 +7,7 @@ import type { Filter } from '@/kernel/analytics';
 import type { Mode } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Btn, Chevron, cx, Empty, ModeIcon, PageHead, rowOpen } from './bits';
+import { FirstData } from './FirstData';
 import { day } from './format';
 import { projectReported, reportedRange, type ReportedScore, type SheetSpec } from '@/kernel/sheets';
 import { ExportXlsx } from './xlsx';
@@ -32,7 +33,7 @@ export function CarriersView({ f }: { f: Filter }) {
   const reported = useMemo(() => projectReported(k.events), [k.events]);
   const modes = [...new Set(scores.map((s) => s.mode))] as Mode[];
   const sim = k.workspace === 'sandbox';
-  if (!scores.some((s) => s.score != null)) return <Empty title="No carrier activity in this range">Scores need delivered legs. Widen the date range, or let the simulator run.</Empty>;
+  if (!scores.some((s) => s.score != null)) return <Empty title="No carrier activity in this range">Scores need delivered legs. <FirstData practice="Widen the date range, or let the simulator run." widen="Widen the date range" /></Empty>;
   const wsum = PARTS.reduce((a, p) => a + w[p], 0);
   return (
     <div className="scroll-y h-full">

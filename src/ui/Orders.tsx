@@ -38,7 +38,8 @@ import { CARBON_PRICE_DEFAULT, fmtKg } from '@/kernel/carbon';
 import { autopilotWaits } from '@/kernel/bookingagent';
 import { legOffers, loadPrice, typedOffer, type NoRate } from '@/kernel/agreed';
 import { useAgreed } from './useAgreed';
-import { activeWeights, buildEquipment, type Ccy, fmtMoney, nextToTender, ORDER_CSV_HEADERS, sampleOrders, TENDER_WINDOW_H, type LoadState, type Order, type OrderState, type Ranked, type TenderState, type Weights } from '@/kernel/orders';
+import { NumberBox } from './NumberBox';
+import { activeWeights, buildEquipment, type Ccy, fmtMoney, nextToTender, ORDER_CSV_HEADERS, sampleOrders, TENDER_WINDOW_H, toInr, type LoadState, type Order, type OrderState, type Ranked, type TenderState, type Weights } from '@/kernel/orders';
 import { allLanes, laneById, laneDuration, laneEnds, laneFrom, lanesFor, laneTo, profileLabel } from '@/kernel/lanes';
 import { NoLanesNote } from './LaneSetup';
 import { TenderLink } from './TenderLink';
@@ -92,7 +93,7 @@ export function Orders() {
   const split = usePathTabs('orders', tabs.map(([t]) => t), tab, setTab);
   return (
     <div className="flex h-full flex-col xl:flex-row">
-      <TabNav app="orders" name="Orders views" front={split.front} more={split.more} open={tab} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} note="Rates are sample figures; FX at sample rates (USD ₹84.5, EUR ₹91.2) until finance enters real ones (Audit, Exchange rates)." />
+      <TabNav app="orders" name="Orders views" front={split.front} more={split.more} open={tab} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} note={k.canSimulate ? 'Rates are sample figures where no rate is agreed; FX at sample rates (USD ₹84.5, EUR ₹91.2) until finance enters real ones (Audit, Exchange rates).' : 'Prices are agreed rates, or ones a person typed. FX at sample rates (USD ₹84.5, EUR ₹91.2) until finance enters real ones (Audit, Exchange rates).'} />
       <div className="scroll-y min-h-0 min-w-0 flex-1">
         {tab === 'orders' && (
           <OrderList
@@ -317,7 +318,7 @@ function Consolidations({ onPlan }: { onPlan: (orders: OrderState[]) => void }) 
         <Chevron open={open} className="self-center" />
         <span className="text-section font-semibold">Could travel together</span>
         <span className="text-[12.5px] text-muted">
-          {groups.length} group{groups.length === 1 ? '' : 's'} of open orders, {priced ? `about ${inr(total)} cheaper` : 'fewer trucks or containers'}{co2 > 0 ? ` and ${fmtKg(co2)} CO2e less` : ''} than moving each on its own{priced ? ', at the best-ranked quotes' : ''}.{priced < groups.length ? ` For ${groups.length - priced} no saving is known, because an agreed rate is missing.` : ''} Nothing is merged until you plan it.
+          {groups.length} group{groups.length === 1 ? '' : 's'} of open orders, {priced ? `about ${inr(total)} cheaper` : 'fewer trucks or containers'}{co2 > 0 ? ` and ${fmtKg(co2)} CO2e less` : ''} than moving each on its own{priced ? (k.canSimulate ? ', at the best-ranked quotes' : ', at agreed rates') : ''}.{priced < groups.length ? ` For ${groups.length - priced} no saving is known, because an agreed rate is missing.` : ''} Nothing is merged until you plan it.
         </span>
       </button>
       {open && (
@@ -516,7 +517,7 @@ function PlanDialog({ orders, onClose, onDone }: { orders: OrderState[]; onClose
               </dd>
               <dt className="text-muted">Estimated cost</dt>
               <dd className="tnum">
-                {price?.open.length ? <span className="text-amber">No carrier has an agreed rate for {price.open.length === together!.legs.length ? 'this load' : `leg ${price.open.join(', ')}`} yet. You can enter one once the load is planned.</span> : `${inr(cost)} at the best-ranked quotes${price?.practice ? ', practice prices' : ''}`}
+                {price?.open.length ? <span className="text-amber">No carrier has an agreed rate for {price.open.length === together!.legs.length ? 'this load' : `leg ${price.open.join(', ')}`} yet. You can enter one once the load is planned.</span> : `${inr(cost)} at ${k.canSimulate ? 'the best-ranked quotes' : 'agreed rates'}${price?.practice ? ', practice prices' : ''}`}
                 {orders.length > 1 && separate > cost && <span className="text-ok"> · saves {inr(separate - cost)} versus moving them separately</span>}
               </dd>
             </dl>
@@ -805,9 +806,10 @@ function LoadPanel({ load }: { load: LoadState }) {
           <div className="text-[11.5px] text-muted">required {day(load.requiredAt)}</div>
         </div>
         <div className="px-4 py-2">
-          <div className="text-[11.5px] text-muted">{load.legs.every((l) => l.accepted) ? 'Agreed cost' : 'Cost at best quotes'}</div>
-          {price.open.length < load.legs.length && <div className="tnum font-medium">{inr(price.inr)}</div>}
+          <div className="text-[11.5px] text-muted">{price.formula.length ? 'Cost agreed so far' : load.legs.every((l) => l.accepted) ? 'Agreed cost' : load.live ? 'Cost at agreed rates' : 'Cost at best quotes'}</div>
+          {price.open.length + price.formula.length < load.legs.length && <div className="tnum font-medium">{inr(price.inr)}</div>}
           {price.open.length > 0 && <div className="text-[11.5px] text-amber">{price.open.length === load.legs.length ? 'No agreed rate' : `without leg ${price.open.join(', ')}: no agreed rate`}</div>}
+          {price.formula.length > 0 && <div className="text-[11.5px] text-amber">{`leg ${price.formula.join(', ')}: a formula price, not agreed`}</div>}
         </div>
       </div>
 
@@ -920,6 +922,12 @@ function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load
         {t.status === 'sent' ? `Sent · lapses ${rel(t.expiresAt, k.now)}` : t.status[0].toUpperCase() + t.status.slice(1)}
       </span>
       {t.reason && <div className="text-[11px] text-muted">{t.reason}</div>}
+      {t.priced === 'typed' && <div className="text-[11px] text-muted">Price typed by {k.nameOf(t.sentBy)}, {abs(t.sentAt)}</div>}
+      {t.settled && (
+        <div className="text-[11px] text-muted">
+          Price {t.settled.was.rate === t.rate && t.settled.was.ccy === t.ccy ? 'confirmed' : `replaced (it was ${fmtMoney(t.settled.was.rate, t.settled.was.ccy)}, from a formula)`} by {k.nameOf(t.settled.by)}, {abs(t.settled.at)}
+        </div>
+      )}
       {t.vehicle && (
         <div className="text-[11px] text-muted">
           Vehicle {t.vehicle}
@@ -938,13 +946,15 @@ function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load
           <button className="rounded-[3px] px-1 text-[11.5px] text-ai hover:bg-aibg" onClick={() => setReplyFor(t)}>
             Paste reply
           </button>
-          <button className="rounded-[3px] px-1 text-[11.5px] text-ai hover:bg-aibg" onClick={() => setMailFor(t)}>
-            Email
-          </button>
+          {!t.formula && (
+            <button className="rounded-[3px] px-1 text-[11.5px] text-ai hover:bg-aibg" onClick={() => setMailFor(t)}>
+              Email
+            </button>
+          )}
           <button className="rounded-[3px] px-1 text-[11.5px] text-muted hover:bg-hover" onClick={() => run(() => k.withdrawTender(t))}>
             Withdraw
           </button>
-          <TenderLink load={load} tender={t} orders={os} />
+          {!t.formula && <TenderLink load={load} tender={t} orders={os} />}
         </div>
       )}
       {t.status === 'accepted' && !disabled && (
@@ -981,7 +991,7 @@ function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load
         )}
       </div>
       {compare && ranked.length > 1 && <BidCompare label={`Compare the carriers for leg ${leg.seq}`} rows={compareRows} limits={limits} setLimits={setLimits} onOpen={openCarrier} priceOf="for this leg" note={compareRows.some((r) => r.onTime) && 'The ranking pulls a short record towards an average (“ranked at” in the table), so its order can differ from the plain count here.'} />}
-      {offers.basis === 'practice' && <p className="mt-1 text-[12px] text-muted">Practice prices, made up. No carrier has an agreed rate on this leg.</p>}
+      {offers.basis === 'practice' && <p className="mt-1 text-[12px] text-amber">Practice prices, made up. No carrier has an agreed rate on this leg.</p>}
       {ranked.length > 0 && <table className="mt-2 w-full text-[12.5px]">
         <thead>
           <tr className="text-left text-[11px] text-muted">
@@ -1045,6 +1055,9 @@ function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load
           })}
         </tbody>
       </table>}
+      {leg.tenders.filter((t) => t.formula && (t.status === 'accepted' || t.status === 'sent')).map((t) => (
+        <FormulaPrice key={t.id} t={t} disabled={!k.canWrite} run={run} />
+      ))}
       {others.length > 0 && (
         <ul className="mt-2 space-y-1 text-[12.5px]" aria-label={`Asked at another price for leg ${leg.seq}`}>
           {others.map((t) => (
@@ -1068,13 +1081,13 @@ function LegTender({ load, legSeq, weights, carbonPrice, disabled, run }: { load
 /** Carriers on record with no agreed rate for a leg. No price is filled in: a person types the one the carrier gave (#1499). */
 function NoRateList({ load, legSeq, none, rows, disabled, run }: { load: LoadState; legSeq: number; none: boolean; rows: NoRate[]; disabled: boolean; run: (f: () => Promise<unknown>, done?: string) => Promise<void> }) {
   const k = useKernel();
-  const [rates, setRates] = useState<Record<string, string>>({});
+  const [rates, setRates] = useState<Record<string, number | undefined>>({});
   const [ccy, setCcy] = useState<Ccy>('INR');
-  const list = (
-    <ul className="mt-1 space-y-1.5" aria-label={`No agreed rate for leg ${legSeq}`}>
+  const listOf = (rows: NoRate[], label: string) => (
+    <ul className="mt-1 space-y-1.5" aria-label={label}>
       {rows.map((x) => {
         const name = PARTY[x.partyId]?.name ?? x.partyId;
-        const rate = Number(rates[x.partyId]);
+        const rate = rates[x.partyId] ?? 0;
         const blocked = k.blockedCarriers.get(x.partyId);
         return (
           <li key={x.partyId} className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -1084,8 +1097,8 @@ function NoRateList({ load, legSeq, none, rows, disabled, run }: { load: LoadSta
             </span>
             {!disabled && !blocked && (
               <span className="flex items-center gap-1.5">
-                <input type="number" min={0} inputMode="decimal" value={rates[x.partyId] ?? ''} onChange={(e) => setRates({ ...rates, [x.partyId]: e.target.value })} placeholder="Rate" aria-label={`Rate from ${name}`} className="h-7 w-[104px] rounded-[4px] border border-line bg-raise px-1.5" />
-                <select value={ccy} onChange={(e) => setCcy(e.target.value as Ccy)} aria-label={`Currency for ${name}`} className="h-7 rounded-[4px] border border-line bg-raise px-1">
+                <NumberBox optional value={rates[x.partyId]} onValue={(v) => setRates({ ...rates, [x.partyId]: v })} placeholder="Rate" aria-label={`Rate from ${name}`} className="h-8 w-[112px] rounded-control border border-line bg-raise px-2 text-[16px] sm:text-body" />
+                <select value={ccy} onChange={(e) => setCcy(e.target.value as Ccy)} aria-label={`Currency for ${name}`} className="h-8 rounded-control border border-line bg-raise px-1">
                   {(['INR', 'USD', 'EUR'] as const).map((c) => (
                     <option key={c}>{c}</option>
                   ))}
@@ -1100,6 +1113,23 @@ function NoRateList({ load, legSeq, none, rows, disabled, run }: { load: LoadSta
       })}
     </ul>
   );
+  // Live: the carriers that come with the app are not the team's, so they are kept apart and closed (#1513)
+  const own = rows.filter((x) => !x.listed);
+  const listed = rows.filter((x) => x.listed);
+  const list = (
+    <>
+      {own.length > 0 && listOf(own, `No agreed rate for leg ${legSeq}`)}
+      {listed.length > 0 && (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-muted">
+            {listed.length} well-known carrier{listed.length === 1 ? '' : 's'} your team has not added
+          </summary>
+          <p className="mt-1 text-[11.5px] text-muted">These names come with the app. Use one only if you work with it.</p>
+          {listOf(listed, `Carriers your team has not added, leg ${legSeq}`)}
+        </details>
+      )}
+    </>
+  );
   if (!none)
     return (
       <details className="mt-2 text-[12.5px]">
@@ -1111,8 +1141,43 @@ function NoRateList({ load, legSeq, none, rows, disabled, run }: { load: LoadSta
     );
   return (
     <div className="mt-2 text-[12.5px]">
-      <p className="text-amber">No carrier has an agreed rate for this leg, so no price is filled in. {rows.length ? 'Type the rate a carrier gives you, or ask for bids in Analytics, under Tenders.' : 'Add a carrier in Setup, or its rate card in Freight audit.'}</p>
+      <p className="text-amber">No carrier has an agreed rate for this leg, so no price is filled in. {own.length ? 'Type the rate a carrier gives you, or ask for bids in Analytics, under Tenders.' : `You have added no ${MODE_LABEL[load.legs.find((l) => l.seq === legSeq)!.mode].toLowerCase()} carrier yet. Add one in Network, Master data, or its rate card in Freight audit.`}</p>
       {rows.length > 0 && list}
+    </div>
+  );
+}
+
+/** A tender sent in Live before made-up prices were stopped (#1513). It stays on record; its price counts as agreed only once a person says so. */
+function FormulaPrice({ t, disabled, run }: { t: TenderState; disabled: boolean; run: (f: () => Promise<unknown>, done?: string) => Promise<void> }) {
+  const k = useKernel();
+  const [rate, setRate] = useState<number | undefined>(undefined);
+  const [ccy, setCcy] = useState<Ccy>(t.ccy);
+  const name = PARTY[t.partyId]?.name ?? t.partyId;
+  const settle = (r: number, c: Ccy) => run(() => k.record({ type: 'TENDER_PRICE_SET', tenderId: t.id, loadId: t.loadId, rate: r, ccy: c, rateInr: Math.round(toInr(r, c)) }, 'tenderprice', `${t.id}:${Date.now()}`), 'The agreed price is on record.');
+  return (
+    <div role="note" aria-label="Price from a formula" className="mt-2 rounded-card border border-amber/50 bg-amberbg px-3 py-2 text-[12.5px]">
+      <p className="text-amber">
+        {name} was offered {fmtMoney(t.rate, t.ccy)}. That price came from a formula in the app, not from an agreement. It is left out of the agreed cost, the invoice check and any new dispute letter.
+      </p>
+      {t.status === 'sent' ? (
+        <p className="mt-1">Withdraw it, then offer the leg again at a price you type.</p>
+      ) : (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Btn kind="line" disabled={disabled} onClick={() => settle(t.rate, t.ccy)}>
+            {name} agreed to {fmtMoney(t.rate, t.ccy)}
+          </Btn>
+          <span className="text-muted">or the price agreed was</span>
+          <NumberBox optional value={rate} onValue={setRate} aria-label="Price agreed" placeholder="Price" className="h-8 w-[112px] rounded-control border border-line bg-raise px-2 text-[16px] sm:text-body" />
+          <select value={ccy} onChange={(e) => setCcy(e.target.value as Ccy)} aria-label="Currency of the price agreed" className="h-8 rounded-control border border-line bg-raise px-1.5">
+            {(['INR', 'USD', 'EUR'] as const).map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+          <Btn kind="line" disabled={disabled || !(rate != null && rate > 0)} onClick={() => settle(rate!, ccy)}>
+            Use this price
+          </Btn>
+        </div>
+      )}
     </div>
   );
 }

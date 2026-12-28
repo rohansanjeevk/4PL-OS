@@ -193,10 +193,12 @@ function localBackend(): Backend {
   }
   const subs = new Set<{ col: string; cb: (d: RawDoc[], m: { fromCache: boolean }) => void }>();
   let persistTimer: number | undefined;
+  let persistSince = 0;
   const flush = () => {
     if (persistTimer === undefined) return;
     window.clearTimeout(persistTimer);
     persistTimer = undefined;
+    persistSince = 0;
     window.removeEventListener('pagehide', flush);
     try {
       localStorage.setItem(LS_KEY, JSON.stringify(Object.fromEntries(docs)));
@@ -206,9 +208,13 @@ function localBackend(): Backend {
   };
   const persist = () => {
     // A reload can discard the timer. Only a page with pending edits should save on exit.
-    if (persistTimer === undefined) window.addEventListener('pagehide', flush);
-    else window.clearTimeout(persistTimer);
-    persistTimer = window.setTimeout(flush, 300);
+    // Writes keep coming while agents work, so the wait is capped: a burst
+    // must not push the save back for ever (#1543).
+    if (persistTimer === undefined) {
+      window.addEventListener('pagehide', flush);
+      persistSince = performance.now();
+    } else window.clearTimeout(persistTimer);
+    persistTimer = window.setTimeout(flush, Math.max(0, Math.min(300, persistSince + 1000 - performance.now())));
   };
   const emit = (col: string) => {
     const list: RawDoc[] = [];

@@ -16,6 +16,7 @@ test('ops room plan shows capacity and reconvenes with a change', async ({ app }
   await expect(cap).toContainText(/Broker fast-track filings|Terminal priority moves|Team-driver crews/);
   await expect(cap).toContainText('assumed');
   await expect(main.locator('section[aria-label="How the moves were chosen"]')).toContainText(/Best set (within the limits|found in the time allowed)/);
+  await expect(main.locator('section[aria-label="How the moves were chosen"]')).not.toContainText(/\d\.\d+ ms/); // a whole number of milliseconds (#1575)
   const input = cap.getByRole('textbox').first();
   const label = (await input.getAttribute('aria-label'))!;
   await input.fill('0');

@@ -9,7 +9,7 @@ import { useKernel } from '@/kernel/kernel';
 export function useAgreed(): AgreedCtx {
   const k = useKernel();
   return useMemo(
-    () => ({ rateCards: k.rateCards, evidence: { diesel: k.diesel, sandbox: k.workspace === 'sandbox' }, now: Date.now() }),
+    () => ({ rateCards: k.rateCards, evidence: { diesel: k.diesel, sandbox: k.workspace === 'sandbox' }, now: Date.now(), live: k.workspace === 'live' }),
     [k.workspace, k.rateCards, k.diesel],
   );
 }

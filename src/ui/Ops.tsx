@@ -16,7 +16,7 @@ import { shipSla } from '@/kernel/sla';
 import type { Incident } from '@/kernel/radar';
 import { Btn, Chevron, cx, Intro, PageHead, SectionHead, Waiting } from './bits';
 import { AgentMark } from './AgentMark';
-import { rel } from './format';
+import { rel, took } from './format';
 import { TabRow, usePathTabs } from './paths';
 import { Skeleton } from './Skeleton';
 import { PracticeYear } from './screens';
@@ -224,10 +224,16 @@ function Room() {
         {!incidents.length && (
           <div className="px-5 py-2 text-body text-muted">
             None right now.{' '}
-            <button className="text-ai underline" onClick={() => ui.go('radar')}>
-              Trigger a disruption
-            </button>{' '}
-            in the Radar to give the room something to work.
+            {k.canSimulate ? (
+              <>
+                <button className="text-ai underline" onClick={() => ui.go('radar')}>
+                  Trigger a disruption
+                </button>{' '}
+                in the Radar to give the room something to work.
+              </>
+            ) : (
+              'When the radar finds a disruption, it appears here for the room to plan around.'
+            )}
           </div>
         )}
         {incidents.map((i) => {
@@ -416,7 +422,7 @@ function Chosen({ sel }: { sel: NonNullable<PlanState['selection']> }) {
       <div>
         {sel.method === 'exact' ? (
           <>
-            <span className="font-medium">Best set within the limits</span>, chosen on each move's own saving added up ({inr(sel.value)} net){sel.value > sel.greedyValue + 1 ? `, against ${inr(sel.greedyValue)} taking the best moves one by one` : ', the same as taking the best moves one by one'}. Solved exactly in {sel.ms} ms.
+            <span className="font-medium">Best set within the limits</span>, chosen on each move's own saving added up ({inr(sel.value)} net){sel.value > sel.greedyValue + 1 ? `, against ${inr(sel.greedyValue)} taking the best moves one by one` : ', the same as taking the best moves one by one'}. Solved exactly in {took(sel.ms)}.
           </>
         ) : (
           <>

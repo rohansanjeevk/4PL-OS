@@ -97,6 +97,9 @@ test('enter a carrier invoice: by keyboard alone, every box named, focus held, E
   await ask.getByRole('button', { name: 'Keep typing' }).click();
   await expect(number).toBeFocused();
   await expect(number).toHaveValue('VRL/7781');
+  // a line that is removed takes its button with it: the focus stays in the dialog, so Escape is still heard
+  await dlg.getByRole('button', { name: 'Remove line 1' }).click();
+  await expect(dlg).toBeFocused();
   await page.keyboard.press('Escape');
   await ask.getByRole('button', { name: 'Discard' }).click();
   await expect(dlg).toHaveCount(0);

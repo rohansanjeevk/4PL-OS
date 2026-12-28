@@ -116,7 +116,13 @@ export function weekStart(t: number): number {
   const dow = (new Date(day0).getUTCDay() + 6) % 7; // Monday 0
   return day0 - dow * D - IST;
 }
-export const weekLabel = (ws: number) => new Date(ws + IST).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const weekLabels = new Map<number, string>();
+export const weekLabel = (ws: number) => {
+  // formatting a date is dear and the same weeks are named again and again (#1543)
+  let label = weekLabels.get(ws);
+  if (!label) weekLabels.set(ws, (label = new Date(ws + IST).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })));
+  return label;
+};
 
 export const okDiesel = (p: DieselPrice) => fin(p.inrPerL, 1, 1000) && fin(p.weekStart, 0, 4e12) && weekStart(p.weekStart) === p.weekStart;
 

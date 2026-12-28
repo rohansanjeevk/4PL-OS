@@ -211,6 +211,8 @@ export function TabNav<T extends string>({ app, front, more, open, label, onTab,
           </optgroup>
         )}
       </select>
+      {/* the row below is hidden on a phone, and its note must not go with it (#1513) */}
+      {note && <p className="mt-1.5 text-small text-muted md:hidden">{note}</p>}
       <div className="flex flex-wrap items-center gap-1 max-md:hidden xl:flex-col xl:flex-nowrap xl:items-stretch xl:gap-4">
         {groups.map(([g, ts]) => (
           <div key={g} className="contents xl:block">

@@ -7,7 +7,7 @@ test('a new company enters an invoice, then finds how to add its rates', async (
   await page.getByRole('button', { name: 'Live', exact: true }).click();
   await page.evaluate(() => (location.hash = 'audit'));
   const main = page.locator('main');
-  await expect(main.getByRole('note').filter({ hasText: 'No rate cards yet' })).toContainText('checked against the accepted rate');
+  await expect(main.getByRole('note').filter({ hasText: 'No rate cards yet' })).toContainText('checked against the rate a person agreed or typed');
   await expect(main.getByRole('button', { name: /Simulate|Publish rate cards/ })).toHaveCount(0);
   await main.getByRole('button', { name: 'Enter invoice' }).click();
   const form = page.getByRole('dialog');

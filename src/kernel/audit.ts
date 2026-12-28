@@ -359,7 +359,8 @@ export const noSizeText = (card: RateCard, size: string | undefined) => {
 export function legContract(s: ShipmentState, legSeq: number, cards: Map<string, CardState>, loadByShipment: Map<string, LoadState>, ev?: ChargeEvidence): LegContract {
   const leg = s.legs.find((l) => l.seq === legSeq)!;
   const load = loadByShipment.get(s.id);
-  const tender = load?.legs.find((l) => l.seq === legSeq)?.accepted;
+  const taken = load?.legs.find((l) => l.seq === legSeq)?.accepted;
+  const tender = taken?.formula ? undefined : taken; // a price from the practice formula is no agreement (#1513)
   const latest = cardForClient(cards.get(`rc:${leg.partyId}:${leg.from}:${leg.to}`), s.plan.clientId);
   const moved = latest ? cardAt(latest, leg.milestones[0]?.act ?? leg.milestones[0]?.plannedAt ?? NaN) : undefined;
   // a tender sent at the card's price (#1499) is settled by the version it named, extras and all, not as one all-in amount
@@ -397,6 +398,11 @@ export function legContract(s: ShipmentState, legSeq: number, cards: Map<string,
       const q = c.per === 'container' ? units : c.per === 'kg' ? s.plan.weightKg : 1;
       out.expected.push({ code: c.code, amount: c.amount * q, ccy: c.ccy, why: `Rate card v${card.version}: ${money(c.amount, c.ccy)} per ${c.per}${q > 1 ? ` × ${q.toLocaleString('en-IN')}` : ''}` });
     }
+  }
+  // said in the invoice check, and so in no letter: a line with no evidence is not disputed
+  if (taken?.formula && out.source === 'none' && !out.evidenceMissing.includes('BASE')) {
+    out.evidenceMissing.push('BASE');
+    (out.missingTerms ??= {}).BASE = `The price on ${load!.ref} came from a formula, not an agreement. Confirm or replace it on the load.`;
   }
   // fuel by the diesel price, on the card's base freight (#387)
   if (card?.fuel && out.source === 'ratecard') {

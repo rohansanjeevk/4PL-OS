@@ -55,7 +55,7 @@ export class Tariffs {
     if (!this.ctx) return '';
     const k = `${clientId}|${r.id}`;
     let t = this.kinds.get(k);
-    if (t == null) this.kinds.set(k, (t = isPracticeClient(clientId) && (r.trip || !r.legs.some((l) => hasAgreedCard(l, clientId, this.ctx!))) ? '' : clientId));
+    if (t == null) this.kinds.set(k, (t = isPracticeClient(clientId) && !this.ctx.live && (r.trip || !r.legs.some((l) => hasAgreedCard(l, clientId, this.ctx!))) ? '' : clientId));
     return t;
   }
   /** the load a tariff's prices are asked for */

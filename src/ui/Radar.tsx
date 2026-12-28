@@ -8,6 +8,7 @@ import { incidentBrief } from '@/kernel/aitasks';
 import { ruleIncidentBrief } from '@/kernel/incidentbrief';
 import { Btn, cx, PageHead, rowOpen, Sev, Stat, Waiting } from './bits';
 import { day, rel } from './format';
+import { FirstData } from './FirstData';
 import { incidentFacts, SimTrigger, Spark, sevDot } from './RadarBits';
 import { WeatherAhead } from './Weather';
 import { NewsCheck } from './NewsCheck';
@@ -35,7 +36,7 @@ export function Radar() {
     <div className="scroll-y h-full">
       <PageHead
         eyebrow="Radar"
-        title={incidents.length ? `${incidents.length} disruption${incidents.length === 1 ? '' : 's'} found, with ${exposed.size} of our shipments heading in` : r ? 'No disruptions found' : 'Building the network picture…'}
+        title={incidents.length ? `${incidents.length} disruption${incidents.length === 1 ? '' : 's'} found, with ${exposed.size} of our shipments heading in` : r ? (r.journeys ? 'No disruptions found' : 'Nothing on the network yet') : 'Building the network picture…'}
         sub={
           k.radarSource === 'network'
             ? `Listening to ${k.panel ? k.panel.ships.length.toLocaleString('en-IN') : '…'} simulated journeys from the wider network through the same ports, plus your own. Sensed ${r ? rel(r.at, Date.now()) : '…'}.`
@@ -69,8 +70,13 @@ export function Radar() {
         <section className="bg-bg">
           {!incidents.length && (
             <div className="space-y-1 px-4 py-6">
-              <div className="text-[14px] font-semibold">{r ? 'Nothing unusual right now' : <Waiting inline className="text-ink">Building the network picture…</Waiting>}</div>
-              {r && <div className="text-muted">Every port, customs point, air gateway, road corridor and carrier is within its own recent normal. Trigger a disruption below to watch the radar find it, or replay the last 14 days on the globe.</div>}
+              <div className="text-[14px] font-semibold">{r ? (r.journeys ? 'Nothing unusual right now' : 'Nothing to watch yet') : <Waiting inline className="text-ink">Building the network picture…</Waiting>}</div>
+              {r && !r.journeys && (
+                <div className="text-muted">
+                  The radar learns what is normal from journeys, and there are none here. <FirstData practice="Load the demo data to start." />
+                </div>
+              )}
+              {!!r?.journeys && <div className="text-muted">Every port, customs point, air gateway, road corridor and carrier is within its own recent normal. {k.canSimulate && 'Trigger a disruption below to watch the radar find it, or replay the last 14 days on the globe.'}</div>}
             </div>
           )}
           {incidents.map((i) => (
@@ -405,7 +411,7 @@ function AnswerKey() {
     }
   };
   const scored = bt?.shocks.filter((s) => s.trafficked) ?? [];
-  if (!sources.truth) return null; // real data has no answer key
+  if (!sources.truth || !k.canSimulate) return null; // real data has no answer key
   return (
     <div className="border-t border-line bg-panel px-4 py-3">
       <div className="flex flex-wrap items-center gap-3">
