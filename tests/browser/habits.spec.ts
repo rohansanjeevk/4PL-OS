@@ -50,12 +50,13 @@ test('a habit is offered first, explained, and switched off', async ({ app }) =>
   await page.getByRole('button', { name: /^Invoices/ }).click();
   await page.getByRole('button', { name: 'Simulate carrier invoices' }).click();
   await expect(page.locator('main li button').filter({ hasText: 'over contract' }).first()).toBeVisible({ timeout: 30_000 });
-  // the invoices are on screen before the local store's debounced save lands
-  await page.waitForFunction(() => {
+  // The UI can project invoices before the local store has finished persisting its event batches.
+  await expect.poll(() => page.evaluate(() => {
     const store = JSON.parse(localStorage.getItem('fourpl-os-local-v1') ?? '{}');
-    const all = (Object.values(store) as { event?: any; events?: any[] }[]).flatMap((d) => (d.event ? [d.event] : (d.events ?? [])));
-    return all.filter((e) => e.type === 'INVOICE_RECEIVED').length >= 17;
-  }, undefined, { timeout: 30_000 });
+    const all = (Object.values(store) as { event?: any; events?: any[] }[]).flatMap(d => d.event ? [d.event] : (d.events ?? []));
+    const seen = new Set<string>();
+    return all.filter(e => e.type === 'INVOICE_RECEIVED' && !e.invoice.lines.some((l: any) => l.code === 'OTHER') && !seen.has(e.invoice.lines[0].ref) && !!seen.add(e.invoice.lines[0].ref)).length;
+  }), { timeout: 30_000 }).toBeGreaterThanOrEqual(17);
   await page.evaluate(() => {
     const KEY = 'fourpl-os-local-v1';
     const store = JSON.parse(localStorage.getItem(KEY)!);
