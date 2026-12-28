@@ -16,6 +16,7 @@ const BeforePaying = lazy(() => import('./BeforePaying').then((m) => ({ default:
 // how this person usually decides a charge like this (#1413) loads with an invoice in review
 const InvoiceHabit = lazy(() => import('./HabitLines').then((m) => ({ default: m.InvoiceHabit })));
 import { PriceSteps } from './PriceSteps';
+import { InvoiceScene } from './InvoiceScene';
 import { Dnd } from './Dnd';
 import { ContractReader } from './ContractReader';
 import { Claims } from './Claims';
@@ -476,6 +477,7 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
         ))}
       </div>
       <div className="scroll-y scroll-x min-h-0 flex-1">
+        <InvoiceScene inv={inv} />
         <PriceSteps inv={inv} />
         <table className="w-full min-w-[600px] text-[12.5px]">
           <thead>
