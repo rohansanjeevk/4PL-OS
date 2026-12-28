@@ -4,3 +4,4 @@
   keyboard was left on nothing. It now goes to the selected row of the list.
 - The map shape test checks two looks on a phone and all five on a computer, since the colours do not depend on the
   width.
+- `waterscene` measures a whole box: at some hours the demo is drawn two shipments to a box, and it measured a half one.

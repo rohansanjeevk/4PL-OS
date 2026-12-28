@@ -56,8 +56,9 @@ test('on a phone a press on a pile chooses its day', async ({ app }) => {
   const scene = page.getByTestId('water-tower');
   const floating = scene.locator('[data-box]').first();
   await expect(floating).toBeVisible();
-  const box = (await scene.locator('[data-box]').evaluateAll((all) => all.map((b) => b.getBoundingClientRect()).map((r) => ({ w: r.width, h: r.height })))).sort((a, b) => b.h - a.h)[0];
-  expect(Math.min(box.w, box.h), 'the boxes that float are at least 12 px').toBeGreaterThanOrEqual(12);
+  // on a crowded day one box is two shipments, and one left over is half a box: a whole one is measured (#879)
+  const largest = () => scene.locator('[data-box]').evaluateAll((all) => Math.max(...all.map((b) => b.getBoundingClientRect()).map((r) => Math.min(r.width, r.height))));
+  await expect.poll(largest, { message: 'the boxes that float are at least 12 px' }).toBeGreaterThanOrEqual(12);
   await floating.click();
   await expect(scene.getByRole('group', { name: /^Days due/ }).locator('[aria-pressed="true"]')).toHaveCount(1);
   await expect(page.locator('main')).toBeVisible();
