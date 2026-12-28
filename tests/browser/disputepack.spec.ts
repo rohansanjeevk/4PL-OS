@@ -57,3 +57,51 @@ test('a flagged invoice gets a dispute pack, and the letter and attachments are 
   await expect(rec).toContainText(/Letter drafted by the rules · \d+ items? attached · \d+ not held/);
   expect(app.errors).toEqual([]);
 });
+
+test('a letter Claude has rewritten is not lost to Escape or a click outside (#1550)', async ({ app }) => {
+  const { page } = app;
+  test.setTimeout(180_000);
+  // Claude's stand-in: it returns the rules' letter with one more sentence
+  await page.addInitScript(() => {
+    const json = async (p: string) => {
+      const letter = /<<<BEGIN LETTER>>>\n([\s\S]*)\n<<<END LETTER>>>/.exec(p)?.[1];
+      if (!letter) throw new Error('not handled by the stand-in');
+      return { subject: 'Disputed charges', body: `${letter}\nThank you for looking into this.` };
+    };
+    (window as unknown as { claude: unknown }).claude = {
+      use: async (cap: string) => {
+        if (cap !== 'sample') throw new Error('not available in this test');
+        return { json, limits: async () => ({}) };
+      },
+    };
+  });
+  await loadDemo(app);
+  await app.open('audit');
+  await page.getByRole('button', { name: /^Rate cards/ }).click();
+  await sampleRateCards(page);
+  await page.getByRole('button', { name: /^Invoices/ }).click();
+  await page.getByRole('button', { name: 'Simulate carrier invoices' }).click();
+  await page.getByRole('button', { name: 'To review', exact: true }).click();
+  const flagged = page.locator('li button').filter({ hasText: 'over contract' }).first();
+  await expect(flagged).toBeVisible({ timeout: 30_000 });
+  await flagged.click();
+  await page.getByRole('button', { name: /^Dispute \d+ lines?/ }).click();
+  const dialog = page.getByRole('dialog');
+  const letter = dialog.getByLabel('Dispute text');
+  await dialog.getByRole('button', { name: 'Rewrite with Claude' }).click();
+  await expect(letter).toHaveValue(/Thank you for looking into this\.$/);
+  const ask = page.getByRole('alertdialog', { name: 'Discard what you typed?' });
+  await page.keyboard.press('Escape');
+  await ask.getByRole('button', { name: 'Keep typing' }).click();
+  await page.mouse.click(5, 300);
+  await ask.getByRole('button', { name: 'Keep typing' }).click();
+  await expect(letter).toHaveValue(/Thank you for looking into this\.$/);
+  // back to the rules' letter there is nothing to lose
+  await dialog.getByRole('button', { name: 'Back to the rule-based letter' }).click();
+  // that button is gone, and the focus stays in the dialog instead of dropping to the page
+  await expect(dialog.getByRole('button', { name: 'Back to the rule-based letter' })).toHaveCount(0);
+  await expect(dialog).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  expect(app.errors).toEqual([]);
+});

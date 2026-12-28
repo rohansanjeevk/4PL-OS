@@ -634,7 +634,7 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
   const rules = useMemo(() => ruleLetter(pack), [pack]);
   const [subject, setSubject] = useState(rules.subject);
   const [body, setBody] = useState(rules.body);
-  const [given, setGiven] = useState({ subject, body }); // the letter as it was given: anything else was typed
+  const [given, setGiven] = useState({ subject, body }); // the rules' letter: anything else was typed, or rewritten by Claude, and is asked about before it is lost
   const [by, setBy] = useState<'rules' | 'claude'>('rules');
   const [to, setTo] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -668,7 +668,6 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
                 else {
                   setSubject(r.subject);
                   setBody(r.body);
-                  setGiven({ subject: r.subject, body: r.body });
                   setBy('claude');
                 }
               } catch (e) {
@@ -735,6 +734,10 @@ function Modal({ title, onClose, children, wide, typed = false }: { title: strin
   const [asking, setAsking] = useState(false);
   const leave = () => (typed ? setAsking(true) : onClose());
   const dialog = useDialog(leave); // focus stays inside, Escape closes, focus returns (#347)
+  // a button that removes itself (a line, Back to the rule-based letter) drops the focus to the page, where Escape is not heard
+  useEffect(() => {
+    if (document.activeElement === document.body) dialog.current?.focus();
+  });
   return (
     // a press outside leaves the focus where it was, so Keep typing returns to the same box
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-black/30 p-4 pt-[6vh]" onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()} onClick={leave}>
