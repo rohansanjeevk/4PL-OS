@@ -78,6 +78,7 @@ export function Audit() {
   const claimsOpen = k.claims.filter((c) => c.status === 'Open' || c.status === 'Notice given' || c.status === 'Filed').length;
   const tabs: [Tab, string][] = [
     ['invoices', `Invoices${review ? ` (${review} to review)` : ''}`],
+    ['prospect', 'Check your invoices'],
     ['before', 'Before paying'],
     ['desk', 'Finance desk'],
     ['accruals', 'Accruals'],
@@ -95,7 +96,6 @@ export function Audit() {
     ['comply', 'Compliance'],
     ['papers', 'Customs papers'],
     ['bills', 'Bills at arrival'],
-    ['prospect', 'Prospect audit'],
   ].filter(([t]) => shown(k.teamKind, 'audit', t)) as [Tab, string][];
   // a tab this kind of team does not have (#494) falls back to the first one
   useEffect(() => {

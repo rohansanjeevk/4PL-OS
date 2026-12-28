@@ -48,6 +48,7 @@ export const StockPanel = on(() => import('./Stock'), 'StockPanel');
 export const SlaBudgetPanel = on(() => import('./SlaBudget'), 'SlaBudgetPanel');
 // The welcome (#1073): what an empty sandbox opens on, and the command palette's "Show the welcome"
 export const Welcome = on(() => import('./Welcome'), 'Welcome');
+export const Doors = on(() => import('./Doors'), 'Doors'); // carries out what the welcome offers (#1624)
 export const Detail = on(() => import('./Detail'), 'Detail');
 export const Demo = on(() => import('./Demo'), 'Demo');
 // The Academy (#542): its screen, and the lesson bar shown across screens while a lesson is open

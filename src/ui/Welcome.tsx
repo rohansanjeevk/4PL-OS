@@ -1,83 +1,106 @@
-// The first thing a new person sees in an empty sandbox (#1073): what the product does, as one shipment's journey, and
-// the two ways in. The journey is an illustration and says so; nothing on it is a figure or a real shipment.
-import { useState } from 'react';
-import { useKernelActions, useKernelData } from '@/kernel/kernel';
+// The first thing a new person sees in an empty sandbox (#1073, #1624): four things to do, each one press from something worth
+// seeing. The small pictures are illustrations in the look's own colours; nothing on them is a figure or a real shipment.
+import type { ReactNode } from 'react';
+import { useKernelData } from '@/kernel/kernel';
 import { Btn, cx } from './bits';
+import { openDoor, type DoorId } from './doors';
 
-const STOPS: { when: string; what: string; os: string; tone?: 'amber' | 'ai' }[] = [
-  { when: 'Ordered', what: 'An order comes in', os: 'Reads it and compares carriers and modes.' },
-  { when: 'On its way', what: 'The ship sails', os: 'Follows each leg and predicts the arrival.' },
-  { when: 'Trouble', what: 'The next port backs up', os: 'Warns you, and shows what it saw.', tone: 'amber' },
-  { when: 'Your call', what: 'You choose the way out', os: 'Sets out the options. Nothing reaches a client until you approve it.', tone: 'ai' },
-  { when: 'Settled', what: 'Delivered and invoiced', os: 'Checks the carrier’s bill against the contract.' },
-];
+const line = { fill: 'none', stroke: 'var(--axis)', strokeWidth: 1.5 };
+const bar = (x: number, y: number, w: number, c = 'var(--line)') => <rect key={`${x}-${y}`} x={x} y={y} width={w} height="6" rx="3" fill={c} />;
+const PICTURE: Record<Exclude<DoorId, 'bills'>, ReactNode> = {
+  // a bill beside its agreed rates, two lines ringed
+  invoices: (
+    <svg viewBox="0 0 320 180" className="h-full w-full" aria-hidden="true">
+      <rect x="28" y="16" width="150" height="150" rx="6" fill="var(--panel)" stroke="var(--line)" />
+      <rect x="198" y="44" width="96" height="104" rx="6" fill="var(--panel)" stroke="var(--line)" />
+      {bar(44, 32, 62, 'var(--axis)')}
+      {[58, 80, 102, 124].flatMap((y, i) => [bar(44, y, [70, 54, 78, 48][i]), bar(136, y, 26, i === 1 || i === 3 ? 'var(--red)' : 'var(--axis)')])}
+      {bar(212, 58, 44, 'var(--axis)')}
+      {[80, 102, 124].map((y) => bar(212, y, 66))}
+      <path d="M130 74h38a5 5 0 0 1 5 5v8a5 5 0 0 1-5 5h-38a5 5 0 0 1-5-5v-8a5 5 0 0 1 5-5zM130 118h38a5 5 0 0 1 5 5v8a5 5 0 0 1-5 5h-38a5 5 0 0 1-5-5v-8a5 5 0 0 1 5-5z" fill="none" stroke="var(--red)" strokeWidth="1.8" />
+      <path d="M174 83h36M174 127h36" stroke="var(--red)" strokeWidth="1.2" strokeDasharray="3 3" />
+    </svg>
+  ),
+  late: (
+    <svg viewBox="0 0 160 72" className="h-full w-full" aria-hidden="true">
+      <path d="M8 56h144" {...line} />
+      <path d="M92 14v48" stroke="var(--muted)" strokeWidth="1.2" strokeDasharray="3 3" />
+      {[[76, 1], [84, 2], [100, 4], [108, 5], [116, 4], [124, 2], [132, 1]].flatMap(([x, n]) => Array.from({ length: n }, (_, i) => <circle key={`${x}-${i}`} cx={x} cy={50 - i * 8} r="3.200" fill={x < 92 ? 'var(--s1)' : 'var(--amber)'} />))}
+      <circle cx="18" cy="56" r="4" fill="var(--ink)" />
+    </svg>
+  ),
+  plan: (
+    <svg viewBox="0 0 160 72" className="h-full w-full" aria-hidden="true">
+      {[14, 36, 58].map((y, i) => (
+        <g key={y}>
+          <path d={`M24 ${y}C70 ${y} 70 36 104 36`} {...line} stroke={i === 1 ? 'var(--ai)' : 'var(--axis)'} />
+          <circle cx="20" cy={y} r="5" fill={i === 1 ? 'var(--ai)' : 'var(--raise)'} stroke={i === 1 ? 'var(--ai)' : 'var(--axis)'} strokeWidth="1.500" />
+        </g>
+      ))}
+      <rect x="106" y="24" width="42" height="24" rx="6" fill="var(--raise)" stroke="var(--ai)" strokeWidth="1.600" />
+      <path d="M120 36l5 5 9-10" fill="none" stroke="var(--ai)" strokeWidth="2" />
+    </svg>
+  ),
+  tower: (
+    <svg viewBox="0 0 160 72" className="h-full w-full" aria-hidden="true">
+      <path d="M12 22c50 0 60 12 136 12M12 36c60 0 70 0 136 0M12 50c50 0 70-10 136-12" fill="none" stroke="var(--q2)" strokeWidth="5" opacity=".6" />
+      <path d="M60 46c30 0 34 14 56 14" {...line} stroke="var(--amber)" strokeWidth="2" />
+      <circle cx="118" cy="60" r="4" fill="var(--amber)" />
+    </svg>
+  ),
+};
+const TEXT: Record<Exclude<DoorId, 'bills'>, { title: string; body: string; go: string; wait: string }> = {
+  invoices: { title: 'Check freight invoices for mistakes', body: 'See a finished report: every line charged above the agreed rate or billed twice, with the reason beside it. Then try your own files.', go: 'Open the sample report', wait: 'A few seconds' },
+  late: { title: 'See a late shipment', body: 'Where it is, why it slipped, and when it could arrive.', go: 'Open one', wait: 'About ten seconds' },
+  plan: { title: 'Watch agents plan a recovery', body: 'They price the ways out of a delay. You decide.', go: 'Start them', wait: 'Up to a minute' },
+  tower: { title: 'Look around', body: 'The whole app, with 100 shipments on their way.', go: 'Open the Tower', wait: 'A few seconds' },
+};
+
+function Door({ id, first }: { id: Exclude<DoorId, 'bills'>; first?: boolean }) {
+  const t = TEXT[id];
+  return (
+    <button type="button" onClick={() => openDoor(id)} className={cx('group flex w-full rounded-card border border-line bg-raise text-left shadow-rest transition-shadow hover:shadow-lift', first ? 'flex-col p-5 sm:p-6' : 'items-center gap-4 p-4')}>
+      <span className={cx('block shrink-0', first ? 'mb-4 h-[150px] w-full rounded-control bg-bg sm:h-[210px]' : 'h-[64px] w-[112px] sm:h-[72px] sm:w-[144px]')}>{PICTURE[id]}</span>
+      <span className="min-w-0">
+        <span className={cx('block font-semibold', first ? 'text-page' : 'text-section')}>{t.title}</span>
+        <span className="mt-1 block text-body text-muted">{t.body}</span>
+        <span className={cx('mt-3 inline-flex items-center gap-2 font-medium', first ? 'rounded-control bg-ink px-3 py-1.5 text-body text-bg' : 'text-small text-ai group-hover:underline')}>
+          {t.go} <span aria-hidden="true">→</span>
+        </span>
+        {first && <span className="ml-3 text-small text-muted">{t.wait}</span>}
+      </span>
+    </button>
+  );
+}
 
 export function Welcome({ onTour, onClose }: { onTour?: () => void; onClose: () => void }) {
   const k = useKernelData();
-  const actions = useKernelActions();
-  const [made, setMade] = useState<number | null>(null);
-  const empty = !k.list.length;
-  const load = async () => {
-    setMade(0);
-    try {
-      await actions.simGenerate(100, setMade);
-    } finally {
-      setMade(null);
-    }
-  };
   return (
     <div className="scroll-y h-full">
-      <div className="mx-auto flex min-h-full max-w-[1120px] flex-col justify-center px-5 py-10 sm:px-10">
-        <div className="text-small text-muted">{empty ? 'No shipments in the network yet' : 'Welcome to 4PL OS'}</div>
-        <h1 className="mt-2 max-w-[22ch] text-figure font-semibold tracking-tight sm:text-display">Every shipment, from first order to final invoice.</h1>
-        <p className="mt-3 max-w-[62ch] text-section text-muted">
-          4PL OS watches each one, tells you early when something is going wrong, and works out what you could do about it. You decide.
-        </p>
-
-        <div className="mt-6 flex flex-wrap items-center gap-2">
-          {!empty ? (
-            <Btn kind="solid" onClick={onClose}>
-              Open the Tower
-            </Btn>
-          ) : k.canWrite && k.canSimulate ? (
-            <Btn kind="solid" disabled={made !== null} onClick={() => void load()}>
-              {made !== null ? `Creating shipments… ${made}/100` : 'Generate 100 simulated shipments'}
-            </Btn>
-          ) : (
-            <span className="text-body text-muted">Ask the owner for Contributor access to load data.</span>
-          )}
+      <div className="mx-auto flex min-h-full max-w-[1120px] flex-col justify-center px-4 py-8 sm:px-10">
+        <h1 className="max-w-[26ch] text-figure font-semibold tracking-tight sm:text-display">Find what carriers overcharged, and what is running late.</h1>
+        <p className="mt-2 max-w-[62ch] text-section text-muted">Pick one. Each opens on made-up data, so there is nothing to set up and nothing to break.</p>
+        <div className="mt-6 grid gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-4">
+          <Door id="invoices" first />
+          <div className="grid gap-3 lg:gap-4">
+            <Door id="late" />
+            <Door id="plan" />
+            <Door id="tower" />
+          </div>
+        </div>
+        <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-small text-muted">
+          <span className="max-w-[70ch]">Everything in the sandbox is simulated. Your own shipments go in the live workspace, through Intake.</span>
           {onTour && (
             <Btn kind="line" onClick={onTour}>
-              Take the tour
+              Take the guided tour
+            </Btn>
+          )}
+          {k.list.length > 0 && (
+            <Btn kind="line" onClick={onClose}>
+              Close
             </Btn>
           )}
         </div>
-        <p className="mt-3 max-w-[70ch] text-small text-muted">
-          {empty && 'The practice network has sea, air, road and warehouse legs, with delays, customs holds and missing data built in. '}
-          Everything in the sandbox is simulated. Your own shipments go in the live workspace, through Intake.
-        </p>
-
-        <section aria-label="One shipment, start to finish" className="mt-12 sm:mt-16">
-          <ol className="relative grid gap-6 md:grid-cols-5 md:gap-5">
-            {/* the route: down the side on a phone, across from md */}
-            <li aria-hidden="true" className="absolute bottom-10 left-[5px] top-2 w-px origin-top-left animate-grow bg-[color:var(--axis)] md:bottom-auto md:left-0 md:right-[calc(20%-4px)] md:top-[5px] md:h-px md:w-auto" />
-            {STOPS.map((s, i) => (
-              <li key={s.when} className="relative animate-rise pl-7 md:pl-0" style={{ animationDelay: `${i * 60}ms` }}>
-                <i
-                  aria-hidden="true"
-                  className={cx(
-                    'absolute left-0 top-[3px] h-[11px] w-[11px] rounded-full border-2 ring-4 ring-[color:var(--bg)] md:static md:mb-4 md:block',
-                    s.tone === 'amber' ? 'border-amber bg-amber' : s.tone === 'ai' ? 'border-ai bg-ai' : 'border-[color:var(--axis)] bg-bg',
-                  )}
-                />
-                <div className={cx('text-small font-medium', s.tone === 'amber' ? 'text-amber' : s.tone === 'ai' ? 'text-ai' : 'text-muted')}>{s.when}</div>
-                <div className="mt-0.5 text-section font-semibold">{s.what}</div>
-                <div className="mt-1 text-body text-muted">{s.os}</div>
-              </li>
-            ))}
-          </ol>
-          <p className="mt-6 text-small text-muted">An illustration, not a real shipment.</p>
-        </section>
       </div>
     </div>
   );
