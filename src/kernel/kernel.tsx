@@ -1274,7 +1274,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     guardLivePrices(written, () => bookingCtx.current(), wsRef.current); // Live: no price from a formula (#1513)
     guardAutopilot(written, () => bookingCtx.current()); // the autopilot is held to the same limits and record (#1209)
     guardCredits(written, () => roomLog.current()); // a credit is never more than its bill (#1590)
-    guardRoom(written, () => roomLog.current(), clock.now()); // the ops room's ceiling for a day, over every plan (#1395)
+    guardRoom(written, () => roomLog.current(), clock.now(), wsRef.current, () => bookingCtx.current().me); // the ops room's ceiling and Live approval (#1395, #1573)
     guardShared(written, () => roomLog.current(), clock.now(), wsRef.current); // and the one limit every agent shares (#1459)
     // a live event document has its own path, so the sandbox and live copies of one event never share one (#303)
     // a batch too big for one shared-store document goes as parts that each fit (#918)
