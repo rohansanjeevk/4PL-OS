@@ -288,7 +288,8 @@ function localBackend(): Backend {
 const TEAM_KEY = 'fourpl.sharedOpened'; // this browser has opened the team's store before
 const teamHere = () => {
   try {
-    return localStorage.getItem(TEAM_KEY) === '1';
+    // the first published version kept it under a name the standalone sign-in uses for the chosen team
+    return localStorage.getItem(TEAM_KEY) === '1' || localStorage.getItem('fourpl.team') === '1';
   } catch {
     return false;
   }

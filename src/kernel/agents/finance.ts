@@ -17,7 +17,17 @@ const D = 864e5;
 const CONTACTS = new Set<FinanceStep>(['dispute', 'question', 'counter', 'chase']);
 
 /** The freight audit's projections for these facts, worked out once. */
+// The last state worked out, and the log it was worked out from: between
+// decisions the log grows by events the audit never reads, and rebuilding
+// the whole audit for each of those is its biggest cost in a practice
+// year. Reuse only while the shipments are the very objects it rested on
+// and every appended event is one the audit, recoveries, threads, orders,
+// docks and EUA prices do not read (#1627).
+const FINANCE_READS = /INVOICE|RECOVERY|DISPUTE|RATE|TOLERANCE|CONTRACT|FX|EUA|DOCK|ORDER|LOAD|GAINSHARE|DIESEL|FUEL|AUTONOMY|CONTAINER/;
+let lastState: { workspace: string; count: number; print: string; ships: unknown; archived: unknown; state: FinanceState } | null = null;
 export function financeState(f: AgentFacts): FinanceState {
+  const events0 = f.events as KernelEvent[];
+  if (lastState && lastState.workspace === f.workspace && lastState.ships === f.shipments && lastState.archived === f.archived && lastState.count <= events0.length && logFingerprint(events0, lastState.count) === lastState.print && events0.slice(lastState.count).every((e) => !FINANCE_READS.test(e.type))) return lastState.state;
   return f.once('finance.audit', () => {
     const events = f.events as KernelEvent[];
     const ships = f.shipments as Map<string, ShipmentState>;
@@ -27,7 +37,9 @@ export function financeState(f: AgentFacts): FinanceState {
     const p = projectAudit(events, ships, projectOrders(events, ships, last).loads, gates, f.workspace === 'sandbox', undefined, archived);
     const m = matchInvoices(p);
     for (const inv of m.invoices) invoiceShips.set(inv.id, new Set(inv.matches.flatMap((x) => (x.shipmentId ? [x.shipmentId] : []))));
-    return { invoices: m.invoices, ledger: projectRecoveries(events, last), threads: projectThreads(events), ships: withArchived(ships, archived), cards: p.cards, contractFor: m.contractFor, gates, euaPrices: projectEua(events), sandbox: f.workspace === 'sandbox' };
+    const state = { invoices: m.invoices, ledger: projectRecoveries(events, last), threads: projectThreads(events), ships: withArchived(ships, archived), cards: p.cards, contractFor: m.contractFor, gates, euaPrices: projectEua(events), sandbox: f.workspace === 'sandbox' };
+    lastState = { workspace: f.workspace, count: events.length, print: logFingerprint(events), ships: f.shipments, archived: f.archived, state };
+    return state;
   });
 }
 /** Which shipments each invoice bills, from the last state worked out: a
@@ -189,7 +201,7 @@ export const financeAudit: DutyModule = {
     return [...kept, ...fresh].sort((a, b) => financeStepOrder(a.p, b.p)).map((x) => x.d);
   },
   draftStands: financeStands,
-  effects: (p, facts, by) => (p.action === 'brief' ? [] : stepEvents({ id: p.key }, financeState(facts), by.actor, by.at).map((e, i) => ({ ...e, id: effectId(p, i) }) as KernelEvent)),
+  effects: (p, facts, by) => (p.action === 'brief' ? [] : stepEvents({ id: p.key }, financeState(facts), by.actor, by.at, undefined, p.target.id).map((e, i) => ({ ...e, id: effectId(p, i) }) as KernelEvent)),
   compare,
   outcome,
 };
