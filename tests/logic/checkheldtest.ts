@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ok, done } from './_ok';
-import { Held } from '../../src/ui/InvoiceCheck';
+import { Held } from '../../src/ui/checkreads';
 import { FILE_HELP, labelOf, plainly, termsIn } from '../../src/ui/freightwords';
 
 // run as a script, a component looks for React by name
