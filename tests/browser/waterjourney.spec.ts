@@ -69,7 +69,7 @@ for (const width of [1440, 390])
     await page.setViewportSize({ width, height: 900 });
     await openOne(page);
     const top = () => page.getByTestId('journey').evaluate((e) => Math.round(e.getBoundingClientRect().top));
-    await expect(page.getByTestId('water-journey-space')).toBeVisible();
+    await expect(page.getByTestId('journey-space')).toBeVisible();
     await page.waitForTimeout(400); // the drawer has slid in
     const before = await top();
     send();
