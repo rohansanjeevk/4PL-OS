@@ -429,7 +429,7 @@ export function readOrders(rows: string[][], m: SheetMapping, existing: { has: (
   };
   const styleFor = (key: string) => {
     const found = dateStyle(records.map(({ row, r }) => ({ row, v: get(r, m, key) })));
-    return found.state === 'known' ? found.style : found.state === 'mixed' ? undefined : preferredDateStyle;
+    return preferredDateStyle ?? (found.state === 'known' ? found.style : undefined);
   };
   const readyStyle = styleFor('ready'), requiredStyle = styleFor('required');
   const by = new Map<string, { o: Order; row: number; err: RowError[] }>();

@@ -53,7 +53,7 @@ ok('date cleaning does not discard unreadable text after a time', !readDate('05/
 const settled = readOrders([h, row, row.map((v, i) => i === 0 ? 'SYNTHETIC-02' : i === 4 ? '13/06/2027' : v)], map, new Set());
 ok('one unambiguous cell settles the date column', settled.orders.length === 2 && settled.orders[0].readyAt === day.orders[0].readyAt);
 const mixed = readOrders([h, row, row.map((v, i) => i === 0 ? 'SYNTHETIC-02' : i === 4 ? '13/06/2027' : v), row.map((v, i) => i === 0 ? 'SYNTHETIC-03' : i === 4 ? '06/13/2027' : v)], map, new Set(), 'dmy');
-ok('a mixed column never guesses an ambiguous date even with a file preference', mixed.errors.some(e => e.row === 2 && /day first or month first/.test(e.msg)));
+ok('a saved date order settles ambiguous cells even in a mixed column', !mixed.errors.some(e => e.row === 2 && /day first or month first/.test(e.msg)) && mixed.orders.some(o => o.ref === 'SYNTHETIC-01' && o.readyAt === day.orders[0].readyAt));
 const badPlace = readOrders([h, row.map((v, i) => i === 2 ? 'Mumbai Port' : v)], map, new Set(), 'dmy');
 ok('an ambiguous place names candidates in its row error', badPlace.errors.some(e => e.row === 2 && /possible places/.test(e.msg) && /Mumbai airport/.test(e.msg) && /Nhava Sheva/.test(e.msg)));
 const confirmedPlace = readOrders([h, row.map((v, i) => i === 2 ? 'CNSHA' : v)], map, new Set(), 'dmy');
@@ -72,5 +72,8 @@ const unsaved = readRecords({ ...c, dateStyle: 'dmy' }, [uncertainRecord], ctx, 
 const saved = { ...c, dateStyle: 'dmy' as const, placeAliases: { 'shanghai road': 'CNSHA' } };
 const matched = readRecords(saved, [uncertainRecord], ctx, true);
 ok('a connection refuses an unresolved place until a person saves its alias', !unsaved.orders.length && unsaved.run.refused.some(x => /possible places/.test(x.msg)) && matched.orders.length === 1 && !connectionErrors(saved).length);
+const contradictory = { ...rec, 'PO number': 'SYNTHETIC-02', 'Cargo ready': '13/06/2027' };
+const sourceOrder = readRecords({ ...c, dateStyle: 'mdy' }, [rec, contradictory], ctx, true);
+ok('a connection’s saved date order wins over another row’s inferred order', sourceOrder.orders.some(o => o.ref === 'SYNTHETIC-01' && o.readyAt === month.orders[0].readyAt));
 ok('a connection cannot save an alias to an unknown place', connectionErrors({ ...saved, placeAliases: { 'shanghai road': 'NOT-A-PLACE' } }).length > 0);
 done();
