@@ -44,9 +44,9 @@ export class LoadScene {
     this.scene.add(sun);
     this.scene.add(this.unitGroup);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.1;
-    this.controls.addEventListener('change', () => (this.dirty = true));
+    // it glides to a stop after a turn, unless the person asked for less motion
+    this.controls.enableDamping = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.controls.addEventListener('change', () => this.moved());
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(host);
     this.resize();
@@ -62,6 +62,12 @@ export class LoadScene {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.dirty = true;
+  }
+
+  /** Draw again, and say where the view is seen from: the canvas's `data-view`, which tests read. */
+  private moved() {
+    this.dirty = true;
+    this.renderer.domElement.dataset.view = this.camera.position.toArray().map((v) => v.toFixed(3)).join(' ');
   }
 
   private releasePallet?: () => void;
@@ -147,7 +153,7 @@ export class LoadScene {
     this.camera.far = r * 10;
     this.camera.updateProjectionMatrix();
     this.controls.update();
-    this.dirty = true;
+    this.moved();
   }
 
   /** Shows the boxes up to a loading step (1-based) and outlines that step's box. */
@@ -163,8 +169,13 @@ export class LoadScene {
     this.dirty = true;
   }
 
-  private loop = () => {
+  private last = 0;
+  private loop = (t = 0) => {
     this.raf = requestAnimationFrame(this.loop);
+    // a tenth of what is left of a turn each sixtieth of a second, however fast this machine draws: counted in frames
+    // instead, a slow one glided for eight seconds (#1606)
+    this.controls.dampingFactor = 1 - Math.pow(0.9, Math.max(1, t - this.last) / (1000 / 60));
+    this.last = t;
     this.controls.update();
     if (!this.dirty) return;
     this.dirty = false;

@@ -1,7 +1,7 @@
 // 3D views follow a change of look, and of light and dark, while they are open (#1585): what is drawn after the switch is what a
-// view opened in the new look draws, and going back gives the first picture again, so the angle and the day were kept.
+// view opened in the new look draws, and it is still seen from where the person had turned it to.
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, loadDemo, WITH_3D } from './fixtures';
+import { test, expect, loadDemo, WITH_3D, type App } from './fixtures';
 
 test.use(WITH_3D);
 
@@ -56,25 +56,31 @@ async function follows(page: Page, name: string, view: Locator, reopen: () => Pr
   await page.emulateMedia({ colorScheme: 'dark' });
   const after = await see('2-after');
   await reopen();
-  const fresh = await see('3-opened-again');
-  expect(await apart(page, after, fresh), `${name}: as a view opened in the new look`).toBeLessThan(3);
+  // the packages' own pictures come a moment after the view opens
+  await expect.poll(async () => apart(page, after, await see('3-opened-again')), { message: `${name}: as a view opened in the new look`, timeout: 30_000 }).toBeLessThan(3);
   expect(await apart(page, first, after), `${name}: the switch is seen at all`).toBeGreaterThan(20);
 
-  // turned by hand, then there and back: the same picture, so the angle is kept
+  // turned by hand, then there and back: seen from the same place. The place itself is compared, not the picture, which
+  // on a slow machine may be taken before the last turn is drawn (#1606)
+  const from = () => canvas.getAttribute('data-view');
+  const straight = await from();
+  expect(straight, `${name}: says where it is seen from`).toMatch(/^-?[\d.]+ -?[\d.]+ -?[\d.]+$/);
   const box = (await canvas.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 90, box.y + box.height / 2 + 20, { steps: 6 });
   await page.mouse.up();
-  await page.waitForTimeout(1500); // the loading view glides to a stop
-  const turned = await see('4-turned');
-  expect(await apart(page, fresh, turned), `${name}: it turned`).toBeGreaterThan(5);
+  await expect.poll(from, { message: `${name}: it turned` }).not.toBe(straight);
+  await see('4-turned');
+  const turned = await from();
   await look(page, 'Current', null);
   await page.emulateMedia({ colorScheme: 'light' });
-  await page.waitForTimeout(400);
+  await see('5-there');
+  expect(await from(), `${name}: the angle is kept in another look`).toBe(turned);
   await look(page, 'Engraved Ledger', 'engraved');
   await page.emulateMedia({ colorScheme: 'dark' });
-  expect(await apart(page, turned, await see('5-there-and-back')), `${name}: the angle is kept`).toBeLessThan(3);
+  await see('6-and-back');
+  expect(await from(), `${name}: and on coming back`).toBe(turned);
   await look(page, 'Current', null);
   await page.emulateMedia({ colorScheme: 'light' });
 }
@@ -119,29 +125,65 @@ test('capacity against demand follows the look', async ({ app, page }) => {
   expect(app.errors).toEqual([]);
 });
 
-test('the 3D loading plan follows the look', async ({ app, page }) => {
-  test.setTimeout(300_000);
+/** Opens the first group of orders that has a 3D loading plan. */
+async function loading(app: App) {
+  const main = app.page.locator('main');
   await app.open('orders');
-  const main = page.locator('main');
   await main.getByRole('button', { name: 'Generate 12 sample orders' }).click();
   await expect(main.locator('tbody tr').first()).toBeVisible();
+  return openPlan(app);
+}
+async function openPlan(app: App) {
+  const main = app.page.locator('main');
   const tab = main.getByRole('button', { name: 'Loading', exact: true });
   await tab.click();
   const picks = main.getByRole('complementary', { name: 'Loads to pack' }).getByRole('button').filter({ hasText: /20GP|40GP|40HC|Tata|SXL|MXL|trailer/ });
   await expect(picks.first()).toBeVisible();
   const view = main.getByTestId('load-3d-view');
-  let at = 0;
-  for (const n = await picks.count(); at < n; at++) {
+  for (let at = 0, n = await picks.count(); at < n; at++) {
     await picks.nth(at).click();
     await expect(main.getByRole('region', { name: '3D loading plan' })).toBeVisible();
     if (await view.count()) break;
   }
+  await expect(view.locator('canvas')).toBeVisible();
+  return view;
+}
+
+test('the 3D loading plan follows the look', async ({ app, page }) => {
+  test.setTimeout(300_000);
+  const view = await loading(app);
   await follows(page, 'loading', view, async () => {
-    await main.getByRole('button', { name: 'Trips', exact: true }).click();
+    await page.locator('main').getByRole('button', { name: 'Trips', exact: true }).click();
     await expect(view).toHaveCount(0);
-    await tab.click();
-    await picks.nth(at).click();
-    await expect(view.locator('canvas')).toBeVisible();
+    await openPlan(app);
   });
+  expect(app.errors).toEqual([]);
+});
+
+test('the 3D loading plan glides to a stop in about a second, however slowly it is drawn', async ({ app, page }) => {
+  test.setTimeout(180_000);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const view = await loading(app);
+  const canvas = view.locator('canvas');
+  await canvas.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 90, box.y + box.height / 2, { steps: 6 });
+  await page.mouse.up();
+  // measured in the page, from letting go until the view has been still for a second
+  const settled = await canvas.evaluate(async (el) => {
+    const t0 = performance.now();
+    let was = el.dataset.view;
+    let at = t0;
+    while (performance.now() - at < 1000 && performance.now() - t0 < 15_000) {
+      await new Promise((f) => requestAnimationFrame(f));
+      if (el.dataset.view !== was) [was, at] = [el.dataset.view, performance.now()];
+    }
+    return at - t0;
+  });
+  console.log(`the loading plan stood still after ${Math.round(settled)} ms`);
+  expect(settled, 'milliseconds until it stood still').toBeLessThan(4_000);
   expect(app.errors).toEqual([]);
 });
