@@ -18,7 +18,7 @@ const link = 'font-medium text-ai underline underline-offset-2';
 const WORDS: CheckWords = {
   head: null,
   area: 'Your company and files',
-  who: { label: 'Your company', hint: 'For the report, if you like', name: 'Your company’s name', none: 'your company' },
+  who: { label: 'Your company', hint: 'For the report, if you like', name: 'Your company’s name', none: '' },
   sample: 'Use the made-up company',
   clear: 'Clear the files',
   made: 'Made-up company: every carrier, invoice and rate here is invented.',
@@ -58,7 +58,7 @@ export function Check() {
           </div>
         </section>
         <Suspense fallback={<Waiting className="p-5">Getting the check ready…</Waiting>}>
-          <InvoiceCheck now={now} samples="files" ratesOptional words={WORDS} runSample={sample} onReport={() => requestAnimationFrame(() => show(end.current))} report={end} next={<Next />} layout={(p) => <Steps p={p} />} />
+          <InvoiceCheck now={now} samples="files" ratesOptional words={WORDS} runSample={sample} onReport={() => requestAnimationFrame(() => show(end.current))} report={end} next={(buttons) => <Next buttons={buttons} />} layout={(p) => <Steps p={p} />} />
         </Suspense>
         <section aria-labelledby="next" className="bg-panel px-5 py-8">
           <div className="mx-auto max-w-[1000px] space-y-2 text-body">

@@ -27,10 +27,14 @@ export function ratesRead(r: ProspectRead<ProspectRate>): string {
 /** Rows left out, by reason, the commonest first. A row with two problems counts once, under its first. */
 export function leftOut(errors: readonly RowError[], examples: number): string[] {
   const first = new Map<number, string>();
-  for (const e of errors) if (!first.has(e.row)) first.set(e.row, e.msg.replace(/\s*"[^"]*"/g, '').replace(/[.\s]+$/, ''));
+  // about the headings, so about the whole file and not one row left out
+  const heading = /^(More than one possible header|Repeated column heading|Missing columns)/;
+  const whole = errors.filter((e) => heading.test(e.msg)).map((e) => `${e.msg.replace(/[.\s]+$/, '')}.`);
+  for (const e of errors) if (!heading.test(e.msg) && !first.has(e.row)) first.set(e.row, e.msg.replace(/\s*"[^"]*"/g, '').replace(/[.\s]+$/, ''));
   const by = new Map<string, number[]>();
   for (const [row, why] of first) by.set(why, [...(by.get(why) ?? []), row]);
   const out = [...by].sort((a, b) => b[1].length - a[1].length).map(([why, rows]) => `${many(rows.length, 'row')} left out: ${why} (row${rows.length === 1 ? '' : 's'} ${rows.slice(0, 3).map(n).join(', ')}${rows.length > 3 ? ' and more' : ''}).`);
+  out.unshift(...whole);
   if (examples) out.push(`${many(examples, 'example row')} of the blank sheet left out.`);
   return out;
 }

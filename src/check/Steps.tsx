@@ -23,12 +23,36 @@ export const LIMITS = [
 
 type N = 1 | 2 | 3;
 
+/** Bring what needs an answer to where it is seen, and put the focus on it: under its step's heading where both fit. */
+function bring(el: HTMLElement) {
+  const room = innerHeight - 70; // less the help bar
+  const box = el.getBoundingClientRect();
+  const step = el.closest('[data-step]') ?? el;
+  const together = box.bottom - step.getBoundingClientRect().top <= room;
+  (together ? step : el).scrollIntoView({ block: together || box.height > room ? 'start' : 'center' });
+  el.focus({ preventScroll: true });
+}
+/** Something a step waits for: a question, a column to choose, or the rows of PDFs. It has the focus when it comes. */
+function Need({ open, of, children }: { open: boolean; of: unknown; children: ReactNode }) {
+  const at = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const id = requestAnimationFrame(() => at.current?.offsetParent && bring(at.current));
+    return () => cancelAnimationFrame(id);
+  }, [open, of]);
+  return (
+    <div ref={at} tabIndex={-1} className="outline-none" data-need={open ? 'open' : 'done'}>
+      {children}
+    </div>
+  );
+}
+
 export function Steps({ p }: { p: CheckParts }) {
   const [noRates, setNoRates] = useState(false);
   const invoices = p.reads.invoices;
   const rates = p.reads.rates;
   const done1 = !!invoices?.items.length && !invoices?.refused && !p.review;
-  const haveRates = !!rates?.items.length && !rates?.refused && !p.rateReview && !p.asking;
+  const haveRates = !!rates?.items.length && !rates?.refused && !p.rateReview && !p.need('rates')?.open;
   // a rate file that was chosen and could not be read has to be put right or taken away first
   const done2 = haveRates || (noRates && !p.files.rates && !p.rateReview);
   const [open, setOpen] = useState<N>(() => (done1 ? (done2 ? 3 : 2) : 1));
@@ -37,6 +61,9 @@ export function Steps({ p }: { p: CheckParts }) {
     setOpen(n);
     // the keyboard and a screen reader move on with the page
     requestAnimationFrame(() => {
+      // what the step is waiting for comes before its heading
+      const need = document.querySelector<HTMLElement>(`#step-${n} [data-need='open']`);
+      if (need) return bring(need);
       heads.current[n]?.focus({ preventScroll: true });
       heads.current[n]?.scrollIntoView({ block: 'nearest' });
     });
@@ -59,8 +86,15 @@ export function Steps({ p }: { p: CheckParts }) {
 
   const read = (f: 'invoices' | 'rates') => {
     const r = p.reads[f];
-    if (!r || r.refused) return null;
+    // nothing is counted while its columns are not known: the step asks for them instead
+    if (!r || p.need(f)?.columns) return null;
     return { words: f === 'invoices' ? invoicesRead(r as NonNullable<typeof invoices>) : ratesRead(r as NonNullable<typeof rates>), out: leftOut(r.errors, p.files[f]?.examples ?? 0) };
+  };
+  const has = (f: 'invoices' | 'rates') => !!p.files[f] || !!(f === 'invoices' ? p.review : p.rateReview);
+  const needed = (f: 'invoices' | 'rates', review: ReactNode) => {
+    if (review) return <Need key="review" open of="review">{review}</Need>;
+    const n = p.need(f);
+    return n && <Need key={n.columns ? 'columns' : 'question'} open={n.open} of={p.files[f]?.rows}>{n.body}</Need>;
   };
   const step = (n: N, title: string, done: boolean, summary: ReactNode, locked: boolean, body: ReactNode) => (
     <li key={n} className="rounded-card border border-line bg-panel" data-step={n} data-done={done || undefined}>
@@ -125,27 +159,35 @@ export function Steps({ p }: { p: CheckParts }) {
         <ol className="space-y-3">
           {step(1, 'Add your invoices', done1, said('invoices'), false, (
             <>
-              <p className="max-w-[70ch] text-body">Bring the invoices your carriers sent you, from one month or more. PDF, Excel or CSV; as many PDFs as you like.</p>
-              <Picture f="invoices" />
+              {needed('invoices', p.review)}
+              {!has('invoices') && (
+                <>
+                  <p className="max-w-[70ch] text-body">Bring the invoices your carriers sent you, from one month or more. PDF, Excel or CSV; as many PDFs as you like.</p>
+                  <Picture f="invoices" />
+                </>
+              )}
               {p.slot('invoices')}
-              {p.review}
-              <Blank f="invoices" text="No list of your own? Fill in our blank invoice sheet" />
-              <p className="md:hidden">
+              {!has('invoices') && <Blank f="invoices" text="No list of your own? Fill in our blank invoice sheet" />}
+              {!has('invoices') && <p className="md:hidden">
                 <a className={big} href={mailto('', 'Check our freight invoices', `Open this on the computer where the invoices are:\n${PAGE}\n\nIt compares freight invoices with the agreed rates. The files stay in the browser.`)}>
                   Email this link to myself
                 </a>
                 <span className="mt-1 block text-small text-muted">For when your invoices are on another computer. It opens your own mail app.</span>
-              </p>
+              </p>}
             </>
           ))}
           {step(2, 'Add the rates you agreed', done2, said('rates') ?? (done2 ? <p>Going on without agreed rates. Prices will not be compared.</p> : null), !done1, (
             <>
-              <p className="max-w-[70ch] text-body">Bring the rate card, contract or quote that says what each carrier may charge. PDF, Excel or CSV.</p>
-              <Picture f="rates" />
+              {needed('rates', p.rateReview)}
+              {!has('rates') && (
+                <>
+                  <p className="max-w-[70ch] text-body">Bring the rate card, contract or quote that says what each carrier may charge. PDF, Excel or CSV.</p>
+                  <Picture f="rates" />
+                </>
+              )}
               {p.slot('rates')}
-              {p.rateReview}
-              <Blank f="rates" text="Rates only in emails? Copy them into our blank rate sheet" />
-              {!p.files.rates && !p.rateReview && (
+              {!has('rates') && <Blank f="rates" text="Rates only in emails? Copy them into our blank rate sheet" />}
+              {!has('rates') && (
                 <div className="border-t border-line pt-4">
                   <button type="button" className={big} onClick={() => (setNoRates(true), noRates ? go(3) : undefined)}>
                     I don’t have my rates to hand
@@ -266,20 +308,18 @@ function Blank({ f, text }: { f: Extract<ProspectFile, 'invoices' | 'rates'>; te
   );
 }
 
-/** What to do with the report, in order. */
-export function Next({ print }: { print?: ReactNode }) {
+/** What to do with the report, in order: under its figures, so it is on the screen with the answer. */
+export function Next({ buttons }: { buttons: ReactNode }) {
   return (
-    <section className="bg-bg px-5 pt-6" aria-labelledby="then">
-      <div className="mx-auto max-w-[1000px]">
-        <h2 id="then" className="text-section font-semibold">What to do next</h2>
-        <ol className="mt-2 max-w-[70ch] list-decimal space-y-1 pl-5 text-body">
-          <li><b className="font-semibold">Look at the evidence.</b> Every finding says which line it is about and what it was compared with. Open that invoice and check it yourself.</li>
-          <li><b className="font-semibold">Ask the carrier.</b> Send them the lines you agree with and ask for an explanation or a credit note.</li>
-          <li><b className="font-semibold">Print or save the report.</b> Closing this page clears it.</li>
-        </ol>
-        <p className="mt-2 text-body text-muted">Each finding is a question to raise, not proof of an overcharge.</p>
-        {print}
-      </div>
+    <section aria-labelledby="then">
+      <h2 id="then" className="text-section font-semibold">What to do next</h2>
+      <div className="mt-2">{buttons}</div>
+      <ol className="mt-3 max-w-[70ch] list-decimal space-y-1 pl-5 text-body">
+        <li><b className="font-semibold">Look at the evidence.</b> Every finding says which line it is about and what it was compared with. Open that invoice and check it yourself.</li>
+        <li><b className="font-semibold">Ask the carrier.</b> Send them the lines you agree with and ask for an explanation or a credit note.</li>
+        <li><b className="font-semibold">Print or save the report.</b> Closing this page clears it.</li>
+      </ol>
+      <p className="mt-2 text-body text-muted">Each finding is a question to raise, not proof of an overcharge.</p>
     </section>
   );
 }

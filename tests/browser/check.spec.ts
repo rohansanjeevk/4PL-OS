@@ -1,78 +1,23 @@
 // The public invoice check, check.html (#1621): built as it ships and served with the headers it ships with. The made-up company
 // is one press from its report; a visitor's own files are checked here, and no request carries them, nothing keeps them.
-import { createServer } from 'node:http';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { extname, join, normalize } from 'node:path';
-import type { AddressInfo } from 'node:net';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { build, type Plugin } from 'vite';
-import { contentSecurityPolicy } from '../../scripts/security-headers.mjs';
-import { ARTIFACT_DIR } from './fixtures';
+import { checkSite, csv, csvRows } from './_checksite';
+import { ORDINARY } from '../logic/_ordinaryfiles';
 
 const shots = process.env.SHOTS;
-const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png' };
-let dir = '';
 let url = '';
 let stop = () => {};
-/**
- * The readers and audit with what #1628 adds to them, by the agreed names, put on by a word in the file. For the page alone, until
- * that work is in; then these tests read real files instead.
- */
-const standIn: Plugin = {
-  name: 'stand-in-for-1628',
-  enforce: 'pre',
-  transform(code, id) {
-    if (!id.endsWith('/kernel/prospect.ts')) return;
-    for (const f of ['readProspectInvoices', 'readProspectRates', 'auditProspect']) {
-      if (!code.includes(`export function ${f}(`)) throw new Error(`${f} is not where the stand-in expects it`);
-      code = code.replace(`export function ${f}(`, `function ${f}Real(`);
-    }
-    return `${code}
-export function readProspectInvoices(rows, m) {
-  const r = readProspectInvoicesReal(rows, m);
-  const all = JSON.stringify(rows);
-  if (m.charge === 'Vehicle') { const why = '“Vehicle” holds 32 FT MXL and 20 FT, which are not charges.'; return { ...r, refused: { column: 'Vehicle', field: 'charge', why }, errors: [{ row: 1, msg: why }, ...r.errors] }; }
-  if (all.includes('REGISTER')) return { ...r, readAs: { bills: 3, chargesEach: 4, charges: ['Freight', 'Loading', 'Unloading', 'Toll'], tax: ['GST'], leftOut: ['Remarks'], total: 'Net payable' } };
-  return r;
-}
-export function readProspectRates(rows, m) { const r = readProspectRatesReal(rows, m); return JSON.stringify(rows).includes('FREIGHTONLY') ? { ...r, askListsAll: true } : r; }
-export function auditProspect(pack, now) {
-  const r = auditProspectReal(pack, now);
-  if (pack.lines.some((l) => l.charge === 'HELD')) return { ...r, findings: [], byKind: [], recoverableInr: 0, billedInr: 0, held: { cause: 'Every amount came out as something to ask about, so the Amount column is probably the bill total.', fix: 'Open “Columns” and choose the column that holds the freight.' }, queries: [{ id: 'q', kind: 'sent-twice', carrier: 'Zqxroad', invoice: 'ZQX/2', date: now, ref: '', ccy: 'INR', amount: 20000, amountInr: 20000, why: 'Sent on 6 Dec and again on 9 Dec' }] };
-  return { ...r, assumptions: [...r.assumptions, 'listsAll: ' + pack.listsAll] };
-}`;
-  },
-};
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(async () => {
   test.setTimeout(180_000);
-  dir = mkdtempSync(join(tmpdir(), 'check-'));
-  const make = (out: string, plugins: Plugin[] = []) => build({ plugins, logLevel: 'error', publicDir: false, build: { outDir: join(dir, out), emptyOutDir: true, rollupOptions: { input: { check: join(process.cwd(), 'check.html') } } } });
-  await make('real');
-  await make('standin', [standIn]);
-  const csp = contentSecurityPolicy(undefined, undefined).replace(/;\s*upgrade-insecure-requests/, '');
-  const server = createServer((req, res) => {
-    const path = normalize(decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname));
-    // each build has its own hashed files, so both can be served from one address
-    const built = (name: string) => [join(dir, 'real', name), join(dir, 'standin', name)].find((f) => existsSync(f)) ?? join(dir, 'real', name);
-    // the PDF and scan readers are copied beside the pages by scripts/vendor.mjs; the bundle under test has the same copy
-    const file = path === '/check' ? join(dir, 'real/check.html') : path === '/check-standin' ? join(dir, 'standin/check.html') : path.startsWith('/vendor/') ? join(ARTIFACT_DIR, path) : path === '/favicon.svg' ? 'public/favicon.svg' : built(path);
-    if (path.includes('..') || !existsSync(file) || !statSync(file).isFile()) return void res.writeHead(404).end();
-    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-security-policy': csp, 'referrer-policy': 'no-referrer' }).end(readFileSync(file));
-  });
-  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
-  url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/check`;
-  stop = () => (server.closeAllConnections(), void server.close());
+  ({ url, stop } = await checkSite());
 });
-test.afterAll(() => {
-  stop();
-  if (dir) rmSync(dir, { recursive: true, force: true });
-});
+test.afterAll(() => stop());
 
 interface Seen { requests: { url: string; method: string; body: string }[]; errors: string[] }
 /** Every request, with what it carries, and every error or blocked thing. */
-async function open(page: Page, at = url): Promise<Seen> {
+async function open(page: Page): Promise<Seen> {
   const seen: Seen = { requests: [], errors: [] };
   page.context().on('request', (r) => seen.requests.push({ url: r.url(), method: r.method(), body: r.postData() ?? '' }));
   page.on('websocket', (w) => seen.requests.push({ url: w.url(), method: 'WEBSOCKET', body: 'socket' }));
@@ -80,12 +25,14 @@ async function open(page: Page, at = url): Promise<Seen> {
   page.on('console', (m) => m.type() === 'error' && seen.errors.push(m.text()));
   // a beacon is not always seen as a request
   await page.addInitScript(() => { navigator.sendBeacon = () => { throw new Error('a beacon was sent'); }; });
-  await page.goto(at);
+  await page.goto(url);
   await expect(page.getByRole('heading', { name: 'Check your own invoices' })).toBeVisible();
   return seen;
 }
 const report = (page: Page) => page.getByTestId('prospect-report');
 const step = (page: Page, n: number) => page.locator(`[data-step="${n}"] h3 button`);
+/** The rates in these files are for freight only, so the page asks whether that is all that was agreed. */
+const notSure = (page: Page) => page.getByTestId('lists-all').getByRole('button', { name: 'Not sure' });
 const run = (page: Page) => page.getByRole('button', { name: /^(Check my invoices|Check again)$/ });
 /** What the browser keeps for this address: names of everything, and all of its text. */
 const kept = (page: Page) =>
@@ -103,7 +50,6 @@ const INVOICES = [
   'ZQX/3,Zqxroad Carriers Pvt Ltd,09-Dec-2026,ZQXLR2,Pune,Chakan,32 ft MXL,Freight,"20,000",Rs.',
 ].join('\n');
 const RATES = ['Carrier,Origin,Destination,Per,Equipment,Rate,Currency', 'Zqxroad Carriers,Pune,Chakan,trip,32 ft MXL,20000,INR'].join('\n');
-const csv = (name: string, text: string) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
 
 test('the answer, then one press, shows the made-up company’s report, marked as made up', async ({ page }) => {
   const seen = await open(page);
@@ -112,7 +58,7 @@ test('the answer, then one press, shows the made-up company’s report, marked a
   await page.getByRole('button', { name: /six months of made-up/ }).click();
   await expect(report(page)).toBeVisible({ timeout: 30_000 });
   await expect(report(page)).toContainText('Sample data: every carrier, invoice and rate here is made up');
-  await expect(page.getByTestId('prospect-headline')).toContainText(/^₹[\d,]+ to ask about, out of ₹[\d,]+ billed, compared with the rates you gave\.$/);
+  await expect(page.getByTestId('prospect-headline')).toContainText(/^₹[\d,]+ to ask about, out of ₹[\d,]+ billed, compared with the rates you gave\. 2 things are also worth a look, below\.$/);
   await expect(report(page)).toBeInViewport();
   await expect(report(page)).toContainText('Demurrage: a charge for leaving a container at the port after the free days.');
   await expect(report(page)).not.toContainText(/\bequipment\b|milestone|recoverabl|recovery|the contract/i);
@@ -170,6 +116,7 @@ test('own files are checked here: no request carries them and nothing keeps them
   await page.getByLabel('Rate cards and contracts file').setInputFiles(csv('zqxrates.csv', RATES));
   await expect(report(page)).toHaveCount(0);
   await expect(page.getByTestId('understood-2')).toContainText('1 rate from 1 carrier, for 1 route.');
+  await notSure(page).click();
   await run(page).click();
   await expect(page.getByTestId('prospect-headline')).toContainText('compared with the rates you gave');
   await expect(report(page).getByRole('table', { name: 'Findings' })).toContainText('ZQXLR1');
@@ -193,6 +140,117 @@ test('own files are checked here: no request carries them and nothing keeps them
   expect(/zqx/i.test(await page.content())).toBe(false);
   expect(await kept(page)).toEqual(NOTHING);
   expect(seen.errors).toEqual([]);
+});
+
+const OWN = [
+  'Bill No,Bill Date,Transporter,LR No,From,To,Vehicle Type,Freight,Detention,Taxable Value,GST @5%,Total Amount',
+  'SR/1101,02/11/2026,Sahyadri Roadlines,LR-5501,Pune,Delhi,32 ft MXL,45000,0,45000,2250,47250',
+  'SR/1102,04/11/2026,Sahyadri Roadlines,LR-5502,Pune,Delhi,32 ft MXL,48500,0,48500,2425,50925',
+  'SR/1103,07/11/2026,Sahyadri Roadlines,LR-5503,Pune,Chennai,32 ft MXL,38000,2000,40000,2000,42000',
+].join('\n');
+const OWN_RATES = ['Transporter,From,To,Vehicle Type,Rate per trip', 'Sahyadri Roadlines,Pune,Delhi,32 ft MXL,45000', 'Sahyadri Roadlines,Pune,Chennai,32 ft MXL,38000'].join('\n');
+/** The part of a step that waits for an answer: it has the focus, and all of it is on the screen above the help bar. */
+async function waitsInView(page: Page, n: number) {
+  const need = page.locator(`#step-${n} [data-need="open"]`);
+  await expect(need).toBeFocused();
+  await expect(need).toBeInViewport({ ratio: 1 });
+  const [box, help] = [(await need.boundingBox())!, (await page.getByRole('complementary', { name: 'Help' }).boundingBox())!];
+  expect(box.y + box.height, 'and not under the help bar').toBeLessThanOrEqual(help.y + 1);
+}
+
+test('on a phone the question comes to the person, and the report opens on the answer', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const seen = await open(page);
+  await page.getByLabel('Carrier invoices file').setInputFiles(csv('inv.csv', OWN));
+  await expect(step(page, 2)).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('table', { name: 'Example of a rate sheet' })).toBeVisible();
+  await page.getByLabel('Rate cards and contracts file').setInputFiles(csv('rates.csv', OWN_RATES));
+  await waitsInView(page, 2);
+  await expect(page.getByTestId('lists-all')).toBeInViewport({ ratio: 1 });
+  if (shots) await page.screenshot({ path: `${shots}/five-question-390.png` });
+  await expect(page.getByRole('table', { name: 'Example of a rate sheet' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /blank rate sheet/ })).toHaveCount(0);
+  await notSure(page).click();
+  await expect(step(page, 3)).toBeFocused();
+  await run(page).click();
+  await expect(report(page)).toBeVisible();
+  await page.waitForTimeout(900); // the page glides to the report
+  // no name was typed, so none is made up
+  await expect(report(page).getByRole('heading', { level: 2 }).first()).toHaveText('Freight invoice audit');
+  const top = async (l: Locator) => (await l.boundingBox())!.y;
+  const figures = page.getByTestId('prospect-figures');
+  const print = page.getByRole('button', { name: 'Print or save as PDF' });
+  const order = [await top(page.getByTestId('prospect-headline')), await top(figures), await top(page.getByRole('heading', { name: 'What to do next' })), await top(print), await top(report(page).getByRole('heading', { name: 'What to ask about' }))];
+  expect(order, 'the answer, its figures, what to do, then the findings').toEqual([...order].sort((a, b) => a - b));
+  // two by two
+  const [a, b, c, d] = await figures.locator('> div').evaluateAll((e) => e.map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y)]; }));
+  expect([a[1] === b[1], c[1] === d[1], a[0] === c[0], b[0] === d[0], c[1] > a[1]]).toEqual([true, true, true, true, true]);
+  await expect(page.getByTestId('prospect-headline')).toBeInViewport({ ratio: 1 });
+  await expect(print, 'the buttons are on the first screen of the report').toBeInViewport({ ratio: 1 });
+  if (shots) await page.screenshot({ path: `${shots}/five-report-390.png` });
+  const wait = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download Excel' }).click();
+  const d1 = await wait;
+  expect(d1.suggestedFilename()).toMatch(/^invoice-audit-\d{4}-\d\d-\d\d\.xlsx$/);
+  const { read, utils } = await import('xlsx');
+  const wb = read(readFileSync(await d1.path()), { type: 'buffer' });
+  const text = wb.SheetNames.map((x) => utils.sheet_to_csv(wb.Sheets[x])).join(' ');
+  expect(text).toContain('Invoice audit, ');
+  expect(text).not.toMatch(/audit for ,|your company|prospect/i);
+  expect(seen.errors).toEqual([]);
+});
+
+test('a file with columns missing: one sentence, and only the choices that are needed', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const seen = await open(page);
+  const file = page.getByLabel('Carrier invoices file');
+  const needs = page.getByTestId('columns-invoices');
+  const asked = needs.locator('select:visible');
+  await file.setInputFiles(csv('junk.csv', 'Name,City\nRavi,Pune'));
+  await expect(needs.getByRole('status')).toHaveText('We looked for invoice number, carrier, invoice date, shipment reference, origin, destination, charge and amount in the headings of junk.csv and did not find them. Choose the column that holds each, or choose another file.');
+  await expect(asked).toHaveCount(8);
+  await expect(page.locator('[data-step="1"]')).not.toContainText(/left out|row 1|rows read|could be read/i);
+  await expect(page.getByRole('table', { name: 'Example of an invoice sheet' })).toHaveCount(0);
+  await expect(page.locator('#step-1 [data-need="open"]')).toBeFocused();
+  await expect(needs.getByRole('status')).toBeInViewport({ ratio: 1 });
+  if (shots) await page.screenshot({ path: `${shots}/five-junk-390.png` });
+  await needs.getByText('More columns').click();
+  await expect(asked).toHaveCount(16);
+
+  // two headings the reader does not know: two choices, and the first stays where it is while the second is chosen
+  await file.setInputFiles(csv('odd.csv', INVOICES.replace('Bill No', 'Zed one').replace('Particulars', 'Zed two')));
+  await expect(needs.getByRole('status')).toContainText('We looked for invoice number and charge in the headings of odd.csv and did not find them.');
+  await expect(asked).toHaveCount(2);
+  await waitsInView(page, 1);
+  if (shots) await page.screenshot({ path: `${shots}/five-two-390.png` });
+  const first = page.getByLabel('Column for Invoice number');
+  await first.focus();
+  await first.selectOption('Zed one');
+  await expect(first).toBeFocused();
+  await expect(asked).toHaveCount(2);
+  await expect(needs.getByRole('status')).toContainText('We looked for charge in the headings of odd.csv and did not find it. Choose the column that holds it,');
+  await page.getByLabel('Column for Charge').selectOption('Zed two');
+  await expect(page.getByTestId('understood-1')).toContainText('3 invoices from 1 carrier');
+  await expect(step(page, 2)).toBeFocused();
+
+  // one heading twice is put right in the file: said once, as it is, with nothing to choose
+  await step(page, 1).click();
+  await file.setInputFiles(csv('twice.csv', INVOICES.replace('Currency', 'Amount')));
+  await expect(page.getByTestId('understood-1')).toContainText('Repeated column heading "Amount"; rename the columns so each has a distinct name.');
+  await expect(page.getByTestId('understood-1')).not.toContainText('left out');
+  await expect(needs).toHaveCount(0);
+  expect(seen.errors).toEqual([]);
+});
+
+test('the made-up company from a phone’s own button', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await page.getByRole('button', { name: 'Show me' }).click();
+  await page.getByRole('button', { name: 'See a full report' }).click();
+  await expect(report(page)).toContainText('Sample data', { timeout: 30_000 });
+  await page.waitForTimeout(900);
+  await expect(page.getByTestId('prospect-headline')).toBeInViewport({ ratio: 1 });
+  if (shots) await page.screenshot({ path: `${shots}/five-sample-390.png` });
 });
 
 test('a PDF brings its reader only when it is chosen, under the same policy', async ({ page }) => {
@@ -223,6 +281,8 @@ test('many PDFs on a phone: only what is in doubt is shown, and the confirm butt
   const review = page.getByRole('region', { name: 'Check the PDF invoices' });
   const confirm = review.getByRole('button', { name: /^Confirm \d+ rows$/ });
   await expect(confirm).toBeVisible({ timeout: 120_000 });
+  await expect(page.locator('#step-1 [data-need="open"]'), 'the rows to confirm have the focus').toBeFocused();
+  await expect(page.getByRole('table', { name: 'Example of an invoice sheet' })).toHaveCount(0);
   // at the top of the list, with nothing scrolled: the button and its count are on the screen, above the help bar
   await review.evaluate((e) => e.scrollIntoView({ block: 'start' }));
   await expect(confirm).toBeInViewport({ ratio: 1 });
@@ -270,6 +330,7 @@ test('the blank sheets: filled in, they need no matching, and their examples are
   await expect(first).toContainText('2 example rows of the blank sheet left out.');
   await page.getByLabel('Rate cards and contracts file').setInputFiles(await fill('Rates only in emails? Copy them into our blank rate sheet', [['Konkan Roadways', 'Pune', 'Delhi', '45000', 'Freight', 'trip', '32 ft MXL', 'INR', '01 Apr 2026', '31 Mar 2027']]));
   await expect(page.getByTestId('understood-2')).toContainText('1 rate from 1 carrier, for 1 route.');
+  await notSure(page).click();
   await run(page).click();
   await expect(page.getByTestId('prospect-headline')).toContainText('₹7,000 to ask about, out of ₹52,000 billed');
   await expect(report(page)).not.toContainText('Sample Roadways');
@@ -294,8 +355,10 @@ const PARTS = async (page: Page, name: string) => {
     await page.screenshot({ path: `${shots}/${name}-${w}.png` });
   }
 };
-test('what the readers say of a file: a register read back, a column refused in its place, a question on the rates, a held result', async ({ page }) => {
-  const seen = await open(page, `${url}-standin`);
+const ordinary = (name: string) => ORDINARY.find((o) => o.name === name)!;
+test('what the readers say of a file: a column refused in its place, a register read back, a question on the rates, a held result', async ({ page }) => {
+  test.setTimeout(90_000);
+  const seen = await open(page);
   const file = page.getByLabel('Carrier invoices file');
   const parts = async (name: string, at: Locator) => {
     if (!shots) return;
@@ -308,31 +371,36 @@ test('what the readers say of a file: a register read back, a column refused in 
     await page.setViewportSize({ width: 1440, height: 1000 });
   };
   // a column that cannot be the charge: said once, beside the column, and the step stays open
-  const odd = INVOICES.replace('Vehicle Type,Particulars', 'Vehicle,Line text');
-  await file.setInputFiles(csv('odd.csv', odd));
-  const col = page.getByLabel('Column for Charge');
-  await col.selectOption('Vehicle');
+  const bills = ordinary('no vehicle on the bill').invoices;
+  await file.setInputFiles(csvRows('bills.csv', [[...bills[0], 'Vehicle Type'], ...bills.slice(1).map((x, i) => [...x, i ? '20 FT' : '32 FT MXL'])]));
+  await step(page, 1).click();
+  const col = page.getByLabel('Column for Charge', { exact: true });
+  await page.locator('[data-step="1"]').getByText('Columns', { exact: true }).click();
+  await col.selectOption('Vehicle Type');
   const refused = page.getByTestId('refused-invoices');
-  await expect(refused).toHaveText('“Vehicle” holds 32 FT MXL and 20 FT, which are not charges. Choose another column for Charge, below.');
-  await expect(page.getByText('32 FT MXL and 20 FT')).toHaveCount(1);
+  // the same column for two things: both choices are shown, since either may be the wrong one
+  await expect(refused).toHaveText('“Vehicle Type” is chosen for both Charge and Truck or container type. Choose a different column for one of them.');
+  await expect(page.getByTestId('columns-invoices').locator('select:visible')).toHaveCount(2);
+  await page.getByLabel('Column for Truck or container type').selectOption('');
+  await expect(refused).toContainText(/which are not charges.*Choose another column for Charge, below\./);
+  await expect(page.getByText(/which are not charges/)).toHaveCount(1);
   await expect(col).toHaveAttribute('aria-invalid', 'true');
   await expect(col).toBeVisible();
   await expect(step(page, 1)).toHaveAttribute('aria-expanded', 'true');
   await expect(step(page, 2)).toBeDisabled();
   await parts('refused', refused);
-  await col.selectOption('Line text');
+  await col.selectOption('Particulars');
   await expect(refused).toHaveCount(0);
-  await expect(step(page, 2)).toHaveAttribute('aria-expanded', 'true');
+  await expect(step(page, 2)).toBeEnabled();
 
-  // a register, as it was read
-  await step(page, 1).click();
-  await file.setInputFiles(csv('register.csv', INVOICES.replaceAll('ZQXLR1', 'REGISTER')));
-  await expect(page.getByTestId('understood-1')).toContainText('Read as: 3 bills, 4 charges each.');
-  await expect(page.getByTestId('understood-1')).toContainText('Left out: Remarks');
+  // a register, as it was read, and rates with freight only: the next step waits for an answer, and the audit is given it
+  const o = ordinary('rates for freight only, said to be complete');
+  await page.getByRole('button', { name: 'Clear my files and start again' }).click();
+  await file.setInputFiles(csvRows('register.csv', o.invoices));
+  await expect(page.getByTestId('understood-1')).toContainText('Read as: 2 bills, up to 2 charges each.');
   await parts('read-as', page.getByTestId('read-as'));
-
-  // rates with freight only: the next step waits for an answer, and the audit is given it
-  await page.getByLabel('Rate cards and contracts file').setInputFiles(csv('rates.csv', `${RATES}\nFREIGHTONLY,Pune,Nashik,trip,32 ft MXL,9000,INR`));
+  const rates = page.getByLabel('Rate cards and contracts file');
+  await rates.setInputFiles(csvRows('rates.csv', o.rates));
   const ask = page.getByTestId('lists-all');
   await expect(ask).toContainText('Does this file list every charge you agreed?');
   await expect(step(page, 3)).toBeDisabled();
@@ -340,27 +408,59 @@ test('what the readers say of a file: a register read back, a column refused in 
   await ask.getByRole('button', { name: 'Not sure' }).click();
   await expect(step(page, 3)).toHaveAttribute('aria-expanded', 'true');
   await run(page).click();
-  await expect(report(page)).toContainText('listsAll: unsure');
+  await expect(page.getByTestId('prospect-headline')).toHaveText('Nothing to ask about was found in the ₹59,955 billed, compared with the rates you gave. ₹2,100 was not checked.');
+  // nothing found is said in words, not as a red ₹0
+  await expect(report(page).locator('.text-red')).toHaveCount(0);
+  await expect(report(page).locator('.text-page').first()).toHaveText('Nothing to ask about');
+  await parts('nothing', report(page).locator('.text-page').first());
   // another answer clears the report it did not make
   await step(page, 2).click();
   await expect(ask.getByRole('button', { name: 'Not sure' })).toHaveAttribute('aria-pressed', 'true');
   await ask.getByRole('button', { name: 'Yes', exact: true }).click();
   await expect(report(page)).toHaveCount(0);
+  if (!(await run(page).isVisible())) await step(page, 3).click();
+  await run(page).click();
+  await expect(page.getByTestId('prospect-headline')).toContainText('₹2,100 to ask about');
 
   // a result that cannot be right: the cause, no figure, nothing to print or save, and the bill sent twice with no amount
-  await step(page, 1).click();
-  await file.setInputFiles(csv('held.csv', INVOICES.replaceAll('Freight', 'HELD')));
+  const d = ordinary('dollar rates with no currency');
+  await page.getByRole('button', { name: 'Clear my files and start again' }).click();
+  await file.setInputFiles(csvRows('held.csv', [...d.invoices, d.invoices[1]]));
+  await rates.setInputFiles(csvRows('rates.csv', d.rates));
+  await ask.getByRole('button', { name: 'Not sure' }).click();
   await run(page).click();
   const held = page.getByTestId('check-held');
   await expect(held).toContainText('This doesn’t look right yet');
-  await expect(held).toContainText('probably the bill total');
-  await expect(held.getByRole('list', { name: 'Bills that look sent twice' })).toContainText('Zqxroad, ZQX/2. Sent on 6 Dec and again on 9 Dec.');
+  await expect(held).toContainText('times the agreed rate');
+  await expect(held.getByRole('list', { name: 'Bills that look sent twice' }).getByRole('listitem')).toHaveCount(1);
   await expect(held).not.toContainText('₹');
   await expect(report(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Print|Download Excel/ })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'What to do next' })).toHaveCount(0);
   await parts('held', held);
   expect(seen.errors).toEqual([]);
+});
+
+test('the whole report prints, and nothing but the report', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(() => { window.print = () => {}; });
+  await open(page);
+  await page.getByRole('button', { name: 'Show me' }).click();
+  await page.getByRole('button', { name: /six months of made-up/ }).click();
+  await expect(report(page)).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Print or save as PDF' }).click();
+  const pdf = await page.pdf({ format: 'A4' });
+  if (shots) writeFileSync(`${shots}/print.pdf`, pdf);
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const doc = await getDocument({ data: new Uint8Array(pdf) }).promise;
+  let text = '';
+  for (let i = 1; i <= doc.numPages; i++) text += `${(await (await doc.getPage(i)).getTextContent()).items.map((x) => ('str' in x ? x.str : '')).join(' ')} `;
+  text = text.replace(/\s+/g, ' ');
+  expect(doc.numPages).toBeGreaterThan(1);
+  for (const part of ['What to ask about', 'By carrier', 'read in the browser and not stored']) expect(text, `the print has "${part}"`).toContain(part);
+  // the reader of this test gives the curly apostrophe as another character; on paper it is right
+  expect(text).toMatch(/What this can\W*t tell you/);
+  expect(text).not.toMatch(/Stuck\?|Try the whole app|Some of these lines are wrong|What to do next|Download Excel/);
 });
 
 test('all three steps with the keyboard alone, on a phone’s width', async ({ page }) => {
@@ -386,6 +486,9 @@ test('all three steps with the keyboard alone, on a phone’s width', async ({ p
   await PARTS(page, 'step-2');
   await page.setViewportSize({ width: 390, height: 844 });
   await choose(/^Rate cards and contracts file$/, csv('rates.csv', RATES));
+  await expect(notSure(page)).toBeVisible();
+  await tabTo(page, /^Not sure$/);
+  await page.keyboard.press('Enter');
   await expect.poll(focused).toBe('3');
   await step(page, 1).evaluate((e) => e.scrollIntoView({ block: 'start' }));
   await PARTS(page, 'step-3');

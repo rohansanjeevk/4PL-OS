@@ -77,7 +77,7 @@ export function askSheets(r: ProspectReport, who: string, from?: Record<number, 
   return reportSheets(mine, who, from, WORDS).map((s, i) => ({
     ...s,
     title: asking(s.title),
-    note: asking((s.note ?? '').replace(/Lines with a finding: .*$/, `${lines.count} ${lines.what}.`)),
+    note: asking((s.note ?? '').replace(/^Invoice audit for , /, 'Invoice audit, ').replace(/Lines with a finding: .*$/, `${lines.count} ${lines.what}.`)),
     columns: s.columns.map((c) => ({ ...c, label: asking(c.label) })),
     rows: s.rows.map((row, k) => ({ ...Object.fromEntries(Object.entries(row).map(([key, v]) => [key, typeof v === 'string' && key !== 'id' ? asking(v) : v])), ...(i === 1 ? { kind: askTitle(r.findings[k]) } : {}) })),
   }));
