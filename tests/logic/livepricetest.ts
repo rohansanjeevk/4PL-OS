@@ -42,14 +42,17 @@ const refusal = (e: KernelEvent, evs: KernelEvent[], ws: 'live' | 'sandbox' = 'l
 // every figure the formula gives for this load, whoever would carry it
 const leg = { mode: 'road' as const, from: 'BHW', to: 'GGN', transitH: 48 };
 const formula = PARTIES.filter((p) => p.kind === 'road').map((p) => quote(p.id, leg, eq, 8000, 30, 'T-ORI'));
-const shows = (x: unknown) => { const s = JSON.stringify(x) + String(x); return formula.filter((q) => s.includes(String(q.rate)) || s.includes(q.rate.toLocaleString('en-IN'))).map((q) => q.rate); };
+const formulaAmounts = (amounts: readonly (number | undefined)[]) => formula.filter((q) => amounts.some((amount) => amount === q.rate)).map((q) => q.rate);
+// Letters contain dates and references too: only currency amounts are prices, not arbitrary digits in prose.
+const letterAmounts = (text: string) => [...text.matchAll(/(?:₹|\bINR\s*)\s*(\d[\d,]*(?:\.\d+)?)/gi)].map((m) => Number(m[1].replace(/,/g, '')));
+const packAmounts = (p: ReturnType<typeof buildPack>) => [p.amount, ...p.lines.flatMap((l) => [l.billed, l.payable, l.disputed])];
 const asRanked = (partyId: string, over: Partial<Ranked> = {}) => ({ ...rankLeg(book(start).load, 1, 8000, 30, none, undefined, 0, undefined, [{ id: partyId }])[0], ...over });
 
 // ---- 1. the offer and the tender
 const { load, ctx } = book(start);
 ok('the formula gives figures to look for', formula.length > 3 && formula.every((q) => q.rate > 1000));
 const o = legOffers(load, 1, none, ctx);
-ok('with no agreed rate a live load shows no price at all', o.basis === 'none' && !o.ranked.length && !shows(o).length);
+ok('with no agreed rate a live load shows no price at all', o.basis === 'none' && !o.ranked.length && !formulaAmounts(o.ranked.flatMap((q) => [q.rate, q.rateInr])).length);
 ok('the team’s own carrier comes first, and the ones that come with the app are marked as not theirs', o.noRate[0].partyId === 'SFX' && !o.noRate[0].listed && ['DLV', 'TCI', 'VRL'].every((p) => o.noRate.find((x) => x.partyId === p)?.listed));
 ok('a live load asked about with no rate cards at hand has no price either', legOffers(load, 1, none, null).basis === 'none');
 ok('a formula price cannot be sent to any carrier, by a person or by an agent', formula.every((q) => refusal(tenderEvent(load, 1, asRanked(q.partyId), 'ana'), start) && refusal(tenderEvent(load, 1, asRanked(q.partyId), 'system', 'system'), start)));
@@ -94,13 +97,16 @@ const was = (old as Extract<KernelEvent, { type: 'TENDER_SENT' }>).tender.rate;
 const a = run(old);
 ok('a tender sent before at a formula price stays on record as it was, and is called that', a.load.legs[0].accepted?.formula === true && a.load.legs[0].accepted.rate === was && a.load.status === 'Booked');
 ok('its price is not an agreed cost', a.price.inr === 0 && a.price.formula.join() === '1' && loadCost(a.load, none) === 0 && a.load.costInr === 0);
-ok('the invoice is not checked against it, and says why', a.contract.source === 'none' && !shows(a.contract).length && !shows(a.inv.matches).length && a.inv.overbilled === 0 && /formula, not an agreement/.test(a.inv.matches[0].why), JSON.stringify(a.inv.matches));
-ok('and no letter quotes it', !shows(a.pack).length && !shows(a.letter.body).length && a.pack.lines.every((l) => l.basis?.kind !== 'tender'), a.letter.body);
+ok('the invoice is not checked against it, and says why', a.contract.source === 'none' && !formulaAmounts(a.contract.expected.map((x) => x.amount)).length && !formulaAmounts(a.inv.matches.map((x) => x.expected)).length && a.inv.overbilled === 0 && /formula, not an agreement/.test(a.inv.matches[0].why), JSON.stringify(a.inv.matches));
+ok('and no letter quotes it', !formulaAmounts(packAmounts(a.pack)).length && !formulaAmounts(letterAmounts(a.letter.body)).length && a.pack.lines.every((l) => l.basis?.kind !== 'tender'), a.letter.body);
+const collisionPack = { ...a.pack, date: 1798346188000 };
+ok('a timestamp containing a formula price is not itself a price', JSON.stringify(collisionPack).includes('83461') && formula.some((q) => q.rate === 83461) && !formulaAmounts(packAmounts(collisionPack)).length);
+ok('the check still catches a formula price in a monetary field or letter', formulaAmounts(packAmounts({ ...collisionPack, amount: 83461 })).includes(83461) && formulaAmounts(letterAmounts('Billed ₹83,461.00.')).includes(83461) && !formulaAmounts(letterAmounts('Invoice 83461, timestamp 1798346188000.')).length);
 ok('an agent cannot book on it; a person can', !!refusal(E({ type: 'LOAD_BOOKED', loadId: 'L1', bookedShipmentId: 'S1' }, 'system'), [...start, old, accept(old)]) && refusal(E({ type: 'LOAD_BOOKED', loadId: 'L1', bookedShipmentId: 'S1' }), [...start, old, accept(old)]) === '');
 const tid = (old as Extract<KernelEvent, { type: 'TENDER_SENT' }>).tender.id;
 const set = (rate: number, actor = 'ana') => E({ type: 'TENDER_PRICE_SET', tenderId: tid, loadId: 'L1', rate, ccy: 'INR', rateInr: rate }, actor);
 const c = run(old, [set(47_250)]);
-ok('replaced by a person, the new price is the agreed one everywhere', c.load.legs[0].accepted?.settled?.by === 'ana' && c.load.legs[0].accepted.settled.was.rate === was && c.price.inr === 47_250 && c.contract.expected[0].amount === 47_250 && c.inv.matches[0].variance === 4_750 && /47,250/.test(c.letter.body) && !shows(c.letter.body).length);
+ok('replaced by a person, the new price is the agreed one everywhere', c.load.legs[0].accepted?.settled?.by === 'ana' && c.load.legs[0].accepted.settled.was.rate === was && c.price.inr === 47_250 && c.contract.expected[0].amount === 47_250 && c.inv.matches[0].variance === 4_750 && /47,250/.test(c.letter.body) && !formulaAmounts(letterAmounts(c.letter.body)).length);
 ok('confirmed by a person, the same figure is an agreement', run(old, [set(was)]).contract.expected[0].amount === was);
 ok('nobody but a person confirms', !!refusal(set(was, 'system'), start) && !!refusal(set(0), start));
 const t2 = at({ ...(tenderEvent(load, 1, typedOffer(load, 1, 'DLV', 50_000, 'INR', none), 'ana') as object) } as KernelEvent);
