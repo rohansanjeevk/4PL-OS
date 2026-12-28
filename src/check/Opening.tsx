@@ -4,17 +4,18 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AGREED, BEFORE_TAX, CARRIER, check, CUSTOMER, LINES, NUMBER, rupees, TOTAL, type Mistake } from './practice';
 import './check.css';
 
-type State = { at: 'play' } | { at: 'checking' } | { at: 'failed' } | { at: 'done'; found: Mistake[]; shown: boolean };
+type State = { at: 'play' } | { at: 'checking' } | { at: 'failed' } | { at: 'done'; found: Mistake[] };
 
 export default function Opening({ onSample, onOwn }: { onSample: () => void; onOwn: () => void }) {
   const [marked, setMarked] = useState<ReadonlySet<number>>(new Set());
   const [state, setState] = useState<State>({ at: 'play' });
+  const [count, setCount] = useState<number | null>(null); // how many lines are wrong, once the check has said so
   const head = useRef<HTMLHeadingElement>(null);
   const done = state.at === 'done';
 
-  // the check's code comes while the visitor reads, so the answer is there when it is asked for
+  // the check runs while the visitor reads: it says how many there are to find, and the answer is there when it is asked for
   useEffect(() => {
-    const t = setTimeout(() => void import('@/kernel/prospect').catch(() => undefined), 1200);
+    const t = setTimeout(() => void check().then((f) => setCount(f.length), () => undefined), 1200);
     return () => clearTimeout(t);
   }, []);
   useEffect(() => {
@@ -29,21 +30,22 @@ export default function Opening({ onSample, onOwn }: { onSample: () => void; onO
       if (!n.delete(i)) n.add(i);
       return n;
     });
-  const run = async (shown: boolean) => {
+  const run = async () => {
     setState({ at: 'checking' });
     try {
-      setState({ at: 'done', found: await check(), shown });
+      setState({ at: 'done', found: await check() });
     } catch {
       setState({ at: 'failed' });
     }
   };
   const again = () => {
+    head.current?.focus();
     setMarked(new Set());
     setState({ at: 'play' });
   };
 
   const found = state.at === 'done' ? state.found : [];
-  const showed = state.at === 'done' && state.shown && !marked.size; // asked for the answer without trying
+  const showed = done && !marked.size; // asked for the answer without trying
   const by = new Map(found.map((f) => [f.line, f]));
   const got = found.filter((f) => marked.has(f.line)).length;
   const wrongly = done ? [...marked].filter((i) => !by.has(i)).length : 0;
@@ -52,7 +54,7 @@ export default function Opening({ onSample, onOwn }: { onSample: () => void; onO
   return (
     <section className="ck" data-at={state.at} aria-label="Find the mistakes on a freight invoice">
       <div className="ck-side">
-        <p className="ck-name">Freight invoice check</p>
+        <p className="ck-name">Check a freight invoice against what was agreed</p>
         {done ? (
           <>
             <h1 ref={head} tabIndex={-1}>
@@ -65,23 +67,23 @@ export default function Opening({ onSample, onOwn }: { onSample: () => void; onO
           </>
         ) : (
           <>
-            <h1 ref={head} tabIndex={-1}><span>Some of these lines are wrong.</span> <span>Can you find them?</span></h1>
-            <p className="ck-lead">Tap each line you would not pay. Everything the two companies agreed is on the slip.</p>
+            <h1 ref={head} tabIndex={-1}>Some of these lines are wrong.</h1>
+            <p className="ck-do">Tap a line you think is wrong.</p>
           </>
         )}
         <Slip />
         <div className="ck-acts">
           {done ? (
             <>
-              <button type="button" className="ck-btn main" onClick={onSample}>Check six months of made-up invoices</button>
-              <button type="button" className="ck-btn" onClick={onOwn}>Check your own invoices</button>
+              <button type="button" className="ck-btn main" onClick={onOwn}>Now check your own invoices</button>
+              <button type="button" className="ck-link" onClick={onSample}>No files to hand? Try six months of made-up ones</button>
             </>
           ) : (
             <>
-              <button type="button" className="ck-btn main" disabled={!marked.size || state.at === 'checking'} onClick={() => void run(false)}>
-                {state.at === 'checking' ? 'Checking…' : marked.size ? `Check my ${marked.size === 1 ? 'line' : `${marked.size} lines`}` : 'Mark a line first'}
+              <p className="ck-next" role="status">{next(marked.size, count)}</p>
+              <button type="button" className={marked.size ? 'ck-btn main' : 'ck-btn'} disabled={state.at === 'checking'} onClick={() => void run()}>
+                {state.at === 'checking' ? 'Checking…' : 'Show me'}
               </button>
-              <button type="button" className="ck-btn" disabled={state.at === 'checking'} onClick={() => void run(true)}>Show me</button>
             </>
           )}
           {state.at === 'failed' && <p role="alert" className="ck-fail">The check did not load. Look at your connection and press again.</p>}
@@ -96,7 +98,7 @@ export default function Opening({ onSample, onOwn }: { onSample: () => void; onO
             <span>Freight invoice {NUMBER}</span>
           </div>
           <div>
-            <span className="ck-to">To {CUSTOMER}</span>
+            <span>To {CUSTOMER}</span>
             <span>Nhava Sheva to Rotterdam, 12 November 2026</span>
           </div>
         </div>
@@ -117,6 +119,7 @@ export default function Opening({ onSample, onOwn }: { onSample: () => void; onO
                   {rupees(l.amount)}
                   {!done && mine && <Ring seed={i} />}
                   {f && <Strike seed={i} />}
+                  {f && <ins><span className="ck-sr">should be </span>{rupees(l.amount - f.over)}</ins>}
                 </span>
               </>
             );
@@ -141,6 +144,14 @@ export default function Opening({ onSample, onOwn }: { onSample: () => void; onO
       </div>
     </section>
   );
+}
+
+/** What to do now. It counts the marks, and never says whether one is right before the answer is asked for. */
+export function next(marks: number, wrong: number | null): string {
+  if (!marks) return '';
+  if (wrong === null) return `${marks} marked. Mark more, or see the answer.`;
+  if (marks < wrong) return `${marks} marked, ${wrong - marks} to go. Or see the answer now.`;
+  return marks === wrong ? `${marks} marked. See how you did.` : `${marks} marked, but only ${wrong} are wrong.`;
 }
 
 function Slip() {

@@ -1,6 +1,7 @@
 // The invoice that opens the check page (#1621): the audit itself finds the mistakes on it, four of four kinds, and nothing else.
 import { auditProspect, guessProspect } from '@/kernel/prospect';
 import { AGREED, BEFORE_TAX, check, LINES, SHEETS, TOTAL } from '@/check/practice';
+import { next } from '@/check/Opening';
 import { ok, done } from './_ok';
 
 const pack = guessProspect(SHEETS, true);
@@ -25,4 +26,9 @@ ok('each has a reason in plain words', found.every((f) => f.why.length > 20 && f
 // the answers follow the papers: with a higher agreed rate, the ocean freight line is right and nothing else changes
 const other = auditProspect(guessProspect({ ...SHEETS, rates: SHEETS.rates.map((x) => (x[3] === 'Ocean freight' ? [...x.slice(0, 5), '142000', ...x.slice(6)] : x)) }, true), Date.UTC(2026, 10, 30));
 ok('change the agreement and the answers change', other.findings.map((f) => f.kind).sort().join() === 'duplicate,gst,nobasis', other.findings.map((f) => f.kind).join());
+// the line under the invoice says what to do next, and never whether a mark is right
+ok('nothing is said before the first mark', next(0, 4) === '' && next(0, null) === '');
+ok('then how many are left, and that the answer is there', next(1, 4) === '1 marked, 3 to go. Or see the answer now.', next(1, 4));
+ok('no number of mistakes before the check has given one', !/to go|wrong/.test(next(2, null)), next(2, null));
+ok('too many marks are said to be too many', next(5, 4) === '5 marked, but only 4 are wrong.', next(5, 4));
 done();
