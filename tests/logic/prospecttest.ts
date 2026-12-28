@@ -271,7 +271,8 @@ ok('a sample pack’s workbook says it is sample data', noteLines(sim[0], now)[2
 
 // ---- nothing is written anywhere ----
 const src = readFileSync('src/kernel/prospect.ts', 'utf8') + readFileSync('src/kernel/prospectsample.ts', 'utf8');
-const ui = readFileSync('src/ui/ProspectAudit.tsx', 'utf8');
+const ui = ['src/ui/InvoiceCheck.tsx', 'src/ui/ProspectAudit.tsx', 'src/check/Check.tsx', 'src/check/main.tsx'].map((f) => readFileSync(f, 'utf8')).join('\n');
+ok('the check itself is given no kernel, so it has nothing to write with', !/from '@\/kernel\/(kernel|store|work|providers|ai)/.test(readFileSync('src/ui/InvoiceCheck.tsx', 'utf8') + readFileSync('src/check/Check.tsx', 'utf8')));
 ok('the audit never reaches the store', !/from '\.\/(store|kernel|work|providers)/.test(src) && !/fetch\(|localStorage|indexedDB/.test(src));
 ok('the screen writes nothing: no events, no store, no browser storage, no network', !/\.record\(|\.put\(|publishCards|importReference|localStorage|sessionStorage|indexedDB|fetch\(|use\('db'\)/.test(ui));
 ok('the screen warns before the page closes with a prospect’s data', /beforeunload/.test(ui));
