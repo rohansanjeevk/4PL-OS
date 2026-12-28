@@ -22,5 +22,7 @@ const ROWS: Record<Which, { file: string; keys: string[]; examples: string[][] }
     ],
   },
 };
+/** Plainer headings that the audit also knows its columns by. */
+const HEADING: Record<string, string> = { equipment: 'Truck type', per: 'Charged per' };
 export const blankName = (f: Which) => ROWS[f].file;
-export const blankRows = (f: Which): string[][] => [ROWS[f].keys.map((k) => PROSPECT_FIELDS[f].fields.find((x) => x.key === k)!.label), ...ROWS[f].examples];
+export const blankRows = (f: Which): string[][] => [ROWS[f].keys.map((k) => HEADING[k] ?? PROSPECT_FIELDS[f].fields.find((x) => x.key === k)!.label), ...ROWS[f].examples];

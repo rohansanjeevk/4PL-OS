@@ -80,6 +80,8 @@ test('one press shows the made-up company’s report, marked as made up', async 
   await expect(report(page)).toContainText('Sample data: every carrier, invoice and rate here is made up');
   await expect(page.getByTestId('prospect-headline')).toContainText(/₹[\d,]+ recoverable on ₹[\d,]+ billed/);
   await expect(report(page)).toBeInViewport();
+  await expect(report(page)).toContainText('Demurrage: a charge for leaving a container at the port after the free days.');
+  await expect(report(page)).not.toContainText(/\bequipment\b|milestone/i);
   await expect(page.locator('body')).not.toContainText(/prospect/i);
   await expect(page.getByRole('link', { name: 'Try the whole app, no account needed' })).toHaveAttribute('href', '/?try');
   await expect(page.getByRole('link', { name: 'rohan@mail.ceo-dashboards.com' })).toHaveAttribute('href', /^mailto:rohan@mail\.ceo-dashboards\.com/);
@@ -168,6 +170,38 @@ test('a PDF brings its reader only when it is chosen, under the same policy', as
   await expect(page.getByTestId('understood-1')).toContainText(/^1 invoice from 1 carrier/);
   await expect(step(page, 2)).toHaveAttribute('aria-expanded', 'true');
   await expect(page.locator('body')).not.toContainText(/prospect/i);
+  expect(seen.errors).toEqual([]);
+});
+
+test('many PDFs on a phone: only what is in doubt is shown, and the confirm button stays in reach', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { samplePdfInvoices } = await import('../../src/kernel/prospectpdfsample');
+  const pdfs = samplePdfInvoices(Date.UTC(2026, 11, 20)).slice(0, 14).map((x) => ({ name: x.name, mimeType: 'application/pdf', buffer: Buffer.from(x.bytes) }));
+  const seen = await open(page);
+  await page.getByLabel('Carrier invoices file').setInputFiles(pdfs);
+  const review = page.getByRole('region', { name: 'Check the PDF invoices' });
+  const confirm = review.getByRole('button', { name: /^Confirm \d+ rows$/ });
+  await expect(confirm).toBeVisible({ timeout: 120_000 });
+  // at the top of the list, with nothing scrolled: the button and its count are on the screen, above the help bar
+  await review.evaluate((e) => e.scrollIntoView({ block: 'start' }));
+  await expect(confirm).toBeInViewport({ ratio: 1 });
+  const [bar, help] = [(await review.getByTestId('review-bar').boundingBox())!, (await page.getByRole('complementary', { name: 'Help' }).boundingBox())!];
+  expect(bar.y + bar.height, 'the two bars do not cover each other').toBeLessThanOrEqual(help.y + 1);
+  const doubt = review.getByTestId('pdf-doubt');
+  await expect(doubt).toContainText(/a look|Nothing was in doubt/);
+  const short = await review.evaluate((e) => e.scrollHeight);
+  if (shots) await page.screenshot({ path: `${shots}/pdf-doubt-390.png` });
+  await doubt.getByRole('button', { name: /^Show every row/ }).click();
+  await expect(doubt).toContainText('rows are shown');
+  const long = await review.evaluate((e) => e.scrollHeight);
+  console.log(`the review is ${short} px long, and ${long} px with every row`);
+  expect(short).toBeLessThan(long / 2);
+  await doubt.getByRole('button', { name: 'Show only what needs a look' }).click();
+  if (await confirm.isEnabled()) {
+    await confirm.click();
+    await expect(page.getByTestId('understood-1')).toContainText(/invoices from \d carriers?/);
+  }
   expect(seen.errors).toEqual([]);
 });
 
@@ -278,6 +312,7 @@ test('by keyboard, and at both widths in light and dark', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => !!document.activeElement?.querySelector('[data-testid="prospect-report"]'))).toBe(true);
   await page.keyboard.press('Tab');
   expect(await page.evaluate(() => document.activeElement?.textContent)).toBe('Print or save as PDF');
+  const inBoxes = () => report(page).evaluate((e) => [...e.querySelectorAll('.text-page')].filter((x) => { const b = x.getBoundingClientRect(); const box = x.parentElement!.getBoundingClientRect(); const range = document.createRange(); range.selectNodeContents(x); return range.getBoundingClientRect().right > box.right - 4 || b.right > box.right; }).map((x) => x.textContent));
   for (const [w, h] of [[1440, 1000], [390, 844]] as const)
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.setViewportSize({ width: w, height: h });
@@ -286,6 +321,7 @@ test('by keyboard, and at both widths in light and dark', async ({ page }) => {
       // the page scrolls inside its own frame, so that is what must not run off to the side
       const wide = await page.getByTestId('check-page').evaluate((e) => ({ over: e.scrollWidth - e.clientWidth, by: [...e.querySelectorAll('*')].filter((x) => x.getBoundingClientRect().right > innerWidth + 1 && !x.closest('.scroll-x')).slice(0, 4).map((x) => `${x.tagName} ${x.className}`) }));
       expect.soft(wide.over, `${w} ${colorScheme}: ${wide.by.join(' | ')}`).toBeLessThanOrEqual(1);
+      expect(await inBoxes(), `${w}: every figure is inside its box`).toEqual([]);
       if (!shots) continue;
       for (const [part, at] of [['top', page.getByTestId('check-page').locator('> *').first()], ['own', page.getByRole('heading', { name: 'Check your own invoices' })], ['next', page.getByRole('heading', { name: 'What to do next' })], ['report', report(page)], ['findings', report(page).getByRole('heading', { name: 'Each finding, with its evidence' })], ['foot', page.getByRole('heading', { name: /Questions/ })]] as const) {
         await at.evaluate((e) => e.scrollIntoView({ block: 'start' }));
