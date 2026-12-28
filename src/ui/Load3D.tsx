@@ -110,6 +110,8 @@ function UnitView({ u, c }: { u: Unit3D; c: PlanChoice }) {
   const orderIds = useMemo(() => [...new Set(c.d3.units.flatMap((x) => x.boxes.map((p) => p.box.orderId)))], [c]);
   const colour = colourOf(c, orderIds);
   const byStop = c.d3.stops.length > 1;
+  // what the scene draws: the same plan worked out again must not undo the angle the planner turned it to
+  const drawn = JSON.stringify([u.spec, u.boxes.map((p) => [p.x, p.y, p.z, p.l, p.w, p.h, p.box.pack.kind, colour(p)])]);
   const lines = useTokenColors(() => ({ line: tokenColor('--line', '#999999'), ink: tokenColor('--ink', '#222222') }));
 
   useEffect(() => {
@@ -127,8 +129,8 @@ function UnitView({ u, c }: { u: Unit3D; c: PlanChoice }) {
     };
     // Refresh coordinates even when a revised plan has the same package count.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [u]);
-  useEffect(() => scene.current?.setStep(step), [step, u]);
+  }, [drawn]);
+  useEffect(() => scene.current?.setStep(step), [step, drawn]);
   useEffect(() => scene.current?.setLines(lines), [lines]);
 
   const cur = u.boxes[step - 1];
