@@ -27,7 +27,7 @@ ok('stricter bars an admin sets can take it away', !standings([acc('PRIORITY_CUS
 const E = (x: any) => ({ id: 'b', actor: 'admin', recordedAt: 5, ...x }) as any;
 ok('bars come from the last valid setting, defaults before', projectBars([]).approve === DEFAULT_BARS.approve && projectBars([E({ type: 'AUTONOMY_BARS_SET', approve: 0.9, outcome: 0.8 }), E({ type: 'AUTONOMY_BARS_SET', approve: 2, outcome: 0.5 })]).approve === 0.9);
 // acting alone: only earned kinds, and still within the money limits
-const a = (id: string, kind: string, costInr: number) => ({ id, kind, costInr, avoidedInr: costInr * 3, uses: [] });
+const a = (id: string, kind: string, costInr: number) => ({ id, sid: `s${id}`, kind, costInr, avoidedInr: costInr * 3, uses: [] });
 const plan = { actions: [a('1', 'PRIORITY_CUSTOMS', 5000), a('2', 'HOT_BOX', 5000), a('3', 'PRIORITY_CUSTOMS', 10_000_000)], resources: [] } as any;
 const lim = { ...DEFAULT_LIMITS, level: 2 as const, perActionInr: 15000, perDayInr: 60000 };
 const alone = withinLimits(plan, lim, earnedKinds(st), 0, Infinity);
