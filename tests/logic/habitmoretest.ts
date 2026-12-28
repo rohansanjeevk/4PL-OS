@@ -125,7 +125,7 @@ const ctx: UrgencyCtx = {
 };
 const why = (p: BookedProposal) => keepsPlace(p, ctx);
 const bid = (id: string, offerId: string) => mk(id, 'bid', { duty: 'carrier.negotiate', action: 'negotiate', params: { subject: { kind: 'spot', offerId, partyId: 'TCI' } } } as never);
-ok('a bill due soon or late keeps its place; one due later can wait', /due soon/.test(why(mk('late', 'invoice'))!) && /due soon/.test(why(mk('soon', 'invoice'))!) && why(mk('far1', 'invoice')) === null);
+ok('a bill due soon or late keeps its place; one due later can wait', /past its due date/.test(why(mk('late', 'invoice'))!) && /due soon/.test(why(mk('soon', 'invoice'))!) && why(mk('far1', 'invoice')) === null);
 ok('one tied to an open exception keeps its place, a resolved one does not hold it', /open exception/.test(why(mk('tied', 'invoice'))!) && /open exception/.test(why(mk('i1', 'intake', { shipmentId: 'trouble' }))!) && why(mk('i2', 'intake', { shipmentId: 'closed' })) === null && /open exception/.test(why(mk('x', 'exception'))!));
 ok('a bid that closes soon keeps its place', /closes soon/.test(why(bid('b1', 'near'))!) && why(bid('b2', 'wide')) === null);
 ok('money owed back keeps its place, so refusing disputes never makes overpaying easier', ['dispute', 'question', 'counter', 'settle', 'chase', 'follow', 'accept'].every((action) => /money owed back/.test(why(mk('far1', 'invoice', { action } as never))!)));

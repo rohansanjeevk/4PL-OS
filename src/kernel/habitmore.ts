@@ -140,7 +140,8 @@ export function keepsPlace(p: BookedProposal, x: UrgencyCtx): string | null {
   if (p.duty === 'finance.audit' && MONEY_BACK.has(p.action)) return 'it is about money owed back';
   if (p.target.kind === 'invoice') {
     if (!i) return 'its due date is not known';
-    return i.date + (x.terms[i.partyId] ?? DEFAULT_TERMS.carrier) * D - x.now < DUE_SOON_D * D ? 'it is due soon' : null;
+    const left = i.date + (x.terms[i.partyId] ?? DEFAULT_TERMS.carrier) * D - x.now;
+    return left < 0 ? 'it is past its due date' : left < DUE_SOON_D * D ? 'it is due soon' : null;
   }
   if (p.target.kind === 'bid') {
     const s = p.params?.subject as { offerId?: string } | undefined;
