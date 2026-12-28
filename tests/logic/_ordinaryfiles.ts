@@ -34,7 +34,8 @@ export interface Ordinary {
 export const ORDINARY: Ordinary[] = [
   {
     // 48,500 + 1,500 + 8% fuel 3,880 = 53,880; GST 18% 9,698.40; TDS 2% of 53,880 = 1,077.60.
-    // R-02 bills 52,500 where 49,500 is agreed; its fuel 3,960 is 8% of the agreed rate. R-03 is R-01 again with the same number.
+    // R-02 bills 52,500 where 49,500 is agreed; its fuel 3,960 is 8% of the agreed rate. R-03 is R-01 again with the same number:
+    // the whole bill, 63,578.40 with its tax, once.
     // R-04 has two days' detention at 2,000, which the rate file, that does list other charges, does not have.
     name: 'road register, a column for each charge',
     layout: 'a transport register: LR No, Vehicle No, Basic Freight, Loading, Detention, FSC, CGST, SGST, Bill Amount, TDS',
@@ -49,7 +50,7 @@ Transporter|From|To|Vehicle|Rate per trip|Loading|Fuel %
 Tamarind Roadlines|Pune|Chennai|32 FT MXL|48500|1500|8
 Tamarind Roadlines|Pune|Nashik|20 FT|18500|1000|8
 Copperpod Transport|Pune|Chennai|32 FT MXL|49500|1500|8`),
-    answer: { lines: 21, found: [['R-02', 'rate', 3000], ['R-01', 'duplicate', 48500], ['R-01', 'duplicate', 1500], ['R-01', 'duplicate', 3880], ['R-04', 'nobasis', 2000]] },
+    answer: { lines: 21, found: [['R-02', 'rate', 3000], ['R-01', 'duplicate', 63578.4], ['R-04', 'nobasis', 2000]] },
   },
   {
     // a correct file: freight as agreed; the rate file never mentions loading, which is not the same as not agreed.
@@ -213,7 +214,7 @@ HV-12|18/11/2026|Halyard Heavy Haul|HH560|Trichy|Jhansi|21|1900|139650|25137|164
 Transporter|From|To|Rate per MT per km
 Halyard Heavy Haul|Trichy|Haridwar|3.50
 Halyard Heavy Haul|Trichy|Jhansi|3.50`),
-    answer: { lines: 6, found: [['HV-9', 'duplicate', 208320]], notChecked: [['The agreement prices this per tonne per km', 2]] },
+    answer: { lines: 6, found: [['HV-9', 'duplicate', 245817.6]], notChecked: [['The agreement prices this per tonne per km', 2]] },
   },
   {
     // no vehicle on the bills. One rate for Pune to Chennai: 52,500 against 49,500 is a question of 3,000, not a claim.
@@ -304,7 +305,7 @@ Tamarind Roadlines|Pune|Nashik|20000`),
   },
   // ---- from the accounts side: no shipment, no route, often no charge (#1636) ----
   {
-    // BC-401 is in the register twice, on two dates: the whole second bill, 20,000 and its tax. CGST and SGST at 9% each are one 18% tax;
+    // BC-401 is in the register twice, on two dates: the whole second bill, 23,600 with its tax. CGST and SGST at 9% each are one 18% tax;
     // K-77 has 5% IGST. There is no route, so neither freight is held to a rate. The voucher number is the company's own.
     name: 'a purchase register from Tally',
     layout: 'Tally purchase register, columnar: Date, Particulars, Voucher Type, Voucher No., Supplier Invoice No., Gross Total, a column for each ledger; title lines above, a Grand Total below',
@@ -320,7 +321,7 @@ Date|Particulars|Voucher Type|Voucher No.|Supplier Invoice No.|Gross Total|Freig
     rates: t(`
 Transporter|From|To|Rate
 Banyan Carriers|Coimbatore|Bengaluru|19000`),
-    answer: { leftOut: 1, lines: 8, found: [['BC-401', 'duplicate', 20000], ['BC-401', 'duplicate', 1800], ['BC-401', 'duplicate', 1800]], notChecked: [['The file has no route', 2]] },
+    answer: { leftOut: 1, lines: 8, found: [['BC-401', 'duplicate', 23600]], notChecked: [['The file has no route', 2]] },
   },
   {
     // 77 names a lane that is in the rates: 12,000 against 11,000. Surat is not in the rates, so 78 and 79 are left alone; they are
@@ -370,7 +371,7 @@ Tamarind Roadlines|N-4|06/11/2026|Pune|Nashik|18500|925|19425`),
     rates: t(`
 Transporter|From|To|Rate
 Tamarind Roadlines|Pune|Nashik|18500`),
-    answer: { lines: 10, found: [['N-3', 'rate', 1000], ['N-4', 'duplicate', 18500]], asked: [['N-2', 0]] },
+    answer: { lines: 10, found: [['N-3', 'rate', 1000], ['N-4', 'duplicate', 19425]], asked: [['N-2', 0]] },
   },
   {
     // two equal trips on one bill, a row each and no reference: ordinary, and never a bill sent twice. Rate right.

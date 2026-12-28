@@ -34,7 +34,8 @@ export interface Table {
 /** The charge of a file that gives one amount for the whole bill. */
 export const NOT_SPLIT = 'Bill amount, not split into charges';
 /** The columns this file adds, named as the fields they are for. */
-const CHARGE = 'Charge', AMOUNT = 'Amount', TOTAL = 'Invoice total', GAP = 'Difference from the total', GAP_COLUMN = 'Column that explains it';
+const CHARGE = 'Charge', AMOUNT = 'Amount', TOTAL = 'Invoice total', GAP = 'Difference from the total', GAP_COLUMN = 'Column that explains it', CELL = 'Column it came from';
+export const CELL_KEY = CELL;
 export const GAP_KEYS = { gap: GAP, column: GAP_COLUMN };
 
 const words = (h: string) => ` ${h.toLowerCase().replace(/[^a-z0-9%₹]+/g, ' ').trim()} `;
@@ -296,7 +297,7 @@ export function unfoldRates(t: Table, fields: Field[]): Table {
   const currencyCol = named(f('currency'), headers);
   if (sizes.length) {
     const keep = headers.filter((h) => !sizes.includes(h) && h !== 'Rate');
-    const out = rows.flatMap((x) => sizes.filter((h) => (x.r[h] ?? '').trim() && !/^(?:-|nil|na|n\/a)$/i.test(x.r[h].trim())).flatMap((h) => sizesOf(h).map((e) => ({ row: x.row, r: { ...x.r, Rate: x.r[h], [equipmentCol]: e, ...(!currencyCol && ccyIn(h) ? { Currency: ccyIn(h) } : {}) } as Record<string, string> }))));
+    const out = rows.flatMap((x) => sizes.filter((h) => (x.r[h] ?? '').trim() && !/^(?:-|nil|na|n\/a)$/i.test(x.r[h].trim())).flatMap((h) => sizesOf(h).map((e) => ({ row: x.row, r: { ...x.r, Rate: x.r[h], [equipmentCol]: e, [CELL]: h, ...(!currencyCol && ccyIn(h) ? { Currency: ccyIn(h) } : {}) } as Record<string, string> }))));
     return { headers: [...new Set(['Rate', equipmentCol, ...(!currencyCol && sizes.some(ccyIn) ? ['Currency'] : []), ...keep])], records: out };
   }
   if (chargeCol) return { ...t, headers, records: rows };

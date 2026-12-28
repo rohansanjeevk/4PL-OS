@@ -519,6 +519,8 @@ export interface InvoiceState extends Invoice {
   credit?: number;
   exportBatch?: string;
   duplicateOf?: string;
+  /** every line of it, tax and all, is on this earlier invoice under another number: the whole bill is billed twice (#1636) */
+  repeatOf?: string;
   usesCardsBy: { by: string; at: number }[];
 }
 
@@ -773,6 +775,11 @@ export function makeContractFor(
   };
 }
 
+/** Two bills with the same charges at the same amounts, in any order. */
+const sameBill = (a: Billed, b: Billed) => {
+  const key = (ls: Billed) => ls.map((l) => `${l.code}|${l.amount.toFixed(2)}`).sort().join(' ');
+  return a.length > 0 && key(a) === key(b);
+};
 export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?: PartyLookup } = {}) {
   const { cards, invoices, flow, loads, evidence, archived, ids = NO_MERGES } = p;
   const shipments = withArchived(p.shipments, archived);
@@ -812,6 +819,7 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
     else if (seenNumber.has(numKey)) inv.duplicateOf = seenNumber.get(numKey);
     else seenNumber.set(numKey, inv.id);
     const used = new Set<string>();
+    const firsts = new Set<string>(); // the invoices that billed this one's charges before it
     const until = decidedAt.get(inv.id) ?? Infinity;
     const inForce = settings.filter((x) => x.at <= until);
     const setting = inForce[inForce.length - 1];
@@ -831,6 +839,7 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
       if (c.card && c.source === 'ratecard') used.add(`${c.card.publishedBy}|${c.card.publishedAt}`);
       const bk = `${sid}|${leg.seq}|${ln.code}`;
       const first = billed.get(bk);
+      if (first && first !== inv.id) firsts.add(first);
       if (first && first !== inv.id) return { ...base, shipmentId: sid, legSeq: leg.seq, status: 'duplicate', variance: ln.amount, why: `Already billed on invoice ${invoices.get(first)?.number}` };
       billed.set(bk, inv.id);
       const exp = c.expected.find((x) => x.code === ln.code);
@@ -859,6 +868,12 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
       if (ov?.has(ln.n)) m = { ...m, status: 'accepted', override: ov.get(ln.n) };
       return m;
     });
+    // a bill sent again under another number would be paid again in full, so its tax is billed twice with it
+    const twin = firsts.size === 1 ? invoices.get([...firsts][0]) : undefined;
+    if (twin && sameBill(inv.lines, twin.lines) && inv.matches.every((m) => m.status === 'duplicate' || (m.code === 'TAX' && m.status !== 'accepted'))) {
+      inv.repeatOf = twin.id;
+      inv.matches = inv.matches.map((m) => (m.code === 'TAX' ? { ...m, status: 'duplicate', expected: undefined, variance: m.amount, why: `Already billed on invoice ${twin.number}` } : m));
+    }
     if (archived.size) for (const m of inv.matches) if (m.shipmentId && archived.has(m.shipmentId)) m.archived = true;
     // POD hold
     for (const sid of new Set(inv.matches.map((m) => m.shipmentId).filter(Boolean) as string[])) {

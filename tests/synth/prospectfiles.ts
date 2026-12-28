@@ -159,7 +159,7 @@ export function scoreProspect(f: ProspectFiles, withExport: boolean, now: number
   // the synthetic rate sheet is written from the contracts themselves, so it does list every charge
   const report = auditProspect({ ...pack, listsAll: 'yes' }, now);
   const findingRows = new Map<number, string[]>();
-  for (const x of report.findings) findingRows.set(x.row, [...(findingRows.get(x.row) ?? []), x.kind]);
+  for (const x of report.findings) for (const row of x.rows ?? [x.row]) findingRows.set(row, [...(findingRows.get(row) ?? []), x.kind]);
   const queryRows = new Map<number, string[]>();
   for (const q of report.queries) if (q.row != null) queryRows.set(q.row, [...(queryRows.get(q.row) ?? []), q.kind]);
   const byKind: ProspectScore['byKind'] = {};

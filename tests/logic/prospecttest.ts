@@ -207,7 +207,7 @@ const frozen = JSON.stringify(pack);
 const rep = auditProspect(pack, now);
 ok('the audit does not change what it was given', JSON.stringify(pack) === frozen);
 ok('the files read with no row refused', !pack.errors.invoices.length && !pack.errors.rates.length, JSON.stringify(pack.errors));
-const at = (row: number) => rep.findings.filter((f) => f.row === row);
+const at = (row: number) => rep.findings.filter((f) => (f.rows ?? [f.row]).includes(row));
 const kindAt = (row: number) => at(row).map((f) => f.kind);
 ok('a clean invoice has no finding', !at(rowOf('S1', 'Ocean freight')).length && !at(rowOf('S1', 'BAF')).length);
 ok('base freight over the card is found, with the card’s figure', kindAt(rowOf('S2', 'Ocean freight')).includes('rate') && at(rowOf('S2', 'Ocean freight'))[0].expected === 1700 && Math.abs(at(rowOf('S2', 'Ocean freight'))[0].recoverable - 136) < 0.01, JSON.stringify(at(rowOf('S2', 'Ocean freight'))));
@@ -215,7 +215,7 @@ ok('a difference inside the tolerance passes', !at(rowOf('S3', 'Ocean freight'))
 ok('the 40 ft rate billed for a 20 ft box is found', kindAt(rowOf('S4', 'Ocean freight')).includes('rate'));
 ok('a charge the contract does not allow is found, resting on the rate sheet', at(rowOf('S5', 'Peak season surcharge'))[0]?.kind === 'nobasis' && at(rowOf('S5', 'Peak season surcharge'))[0]?.basis === 'ratesheet');
 const dupRows = invRows.map((r, i) => (r[0] === 'S1' && r[2] === d(t0 + 7 * D) ? i + 1 : 0)).filter(Boolean);
-ok('an invoice received twice is found on every line', dupRows.length === 2 && dupRows.every((r) => kindAt(r).includes('duplicate')) && !kindAt(rowOf('S1', 'Ocean freight')).length);
+ok('an invoice received twice is one finding, over every line', dupRows.length === 2 && rep.findings.filter((f) => f.rows?.includes(dupRows[0])).length === 1 && dupRows.every((r) => kindAt(r).includes('duplicate')) && !kindAt(rowOf('S1', 'Ocean freight')).length);
 ok('two containers at the card rate pass', !at(rowOf('S7', 'Ocean freight')).length);
 ok('the rate in force on the service date is used: the new rate after the increase passes', !at(rowOf('S8', 'Ocean freight')).length);
 ok('the new rate billed before the increase is found', kindAt(rowOf('S9', 'Ocean freight')).includes('rate'));

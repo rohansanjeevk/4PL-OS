@@ -1,6 +1,6 @@
 // The free invoice check on freight files as companies keep them (#1628): each file's answer was worked out by hand first.
 import { ORDINARY } from './_ordinaryfiles';
-import { auditProspect, guessProspect, headline, NOT_INVOICES, NOT_RIGHT, PROSPECT_FIELDS, prospectTable, readProspectInvoices, readProspectRates, reportSheets } from '../../src/kernel/prospect';
+import { auditProspect, guessProspect, headline, NOT_INVOICES, NOT_RIGHT, pricesIn, PROSPECT_FIELDS, prospectTable, readProspectInvoices, readProspectRates, reportSheets } from '../../src/kernel/prospect';
 import { guessMapping } from '../../src/kernel/sheets';
 import { ok, done } from './_ok';
 
@@ -96,6 +96,24 @@ const junk = readProspectInvoices([['Name', 'City'], ['Ravi', 'Pune']], guessMap
 ok('a list of people is refused in plain words', !junk.items.length && junk.errors.length === 1 && junk.errors[0].msg === NOT_INVOICES);
 const again = run({ invoices: [['Bill No', 'Bill Date', 'Transporter', 'LR No', 'From', 'To', 'Freight', 'GST', 'Total'], ['S-1', '02/11/2026', 'Tamarind Roadlines', 'LR1', 'Pune', 'Delhi', '45000', '2250', '47250'], ['S-4', '09/11/2026', 'Tamarind Roadlines', 'LR1', 'Pune', 'Delhi', '45000', '2250', '47250']], rates: [['Transporter', 'From', 'To', 'Rate'], ['Tamarind Roadlines', 'Pune', 'Delhi', '45000']] });
 ok('a bill whose lines are all findings is not listed again as a look-alike', again.findings.length === 1 && again.findings[0].kind === 'duplicate' && !again.queries.length, JSON.stringify(again.queries));
+ok('sent again under another number, it is one finding for the whole bill with its tax', again.findings[0].recoverable === 47250 && again.findings[0].billed === 47250 && /^Already billed on invoice S-1/.test(again.findings[0].evidence) && again.byCarrier[0].recoverableInr === 47250, JSON.stringify(again.findings));
+const part = run({ invoices: [['Bill No', 'Bill Date', 'Transporter', 'LR No', 'From', 'To', 'Freight', 'Loading', 'GST', 'Total'], ['S-1', '02/11/2026', 'Tamarind Roadlines', 'LR1', 'Pune', 'Delhi', '45000', '', '2250', '47250'], ['S-4', '09/11/2026', 'Tamarind Roadlines', 'LR1', 'Pune', 'Delhi', '45000', '800', '2290', '48090']], rates: [['Transporter', 'From', 'To', 'Rate', 'Loading'], ['Tamarind Roadlines', 'Pune', 'Delhi', '45000', '800']] });
+ok('when only some of it repeats, it is that line, before tax, and says so', part.findings.length === 1 && part.findings[0].recoverable === 45000 && /this is the line alone, before tax/.test(part.findings[0].evidence), JSON.stringify(part.findings));
+const reg = run(ORDINARY[0]).findings.find((f) => f.kind === 'duplicate')!;
+ok('a bill in the register twice names both rows', /row 2 and row 4/.test(reg.evidence) && reg.rows?.join() === '4' && reg.billed === 63578.4, reg.evidence);
+
+// ---- a rate in the words and units it was given in ----
+const tonne = run(of('a rate per tonne, reverse charge, no tax')).findings[0].evidence;
+ok('a tonne rate is shown per tonne', /^Agreed rate: ₹2,150 per tonne × 18\./.test(tonne), tonne);
+const seal = run(of('sea export, two GST rates on one invoice'));
+ok('a charge is shown per what the file says', /₹425 per seal/.test(seal.findings[0].evidence), seal.findings[0].evidence);
+const bareSeal = run({ invoices: of('sea export, two GST rates on one invoice').invoices, rates: of('sea export, two GST rates on one invoice').rates.map((r) => r.filter((_, i) => i !== 5)) }).findings[0].evidence;
+ok('and per nothing when it says nothing', /₹425\./.test(bareSeal) && !/per (?:container|shipment|seal)/.test(bareSeal), bareSeal);
+ok('ten prices for three sizes are ten rates', /against 10 agreed rates\./.test(seal.coverage[0]) && pricesIn(guessProspect(of('sea export, two GST rates on one invoice'), false).rates) === 10, seal.coverage[0]);
+const every = [...ORDINARY.map((x) => run(x))].flatMap((x) => [...x.findings, ...x.queries].map((f) => ('evidence' in f ? f.evidence : f.why)));
+ok('no evidence speaks of a rate card version', !every.some((e) => /rate card v|rate sheet v/i.test(e)), every.find((e) => /rate card v|rate sheet v/i.test(e)));
+const two = run({ ...of('dollar bills with no currency') });
+ok('two lines are both lines', /both freight lines are billed/.test(two.held?.cause ?? ''), two.held?.cause);
 const holds = (freight: string, more: string[][] = [], reverse = '') => { const h = ['Bill No', 'Bill Date', 'Transporter', 'LR No', 'From', 'To', 'Particulars', 'Amount']; const x = run({ invoices: [h, ['H-1', '05/11/2026', 'Tamarind Roadlines', 'LR1', 'Pune', 'Delhi', 'Freight', freight], ...more], rates: [['Transporter', 'From', 'To', 'Rate', 'Reverse charge'], ['Tamarind Roadlines', 'Pune', 'Delhi', '40000', reverse]] }); return `${x.findings.length} ${x.queries.length}`; };
 ok('exactly 5 or 18% above the rate in a file with no tax is asked about', holds('42000') === '0 1' && holds('47200') === '0 1');
 ok('12% above it is a finding, as is 5% where the file shows tax or the carrier bills none', holds('44800') === '1 0' && holds('42000', [['H-2', '06/11/2026', 'Tamarind Roadlines', 'LR2', 'Pune', 'Delhi', 'Freight', '40000'], ['H-2', '06/11/2026', 'Tamarind Roadlines', 'LR2', 'Pune', 'Delhi', 'GST', '2000']]) === '1 0' && holds('42000', [], 'Yes') === '1 0', [holds('44800'), holds('42000', [], 'Yes')].join());
