@@ -7,6 +7,7 @@ import { chargeFromText, matchInvoices, projectAudit, type Invoice, type RateCar
 import { gatesFrom } from '../../src/kernel/surcharges';
 import { projectDocks, dayStart } from '../../src/kernel/docks';
 import { SAMPLE_CONTRACT, draftCards, readByRules, verify } from '../../src/kernel/contract';
+import { exactMoney } from '../../src/kernel/intl';
 import { SIM_NOTE, buildPack, disputeRecord, keptPassages, letterProblem, missingQuotes, packManifest, ruleLetter } from '../../src/kernel/dispute';
 
 const H = 36e5;
@@ -139,6 +140,35 @@ const simPack = buildPack(i2, { ...ctx, simulated: true });
 const simLetter = ruleLetter(simPack);
 ok('a practice pack says so in its letter, subject and evidence file', simLetter.body.startsWith(`[${SIM_NOTE}]`) && /practice data/.test(simLetter.subject) && packManifest(simPack).includes(SIM_NOTE));
 ok('a reworded practice letter that drops the notice is refused', /practice-data notice/.test(letterProblem(simPack, simLetter.body.replace(`[${SIM_NOTE}]`, '')) ?? ''));
+
+// ---- amounts with paise add up as printed (#1574) ----
+ok('an amount shows its paise when there are any, and none when there are not', exactMoney(43500.5, 'INR') === '₹43,500.50' && exactMoney(52000, 'INR') === '₹52,000' && exactMoney(1200, 'USD') === 'US$1,200' && exactMoney(1200.05, 'EUR') === '€1,200.05' && exactMoney(0.1 + 0.2, 'INR') === '₹0.30' && exactMoney(99.999, 'INR') === '₹100', [exactMoney(1200, 'USD'), exactMoney(99.999, 'INR')].join());
+ok('a price per unit keeps the places it was agreed at', exactMoney(12.345, 'INR', 4) === '₹12.345' && exactMoney(12.5, 'INR', 4) === '₹12.50' && exactMoney(12, 'INR', 4) === '₹12');
+const letterFor = (base: number, billed: [string, number][]) => {
+  const list = evs.map((e) => (e.type === 'RATECARD_PUBLISHED' ? { ...e, card: { ...card, base: { '*': base } } } : e)).filter((e) => e.type !== 'INVOICE_RECEIVED');
+  const a = projectAudit([...list, E({ type: 'INVOICE_RECEIVED', invoice: inv('i9', 's2', billed) })], ships, new Map(), gates);
+  const m = matchInvoices(a);
+  const k = buildPack(m.invoices.find((i) => i.id === 'i9')!, { ...ctx, cards: a.cards, contractFor: m.contractFor });
+  return { pack: k, body: ruleLetter(k).body };
+};
+const read2 = (x: string) => Math.round(Number(x.replace(/,/g, '')) * 100);
+/** Every line of the letter, and its total, checked from the printed text alone, in paise. */
+const addsUp = (body: string) => {
+  const lines = [...body.matchAll(/Billed ₹([\d,.]+), payable ₹([\d,.]+), in dispute ₹([\d,.]+)\. /g)].map((x) => x.slice(1).map(read2));
+  const total = /Total in dispute: ₹([\d,.]+)\. /.exec(body);
+  return lines.length > 0 && !!total && lines.every(([b, q, d]) => b - q === d) && lines.reduce((a, l) => a + l[2], 0) === read2(total[1]);
+};
+const pp = letterFor(43500.5, [['Line haul', 52000], ['Detention at consignee', 400.25]]);
+ok('a letter on a price with paise says ₹43,500.50, and its amounts add up as printed', pp.body.includes('Billed ₹52,000, payable ₹43,500.50, in dispute ₹8,499.50. ') && pp.body.includes('₹43,500.50 per trip') && pp.body.includes('Total in dispute: ₹8,899.75. ') && addsUp(pp.body), pp.body);
+let checked = 0;
+let wrong = '';
+for (let i = 0; i < 200; i++) {
+  const x = letterFor(40000 + i * 37.13, [['Line haul', 52000 + i * 11.37], ['Fuel surcharge', 1600 + i * 3.19], ['Detention at consignee', 400 + i * 0.01]].map(([d, a]) => [d, +(a as number).toFixed(2)]) as [string, number][]);
+  checked += x.pack.lines.length;
+  if (!addsUp(x.body)) wrong ||= x.body;
+}
+ok('so do 200 others, fuel by the clause included', checked > 500 && !wrong, `${checked} lines. ${wrong}`);
+ok('whole amounts have no decimals', !/₹[\d,]+\.\d/.test(ruleLetter(letterFor(100000, [['Line haul', 120000]]).pack).body));
 
 // ---- the evidence file and the record on the dispute ----
 const man = JSON.parse(packManifest(pack));
