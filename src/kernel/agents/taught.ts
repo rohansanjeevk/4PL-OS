@@ -401,7 +401,14 @@ function outcome(p: Proposal, f: AgentFacts, doneAt: number): Outcome | null {
 }
 const modules = new Map<string, DutyModule>();
 export function taughtModule(id: TaughtId): DutyModule {
-  const m = modules.get(id) ?? { id, propose: (f, now) => propose(id, f, now), effects: (p, f, by) => effects(id, p, f, by), compare, outcome };
+  const m = modules.get(id) ?? {
+    id,
+    propose: (f, now) => propose(id, f, now),
+    draftStands: (p, appended) => appended.every((e) => !/ROUTINE|OUTREACH/.test(e.type) && e.shipmentId !== p.target.shipmentId && e.aggregateId !== p.target.id),
+    effects: (p, f, by) => effects(id, p, f, by),
+    compare,
+    outcome,
+  };
   modules.set(id, m);
   return m;
 }
