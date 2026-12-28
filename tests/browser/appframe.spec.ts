@@ -7,7 +7,7 @@ test('the welcome says what the product does, loads the practice network, and co
   await app.open();
   const main = page.locator('main');
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('Find what carriers overcharged, and what is running late.');
-  await expect(main.getByText('An illustration, not a real shipment.')).toBeVisible();
+  for (const door of [/Check freight invoices/, /See a late shipment/, /Watch agents/, /Look around/]) await expect(main.getByRole('button', { name: door })).toBeVisible();
   await expect(main.getByText('Everything in the sandbox is simulated.')).toBeVisible();
   await main.getByRole('button', { name: 'Generate 100 simulated shipments' }).click();
   await expect(main.getByText('Active shipments', { exact: true })).toBeVisible({ timeout: 60_000 });

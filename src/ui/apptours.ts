@@ -319,6 +319,7 @@ export const NOT_APPS: Record<string, string> = {
   LiveSetup: 'the empty-live-workspace setup panel on the Tower',
   Briefing: 'a panel at the top of the Tower',
   StockPanel: 'a panel on the Tower',
+  Doors: 'carries out what the welcome and the command bar offer (#1624), over whichever app it opens',
   SlaBudgetPanel: 'a panel on the Tower',
   TimeControl: 'the top-bar control that opens an earlier day (#1379), over whichever app is showing',
   PastBar: 'the bar across the top while looking at an earlier day (#1379)',
