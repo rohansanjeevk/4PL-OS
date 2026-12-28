@@ -249,7 +249,7 @@ export interface KernelApi {
   approveInvoice: (inv: InvoiceState, amount: number, note?: string) => Promise<void>;
   /** `pack`: the letter and what was attached, from the dispute pack (#415) */
   disputeInvoice: (inv: InvoiceState, lines: number[], amount: number, note: string, pack?: DisputeRecord) => Promise<void>;
-  settleDispute: (inv: InvoiceState, credit: number, note?: string) => Promise<void>;
+  settleDispute: (inv: InvoiceState, credit: number, note?: string, ref?: string) => Promise<void>;
   exportInvoices: (ids: string[]) => Promise<string>;
   // network sensing
   panel: Panel | null;
@@ -2611,7 +2611,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     [writeEvent, me],
   );
   const settleDispute = useCallback(
-    async (inv: InvoiceState, credit: number, note?: string) => writeEvent({ ...ev0(inv.id), id: evtId('manual', inv.id, 'SETTLE'), type: 'DISPUTE_SETTLED', invoiceId: inv.id, credit, note } as KernelEvent),
+    async (inv: InvoiceState, credit: number, note?: string, ref?: string) => writeEvent({ ...ev0(inv.id), id: evtId('manual', inv.id, 'SETTLE'), type: 'DISPUTE_SETTLED', invoiceId: inv.id, credit, note, ...(ref?.trim() ? { ref: ref.trim().slice(0, 60) } : {}) } as KernelEvent),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [writeEvent, me],
   );
