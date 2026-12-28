@@ -7,9 +7,9 @@
 //
 // It proposes no filing and no customs code, because it has no action for either.
 import type { KernelEvent, ShipmentState } from '../types';
-import type { AgentFacts, Comparison, Draft, DutyModule, Outcome, Proposal } from './contract';
+import type { AgentFacts, ChangedTargets, Comparison, Draft, DutyModule, Outcome, Proposal } from './contract';
 import { factsKey } from './contract';
-import { answersIn, customsReadiness, importLeg, openGaps, papersDue, projectAsked, type ChaseDraft, type Gap, type ReadyInput, type ReadyRow } from '../customsready';
+import { answersIn, customsReadiness, importLeg, openGaps, papersDue, projectAsked, READY_DAYS, type ChaseDraft, type Gap, type ReadyInput, type ReadyRow } from '../customsready';
 import { projectDocs } from '../docs';
 import { projectBills } from '../etrade';
 import { dutyTable } from '../sources';
@@ -62,6 +62,34 @@ export const CUSTOMS_READINESS: DutyModule = {
     // what is waiting for its answer has no draft; one nobody answered comes back as a reminder (#1238)
     const rows = customsReadiness({ ...input(f), ships: f.shipments.values(), now, asked: f.once('customs:asked', () => projectAsked(f.events)), answers: answersIn(f.staging) });
     return rows.flatMap((r) => r.drafts.map((d) => toDraft(r, d)));
+  },
+  // Only the shipments whose events changed, at the same moment: a row reads
+  // its own shipment, papers and asked record. The duty table changing is
+  // asked in full.
+  proposeChanged(f, now, _policy, changed: ChangedTargets) {
+    if ([...changed.types].some((t) => /TARIFF|DUTY_TABLE|HS_/.test(t))) return null;
+    const order = new Map([...f.shipments.keys()].map((id, i) => [id, i]));
+    // time alone brings a shipment into the readiness window, makes its
+    // papers due, or makes an unanswered ask a reminder: those rows too
+    const scope = new Set(changed.shipmentIds);
+    if (changed.timeChanged) {
+      for (const sid of f.once('customs:asked', () => projectAsked(f.events)).keys()) scope.add(sid);
+      for (const s of f.shipments.values()) {
+        const leg = importLeg(s);
+        const arrival = leg?.milestones.find((m) => m.code === 'ARRIVED')?.est ?? leg?.milestones.at(-1)?.plannedAt;
+        if (arrival != null && arrival <= now + READY_DAYS * 864e5 && arrival > changed.lastNow + READY_DAYS * 864e5) scope.add(s.id);
+        if (arrival != null && arrival <= now && arrival > changed.lastNow) scope.add(s.id);
+      }
+    }
+    const ships = [...f.shipments.values()].filter((s) => scope.has(s.id));
+    const rows = customsReadiness({ ...input(f), ships, now, asked: f.once('customs:asked', () => projectAsked(f.events)), answers: answersIn(f.staging) });
+    const fresh = rows.flatMap((r) => r.drafts.map((d) => toDraft(r, d)));
+    const kept = changed.last.filter((d) => !scope.has(d.target.shipmentId ?? ''));
+    return [...kept, ...fresh].sort((a, b) => (order.get(a.target.shipmentId ?? '') ?? 1e9) - (order.get(b.target.shipmentId ?? '') ?? 1e9));
+  },
+  draftStands(p, appended) {
+    const sid = p.target.shipmentId ?? '';
+    return appended.every((e) => !/TARIFF|DUTY_TABLE|HS_/.test(e.type) && e.shipmentId !== sid && e.aggregateId !== sid);
   },
   effects: () => [],
   compare(p, f): Comparison | null {

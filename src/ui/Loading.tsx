@@ -2,6 +2,7 @@
 // container or truck. Reads the packing plan from kernel/loading.ts; writes nothing. Planning and
 // tendering a load stay where they were, with a person deciding.
 import { useMemo, useState } from 'react';
+import { aboutRate } from '@/kernel/intl';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC, PARTY } from '@/kernel/ref';
 import { BOX_LABEL } from '@/kernel/boxchoice';
@@ -181,7 +182,7 @@ function BoxChoicePanel({ orders, laneId, load }: { orders: OrderState[]; laneId
                   {o.fits ? money(o.costInr) : 'does not fit'}
                 </td>
                 <td className="tnum pr-5 text-right">{o.fits ? money(o.perPieceInr) : '—'}</td>
-                <td className="tnum pr-5 text-right">{o.fits ? money(o.perCbmInr) : '—'}</td>
+                <td className="tnum pr-5 text-right">{o.fits && o.perCbmInr != null ? aboutRate(o.perCbmInr, 'INR') : '—'}</td>
                 <td className="tnum pr-5 text-right">{o.fits && o.leftoverInr != null ? `${inr(o.leftoverInr)} (${pct(1 - Math.min(1, o.used))})` : '—'}</td>
                 <td className="pr-5 text-muted">{o.card ? `${PARTY[o.card.partyId]?.name ?? o.card.partyId}, card v${o.card.version}` : (o.why ?? '')}</td>
                 {load && (

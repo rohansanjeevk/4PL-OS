@@ -2,6 +2,7 @@
 // sheet, the history of each source and lane drawn over time, the carriers above the market, and the admin's
 // margin and out-of-date limit. Internal: never shown to a client.
 import { useMemo, useState } from 'react';
+import { aboutRate, rateMoney } from '@/kernel/intl';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, PARTY } from '@/kernel/ref';
 import { money } from '@/kernel/audit';
@@ -247,10 +248,10 @@ export function MarketSection() {
                     <td className="py-1.5">{i === 0 ? (PARTY[carrier]?.name ?? carrier) : ''}</td>
                     <td>{laneText(f.from, f.to)}</td>
                     <td className="text-right">
-                      {money(f.rate, f.ccy)} <span className="text-muted">{f.equipment === '*' ? `per ${f.unit}` : f.equipment}</span>
+                      {rateMoney(f.rate, f.ccy)} <span className="text-muted">{f.equipment === '*' ? `per ${f.unit}` : f.equipment}</span>
                     </td>
                     <td className="text-right">
-                      {money(f.figure.value, f.figure.ccy)} <span className="text-muted">{unitText(f.figure)}</span>
+                      {rateMoney(f.figure.value, f.figure.ccy)} <span className="text-muted">{unitText(f.figure)}</span>
                     </td>
                     <td className="pl-3 text-muted">
                       {f.figure.source}, {shortDay(f.figure.asOf)}
@@ -310,9 +311,9 @@ export function MarketSection() {
                         <tr key={c.cardId} className="tnum border-b border-line2">
                           <td className="py-1">{PARTY[c.carrier]?.name ?? c.carrier}</td>
                           <td className="text-right">
-                            {money(c.rate, c.ccy)} <span className="text-muted">{c.equipment === '*' ? '' : c.equipment}</span>
+                            {rateMoney(c.rate, c.ccy)} <span className="text-muted">{c.equipment === '*' ? '' : c.equipment}</span>
                           </td>
-                          <td className="text-right text-muted">{c.ccy !== sr.latest.ccy ? money(c.inIndexCcy, sr.latest.ccy) : ''}</td>
+                          <td className="text-right text-muted">{c.ccy !== sr.latest.ccy ? aboutRate(c.inIndexCcy, sr.latest.ccy) : ''}</td>
                           <td className={cx('w-[200px] pl-4', sr.stale || c.estimate ? 'text-muted' : c.diffPct > settings.marginPct / 100 ? 'text-red' : c.diffPct < 0 ? 'text-ok' : '')}>{gapText(c.diffPct)}</td>
                           <td className="text-muted">
                             {[c.estimate ? `estimate: ${c.estimate}` : '', c.anyTruck ? 'card has one rate for any truck' : '', c.valid ? '' : 'card not valid on that date'].filter(Boolean).join('; ')}

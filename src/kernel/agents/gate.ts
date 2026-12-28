@@ -28,6 +28,7 @@ import {
   type AgentFacts,
   type AgentLimits,
   type AgentMode,
+  type ChangedTargets,
   type Decision,
   type Draft,
   type DutyId,
@@ -78,17 +79,80 @@ const cached = <T,>(key: string, make: () => T): T => {
   }
   return gateCache.get(key) as T;
 };
+// ---------- proposing only what changed (#1543, second slice) ----------
+// A duty's last look: what it proposed, at what moment, over which prefix of
+// the log. When the log only grew since (checked by the same fingerprint as
+// the book), the policy is the same, and the staging and incidents a duty
+// reads are the very objects it last saw, the gate offers the duty the
+// appended events and the targets they touch, and it works out only those
+// (`proposeChanged`), or says it cannot and is asked in full. Bookkeeping
+// events alone change no duty's drafts, except the lead and taught duties,
+// whose briefs and cases read what people decided. The same events give the
+// same drafts, in the same order, as asking in full: a duty that cannot
+// promise that returns null.
+interface LastLook {
+  count: number;
+  print: string;
+  now: number;
+  policy: string;
+  staging: number[];
+  incidents: number[];
+  drafts: Map<string, Draft>;
+}
+const lastLooks = new Map<string, LastLook>();
+const STAGING_DUTIES = new Set<DutyId>(['customs.readiness', 'intake.post', 'lead.exceptions']);
+const BOOKKEEPING = new Set(['AGENT_PROPOSED', 'AGENT_COMPARED', 'AGENT_CHECKED', 'AGENT_OUTCOME']);
+const lookKey = (m: DutyModule, c: GateCtx) => `${c.facts.workspace}|${m.id}|${identityOf(m)}|${c.facts.events[0]?.id ?? ''}`;
+function lastLook(m: DutyModule, c: GateCtx, policy: string): { look: LastLook; appended: KernelEvent[] } | null {
+  const look = lastLooks.get(lookKey(m, c));
+  const events = c.facts.events as KernelEvent[];
+  if (!look || look.policy !== policy || look.count > events.length || logFingerprint(events, look.count) !== look.print) return null;
+  if (STAGING_DUTIES.has(m.id) && (look.staging.length !== c.facts.staging.length || look.staging.some((n, i) => n !== identityOf(c.facts.staging[i])))) return null;
+  if (m.id === 'lead.exceptions' && (look.incidents.length !== c.facts.incidents.length || look.incidents.some((n, i) => n !== identityOf(c.facts.incidents[i])))) return null;
+  return { look, appended: events.slice(look.count) };
+}
+const inertFor = (m: DutyModule, appended: readonly KernelEvent[]) =>
+  appended.every((e) => BOOKKEEPING.has(e.type) || (e.type.startsWith('AGENT_') && m.id !== 'lead.exceptions' && !m.id.includes('.taught-')));
+function changedOf(appended: readonly KernelEvent[], look: LastLook, now: number): ChangedTargets {
+  const ids = new Set<string>();
+  const shipmentIds = new Set<string>();
+  const types = new Set<string>();
+  for (const e of appended) {
+    types.add(e.type);
+    if (e.shipmentId && !e.shipmentId.startsWith('_')) shipmentIds.add(e.shipmentId);
+    for (const v of Object.values(e)) if (typeof v === 'string') ids.add(v);
+    const inv = (e as { invoice?: { id?: string } }).invoice;
+    if (inv?.id) ids.add(inv.id);
+  }
+  return { events: appended, ids, shipmentIds, types, timeChanged: now !== look.now, lastNow: look.now, last: [...look.drafts.values()] };
+}
 /** Everything a duty would propose now, checked, by its id outside shadow mode. */
 function draftsNow(m: DutyModule, c: GateCtx): Map<string, Draft> {
-  return new Map(cached(`drafts|${factsKeyOf(c.facts)}|${m.id}|${identityOf(m)}|${c.now}|${JSON.stringify(policyOf(bookOf(c.facts), m.id))}`, () => {
+  const policy = policyOf(bookOf(c.facts), m.id);
+  return new Map(cached(`drafts|${factsKeyOf(c.facts)}|${m.id}|${identityOf(m)}|${c.now}|${JSON.stringify(policy)}`, () => {
+    const prior = lastLook(m, c, JSON.stringify(policy));
+    let drafts: Draft[] | null = null;
+    if (prior && c.now === prior.look.now && inertFor(m, prior.appended)) drafts = [...prior.look.drafts.values()];
+    else if (prior && m.proposeChanged) drafts = m.proposeChanged(c.facts, c.now, policy, changedOf(prior.appended, prior.look, c.now));
     const out = new Map<string, Draft>();
-    for (const d of m.propose(c.facts, c.now, policyOf(bookOf(c.facts), m.id))) {
+    for (const d of drafts ?? m.propose(c.facts, c.now, policy)) {
       const bad = draftErrors(m.id, d);
       // A malformed proposal cannot be acted on, but must not prevent valid drafts or other duties from running.
       if (bad.length) continue;
       const id = proposalId(m.id, d, false);
       if (!out.has(id)) out.set(id, d);
     }
+    const events = c.facts.events as KernelEvent[];
+    if (lastLooks.size > 64) lastLooks.clear();
+    lastLooks.set(lookKey(m, c), {
+      count: events.length,
+      print: logFingerprint(events),
+      now: c.now,
+      policy: JSON.stringify(policy),
+      staging: c.facts.staging.map((x) => identityOf(x)),
+      incidents: c.facts.incidents.map((x) => identityOf(x)),
+      drafts: out,
+    });
     return out;
   }));
 }
@@ -112,6 +176,17 @@ const same = (a: unknown, b: unknown) => JSON.stringify(ordered(a)) === JSON.str
 const substance = (d: Draft) => ({ action: d.action, target: d.target, key: d.key, moneyInr: d.moneyInr, contacts: d.contacts, params: d.params ?? {} });
 /** The proposal as the duty's code makes it now, or an error when the facts behind it have changed. */
 function current(p: Proposal, m: DutyModule, c: GateCtx): Proposal {
+  // Verifying one proposal after each decision used to ask the duty for
+  // everything it would propose (#1543). When the moment and policy are the
+  // last look's and nothing appended since can change this target's draft,
+  // the draft from that look is the answer, present or absent.
+  const policy = JSON.stringify(policyOf(bookOf(c.facts), m.id));
+  const prior = lastLook(m, c, policy);
+  if (prior && c.now === prior.look.now && (inertFor(m, prior.appended) || m.draftStands?.(p, prior.appended))) {
+    const d = prior.look.drafts.get(proposalId(p.duty, p, false));
+    if (!d || !same(substance(d), substance(p))) throw new Error('The facts have changed since this was proposed, so it is out of date.');
+    return p;
+  }
   const d = draftsNow(m, c).get(proposalId(p.duty, p, false));
   if (!d || !same(substance(d), substance(p))) throw new Error('The facts have changed since this was proposed, so it is out of date.');
   return p;
@@ -136,7 +211,7 @@ function aloneErrorsNow(p: BookedProposal, c: GateCtx): string[] {
   out.push(...limitErrors(b, p.duty, p.moneyInr, c.now), ...sharedWaits(p.moneyInr ?? 0, c.facts.events, c.now));
   if (needsTwin(a)) out.push(...rehearsalWaits(c.rehearsed?.get(p.id), c.now));
   const f = c.facts;
-  if (!cached(`earned|${factsKeyOf(f)}|${p.duty}`, () => earnedActions(b, p.duty, f.events as KernelEvent[])).has(p.action)) out.push('This kind of action has not earned it yet.');
+  if (!earnedActions(b, p.duty, f.events as KernelEvent[], f.workspace).has(p.action)) out.push('This kind of action has not earned it yet.');
   if ([...b.proposals.values()].some((o) => o.duty === p.duty && o.action === p.action && o.target.id === p.target.id && (o.status === 'refused' || o.status === 'changed'))) out.push('A person decided against this for the same item before.');
   return [...new Set(out)];
 }
@@ -146,12 +221,25 @@ function aloneErrorsNow(p: BookedProposal, c: GateCtx): string[] {
 export function faultsNow(p: Proposal & Pick<BookedProposal, 'checked'>, m: DutyModule, c: GateCtx): Fault[] {
   const rules = cached(`faults|${factsKeyOf(c.facts)}|${p.id}|${identityOf(p)}|${identityOf(m)}|${c.now}`, (): Fault[] => {
     try {
-      return checkProposal(p, m.effects(p, c.facts, { actor: deskActor(p.duty), at: c.now + 2 }), c.facts, c.now);
+      return checkProposal(p, effectsOf(m, p, c, deskActor(p.duty), c.now + 2), c.facts, c.now);
     } catch (e) {
       return [{ check: 'current', why: `It can no longer be carried out: ${(e as Error).message}`.slice(0, 240), by: 'rules' }];
     }
   });
   return [...rules, ...(p.checked?.ai ?? [])];
+}
+// The events carrying a proposal out, worked out once for these facts:
+// deciding and then guarding the decision ask the same question (#1543).
+const effectsCache = new WeakMap<object, Map<string, KernelEvent[]>>();
+function effectsOf(m: DutyModule, p: Proposal, c: GateCtx, actor: string, at: number): KernelEvent[] {
+  let held = effectsCache.get(c.facts);
+  if (!held) effectsCache.set(c.facts, (held = new Map()));
+  const key = `${identityOf(m)}|${p.id}|${actor}|${at}`;
+  const hit = held.get(key);
+  if (hit) return hit;
+  const out = m.effects(p, c.facts, { actor, at });
+  held.set(key, out);
+  return out;
 }
 /** Why the Checker sends a proposal to a person. With the Checker stopped, everything goes to a person. */
 const checkerErrors = (p: BookedProposal, m: DutyModule, c: GateCtx): string[] => (bookOf(c.facts).stops.has('checker') ? ['The Checker is stopped.'] : faultsNow(p, m, c).map((f) => `The Checker: ${f.why}`));
@@ -166,7 +254,7 @@ function lookEvent(duty: DutyId, proposalId: string, faults: Fault[], ai: { call
  *  rules' own faults stand either way. */
 export async function claudeLook(p: BookedProposal, m: DutyModule, now: () => GateCtx, ask: (prompt: string) => Promise<unknown>): Promise<KernelEvent | null> {
   const c = now();
-  const effects = m.effects(p, c.facts, { actor: deskActor(p.duty), at: c.now + 2 });
+  const effects = effectsOf(m, p, c, deskActor(p.duty), c.now + 2);
   const prompt = lookPrompt(p, effects, c.facts, c.now);
   const reply = await ask(prompt).catch(() => null);
   const faults = readLook(reply, lookFacts(p, effects, c.facts, c.now));
@@ -182,6 +270,7 @@ export function trialsNow(mods: Modules, c: GateCtx): { id: string; trial: Trial
   return (Object.values(mods) as DutyModule[]).flatMap((m) => {
     const mode = modeOf(b, m.id);
     if (mode === 'off' || isStopped(b, m.id)) return [];
+    if (!Object.values(DUTIES[m.id].actions).some(needsTwin)) return [];
     return [...draftsNow(m, c)].filter(([id, d]) => needsTwin(DUTIES[m.id].actions[d.action]) && (b.proposals.has(id) ? b.proposals.get(id)!.status === 'waiting' && mode === 'alone' : !b.proposals.has(proposalId(m.id, d, mode === 'shadow'))) && !(c.now - (c.rehearsed?.get(id)?.at ?? -Infinity) < FRESH_MS))
       .slice(0, PROPOSALS_PER_RUN)
       .map(([id, d]) => {
@@ -269,6 +358,9 @@ export function doneEvents(id: string, alone: boolean, mods: Modules, c: GateCtx
   }
   const actor = alone ? deskActor(p.duty) : c.me;
   const allowed = DUTIES[p.duty].actions[p.action].effects;
+  // worked out afresh, never from the cache: guardAgents re-works this same
+  // document in `put`, and a duty whose effects change between calls must
+  // be caught there as not what its own code writes now (#1618)
   const effects = m.effects(p, c.facts, { actor, at: c.now + 2 });
   for (const e of effects) {
     if (!allowed.includes(e.type)) throw new Error(`"${p.action}" may not write ${e.type}.`);
