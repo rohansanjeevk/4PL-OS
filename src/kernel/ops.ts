@@ -611,7 +611,7 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
     say({
       agent: 'twin',
       text: actions.length
-        ? `With these ${actions.length} moves: late deliveries ${forecast.lateBase} → ${forecast.latePlan}, exposure ${inr(forecast.exposureBase)} → ${inr(forecast.exposurePlan)}, for ${inr(spent)}. Net ${inr(forecast.exposureBase - forecast.exposurePlan - spent)}.`
+        ? `With ${actions.length === 1 ? 'this move' : `these ${actions.length} moves`}: late deliveries ${forecast.lateBase} → ${forecast.latePlan}, exposure ${inr(forecast.exposureBase)} → ${inr(forecast.exposurePlan)}, for ${inr(spent)}. Net ${inr(forecast.exposureBase - forecast.exposurePlan - spent)}.`
         : `No move was chosen. The forecast stands at ${forecast.lateBase} late and ${inr(forecast.exposureBase)} of exposure.`,
     });
 
@@ -651,7 +651,7 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
     notices = ruleNotices();
     say({ agent: 'comms', byRule: true, text: `Drafted ${notices.length} plain client notices from the forecast dates.` });
   }
-  if (!summary) summary = actions.length ? `${actions.length} moves for ${inr(spent)} bring expected late deliveries from ${forecast.lateBase} to ${forecast.latePlan}. Clients are told now, with dates.` : ships.length ? 'No paid move is worth making. Tell clients early and keep watching.' : 'No exposure. Keep watching.';
+  if (!summary) summary = actions.length ? `${actions.length === 1 ? '1 move' : `${actions.length} moves`} for ${inr(spent)} ${actions.length === 1 ? 'brings' : 'bring'} expected late deliveries from ${forecast.lateBase} to ${forecast.latePlan}. Clients are told now, with dates.` : ships.length ? 'No paid move is worth making. Tell clients early and keep watching.' : 'No exposure. Keep watching.';
 
   // said by the code whoever wrote the summary: only a move that protects a premium client may cost more than it avoids
   const loss = spent - (forecast.exposureBase - forecast.exposurePlan);
