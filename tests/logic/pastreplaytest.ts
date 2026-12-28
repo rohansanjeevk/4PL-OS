@@ -2,7 +2,7 @@
 // used on an earlier day. The second is proved by changing every later fact, for each day, and by a reader that leaks on purpose.
 import { ok, done } from './_ok';
 import { sealPast, type DayReader } from '../../src/kernel/pastvault';
-import { judge, MAX_ROWS, PAST_FIELDS, pastHeadline, pastTable, readPast, replayDays, replayPast, runPast, scorePast, type Judged, type Raised } from '../../src/kernel/pastreplay';
+import { aheadOf, fateOf, judge, MAX_ROWS, PAST_FIELDS, pastHeadline, pastLeftOut, pastTable, readPast, replayDays, replayPast, runPast, scorePast, type Judged, type Raised } from '../../src/kernel/pastreplay';
 import { samplePast, type Answer } from '../../src/kernel/pastreplaysample';
 import { guessMapping } from '../../src/kernel/sheets';
 import { MODE_SLA } from '../../src/kernel/sla';
@@ -16,12 +16,12 @@ const go = (rows: string[][]) => replayPast(rows, map(rows));
 // ---------- the known answers ----------
 const S = samplePast();
 const R = go(S.rows);
-const answer = (j: Judged, at: number | undefined, notice = 1): Answer => (at == null ? (j.late ? 'never' : 'quiet') : !j.late ? 'false' : (j.planned - at) / D >= notice ? 'caught' : 'tooLate');
+const answer = (j: Judged, w: Judged['app'], notice = 1): Answer => (j.late ? fateOf(j.planned, w, notice) : w.length ? 'false' : 'quiet');
 const wrong = (js: Judged[], who: 'app' | 'plain', later = false) =>
   js.flatMap((j) => {
     const a = S.answers.get(j.ref)!;
     const want = later && who === 'app' ? (a.later ?? a.app) : a[who];
-    const got = answer(j, who === 'app' ? j.app?.at : j.plain);
+    const got = answer(j, j[who]);
     return got === want && j.late === a.late ? [] : [`${a.story}: ${got}, wanted ${want}`];
   });
 const list = (x: string[]) => [...new Set(x)].join('; ');
@@ -38,31 +38,38 @@ const now = scorePast(R.asRead);
 const later = scorePast(R.dayLater!);
 const late = count((a) => a.late);
 ok('late shipments', now.late === late);
-ok('caught and missed add up to the late ones', now.app.caught.k === count((a) => a.app === 'caught') && now.app.caught.k + now.app.missed.k === late && now.app.missed.k === now.app.tooLate + now.app.never);
-ok('too late and never are told apart', now.app.tooLate === count((a) => a.app === 'tooLate') && now.app.never === count((a) => a.app === 'never'));
+ok('caught and missed add up to the late ones', now.app.caught.k === count((a) => a.app === 'caught') && now.app.caught.k + now.app.missed.k === late && now.app.missed.k === now.app.withdrawn + now.app.tooLate + now.app.never);
+ok('withdrawn, too late and never are told apart', now.app.withdrawn === count((a) => a.app === 'withdrawn') && now.app.withdrawn > 0 && now.plain.withdrawn === count((a) => a.plain === 'withdrawn') && now.plain.withdrawn > 0 && now.app.tooLate === count((a) => a.app === 'tooLate') && now.app.never === count((a) => a.app === 'never'));
 ok('false alarms are of all warnings given, not only those in time', now.app.falseAlarms.k === count((a) => a.app === 'false') && now.app.falseAlarms.n === count((a) => a.app !== 'quiet' && a.app !== 'never'));
 ok('a rate carries its range', now.app.caught.range![0] < now.app.caught.k / late && now.app.caught.range![1] > now.app.caught.k / late);
 ok('a day later, the false alarms rise by the runs that were on time', later.app.caught.k === count((a) => (a.later ?? a.app) === 'caught') && later.app.falseAlarms.k === count((a) => (a.later ?? a.app) === 'false') && later.app.falseAlarms.k > now.app.falseAlarms.k, `${now.app.falseAlarms.k} and ${later.app.falseAlarms.k}`);
 ok('on this file the app beats the plain rule, on the same shipments', now.against.verdict === 'better' && now.against.lo! > 0 && Math.abs(now.against.gain - (now.app.right.k - now.plain.right.k) / now.judged) < 1e-9);
 ok('the spread of notice holds every late shipment warned of before its promise', now.app.notice.bands.reduce((a, b) => a + b, 0) === now.app.notice.n && now.app.notice.n >= now.app.caught.k);
 const slow = R.asRead.find((j) => S.answers.get(j.ref)!.story === 'slowShip')!;
-ok('days ahead, by hand: told on day 10, seen at 08:00 on day 11, promised for noon on day 26', Math.abs((slow.planned - slow.app!.at) / D - 15 - 4 / 24) < 1e-9 && slow.app!.rule === 'ETA_DRIFT', String((slow.planned - slow.app!.at) / D));
-ok('the plain rule by hand: arrival overdue from noon on day 20, seen on day 21', Math.abs((slow.planned - slow.plain!) / D - 5 - 4 / 24) < 1e-9);
+ok('days ahead, by hand: told on day 10, seen at 08:00 on day 11, promised for noon on day 26', Math.abs(aheadOf(slow.planned, slow.app, 1)! - 15 - 4 / 24) < 1e-9 && slow.app[0].rule === 'ETA_DRIFT' && slow.app.length === 1, String(aheadOf(slow.planned, slow.app, 1)));
+ok('the plain rule by hand: arrival overdue from noon on day 20, seen on day 21', Math.abs(aheadOf(slow.planned, slow.plain, 1)! - 5 - 4 / 24) < 1e-9);
+const scare = R.asRead.find((j) => S.answers.get(j.ref)!.story === 'scareThenLate')!;
+ok('a warning taken back is not a catch: seen day 11 to day 16, then nothing until day 27, promised for day 26', scare.app.length === 2 && Math.abs((scare.planned - scare.app[0].from) / D - 15 - 4 / 24) < 1e-9 && Math.abs((scare.planned - scare.app[0].to!) / D - 10 - 4 / 24) < 1e-9 && scare.app[1].from > scare.planned && aheadOf(scare.planned, scare.app, 1) === null);
+ok('it was one while it stood: at 12 days’ notice it counts', fateOf(scare.planned, scare.app, 12) === 'caught' && fateOf(scare.planned, scare.app, 10.1) === 'withdrawn');
+const lost = R.asRead.filter((j) => S.answers.get(j.ref)!.story === 'lost');
+ok('never delivered, and the file runs past it: judged late, with no hours', lost.length === 3 && lost.every((j) => j.late && j.delivered === undefined && j.lateH === undefined) && now.undelivered === 3);
 // the notice is a choice: a warning with less than it is a miss, and a false alarm stays one
 const strict = scorePast(R.asRead, 5);
-ok('asking for five days catches fewer and moves them to too late', strict.app.caught.k < now.app.caught.k && strict.app.tooLate - now.app.tooLate === now.app.caught.k - strict.app.caught.k && strict.app.never === now.app.never);
+ok('asking for five days catches fewer and moves them to too late', strict.app.caught.k < now.app.caught.k && strict.app.withdrawn + strict.app.tooLate - now.app.withdrawn - now.app.tooLate === now.app.caught.k - strict.app.caught.k && strict.app.never === now.app.never);
 ok('and hides no false alarm', strict.app.falseAlarms.k === now.app.falseAlarms.k && strict.app.falseAlarms.n === now.app.falseAlarms.n);
 const hour = scorePast(R.asRead, 0);
-ok('a warning after planned delivery is never a catch, whatever the notice', hour.app.caught.k === R.asRead.filter((j) => j.late && j.app && j.app.at <= j.planned).length && hour.app.tooLate > 0);
+ok('a warning after planned delivery is never a catch, whatever the notice', hour.app.caught.k === R.asRead.filter((j) => j.late && j.app.some((w) => w.from <= j.planned && (w.to ?? Infinity) > j.planned)).length && hour.app.tooLate > 0);
 
 // ---------- no later fact is used on an earlier day ----------
-/** The same file with every fact known after `T` changed: moved, taken away, or turned round; those known by `T` as they were. */
+/** The same file with every fact known after `T` changed: moved, taken away, or turned round; those known by `T` as they were. One
+ *  fact always stays to come, because the days are looked at until the file ends and that is all the loop is told of the rest. */
 function scramble(events: readonly KernelEvent[], T: number, how: number): KernelEvent[] {
+  const end = Math.max(...events.map((e) => e.recordedAt));
   return events.flatMap((e, i): KernelEvent[] => {
     if (e.recordedAt <= T || e.type !== 'MILESTONE') return [e];
     const k = (i * 7 + how * 3) % 4;
     const known = T + 1 + ((i * 7919 + how * 104729) % (60 * D));
-    if (k === 0) return [];
+    if (k === 0 && e.recordedAt !== end) return [];
     if (k === 1) return [{ ...e, at: e.at + 9 * D, recordedAt: known, occurredAt: known }];
     if (k === 2) return [{ ...e, at: Math.max(T + 1, e.at - 9 * D), recordedAt: known, occurredAt: known }];
     return [{ ...e, classifier: e.classifier === 'ACT' ? 'EST' : 'ACT', at: known + 5 * D, recordedAt: known, occurredAt: known }];
@@ -167,16 +174,23 @@ const ist = (s: string) => Date.parse(`${s}+05:30`);
 {
   const dated = one(row({ planned: '2026-03-04', received: '2026-03-01' }), row({ planned: '2026-03-08', actual: '2026-03-08', received: '2026-03-08' }));
   const j = runPast(dated)[0];
-  ok('a promise moved later is still judged by the first one', j.late && Math.abs(j.lateH - 96) < 1e-9, String(j.lateH));
+  ok('a promise moved later is still judged by the first one', j.late && Math.abs(j.lateH! - 96) < 1e-9, String(j.lateH));
 }
+{
+  // road: four hours' allowance after noon on 4 March. The file's last update is another shipment's
+  const file = (end: string) => { const f = [HEAD, row({ planned: '2026-03-04 12:00' }), row({ ref: 'Z', planned: end, actual: end, received: end })]; return replayPast(f, map(f)); };
+  const past = file('2026-03-04 16:01'), short = file('2026-03-04 16:00');
+  ok('not delivered: late once the file runs past the promise and the allowance, and left out until then', past.asRead.some((j) => j.ref === 'A-1' && j.late) && !past.read.unjudged.length && !short.asRead.some((j) => j.ref === 'A-1') && short.read.unjudged[0]?.why === 'noDelivery');
+}
+ok('how many were left out, and why, is one sentence', /^\d+ of \d+ shipments were judged\. Left out: 1 \(no planned.*1 \(a planned date changed.*1 \(not delivered, and not yet late/.test(pastLeftOut(R.read)), pastLeftOut(R.read));
 
 // ---------- what the page says first ----------
 const lines = pastHeadline(now, later);
 ok('misses first, then false alarms, then what was caught, then the same a day later', /^Missed \d+ of \d+ late/.test(lines[0]) && /false alarms/.test(lines[1]) && /^Warned of \d+ of \d+ at least 1 day ahead/.test(lines[2]) && new RegExp(`a day later: ${later.app.missed.k} of ${late} missed, ${later.app.falseAlarms.k} of`).test(lines[3]), lines.join(' | '));
-const swap = (js: Judged[]) => js.map((j) => ({ ...j, app: j.plain != null ? { at: j.plain, rule: 'X' } : undefined, plain: j.app?.at }));
+const swap = (js: Judged[]) => js.map((j) => ({ ...j, app: j.plain, plain: j.app }));
 ok('when the plain rule does better, that is said before anything else', /plain rule.*did better/.test(pastHeadline(scorePast(swap(R.asRead)), null)[0]));
-ok('when neither is clearly better, that is said first too', /did not clearly beat/.test(pastHeadline(scorePast(R.asRead.map((j) => ({ ...j, plain: j.app?.at }))), null)[0]));
+ok('when neither is clearly better, that is said first too', /did not clearly beat/.test(pastHeadline(scorePast(R.asRead.map((j) => ({ ...j, plain: j.app }))), null)[0]));
 ok('too few to compare is said', /too few to say/.test(pastHeadline(scorePast(R.asRead.slice(0, 5)), null)[0]));
 ok('nothing to judge is said, not a zero', pastHeadline(scorePast([]), null)[0] === 'No shipment in this file could be judged.');
-ok('no shipment is judged from the warnings alone', judge([], []).length === 0);
+ok('no shipment is judged from the warnings alone', judge([], [], 0).length === 0);
 done();

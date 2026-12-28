@@ -12,7 +12,7 @@ export const PAST_SAMPLE_NAME = 'Sample company (made up)';
 const HEAD = ['Shipment', 'Step', 'Planned date', 'Actual date', 'Expected date', 'Received', 'Mode', 'Place'];
 
 /** What a story must come out as, for the app and for the plain rule, at one day's notice. */
-export type Answer = 'caught' | 'tooLate' | 'never' | 'false' | 'quiet';
+export type Answer = 'caught' | 'withdrawn' | 'tooLate' | 'never' | 'false' | 'quiet';
 interface Told {
   app: Answer;
   plain: Answer;
@@ -26,6 +26,8 @@ interface Story extends Told {
   share: number;
   /** what departs from plan: hours from the plan's day 0 at 00:00. A step not named happens at its planned hour, received an hour later */
   tell: Update[];
+  /** the last step has no date: it was never delivered */
+  lost?: boolean;
 }
 // planned hours from day 0, 00:00 India time
 const STEPS = {
@@ -44,6 +46,12 @@ export const STORIES: Record<string, Story> = {
   lastMile: { steps: 'sea', share: 9, late: true, app: 'tooLate', plain: 'tooLate', tell: [{ step: 4, act: day(28) }] },
   // the carrier warns of three days, then takes it back: the app cried wolf, the plain rule did not
   scare: { steps: 'sea', share: 7, late: false, app: 'false', plain: 'quiet', tell: [{ step: 1, est: day(23), got: day(10) }, { step: 1, est: day(20), got: day(15) }] },
+  // the same scare, taken back by the look of day 16, and then the last mile fails: nobody was still watching on day 25
+  scareThenLate: { steps: 'sea', share: 5, late: true, app: 'withdrawn', plain: 'tooLate', tell: [{ step: 1, est: day(23), got: day(10) }, { step: 1, est: day(20), got: day(15) }, { step: 4, act: day(28) }] },
+  // the plain rule's own false start: arrival reported at 10:00 clears its warning of 08:00, and the last mile fails later
+  slowNewsLate: { steps: 'sea', share: 4, late: true, app: 'tooLate', plain: 'withdrawn', tell: [{ step: 1, act: day(20, 4), got: day(20, 10) }, { step: 4, act: day(28) }] },
+  // never delivered: cleared customs, then nothing until the file ends months later. Overdue at the look of day 27
+  lost: { steps: 'sea', share: 3, late: true, app: 'tooLate', plain: 'tooLate', lost: true, tell: [] },
   // delivery is moved out by two days on day 24, after customs: warned with a day and more in hand; nothing is overdue before day 26
   moved: { steps: 'sea', share: 10, late: true, app: 'caught', plain: 'tooLate', tell: [{ step: 4, est: day(28), got: day(24) }, { step: 4, act: day(28) }] },
   // arrived at 04:00 as planned but reported at 10:00: the plain rule speaks at 08:00, the app allows its hours of grace
@@ -75,12 +83,16 @@ export function samplePast(times = 1, seed = 1405): PastSample {
   let n = 0;
   const ref = () => `SMP-${String(10001 + n++)}`;
   const from = () => start + Math.floor(r() * 150) * D;
-  const add = (id: string, kind: keyof typeof STEPS, day0: number, tell: Update[], skip?: (i: number) => boolean) => {
+  const add = (id: string, kind: keyof typeof STEPS, day0: number, tell: Update[], skip?: (i: number) => boolean, lost = false) => {
     const S = STEPS[kind];
     S.codes.forEach((code, i) => {
       if (skip?.(i)) return;
       const planned = i === 1 && tell.some((u) => u.step === 1 && u.act === day(20, 4)) ? day(20, 4) : S.at[i];
       const told = tell.filter((u) => u.step === i);
+      if (lost && i === S.codes.length - 1) {
+        rows.push([id, code, text(day0 + planned * H), '', '', '', S.mode, S.places[i]]);
+        return;
+      }
       if (!told.some((u) => u.act != null)) told.push({ step: i, act: planned });
       for (const u of told) {
         const got = u.got === null ? '' : text(day0 + (u.got ?? u.act! + 1) * H);
@@ -92,10 +104,11 @@ export function samplePast(times = 1, seed = 1405): PastSample {
     for (const [story, s] of Object.entries(STORIES))
       for (let i = 0; i < s.share; i++) {
         const id = ref();
-        add(id, s.steps, from(), s.tell);
+        // a lost one starts early enough for the file to run well past it
+        add(id, s.steps, s.lost ? start + i * 20 * D : from(), s.tell, undefined, s.lost);
         out.answers.set(id, { story, app: s.app, plain: s.plain, later: s.later, late: s.late });
       }
-    // what a real file also holds: a shipment with no delivery planned, one still on its way, one whose plan was overwritten
+    // what a real file also holds: a shipment with no delivery planned, one still on its way when the file ends, one whose plan was overwritten
     const a = ref(), b = ref(), z = ref();
     add(a, 'sea', from(), [], (i) => i === 4);
     out.refused.set(a, 'noPlan');

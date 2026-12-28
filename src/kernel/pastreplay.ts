@@ -8,9 +8,11 @@
 //   replay   once each morning, 08:00 India time, the app's own rules (`project`, `deriveExceptions`) over the facts the
 //            sealed past hands over (pastvault.ts), at the settings the app came with. Beside it a plain rule: warn when a
 //            step is overdue against plan
-//   score    only after the last day: the first warning of each shipment against how it was delivered. Late is `isLate`
-//            (sla.ts). A late shipment is caught when it was warned of before planned delivery (`evoWarned`), at least the
-//            chosen notice ahead. A warning on a shipment that came on time is a false alarm, however little notice it gave
+//   score    only after the last day: each shipment's warnings against how it was delivered. Late is over the allowance of
+//            sla.ts; one still not delivered when the file ends is late once the file runs past it. A late shipment is
+//            caught when a warning was standing at the last moment that gives the chosen notice before planned delivery,
+//            and its days ahead count from when that warning began: one taken back before then is a miss. A warning on a
+//            shipment that came on time is a false alarm, however little notice it gave and even if it was taken back
 import type { KernelEvent, MilestoneCode, Mode, PlannedMilestone, ShipmentPlan, ShipmentState } from './types';
 import { DEFAULT_CONFIG, withConfig } from './config';
 import { pairedGain, GROUP_MIN } from './evoimpact';
@@ -18,7 +20,7 @@ import { codeFromText } from './intake';
 import { foldShipment } from './projector';
 import { dateOf, modeOf, refKey } from './prospect';
 import { deriveExceptions } from './rules';
-import { defaultModeSla, isLate, MODE_SLA } from './sla';
+import { defaultModeSla, MODE_SLA, shipSla } from './sla';
 import { guessMapping, missingFields, toRecords, type Field, type RowError, type SheetMapping } from './sheets';
 import { medianRange, wilson } from './stats';
 import { sealPast, type DayReader } from './pastvault';
@@ -60,7 +62,7 @@ export type Refused = 'noPlan' | 'planChanged' | 'noDelivery';
 export const REFUSED_LABEL: Record<Refused, string> = {
   noPlan: 'No planned delivery date, so nothing can be called late',
   planChanged: 'A planned date changed with no received time, so what was first promised is not known',
-  noDelivery: 'No delivery date in the file',
+  noDelivery: 'Not delivered, and not yet late, when the file ends',
 };
 export interface PastRead {
   /** the log the company would have had: each event's `recordedAt` is when it was known */
@@ -75,6 +77,8 @@ export interface PastRead {
   /** shipments that cannot be judged, by reason */
   unjudged: { ref: string; why: Refused }[];
   rows: number;
+  /** the last moment an update in the file was known: where the file ends */
+  end: number;
 }
 
 interface When {
@@ -137,7 +141,7 @@ export function readPast(rows: string[][], m: SheetMapping, defaultMode?: Mode):
   return withConfig(DEFAULT_CONFIG, () => read(rows, m, defaultMode));
 }
 function read(rows: string[][], m: SheetMapping, defaultMode?: Mode): PastRead {
-  const out: PastRead = { events: [], shipments: 0, updates: 0, undated: [], refusedExpected: [], errors: [], unjudged: [], rows: 0 };
+  const out: PastRead = { events: [], shipments: 0, updates: 0, undated: [], refusedExpected: [], errors: [], unjudged: [], rows: 0, end: -Infinity };
   const { headers, records } = pastTable(rows);
   out.rows = records.length;
   const stop = (msg: string) => (out.errors.push({ row: 1, msg }), out);
@@ -223,7 +227,6 @@ function shipment(key: string, ref: string, rows: Row[], out: PastRead) {
   const id = `past:${key}`;
   const base = { aggregateId: id, shipmentId: id, source: 'csv' as const, actor: 'file' };
   const updates: KernelEvent[] = [];
-  let delivered = false;
   for (const l of legs)
     for (const s of l.steps)
       for (const r of s.rows) {
@@ -234,12 +237,10 @@ function shipment(key: string, ref: string, rows: Row[], out: PastRead) {
         };
         if (r.actual) {
           put('ACT', against(r.actual, s.plan), r.received ? Math.max(endOfDay(r.received), r.actual.t) : endOfDay(r.actual), !r.received);
-          if (s === kept[last]) delivered = true;
         }
         if (r.expected && !r.received) out.refusedExpected.push({ row: r.row, msg: 'expected date with no received time: it may have been written later, so it is not used' });
         else if (r.expected && !r.actual) put('EST', against(r.expected, s.plan), endOfDay(r.received!), false);
       }
-  if (!delivered) refuse('noDelivery');
 
   // the plan is taken as agreed before anything happened: the start of the first day the file mentions
   const start = Math.min(...kept.map((s) => s.plan.t), ...updates.map((e) => e.recordedAt));
@@ -249,6 +250,7 @@ function shipment(key: string, ref: string, rows: Row[], out: PastRead) {
     legs: legs.map((l) => ({ seq: l.seq, mode: l.mode, partyId: '', from: `past:${l.steps[0].place}`, to: `past:${l.steps[l.steps.length - 1].place}`, details: {}, milestones: l.steps.map((s): PlannedMilestone => ({ code: s.code, plannedAt: endOfDay(s.plan), locationId: s.place })) })),
   };
   out.updates += updates.length;
+  for (const e of updates) out.end = Math.max(out.end, e.recordedAt);
   out.events.push({ ...base, id: `${id}:plan`, occurredAt: from, recordedAt: from, type: 'SHIPMENT_CREATED', plan }, ...updates);
 }
 
@@ -259,10 +261,14 @@ function shipment(key: string, ref: string, rows: Row[], out: PastRead) {
  *  counted apart; a skipped step, a missing proof of delivery and an expiring e-way bill are not about lateness. */
 export const LATE_RULES: readonly string[] = ['ETA_DRIFT', 'MILESTONE_OVERDUE', 'CUSTOMS_DWELL'];
 export type Who = 'app' | 'plain' | 'silent';
+const WHO: readonly Who[] = ['app', 'plain', 'silent'];
 export interface Raised {
+  /** the look at which it was first seen, or first seen gone */
   at: number;
   id: string;
   who: Who;
+  /** false when the warning was no longer there */
+  on: boolean;
   /** the app's rule */
   rule?: string;
 }
@@ -292,39 +298,41 @@ function overdue(s: ShipmentState, t: number): boolean {
 }
 
 /**
- * Day by day: what each side would have warned of, and when. It is given the reader and nothing else, so it cannot see a
- * later fact. Only the first warning of each kind is kept for a shipment, and a delivered shipment is left alone.
+ * Day by day: what each side would have warned of, and when it took a warning back. It is given the reader and nothing else,
+ * so it cannot see a later fact. A shipment known to be delivered is left alone.
  */
 export function replayDays(reader: DayReader<KernelEvent>, onDay?: (t: number) => void): Raised[] {
   return atFirstSettings(() => {
     const out: Raised[] = [];
     if (reader.first == null) return out;
-    const open = new Map<string, { events: KernelEvent[]; seen: Set<Who> }>();
+    const open = new Map<string, { events: KernelEvent[]; standing: Set<Who> }>();
     let t = Math.floor((reader.first + IST) / D) * D - IST + LOOK_HOUR * H;
     if (t < reader.first) t += D;
     for (; ; t += D) {
       for (const e of reader.next(t)) {
         const s = open.get(e.shipmentId);
         if (s) s.events.push(e);
-        else if (e.type === 'SHIPMENT_CREATED') open.set(e.shipmentId, { events: [e], seen: new Set() });
+        else if (e.type === 'SHIPMENT_CREATED') open.set(e.shipmentId, { events: [e], standing: new Set() });
       }
       for (const [id, o] of open) {
         const s = foldShipment(id, o.events, t, DEFAULT_CONFIG);
-        if (!s || s.actualDelivery != null || o.seen.size === 3) {
+        if (!s || s.actualDelivery != null) {
           open.delete(id);
           continue;
         }
-        const raise = (who: Who, rule?: string) => {
-          if (o.seen.has(who)) return;
-          o.seen.add(who);
-          out.push({ at: t, id, who, rule });
+        const seen = deriveExceptions(new Map([[id, s]]), [], t);
+        const today: Record<Who, string | null> = {
+          app: seen.find((x) => LATE_RULES.includes(x.rule))?.rule ?? null,
+          silent: seen.find((x) => x.rule === 'SILENT_LEG')?.rule ?? null,
+          plain: overdue(s, t) ? 'overdue' : null,
         };
-        if (!o.seen.has('app') || !o.seen.has('silent'))
-          for (const x of deriveExceptions(new Map([[id, s]]), [], t)) {
-            if (LATE_RULES.includes(x.rule)) raise('app', x.rule);
-            else if (x.rule === 'SILENT_LEG') raise('silent', x.rule);
-          }
-        if (overdue(s, t)) raise('plain');
+        for (const who of WHO) {
+          const on = today[who] != null;
+          if (on === o.standing.has(who)) continue;
+          if (on) o.standing.add(who);
+          else o.standing.delete(who);
+          out.push(on ? { at: t, id, who, on, rule: today[who]! } : { at: t, id, who, on });
+        }
       }
       onDay?.(t);
       if (!reader.more()) return out;
@@ -335,38 +343,56 @@ export function replayDays(reader: DayReader<KernelEvent>, onDay?: (t: number) =
 // ---------------------------------------------------------------------------------------------------------------
 // the outcome of each shipment, and the score
 
+/** A warning from the look it was first seen at to the look it was gone at; no end when it was there until delivery was known. */
+export interface Stood {
+  from: number;
+  to?: number;
+  rule: string;
+}
 export interface Judged {
   id: string;
   ref: string;
   mode: Mode;
   planned: number;
-  delivered: number;
+  /** absent when it was still not delivered when the file ends */
+  delivered?: number;
   late: boolean;
-  lateH: number;
-  app?: { at: number; rule: string };
-  plain?: number;
-  silent?: number;
+  /** absent with no delivery: how late is not known */
+  lateH?: number;
+  app: Stood[];
+  plain: Stood[];
+  silent: boolean;
 }
 /** Seals the file's facts, replays the days, then opens the outcomes. `lag`: updates with no received time known later. */
-export function runPast(p: Pick<PastRead, 'events' | 'undated'>, lag = 0, onDay?: (t: number) => void): Judged[] {
+export function runPast(p: Pick<PastRead, 'events' | 'undated' | 'end'>, lag = 0, onDay?: (t: number) => void): Judged[] {
   const late = lag ? new Set(p.undated) : null;
   const vault = sealPast(late ? p.events.map((e) => (late.has(e.id) ? { ...e, occurredAt: e.occurredAt + lag, recordedAt: e.recordedAt + lag } : e)) : p.events);
   const raised = replayDays(vault.reader, onDay);
-  return judge(vault.outcomes(), raised);
+  return judge(vault.outcomes(), raised, p.end);
 }
-export function judge(outcomes: readonly KernelEvent[], raised: readonly Raised[]): Judged[] {
+/** `end`: where the file ends. A shipment not delivered by then is late when its promise and allowance have both passed, and
+ *  is left out when they have not. */
+export function judge(outcomes: readonly KernelEvent[], raised: readonly Raised[], end: number): Judged[] {
   return atFirstSettings(() => {
     const by = new Map<string, KernelEvent[]>();
     for (const e of outcomes) (by.get(e.shipmentId) ?? by.set(e.shipmentId, []).get(e.shipmentId)!).push(e);
-    const first = new Map<string, Partial<Record<Who, Raised>>>();
-    for (const r of raised) first.set(r.id, { [r.who]: r, ...first.get(r.id) });
+    const stood = new Map<string, Record<Who, Stood[]>>();
+    for (const r of raised) {
+      if (!stood.has(r.id)) stood.set(r.id, { app: [], plain: [], silent: [] });
+      const mine = stood.get(r.id)![r.who];
+      if (r.on) mine.push({ from: r.at, rule: r.rule! });
+      else mine[mine.length - 1].to = r.at;
+    }
     const out: Judged[] = [];
     for (const [id, evs] of by) {
       const s = foldShipment(id, evs, evs[evs.length - 1].recordedAt, DEFAULT_CONFIG);
-      if (!s || s.actualDelivery == null) continue;
-      const f = first.get(id);
-      const main = (['ocean', 'air', 'road', 'warehouse'] as Mode[]).find((x) => s.modes.includes(x))!;
-      out.push({ id, ref: s.plan.ref, mode: main, planned: s.plannedEta, delivered: s.actualDelivery, late: isLate(s), lateH: s.driftH, app: f?.app && { at: f.app.at, rule: f.app.rule! }, plain: f?.plain?.at, silent: f?.silent?.at });
+      if (!s) continue;
+      const allowed = shipSla(s).etaDriftH;
+      const done = s.actualDelivery;
+      if (done == null && end <= s.plannedEta + allowed * H) continue;
+      const mode = (['ocean', 'air', 'road', 'warehouse'] as Mode[]).find((x) => s.modes.includes(x))!;
+      const w = stood.get(id);
+      out.push({ id, ref: s.plan.ref, mode, planned: s.plannedEta, ...(done != null ? { delivered: done, lateH: (done - s.plannedEta) / H } : {}), late: done == null || (done - s.plannedEta) / H > allowed, app: w?.app ?? [], plain: w?.plain ?? [], silent: !!w?.silent.length });
     }
     return out.sort((a, b) => a.planned - b.planned || (a.id < b.id ? -1 : 1));
   });
@@ -381,23 +407,28 @@ export interface Share {
 const share = (k: number, n: number): Share => (n ? { k, n, range: wilson(k, n) } : { k, n });
 /** The spread of notice: how many days before planned delivery the first warning came, over late shipments warned of. */
 export const NOTICE_BANDS = [[0, 1], [1, 3], [3, 7], [7, Infinity]] as const;
+export type Fate = 'caught' | 'withdrawn' | 'tooLate' | 'never';
 export interface SideScore {
-  /** of the late shipments, those warned of in time */
+  /** of the late shipments, those with a warning standing at the last moment that gave the notice */
   caught: Share;
   missed: Share;
-  /** the missed ones that were warned of, but with too little notice or after planned delivery */
+  /** the missed ones: warned of with time to spare, but the warning was taken back before that moment */
+  withdrawn: number;
+  /** first warned of after that moment */
   tooLate: number;
   never: number;
   /** of all shipments warned of, those that came on time */
   falseAlarms: Share;
   /** late and caught, or on time and never warned of */
   right: Share;
-  /** days of notice, over late shipments warned of before planned delivery; not cut off at the chosen notice */
+  /** days from the start of the standing warning to planned delivery, over late shipments; not cut off at the notice */
   notice: { n: number; bands: number[]; median: number | null; range: [number, number] | null };
 }
 export interface PastScore {
   judged: number;
   late: number;
+  /** of the late ones, those still not delivered when the file ends */
+  undelivered: number;
   noticeDays: number;
   app: SideScore;
   plain: SideScore;
@@ -406,42 +437,53 @@ export interface PastScore {
   /** trucks the app would have asked about because they had gone silent; not a warning of lateness */
   silent: number;
 }
-const daysAhead = (j: Judged, at: number) => (j.planned - at) / D;
-const inTime = (j: Judged, at: number | undefined, notice: number) => at != null && daysAhead(j, at) >= notice;
+const standingAt = (w: readonly Stood[], t: number) => w.find((x) => x.from <= t && (x.to == null || x.to > t));
+/** What became of a late shipment at a notice of so many days, on one side. */
+export function fateOf(planned: number, w: readonly Stood[], notice: number): Fate {
+  const last = planned - notice * D;
+  if (standingAt(w, last)) return 'caught';
+  if (!w.length) return 'never';
+  return w[0].from <= last ? 'withdrawn' : 'tooLate';
+}
+/** Days ahead of the warning that counted: the one standing at the last useful moment, else at planned delivery. */
+export function aheadOf(planned: number, w: readonly Stood[], notice: number): number | null {
+  const x = standingAt(w, planned - notice * D) ?? standingAt(w, planned);
+  return x ? (planned - x.from) / D : null;
+}
+const right = (j: Judged, w: readonly Stood[], notice: number) => (j.late ? fateOf(j.planned, w, notice) === 'caught' : !w.length);
 
-function side(js: Judged[], at: (j: Judged) => number | undefined, notice: number): SideScore {
+function side(js: Judged[], of: (j: Judged) => readonly Stood[], notice: number): SideScore {
   const late = js.filter((j) => j.late);
-  const caught = late.filter((j) => inTime(j, at(j), notice)).length;
-  const never = late.filter((j) => at(j) == null).length;
-  const warned = js.filter((j) => at(j) != null);
-  const wrong = warned.filter((j) => !j.late).length;
-  const ahead = late.flatMap((j) => (at(j) != null && daysAhead(j, at(j)!) > 0 ? [daysAhead(j, at(j)!)] : [])).sort((a, b) => a - b);
+  const fates = late.map((j) => fateOf(j.planned, of(j), notice));
+  const n = (f: Fate) => fates.filter((x) => x === f).length;
+  const warned = js.filter((j) => of(j).length);
+  const ahead = late.map((j) => aheadOf(j.planned, of(j), notice)).filter((x): x is number => x != null).sort((a, b) => a - b);
   const mid = ahead.length ? (ahead[(ahead.length - 1) >> 1] + ahead[ahead.length >> 1]) / 2 : null;
   return {
-    caught: share(caught, late.length),
-    missed: share(late.length - caught, late.length),
-    tooLate: late.length - caught - never,
-    never,
-    falseAlarms: share(wrong, warned.length),
-    right: share(js.filter((j) => right(j, at(j), notice)).length, js.length),
+    caught: share(n('caught'), late.length),
+    missed: share(late.length - n('caught'), late.length),
+    withdrawn: n('withdrawn'),
+    tooLate: n('tooLate'),
+    never: n('never'),
+    falseAlarms: share(warned.filter((j) => !j.late).length, warned.length),
+    right: share(js.filter((j) => right(j, of(j), notice)).length, js.length),
     notice: { n: ahead.length, bands: NOTICE_BANDS.map(([a, b]) => ahead.filter((x) => x >= a && x < b).length), median: mid, range: medianRange(ahead) },
   };
 }
-const right = (j: Judged, at: number | undefined, notice: number) => (j.late ? inTime(j, at, notice) : at == null);
 
 /** `noticeDays`: the least notice before planned delivery that is still of use, chosen on the page. */
 export function scorePast(js: Judged[], noticeDays = 1): PastScore {
   if (!(noticeDays >= 0)) throw new RangeError('The notice is a number of days.');
-  const app = side(js, (j) => j.app?.at, noticeDays);
+  const app = side(js, (j) => j.app, noticeDays);
   const plain = side(js, (j) => j.plain, noticeDays);
-  const gains = js.map((j) => Number(right(j, j.app?.at, noticeDays)) - Number(right(j, j.plain, noticeDays)));
+  const gains = js.map((j) => Number(right(j, j.app, noticeDays)) - Number(right(j, j.plain, noticeDays)));
   const gain = js.length ? gains.reduce((a, b) => a + b, 0) / js.length : 0;
   let vs: PastScore['against'] = { gain, verdict: 'few' };
   if (js.length >= GROUP_MIN) {
     const { lo, hi } = pairedGain(gains);
     vs = { gain, lo, hi, verdict: lo > 0 ? 'better' : hi < 0 ? 'worse' : 'unclear' };
   }
-  return { judged: js.length, late: js.filter((j) => j.late).length, noticeDays, app, plain, against: vs, silent: js.filter((j) => j.silent != null).length };
+  return { judged: js.length, late: js.filter((j) => j.late).length, undelivered: js.filter((j) => j.delivered == null).length, noticeDays, app, plain, against: vs, silent: js.filter((j) => j.silent).length };
 }
 
 /** Both runs over one file: as it stands, and with every update that has no received time known a day later. */
@@ -453,7 +495,19 @@ export interface PastResult {
 }
 export function replayPast(rows: string[][], m: SheetMapping, defaultMode?: Mode): PastResult {
   const { events, undated, ...read } = readPast(rows, m, defaultMode);
-  return { read: { ...read, undated: undated.length }, asRead: runPast({ events, undated }), dayLater: undated.length ? runPast({ events, undated }, LAG_MS) : null };
+  const p = { events, undated, end: read.end };
+  const asRead = runPast(p);
+  const judged = new Set(asRead.map((j) => j.id));
+  const open = events.flatMap((e) => (e.type === 'SHIPMENT_CREATED' && !judged.has(e.shipmentId) ? [{ ref: e.plan.ref, why: 'noDelivery' as const }] : []));
+  return { read: { ...read, undated: undated.length, unjudged: [...read.unjudged, ...open] }, asRead, dayLater: undated.length ? runPast(p, LAG_MS) : null };
+}
+/** How many shipments the score rests on, and which were left out: said beside the headline, because a score over the easy
+ *  ones is not a score. */
+export function pastLeftOut(read: Pick<PastResult['read'], 'shipments' | 'unjudged'>): string {
+  const n = (x: number) => x.toLocaleString('en-IN');
+  const why = (Object.keys(REFUSED_LABEL) as Refused[]).map((k) => [k, read.unjudged.filter((u) => u.why === k).length] as const).filter(([, c]) => c);
+  const head = `${n(read.shipments - read.unjudged.length)} of ${n(read.shipments)} shipments were judged.`;
+  return why.length ? `${head} Left out: ${why.map(([k, c]) => `${n(c)} (${REFUSED_LABEL[k][0].toLowerCase()}${REFUSED_LABEL[k].slice(1)})`).join('; ')}.` : head;
 }
 
 const of = (s: Share) => `${s.k.toLocaleString('en-IN')} of ${s.n.toLocaleString('en-IN')}`;
