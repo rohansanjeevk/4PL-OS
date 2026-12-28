@@ -23,6 +23,8 @@ export interface Candidate {
   rawAt?: string;
   /** Separate time cell, including an empty cell, so a confirmed place can set the correct time zone. */
   rawTime?: string;
+  /** File date order, or an unresolved choice; absent on non-file candidates. */
+  fileDateOrder?: 'dmy' | 'mdy' | 'ask';
   location?: string; // resolved location id
   rawLocation?: string;
   pod?: boolean;
@@ -136,6 +138,17 @@ export function parseWhen(raw: string, tz = 'Asia/Kolkata', timeRaw?: string): n
   const v = parseWhenRaw(raw, tz, timeRaw);
   return v == null || Number.isNaN(v) ? undefined : v;
 }
+
+/** Preserve a file’s chosen date order when a person later confirms its place. */
+export function candidateWhen(c: Candidate, tz: string): number | undefined {
+  if (!c.rawAt) return undefined;
+  const m = /^(\d{1,2})([-/.])(\d{1,2})\2(\d{2,4})(.*)$/.exec(c.rawAt.trim());
+  if (!m || !c.fileDateOrder) return parseWhen(c.rawAt, tz, c.rawTime || undefined);
+  const a = +m[1], b = +m[3];
+  if (a <= 12 && b <= 12 && a !== b && c.fileDateOrder === 'ask') return undefined;
+  const mdy = b > 12 && a <= 12 ? true : a > 12 ? false : c.fileDateOrder === 'mdy';
+  return parseWhen(`${mdy ? m[3] : m[1]}${m[2]}${mdy ? m[1] : m[3]}${m[2]}${m[4]}${m[5]}`, tz, c.rawTime || undefined);
+}
 function parseWhenRaw(raw: string, tz: string, timeRaw?: string): number | undefined {
   if (!raw) return undefined;
   let s = raw.trim();
@@ -181,7 +194,8 @@ export function locationChoices(raw?: string): string[] {
   if (low.length < 3) return [];
   const text = ` ${low.replace(/[^a-z0-9]+/g, ' ')} `;
   const has = (name: string) => name.length >= 3 && text.includes(` ${name.replace(/[^a-z0-9]+/g, ' ').trim()} `);
-  const suggestions = [...LOCATIONS.filter(l => has(l.name.toLowerCase().split(' (')[0])).map(l => l.id), ...Object.entries(placeAliases).flatMap(([name, ids]) => has(name) ? ids : [])];
+  // A city or short site name can suggest longer recorded names, but it must not select one.
+  const suggestions = [...LOCATIONS.filter(l => has(l.name.toLowerCase().split(' (')[0]) || l.name.toLowerCase().startsWith(`${low} `)).map(l => l.id), ...Object.entries(placeAliases).flatMap(([name, ids]) => has(name) ? ids : [])];
   return [...new Set(suggestions)].filter(id => !!LOC[id]).slice(0, 3);
 }
 /** One place or nothing: a person must confirm suggestions from an address or ambiguous city. */
@@ -423,7 +437,7 @@ export function resolve(c: Candidate, idx: Map<string, string>, ships: Map<strin
     if (out.rawTime === undefined && !/[T ]\d{1,2}:\d{2}/.test(out.rawAt)) {
       if (!out.errors.includes('Re-import this row to confirm its time and time zone.')) out.errors.push('Re-import this row to confirm its time and time zone.');
     }
-    else out.at = parseWhen(out.rawAt, LOC[out.location]?.tz, out.rawTime || undefined);
+    else out.at = candidateWhen(out, LOC[out.location]?.tz ?? 'UTC');
   }
   if (!out.manualMatch) {
     out.shipmentId = undefined;

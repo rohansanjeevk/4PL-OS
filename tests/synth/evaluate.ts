@@ -12,7 +12,8 @@ import { matchInvoices, projectAudit, type InvoiceState } from '../../src/kernel
 import { projectTds, tdsRule } from '../../src/kernel/tds';
 import { gstinErrors } from '../../src/kernel/gst';
 import { dataQuality } from '../../src/kernel/dataquality';
-import { parseCsv, resolve, TEMPLATES, buildIndex } from '../../src/kernel/intake';
+import { parseCsv, candidateWhen, resolve, TEMPLATES, buildIndex, locationChoices } from '../../src/kernel/intake';
+import { fileCandidates } from '../../src/kernel/intakefile';
 import { guessMapping, readOrders, readRateCards, toRecords } from '../../src/kernel/sheets';
 import { readWorkbook } from '../../src/kernel/refsheets';
 import { roadPapers } from '../../src/kernel/compliance';
@@ -351,7 +352,7 @@ export function evaluate(s: Synth, seed: number): Score {
     const tpl = TEMPLATES.find((t) => t.detect(h));
     if (!tpl) return { status: 'broken', note: 'No template recognised the transporter sheet' };
     const idx = buildIndex([...ships.values()]);
-    const cands = rest.map((r, i) => resolve(tpl.toCandidate(Object.fromEntries(h.map((k, j) => [k, r[j] ?? ''])), i + 2), idx, ships));
+    const cands = fileCandidates(rest.map((r, i) => tpl.toCandidate(Object.fromEntries(h.map((k, j) => [k, r[j] ?? ''])), i + 2))).map((c) => resolve(c, idx, ships, now));
     let caught = 0,
       missed = 0;
     const misses: string[] = [];
@@ -364,15 +365,27 @@ export function evaluate(s: Synth, seed: number): Score {
       hit ? caught++ : (missed++, misses.push(`row ${b.row} (${b.why}): accepted${c.location ? ` at ${c.location}` : ''}`));
     }
     const good = cands.filter((c) => !f.badRows.some((b) => b.row === c.row));
-    const goodErr = good.filter((c) => c.errors.length);
+    // A city or abbreviated site is not a confirmed site. Asking is correct when the actual
+    // site is among the suggestions; count it separately instead of calling it a wrong alarm.
+    const needsPlace = (c: typeof good[number]) => {
+      if (!c.errors.length || !c.rawLocation || !c.shipmentId || !c.legSeq || !c.code || !c.rawAt) return false;
+      if (!c.errors.every((e) => e === 'Choose the place to read its local time.' || e.startsWith(`Place "${c.rawLocation!.trim()}" needs confirmation`))) return false;
+      const expected = ships.get(c.shipmentId)?.legs.find((l) => l.seq === c.legSeq)?.milestones.find((m) => m.code === c.code)?.locationId;
+      const place = LOCATIONS.find((l) => l.id === expected);
+      const at = place && candidateWhen(c, place.tz);
+      return !!expected && at != null && (c.classifier !== 'ACT' || at <= now + 2 * H) && locationChoices(c.rawLocation).includes(expected);
+    };
+    const confirmPlace = good.filter(needsPlace);
+    const goodErr = good.filter((c) => c.errors.length && !needsPlace(c));
     const wrongPlace = good.filter((c) => c.location && c.legSeq && ships.get(c.shipmentId!)?.legs.find((l) => l.seq === c.legSeq)?.milestones.find((m) => m.code === c.code)?.locationId !== c.location);
     return {
       status: statusOf(caught, missed, goodErr.length + wrongPlace.length, good.length),
-      note: `${tpl.name}: ${good.length - goodErr.length} of ${good.length} good rows ready to post, ${wrongPlace.length} placed at the wrong site; ${caught} of ${caught + missed} bad rows held back${misses.length ? `. Let through: ${misses.join('; ')}` : ''}${goodErr.length ? `. Good rows refused: ${[...new Set(goodErr.map((c) => c.errors[0]))].slice(0, 3).join('; ')}` : ''}`,
+      note: `${tpl.name}: ${good.length - goodErr.length - confirmPlace.length} of ${good.length} good rows ready to post, ${confirmPlace.length} need a place confirmed, ${wrongPlace.length} placed at the wrong site; ${caught} of ${caught + missed} bad rows held back${misses.length ? `. Let through: ${misses.join('; ')}` : ''}${goodErr.length ? `. Good rows refused: ${[...new Set(goodErr.map((c) => c.errors[0]))].slice(0, 3).join('; ')}` : ''}`,
       caught,
       missed,
       falseAlarms: goodErr.length + wrongPlace.length,
       cleanChecked: good.length,
+      detail: { needPlaceConfirmation: confirmPlace.length },
     };
   });
 
