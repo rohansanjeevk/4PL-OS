@@ -33,6 +33,7 @@ import { useUi } from './Shell';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat, useDialog } from './bits';
 import { NumberBox } from './NumberBox';
 import { openTab, TabNav, usePathTabs } from './paths';
+import { requestConnectChoice } from './connectChoice';
 import { accruedTotal, CHARGE_LABEL, chargeFromText, conv, marketCards, money, simInvoices, withArchived, type CardState, type ChargeCode, type Invoice, type InvoiceLine, type InvoiceState, type LineStatus, type RateCard } from '@/kernel/audit';
 import { FX_SAMPLE, fxRate, type Ccy } from '@/kernel/orders';
 import { CLIENT, LOC, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
@@ -190,7 +191,7 @@ function RateSheetButton() {
   const k = useKernel();
   const ui = useUi();
   return (
-    <Btn kind="line" disabled={!k.canWrite} onClick={() => (openTab('intake', 'connect'), ui.go('intake'))}>
+    <Btn kind="line" disabled={!k.canWrite} onClick={() => (requestConnectChoice('rates'), openTab('intake', 'connect'), ui.go('intake'))}>
       Bring in a rate sheet
     </Btn>
   );
@@ -206,7 +207,7 @@ function Setup() {
         // sample rates are for the sandbox: here a team brings its own (#1547)
         k.isAdmin ? (
           <>
-            <p className="mb-3">Bring in the sheet your carriers’ rates are kept in (on the next screen, choose Rate cards), or read a contract with the button above.</p>
+            <p className="mb-3">Bring in the sheet your carriers’ rates are kept in, or read a contract with the button above.</p>
             <RateSheetButton />
           </>
         ) : (
