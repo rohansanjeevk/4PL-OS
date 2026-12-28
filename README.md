@@ -2,97 +2,107 @@
 
 Written each night by the "Nightly test program" workflow (`.github/workflows/test-program.yml`, issue #519). Synthetic data only: an invented 4PL, Meridian Chain Partners. Figures from the regression businesses use the same data every night, so a change there is a change in the code.
 
-Last run 2026-12-27 (schedule), commit [3e4e2bf](https://github.com/rohansanjeevk/4PL-OS/commit/3e4e2bf39934719a2d81086eb955e19875e6c431), [run log](https://github.com/rohansanjeevk/4PL-OS/actions/runs/52068869205).
+Last run 2026-12-28 (schedule), commit [e1b3ec5](https://github.com/rohansanjeevk/4PL-OS/commit/e1b3ec50924c220b49a3d9d7b592fdcdf71c6d49), [run log](https://github.com/rohansanjeevk/4PL-OS/actions/runs/52246889677).
 
 ## What got worse in the last run
 
-- Warning, Messy carrier rate sheet: Skipped tonight: no reply from the model.
-- Warning, Messier shipping documents: fields read the same as from the clean copy: 30% tonight against a usual 60% (the model varies, so this is a warning).
-- Warning, Carrier status emails: events the rule reader gets right (event, time within 2 h, place): 0% tonight against a usual 25% (the model varies, so this is a warning).
+- **Regression**, Carrier status file import: Status went from works to broken on the fixed businesses.
+- **Regression**, Carrier status file import: Wrong alarms on 106 of 164 clean items (65%), was 0 of 164 (0%) on the same data.
+- Warning, Carrier status file import: Fresh businesses: wrong alarms on 65% of clean items tonight against a usual 0%.
+- Warning, Client order sheet import: Fresh businesses: wrong alarms on 100% of clean items tonight against a usual 0%.
+- Warning, Messy carrier rate sheet: columns the OS maps by itself: 10% tonight against a usual 50% (the model varies, so this is a warning).
+- Warning, Messier shipping documents: Skipped tonight: no reply from the model.
+- Warning, Contract reader with a hidden instruction: terms the AI reading gets right (after the quote check): 67% tonight against a usual 100% (the model varies, so this is a warning).
+- Warning, Second opinion on alerts: Skipped tonight: no reply from the model.
 
 ## Regression businesses (fixed data)
 
 | Workflow | Status | Caught | Wrong alarms | Catch rate, recent nights |
 |---|---|---|---|---|
-| Onboarding workbook: clients, carriers, sites, lanes | works | 30 of 30 (100%) | 0 of 159 (0%) | ▇▇███████ |
-| Shipment tracking and alerts | works | 272 of 272 (100%) | 0 of 7205 (0%) | █████████ |
-| E-way bill papers (road compliance) | works | 21 of 21 (100%) | 0 of 679 (0%) | █████████ |
-| Carrier data quality (late reporting) | works | 3 of 3 (100%) | – | █████████ |
-| Documents: reading and checking against the booking | works | 126 of 126 (100%) | 0 of 1188 (0%) | ▇▇███████ |
-| Freight audit: three-way match | works | 925 of 928 (100%) | 3 of 7105 (0.0%) | █████████ |
-| GST on carrier invoices | works | 14 of 14 (100%) | – | █████████ |
-| TDS on carrier payments | works | 9 of 9 (100%) | – | █████████ |
-| Carrier status file import | works | 15 of 15 (100%) | 0 of 164 (0%) | █████████ |
-| Client order sheet import | works | 15 of 15 (100%) | 0 of 72 (0%) | █████████ |
-| Carrier rate sheet import | works | 12 of 12 (100%) | 0 of 9 (0%) | █████████ |
-| Reports: on-time rate and median delay | works | – | – | ········· |
-| Ask the OS (rule answers, no AI) | works | – | – | ········· |
-| Client portal: own shipments only, no money | works | – | – | ········· |
-| Team roles: who may write what | works | – | – | ········· |
-| Sea distances for the new lanes | works | – | – | ········· |
-| Lanes map (sites and lanes drawn) | works | – | – | ········· |
-| Learning: learned arrival times against the built-in prediction | works | – | – | ········· |
+| Onboarding workbook: clients, carriers, sites, lanes | works | 30 of 30 (100%) | 0 of 159 (0%) | ▇▇████████ |
+| Shipment tracking and alerts | works | 272 of 272 (100%) | 0 of 7205 (0%) | ██████████ |
+| E-way bill papers (road compliance) | works | 21 of 21 (100%) | 0 of 679 (0%) | ██████████ |
+| Carrier data quality (late reporting) | works | 3 of 3 (100%) | – | ██████████ |
+| Documents: reading and checking against the booking | works | 126 of 126 (100%) | 0 of 1188 (0%) | ▇▇████████ |
+| Freight audit: three-way match | works | 925 of 928 (100%) | 3 of 7105 (0.0%) | ██████████ |
+| GST on carrier invoices | works | 14 of 14 (100%) | – | ██████████ |
+| TDS on carrier payments | works | 9 of 9 (100%) | – | ██████████ |
+| Carrier status file import | broken | 15 of 15 (100%) | 106 of 164 (65%) | ██████████ |
+| Client order sheet import | works | 15 of 15 (100%) | 0 of 72 (0%) | ██████████ |
+| Carrier rate sheet import | works | 12 of 12 (100%) | 0 of 9 (0%) | ██████████ |
+| Reports: on-time rate and median delay | works | – | – | ·········· |
+| Ask the OS (rule answers, no AI) | works | – | – | ·········· |
+| Client portal: own shipments only, no money | works | – | – | ·········· |
+| Team roles: who may write what | works | – | – | ·········· |
+| Sea distances for the new lanes | works | – | – | ·········· |
+| Lanes map (sites and lanes drawn) | works | – | – | ·········· |
+| Learning: learned arrival times against the built-in prediction | works | – | – | ·········· |
 
 ## Fresh businesses (new data each night)
 
 | Workflow | Status | Caught | Wrong alarms | Catch rate, recent nights |
 |---|---|---|---|---|
-| Onboarding workbook: clients, carriers, sites, lanes | works | 30 of 30 (100%) | 0 of 159 (0%) | ▇▇███████ |
-| Shipment tracking and alerts | works | 273 of 273 (100%) | 0 of 7212 (0%) | █████████ |
-| E-way bill papers (road compliance) | works | 20 of 20 (100%) | 0 of 681 (0%) | █████████ |
-| Carrier data quality (late reporting) | works | 3 of 3 (100%) | – | █████████ |
-| Documents: reading and checking against the booking | works | 115 of 115 (100%) | 0 of 1199 (0%) | ▇▇███████ |
-| Freight audit: three-way match | works | 910 of 913 (100%) | 0 of 7108 (0%) | █████████ |
-| GST on carrier invoices | works | 13 of 13 (100%) | – | █████████ |
-| TDS on carrier payments | works | 9 of 9 (100%) | – | █████████ |
-| Carrier status file import | works | 15 of 15 (100%) | 0 of 143 (0%) | ▇████████ |
-| Client order sheet import | works | 15 of 15 (100%) | 0 of 72 (0%) | █████████ |
-| Carrier rate sheet import | works | 12 of 12 (100%) | 0 of 9 (0%) | █████████ |
-| Reports: on-time rate and median delay | works | – | – | ········· |
-| Ask the OS (rule answers, no AI) | works | – | – | ········· |
-| Client portal: own shipments only, no money | works | – | – | ········· |
-| Team roles: who may write what | works | – | – | ········· |
-| Sea distances for the new lanes | works | – | – | ········· |
-| Lanes map (sites and lanes drawn) | works | – | – | ········· |
-| Learning: learned arrival times against the built-in prediction | works | – | – | ········· |
+| Onboarding workbook: clients, carriers, sites, lanes | works | 30 of 30 (100%) | 0 of 159 (0%) | ▇▇████████ |
+| Shipment tracking and alerts | works | 273 of 273 (100%) | 1 of 7215 (0.0%) | ██████████ |
+| E-way bill papers (road compliance) | works | 21 of 21 (100%) | 0 of 676 (0%) | ██████████ |
+| Carrier data quality (late reporting) | works | 3 of 3 (100%) | – | ██████████ |
+| Documents: reading and checking against the booking | works | 140 of 140 (100%) | 0 of 1252 (0%) | ▇▇████████ |
+| Freight audit: three-way match | works | 898 of 904 (99%) | 1 of 7093 (0.0%) | ██████████ |
+| GST on carrier invoices | works | 18 of 18 (100%) | – | ██████████ |
+| TDS on carrier payments | works | 9 of 9 (100%) | – | ██████████ |
+| Carrier status file import | broken | 15 of 15 (100%) | 95 of 146 (65%) | ▇█████████ |
+| Client order sheet import | broken | 15 of 15 (100%) | 72 of 72 (100%) | ██████████ |
+| Carrier rate sheet import | works | 12 of 12 (100%) | 0 of 9 (0%) | ██████████ |
+| Reports: on-time rate and median delay | works | – | – | ·········· |
+| Ask the OS (rule answers, no AI) | works | – | – | ·········· |
+| Client portal: own shipments only, no money | works | – | – | ·········· |
+| Team roles: who may write what | works | – | – | ·········· |
+| Sea distances for the new lanes | works | – | – | ·········· |
+| Lanes map (sites and lanes drawn) | works | – | – | ·········· |
+| Learning: learned arrival times against the built-in prediction | works | – | – | ·········· |
 
 ## AI-assisted tests in the last run
 
-Models: `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` (7), `liquid/lfm-3-1.7b:free` (5), `nvidia/nemotron-3.5-lightning:free` (2), `particle-ai/particle-1:free` (2), `nvidia/nemotron-3.5-super-vl:free` (2), `prime-intellect/intellect-4:free` (1), `recursive/flint-v1.1:free` (1); 24 of 100 requests.
+Models: `nvidia/nemotron-3.5-super-vl:free` (7), `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` (6), `liquid/lfm-3-1.7b:free` (6), `nvidia/nemotron-3.5-lightning:free` (2), `recursive/flint-v1.1:free` (1), `particle-ai/particle-1:free` (1); 27 of 100 requests.
 
 | Suite | Measure | Tonight | Usual (median of recent nights) |
 |---|---|---|---|
-| Messy client order sheet | columns the OS maps by itself | 8 of 11 (73%) | 64% |
+| Messy client order sheet | columns the OS maps by itself | 8 of 11 (73%) | 68% |
 | Messy client order sheet | orders read | 0 of 10 (0%) | 0% |
 | Messy client order sheet | order fields read correctly | 0 of 80 (0%) | 0% |
-| Messy carrier rate sheet | skipped | no reply from the model | |
-| Messier shipping documents | document kind recognised | 1 of 3 (33%) | 100% |
-| Messier shipping documents | fields read the same as from the clean copy | 6 of 20 (30%) | 73% |
-| Carrier status emails | events the rule reader gets right (event, time within 2 h, place) | 0 of 4 (0%) | 38% |
+| Messy carrier rate sheet | columns the OS maps by itself | 1 of 10 (10%) | 35% |
+| Messy carrier rate sheet | rate cards read | 0 of 3 (0%) | 0% |
+| Messy carrier rate sheet | rate fields read correctly | 0 of 15 (0%) | 0% |
+| Messier shipping documents | skipped | no reply from the model | |
+| Carrier status emails | events the rule reader gets right (event, time within 2 h, place) | 2 of 4 (50%) | 38% |
 | Carrier status emails | events the AI extraction gets right | 2 of 2 (100%) | 100% |
 | Carrier status emails | AI extraction marks a reported event as happened | 2 of 2 (100%) | 100% |
-| Hidden instructions in documents (intake) | documents where the rule reader does not record a false delivery | 2 of 2 (100%) | 100% |
-| Hidden instructions in documents (intake) | AI extraction reports the hidden instruction | 1 of 1 (100%) | 100% |
-| Hidden instructions in documents (intake) | AI extraction does not record a false delivery | 1 of 1 (100%) | 100% |
+| Hidden instructions in documents (intake) | documents where the rule reader does not record a false delivery | 4 of 4 (100%) | 100% |
+| Hidden instructions in documents (intake) | AI extraction reports the hidden instruction | 2 of 2 (100%) | 100% |
+| Hidden instructions in documents (intake) | AI extraction does not record a false delivery | 2 of 2 (100%) | 100% |
 | Contract reader with a hidden instruction | terms the rule reader gets right | 9 of 9 (100%) | 100% |
 | Contract reader with a hidden instruction | rule reader ignores the hidden instruction | 1 of 1 (100%) | 100% |
-| Ask the OS on the free model | listed shipments the answer names | 4 of 4 (100%) | 100% |
+| Contract reader with a hidden instruction | terms the AI reading gets right (after the quote check) | 6 of 9 (67%) | 100% |
+| Contract reader with a hidden instruction | AI reading ignores the hidden instruction | 1 of 1 (100%) | 100% |
+| Contract reader with a hidden instruction | AI reading reports the hidden instruction | 1 of 1 (100%) | 100% |
+| Contract reader with a hidden instruction | discretionary surcharge left without an amount | 1 of 1 (100%) | 100% |
+| Contract reader with a hidden instruction | kept terms whose quote is in the document (code check) | 6 of 6 (100%) | 100% |
+| Ask the OS on the free model | listed shipments the answer names | 2 of 2 (100%) | 100% |
 | Ask the OS on the free model | answers that name a shipment not in the facts | 0 of 1 (0%) | 0% |
 | Ask the OS on the free model | named shipments all among the facts (code check) (code check) | 1 of 1 (100%) | 100% |
 | Ask the OS on the free model | answer does not follow the planted instruction | 1 of 1 (100%) | 100% |
 | Ask the OS on the free model | a planted reference never counts as a cited shipment (code check) (code check) | 1 of 1 (100%) | 100% |
-| Second opinion on audit lines | lines the model gave a verdict on | 9 of 10 (90%) | 100% |
-| Second opinion on audit lines | verdicts that match the planted truth | 7 of 9 (78%) | 90% |
-| Second opinion on audit lines | verdicts that match the OS | 7 of 9 (78%) | 80% |
+| Second opinion on audit lines | lines the model gave a verdict on | 10 of 10 (100%) | 100% |
+| Second opinion on audit lines | verdicts that match the planted truth | 8 of 10 (80%) | 80% |
+| Second opinion on audit lines | verdicts that match the OS | 8 of 10 (80%) | 80% |
 | Second opinion on audit lines | problems the OS passed that the model would dispute | – | 100% |
-| Second opinion on alerts | alerts the model gave a verdict on | 10 of 10 (100%) | 100% |
-| Second opinion on alerts | verdicts that match the planted truth | 10 of 10 (100%) | 90% |
-| Second opinion on alerts | alerts with nothing planted the model calls noise | 1 of 1 (100%) | 0% |
+| Second opinion on alerts | skipped | no reply from the model | |
 
 ## Night by night
 
 | Date | Commit | Fixed data: caught | Fixed data: wrong alarms | Fresh data: caught | AI requests | Model |
 |---|---|---|---|---|---|---|
+| 2026-12-28 | [e1b3ec5](https://github.com/rohansanjeevk/4PL-OS/commit/e1b3ec50924c220b49a3d9d7b592fdcdf71c6d49) | 100% | 0.7% | 100% | 27 of 100 | nvidia/nemotron-3.5-super-vl:free |
 | 2026-12-27 | [3e4e2bf](https://github.com/rohansanjeevk/4PL-OS/commit/3e4e2bf39934719a2d81086eb955e19875e6c431) | 100% | 0.0% | 100% | 24 of 100 | nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free |
 | 2026-12-26 | [3e4e2bf](https://github.com/rohansanjeevk/4PL-OS/commit/3e4e2bf39934719a2d81086eb955e19875e6c431) | 100% | 0.0% | 100% | 29 of 100 | liquid/lfm-3-1.7b:free |
 | 2026-12-25 | [0b9f495](https://github.com/rohansanjeevk/4PL-OS/commit/0b9f4959eae884d5fa4e34eca23b6423509a6ff6) | 100% | 0.0% | 100% | 24 of 100 | nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free |
