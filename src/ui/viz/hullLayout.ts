@@ -23,7 +23,7 @@ export function layoutHull(l: Pick<InvoiceLevels, 'billed' | 'agreed'>, h: numbe
   const span = Math.max((hi0 - lo0) * 2.3, hi0 * 0.1, 1000);
   const mid = (lo0 + hi0) / 2 + span * 0.04;
   const y = (c: number) => h / 2 - ((c - mid) / span) * h;
-  const step = roundStep(Math.max(100, span / 6));
+  const step = roundStep(Math.max(100, span / 8));
   const marks: HullLayout['marks'] = [];
   for (let c = Math.ceil(Math.max(0, mid - span / 2) / step) * step; c <= mid + span / 2; c += step) if (y(c) > 10 && y(c) < h - 8) marks.push({ cents: c, y: y(c) });
   return { y, water: y(l.billed), load: l.agreed == null ? null : y(l.agreed), marks };

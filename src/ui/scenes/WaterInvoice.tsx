@@ -71,7 +71,7 @@ export default function WaterInvoice({ inv }: { inv: InvoiceState }) {
                 <path d={`M${discX - (narrow ? 20 : 26)} ${L.load}h${narrow ? 40 : 52}`} />
               </g>
             )}
-            {L.load != null && <text x={discX + (narrow ? 26 : 34)} y={L.load + 4} fontSize="12" fontWeight="600" fill="#fff">Agreed</text>}
+            {L.load != null && <text x={discX + (narrow ? 26 : 34)} y={band < 10 ? Math.min(L.load, L.water) - 6 : L.load + 4} fontSize="12" fontWeight="600" fill="#fff">Agreed</text>}
             {L.load != null && band > 34 && (
               <g>
                 <path d={`M${bow - (narrow ? 18 : 40)} ${top + 3}V${top + band - 3}`} stroke="#fff" strokeWidth="1.5" />
