@@ -17,20 +17,6 @@ export function useReducedMotion(): boolean {
   return r;
 }
 
-/** A design token resolved to a colour three.js can read (`#rrggbb`), in the current theme. */
-export function tokenColor(name: string, fallback = '#888888'): string {
-  if (typeof document === 'undefined') return fallback;
-  const p = document.createElement('span');
-  p.style.color = `var(${name})`;
-  p.style.display = 'none';
-  document.body.appendChild(p);
-  const c = getComputedStyle(p).color;
-  p.remove();
-  const m = /rgba?\((\d+)[, ]+(\d+)[, ]+(\d+)/.exec(c);
-  if (!m) return fallback;
-  return `#${[m[1], m[2], m[3]].map((x) => Number(x).toString(16).padStart(2, '0')).join('')}`;
-}
-
 export interface Scene3D<D> {
   kind: 'WebGPU' | 'WebGL';
   update(data: D): void;

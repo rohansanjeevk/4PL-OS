@@ -20,7 +20,7 @@ import type { HexMeasure } from '@/kernel/spatial';
 import { abs } from './format';
 import { cx } from './bits';
 import { markPath, traceMark, triangleIcon } from './markshape';
-import { cssColour, usePageColour } from './mapkit';
+import { cssColour, usePageLook } from './pagecolour';
 
 export type GpuTier = 'webgpu' | 'webgl2' | 'none';
 /** A radar incident, every place it sits (none for a carrier's), and the shipments it touches. */
@@ -152,7 +152,7 @@ export default function FlowLayer(p: FlowLayerProps) {
   }, []);
   const [phase, setPhase] = useState(0);
   // worked out again when the theme changes (#1161)
-  const page = usePageColour();
+  const page = usePageLook();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const pal = useMemo(palette, [page]);
   const touched = useMemo(() => new Set((p.pulses ?? []).flatMap((x) => x.sids)), [p.pulses]);
