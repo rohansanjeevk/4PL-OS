@@ -5,8 +5,8 @@
 // The numbers in a plan come from the twin, never from the language model.
 import * as clock from './clock';
 import { PAYBACK, stillPropose } from './overrides';
-import { exact, greedy, marginal } from './select';
-import { inOrder, paysAlone, priceSets, setItems, type OnTop, type SetPrice } from './jointmoves';
+import { exact, fits, greedy, marginal } from './select';
+import { paysAlone, priceSets, SET_MOVES, setItems, whyLeft, withBase, type LeftWhy, type OnTop, type SetPrice } from './jointmoves';
 import type { LateCost } from './lateness';
 import type { ExceptionState, KernelEvent, ShipmentState } from './types';
 import { CLIENT, LOC } from './ref';
@@ -292,9 +292,7 @@ export function withinLimits(plan: Plan, lim: Limits, earned: Set<LeverKind>, sp
   const items = actions.filter((a) => a.costInr >= 0 && a.costInr <= lim.perActionInr && a.avoidedInr >= a.costInr).map((a) => ({ id: a.id, value: Math.max(1, a.avoidedInr - a.costInr), cost: a.costInr, uses: a.uses ?? [] }));
   const ids = exact(items, { budget: Math.max(0, Math.min(lim.perIncidentInr, lim.perDayInr - spentInr, sharedLeftInr)), capacity: (r) => caps.get(r) ?? defaultCapacity(r) }).ids;
   // a move on top of another goes only with it
-  const go = new Set([...ids, ...before]);
-  const holds = (id: string): boolean => (plan.actions.find((a) => a.id === id)?.onTop?.after ?? []).every((x) => go.has(x));
-  return ids.filter(holds);
+  return withBase(plan.actions, ids, before);
 }
 
 /** The events that record a person's decision on a plan: the moves ordered, the plan's open exceptions taken
@@ -330,7 +328,8 @@ export function decisionEvents(
     if (over.length) throw new Error(`Not within the limit for acting alone, so a person must approve: ${over.join(', ')}`);
     // the Checker reads each move again (#1189): one with a fault is left in the plan for a person
     const faults = checkMoves(plan, approved, ships);
-    approved = approved.filter((id) => !faults.has(id));
+    // and with it whatever stood on it: its saving was worked out on top of the move that is not going
+    approved = withBase(plan.actions, approved.filter((id) => !faults.has(id)), previous);
     if (!approved.length) return { events: [], moves: 0, exceptions: 0 };
     total = plan.actions.filter((a) => previous.has(a.id) || approved.includes(a.id)).reduce((s, a) => s + a.costInr, 0);
   }
@@ -574,16 +573,16 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
   const spent = sel.cost;
   const trimmed: string[] = [];
   const cutForCapacity: { id: string; ref: string; resource: string }[] = [];
-  const notWorth: string[] = [];
+  const left: Record<Exclude<LeftWhy, 'room'>, string[]> = { cost: [], refused: [], better: [], unpriced: [] };
   for (const o of chosenFrom) {
     if (keep.has(o.id)) continue;
     picked.delete(o.id);
-    // why it was left out: worth less than it costs beside what was chosen, or no room for it
-    const beside = inOrder([...planned.filter((a) => a.sid === o.sid), o], sets);
-    const it = beside?.find((a) => a.id === o.id);
-    if (it && !beside!.every(addsUp)) {
-      const first = it.onTop && beside!.find((a) => a.id === it.onTop!.after[0]);
-      notWorth.push(`${LEVER[o.kind].label.toLowerCase()} for ${o.ref} (${first ? `on top of ${LEVER[first.kind].label.toLowerCase()} it adds` : 'it avoids'} ${inr(it.avoidedInr)}, for ${inr(o.costInr)})`);
+    const why = whyLeft(o, planned, chosenFrom, sets, addsUp, (ms) => fits(ms, lim));
+    const label = `${LEVER[o.kind].label.toLowerCase()} for ${o.ref}`;
+    if (why.because !== 'room') {
+      const first = why.move?.onTop && chosenFrom.find((a) => a.id === why.move!.onTop!.after[0]);
+      const says = why.move ? `${first ? `on top of ${LEVER[first.kind].label.toLowerCase()} it adds` : 'it avoids'} ${inr(why.move.avoidedInr)}, for ${inr(o.costInr)}` : '';
+      left[why.because].push(says ? `${label} (${says})` : label);
       continue;
     }
     const full = o.uses.find((u) => (used.get(u.resource) ?? 0) + u.qty > capOf(u.resource));
@@ -592,7 +591,10 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
   }
   const mg = items.length ? marginal(items, lim, sel) : { perResource: [], budgetStep: 100_000, budgetValue: 0 };
   const selection: Selection = { method: sel.method, value: Math.round(sel.value), greedyValue: Math.round(base.value), bound: Math.round(sel.bound), ms: sel.ms, nodes: sel.nodes, extra: mg.perResource.map((x) => ({ resource: x.resource, label: resourceLabel(x.resource), value: Math.round(x.value) })), budgetStep: mg.budgetStep, budgetValue: Math.round(mg.budgetValue) };
-  if (notWorth.length) say({ agent: 'finance', byRule: true, text: `Left out, as ${notWorth.length === 1 ? 'it costs' : 'they cost'} more than ${notWorth.length === 1 ? 'it saves' : 'they save'}: ${notWorth.join('; ')}.` });
+  if (left.cost.length) say({ agent: 'finance', byRule: true, text: `Left out, as ${left.cost.length === 1 ? 'it costs' : 'they cost'} more than ${left.cost.length === 1 ? 'it saves' : 'they save'}: ${left.cost.join('; ')}.` });
+  if (left.refused.length) say({ agent: 'lead', byRule: true, text: `Left out, as people keep turning down this kind of move and here it pays back less than ${PAYBACK} times its cost: ${left.refused.join('; ')}.` });
+  if (left.better.length) say({ agent: 'finance', byRule: true, text: `Left out, as other moves on the same shipment save more together: ${left.better.join('; ')}.` });
+  if (left.unpriced.length) say({ agent: 'twin', byRule: true, text: `Left out, as I price at most ${SET_MOVES} moves on one shipment together: ${left.unpriced.join('; ')}.` });
   if (cutForCapacity.length) say({ agent: 'lead', byRule: true, text: `Left out for lack of capacity: ${cutForCapacity.map((c) => `${c.ref} (${resourceLabel(c.resource).toLowerCase()} all taken)`).join(', ')}.` });
   if (trimmed.length) say({ agent: 'finance', byRule: true, text: `Trimmed to the ${inr(ctx.budgetInr)} budget: left out ${[...new Set(trimmed)].join(', ')}, keeping the set of moves worth the most.` });
   if (items.length && sel.value > base.value + 1) say({ agent: 'finance', byRule: true, text: `The best set within the limits is worth ${inr(sel.value)} net, against ${inr(base.value)} taking the best moves one by one.` });

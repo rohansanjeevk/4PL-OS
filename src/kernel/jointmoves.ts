@@ -119,19 +119,53 @@ export function savingOf(moves: readonly Pick<Move, 'id' | 'sid' | 'avoidedInr' 
   return sum;
 }
 
+export type LeftWhy = 'cost' | 'refused' | 'better' | 'unpriced' | 'room';
 /**
- * The moves that pay for themselves whatever a person does with the rest of the plan: what the room may consider ordering
- * alone. A move on top of others counts only if those are ordered too, and two moves on a shipment that were never priced
- * together leave the best one.
+ * Why a move that somebody picked is not in the plan: it costs more than it saves beside what is planned on its shipment, people
+ * keep refusing its kind, another set there saves more, it was never priced with those moves, or there is no room for it. Each
+ * is judged on the move itself: that another move would stop being worth it beside this one is not a fault of this one.
+ */
+export function whyLeft<M extends Move & { uses?: Item['uses'] }>(o: M, planned: readonly M[], pickedFrom: readonly M[], sets: readonly SetPrice[], worth: (m: M) => boolean, fits: (moves: M[]) => boolean): { because: LeftWhy; move?: M } {
+  const beside = inOrder([...planned.filter((a) => a.sid === o.sid).map((a) => pickedFrom.find((x) => x.id === a.id) ?? a), o], sets);
+  if (!beside) return { because: 'unpriced' };
+  const move = beside.find((a) => a.id === o.id)!;
+  if (!worth(move)) return { because: move.avoidedInr < move.costInr ? 'cost' : 'refused', move };
+  // it is worth it: would the plan hold with it, alone or in its best set, in the place of what is planned there?
+  const mine = pickedFrom.filter((m) => m.sid === o.sid);
+  const rest = planned.filter((a) => a.sid !== o.sid);
+  const { items, movesOf } = setItems(mine, sets, worth);
+  const could = items.map((x) => movesOf([x.id])).filter((ms) => ms.some((m) => m.id === o.id));
+  return { because: could.some((ms) => fits([...rest, ...ms])) ? 'better' : 'room', move };
+}
+
+/** Of these moves, the ones whose every move below them goes too, or has been ordered: a move on top of another never goes without it. */
+export function withBase(moves: readonly Pick<Move, 'id' | 'onTop'>[], ids: readonly string[], ordered: ReadonlySet<string> = new Set()): string[] {
+  const below = new Map(moves.map((m) => [m.id, m.onTop?.after ?? []]));
+  let go = [...ids];
+  for (let n = -1; n !== go.length; ) {
+    n = go.length;
+    const has = new Set([...go, ...ordered]);
+    go = go.filter((id) => (below.get(id) ?? []).every((x) => has.has(x)));
+  }
+  return go;
+}
+
+/**
+ * The moves that pay for themselves by what they add: what the room may consider ordering alone. A move on top of others
+ * counts only if those go too, and two moves on a shipment that were never priced together leave the best one. Once a person
+ * has ordered a move on a shipment, another there counts only if its figure was worked out on top of exactly what they
+ * ordered; otherwise nobody knows what it still adds, and it waits for a person.
  */
 export function paysAlone<M extends Move>(moves: readonly M[], ordered: ReadonlySet<string> = new Set()): M[] {
   const pays = moves.filter((m) => m.avoidedInr >= m.costInr);
-  const ids = new Set([...pays.map((m) => m.id), ...ordered]);
+  const ids = new Set(pays.map((m) => m.id));
   const planned = byShip(moves);
   return pays.filter((m) => {
-    if (m.onTop) return m.onTop.after.every((id) => ids.has(id));
     const mine = planned.get(m.sid)!;
+    const done = mine.filter((x) => ordered.has(x.id)).map((x) => x.id);
+    if (done.length) return !!m.onTop && keyOf(m.onTop.after) === keyOf(done);
+    if (m.onTop) return m.onTop.after.every((id) => ids.has(id));
     if (mine.length < 2 || mine.some((x) => x.onTop)) return true;
-    return !mine.some((x) => ordered.has(x.id)) && m.id === [...mine].sort((a, b) => net(b) - net(a))[0].id;
+    return m.id === [...mine].sort((a, b) => net(b) - net(a))[0].id;
   });
 }

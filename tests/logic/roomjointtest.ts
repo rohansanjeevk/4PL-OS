@@ -14,8 +14,10 @@ import { makePlan, creationEvent, script } from '../../src/kernel/sim';
 import { project } from '../../src/kernel/projector';
 import type { ShipmentState } from '../../src/kernel/types';
 import { savingOf } from '../../src/kernel/jointmoves';
+import { candidatesFor, type LeverKind } from '../../src/kernel/mitigate';
+import { decisionEvents, type PlanState } from '../../src/kernel/ops';
 
-let plans = 0, shared = 0, pairs = 0;
+let plans = 0, shared = 0, pairs = 0, pairsChecked = 0;
 const wrong: string[] = [];
 for (const SEED of [202, 303]) {
 const now = Date.now(), H = 3600_000, D = 24 * H;
@@ -54,8 +56,20 @@ const ctx = { incident, incidents: radar.incidents, own, exceptions: [], model, 
       shared += [...many.values()].filter((v) => v > 1).length;
       pairs += p.sets?.length ?? 0;
     }
+  // the Checker reads a pair again before the room orders it alone: a fault in the first takes the second with it
+  const ship = [...own.values()].find((x) => !x.actualDelivery && candidatesFor(x).length > 1);
+  if (ship) {
+    const [one, two] = candidatesFor(ship);
+    const pair = (over: number) => ({ id: 'P', ref: 'P', incidentTitle: 'x', budgetInr: 1e6, exceptions: [], resources: [], forecast: { exposureBase: 1e6, exposurePlan: 0, costInr: one.costInr + two.costInr }, actions: [{ ...one, costInr: one.costInr + over, avoidedInr: 9e5, pBase: 0.9, pPlan: 0.2, savedH: 9, by: 'customs', reason: '' }, { ...two, avoidedInr: 1e5, pBase: 0.2, pPlan: 0, savedH: 9, by: 'carrier', reason: '', onTop: { after: [one.id], aloneInr: 9e5 } }] }) as unknown as PlanState;
+    const alone = { limits: { level: 2, perActionInr: 1e6, perIncidentInr: 1e6, perDayInr: 1e6 }, earned: new Set<LeverKind>([one.kind, two.kind]), spentInr: 0, sharedLeftInr: Infinity } as unknown as Parameters<typeof decisionEvents>[7];
+    const moved = (over: number) => decisionEvents(pair(over), [one.id, two.id], own, [], 'u', true, now, alone).events.filter((e) => e.type === 'MITIGATION').length;
+    const sound = moved(0), faulty = moved(500);
+    if (sound !== 2 || faulty !== 0) wrong.push(`${SEED}: a sound pair orders ${sound}, one whose first move is priced wrong ${faulty}`);
+    pairsChecked++;
+  }
   W.overlays = [];
 }
+ok('a pair whose first move has a fault is left to a person whole', pairsChecked > 0, String(pairsChecked));
 ok('the networks have shipments with more than one move open, priced together', shared > 0 && pairs > 0, `${plans} plans, ${shared} shipments, ${pairs} sets`);
 ok('every plan saves what its moves say, and none loses money unsaid', !wrong.length, wrong.join('; '));
 done();

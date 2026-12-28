@@ -1,9 +1,9 @@
 // Moves on one shipment are priced together (#1592). The figures are the demo's customs slowdown at Mundra: priority customs alone
 // avoids ₹7,153, the express final leg ₹6,730, and both ₹7,613, because either one already brings the shipment in on time.
 import { ok, done } from './_ok';
-import { asPlanned, inOrder, paysAlone, priceSets, savingOf, setItems, type Move, type SetPrice } from '../../src/kernel/jointmoves';
+import { asPlanned, inOrder, paysAlone, priceSets, savingOf, setItems, whyLeft, withBase, type Move, type SetPrice } from '../../src/kernel/jointmoves';
 import { withinLimits, worthByRule, type Limits, type Plan } from '../../src/kernel/ops';
-import { exact } from '../../src/kernel/select';
+import { exact, fits } from '../../src/kernel/select';
 import { frontier, revisedPlan } from '../../src/kernel/frontier';
 import { valueDelivered } from '../../src/kernel/value';
 import type { LeverKind } from '../../src/kernel/mitigate';
@@ -48,6 +48,36 @@ ok('the second never goes without the first', alone(plan(asPlanned([customs, exp
 ok('a plan from before, with both at their own saving, orders the better one at most', alone(plan([customs, express, other], 17_000)) === 'c,o');
 ok('and no other once one was ordered', alone(plan([customs, express, other], 17_000, { decided: { approved: ['x'] } })) === 'o');
 ok('a premium move that loses is for a person', paysAlone([{ ...pc, avoidedInr: 3000 }]).length === 0);
+
+// what a person ordered first: b avoids 10,000 for 3,000; a adds 1,000 for 6,000 and avoids 9,500 alone; together 11,000
+const b = mv('b', 's', 'PRIORITY_CUSTOMS', 3000, 10_000, 0.8, 0.1), a = mv('a', 's', 'EXPRESS_ROAD', 6000, 9500, 0.8, 0.1);
+const kept = asPlanned([b, a], [{ ids: ['a', 'b'], avoidedInr: 11_000, pPlan: 0, savedH: 30 }]);
+ok('the first is ordered alone while nothing is', ids(paysAlone(kept)) === 'b');
+ok('once a person ordered only the second, the first waits for a person', paysAlone(kept, new Set(['a'])).length === 0);
+const worthy = asPlanned([b, a], [{ ids: ['a', 'b'], avoidedInr: 18_000, pPlan: 0, savedH: 30 }]);
+ok('once a person ordered the first, the second may follow at what it adds to it', ids(paysAlone(worthy, new Set(['b']))) === 'a');
+const three3 = [{ ...b }, { ...a, onTop: { after: ['b'], aloneInr: 9500 }, avoidedInr: 7000 }, { ...mv('z', 's', 'HOT_BOX', 1000, 5000, 0.1, 0), onTop: { after: ['b', 'a'], aloneInr: 6000 } }];
+ok('of three, the last goes only on top of exactly the other two', ids(paysAlone(three3, new Set(['b', 'a']))) === 'z' && ids(paysAlone(three3, new Set(['b']))) === 'a' && paysAlone(three3, new Set(['a'])).length === 0);
+ok('a move goes only with all those under it', withBase(three3, ['a', 'z']).join() === '' && withBase(three3, ['b', 'z']).join() === 'b' && withBase(three3, ['a', 'z'], new Set(['b'])).join() === 'a,z');
+
+// ---- why a move is left out ----
+const p = mv('p', 's', 'EXPRESS_ROAD', 3000, 4000, 0.8, 0.5), o = mv('o', 's', 'PRIORITY_CUSTOMS', 5000, 9000, 0.8, 0.2);
+const po: SetPrice = { ids: ['o', 'p'], avoidedInr: 9500, pPlan: 0.1, savedH: 30 };
+const why = (m: M, planned: M[], from: M[], sets: SetPrice[], l: { budget: number; capacity: (r: string) => number } = lim, worth: (x: M) => boolean = worthByRule) => whyLeft(m, planned, from, sets, worth, (ms) => fits(ms, l));
+const tight = { budget: 4000, capacity: () => 9 };
+ok('with no money for the better move the lesser one is planned', ids(pick([p, o], [po], tight)) === 'p');
+ok('and the better one is left out for want of room, not for its cost', why(o, [p], [p, o], [po], tight).because === 'room', JSON.stringify(why(o, [p], [p, o], [po], tight)));
+ok('so it is when what is taken is a crew or a filing', why(o, [p], [p, o], [po], { budget: 60_000, capacity: (r) => (r === 'PRIORITY_CUSTOMS' ? 0 : 1) }).because === 'room');
+const second = why(express, [customs], [customs, express], [both]);
+ok('one that adds less than it costs is left out for that, with the figure', second.because === 'cost' && second.move?.avoidedInr === 460);
+ok('one that costs more alone too', why({ ...other, avoidedInr: 1000 }, [], [{ ...other, avoidedInr: 1000 }], []).because === 'cost');
+const refuses = (m: M) => worthByRule(m) && (m.kind !== 'EXPRESS_ROAD' || m.avoidedInr >= 2 * m.costInr);
+ok('one that pays, of a kind people keep refusing, is left out for that', why(express, [customs], [customs, express], [good], lim, refuses).because === 'refused' && good.avoidedInr - 7153 >= express.costInr);
+ok('one never priced with what is planned says so', why(express, [customs], [customs, express], []).because === 'unpriced');
+const q = mv('q', 's', 'HOT_BOX', 2000, 5000, 0.8, 0.4);
+const trio = [p, o, q];
+const more: SetPrice[] = [{ ids: ['p', 'q'], avoidedInr: 9500, pPlan: 0.1, savedH: 9 }, { ids: ['o', 'p'], avoidedInr: 9500, pPlan: 0.1, savedH: 9 }, { ids: ['o', 'q'], avoidedInr: 9200, pPlan: 0.1, savedH: 9 }, { ids: ['p', 'q', 'o'], avoidedInr: 14_500, pPlan: 0, savedH: 9 }];
+ok('one that pays, on a shipment that others together serve better, says that', ids(pick(trio, more)) === 'p,q' && why(o, pick(trio, more), trio, more).because === 'better', JSON.stringify([ids(pick(trio, more)), why(o, pick(trio, more), trio, more)]));
 
 // ---- one figure everywhere ----
 const joint = asPlanned([customs, express, other], [both]);
