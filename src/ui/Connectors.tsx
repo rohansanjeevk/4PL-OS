@@ -26,6 +26,8 @@ import {
   type SyncRun,
 } from '@/kernel/connectors';
 import { Btn, cx } from './bits';
+import { locationChoices, resolveLocation } from '@/kernel/intake';
+import { LOC } from '@/kernel/ref';
 
 type Rec = { type: string } & Record<string, unknown>;
 const stamp = (t: number) => new Date(t).toISOString().slice(0, 16).replace('T', ' ');
@@ -117,9 +119,10 @@ function NewConnection({ con, entity }: { con: Connector; entity: ConnectorEntit
   const run = useRunner();
   const [records, setRecords] = useState<ExternalRecord[] | null>(null);
   const [mapping, setMapping] = useState<Record<string, string>>({});
+  const [dateStyle, setDateStyle] = useState<'' | 'dmy' | 'mdy'>('');
   const [msg, setMsg] = useState('');
   const name = `${con.name} ${ENTITY_WORD[entity]}`;
-  const draft: Connection = { id: connectionId(con.id, entity, name), connectorId: con.id, name, entity, mapping, paused: false };
+  const draft: Connection = { id: connectionId(con.id, entity, name), connectorId: con.id, name, entity, mapping, paused: false, ...(dateStyle ? { dateStyle } : {}) };
   const fields = records ? recordFields(records) : [];
   const bad = records ? mappingErrors(mapping, entity, fields) : [];
   const admin = k.can('CONNECTION_SET');
@@ -152,6 +155,7 @@ function NewConnection({ con, entity }: { con: Connector; entity: ConnectorEntit
             {records.length} sample record{records.length === 1 ? '' : 's'} read. Check the mapping the OS guessed, then try it on them before saving.
           </p>
           <MappingTable entity={entity} fields={fields} mapping={mapping} onChange={setMapping} />
+          {entity === 'orders' && <label>Date order when the records do not settle it <select value={dateStyle} onChange={e => setDateStyle(e.target.value as '' | 'dmy' | 'mdy')}><option value="">Ask in the sync result</option><option value="dmy">Day first</option><option value="mdy">Month first</option></select></label>}
           {bad.length > 0 && <p className="text-red">{bad.join('. ')}.</p>}
           <div className="flex flex-wrap gap-2">
             <Btn kind="line" disabled={bad.length > 0} onClick={() => run(con, draft, true, records).then((r) => setMsg(runText(r)), (x) => setMsg((x as Error).message))}>
@@ -178,6 +182,9 @@ function ConnectionView({ con, c }: { con: Connector; c: Connection & { by: stri
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [open, setOpen] = useState(false);
+  const [dateStyle, setDateStyle] = useState<'' | 'dmy' | 'mdy'>(c.dateStyle ?? '');
+  const [placeText, setPlaceText] = useState('');
+  const [placeCode, setPlaceCode] = useState('');
   const log = useMemo(() => syncLog(k.events, c.id).slice(0, 12), [k.events, c.id]);
   const canSync = k.can('CONNECTOR_SYNCED') && k.canWrite;
   const admin = k.can('CONNECTION_SET');
@@ -192,7 +199,7 @@ function ConnectionView({ con, c }: { con: Connector; c: Connection & { by: stri
           onClick={async () => {
             setBusy(true);
             try {
-              setMsg(runText(await run(con, c, false)));
+              setMsg(runText(await run(con, { ...c, dateStyle: dateStyle || undefined }, false)));
             } catch (x) {
               setMsg((x as Error).message);
             } finally {
@@ -209,6 +216,17 @@ function ConnectionView({ con, c }: { con: Connector; c: Connection & { by: stri
           {open ? 'Hide the mapping' : 'Show the mapping'}
         </Btn>
       </div>
+      {c.entity === 'orders' && <label>Date order when the records do not settle it <select value={dateStyle} onChange={e => setDateStyle(e.target.value as '' | 'dmy' | 'mdy')}><option value="">Ask in the sync result</option><option value="dmy">Day first</option><option value="mdy">Month first</option></select></label>}
+      {c.entity === 'orders' && <div className="flex flex-wrap items-end gap-2"><label>Place text in the source <input value={placeText} onChange={e => setPlaceText(e.target.value)} /></label>
+        {locationChoices(placeText).length > 0 && <label>Possible place <select value="" onChange={e => setPlaceCode(e.target.value)}><option value="">Choose a place</option>{locationChoices(placeText).map(id => <option key={id} value={id}>{LOC[id].name} ({LOC[id].code})</option>)}</select></label>}
+        <label>Confirmed place code <input value={placeCode} onChange={e => setPlaceCode(e.target.value)} /></label>
+        <Btn kind="line" disabled={!admin || !k.canWrite || !placeText.trim() || !resolveLocation(placeCode)} onClick={() => {
+          const id = resolveLocation(placeCode), raw = placeText.trim().toLowerCase();
+          if (!id || !raw) return;
+          const connection = { ...c, by: undefined, at: undefined, placeAliases: { ...c.placeAliases, [raw]: id } };
+          if (connectionErrors(connection).length) return setMsg(connectionErrors(connection).join(' '));
+          void k.record({ type: 'CONNECTION_SET', connection } as unknown as Rec, 'connectors', `con:${c.id}:${Date.now()}`).then(() => { setPlaceText(''); setPlaceCode(''); setMsg('Place alias saved for this connection.'); }, x => setMsg((x as Error).message));
+        }}>Save place alias</Btn></div>}
       {open && <MappingTable entity={c.entity} fields={[]} mapping={c.mapping} />}
       {msg && <p className="text-muted">{msg}</p>}
       <table className="w-full text-[12px]" aria-label={`Sync log for ${c.name}`}>
