@@ -216,7 +216,7 @@ const nameOf = (id: string) => PARTY[id]?.name ?? id;
 const isSim = (inv: InvoiceState, st: FinanceState) => st.sandbox || inv.source === 'sim';
 const auditCases = (inv: InvoiceState, st: FinanceState) => st.ledger.cases.filter((c) => c.source.kind === 'audit' && c.source.invoiceId === inv.id);
 const agreedOf = (cs: RecoveryState[]) => cs.filter((c) => isOpen(c) && c.agreedAmount != null).reduce((a, c) => a + c.agreedAmount!, 0);
-const lineText = (m: LineMatch, ccy: Ccy) => `Line ${m.n} ${m.description}: billed ${money(m.amount, ccy)}${m.expected != null ? `, contract ${money(m.expected, ccy)}` : ''}. ${m.why}`;
+const lineText = (m: LineMatch, ccy: Ccy) => `Line ${m.n} ${m.description}: billed ${exactMoney(m.amount, ccy)}${m.expected != null ? `, contract ${exactMoney(m.expected, ccy)}` : ''}. ${m.why}`;
 const packOf = (inv: InvoiceState, st: FinanceState) => buildPack(inv, { shipments: st.ships, cards: st.cards, contractFor: st.contractFor, gates: st.gates, simulated: isSim(inv, st) });
 
 /** Published a rate card this invoice rests on, or widened the tolerance a line of it needs, in the last 7 days: someone else must approve it (separation of duties). */
@@ -276,7 +276,7 @@ function nextStep(inv: InvoiceState, st: FinanceState, carbon: CarbonLine[], now
       const pack = packOf(inv, st);
       const rest = inv.matches.filter((m) => m.status === 'no-evidence' || m.status === 'unmatched');
       return make('dispute', print, {
-        title: `Dispute ${money(pack.amount, inv.ccy)} of ${inv.number} with ${who}`,
+        title: `Dispute ${exactMoney(pack.amount, inv.ccy)} of ${inv.number} with ${who}`,
         reason: `${flagged.length} of ${inv.lines.length} lines ${flagged.length === 1 ? 'is' : 'are'} above or outside the contract.`,
         evidence: [...flagged.map((m) => lineText(m, inv.ccy)), ...pack.lines.flatMap((l) => (l.passage ? [`Line ${l.n}, the contract says: “${l.passage.text}”`] : [])), ...pack.missing.map((m) => `Not held, line ${m.line}: ${m.what}`), ...rest.map((m) => `Also open, line ${m.n}: ${m.why}`)],
         creditAsked: pack.amount,

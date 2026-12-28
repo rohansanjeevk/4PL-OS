@@ -2,6 +2,7 @@
 // (#371, opened from Master data, one sheet at a time or a whole workbook): choose what the file holds, check the column mapping, see every row's problems,
 // then write the rows that pass through the paths that already exist.
 import { useMemo, useState, type ReactNode } from 'react';
+import { rateMoney } from '@/kernel/intl';
 import { useKernel } from '@/kernel/kernel';
 import { practiceShipperPlanning } from '@/kernel/practiceshipper';
 import { guessMapping, missingFields, orderTable, readOrders, readRateCards, readScorecards, sampleOrderRows, sampleRateRows, sampleScoreRows, SHEET_KINDS, toRecords, type SheetKind, type SheetMapping } from '@/kernel/sheets';
@@ -17,7 +18,6 @@ import { downloadWorkbook, readFileRows, readFileSheets, rowsToFile } from './xl
 import { readDiesel, readMarket, readTariff, readTolls, scheduleDate } from '@/kernel/sheetreads';
 import { sampleDieselRows, weekLabel } from '@/kernel/surcharges';
 import { sampleMarketRows } from '@/kernel/market';
-import { money } from '@/kernel/audit';
 import { sampleTollRows } from '@/kernel/shouldcost';
 import { readWarnings, sampleWeatherRows } from '@/kernel/weathersheet';
 import { windowText, WEATHER_KIND_LABEL } from '@/kernel/weather';
@@ -360,7 +360,7 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
                       <tr key={c.id} className="tnum border-b border-line2">
                         <td className="py-1">{PARTY[c.partyId]?.name}</td>
                         <td>{LOC[c.from]?.name} → {LOC[c.to]?.name}</td>
-                        <td>{Object.entries(c.base).map(([eq, v]) => `${fmtMoney(v, c.ccy)} per ${c.basis}${eq === '*' ? '' : ` (${eq})`}`).join(', ')}</td>
+                        <td>{Object.entries(c.base).map(([eq, v]) => `${rateMoney(v, c.ccy)} per ${c.basis}${eq === '*' ? '' : ` (${eq})`}`).join(', ')}</td>
                         <td>
                           version {c.version}
                           {result.kept[c.id] && <span className="text-muted"> · kept from the current card: {result.kept[c.id].map((x) => (x === '*' ? 'any equipment' : x)).join(', ')}</span>}
@@ -425,7 +425,7 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
                       <tr key={e.ref} className="tnum border-b border-line2">
                         <td className="py-1">{e.source}</td>
                         <td>{e.from === '*' ? `every ${e.mode ?? ''} lane` : `${LOC[e.from]?.name ?? e.from} → ${LOC[e.to]?.name ?? e.to}`}</td>
-                        <td>{e.unit === 'index' ? `index ${e.value}${e.basePeriod ? ` (${e.basePeriod})` : ''}` : `${money(e.value, e.ccy)} per ${e.unit}${e.truck ? ` (${e.truck})` : ''}`}</td>
+                        <td>{e.unit === 'index' ? `index ${e.value}${e.basePeriod ? ` (${e.basePeriod})` : ''}` : `${rateMoney(e.value, e.ccy)} per ${e.unit}${e.truck ? ` (${e.truck})` : ''}`}</td>
                         <td>{day(e.asOf)}</td>
                       </tr>
                     ))}

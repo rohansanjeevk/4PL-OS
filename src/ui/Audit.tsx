@@ -40,8 +40,8 @@ import { hash } from '@/kernel/ids';
 import { docInvoiceId, draftOf, isInvoiceItem } from '@/kernel/beforepaying';
 import { settleInvoiceItem } from './invoiceitem';
 import type { StagingItem } from '@/kernel/intake';
-import { exactMoney } from '@/kernel/intl';
-import { SIM_NOTE, buildPack, disputeRecord, flaggedLines, keptPassages, letterProblem, ruleLetter } from '@/kernel/dispute';
+import { exactMoney, rateMoney } from '@/kernel/intl';
+import { SIM_NOTE, buildPack, disputeRecord, disputedTotal, flaggedLines, keptPassages, letterProblem, ruleLetter } from '@/kernel/dispute';
 import { PackEvidence, PackExport } from './DisputePack';
 import { invoicesMatched } from '@/kernel/metrics';
 import { abs, day, rel } from './format';
@@ -591,7 +591,7 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
                   </Btn>
                 )}
                 <Btn kind={lead && !lead.beyond ? 'line' : 'solid'} disabled={busy || !k.canWrite} onClick={() => setDisputing(true)}>
-                  Dispute {flagged.length} line{flagged.length > 1 ? 's' : ''} ({money(inv.overbilled, inv.ccy)})
+                  Dispute {flagged.length} line{flagged.length > 1 ? 's' : ''} ({exactMoney(disputedTotal(inv), inv.ccy)})
                 </Btn>
               </>
             )}
@@ -1105,7 +1105,7 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
         <td className="tnum px-2 py-1.5 first:pl-5 last:pr-5">
           {Object.entries(c.base).map(([t, v]) => (
             <div key={t}>
-              {money(v, c.ccy)} <span className="text-muted">{t === '*' ? `per ${c.basis}` : `per ${t}`}</span>
+              {rateMoney(v, c.ccy)} <span className="text-muted">{t === '*' ? `per ${c.basis}` : `per ${t}`}</span>
             </div>
           ))}
           <CardMarketLine c={c} />
@@ -1114,7 +1114,7 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
         <td className="tnum px-2 py-1.5 first:pl-5 last:pr-5 text-muted">
           {c.charges.map((x) => (
             <div key={x.code}>
-              {CHARGE_LABEL[x.code].split(' (')[0]} {money(x.amount, x.ccy)}/{x.per}
+              {CHARGE_LABEL[x.code].split(' (')[0]} {rateMoney(x.amount, x.ccy)}/{x.per}
             </div>
           ))}
           <CardTermsText c={c} />
@@ -1122,7 +1122,7 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
         </td>
         <td className="px-2 py-1.5 first:pl-5 last:pr-5 text-muted">
           {c.containerTerms?.map(t => <div key={describe(t)}>{describe(t)}</div>)}
-          {c.demurrage ? `${c.demurrage.freeDays} d free, then ${money(c.demurrage.perDay, c.demurrage.ccy)}/day/ctr` : c.storage ? `${c.storage.freeHours} h free, then ${money(c.storage.perKgDay, c.storage.ccy)}/kg/day` : c.containerTerms?.length ? '' : '—'}
+          {c.demurrage ? `${c.demurrage.freeDays} d free, then ${rateMoney(c.demurrage.perDay, c.demurrage.ccy)}/day/ctr` : c.storage ? `${c.storage.freeHours} h free, then ${rateMoney(c.storage.perKgDay, c.storage.ccy)}/kg/day` : c.containerTerms?.length ? '' : '—'}
         </td>
         <td className="px-2 py-1.5 first:pl-5 last:pr-5">
           v{c.version}
@@ -1251,7 +1251,7 @@ function Fx() {
               return (
                 <tr key={c} className="border-t border-line2">
                   <td className="py-1.5 font-medium">{c}</td>
-                  <td className="tnum py-1.5 text-right">₹{fxRate(c).toFixed(2)}</td>
+                  <td className="tnum py-1.5 text-right">{rateMoney(fxRate(c), 'INR')}</td>
                   <td className="py-1.5 pl-4 text-muted">{l ? `Entered by ${k.nameOf(l.by)} · ${abs(l.at)}` : `Sample rate (₹${FX_SAMPLE[c]})`}</td>
                 </tr>
               );

@@ -20,6 +20,7 @@
 //
 // Pure: reads events, writes nothing. The kernel writes through `k.record` (area 'recovery'); the practice cases for
 // the sandbox are built here and written only where `k.canSimulate`.
+import { exactMoney } from './intl';
 import * as clock from './clock';
 import type { KernelEvent, ShipmentState } from './types';
 import type { InvoiceState } from './audit';
@@ -320,10 +321,10 @@ export function casesFromInvoice(inv: InvoiceState, ships: Map<string, ShipmentS
   }
   const out: RecoveryCase[] = [];
   for (const g of groups.values()) {
-    const amount = r2(g.lines.reduce((a, m) => a + (m.status === 'duplicate' || m.status === 'no-evidence' ? m.amount : Math.max(0, m.variance)), 0));
+    const amount = r2(g.lines.reduce((a, m) => a + (m.status === 'duplicate' || m.status === 'no-evidence' ? m.amount : r2(Math.max(0, m.variance))), 0));
     if (!(amount > 0)) continue;
     const lines = g.lines.map((m) => m.n);
-    const evidence = g.lines.slice(0, 16).map((m) => `Line ${m.n} ${m.description}: billed ${m.amount.toFixed(2)} ${inv.ccy}${m.expected != null ? `, contract ${m.expected.toFixed(2)}` : ''}. ${m.why}`);
+    const evidence = g.lines.slice(0, 16).map((m) => `Line ${m.n} ${m.description}: billed ${exactMoney(m.amount, inv.ccy)}${m.expected != null ? `, contract ${exactMoney(m.variance > 0 ? m.amount - r2(m.variance) : m.expected, inv.ccy)}` : ''}. ${m.why}`);
     if (inv.dispute) evidence.push(`Disputed on ${new Date(inv.dispute.at).toISOString().slice(0, 10)}${inv.dispute.attached?.length ? ` with ${inv.dispute.attached.length} documents attached` : ''}${inv.dispute.letter ? `: "${inv.dispute.letter.subject}"` : ''}`);
     if (inv.duplicateOf) evidence.push(`Invoice number already received as ${inv.duplicateOf}`);
     const s = g.shipmentId ? ships.get(g.shipmentId) : undefined;
@@ -399,12 +400,12 @@ export const SIM_CHASE_NOTE = 'Practice data: this case is simulated. Do not sen
 /** A chase message by rules, for a person to read, change and send themselves. Nothing is sent from here. */
 export function chaseDraft(c: RecoveryState, now: number): { subject: string; body: string } {
   const carrier = PARTY[c.partyId]?.name ?? c.partyId;
-  const amt = `${c.amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })} ${c.ccy}`;
+  const amt = exactMoney(c.amount, c.ccy);
   const days = ageDays(c, now);
   const ref = c.carrierRef ? ` (your reference ${c.carrierRef})` : '';
   const ask =
     c.status === 'agreed'
-      ? `You agreed on ${new Date(c.agreedAt!).toISOString().slice(0, 10)} to ${(c.agreedAmount ?? c.amount).toLocaleString('en-IN', { maximumFractionDigits: 2 })} ${c.ccy}${ref}. Please send the credit note or refund, or confirm we may deduct it from our next payment.`
+      ? `You agreed on ${new Date(c.agreedAt!).toISOString().slice(0, 10)} to ${exactMoney(c.agreedAmount ?? c.amount, c.ccy)}${ref}. Please send the credit note or refund, or confirm we may deduct it from our next payment.`
       : c.status === 'acknowledged'
         ? `You acknowledged it${ref}. Please confirm the amount you will credit and when.`
         : `We have not yet had a reply. Please acknowledge it and confirm the credit.`;

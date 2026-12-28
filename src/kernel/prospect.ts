@@ -11,6 +11,7 @@
 //
 // Pure: the screen (ui/ProspectAudit.tsx) reads the files with the spreadsheet importer and shows the report.
 import type { KernelEvent, LegState, MilestoneCode, Mode, ShipmentState } from './types';
+import { exactMoney, rateMoney } from './intl';
 import { CHARGE_LABEL, chargeFromText, conv, matchInvoices, money, projectAudit, toleranceFor, totalGap, type ChargeCode, type Invoice, type InvoiceLine, type LineMatch, type RateCard, type RateCharge } from './audit';
 import { fxRate, type Ccy, type LoadState } from './orders';
 import type { ExtraCharge } from './surcharges';
@@ -958,8 +959,8 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
           checkedLines--;
           checkedInr -= inr(m.amount, inv.ccy);
           skip(MINIMUM_UNKNOWN, worked);
-        } else if (off && should > worked) add('arithmetic', diff, `${pl.qty.toLocaleString('en-IN')} × ${money(pl.unitRate, inv.ccy)} is ${money(worked, inv.ccy)} and the minimum charge is ${money(should, inv.ccy)}; the line says ${money(m.amount, inv.ccy)}`, should);
-        else if (off) add('arithmetic', diff, `${pl.qty.toLocaleString('en-IN')} × ${money(pl.unitRate, inv.ccy)} is ${money(should, inv.ccy)}; the line says ${money(m.amount, inv.ccy)}`, should);
+        } else if (off && should > worked) add('arithmetic', diff, `${pl.qty.toLocaleString('en-IN')} × ${rateMoney(pl.unitRate, inv.ccy)} is ${exactMoney(worked, inv.ccy)} and the minimum charge is ${exactMoney(should, inv.ccy)}; the line says ${exactMoney(m.amount, inv.ccy)}`, should);
+        else if (off) add('arithmetic', diff, `${pl.qty.toLocaleString('en-IN')} × ${rateMoney(pl.unitRate, inv.ccy)} is ${exactMoney(should, inv.ccy)}; the line says ${exactMoney(m.amount, inv.ccy)}`, should);
       }
     }
     // the invoice's own total against its lines
@@ -1098,7 +1099,7 @@ function reasonGroup(reason: string) {
 }
 function assumptions(pack: ProspectPack): string[] {
   const out = [
-    `Amounts in other currencies are shown in rupees at ${money(fxRate('USD'), 'INR')} a US dollar and ${money(fxRate('EUR'), 'INR')} a euro.`,
+    `Amounts in other currencies are shown in rupees at ${rateMoney(fxRate('USD'), 'INR')} a US dollar and ${rateMoney(fxRate('EUR'), 'INR')} a euro.`,
     'The recoverable amount is what the rate cards and the invoices themselves support. Differences inside the audit’s tolerance (base freight within 2%, or ₹500 on a larger line — the fixed amount is capped at 5% of the line; surcharges within 3 to 5%) are not counted.',
     'Charges the contract does not allow assume the rate sheet lists every charge the contract allows; that part is shown on its own.',
     'GST is checked against 5, 12 and 18% of the freight on each rupee invoice; a carrier marked reverse charge should bill none.',

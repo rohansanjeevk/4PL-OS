@@ -1,8 +1,9 @@
 // Fuel clause and extra charges on a rate card (#387), and the weekly diesel prices behind the clauses.
 // Shown in Freight audit: in the rate card editor, and as the Diesel prices tab.
 import { useMemo, useState } from 'react';
+import { rateMoney } from '@/kernel/intl';
 import { useKernel } from '@/kernel/kernel';
-import { CHARGE_LABEL, money, type ChargeCode, type RateCard } from '@/kernel/audit';
+import { CHARGE_LABEL, type ChargeCode, type RateCard } from '@/kernel/audit';
 import { EXTRA_CODES, EXTRA_UNIT_LABEL, fuelErrors, weekLabel, weekStart, type ExtraCharge, type ExtraUnit } from '@/kernel/surcharges';
 import { recoveryTermsErrors } from '@/kernel/recoveryterms';
 import { Btn, cx, Intro, PageHead } from './bits';
@@ -25,7 +26,7 @@ export function CardTermsText({ c }: { c: RateCard }) {
       )}
       {c.extras?.map((x) => (
         <div key={x.code}>
-          {CHARGE_LABEL[x.code]} {money(x.rate, x.ccy)} {EXTRA_UNIT_LABEL[x.unit]}
+          {CHARGE_LABEL[x.code]} {rateMoney(x.rate, x.ccy)} {EXTRA_UNIT_LABEL[x.unit]}
           {x.freeH != null ? `, ${x.freeH} h free` : ''}
         </div>
       ))}

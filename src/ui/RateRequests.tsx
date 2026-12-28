@@ -2,6 +2,7 @@
 // one link per transporter and sends it themselves; the answers arrive as dated market figures, one series per
 // transporter, beside the contracted rates (#398). Internal: never shown to a client.
 import { useEffect, useMemo, useState } from 'react';
+import { rateMoney } from '@/kernel/intl';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, PARTIES, PARTY } from '@/kernel/ref';
 import { money } from '@/kernel/audit';
@@ -26,7 +27,6 @@ import { gapText } from './MarketBeside';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
 const place = (id: string) => LOC[id]?.name ?? id;
-const inr = (v: number) => money(v, 'INR');
 const newId = () => `rr_${Math.random().toString(36).slice(2, 10)}`;
 
 /** Road lanes the team runs: road legs of its lanes, and road rate cards. */
@@ -263,8 +263,8 @@ function Answers({ r, week }: { r: RateRequest; week: string }) {
               {place(f.from)} → {place(f.to)}
             </td>
             <td>{f.truck}</td>
-            <td className="tnum text-right">{inr(f.value)}</td>
-            <td>{contract ? `${PARTY[contract.carrier]?.name ?? contract.carrier}'s contract ${money(contract.rate, contract.ccy)}, ${gapText(contract.diffPct)}` : <span className="text-muted">no contract on this lane and truck</span>}</td>
+            <td className="tnum text-right">{rateMoney(f.value, 'INR')}</td>
+            <td>{contract ? `${PARTY[contract.carrier]?.name ?? contract.carrier}'s contract ${rateMoney(contract.rate, contract.ccy)}, ${gapText(contract.diffPct)}` : <span className="text-muted">no contract on this lane and truck</span>}</td>
           </tr>
         ))}
       </tbody>
