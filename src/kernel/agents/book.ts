@@ -54,6 +54,11 @@ export const isStopped = (b: AgentBook, id: DutyId | ExistingId): boolean =>
 export function aloneToday(b: AgentBook, duty: DutyId, now: number): { n: number; inr: number } {
   let n = 0,
     inr = 0;
+  const indexed = foldStates.get(b)?.alone.get(duty);
+  if (indexed) {
+    for (const x of indexed) if (x.at > now - DAY) (n++, (inr += x.moneyInr ?? 0));
+    return { n, inr };
+  }
   for (const p of b.proposals.values()) if (p.duty === duty && p.done?.alone && p.done.at > now - DAY) (n++, (inr += p.done.moneyInr ?? 0));
   return { n, inr };
 }
@@ -73,10 +78,16 @@ export function limitErrors(b: AgentBook, duty: DutyId, moneyInr: number | null,
   return out;
 }
 
-export function projectAgents(events: Iterable<KernelEvent>): AgentBook {
-  const b: AgentBook = { proposals: new Map(), modes: {}, limits: {}, stops: new Map(), changes: [], ai: [] };
-  // the last proposal about each target: a newer one takes its place, so no other can still be waiting
-  const latest = new Map<string, BookedProposal>();
+interface FoldState {
+  latest: Map<string, BookedProposal>;
+  /** done alone, by duty, oldest first: aloneToday reads only the last day of it */
+  alone: Map<DutyId, { at: number; moneyInr: number | null }[]>;
+}
+const foldStates = new WeakMap<AgentBook, FoldState>();
+const newBook = (): AgentBook => ({ proposals: new Map(), modes: {}, limits: {}, stops: new Map(), changes: [], ai: [] });
+
+function foldAgents(b: AgentBook, st: FoldState, events: Iterable<KernelEvent>): AgentBook {
+  const latest = st.latest;
   for (const e of events) {
     if (!e.type.startsWith('AGENT_')) continue;
     const at = e.recordedAt;
@@ -113,6 +124,11 @@ export function projectAgents(events: Iterable<KernelEvent>): AgentBook {
         const outside = !e.alone ? undefined : isStopped(b, p.duty) ? 'it was stopped' : modeOf(b, p.duty) !== 'alone' ? 'it was not set to act alone' : limitErrors(b, p.duty, e.moneyInr, at)[0];
         p.done = { at, by: e.actor, alone: e.alone, moneyInr: e.moneyInr, effects: e.effects, limits: e.limits, ...(e.limitsSetBy ? { limitsSetBy: e.limitsSetBy } : {}), ...(e.limitsSetAt ? { limitsSetAt: e.limitsSetAt } : {}), ...(outside ? { outside } : {}) };
         p.status = 'done';
+        if (e.alone) {
+          const list = st.alone.get(p.duty) ?? [];
+          list.push({ at, moneyInr: e.moneyInr });
+          st.alone.set(p.duty, list);
+        }
         break;
       }
       case 'AGENT_COMPARED':
@@ -160,6 +176,146 @@ export function projectAgents(events: Iterable<KernelEvent>): AgentBook {
     }
   }
   return b;
+}
+
+export function projectAgents(events: Iterable<KernelEvent>): AgentBook {
+  const b = newBook();
+  const st: FoldState = { latest: new Map(), alone: new Map() };
+  foldStates.set(b, st);
+  return foldAgents(b, st, events);
+}
+
+// ---------- folding forward (#1543) ----------
+// The record is folded from the last result when only new events were added,
+// instead of re-running over the whole log after every write. A cache is used
+// only when the log still begins with the very events it folded, checked by a
+// fingerprint of the event objects themselves: two logs can carry the same
+// ids (ids are made from the facts) and differ in what an event says, so an
+// id check alone reads one log's record for another. Anything else (a
+// shorter log, a different log, a replaced prefix) rebuilds from scratch.
+// The same events give the same record, event by event: the fold is the one
+// above, run over the new events only. The returned book is the cache's own
+// and is folded forward in place, so a caller must not keep it as a snapshot
+// of an earlier log.
+const serials = new WeakMap<object, number>();
+let nextSerial = 1;
+/** A number naming one object, for cache keys: the same object, the same number. */
+export const identityOf = (x: object | undefined | null): number => {
+  if (!x) return 0;
+  let n = serials.get(x);
+  if (!n) serials.set(x, (n = nextSerial++));
+  return n;
+};
+// Fingerprints of a log's prefixes, kept per log array: a log that only grows
+// (the practice year's) extends its fingerprint over the new events alone,
+// and a fresh array over the same events is fingerprinted once and then read
+// from the memo. Two hashes, so a collision does not pass one log for another.
+const fingerprints = new WeakMap<readonly KernelEvent[], Map<number, string>>();
+export function logFingerprint(events: readonly KernelEvent[], upto = events.length): string {
+  let memo = fingerprints.get(events);
+  if (!memo) fingerprints.set(events, (memo = new Map([[0, '0:0']])));
+  const held = memo.get(upto);
+  if (held) return held;
+  let from = 0;
+  for (const n of memo.keys()) if (n < upto && n > from) from = n;
+  let [a, b] = memo.get(from)!.split(':').map(Number);
+  for (let i = from; i < upto; i++) {
+    const n = identityOf(events[i]);
+    a = (Math.imul(a ^ n, 2654435761) >>> 0);
+    b = (Math.imul(b + n, 1597334677) ^ (b >>> 13)) >>> 0;
+  }
+  const out = `${a}:${b}`;
+  memo.set(upto, out);
+  return out;
+}
+interface FoldCache {
+  book: AgentBook;
+  state: FoldState;
+  count: number;
+  print: string;
+}
+const foldCaches = new Map<string, FoldCache>();
+const MAX_CACHES = 8;
+
+function cacheFor<T extends { count: number; print: string }>(
+  caches: Map<string, T>, events: readonly KernelEvent[], workspace: string, make: () => T,
+): T {
+  const key = `${workspace}|${events[0]?.id ?? ''}`;
+  let c = caches.get(key);
+  if (!c || c.count > events.length || logFingerprint(events, c.count) !== c.print) {
+    c = make();
+    caches.delete(key);
+    caches.set(key, c);
+    while (caches.size > MAX_CACHES) caches.delete(caches.keys().next().value!);
+  }
+  return c;
+}
+const advanced = (c: { count: number; print: string }, events: readonly KernelEvent[]) => {
+  if (c.count < events.length) {
+    c.count = events.length;
+    c.print = logFingerprint(events);
+  }
+};
+
+export function projectAgentsFolded(events: readonly KernelEvent[], workspace = ''): AgentBook {
+  const c = cacheFor(foldCaches, events, workspace, () => {
+    const book = newBook();
+    const state: FoldState = { latest: new Map(), alone: new Map() };
+    foldStates.set(book, state);
+    return { book, state, count: 0, print: '0:0' };
+  });
+  if (c.count < events.length) foldAgents(c.book, c.state, events.slice(c.count));
+  advanced(c, events);
+  return c.book;
+}
+
+/** Events by shipment, folded forward the same way, so outcome and compare
+ *  look at one shipment's events instead of filtering the whole log. */
+interface ShipmentCache {
+  byShipment: Map<string, KernelEvent[]>;
+  count: number;
+  print: string;
+}
+const shipmentCaches = new Map<string, ShipmentCache>();
+export function shipmentEvents(events: readonly KernelEvent[], shipmentId: string | undefined, workspace = ''): KernelEvent[] {
+  if (!shipmentId) return [];
+  const c = cacheFor(shipmentCaches, events, workspace, () => ({ byShipment: new Map(), count: 0, print: '0:0' }));
+  for (let i = c.count; i < events.length; i++) {
+    const e = events[i];
+    const list = c.byShipment.get(e.shipmentId) ?? [];
+    list.push(e);
+    c.byShipment.set(e.shipmentId, list);
+  }
+  advanced(c, events);
+  return c.byShipment.get(shipmentId) ?? [];
+}
+
+/** A projection over only the event types it reads, reworked only when one
+ *  of those arrives: the relevant events are kept folded forward, so a duty
+ *  proposing at every step does not re-read the whole log for a context that
+ *  has not changed (#1543). Same fingerprint check as the book. */
+interface ProjectionCache {
+  relevant: KernelEvent[];
+  value: unknown;
+  count: number;
+  print: string;
+}
+const projectionCaches = new Map<string, ProjectionCache>();
+export function foldedProjection<T>(
+  events: readonly KernelEvent[], workspace: string, key: string, types: readonly string[],
+  project: (relevant: KernelEvent[]) => T,
+): T {
+  const c = cacheFor(projectionCaches, events, `${workspace}|${key}`, () => ({ relevant: [], value: undefined, count: 0, print: '0:0' }));
+  let changed = c.count === 0;
+  for (let i = c.count; i < events.length; i++) {
+    if (types.includes(events[i].type)) {
+      c.relevant.push(events[i]);
+      changed = true;
+    }
+  }
+  advanced(c, events);
+  if (changed) c.value = project(c.relevant);
+  return c.value as T;
 }
 
 /** What waits for a person. Shadow proposals are never in it: a person must not see the agent's answer before deciding. */
