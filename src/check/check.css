@@ -22,7 +22,7 @@
 .ck-next { flex-basis: 100%; min-height: 1.35em; }
 .ck-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .ck-lead { font-size: 20px; color: var(--soft); max-width: 40ch; }
-.ck :focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; }
+.ck :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 
 .ck-slip { background: var(--slip); padding: 14px 18px 12px; max-width: 380px; }
 .ck-slip h2 { font-size: 18px; font-weight: 700; }
@@ -70,7 +70,7 @@ button.ck-row:hover { background: color-mix(in srgb, var(--cut) 9%, transparent)
 .ck-lines li[data-total] { border-bottom: 0; }
 [data-total] .ck-row { min-height: 66px; grid-template-columns: 26px 1fr auto; }
 [data-total] .ck-pen.pen-strike { height: 48px; }
-[data-total] .ck-amt ins { top: 10px; }
+[data-total] .ck-amt ins { top: 10px; right: calc(100% + 20px); }
 .ck-made span { color: var(--soft); }
 .ck-eng { display: block; height: 48px; font-family: 'Ck Rozha', Georgia, serif; color: var(--cut); overflow: visible; }
 .ck-eng.red { color: var(--pen); height: auto; width: min(100%, 380px); }
@@ -97,7 +97,7 @@ button.ck-row:hover { background: color-mix(in srgb, var(--cut) 9%, transparent)
   .ck-slip dl div { font-size: 16px; padding: 1px 0; }
   .ck[data-at='done'] .ck-slip { position: static; order: 2; padding-block: 16px; }
   .ck-slip > p:last-child { grid-column: 1 / -1; }
-  .ck-sheet { order: 1; padding: 0 18px 18px; }
+  .ck-sheet { order: 1; align-self: stretch; padding: 0 18px 18px; }
   .ck-guil { width: calc(100% + 36px); margin: 0 -18px; height: 24px; }
   .ck-head { display: block; padding: 6px 0 0; }
   .ck-head div:first-child { display: flex; justify-content: space-between; align-items: baseline; }
@@ -118,3 +118,69 @@ button.ck-row:hover { background: color-mix(in srgb, var(--cut) 9%, transparent)
   .ck[data-at='done'] .ck-btn { flex: 1 1 100%; }
   .ck[data-at='done'] .ck-acts .ck-link { font-size: 16px; margin: -6px auto; padding: 10px 0; }
 }
+
+/* ---------- the rest of the page: the steps, the report and what to do with it ----------
+   The same paper, type and ink, and quieter. The parts are the app's own, so their colours come from the app's names, set again
+   here; this file is loaded by check.html alone. On screen only: the report prints as it does everywhere, black on white. */
+@media screen {
+  :root:root {
+    color-scheme: light dark;
+    --bg: light-dark(#c3d4cc, #0e1716); --panel: light-dark(#f1f5f2, #1c2625); --raise: light-dark(#ffffff, #0e1716);
+    --ink: light-dark(#0c2a24, #e6efea); --muted: light-dark(#38544d, #aebfb8); --faint: light-dark(#446058, #9db1a9);
+    --line: light-dark(#a9bdb4, #3c4d49); --line2: light-dark(#c9d6d0, #2f3d3a); --hover: light-dark(#dfe8e4, #26322f); --sel: light-dark(#d2dfd8, #2b3a38);
+    --red: light-dark(#b3122f, #ff7f90); --redbg: light-dark(#f7dfe2, #3d1e25);
+    /* red is for what is wrong. A note stands on the lilac slip, and what is done is ticked in ink */
+    --amber: var(--ink); --amberbg: light-dark(#e9e0ea, #2a2430); --ok: var(--ink); --okbg: var(--sel); --ai: var(--ink); --aibg: light-dark(#e9e0ea, #2a2430);
+    --r-control: 2px; --r-card: 0px; --r-label: 0px; --shadow-rest: 0 0 0 0 transparent; --axis: light-dark(#38544d, #aebfb8);
+  }
+  /* the hidden file inputs are placed from here, so they cannot make the window itself scroll */
+  #root > div { position: relative; font: 400 17px/1.4 'Ck Text', 'Gill Sans', 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums lining-nums; font-feature-settings: 'tnum' 1, 'lnum' 1; }
+  #root main .mono { font: inherit; letter-spacing: 0; }
+  #root main .text-body, #root main .text-\[14px\], #root main .text-\[13px\], #root main .text-\[12\.5px\], #root main .text-\[13\.5px\], #root aside.text-body { font-size: 17px; line-height: 1.4; }
+  #root main .text-small, #root main .text-\[12px\], #root main .text-\[11\.5px\], #root main .text-label { font-size: 16px; line-height: 1.35; }
+  #root main .font-medium, #root main .font-semibold, #root aside a { font-weight: 700; }
+  #root main .font-normal { font-weight: 400; }
+  /* headings: the fat face for the page's own and the report's, bold text for the rest */
+  #root main #own, #root main #then, #root main #next, #root main [data-testid='prospect-report'] h2 { font: 400 clamp(30px, 3.4vw, 42px)/1.05 'Ck Rozha', Georgia, serif; letter-spacing: -.01em; }
+  #root main #then, #root main #next { font-size: clamp(25px, 2.4vw, 30px); }
+  #root main h3 { font-size: 19px; line-height: 1.3; }
+  #root main h3 .text-section { font-size: 20px; line-height: 1.25; }
+  /* controls look like controls: an ink edge, as on the opening's own buttons, and room for a finger */
+  #root main :is(button, a, label).border, #root main :is(input:not([type='checkbox'], [type='radio'], .sr-only), select, textarea) { border: 1.5px solid var(--ink); }
+  #root main :is(button, a, label).border { background-color: transparent; }
+  #root main :is(button, a, label).border:hover { background-color: var(--hover); }
+  #root main button.bg-ink { background-color: var(--ink); color: var(--panel); }
+  /* the one thing to do in an open step */
+  #root main :is([data-step='1'], [data-step='2']):not([data-done]) label.border { background-color: var(--ink); color: var(--panel); }
+  #root main p > a:not(.border) { padding-block: 13px; }
+  #root main button:disabled.bg-ink { background: transparent; color: var(--muted); border: 1.5px dashed var(--muted); opacity: 1; }
+  #root main :is(button, summary, select, input:not([type='checkbox'], [type='radio'], .sr-only)) { min-height: 44px; }
+  #root main button { font-size: 17px; font-weight: 700; }
+  #root main button.underline { padding-inline: 4px; font-weight: 400; text-underline-offset: 3px; }
+  #root main summary { padding-block: 10px; text-decoration: underline; text-underline-offset: 3px; }
+  #root main :is(input, select) { font-size: 17px; }
+  #root main input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--ink); }
+  #root :focus-visible, #root main label:focus-within:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: none; }
+  #root main .outline-none:focus-visible { outline: none; }
+  /* a step is a sheet; its number is printed, and the one that is open has the ink */
+  #root main [data-step] > h3 .rounded-full { width: 34px; height: 34px; border-width: 1.5px; font: 400 20px/1 'Ck Rozha', Georgia, serif; }
+  #root main [data-step] > h3 .rounded-full.bg-ink { color: var(--panel); }
+  #root main [data-step][data-done] > h3 .rounded-full { font-family: 'Ck Text', sans-serif; font-weight: 700; }
+  #root main [data-step] > h3 .text-ai { text-decoration: underline; text-underline-offset: 3px; font-weight: 400; font-size: 17px; }
+  /* what is inside a step lies on its sheet */
+  #root main [data-step] :is(section, div).bg-bg { background-color: var(--panel); }
+  #root main th { font-weight: 400; }
+  #root main thead tr { border-bottom-color: var(--ink); }
+  /* the report is the invoice's own sheet: the double rule under its head, and what can be recovered in the fat face */
+  #root main [data-testid='prospect-report'] { border: 0; border-top: 9px solid var(--ink); }
+  #root main [data-testid='prospect-report'] > header { border-bottom: 3px double var(--ink); }
+  #root main [data-testid='prospect-report'] .text-page { font: 400 28px/1.1 'Ck Rozha', Georgia, serif; }
+  #root main [aria-labelledby='next'] { background-color: var(--bg); border-top: 1px solid var(--line); }
+}
+@media screen and (max-width: 639px) {
+  #root main .p-5 { padding-inline: 0; }
+  #root main .p-6 { padding: 18px; }
+  #root main :is([data-testid='prospect-report'], [data-testid='check-held']) { border-inline: 0; }
+  #root main section[aria-label='Recovery report'] > div:first-child { padding-inline: 18px; }
+}
+@media print { :root:root { --bg: #ffffff; --panel: #ffffff; --raise: #ffffff; } }
