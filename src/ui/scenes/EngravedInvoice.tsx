@@ -102,8 +102,8 @@ function Strip({ id, r, unit, w }: { id: string; r: Ruling; unit: number; w: num
         </linearGradient>
       )}
       <path d={path(L.agreed)} stroke={paint} strokeWidth={PITCH / 2} opacity={L.bands ? 1 : 0.5} />
-      {/* the very same lines again would only darken a match */}
-      {(L.bands > 0 || r.agreed == null) && <path d={path(L.billed)} stroke={paint} strokeWidth={r.agreed == null ? 0.8 : PITCH / 2} />}
+      {/* the very same lines again would only darken a match; one ruling alone is set wide and thin, so it cannot pass for one */}
+      {(L.bands > 0 || r.agreed == null) && <path d={path(r.agreed == null ? L.billed.filter((_, i) => i % 3 === 0) : L.billed)} stroke={paint} strokeWidth={r.agreed == null ? 0.8 : PITCH / 2} />}
     </svg>
   );
 }
