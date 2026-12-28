@@ -15,6 +15,7 @@ import { runTwin, type CostModel, type Effect, type Mods, type StepModel } from 
 import { candidatesFor, defaultCapacity, LEVER, resourceLabel, type Candidate, type LeverKind } from './mitigate';
 import type { FamilyId } from './eventfamily';
 import { checkMoves } from './checker';
+import { isDesk } from './agents/contract';
 
 /** The team: the six who sit in this room, and the desks that only do everyday work (#1180, agents/registry.ts). A job
  *  belongs to one of them; never add a second agent for a job one already has. */
@@ -248,10 +249,13 @@ export function spentAlone(events: readonly KernelEvent[], t: number): number {
  * The last check before the ops room's records are written, whoever wrote them (#1395): acting alone is not turned on without a
  * ceiling for the day, and nothing ordered alone takes the day over it. `log` holds what was written here and is not back yet.
  */
-export function guardRoom(written: readonly KernelEvent[], log: () => readonly KernelEvent[], t: number): void {
+export function guardRoom(written: readonly KernelEvent[], log: () => readonly KernelEvent[], t: number, workspace: 'live' | 'sandbox' = 'sandbox', me: () => string = () => ''): void {
   for (const e of written)
     if (e.type === 'OPS_LIMITS_SET' && (!validLimits(e) || (e.level === 2 && !((e.perDayInr ?? 0) > 0))))
       throw new Error('Set the most the ops room may order alone in any 24 hours before it may act alone.');
+  const person = (actor: string) => { const signedIn = me(); return !!signedIn && actor === signedIn && signedIn !== 'system' && signedIn !== 'sim' && !isDesk(signedIn); };
+  if (workspace === 'live' && written.some((e) => (e.type === 'MITIGATION' && !person(e.actor)) || (e.type === 'OPS_ACTED_ALONE' && e.approved.length > 0) || (e.type === 'OPS_PLAN_DECIDED' && e.approved.length > 0 && (e.auto || !person(e.actor)))))
+    throw new Error('The move price is assumed. In Live a person must approve it, whatever the limit.');
   if (!written.some((e) => (e.type === 'MITIGATION' && e.actor === 'system') || e.type === 'OPS_ACTED_ALONE' || (e.type === 'OPS_PLAN_DECIDED' && e.auto && e.approved.length > 0))) return;
   const before = log();
   const was = spentAlone(before, t);

@@ -1,4 +1,4 @@
-import { csvCell } from '@/kernel/feed';
+import { paymentCsv } from '@/kernel/paymentexport';
 import { describe, example, parseSchedule, type Schedule } from '@/kernel/freetime';
 import { shown } from '@/kernel/teamkind';
 import { PayablesView } from './Payables';
@@ -16,6 +16,8 @@ const BeforePaying = lazy(() => import('./BeforePaying').then((m) => ({ default:
 // how this person usually decides a charge like this (#1413) loads with an invoice in review
 const InvoiceHabit = lazy(() => import('./HabitLines').then((m) => ({ default: m.InvoiceHabit })));
 import { PriceSteps } from './PriceSteps';
+import { SettleDispute } from './SettleDispute';
+import { InvoiceScene } from './InvoiceScene';
 import { Dnd } from './Dnd';
 import { ContractReader } from './ContractReader';
 import { Claims } from './Claims';
@@ -40,6 +42,7 @@ import { hash } from '@/kernel/ids';
 import { docInvoiceId, draftOf, isInvoiceItem } from '@/kernel/beforepaying';
 import { settleInvoiceItem } from './invoiceitem';
 import type { StagingItem } from '@/kernel/intake';
+import { exactMoney } from '@/kernel/intl';
 import { SIM_NOTE, buildPack, disputeRecord, flaggedLines, keptPassages, letterProblem, ruleLetter } from '@/kernel/dispute';
 import { PackEvidence, PackExport } from './DisputePack';
 import { invoicesMatched } from '@/kernel/metrics';
@@ -325,11 +328,7 @@ function Invoices({ openId, onRates }: { openId: string | null; onRates: () => v
             disabled={!approvedNotExported.length || !k.canWrite}
             onClick={async () => {
               const batch = await k.exportInvoices(approvedNotExported.map((i) => i.id));
-              const rows = [['Batch', 'Carrier', 'Invoice', 'Date', 'Currency', 'Billed', 'Approved', 'INR', 'Shipments'].join(',')];
-              for (const i of approvedNotExported)
-                // carrier names and invoice numbers come from carriers' documents: quoted, and never run as a formula (#487)
-                rows.push([batch, PARTY[i.partyId]?.name ?? '', i.number, new Date(i.date).toISOString().slice(0, 10), i.ccy, i.total.toFixed(2), (i.approvedAmount ?? i.total).toFixed(2), conv(i.approvedAmount ?? i.total, i.ccy, 'INR').toFixed(0), [...new Set(i.matches.map((m) => shipOf(k, m.shipmentId)?.plan.ref).filter(Boolean))].join(' ')].map((v) => csvCell(v)).join(','));
-              setExported(rows.join('\n'));
+              setExported(paymentCsv(batch, approvedNotExported, { toInr: (v, ccy) => conv(v, ccy, 'INR'), carrier: (id) => PARTY[id]?.name, ref: (id) => shipOf(k, id)?.plan.ref }));
             }}
           >
             Export {approvedNotExported.length} approved
@@ -410,7 +409,6 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
   const [ovReason, setOvReason] = useState('');
   const [disputing, setDisputing] = useState(false);
   const [lead, setLead] = useState<Lead>(null); // this person usually accepts a charge like this, so that comes first (#1413)
-  const [credit, setCredit] = useState(inv.dispute ? String(inv.dispute.amount.toFixed(2)) : '');
   const flagged = inv.matches.filter((m) => m.status === 'over' || m.status === 'included' || m.status === 'unexpected' || m.status === 'duplicate');
   const blocking = inv.matches.filter((m) => m.status === 'no-evidence' || m.status === 'unmatched');
   const open = inv.status === 'Clean' || inv.status === 'Review';
@@ -475,6 +473,7 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
         ))}
       </div>
       <div className="scroll-y scroll-x min-h-0 flex-1">
+        <InvoiceScene inv={inv} />
         <PriceSteps inv={inv} />
         <table className="w-full min-w-[600px] text-[12.5px]">
           <thead>
@@ -601,20 +600,7 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
             </Btn>
           </>
         )}
-        {inv.status === 'Disputed' && (
-          <>
-            <label className="flex items-center gap-1.5 text-[12.5px]">
-              Credit received ({inv.ccy})
-              <input value={credit} onChange={(e) => setCredit(e.target.value)} inputMode="decimal" className="h-7 w-28 rounded-[4px] border border-line bg-raise px-2 text-right text-[16px] sm:text-[12.5px]" />
-            </label>
-            <Btn kind="solid" disabled={busy || sodBlocked || !(Number(credit) >= 0) || !k.canWrite} onClick={() => run(() => k.settleDispute(inv, Number(credit), 'Credit note received'))}>
-              Settle and approve {money(inv.total - (Number(credit) || 0), inv.ccy)}
-            </Btn>
-            <Btn disabled={busy || sodBlocked || !k.canWrite} onClick={() => run(() => k.settleDispute(inv, 0, 'Carrier provided support; paid in full'))}>
-              Carrier was right: pay in full
-            </Btn>
-          </>
-        )}
+        {inv.status === 'Disputed' && <SettleDispute key={inv.id} inv={inv} off={sodBlocked || !k.canWrite} />}
         {(inv.status === 'Approved' || inv.status === 'Exported') && <span className="text-[12.5px] text-muted">{inv.status === 'Exported' ? `Exported in ${inv.exportBatch}` : 'Approved, waiting for the next payment export.'}</span>}
       </div>
       {disputing && <DisputeDialog inv={inv} onClose={() => setDisputing(false)} />}
@@ -625,16 +611,16 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
 function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => void }) {
   const k = useKernel();
   const flagged = flaggedLines(inv);
-  const amount = flagged.reduce((a, m) => a + Math.max(0, m.variance), 0);
   // the dispute pack (#415): the evidence for each flagged line, from the record only
   const pack = useMemo(
     () => buildPack(inv, { shipments: withArchived(k.shipments, k.archived), cards: k.rateCards, contractFor: k.contractFor, gates: k.dockGates, simulated: k.workspace !== 'live' || inv.source === 'sim' }),
     [inv, k.shipments, k.archived, k.rateCards, k.contractFor, k.dockGates, k.workspace],
   );
+  const amount = pack.amount; // the letter's own total
   const rules = useMemo(() => ruleLetter(pack), [pack]);
   const [subject, setSubject] = useState(rules.subject);
   const [body, setBody] = useState(rules.body);
-  const [given, setGiven] = useState({ subject, body }); // the letter as it was given: anything else was typed
+  const [given, setGiven] = useState({ subject, body }); // the rules' letter: anything else was typed, or rewritten by Claude, and is asked about before it is lost
   const [by, setBy] = useState<'rules' | 'claude'>('rules');
   const [to, setTo] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -643,7 +629,7 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
   const valid = recips.length > 0 && recips.every((r) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r));
   const field = 'w-full rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[13px]';
   return (
-    <Modal title={`Dispute ${inv.number} · ${money(amount, inv.ccy)}`} onClose={onClose} wide typed={!!to.trim() || subject !== given.subject || body !== given.body}>
+    <Modal title={`Dispute ${inv.number} · ${exactMoney(amount, inv.ccy)}`} onClose={onClose} wide typed={!!to.trim() || subject !== given.subject || body !== given.body}>
       <div className="space-y-2 p-4">
         <div className="flex flex-wrap gap-2">
           <Btn
@@ -658,8 +644,8 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
                   invoiceNo: inv.number,
                   invoiceDate: day(inv.date),
                   ccy: inv.ccy,
-                  total: money(amount, inv.ccy),
-                  lines: flagged.map((m) => ({ description: m.description, ref: m.ref, billed: money(m.amount, inv.ccy), expected: money(m.expected ?? 0, inv.ccy), reason: m.why })),
+                  total: exactMoney(amount, inv.ccy),
+                  lines: pack.lines.map((l) => ({ description: l.description, ref: l.ref, billed: exactMoney(l.billed, inv.ccy), expected: exactMoney(l.payable, inv.ccy), reason: l.why })),
                   pack: { letter: rules.body, passages: [...new Set(pack.lines.map((l) => l.passage?.text).filter((x): x is string => !!x))], simNote: pack.simulated ? SIM_NOTE : undefined },
                 });
                 // a draft that drops or changes a passage, or brings in a new figure, is refused (#415)
@@ -668,7 +654,6 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
                 else {
                   setSubject(r.subject);
                   setBody(r.body);
-                  setGiven({ subject: r.subject, body: r.body });
                   setBy('claude');
                 }
               } catch (e) {
@@ -704,7 +689,7 @@ function DisputeDialog({ inv, onClose }: { inv: InvoiceState; onClose: () => voi
         )}
       </div>
       <div className="flex flex-wrap gap-2 border-t border-line px-4 py-2.5">
-        <Btn kind="solid" disabled={!!busy || !k.canWrite} onClick={async () => { await k.disputeInvoice(inv, flagged.map((m) => m.n), +amount.toFixed(2), body, disputeRecord(pack, { subject, body, by })); onClose(); }}>
+        <Btn kind="solid" disabled={!!busy || !k.canWrite} onClick={async () => { await k.disputeInvoice(inv, flagged.map((m) => m.n), amount, body, disputeRecord(pack, { subject, body, by })); onClose(); }}>
           Record dispute
         </Btn>
         <Btn
@@ -735,6 +720,10 @@ function Modal({ title, onClose, children, wide, typed = false }: { title: strin
   const [asking, setAsking] = useState(false);
   const leave = () => (typed ? setAsking(true) : onClose());
   const dialog = useDialog(leave); // focus stays inside, Escape closes, focus returns (#347)
+  // a button that removes itself (a line, Back to the rule-based letter) drops the focus to the page, where Escape is not heard
+  useEffect(() => {
+    if (document.activeElement === document.body) dialog.current?.focus();
+  });
   return (
     // a press outside leaves the focus where it was, so Keep typing returns to the same box
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-black/30 p-4 pt-[6vh]" onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()} onClick={leave}>

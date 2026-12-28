@@ -2,7 +2,8 @@
 // (print to PDF through the browser, or the letter and the evidence list as files). Nothing is sent from here.
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CHARGE_LABEL, money } from '@/kernel/audit';
+import { CHARGE_LABEL } from '@/kernel/audit';
+import { exactMoney } from '@/kernel/intl';
 import { SIM_NOTE, packManifest, when, type DisputePack, type PackLine } from '@/kernel/dispute';
 import { useKernel } from '@/kernel/kernel';
 import { Picture } from './DriverPod';
@@ -17,7 +18,7 @@ function LineEvidence({ l, ccy, print }: { l: PackLine; ccy: DisputePack['ccy'];
         Line {l.n}: {l.description} <span className="text-muted">({l.ref}{l.shipmentRef && l.shipmentRef !== l.ref ? `, shipment ${l.shipmentRef}` : ''})</span>
       </div>
       <div className="tnum text-muted">
-        Billed {money(l.billed, ccy)} · payable {money(l.payable, ccy)} · in dispute {money(l.disputed, ccy)}
+        Billed {exactMoney(l.billed, ccy)} · payable {exactMoney(l.payable, ccy)} · in dispute {exactMoney(l.disputed, ccy)}
       </div>
       <div className="text-muted">{l.why}</div>
       {l.basis?.kind === 'ratecard' && (

@@ -17,7 +17,7 @@ import { shipSla } from '@/kernel/sla';
 import type { Incident } from '@/kernel/radar';
 import { Btn, Chevron, cx, Intro, PageHead, SectionHead, Waiting } from './bits';
 import { AgentMark } from './AgentMark';
-import { rel } from './format';
+import { rel, took } from './format';
 import { TabRow, usePathTabs } from './paths';
 import { Skeleton } from './Skeleton';
 import { PracticeYear } from './screens';
@@ -167,7 +167,7 @@ function Room() {
       setSel(built.id);
       if (k.canWrite) {
         await k.savePlan(built);
-        const auto = withinLimits(built, limits, earnedKinds(standings(acceptance(decidedMoves(k.plans, k.events)), k.reviews.values(), projectBars(k.events))), spentAlone(k.events, Date.now()), sharedLeft(k.events, Date.now()));
+        const auto = k.workspace === 'live' ? [] : withinLimits(built, limits, earnedKinds(standings(acceptance(decidedMoves(k.plans, k.events)), k.reviews.values(), projectBars(k.events))), spentAlone(k.events, Date.now()), sharedLeft(k.events, Date.now()));
         if (auto.length) await k.decidePlan(built, auto, true);
       }
     } catch (e) {
@@ -225,10 +225,16 @@ function Room() {
         {!incidents.length && (
           <div className="px-5 py-2 text-body text-muted">
             None right now.{' '}
-            <button className="text-ai underline" onClick={() => ui.go('radar')}>
-              Trigger a disruption
-            </button>{' '}
-            in the Radar to give the room something to work.
+            {k.canSimulate ? (
+              <>
+                <button className="text-ai underline" onClick={() => ui.go('radar')}>
+                  Trigger a disruption
+                </button>{' '}
+                in the Radar to give the room something to work.
+              </>
+            ) : (
+              'When the radar finds a disruption, it appears here for the room to plan around.'
+            )}
           </div>
         )}
         {incidents.map((i) => {
@@ -417,7 +423,7 @@ function Chosen({ sel }: { sel: NonNullable<PlanState['selection']> }) {
       <div>
         {sel.method === 'exact' ? (
           <>
-            <span className="font-medium">Best set within the limits</span>, chosen on each move's own saving added up ({inr(sel.value)} net){sel.value > sel.greedyValue + 1 ? `, against ${inr(sel.greedyValue)} taking the best moves one by one` : ', the same as taking the best moves one by one'}. Solved exactly in {sel.ms} ms.
+            <span className="font-medium">Best set within the limits</span>, chosen on each move's own saving added up ({inr(sel.value)} net){sel.value > sel.greedyValue + 1 ? `, against ${inr(sel.greedyValue)} taking the best moves one by one` : ', the same as taking the best moves one by one'}. Solved exactly in {took(sel.ms)}.
           </>
         ) : (
           <>
@@ -626,6 +632,7 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
 
       <div>
         <h3 className="text-[13px] font-semibold">Moves</h3>
+        {plan.actions.length > 0 && <p className="mt-1 text-small text-muted">Move prices are assumptions, not carrier quotes.{k.workspace === 'live' ? ' A person must approve each move, whatever the limit.' : ''}</p>}
         {!plan.actions.length && <div className="mt-1 text-[12.5px] text-muted">None. No move still open is worth its cost for these shipments.</div>}
         {!done && (
           <Suspense fallback={null}>
@@ -645,7 +652,7 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
                       {a.ref}
                     </button>
                     <span className="text-muted">{CLIENT[a.clientId]?.short}</span>
-                    <span className="tnum ml-auto">{inr(a.costInr)}</span>
+                    <span className="tnum ml-auto">{inr(a.costInr)} <span className="text-muted">(assumed)</span></span>
                   </div>
                   <div className="text-muted">
                     {a.where} · late chance {pct(a.pBase)} → {pct(a.pPlan)} · saves {a.savedH} h · avoids {inr(a.avoidedInr)}

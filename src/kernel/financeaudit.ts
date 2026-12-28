@@ -24,12 +24,14 @@
 import type { KernelEvent, ShipmentState } from './types';
 import type { CardState, InvoiceState, LegContract, LineMatch } from './audit';
 import { CHARGE_LABEL, conv, money, near } from './audit';
+import { exactMoney } from './intl';
 import type { Ccy } from './orders';
 import type { Gate } from './surcharges';
 import type { FamilyId } from './eventfamily';
 import { FLAGGED, SIM_NOTE, buildPack, disputeRecord, lineEvidence, ruleLetter, type DisputePack } from './dispute';
 import { carbonLines, questionDraft, type CarbonLine, type EuaEntry } from './eucarbon';
-import { casesFromInvoice, chaseDraft, chaseDue, isOpen, type RecoveryLedger, type RecoveryState } from './recovery';
+import { casesFromInvoice, chaseDraft, chaseDue, isOpen, NO_CREDIT_REF, splitCredit, type RecoveryLedger, type RecoveryState } from './recovery';
+export { splitCredit };
 import { claimAmount } from './claimamount';
 import { PARTY } from './ref';
 import { evtId, hash } from './ids';
@@ -229,9 +231,9 @@ function questionLetter(inv: InvoiceState, lines: LineMatch[], carbon: CarbonLin
   }
   const out = [...(sim ? ['Practice data: do not send this to a carrier.', ''] : []), `Dear ${nameOf(inv.partyId)} billing team,`, '', `We cannot check part of invoice ${inv.number} against our records:`, ''];
   for (const m of lines)
-    out.push(`Line ${m.n}, ${m.description}, ${money(m.amount, inv.ccy)} (${m.ref || 'no reference'}): ${m.status === 'unmatched' ? 'which shipment is this for? Please send the shipment, container or waybill number' : 'please send the document that shows the charge is due, with the dates it covers'}.`);
-  for (const c of carbon) out.push(`Line ${c.n}, ${CHARGE_LABEL[c.scheme]}, ${money(c.billed, c.ccy)}: ${c.outsideEu ? 'which EU or EEA port call is the charge for' : 'which published tariff was it billed from, and how was it worked out'}?`);
-  if (totalOff != null) out.push(`The lines add up to ${money(r2(inv.total - totalOff), inv.ccy)} and the invoice total is ${money(inv.total, inv.ccy)}. Which is right?`);
+    out.push(`Line ${m.n}, ${m.description}, ${exactMoney(m.amount, inv.ccy)} (${m.ref || 'no reference'}): ${m.status === 'unmatched' ? 'which shipment is this for? Please send the shipment, container or waybill number' : 'please send the document that shows the charge is due, with the dates it covers'}.`);
+  for (const c of carbon) out.push(`Line ${c.n}, ${CHARGE_LABEL[c.scheme]}, ${exactMoney(c.billed, c.ccy)}: ${c.outsideEu ? 'which EU or EEA port call is the charge for' : 'which published tariff was it billed from, and how was it worked out'}?`);
+  if (totalOff != null) out.push(`The lines add up to ${exactMoney(r2(inv.total - totalOff), inv.ccy)} and the invoice total is ${exactMoney(inv.total, inv.ccy)}. Which is right?`);
   out.push('', 'This is a question, not a dispute.');
   return { subject, body: out.join('\n') };
 }
@@ -243,7 +245,7 @@ function counterLetter(inv: InvoiceState, pack: DisputePack, r: ReplyReading, as
       ...(pack.simulated ? [`[${SIM_NOTE}]`, ''] : []),
       `Dear ${pack.carrier} billing team,`,
       '',
-      part ? `Thank you for your reply. You offer a credit of ${money(r.amount!, inv.ccy)} against ${money(asked, inv.ccy)} in dispute. The remaining ${money(r2(asked - r.amount!), inv.ccy)} still rests on our contract and records:` : `Thank you for your reply. The ${money(asked, inv.ccy)} in dispute still rests on our contract and records:`,
+      part ? `Thank you for your reply. You offer a credit of ${exactMoney(r.amount!, inv.ccy)} against ${exactMoney(asked, inv.ccy)} in dispute. The remaining ${exactMoney(r2(asked - r.amount!), inv.ccy)} still rests on our contract and records:` : `Thank you for your reply. The ${exactMoney(asked, inv.ccy)} in dispute still rests on our contract and records:`,
       '',
       ...pack.lines.flatMap((l) => [`Line ${l.n}: ${l.description} (${l.ref})`, ...lineEvidence(l, pack.ccy).map((x) => `  ${x}`), '']),
       'Please send a credit note for the full amount, or the documents that support the charge.',
@@ -369,7 +371,19 @@ const disputeCases = (inv: InvoiceState, st: FinanceState) => casesFromInvoice({
 /** What needs judgement first, plain approvals last. */
 export const STEP_ORDER: FinanceStep[] = ['escalate', 'settle', 'accept', 'counter', 'dispute', 'question', 'follow', 'chase', 'approve'];
 /** Finance's next step for every invoice that has one: at most one each, what needs judgement first. */
+const proposalsByState = new WeakMap<FinanceState, Map<number, { invoices: FinanceState['invoices']; out: FinanceProposal[] }>>();
+/** Every invoice's next step at one moment, worked out once for that state:
+ *  proposing and then carrying a step out ask the same question (#1543). */
 export function financeProposals(st: FinanceState, now: number): FinanceProposal[] {
+  let byNow = proposalsByState.get(st);
+  if (!byNow) proposalsByState.set(st, (byNow = new Map()));
+  const held = byNow.get(now);
+  if (held && held.invoices === st.invoices && held.invoices.length === st.invoices.length) return [...held.out];
+  const out = financeProposalsNow(st, now);
+  byNow.set(now, { invoices: st.invoices, out });
+  return [...out];
+}
+function financeProposalsNow(st: FinanceState, now: number): FinanceProposal[] {
   const carbon = new Map<string, CarbonLine[]>();
   const live = st.invoices.filter((i) => i.status === 'Clean' || i.status === 'Review');
   for (const c of carbonLines({ ships: st.ships, invoices: live, contractFor: st.contractFor, prices: st.euaPrices ?? [] })) carbon.set(c.invoiceId, [...(carbon.get(c.invoiceId) ?? []), c]);
@@ -393,19 +407,6 @@ export function mayGoAlone(p: FinanceProposal, inv: InvoiceState | undefined, no
   if (inv.matches.some((m) => m.status === 'accepted')) return 'A person accepted a line by hand, so a person approves the invoice.';
   if (inv.usesCardsBy.some((u) => u.by !== 'system' && now - u.at < 7 * D)) return 'Its rate card or tolerance changed in the last 7 days, so a person approves the invoice.';
   return null;
-}
-/** Shares of a credit across the cases it closes, in proportion to what each asked or agreed; the last takes the rounding. */
-export function splitCredit(cases: Pick<RecoveryState, 'id' | 'amount' | 'agreedAmount'>[], credit: number): Map<string, number> {
-  const w = cases.map((c) => c.agreedAmount ?? c.amount);
-  const sum = w.reduce((a, b) => a + b, 0);
-  const out = new Map<string, number>();
-  let left = r2(Math.min(credit, cases.reduce((a, c) => a + c.amount, 0)));
-  cases.forEach((c, i) => {
-    const v = i === cases.length - 1 ? left : r2((credit * w[i]) / (sum || 1));
-    out.set(c.id, r2(Math.min(v, c.amount, left)));
-    left = r2(left - out.get(c.id)!);
-  });
-  return out;
 }
 /**
  * The events that carry a step out, through the same event types and ids the Audit and Recoveries screens write, so a
@@ -454,7 +455,7 @@ export function stepEvents(p: Pick<FinanceProposal, 'id'>, st: FinanceState, who
       const shares = splitCredit(cases, cur.creditAsked);
       return [
         ...cases.filter((c) => shares.get(c.id)! > 0).map((c) => rec(`${c.id}:realise`, { type: 'RECOVERY_REALISED', caseId: c.id, how: 'credit-note', ref, amount: shares.get(c.id)!, amountInr: inrOf(shares.get(c.id)!, c.ccy) })),
-        ev(evtId('manual', inv.id, 'SETTLE'), { type: 'DISPUTE_SETTLED', invoiceId: inv.id, credit: cur.creditAsked, note: `Credit note ${ref} received` }),
+        ev(evtId('manual', inv.id, 'SETTLE'), { type: 'DISPUTE_SETTLED', invoiceId: inv.id, credit: cur.creditAsked, note: `Credit note ${ref} received`, ref }),
       ];
     }
     case 'chase': {
@@ -498,6 +499,6 @@ export function followed(inv: InvoiceState, ledger: Pick<RecoveryLedger, 'cases'
     { label: 'Disputed', at: inv.dispute?.at, ...(inv.dispute ? { detail: money(inv.dispute.amount, inv.ccy) } : {}) },
     { label: 'Carrier replied', at: reply?.at },
     { label: 'Credit agreed', at: first(cs.map((c) => c.agreedAt)), ...(cs.some((c) => c.agreedAmount != null) ? { detail: money(cs.reduce((a, c) => a + (c.agreedAmount ?? 0), 0), inv.ccy) } : {}) },
-    { label: 'Credit note matched', at: first(back.map((c) => c.realisedAt)) ?? (inv.credit ? inv.approvedAt : undefined), ...(back.length ? { detail: [...new Set(back.map((c) => c.realisedRef))].join(', ') } : {}) },
+    { label: 'Credit note matched', at: first(back.map((c) => c.realisedAt)) ?? (inv.credit ? inv.approvedAt : undefined), ...(back.length ? { detail: [...new Set(back.map((c) => c.realisedRef || NO_CREDIT_REF))].join(', ') } : {}) },
   ];
 }

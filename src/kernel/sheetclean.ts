@@ -150,7 +150,7 @@ export function readDate(raw: string, style?: DateStyle): DateRead {
   const day = new Date(Date.UTC(+y, mo - 1, d));
   if (mo < 1 || mo > 12 || day.getUTCDate() !== d || +y < 2000 || +y > 2100) return {};
   const iso = `${y}-${p2(mo)}-${p2(d)}`;
-  const t = /^[T,\s]*(\d{1,2})[:.](\d\d)(?::\d\d(?:\.\d+)?)?\s*(am|pm)?\s*(z|utc|gmt|[+-]\d\d:?\d\d)?/i.exec(rest);
+  const t = /^[T,\s]*(\d{1,2})[:.](\d\d)(?::\d\d(?:\.\d+)?)?\s*(am|pm)?\s*(z|utc|gmt|[+-]\d\d:?\d\d)?\s*(?:hrs?|lt|local)?\s*$/i.exec(rest);
   if (!t) return rest.trim() && !/^[T,\s]*(hrs?|lt|local)?$/i.test(rest) ? {} : { iso };
   let h = +t[1];
   if (t[3]) h = (h % 12) + (/pm/i.test(t[3]) ? 12 : 0);
@@ -281,7 +281,7 @@ export interface CleanSpec extends FieldKinds {
 const dateAnswer = (t: Table, col: string, a: Answers): { style?: DateStyle; facts: ColumnDates } => {
   const facts = dateStyle(column(t, col));
   const v = a[`date:${col}`];
-  return { facts, style: facts.state === 'known' ? facts.style : facts.state === 'ask' && (v === 'dmy' || v === 'mdy') ? v : undefined };
+  return { facts, style: v === 'dmy' || v === 'mdy' ? v : facts.state === 'known' ? facts.style : undefined };
 };
 /** Every question a person has to answer before the rows can be read, answered ones included, in the order of the columns. */
 export function questions(t: Table, m: SheetMapping, spec: CleanSpec): Question[] {
@@ -315,6 +315,7 @@ export function dateNotes(t: Table, m: SheetMapping, spec: CleanSpec, a: Answers
   return [...new Set(spec.dates.map((k) => m[k]).filter(Boolean))].flatMap((c) => {
     const { facts, style } = dateAnswer(t, c, a);
     const how = style === 'mdy' ? 'month first' : 'day first';
+    if (style && a[`date:${c}`] === style) return [{ column: c, style, text: `“${c}” is ${how}, as you said.` }];
     if (facts.state === 'known') return [{ column: c, style, text: `“${c}” is ${how}: ${facts.example} in row ${facts.row} fits only that way.` }];
     if (facts.state === 'mixed') return [{ column: c, text: `“${c}” mixes day first (${facts.dmy}) and month first (${facts.mdy}). A date that could be either is refused.` }];
     if (facts.state === 'ask' && style) return [{ column: c, style, text: `“${c}” is ${how}, as you said.` }];

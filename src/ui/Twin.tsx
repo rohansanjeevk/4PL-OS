@@ -8,7 +8,7 @@ import { sources } from '@/kernel/sources';
 import { CLIENT, LOC } from '@/kernel/ref';
 import type { Shock } from '@/kernel/world';
 import { Btn, cx, rowOpen, Spin } from './bits';
-import { TabRow } from './paths';
+import { openTab, TabRow } from './paths';
 import { day } from './format';
 import { useDemoCmd } from './demoBus';
 import { StressTest } from './StressTest';
@@ -170,10 +170,21 @@ export function Twin() {
         {!liveN ? (
           <h1 className="mt-1 text-page font-semibold">
             Nothing in flight to simulate.{' '}
-            <button className="text-ai underline" onClick={() => ui.go('data')}>
-              Generate shipments
-            </button>{' '}
-            first.
+            {k.canSimulate ? (
+              <>
+                <button className="text-ai underline" onClick={() => ui.go('data')}>
+                  Generate shipments
+                </button>{' '}
+                first.
+              </>
+            ) : (
+              <>
+                <button className="text-ai underline" onClick={() => (openTab('intake', 'connect'), ui.go('intake'))}>
+                  Bring in shipments
+                </button>{' '}
+                first.
+              </>
+            )}
           </h1>
         ) : !res ? (
           <h1 className="mt-1 flex items-center gap-3 text-page font-semibold">
@@ -566,6 +577,7 @@ function Check() {
       setBusy(false);
     }
   };
+  if (!k.canSimulate && !k.panel) return null; // it is scored on the wider network's journeys, and Live has none
   return (
     <div className="border-t border-line bg-panel px-5 py-3">
       <div className="flex flex-wrap items-center gap-3">

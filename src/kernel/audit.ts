@@ -12,7 +12,7 @@ import { allowedText, extrasFor, fuelLine, projectDiesel, type DieselPrice, type
 import type { FamilyId } from './eventfamily';
 import { NO_MERGES, mergedIds, type MergedIds } from './mergedids';
 import { foldCards } from './mergedcards';
-import { numberFormat } from './intl';
+import { exactMoney, numberFormat } from './intl';
 
 // ---------- types ----------
 export type ChargeCode = 'BASE' | 'FUEL' | 'THC' | 'DO' | 'DOC' | 'DEMURRAGE' | 'STORAGE' | 'DETENTION' | 'TAX' | 'OTHER' | 'LOADING' | 'UNLOADING' | 'STOP' | 'TOLL' | 'ETS' | 'FUELEU';
@@ -101,7 +101,8 @@ export type AuditEvent =
   | { type: 'INVOICE_LINE_OVERRIDE'; invoiceId: string; line: number; reason: string }
   | { type: 'INVOICE_APPROVED'; invoiceId: string; amount: number; note?: string }
   | ({ type: 'INVOICE_DISPUTED'; invoiceId: string; lines: number[]; amount: number; note: string } & Partial<import('./dispute').DisputeRecord>)
-  | { type: 'DISPUTE_SETTLED'; invoiceId: string; credit: number; note?: string }
+  /** `ref` is the credit note's number, when the person had it (#1605) */
+  | { type: 'DISPUTE_SETTLED'; invoiceId: string; credit: number; note?: string; ref?: string }
   | { type: 'INVOICE_EXPORTED'; invoiceIds: string[]; batch: string }
   /** how far a billed line may sit from the contract, per charge (#1219); admin only. The whole set each time */
   | { type: 'AUDIT_TOLERANCE_SET'; tolerances: Tolerances };
@@ -381,7 +382,7 @@ export function legContract(s: ShipmentState, legSeq: number, cards: Map<string,
   if (tender && tender.partyId === leg.partyId && !named) {
     out.source = 'tender';
     out.allIn = true;
-    out.expected.push({ code: 'BASE', amount: tender.rate, ccy: tender.ccy, why: `Accepted tender on ${load!.ref}: ${money(tender.rate, tender.ccy)} all-in` });
+    out.expected.push({ code: 'BASE', amount: tender.rate, ccy: tender.ccy, why: `Accepted tender on ${load!.ref}: ${exactMoney(tender.rate, tender.ccy)} all-in` });
   } else if (card && priced == null) {
     // no price for this size: the freight stays unchecked, and another size's price is never used (#1499)
     out.evidenceMissing.push('BASE');
@@ -390,13 +391,13 @@ export function legContract(s: ShipmentState, legSeq: number, cards: Map<string,
     out.source = 'ratecard';
     const per = card.base[priced!];
     const qty = lcl ? +wm.toFixed(2) : card.basis === 'kg' ? s.plan.weightKg : card.basis === 'pallet-day' ? Math.max(1, Number(leg.details.pallets ?? 10)) * Math.max(1, Math.round((leg.milestones[leg.milestones.length - 1].plannedAt - leg.milestones[0].plannedAt) / D)) : units;
-    out.expected.push({ code: 'BASE', amount: per * qty, ccy: card.ccy, why: `Rate card v${card.version}: ${money(per, card.ccy)} per ${lcl ? 'W/M' : card.basis === 'kg' ? 'kg' : card.basis === 'container' ? eqType : card.basis} × ${qty.toLocaleString('en-IN')}` });
+    out.expected.push({ code: 'BASE', amount: per * qty, ccy: card.ccy, why: `Rate card v${card.version}: ${exactMoney(per, card.ccy, 4)} per ${lcl ? 'W/M' : card.basis === 'kg' ? 'kg' : card.basis === 'container' ? eqType : card.basis} × ${qty.toLocaleString('en-IN')}` });
     for (const c of card.charges) {
       if (leg.mode === 'ocean' && (c.code === 'DEMURRAGE' || c.code === 'DETENTION')) continue;
       if (lcl && c.per === 'container') continue;
       if (card.fuel && c.code === 'FUEL') continue; // the fuel clause replaces a flat fuel charge (#387)
       const q = c.per === 'container' ? units : c.per === 'kg' ? s.plan.weightKg : 1;
-      out.expected.push({ code: c.code, amount: c.amount * q, ccy: c.ccy, why: `Rate card v${card.version}: ${money(c.amount, c.ccy)} per ${c.per}${q > 1 ? ` × ${q.toLocaleString('en-IN')}` : ''}` });
+      out.expected.push({ code: c.code, amount: c.amount * q, ccy: c.ccy, why: `Rate card v${card.version}: ${exactMoney(c.amount, c.ccy, 4)} per ${c.per}${q > 1 ? ` × ${q.toLocaleString('en-IN')}` : ''}` });
     }
   }
   // said in the invoice check, and so in no letter: a line with no evidence is not disputed
@@ -700,8 +701,8 @@ function taxLine(inv: InvoiceState, ln: InvoiceLine, base: LineMatch, partyOf: P
   const rate = GST_RATES.reduce((b, r) => (Math.abs(r - pct) < Math.abs(b - pct) ? r : b), GST_RATES[0]);
   const exp = (freight * rate) / 100;
   const v = tax - exp;
-  if (Math.abs(v) <= Math.max(50, exp * 0.005)) return { ...base, status: 'ok', expected: +ln.amount.toFixed(2), variance: 0, why: `GST ${rate}% on freight of ${money(freight, 'INR')}` };
-  return { ...base, status: v > 0 ? 'over' : 'under', expected: +(ln.amount - v).toFixed(2), variance: +v.toFixed(2), why: `GST billed is ${pct.toFixed(2)}% of the freight on this invoice (${money(tax, 'INR')} on ${money(freight, 'INR')}); at ${rate}% it would be ${money(exp, 'INR')}` };
+  if (Math.abs(v) <= Math.max(50, exp * 0.005)) return { ...base, status: 'ok', expected: +ln.amount.toFixed(2), variance: 0, why: `GST ${rate}% on freight of ${exactMoney(freight, 'INR')}` };
+  return { ...base, status: v > 0 ? 'over' : 'under', expected: +(ln.amount - v).toFixed(2), variance: +v.toFixed(2), why: `GST billed is ${pct.toFixed(2)}% of the freight on this invoice (${exactMoney(tax, 'INR')} on ${exactMoney(freight, 'INR')}); at ${rate}% it would be ${exactMoney(exp, 'INR')}` };
 }
 
 /** Who a carrier is, for the match's words and the reverse charge check; the team's reference data unless told otherwise. */

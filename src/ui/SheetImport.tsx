@@ -4,7 +4,10 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { practiceShipperPlanning } from '@/kernel/practiceshipper';
-import { guessMapping, missingFields, orderTable, readOrders, readRateCards, readScorecards, sampleOrderRows, sampleRateRows, sampleScoreRows, SHEET_KINDS, toRecords, type SheetKind, type SheetMapping } from '@/kernel/sheets';
+import { applyPlaceAliases, guessMapping, missingFields, orderTable, placeAliasKey, readOrders, readRateCards, readScorecards, sampleOrderRows, sampleRateRows, sampleScoreRows, SHEET_KINDS, toRecords, type SheetKind, type SheetMapping } from '@/kernel/sheets';
+import { projectSources, sourceId, type DataSource } from '@/kernel/datafeeds';
+import { cleanRows, questions, type CleanSpec, type Table } from '@/kernel/sheetclean';
+import { locationChoices, resolveLocation } from '@/kernel/intake';
 import { CLIENT, CLIENTS, LOC, LOCATIONS, PARTIES, PARTY, isBuiltin, type Client, type Location, type Party } from '@/kernel/ref';
 import { laneSheet, laneTemplate, readClients, readLanes, readParties, readSites, readWorkbook, refSheet, refTemplate, REF_HELP, REF_TITLE, sampleRefRows, type ImportKind, type RefKnown, type RefRead } from '@/kernel/refsheets';
 import { allLanes, type Lane } from '@/kernel/lanes';
@@ -30,6 +33,8 @@ const sel = 'h-7 w-full rounded-[4px] border border-line bg-raise px-1.5 text-[1
 const isRef = (x: SheetKind): x is ImportKind => x === 'clients' || x === 'parties' || x === 'sites' || x === 'lanes';
 const REF_EVENT: Record<ImportKind, string> = { clients: 'REF_CLIENT_SET', parties: 'REF_PARTY_SET', sites: 'REF_LOCATION_SET', lanes: 'REF_LANE_SET' };
 const REF_NOUN: Record<ImportKind, string> = { clients: 'clients', parties: 'carriers and warehouses', sites: 'sites', lanes: 'lanes' };
+const DATE_FIELDS: Partial<Record<SheetKind, string[]>> = { orders: ['ready', 'required'], rates: ['validFrom', 'validTo'], scores: ['from', 'to'], diesel: ['week'], market: ['date'], tolls: ['checked'], weather: ['from', 'to', 'issued'] };
+const PLACE_FIELDS: Partial<Record<SheetKind, string[]>> = { orders: ['origin', 'destination'], rates: ['origin', 'destination'], diesel: ['place'], market: ['origin', 'destination'], tolls: ['from', 'to'] };
 type AnyRef = Client | Party | Location | Lane;
 const recName = (r: AnyRef) => ('name' in r ? r.name : r.label);
 
@@ -47,11 +52,24 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
   const [busy, setBusy] = useState(false);
   const [tariffDate, setTariffDate] = useState(''); // the schedule's own date, typed in (#460)
   const [tariffSource, setTariffSource] = useState('');
+  const [dateAnswers, setDateAnswers] = useState<Record<string, string>>({});
+  const [placeInputs, setPlaceInputs] = useState<Record<string, string>>({});
+  const [samePlaceInFile, setSamePlaceInFile] = useState(false);
+  const [placeSourceId, setPlaceSourceId] = useState('');
+  const [placeSourceName, setPlaceSourceName] = useState('');
+  const [rememberPlace, setRememberPlace] = useState(false);
+  const [localPlaceAliases, setLocalPlaceAliases] = useState<Record<string, Record<string, string>>>({});
+  const placeSources = useMemo(() => projectSources(k.events), [k.events]);
+  const placeSource = placeSources.find(s => s.id === placeSourceId);
 
   const headers = useMemo(() => (file ? (kind === 'orders' ? orderTable(file.orderRows) : toRecords(file.rows)).headers.filter(Boolean) : []), [file, kind]);
   const choose = (k2: SheetKind, f = file) => {
     setWhole(false);
     setKind(k2);
+    setDateAnswers({});
+    setPlaceInputs({});
+    setPlaceSourceId('');
+    setRememberPlace(false);
     setMap(f ? guessMapping((k2 === 'orders' ? orderTable(f.orderRows) : toRecords(f.rows)).headers, k2) : {});
     setMsg(null);
   };
@@ -63,6 +81,10 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
       const orderRows = /\.(xlsx|xlsm|xls|ods)$/i.test(f.name) ? rows : await readFileRows(f, true, true);
       const next = { name: f.name, rows, orderRows };
       setPractice(false);
+      setDateAnswers({});
+      setPlaceInputs({});
+      setPlaceSourceId('');
+      setRememberPlace(false);
       setFile(next);
       setMap(guessMapping((kind === 'orders' ? orderTable(orderRows) : toRecords(rows)).headers, kind));
     } catch {
@@ -108,27 +130,47 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
       lanes: [...allLanes(), ...removed<Lane>(k.customRef.lanes)],
     };
   }, [k.customRef]);
+  const review = useMemo(() => {
+    if (!file) return null;
+    const original = kind === 'orders' ? file.orderRows : file.rows;
+    const originalParsed = kind === 'orders' ? orderTable(original) : toRecords(original);
+    const raw = placeSource ? applyPlaceAliases(original, originalParsed.headers, originalParsed.records, map, PLACE_FIELDS[kind] ?? [], { ...placeSource.answers, ...localPlaceAliases[placeSource.id] }) : original;
+    const parsed = kind === 'orders' ? orderTable(raw) : toRecords(raw);
+    const h = raw.findIndex(row => parsed.headers.length === row.length && parsed.headers.every((v, i) => v === String(row[i] ?? '').trim()));
+    const table: Table = { headers: parsed.headers, headerRow: h < 0 ? 1 : h + 1, rows: raw, skipped: [], records: parsed.records.length };
+    const spec: CleanSpec = { dates: DATE_FIELDS[kind] ?? [], numbers: [] };
+    const qs = questions(table, map, spec);
+    const clean = cleanRows(table, map, spec, { ...placeSource?.answers, ...dateAnswers });
+    const places = parsed.records.flatMap(({ row, r }) => (PLACE_FIELDS[kind] ?? []).flatMap(field => {
+      const column = map[field], value = column ? r[column] : '';
+      if (!value || value === '*' || /^(all|any|every lane)$/i.test(value) || resolveLocation(value)) return [];
+      const choices = locationChoices(value);
+      return [{ row, column, value, choices }];
+    }));
+    return { ...clean, qs, places };
+  }, [file, kind, map, dateAnswers, placeSource, localPlaceAliases]);
   const result = useMemo(() => {
     if (!file) return null;
+    const rows = review?.rows ?? (kind === 'orders' ? file.orderRows : file.rows);
     switch (kind) {
       case 'orders':
-        return { kind, ...readOrders(file.orderRows, map, k.orders) } as const;
+        return { kind, ...readOrders(rows, map, k.orders) } as const;
       case 'rates':
-        return { kind, ...readRateCards(file.rows, map, k.rateCards, Date.now(), `Spreadsheet: ${file.name}`) } as const;
+        return { kind, ...readRateCards(rows, map, k.rateCards, Date.now(), `Spreadsheet: ${file.name}`) } as const;
       case 'scores':
-        return { kind, ...readScorecards(file.rows, map, file.name) } as const;
+        return { kind, ...readScorecards(rows, map, file.name) } as const;
       case 'diesel':
-        return { kind, ...readDiesel(file.rows, map) } as const;
+        return { kind, ...readDiesel(rows, map) } as const;
       case 'market':
-        return { kind, ...readMarket(file.rows, map) } as const;
+        return { kind, ...readMarket(rows, map) } as const;
       case 'tolls':
-        return { kind, ...readTolls(file.rows, map) } as const;
+        return { kind, ...readTolls(rows, map) } as const;
       case 'products':
         return { kind, ...readProducts(file.rows, map, productMaster(k.events, k.canSimulate)) } as const;
       case 'tariff':
         return { kind, ...readTariff(file.rows, map) } as const;
       case 'weather':
-        return { kind, ...readWarnings(file.rows, map, Date.now()) } as const;
+        return { kind, ...readWarnings(rows, map, Date.now()) } as const;
       case 'clients':
         return { kind, ref: readClients(file.rows, map, known.clients) as RefRead<AnyRef> } as const;
       case 'parties':
@@ -138,9 +180,10 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
       case 'lanes':
         return { kind, ref: readLanes(file.rows, map, { lanes: known.lanes, places: LOCATIONS, clients: CLIENTS }) as RefRead<AnyRef> } as const;
     }
-  }, [file, kind, map, k.orders, k.rateCards, known, k.events, k.canSimulate]);
+  }, [file, kind, map, review, k.orders, k.rateCards, known, k.events, k.canSimulate]);
   const refR = result && 'ref' in result ? result.ref : null;
-  const check = !result ? null : refR ? { errors: refR.errors, rows: refR.rows } : 'errors' in result ? { errors: result.errors, rows: result.rows } : null;
+  const checked = !result ? null : refR ? { errors: refR.errors, rows: refR.rows } : 'errors' in result ? { errors: result.errors, rows: result.rows } : null;
+  const check = checked ? { ...checked, errors: [...(review?.bad ?? []).map(x => ({ row: x.row, msg: x.msg })), ...checked.errors] } : null;
   const ready = !result ? 0 : refR ? refR.write.length : result.kind === 'orders' ? result.orders.length : result.kind === 'rates' ? result.cards.length : result.kind === 'scores' ? result.scores.length : result.kind === 'diesel' ? result.prices.length : result.kind === 'market' ? result.entries.length : result.kind === 'weather' ? result.warnings.length : result.kind === 'tolls' ? result.tolls.length : result.kind === 'products' ? result.products.length : result.kind === 'tariff' ? result.lines.length : 0;
   const missing = missingFields(map, kind);
   const allowed = isRef(kind) ? k.can(REF_EVENT[kind]) : kind === 'rates' ? k.can('RATECARD_PUBLISHED') : kind === 'orders' ? k.can('ORDER_CREATED') : kind === 'diesel' ? k.can('DIESEL_PRICE_SET') : kind === 'market' ? k.can('MARKET_FIGURES_IMPORTED') : kind === 'weather' ? k.can('WEATHER_WARNING_SET') : kind === 'tolls' ? k.can('TOLLS_SET') : kind === 'products' ? k.can('PRODUCTS_IMPORTED') : kind === 'tariff' ? k.can('TARIFF_IMPORTED') : k.can('CARRIER_SCORECARD_IMPORTED');
@@ -148,7 +191,7 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
   const action = isRef(kind) ? `Write ${ready} ${REF_NOUN[kind]}` : kind === 'orders' ? `Create ${ready} orders` : kind === 'rates' ? `Publish ${ready} rate cards` : kind === 'diesel' ? `Save ${ready} weekly diesel prices` : kind === 'market' ? `Save ${ready} market figures` : kind === 'weather' ? `Save ${ready} weather warnings` : kind === 'tolls' ? `Save ${ready} tolls` : kind === 'products' ? `Save ${ready} items` : kind === 'tariff' ? `Save ${ready} tariff lines` : `Record ${ready} scorecards`;
 
   const write = async () => {
-    if (!result || !file) return;
+    if (!result || !file || review?.bad.length) return;
     setBusy(true);
     setErr(null);
     try {
@@ -298,13 +341,66 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
             {missing.length > 0 && <p className="mt-2 text-[12.5px] text-red">Choose a column for {missing.join(', ')}.</p>}
           </section>
 
+          <section className="border-b border-line bg-bg p-5" aria-label="Place aliases">
+            <h2 className="font-semibold">Place aliases</h2>
+            <label className="mt-2 block text-[12.5px]">Source for remembered place aliases <select className={sel} value={placeSourceId} onChange={e => { setPlaceSourceId(e.target.value); setRememberPlace(false); }}><option value="">Do not use a saved source</option>{placeSources.map(s => <option key={s.id} value={s.id}>{s.name} ({s.holds})</option>)}</select></label>
+            {!placeSource && (kind === 'orders' || kind === 'rates') && <div className="mt-2 flex flex-wrap items-end gap-2"><label>New source name <input className={sel} value={placeSourceName} onChange={e => setPlaceSourceName(e.target.value)} maxLength={80} /></label><Btn disabled={busy || !k.canWrite || !k.can('DATA_SOURCE_SET') || !placeSourceName.trim()} onClick={() => {
+              const holds = kind === 'orders' ? 'orders' : 'rates', name = placeSourceName.trim(), id = sourceId(holds, name), existing = placeSources.find(s => s.id === id);
+              if (existing) { setPlaceSourceId(existing.id); return; }
+              const src: DataSource = { id, name, holds, mapping: map, answers: {} };
+              setBusy(true);
+              void k.record({ type: 'DATA_SOURCE_SET', dataSource: src }, 'feeds', `src:${id}:${Date.now()}`).then(() => setPlaceSourceId(id), x => setErr((x as Error).message)).finally(() => setBusy(false));
+            }}>Create source</Btn></div>}
+          </section>
+          {review && (review.qs.length > 0 || review.places.length > 0) && <section className="border-b border-line bg-bg p-5" aria-label="Confirm dates and places">
+            <h2 className="font-semibold">Confirm dates and places</h2>
+            {review.qs.map(q => <label key={q.id} className="mt-2 block text-[12.5px]">{q.ask} <span className="text-muted">{q.detail}</span>
+              <select className={sel} value={dateAnswers[q.id] ?? placeSource?.answers[q.id] ?? ''} onChange={e => setDateAnswers(a => ({ ...a, [q.id]: e.target.value }))}>
+                <option value="">Choose a date order</option>{q.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </label>)}
+            {review.places.length > 0 && <label className="mt-2 block text-[12.5px]"><input type="checkbox" checked={samePlaceInFile} onChange={e => setSamePlaceInFile(e.target.checked)} /> Use a chosen place for the same text elsewhere in this file</label>}
+            {placeSource && <label className="mt-2 block text-[12.5px]"><input type="checkbox" checked={rememberPlace} disabled={!k.canWrite || !k.can('DATA_SOURCE_SET')} onChange={e => setRememberPlace(e.target.checked)} /> Remember chosen places for future files from {placeSource.name}</label>}
+            {review.places.map(p => {
+              const key = `${p.row}:${p.column}`;
+              const pick = (id: string) => {
+                if (!id || !file || busy) return;
+                const isOrder = kind === 'orders', raw = isOrder ? file.orderRows : file.rows;
+                const sourceHeaders = (isOrder ? orderTable(raw) : toRecords(raw)).headers;
+                const column = sourceHeaders.indexOf(p.column);
+                if (column < 0) return;
+                const next = raw.map(row => [...row]);
+                next[p.row - 1][column] = id;
+                if (samePlaceInFile) for (const other of review.places) {
+                  if (other.value.trim().toLowerCase() !== p.value.trim().toLowerCase()) continue;
+                  const j = sourceHeaders.indexOf(other.column);
+                  if (j >= 0) next[other.row - 1][j] = id;
+                }
+                setFile(isOrder ? { ...file, orderRows: next } : { ...file, rows: next });
+                if (rememberPlace && placeSource && k.canWrite && k.can('DATA_SOURCE_SET')) {
+                  const key = placeAliasKey(p.value);
+                  const existing = { ...placeSource.answers, ...localPlaceAliases[placeSource.id] };
+                  const saved = Object.keys(existing).filter(x => x.startsWith('place-alias:'));
+                  if (p.value.trim().length > 160 || (!existing[key] && saved.length >= 100)) return setErr('This source can keep at most 100 place aliases, each at most 160 characters.');
+                  const { by: _by, at: _at, ...src } = placeSource;
+                  const answers = { ...existing, [key]: id };
+                  setBusy(true);
+                  void k.record({ type: 'DATA_SOURCE_SET', dataSource: { ...src, answers } }, 'feeds', `src:${src.id}:${Date.now()}`).then(() => setLocalPlaceAliases(all => ({ ...all, [src.id]: Object.fromEntries(Object.entries(answers).filter(([name]) => name.startsWith('place-alias:'))) })), x => setErr((x as Error).message)).finally(() => setBusy(false));
+                }
+              };
+              return <div key={key} className="mt-2 text-[12.5px]"><label>Row {p.row}: “{p.value}” could be
+                <select className={sel} value="" disabled={busy} onChange={e => pick(e.target.value)}><option value="">Choose a place</option>{p.choices.map(id => <option key={id} value={id}>{LOC[id]?.name ?? id} ({LOC[id]?.code ?? id})</option>)}</select>
+              </label><label>Or enter an exact place code <input className={sel} value={placeInputs[key] ?? ''} onChange={e => setPlaceInputs(a => ({ ...a, [key]: e.target.value }))} /></label>
+              <Btn disabled={busy || !resolveLocation(placeInputs[key])} onClick={() => pick(resolveLocation(placeInputs[key]) ?? '')}>Use this place</Btn></div>;
+            })}
+          </section>}
           <section className="border-b border-line bg-bg p-5" aria-label="Check">
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-[13px] font-semibold">
                 {refR ? `${refR.counts.added} to add, ${refR.counts.changed} to change, ${refR.counts.unchanged} left alone, from ${check.rows} rows` : `${ready} ${noun} ready from ${check.rows} rows`}
               </span>
               <span className={cx('text-[12.5px]', check.errors.length ? 'text-red' : 'text-muted')}>{check.errors.length ? `${check.errors.length} problems; those rows are left out` : 'no problems found'}</span>
-              <Btn kind="solid" disabled={!ready || busy || !allowed || !k.canWrite || (kind === 'tariff' && (scheduleDate(tariffDate) == null || !tariffSource.trim()))} onClick={write} title={allowed ? undefined : 'Your role cannot write these'}>
+              <Btn kind="solid" disabled={!ready || busy || !allowed || !k.canWrite || !!review?.bad.length || (kind === 'tariff' && (scheduleDate(tariffDate) == null || !tariffSource.trim()))} onClick={write} title={allowed ? undefined : 'Your role cannot write these'}>
                 {action}
               </Btn>
               {!allowed && <span className="text-[12px] text-muted">{kind === 'weather' || kind === 'products' ? 'Needs a contributor or an admin.' : 'Needs an admin.'}</span>}

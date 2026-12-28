@@ -21,6 +21,8 @@ export interface Candidate {
   classifier: 'ACT' | 'EST';
   at?: number;
   rawAt?: string;
+  /** Separate time cell, including an empty cell, so a confirmed place can set the correct time zone. */
+  rawTime?: string;
   location?: string; // resolved location id
   rawLocation?: string;
   pod?: boolean;
@@ -166,20 +168,42 @@ function parseWhenRaw(raw: string, tz: string, timeRaw?: string): number | undef
 }
 
 // ---------- locations ----------
-export function resolveLocation(raw?: string): string | undefined {
-  if (!raw) return undefined;
-  const taught = active().aliases.location[raw.trim().toLowerCase()];
+const placeAliases: Record<string, string[]> = { jnpt: ['INNSA'], 'nhava sheva': ['INNSA'], mumbai: ['BOM', 'INNSA'], bombay: ['BOM', 'INNSA'], delhi: ['DEL'], chennai: ['INMAA', 'MAA'], madras: ['INMAA', 'MAA'], frankfurt: ['FRA'], 'new york': ['JFK'], bhiwandi: ['BHW'], gurgaon: ['GGN'], gurugram: ['GGN'], bangalore: ['BLR'], bengaluru: ['BLR'], pune: ['PNQ'], duisburg: ['DUS'], newark: ['NWK'], dubai: ['DXB'] };
+/** Possible places are suggestions only; a street containing a place name never confirms that place. */
+export function locationChoices(raw?: string): string[] {
+  const low = raw?.trim().toLowerCase() ?? '';
+  if (!low) return [];
+  const taught = active().aliases.location[low];
+  if (taught && LOC[taught]) return [taught];
+  const exact = LOCATIONS.filter(l => l.id.toLowerCase() === low || l.code.toLowerCase() === low || l.name.toLowerCase() === low).map(l => l.id);
+  if (exact.length) return [...new Set(exact)].slice(0, 3);
+  if (placeAliases[low]) return placeAliases[low].filter(id => !!LOC[id]);
+  if (low.length < 3) return [];
+  const text = ` ${low.replace(/[^a-z0-9]+/g, ' ')} `;
+  const has = (name: string) => name.length >= 3 && text.includes(` ${name.replace(/[^a-z0-9]+/g, ' ').trim()} `);
+  const suggestions = [...LOCATIONS.filter(l => has(l.name.toLowerCase().split(' (')[0])).map(l => l.id), ...Object.entries(placeAliases).flatMap(([name, ids]) => has(name) ? ids : [])];
+  return [...new Set(suggestions)].filter(id => !!LOC[id]).slice(0, 3);
+}
+/** One place or nothing: a person must confirm suggestions from an address or ambiguous city. */
+export function resolveLocation(raw?: string, mode?: 'air' | 'ocean' | 'road' | 'warehouse'): string | undefined {
+  const low = raw?.trim().toLowerCase() ?? '';
+  if (!low) return;
+  const taught = active().aliases.location[low];
   if (taught && LOC[taught]) return taught;
-  const r = raw.trim().toUpperCase();
-  if (!r) return undefined;
-  const exact = LOCATIONS.find((l) => l.id === r || l.code.toUpperCase() === r);
-  if (exact) return exact.id;
-  const low = raw.trim().toLowerCase();
-  const byName = LOCATIONS.find((l) => l.name.toLowerCase() === low || l.name.toLowerCase().startsWith(low) || low.includes(l.name.toLowerCase().split(' (')[0]));
-  if (byName) return byName.id;
-  const alias: Record<string, string> = { jnpt: 'INNSA', 'nhava sheva': 'INNSA', mumbai: 'BOM', bombay: 'BOM', delhi: 'DEL', chennai: 'INMAA', madras: 'INMAA', frankfurt: 'FRA', 'new york': 'JFK', bhiwandi: 'BHW', gurgaon: 'GGN', gurugram: 'GGN', bangalore: 'BLR', bengaluru: 'BLR', pune: 'PNQ', duisburg: 'DUS', newark: 'NWK', dubai: 'DXB' };
-  for (const [k, v] of Object.entries(alias)) if (low.includes(k)) return v;
-  return undefined;
+  const exact = LOCATIONS.filter(l => l.id.toLowerCase() === low || l.code.toLowerCase() === low || l.name.toLowerCase() === low);
+  if (exact.length === 1) return exact[0].id;
+  if (exact.length > 1) {
+    const matching = mode ? exact.filter(l => mode === 'air' ? l.kind === 'airport' : mode === 'ocean' ? l.kind === 'port' : !['port', 'airport'].includes(l.kind)) : [];
+    return matching.length === 1 ? matching[0].id : undefined;
+  }
+  const aliases = placeAliases[low];
+  if (!aliases) return;
+  const choices = aliases.filter(id => !!LOC[id] && (!mode || (mode === 'air' ? LOC[id].kind === 'airport' : mode === 'ocean' ? LOC[id].kind === 'port' : !['port', 'airport'].includes(LOC[id].kind))));
+  return choices.length === 1 ? choices[0] : undefined;
+}
+export function locationProblem(raw: string): string {
+  const choices = locationChoices(raw).map(id => `${LOC[id].name} (${LOC[id].code})`);
+  return choices.length ? `place "${raw}" needs confirmation; possible places: ${choices.join(', ')}. Choose a place.` : `unknown place "${raw}"`;
 }
 
 // ---------- templates ----------
@@ -254,7 +278,8 @@ export const TEMPLATES: Template[] = [
       c.rawLocation = H(r, 'UNLocationCode', 'location');
       c.location = resolveLocation(c.rawLocation);
       c.rawAt = H(r, 'eventDateTime');
-      c.at = parseWhen(c.rawAt, c.location ? LOC[c.location].tz : 'UTC');
+      c.rawTime = '';
+      c.at = c.rawLocation && !c.location ? undefined : parseWhen(c.rawAt, c.location ? LOC[c.location].tz : 'UTC');
       return c;
     },
   },
@@ -273,7 +298,8 @@ export const TEMPLATES: Template[] = [
       c.rawLocation = H(r, 'Station', 'Airport');
       c.location = resolveLocation(c.rawLocation);
       c.rawAt = H(r, 'EventDateTimeLocal', 'EventDateTime', 'DateTime', 'Date');
-      c.at = parseWhen(c.rawAt, c.location ? LOC[c.location].tz : 'UTC', H(r, 'Time') || undefined);
+      c.rawTime = H(r, 'Time');
+      c.at = c.rawLocation && !c.location ? undefined : parseWhen(c.rawAt, c.location ? LOC[c.location].tz : 'UTC', c.rawTime || undefined);
       return c;
     },
   },
@@ -294,7 +320,8 @@ export const TEMPLATES: Template[] = [
       c.rawLocation = H(r, 'Location', 'City', 'Branch');
       c.location = resolveLocation(c.rawLocation);
       c.rawAt = H(r, 'Date', 'Status Date');
-      c.at = parseWhen(c.rawAt, c.location ? LOC[c.location].tz : 'Asia/Kolkata', H(r, 'Time') || undefined);
+      c.rawTime = H(r, 'Time');
+      c.at = c.rawLocation && !c.location ? undefined : parseWhen(c.rawAt, c.location ? LOC[c.location].tz : 'Asia/Kolkata', c.rawTime || undefined);
       const pod = H(r, 'POD').toLowerCase();
       if (c.code === 'DELIVERED') c.pod = pod === 'y' || pod === 'yes' || pod === 'received';
       return c;
@@ -321,7 +348,8 @@ export function genericCandidate(r: Record<string, string>, i: number, m: Generi
   c.rawLocation = m.location ? r[m.location] : '';
   c.location = resolveLocation(c.rawLocation);
   c.rawAt = r[m.at] ?? '';
-  c.at = parseWhen(c.rawAt, c.location ? LOC[c.location].tz : 'Asia/Kolkata', m.time ? r[m.time] : undefined);
+  c.rawTime = m.time ? r[m.time] ?? '' : '';
+  c.at = c.rawLocation && !c.location ? undefined : parseWhen(c.rawAt, c.location ? LOC[c.location].tz : 'Asia/Kolkata', c.rawTime || undefined);
   const cls = m.classifier ? (r[m.classifier] ?? '').toUpperCase() : '';
   c.classifier = /EST|ETA|EXPECT/.test(cls) ? 'EST' : 'ACT';
   return c;
@@ -346,7 +374,8 @@ export function mappedCandidate(o: unknown, i: number): Candidate {
   c.rawLocation = str(r.location);
   c.location = resolveLocation(c.rawLocation);
   c.rawAt = str(r.date, 40);
-  c.at = parseWhen(c.rawAt, c.location ? LOC[c.location].tz : 'Asia/Kolkata', r.time ? str(r.time, 20) : undefined);
+  c.rawTime = str(r.time, 20);
+  c.at = c.rawLocation && !c.location ? undefined : parseWhen(c.rawAt, c.location ? LOC[c.location].tz : 'Asia/Kolkata', c.rawTime || undefined);
   c.classifier = str(r.classifier).toUpperCase() === 'EST' ? 'EST' : 'ACT';
   return c;
 }
@@ -388,6 +417,14 @@ export function resolve(c: Candidate, idx: Map<string, string>, ships: Map<strin
   // taught aliases apply to items already waiting in the inbox
   if (!out.code && out.rawCode) out.code = codeFromText(out.rawCode);
   if (!out.location && out.rawLocation) out.location = resolveLocation(out.rawLocation);
+  if (out.location && out.rawLocation) out.errors = out.errors.filter(e => !e.startsWith(`Place "${out.rawLocation!.trim()}" needs confirmation`) && e !== 'Choose the place to read its local time.');
+  if (out.location && out.rawLocation && !resolveLocation(out.rawLocation) && out.rawAt) {
+    // Old staged rows may have lost a separate time cell; never turn that into midnight silently.
+    if (out.rawTime === undefined && !/[T ]\d{1,2}:\d{2}/.test(out.rawAt)) {
+      if (!out.errors.includes('Re-import this row to confirm its time and time zone.')) out.errors.push('Re-import this row to confirm its time and time zone.');
+    }
+    else out.at = parseWhen(out.rawAt, LOC[out.location]?.tz, out.rawTime || undefined);
+  }
   if (!out.manualMatch) {
     out.shipmentId = undefined;
     const refs: Partial<Record<RefType, string>> = { ...(c.refs ?? {}) };
@@ -416,7 +453,10 @@ export function resolve(c: Candidate, idx: Map<string, string>, ships: Map<strin
       }
   }
   if (!out.code) out.errors.push(out.rawCode ? `Unknown status "${out.rawCode}"` : 'No milestone');
-  if (out.at == null) out.errors.push(out.rawAt ? `Can't read date "${out.rawAt}"` : 'No date');
+  if (out.at == null) {
+    const problem = out.rawAt && out.rawLocation && !out.location ? 'Choose the place to read its local time.' : out.rawAt ? `Can't read date "${out.rawAt}"` : 'No date';
+    if (!out.errors.includes(problem)) out.errors.push(problem);
+  }
   if (!out.shipmentId) out.errors.push('No matching shipment');
   const s = out.shipmentId ? ships.get(out.shipmentId) : undefined;
   out.legSeq = undefined;
@@ -429,13 +469,11 @@ export function resolve(c: Candidate, idx: Map<string, string>, ships: Map<strin
       out.legSeq = leg.seq;
       const m = leg.milestones.find((x) => x.code === out.code)!;
       if (!out.location) {
-        out.location = m.locationId;
-        // A place the sender named but the OS cannot place must not pass silently
-        // as the planned place (#482): warn, so the checker can teach the alias.
-        if (out.rawLocation?.trim() && !resolveLocation(out.rawLocation)) {
-          const w = `Place "${out.rawLocation.trim()}" not recognised; the planned place (${LOC[m.locationId]?.name ?? m.locationId}) is used`;
-          if (!out.warnings.includes(w)) out.warnings.push(w);
-        }
+        if (out.rawLocation?.trim()) {
+          const choices = locationChoices(out.rawLocation).map(id => LOC[id]?.name ?? id);
+          const problem = `Place "${out.rawLocation.trim()}" needs confirmation${choices.length ? `; possible places: ${choices.join(', ')}` : ''}`;
+          if (!out.errors.includes(problem)) out.errors.push(problem);
+        } else out.location = m.locationId;
       }
       if (out.classifier === 'ACT' && m.act != null && out.at != null) {
         const d = Math.abs(m.act - out.at) / 3600_000;

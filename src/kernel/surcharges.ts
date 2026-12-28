@@ -24,7 +24,8 @@ import type { ShipmentState } from './types';
 import type { Ccy } from './orders';
 import type { DockState } from './docks';
 import { sacFor, type InvoiceLineOut } from './billing';
-import { CHARGE_LABEL, conv, money, type ChargeCode, type InvoiceState, type RateCard } from './audit';
+import { exactMoney } from './intl';
+import { CHARGE_LABEL, conv, type ChargeCode, type InvoiceState, type RateCard } from './audit';
 import { canonicalRef } from './ref';
 import type { FamilyId } from './eventfamily';
 
@@ -116,7 +117,13 @@ export function weekStart(t: number): number {
   const dow = (new Date(day0).getUTCDay() + 6) % 7; // Monday 0
   return day0 - dow * D - IST;
 }
-export const weekLabel = (ws: number) => new Date(ws + IST).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const weekLabels = new Map<number, string>();
+export const weekLabel = (ws: number) => {
+  // formatting a date is dear and the same weeks are named again and again (#1543)
+  let label = weekLabels.get(ws);
+  if (!label) weekLabels.set(ws, (label = new Date(ws + IST).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })));
+  return label;
+};
 
 export const okDiesel = (p: DieselPrice) => fin(p.inrPerL, 1, 1000) && fin(p.weekStart, 0, 4e12) && weekStart(p.weekStart) === p.weekStart;
 
@@ -218,7 +225,7 @@ export function fuelLine(card: RateCard, leg: Leg, baseFreight: number, prices: 
     amount: s.amount,
     ccy: card.ccy,
     ...(got.estimate ? { estimate: `Fuel is an estimate at the diesel price of the week of ${weekLabel(p.weekStart)}: the week of ${weekLabel(weekStart(t))} has no price yet.` } : {}),
-    why: `Fuel clause v${card.version}: diesel ₹${p.inrPerL}/L in the week of ${weekLabel(p.weekStart)}${got.estimate ? ` (the latest on record; the week of ${weekLabel(weekStart(t))} has none yet, so this is an estimate)` : ''} against a base of ₹${f.baseInrPerL}/L, ${s.steps} whole step${s.steps === 1 ? '' : 's'} of ₹${f.stepInr} × ${f.pctPerStep}% = ${s.pct}% of base freight ${money(baseFreight, card.ccy)}${s.steps === 0 ? ' (no surcharge at or below the base; no credit)' : ''}`,
+    why: `Fuel clause v${card.version}: diesel ₹${p.inrPerL}/L in the week of ${weekLabel(p.weekStart)}${got.estimate ? ` (the latest on record; the week of ${weekLabel(weekStart(t))} has none yet, so this is an estimate)` : ''} against a base of ₹${f.baseInrPerL}/L, ${s.steps} whole step${s.steps === 1 ? '' : 's'} of ₹${f.stepInr} × ${f.pctPerStep}% = ${s.pct}% of base freight ${exactMoney(baseFreight, card.ccy)}${s.steps === 0 ? ' (no surcharge at or below the base; no credit)' : ''}`,
   };
 }
 
@@ -227,7 +234,7 @@ export function extrasFor(card: RateCard, s: ShipmentState, leg: Leg, gates: Map
   const out: ExtrasOut = { expected: [], missing: [] };
   for (const x of card.extras ?? []) {
     const name = CHARGE_LABEL[x.code] ?? x.code;
-    const head = `Contract extra v${card.version}: ${name} ${money(x.rate, x.ccy)} ${EXTRA_UNIT_LABEL[x.unit]}`;
+    const head = `Contract extra v${card.version}: ${name} ${exactMoney(x.rate, x.ccy, 4)} ${EXTRA_UNIT_LABEL[x.unit]}`;
     if (x.unit === 'shipment') out.expected.push({ code: x.code, amount: x.rate, ccy: x.ccy, why: head });
     else if (x.unit === 'container') {
       // less than a container load has no container of its own (`units` 0), so a per-container charge does not apply (#1034)

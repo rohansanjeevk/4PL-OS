@@ -13,7 +13,8 @@ import type { Position } from '@/kernel/inventory';
 import { supplierName, tierOf, type Stake, type SupplyMap } from '@/kernel/suppliers';
 import { CLIENT } from '@/kernel/ref';
 import { cx } from './bits';
-import { VizFrame, tokenColor, useReducedMotion } from './viz3d/VizFrame';
+import { VizFrame, useReducedMotion } from './viz3d/VizFrame';
+import { tokenColor, useTokenColors } from './pagecolour';
 import type { CascadeData } from './viz3d/cascadeScene';
 import { placeAround, type Box } from './viz3d/names';
 
@@ -80,7 +81,7 @@ export function RiskCascade({ results, ships, shockDays, recoveryDays, nameOf, s
     for (const n of c?.nodes ?? []) m[n.key] = n.scope === 'client' ? `Client: ${CLIENT[n.subject]?.short ?? n.subject}` : n.scope === 'supplier' ? `Supplier: ${supplierName(supply.map, n.subject, supply.named)}` : `${RISK_SCOPE_LABEL[n.scope]}: ${n.subject ? nameOf(n.scope, n.subject) : 'not recorded'}`;
     return m;
   }, [c, nameOf, supply.map, supply.named]);
-  const colors = useMemo(() => ({ red: tokenColor('--red', '#bf2f1c'), amber: tokenColor('--amber', '#a8660a'), ok: tokenColor('--ok', '#2b7a4b'), line: tokenColor('--line', '#dedbd3'), muted: tokenColor('--muted', '#60646b'), ink: tokenColor('--ink', '#17191c') }), []);
+  const colors = useTokenColors(() => ({ red: tokenColor('--red', '#bf2f1c'), amber: tokenColor('--amber', '#a8660a'), ok: tokenColor('--ok', '#2b7a4b'), line: tokenColor('--line', '#dedbd3'), muted: tokenColor('--muted', '#60646b'), ink: tokenColor('--ink', '#17191c') }));
   const data: CascadeData | null = useMemo(() => (c ? { c, day, names, colors, canPick } : null), [c, day, names, colors, canPick]);
   if (!canPick.size) return null;
   const out = c ? outAt(c, day) : [];
@@ -114,13 +115,13 @@ export function RiskCascade({ results, ships, shockDays, recoveryDays, nameOf, s
       </div>
       {c?.lines ? (
         <p className="mt-1 max-w-[980px] text-muted" data-testid="cascade-supplier-note">
-          The order lines due to be handed over at the sites this supplier supplies before day {ttr}, those already overdue included, the sites that receive them and their client. A site draws on its stock from day 0 (amber) and turns red when the lowest cover on record among the items it needs runs out; grey means cover is not recorded, and the assumed cover is not used here. Arithmetic, not a simulation.
+          The order lines due to be handed over at the sites this supplier supplies before day {ttr}, those already overdue included, the sites that receive them and their client. A site draws on its stock from day 0 (amber) and turns red, with a ring round it, when the lowest cover on record among the items it needs runs out; grey means cover is not recorded, and the assumed cover is not used here. Arithmetic, not a simulation.
           {supply.map.hasSample && <span className="text-amber"> Practice data: the sample suppliers are made up, and the stock counts behind the sample suppliers are simulated.</span>}
         </p>
       ) : (
         <>
           <p className="mt-1 max-w-[980px] text-muted">
-            The nodes that share shipments in flight with the lost one, and the clients of those shipments. Each draws on its own cover from day 0 (amber) and turns red when its time to survive runs out before the time to recover ({ttr} days); green once flow is back. The same arithmetic as the table above, on its assumptions: not a simulation.
+            The nodes that share shipments in flight with the lost one, and the clients of those shipments. Each draws on its own cover from day 0 (amber) and turns red, with a ring round it, when its time to survive runs out before the time to recover ({ttr} days); green once flow is back. The same arithmetic as the table above, on its assumptions: not a simulation.
           </p>
           {!suppliers.length && <p className="mt-1 text-muted">No supplier can be lost here yet: none is linked to a site under Network → Supplier risk.</p>}
         </>
@@ -269,7 +270,8 @@ function FlatCascade({ c, day, names }: { c: Cascade; day: number; names: Record
   const radius = (n: CascadeNode) => (n.hop === 0 ? 14 : 4 + 8 * Math.sqrt(n.shared / maxShared));
   const taken: Box[] = c.nodes.map((n) => {
     const [x, y] = pos.get(n.key)!;
-    const r = radius(n);
+    // with room for the ring of a node lost or run out
+    const r = radius(n) + 4;
     return [x - r, y - r, x + r, y + r];
   });
   const frame: Box = [-S / 2 - 38, -S / 2 - 8, S / 2 + 38, S / 2 + 8];
@@ -288,10 +290,12 @@ function FlatCascade({ c, day, names }: { c: Cascade; day: number; names: Record
         const s = statusAt(c, n, day);
         const r = radius(n);
         // about 5 units a letter at this size
-        const at = n.hop !== 1 || n.shared >= maxShared * 0.5 || c.nodes.length <= 10 ? placeAround(taken, x, y, n.scope === 'client' ? r * 1.42 : r, names[n.key].length * 5.1, 12, frame) : null;
+        const at = n.hop !== 1 || n.shared >= maxShared * 0.5 || c.nodes.length <= 10 ? placeAround(taken, x, y, (n.scope === 'client' ? r * 1.42 : r) + 5, names[n.key].length * 5.1, 12, frame) : null;
         return (
           <g key={n.key} onMouseEnter={() => setHv(`${names[n.key]}: ${STATUS_LABEL[s]}${n.runsOutDay != null ? `, runs out on day ${n.runsOutDay.toFixed(1)}` : ''}`)}>
             {n.scope === 'client' ? <rect x={x - r} y={y - r} width={r * 2} height={r * 2} transform={`rotate(45 ${x} ${y})`} fill={toneVar(s)} /> : <circle cx={x} cy={y} r={r} fill={toneVar(s)} />}
+            {/* lost or run out: a ring, so it does not rest on red alone */}
+            {(s === 'lost' || s === 'out') && <circle data-out cx={x} cy={y} r={(n.scope === 'client' ? r * 1.42 : r) + 3} fill="none" stroke={toneVar(s)} strokeWidth={1.8} pointerEvents="none" />}
             {at && (
               <text x={(at[0] + at[2]) / 2} y={at[3] - 3} textAnchor="middle" fontSize="9.5" fill="var(--ink)">
                 {names[n.key]}

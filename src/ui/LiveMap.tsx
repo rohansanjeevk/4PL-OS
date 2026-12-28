@@ -21,16 +21,18 @@ import { HEAT_MEASURES, laneHeat } from '@/kernel/laneheat';
 import { measureShown, revenueOfFor } from '@/kernel/teamkind';
 import { alertBounds, alertsAt, alertsGeoJSON, boundsOf, byAttention, groupSites, heatLanes, journeyLines, linesGeoJSON, liveAlerts, liveCounts, liveLanes, liveShips, matches, shipsGeoJSON, siteCounts, type LiveAlert, type LiveShip, type LiveTone, type RoadPaths, type SiteGroup } from '@/kernel/livemap';
 import { AlertList, AlertMark, AlertPanel } from './LiveAlerts';
+import { DOT_SHAPE, triangleSdf } from './markshape';
 import { AheadControl, LANE_DAYS, LANE_RAMP, LaneList, LaneScale } from './LiveLanes';
 import { LiveSite } from './LiveSite';
 import { Btn, cx } from './bits';
 import { useUi } from './Shell';
 import { abs, day, rel, signedH } from './format';
-import { baseStyle, cssColour, mapMaxZoom, useMapExtras, useMapTheme, type TilesStatus } from './mapkit';
+import { baseStyle, mapMaxZoom, useMapExtras, useMapTheme, type TilesStatus } from './mapkit';
+import { cssColour } from './pagecolour';
 
 const SERIES = { ocean: '#257de0', air: '#f47230' } as const;
 const TONES: { id: LiveTone; label: string; dot: string; text: string }[] = [
-  { id: 'exception', label: 'Open exception', dot: 'h-2.5 w-2.5 bg-red', text: 'text-red' },
+  { id: 'exception', label: 'Open exception', dot: `h-2.5 w-2.5 bg-red ${DOT_SHAPE.triangle}`, text: 'text-red' },
   { id: 'late', label: 'Late', dot: 'h-2 w-2 bg-amber', text: 'text-amber' },
   { id: 'ok', label: 'On plan', dot: 'h-1.5 w-1.5 bg-ink', text: 'text-muted' },
 ];
@@ -43,6 +45,13 @@ const name = (id: string) => LOC[id]?.name ?? id;
 const plural = (n: number, w: string) => `${n.toLocaleString('en')} ${w}${n === 1 ? '' : 's'}`;
 
 const modeColour = (road: string) => ['match', ['get', 'mode'], 'ocean', SERIES.ocean, 'air', SERIES.air, road] as never;
+
+/** An open exception's triangle: its corners in the picture, and the size it is drawn at, larger for the shipment picked. */
+const TRI = 18;
+const markSize = (pick: string | null) => ['case', ['==', ['get', 'id'], pick ?? ''], (9.5 * 1.42) / TRI, (6.5 * 1.42) / TRI] as never;
+/** The radar's ring is a triangle inside a weather warning's circle, so a place with both shows both. */
+const RING = 24;
+const CLEAR = 'rgba(0,0,0,0)';
 
 function style(): StyleSpecification {
   const panel = cssColour('--panel', '#fbfaf6');
@@ -64,13 +73,21 @@ function style(): StyleSpecification {
         source: 'live-alerts',
         filter: ['==', ['geometry-type'], 'Point'],
         paint: {
-          // a warning's ring sits outside the radar's, so a place with both shows both
+          // the radar's is drawn as a triangle in the next layer; this circle is what a press meets
           'circle-radius': ['match', ['get', 'kind'], 'radar', 20, 26],
-          'circle-color': ['match', ['get', 'kind'], 'radar', red, amber],
+          'circle-color': ['match', ['get', 'kind'], 'radar', CLEAR, amber],
           'circle-opacity': 0.12,
-          'circle-stroke-color': ['match', ['get', 'kind'], 'radar', red, amber],
+          'circle-stroke-color': ['match', ['get', 'kind'], 'radar', CLEAR, amber],
           'circle-stroke-width': 2,
         },
+      },
+      {
+        id: 'live-ring-marks',
+        type: 'symbol',
+        source: 'live-alerts',
+        filter: ['all', ['==', ['geometry-type'], 'Point'], ['==', ['get', 'kind'], 'radar']],
+        layout: { 'icon-image': 'mark-ring', 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+        paint: { 'icon-color': red },
       },
       { id: 'live-lanes', type: 'line', source: 'live-lanes', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': byMode, 'line-width': ['interpolate', ['linear'], ['get', 'n'], 1, 1.5, 20, 5], 'line-opacity': 0.45 } },
       { id: 'live-journey', type: 'line', source: 'live-journey', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': byMode, 'line-width': 4, 'line-opacity': 0.95 } },
@@ -80,10 +97,19 @@ function style(): StyleSpecification {
         source: 'live-ships',
         paint: {
           'circle-radius': ['+', ['match', ['get', 'tone'], 'exception', 6.5, 'late', 5.5, 4], ['case', ['boolean', ['feature-state', 'pick'], false], 3, 0]],
-          'circle-color': ['match', ['get', 'tone'], 'exception', red, 'late', amber, ink],
-          'circle-stroke-color': panel,
+          // an open exception is drawn as a triangle in the next layer; its circle is what the pointer meets
+          'circle-color': ['match', ['get', 'tone'], 'exception', CLEAR, 'late', amber, ink],
+          'circle-stroke-color': ['match', ['get', 'tone'], 'exception', CLEAR, panel],
           'circle-stroke-width': 1.5,
         },
+      },
+      {
+        id: 'live-marks',
+        type: 'symbol',
+        source: 'live-ships',
+        filter: ['==', ['get', 'tone'], 'exception'],
+        layout: { 'icon-image': 'mark-triangle', 'icon-size': markSize(null), 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-z-order': 'source' },
+        paint: { 'icon-color': red, 'icon-halo-color': panel, 'icon-halo-width': 1.5 },
       },
     ],
   });
@@ -186,6 +212,8 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
     m.getCanvas().setAttribute('aria-label', 'Map of active shipments on their current legs');
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     m.on('load', () => {
+      m.addImage('mark-triangle', triangleSdf(TRI), { sdf: true });
+      m.addImage('mark-ring', triangleSdf(RING, 2), { sdf: true });
       setStyled(true);
       // on a phone the credits start folded behind their button, or they cover the map
       if (m.getContainer().clientWidth < 500) m.getContainer().querySelector('.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show');
@@ -296,6 +324,7 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
     if (marked.current) m.setFeatureState({ source: 'live-ships', id: marked.current }, { pick: false });
     marked.current = pick;
     if (pick) m.setFeatureState({ source: 'live-ships', id: pick }, { pick: true });
+    m.setLayoutProperty('live-marks', 'icon-size', markSize(pick));
     const s = pick ? k.shipments.get(pick) : null;
     set('live-journey', s ? linesGeoJSON(journeyLines(s, roads)) : EMPTY);
   }, [pick, styled, roads, k.shipments]);
@@ -471,6 +500,8 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
                 style={{ transform: `translate(${Math.round(g.x)}px, ${Math.round(g.y)}px) translate(-50%, -50%)` }}
               >
                 {g.n || ''}
+                {/* the colour of the border, as a shape too; on the left, clear of the site's name */}
+                {g.tone === 'exception' && <i aria-hidden className={cx('pointer-events-none absolute -left-1 -top-1 h-2 w-2 bg-red', DOT_SHAPE.triangle)} />}
               </button>
             ))}
           </div>
@@ -516,7 +547,7 @@ export function LiveMap({ sketch }: { sketch: ReactNode }) {
                   </span>
                 ),
             )}
-            <span>{ahead ? 'Dots: where milestones and today’s delay expect each shipment' : 'Dots: estimated from milestones, or a GPS ping on road legs'}</span>
+            <span>{ahead ? 'Marks: where milestones and today’s delay expect each shipment' : 'Marks: estimated from milestones, or a GPS ping on road legs'}</span>
             {extras.tiles.configured && <span data-testid="livemap-tiles">{tilesText(extras.tiles)}</span>}
           </div>
           <AheadControl days={ahead} label={ahead ? `${day(at)}, in ${ahead} day${ahead === 1 ? '' : 's'}: expected, not actual` : 'Now'} onChange={setAhead} />

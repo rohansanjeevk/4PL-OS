@@ -88,7 +88,7 @@ for (const [size, width, height] of [['1440', 1440, 1000], ['390', 390, 844]] as
     await expect(asked).toContainText('Price typed by You');
     await asked.getByRole('button', { name: 'Email' }).click();
     const mail = page.getByRole('dialog', { name: /^Tender email/ });
-    await expect(mail.getByLabel('Body')).toHaveValue(/Offered rate: ₹43,501 all-in/);
+    await expect(mail.getByLabel('Body')).toHaveValue(/Offered rate: ₹43,500\.50 all-in/);
     await shot(page, `email-${size}`);
     await page.keyboard.press('Escape');
     await asked.getByRole('button', { name: 'Accepted' }).click();
@@ -109,7 +109,8 @@ for (const [size, width, height] of [['1440', 1440, 1000], ['390', 390, 844]] as
     await expect(main).toContainText('43,501');
     await main.getByRole('button', { name: /^Dispute 1 line/ }).click();
     const letter = page.getByRole('dialog', { name: /^Dispute SR-101/ });
-    await expect(letter.getByLabel('Dispute text')).toHaveValue(/Accepted tender on LD-.*₹43,50[01] all-in/);
+    await expect(letter.getByLabel('Dispute text')).toHaveValue(/Billed ₹52,000, payable ₹43,500\.50, in dispute ₹8,499\.50\. Accepted tender on LD-.*₹43,500\.50 all-in[^]*Total in dispute: ₹8,499\.50\./);
+    await expect(letter.getByTestId('pack-line')).toContainText('Billed ₹52,000 · payable ₹43,500.50 · in dispute ₹8,499.50');
     await letter.getByLabel('Dispute text').scrollIntoViewIfNeeded();
     await shot(page, `letter-${size}`);
     expect(await letter.getByLabel('Dispute text').inputValue()).not.toMatch(/formula|sample/i);

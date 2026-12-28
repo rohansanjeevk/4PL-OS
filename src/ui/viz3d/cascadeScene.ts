@@ -97,7 +97,7 @@ export const mountCascade: Mount3D<CascadeData> = async (el, data, o) => {
       layer.add(m);
       meshes.set(n.key, m);
       pickables.push(m);
-      const h = new THREE.Mesh(new THREE.SphereGeometry(r * 1.6, 20, 14), new THREE.MeshBasicMaterial({ color: d.colors.red, transparent: true, opacity: 0, depthWrite: false }));
+      const h = new THREE.Mesh(new THREE.RingGeometry(r * 1.4, r * 1.4 + 0.045, 40), new THREE.MeshBasicMaterial({ color: d.colors.red, side: THREE.DoubleSide, transparent: true, opacity: 0, depthWrite: false }));
       h.position.copy(m.position);
       layer.add(h);
       halos.set(n.key, h);
@@ -124,7 +124,7 @@ export const mountCascade: Mount3D<CascadeData> = async (el, data, o) => {
         mat.emissive.copy(col);
       }
       const h = halos.get(n.key);
-      if (h) (h.material as InstanceType<typeof THREE.MeshBasicMaterial>).opacity = s === 'out' || s === 'lost' ? 0.1 : 0;
+      if (h) (h.material as InstanceType<typeof THREE.MeshBasicMaterial>).opacity = s === 'out' || s === 'lost' ? 0.95 : 0;
     }
   };
 
@@ -137,9 +137,12 @@ export const mountCascade: Mount3D<CascadeData> = async (el, data, o) => {
       ring.position.y = 0.7 - 1.3 * frac;
       (ring.material as InstanceType<typeof THREE.MeshBasicMaterial>).opacity = cur.day >= cur.c.ttrDays ? 0 : 0.35;
     }
+    // a ring round a node lost or run out, always facing the viewer, so it does not rest on red alone
+    const face = layer.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(st.camera.quaternion);
     for (const [k, h] of halos) {
+      h.quaternion.copy(face);
       const mat = h.material as InstanceType<typeof THREE.MeshBasicMaterial>;
-      if (mat.opacity > 0 && !st.reduced) h.scale.setScalar(1 + 0.12 * Math.sin(t * 3 + k.length));
+      if (mat.opacity > 0 && !st.reduced) h.scale.setScalar(1 + 0.05 * Math.sin(t * 3 + k.length));
     }
     const wide = labels.clientWidth;
     const frame: Box = [3, 3, wide - 3, labels.clientHeight - 3];
@@ -156,7 +159,7 @@ export const mountCascade: Mount3D<CascadeData> = async (el, data, o) => {
     const at = new Map(pickables.map((m) => {
       const c = st.toScreen(m.position);
       const r = Number(m.userData.r);
-      return [m, { ...c, r: Math.max(4, 1.3 * Math.abs(st.toScreen(m.position.clone().setY(m.position.y + r)).y - c.y)) }] as const;
+      return [m, { ...c, r: Math.max(6, 1.6 * Math.abs(st.toScreen(m.position.clone().setY(m.position.y + r)).y - c.y)) }] as const;
     }));
     const taken: Box[] = [...at.values()].filter((q) => q.visible).map((q) => [q.x - q.r * 0.9, q.y - q.r * 0.9, q.x + q.r * 0.9, q.y + q.r * 0.9]);
     for (const q of anchors) {
@@ -206,8 +209,10 @@ export const mountCascade: Mount3D<CascadeData> = async (el, data, o) => {
   return {
     kind: st.kind,
     update(d) {
+      // the lines and rings take their colours when they are built, so a change of look builds them again too
+      const again = d.c !== built || d.colors !== cur.colors;
       cur = d;
-      if (d.c !== built) build(d);
+      if (again) build(d);
       paint(d);
       st.draw();
     },

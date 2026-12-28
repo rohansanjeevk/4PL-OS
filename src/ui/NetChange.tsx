@@ -6,6 +6,7 @@ import { compareChange, optionStats, type Monthly, type Option, type OptionStats
 import { FALLBACK } from '@/kernel/lateness';
 import { fmtKg } from '@/kernel/carbon';
 import { cx, Empty, PageHead } from './bits';
+import { FirstData } from './FirstData';
 
 const D = 864e5;
 const place = (id: string) => LOC[id]?.name ?? id;
@@ -47,7 +48,7 @@ export function NetChange() {
     const a = optionStats(ships, alt, since, k.rateCards, k.loads, weight);
     return compareChange(b, a, vol, share / 100, lateDay);
   }, [base && optKey(base), alt && optKey(alt), ships, days, k.rateCards, k.loads, weight, vol, share, lateDay]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!options.length) return <Empty title="No delivered legs in this window">What-if changes are worked out from delivered history. Widen the window, or let the simulator run.</Empty>;
+  if (!options.length) return <Empty title="No delivered legs in this window">What-if changes are worked out from delivered history. <FirstData practice="Widen the window, or let the simulator run." widen="Widen the window" /></Empty>;
   return (
     <div className="text-body" aria-label="Network change">
       <PageHead

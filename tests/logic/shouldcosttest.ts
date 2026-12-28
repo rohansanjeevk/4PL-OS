@@ -101,12 +101,15 @@ const old = projectCostInputs([base[0], E({ type: 'TOLLS_SET', tolls: [{ ...toll
 ok('a toll checked before the last revision is flagged as possibly out of date', shouldCost([leg], '32 ft MXL (15 t)', now, old).assumptions.some((a) => /may be out of date/.test(a)));
 ok('a bad toll is not projected', projectCostInputs([E({ type: 'TOLLS_SET', tolls: [{ ...toll, truck: 'Bus' }, { ...toll, inrPerTrip: -1 }], via: 'x' })]).tolls.size === 0);
 ok('truck names from a sheet are understood', truckFromText('32ft') === '32 ft MXL (15 t)' && truckFromText('Tata 407') === 'Tata 407 (2.5 t)' && truckFromText('20 FT SXL') === '20 ft SXL (7 t)' && truckFromText('bus') === undefined);
-const rows = [['From', 'To', 'Truck', 'Toll ₹ a trip', 'Plazas', 'Checked on'], ['BHW', 'GGN', '32 ft', '9,200', '18', '02-05-2026'], ['Bhiwandi DC', 'GGN', '32 ft MXL', '9300', '18', '02-05-2026'], ['BHW', 'Atlantis', '32 ft', '100', '', '02-05-2026'], ['BHW', 'GGN', 'Tata 407', '', '', '02-05-2026']];
+const rows = [['From', 'To', 'Truck', 'Toll ₹ a trip', 'Plazas', 'Checked on'], ['BHW', 'GGN', '32 ft', '9,200', '18', '2026-05-02'], ['Bhiwandi DC', 'GGN', '32 ft MXL', '9300', '18', '2026-05-02'], ['BHW', 'Atlantis', '32 ft', '100', '', '2026-05-02'], ['BHW', 'GGN', 'Tata 407', '', '', '2026-05-02']];
 const tr = readTolls(rows, guessMapping(toRecords(rows).headers, 'tolls'));
 ok('tolls import from a sheet, with each problem on its row', tr.tolls.length === 1 && tr.tolls[0].inrPerTrip === 9200 && tr.tolls[0].plazas === 18 && tr.errors.length === 3 && tr.errors.some((x) => x.row === 3 && /second toll/.test(x.msg)), JSON.stringify(tr.errors));
 const sample = sampleTollRows([leg], now, 3);
 const sr = readTolls(sample, guessMapping(toRecords(sample).headers, 'tolls'));
 ok('the sample toll sheet reads back cleanly', sr.errors.length === 0 && sr.tolls.length === 3);
+const inferredRows = [rows[0], ['BHW', 'GGN', '32 ft', '9200', '18', '02-05-2026'], ['BHW', 'GGN', 'Tata 407', '1000', '2', '13-05-2026']];
+const inferred = readTolls(inferredRows, guessMapping(toRecords(inferredRows).headers, 'tolls'));
+ok('one day above 12 settles the toll date column', inferred.errors.length === 0 && inferred.tolls.length === 2 && new Date(inferred.tolls[0].checkedAt + 5.5 * 3600e3).toISOString().startsWith('2026-05-02'));
 
 // ---- diesel sheet with places ----
 const drows = [['Week', 'Diesel ₹ per litre', 'Place'], ['14-12-2026', '90', ''], ['14-12-2026', '93.5', 'Bhiwandi DC'], ['15-12-2026', '93.6', 'BHW'], ['14-12-2026', '90', 'Atlantis']];
