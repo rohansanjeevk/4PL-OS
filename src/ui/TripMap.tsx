@@ -10,7 +10,8 @@ import { LOC } from '@/kernel/ref';
 import { CLASS_NAMES, type RoadRoute } from '@/kernel/roads';
 import { byClassText, routeLonLat, type LabelCandidate } from '@/kernel/maplabels';
 import { runTask } from '@/kernel/workers';
-import { baseStyle, cssColour, mapMaxZoom, roadsLine, useMapExtras, useMapTheme } from './mapkit';
+import { baseStyle, mapMaxZoom, roadsLine, useMapExtras, useMapTheme } from './mapkit';
+import { cssColour } from './pagecolour';
 import { tripTrack } from '@/kernel/flows';
 
 // the trip played along its route (#833): deck.gl loads only when asked for

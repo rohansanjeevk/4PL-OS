@@ -2,6 +2,143 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Amounts a carrier reads keep their paise (#1574)
+
+Published artifact version: `1798424723-f2f8`. A price typed as ₹43,500.50 was written as ₹43,501 in the tender email and the dispute letter, so the letter's amounts did not add up:
+₹52,000 billed, ₹43,501 payable, ₹8,500 in dispute.
+
+- The tender email, the dispute letter and its evidence, the reply to a carrier that disagrees, and the questions about an invoice now
+  show paise or cents when there are any, and none when there are not.
+- Billed, payable and in dispute add up as printed on every line, and the lines add up to the total.
+- A price per kg or per tonne in the contract's reason keeps its decimals too: ₹12.50 a kg was written as ₹13.
+- Screens still round to whole rupees.
+
+## The Waterline: a shipment on the water (#1506)
+
+In The Waterline and The Mix a shipment opens with a scene above its journey chart. It floats at the present moment, and the
+water ahead rises over the days it could arrive: the same 20 equally likely arrivals the chart draws, an estimate, with a post
+at the planned day and another where it counts as late. With too few past predictions, or once delivered, the water is flat and
+the scene says why. If the scene cannot load, the shipment opens with its chart as before.
+
+## The Ops room's solving time is a whole number (#1575)
+
+A plan could read "Solved exactly in 0.3000000002793968 ms". It now shows whole milliseconds, or "under 1 ms". The other
+screens that show a computing time already rounded it.
+
+## Red and amber marks told apart by shape on the network map, the radar, the weather list and the risk cascade (#1556)
+
+- **Network, Map:** an open exception is a triangle and a late shipment a circle, on the map, in the list, on the buttons that filter by state and on the sketch shown where map graphics cannot start. A delay flagged by the radar is an outlined triangle; a weather warning stays a ring. A site where a waiting shipment has an open exception has a small triangle at its corner.
+- **Radar severity:** critical is a diamond and the rest are circles, wherever the radar's list is shown (Radar, Globe, Ops room, control room). The small trend line ends in the same shape.
+- **Weather warnings:** a red warning is a triangle; orange and yellow are circles.
+- **Risk cascade:** a node lost or run out has a ring round it, in 3D and in the flat view, and the text says so.
+- What the pointer meets on the map is the same circle as before.
+- Still told apart by colour alone: the steps and exception marks on a shipment's own page. The process flow's moving marks are too, though each stage gives its counts in words.
+
+## Resolving an exception from the keyboard, and Claude's letters kept (#1550)
+
+Pressing r on an exception, or its Resolve button, now moves the keyboard into the form, on the reason. The note and comment
+boxes have names for a screen reader. For someone who can only read, r does nothing, as the button already did. In a dispute,
+a letter Claude has rewritten is asked about before Escape or a click outside discards it.
+
+## Agents’ gate: the record folds forward instead of rebuilding (#1543)
+
+The agents’ book is now folded forward: `projectAgentsFolded` keeps the record for a workspace and works only the events since it last looked, rebuilding from scratch whenever the log does not continue the one it holds (a shorter or different log, checked by a fingerprint of the event objects themselves, since ids repeat across different logs). `projectAgents` still rebuilds in full and gives the same record; a seeded test compares the two at every prefix of a 600-event log, and against a same-length log carrying the same ids but different events.
+
+Around it, the same one-log-one-moment workings are no longer redone: drafts, Checker faults, alone refusals, earned actions and a whole `recordRun` are cached by log, moment, staging and incidents, so `guardAgents` re-working the runner’s document reads the same working instead of repeating it — a document that differs still refuses. Outcomes and comparisons read only their shipment’s events through a folded per-shipment index, Finance indexes its invoices and recovery cases once per state, its proposals are worked out once per state and moment, and the lead desk’s filings, chases, warnings, notices and news projections rework only when an event they read arrives. Date labels that were formatted again and again are kept.
+
+Measured on one machine, `DAYS=180 ONCE=1 WAYS=agents-propose pnpm check companyrun`: 445.4 s before, 161.2 s after, with identical counts (18,403 events; 4,441 proposals; 2,322 done with a person; 96 refusals). A 365-day run is reported on the pull request. The remaining time is mostly every duty proposing at every step and `current()` re-asking a duty for all its drafts to verify one proposal after each decision; that is the next slice, not this one.
+
+## Empty screens in Live say what fills them (#1549)
+
+With no data in Live, the dashboard, Carriers, Emissions, Network design, Network change, Stock and transport cost, Twin,
+Radar, Globe and the Ops room told people to run the simulator, load the demo data or trigger a disruption, none of which exist there. They
+now offer Connect your data, or say what fills the screen: shipments as they deliver, or a disruption the radar finds. Radar and Globe
+with no journeys say so, instead of saying the network is normal, and the checks of the radar and the twin that need the
+simulated network are not shown in Live. The sandbox keeps its own wording.
+
+## In Live, a price is agreed or typed, never made up (#1513)
+
+A live load on a lane nobody has a rate for used to be offered at a figure from a practice formula. It then became the load's agreed
+cost, what the invoice was checked against, and a number in the dispute letter. Now no price is shown: a person types the one the
+carrier gave, and the load says who typed it and when.
+
+- **Refused when it is written, not only hidden.** In Live a tender is stored only at a rate card's own price today, a price a person
+  typed, or a carrier's bid. An agent or the autopilot with neither a card nor a bid waits for a person.
+- **Your carriers first.** The well-known names that come with the app are kept apart, closed, and never ticked for you.
+- **Loads offered before this** keep their record. The load says the price came from a formula, and it is left out of the agreed cost,
+  the invoice check and any new letter until a person confirms or replaces it.
+- Groups, shared loads and opportunities show no saving in rupees in Live without an agreed rate. On a phone, the note about sample rates is in view.
+- The sandbox works as before. No migration.
+
+## Keep delivered work in billing
+
+Client billing includes previously archived shipments and shows a delivered-not-billed queue with the same reason as the order path. New compaction keeps unbilled shipments active in both workspaces. A full approved credit settles an invoice by credit; a partially credited invoice is paid only when the rest is received.
+
+## The Waterline: the Tower opens on the sea (#1506)
+
+In The Waterline and The Mix the Tower opens on a scene drawn from the log. One box is one open shipment, over the day it is
+due. It floats while an exception on it is open, red once that exception is past its clock; the rest lie under the water.
+The three clocks that ran out first are named above. With many shipments one box stands for 2, 5, 10 or more, and the picture
+says how many. Every box opens its shipment, by pointer or keyboard. **Scene / Chart** goes back to the arrivals chart and is
+remembered in that browser. The other looks open on the chart as before.
+On a phone, the row of days under the chart leaves out its counts when a day has 100 shipments or more: they ran together.
+
+## The globe's lane colours fit a phone, and a picked exception reads (#1571)
+
+On a phone the "Colour lanes by" box on the globe ran off the right edge; it now stays on the screen. On a picked row in
+Exceptions, "opened 8d ago" uses the darker grey, so it reads at 4.5:1 or better.
+
+## Audit's dialogs work from the keyboard (#1548)
+
+Enter invoice, the dispute letter, the invoices read from documents and the payment export now hold the keyboard focus while
+they are open, close on Escape and return to the button that opened them, as the dialogs in Orders and Claims do. In Enter
+invoice and the dispute letter, once something has been typed, Escape or a click outside asks "Discard what you typed?" first.
+Each box on an invoice line has a name for a screen reader.
+
+## Practice year: our own longer test, repeated (#1377)
+
+The note on the practice year screen now gives the result of 28 December: both agent ways left more decisions for a person
+than rules did, there was no clear difference in tricks caught, and no rule was broken. The figures are in a small table with
+their ranges, held to `docs/AGENTS.md` by a unit test.
+
+## The OS learns how you decide, and offers it first (#1413)
+
+My work has a new page, How you decide: the choices a person makes nearly every time on recovery moves and on carrier charges
+above the contract, read from decisions already in the log. Each shows its count, range, cases and how it turned out, with a
+switch. On a plan or an invoice that choice moves up or down the list, with the reason beside it. It never decides, ticks or
+hides anything. A charge billed twice is never read or offered. Approving a bill in full is never moved up: the line says how
+often, and what it has cost above the contract. "Dispute" stays solid when a charge is larger than any accepted before.
+
+A pattern needs 8 decisions on 3 days, 75% of them one way, and must be unlikely to be chance. After five the same in a row the
+app asks once whether to offer that choice first; a yes is the person's own setting. One that turned out worse is not offered
+first. A lead sees team patterns only with at least five people behind them, and never who.
+
+Measured on made-up histories (300 people, 33 kinds of decision each, `HABIT_PEOPLE=300 pnpm check habitstest`): people with no
+habit were shown one in 0 of 300 cases when choosing evenly and 3 of 300 when leaning 60 to 40. Habits followed 93% of the time
+were found in 0% of cases after 8 decisions, 31% after 12, 67% after 16 and 88% after 24. A habit that made goods late carried a
+warning each of the 202 times it was shown; 11 of 500 were warned where there was no real difference.
+
+## Exceptions open with a tap on a phone or tablet (#1546)
+
+On a screen under 1,024 px wide, tapping an exception only marked its row: the detail beside the list was hidden, with its
+Acknowledge, Resolve, playbook and claim. A tap now opens the exception over the list, with Back to the list at the top. One
+that is resolved closes by itself. Wide screens are unchanged.
+
+## Long Shadow: red words read on a picked row (#1506)
+
+Red text in Long Shadow's light mode was 4.37 to 1 on a picked row; it is now 4.7. The look test checks red, amber, green and
+blue words on picked and pointed-at rows in every look.
+
+## Live loads are offered at agreed rates, not made-up prices (#1513)
+
+Orders and the spot pool now pass the rate cards to `legOffers()` in Live too, as the sandbox has since #1499. A client the team added gets agreed rates only, naming the card; where nobody has one, no price is filled in and a person types the rate or asks for bids, instead of the tender naming a price from the made-up formula. Sample cards never count as agreed. No migration.
+
+## A new company can enter carrier invoices before it has rate cards (#1547)
+
+In Live with no rate card, Audit showed only a switched-off button for sample rates. The invoice list is now there from the
+start, with Enter invoice, and a line saying what an invoice is checked against until rates are added. Rate cards offers the
+two ways that work in Live: bring in a rate sheet, or read a contract. The sandbox is unchanged.
+
 ## Five looks, one switch (#1506)
 
 Published artifact version: `1798408543-ac44`. **Look** in the top bar, and "Look:" in search, changes how the whole app looks: Current, The Waterline, Engraved Ledger,

@@ -232,3 +232,24 @@ export function priceSteps(inv: InvoiceState): PriceSteps {
   if (Math.abs(loose) >= 0.005) steps.push({ label: 'Not on any line', delta: loose, kind: 'unproven', why: 'The invoice total differs from the sum of its lines' });
   return { contract, steps, billed: inv.total, same };
 }
+
+export interface InvoiceLevels {
+  /** whole paise or cents, so billed is exactly agreed plus the difference */
+  billed: number;
+  /** what the contract supports; null when there is no agreed freight to check against, and `why` says why */
+  agreed: number | null;
+  why: string;
+}
+/** The two prices of an invoice for a picture (#1506): those of `priceSteps`. The contract price is only a line to hold the bill
+ *  against when the freight itself has a contract figure: without one, the few small charges that have one are not a price. */
+export function invoiceLevels(inv: InvoiceState): InvoiceLevels {
+  const p = priceSteps(inv);
+  const cents = (v: number) => Math.round(v * 100);
+  const billed = cents(p.billed);
+  const priced = (m: InvoiceState['matches'][number]) => (m.expected ?? 0) > 0 && m.status !== 'pass' && m.code !== 'TAX';
+  const freight = inv.matches.filter((m) => m.code === 'BASE' && m.amount > 0);
+  const missing = freight.find((m) => !priced(m));
+  if (missing) return { billed, agreed: null, why: missing.why };
+  if (!inv.matches.some(priced)) return { billed, agreed: null, why: 'No charge on it has a contract price' };
+  return { billed, agreed: cents(p.contract), why: '' };
+}

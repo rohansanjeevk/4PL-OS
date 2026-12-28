@@ -209,8 +209,10 @@ export const mountCascade: Mount3D<CascadeData> = async (el, data, o) => {
   return {
     kind: st.kind,
     update(d) {
+      // the lines and rings take their colours when they are built, so a change of look builds them again too
+      const again = d.c !== built || d.colors !== cur.colors;
       cur = d;
-      if (d.c !== built) build(d);
+      if (again) build(d);
       paint(d);
       st.draw();
     },

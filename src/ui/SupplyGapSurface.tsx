@@ -6,7 +6,8 @@ import type { SupplyPlan } from '@/kernel/supplyplan';
 import { gapSurface, LOAD_STEPS, stepOf, unitsSteps, type ColourBy, type SurfaceCell } from '@/kernel/gapsurface';
 import { cx } from './bits';
 import { LOC } from '@/kernel/ref';
-import { VizFrame, tokenColor } from './viz3d/VizFrame';
+import { VizFrame } from './viz3d/VizFrame';
+import { tokenColor, useTokenColors } from './pagecolour';
 import type { SurfaceData } from './viz3d/surfaceScene';
 
 const loadSurface = () => import('./viz3d/surfaceScene').then((m) => m.mountSurface);
@@ -30,7 +31,7 @@ export function SupplyGapSurface({ sp, P, simulated }: { sp: SupplyPlan; P: (p: 
     },
     [P],
   );
-  const colors = useMemo(() => ({ q: ['--q1', '--q2', '--q3', '--q4', '--q5'].map((v, i) => tokenColor(v, ['#94bbeb', '#6aa2e6', '#3f88df', '#1c62b8', '#0e3a74'][i])), none: tokenColor('--grid', '#e7e4dc'), red: tokenColor('--red', '#bf2f1c'), line: tokenColor('--line', '#dedbd3') }), []);
+  const colors = useTokenColors(() => ({ q: ['--q1', '--q2', '--q3', '--q4', '--q5'].map((v, i) => tokenColor(v, ['#94bbeb', '#6aa2e6', '#3f88df', '#1c62b8', '#0e3a74'][i])), none: tokenColor('--grid', '#e7e4dc'), red: tokenColor('--red', '#bf2f1c'), line: tokenColor('--line', '#dedbd3') }));
   const data: SurfaceData = useMemo(() => ({ s, by, colors, siteName, period: P, describe }), [s, by, colors, P, describe]);
   if (!s.sites.length || !s.periods.length) return null;
   const cells = s.cells.flat();
