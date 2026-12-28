@@ -1,0 +1,29 @@
+// The public invoice check as it ships (#1621): built once for a file of tests and served with the headers it ships with.
+import { createServer } from 'node:http';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { extname, join, normalize } from 'node:path';
+import type { AddressInfo } from 'node:net';
+import { build } from 'vite';
+import { contentSecurityPolicy } from '../../scripts/security-headers.mjs';
+import { ARTIFACT_DIR } from './fixtures';
+
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png' };
+
+export async function checkSite(): Promise<{ url: string; stop: () => void }> {
+  const dir = mkdtempSync(join(tmpdir(), 'check-'));
+  await build({ logLevel: 'error', publicDir: false, build: { outDir: dir, emptyOutDir: true, rollupOptions: { input: { check: join(process.cwd(), 'check.html') } } } });
+  const csp = contentSecurityPolicy(undefined, undefined).replace(/;\s*upgrade-insecure-requests/, '');
+  const server = createServer((req, res) => {
+    const path = normalize(decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname));
+    // the PDF and scan readers are copied beside the pages by scripts/vendor.mjs; the bundle under test has the same copy
+    const file = path === '/check' ? join(dir, 'check.html') : path.startsWith('/vendor/') ? join(ARTIFACT_DIR, path) : path === '/favicon.svg' ? 'public/favicon.svg' : join(dir, path);
+    if (path.includes('..') || !existsSync(file) || !statSync(file).isFile()) return void res.writeHead(404).end();
+    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-security-policy': csp, 'referrer-policy': 'no-referrer' }).end(readFileSync(file));
+  });
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/check`, stop: () => (server.closeAllConnections(), server.close(), rmSync(dir, { recursive: true, force: true })) };
+}
+
+export const csv = (name: string, text: string) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
+export const csvRows = (name: string, rows: string[][]) => csv(name, rows.map((r) => r.map((c) => (/[",\n]/.test(c) ? `"${c.replaceAll('"', '""')}"` : c)).join(',')).join('\n'));

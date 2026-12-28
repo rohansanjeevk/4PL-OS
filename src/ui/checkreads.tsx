@@ -1,7 +1,9 @@
 // What the audit's readers say about a file beside its rows (#1628), and the questions that follow.
-import type { ProspectPack, ProspectRead, ProspectReport } from '@/kernel/prospect';
-import type { RowError } from '@/kernel/sheets';
-import { Btn } from './bits';
+import { useMemo } from 'react';
+import { PROSPECT_FIELDS, prospectTable, type ProspectFile, type ProspectPack, type ProspectRead, type ProspectReport } from '@/kernel/prospect';
+import type { Field, RowError, SheetMapping } from '@/kernel/sheets';
+import { Btn, cx } from './bits';
+import { labelOf } from './freightwords';
 
 type ReadAs = NonNullable<ProspectRead<unknown>['readAs']>;
 type HeldResult = NonNullable<ProspectReport['held']>;
@@ -16,7 +18,7 @@ export function withoutRefusal(r: Pick<ProspectRead<unknown>, 'errors' | 'refuse
 }
 /** Bills sent twice, which a held result still lists, with no amount: its findings are empty. */
 export function sentTwice(r: ProspectReport): { carrier: string; invoice: string; why: string }[] {
-  const seen = new Map(r.queries.filter((q) => q.kind === 'sent-twice').map((q) => [`${q.carrier}|${q.invoice}`, { carrier: q.carrier, invoice: q.invoice, why: `${q.why.replace(/\.$/, '')}.` }] as const));
+  const seen = new Map(r.queries.filter((q) => q.kind === 'sent-twice').map((q) => [`${q.carrier}|${q.invoice}`, { carrier: q.carrier, invoice: q.invoice, why: `${q.why.replace(/, [^\s\d(),]{1,4}\s?[\d,.]*\d(?=\))/, '').replace(/\.$/, '')}.` }] as const));
   return [...seen.values()];
 }
 
@@ -38,6 +40,59 @@ export function ReadAsLine({ r }: { r: ReadAs }) {
         {r.total && part('Bill total', [r.total])}
         {part('Left out', r.leftOut)}
       </ul>
+    </div>
+  );
+}
+
+/** One column to choose, with the file's own headings to choose from. */
+export function ColumnSelect({ field: fl, headers, map, wrong, onMap }: { field: Field; headers: string[]; map: SheetMapping; wrong?: boolean; onMap: (m: SheetMapping) => void }) {
+  return (
+    <label className="text-[11.5px]">
+      <span className={cx(wrong && 'text-red')}>
+        {labelOf(fl.label)}
+        {fl.required ? '' : ' (optional)'}
+      </span>
+      <select className="h-7 w-full rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]" value={map[fl.key] ?? ''} onChange={(e) => onMap({ ...map, [fl.key]: e.target.value })} aria-label={`Column for ${labelOf(fl.label)}`} aria-invalid={wrong || undefined}>
+        <option value="">Not in the file</option>
+        {headers.map((h) => (
+          <option key={h} value={h}>
+            {h}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+const listed = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
+/** What was looked for in the headings and not found, and only the choices that are needed; the rest wait under "More columns". */
+export function ColumnsNeeded({ f, name, rows, map, keys, refused, onMap }: { f: ProspectFile; name: string; rows: string[][]; map: SheetMapping; keys: string[]; refused?: ProspectRead<unknown>['refused']; onMap: (m: SheetMapping) => void }) {
+  const fields = PROSPECT_FIELDS[f].fields;
+  const headers = useMemo(() => prospectTable(rows, f).headers.filter(Boolean), [rows, f]);
+  const label = (x: Field) => labelOf(x.label).toLowerCase();
+  const missing = fields.filter((x) => x.required && !map[x.key]);
+  const select = (x: Field) => <ColumnSelect key={x.key} field={x} headers={headers} map={map} wrong={(x.required && !map[x.key]) || refused?.field === x.key || (!!refused && map[x.key] === refused.column)} onMap={onMap} />;
+  const wrong = refused && fields.find((x) => x.key === refused.field);
+  // one column chosen for two things: either may be the one to change, so both are shown and the reason already says what to do
+  const both = !!refused && fields.filter((x) => map[x.key] === refused.column).length > 1;
+  return (
+    <div className="space-y-3" data-testid={`columns-${f}`}>
+      {refused ? (
+        <p className="text-body text-red" role="alert" data-testid={`refused-${f}`}>
+          {refused.why.replace(/\bEquipment\b/, labelOf('Equipment'))}
+          {!both && ` Choose another column for ${labelOf(wrong?.label ?? refused.field)}, below.`}
+        </p>
+      ) : missing.length > 0 ? (
+        <p className="max-w-[70ch] text-body" role="status">
+          We looked for {listed(missing.map(label))} in the headings of {name} and did not find {missing.length === 1 ? 'it' : 'them'}. Choose the column that holds {missing.length === 1 ? 'it' : 'each'}, or choose another file.
+        </p>
+      ) : (
+        <p className="max-w-[70ch] text-body" role="status">No row of {name} could be read with these columns. Check each one, or choose another file.</p>
+      )}
+      <div className="grid gap-x-3 gap-y-2 sm:grid-cols-2">{fields.filter((x) => keys.includes(x.key)).map(select)}</div>
+      <details>
+        <summary className="cursor-pointer text-[12px] text-muted">More columns</summary>
+        <div className="mt-2 grid gap-x-3 gap-y-2 sm:grid-cols-2">{fields.filter((x) => !keys.includes(x.key)).map(select)}</div>
+      </details>
     </div>
   );
 }
