@@ -34,7 +34,7 @@ ok('a full credit leaves nothing to ask', asked(inv(dispute(), settle(OVER))) ==
 const part = inv(dispute(), settle(3000));
 ok('after a part credit only the rest is asked, to the paisa', asked(part) === 8499.55, String(asked(part)));
 const c = casesFromInvoice(part, ships, none);
-ok('and the case is good to open and says so', c.every((x) => !caseErrors(x).length) && c[0].evidence.some((e) => /credit of 3000\.00 INR/.test(e)), JSON.stringify(c.map((x) => x.evidence)));
+ok('and the case is good to open and says so', c.every((x) => !caseErrors(x).length) && c[0].evidence.some((e) => /credit of ₹3,000: /.test(e)), JSON.stringify(c.map((x) => x.evidence)));
 ok('settled with none, the carrier was right: nothing is asked', asked(inv(dispute(), settle(0))) === 0);
 ok('approved in full without a dispute, it was paid over the contract', asked(inv(approve)) === OVER);
 ok('a line left out of the dispute is still asked', asked(inv(dispute([1], 9999.55), settle(9999.55))) === 1500, String(asked(inv(dispute([1], 9999.55), settle(9999.55)))));
