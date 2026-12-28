@@ -424,8 +424,12 @@ export function mayGoAlone(p: FinanceProposal, inv: InvoiceState | undefined, no
  * step done in both places is recorded once. The step is judged again on the state given: one whose facts have changed
  * is refused. `letter` is the text a person may have edited. An escalation has none: the person acts on the invoice.
  */
-export function stepEvents(p: Pick<FinanceProposal, 'id'>, st: FinanceState, who: string, now: number, letter?: Letter): KernelEvent[] {
-  const cur = financeProposals(st, now).find((x) => x.id === p.id);
+export function stepEvents(p: Pick<FinanceProposal, 'id'>, st: FinanceState, who: string, now: number, letter?: Letter, invoiceId?: string): KernelEvent[] {
+  // scoped to its invoice when the caller knows it: working out every
+  // invoice's step again for each decision is the finance desk's biggest
+  // cost in a practice year, and an invoice's step reads only its own
+  // lines, thread and cases (#1627)
+  const cur = (invoiceId ? financeProposalsFor(st, now, new Set([invoiceId])) : financeProposals(st, now)).find((x) => x.id === p.id);
   const inv = cur && st.invoices.find((i) => i.id === cur.invoiceId);
   if (!cur || !inv) throw new Error('The invoice has changed since this was proposed. Look at the new proposal.');
   if (cur.step === 'escalate') throw new Error('This one needs your judgement: decide it on the invoice.');
