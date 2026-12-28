@@ -13,7 +13,8 @@ import type { Position } from '@/kernel/inventory';
 import { supplierName, tierOf, type Stake, type SupplyMap } from '@/kernel/suppliers';
 import { CLIENT } from '@/kernel/ref';
 import { cx } from './bits';
-import { VizFrame, tokenColor, useReducedMotion } from './viz3d/VizFrame';
+import { VizFrame, useReducedMotion } from './viz3d/VizFrame';
+import { tokenColor, useTokenColors } from './pagecolour';
 import type { CascadeData } from './viz3d/cascadeScene';
 import { placeAround, type Box } from './viz3d/names';
 
@@ -80,7 +81,7 @@ export function RiskCascade({ results, ships, shockDays, recoveryDays, nameOf, s
     for (const n of c?.nodes ?? []) m[n.key] = n.scope === 'client' ? `Client: ${CLIENT[n.subject]?.short ?? n.subject}` : n.scope === 'supplier' ? `Supplier: ${supplierName(supply.map, n.subject, supply.named)}` : `${RISK_SCOPE_LABEL[n.scope]}: ${n.subject ? nameOf(n.scope, n.subject) : 'not recorded'}`;
     return m;
   }, [c, nameOf, supply.map, supply.named]);
-  const colors = useMemo(() => ({ red: tokenColor('--red', '#bf2f1c'), amber: tokenColor('--amber', '#a8660a'), ok: tokenColor('--ok', '#2b7a4b'), line: tokenColor('--line', '#dedbd3'), muted: tokenColor('--muted', '#60646b'), ink: tokenColor('--ink', '#17191c') }), []);
+  const colors = useTokenColors(() => ({ red: tokenColor('--red', '#bf2f1c'), amber: tokenColor('--amber', '#a8660a'), ok: tokenColor('--ok', '#2b7a4b'), line: tokenColor('--line', '#dedbd3'), muted: tokenColor('--muted', '#60646b'), ink: tokenColor('--ink', '#17191c') }));
   const data: CascadeData | null = useMemo(() => (c ? { c, day, names, colors, canPick } : null), [c, day, names, colors, canPick]);
   if (!canPick.size) return null;
   const out = c ? outAt(c, day) : [];

@@ -103,6 +103,15 @@ test('what to decide, a client left unnamed, and a question no record answers', 
   await dlg.getByRole('button', { name: 'Page', exact: true }).click();
   await expect(dlg.getByRole('img', { name: /^Map: \d+ shipments/ })).toBeVisible();
   await shot(page, 'map');
+  // the map takes its colours from the page: a change of look while it is open draws it again (#1585)
+  const ground = () => dlg.getByRole('img', { name: /^Map: \d+ shipments/ }).evaluate((c) => [...(c as HTMLCanvasElement).getContext('2d')!.getImageData(2, 2, 1, 1).data].slice(0, 3).join());
+  const panel = () => dlg.evaluate((d) => { const i = d.appendChild(document.createElement('i')); i.style.color = 'var(--panel)'; const c = getComputedStyle(i).color.match(/\d+/g)!.slice(0, 3).join(); i.remove(); return c; });
+  const was = await ground();
+  expect(was).toBe(await panel());
+  await page.evaluate(() => { const s = document.head.appendChild(document.createElement('style')); s.id = 'other-look'; s.textContent = ':root[data-look=other] { --panel: rgb(1, 90, 60); }'; document.documentElement.dataset.look = 'other'; });
+  await expect.poll(ground).toBe('1,90,60');
+  await page.evaluate(() => { delete document.documentElement.dataset.look; document.getElementById('other-look')!.remove(); });
+  await expect.poll(ground).toBe(was);
   await ask('margin by client');
   await expect(dlg).toContainText('Shows cost or margin: for your team, not for a client');
   await shot(page, 'margin');

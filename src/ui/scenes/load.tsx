@@ -41,9 +41,12 @@ export function useScene<P>(file: SceneFile<P>, wanted: boolean, late = true): C
     if (!wanted || file.ready) return;
     let on = true;
     let slow = false;
-    const timer = setTimeout(() => {
-      slow = true;
-      if (on) setAt('none');
+    // a page busy with other work runs this late, with the file already here: one more short wait lets the file go first
+    let timer = setTimeout(() => {
+      timer = setTimeout(() => {
+        slow = true;
+        if (on) setAt('none');
+      }, 100);
     }, SLOW);
     file.load().then(
       (m) => {
