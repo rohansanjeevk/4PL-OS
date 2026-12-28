@@ -691,13 +691,15 @@ export const GST_RATES = [5, 12, 18];
  * puts port services at 18%, so a sea invoice usually has both. This is what is usual, not a ruling: what fits none of it is only asked about.
  */
 const GST_12_ENDED = Date.UTC(2025, 8, 21, 18, 30); // midnight in India
+/** The rates freight could usually carry on a day. */
+export const gstRatesOn = (date: number) => GST_RATES.filter((r) => r !== 12 || date < GST_12_ENDED);
 type Billed = readonly { code: ChargeCode; amount: number }[];
 const taxOn = (lines: Billed) => lines.reduce((a, l) => a + (l.code === 'TAX' ? l.amount : 0), 0);
 /** The usual ways GST is worked on a freight invoice, and the tax each comes to: one rate on everything, or freight and the rest apart. */
 function gstWays(lines: Billed, date: number): { tax: number; pct: number | null; text: string }[] {
   const sum = (f: (c: ChargeCode) => boolean) => lines.reduce((a, l) => a + (l.code !== 'TAX' && f(l.code) ? l.amount : 0), 0);
   const all = sum(() => true);
-  const rates = GST_RATES.filter((r) => r !== 12 || date < GST_12_ENDED);
+  const rates = gstRatesOn(date);
   const out: { tax: number; pct: number | null; text: string }[] = rates.map((r) => ({ tax: (all * r) / 100, pct: r, text: `GST ${r}% on freight of ${exactMoney(all, 'INR')}` }));
   // a fuel surcharge is taxed with the freight, or as a charge of its own
   for (const low of new Set([sum((c) => c === 'BASE'), sum((c) => c === 'BASE' || c === 'FUEL')])) {

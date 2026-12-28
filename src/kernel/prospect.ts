@@ -12,7 +12,7 @@
 // Pure: the screen (ui/ProspectAudit.tsx) reads the files with the spreadsheet importer and shows the report.
 import type { KernelEvent, LegState, MilestoneCode, Mode, ShipmentState } from './types';
 import { exactMoney, rateMoney } from './intl';
-import { CHARGE_LABEL, chargeFromText, conv, matchInvoices, money, projectAudit, toleranceFor, totalGap, type ChargeCode, type Invoice, type InvoiceLine, type LineMatch, type RateCard, type RateCharge } from './audit';
+import { CHARGE_LABEL, chargeFromText, conv, gstRatesOn, matchInvoices, money, projectAudit, toleranceFor, totalGap, type ChargeCode, type Invoice, type InvoiceLine, type LineMatch, type RateCard, type RateCharge } from './audit';
 import { fxRate, type Ccy, type LoadState } from './orders';
 import type { ExtraCharge } from './surcharges';
 import { resolveLocation } from './intake';
@@ -1040,6 +1040,7 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
   const uncoded = new Map<string, { charge: string; at: number }[]>();
   for (const inv of matched.invoices) for (const m of inv.matches) if (m.code === 'OTHER' && m.shipmentId && !inv.duplicateOf) uncoded.set(`${inv.partyId}|${m.shipmentId}`, [...(uncoded.get(`${inv.partyId}|${m.shipmentId}`) ?? []), { charge: m.description, at: inv.receivedAt }]);
   const flaggedLines = new Set<string>();
+  const taxed = pack.lines.some((l) => l.code === 'TAX');
   // most other bills in the file have one row each, so a second row with the same number is the bill again
   const single = [...rowsEach.values()].filter((v) => v === 1).length;
   const repeatedRow = (l: Placed) => single > 0 && single * 5 >= rowsEach.size * 4 - 4 && (rowsEach.get(billKey(l)) ?? 1) > 1;
@@ -1183,8 +1184,8 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
             if (above > conv(toleranceFor(m.code, inr(least, inv.ccy)), 'INR', inv.ccy)) add(kind, above, `${m.why}, which is ${money(m.expected ?? 0, inv.ccy)}; the minimum charge is ${money(least, inv.ccy)}. Billed ${money(m.amount, inv.ccy)}, the contract supports ${money(least, inv.ccy)}`, least);
             break;
           }
-          // no tax anywhere on the bill, and exactly the rate with a usual tax on it: the amount may hold the tax
-          const withTax = kind === 'rate' && inv.ccy === 'INR' && !inv.lines.some((l) => l.code === 'TAX') && m.expected ? [5, 12, 18].find((p) => Math.abs(m.amount / m.expected! - 1 - p / 100) < 0.0005) : undefined;
+          // no tax anywhere in the file, and exactly the rate with a usual tax on it: the amount may hold the tax
+          const withTax = kind === 'rate' && inv.ccy === 'INR' && !taxed && !parties.get(inv.partyId)?.reverseCharge && m.expected ? gstRatesOn(inv.date).find((p) => Math.abs(m.amount / m.expected! - 1 - p / 100) < 0.0005) : undefined;
           if (withTax) {
             ask('rate', m.variance, `Billed ${exactMoney(m.amount, inv.ccy)}, which is the agreed ${exactMoney(m.expected ?? 0, inv.ccy)} with ${withTax}% on it. The file shows no tax: does the amount include GST?`);
             break;
