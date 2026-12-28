@@ -10,7 +10,7 @@ import { readFileRows } from './xlsx';
 import { SheetImport } from './SheetImport';
 import { useEvolution } from '@/kernel/evolution';
 import { runModule } from '@/kernel/sandbox';
-import { buildIndex, mappedCandidate, genericCandidate, parseCsv, postable, resolve, sampleEmail, sampleFile, TEMPLATES, type Candidate, type GenericMapping, type RefType, type StagingItem } from '@/kernel/intake';
+import { buildIndex, locationChoices, mappedCandidate, genericCandidate, parseCsv, postable, resolve, sampleEmail, sampleFile, TEMPLATES, type Candidate, type GenericMapping, type RefType, type StagingItem } from '@/kernel/intake';
 import { senderOf, stageText } from '@/kernel/intakedesk';
 import { connectorsHere, gmailSearch, gmailThreadText, type MailThread } from '@/kernel/ai';
 import { extractText } from '@/kernel/aitasks';
@@ -212,7 +212,11 @@ function Review({ item, note }: { item: StagingItem; note: React.ReactNode }) {
                   <td className="tnum whitespace-nowrap px-2 py-1.5" title={c.at ? absAt(c.at, c.location) : undefined}>
                     {c.at ? abs(c.at) : <span className="text-red">{c.rawAt || '—'}</span>}
                   </td>
-                  <td className="px-2 py-1.5">{c.location ? LOC[c.location]?.name : <span className="text-muted">{c.rawLocation || '—'}</span>}</td>
+                  <td className="px-2 py-1.5">{c.location ? LOC[c.location]?.name : <span className="text-muted">{c.rawLocation || '—'}</span>}
+                    {!done && !c.location && c.rawLocation && locationChoices(c.rawLocation).length > 0 && <select value="" onChange={e => e.target.value && patch(c.row, { location: e.target.value })} aria-label={`Choose a place for row ${c.row}`} className="mt-0.5 block h-6 max-w-[220px] rounded-[3px] border border-line bg-raise text-[12px]">
+                      <option value="">Choose a place…</option>{locationChoices(c.rawLocation).map(id => <option key={id} value={id}>{LOC[id]?.name ?? id} ({LOC[id]?.code ?? id})</option>)}
+                    </select>}
+                  </td>
                   <td className="px-2 py-1.5">
                     {s ? (
                       <button className="mono text-left hover:underline" onClick={() => ui.select(s.id)}>

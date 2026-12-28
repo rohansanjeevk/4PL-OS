@@ -1,4 +1,4 @@
-import { csvCell } from '@/kernel/feed';
+import { paymentCsv } from '@/kernel/paymentexport';
 import { describe, example, parseSchedule, type Schedule } from '@/kernel/freetime';
 import { shown } from '@/kernel/teamkind';
 import { PayablesView } from './Payables';
@@ -16,6 +16,7 @@ const BeforePaying = lazy(() => import('./BeforePaying').then((m) => ({ default:
 // how this person usually decides a charge like this (#1413) loads with an invoice in review
 const InvoiceHabit = lazy(() => import('./HabitLines').then((m) => ({ default: m.InvoiceHabit })));
 import { PriceSteps } from './PriceSteps';
+import { SettleDispute } from './SettleDispute';
 import { InvoiceScene } from './InvoiceScene';
 import { Dnd } from './Dnd';
 import { ContractReader } from './ContractReader';
@@ -327,11 +328,7 @@ function Invoices({ openId, onRates }: { openId: string | null; onRates: () => v
             disabled={!approvedNotExported.length || !k.canWrite}
             onClick={async () => {
               const batch = await k.exportInvoices(approvedNotExported.map((i) => i.id));
-              const rows = [['Batch', 'Carrier', 'Invoice', 'Date', 'Currency', 'Billed', 'Approved', 'INR', 'Shipments'].join(',')];
-              for (const i of approvedNotExported)
-                // carrier names and invoice numbers come from carriers' documents: quoted, and never run as a formula (#487)
-                rows.push([batch, PARTY[i.partyId]?.name ?? '', i.number, new Date(i.date).toISOString().slice(0, 10), i.ccy, i.total.toFixed(2), (i.approvedAmount ?? i.total).toFixed(2), conv(i.approvedAmount ?? i.total, i.ccy, 'INR').toFixed(0), [...new Set(i.matches.map((m) => shipOf(k, m.shipmentId)?.plan.ref).filter(Boolean))].join(' ')].map((v) => csvCell(v)).join(','));
-              setExported(rows.join('\n'));
+              setExported(paymentCsv(batch, approvedNotExported, { toInr: (v, ccy) => conv(v, ccy, 'INR'), carrier: (id) => PARTY[id]?.name, ref: (id) => shipOf(k, id)?.plan.ref }));
             }}
           >
             Export {approvedNotExported.length} approved
@@ -412,7 +409,6 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
   const [ovReason, setOvReason] = useState('');
   const [disputing, setDisputing] = useState(false);
   const [lead, setLead] = useState<Lead>(null); // this person usually accepts a charge like this, so that comes first (#1413)
-  const [credit, setCredit] = useState(inv.dispute ? String(inv.dispute.amount.toFixed(2)) : '');
   const flagged = inv.matches.filter((m) => m.status === 'over' || m.status === 'included' || m.status === 'unexpected' || m.status === 'duplicate');
   const blocking = inv.matches.filter((m) => m.status === 'no-evidence' || m.status === 'unmatched');
   const open = inv.status === 'Clean' || inv.status === 'Review';
@@ -604,20 +600,7 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
             </Btn>
           </>
         )}
-        {inv.status === 'Disputed' && (
-          <>
-            <label className="flex items-center gap-1.5 text-[12.5px]">
-              Credit received ({inv.ccy})
-              <input value={credit} onChange={(e) => setCredit(e.target.value)} inputMode="decimal" className="h-7 w-28 rounded-[4px] border border-line bg-raise px-2 text-right text-[16px] sm:text-[12.5px]" />
-            </label>
-            <Btn kind="solid" disabled={busy || sodBlocked || !(Number(credit) >= 0) || !k.canWrite} onClick={() => run(() => k.settleDispute(inv, Number(credit), 'Credit note received'))}>
-              Settle and approve {money(inv.total - (Number(credit) || 0), inv.ccy)}
-            </Btn>
-            <Btn disabled={busy || sodBlocked || !k.canWrite} onClick={() => run(() => k.settleDispute(inv, 0, 'Carrier provided support; paid in full'))}>
-              Carrier was right: pay in full
-            </Btn>
-          </>
-        )}
+        {inv.status === 'Disputed' && <SettleDispute key={inv.id} inv={inv} off={sodBlocked || !k.canWrite} />}
         {(inv.status === 'Approved' || inv.status === 'Exported') && <span className="text-[12.5px] text-muted">{inv.status === 'Exported' ? `Exported in ${inv.exportBatch}` : 'Approved, waiting for the next payment export.'}</span>}
       </div>
       {disputing && <DisputeDialog inv={inv} onClose={() => setDisputing(false)} />}

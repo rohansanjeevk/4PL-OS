@@ -1,28 +1,36 @@
 // Rows of an uploaded sheet to weekly diesel prices, market figures, tolls and tariff lines, each with every row's problems. Apart from
 // the modules that use those figures, because they load at the start and a sheet is read only when somebody opens one (#1392).
 import type { Ccy } from './orders';
-import { missingFields, sheetDate, toRecords, type RowError, type SheetMapping } from './sheets';
+import { checkedSheetDate, missingFields, sheetDate, toRecords, type RowError, type SheetMapping } from './sheets';
+import { dateStyle, isAmbiguous } from './sheetclean';
 import { LOC } from './ref';
-import { resolveLocation } from './intake';
+import { locationProblem, resolveLocation } from './intake';
 import { modeOfUnit, type IndexEntry } from './spend';
 import { weekLabel, weekStart, type DieselPrice } from './surcharges';
 import { marketRef, unitFromText } from './market';
 import { placeName, tollErrors, tollKey, truckFromText, type TollEntry } from './shouldcost';
 import { digits, fmtCode, lineErrors, type TariffLine } from './tariff';
 
+const styleOf = (records: { row: number; r: Record<string, string> }[], mapping: SheetMapping, key: string) => {
+  const d = dateStyle(records.map(({ row, r }) => ({ row, v: r[mapping[key]] ?? '' })));
+  return d.state === 'known' ? d.style : undefined;
+};
+const dateProblem = (raw: string) => isAmbiguous(raw) ? `date "${raw}" could be day first or month first; choose the date order` : `unreadable date "${raw}"`;
+
 /** Rows of weekly diesel prices. A date anywhere in a week stands for that week; a second row for a week is an error. */
 export function readDiesel(rows: string[][], m: SheetMapping): { prices: DieselPrice[]; errors: RowError[]; rows: number } {
   const { records } = toRecords(rows);
+  const style = styleOf(records, m, 'week');
   const miss = missingFields(m, 'diesel');
   if (miss.length) return { prices: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
   const out = new Map<number | string, DieselPrice>();
   const errors: RowError[] = [];
   for (const { row, r } of records) {
     const g = (k: string) => (m[k] ? (r[m[k]] ?? '') : '');
-    const t = sheetDate(g('week'), 'Asia/Kolkata');
+    const t = checkedSheetDate(g('week'), 'Asia/Kolkata', style);
     const v = Number(g('price').replace(/[,\s₹]/g, '').replace(/(inr|\/l|per litre|\/litre)$/i, ''));
     const err: string[] = [];
-    if (t == null) err.push(`unreadable date "${g('week')}"`);
+    if (t == null) err.push(dateProblem(g('week')));
     if (!(v >= 1 && v <= 1000)) err.push(`price "${g('price')}" is not ₹ per litre between 1 and 1,000`);
     if (err.length || t == null) {
       errors.push(...err.map((msg) => ({ row, msg })));
@@ -33,7 +41,7 @@ export function readDiesel(rows: string[][], m: SheetMapping): { prices: DieselP
     const placeText = g('place').trim();
     const place = placeText ? resolveLocation(placeText) : undefined;
     if (placeText && !place) {
-      errors.push({ row, msg: `unknown place "${placeText}"` });
+      errors.push({ row, msg: locationProblem(placeText) });
       continue;
     }
     const key = place ? `${place}|${ws}` : ws;
@@ -50,12 +58,13 @@ const CCYS: Ccy[] = ['INR', 'USD', 'EUR'];
 /** Rows of a market sheet to figures, with every row's problems. Places by id, code or name; '*' (or all) for a trend index over every lane. */
 export function readMarket(rows: string[][], m: SheetMapping): { entries: IndexEntry[]; errors: RowError[]; rows: number } {
   const { records } = toRecords(rows);
+  const style = styleOf(records, m, 'date');
   const miss = missingFields(m, 'market');
   if (miss.length) return { entries: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
   const place = (t: string) => resolveLocation(t);
   // the calendar day as written, at UTC midnight, as the hand-entry form stores it (so both give the same ref)
   const date = (t: string) => {
-    const v = sheetDate(t, 'Asia/Kolkata');
+    const v = checkedSheetDate(t, 'Asia/Kolkata', style);
     if (v == null) return undefined;
     const d = new Date(v + 5.5 * 3600e3);
     return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
@@ -74,8 +83,8 @@ export function readMarket(rows: string[][], m: SheetMapping): { entries: IndexE
     const toRaw = get('destination');
     const from = unit === 'index' && all(fromRaw || '*') ? '*' : place(fromRaw);
     const to = unit === 'index' && all(toRaw || '*') ? '*' : place(toRaw);
-    if (!from) err.push(`unknown place "${fromRaw}"`);
-    if (!to) err.push(`unknown place "${toRaw}"`);
+    if (!from) err.push(locationProblem(fromRaw));
+    if (!to) err.push(locationProblem(toRaw));
     if ((from === '*') !== (to === '*')) err.push('a trend index is for one lane or for every lane, so give both places or neither');
     if (from === '*' && !get('mode')) err.push('a trend index for every lane needs its mode (ocean, air or road)');
     const value = Number(get('value').replace(/[,\s₹$€]/g, '').replace(/(inr|usd|eur)$/i, ''));
@@ -84,7 +93,7 @@ export function readMarket(rows: string[][], m: SheetMapping): { entries: IndexE
     const ccy = (ccyRaw ? CCYS.find((x) => x === ccyRaw) : 'INR') as Ccy | undefined;
     if (!ccy) err.push(`currency "${get('currency')}" is not INR, USD or EUR`);
     const asOf = date(get('date'));
-    if (asOf == null) err.push(`unreadable date "${get('date')}"`);
+    if (asOf == null) err.push(dateProblem(get('date')));
     const modeRaw = get('mode').toLowerCase();
     const mode = modeRaw ? (['ocean', 'air', 'road'] as const).find((x) => x === modeRaw) : undefined;
     if (modeRaw && !mode) err.push(`mode "${get('mode')}" is not ocean, air or road`);
@@ -123,6 +132,7 @@ export function readMarket(rows: string[][], m: SheetMapping): { entries: IndexE
 /** Rows of tolls per lane and truck. A second row for the same lane and truck is an error. */
 export function readTolls(rows: string[][], m: SheetMapping): { tolls: TollEntry[]; errors: RowError[]; rows: number } {
   const { records } = toRecords(rows);
+  const style = styleOf(records, m, 'checked');
   const miss = missingFields(m, 'tolls');
   if (miss.length) return { tolls: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
   const out = new Map<string, TollEntry>();
@@ -135,14 +145,14 @@ export function readTolls(rows: string[][], m: SheetMapping): { tolls: TollEntry
     const toll = Number(g('toll').replace(/[,\s₹]/g, '').replace(/(inr|rs\.?)$/i, ''));
     const pl = g('plazas').trim();
     const plazas = pl ? Number(pl) : undefined;
-    const checkedAt = sheetDate(g('checked'), 'Asia/Kolkata');
+    const checkedAt = checkedSheetDate(g('checked'), 'Asia/Kolkata', style);
     const err: string[] = [];
-    if (!from) err.push(`unknown place "${g('from')}"`);
-    if (!to) err.push(`unknown place "${g('to')}"`);
+    if (!from) err.push(locationProblem(g('from')));
+    if (!to) err.push(locationProblem(g('to')));
     if (!truck) err.push(`unknown truck "${g('truck')}"; use Tata 407, 20 ft SXL or 32 ft MXL`);
     if (!(toll >= 0 && toll <= 1e6) || g('toll').trim() === '') err.push(`toll "${g('toll')}" is not ₹ a trip`);
     if (plazas != null && !(Number.isInteger(plazas) && plazas >= 0 && plazas <= 200)) err.push(`plazas "${pl}" is not a whole number`);
-    if (checkedAt == null) err.push(`unreadable date "${g('checked')}"`);
+    if (checkedAt == null) err.push(dateProblem(g('checked')));
     if (err.length || !from || !to || !truck || checkedAt == null) {
       errors.push(...err.map((msg) => ({ row, msg })));
       continue;

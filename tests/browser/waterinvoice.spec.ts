@@ -27,7 +27,7 @@ test('the scene says what the price steps say', async ({ app }) => {
   const scene = page.getByTestId('water-invoice');
   await expect(page.getByTestId('price-steps')).toBeVisible();
   await expect(scene).toHaveCount(0); // Current
-  await look(app, 'The Mix'); // where Freight audit is Engraved Ledger
+  await look(app, 'The Mix'); // where Freight audit is Engraved Ledger, with a scene of its own
   await expect(page.locator('html')).toHaveAttribute('data-look', 'mix');
   await expect(scene).toHaveCount(0);
   await look(app, 'The Waterline');
@@ -79,7 +79,7 @@ for (const how of ['fails', 'never comes'] as const)
     await main.getByRole('button', { name: /over contract/ }).first().click();
     await expect(page.getByTestId('price-steps')).toBeVisible();
     expect(asked, 'the file was asked for').toBeGreaterThan(0);
-    await expect(page.getByTestId('water-invoice-space')).toHaveCount(0);
+    await expect(page.getByTestId('invoice-space')).toHaveCount(0);
     await expect(page.getByTestId('water-invoice')).toHaveCount(0);
     await expect(page.locator('main').getByRole('alert')).toHaveCount(0);
   });
@@ -98,7 +98,7 @@ for (const width of [1440, 390])
     await main.getByRole('button', { name: /over contract/ }).first().click();
     await page.setViewportSize({ width, height: 900 });
     await look(app, 'The Waterline');
-    await expect(page.getByTestId('water-invoice-space')).toBeVisible();
+    await expect(page.getByTestId('invoice-space')).toBeVisible();
     const top = () => page.getByTestId('price-steps').evaluate((e) => Math.round(e.getBoundingClientRect().top));
     const before = await top();
     send();

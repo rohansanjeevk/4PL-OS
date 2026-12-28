@@ -19,6 +19,7 @@ import { CLIENT, LOC } from './ref';
 import { hash } from './ids';
 import type { FamilyId } from './eventfamily';
 import type { ShipperPlanning } from './practiceshipper';
+import type { DateStyle } from './sheetclean';
 
 export type ConnectorEntity = 'orders' | 'items';
 export const ENTITY_SHEET: Record<ConnectorEntity, SheetKind> = { orders: 'orders', items: 'products' };
@@ -45,6 +46,10 @@ export interface Connection {
   entity: ConnectorEntity;
   mapping: SheetMapping; // OS field key -> the connector's field name
   paused: boolean;
+  /** A person’s choice for columns that cannot settle their own order. */
+  dateStyle?: DateStyle;
+  /** Exact source text a person has matched to a known place, for this connection only. */
+  placeAliases?: Record<string, string>;
 }
 export interface SyncRun {
   connectionId: string;
@@ -143,6 +148,8 @@ export function connectionErrors(c: Connection): string[] {
   if (!/^[a-z0-9-]{1,40}$/.test(c.id)) e.push('The connection id is not valid.');
   if (!c.name.trim() || c.name.length > 80) e.push('Give the connection a name of at most 80 characters.');
   if (c.entity !== 'orders' && c.entity !== 'items') e.push('A connection reads orders or items.');
+  if (c.dateStyle != null && c.dateStyle !== 'dmy' && c.dateStyle !== 'mdy') e.push('Choose day first or month first for dates.');
+  if (c.placeAliases != null && (typeof c.placeAliases !== 'object' || Array.isArray(c.placeAliases) || Object.entries(c.placeAliases).length > 100 || Object.entries(c.placeAliases).some(([raw, id]) => !raw.trim() || raw.length > 160 || typeof id !== 'string' || !LOC[id]))) e.push('A saved place alias must name a known place.');
   if (Object.keys(c.mapping).length > 40 || Object.values(c.mapping).some((v) => typeof v !== 'string' || v.length > 80)) e.push('The mapping is not valid.');
   return e;
 }
@@ -183,7 +190,15 @@ export function readRecords(c: Connection, records: ExternalRecord[], ctx: { ord
   const base = { connectionId: c.id, entity: c.entity, test, fetched: records.length, attempts, ...(records.length ? { columns: recordFields(records) } : {}), ...(Object.keys(dates).length ? { dates } : {}) };
   const bad = mappingErrors(c.mapping, c.entity, recordFields(records));
   if (records.length && bad.length) return { run: { ...base, taken: 0, already: 0, refused: [{ row: 1, msg: bad.join('; ') }], refusedCount: records.length }, orders: [], products: [] };
-  const rows = toRows(records);
+  const fixed = c.entity === 'orders' && c.placeAliases ? records.map(r => {
+    const next = { ...r };
+    for (const key of ['origin', 'destination']) {
+      const field = c.mapping[key], value = field && r[field], id = value && c.placeAliases?.[value.trim().toLowerCase()];
+      if (field && id && LOC[id]) next[field] = id;
+    }
+    return next;
+  }) : records;
+  const rows = toRows(fixed);
   const refOf = (row: number) => {
     const r = records[row - 2];
     const f = c.mapping[c.entity === 'orders' ? 'po' : 'sku'];
@@ -191,7 +206,7 @@ export function readRecords(c: Connection, records: ExternalRecord[], ctx: { ord
   };
   const refusedOf = (errors: RowError[]) => errors.map((e) => ({ row: e.row, ref: refOf(e.row), msg: e.msg }));
   if (c.entity === 'orders') {
-    const r = readOrders(rows, c.mapping, ctx.orders);
+    const r = readOrders(rows, c.mapping, ctx.orders, c.dateStyle);
     const already = r.errors.filter((e) => / already exists$/.test(e.msg));
     const refused = refusedOf(r.errors.filter((e) => !/ already exists$/.test(e.msg)));
     return { run: { ...base, taken: r.orders.length, already: already.length, refused: refused.slice(0, MAX_REFUSED_LOGGED), refusedCount: rowsIn(refused) }, orders: r.orders, products: [] };
