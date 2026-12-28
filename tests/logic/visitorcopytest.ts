@@ -76,6 +76,10 @@ fresh(); enter({ user: person(true) });
 await connect(200);
 enter({ user: person(true), dbMs: 400, userMs: 350 });
 { const r = await took(() => connect(50)); ok('a team member on a slow line is never put in an empty copy: the wait goes on past its end', r.b.mode === 'shared' && r.ms >= 390, `${r.b.mode} ${r.ms} ms`); }
+kept.delete('fourpl.sharedOpened'); kept.set('fourpl.team', '1');
+enter({ user: null, db: false });
+{ const r = await Promise.race([connect(50).then(() => 'opened'), wait(300).then(() => 'asks')]); ok('the name the first version used still counts', r === 'asks'); }
+kept.delete('fourpl.team'); kept.set('fourpl.sharedOpened', '1');
 enter({ user: null, db: false });
 { const r = await Promise.race([connect(50).then(() => 'opened'), wait(300).then(() => 'asks')]); ok('nor when the store says no: they are asked first', r === 'asks'); }
 enter({ user: person(true), dbMs: 300, userMs: 5 });

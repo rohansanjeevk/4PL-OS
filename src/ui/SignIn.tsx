@@ -9,7 +9,7 @@ import { setSampleProvider } from '@/kernel/ai';
 import { claudeProxy } from '@/kernel/providers/claude-proxy';
 import { Btn } from './bits';
 import { ClientPortal, Loading } from './screens';
-import { CheckingSignIn, SignInCard } from './SignInGate';
+import { CheckingSignIn, SignInCard, TryIt } from './SignInGate';
 
 type State =
   | { s: 'checking' }
@@ -176,6 +176,7 @@ function SignedOut({ sb }: { sb: SupabaseClient }) {
           {mode === 'in' ? 'Start a free workspace' : 'Sign in instead'}
         </button>
       </p>
+      <TryIt />
     </>
   );
 }
