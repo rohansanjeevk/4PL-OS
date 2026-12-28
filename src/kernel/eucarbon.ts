@@ -295,10 +295,10 @@ export function carbonFindings(lines: readonly CarbonLine[], sandbox: boolean): 
       amount: x.ask,
       amountInr: r2(conv(x.ask, x.ccy, 'INR')),
       evidence: [
-        `Line ${x.n} billed ${money(x.billed, x.ccy)} for ${SCHEME_LABEL[x.scheme]}${x.lane ? `, ${x.lane}` : ''}${x.departedAt ? `, departed ${iso(x.departedAt)}` : ''}`,
+        `Line ${x.n} billed ${exactMoney(x.billed, x.ccy)} for ${SCHEME_LABEL[x.scheme]}${x.lane ? `, ${x.lane}` : ''}${x.departedAt ? `, departed ${iso(x.departedAt)}` : ''}`,
         ...(x.outsideEu ? ['Neither the loading nor the discharge port is in the EU or EEA'] : []),
-        `Contract: ${x.contract ? `${money(x.contract, x.ccy)}. ` : ''}${x.contractWhy}`,
-        `${money(x.billed, x.ccy)} billed less ${money(x.billed - x.ask, x.ccy)} allowed = ${money(x.ask, x.ccy)}`,
+        `Contract: ${x.contract ? `${exactMoney(x.contract, x.ccy)}. ` : ''}${x.contractWhy}`,
+        `${exactMoney(x.billed, x.ccy)} billed less ${exactMoney(x.billed - x.ask, x.ccy)} allowed = ${exactMoney(x.ask, x.ccy)}`,
       ],
       at: x.date,
       lines: [{ invoiceId: x.invoiceId, invoiceNumber: x.number, n: x.n }],

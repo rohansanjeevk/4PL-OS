@@ -29,11 +29,13 @@ import { LOC, PARTY } from './ref';
 import { newNumbers } from './briefing';
 
 
+const r2 = (v: number) => Math.round(v * 100) / 100;
 /** The lines a dispute is about: the same set the dispute dialog and the overbilled total use. */
 export const FLAGGED = new Set(['over', 'included', 'unexpected', 'duplicate']);
 export const flaggedLines = (inv: InvoiceState) => inv.matches.filter((m) => FLAGGED.has(m.status));
-
-const r2 = (v: number) => Math.round(v * 100) / 100;
+const disputedOn = (m: LineMatch) => r2(Math.max(0, m.variance));
+/** What a dispute of this invoice asks back: the letter's total, and the figure on the button that opens it (#1589). */
+export const disputedTotal = (inv: InvoiceState) => r2(flaggedLines(inv).reduce((a, m) => a + disputedOn(m), 0));
 
 export interface PackTime {
   label: string;
@@ -196,7 +198,7 @@ export function buildPack(inv: InvoiceState, ctx: PackContext): DisputePack {
   const lines: PackLine[] = [];
   for (const m of flaggedLines(inv)) {
     // what is payable is what is left, so the three amounts add up as printed (#1574)
-    const disputed = r2(Math.max(0, m.variance));
+    const disputed = disputedOn(m);
     const line: PackLine = { n: m.n, code: m.code, description: m.description, ref: m.ref, status: m.status, billed: m.amount, payable: r2(m.amount - disputed), disputed, why: m.why, times: [], missing: [] };
     lines.push(line);
     const s = m.shipmentId ? ctx.shipments.get(m.shipmentId) : undefined;
@@ -273,7 +275,7 @@ export function buildPack(inv: InvoiceState, ctx: PackContext): DisputePack {
     partyId: inv.partyId,
     date: inv.date,
     ccy: inv.ccy,
-    amount: +lines.reduce((a, l) => a + l.disputed, 0).toFixed(2),
+    amount: disputedTotal(inv),
     lines,
     attached,
     missing: lines.flatMap((l) => l.missing.map((what) => ({ line: l.n, what }))),

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, PARTY } from '@/kernel/ref';
-import { money } from '@/kernel/audit';
+import { aboutRate, rateMoney } from '@/kernel/intl';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { collectPrices, compareWithCards, ownIndex, OWN_INDEX_SOURCE, SERIES, SERIES_LABEL, THIN_MIN_CARRIERS, THIN_MIN_PRICES, unitText, type IndexCell, type PriceSeries } from '@/kernel/ownindex';
 import { cx, Empty, Intro, PageHead } from './bits';
@@ -10,7 +10,7 @@ import { Def } from './Explore';
 const D = 864e5;
 const place = (id: string) => LOC[id]?.name ?? id;
 const MODE: Record<string, string> = { ocean: 'Ocean', air: 'Air', road: 'Road' };
-const inr = (v: number) => money(v, 'INR');
+const inr = (v: number) => aboutRate(v, 'INR'); // every figure here is a price per unit
 const WEEKS = [4, 12, 26] as const;
 const MAX_ROWS = 200;
 
@@ -152,7 +152,7 @@ export function OwnIndexView() {
                     {b.contracts.map((c) => (
                       <tr key={c.carrier} className="tnum border-b border-line2">
                         <td className="py-1">{PARTY[c.carrier]?.name ?? c.carrier}</td>
-                        <td className="text-right">{money(c.rate, c.ccy)}</td>
+                        <td className="text-right">{rateMoney(c.rate, c.ccy)}</td>
                         <td className="text-right text-muted">{c.ccy !== 'INR' ? inr(c.inIndexCcy) : ''}</td>
                         <td className={cx('w-[220px] pl-4', c.diffPct > 0.05 ? 'text-red' : c.diffPct < -0.05 ? 'text-ok' : '')}>
                           {Math.abs(c.diffPct) < 0.005 ? 'at the own index' : `${(Math.abs(c.diffPct) * 100).toFixed(1)}% ${c.diffPct > 0 ? 'above' : 'below'} the own index`}

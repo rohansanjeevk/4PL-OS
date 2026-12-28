@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { WEEK } from '@/kernel/allocation';
-import { money } from '@/kernel/audit';
+import { aboutRate } from '@/kernel/intl';
 import { mlEngine } from '@/kernel/mlengine';
 import { RATE_MISS } from '@/kernel/metrics';
 import { judgeRate, MIN_PRICED, rateJob, rateSeries, RATE_WAY, type RateCheck, type RateSeries } from '@/kernel/mlrate';
@@ -18,7 +18,7 @@ import { KeepWatch } from './MlWatches';
 import { DIFFERENCE, FIELD, Foot, MissBars, Questions, rateName, Steps, WeekChart, type Asked } from './mlbits';
 
 const STEPS = ['Question', 'Your data', 'Forecast', 'Result', 'Past check'] as const;
-const inr = (v: number) => money(v, 'INR');
+const inr = (v: number) => aboutRate(v, 'INR'); // every figure here is a price per unit
 const CHART = { label: 'Middle price a week', format: inr, zero: false };
 
 export function MlRate({ ships, watches, start, ...asked }: { ships: Map<string, ShipmentState> } & Asked) {

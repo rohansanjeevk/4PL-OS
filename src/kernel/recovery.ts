@@ -20,6 +20,7 @@
 //
 // Pure: reads events, writes nothing. The kernel writes through `k.record` (area 'recovery'); the practice cases for
 // the sandbox are built here and written only where `k.canSimulate`.
+import { exactMoney } from './intl';
 import * as clock from './clock';
 import type { KernelEvent, ShipmentState } from './types';
 import type { InvoiceState } from './audit';
@@ -451,9 +452,9 @@ export function casesFromInvoice(inv: InvoiceState, ships: Map<string, ShipmentS
     const amount = r2(g.lines.reduce((a, m) => a + over.get(m.n)!, 0));
     if (!(amount > 0)) continue;
     const lines = g.lines.map((m) => m.n);
-    const evidence = g.lines.slice(0, 16).map((m) => `Line ${m.n} ${m.description}: billed ${m.amount.toFixed(2)} ${inv.ccy}${m.expected != null ? `, contract ${m.expected.toFixed(2)}` : ''}. ${m.why}`);
+    const evidence = g.lines.slice(0, 16).map((m) => `Line ${m.n} ${m.description}: billed ${exactMoney(m.amount, inv.ccy)}${m.expected != null ? `, contract ${exactMoney(m.variance > 0 ? m.amount - r2(m.variance) : m.expected, inv.ccy)}` : ''}. ${m.why}`);
     if (inv.dispute) evidence.push(`Disputed on ${new Date(inv.dispute.at).toISOString().slice(0, 10)}${inv.dispute.attached?.length ? ` with ${inv.dispute.attached.length} documents attached` : ''}${inv.dispute.letter ? `: "${inv.dispute.letter.subject}"` : ''}`);
-    if (inv.credit) evidence.push(`Settled with a credit of ${inv.credit.toFixed(2)} ${inv.ccy}: what is asked here is what was paid over the contract after it`);
+    if (inv.credit) evidence.push(`Settled with a credit of ${exactMoney(inv.credit, inv.ccy)}: what is asked here is what was paid over the contract after it`);
     if (inv.duplicateOf) evidence.push(`Invoice number already received as ${inv.duplicateOf}`);
     const s = g.shipmentId ? ships.get(g.shipmentId) : undefined;
     out.push({
@@ -528,7 +529,7 @@ export const SIM_CHASE_NOTE = 'Practice data: this case is simulated. Do not sen
 /** A chase message by rules, for a person to read, change and send themselves. Nothing is sent from here. */
 export function chaseDraft(c: RecoveryState, now: number): { subject: string; body: string } {
   const carrier = PARTY[c.partyId]?.name ?? c.partyId;
-  const sum = (v: number) => `${v.toLocaleString('en-IN', { maximumFractionDigits: 2 })} ${c.ccy}`;
+  const sum = (v: number) => exactMoney(v, c.ccy);
   const amt = sum(c.amount);
   // the dispute was settled for part of it (#1605): thank them for that, and ask only for the rest
   const part = c.settled?.credit ? c.settled : undefined;
@@ -536,7 +537,7 @@ export function chaseDraft(c: RecoveryState, now: number): { subject: string; bo
   const ref = c.carrierRef ? ` (your reference ${c.carrierRef})` : '';
   const ask =
     c.status === 'agreed'
-      ? `You agreed on ${new Date(c.agreedAt!).toISOString().slice(0, 10)} to ${(c.agreedAmount ?? c.amount).toLocaleString('en-IN', { maximumFractionDigits: 2 })} ${c.ccy}${ref}. Please send the credit note or refund, or confirm we may deduct it from our next payment.`
+      ? `You agreed on ${new Date(c.agreedAt!).toISOString().slice(0, 10)} to ${exactMoney(c.agreedAmount ?? c.amount, c.ccy)}${ref}. Please send the credit note or refund, or confirm we may deduct it from our next payment.`
       : c.status === 'acknowledged'
         ? `You acknowledged it${ref}. Please confirm the amount you will credit and when.`
         : `We have not yet had a reply. Please acknowledge it and confirm the credit.`;

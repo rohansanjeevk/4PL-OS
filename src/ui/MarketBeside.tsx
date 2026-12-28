@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { sources } from '@/kernel/sources';
 import { bidGap, cardMarket, invoiceMarketNotes, marketFigures, marketSeries, projectMarketSettings, trendFor, type MarketFigure, type MarketSeries, type MarketSettings } from '@/kernel/market';
+import { aboutRate, rateMoney } from '@/kernel/intl';
 import { money, type CardState, type InvoiceState } from '@/kernel/audit';
 import type { LoadState } from '@/kernel/orders';
 import type { RfqLane } from '@/kernel/rfq';
@@ -48,9 +49,9 @@ export function CardMarketLine({ c }: { c: CardState }) {
       {rows.map((r) => (
         <div key={r.series.key} className={cx(r.stale && 'opacity-60')}>
           <span className="text-muted">Market </span>
-          {money(r.figure.value, r.figure.ccy)} {unitText(r.figure)} <span className="text-muted">({r.figure.source}, {shortDay(r.figure.asOf)}{viaText(r.figure)})</span>{' '}
+          {rateMoney(r.figure.value, r.figure.ccy)} {unitText(r.figure)} <span className="text-muted">({r.figure.source}, {shortDay(r.figure.asOf)}{viaText(r.figure)})</span>{' '}
           <span className={cx(!r.stale && !r.estimate && r.diffPct > settings.marginPct / 100 ? 'text-red' : 'text-muted')}>
-            {r.estimate ? `card ${money(r.rate, c.ccy)} per tonne, an estimate: ${r.estimate}; ` : r.anyTruck ? 'card has one rate for any truck; ' : ''}
+            {r.estimate ? `card ${rateMoney(r.rate, c.ccy)} per tonne, an estimate: ${r.estimate}; ` : r.anyTruck ? 'card has one rate for any truck; ' : ''}
             {gapText(r.diffPct)}
           </span>
           {r.stale && <span className="ml-1 text-amber">out of date</span>}
@@ -63,7 +64,7 @@ export function CardMarketLine({ c }: { c: CardState }) {
             <span className="text-muted">none: {t.missing}</span>
           ) : (
             <>
-              {t.rates.map((x) => `${money(x.atMarket, c.ccy)}${x.key === '*' ? '' : ` ${x.key}`}`).join(', ')}{' '}
+              {t.rates.map((x) => `${aboutRate(x.atMarket, c.ccy)}${x.key === '*' ? '' : ` ${x.key}`}`).join(', ')}{' '}
               <span className="text-muted">({t.factor! >= 1 ? '+' : '−'}{(Math.abs(t.factor! - 1) * 100).toFixed(1)}% since the card started)</span>
             </>
           )}
@@ -81,7 +82,7 @@ export function BidMarketCell({ lane, bid }: { lane: RfqLane; bid: { rate: numbe
   const g = useMemo(() => bidGap(lane, bid, series, k.now, settings), [lane, bid, series, k.now, settings]);
   if (!g) return <span className="text-muted">no figure</span>;
   return (
-    <span className={cx(g.stale ? 'text-muted' : g.diffPct > settings.marginPct / 100 ? 'text-red' : g.diffPct < 0 ? 'text-ok' : '')} title={`${g.figure.source}: ${money(g.figure.value, g.figure.ccy)} ${unitText(g.figure)} for ${shortDay(g.figure.asOf)}${g.stale ? ', out of date' : ''}`}>
+    <span className={cx(g.stale ? 'text-muted' : g.diffPct > settings.marginPct / 100 ? 'text-red' : g.diffPct < 0 ? 'text-ok' : '')} title={`${g.figure.source}: ${rateMoney(g.figure.value, g.figure.ccy)} ${unitText(g.figure)} for ${shortDay(g.figure.asOf)}${g.stale ? ', out of date' : ''}`}>
       {g.diffPct > 0 ? '+' : '−'}
       {(Math.abs(g.diffPct) * 100).toFixed(0)}%{g.stale && <span className="ml-1 text-[11px] text-amber">out of date</span>}
     </span>
@@ -113,7 +114,7 @@ export function InvoiceMarketNotes({ inv }: { inv: InvoiceState }) {
       <ul className="mt-1 list-disc pl-5">
         {notes.map((n) => (
           <li key={n.n} className="tnum">
-            Line {n.n}: about {(n.diffPct * 100).toFixed(0)}% above market ({money(n.marketTotal, inv.ccy as Ccy)} for {n.unit === 'kg' ? `${Math.round(n.units).toLocaleString('en-IN')} kg` : `${n.units} × ${n.unit}`} at {money(n.figure.value, n.figure.ccy)} {unitText(n.figure)}, {n.figure.source}, {shortDay(n.figure.asOf)})
+            Line {n.n}: about {(n.diffPct * 100).toFixed(0)}% above market ({money(n.marketTotal, inv.ccy as Ccy)} for {n.unit === 'kg' ? `${Math.round(n.units).toLocaleString('en-IN')} kg` : `${n.units} × ${n.unit}`} at {rateMoney(n.figure.value, n.figure.ccy)} {unitText(n.figure)}, {n.figure.source}, {shortDay(n.figure.asOf)})
           </li>
         ))}
       </ul>
@@ -139,7 +140,7 @@ export function BoxMarketLine({ from, to, cards }: { from: string; to: string; c
       {rows.map((r) => (
         <div key={r.key} className={cx(r.stale && 'opacity-60')}>
           <span className="text-muted">Market </span>
-          {money(r.figure.value, r.figure.ccy)} {unitText(r.figure)} <span className="text-muted">({r.figure.source}, {shortDay(r.figure.asOf)}{viaText(r.figure)})</span>
+          {rateMoney(r.figure.value, r.figure.ccy)} {unitText(r.figure)} <span className="text-muted">({r.figure.source}, {shortDay(r.figure.asOf)}{viaText(r.figure)})</span>
           {r.gaps.length > 0 && <span className="text-muted">: {r.gaps.join('; ')}</span>}
           {r.stale && <span className="ml-1 text-amber">out of date</span>}
         </div>
