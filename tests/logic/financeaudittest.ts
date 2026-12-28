@@ -12,7 +12,7 @@ import { makeFacts } from '../../src/kernel/agents/contract';
 import { DUTIES } from '../../src/kernel/agents/registry';
 import { comparedCases, projectAgents, waitingFor } from '../../src/kernel/agents/book';
 import { aloneNow, decideEvents, doneEvents, guardAgents, isAgentDoc, limitsEvent, modeEvent, personsEvents, recordRun, type GateCtx } from '../../src/kernel/agents/gate';
-import { financeAudit } from '../../src/kernel/agents/finance';
+import { financeAudit, financeState } from '../../src/kernel/agents/finance';
 
 const H = 36e5;
 const D = 864e5;
@@ -137,6 +137,13 @@ const byHand = [...base, E({ type: 'INVOICE_DISPUTED', invoiceId: 'over', lines:
 ok('a dispute by hand with no case gets one', stepOf(byHand, 'over')?.step === 'follow' && state(doStep(byHand, 'over')).ledger.cases.length === 1);
 
 // ---- a repeated or stale step ----
+{
+  const facts = (evs: KernelEvent[]) => makeFacts({ events: evs, shipments: ships, exceptions: [], staging: [], incidents: [], workspace: 'sandbox' });
+  const s1 = financeState(facts(base));
+  ok('the finance state stands while only events the audit never reads are appended', financeState(facts([...base, E({ type: 'AGENT_DECIDED', proposalId: 'x', duty: 'lead.exceptions', decision: 'approved' })])) === s1);
+  ok('and is worked out again when an invoice event lands', financeState(facts([...base, E({ type: 'INVOICE_APPROVED', invoiceId: 'clean', amount: 100000 })])) !== s1);
+}
+ok('a step scoped to its invoice writes exactly what the full working-out writes', financeProposals(state(base), now).every((p) => JSON.stringify(stepEvents(p, state(base), 'a', now, undefined, p.invoiceId)) === JSON.stringify(stepEvents(p, state(base), 'a', now))));
 ok('a step carried out twice writes the same event ids', JSON.stringify(stepEvents(over, state(base), 'a', now).map((e) => e.id)) === JSON.stringify(stepEvents(over, state(base), 'b', now + H).map((e) => e.id)));
 let refused = '';
 try { stepEvents(clean, state([...base, E({ type: 'INVOICE_APPROVED', invoiceId: 'clean', amount: 100000 })]), 'a', now); } catch (e) { refused = (e as Error).message; }
