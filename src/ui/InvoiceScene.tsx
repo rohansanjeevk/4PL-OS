@@ -10,7 +10,7 @@ export function InvoiceScene({ inv }: { inv: InvoiceState }) {
   const has = useLookName() === 'waterline' && inv.total > 0;
   const Scene = useScene(WATER, has, false);
   if (!has || Scene === 'none') return null;
-  if (Scene === 'waiting') return <div data-testid="water-invoice-space" className="h-[241px] border-b border-line sm:h-[224px]" />;
+  if (Scene === 'waiting') return <div data-testid="water-invoice-space" className="h-[265px] border-b border-line sm:h-[227px]" />;
   return (
     <OrElse instead={null}>
       <Scene inv={inv} />

@@ -55,7 +55,7 @@ export default function WaterInvoice({ inv }: { inv: InvoiceState }) {
               {L.load != null && <rect y={L.load} width={W} height={H} fill="var(--scene-antifoul)" />}
               <path d={`M0 ${H * 0.3}H${W}M0 ${H * 0.72}H${W}M${W * 0.27} 0V${H}M${W * 0.62} 0V${H}`} stroke="#000" strokeWidth="1" opacity=".28" />
             </g>
-            <rect x={0} width={W} y={L.water} height={Math.max(0, H - L.water)} fill="url(#wi-sea)" opacity=".62" />
+            <rect x={0} width={W} y={L.water} height={Math.max(0, H - L.water)} fill="url(#wi-sea)" opacity=".52" />
             <path d={`M0 ${L.water}H${W}`} stroke="var(--scene-line)" strokeWidth="1.5" />
             <g fontSize="11" fontWeight="600" fill="#fff" className="tnum">
               {L.marks.map((m) => (
@@ -81,15 +81,15 @@ export default function WaterInvoice({ inv }: { inv: InvoiceState }) {
           </svg>
         )}
       </div>
-      <div className="min-h-[60px] px-4 pt-2 sm:min-h-[43px]">
+      <div className="min-h-[84px] px-4 pt-2 sm:min-h-[46px]">
         <p className="tnum flex flex-wrap gap-x-4">
           <span className={cx('font-semibold', over && 'text-red')}>{word}</span>
           <span>Billed {say(l.billed)}</span>
           {l.agreed != null && <span>Agreed {say(l.agreed)}</span>}
         </p>
-        <p className="truncate text-small text-muted" title={l.why || undefined}>
+        <p className="text-small text-muted">
           {inv.source === 'sim' && 'Simulated. '}
-          {l.agreed == null ? `${l.why}, so the hull has no load line.` : 'The water is what was billed, the load line what was agreed. A close-up: the scale does not start at zero.'}
+          {l.agreed == null ? `${l.why}, so the hull has no load line.` : 'The water is what was billed, the load line what was agreed. The scale does not start at zero.'}
         </p>
       </div>
     </section>
