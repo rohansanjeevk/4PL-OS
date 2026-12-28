@@ -358,7 +358,10 @@ export function doneEvents(id: string, alone: boolean, mods: Modules, c: GateCtx
   }
   const actor = alone ? deskActor(p.duty) : c.me;
   const allowed = DUTIES[p.duty].actions[p.action].effects;
-  const effects = effectsOf(m, p, c, actor, c.now + 2);
+  // worked out afresh, never from the cache: guardAgents re-works this same
+  // document in `put`, and a duty whose effects change between calls must
+  // be caught there as not what its own code writes now (#1618)
+  const effects = m.effects(p, c.facts, { actor, at: c.now + 2 });
   for (const e of effects) {
     if (!allowed.includes(e.type)) throw new Error(`"${p.action}" may not write ${e.type}.`);
     if (e.actor !== actor || e.recordedAt !== c.now + 2) throw new Error('What it writes must carry who did it and when.');
