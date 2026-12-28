@@ -549,7 +549,8 @@ The next deploy of `main` picks them up. The tests run the proxy against a stub 
 (`pnpm test:backend`), so they spend nothing.
 
 Outside Claude the app runs in "Practice copy" mode: data is kept in the browser's local storage and the
-AI features use their rule-based fallbacks. See `docs/ARCHITECTURE.md` for what each environment supplies.
+AI features use their rule-based fallbacks. A build with the Supabase settings asks people to sign in; `/?try` opens the
+same practice copy there without an account, apart from any team's work in that browser. See `docs/ARCHITECTURE.md` for what each environment supplies.
 
 ## Scheduled worker
 

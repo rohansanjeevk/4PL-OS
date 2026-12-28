@@ -8,7 +8,8 @@ import { TeamPlan } from './TeamPlan';
 import { ClientWebhooks } from './ClientWebhooks';
 import { useRef, useState } from 'react';
 import { HistoryIntegrity } from './Integrity';
-import { COPY_NOTE } from '@/kernel/keptwhere';
+import { COPY_NOTE, NEEDS_ACCOUNT } from '@/kernel/keptwhere';
+import { inPractice } from '@/kernel/practice';
 import { useKernel } from '@/kernel/kernel';
 import { Btn, cx, Intro, ModeIcon, PageHead } from './bits';
 import { JumpList } from './JumpList';
@@ -183,6 +184,12 @@ export function SimData() {
           <dl className="grid grid-cols-[160px_minmax(0,1fr)] gap-y-1 text-[12.5px]">
             <dt className="text-muted">Where data lives</dt>
             <dd>{k.mode === 'shared' ? 'Shared artifact database (everyone with access)' : COPY_NOTE}</dd>
+            {inPractice && (
+              <>
+                <dt className="text-muted">Needs an account</dt>
+                <dd>{NEEDS_ACCOUNT}</dd>
+              </>
+            )}
             <dt className="text-muted">Events in the log</dt>
             <dd className="tnum">{k.events.length.toLocaleString('en-IN')}</dd>
             <dt className="text-muted">Documents used</dt>
