@@ -32,6 +32,10 @@ test('a simulated ERP syncs orders through a mapping, and a repeat sync adds not
   await expect(log).toContainText('unknown client "Nobody Ltd"');
   await con.getByRole('button', { name: 'Sync now' }).click();
   await expect(con).toContainText(/ 0 taken, \d+ already in, 2 refused/);
+  await con.getByLabel('Place text in the source').fill('Shanghai Road');
+  await con.getByLabel('Possible place').selectOption('CNSHA');
+  await con.getByRole('button', { name: 'Save place alias' }).click();
+  await expect(con).toContainText('Place alias saved for this connection.');
   await con.getByRole('button', { name: 'Pause' }).click();
   await expect(con.getByRole('button', { name: 'Sync now' })).toBeDisabled();
   expect(app.errors).toEqual([]);

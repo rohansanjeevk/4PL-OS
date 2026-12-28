@@ -1,7 +1,7 @@
 import { ok, done } from './_ok';
 import { guessMapping, readOrders } from '../../src/kernel/sheets';
 const h = ['PO number','Customer','Ship from','Ship to','Cargo ready','Due date','Quantity','Gross weight kg','CBM'];
-const line = ['SIM-1','Kestrel','CNSHA','BHW','05-01-2027','30-01-2027','3','1200','8'];
+const line = ['SIM-1','Kestrel','CNSHA','BHW','2027-01-05','30-01-2027','3','1200','8'];
 const map = guessMapping(h, 'orders');
 for (const qty of ['garbage','0','-2','1e999']) {
   const r = readOrders([h, line.map((v,i) => i === 6 ? qty : v)], map, new Set());
