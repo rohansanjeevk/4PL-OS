@@ -55,7 +55,7 @@ function backendConfig(): Plugin {
 // built from that file too, and may not name an outside host.
 const SITE = "https://4pl-os.pages.dev";
 const TITLE = "4PL OS: check freight bills and see late shipments coming";
-const ABOUT = "Follow every shipment from order to invoice, check carriers' bills against what was agreed, and see delays before they happen. Try it with made-up shipments, without an account.";
+const ABOUT = "Follow every shipment from order to invoice, check carriers' bills against what was agreed, and see which ones look likely to be late. Try it with made-up shipments, without an account.";
 function shareTags(): Plugin {
   const meta = (attrs: Record<string, string>) => ({ tag: "meta", attrs, injectTo: "head" as const });
   return {

@@ -31,6 +31,14 @@ for (const can of [false, null])
     expect(await reads(page)).toBe(0);
     await expect(page.locator('header').getByText('Practice copy', { exact: true })).toBeVisible();
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/data-1440.png` });
+    for (const w of [1024, 1280, 1366, 1440]) {
+      await page.setViewportSize({ width: w, height: 1000 });
+      await page.locator('header').getByRole('button', { name: 'Look', exact: true }).click();
+      const menu = (await page.getByRole('menu', { name: 'Look' }).boundingBox())!;
+      expect(menu.x >= 76 && menu.x + menu.width <= w, `the Look menu is on screen at ${w}: from ${menu.x}`).toBe(true);
+      await page.keyboard.press('Escape');
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
     await page.waitForTimeout(1500);
     await page.reload();
     await expect(page.locator('main')).toContainText('100 shipments', { timeout: 60_000 });

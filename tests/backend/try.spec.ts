@@ -39,6 +39,8 @@ test('the link opens the whole app on practice data and asks the server for noth
     const right = await page.evaluate(() => Math.max(...[...document.querySelectorAll('header *')].map((e) => e.getBoundingClientRect().right)));
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/bar-${w}.png` });
     expect(right, `the bar at ${w}`).toBeLessThanOrEqual(w);
+    const menu = (await page.getByRole('menu', { name: 'Look' }).boundingBox())!;
+    expect(menu.x, `the Look menu at ${w}`).toBeGreaterThanOrEqual(w > 640 ? 76 : 0);
     await page.keyboard.press('Escape');
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
