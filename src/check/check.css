@@ -181,6 +181,6 @@ button.ck-row:hover { background: color-mix(in srgb, var(--cut) 9%, transparent)
   #root main .p-5 { padding-inline: 0; }
   #root main .p-6 { padding: 18px; }
   #root main :is([data-testid='prospect-report'], [data-testid='check-held']) { border-inline: 0; }
-  #root main section[aria-label='Recovery report'] > div:first-child { padding-inline: 18px; }
+  #root main section:has(> [data-testid='prospect-report']) > div:first-child { padding-inline: 18px; }
 }
 @media print { :root:root { --bg: #ffffff; --panel: #ffffff; --raise: #ffffff; } }
