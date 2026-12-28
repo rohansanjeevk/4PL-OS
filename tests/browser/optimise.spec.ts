@@ -1,10 +1,11 @@
 // Exact network design (#313): HiGHS loads in a background worker from the artifact folder and proves the cheapest
 // layout, says how far the search's best was from it, and what relaxing each limit would save.
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, loadDemo, movableClock } from './fixtures';
 
 test('network design: the cheapest layout proven with HiGHS', async ({ app }) => {
   const { page } = app;
   test.setTimeout(240_000);
+  await movableClock(page);
   await loadDemo(app);
   await app.open('twin');
   await page.getByRole('tab', { name: 'Network design' }).click();
@@ -20,7 +21,10 @@ test('network design: the cheapest layout proven with HiGHS', async ({ app }) =>
   await expect(side).toContainText(/proven cheapest|Optimum \(HiGHS\)|Today/);
   await expect(page.getByRole('table', { name: 'What each limit costs' })).toContainText('Service limit 5 points lower');
   // shipments keep moving in the background, and the proof stays, dated, until a setting changes
-  await page.waitForTimeout(12_000);
+  const saved = () => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('fourpl-os-local-v1') ?? '{}')).filter((k) => k.startsWith('events/')).length);
+  const before = await saved();
+  await page.clock.runFor(65_000); // the simulator moves them once a minute
+  await expect.poll(saved, { message: 'shipments moved', timeout: 20_000 }).toBeGreaterThan(before);
   await expect(ex).toContainText(/Shipments as of \d\d:\d\d/, { timeout: 100 });
   // a new limit clears the proof
   await page.getByLabel('Service limit').selectOption('0.9');
