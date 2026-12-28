@@ -233,6 +233,11 @@ const median = (xs: number[]) => {
   const m = a.length >> 1;
   return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
 };
+/** robust spread (median absolute deviation, scaled); the centre is worked out once, not per value (#1612) */
+export const robustSd = (res: number[]) => {
+  const centre = median(res);
+  return Math.max(1.5, 1.4826 * median(res.map((x) => Math.abs(x - centre))));
+};
 const isSun = (t: number) => new Date(t).getUTCDay() === 0;
 const expected = (b: Base, sl: Slot) => (b.byParty.get(sl.party) ?? b.mean) + (isSun(sl.due) ? b.sunday : 0);
 
@@ -248,11 +253,16 @@ function baseline(ix: ObsIndex, key: string, t: number): Base {
   const sunday = sunRows.length >= 5 ? Math.max(0, median(sunRows.map((r) => r.v)) - median(rows.filter((r) => !isSun(r.sl.due)).map((r) => r.v))) : 0;
   const byParty = new Map<string, number>();
   const groups = new Map<string, number[]>();
-  for (const r of rows) groups.set(r.sl.party, [...(groups.get(r.sl.party) ?? []), r.v - (isSun(r.sl.due) ? sunday : 0)]);
+  for (const r of rows) {
+    const vs = groups.get(r.sl.party);
+    const v = r.v - (isSun(r.sl.due) ? sunday : 0);
+    if (vs) vs.push(v);
+    else groups.set(r.sl.party, [v]);
+  }
   for (const [p, vs] of groups) if (vs.length >= 5) byParty.set(p, median(vs));
   const b: Base = { n: rows.length, mean, sd: 1, bigRate: xs.length ? xs.filter((x) => x >= 100).length / xs.length : 0, byParty, sunday };
   const res = rows.map((r) => r.v - expected(b, r.sl));
-  b.sd = Math.max(1.5, 1.4826 * median(res.map((x) => Math.abs(x - median(res)))));
+  b.sd = robustSd(res);
   return b;
 }
 /** what the network knows at time t about shipments due at this place/step in (from, to] */
