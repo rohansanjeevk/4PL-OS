@@ -40,7 +40,7 @@ export const LAG_MS = D;
 // the file
 
 export const PAST_FIELDS: Field[] = [
-  { key: 'ref', label: 'Shipment reference', required: true, aliases: ['shipment', 'shipment no', 'shipment number', 'shipment reference', 'reference', 'ref', 'container', 'container no', 'lr', 'lr no', 'awb', 'bl', 'consignment', 'tracking number', 'job no'] },
+  { key: 'ref', label: 'Shipment reference', required: true, aliases: ['shipment', 'shipment no', 'shipment number', 'shipment reference', 'reference', 'ref', 'container', 'container no', 'lr', 'lr no', 'awb', 'bl', 'consignment', 'consignment no', 'tracking no', 'tracking number', 'tracking id', 'container number', 'awb no', 'bl no', 'docket no', 'load', 'load id', 'shipment id', 'job no', 'job number'] },
   { key: 'step', label: 'Step', required: true, aliases: ['step', 'milestone', 'event', 'status', 'event name', 'activity', 'stage'], hint: 'picked up, departed, arrived, discharged, customs cleared, delivered' },
   { key: 'planned', label: 'Planned date', required: true, aliases: ['planned', 'planned date', 'plan', 'scheduled', 'scheduled date', 'original date', 'baseline', 'baseline date', 'due date', 'committed date', 'promised date'], hint: 'as first agreed' },
   { key: 'actual', label: 'Actual date', required: true, aliases: ['actual', 'actual date', 'event date', 'happened', 'completed', 'completed on', 'ata', 'atd'] },

@@ -398,7 +398,7 @@ function Unclaimed({ r }: { r: ProspectReport }) {
   );
 }
 
-function printEl(el: HTMLElement | null) {
+export function printEl(el: HTMLElement | null) {
   if (!el) return;
   el.setAttribute('data-print-sheet', '');
   document.body.classList.add('print-sheet');

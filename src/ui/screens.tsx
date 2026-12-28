@@ -69,7 +69,7 @@ export const ETradeDocs = on(() => import('./ETradeDocs'), 'ETradeDocs');
 // imports whose customs papers are missing or disagree (#1186)
 export const CustomsReady = on(() => import('./CustomsReady'), 'CustomsReady');
 export const BillsAtArrival = on(() => import('./BillsAtArrival'), 'BillsAtArrival');
-export const ProspectAudit = on(() => import('./ProspectAudit'), 'ProspectAudit');
+export const ProspectAudit = on(() => import('./ProspectDesk'), 'ProspectDesk'); // the invoice audit, and the late warnings on a company's past (#1405)
 // Analytics → Demand planning (#712): sales history, the statistical forecast, overrides and the consensus plan
 export const DemandPlanning = on(() => import('./DemandPlanning'), 'DemandPlanning');
 // Analytics → Supply planning (#713): the supply plan, unconstrained and constrained, gaps and options, supplier commitments
