@@ -16,6 +16,7 @@ const BeforePaying = lazy(() => import('./BeforePaying').then((m) => ({ default:
 // how this person usually decides a charge like this (#1413) loads with an invoice in review
 const InvoiceHabit = lazy(() => import('./HabitLines').then((m) => ({ default: m.InvoiceHabit })));
 import { PriceSteps } from './PriceSteps';
+import { SettleDispute } from './SettleDispute';
 import { Dnd } from './Dnd';
 import { ContractReader } from './ContractReader';
 import { Claims } from './Claims';
@@ -410,7 +411,6 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
   const [ovReason, setOvReason] = useState('');
   const [disputing, setDisputing] = useState(false);
   const [lead, setLead] = useState<Lead>(null); // this person usually accepts a charge like this, so that comes first (#1413)
-  const [credit, setCredit] = useState(inv.dispute ? String(inv.dispute.amount.toFixed(2)) : '');
   const flagged = inv.matches.filter((m) => m.status === 'over' || m.status === 'included' || m.status === 'unexpected' || m.status === 'duplicate');
   const blocking = inv.matches.filter((m) => m.status === 'no-evidence' || m.status === 'unmatched');
   const open = inv.status === 'Clean' || inv.status === 'Review';
@@ -601,20 +601,7 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
             </Btn>
           </>
         )}
-        {inv.status === 'Disputed' && (
-          <>
-            <label className="flex items-center gap-1.5 text-[12.5px]">
-              Credit received ({inv.ccy})
-              <input value={credit} onChange={(e) => setCredit(e.target.value)} inputMode="decimal" className="h-7 w-28 rounded-[4px] border border-line bg-raise px-2 text-right text-[16px] sm:text-[12.5px]" />
-            </label>
-            <Btn kind="solid" disabled={busy || sodBlocked || !(Number(credit) >= 0) || !k.canWrite} onClick={() => run(() => k.settleDispute(inv, Number(credit), 'Credit note received'))}>
-              Settle and approve {money(inv.total - (Number(credit) || 0), inv.ccy)}
-            </Btn>
-            <Btn disabled={busy || sodBlocked || !k.canWrite} onClick={() => run(() => k.settleDispute(inv, 0, 'Carrier provided support; paid in full'))}>
-              Carrier was right: pay in full
-            </Btn>
-          </>
-        )}
+        {inv.status === 'Disputed' && <SettleDispute key={inv.id} inv={inv} off={sodBlocked || !k.canWrite} />}
         {(inv.status === 'Approved' || inv.status === 'Exported') && <span className="text-[12.5px] text-muted">{inv.status === 'Exported' ? `Exported in ${inv.exportBatch}` : 'Approved, waiting for the next payment export.'}</span>}
       </div>
       {disputing && <DisputeDialog inv={inv} onClose={() => setDisputing(false)} />}
