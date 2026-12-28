@@ -1,4 +1,4 @@
-import { csvCell } from '@/kernel/feed';
+import { paymentCsv } from '@/kernel/paymentexport';
 import { describe, example, parseSchedule, type Schedule } from '@/kernel/freetime';
 import { shown } from '@/kernel/teamkind';
 import { PayablesView } from './Payables';
@@ -33,6 +33,7 @@ import { useUi } from './Shell';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat, useDialog } from './bits';
 import { NumberBox } from './NumberBox';
 import { openTab, TabNav, usePathTabs } from './paths';
+import { requestConnectChoice } from './connectChoice';
 import { accruedTotal, CHARGE_LABEL, chargeFromText, conv, marketCards, money, simInvoices, withArchived, type CardState, type ChargeCode, type Invoice, type InvoiceLine, type InvoiceState, type LineStatus, type RateCard } from '@/kernel/audit';
 import { FX_SAMPLE, fxRate, type Ccy } from '@/kernel/orders';
 import { CLIENT, LOC, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
@@ -190,7 +191,7 @@ function RateSheetButton() {
   const k = useKernel();
   const ui = useUi();
   return (
-    <Btn kind="line" disabled={!k.canWrite} onClick={() => (openTab('intake', 'connect'), ui.go('intake'))}>
+    <Btn kind="line" disabled={!k.canWrite} onClick={() => (requestConnectChoice('rates'), openTab('intake', 'connect'), ui.go('intake'))}>
       Bring in a rate sheet
     </Btn>
   );
@@ -206,7 +207,7 @@ function Setup() {
         // sample rates are for the sandbox: here a team brings its own (#1547)
         k.isAdmin ? (
           <>
-            <p className="mb-3">Bring in the sheet your carriers’ rates are kept in (on the next screen, choose Rate cards), or read a contract with the button above.</p>
+            <p className="mb-3">Bring in the sheet your carriers’ rates are kept in, or read a contract with the button above.</p>
             <RateSheetButton />
           </>
         ) : (
@@ -328,11 +329,7 @@ function Invoices({ openId, onRates }: { openId: string | null; onRates: () => v
             disabled={!approvedNotExported.length || !k.canWrite}
             onClick={async () => {
               const batch = await k.exportInvoices(approvedNotExported.map((i) => i.id));
-              const rows = [['Batch', 'Carrier', 'Invoice', 'Date', 'Currency', 'Billed', 'Approved', 'INR', 'Shipments'].join(',')];
-              for (const i of approvedNotExported)
-                // carrier names and invoice numbers come from carriers' documents: quoted, and never run as a formula (#487)
-                rows.push([batch, PARTY[i.partyId]?.name ?? '', i.number, new Date(i.date).toISOString().slice(0, 10), i.ccy, i.total.toFixed(2), (i.approvedAmount ?? i.total).toFixed(2), conv(i.approvedAmount ?? i.total, i.ccy, 'INR').toFixed(0), [...new Set(i.matches.map((m) => shipOf(k, m.shipmentId)?.plan.ref).filter(Boolean))].join(' ')].map((v) => csvCell(v)).join(','));
-              setExported(rows.join('\n'));
+              setExported(paymentCsv(batch, approvedNotExported, { toInr: (v, ccy) => conv(v, ccy, 'INR'), carrier: (id) => PARTY[id]?.name, ref: (id) => shipOf(k, id)?.plan.ref }));
             }}
           >
             Export {approvedNotExported.length} approved

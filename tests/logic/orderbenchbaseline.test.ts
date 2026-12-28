@@ -1,0 +1,32 @@
+import { ok, done } from './_ok';
+import { buildSynth4pl } from '../synth/synth4pl';
+import { context, runSuites } from '../program/aisuites';
+import { openRouter } from '../program/openrouter';
+import { guessMapping, readOrders, toRecords } from '../../src/kernel/sheets';
+
+const sample = buildSynth4pl({ seed: 12, now: Date.UTC(2026, 11, 28, 4), scale: 0.5 });
+context(sample);
+const file = sample.files.find(f => f.kind === 'orders')!;
+const rows = file.rows!.slice(0, 11);
+const result = readOrders(rows, guessMapping(toRecords(rows).headers, 'orders'), new Set());
+ok('the importer still asks about dates whose order the file does not settle', result.orders.length === 0 && result.errors.some(e => /day first or month first/.test(e.msg)));
+const fixed = readOrders(rows, guessMapping(toRecords(rows).headers, 'orders'), new Set(), 'dmy');
+ok('the generator’s known day-first order makes all ten baseline orders readable', fixed.orders.length === 10, JSON.stringify(fixed.errors.slice(0, 3)));
+const client = openRouter({ key: 'stand-in', model: 'stand-in', maxCalls: 2, minGapMs: 0, sleep: async () => {}, fetchImpl: (async (_url: string, init: RequestInit) => {
+  const prompt = JSON.parse(String(init.body)).messages.at(-1).content as string;
+  const csv = prompt.slice(prompt.lastIndexOf('\n\n') + 2);
+  return new Response(JSON.stringify({ model: 'stand-in', choices: [{ message: { content: csv } }] }), { status: 200 });
+}) as typeof fetch });
+const [suite] = await runSuites(client, context(sample), 0, ['imports.orders']);
+const orders = suite.metrics.find(m => m.key === 'orders'), fields = suite.metrics.find(m => m.key === 'fields');
+ok('the stand-in benchmark scores all ten late-December orders and their fields', orders?.n === 10 && orders.k === 10 && fields?.n === 80 && fields.k === 80, JSON.stringify(suite));
+const badClient = openRouter({ key: 'stand-in', model: 'stand-in', maxCalls: 1, minGapMs: 0, sleep: async () => {}, fetchImpl: (async () => new Response(JSON.stringify({ model: 'stand-in', choices: [{ message: { content: 'not,a,usable,order,sheet' } }] }), { status: 200 })) as typeof fetch });
+const [badReply] = await runSuites(badClient, context(sample), 0, ['imports.orders']);
+const badOrders = badReply.metrics.find(m => m.key === 'orders');
+ok('a malformed rewrite fails against ten known orders instead of becoming zero of zero', badOrders?.n === 10 && badOrders.k === 0, JSON.stringify(badReply));
+const broken = buildSynth4pl({ seed: 12, now: Date.UTC(2026, 11, 28, 4), scale: 0.5 });
+broken.files.find(f => f.kind === 'orders')!.rows![1][5] = 'not a date';
+const callsBefore = client.used();
+const [unscorable] = await runSuites(client, context(broken), 0, ['imports.orders']);
+ok('an unreadable synthetic baseline is reported without a model call or zero-of-zero score', !!unscorable.skipped && /synthetic baseline/.test(unscorable.skipped) && unscorable.metrics.length === 0 && client.used() === callsBefore, JSON.stringify(unscorable));
+done();

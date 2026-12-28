@@ -71,6 +71,7 @@ export async function createStage(el: HTMLElement, o: { reduced: boolean; tilt?:
   let dist = o.distance ?? 11;
   const place = () => {
     root.rotation.set(rx, ry, 0);
+    canvas.dataset.view = [rx, ry, dist].map((v) => v.toFixed(3)).join(' '); // where it is seen from: tests read it
     // a narrow view steps back so the whole scene stays in frame
     camera.position.set(0, 0, dist * Math.max(1, 1.3 / Math.max(0.2, camera.aspect)));
     camera.lookAt(0, 0, 0);
