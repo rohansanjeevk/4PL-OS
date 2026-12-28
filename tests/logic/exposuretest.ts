@@ -102,7 +102,7 @@ for (const [per, plan, day] of [[4000, 4000, 4000], [5000, 14_000, 20_000], [700
   let spent = 0;
   for (let p = 0; p < 60; p++) {
     const costs = [...Array.from({ length: 5 }, () => per), plan % per || per, (day - spent) % per || per];
-    const actions = costs.map((costInr, i) => ({ id: `a${i}`, kind: 'HOT_BOX', costInr, avoidedInr: costInr * 1000, uses: [] }));
+    const actions = costs.map((costInr, i) => ({ id: `a${i}`, sid: `s${i}`, kind: 'HOT_BOX', costInr, avoidedInr: costInr * 1000, uses: [] }));
     const ids = withinLimits({ actions, resources: [] } as unknown as Parameters<typeof withinLimits>[0], l, new Set(['HOT_BOX' as const]), spent, Infinity);
     const cost = actions.filter((a) => ids.includes(a.id)).reduce((n, a) => n + a.costInr, 0);
     if (cost > plan) wrong = `${per}/${plan}: ${cost} on one plan`;

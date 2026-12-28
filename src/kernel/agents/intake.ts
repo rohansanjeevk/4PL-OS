@@ -9,7 +9,7 @@ import { PARTY } from '../ref';
 import { draftEvent, outreachKey, projectOutreach, type Chase } from '../outreach';
 import { judgeIntake, VERDICT_LABEL, type IntakeJudgement } from '../intakedesk';
 import { settledStaging } from './intakesettled';
-import { effectId, type AgentFacts, type Draft, type DutyModule, type Json, type Proposal } from './contract';
+import { effectId, type AgentFacts, type ChangedTargets, type Draft, type DutyModule, type Json, type Proposal } from './contract';
 import { shipmentEvents } from './book';
 
 type Row = { shipmentId: string; legSeq: number; code: string; at: number; locationId: string; classifier: 'ACT' | 'EST'; pod?: boolean; note?: string };
@@ -71,6 +71,30 @@ export const INTAKE_POST: DutyModule = {
       .filter((j) => !(j.question?.chase && j.verdict === 'question' && asked.has(j.question.chase.id)))
       .sort((a, b) => rank[a.verdict] - rank[b.verdict])
       .map((j) => draftOf(j, byId.get(j.itemId)!, facts));
+  },
+  // Only the items whose shipments' events changed, at the same moment and
+  // with the same staging (the gate checks): an item is judged against its
+  // own candidates. A chase drafted or papers changing is asked in full.
+  proposeChanged(facts, now, _policy, changed: ChangedTargets) {
+    if ([...changed.types].some((t) => /OUTREACH|DOC_|CUSTOMS_ASKED/.test(t))) return null; // judging an item does not read the moment
+    const staging = settledStaging([...facts.staging], facts.events);
+    const scope = new Set(staging.filter((s) => changed.ids.has(s.id) || s.candidates.some((c) => c.shipmentId && changed.shipmentIds.has(c.shipmentId))).map((s) => s.id));
+    const byId = new Map(staging.map((s) => [s.id, s]));
+    const asked = facts.once('outreach', () => projectOutreach(facts.events)).chases;
+    const rank = { post: 0, question: 1, person: 2, nothing: 3 };
+    const papers = staging.some((s) => s.papers && s.status === 'pending') ? { ...facts.once('intake:docs', () => projectDocs([...facts.events])), asked: facts.once('customs:asked', () => projectAsked(facts.events)) } : undefined;
+    const fresh = judgeIntake(staging.filter((s) => scope.has(s.id)), new Map(facts.shipments), now, facts.archived, papers)
+      .filter((j) => !(j.question?.chase && j.verdict === 'question' && asked.has(j.question.chase.id)))
+      .map((j) => draftOf(j, byId.get(j.itemId)!, facts));
+    const kept = changed.last.filter((d) => !scope.has(d.target.id));
+    const at = (d: Draft) => byId.get(d.target.id)?.createdAt ?? 0;
+    const ix = (d: Draft) => staging.findIndex((s) => s.id === d.target.id);
+    const rankOf = (d: Draft) => (d.action === 'post' ? rank.post : d.action === 'ask' || d.action === 'draft' ? rank.question : d.title.endsWith(VERDICT_LABEL.nothing.toLowerCase()) ? rank.nothing : rank.person);
+    return [...kept, ...fresh].sort((a, b) => rankOf(a) - rankOf(b) || at(a) - at(b) || ix(a) - ix(b));
+  },
+  draftStands(p, appended) {
+    const mine = new Set([p.target.id, p.target.shipmentId ?? '', ...rowsOf(p).map((r) => r.shipmentId)]);
+    return appended.every((e) => !/OUTREACH|DOC_|CUSTOMS_ASKED/.test(e.type) && !mine.has(e.shipmentId) && !mine.has(e.aggregateId));
   },
   effects(p, facts, by) {
     const base = { occurredAt: by.at, recordedAt: by.at, actor: by.actor };

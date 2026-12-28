@@ -178,10 +178,10 @@ const fleet = (n: number, seed: number) => {
   ok('ops acting alone is off by default', DEFAULT_LIMITS.perActionInr === 0 && !actsAlone(DEFAULT_LIMITS));
   const plan = {
     actions: [
-      { id: 'a', kind: 'EXPRESS_ROAD', costInr: 100, avoidedInr: 500 },
-      { id: 'b', kind: 'EXPRESS_ROAD', costInr: 99999, avoidedInr: 999999 },
-      { id: 'c', kind: 'REROUTE', costInr: 100, avoidedInr: 500 },
-      { id: 'd', kind: 'EXPRESS_ROAD', costInr: 400, avoidedInr: 100 },
+      { id: 'a', sid: 'sa', kind: 'EXPRESS_ROAD', costInr: 100, avoidedInr: 500 },
+      { id: 'b', sid: 'sb', kind: 'EXPRESS_ROAD', costInr: 99999, avoidedInr: 999999 },
+      { id: 'c', sid: 'sc', kind: 'REROUTE', costInr: 100, avoidedInr: 500 },
+      { id: 'd', sid: 'sd', kind: 'EXPRESS_ROAD', costInr: 400, avoidedInr: 100 },
     ],
     resources: [],
   } as unknown as Plan;

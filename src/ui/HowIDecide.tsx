@@ -2,7 +2,7 @@
 // and a switch. A lead also sees what the team as a whole does, never who. Loads when it is opened.
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { decisionCases, didText, habitsOf, kindText, movesUp, outcomeOf, outcomeText, paidOver, teamPatterns, TEAM_MIN, type Habits, type Pattern } from '@/kernel/habits';
+import { changesOrder, decisionCases, didText, habitsOf, kindText, movesUp, outcomeOf, outcomeText, paidOver, paysOver, teamPatterns, TEAM_MIN, type Habits, type Pattern } from '@/kernel/habits';
 import { money } from '@/kernel/audit';
 import { planHistory } from '@/kernel/habitpractice';
 import { HABIT_DEFINITION } from '@/kernel/metrics';
@@ -48,7 +48,7 @@ export function HowIDecide() {
   return (
     <div className="pb-8 text-body" data-testid="how-i-decide">
       <div className="px-5 pt-3">
-        <Intro more={<p>It reads recovery moves and carrier charges above the contract: what you chose, never how fast or how well you work. A pattern moves a choice up or down the list and says why. It never decides, ticks or hides anything, and a pattern that turned out worse is not offered first. What agents did alone is left out.</p>}>
+        <Intro more={<p>It reads recovery moves, carrier charges above the contract, carriers’ bids above the agreed rate, and your answers to agents’ proposals: what you chose, never how fast or how well you work. A pattern moves a choice up or down the list and says why. It never decides, ticks or hides anything, and a pattern that turned out worse is not offered first. What agents did alone is left out, and what an agent has earned never depends on this page.</p>}>
           The choices you nearly always make, from decisions already on record.
         </Intro>
         <p className="mt-1 text-muted" data-testid="habit-read">
@@ -126,7 +126,7 @@ function Row({ p, h, canSet, set }: { p: Pattern; h: Habits; canSet: boolean; se
   const [open, setOpen] = useState(false);
   const worse = p.outcome?.verdict === 'worse';
   const mine = !!h.settings.get(p.key)?.first;
-  const state = p.off ? 'Switched off by you.' : mine ? 'Your own setting above decides the order.' : worse ? 'Not offered first, because it turned out worse.' : movesUp(p.choice) ? 'Used for the order of the choices.' : `Said beside the decision, never put first. It has cost ${money(Math.round(paidOver(p)), 'INR')} above the contract.`;
+  const state = p.off ? 'Switched off by you.' : mine ? 'Your own setting above decides the order.' : worse ? 'Not offered first, because it turned out worse.' : !movesUp(p.choice) && !paysOver(p.choice) ? 'Shown here only. It changes no order.' : !changesOrder(p) && !paysOver(p.choice) ? 'Shown here only. It takes more decisions like these before such proposals are listed last.' : p.key.startsWith('agent') ? 'Such proposals are listed last, among those that can wait. One that is urgent keeps its place.' : movesUp(p.choice) ? 'Used for the order of the choices.' : `Said beside the decision, never put first. It has cost ${money(Math.round(paidOver(p)), 'INR')} above the ${p.choice === 'award' ? 'agreed rate' : 'contract'}.`;
   return (
     <li className="border-b border-line2 px-5 py-3" data-testid="habit-pattern">
       <div className="flex flex-wrap items-start gap-x-4 gap-y-1">

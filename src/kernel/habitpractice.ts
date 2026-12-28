@@ -48,3 +48,64 @@ export function planHistory(who: string, planted: readonly Planted[], now: numbe
   events.sort((a, b) => a.recordedAt - b.recordedAt);
   return { events, ships };
 }
+
+export interface PricePlanted {
+  partyId: string;
+  n: number;
+  /** percent above the agreed rate, which is 100,000 in these histories */
+  above: number;
+  /** how often the person asks for a better price, and how often they award it as bid; the rest is passed over */
+  counter: number;
+  award: number;
+}
+export const PRACTICE_AGREED = 100_000;
+/** One person's spot offers over the last `span` days: a bid above the agreed rate beside a cheaper one. */
+export function priceHistory(who: string, planted: readonly PricePlanted[], now: number, seed: number, span = 150): KernelEvent[] {
+  const r = rng(seed);
+  const out: KernelEvent[] = [];
+  planted.forEach((x, g) => {
+    for (let i = 0; i < x.n; i++) {
+      const at = now - Math.floor(r() * span * D) - 36e5;
+      const id = `o${who}${seed}-${g}-${i}`;
+      const e = (type: string, t: number, body: object) => out.push({ id: `${type}${id}${out.length}`, aggregateId: id, shipmentId: '_spot', source: 'sim', actor: who, occurredAt: t, recordedAt: t, type, ...body } as unknown as KernelEvent);
+      const bid = (partyId: string, rate: number) => ({ id: `b${id}${partyId}`, offerId: id, partyId, rate, ccy: 'INR', rateInr: rate, via: 'manual' });
+      e('SPOT_OFFERED', at - 6e6, { offer: { id, loadId: `L${id}`, legSeq: 1, partyIds: [x.partyId, 'other'], closesAt: at + D } });
+      const dear = bid(x.partyId, Math.round(PRACTICE_AGREED * (1 + x.above / 100)));
+      e('SPOT_BID', at - 5e6, { bid: dear });
+      e('SPOT_BID', at - 4e6, { bid: bid('other', PRACTICE_AGREED - 1000) });
+      const roll = r();
+      if (roll < x.counter) e('AGENT_NEGOTIATION_OPENED', at, { terms: { id: `n${id}`, subject: { kind: 'spot', offerId: id, partyId: x.partyId } }, move: {} });
+      const won = roll >= x.counter && roll < x.counter + x.award ? dear : bid('other', PRACTICE_AGREED - 1000);
+      e('SPOT_AWARDED', at + 1000, { offerId: id, bidId: won.id, partyId: won.partyId, rateInr: won.rateInr });
+    }
+  });
+  return out.sort((a, b) => a.recordedAt - b.recordedAt);
+}
+
+export interface AnswerPlanted {
+  duty: string;
+  action: string;
+  clientId: string;
+  n: number;
+  /** how often the person refuses */
+  refuse: number;
+}
+/** One person's answers to agents' proposals, each about a shipment of the client. */
+export function answerHistory(who: string, planted: readonly AnswerPlanted[], now: number, seed: number, span = 150): History {
+  const r = rng(seed);
+  const events: KernelEvent[] = [];
+  const ships = new Map<string, ShipmentState>();
+  planted.forEach((x, g) => {
+    for (let i = 0; i < x.n; i++) {
+      const at = now - Math.floor(r() * span * D) - 36e5;
+      const id = `a${who}${seed}-${g}-${i}`;
+      ships.set(`s${id}`, { id: `s${id}`, plan: { ref: `S${id}`, clientId: x.clientId } } as unknown as ShipmentState);
+      const p = { id, duty: x.duty, action: x.action, target: { kind: 'intake', id, ref: `P-${g}${i}`, shipmentId: `s${id}` }, key: id, title: 'Practice', reason: '', evidence: [], moneyInr: 0, contacts: 'none', simulated: true };
+      const base = { aggregateId: id, shipmentId: '_agents', source: 'sim' };
+      events.push({ ...base, id: `p${id}`, type: 'AGENT_PROPOSED', actor: `desk:${x.duty}`, duty: x.duty, shadow: false, proposals: [p], withdrawn: [], occurredAt: at - 6e5, recordedAt: at - 6e5 } as unknown as KernelEvent);
+      events.push({ ...base, id: `d${id}`, type: 'AGENT_DECIDED', actor: who, proposalId: id, duty: x.duty, decision: r() < x.refuse ? 'refused' : 'approved', occurredAt: at, recordedAt: at } as unknown as KernelEvent);
+    }
+  });
+  events.sort((a, b) => a.recordedAt - b.recordedAt);
+  return { events, ships };
+}

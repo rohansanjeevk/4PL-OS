@@ -383,17 +383,28 @@ export function financeProposals(st: FinanceState, now: number): FinanceProposal
   byNow.set(now, { invoices: st.invoices, out });
   return [...out];
 }
-function financeProposalsNow(st: FinanceState, now: number): FinanceProposal[] {
+function financeProposalsNow(st: FinanceState, now: number, only?: ReadonlySet<string>): FinanceProposal[] {
   const carbon = new Map<string, CarbonLine[]>();
-  const live = st.invoices.filter((i) => i.status === 'Clean' || i.status === 'Review');
+  const live = st.invoices.filter((i) => (i.status === 'Clean' || i.status === 'Review') && (!only || only.has(i.id)));
   for (const c of carbonLines({ ships: st.ships, invoices: live, contractFor: st.contractFor, prices: st.euaPrices ?? [] })) carbon.set(c.invoiceId, [...(carbon.get(c.invoiceId) ?? []), c]);
   const out: FinanceProposal[] = [];
   for (const inv of st.invoices) {
+    if (only && !only.has(inv.id)) continue;
     const p = nextStep(inv, st, carbon.get(inv.id) ?? [], now);
     if (p) out.push(p);
   }
   return out.sort((a, b) => STEP_ORDER.indexOf(a.step) - STEP_ORDER.indexOf(b.step) || b.spendInr - a.spendInr || a.id.localeCompare(b.id));
 }
+/** The next step for these invoices only, in the same order `financeProposals`
+ *  puts them: a duty re-proposing only the invoices whose events changed
+ *  since its last look (#1543). An invoice's step reads its own lines,
+ *  thread and cases, so no other invoice's step moves with it. */
+export const financeProposalsFor = (st: FinanceState, now: number, invoiceIds: ReadonlySet<string>): FinanceProposal[] =>
+  financeProposalsNow(st, now, invoiceIds);
+/** The order `financeProposals` puts steps in, for merging a changed subset
+ *  back into the last look's drafts. */
+export const financeStepOrder = (a: { step: FinanceStep; spendInr: number; id: string }, b: { step: FinanceStep; spendInr: number; id: string }) =>
+  STEP_ORDER.indexOf(a.step) - STEP_ORDER.indexOf(b.step) || b.spendInr - a.spendInr || a.id.localeCompare(b.id);
 
 // ---------- carrying a step out ----------
 /**

@@ -1,3 +1,4 @@
+import { habitFileSoon } from './habitFile';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { checkMoves, type Fault } from '@/kernel/checker';
 import { useKernel } from '@/kernel/kernel';
@@ -47,7 +48,7 @@ const LEVELS: { v: Limits['level']; label: string; what: string }[] = [
 const PlanHabits = lazy(() => import('./HabitLines').then((m) => ({ default: m.PlanHabits })));
 const TeachRoutine = lazy(() => import('./TeachRoutine').then((m) => ({ default: m.TeachRoutine })));
 const ExposureLine = lazy(() => import('./Exposure').then((m) => ({ default: m.ExposureLine })));
-const AgentDesk = lazy(() => import('./AgentDesk').then((m) => ({ default: m.AgentDesk })));
+const AgentDesk = lazy(() => Promise.all([import('./AgentDesk'), habitFileSoon()]).then(([m]) => ({ default: m.AgentDesk }))); // both files at once
 
 /** The room for incidents, and the control room for the agents' everyday work (#1181). */
 export function Ops() {
@@ -422,7 +423,7 @@ function Chosen({ sel }: { sel: NonNullable<PlanState['selection']> }) {
       <div>
         {sel.method === 'exact' ? (
           <>
-            <span className="font-medium">Best set within the limits</span>, chosen on each move's own saving added up ({inr(sel.value)} net){sel.value > sel.greedyValue + 1 ? `, against ${inr(sel.greedyValue)} taking the best moves one by one` : ', the same as taking the best moves one by one'}. Solved exactly in {took(sel.ms)}.
+            <span className="font-medium">Best set within the limits</span>, chosen on what the moves save ({inr(sel.value)} net){sel.value > sel.greedyValue + 1 ? `, against ${inr(sel.greedyValue)} taking the best moves one by one` : ', the same as taking the best moves one by one'}. Solved exactly in {took(sel.ms)}.
           </>
         ) : (
           <>
@@ -654,9 +655,15 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
                     <span className="tnum ml-auto">{inr(a.costInr)} <span className="text-muted">(assumed)</span></span>
                   </div>
                   <div className="text-muted">
-                    {a.where} · late chance {pct(a.pBase)} → {pct(a.pPlan)} · saves {a.savedH} h · avoids {inr(a.avoidedInr)}
+                    {a.where} · late chance {pct(a.pBase)} → {pct(a.pPlan)} · saves {a.savedH} h · {a.onTop ? 'adds' : 'avoids'} {inr(a.avoidedInr)}
                     {a.co2Kg ? ` · adds ${Math.round(a.co2Kg)} kg CO2e` : ''}
                   </div>
+                  {a.onTop && (
+                    <div>
+                      On top of {a.onTop.after.map((id) => LEVER[plan.actions.find((x) => x.id === id)!.kind].label.toLowerCase()).join(' and ')}, it adds {inr(a.avoidedInr)}. Alone it would avoid {inr(a.onTop.aloneInr)}: both work on the same delay.
+                    </div>
+                  )}
+                  {a.protects && <div className="text-amber">It costs more than it avoids. Proposed to protect a premium client, and only a person can order it.</div>}
                   <div className="text-[11.5px] text-muted">
                     {AGENT[a.by].name}: {(a.reason ?? '').replace(`${AGENT[a.by].name}: `, '') || LEVER[a.kind].what}
                   </div>

@@ -157,12 +157,37 @@ export interface Outcome {
   good: boolean;
   why: string;
 }
+/** What changed since a duty last looked (#1543, second slice): the events
+ *  appended to the log, the ids and shipments they touch, and whether the
+ *  moment moved. `last` is what the duty proposed at that look, in order. */
+export interface ChangedTargets {
+  events: readonly KernelEvent[];
+  ids: ReadonlySet<string>;
+  shipmentIds: ReadonlySet<string>;
+  types: ReadonlySet<string>;
+  timeChanged: boolean;
+  /** the moment of the last look, so a duty can add the targets time alone has brought due */
+  lastNow: number;
+  last: readonly Draft[];
+}
 /** One duty's judgement. Every function is pure: same facts, same answer. */
 export interface DutyModule {
   id: DutyId;
   /** everything worth doing now, best first, including what was proposed before: the runner leaves out repeats, and
    *  withdraws a waiting proposal that no longer comes back */
   propose(facts: AgentFacts, now: number, policy: Policy): Draft[];
+  /** The same drafts `propose` would return, in the same order, worked out
+   *  only for the targets whose events changed since the last look; null
+   *  when this duty cannot tell, and the gate asks in full. The gate only
+   *  offers this when the log only grew, the policy is the same, and the
+   *  staging and incidents are the very objects last seen. */
+  proposeChanged?(facts: AgentFacts, now: number, policy: Policy, changed: ChangedTargets): Draft[] | null;
+  /** Whether a waiting proposal's draft still stands after these events were
+   *  appended at the same moment: nothing they touch can change what this
+   *  duty would propose for that target, in substance. The gate then checks
+   *  the proposal against the draft from the last look instead of asking
+   *  the duty for everything again. Absent means it never stands. */
+  draftStands?(p: Proposal, appended: readonly KernelEvent[]): boolean;
   /** the events that carry it out, of the types its action lists, by `by.actor` at `by.at`, with ids from `effectId` */
   effects(p: Proposal, facts: AgentFacts, by: Doer): KernelEvent[];
   /** shadow mode: what a person has since done about the target, or null while nobody has */
