@@ -6,6 +6,7 @@ import { cx } from './bits';
 import { hasWater, OrElse, sceneFile, useLookName, useScene } from './scenes/load';
 
 const WATER = sceneFile<RiverProps>(() => import('./scenes/WaterTower'));
+const ENGRAVED = sceneFile<RiverProps>(() => import('./scenes/EngravedTower'));
 
 const KEY = 'fourpl.tower';
 type Show = 'scene' | 'chart';
@@ -19,10 +20,14 @@ const saved = (): Show => {
 
 export function TowerPicture(p: RiverProps) {
   const look = useLookName();
+  const file = hasWater(look) ? WATER : look === 'engraved' ? ENGRAVED : null;
+  if (!file) return <ArrivalsRiver {...p} />;
+  return <WithScene key={look === 'engraved' ? look : 'water'} {...p} file={file} />;
+}
+
+function WithScene({ file, ...p }: RiverProps & { file: typeof WATER }) {
   const [show, setShow] = useState<Show>(saved);
-  const has = hasWater(look);
-  const Scene = useScene(WATER, has && show === 'scene');
-  if (!has) return <ArrivalsRiver {...p} />;
+  const Scene = useScene(file, show === 'scene');
   const pick = (s: Show) => {
     setShow(s);
     try {
