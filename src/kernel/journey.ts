@@ -116,6 +116,9 @@ export function arrivalDots(s: ShipmentState, errs: CalErr[], now: number, dots 
   return { times, n: at.length, from: use === same ? 'bucket' : 'mode', lateFrom, late: times.filter((t) => t > lateFrom).length };
 }
 
+/** The chance of arriving late in words. Never "none" or "certain": twenty dots cannot say either. */
+export const lateChance = (a: Pick<ArrivalDots, 'late'>): string => (a.late === 0 ? `under 1 in ${DOTS}` : a.late === DOTS ? `over ${DOTS - 1} in ${DOTS}` : `about ${a.late} in ${DOTS}`);
+
 /** Dots stacked over a line: each column is one dot wide. Shrinks the dot until the tallest stack fits. With a `wall`
  *  no dot crosses it: those before it stay on its left and the rest on its right, moved by half a dot at most. */
 export function stackDots(xs: number[], maxH: number, wall = Infinity, big = 8, small = 3): { d: number; at: { x: number; row: number }[]; rows: number } {

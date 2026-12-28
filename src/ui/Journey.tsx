@@ -2,7 +2,7 @@
 // ahead as twenty equally likely dots. Exceptions, documents and sensor readings share the axis. The model is in
 // kernel/journey.ts; this file draws it, lets a pointer or the arrow keys pick a mark, and opens what is picked.
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { arrivalDots, cluster, DOTS, journey, stackDots, type ArrivalDots, type JourneyModel, type JourneyStep } from '@/kernel/journey';
+import { arrivalDots, cluster, DOTS, journey, lateChance, stackDots, type ArrivalDots, type JourneyModel, type JourneyStep } from '@/kernel/journey';
 import type { CalErr } from '@/kernel/conformal';
 import { LOC, MILESTONE_LABEL, MODE_LABEL } from '@/kernel/ref';
 import { DOC_LABEL } from '@/kernel/docs';
@@ -48,7 +48,7 @@ function answer(s: ShipmentState, m: JourneyModel, a: ArrivalDots | null): { hea
   if (m.worst) parts.push(`Most time was lost ${m.worst.since ? `before “${stepName(m.worst)}”` : `at the start, “${stepName(m.worst)}”`} on leg ${m.worst.legSeq}: ${span(m.worst.lostH!)} over plan.`);
   else if (m.steps.some((x) => x.reported)) parts.push('No reported step has lost an hour or more.');
   if (m.over) parts.push(`“${stepName(m.over.step)}” is ${span(m.over.hours)} past its expected time and not reported.`);
-  if (a) parts.push(`Estimated chance of arriving late: ${a.late === 0 ? `under 1 in ${DOTS}` : a.late === DOTS ? `over ${DOTS - 1} in ${DOTS}` : `about ${a.late} in ${DOTS}`}.`);
+  if (a) parts.push(`Estimated chance of arriving late: ${lateChance(a)}.`);
   return { head, sub: parts.join(' ') };
 }
 
