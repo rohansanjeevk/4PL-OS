@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Btn, cx } from '@/ui/bits';
 import type { CheckParts } from '@/ui/InvoiceCheck';
+import { ReadAsLine, readAsOf, refusedOf } from '@/ui/checkreads';
 import type { ProspectFile } from '@/kernel/prospect';
 import { rowsToFile, saveFile } from '@/ui/xlsx';
 import { blankName, blankRows } from './blank';
@@ -13,14 +14,21 @@ export const MAIL = 'rohan@mail.ceo-dashboards.com';
 export const mailto = (to: string, subject: string, body = '') => `mailto:${to}?subject=${encodeURIComponent(subject)}${body ? `&body=${encodeURIComponent(body)}` : ''}`;
 const big = 'inline-flex min-h-11 items-center rounded-control border border-line bg-raise px-4 text-body font-medium hover:bg-hover';
 
+/** What the check does not look at. In the report too, so it goes with a printed or saved copy. */
+export const LIMITS = [
+  'Whether an extra service, such as loading or waiting, was really given.',
+  'Whether the distance or the weight on the invoice is right.',
+  'Rates charged per tonne-kilometre. Those lines need a person.',
+];
+
 type N = 1 | 2 | 3;
 
 export function Steps({ p }: { p: CheckParts }) {
   const [noRates, setNoRates] = useState(false);
   const invoices = p.reads.invoices;
   const rates = p.reads.rates;
-  const done1 = !!invoices?.items.length && !p.review;
-  const haveRates = !!rates?.items.length && !p.rateReview;
+  const done1 = !!invoices?.items.length && !refusedOf(invoices) && !p.review;
+  const haveRates = !!rates?.items.length && !refusedOf(rates) && !p.rateReview && !p.asking;
   // a rate file that was chosen and could not be read has to be put right or taken away first
   const done2 = haveRates || (noRates && !p.files.rates && !p.rateReview);
   const [open, setOpen] = useState<N>(() => (done1 ? (done2 ? 3 : 2) : 1));
@@ -51,7 +59,7 @@ export function Steps({ p }: { p: CheckParts }) {
 
   const read = (f: 'invoices' | 'rates') => {
     const r = p.reads[f];
-    if (!r) return null;
+    if (!r || refusedOf(r)) return null;
     return { words: f === 'invoices' ? invoicesRead(r as NonNullable<typeof invoices>) : ratesRead(r as NonNullable<typeof rates>), out: leftOut(r.errors, p.files[f]?.examples ?? 0) };
   };
   const step = (n: N, title: string, done: boolean, summary: ReactNode, locked: boolean, body: ReactNode) => (
@@ -89,6 +97,7 @@ export function Steps({ p }: { p: CheckParts }) {
     return r && (
       <>
         <p className="font-medium">{r.words}</p>
+        {readAsOf(p.reads[f]) && <ReadAsLine r={readAsOf(p.reads[f])!} />}
         {r.out.length > 0 && (
           <ul className="mt-1 list-disc pl-5 text-small text-muted">
             {r.out.slice(0, 4).map((x) => (
@@ -167,6 +176,16 @@ export function Steps({ p }: { p: CheckParts }) {
             </>
           ))}
         </ol>
+        {!p.reported && (
+          <div className="max-w-[70ch] pt-2 text-body" data-testid="limits">
+            <h3 className="font-semibold">What this can’t tell you</h3>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5 text-muted">
+              {LIMITS.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         {p.loaded && !p.simulated && (
           <Btn kind="line" className="!min-h-11" onClick={p.clear}>
             Clear my files and start again

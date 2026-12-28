@@ -5,8 +5,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs
 import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { test, expect, type Page } from '@playwright/test';
-import { build } from 'vite';
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import { build, type Plugin } from 'vite';
 import { contentSecurityPolicy } from '../../scripts/security-headers.mjs';
 import { ARTIFACT_DIR } from './fixtures';
 
@@ -15,16 +15,49 @@ const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.j
 let dir = '';
 let url = '';
 let stop = () => {};
+/**
+ * The readers and audit with what #1628 adds to them, by the agreed names, put on by a word in the file. For the page alone, until
+ * that work is in; then these tests read real files instead.
+ */
+const standIn: Plugin = {
+  name: 'stand-in-for-1628',
+  enforce: 'pre',
+  transform(code, id) {
+    if (!id.endsWith('/kernel/prospect.ts')) return;
+    for (const f of ['readProspectInvoices', 'readProspectRates', 'auditProspect']) {
+      if (!code.includes(`export function ${f}(`)) throw new Error(`${f} is not where the stand-in expects it`);
+      code = code.replace(`export function ${f}(`, `function ${f}Real(`);
+    }
+    return `${code}
+export function readProspectInvoices(rows, m) {
+  const r = readProspectInvoicesReal(rows, m);
+  const all = JSON.stringify(rows);
+  if (m.charge === 'Vehicle') { const why = '“Vehicle” holds 32 FT MXL and 20 FT, which are not charges.'; return { ...r, refused: { column: 'Vehicle', field: 'charge', why }, errors: [{ row: 1, msg: why }, ...r.errors] }; }
+  if (all.includes('REGISTER')) return { ...r, readAs: { bills: 3, chargesEach: 4, charges: ['Freight', 'Loading', 'Unloading', 'Toll'], tax: ['GST'], leftOut: ['Remarks'], total: 'Net payable' } };
+  return r;
+}
+export function readProspectRates(rows, m) { const r = readProspectRatesReal(rows, m); return JSON.stringify(rows).includes('FREIGHTONLY') ? { ...r, askListsAll: true } : r; }
+export function auditProspect(pack, now) {
+  const r = auditProspectReal(pack, now);
+  if (pack.lines.some((l) => l.charge === 'HELD')) return { ...r, findings: [], byKind: [], recoverableInr: 0, billedInr: 0, held: { cause: 'Every amount came out as something to ask about, so the Amount column is probably the bill total.', fix: 'Open “Columns” and choose the column that holds the freight.' }, queries: [{ id: 'q', kind: 'sent-twice', carrier: 'Zqxroad', invoice: 'ZQX/2', date: now, ref: '', ccy: 'INR', amount: 20000, amountInr: 20000, why: 'Sent on 6 Dec and again on 9 Dec' }] };
+  return { ...r, assumptions: [...r.assumptions, 'listsAll: ' + pack.listsAll] };
+}`;
+  },
+};
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(async () => {
   test.setTimeout(180_000);
   dir = mkdtempSync(join(tmpdir(), 'check-'));
-  await build({ logLevel: 'error', publicDir: false, build: { outDir: dir, emptyOutDir: true, rollupOptions: { input: { check: join(process.cwd(), 'check.html') } } } });
+  const make = (out: string, plugins: Plugin[] = []) => build({ plugins, logLevel: 'error', publicDir: false, build: { outDir: join(dir, out), emptyOutDir: true, rollupOptions: { input: { check: join(process.cwd(), 'check.html') } } } });
+  await make('real');
+  await make('standin', [standIn]);
   const csp = contentSecurityPolicy(undefined, undefined).replace(/;\s*upgrade-insecure-requests/, '');
   const server = createServer((req, res) => {
     const path = normalize(decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname));
+    // each build has its own hashed files, so both can be served from one address
+    const built = (name: string) => [join(dir, 'real', name), join(dir, 'standin', name)].find((f) => existsSync(f)) ?? join(dir, 'real', name);
     // the PDF and scan readers are copied beside the pages by scripts/vendor.mjs; the bundle under test has the same copy
-    const file = path === '/check' ? join(dir, 'check.html') : path.startsWith('/vendor/') ? join(ARTIFACT_DIR, path) : path === '/favicon.svg' ? 'public/favicon.svg' : join(dir, path);
+    const file = path === '/check' ? join(dir, 'real/check.html') : path === '/check-standin' ? join(dir, 'standin/check.html') : path.startsWith('/vendor/') ? join(ARTIFACT_DIR, path) : path === '/favicon.svg' ? 'public/favicon.svg' : built(path);
     if (path.includes('..') || !existsSync(file) || !statSync(file).isFile()) return void res.writeHead(404).end();
     res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-security-policy': csp, 'referrer-policy': 'no-referrer' }).end(readFileSync(file));
   });
@@ -39,7 +72,7 @@ test.afterAll(() => {
 
 interface Seen { requests: { url: string; method: string; body: string }[]; errors: string[] }
 /** Every request, with what it carries, and every error or blocked thing. */
-async function open(page: Page): Promise<Seen> {
+async function open(page: Page, at = url): Promise<Seen> {
   const seen: Seen = { requests: [], errors: [] };
   page.context().on('request', (r) => seen.requests.push({ url: r.url(), method: r.method(), body: r.postData() ?? '' }));
   page.on('websocket', (w) => seen.requests.push({ url: w.url(), method: 'WEBSOCKET', body: 'socket' }));
@@ -47,7 +80,7 @@ async function open(page: Page): Promise<Seen> {
   page.on('console', (m) => m.type() === 'error' && seen.errors.push(m.text()));
   // a beacon is not always seen as a request
   await page.addInitScript(() => { navigator.sendBeacon = () => { throw new Error('a beacon was sent'); }; });
-  await page.goto(url);
+  await page.goto(at);
   await expect(page.getByRole('heading', { name: 'Check your own invoices' })).toBeVisible();
   return seen;
 }
@@ -78,10 +111,16 @@ test('one press shows the made-up company’s report, marked as made up', async 
   await page.getByRole('button', { name: /made-up company/i }).first().click();
   await expect(report(page)).toBeVisible({ timeout: 30_000 });
   await expect(report(page)).toContainText('Sample data: every carrier, invoice and rate here is made up');
-  await expect(page.getByTestId('prospect-headline')).toContainText(/₹[\d,]+ recoverable on ₹[\d,]+ billed/);
+  await expect(page.getByTestId('prospect-headline')).toContainText(/^₹[\d,]+ to ask about, out of ₹[\d,]+ billed, compared with the rates you gave\.$/);
   await expect(report(page)).toBeInViewport();
   await expect(report(page)).toContainText('Demurrage: a charge for leaving a container at the port after the free days.');
-  await expect(report(page)).not.toContainText(/\bequipment\b|milestone/i);
+  await expect(report(page)).not.toContainText(/\bequipment\b|milestone|recoverabl|recovery|the contract/i);
+  // the ways to be billed twice are told apart, and a count of lines has no percentage beside it
+  for (const t of ['Invoice sent twice', 'Line billed twice', 'Billed on two invoices']) await expect(report(page)).toContainText(t);
+  await expect(report(page)).toContainText(/\d+ of \d+ ?lines have something to ask about/);
+  await expect(report(page)).not.toContainText(/likely range|\d%\s*\(/);
+  await expect(report(page).getByRole('heading', { name: 'What this can’t tell you' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What this can’t tell you' })).toHaveCount(1);
   await expect(page.locator('body')).not.toContainText(/prospect/i);
   await expect(page.getByRole('link', { name: 'Try the whole app, no account needed' })).toHaveAttribute('href', '/?try');
   await expect(page.getByRole('link', { name: 'rohan@mail.ceo-dashboards.com' })).toHaveAttribute('href', /^mailto:rohan@mail\.ceo-dashboards\.com/);
@@ -120,7 +159,7 @@ test('own files are checked here: no request carries them and nothing keeps them
   await page.getByLabel('Your company’s name').fill('Zqxcompany');
   await run(page).click();
   await expect(page.getByTestId('prospect-headline')).toContainText('No agreed rates were given');
-  await expect(report(page)).toContainText('Recoverable from the invoices alone');
+  await expect(report(page)).toContainText(/₹[\d,]+ was not checked\./);
   await expect(report(page).getByRole('table', { name: 'Findings' })).toContainText('ZQXLR2');
   await expect(report(page).getByRole('table', { name: 'Findings' })).not.toContainText('ZQXLR1');
   await expect(report(page).getByRole('table', { name: 'Not checked' })).toContainText('No rate card for the carrier and lane');
@@ -131,7 +170,7 @@ test('own files are checked here: no request carries them and nothing keeps them
   await expect(report(page)).toHaveCount(0);
   await expect(page.getByTestId('understood-2')).toContainText('1 rate from 1 carrier, for 1 route.');
   await run(page).click();
-  await expect(page.getByTestId('prospect-headline')).toContainText('as the contract supports it');
+  await expect(page.getByTestId('prospect-headline')).toContainText('compared with the rates you gave');
   await expect(report(page).getByRole('table', { name: 'Findings' })).toContainText('ZQXLR1');
   await expect(report(page)).toContainText('Zqxcompany');
   await page.waitForTimeout(1500);
@@ -231,7 +270,7 @@ test('the blank sheets: filled in, they need no matching, and their examples are
   await page.getByLabel('Rate cards and contracts file').setInputFiles(await fill('Rates only in emails? Copy them into our blank rate sheet', [['Konkan Roadways', 'Pune', 'Delhi', '45000', 'Freight', 'trip', '32 ft MXL', 'INR', '01 Apr 2026', '31 Mar 2027']]));
   await expect(page.getByTestId('understood-2')).toContainText('1 rate from 1 carrier, for 1 route.');
   await run(page).click();
-  await expect(page.getByTestId('prospect-headline')).toContainText('₹7,000 recoverable on ₹52,000 billed');
+  await expect(page.getByTestId('prospect-headline')).toContainText('₹7,000 to ask about, out of ₹52,000 billed');
   await expect(report(page)).not.toContainText('Sample Roadways');
   expect(seen.requests.filter((r) => r.method !== 'GET' || r.body)).toEqual([]);
   expect(seen.errors).toEqual([]);
@@ -254,6 +293,75 @@ const PARTS = async (page: Page, name: string) => {
     await page.screenshot({ path: `${shots}/${name}-${w}.png` });
   }
 };
+test('what the readers say of a file: a register read back, a column refused in its place, a question on the rates, a held result', async ({ page }) => {
+  const seen = await open(page, `${url}-standin`);
+  const file = page.getByLabel('Carrier invoices file');
+  const parts = async (name: string, at: Locator) => {
+    if (!shots) return;
+    for (const w of [1440, 390]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await at.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+      await page.waitForTimeout(200);
+      await page.screenshot({ path: `${shots}/${name}-${w}.png` });
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+  };
+  // a column that cannot be the charge: said once, beside the column, and the step stays open
+  const odd = INVOICES.replace('Vehicle Type,Particulars', 'Vehicle,Line text');
+  await file.setInputFiles(csv('odd.csv', odd));
+  const col = page.getByLabel('Column for Charge');
+  await col.selectOption('Vehicle');
+  const refused = page.getByTestId('refused-invoices');
+  await expect(refused).toHaveText('“Vehicle” holds 32 FT MXL and 20 FT, which are not charges. Choose another column for Charge, below.');
+  await expect(page.getByText('32 FT MXL and 20 FT')).toHaveCount(1);
+  await expect(col).toHaveAttribute('aria-invalid', 'true');
+  await expect(col).toBeVisible();
+  await expect(step(page, 1)).toHaveAttribute('aria-expanded', 'true');
+  await expect(step(page, 2)).toBeDisabled();
+  await parts('refused', refused);
+  await col.selectOption('Line text');
+  await expect(refused).toHaveCount(0);
+  await expect(step(page, 2)).toHaveAttribute('aria-expanded', 'true');
+
+  // a register, as it was read
+  await step(page, 1).click();
+  await file.setInputFiles(csv('register.csv', INVOICES.replaceAll('ZQXLR1', 'REGISTER')));
+  await expect(page.getByTestId('understood-1')).toContainText('Read as: 3 bills, 4 charges each.');
+  await expect(page.getByTestId('understood-1')).toContainText('Left out: Remarks');
+  await parts('read-as', page.getByTestId('read-as'));
+
+  // rates with freight only: the next step waits for an answer, and the audit is given it
+  await page.getByLabel('Rate cards and contracts file').setInputFiles(csv('rates.csv', `${RATES}\nFREIGHTONLY,Pune,Nashik,trip,32 ft MXL,9000,INR`));
+  const ask = page.getByTestId('lists-all');
+  await expect(ask).toContainText('Does this file list every charge you agreed?');
+  await expect(step(page, 3)).toBeDisabled();
+  await parts('lists-all', ask);
+  await ask.getByRole('button', { name: 'Not sure' }).click();
+  await expect(step(page, 3)).toHaveAttribute('aria-expanded', 'true');
+  await run(page).click();
+  await expect(report(page)).toContainText('listsAll: unsure');
+  // another answer clears the report it did not make
+  await step(page, 2).click();
+  await expect(ask.getByRole('button', { name: 'Not sure' })).toHaveAttribute('aria-pressed', 'true');
+  await ask.getByRole('button', { name: 'Yes', exact: true }).click();
+  await expect(report(page)).toHaveCount(0);
+
+  // a result that cannot be right: the cause, no figure, nothing to print or save, and the bill sent twice with no amount
+  await step(page, 1).click();
+  await file.setInputFiles(csv('held.csv', INVOICES.replaceAll('Freight', 'HELD')));
+  await run(page).click();
+  const held = page.getByTestId('check-held');
+  await expect(held).toContainText('This doesn’t look right yet');
+  await expect(held).toContainText('probably the bill total');
+  await expect(held.getByRole('list', { name: 'Bills that look sent twice' })).toContainText('Zqxroad, ZQX/2. Sent on 6 Dec and again on 9 Dec.');
+  await expect(held).not.toContainText('₹');
+  await expect(report(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Print|Download Excel/ })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'What to do next' })).toHaveCount(0);
+  await parts('held', held);
+  expect(seen.errors).toEqual([]);
+});
+
 test('all three steps with the keyboard alone, on a phone’s width', async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 390, height: 844 });

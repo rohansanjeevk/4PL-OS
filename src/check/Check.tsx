@@ -5,7 +5,7 @@ import { lazy, Suspense, useRef, useState, type CSSProperties } from 'react';
 import { Waiting } from '@/ui/bits';
 import type { CheckWords } from '@/ui/InvoiceCheck';
 import Opening from './Opening';
-import { MAIL, mailto, Next, Steps } from './Steps';
+import { LIMITS, MAIL, mailto, Next, Steps } from './Steps';
 
 // the opening is on screen before the readers and the audit arrive
 const InvoiceCheck = lazy(() => import('@/ui/InvoiceCheck').then((m) => ({ default: m.InvoiceCheck })));
@@ -26,6 +26,8 @@ const WORDS: CheckWords = {
   shipments: 'One row per shipment and carrier, from your own system. With it, the check also covers billing before delivery, missing proof of delivery and demurrage against the port dates.',
   failed: `The check could not finish. Look at the file problems shown and try again. If it still cannot finish, write to ${MAIL} and say what kind of file it is; please do not send the file.`,
   rateSheet: 'Agreed rates',
+  ask: true,
+  limits: LIMITS,
   dataLine: 'Your own files, read in your browser and not stored by 4PL OS.',
 };
 

@@ -1,0 +1,50 @@
+// The public invoice check asks and does not claim (#1621): the page, its Excel file and the held result, in the same words.
+import * as React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { ok, done } from './_ok';
+import { askHeadline, asking, askKinds, askLines, askSheets, askTitle } from '../../src/ui/asking';
+import { asksListsAll, Held, heldOf, ListsAllQuestion, ReadAsLine, readAsOf, refusedOf, sentTwice, withoutRefusal } from '../../src/ui/checkreads';
+import { auditProspect, guessProspect, type ProspectReport } from '../../src/kernel/prospect';
+import { sampleProspect } from '../../src/kernel/prospectsample';
+
+(globalThis as { React?: unknown }).React = React;
+const h = React.createElement;
+const plain = (e: React.ReactElement) => renderToStaticMarkup(e).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+const now = Date.UTC(2026, 11, 28);
+const p = sampleProspect(now);
+const r = auditProspect(guessProspect(p, true), now);
+const alone = auditProspect({ ...guessProspect(p, true), rates: [], legs: [] }, now);
+
+const CLAIMS = /recoverabl|recovery|the contract|contract basis|contract rate|claimed/i;
+const cells = askSheets(r, 'Sample', undefined, ['Whether loading was given.']).flatMap((s) => [s.title, s.note ?? '', ...s.columns.map((c) => c.label), ...s.rows.flatMap((x) => s.columns.map((c) => x[c.key])).filter((v): v is string => typeof v === 'string')]);
+ok('no cell of the Excel file speaks of recovering money or of a contract', !cells.some((c) => CLAIMS.test(c)), cells.filter((c) => CLAIMS.test(c)).slice(0, 3).join(' | '));
+ok('its amounts are the audit’s own', askSheets(r, 'S')[1].rows.length === r.findings.length && askSheets(r, 'S')[1].rows.every((x, i) => x.recoverable === r.findings[i].recoverable));
+ok('what it does not look at goes with the file', cells.includes('Not looked at: Whether loading was given.'));
+const said = [...r.findings.map((f) => f.evidence), ...r.queries.map((q) => q.why), ...alone.uncheckedByReason.map((u) => u.reason), ...r.coverage, ...r.assumptions, ...alone.coverage, ...alone.assumptions].map(asking);
+ok('nor does anything the page shows from the audit', !said.some((c) => CLAIMS.test(c)), said.filter((c) => CLAIMS.test(c)).slice(0, 3).join(' | '));
+
+ok('three ways to be billed twice have three names', new Set(r.findings.filter((f) => f.kind === 'duplicate').map(askTitle)).size === 3);
+const kinds = askKinds(r.findings);
+ok('and the amounts by name add up to the total', Math.abs(kinds.reduce((a, k) => a + k.inr, 0) - r.recoverableInr) < 1 && kinds.reduce((a, k) => a + k.n, 0) === r.findings.length);
+ok('the headline asks', /^₹[\d,]+ to ask about, out of ₹[\d,]+ billed, compared with the rates you gave\.$/.test(askHeadline(r, true)), askHeadline(r, true));
+ok('and names what was not checked whenever there is any', /₹[\d,]+ was not checked\.$/.test(askHeadline(alone, false)) && /No agreed rates were given/.test(askHeadline(alone, false)));
+ok('nothing found is said in words, not as ₹0', /^Nothing to ask about was found in the ₹/.test(askHeadline({ ...r, recoverableInr: 0 }, true)));
+ok('lines are a count, with no percentage or range', askLines(r).count === `${r.lineErrors.k} of ${r.lineErrors.n}` && askLines(r).what === 'lines have something to ask about' && !/%/.test(askLines(r).what));
+ok('and says "checked lines" when some were not', askLines(alone).what === 'checked lines have something to ask about');
+
+// what the readers add to a file, by the names agreed on #1628
+const read = { items: [], errors: [{ row: 1, msg: '‘Vehicle’ holds 32 FT MXL, which is not a charge.' }, { row: 4, msg: 'no carrier' }], refused: { column: 'Vehicle', field: 'charge', why: '‘Vehicle’ holds 32 FT MXL, which is not a charge.' } };
+ok('a refusal is taken out of the row problems, so it is said once', refusedOf(read)?.field === 'charge' && withoutRefusal(read).length === 1 && withoutRefusal(read)[0].row === 4);
+ok('a read with none of these has none', !refusedOf({ items: [] }) && !readAsOf(null) && !asksListsAll({ items: [] }) && !heldOf(r));
+const reg = plain(h(ReadAsLine, { r: { bills: 5, chargesEach: 4, charges: ['Freight', 'Loading'], tax: ['GST'], leftOut: ['Remarks'], total: 'Total' } }));
+ok('a register is said back', reg === 'Read as: 5 bills, 4 charges each. Charges: Freight, Loading Tax: GST Bill total: Total Left out: Remarks', reg);
+const single = plain(h(ReadAsLine, { r: { bills: 1, chargesEach: 0, charges: [], tax: [], leftOut: [], total: 'Net payable' } }));
+ok('one amount per bill says what can be found', /^Read as: 1 bill, one amount each\. This file has one amount per bill, so only bills sent twice can be found\. Add the charges to have prices checked\./.test(single), single);
+const q = renderToStaticMarkup(h(ListsAllQuestion, { value: 'no', onAnswer: () => {} }));
+ok('the question about the rates has three answers, one pressed', (q.match(/<button/g) ?? []).length === 3 && (q.match(/aria-pressed="true"/g) ?? []).length === 1);
+
+const held = { ...r, findings: [], recoverableInr: 0, held: { cause: 'Every amount came out as something to ask about.' }, queries: [{ ...r.queries[0], kind: 'sent-twice', carrier: 'Konkan', invoice: 'K/9', amount: 31000, why: 'Sent on 3 Nov and again on 9 Nov' }, { ...r.queries[0], kind: 'hold', invoice: 'K/1' }] } as unknown as ProspectReport;
+const out = plain(h(Held, { h: heldOf(held)!, twice: sentTwice(held) }));
+ok('a held result gives the cause and the bills sent twice', out.includes('Every amount came out') && out.includes('Konkan, K/9. Sent on 3 Nov and again on 9 Nov.') && !out.includes('K/1'), out);
+ok('and no amount at all', !/₹|31,?000/.test(out));
+done();
