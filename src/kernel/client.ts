@@ -27,12 +27,18 @@ export interface TrackRow {
   delivered: boolean;
   lateH: number; // expected minus planned, hours; positive = later than planned
   last?: { what: string; where: string; at: number };
-  next?: { what: string; where: string; at: number };
+  next?: { what: string; where: string; at: number; basis: 'planned' | 'expected' };
   refs: Record<string, string>;
   /** estimated emissions of the shipment, kg CO2e (kernel/carbon.ts: indicative factors, ISO 14083 structure) */
   co2Kg: number;
   /** on a carrier figure or an entered GLEC default; shown beside, never added */
   co2MeasuredKg: number;
+}
+
+/** A future step is a plan or estimate, not a reported milestone. */
+export function nextStepTimeNote(next: NonNullable<TrackRow['next']>, now: number): string {
+  const kind = next.basis === 'expected' ? 'Expected' : 'Planned';
+  return next.at < now ? `${kind}; not reported yet` : kind;
 }
 
 /** The rows one client may see. Another client's shipment never enters, and no money field exists on a row. */
@@ -59,7 +65,7 @@ export function trackingView(ships: Iterable<ShipmentState>, clientId: string): 
       delivered: !!s.actualDelivery,
       lateH: (exp - s.plannedEta) / H,
       last: done ? { what: MILESTONE_LABEL[done.code] ?? done.code, where: LOC[done.locationId]?.name ?? done.locationId, at: done.act! } : undefined,
-      next: next && !s.actualDelivery ? { what: MILESTONE_LABEL[next.code] ?? next.code, where: LOC[next.locationId]?.name ?? next.locationId, at: next.est ?? next.plannedAt } : undefined,
+      next: next && !s.actualDelivery ? { what: MILESTONE_LABEL[next.code] ?? next.code, where: LOC[next.locationId]?.name ?? next.locationId, at: next.est ?? next.plannedAt, basis: next.est != null ? 'expected' : 'planned' } : undefined,
       refs,
       co2Kg: co2.estimatedKg,
       co2MeasuredKg: co2.measuredKg,
