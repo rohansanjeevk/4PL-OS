@@ -1,0 +1,8 @@
+---
+section: must-know
+---
+- #1623 (artifact session): `connect()` in `kernel/store.ts` decides whose store opens. `can('data.write')` true: the team's;
+  false: this browser's. It answers null to people outside the team, so the store itself is then asked by deleting
+  `events/_may-this-person-write`, which never exists. A colleague set to Viewer also gets a copy of their own and no longer
+  sees the team's work. The store never refuses a read, it answers empty. `Backend` gains optional `onFull` and `late`. The
+  words are in `kernel/keptwhere.ts`. New storage key `fourpl.team`: this browser has opened the team's store.

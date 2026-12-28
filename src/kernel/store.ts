@@ -20,6 +20,10 @@ export interface Backend {
   mode: 'shared' | 'local';
   /** Optional: the kind of team (#494), from the team's row; absent means a 4PL team. */
   teamKind?: import('./teamkind').TeamKind;
+  /** Optional: this browser's store only: told when what is on screen no longer fits in it, and when it does again (#1623). */
+  onFull?: (cb: (full: boolean) => void) => void;
+  /** Optional: resolves when the team's store answered after this browser's copy had been opened, for somebody who may write to it. */
+  late?: Promise<void>;
   /** Present on a branch (#1380): a private copy that reads the original as it stood and writes only to itself. */
   branch?: import('./providers/branch').BranchInfo;
   subscribe(
@@ -192,6 +196,11 @@ function localBackend(): Backend {
     /* storage unavailable */
   }
   const subs = new Set<{ col: string; cb: (d: RawDoc[], m: { fromCache: boolean }) => void }>();
+  let full = false;
+  let onFull: ((full: boolean) => void) | undefined;
+  const setFull = (v: boolean) => {
+    if (v !== full) onFull?.((full = v));
+  };
   let persistTimer: number | undefined;
   let persistSince = 0;
   const flush = () => {
@@ -202,8 +211,9 @@ function localBackend(): Backend {
     window.removeEventListener('pagehide', flush);
     try {
       localStorage.setItem(LS_KEY, JSON.stringify(Object.fromEntries(docs)));
+      setFull(false);
     } catch {
-      /* quota or unavailable */
+      setFull(true); // no room, or storage switched off: what was saved before stays, and the screen says so
     }
   };
   const persist = () => {
@@ -242,6 +252,10 @@ function localBackend(): Backend {
   };
   return {
     mode: 'local',
+    onFull(cb) {
+      onFull = cb;
+      if (full) cb(true);
+    },
     subscribe(col, cb) {
       const s = { col, cb };
       subs.add(s);
@@ -261,13 +275,74 @@ function localBackend(): Backend {
   };
 }
 
+// ---------- Whose store ----------
+// In the artifact the team's store is only for people who may write to it (#1623). Anybody else works in a copy of their own
+// in this browser and never reads the team's. The platform says who may write in one of three ways:
+//   yes or no       `can('data.write')`
+//   nothing (null)  a visitor from outside the team, above all: then an editor or the owner may, and anybody else is asked of
+//                   the store itself, by deleting a document that never existed. That reads nothing and changes nothing, and
+//                   the store refuses it (`invalid_argument`) to whoever may not write. A read is never refused: somebody shut
+//                   out sees an empty store, which would look like lost work or a dead app
+// What cannot be settled is treated as before: the team's store.
+const TEAM_KEY = 'fourpl.team'; // this browser has opened the team's store before
+const teamHere = () => {
+  try {
+    return localStorage.getItem(TEAM_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+const within = <T>(p: Promise<T>, ms: number): Promise<T | null> => Promise.race([p.catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), ms))]);
+
+async function mayWrite(user: Promise<any>, db: Promise<any>, ms: number): Promise<boolean | null> {
+  const u = await user;
+  const said = await u?.can?.('data.write');
+  if (typeof said === 'boolean') return said;
+  if ((await u?.canEdit?.()) || (await u?.isOwner?.())) return true;
+  const d = await db;
+  if (!d) return null;
+  return within(
+    d.doc('events/_may-this-person-write').delete().then(
+      () => true,
+      (e: any) => (e?.code === 'invalid_argument' ? false : null),
+    ),
+    ms,
+  );
+}
+
+let choose: (() => void) | undefined;
+/** The person asked for their own copy instead of waiting for the team's store. */
+export const openOwnCopy = () => choose?.();
+/** Whether this browser has opened the team's store before: it is then never replaced by an empty copy without asking. */
+export const knowsTeam = teamHere;
+
 export async function connect(timeoutMs = 15000): Promise<Backend> {
-  if (!window.claude?.use) return localBackend();
-  const db = await Promise.race([
-    window.claude.use('db').catch(() => null),
-    new Promise((r) => setTimeout(() => r(null), timeoutMs)),
+  const use = window.claude?.use;
+  if (!use) return localBackend();
+  const chosen = new Promise<'own'>((r) => (choose = () => r('own')));
+  const db = use('db').catch(() => null);
+  const write = mayWrite(use('user').catch(() => null), db, 8000).catch(() => null);
+  // a plain no needs no store at all, so that visitor does not wait for one
+  const no = write.then((w) => (w === false ? ('own' as const) : new Promise<never>(() => {})));
+  const answered = db.then((d) => (d || !teamHere() ? { d } : new Promise<never>(() => {})));
+  const first = await Promise.race([
+    no,
+    chosen,
+    answered,
+    ...(teamHere() ? [] : [new Promise<{ d: null }>((r) => setTimeout(() => r({ d: null }), timeoutMs))]),
   ]);
-  return db ? sharedBackend(db) : localBackend();
+  if (first !== 'own' && first.d) {
+    const w = await Promise.race([within(write, 10000), chosen]);
+    if (w !== false && w !== 'own') {
+      try {
+        if (w) localStorage.setItem(TEAM_KEY, '1');
+      } catch {
+        /* storage unavailable */
+      }
+      return sharedBackend(first.d);
+    }
+  }
+  return { ...localBackend(), late: db.then(async (d) => (d && (await write) === true ? undefined : new Promise<never>(() => {}))) };
 }
 
 // ---------- Write queue: limited concurrency, retry on transient/budget errors ----------
