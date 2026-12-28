@@ -326,7 +326,7 @@ pnpm test:browser                    # Browser tests: tests/browser/*.spec.ts ag
 
 Every pull request is deployed to Cloudflare Pages with its own link, posted on the pull request, and
 `main` is deployed to a stable link (`.github/workflows/preview.yml`). A preview is the standalone build
-(`pnpm build`) in "This browser only" mode, with a banner on every screen saying it is a preview. It is not
+(`pnpm build`) in "Practice copy" mode, with a banner on every screen saying it is a preview. It is not
 the published artifact. The links are recorded in `docs/STATUS.md`.
 
 Setting it up, once, by the owner of the Cloudflare account:
@@ -347,7 +347,7 @@ problem at Cloudflare does not block merges.
 The standalone app can keep a team's data in Supabase (Postgres), with sign-in by emailed link and roles
 enforced on the server by row-level security. The schema is in `supabase/migrations`, and the provider
 sits behind the `Backend` seam (`src/kernel/providers/supabase.ts`). A build uses it only when
-`SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` are set; without them the app runs in "This browser only"
+`SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` are set; without them the app runs in "Practice copy"
 mode as before. The Claude artifact always uses its own shared store.
 
 - **Roles:** viewer (reads), contributor (writes), admin (also manages members and changes what the business has
@@ -548,7 +548,7 @@ request previews must stay off), add:
 The next deploy of `main` picks them up. The tests run the proxy against a stub of the Claude API
 (`pnpm test:backend`), so they spend nothing.
 
-Outside Claude the app runs in "This browser only" mode: data is kept in the browser's local storage and the
+Outside Claude the app runs in "Practice copy" mode: data is kept in the browser's local storage and the
 AI features use their rule-based fallbacks. See `docs/ARCHITECTURE.md` for what each environment supplies.
 
 ## Scheduled worker

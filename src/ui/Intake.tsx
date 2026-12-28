@@ -1,4 +1,5 @@
 import { Fragment, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { COPY_NOTE } from '@/kernel/keptwhere';
 import { useKernel } from '@/kernel/kernel';
 import { readEway } from '@/kernel/eway';
 import { EwayFromItem } from './EwayForm';
@@ -78,6 +79,7 @@ export function Intake() {
           </div>
         )}
       </div>
+      {k.mode === 'local' && k.workspace === 'live' && !k.branch && <div className="border-t border-line bg-amberbg px-3 py-1.5 text-body text-amber" data-testid="kept-here">{COPY_NOTE}</div>}
       {!k.canWrite && <div className="border-t border-line bg-amberbg px-3 py-1.5 text-[12.5px] text-amber">You have view-only access, so you can look but not import or post.</div>}
     </div>
   );
