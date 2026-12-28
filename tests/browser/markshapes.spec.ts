@@ -83,6 +83,8 @@ test('the control room’s flat map: late is a triangle, at risk a circle, and t
 });
 
 test.describe('live flows', () => {
+  // the software that draws the map on the test machines is paid by the pixel: a small computer's window (#879)
+  test.use({ viewport: { width: 1120, height: 720 } });
   for (const gpu of [true, false])
     test(`live flows by status: late is a triangle, ${gpu ? 'on the GPU' : 'on the 2D canvas'}`, async ({ app, page }) => {
       test.setTimeout(240_000);
