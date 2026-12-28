@@ -1,4 +1,4 @@
-import { csvCell } from '@/kernel/feed';
+import { paymentCsv } from '@/kernel/paymentexport';
 import { describe, example, parseSchedule, type Schedule } from '@/kernel/freetime';
 import { shown } from '@/kernel/teamkind';
 import { PayablesView } from './Payables';
@@ -328,11 +328,7 @@ function Invoices({ openId, onRates }: { openId: string | null; onRates: () => v
             disabled={!approvedNotExported.length || !k.canWrite}
             onClick={async () => {
               const batch = await k.exportInvoices(approvedNotExported.map((i) => i.id));
-              const rows = [['Batch', 'Carrier', 'Invoice', 'Date', 'Currency', 'Billed', 'Approved', 'INR', 'Shipments'].join(',')];
-              for (const i of approvedNotExported)
-                // carrier names and invoice numbers come from carriers' documents: quoted, and never run as a formula (#487)
-                rows.push([batch, PARTY[i.partyId]?.name ?? '', i.number, new Date(i.date).toISOString().slice(0, 10), i.ccy, i.total.toFixed(2), (i.approvedAmount ?? i.total).toFixed(2), conv(i.approvedAmount ?? i.total, i.ccy, 'INR').toFixed(0), [...new Set(i.matches.map((m) => shipOf(k, m.shipmentId)?.plan.ref).filter(Boolean))].join(' ')].map((v) => csvCell(v)).join(','));
-              setExported(rows.join('\n'));
+              setExported(paymentCsv(batch, approvedNotExported, { toInr: (v, ccy) => conv(v, ccy, 'INR'), carrier: (id) => PARTY[id]?.name, ref: (id) => shipOf(k, id)?.plan.ref }));
             }}
           >
             Export {approvedNotExported.length} approved
