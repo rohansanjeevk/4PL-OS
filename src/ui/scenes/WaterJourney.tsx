@@ -89,7 +89,7 @@ export default function WaterJourney({ s, now, live, exceptions, errs, knownAt }
               {planX >= 0 && planX <= W && <text x={planAt} y={12}>Planned {day(s.plannedEta)}</text>}
               {lateIn && <text x={lateAt} y={12} fill="var(--amber)" fontWeight="600">Late after {day(late!)}</text>}
             </g>
-            <g style={{ transform: `translate(${bow - boxW}px, ${boxY}px)` }} className="water-box">
+            <g style={{ transform: `translate(${bow - boxW}px, ${boxY}px)` }} className="scene-mark">
               <Hull paint={paint} w={boxW} h={14} />
               <text x="5" y="10.500" fontSize="11" fontWeight="600" fill={paint === 'risk' || paint === 'ok' ? 'var(--scene-letter)' : 'var(--bg)'} className="tnum">{s.plan.ref.split('-').pop()}</text>
             </g>
