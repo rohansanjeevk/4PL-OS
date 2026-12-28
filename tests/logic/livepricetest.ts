@@ -65,6 +65,10 @@ ok('an agreed carrier at another figure is refused', !!refusal(tenderEvent(load,
 ok('sample cards, practice bids and shared loads stay out of Live', !!refusal(E({ type: 'RATECARD_PUBLISHED', card: card({ source: SAMPLE_CARD_SOURCE }) }), start) && !!refusal(E({ type: 'SPOT_BID', bid: { id: 'b', offerId: 'o', partyId: 'SFX', rate: 1, ccy: 'INR', rateInr: 1, via: 'sample' } }), start) && !!refusal(E({ type: 'SHARED_LOAD_OFFERED', poolId: 'p', offers: [] }), start));
 const offer = E({ type: 'SPOT_OFFERED', offer: { id: 'so', loadId: 'L1', legSeq: 1, partyIds: ['SFX', 'DLV'], closesAt: now + D } });
 const bid = E({ type: 'SPOT_BID', bid: { id: 'b1', offerId: 'so', partyId: 'SFX', rate: 39_900, ccy: 'INR', rateInr: 39_900, via: 'manual' } });
+ok('a Live bid must be manually entered by the signed-in person', !refusal(bid, start) && ['system', 'sim', 'desk:carrier', 'priya', ''].every(actor => !!refusal({ ...bid, actor } as KernelEvent, start)));
+const linkBid = { ...bid, bid: { ...(bid as Extract<KernelEvent, { type: 'SPOT_BID' }>).bid, via: 'link' as const } } as KernelEvent;
+ok('a practice link bid is refused in Live but still works in the sandbox', !!refusal(linkBid, start) && !refusal(linkBid, start, 'sandbox'));
+ok('an old link bid cannot be used to price a Live tender', !!refusal(tenderEvent(load, 1, { ...typed, rate: 39_900, rateInr: 39_900, priced: 'bid' }, 'ana'), [...start, offer, linkBid]));
 ok('a real bid is offered at what was bid, and only at that', refusal(tenderEvent(load, 1, { ...typed, rate: 39_900, rateInr: 39_900, priced: 'bid' }, 'ana'), [...start, offer, bid]) === '' && !!refusal(tenderEvent(load, 1, { ...typed, rate: 39_901, rateInr: 39_901, priced: 'bid' }, 'ana'), [...start, offer, bid]));
 ok('the sandbox is not touched', formula.every((q) => refusal(tenderEvent(load, 1, asRanked(q.partyId), 'system', 'system'), start, 'sandbox') === ''));
 
