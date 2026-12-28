@@ -177,8 +177,8 @@ function Room() {
     }
   };
 
-  useDemoCmd<{ loc: string }>('ops-convene', ({ loc }) => {
-    const hit = incidents.find((i) => i.locs.includes(loc)) ?? incidents[0];
+  useDemoCmd<{ loc: string; id?: string }>('ops-convene', ({ loc, id }) => {
+    const hit = incidents.find((i) => i.id === id) ?? incidents.find((i) => i.locs.includes(loc)) ?? incidents[0];
     if (hit) start(hit);
     else setErr('The radar has not raised that incident yet. Give it a minute and convene again.');
   });

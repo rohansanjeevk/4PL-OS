@@ -22,7 +22,7 @@ test('a PDF invoice is read, confirmed by a person and audited; a row left out i
   const { page: p } = app;
   test.setTimeout(120_000);
   await app.open('audit');
-  await p.getByRole('button', { name: 'Prospect audit', exact: true }).click();
+  await p.getByRole('button', { name: 'Check your invoices', exact: true }).click();
   await p.getByLabel('Rate cards and contracts file').setInputFiles({ name: 'rates.csv', mimeType: 'text/csv', buffer: Buffer.from(RATES) });
   await p.getByLabel('Carrier invoices file').setInputFiles([pdf('konkan.pdf', INVOICE), pdf('broken.pdf', new TextEncoder().encode('not a pdf'))]);
   const review = p.getByRole('region', { name: 'Check the PDF invoices' });
@@ -65,7 +65,7 @@ test('the sample PDF invoices open for checking and stay marked as sample data',
   const { page: p } = app;
   test.setTimeout(120_000);
   await app.open('audit');
-  await p.getByRole('button', { name: 'Prospect audit', exact: true }).click();
+  await p.getByRole('button', { name: 'Check your invoices', exact: true }).click();
   await p.getByRole('button', { name: 'Try sample PDF invoices' }).click();
   const review = p.getByRole('region', { name: 'Check the PDF invoices' });
   await expect(review.getByTestId('pdf-file').first()).toContainText('sample-', { timeout: 60_000 });

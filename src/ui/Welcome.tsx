@@ -1,9 +1,9 @@
 // The first thing a new person sees in an empty sandbox (#1073, #1624): four things to do, each one press from something worth
 // seeing. The small pictures are illustrations in the look's own colours; nothing on them is a figure or a real shipment.
-import type { ReactNode } from 'react';
-import { useKernelData } from '@/kernel/kernel';
+import { useState, type ReactNode } from 'react';
+import { useKernelActions, useKernelData } from '@/kernel/kernel';
 import { Btn, cx } from './bits';
-import { openDoor, type DoorId } from './doors';
+import { openDoor, type DoorId } from './useDoor';
 
 const line = { fill: 'none', stroke: 'var(--axis)', strokeWidth: 1.5 };
 const bar = (x: number, y: number, w: number, c = 'var(--line)') => <rect key={`${x}-${y}`} x={x} y={y} width={w} height="6" rx="3" fill={c} />;
@@ -49,25 +49,24 @@ const PICTURE: Record<Exclude<DoorId, 'bills'>, ReactNode> = {
     </svg>
   ),
 };
-const TEXT: Record<Exclude<DoorId, 'bills'>, { title: string; body: string; go: string; wait: string }> = {
-  invoices: { title: 'Check freight invoices for mistakes', body: 'See a finished report: every line charged above the agreed rate or billed twice, with the reason beside it. Then try your own files.', go: 'Open the sample report', wait: 'A few seconds' },
-  late: { title: 'See a late shipment', body: 'Where it is, why it slipped, and when it could arrive.', go: 'Open one', wait: 'About ten seconds' },
-  plan: { title: 'Watch agents plan a recovery', body: 'They price the ways out of a delay. You decide.', go: 'Start them', wait: 'Up to a minute' },
-  tower: { title: 'Look around', body: 'The whole app, with 100 shipments on their way.', go: 'Open the Tower', wait: 'A few seconds' },
+const TEXT: Record<Exclude<DoorId, 'bills'>, { title: string; body: string; go: string }> = {
+  invoices: { title: 'Check freight invoices for mistakes', body: 'See a finished report: every line charged above the agreed rate or billed twice, with the reason beside it. Then try your own files.', go: 'Open the sample report' },
+  late: { title: 'See a late shipment', body: 'Where it is, why it slipped, and when it could arrive.', go: 'Open one' },
+  plan: { title: 'Watch agents plan a recovery', body: 'They price the ways round a customs outage. You decide.', go: 'Start them' },
+  tower: { title: 'Look around', body: 'The whole app, with 100 shipments on their way.', go: 'Go in' },
 };
 
 function Door({ id, first }: { id: Exclude<DoorId, 'bills'>; first?: boolean }) {
   const t = TEXT[id];
   return (
-    <button type="button" onClick={() => openDoor(id)} className={cx('group flex w-full rounded-card border border-line bg-raise text-left shadow-rest transition-shadow hover:shadow-lift', first ? 'flex-col p-5 sm:p-6' : 'items-center gap-4 p-4')}>
-      <span className={cx('block shrink-0', first ? 'mb-4 h-[150px] w-full rounded-control bg-bg sm:h-[210px]' : 'h-[64px] w-[112px] sm:h-[72px] sm:w-[144px]')}>{PICTURE[id]}</span>
+    <button type="button" onClick={() => openDoor(id)} className={cx('group flex h-full w-full rounded-card border border-line bg-raise text-left shadow-rest transition-shadow hover:shadow-lift', first ? 'flex-col p-5 sm:p-6' : 'items-center gap-4 p-4')}>
+      <span className={cx('block shrink-0', first ? 'mb-5 h-[150px] w-full rounded-control bg-bg sm:h-[190px] lg:h-auto lg:min-h-[180px] lg:flex-1' : 'h-[64px] w-[112px] sm:h-[72px] sm:w-[144px]')}>{PICTURE[id]}</span>
       <span className="min-w-0">
-        <span className={cx('block font-semibold', first ? 'text-page' : 'text-section')}>{t.title}</span>
-        <span className="mt-1 block text-body text-muted">{t.body}</span>
+        <span className={cx('block font-semibold', first ? 'text-figure tracking-tight' : 'text-section')}>{t.title}</span>
+        <span className={cx('mt-1 block text-muted', first ? 'max-w-[56ch] text-section' : 'text-body')}>{t.body}</span>
         <span className={cx('mt-3 inline-flex items-center gap-2 font-medium', first ? 'rounded-control bg-ink px-3 py-1.5 text-body text-bg' : 'text-small text-ai group-hover:underline')}>
           {t.go} <span aria-hidden="true">→</span>
         </span>
-        {first && <span className="ml-3 text-small text-muted">{t.wait}</span>}
       </span>
     </button>
   );
@@ -75,6 +74,16 @@ function Door({ id, first }: { id: Exclude<DoorId, 'bills'>; first?: boolean }) 
 
 export function Welcome({ onTour, onClose }: { onTour?: () => void; onClose: () => void }) {
   const k = useKernelData();
+  const actions = useKernelActions();
+  const [made, setMade] = useState<number | null>(null);
+  const load = async () => {
+    setMade(0);
+    try {
+      await actions.simGenerate(100, setMade);
+    } finally {
+      setMade(null);
+    }
+  };
   return (
     <div className="scroll-y h-full">
       <div className="mx-auto flex min-h-full max-w-[1120px] flex-col justify-center px-4 py-8 sm:px-10">
@@ -92,13 +101,20 @@ export function Welcome({ onTour, onClose }: { onTour?: () => void; onClose: () 
           <span className="max-w-[70ch]">Everything in the sandbox is simulated. Your own shipments go in the live workspace, through Intake.</span>
           {onTour && (
             <Btn kind="line" onClick={onTour}>
-              Take the guided tour
+              Take the tour
             </Btn>
           )}
-          {k.list.length > 0 && (
+          {k.list.length > 0 ? (
             <Btn kind="line" onClick={onClose}>
-              Close
+              Open the Tower
             </Btn>
+          ) : (
+            k.canWrite &&
+            k.canSimulate && (
+              <Btn disabled={made !== null} onClick={() => void load()}>
+                {made !== null ? `Creating shipments… ${made}/100` : 'Generate 100 simulated shipments'}
+              </Btn>
+            )
           )}
         </div>
       </div>

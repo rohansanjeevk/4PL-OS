@@ -6,7 +6,7 @@ test('the sample prospect gives a recovery report, printable and as Excel', asyn
   const { page } = app;
   test.setTimeout(120_000);
   await app.open('audit');
-  await page.getByRole('button', { name: 'Prospect audit', exact: true }).click();
+  await page.getByRole('button', { name: 'Check your invoices', exact: true }).click();
   await page.getByRole('button', { name: 'Try the sample prospect' }).click();
   await expect(page.getByTestId('prospect-invoices-read')).toContainText('rows read');
   await page.getByRole('button', { name: 'Run the audit' }).click();
@@ -27,7 +27,7 @@ test('a prospect’s own CSV files are audited in the page', async ({ app }) => 
   const { page } = app;
   test.setTimeout(120_000);
   await app.open('audit');
-  await page.getByRole('button', { name: 'Prospect audit', exact: true }).click();
+  await page.getByRole('button', { name: 'Check your invoices', exact: true }).click();
   await page.getByLabel('Prospect name').fill('Acme Imports');
   const invoices = ['Bill No,Transporter,Bill Date,LR No,From,To,Vehicle Type,Particulars,Amount,Currency', 'K/1,Konkan Roadways Pvt Ltd,05-Dec-2026,LR1,Pune,Chakan,32 ft MXL,Freight,"21,800",Rs.', 'K/1,Konkan Roadways Pvt Ltd,05-Dec-2026,LR2,Pune,Chakan,32 ft MXL,Freight,20000,Rs.', 'K/1,Konkan Roadways Pvt Ltd,05-Dec-2026,LR2,Pune,Chakan,32 ft MXL,Toll charges,900,Rs.', 'K/2,Unknown Movers,06-Dec-2026,LR9,Pune,Goa,,Freight,30000,INR'].join('\n');
   const rates = ['Carrier,Origin,Destination,Per,Equipment,Rate,Currency', 'Konkan Roadways,Pune,Chakan,trip,32 ft MXL,20000,INR'].join('\n');
@@ -44,7 +44,7 @@ test('a prospect’s own CSV files are audited in the page', async ({ app }) => 
   // the prospect's files are not kept anywhere but the page: reloading clears them
   page.on('dialog', (d) => d.accept());
   await page.reload();
-  await page.getByRole('button', { name: 'Prospect audit', exact: true }).click();
+  await page.getByRole('button', { name: 'Check your invoices', exact: true }).click();
   await expect(page.getByTestId('prospect-report')).toHaveCount(0);
   await expect(page.getByTestId('prospect-invoices-read')).toHaveCount(0);
   expect(app.errors).toEqual([]);

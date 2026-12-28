@@ -15,6 +15,7 @@ import { useTeamMenu } from './menu';
 import { usePaths } from './paths';
 import { askPassport, readPassportRef } from '@/kernel/passportlink';
 import { openControlRoom } from './controlroomOpen';
+import { asksFor, DOORS, openDoor, type DoorId } from './useDoor';
 import { currentLook, LOOKS, setLook, setScheme } from './look';
 
 interface Item {
@@ -149,7 +150,11 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning, onWelc
     ];
     // every screen stays one search away whatever the path (#729), and every path one command away
     const more = APPS.filter((a) => !nav.some(([r]) => r === a)).map((a) => [a as Route, `Go to ${APP_LABEL[a]}`] as [Route, string]);
+    // what a newcomer most often wants, by what they call it (#1624); the practice ones only where there is practice data
+    const doors = (Object.keys(DOORS) as DoorId[]).filter((d) => d === 'invoices' || (k.canSimulate && k.canWrite)).map((d): Item & { door: DoorId } => ({ id: `door-${d}`, group: 'Things to do', label: DOORS[d].label, about: DOORS[d].about, door: d, run: () => openDoor(d) }));
+    const wanted = t ? doors.filter((d) => asksFor(d.door, t)) : [];
     const cmds: Item[] = [
+      ...doors.filter((d) => !wanted.includes(d)),
       ...[...nav, ...more].filter(([r]) => shown(k.teamKind, r)).map(([r, l]) => ({ id: `nav-${r}`, group: 'Go to', label: l, app: r, hint: (hidden as string[]).includes(r) ? 'Not in your menu' : undefined, run: () => ui.go(r) })),
       ...(canSet ? [{ id: 'menu', group: 'Your menu', label: 'Choose your team’s menu', about: 'Which apps the team sees in the bar on the left. Under “Your team’s menu” on Home.', run: () => ui.go('home') }] : []),
       ...hidden.map((a) => ({ id: `menu-${a}`, group: 'Your menu', label: `Add ${APP_LABEL[a]} to my menu`, about: 'Puts an app your team’s menu leaves out back in the bar on the left, for you, in this browser.', run: () => add(a) })),
@@ -220,6 +225,7 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning, onWelc
     const ask: Item[] = onAsk ? [{ id: 'ask', group: 'Ask the OS', about: 'An answer from this workspace that names the shipments it rests on.', label: t ? `Ask: “${deferredQ.trim()}”` : 'Ask a question about your shipments', run: () => onAsk(deferredQ.trim()) }] : [];
     // search by meaning (#315): shipments, exceptions and past cases, by what the words mean
     const seek: Item[] = onMeaning ? [{ id: 'meaning', group: 'Search by meaning', about: 'Finds shipments, exceptions and past cases by what the words mean, not only how they are spelled.', label: t ? `Search by meaning: “${deferredQ.trim()}”` : 'Search shipments, exceptions and past cases by meaning', run: () => onMeaning(deferredQ.trim()) }] : [];
+    if (wanted.length) return [...wanted, ...ships, ...c, ...ask, ...seek];
     return question ? [...ask, ...seek, ...ships, ...c] : [...last, ...ships, ...c, ...ask, ...seek];
   }, [deferredQ, k.list, k.shipments, k.workspace, k.canWrite, k.canSimulate, k.autoSim, k.teamKind, actions, ui, onAsk, onMeaning, onWelcome, paths, menu, hidden, add, canSet]);
 

@@ -11,15 +11,25 @@ export const DOORS: Record<DoorId, { label: string; about: string; find: string 
   bills: { label: 'Load practice carrier invoices', about: 'Practice shipments, rates and carrier bills, checked against each other.', find: 'practice invoices load simulate carrier bills' },
 };
 let open: DoorId | null = null;
+let landed = false;
 const subs = new Set<() => void>();
+const tell = () => subs.forEach((f) => f());
+const listen = (f: () => void) => (subs.add(f), () => subs.delete(f));
 export const openDoor = (id: DoorId | null) => {
   open = id;
-  subs.forEach((f) => f());
+  landed = false;
+  tell();
 };
-export const useDoor = () => useSyncExternalStore((f) => (subs.add(f), () => subs.delete(f)), () => open);
+/** The work is done and the thing itself is on the screen: what is left is a word on what it shows. */
+export const doorLanded = () => {
+  landed = true;
+  tell();
+};
+export const useDoor = () => useSyncExternalStore(listen, () => open);
+export const useLanded = () => useSyncExternalStore(listen, () => landed);
 /** Whether what somebody typed asks for this: every word but the small ones is one of its own. */
 export function asksFor(id: DoorId, typed: string): boolean {
-  const small = /^(a|an|the|my|our|for|of|in|on|to|is|are|me|and|please|how|do|i|can|you|want)$/;
+  const small = /^(a|an|the|my|our|for|of|in|on|to|is|are|me|and|please|how|do|i|can|you|want|could|will|it|there|any)$/;
   const words = typed.toLowerCase().match(/[a-z]+/g)?.filter((w) => !small.test(w)) ?? [];
   const mine = DOORS[id].find.split(' ');
   return words.some((w) => w.length > 2) && words.every((w) => mine.some((m) => m === w || (w.length > 2 && m.startsWith(w))));

@@ -13,7 +13,7 @@ test('a PDF agreement is read, asked about, confirmed by a person and audited, a
   const { page: p } = app;
   test.setTimeout(120_000);
   await app.open('audit');
-  await p.getByRole('button', { name: 'Prospect audit', exact: true }).click();
+  await p.getByRole('button', { name: 'Check your invoices', exact: true }).click();
   const sent: string[] = [];
   p.on('request', (r) => {
     if (r.method() !== 'GET' || r.postData()) sent.push(`${r.method()} ${r.url()}`);
@@ -60,7 +60,7 @@ test('the sample PDF agreements open for checking and stay marked as sample data
   const { page: p } = app;
   test.setTimeout(120_000);
   await app.open('audit');
-  await p.getByRole('button', { name: 'Prospect audit', exact: true }).click();
+  await p.getByRole('button', { name: 'Check your invoices', exact: true }).click();
   await p.getByRole('button', { name: 'Try sample PDF rates' }).click();
   const review = p.getByRole('region', { name: 'Check the PDF rates' });
   await expect(review.getByTestId('pdf-agreement')).toHaveCount(4, { timeout: 60_000 });
@@ -76,7 +76,7 @@ test('a scan is held until a person has counted its rates', async ({ app }) => {
   const { page: p } = app;
   test.setTimeout(180_000);
   await app.open('audit');
-  await p.getByRole('button', { name: 'Prospect audit', exact: true }).click();
+  await p.getByRole('button', { name: 'Check your invoices', exact: true }).click();
   await p.getByLabel('Rate cards and contracts file').setInputFiles(pdf('scan.pdf', readFileSync('tests/fixtures/rates/scan-air-card.pdf')));
   const count = p.getByRole('group', { name: 'Count the rates in scan.pdf' });
   await expect(count).toContainText('Enter the number you count.', { timeout: 150_000 });
@@ -99,7 +99,7 @@ test('a line an unknown minimum may explain is shown and not claimed', async ({ 
   const { page: p } = app;
   test.setTimeout(120_000);
   await app.open('audit');
-  await p.getByRole('button', { name: 'Prospect audit', exact: true }).click();
+  await p.getByRole('button', { name: 'Check your invoices', exact: true }).click();
   await p.getByLabel('Carrier invoices file').setInputFiles({ name: 'invoices.csv', mimeType: 'text/csv', buffer: Buffer.from(INVOICES) });
   await p.getByLabel('Rate cards and contracts file').setInputFiles({ name: 'rates.csv', mimeType: 'text/csv', buffer: Buffer.from('Carrier,Origin,Destination,Per,Equipment,Rate,Currency,Minimum charge\nKonkan Roadways,Pune,Chakan,trip,32 ft MXL,20000,INR,unknown\n') });
   await p.getByRole('button', { name: 'Run the audit' }).click();
