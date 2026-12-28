@@ -2,6 +2,7 @@
 // imported from a sheet, each matched to the lanes and the shipments due through it (kernel/weather.ts). The twin's
 // stress test runs each one as a scenario with its delay assumption stated. A feed would come in through
 // sources.weather, which is off.
+import { DOT_SHAPE } from './markshape';
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { sources } from '@/kernel/sources';
@@ -18,7 +19,7 @@ import { abs } from './format';
 import { Later, SheetImport } from './screens';
 
 const field = 'mt-0.5 block h-8 rounded-[4px] border border-line bg-raise px-2 text-[16px] text-ink sm:text-[13px]';
-const DOT: Record<WeatherLevel, string> = { yellow: 'bg-amber/60', orange: 'bg-amber', red: 'bg-red' };
+const DOT: Record<WeatherLevel, string> = { yellow: 'bg-amber/60', orange: 'bg-amber', red: `bg-red ${DOT_SHAPE.triangle}` };
 const ahead = (v: WarningView) => (v.started ? 'under way' : v.daysAhead <= 1 ? 'from tomorrow' : `in ${v.daysAhead} days`);
 const istDate = (s: string, endOfDay = false) => (s ? Date.parse(`${s}T${endOfDay ? '23:59:59' : '00:00:00'}+05:30`) + (endOfDay ? 1000 : 0) : NaN);
 

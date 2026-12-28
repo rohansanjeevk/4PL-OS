@@ -2,7 +2,7 @@ import { DocksView } from './Docks';
 import { PartnersView } from './Partners';
 import { WarehouseView } from './Warehouse';
 import { LaneMap, LiveMap, Loading, SupplierRisk } from './screens';
-import { lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { LOC, LOCATIONS, CLIENT } from '@/kernel/ref';
@@ -10,6 +10,7 @@ import type { LegState, ShipmentState } from '@/kernel/types';
 import { isLate } from '@/kernel/sla';
 import { predictedAt } from '@/kernel/projector';
 import { cx } from './bits';
+import { DOT_SHAPE, markPath } from './markshape';
 import { TabRow, usePathTabs } from './paths';
 import { MasterData } from './Setup';
 import { signedH } from './format';
@@ -66,7 +67,7 @@ function NetworkMap() {
           <i className="inline-block h-2 w-2 rounded-full bg-amber" /> late
         </span>
         <span className="flex items-center gap-1.5 text-[12px] text-muted">
-          <i className="inline-block h-2 w-2 rounded-full bg-red" /> open exception
+          <i className={cx('inline-block h-2 w-2 rounded-full bg-red', DOT_SHAPE.triangle)} /> open exception
         </span>
         <span className="ml-auto text-[12px] text-muted">Positions are estimated from milestones; road legs use the latest GPS ping. Schematic projection, not a basemap.</span>
       </div>
@@ -186,14 +187,16 @@ function MapSvg({ box, active, exc, onPick, onHover, now }: { box: Box; active: 
         )}
         <g>
           {lanes.map((ln) => (
+            <Fragment key={ln.s.id}>
+            {ln.tone === 'var(--red)' && <path d={markPath('triangle', 4.5)} transform={`translate(${ln.px} ${ln.py})`} fill={ln.tone} stroke="var(--bg)" strokeWidth="1.2" pointerEvents="none" />}
+            {/* an open exception's circle is clear: the triangle is what is seen, this is what the pointer meets */}
             <circle
-              key={ln.s.id}
               cx={ln.px}
               cy={ln.py}
               r={ln.tone === 'var(--ink)' ? 3.5 : 4.5}
               fill={ln.tone}
-              fillOpacity={ln.tone === 'var(--ink)' ? 0.7 : 1}
-              stroke="var(--bg)"
+              fillOpacity={ln.tone === 'var(--ink)' ? 0.7 : ln.tone === 'var(--red)' ? 0 : 1}
+              stroke={ln.tone === 'var(--red)' ? 'transparent' : 'var(--bg)'}
               strokeWidth="1.2"
               style={{ cursor: 'pointer' }}
               onMouseEnter={() => onHover(ln.s.id)}
@@ -202,6 +205,7 @@ function MapSvg({ box, active, exc, onPick, onHover, now }: { box: Box; active: 
             >
               <title>{ln.s.plan.ref}</title>
             </circle>
+            </Fragment>
           ))}
         </g>
       </svg>

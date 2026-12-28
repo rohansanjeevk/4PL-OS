@@ -5,9 +5,10 @@ import type { Incident } from '@/kernel/radar';
 import type { Shock } from '@/kernel/world';
 import { Btn, cx } from './bits';
 import { day } from './format';
+import { DOT_SHAPE, markPath } from './markshape';
 
 export const sevTone = (s: Incident['severity']) => (s === 'critical' ? 'text-red' : s === 'high' ? 'text-amber' : 'text-muted');
-export const sevDot = (s: Incident['severity']) => (s === 'critical' ? 'bg-red' : s === 'high' ? 'bg-amber' : 'bg-faint');
+export const sevDot = (s: Incident['severity']) => (s === 'critical' ? `bg-red ${DOT_SHAPE.diamond}` : s === 'high' ? 'bg-amber' : 'bg-faint');
 
 /** the last 30 days of "hours over normal" as a tiny line with the alert threshold */
 export function Spark({ inc, w = 96, h = 26 }: { inc: Incident; w?: number; h?: number }) {
@@ -16,10 +17,16 @@ export function Spark({ inc, w = 96, h = 26 }: { inc: Incident; w?: number; h?: 
   const lo = Math.min(0, ...inc.series.map((p) => p.h));
   const X = (i: number) => (i / (inc.series.length - 1)) * (w - 2) + 1;
   const Y = (v: number) => h - 2 - ((v - lo) / (hi - lo || 1)) * (h - 4);
+  const critical = inc.severity === 'critical';
+  const colour = critical ? 'var(--red)' : 'var(--amber)';
+  // the line ends in the severity's own shape, kept inside the frame
+  const last = inc.series.length - 1;
+  const end = `translate(${Math.min(w - 4.5, X(last))} ${Math.max(4.5, Math.min(h - 4.5, Y(inc.series[last].h)))})`;
   return (
     <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden className="shrink-0">
       <line x1="0" x2={w} y1={Y(inc.thresholdH)} y2={Y(inc.thresholdH)} stroke="var(--axis)" strokeDasharray="2 2" />
-      <polyline fill="none" stroke={inc.severity === 'critical' ? 'var(--red)' : 'var(--amber)'} strokeWidth="1.6" strokeLinejoin="round" points={inc.series.map((p, i) => `${X(i)},${Y(p.h)}`).join(' ')} />
+      <polyline fill="none" stroke={colour} strokeWidth="1.6" strokeLinejoin="round" points={inc.series.map((p, i) => `${X(i)},${Y(p.h)}`).join(' ')} />
+      {critical ? <path data-end="diamond" d={markPath('diamond', 2.9)} transform={end} fill={colour} /> : <circle data-end="circle" r={2.6} transform={end} fill={colour} />}
     </svg>
   );
 }
