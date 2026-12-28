@@ -15,53 +15,20 @@ import { AIRPORT_MIN_ZOOM, PORT_MIN_ZOOM, ROAD_CLASS_MIN_ZOOM, ROAD_COLOURS, cit
 import { loadRoads } from '@/kernel/roads';
 import { loadGazetteer } from '@/kernel/places';
 import './mapkit.css';
+import { cssColour, usePageLook } from './pagecolour';
 import { TILES_ATTRIBUTION, TILES_MIN_ZOOM, lookFor, marketAt, tilesBaseUrl, tilesGlyphsUrl, tilesSourceUrl, tilesSpriteUrl, type TileMarket } from '@/kernel/maptiles';
 
 // MapLibre would look for its worker beside its own file, which bundling moves; point it at the copy the build
 // emits into the folder (both Parcel and Vite turn this into a relative file of their own).
 maplibregl.setWorkerUrl(new URL('../../node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).href);
 
-/** A theme colour from the page's CSS variables, resolved to rgb() for the map. */
-export function cssColour(name: string, fallback: string): string {
-  if (typeof document === 'undefined') return fallback;
-  const probe = document.createElement('span');
-  probe.style.color = `var(${name})`;
-  probe.style.display = 'none';
-  document.body.appendChild(probe);
-  const c = getComputedStyle(probe).color;
-  probe.remove();
-  return c || fallback;
-}
-
-/**
- * The page background as the browser resolves it now, kept current while the screen is open (#1161): the app's own
- * light, dark and look switches and the device's are followed. The map cannot read CSS variables, so whatever takes its colours
- * from cssColour() works them out again when this changes.
- */
-export function usePageColour(): string {
-  const [bg, setBg] = useState(() => cssColour('--bg', '#f2f1ec'));
-  useEffect(() => {
-    const read = () => setBg(cssColour('--bg', '#f2f1ec'));
-    read();
-    const seen = new MutationObserver(read);
-    seen.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-look', 'class', 'style'] });
-    const device = matchMedia('(prefers-color-scheme: dark)');
-    device.addEventListener('change', read);
-    return () => {
-      seen.disconnect();
-      device.removeEventListener('change', read);
-    };
-  }, []);
-  return bg;
-}
-
 /**
  * Repaints an open map when the theme changes (#1161). `build` is the function that made the map's style: only its
- * colours are applied again, so the view, the data and what is picked stay as they are. Returns the page background;
+ * colours are applied again, so the view, the data and what is picked stay as they are. Returns the look (usePageLook);
  * an effect that sets a colour of its own lists it as a dependency, and comes after this hook.
  */
 export function useMapTheme(map: maplibregl.Map | null, styled: boolean, build: () => StyleSpecification): string {
-  const bg = usePageColour();
+  const look = usePageLook();
   const make = useRef(build);
   make.current = build;
   useEffect(() => {
@@ -72,8 +39,8 @@ export function useMapTheme(map: maplibregl.Map | null, styled: boolean, build: 
       for (const [prop, value] of Object.entries(layer.paint ?? {})) if (prop.endsWith('-color')) map.setPaintProperty(layer.id, prop as never, value as never);
     }
     if (typeof next.sprite === 'string' && map.getSprite()[0]?.url !== next.sprite) map.setSprite(next.sprite);
-  }, [map, styled, bg]);
-  return bg;
+  }, [map, styled, look]);
+  return look;
 }
 
 /** Who made what is drawn. MapLibre shows a source's credit only while one of its layers is drawn at that zoom, so each scale
@@ -178,7 +145,7 @@ export function useMapExtras(map: maplibregl.Map | null, styled: boolean, sites:
   const pinRef = useRef(opts.pin);
   pinRef.current = opts.pin;
   const redraw = useRef<() => void>(() => {});
-  const page = usePageColour();
+  const page = usePageLook();
   const retile = useRef<() => void>(() => {});
 
   useEffect(() => {

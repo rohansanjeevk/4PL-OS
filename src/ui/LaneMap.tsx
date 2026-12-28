@@ -25,7 +25,8 @@ import { cx, rowOpen, Waiting } from './bits';
 import { useUi } from './Shell';
 import { AHEAD_DAYS, REPLAY_DAYS, windowTracks } from '@/kernel/flows';
 import type { FlowPulse } from './FlowLayer';
-import { baseStyle, cssColour, mapMaxZoom, roadsLine, useMapExtras, useMapTheme } from './mapkit';
+import { baseStyle, mapMaxZoom, roadsLine, useMapExtras, useMapTheme } from './mapkit';
+import { cssColour } from './pagecolour';
 
 // live flows (#833): deck.gl and the trails load only when switched on
 const FlowLayer = lazy(() => import('./FlowLayer'));
