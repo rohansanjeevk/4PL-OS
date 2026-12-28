@@ -285,7 +285,7 @@ function localBackend(): Backend {
 //                   store, documented as `invalid_argument`), so any refusal that will not pass by itself is a no. A read is never refused: somebody shut
 //                   out sees an empty store, which would look like lost work or a dead app
 // What cannot be settled is treated as before: the team's store.
-const TEAM_KEY = 'fourpl.team'; // this browser has opened the team's store before
+const TEAM_KEY = 'fourpl.sharedOpened'; // this browser has opened the team's store before
 const teamHere = () => {
   try {
     return localStorage.getItem(TEAM_KEY) === '1';

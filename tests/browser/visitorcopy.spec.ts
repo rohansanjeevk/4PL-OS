@@ -68,7 +68,7 @@ test('on a slow line a new visitor can start at once, and a team member is told 
   await card.getByRole('button', { name: 'Open a practice copy' }).click();
   await expect(page.getByRole('button', { name: /^Generate 100 simulated/ })).toBeVisible();
 
-  await page.evaluate(() => localStorage.setItem('fourpl.team', '1'));
+  await page.evaluate(() => localStorage.setItem('fourpl.sharedOpened', '1'));
   await page.reload();
   await expect(page.getByText('Connecting to the shared store…')).toBeVisible();
   await expect(page.getByText('Your work is not lost')).toBeVisible({ timeout: 6000 });

@@ -6,4 +6,4 @@ section: must-know
   `events/_may-this-person-write`, which never exists: going through is a yes, a passing failure is not settled, and any other refusal is a no (the real store
   answers `not-found`). On the artifact a colleague set to Viewer also gets a copy of their own and no longer
   sees the team's work. The store never refuses a read, it answers empty. `Backend` gains optional `onFull` and `late`. The
-  words are in `kernel/keptwhere.ts`. New storage key `fourpl.team`: this browser has opened the team's store.
+  words are in `kernel/keptwhere.ts`. New storage key `fourpl.sharedOpened`: this browser has opened the team's store.
