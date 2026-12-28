@@ -140,7 +140,7 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
     const table: Table = { headers: parsed.headers, headerRow: h < 0 ? 1 : h + 1, rows: raw, skipped: [], records: parsed.records.length };
     const spec: CleanSpec = { dates: DATE_FIELDS[kind] ?? [], numbers: [] };
     const qs = questions(table, map, spec);
-    const clean = cleanRows(table, map, spec, dateAnswers);
+    const clean = cleanRows(table, map, spec, { ...placeSource?.answers, ...dateAnswers });
     const places = parsed.records.flatMap(({ row, r }) => (PLACE_FIELDS[kind] ?? []).flatMap(field => {
       const column = map[field], value = column ? r[column] : '';
       if (!value || value === '*' || /^(all|any|every lane)$/i.test(value) || resolveLocation(value)) return [];
@@ -355,7 +355,7 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
           {review && (review.qs.length > 0 || review.places.length > 0) && <section className="border-b border-line bg-bg p-5" aria-label="Confirm dates and places">
             <h2 className="font-semibold">Confirm dates and places</h2>
             {review.qs.map(q => <label key={q.id} className="mt-2 block text-[12.5px]">{q.ask} <span className="text-muted">{q.detail}</span>
-              <select className={sel} value={dateAnswers[q.id] ?? ''} onChange={e => setDateAnswers(a => ({ ...a, [q.id]: e.target.value }))}>
+              <select className={sel} value={dateAnswers[q.id] ?? placeSource?.answers[q.id] ?? ''} onChange={e => setDateAnswers(a => ({ ...a, [q.id]: e.target.value }))}>
                 <option value="">Choose a date order</option>{q.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </label>)}
