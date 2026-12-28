@@ -3,7 +3,8 @@
 // sandbox, a carrier can also bid itself through a practice link seeing only its own invitation, and
 // practice bids can be generated and say they are simulated. Awarding writes the spot award and
 // then the usual tender at the bid rate with its acceptance, so the leg is covered as usual.
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useHabitFile } from './habitFile';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, MODE_LABEL, PARTY } from '@/kernel/ref';
 import { legOffers } from '@/kernel/agreed';
@@ -227,7 +228,6 @@ function NewSpotOffer({ choices, offers }: { choices: LegChoice[]; offers: SpotO
 }
 
 // how this person usually answers a bid above the agreed rate (#1413): loads with an open offer that has bids
-const BidHabits = lazy(() => import('./HabitQueue').then((m) => ({ default: m.BidHabits })));
 function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: ReturnType<typeof projectSpot>['limits'] }) {
   const k = useKernel();
   const load = k.loads.get(o.loadId);
@@ -241,6 +241,7 @@ function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: Re
   const [bidCcy, setBidCcy] = useState<Ccy>('INR');
   const [askFirst, setAskFirst] = useState<ReadonlySet<string>>(new Set()); // carriers this person usually asks for a better price
   const ui = useUi();
+  const { file: habits } = useHabitFile();
 
   if (!load || !leg) return null;
   const closed = isClosed(o, k.now);
@@ -381,10 +382,8 @@ function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: Re
           </tbody>
         </table>
       )}
-      {o.status === 'open' && ranked.length > 0 && (
-        <Suspense fallback={null}>
-          <BidHabits offer={o} loadRef={load.ref} onAskFirst={setAskFirst} />
-        </Suspense>
+      {habits && o.status === 'open' && ranked.length > 0 && (
+        <habits.BidHabits offer={o} loadRef={load.ref} onAskFirst={setAskFirst} />
       )}
       {o.status === 'open' && !closed && k.canWrite && (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px]">

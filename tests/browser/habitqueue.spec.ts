@@ -69,13 +69,37 @@ test('proposals this person always refuses go last, and one that is late keeps i
     add('ELSE-1', other, now, now - 6e5, 6000);
     sessionStorage.setItem('test-seed', JSON.stringify(seed));
   }, KEY);
+  // the file that knows the habits comes late: the list shows at once in its usual order, and nothing moves by itself
+  let slow = 4000;
+  await page.route(/HabitQueue[^/]*\.js/, async (r) => (await new Promise((f) => setTimeout(f, slow)), r.fallback()));
   await page.reload();
   await app.open('ops');
-  await page.getByRole('button', { name: /^Everyday work/ }).click();
+  const everyday = page.getByRole('button', { name: /^Everyday work/ });
+  await everyday.click();
   const waits = page.getByRole('region', { name: 'Waiting for a person' });
   const titles = () => waits.getByRole('listitem').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label')).filter((x) => x?.startsWith('Approve')));
   const note = page.getByTestId('proposal-habits');
-  await expect(note).toContainText('2 of 4 moved down the list.', { timeout: 30_000 });
+  const usual = ['Approve LATE-1', 'Approve CALM-1', 'Approve CALM-2', 'Approve ELSE-1'];
+  await expect.poll(titles).toEqual(usual);
+  await expect(note).toHaveCount(0);
+  await expect(note).toContainText('2 of 4 can wait and are of kinds you usually refuse.', { timeout: 30_000 });
+  expect(await titles()).toEqual(usual);
+  await shots(page, 'proposals-late', () => note.evaluate((e) => e.scrollIntoView({ block: 'center' })));
+  await note.getByRole('button', { name: 'List them last' }).click();
+  await expect(note).toContainText('2 of 4 moved down the list.');
+
+  // opened again with the file here: every order the list is ever drawn in is the same one
+  slow = 0;
+  await page.getByRole('button', { name: /^Incidents/ }).click();
+  await expect(waits).toHaveCount(0);
+  const drawn = await page.evaluate(async () => {
+    const seen = new Set<string>();
+    [...document.querySelectorAll('button')].find((b) => /^Everyday work/.test(b.textContent!))!.click();
+    for (const t = performance.now(); performance.now() - t < 2500; await new Promise((r) => requestAnimationFrame(r))) seen.add([...document.querySelectorAll('li[aria-label^="Approve"]')].map((e) => e.getAttribute('aria-label')).join());
+    return [...seen].filter(Boolean);
+  });
+  expect(drawn).toEqual(['Approve LATE-1,Approve ELSE-1,Approve CALM-1,Approve CALM-2']);
+  await expect(note).toContainText('2 of 4 moved down the list.');
   await expect(note).toContainText(/you refused \d+ of \d+ times/);
   await expect(page.getByTestId('proposal-kept')).toContainText('LATE-1, it is past its due date');
   expect(await titles()).toEqual(['Approve LATE-1', 'Approve ELSE-1', 'Approve CALM-1', 'Approve CALM-2']); // none is hidden
