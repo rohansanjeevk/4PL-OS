@@ -38,12 +38,14 @@ export default function EngravedJourney(p: JourneySceneProps) {
             <g fill="none">
               {lines.map((f, i) => <path key={i} d={f.d} stroke="var(--ink)" strokeWidth="1" opacity=".8" />)}
               {/* past the moment it would be late, the same lines cut deep */}
-              <g clipPath={`url(#${id})`}>{lines.map((f, i) => f.late && <path key={i} d={f.d} stroke="var(--amber)" strokeWidth="3" />)}</g>
+              <g clipPath={`url(#${id})`}>{lines.map((f, i) => f.late && <path key={i} d={f.d} stroke="var(--amber)" strokeWidth="2.4" />)}</g>
             </g>
             {lines.map((f, i) => (
               <circle key={i} cx={f.x} cy={f.y} r={f.late ? 2.6 : 2} fill={f.late ? 'var(--bg)' : 'var(--ink)'} stroke={f.late ? 'var(--amber)' : 'none'} strokeWidth="1.6" />
             ))}
+            {/* what is known is one line, up to where it is */}
             <path d={`M0 ${MID}H${here - markW / 2}`} stroke="var(--ink)" strokeWidth="2.6" />
+            {lines.length > 0 && <path d={`M${here - markW / 2} ${MID}H${here}`} stroke="var(--ink)" strokeWidth="1.4" />}
             <g style={{ transform: `translate(${here - markW}px, ${MID - 6}px)` }} className="scene-mark">
               <Swell paint={paint} w={markW} h={12} tip={markW / 2} />
             </g>
