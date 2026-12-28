@@ -4,6 +4,7 @@
 // practice bids can be generated and say they are simulated. Awarding writes the spot award and
 // then the usual tender at the bid rate with its acceptance, so the leg is covered as usual.
 import { useMemo, useState } from 'react';
+import { useHabitFile } from './habitFile';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, MODE_LABEL, PARTY } from '@/kernel/ref';
 import { legOffers } from '@/kernel/agreed';
@@ -30,6 +31,8 @@ import {
   type SpotOfferState,
 } from '@/kernel/spot';
 import { Btn, cx, Intro } from './bits';
+import { openTab } from './paths';
+import { useUi } from './Shell';
 import { useAgreed } from './useAgreed';
 import { abs, rel } from './format';
 
@@ -224,6 +227,7 @@ function NewSpotOffer({ choices, offers }: { choices: LegChoice[]; offers: SpotO
   );
 }
 
+// how this person usually answers a bid above the agreed rate (#1413): loads with an open offer that has bids
 function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: ReturnType<typeof projectSpot>['limits'] }) {
   const k = useKernel();
   const load = k.loads.get(o.loadId);
@@ -235,6 +239,9 @@ function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: Re
   const [bidParty, setBidParty] = useState(o.partyIds[0]);
   const [bidRate, setBidRate] = useState('');
   const [bidCcy, setBidCcy] = useState<Ccy>('INR');
+  const [askFirst, setAskFirst] = useState<ReadonlySet<string>>(new Set()); // carriers this person usually asks for a better price
+  const ui = useUi();
+  const { file: habits } = useHabitFile();
 
   if (!load || !leg) return null;
   const closed = isClosed(o, k.now);
@@ -352,7 +359,12 @@ function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: Re
                   <td className="tnum py-1.5 pr-2 text-right">{r.score.toFixed(3)}</td>
                   <td className="py-1.5 text-right">
                     {o.status === 'open' && (
-                      <span className="flex justify-end gap-1.5">
+                      <span className="flex flex-wrap justify-end gap-1.5">
+                        {askFirst.has(r.bid.partyId) && !closed && (
+                          <Btn kind="line" onClick={() => (openTab('orders', 'booking'), ui.go('orders'))} title="Opens Counter-offers on the Carrier desk">
+                            Ask for a better price
+                          </Btn>
+                        )}
                         <Btn kind="line" disabled={busy || !k.isAdmin || !k.canWrite || bidMandateWithdrawn(r.bid)} title={bidMandateWithdrawn(r.bid) ? 'That outside agent’s mandate was withdrawn, so this bid cannot be awarded' : k.isAdmin ? undefined : 'Awarding a spot leg needs admin access'} onClick={() => award(r.bid.id)}>
                           Award
                         </Btn>
@@ -369,6 +381,9 @@ function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: Re
             })}
           </tbody>
         </table>
+      )}
+      {habits && o.status === 'open' && ranked.length > 0 && (
+        <habits.BidHabits offer={o} loadRef={load.ref} onAskFirst={setAskFirst} />
       )}
       {o.status === 'open' && !closed && k.canWrite && (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px]">
