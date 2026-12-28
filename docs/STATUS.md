@@ -35,6 +35,23 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #1574 (artifact session): text a carrier reads writes an amount with `exactMoney()` (`kernel/intl.ts`), not `money()` or `fmtMoney()`, which
+  round to whole rupees for screens. In a dispute pack, `payable` is what was billed less what is in dispute. No contract change.
+- #1506 (artifact session): `ui/scenes/load.tsx` puts a look's scene on a screen: `sceneFile` and `useScene` load it, and `OrElse`
+  shows what the screen has without it when it fails. The shipment's scene is `ui/JourneyScene.tsx` above `Journey`, drawn from
+  `viz/swellLayout.ts`, which reads `journey()` and `arrivalDots()`. No event, seam or `KernelApi` change.
+- #1549: an empty screen that would mention the simulator uses `FirstData` (`src/ui/FirstData.tsx`), which says it in the sandbox and names what works in Live otherwise.
+- #1513 (artifact session): **in Live, `put` refuses a tender with no source for its price** (`kernel/liveprice.ts`): a card at today's price,
+  `tender.priced: 'typed'` (a person) or `'bid'`. Anything new that sends a tender must set one. New event `TENDER_PRICE_SET` (family
+  `orders`, contributor). `projectOrders` marks older live tenders `formula`, and `legContract` does not take them for an agreement.
+  `useAgreed()` always returns a context now, with `live`. No migration and no `KernelApi` change.
+- #1506 (artifact session): the Tower's picture is `ui/TowerPicture.tsx`, which shows the arrivals river or a look's scene.
+  A scene is a pure layout (`ui/viz/waterLayout.ts`) and a drawing of it (`ui/scenes/WaterTower.tsx`), so a drawing on the
+  graphics engine (#1415) can take its place. `kernel/towerscene.ts` says which shipments have an open exception, by
+  `slaDue` and `isBreached`. No event, seam or `KernelApi` change.
+- #1413 (artifact session): new event `HABIT_SET` (in `KnowHowEvent`, family workspace, contributor): the writer's own setting
+  for one kind of decision, read only for its own actor. `kernel/habits.ts` reads decisions (`decisionCases`), finds patterns
+  (`habitsOf`) and says what to put first (`offerFor`). It changes the order of choices and nothing else. No seam or `KernelApi` change.
 - #1506 (artifact session): a look is `data-look` on the page plus a stylesheet in `src/ui/looks` that sets every colour token
   of `src/index.css` again. A new colour token there needs a value in each look (`tests/logic/looktest.ts` says which is
   missing). New screens need nothing: use the tokens and the named sizes. `main` carries `data-route`. Whatever reads a colour in script watches `data-look` as well as
@@ -1039,6 +1056,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1798424723-f2f8` | `4b46d555` | 2026-12-28 | The Waterline opens the Tower and a shipment on a scene (#1506), a price in Live is agreed or typed, never made up (#1513), amounts a carrier reads keep their paise (#1574), empty screens in Live say what fills them (#1549), red and amber marks told apart by shape (#1556) and the rest of the change notes folded in with this entry |
 | `1798408543-ac44` | `4163593b` | 2026-12-28 | Five looks and a switch between them (#1506), the practice year screen (#1377), ask for a screen (#1411), set up a new team (#1402), outside agents bargaining (#1490), an invoice amount keeps its decimals (#1545), red and amber marks that differ in shape (#1537), readable fields in dark mode (#1433) and the rest of the change notes folded in with this entry |
 | `1798386178-5650` | `5fea9554` | 2026-12-27 | Every carrier invoice checked before payment (#1403), predictions against outcomes (#1404), your own apps (#1388), client setup from files (#1384), one plan and “why not?” (#1386, #1387), receipts (#1383), one daily limit for every agent (#1395, #1459), agents outside the company, practice only (#1389, #1468), cycle counts and tasks billed (#1351, #1352), one clock (#1378), two lessons (#730, #732); everything merged since `1798361454-edb3`. 287 files. |
 | `1798361454-edb3` | `3e4e2bf3` | 2026-12-27 | Prospect audit reads PDF invoices and handles more file layouts (#1349, #1298–#1343), credit notes in the audit (#1296), renewed e-way bills (#1220), warehouse outbound, yard and billing (#1254, #1264, #1266), practice readers (#1287); everything merged since `1798020352-d65b`. 244 files. |
@@ -1140,6 +1158,20 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next. New lines arrive from
 `docs/status.d/` (`section: session-log`).
 
+- #1575 (artifact session): `took(ms)` in `src/ui/format.ts` writes a computing time. No event, seam or `KernelApi` change.
+- **2026-12-28 · artifact session, builder 3** – **Shapes for red and amber, the remaining places (#1556).** `ui/markshape.ts` now also holds `DOT_SHAPE` (classes that turn a small HTML dot into a triangle or a diamond) and `triangleSdf` (the triangle as a MapLibre image that takes any colour). On the live map an exception's circle in `live-ships` is drawn clear and kept for hover and click; the triangle is the `live-marks` layer above it, and the radar's is `live-ring-marks`. Left for later: `Detail.tsx` and `Journey.tsx` (the shipment scene) and `ProcessFlow.tsx` (the graphics engine, #1415). Tests: `tests/browser/moreshapes.spec.ts`, with the pixel reader shared in `tests/browser/_spots.ts`.
+- #1550 (artifact session): the resolve form takes the focus when opened, and a rewritten dispute letter counts as typed. No event, seam or `KernelApi` change.
+- #1543: the agents’ book folds forward (`projectAgentsFolded`, fingerprint-checked, seeded test against full rebuild at every prefix); drafts/faults/alone/earned/`recordRun` cached per log and moment so the gate’s re-working is read, not repeated; outcome/compare read per-shipment events; Finance and lead-desk projections indexed or reworked only on relevant events. 180-day agents-propose company run 445.4 s → 161.2 s on one machine, identical counts. Remaining hot spot: all duties proposing every step and `current()` re-asking for all drafts per decision.
+- **2026-12-28 · artifact session (builder 8)** – #1513 no formula price in Live, from order to dispute letter. Left: the ops room's assumed
+  move prices are an issue of their own; exchange rates in Live are samples until finance enters them.
+- Order-to-invoice keeps delivered unbilled shipments visible across archiving, shows the next billing gap, and distinguishes full credit from payment (#1488).
+- #1548 (artifact session): the dialogs in Audit use `useDialog`. No event, seam or `KernelApi` change.
+- **2026-12-28 · artifact session (a builder)** – #1413 slice 1: recovery plans, carrier invoices and the page. Left: carrier
+  prices, agent proposals and bookings, and turning a pattern into a taught routine (#1190).
+- #1546 (artifact session): below 1,024 px the Exceptions detail opens over the list. No event, seam or `KernelApi` change.
+- **2026-12-28 · Muse** – #1513: `useAgreed()` returns the rate-card context in Live as in the sandbox (evidence `sandbox` only in the sandbox), and SpotPool uses the same hook instead of its own sandbox-only context, so every screen pricing a load through `useAgreed` follows. BookingAgent/Negotiations still build their own context with `sandbox: true`; left as found, outside this issue's named files.
+- #1547 (artifact session): in Live, Audit opens the invoice list with or without rate cards, and offers no sample or
+  simulated buttons there. No event, seam or `KernelApi` change.
 - #1519 (agent team): the 20-seed comparison ran again after #1531 and #1554 (28 December, simulated), and the result is in
   `docs/AGENTS.md` beside the first. Worst news first: both agent ways leave more decisions for a person than rules, in
   both worlds (rough: 1,752 and 1,708 against 1,355 a run; untested, a total per run). The decline in tricks caught is gone

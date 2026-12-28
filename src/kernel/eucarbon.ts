@@ -11,6 +11,7 @@
 //
 // Pure: reads state, writes nothing. An estimate, not legal advice.
 import type { LegState, ShipmentState } from './types';
+import { exactMoney } from './intl';
 import { conv, money, type InvoiceState, type LegContract, type LineMatch } from './audit';
 import { legCo2 } from './carbon';
 import type { FamilyId } from './eventfamily';
@@ -315,7 +316,7 @@ export function questionDraft(x: CarbonLine, practice: boolean): string {
     '',
     `Dear ${pname(x.partyId)} team,`,
     '',
-    `Invoice ${x.number} carries ${money(x.billed, x.ccy)} for ${SCHEME_LABEL[x.scheme]}${x.ref ? ` on shipment ${x.ref}` : ''}${x.lane ? `, ${x.lane}` : ''}.`,
+    `Invoice ${x.number} carries ${exactMoney(x.billed, x.ccy)} for ${SCHEME_LABEL[x.scheme]}${x.ref ? ` on shipment ${x.ref}` : ''}${x.lane ? `, ${x.lane}` : ''}.`,
     x.outsideEu ? 'Neither the loading nor the discharge port is in the EU or EEA. Which EU or EEA port call is the charge for?' : 'Please share the published tariff it was billed from, with its dates, and how the amount was worked out: the emissions, the share in scope and the allowance or penalty rate used.',
     '',
     'This is a question, not a dispute.',
