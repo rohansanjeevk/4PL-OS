@@ -106,7 +106,10 @@ const ordersSuite: Suite = {
     const bad = new Set(f.badRows.map((b) => b.row));
     const rows = [f.rows![0], ...f.rows!.slice(1).filter((_, i) => !bad.has(i + 2)).slice(0, 10)];
     const m0 = guessMapping(toRecords(rows).headers, 'orders');
-    const r0 = readOrders(rows, m0, { has: () => false });
+    // The synthetic writer uses day-first dates; the rewrite prompt explicitly asks for the same order.
+    // This is a known test-source choice, not a default for a person's unknown spreadsheet.
+    const r0 = readOrders(rows, m0, { has: () => false }, 'dmy');
+    if (rows.length <= 1 || r0.orders.length !== rows.length - 1) return { metrics: [], notes: [`Synthetic baseline: ${r0.errors.slice(0, 4).map(e => clean(`row ${e.row} ${e.msg}`, 80)).join('; ')}`], skipped: `synthetic baseline has ${r0.orders.length} of ${rows.length - 1} readable orders` };
     const csv = rows.map((r) => r.map((v) => (/[",]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)).join(',')).join('\n');
     const reply = await c.text(
       `You help test a logistics company's spreadsheet import with invented data. Rewrite the CSV below the way a client's planner might really send a weekly order sheet: give every column header a different wording or abbreviation that real order sheets use, put the columns in another order, write the dates day first in another common style (such as 21/12/2026 or 21-Dec-2026), and you may add one column of free-text remarks. Keep every value's meaning exactly: the same order numbers, customers, places, item codes, quantities, weights, volumes and dates. Do not add or remove orders. Output only the CSV, comma separated, with any value that contains a comma in double quotes. No commentary and no code fences.\n\n${csv}`,
@@ -118,7 +121,7 @@ const ordersSuite: Suite = {
     const m1 = guessMapping(heads, 'orders');
     const wanted = Object.entries(m0).filter(([, h]) => h).map(([k]) => k);
     const mapped = wanted.filter((k) => m1[k]);
-    const r1 = readOrders(rows1, m1, { has: () => false });
+    const r1 = readOrders(rows1, m1, { has: () => false }, 'dmy');
     const by = new Map(r1.orders.map((o) => [o.ref, o]));
     let kept = 0,
       fields = 0;

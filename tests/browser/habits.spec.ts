@@ -156,6 +156,11 @@ test('after five of the same it asks once, and a yes lists the move last without
   await expect(convene).toBeVisible({ timeout: 60_000 });
   await convene.click();
   await expect(main).toContainText('Awaiting your decision', { timeout: 90_000 });
+  // the plan shows on the page a moment before the app saves it (#879)
+  await expect.poll(() => page.evaluate(() => {
+    const docs = Object.values(JSON.parse(localStorage.getItem('fourpl-os-local-v1') ?? '{}')) as { event?: { type: string }; events?: { type: string }[] }[];
+    return docs.some((d) => (d.event ? [d.event] : (d.events ?? [])).some((e) => e.type === 'OPS_PLAN'));
+  }), { message: 'the plan is saved', timeout: 30_000 }).toBe(true);
   // five earlier plans, on five days, where this person left out the plan's first move for that client
   const label = await page.evaluate(() => {
     const KEY = 'fourpl-os-local-v1';

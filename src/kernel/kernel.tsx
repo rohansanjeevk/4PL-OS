@@ -104,6 +104,8 @@ import { earnedKinds, projectBars, standings } from './autonomy';
 import { acceptance, decidedMoves } from './overrides';
 type Panel = Awaited<ReturnType<(typeof sources)['network']['load']>>;
 import { computeRadar, ObsIndex, radarHits as radarHitsOf, radarRaisedAt, type RadarState } from './radar';
+import { duePredictions, invoiceJudgedEvent, predictionsKeptEvent, projectJudged, projectKept } from './predkeep';
+import { fxRate } from './orders';
 import { LIVE_WORLD, type Overlay, type Shock } from './world';
 import { boxes, dndHits, projectReturns, type Box } from './dnd';
 import { unitsFor } from './audit';
@@ -1554,6 +1556,37 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [radarHits, canWrite, status, viewAt]);
+
+  // ---- keeping what was predicted (#1447): the page writes each prediction and first invoice
+  // judgement once, in the sandbox and in Live; deterministic ids make a repeat harmless. The
+  // scheduled worker writing the same events is the code session's half.
+  const keptSent = useRef(new Set<string>());
+  useEffect(() => {
+    if (!canWrite || status !== 'ready' || viewAt !== null) return;
+    const now = clock.now();
+    const due = duePredictions(shipments.values(), projectKept(events), now).filter((k) => !keptSent.current.has(k.id));
+    if (due.length) void (async () => {
+      // conformal.ts pulls in metrics.ts, which loads with the screens that need it, not the first screen
+      const { adaptive, calibrationErrors, COVERAGE, rangeFor } = await import('./conformal');
+      const delivered = [...shipments.values(), ...archived.values()].filter((s) => s.actualDelivery != null);
+      const cal = delivered.length && delivered.length <= 1500 ? adaptive(calibrationErrors(delivered, (evs, asOf) => [...project(evs, now, asOf).values()][0])).cal : null;
+      const withRange = duePredictions(shipments.values(), projectKept(events), now, (s) => {
+        const r = cal ? rangeFor(s, cal, now) : null;
+        return r ? { lo: r.lo, hi: r.hi, coverage: COVERAGE } : null;
+      }).filter((k) => !keptSent.current.has(k.id));
+      const ev = predictionsKeptEvent(withRange.slice(0, 200), now);
+      if (ev) {
+        withRange.slice(0, 200).forEach((k) => keptSent.current.add(k.id));
+        writeEvent(ev).catch(() => withRange.slice(0, 200).forEach((k) => keptSent.current.delete(k.id)));
+      }
+    })();
+    const judged = projectJudged(events);
+    for (const inv of audit.invoices.filter((i) => !judged.has(i.id) && !keptSent.current.has(`judged|${i.id}`)).slice(0, 40)) {
+      keptSent.current.add(`judged|${inv.id}`);
+      writeEvent(invoiceJudgedEvent(inv, audit.contractFor, fxRate(inv.ccy), now)).catch(() => keptSent.current.delete(`judged|${inv.id}`));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shipments, archived, audit, events, canWrite, status, viewAt]);
 
   // ---- ops room: plans are events; approving one orders its levers and takes ownership of its exceptions ----
   const agentBook = useProjection(vk(AGENT_EVENT_TYPES), () => projectAgents(events));

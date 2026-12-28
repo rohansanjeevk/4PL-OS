@@ -79,7 +79,7 @@ jobs:
           path: artifact/
           retention-days: 14
 
-  # The browser tests, split into four parallel parts (#858). Not required checks by themselves: the job below is.
+  # The browser tests, split into six parallel parts (#858; four until 28 Dec 2026, when the longest took 11 minutes, #879). Not required checks by themselves: the job below is.
   browser-shard:
     name: Browser shard ${{ matrix.shard }}
     needs: artifact
@@ -89,7 +89,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -98,7 +98,7 @@ jobs:
           name: artifact
           path: artifact
       - uses: ./.github/actions/browser
-      - run: node scripts/browser-shard.mjs ${{ matrix.shard }}/4
+      - run: node scripts/browser-shard.mjs ${{ matrix.shard }}/6
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

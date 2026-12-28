@@ -27,6 +27,7 @@ import { projectEvolve, SEED } from './evolve';
 import { projectLearned } from './learneta';
 import { ETA_MISS, heldUp, volumeRows, type Cell, type HeldUp } from './metrics';
 import { LEVER } from './mitigate';
+import { projectJudged, projectKept } from './predkeep';
 import { projectPlans } from './ops';
 import { foldShipment } from './projector';
 import { stats, WITHIN_H } from './quality';
@@ -44,7 +45,7 @@ export const MOVED_ON = 'The shipment moved on and nothing contradicted it.';
 export const BOOKING_COVERAGE = 0.8;
 
 export type KindId = 'arrival' | 'late' | 'invoice' | 'move' | 'booking';
-export type RowId = 'arrival72' | 'arrival24' | 'radar' | 'planLate' | 'dispute' | 'finding' | 'move' | 'desk' | 'booking' | 'bookingRange';
+export type RowId = 'arrival72' | 'arrival24' | 'radar' | 'planLate' | 'dispute' | 'finding' | 'move' | 'desk' | 'booking' | 'bookingRange' | 'keptRange' | 'flaggedLine';
 export interface RowInfo {
   id: RowId;
   kind: KindId;
@@ -69,14 +70,13 @@ export const ROWS: RowInfo[] = [
   { id: 'desk', kind: 'move', label: 'Exceptions desk', basis: 'recorded', right: 'What the log recorded afterwards bore the action out, as the desk’s own record has it. Some count only because the shipment moved on and nothing contradicted the action, which is weaker evidence than on the other lines.', without: ['', ''] },
   { id: 'booking', kind: 'booking', label: 'Carrier desk bookings', basis: 'recorded', right: 'Delivered by the date it was needed, with the carriers proposed.', without: ['on time, booked another way', 'late, booked another way'] },
   { id: 'bookingRange', kind: 'booking', label: 'Arrival range on a booking', basis: 'recorded', right: 'Delivered inside the range stated when the booking was proposed.', claims: BOOKING_COVERAGE },
+  { id: 'keptRange', kind: 'arrival', label: 'Arrival range shown on a shipment, kept as said', basis: 'recorded', right: 'Delivered inside the range kept 3 days and 1 day before plan.', claims: 0.8 },
+  { id: 'flaggedLine', kind: 'invoice', label: 'Invoice lines the audit flagged, kept as judged', basis: 'recorded', right: 'Money came back on the invoice. Settled with no credit, rejected or written off counts as wrong.' },
 ];
 export const ROW = Object.fromEntries(ROWS.map((r) => [r.id, r])) as Record<RowId, RowInfo>;
 
 /** What the log does not keep, so nothing here may claim a rate for it. */
 export const NOT_SCORED: { what: string; why: string }[] = [
-  { what: 'The 80% arrival range shown on a shipment', why: 'It is worked out on the page and not kept. The coverage further down is a back-test of the method, not a record of what was shown.' },
-  { what: 'Predictions by a learned or evolved model while one was in use', why: 'The log keeps the model, not what it said. Shipments it covered are counted apart above.' },
-  { what: 'Every line the freight audit flags', why: 'Each view checks the line again with today’s contract and exchange rates, so what it said on the day is not kept. Only what a person disputed, accepted or opened as a case is.' },
   { what: 'Invoices passed as correct', why: 'Nobody asking for money back is silence, not proof that the invoice was right.' },
   { what: 'ML bench answers', why: 'A kept watch holds its question and its past check, not an answer for each shipment.' },
 ];
@@ -164,7 +164,8 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
   };
   const lateBy = (s: ShipmentState) => `${onTime(s) ? 'On time' : 'Late'}: delivered ${Math.abs(s.actualDelivery! - s.plannedEta) < H / 2 ? 'at the planned time' : `${hours((s.actualDelivery! - s.plannedEta) / H)} ${s.actualDelivery! >= s.plannedEta ? 'after' : 'before'} plan`}.`;
 
-  // ---------- arrival times, rebuilt ----------
+  // ---------- arrival times: kept as said where the log holds them (#1447), else rebuilt ----------
+  const kept = projectKept(events);
   // the built-in rule is a pure fold of a shipment's own events; a learned or evolved predictor in use is not
   const turns = events.filter((e) => /^(LEARNED_ETA_|MODULE_|FINAL_)/.test(e.type));
   const inUse = new Map<number, { evolved: boolean; modes: string[] }>();
@@ -187,19 +188,31 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
     for (const [row, leadH] of [['arrival72', 72], ['arrival24', 24]] as const) {
       const saidAt = plannedAt! - leadH * H;
       if (saidAt > now || evs[0].recordedAt > saidAt) continue;
-      const then = at(sid, saidAt);
-      if (!then || then.actualDelivery != null) continue;
-      const c: Claim = { id: `${row}|${sid}`, row, saidAt, ref: plan.ref, ...about(sid), at: then.predictedEta, said: `Delivery on ${day(then.predictedEta)}` };
-      const by = predictorAt(saidAt);
-      if (by.evolved || by.modes.includes(primaryMode(then))) {
-        add({ ...c, at: undefined, said: 'Not kept' }, { state: 'apart', why: 'Another predictor was in use then, and what it said was not kept.' });
-        continue;
+      const held = kept.get(`pred|${sid}|${leadH}`);
+      const then = held ? null : at(sid, saidAt);
+      if (!held && (!then || then.actualDelivery != null)) continue;
+      const predicted = held ? held.predictedAt : then!.predictedEta;
+      const c: Claim = { id: `${row}|${sid}`, row, saidAt: held ? held.saidAt : saidAt, ref: plan.ref, ...about(sid), at: predicted, said: `Delivery on ${day(predicted)}${held && held.predictor !== 'builtin' ? ` (${held.predictor})` : ''}` };
+      if (!held) {
+        const by = predictorAt(saidAt);
+        if (by.evolved || by.modes.includes(primaryMode(then!))) {
+          add({ ...c, at: undefined, said: 'Not kept' }, { state: 'apart', why: 'Another predictor was in use then, and what it said was not kept.' });
+          continue;
+        }
       }
       const l = landed(sid);
       if ('fate' in l) add(c, l.fate);
       else {
-        const errH = (then.predictedEta - l.s.actualDelivery!) / H;
+        const errH = (predicted - l.s.actualDelivery!) / H;
         add(c, { state: Math.abs(errH) <= WITHIN_H ? 'right' : 'wrong', errH, why: `Delivered ${Math.abs(errH) < 0.5 ? 'at the predicted time' : `${hours(errH)} ${errH < 0 ? 'later' : 'earlier'} than predicted`}.` });
+      }
+      if (held?.lo != null && held.hi != null) {
+        const r: Claim = { id: `keptRange|${sid}|${leadH}`, row: 'keptRange', saidAt: held.saidAt, ref: plan.ref, ...about(sid), lo: held.lo, hi: held.hi, said: `${day(held.lo)} to ${day(held.hi)}` };
+        if ('fate' in l) add(r, l.fate);
+        else {
+          const got = l.s.actualDelivery!;
+          add(r, { state: got >= held.lo && got <= held.hi ? 'right' : 'wrong', why: `Delivered ${day(got)}${got < held.lo ? ', before the range' : got > held.hi ? ', after the range' : ''}.` });
+        }
       }
     }
   }
@@ -319,6 +332,23 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
     if (x.status === 'realised') add(c, { state: 'right', why: `${money(x.realisedInr, 'INR')} came back.`, ...(x.amountInr > 0 ? { back: x.realisedInr / x.amountInr } : {}) });
     else if (x.status === 'rejected' || x.status === 'written-off') add(c, { state: 'wrong', back: 0, why: x.status === 'rejected' ? 'The carrier rejected it.' : 'Written off.' });
     else add(c, { state: 'open', why: 'The case is still open.' });
+  }
+
+  // lines the audit flagged, as judged on the day (#1447): the kept judgement, not today's contract
+  for (const j of projectJudged(events).values()) {
+    const inv = invoices.get(j.invoiceId);
+    for (const ln of j.lines) {
+      if (ln.status === 'ok' || ln.status === 'pass' || ln.status === 'under' || ln.status === 'accepted') continue;
+      const say = (v: number) => (inv ? money(v, inv.ccy) : String(Math.round(v)));
+      const c: Claim = { id: `flaggedLine|${j.invoiceId}|${ln.n}`, row: 'flaggedLine', saidAt: j.judgedAt, ref: inv?.number ?? j.invoiceId, ...(ln.shipmentId ? about(ln.shipmentId) : {}), asked: Math.max(0, ln.variance), said: `Line ${ln.n} ${ln.status}${ln.expected != null ? `, expected ${say(ln.expected)}` : ''}, difference ${say(ln.variance)}` };
+      const got = credit.get(j.invoiceId);
+      const own = casesOn(j.invoiceId);
+      if (cameBack(j.invoiceId)) add(c, { state: 'right', why: 'Money came back on the invoice.' });
+      else if (got != null) add(c, { state: 'wrong', back: 0, why: 'Settled with no credit.' });
+      else if (own.length && own.every((x) => x.status === 'rejected' || x.status === 'written-off')) add(c, { state: 'wrong', back: 0, why: 'Rejected or written off.' });
+      else if ((passed.get(j.invoiceId) ?? 0) > j.judgedAt) add(c, { state: 'unknown', why: 'The invoice was approved afterwards with no credit recorded.' });
+      else add(c, { state: 'open', why: 'Nothing has come back yet.' });
+    }
   }
 
   // ---------- bookings ----------
