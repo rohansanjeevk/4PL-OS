@@ -61,7 +61,12 @@ test('a question becomes a page; it is kept, opened again and removed; its butto
   const kept = again.getByRole('region', { name: 'Pages you kept' });
   await expect(kept).toContainText('Why is Kestrel unhappy?');
   await shot(page, 'kept');
-  await kept.getByRole('button', { name: 'Why is Kestrel unhappy?', exact: true }).click();
+  // Reopen the actual kept page directly from the command bar, without asking again.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+k');
+  const search = page.getByRole('dialog', { name: 'Command palette' });
+  await search.getByLabel('Search').fill('Kestrel unhappy');
+  await search.getByRole('button', { name: 'Kept page: Why is Kestrel unhappy?' }).click();
   await expect(again).toContainText('shown with today’s data');
   await expect(again.getByTestId('page-headline')).toContainText('Kestrel');
   await again.getByRole('button', { name: 'Remove from your pages' }).click();
