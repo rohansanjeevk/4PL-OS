@@ -112,6 +112,10 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
   const is = (re: RegExp) => re.test(t);
   const no = CANNOT.find(([re]) => re.test(t));
   if (no) return { kind: 'cannot', why: no[1], sure: true, ...(no[2] ? { open: no[2] } : {}) };
+  // These three blocks have no filters; never drop a requested scope silently.
+  if (!Object.keys(f).length && /^how much money is waiting to be recovered\??$/.test(t)) return { kind: 'page', filter: f, page: { blocks: [{ kind: 'recovery', filter: f }] } };
+  if (!Object.keys(f).length && /^any carrier turning down loads\??$/.test(t)) return { kind: 'page', filter: f, page: { blocks: [{ kind: 'declines', filter: f }] } };
+  if (!Object.keys(f).length && /^what changed since yesterday\??$/.test(t)) return { kind: 'page', filter: f, page: { blocks: [{ kind: 'changes', filter: f }] } };
   // a reference says which shipment by itself
   const who0 = f.refs ? undefined : unknownName(q);
   if (who0) return { kind: 'unknown-name', ...who0 };

@@ -40,6 +40,7 @@ export type PageBlock =
   | { kind: 'timeline'; filter: PageFilter }
   | { kind: 'map'; filter: PageFilter }
   | { kind: 'decisions'; filter: PageFilter }
+  | { kind: 'recovery' | 'declines' | 'changes'; filter: PageFilter }
   | { kind: 'action'; open: OpenId; filter: PageFilter };
 export interface PageSpec {
   blocks: PageBlock[];
@@ -105,9 +106,12 @@ const FIELDS: Record<PageBlock['kind'], readonly string[]> = {
   timeline: ['kind', 'filter'],
   map: ['kind', 'filter'],
   decisions: ['kind', 'filter'],
+  recovery: ['kind', 'filter'],
+  declines: ['kind', 'filter'],
+  changes: ['kind', 'filter'],
   action: ['kind', 'open', 'filter'],
 };
-const NAME: Record<PageBlock['kind'], string> = { headline: 'A headline', figure: 'A figure', chart: 'A chart', table: 'A table', timeline: 'A timeline', map: 'A map', decisions: 'A list of decisions', action: 'A button' };
+const NAME: Record<PageBlock['kind'], string> = { headline: 'A headline', figure: 'A figure', chart: 'A chart', table: 'A table', timeline: 'A timeline', map: 'A map', decisions: 'A list of decisions', recovery: 'Open recovery requests', declines: 'Tender refusals', changes: 'Shipment changes', action: 'A button' };
 
 function readBlock(x: unknown): PageBlock | string {
   const b = obj(x);
@@ -127,6 +131,7 @@ function readBlock(x: unknown): PageBlock | string {
     if (filter.states?.some((s) => s !== 'delivered')) return `${name}: a figure counts delivered shipments, so it cannot be only of those ${STATE_WORD[filter.states.find((s) => s !== 'delivered')!]}`;
     if (filter.when && /^(tomorrow|next)/.test(filter.when)) return `${name}: nothing is delivered ${filter.when} yet`;
   }
+  if (['recovery', 'declines', 'changes'].includes(kind) && Object.keys(filter).length) return `${name}: this part cannot apply a filter`;
   switch (kind) {
     case 'headline': {
       const about = b.about as HeadlineAbout;
