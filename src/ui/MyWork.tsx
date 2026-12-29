@@ -3,7 +3,7 @@ import { openTab, usePathTabs } from './paths';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT } from '@/kernel/ref';
-import { draftHandover, dueAt, myWork } from '@/kernel/work';
+import { draftHandover, dueAt, firstRows, myWork } from '@/kernel/work';
 import type { ExceptionState } from '@/kernel/types';
 import { feedsToCheck, STATE_WORD } from '@/kernel/feedhealth';
 import { openStageWith } from './openStage';
@@ -30,6 +30,7 @@ export function MyWork() {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [allTeam, setAllTeam] = useState(false);
+  const [allMine, setAllMine] = useState(false);
   const [older, setOlder] = useState(false);
   const [teamView, setTeamView] = useState(false);
   const [knowView, setKnowView] = useState<null | 'queue' | 'mine' | 'decide'>(null);
@@ -113,6 +114,7 @@ export function MyWork() {
   };
 
   const teamShown = allTeam ? w.team : w.team.slice(0, 8);
+  const mineShown = firstRows(w.mine, 50, allMine);
   if (knowView)
     return (
       <div className="h-full overflow-y-auto">
@@ -267,7 +269,7 @@ export function MyWork() {
           {w.mine.length ? (
             <table className="w-full text-[13px]">
               <tbody>
-                {w.mine.map((x) => (
+                {mineShown.map((x) => (
                   <Row key={x.id} x={x} />
                 ))}
               </tbody>
@@ -276,6 +278,11 @@ export function MyWork() {
             <p className="px-5 pb-4 text-[12.5px] text-muted">Nothing here. Take something from the team queue, or assign yourself from the Exceptions page (press m on a row).</p>
           )}
 
+          {w.mine.length > 50 && (
+            <button className="px-5 py-2 text-[12.5px] text-ai hover:underline" onClick={() => setAllMine((v) => !v)}>
+              {allMine ? 'Show fewer' : `Show all ${w.mine.length}`}
+            </button>
+          )}
           <div className="flex items-baseline justify-between gap-3 border-t border-line px-5 pb-2 pt-4">
             <h2 className="text-section font-semibold">Watching</h2>
             <span className="text-[12px] text-muted">shipments you follow from their detail panel</span>
