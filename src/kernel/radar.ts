@@ -64,26 +64,63 @@ export class ObsIndex {
   parties = new Set<string>();
   journeys = 0;
   constructor(ships: Iterable<ShipmentState>) {
+    // plain loops and parallel arrays, no per-shipment maps or flatMap objects:
+    // at 10,000 shipments the allocation was the cost (#1472)
+    // scratch buffers reused across shipments, emptied each time
+    const recLeg: number[] = [];
+    const recCode: string[] = [];
+    const recAct: (number | undefined)[] = [];
+    const recEsts: ({ at: number; t: number }[] | undefined)[] = [];
+    const flatLeg: ShipmentState['legs'][number][] = [];
+    const flatM: ShipmentState['legs'][number]['milestones'][number][] = [];
+    const flatMi: number[] = [];
+    const flatRec: number[] = [];
+    const laterAct: number[] = [];
     for (const s of ships) {
       this.journeys++;
-      const rec = new Map<string, { act?: number; ests: { at: number; t: number }[] }>();
       let created = 0;
+      // milestone reports by leg and code, few per shipment, found by scan
+      recLeg.length = recCode.length = recAct.length = recEsts.length = 0;
       for (const e of s.events) {
         if (e.type === 'SHIPMENT_CREATED') created = e.recordedAt;
         if (e.type !== 'MILESTONE') continue;
-        const k = `${e.legSeq}|${e.code}`;
-        let r = rec.get(k);
-        if (!r) rec.set(k, (r = { ests: [] }));
-        if (e.classifier === 'ACT') r.act = e.recordedAt;
-        else r.ests.push({ at: e.at, t: e.recordedAt });
+        let ri = -1;
+        for (let i = 0; i < recLeg.length; i++)
+          if (recLeg[i] === e.legSeq && recCode[i] === e.code) { ri = i; break; }
+        if (ri < 0) {
+          ri = recLeg.length;
+          recLeg.push(e.legSeq);
+          recCode.push(e.code);
+          recAct.push(undefined);
+          recEsts.push(undefined);
+        }
+        if (e.classifier === 'ACT') recAct[ri] = e.recordedAt;
+        else (recEsts[ri] ??= []).push({ at: e.at, t: e.recordedAt });
       }
-      const flat = s.legs.flatMap((l) => l.milestones.map((m, mi) => ({ l, m, mi, r: rec.get(`${l.seq}|${m.code}`) })));
+      // flatten legs/milestones into parallel arrays (flatRec: index into rec*, or -1)
+      flatLeg.length = flatM.length = flatMi.length = flatRec.length = 0;
+      for (const l of s.legs)
+        for (let mi = 0; mi < l.milestones.length; mi++) {
+          const m = l.milestones[mi];
+          let ri = -1;
+          for (let i = 0; i < recLeg.length; i++)
+            if (recLeg[i] === l.seq && recCode[i] === m.code) { ri = i; break; }
+          flatLeg.push(l);
+          flatM.push(m);
+          flatMi.push(mi);
+          flatRec.push(ri);
+        }
+      const n = flatM.length;
       // when a later step was reported, scanning from the end
-      const laterAct: number[] = new Array(flat.length).fill(Infinity);
-      for (let i = flat.length - 2; i >= 0; i--) laterAct[i] = Math.min(laterAct[i + 1], flat[i + 1].r?.act ?? Infinity);
+      laterAct.length = n;
+      laterAct.fill(Infinity);
+      for (let i = n - 2; i >= 0; i--) laterAct[i] = Math.min(laterAct[i + 1], (flatRec[i + 1] >= 0 ? recAct[flatRec[i + 1]] : undefined) ?? Infinity);
       let prev = 0; // delay (h) at the last step that has actually happened
-      flat.forEach(({ l, m, mi, r }, i) => {
-        const kd = kindOf(l.mode, m.code, mi === l.milestones.length - 1);
+      for (let i = 0; i < n; i++) {
+        const l = flatLeg[i];
+        const m = flatM[i];
+        const ri = flatRec[i];
+        const kd = kindOf(l.mode, m.code, flatMi[i] === l.milestones.length - 1);
         const delay = m.act != null ? (m.act - m.plannedAt) / H : null;
         if (kd) {
           const key = `${kd}|${m.locationId}|${m.code}`;
@@ -93,20 +130,22 @@ export class ObsIndex {
             this.meta.set(key, { kind: kd, loc: m.locationId, code: m.code, mode: l.mode });
           }
           this.parties.add(l.partyId);
-          const slot: Slot = { due: m.plannedAt + prev * H, party: l.partyId, obs: [], readyAt: i === 0 ? created : flat[i - 1].r?.act ?? Infinity, gapAt: laterAct[i] };
-          if (r) {
-            const actT = r.act ?? Infinity;
-            r.ests.sort((x, y) => x.t - y.t);
-            r.ests.forEach((e, j) => {
-              if (e.t >= actT) return;
-              slot.obs.push({ t: e.t, until: Math.min(actT, r.ests[j + 1]?.t ?? Infinity), added: (e.at - m.plannedAt) / H - prev, est: true });
-            });
-            if (delay != null && r.act != null) slot.obs.push({ t: r.act, until: Infinity, added: delay - prev, est: false });
+          const slot: Slot = { due: m.plannedAt + prev * H, party: l.partyId, obs: [], readyAt: i === 0 ? created : (flatRec[i - 1] >= 0 ? recAct[flatRec[i - 1]] : undefined) ?? Infinity, gapAt: laterAct[i] };
+          if (ri >= 0) {
+            const act = recAct[ri];
+            const actT = act ?? Infinity;
+            const ests = (recEsts[ri] ?? []).sort((x, y) => x.t - y.t);
+            for (let j = 0; j < ests.length; j++) {
+              const e = ests[j];
+              if (e.t >= actT) continue;
+              slot.obs.push({ t: e.t, until: Math.min(actT, ests[j + 1]?.t ?? Infinity), added: (e.at - m.plannedAt) / H - prev, est: true });
+            }
+            if (delay != null && act != null) slot.obs.push({ t: act, until: Infinity, added: delay - prev, est: false });
           }
           arr.push(slot);
         }
         if (delay != null) prev = delay;
-      });
+      }
     }
     for (const a of this.byKey.values()) a.sort((x, y) => x.due - y.due);
   }
