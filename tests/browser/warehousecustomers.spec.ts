@@ -67,6 +67,12 @@ test('warehouse for customers: receive, put away, bill, and each customer sees o
   await expect(cv).toContainText('RICE-25KG');
   await expect(cv).not.toContainText('Lumen');
   await expect(cv).not.toContainText('LAMP-200');
+  const age = cv.getByTestId('wms-stock-age');
+  await expect(age).toContainText('Stock age in locations (simulated)');
+  await expect(age).toContainText('RICE-25KG');
+  await expect(age).not.toContainText('LAMP-200');
+  await expect(age).toContainText('not expiry or shelf life');
+  await expect(age).toContainText('Date unknown');
   await expect(cv).toContainText('dispatch slot for PRACTICE-ORDER-KIRAN-1');
   await expect(cv).toContainText('Stock adjustment');
   expect(app.errors).toEqual([]);

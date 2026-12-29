@@ -7,6 +7,7 @@ import type { ExceptionState, Mode, ShipmentState } from './types';
 import { conv, type InvoiceState, type LegContract } from './audit';
 import type { LoadState, OrderState, TenderState } from './orders';
 import type { RecoveryState } from './recovery';
+import type { WmsPallet } from './wms';
 import { CLIENT, LOC, MODE_LABEL, PARTY, canonicalRef } from './ref';
 import { CHECK_DEFINITION } from './decisioncheck';
 import { WEATHER_KINDS, WEATHER_KIND_LABEL, WEATHER_LEVELS, WEATHER_PORT_H, WEATHER_ROAD_SHARE } from './weather';
@@ -154,6 +155,26 @@ export function shipmentSnapshotChanges(before: ReadonlyMap<string, ShipmentStat
   }
   for (const id of before.keys()) if (!after.has(id)) removed++;
   return { added, removed, delivered };
+}
+
+/** Practice warehouse stock in locations, grouped by item and whole days since putaway. */
+export interface WarehouseAgeRow {
+  sku: string;
+  /** 0–30, 31–60, 61–90 and 91 or more completed days. */
+  bands: [number, number, number, number];
+  unknown: number;
+}
+export function warehouseStoredAge(pallets: Iterable<Pick<WmsPallet, 'customerId' | 'sku' | 'at'>>, customerId: string, now: number): WarehouseAgeRow[] {
+  const rows = new Map<string, WarehouseAgeRow>();
+  for (const pallet of pallets) {
+    if (pallet.customerId !== customerId) continue;
+    const row = rows.get(pallet.sku) ?? { sku: pallet.sku, bands: [0, 0, 0, 0] as [number, number, number, number], unknown: 0 };
+    rows.set(pallet.sku, row);
+    if (!Number.isFinite(now) || !Number.isFinite(pallet.at) || pallet.at < 0 || pallet.at > now) { row.unknown++; continue; }
+    const days = Math.floor((now - pallet.at) / D);
+    row.bands[days <= 30 ? 0 : days <= 60 ? 1 : days <= 90 ? 2 : 3]++;
+  }
+  return [...rows.values()].sort((a, b) => a.sku.localeCompare(b.sku));
 }
 
 // ---------- measures ----------
@@ -562,6 +583,7 @@ export const LEG_ADDED_DELAY: Measure = {
 
 /** Figures shown on the dashboard that are not computed per group of shipments. Same rule: one definition. */
 export const OTHER_DEFINITIONS: Record<string, { name: string; definition: string }> = {
+  warehouseStoredAge: { name: 'Stock age in locations (simulated)', definition: 'For one practice warehouse customer: count each pallet currently in a location by item and completed days since its recorded putaway: 0 to 30, 31 to 60, 61 to 90, or 91 or more days. Pallets at the dock, picked or dispatched are not in these counts. Missing or future putaway times are counted separately, never guessed. Counts cover the recorded practice stock, so there is no sampling range. Putaway age is not expiry or shelf life.' },
   pageRecoveryOpen: { name: 'Open recovery requests', definition: 'The remaining amount asked on open recovery cases, in INR at the recorded rate. This is not money recovered or guaranteed. A complete recorded sum, so no sampling range applies.' },
   pageDeclinedTenders: { name: 'Tender refusals', definition: 'Recorded rejected tender responses by carrier in the last 90 days. Unanswered and expired tenders are not refusals. Complete recorded counts, so no sampling range applies.' },
   pageShipmentChanges: { name: 'Shipment changes since yesterday', definition: 'Compare the shipment projection now with the event log as recorded 24 hours earlier: shipments added, removed and newly recorded as delivered. This is not every kind of change. Complete recorded counts, so no sampling range applies.' },
