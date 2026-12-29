@@ -81,7 +81,7 @@ export function TeachRoutine({ onDesk }: { onDesk: () => void }) {
         // no Claude, or it failed: the description read by fixed words, into the same lists
         const r = ruleReadRoutine(form.words, people);
         open({ ...r.routine, words: form.words }, r.left);
-        setErr(`${e instanceof AiError && e.message ? `${e.message} ` : 'Claude is not available. '}The steps below are rule-read from your words; check every one before testing.`);
+        setErr(`${e instanceof AiError && e.message ? `${e.message} ` : 'Claude is not available. '}The steps below are rule-read from your words; check every one before testing, or build them from the list.`);
       }
     });
   const runTest = () =>
