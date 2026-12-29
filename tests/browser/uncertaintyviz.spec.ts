@@ -28,15 +28,16 @@ async function namesApart({ page }: App) {
   await expect(frame).toHaveAttribute('data-mode', /^(3d-webgpu|3d-webgl|unavailable|flat)$/, { timeout: 30_000 });
   await frame.scrollIntoViewIfNeeded();
   await page.waitForTimeout(500);
-  const { shown, clashes } = await frame.evaluate((el) => {
+  const names = () => frame.evaluate((el) => {
     const svg = [...el.querySelectorAll('svg[aria-label="Risk cascade, flat view"] g > text')];
     const names = svg.length ? svg : [...el.querySelectorAll('canvas ~ div > div')].filter((d) => d.textContent && getComputedStyle(d).visibility === 'visible');
     const b = names.map((n) => ({ t: n.textContent, r: n.getBoundingClientRect() }));
     const clashes = b.flatMap((p, i) => b.slice(i + 1).filter((q) => p.r.left < q.r.right - 1 && p.r.right > q.r.left + 1 && p.r.top < q.r.bottom - 3 && p.r.bottom > q.r.top + 3).map((q) => `${p.t} / ${q.t}`));
     return { shown: b.length, clashes };
   });
-  expect(clashes).toEqual([]);
-  expect(shown).toBeGreaterThan(1);
+  // a slow first frame has not placed the names yet
+  await expect.poll(async () => (await names()).shown, { timeout: 15_000 }).toBeGreaterThan(1);
+  expect((await names()).clashes).toEqual([]);
   await frame.screenshot({ path: test.info().outputPath(`risk-390-${await frame.getAttribute('data-mode')}.png`) });
 }
 

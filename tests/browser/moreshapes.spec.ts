@@ -168,7 +168,26 @@ test('Network’s map: a triangle is as easy to point at as the circle was, and 
   const ring = page.getByTestId('livemap-legend').locator('span').filter({ hasText: 'delay flagged by the radar' });
   if (await ring.count()) {
     await expect(ring.locator('svg')).toHaveAttribute('data-shape', 'triangle');
-    expect(triangles(await spots(page, map, red, [28, 50], 90)), 'the ring on the map').toBeGreaterThan(0);
+    // which places are flagged changes with the date, so the rings are looked at alone: no picked journey, and a filter
+    // that leaves no shipment on the map; wide enough for two rings that overlap
+    await page.getByTestId('livemap-card').getByRole('button', { name: /Back to the list/ }).click();
+    await page.getByRole('group', { name: 'State' }).getByRole('button', { name: /^Late/ }).click();
+    const [client, mode] = [page.locator('select').filter({ hasText: 'All clients' }), page.locator('select').filter({ hasText: 'All modes' })];
+    const values = (l: typeof client) => l.locator('option').evaluateAll((o) => o.map((x) => (x as HTMLOptionElement).value).filter(Boolean));
+    const none = async () => {
+      for (const c of await values(client))
+        for (const m of await values(mode)) {
+          await client.selectOption(c);
+          await mode.selectOption(m);
+          await page.waitForTimeout(100);
+          if ((await map.getAttribute('data-ships')) === '0') return true;
+        }
+      return false;
+    };
+    expect(await none(), 'a filter with no late shipment moving').toBe(true);
+    await page.mouse.move(2, 2);
+    await page.waitForTimeout(600);
+    expect(triangles(await spots(page, map, red, [28, 120], 90)), 'the ring on the map').toBeGreaterThan(0);
   }
   // a weather warning keeps its circle, on the map and in the legend
   await page.evaluate(() => (location.hash = 'radar'));

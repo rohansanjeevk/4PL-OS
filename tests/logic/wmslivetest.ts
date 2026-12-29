@@ -127,4 +127,11 @@ ok('item rates are read one a line', JSON.stringify(skuRatesFrom('LAMP-200, 34\n
 let told = '';
 try { skuRatesFrom('LAMP-200 34 rupees'); } catch (e) { told = (e as Error).message; }
 ok('a line that is not a rate is named, not skipped', told.includes('LAMP-200 34 rupees'));
+// the practice warehouse has storage on both monthly bills, and one below its minimum, whatever day it is loaded
+const noStorage = Array.from({ length: 62 }, (_, i) => Date.UTC(2026, 11, 15 + i, 5)).filter((t) => {
+  const events = sampleWms({ canSimulate: true, now: t }).map((e, i) => ({ ...e, id: `p${i}`, aggregateId: '_wms', shipmentId: '_wms', occurredAt: t, recordedAt: t, source: 'manual', actor: 'u1' }) as unknown as KernelEvent);
+  const bills = ['wc-lumen', 'wc-kiran'].map((id) => wmsMonthlyBill(events, id, t));
+  return !bills.every((b) => b.lines.some((l) => l.what === 'storage' && l.qty > 0)) || !bills.some((b) => b.lines.some((l) => l.what === 'minimum'));
+});
+ok('both practice bills have storage, and one a minimum top-up, every day of two months', noStorage.length === 0, noStorage.map((t) => new Date(t).toISOString().slice(0, 10)).join(' '));
 done();
