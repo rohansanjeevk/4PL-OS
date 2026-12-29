@@ -154,6 +154,18 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
     return page([{ kind: 'headline', about: 'measure', measure: ms[0], filter: a, against: b }, ...ms.flatMap((x) => [fig(x, a), fig(x, b)])], past);
   }
 
+  // A daily picture is current work plus today’s delivered figures, not the
+  // default 90-day performance dressed up as today.
+  if (is(/\b(?:quick )?(?:picture|summary|overview) of (?:the )?day\b/)) {
+    const today: PageFilter = { ...who, when: 'today' };
+    return page([head('decisions', who), { kind: 'decisions', filter: who }, table('exceptions', who), table('shipments', states('late', 'at_risk')), fig('shipments', today), fig('onTime', today), act('exceptions', who)], who);
+  }
+  // These are triage views of recorded open exceptions; a person decides
+  // whom to contact and nothing on the page makes the call.
+  if (is(/\b(?:anything|something|what(?: is|’s|'s)?) on fire\b/) || is(/\bwho should i call first\b/)) {
+    return page([head('decisions', who), table('exceptions', who), { kind: 'decisions', filter: who }, act('exceptions', who)], who);
+  }
+
   // money and papers
   if (is(/\binvoices?\b/)) return page([head('decisions', who), { kind: 'decisions', filter: who }, act(is(/\bclient|\bcustomer|\bours?\b/) ? 'clientInvoices' : 'invoices', who)], who);
   if (is(/\bclaims?\b/)) return page([head('decisions', who), { kind: 'decisions', filter: who }, act('claims', who)], who);
