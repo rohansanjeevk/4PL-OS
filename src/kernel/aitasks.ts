@@ -14,6 +14,7 @@ import { keepsFacts } from './client';
 import { askPrompt, checkAnswer, type Answer, type Match, type Parsed } from './ask';
 import { scenarioPrompt, settingsFromJson, type Reading as ScenarioReading } from './scenario';
 import { codeFromText, parseWhen, resolveLocation } from './intake';
+import { locate } from './locate';
 import type { ExceptionState, ShipmentState } from './types';
 import { CLIENT, LOC, MILESTONE_LABEL, PARTY } from './ref';
 
@@ -63,7 +64,7 @@ export interface Extraction {
   references: Partial<Record<RefType, string>>;
 }
 
-function toExtraction(raw: any): Extraction {
+function toExtraction(raw: any, sourceText?: string): Extraction {
   const r = raw && typeof raw === 'object' ? raw : {};
   const refsIn = r.references && typeof r.references === 'object' ? r.references : {};
   const containers: string[] = Array.isArray(refsIn.container) ? refsIn.container.map(String) : refsIn.container ? [String(refsIn.container)] : [];
@@ -89,6 +90,14 @@ function toExtraction(raw: any): Extraction {
     // an actual time only when the reply says so: anything unclear is read as an estimate (rule 7, #352)
     const said = String(e?.classifier ?? '').trim().toUpperCase();
     const classifier: 'ACT' | 'EST' = said === 'ACT' ? 'ACT' : 'EST';
+    const evidence = typeof e?.evidence === 'string' ? e.evidence.slice(0, 160) : undefined;
+    // the prompt asks for an exact quote: when the words are in hand, a quote that is not in them (or none at
+    // all) does not support the event, so it waits for a person instead of being included by default (#818)
+    const supported = sourceText == null || (evidence != null && locate(sourceText, evidence) >= 0);
+    const warnings = [
+      ...(said === 'ACT' || said === 'EST' ? [] : ['Not stated whether this has happened; read as an estimate']),
+      ...(supported ? [] : ['Evidence quote not found in the text; check before including']),
+    ];
     return {
       row: i + 1,
       refs,
@@ -103,10 +112,10 @@ function toExtraction(raw: any): Extraction {
       rawLocation: String(e?.location ?? ''),
       pod: String(e?.code ?? '') === 'DELIVERED' && classifier === 'ACT' ? true : undefined,
       confidence: conf,
-      evidence: typeof e?.evidence === 'string' ? e.evidence.slice(0, 160) : undefined,
-      include: conf >= 0.6,
+      evidence,
+      include: conf >= 0.6 && supported,
       errors: [],
-      warnings: said === 'ACT' || said === 'EST' ? [] : ['Not stated whether this has happened; read as an estimate'],
+      warnings,
     } as Candidate;
   });
   return {
@@ -120,7 +129,7 @@ function toExtraction(raw: any): Extraction {
 }
 
 export async function extractText(kind: 'document' | 'email', text: string, signal?: AbortSignal): Promise<Extraction> {
-  return toExtraction(await sampleJson(extractPrompt(kind, text), { signal, cache: false }));
+  return toExtraction(await sampleJson(extractPrompt(kind, text), { signal, cache: false }), text);
 }
 
 export async function extractImages(images: Blob[], signal?: AbortSignal): Promise<Extraction> {
