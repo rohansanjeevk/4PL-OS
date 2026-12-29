@@ -170,6 +170,48 @@ Requirements:
 Return only JSON: {"subject": "...", "body": "..."}`;
 }
 
+/**
+ * The rule-written escalation (#413): the no-AI answer the dialog falls back to, built only from the exception and
+ * shipment facts — no invented cause, time or reference. Only an urgent tone says URGENT. Paperwork from another
+ * leg is left out (an e-way bill only rides a road leg), and the reply deadline is the SLA while it is still ahead,
+ * otherwise a few working hours, stated plainly either way.
+ */
+export function ruleEscalation(x: ExceptionState, s: ShipmentState, tone: string, now = clock.now()): { subject: string; body: string } {
+  const leg = s.legs.find((l) => l.seq === (x.legSeq || s.currentLeg)) ?? s.legs[0];
+  const party = PARTY[leg.partyId]?.name ?? 'the carrier';
+  const utc = (t: number) => `${new Date(t).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+  const refs = Object.entries(s.plan.refs)
+    .filter(([k, v]) => v && (leg.mode === 'road' || !/eway/i.test(k)))
+    .map(([k, v]) => `${k}: ${v}`)
+    .join(', ');
+  const details = Object.entries(leg.details)
+    .filter(([k, v]) => v !== undefined && k !== 'ewayExpiresAt' && (leg.mode === 'road' || !/eway/i.test(k)))
+    .map(([k, v]) => `${k} ${v}`)
+    .join(', ');
+  const late = leg.milestones
+    .filter((m) => (m.act != null && m.act > m.plannedAt) || (m.act == null && (m.plannedAt < now || (m.est != null && m.est > m.plannedAt))))
+    .map((m) => `- ${MILESTONE_LABEL[m.code]} at ${LOC[m.locationId]?.name ?? m.locationId}: planned ${utc(m.plannedAt)}${m.act ? `, actual ${utc(m.act)}` : m.est ? `, estimated ${utc(m.est)}, not yet reported` : ', not reported'}.`);
+  const missed = x.resolveDueAt < now;
+  const ask = missed
+    ? 'Our resolution deadline for this has already passed. Please reply within a few working hours with a confirmed new time, the cause, and your recovery plan.'
+    : `Please reply by ${utc(x.resolveDueAt)} with a confirmed new time, the cause, and your recovery plan.`;
+  const subject = `${/urgent/i.test(tone) ? 'URGENT escalation' : 'Escalation'}: ${s.plan.ref} — ${x.title}`;
+  const body = [
+    `Dear ${party} team,`,
+    '',
+    `We are escalating an exception on shipment ${s.plan.ref} (${LOC[s.plan.origin]?.name ?? s.plan.origin} to ${LOC[s.plan.destination]?.name ?? s.plan.destination}), leg ${leg.seq} (${leg.mode}).${refs ? ` References: ${refs}.` : ''}${details ? ` Leg details: ${details}.` : ''}`,
+    '',
+    `${x.title}. ${x.detail} Severity: ${x.severity}.`,
+    ...(late.length ? ['', 'What is late or missing:', ...late] : []),
+    '',
+    ask,
+    '',
+    'Thank you,',
+    '[Your name]',
+  ].join('\n');
+  return { subject: subject.slice(0, 200), body };
+}
+
 export async function draftEscalation(x: ExceptionState, s: ShipmentState, tone: string, signal?: AbortSignal, now = clock.now()): Promise<{ subject: string; body: string }> {
   const r = await sampleJson(escalationPrompt(x, s, tone, now), { signal, cache: false });
   const subject = typeof r?.subject === 'string' ? r.subject.slice(0, 200) : `Escalation: ${s.plan.ref}`;
