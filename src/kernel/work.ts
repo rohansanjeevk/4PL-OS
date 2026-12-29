@@ -143,6 +143,9 @@ export function projectWork(events: KernelEvent[], me: string) {
 }
 
 // ---------- my work ----------
+/** The first `n` rows a screen draws before a “show all” (#1665): counts and totals still use every row. */
+export const firstRows = <T,>(rows: readonly T[], n: number, all: boolean): readonly T[] => (all ? rows : rows.slice(0, n));
+
 const SEV = { critical: 0, high: 1, medium: 2, low: 3 } as const;
 const openNow = (x: ExceptionState) => x.state === 'open' || x.state === 'acknowledged';
 /** The clock an open exception is running against: acknowledge first, then resolve. */

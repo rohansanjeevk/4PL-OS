@@ -16,6 +16,15 @@ export interface Filter {
   mode?: Mode;
 }
 
+/** The analytics date window on the projections' coarse 5-minute clock (#1665): the 20-second screen tick
+ *  must not recompute every figure, so the window only moves when the coarse slot does. It ends at the end of
+ *  the current slot, so anything recorded up to now (an invoice simulated a minute ago) is inside it. */
+export function analyticsWindow(range: string, now: number): { from: number; to: number } {
+  const to = Math.floor(now / 300_000) * 300_000 + 300_000;
+  const from = range === 'mtd' ? new Date(new Date(to).getFullYear(), new Date(to).getMonth(), 1).getTime() : to - Number(range) * D;
+  return { from, to };
+}
+
 export const primaryMode = (s: ShipmentState): Mode => (s.modes.includes('ocean') ? 'ocean' : s.modes.includes('air') ? 'air' : s.modes.includes('road') ? 'road' : 'warehouse');
 
 /** On time = delivered within the mode's grace of plan, or by the order's required date when the shipment came from an order. */
