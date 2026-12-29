@@ -230,6 +230,15 @@ export function projectInventory(events: KernelEvent[], ships: Iterable<Shipment
     touch(a.to, a.sku);
     if (a.from) touch(a.from, a.sku);
   }
+  // group moves and open actions once (#1472): filtering every move per position is quadratic in the book
+  const movesByKey = new Map<string, typeof moves>();
+  for (const m of moves) { const a = movesByKey.get(m.key); if (a) a.push(m); else movesByKey.set(m.key, [m]); }
+  const open = [...actions.values()];
+  const onOrderBy = new Map<string, number>(), reservedBy = new Map<string, number>();
+  for (const a of open) {
+    onOrderBy.set(pkey(a.to, a.sku), (onOrderBy.get(pkey(a.to, a.sku)) ?? 0) + a.qty);
+    if (a.from) reservedBy.set(pkey(a.from, a.sku), (reservedBy.get(pkey(a.from, a.sku)) ?? 0) + a.qty);
+  }
   const positions: Position[] = [];
   for (const [k, { site, sku }] of parts) {
     const c = counts.get(k);
@@ -237,7 +246,7 @@ export function projectInventory(events: KernelEvent[], ships: Iterable<Shipment
     let received = 0,
       dispatched = 0,
       first = earliest.get(k) ?? Infinity;
-    const mine = moves.filter((m) => m.key === k);
+    const mine = movesByKey.get(k) ?? [];
     for (const m of mine) {
       first = Math.min(first, m.at);
       if (m.at <= since || m.at > now) continue;
@@ -259,9 +268,8 @@ export function projectInventory(events: KernelEvent[], ships: Iterable<Shipment
       if (weeks >= 2) (dailyLo = Math.min(...w) / 7), (dailyHi = Math.max(...w) / 7);
     }
     const inb = (inbound.get(k) ?? []).sort((a, b) => a.at - b.at);
-    const open = [...actions.values()];
-    const onOrder = open.filter((a) => a.to === site && a.sku === sku).reduce((a, x) => a + x.qty, 0);
-    const reserved = open.filter((a) => a.from === site && a.sku === sku).reduce((a, x) => a + x.qty, 0);
+    const onOrder = onOrderBy.get(k) ?? 0;
+    const reserved = reservedBy.get(k) ?? 0;
     const p: Position = { key: k, site, sku, description: desc.get(sku) ?? '', onHand, countedAt: c?.at, noCount: !c, received, dispatched, daily, dailyLo, dailyHi, weeks: Math.max(0, weeks), inbound: inb, inboundQty: inb.reduce((a, x) => a + x.qty, 0), onOrder, reserved, awaitingReceipt: awaiting.get(k) ?? 0, state: 'no rate' };
     if (onHand < 0) p.state = 'recount';
     else if (daily != null && daily > 0) {
