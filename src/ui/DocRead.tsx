@@ -8,7 +8,7 @@ import { readEway } from '@/kernel/eway';
 import { Btn, cx, Intro, PageHead } from './bits';
 import { aiMessage, AiError, getSample, haikuDocument, imagesAvailable } from '@/kernel/ai';
 import { privateRead, projectReaderChoice, READER_LABEL, readWithReader } from '@/kernel/readers';
-import { checkReadingWithClaude, extractImages, extractText, readPdf } from '@/kernel/aitasks';
+import { checkReadingWithClaude, extractImages, extractText, readPdf, ruleExtraction } from '@/kernel/aitasks';
 import { OcrUnavailable, scanFile, sampleImage, type ScanResult } from '@/kernel/docscan';
 import { givesInstructions, storedReading } from '@/kernel/intakedesk';
 import { candidatesOf, invoiceOf, pdfFromLines, READ_KIND_LABEL, READ_LABEL, readDocument, referencesOf, sampleDocs, summaryOf, SURE, type ReadKey, type ReadKind, type Reading, type SampleDoc } from '@/kernel/docread';
@@ -316,23 +316,33 @@ function ClaudeRead({ onStaged, ctl, busy }: { onStaged: (id: string) => void; c
     try {
       let ex;
       let words = ''; // the text itself, when there is one: rules read an e-way bill's validity from it
+      const orRules = async (get: () => Promise<ReturnType<typeof ruleExtraction>>, text: () => Promise<string>) => {
+        try {
+          return await get();
+        } catch (e) {
+          if (ctl.current?.signal.aborted) throw e;
+          words = await text();
+          if (!words.trim()) throw e;
+          return ruleExtraction('document', words);
+        }
+      };
       if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) {
         const { text, images } = await readPdf(f, setStep);
         setStep('Claude is reading the document…');
         words = text;
-        if (text) ex = await extractText('document', text, ctl.current.signal);
+        if (text) ex = await orRules(() => extractText('document', text, ctl.current!.signal), async () => text);
         else if (images.length) {
           if (!imgs) throw new AiError('images_unavailable', aiMessage('images_unavailable'));
-          ex = await extractImages(images, ctl.current.signal);
+          ex = await orRules(() => extractImages(images, ctl.current!.signal), async () => (await scanFile(f, f.name, setStep)).text);
         } else throw new Error('The PDF has no readable pages.');
       } else if (/^image\//.test(f.type)) {
         if (!imgs) throw new AiError('images_unavailable', aiMessage('images_unavailable'));
         setStep('Claude is reading the image…');
-        ex = await extractImages([f], ctl.current.signal);
+        ex = await orRules(() => extractImages([f], ctl.current!.signal), async () => (await scanFile(f, f.name, setStep)).text);
       } else {
         setStep('Claude is reading the text…');
         words = await f.text();
-        ex = await extractText('document', words, ctl.current.signal);
+        ex = await orRules(() => extractText('document', words, ctl.current!.signal), async () => words);
       }
       setStep('Saving to the inbox…');
       const id = await k.stage({

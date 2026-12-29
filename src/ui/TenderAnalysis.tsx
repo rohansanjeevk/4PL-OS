@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { tenderHighlights } from '@/kernel/aitasks';
+import { ruleTenderHighlights, tenderHighlights } from '@/kernel/aitasks';
 import { PARTY } from '@/kernel/ref';
 import { DEFAULT_COUNTER, validCounter, type LaneRanking, type RfqState } from '@/kernel/rfq';
 import { analyseLane, checkHighlights } from '@/kernel/tenderanalysis';
@@ -43,7 +43,7 @@ export function TenderLimits({ tender }: { tender: RfqState }) {
 export function TenderAnalysis({ ranking, tender }: { ranking: LaneRanking; tender: RfqState }) {
   const k = useKernel();
   const { facts, drafts } = analyseLane(ranking, id => PARTY[id]?.name ?? id, tender.counterLimits ?? DEFAULT_COUNTER, k.now);
-  const [result, setResult] = useState<{ source: string; lines: string[] }>();
+  const [result, setResult] = useState<{ source: string; lines: string[]; by: 'claude' | 'rules' }>();
   const [busy, setBusy] = useState(false);
   const source = JSON.stringify(facts);
   const lines = result?.source === source ? result.lines : undefined;
@@ -51,9 +51,9 @@ export function TenderAnalysis({ ranking, tender }: { ranking: LaneRanking; tend
     setBusy(true);
     try {
       const reply = await tenderHighlights(facts);
-      setResult({ source, lines: checkHighlights(reply, facts) });
+      setResult({ source, lines: checkHighlights(reply, facts), by: 'claude' });
     } catch {
-      setResult({ source, lines: [] });
+      setResult({ source, lines: ruleTenderHighlights(facts), by: 'rules' });
     } finally {
       setBusy(false);
     }
@@ -63,7 +63,7 @@ export function TenderAnalysis({ ranking, tender }: { ranking: LaneRanking; tend
       <summary className="cursor-pointer font-medium">Bid analysis and counter-offers</summary>
       <div className="my-2 flex flex-wrap items-center gap-3">
         <Btn busy={!!busy} kind="line" disabled={busy} onClick={review}>{busy ? 'Reviewing…' : 'Highlight trade-offs with Claude'}</Btn>
-        <span role="status" className="text-muted">{lines?.length ? 'Claude highlights are marked below.' : lines ? 'No verified highlights. Showing the ranking analysis.' : 'Based on the ranking. The award is yours to approve.'}</span>
+        <span role="status" className="text-muted">{lines?.length ? (result?.by === 'rules' ? 'Rule-chosen highlights are marked below (Claude unavailable).' : 'Claude highlights are marked below.') : lines ? 'No verified highlights. Showing the ranking analysis.' : 'Based on the ranking. The award is yours to approve.'}</span>
       </div>
       <ul className="list-disc space-y-1 pl-4">
         {facts.map((line, i) => <li key={i}>{lines?.includes(line) && <strong>Highlight · </strong>}{line}</li>)}

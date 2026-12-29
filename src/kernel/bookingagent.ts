@@ -651,3 +651,28 @@ export function readAdvice(reply: unknown, p: BookingProposal): BookingAdvice {
   const why = (typeof r.why === 'string' ? r.why : '').replace(/\s+/g, ' ').trim().slice(0, 500).split(/(?<=[.!?])\s+/).filter((s) => nums(s).every((x) => given.has(x))).join(' ');
   return { picks, why, ignored };
 }
+
+/**
+ * The rule-written booking advice (#413): the ranking's own first choice on each leg, with the figures that
+ * put it there. It only preselects, exactly as Claude's advice does; a person still approves, and the path
+ * that books alone never reads it.
+ */
+export function ruleAdvice(p: BookingProposal): BookingAdvice {
+  const picks: Record<number, string> = {};
+  const why: string[] = [];
+  for (const g of p.legs) {
+    const [a, ...rest] = g.options;
+    if (!a) continue;
+    picks[g.legSeq] = a.partyId;
+    const record = a.legsSeen ? `on time on ${a.legsOnTime} of ${a.legsSeen} legs` : 'no on-time record yet';
+    const low = rest.length ? Math.min(...rest.map((o) => o.price.rateInr)) : null;
+    why.push(
+      low == null
+        ? `Leg ${g.legSeq}: ${name(a.partyId)} is the only carrier that passes the checks, at ${inr(a.price.rateInr)} (${record}).`
+        : a.price.rateInr <= low
+          ? `Leg ${g.legSeq}: ${name(a.partyId)} leads the ranking and is cheapest, at ${inr(a.price.rateInr)} (${record}).`
+          : `Leg ${g.legSeq}: ${name(a.partyId)} leads the ranking at ${inr(a.price.rateInr)}, ${inr(a.price.rateInr - low)} above the cheapest once its record is weighed in (${record}).`,
+    );
+  }
+  return { picks, why: why.join(' '), ignored: 0 };
+}

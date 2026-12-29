@@ -14,7 +14,7 @@ import { REASON_LABEL } from '@/kernel/precedent';
 import { MODE_LABEL } from '@/kernel/agents/contract';
 import { isStopped, modeOf } from '@/kernel/agents/book';
 import { actionText, backtest, didAbout, FEW_CASES, MODE_WORD, pastCases, stepText, teachErrors, type Backtest } from '@/kernel/agents/taught';
-import { fromCases, readReply, routinePrompt } from '@/kernel/agents/taughtread';
+import { fromCases, readReply, routinePrompt, ruleReadRoutine } from '@/kernel/agents/taughtread';
 import { patternOffers } from '@/kernel/taughtpattern';
 import { CHECK_LABEL, deskFor, LAST_ONLY, LEG_MODES, MAX, projectRoutines, REASONS, SEVERITIES, stable, TAUGHT_ACTIONS, TRIGGERS, type Action, type ActionKind, type Check, type CheckKind, type Routine, type Step, type TaughtRoutine, type Trigger } from '@/kernel/agents/taughtlist';
 import { Btn, cx, Intro, PageHead, SectionHead, Stat } from './bits';
@@ -78,9 +78,10 @@ export function TeachRoutine({ onDesk }: { onDesk: () => void }) {
         const r = readReply(await readRoutine(routinePrompt(form.words)), form.words, people);
         open({ ...r.routine, words: form.words }, r.left);
       } catch (e) {
-        // no Claude, or it failed: the same steps, from the list
-        open({ ...form, steps: form.steps }, []);
-        setErr(`${e instanceof AiError && e.message ? `${e.message} ` : 'Claude is not available. '}Build the steps below from the list instead: it makes the same routine.`);
+        // no Claude, or it failed: the description read by fixed words, into the same lists
+        const r = ruleReadRoutine(form.words, people);
+        open({ ...r.routine, words: form.words }, r.left);
+        setErr(`${e instanceof AiError && e.message ? `${e.message} ` : 'Claude is not available. '}The steps below are rule-read from your words; check every one before testing.`);
       }
     });
   const runTest = () =>
