@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { ok, done } from './_ok';
 import { AiError, setSampleProvider } from '../../src/kernel/ai';
-import { draftDispute, draftEscalation, escalationPrompt, readRoutine } from '../../src/kernel/aitasks';
+import { draftDispute, draftEscalation, escalationPrompt, readRoutine, ruleEscalation } from '../../src/kernel/aitasks';
 import { gradeReply, type GoldenCase } from '../../src/kernel/aibench';
 import { readReply, routinePrompt } from '../../src/kernel/agents/taughtread';
 import { routineErrors } from '../../src/kernel/agents/taughtlist';
@@ -27,6 +27,10 @@ const routineGrade = (reply: unknown) => {
 };
 ok('taught-routine good golden uses the allowed list and stated hours', routineGrade(g.routine.good).valid);
 ok('taught-routine grader flags a forbidden action and invented hours', !routineGrade(g.routine.bad).valid && routineGrade(g.routine.bad).parsed.left.some(x => x.includes('99 hours')));
+const ruleEsc = ruleEscalation(exception, ship, 'firm but courteous', now);
+ok('rule escalation is a complete draft from the facts alone', ruleEsc.subject.includes('4PL-2612-0042') && ruleEsc.body.includes('LR-55120') && ruleEsc.body.includes('Carrier update overdue') && ruleEsc.body.includes('confirmed new time, the cause, and your recovery plan') && ruleEsc.body.includes('[Your name]') && !/URGENT/.test(ruleEsc.subject));
+ok('rule escalation passes the same grader as the stand-in reply', gradeReply(escalationCase, JSON.stringify(ruleEsc)).pass);
+ok('only an urgent tone says URGENT, and a missed SLA is stated plainly', /URGENT/.test(ruleEscalation(exception, ship, 'urgent, escalating to management', now).subject) && ruleEscalation({ ...exception, resolveDueAt: now - 3600000 }, ship, 'firm', now).body.includes('already passed'));
 ok('escalation grader accepts the synthetic answer and rejects a made-up reference', gradeReply(escalationCase, JSON.stringify(g.escalation.good)).pass && !gradeReply(escalationCase, JSON.stringify(g.escalation.bad)).pass);
 
 let reply: unknown = g.routine.good;
@@ -53,6 +57,7 @@ try {
   setSampleProvider(null);
   const unavailable = async (f: () => Promise<unknown>) => { try { await f(); return false; } catch (e) { return e instanceof AiError && e.code === 'unavailable'; } };
   ok('without AI the dispute rule letter remains available', await unavailable(() => draftDispute(input)) && !letterProblem(pack, ruleLetter(pack).body));
+  ok('without AI the rule escalation still drafts while the gateway reports unavailable', ruleEscalation(exception, ship, 'firm', now).body.length > 0);
   ok('without AI routine and escalation requests report unavailable', await unavailable(() => readRoutine(routinePrompt(g.routine.words))) && await unavailable(() => draftEscalation(exception, ship, 'firm', undefined, now)));
 } finally { setSampleProvider(null); Object.assign(globalThis, { window: original }); }
 done();
