@@ -4,6 +4,7 @@ import type { Locator, Page } from '@playwright/test';
 import { test, expect, loadDemo, WITH_3D, type App } from './fixtures';
 
 test.use(WITH_3D);
+test.use({ viewport: { width: 1440, height: 1000 } }); // how far apart two pictures must be was set in this window
 
 const shots = process.env.SHOTS;
 /** How far apart two pictures of the same place are, 0 to 255, over the pixels that differ from the ground in either. */

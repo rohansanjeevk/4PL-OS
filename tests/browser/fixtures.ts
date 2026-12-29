@@ -12,8 +12,9 @@ import { startServer } from '../../scripts/serve-artifact.mjs';
 export const ARTIFACT_DIR = resolve(process.env.ARTIFACT ?? 'artifact');
 
 /** For a file whose tests open a map or a 3D view: `test.use(WITH_3D)` at the top. Without it the browser has no WebGL or
- *  WebGPU, so the app shows its flat versions and a 3D view logs an error, which fails a test that checks for none. */
-export const WITH_3D = { launchOptions: { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] } };
+ *  WebGPU, so the app shows its flat versions and a 3D view logs an error, which fails a test that checks for none.
+ *  The test machines draw it in software, where every pixel costs time, so the window is a small computer's (#879). */
+export const WITH_3D = { viewport: { width: 1120, height: 720 }, launchOptions: { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] } };
 
 export interface App {
   page: Page;
