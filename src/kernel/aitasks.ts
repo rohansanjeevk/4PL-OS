@@ -170,6 +170,26 @@ Requirements:
 Return only JSON: {"subject": "...", "body": "..."}`;
 }
 
+
+/**
+ * The rule-read tender reply (#413): the no-AI answer when Claude is unavailable. Conservative by design —
+ * a clear acceptance or decline is read as one, a counter-rate is a decline carrying the counter, and anything
+ * conditional, questioning or mixed is unclear for a person to judge. Nothing is recorded until a person confirms.
+ */
+export function ruleClassifyTenderReply(text: string): { response: 'accepted' | 'rejected' | 'unclear'; reason: string; counterRate?: string; confidence: number } {
+  const t = ` ${text.toLowerCase().replace(/[’]/g, "'")} `;
+  const counter = text.match(/(?:counter|instead|but at|only at|can do(?: it)? at|will do(?: it)? at|need|asking|rate of)\s*(₹|rs\.?|inr|\$|usd|€|eur)?\s*([\d][\d,]*(?:\.\d+)?)/i);
+  const conditional = /\?|\bif\b|\bprovided\b|\bsubject to\b|\bdepends\b|\bmaybe\b|\bpossibly\b|\bcan you\b|\bcould you\b/.test(t);
+  const declines = /\b(can't|cannot|can not|won't|will not|not able|unable|decline|declining|reject|no capacity|no vehicle|no truck|not possible|pass on this|sorry,? no)\b/.test(t) || !!counter;
+  const accepts = /\b(accept|accepted|confirm|confirmed|agreed|we will|we'll|ok|okay|yes|done|booked|placing|arranging)\b/.test(t) && !(/\b(not|no)\s+(accept|confirm|agree)/.test(t) || /n't\s+(accept|confirm|agree)/.test(t));
+  if (conditional && !counter) return { response: 'unclear', reason: 'Rule-read: conditional or questioning reply, a person should judge it.', confidence: 0.5 };
+  if (counter) return { response: 'rejected', reason: 'Rule-read: counter-offer at a different rate.', counterRate: `${counter[1] ?? ''} ${counter[2]}`.trim(), confidence: 0.8 };
+  if (accepts && declines) return { response: 'unclear', reason: 'Rule-read: mixed acceptance and decline wording.', confidence: 0.5 };
+  if (accepts) return { response: 'accepted', reason: 'Rule-read: clear acceptance wording.', confidence: 0.8 };
+  if (declines) return { response: 'rejected', reason: 'Rule-read: clear decline wording.', confidence: 0.8 };
+  return { response: 'unclear', reason: 'Rule-read: no clear acceptance or decline wording.', confidence: 0.5 };
+}
+
 /**
  * The rule-written escalation (#413): the no-AI answer the dialog falls back to, built only from the exception and
  * shipment facts — no invented cause, time or reference. Only an urgent tone says URGENT. Paperwork from another
