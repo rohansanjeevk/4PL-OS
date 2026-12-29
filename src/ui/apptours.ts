@@ -37,6 +37,7 @@ export const APP_TOURS: AppTour[] = [
         route: 'tower',
         target: PALETTE,
       },
+      { title: 'Ask for a screen', body: 'Ask a question, then choose Page for a page of checked parts and figures from the log. Check what was read and left out. Keep it for yourself; find it again from this search box. The page opens the normal screen for a person to decide.', route: 'tower', target: PALETTE, lesson: 'ask-screen' },
       { title: 'The control room', body: 'For a team screen on the wall: the globe, the counts that matter, radar warnings, decisions waiting and a ticker of open exceptions, worst first, full screen and refreshing as events arrive. Esc returns to the app; the command palette opens it too.', route: 'tower', target: 'Open the control room' },
     ],
   },

@@ -21,6 +21,7 @@ import { COPY_BADGE, COPY_NOTE } from "@/kernel/keptwhere";
 import { inPractice, signInUrl } from "@/kernel/practice";
 import { knowsTeam } from "@/kernel/store";
 import { getSample } from "@/kernel/ai";
+import type { KeptPage } from "@/kernel/pages/kept";
 import { useEvolution } from "@/kernel/evolution";
 import { awaiting } from "@/kernel/evooverview";
 import { cx, Kbd, Spin, useDialog, Waiting } from "./bits";
@@ -371,6 +372,7 @@ export function Shell() {
   const [welcome, setWelcome] = useState(false);
   const closeControlRoom = useCallback(() => setControlRoom(false), []);
   const [asking, setAsking] = useState<string | null>(null);
+  const [askedPageId, setAskedPageId] = useState<string | null>(null);
   const [seeking, setSeeking] = useState<string | null>(null);
   const [demo, setDemo] = useState(false);
   const [demoTour, setDemoTour] = useState<string | undefined>();
@@ -521,7 +523,8 @@ export function Shell() {
 
   const openPalette = useCallback(() => setPalette(true), []);
   const closePalette = useCallback(() => setPalette(false), []);
-  const onAsk = useCallback((q: string) => setAsking(q), []);
+  const onAsk = useCallback((q: string) => { setAskedPageId(null); setAsking(q); }, []);
+  const onOpenPage = useCallback((p: KeptPage) => { setAskedPageId(p.id); setAsking(p.question); }, []);
   const onMeaning = useCallback((q: string) => setSeeking(q), []);
   const onWelcome = useCallback(() => {
     go("tower");
@@ -755,12 +758,12 @@ export function Shell() {
       </div>
       {palette && (
         <Later>
-          <Palette onClose={closePalette} onAsk={onAsk} onMeaning={onMeaning} onWelcome={onWelcome} />
+          <Palette onClose={closePalette} onAsk={onAsk} onOpenPage={onOpenPage} onMeaning={onMeaning} onWelcome={onWelcome} />
         </Later>
       )}
       {asking != null && (
         <Later>
-          <Ask initial={asking} onClose={() => setAsking(null)} />
+          <Ask key={askedPageId ?? asking} initial={asking} initialPageId={askedPageId} onClose={() => { setAsking(null); setAskedPageId(null); }} />
         </Later>
       )}
       {seeking != null && (
