@@ -102,6 +102,16 @@ export async function ahead(page: Page, seen: Locator, message: string) {
   }).toPass({ timeout: 180_000 });
 }
 
+/** Waits until the guide has an answer for its step, and gives it: 'found', 'empty' or 'missing'. It asks at every frame:
+ *  over some 190 steps, `expect`'s growing pauses came to 20 s (#879). */
+export async function guideAnswer(page: Page): Promise<string> {
+  const at = await page.waitForFunction(() => {
+    const now = document.querySelector('[aria-label="Guided demo"]')?.getAttribute('data-step');
+    return now && now !== 'looking' ? now : null;
+  }, undefined, { timeout: 20_000 });
+  return (await at.jsonValue())!;
+}
+
 /** Loads the guided demo's practice network (about 100 shipments in flight and 60 days of history), then leaves the demo. */
 export async function loadDemo(app: App) {
   const { page } = app;
