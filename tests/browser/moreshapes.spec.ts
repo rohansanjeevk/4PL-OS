@@ -1,7 +1,7 @@
 // Red and amber marks differ in shape in the places #1537 left (#1556): Network's map in every look, its sketch, the radar's and
 // the weather's lists, and the risk cascade. What the pointer meets on the map is the same circle as before.
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, loadDemo, WITH_3D } from './fixtures';
+import { test, expect, loadDemo, WITH_3D, movableClock } from './fixtures';
 import { mostlyRound, spots, triangles } from './_spots';
 
 test.use(WITH_3D);
@@ -202,6 +202,9 @@ test('Network’s map: a triangle is as easy to point at as the circle was, and 
 
 test('the radar and the weather list: critical is a diamond, a red warning a triangle, the rest circles', async ({ app, page }) => {
   test.setTimeout(300_000);
+  // which disruptions the radar has found depends on the date, and on some it is only a carrier's, which has no line:
+  // a day with one at a place (#879)
+  await movableClock(page, Date.UTC(2026, 11, 29, 17));
   await loadDemo(app);
   await page.evaluate(() => (location.hash = 'radar'));
   const main = page.locator('main');
