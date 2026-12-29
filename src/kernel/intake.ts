@@ -408,11 +408,13 @@ export const REF_KEYS: Record<RefType, string[]> = {
   shipment: ['Shipment no'], // the client's own number, kept by the shipments import (#1204)
 };
 
+const REF_ENTRIES = Object.entries(REF_KEYS) as [RefType, string[]][]; // hoisted (#1472): entries per shipment dominated matching at 10,000
+
 export function buildIndex(list: ShipmentState[]) {
   const idx = new Map<string, string>(); // `${type}:${norm}` -> shipmentId
   for (const s of list) {
     idx.set(`shipment:${norm(s.plan.ref)}`, s.id);
-    for (const [t, keys] of Object.entries(REF_KEYS) as [RefType, string[]][]) for (const k of keys) if (s.plan.refs[k]) idx.set(`${t}:${norm(s.plan.refs[k])}`, s.id);
+    for (const [t, keys] of REF_ENTRIES) for (const k of keys) if (s.plan.refs[k]) idx.set(`${t}:${norm(s.plan.refs[k])}`, s.id);
     // a message may still quote the e-way bill the shipment came with, after a renewal under a new number (#1220)
     for (const l of s.plan.legs ?? []) if (l.details?.ewayBill) idx.set(`eway:${norm(String(l.details.ewayBill))}`, s.id);
     for (const l of s.legs) {

@@ -55,6 +55,9 @@ export function foldShipment(id: string, evs: KernelEvent[], now: number, cfg: L
     status: 'planned',
   }));
   const estAt = new Map<MilestoneState, number>(); // recordedAt of the est in force
+  // index legs and their milestones once (#1472): at 10,000 shipments a find per event is the fold's cost
+  const legBySeq = new Map(legs.map((l) => [l.seq, l]));
+  const msByLeg = new Map(legs.map((l) => [l, new Map(l.milestones.map((m) => [m.code, m]))]));
   const disruptions: ShipmentState['disruptions'] = [];
   const mitigations: NonNullable<ShipmentState['mitigations']> = [];
   let podUploaded = false;
@@ -63,8 +66,8 @@ export function foldShipment(id: string, evs: KernelEvent[], now: number, cfg: L
 
   for (const e of evs) {
     if (e.type === 'MILESTONE') {
-      const leg = legs.find((l) => l.seq === e.legSeq);
-      const m = leg?.milestones.find((x) => x.code === e.code);
+      const leg = legBySeq.get(e.legSeq);
+      const m = leg ? msByLeg.get(leg)?.get(e.code) : undefined;
       if (!m) continue;
       if (e.classifier === 'ACT') {
         if (!m.actRecordedAt || e.recordedAt >= m.actRecordedAt) {
@@ -79,8 +82,8 @@ export function foldShipment(id: string, evs: KernelEvent[], now: number, cfg: L
       lastEventAt = Math.max(lastEventAt, e.recordedAt);
     } else if (e.type === 'POD_UPLOADED') {
       podUploaded = true;
-      const leg = legs.find((l) => l.seq === e.legSeq);
-      const m = leg?.milestones.find((x) => x.code === 'DELIVERED');
+      const leg = legBySeq.get(e.legSeq);
+      const m = leg ? msByLeg.get(leg)?.get('DELIVERED') : undefined;
       if (m) m.pod = true;
     } else if (e.type === 'DISRUPTION') {
       disruptions.push(e);
@@ -90,7 +93,7 @@ export function foldShipment(id: string, evs: KernelEvent[], now: number, cfg: L
       else delete refs[e.key];
     } else if (e.type === 'EWAY_BILL_SET') {
       // the newest record is the bill; the plan keeps the one the shipment came with (#1220)
-      const leg = legs.find((l) => l.seq === e.legSeq);
+      const leg = legBySeq.get(e.legSeq);
       if (!leg || (leg.ewaySetAt ?? -1) > e.recordedAt) continue;
       const had = leg.details.ewayBill;
       if (refs['E-way bill'] == null || refs['E-way bill'] === String(had ?? '')) refs = { ...refs, 'E-way bill': e.number };
@@ -109,7 +112,8 @@ export function foldShipment(id: string, evs: KernelEvent[], now: number, cfg: L
   // is reported but an earlier one missing still counts as active (data gaps happen).
   const cur = legs.find((l) => l.status !== 'done') ?? legs[legs.length - 1];
 
-  const all = legs.flatMap((l) => l.milestones);
+  const all: MilestoneState[] = [];
+  for (const l of legs) for (const m of l.milestones) all.push(m);
   const last = all[all.length - 1];
   const plannedEta = last.plannedAt;
 
@@ -136,7 +140,9 @@ export function foldShipment(id: string, evs: KernelEvent[], now: number, cfg: L
   // learned lane prior: the typical delay this lane ends up with, scaled by how much of the trip is left
   const priorH = cfg.eta.laneDelayH[plan.sim?.profile ?? 'Manual'] ?? 0;
   if (priorH > 0 && last.act == null) {
-    const remaining = all.filter((m) => m.act == null).length / all.length;
+    let open = 0;
+    for (const m of all) if (m.act == null) open++;
+    const remaining = open / all.length;
     carried = Math.max(carried, priorH * 3600_000 * remaining);
   }
   const delivered = last.act;
@@ -154,7 +160,7 @@ export function foldShipment(id: string, evs: KernelEvent[], now: number, cfg: L
     actualDelivery: delivered,
     driftH: (predictedEta - plannedEta) / 3600_000,
     lastEventAt,
-    modes: [...new Set(legs.map((l) => l.mode))],
+    modes: legs.reduce<ShipmentState['modes']>((acc, l) => (acc.includes(l.mode) ? acc : [...acc, l.mode]), []),
     events: evs,
     disruptions,
     mitigations,
