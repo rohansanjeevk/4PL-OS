@@ -1,8 +1,10 @@
 // Runs one part of the browser tests: node scripts/browser-shard.mjs 2/4 [Playwright options]
 // Playwright's own --shard cuts the list into blocks, so tests of the same kind (the maps, say) land on one machine and
-// it finishes minutes after the rest. This deals the tests out in turn instead (#879).
+// it finishes minutes after the rest. This deals the tests out by how long they take instead: browser-slow.json has the
+// slowest, in seconds on GitHub, and every other test counts as 4. A test missing from it, or a line for a test since
+// renamed, only makes the parts a little less even (#879).
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -10,8 +12,23 @@ import { pathToFileURL } from 'node:url';
 /** The tests in `playwright test --list` output, one line each. */
 export const testLines = (out) => out.split('\n').map((l) => l.trim()).filter((l) => /^\S+\.spec\.ts:\d+:\d+ › /.test(l));
 
-/** Every `of`-th line, starting at `part` (1 to `of`): each test is in exactly one part. */
-export const share = (lines, part, of) => lines.filter((_, i) => i % of === part - 1);
+const OTHER = 4;
+/** A test's name in browser-slow.json: its line without the place in the file, which moves. */
+export const nameOf = (line) => line.replace(/^(\S+\.spec\.ts):\d+:\d+ /, '$1 ');
+
+/** The lines of part `part` (1 to `of`), in their order: the slowest first, each to the part with the least so far, so each
+ *  test is in exactly one part. With no times this is every `of`-th line. */
+export function share(lines, part, of, slow = {}) {
+  const time = (l) => slow[nameOf(l)] ?? OTHER;
+  const load = Array(of).fill(0);
+  const mine = new Set();
+  for (const i of lines.map((_, i) => i).sort((a, b) => time(lines[b]) - time(lines[a]) || a - b)) {
+    const p = load.indexOf(Math.min(...load));
+    load[p] += time(lines[i]);
+    if (p === part - 1) mine.add(i);
+  }
+  return lines.filter((_, i) => mine.has(i));
+}
 
 /** "2/4" as numbers, or null when it is not a part of a whole. */
 export function parsePart(arg) {
@@ -39,7 +56,8 @@ function main() {
     console.error('Usage: node scripts/browser-shard.mjs <part>/<parts> [Playwright options]');
     process.exit(1);
   }
-  const mine = share(list([]), p.part, p.of);
+  const slow = JSON.parse(readFileSync(new URL('./browser-slow.json', import.meta.url), 'utf8'));
+  const mine = share(list([]), p.part, p.of, slow);
   const file = join(mkdtempSync(join(tmpdir(), 'browser-shard-')), 'tests.txt');
   writeFileSync(file, mine.join('\n') + '\n');
   // Playwright silently leaves out a line it cannot match, so check that it finds the same tests before running them
