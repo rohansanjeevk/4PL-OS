@@ -98,6 +98,10 @@ ok('the decarbonisation step opens the programme, with an empty-data fallback', 
   const s = APP_TOURS.find((t) => t.id === 'app-analytics')?.steps.find((step) => step.title === 'Decarbonisation programme');
   return s?.click?.join() === 'Emissions' && s.target === 'Decarbonisation programme' && s.empty === 'No deliveries in this period' && /Measured and estimated emissions stay apart/.test(s.body);
 })());
+ok('the cost-to-serve step opens its internal screen and keeps estimates separate', (() => {
+  const s = APP_TOURS.find((t) => t.id === 'app-analytics')?.steps.find((step) => step.title === 'Cost to serve and tenders');
+  return s?.click?.join() === 'Cost to serve' && s.target === 'sel:[aria-label="Cost to serve"]' && s.empty === 'Cost to serve' && /Estimated activity time stays separate/.test(s.body) && /internal/.test(s.body);
+})());
 ok('tours end with a lesson where one exists', APP_TOURS.filter((t) => t.lesson).length >= 11);
 ok('the screen checker would catch a missing target', !known('No such control anywhere 123', codeOf('Overview') + shellSrc));
 ok('nothing names the old company', !/rhenus/i.test(JSON.stringify(APP_TOURS)));
