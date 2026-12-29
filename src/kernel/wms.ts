@@ -1033,9 +1033,13 @@ export function sampleWms(o: { canSimulate: boolean; now: number }): WmsEvent[] 
     { type: 'WMS_CUSTOMER_SET', customerId: 'wc-kiran', name: 'Kiran Foods (practice)', site, storagePalletDayInr: 32, inboundPalletInr: 120, monthlyMinimumInr: 4000, cutoffDay: 20, skuStorageRates: [{ sku: 'RICE-25KG', storagePalletDayInr: 36 }], taskRates: [{ kind: 'kitting', unit: 'units', rateInr: 12 }, { kind: 'labelling', unit: 'units', rateInr: 3 }, { kind: 'repacking', unit: 'cartons', rateInr: 45 }], gstState: '29', simulated: true },
   ];
   const day0 = dayStart(o.now);
+  // the bill covers the most recent completed period (cut-off day 20): the oldest receipt is at least five days before
+  // its end, so the bill has storage on it whatever day the practice warehouse is loaded
+  const billTo = wmsMonthPeriod(o.now, 20).to;
+  const oldest = (ago: number) => Math.max(ago, Math.round((day0 - billTo) / D) + 5);
   const plan = [
-    { c: 'wc-lumen', aisle: 1, notices: [{ ago: 20, lines: [{ sku: 'LAMP-200', pallets: 4, units: 160 }, { sku: 'RUG-140', pallets: 2, units: 40 }] }, { ago: 9, lines: [{ sku: 'LAMP-200', pallets: 3, units: 120 }], short: 1 }, { ago: -2, lines: [{ sku: 'SOFA-3S', pallets: 5, units: 10 }] }] },
-    { c: 'wc-kiran', aisle: 2, notices: [{ ago: 15, lines: [{ sku: 'RICE-25KG', pallets: 6, units: 240 }] }, { ago: 4, lines: [{ sku: 'OIL-15L', pallets: 3, units: 180 }, { sku: 'RICE-25KG', pallets: 2, units: 80 }] }, { ago: -1, lines: [{ sku: 'DAL-30KG', pallets: 4, units: 160 }] }] },
+    { c: 'wc-lumen', aisle: 1, notices: [{ ago: oldest(20), lines: [{ sku: 'LAMP-200', pallets: 4, units: 160 }, { sku: 'RUG-140', pallets: 2, units: 40 }] }, { ago: 9, lines: [{ sku: 'LAMP-200', pallets: 3, units: 120 }], short: 1 }, { ago: -2, lines: [{ sku: 'SOFA-3S', pallets: 5, units: 10 }] }] },
+    { c: 'wc-kiran', aisle: 2, notices: [{ ago: oldest(15), lines: [{ sku: 'RICE-25KG', pallets: 6, units: 240 }] }, { ago: 4, lines: [{ sku: 'OIL-15L', pallets: 3, units: 180 }, { sku: 'RICE-25KG', pallets: 2, units: 80 }] }, { ago: -1, lines: [{ sku: 'DAL-30KG', pallets: 4, units: 160 }] }] },
   ];
   for (const p of plan) {
     let slot = 0;
@@ -1067,7 +1071,6 @@ export function sampleWms(o: { canSimulate: boolean; now: number }): WmsEvent[] 
   );
   // value-added work inside the most recent completed bill period (cut-off day 20), so it is on the
   // monthly bill whatever day the practice warehouse is loaded, not fixed days before today
-  const billTo = wmsMonthPeriod(o.now, 20).to;
   ev.push(
     { type: 'WMS_TASK_DONE', taskId: 'task-practice-kiran-kitting-1', customerId: 'wc-kiran', kind: 'kitting', quantity: 40, unit: 'units', pickId: 'pick-practice-wc-kiran-1', at: billTo - 3 * D + 11 * 3600_000, simulated: true },
     { type: 'WMS_TASK_DONE', taskId: 'task-practice-kiran-kitting-2', customerId: 'wc-kiran', kind: 'kitting', quantity: 25, unit: 'units', at: billTo - 2 * D + 11 * 3600_000, simulated: true },

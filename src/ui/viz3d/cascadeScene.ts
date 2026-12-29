@@ -104,7 +104,8 @@ export const mountCascade: Mount3D<CascadeData> = async (el, data, o) => {
       if (n.hop !== 1 || n.shared >= maxShared * 0.5 || d.c.nodes.length <= 10) {
         const div = document.createElement('div');
         div.textContent = d.names[n.key] ?? n.subject;
-        div.style.cssText = `position:absolute;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:15px;${n.hop === 0 ? 'font-weight:600;' : ''}text-shadow:0 0 3px var(--panel),0 0 3px var(--panel)`;
+        // hidden until a frame has placed it, or every name is first seen piled up in the corner
+        div.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:15px;${n.hop === 0 ? 'font-weight:600;' : ''}text-shadow:0 0 3px var(--panel),0 0 3px var(--panel)`;
         labels.appendChild(div);
         anchors.push({ el: div, m, w: 0, h: 0 });
       }

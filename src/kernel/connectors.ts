@@ -85,7 +85,8 @@ const ERP_ORDER_FIELDS = ['Purchasing document', 'Sold-to party', 'Shipping poin
 const day = (t: number) => Math.floor(t / 864e5);
 const when = (t: number, tz: string) => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map((x) => [x.type, x.value]));
-  return `${p.day}-${p.month}-${p.year} ${p.hour}:${p.minute}`;
+  // year first: 03-01-2027 fits both day first and month first, so on days 1 to 12 every order would be refused
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
 };
 /** The simulated ERP's open orders for a day: the same records all day, so a second sync finds them all already in. Two records do not fit, on purpose. */
 export function simErpOrders(now: number, shipper?: ShipperPlanning): ExternalRecord[] {
