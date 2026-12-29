@@ -20,6 +20,17 @@ export interface AskCase {
 }
 
 export const TUNE: AskCase[] = [
+  // Follow-up cases (#1664): the three data-backed triage pages and the
+  // defined meaning of “best”. Chennai is scored separately after clarification.
+  { q: 'give me a quick picture of the day', want: ['headline', 'decisions', 'table:exceptions', 'figure:shipments', 'figure:onTime'], f: {} },
+  { q: 'anything on fire', want: ['headline', 'decisions', 'table:exceptions', 'action:exceptions'], f: {} },
+  { q: 'who should I call first', want: ['headline', 'decisions', 'table:exceptions', 'action:exceptions'], f: {} },
+  { q: 'who is our best client', want: ['headline', 'figure:onTime', 'chart:onTime:client'], f: {} },
+  { q: 'are the kestrel fridges in chennai yet', unknown: 'Chennai port' },
+  // These remain explicit refusals until the page has the corresponding data.
+  { q: 'how much money is waiting to be recovered', cannot: true },
+  { q: 'any carrier turning down loads', cannot: true },
+  { q: 'what changed since yesterday', cannot: true },
   // a client, and how it is going for them
   { q: 'why is Kestrel unhappy?', want: ['headline', 'figure:onTime', 'table:shipments', 'action:updates'], f: { client: 'KES' } },
   { q: 'Why is this client unhappy?', needs: 'client' },
