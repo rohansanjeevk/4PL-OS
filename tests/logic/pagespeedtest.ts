@@ -12,9 +12,10 @@ ok('short lists untouched', firstRows([1, 2], 50, false).join() === '1,2');
 
 const t0 = Date.UTC(2026, 11, 29, 8, 32, 40);
 const a = analyticsWindow('30', t0);
-ok('window ends on the coarse slot', a.to === Date.UTC(2026, 11, 29, 8, 30) && a.from === a.to - 30 * 864e5);
+ok('window ends at the end of the coarse slot', a.to === Date.UTC(2026, 11, 29, 8, 35) && a.from === a.to - 30 * 864e5);
+ok('anything recorded up to now is inside the window', a.to > t0 && analyticsWindow('30', a.to - 1).to === a.to);
 ok('same window across 20-second ticks in the slot', analyticsWindow('30', t0 + 20_000).to === a.to && analyticsWindow('30', t0 + 100_000).from === a.from);
-ok('next slot moves the window once', analyticsWindow('30', a.to + 300_000).to === a.to + 300_000);
+ok('next slot moves the window once', analyticsWindow('30', t0 + 300_000).to === a.to + 300_000);
 const mtd = analyticsWindow('mtd', t0);
 ok('month to date starts on the first', new Date(mtd.from).getDate() === 1 && mtd.to === a.to);
 done();

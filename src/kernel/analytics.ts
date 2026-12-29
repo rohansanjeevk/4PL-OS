@@ -17,9 +17,10 @@ export interface Filter {
 }
 
 /** The analytics date window on the projections' coarse 5-minute clock (#1665): the 20-second screen tick
- *  must not recompute every figure, so the window only moves when the coarse slot does. */
+ *  must not recompute every figure, so the window only moves when the coarse slot does. It ends at the end of
+ *  the current slot, so anything recorded up to now (an invoice simulated a minute ago) is inside it. */
 export function analyticsWindow(range: string, now: number): { from: number; to: number } {
-  const to = Math.floor(now / 300_000) * 300_000;
+  const to = Math.floor(now / 300_000) * 300_000 + 300_000;
   const from = range === 'mtd' ? new Date(new Date(to).getFullYear(), new Date(to).getMonth(), 1).getTime() : to - Number(range) * D;
   return { from, to };
 }
