@@ -51,9 +51,8 @@ const median = (a: number[]) => {
   const m = Math.floor(s.length / 2);
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
-const q = (a: number[], p: number) => {
-  if (!a.length) return NaN;
-  const s = [...a].sort((x, y) => x - y);
+const q = (s: number[], p: number) => {
+  if (!s.length) return NaN;
   const i = (s.length - 1) * p;
   const lo = Math.floor(i);
   return s[lo] + (s[Math.min(s.length - 1, lo + 1)] - s[lo]) * (i - lo);
@@ -87,19 +86,33 @@ export function compute(
   };
   const weeks: number[] = [];
   for (let w = weekStart(f.from); w < f.to; w += 7 * D) weeks.push(w);
-  const weekly = weeks.map((start) => {
-    const ds = delivered.filter((s) => s.actualDelivery! >= start && s.actualDelivery! < start + 7 * D);
-    const o = ds.filter((s) => ot.includes(s)).length;
-    return { start, delivered: ds.length, onTime: o, pct: ds.length ? o / ds.length : null };
-  });
+  // one pass into week buckets (#1472: filtering every week, and scanning the
+  // on-time list per shipment, was quadratic at 10,000 shipments)
+  const otSet = new Set(ot);
+  const weekIdx = (t: number) => {
+    let wi = Math.floor((t - weeks[0]) / (7 * D));
+    while (wi > 0 && t < weeks[wi]) wi--;
+    while (wi < weeks.length - 1 && t >= weeks[wi] + 7 * D) wi++;
+    return wi >= 0 && wi < weeks.length && t >= weeks[wi] && t < weeks[wi] + 7 * D ? wi : -1;
+  };
+  const weekly = weeks.map((start) => ({ start, delivered: 0, onTime: 0, pct: null as number | null }));
+  for (const s of delivered) {
+    const wi = weekIdx(s.actualDelivery!);
+    if (wi < 0) continue;
+    weekly[wi].delivered++;
+    if (otSet.has(s)) weekly[wi].onTime++;
+  }
+  for (const w of weekly) w.pct = w.delivered ? w.onTime / w.delivered : null;
 
   // transit variance by lane
   const byLane = new Map<string, number[]>();
   for (const s of delivered) {
     const k = s.plan.sim?.profile ?? 'Manual';
-    byLane.set(k, [...(byLane.get(k) ?? []), (s.actualDelivery! - s.plannedEta) / H]);
+    const arr = byLane.get(k);
+    if (arr) arr.push((s.actualDelivery! - s.plannedEta) / H);
+    else byLane.set(k, [(s.actualDelivery! - s.plannedEta) / H]);
   }
-  const lanes = [...byLane.entries()].map(([lane, v]) => ({ lane: profileLabel(lane), n: v.length, p25: q(v, 0.25), p50: q(v, 0.5), p75: q(v, 0.75) })).sort((a, b) => b.p50 - a.p50);
+  const lanes = [...byLane.entries()].map(([lane, v]) => { const sorted = [...v].sort((x, y) => x - y); return { lane: profileLabel(lane), n: v.length, p25: q(sorted, 0.25), p50: q(sorted, 0.5), p75: q(sorted, 0.75) }; }).sort((a, b) => b.p50 - a.p50);
 
   // unit costs from the contract basis of delivered legs
   const acc: Record<Mode, { cost: number; units: number; n: number }> = { ocean: { cost: 0, units: 0, n: 0 }, air: { cost: 0, units: 0, n: 0 }, road: { cost: 0, units: 0, n: 0 }, warehouse: { cost: 0, units: 0, n: 0 } };
@@ -138,13 +151,15 @@ export function compute(
 
   // carrier on-time by week (legs finishing in range)
   const legRows = new Map<string, { mode: Mode; w: { n: number; ok: number }[]; legs: number; ok: number }>();
+  const canonical = new Map<string, string>(); // carriers are few; canonicalRef walks aliases per call (#1472)
   for (const s of all)
     for (const l of s.legs) {
       const end = l.milestones[l.milestones.length - 1];
       if (end.act == null || end.act < f.from || end.act >= f.to) continue;
-      const cp = canonicalRef('party', l.partyId); // merged duplicates group under the canonical carrier (#727)
+      let cp = canonical.get(l.partyId);
+      if (cp == null) canonical.set(l.partyId, (cp = canonicalRef('party', l.partyId))); // merged duplicates group under the canonical carrier (#727)
       const r = legRows.get(cp) ?? { mode: l.mode, w: weeks.map(() => ({ n: 0, ok: 0 })), legs: 0, ok: 0 };
-      const wi = weeks.findIndex((w) => end.act! >= w && end.act! < w + 7 * D);
+      const wi = weekIdx(end.act!);
       const good = legOnTime(l);
       if (wi >= 0) {
         r.w[wi].n++;
