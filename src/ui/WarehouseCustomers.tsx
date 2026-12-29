@@ -9,6 +9,8 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { adjustmentFor, adjustmentNeedsSecondPerson, approveWmsBill, asnDifferences, atDock, bookWmsSlot, carrierLinkFor, carrierLinkUrl, customerView, liveSlotFor, nextPick, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, stockOf, suggestLocation, wmsBill, wmsBillId, wmsInvoiceLine, wmsKey, wmsMonthlyBill, wmsRefusal, yardView, WMS_ADJUST_REASONS, WMS_TASK_KINDS, WMS_TASK_UNITS, WMS_NOTE, WMS_SAC, type WmsAdjustReason, type WmsAsn, type WmsCustomer, type WmsEvent, type WmsPick, type WmsTaskKind, type WmsTaskUnit, type WmsSlot, type WmsSlotKind } from '@/kernel/wms';
 import { draftInvoice } from '@/kernel/billing';
+import { practiceStockAge } from '@/kernel/wmsage';
+import { WarehouseAgeing } from './WarehouseAgeing';
 import { CLIENT, LOC } from '@/kernel/ref';
 import { entityForClient, projectTaxMarkets } from '@/kernel/taxmarkets';
 import { Btn, cx, Intro, PageHead } from './bits';
@@ -145,6 +147,7 @@ export function WarehouseCustomers() {
       await write({ type: 'WMS_TASK_DONE', taskId: `task-${customerId}-${taskKind}-${at}`, customerId, kind: taskKind, quantity: Number(taskQty), unit: taskUnit, at, ...(live ? {} : { simulated: true }) });
       setTaskQty('');
     });
+  const age = as ? practiceStockAge(st, as, k.now, k.canSimulate) : null;
   const viewBill = (as && bills.get(as)) || null;
   const view = as && viewBill ? customerView(events, as, viewBill.from, viewBill.to) : null;
   const needSlot = [
@@ -239,6 +242,7 @@ export function WarehouseCustomers() {
                     ))}
                   </tbody>
                 </table>
+                {age && <WarehouseAgeing rows={age} />}
                 <ul className="mt-2 text-[12.5px]">
                   {view.notices.map((n) => (
                     <li key={n.ref}>
