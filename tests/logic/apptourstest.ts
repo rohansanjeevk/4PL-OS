@@ -94,6 +94,10 @@ ok('the Analytics tour covers the IBP monthly cycle within eight steps (#775)', 
   const s = t.steps.find((x) => x.lesson === 'ibp-monthly-cycle');
   return t.steps.length === 8 && !!s && s.click?.join() === 'IBP monthly cycle' && /named approver/.test(s.body) && /actuals/.test(s.body) && /simulated/.test(s.body) && /Processes/.test(s.body);
 })());
+ok('the decarbonisation step opens the programme, with an empty-data fallback', (() => {
+  const s = APP_TOURS.find((t) => t.id === 'app-analytics')?.steps.find((step) => step.title === 'Decarbonisation programme');
+  return s?.click?.join() === 'Emissions' && s.target === 'Decarbonisation programme' && s.empty === 'No deliveries in this period' && /Measured and estimated emissions stay apart/.test(s.body);
+})());
 ok('tours end with a lesson where one exists', APP_TOURS.filter((t) => t.lesson).length >= 11);
 ok('the screen checker would catch a missing target', !known('No such control anywhere 123', codeOf('Overview') + shellSrc));
 ok('nothing names the old company', !/rhenus/i.test(JSON.stringify(APP_TOURS)));
