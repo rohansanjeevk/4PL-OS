@@ -5,7 +5,8 @@
 // result. The explorer, the dashboard tiles and the client report all read from this catalogue.
 import type { ExceptionState, Mode, ShipmentState } from './types';
 import { conv, type InvoiceState, type LegContract } from './audit';
-import type { LoadState, OrderState } from './orders';
+import type { LoadState, OrderState, TenderState } from './orders';
+import type { RecoveryState } from './recovery';
 import { CLIENT, LOC, MODE_LABEL, PARTY, canonicalRef } from './ref';
 import { CHECK_DEFINITION } from './decisioncheck';
 import { WEATHER_KINDS, WEATHER_KIND_LABEL, WEATHER_LEVELS, WEATHER_PORT_H, WEATHER_ROAD_SHARE } from './weather';
@@ -131,6 +132,29 @@ export function buildRows(
 
 /** Everything a shipment emitted, for an intensity only (carbon.ts chainKg); never shown as tonnes. */
 export const rowChainKg = (r: Pick<Row, 'co2Kg' | 'co2MeasuredKg'>) => chainKg({ estimatedKg: r.co2Kg, measuredKg: r.co2MeasuredKg ?? 0 });
+
+// These are complete recorded counts and sums, not sampled estimates: no confidence range applies.
+/** Open recovery cases only, at their remaining asked amounts in INR. Not money recovered. */
+export function openRecoveryAmount(cases: readonly RecoveryState[]) {
+  const open = cases.filter((c) => ['raised', 'acknowledged', 'agreed'].includes(c.status));
+  return { cases: open.length, askedInr: open.reduce((n, c) => n + c.amountInr, 0) };
+}
+/** Recorded tender refusals in [from, to); no response is not a refusal. */
+export function declinedTenders(tenders: readonly TenderState[], from: number, to: number) {
+  const by = new Map<string, number>();
+  for (const t of tenders) if (t.status === 'rejected' && t.respondedAt != null && t.respondedAt >= from && t.respondedAt < to) by.set(t.partyId, (by.get(t.partyId) ?? 0) + 1);
+  return [...by].map(([partyId, count]) => ({ partyId, count })).sort((a, b) => b.count - a.count || a.partyId.localeCompare(b.partyId));
+}
+/** New, removed and newly delivered shipments between two recorded snapshots. */
+export function shipmentSnapshotChanges(before: ReadonlyMap<string, ShipmentState>, after: ReadonlyMap<string, ShipmentState>) {
+  let added = 0, removed = 0, delivered = 0;
+  for (const [id, s] of after) {
+    if (!before.has(id)) added++;
+    if (s.actualDelivery != null && before.get(id)?.actualDelivery == null) delivered++;
+  }
+  for (const id of before.keys()) if (!after.has(id)) removed++;
+  return { added, removed, delivered };
+}
 
 // ---------- measures ----------
 export interface Cell {
@@ -538,6 +562,9 @@ export const LEG_ADDED_DELAY: Measure = {
 
 /** Figures shown on the dashboard that are not computed per group of shipments. Same rule: one definition. */
 export const OTHER_DEFINITIONS: Record<string, { name: string; definition: string }> = {
+  pageRecoveryOpen: { name: 'Open recovery requests', definition: 'The remaining amount asked on open recovery cases, in INR at the recorded rate. This is not money recovered or guaranteed. A complete recorded sum, so no sampling range applies.' },
+  pageDeclinedTenders: { name: 'Tender refusals', definition: 'Recorded rejected tender responses by carrier in the last 90 days. Unanswered and expired tenders are not refusals. Complete recorded counts, so no sampling range applies.' },
+  pageShipmentChanges: { name: 'Shipment changes since yesterday', definition: 'Compare the shipment projection now with the event log as recorded 24 hours earlier: shipments added, removed and newly recorded as delivered. This is not every kind of change. Complete recorded counts, so no sampling range applies.' },
   agentAgreement: { name: 'Agreed with people in shadow', definition: 'In shadow mode an agent records what it would have done and shows nobody. Of the cases a person has since decided, the share they decided the same way, with its 95% range. Cases nobody has decided yet are left out. Agreement is not proof that either was right.' },
   agentTimeSaved: { name: 'Time saved by agents (estimate)', definition: 'For the last 30 days: each action an agent proposed that was carried out, times the minutes that kind of action is assumed to take a person. The assumption is stated on each job. The time a person spent deciding is not taken off, so it is the most it could be. An estimate, never added to a measured figure.' },
   checkerCaught: { name: 'Planted faults the Checker caught', definition: 'In the sandbox: faults of known kinds are planted in copies of the proposals the agents make from simulated work, and this is the share the Checker flags, with its 95% range. Copies of one proposal are alike, so the true range is wider. Simulated. It says how the rules do on these kinds of fault, not how often real proposals are wrong.' },

@@ -373,6 +373,8 @@ export function PageBlocks({ page, h }: { page: FilledPage; h: PageHands }) {
   }
   const one = (b: Filled) => {
     switch (b.kind) {
+      case 'recorded':
+        return <section><Head>{b.title} <Def name={b.title} text={b.definition} /></Head><p className="text-body">{b.text}</p><p className="text-small text-muted">{b.detail}</p></section>;
       case 'chart':
         return <Chart b={b} />;
       case 'timeline':

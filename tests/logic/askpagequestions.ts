@@ -27,10 +27,9 @@ export const TUNE: AskCase[] = [
   { q: 'who should I call first', want: ['headline', 'decisions', 'table:exceptions', 'action:exceptions'], f: {} },
   { q: 'who is our best client', want: ['headline', 'figure:onTime', 'chart:onTime:client'], f: {} },
   { q: 'are the kestrel fridges in chennai yet', unknown: 'Chennai port' },
-  // These remain explicit refusals until the page has the corresponding data.
-  { q: 'how much money is waiting to be recovered', cannot: true },
-  { q: 'any carrier turning down loads', cannot: true },
-  { q: 'what changed since yesterday', cannot: true },
+  { q: 'how much money is waiting to be recovered', want: ['recovery'], f: {} },
+  { q: 'any carrier turning down loads', want: ['declines'], f: {} },
+  { q: 'what changed since yesterday', want: ['changes'], f: {} },
   // a client, and how it is going for them
   { q: 'why is Kestrel unhappy?', want: ['headline', 'figure:onTime', 'table:shipments', 'action:updates'], f: { client: 'KES' } },
   { q: 'Why is this client unhappy?', needs: 'client' },
