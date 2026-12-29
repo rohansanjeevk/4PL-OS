@@ -18,5 +18,12 @@ test('sim and data: the section list goes to a section and follows the page', as
   await list.getByLabel('Go to section').selectOption({ label: 'Data sharing' });
   await expect(page.getByTestId('data-sharing')).toBeInViewport();
   await expect(list.getByLabel('Go to section')).toHaveValue('sd-sharing');
+  // chosen while its content is still loading, so it is a line high: the mark is right again once the content is there (#879)
+  await expect(page.getByTestId('data-sharing')).toBeAttached();
+  const high = (h: string) => page.locator('#sd-sharing').evaluate((e, h) => Object.assign((e as HTMLElement).style, { height: h, overflow: h && 'hidden' }), h);
+  await high('20px');
+  await expect(list.getByLabel('Go to section')).toHaveValue('sd-security');
+  await high('');
+  await expect(list.getByLabel('Go to section')).toHaveValue('sd-sharing');
   expect(app.errors).toEqual([]);
 });
