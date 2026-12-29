@@ -23,7 +23,7 @@ import { TabNav, usePathTabs } from './paths';
 import { day, dur, signedH } from './format';
 import { money } from '@/kernel/audit';
 import { AiError, createClaudeDoc } from '@/kernel/ai';
-import { reportSummary } from '@/kernel/aitasks';
+import { reportSummary, ruleReportSummary } from '@/kernel/aitasks';
 import type { Mode } from '@/kernel/types';
 
 const IbpCycleView = lazy(() => import('./IbpCycle').then((m) => ({ default: m.IbpCycleView })));
@@ -840,6 +840,7 @@ function Report({ a, f }: { a: A; f: Filter }) {
   const k = useKernel();
   const clientId = f.client ?? '';
   const [summary, setSummary] = useState('');
+  const [summaryBy, setSummaryBy] = useState<'claude' | 'rules' | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; t: string; url?: string } | null>(null);
   const model = useTwinModel();
@@ -875,8 +876,14 @@ function Report({ a, f }: { a: A; f: Filter }) {
             setMsg(null);
             try {
               setSummary(await reportSummary(facts));
+              setSummaryBy('claude');
             } catch (e) {
-              setMsg({ ok: false, t: e instanceof AiError ? e.message : 'The summary failed.' });
+              const rule = ruleReportSummary(facts);
+              if (rule) {
+                setSummary(rule);
+                setSummaryBy('rules');
+                setMsg({ ok: false, t: `${e instanceof AiError ? e.message : 'Claude could not write the summary.'} A rule-written summary is shown; edit it before sharing.` });
+              } else setMsg({ ok: false, t: e instanceof AiError ? e.message : 'The summary failed.' });
             } finally {
               setBusy(null);
             }
@@ -884,6 +891,7 @@ function Report({ a, f }: { a: A; f: Filter }) {
         >
           {summary ? 'Rewrite the summary' : 'Add an executive summary with Claude'}
         </Btn>
+        {summary && summaryBy && <div className="text-[12.5px] text-muted">{summaryBy === 'rules' ? 'Rule-written summary (Claude unavailable), from the headline figures only.' : 'Written by Claude from the headline figures.'}</div>}
         {summary && (
           <textarea value={summary} onChange={(e) => setSummary(e.target.value)} rows={6} className="w-full rounded-[4px] border border-line bg-raise p-2 text-[16px] sm:text-[12.5px]" aria-label="Summary" />
         )}

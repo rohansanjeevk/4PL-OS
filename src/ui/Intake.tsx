@@ -16,7 +16,7 @@ import { fileCandidates } from '@/kernel/intakefile';
 import type { DateStyle } from '@/kernel/sheetclean';
 import { senderOf, stageText } from '@/kernel/intakedesk';
 import { connectorsHere, gmailSearch, gmailThreadText, type MailThread } from '@/kernel/ai';
-import { extractText } from '@/kernel/aitasks';
+import { extractText, ruleExtraction } from '@/kernel/aitasks';
 import { isDesk } from '@/kernel/agents/contract';
 import { DeskBar, DeskChip, DeskNote, useDesk } from './IntakeDesk';
 import { DocImport } from './DocRead';
@@ -679,7 +679,10 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
         setStep(`Reading email ${i + 1} of ${chosen.length}…`);
         const th = await gmailThreadText(t.id);
         setStep(`Claude is extracting events from email ${i + 1} of ${chosen.length}…`);
-        const ex = await extractText('email', th.text, ctl.current.signal);
+        const ex = await extractText('email', th.text, ctl.current.signal).catch((e) => {
+          if (ctl.current?.signal.aborted) throw e;
+          return ruleExtraction('email', th.text);
+        });
         last = await k.stage({
           source: 'email',
           label: (th.subject || t.subject).slice(0, 120),
@@ -701,7 +704,10 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
     ctl.current = new AbortController();
     setStep('Claude is extracting events…');
     try {
-      const ex = await extractText('email', paste, ctl.current.signal);
+      const ex = await extractText('email', paste, ctl.current.signal).catch((e) => {
+        if (ctl.current?.signal.aborted) throw e;
+        return ruleExtraction('email', paste);
+      });
       const subj = paste.match(/^Subject:\s*(.+)$/im)?.[1] ?? 'Pasted email';
       const id = await k.stage({
         source: 'email',

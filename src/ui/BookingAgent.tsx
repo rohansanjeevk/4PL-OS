@@ -5,7 +5,7 @@ import { useId, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, MODE_LABEL, PARTY } from '@/kernel/ref';
 import { bookingAdvice } from '@/kernel/aitasks';
-import { advicePrompt, aloneSpend, bookingOutcome, bookingRecord, booksAlone, draftBooking, bookingStanding, needsCarrier, PRICE_LABEL, projectBookings, readAdvice, sameBooking, type BookingAdvice, type BookingState, type CarrierOption, type LegProposal } from '@/kernel/bookingagent';
+import { advicePrompt, aloneSpend, bookingOutcome, bookingRecord, booksAlone, draftBooking, bookingStanding, needsCarrier, PRICE_LABEL, projectBookings, readAdvice, ruleAdvice, sameBooking, type BookingAdvice, type BookingState, type CarrierOption, type LegProposal } from '@/kernel/bookingagent';
 import { DEFAULT_WEIGHTS, scoreCarriers } from '@/kernel/carrierscore';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { AGENT } from '@/kernel/ops';
@@ -160,7 +160,7 @@ function Proposal({ p, scores, onOpenLoad }: { p: BookingState; scores: Map<stri
   const [picks, setPicks] = useState<Record<number, string>>({});
   const [why, setWhy] = useState('');
   const [refusing, setRefusing] = useState(false);
-  const [advice, setAdvice] = useState<BookingAdvice | null>(null);
+  const [advice, setAdvice] = useState<(BookingAdvice & { by: 'claude' | 'rules' }) | null>(null);
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
   const pickOf = (g: LegProposal) => picks[g.legSeq] ?? g.options[0]?.partyId;
@@ -178,10 +178,17 @@ function Proposal({ p, scores, onOpenLoad }: { p: BookingState; scores: Map<stri
   };
   const ask = () =>
     act('ask', async () => {
-      const a = readAdvice(await bookingAdvice(advicePrompt(p)), p);
-      setAdvice(a);
-      setPicks((x) => ({ ...x, ...a.picks }));
-      if (!Object.keys(a.picks).length) setMsg('Claude named no carrier on the shortlist. The ranking stands.');
+      try {
+        const a = readAdvice(await bookingAdvice(advicePrompt(p)), p);
+        setAdvice({ ...a, by: 'claude' });
+        setPicks((x) => ({ ...x, ...a.picks }));
+        if (!Object.keys(a.picks).length) setMsg('Claude named no carrier on the shortlist. The ranking stands.');
+      } catch {
+        const a = ruleAdvice(p);
+        setAdvice({ ...a, by: 'rules' });
+        setPicks((x) => ({ ...x, ...a.picks }));
+        setMsg('Claude is unavailable, so the rule-written advice below preselects the ranking’s first choice. You still approve.');
+      }
     });
   const late = p.plannedDelivery > p.requiredAt;
   const ready = p.legs.every((g) => g.options.length > 0);
@@ -242,7 +249,7 @@ function Proposal({ p, scores, onOpenLoad }: { p: BookingState; scores: Map<stri
       ))}
       {advice?.why && (
         <p className="mx-4 mt-3 border-l-2 border-ai pl-3">
-          <span className="font-medium text-ai">Claude: </span>
+          <span className="font-medium text-ai">{advice.by === 'rules' ? 'Rule-written: ' : 'Claude: '}</span>
           {advice.why}
         </p>
       )}
