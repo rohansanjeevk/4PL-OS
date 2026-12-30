@@ -9,7 +9,7 @@
 import type { Mode, ShipmentState } from './types';
 import { INTENSITY, carrierIndex, legCo2, legKm } from './carbon';
 import { INTENSITY_RANGE, clientReport, modalShift, pathAt, type EmissionsTarget, type Est } from './carbonreport';
-import { optionStats } from './netchange';
+import { optionStats, type OptionStatsCache } from './netchange';
 import { PARTY } from './ref';
 import type { CardState } from './audit';
 import type { LoadState } from './orders';
@@ -168,7 +168,7 @@ export function roadFill(loads: Map<string, LoadState>, clientId: string, from: 
  * A pathway for one client: the four levers at full effect, applied in order, each on what the levers before it
  * leave; then the chosen levers ramped in month by month from the month after `now` to the target date.
  */
-export function pathway(ships: ShipmentState[], clientId: string, now: number, target: EmissionsTarget | null, settings: PathSettings, cards: Map<string, CardState>, loads: Map<string, LoadState>, electric?: ElectricModel): Pathway {
+export function pathway(ships: ShipmentState[], clientId: string, now: number, target: EmissionsTarget | null, settings: PathSettings, cards: Map<string, CardState>, loads: Map<string, LoadState>, electric?: ElectricModel, cache: OptionStatsCache = new Map()): Pathway {
   const A = PATH_ASSUMPTIONS;
   const from = now - A.windowDays * D;
   const months = A.windowDays / 30;
@@ -215,7 +215,7 @@ export function pathway(ships: ShipmentState[], clientId: string, now: number, t
   const stats = new Map<string, ReturnType<typeof optionStats>>();
   const statOf = (ln: Lane, partyId?: string) => {
     const k = `${ln.key}|${partyId ?? ''}`;
-    if (!stats.has(k)) stats.set(k, optionStats(laneShips.get(ln.key) ?? [], { mode: ln.mode, from: ln.from, to: ln.to, partyId }, since, cards, loads, median(ln.weights)));
+    if (!stats.has(k)) stats.set(k, optionStats(laneShips.get(ln.key) ?? [], { mode: ln.mode, from: ln.from, to: ln.to, partyId }, since, cards, loads, median(ln.weights), cache));
     return stats.get(k)!;
   };
   const road = [...lanes.values()].filter((l) => l.mode === 'road');
@@ -237,7 +237,7 @@ export function pathway(ships: ShipmentState[], clientId: string, now: number, t
 
   // 1. mode shift, from the emissions report's own tool
   {
-    const shifts = modalShift(ships, clientId, from, now, settings.shiftShare, since, cards, loads);
+    const shifts = modalShift(ships, clientId, from, now, settings.shiftShare, since, cards, loads, cache);
     const saved = zero();
     let cost = 0,
       priced = 0,

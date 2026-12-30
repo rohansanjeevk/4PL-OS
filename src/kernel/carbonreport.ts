@@ -8,7 +8,7 @@
 import type { KernelEvent, Mode, ShipmentState } from './types';
 import { INTENSITY, carrierIndex, isSourced, type LegCo2, legCo2, quoteCo2 } from './carbon';
 import { LOC, PARTY } from './ref';
-import { optionStats, type Option, type OptionStats } from './netchange';
+import { optionStats, type Option, type OptionStats, type OptionStatsCache } from './netchange';
 import type { CardState } from './audit';
 import type { LoadState } from './orders';
 import type { FamilyId } from './eventfamily';
@@ -304,35 +304,46 @@ const median = (xs: number[]) => {
  * network, with what moving `share` of the client's shipments there would change. Transit and cost come from the
  * network-change tool (delivered legs since `since`), emissions from the factors, for the client's typical weight.
  */
-export function modalShift(ships: ShipmentState[], clientId: string, from: number, to: number, share: number, since: number, cards: Map<string, CardState>, loads: Map<string, LoadState>): LaneShift[] {
+export function modalShift(ships: ShipmentState[], clientId: string, from: number, to: number, share: number, since: number, cards: Map<string, CardState>, loads: Map<string, LoadState>, cache: OptionStatsCache = new Map()): LaneShift[] {
   const lanes = new Map<string, { o: Option; n: number; w: number[]; carriers: Map<string, number> }>();
   const network = new Map<string, Option>();
-  for (const s of ships)
+  // shipments by lane, in the order they stand, and each lane's first carrier (#1472: optionStats
+  // over every shipment for the base lane and each alternative was quadratic at 10,000 shipments)
+  const byLane = new Map<string, { ships: ShipmentState[]; last: number; first: string }>();
+  for (let i = 0; i < ships.length; i++) {
+    const s = ships[i];
     for (const l of s.legs) {
       if (l.mode === 'warehouse') continue;
-      network.set(`${l.mode}|${l.from}|${l.to}`, { mode: l.mode, from: l.from, to: l.to });
-      if (!delivered(s, clientId, from, to)) continue;
       const k = `${l.mode}|${l.from}|${l.to}`;
+      network.set(k, { mode: l.mode, from: l.from, to: l.to });
+      const indexed = byLane.get(k) ?? byLane.set(k, { ships: [], last: -1, first: l.partyId }).get(k)!;
+      if (indexed.last !== i) {
+        indexed.last = i;
+        indexed.ships.push(s);
+      }
+      if (!delivered(s, clientId, from, to)) continue;
       const x = lanes.get(k) ?? lanes.set(k, { o: { mode: l.mode, from: l.from, to: l.to }, n: 0, w: [], carriers: new Map() }).get(k)!;
       x.n++;
       x.w.push(s.plan.weightKg);
       x.carriers.set(l.partyId, (x.carriers.get(l.partyId) ?? 0) + 1);
     }
+  }
   const months = Math.max(1, (to - from) / (30 * D));
   const region = (id: string) => regionOf(LOC[id]?.country);
   const out: LaneShift[] = [];
   for (const x of lanes.values()) {
     const weightKg = median(x.w);
-    const base = optionStats(ships, x.o, since, cards, loads, weightKg);
+    const base = optionStats(byLane.get(`${x.o.mode}|${x.o.from}|${x.o.to}`)?.ships ?? [], x.o, since, cards, loads, weightKg, cache);
     const topCarrier = [...x.carriers].sort((a, b) => b[1] - a[1])[0][0];
     const baseKg = shipKg(topCarrier, x.o.mode, x.o.from, x.o.to, weightKg);
     const perMonth = x.n / months;
     const options: ShiftOption[] = [];
     for (const o of network.values()) {
       if (o.mode === x.o.mode || !region(o.from) || region(o.from) !== region(x.o.from) || region(o.to) !== region(x.o.to)) continue;
-      const alt = optionStats(ships, o, since, cards, loads, weightKg);
+      const altLane = byLane.get(`${o.mode}|${o.from}|${o.to}`)!;
+      const alt = optionStats(altLane.ships, o, since, cards, loads, weightKg, cache);
       if (!alt.legs) continue;
-      const altCarrier = ships.flatMap((s) => s.legs).find((l) => l.mode === o.mode && l.from === o.from && l.to === o.to)!.partyId;
+      const altCarrier = altLane.first;
       const altKg = shipKg(altCarrier, o.mode, o.from, o.to, weightKg);
       const moved = perMonth * share;
       // the saving is largest when the current mode is at its high end and the alternative at its low end
