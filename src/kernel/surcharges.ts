@@ -24,7 +24,7 @@ import type { ShipmentState } from './types';
 import type { Ccy } from './orders';
 import type { DockState } from './docks';
 import { sacFor, type InvoiceLineOut } from './billing';
-import { exactMoney, rateMoney } from './intl';
+import { exactMoney, numberFormat, rateMoney } from './intl';
 import { CHARGE_LABEL, conv, type ChargeCode, type InvoiceState, type RateCard } from './audit';
 import { canonicalRef } from './ref';
 import type { FamilyId } from './eventfamily';
@@ -241,7 +241,7 @@ export function extrasFor(card: RateCard, s: ShipmentState, leg: Leg, gates: Map
       if (units > 0) out.expected.push({ code: x.code, amount: Math.round(x.rate * units * 100) / 100, ccy: x.ccy, why: `${head}${units > 1 ? ` × ${units}` : ''}${x.note ? ` (${x.note})` : ''}` });
     } else if (x.unit === 'tonne') {
       const t = s.plan.weightKg / 1000;
-      out.expected.push({ code: x.code, amount: Math.round(x.rate * t * 100) / 100, ccy: x.ccy, why: `${head} × ${t.toLocaleString('en-IN', { maximumFractionDigits: 3 })} t` });
+      out.expected.push({ code: x.code, amount: Math.round(x.rate * t * 100) / 100, ccy: x.ccy, why: `${head} × ${numberFormat('en-IN', { maximumFractionDigits: 3 }).format(t)} t` });
     } else if (x.unit === 'stop') {
       const n = Number(leg.details?.stops);
       if (!Number.isFinite(n) || n < 1) {

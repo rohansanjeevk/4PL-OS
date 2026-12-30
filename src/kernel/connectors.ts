@@ -10,6 +10,7 @@
 // Connectors that hold credentials run on the server (#551, #552); this file is the seam and the log. The only
 // provider in the browser is the simulated ERP, which runs in the sandbox only (rule 6) and says so (rule 8).
 import type { Order } from './orders';
+import { dateFormat } from './intl';
 import { sampleOrders } from './orders';
 import type { Product, ProductMaster } from './product';
 import { readProducts, sampleProductRows } from './product';
@@ -84,7 +85,7 @@ export const MAX_REFUSED_LOGGED = 50;
 const ERP_ORDER_FIELDS = ['Purchasing document', 'Sold-to party', 'Shipping point', 'Ship-to location', 'Material availability', 'Requested delivery', 'Incoterms', 'Material', 'Short text', 'Order quantity', 'Gross weight (KG)', 'Volume (M3)'];
 const day = (t: number) => Math.floor(t / 864e5);
 const when = (t: number, tz: string) => {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map((x) => [x.type, x.value]));
+  const p = Object.fromEntries(dateFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map((x) => [x.type, x.value]));
   // year first: 03-01-2027 fits both day first and month first, so on days 1 to 12 every order would be refused
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
 };

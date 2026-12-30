@@ -8,6 +8,7 @@
 // window are what the person entered, not a forecast. Nothing runs on the reading alone: a person confirms the
 // settings first. A saved scenario is an event, so the room keeps a history to compare against.
 import type { ShipmentState } from './types';
+import { dateFormat, numberFormat } from './intl';
 import { CLIENT, LOC, LOCATIONS, PARTIES, PARTY } from './ref';
 import { D, H } from './ids';
 import { EAST_OF_SUEZ, EUROPE, runStress, type StressDef, type StressInput, type StressResult } from './stress';
@@ -94,8 +95,8 @@ export function checkSettings(s: ScenarioSettings, now: number): string[] {
   return out;
 }
 
-const dayText = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-const lakh = (inr: number) => (inr >= 100000 ? `₹${(inr / 100000).toLocaleString('en-IN', { maximumFractionDigits: 1 })} lakh` : `₹${inr.toLocaleString('en-IN')}`);
+const dayText = (t: number) => dateFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).format(t);
+const lakh = (inr: number) => (inr >= 100000 ? `₹${numberFormat('en-IN', { maximumFractionDigits: 1 }).format(inr / 100000)} lakh` : `₹${inr.toLocaleString('en-IN')}`);
 
 /** A short name for the scenario, from its settings. */
 export function describe(s: ScenarioSettings): string {

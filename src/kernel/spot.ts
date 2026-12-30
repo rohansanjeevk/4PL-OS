@@ -17,6 +17,7 @@
 // waterfall tender leaves it. Counter-offers are drafts within admin limits for a person to send; nothing
 // is sent from here.
 import type { KernelEvent } from './types';
+import { dateFormat } from './intl';
 import { quoteCo2 } from './carbon';
 import { toInr, type Ccy, type LoadState, type Ranked, type Scorecard } from './orders';
 import { DEFAULT_COUNTER, validCounter, type CounterLimits } from './rfq';
@@ -335,7 +336,7 @@ export function awardDecision(o: SpotOfferState, ranked: SpotRanked[], limits: S
 export function counterDraft(o: SpotOfferState, bid: SpotBidState, limits: SpotLimits, ctx: { loadRef: string; from: string; to: string }): string | null {
   const rate = counterRate(bid.rate, limits.counter);
   if (rate == null) return null;
-  const closes = new Date(o.closesAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const closes = dateFormat('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(o.closesAt);
   return `Hello ${name(bid.partyId)}, thank you for bidding ${bid.ccy} ${bid.rate.toLocaleString('en-IN')} for ${ctx.loadRef} (${LOC[ctx.from]?.name ?? ctx.from} to ${LOC[ctx.to]?.name ?? ctx.to}). Could you do ${bid.ccy} ${rate.toLocaleString('en-IN')} for this leg? Bidding closes ${closes}. Please confirm the revised rate and that the vehicle is available.`;
 }
 

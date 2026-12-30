@@ -7,6 +7,7 @@
 // was delivered, and from the same contract cost freight audit uses. A client invoice is drafted from
 // delivered shipments and becomes final only when a person approves it.
 import type { KernelEvent, Mode, ShipmentState } from './types';
+import { numberFormat } from './intl';
 import type { Ccy } from './orders';
 import { conv } from './audit';
 import { distanceKm } from './sim';
@@ -125,7 +126,7 @@ export function creditErrors(inv: Pick<ClientInvoiceState, 'status' | 'subtotalI
   if (!(amountInr > 0)) err.push('The amount must be above 0.');
   if (!reason.trim()) err.push('Give a reason.');
   const used = inv.credits.filter((c) => c.status !== 'void').reduce((a, c) => a + c.amountInr, 0);
-  if (amountInr > inv.subtotalInr - used + 0.005) err.push(`At most ₹${Math.max(0, inv.subtotalInr - used).toLocaleString('en-IN', { maximumFractionDigits: 2 })} can still be credited on this invoice.`);
+  if (amountInr > inv.subtotalInr - used + 0.005) err.push(`At most ₹${numberFormat('en-IN', { maximumFractionDigits: 2 }).format(Math.max(0, inv.subtotalInr - used))} can still be credited on this invoice.`);
   return err;
 }
 /**

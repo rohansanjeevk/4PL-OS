@@ -15,6 +15,7 @@
 //               lane and unit by more than the admin's margin (default 10%). Only like-for-like rates count: a rate
 //               worked out (per tonne from a trip rate) or a trend estimate does not
 import type { KernelEvent, ShipmentState } from './types';
+import { dateFormat } from './intl';
 import { conv, unitsFor, type CardState, type InvoiceState } from './audit';
 import type { LoadState } from './orders';
 import type { RfqLane } from './rfq';
@@ -150,7 +151,7 @@ export interface TrendEstimate {
   /** why there is no estimate */
   missing?: string;
 }
-const dayLabel = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const dayLabel = (t: number) => dateFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(t);
 /** Each trend index for the card's lane (or every lane in its mode) applied to the card's base rates. */
 export function trendFor(card: CardState, series: MarketSeries[], now: number, s: MarketSettings): TrendEstimate[] {
   return series

@@ -1,5 +1,6 @@
 // Invented VAHAN/Sarathi-style records, NOT real ULIP formats. Sandbox review only; no network or writes.
 import { evtId } from './ids';
+import { dateFormat } from './intl';
 import type { LoadState } from './orders';
 import type { Workspace } from './work';
 
@@ -52,7 +53,7 @@ export function readPracticeLicences(ws: Workspace, raw: string) {
 /** Compare dates in India: an expiry date remains valid through the whole named calendar day. */
 function deliveryDay(at: number): string | undefined {
   if (!Number.isFinite(at) || Math.abs(at) > 8640000000000000) return;
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(at);
+  const parts = dateFormat('en-GB', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(at);
   const get = (type: string) => parts.find(p => p.type === type)?.value;
   const day = `${get('year')}-${get('month')}-${get('day')}`;
   return validDate(day) ? day : undefined;

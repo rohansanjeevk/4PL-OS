@@ -34,6 +34,7 @@
 // The contract other IBP parts read (#713 to #716): `planLines(state, grain, cycle?)` gives one PlanLine per
 // series and period with stat, lo, hi, final, the override and whether it is final; `projectDemand` is the state.
 import type { KernelEvent } from './types';
+import { dateFormat } from './intl';
 import type { FamilyId } from './eventfamily';
 import { hash, rng } from './ids';
 import { demandAccuracy, type DemandAccuracy, type DemandPair } from './metrics';
@@ -121,7 +122,7 @@ export const splitKey = (key: string) => {
   return { sku, customer, site };
 };
 export const PERIOD_LABEL = (p: string, grain: Grain) =>
-  grain === 'week' ? `w/c ${new Date(dayMs(p)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'UTC' })}` : new Date(dayMs(`${p}-01`)).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+  grain === 'week' ? `w/c ${dateFormat('en-GB', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'UTC' }).format(dayMs(p))}` : dateFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(dayMs(`${p}-01`));
 
 // ---------- checks ----------
 const DATE = /^\d{4}-\d{2}-\d{2}$/;

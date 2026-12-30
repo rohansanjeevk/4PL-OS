@@ -23,6 +23,7 @@
 // reason rather than guessed. Rates change with every budget: they are master data with a source and a date, never
 // presented as current law.
 import type { DutyRate, DutyTable } from './landed';
+import { dateFormat } from './intl';
 import { hash } from './ids';
 import type { FamilyId } from './eventfamily';
 
@@ -226,7 +227,7 @@ export function exemptionsFor(book: Pick<TariffBook, 'exemptions'>, hs: string, 
 }
 
 const pct = (f: number) => `${Math.round(f * 10000) / 100}%`;
-const dayText = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+const dayText = (ms: number) => dateFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(ms);
 export const tariffDate = dayText;
 
 /** A duty table on an imported schedule and the exemptions on file (`sources.tariff`). Imports into India only. */
