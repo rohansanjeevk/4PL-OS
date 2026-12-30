@@ -54,8 +54,10 @@ test('a practice offer expires on the open page when its clock advances', async 
   await approve.click();
   await main.getByRole('button', { name: 'Payables & cash' }).click();
   const panel = main.getByTestId('earlypay');
-  const row = panel.getByTestId('earlypay-row').filter({ has: page.getByRole('button', { name: 'Ask the simulated lender' }) }).first();
-  test.skip(await row.count() === 0, 'This practice run has no eligible invoice.');
+  const eligible = panel.getByTestId('earlypay-row').filter({ has: page.getByRole('button', { name: 'Ask the simulated lender' }) }).first();
+  test.skip(await eligible.count() === 0, 'This practice run has no eligible invoice.');
+  const number = (await eligible.locator('td').first().innerText()).trim();
+  const row = panel.getByTestId('earlypay-row').filter({ has: page.getByRole('cell', { name: number, exact: true }) });
   await row.getByRole('button', { name: 'Ask the simulated lender' }).click();
   await expect(row).toContainText(/offer waiting|refused/);
   test.skip(await row.getByRole('button', { name: 'Accept for the carrier' }).count() === 0, 'The simulated lender refused this invoice.');
