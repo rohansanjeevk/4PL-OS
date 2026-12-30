@@ -1,0 +1,4 @@
+---
+section: session-log
+---
+- Older OS replay at the planned date (#1447): `osErrors` in `kernel/quality.ts` now replays 72/24 h before `plannedEta` — the predkeep moments — instead of before `actualDelivery`, skipping a non-finite planned date, a moment at or before creation, and a moment by which the shipment had already delivered; the error is still against the actual delivery. Quality tab wording says planned delivery and labels the conformal arrival-range and learned-model scores a past check replayed from past deliveries (label only, those replays unchanged). Seeded 2,000 (seed 1472) figures move by design: n 3,987 to 3,979, 72 h typical miss 4.53 to 4.90 h, within 12 h 86% to 81%; pinned OS hashes updated in `scale1472predtest`/`scale1472weeklytest` with the reason, anchor planted in `qualitytest`. No event, seam or `KernelApi` change; #1447 stays open for its remaining halves.

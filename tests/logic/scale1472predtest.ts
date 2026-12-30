@@ -67,7 +67,11 @@ const ships = [...project(events, now).values()];
 const delivered = ships.filter((s) => s.actualDelivery != null);
 const replay = (evs: KernelEvent[], asOf: number) => [...project(evs, now, asOf).values()][0];
 ok('carrier errors unchanged', hash(JSON.stringify(carrierErrors(ships))) === '1b107d30');
-ok('OS replay errors unchanged', hash(JSON.stringify(osErrors(delivered, replay))) === '76957aad');
+// #1447, by design: the OS replay now anchors 72/24 h before the planned delivery (the
+// predkeep moments), not before the actual, so this hash moves on purpose — n 3,987 to
+// 3,979, 72 h typical miss 4.53 to 4.90 h and within-12 h 86% to 81% on this log, the
+// hindsight the old anchor gave a late delivery taken away. qualitytest plants the anchor.
+ok('OS replay errors at the planned-date anchor (#1447)', hash(JSON.stringify(osErrors(delivered, replay))) === '8f2f2069');
 const calErrs = calibrationErrors(delivered, replay);
 ok('calibration errors unchanged', calErrs.length === 7992 && hash(JSON.stringify(calErrs)) === 'b0ae3dfd');
 const ad = adaptive(calErrs);

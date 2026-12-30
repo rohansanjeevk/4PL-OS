@@ -4,8 +4,10 @@
 // actual time of that step, once it happened. Only estimates sent at least a day ahead count, so a carrier
 // is not credited for "estimating" what was already happening. Error is estimate minus actual: negative
 // means the step happened later than the carrier said, which is an optimistic estimate.
-// The OS: its predicted delivery is replayed from the event log as it stood 3 days and 1 day before each
-// delivery, and compared with the actual delivery the same way.
+// The OS: its predicted delivery is replayed from the event log as it stood 3 days and 1 day before the
+// planned delivery — the same moments predkeep.ts keeps a live prediction at (#1447), so an older
+// shipment with nothing kept is judged at the moment a kept one would have been said, not at a moment
+// picked knowing when it actually delivered — and compared with the actual delivery the same way.
 // Each group shows its median error (bias), the middle half of errors, the median absolute error and the
 // share within 12 hours, with the number of estimates behind it. Too few estimates and nothing is claimed.
 import type { KernelEvent, ShipmentState } from './types';
@@ -90,15 +92,15 @@ export function carrierErrors(ships: Iterable<ShipmentState>): Err[] {
   return out;
 }
 
-/** The OS's predicted delivery as it stood `leadsH` before each delivery, replayed from the log. */
+/** The OS's predicted delivery as it stood `leadsH` before the planned delivery, replayed from the log. */
 export function osErrors(ships: Iterable<ShipmentState>, project: (events: KernelEvent[], asOf: number) => ShipmentState | undefined, leadsH = [72, 24]): Err[] {
   const out: Err[] = [];
   for (const s of ships) {
-    if (s.actualDelivery == null) continue;
+    if (s.actualDelivery == null || !Number.isFinite(s.plannedEta)) continue;
     const main = s.legs.find((l) => l.mode === primaryMode(s)) ?? s.legs[0];
     const lane = laneName(main.from, main.to);
     for (const lead of leadsH) {
-      const asOf = s.actualDelivery - lead * H;
+      const asOf = s.plannedEta - lead * H;
       if (asOf <= s.createdAt) continue;
       const then = project(s.events, asOf);
       if (!then || then.actualDelivery != null) continue;

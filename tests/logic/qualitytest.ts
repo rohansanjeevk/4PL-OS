@@ -1,5 +1,6 @@
 // Prediction quality: carrier estimates are scored against actual steps (a day ahead or more), the OS's
-// predicted delivery is replayed from the log, and a lean is called only when the middle half agrees.
+// predicted delivery is replayed from the log as it stood before the planned delivery (#1447), and a
+// lean is called only when the middle half agrees.
 import { ok, done } from './_ok';
 import { carrierErrors, group, osErrors, stats, carrierLabel, MIN_N } from '../../src/kernel/quality';
 import { project } from '../../src/kernel/projector';
@@ -58,7 +59,28 @@ const del = { id: 'v', aggregateId: 'z', shipmentId: 'z', type: 'MILESTONE', cla
 const now = t0 + 20 * D;
 const s = project([created, dep, del], now).get('z')!;
 ok('the projection delivered it two days late', s.actualDelivery === t0 + 12 * D);
-const os = osErrors([s], (evs, asOf) => [...project(evs, now, asOf).values()][0]);
-ok('the OS prediction is replayed at 3 days and 1 day before delivery', os.length === 2 && os.every((e) => e.who === 'OS') && os.map((e) => e.leadH).join() === '72,24');
+const osAsOf: number[] = [];
+const os = osErrors([s], (evs, asOf) => (osAsOf.push(asOf), [...project(evs, now, asOf).values()][0]));
+ok('the OS prediction is replayed at 3 days and 1 day before the planned delivery, not the actual', os.length === 2 && os.every((e) => e.who === 'OS') && os.map((e) => e.leadH).join() === '72,24' && osAsOf.join() === [t0 + 7 * D, t0 + 9 * D].join(), osAsOf.map((t) => (t - t0) / D).join());
 ok('with no warning in the log the OS was optimistic too, and that is shown the same way', os.every((e) => e.errH < 0), os.map((e) => e.errH).join());
+
+// the anchor, planted (#1447): planned and actual far apart, so anchoring on the actual
+// would replay at different moments and score a different error. The stub replay says
+// "planned" whenever it is asked, and reports delivered once the moment reaches the actual.
+const stub = (id: string, plannedEta: number, actualDelivery: number | null, createdAt = t0): ShipmentState =>
+  ({ id, createdAt, plannedEta, actualDelivery, modes: ['ocean'], legs: [{ seq: 1, mode: 'ocean', partyId: 'MAEU', from: 'CNSHA', to: 'INNSA', milestones: [] }], events: [] }) as unknown as ShipmentState;
+const asked: number[] = [];
+const replayStub = (plannedEta: number, actualDelivery: number) => (_evs: KernelEvent[], asOf: number) => (asked.push(asOf), { predictedEta: plannedEta, actualDelivery: asOf >= actualDelivery ? actualDelivery : null }) as unknown as ShipmentState;
+asked.length = 0;
+const late = osErrors([stub('late', t0 + 10 * D, t0 + 20 * D)], replayStub(t0 + 10 * D, t0 + 20 * D));
+ok('a late delivery is replayed before its planned date and scored against its actual', asked.join() === [t0 + 7 * D, t0 + 9 * D].join() && late.length === 2 && late.every((e) => e.errH === -240), `${asked.map((t) => (t - t0) / D).join()} ${late.map((e) => e.errH).join()}`);
+asked.length = 0;
+const early = osErrors([stub('early', t0 + 10 * D, t0 + 8 * D)], replayStub(t0 + 10 * D, t0 + 8 * D));
+ok('an early delivery already delivered by the 1-day moment is not scored at that lead', early.length === 1 && early[0].leadH === 72 && early[0].errH === 48, early.map((e) => `${e.leadH}:${e.errH}`).join());
+asked.length = 0;
+const noPlan = osErrors([stub('nan', NaN, t0 + 10 * D), stub('inf', Infinity, t0 + 10 * D), stub('undelivered', t0 + 10 * D, null)], replayStub(t0 + 10 * D, t0 + 10 * D));
+ok('no finite planned date, or no delivery yet: nothing replayed', noPlan.length === 0 && asked.length === 0);
+asked.length = 0;
+const justCreated = osErrors([stub('new', t0 + 10 * D, t0 + 12 * D, t0 + 7 * D)], replayStub(t0 + 10 * D, t0 + 12 * D));
+ok('a moment at or before creation is not replayed', justCreated.length === 1 && justCreated[0].leadH === 24 && asked.join() === String(t0 + 9 * D), asked.map((t) => (t - t0) / D).join());
 done();
