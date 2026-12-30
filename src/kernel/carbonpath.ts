@@ -137,6 +137,7 @@ interface Lane {
   sourced: boolean;
   topCarrier: string;
   carriers: Set<string>;
+  carrierLegs: Map<string, number>;
   weights: number[];
   /** share still on the lane after the levers before, for the central, low and high estimates */
   rem: Est;
@@ -180,16 +181,19 @@ export function pathway(ships: ShipmentState[], clientId: string, now: number, t
   // the client's moving lanes in the window
   const lanes = new Map<string, Lane>();
   const network = new Map<string, Set<string>>(); // lane key -> carriers with delivered legs there
-  for (const s of ships)
+  const laneShips = new Map<string, ShipmentState[]>(); // lane key -> shipments with a leg there (#1472)
+  for (const s of ships) {
+    const seen = new Set<string>();
     for (const l of s.legs) {
       if (l.mode === 'warehouse') continue;
       const key = `${l.mode}|${l.from}|${l.to}`;
+      if (!seen.has(key)) { seen.add(key); (laneShips.get(key) ?? laneShips.set(key, []).get(key)!).push(s); }
       if (l.milestones[l.milestones.length - 1]?.act != null) (network.get(key) ?? network.set(key, new Set()).get(key)!).add(l.partyId);
       if (!delivered(s, clientId, from, now)) continue;
       const c = legCo2(s, l);
       const ln =
         lanes.get(key) ??
-        lanes.set(key, { key, mode: l.mode, from: l.from, to: l.to, km: legKm(l.mode, l.from, l.to), legsMonth: 0, eligibleKg: 0, eligibleLegs: 0, T: zero(), sourced: false, topCarrier: l.partyId, carriers: new Set(), weights: [], rem: { kg: 1, lo: 1, hi: 1 }, share: 1 }).get(key)!;
+        lanes.set(key, { key, mode: l.mode, from: l.from, to: l.to, km: legKm(l.mode, l.from, l.to), legsMonth: 0, eligibleKg: 0, eligibleLegs: 0, T: zero(), sourced: false, topCarrier: l.partyId, carriers: new Set(), carrierLegs: new Map(), weights: [], rem: { kg: 1, lo: 1, hi: 1 }, share: 1 }).get(key)!;
       if (c.factor && !c.factor.simulated) ln.sourced = true;
       ln.legsMonth += 1 / months;
       if (electric && s.plan.weightKg > 0 && s.plan.weightKg <= PAYLOAD[electric.plan.truck]) {
@@ -200,20 +204,18 @@ export function pathway(ships: ShipmentState[], clientId: string, now: number, t
       ln.T.lo += (c.transportKg * lowOf(l.mode)) / months;
       ln.T.hi += (c.transportKg * highOf(l.mode)) / months;
       ln.carriers.add(l.partyId);
+      ln.carrierLegs.set(l.partyId, (ln.carrierLegs.get(l.partyId) ?? 0) + 1);
       ln.weights.push(s.plan.weightKg);
     }
-  // the carrier that ran most of each lane
-  for (const ln of lanes.values()) {
-    const n = new Map<string, number>();
-    for (const s of ships)
-      if (delivered(s, clientId, from, now))
-        for (const l of s.legs) if (`${l.mode}|${l.from}|${l.to}` === ln.key) n.set(l.partyId, (n.get(l.partyId) ?? 0) + 1);
-    ln.topCarrier = [...n].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0] ?? ln.topCarrier;
   }
+  // the carrier that ran most of each lane, counted while the lanes were built (#1472: rescanning
+  // every shipment per lane was quadratic at 10,000 shipments)
+  for (const ln of lanes.values())
+    ln.topCarrier = [...ln.carrierLegs].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0] ?? ln.topCarrier;
   const stats = new Map<string, ReturnType<typeof optionStats>>();
   const statOf = (ln: Lane, partyId?: string) => {
     const k = `${ln.key}|${partyId ?? ''}`;
-    if (!stats.has(k)) stats.set(k, optionStats(ships, { mode: ln.mode, from: ln.from, to: ln.to, partyId }, since, cards, loads, median(ln.weights)));
+    if (!stats.has(k)) stats.set(k, optionStats(laneShips.get(ln.key) ?? [], { mode: ln.mode, from: ln.from, to: ln.to, partyId }, since, cards, loads, median(ln.weights)));
     return stats.get(k)!;
   };
   const road = [...lanes.values()].filter((l) => l.mode === 'road');
