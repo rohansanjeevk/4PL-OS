@@ -123,6 +123,151 @@ export function project(events: KernelEvent[], now: number, asOf = Infinity, cfg
   return out;
 }
 
+// The predicted delivery as it stood at `asOf`, without folding a whole shipment state
+// (#1472): Prediction quality replays every delivered shipment twice (3 days and 1 day
+// before delivery) and reads only `predictedEta` and whether it had already delivered, yet
+// `project` built the legs, milestones, disruptions and status each time. This walks the
+// same events and keeps only each milestone's act/est in force, in the same order and with
+// the same recorded-at guards as the fold, so the two figures are the fold's. The plan's
+// layout (planned times, leg starts, any act/est a plan milestone already carries) is kept
+// beside the plan object, which is the creation record and is never edited — the fold copies
+// its milestones before touching them. A log holding another shipment's events, or a plan
+// with no milestones, goes through `project` itself, as the caller did before.
+interface PlanLayout {
+  legs: unknown;
+  total: number;
+  planned: Float64Array;
+  legSeqs: number[];
+  legStarts: Int32Array;
+  legLens: Int32Array;
+  codes: string[];
+  initAct: Float64Array;
+  initEst: Float64Array;
+  initActRec: Float64Array;
+  initActSet: Float64Array;
+  initEstSet: Float64Array;
+  template: Float64Array;
+  lastActRaw: number | undefined;
+  profile: string;
+}
+const planLayouts = new WeakMap<object, PlanLayout>();
+function layoutOf(plan: Extract<KernelEvent, { type: 'SHIPMENT_CREATED' }>['plan']): PlanLayout {
+  const held = planLayouts.get(plan);
+  if (held && held.legs === plan.legs) return held;
+  let total = 0;
+  for (const l of plan.legs) total += l.milestones.length;
+  const layout: PlanLayout = {
+    legs: plan.legs,
+    total,
+    planned: new Float64Array(total),
+    legSeqs: plan.legs.map((l) => l.seq),
+    legStarts: new Int32Array(plan.legs.length),
+    legLens: new Int32Array(plan.legs.length),
+    codes: new Array(total),
+    initAct: new Float64Array(total).fill(NaN),
+    initEst: new Float64Array(total).fill(NaN),
+    initActRec: new Float64Array(total).fill(NaN),
+    initActSet: new Float64Array(total),
+    initEstSet: new Float64Array(total),
+    template: new Float64Array(0),
+    lastActRaw: undefined,
+    profile: plan.sim?.profile ?? 'Manual',
+  };
+  let p = 0;
+  plan.legs.forEach((l, li) => {
+    layout.legStarts[li] = p;
+    layout.legLens[li] = l.milestones.length;
+    for (const m of l.milestones) {
+      const preset = m as MilestoneState;
+      layout.planned[p] = m.plannedAt;
+      layout.codes[p] = m.code;
+      if (preset.act != null) { layout.initAct[p] = preset.act; layout.initActSet[p] = 1; }
+      if (preset.est != null) { layout.initEst[p] = preset.est; layout.initEstSet[p] = 1; }
+      if (preset.actRecordedAt != null) layout.initActRec[p] = preset.actRecordedAt;
+      if (p === total - 1) layout.lastActRaw = preset.act;
+      p++;
+    }
+  });
+  // the six state runs as one template, copied per replay
+  layout.template = new Float64Array(total * 6);
+  layout.template.set(layout.initAct, 0);
+  layout.template.set(layout.initEst, total);
+  layout.template.set(layout.initActRec, 2 * total);
+  layout.template.fill(-1, 3 * total, 4 * total);
+  layout.template.set(layout.initActSet, 4 * total);
+  layout.template.set(layout.initEstSet, 5 * total);
+  planLayouts.set(plan, layout);
+  return layout;
+}
+
+export function predictedEtaAsOf(events: KernelEvent[], now: number, asOf = Infinity, cfg?: LearnedConfig): { predictedEta: number; actualDelivery: number | undefined } | undefined {
+  const c = cfg ?? active();
+  let created: Extract<KernelEvent, { type: 'SHIPMENT_CREATED' }> | undefined;
+  for (const e of events) {
+    if (e.recordedAt > asOf) continue;
+    if (e.type === 'SHIPMENT_CREATED') { created = e; break; }
+  }
+  if (!created) return undefined;
+  const layout = layoutOf(created.plan);
+  const total = layout.total;
+  const whole = () => {
+    const first = [...project(events, now, asOf, c).values()][0];
+    return first ? { predictedEta: first.predictedEta, actualDelivery: first.actualDelivery } : undefined;
+  };
+  if (!total) return whole();
+  // act, est, actRecordedAt, estRecordedAt, act set, est set — one array, six runs
+  const st = layout.template.slice();
+  let lastActRaw = layout.lastActRaw;
+  let withdrawn = false;
+  for (const e of events) {
+    if (e.recordedAt > asOf) continue;
+    if (e.shipmentId !== created.shipmentId) return whole();
+    if (withdrawn) continue;
+    if (e.type === 'SHIPMENT_WITHDRAWN') { withdrawn = true; continue; }
+    if (e.type !== 'MILESTONE') continue;
+    // the fold's walk: legs from the end, the first with this seq, its last milestone of
+    // this code — a repeated seq whose last leg lacks the code matches nothing
+    let mi = -1;
+    for (let li = layout.legSeqs.length - 1; li >= 0; li--) {
+      if (layout.legSeqs[li] !== e.legSeq) continue;
+      const start = layout.legStarts[li];
+      for (let i = layout.legLens[li] - 1; i >= 0; i--)
+        if (layout.codes[start + i] === e.code) { mi = start + i; break; }
+      break;
+    }
+    if (mi < 0) continue;
+    if (e.classifier === 'ACT') {
+      const rec = st[2 * total + mi];
+      if (Number.isNaN(rec) || rec === 0 || e.recordedAt >= rec) {
+        st[mi] = e.at;
+        st[2 * total + mi] = e.recordedAt;
+        st[4 * total + mi] = e.at != null ? 1 : 0;
+        if (mi === total - 1) lastActRaw = e.at;
+      }
+    } else if (st[3 * total + mi] <= e.recordedAt) {
+      st[total + mi] = e.at;
+      st[3 * total + mi] = e.recordedAt;
+      st[5 * total + mi] = e.at != null ? 1 : 0;
+    }
+  }
+  if (withdrawn) return undefined;
+  let lastActIdx = -1;
+  let open = 0;
+  for (let i = 0; i < total; i++) if (st[4 * total + i]) lastActIdx = i; else open++;
+  let carried = 0;
+  if (lastActIdx >= 0) {
+    const d = st[lastActIdx] - layout.planned[lastActIdx];
+    carried = d > 0 ? d : d * 0.5;
+  }
+  for (let i = total - 1; i > lastActIdx; i--)
+    if (st[5 * total + i]) { carried = st[total + i] - layout.planned[i]; break; }
+  const t = Math.min(now, asOf);
+  if (lastActIdx + 1 < total && t > layout.planned[lastActIdx + 1] + carried) carried = Math.max(carried, t - layout.planned[lastActIdx + 1]);
+  const priorH = c.eta.laneDelayH[layout.profile] ?? 0;
+  if (priorH > 0 && !st[4 * total + total - 1]) carried = Math.max(carried, priorH * 3600_000 * (open / total));
+  return { predictedEta: lastActRaw ?? layout.planned[total - 1] + carried, actualDelivery: lastActRaw };
+}
+
 export function foldShipment(id: string, evs: KernelEvent[], now: number, cfg: LearnedConfig): ShipmentState | null {
   let created: Extract<KernelEvent, { type: 'SHIPMENT_CREATED' }> | undefined;
   for (const e of evs) {
