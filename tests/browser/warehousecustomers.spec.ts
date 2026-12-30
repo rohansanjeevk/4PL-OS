@@ -65,6 +65,10 @@ test('warehouse for customers: receive, put away, bill, and each customer sees o
   await view.getByRole('button', { name: 'Kiran Foods (practice)', exact: true }).click();
   const cv = page.getByTestId('wms-customer-view');
   await expect(cv).toContainText('RICE-25KG');
+  const requests = cv.getByTestId('wms-practice-requests');
+  await expect(requests).toContainText('PRACTICE-REQUEST-KIRAN');
+  await expect(requests).toContainText('asked');
+  await expect(requests).not.toContainText('PRACTICE-REQUEST-LUMEN');
   await expect(cv).not.toContainText('Lumen');
   await expect(cv).not.toContainText('LAMP-200');
   const age = cv.getByTestId('wms-stock-age');

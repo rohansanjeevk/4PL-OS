@@ -1092,6 +1092,11 @@ export function sampleWms(o: { canSimulate: boolean; now: number }): WmsEvent[] 
     { type: 'WMS_TRUCK_GATE', slotId: wmsSlotId('dispatch', 'pick-practice-wc-lumen-1', 1, day0 - 5 * D + 9 * 3600_000), stage: 'on dock', at: day0 - 5 * D + 9 * 3600_000 + 20 * 60_000 },
     { type: 'WMS_TRUCK_GATE', slotId: wmsSlotId('dispatch', 'pick-practice-wc-lumen-1', 1, day0 - 5 * D + 9 * 3600_000), stage: 'released', at: day0 - 5 * D + 10 * 3600_000 },
   );
+  // Append sample requests so existing sample event keys stay stable.
+  ev.push(
+    { type: 'WMS_DISPATCH_REQUESTED', requestId: 'practice-request-lumen', customerId: 'wc-lumen', orderRef: 'PRACTICE-REQUEST-LUMEN', wantedAt: day0 + 2 * D, lines: [{ sku: 'LAMP-200', units: 40 }], simulated: true },
+    { type: 'WMS_DISPATCH_REQUESTED', requestId: 'practice-request-kiran', customerId: 'wc-kiran', orderRef: 'PRACTICE-REQUEST-KIRAN', wantedAt: day0 + D, lines: [{ sku: 'RICE-25KG', units: 40 }], simulated: true },
+  );
   return ev;
 }
 
