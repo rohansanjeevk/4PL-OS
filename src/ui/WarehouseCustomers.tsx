@@ -9,7 +9,9 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { adjustmentFor, adjustmentNeedsSecondPerson, approveWmsBill, asnDifferences, atDock, bookWmsSlot, carrierLinkFor, carrierLinkUrl, customerView, liveSlotFor, nextPick, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, stockOf, suggestLocation, wmsBill, wmsBillId, wmsInvoiceLine, wmsKey, wmsMonthlyBill, wmsRefusal, yardView, WMS_ADJUST_REASONS, WMS_TASK_KINDS, WMS_TASK_UNITS, WMS_NOTE, WMS_SAC, type WmsAdjustReason, type WmsAsn, type WmsCustomer, type WmsEvent, type WmsPick, type WmsTaskKind, type WmsTaskUnit, type WmsSlot, type WmsSlotKind } from '@/kernel/wms';
 import { draftInvoice } from '@/kernel/billing';
-import { practiceStockAge } from '@/kernel/wmsage';
+import { practiceStockAge, practiceExpectedWithoutReceipt } from '@/kernel/wmsage';
+import { OTHER_DEFINITIONS } from '@/kernel/metrics';
+import { Def } from './Explore';
 import { WarehouseAgeing } from './WarehouseAgeing';
 import { CLIENT, LOC } from '@/kernel/ref';
 import { entityForClient, projectTaxMarkets } from '@/kernel/taxmarkets';
@@ -148,6 +150,7 @@ export function WarehouseCustomers() {
       setTaskQty('');
     });
   const age = as ? practiceStockAge(st, as, k.now, k.canSimulate) : null;
+  const awaitingReceipt = as ? practiceExpectedWithoutReceipt(st, as, k.now, k.canSimulate) : null;
   const viewBill = (as && bills.get(as)) || null;
   const view = as && viewBill ? customerView(events, as, viewBill.from, viewBill.to) : null;
   const needSlot = [
@@ -243,6 +246,11 @@ export function WarehouseCustomers() {
                   </tbody>
                 </table>
                 {age && <WarehouseAgeing rows={age} />}
+                {awaitingReceipt && <section className="mt-4" aria-label="Practice notices needing a receipt check" data-testid="wms-expected-check">
+                  <h3 className="text-section font-semibold">{OTHER_DEFINITIONS.warehouseExpectedWithoutReceipt.name}: {awaitingReceipt.length} <Def name={OTHER_DEFINITIONS.warehouseExpectedWithoutReceipt.name} text={OTHER_DEFINITIONS.warehouseExpectedWithoutReceipt.definition} /></h3>
+                  <p className="text-small text-muted">Practice only: expected time has passed and no receipt is recorded. This does not establish that goods or a truck are late.</p>
+                  {awaitingReceipt.length ? <ul>{awaitingReceipt.map((n) => <li key={n.asnId}>{n.ref} · expected {abs(n.expectedAt)}</li>)}</ul> : <p className="text-small text-muted">No practice notices need a receipt check.</p>}
+                </section>}
                 <ul className="mt-2 text-[12.5px]">
                   {view.notices.map((n) => (
                     <li key={n.ref}>
