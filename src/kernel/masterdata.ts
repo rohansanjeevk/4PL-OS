@@ -134,7 +134,11 @@ export function projectMasterGovernance(events: KernelEvent[]): GovernanceState 
   const retired = new Set<string>();
   const refusedDecisions: GovernanceState['refusedDecisions'] = [];
   const directWrites: DirectWrite[] = [];
-  const sorted = [...events].sort((x, y) => x.recordedAt - y.recordedAt || x.id.localeCompare(y.id));
+  // only these types are read below; filtering first keeps their order and
+  // avoids sorting the whole log (#1472)
+  const sorted = events
+    .filter((e) => e.type === 'MASTER_OWNER_SET' || e.type === 'MASTER_CHANGE_PROPOSED' || e.type === 'MASTER_CHANGE_DECIDED' || DIRECT[e.type])
+    .sort((x, y) => x.recordedAt - y.recordedAt || x.id.localeCompare(y.id));
   for (const e of sorted) {
     if (e.type === 'MASTER_OWNER_SET') {
       if (!MASTER_DOMAINS.includes(e.domain)) continue;
