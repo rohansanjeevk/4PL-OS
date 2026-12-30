@@ -7,6 +7,7 @@ import { PARTY } from '@/kernel/ref';
 import { sources } from '@/kernel/sources';
 import { earlyPayBlock, earlyPayRequest, EARLYPAY_NOTE, paidInvoiceIds, projectEarlyPay, requestFor, type EarlyPayState, type Lender } from '@/kernel/earlypay';
 import type { PayState } from '@/kernel/payables';
+import { earlyPayPage, EARLYPAY_PAGE_SIZE } from '@/kernel/earlypayqueue';
 import { Btn } from './bits';
 import { abs, day } from './format';
 
@@ -26,11 +27,12 @@ export function EarlyPayPanel({ st }: { st: PayState }) {
   const now = k.now;
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState('');
+  const [visible, setVisible] = useState(EARLYPAY_PAGE_SIZE);
   const paid = useMemo(() => paidInvoiceIds(st.payables, st.runs, now), [st, now]);
   const ep = useMemo(() => projectEarlyPay(k.events, now, paid), [k.events, paid, now]);
   if (k.workspace !== 'sandbox') return null;
   const admin = k.can('EARLYPAY_DECIDED');
-  const rows = st.payables.filter((p) => !p.paid || requestFor(ep, p.invoiceId)).slice(0, 25);
+  const { rows, hasMore } = earlyPayPage(st.payables, ep, visible);
   const ask = async (invoiceId: string) => {
     setBusy(invoiceId);
     setMsg('');
@@ -121,6 +123,7 @@ export function EarlyPayPanel({ st }: { st: PayState }) {
           })}
         </tbody>
       </table>
+      {hasMore && <Btn kind="line" onClick={() => setVisible((n) => n + EARLYPAY_PAGE_SIZE)}>Show more invoices</Btn>}
       {!rows.length && <p className="mt-1 text-muted">No approved carrier invoice to pay yet.</p>}
     </section>
   );
