@@ -890,21 +890,43 @@ export interface AccrualRow {
   state: 'accrue' | 'invoiced';
 }
 export function accruals(shipments: Map<string, ShipmentState>, contractFor: (sid: string, seq: number) => LegContract, invoices: InvoiceState[]): AccrualRow[] {
+  // the FX rates once for the whole call (#1472): conv asked for both rates again on every
+  // non-rupee charge, and at 10,000 shipments the expected charges are some 75,000 of them.
+  // The arithmetic per charge is conv's own, in the same order, so every figure is identical.
+  const inrRate = fxRate('INR');
+  const usdRate = fxRate('USD');
+  const eurRate = fxRate('EUR');
+  const toInr = (v: number, ccy: Ccy) => (ccy === 'INR' ? v : (v * (ccy === 'USD' ? usdRate : eurRate)) / inrRate);
   const approved = new Map<string, number>();
   for (const inv of invoices)
     if (inv.status === 'Approved' || inv.status === 'Exported')
-      for (const m of inv.matches) if (m.shipmentId && m.legSeq) approved.set(`${m.shipmentId}|${m.legSeq}`, (approved.get(`${m.shipmentId}|${m.legSeq}`) ?? 0) + conv(m.amount, inv.ccy, 'INR'));
+      for (const m of inv.matches)
+        if (m.shipmentId && m.legSeq) {
+          const key = `${m.shipmentId}|${m.legSeq}`;
+          approved.set(key, (approved.get(key) ?? 0) + toInr(m.amount, inv.ccy));
+        }
   const rows: AccrualRow[] = [];
+  const months = new Map<number, string>(); // each month word kept for the call: a handful cover every row
   for (const s of shipments.values()) {
     for (const l of s.legs) {
-      if (!l.milestones.some((m) => m.act != null)) continue;
+      let started = false;
+      for (const m of l.milestones)
+        if (m.act != null) {
+          started = true;
+          break;
+        }
+      if (!started) continue;
       const c = contractFor(s.id, l.seq);
       if (c.source === 'none') continue;
-      const exp = c.expected.reduce((a, x) => a + conv(x.amount, x.ccy, 'INR'), 0);
-      const inv = approved.get(`${s.id}|${l.seq}`) ?? 0;
+      let exp = 0;
+      for (const x of c.expected) exp += x.ccy === 'INR' ? x.amount : (x.amount * (x.ccy === 'USD' ? usdRate : eurRate)) / inrRate;
+      const inv = approved.size ? (approved.get(`${s.id}|${l.seq}`) ?? 0) : 0;
       const t = l.milestones[l.milestones.length - 1].act ?? s.predictedEta;
       const d = new Date(t);
-      rows.push({ shipmentId: s.id, legSeq: l.seq, partyId: l.partyId, month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, expectedInr: exp, invoicedInr: inv, state: inv > 0 ? 'invoiced' : 'accrue' });
+      const mk = d.getFullYear() * 12 + d.getMonth();
+      let month = months.get(mk);
+      if (month == null) months.set(mk, (month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`));
+      rows.push({ shipmentId: s.id, legSeq: l.seq, partyId: l.partyId, month, expectedInr: exp, invoicedInr: inv, state: inv > 0 ? 'invoiced' : 'accrue' });
     }
   }
   return rows;
