@@ -32,16 +32,15 @@ export interface Stats {
   maeH: number; // median absolute error
   within: number; // share within ±WITHIN_H
 }
-const med = (xs: number[]) => {
-  const a = [...xs].sort((x, y) => x - y);
-  return a.length ? (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2) : NaN;
-};
-const quant = (xs: number[], p: number) => {
-  const a = [...xs].sort((x, y) => x - y);
-  return a.length ? a[Math.min(a.length - 1, Math.max(0, Math.floor(p * (a.length - 1))))] : NaN;
-};
+const medOf = (a: number[]) => (a.length ? (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2) : NaN);
 export function stats(errs: number[]): Stats {
-  return { n: errs.length, biasH: med(errs), q1: quant(errs, 0.25), q3: quant(errs, 0.75), maeH: med(errs.map(Math.abs)), within: errs.length ? errs.filter((e) => Math.abs(e) <= WITHIN_H).length / errs.length : NaN };
+  // one sort for the median and both quartiles, one for the absolute errors (#1472): the same
+  // picks from the same sorted errors as sorting afresh for each
+  const a = [...errs].sort((x, y) => x - y);
+  const quant = (p: number) => (a.length ? a[Math.min(a.length - 1, Math.max(0, Math.floor(p * (a.length - 1))))] : NaN);
+  let within = 0;
+  for (const e of errs) if (Math.abs(e) <= WITHIN_H) within++;
+  return { n: errs.length, biasH: medOf(a), q1: quant(0.25), q3: quant(0.75), maeH: medOf(errs.map(Math.abs).sort((x, y) => x - y)), within: errs.length ? within / errs.length : NaN };
 }
 export const laneName = (from: string, to: string) => `${LOC[from]?.name ?? from} → ${LOC[to]?.name ?? to}`;
 
@@ -60,12 +59,13 @@ export function carrierErrors(ships: Iterable<ShipmentState>): Err[] {
       else byStep.set(key, [e]);
     }
     for (const leg of s.legs) {
+      const lane = laneName(leg.from, leg.to);
       for (const m of leg.milestones) {
         if (m.act == null) continue;
         for (const e of byStep.get(`${leg.seq} ${m.code}`) ?? []) {
           const leadH = (m.act - e.recordedAt) / H;
           if (leadH < LEAD_MIN_H) continue;
-          out.push({ who: leg.partyId, lane: laneName(leg.from, leg.to), leadH, errH: (e.at - m.act) / H, sid: s.id });
+          out.push({ who: leg.partyId, lane, leadH, errH: (e.at - m.act) / H, sid: s.id });
         }
       }
     }
@@ -79,12 +79,13 @@ export function osErrors(ships: Iterable<ShipmentState>, project: (events: Kerne
   for (const s of ships) {
     if (s.actualDelivery == null) continue;
     const main = s.legs.find((l) => l.mode === primaryMode(s)) ?? s.legs[0];
+    const lane = laneName(main.from, main.to);
     for (const lead of leadsH) {
       const asOf = s.actualDelivery - lead * H;
       if (asOf <= s.createdAt) continue;
       const then = project(s.events, asOf);
       if (!then || then.actualDelivery != null) continue;
-      out.push({ who: 'OS', lane: laneName(main.from, main.to), leadH: lead, errH: (then.predictedEta - s.actualDelivery) / H, sid: s.id });
+      out.push({ who: 'OS', lane, leadH: lead, errH: (then.predictedEta - s.actualDelivery) / H, sid: s.id });
     }
   }
   return out;
