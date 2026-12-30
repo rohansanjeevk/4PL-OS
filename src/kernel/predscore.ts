@@ -174,9 +174,7 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
   // bookings — is gathered in this one pass over the ~105,000 events at 10,000 shipments,
   // where each used to be a scan of its own (#1472). The collections stand in recorded order,
   // first or last writing winning as each scan left it; a log that is not in recorded order
-  // is sorted and gathered again, so nothing below can tell the difference. When nothing is
-  // cut, the log itself is handed to the projections (none of them writes to it) instead of
-  // a copy of it
+  // is sorted and gathered again, so nothing below can tell the difference
   let byShip = new Map<string, KernelEvent[]>();
   let plansOf = new Map<string, Ev<'SHIPMENT_CREATED'>['plan']>();
   let turns: KernelEvent[] = [];
@@ -189,11 +187,22 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
   let raised = new Map<string, number>();
   let shipOf = new Map<string, string>();
   let disputeEvents: (Ev<'INVOICE_LINE_OVERRIDE'> | Ev<'INVOICE_DISPUTED'>)[] = [];
+  // the six projections below (kept, plans, agents, recoveries, judged, bookings) each used to
+  // scan the whole log, and at 10,000 shipments ~105,000 events are mostly a shipment's own
+  // story — milestones, its creation, lines received, its POD — which none of them reads
+  // (that story is gathered by shipment above). They are handed the rest, in recorded order,
+  // gathered in this same pass, so each scan is over what it can act on (#1472)
+  let rest: KernelEvent[] = [];
   const collect = (e: KernelEvent) => {
     const held = byShip.get(e.shipmentId);
     if (held) held.push(e);
     else byShip.set(e.shipmentId, [e]);
+    if (e.type !== 'MILESTONE' && e.type !== 'SHIPMENT_CREATED' && e.type !== 'LINES_RECEIVED' && e.type !== 'POD_UPLOADED') rest.push(e);
     switch (e.type) {
+      case 'MILESTONE':
+      case 'LINES_RECEIVED':
+      case 'POD_UPLOADED':
+        break;
       case 'SHIPMENT_CREATED':
         if (!plansOf.has(e.shipmentId)) plansOf.set(e.shipmentId, e.plan);
         break;
@@ -243,9 +252,8 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
     prev = e;
     collect(e);
   }
-  let events: KernelEvent[];
   if (!ordered) {
-    events = (cut ?? [...log]).sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1));
+    const events = (cut ?? [...log]).sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1));
     byShip = new Map();
     plansOf = new Map();
     turns = [];
@@ -258,8 +266,9 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
     raised = new Map();
     shipOf = new Map();
     disputeEvents = [];
+    rest = [];
     for (const e of events) collect(e);
-  } else events = cut ?? (log as KernelEvent[]);
+  }
   const out: Scored[] = [];
   // every claim handed here was made for this one scoring, so its fate is set on it rather than
   // copying the claim to add it (#1472)
@@ -321,7 +330,7 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
   };
 
   // ---------- arrival times: kept as said where the log holds them (#1447), else rebuilt ----------
-  const kept = projectKept(events);
+  const kept = projectKept(rest);
   // the built-in rule is a pure fold of a shipment's own events; a learned or evolved predictor in use is not
   // (`turns`, gathered above, is every LEARNED_ETA_/MODULE_/FINAL_ event in recorded order)
   const inUse = new Map<number, { evolved: boolean; modes: string[] }>();
@@ -347,19 +356,20 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
   for (const [sid, evs] of byShip) {
     const plan = planOf(sid);
     if (!plan) continue;
-    const plannedAt = plan.legs[plan.legs.length - 1]?.milestones.slice(-1)[0]?.plannedAt;
+    const lastLeg = plan.legs[plan.legs.length - 1];
+    const plannedAt = lastLeg?.milestones[lastLeg.milestones.length - 1]?.plannedAt;
     if (!Number.isFinite(plannedAt)) continue;
     for (const [row, leadH] of [['arrival72', 72], ['arrival24', 24]] as const) {
       const saidAt = plannedAt! - leadH * H;
       if (saidAt > now || evs[0].recordedAt > saidAt) continue;
-      const held = kept.get(`pred|${sid}|${leadH}`);
+      const held = kept.size ? kept.get(`pred|${sid}|${leadH}`) : undefined;
       const then = held ? null : at(sid, saidAt);
       if (!held && (!then || then.actualDelivery != null)) continue;
       const predicted = held ? held.predictedAt : then!.predictedEta;
       const c: Claim = { id: `${row}|${sid}`, row, saidAt: held ? held.saidAt : saidAt, ref: plan.ref, ...about(sid), at: predicted, said: `Delivery on ${day(predicted)}${held && held.predictor !== 'builtin' ? ` (${held.predictor})` : ''}` };
       if (!held) {
         const by = predictorAt(saidAt);
-        if (by.evolved || by.modes.includes(primaryMode(then!))) {
+        if (by.evolved || (by.modes.length && by.modes.includes(primaryMode(then!)))) {
           add({ ...c, at: undefined, said: 'Not kept' }, { state: 'apart', why: 'Another predictor was in use then, and what it said was not kept.' });
           continue;
         }
@@ -390,7 +400,7 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
     else add(c, { state: onTime(l.s) ? 'wrong' : 'right', why: lateBy(l.s) });
   }
 
-  const plans = projectPlans(events as KernelEvent[]).map((p) => ({ p, at: 0 }));
+  const plans = projectPlans(rest).map((p) => ({ p, at: 0 }));
   for (const x of plans) x.at = planAt.get(x.p.id) ?? x.p.createdAt;
   plans.sort((a, b) => a.at - b.at || (a.p.id < b.p.id ? -1 : 1));
   // several plans can name one shipment: the last one decided counts, else the last one made
@@ -441,7 +451,7 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
   }
   // the exceptions desk: its own record of how each action turned out. What it did in shadow is left out: nobody may see
   // an answer before deciding, and agreeing with a person is not the same as being right
-  for (const p of projectAgents(events).proposals.values()) {
+  for (const p of projectAgents(rest).proposals.values()) {
     if (p.duty !== 'lead.exceptions' || p.shadow) continue;
     const c: Claim = { id: `desk|${p.id}`, row: 'desk', saidAt: p.at, ref: p.target.ref, ...(p.target.shipmentId ? about(p.target.shipmentId) : {}), said: p.title };
     if (p.status === 'refused' || p.status === 'changed') add(c, { state: 'refused', without: 'unknown', why: p.status === 'changed' ? 'A person did something else.' : 'Refused. The log does not say how it would have gone.' });
@@ -452,7 +462,7 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
   }
 
   // ---------- invoice findings ----------
-  const cases = projectRecoveries(events as KernelEvent[], now).cases;
+  const cases = projectRecoveries(rest, now).cases;
   // cases by the invoice they touch, once (#1472): every disputed invoice and every flagged
   // line used to rescan every case. A case stands once per invoice it touches, in case order,
   // as the scan returned it
@@ -497,7 +507,7 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
   }
 
   // lines the audit flagged, as judged on the day (#1447): the kept judgement, not today's contract
-  for (const j of projectJudged(events).values()) {
+  for (const j of projectJudged(rest).values()) {
     const inv = invoices.get(j.invoiceId);
     for (const ln of j.lines) {
       if (ln.status === 'ok' || ln.status === 'pass' || ln.status === 'under' || ln.status === 'accepted') continue;
@@ -514,7 +524,7 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
   }
 
   // ---------- bookings ----------
-  for (const p of projectBookings(events).proposals.values()) {
+  for (const p of projectBookings(rest).proposals.values()) {
     const sid = shipOf.get(p.loadId);
     const need = Number.isFinite(p.requiredAt) ? p.requiredAt : undefined;
     const base = { saidAt: p.at, ref: p.loadRef };
