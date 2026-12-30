@@ -47,10 +47,13 @@ for (const [client, want] of [['VEL', '36754a79'], ['KES', 'd3e2d581'], ['AUR', 
 const delivered = list.filter((s) => s.actualDelivery != null);
 const light = (evs: KernelEvent[], asOf: number) => predictedEtaAsOf(evs, now, asOf) as ShipmentState | undefined;
 const osAll = osErrors(delivered, light);
-ok('seeded OS errors, all delivered, unchanged', osAll.length === 3987 && hash(JSON.stringify(osAll)) === '76957aad', `${osAll.length} ${hash(JSON.stringify(osAll))}`);
+// #1447, by design: the replay anchors 72/24 h before the planned delivery (the predkeep
+// moments), not the actual, so both OS hashes and counts move on purpose (see
+// scale1472predtest); the light replay still matches the fold below.
+ok('seeded OS errors, all delivered, at the planned-date anchor (#1447)', osAll.length === 3979 && hash(JSON.stringify(osAll)) === '8f2f2069', `${osAll.length} ${hash(JSON.stringify(osAll))}`);
 const win30 = delivered.filter((s) => s.actualDelivery! >= now - 30 * D && s.actualDelivery! < now);
 const os30 = osErrors(win30, light);
-ok('seeded OS errors, 30-day window, unchanged', os30.length === 648 && hash(JSON.stringify(os30)) === 'f7e3334a', `${os30.length} ${hash(JSON.stringify(os30))}`);
+ok('seeded OS errors, 30-day window, at the planned-date anchor (#1447)', os30.length === 646 && hash(JSON.stringify(os30)) === '648ef529', `${os30.length} ${hash(JSON.stringify(os30))}`);
 // the light replay is the fold's two figures on the seeded logs themselves, both leads
 ok('light replay matches the fold on seeded shipments', delivered.slice(0, 60).every((s) =>
   [72, 24].every((lead) => {
