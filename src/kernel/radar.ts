@@ -7,6 +7,7 @@ import type { KernelEvent, MilestoneCode, Mode, Severity, ShipmentState } from '
 import type { RuleHit } from './rules';
 import { CLIENT, LOC, PARTY } from './ref';
 import { shipSla } from './sla';
+import { sortedNums } from './stats';
 import { D, H } from './ids';
 import { PROFILES } from './sim';
 import type { Shock, World } from './world';
@@ -316,7 +317,7 @@ interface Base {
 }
 const median = (xs: number[]) => {
   if (!xs.length) return 0;
-  const a = [...xs].sort((x, y) => x - y);
+  const a = sortedNums(xs);
   const m = a.length >> 1;
   return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
 };

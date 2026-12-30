@@ -13,9 +13,19 @@ export function wilson(k: number, n: number): [number, number] {
   return [Math.max(0, (c - w) / d), Math.min(1, (c + w) / d)];
 }
 /** Range for a median from the order statistics around it (distribution-free). */
-export function medianRange(s: number[]): [number, number] | null {
+export function medianRange(s: ArrayLike<number>): [number, number] | null {
   const n = s.length;
   if (n < 6) return null;
   const h = 0.98 * Math.sqrt(n);
   return [s[Math.max(0, Math.floor(n / 2 - h))], s[Math.min(n - 1, Math.ceil(n / 2 + h))]];
+}
+
+/** Numbers in ascending order, for a median or quantile. A typed array sorts
+ * numbers natively, without a comparator call per pair — at 10,000 shipments
+ * the comparator sorts behind the process map, analytics and radar medians
+ * were a measurable slice of each tab (#1472). Anything non-finite keeps the
+ * comparator sort exactly, NaN placement included. */
+export function sortedNums(a: number[]): ArrayLike<number> {
+  for (const x of a) if (!Number.isFinite(x)) return [...a].sort((x, y) => x - y);
+  return Float64Array.from(a).sort();
 }

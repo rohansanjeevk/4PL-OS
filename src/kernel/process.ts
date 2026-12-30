@@ -14,6 +14,7 @@ import { MILESTONE_LABEL, PARTY } from './ref';
 import { LEVER } from './mitigate';
 import { delayLimitH } from './sla';
 import { wilson, type Row } from './metrics';
+import { sortedNums } from './stats';
 
 const H = 36e5;
 export { delayLimitH };
@@ -85,6 +86,16 @@ export function plannedPath(s: ShipmentState): string[] {
   return s.legs.flatMap((l, i) => l.milestones.map((m) => `m|${g[i]}|${m.code}`));
 }
 const REWORK = new Set(['REROUTED', 'DOCS_SUBMITTED', 'DATA_CORRECTED']);
+// steps are usually built in time order already (legs in order, news as it
+// arrived); sorting 10,000 shipments' handfuls of steps cost more than the
+// check that they are ordered, and an ordered list sorts to itself (#1472)
+const sortByAtOrd = <T extends { at: number; ord: number }>(a: T[]) => {
+  for (let i = 1; i < a.length; i++)
+    if (!Number.isFinite(a[i].at) || !Number.isFinite(a[i - 1].at) || a[i].at < a[i - 1].at || (a[i].at === a[i - 1].at && a[i].ord < a[i - 1].ord)) {
+      a.sort((x, y) => x.at - y.at || x.ord - y.ord);
+      return;
+    }
+};
 /** What actually happened, in the order it happened. Repeats of the same step in a row are one step. */
 export function trace(s: ShipmentState): Step[] {
   const g = legGroups(s);
@@ -112,13 +123,13 @@ export function trace(s: ShipmentState): Step[] {
   }
   for (const mt of s.mitigations ?? []) raw.push({ node: `a|${mt.kind}`, at: mt.at, kind: 'action', legSeq: mt.legSeq, ord: mt.legSeq * 100 - 0.3 });
   // a revised time is a further delay only when it is later than the shipment was already known to be running
-  news.sort((a, b) => a.at - b.at || a.ord - b.ord);
+  sortByAtOrd(news);
   let late = 0;
   for (const n of news) {
     if (!n.actual && n.lateH - late > delayLimitH(s.legs[n.legIdx].mode)) raw.push({ node: `d|${g[n.legIdx]}`, at: n.at, kind: 'delay', legSeq: s.legs[n.legIdx].seq, ord: n.ord });
     late = n.lateH;
   }
-  raw.sort((a, b) => a.at - b.at || a.ord - b.ord);
+  sortByAtOrd(raw);
   const out: Step[] = [];
   for (const r of raw) if (!out.length || out[out.length - 1].node !== r.node) out.push({ node: r.node, at: r.at, kind: r.kind, legSeq: r.legSeq });
   return out;
@@ -153,13 +164,13 @@ export function checkLegs(s: ShipmentState, steps: Step[] = trace(s)): LegCheck[
 }
 
 // ---------- all shipments in view ----------
-const quant = (s: number[], p: number) => {
+const quant = (s: ArrayLike<number>, p: number) => {
   if (!s.length) return NaN;
   const i = (s.length - 1) * p;
   const lo = Math.floor(i);
   return s[lo] + (s[Math.min(s.length - 1, lo + 1)] - s[lo]) * (i - lo);
 };
-const asc = (a: number[]) => [...a].sort((x, y) => x - y);
+const asc = sortedNums;
 
 export interface PNode extends NodeName {
   id: string;
