@@ -20,36 +20,33 @@ export interface Snapshot {
   cache: Map<string, { n: number; last: string; hash: number; at: number; state: ShipmentState }>;
 }
 
-const idsHash = (evs: KernelEvent[]) => {
-  let h = 0x811c9dc5;
-  for (const e of evs) {
-    h = Math.imul(h ^ (e.recordedAt | 0), 0x01000193);
-    h = Math.imul(h ^ (e.id.length * 131 + (e.id.charCodeAt(0) || 0) * 17 + (e.id.charCodeAt(e.id.length - 1) || 0)), 0x01000193);
-  }
-  return h >>> 0;
-};
+type Prepared = Map<string, { evs: KernelEvent[]; last: string; hash: number }>;
 
-function group(events: KernelEvent[]) {
-  const byShip = new Map<string, KernelEvent[]>();
+// Group the log by shipment and fingerprint each shipment’s events in the same pass (#1472): the
+// coarse clock re-projects every five minutes over an unchanged log, and grouping plus hashing the
+// whole log again was the largest part of that idle tick at 10,000 shipments.
+function prepare(events: KernelEvent[]): Prepared {
+  const byShip: Prepared = new Map();
   for (const e of events) {
     let a = byShip.get(e.shipmentId);
-    if (!a) byShip.set(e.shipmentId, (a = []));
-    a.push(e);
+    if (!a) byShip.set(e.shipmentId, (a = { evs: [], last: e.id, hash: 0x811c9dc5 }));
+    a.evs.push(e);
+    a.last = e.id;
+    a.hash = Math.imul(a.hash ^ (e.recordedAt | 0), 0x01000193);
+    a.hash = Math.imul(a.hash ^ (e.id.length * 131 + (e.id.charCodeAt(0) || 0) * 17 + (e.id.charCodeAt(e.id.length - 1) || 0)), 0x01000193);
   }
+  for (const a of byShip.values()) a.hash >>>= 0;
   return byShip;
 }
 
-/** Project, reusing delivered shipments from the snapshot whose events have not changed; returns the map and the next snapshot. */
-export function projectWith(snap: Snapshot | null, events: KernelEvent[], now: number, cfg?: LearnedConfig): { ships: Map<string, ShipmentState>; snap: Snapshot; reused: number } {
+function projectPrepared(snap: Snapshot | null, prepared: Prepared, now: number, cfg?: LearnedConfig): { ships: Map<string, ShipmentState>; snap: Snapshot; reused: number } {
   const c = cfg ?? active();
   const prev = snap && snap.cfg === c ? snap.cache : null;
   const out = new Map<string, ShipmentState>();
   const folded: Snapshot['folded'] = new Map();
   const cache: Snapshot['cache'] = new Map();
   let reused = 0;
-  for (const [id, evs] of group(events)) {
-    const last = evs[evs.length - 1].id;
-    const hash = idsHash(evs);
+  for (const [id, { evs, last, hash }] of prepared) {
     const p = prev?.get(id);
     let s: ShipmentState | null;
     // same events (count, last id and the id hash, so a mid-list replacement counts) and, for a
@@ -65,14 +62,25 @@ export function projectWith(snap: Snapshot | null, events: KernelEvent[], now: n
   }
   return { ships: out, snap: { at: now, cfg: c, folded, cache }, reused };
 }
+
+/** Project, reusing delivered shipments from the snapshot whose events have not changed; returns the map and the next snapshot. */
+export function projectWith(snap: Snapshot | null, events: KernelEvent[], now: number, cfg?: LearnedConfig): { ships: Map<string, ShipmentState>; snap: Snapshot; reused: number } {
+  return projectPrepared(snap, prepare(events), now, cfg);
+}
 export const snapshot = (events: KernelEvent[], now: number, cfg?: LearnedConfig) => projectWith(null, events, now, cfg).snap;
 export const projectFrom = (snap: Snapshot, events: KernelEvent[], now: number, cfg?: LearnedConfig) => projectWith(snap, events, now, cfg).ships;
 
 /** A projector that remembers its last snapshot, for the kernel's main projection. */
 export function makeProjector() {
   let snap: Snapshot | null = null;
+  // the kernel hands over the same log array until an event lands, so its grouping and fingerprints
+  // are kept by identity: a coarse-clock tick over an unchanged log then refolds only the shipments
+  // still moving, instead of regrouping every event (#1472). A new array is always regrouped, even
+  // one of the same length, so a divergent log can never read the previous grouping.
+  let kept: { events: KernelEvent[]; prepared: Prepared } | null = null;
   return (events: KernelEvent[], now: number, cfg?: LearnedConfig) => {
-    const r = projectWith(snap, events, now, cfg);
+    if (!kept || kept.events !== events) kept = { events, prepared: prepare(events) };
+    const r = projectPrepared(snap, kept.prepared, now, cfg);
     snap = r.snap;
     return { ships: r.ships, reused: r.reused };
   };
