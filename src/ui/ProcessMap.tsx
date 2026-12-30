@@ -211,6 +211,7 @@ export function ProcessMapView({ f, ships }: { f: Filter; ships: Map<string, Shi
   const [colour, setColour] = useState<Colour>('time');
   const [sel, setSel] = useState<Sel | null>(null);
   const [allVariants, setAllVariants] = useState(false);
+  const [allEdges, setAllEdges] = useState(false);
   const [table, setTable] = useState(false);
 
   const all = useMemo(() => buildRows(f, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads), [f, ships, k.exceptions, k.contractFor, k.orders, k.loads]);
@@ -392,7 +393,7 @@ export function ProcessMapView({ f, ships }: { f: Filter; ships: Map<string, Shi
                 </tr>
               </thead>
               <tbody>
-                {map.edges.map((e) => (
+                {(allEdges ? map.edges : map.edges.slice(0, 50)).map((e) => (
                   <tr key={e.key} className={cx('cursor-pointer hover:bg-raise', is('edge', e.key) && 'bg-sel')} {...rowOpen(() => toggle('edge', e.key))}>
                     <td className={cell}>{nodeTitle(e.from)}</td>
                     <td className={cell}>{nodeTitle(e.to)}</td>
@@ -407,6 +408,12 @@ export function ProcessMapView({ f, ships }: { f: Filter; ships: Map<string, Shi
                 ))}
               </tbody>
             </table>
+            {map.edges.length > 50 && (
+              <div className="flex items-center gap-3 py-1.5 text-[12px] text-muted">
+                <span>{allEdges ? `All ${map.edges.length} connections.` : `The first 50 of ${map.edges.length} connections.`}</span>
+                <Btn onClick={() => setAllEdges((x) => !x)}>{allEdges ? 'Show fewer' : `Show all ${map.edges.length}`}</Btn>
+              </div>
+            )}
           </div>
         )}
       </section>

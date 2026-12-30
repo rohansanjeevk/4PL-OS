@@ -268,8 +268,13 @@ function ErrorChart({ rows }: { rows: Row[] }) {
 function ArrivalRanges() {
   const k = useKernel();
   const { cal, check, errs, adaptive } = useArrival();
-  const inTransit = [...k.shipments.values()].filter((s) => s.actualDelivery == null);
-  const ranged = inTransit.map((s) => rangeFor(s, cal, k.now)).filter((x): x is NonNullable<typeof x> => !!x);
+  // ranges move by the hour, not every clock tick (#1472): memo the in-transit sweep
+  const slot = Math.floor(k.now / 3600_000);
+  const { inTransit, ranged } = useMemo(() => {
+    const live = [...k.shipments.values()].filter((s) => s.actualDelivery == null);
+    return { inTransit: live, ranged: live.map((s) => rangeFor(s, cal, k.now)).filter((x): x is NonNullable<typeof x> => !!x) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [k.shipments, cal, slot]);
   const c = Math.round(COVERAGE * 100);
   const width = (r: { lo: number; hi: number }) => (r.hi - r.lo) / 3600_000;
   const med = (xs: number[]) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] : null);
