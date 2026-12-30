@@ -76,6 +76,48 @@ export function nodeName(id: string): NodeName {
   if (t === 'a') return { kind: 'action', label: ACTION_LABEL[a] ?? a, group: 'Intervention', groupId: 'a' };
   return { kind: 'pod', label: 'Proof of delivery', group: 'Later', groupId: 'p' };
 }
+// Step names are a small closed set in practice — a handful of leg groups by
+// a handful of milestone codes, disruption and action kinds — but the process
+// map built the name string again for every milestone of every shipment and
+// hashed it into its intern map, twice over (trace and planned path). The
+// names are kept here, keyed by the group and code strings already in hand,
+// so a repeat is two map reads on short strings and the intern map sees the
+// same string object every time. The cache is capped: a log inventing
+// endless groups or codes simply stops adding to it, and the names it hands
+// out are the same strings either way (#1472).
+const NAME_CACHE_CAP = 8192;
+let nameCacheSize = 0;
+const milestoneNames = new Map<string, Map<string, string>>();
+const delayNames = new Map<string, string>();
+const disruptionNames = new Map<string, string>();
+const actionNames = new Map<string, string>();
+const milestoneNode = (group: string, code: string): string => {
+  let byCode = milestoneNames.get(group);
+  if (!byCode) {
+    if (nameCacheSize >= NAME_CACHE_CAP) return `m|${group}|${code}`;
+    milestoneNames.set(group, (byCode = new Map()));
+  }
+  let name = byCode.get(code);
+  if (name === undefined) {
+    name = `m|${group}|${code}`;
+    if (nameCacheSize < NAME_CACHE_CAP) {
+      byCode.set(code, name);
+      nameCacheSize++;
+    }
+  }
+  return name;
+};
+const prefixedNode = (cache: Map<string, string>, prefix: string, key: string): string => {
+  let name = cache.get(key);
+  if (name === undefined) {
+    name = `${prefix}|${key}`;
+    if (nameCacheSize < NAME_CACHE_CAP) {
+      cache.set(key, name);
+      nameCacheSize++;
+    }
+  }
+  return name;
+};
 const full = (id: string) => {
   const n = nodeName(id);
   return n.kind === 'milestone' || n.kind === 'delay' ? `${n.label} (${n.group.toLowerCase()})` : n.label;
@@ -87,7 +129,7 @@ export const nodeTitle = full;
 export function plannedPath(s: ShipmentState): string[] {
   return plannedPathG(s, legGroups(s));
 }
-const plannedPathG = (s: ShipmentState, g: string[]): string[] => s.legs.flatMap((l, i) => l.milestones.map((m) => `m|${g[i]}|${m.code}`));
+const plannedPathG = (s: ShipmentState, g: string[]): string[] => s.legs.flatMap((l, i) => l.milestones.map((m) => milestoneNode(g[i], m.code)));
 const REWORK = new Set(['REROUTED', 'DOCS_SUBMITTED', 'DATA_CORRECTED']);
 // steps are usually built in time order already (legs in order, news as it
 // arrived); sorting 10,000 shipments' handfuls of steps cost more than the
@@ -110,7 +152,7 @@ function traceG(s: ShipmentState, g: string[]): Step[] {
   s.legs.forEach((l, li) =>
     l.milestones.forEach((m, mi) => {
       if (m.act == null) return;
-      raw.push({ node: `m|${g[li]}|${m.code}`, at: m.act, kind: 'milestone', legSeq: l.seq, ord: li * 100 + mi });
+      raw.push({ node: milestoneNode(g[li], m.code), at: m.act, kind: 'milestone', legSeq: l.seq, ord: li * 100 + mi });
       news.push({ at: m.act, lateH: (m.act - m.plannedAt) / H, actual: true, legIdx: li, ord: li * 100 + mi });
     }),
   );
@@ -122,16 +164,16 @@ function traceG(s: ShipmentState, g: string[]): Step[] {
       const m = s.legs[li].milestones[mi];
       if (m.act != null && e.occurredAt >= m.act) continue; // not news: the step had already happened
       news.push({ at: e.occurredAt, lateH: (e.at - m.plannedAt) / H, actual: false, legIdx: li, ord: li * 100 + mi - 0.5 });
-    } else if (e.type === 'DISRUPTION') raw.push({ node: `x|${e.kind}`, at: e.occurredAt, kind: 'disruption', legSeq: e.legSeq, ord: e.legSeq * 100 - 0.4 });
-    else if (e.type === 'EXC_RESOLVE' && REWORK.has(e.reason)) raw.push({ node: `a|${e.reason}`, at: e.occurredAt, kind: 'action', legSeq: 0, ord: 1e6 });
+    } else if (e.type === 'DISRUPTION') raw.push({ node: prefixedNode(disruptionNames, 'x', e.kind), at: e.occurredAt, kind: 'disruption', legSeq: e.legSeq, ord: e.legSeq * 100 - 0.4 });
+    else if (e.type === 'EXC_RESOLVE' && REWORK.has(e.reason)) raw.push({ node: prefixedNode(actionNames, 'a', e.reason), at: e.occurredAt, kind: 'action', legSeq: 0, ord: 1e6 });
     else if (e.type === 'POD_UPLOADED') raw.push({ node: 'p|POD', at: e.occurredAt, kind: 'pod', legSeq: e.legSeq, ord: 1e7 });
   }
-  for (const mt of s.mitigations ?? []) raw.push({ node: `a|${mt.kind}`, at: mt.at, kind: 'action', legSeq: mt.legSeq, ord: mt.legSeq * 100 - 0.3 });
+  for (const mt of s.mitigations ?? []) raw.push({ node: prefixedNode(actionNames, 'a', mt.kind), at: mt.at, kind: 'action', legSeq: mt.legSeq, ord: mt.legSeq * 100 - 0.3 });
   // a revised time is a further delay only when it is later than the shipment was already known to be running
   sortByAtOrd(news);
   let late = 0;
   for (const n of news) {
-    if (!n.actual && n.lateH - late > delayLimitH(s.legs[n.legIdx].mode)) raw.push({ node: `d|${g[n.legIdx]}`, at: n.at, kind: 'delay', legSeq: s.legs[n.legIdx].seq, ord: n.ord });
+    if (!n.actual && n.lateH - late > delayLimitH(s.legs[n.legIdx].mode)) raw.push({ node: prefixedNode(delayNames, 'd', g[n.legIdx]), at: n.at, kind: 'delay', legSeq: s.legs[n.legIdx].seq, ord: n.ord });
     late = n.lateH;
   }
   sortByAtOrd(raw);
@@ -151,12 +193,31 @@ export interface LegCheck {
 }
 /** Each leg against its plan. The shipment must be delivered: only then is an unreported step known to be missing. */
 export function checkLegs(s: ShipmentState, steps: Step[] = trace(s)): LegCheck[] {
-  // delays and other events counted by leg in one walk, not a filter per leg (#1472)
-  const delaysBy = new Map<number, number>();
-  const eventsBy = new Map<number, number>();
+  // delays and other events counted by leg in one walk, not a filter per leg
+  // (#1472); a shipment has a handful of legs, so the counts sit in parallel
+  // lists searched by leg seq rather than two maps built per shipment
+  const countSeq: number[] = [];
+  let nanDelay = 0;
+  let nanEvent = 0;
+  const countDelay: number[] = [];
+  const countEvent: number[] = [];
   for (const x of steps) {
-    if (x.kind === 'delay') delaysBy.set(x.legSeq, (delaysBy.get(x.legSeq) ?? 0) + 1);
-    else if (x.kind === 'disruption' || x.kind === 'action') eventsBy.set(x.legSeq, (eventsBy.get(x.legSeq) ?? 0) + 1);
+    if (x.kind !== 'delay' && x.kind !== 'disruption' && x.kind !== 'action') continue;
+    // a NaN leg seq keyed a map before; indexOf never finds it, so it counts apart
+    if (x.legSeq !== x.legSeq) {
+      if (x.kind === 'delay') nanDelay++;
+      else nanEvent++;
+      continue;
+    }
+    let i = countSeq.indexOf(x.legSeq);
+    if (i < 0) {
+      i = countSeq.length;
+      countSeq.push(x.legSeq);
+      countDelay.push(0);
+      countEvent.push(0);
+    }
+    if (x.kind === 'delay') countDelay[i]++;
+    else countEvent[i]++;
   }
   let prev = -Infinity;
   return s.legs.map((l) => {
@@ -169,8 +230,9 @@ export function checkLegs(s: ShipmentState, steps: Step[] = trace(s)): LegCheck[
         prev = Math.max(prev, m.act);
       }
     }
-    const delays = delaysBy.get(l.seq) ?? 0;
-    const events = eventsBy.get(l.seq) ?? 0;
+    const ci = countSeq.indexOf(l.seq);
+    const delays = l.seq !== l.seq ? nanDelay : ci < 0 ? 0 : countDelay[ci];
+    const events = l.seq !== l.seq ? nanEvent : ci < 0 ? 0 : countEvent[ci];
     return { legSeq: l.seq, partyId: l.partyId, missing, outOfOrder, delays, events, off: missing.length + outOfOrder.length + delays + events > 0 };
   });
 }
@@ -250,7 +312,7 @@ const list = (a: string[]) => (a.length <= 1 ? a.join('') : `${a.slice(0, -1).jo
 function noteFor(s: ShipmentState, steps: Step[], checks: LegCheck[]): string {
   const g = legGroups(s);
   const parts: string[] = [];
-  const name = (li: number, c: MilestoneCode) => full(`m|${g[li]}|${c}`).toLowerCase();
+  const name = (li: number, c: MilestoneCode) => full(milestoneNode(g[li], c)).toLowerCase();
   const miss = checks.flatMap((c, li) => c.missing.map((m) => name(li, m)));
   if (miss.length) parts.push(`${list(miss)} not reported`);
   const ooo = checks.flatMap((c, li) => c.outOfOrder.map((m) => name(li, m)));
@@ -332,19 +394,27 @@ export function processMap(rows: Row[]): ProcessMap {
     const g = legGroups(s);
     const steps = traceG(s, g);
     if (!steps.length) continue;
-    const plan = plannedPathG(s, g);
-    const planIx = plan.map(intern);
-    // planned hours between consecutive planned steps of this shipment, kept
-    // as parallel lists and searched from the end, as the map kept the last
-    const flat = s.legs.flatMap((l) => l.milestones);
+    // the planned sequence interned straight off the legs, with the planned
+    // hours between consecutive planned steps kept as parallel lists and
+    // searched from the end, as the map kept the last (#1472)
+    const planIx: number[] = [];
     const gapPair: number[] = [];
     const gapH: number[] = [];
-    for (let i = 1; i < plan.length; i++) {
-      gapPair.push(planIx[i - 1] * 4294967296 + planIx[i]);
-      gapH.push((flat[i].plannedAt - flat[i - 1].plannedAt) / H);
-      edge(planIx[i - 1], planIx[i]).planned = true;
-    }
-    for (const p of planIx) nodes[p].planned = true;
+    let prevIx = -1;
+    let prevPlannedAt = 0;
+    for (let li = 0; li < s.legs.length; li++)
+      for (const m of s.legs[li].milestones) {
+        const ix = intern(milestoneNode(g[li], m.code));
+        planIx.push(ix);
+        nodes[ix].planned = true;
+        if (prevIx >= 0) {
+          gapPair.push(prevIx * 4294967296 + ix);
+          gapH.push((m.plannedAt - prevPlannedAt) / H);
+          edge(prevIx, ix).planned = true;
+        }
+        prevIx = ix;
+        prevPlannedAt = m.plannedAt;
+      }
     const seqIx: number[] = new Array(steps.length);
     for (let i = 0; i < steps.length; i++) {
       const st = steps[i];
@@ -397,7 +467,7 @@ export function processMap(rows: Row[]): ProcessMap {
     if (!v) {
       const seq = steps.map((x) => x.node);
       v = {
-        key: `${plan.join('>')}||${seq.join('>')}`,
+        key: `${planIx.map((ix) => nodeNames[ix]).join('>')}||${seq.join('>')}`,
         nodes: seq,
         planIx,
         seqIx,
