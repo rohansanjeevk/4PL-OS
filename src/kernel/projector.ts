@@ -27,61 +27,68 @@ export function flatten(docs: RawDoc[]): KernelEvent[] {
 // Order by recordedAt, ties by id (#1472). At 10,000 shipments this runs on
 // every docs change over ~105,000 events of many shapes, and a comparator
 // sort over those objects was the largest shared cost behind My work's first
-// open and idle long tasks. Non-negative finite times order exactly by their
-// float64 bits, so four radix passes do it without comparisons; a time
-// outside that (never written by the app) keeps the plain sort.
+// open and idle long tasks. The whole-millisecond part of each time, from
+// the earliest, orders exactly in 12-bit radix passes over the integer key
+// — three passes for a span under 2^36 ms (about 2.2 years), more only for
+// a wider span, and only the index array moves; events inside one whole
+// millisecond (simulated times carry a fraction) then order by their exact
+// time and id. A time that is not finite (never written by the app) keeps
+// the plain sort.
 function orderEvents(evs: KernelEvent[]): KernelEvent[] {
   const n = evs.length;
-  const buf = new ArrayBuffer(8);
-  const f = new Float64Array(buf);
-  const u = new Uint32Array(buf);
-  let lo = new Uint32Array(n);
-  let hi = new Uint32Array(n);
-  let idx = new Uint32Array(n);
+  let min = Infinity;
+  let max = -Infinity;
   for (let i = 0; i < n; i++) {
     const t = evs[i].recordedAt;
-    if (!(t >= 0) || !Number.isFinite(t)) return evs.sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1));
-    f[0] = t;
-    lo[i] = u[0];
-    hi[i] = u[1];
+    if (!Number.isFinite(t)) return evs.sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1));
+    if (t < min) min = t;
+    if (t > max) max = t;
+  }
+  const minMs = Math.floor(min);
+  const span = Math.floor(max) - minMs;
+  if (!(span < 9007199254740992)) return evs.sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1));
+  const lo = new Uint32Array(n);
+  const hi = new Uint32Array(n);
+  let idx = new Uint32Array(n);
+  let idx2 = new Uint32Array(n);
+  const dig = new Uint16Array(n);
+  for (let i = 0; i < n; i++) {
+    const k = Math.floor(evs[i].recordedAt) - minMs;
+    lo[i] = k >>> 0;
+    hi[i] = Math.floor(k / 4294967296);
     idx[i] = i;
   }
-  let lo2 = new Uint32Array(n);
-  let hi2 = new Uint32Array(n);
-  let idx2 = new Uint32Array(n);
-  const count = new Uint32Array(65536);
-  const pass = (key: Uint32Array, shift: number) => {
+  const count = new Uint32Array(4096);
+  const passes = span < 4096 ? 1 : span < 16777216 ? 2 : span < 68719476736 ? 3 : span < 281474976710656 ? 4 : 5;
+  for (let pass = 0; pass < passes; pass++) {
     count.fill(0);
-    for (let i = 0; i < n; i++) count[(key[i] >>> shift) & 0xffff]++;
+    if (pass === 0) for (let i = 0; i < n; i++) { const d = lo[idx[i]] & 4095; dig[i] = d; count[d]++; }
+    else if (pass === 1) for (let i = 0; i < n; i++) { const d = (lo[idx[i]] >>> 12) & 4095; dig[i] = d; count[d]++; }
+    else if (pass === 2) for (let i = 0; i < n; i++) { const d = ((lo[idx[i]] >>> 24) | (hi[idx[i]] << 8)) & 4095; dig[i] = d; count[d]++; }
+    else if (pass === 3) for (let i = 0; i < n; i++) { const d = (hi[idx[i]] >>> 4) & 4095; dig[i] = d; count[d]++; }
+    else for (let i = 0; i < n; i++) { const d = hi[idx[i]] >>> 16; dig[i] = d; count[d]++; }
     let sum = 0;
-    for (let i = 0; i < 65536; i++) {
+    for (let i = 0; i < 4096; i++) {
       const c = count[i];
       count[i] = sum;
       sum += c;
     }
-    for (let i = 0; i < n; i++) {
-      const p = count[(key[i] >>> shift) & 0xffff]++;
-      lo2[p] = lo[i];
-      hi2[p] = hi[i];
-      idx2[p] = idx[i];
-    }
-    [lo, lo2] = [lo2, lo];
-    [hi, hi2] = [hi2, hi];
-    [idx, idx2] = [idx2, idx];
-  };
-  pass(lo, 0);
-  pass(lo, 16);
-  pass(hi, 0);
-  pass(hi, 16);
+    for (let i = 0; i < n; i++) idx2[count[dig[i]]++] = idx[i];
+    const swap = idx;
+    idx = idx2;
+    idx2 = swap;
+  }
   const out: KernelEvent[] = new Array(n);
   for (let i = 0; i < n; i++) out[i] = evs[idx[i]];
-  // same-millisecond ties order by id, as the comparator did; equal ids (a
-  // live and a sandbox copy) keep their log order, the sort being stable
+  // events inside one whole millisecond order by exact time, then id, as
+  // the comparator did; equal times and ids (a live and a sandbox copy)
+  // keep their log order, the sort being stable. The run is read off the
+  // integer keys the radix left in idx order.
   for (let i = 0; i < n; ) {
     let j = i + 1;
-    while (j < n && out[j].recordedAt === out[i].recordedAt) j++;
+    while (j < n && lo[idx[j]] === lo[idx[i]] && hi[idx[j]] === hi[idx[i]]) j++;
     if (j - i > 1) {
-      const run = out.slice(i, j).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      const run = out.slice(i, j).sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
       for (let k = i; k < j; k++) out[k] = run[k - i];
     }
     i = j;
@@ -94,11 +101,19 @@ export function project(events: KernelEvent[], now: number, asOf = Infinity, cfg
   const c = cfg ?? active();
   const out = new Map<string, ShipmentState>();
   const byShip = new Map<string, KernelEvent[]>();
-  for (const e of events) {
-    if (e.recordedAt > asOf) continue;
-    let arr = byShip.get(e.shipmentId);
-    if (!arr) byShip.set(e.shipmentId, (arr = []));
-    arr.push(e);
+  if (asOf === Infinity) {
+    for (const e of events) {
+      let arr = byShip.get(e.shipmentId);
+      if (!arr) byShip.set(e.shipmentId, (arr = []));
+      arr.push(e);
+    }
+  } else {
+    for (const e of events) {
+      if (e.recordedAt > asOf) continue;
+      let arr = byShip.get(e.shipmentId);
+      if (!arr) byShip.set(e.shipmentId, (arr = []));
+      arr.push(e);
+    }
   }
   const t = Math.min(now, asOf);
   for (const [id, evs] of byShip) {
@@ -109,37 +124,52 @@ export function project(events: KernelEvent[], now: number, asOf = Infinity, cfg
 }
 
 export function foldShipment(id: string, evs: KernelEvent[], now: number, cfg: LearnedConfig): ShipmentState | null {
-  const created = evs.find((e) => e.type === 'SHIPMENT_CREATED');
-  if (!created || created.type !== 'SHIPMENT_CREATED') return null;
+  let created: Extract<KernelEvent, { type: 'SHIPMENT_CREATED' }> | undefined;
+  for (const e of evs) {
+    if (e.type === 'SHIPMENT_CREATED') {
+      created = e;
+      break;
+    }
+  }
+  if (!created) return null;
   const plan = created.plan;
   // a shipment has a handful of legs and milestones, and at 10,000 shipments this fold runs
   // tens of thousands of times behind Prediction quality alone (arrival replays, calibration,
   // scoring), so legs and milestones are found by walking those handfuls and the est in force
   // is kept in a list beside the milestones — building three maps per fold was the fold's
-  // allocation cost (#1472)
-  const legs: LegState[] = [];
-  const all: MilestoneState[] = [];
-  const estAt: number[] = []; // recordedAt of the est in force, beside `all`; -1 while none is
-  const legStart: number[] = []; // where each leg's milestones start in `all`
+  // allocation cost (#1472). The lists are sized once from the plan, and the walks are
+  // written out where they are used rather than closed over, so a fold allocates neither
+  // the lookup closures nor a leg-start list: a leg's milestones start where the legs
+  // before it end.
+  const legs: LegState[] = new Array(plan.legs.length);
+  let totalMs = 0;
+  for (const l of plan.legs) totalMs += l.milestones.length;
+  const all: MilestoneState[] = new Array(totalMs);
+  const estAt = new Float64Array(totalMs).fill(-1); // recordedAt of the est in force, beside `all`
   const modes: ShipmentState['modes'] = [];
-  for (const l of plan.legs) {
-    const milestones = l.milestones.map((m) => ({ ...m }));
-    legStart.push(all.length);
-    for (const m of milestones) {
-      all.push(m);
-      estAt.push(-1);
+  let msPos = 0;
+  for (let li = 0; li < plan.legs.length; li++) {
+    const l = plan.legs[li];
+    const milestones: MilestoneState[] = new Array(l.milestones.length);
+    for (let i = 0; i < l.milestones.length; i++) {
+      const m = { ...l.milestones[i] };
+      milestones[i] = m;
+      all[msPos++] = m;
     }
-    legs.push({ ...l, milestones, status: 'planned' });
+    legs[li] = { ...l, milestones, status: 'planned' };
     if (!modes.includes(l.mode)) modes.push(l.mode);
   }
-  // walked from the end, so a repeated seq or code keeps the last one, as the maps did
-  const legAt = (seq: number) => {
-    for (let i = legs.length - 1; i >= 0; i--) if (legs[i].seq === seq) return i;
-    return -1;
-  };
-  const msAt = (li: number, code: string) => {
-    const ms = legs[li].milestones;
-    for (let i = ms.length - 1; i >= 0; i--) if (ms[i].code === code) return legStart[li] + i;
+  // walked from the end, so a repeated seq or code keeps the last one, as the maps did;
+  // returns the milestone's place in `all`, or -1
+  const msIndex = (seq: number, code: string) => {
+    let start = totalMs;
+    for (let li = legs.length - 1; li >= 0; li--) {
+      start -= legs[li].milestones.length;
+      if (legs[li].seq !== seq) continue;
+      const ms = legs[li].milestones;
+      for (let i = ms.length - 1; i >= 0; i--) if (ms[i].code === code) return start + i;
+      return -1;
+    }
     return -1;
   };
   const disruptions: ShipmentState['disruptions'] = [];
@@ -149,12 +179,21 @@ export function foldShipment(id: string, evs: KernelEvent[], now: number, cfg: L
   let lastEventAt = created.occurredAt;
 
   for (const e of evs) {
-    if (e.type === 'SHIPMENT_WITHDRAWN') {
-      // brought in by mistake and taken out again (#1204): it leaves every screen; its events stay in the log
-      return null;
-    } else if (e.type === 'MILESTONE') {
-      const li = legAt(e.legSeq);
-      const mi = li < 0 ? -1 : msAt(li, e.code);
+    if (e.type === 'MILESTONE') {
+      // most of a log is milestones, so this branch is first and its walk is written out
+      let mi = -1;
+      let start = totalMs;
+      for (let li = legs.length - 1; li >= 0; li--) {
+        start -= legs[li].milestones.length;
+        if (legs[li].seq !== e.legSeq) continue;
+        const ms = legs[li].milestones;
+        for (let i = ms.length - 1; i >= 0; i--)
+          if (ms[i].code === e.code) {
+            mi = start + i;
+            break;
+          }
+        break;
+      }
       if (mi < 0) continue;
       const m = all[mi];
       if (e.classifier === 'ACT') {
@@ -167,11 +206,13 @@ export function foldShipment(id: string, evs: KernelEvent[], now: number, cfg: L
         m.est = e.at;
         estAt[mi] = e.recordedAt;
       }
-      lastEventAt = Math.max(lastEventAt, e.recordedAt);
+      if (e.recordedAt > lastEventAt) lastEventAt = e.recordedAt;
+    } else if (e.type === 'SHIPMENT_WITHDRAWN') {
+      // brought in by mistake and taken out again (#1204): it leaves every screen; its events stay in the log
+      return null;
     } else if (e.type === 'POD_UPLOADED') {
       podUploaded = true;
-      const li = legAt(e.legSeq);
-      const mi = li < 0 ? -1 : msAt(li, 'DELIVERED');
+      const mi = msIndex(e.legSeq, 'DELIVERED');
       if (mi >= 0) all[mi].pod = true;
     } else if (e.type === 'DISRUPTION') {
       disruptions.push(e);
@@ -181,8 +222,12 @@ export function foldShipment(id: string, evs: KernelEvent[], now: number, cfg: L
       else delete refs[e.key];
     } else if (e.type === 'EWAY_BILL_SET') {
       // the newest record is the bill; the plan keeps the one the shipment came with (#1220)
-      const li = legAt(e.legSeq);
-      const leg = li < 0 ? undefined : legs[li];
+      let leg: LegState | undefined;
+      for (let li = legs.length - 1; li >= 0; li--)
+        if (legs[li].seq === e.legSeq) {
+          leg = legs[li];
+          break;
+        }
       if (!leg || (leg.ewaySetAt ?? -1) > e.recordedAt) continue;
       const had = leg.details.ewayBill;
       if (refs['E-way bill'] == null || refs['E-way bill'] === String(had ?? '')) refs = { ...refs, 'E-way bill': e.number };
@@ -193,22 +238,37 @@ export function foldShipment(id: string, evs: KernelEvent[], now: number, cfg: L
     }
   }
 
+  // one walk over the milestones settles each leg's status, the last acted
+  // milestone and how many are still open, which the ETA and status below
+  // each used to scan for separately (#1472)
+  let lastActIdx = -1;
+  let open = 0;
+  let pos = 0;
   for (const l of legs) {
     let done = 0;
-    for (const m of l.milestones) if (m.act != null) done++;
+    for (const m of l.milestones) {
+      if (m.act != null) {
+        done++;
+        lastActIdx = pos;
+      } else open++;
+      pos++;
+    }
     l.status = done === l.milestones.length ? 'done' : done > 0 ? 'active' : 'planned';
   }
   // A leg after an active/done one with nothing yet stays planned; a leg whose later milestone
   // is reported but an earlier one missing still counts as active (data gaps happen).
-  const cur = legs.find((l) => l.status !== 'done') ?? legs[legs.length - 1];
+  let cur = legs[legs.length - 1];
+  for (const l of legs)
+    if (l.status !== 'done') {
+      cur = l;
+      break;
+    }
 
   const last = all[all.length - 1];
   const plannedEta = last.plannedAt;
 
   // ETA v1: carry the most recent observed or estimated delay forward.
   let carried = 0;
-  let lastActIdx = -1;
-  for (let i = 0; i < all.length; i++) if (all[i].act != null) lastActIdx = i;
   if (lastActIdx >= 0) {
     const m = all[lastActIdx];
     const d = m.act! - m.plannedAt;
@@ -226,8 +286,6 @@ export function foldShipment(id: string, evs: KernelEvent[], now: number, cfg: L
   // learned lane prior: the typical delay this lane ends up with, scaled by how much of the trip is left
   const priorH = cfg.eta.laneDelayH[plan.sim?.profile ?? 'Manual'] ?? 0;
   if (priorH > 0 && last.act == null) {
-    let open = 0;
-    for (const m of all) if (m.act == null) open++;
     const remaining = open / all.length;
     carried = Math.max(carried, priorH * 3600_000 * remaining);
   }
@@ -239,7 +297,7 @@ export function foldShipment(id: string, evs: KernelEvent[], now: number, cfg: L
     plan: refs === plan.refs ? plan : { ...plan, refs },
     createdAt: created.occurredAt,
     legs,
-    status: statusOf(legs, cur, !!delivered, now),
+    status: statusOf(legs, cur, !!delivered, lastActIdx >= 0, now),
     currentLeg: cur.seq,
     plannedEta,
     predictedEta,
@@ -254,17 +312,8 @@ export function foldShipment(id: string, evs: KernelEvent[], now: number, cfg: L
   };
 }
 
-function statusOf(legs: LegState[], cur: LegState, delivered: boolean, now: number): ShipmentStatus {
+function statusOf(legs: LegState[], cur: LegState, delivered: boolean, anyAct: boolean, now: number): ShipmentStatus {
   if (delivered) return 'Delivered';
-  let anyAct = false;
-  for (const l of legs) {
-    for (const m of l.milestones)
-      if (m.act != null) {
-        anyAct = true;
-        break;
-      }
-    if (anyAct) break;
-  }
   if (!anyAct) return legs[0].milestones[0].plannedAt > now ? 'Planned' : 'At origin';
   // the current leg's acted steps, read once (#1472)
   let discharged = false,
