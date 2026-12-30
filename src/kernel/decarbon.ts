@@ -23,7 +23,7 @@ import type { FamilyId } from './eventfamily';
 import type { CardState } from './audit';
 import type { LoadState } from './orders';
 import { isSourced, legCo2, legParts } from './carbon';
-import type { Est } from './carbonreport';
+import { laneIndex, type Est } from './carbonreport';
 import { DEFAULT_PATH_SETTINGS, pathway, type LeverId, type Pathway } from './carbonpath';
 import type { OptionStatsCache } from './netchange';
 import type { ElectricModel } from './electric';
@@ -507,10 +507,12 @@ export function decarbonProgramme(args: {
 }): Programme {
   const { ships, scope, now } = args;
   const ids = scope === TEAM_SCOPE ? args.clientIds : [scope];
-  // one lane-figure cache for every client's pathway: same shipments, cards and loads (#1472)
+  // one lane-figure cache and one lane index for every client's pathway:
+  // same shipments, cards and loads (#1472)
   const cache: OptionStatsCache = new Map();
+  const index = laneIndex(ships);
   const pathways = ids
-    .map((id) => pathway(ships, id, now, null, DEFAULT_PATH_SETTINGS, args.cards, args.loads, args.electricFor?.(id), cache))
+    .map((id) => pathway(ships, id, now, null, DEFAULT_PATH_SETTINGS, args.cards, args.loads, args.electricFor?.(id), cache, index))
     .filter((p) => p.shipments > 0);
   const curve = costCurve(pathways, args.chosen);
   const chosenTonnesPerYear = r1(curve.filter((l) => l.chosen).reduce((a, l) => a + Math.max(0, l.tonnesPerYear.kg), 0));

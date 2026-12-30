@@ -8,7 +8,7 @@
 // version (clientPathway) drops it.
 import type { Mode, ShipmentState } from './types';
 import { INTENSITY, carrierIndex, legCo2, legKm } from './carbon';
-import { INTENSITY_RANGE, clientReport, modalShift, pathAt, type EmissionsTarget, type Est } from './carbonreport';
+import { INTENSITY_RANGE, clientReport, laneIndex, modalShift, pathAt, type EmissionsTarget, type Est, type LaneIndex } from './carbonreport';
 import { optionStats, type OptionStatsCache } from './netchange';
 import { PARTY } from './ref';
 import type { CardState } from './audit';
@@ -168,7 +168,7 @@ export function roadFill(loads: Map<string, LoadState>, clientId: string, from: 
  * A pathway for one client: the four levers at full effect, applied in order, each on what the levers before it
  * leave; then the chosen levers ramped in month by month from the month after `now` to the target date.
  */
-export function pathway(ships: ShipmentState[], clientId: string, now: number, target: EmissionsTarget | null, settings: PathSettings, cards: Map<string, CardState>, loads: Map<string, LoadState>, electric?: ElectricModel, cache: OptionStatsCache = new Map()): Pathway {
+export function pathway(ships: ShipmentState[], clientId: string, now: number, target: EmissionsTarget | null, settings: PathSettings, cards: Map<string, CardState>, loads: Map<string, LoadState>, electric?: ElectricModel, cache: OptionStatsCache = new Map(), index: LaneIndex = laneIndex(ships)): Pathway {
   const A = PATH_ASSUMPTIONS;
   const from = now - A.windowDays * D;
   const months = A.windowDays / 30;
@@ -178,18 +178,15 @@ export function pathway(ships: ShipmentState[], clientId: string, now: number, t
   const since = now - 180 * D;
   const on = new Set(settings.levers);
 
-  // the client's moving lanes in the window
+  // the client's moving lanes in the window; the shipments by lane and the
+  // carriers on each lane come from the shared index, so only the client's
+  // delivered shipments are walked here (#1472)
   const lanes = new Map<string, Lane>();
-  const network = new Map<string, Set<string>>(); // lane key -> carriers with delivered legs there
-  const laneShips = new Map<string, ShipmentState[]>(); // lane key -> shipments with a leg there (#1472)
   for (const s of ships) {
-    const seen = new Set<string>();
+    if (!delivered(s, clientId, from, now)) continue;
     for (const l of s.legs) {
       if (l.mode === 'warehouse') continue;
       const key = `${l.mode}|${l.from}|${l.to}`;
-      if (!seen.has(key)) { seen.add(key); (laneShips.get(key) ?? laneShips.set(key, []).get(key)!).push(s); }
-      if (l.milestones[l.milestones.length - 1]?.act != null) (network.get(key) ?? network.set(key, new Set()).get(key)!).add(l.partyId);
-      if (!delivered(s, clientId, from, now)) continue;
       const c = legCo2(s, l);
       const ln =
         lanes.get(key) ??
@@ -215,7 +212,7 @@ export function pathway(ships: ShipmentState[], clientId: string, now: number, t
   const stats = new Map<string, ReturnType<typeof optionStats>>();
   const statOf = (ln: Lane, partyId?: string) => {
     const k = `${ln.key}|${partyId ?? ''}`;
-    if (!stats.has(k)) stats.set(k, optionStats(laneShips.get(ln.key) ?? [], { mode: ln.mode, from: ln.from, to: ln.to, partyId }, since, cards, loads, median(ln.weights), cache));
+    if (!stats.has(k)) stats.set(k, optionStats(index.get(ln.key)?.ships ?? [], { mode: ln.mode, from: ln.from, to: ln.to, partyId }, since, cards, loads, median(ln.weights), cache));
     return stats.get(k)!;
   };
   const road = [...lanes.values()].filter((l) => l.mode === 'road');
@@ -237,7 +234,7 @@ export function pathway(ships: ShipmentState[], clientId: string, now: number, t
 
   // 1. mode shift, from the emissions report's own tool
   {
-    const shifts = modalShift(ships, clientId, from, now, settings.shiftShare, since, cards, loads, cache);
+    const shifts = modalShift(ships, clientId, from, now, settings.shiftShare, since, cards, loads, cache, index);
     const saved = zero();
     let cost = 0,
       priced = 0,
@@ -366,7 +363,7 @@ export function pathway(ships: ShipmentState[], clientId: string, now: number, t
     for (const ln of lanes.values()) {
       if (ln.sourced) continue; // A simulated switch cannot improve a sourced baseline.
       const idx = carrierIndex(ln.topCarrier);
-      const alt = [...(network.get(ln.key) ?? [])]
+      const alt = [...(index.get(ln.key)?.carriers ?? [])]
         .filter((p) => p !== ln.topCarrier && carrierIndex(p) < idx)
         .sort((a, b) => carrierIndex(a) - carrierIndex(b) || (a < b ? -1 : 1))
         .find((p) => statOf(ln, p).legs > 0);
