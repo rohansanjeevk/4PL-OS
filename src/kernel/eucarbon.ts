@@ -22,6 +22,44 @@ import { LOC, PARTY } from './ref';
 const D = 864e5;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+/** Up to three decimals in Indian grouping (last three digits, then pairs), exactly as
+ * `toLocaleString('en-IN', { maximumFractionDigits: 3 })` writes it, without Intl: an
+ * estimate formats tonnes several times per leg and Intl is slow per call (#1472). Intl
+ * rounds the shortest decimal form half up (4.0515 becomes 4.052, where toFixed gives
+ * 4.051), so the rounding here works on String(v)'s digits the same way. */
+const t3 = (v: number): string => {
+  const s = String(v);
+  if (!Number.isFinite(v) || v < 0 || v >= 1e15 || s.includes('e')) return v.toLocaleString('en-IN', { maximumFractionDigits: 3 });
+  const dot = s.indexOf('.');
+  let head = dot < 0 ? s : s.slice(0, dot);
+  let frac = dot < 0 ? '' : s.slice(dot + 1);
+  if (frac.length > 3) {
+    const up = frac[3] >= '5';
+    frac = frac.slice(0, 3);
+    if (up) {
+      const digits = (head + frac).split('');
+      let i = digits.length - 1;
+      while (i >= 0 && digits[i] === '9') digits[i--] = '0';
+      if (i < 0) digits.unshift('1');
+      else digits[i] = String(Number(digits[i]) + 1);
+      const all = digits.join('');
+      head = all.slice(0, -3);
+      frac = all.slice(-3);
+    }
+  }
+  frac = frac.replace(/0+$/, '');
+  if (head.length > 3) {
+    const tail = head.slice(-3);
+    head = head.slice(0, -3);
+    const pairs: string[] = [];
+    while (head.length > 2) {
+      pairs.unshift(head.slice(-2));
+      head = head.slice(0, -2);
+    }
+    head = [head, ...pairs, tail].join(',');
+  }
+  return frac ? `${head}.${frac}` : head;
+};
 const eur = (v: number) => money(v, 'EUR');
 const lname = (id: string) => LOC[id]?.name ?? id;
 const pname = (id: string) => PARTY[id]?.name ?? id;
@@ -146,45 +184,92 @@ export type Estimate =
   | { ok: false; why: string }
   | { ok: true; lowEur: number; highEur: number; scope: number; working: string[]; assumptions: string[]; practice: boolean };
 
+/** The allowance prices in the window before one departure day, summarised once. */
+interface PriceWindow {
+  lo: number;
+  hi: number;
+  n: number;
+  vias: string;
+  practice: boolean;
+}
+/** What one pass over many legs shares (#1472): each departure day's price window, rules
+ * and day text are worked out once, not once per leg. Nothing outlives the pass, so a
+ * changed price or rule list is never read stale. */
+interface EstimateCtx {
+  day: (at: number) => string;
+  rule: (scheme: Scheme, kind: RuleKind, at: number) => CarbonRule | undefined;
+  window: (departedAt: number) => PriceWindow | null;
+}
+function estimateCtx(prices: readonly EuaEntry[], rules: readonly CarbonRule[]): EstimateCtx {
+  const days = new Map<number, string>();
+  const day = (at: number) => {
+    const k = Math.floor(at / D);
+    let v = days.get(k);
+    if (v == null) days.set(k, (v = iso(at)));
+    return v;
+  };
+  const ruleCache = new Map<string, CarbonRule | undefined>();
+  const windows = new Map<string, PriceWindow | null>();
+  return {
+    day,
+    rule: (scheme, kind, at) => {
+      const key = `${scheme}|${kind}|${day(at)}`;
+      if (!ruleCache.has(key)) ruleCache.set(key, ruleAt(scheme, kind, at, rules));
+      return ruleCache.get(key);
+    },
+    window: (departedAt) => {
+      const last = day(departedAt);
+      let w = windows.get(last);
+      if (w === undefined) {
+        const first = day(departedAt - CARBON_ASSUMPTIONS.priceDays * D);
+        const used = prices.filter((p) => p.date >= first && p.date <= last);
+        w = used.length
+          ? { lo: Math.min(...used.map((p) => p.eur)), hi: Math.max(...used.map((p) => p.eur)), n: used.length, vias: [...new Set(used.map((p) => p.via))].slice(0, 3).join('; '), practice: used.some((p) => p.sample) }
+          : null;
+        windows.set(last, w);
+      }
+      return w;
+    },
+  };
+}
+
 /** What one leg's cargo could carry under a scheme. `wtwKg` is the leg's well-to-wheel transport emissions. */
 export function estimateCarbon(scheme: Scheme, leg: { from: string; to: string }, wtwKg: number, departedAt: number, prices: readonly EuaEntry[], rules: readonly CarbonRule[] = EU_CARBON_RULES): Estimate {
+  return estimateWith(estimateCtx(prices, rules), scheme, leg, wtwKg, departedAt);
+}
+function estimateWith(ctx: EstimateCtx, scheme: Scheme, leg: { from: string; to: string }, wtwKg: number, departedAt: number): Estimate {
   const ends = euEnds(leg.from, leg.to);
   if (!ends) return { ok: false, why: 'Neither port is in the EU or EEA, so the rules do not cover this leg' };
   if (!(wtwKg > 0)) return { ok: false, why: 'No emissions figure for this leg' };
-  const voyage = ruleAt(scheme, ends === 2 ? 'voyage-both-ends' : 'voyage-one-end', departedAt, rules);
-  if (voyage?.value == null) return { ok: false, why: `${SCHEME_LABEL[scheme]} did not apply on ${iso(departedAt)}` };
+  const voyage = ctx.rule(scheme, ends === 2 ? 'voyage-both-ends' : 'voyage-one-end', departedAt);
+  if (voyage?.value == null) return { ok: false, why: `${SCHEME_LABEL[scheme]} did not apply on ${ctx.day(departedAt)}` };
   const t = wtwKg / 1000;
   const A = CARBON_ASSUMPTIONS;
-  const t3 = (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 3 });
   const head = [`${t3(t)} t CO2e well-to-wheel for this cargo on the leg, from the emissions figures`, `${voyage.value * 100}% in scope: ${voyage.says}`];
   if (scheme === 'ETS') {
-    const phase = ruleAt('ETS', 'phase', departedAt, rules);
-    if (phase?.value == null) return { ok: false, why: `EU ETS did not apply on ${iso(departedAt)}` };
-    const day = iso(departedAt);
-    const first = iso(departedAt - A.priceDays * D);
-    const used = prices.filter((p) => p.date >= first && p.date <= day);
-    if (!used.length) return { ok: false, why: `No allowance price on record between ${first} and ${day}` };
-    const lo = Math.min(...used.map((p) => p.eur));
-    const hi = Math.max(...used.map((p) => p.eur));
+    const phase = ctx.rule('ETS', 'phase', departedAt);
+    if (phase?.value == null) return { ok: false, why: `EU ETS did not apply on ${ctx.day(departedAt)}` };
+    const w = ctx.window(departedAt);
+    if (!w) return { ok: false, why: `No allowance price on record between ${ctx.day(departedAt - A.priceDays * D)} and ${ctx.day(departedAt)}` };
     const due = t * A.onBoardShare * voyage.value * phase.value;
     return {
       ok: true,
-      lowEur: r2(due * A.low * lo),
-      highEur: r2(due * A.high * hi),
+      lowEur: r2(due * A.low * w.lo),
+      highEur: r2(due * A.high * w.hi),
       scope: voyage.value * phase.value,
       working: [
         ...head,
         `${phase.value * 100}% phased in: ${phase.says}`,
         `${t3(t)} t × 85% on board × ${voyage.value * 100}% × ${phase.value * 100}% = ${t3(due)} t to cover`,
-        `Allowance ${lo === hi ? eur(lo) : `${eur(lo)} to ${eur(hi)}`} per tonne, ${used.length} price${used.length === 1 ? '' : 's'} (${[...new Set(used.map((p) => p.via))].slice(0, 3).join('; ')})`,
+        `Allowance ${w.lo === w.hi ? eur(w.lo) : `${eur(w.lo)} to ${eur(w.hi)}`} per tonne, ${w.n} price${w.n === 1 ? '' : 's'} (${w.vias})`,
       ],
       assumptions: [ASSUMPTION_TEXT.onBoard, ASSUMPTION_TEXT.spread, ASSUMPTION_TEXT.prices, ASSUMPTION_TEXT.ports],
-      practice: used.some((p) => p.sample),
+      practice: w.practice,
     };
   }
-  const v = (k: RuleKind) => ruleAt('FUELEU', k, departedAt, rules)?.value;
+  const v = (k: RuleKind) => ctx.rule('FUELEU', k, departedAt)?.value;
   const ref = v('intensity-reference'), cut = v('intensity-cut'), pen = v('penalty-per-tonne'), mj = v('fuel-energy');
-  if (ref == null || cut == null || pen == null || mj == null) return { ok: false, why: `No FuelEU rule on record for ${iso(departedAt)}` };
+  if (ref == null || cut == null || pen == null || mj == null) return { ok: false, why: `No FuelEU rule on record for ${ctx.day(departedAt)}` };
   // Annex IV: the shortfall in g, over the ship's intensity (here the reference) and the energy of a tonne of fuel oil
   const energyMj = (t * 1e6 * voyage.value) / ref;
   const shortfallG = energyMj * ref * cut;
@@ -194,7 +279,7 @@ export function estimateCarbon(scheme: Scheme, leg: { from: string; to: string }
     lowEur: 0,
     highEur: r2(eurMid * A.high),
     scope: voyage.value,
-    working: [...head, `The limit is ${+(cut * 100).toFixed(1)}% below ${ref} g CO2e per MJ`, `Penalty at ${eur(pen)} per tonne of fuel oil equivalent (${mj.toLocaleString('en-IN')} MJ) on that shortfall: ${eur(eurMid)}`],
+    working: [...head, `The limit is ${+(cut * 100).toFixed(1)}% below ${ref} g CO2e per MJ`, `Penalty at ${eur(pen)} per tonne of fuel oil equivalent (${t3(mj)} MJ) on that shortfall: ${eur(eurMid)}`],
     assumptions: [ASSUMPTION_TEXT.fuelEu, ASSUMPTION_TEXT.spread, ASSUMPTION_TEXT.ports],
     practice: false,
   };
@@ -254,6 +339,7 @@ function judge(m: LineMatch, inv: InvoiceState, outsideEu: boolean, est: Estimat
 }
 /** Every ETS and FuelEU line on a carrier invoice, judged. Newest invoice first. */
 export function carbonLines(inp: CarbonInput): CarbonLine[] {
+  const ctx = estimateCtx(inp.prices, EU_CARBON_RULES);
   const out: CarbonLine[] = [];
   for (const inv of inp.invoices)
     for (const m of inv.matches) {
@@ -262,7 +348,7 @@ export function carbonLines(inp: CarbonInput): CarbonLine[] {
       const l = s?.legs.find((x) => x.seq === m.legSeq);
       const at = l ? departed(l) : NaN;
       const ocean = l?.mode === 'ocean' && Number.isFinite(at);
-      const estimate: Estimate = !s || !l || !ocean ? { ok: false, why: 'No ocean leg on record for this line' } : estimateCarbon(m.code, l, legCo2(s, l).transportKg, at, inp.prices);
+      const estimate: Estimate = !s || !l || !ocean ? { ok: false, why: 'No ocean leg on record for this line' } : estimateWith(ctx, m.code, l, legCo2(s, l).transportKg, at);
       const outsideEu = !!l && euEnds(l.from, l.to) === 0;
       const c = s && l ? inp.contractFor(s.id, l.seq).expected.find((x) => x.code === m.code) : undefined;
       out.push({
@@ -335,13 +421,14 @@ export interface CarbonLeg {
 }
 /** Ocean legs that departed in the period and touch the EU or EEA, each with its estimates. */
 export function carbonLegs(ships: Iterable<ShipmentState>, prices: readonly EuaEntry[], from: number, to: number): CarbonLeg[] {
+  const ctx = estimateCtx(prices, EU_CARBON_RULES);
   const out: CarbonLeg[] = [];
   for (const s of ships)
     for (const l of s.legs) {
       const at = l.milestones[0]?.act;
       if (l.mode !== 'ocean' || at == null || at < from || at >= to || !euEnds(l.from, l.to)) continue;
       const kg = legCo2(s, l).transportKg;
-      out.push({ key: `${s.id}:${l.seq}`, partyId: l.partyId, clientId: s.plan.clientId, lane: laneOf(l), ref: s.plan.ref, departedAt: at, estimates: { ETS: estimateCarbon('ETS', l, kg, at, prices), FUELEU: estimateCarbon('FUELEU', l, kg, at, prices) } });
+      out.push({ key: `${s.id}:${l.seq}`, partyId: l.partyId, clientId: s.plan.clientId, lane: laneOf(l), ref: s.plan.ref, departedAt: at, estimates: { ETS: estimateWith(ctx, 'ETS', l, kg, at), FUELEU: estimateWith(ctx, 'FUELEU', l, kg, at) } });
     }
   return out.sort((a, b) => b.departedAt - a.departedAt || a.key.localeCompare(b.key));
 }
