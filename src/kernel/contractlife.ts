@@ -141,7 +141,11 @@ export function projectContractLife(events: KernelEvent[]): ContractLifeState {
   const obligations = new Map<string, Obligation>();
   const recordHistory = new Map<string, VersionEntry[]>();
   const clientHistory = new Map<string, VersionEntry[]>();
-  const sorted = [...events].sort((x, y) => x.recordedAt - y.recordedAt || x.id.localeCompare(y.id));
+  // only these types are read below; filtering first keeps their order and
+  // avoids sorting the whole log (#1472)
+  const sorted = events
+    .filter((e) => e.type === 'CONTRACT_RECORD_SET' || e.type === 'CONTRACT_OBLIGATION_SET' || e.type === 'CLIENT_CONTRACT_SET')
+    .sort((x, y) => x.recordedAt - y.recordedAt || x.id.localeCompare(y.id));
   // a record, obligation or saved contract that names a merged duplicate reads under the record that stayed (#744)
   const ids = mergedIds(events);
   const partyOf = (kind: ContractKind, id: string) => (kind === 'client' ? ids.contract(id) : ids.carrier(id));
