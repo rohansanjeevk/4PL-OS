@@ -125,11 +125,17 @@ const pkey = (site: string, sku: string) => `${site}|${sku}`;
 const okQty = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1e9;
 
 /** Days until stock first runs out at `daily` use, with arrivals landing at the given times; HORIZON_D if it lasts. */
+// Arrivals already in time order (a position's inbound list is) are read as they stand (#1472)
+const byArrival = (arrivals: { at: number; qty: number }[]) => {
+  for (let i = 1; i < arrivals.length; i++) if (arrivals[i].at < arrivals[i - 1].at) return [...arrivals].sort((x, y) => x.at - y.at);
+  return arrivals;
+};
+
 export function runOut(onHand: number, daily: number, arrivals: { at: number; qty: number }[], now: number): number {
   if (daily <= 0) return HORIZON_D;
   let s = Math.max(0, onHand),
     t = 0; // days from now
-  for (const a of [...arrivals].sort((x, y) => x.at - y.at)) {
+  for (const a of byArrival(arrivals)) {
     const d = Math.max(0, (a.at - now) / D);
     if (d >= HORIZON_D) break;
     if (s - daily * (d - t) < 0) return t + s / daily;
@@ -145,7 +151,7 @@ export function shortBy(onHand: number, daily: number, arrivals: { at: number; q
   let worst = 0,
     got = 0;
   const check = (d: number) => (worst = Math.max(worst, daily * d - Math.max(0, onHand) - got));
-  for (const a of [...arrivals].sort((x, y) => x.at - y.at)) {
+  for (const a of byArrival(arrivals)) {
     const d = Math.max(0, (a.at - now) / D);
     if (d >= days) break;
     check(d);
@@ -158,15 +164,24 @@ export function shortBy(onHand: number, daily: number, arrivals: { at: number; q
 export function projectInventory(events: KernelEvent[], ships: Iterable<ShipmentState>, now: number, fc?: Forecast, ordersByShip?: Map<string, OrderState[]>): Inventory {
   const counts = new Map<string, { at: number; qty: number }>();
   const desc = new Map<string, string>();
-  const moves: { key: string; qty: number; at: number; kind: 'dispatch' | 'receipt' }[] = [];
+  type Move = { qty: number; at: number; kind: 'dispatch' | 'receipt' };
+  const movesByKey = new Map<string, Move[]>(); // grouped as found (#1472): filtering every move per position is quadratic in the book
+  const addMove = (key: string, m: Move) => { const a = movesByKey.get(key); if (a) a.push(m); else movesByKey.set(key, [m]); };
   const caps = new Map<string, number>();
   const actions = new Map<string, OpenAction>();
   const earliest = new Map<string, number>(); // the first count on record, for how far back the history goes
   const parts = new Map<string, { site: string; sku: string }>();
+  const keyOf = new Map<string, Map<string, string>>(); // site -> sku -> position key, built once per pair (#1472)
   let hasSample = false;
   const touch = (site: string, sku: string, d?: string) => {
-    const k = pkey(site, sku);
-    if (!parts.has(k)) parts.set(k, { site, sku });
+    let bySku = keyOf.get(site);
+    if (!bySku) keyOf.set(site, (bySku = new Map()));
+    let k = bySku.get(sku);
+    if (!k) {
+      k = pkey(site, sku);
+      bySku.set(sku, k);
+      parts.set(k, { site, sku });
+    }
     if (d && !desc.has(sku)) desc.set(sku, d);
     return k;
   };
@@ -184,7 +199,7 @@ export function projectInventory(events: KernelEvent[], ships: Iterable<Shipment
     } else if (e.type === 'STOCK_MOVED') {
       const m = e as Ev<'STOCK_MOVED'>;
       if (m.sample) hasSample = true;
-      for (const x of m.moves ?? []) if (x?.site && x.sku && okQty(x.qty) && x.qty > 0 && Number.isFinite(x.at)) moves.push({ key: touch(x.site, x.sku), qty: x.qty, at: x.at, kind: m.kind === 'receipt' ? 'receipt' : 'dispatch' });
+      for (const x of m.moves ?? []) if (x?.site && x.sku && okQty(x.qty) && x.qty > 0 && Number.isFinite(x.at)) addMove(touch(x.site, x.sku), { qty: x.qty, at: x.at, kind: m.kind === 'receipt' ? 'receipt' : 'dispatch' });
     } else if (e.type === 'SITE_CAPACITY_SET') {
       for (const x of (e as Ev<'SITE_CAPACITY_SET'>).caps ?? []) {
         if (!x?.site) continue;
@@ -203,13 +218,30 @@ export function projectInventory(events: KernelEvent[], ships: Iterable<Shipment
     const lines = linesOf(s, ordersByShip);
     if (!lines.length) continue;
     if (s.actualDelivery) {
-      const got = receivedOf(s);
+      // the latest receipt record, matched line by line (#1472): building receivedOf's map for
+      // every delivered shipment dominated at 10,000. The map stays for many lines, and where a
+      // PO or SKU holds the line-key separator, so line keys can collide as they did before
+      type Receipt = { recordedAt: number; lines: { sku: string; po?: string; qty: number }[] };
+      let last: Receipt | null = null;
+      for (const e of s.events) if (e.type === 'LINES_RECEIVED' && (!last || e.recordedAt >= last.recordedAt)) last = e as unknown as Receipt;
+      const bar = (x: { sku: string; po?: string }) => x.sku.includes('|') || !!x.po?.includes('|');
+      const got = last && (lines.length * last.lines.length > 256 || lines.some(bar) || last.lines.some(bar)) ? receivedOf(s) : null;
       for (const l of lines) {
         const k = touch(l.site ?? s.plan.destination, l.sku, l.description);
-        const r = got?.get(lineKey(l));
-        if (r) {
-          if (r.qty > 0) moves.push({ key: k, qty: r.qty, at: r.at, kind: 'receipt' });
-        } else if (!got) awaiting.set(k, (awaiting.get(k) ?? 0) + l.qty);
+        if (!last) awaiting.set(k, (awaiting.get(k) ?? 0) + l.qty);
+        else if (got) {
+          const r = got.get(lineKey(l));
+          if (r && r.qty > 0) addMove(k, { qty: r.qty, at: r.at, kind: 'receipt' });
+        } else {
+          let qty = 0,
+            found = false;
+          for (const r of last.lines)
+            if (r.sku === l.sku && (r.po ?? '') === (l.po ?? '')) {
+              qty += r.qty;
+              found = true;
+            }
+          if (found && qty > 0) addMove(k, { qty, at: last.recordedAt, kind: 'receipt' });
+        }
       }
     } else if (!unconfirmed(s, now)) {
       const a = arrivalOf(s, fc);
@@ -230,9 +262,6 @@ export function projectInventory(events: KernelEvent[], ships: Iterable<Shipment
     touch(a.to, a.sku);
     if (a.from) touch(a.from, a.sku);
   }
-  // group moves and open actions once (#1472): filtering every move per position is quadratic in the book
-  const movesByKey = new Map<string, typeof moves>();
-  for (const m of moves) { const a = movesByKey.get(m.key); if (a) a.push(m); else movesByKey.set(m.key, [m]); }
   const open = [...actions.values()];
   const onOrderBy = new Map<string, number>(), reservedBy = new Map<string, number>();
   for (const a of open) {
@@ -247,8 +276,13 @@ export function projectInventory(events: KernelEvent[], ships: Iterable<Shipment
       dispatched = 0,
       first = earliest.get(k) ?? Infinity;
     const mine = movesByKey.get(k) ?? [];
+    const weekly = [0, 0, 0, 0]; // dispatches in each of the last four whole weeks, read in the same scan (#1472)
     for (const m of mine) {
       first = Math.min(first, m.at);
+      if (m.kind === 'dispatch' && m.at <= now) {
+        const i = Math.floor((now - m.at) / (7 * D));
+        if (i < 4) weekly[i] += m.qty;
+      }
       if (m.at <= since || m.at > now) continue;
       if (m.kind === 'receipt') received += m.qty;
       else dispatched += m.qty;
@@ -258,14 +292,16 @@ export function projectInventory(events: KernelEvent[], ships: Iterable<Shipment
     const weeks = Math.min(4, Math.floor((now - first) / (7 * D)));
     let daily: number | undefined, dailyLo: number | undefined, dailyHi: number | undefined;
     if (weeks >= 1) {
-      const w = Array.from({ length: weeks }, () => 0);
-      for (const m of mine) {
-        if (m.kind !== 'dispatch' || m.at > now) continue;
-        const i = Math.floor((now - m.at) / (7 * D));
-        if (i < weeks) w[i] += m.qty;
+      let total = 0,
+        lo = Infinity,
+        hi = -Infinity;
+      for (let i = 0; i < weeks; i++) {
+        total += weekly[i];
+        lo = Math.min(lo, weekly[i]);
+        hi = Math.max(hi, weekly[i]);
       }
-      daily = w.reduce((a, b) => a + b, 0) / (7 * weeks);
-      if (weeks >= 2) (dailyLo = Math.min(...w) / 7), (dailyHi = Math.max(...w) / 7);
+      daily = total / (7 * weeks);
+      if (weeks >= 2) (dailyLo = lo / 7), (dailyHi = hi / 7);
     }
     const inb = (inbound.get(k) ?? []).sort((a, b) => a.at - b.at);
     const onOrder = onOrderBy.get(k) ?? 0;
