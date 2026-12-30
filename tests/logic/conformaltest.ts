@@ -55,4 +55,73 @@ ok('adaptive conformal keeps its own record near 80% under the same drift', Math
 ok('each prediction is judged against a range built only from earlier deliveries', ad.overall!.n === drift.length - 20);
 ok('the ranges for now come from the recent window', ad.cal.bands.get('ocean|d3')!.n <= 400 && ad.cal.bands.get('ocean|d3')!.hiH > c.bands.get('ocean|d1')!.hiH);
 ok('on steady errors adaptive and split agree', Math.abs(adaptive(errs).overall!.rate - 0.8) < 0.05);
+// the adaptive walk keeps its window sorted as it slides now (#1472), instead of filtering and
+// sorting the pool for every error. Against the sorting walk written out here — repeated errors,
+// deliveries sharing a time, buckets too few to stand alone, a window that slides — every band,
+// level and tally must match exactly
+ok('the sorted-window walk matches the sorting walk figure for figure', (() => {
+  const sortingWalk = (all: CalErr[], coverage: number, gamma: number, window: number) => {
+    const target = 1 - coverage;
+    const seq = [...all].sort((a, b) => a.deliveredAt - b.deliveredAt);
+    const seen = new Map<string, CalErr[]>();
+    const alpha = new Map<string, number>();
+    const tally = new Map<string, { n: number; inside: number }>();
+    const bandAt = (pool: CalErr[], bucket: string, a: number) => {
+      const same = pool.filter((e) => e.bucket === bucket);
+      const use = same.length >= MIN_CAL ? same : pool.length >= MIN_CAL ? pool : null;
+      if (!use) return null;
+      const q = Math.min(0.999, Math.max(0.5, 1 - a / 2));
+      const s = use.map((e) => e.errH).sort((x, y) => x - y);
+      return { loH: -cq(s.map((x) => -x).sort((x, y) => x - y), q), hiH: cq(s, q), n: use.length, from: use === same ? 'bucket' : 'mode' };
+    };
+    let i = 0;
+    while (i < seq.length) {
+      let j = i;
+      while (j < seq.length && seq[j].deliveredAt === seq[i].deliveredAt) j++;
+      for (const e of seq.slice(i, j)) {
+        const a = alpha.get(e.mode) ?? target;
+        const b = bandAt((seen.get(e.mode) ?? []).slice(-window), e.bucket, a);
+        if (!b) continue;
+        const inside = e.errH >= b.loH && e.errH <= b.hiH;
+        for (const k of [e.mode, '*']) {
+          const g = tally.get(k) ?? { n: 0, inside: 0 };
+          g.n++;
+          if (inside) g.inside++;
+          tally.set(k, g);
+        }
+        alpha.set(e.mode, Math.min(0.9, Math.max(0.001, a + gamma * (target - (inside ? 0 : 1)))));
+      }
+      for (const e of seq.slice(i, j)) (seen.get(e.mode) ?? seen.set(e.mode, []).get(e.mode)!).push(e);
+      i = j;
+    }
+    const bands = new Map<string, unknown>();
+    const level = new Map<string, number>();
+    for (const [mode, list] of seen) {
+      const a = alpha.get(mode) ?? target;
+      level.set(mode, 1 - a);
+      for (const bk of ['d1', 'd3', 'd7', 'far', '*']) {
+        const b = bk === '*' ? bandAt(list.slice(-window), '__none__', a) : bandAt(list.slice(-window), bk, a);
+        if (b && (bk === '*' || b.from === 'bucket')) bands.set(`${mode}|${bk}`, bk === '*' ? { ...b, from: 'mode' } : b);
+      }
+    }
+    return JSON.stringify({ tally: [...tally], level: [...level], bands: [...bands] });
+  };
+  const modes = ['road', 'ocean', 'air'];
+  const buckets = ['d1', 'd3', 'd7', 'far'];
+  const mixed: CalErr[] = [];
+  for (let s = 0; s < 900; s++)
+    mixed.push({ sid: 'm' + s, mode: modes[s % 3], bucket: buckets[Math.floor(r() * 4)], errH: Math.round(normal() * 6) * 2, deliveredAt: Math.floor(s / 3) }); // repeats, shared times
+  for (const [coverage, gamma, window] of [[0.8, 0.02, 400], [0.7, 0.05, 37], [0.95, 0.001, 21], [0.8, 0.02, 100000]] as const) {
+    const fast = adaptive(mixed, coverage, gamma, window);
+    const fastJson = JSON.stringify({
+      tally: [...fast.byMode.map((m) => [m.mode, { n: m.n, inside: m.inside }]), ...(fast.overall ? [['*', { n: fast.overall.n, inside: fast.overall.inside }]] : [])].sort(),
+      level: [...fast.level],
+      bands: [...fast.cal.bands],
+    });
+    const slow = JSON.parse(sortingWalk(mixed, coverage, gamma, window)) as { tally: [string, unknown][]; level: unknown; bands: unknown };
+    const slowJson = JSON.stringify({ tally: [...slow.tally].sort(), level: slow.level, bands: slow.bands });
+    if (fastJson !== slowJson) return false;
+  }
+  return true;
+})());
 done();

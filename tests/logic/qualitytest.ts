@@ -12,6 +12,27 @@ ok('stats', (() => {
   const s = stats([-10, -20, -30, 5, -40]);
   return s.n === 5 && s.biasH === -20 && s.maeH === 20 && s.within === 0.4;
 })());
+// stats sorts once now (#1472): the same picks as sorting afresh for each figure, on empty,
+// single, even, odd and repeated errors
+ok('stats picks match the sort-each-time figures', (() => {
+  const med = (xs: number[]) => {
+    const a = [...xs].sort((x, y) => x - y);
+    return a.length ? (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2) : NaN;
+  };
+  const quant = (xs: number[], p: number) => {
+    const a = [...xs].sort((x, y) => x - y);
+    return a.length ? a[Math.min(a.length - 1, Math.max(0, Math.floor(p * (a.length - 1))))] : NaN;
+  };
+  let seed = 1472;
+  const rnd = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296 - 0.5) * 200;
+  for (let n = 0; n < 60; n++) {
+    const xs = Array.from({ length: n }, () => Math.round(rnd() / 7) * 7); // repeats on purpose
+    const s = stats(xs);
+    const want = { n, biasH: med(xs), q1: quant(xs, 0.25), q3: quant(xs, 0.75), maeH: med(xs.map(Math.abs)), within: n ? xs.filter((e) => Math.abs(e) <= 12).length / n : NaN };
+    if (JSON.stringify(s) !== JSON.stringify(want)) return false;
+  }
+  return true;
+})());
 // build shipments by hand: one leg, one milestone ARR, carrier estimates
 const mk = (i: number, party: string, estErrH: number, leadH: number): ShipmentState => {
   const act = t0 + i * D + 10 * D;

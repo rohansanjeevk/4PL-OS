@@ -139,41 +139,112 @@ type Ev<T extends KernelEvent['type']> = Extract<KernelEvent, { type: T }>;
 
 /** The log of one workspace, with the events of archived shipments put back, each once and in the order they were recorded. */
 export function oneLog(events: Iterable<KernelEvent>, archived: Iterable<ShipmentState>, ws: Workspace): KernelEvent[] {
+  const arch = [...archived];
+  // the page hands over the log as flatten() left it — one workspace, each event once, in
+  // recorded order — and rebuilding that through a map and a comparator sort over ~105,000
+  // events at 10,000 shipments was a named cost of opening Prediction quality (#1472). When
+  // the log already is that, and nothing archived is to put back, a copy is the same log;
+  // anything else takes the map below, last writing of an id winning as before
+  if (!arch.length && Array.isArray(events)) {
+    const seen = new Set<string>();
+    let prev: KernelEvent | null = null;
+    let ready = true;
+    for (const e of events) {
+      if (!inWorkspace(e, ws) || seen.has(e.id) || (prev && (prev.recordedAt > e.recordedAt || (prev.recordedAt === e.recordedAt && prev.id > e.id)))) {
+        ready = false;
+        break;
+      }
+      seen.add(e.id);
+      prev = e;
+    }
+    if (ready) return events.slice();
+  }
   const m = new Map<string, KernelEvent>();
   for (const e of events) if (inWorkspace(e, ws)) m.set(e.id, e);
-  for (const s of archived) for (const e of s.events) if (inWorkspace(e, ws)) m.set(e.id, e);
+  for (const s of arch) for (const e of s.events) if (inWorkspace(e, ws)) m.set(e.id, e);
   return [...m.values()].sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1));
 }
 
 /** Every claim in the log, each with what became of it as far as `now` knows. */
 export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: number): Scored[] {
-  // what has not been recorded by `now` is not known, whatever the caller passed
-  const events = log.filter((e) => inWorkspace(e, ws) && e.recordedAt <= now).sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1));
+  // what has not been recorded by `now` is not known, whatever the caller passed. The log the
+  // page passes is already in recorded order (#1472), so the sort is paid only when it is not
+  const events: KernelEvent[] = [];
+  let ordered = true;
+  let prev: KernelEvent | null = null;
+  for (const e of log) {
+    if (!inWorkspace(e, ws) || e.recordedAt > now) continue;
+    if (prev && (prev.recordedAt > e.recordedAt || (prev.recordedAt === e.recordedAt && prev.id > e.id))) ordered = false;
+    events.push(e);
+    prev = e;
+  }
+  if (!ordered) events.sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1));
   const out: Scored[] = [];
-  const add = (c: Claim, fate: Fate) => out.push({ ...c, fate });
+  // every claim handed here was made for this one scoring, so its fate is set on it rather than
+  // copying the claim to add it (#1472)
+  const add = (c: Claim, fate: Fate) => out.push(Object.assign(c, { fate }));
 
   const byShip = new Map<string, KernelEvent[]>();
   for (const e of events) (byShip.get(e.shipmentId) ?? byShip.set(e.shipmentId, []).get(e.shipmentId)!).push(e);
-  // the settings are passed in, never the ones in force today
-  const at = (sid: string, t: number) => foldShipment(sid, (byShip.get(sid) ?? []).filter((e) => e.recordedAt <= t), t, DEFAULT_CONFIG);
+  // the settings are passed in, never the ones in force today. A shipment's events stand in
+  // recorded order, so the log as it stood at `t` is a prefix of them, found by halving (#1472)
+  const at = (sid: string, t: number) => {
+    const evs = byShip.get(sid) ?? [];
+    let lo = 0,
+      hi = evs.length;
+    while (lo < hi) {
+      const m = (lo + hi) >> 1;
+      if (evs[m].recordedAt <= t) lo = m + 1;
+      else hi = m;
+    }
+    return foldShipment(sid, lo === evs.length ? evs : evs.slice(0, lo), t, DEFAULT_CONFIG);
+  };
   const memo = new Map<string, ShipmentState | null>();
   const today = (sid: string) => (memo.has(sid) ? memo.get(sid)! : (memo.set(sid, at(sid, now)), memo.get(sid)!));
-  const planOf = (sid: string) => byShip.get(sid)?.find((e): e is Ev<'SHIPMENT_CREATED'> => e.type === 'SHIPMENT_CREATED')?.plan;
+  // a shipment is asked about once per claim it carries; its plan, its client and mode, and its
+  // moves do not change inside one scoring, so each is worked out once (#1472)
+  const plansOf = new Map<string, ReturnType<typeof planOfUncached>>();
+  function planOfUncached(sid: string) {
+    return byShip.get(sid)?.find((e): e is Ev<'SHIPMENT_CREATED'> => e.type === 'SHIPMENT_CREATED')?.plan;
+  }
+  const planOf = (sid: string) => (plansOf.has(sid) ? plansOf.get(sid) : (plansOf.set(sid, planOfUncached(sid)), plansOf.get(sid)));
+  const abouts = new Map<string, { sid: string; clientId?: string; mode?: string }>();
   const about = (sid: string) => {
-    const p = planOf(sid);
-    const modes = p ? [...new Set(p.legs.map((l) => l.mode))] : [];
-    return { sid, ...(p ? { clientId: p.clientId, mode: primaryMode({ modes } as ShipmentState) } : {}) };
+    let r = abouts.get(sid);
+    if (!r) {
+      const p = planOf(sid);
+      const modes = p ? [...new Set(p.legs.map((l) => l.mode))] : [];
+      abouts.set(sid, (r = { sid, ...(p ? { clientId: p.clientId, mode: primaryMode({ modes } as ShipmentState) } : {}) }));
+    }
+    return r;
   };
-  const moves = (sid: string) => (byShip.get(sid) ?? []).filter((e): e is Ev<'MITIGATION'> => e.type === 'MITIGATION');
-  /** The delivered shipment, or why its outcome cannot be used yet. */
+  const movesOf = new Map<string, Ev<'MITIGATION'>[]>();
+  const moves = (sid: string) => movesOf.get(sid) ?? movesOf.set(sid, (byShip.get(sid) ?? []).filter((e): e is Ev<'MITIGATION'> => e.type === 'MITIGATION')).get(sid)!;
+  /** The delivered shipment, or why its outcome cannot be used yet. Asked once per shipment (#1472). */
+  const landedOf = new Map<string, { s: ShipmentState } | { fate: Fate }>();
   const landed = (sid: string): { s: ShipmentState } | { fate: Fate } => {
-    const s = today(sid);
-    if (!s) return { fate: { state: 'unknown', why: 'The shipment was taken out of the log.' } };
-    if (now < s.plannedEta + SETTLE_H * H) return { fate: { state: 'open', why: 'Counted from a week after its planned delivery.' } };
-    if (s.actualDelivery == null) return { fate: { state: 'unknown', why: 'No delivery reported a week after its planned date.' } };
-    return { s };
+    let r = landedOf.get(sid);
+    if (!r) {
+      const s = today(sid);
+      landedOf.set(
+        sid,
+        (r = !s
+          ? { fate: { state: 'unknown', why: 'The shipment was taken out of the log.' } }
+          : now < s.plannedEta + SETTLE_H * H
+            ? { fate: { state: 'open', why: 'Counted from a week after its planned delivery.' } }
+            : s.actualDelivery == null
+              ? { fate: { state: 'unknown', why: 'No delivery reported a week after its planned date.' } }
+              : { s }),
+      );
+    }
+    return r;
   };
-  const lateBy = (s: ShipmentState) => `${onTime(s) ? 'On time' : 'Late'}: delivered ${Math.abs(s.actualDelivery! - s.plannedEta) < H / 2 ? 'at the planned time' : `${hours((s.actualDelivery! - s.plannedEta) / H)} ${s.actualDelivery! >= s.plannedEta ? 'after' : 'before'} plan`}.`;
+  const lateOf = new Map<string, string>();
+  const lateBy = (s: ShipmentState) => {
+    let r = lateOf.get(s.id);
+    if (r == null) lateOf.set(s.id, (r = `${onTime(s) ? 'On time' : 'Late'}: delivered ${Math.abs(s.actualDelivery! - s.plannedEta) < H / 2 ? 'at the planned time' : `${hours((s.actualDelivery! - s.plannedEta) / H)} ${s.actualDelivery! >= s.plannedEta ? 'after' : 'before'} plan`}.`));
+    return r;
+  };
 
   // ---------- arrival times: kept as said where the log holds them (#1447), else rebuilt ----------
   const kept = projectKept(events);
@@ -181,8 +252,16 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
   const turns = events.filter((e) => /^(LEARNED_ETA_|MODULE_|FINAL_)/.test(e.type));
   const inUse = new Map<number, { evolved: boolean; modes: string[] }>();
   const predictorAt = (t: number) => {
-    let n = 0;
-    while (n < turns.length && turns[n].recordedAt <= t) n++;
+    // turns stand in recorded order; how many had happened by `t` is found by halving, not by
+    // walking them again for every shipment (#1472)
+    let lo = 0,
+      hi = turns.length;
+    while (lo < hi) {
+      const m = (lo + hi) >> 1;
+      if (turns[m].recordedAt <= t) lo = m + 1;
+      else hi = m;
+    }
+    const n = lo;
     let r = inUse.get(n);
     if (!r) {
       const then = turns.slice(0, n);
@@ -305,7 +384,15 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
   // ---------- invoice findings ----------
   const invoices = new Map(events.filter((e): e is Ev<'INVOICE_RECEIVED'> => e.type === 'INVOICE_RECEIVED').map((e) => [e.invoice.id, e.invoice]));
   const cases = projectRecoveries(events as KernelEvent[], now).cases;
-  const casesOn = (id: string) => cases.filter((c) => (c.source.kind === 'audit' ? c.source.invoiceId === id : c.source.kind === 'finding' && !!c.source.lines?.some((l) => l.invoiceId === id)));
+  // cases by the invoice they touch, once (#1472): every disputed invoice and every flagged
+  // line used to rescan every case. A case stands once per invoice it touches, in case order,
+  // as the scan returned it
+  const casesByInvoice = new Map<string, typeof cases>();
+  for (const c of cases) {
+    const ids = c.source.kind === 'audit' ? [c.source.invoiceId] : c.source.kind === 'finding' ? [...new Set((c.source.lines ?? []).map((l) => l.invoiceId))] : [];
+    for (const id of ids) (casesByInvoice.get(id) ?? casesByInvoice.set(id, []).get(id)!).push(c);
+  }
+  const casesOn = (id: string) => casesByInvoice.get(id) ?? [];
   const credit = new Map<string, number>();
   for (const e of events) if (e.type === 'DISPUTE_SETTLED') credit.set(e.invoiceId, e.credit);
   const passed = new Map<string, number>();
@@ -425,38 +512,79 @@ export interface ScoreFilter {
   client?: string;
   mode?: string;
 }
-const n = (xs: Scored[], s: State) => xs.filter((x) => x.fate.state === s).length;
 /** One row per thing the app says, never added up across rows: they are different kinds of claim, and some rest on the same shipments. */
 export function scorecard(claims: readonly Scored[], f: ScoreFilter): RowScore[] {
-  const use = claims.filter((c) => c.saidAt >= f.from && c.saidAt < f.to && (!f.client || c.clientId === f.client) && (!f.mode || c.mode === f.mode));
+  // claims grouped by row and counted in one pass each (#1472): every row used to rescan the
+  // whole list, and every count rescanned its row. Order inside a row is the claims' order, as
+  // the filters left it, so every figure — sums included — is the same
+  const byRow = new Map<RowId, Scored[]>();
+  for (const c of claims) {
+    if (c.saidAt < f.from || c.saidAt >= f.to || (f.client && c.clientId !== f.client) || (f.mode && c.mode !== f.mode)) continue;
+    const held = byRow.get(c.row);
+    if (held) held.push(c);
+    else byRow.set(c.row, [c]);
+  }
   return ROWS.map((row) => {
-    const xs = use.filter((c) => c.row === row.id);
-    const known = xs.filter((x) => x.fate.state === 'right' || x.fate.state === 'wrong');
-    const errs = known.map((x) => x.fate.errH).filter((v): v is number => v != null);
-    const backs = known.map((x) => x.fate.back).filter((v): v is number => v != null).sort((a, b) => a - b);
-    const ch = known.filter((x) => x.fate.chance != null);
-    const ref = xs.filter((x) => x.fate.state === 'refused');
-    const score = heldUp(n(xs, 'right'), n(xs, 'wrong'));
-    const by = new Map<number, Scored[]>();
+    const xs = byRow.get(row.id) ?? [];
+    const errs: number[] = [];
+    const backs: number[] = [];
+    let right = 0,
+      wrong = 0,
+      open = 0,
+      unknown = 0,
+      apart = 0,
+      weak = 0,
+      chanceN = 0,
+      chanceLate = 0,
+      chanceSeen = 0;
+    const refused = { n: 0, well: 0, badly: 0, unknown: 0 };
+    const by = new Map<number, { right: number; wrong: number; notKnown: number; refused: number }>();
     for (const x of xs) {
-      if (x.fate.state === 'apart') continue;
-      const held = by.get(weekStart(x.saidAt));
-      if (held) held.push(x);
-      else by.set(weekStart(x.saidAt), [x]);
+      const st = x.fate.state;
+      if (st === 'right' || st === 'wrong') {
+        if (st === 'right') right++;
+        else wrong++;
+        if (x.fate.errH != null) errs.push(x.fate.errH);
+        if (x.fate.back != null) backs.push(x.fate.back);
+        if (x.fate.chance != null) {
+          chanceN++;
+          chanceLate += x.fate.chance;
+          if (x.fate.late) chanceSeen++;
+        }
+      } else if (st === 'open') open++;
+      else if (st === 'unknown') unknown++;
+      else if (st === 'apart') apart++;
+      else {
+        refused.n++;
+        if (x.fate.without === 'well') refused.well++;
+        else if (x.fate.without === 'badly') refused.badly++;
+        else if (x.fate.without === 'unknown') refused.unknown++;
+      }
+      if (x.fate.weak) weak++;
+      if (st === 'apart') continue;
+      const start = weekStart(x.saidAt);
+      let w = by.get(start);
+      if (!w) by.set(start, (w = { right: 0, wrong: 0, notKnown: 0, refused: 0 }));
+      if (st === 'right') w.right++;
+      else if (st === 'wrong') w.wrong++;
+      else if (st === 'refused') w.refused++;
+      else w.notKnown++;
     }
+    backs.sort((a, b) => a - b);
+    const score = heldUp(right, wrong);
     return {
       row,
       score,
       miss: errs.length ? ETA_MISS.calc(volumeRows(errs.map(Math.abs))) : null,
       leanH: errs.length && !score.few ? stats(errs).biasH : null,
       back: backs.length && !score.few ? stats(backs).biasH : null,
-      expected: ch.length ? { late: ch.reduce((a, x) => a + x.fate.chance!, 0), seen: ch.filter((x) => x.fate.late).length, n: ch.length } : null,
-      weak: xs.filter((x) => x.fate.weak).length,
-      open: n(xs, 'open'),
-      unknown: n(xs, 'unknown'),
-      apart: n(xs, 'apart'),
-      refused: { n: ref.length, well: ref.filter((x) => x.fate.without === 'well').length, badly: ref.filter((x) => x.fate.without === 'badly').length, unknown: ref.filter((x) => x.fate.without === 'unknown').length },
-      weeks: [...by].sort((a, b) => a[0] - b[0]).map(([start, w]) => ({ start, right: n(w, 'right'), wrong: n(w, 'wrong'), notKnown: n(w, 'open') + n(w, 'unknown'), refused: n(w, 'refused'), score: heldUp(n(w, 'right'), n(w, 'wrong')) })),
+      expected: chanceN ? { late: chanceLate, seen: chanceSeen, n: chanceN } : null,
+      weak,
+      open,
+      unknown,
+      apart,
+      refused,
+      weeks: [...by].sort((a, b) => a[0] - b[0]).map(([start, w]) => ({ start, right: w.right, wrong: w.wrong, notKnown: w.notKnown, refused: w.refused, score: heldUp(w.right, w.wrong) })),
       claims: xs,
     };
   });
