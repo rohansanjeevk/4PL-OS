@@ -8,7 +8,7 @@ import { sources } from '@/kernel/sources';
 import { earlyPayBlock, earlyPayRequest, EARLYPAY_NOTE, paidInvoiceIds, projectEarlyPay, requestFor, type EarlyPayState, type Lender } from '@/kernel/earlypay';
 import type { PayState } from '@/kernel/payables';
 import { Btn } from './bits';
-import { day } from './format';
+import { abs, day } from './format';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const STATUS: Record<EarlyPayState['status'], string> = {
@@ -23,11 +23,11 @@ const STATUS: Record<EarlyPayState['status'], string> = {
 
 export function EarlyPayPanel({ st }: { st: PayState }) {
   const k = useKernel();
-  const now = Date.now();
+  const now = k.now;
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState('');
-  const paid = useMemo(() => paidInvoiceIds(st.payables, st.runs, now), [st]); // eslint-disable-line react-hooks/exhaustive-deps
-  const ep = useMemo(() => projectEarlyPay(k.events, now, paid), [k.events, paid]); // eslint-disable-line react-hooks/exhaustive-deps
+  const paid = useMemo(() => paidInvoiceIds(st.payables, st.runs, now), [st, now]);
+  const ep = useMemo(() => projectEarlyPay(k.events, now, paid), [k.events, paid, now]);
   if (k.workspace !== 'sandbox') return null;
   const admin = k.can('EARLYPAY_DECIDED');
   const rows = st.payables.filter((p) => !p.paid || requestFor(ep, p.invoiceId)).slice(0, 25);
@@ -38,8 +38,8 @@ export function EarlyPayPanel({ st }: { st: PayState }) {
       const [lender] = (await sources.lenders.load(k.workspace)) as Lender[];
       if (!lender) throw new Error('No lender is available here.');
       const p = st.payables.find((x) => x.invoiceId === invoiceId)!;
-      const requestId = `ep_${invoiceId}_${Date.now().toString(36)}`;
-      for (const e of earlyPayRequest({ payable: p, lender, requestId, now: Date.now(), ws: k.workspace, st: ep })) await k.record(e, 'earlypay', `${requestId}:${e.type}`);
+      const requestId = `ep_${invoiceId}_${now.toString(36)}`;
+      for (const e of earlyPayRequest({ payable: p, lender, requestId, now, ws: k.workspace, st: ep })) await k.record(e, 'earlypay', `${requestId}:${e.type}`);
     } catch (x) {
       setMsg((x as Error).message);
     } finally {
@@ -89,7 +89,7 @@ export function EarlyPayPanel({ st }: { st: PayState }) {
                   {r && <div>{STATUS[r.status]}{r.refusal ? `: ${r.refusal}` : ''}</div>}
                   {r?.offer && r.status === 'offered' && (
                     <div className="text-[12px]">
-                      The lender pays the carrier {inr(r.offer.advanceInr)} on {day(r.offer.payOn)} (fee {inr(r.offer.feeInr)} for {r.offer.days} days), and the payment run repays {inr(r.offer.netInr)} on {day(r.offer.repayOn)}. Stands until {day(r.offer.expiresAt)}.
+                      The lender pays the carrier {inr(r.offer.advanceInr)} on {day(r.offer.payOn)} (fee {inr(r.offer.feeInr)} for {r.offer.days} days), and the payment run repays {inr(r.offer.netInr)} on {day(r.offer.repayOn)}. Stands until {abs(r.offer.expiresAt)}.
                       <div className="mt-1 flex gap-2">
                         <Btn kind="solid" disabled={!admin} title={admin ? undefined : 'Accepting needs admin access'} onClick={() => decide(r, 'accepted')}>
                           Accept for the carrier

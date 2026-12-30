@@ -1,6 +1,6 @@
 // Early payment for carriers (#515, sandbox part): approved carrier invoices can be offered to the simulated lender,
 // whose offer is labelled made up; accepting it routes the payment run to the lender.
-import { test, expect, loadDemo, sampleRateCards } from './fixtures';
+import { test, expect, loadDemo, movableClock, sampleRateCards } from './fixtures';
 
 test('early payment: the simulated lender answers, labelled, and an accepted offer repays the lender', async ({ app }) => {
   const { page } = app;
@@ -35,4 +35,31 @@ test('early payment: the simulated lender answers, labelled, and an accepted off
     }
   }
   expect(app.errors).toEqual([]);
+});
+
+
+test('a practice offer expires on the open page when its clock advances', async ({ app }) => {
+  const { page } = app;
+  test.setTimeout(240_000);
+  await movableClock(page);
+  await loadDemo(app);
+  await app.open('audit');
+  const main = page.locator('main');
+  await main.getByRole('button', { name: /^Rate cards/ }).click();
+  await sampleRateCards(page);
+  await main.getByRole('button', { name: /^Invoices/ }).click();
+  await main.getByRole('button', { name: 'Simulate carrier invoices' }).click();
+  const approve = main.getByRole('button', { name: /^Approve \d+ clean$/ });
+  await expect(approve).toBeEnabled({ timeout: 30_000 });
+  await approve.click();
+  await main.getByRole('button', { name: 'Payables & cash' }).click();
+  const panel = main.getByTestId('earlypay');
+  const row = panel.getByTestId('earlypay-row').filter({ has: page.getByRole('button', { name: 'Ask the simulated lender' }) }).first();
+  test.skip(await row.count() === 0, 'This practice run has no eligible invoice.');
+  await row.getByRole('button', { name: 'Ask the simulated lender' }).click();
+  await expect(row).toContainText(/offer waiting|refused/);
+  test.skip(await row.getByRole('button', { name: 'Accept for the carrier' }).count() === 0, 'The simulated lender refused this invoice.');
+  await page.clock.fastForward(49 * 60 * 60 * 1000);
+  await expect(row).toContainText('offer expired');
+  await expect(row.getByRole('button', { name: 'Accept for the carrier' })).toHaveCount(0);
 });
