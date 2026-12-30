@@ -354,7 +354,7 @@ export function WarehouseCustomers() {
                 <p className="mt-1 text-[12.5px] text-muted">
                   {live ? 'An' : 'A practice'} order becomes a pick list in whole pallets. Picks take the oldest putaway first; storage stops on dispatch, and handling is charged per pallet out.
                 </p>
-                {live && <Requests {...forms} />}
+                {live ? <Requests {...forms} /> : k.canSimulate && <Requests {...forms} practice />}
                 {live && <PickForm {...forms} />}
                 {!live && <div className="mt-2 flex flex-wrap gap-2">
                   {customers.map((c) => (

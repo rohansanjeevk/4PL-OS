@@ -7,6 +7,7 @@ import { useKernel } from '@/kernel/kernel';
 import { CLIENT, CLIENTS, LOC, LOCATIONS } from '@/kernel/ref';
 import { bookWmsSlot, pickListFromOrder, pickListFromRequest, pickShortfall, requestStatus, skuRatesFrom, taskRatesFrom, type WmsAsn, type WmsEvent, type WmsLine, type WmsPick, type WmsSlotKind, type WmsState } from '@/kernel/wms';
 import { locationLabel, noticeFor, typedPickId } from '@/kernel/wmsscan';
+import { practiceUnansweredRequests } from '@/kernel/wmsrequests';
 import { projectWh } from '@/kernel/whtwin';
 import { Btn, cx } from './bits';
 import { day } from './format';
@@ -271,20 +272,20 @@ export function PickForm({ st, run, write, busy }: FormProps) {
   );
 }
 /** What customers asked for in their portal and nobody has answered: a pick list, or a reason the customer reads. */
-export function Requests({ st, run, write, busy }: FormProps) {
+export function Requests({ st, run, write, busy, practice = false }: FormProps & { practice?: boolean }) {
   const k = useKernel();
   const [no, setNo] = useState<{ id: string; why: string } | null>(null);
-  const asked = [...st.requests.values()].filter((x) => requestStatus(st, x) === 'asked').sort((a, b) => a.wantedAt - b.wantedAt);
+  const asked = practice ? practiceUnansweredRequests(st, k.workspace === 'sandbox' && k.canSimulate) : [...st.requests.values()].filter((x) => requestStatus(st, x) === 'asked').sort((a, b) => a.wantedAt - b.wantedAt);
   if (!asked.length) return null;
   return (
-    <ul className="mt-2 text-[12.5px]" aria-label="Requests from customers">
+    <ul className="mt-2 text-[12.5px]" aria-label={practice ? "Practice requests from customers" : "Requests from customers"}>
       {asked.map((x) => {
         const list = pickListFromRequest(st, x);
         const short = list.type === 'WMS_PICK_LIST_SET' ? pickShortfall(st, { pickId: list.pickId, customerId: x.customerId, orderRef: x.orderRef, lines: list.lines, picked: [], status: 'open', simulated: false }) : [];
         return (
           <li key={x.requestId} className="flex flex-wrap items-center gap-2 py-0.5" data-testid="wms-request">
             <span>
-              {st.customers.get(x.customerId)?.name} asks to send {x.orderRef} by {day(x.wantedAt)}: {x.lines.map((l) => `${l.sku} ${l.units} units`).join(', ')}
+              {practice && 'Practice: '}{st.customers.get(x.customerId)?.name} asks to send {x.orderRef} by {day(x.wantedAt)}: {x.lines.map((l) => `${l.sku} ${l.units} units`).join(', ')}
               {x.note ? ` · “${x.note}”` : ''}
               {short.map((y) => <span key={y.sku} className="text-amber"> · short: {y.sku}, {y.stored} {y.stored === 1 ? 'pallet' : 'pallets'} stored</span>)}
             </span>
