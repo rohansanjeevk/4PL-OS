@@ -40,7 +40,9 @@ export const WORK_EVENT_FAMILY: Record<WorkEvent['type'], FamilyId> = {
 const SHARED = new Set(['MODULE_PROPOSED', 'MODULE_EVALUATED', 'MODULE_PROMOTED', 'MODULE_REJECTED', 'MODULE_ROLLED_BACK', 'WATCH_CLOSED', 'STRATEGY_PROPOSED', 'STRATEGY_ADOPTED']);
 /** Whether events of this type are seen in both workspaces (Evolution's). */
 export const isShared = (type: string) => SHARED.has(type);
-export const inWorkspace = (e: KernelEvent, ws: Workspace) => SHARED.has(e.type) || (e.ws === 'live') === (ws === 'live');
+// the workspace stamp first (#1472): most events are in the workspace asked for, and this
+// runs over the whole log wherever the log is cut to one workspace
+export const inWorkspace = (e: KernelEvent, ws: Workspace) => (e.ws === 'live') === (ws === 'live') || SHARED.has(e.type);
 
 /** The id prefix of a live event document. The sandbox keeps the plain ids it always had. */
 export const LIVE_DOC = 'live_';

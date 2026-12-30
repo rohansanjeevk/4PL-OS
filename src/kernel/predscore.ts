@@ -168,24 +168,102 @@ export function oneLog(events: Iterable<KernelEvent>, archived: Iterable<Shipmen
 /** Every claim in the log, each with what became of it as far as `now` knows. */
 export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: number): Scored[] {
   // what has not been recorded by `now` is not known, whatever the caller passed. The log the
-  // page passes is already in recorded order (#1472), so the sort is paid only when it is not
-  const events: KernelEvent[] = [];
+  // page passes is already in recorded order (#1472), so the sort is paid only when it is not.
+  // Everything the scoring below asks of the log by kind — a shipment's events and plan, the
+  // first radar warning about it, predictor turns, invoices and what settled them, cases,
+  // bookings — is gathered in this one pass over the ~105,000 events at 10,000 shipments,
+  // where each used to be a scan of its own (#1472). The collections stand in recorded order,
+  // first or last writing winning as each scan left it; a log that is not in recorded order
+  // is sorted and gathered again, so nothing below can tell the difference. When nothing is
+  // cut, the log itself is handed to the projections (none of them writes to it) instead of
+  // a copy of it
+  let byShip = new Map<string, KernelEvent[]>();
+  let plansOf = new Map<string, Ev<'SHIPMENT_CREATED'>['plan']>();
+  let turns: KernelEvent[] = [];
+  let radarEvents: Ev<'RADAR_RAISED'>[] = [];
+  let warned = new Set<string>();
+  let planAt = new Map<string, number>();
+  let invoices = new Map<string, Ev<'INVOICE_RECEIVED'>['invoice']>();
+  let credit = new Map<string, number>();
+  let passed = new Map<string, number>();
+  let raised = new Map<string, number>();
+  let shipOf = new Map<string, string>();
+  let disputeEvents: (Ev<'INVOICE_LINE_OVERRIDE'> | Ev<'INVOICE_DISPUTED'>)[] = [];
+  const collect = (e: KernelEvent) => {
+    const held = byShip.get(e.shipmentId);
+    if (held) held.push(e);
+    else byShip.set(e.shipmentId, [e]);
+    switch (e.type) {
+      case 'SHIPMENT_CREATED':
+        if (!plansOf.has(e.shipmentId)) plansOf.set(e.shipmentId, e.plan);
+        break;
+      case 'RADAR_RAISED':
+        if (!warned.has(e.shipmentId)) {
+          warned.add(e.shipmentId); // the first warning about a shipment
+          radarEvents.push(e);
+        }
+        break;
+      case 'OPS_PLAN':
+        planAt.set(e.plan.id, e.recordedAt);
+        break;
+      case 'INVOICE_RECEIVED':
+        invoices.set(e.invoice.id, e.invoice);
+        break;
+      case 'DISPUTE_SETTLED':
+        credit.set(e.invoiceId, e.credit);
+        break;
+      case 'INVOICE_APPROVED':
+        passed.set(e.invoiceId, e.recordedAt);
+        break;
+      case 'RECOVERY_RAISED':
+        raised.set(e.case.id, e.recordedAt);
+        break;
+      case 'LOAD_BOOKED':
+        shipOf.set(e.loadId, e.bookedShipmentId);
+        break;
+      case 'INVOICE_LINE_OVERRIDE':
+      case 'INVOICE_DISPUTED':
+        disputeEvents.push(e);
+        break;
+      default:
+        if (e.type.startsWith('LEARNED_ETA_') || e.type.startsWith('MODULE_') || e.type.startsWith('FINAL_')) turns.push(e);
+    }
+  };
+  let cut: KernelEvent[] | null = null; // the log with what is cut out, once anything is
   let ordered = true;
   let prev: KernelEvent | null = null;
-  for (const e of log) {
-    if (!inWorkspace(e, ws) || e.recordedAt > now) continue;
+  for (let i = 0; i < log.length; i++) {
+    const e = log[i];
+    if (!inWorkspace(e, ws) || e.recordedAt > now) {
+      if (!cut) cut = log.slice(0, i);
+      continue;
+    }
     if (prev && (prev.recordedAt > e.recordedAt || (prev.recordedAt === e.recordedAt && prev.id > e.id))) ordered = false;
-    events.push(e);
+    if (cut) cut.push(e);
     prev = e;
+    collect(e);
   }
-  if (!ordered) events.sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1));
+  let events: KernelEvent[];
+  if (!ordered) {
+    events = (cut ?? [...log]).sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1));
+    byShip = new Map();
+    plansOf = new Map();
+    turns = [];
+    radarEvents = [];
+    warned = new Set();
+    planAt = new Map();
+    invoices = new Map();
+    credit = new Map();
+    passed = new Map();
+    raised = new Map();
+    shipOf = new Map();
+    disputeEvents = [];
+    for (const e of events) collect(e);
+  } else events = cut ?? (log as KernelEvent[]);
   const out: Scored[] = [];
   // every claim handed here was made for this one scoring, so its fate is set on it rather than
   // copying the claim to add it (#1472)
   const add = (c: Claim, fate: Fate) => out.push(Object.assign(c, { fate }));
-
-  const byShip = new Map<string, KernelEvent[]>();
-  for (const e of events) (byShip.get(e.shipmentId) ?? byShip.set(e.shipmentId, []).get(e.shipmentId)!).push(e);
   // the settings are passed in, never the ones in force today. A shipment's events stand in
   // recorded order, so the log as it stood at `t` is a prefix of them, found by halving (#1472)
   const at = (sid: string, t: number) => {
@@ -201,13 +279,9 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
   };
   const memo = new Map<string, ShipmentState | null>();
   const today = (sid: string) => (memo.has(sid) ? memo.get(sid)! : (memo.set(sid, at(sid, now)), memo.get(sid)!));
-  // a shipment is asked about once per claim it carries; its plan, its client and mode, and its
-  // moves do not change inside one scoring, so each is worked out once (#1472)
-  const plansOf = new Map<string, ReturnType<typeof planOfUncached>>();
-  function planOfUncached(sid: string) {
-    return byShip.get(sid)?.find((e): e is Ev<'SHIPMENT_CREATED'> => e.type === 'SHIPMENT_CREATED')?.plan;
-  }
-  const planOf = (sid: string) => (plansOf.has(sid) ? plansOf.get(sid) : (plansOf.set(sid, planOfUncached(sid)), plansOf.get(sid)));
+  // a shipment is asked about once per claim it carries; its plan (gathered above), its client
+  // and mode, and its moves do not change inside one scoring, so each is worked out once (#1472)
+  const planOf = (sid: string) => plansOf.get(sid);
   const abouts = new Map<string, { sid: string; clientId?: string; mode?: string }>();
   const about = (sid: string) => {
     let r = abouts.get(sid);
@@ -249,7 +323,7 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
   // ---------- arrival times: kept as said where the log holds them (#1447), else rebuilt ----------
   const kept = projectKept(events);
   // the built-in rule is a pure fold of a shipment's own events; a learned or evolved predictor in use is not
-  const turns = events.filter((e) => /^(LEARNED_ETA_|MODULE_|FINAL_)/.test(e.type));
+  // (`turns`, gathered above, is every LEARNED_ETA_/MODULE_/FINAL_ event in recorded order)
   const inUse = new Map<number, { evolved: boolean; modes: string[] }>();
   const predictorAt = (t: number) => {
     // turns stand in recorded order; how many had happened by `t` is found by halving, not by
@@ -308,10 +382,7 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
   }
 
   // ---------- late risk ----------
-  const warned = new Set<string>();
-  for (const e of events) {
-    if (e.type !== 'RADAR_RAISED' || warned.has(e.shipmentId)) continue;
-    warned.add(e.shipmentId); // the first warning about a shipment
+  for (const e of radarEvents) {
     const c: Claim = { id: `radar|${e.shipmentId}`, row: 'radar', saidAt: e.recordedAt, ref: planOf(e.shipmentId)?.ref ?? e.shipmentId, ...about(e.shipmentId), said: 'Will be late' };
     const l = landed(e.shipmentId);
     if ('fate' in l) add(c, l.fate);
@@ -320,7 +391,6 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
   }
 
   const plans = projectPlans(events as KernelEvent[]).map((p) => ({ p, at: 0 }));
-  const planAt = new Map(events.filter((e): e is Ev<'OPS_PLAN'> => e.type === 'OPS_PLAN').map((e) => [e.plan.id, e.recordedAt]));
   for (const x of plans) x.at = planAt.get(x.p.id) ?? x.p.createdAt;
   plans.sort((a, b) => a.at - b.at || (a.p.id < b.p.id ? -1 : 1));
   // several plans can name one shipment: the last one decided counts, else the last one made
@@ -382,7 +452,6 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
   }
 
   // ---------- invoice findings ----------
-  const invoices = new Map(events.filter((e): e is Ev<'INVOICE_RECEIVED'> => e.type === 'INVOICE_RECEIVED').map((e) => [e.invoice.id, e.invoice]));
   const cases = projectRecoveries(events as KernelEvent[], now).cases;
   // cases by the invoice they touch, once (#1472): every disputed invoice and every flagged
   // line used to rescan every case. A case stands once per invoice it touches, in case order,
@@ -393,13 +462,9 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
     for (const id of ids) (casesByInvoice.get(id) ?? casesByInvoice.set(id, []).get(id)!).push(c);
   }
   const casesOn = (id: string) => casesByInvoice.get(id) ?? [];
-  const credit = new Map<string, number>();
-  for (const e of events) if (e.type === 'DISPUTE_SETTLED') credit.set(e.invoiceId, e.credit);
-  const passed = new Map<string, number>();
-  for (const e of events) if (e.type === 'INVOICE_APPROVED') passed.set(e.invoiceId, e.recordedAt);
   const cameBack = (id: string) => (credit.get(id) ?? 0) > 0 || casesOn(id).some((c) => c.status === 'realised');
   const seen = new Set<string>();
-  for (const e of events) {
+  for (const e of disputeEvents) {
     if (e.type === 'INVOICE_LINE_OVERRIDE') {
       const id = `accepted|${e.invoiceId}|${e.line}`;
       if (seen.has(id)) continue;
@@ -423,7 +488,6 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
       else add(c, { state: 'open', why: 'The carrier has not settled it.' });
     }
   }
-  const raised = new Map(events.filter((e): e is Ev<'RECOVERY_RAISED'> => e.type === 'RECOVERY_RAISED').map((e) => [e.case.id, e.recordedAt]));
   for (const x of cases) {
     if (x.source.kind !== 'finding') continue;
     const c: Claim = { id: `finding|${x.id}`, row: 'finding', saidAt: raised.get(x.id) ?? x.raisedAt, ref: x.ref ?? x.id, ...(x.shipmentId ? about(x.shipmentId) : {}), ...(x.clientId ? { clientId: x.clientId } : {}), asked: x.amountInr, said: `${money(x.amount, x.ccy)} owed back` };
@@ -450,8 +514,6 @@ export function scoreClaims(log: readonly KernelEvent[], ws: Workspace, now: num
   }
 
   // ---------- bookings ----------
-  const shipOf = new Map<string, string>();
-  for (const e of events) if (e.type === 'LOAD_BOOKED') shipOf.set(e.loadId, e.bookedShipmentId);
   for (const p of projectBookings(events).proposals.values()) {
     const sid = shipOf.get(p.loadId);
     const need = Number.isFinite(p.requiredAt) ? p.requiredAt : undefined;
