@@ -20,6 +20,17 @@
 // kind, and the shipment fold every replay runs finds its handful of legs and milestones by
 // walking them instead of building three maps per fold. The hashes below must still not move,
 // and the planted fold at the end pins the cases the seeded log does not reach.
+//
+// Round four: profiling current main offline at 10,000 (seed 1472, 105,332 events) put
+// scoreClaims at ~300 ms best of seven, of which the six projections it calls (kept, plans,
+// agents, recoveries, judged, bookings) were ~77 ms scanning the whole log each, though
+// none of them reads a shipment's own story — milestones, its creation, lines received, its
+// POD, together nearly the whole log. That story is gathered by shipment in the one pass, and
+// the projections are now handed the rest in recorded order. Thirty scorings of the seeded
+// 10,000 log took 14.4 s before and 7.9 s after (seeding included), claims hash identical
+// (8df62056 at 10,000; fecc5349 below at 2,000). The planted noise at the end pins that a
+// shipment's story interleaved through the log changes no claim; predscoretest.ts pins that
+// every row the projections feed still scores as before.
 import { ok, done } from './_ok';
 import { makePlan, creationEvent, dueEvents } from '../../src/kernel/sim';
 import { papersFor } from '../../src/kernel/practicepapers';
@@ -104,5 +115,17 @@ ok('fold keeps the last repeated leg and step, and the newest estimate', (() => 
     foldShipment('x', [...evs, ev(now - 10 * H, { type: 'SHIPMENT_WITHDRAWN' })], now, DEFAULT_CONFIG) === null &&
     foldShipment('x', [ev(now - 60 * H, { type: 'SHIPMENT_WITHDRAWN' }), ...evs], now, DEFAULT_CONFIG) === null
   );
+})());
+// round four: a shipment's own story — a milestone for a leg the plan does not have, lines
+// received, a POD for no leg — interleaved through the log is read by no projection the
+// scoring calls, so the claims are the seeded log's claims exactly
+ok('claims unchanged with a shipment story interleaved', (() => {
+  const sid = events[0].shipmentId;
+  const noise = (id: string, recordedAt: number, body: Record<string, unknown>) => ({ id, aggregateId: sid, shipmentId: sid, occurredAt: recordedAt, recordedAt, source: 'manual', actor: 'asha', ...body }) as unknown as KernelEvent;
+  const mixed = [...log];
+  mixed.splice(100, 0, noise('noise-ms', log[100].recordedAt, { type: 'MILESTONE', classifier: 'ACT', code: 'DELIVERED', legSeq: 99, at: now, locationId: 'PNQ' }));
+  mixed.splice(200, 0, noise('noise-lines', log[200].recordedAt, { type: 'LINES_RECEIVED' }));
+  mixed.splice(300, 0, noise('noise-pod', log[300].recordedAt, { type: 'POD_UPLOADED', legSeq: 99 }));
+  return hash(JSON.stringify(scoreClaims(mixed, 'sandbox', now))) === 'fecc5349';
 })());
 done();
