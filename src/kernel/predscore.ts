@@ -123,7 +123,18 @@ export interface Scored extends Claim {
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const hours = (h: number) => (Math.abs(h) >= 48 ? `${(Math.abs(h) / 24).toFixed(1)} days` : `${Math.round(Math.abs(h))} hours`);
-const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+// a day label per claim, but only one per UTC day (#1472): formatting each of ~20,000 claims at 10,000
+// shipments was most of scoreClaims' cost; the label depends only on the UTC date
+const dayLabels = new Map<number, string>();
+const day = (t: number) => {
+  const k = Math.floor(t / D);
+  let s = dayLabels.get(k);
+  if (s == null) {
+    if (dayLabels.size > 4000) dayLabels.clear();
+    dayLabels.set(k, (s = new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })));
+  }
+  return s;
+};
 type Ev<T extends KernelEvent['type']> = Extract<KernelEvent, { type: T }>;
 
 /** The log of one workspace, with the events of archived shipments put back, each once and in the order they were recorded. */
@@ -427,7 +438,12 @@ export function scorecard(claims: readonly Scored[], f: ScoreFilter): RowScore[]
     const ref = xs.filter((x) => x.fate.state === 'refused');
     const score = heldUp(n(xs, 'right'), n(xs, 'wrong'));
     const by = new Map<number, Scored[]>();
-    for (const x of xs) if (x.fate.state !== 'apart') by.set(weekStart(x.saidAt), [...(by.get(weekStart(x.saidAt)) ?? []), x]);
+    for (const x of xs) {
+      if (x.fate.state === 'apart') continue;
+      const held = by.get(weekStart(x.saidAt));
+      if (held) held.push(x);
+      else by.set(weekStart(x.saidAt), [x]);
+    }
     return {
       row,
       score,
