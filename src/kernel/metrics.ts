@@ -15,7 +15,7 @@ import { WEATHER_KINDS, WEATHER_KIND_LABEL, WEATHER_LEVELS, WEATHER_PORT_H, WEAT
 import { MODE_SLA } from './sla';
 import { chainKg, shipmentCo2 } from './carbon';
 import { onTime, primaryMode, type Filter } from './analytics';
-import { medianRange, wilson } from './stats';
+import { medianRange, sortedNums, wilson } from './stats';
 
 // the ranges themselves are in stats.ts, a small file the kernel can load without this catalogue (#1392)
 export { medianRange, wilson };
@@ -86,7 +86,7 @@ export function legTransitDays(l: ShipmentState['legs'][number]): number | null 
 /** The p-th quantile of `xs` by linear interpolation; null when empty. */
 export function quantile(xs: number[], p: number): number | null {
   if (!xs.length) return null;
-  const s = [...xs].sort((a, b) => a - b);
+  const s = sortedNums(xs);
   const i = (s.length - 1) * p;
   const lo = Math.floor(i);
   return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (i - lo);
@@ -214,8 +214,8 @@ export interface Measure {
   format: (v: number) => string;
 }
 
-const sorted = (a: number[]) => [...a].sort((x, y) => x - y);
-const quant = (s: number[], p: number) => {
+const sorted = sortedNums;
+const quant = (s: ArrayLike<number>, p: number) => {
   if (!s.length) return NaN;
   const i = (s.length - 1) * p;
   const lo = Math.floor(i);

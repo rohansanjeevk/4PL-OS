@@ -6,6 +6,7 @@ import { conv } from './audit';
 import { shipSla, legOnTime } from './sla';
 import { distanceKm } from './sim';
 import { profileLabel } from './lanes';
+import { sortedNums } from './stats';
 import { D, H } from './ids';
 import { canonicalRef } from './ref';
 
@@ -56,11 +57,11 @@ export interface Analytics {
 
 const median = (a: number[]) => {
   if (!a.length) return NaN;
-  const s = [...a].sort((x, y) => x - y);
+  const s = sortedNums(a);
   const m = Math.floor(s.length / 2);
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
-const q = (s: number[], p: number) => {
+const q = (s: ArrayLike<number>, p: number) => {
   if (!s.length) return NaN;
   const i = (s.length - 1) * p;
   const lo = Math.floor(i);
@@ -121,7 +122,7 @@ export function compute(
     if (arr) arr.push((s.actualDelivery! - s.plannedEta) / H);
     else byLane.set(k, [(s.actualDelivery! - s.plannedEta) / H]);
   }
-  const lanes = [...byLane.entries()].map(([lane, v]) => { const sorted = [...v].sort((x, y) => x - y); return { lane: profileLabel(lane), n: v.length, p25: q(sorted, 0.25), p50: q(sorted, 0.5), p75: q(sorted, 0.75) }; }).sort((a, b) => b.p50 - a.p50);
+  const lanes = [...byLane.entries()].map(([lane, v]) => { const sorted = sortedNums(v); return { lane: profileLabel(lane), n: v.length, p25: q(sorted, 0.25), p50: q(sorted, 0.5), p75: q(sorted, 0.75) }; }).sort((a, b) => b.p50 - a.p50);
 
   // unit costs from the contract basis of delivered legs
   const acc: Record<Mode, { cost: number; units: number; n: number }> = { ocean: { cost: 0, units: 0, n: 0 }, air: { cost: 0, units: 0, n: 0 }, road: { cost: 0, units: 0, n: 0 }, warehouse: { cost: 0, units: 0, n: 0 } };

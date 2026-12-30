@@ -4,7 +4,7 @@
 // For team leads only, and never shown to a client.
 import type { ExceptionState, ShipmentState } from './types';
 import { H } from './ids';
-import { medianRange } from './stats';
+import { medianRange, sortedNums } from './stats';
 import { byUrgency, dueAt } from './work';
 import { forecastLane, weeklyVolumes, weekStart, WEEK } from './allocation';
 
@@ -66,13 +66,13 @@ export interface Med {
   range: [number, number] | null;
 }
 const med = (hours: number[]): Med => {
-  const s = [...hours].sort((a, b) => a - b);
+  const s = sortedNums(hours);
   if (!s.length) return { n: 0, median: null, range: null };
   const m = s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
   return { n: s.length, median: m, range: medianRange(s) };
 };
 const quant = (xs: number[], p: number) => {
-  const s = [...xs].sort((a, b) => a - b);
+  const s = sortedNums(xs);
   if (!s.length) return NaN;
   const i = (s.length - 1) * p;
   const lo = Math.floor(i);
