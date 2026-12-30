@@ -68,13 +68,16 @@ export const RULES: Rule[] = [
     name: 'Planned milestone not reported',
     evaluate(s, now) {
       if (s.actualDelivery) return [];
-      const flat = s.legs.flatMap((l) => l.milestones);
+      // index of the last reported milestone across all legs, counted without flattening (#1472)
       let lastAct = -1;
-      flat.forEach((m, i) => m.act != null && (lastAct = i));
+      let seen = 0;
+      for (const l of s.legs) for (const m of l.milestones) { if (m.act != null) lastAct = seen; seen++; }
+      seen = 0;
       for (const l of s.legs) {
         for (const m of l.milestones) {
+          const at = seen++;
           if (m.act != null) continue;
-          if (flat.indexOf(m) < lastAct) continue; // a later milestone was reported: that's a data gap, not a delay
+          if (at < lastAct) continue; // a later milestone was reported: that's a data gap, not a delay
           const grace = legSla(l).milestoneGraceH * H;
           if (m.est != null && m.est > now) return [];
           if (now <= m.plannedAt + grace) return [];
@@ -123,15 +126,19 @@ export const RULES: Rule[] = [
     evaluate(s, now) {
       const hits: RuleHit[] = [];
       if (s.actualDelivery) return hits;
-      const flat = s.legs.flatMap((l) => l.milestones);
       let lastAct = -1;
-      flat.forEach((m, i) => m.act != null && (lastAct = i));
+      let seen = 0;
+      for (const l of s.legs) for (const m of l.milestones) { if (m.act != null) lastAct = seen; seen++; }
+      seen = 0;
       for (const l of s.legs) {
-        const cc = l.milestones.find((m) => m.code === 'CUSTOMS_CLEARED');
+        const base = seen;
+        seen += l.milestones.length;
+        const ccAt = l.milestones.findIndex((m) => m.code === 'CUSTOMS_CLEARED');
+        const cc = ccAt >= 0 ? l.milestones[ccAt] : undefined;
         if (!cc || cc.act != null) continue;
         // a later step was reported, so the goods were released: the missing clearance is a data gap
         // (the missing-milestone rule's business), not goods still held
-        if (flat.indexOf(cc) < lastAct) continue;
+        if (base + ccAt < lastAct) continue;
         const arr = l.milestones.find((m) => m.code === 'DISCHARGED' && m.act != null) ?? l.milestones.find((m) => m.code === 'ARRIVED' && m.act != null);
         if (!arr?.act) continue;
         const lim = (legSla(l).customsH ?? 48) * H;
@@ -179,22 +186,27 @@ export const RULES: Rule[] = [
     name: 'Milestone skipped in carrier data',
     evaluate(s, now) {
       if (s.actualDelivery && now - s.actualDelivery > 7 * 24 * H) return []; // old history: not worth chasing
-      const flat = s.legs.flatMap((l) => l.milestones.map((m) => ({ m, l })));
-      let lastAct = -1;
-      flat.forEach((x, i) => x.m.act != null && (lastAct = i));
-      for (let i = 0; i < lastAct; i++) {
-        const { m, l } = flat[i];
-        if (m.act != null) continue;
-        const later = flat.slice(i + 1).find((x) => x.m.act != null)!;
-        return [
-          {
-            legSeq: l.seq,
-            openedAt: later.m.actRecordedAt ?? later.m.act!,
-            severity: 'low',
-            title: `${MILESTONE_LABEL[m.code]} never reported by ${l.mode === 'road' ? 'the transporter' : 'the carrier'}`,
-            detail: `${MILESTONE_LABEL[later.m.code]} arrived but ${MILESTONE_LABEL[m.code]} at ${LOC[m.locationId]?.name ?? m.locationId} is missing. Ask the carrier to resend it, or confirm it manually so plan-vs-actual reporting stays complete.`,
-          },
-        ];
+      // the first unreported milestone that a later reported one jumps over, counted in place
+      // rather than flattening every leg into fresh objects on each pass (#1472)
+      let missing: { m: ShipmentState['legs'][number]['milestones'][number]; l: ShipmentState['legs'][number] } | null = null;
+      for (const l of s.legs) {
+        for (const m of l.milestones) {
+          if (m.act == null) {
+            if (!missing) missing = { m, l };
+            continue;
+          }
+          if (!missing) continue;
+          const { m: gap, l: gapLeg } = missing;
+          return [
+            {
+              legSeq: gapLeg.seq,
+              openedAt: m.actRecordedAt ?? m.act!,
+              severity: 'low',
+              title: `${MILESTONE_LABEL[gap.code]} never reported by ${gapLeg.mode === 'road' ? 'the transporter' : 'the carrier'}`,
+              detail: `${MILESTONE_LABEL[m.code]} arrived but ${MILESTONE_LABEL[gap.code]} at ${LOC[gap.locationId]?.name ?? gap.locationId} is missing. Ask the carrier to resend it, or confirm it manually so plan-vs-actual reporting stays complete.`,
+            },
+          ];
+        }
       }
       return [];
     },
