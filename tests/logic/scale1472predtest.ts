@@ -10,10 +10,21 @@
 // now keeps each mode's window sorted as it slides. The log read (oneLog), scoreClaims and the
 // scorecard no longer rescan or resort what is already in recorded order. Every hash below was
 // captured from the code before round two, on this seeded log, so figures must not move.
+//
+// Round three: scoreClaims was 421 ms of that profile before round two and its fixes were not
+// measured on their own. Profiling current main offline at 10,000 (seed 1472, 105,332 events,
+// 9,995 delivered) put the tab's kernel work at roughly: scoreClaims ~295 ms, calibration
+// replay ~107 ms, oneLog of an ordered log ~57 ms, adaptive ~34 ms, checkCoverage ~31 ms,
+// carrier errors ~21 ms, grouping ~25 ms, OS errors in a 30-day window ~7 ms, scorecard ~3 ms.
+// scoreClaims now gathers everything it asks of the log in one pass instead of a scan per
+// kind, and the shipment fold every replay runs finds its handful of legs and milestones by
+// walking them instead of building three maps per fold. The hashes below must still not move,
+// and the planted fold at the end pins the cases the seeded log does not reach.
 import { ok, done } from './_ok';
 import { makePlan, creationEvent, dueEvents } from '../../src/kernel/sim';
 import { papersFor } from '../../src/kernel/practicepapers';
-import { project } from '../../src/kernel/projector';
+import { foldShipment, project } from '../../src/kernel/projector';
+import { DEFAULT_CONFIG } from '../../src/kernel/config';
 import { oneLog, scoreClaims, scorecard } from '../../src/kernel/predscore';
 import { carrierErrors, osErrors } from '../../src/kernel/quality';
 import { adaptive, calibrationErrors, checkCoverage } from '../../src/kernel/conformal';
@@ -63,5 +74,35 @@ ok('oneLog keeps the last writing of an event and puts archived events back', ((
   const arch = [{ events: [ev('b', 2, 'archived'), ev('a', 1, 'archived copy')] }] as never[];
   const out = oneLog([ev('a', 1, 'first'), ev('c', 3, 'live'), ev('a', 1, 'last')], arch, 'sandbox') as unknown as { id: string; note: string }[];
   return out.map((e) => `${e.id}:${e.note}`).join() === 'a:archived copy,b:archived,c:live';
+})());
+// the fold, planted (#1472 round three): a repeated leg seq and a repeated milestone code keep
+// the last one, as the maps the fold used to build did; an estimate recorded earlier does not
+// replace the one in force; a milestone for a leg or step the plan does not have is ignored
+// and does not move lastEventAt; a withdrawn shipment folds to nothing wherever the withdrawal
+// stands in its events
+ok('fold keeps the last repeated leg and step, and the newest estimate', (() => {
+  const H = 3600_000;
+  const leg = (mode: string, deliveredAt: number) => ({ seq: 1, mode, partyId: 'VRL', from: 'INNSA', to: 'PNQ', details: {}, milestones: [{ code: 'DELIVERED', plannedAt: deliveredAt - H, locationId: 'PNQ' }, { code: 'DELIVERED', plannedAt: deliveredAt, locationId: 'PNQ' }] });
+  const plan = { ref: 'X', clientId: 'KES', origin: 'INNSA', destination: 'PNQ', incoterm: 'DAP', refs: {}, weightKg: 1, pieces: 1, legs: [leg('ocean', now), leg('road', now + 10 * H)] };
+  const ev = (recordedAt: number, body: Record<string, unknown>) => ({ id: `x${recordedAt}`, aggregateId: 'x', shipmentId: 'x', occurredAt: recordedAt, recordedAt, source: 'manual', actor: 'asha', ...body }) as unknown as KernelEvent;
+  const evs = [
+    ev(now - 50 * H, { type: 'SHIPMENT_CREATED', plan }),
+    ev(now - 40 * H, { type: 'MILESTONE', classifier: 'EST', code: 'DELIVERED', legSeq: 1, at: now + 12 * H, locationId: 'PNQ' }),
+    ev(now - 45 * H, { type: 'MILESTONE', classifier: 'EST', code: 'DELIVERED', legSeq: 1, at: now + 99 * H, locationId: 'PNQ' }),
+    ev(now - 30 * H, { type: 'MILESTONE', classifier: 'ACT', code: 'NOPE', legSeq: 1, at: now, locationId: 'PNQ' }),
+    ev(now - 20 * H, { type: 'MILESTONE', classifier: 'ACT', code: 'DELIVERED', legSeq: 9, at: now, locationId: 'PNQ' }),
+  ];
+  const s = foldShipment('x', evs, now, DEFAULT_CONFIG)!;
+  const lastLeg = s.legs[1];
+  return (
+    s.modes.join() === 'ocean,road' &&
+    lastLeg.milestones[0].est == null &&
+    lastLeg.milestones[1].est === now + 12 * H &&
+    s.legs[0].milestones.every((m) => m.est == null && m.act == null) &&
+    s.plannedEta === now + 10 * H &&
+    s.lastEventAt === now - 40 * H &&
+    foldShipment('x', [...evs, ev(now - 10 * H, { type: 'SHIPMENT_WITHDRAWN' })], now, DEFAULT_CONFIG) === null &&
+    foldShipment('x', [ev(now - 60 * H, { type: 'SHIPMENT_WITHDRAWN' }), ...evs], now, DEFAULT_CONFIG) === null
+  );
 })());
 done();
