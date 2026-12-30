@@ -58,6 +58,29 @@ interface KeyMeta {
   mode: Mode;
 }
 
+// A shipment’s slots depend only on its events and legs, and the radar re-senses every couple of
+// minutes over the same shipment objects while the page sits idle: at 10,000 shipments rebuilding
+// every slot was the largest shared idle cost (#1472). Slots are cached per shipment object,
+// checked against every event, leg and milestone object they were built from, so a shipment whose
+// log grew, or a same-length log of different events, misses and is rebuilt. Copies go into each
+// index, so a caller changing a slot cannot change the cache or another index.
+interface ShipSlots {
+  events: KernelEvent[];
+  legs: object[]; // each leg followed by its milestones, in order
+  entries: { key: string; meta: KeyMeta; slot: Slot }[];
+}
+const slotCache = new WeakMap<ShipmentState, ShipSlots>();
+const sameSlots = (hit: ShipSlots, s: ShipmentState): boolean => {
+  if (hit.events.length !== s.events.length) return false;
+  for (let i = 0; i < hit.events.length; i++) if (hit.events[i] !== s.events[i]) return false;
+  let n = 0;
+  for (const l of s.legs) {
+    if (hit.legs[n++] !== l) return false;
+    for (const m of l.milestones) if (hit.legs[n++] !== m) return false;
+  }
+  return n === hit.legs.length;
+};
+
 export class ObsIndex {
   byKey = new Map<string, Slot[]>();
   meta = new Map<string, KeyMeta>();
@@ -76,8 +99,32 @@ export class ObsIndex {
     const flatMi: number[] = [];
     const flatRec: number[] = [];
     const laterAct: number[] = [];
+    const add = (entries: ShipSlots['entries']) => {
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
+        let arr = this.byKey.get(e.key);
+        if (!arr) {
+          this.byKey.set(e.key, (arr = []));
+          this.meta.set(e.key, e.meta);
+        }
+        const slot = e.slot;
+        this.parties.add(slot.party);
+        const obs: Obs[] = new Array(slot.obs.length);
+        for (let j = 0; j < obs.length; j++) {
+          const o = slot.obs[j];
+          obs[j] = { t: o.t, until: o.until, added: o.added, est: o.est };
+        }
+        arr.push({ due: slot.due, party: slot.party, obs, readyAt: slot.readyAt, gapAt: slot.gapAt });
+      }
+    };
     for (const s of ships) {
       this.journeys++;
+      const hit = slotCache.get(s);
+      if (hit && sameSlots(hit, s)) {
+        add(hit.entries);
+        continue;
+      }
+      const entries: ShipSlots['entries'] = [];
       let created = 0;
       // milestone reports by leg and code, few per shipment, found by scan
       recLeg.length = recCode.length = recAct.length = recEsts.length = 0;
@@ -124,12 +171,6 @@ export class ObsIndex {
         const delay = m.act != null ? (m.act - m.plannedAt) / H : null;
         if (kd) {
           const key = `${kd}|${m.locationId}|${m.code}`;
-          let arr = this.byKey.get(key);
-          if (!arr) {
-            this.byKey.set(key, (arr = []));
-            this.meta.set(key, { kind: kd, loc: m.locationId, code: m.code, mode: l.mode });
-          }
-          this.parties.add(l.partyId);
           const slot: Slot = { due: m.plannedAt + prev * H, party: l.partyId, obs: [], readyAt: i === 0 ? created : (flatRec[i - 1] >= 0 ? recAct[flatRec[i - 1]] : undefined) ?? Infinity, gapAt: laterAct[i] };
           if (ri >= 0) {
             const act = recAct[ri];
@@ -142,10 +183,17 @@ export class ObsIndex {
             }
             if (delay != null && act != null) slot.obs.push({ t: act, until: Infinity, added: delay - prev, est: false });
           }
-          arr.push(slot);
+          entries.push({ key, meta: { kind: kd, loc: m.locationId, code: m.code, mode: l.mode }, slot });
         }
         if (delay != null) prev = delay;
       }
+      const legs: object[] = [];
+      for (const l of s.legs) {
+        legs.push(l);
+        for (const m of l.milestones) legs.push(m);
+      }
+      slotCache.set(s, { events: s.events.slice(), legs, entries });
+      add(entries);
     }
     for (const a of this.byKey.values()) a.sort((x, y) => x.due - y.due);
   }
@@ -277,7 +325,8 @@ export const robustSd = (res: number[]) => {
   const centre = median(res);
   return Math.max(1.5, 1.4826 * median(res.map((x) => Math.abs(x - centre))));
 };
-const isSun = (t: number) => new Date(t).getUTCDay() === 0;
+// UTC Sunday by arithmetic (the epoch was a Thursday), not a fresh Date per slot (#1472)
+const isSun = (t: number) => ((Math.floor(t / D) + 4) % 7 + 7) % 7 === 0;
 const expected = (b: Base, sl: Slot) => (b.byParty.get(sl.party) ?? b.mean) + (isSun(sl.due) ? b.sunday : 0);
 
 function baseline(ix: ObsIndex, key: string, t: number): Base {
