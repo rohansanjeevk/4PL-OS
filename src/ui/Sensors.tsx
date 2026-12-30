@@ -5,6 +5,7 @@ import { useKernel } from '@/kernel/kernel';
 import { CLIENT_SENSOR_LIMITS, SAMPLE_LIMITS, describe, legAt, limitsOf } from '@/kernel/sensors';
 import { EMPTY_FORM, formOf, limitsFromForm, limitsText, sensorView, thin, type LimitsForm, type MeasureSeries, type SensorView } from '@/kernel/sensorview';
 import { allowsEvent } from '@/kernel/roles';
+import { practiceSensorLastReadings } from '@/kernel/sensorpractice';
 import { deviceErrors, linkWords, type LinkedDevice } from '@/kernel/sensorlinks';
 import { CLIENT, CLIENTS } from '@/kernel/ref';
 import type { ShipmentState } from '@/kernel/types';
@@ -157,6 +158,7 @@ function LimitsFields({ f, set }: { f: LimitsForm; set: (f: LimitsForm) => void 
 export function ShipmentSensors({ s, live, now }: { s: ShipmentState; live: boolean; now: number }) {
   const k = useKernel();
   const v = useMemo(() => sensorView(s, now), [s, now]);
+  const practiceLast = useMemo(() => practiceSensorLastReadings(s, now, k.workspace === 'sandbox' && k.canSimulate), [s, now, k.workspace, k.canSimulate]);
   const own = useMemo(() => [...s.events].reverse().find((e) => e.type === 'SENSOR_LIMITS_SET' && e.scope === 'shipment' && e.key === s.id), [s.events, s.id]);
   const clientLimits = CLIENT_SENSOR_LIMITS[s.plan.clientId];
   const [edit, setEdit] = useState(false);
@@ -215,6 +217,10 @@ export function ShipmentSensors({ s, live, now }: { s: ShipmentState; live: bool
           {v.last.humidityPct != null ? `, ${v.last.humidityPct} % humidity` : ''}.
         </p>
       )}
+      {practiceLast && practiceLast.length > 0 && <section className="mt-2 text-[12px]" aria-label="Practice tracker latest readings" data-testid="sensor-practice-last">
+        <p className="text-muted">Practice tracker history: the latest recorded sample reading for each device. This does not indicate device health or cargo condition.</p>
+        <ul>{practiceLast.map((r) => <li key={r.deviceId}>{r.deviceId} · last sample reading {abs(r.at)}</li>)}</ul>
+      </section>}
       {v && <SensorCharts v={v} />}
       {canSet && !edit && (
         <div className="mt-2 flex gap-2">
