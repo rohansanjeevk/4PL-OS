@@ -300,28 +300,52 @@ const median = (xs: number[]) => {
   return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : 0;
 };
 /**
- * For each of the client's moving lanes in [from, to): the other modes running between the same two regions in the
- * network, with what moving `share` of the client's shipments there would change. Transit and cost come from the
- * network-change tool (delivered legs since `since`), emissions from the factors, for the client's typical weight.
+ * Every moving lane in the network, in first-seen order: the shipments with a leg there (once
+ * each, in order), the first carrier seen on it, and the carriers with a delivered leg there.
+ * A programme asks this of the same shipments for every client, so it is built once and shared
+ * (#1472: each client's pathway and modal shift rescanned every leg to rebuild it).
  */
-export function modalShift(ships: ShipmentState[], clientId: string, from: number, to: number, share: number, since: number, cards: Map<string, CardState>, loads: Map<string, LoadState>, cache: OptionStatsCache = new Map()): LaneShift[] {
-  const lanes = new Map<string, { o: Option; n: number; w: number[]; carriers: Map<string, number> }>();
-  const network = new Map<string, Option>();
-  // shipments by lane, in the order they stand, and each lane's first carrier (#1472: optionStats
-  // over every shipment for the base lane and each alternative was quadratic at 10,000 shipments)
-  const byLane = new Map<string, { ships: ShipmentState[]; last: number; first: string }>();
+export interface LaneIndexEntry {
+  option: Option;
+  ships: ShipmentState[];
+  first: string;
+  carriers: Set<string>;
+}
+export type LaneIndex = Map<string, LaneIndexEntry>;
+export function laneIndex(ships: ShipmentState[]): LaneIndex {
+  const index: LaneIndex = new Map();
+  const last = new Map<string, number>();
   for (let i = 0; i < ships.length; i++) {
     const s = ships[i];
     for (const l of s.legs) {
       if (l.mode === 'warehouse') continue;
       const k = `${l.mode}|${l.from}|${l.to}`;
-      network.set(k, { mode: l.mode, from: l.from, to: l.to });
-      const indexed = byLane.get(k) ?? byLane.set(k, { ships: [], last: -1, first: l.partyId }).get(k)!;
-      if (indexed.last !== i) {
-        indexed.last = i;
-        indexed.ships.push(s);
+      let e = index.get(k);
+      if (!e) index.set(k, (e = { option: { mode: l.mode, from: l.from, to: l.to }, ships: [], first: l.partyId, carriers: new Set() }));
+      if (last.get(k) !== i) {
+        last.set(k, i);
+        e.ships.push(s);
       }
-      if (!delivered(s, clientId, from, to)) continue;
+      if (l.milestones[l.milestones.length - 1]?.act != null) e.carriers.add(l.partyId);
+    }
+  }
+  return index;
+}
+
+/**
+ * For each of the client's moving lanes in [from, to): the other modes running between the same two regions in the
+ * network, with what moving `share` of the client's shipments there would change. Transit and cost come from the
+ * network-change tool (delivered legs since `since`), emissions from the factors, for the client's typical weight.
+ */
+export function modalShift(ships: ShipmentState[], clientId: string, from: number, to: number, share: number, since: number, cards: Map<string, CardState>, loads: Map<string, LoadState>, cache: OptionStatsCache = new Map(), index: LaneIndex = laneIndex(ships)): LaneShift[] {
+  const lanes = new Map<string, { o: Option; n: number; w: number[]; carriers: Map<string, number> }>();
+  // only the client's delivered shipments are walked; the network and the
+  // shipments by lane come from the shared index (#1472)
+  for (const s of ships) {
+    if (!delivered(s, clientId, from, to)) continue;
+    for (const l of s.legs) {
+      if (l.mode === 'warehouse') continue;
+      const k = `${l.mode}|${l.from}|${l.to}`;
       const x = lanes.get(k) ?? lanes.set(k, { o: { mode: l.mode, from: l.from, to: l.to }, n: 0, w: [], carriers: new Map() }).get(k)!;
       x.n++;
       x.w.push(s.plan.weightKg);
@@ -333,14 +357,14 @@ export function modalShift(ships: ShipmentState[], clientId: string, from: numbe
   const out: LaneShift[] = [];
   for (const x of lanes.values()) {
     const weightKg = median(x.w);
-    const base = optionStats(byLane.get(`${x.o.mode}|${x.o.from}|${x.o.to}`)?.ships ?? [], x.o, since, cards, loads, weightKg, cache);
+    const base = optionStats(index.get(`${x.o.mode}|${x.o.from}|${x.o.to}`)?.ships ?? [], x.o, since, cards, loads, weightKg, cache);
     const topCarrier = [...x.carriers].sort((a, b) => b[1] - a[1])[0][0];
     const baseKg = shipKg(topCarrier, x.o.mode, x.o.from, x.o.to, weightKg);
     const perMonth = x.n / months;
     const options: ShiftOption[] = [];
-    for (const o of network.values()) {
+    for (const { option: o } of index.values()) {
       if (o.mode === x.o.mode || !region(o.from) || region(o.from) !== region(x.o.from) || region(o.to) !== region(x.o.to)) continue;
-      const altLane = byLane.get(`${o.mode}|${o.from}|${o.to}`)!;
+      const altLane = index.get(`${o.mode}|${o.from}|${o.to}`)!;
       const alt = optionStats(altLane.ships, o, since, cards, loads, weightKg, cache);
       if (!alt.legs) continue;
       const altCarrier = altLane.first;

@@ -51,11 +51,14 @@ const groupLabel = (g: string) => {
 /** Which part of the journey each leg is, in order. A part that occurs twice is numbered. */
 export function legGroups(s: ShipmentState): string[] {
   const main = s.legs.findIndex((l) => l.mode === 'ocean' || l.mode === 'air');
-  const seen = new Map<string, number>();
+  // a handful of legs: counting repeats by scanning the bases so far avoids a
+  // map per shipment when the process map traces 10,000 of them (#1472)
+  const bases: string[] = [];
   return s.legs.map((l, i) => {
     const base = l.mode === 'warehouse' ? 'warehouse' : l.mode === 'road' ? (main < 0 ? 'road' : i < main ? 'first' : 'last') : l.mode;
-    const k = (seen.get(base) ?? 0) + 1;
-    seen.set(base, k);
+    let k = 1;
+    for (const b of bases) if (b === base) k++;
+    bases.push(base);
     return k > 1 ? `${base}#${k}` : base;
   });
 }
@@ -82,9 +85,9 @@ export const nodeTitle = full;
 // ---------- one shipment ----------
 /** The planned sequence of steps. */
 export function plannedPath(s: ShipmentState): string[] {
-  const g = legGroups(s);
-  return s.legs.flatMap((l, i) => l.milestones.map((m) => `m|${g[i]}|${m.code}`));
+  return plannedPathG(s, legGroups(s));
 }
+const plannedPathG = (s: ShipmentState, g: string[]): string[] => s.legs.flatMap((l, i) => l.milestones.map((m) => `m|${g[i]}|${m.code}`));
 const REWORK = new Set(['REROUTED', 'DOCS_SUBMITTED', 'DATA_CORRECTED']);
 // steps are usually built in time order already (legs in order, news as it
 // arrived); sorting 10,000 shipments' handfuls of steps cost more than the
@@ -98,7 +101,9 @@ const sortByAtOrd = <T extends { at: number; ord: number }>(a: T[]) => {
 };
 /** What actually happened, in the order it happened. Repeats of the same step in a row are one step. */
 export function trace(s: ShipmentState): Step[] {
-  const g = legGroups(s);
+  return traceG(s, legGroups(s));
+}
+function traceG(s: ShipmentState, g: string[]): Step[] {
   const raw: (Step & { ord: number })[] = [];
   // milestone news in time order: actual times, and revised times as they became known
   const news: { at: number; lateH: number; actual: boolean; legIdx: number; ord: number }[] = [];
@@ -146,6 +151,13 @@ export interface LegCheck {
 }
 /** Each leg against its plan. The shipment must be delivered: only then is an unreported step known to be missing. */
 export function checkLegs(s: ShipmentState, steps: Step[] = trace(s)): LegCheck[] {
+  // delays and other events counted by leg in one walk, not a filter per leg (#1472)
+  const delaysBy = new Map<number, number>();
+  const eventsBy = new Map<number, number>();
+  for (const x of steps) {
+    if (x.kind === 'delay') delaysBy.set(x.legSeq, (delaysBy.get(x.legSeq) ?? 0) + 1);
+    else if (x.kind === 'disruption' || x.kind === 'action') eventsBy.set(x.legSeq, (eventsBy.get(x.legSeq) ?? 0) + 1);
+  }
   let prev = -Infinity;
   return s.legs.map((l) => {
     const missing: MilestoneCode[] = [],
@@ -157,8 +169,8 @@ export function checkLegs(s: ShipmentState, steps: Step[] = trace(s)): LegCheck[
         prev = Math.max(prev, m.act);
       }
     }
-    const delays = steps.filter((x) => x.kind === 'delay' && x.legSeq === l.seq).length;
-    const events = steps.filter((x) => (x.kind === 'disruption' || x.kind === 'action') && x.legSeq === l.seq).length;
+    const delays = delaysBy.get(l.seq) ?? 0;
+    const events = eventsBy.get(l.seq) ?? 0;
     return { legSeq: l.seq, partyId: l.partyId, missing, outOfOrder, delays, events, off: missing.length + outOfOrder.length + delays + events > 0 };
   });
 }
@@ -257,71 +269,147 @@ function noteFor(s: ShipmentState, steps: Step[], checks: LegCheck[]): string {
 }
 
 export function processMap(rows: Row[]): ProcessMap {
-  const nodes = new Map<string, { ids: Set<string>; visits: number; planned: boolean }>();
-  const edges = new Map<string, { from: string; to: string; ids: Set<string>; h: number[]; plannedH: number[]; over: number[]; planned: boolean }>();
-  const variants = new Map<string, { nodes: string[]; ids: string[]; h: number[]; journey: string; asPlanned: boolean; note: string }>();
-  const carriers = new Map<string, { legs: number; off: number; notReported: number; outOfOrder: number; delayed: number; other: number; ids: Set<string> }>();
-  const node = (id: string) => {
-    let n = nodes.get(id);
-    if (!n) nodes.set(id, (n = { ids: new Set(), visits: 0, planned: false }));
-    return n;
+  // Aggregation by interned step number, not by step name: at 10,000 shipments
+  // the old form built a string key for every planned pair, step and edge, a
+  // plan-gap map and a 250-character variant key per shipment, and hashed the
+  // shipment id into a set for every node and edge it passed (#1472). Step
+  // names are interned once (a few dozen), edges key on the pair of numbers,
+  // a shipment joins a node's or edge's id list when its number last seen
+  // there changes, and a variant is found by a hash of its step numbers,
+  // checked against the stored sequence. First-seen order of nodes, edges,
+  // variants and carriers, and every id list's order, are as before. A
+  // shipment listed twice keeps the set check, so its id is still listed once.
+  interface Ids { ids: string[]; stamp: number; seen: Set<string> | null }
+  const nodeNames: string[] = [];
+  const nodeIx = new Map<string, number>();
+  const nodes: (Ids & { visits: number; planned: boolean })[] = [];
+  const intern = (id: string): number => {
+    let i = nodeIx.get(id);
+    if (i === undefined) {
+      i = nodeNames.length;
+      nodeIx.set(id, i);
+      nodeNames.push(id);
+      nodes.push({ ids: [], stamp: -1, seen: null, visits: 0, planned: false });
+    }
+    return i;
   };
-  const edge = (from: string, to: string) => {
-    const key = `${from}>${to}`;
+  const edges = new Map<number, Ids & { from: number; to: number; h: number[]; plannedH: number[]; over: number[]; planned: boolean }>();
+  const edge = (from: number, to: number) => {
+    const key = from * 4294967296 + to;
     let e = edges.get(key);
-    if (!e) edges.set(key, (e = { from, to, ids: new Set(), h: [], plannedH: [], over: [], planned: false }));
+    if (!e) edges.set(key, (e = { from, to, ids: [], stamp: -1, seen: null, h: [], plannedH: [], over: [], planned: false }));
     return e;
   };
-  let followed = 0;
-  for (const r of rows) {
-    const s = r.s;
-    const steps = trace(s);
-    if (!steps.length) continue;
-    const plan = plannedPath(s);
-    // planned hours between consecutive planned steps of this shipment
-    const flat = s.legs.flatMap((l) => l.milestones);
-    const planGap = new Map<string, number>();
-    for (let i = 1; i < plan.length; i++) {
-      planGap.set(`${plan[i - 1]}>${plan[i]}`, (flat[i].plannedAt - flat[i - 1].plannedAt) / H);
-      edge(plan[i - 1], plan[i]).planned = true;
+  interface VariantAcc { key: string; nodes: string[]; planIx: number[]; seqIx: number[]; ids: string[]; h: number[]; journey: string; asPlanned: boolean; note: string }
+  const variantBuckets = new Map<number, VariantAcc[]>();
+  const variants: VariantAcc[] = [];
+  const carriers = new Map<string, Ids & { legs: number; off: number; notReported: number; outOfOrder: number; delayed: number; other: number }>();
+  // shipment numbers, and whether any shipment is listed twice
+  const shipIx = new Map<string, number>();
+  const rowShip: number[] = new Array(rows.length);
+  let dup = false;
+  for (let i = 0; i < rows.length; i++) {
+    const id = rows[i].s.id;
+    let k = shipIx.get(id);
+    if (k === undefined) shipIx.set(id, (k = shipIx.size));
+    else dup = true;
+    rowShip[i] = k;
+  }
+  const addId = (a: Ids, id: string, ship: number) => {
+    if (a.stamp === ship) return;
+    a.stamp = ship;
+    if (dup) {
+      const seen = (a.seen ??= new Set(a.ids));
+      if (seen.has(id)) return;
+      seen.add(id);
     }
-    for (const p of plan) node(p).planned = true;
-    steps.forEach((st, i) => {
-      const n = node(st.node);
-      n.ids.add(s.id);
+    a.ids.push(id);
+  };
+  let followed = 0;
+  for (let ri = 0; ri < rows.length; ri++) {
+    const s = rows[ri].s;
+    const ship = rowShip[ri];
+    const g = legGroups(s);
+    const steps = traceG(s, g);
+    if (!steps.length) continue;
+    const plan = plannedPathG(s, g);
+    const planIx = plan.map(intern);
+    // planned hours between consecutive planned steps of this shipment, kept
+    // as parallel lists and searched from the end, as the map kept the last
+    const flat = s.legs.flatMap((l) => l.milestones);
+    const gapPair: number[] = [];
+    const gapH: number[] = [];
+    for (let i = 1; i < plan.length; i++) {
+      gapPair.push(planIx[i - 1] * 4294967296 + planIx[i]);
+      gapH.push((flat[i].plannedAt - flat[i - 1].plannedAt) / H);
+      edge(planIx[i - 1], planIx[i]).planned = true;
+    }
+    for (const p of planIx) nodes[p].planned = true;
+    const seqIx: number[] = new Array(steps.length);
+    for (let i = 0; i < steps.length; i++) {
+      const st = steps[i];
+      const ix = intern(st.node);
+      seqIx[i] = ix;
+      const n = nodes[ix];
+      addId(n, s.id, ship);
       n.visits++;
-      if (!i) return;
-      const e = edge(steps[i - 1].node, st.node);
+      if (!i) continue;
+      const e = edge(seqIx[i - 1], ix);
       const h = (st.at - steps[i - 1].at) / H;
-      e.ids.add(s.id);
+      addId(e, s.id, ship);
       e.h.push(h);
-      const pg = planGap.get(`${steps[i - 1].node}>${st.node}`);
-      if (pg != null) {
-        e.plannedH.push(pg);
-        e.over.push(h - pg);
-      }
-    });
+      const pair = seqIx[i - 1] * 4294967296 + ix;
+      for (let j = gapPair.length - 1; j >= 0; j--)
+        if (gapPair[j] === pair) {
+          e.plannedH.push(gapH[j]);
+          e.over.push(h - gapH[j]);
+          break;
+        }
+    }
     const checks = checkLegs(s, steps);
     if (checks.every((c) => !c.off)) followed++;
     for (const c of checks) {
       let x = carriers.get(c.partyId);
-      if (!x) carriers.set(c.partyId, (x = { legs: 0, off: 0, notReported: 0, outOfOrder: 0, delayed: 0, other: 0, ids: new Set() }));
+      if (!x) carriers.set(c.partyId, (x = { legs: 0, off: 0, notReported: 0, outOfOrder: 0, delayed: 0, other: 0, ids: [], stamp: -1, seen: null }));
       x.legs++;
       if (c.off) {
         x.off++;
-        x.ids.add(s.id);
+        addId(x, s.id, ship);
       }
       if (c.missing.length) x.notReported++;
       if (c.outOfOrder.length) x.outOfOrder++;
       if (c.delays) x.delayed++;
       if (c.events) x.other++;
     }
-    const seq = steps.map((x) => x.node);
-    const key = `${plan.join('>')}||${seq.join('>')}`;
-    let v = variants.get(key);
+    // the variant this shipment took: planned sequence, then actual sequence
+    let hash = 2166136261;
+    for (const ix of planIx) hash = Math.imul(hash ^ (ix + 1), 16777619);
+    hash = Math.imul(hash ^ 0x9e3779b9, 16777619);
+    for (const ix of seqIx) hash = Math.imul(hash ^ (ix + 1), 16777619);
+    let v: VariantAcc | undefined;
+    const bucket = variantBuckets.get(hash);
+    if (bucket)
+      for (const b of bucket)
+        if (b.planIx.length === planIx.length && b.seqIx.length === seqIx.length && b.planIx.every((x, i) => x === planIx[i]) && b.seqIx.every((x, i) => x === seqIx[i])) {
+          v = b;
+          break;
+        }
     if (!v) {
-      const journey = legGroups(s).map(groupLabel).join(' → ');
-      variants.set(key, (v = { nodes: seq, ids: [], h: [], journey, asPlanned: seq.join('>') === plan.join('>'), note: noteFor(s, steps, checks) }));
+      const seq = steps.map((x) => x.node);
+      v = {
+        key: `${plan.join('>')}||${seq.join('>')}`,
+        nodes: seq,
+        planIx,
+        seqIx,
+        ids: [],
+        h: [],
+        journey: g.map(groupLabel).join(' → '),
+        asPlanned: planIx.length === seqIx.length && planIx.every((x, i) => x === seqIx[i]),
+        note: noteFor(s, steps, checks),
+      };
+      variants.push(v);
+      if (bucket) bucket.push(v);
+      else variantBuckets.set(hash, [v]);
     }
     v.ids.push(s.id);
     v.h.push((steps[steps.length - 1].at - steps[0].at) / H);
@@ -333,24 +421,24 @@ export function processMap(rows: Row[]): ProcessMap {
   };
   return {
     n,
-    nodes: [...nodes].filter(([, v]) => v.ids.size > 0).map(([id, v]) => ({ id, ...nodeName(id), n: v.ids.size, visits: v.visits, ids: [...v.ids], planned: v.planned })),
-    edges: [...edges]
-      .filter(([, e]) => e.h.length > 0)
-      .map(([key, e]) => {
+    nodes: nodes.flatMap((v, i) => (v.ids.length > 0 ? [{ id: nodeNames[i], ...nodeName(nodeNames[i]), n: v.ids.length, visits: v.visits, ids: v.ids, planned: v.planned }] : [])),
+    edges: [...edges.values()]
+      .filter((e) => e.h.length > 0)
+      .map((e) => {
         const h = asc(e.h);
-        return { key, from: e.from, to: e.to, n: e.ids.size, times: h.length, ids: [...e.ids], medianH: quant(h, 0.5), p25: quant(h, 0.25), p75: quant(h, 0.75), planned: e.planned, plannedH: e.plannedH.length ? quant(asc(e.plannedH), 0.5) : null, overH: e.over.length ? quant(asc(e.over), 0.5) : null };
+        return { key: `${nodeNames[e.from]}>${nodeNames[e.to]}`, from: nodeNames[e.from], to: nodeNames[e.to], n: e.ids.length, times: h.length, ids: e.ids, medianH: quant(h, 0.5), p25: quant(h, 0.25), p75: quant(h, 0.75), planned: e.planned, plannedH: e.plannedH.length ? quant(asc(e.plannedH), 0.5) : null, overH: e.over.length ? quant(asc(e.over), 0.5) : null };
       })
       .sort((a, b) => b.n - a.n || a.key.localeCompare(b.key)),
-    plan: [...edges.values()].filter((e) => e.planned).map((e) => [e.from, e.to] as [string, string]),
-    variants: [...variants]
-      .map(([key, v]) => {
+    plan: [...edges.values()].filter((e) => e.planned).map((e) => [nodeNames[e.from], nodeNames[e.to]] as [string, string]),
+    variants: variants
+      .map((v) => {
         const h = asc(v.h);
-        return { key, nodes: v.nodes, ids: v.ids, n: v.ids.length, share: v.ids.length / n, lo: wilson(v.ids.length, n)[0], hi: wilson(v.ids.length, n)[1], medianH: quant(h, 0.5), p25: quant(h, 0.25), p75: quant(h, 0.75), journey: v.journey, asPlanned: v.asPlanned, note: v.note };
+        return { key: v.key, nodes: v.nodes, ids: v.ids, n: v.ids.length, share: v.ids.length / n, lo: wilson(v.ids.length, n)[0], hi: wilson(v.ids.length, n)[1], medianH: quant(h, 0.5), p25: quant(h, 0.25), p75: quant(h, 0.75), journey: v.journey, asPlanned: v.asPlanned, note: v.note };
       })
       .sort((a, b) => b.n - a.n || a.key.localeCompare(b.key)),
-    carriers: [...carriers].map(([partyId, c]) => ({ partyId, name: PARTY[partyId]?.name ?? (partyId || 'Not set'), legs: c.legs, off: c.off, ...rate(c.off, c.legs), notReported: c.notReported, outOfOrder: c.outOfOrder, delayed: c.delayed, other: c.other, ids: [...c.ids] })).sort((a, b) => b.legs - a.legs || a.name.localeCompare(b.name)),
+    carriers: [...carriers].map(([partyId, c]) => ({ partyId, name: PARTY[partyId]?.name ?? (partyId || 'Not set'), legs: c.legs, off: c.off, ...rate(c.off, c.legs), notReported: c.notReported, outOfOrder: c.outOfOrder, delayed: c.delayed, other: c.other, ids: c.ids })).sort((a, b) => b.legs - a.legs || a.name.localeCompare(b.name)),
     followed: { n: followed, ...rate(followed, n) },
-    loops: [...nodes].filter(([, v]) => v.visits > v.ids.size).map(([id, v]) => ({ node: id, n: v.visits - v.ids.size })).sort((a, b) => b.n - a.n),
+    loops: nodes.flatMap((v, i) => (v.visits > v.ids.length ? [{ node: nodeNames[i], n: v.visits - v.ids.length }] : [])).sort((a, b) => b.n - a.n),
   };
 }
 
