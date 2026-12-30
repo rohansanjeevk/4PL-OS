@@ -7,7 +7,7 @@ import type { ExceptionState, Mode, ShipmentState } from './types';
 import { conv, type InvoiceState, type LegContract } from './audit';
 import type { LoadState, OrderState, TenderState } from './orders';
 import type { RecoveryState } from './recovery';
-import type { WmsPallet } from './wms';
+import type { WmsAsn, WmsPallet } from './wms';
 import { CLIENT, LOC, MODE_LABEL, PARTY, canonicalRef } from './ref';
 import { CHECK_DEFINITION } from './decisioncheck';
 import { WEATHER_KINDS, WEATHER_KIND_LABEL, WEATHER_LEVELS, WEATHER_PORT_H, WEATHER_ROAD_SHARE } from './weather';
@@ -23,6 +23,12 @@ const H = 36e5,
   D = 864e5;
 
 /** One delivered shipment with everything the measures need, worked out once. */
+/** Recorded practice notices past their expected time with no recorded receipt, for one customer. */
+export function warehouseExpectedWithoutReceipt(notices: Iterable<WmsAsn>, customerId: string, now: number): WmsAsn[] {
+  if (!Number.isFinite(now)) return [];
+  return [...notices].filter((n) => n.customerId === customerId && n.simulated && n.status === 'expected' && !n.received && Number.isFinite(n.expectedAt) && n.expectedAt > 0 && n.expectedAt < now).sort((a, b) => a.expectedAt - b.expectedAt || a.asnId.localeCompare(b.asnId));
+}
+
 export interface Row {
   s: ShipmentState;
   id: string;
@@ -583,6 +589,7 @@ export const LEG_ADDED_DELAY: Measure = {
 
 /** Figures shown on the dashboard that are not computed per group of shipments. Same rule: one definition. */
 export const OTHER_DEFINITIONS: Record<string, { name: string; definition: string }> = {
+  warehouseExpectedWithoutReceipt: { name: 'Practice notices needing a receipt check', definition: 'For one practice warehouse customer, count simulated notices whose valid recorded expected time is before the workspace time and which have no recorded receipt and remain expected. Received and stored notices and missing or invalid times are excluded. This is a count of records, not proof goods or a vehicle are late; no sampling range applies.' },
   warehouseStoredAge: { name: 'Stock age in locations (simulated)', definition: 'For one practice warehouse customer: count each pallet currently in a location by item and completed days since its recorded putaway: 0 to 30, 31 to 60, 61 to 90, or 91 or more days. Pallets at the dock, picked or dispatched are not in these counts. Missing or future putaway times are counted separately, never guessed. Counts cover the recorded practice stock, so there is no sampling range. Putaway age is not expiry or shelf life.' },
   pageRecoveryOpen: { name: 'Open recovery requests', definition: 'The remaining amount asked on open recovery cases, in INR at the recorded rate. This is not money recovered or guaranteed. A complete recorded sum, so no sampling range applies.' },
   pageDeclinedTenders: { name: 'Tender refusals', definition: 'Recorded rejected tender responses by carrier in the last 90 days. Unanswered and expired tenders are not refusals. Complete recorded counts, so no sampling range applies.' },
