@@ -20,7 +20,7 @@
 //
 // Pure: reads events, writes nothing. The kernel writes through `k.record` (area 'recovery'); the practice cases for
 // the sandbox are built here and written only where `k.canSimulate`.
-import { exactMoney } from './intl';
+import { exactMoney, numberFormat } from './intl';
 import * as clock from './clock';
 import type { KernelEvent, ShipmentState } from './types';
 import type { InvoiceState } from './audit';
@@ -34,7 +34,7 @@ import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 const r2 = (v: number) => Math.round(v * 100) / 100;
-const inrText = (v: number) => `₹${r2(v).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+const inrText = (v: number) => `₹${numberFormat('en-IN', { maximumFractionDigits: 2 }).format(r2(v))}`;
 
 // ---------- types of recovery: an open list ----------
 export interface RecoveryTypeDef {

@@ -3,6 +3,7 @@
 // a draft that a person approves (or skips), and approving it records what was approved. Revenue, cost and
 // margin never enter these views (rule 11); only facts recorded on the shipment do (rule 7).
 import { fmtKg, partsText, shipmentCo2 } from './carbon';
+import { dateFormat } from './intl';
 import type { DisruptionKind, Mode, ShipmentState } from './types';
 import { CLIENT, LOC, MILESTONE_LABEL, MODE_LABEL } from './ref';
 import { MODE_SLA } from './sla';
@@ -134,8 +135,8 @@ export function noticesDue(ships: Iterable<ShipmentState>, clientId: string, not
   return out.sort((a, b) => b.driftH - a.driftH);
 }
 
-const when = (t: number) => new Date(t).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }) + ' UTC';
-const dayOf = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const when = (t: number) => dateFormat('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }).format(t) + ' UTC';
+const dayOf = (t: number) => dateFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(t);
 const span = (h: number) => (h >= 48 ? `${(h / 24).toFixed(1)} days` : `${Math.round(h)} hours`);
 /** The reason given to the client: the latest disruption's kind, in plain words, or none. Never an internal note. */
 const CAUSE: Partial<Record<DisruptionKind, string>> = { PORT_CONGESTION: 'port congestion', MISSED_CONNECTION: 'a missed connection', CUSTOMS_HOLD: 'a customs hold', BREAKDOWN: 'a vehicle breakdown', WEATHER: 'weather' };

@@ -4,6 +4,7 @@
 // and carries the range its value could plausibly lie in, so a small or lucky sample is not read as a
 // result. The explorer, the dashboard tiles and the client report all read from this catalogue.
 import type { ExceptionState, Mode, ShipmentState } from './types';
+import { dateFormat, numberFormat } from './intl';
 import { conv, type InvoiceState, type LegContract } from './audit';
 import type { LoadState, OrderState, TenderState } from './orders';
 import type { RecoveryState } from './recovery';
@@ -792,7 +793,7 @@ const weekStart = (t: number) => {
   d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
   return d.getTime();
 };
-const dayFmt = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+const dayFmt = (t: number) => dateFormat('en-GB', { day: '2-digit', month: 'short' }).format(t);
 export const DIMENSIONS: Dimension[] = [
   { id: 'client', name: 'Client', key: (r) => r.s.plan.clientId, label: (k) => CLIENT[k]?.short ?? k },
   { id: 'lane', name: 'Lane', key: (r) => `${r.s.plan.origin}>${r.s.plan.destination}`, label: (k) => k.split('>').map(place).join(' → ') },
@@ -809,7 +810,7 @@ export const DIMENSIONS: Dimension[] = [
       const d = new Date(r.deliveredAt);
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     },
-    label: (k) => new Date(`${k}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }),
+    label: (k) => dateFormat('en-GB', { month: 'short', year: 'numeric' }).format(new Date(`${k}-01T00:00:00`)),
     ordered: true,
   },
 ];
@@ -1192,7 +1193,7 @@ export function perRunMeasure(x: { id: string; name: string; unit: string; bette
       const b = bootMean(xs);
       return { value: xs.reduce((a, v) => a + v, 0) / xs.length, n: xs.length, ...(b ? { lo: b[0], hi: b[1] } : {}) };
     },
-    format: (v) => v.toLocaleString('en-IN', { maximumFractionDigits: 1 }),
+    format: (v) => numberFormat('en-IN', { maximumFractionDigits: 1 }).format(v),
   };
 }
 

@@ -13,6 +13,7 @@
 // It takes the settings as they stand and assumes the worst about everything else: every kind of action has earned acting alone,
 // there is work enough, and each action costs up to its limit. It says nothing about whether a decision would be a good one.
 import type { KernelEvent } from './types';
+import { numberFormat } from './intl';
 import { projectLimits, type Limits } from './ops';
 import { booksAlone, projectBookings, type BookingLimits } from './bookingagent';
 import { KIND_LABEL, projectOutreach, type OutreachKind } from './outreach';
@@ -241,7 +242,7 @@ export async function proveWorstDay(s: ExposureSettings): Promise<Proof> {
 }
 
 // ---------- in words ----------
-export const rupees = (v: number) => `₹${v.toLocaleString('en-IN', { maximumFractionDigits: v % 1 ? 2 : 0 })}`;
+export const rupees = (v: number) => `₹${numberFormat('en-IN', { maximumFractionDigits: v % 1 ? 2 : 0 }).format(v)}`;
 const count = (n: number, unit: [string, string]) => `${n.toLocaleString('en-IN')} ${unit[n === 1 ? 0 : 1]}`;
 export function stepText(s: Step): string {
   if (!s.n) return `${count(1, s.unit)} at ${rupees(s.lastInr)}`;

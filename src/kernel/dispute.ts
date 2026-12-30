@@ -22,7 +22,7 @@ import { parseSchedule, describe } from './freetime';
 import type { ShipmentState } from './types';
 import type { CardState, ChargeCode, InvoiceState, LegContract, LineMatch, RateCard } from './audit';
 import { CHARGE_LABEL, gateOut } from './audit';
-import { exactMoney } from './intl';
+import { dateFormat, exactMoney } from './intl';
 import type { Gate } from './surcharges';
 import { deliveryCaptures } from './podlink';
 import { LOC, PARTY } from './ref';
@@ -113,7 +113,7 @@ export interface PackContext {
 /** A time in the place's own time zone, with its name; India time when the place is unknown. */
 export function when(t: number, loc?: string): string {
   const l = loc ? LOC[loc] : undefined;
-  const f = new Intl.DateTimeFormat('en-GB', { timeZone: l?.tz ?? 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  const f = dateFormat('en-GB', { timeZone: l?.tz ?? 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
   return `${f.format(t)} ${l ? `${l.name} local time` : 'India time'}`;
 }
 const dayFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });

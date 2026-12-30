@@ -17,6 +17,7 @@
 // would add is an assumption by kind and level (WEATHER_ROAD_SHARE, WEATHER_PORT_H), run in the twin as a scenario
 // (weatherDef) with the assumption written out; the definitions are in kernel/metrics.ts (rules 9 and 10).
 import type { Mode, ShipmentState } from './types';
+import { dateFormat } from './intl';
 import type { Lane } from './lanes';
 import type { Effect } from './twin';
 import type { StressDef } from './stress';
@@ -252,7 +253,7 @@ export function weatherView(warnings: Iterable<WarningEntry>, lanes: readonly La
 
 /** "Thu 17 Dec to Sat 19 Dec", in India time. */
 export function windowText(from: number, to: number): string {
-  const f = (t: number) => new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
+  const f = (t: number) => dateFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }).format(t);
   const a = f(from),
     b = f(to - 1);
   return a === b ? a : `${a} to ${b}`;

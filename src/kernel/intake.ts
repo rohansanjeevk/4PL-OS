@@ -1,4 +1,5 @@
 import * as clock from './clock';
+import { dateFormat } from './intl';
 import type { KernelEvent, MilestoneCode, ShipmentState, Source, StoredDoc } from './types';
 import { hash } from './ids';
 import { LOC, LOCATIONS } from './ref';
@@ -111,7 +112,7 @@ export function parseCsv(text: string, preserveRows = false): string[][] {
 // ---------- dates (timezone-aware) ----------
 function tzOffsetMs(tz: string, utc: number): number {
   try {
-    const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const f = dateFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
     const p = Object.fromEntries(f.formatToParts(utc).map((x) => [x.type, x.value]));
     const asUtc = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
     return asUtc - Math.floor(utc / 1000) * 1000;
@@ -556,11 +557,11 @@ export function toEvents(item: StagingItem, cands: Candidate[], actor: string): 
 
 // ---------- samples built from live shipments, so a demo import really matches ----------
 const fmtLocal = (t: number, tz: string, style: 'iso' | 'india') => {
-  const f = new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const f = dateFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const p = Object.fromEntries(f.formatToParts(t).map((x) => [x.type, x.value]));
   return style === 'iso' ? `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}` : `${p.day}-${p.month}-${p.year}`;
 };
-const timeLocal = (t: number, tz: string) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(t);
+const timeLocal = (t: number, tz: string) => dateFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(t);
 
 export function sampleFile(kind: 'dcsa' | 'fsu' | 'road', list: ShipmentState[], now: number): { name: string; text: string } {
   const rows: string[][] = [];
@@ -626,7 +627,7 @@ export function sampleEmail(list: ShipmentState[], now: number): string {
   const arr = l.milestones.find((m) => m.code === 'ARRIVED') ?? l.milestones[l.milestones.length - 1];
   const eta = Math.max(now + 36 * 3600_000, arr.plannedAt + 30 * 3600_000);
   const tz = LOC[arr.locationId]?.tz ?? 'Asia/Kolkata';
-  const f = new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const f = dateFormat('en-GB', { timeZone: tz, weekday: 'short', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   return `From: Customer Service <noreply.cs@carrier-example.com>
 Subject: Arrival notice / revised ETA – B/L ${s.plan.refs.MBL ?? s.plan.ref} – ${l.details.vessel ?? 'vessel'} ${l.details.voyage ?? ''}
 

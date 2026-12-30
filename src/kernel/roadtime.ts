@@ -17,6 +17,7 @@
 //
 // Pure and plain-data, so it runs in the trip planner's background worker.
 import { CLASS_NAMES } from './roads';
+import { dateFormat } from './intl';
 import type { FamilyId } from './eventfamily';
 
 export type RoadClass = (typeof CLASS_NAMES)[number];
@@ -137,7 +138,7 @@ function offsetMin(tz: string, ms: number): number {
   let v = offsets.get(key);
   if (v == null) {
     try {
-      const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+      const p = Object.fromEntries(dateFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
       v = Math.round((Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute) - Math.floor(ms / 6e4) * 6e4) / 6e4);
     } catch {
       v = 330;

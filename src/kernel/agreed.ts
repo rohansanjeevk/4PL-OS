@@ -14,6 +14,7 @@
 // context (`ctx` null, callers that have no rate cards to pass) a load is ranked as it always was, except a live one, which has
 // no price then.
 import { cardAt, cardForClient, conv, legContract, money, noSizeText, SAMPLE_CARD_SOURCE, type CardState, type ChargeEvidence } from './audit';
+import { dateFormat } from './intl';
 import type { BookingPrice } from './bookingagent';
 import { sizeOnCard } from './cardsize';
 import { H } from './ids';
@@ -85,7 +86,7 @@ export function contractPrice(load: LoadState, legSeq: number, partyId: string, 
 const isSample = (c: { publishedBy: string; source?: string }) => c.publishedBy === 'system' || c.source === SAMPLE_CARD_SOURCE;
 /** A sample client, or a plant of the practice shipper: its loads are practice from end to end. */
 export const isPracticeClient = (id: string) => isBuiltin.client(id);
-const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const day = (t: number) => dateFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(t);
 
 /** A carrier as the app ships it. One the team has edited is the team's own. */
 const isListed = (p: (typeof PARTIES)[number]) => isBuiltin.party(p.id) && !isBuiltin.edited(p);

@@ -16,6 +16,7 @@
 //               a spot bid, the tender's award for a lane. Nothing here awards, tenders or publishes a rate
 //   the gate    `guardNegotiation` runs in the kernel's `put`: a document must be what these functions write from the log
 import type { KernelEvent } from './types';
+import { numberFormat } from './intl';
 import type { FamilyId } from './eventfamily';
 import { cardAt, conv } from './audit';
 import { contractPrice, type BookingCtx } from './bookingagent';
@@ -300,7 +301,7 @@ export function openBids(ctx: BookingCtx): Subject[] {
 }
 
 // ---------- the judgement ----------
-export const rateText = (v: number, c: Ccy) => `${c} ${v.toLocaleString(c === 'INR' ? 'en-IN' : 'en-GB', { maximumFractionDigits: 2 })}`;
+export const rateText = (v: number, c: Ccy) => `${c} ${numberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { maximumFractionDigits: 2 }).format(v)}`;
 export const heard = (t: Terms, ask: number, counter: number | null): Heard => ({ id: t.id, partyId: t.subject.partyId, ref: t.ref, from: t.from, to: t.to, unit: t.unit, ccy: t.ccy, first: t.first, ask, counter });
 const HELLO = 'This is an automated assistant for the freight team.';
 /** The only text a carrier ever reads. It is given `Heard` and nothing else, and it never repeats the carrier's own words. */

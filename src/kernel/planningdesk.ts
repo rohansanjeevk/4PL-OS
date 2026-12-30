@@ -35,6 +35,7 @@
 //   no repeat     the id is made from the plan's cycle, the cell and what left its range, so the same change is one
 //                 decision however often the desk looks; it is a new one only in a new cycle or for a new cause
 import type { KernelEvent } from './types';
+import { dateFormat } from './intl';
 import type { IbpCycle, IbpScenario } from './ibpcycle';
 import type { Position } from './inventory';
 import type { SupplyDisruption } from './suppliers';
@@ -148,7 +149,7 @@ export interface DeskInputs {
 const n0 = (v: number) => Math.round(v).toLocaleString('en-IN');
 const inr = (v: number) => `₹${n0(v)}`;
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
-const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const day = (t: number) => dateFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(t);
 const place = (site: string) => LOC[site]?.name ?? site;
 const cellKey = (sku: string, site: string) => `${sku}|${site}`;
 

@@ -22,6 +22,7 @@
 // assumption; a missing input is listed and the estimate then has no total (rule 7). It is an estimate: it is shown
 // beside measured or contracted figures and never added to them (rule 10). Cost and margin are internal (rule 11).
 import { ROAD_KM, ROAD_KM_SOURCE } from './roadkm.gen';
+import { dateFormat } from './intl';
 import type { KernelEvent } from './types';
 import { LOC } from './ref';
 import { km as greatCircleKm } from './places';
@@ -290,7 +291,7 @@ export function shouldCost(legs: CostLeg[], truck: string, at: number, st: Pick<
   // fuel
   const start = legs[0]?.from;
   const p = start ? dieselForTrip(st, start, at, I.dieselMaxAgeDays) : null;
-  if (!p) missing.push(`diesel price: none entered in the ${I.dieselMaxAgeDays} days before ${new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`);
+  if (!p) missing.push(`diesel price: none entered in the ${I.dieselMaxAgeDays} days before ${dateFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(at)}`);
   else assumptions.push(`Diesel ₹${p.inrPerL}/L, ${p.place ? `the price entered for ${placeName(p.place)}` : `the weekly price the fuel clauses use${start ? ` (none entered for ${placeName(start)})` : ''}`}, week of ${weekLabel(p.weekStart)}.`);
   if (p && km != null) lines.push({ key: 'fuel', label: LINE_LABEL.fuel, inr: (km / T.kmPerL) * p.inrPerL, how: `${r0(km).toLocaleString('en-IN')} km ÷ ${T.kmPerL} km/L × ₹${p.inrPerL}/L` });
 
@@ -343,7 +344,7 @@ export function aprilBefore(t: number): number {
   const y = ist.getUTCMonth() >= 3 ? ist.getUTCFullYear() : ist.getUTCFullYear() - 1;
   return Date.UTC(y, 3, 1) - 5.5 * 36e5;
 }
-const dayText = (t: number) => new Date(t + 5.5 * 36e5).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const dayText = (t: number) => dateFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(t + 5.5 * 36e5);
 
 export interface Gap {
   /** the rate's difference from the estimate, as a share of the estimate (0.12 = 12% above) */
