@@ -19,17 +19,58 @@ export interface TypeVersion {
 // a mix of recordedAt and id shape moves on any append, removal or realistic replacement.
 const mix = (h: number, n: number) => Math.imul(h ^ (n | 0), 0x01000193) >>> 0;
 
-/** One fingerprint per event type in the log. O(events) with a tiny constant: the scan this replaces
- *  ran a full projection per type list, each allocating its own state. */
+const fingerprint = (v: TypeVersion, e: KernelEvent) => {
+  v.n++;
+  v.hash = mix(v.hash, e.recordedAt);
+  v.hash = mix(v.hash, e.id.length * 131 + (e.id.charCodeAt(0) || 0) * 17 + (e.id.charCodeAt(e.id.length - 1) || 0));
+};
+
+// The last log fingerprinted and its versions (#1472): an append lands as a new array holding
+// the very same event objects with the new ones after them, so when every kept event stands
+// identical at the head of the new array only the appended tail is fingerprinted — at 10,000
+// shipments the full scan was ~25 ms of every append tick offline, the identity check under
+// 1 ms. A touched type’s entry is copied before it moves, so a map handed out earlier keeps
+// the versions it was handed out with; an untouched type keeps its entry, and an unchanged
+// log keeps the whole map, so downstream memos keyed on either hold. Anything that is not
+// the kept log plus a tail — a shorter log, a same-length replacement, an event written
+// into the middle — fails the check and is fingerprinted in full, so a divergent log can
+// never read the previous versions. Callers read the map (typesKey); they do not write it.
+let kept: { events: KernelEvent[]; versions: Map<string, TypeVersion> } | null = null;
+
+/** One fingerprint per event type in the log. The scan this replaces ran a full projection
+ *  per type list, each allocating its own state; an append now fingerprints only its tail. */
 export function eventVersions(events: KernelEvent[]): Map<string, TypeVersion> {
+  if (kept) {
+    if (kept.events === events) return kept.versions;
+    const prev = kept.events;
+    let appended = events.length >= prev.length;
+    for (let i = 0; appended && i < prev.length; i++) if (events[i] !== prev[i]) appended = false;
+    if (appended) {
+      if (events.length === prev.length) {
+        kept = { events, versions: kept.versions };
+        return kept.versions;
+      }
+      const out = new Map(kept.versions);
+      const touched = new Set<string>();
+      for (let i = prev.length; i < events.length; i++) {
+        const e = events[i];
+        let v = out.get(e.type);
+        if (!v) out.set(e.type, (v = { n: 0, hash: 0x811c9dc5 }));
+        else if (!touched.has(e.type)) out.set(e.type, (v = { ...v }));
+        touched.add(e.type);
+        fingerprint(v, e);
+      }
+      kept = { events, versions: out };
+      return out;
+    }
+  }
   const out = new Map<string, TypeVersion>();
   for (const e of events) {
     let v = out.get(e.type);
     if (!v) out.set(e.type, (v = { n: 0, hash: 0x811c9dc5 }));
-    v.n++;
-    v.hash = mix(v.hash, e.recordedAt);
-    v.hash = mix(v.hash, e.id.length * 131 + (e.id.charCodeAt(0) || 0) * 17 + (e.id.charCodeAt(e.id.length - 1) || 0));
+    fingerprint(v, e);
   }
+  kept = { events, versions: out };
   return out;
 }
 
