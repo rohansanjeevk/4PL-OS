@@ -61,13 +61,19 @@ test('warehouse for customers: receive, put away, bill, and each customer sees o
   await expect(countRow).toContainText('counted 3 pallets', { timeout: 30_000 });
   await countRow.getByRole('button', { name: /Record adjustment/ }).click();
   await expect(countRow).toContainText('adjustment lost, approved', { timeout: 30_000 });
+  // The sandbox warehouse can answer a practice customer's request with the existing pick flow.
+  const request = view.getByTestId('wms-request').filter({ hasText: 'PRACTICE-REQUEST-KIRAN' });
+  await expect(request).toContainText('Practice:');
+  await request.getByRole('button', { name: 'Make the pick list' }).click();
+  await expect(request).toHaveCount(0);
+  await expect(view.getByTestId('wms-pick').filter({ hasText: 'PRACTICE-REQUEST-KIRAN' })).toContainText('to pick');
   // a customer's own view
   await view.getByRole('button', { name: 'Kiran Foods (practice)', exact: true }).click();
   const cv = page.getByTestId('wms-customer-view');
   await expect(cv).toContainText('RICE-25KG');
   const requests = cv.getByTestId('wms-practice-requests');
   await expect(requests).toContainText('PRACTICE-REQUEST-KIRAN');
-  await expect(requests).toContainText('asked');
+  await expect(requests).toContainText('open');
   await expect(requests).not.toContainText('PRACTICE-REQUEST-LUMEN');
   await expect(cv).not.toContainText('Lumen');
   await expect(cv).not.toContainText('LAMP-200');
