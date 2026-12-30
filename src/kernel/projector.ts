@@ -21,7 +21,72 @@ export function flatten(docs: RawDoc[]): KernelEvent[] {
     else if (doc.kind === 'batch' && Array.isArray(doc.events))
       for (const e of doc.events) if (e?.id) seen.set(eventKey(e), e);
   }
-  return [...seen.values()].sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1));
+  return orderEvents([...seen.values()]);
+}
+
+// Order by recordedAt, ties by id (#1472). At 10,000 shipments this runs on
+// every docs change over ~105,000 events of many shapes, and a comparator
+// sort over those objects was the largest shared cost behind My work's first
+// open and idle long tasks. Non-negative finite times order exactly by their
+// float64 bits, so four radix passes do it without comparisons; a time
+// outside that (never written by the app) keeps the plain sort.
+function orderEvents(evs: KernelEvent[]): KernelEvent[] {
+  const n = evs.length;
+  const buf = new ArrayBuffer(8);
+  const f = new Float64Array(buf);
+  const u = new Uint32Array(buf);
+  let lo = new Uint32Array(n);
+  let hi = new Uint32Array(n);
+  let idx = new Uint32Array(n);
+  for (let i = 0; i < n; i++) {
+    const t = evs[i].recordedAt;
+    if (!(t >= 0) || !Number.isFinite(t)) return evs.sort((a, b) => a.recordedAt - b.recordedAt || (a.id < b.id ? -1 : 1));
+    f[0] = t;
+    lo[i] = u[0];
+    hi[i] = u[1];
+    idx[i] = i;
+  }
+  let lo2 = new Uint32Array(n);
+  let hi2 = new Uint32Array(n);
+  let idx2 = new Uint32Array(n);
+  const count = new Uint32Array(65536);
+  const pass = (key: Uint32Array, shift: number) => {
+    count.fill(0);
+    for (let i = 0; i < n; i++) count[(key[i] >>> shift) & 0xffff]++;
+    let sum = 0;
+    for (let i = 0; i < 65536; i++) {
+      const c = count[i];
+      count[i] = sum;
+      sum += c;
+    }
+    for (let i = 0; i < n; i++) {
+      const p = count[(key[i] >>> shift) & 0xffff]++;
+      lo2[p] = lo[i];
+      hi2[p] = hi[i];
+      idx2[p] = idx[i];
+    }
+    [lo, lo2] = [lo2, lo];
+    [hi, hi2] = [hi2, hi];
+    [idx, idx2] = [idx2, idx];
+  };
+  pass(lo, 0);
+  pass(lo, 16);
+  pass(hi, 0);
+  pass(hi, 16);
+  const out: KernelEvent[] = new Array(n);
+  for (let i = 0; i < n; i++) out[i] = evs[idx[i]];
+  // same-millisecond ties order by id, as the comparator did; equal ids (a
+  // live and a sandbox copy) keep their log order, the sort being stable
+  for (let i = 0; i < n; ) {
+    let j = i + 1;
+    while (j < n && out[j].recordedAt === out[i].recordedAt) j++;
+    if (j - i > 1) {
+      const run = out.slice(i, j).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      for (let k = i; k < j; k++) out[k] = run[k - i];
+    }
+    i = j;
+  }
+  return out;
 }
 
 // Fold events into shipment states as known at `asOf`, evaluated at time `now`.
