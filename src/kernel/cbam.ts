@@ -167,7 +167,11 @@ export function projectCbam(events: KernelEvent[]): CbamState {
   const answers = new Map<string, CbamAnswer | null>();
   const lineTrail = new Map<string, { at: number; by: string }>();
   const answerTrail = new Map<string, { at: number; by: string }>();
-  const sorted = [...events].sort((x, y) => x.recordedAt - y.recordedAt || x.id.localeCompare(y.id));
+  // only these types are read below; filtering first keeps their order and
+  // avoids sorting the whole log (#1472)
+  const sorted = events
+    .filter((e) => e.type === 'CBAM_LINE_SET' || e.type === 'CBAM_ANSWER_SET')
+    .sort((x, y) => x.recordedAt - y.recordedAt || x.id.localeCompare(y.id));
   for (const e of sorted) {
     if (e.type === 'CBAM_LINE_SET') {
       lines.set(e.lineId, e.line && !lineErrors(e.line).length ? cleanLine(e.line) : null);

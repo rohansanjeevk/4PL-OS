@@ -16,7 +16,9 @@ export function docReaderErrors(e: Partial<DocReaderEvent>): string[] {
 /** The team’s choice; Private unless an admin has chosen With Claude. Latest valid setting wins. */
 export function projectReaderChoice(events: readonly KernelEvent[]): ReaderId {
   let choice: ReaderId = 'private';
-  for (const e of [...events].sort((a, b) => a.recordedAt - b.recordedAt))
-    if (e.type === 'DOC_READER_SET' && !docReaderErrors(e).length) choice = e.reader;
+  // only DOC_READER_SET is read below; filtering first keeps its order
+  // (same-millisecond ties keep log order) and avoids sorting the whole log (#1472)
+  for (const e of events.filter((x) => x.type === 'DOC_READER_SET').sort((a, b) => a.recordedAt - b.recordedAt))
+    if (!docReaderErrors(e).length) choice = e.reader;
   return choice;
 }

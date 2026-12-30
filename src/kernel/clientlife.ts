@@ -189,7 +189,11 @@ export function projectClientLife(events: KernelEvent[]): ClientLifeState {
   const reviews = new Map<string, ClientReview>();
   const changes = new Map<string, ChangeState>();
   const commitments = new Map<string, CiCommitment>();
-  const sorted = [...events].sort((x, y) => x.recordedAt - y.recordedAt || x.id.localeCompare(y.id));
+  // only these types are read below; filtering first keeps their order and
+  // avoids sorting the whole log (#1472)
+  const sorted = events
+    .filter((e) => e.type === 'CLIENT_STAGE_SET' || e.type === 'CLIENT_REVIEW_SET' || e.type === 'CLIENT_CHANGE_SET' || e.type === 'CLIENT_CHANGE_DECIDED' || e.type === 'CLIENT_CI_SET')
+    .sort((x, y) => x.recordedAt - y.recordedAt || x.id.localeCompare(y.id));
   for (const e of sorted) {
     if (e.type === 'CLIENT_STAGE_SET') {
       const cur = stage.get(e.clientId);
