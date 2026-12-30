@@ -201,17 +201,36 @@ export interface Weekly {
 }
 export function weekly(ships: ShipmentState[], clientId: string, to: number, notices: NoticeRecord[], onTime?: Weekly['onTime']): Weekly {
   const from = to - 7 * D;
-  const mine = ships.filter((s) => s.plan.clientId === clientId);
-  const rows = new Map(trackingView(mine, clientId).map((r) => [r.id, r]));
+  // one pass for the three lists, and tracking rows only for the shipments they name (#1472):
+  // the summary used to build a row (milestones sorted, emissions worked out) for every
+  // shipment the client has ever had, though a week names a handful of them. A repeated
+  // shipment id keeps the old whole-list rows, where the map let one row answer for both.
+  const mine: ShipmentState[] = [];
+  const inTransitShips: ShipmentState[] = [];
+  const deliveredShips: ShipmentState[] = [];
+  const bookedShips: ShipmentState[] = [];
+  const seen = new Set<string>();
+  let repeated = false;
+  for (const s of ships) {
+    if (s.plan.clientId !== clientId) continue;
+    mine.push(s);
+    if (seen.has(s.id)) repeated = true;
+    else seen.add(s.id);
+    if (!s.actualDelivery && s.createdAt < to) inTransitShips.push(s);
+    if (s.actualDelivery && s.actualDelivery >= from && s.actualDelivery < to) deliveredShips.push(s);
+    if (s.createdAt >= from && s.createdAt < to) bookedShips.push(s);
+  }
+  const needed = repeated ? mine : [...new Map([...inTransitShips, ...deliveredShips, ...bookedShips].map((s) => [s.id, s])).values()];
+  const rows = new Map(trackingView(needed, clientId).map((r) => [r.id, r]));
   const row = (s: ShipmentState) => rows.get(s.id)!;
-  const inTransit = mine.filter((s) => !s.actualDelivery && s.createdAt < to).map(row);
-  const delivered = mine.filter((s) => s.actualDelivery && s.actualDelivery >= from && s.actualDelivery < to).map(row);
+  const inTransit = inTransitShips.map(row);
+  const delivered = deliveredShips.map(row);
   return {
     clientId,
     from,
     to,
     delivered,
-    booked: mine.filter((s) => s.createdAt >= from && s.createdAt < to).map(row),
+    booked: bookedShips.map(row),
     inTransit,
     late: inTransit.filter((r) => r.lateH >= noticeAfterH(r.mode)),
     noticesSent: notices.filter((n) => n.clientId === clientId && n.kind === 'delay' && n.at >= from && n.at < to).length,

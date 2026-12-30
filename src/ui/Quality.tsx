@@ -2,7 +2,8 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { COVERAGE, rangeFor } from '@/kernel/conformal';
 import { useArrival } from './useArrival';
-import { project } from '@/kernel/projector';
+import { predictedEtaAsOf } from '@/kernel/projector';
+import type { ShipmentState } from '@/kernel/types';
 import type { Filter } from '@/kernel/analytics';
 import { carrierErrors, carrierLabel, group, LEAD_MIN_H, MIN_N, osErrors, WITHIN_H, type Row } from '@/kernel/quality';
 import type { PromiseCheck } from '@/kernel/promise';
@@ -35,7 +36,9 @@ export function QualityView({ f }: { f: Filter }) {
   }, [ships, f.from, f.to]);
   const os = useMemo(() => {
     const delivered = ships.filter((s) => s.actualDelivery != null && s.actualDelivery >= f.from && s.actualDelivery < f.to);
-    return osErrors(delivered, (evs, asOf) => [...project(evs, k.now, asOf).values()][0]);
+    // osErrors reads only predictedEta and actualDelivery from the replay, so the light
+    // replay that works out just those two stands in for a whole folded state (#1472)
+    return osErrors(delivered, (evs, asOf) => predictedEtaAsOf(evs, k.now, asOf) as ShipmentState | undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ships, f.from, f.to]);
   const rows = useMemo(() => {
