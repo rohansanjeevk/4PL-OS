@@ -51,11 +51,18 @@ export function carrierErrors(ships: Iterable<ShipmentState>): Err[] {
   for (const s of ships) {
     const ests = s.events.filter((e): e is Extract<KernelEvent, { type: 'MILESTONE' }> => e.type === 'MILESTONE' && e.classifier === 'EST');
     if (!ests.length) continue;
+    // estimates by leg and step once (#1472), not scanned for every milestone
+    const byStep = new Map<string, typeof ests>();
+    for (const e of ests) {
+      const key = `${e.legSeq} ${e.code}`;
+      const held = byStep.get(key);
+      if (held) held.push(e);
+      else byStep.set(key, [e]);
+    }
     for (const leg of s.legs) {
       for (const m of leg.milestones) {
         if (m.act == null) continue;
-        for (const e of ests) {
-          if (e.legSeq !== leg.seq || e.code !== m.code) continue;
+        for (const e of byStep.get(`${leg.seq} ${m.code}`) ?? []) {
           const leadH = (m.act - e.recordedAt) / H;
           if (leadH < LEAD_MIN_H) continue;
           out.push({ who: leg.partyId, lane: laneName(leg.from, leg.to), leadH, errH: (e.at - m.act) / H, sid: s.id });
@@ -92,7 +99,12 @@ export interface Row {
 /** Grouped and judged: a bias is called only when the middle half of errors sits on one side of zero. */
 export function group(errs: Err[], by: (e: Err) => string, label: (k: string) => string): Row[] {
   const m = new Map<string, number[]>();
-  for (const e of errs) m.set(by(e), [...(m.get(by(e)) ?? []), e.errH]);
+  for (const e of errs) {
+    const key = by(e);
+    const held = m.get(key);
+    if (held) held.push(e.errH);
+    else m.set(key, [e.errH]);
+  }
   return [...m.entries()]
     .map(([key, xs]) => {
       const st = stats(xs);
