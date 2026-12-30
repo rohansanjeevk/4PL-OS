@@ -25,6 +25,7 @@ import type { LoadState } from './orders';
 import { isSourced, legCo2, legParts } from './carbon';
 import type { Est } from './carbonreport';
 import { DEFAULT_PATH_SETTINGS, pathway, type LeverId, type Pathway } from './carbonpath';
+import type { OptionStatsCache } from './netchange';
 import type { ElectricModel } from './electric';
 import type { ProcessCard } from './processhub';
 
@@ -225,7 +226,38 @@ export interface Progress {
 }
 /** Progress to date: the trailing year annualised, each series against its own pathway, plus calendar years. */
 export function progress(ships: ShipmentState[], scope: DecarbonScope, t: ScienceTarget, now: number): Progress {
-  const trailing = splitEmissions(ships, scope, now - 365 * D, now);
+  // one pass for the trailing year and every calendar year (#1472: a splitEmissions scan per
+  // window re-priced every leg's CO2e three times at 10,000 shipments). Each bucket still
+  // adds its legs in shipment order, so the sums are the separate scans' sums.
+  const thisYear = new Date(now).getUTCFullYear();
+  const lastYear = Math.min(thisYear, t.targetYear);
+  type Bucket = { measuredKg: number; estimatedKg: number; shipments: number; measuredLegs: number; estimatedLegs: number };
+  const bucket = (): Bucket => ({ measuredKg: 0, estimatedKg: 0, shipments: 0, measuredLegs: 0, estimatedLegs: 0 });
+  const trailingRaw = bucket();
+  const yearRaw = new Map<number, Bucket>();
+  for (let y = t.baseYear; y <= lastYear; y++) yearRaw.set(y, bucket());
+  for (const s of ships) {
+    if (!s.actualDelivery) continue;
+    if (scope !== TEAM_SCOPE && s.plan.clientId !== scope) continue;
+    const inTrailing = s.actualDelivery >= now - 365 * D && s.actualDelivery < now;
+    const y = new Date(s.actualDelivery).getUTCFullYear();
+    const inYear = y >= t.baseYear && y <= lastYear && s.actualDelivery < now + 1 ? yearRaw.get(y)! : null;
+    if (!inTrailing && !inYear) continue;
+    if (inTrailing) trailingRaw.shipments++;
+    if (inYear) inYear.shipments++;
+    for (const l of s.legs) {
+      const c = legCo2(s, l);
+      const p = legParts(c);
+      for (const b of inTrailing && inYear ? [trailingRaw, inYear] : inTrailing ? [trailingRaw] : [inYear!]) {
+        b.measuredKg += p.measuredKg;
+        b.estimatedKg += p.estimatedKg;
+        if (isSourced(c)) b.measuredLegs++;
+        else if (l.mode !== 'warehouse') b.estimatedLegs++;
+      }
+    }
+  }
+  const rounded = (b: Bucket): SplitEmissions => ({ measuredKg: Math.round(b.measuredKg), estimatedKg: Math.round(b.estimatedKg), shipments: b.shipments, measuredLegs: b.measuredLegs, estimatedLegs: b.estimatedLegs });
+  const trailing = rounded(trailingRaw);
   const series = (name: 'measured' | 'estimated', kg: number, base: number): SeriesProgress => {
     const tonnesPerYear = r1(kg / 1000);
     const allowedTonnes = allowedAt(t, name, now);
@@ -239,9 +271,8 @@ export function progress(ships: ShipmentState[], scope: DecarbonScope, t: Scienc
     };
   };
   const years: YearActual[] = [];
-  const thisYear = new Date(now).getUTCFullYear();
-  for (let y = t.baseYear; y <= Math.min(thisYear, t.targetYear); y++) {
-    const s = splitEmissions(ships, scope, Date.UTC(y, 0, 1), Math.min(Date.UTC(y + 1, 0, 1), now + 1));
+  for (let y = t.baseYear; y <= lastYear; y++) {
+    const s = rounded(yearRaw.get(y)!);
     years.push({ year: y, measuredTonnes: r1(s.measuredKg / 1000), estimatedTonnes: r1(s.estimatedKg / 1000), shipments: s.shipments, partial: y === thisYear });
   }
   return {
@@ -476,8 +507,10 @@ export function decarbonProgramme(args: {
 }): Programme {
   const { ships, scope, now } = args;
   const ids = scope === TEAM_SCOPE ? args.clientIds : [scope];
+  // one lane-figure cache for every client's pathway: same shipments, cards and loads (#1472)
+  const cache: OptionStatsCache = new Map();
   const pathways = ids
-    .map((id) => pathway(ships, id, now, null, DEFAULT_PATH_SETTINGS, args.cards, args.loads, args.electricFor?.(id)))
+    .map((id) => pathway(ships, id, now, null, DEFAULT_PATH_SETTINGS, args.cards, args.loads, args.electricFor?.(id), cache))
     .filter((p) => p.shipments > 0);
   const curve = costCurve(pathways, args.chosen);
   const chosenTonnesPerYear = r1(curve.filter((l) => l.chosen).reduce((a, l) => a + Math.max(0, l.tonnesPerYear.kg), 0));
