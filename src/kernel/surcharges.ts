@@ -31,6 +31,8 @@ import type { FamilyId } from './eventfamily';
 
 const H = 36e5;
 const D = 864e5;
+// kept once (#1472): the tonne extra is written for every road leg a card prices
+const tonneFormat = numberFormat('en-IN', { maximumFractionDigits: 3 });
 const IST = 5.5 * H;
 
 // ---------- the contract terms ----------
@@ -241,7 +243,7 @@ export function extrasFor(card: RateCard, s: ShipmentState, leg: Leg, gates: Map
       if (units > 0) out.expected.push({ code: x.code, amount: Math.round(x.rate * units * 100) / 100, ccy: x.ccy, why: `${head}${units > 1 ? ` × ${units}` : ''}${x.note ? ` (${x.note})` : ''}` });
     } else if (x.unit === 'tonne') {
       const t = s.plan.weightKg / 1000;
-      out.expected.push({ code: x.code, amount: Math.round(x.rate * t * 100) / 100, ccy: x.ccy, why: `${head} × ${numberFormat('en-IN', { maximumFractionDigits: 3 }).format(t)} t` });
+      out.expected.push({ code: x.code, amount: Math.round(x.rate * t * 100) / 100, ccy: x.ccy, why: `${head} × ${tonneFormat.format(t)} t` });
     } else if (x.unit === 'stop') {
       const n = Number(leg.details?.stops);
       if (!Number.isFinite(n) || n < 1) {
@@ -265,13 +267,19 @@ export function extrasFor(card: RateCard, s: ShipmentState, leg: Leg, gates: Map
   return out;
 }
 
-/** What a card allows, in words, for the audit's "no contract basis" evidence. */
+/** What a card allows, in words, for the audit's "no contract basis" evidence. Kept per card (#1472):
+ *  legContract asks for it on every leg the card prices. */
+const allowedWords = new WeakMap<object, { version: number; charges: unknown; fuel: unknown; extras: unknown; text: string }>();
 export function allowedText(card: Pick<RateCard, 'version' | 'charges' | 'fuel' | 'extras'>): string {
+  const kept = allowedWords.get(card);
+  if (kept && kept.version === card.version && kept.charges === card.charges && kept.fuel === card.fuel && kept.extras === card.extras) return kept.text;
   const names = new Set<string>(['base freight']);
   if (card.fuel) names.add('a fuel surcharge by its diesel clause');
   for (const c of card.charges) if (!(card.fuel && c.code === 'FUEL')) names.add((CHARGE_LABEL[c.code] ?? c.code).toLowerCase());
   for (const x of card.extras ?? []) names.add(`${(CHARGE_LABEL[x.code] ?? x.code).toLowerCase()} ${EXTRA_UNIT_LABEL[x.unit]}${x.freeH != null ? ` (${x.freeH} h free)` : ''}`);
-  return `rate card v${card.version} allows ${[...names].join(', ')}`;
+  const text = `rate card v${card.version} allows ${[...names].join(', ')}`;
+  allowedWords.set(card, { version: card.version, charges: card.charges, fuel: card.fuel, extras: card.extras, text });
+  return text;
 }
 
 // ---------- diesel prices from a sheet ----------
