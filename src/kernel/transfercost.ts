@@ -37,6 +37,7 @@ import type { DutyRate } from './landed';
 import { dutyOn } from './landed';
 import { doorToDoorD } from './lanecost';
 import { LOC } from './ref';
+import { sortedNums } from './stats';
 import { MIN_COVER_D, TARGET_COVER_D, HORIZON_D, shortBy, type Inventory, type Position, type StockAction } from './inventory';
 import type { FamilyId } from './eventfamily';
 
@@ -160,8 +161,8 @@ export interface RouteCost {
   costInr: [number, number, number] | null;
   unitsPerShipment: number | null;
 }
-const quant = (xs: number[], p: number) => {
-  const s = [...xs].sort((a, b) => a - b);
+// one sort serves every percentile of a route (#1472), in a typed array as elsewhere
+const quant = (s: ArrayLike<number>, p: number) => {
   const i = (s.length - 1) * p;
   const lo = Math.floor(i);
   return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (i - lo);
@@ -197,7 +198,9 @@ export function routeCosts(ships: Iterable<ShipmentState>, since: number, now: n
   const out = new Map<string, RouteCost>();
   for (const [k, a] of acc) {
     const [from, to] = k.split('>');
-    out.set(k, { from, to, shipments: a.t.length, priced: a.c.length, transitD: [quant(a.t, 0.1), quant(a.t, 0.5), quant(a.t, 0.9)], costInr: a.c.length ? [quant(a.c, 0.1), quant(a.c, 0.5), quant(a.c, 0.9)] : null, unitsPerShipment: a.u.length ? quant(a.u, 0.5) : null });
+    const t = sortedNums(a.t);
+    const c = a.c.length ? sortedNums(a.c) : null;
+    out.set(k, { from, to, shipments: a.t.length, priced: a.c.length, transitD: [quant(t, 0.1), quant(t, 0.5), quant(t, 0.9)], costInr: c ? [quant(c, 0.1), quant(c, 0.5), quant(c, 0.9)] : null, unitsPerShipment: a.u.length ? quant(sortedNums(a.u), 0.5) : null });
   }
   return out;
 }

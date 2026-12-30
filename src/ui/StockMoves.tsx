@@ -26,13 +26,21 @@ export function useStockMoves(inv: Inventory, now: number) {
   const k = useKernel();
   const setup = useMemo(() => projectTransferSetup(k.events), [k.events]);
   const ships = useMemo(() => (k.archived.size ? [...k.archived.values(), ...k.shipments.values()] : [...k.shipments.values()]), [k.archived, k.shipments]);
-  const legCost = useMemo(
-    () => (s: ShipmentState, seq: number) => {
+  // a leg's price is remembered per shipment while the cards and loads stand (#1472): route costs
+  // are worked out again as the clock moves, and repricing every delivered leg each time was the
+  // Stock tab's long task at 10,000 shipments. A changed shipment is a new object, so it reprices.
+  const legCost = useMemo(() => {
+    const kept = new WeakMap<ShipmentState, Map<number, number | null>>();
+    return (s: ShipmentState, seq: number) => {
+      let bySeq = kept.get(s);
+      if (bySeq?.has(seq)) return bySeq.get(seq)!;
       const lc = legContract(s, seq, k.rateCards, k.loads);
-      return lc.source === 'none' ? null : lc.expected.reduce((t, x) => t + conv(x.amount, x.ccy, 'INR'), 0);
-    },
-    [k.rateCards, k.loads],
-  );
+      const cost = lc.source === 'none' ? null : lc.expected.reduce((t, x) => t + conv(x.amount, x.ccy, 'INR'), 0);
+      if (!bySeq) kept.set(s, (bySeq = new Map()));
+      bySeq.set(seq, cost);
+      return cost;
+    };
+  }, [k.rateCards, k.loads]);
   const routes = useMemo(() => (setup.plan.method === 'cost' ? routeCosts(ships, now - ROUTE_WINDOW_D * D, now, legCost) : new Map()), [setup.plan.method, ships, now, legCost]);
   const owner = useMemo(() => {
     const m = new Map<string, string>();

@@ -78,14 +78,32 @@ export function scoreCarriers(inp: { ships: ShipmentState[]; invoices: InvoiceSt
     r.ids.add(e.sid);
     est.set(e.who, r);
   }
+  // invoices and tenders grouped by carrier once (#1472): filtering both for every carrier
+  // rescanned tens of thousands of invoices per party at 10,000 shipments. Order is kept.
+  const invBy = new Map<string, InvoiceState[]>();
+  for (const i of inp.invoices) {
+    if (i.date < inp.from || i.date >= inp.to || i.duplicateOf) continue;
+    const cp = canonicalRef('party', i.partyId);
+    const rows = invBy.get(cp);
+    if (rows) rows.push(i);
+    else invBy.set(cp, [i]);
+  }
+  const tnBy = new Map<string, TenderState[]>();
+  for (const t of inp.tenders) {
+    if (t.sentAt < inp.from || t.sentAt >= inp.to || (t.status !== 'accepted' && t.status !== 'rejected' && t.status !== 'expired')) continue;
+    const cp = canonicalRef('party', t.partyId);
+    const rows = tnBy.get(cp);
+    if (rows) rows.push(t);
+    else tnBy.set(cp, [t]);
+  }
   const out: CarrierScore[] = [];
   for (const p of PARTIES) {
     if (p.kind === 'warehouse') continue;
     const lg = legs.get(p.id);
     const es = est.get(p.id);
-    const inv = inp.invoices.filter((i) => canonicalRef('party', i.partyId) === p.id && i.date >= inp.from && i.date < inp.to && !i.duplicateOf);
+    const inv = invBy.get(p.id) ?? [];
     const clean = inv.filter((i) => i.overbilledInr <= 0);
-    const tn = inp.tenders.filter((t) => canonicalRef('party', t.partyId) === p.id && t.sentAt >= inp.from && t.sentAt < inp.to && (t.status === 'accepted' || t.status === 'rejected' || t.status === 'expired'));
+    const tn = tnBy.get(p.id) ?? [];
     const acc = tn.filter((t) => t.status === 'accepted');
     const idx = carrierIndex(p.id);
     const parts: Record<Part, PartScore> = {
