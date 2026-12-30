@@ -89,9 +89,46 @@ function projectPrepared(snap: Snapshot | null, prepared: Prepared, now: number,
   return { ships: out, snap: { at: now, cfg: c, folded, cache }, reused };
 }
 
+// The grouping a snapshot was projected from, kept beside it rather than on it (#1472):
+// snapshot reuse regrouped and re-fingerprinted the whole log on every call (~45 ms at
+// 10,000 shipments offline), although an append only adds a tail. When every event the
+// grouping was built from stands identical at the head of the new array, only the tail is
+// grouped, continuing each touched shipment’s fingerprint from its stored value (32-bit
+// mixing throughout, so the result is the full grouping’s); a touched shipment’s entry is
+// copied before its events grow, so a state folded earlier keeps the `events` list it was
+// folded from, and a new shipment joins at the end, where a full grouping would first meet
+// it. Anything else — a shorter log, a same-length replacement, an event written into the
+// middle, a snapshot this module did not project — is grouped in full, so a divergent log
+// can never read the previous grouping. The tail is grouped by the same `extend` the
+// incremental projector below uses (#1715).
+const groupings = new WeakMap<Snapshot, { events: KernelEvent[]; prepared: Prepared }>();
+
+
 /** Project, reusing delivered shipments from the snapshot whose events have not changed; returns the map and the next snapshot. */
 export function projectWith(snap: Snapshot | null, events: KernelEvent[], now: number, cfg?: LearnedConfig): { ships: Map<string, ShipmentState>; snap: Snapshot; reused: number } {
-  return projectPrepared(snap, prepare(events), now, cfg);
+  const kept = snap ? groupings.get(snap) : undefined;
+  let prepared: Prepared | null = null;
+  if (kept) {
+    if (kept.events === events) prepared = kept.prepared;
+    else {
+      const prev = kept.events;
+      let appended = events.length >= prev.length;
+      for (let i = 0; appended && i < prev.length; i++) if (events[i] !== prev[i]) appended = false;
+      if (appended) {
+        if (events.length > prev.length) extend(kept.prepared, events, prev.length);
+        // the record advances with the grouping it describes: an older snapshot sharing
+        // this record must not read the extended grouping as its own shorter log’s
+        kept.events = events;
+        prepared = kept.prepared;
+      }
+    }
+  }
+  if (!prepared) prepared = prepare(events);
+  const r = projectPrepared(snap, prepared, now, cfg);
+  // snapshots projected from one grouping share its record, so the record’s advance
+  // above is seen by every older snapshot that grouping was extended under
+  groupings.set(r.snap, kept && prepared === kept.prepared ? kept : { events, prepared });
+  return r;
 }
 export const snapshot = (events: KernelEvent[], now: number, cfg?: LearnedConfig) => projectWith(null, events, now, cfg).snap;
 export const projectFrom = (snap: Snapshot, events: KernelEvent[], now: number, cfg?: LearnedConfig) => projectWith(snap, events, now, cfg).ships;
