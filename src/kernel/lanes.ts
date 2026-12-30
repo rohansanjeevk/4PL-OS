@@ -76,6 +76,18 @@ const SAMPLE: Lane[] = PROFILES;
 export const LANES: Lane[] = [...SAMPLE];
 const LANE: Record<string, Lane> = Object.fromEntries(SAMPLE.map((l) => [l.id, l]));
 let teamIds = new Set<string>();
+// lanes by their two ends, in book order (#1472): a screen asking per order (Trips) must not scan the whole book each time
+let byEnds = new Map<string, Lane[]>();
+const indexLanes = () => {
+  byEnds = new Map();
+  for (const l of LANES) {
+    const key = `${l.legs[0].from} ${l.legs[l.legs.length - 1].to}`;
+    const held = byEnds.get(key);
+    if (held) held.push(l);
+    else byEnds.set(key, [l]);
+  }
+};
+indexLanes();
 
 /**
  * Rebuild the book for a workspace: the sample lanes in the sandbox, none in live, then the team's own on top.
@@ -99,6 +111,7 @@ export function applyLanes(team: (Lane & { removed?: boolean })[], sandbox: bool
       teamIds.add(lane.id);
     }
   }
+  indexLanes();
 }
 
 export const allLanes = (): Lane[] => LANES;
@@ -111,7 +124,7 @@ export const laneTo = (l: Lane) => l.legs[l.legs.length - 1].to;
 export const laneServes = (l: Lane, clientId?: string) => !clientId || !l.clients?.length || l.clients.includes(clientId);
 /** The lanes from one place to another, optionally only those a client ships on. */
 export function lanesFor(origin: string, destination: string, clientId?: string): Lane[] {
-  return LANES.filter((l) => laneFrom(l) === origin && laneTo(l) === destination && laneServes(l, clientId));
+  return (byEnds.get(`${origin} ${destination}`) ?? []).filter((l) => laneServes(l, clientId));
 }
 export function laneLegTemplates(id: string) {
   return (LANE[id]?.legs ?? []).map((l, i) => ({ seq: i + 1, mode: l.mode, from: l.from, to: l.to, transitH: l.transitH }));
