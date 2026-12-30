@@ -47,24 +47,41 @@ export const laneName = (from: string, to: string) => `${LOC[from]?.name ?? from
 /** Every carrier estimate sent at least a day ahead of a step that has since happened. */
 export function carrierErrors(ships: Iterable<ShipmentState>): Err[] {
   const out: Err[] = [];
+  // lane names repeat across shipments (#1472): cache by the leg's two ends,
+  // and only build one for a leg that actually yields an error
+  const lanes = new Map<string, Map<string, string>>();
   for (const s of ships) {
-    const ests = s.events.filter((e): e is Extract<KernelEvent, { type: 'MILESTONE' }> => e.type === 'MILESTONE' && e.classifier === 'EST');
+    const ests: Extract<KernelEvent, { type: 'MILESTONE' }>[] = [];
+    for (const e of s.events) if (e.type === 'MILESTONE' && e.classifier === 'EST') ests.push(e);
     if (!ests.length) continue;
-    // estimates by leg and step once (#1472), not scanned for every milestone
-    const byStep = new Map<string, typeof ests>();
-    for (const e of ests) {
-      const key = `${e.legSeq} ${e.code}`;
-      const held = byStep.get(key);
-      if (held) held.push(e);
-      else byStep.set(key, [e]);
+    // A shipment carries a handful of estimates, so scanning them per
+    // milestone beats building a map with a string key per estimate and per
+    // milestone (#1472); only a shipment with many estimates gets the map.
+    // Either way estimates are visited in their original order per step.
+    let byStep: Map<string, typeof ests> | undefined;
+    if (ests.length > 16) {
+      byStep = new Map();
+      for (const e of ests) {
+        const key = `${e.legSeq} ${e.code}`;
+        const held = byStep.get(key);
+        if (held) held.push(e);
+        else byStep.set(key, [e]);
+      }
     }
     for (const leg of s.legs) {
-      const lane = laneName(leg.from, leg.to);
+      let lane: string | undefined;
       for (const m of leg.milestones) {
         if (m.act == null) continue;
-        for (const e of byStep.get(`${leg.seq} ${m.code}`) ?? []) {
+        for (const e of byStep ? byStep.get(`${leg.seq} ${m.code}`) ?? [] : ests) {
+          if (!byStep && (e.legSeq !== leg.seq || e.code !== m.code)) continue;
           const leadH = (m.act - e.recordedAt) / H;
           if (leadH < LEAD_MIN_H) continue;
+          if (lane == null) {
+            let byTo = lanes.get(leg.from);
+            if (!byTo) lanes.set(leg.from, (byTo = new Map()));
+            lane = byTo.get(leg.to);
+            if (lane == null) byTo.set(leg.to, (lane = laneName(leg.from, leg.to)));
+          }
           out.push({ who: leg.partyId, lane, leadH, errH: (e.at - m.act) / H, sid: s.id });
         }
       }

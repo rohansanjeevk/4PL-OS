@@ -3,7 +3,7 @@ import type { ExceptionState, Mode, ShipmentState } from './types';
 import type { InvoiceState, LegContract } from './audit';
 import type { LoadState, OrderState } from './orders';
 import { conv } from './audit';
-import { shipSla, legOnTime } from './sla';
+import { shipSla, legSla } from './sla';
 import { distanceKm } from './sim';
 import { profileLabel } from './lanes';
 import { sortedNums } from './stats';
@@ -78,14 +78,22 @@ export function compute(
   orders: Map<string, OrderState>,
   loads: Map<string, LoadState>,
 ): Analytics {
-  const inScope = (s: ShipmentState) => (!f.client || s.plan.clientId === f.client) && (!f.mode || s.modes.includes(f.mode));
-  const all = [...shipments.values()].filter(inScope);
-  const delivered = all.filter((s) => s.actualDelivery && s.actualDelivery >= f.from && s.actualDelivery < f.to);
+  // one pass for the shipments in scope and those delivered in range (#1472)
+  const all: ShipmentState[] = [];
+  const delivered: ShipmentState[] = [];
+  for (const s of shipments.values()) {
+    if ((f.client && s.plan.clientId !== f.client) || (f.mode && !s.modes.includes(f.mode))) continue;
+    all.push(s);
+    if (s.actualDelivery && s.actualDelivery >= f.from && s.actualDelivery < f.to) delivered.push(s);
+  }
   // required dates from orders, via the load that booked the shipment
   const required = new Map<string, number>();
-  for (const l of loads.values()) if (l.shipmentId) required.set(l.shipmentId, Math.min(...l.orderIds.map((id) => orders.get(id)?.requiredAt ?? Infinity)));
-  const ot = delivered.filter((s) => onTime(s, Number.isFinite(required.get(s.id)) ? required.get(s.id) : undefined));
-  const delays = delivered.map((s) => (s.actualDelivery! - s.plannedEta) / H);
+  for (const l of loads.values()) {
+    if (!l.shipmentId) continue;
+    let req = Infinity;
+    for (const id of l.orderIds) req = Math.min(req, orders.get(id)?.requiredAt ?? Infinity);
+    required.set(l.shipmentId, req);
+  }
 
   // weekly buckets (Monday starts, local)
   const weekStart = (t: number) => {
@@ -96,9 +104,6 @@ export function compute(
   };
   const weeks: number[] = [];
   for (let w = weekStart(f.from); w < f.to; w += 7 * D) weeks.push(w);
-  // one pass into week buckets (#1472: filtering every week, and scanning the
-  // on-time list per shipment, was quadratic at 10,000 shipments)
-  const otSet = new Set(ot);
   const weekIdx = (t: number) => {
     let wi = Math.floor((t - weeks[0]) / (7 * D));
     while (wi > 0 && t < weeks[wi]) wi--;
@@ -106,42 +111,79 @@ export function compute(
     return wi >= 0 && wi < weeks.length && t >= weeks[wi] && t < weeks[wi] + 7 * D ? wi : -1;
   };
   const weekly = weeks.map((start) => ({ start, delivered: 0, onTime: 0, pct: null as number | null }));
-  for (const s of delivered) {
-    const wi = weekIdx(s.actualDelivery!);
-    if (wi < 0) continue;
-    weekly[wi].delivered++;
-    if (otSet.has(s)) weekly[wi].onTime++;
-  }
-  for (const w of weekly) w.pct = w.delivered ? w.onTime / w.delivered : null;
-
-  // transit variance by lane
+  // on-time, delays, week buckets and transit variance by lane in one pass
+  // over the delivered shipments (#1472), each in delivered order as before
+  const ot: ShipmentState[] = [];
+  const delays: number[] = [];
   const byLane = new Map<string, number[]>();
+  // SLA drift allowances repeat by client and lane (#1472): shipSla/legSla
+  // still define each value, cached here for this one compute pass, since
+  // neither allowance can change while it runs
+  type DriftCache = Map<string, Map<string, Map<string, Map<string | null, number>>>>;
+  const driftOf = (cache: DriftCache, k1: string, k2: string, k3: string, k4: string | null, fill: () => number) => {
+    let m2 = cache.get(k1);
+    if (!m2) cache.set(k1, (m2 = new Map()));
+    let m3 = m2.get(k2);
+    if (!m3) m2.set(k2, (m3 = new Map()));
+    let m4 = m3.get(k3);
+    if (!m4) m3.set(k3, (m4 = new Map()));
+    let v = m4.get(k4);
+    if (v == null) m4.set(k4, (v = fill()));
+    return v;
+  };
+  const shipDrift: DriftCache = new Map();
   for (const s of delivered) {
+    const req = required.get(s.id);
+    // onTime's rule, with the shipment's drift allowance cached as above
+    let good: boolean;
+    if (req && Number.isFinite(req)) good = s.actualDelivery! <= req;
+    else {
+      const main = primaryMode(s);
+      const leg = s.legs.find((l) => l.mode === main);
+      const drift = driftOf(shipDrift, s.plan.clientId, main, leg?.from ?? '', leg ? leg.to : null, () => shipSla(s).etaDriftH);
+      good = s.actualDelivery! - s.plannedEta <= drift * H;
+    }
+    if (good) ot.push(s);
+    const delayH = (s.actualDelivery! - s.plannedEta) / H;
+    delays.push(delayH);
+    const wi = weekIdx(s.actualDelivery!);
+    if (wi >= 0) {
+      weekly[wi].delivered++;
+      if (good) weekly[wi].onTime++;
+    }
     const k = s.plan.sim?.profile ?? 'Manual';
     const arr = byLane.get(k);
-    if (arr) arr.push((s.actualDelivery! - s.plannedEta) / H);
-    else byLane.set(k, [(s.actualDelivery! - s.plannedEta) / H]);
+    if (arr) arr.push(delayH);
+    else byLane.set(k, [delayH]);
   }
+  for (const w of weekly) w.pct = w.delivered ? w.onTime / w.delivered : null;
   const lanes = [...byLane.entries()].map(([lane, v]) => { const sorted = sortedNums(v); return { lane: profileLabel(lane), n: v.length, p25: q(sorted, 0.25), p50: q(sorted, 0.5), p75: q(sorted, 0.75) }; }).sort((a, b) => b.p50 - a.p50);
 
   // unit costs from the contract basis of delivered legs
   const acc: Record<Mode, { cost: number; units: number; n: number }> = { ocean: { cost: 0, units: 0, n: 0 }, air: { cost: 0, units: 0, n: 0 }, road: { cost: 0, units: 0, n: 0 }, warehouse: { cost: 0, units: 0, n: 0 } };
   let costTotal = 0;
   let kgTotal = 0;
+  const kmByLane = new Map<string, Map<string, number>>(); // road lanes repeat (#1472)
   for (const s of delivered) {
     let sc = 0;
     for (const l of s.legs) {
       const c = contractFor(s.id, l.seq);
       if (c.source === 'none') continue;
-      const inr = c.expected.reduce((a, x) => a + conv(x.amount, x.ccy, 'INR'), 0);
+      let inr = 0;
+      for (const x of c.expected) inr += conv(x.amount, x.ccy, 'INR');
       sc += inr;
       const a = acc[l.mode];
       a.cost += inr;
       a.n++;
       if (l.mode === 'ocean') a.units += TEU[String(l.details.equipment ?? '40HC')] ?? 2;
       else if (l.mode === 'air') a.units += s.plan.weightKg;
-      else if (l.mode === 'road') a.units += distanceKm(l.from, l.to);
-      else a.units += Number(l.details.pallets ?? 10);
+      else if (l.mode === 'road') {
+        let byTo = kmByLane.get(l.from);
+        if (!byTo) kmByLane.set(l.from, (byTo = new Map()));
+        let km = byTo.get(l.to);
+        if (km == null) byTo.set(l.to, (km = distanceKm(l.from, l.to)));
+        a.units += km;
+      } else a.units += Number(l.details.pallets ?? 10);
     }
     if (sc > 0) {
       costTotal += sc;
@@ -161,6 +203,7 @@ export function compute(
 
   // carrier on-time by week (legs finishing in range)
   const legRows = new Map<string, { mode: Mode; w: { n: number; ok: number }[]; legs: number; ok: number }>();
+  const legDrift: DriftCache = new Map();
   const canonical = new Map<string, string>(); // carriers are few; canonicalRef walks aliases per call (#1472)
   for (const s of all)
     for (const l of s.legs) {
@@ -168,29 +211,51 @@ export function compute(
       if (end.act == null || end.act < f.from || end.act >= f.to) continue;
       let cp = canonical.get(l.partyId);
       if (cp == null) canonical.set(l.partyId, (cp = canonicalRef('party', l.partyId))); // merged duplicates group under the canonical carrier (#727)
-      const r = legRows.get(cp) ?? { mode: l.mode, w: weeks.map(() => ({ n: 0, ok: 0 })), legs: 0, ok: 0 };
+      // get-or-create without building the week buckets for a carrier already
+      // seen (#1472: the fallback object was built for every leg)
+      let r = legRows.get(cp);
+      if (!r) legRows.set(cp, (r = { mode: l.mode, w: weeks.map(() => ({ n: 0, ok: 0 })), legs: 0, ok: 0 }));
       const wi = weekIdx(end.act!);
-      const good = legOnTime(l);
+      // legOnTime's rule (the leg has finished, checked above), drift cached
+      const good = (end.act - end.plannedAt) / H <= driftOf(legDrift, l.mode, l.from, l.to, null, () => legSla(l).etaDriftH);
       if (wi >= 0) {
         r.w[wi].n++;
         if (good) r.w[wi].ok++;
       }
       r.legs++;
       if (good) r.ok++;
-      legRows.set(cp, r);
     }
   const carriers = [...legRows.entries()].map(([partyId, r]) => ({ partyId, mode: r.mode, weeks: r.w.map((x) => (x.n ? x.ok / x.n : null)), legs: r.legs, onTime: r.legs ? r.ok / r.legs : 0 })).sort((a, b) => a.mode.localeCompare(b.mode) || b.legs - a.legs);
 
-  // exceptions
-  const ex = exceptions.filter((x) => x.openedAt >= f.from && x.openedAt < f.to && (!f.client || shipments.get(x.shipmentId)?.plan.clientId === f.client) && (!f.mode || shipments.get(x.shipmentId)?.modes.includes(f.mode)));
+  // exceptions, in one pass (#1472)
   const byRule = new Map<string, number>();
-  for (const x of ex) byRule.set(x.rule, (byRule.get(x.rule) ?? 0) + 1);
-  const acks = ex.filter((x) => x.ackedAt).map((x) => (x.ackedAt! - x.openedAt) / H);
-  const res = ex.filter((x) => x.resolvedAt).map((x) => (x.resolvedAt! - x.openedAt) / H);
+  const acks: number[] = [];
+  const res: number[] = [];
+  let excOpened = 0;
+  for (const x of exceptions) {
+    if (x.openedAt < f.from || x.openedAt >= f.to) continue;
+    if (f.client || f.mode) {
+      const s = shipments.get(x.shipmentId);
+      if ((f.client && s?.plan.clientId !== f.client) || (f.mode && !s?.modes.includes(f.mode))) continue;
+    }
+    excOpened++;
+    byRule.set(x.rule, (byRule.get(x.rule) ?? 0) + 1);
+    if (x.ackedAt) acks.push((x.ackedAt - x.openedAt) / H);
+    if (x.resolvedAt) res.push((x.resolvedAt - x.openedAt) / H);
+  }
 
-  // audit
-  const sids = new Set(all.map((s) => s.id));
-  const invs = invoices.filter((i) => i.receivedAt >= f.from && i.receivedAt < f.to && (!f.client && !f.mode ? true : i.matches.some((m) => m.shipmentId && sids.has(m.shipmentId))));
+  // audit, in one pass; the in-scope id set is only needed under a filter (#1472)
+  const sids = f.client || f.mode ? new Set(all.map((s) => s.id)) : null;
+  let overbilledInr = 0;
+  let recoveredInr = 0;
+  let invoicesN = 0;
+  for (const i of invoices) {
+    if (i.receivedAt < f.from || i.receivedAt >= f.to) continue;
+    if (sids && !i.matches.some((m) => m.shipmentId && sids.has(m.shipmentId))) continue;
+    invoicesN++;
+    overbilledInr += i.overbilledInr;
+    if (i.credit) recoveredInr += conv(i.credit, i.ccy, 'INR');
+  }
 
   return {
     delivered,
@@ -206,9 +271,9 @@ export function compute(
     exc: [...byRule.entries()].map(([rule, n]) => ({ rule, n })).sort((a, b) => b.n - a.n),
     ackMedianH: acks.length ? median(acks) : null,
     resolveMedianH: res.length ? median(res) : null,
-    excOpened: ex.length,
-    overbilledInr: invs.reduce((a, i) => a + i.overbilledInr, 0),
-    recoveredInr: invs.reduce((a, i) => a + (i.credit ? conv(i.credit, i.ccy, 'INR') : 0), 0),
-    invoicesN: invs.length,
+    excOpened,
+    overbilledInr,
+    recoveredInr,
+    invoicesN,
   };
 }
