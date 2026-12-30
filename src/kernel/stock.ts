@@ -59,7 +59,7 @@ export function receivedOf(s: ShipmentState): Map<string, { qty: number; at: num
   for (const e of s.events) if (e.type === 'LINES_RECEIVED' && (!last || e.recordedAt >= last.at)) last = { at: e.recordedAt, lines: e.lines };
   if (!last) return null;
   const m = new Map<string, { qty: number; at: number }>();
-  for (const l of last.lines) m.set(lineKey(l), { qty: (m.get(lineKey(l))?.qty ?? 0) + l.qty, at: last.at });
+  for (const l of last.lines) { const k = lineKey(l); m.set(k, { qty: (m.get(k)?.qty ?? 0) + l.qty, at: last.at }); }
   return m;
 }
 
