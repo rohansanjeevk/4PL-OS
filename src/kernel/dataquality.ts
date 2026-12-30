@@ -67,6 +67,28 @@ export function dataQuality(ships: Iterable<ShipmentState>, now: number): { carr
     if (problem) a.weeks[3 - w].problems++;
   };
   for (const s of ships) {
+    // #1472: most shipments in a long book have no check that can land in the 28-day window (every
+    // step planned and reported outside it, no actual report inside it, and no silent open step, whose
+    // day is always inside it). Skip those without building their event maps; the scan below is only
+    // time comparisons, and anything it cannot rule out goes through the full checks unchanged.
+    let live = false;
+    for (const leg of s.legs) {
+      const ms = leg.milestones;
+      let lastReported = -1;
+      for (let j = 0; j < ms.length; j++) if (ms[j].act != null) lastReported = j;
+      for (let j = 0; j < ms.length && !live; j++) {
+        const m = ms[j];
+        if ((m.plannedAt >= from && m.plannedAt <= now) || (m.act != null && m.act >= from && m.act <= now)) live = true;
+        else if (!s.actualDelivery && m.act == null && m.plannedAt < now - SILENT_H * H && j > lastReported) live = true;
+      }
+      if (live) break;
+    }
+    if (!live) {
+      for (const e of s.events) {
+        if (e.type === 'MILESTONE' && e.classifier === 'ACT' && e.at >= from && e.at <= now) { live = true; break; }
+      }
+    }
+    if (!live) continue;
     const acts = new Map<string, KernelEvent[]>(); // leg|code -> ACT events
     const lastEst = new Map<string, number>(); // leg|code -> when the latest estimate was recorded
     for (const e of s.events) {
@@ -80,6 +102,7 @@ export function dataQuality(ships: Iterable<ShipmentState>, now: number): { carr
       const carrier = canonicalRef('party', leg.partyId); // a merged duplicate counts under the canonical carrier (#727)
       const ms = leg.milestones;
       const lastReported = ms.reduce((i, m, j) => (m.act != null ? j : i), -1);
+      let prevAct: number | null = null; // the previous reported step’s actual time, for the order check
       ms.forEach((m, j) => {
         const k = `${leg.seq}|${m.code}`;
         const evs = acts.get(k) ?? [];
@@ -107,9 +130,8 @@ export function dataQuality(ships: Iterable<ShipmentState>, now: number): { carr
           add('client', client, 'conflict', clash, s.id, m.act ?? m.plannedAt);
         }
         // order: this step's actual against the previous reported step's
-        const prev = ms.slice(0, j).reverse().find((x) => x.act != null);
-        if (m.act != null && prev?.act != null) {
-          const bad = m.act < prev.act - 6e4;
+        if (m.act != null && prevAct != null) {
+          const bad = m.act < prevAct - 6e4;
           add('carrier', carrier, 'order', bad, s.id, m.act);
           add('source', src, 'order', bad, s.id, m.act);
           add('client', client, 'order', bad, s.id, m.act);
@@ -121,6 +143,7 @@ export function dataQuality(ships: Iterable<ShipmentState>, now: number): { carr
           add('carrier', carrier, 'silent', silent, s.id, Math.max(from, now - D));
           add('client', client, 'silent', silent, s.id, Math.max(from, now - D));
         }
+        if (m.act != null) prevAct = m.act;
       });
     }
   }
