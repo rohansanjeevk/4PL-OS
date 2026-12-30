@@ -18,7 +18,7 @@ import type { StoredReading } from './intakedesk';
 import { READ_LABEL, SURE, type ReadKey } from './docread';
 import { chargeFromText, conv, money, totalGap, type Invoice, type InvoiceLine, type InvoiceState, type LegContract } from './audit';
 import { FLAGGED } from './dispute';
-import { carbonLines } from './eucarbon';
+import { carbonQuestions } from './eucarbon';
 import { DEFAULT_TERMS } from './payables';
 import type { PayCheck } from './metrics';
 import type { ShipmentState } from './types';
@@ -124,35 +124,70 @@ export interface PayInput {
   contractFor: (sid: string, seq: number) => LegContract;
 }
 
-const copyKey = (x: { partyId?: string; number?: string; total?: number; ccy?: string }) => (x.partyId && x.number && x.total != null && x.ccy ? `${x.partyId}|${x.number.toUpperCase().replace(/[\s-]/g, '')}|${x.total.toFixed(2)}|${x.ccy}` : null);
+/** The same carrier, number and total, however the number was spaced or cased. A number already
+ *  plain capitals and digits is kept as it stands; anything else goes the long way (#1472). */
+const copyKey = (x: { partyId?: string; number?: string; total?: number; ccy?: string }) => {
+  if (!x.partyId || !x.number || x.total == null || !x.ccy) return null;
+  let plain = true;
+  for (let i = 0; i < x.number.length; i++) {
+    const c = x.number.charCodeAt(i);
+    if (c <= 32 || c === 45 || (c >= 97 && c <= 122) || c > 127) {
+      plain = false;
+      break;
+    }
+  }
+  return `${x.partyId}|${plain ? x.number : x.number.toUpperCase().replace(/[\s-]/g, '')}|${x.total.toFixed(2)}|${x.ccy}`;
+};
 
 export function payBoard(inp: PayInput): PayBoard {
   const due = (partyId: string | undefined, date: number | undefined) => (partyId && date != null ? { dueAt: date + (inp.terms[partyId] ?? DEFAULT_TERMS.carrier) * D } : {});
   const items = [...inp.staging].filter(isInvoiceItem).sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
-  const cameAt = new Map(items.map((s) => [docInvoiceId(s.id), s.createdAt]));
+  const itemIds = items.map((s) => docInvoiceId(s.id));
+  const cameAt = new Map(items.map((s, n) => [itemIds[n], s.createdAt]));
   const open = inp.invoices.filter((i) => i.status === 'Clean' || i.status === 'Review');
   // an EU carbon line the contract does not name is only a question to the carrier, as on the EU carbon tab
   const ask = new Map<string, Map<number, string>>();
-  for (const c of carbonLines({ ships: inp.ships, invoices: open, contractFor: inp.contractFor, prices: [] })) if (c.verdict === 'question') ask.set(c.invoiceId, (ask.get(c.invoiceId) ?? new Map()).set(c.n, c.why));
+  for (const c of carbonQuestions({ ships: inp.ships, invoices: open, prices: [] })) ask.set(c.invoiceId, (ask.get(c.invoiceId) ?? new Map()).set(c.n, c.why));
+  // the same amount in the same currency is written once a board, not once a line (#1472);
+  // nothing outlives the board, and -0 is written differently from 0, so it keeps its own word
+  const words = new Map<string, string>();
+  const word = (v: number, ccy: Ccy) => {
+    const key = `${ccy}|${Object.is(v, -0) ? '-0' : v}`;
+    let w = words.get(key);
+    if (w == null) words.set(key, (w = money(v, ccy)));
+    return w;
+  };
 
   const rows: PayRow[] = [];
-  const known = new Map<string, string>();
+  const entered = new Set<string>();
   for (const i of inp.invoices) {
-    const key = copyKey(i);
-    if (key && !known.has(key)) known.set(key, i.id);
-    rows.push({ id: i.id, invoice: i, number: i.number, partyId: i.partyId, ccy: i.ccy, total: i.total, totalInr: conv(i.total, i.ccy, 'INR'), arrivedAt: Math.min(cameAt.get(i.id) ?? i.receivedAt, i.receivedAt), ...due(i.partyId, i.date), ...judged(i, ask.get(i.id)) });
+    entered.add(i.id);
+    rows.push({ id: i.id, invoice: i, number: i.number, partyId: i.partyId, ccy: i.ccy, total: i.total, totalInr: conv(i.total, i.ccy, 'INR'), arrivedAt: Math.min(cameAt.get(i.id) ?? i.receivedAt, i.receivedAt), ...due(i.partyId, i.date), ...judged(i, ask.get(i.id), word) });
   }
-  const entered = new Set(inp.invoices.map((i) => i.id));
+  // A copy key is only ever looked up for a staged invoice that is not entered or put aside, and
+  // a copy shares its carrier, so keys are worked out for those carriers' invoices only — at
+  // 10,000 shipments keying every invoice was the board's largest cost (#1472).
+  const drafts = items.map((s, n) => (entered.has(itemIds[n]) || s.status === 'rejected' ? undefined : draftOf(s)));
+  const carriers = new Set<string>();
+  for (const d of drafts) if (d && copyKey(d)) carriers.add(d.partyId!);
+  const known = new Map<string, string>();
+  if (carriers.size)
+    for (const i of inp.invoices) {
+      if (!carriers.has(i.partyId)) continue;
+      const key = copyKey(i);
+      if (key && !known.has(key)) known.set(key, i.id);
+    }
   const copies: PayCopy[] = [];
   let rejected = 0;
-  for (const s of items) {
-    const id = docInvoiceId(s.id);
+  for (let n = 0; n < items.length; n++) {
+    const s = items[n];
+    const id = itemIds[n];
     if (entered.has(id)) continue; // its row is the invoice's
     if (s.status === 'rejected') {
       rejected++;
       continue;
     }
-    const d = draftOf(s);
+    const d = drafts[n]!;
     const key = copyKey(d);
     const first = key ? known.get(key) : undefined;
     if (first) {
@@ -169,18 +204,30 @@ export function payBoard(inp: PayInput): PayBoard {
   return { rows, copies, rejected };
 }
 
-function judged(i: InvoiceState, ask?: Map<number, string>): Pick<PayRow, 'outcome' | 'why' | 'doubt' | 'doubtInr' | 'disputedAt'> {
+type Word = (v: number, ccy: Ccy) => string;
+const say = (word: Word, ccy: Ccy, m: { description: string; why: string; status?: string; amount?: number; expected?: number }) =>
+  m.status === 'over' && m.expected != null ? `${m.description}: billed ${word(m.amount!, ccy)}, the contract gives ${word(m.expected, ccy)}` : m.status === 'unexpected' ? m.why : `${m.description}: ${m.why}`;
+
+function judged(i: InvoiceState, ask: Map<number, string> | undefined, word: Word): Pick<PayRow, 'outcome' | 'why' | 'doubt' | 'doubtInr' | 'disputedAt'> {
   const doubt = (amount: number, why: string[], at?: number) => ({ outcome: 'doubtful' as const, why, doubt: amount, doubtInr: conv(amount, i.ccy, 'INR'), ...(at != null ? { disputedAt: at } : {}) });
   const none = { doubt: 0, doubtInr: 0 };
   if (i.status === 'Approved' || i.status === 'Exported') return { outcome: 'decided', why: [], ...none };
-  const say = (m: { description: string; why: string; status?: string; amount?: number; expected?: number }) =>
-    m.status === 'over' && m.expected != null ? `${m.description}: billed ${money(m.amount!, i.ccy)}, the contract gives ${money(m.expected, i.ccy)}` : m.status === 'unexpected' ? m.why : `${m.description}: ${m.why}`;
-  const flagged = i.matches.filter((m) => FLAGGED.has(m.status) && m.variance > 0);
-  if (i.status === 'Disputed' && i.dispute) return doubt(i.dispute.amount, flagged.length ? flagged.map(say) : [i.dispute.note], i.dispute.at);
-  if (flagged.length) return doubt(i.overbilled, i.duplicateOf ? [`Invoice number ${i.number} was already received`] : flagged.map(say));
-  const why = i.matches.filter((m) => (m.status === 'no-evidence' || m.status === 'unmatched') && !ask?.has(m.n)).map(say);
-  for (const [n, text] of ask ?? []) why.push(say({ description: i.lines.find((l) => l.n === n)?.description ?? `Line ${n}`, why: text }));
-  why.push(...i.holds);
+  // one walk over the lines: what is flagged, and what cannot be checked, in line order (#1472)
+  const flagged: typeof i.matches = [];
+  const missing: typeof i.matches = [];
+  for (const m of i.matches) {
+    if (FLAGGED.has(m.status) && m.variance > 0) flagged.push(m);
+    if ((m.status === 'no-evidence' || m.status === 'unmatched') && !ask?.has(m.n)) missing.push(m);
+  }
+  if (i.status === 'Disputed' && i.dispute) return doubt(i.dispute.amount, flagged.length ? flagged.map((m) => say(word, i.ccy, m)) : [i.dispute.note], i.dispute.at);
+  if (flagged.length) return doubt(i.overbilled, i.duplicateOf ? [`Invoice number ${i.number} was already received`] : flagged.map((m) => say(word, i.ccy, m)));
+  const why = missing.map((m) => say(word, i.ccy, m));
+  if (ask?.size) {
+    const described = new Map<number, string>();
+    for (const l of i.lines) if (!described.has(l.n)) described.set(l.n, l.description);
+    for (const [n, text] of ask) why.push(say(word, i.ccy, { description: described.get(n) ?? `Line ${n}`, why: text }));
+  }
+  for (const h of i.holds) why.push(h);
   if (!why.length && i.status !== 'Clean') why.push('A line needs a person to look at it');
   return why.length ? { outcome: 'cannot', why, ...none } : { outcome: 'agrees', why: [], ...none };
 }

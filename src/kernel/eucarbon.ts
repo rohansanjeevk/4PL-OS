@@ -362,6 +362,34 @@ export function carbonLines(inp: CarbonInput): CarbonLine[] {
     }
   return out.sort((a, b) => b.date - a.date || a.key.localeCompare(b.key));
 }
+export interface CarbonQuestion {
+  invoiceId: string;
+  n: number;
+  why: string;
+}
+/** Only the lines that are a question to the carrier, in the order `carbonLines` gives them (#1472).
+ *  The Before paying board needs nothing else from a carbon line, so this builds no line, asks for
+ *  no contract, and works out an estimate only where the verdict rests on it. Same judge, same words. */
+export function carbonQuestions(inp: { ships: Map<string, ShipmentState>; invoices: InvoiceState[]; prices: readonly EuaEntry[] }): CarbonQuestion[] {
+  const ctx = estimateCtx(inp.prices, EU_CARBON_RULES);
+  const out: (CarbonQuestion & { date: number; key: string })[] = [];
+  for (const inv of inp.invoices)
+    for (const m of inv.matches) {
+      if (!isCarbonCode(m.code) || !(m.amount > 0)) continue;
+      // accepted, a duplicate, unmatched and the finding statuses are never a question (see judge)
+      if (m.legSeq == null || m.status === 'accepted' || m.status === 'duplicate' || m.status === 'unmatched' || m.status === 'over' || m.status === 'included' || m.status === 'unexpected') continue;
+      const s = m.shipmentId ? inp.ships.get(m.shipmentId) : undefined;
+      const l = s?.legs.find((x) => x.seq === m.legSeq);
+      const at = l ? departed(l) : NaN;
+      const outsideEu = !!l && euEnds(l.from, l.to) === 0;
+      // outside the EU, or with no contract on record, the question stands without an estimate
+      const estimate: Estimate =
+        outsideEu || m.status === 'no-evidence' ? { ok: false, why: '' } : !s || !l || l.mode !== 'ocean' || !Number.isFinite(at) ? { ok: false, why: 'No ocean leg on record for this line' } : estimateWith(ctx, m.code, l, legCo2(s, l).transportKg, at);
+      const j = judge(m, inv, outsideEu, estimate);
+      if (j.verdict === 'question') out.push({ invoiceId: inv.id, n: m.n, why: j.why, date: inv.date, key: `${inv.id}:${m.n}` });
+    }
+  return out.sort((a, b) => b.date - a.date || a.key.localeCompare(b.key)).map(({ invoiceId, n, why }) => ({ invoiceId, n, why }));
+}
 const rangeText = (e: Estimate) => (e.ok ? `${eur(e.lowEur)} to ${eur(e.highEur)}` : 'none');
 
 /** The lines outside the contract, as recovery findings (findings.ts `findAll` takes them as `extra`). */
