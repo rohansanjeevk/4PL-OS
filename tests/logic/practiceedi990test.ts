@@ -1,5 +1,8 @@
 import { ok, done } from './_ok';
 import { sources } from '../../src/kernel/sources';
+import { practiceEdiTenders } from '../../src/kernel/practiceeditenders';
+import * as clock from '../../src/kernel/clock';
+import * as tm from '../../src/kernel/timemachine';
 import type { LoadState, TenderState } from '../../src/kernel/orders';
 
 const now = Date.UTC(2026, 11, 16, 6);
@@ -22,6 +25,20 @@ ok('damaged envelope is refused', read(sample.text.replace('SE*3*1001', 'SE*4*10
 const bound = sources.practiceEdi.sample990('sandbox', load.ref, 'LBD', 'rejected');
 const preview = sources.practiceEdi.read('sandbox', bound.name, bound.text, new Map(), now, [load]);
 ok('bound decline sample matches the chosen open practice tender without a write', preview.tenderCandidate?.tenderId === tender.id && preview.tenderCandidate.response === 'rejected' && preview.events.length === 0);
+ok('the practice list uses the supplied replay time and the same expiry boundary as the reader', practiceEdiTenders([load], now, true).length === 1 && practiceEdiTenders([load], tender.expiresAt, true).length === 0 && sources.practiceEdi.read('sandbox', sample.name, sample.text, new Map(), tender.expiresAt, [load]).status === 'rejected');
+ok('the practice list excludes live mode, real loads, other statuses and invalid clocks', practiceEdiTenders([load], now, false).length === 0 && practiceEdiTenders([{ ...load, simulated: false }], now, true).length === 0 && practiceEdiTenders([{ ...load, status: 'Booked' }], now, true).length === 0 && practiceEdiTenders([load], NaN, true).length === 0);
+try {
+  clock.setClock(now + 2000, { running: false });
+  tm.openPast(now);
+  const at = tm.viewNow();
+  const past = sources.practiceEdi.read('sandbox', bound.name, bound.text, new Map(), at, [load]);
+  ok('a past view can review the simulated tender while it was still open', practiceEdiTenders([load], at, true).length === 1 && past.tenderCandidate?.tenderId === tender.id && past.events.length === 0);
+  tm.backToNow();
+  ok('the same tender is expired back at the sandbox clock', practiceEdiTenders([load], tm.viewNow(), true).length === 0 && sources.practiceEdi.read('sandbox', bound.name, bound.text, new Map(), tm.viewNow(), [load]).status === 'rejected');
+} finally {
+  tm.backToNow();
+  clock.resetClock();
+}
 const refuses = (f: () => unknown) => { try { f(); return false; } catch { return true; } };
 ok('sample refuses delimiters and live workspace', refuses(() => sources.practiceEdi.sample990('sandbox', 'LOAD*B1', 'LBD', 'accepted')) && refuses(() => sources.practiceEdi.sample990('live', load.ref, 'LBD', 'accepted')));
 let blocked = false;
