@@ -444,6 +444,45 @@ ok('997 requires exactly one transaction', refused997(sample997.text.replace('GE
 ok('997 damaged envelope is refused, not partly read', refused997(sample997.text.replace('SE*4', 'SE*5'))
   && refused997(sample997.text.replace('IEA*1*000000905', 'IEA*1*000000999')));
 
+
+// ---------- edi/practice: X12 315 ocean status ----------
+const sample315 = practiceEdiSample('sandbox', 'x12-315');
+ok('315 sample is a simulated ocean status', sample315.name === 'simulated-ocean-status-315.edi' && sample315.simulated === true && sample315.text.includes('ST*315*1001'));
+ok('live workspace cannot get or read the 315 sample', throws(() => practiceEdiSample('live', 'x12-315')) && throws(() => readPracticeEdi('live', sample315.name, sample315.text, noShips, now)));
+const read315 = (text: string): PracticeEdiResult => readEdi(sample315.name, text);
+const ocean = read315(sample315.text);
+ok('315 returns a reviewable ocean-status candidate only', ocean.status === 'ok' && ocean.format === 'X12 315' && ocean.events.length === 0 && ocean.staging === null && !ocean.tenderCandidate && !ocean.dispatchCandidate && !ocean.shipNoticeCandidate && !ocean.shippingOrderCandidate && !ocean.loadTenderCandidate && !ocean.despatchAdviceCandidate && !ocean.transportInstructionCandidate && !ocean.functionalAckCandidate
+  && JSON.stringify(ocean.counts) === JSON.stringify({ milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 }));
+ok('315 candidate carries status, equipment, references, vessel and load port', JSON.stringify(ocean.oceanStatusCandidate) === JSON.stringify({
+  status: 'loaded-on-vessel', statusDate: '2026-12-16', statusTime: '0600',
+  equipment: { id: 'SIMU1234567', type: '45G1', condition: 'laden' }, location: 'INNSA',
+  billOfLading: 'SIM-BOL-315', booking: 'SIM-BOOKING-315',
+  vessel: { code: 'SIM001', country: 'IN', voyage: 'SIMVOY1', name: 'SIMULATED VESSEL' },
+  loadPort: { code: 'INNSA', name: 'SIMULATED LOAD PORT', country: 'IN' },
+  loadedDate: '2026-12-16', loadedTime: '0600', simulated: true,
+}));
+const refused315 = (text: string) => { const r = read315(text); return r.status === 'rejected' && r.events.length === 0 && r.staging === null && !r.oceanStatusCandidate && !!r.reason; };
+ok('315 extra or unknown segment is refused', refused315(sample315.text.replace('SE*8', 'V9*XX~\nSE*9'))
+  && refused315(sample315.text.replace('Q2*SIM001', 'ZZZ*SIM001')));
+ok('315 unsupported status, date, time or equipment is refused', refused315(sample315.text.replace('B4***AE', 'B4***UV'))
+  && refused315(sample315.text.replaceAll('20261216', '20260230'))
+  && refused315(sample315.text.replaceAll('*0600', '*2460'))
+  && refused315(sample315.text.replace('SIMU*1234567', 'SIM*1234567'))
+  && refused315(sample315.text.replace('*L*45G1', '*E*45G1'))
+  && refused315(sample315.text.replace('*45G1*INNSA*UN~', '*45G1*INNSA*UN*9~')));
+ok('315 incomplete references or vessel are refused', refused315(sample315.text.replace('N9*BM*SIM-BOL-315', 'N9*BN*SIM-BOL-315'))
+  && refused315(sample315.text.replace('SIM-BOOKING-315', 'SIM-BOL-315'))
+  && refused315(sample315.text.replace('SIMVOY1', ''))
+  && refused315(sample315.text.replace('SIMULATED VESSEL', '')));
+ok('315 load port and DTM must match the B4 status', refused315(sample315.text.replace('R4*L*UN*INNSA', 'R4*L*UN*INMUN'))
+  && refused315(sample315.text.replace('R4*L*', 'R4*D*'))
+  && refused315(sample315.text.replace('DTM*140*20261216*0600', 'DTM*140*20261217*0600'))
+  && refused315(sample315.text.replace('DTM*140*', 'DTM*177*')));
+const second315 = sample315.text.slice(sample315.text.indexOf('ST*315'), sample315.text.indexOf('GE*1'));
+ok('315 requires exactly one transaction', refused315(sample315.text.replace('GE*1*905', `${second315}GE*2*905`)));
+ok('315 damaged envelope is refused, not partly read', refused315(sample315.text.replace('SE*8', 'SE*9'))
+  && refused315(sample315.text.replace('IEA*1*000000905', 'IEA*1*000000999')));
+
 // ---------- edi/practice: rejection projection ----------
 const rejection = (id: string, recordedAt: number, extra: Partial<KernelEvent> = {}): KernelEvent =>
   ({ id, aggregateId: ship.id, shipmentId: ship.id, type: 'PRACTICE_EDI_REJECTED', name: 'bad.edi', format: 'X12', reason: `why ${id}`, occurredAt: recordedAt, recordedAt, source: 'sim', actor: 'sim', ...extra } as KernelEvent);

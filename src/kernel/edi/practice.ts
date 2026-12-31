@@ -14,7 +14,7 @@ export function projectPracticeEdiRejections(events: readonly KernelEvent[]) {
   return events.filter((e): e is Extract<KernelEvent, { type: 'PRACTICE_EDI_REJECTED' }> => e.type === 'PRACTICE_EDI_REJECTED' && e.ws !== 'live').sort((a, b) => b.recordedAt - a.recordedAt);
 }
 
-export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic' | 'x12-990' | 'x12-945' | 'x12-856' | 'x12-940' | 'x12-204' | 'desadv' | 'iftmin' | 'x12-997';
+export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic' | 'x12-990' | 'x12-945' | 'x12-856' | 'x12-940' | 'x12-204' | 'desadv' | 'iftmin' | 'x12-997' | 'x12-315';
 export interface PracticeEdiResult {
   format: string;
   status: 'ok' | 'rejected';
@@ -86,6 +86,21 @@ export interface PracticeEdiResult {
     transactionSetsIncluded: number;
     transactionSetsReceived: number;
     transactionSetsAccepted: number;
+    simulated: true;
+  };
+  /** An ocean status for human review, never a milestone, staging item or booking. */
+  oceanStatusCandidate?: {
+    status: 'loaded-on-vessel';
+    statusDate: string;
+    statusTime: string;
+    equipment: { id: string; type: string; condition: 'laden' };
+    location: string;
+    billOfLading: string;
+    booking: string;
+    vessel: { code: string; country: string; voyage: string; name: string };
+    loadPort: { code: string; name: string; country: string };
+    loadedDate: string;
+    loadedTime: string;
     simulated: true;
   };
   /** A transport instruction for human review, never a booking, award, staging item or event. */
@@ -184,6 +199,15 @@ export function practiceEdiSample(workspace: Workspace, kind: PracticeEdiKind): 
     'ISA*00*          *00*          *02*LBD            *ZZ*4PLOS          *261216*0600*U*00401*000000905*0*P*>',
     'GS*FA*LBD*4PLOS*20261216*0600*905*X*004010', 'ST*997*1001',
     'AK1*SM*905', 'AK9*A*1*1*1', 'SE*4*1001', 'GE*1*905', 'IEA*1*000000905',
+  ].join('~\n') + '~' };
+  if (kind === 'x12-315') return { name: 'simulated-ocean-status-315.edi', simulated: true, text: [
+    'ISA*00*          *00*          *02*LBD            *ZZ*4PLOS          *261216*0600*U*00401*000000905*0*P*>',
+    'GS*QO*LBD*4PLOS*20261216*0600*905*X*004010', 'ST*315*1001',
+    'B4***AE*20261216*0600**SIMU*1234567*L*45G1*INNSA*UN',
+    'N9*BM*SIM-BOL-315', 'N9*BN*SIM-BOOKING-315',
+    'Q2*SIM001*IN*******SIMVOY1****SIMULATED VESSEL',
+    'R4*L*UN*INNSA*SIMULATED LOAD PORT*IN', 'DTM*140*20261216*0600*LT',
+    'SE*8*1001', 'GE*1*905', 'IEA*1*000000905',
   ].join('~\n') + '~' };
   if (kind === 'x12-210') return { name: 'simulated-invoice-210.edi', simulated: true, text: [
     'ISA*00*          *00*          *02*LBD            *ZZ*4PLOS          *261216*0600*U*00401*000000905*0*P*>',
@@ -650,6 +674,63 @@ function readPractice997(segments: Seg[]): PracticeEdiResult {
   };
 }
 
+
+/**
+ * A narrow synthetic 315: ST, B4 (loaded on vessel), N9 bill of lading and booking, Q2
+ * vessel, R4 load port, DTM actual load date/time, SE, and nothing else. Only the codes
+ * in the sample are read; every other segment, element or code is refused. The B4 status
+ * location and date/time must match the R4 port and DTM. The result is a candidate for a
+ * person: no milestone, event, staging item or booking is produced.
+ */
+function readPractice315(segments: Seg[]): PracticeEdiResult {
+  const reject = (reason: string): PracticeEdiResult => ({ format: 'X12 315', status: 'rejected', reason, events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } });
+  if (segments.map(tag).join(',') !== 'ST,B4,N9,N9,Q2,R4,DTM,SE')
+    return reject('Practice 315 supports only ST, B4, N9, Q2, R4, DTM and SE; other segments need review.');
+  if (segments.some(s => s.some(e => e.length > 1 && e.slice(1).some(c => c.trim()))))
+    return reject('Practice 315 does not support component elements; they need review.');
+  const extra = (s: Seg, from: number) => s.slice(from).some(e => e.some(c => c.trim()));
+  const id = (v: string) => /^[A-Za-z0-9][A-Za-z0-9-]{0,29}$/.test(v);
+  const name = (v: string) => /^[A-Za-z0-9][A-Za-z0-9 .&-]{0,59}$/.test(v);
+  const validDay = (date: string) => {
+    const day = /^(\d{4})(\d{2})(\d{2})$/.exec(date);
+    const when = day ? new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3]))) : null;
+    return !!when && when.getUTCFullYear() === Number(day![1]) && when.getUTCMonth() === Number(day![2]) - 1 && when.getUTCDate() === Number(day![3]);
+  };
+  const iso = (date: string) => `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`;
+  const b4 = segments[1], date = el(b4, 4), time = el(b4, 5);
+  const equipmentId = `${el(b4, 7)}${el(b4, 8)}`, equipmentType = el(b4, 10), location = el(b4, 11);
+  if (el(b4, 1) || el(b4, 2) || el(b4, 3) !== 'AE' || !validDay(date) || !/^([01]\d|2[0-3])[0-5]\d$/.test(time)
+    || el(b4, 6) || !/^[A-Z]{4}$/.test(el(b4, 7)) || !/^\d{7}$/.test(el(b4, 8)) || el(b4, 9) !== 'L'
+    || !/^\d{2}[A-Z]\d$/.test(equipmentType) || !/^[A-Z]{5}$/.test(location) || el(b4, 12) !== 'UN' || extra(b4, 13))
+    return reject('Unsupported or incomplete B4 ocean status.');
+  const ref = (s: Seg, qualifier: string) => el(s, 1) === qualifier && id(el(s, 2)) && !extra(s, 3) ? el(s, 2) : '';
+  const billOfLading = ref(segments[2], 'BM'), booking = ref(segments[3], 'BN');
+  if (!billOfLading || !booking || billOfLading === booking)
+    return reject('Unsupported or incomplete N9 bill of lading/booking references.');
+  const q2 = segments[4];
+  const vessel = { code: el(q2, 1), country: el(q2, 2), voyage: el(q2, 9), name: el(q2, 13) };
+  if (!id(vessel.code) || !/^[A-Z]{2}$/.test(vessel.country)
+    || [3, 4, 5, 6, 7, 8, 10, 11, 12].some(i => el(q2, i)) || !id(vessel.voyage) || !name(vessel.name) || extra(q2, 14))
+    return reject('Unsupported or incomplete Q2 vessel detail.');
+  const r4 = segments[5];
+  const loadPort = { code: el(r4, 3), name: el(r4, 4), country: el(r4, 5) };
+  if (el(r4, 1) !== 'L' || el(r4, 2) !== 'UN' || loadPort.code !== location || !name(loadPort.name)
+    || !/^[A-Z]{2}$/.test(loadPort.country) || loadPort.country !== location.slice(0, 2) || extra(r4, 6))
+    return reject('Unsupported or incomplete R4 load port.');
+  const dtm = segments[6];
+  if (el(dtm, 1) !== '140' || el(dtm, 2) !== date || el(dtm, 3) !== time || el(dtm, 4) !== 'LT' || extra(dtm, 5))
+    return reject('DTM actual load date/time does not match the B4 status.');
+  return {
+    format: 'X12 315', status: 'ok', events: [], staging: null,
+    counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 },
+    oceanStatusCandidate: {
+      status: 'loaded-on-vessel', statusDate: iso(date), statusTime: time,
+      equipment: { id: equipmentId, type: equipmentType, condition: 'laden' }, location,
+      billOfLading, booking, vessel, loadPort, loadedDate: iso(date), loadedTime: time, simulated: true,
+    },
+  };
+}
+
 /** Reuse the server's validated parser and matching rules; nothing is stored or sent here. */
 export function readPracticeEdi(workspace: Workspace, name: string, text: string, ships: Map<string, ShipmentState>, now: number, loads: readonly LoadState[] = []): PracticeEdiResult {
   requireSandbox(workspace);
@@ -706,6 +787,11 @@ export function readPracticeEdi(workspace: Workspace, name: string, text: string
           return { format: 'X12 997', status: 'rejected', reason: 'Practice 997 requires exactly one transaction.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
         return readPractice997(interchange.messages[0].segs);
       }
+      if (interchange.messages.some(m => m.type === '315')) {
+        if (interchange.messages.length !== 1)
+          return { format: 'X12 315', status: 'rejected', reason: 'Practice 315 requires exactly one transaction.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+        return readPractice315(interchange.messages[0].segs);
+      }
       if (interchange.messages.some(m => m.type === '204')) {
         if (interchange.messages.length !== 1)
           return { format: 'X12 204', status: 'rejected', reason: 'Practice 204 requires exactly one transaction.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
@@ -737,7 +823,7 @@ export function readPracticeEdi(workspace: Workspace, name: string, text: string
     return { ...result, events };
   }
   if (result.format !== 'IFTSTA' && result.format !== 'X12 214')
-    return { format: result.format, status: 'rejected', reason: result.reason ?? 'Only IFTSTA, X12 214, INVOIC, X12 210, X12 990, X12 945, X12 856, X12 940, X12 204, DESADV, IFTMIN and X12 997 files are supported in this practice reader.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+    return { format: result.format, status: 'rejected', reason: result.reason ?? 'Only IFTSTA, X12 214, INVOIC, X12 210, X12 990, X12 945, X12 856, X12 940, X12 204, DESADV, IFTMIN, X12 997 and X12 315 files are supported in this practice reader.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
   const events = result.events.filter((e) => e.type === 'MILESTONE').map((e) => {
     const { ws: _ws, ...sandboxEvent } = e;
     return { ...sandboxEvent, source: 'sim' as const, note: `Simulated practice EDI: ${e.note ?? name}` } as KernelEvent;
