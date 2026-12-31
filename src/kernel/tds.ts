@@ -104,6 +104,18 @@ export function projectTds(events: KernelEvent[]): TdsState {
   return st;
 }
 
+/** The queues the TDS carrier list can be filtered to (#1938): needs attention is a
+ *  carrier with no tax details recorded or no PAN held, using the basis each row
+ *  already states; standard rate is an individual or other carrier with a PAN and
+ *  no declaration for the year. Filtering changes only what is shown. */
+export type TdsQueue = 'attention' | 'not recorded' | 'no PAN' | 'declaration' | 'standard' | 'all';
+export function filterTdsCarriers<T extends { basis: TdsBasis }>(rows: readonly T[], queue: TdsQueue): T[] {
+  if (queue === 'all') return [...rows];
+  if (queue === 'attention') return rows.filter((x) => x.basis === 'not recorded' || x.basis === 'no PAN');
+  if (queue === 'standard') return rows.filter((x) => x.basis === 'individual' || x.basis === 'other');
+  return rows.filter((x) => x.basis === queue);
+}
+
 /** The rate that applies to a payment to this carrier on this date, and why. */
 export function tdsRule(tax: CarrierTax | undefined, rates: TdsRates, payOn: number): TdsRule {
   if (!tax) return { pct: 0, basis: 'not recorded' };

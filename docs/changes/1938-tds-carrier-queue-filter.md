@@ -1,0 +1,3 @@
+## TDS on carrier payments: filter the carrier list by queue (#1938)
+
+The TDS carrier tax-details list now filters to needs attention, not recorded, no PAN held, declaration held, standard rate, or all carriers, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there instead of squeezing. The rule is defined once in `kernel/tds.ts` (`filterTdsCarriers`), using the same `tdsRule` basis each row already states, so filter and rows never disagree. No metrics or README change; no new events; tax details, rates and deduction rules are unchanged, and nothing is changed or sent from the filter.
