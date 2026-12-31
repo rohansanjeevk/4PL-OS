@@ -278,6 +278,62 @@ const second204 = sample204.text.slice(sample204.text.indexOf('ST*204'), sample2
 ok('204 requires exactly one transaction', refused204(sample204.text.replace('GE*1*905', `${second204}GE*2*905`)));
 ok('204 damaged envelope is refused, not partly read', refused204(sample204.text.replace('SE*12*1001', 'SE*13*1001')));
 
+// ---------- edi/practice: EDIFACT DESADV despatch advice ----------
+const sampleDesadv = practiceEdiSample('sandbox', 'desadv');
+ok('DESADV sample is a simulated despatch advice', sampleDesadv.name === 'simulated-despatch-advice-desadv.edi' && sampleDesadv.simulated === true && sampleDesadv.text.includes('DESADV:D:96A:UN'));
+ok('live workspace cannot get or read the DESADV sample', throws(() => practiceEdiSample('live', 'desadv')) && throws(() => readPracticeEdi('live', sampleDesadv.name, sampleDesadv.text, noShips, now)));
+const readDesadv = (text: string): PracticeEdiResult => readEdi(sampleDesadv.name, text);
+const despatch = readDesadv(sampleDesadv.text);
+ok('DESADV returns a reviewable despatch-advice candidate only', despatch.status === 'ok' && despatch.format === 'DESADV' && despatch.events.length === 0 && despatch.staging === null && !despatch.tenderCandidate && !despatch.dispatchCandidate && !despatch.shipNoticeCandidate && !despatch.shippingOrderCandidate && !despatch.loadTenderCandidate
+  && JSON.stringify(despatch.counts) === JSON.stringify({ milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 }));
+ok('DESADV candidate carries header, dates, order, parties, items and total', JSON.stringify(despatch.despatchAdviceCandidate) === JSON.stringify({
+  documentId: 'SIM-DESPATCH-DESADV', documentDate: '2026-12-16', despatchedDate: '2026-12-16', purchaseOrder: 'SIM-PO-DESADV',
+  shipFrom: 'SIMULATED SHIP-FROM', shipTo: 'SIMULATED SHIP-TO',
+  items: [{ line: 1, productId: 'SIM-SKU-001', quantityDespatched: 10, unit: 'PCE' }, { line: 2, productId: 'SIM-SKU-002', quantityDespatched: 5, unit: 'PCE' }],
+  totalUnits: 15, simulated: true,
+}));
+const refusedDesadv = (text: string) => { const r = readDesadv(text); return r.status === 'rejected' && r.events.length === 0 && r.staging === null && !r.despatchAdviceCandidate && !!r.reason; };
+ok('DESADV extra segment is refused', refusedDesadv(sampleDesadv.text.replace('CNT+2:2', "RFF+BM:SIM-BOL'\nCNT+2:2").replace('UNT+14', 'UNT+15')));
+ok('DESADV unknown segment is refused', refusedDesadv(sampleDesadv.text.replace('CPS+1', 'ZZZ+1')));
+ok('DESADV with no item detail is refused', refusedDesadv(sampleDesadv.text.replace("LIN+1++SIM-SKU-001:SA'\nQTY+12:10:PCE'\nLIN+2++SIM-SKU-002:SA'\nQTY+12:5:PCE'\n", '').replace('UNT+14', 'UNT+10')));
+ok('DESADV unsupported message version or extra UNH element is refused',
+  refusedDesadv(sampleDesadv.text.replace('DESADV:D:96A:UN', 'DESADV:D:99B:UN'))
+  && refusedDesadv(sampleDesadv.text.replace('DESADV:D:96A:UN', 'DESADV:D:96A:UN:X'))
+  && refusedDesadv(sampleDesadv.text.replace("DESADV:D:96A:UN'", "DESADV:D:96A:UN+EXTRA'")));
+ok('DESADV incomplete or unsupported header is refused',
+  refusedDesadv(sampleDesadv.text.replace('SIM-DESPATCH-DESADV', '')) && refusedDesadv(sampleDesadv.text.replace('SIM-DESPATCH-DESADV', 'SIM DESPATCH'))
+  && refusedDesadv(sampleDesadv.text.replace('BGM+351+', 'BGM+220+')) && refusedDesadv(sampleDesadv.text.replace('+9\'', '+5\''))
+  && refusedDesadv(sampleDesadv.text.replace("SIM-DESPATCH-DESADV+9'", "SIM-DESPATCH-DESADV+9+EXTRA'")));
+ok('DESADV bad dates are refused',
+  refusedDesadv(sampleDesadv.text.replace('DTM+137:', 'DTM+3:')) && refusedDesadv(sampleDesadv.text.replace('DTM+11:', 'DTM+17:'))
+  && refusedDesadv(sampleDesadv.text.replace('137:20261216:102', '137:20260230:102'))
+  && refusedDesadv(sampleDesadv.text.replace('11:20261216:102', '11:20261215:102'))
+  && refusedDesadv(sampleDesadv.text.replace('137:20261216:102', '137:20261216:203'))
+  && refusedDesadv(sampleDesadv.text.replace("137:20261216:102'", "137:20261216:102+EXTRA'")));
+ok('DESADV incomplete or unsupported purchase order is refused',
+  refusedDesadv(sampleDesadv.text.replace('SIM-PO-DESADV', '')) && refusedDesadv(sampleDesadv.text.replace('SIM-PO-DESADV', 'SIM-DESPATCH-DESADV'))
+  && refusedDesadv(sampleDesadv.text.replace('RFF+ON:', 'RFF+BM:')) && refusedDesadv(sampleDesadv.text.replace("RFF+ON:SIM-PO-DESADV'", "RFF+ON:SIM-PO-DESADV:X'")));
+ok('DESADV incomplete parties or hierarchy are refused',
+  refusedDesadv(sampleDesadv.text.replace('NAD+SU+', 'NAD+DP+')) && refusedDesadv(sampleDesadv.text.replace('SIMULATED SHIP-TO', ''))
+  && refusedDesadv(sampleDesadv.text.replace('NAD+SU+++', 'NAD+SU+SIM-ID++'))
+  && refusedDesadv(sampleDesadv.text.replace("SIMULATED SHIP-TO'", "SIMULATED SHIP-TO+EXTRA'"))
+  && refusedDesadv(sampleDesadv.text.replace('CPS+1', 'CPS+2')) && refusedDesadv(sampleDesadv.text.replace("CPS+1'", "CPS+1+1'")));
+ok('DESADV incomplete item detail is refused',
+  refusedDesadv(sampleDesadv.text.replace('SIM-SKU-001', '')) && refusedDesadv(sampleDesadv.text.replace('QTY+12:10:PCE', 'QTY+12:0:PCE'))
+  && refusedDesadv(sampleDesadv.text.replace('QTY+12:10:PCE', 'QTY+12:-10:PCE')) && refusedDesadv(sampleDesadv.text.replace('QTY+12:10:PCE', 'QTY+12:1.5:PCE'))
+  && refusedDesadv(sampleDesadv.text.replace('QTY+12:10:PCE', 'QTY+21:10:PCE')) && refusedDesadv(sampleDesadv.text.replace('QTY+12:10:PCE', 'QTY+12:10:KGM'))
+  && refusedDesadv(sampleDesadv.text.replace('SIM-SKU-001:SA', 'SIM-SKU-001:EN')) && refusedDesadv(sampleDesadv.text.replace('SIM-SKU-002', 'SIM-SKU-001'))
+  && refusedDesadv(sampleDesadv.text.replace('LIN+2+', 'LIN+3+')) && refusedDesadv(sampleDesadv.text.replace("SIM-SKU-001:SA'", "SIM-SKU-001:SA+EXTRA'")));
+ok('DESADV extra components are refused', refusedDesadv(sampleDesadv.text.replace('QTY+12:10:PCE', 'QTY+12:10:PCE:X'))
+  && refusedDesadv(sampleDesadv.text.replace('BGM+351+', 'BGM+351:X+')));
+ok('DESADV CNT must count the LIN line items', refusedDesadv(sampleDesadv.text.replace('CNT+2:2', 'CNT+2:3'))
+  && refusedDesadv(sampleDesadv.text.replace('CNT+2:2', 'CNT+1:15'))
+  && refusedDesadv(sampleDesadv.text.replace("CNT+2:2'\n", '').replace('UNT+14', 'UNT+13')));
+const secondDesadv = sampleDesadv.text.slice(sampleDesadv.text.indexOf('UNH+DES1000'), sampleDesadv.text.indexOf('UNZ+1'));
+ok('DESADV requires exactly one message', refusedDesadv(sampleDesadv.text.replace('UNZ+1+15908', `${secondDesadv}UNZ+2+15908`)));
+ok('DESADV damaged envelope is refused, not partly read', refusedDesadv(sampleDesadv.text.replace('UNT+14', 'UNT+15'))
+  && refusedDesadv(sampleDesadv.text.replace('UNZ+1+15908', 'UNZ+1+99999')));
+
 // ---------- edi/practice: rejection projection ----------
 const rejection = (id: string, recordedAt: number, extra: Partial<KernelEvent> = {}): KernelEvent =>
   ({ id, aggregateId: ship.id, shipmentId: ship.id, type: 'PRACTICE_EDI_REJECTED', name: 'bad.edi', format: 'X12', reason: `why ${id}`, occurredAt: recordedAt, recordedAt, source: 'sim', actor: 'sim', ...extra } as KernelEvent);
