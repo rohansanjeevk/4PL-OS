@@ -14,6 +14,10 @@ const events = [event('SIM-A', 'sample', [now - 100, now - 10, now + 10]), event
 const s = { ...ship, events: [...ship.events, ...events] };
 const last = practiceSensorLastReadings(s, now, true)!;
 ok('one latest known reading per sample tracker, sorted by device', last.length === 2 && last[0].deviceId === 'SIM-A' && last[0].at === now - 10 && last[1].deviceId === 'SIM-B' && last[1].at === now - 80);
+ok('the count is per device and excludes future readings', last[0].count === 2 && last[1].count === 1);
+const repeats = { ...ship, events: [...ship.events, event('SIM-A', 'sample', [now - 10, now - 20]), event('SIM-A', 'sample', [now - 10, now - 30]), event('SIM-B', 'sample', [now - 10]), event('SIM-A', 'sample', [now - 40], now + 1)] };
+const repeatCounts = practiceSensorLastReadings(repeats, now, true)!;
+ok('duplicate sample timestamps count once per device; future uploads do not count', repeatCounts[0].count === 3 && repeatCounts[1].count === 1);
 const delayed = { ...ship, events: [...ship.events, event('SIM-A', 'sample', [now - 100], now - 10), event('SIM-A', 'sample', [now - 20], now - 50), event('SIM-A', 'sample', [now - 1], now + 1), event('SIM-B', 'sample', [now - 80], now)] };
 const times = practiceSensorLastReadings(delayed, now, true)!;
 ok('latest reading and latest upload are independent, even for out-of-order delayed uploads', times[0].at === now - 20 && times[0].uploadedAt === now - 10);
