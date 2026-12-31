@@ -23,7 +23,9 @@ export function roadPracticeView(ws: Workspace, load: LoadState, vehicleText: st
     const rows = [...vehicleDocs, 'licence' as const].map(document => {
       const validThrough = document === 'licence' ? licence?.validThrough : vehicle?.validity[document];
       const finding = checked.findings.find(f => f.legSeq === leg.seq && f.document === document);
-      return { document, validThrough, status: finding ? 'warning' as const : validThrough && !refused.length && !errors.length ? 'covered' as const : 'not checked' as const, ...(finding ? { reason: finding.reason } : {}) };
+      const reference = document === 'licence' ? licence?.licence : vehicle?.plate;
+      const wasChecked = checked.checked.some(c => c.loadId === load.id && c.legSeq === leg.seq && c.document === document && c.reference === reference);
+      return { document, validThrough, status: finding ? 'warning' as const : wasChecked ? 'covered' as const : 'not checked' as const, ...(finding ? { reason: finding.reason } : {}) };
     });
     return { seq: leg.seq, rows, refused };
   });
