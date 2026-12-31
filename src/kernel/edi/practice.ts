@@ -6,7 +6,7 @@ import type { Workspace } from '../work';
 import type { FamilyId } from '../eventfamily';
 import type { LoadState } from '../orders';
 import { PARTY } from '../ref';
-import { el, readX12, sniff, tag, type Seg } from '../../../server/edi/envelope';
+import { el, readEdifact, readX12, sniff, tag, type Seg } from '../../../server/edi/envelope';
 
 export type PracticeEdiEvent = { type: 'PRACTICE_EDI_REJECTED'; name: string; format: string; reason: string };
 export const PRACTICE_EDI_EVENT_FAMILY: Record<PracticeEdiEvent['type'], FamilyId> = { PRACTICE_EDI_REJECTED: 'audit' };
@@ -14,7 +14,7 @@ export function projectPracticeEdiRejections(events: readonly KernelEvent[]) {
   return events.filter((e): e is Extract<KernelEvent, { type: 'PRACTICE_EDI_REJECTED' }> => e.type === 'PRACTICE_EDI_REJECTED' && e.ws !== 'live').sort((a, b) => b.recordedAt - a.recordedAt);
 }
 
-export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic' | 'x12-990' | 'x12-945' | 'x12-856' | 'x12-940' | 'x12-204';
+export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic' | 'x12-990' | 'x12-945' | 'x12-856' | 'x12-940' | 'x12-204' | 'desadv';
 export interface PracticeEdiResult {
   format: string;
   status: 'ok' | 'rejected';
@@ -64,6 +64,18 @@ export interface PracticeEdiResult {
     stops: { sequence: number; role: 'load' | 'unload'; party: string; date: string; weight: number; weightUnit: 'L'; pieces: number }[];
     totalWeight: number;
     totalPieces: number;
+    simulated: true;
+  };
+  /** A despatch advice for human review, never a receipt, stock movement, staging item or booking. */
+  despatchAdviceCandidate?: {
+    documentId: string;
+    documentDate: string;
+    despatchedDate: string;
+    purchaseOrder: string;
+    shipFrom: string;
+    shipTo: string;
+    items: { line: number; productId: string; quantityDespatched: number; unit: 'PCE' }[];
+    totalUnits: number;
     simulated: true;
   };
 }
@@ -122,6 +134,13 @@ export function practiceEdiSample(workspace: Workspace, kind: PracticeEdiKind): 
     'S5*2*UL*1500*L*15*PC', 'G62*53*20261220', 'N1*CN*SIMULATED SHIP-TO',
     'L3*1500*G', 'SE*12*1001', 'GE*1*905', 'IEA*1*000000905',
   ].join('~\n') + '~' };
+  if (kind === 'desadv') return { name: 'simulated-despatch-advice-desadv.edi', simulated: true, text: [
+    "UNA:+.? '", 'UNB+UNOA:1+SIMULATED-SENDER+SIMULATED-RECEIVER+261216:0600+15908', 'UNH+DES1000+DESADV:D:96A:UN',
+    'BGM+351+SIM-DESPATCH-DESADV+9', 'DTM+137:20261216:102', 'DTM+11:20261216:102', 'RFF+ON:SIM-PO-DESADV',
+    'NAD+SU+++SIMULATED SHIP-FROM', 'NAD+DP+++SIMULATED SHIP-TO', 'CPS+1',
+    'LIN+1++SIM-SKU-001:SA', 'QTY+12:10:PCE', 'LIN+2++SIM-SKU-002:SA', 'QTY+12:5:PCE',
+    'CNT+2:2', 'UNT+14+DES1000', 'UNZ+1+15908',
+  ].join("'\n") + "'" };
   if (kind === 'x12-210') return { name: 'simulated-invoice-210.edi', simulated: true, text: [
     'ISA*00*          *00*          *02*LBD            *ZZ*4PLOS          *261216*0600*U*00401*000000905*0*P*>',
     'GS*IM*LBD*4PLOS*20261216*0600*905*X*004010', 'ST*210*1001',
@@ -361,9 +380,100 @@ function readPractice204(segments: Seg[]): PracticeEdiResult {
   };
 }
 
+/**
+ * A narrow synthetic DESADV, the EDIFACT counterpart of the 856: BGM header, document and
+ * despatch DTM dates, RFF purchase order, NAD supplier and delivery party, one CPS level, then
+ * LIN/QTY items and a CNT count of line items. Only the codes in the sample are read; every
+ * other segment, element, component or code is refused. The result is a candidate for a person:
+ * no event, staging item, receipt, stock movement or booking is produced.
+ */
+function readPracticeDesadv(segments: Seg[]): PracticeEdiResult {
+  const reject = (reason: string): PracticeEdiResult => ({ format: 'DESADV', status: 'rejected', reason, events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } });
+  if (!/^UNH,BGM,DTM,DTM,RFF,NAD,NAD,CPS,(LIN,QTY,)+CNT,UNT$/.test(segments.map(tag).join(',')))
+    return reject('Practice DESADV supports only UNH, BGM, DTM, RFF, NAD, CPS, LIN, QTY, CNT and UNT; other segments need review.');
+  const extra = (s: Seg, from: number) => s.slice(from).some(e => e.some(c => c.trim()));
+  const whole = (v: string) => (/^[1-9]\d*$/.test(v) && Number.isSafeInteger(Number(v)) ? Number(v) : 0);
+  const id = (v: string) => /^[A-Za-z0-9][A-Za-z0-9-]{0,29}$/.test(v);
+  const plain = (s: Seg, i: number) => (s[i]?.length ?? 0) <= 1;
+  const unh = segments[0];
+  if (!id(el(unh, 1)) || el(unh, 2, 0) !== 'DESADV' || el(unh, 2, 1) !== 'D' || el(unh, 2, 2) !== '96A'
+    || el(unh, 2, 3) !== 'UN' || (unh[2]?.length ?? 0) !== 4 || extra(unh, 3))
+    return reject('Unsupported UNH message header.');
+  const bgm = segments[1], documentId = el(bgm, 2);
+  if (!plain(bgm, 1) || el(bgm, 1) !== '351' || !plain(bgm, 2) || !id(documentId)
+    || !plain(bgm, 3) || el(bgm, 3) !== '9' || extra(bgm, 4))
+    return reject('Unsupported or incomplete BGM header.');
+  const dateOf = (s: Seg, qualifier: string): string => {
+    const date = el(s, 1, 1);
+    const day = /^(\d{4})(\d{2})(\d{2})$/.exec(date);
+    const when = day ? new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3]))) : null;
+    return el(s, 1, 0) === qualifier && el(s, 1, 2) === '102' && (s[1]?.length ?? 0) === 3 && !extra(s, 2)
+      && when && when.getUTCFullYear() === Number(day![1]) && when.getUTCMonth() === Number(day![2]) - 1
+      && when.getUTCDate() === Number(day![3]) ? date : '';
+  };
+  const documentDate = dateOf(segments[2], '137'), despatchedDate = dateOf(segments[3], '11');
+  if (!documentDate || !despatchedDate || despatchedDate < documentDate)
+    return reject('Unsupported, incomplete or backwards DTM document/despatch dates.');
+  const rff = segments[4], purchaseOrder = el(rff, 1, 1);
+  if (el(rff, 1, 0) !== 'ON' || (rff[1]?.length ?? 0) !== 2 || !id(purchaseOrder)
+    || purchaseOrder === documentId || extra(rff, 2))
+    return reject('Unsupported or incomplete RFF purchase order.');
+  const party = (s: Seg, qualifier: string): string => {
+    const name = el(s, 4);
+    return plain(s, 1) && el(s, 1) === qualifier && !el(s, 2) && !el(s, 3) && plain(s, 4)
+      && /^[A-Za-z0-9][A-Za-z0-9 .&-]{0,59}$/.test(name) && !extra(s, 5) ? name : '';
+  };
+  const shipFrom = party(segments[5], 'SU'), shipTo = party(segments[6], 'DP');
+  if (!shipFrom || !shipTo) return reject('Unsupported or incomplete NAD supplier/delivery party.');
+  const cps = segments[7];
+  if (!plain(cps, 1) || el(cps, 1) !== '1' || extra(cps, 2))
+    return reject('Unsupported CPS hierarchy level.');
+  const items: NonNullable<PracticeEdiResult['despatchAdviceCandidate']>['items'] = [];
+  for (let i = 8; i < segments.length - 2; i += 2) {
+    const lin = segments[i], qty = segments[i + 1], line = items.length + 1;
+    const productId = el(lin, 3, 0), quantityDespatched = whole(el(qty, 1, 1));
+    if (!plain(lin, 1) || whole(el(lin, 1)) !== line || el(lin, 2) || !id(productId)
+      || el(lin, 3, 1) !== 'SA' || (lin[3]?.length ?? 0) !== 2 || extra(lin, 4)
+      || el(qty, 1, 0) !== '12' || !quantityDespatched || el(qty, 1, 2) !== 'PCE'
+      || (qty[1]?.length ?? 0) !== 3 || extra(qty, 2)
+      || items.some(item => item.productId === productId))
+      return reject('Unsupported or incomplete LIN/QTY item detail.');
+    items.push({ line, productId, quantityDespatched, unit: 'PCE' });
+  }
+  const cnt = segments[segments.length - 2];
+  if (el(cnt, 1, 0) !== '2' || whole(el(cnt, 1, 1)) !== items.length
+    || (cnt[1]?.length ?? 0) !== 2 || extra(cnt, 2))
+    return reject('CNT does not count the LIN line items in the advice.');
+  const unt = segments[segments.length - 1];
+  if (!plain(unt, 1) || whole(el(unt, 1)) !== segments.length || !plain(unt, 2)
+    || el(unt, 2) !== el(unh, 1) || extra(unt, 3))
+    return reject('Unsupported or incomplete UNT trailer.');
+  const totalUnits = items.reduce((sum, item) => sum + item.quantityDespatched, 0);
+  if (!Number.isSafeInteger(totalUnits)) return reject('QTY quantities despatched overflow the total.');
+  const iso = (date: string) => `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`;
+  return {
+    format: 'DESADV', status: 'ok', events: [], staging: null,
+    counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 },
+    despatchAdviceCandidate: {
+      documentId, documentDate: iso(documentDate), despatchedDate: iso(despatchedDate),
+      purchaseOrder, shipFrom, shipTo, items, totalUnits, simulated: true,
+    },
+  };
+}
+
 /** Reuse the server's validated parser and matching rules; nothing is stored or sent here. */
 export function readPracticeEdi(workspace: Workspace, name: string, text: string, ships: Map<string, ShipmentState>, now: number, loads: readonly LoadState[] = []): PracticeEdiResult {
   requireSandbox(workspace);
+  if (sniff(text) === 'edifact') {
+    try {
+      const interchange = readEdifact(text);
+      if (interchange.messages.some(m => m.type === 'DESADV')) {
+        if (interchange.messages.length !== 1)
+          return { format: 'DESADV', status: 'rejected', reason: 'Practice DESADV requires exactly one message.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+        return readPracticeDesadv(interchange.messages[0].segs);
+      }
+    } catch { /* Let the shared parser report malformed envelope details below. */ }
+  }
   if (sniff(text) === 'x12') {
     try {
       const interchange = readX12(text);
@@ -428,7 +538,7 @@ export function readPracticeEdi(workspace: Workspace, name: string, text: string
     return { ...result, events };
   }
   if (result.format !== 'IFTSTA' && result.format !== 'X12 214')
-    return { format: result.format, status: 'rejected', reason: result.reason ?? 'Only IFTSTA, X12 214, INVOIC, X12 210, X12 990, X12 945, X12 856, X12 940 and X12 204 files are supported in this practice reader.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+    return { format: result.format, status: 'rejected', reason: result.reason ?? 'Only IFTSTA, X12 214, INVOIC, X12 210, X12 990, X12 945, X12 856, X12 940, X12 204 and DESADV files are supported in this practice reader.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
   const events = result.events.filter((e) => e.type === 'MILESTONE').map((e) => {
     const { ws: _ws, ...sandboxEvent } = e;
     return { ...sandboxEvent, source: 'sim' as const, note: `Simulated practice EDI: ${e.note ?? name}` } as KernelEvent;
