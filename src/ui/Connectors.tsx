@@ -11,6 +11,7 @@ import {
   ENTITY_WORD,
   fetchWithRetry,
   fieldsOf,
+  filterSyncRuns,
   guessConnectionMapping,
   mappingErrors,
   projectConnections,
@@ -23,6 +24,7 @@ import {
   type Connector,
   type ConnectorEntity,
   type ExternalRecord,
+  type SyncQueue,
   type SyncRun,
 } from '@/kernel/connectors';
 import { Btn, cx } from './bits';
@@ -185,7 +187,10 @@ function ConnectionView({ con, c }: { con: Connector; c: Connection & { by: stri
   const [dateStyle, setDateStyle] = useState<'' | 'dmy' | 'mdy'>(c.dateStyle ?? '');
   const [placeText, setPlaceText] = useState('');
   const [placeCode, setPlaceCode] = useState('');
-  const log = useMemo(() => syncLog(k.events, c.id).slice(0, 12), [k.events, c.id]);
+  const log = useMemo(() => syncLog(k.events, c.id), [k.events, c.id]);
+  const [queue, setQueue] = useState<SyncQueue>('all');
+  const inQueue = filterSyncRuns(log, queue);
+  const shownLog = inQueue.slice(0, 12);
   const canSync = k.can('CONNECTOR_SYNCED') && k.canWrite;
   const admin = k.can('CONNECTION_SET');
   return (
@@ -229,6 +234,29 @@ function ConnectionView({ con, c }: { con: Connector; c: Connection & { by: stri
         }}>Save place alias</Btn></div>}
       {open && <MappingTable entity={c.entity} fields={[]} mapping={c.mapping} />}
       {msg && <p className="text-muted">{msg}</p>}
+      {!!log.length && (
+        <div className="flex flex-wrap items-center gap-1">
+          {(
+            [
+              ['attention', 'Needs attention'],
+              ['failed', 'Failed'],
+              ['refused', 'Records refused'],
+              ['test', 'Test runs'],
+              ['real', 'Real syncs'],
+              ['all', 'All runs'],
+            ] as const
+          ).map(([v, label]) => (
+            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto text-[12px] text-muted" data-testid="connectors-sync-queue-count">
+            {inQueue.length} of {log.length} shown{inQueue.length > shownLog.length ? `, first ${shownLog.length}` : ''}
+          </span>
+        </div>
+      )}
+      {!!log.length && !inQueue.length && <p className="text-muted">No runs in this queue.</p>}
+      <div className="overflow-x-auto">
       <table className="w-full text-[12px]" aria-label={`Sync log for ${c.name}`}>
         <thead>
           <tr className="text-left text-muted">
@@ -237,7 +265,7 @@ function ConnectionView({ con, c }: { con: Connector; c: Connection & { by: stri
           </tr>
         </thead>
         <tbody>
-          {log.map((r) => (
+          {shownLog.map((r) => (
             <tr key={`${r.at}-${r.test}`} className="border-t border-line2 align-top">
               <td className="whitespace-nowrap py-0.5 pr-2">{stamp(r.at)}</td>
               <td>
@@ -265,6 +293,7 @@ function ConnectionView({ con, c }: { con: Connector; c: Connection & { by: stri
           )}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

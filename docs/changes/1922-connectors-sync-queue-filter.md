@@ -1,0 +1,3 @@
+## Connectors: filter the sync log by queue (#1922)
+
+Each Connectors sync log now filters to runs needing attention (failed, or with records refused), failed, records refused, test runs, real syncs, or all runs, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there. The rule is defined once in `kernel/connectors.ts` (`filterSyncRuns`), using the error, refused and test facts each row already states, so filter and rows never disagree. No metrics or README change; no new events; sync, mapping and refusal rules are unchanged, and nothing is recorded from the filter.
