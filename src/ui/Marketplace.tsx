@@ -17,6 +17,7 @@ import {
   type QuoteLine,
 } from '@/kernel/marketplace';
 import { practiceAwardValue, projectPracticeMarket } from '@/kernel/marketpractice';
+import { excludedPracticeAwards } from '@/kernel/marketstatementview';
 import { Btn, cx, Intro, PageHead } from './bits';
 import { PracticeMarketTrust } from './PracticeMarketTrust';
 
@@ -463,7 +464,7 @@ function PracticeStatements() {
         const rows = awards.filter((a) => a.provider === provider && new Date(a.at).toISOString().slice(0, 7) === month);
         const statement = state.statements.find((s) => s.provider === provider && s.month === month);
         const visible = statement?.awards ?? rows;
-        const later = rows.length - visible.length;
+        const excluded = excludedPracticeAwards(awards, statement);
         const approve = async () => {
           if (!k.canSimulate || !k.canWrite || statement) return;
           await k.record({ type: 'PRACTICE_FEE_APPROVED', provider, month, awardIds: rows.map((a) => a.id) }, 'market', `practice-statement:${key}`);
@@ -518,10 +519,14 @@ function PracticeStatements() {
                 <span className="text-muted">
                   {' '}
                   · Approved in practice by {statement.approvedBy}
-                  {later > 0 && `; ${later} later award${later === 1 ? ' is' : 's are'} not included`}.
+                  {excluded.length > 0 && `; ${excluded.length} later award${excluded.length === 1 ? ' is' : 's are'} not included`}.
                 </span>
               )}
             </p>
+            {excluded.length > 0 && <div className="border-t border-line px-3 py-1.5" aria-label="Practice awards excluded from approved statement">
+              <p className="text-muted">Practice awards not included in the approved statement (estimated; no payment):</p>
+              <ul>{excluded.map((a) => <li key={a.id}>{title.get(a.requestId) ?? a.requestId} · estimated freight {inr(a.amount)} · fee {inr(a.fee)} · estimated GST {inr(a.gst)}</li>)}</ul>
+            </div>}
           </article>
         );
       })}
