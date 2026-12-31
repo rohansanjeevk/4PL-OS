@@ -13,6 +13,7 @@ export function PracticeEdi() {
   const [busy, setBusy] = useState(false);
   const [selectedTender, setSelectedTender] = useState('');
   const [tenderMessage, setTenderMessage] = useState('');
+  const [warehouseMessage, setWarehouseMessage] = useState('');
   const rejections = useMemo(() => projectPracticeEdiRejections(k.events), [k.events]);
   if (!k.canSimulate) return null;
   const options = [...k.shipments.values()].filter(s => !!s.plan.sim && s.events.every(e => e.ws !== 'live'));
@@ -27,6 +28,28 @@ export function PracticeEdi() {
       if (result.status !== 'ok' || result.tenderCandidate?.tenderId !== choice.tender.id) throw new Error(result.reason ?? 'The sample does not uniquely match this tender.');
       setTenderMessage(`Simulated X12 990: ${PARTY[choice.tender.partyId].name} ${response === 'accepted' ? 'accepts' : 'declines'} ${choice.load.ref}. Review only: no response was recorded and no load was booked.`);
     } catch (e) { setTenderMessage(`Sample refused: ${(e as Error).message}`); }
+  };
+  const previewWarehouse = (kind: 'x12-945' | 'x12-856' | 'x12-940') => {
+    setWarehouseMessage('');
+    try {
+      const file = sources.practiceEdi.sample(k.workspace, kind);
+      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, Date.now(), [...k.loads.values()]);
+      const candidate = result.dispatchCandidate ?? result.shipNoticeCandidate ?? result.shippingOrderCandidate;
+      const items = candidate?.items.map(item => `${'quantityShipped' in item ? item.quantityShipped : item.quantityOrdered} ${item.unit} of ${item.productId}`).join(', ');
+      if (result.status !== 'ok' || !candidate?.simulated || result.events.length || result.staging
+        || candidate.totalUnits !== candidate.items.reduce((sum, item) => sum + ('quantityShipped' in item ? item.quantityShipped : item.quantityOrdered), 0))
+        throw new Error(result.reason ?? 'The sample does not read as a review candidate.');
+      if (result.dispatchCandidate) {
+        const c = result.dispatchCandidate;
+        setWarehouseMessage(`Simulated X12 945 warehouse shipping advice: order ${c.depositorOrder}, warehouse shipment ${c.warehouseShipmentId}, shipped ${c.shippedDate} to ${c.shipTo}. Items: ${items}. Total ${c.totalUnits} EA. Review only: nothing was recorded and no stock movement was recorded.`);
+      } else if (result.shipNoticeCandidate) {
+        const c = result.shipNoticeCandidate;
+        setWarehouseMessage(`Simulated X12 856 ship notice: shipment ${c.shipmentId}, purchase order ${c.purchaseOrder}, shipped ${c.shippedDate} from ${c.shipFrom} to ${c.shipTo}. Items: ${items}. Total ${c.totalUnits} EA. Review only: nothing was recorded and no receipt was recorded.`);
+      } else if (result.shippingOrderCandidate) {
+        const c = result.shippingOrderCandidate;
+        setWarehouseMessage(`Simulated X12 940 warehouse shipping order: order ${c.orderId}, purchase order ${c.purchaseOrder}, requested ship date ${c.requestedShipDate}, ship to ${c.shipTo}. Items: ${items}. Total ${c.totalUnits} EA. Review only: nothing was recorded, no shipping order was recorded and no stock was moved.`);
+      }
+    } catch (e) { setWarehouseMessage(`Sample refused: ${(e as Error).message}`); }
   };
   const run = async (kind: 'x12-210' | 'invoic', broken = false) => {
     setBusy(true); setMessage('');
@@ -52,6 +75,16 @@ export function PracticeEdi() {
     {!tenders.length && <p>No open practice tender. Send a simulated tender first.</p>}
     <div className="flex flex-wrap gap-2"><Btn kind="line" disabled={!selectedTender} onClick={() => preview990('accepted')}>Preview 990 acceptance</Btn><Btn kind="line" disabled={!selectedTender} onClick={() => preview990('rejected')}>Preview 990 decline</Btn></div>
     {tenderMessage && <p role="status">{tenderMessage}</p>}
+    <section aria-label="Practice warehouse EDI previews" className="space-y-2">
+      <h3 className="font-medium">Practice warehouse messages (X12 945, 856 and 940)</h3>
+      <p>Preview a simulated warehouse shipping advice, ship notice or warehouse shipping order. Review only: nothing is recorded, and no stock movement, receipt or shipping order is recorded.</p>
+      <div className="flex flex-wrap gap-2">
+        <Btn kind="line" onClick={() => previewWarehouse('x12-945')}>Preview 945 sample</Btn>
+        <Btn kind="line" onClick={() => previewWarehouse('x12-856')}>Preview 856 sample</Btn>
+        <Btn kind="line" onClick={() => previewWarehouse('x12-940')}>Preview 940 sample</Btn>
+      </div>
+      {warehouseMessage && <p role="status">{warehouseMessage}</p>}
+    </section>
     <h3 className="font-medium">Refused practice messages</h3>
     {rejections.length ? <ul>{rejections.map(e => <li key={e.id}>{e.name}: {e.reason}</li>)}</ul> : <p>No practice messages refused.</p>}
   </section>;
