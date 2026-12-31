@@ -3,7 +3,7 @@
 // the exemption notifications the team adds, which apply to a shipment only when the shipment claims them.
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { exemptionErrors, LEVEL_LABEL, lookupTariff, tariffBook, tariffCode, tariffDate, WORKED_EXAMPLE, type Exemption } from '@/kernel/tariff';
+import { exemptionErrors, filterExemptions, LEVEL_LABEL, lookupTariff, tariffBook, tariffCode, tariffDate, WORKED_EXAMPLE, type Exemption, type ExemptionQueue } from '@/kernel/tariff';
 import { scheduleDate } from '@/kernel/sheetreads';
 import { dutyOn } from '@/kernel/landed';
 import { Btn, cx, Intro } from './bits';
@@ -137,6 +137,8 @@ function Exemptions() {
     }
   };
   const list = [...book.exemptions.values()].sort((a, b) => a.notification.localeCompare(b.notification));
+  const [queue, setQueue] = useState<ExemptionQueue>('all');
+  const shown = filterExemptions(list, queue, k.now);
   return (
     <section className="border-b border-line px-4 py-3 text-[12.5px]" aria-label="Exemptions">
       <h2 className="text-[13px] font-semibold">Exemption notifications</h2>
@@ -187,6 +189,28 @@ function Exemptions() {
         </p>
       )}
       {list.length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          {(
+            [
+              ['now', 'Holding now'],
+              ['not-yet', 'Not yet holding'],
+              ['ended', 'Ended'],
+              ['undated', 'No dates given'],
+              ['all', 'All notifications'],
+            ] as const
+          ).map(([v, label]) => (
+            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto text-[12px] text-muted" data-testid="exemption-queue-count">
+            {shown.length} of {list.length} shown
+          </span>
+        </div>
+      )}
+      {list.length > 0 && !shown.length && <p className="mt-2 text-[12.5px] text-muted">No exemption notifications in this queue.</p>}
+      {shown.length > 0 && (
+        <div className="overflow-x-auto">
         <table className="mt-2 text-[12.5px]" aria-label="Exemption notifications">
           <thead>
             <tr>
@@ -199,7 +223,7 @@ function Exemptions() {
             </tr>
           </thead>
           <tbody>
-            {list.map((e) => (
+            {shown.map((e) => (
               <tr key={e.id}>
                 <td className={cell}>{e.notification}{e.slNo ? `, entry ${e.slNo}` : ''}</td>
                 <td className={cx(cell, 'mono')}>{e.codes.map(tariffCode).join(', ')}</td>
@@ -215,6 +239,7 @@ function Exemptions() {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </section>
   );
