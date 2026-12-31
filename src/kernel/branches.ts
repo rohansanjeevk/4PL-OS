@@ -39,6 +39,15 @@ const session = () => (typeof sessionStorage === 'undefined' ? undefined : sessi
 /** The branches kept in this browser, newest first. */
 export const listBranches = (): BranchInfo[] => read<BranchInfo[]>(local(), LIST, []);
 
+export type BranchQueue = 'live' | 'sandbox' | 'all';
+
+/** The branch queue filter: live and sandbox use the same workspace each branch row states, so they
+ *  partition the list. Order is kept. */
+export function filterBranches(list: BranchInfo[], queue: BranchQueue): BranchInfo[] {
+  if (queue === 'all') return list;
+  return list.filter((b) => b.from === queue);
+}
+
 /** Make a branch of `from` as it stands at `leftAt` (now, unless an earlier moment is given). */
 export function makeBranch(o: { name: string; maker: string; from: Workspace; leftAt?: number }): BranchInfo {
   const name = o.name.trim().slice(0, 60);
