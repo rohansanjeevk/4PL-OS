@@ -190,6 +190,45 @@ export function spotPoolSummary(
     medianHoursToAward: median(awarded.filter((o) => o.award && Number.isFinite(o.award.at) && o.award.at >= o.openedAt).map((o) => (o.award!.at - o.openedAt) / H)),
   };
 }
+/** Early-payment operator summary (#1821): recorded simulated requests only, complete counts, no range. */
+export interface EarlyPaySummary {
+  /** offers made and still waiting for a decision */
+  waiting: number;
+  /** waiting offers expiring within 24 hours, counted by the #1785 practice view (unpaid, outside a run) */
+  expiringSoon: number;
+  /** accepted, payment run has not repaid the lender yet */
+  accepted: number;
+  /** simulated advance total on accepted requests, INR */
+  acceptedAdvanceInr: number;
+  finished: number;
+  settled: number;
+  /** settled / finished; null when nothing has finished */
+  settledShare: number | null;
+  /** median lender fee as a share of invoice net, over requests that carried an offer and finished; null when none */
+  medianFeeShare: number | null;
+}
+export function earlyPaySummary(
+  requests: Iterable<{ status: 'requested' | 'offered' | 'refused' | 'expired' | 'declined' | 'accepted' | 'settled'; offer?: { netInr: number; advanceInr: number; feeInr: number; expiresAt: number } }>,
+  /** from practiceExpiringOffers (#1785), so the summary and the expiry list above it never disagree */
+  expiringSoon: number,
+): EarlyPaySummary {
+  const all = [...requests];
+  const waiting = all.filter((r) => r.status === 'offered');
+  const accepted = all.filter((r) => r.status === 'accepted');
+  const finished = all.filter((r) => ['refused', 'expired', 'declined', 'settled'].includes(r.status));
+  const settled = finished.filter((r) => r.status === 'settled');
+  const fees = finished.filter((r) => r.offer && Number.isFinite(r.offer.netInr) && r.offer.netInr > 0 && Number.isFinite(r.offer.feeInr) && r.offer.feeInr >= 0).map((r) => r.offer!.feeInr / r.offer!.netInr).sort((a, b) => a - b);
+  return {
+    waiting: waiting.length,
+    expiringSoon: Number.isFinite(expiringSoon) && expiringSoon > 0 ? Math.floor(expiringSoon) : 0,
+    accepted: accepted.length,
+    acceptedAdvanceInr: accepted.reduce((n, r) => n + (r.offer && Number.isFinite(r.offer.advanceInr) && r.offer.advanceInr > 0 ? r.offer.advanceInr : 0), 0),
+    finished: finished.length,
+    settled: settled.length,
+    settledShare: finished.length ? settled.length / finished.length : null,
+    medianFeeShare: fees.length ? (fees.length % 2 ? fees[(fees.length - 1) / 2] : (fees[fees.length / 2 - 1] + fees[fees.length / 2]) / 2) : null,
+  };
+}
 /** New, removed and newly delivered shipments between two recorded snapshots. */
 export function shipmentSnapshotChanges(before: ReadonlyMap<string, ShipmentState>, after: ReadonlyMap<string, ShipmentState>) {
   let added = 0, removed = 0, delivered = 0;
@@ -672,6 +711,7 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   warehouseExpectedWithoutReceipt: { name: 'Practice notices needing a receipt check', definition: 'For one practice warehouse customer, count simulated notices whose valid recorded expected time is before the workspace time and which have no recorded receipt and remain expected. Received and stored notices and missing or invalid times are excluded. This is a count of records, not proof goods or a vehicle are late; no sampling range applies.' },
   warehouseStoredAge: { name: 'Stock age in locations (simulated)', definition: 'For one practice warehouse customer: count each pallet currently in a location by item and completed days since its recorded putaway: 0 to 30, 31 to 60, 61 to 90, or 91 or more days. Pallets at the dock, picked or dispatched are not in these counts. Missing or future putaway times are counted separately, never guessed. Counts cover the recorded practice stock, so there is no sampling range. Putaway age is not expiry or shelf life.' },
   spotPoolSummary: { name: 'Spot pool summary', definition: 'Over every recorded spot offer: how many are open; how many open offers close within 4 hours with no bid recorded yet; and, over finished offers (awarded or cancelled), the share awarded, the median number of latest bids per offer, and the median hours from opening to award. Complete recorded counts, so no sampling range; practice bids in the sandbox are simulated and counted as recorded.' },
+  earlyPaySummary: { name: 'Early payment summary (simulated)', definition: 'Over every recorded early-payment request to the simulated lender in the sandbox: how many offers are waiting for a decision and, from the practice expiry view, how many expire within 24 hours on unpaid invoices outside a payment run; how many accepted requests the payment run has not repaid yet and their simulated advance total in INR; and, over finished requests (refused, expired, declined or settled), the share settled and the median lender fee as a share of the invoice net among finished requests that carried an offer. Complete recorded counts, so no sampling range; made-up terms, no money moves, and our own fee from a lender statement is never in it.' },
   pageRecoveryOpen: { name: 'Open recovery requests', definition: 'The remaining amount asked on open recovery cases, in INR at the recorded rate. This is not money recovered or guaranteed. A complete recorded sum, so no sampling range applies.' },
   tenderSummary: { name: 'Lane tender summary', definition: 'Over every recorded lane tender: how many are open; how many lanes on open tenders have no bid recorded for that lane yet; how many open tenders are due within 7 days and still have such a lane; and, over finished tenders (awarded or cancelled), the share awarded, the median number of distinct carriers with a latest bid, and the median days from opening to award. Complete recorded counts, so no sampling range; practice bids in the sandbox are simulated and counted as recorded.' },
   pageDeclinedTenders: { name: 'Tender refusals', definition: 'Recorded rejected tender responses by carrier in the last 90 days. Unanswered and expired tenders are not refusals. Complete recorded counts, so no sampling range applies.' },
