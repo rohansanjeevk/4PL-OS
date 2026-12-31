@@ -21,6 +21,7 @@ export function PracticeEdi() {
   const [invoiceMessage, setInvoiceMessage] = useState('');
   const [ackMessage, setAckMessage] = useState('');
   const [oceanMessage, setOceanMessage] = useState('');
+  const [aperakMessage, setAperakMessage] = useState('');
   const rejections = useMemo(() => projectPracticeEdiRejections(k.events), [k.events]);
   if (!k.canSimulate) return null;
   const options = [...k.shipments.values()].filter(s => !!s.plan.sim && s.events.every(e => e.ws !== 'live'));
@@ -221,6 +222,22 @@ export function PracticeEdi() {
       setOceanMessage(`Simulated X12 315 ocean status: ${c.status.replaceAll('-', ' ')} at ${c.loadPort.code} ${c.loadPort.name} on ${c.loadedDate} ${c.loadedTime}. Equipment ${c.equipment.id} (${c.equipment.type}, ${c.equipment.condition}), bill of lading ${c.billOfLading}, booking ${c.booking}, vessel ${c.vessel.name} (${c.vessel.code}, voyage ${c.vessel.voyage}). Review only: nothing was recorded, and no milestone or staging item was recorded.`);
     } catch (e) { setOceanMessage(`Sample refused: ${(e as Error).message}`); }
   };
+  const previewAperak = () => {
+    setAperakMessage('');
+    try {
+      const file = sources.practiceEdi.sample(k.workspace, 'aperak');
+      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, Date.now(), [...k.loads.values()]);
+      const c = result.applicationErrorCandidate;
+      if (result.status !== 'ok' || result.format !== 'APERAK' || !c?.simulated || result.events.length || result.staging
+        || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate || result.transportInstructionCandidate || result.functionalAckCandidate || result.oceanStatusCandidate
+        || result.counts.milestones || result.counts.staged || result.counts.ignored || result.counts.known || result.counts.invoices
+        || !c.documentId || !/^\d{4}-\d{2}-\d{2}$/.test(c.documentDate) || new Date(`${c.documentDate}T00:00:00Z`).toISOString().slice(0, 10) !== c.documentDate
+        || c.outcome !== 'application-error' || c.originalReference.qualifier !== 'ON' || !c.originalReference.id || c.originalReference.id === c.documentId
+        || !c.sender || !c.error.code || !c.error.description || !Number.isSafeInteger(c.error.line) || c.error.line < 1)
+        throw new Error(result.reason ?? 'The sample does not read as one review candidate.');
+      setAperakMessage(`Simulated EDIFACT APERAK application error: document ${c.documentId} dated ${c.documentDate}, original order ${c.originalReference.id}, sender ${c.sender}. Error ${c.error.code} on line ${c.error.line}: ${c.error.description}. Review only: nothing was recorded, and no error or acknowledgement was recorded.`);
+    } catch (e) { setAperakMessage(`Sample refused: ${(e as Error).message}`); }
+  };
   const run = async (kind: 'x12-210' | 'invoic', broken = false) => {
     setBusy(true); setMessage('');
     try {
@@ -312,6 +329,14 @@ export function PracticeEdi() {
         <Btn kind="line" onClick={() => preview315()}>Preview 315 sample</Btn>
       </div>
       {oceanMessage && <p role="status">{oceanMessage}</p>}
+    </section>
+    <section aria-label="Practice application error EDI preview" className="space-y-2">
+      <h3 className="font-medium">Practice application error message (EDIFACT APERAK)</h3>
+      <p>Preview a simulated application error. Review only: nothing is recorded, and no error or acknowledgement is recorded.</p>
+      <div className="flex flex-wrap gap-2">
+        <Btn kind="line" onClick={() => previewAperak()}>Preview APERAK sample</Btn>
+      </div>
+      {aperakMessage && <p role="status">{aperakMessage}</p>}
     </section>
     <h3 className="font-medium">Refused practice messages</h3>
     {rejections.length ? <ul>{rejections.map(e => <li key={e.id}>{e.name}: {e.reason}</li>)}</ul> : <p>No practice messages refused.</p>}

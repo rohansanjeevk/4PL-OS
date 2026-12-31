@@ -240,3 +240,21 @@ test('a synthetic 315 preview records no milestone', async ({ app }) => {
   expect(await storedEvents()).toBe(before);
   expect(app.errors).toEqual([]);
 });
+
+test('a synthetic APERAK preview records no error or acknowledgement', async ({ app }) => {
+  const { page } = app;
+  await page.addInitScript(() => localStorage.setItem('fourpl.autoSim', '0'));
+  await app.open('intake');
+  await page.getByRole('button', { name: 'Import a file' }).click();
+  const panel = page.getByRole('region', { name: 'Practice EDI examples' });
+  const aperak = panel.getByRole('region', { name: 'Practice application error EDI preview' });
+  const storedEvents = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('fourpl-os-local-v1') ?? '{}') as Record<string, { event?: unknown; events?: unknown[] }>).reduce((n, d) => n + (d.event ? 1 : (d.events?.length ?? 0)), 0));
+  const before = await storedEvents();
+  await aperak.getByRole('button', { name: 'Preview APERAK sample' }).click();
+  await expect(aperak.getByRole('status')).toContainText('Simulated EDIFACT APERAK application error');
+  await expect(aperak.getByRole('status')).toContainText('document SIM-APERAK-001 dated 2026-12-16, original order SIM-PO-APERAK');
+  await expect(aperak.getByRole('status')).toContainText('Error SIM001 on line 1: SIMULATED APPLICATION ERROR');
+  await expect(aperak.getByRole('status')).toContainText('nothing was recorded, and no error or acknowledgement was recorded');
+  expect(await storedEvents()).toBe(before);
+  expect(app.errors).toEqual([]);
+});
