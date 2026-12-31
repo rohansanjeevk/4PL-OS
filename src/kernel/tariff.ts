@@ -220,6 +220,19 @@ export function lookupTariff(t: TariffSchedule, hs: string): TariffHit | null {
   return null;
 }
 
+/** The queues the Exemption notifications list can be filtered to (#1882), in the same from/to
+ *  meanings exemptionsFor uses: holding now includes rows with no dates given (they hold at any
+ *  time), and the no-dates queue picks those rows out on their own. Filtering changes only what
+ *  is shown; it never adds, removes or claims an exemption. */
+export type ExemptionQueue = 'now' | 'not-yet' | 'ended' | 'undated' | 'all';
+export function filterExemptions<T extends Pick<Exemption, 'from' | 'to'>>(list: readonly T[], queue: ExemptionQueue, at: number): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'now') return list.filter((x) => (x.from == null || at >= x.from) && (x.to == null || at <= x.to));
+  if (queue === 'not-yet') return list.filter((x) => x.from != null && at < x.from);
+  if (queue === 'ended') return list.filter((x) => x.to != null && at > x.to);
+  return list.filter((x) => x.from == null && x.to == null);
+}
+
 /** Exemptions on file that cover a code and hold at a time (the shipment may claim them). */
 export function exemptionsFor(book: Pick<TariffBook, 'exemptions'>, hs: string, at: number): Exemption[] {
   const d = digits(hs);
