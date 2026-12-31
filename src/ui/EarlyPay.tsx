@@ -8,6 +8,7 @@ import { sources } from '@/kernel/sources';
 import { earlyPayBlock, earlyPayRequest, EARLYPAY_NOTE, paidInvoiceIds, projectEarlyPay, requestFor, type EarlyPayState, type Lender } from '@/kernel/earlypay';
 import type { PayState } from '@/kernel/payables';
 import { earlyPayPage, EARLYPAY_PAGE_SIZE } from '@/kernel/earlypayqueue';
+import { earlyPaySummary } from '@/kernel/metrics';
 import { practiceExpiringOffers } from '@/kernel/earlypaypractice';
 import { Btn } from './bits';
 import { abs, day } from './format';
@@ -69,6 +70,12 @@ export function EarlyPayPanel({ st }: { st: PayState }) {
           {msg}
         </p>
       )}
+      {ep.size > 0 && (() => { const sum = earlyPaySummary(ep.values(), expiring.total); return (
+        <p className="mt-2 text-[12.5px] text-muted" data-testid="earlypay-summary">
+          {sum.waiting} simulated offer{sum.waiting === 1 ? '' : 's'} waiting{sum.expiringSoon ? ` · ${sum.expiringSoon} expiring within 24 hours` : ''}
+          {sum.accepted ? ` · ${sum.accepted} accepted awaiting repayment (${inr(sum.acceptedAdvanceInr)} advanced, simulated)` : ''}
+          {sum.finished ? ` · ${sum.settled} of ${sum.finished} finished requests settled (${Math.round((sum.settledShare ?? 0) * 100)}%)${sum.medianFeeShare != null ? `, median lender fee ${(sum.medianFeeShare * 100).toFixed(1)}% of the invoice net` : ''}` : ' · no finished requests yet'}
+        </p> ); })()}
       {expiring.total > 0 && <section className="mt-2 text-[12px]" aria-label="Simulated offers nearing expiry">
         <p className="text-amber">Simulated offers expiring within 24 hours (practice):</p>
         <ul>{expiring.rows.map((r) => <li key={r.requestId}>Invoice {r.number} · stands until {abs(r.expiresAt)}</li>)}</ul>
