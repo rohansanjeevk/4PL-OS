@@ -408,6 +408,42 @@ ok('IFTMIN requires exactly one message', refusedIftmin(sampleIftmin.text.replac
 ok('IFTMIN damaged envelope is refused, not partly read', refusedIftmin(sampleIftmin.text.replace('UNT+19', 'UNT+20'))
   && refusedIftmin(sampleIftmin.text.replace('UNZ+1+15908', 'UNZ+1+99999')));
 
+
+// ---------- edi/practice: X12 997 functional acknowledgement ----------
+const sample997 = practiceEdiSample('sandbox', 'x12-997');
+ok('997 sample is a simulated functional acknowledgement', sample997.name === 'simulated-functional-acknowledgement-997.edi' && sample997.simulated === true && sample997.text.includes('ST*997*1001'));
+ok('live workspace cannot get or read the 997 sample', throws(() => practiceEdiSample('live', 'x12-997')) && throws(() => readPracticeEdi('live', sample997.name, sample997.text, noShips, now)));
+const read997 = (text: string): PracticeEdiResult => readEdi(sample997.name, text);
+const ack = read997(sample997.text);
+ok('997 returns a reviewable functional-acknowledgement candidate only', ack.status === 'ok' && ack.format === 'X12 997' && ack.events.length === 0 && ack.staging === null && !ack.tenderCandidate && !ack.dispatchCandidate && !ack.shipNoticeCandidate && !ack.shippingOrderCandidate && !ack.loadTenderCandidate && !ack.despatchAdviceCandidate && !ack.transportInstructionCandidate
+  && JSON.stringify(ack.counts) === JSON.stringify({ milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 }));
+ok('997 candidate carries group, control number, acknowledgement and counts', JSON.stringify(ack.functionalAckCandidate) === JSON.stringify({
+  functionalGroup: 'SM', groupControlNumber: '905', acknowledgement: 'accepted',
+  transactionSetsIncluded: 1, transactionSetsReceived: 1, transactionSetsAccepted: 1, simulated: true,
+}));
+const refused997 = (text: string) => { const r = read997(text); return r.status === 'rejected' && r.events.length === 0 && r.staging === null && !r.functionalAckCandidate && !!r.reason; };
+ok('997 extra or unknown segment is refused', refused997(sample997.text.replace('AK9*A', 'AK2*214*1001~\nAK9*A').replace('SE*4', 'SE*5'))
+  && refused997(sample997.text.replace('AK1*SM', 'ZZZ*SM')));
+ok('997 unsupported group or control number is refused', refused997(sample997.text.replace('AK1*SM*905', 'AK1*S*905'))
+  && refused997(sample997.text.replace('AK1*SM*905', 'AK1*SM*'))
+  && refused997(sample997.text.replace('AK1*SM*905', 'AK1*SM*0905'))
+  && refused997(sample997.text.replace('AK1*SM*905~', 'AK1*SM*905*EXTRA~')));
+ok('997 unsupported acknowledgement code is refused', refused997(sample997.text.replace('AK9*A', 'AK9*X')));
+ok('997 counts must agree with the acknowledgement', refused997(sample997.text.replace('AK9*A*1*1*1', 'AK9*A*2*1*1'))
+  && refused997(sample997.text.replace('AK9*A*1*1*1', 'AK9*A*1*1*0'))
+  && refused997(sample997.text.replace('AK9*A*1*1*1', 'AK9*P*1*1*1'))
+  && refused997(sample997.text.replace('AK9*A*1*1*1', 'AK9*R*1*1*1'))
+  && refused997(sample997.text.replace('AK9*A*1*1*1', 'AK9*A*0*0*0'))
+  && refused997(sample997.text.replace('AK9*A*1*1*1~', 'AK9*A*1*1*1*EXTRA~')));
+ok('997 accepted-with-errors, partial and rejected counts read as candidates',
+  read997(sample997.text.replace('AK9*A*1*1*1', 'AK9*E*2*2*2')).functionalAckCandidate?.acknowledgement === 'accepted-with-errors'
+  && read997(sample997.text.replace('AK9*A*1*1*1', 'AK9*P*2*2*1')).functionalAckCandidate?.acknowledgement === 'partially-accepted'
+  && read997(sample997.text.replace('AK9*A*1*1*1', 'AK9*R*1*1*0')).functionalAckCandidate?.acknowledgement === 'rejected');
+const second997 = sample997.text.slice(sample997.text.indexOf('ST*997'), sample997.text.indexOf('GE*1'));
+ok('997 requires exactly one transaction', refused997(sample997.text.replace('GE*1*905', `${second997}GE*2*905`)));
+ok('997 damaged envelope is refused, not partly read', refused997(sample997.text.replace('SE*4', 'SE*5'))
+  && refused997(sample997.text.replace('IEA*1*000000905', 'IEA*1*000000999')));
+
 // ---------- edi/practice: rejection projection ----------
 const rejection = (id: string, recordedAt: number, extra: Partial<KernelEvent> = {}): KernelEvent =>
   ({ id, aggregateId: ship.id, shipmentId: ship.id, type: 'PRACTICE_EDI_REJECTED', name: 'bad.edi', format: 'X12', reason: `why ${id}`, occurredAt: recordedAt, recordedAt, source: 'sim', actor: 'sim', ...extra } as KernelEvent);
