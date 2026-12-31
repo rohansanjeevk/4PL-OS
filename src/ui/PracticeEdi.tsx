@@ -16,6 +16,7 @@ export function PracticeEdi() {
   const [warehouseMessage, setWarehouseMessage] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
   const [loadTenderMessage, setLoadTenderMessage] = useState('');
+  const [despatchMessage, setDespatchMessage] = useState('');
   const rejections = useMemo(() => projectPracticeEdiRejections(k.events), [k.events]);
   if (!k.canSimulate) return null;
   const options = [...k.shipments.values()].filter(s => !!s.plan.sim && s.events.every(e => e.ws !== 'live'));
@@ -93,6 +94,29 @@ export function PracticeEdi() {
       setLoadTenderMessage(`Simulated X12 204 load tender: load ${c.loadId}, purchase order ${c.purchaseOrder}, carrier ${c.carrierCode}, payment ${c.paymentMethod}. Stops: ${stops}. Total ${c.totalWeight} L, ${c.totalPieces} pieces. Review only: nothing was recorded, and no booking, award or staging item was recorded.`);
     } catch (e) { setLoadTenderMessage(`Sample refused: ${(e as Error).message}`); }
   };
+  const previewDesadv = () => {
+    setDespatchMessage('');
+    try {
+      const file = sources.practiceEdi.sample(k.workspace, 'desadv');
+      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, Date.now(), [...k.loads.values()]);
+      const c = result.despatchAdviceCandidate;
+      const isoDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+      if (result.status !== 'ok' || result.format !== 'DESADV' || !c?.simulated || result.events.length || result.staging
+        || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.transportInstructionCandidate
+        || result.counts.milestones || result.counts.staged || result.counts.ignored || result.counts.known || result.counts.invoices
+        || !c.documentId || !c.purchaseOrder || c.documentId === c.purchaseOrder || !c.shipFrom || !c.shipTo
+        || !isoDate(c.documentDate) || !isoDate(c.despatchedDate) || c.despatchedDate < c.documentDate
+        || !c.items.length
+        || c.items.some((item, i) => item.line !== i + 1 || !item.productId || item.unit !== 'PCE'
+          || !Number.isSafeInteger(item.quantityDespatched) || item.quantityDespatched <= 0
+          || c.items.some((other, j) => j < i && other.productId === item.productId))
+        || !Number.isSafeInteger(c.totalUnits)
+        || c.totalUnits !== c.items.reduce((total, item) => total + item.quantityDespatched, 0))
+        throw new Error(result.reason ?? 'The sample does not read as one review candidate.');
+      const items = c.items.map(item => `${item.quantityDespatched} ${item.unit} of ${item.productId}`).join(', ');
+      setDespatchMessage(`Simulated EDIFACT DESADV despatch advice: document ${c.documentId}, purchase order ${c.purchaseOrder}, despatched ${c.despatchedDate} from ${c.shipFrom} to ${c.shipTo}. Items: ${items}. Total ${c.totalUnits} PCE. Review only: nothing was recorded, and no receipt, stock movement, staging item or booking was recorded.`);
+    } catch (e) { setDespatchMessage(`Sample refused: ${(e as Error).message}`); }
+  };
   const run = async (kind: 'x12-210' | 'invoic', broken = false) => {
     setBusy(true); setMessage('');
     try {
@@ -143,6 +167,14 @@ export function PracticeEdi() {
         <Btn kind="line" onClick={() => preview204()}>Preview 204 sample</Btn>
       </div>
       {loadTenderMessage && <p role="status">{loadTenderMessage}</p>}
+    </section>
+    <section aria-label="Practice despatch advice EDI preview" className="space-y-2">
+      <h3 className="font-medium">Practice despatch advice message (EDIFACT DESADV)</h3>
+      <p>Preview a simulated despatch advice. Review only: nothing is recorded, and no receipt, stock movement, staging item or booking is recorded.</p>
+      <div className="flex flex-wrap gap-2">
+        <Btn kind="line" onClick={() => previewDesadv()}>Preview DESADV sample</Btn>
+      </div>
+      {despatchMessage && <p role="status">{despatchMessage}</p>}
     </section>
     <h3 className="font-medium">Refused practice messages</h3>
     {rejections.length ? <ul>{rejections.map(e => <li key={e.id}>{e.name}: {e.reason}</li>)}</ul> : <p>No practice messages refused.</p>}
