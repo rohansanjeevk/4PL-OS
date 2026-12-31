@@ -6,8 +6,8 @@ import { ordersByShipment } from '@/kernel/stock';
 import { stakes } from '@/kernel/suppliers';
 import { DEFAULT_WEIGHTS, scoreCarriers } from '@/kernel/carrierscore';
 import {
-  ON_TIME_FLOOR, RISK_SCOPES, RISK_SCOPE_LABEL, SUGGESTION_SOURCE_LABEL, playbookErrors, practiceRisk, projectRisk, registerFlags, resilienceNodes,
-  resilienceStress, riskBand, riskEntryErrors, riskScore, suggestRisks, type Playbook, type RiskEntry, type RiskScope, type RiskSuggestion,
+  ON_TIME_FLOOR, RISK_SCOPES, RISK_SCOPE_LABEL, SUGGESTION_SOURCE_LABEL, filterRiskEntries, playbookErrors, practiceRisk, projectRisk, registerFlags, resilienceNodes,
+  resilienceStress, riskBand, riskEntryErrors, riskScore, suggestRisks, type Playbook, type RiskEntry, type RiskQueue, type RiskScope, type RiskSuggestion,
 } from '@/kernel/risk';
 import { twinTtrTts, type TwinTtrTts } from '@/kernel/stress';
 import { Btn, cx, Empty, Intro, PageHead } from './bits';
@@ -77,6 +77,8 @@ export function RiskResilience() {
     };
     step();
   };
+  const [queue, setQueue] = useState<RiskQueue>('all');
+  const registerShown = filterRiskEntries(state.entries, state.playbooks, queue, k.now);
   const [msg, setMsg] = useState('');
   const [form, setForm] = useState({ scope: 'site' as RiskScope, subject: '', title: '', likelihood: 3, impact: 3, owner: '', mitigation: '' });
   const [pb, setPb] = useState({ scenario: '', title: '', trigger: '', steps: '', owner: '', node: '' });
@@ -141,6 +143,28 @@ export function RiskResilience() {
       {!state.entries.length ? (
         <Empty title="No risks on the register yet">Add the first below, or the practice set in the sandbox.</Empty>
       ) : (
+        <>
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          {(
+            [
+              ['attention', 'Needs attention'],
+              ['high', 'High or extreme'],
+              ['overdue', 'Review overdue'],
+              ['uncovered', 'High, no playbook'],
+              ['open', 'Open'],
+              ['all', 'All risks'],
+            ] as const
+          ).map(([v, label]) => (
+            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto text-[12px] text-muted" data-testid="risk-queue-count">
+            {registerShown.length} of {state.entries.length} shown
+          </span>
+        </div>
+        {!registerShown.length && <p className="mt-2 text-muted">No risks in this queue.</p>}
+        <div className="overflow-x-auto">
         <table className="mt-2 w-full" aria-label="Risk register">
           <thead className="text-left text-[11.5px] text-muted">
             <tr className="border-b border-line">
@@ -151,7 +175,7 @@ export function RiskResilience() {
             </tr>
           </thead>
           <tbody>
-            {state.entries.map((r) => (
+            {registerShown.map((r) => (
               <tr key={r.id} className="border-b border-line2 align-top">
                 <td className="py-1.5">{r.title}{r.simulated && <span className="ml-1 text-[11px] text-amber">simulated</span>}<div className="text-muted">{subjectName(r.scope, r.subject)}</div></td>
                 <td>{RISK_SCOPE_LABEL[r.scope]}</td>
@@ -165,6 +189,8 @@ export function RiskResilience() {
             ))}
           </tbody>
         </table>
+        </div>
+        </>
       )}
       {suggestions.length > 0 && (
         <section className="mt-4" aria-label="Suggested risks">
