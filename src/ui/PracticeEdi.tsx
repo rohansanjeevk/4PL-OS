@@ -185,7 +185,7 @@ export function PracticeEdi() {
       const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, Date.now(), [...k.loads.values()]);
       const c = result.functionalAckCandidate;
       if (result.status !== 'ok' || result.format !== 'X12 997' || !c?.simulated || result.events.length || result.staging
-        || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate || result.transportInstructionCandidate || result.functionalAckCandidate
+        || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate || result.transportInstructionCandidate
         || result.counts.milestones || result.counts.staged || result.counts.ignored || result.counts.known || result.counts.invoices
         || !/^[A-Z]{2}$/.test(c.functionalGroup) || !/^[1-9]\d{0,8}$/.test(c.groupControlNumber)
         || !['accepted', 'accepted-with-errors', 'partially-accepted', 'rejected'].includes(c.acknowledgement)
