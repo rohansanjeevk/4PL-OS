@@ -14,7 +14,7 @@ export function projectPracticeEdiRejections(events: readonly KernelEvent[]) {
   return events.filter((e): e is Extract<KernelEvent, { type: 'PRACTICE_EDI_REJECTED' }> => e.type === 'PRACTICE_EDI_REJECTED' && e.ws !== 'live').sort((a, b) => b.recordedAt - a.recordedAt);
 }
 
-export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic' | 'x12-990' | 'x12-945' | 'x12-856' | 'x12-940' | 'x12-204' | 'desadv' | 'iftmin';
+export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic' | 'x12-990' | 'x12-945' | 'x12-856' | 'x12-940' | 'x12-204' | 'desadv' | 'iftmin' | 'x12-997';
 export interface PracticeEdiResult {
   format: string;
   status: 'ok' | 'rejected';
@@ -76,6 +76,16 @@ export interface PracticeEdiResult {
     shipTo: string;
     items: { line: number; productId: string; quantityDespatched: number; unit: 'PCE' }[];
     totalUnits: number;
+    simulated: true;
+  };
+  /** A functional acknowledgement for human review, never recorded as accepted or rejected. */
+  functionalAckCandidate?: {
+    functionalGroup: string;
+    groupControlNumber: string;
+    acknowledgement: 'accepted' | 'accepted-with-errors' | 'partially-accepted' | 'rejected';
+    transactionSetsIncluded: number;
+    transactionSetsReceived: number;
+    transactionSetsAccepted: number;
     simulated: true;
   };
   /** A transport instruction for human review, never a booking, award, staging item or event. */
@@ -170,6 +180,11 @@ export function practiceEdiSample(workspace: Workspace, kind: PracticeEdiKind): 
     'GID+1+10:CT', 'MEA+AAE+G+KGM:1000', 'GID+2+5:CT', 'MEA+AAE+G+KGM:500',
     'CNT+2:2', 'CNT+7:1500', 'UNT+19+MIN1000', 'UNZ+1+15908',
   ].join("'\n") + "'" };
+  if (kind === 'x12-997') return { name: 'simulated-functional-acknowledgement-997.edi', simulated: true, text: [
+    'ISA*00*          *00*          *02*LBD            *ZZ*4PLOS          *261216*0600*U*00401*000000905*0*P*>',
+    'GS*FA*LBD*4PLOS*20261216*0600*905*X*004010', 'ST*997*1001',
+    'AK1*SM*905', 'AK9*A*1*1*1', 'SE*4*1001', 'GE*1*905', 'IEA*1*000000905',
+  ].join('~\n') + '~' };
   if (kind === 'x12-210') return { name: 'simulated-invoice-210.edi', simulated: true, text: [
     'ISA*00*          *00*          *02*LBD            *ZZ*4PLOS          *261216*0600*U*00401*000000905*0*P*>',
     'GS*IM*LBD*4PLOS*20261216*0600*905*X*004010', 'ST*210*1001',
@@ -593,6 +608,48 @@ function readPracticeIftmin(segments: Seg[]): PracticeEdiResult {
   };
 }
 
+
+/**
+ * A narrow synthetic 997: ST, AK1, AK9, SE, and nothing else. Only the functional group,
+ * group control number, acknowledgement code and transaction-set counts in the sample are
+ * read; every other segment, element or code is refused. The counts must agree with the
+ * acknowledgement code. The result is a candidate for a person: no acknowledgement,
+ * event, staging item or booking is recorded.
+ */
+function readPractice997(segments: Seg[]): PracticeEdiResult {
+  const reject = (reason: string): PracticeEdiResult => ({ format: 'X12 997', status: 'rejected', reason, events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } });
+  if (segments.map(tag).join(',') !== 'ST,AK1,AK9,SE')
+    return reject('Practice 997 supports only ST, AK1, AK9 and SE; other segments need review.');
+  if (segments.some(s => s.some(e => e.length > 1 && e.slice(1).some(c => c.trim()))))
+    return reject('Practice 997 does not support component elements; they need review.');
+  const extra = (s: Seg, from: number) => s.slice(from).some(e => e.some(c => c.trim()));
+  const whole = (v: string) => (/^[1-9]\d*$/.test(v) && Number.isSafeInteger(Number(v)) ? Number(v) : 0);
+  const ak1 = segments[1], functionalGroup = el(ak1, 1), groupControlNumber = el(ak1, 2);
+  if (!/^[A-Z]{2}$/.test(functionalGroup) || !/^[1-9]\d{0,8}$/.test(groupControlNumber) || extra(ak1, 3))
+    return reject('Unsupported or incomplete AK1 functional group.');
+  const ak9 = segments[2], code = el(ak9, 1);
+  const included = whole(el(ak9, 2)), received = whole(el(ak9, 3)), accepted = whole(el(ak9, 4));
+  const acknowledgement = code === 'A' ? 'accepted' as const
+    : code === 'E' ? 'accepted-with-errors' as const
+    : code === 'P' ? 'partially-accepted' as const
+    : code === 'R' ? 'rejected' as const : null;
+  if (!acknowledgement || !included || !received || received > included || accepted > received || extra(ak9, 5)
+    || (code === 'A' && (received !== included || accepted !== included))
+    || (code === 'E' && accepted !== received)
+    || (code === 'P' && (accepted === 0 || accepted === received))
+    || (code === 'R' && accepted !== 0))
+    return reject('Unsupported or inconsistent AK9 acknowledgement and counts.');
+  return {
+    format: 'X12 997', status: 'ok', events: [], staging: null,
+    counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 },
+    functionalAckCandidate: {
+      functionalGroup, groupControlNumber, acknowledgement,
+      transactionSetsIncluded: included, transactionSetsReceived: received,
+      transactionSetsAccepted: accepted, simulated: true,
+    },
+  };
+}
+
 /** Reuse the server's validated parser and matching rules; nothing is stored or sent here. */
 export function readPracticeEdi(workspace: Workspace, name: string, text: string, ships: Map<string, ShipmentState>, now: number, loads: readonly LoadState[] = []): PracticeEdiResult {
   requireSandbox(workspace);
@@ -644,6 +701,11 @@ export function readPracticeEdi(workspace: Workspace, name: string, text: string
           return { format: 'X12 940', status: 'rejected', reason: 'Practice 940 requires exactly one transaction.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
         return readPractice940(interchange.messages[0].segs);
       }
+      if (interchange.messages.some(m => m.type === '997')) {
+        if (interchange.messages.length !== 1)
+          return { format: 'X12 997', status: 'rejected', reason: 'Practice 997 requires exactly one transaction.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+        return readPractice997(interchange.messages[0].segs);
+      }
       if (interchange.messages.some(m => m.type === '204')) {
         if (interchange.messages.length !== 1)
           return { format: 'X12 204', status: 'rejected', reason: 'Practice 204 requires exactly one transaction.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
@@ -675,7 +737,7 @@ export function readPracticeEdi(workspace: Workspace, name: string, text: string
     return { ...result, events };
   }
   if (result.format !== 'IFTSTA' && result.format !== 'X12 214')
-    return { format: result.format, status: 'rejected', reason: result.reason ?? 'Only IFTSTA, X12 214, INVOIC, X12 210, X12 990, X12 945, X12 856, X12 940, X12 204, DESADV and IFTMIN files are supported in this practice reader.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+    return { format: result.format, status: 'rejected', reason: result.reason ?? 'Only IFTSTA, X12 214, INVOIC, X12 210, X12 990, X12 945, X12 856, X12 940, X12 204, DESADV, IFTMIN and X12 997 files are supported in this practice reader.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
   const events = result.events.filter((e) => e.type === 'MILESTONE').map((e) => {
     const { ws: _ws, ...sandboxEvent } = e;
     return { ...sandboxEvent, source: 'sim' as const, note: `Simulated practice EDI: ${e.note ?? name}` } as KernelEvent;
