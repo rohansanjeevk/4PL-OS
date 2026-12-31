@@ -100,6 +100,15 @@ export function projectEarlyPay(events: readonly KernelEvent[], now: number, pai
     if (raw.ws === 'live') continue;
     const e = raw as Ev & EarlyPayEvent;
     if (e.type === 'EARLYPAY_REQUESTED') {
+      // Replay expiry at the time of this request, not only after the entire log.
+      // Accepted requests continue to hold the invoice, and an offer remains valid
+      // at its exact expiry timestamp, just as it does for a decision.
+      const heldId = openFor.get(e.invoiceId);
+      const held = heldId ? m.get(heldId) : undefined;
+      if (held?.status === 'offered' && held.offer && e.recordedAt > held.offer.expiresAt) {
+        held.status = 'expired';
+        openFor.delete(e.invoiceId);
+      }
       if (m.has(e.requestId) || !e.payerConsent || openFor.has(e.invoiceId)) continue;
       m.set(e.requestId, { requestId: e.requestId, invoiceId: e.invoiceId, lenderId: e.lenderId, status: 'requested', requestedAt: e.recordedAt, requestedBy: e.actor });
       openFor.set(e.invoiceId, e.requestId);
