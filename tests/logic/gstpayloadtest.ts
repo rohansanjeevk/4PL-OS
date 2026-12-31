@@ -1,7 +1,7 @@
 // Practice GST payload drafts, called directly: sandbox only, simulated, and every stated fact is
 // checked before a draft is produced. Nothing here files or contacts a provider.
 import { ok, done } from './_ok';
-import { practiceEinvoice, practiceEway, type InvoiceInput, type EwayInput, type Party } from '../../src/kernel/gstpractice/payload';
+import { practiceEinvoice, practiceEway, practiceEwayCancel, practiceEwayExtend, practiceEwayUpdateVehicle, type EwayCancelInput, type EwayExtendInput, type EwayUpdateVehicleInput, type InvoiceInput, type EwayInput, type Party } from '../../src/kernel/gstpractice/payload';
 import { gstinCheckChar } from '../../src/kernel/gst';
 import type { ClientInvoiceState } from '../../src/kernel/billing';
 import type { ShipmentState } from '../../src/kernel/types';
@@ -79,4 +79,62 @@ ok('e-invoice draft fails closed on cess, exempt, reverse-charge and zero-rated 
     !practiceEinvoice('sandbox', { ...einvoice, items: [{ ...einvoice.items[0], ...extra }] }).passesChecks) &&
   !practiceEinvoice('sandbox', { ...einvoice, invoice: { ...invoice, gstInr: 0, totalInr: 10000, gst: { ...invoice.gst!, lines: [{ ...invoice.gst!.lines[0], ratePct: 0, igstInr: 0, taxInr: 0 }] } } as unknown as ClientInvoiceState }).passesChecks &&
   !practiceEinvoice('sandbox', { ...einvoice, invoice: { ...invoice, gst: { ...invoice.gst!, lines: [{ ...invoice.gst!.lines[0], cessInr: 100 }] } } as unknown as ClientInvoiceState }).passesChecks);
+
+const billed = {
+  ...shipment,
+  legs: [{ mode: 'road', from: 'BHW', to: 'BLR', details: { vehicle: 'MH12AB1234', ewayBill: '123456789012' } }],
+} as unknown as ShipmentState;
+const extend: EwayExtendInput = {
+  shipment: billed, ewayBillNumber: '123456789012', vehicle: 'MH12AB1234',
+  fromPlace: 'Pune', fromState: '27', remainingDistanceKm: 840,
+  requestedAt: '2026-12-23T10:00Z', currentValidUntil: '2026-12-24T00:00Z', requestedValidUntil: '2026-12-26T00:00Z',
+  reasonCode: 'accident', remarks: 'Held after an accident ahead',
+};
+const updateVehicle: EwayUpdateVehicleInput = {
+  shipment: billed, ewayBillNumber: '123456789012', currentVehicle: 'MH12AB1234', newVehicle: 'KA05MN4321',
+  fromPlace: 'Hubballi', fromState: '29', reasonCode: 'breakdown', remarks: 'Gearbox failure, load moved',
+  transDocNumber: 'LR-9', transDocDate: '2026-12-23',
+};
+const cancel: EwayCancelInput = {
+  shipment: billed, ewayBillNumber: '123456789012',
+  generatedAt: '2026-12-22T08:00Z', cancelRequestedAt: '2026-12-22T20:00Z',
+  reasonCode: 'order-cancelled', remarks: 'Customer cancelled the order',
+};
+const ext = practiceEwayExtend('sandbox', extend);
+ok('a valid practice extension draft is simulated and carries the stated change',
+  ext.simulated && ext.passesChecks && ext.data?.action === 'extend-validity' && ext.data?.ewbNo === '123456789012' &&
+  ext.data?.extnRsnCode === 4 && ext.data?.remainingDistance === 840);
+const upd = practiceEwayUpdateVehicle('sandbox', updateVehicle);
+ok('a valid practice vehicle-update draft names both vehicles',
+  upd.simulated && upd.passesChecks && upd.data?.vehicleNo === 'KA05MN4321' && upd.data?.previousVehicleNo === 'MH12AB1234' &&
+  upd.data?.transDocDate === '23/12/2026');
+const can = practiceEwayCancel('sandbox', cancel);
+ok('a valid practice cancel draft is simulated and carries the reason',
+  can.simulated && can.passesChecks && can.data?.action === 'cancel' && can.data?.cancelRsnCode === 2);
+ok('lifecycle drafts refuse the live workspace', [practiceEwayExtend, practiceEwayUpdateVehicle, practiceEwayCancel].every((f, i) => {
+  try { (f as (ws: string, x: unknown) => unknown)('live', [extend, updateVehicle, cancel][i]); return false; } catch { return true; }
+}));
+ok('lifecycle drafts refuse a bill the simulated shipment does not carry',
+  !practiceEwayExtend('sandbox', { ...extend, ewayBillNumber: '210987654321' }).passesChecks &&
+  !practiceEwayCancel('sandbox', { ...cancel, shipment }).passesChecks &&
+  !practiceEwayUpdateVehicle('sandbox', { ...updateVehicle, shipment: { ...billed, events: [{ ws: 'live' }] } as unknown as ShipmentState }).passesChecks);
+ok('extension refuses lapsed, backwards and ambiguous times',
+  !practiceEwayExtend('sandbox', { ...extend, requestedAt: '2026-12-24T01:00Z' }).passesChecks &&
+  !practiceEwayExtend('sandbox', { ...extend, requestedValidUntil: '2026-12-23T00:00Z' }).passesChecks &&
+  !practiceEwayExtend('sandbox', { ...extend, currentValidUntil: '2026-02-30T00:00Z' }).passesChecks &&
+  !practiceEwayExtend('sandbox', { ...extend, requestedAt: '2026-12-23T15:30+05:30' }).passesChecks);
+ok('vehicle update refuses the same vehicle, a wrong current vehicle and loose plate formats',
+  !practiceEwayUpdateVehicle('sandbox', { ...updateVehicle, newVehicle: 'MH12AB1234' }).passesChecks &&
+  !practiceEwayUpdateVehicle('sandbox', { ...updateVehicle, currentVehicle: 'KA05MN4321' }).passesChecks &&
+  ['ka05mn4321', 'KA 05 MN 4321', 'KA05MN432', 'KA05MN0000'].every(v =>
+    !practiceEwayUpdateVehicle('sandbox', { ...updateVehicle, newVehicle: v }).passesChecks));
+ok('cancel refuses stale and backwards requests',
+  !practiceEwayCancel('sandbox', { ...cancel, cancelRequestedAt: '2026-12-23T09:00Z' }).passesChecks &&
+  !practiceEwayCancel('sandbox', { ...cancel, cancelRequestedAt: '2026-12-22T07:00Z' }).passesChecks);
+ok('lifecycle drafts fail closed on missing reasons, remarks and unsupported fields',
+  !practiceEwayExtend('sandbox', { ...extend, reasonCode: 'weather' as EwayExtendInput['reasonCode'] }).passesChecks &&
+  !practiceEwayUpdateVehicle('sandbox', { ...updateVehicle, remarks: ' ' }).passesChecks &&
+  !practiceEwayCancel('sandbox', { ...cancel, reasonCode: 'other', remarks: '' }).passesChecks &&
+  !practiceEwayExtend('sandbox', { ...extend, provider: 'gsp' } as EwayExtendInput).passesChecks &&
+  !practiceEwayUpdateVehicle('sandbox', { ...updateVehicle, transDocNumber: undefined }).passesChecks);
 done();
