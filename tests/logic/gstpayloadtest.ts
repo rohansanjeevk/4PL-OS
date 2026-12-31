@@ -70,4 +70,13 @@ ok('e-invoice draft refuses parties that do not match the frozen invoice',
   practiceEinvoice('sandbox', { ...einvoice, buyer: { ...buyer, gstin: MH, state: '27' } }).errors
     .some((e) => e.includes('must match the frozen invoice')));
 
+ok('e-way draft fails closed on cess, exempt, reverse-charge and zero-tax goods',
+  [{ cess: 100 }, { exempt: true }, { reverseCharge: true }].every(extra =>
+    !practiceEway('sandbox', { ...eway, goods: [{ ...eway.goods[0], ...extra }] }).passesChecks) &&
+  !practiceEway('sandbox', { ...eway, goods: [{ ...eway.goods[0], igst: 0 }] }).passesChecks);
+ok('e-invoice draft fails closed on cess, exempt, reverse-charge and zero-rated lines',
+  [{ cess: 100 }, { exempt: true }, { reverseCharge: true }].every(extra =>
+    !practiceEinvoice('sandbox', { ...einvoice, items: [{ ...einvoice.items[0], ...extra }] }).passesChecks) &&
+  !practiceEinvoice('sandbox', { ...einvoice, invoice: { ...invoice, gstInr: 0, totalInr: 10000, gst: { ...invoice.gst!, lines: [{ ...invoice.gst!.lines[0], ratePct: 0, igstInr: 0, taxInr: 0 }] } } as unknown as ClientInvoiceState }).passesChecks &&
+  !practiceEinvoice('sandbox', { ...einvoice, invoice: { ...invoice, gst: { ...invoice.gst!, lines: [{ ...invoice.gst!.lines[0], cessInr: 100 }] } } as unknown as ClientInvoiceState }).passesChecks);
 done();
