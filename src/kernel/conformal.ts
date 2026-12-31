@@ -1,7 +1,8 @@
 // Arrival ranges with a stated coverage (#245): split conformal prediction on the OS's own predicted delivery.
 //
 //   errors      for each delivered shipment, its predicted delivery is replayed from the log as it stood at
-//               points through its journey (20%, 40%, 60% and 80% of the way from creation to delivery), and
+//               points through its planned journey (20%, 40%, 60% and 80% of the way from creation to the
+//               planned delivery — moments knowable then, not fractions of the actual journey, #1735), and
 //               set against the actual delivery: error = actual minus predicted, in hours. Each error is kept
 //               with the shipment's main mode and how far ahead the prediction was (hours to the predicted
 //               delivery at that moment), in buckets
@@ -39,10 +40,10 @@ export interface CalErr {
 export function calibrationErrors(ships: Iterable<ShipmentState>, project: (events: KernelEvent[], asOf: number) => ShipmentState | undefined): CalErr[] {
   const out: CalErr[] = [];
   for (const s of ships) {
-    if (s.actualDelivery == null || s.actualDelivery <= s.createdAt) continue;
+    if (s.actualDelivery == null || !Number.isFinite(s.plannedEta) || s.plannedEta <= s.createdAt) continue;
     const mode = primaryMode(s);
     for (const f of FRACTIONS) {
-      const asOf = s.createdAt + f * (s.actualDelivery - s.createdAt);
+      const asOf = s.createdAt + f * (s.plannedEta - s.createdAt);
       const then = project(s.events, asOf);
       if (!then || then.actualDelivery != null || !Number.isFinite(then.predictedEta)) continue;
       const aheadH = Math.max(0, (then.predictedEta - asOf) / H);
