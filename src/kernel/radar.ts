@@ -283,6 +283,20 @@ export interface Incident {
   unadvised: number;
   newlyLate: number;
 }
+/** The queues the Radar disruption list can be filtered to (#1928): needs attention
+ *  is a critical disruption, one with a shipment the carrier has not advised, or one
+ *  that would make a shipment late; none of ours has no affected shipment. These are
+ *  the severity, unadvised, newlyLate and affected facts each incident already
+ *  states. Filtering changes only what is shown. */
+export type IncidentQueue = 'attention' | 'critical' | 'unadvised' | 'late' | 'none' | 'all';
+export function filterIncidents<T extends { affected: readonly unknown[]; newlyLate: number; severity: Severity; unadvised: number }>(rows: readonly T[], queue: IncidentQueue): T[] {
+  if (queue === 'all') return [...rows];
+  if (queue === 'attention') return rows.filter((x) => x.severity === 'critical' || x.unadvised > 0 || x.newlyLate > 0);
+  if (queue === 'critical') return rows.filter((x) => x.severity === 'critical');
+  if (queue === 'unadvised') return rows.filter((x) => x.unadvised > 0);
+  if (queue === 'late') return rows.filter((x) => x.newlyLate > 0);
+  return rows.filter((x) => x.affected.length === 0);
+}
 /** what the network is seeing at one place and step right now, flagged or not */
 export interface Level {
   loc: string;
