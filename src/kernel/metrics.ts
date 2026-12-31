@@ -221,6 +221,48 @@ export function warehouseStoredAge(pallets: Iterable<Pick<WmsPallet, 'customerId
   return [...rows.values()].sort((a, b) => a.sku.localeCompare(b.sku));
 }
 
+/** Lane-tender operator summary (#1819): recorded tenders only, complete counts, no range. */
+export interface TenderSummary {
+  open: number;
+  /** lanes on open tenders with no bid recorded for that lane yet */
+  uncoveredLanes: number;
+  /** open tenders due within 7 days (not already past due) with at least one uncovered lane */
+  dueSoonUncovered: number;
+  finished: number;
+  awarded: number;
+  /** awarded / finished; null when nothing has finished */
+  awardedShare: number | null;
+  /** median distinct carriers with a latest bid, per finished tender; null when nothing has finished */
+  medianCarriers: number | null;
+  /** median days from opening to award; null when nothing was awarded */
+  medianDaysToAward: number | null;
+}
+export function tenderSummary(
+  tenders: Iterable<{ status: 'open' | 'awarded' | 'cancelled'; openedAt: number; dueAt: number; lanes: readonly { key: string }[]; bids: readonly { partyId: string; laneKey: string }[]; award?: { at: number } }>,
+  now: number,
+): TenderSummary {
+  const all = [...tenders];
+  const open = all.filter((t) => t.status === 'open');
+  const finished = all.filter((t) => t.status !== 'open');
+  const awarded = finished.filter((t) => t.status === 'awarded');
+  const uncovered = (t: (typeof all)[number]) => t.lanes.filter((l) => !t.bids.some((b) => b.laneKey === l.key)).length;
+  const median = (xs: number[]) => {
+    if (!xs.length) return null;
+    const v = [...xs].sort((a, b) => a - b);
+    return v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
+  };
+  return {
+    open: open.length,
+    uncoveredLanes: open.reduce((n, t) => n + uncovered(t), 0),
+    dueSoonUncovered: Number.isFinite(now) ? open.filter((t) => uncovered(t) > 0 && t.dueAt >= now && t.dueAt - now <= 7 * D).length : 0,
+    finished: finished.length,
+    awarded: awarded.length,
+    awardedShare: finished.length ? awarded.length / finished.length : null,
+    medianCarriers: median(finished.map((t) => new Set(t.bids.map((b) => b.partyId)).size)),
+    medianDaysToAward: median(awarded.filter((t) => t.award && Number.isFinite(t.award.at) && t.award.at >= t.openedAt).map((t) => (t.award!.at - t.openedAt) / D)),
+  };
+}
+
 // ---------- measures ----------
 export interface Cell {
   value: number | null;
@@ -631,6 +673,7 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   warehouseStoredAge: { name: 'Stock age in locations (simulated)', definition: 'For one practice warehouse customer: count each pallet currently in a location by item and completed days since its recorded putaway: 0 to 30, 31 to 60, 61 to 90, or 91 or more days. Pallets at the dock, picked or dispatched are not in these counts. Missing or future putaway times are counted separately, never guessed. Counts cover the recorded practice stock, so there is no sampling range. Putaway age is not expiry or shelf life.' },
   spotPoolSummary: { name: 'Spot pool summary', definition: 'Over every recorded spot offer: how many are open; how many open offers close within 4 hours with no bid recorded yet; and, over finished offers (awarded or cancelled), the share awarded, the median number of latest bids per offer, and the median hours from opening to award. Complete recorded counts, so no sampling range; practice bids in the sandbox are simulated and counted as recorded.' },
   pageRecoveryOpen: { name: 'Open recovery requests', definition: 'The remaining amount asked on open recovery cases, in INR at the recorded rate. This is not money recovered or guaranteed. A complete recorded sum, so no sampling range applies.' },
+  tenderSummary: { name: 'Lane tender summary', definition: 'Over every recorded lane tender: how many are open; how many lanes on open tenders have no bid recorded for that lane yet; how many open tenders are due within 7 days and still have such a lane; and, over finished tenders (awarded or cancelled), the share awarded, the median number of distinct carriers with a latest bid, and the median days from opening to award. Complete recorded counts, so no sampling range; practice bids in the sandbox are simulated and counted as recorded.' },
   pageDeclinedTenders: { name: 'Tender refusals', definition: 'Recorded rejected tender responses by carrier in the last 90 days. Unanswered and expired tenders are not refusals. Complete recorded counts, so no sampling range applies.' },
   pageShipmentChanges: { name: 'Shipment changes since yesterday', definition: 'Compare the shipment projection now with the event log as recorded 24 hours earlier: shipments added, removed and newly recorded as delivered. This is not every kind of change. Complete recorded counts, so no sampling range applies.' },
   agentAgreement: { name: 'Agreed with people in shadow', definition: 'In shadow mode an agent records what it would have done and shows nobody. Of the cases a person has since decided, the share they decided the same way, with its 95% range. Cases nobody has decided yet are left out. Agreement is not proof that either was right.' },
