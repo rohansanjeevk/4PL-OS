@@ -251,6 +251,19 @@ export function weatherView(warnings: Iterable<WarningEntry>, lanes: readonly La
   return out.sort((a, b) => a.w.from - b.w.from);
 }
 
+/** The queues the Weather warned ahead list can be filtered to (#1926): on our lanes is
+ *  not idle, shipments due has a shipment due through it, touches none is idle, and
+ *  under way / to come split on started — the same facts each row already states.
+ *  Filtering changes only what is shown. */
+export type WarningQueue = 'lanes' | 'due' | 'idle' | 'started' | 'tocome' | 'all';
+export function filterWarnings<T extends Pick<WarningView, 'due' | 'idle' | 'started'>>(rows: readonly T[], queue: WarningQueue): T[] {
+  if (queue === 'all') return [...rows];
+  if (queue === 'lanes') return rows.filter((x) => !x.idle);
+  if (queue === 'due') return rows.filter((x) => x.due.length > 0);
+  if (queue === 'idle') return rows.filter((x) => x.idle);
+  return rows.filter((x) => x.started === (queue === 'started'));
+}
+
 /** "Thu 17 Dec to Sat 19 Dec", in India time. */
 export function windowText(from: number, to: number): string {
   const f = (t: number) => dateFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }).format(t);
