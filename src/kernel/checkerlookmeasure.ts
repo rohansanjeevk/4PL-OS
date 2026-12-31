@@ -48,3 +48,25 @@ export function scoreLookReplies(cases: readonly LookCase[]): LookScore {
   };
   return { kinds, planted: tally(planted), falseAlarms: tally(scored.filter((c) => !c.planted)), unreadable: scored.filter((c) => c.unreadable).length, cost };
 }
+
+/** The round as a table to post or file. The source must be declared: a stand-in score read as a live one would be a
+ *  wrong number with a confident face, so the report says which it is in its first line and never defaults. */
+export function lookScoreReport(score: LookScore, source: 'stand-in' | 'live'): string {
+  const r = (x: Rate) => (x.of ? `${x.caught}/${x.of} (${x.pct}%, 95% ${x.lo}–${x.hi})` : 'none');
+  const row = (name: string, t: { rules: Rate; look: Rate; both: Rate }) => `| ${name} | ${r(t.rules)} | ${r(t.look)} | ${r(t.both)} |`;
+  const cost = score.cost.timed || score.cost.totalUsd
+    ? `Cost $${score.cost.totalUsd} in all, $${score.cost.perCaseUsd} a case; time mean ${score.cost.meanMs} ms, slowest ${score.cost.slowestMs} ms over ${score.cost.timed} timed replies.`
+    : 'Cost and time were not supplied, so none is shown.';
+  return [
+    source === 'live' ? 'Claude look, live replies.' : 'Claude look, stand-in replies only: this measures the scoring, not Claude.',
+    '',
+    '| Planted kind | Rules alone | Look alone | Both |',
+    '|---|---|---|---|',
+    ...score.kinds.map((k) => row(k.kind, k)),
+    row('**All planted**', score.planted),
+    '',
+    `False alarms on in-order cases: rules ${r(score.falseAlarms.rules)}, look ${r(score.falseAlarms.look)}, both ${r(score.falseAlarms.both)}.`,
+    `Unreadable replies: ${score.unreadable}.`,
+    cost,
+  ].join('\n');
+}
