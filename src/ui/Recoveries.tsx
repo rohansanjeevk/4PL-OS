@@ -21,6 +21,7 @@ import {
   chaseDraft,
   chaseDue,
   clientStatement,
+  filterRecoveries,
   gainshareStatement,
   isOpen,
   monthKey,
@@ -36,6 +37,7 @@ import {
   type GainshareTerms,
   type RealiseHow,
   type RecoveryCase,
+  type RecoveryQueue,
   type RecoveryState,
   shareStatementEvent,
   shareStatementKey,
@@ -112,10 +114,10 @@ export function Recoveries() {
 function Ledger({ start }: { start: string | null }) {
   const { k, ledger, ships } = useRecoveries();
   const [sel, setSel] = useState<string | null>(start);
-  const [show, setShow] = useState<'open' | 'all'>(start ? 'all' : 'open');
+  const [show, setShow] = useState<RecoveryQueue>(start ? 'all' : 'open');
   const [msg, setMsg] = useState('');
   const cand = useMemo(() => candidates(k.invoices, k.claims, ships, ledger), [k.invoices, k.claims, ships, ledger]);
-  const list = show === 'open' ? ledger.cases.filter(isOpen) : ledger.cases;
+  const list = filterRecoveries(ledger.cases, show, k.now);
   const c = ledger.byId.get(sel ?? '') ?? list[0];
   const raise = async (cs: RecoveryCase[]) => {
     for (const x of cs) await k.record({ type: 'RECOVERY_RAISED', case: x }, 'recovery', `${x.id}:raise`);
@@ -162,15 +164,25 @@ function Ledger({ start }: { start: string | null }) {
         )}
         <ByHand onRaise={(x) => raise([x])} />
         {msg && <p className="px-5 py-1 text-small text-ok">{msg}</p>}
-        <div className="flex gap-1 border-b border-line px-5 py-2">
-          {(['open', 'all'] as const).map((v) => (
+        <div className="flex flex-wrap items-center gap-1 border-b border-line px-5 py-2">
+          {(
+            [
+              ['open', 'Open'],
+              ['due', 'Due a chase'],
+              ['finished', 'Finished'],
+              ['all', 'All'],
+            ] as [RecoveryQueue, string][]
+          ).map(([v, label]) => (
             <button key={v} aria-pressed={show === v} onClick={() => setShow(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', show === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {v === 'open' ? 'Open' : 'All'}
+              {label}
             </button>
           ))}
+          <span className="ml-auto text-[12px] text-muted">
+            Showing {list.length} of {ledger.cases.length}
+          </span>
         </div>
         {!list.length ? (
-          <Empty title="No recovery cases">
+          <Empty title={ledger.cases.length ? 'Nothing in this queue' : 'No recovery cases'}>
             <p>Open a case from a flagged carrier invoice or a claim above, or by hand. Only money that actually comes back (a credit note, a deduction from a payment run, or a refund) counts as recovered.</p>
           </Empty>
         ) : (

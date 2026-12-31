@@ -389,6 +389,16 @@ export const isOpen = (c: Pick<RecoveryState, 'status'>) => OPEN.includes(c.stat
 export const ageDays = (c: Pick<RecoveryState, 'raisedAt' | 'closedAt'>, now: number) => Math.max(0, Math.floor(((c.closedAt ?? now) - c.raisedAt) / D));
 export const chaseDue = (c: Pick<RecoveryState, 'nextChase'>, now: number) => c.nextChase != null && c.nextChase <= now;
 
+export type RecoveryQueue = 'all' | 'open' | 'due' | 'finished';
+/** One queue at a time (#1856): open and due mean what isOpen and chaseDue say, so the queue and the
+ *  chase count in the page head never disagree. Finished is realised, rejected or written off. */
+export function filterRecoveries<T extends Pick<RecoveryState, 'status' | 'nextChase'>>(cases: readonly T[], queue: RecoveryQueue, now: number): T[] {
+  if (queue === 'all') return [...cases];
+  if (queue === 'open') return cases.filter(isOpen);
+  if (queue === 'due') return cases.filter((c) => isOpen(c) && chaseDue(c, now));
+  return cases.filter((c) => !isOpen(c));
+}
+
 // ---------- opening cases from audit and claims ----------
 const AUDIT_TYPE: Record<string, string> = { over: 'overcharge', included: 'overcharge', unexpected: 'overcharge', duplicate: 'duplicate', 'no-evidence': 'no-evidence' };
 const overOf = (m: InvoiceState['matches'][number]) => (m.status === 'duplicate' || m.status === 'no-evidence' ? m.amount : Math.max(0, m.variance));
