@@ -129,3 +129,25 @@ test('a synthetic 204 preview records no booking', async ({ app }) => {
   expect(await storedEvents()).toBe(before);
   expect(app.errors).toEqual([]);
 });
+
+test('a synthetic DESADV preview records no receipt', async ({ app }) => {
+  const { page } = app;
+  await page.addInitScript(() => localStorage.setItem('fourpl.autoSim', '0'));
+  await app.open('intake');
+  await page.getByRole('button', { name: 'Import a file' }).click();
+  const panel = page.getByRole('region', { name: 'Practice EDI examples' });
+  const despatch = panel.getByRole('region', { name: 'Practice despatch advice EDI preview' });
+  const storedEvents = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('fourpl-os-local-v1') ?? '{}') as Record<string, { event?: unknown; events?: unknown[] }>).reduce((n, d) => n + (d.event ? 1 : (d.events?.length ?? 0)), 0));
+  const before = await storedEvents();
+  await despatch.getByRole('button', { name: 'Preview DESADV sample' }).click();
+  await expect(despatch.getByRole('status')).toContainText('Simulated EDIFACT DESADV despatch advice');
+  await expect(despatch.getByRole('status')).toContainText('SIM-DESPATCH-DESADV');
+  await expect(despatch.getByRole('status')).toContainText('SIM-PO-DESADV');
+  await expect(despatch.getByRole('status')).toContainText('despatched 2026-12-16 from SIMULATED SHIP-FROM to SIMULATED SHIP-TO');
+  await expect(despatch.getByRole('status')).toContainText('10 PCE of SIM-SKU-001');
+  await expect(despatch.getByRole('status')).toContainText('5 PCE of SIM-SKU-002');
+  await expect(despatch.getByRole('status')).toContainText('Total 15 PCE');
+  await expect(despatch.getByRole('status')).toContainText('nothing was recorded, and no receipt, stock movement, staging item or booking was recorded');
+  expect(await storedEvents()).toBe(before);
+  expect(app.errors).toEqual([]);
+});
