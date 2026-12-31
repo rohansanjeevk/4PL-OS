@@ -185,6 +185,41 @@ ok('856 requires exactly one transaction', refused856(sample856.text.replace('GE
 ok('856 damaged envelope is refused, not partly read', refused856(sample856.text.replace('SE*15*1001', 'SE*16*1001')));
 
 
+// ---------- edi/practice: X12 940 warehouse shipping order ----------
+const sample940 = practiceEdiSample('sandbox', 'x12-940');
+ok('940 sample is a simulated warehouse shipping order', sample940.name === 'simulated-warehouse-shipping-order-940.edi' && sample940.simulated === true && sample940.text.includes('ST*940'));
+ok('live workspace cannot get or read the 940 sample', throws(() => practiceEdiSample('live', 'x12-940')) && throws(() => readPracticeEdi('live', sample940.name, sample940.text, noShips, now)));
+const read940 = (text: string): PracticeEdiResult => readEdi(sample940.name, text);
+const order = read940(sample940.text);
+ok('940 returns a reviewable shipping-order candidate only', order.status === 'ok' && order.format === 'X12 940' && order.events.length === 0 && order.staging === null && !order.tenderCandidate && !order.dispatchCandidate && !order.shipNoticeCandidate
+  && JSON.stringify(order.counts) === JSON.stringify({ milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 }));
+ok('940 candidate carries header, order, ship-to, items and total', JSON.stringify(order.shippingOrderCandidate) === JSON.stringify({
+  orderId: 'SIM-ORDER-940', purchaseOrder: 'SIM-PO-940', shipTo: 'SIMULATED SHIP-TO', requestedShipDate: '2026-12-18',
+  items: [{ line: 1, productId: 'SIM-SKU-001', quantityOrdered: 10, unit: 'EA' }, { line: 2, productId: 'SIM-SKU-002', quantityOrdered: 5, unit: 'EA' }],
+  totalUnits: 15, simulated: true,
+}));
+const refused940 = (text: string) => { const r = read940(text); return r.status === 'rejected' && r.events.length === 0 && r.staging === null && !r.shippingOrderCandidate && !!r.reason; };
+ok('940 extra segment is refused', refused940(sample940.text.replace('W03*15', 'N9*BM*SIM-BOL~\nW03*15').replace('SE*11*1001', 'SE*12*1001')));
+ok('940 unknown segment is refused', refused940(sample940.text.replace('N1*ST*SIMULATED SHIP-TO', 'ZZ*ST*SIMULATED SHIP-TO')));
+ok('940 with no item detail is refused', refused940(sample940.text.replace('LX*1~\nW01*10*EA*SK*SIM-SKU-001~\nLX*2~\nW01*5*EA*SK*SIM-SKU-002~\n', '').replace('SE*11*1001', 'SE*7*1001')));
+ok('940 incomplete header is refused', refused940(sample940.text.replace('SIM-ORDER-940', '')) && refused940(sample940.text.replace('W05*N*', 'W05*X*')) && refused940(sample940.text.replace('SIM-ORDER-940~', 'SIM-ORDER-940*EXTRA~')));
+ok('940 incomplete or unsupported purchase order is refused',
+  refused940(sample940.text.replace('SIM-PO-940', '')) && refused940(sample940.text.replace('N9*PO*', 'N9*BM*')) && refused940(sample940.text.replace('SIM-PO-940~', 'SIM-PO-940*EXTRA~')));
+ok('940 unsupported date qualifier, extra element and impossible date are refused',
+  refused940(sample940.text.replace('G62*10*', 'G62*11*')) && refused940(sample940.text.replace('20261218~', '20261218*1200~')) && refused940(sample940.text.replace('20261218', '20260230')));
+ok('940 incomplete ship-to is refused', refused940(sample940.text.replace('N1*ST*SIMULATED SHIP-TO', 'N1*SF*SIMULATED SHIP-TO')) && refused940(sample940.text.replace('SIMULATED SHIP-TO', '')));
+ok('940 incomplete item detail is refused',
+  refused940(sample940.text.replace('SIM-SKU-001', '')) && refused940(sample940.text.replace('W01*10*EA', 'W01*0*EA'))
+  && refused940(sample940.text.replace('W01*10*EA', 'W01*-1*EA')) && refused940(sample940.text.replace('W01*10*EA', 'W01*1.5*EA'))
+  && refused940(sample940.text.replace('W01*10*EA', 'W01*10*CS')) && refused940(sample940.text.replace('W01*10*EA*SK', 'W01*10*EA*UP'))
+  && refused940(sample940.text.replace('SIM-SKU-002', 'SIM-SKU-001'))
+  && refused940(sample940.text.replace('LX*2', 'LX*3')) && refused940(sample940.text.replace('SIM-SKU-001~', 'SIM-SKU-001*EXTRA~')));
+ok('940 component elements are refused', refused940(sample940.text.replace('W01*10*EA*SK', 'W01*10*EA*SK>X')));
+ok('940 total must match the items ordered', refused940(sample940.text.replace('W03*15', 'W03*14')) && refused940(sample940.text.replace('W03*15~\n', '').replace('SE*11*1001', 'SE*10*1001')));
+const second940 = sample940.text.slice(sample940.text.indexOf('ST*940'), sample940.text.indexOf('GE*1*905'));
+ok('940 requires exactly one transaction', refused940(sample940.text.replace('GE*1*905', `${second940}GE*2*905`)));
+ok('940 damaged envelope is refused, not partly read', refused940(sample940.text.replace('SE*11*1001', 'SE*12*1001')));
+
 // ---------- edi/practice: rejection projection ----------
 const rejection = (id: string, recordedAt: number, extra: Partial<KernelEvent> = {}): KernelEvent =>
   ({ id, aggregateId: ship.id, shipmentId: ship.id, type: 'PRACTICE_EDI_REJECTED', name: 'bad.edi', format: 'X12', reason: `why ${id}`, occurredAt: recordedAt, recordedAt, source: 'sim', actor: 'sim', ...extra } as KernelEvent);

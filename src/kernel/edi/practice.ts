@@ -14,7 +14,7 @@ export function projectPracticeEdiRejections(events: readonly KernelEvent[]) {
   return events.filter((e): e is Extract<KernelEvent, { type: 'PRACTICE_EDI_REJECTED' }> => e.type === 'PRACTICE_EDI_REJECTED' && e.ws !== 'live').sort((a, b) => b.recordedAt - a.recordedAt);
 }
 
-export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic' | 'x12-990' | 'x12-945' | 'x12-856';
+export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic' | 'x12-990' | 'x12-945' | 'x12-856' | 'x12-940';
 export interface PracticeEdiResult {
   format: string;
   status: 'ok' | 'rejected';
@@ -42,6 +42,16 @@ export interface PracticeEdiResult {
     shipTo: string;
     purchaseOrder: string;
     items: { line: number; productId: string; quantityShipped: number; unit: 'EA' }[];
+    totalUnits: number;
+    simulated: true;
+  };
+  /** A warehouse shipping order for human review, never a pick, stock movement, staging item or booking. */
+  shippingOrderCandidate?: {
+    orderId: string;
+    purchaseOrder: string;
+    shipTo: string;
+    requestedShipDate: string;
+    items: { line: number; productId: string; quantityOrdered: number; unit: 'EA' }[];
     totalUnits: number;
     simulated: true;
   };
@@ -85,6 +95,13 @@ export function practiceEdiSample(workspace: Workspace, kind: PracticeEdiKind): 
     'BSN*00*SIM-SHIPMENT-856*20261216*0600*0001', 'HL*1**S', 'N1*SF*SIMULATED SHIP-FROM', 'N1*ST*SIMULATED SHIP-TO',
     'HL*2*1*O', 'PRF*SIM-PO-856', 'HL*3*2*I', 'LIN*1*SK*SIM-SKU-001', 'SN1**10*EA',
     'HL*4*2*I', 'LIN*2*SK*SIM-SKU-002', 'SN1**5*EA', 'CTT*4', 'SE*15*1001', 'GE*1*905', 'IEA*1*000000905',
+  ].join('~\n') + '~' };
+  if (kind === 'x12-940') return { name: 'simulated-warehouse-shipping-order-940.edi', simulated: true, text: [
+    'ISA*00*          *00*          *02*LBD            *ZZ*4PLOS          *261216*0600*U*00401*000000905*0*P*>',
+    'GS*OW*LBD*4PLOS*20261216*0600*905*X*004010', 'ST*940*1001',
+    'W05*N*SIM-ORDER-940', 'N9*PO*SIM-PO-940', 'G62*10*20261218', 'N1*ST*SIMULATED SHIP-TO',
+    'LX*1', 'W01*10*EA*SK*SIM-SKU-001', 'LX*2', 'W01*5*EA*SK*SIM-SKU-002',
+    'W03*15', 'SE*11*1001', 'GE*1*905', 'IEA*1*000000905',
   ].join('~\n') + '~' };
   if (kind === 'x12-210') return { name: 'simulated-invoice-210.edi', simulated: true, text: [
     'ISA*00*          *00*          *02*LBD            *ZZ*4PLOS          *261216*0600*U*00401*000000905*0*P*>',
@@ -207,6 +224,56 @@ function readPractice856(segments: Seg[]): PracticeEdiResult {
   };
 }
 
+/**
+ * A narrow synthetic 940: ST, W05, N9 (purchase order), G62 (requested ship date), N1 (ship-to),
+ * one or more LX/W01 items, W03, SE, and nothing else. Only the reporting code, reference and date
+ * qualifiers, unit and product qualifier in the sample are read; every other segment, element or
+ * code is refused for review rather than guessed. The result is a shipping-order candidate for a
+ * person: no event, staging item, stock movement or booking is produced.
+ */
+function readPractice940(segments: Seg[]): PracticeEdiResult {
+  const reject = (reason: string): PracticeEdiResult => ({ format: 'X12 940', status: 'rejected', reason, events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } });
+  if (!/^ST,W05,N9,G62,N1,(LX,W01,)+W03,SE$/.test(segments.map(tag).join(',')))
+    return reject('Practice 940 supports only ST, W05, N9, G62, N1, LX, W01, W03 and SE; other segments need review.');
+  if (segments.some(s => s.some(e => e.length > 1 && e.slice(1).some(c => c.trim()))))
+    return reject('Practice 940 does not support component elements; they need review.');
+  const extra = (s: Seg, from: number) => s.slice(from).some(e => e.some(c => c.trim()));
+  const whole = (v: string) => (/^[1-9]\d*$/.test(v) && Number.isSafeInteger(Number(v)) ? Number(v) : 0);
+  const w05 = segments[1], orderId = el(w05, 2);
+  if (el(w05, 1) !== 'N' || !orderId || extra(w05, 3)) return reject('Unsupported or incomplete W05 header.');
+  const n9 = segments[2], purchaseOrder = el(n9, 2);
+  if (el(n9, 1) !== 'PO' || !purchaseOrder || extra(n9, 3)) return reject('Unsupported or incomplete N9 purchase order.');
+  const g62 = segments[3], date = el(g62, 2);
+  const day = /^(\d{4})(\d{2})(\d{2})$/.exec(date);
+  const requested = day ? new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3]))) : null;
+  if (el(g62, 1) !== '10' || extra(g62, 3)
+    || !requested || requested.getUTCFullYear() !== Number(day![1]) || requested.getUTCMonth() !== Number(day![2]) - 1 || requested.getUTCDate() !== Number(day![3]))
+    return reject('Unsupported or incomplete G62 requested ship date.');
+  const n1 = segments[4], shipTo = el(n1, 2);
+  if (el(n1, 1) !== 'ST' || !shipTo || extra(n1, 3)) return reject('Unsupported or incomplete N1 ship-to.');
+  const items: NonNullable<PracticeEdiResult['shippingOrderCandidate']>['items'] = [];
+  for (let i = 5; i < segments.length - 2; i += 2) {
+    const lx = segments[i], w01 = segments[i + 1], line = whole(el(lx, 1)), quantityOrdered = whole(el(w01, 1)), productId = el(w01, 4);
+    if (line !== items.length + 1 || extra(lx, 2) || !quantityOrdered || el(w01, 2) !== 'EA'
+      || el(w01, 3) !== 'SK' || !productId || extra(w01, 5) || items.some(item => item.productId === productId))
+      return reject('Unsupported or incomplete LX/W01 item detail.');
+    items.push({ line, productId, quantityOrdered, unit: 'EA' });
+  }
+  const w03 = segments[segments.length - 2], totalUnits = whole(el(w03, 1));
+  if (!totalUnits || extra(w03, 2)) return reject('Unsupported or incomplete W03 total.');
+  if (totalUnits !== items.reduce((sum, item) => sum + item.quantityOrdered, 0))
+    return reject('W03 total does not match the W01 quantities ordered.');
+  return {
+    format: 'X12 940', status: 'ok', events: [], staging: null,
+    counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 },
+    shippingOrderCandidate: {
+      orderId, purchaseOrder, shipTo,
+      requestedShipDate: `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`,
+      items, totalUnits, simulated: true,
+    },
+  };
+}
+
 /** Reuse the server's validated parser and matching rules; nothing is stored or sent here. */
 export function readPracticeEdi(workspace: Workspace, name: string, text: string, ships: Map<string, ShipmentState>, now: number, loads: readonly LoadState[] = []): PracticeEdiResult {
   requireSandbox(workspace);
@@ -238,6 +305,11 @@ export function readPracticeEdi(workspace: Workspace, name: string, text: string
           return { format: 'X12 856', status: 'rejected', reason: 'Practice 856 requires exactly one transaction.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
         return readPractice856(interchange.messages[0].segs);
       }
+      if (interchange.messages.some(m => m.type === '940')) {
+        if (interchange.messages.length !== 1)
+          return { format: 'X12 940', status: 'rejected', reason: 'Practice 940 requires exactly one transaction.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+        return readPractice940(interchange.messages[0].segs);
+      }
     } catch { /* Let the shared parser report malformed envelope details below. */ }
   }
   const result = ingest(name, text, ships, now);
@@ -264,7 +336,7 @@ export function readPracticeEdi(workspace: Workspace, name: string, text: string
     return { ...result, events };
   }
   if (result.format !== 'IFTSTA' && result.format !== 'X12 214')
-    return { format: result.format, status: 'rejected', reason: result.reason ?? 'Only IFTSTA, X12 214, INVOIC, X12 210, X12 990, X12 945 and X12 856 files are supported in this practice reader.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+    return { format: result.format, status: 'rejected', reason: result.reason ?? 'Only IFTSTA, X12 214, INVOIC, X12 210, X12 990, X12 945, X12 856 and X12 940 files are supported in this practice reader.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
   const events = result.events.filter((e) => e.type === 'MILESTONE').map((e) => {
     const { ws: _ws, ...sandboxEvent } = e;
     return { ...sandboxEvent, source: 'sim' as const, note: `Simulated practice EDI: ${e.note ?? name}` } as KernelEvent;
