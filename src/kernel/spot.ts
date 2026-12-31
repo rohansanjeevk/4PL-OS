@@ -109,7 +109,7 @@ export const isClosed = (o: Pick<SpotOffer, 'closesAt'>, now: number) => now > o
 /** The queues the Spot loads list can be filtered to (#1844). “Closing, no bid” uses the same meaning as
  *  the spot summary: open, no bid recorded yet, closing within 4 hours and not already closed. */
 export type SpotQueue = 'all' | 'open' | 'closingNoBid' | 'finished';
-export function filterSpotOffers<T extends Pick<SpotOfferState, 'status' | 'closesAt' | 'bids'>>(offers: readonly T[], queue: SpotQueue, now: number): T[] {
+export function filterSpotOffers<T extends { status: SpotOfferState['status']; closesAt: number; bids: readonly unknown[] }>(offers: readonly T[], queue: SpotQueue, now: number): T[] {
   if (queue === 'all') return [...offers];
   if (queue === 'open') return offers.filter((o) => o.status === 'open');
   if (queue === 'finished') return offers.filter((o) => o.status !== 'open');
