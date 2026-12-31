@@ -85,3 +85,26 @@ test('synthetic 945, 856 and 940 previews record nothing', async ({ app }) => {
   expect(await storedEvents()).toBe(before);
   expect(app.errors).toEqual([]);
 });
+
+test('synthetic 214 and IFTSTA previews record nothing', async ({ app }) => {
+  const { page } = app;
+  await page.addInitScript(() => localStorage.setItem('fourpl.autoSim', '0'));
+  await app.open('intake');
+  await page.getByRole('button', { name: 'Import a file' }).click();
+  const panel = page.getByRole('region', { name: 'Practice EDI examples' });
+  const status = panel.getByRole('region', { name: 'Practice status EDI previews' });
+  const storedEvents = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('fourpl-os-local-v1') ?? '{}') as Record<string, { event?: unknown; events?: unknown[] }>).reduce((n, d) => n + (d.event ? 1 : (d.events?.length ?? 0)), 0));
+  const before = await storedEvents();
+  await status.getByRole('button', { name: 'Preview 214 sample' }).click();
+  await expect(status.getByRole('status')).toContainText('Simulated X12 214 status');
+  await expect(status.getByRole('status')).toContainText('LBD778899');
+  await expect(status.getByRole('status')).toContainText('picked up at INNSA');
+  await expect(status.getByRole('status')).toContainText('nothing was recorded, and no milestone or staging item was recorded');
+  await status.getByRole('button', { name: 'Preview IFTSTA sample' }).click();
+  await expect(status.getByRole('status')).toContainText('Simulated IFTSTA status');
+  await expect(status.getByRole('status')).toContainText('HLXU1111111');
+  await expect(status.getByRole('status')).toContainText('loaded at INNSA');
+  await expect(status.getByRole('status')).toContainText('nothing was recorded, and no milestone or staging item was recorded');
+  expect(await storedEvents()).toBe(before);
+  expect(app.errors).toEqual([]);
+});

@@ -14,6 +14,7 @@ export function PracticeEdi() {
   const [selectedTender, setSelectedTender] = useState('');
   const [tenderMessage, setTenderMessage] = useState('');
   const [warehouseMessage, setWarehouseMessage] = useState('');
+  const [statusMessage, setStatusMessage] = useState('');
   const rejections = useMemo(() => projectPracticeEdiRejections(k.events), [k.events]);
   if (!k.canSimulate) return null;
   const options = [...k.shipments.values()].filter(s => !!s.plan.sim && s.events.every(e => e.ws !== 'live'));
@@ -51,6 +52,28 @@ export function PracticeEdi() {
       }
     } catch (e) { setWarehouseMessage(`Sample refused: ${(e as Error).message}`); }
   };
+  const previewStatus = (kind: 'x12-214' | 'iftsta') => {
+    setStatusMessage('');
+    try {
+      const file = sources.practiceEdi.sample(k.workspace, kind);
+      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, Date.now(), [...k.loads.values()]);
+      const expectedFormat = kind === 'x12-214' ? 'X12 214' : 'IFTSTA';
+      const candidate = result.staging?.candidates[0];
+      const milestone = result.events[0];
+      // The reader may return a milestone event or a staging candidate; either is shown and discarded, never recorded.
+      if (result.status !== 'ok' || result.format !== expectedFormat || result.counts.invoices !== 0
+        || result.counts.milestones + result.counts.staged !== 1
+        || result.events.length !== result.counts.milestones
+        || (result.staging ? result.counts.staged !== 1 || result.staging.source !== 'sim' || result.staging.candidates.length !== 1 : result.counts.staged !== 0)
+        || (milestone && (milestone.type !== 'MILESTONE' || milestone.source !== 'sim')))
+        throw new Error(result.reason ?? 'The sample does not read as one review candidate.');
+      const code = (candidate?.code ?? (milestone?.type === 'MILESTONE' ? milestone.code : '')).toLowerCase().replaceAll('_', ' ');
+      const reference = candidate?.ref;
+      const location = candidate?.location ?? (milestone?.type === 'MILESTONE' ? milestone.locationId : undefined);
+      if (!code || !location) throw new Error('The sample does not read as one review candidate.');
+      setStatusMessage(`Simulated ${expectedFormat} status${reference ? `: reference ${reference},` : ':'} status ${code} at ${location}. Review only: nothing was recorded, and no milestone or staging item was recorded.`);
+    } catch (e) { setStatusMessage(`Sample refused: ${(e as Error).message}`); }
+  };
   const run = async (kind: 'x12-210' | 'invoic', broken = false) => {
     setBusy(true); setMessage('');
     try {
@@ -84,6 +107,15 @@ export function PracticeEdi() {
         <Btn kind="line" onClick={() => previewWarehouse('x12-940')}>Preview 940 sample</Btn>
       </div>
       {warehouseMessage && <p role="status">{warehouseMessage}</p>}
+    </section>
+    <section aria-label="Practice status EDI previews" className="space-y-2">
+      <h3 className="font-medium">Practice status messages (X12 214 and EDIFACT IFTSTA)</h3>
+      <p>Preview a simulated carrier status message. Review only: nothing is recorded, and no milestone or staging item is recorded.</p>
+      <div className="flex flex-wrap gap-2">
+        <Btn kind="line" onClick={() => previewStatus('x12-214')}>Preview 214 sample</Btn>
+        <Btn kind="line" onClick={() => previewStatus('iftsta')}>Preview IFTSTA sample</Btn>
+      </div>
+      {statusMessage && <p role="status">{statusMessage}</p>}
     </section>
     <h3 className="font-medium">Refused practice messages</h3>
     {rejections.length ? <ul>{rejections.map(e => <li key={e.id}>{e.name}: {e.reason}</li>)}</ul> : <p>No practice messages refused.</p>}
