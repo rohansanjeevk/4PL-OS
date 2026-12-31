@@ -4,13 +4,14 @@
 // a model; a live round supplies real replies, cost and time from the owner/key session.
 import { readLook } from './checker';
 
-export interface LookCase { kind: string; planted: boolean; rulesCaught: boolean; reply: unknown; facts: string }
+export interface LookCase { kind: string; planted: boolean; rulesCaught: boolean; reply: unknown; facts: string; costUsd?: number; ms?: number }
 export interface Rate { caught: number; of: number; pct: number; lo: number; hi: number }
 export interface LookScore {
   kinds: { kind: string; planted: number; rules: Rate; look: Rate; both: Rate }[];
   planted: { rules: Rate; look: Rate; both: Rate };
   falseAlarms: { rules: Rate; look: Rate; both: Rate };
   unreadable: number;
+  cost: { totalUsd: number; perCaseUsd: number; timed: number; meanMs: number; slowestMs: number };
 }
 const rate = (caught: number, of: number): Rate => {
   if (!of) return { caught, of, pct: 0, lo: 0, hi: 0 };
@@ -35,5 +36,15 @@ export function scoreLookReplies(cases: readonly LookCase[]): LookScore {
     const rows = planted.filter((c) => c.kind === kind);
     return { kind, planted: rows.length, ...tally(rows) };
   });
-  return { kinds, planted: tally(planted), falseAlarms: tally(scored.filter((c) => !c.planted)), unreadable: scored.filter((c) => c.unreadable).length };
+  const priced = scored.filter((c) => typeof c.costUsd === 'number' && Number.isFinite(c.costUsd) && c.costUsd >= 0);
+  const timed = scored.filter((c) => typeof c.ms === 'number' && Number.isFinite(c.ms) && c.ms >= 0);
+  const totalUsd = priced.reduce((a, c) => a + (c.costUsd ?? 0), 0);
+  const cost = {
+    totalUsd: Math.round(totalUsd * 1e6) / 1e6,
+    perCaseUsd: priced.length ? Math.round((totalUsd / priced.length) * 1e6) / 1e6 : 0,
+    timed: timed.length,
+    meanMs: timed.length ? Math.round(timed.reduce((a, c) => a + (c.ms ?? 0), 0) / timed.length) : 0,
+    slowestMs: timed.length ? Math.max(...timed.map((c) => c.ms ?? 0)) : 0,
+  };
+  return { kinds, planted: tally(planted), falseAlarms: tally(scored.filter((c) => !c.planted)), unreadable: scored.filter((c) => c.unreadable).length, cost };
 }
