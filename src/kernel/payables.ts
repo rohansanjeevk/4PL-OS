@@ -307,6 +307,14 @@ export function tdsDepositDue(payOn: number): number {
 /** Payables not in any live run and due on or before `dueBy`: what a new run would pick up. */
 export const duePayables = (st: PayState, dueBy: number) => st.payables.filter((p) => !p.runId && p.dueAt <= dueBy);
 
+/** The queues the Payment runs list can be filtered to (#1858): a draft still needs an admin’s decision,
+ *  approved is the instruction for finance or the bank, and void freed its invoices. Filtering changes
+ *  only what is shown; it never approves, voids or pays a run. */
+export type PayRunQueue = PayRunState['status'] | 'all';
+export function filterPayRuns<T extends { status: PayRunState['status'] }>(runs: readonly T[], queue: PayRunQueue): T[] {
+  return queue === 'all' ? [...runs] : runs.filter((r) => r.status === queue);
+}
+
 export interface Ageing {
   notDue: number;
   d30: number;
