@@ -312,6 +312,17 @@ export function buildCbamPack(
   };
 }
 
+/** The queues the pack rows table filters by (#1968): the same answer, basis, verification and gaps facts each row states. */
+export type CbamRowQueue = 'attention' | 'noanswer' | 'default' | 'notverified' | 'nogaps' | 'all';
+export function filterPackRows(rows: CbamPackRow[], queue: CbamRowQueue): CbamPackRow[] {
+  if (queue === 'all') return rows;
+  if (queue === 'attention') return rows.filter((r) => r.gaps.length > 0);
+  if (queue === 'noanswer') return rows.filter((r) => !r.answer);
+  if (queue === 'default') return rows.filter((r) => r.basis === 'default');
+  if (queue === 'notverified') return rows.filter((r) => r.answer && r.answer.verification.status !== 'verified');
+  return rows.filter((r) => r.answer && !r.gaps.length);
+}
+
 const num = (n: number | null) => (n == null ? '' : String(Math.round(n * 1e6) / 1e6));
 const csvCell = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 
