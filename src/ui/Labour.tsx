@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { STEPS, STEP_LABEL, type Day, type Step, type WhSetup } from '@/kernel/whtwin';
-import { HORIZON_DAYS, ON_TASK, TYPICAL_RATES, forecastIndex, plan, projectLabour, weekdayProfile, type Index } from '@/kernel/labour';
+import { HORIZON_DAYS, ON_TASK, TYPICAL_RATES, filterShifts, forecastIndex, plan, projectLabour, weekdayProfile, type Index, type LabourQueue } from '@/kernel/labour';
 import { planSource, projectDemand, siteIndex, weekOf } from '@/kernel/demand';
 import { Btn, cx } from './bits';
 import { Def } from './Explore';
@@ -27,8 +27,10 @@ export function LabourView({ setup, day }: { setup: WhSetup; day: Day }) {
   const [rates, setRates] = useState<{ overtime: string; agency: string } | null>(null);
   const own = st.rates.get(setup.site);
   const r = own ?? TYPICAL_RATES;
-  const short = rows.filter((x) => x.state !== 'covered');
-  const sure = rows.filter((x) => x.state === 'sure short');
+  const [queue, setQueue] = useState<LabourQueue>('all');
+  const short = filterShifts(rows, 'short');
+  const sure = filterShifts(rows, 'sure short');
+  const shown = filterShifts(rows, queue);
   return (
     <div className="mt-3" aria-label="Labour plan">
       <h3 className="text-[13px] font-semibold">
@@ -50,6 +52,25 @@ export function LabourView({ setup, day }: { setup: WhSetup; day: Day }) {
           Cost to close every gap: overtime {inr(short.reduce((a, x) => a + x.closeInr.overtime, 0))} or agency {inr(short.reduce((a, x) => a + x.closeInr.agency, 0))} ({own ? 'the site’s rates' : 'typical rates until the site’s are entered'}, internal)
         </span>
       </div>
+      <div className="mt-2 flex flex-wrap items-center gap-1">
+        {(
+          [
+            ['short', 'Short'],
+            ['sure short', 'Short even at the low end'],
+            ['covered', 'Covered'],
+            ['all', 'All shifts'],
+          ] as const
+        ).map(([v, label]) => (
+          <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {label}
+          </button>
+        ))}
+        <span className="ml-auto text-[12px] text-muted" data-testid="labour-queue-count">
+          {shown.length} of {rows.length} shown
+        </span>
+      </div>
+      {!shown.length && <p className="mt-2 text-muted">No shifts in this queue.</p>}
+      <div className="max-lg:overflow-x-auto">
       <table className="mt-2 w-full max-w-[1100px]" aria-label="Shifts">
         <thead>
           <tr className="border-b border-line text-left text-muted">
@@ -62,7 +83,7 @@ export function LabourView({ setup, day }: { setup: WhSetup; day: Day }) {
           </tr>
         </thead>
         <tbody>
-          {rows.map((x) => {
+          {shown.map((x) => {
             const key = `${x.day}|${x.shift}`;
             return (
               <Fragment key={key}>
@@ -119,6 +140,7 @@ export function LabourView({ setup, day }: { setup: WhSetup; day: Day }) {
           })}
         </tbody>
       </table>
+      </div>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-[12.5px]">
         <span className="text-muted">
           Hourly cost per person: overtime {inr(r.overtime)}, agency {inr(r.agency)} {own ? '' : '(typical, an assumption)'}
