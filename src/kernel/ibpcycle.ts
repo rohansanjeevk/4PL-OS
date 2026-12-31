@@ -104,6 +104,17 @@ export function projectIbpCycles(events: readonly { type: string; actor: string;
 export function previousCycle(cycles: Iterable<IbpCycle>, c: IbpCycle): IbpCycle | undefined {
   return [...cycles].filter((p) => p.scope === c.scope && p.month < c.month && p.decision?.signedAt).sort((a, b) => b.month.localeCompare(a.month))[0];
 }
+/** The queues the IBP cycle picker filters by (#1976): the same decision and signed facts each cycle states.
+ * Awaiting sign-off is a recorded decision nobody has signed; a cycle with no decision yet is in neither that
+ * nor the signed queue, and needs attention (not signed yet) and signed partition the list. */
+export type IbpCycleQueue = 'attention' | 'awaiting' | 'undecided' | 'signed' | 'all';
+export function filterCycles(cycles: IbpCycle[], queue: IbpCycleQueue): IbpCycle[] {
+  if (queue === 'all') return cycles;
+  if (queue === 'signed') return cycles.filter((c) => !!c.decision?.signedAt);
+  if (queue === 'awaiting') return cycles.filter((c) => !!c.decision && !c.decision.signedAt);
+  if (queue === 'undecided') return cycles.filter((c) => !c.decision);
+  return cycles.filter((c) => !c.decision?.signedAt);
+}
 /** A scenario is scoped to one plan line: no adding unlike SKU units. */
 export function consensusScenario(plan: Plan, line: PlanLine): IbpScenario {
   return { id: 'consensus', title: 'Consensus plan', kind: 'consensus', sourceRef: `Demand run ${plan.runId}, ${line.key}, ${line.period}`, assumptions: `Demand ${line.final} units, range ${line.finalLo} to ${line.finalHi}; ${plan.status} plan. Other figures not provided by the demand plan.`, figures: {} };
