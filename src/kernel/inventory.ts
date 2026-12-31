@@ -100,6 +100,20 @@ export interface Position {
   outInLateD?: number;
   state: 'recount' | 'out' | 'low' | 'ok' | 'no rate';
 }
+/** The queues the Stock by site positions list can be filtered to (#1868): needs attention is a
+ *  recount, out of stock or under the minimum cover; covered and no-rate-yet are the rest, in the
+ *  same state meanings each row shows. Filtering changes only what is shown; it never counts,
+ *  moves, orders or approves stock. */
+export type StockQueue = 'attention' | 'recount' | 'short' | 'covered' | 'no-rate' | 'all';
+export function filterStockPositions<T extends Pick<Position, 'state'>>(positions: readonly T[], queue: StockQueue): T[] {
+  if (queue === 'all') return [...positions];
+  if (queue === 'attention') return positions.filter((p) => p.state === 'recount' || p.state === 'out' || p.state === 'low');
+  if (queue === 'short') return positions.filter((p) => p.state === 'out' || p.state === 'low');
+  if (queue === 'covered') return positions.filter((p) => p.state === 'ok');
+  if (queue === 'no-rate') return positions.filter((p) => p.state === 'no rate');
+  return positions.filter((p) => p.state === 'recount');
+}
+
 export interface OpenAction extends StockAction {
   by: string;
   at: number;
