@@ -334,6 +334,80 @@ ok('DESADV requires exactly one message', refusedDesadv(sampleDesadv.text.replac
 ok('DESADV damaged envelope is refused, not partly read', refusedDesadv(sampleDesadv.text.replace('UNT+14', 'UNT+15'))
   && refusedDesadv(sampleDesadv.text.replace('UNZ+1+15908', 'UNZ+1+99999')));
 
+// ---------- edi/practice: EDIFACT IFTMIN transport instruction ----------
+const sampleIftmin = practiceEdiSample('sandbox', 'iftmin');
+ok('IFTMIN sample is a simulated transport instruction', sampleIftmin.name === 'simulated-transport-instruction-iftmin.edi' && sampleIftmin.simulated === true && sampleIftmin.text.includes('IFTMIN:D:99B:UN'));
+ok('live workspace cannot get or read the IFTMIN sample', throws(() => practiceEdiSample('live', 'iftmin')) && throws(() => readPracticeEdi('live', sampleIftmin.name, sampleIftmin.text, noShips, now)));
+const readIftmin = (text: string): PracticeEdiResult => readEdi(sampleIftmin.name, text);
+const instruction = readIftmin(sampleIftmin.text);
+ok('IFTMIN returns a reviewable transport-instruction candidate only', instruction.status === 'ok' && instruction.format === 'IFTMIN' && instruction.events.length === 0 && instruction.staging === null && !instruction.tenderCandidate && !instruction.dispatchCandidate && !instruction.shipNoticeCandidate && !instruction.shippingOrderCandidate && !instruction.loadTenderCandidate && !instruction.despatchAdviceCandidate
+  && JSON.stringify(instruction.counts) === JSON.stringify({ milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 }));
+ok('IFTMIN candidate carries header, dates, order, carriage, parties, places, equipment, goods and totals', JSON.stringify(instruction.transportInstructionCandidate) === JSON.stringify({
+  instructionId: 'SIM-INSTRUCTION-IFTMIN', documentDate: '2026-12-16', shipmentDate: '2026-12-18', deliveryDate: '2026-12-20',
+  purchaseOrder: 'SIM-PO-IFTMIN', journeyId: 'SIM-JOURNEY-IFTMIN', mode: 'road',
+  consignor: 'SIMULATED CONSIGNOR', consignee: 'SIMULATED CONSIGNEE',
+  loadPlace: { code: 'INBOM', name: 'SIMULATED LOAD PLACE' }, dischargePlace: { code: 'INDEL', name: 'SIMULATED DISCHARGE PLACE' },
+  equipment: { id: 'SIMU1234567', type: '45G1' },
+  items: [{ line: 1, packages: 10, packageType: 'CT', grossWeightKg: 1000 }, { line: 2, packages: 5, packageType: 'CT', grossWeightKg: 500 }],
+  totalPackages: 15, totalGrossWeightKg: 1500, simulated: true,
+}));
+const refusedIftmin = (text: string) => { const r = readIftmin(text); return r.status === 'rejected' && r.events.length === 0 && r.staging === null && !r.transportInstructionCandidate && !!r.reason; };
+ok('IFTMIN extra segment is refused', refusedIftmin(sampleIftmin.text.replace('CNT+2:2', "RFF+BM:SIM-BOL'\nCNT+2:2").replace('UNT+19', 'UNT+20')));
+ok('IFTMIN unknown segment is refused', refusedIftmin(sampleIftmin.text.replace('EQD+CN', 'ZZZ+CN')));
+ok('IFTMIN with no goods detail is refused', refusedIftmin(sampleIftmin.text.replace("GID+1+10:CT'\nMEA+AAE+G+KGM:1000'\nGID+2+5:CT'\nMEA+AAE+G+KGM:500'\n", '').replace('UNT+19', 'UNT+15')));
+ok('IFTMIN unsupported message version or extra UNH element is refused',
+  refusedIftmin(sampleIftmin.text.replace('IFTMIN:D:99B:UN', 'IFTMIN:D:96A:UN'))
+  && refusedIftmin(sampleIftmin.text.replace('IFTMIN:D:99B:UN', 'IFTMIN:D:99B:UN:X'))
+  && refusedIftmin(sampleIftmin.text.replace("IFTMIN:D:99B:UN'", "IFTMIN:D:99B:UN+EXTRA'")));
+ok('IFTMIN incomplete or unsupported header is refused',
+  refusedIftmin(sampleIftmin.text.replace('SIM-INSTRUCTION-IFTMIN', '')) && refusedIftmin(sampleIftmin.text.replace('SIM-INSTRUCTION-IFTMIN', 'SIM INSTRUCTION'))
+  && refusedIftmin(sampleIftmin.text.replace('BGM+340+', 'BGM+351+')) && refusedIftmin(sampleIftmin.text.replace("SIM-INSTRUCTION-IFTMIN+9'", "SIM-INSTRUCTION-IFTMIN+5'"))
+  && refusedIftmin(sampleIftmin.text.replace("SIM-INSTRUCTION-IFTMIN+9'", "SIM-INSTRUCTION-IFTMIN+9+EXTRA'")));
+ok('IFTMIN bad dates are refused',
+  refusedIftmin(sampleIftmin.text.replace('DTM+137:', 'DTM+3:')) && refusedIftmin(sampleIftmin.text.replace('DTM+10:', 'DTM+11:'))
+  && refusedIftmin(sampleIftmin.text.replace('DTM+2:', 'DTM+17:'))
+  && refusedIftmin(sampleIftmin.text.replace('137:20261216:102', '137:20260230:102'))
+  && refusedIftmin(sampleIftmin.text.replace('10:20261218:102', '10:20261215:102'))
+  && refusedIftmin(sampleIftmin.text.replace('2:20261220:102', '2:20261217:102'))
+  && refusedIftmin(sampleIftmin.text.replace('137:20261216:102', '137:20261216:203'))
+  && refusedIftmin(sampleIftmin.text.replace("137:20261216:102'", "137:20261216:102+EXTRA'")));
+ok('IFTMIN incomplete or unsupported purchase order and carriage are refused',
+  refusedIftmin(sampleIftmin.text.replace('SIM-PO-IFTMIN', '')) && refusedIftmin(sampleIftmin.text.replace('SIM-PO-IFTMIN', 'SIM-INSTRUCTION-IFTMIN'))
+  && refusedIftmin(sampleIftmin.text.replace('RFF+ON:', 'RFF+BM:')) && refusedIftmin(sampleIftmin.text.replace("RFF+ON:SIM-PO-IFTMIN'", "RFF+ON:SIM-PO-IFTMIN:X'"))
+  && refusedIftmin(sampleIftmin.text.replace('SIM-JOURNEY-IFTMIN', '')) && refusedIftmin(sampleIftmin.text.replace('SIM-JOURNEY-IFTMIN', 'SIM-PO-IFTMIN'))
+  && refusedIftmin(sampleIftmin.text.replace('TDT+20+', 'TDT+30+')) && refusedIftmin(sampleIftmin.text.replace("SIM-JOURNEY-IFTMIN+3'", "SIM-JOURNEY-IFTMIN+1'"))
+  && refusedIftmin(sampleIftmin.text.replace("SIM-JOURNEY-IFTMIN+3'", "SIM-JOURNEY-IFTMIN+3+EXTRA'")));
+ok('IFTMIN incomplete parties, places or equipment are refused',
+  refusedIftmin(sampleIftmin.text.replace('NAD+CZ+', 'NAD+CN+')) && refusedIftmin(sampleIftmin.text.replace('SIMULATED CONSIGNEE', 'SIMULATED CONSIGNOR'))
+  && refusedIftmin(sampleIftmin.text.replace('SIMULATED CONSIGNEE', ''))
+  && refusedIftmin(sampleIftmin.text.replace('NAD+CZ+++', 'NAD+CZ+SIM-ID++'))
+  && refusedIftmin(sampleIftmin.text.replace("SIMULATED CONSIGNEE'", "SIMULATED CONSIGNEE+EXTRA'"))
+  && refusedIftmin(sampleIftmin.text.replace('LOC+9+', 'LOC+11+')) && refusedIftmin(sampleIftmin.text.replace('INDEL', 'INBOM'))
+  && refusedIftmin(sampleIftmin.text.replace('INBOM', 'INBO')) && refusedIftmin(sampleIftmin.text.replace('INBOM:::', 'INBOM:UN:'))
+  && refusedIftmin(sampleIftmin.text.replace('SIMULATED LOAD PLACE', ''))
+  && refusedIftmin(sampleIftmin.text.replace('EQD+CN+', 'EQD+TE+')) && refusedIftmin(sampleIftmin.text.replace('SIMU1234567', 'SIM1234567'))
+  && refusedIftmin(sampleIftmin.text.replace('SIMU1234567', 'SIMU123456')) && refusedIftmin(sampleIftmin.text.replace('+45G1', '+45G'))
+  && refusedIftmin(sampleIftmin.text.replace("EQD+CN+SIMU1234567+45G1'", "EQD+CN+SIMU1234567+45G1+EXTRA'")));
+ok('IFTMIN incomplete goods detail is refused',
+  refusedIftmin(sampleIftmin.text.replace('GID+1+10:CT', 'GID+1+0:CT')) && refusedIftmin(sampleIftmin.text.replace('GID+1+10:CT', 'GID+1+-10:CT'))
+  && refusedIftmin(sampleIftmin.text.replace('GID+1+10:CT', 'GID+1+1.5:CT')) && refusedIftmin(sampleIftmin.text.replace('GID+1+10:CT', 'GID+1+10:PX'))
+  && refusedIftmin(sampleIftmin.text.replace('GID+2+', 'GID+3+')) && refusedIftmin(sampleIftmin.text.replace('GID+2+', 'GID+1+'))
+  && refusedIftmin(sampleIftmin.text.replace("GID+1+10:CT'", "GID+1+10:CT+EXTRA'"))
+  && refusedIftmin(sampleIftmin.text.replace('MEA+AAE+G+KGM:1000', 'MEA+AAE+G+KGM:0'))
+  && refusedIftmin(sampleIftmin.text.replace('MEA+AAE+G+KGM:1000', 'MEA+AAE+N+KGM:1000'))
+  && refusedIftmin(sampleIftmin.text.replace('MEA+AAE+G+KGM:1000', 'MEA+VOL+G+KGM:1000'))
+  && refusedIftmin(sampleIftmin.text.replace('MEA+AAE+G+KGM:1000', 'MEA+AAE+G+LBR:1000')));
+ok('IFTMIN extra components are refused', refusedIftmin(sampleIftmin.text.replace('MEA+AAE+G+KGM:1000', 'MEA+AAE+G+KGM:1000:X'))
+  && refusedIftmin(sampleIftmin.text.replace('BGM+340+', 'BGM+340:X+')));
+ok('IFTMIN CNT must count the GID line items and gross weight', refusedIftmin(sampleIftmin.text.replace('CNT+2:2', 'CNT+2:3'))
+  && refusedIftmin(sampleIftmin.text.replace('CNT+7:1500', 'CNT+7:1400'))
+  && refusedIftmin(sampleIftmin.text.replace('CNT+7:1500', 'CNT+11:15'))
+  && refusedIftmin(sampleIftmin.text.replace("CNT+7:1500'\n", '').replace('UNT+19', 'UNT+18')));
+const secondIftmin = sampleIftmin.text.slice(sampleIftmin.text.indexOf('UNH+MIN1000'), sampleIftmin.text.indexOf('UNZ+1'));
+ok('IFTMIN requires exactly one message', refusedIftmin(sampleIftmin.text.replace('UNZ+1+15908', `${secondIftmin}UNZ+2+15908`)));
+ok('IFTMIN damaged envelope is refused, not partly read', refusedIftmin(sampleIftmin.text.replace('UNT+19', 'UNT+20'))
+  && refusedIftmin(sampleIftmin.text.replace('UNZ+1+15908', 'UNZ+1+99999')));
+
 // ---------- edi/practice: rejection projection ----------
 const rejection = (id: string, recordedAt: number, extra: Partial<KernelEvent> = {}): KernelEvent =>
   ({ id, aggregateId: ship.id, shipmentId: ship.id, type: 'PRACTICE_EDI_REJECTED', name: 'bad.edi', format: 'X12', reason: `why ${id}`, occurredAt: recordedAt, recordedAt, source: 'sim', actor: 'sim', ...extra } as KernelEvent);
