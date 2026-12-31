@@ -175,6 +175,12 @@ export interface ChaseState extends Chase {
   to?: string;
   sent?: { via: string; alone: boolean; at: number; ref?: string };
 }
+/** The queues the Chase carriers list filters by: waiting for a person, approved but not sent, sent, dismissed, or all. */
+export type ChaseQueue = 'waiting' | 'approved' | 'sent' | 'dismissed' | 'all';
+export function filterChases<T extends { status: ChaseState['status'] }>(rows: readonly T[], queue: ChaseQueue): T[] {
+  if (queue === 'all') return [...rows];
+  return rows.filter((c) => c.status === (queue === 'waiting' ? 'drafted' : queue));
+}
 type Ev = { type: string; recordedAt: number; actor: string };
 export function projectOutreach(events: readonly Ev[]): { chases: Map<string, ChaseState>; alone: Set<OutreachKind>; aloneBy?: string; aloneAt?: number } {
   const chases = new Map<string, ChaseState>();

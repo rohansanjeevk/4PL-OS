@@ -5,7 +5,7 @@ import { useKernel } from '@/kernel/kernel';
 import { readEway } from '@/kernel/eway';
 import { PARTY } from '@/kernel/ref';
 import { connectorsHere, gmailCreateDraft, GMAIL_ONLY_IN_CLAUDE } from '@/kernel/ai';
-import { aloneEvent, chaseCandidates, decideEvent, draftEvent, KIND_LABEL, OUTREACH_KINDS, outreachKey, projectOutreach, sendEvent, simulatedReply, type ChaseState, type OutreachKind } from '@/kernel/outreach';
+import { aloneEvent, chaseCandidates, decideEvent, draftEvent, filterChases, KIND_LABEL, OUTREACH_KINDS, outreachKey, projectOutreach, sendEvent, simulatedReply, type ChaseQueue, type ChaseState, type OutreachKind } from '@/kernel/outreach';
 import { Btn, cx } from './bits';
 
 type Rec = { type: string } & Record<string, unknown>;
@@ -14,11 +14,13 @@ const stamp = (t: number) => new Date(t).toISOString().slice(0, 16).replace('T',
 export function Outreach() {
   const k = useKernel();
   const [msg, setMsg] = useState('');
+  const [queue, setQueue] = useState<ChaseQueue>('all');
   const sandbox = k.workspace === 'sandbox';
   const st = useMemo(() => projectOutreach(k.events), [k.events]);
   const now = Date.now();
   const fresh = useMemo(() => chaseCandidates(k.shipments.values(), now, new Set(st.chases.keys())), [k.shipments, st.chases]); // eslint-disable-line react-hooks/exhaustive-deps
-  const list = [...st.chases.values()].sort((a, b) => b.draftedAt - a.draftedAt).slice(0, 20);
+  const all = [...st.chases.values()].sort((a, b) => b.draftedAt - a.draftedAt).slice(0, 20);
+  const list = filterChases(all, queue);
   const admin = k.can('OUTREACH_ALONE_SET');
   const rec = (e: Rec, key: string) => k.record(e, 'outreach', key);
   const draft = async () => {
@@ -61,11 +63,29 @@ export function Outreach() {
         {!st.alone.size && <span className="text-muted">none: every message needs a person</span>}
       </div>
       {msg && <p className="text-muted">{msg}</p>}
+      <div className="flex flex-wrap items-center gap-1">
+        {(
+          [
+            ['waiting', 'Waiting for a person'],
+            ['approved', 'Approved, not sent'],
+            ['sent', 'Sent'],
+            ['dismissed', 'Dismissed'],
+            ['all', 'All chases'],
+          ] as const
+        ).map(([v, label]) => (
+          <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {label}
+          </button>
+        ))}
+        <span className="ml-auto text-[12px] text-muted" data-testid="chase-queue-count">
+          {list.length} of {all.length} shown
+        </span>
+      </div>
       <div className="space-y-2">
         {list.map((c) => (
           <ChaseCard key={c.id} c={c} alone={st.alone} sandbox={sandbox} />
         ))}
-        {!list.length && <p className="text-muted">No chases yet.</p>}
+        {!list.length && <p className="text-muted">{all.length ? 'No chases in this queue.' : 'No chases yet.'}</p>}
       </div>
     </section>
   );
