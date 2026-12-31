@@ -61,6 +61,15 @@ export interface RobotObservation {
   /** Empirical quartiles of straight-line displacement / elapsed time, in metres per second. */
   speed: { low: number; median: number; high: number } | null;
   excluded: { time: number; gap: number; map: number; driving: number; displacement: number };
+  /** Recorded health fields only; invalid battery readings are ignored. Error episodes count consecutive repeats once. */
+  health: {
+    messages: number;
+    battery: { first: number; last: number; lowest: number; readings: number } | null;
+    chargingMessages: number;
+    pausedMessages: number;
+    warningEpisodes: number;
+    fatalEpisodes: number;
+  };
 }
 export interface RobotObservations {
   sample: boolean;
@@ -75,13 +84,34 @@ export interface RobotObservations {
  */
 export function observeRecording(ws: Workspace, rec: Recording): RobotObservations {
   if (ws !== 'sandbox') throw new Error('Recorded robot observations are available in the sandbox only.');
-  const robots = new Map<string, { prev?: ReplayMessage; speeds: number[]; excluded: RobotObservation['excluded'] }>();
+  const robots = new Map<string, { prev?: ReplayMessage; speeds: number[]; excluded: RobotObservation['excluded']; health: RobotObservation['health']; activeErrors: Set<string> }>();
   for (const m of rec.messages) {
     let row = robots.get(m.vehicle);
     if (!row) {
-      row = { speeds: [], excluded: { time: 0, gap: 0, map: 0, driving: 0, displacement: 0 } };
+      row = { speeds: [], excluded: { time: 0, gap: 0, map: 0, driving: 0, displacement: 0 }, health: { messages: 0, battery: null, chargingMessages: 0, pausedMessages: 0, warningEpisodes: 0, fatalEpisodes: 0 }, activeErrors: new Set() };
       robots.set(m.vehicle, row);
     }
+    row.health.messages++;
+    const charge = m.state.batteryState?.batteryCharge;
+    if (typeof charge === 'number' && Number.isFinite(charge) && charge >= 0 && charge <= 100) {
+      if (!row.health.battery) row.health.battery = { first: charge, last: charge, lowest: charge, readings: 0 };
+      row.health.battery.last = charge;
+      row.health.battery.lowest = Math.min(row.health.battery.lowest, charge);
+      row.health.battery.readings++;
+    }
+    if (m.state.batteryState?.charging === true) row.health.chargingMessages++;
+    if (m.state.paused === true) row.health.pausedMessages++;
+    const errorsNow = new Set<string>();
+    for (const e of m.state.errors ?? []) {
+      if (e.errorLevel !== 'WARNING' && e.errorLevel !== 'FATAL') continue;
+      const key = `${e.errorLevel}\u0000${e.errorType ?? ''}`;
+      errorsNow.add(key);
+      if (!row.activeErrors.has(key)) {
+        if (e.errorLevel === 'WARNING') row.health.warningEpisodes++;
+        else row.health.fatalEpisodes++;
+      }
+    }
+    row.activeErrors = errorsNow;
     const prev = row.prev;
     row.prev = m;
     if (!prev) continue;
@@ -102,7 +132,7 @@ export function observeRecording(ws: Workspace, rec: Recording): RobotObservatio
   };
   return { sample: rec.sample, maxGapS: CALIBRATION_MAX_GAP_S, robots: [...robots].map(([vehicle, row]) => {
     const sorted = row.speeds.sort((a, b) => a - b);
-    return { vehicle, intervals: sorted.length, speed: sorted.length >= 3 ? { low: quantile(sorted, 0.25), median: quantile(sorted, 0.5), high: quantile(sorted, 0.75) } : null, excluded: row.excluded };
+    return { vehicle, intervals: sorted.length, speed: sorted.length >= 3 ? { low: quantile(sorted, 0.25), median: quantile(sorted, 0.5), high: quantile(sorted, 0.75) } : null, excluded: row.excluded, health: row.health };
   }) };
 }
 

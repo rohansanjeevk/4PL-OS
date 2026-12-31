@@ -70,6 +70,18 @@ ok('after two minutes the four robots are in the view, none stale', r.fleet.vehi
 const a1 = r.fleet.vehicles.find((v) => v.id.endsWith('/AMR-01'));
 ok('a robot is drawn where it was recorded (map y as world −z)', !!a1 && a1.pos.x <= -9.5 && a1.pos.z >= 0, JSON.stringify(a1?.pos));
 
+const healthRec = readRecording('sandbox', 'health.jsonl', jl(
+  msg({ batteryState: { batteryCharge: 80, charging: false }, errors: [{ errorType: 'obstacle', errorLevel: 'WARNING' }] }),
+  msg({ headerId: 2, timestamp: '2026-01-05T09:00:01.000Z', paused: true, batteryState: { batteryCharge: 75, charging: true }, errors: [{ errorType: 'obstacle', errorLevel: 'WARNING' }, { errorType: 'motor', errorLevel: 'FATAL' }] }),
+  msg({ headerId: 3, timestamp: '2026-01-05T09:00:02.000Z', batteryState: { batteryCharge: 140 }, errors: [] }),
+  msg({ headerId: 4, timestamp: '2026-01-05T09:00:03.000Z', batteryState: { batteryCharge: 70 }, errors: [{ errorType: 'obstacle', errorLevel: 'WARNING' }] }),
+));
+const health = observeRecording('sandbox', healthRec).robots[0].health;
+ok('recorded health summarises valid battery readings only', health.messages === 4 && health.battery?.first === 80 && health.battery.last === 70 && health.battery.lowest === 70 && health.battery.readings === 3);
+ok('recorded health counts charging, paused and error episodes once per run', health.chargingMessages === 1 && health.pausedMessages === 1 && health.warningEpisodes === 2 && health.fatalEpisodes === 1);
+const sampleHealth = observeRecording('sandbox', sample).robots.find(r => r.vehicle.endsWith('/AMR-03'))?.health;
+ok('the sample warning is one episode, not twenty messages', sampleHealth?.warningEpisodes === 1 && sampleHealth.pausedMessages === 20 && !!sampleHealth.battery);
+
 const viaSeam = await sources.practiceRobots.sample('sandbox');
 ok('the sources seam serves the sample, and no live broker', viaSeam.messages.length === sample.messages.length && sources.practiceRobots.live === false);
 let seamRefused = false;
