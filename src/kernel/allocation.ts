@@ -219,6 +219,26 @@ export function laneWeek(laneKey: string, week: number, vols: Volumes, allocatio
   };
 }
 
+/** The queues the Forecast and space lane list can be filtered to (#1914). Space held is
+ *  any allocation on the lane, the same fact the lane option already states; with a
+ *  minimum is the narrower queue where a shortfall can incur a penalty; no space held
+ *  is lanes with recent volume and no allocation yet. Filtering changes only which
+ *  lanes are shown; it never changes a forecast, allocation, minimum or penalty. */
+export type AllocationLaneQueue = 'minimum' | 'held' | 'none' | 'all';
+export function filterAllocationLanes<T extends { key: string }>(
+  lanes: readonly T[],
+  allocations: readonly Pick<Allocation, 'laneKey' | 'minPerWeek'>[],
+  queue: AllocationLaneQueue,
+): T[] {
+  if (queue === 'all') return [...lanes];
+  return lanes.filter((l) => {
+    const mine = allocations.filter((a) => a.laneKey === l.key);
+    if (queue === 'held') return mine.length > 0;
+    if (queue === 'minimum') return mine.some((a) => (a.minPerWeek ?? 0) > 0);
+    return mine.length === 0;
+  });
+}
+
 /** Penalties already incurred: finished weeks short of a minimum, over the weeks given. Measured. */
 export function penaltiesIncurred(vols: Volumes, allocations: Allocation[], fromWeek: number, thisWeek: number): { shipments: number; inr: number } {
   let shipments = 0,
