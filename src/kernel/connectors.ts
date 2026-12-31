@@ -253,6 +253,18 @@ export function syncLog(events: readonly Ev[], connectionId?: string): (SyncRun 
   }
   return out.sort((a, b) => b.at - a.at);
 }
+/** The queues a Connectors sync log can be filtered to (#1922): needs attention is a
+ *  failed run or one with records refused, in the same error, refused and test facts
+ *  each row already states. Filtering changes only what is shown. */
+export type SyncQueue = 'attention' | 'failed' | 'refused' | 'test' | 'real' | 'all';
+export function filterSyncRuns<T extends Pick<SyncRun, 'error' | 'refused' | 'refusedCount' | 'test'>>(rows: readonly T[], queue: SyncQueue): T[] {
+  const refused = (x: T) => (x.refusedCount ?? x.refused.length) > 0;
+  if (queue === 'all') return [...rows];
+  if (queue === 'attention') return rows.filter((x) => !!x.error || refused(x));
+  if (queue === 'failed') return rows.filter((x) => !!x.error);
+  if (queue === 'refused') return rows.filter(refused);
+  return rows.filter((x) => x.test === (queue === 'test'));
+}
 export const runText = (r: SyncRun) =>
   r.error && !r.fetched
     ? `Failed after ${r.attempts} attempt${r.attempts === 1 ? '' : 's'}: ${r.error}`
