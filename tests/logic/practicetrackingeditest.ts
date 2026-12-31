@@ -148,6 +148,43 @@ const second945 = sample945.text.slice(sample945.text.indexOf('ST*945'), sample9
 ok('945 requires exactly one transaction', refused945(sample945.text.replace('GE*1*905', `${second945}GE*2*905`)));
 ok('945 damaged envelope is refused, not partly read', refused945(sample945.text.replace('SE*9*1001', 'SE*10*1001')));
 
+// ---------- edi/practice: X12 856 ship notice ----------
+const sample856 = practiceEdiSample('sandbox', 'x12-856');
+ok('856 sample is a simulated ship notice', sample856.name === 'simulated-ship-notice-856.edi' && sample856.simulated === true && sample856.text.includes('ST*856'));
+ok('live workspace cannot get or read the 856 sample', throws(() => practiceEdiSample('live', 'x12-856')) && throws(() => readPracticeEdi('live', sample856.name, sample856.text, noShips, now)));
+const read856 = (text: string): PracticeEdiResult => readEdi(sample856.name, text);
+const notice = read856(sample856.text);
+ok('856 returns a reviewable ship-notice candidate only', notice.status === 'ok' && notice.format === 'X12 856' && notice.events.length === 0 && notice.staging === null && !notice.tenderCandidate && !notice.dispatchCandidate
+  && JSON.stringify(notice.counts) === JSON.stringify({ milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 }));
+ok('856 candidate carries header, parties, order, items and total', JSON.stringify(notice.shipNoticeCandidate) === JSON.stringify({
+  shipmentId: 'SIM-SHIPMENT-856', shippedDate: '2026-12-16', shipFrom: 'SIMULATED SHIP-FROM', shipTo: 'SIMULATED SHIP-TO', purchaseOrder: 'SIM-PO-856',
+  items: [{ line: 1, productId: 'SIM-SKU-001', quantityShipped: 10, unit: 'EA' }, { line: 2, productId: 'SIM-SKU-002', quantityShipped: 5, unit: 'EA' }],
+  totalUnits: 15, simulated: true,
+}));
+const refused856 = (text: string) => { const r = read856(text); return r.status === 'rejected' && r.events.length === 0 && r.staging === null && !r.shipNoticeCandidate && !!r.reason; };
+ok('856 extra segment is refused', refused856(sample856.text.replace('CTT*4', 'N9*BM*SIM-BOL~\nCTT*4').replace('SE*15*1001', 'SE*16*1001')));
+ok('856 with no item detail is refused', refused856(sample856.text.replace('HL*3*2*I~\nLIN*1*SK*SIM-SKU-001~\nSN1**10*EA~\nHL*4*2*I~\nLIN*2*SK*SIM-SKU-002~\nSN1**5*EA~\n', '').replace('CTT*4', 'CTT*2').replace('SE*15*1001', 'SE*9*1001')));
+ok('856 incomplete or unsupported header is refused',
+  refused856(sample856.text.replace('SIM-SHIPMENT-856', '')) && refused856(sample856.text.replace('BSN*00*', 'BSN*01*'))
+  && refused856(sample856.text.replace('*20261216*0600*0001', '*20260230*0600*0001')) && refused856(sample856.text.replace('*20261216*0600*0001', '*20261216*2460*0001'))
+  && refused856(sample856.text.replace('*0001~', '*0001*EXTRA~')));
+ok('856 hierarchy must be shipment, order, then items',
+  refused856(sample856.text.replace('HL*1**S', 'HL*1**O')) && refused856(sample856.text.replace('HL*2*1*O', 'HL*2*9*O'))
+  && refused856(sample856.text.replace('HL*4*2*I', 'HL*5*2*I')) && refused856(sample856.text.replace('HL*3*2*I', 'HL*3*1*I')));
+ok('856 incomplete parties or order are refused',
+  refused856(sample856.text.replace('N1*SF*', 'N1*ST*')) && refused856(sample856.text.replace('SIMULATED SHIP-TO', ''))
+  && refused856(sample856.text.replace('PRF*SIM-PO-856', 'PRF*')) && refused856(sample856.text.replace('PRF*SIM-PO-856~', 'PRF*SIM-PO-856*EXTRA~')));
+ok('856 incomplete item detail is refused',
+  refused856(sample856.text.replace('SIM-SKU-001', '')) && refused856(sample856.text.replace('SN1**10*EA', 'SN1**0*EA'))
+  && refused856(sample856.text.replace('SN1**10*EA', 'SN1**10*CS')) && refused856(sample856.text.replace('SIM-SKU-002', 'SIM-SKU-001'))
+  && refused856(sample856.text.replace('LIN*2*SK', 'LIN*3*SK')) && refused856(sample856.text.replace('SIM-SKU-001~', 'SIM-SKU-001*EXTRA~')));
+ok('856 component elements are refused', refused856(sample856.text.replace('LIN*1*SK', 'LIN*1*SK>X')));
+ok('856 CTT must count the HL segments', refused856(sample856.text.replace('CTT*4', 'CTT*3')) && refused856(sample856.text.replace('CTT*4~\n', '').replace('SE*15*1001', 'SE*14*1001')));
+const second856 = sample856.text.slice(sample856.text.indexOf('ST*856'), sample856.text.indexOf('GE*1*905'));
+ok('856 requires exactly one transaction', refused856(sample856.text.replace('GE*1*905', `${second856}GE*2*905`)));
+ok('856 damaged envelope is refused, not partly read', refused856(sample856.text.replace('SE*15*1001', 'SE*16*1001')));
+
+
 // ---------- edi/practice: rejection projection ----------
 const rejection = (id: string, recordedAt: number, extra: Partial<KernelEvent> = {}): KernelEvent =>
   ({ id, aggregateId: ship.id, shipmentId: ship.id, type: 'PRACTICE_EDI_REJECTED', name: 'bad.edi', format: 'X12', reason: `why ${id}`, occurredAt: recordedAt, recordedAt, source: 'sim', actor: 'sim', ...extra } as KernelEvent);

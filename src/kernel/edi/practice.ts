@@ -14,7 +14,7 @@ export function projectPracticeEdiRejections(events: readonly KernelEvent[]) {
   return events.filter((e): e is Extract<KernelEvent, { type: 'PRACTICE_EDI_REJECTED' }> => e.type === 'PRACTICE_EDI_REJECTED' && e.ws !== 'live').sort((a, b) => b.recordedAt - a.recordedAt);
 }
 
-export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic' | 'x12-990' | 'x12-945';
+export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic' | 'x12-990' | 'x12-945' | 'x12-856';
 export interface PracticeEdiResult {
   format: string;
   status: 'ok' | 'rejected';
@@ -30,6 +30,17 @@ export interface PracticeEdiResult {
     warehouseShipmentId: string;
     shipTo: string;
     shippedDate: string;
+    items: { line: number; productId: string; quantityShipped: number; unit: 'EA' }[];
+    totalUnits: number;
+    simulated: true;
+  };
+  /** A ship notice for human review, never a receipt, staging item or booking. */
+  shipNoticeCandidate?: {
+    shipmentId: string;
+    shippedDate: string;
+    shipFrom: string;
+    shipTo: string;
+    purchaseOrder: string;
     items: { line: number; productId: string; quantityShipped: number; unit: 'EA' }[];
     totalUnits: number;
     simulated: true;
@@ -67,6 +78,13 @@ export function practiceEdiSample(workspace: Workspace, kind: PracticeEdiKind): 
     'W06*A*SIM-ORDER-945*SIM-SHIPMENT-945***20261216', 'N1*ST*SIMULATED SHIP-TO',
     'LX*1', 'W12*CC*10*EA*SK*SIM-SKU-001', 'LX*2', 'W12*CC*5*EA*SK*SIM-SKU-002',
     'W03*15', 'SE*9*1001', 'GE*1*905', 'IEA*1*000000905',
+  ].join('~\n') + '~' };
+  if (kind === 'x12-856') return { name: 'simulated-ship-notice-856.edi', simulated: true, text: [
+    'ISA*00*          *00*          *02*LBD            *ZZ*4PLOS          *261216*0600*U*00401*000000905*0*P*>',
+    'GS*SH*LBD*4PLOS*20261216*0600*905*X*004010', 'ST*856*1001',
+    'BSN*00*SIM-SHIPMENT-856*20261216*0600*0001', 'HL*1**S', 'N1*SF*SIMULATED SHIP-FROM', 'N1*ST*SIMULATED SHIP-TO',
+    'HL*2*1*O', 'PRF*SIM-PO-856', 'HL*3*2*I', 'LIN*1*SK*SIM-SKU-001', 'SN1**10*EA',
+    'HL*4*2*I', 'LIN*2*SK*SIM-SKU-002', 'SN1**5*EA', 'CTT*4', 'SE*15*1001', 'GE*1*905', 'IEA*1*000000905',
   ].join('~\n') + '~' };
   if (kind === 'x12-210') return { name: 'simulated-invoice-210.edi', simulated: true, text: [
     'ISA*00*          *00*          *02*LBD            *ZZ*4PLOS          *261216*0600*U*00401*000000905*0*P*>',
@@ -135,6 +153,60 @@ function readPractice945(segments: Seg[]): PracticeEdiResult {
   };
 }
 
+/**
+ * A narrow synthetic 856: shipment HL with ship-from/ship-to, one order HL with its PO, then item
+ * HL/LIN/SN1 lines and a CTT count of HL segments. Only the codes in the sample are read; every
+ * other segment, element, hierarchy or code is refused. The result is a candidate for a person:
+ * no event, staging item, receipt or booking is produced.
+ */
+function readPractice856(segments: Seg[]): PracticeEdiResult {
+  const reject = (reason: string): PracticeEdiResult => ({ format: 'X12 856', status: 'rejected', reason, events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } });
+  if (!/^ST,BSN,HL,N1,N1,HL,PRF,(HL,LIN,SN1,)+CTT,SE$/.test(segments.map(tag).join(',')))
+    return reject('Practice 856 supports only ST, BSN, HL, N1, PRF, LIN, SN1, CTT and SE; other segments need review.');
+  if (segments.some(s => s.some(e => e.length > 1 && e.slice(1).some(c => c.trim()))))
+    return reject('Practice 856 does not support component elements; they need review.');
+  const extra = (s: Seg, from: number) => s.slice(from).some(e => e.some(c => c.trim()));
+  const whole = (v: string) => (/^[1-9]\d*$/.test(v) && Number.isSafeInteger(Number(v)) ? Number(v) : 0);
+  const bsn = segments[1], shipmentId = el(bsn, 2), date = el(bsn, 3), time = el(bsn, 4);
+  const day = /^(\d{4})(\d{2})(\d{2})$/.exec(date);
+  const shipped = day ? new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3]))) : null;
+  if (el(bsn, 1) !== '00' || !shipmentId || !/^([01]\d|2[0-3])[0-5]\d$/.test(time) || el(bsn, 5) !== '0001' || extra(bsn, 6)
+    || !shipped || shipped.getUTCFullYear() !== Number(day![1]) || shipped.getUTCMonth() !== Number(day![2]) - 1 || shipped.getUTCDate() !== Number(day![3]))
+    return reject('Unsupported or incomplete BSN header.');
+  const hl = (s: Seg, id: number, parent: string, level: string) =>
+    whole(el(s, 1)) === id && el(s, 2) === parent && el(s, 3) === level && !extra(s, 4);
+  if (!hl(segments[2], 1, '', 'S')) return reject('Unsupported shipment HL level.');
+  const shipFrom = el(segments[3], 2), shipTo = el(segments[4], 2);
+  if (el(segments[3], 1) !== 'SF' || !shipFrom || extra(segments[3], 3)
+    || el(segments[4], 1) !== 'ST' || !shipTo || extra(segments[4], 3))
+    return reject('Unsupported or incomplete N1 ship-from/ship-to.');
+  if (!hl(segments[5], 2, '1', 'O')) return reject('Unsupported order HL level.');
+  const purchaseOrder = el(segments[6], 1);
+  if (!purchaseOrder || extra(segments[6], 2)) return reject('Unsupported or incomplete PRF purchase order.');
+  const items: NonNullable<PracticeEdiResult['shipNoticeCandidate']>['items'] = [];
+  for (let i = 7; i < segments.length - 2; i += 3) {
+    const line = items.length + 1, lin = segments[i + 1], sn1 = segments[i + 2];
+    const productId = el(lin, 3), quantityShipped = whole(el(sn1, 2));
+    if (!hl(segments[i], line + 2, '2', 'I') || whole(el(lin, 1)) !== line || el(lin, 2) !== 'SK' || !productId || extra(lin, 4)
+      || el(sn1, 1) || !quantityShipped || el(sn1, 3) !== 'EA' || extra(sn1, 4)
+      || items.some(item => item.productId === productId))
+      return reject('Unsupported or incomplete HL/LIN/SN1 item detail.');
+    items.push({ line, productId, quantityShipped, unit: 'EA' });
+  }
+  const ctt = segments[segments.length - 2];
+  if (whole(el(ctt, 1)) !== items.length + 2 || extra(ctt, 2))
+    return reject('CTT does not count the HL segments in the notice.');
+  return {
+    format: 'X12 856', status: 'ok', events: [], staging: null,
+    counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 },
+    shipNoticeCandidate: {
+      shipmentId, shippedDate: `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`,
+      shipFrom, shipTo, purchaseOrder, items,
+      totalUnits: items.reduce((sum, item) => sum + item.quantityShipped, 0), simulated: true,
+    },
+  };
+}
+
 /** Reuse the server's validated parser and matching rules; nothing is stored or sent here. */
 export function readPracticeEdi(workspace: Workspace, name: string, text: string, ships: Map<string, ShipmentState>, now: number, loads: readonly LoadState[] = []): PracticeEdiResult {
   requireSandbox(workspace);
@@ -160,6 +232,11 @@ export function readPracticeEdi(workspace: Workspace, name: string, text: string
         if (interchange.messages.length !== 1)
           return { format: 'X12 945', status: 'rejected', reason: 'Practice 945 requires exactly one transaction.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
         return readPractice945(interchange.messages[0].segs);
+      }
+      if (interchange.messages.some(m => m.type === '856')) {
+        if (interchange.messages.length !== 1)
+          return { format: 'X12 856', status: 'rejected', reason: 'Practice 856 requires exactly one transaction.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+        return readPractice856(interchange.messages[0].segs);
       }
     } catch { /* Let the shared parser report malformed envelope details below. */ }
   }
@@ -187,7 +264,7 @@ export function readPracticeEdi(workspace: Workspace, name: string, text: string
     return { ...result, events };
   }
   if (result.format !== 'IFTSTA' && result.format !== 'X12 214')
-    return { format: result.format, status: 'rejected', reason: result.reason ?? 'Only IFTSTA, X12 214, INVOIC, X12 210, X12 990 and X12 945 files are supported in this practice reader.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+    return { format: result.format, status: 'rejected', reason: result.reason ?? 'Only IFTSTA, X12 214, INVOIC, X12 210, X12 990, X12 945 and X12 856 files are supported in this practice reader.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
   const events = result.events.filter((e) => e.type === 'MILESTONE').map((e) => {
     const { ws: _ws, ...sandboxEvent } = e;
     return { ...sandboxEvent, source: 'sim' as const, note: `Simulated practice EDI: ${e.note ?? name}` } as KernelEvent;
