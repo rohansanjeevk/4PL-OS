@@ -165,6 +165,17 @@ export function dataQuality(ships: Iterable<ShipmentState>, now: number): { carr
   return { carrier: out(by.carrier), source: out(by.source), client: out(by.client) };
 }
 
+// ---------- queues on the desk ----------
+
+/** The queues the Data quality score list can be filtered to (#1894), using the same POOR
+ *  threshold the header count and row highlighting use, so filter and stats never disagree.
+ *  A score of exactly POOR is not poor; no score yet is its own queue, never counted as poor. */
+export type ScoreQueue = 'poor' | 'ok' | 'unscored' | 'all';
+export function filterScores<T extends Pick<Score, 'score'>>(list: readonly T[], queue: ScoreQueue): T[] {
+  if (queue === 'all') return [...list];
+  return list.filter((x) => (queue === 'unscored' ? x.score == null : x.score != null && (queue === 'poor' ? x.score < POOR : x.score >= POOR)));
+}
+
 /** For a set of shipments: the share whose main carrier scores under 80, and whether that is enough to warn. */
 export function trust(ships: ShipmentState[], carriers: Score[]): { poorShare: number; warn: boolean; poor: string[] } {
   const score = new Map(carriers.map((c) => [c.key, c.score]));
