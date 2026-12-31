@@ -1,4 +1,4 @@
-// Morning round (#1470): at 390px the acting controls on Exceptions and My work are at least 44px high, in light and dark,
+// Morning round (#1470): at 390px the acting controls on Exceptions, My work, Ops and Shipments are at least 44px high, in light and dark,
 // and the page itself does not scroll sideways. Desk widths are unchanged by the phone-only rule.
 import { test, expect, loadDemo } from './fixtures';
 
@@ -8,7 +8,7 @@ test('morning round controls are thumb-sized on a phone', async ({ app }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme });
-    for (const route of ['exceptions', 'mywork'] as const) {
+    for (const route of ['exceptions', 'mywork', 'ops', 'shipments'] as const) {
     await app.open(route);
     const small = await page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>('main button, main select, main input:not([type="checkbox"]):not([type="radio"])')]
