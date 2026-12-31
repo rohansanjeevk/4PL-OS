@@ -14,7 +14,7 @@ export function projectPracticeEdiRejections(events: readonly KernelEvent[]) {
   return events.filter((e): e is Extract<KernelEvent, { type: 'PRACTICE_EDI_REJECTED' }> => e.type === 'PRACTICE_EDI_REJECTED' && e.ws !== 'live').sort((a, b) => b.recordedAt - a.recordedAt);
 }
 
-export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic' | 'x12-990' | 'x12-945' | 'x12-856' | 'x12-940' | 'x12-204' | 'desadv' | 'iftmin' | 'x12-997' | 'x12-315' | 'aperak' | 'ifcsum' | 'x12-211';
+export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic' | 'x12-990' | 'x12-945' | 'x12-856' | 'x12-940' | 'x12-204' | 'desadv' | 'iftmin' | 'x12-997' | 'x12-315' | 'aperak' | 'ifcsum' | 'x12-211' | 'iftsai';
 export interface PracticeEdiResult {
   format: string;
   status: 'ok' | 'rejected';
@@ -139,6 +139,19 @@ export interface PracticeEdiResult {
     lines: { line: number; description: string; quantity: number; packageType: 'CT'; weightKg: number; freightClass: string }[];
     totalQuantity: number;
     totalWeightKg: number;
+    simulated: true;
+  };
+  /** A forwarding schedule for human review, never a recorded schedule, staging item or booking. */
+  scheduleCandidate?: {
+    documentId: string;
+    documentDate: string;
+    voyage: string;
+    mode: 'maritime';
+    carrier: string;
+    loadPort: { code: string; name: string };
+    dischargePort: { code: string; name: string };
+    departureDate: string;
+    arrivalDate: string;
     simulated: true;
   };
   /** A transport instruction for human review, never a booking, award, staging item or event. */
@@ -270,6 +283,14 @@ export function practiceEdiSample(workspace: Workspace, kind: PracticeEdiKind): 
     'AT1*2', 'AT4*SIMULATED GOODS TWO', 'AT2*5*CT*500*K*70',
     'SE*13*1001', 'GE*1*905', 'IEA*1*000000905',
   ].join('~\n') + '~' };
+  if (kind === 'iftsai') return { name: 'simulated-forwarding-schedule-iftsai.edi', simulated: true, text: [
+    "UNA:+.? '", 'UNB+UNOA:1+SIMULATED-SENDER+SIMULATED-RECEIVER+261216:0600+15908', 'UNH+SAI1000+IFTSAI:D:00B:UN',
+    'BGM+751+SIM-SCHEDULE-001+9', 'DTM+137:20261216:102', 'TDT+20+SIMVOY1+1',
+    'NAD+CA+++SIMULATED CARRIER',
+    'LOC+9+INNSA:::SIMULATED LOAD PORT', 'LOC+11+INMUN:::SIMULATED DISCHARGE PORT',
+    'DTM+133:20261218:102', 'DTM+132:20261220:102',
+    'UNT+10+SAI1000', 'UNZ+1+15908',
+  ].join("'\n") + "'" };
   if (kind === 'x12-210') return { name: 'simulated-invoice-210.edi', simulated: true, text: [
     'ISA*00*          *00*          *02*LBD            *ZZ*4PLOS          *261216*0600*U*00401*000000905*0*P*>',
     'GS*IM*LBD*4PLOS*20261216*0600*905*X*004010', 'ST*210*1001',
@@ -996,6 +1017,74 @@ function readPractice211(segments: Seg[]): PracticeEdiResult {
   };
 }
 
+
+/**
+ * A narrow synthetic IFTSAI: BGM schedule header, document DTM, TDT main carriage by sea,
+ * NAD carrier, LOC load/discharge ports and DTM departure/arrival dates. Only the codes in
+ * the sample are read; every other segment, element, component or code is refused. The
+ * result is a candidate for a person: no schedule, event, staging item or booking is produced.
+ */
+function readPracticeIftsai(segments: Seg[]): PracticeEdiResult {
+  const reject = (reason: string): PracticeEdiResult => ({ format: 'IFTSAI', status: 'rejected', reason, events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } });
+  if (segments.map(tag).join(',') !== 'UNH,BGM,DTM,TDT,NAD,LOC,LOC,DTM,DTM,UNT')
+    return reject('Practice IFTSAI supports only UNH, BGM, DTM, TDT, NAD, LOC and UNT; other segments need review.');
+  const extra = (s: Seg, from: number) => s.slice(from).some(e => e.some(c => c.trim()));
+  const whole = (v: string) => (/^[1-9]\d*$/.test(v) && Number.isSafeInteger(Number(v)) ? Number(v) : 0);
+  const id = (v: string) => /^[A-Za-z0-9][A-Za-z0-9-]{0,29}$/.test(v);
+  const name = (v: string) => /^[A-Za-z0-9][A-Za-z0-9 .&-]{0,59}$/.test(v);
+  const plain = (s: Seg, i: number) => (s[i]?.length ?? 0) <= 1;
+  const unh = segments[0];
+  if (!id(el(unh, 1)) || el(unh, 2, 0) !== 'IFTSAI' || el(unh, 2, 1) !== 'D' || el(unh, 2, 2) !== '00B'
+    || el(unh, 2, 3) !== 'UN' || (unh[2]?.length ?? 0) !== 4 || extra(unh, 3))
+    return reject('Unsupported UNH message header.');
+  const bgm = segments[1], documentId = el(bgm, 2);
+  if (!plain(bgm, 1) || el(bgm, 1) !== '751' || !plain(bgm, 2) || !id(documentId)
+    || !plain(bgm, 3) || el(bgm, 3) !== '9' || extra(bgm, 4))
+    return reject('Unsupported or incomplete BGM schedule header.');
+  const dateOf = (s: Seg, qualifier: string): string => {
+    const date = el(s, 1, 1);
+    const day = /^(\d{4})(\d{2})(\d{2})$/.exec(date);
+    const when = day ? new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3]))) : null;
+    return el(s, 1, 0) === qualifier && el(s, 1, 2) === '102' && (s[1]?.length ?? 0) === 3 && !extra(s, 2)
+      && when && when.getUTCFullYear() === Number(day![1]) && when.getUTCMonth() === Number(day![2]) - 1
+      && when.getUTCDate() === Number(day![3]) ? date : '';
+  };
+  const documentDate = dateOf(segments[2], '137');
+  const departureDate = dateOf(segments[7], '133'), arrivalDate = dateOf(segments[8], '132');
+  if (!documentDate || !departureDate || !arrivalDate || departureDate < documentDate || arrivalDate < departureDate)
+    return reject('Unsupported, incomplete or backwards DTM document/departure/arrival dates.');
+  const tdt = segments[3], voyage = el(tdt, 2);
+  if (!plain(tdt, 1) || el(tdt, 1) !== '20' || !plain(tdt, 2) || !id(voyage)
+    || voyage === documentId || !plain(tdt, 3) || el(tdt, 3) !== '1' || extra(tdt, 4))
+    return reject('Unsupported or incomplete TDT main carriage by sea.');
+  const nad = segments[4], carrier = el(nad, 4);
+  if (!plain(nad, 1) || el(nad, 1) !== 'CA' || el(nad, 2) || el(nad, 3) || !plain(nad, 4)
+    || !name(carrier) || extra(nad, 5))
+    return reject('Unsupported or incomplete NAD carrier.');
+  const place = (s: Seg, qualifier: string): { code: string; name: string } | null => {
+    const code = el(s, 2, 0), placeName = el(s, 2, 3);
+    return plain(s, 1) && el(s, 1) === qualifier && /^[A-Z]{5}$/.test(code)
+      && !el(s, 2, 1) && !el(s, 2, 2) && name(placeName) && (s[2]?.length ?? 0) === 4 && !extra(s, 3)
+      ? { code, name: placeName } : null;
+  };
+  const loadPort = place(segments[5], '9'), dischargePort = place(segments[6], '11');
+  if (!loadPort || !dischargePort || loadPort.code === dischargePort.code)
+    return reject('Unsupported or incomplete LOC load/discharge ports.');
+  const unt = segments[9];
+  if (!plain(unt, 1) || whole(el(unt, 1)) !== segments.length || !plain(unt, 2)
+    || el(unt, 2) !== el(unh, 1) || extra(unt, 3))
+    return reject('Unsupported or incomplete UNT trailer.');
+  const iso = (date: string) => `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`;
+  return {
+    format: 'IFTSAI', status: 'ok', events: [], staging: null,
+    counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 },
+    scheduleCandidate: {
+      documentId, documentDate: iso(documentDate), voyage, mode: 'maritime', carrier,
+      loadPort, dischargePort, departureDate: iso(departureDate), arrivalDate: iso(arrivalDate), simulated: true,
+    },
+  };
+}
+
 /** Reuse the server's validated parser and matching rules; nothing is stored or sent here. */
 export function readPracticeEdi(workspace: Workspace, name: string, text: string, ships: Map<string, ShipmentState>, now: number, loads: readonly LoadState[] = []): PracticeEdiResult {
   requireSandbox(workspace);
@@ -1016,6 +1105,11 @@ export function readPracticeEdi(workspace: Workspace, name: string, text: string
         if (interchange.messages.length !== 1)
           return { format: 'IFCSUM', status: 'rejected', reason: 'Practice IFCSUM requires exactly one message.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
         return readPracticeIfcsum(interchange.messages[0].segs);
+      }
+      if (interchange.messages.some(m => m.type === 'IFTSAI')) {
+        if (interchange.messages.length !== 1)
+          return { format: 'IFTSAI', status: 'rejected', reason: 'Practice IFTSAI requires exactly one message.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+        return readPracticeIftsai(interchange.messages[0].segs);
       }
       if (interchange.messages.some(m => m.type === 'IFTMIN')) {
         if (interchange.messages.length !== 1)
@@ -1103,7 +1197,7 @@ export function readPracticeEdi(workspace: Workspace, name: string, text: string
     return { ...result, events };
   }
   if (result.format !== 'IFTSTA' && result.format !== 'X12 214')
-    return { format: result.format, status: 'rejected', reason: result.reason ?? 'Only IFTSTA, X12 214, INVOIC, X12 210, X12 990, X12 945, X12 856, X12 940, X12 204, DESADV, IFTMIN, X12 997, X12 315, APERAK, IFCSUM and X12 211 files are supported in this practice reader.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+    return { format: result.format, status: 'rejected', reason: result.reason ?? 'Only IFTSTA, X12 214, INVOIC, X12 210, X12 990, X12 945, X12 856, X12 940, X12 204, DESADV, IFTMIN, X12 997, X12 315, APERAK, IFCSUM, X12 211 and IFTSAI files are supported in this practice reader.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
   const events = result.events.filter((e) => e.type === 'MILESTONE').map((e) => {
     const { ws: _ws, ...sandboxEvent } = e;
     return { ...sandboxEvent, source: 'sim' as const, note: `Simulated practice EDI: ${e.note ?? name}` } as KernelEvent;
