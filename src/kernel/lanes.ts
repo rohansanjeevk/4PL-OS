@@ -118,6 +118,15 @@ export const allLanes = (): Lane[] => LANES;
 export const laneById = (id: string): Lane | undefined => LANE[id];
 /** A lane the simulator ships with, rather than one the team defined. */
 export const isSampleLane = (id: string) => SAMPLE.some((l) => l.id === id) && !teamIds.has(id);
+/** The queues the lane list filters by (#1964): the same source and client-scope facts each row states. */
+export type LaneQueue = 'team' | 'sample' | 'client' | 'any' | 'all';
+export function filterLanes(lanes: Lane[], queue: LaneQueue): Lane[] {
+  if (queue === 'all') return lanes;
+  if (queue === 'sample') return lanes.filter((l) => isSampleLane(l.id));
+  if (queue === 'team') return lanes.filter((l) => !isSampleLane(l.id));
+  if (queue === 'client') return lanes.filter((l) => l.clients?.length);
+  return lanes.filter((l) => !l.clients?.length);
+}
 export const laneFrom = (l: Lane) => l.legs[0].from;
 export const laneTo = (l: Lane) => l.legs[l.legs.length - 1].to;
 /** Whether a client may ship on a lane (a lane with no clients named is open to all). */
