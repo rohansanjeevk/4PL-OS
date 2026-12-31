@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { findOpportunities, MIN_N, type Kind, type Opportunity } from '@/kernel/opportunity';
+import { filterOpportunities, findOpportunities, MIN_N, type Kind, type Opportunity, type OpportunityQueue } from '@/kernel/opportunity';
 import { findConsolidations } from '@/kernel/consolidate';
 import { CLIENT, LOC } from '@/kernel/ref';
 import { fmtKg } from '@/kernel/carbon';
@@ -27,6 +27,7 @@ export function OpportunitiesView({ f }: { f: Filter }) {
   const ui = useUi();
   const [by, setBy] = useState<'inr' | 'co2'>('inr');
   const [kind, setKind] = useState<Kind | ''>('');
+  const [queue, setQueue] = useState<OpportunityQueue>('all');
   const agreed = useAgreed();
   const list = useMemo(() => {
     const history = k.archived.size ? [...k.archived.values(), ...k.shipments.values()] : [...k.shipments.values()];
@@ -38,7 +39,8 @@ export function OpportunitiesView({ f }: { f: Filter }) {
       .map((c) => ({ key: c.key, savingInr: c.savingInr, co2SavedKg: c.co2SavedKg, members: c.members, laneLabel: `${LOC[c.origin]?.name} → ${LOC[c.destination]?.name} (${CLIENT[c.clientId]?.short})`, risk: c.left.length ? `${c.left.length} order${c.left.length === 1 ? '' : 's'} on the lane would miss their date by waiting and are left out; the rest wait up to ${Math.round(Math.max(...c.members.map((m) => m.waitH)))} h.` : `The orders wait up to ${Math.round(Math.max(...c.members.map((m) => m.waitH)))} h and all still meet their required dates.` }));
     return findOpportunities({ delivered, history, cards: k.rateCards, loads: k.loads, contractFor: k.contractFor, requiredBy, consolidations });
   }, [k.archived, k.shipments, k.loads, k.orders, k.cards, k.rateCards, k.contractFor, f, agreed]);
-  const shown = list.filter((o) => !kind || o.kind === kind).sort((a, b) => (by === 'inr' ? b.savingInr - a.savingInr : b.co2SavedKg - a.co2SavedKg));
+  const ofKind = list.filter((o) => !kind || o.kind === kind);
+  const shown = filterOpportunities(ofKind, queue).sort((a, b) => (by === 'inr' ? b.savingInr - a.savingInr : b.co2SavedKg - a.co2SavedKg));
   if (!k.rateCards.size) return <Empty title="No rate cards yet">Opportunities are priced from contract rate cards. Load or publish rate cards in Freight audit first.</Empty>;
   return (
     <div className="scroll-y h-full">
@@ -46,7 +48,7 @@ export function OpportunitiesView({ f }: { f: Filter }) {
         title={`${list.length ? `${list.length} way${list.length === 1 ? '' : 's'} to save` : 'No saving found'}, ${day(f.from)} to ${day(f.to)}`}
         sub={<div className="max-w-[90ch]">Each saving is an estimate over the period&apos;s shipments, with its own assumption; they overlap, so they are not added up. Nothing is changed from here.{k.workspace === 'sandbox' ? ' Practice data.' : ''}</div>}
       >
-        <select className="h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]" value={kind} onChange={(e) => setKind(e.target.value as Kind | '')} aria-label="Kind">
+        <select className="h-11 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px] sm:h-7" value={kind} onChange={(e) => setKind(e.target.value as Kind | '')} aria-label="Kind">
           <option value="">All kinds</option>
           {(Object.keys(KIND) as Kind[]).map((x) => (
             <option key={x} value={x}>
@@ -61,14 +63,35 @@ export function OpportunitiesView({ f }: { f: Filter }) {
               ['co2', 'By CO2e'],
             ] as const
           ).map(([v, l]) => (
-            <button key={v} onClick={() => setBy(v)} className={cx('h-[26px] px-2 text-[12px]', by === v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
+            <button key={v} onClick={() => setBy(v)} className={cx('h-11 px-2 text-[12px] sm:h-[26px]', by === v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
               {l}
             </button>
           ))}
         </div>
       </PageHead>
+      <div className="flex flex-wrap items-center gap-1.5 px-5 py-2" role="group" aria-label="Service-risk queue">
+        {(
+          [
+            ['not-worse', 'Service not worse'],
+            ['possibly-worse', 'Service possibly worse'],
+            ['unknown', 'Service unknown'],
+            ['all', 'All'],
+          ] as const
+        ).map(([v, l]) => (
+          <button key={v} onClick={() => setQueue(v)} aria-pressed={queue === v} className={cx('min-h-11 rounded-[4px] border border-line px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
+            {l}
+          </button>
+        ))}
+        <span className="text-[12px] text-muted">
+          {shown.length} of {ofKind.length} shown
+        </span>
+      </div>
       {!shown.length ? (
-        <Empty title="Nothing worth flagging">No saving was found in this range and scope. A carrier comparison needs at least {MIN_N} priced legs on the lane; a mode shift needs orders with required dates.</Empty>
+        ofKind.length ? (
+          <Empty title="Nothing in this queue">No saving of this kind has that service risk in this range and scope. Choose another queue to see the rest.</Empty>
+        ) : (
+          <Empty title="Nothing worth flagging">No saving was found in this range and scope. A carrier comparison needs at least {MIN_N} priced legs on the lane; a mode shift needs orders with required dates.</Empty>
+        )
       ) : (
         <ul className="divide-y divide-line" aria-label="Opportunities">
           {shown.map((o, i) => (
