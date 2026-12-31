@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, PARTY } from '@/kernel/ref';
 import type { BookingCtx } from '@/kernel/bookingagent';
-import { MAX_REPLY, MAX_ROUNDS, negotiates, negotiationId, negotiationRecord, negotiationTerms, openBids, projectNegotiations, rateText, validNegotiationLimits, type NegotiationState, type Subject, type Terms } from '@/kernel/negotiation';
+import { filterNegotiations, MAX_REPLY, MAX_ROUNDS, negotiates, negotiationId, negotiationRecord, negotiationTerms, openBids, projectNegotiations, rateText, validNegotiationLimits, type NegotiationQueue, type NegotiationState, type Subject, type Terms } from '@/kernel/negotiation';
 import { waitingFor } from '@/kernel/agents/book';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { Btn, cx, SectionHead } from './bits';
@@ -27,8 +27,10 @@ export function Negotiations() {
     return { more: Math.max(0, all.length - SHOWN), rows: all.slice(0, SHOWN).map((s) => ({ s, ...negotiationTerms(s, ctx, book) })) };
   }, [k.events, k.loads, k.shipments, k.cards, k.rateCards, k.diesel, k.blockedCarriers, k.workspace, k.role, k.me, book]);
   const all = [...book.all.values()].sort((a, b) => b.at - a.at);
-  const open = all.filter((n) => n.status === 'open');
-  const ended = all.filter((n) => n.status !== 'open');
+  const [queue, setQueue] = useState<NegotiationQueue>('all');
+  const shown = filterNegotiations(all, queue);
+  const open = filterNegotiations(all, 'open');
+  const ended = filterNegotiations(all, 'ended');
   const rec = negotiationRecord(ended);
   const on = negotiates(book.limits);
   return (
@@ -49,11 +51,34 @@ export function Negotiations() {
           )}
         </div>
       )}
+      {all.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1 px-5 pt-3">
+          {(
+            [
+              ['person', 'Needs a person'],
+              ['open', 'Open'],
+              ['settled', 'Settled'],
+              ['stopped', 'Stopped'],
+              ['ended', 'Ended'],
+              ['all', 'All talks'],
+            ] as const
+          ).map(([v, label]) => (
+            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto text-[12px] text-muted" data-testid="negotiation-queue-count">
+            {Math.min(shown.length, 20)} of {all.length} shown
+          </span>
+        </div>
+      )}
       <div className="space-y-3 px-5 pb-4 pt-3">
-        {open.map((n) => (
+        {all.length > 0 && !shown.length && <p className="text-muted">No counter-offers in this queue.</p>}
+        {shown.slice(0, 20).map((n) => (
           <Talk key={n.id} n={n} />
         ))}
-        {bids.rows.length > 0 ? (
+        {shown.length > 20 && <p className="text-small text-muted">{shown.length - 20} more in this queue, older first out of sight.</p>}
+        {(queue === 'all' || queue === 'open') && bids.rows.length > 0 ? (
           <ul aria-label="Bids that can be negotiated" className="rounded-card border border-line bg-raise">
             {bids.rows.map((b) => (
               <BidRow key={negotiationId(b.s)} {...b} />
@@ -61,17 +86,7 @@ export function Negotiations() {
             {bids.more > 0 && <li className="border-t border-line2 px-4 py-2 text-small text-muted">{bids.more} more, later to close.</li>}
           </ul>
         ) : (
-          !open.length && <p className="text-muted">No bid is open{on ? '' : ', and no limits are set'}. Offer a load to a pool of carriers, or open a lane tender, in Analytics → Tenders.</p>
-        )}
-        {ended.length > 0 && (
-          <details>
-            <summary className="cursor-pointer text-muted">Ended, {ended.length}</summary>
-            <div className="mt-2 space-y-3">
-              {ended.slice(0, 20).map((n) => (
-                <Talk key={n.id} n={n} />
-              ))}
-            </div>
-          </details>
+          (queue === 'all' || queue === 'open') && !open.length && <p className="text-muted">No bid is open{on ? '' : ', and no limits are set'}. Offer a load to a pool of carriers, or open a lane tender, in Analytics → Tenders.</p>
         )}
       </div>
     </section>
