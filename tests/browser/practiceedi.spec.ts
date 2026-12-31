@@ -175,3 +175,30 @@ test('a synthetic IFTMIN preview records no booking', async ({ app }) => {
   expect(await storedEvents()).toBe(before);
   expect(app.errors).toEqual([]);
 });
+
+test('synthetic 210 and INVOIC previews record no invoice', async ({ app }) => {
+  const { page } = app;
+  await app.open();
+  await page.getByRole('button', { name: 'Generate 100 simulated shipments' }).click();
+  await expect(page.getByRole('button', { name: 'Generate 100 simulated shipments' })).toBeHidden({ timeout: 60_000 });
+  await app.open('intake');
+  await page.getByRole('button', { name: 'Import a file' }).click();
+  const panel = page.getByRole('region', { name: 'Practice EDI examples' });
+  const invoices = panel.getByRole('region', { name: 'Practice invoice EDI previews' });
+  await expect(invoices.getByRole('button', { name: 'Preview 210 sample' })).toBeDisabled();
+  await expect(panel.getByLabel('Practice EDI shipment').locator('option').nth(1)).toBeAttached();
+  const ref = await panel.getByLabel('Practice EDI shipment').locator('option').nth(1).textContent();
+  await panel.getByLabel('Practice EDI shipment').selectOption({ index: 1 });
+  const storedEvents = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('fourpl-os-local-v1') ?? '{}') as Record<string, { event?: unknown; events?: unknown[] }>).reduce((n, d) => n + (d.event ? 1 : (d.events?.length ?? 0)), 0));
+  const before = await storedEvents();
+  await invoices.getByRole('button', { name: 'Preview 210 sample' }).click();
+  await expect(invoices.getByRole('status')).toContainText(`Simulated X12 210 freight invoice SIMINV210 for ${ref}`);
+  await expect(invoices.getByRole('status')).toContainText('Linehaul USD 350, Fuel surcharge USD 100. Total USD 450');
+  await expect(invoices.getByRole('status')).toContainText('nothing was recorded, and no invoice was added to Freight audit');
+  await invoices.getByRole('button', { name: 'Preview INVOIC sample' }).click();
+  await expect(invoices.getByRole('status')).toContainText(`Simulated INVOIC freight invoice SIMINV001 for ${ref}`);
+  await expect(invoices.getByRole('status')).toContainText('Ocean freight USD 1450. Total USD 1450');
+  await expect(invoices.getByRole('status')).toContainText('nothing was recorded, and no invoice was added to Freight audit');
+  expect(await storedEvents()).toBe(before);
+  expect(app.errors).toEqual([]);
+});
