@@ -483,6 +483,38 @@ ok('315 requires exactly one transaction', refused315(sample315.text.replace('GE
 ok('315 damaged envelope is refused, not partly read', refused315(sample315.text.replace('SE*8', 'SE*9'))
   && refused315(sample315.text.replace('IEA*1*000000905', 'IEA*1*000000999')));
 
+
+// ---------- edi/practice: EDIFACT APERAK application error ----------
+const sampleAperak = practiceEdiSample('sandbox', 'aperak');
+ok('APERAK sample is a simulated application error', sampleAperak.name === 'simulated-application-error-aperak.edi' && sampleAperak.simulated === true && sampleAperak.text.includes('APERAK:D:96A:UN'));
+ok('live workspace cannot get or read the APERAK sample', throws(() => practiceEdiSample('live', 'aperak')) && throws(() => readPracticeEdi('live', sampleAperak.name, sampleAperak.text, noShips, now)));
+const readAperak = (text: string): PracticeEdiResult => readEdi(sampleAperak.name, text);
+const aperak = readAperak(sampleAperak.text);
+ok('APERAK returns a reviewable application-error candidate only', aperak.status === 'ok' && aperak.format === 'APERAK' && aperak.events.length === 0 && aperak.staging === null && !aperak.tenderCandidate && !aperak.dispatchCandidate && !aperak.shipNoticeCandidate && !aperak.shippingOrderCandidate && !aperak.loadTenderCandidate && !aperak.despatchAdviceCandidate && !aperak.transportInstructionCandidate && !aperak.functionalAckCandidate && !aperak.oceanStatusCandidate
+  && JSON.stringify(aperak.counts) === JSON.stringify({ milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 }));
+ok('APERAK candidate carries document, original order, sender and error', JSON.stringify(aperak.applicationErrorCandidate) === JSON.stringify({
+  documentId: 'SIM-APERAK-001', documentDate: '2026-12-16', outcome: 'application-error',
+  originalReference: { qualifier: 'ON', id: 'SIM-PO-APERAK' }, sender: 'SIMULATED MESSAGE SENDER',
+  error: { code: 'SIM001', description: 'SIMULATED APPLICATION ERROR', line: 1 }, simulated: true,
+}));
+const refusedAperak = (text: string) => { const r = readAperak(text); return r.status === 'rejected' && r.events.length === 0 && r.staging === null && !r.applicationErrorCandidate && !!r.reason; };
+ok('APERAK extra or unknown segment is refused', refusedAperak(sampleAperak.text.replace('UNT+9', "ZZZ+XX'\nUNT+10"))
+  && refusedAperak(sampleAperak.text.replace('ERC+SIM001', 'ZZZ+SIM001')));
+ok('APERAK unsupported header, date or reference is refused', refusedAperak(sampleAperak.text.replace('BGM+313', 'BGM+312'))
+  && refusedAperak(sampleAperak.text.replace('APERAK:D:96A', 'APERAK:D:99B'))
+  && refusedAperak(sampleAperak.text.replace('20261216', '20260230'))
+  && refusedAperak(sampleAperak.text.replace('RFF+ON:', 'RFF+BN:'))
+  && refusedAperak(sampleAperak.text.replace('SIM-PO-APERAK', 'SIM-APERAK-001')));
+ok('APERAK incomplete sender, error or line is refused', refusedAperak(sampleAperak.text.replace('NAD+MS', 'NAD+MR'))
+  && refusedAperak(sampleAperak.text.replace('ERC+SIM001', 'ERC+'))
+  && refusedAperak(sampleAperak.text.replace('FTX+AAO', 'FTX+ZZZ'))
+  && refusedAperak(sampleAperak.text.replace('SIMULATED APPLICATION ERROR', ''))
+  && refusedAperak(sampleAperak.text.replace('RFF+LI:1', 'RFF+LI:0')));
+const secondAperak = sampleAperak.text.slice(sampleAperak.text.indexOf('UNH+APE1000'), sampleAperak.text.indexOf('UNZ+1'));
+ok('APERAK requires exactly one message', refusedAperak(sampleAperak.text.replace('UNZ+1+15908', `${secondAperak}UNZ+2+15908`)));
+ok('APERAK damaged envelope is refused, not partly read', refusedAperak(sampleAperak.text.replace('UNT+9', 'UNT+10'))
+  && refusedAperak(sampleAperak.text.replace('UNZ+1+15908', 'UNZ+1+99999')));
+
 // ---------- edi/practice: rejection projection ----------
 const rejection = (id: string, recordedAt: number, extra: Partial<KernelEvent> = {}): KernelEvent =>
   ({ id, aggregateId: ship.id, shipmentId: ship.id, type: 'PRACTICE_EDI_REJECTED', name: 'bad.edi', format: 'X12', reason: `why ${id}`, occurredAt: recordedAt, recordedAt, source: 'sim', actor: 'sim', ...extra } as KernelEvent);
