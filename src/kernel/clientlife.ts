@@ -347,6 +347,22 @@ export function clientLifeViews(input: {
   }).sort((a, b) => a.health.score - b.health.score || a.name.localeCompare(b.name));
 }
 
+/** The queues the Client lifecycle clients-by-health list can be filtered to (#1930):
+ *  overdue governance has a review overdue, change requests waiting has one proposed,
+ *  needs attention is either of those or an overdue improvement commitment, and clear
+ *  is none of them — the same facts each client already states. Filtering changes only
+ *  what is shown. */
+export type ClientQueue = 'attention' | 'overdue' | 'waiting' | 'clear' | 'all';
+export function filterClients<T extends Pick<ClientLifeView, 'changes' | 'commitments' | 'due'>>(rows: readonly T[], queue: ClientQueue): T[] {
+  if (queue === 'all') return [...rows];
+  const overdue = (x: T) => x.due.some((d) => d.overdueDays > 0);
+  const waiting = (x: T) => x.changes.some((c) => c.status === 'proposed');
+  const attention = (x: T) => overdue(x) || waiting(x) || x.commitments.some((c) => c.state === 'overdue');
+  if (queue === 'overdue') return rows.filter(overdue);
+  if (queue === 'waiting') return rows.filter(waiting);
+  return rows.filter((x) => attention(x) === (queue === 'attention'));
+}
+
 const ymd = (t: number) => new Date(t).toISOString().slice(0, 10);
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 
