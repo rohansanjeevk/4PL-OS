@@ -5,6 +5,7 @@ import { CLIENT, LOC, PARTY } from '@/kernel/ref';
 import { WARN_DAYS, type Box, type Clock } from '@/kernel/dnd';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, PageHead, Stat } from './bits';
+import { DOT_SHAPE } from './markshape';
 import { day } from './format';
 
 const head = 'border-b border-line px-3 py-1.5 first:pl-5 last:pr-5 text-left text-[11.5px] font-medium text-muted';
@@ -20,7 +21,7 @@ function ClockBar({ c, now, label }: { c: Clock; now: number; label: string }) {
   return (
     <div className="min-w-[190px]">
       <div className="flex items-baseline justify-between gap-2 text-[12px]">
-        <span className="font-medium">{label}</span>
+        <span className="flex items-center gap-1.5 font-medium"><i aria-hidden data-shape={state === 'charging' ? 'triangle' : 'circle'} className={cx('inline-block h-2 w-2 shrink-0 rounded-full', tone, state === 'charging' && DOT_SHAPE.triangle)} />{label}</span>
         <span className={cx('tnum', state === 'charging' ? 'font-medium text-red' : state === 'soon' ? 'font-medium text-amber' : 'text-muted')}>
           {state === 'done' ? `${c.days} d, ${c.chargeableDays} charged` : state === 'charging' ? `day ${c.days}, ${c.chargeableDays} charged` : left < 1 ? `${Math.max(1, Math.round(left * 24))} h free left` : `${left.toFixed(1)} d free left`}
         </span>
