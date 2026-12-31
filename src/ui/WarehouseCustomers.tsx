@@ -10,6 +10,7 @@ import { useKernel } from '@/kernel/kernel';
 import { adjustmentFor, adjustmentNeedsSecondPerson, approveWmsBill, asnDifferences, atDock, bookWmsSlot, carrierLinkFor, carrierLinkUrl, customerView, liveSlotFor, nextPick, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, stockOf, suggestLocation, wmsBill, wmsBillId, wmsInvoiceLine, wmsKey, wmsMonthlyBill, wmsRefusal, yardView, WMS_ADJUST_REASONS, WMS_TASK_KINDS, WMS_TASK_UNITS, WMS_NOTE, WMS_SAC, type WmsAdjustReason, type WmsAsn, type WmsCustomer, type WmsEvent, type WmsPick, type WmsTaskKind, type WmsTaskUnit, type WmsSlot, type WmsSlotKind } from '@/kernel/wms';
 import { draftInvoice } from '@/kernel/billing';
 import { practiceStockAge, practiceExpectedWithoutReceipt } from '@/kernel/wmsage';
+import { practiceNoticesWithoutExpectedTime } from '@/kernel/wmsnoticepractice';
 import { practiceDispatchRequests, practiceRequestPastWanted } from '@/kernel/wmsrequests';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { Def } from './Explore';
@@ -153,6 +154,7 @@ export function WarehouseCustomers() {
   const practiceRequests = as ? practiceDispatchRequests(st, as, k.canSimulate) : null;
   const age = as ? practiceStockAge(st, as, k.now, k.canSimulate) : null;
   const awaitingReceipt = as ? practiceExpectedWithoutReceipt(st, as, k.now, k.canSimulate) : null;
+  const uncheckableNotices = as ? practiceNoticesWithoutExpectedTime(st, as, k.workspace === 'sandbox' && k.canSimulate) : null;
   const viewBill = (as && bills.get(as)) || null;
   const view = as && viewBill ? customerView(events, as, viewBill.from, viewBill.to) : null;
   const needSlot = [
@@ -252,6 +254,10 @@ export function WarehouseCustomers() {
                   <h3 className="text-section font-semibold">{OTHER_DEFINITIONS.warehouseExpectedWithoutReceipt.name}: {awaitingReceipt.length} <Def name={OTHER_DEFINITIONS.warehouseExpectedWithoutReceipt.name} text={OTHER_DEFINITIONS.warehouseExpectedWithoutReceipt.definition} /></h3>
                   <p className="text-small text-muted">Practice only: expected time has passed and no receipt is recorded. This does not establish that goods or a truck are late.</p>
                   {awaitingReceipt.length ? <ul>{awaitingReceipt.map((n) => <li key={n.asnId}>{n.ref} · expected {abs(n.expectedAt)}</li>)}</ul> : <p className="text-small text-muted">No practice notices need a receipt check.</p>}
+                </section>}
+                {uncheckableNotices && uncheckableNotices.length > 0 && <section className="mt-2 text-small text-amber" aria-label="Practice notices without a usable expected time">
+                  <p>Practice notices with no usable expected time: their timing cannot be checked. This does not say whether goods or a truck are late.</p>
+                  <ul>{uncheckableNotices.map((n) => <li key={n.id}>{n.ref}</li>)}</ul>
                 </section>}
                 <ul className="mt-2 text-[12.5px]">
                   {view.notices.map((n) => (

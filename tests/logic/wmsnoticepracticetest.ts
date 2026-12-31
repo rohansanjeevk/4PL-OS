@@ -1,0 +1,20 @@
+import { ok, done } from './_ok';
+import { practiceNoticesWithoutExpectedTime } from '../../src/kernel/wmsnoticepractice';
+import { projectWms, sampleWms, type WmsAsn, type WmsEvent } from '../../src/kernel/wms';
+import type { KernelEvent } from '../../src/kernel/types';
+
+const now = Date.UTC(2026, 11, 31, 5);
+let i = 0;
+const wrap = (e: WmsEvent) => ({ ...e, id: `e${i++}`, aggregateId: '_wms', shipmentId: '_wms', occurredAt: now, recordedAt: now, source: 'manual', actor: 'u' }) as unknown as KernelEvent;
+const st = projectWms(sampleWms({ canSimulate: true, now }).map(wrap));
+const source = [...st.asns.values()].find((n) => n.customerId === 'wc-lumen')!;
+const notice = (id: string, at: number, overrides: Partial<WmsAsn> = {}): WmsAsn => ({ ...source, asnId: id, ref: id, expectedAt: at, received: undefined, status: 'expected', simulated: true, ...overrides });
+const items = [notice('zero', 0), notice('negative', -1), notice('nan', NaN), notice('infinite', Infinity), notice('out-of-range', 8.64e15 + 1), notice('missing', undefined as unknown as number), notice('valid', now - 1), notice('future', now + 1), notice('other', NaN, { customerId: 'wc-kiran' }), notice('real', NaN, { simulated: false }), notice('received', NaN, { status: 'received' }), notice('stored', NaN, { status: 'stored' }), notice('receipt', NaN, { received: { at: now, lines: [], by: 'u' } })];
+const test = { ...st, asns: new Map(items.map((n) => [n.asnId, n])) };
+const actual = practiceNoticesWithoutExpectedTime(test, 'wc-lumen', true)!;
+ok('missing, invalid and nonpositive times are listed for the selected practice customer', actual.map((n) => n.id).join() === 'infinite,missing,nan,negative,out-of-range,zero');
+ok('the result exposes only each notice id and reference', actual.every((n) => Object.keys(n).sort().join() === 'id,ref'));
+ok('valid past and future times, other customers, live records and received or stored notices are excluded', actual.length === 6 && !JSON.stringify(actual).includes('other'));
+ok('live mode, missing and non-practice customers cannot expose the list', practiceNoticesWithoutExpectedTime(test, 'wc-lumen', false) === null && practiceNoticesWithoutExpectedTime(test, 'missing', true) === null && practiceNoticesWithoutExpectedTime({ ...test, customers: new Map(test.customers).set('wc-lumen', { ...test.customers.get('wc-lumen')!, simulated: false }) }, 'wc-lumen', true) === null);
+ok('an empty set stays empty', practiceNoticesWithoutExpectedTime({ ...test, asns: new Map() }, 'wc-lumen', true)?.length === 0);
+done();
