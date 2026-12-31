@@ -22,6 +22,7 @@ export function PracticeEdi() {
   const [ackMessage, setAckMessage] = useState('');
   const [oceanMessage, setOceanMessage] = useState('');
   const [aperakMessage, setAperakMessage] = useState('');
+  const [ifcsumMessage, setIfcsumMessage] = useState('');
   const rejections = useMemo(() => projectPracticeEdiRejections(k.events), [k.events]);
   if (!k.canSimulate) return null;
   const options = [...k.shipments.values()].filter(s => !!s.plan.sim && s.events.every(e => e.ws !== 'live'));
@@ -238,6 +239,28 @@ export function PracticeEdi() {
       setAperakMessage(`Simulated EDIFACT APERAK application error: document ${c.documentId} dated ${c.documentDate}, original order ${c.originalReference.id}, sender ${c.sender}. Error ${c.error.code} on line ${c.error.line}: ${c.error.description}. Review only: nothing was recorded, and no error or acknowledgement was recorded.`);
     } catch (e) { setAperakMessage(`Sample refused: ${(e as Error).message}`); }
   };
+  const previewIfcsum = () => {
+    setIfcsumMessage('');
+    try {
+      const file = sources.practiceEdi.sample(k.workspace, 'ifcsum');
+      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, Date.now(), [...k.loads.values()]);
+      const c = result.consolidationSummaryCandidate;
+      if (result.status !== 'ok' || result.format !== 'IFCSUM' || !c?.simulated || result.events.length || result.staging
+        || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate || result.transportInstructionCandidate || result.functionalAckCandidate || result.oceanStatusCandidate || result.applicationErrorCandidate
+        || result.counts.milestones || result.counts.staged || result.counts.ignored || result.counts.known || result.counts.invoices
+        || !c.documentId || !/^\d{4}-\d{2}-\d{2}$/.test(c.documentDate) || new Date(`${c.documentDate}T00:00:00Z`).toISOString().slice(0, 10) !== c.documentDate
+        || !c.journeyId || c.journeyId === c.documentId || c.mode !== 'road'
+        || !/^[A-Z]{4}\d{7}$/.test(c.equipment.id) || !/^\d{2}[A-Z]\d$/.test(c.equipment.type)
+        || !c.consignments.length || c.consignments.some((x, i) => x.line !== i + 1 || !x.id || x.packageType !== 'CT'
+          || !Number.isSafeInteger(x.packages) || x.packages < 1 || !Number.isSafeInteger(x.grossWeightKg) || x.grossWeightKg < 1)
+        || new Set(c.consignments.map(x => x.id)).size !== c.consignments.length
+        || c.totalPackages !== c.consignments.reduce((sum, x) => sum + x.packages, 0)
+        || c.totalGrossWeightKg !== c.consignments.reduce((sum, x) => sum + x.grossWeightKg, 0))
+        throw new Error(result.reason ?? 'The sample does not read as one review candidate.');
+      const items = c.consignments.map(x => `${x.id}: ${x.packages} CT, ${x.grossWeightKg} kg`).join('; ');
+      setIfcsumMessage(`Simulated EDIFACT IFCSUM consolidation summary: document ${c.documentId} dated ${c.documentDate}, journey ${c.journeyId} by ${c.mode}, equipment ${c.equipment.id} (${c.equipment.type}). Consignments: ${items}. Total ${c.totalPackages} CT, ${c.totalGrossWeightKg} kg. Review only: nothing was recorded, and no consolidation or staging item was recorded.`);
+    } catch (e) { setIfcsumMessage(`Sample refused: ${(e as Error).message}`); }
+  };
   const run = async (kind: 'x12-210' | 'invoic', broken = false) => {
     setBusy(true); setMessage('');
     try {
@@ -337,6 +360,14 @@ export function PracticeEdi() {
         <Btn kind="line" onClick={() => previewAperak()}>Preview APERAK sample</Btn>
       </div>
       {aperakMessage && <p role="status">{aperakMessage}</p>}
+    </section>
+    <section aria-label="Practice consolidation summary EDI preview" className="space-y-2">
+      <h3 className="font-medium">Practice consolidation summary message (EDIFACT IFCSUM)</h3>
+      <p>Preview a simulated consolidation summary. Review only: nothing is recorded, and no consolidation or staging item is recorded.</p>
+      <div className="flex flex-wrap gap-2">
+        <Btn kind="line" onClick={() => previewIfcsum()}>Preview IFCSUM sample</Btn>
+      </div>
+      {ifcsumMessage && <p role="status">{ifcsumMessage}</p>}
     </section>
     <h3 className="font-medium">Refused practice messages</h3>
     {rejections.length ? <ul>{rejections.map(e => <li key={e.id}>{e.name}: {e.reason}</li>)}</ul> : <p>No practice messages refused.</p>}
