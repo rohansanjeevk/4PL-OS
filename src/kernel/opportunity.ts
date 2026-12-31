@@ -36,6 +36,17 @@ export interface Opportunity {
   assumption: string;
   evidence: string[]; // shipment ids
 }
+export type OpportunityQueue = 'not-worse' | 'possibly-worse' | 'unknown' | 'all';
+
+/** The service-risk queues on the Opportunities list, by the riskLevel each row states: service not
+ *  worse is lower, possibly lower or similar; possibly worse is possibly higher or higher. */
+export function filterOpportunities<T extends Pick<Opportunity, 'riskLevel'>>(list: readonly T[], queue: OpportunityQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'unknown') return list.filter((o) => o.riskLevel === 'unknown');
+  if (queue === 'possibly-worse') return list.filter((o) => o.riskLevel === 'possibly higher' || o.riskLevel === 'higher');
+  return list.filter((o) => o.riskLevel === 'lower' || o.riskLevel === 'possibly lower' || o.riskLevel === 'similar');
+}
+
 const inr = (e: LegContract) => e.expected.reduce((a, x) => a + conv(x.amount, x.ccy, 'INR'), 0);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const laneName = (a: string, b: string) => `${LOC[a]?.name ?? a} → ${LOC[b]?.name ?? b}`;
