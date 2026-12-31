@@ -395,6 +395,16 @@ export function costCurve(pathways: Pathway[], chosen: Set<MaccLeverId> = new Se
   return withRate.map((r) => ({ ...r, cumulativeTonnes: r1((cumulative += Math.max(0, r.tonnesPerYear.kg))) }));
 }
 
+export type LeverQueue = 'chosen' | 'saving' | 'costing' | 'unpriced' | 'all';
+/** The levers in one queue (#1958): chosen, saving money (internal cost a tonne under zero),
+ *  costing money (over zero), not priced (no rate), or all, using the same chosen flag and
+ *  cost a tonne each lever row states. A lever priced at exactly zero is in neither money
+ *  queue. Order is kept. */
+export function filterLevers<T extends Pick<MaccLever, 'chosen' | 'inrPerTonne'>>(levers: T[], queue: LeverQueue): T[] {
+  if (queue === 'all') return levers;
+  return levers.filter((l) => (queue === 'chosen' ? l.chosen : queue === 'unpriced' ? l.inrPerTonne == null : queue === 'saving' ? l.inrPerTonne != null && l.inrPerTonne < 0 : l.inrPerTonne != null && l.inrPerTonne > 0));
+}
+
 // ---------- the levers against the pathway ----------
 /**
  * The share of the last 90 days' pace that a set of levers cuts at full effect, 0 to 1, with its range (every
