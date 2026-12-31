@@ -17,6 +17,7 @@ export function PracticeEdi() {
   const [statusMessage, setStatusMessage] = useState('');
   const [loadTenderMessage, setLoadTenderMessage] = useState('');
   const [despatchMessage, setDespatchMessage] = useState('');
+  const [instructionMessage, setInstructionMessage] = useState('');
   const rejections = useMemo(() => projectPracticeEdiRejections(k.events), [k.events]);
   if (!k.canSimulate) return null;
   const options = [...k.shipments.values()].filter(s => !!s.plan.sim && s.events.every(e => e.ws !== 'live'));
@@ -117,6 +118,35 @@ export function PracticeEdi() {
       setDespatchMessage(`Simulated EDIFACT DESADV despatch advice: document ${c.documentId}, purchase order ${c.purchaseOrder}, despatched ${c.despatchedDate} from ${c.shipFrom} to ${c.shipTo}. Items: ${items}. Total ${c.totalUnits} PCE. Review only: nothing was recorded, and no receipt, stock movement, staging item or booking was recorded.`);
     } catch (e) { setDespatchMessage(`Sample refused: ${(e as Error).message}`); }
   };
+  const previewIftmin = () => {
+    setInstructionMessage('');
+    try {
+      const file = sources.practiceEdi.sample(k.workspace, 'iftmin');
+      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, Date.now(), [...k.loads.values()]);
+      const c = result.transportInstructionCandidate;
+      const isoDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+      if (result.status !== 'ok' || result.format !== 'IFTMIN' || !c?.simulated || result.events.length || result.staging
+        || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate
+        || result.counts.milestones || result.counts.staged || result.counts.ignored || result.counts.known || result.counts.invoices
+        || !c.instructionId || !c.purchaseOrder || !c.journeyId
+        || c.instructionId === c.purchaseOrder || c.instructionId === c.journeyId || c.purchaseOrder === c.journeyId
+        || c.mode !== 'road' || !c.consignor || !c.consignee || c.consignor === c.consignee
+        || !c.loadPlace.code || !c.loadPlace.name || !c.dischargePlace.code || !c.dischargePlace.name
+        || c.loadPlace.code === c.dischargePlace.code || !c.equipment.id || !c.equipment.type
+        || !isoDate(c.documentDate) || !isoDate(c.shipmentDate) || !isoDate(c.deliveryDate)
+        || c.shipmentDate < c.documentDate || c.deliveryDate < c.shipmentDate
+        || !c.items.length
+        || c.items.some((item, i) => item.line !== i + 1 || item.packageType !== 'CT'
+          || !Number.isSafeInteger(item.packages) || item.packages <= 0
+          || !Number.isSafeInteger(item.grossWeightKg) || item.grossWeightKg <= 0)
+        || !Number.isSafeInteger(c.totalPackages) || !Number.isSafeInteger(c.totalGrossWeightKg)
+        || c.totalPackages !== c.items.reduce((total, item) => total + item.packages, 0)
+        || c.totalGrossWeightKg !== c.items.reduce((total, item) => total + item.grossWeightKg, 0))
+        throw new Error(result.reason ?? 'The sample does not read as one review candidate.');
+      const items = c.items.map(item => `${item.packages} ${item.packageType} (${item.grossWeightKg} kg)`).join(', ');
+      setInstructionMessage(`Simulated EDIFACT IFTMIN transport instruction: instruction ${c.instructionId}, purchase order ${c.purchaseOrder}, journey ${c.journeyId}, by ${c.mode}. Shipment ${c.shipmentDate} from ${c.consignor} (${c.loadPlace.code} ${c.loadPlace.name}) to ${c.consignee} (${c.dischargePlace.code} ${c.dischargePlace.name}), delivery ${c.deliveryDate}. Equipment ${c.equipment.id} (${c.equipment.type}). Goods: ${items}. Total ${c.totalPackages} CT, ${c.totalGrossWeightKg} kg. Review only: nothing was recorded, and no booking, award or staging item was recorded.`);
+    } catch (e) { setInstructionMessage(`Sample refused: ${(e as Error).message}`); }
+  };
   const run = async (kind: 'x12-210' | 'invoic', broken = false) => {
     setBusy(true); setMessage('');
     try {
@@ -175,6 +205,14 @@ export function PracticeEdi() {
         <Btn kind="line" onClick={() => previewDesadv()}>Preview DESADV sample</Btn>
       </div>
       {despatchMessage && <p role="status">{despatchMessage}</p>}
+    </section>
+    <section aria-label="Practice transport instruction EDI preview" className="space-y-2">
+      <h3 className="font-medium">Practice transport instruction message (EDIFACT IFTMIN)</h3>
+      <p>Preview a simulated transport instruction. Review only: nothing is recorded, and no booking, award or staging item is recorded.</p>
+      <div className="flex flex-wrap gap-2">
+        <Btn kind="line" onClick={() => previewIftmin()}>Preview IFTMIN sample</Btn>
+      </div>
+      {instructionMessage && <p role="status">{instructionMessage}</p>}
     </section>
     <h3 className="font-medium">Refused practice messages</h3>
     {rejections.length ? <ul>{rejections.map(e => <li key={e.id}>{e.name}: {e.reason}</li>)}</ul> : <p>No practice messages refused.</p>}
