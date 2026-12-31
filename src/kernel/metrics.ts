@@ -336,6 +336,50 @@ export function tenderSummary(
   };
 }
 
+/** Claims-desk operator summary (#1833): recorded claims only, complete counts, no range. */
+export interface ClaimsSummary {
+  open: number;
+  /** open claims with a deadline within 3 days or missed, counted by urgentClaims */
+  urgent: number;
+  /** total claimed on every recorded claim, INR at the recorded rate */
+  claimedInr: number;
+  /** total recovered on settled claims, INR at the recorded rate */
+  recoveredInr: number;
+  finished: number;
+  settled: number;
+  /** settled / finished; null when nothing has finished */
+  settledShare: number | null;
+  /** recovered / claimed on settled claims; null when no settled claim carries an amount */
+  recoveredShare: number | null;
+  /** median days from opening to settlement; null when nothing settled with both times */
+  medianDaysToSettle: number | null;
+}
+export function claimsSummary(
+  claims: Iterable<{ status: 'Open' | 'Notice given' | 'Filed' | 'Settled' | 'Rejected' | 'Withdrawn'; openedAt: number; settledAt?: number; amountInr: number; recoveredInr: number }>,
+  /** from urgentClaims, so the summary and the urgent list never disagree */
+  urgent: number,
+): ClaimsSummary {
+  const all = [...claims];
+  const open = all.filter((c) => ['Open', 'Notice given', 'Filed'].includes(c.status));
+  const finished = all.filter((c) => ['Settled', 'Rejected', 'Withdrawn'].includes(c.status));
+  const settled = finished.filter((c) => c.status === 'Settled');
+  const sum = (xs: typeof all, f: (c: (typeof all)[number]) => number) => xs.reduce((n, c) => n + (Number.isFinite(f(c)) && f(c) > 0 ? f(c) : 0), 0);
+  const settledClaimed = sum(settled, (c) => c.amountInr);
+  const recoveredInr = sum(settled, (c) => c.recoveredInr);
+  const days = settled.filter((c) => c.settledAt != null && Number.isFinite(c.settledAt) && Number.isFinite(c.openedAt) && c.settledAt >= c.openedAt).map((c) => (c.settledAt! - c.openedAt) / D).sort((a, b) => a - b);
+  return {
+    open: open.length,
+    urgent: Number.isFinite(urgent) && urgent > 0 ? Math.floor(urgent) : 0,
+    claimedInr: sum(all, (c) => c.amountInr),
+    recoveredInr,
+    finished: finished.length,
+    settled: settled.length,
+    settledShare: finished.length ? settled.length / finished.length : null,
+    recoveredShare: settledClaimed > 0 ? recoveredInr / settledClaimed : null,
+    medianDaysToSettle: days.length ? (days.length % 2 ? days[(days.length - 1) / 2] : (days[days.length / 2 - 1] + days[days.length / 2]) / 2) : null,
+  };
+}
+
 // ---------- measures ----------
 export interface Cell {
   value: number | null;
@@ -748,6 +792,7 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   earlyPaySummary: { name: 'Early payment summary (simulated)', definition: 'Over every recorded early-payment request to the simulated lender in the sandbox: how many offers are waiting for a decision and, from the practice expiry view, how many expire within 24 hours on unpaid invoices outside a payment run; how many accepted requests the payment run has not repaid yet and their simulated advance total in INR; and, over finished requests (refused, expired, declined or settled), the share settled and the median lender fee as a share of the invoice net among finished requests that carried an offer. Complete recorded counts, so no sampling range; made-up terms, no money moves, and our own fee from a lender statement is never in it.' },
   cargoInsuranceSummary: { name: 'Cargo insurance summary (simulated)', definition: 'Over every recorded cargo-insurance quote, policy and claim with the simulated partner in the sandbox: how many shipments hold a quote still valid with no policy bound yet; how many policies there are, how many are in force now and how many have ended, with the cover and premium totals in INR over the policies in force; and how many claims have been sent to the partner and their total amount in INR. Complete recorded counts, so no sampling range; the partner, its prices and policies are simulated, the OS never underwrites, holds premium or settles a claim, a claim sent is not a claim settled, and commission recorded from the partner\u2019s statement is never in it.' },
   pageRecoveryOpen: { name: 'Open recovery requests', definition: 'The remaining amount asked on open recovery cases, in INR at the recorded rate. This is not money recovered or guaranteed. A complete recorded sum, so no sampling range applies.' },
+  claimsSummary: { name: 'Claims desk summary', definition: 'Over every recorded claim against a carrier: how many are open and, from the urgent list, how many have a notice or filing deadline within 3 days or missed; the total claimed and the total recovered on settled claims, in INR at the recorded rate; and, over finished claims (settled, rejected or withdrawn), the share settled, the recovered share of what settled claims asked, and the median days from opening to settlement. Complete recorded counts, so no sampling range; a deadline here is the recorded reminder, not legal advice.' },
   tenderSummary: { name: 'Lane tender summary', definition: 'Over every recorded lane tender: how many are open; how many lanes on open tenders have no bid recorded for that lane yet; how many open tenders are due within 7 days and still have such a lane; and, over finished tenders (awarded or cancelled), the share awarded, the median number of distinct carriers with a latest bid, and the median days from opening to award. Complete recorded counts, so no sampling range; practice bids in the sandbox are simulated and counted as recorded.' },
   pageDeclinedTenders: { name: 'Tender refusals', definition: 'Recorded rejected tender responses by carrier in the last 90 days. Unanswered and expired tenders are not refusals. Complete recorded counts, so no sampling range applies.' },
   pageShipmentChanges: { name: 'Shipment changes since yesterday', definition: 'Compare the shipment projection now with the event log as recorded 24 hours earlier: shipments added, removed and newly recorded as delivered. This is not every kind of change. Complete recorded counts, so no sampling range applies.' },
