@@ -259,6 +259,16 @@ export interface CalendarRow {
   note: string;
 }
 
+/** The queues the sourcing calendar can be filtered to (#1912): needs action now is a tender
+ *  overdue or no contract in force, in the same status meanings each row already states; the
+ *  rest are one status each. Filtering changes only what is shown. */
+export type CalendarQueue = 'action' | 'due-soon' | 'open-tender' | 'planned' | 'all';
+export function filterCalendarRows<T extends { status: CalendarRow['status'] }>(rows: readonly T[], queue: CalendarQueue): T[] {
+  if (queue === 'all') return [...rows];
+  if (queue === 'action') return rows.filter((x) => x.status === 'overdue' || x.status === 'no-contract');
+  return rows.filter((x) => x.status === queue);
+}
+
 /**
  * Which lanes to tender when. A lane whose newest card ends within the horizon gets a tender-by date one lead
  * time before the card ends; an open tender stands in for its lanes; a lane with approved spend and no card in
