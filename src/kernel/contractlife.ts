@@ -369,6 +369,27 @@ export function renewalCalendar(register: RegisterContract[]): RegisterContract[
   return register.filter((r) => r.renewal).sort((a, b) => a.renewal!.noticeBy - b.renewal!.noticeBy);
 }
 
+/** Register queues (#1866): the same overdue-obligation, renewal and missed-value meanings each
+ *  register row already shows. Needs action is any of the three; the narrower queues overlap on
+ *  purpose, so a contract can sit in more than one. */
+export type ContractQueue = 'action' | 'overdue' | 'renewal' | 'missed' | 'all';
+export function filterContracts<T extends Pick<RegisterContract, 'id' | 'obligations' | 'renewal'>>(
+  register: readonly T[],
+  queue: ContractQueue,
+  flagged: ReadonlySet<string>,
+): T[] {
+  const overdue = (r: T) => r.obligations.some((o) => o.state === 'overdue');
+  const renewal = (r: T) => r.renewal != null && r.renewal.state !== 'ok';
+  const missed = (r: T) => flagged.has(r.id);
+  switch (queue) {
+    case 'overdue': return register.filter(overdue);
+    case 'renewal': return register.filter(renewal);
+    case 'missed': return register.filter(missed);
+    case 'action': return register.filter((r) => overdue(r) || renewal(r) || missed(r));
+    case 'all': return [...register];
+  }
+}
+
 /** Practice contract for the sandbox (#722 done-when): a client contract whose notice deadline has
  *  passed, an obligation of theirs overdue, and annual indexation that took effect without reaching
  *  the client's rates. Written by a person in the sandbox and marked simulated. */
