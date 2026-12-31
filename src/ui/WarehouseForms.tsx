@@ -7,7 +7,7 @@ import { useKernel } from '@/kernel/kernel';
 import { CLIENT, CLIENTS, LOC, LOCATIONS } from '@/kernel/ref';
 import { bookWmsSlot, pickListFromOrder, pickListFromRequest, pickShortfall, requestStatus, skuRatesFrom, taskRatesFrom, type WmsAsn, type WmsEvent, type WmsLine, type WmsPick, type WmsSlotKind, type WmsState } from '@/kernel/wms';
 import { locationLabel, noticeFor, typedPickId } from '@/kernel/wmsscan';
-import { practiceUnansweredRequests, practiceRequestPastWanted } from '@/kernel/wmsrequests';
+import { practiceUnansweredRequests, practiceRequestPastWanted, practiceRequestsNeedingChecking } from '@/kernel/wmsrequests';
 import { projectWh } from '@/kernel/whtwin';
 import { Btn, cx } from './bits';
 import { day } from './format';
@@ -276,8 +276,14 @@ export function Requests({ st, run, write, busy, practice = false }: FormProps &
   const k = useKernel();
   const [no, setNo] = useState<{ id: string; why: string } | null>(null);
   const asked = practice ? practiceUnansweredRequests(st, k.workspace === 'sandbox' && k.canSimulate) : [...st.requests.values()].filter((x) => requestStatus(st, x) === 'asked').sort((a, b) => a.wantedAt - b.wantedAt);
-  if (!asked.length) return null;
+  const checking = practice ? practiceRequestsNeedingChecking(st, k.workspace === 'sandbox' && k.canSimulate) : [];
+  if (!asked.length && !checking.length) return null;
   return (
+    <>
+    {checking.length > 0 && <section className="mt-2 text-[12.5px] text-amber" aria-label="Practice requests needing checking">
+      <p>Practice requests needing checking: a pick-list record does not match the request. No dispatch is confirmed.</p>
+      <ul>{checking.map((r) => <li key={r.requestId}>{st.customers.get(r.customerId)?.name} · {r.orderRef} · wanted {day(r.wantedAt)}</li>)}</ul>
+    </section>}
     <ul className="mt-2 text-[12.5px]" aria-label={practice ? "Practice requests from customers" : "Requests from customers"}>
       {asked.map((x) => {
         const list = pickListFromRequest(st, x);
@@ -306,6 +312,7 @@ export function Requests({ st, run, write, busy, practice = false }: FormProps &
         );
       })}
     </ul>
+    </>
   );
 }
 /** Correct a pick list the stock cannot fill, so what is picked can leave. */

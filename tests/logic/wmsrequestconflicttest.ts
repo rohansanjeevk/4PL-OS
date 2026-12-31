@@ -1,0 +1,20 @@
+import { ok, done } from './_ok';
+import { practiceRequestsNeedingChecking } from '../../src/kernel/wmsrequests';
+import { projectWms, sampleWms, requestPickId, type WmsEvent, type WmsPick } from '../../src/kernel/wms';
+import type { KernelEvent } from '../../src/kernel/types';
+
+const now = Date.UTC(2026, 11, 30, 12);
+let i = 0;
+const wrap = (e: WmsEvent) => ({ ...e, id: `e${i++}`, aggregateId: '_wms', shipmentId: '_wms', occurredAt: now, recordedAt: now, source: 'manual', actor: 'u1' }) as unknown as KernelEvent;
+const st = projectWms(sampleWms({ canSimulate: true, now }).map(wrap));
+const req = st.requests.get('practice-request-lumen')!;
+const pick = { pickId: requestPickId(req.requestId), customerId: req.customerId, status: 'open', simulated: true } as WmsPick;
+const withPick = (p: WmsPick) => ({ ...st, picks: new Map(st.picks).set(p.pickId, p) });
+ok('ordinary unanswered requests and matching practice picks need no collision warning', practiceRequestsNeedingChecking(st, true).length === 0 && practiceRequestsNeedingChecking(withPick(pick), true).length === 0);
+const conflict = withPick({ ...pick, customerId: 'wc-kiran' });
+ok('a different customer’s pick exposes only the request needing review', practiceRequestsNeedingChecking(conflict, true).map((r) => r.requestId).join() === req.requestId && !JSON.stringify(practiceRequestsNeedingChecking(conflict, true)).includes('wc-kiran'));
+ok('a non-practice pick also needs checking', practiceRequestsNeedingChecking(withPick({ ...pick, simulated: false }), true).some((r) => r.requestId === req.requestId));
+ok('live mode never shows the practice warning', practiceRequestsNeedingChecking(conflict, false).length === 0);
+ok('non-practice requests and customers are excluded', practiceRequestsNeedingChecking({ ...conflict, requests: new Map(conflict.requests).set(req.requestId, { ...req, simulated: false }) }, true).length === 0 && practiceRequestsNeedingChecking({ ...conflict, customers: new Map(conflict.customers).set(req.customerId, { ...conflict.customers.get(req.customerId)!, simulated: false }) }, true).length === 0);
+ok('a previously declined request is not brought back for action', practiceRequestsNeedingChecking({ ...conflict, requests: new Map(conflict.requests).set(req.requestId, { ...req, declined: { at: now, reason: 'Practice hold' } }) }, true).length === 0);
+done();
