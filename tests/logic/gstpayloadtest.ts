@@ -1,7 +1,7 @@
 // Practice GST payload drafts, called directly: sandbox only, simulated, and every stated fact is
 // checked before a draft is produced. Nothing here files or contacts a provider.
 import { ok, done } from './_ok';
-import { practiceEinvoice, practiceEway, practiceEwayCancel, practiceEwayExtend, practiceEwayUpdateVehicle, type EwayCancelInput, type EwayExtendInput, type EwayUpdateVehicleInput, type InvoiceInput, type EwayInput, type Party } from '../../src/kernel/gstpractice/payload';
+import { practiceEinvoice, practiceEinvoiceCancel, practiceEway, practiceEwayCancel, practiceEwayExtend, practiceEwayUpdateVehicle, type EinvoiceCancelInput, type EwayCancelInput, type EwayExtendInput, type EwayUpdateVehicleInput, type InvoiceInput, type EwayInput, type Party } from '../../src/kernel/gstpractice/payload';
 import { gstinCheckChar } from '../../src/kernel/gst';
 import type { ClientInvoiceState } from '../../src/kernel/billing';
 import type { ShipmentState } from '../../src/kernel/types';
@@ -137,4 +137,28 @@ ok('lifecycle drafts fail closed on missing reasons, remarks and unsupported fie
   !practiceEwayCancel('sandbox', { ...cancel, reasonCode: 'other', remarks: '' }).passesChecks &&
   !practiceEwayExtend('sandbox', { ...extend, provider: 'gsp' } as EwayExtendInput).passesChecks &&
   !practiceEwayUpdateVehicle('sandbox', { ...updateVehicle, transDocNumber: undefined }).passesChecks);
+const irnCancel: EinvoiceCancelInput = {
+  invoice, shipments: [shipment], sellerGstin: MH, irn: 'a'.repeat(64),
+  generatedAt: '2026-12-22T08:00Z', cancelRequestedAt: '2026-12-22T20:00Z',
+  reasonCode: 'duplicate', remarks: 'Same invoice generated twice',
+};
+const ic = practiceEinvoiceCancel('sandbox', irnCancel);
+ok('a valid practice IRN cancel draft is simulated and carries the reason',
+  ic.simulated && ic.passesChecks && ic.data?.action === 'cancel-irn' && ic.data?.CnlRsn === '1' &&
+  ic.data?.Irn === 'a'.repeat(64) && ic.data?.invoiceNumber === 'INV-1');
+ok('IRN cancel refuses the live workspace', (() => {
+  try { practiceEinvoiceCancel('live', irnCancel); return false; } catch { return true; }
+})());
+ok('IRN cancel refuses stale, backwards and non-UTC requests',
+  !practiceEinvoiceCancel('sandbox', { ...irnCancel, cancelRequestedAt: '2026-12-23T09:00Z' }).passesChecks &&
+  !practiceEinvoiceCancel('sandbox', { ...irnCancel, cancelRequestedAt: '2026-12-22T07:00Z' }).passesChecks &&
+  !practiceEinvoiceCancel('sandbox', { ...irnCancel, generatedAt: '2026-12-22T13:30+05:30' }).passesChecks);
+ok('IRN cancel fails closed on a bad IRN, wrong seller, unapproved invoice and unsupported fields',
+  !practiceEinvoiceCancel('sandbox', { ...irnCancel, irn: 'A'.repeat(64) }).passesChecks &&
+  !practiceEinvoiceCancel('sandbox', { ...irnCancel, irn: 'abc' }).passesChecks &&
+  !practiceEinvoiceCancel('sandbox', { ...irnCancel, sellerGstin: KA }).passesChecks &&
+  !practiceEinvoiceCancel('sandbox', { ...irnCancel, invoice: { ...invoice, status: 'draft' } as unknown as ClientInvoiceState }).passesChecks &&
+  !practiceEinvoiceCancel('sandbox', { ...irnCancel, shipments: [{ ...shipment, events: [{ ws: 'live' }] } as unknown as ShipmentState] }).passesChecks &&
+  !practiceEinvoiceCancel('sandbox', { ...irnCancel, reasonCode: 'weather' as EinvoiceCancelInput['reasonCode'] }).passesChecks &&
+  !practiceEinvoiceCancel('sandbox', { ...irnCancel, provider: 'gsp' } as EinvoiceCancelInput).passesChecks);
 done();

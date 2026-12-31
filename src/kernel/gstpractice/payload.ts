@@ -166,3 +166,33 @@ export function practiceEwayCancel(ws: Workspace, x: EwayCancelInput): Draft {
   if (e.length) return fail(e);
   return { simulated: true, passesChecks: true, errors: [], data: { action: 'cancel', ewbNo: x.ewayBillNumber, cancelRsnCode: CANCEL_REASONS[x.reasonCode], cancelRmrk: x.remarks.trim(), generatedAt: x.generatedAt, cancelRequestedAt: x.cancelRequestedAt } };
 }
+
+/** Draft cancelling a generated practice e-invoice IRN, for review only; nothing is sent anywhere.
+ *  The IRP allows cancellation within 24 hours of generation, with a stated reason. */
+export type EinvoiceCancelReason = 'duplicate' | 'data-entry-mistake' | 'order-cancelled' | 'other';
+export interface EinvoiceCancelInput {
+  invoice: ClientInvoiceState; shipments: ShipmentState[]; sellerGstin: string; irn: string;
+  generatedAt: string; cancelRequestedAt: string; reasonCode: EinvoiceCancelReason; remarks: string;
+}
+const EINVOICE_CANCEL_REASONS: Record<EinvoiceCancelReason, number> = { duplicate: 1, 'data-entry-mistake': 2, 'order-cancelled': 3, other: 4 };
+export function practiceEinvoiceCancel(ws: Workspace, x: EinvoiceCancelInput): Draft {
+  sandbox(ws); const e: string[] = [], inv = x?.invoice;
+  if (!x || unknownFields(x, ['invoice', 'shipments', 'sellerGstin', 'irn', 'generatedAt', 'cancelRequestedAt', 'reasonCode', 'remarks']).length)
+    e.push('Unsupported field; this practice draft does not model it.');
+  if (!inv || inv.status !== 'approved' || !inv.gst || inv.tax || !inv.gst.lines.length)
+    e.push('Approved GST-split practice invoice required.');
+  else {
+    if (!inv.lines.length || !Array.isArray(x.shipments) || inv.lines.some(line => !x.shipments.some(s => s.id === line.shipmentId && !!s.plan.sim && s.events.length > 0 && s.events.every(ev => ev.ws !== 'live'))))
+      e.push('Invoice lines must reference simulated sandbox shipments.');
+    if (typeof x.sellerGstin !== 'string' || gstinErrors(x.sellerGstin).length || x.sellerGstin !== inv.gst.supplierGstin)
+      e.push('Seller GSTIN must match the frozen invoice.');
+  }
+  if (typeof x?.irn !== 'string' || !/^[0-9a-f]{64}$/.test(x.irn)) e.push('The generated IRN, as 64 lower-case hex characters, is required.');
+  e.push(...reasonErrors(x?.reasonCode, EINVOICE_CANCEL_REASONS, x?.remarks));
+  const made = instant(x?.generatedAt), asked = instant(x?.cancelRequestedAt);
+  if (made === null || asked === null) e.push('Generation and cancellation times must be stated in UTC.');
+  else if (asked <= made) e.push('Cancellation must be after the IRN was generated.');
+  else if (asked - made > 24 * 60 * 60 * 1000) e.push('Generated over a day ago; cancelling the IRN needs review, not a practice draft.');
+  if (e.length) return fail(e);
+  return { simulated: true, passesChecks: true, errors: [], data: { action: 'cancel-irn', Irn: x.irn, CnlRsn: String(EINVOICE_CANCEL_REASONS[x.reasonCode]), CnlRem: x.remarks.trim(), sellerGstin: x.sellerGstin, invoiceNumber: inv.number, generatedAt: x.generatedAt, cancelRequestedAt: x.cancelRequestedAt } };
+}
