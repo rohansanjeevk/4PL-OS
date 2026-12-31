@@ -18,6 +18,7 @@ import {
   carrierInvitation,
   linkBid,
   counterDraft,
+  filterSpotOffers,
   isClosed,
   offerErrors,
   projectSpot,
@@ -31,6 +32,7 @@ import {
   type SpotBid,
   type SpotOffer,
   type SpotOfferState,
+  type SpotQueue,
 } from '@/kernel/spot';
 import { Btn, cx, Intro } from './bits';
 import { openTab } from './paths';
@@ -54,6 +56,8 @@ export function SpotPool() {
   const k = useKernel();
   const { offers, limits } = useMemo(() => projectSpot(k.events), [k.events]);
   const list = [...offers.values()].sort((a, b) => b.openedAt - a.openedAt);
+  const [queue, setQueue] = useState<SpotQueue>('all');
+  const shown = filterSpotOffers(list, queue, k.now);
   const choices: LegChoice[] = [];
   for (const load of k.loads.values()) {
     if (load.status === 'Booked' || load.status === 'Cancelled') continue;
@@ -76,10 +80,23 @@ export function SpotPool() {
         </p> ); })()}
       <SpotLimitsPanel />
       {choices.length > 0 && k.canWrite ? <NewSpotOffer choices={choices} offers={list} /> : !list.length && <p className="mt-2 text-[12.5px] text-muted">No uncovered load leg is free to offer. Plan a load in Orders first, or withdraw a tender that is already out.</p>}
+      {list.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <label className="text-[12.5px] text-muted" htmlFor="spot-queue">Show</label>
+          <select id="spot-queue" aria-label="Spot offer queue" className={input} value={queue} onChange={(e) => setQueue(e.target.value as SpotQueue)}>
+            <option value="all">All offers</option>
+            <option value="open">Open</option>
+            <option value="closingNoBid">Closing within 4 hours, no bid yet</option>
+            <option value="finished">Finished</option>
+          </select>
+          <span className="text-[12.5px] text-muted" data-testid="spot-queue-count">{shown.length} of {list.length} shown</span>
+        </div>
+      )}
       <div className="mt-3 space-y-3">
-        {list.map((o) => (
+        {shown.map((o) => (
           <SpotOfferCard key={o.id} offer={o} limits={limits} />
         ))}
+        {list.length > 0 && !shown.length && <p className="text-[12.5px] text-muted">No offers in this queue.</p>}
       </div>
     </section>
   );

@@ -106,6 +106,16 @@ export interface SpotState { offers: Map<string, SpotOfferState>; limits: SpotLi
 export const spotOfferId = (loadId: string, legSeq: number, at: number) => `spot_${hash(`${loadId}:${legSeq}:${at}`).slice(0, 10)}`;
 export const isClosed = (o: Pick<SpotOffer, 'closesAt'>, now: number) => now > o.closesAt;
 
+/** The queues the Spot loads list can be filtered to (#1844). “Closing, no bid” uses the same meaning as
+ *  the spot summary: open, no bid recorded yet, closing within 4 hours and not already closed. */
+export type SpotQueue = 'all' | 'open' | 'closingNoBid' | 'finished';
+export function filterSpotOffers<T extends Pick<SpotOfferState, 'status' | 'closesAt' | 'bids'>>(offers: readonly T[], queue: SpotQueue, now: number): T[] {
+  if (queue === 'all') return [...offers];
+  if (queue === 'open') return offers.filter((o) => o.status === 'open');
+  if (queue === 'finished') return offers.filter((o) => o.status !== 'open');
+  return Number.isFinite(now) ? offers.filter((o) => o.status === 'open' && o.bids.length === 0 && o.closesAt >= now && o.closesAt - now <= 4 * 3600_000) : [];
+}
+
 const name = (partyId: string) => PARTY[partyId]?.name ?? partyId;
 
 /** Whether a bid came from an outside agent whose mandate was withdrawn:
