@@ -8,6 +8,7 @@ import { dateFormat, numberFormat } from './intl';
 import { conv, type InvoiceState, type LegContract } from './audit';
 import type { LoadState, OrderState, TenderState } from './orders';
 import type { RecoveryState } from './recovery';
+import { dutyOffer, type DutyAssessment, type DutyFinState } from './dutyfin';
 import type { WmsAsn, WmsPallet } from './wms';
 import { CLIENT, LOC, MODE_LABEL, PARTY, canonicalRef } from './ref';
 import { CHECK_DEFINITION } from './decisioncheck';
@@ -190,6 +191,40 @@ export function spotPoolSummary(
     medianHoursToAward: median(awarded.filter((o) => o.award && Number.isFinite(o.award.at) && o.award.at >= o.openedAt).map((o) => (o.award!.at - o.openedAt) / H)),
   };
 }
+/** Duty-financing operator summary (#1824): simulated assessments and recorded practice requests only. */
+export interface DutyFinSummary {
+  assessed: number;
+  /** assessments the simulated lender makes a practice offer on (dutyOffer, counted one way only) */
+  withOffer: number;
+  /** practice offers a person has requested */
+  requested: number;
+  /** practice offers still waiting for a person to request them */
+  waiting: number;
+  /** assessments with no practice offer, with the reason beside each on the panel */
+  noOffer: number;
+  /** simulated duty total on requested offers, INR; nothing was borrowed */
+  requestedAmountInr: number;
+  /** illustrative fee total on requested offers, INR; nothing was paid */
+  requestedFeeInr: number;
+}
+export function dutyFinSummary(assessments: Iterable<DutyAssessment>, requests: ReadonlyMap<string, DutyFinState>): DutyFinSummary {
+  const seen = new Set<string>();
+  let assessed = 0, withOffer = 0, requested = 0, requestedAmountInr = 0, requestedFeeInr = 0;
+  for (const a of assessments) {
+    if (seen.has(a.id)) continue;
+    seen.add(a.id);
+    assessed++;
+    if ('refused' in dutyOffer(a)) continue;
+    withOffer++;
+    const r = requests.get(a.id);
+    if (!r) continue;
+    requested++;
+    requestedAmountInr += r.offer.amountInr;
+    requestedFeeInr += r.offer.feeInr;
+  }
+  return { assessed, withOffer, requested, waiting: withOffer - requested, noOffer: assessed - withOffer, requestedAmountInr, requestedFeeInr };
+}
+
 /** Early-payment operator summary (#1821): recorded simulated requests only, complete counts, no range. */
 export interface EarlyPaySummary {
   /** offers made and still waiting for a decision */
@@ -294,6 +329,36 @@ export function warehouseStoredAge(pallets: Iterable<Pick<WmsPallet, 'customerId
   return [...rows.values()].sort((a, b) => a.sku.localeCompare(b.sku));
 }
 
+/** Brand-returns operator summary (#1836): recorded returns only, complete counts, no range. */
+export interface BrandReturnsSummary {
+  waitingPickup: number;
+  pickupBooked: number;
+  checkedIn: number;
+  /** grade A / checked in; null when none checked in */
+  gradeAShare: number | null;
+  medianDaysToCheckIn: number | null;
+  lostOrDamaged: number;
+  lostOrDamagedInr: number;
+  claimsOpened: number;
+}
+export function brandReturnsSummary(
+  returns: Iterable<{ status: 'requested' | 'pickup booked' | 'checked in' | 'lost' | 'damaged'; requestedAt: number; checkedInAt?: number; grade?: string; valueInr: number; claimed: boolean }>,
+): BrandReturnsSummary {
+  const all = [...returns];
+  const checked = all.filter((r) => r.status === 'checked in');
+  const bad = all.filter((r) => r.status === 'lost' || r.status === 'damaged');
+  const days = checked.filter((r) => r.checkedInAt != null && Number.isFinite(r.checkedInAt) && r.checkedInAt >= r.requestedAt).map((r) => (r.checkedInAt! - r.requestedAt) / D).sort((a, b) => a - b);
+  return {
+    waitingPickup: all.filter((r) => r.status === 'requested').length,
+    pickupBooked: all.filter((r) => r.status === 'pickup booked').length,
+    checkedIn: checked.length,
+    gradeAShare: checked.length ? checked.filter((r) => r.grade === 'A').length / checked.length : null,
+    medianDaysToCheckIn: days.length ? (days.length % 2 ? days[(days.length - 1) / 2] : (days[days.length / 2 - 1] + days[days.length / 2]) / 2) : null,
+    lostOrDamaged: bad.length,
+    lostOrDamagedInr: bad.reduce((n, r) => n + (Number.isFinite(r.valueInr) && r.valueInr > 0 ? r.valueInr : 0), 0),
+    claimsOpened: bad.filter((r) => r.claimed).length,
+  };
+}
 /** Lane-tender operator summary (#1819): recorded tenders only, complete counts, no range. */
 export interface TenderSummary {
   open: number;
@@ -792,6 +857,8 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   earlyPaySummary: { name: 'Early payment summary (simulated)', definition: 'Over every recorded early-payment request to the simulated lender in the sandbox: how many offers are waiting for a decision and, from the practice expiry view, how many expire within 24 hours on unpaid invoices outside a payment run; how many accepted requests the payment run has not repaid yet and their simulated advance total in INR; and, over finished requests (refused, expired, declined or settled), the share settled and the median lender fee as a share of the invoice net among finished requests that carried an offer. Complete recorded counts, so no sampling range; made-up terms, no money moves, and our own fee from a lender statement is never in it.' },
   cargoInsuranceSummary: { name: 'Cargo insurance summary (simulated)', definition: 'Over every recorded cargo-insurance quote, policy and claim with the simulated partner in the sandbox: how many shipments hold a quote still valid with no policy bound yet; how many policies there are, how many are in force now and how many have ended, with the cover and premium totals in INR over the policies in force; and how many claims have been sent to the partner and their total amount in INR. Complete recorded counts, so no sampling range; the partner, its prices and policies are simulated, the OS never underwrites, holds premium or settles a claim, a claim sent is not a claim settled, and commission recorded from the partner\u2019s statement is never in it.' },
   pageRecoveryOpen: { name: 'Open recovery requests', definition: 'The remaining amount asked on open recovery cases, in INR at the recorded rate. This is not money recovered or guaranteed. A complete recorded sum, so no sampling range applies.' },
+  dutyFinSummary: { name: 'Duty financing summary (simulated)', definition: 'Over the simulated duty assessments shown in the sandbox: how many the simulated lender makes a practice offer on (the same dutyOffer check as each row, so the summary and the rows never disagree), how many of those a person has requested, how many still wait, and how many get no practice offer; with the simulated duty total and illustrative fee total on the requested offers. Complete recorded counts, so no sampling range; requesting sends, borrows and pays nothing, and no margin, cost or revenue is in it.' },
+  brandReturnsSummary: { name: 'Brand returns summary', definition: 'Over every recorded brand return: how many wait for pickup and how many have a pickup booked but no check-in; over checked-in returns, the share graded A and the median days from request to check-in; and how many are recorded lost or damaged, their item value in INR, and how many of those have a carrier claim opened. Complete recorded counts, so no sampling range; a held refund or replacement message is not sent, and a claim opened is not a claim settled.' },
   claimsSummary: { name: 'Claims desk summary', definition: 'Over every recorded claim against a carrier: how many are open and, from the urgent list, how many have a notice or filing deadline within 3 days or missed; the total claimed and the total recovered on settled claims, in INR at the recorded rate; and, over finished claims (settled, rejected or withdrawn), the share settled, the recovered share of what settled claims asked, and the median days from opening to settlement. Complete recorded counts, so no sampling range; a deadline here is the recorded reminder, not legal advice.' },
   tenderSummary: { name: 'Lane tender summary', definition: 'Over every recorded lane tender: how many are open; how many lanes on open tenders have no bid recorded for that lane yet; how many open tenders are due within 7 days and still have such a lane; and, over finished tenders (awarded or cancelled), the share awarded, the median number of distinct carriers with a latest bid, and the median days from opening to award. Complete recorded counts, so no sampling range; practice bids in the sandbox are simulated and counted as recorded.' },
   pageDeclinedTenders: { name: 'Tender refusals', definition: 'Recorded rejected tender responses by carrier in the last 90 days. Unanswered and expired tenders are not refusals. Complete recorded counts, so no sampling range applies.' },
