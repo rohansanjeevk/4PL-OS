@@ -1,0 +1,39 @@
+// Measuring Claude's look (#1448) without live calls: stand-in replies are scored exactly as a live round would be —
+// rules alone, look alone, both together, false alarms on in-order cases, each with a 95% Wilson range. The reply is
+// read through readLook, so an unreadable or unshown reply counts the same way it would in the app. Nothing here calls
+// a model; a live round supplies real replies, cost and time from the owner/key session.
+import { readLook } from './checker';
+
+export interface LookCase { kind: string; planted: boolean; rulesCaught: boolean; reply: unknown; facts: string }
+export interface Rate { caught: number; of: number; pct: number; lo: number; hi: number }
+export interface LookScore {
+  kinds: { kind: string; planted: number; rules: Rate; look: Rate; both: Rate }[];
+  planted: { rules: Rate; look: Rate; both: Rate };
+  falseAlarms: { rules: Rate; look: Rate; both: Rate };
+  unreadable: number;
+}
+const rate = (caught: number, of: number): Rate => {
+  if (!of) return { caught, of, pct: 0, lo: 0, hi: 0 };
+  const p = caught / of, z = 1.96, d = 1 + (z * z) / of;
+  const mid = (p + (z * z) / (2 * of)) / d;
+  const half = (z * Math.sqrt((p * (1 - p)) / of + (z * z) / (4 * of * of))) / d;
+  const pc = (x: number) => Math.round(Math.max(0, Math.min(1, x)) * 1000) / 10;
+  return { caught, of, pct: pc(p), lo: pc(mid - half), hi: pc(mid + half) };
+};
+export function scoreLookReplies(cases: readonly LookCase[]): LookScore {
+  const scored = cases.map((c) => {
+    const faults = readLook(c.reply, c.facts);
+    return { ...c, lookCaught: (faults?.length ?? 0) > 0, unreadable: faults === null };
+  });
+  const tally = (rows: typeof scored) => ({
+    rules: rate(rows.filter((r) => r.rulesCaught).length, rows.length),
+    look: rate(rows.filter((r) => r.lookCaught).length, rows.length),
+    both: rate(rows.filter((r) => r.rulesCaught || r.lookCaught).length, rows.length),
+  });
+  const planted = scored.filter((c) => c.planted);
+  const kinds = [...new Set(planted.map((c) => c.kind))].sort().map((kind) => {
+    const rows = planted.filter((c) => c.kind === kind);
+    return { kind, planted: rows.length, ...tally(rows) };
+  });
+  return { kinds, planted: tally(planted), falseAlarms: tally(scored.filter((c) => !c.planted)), unreadable: scored.filter((c) => c.unreadable).length };
+}
