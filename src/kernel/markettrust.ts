@@ -16,6 +16,19 @@ export function practiceTrustCheck(provider: string, at: number): Extract<Practi
 export const PRACTICE_TRUST_EVENT_FAMILY: Record<PracticeTrustEvent['type'], FamilyId> = { PRACTICE_LISTING_CHECKED: 'quotes', PRACTICE_AWARD_SHIPMENT_LINKED: 'quotes' };
 type Event = { id: string; type: string; actor: string; recordedAt: number; ws?: string } & Record<string, unknown>;
 export interface PracticeRating { provider: string; count: number; onTime: number; lo: number; hi: number; shipmentIds: string[] }
+/** A practice delivery is usable only when its actual milestone was already recorded at the review time. */
+export function practiceTrustShipmentEligible(s: ShipmentState, at: number): boolean {
+  return Number.isFinite(at) && !!s.plan.sim && s.events.length > 0 && s.events.every(x => x.ws !== 'live') &&
+    s.actualDelivery != null && Number.isFinite(s.actualDelivery) && s.actualDelivery <= at &&
+    s.events.some(x => x.type === 'MILESTONE' && x.classifier === 'ACT' && x.at === s.actualDelivery && x.recordedAt <= at) && Number.isFinite(s.plannedEta);
+}
+
+/** The sandbox picker offers only eligible shipments not already used by any practice provider. */
+export function practiceTrustLinkableShipments(ships: Iterable<ShipmentState>, ratings: readonly PracticeRating[], at: number, canSimulate: boolean): ShipmentState[] {
+  if (!canSimulate) return [];
+  const linked = new Set(ratings.flatMap(r => r.shipmentIds));
+  return [...ships].filter(s => !linked.has(s.id) && practiceTrustShipmentEligible(s, at));
+}
 /** Only sample listings and sample awards, linked explicitly to completed simulated shipments, contribute. */
 export function projectPracticeTrust<T extends { id: string; type: string; actor: string; recordedAt: number; ws?: string }>(events: readonly T[], ships: ReadonlyMap<string, ShipmentState>, now: number) {
   const history: Event[] = [], knownProviders = new Set<string>(), checks = new Map<string, { gst: boolean; insurance: number; licence: number }>();
@@ -39,7 +52,7 @@ export function projectPracticeTrust<T extends { id: string; type: string; actor
       if (r?.sample && !r.closed && q?.sample && (r.kind === 'spot' || r.kind === 'contract') && Number.isFinite(amount) && amount <= Number.MAX_SAFE_INTEGER / 100 && datesValid && pct(e.feePct) && pct(e.gstPct) && Number.isFinite(q.validTo) && q.validTo >= e.recordedAt && q.lines.length === r.lanes.length && !quoteErrors(q.lines, r).length && q.lines.every(l => { const lane = r.lanes[l.lane]; return !!lane && Number.isFinite(lane.volume) && lane.volume > 0 && units[lane.unit] === l.unit && ['once', 'week', 'month'].includes(lane.per) && (r.kind !== 'spot' || lane.per === 'once'); }) && !state.received.get(requestId)?.some(other => other.provider === q.provider && other.version > q.version) && ![...awards.values()].some(a => a.requestId === requestId)) awards.set(e.id, { provider: q.provider, at: e.recordedAt, requestId });
     } else if (e.type === 'PRACTICE_AWARD_SHIPMENT_LINKED') {
       const awardId = typeof e.awardId === 'string' ? e.awardId : '', shipmentId = typeof e.shipmentId === 'string' ? e.shipmentId : '', a = awards.get(awardId), s = ships.get(shipmentId);
-      if (a && a.at <= e.recordedAt && s?.plan.sim && s.events.length && s.events.every(x => x.ws !== 'live') && s.actualDelivery != null && Number.isFinite(s.actualDelivery) && s.actualDelivery <= e.recordedAt && s.events.some(x => x.type === 'MILESTONE' && x.classifier === 'ACT' && x.at === s.actualDelivery && x.recordedAt <= e.recordedAt) && Number.isFinite(s.plannedEta) && !linkedShipments.has(shipmentId)) { linked.set(shipmentId, a.provider); linkedShipments.add(shipmentId); }
+      if (a && a.at <= e.recordedAt && s && practiceTrustShipmentEligible(s, e.recordedAt) && !linkedShipments.has(shipmentId)) { linked.set(shipmentId, a.provider); linkedShipments.add(shipmentId); }
     }
     history.push(e);
   }
