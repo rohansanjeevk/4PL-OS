@@ -8,6 +8,11 @@ import type { ShipmentState } from './types';
 export type PracticeTrustEvent =
   | { type: 'PRACTICE_LISTING_CHECKED'; provider: string; gstSample: boolean; insuranceUntil: number; licenceUntil: number }
   | { type: 'PRACTICE_AWARD_SHIPMENT_LINKED'; awardId: string; shipmentId: string };
+/** A made-up 30-day check based on the supplied sandbox clock, never a real verification. */
+export function practiceTrustCheck(provider: string, at: number): Extract<PracticeTrustEvent, { type: 'PRACTICE_LISTING_CHECKED' }> {
+  const until = at + 30 * 864e5;
+  return { type: 'PRACTICE_LISTING_CHECKED', provider, gstSample: true, insuranceUntil: until, licenceUntil: until };
+}
 export const PRACTICE_TRUST_EVENT_FAMILY: Record<PracticeTrustEvent['type'], FamilyId> = { PRACTICE_LISTING_CHECKED: 'quotes', PRACTICE_AWARD_SHIPMENT_LINKED: 'quotes' };
 type Event = { id: string; type: string; actor: string; recordedAt: number; ws?: string } & Record<string, unknown>;
 export interface PracticeRating { provider: string; count: number; onTime: number; lo: number; hi: number; shipmentIds: string[] }
