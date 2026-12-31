@@ -14,7 +14,7 @@ export function projectPracticeEdiRejections(events: readonly KernelEvent[]) {
   return events.filter((e): e is Extract<KernelEvent, { type: 'PRACTICE_EDI_REJECTED' }> => e.type === 'PRACTICE_EDI_REJECTED' && e.ws !== 'live').sort((a, b) => b.recordedAt - a.recordedAt);
 }
 
-export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic' | 'x12-990' | 'x12-945' | 'x12-856' | 'x12-940';
+export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic' | 'x12-990' | 'x12-945' | 'x12-856' | 'x12-940' | 'x12-204';
 export interface PracticeEdiResult {
   format: string;
   status: 'ok' | 'rejected';
@@ -53,6 +53,17 @@ export interface PracticeEdiResult {
     requestedShipDate: string;
     items: { line: number; productId: string; quantityOrdered: number; unit: 'EA' }[];
     totalUnits: number;
+    simulated: true;
+  };
+  /** A load tender for human review, never a booking, award, staging item or event. */
+  loadTenderCandidate?: {
+    carrierCode: string;
+    loadId: string;
+    purchaseOrder: string;
+    paymentMethod: 'PP';
+    stops: { sequence: number; role: 'load' | 'unload'; party: string; date: string; weight: number; weightUnit: 'L'; pieces: number }[];
+    totalWeight: number;
+    totalPieces: number;
     simulated: true;
   };
 }
@@ -102,6 +113,14 @@ export function practiceEdiSample(workspace: Workspace, kind: PracticeEdiKind): 
     'W05*N*SIM-ORDER-940', 'N9*PO*SIM-PO-940', 'G62*10*20261218', 'N1*ST*SIMULATED SHIP-TO',
     'LX*1', 'W01*10*EA*SK*SIM-SKU-001', 'LX*2', 'W01*5*EA*SK*SIM-SKU-002',
     'W03*15', 'SE*11*1001', 'GE*1*905', 'IEA*1*000000905',
+  ].join('~\n') + '~' };
+  if (kind === 'x12-204') return { name: 'simulated-load-tender-204.edi', simulated: true, text: [
+    'ISA*00*          *00*          *02*LBD            *ZZ*4PLOS          *261216*0600*U*00401*000000905*0*P*>',
+    'GS*SM*LBD*4PLOS*20261216*0600*905*X*004010', 'ST*204*1001',
+    'B2**LBD**SIM-LOAD-204**PP', 'B2A*00', 'L11*SIM-PO-204*PO',
+    'S5*1*LD*1500*L*15*PC', 'G62*37*20261218', 'N1*SH*SIMULATED SHIP-FROM',
+    'S5*2*UL*1500*L*15*PC', 'G62*53*20261220', 'N1*CN*SIMULATED SHIP-TO',
+    'L3*1500*G', 'SE*12*1001', 'GE*1*905', 'IEA*1*000000905',
   ].join('~\n') + '~' };
   if (kind === 'x12-210') return { name: 'simulated-invoice-210.edi', simulated: true, text: [
     'ISA*00*          *00*          *02*LBD            *ZZ*4PLOS          *261216*0600*U*00401*000000905*0*P*>',
@@ -274,6 +293,74 @@ function readPractice940(segments: Seg[]): PracticeEdiResult {
   };
 }
 
+/**
+ * A narrow synthetic 204: ST, B2, B2A, L11 (purchase order), two or more S5/G62/N1 stops
+ * (load first, unload last), L3, SE, and nothing else. Only the purpose, payment, reference,
+ * stop, date, party, weight and piece codes in the sample are read; every other segment,
+ * element or code is refused for review rather than guessed. The loaded and unloaded weights
+ * must each match the L3 total and the loaded and unloaded pieces must match each other.
+ * The result is a load-tender candidate for a person: no event, staging item, booking or
+ * award is produced.
+ */
+function readPractice204(segments: Seg[]): PracticeEdiResult {
+  const reject = (reason: string): PracticeEdiResult => ({ format: 'X12 204', status: 'rejected', reason, events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } });
+  if (!/^ST,B2,B2A,L11,(S5,G62,N1,){2,}L3,SE$/.test(segments.map(tag).join(',')))
+    return reject('Practice 204 supports only ST, B2, B2A, L11, S5, G62, N1, L3 and SE; other segments need review.');
+  if (segments.some(s => s.some(e => e.length > 1 && e.slice(1).some(c => c.trim()))))
+    return reject('Practice 204 does not support component elements; they need review.');
+  const extra = (s: Seg, from: number) => s.slice(from).some(e => e.some(c => c.trim()));
+  const whole = (v: string) => (/^[1-9]\d*$/.test(v) && Number.isSafeInteger(Number(v)) ? Number(v) : 0);
+  const id = (v: string) => /^[A-Za-z0-9][A-Za-z0-9-]{0,29}$/.test(v);
+  const b2 = segments[1], carrierCode = el(b2, 2), loadId = el(b2, 4);
+  if (el(b2, 1) || !/^[A-Z]{2,4}$/.test(carrierCode) || el(b2, 3) || !id(loadId) || el(b2, 5) || el(b2, 6) !== 'PP' || extra(b2, 7))
+    return reject('Unsupported or incomplete B2 header.');
+  if (el(segments[2], 1) !== '00' || extra(segments[2], 2))
+    return reject('Practice 204 reads only an original tender (B2A 00); updates and cancellations need review.');
+  const l11 = segments[3], purchaseOrder = el(l11, 1);
+  if (!id(purchaseOrder) || purchaseOrder === loadId || el(l11, 2) !== 'PO' || extra(l11, 3))
+    return reject('Unsupported or incomplete L11 purchase order.');
+  const stops: NonNullable<PracticeEdiResult['loadTenderCandidate']>['stops'] = [];
+  for (let i = 4; i < segments.length - 2; i += 3) {
+    const s5 = segments[i], g62 = segments[i + 1], n1 = segments[i + 2];
+    const sequence = stops.length + 1, code = el(s5, 2), weight = whole(el(s5, 3)), pieces = whole(el(s5, 5));
+    const date = el(g62, 2), party = el(n1, 2);
+    const day = /^(\d{4})(\d{2})(\d{2})$/.exec(date);
+    const when = day ? new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3]))) : null;
+    if (whole(el(s5, 1)) !== sequence || (code !== 'LD' && code !== 'UL') || !weight || el(s5, 4) !== 'L'
+      || !pieces || el(s5, 6) !== 'PC' || extra(s5, 7)
+      || el(g62, 1) !== (code === 'LD' ? '37' : '53') || extra(g62, 3)
+      || !when || when.getUTCFullYear() !== Number(day![1]) || when.getUTCMonth() !== Number(day![2]) - 1 || when.getUTCDate() !== Number(day![3])
+      || (stops.length > 0 && date < stops[stops.length - 1].date.replaceAll('-', ''))
+      || el(n1, 1) !== (code === 'LD' ? 'SH' : 'CN') || !/^[A-Za-z0-9][A-Za-z0-9 .&-]{0,59}$/.test(party) || extra(n1, 3))
+      return reject('Unsupported or incomplete S5/G62/N1 stop detail.');
+    const stop = {
+      sequence, role: code === 'LD' ? 'load' as const : 'unload' as const, party,
+      date: `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`, weight, weightUnit: 'L' as const, pieces,
+    };
+    if (stops.some(s => s.role === stop.role && s.party === stop.party && s.date === stop.date))
+      return reject('Practice 204 stops must not repeat the same role, party and date.');
+    stops.push(stop);
+  }
+  if (stops[0].role !== 'load' || stops[stops.length - 1].role !== 'unload')
+    return reject('Practice 204 stops must start with a load and end with an unload.');
+  const l3 = segments[segments.length - 2], totalWeight = whole(el(l3, 1));
+  if (!totalWeight || el(l3, 2) !== 'G' || extra(l3, 3)) return reject('Unsupported or incomplete L3 total.');
+  const sum = (role: 'load' | 'unload', field: 'weight' | 'pieces') =>
+    stops.filter(s => s.role === role).reduce((total, s) => total + s[field], 0);
+  if (sum('load', 'weight') !== totalWeight || sum('unload', 'weight') !== totalWeight)
+    return reject('L3 total does not match the loaded and unloaded stop weights.');
+  if (sum('load', 'pieces') !== sum('unload', 'pieces'))
+    return reject('Loaded and unloaded stop pieces do not match.');
+  return {
+    format: 'X12 204', status: 'ok', events: [], staging: null,
+    counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 },
+    loadTenderCandidate: {
+      carrierCode, loadId, purchaseOrder, paymentMethod: 'PP', stops,
+      totalWeight, totalPieces: sum('load', 'pieces'), simulated: true,
+    },
+  };
+}
+
 /** Reuse the server's validated parser and matching rules; nothing is stored or sent here. */
 export function readPracticeEdi(workspace: Workspace, name: string, text: string, ships: Map<string, ShipmentState>, now: number, loads: readonly LoadState[] = []): PracticeEdiResult {
   requireSandbox(workspace);
@@ -310,6 +397,11 @@ export function readPracticeEdi(workspace: Workspace, name: string, text: string
           return { format: 'X12 940', status: 'rejected', reason: 'Practice 940 requires exactly one transaction.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
         return readPractice940(interchange.messages[0].segs);
       }
+      if (interchange.messages.some(m => m.type === '204')) {
+        if (interchange.messages.length !== 1)
+          return { format: 'X12 204', status: 'rejected', reason: 'Practice 204 requires exactly one transaction.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+        return readPractice204(interchange.messages[0].segs);
+      }
     } catch { /* Let the shared parser report malformed envelope details below. */ }
   }
   const result = ingest(name, text, ships, now);
@@ -336,7 +428,7 @@ export function readPracticeEdi(workspace: Workspace, name: string, text: string
     return { ...result, events };
   }
   if (result.format !== 'IFTSTA' && result.format !== 'X12 214')
-    return { format: result.format, status: 'rejected', reason: result.reason ?? 'Only IFTSTA, X12 214, INVOIC, X12 210, X12 990, X12 945, X12 856 and X12 940 files are supported in this practice reader.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+    return { format: result.format, status: 'rejected', reason: result.reason ?? 'Only IFTSTA, X12 214, INVOIC, X12 210, X12 990, X12 945, X12 856, X12 940 and X12 204 files are supported in this practice reader.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
   const events = result.events.filter((e) => e.type === 'MILESTONE').map((e) => {
     const { ws: _ws, ...sandboxEvent } = e;
     return { ...sandboxEvent, source: 'sim' as const, note: `Simulated practice EDI: ${e.note ?? name}` } as KernelEvent;
