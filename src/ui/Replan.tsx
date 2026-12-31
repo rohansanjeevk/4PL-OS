@@ -10,7 +10,7 @@ import { projectWeather } from '@/kernel/weather';
 import { roadTimeSettings } from '@/kernel/roadtime';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import type { OrderState } from '@/kernel/orders';
-import { approvalSteps, DEFAULT_REPLAN_THRESHOLDS, planGroups, projectReplan, thresholdErrors, tripApproved, truckSet, type PlanGroup, type PlanTotals, type ProposalState, type ProposedTrip, type ReplanThresholds } from '@/kernel/replan';
+import { approvalSteps, DEFAULT_REPLAN_THRESHOLDS, filterDecided, planGroups, projectReplan, thresholdErrors, tripApproved, truckSet, type DecidedQueue, type PlanGroup, type PlanTotals, type ProposalState, type ProposedTrip, type ReplanThresholds } from '@/kernel/replan';
 import { Btn, cx, Intro, PageHead } from './bits';
 import { Def } from './Explore';
 import { abs } from './format';
@@ -33,6 +33,9 @@ export function ReplanView() {
   const fp = new Map(groups.map((g) => [g.key, g.fingerprint]));
   const open = st.proposals.filter((p) => p.status === 'open');
   const decided = st.proposals.filter((p) => p.status !== 'open');
+  const [queue, setQueue] = useState<DecidedQueue>('all');
+  const inQueue = filterDecided(decided, queue);
+  const shownDecided = inQueue.slice(0, 30);
   return (
     <div className="scroll-y h-full text-body" aria-label="Re-planning">
       <PageHead
@@ -59,6 +62,24 @@ export function ReplanView() {
       {decided.length > 0 && (
         <section className="mt-4" aria-label="Decided proposals">
           <h2 className="text-section font-semibold">Decided</h2>
+          <div className="mt-2 flex flex-wrap items-center gap-1">
+            {(
+              [
+                ['approved', 'Approved'],
+                ['turned down', 'Turned down'],
+                ['all', 'All decided'],
+              ] as const
+            ).map(([v, label]) => (
+              <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+            <span className="ml-auto text-[12px] text-muted" data-testid="replan-decided-queue-count">
+              {inQueue.length} of {decided.length} shown{inQueue.length > shownDecided.length ? `, first ${shownDecided.length}` : ''}
+            </span>
+          </div>
+          {!inQueue.length && <p className="mt-2 text-muted">No decided proposals in this queue.</p>}
+          <div className="overflow-x-auto">
           <table className="mt-1 text-[12.5px]">
             <thead className="text-left text-[11.5px] text-muted">
               <tr>
@@ -69,7 +90,7 @@ export function ReplanView() {
               </tr>
             </thead>
             <tbody>
-              {decided.slice(0, 30).map((p) => (
+              {shownDecided.map((p) => (
                 <tr key={p.id} className="border-t border-line2" data-testid="replan-decided">
                   <td className="py-1 pr-3">{abs(p.raisedAt)}</td>
                   <td className="pr-3">
@@ -84,6 +105,7 @@ export function ReplanView() {
               ))}
             </tbody>
           </table>
+          </div>
         </section>
       )}
       <p className="mt-4 text-small text-muted">
