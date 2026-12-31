@@ -587,6 +587,35 @@ ok('211 requires exactly one transaction', refused211(sample211.text.replace('GE
 ok('211 damaged envelope is refused, not partly read', refused211(sample211.text.replace('SE*13', 'SE*14'))
   && refused211(sample211.text.replace('IEA*1*000000905', 'IEA*1*000000999')));
 
+
+// ---------- edi/practice: EDIFACT IFTSAI forwarding schedule ----------
+const sampleIftsai = practiceEdiSample('sandbox', 'iftsai');
+ok('IFTSAI sample is a simulated forwarding schedule', sampleIftsai.name === 'simulated-forwarding-schedule-iftsai.edi' && sampleIftsai.simulated === true && sampleIftsai.text.includes('IFTSAI:D:00B:UN'));
+ok('live workspace cannot get or read the IFTSAI sample', throws(() => practiceEdiSample('live', 'iftsai')) && throws(() => readPracticeEdi('live', sampleIftsai.name, sampleIftsai.text, noShips, now)));
+const readIftsai = (text: string): PracticeEdiResult => readEdi(sampleIftsai.name, text);
+const iftsai = readIftsai(sampleIftsai.text);
+ok('IFTSAI returns a reviewable schedule candidate only', iftsai.status === 'ok' && iftsai.format === 'IFTSAI' && iftsai.events.length === 0 && iftsai.staging === null && !iftsai.tenderCandidate && !iftsai.dispatchCandidate && !iftsai.shipNoticeCandidate && !iftsai.shippingOrderCandidate && !iftsai.loadTenderCandidate && !iftsai.despatchAdviceCandidate && !iftsai.transportInstructionCandidate && !iftsai.functionalAckCandidate && !iftsai.oceanStatusCandidate && !iftsai.applicationErrorCandidate && !iftsai.consolidationSummaryCandidate && !iftsai.billOfLadingCandidate
+  && JSON.stringify(iftsai.counts) === JSON.stringify({ milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 }));
+ok('IFTSAI candidate carries voyage, carrier, ports and dates', JSON.stringify(iftsai.scheduleCandidate) === JSON.stringify({
+  documentId: 'SIM-SCHEDULE-001', documentDate: '2026-12-16', voyage: 'SIMVOY1', mode: 'maritime', carrier: 'SIMULATED CARRIER',
+  loadPort: { code: 'INNSA', name: 'SIMULATED LOAD PORT' }, dischargePort: { code: 'INMUN', name: 'SIMULATED DISCHARGE PORT' },
+  departureDate: '2026-12-18', arrivalDate: '2026-12-20', simulated: true,
+}));
+const refusedIftsai = (text: string) => { const r = readIftsai(text); return r.status === 'rejected' && r.events.length === 0 && r.staging === null && !r.scheduleCandidate && !!r.reason; };
+ok('IFTSAI extra or unknown segment is refused', refusedIftsai(sampleIftsai.text.replace('UNT+10', "ZZZ+XX'\nUNT+11"))
+  && refusedIftsai(sampleIftsai.text.replace('TDT+20', 'ZZZ+20')));
+ok('IFTSAI unsupported header, dates or carriage is refused', refusedIftsai(sampleIftsai.text.replace('BGM+751', 'BGM+752'))
+  && refusedIftsai(sampleIftsai.text.replace('IFTSAI:D:00B', 'IFTSAI:D:99B'))
+  && refusedIftsai(sampleIftsai.text.replace('DTM+132:20261220', 'DTM+132:20261217'))
+  && refusedIftsai(sampleIftsai.text.replace('TDT+20+SIMVOY1+1', 'TDT+20+SIMVOY1+3')));
+ok('IFTSAI incomplete carrier or ports are refused', refusedIftsai(sampleIftsai.text.replace('NAD+CA', 'NAD+CZ'))
+  && refusedIftsai(sampleIftsai.text.replace('LOC+11+INMUN', 'LOC+11+INNSA'))
+  && refusedIftsai(sampleIftsai.text.replace('SIMULATED DISCHARGE PORT', '')));
+const secondIftsai = sampleIftsai.text.slice(sampleIftsai.text.indexOf('UNH+SAI1000'), sampleIftsai.text.indexOf('UNZ+1'));
+ok('IFTSAI requires exactly one message', refusedIftsai(sampleIftsai.text.replace('UNZ+1+15908', `${secondIftsai}UNZ+2+15908`)));
+ok('IFTSAI damaged envelope is refused, not partly read', refusedIftsai(sampleIftsai.text.replace('UNT+10', 'UNT+11'))
+  && refusedIftsai(sampleIftsai.text.replace('UNZ+1+15908', 'UNZ+1+99999')));
+
 // ---------- edi/practice: rejection projection ----------
 const rejection = (id: string, recordedAt: number, extra: Partial<KernelEvent> = {}): KernelEvent =>
   ({ id, aggregateId: ship.id, shipmentId: ship.id, type: 'PRACTICE_EDI_REJECTED', name: 'bad.edi', format: 'X12', reason: `why ${id}`, occurredAt: recordedAt, recordedAt, source: 'sim', actor: 'sim', ...extra } as KernelEvent);
