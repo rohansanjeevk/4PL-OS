@@ -3,9 +3,9 @@ import { useKernel } from '@/kernel/kernel';
 import { CLIENTS, PARTIES } from '@/kernel/ref';
 import { indexErrors, volumeRebates } from '@/kernel/findings';
 import {
-  contractRecordErrors, contractRegister, missedValue, obligationErrors, practiceContract,
+  contractRecordErrors, contractRegister, filterContracts, missedValue, obligationErrors, practiceContract,
   projectContractLife, renewalCalendar,
-  type ContractKind, type ContractRecord, type Obligation,
+  type ContractKind, type ContractQueue, type ContractRecord, type Obligation,
 } from '@/kernel/contractlife';
 import { Btn, cx, Intro, PageHead } from './bits';
 
@@ -21,6 +21,7 @@ export function ContractLife() {
   const k = useKernel();
   const [msg, setMsg] = useState('');
   const [sel, setSel] = useState<string | null>(null);
+  const [queue, setQueue] = useState<ContractQueue>('all');
   const state = useMemo(() => projectContractLife(k.events), [k.events]);
   const register = useMemo(
     () => contractRegister({ clientContracts: k.clientContracts, rateCards: [...k.rateCards.values()], state, now: k.now }),
@@ -39,7 +40,8 @@ export function ContractLife() {
   }, [register, ships, k.invoices, k.rateCards, k.contractFor, k.fxEntries, k.clientRates, k.now, k.workspace]);
   const calendar = renewalCalendar(register);
   const overdue = register.flatMap((r) => r.obligations.filter((o) => o.state === 'overdue').map((o) => ({ r, o })));
-  const chosen = register.find((r) => r.id === sel) ?? register[0];
+  const shown = filterContracts(register, queue, new Set(missed.flags.map((f) => f.contractId)));
+  const chosen = shown.find((r) => r.id === sel) ?? shown[0] ?? register.find((r) => r.id === sel) ?? register[0];
   const canRecord = k.canWrite && k.can('CONTRACT_RECORD_SET');
   const canOblige = k.canWrite && k.can('CONTRACT_OBLIGATION_SET');
 
@@ -158,12 +160,24 @@ export function ContractLife() {
       </div>
 
       <h2 className="mt-4 text-section font-semibold">Register ({register.length})</h2>
+      {register.length > 0 && (
+        <div className="mt-1 flex flex-wrap items-center gap-1">
+          {([['action', 'Needs action'], ['overdue', 'Overdue obligations'], ['renewal', 'Renewal notice'], ['missed', 'Missed value'], ['all', 'All contracts']] as const).map(([v, label]) => (
+            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto self-center text-[12px] text-muted" data-testid="contract-queue-count">
+            {shown.length} of {register.length} shown
+          </span>
+        </div>
+      )}
       {register.length === 0 ? (
         <p className="mt-1 text-muted">No contracts yet. Client contracts and carrier rate cards appear here by themselves; record a carrier or warehouse agreement below.</p>
       ) : (
         <div className="mt-1 grid gap-2 lg:grid-cols-2">
           <ul className="space-y-1">
-            {register.map((r) => (
+            {shown.map((r) => (
               <li key={r.id}>
                 <button
                   onClick={() => setSel(r.id)}
@@ -179,6 +193,7 @@ export function ContractLife() {
                 </button>
               </li>
             ))}
+            {!shown.length && <li className="text-muted">No contract in this queue.</li>}
           </ul>
           {chosen && (
             <section className="rounded-[4px] border border-line bg-raise p-3" aria-label={chosen.title}>
