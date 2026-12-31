@@ -23,6 +23,7 @@ export function PracticeEdi() {
   const [oceanMessage, setOceanMessage] = useState('');
   const [aperakMessage, setAperakMessage] = useState('');
   const [ifcsumMessage, setIfcsumMessage] = useState('');
+  const [bolMessage, setBolMessage] = useState('');
   const rejections = useMemo(() => projectPracticeEdiRejections(k.events), [k.events]);
   if (!k.canSimulate) return null;
   const options = [...k.shipments.values()].filter(s => !!s.plan.sim && s.events.every(e => e.ws !== 'live'));
@@ -261,6 +262,31 @@ export function PracticeEdi() {
       setIfcsumMessage(`Simulated EDIFACT IFCSUM consolidation summary: document ${c.documentId} dated ${c.documentDate}, journey ${c.journeyId} by ${c.mode}, equipment ${c.equipment.id} (${c.equipment.type}). Consignments: ${items}. Total ${c.totalPackages} CT, ${c.totalGrossWeightKg} kg. Review only: nothing was recorded, and no consolidation or staging item was recorded.`);
     } catch (e) { setIfcsumMessage(`Sample refused: ${(e as Error).message}`); }
   };
+  const preview211 = () => {
+    setBolMessage('');
+    try {
+      const file = sources.practiceEdi.sample(k.workspace, 'x12-211');
+      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, Date.now(), [...k.loads.values()]);
+      const c = result.billOfLadingCandidate;
+      if (result.status !== 'ok' || result.format !== 'X12 211' || !c?.simulated || result.events.length || result.staging
+        || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate || result.transportInstructionCandidate || result.functionalAckCandidate || result.oceanStatusCandidate || result.applicationErrorCandidate || result.consolidationSummaryCandidate
+        || result.counts.milestones || result.counts.staged || result.counts.ignored || result.counts.known || result.counts.invoices
+        || !/^[A-Z]{2,4}$/.test(c.carrierCode) || c.paymentMethod !== 'PP' || !c.billOfLading
+        || !/^\d{4}-\d{2}-\d{2}$/.test(c.date) || new Date(`${c.date}T00:00:00Z`).toISOString().slice(0, 10) !== c.date
+        || !/^([01]\d|2[0-3])[0-5]\d$/.test(c.time) || !c.carrierReference || c.carrierReference === c.billOfLading
+        || !c.purchaseOrder || c.purchaseOrder === c.billOfLading || c.purchaseOrder === c.carrierReference
+        || !c.shipper || !c.consignee || c.shipper === c.consignee
+        || !c.lines.length || c.lines.some((x, i) => x.line !== i + 1 || !x.description || x.packageType !== 'CT'
+          || !Number.isSafeInteger(x.quantity) || x.quantity < 1 || !Number.isSafeInteger(x.weightKg) || x.weightKg < 1
+          || !/^\d{2,3}$/.test(x.freightClass))
+        || new Set(c.lines.map(x => x.description)).size !== c.lines.length
+        || c.totalQuantity !== c.lines.reduce((sum, x) => sum + x.quantity, 0)
+        || c.totalWeightKg !== c.lines.reduce((sum, x) => sum + x.weightKg, 0))
+        throw new Error(result.reason ?? 'The sample does not read as one review candidate.');
+      const items = c.lines.map(x => `${x.description}: ${x.quantity} CT, ${x.weightKg} kg, class ${x.freightClass}`).join('; ');
+      setBolMessage(`Simulated X12 211 bill of lading: ${c.billOfLading} dated ${c.date} ${c.time}, carrier ${c.carrierCode}, prepaid, carrier reference ${c.carrierReference}, purchase order ${c.purchaseOrder}, shipper ${c.shipper}, consignee ${c.consignee}. Lines: ${items}. Total ${c.totalQuantity} CT, ${c.totalWeightKg} kg. Review only: nothing was recorded, and no bill of lading or booking was recorded.`);
+    } catch (e) { setBolMessage(`Sample refused: ${(e as Error).message}`); }
+  };
   const run = async (kind: 'x12-210' | 'invoic', broken = false) => {
     setBusy(true); setMessage('');
     try {
@@ -368,6 +394,14 @@ export function PracticeEdi() {
         <Btn kind="line" onClick={() => previewIfcsum()}>Preview IFCSUM sample</Btn>
       </div>
       {ifcsumMessage && <p role="status">{ifcsumMessage}</p>}
+    </section>
+    <section aria-label="Practice bill of lading EDI preview" className="space-y-2">
+      <h3 className="font-medium">Practice bill of lading message (X12 211)</h3>
+      <p>Preview a simulated bill of lading. Review only: nothing is recorded, and no bill of lading or booking is recorded.</p>
+      <div className="flex flex-wrap gap-2">
+        <Btn kind="line" onClick={() => preview211()}>Preview 211 sample</Btn>
+      </div>
+      {bolMessage && <p role="status">{bolMessage}</p>}
     </section>
     <h3 className="font-medium">Refused practice messages</h3>
     {rejections.length ? <ul>{rejections.map(e => <li key={e.id}>{e.name}: {e.reason}</li>)}</ul> : <p>No practice messages refused.</p>}
