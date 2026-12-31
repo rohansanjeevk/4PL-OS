@@ -73,10 +73,13 @@ ok('carrier errors unchanged', hash(JSON.stringify(carrierErrors(ships))) === '1
 // hindsight the old anchor gave a late delivery taken away. qualitytest plants the anchor.
 ok('OS replay errors at the planned-date anchor (#1447)', hash(JSON.stringify(osErrors(delivered, replay))) === '8f2f2069');
 const calErrs = calibrationErrors(delivered, replay);
-ok('calibration errors unchanged', calErrs.length === 7992 && hash(JSON.stringify(calErrs)) === 'b0ae3dfd');
+// #1735, by design: calibration replay moments are fractions of the planned journey, not
+// the actual, so these hashes move on purpose — same 7,992 errors, held-out coverage
+// 74.5% to 74.3% and adaptive 79.8% to 79.9% on this log. conformaltest plants the anchor.
+ok('calibration errors at the planned-journey anchor (#1735)', calErrs.length === 7992 && hash(JSON.stringify(calErrs)) === 'a13f7557');
 const ad = adaptive(calErrs);
-ok('adaptive walk unchanged', hash(JSON.stringify({ o: ad.overall, b: ad.byMode, l: [...ad.level], bands: [...ad.cal.bands] })) === 'fe3c201f');
-ok('held-out coverage unchanged', hash(JSON.stringify(checkCoverage(calErrs))) === 'f5627133');
+ok('adaptive walk at the planned-journey anchor (#1735)', hash(JSON.stringify({ o: ad.overall, b: ad.byMode, l: [...ad.level], bands: [...ad.cal.bands] })) === '86d8c6bf');
+ok('held-out coverage at the planned-journey anchor (#1735)', hash(JSON.stringify(checkCoverage(calErrs))) === 'c871a9e6');
 // the log read: a log already in recorded order comes back as itself, and one that is not —
 // reversed, with an event written twice, with archived shipments to put back — comes back each
 // event once, last writing winning, in recorded order, scoring the same either way

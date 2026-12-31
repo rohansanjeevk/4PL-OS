@@ -39,9 +39,17 @@ ok('a shipment in transit gets its predicted delivery with the range around it',
 ok('a delivered shipment gets no range', rangeFor(ship(now, 'ocean', now), c, now) === null);
 ok('buckets by hours ahead', bucketOf(5) === 'd1' && bucketOf(30) === 'd3' && bucketOf(100) === 'd7' && bucketOf(500) === 'far');
 // replay: errors taken from the log as it stood, at points through each journey
-const s0 = { id: 'a', createdAt: 0, actualDelivery: 100 * H, events: [], legs: [{ mode: 'road' }], modes: ['road'], plan: { legs: [{ mode: 'road' }] } } as any;
-const ce = calibrationErrors([s0], (_e, asOf) => ({ ...s0, actualDelivery: undefined, predictedEta: 90 * H }) as any);
+const s0 = { id: 'a', createdAt: 0, plannedEta: 80 * H, actualDelivery: 100 * H, events: [], legs: [{ mode: 'road' }], modes: ['road'], plan: { legs: [{ mode: 'road' }] } } as any;
+const seen: number[] = [];
+const ce = calibrationErrors([s0], (_e, asOf) => { seen.push(asOf); return { ...s0, actualDelivery: undefined, predictedEta: 90 * H } as any; });
 ok('each delivered shipment gives an error at four points of its journey', ce.length === 4 && ce.every((e) => e.errH === 10));
+// #1735: the replay moments are fractions of the planned journey, so a late (or early)
+// actual delivery cannot move them — nobody knew the actual then
+ok('replay moments anchor on the planned delivery, not the actual (#1735)', seen.join() === [16, 32, 48, 64].map((h) => h * H).join(), seen.join());
+const seenLate: number[] = [];
+calibrationErrors([{ ...s0, actualDelivery: 400 * H }], (_e, asOf) => { seenLate.push(asOf); return { ...s0, actualDelivery: undefined, predictedEta: 90 * H } as any; });
+ok('a much later actual delivery leaves the replay moments where they were', seenLate.join() === seen.join());
+ok('no usable planned delivery, no calibration errors', calibrationErrors([{ ...s0, plannedEta: NaN }], () => s0).length === 0 && calibrationErrors([{ ...s0, plannedEta: 0 }], () => s0).length === 0);
 // drift: errors spread wider and later as time goes on
 const drift: CalErr[] = [];
 for (let s = 0; s < 1500; s++) {
