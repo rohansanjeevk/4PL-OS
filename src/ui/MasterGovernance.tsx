@@ -3,9 +3,9 @@ import { useKernel } from '@/kernel/kernel';
 import { CLIENTS, LOCATIONS, PARTIES } from '@/kernel/ref';
 import { projectProducts } from '@/kernel/product';
 import {
-  MASTER_DOMAINS, MASTER_DOMAIN_LABEL, findDuplicates, masterRecords, practiceDuplicate,
+  MASTER_DOMAINS, MASTER_DOMAIN_LABEL, filterProposals, findDuplicates, masterRecords, practiceDuplicate,
   projectMasterGovernance, proposalEvent, qualityScores,
-  type DuplicatePair, type MasterDomain, type MasterProposal,
+  type DuplicatePair, type MasterDomain, type MasterProposal, type ProposalQueue,
 } from '@/kernel/masterdata';
 import { Btn, cx, Intro } from './bits';
 
@@ -19,6 +19,7 @@ export function MasterGovernance() {
   const k = useKernel();
   const [msg, setMsg] = useState('');
   const [ownerDraft, setOwnerDraft] = useState<Partial<Record<MasterDomain, string>>>({});
+  const [queue, setQueue] = useState<ProposalQueue>('all');
   const gov = useMemo(() => projectMasterGovernance(k.events), [k.events]);
   const records = useMemo(
     () =>
@@ -32,7 +33,8 @@ export function MasterGovernance() {
   );
   const duplicates = useMemo(() => findDuplicates(records), [records]);
   const scores = useMemo(() => qualityScores(records, gov.owners, duplicates), [records, gov.owners, duplicates]);
-  const waiting = gov.proposals.filter((p) => p.status === 'proposed');
+  const waiting = filterProposals(gov.proposals, 'waiting');
+  const shown = filterProposals(gov.proposals, queue);
   const canDecide = k.canWrite && k.can('MASTER_CHANGE_DECIDED');
   const canPropose = k.canWrite && k.can('MASTER_CHANGE_PROPOSED');
 
@@ -169,8 +171,28 @@ export function MasterGovernance() {
       {gov.proposals.length === 0 ? (
         <p className="mt-1 text-muted">No proposals yet. Propose a merge from a likely duplicate above.</p>
       ) : (
+        <>
+          <div className="mt-1 flex flex-wrap items-center gap-1">
+            {(
+              [
+                ['waiting', 'Waiting for a decision'],
+                ['decided', 'Decided'],
+                ['approved', 'Approved'],
+                ['rejected', 'Rejected'],
+                ['all', 'All proposals'],
+              ] as const
+            ).map(([v, label]) => (
+              <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+            <span className="ml-auto text-[12px] text-muted" data-testid="proposal-queue-count">
+              {shown.length} of {gov.proposals.length} shown
+            </span>
+          </div>
+          {!shown.length && <p className="mt-2 text-muted">No proposals in this queue.</p>}
         <ul className="mt-1 space-y-1">
-          {gov.proposals.map((p) => (
+          {shown.map((p) => (
             <li key={p.proposal.id} className="rounded-[4px] border border-line bg-raise px-2 py-1.5">
               <span className="font-medium">
                 {p.proposal.kind === 'merge'
@@ -202,6 +224,7 @@ export function MasterGovernance() {
             </li>
           ))}
         </ul>
+        </>
       )}
       {gov.merges.length > 0 && (
         <p className="mt-2 text-muted">
