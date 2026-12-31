@@ -104,6 +104,18 @@ export function applySensorLimits(events: { type: string }[]) {
   }
 }
 
+/** Which clients’ limits the by-client list shows (#1982, part of #564): by what is judged. */
+export type ClientLimitsQueue = 'temp' | 'humidity' | 'shock' | 'door' | 'all';
+/** The by-client limits in one queue, by the same fields each row states. A grace period on its own judges
+ *  nothing, so it puts a client in no queue but all. */
+export function filterClientLimits(entries: [string, SensorLimits][], queue: ClientLimitsQueue): [string, SensorLimits][] {
+  if (queue === 'all') return entries;
+  if (queue === 'temp') return entries.filter(([, l]) => l.tempMinC != null || l.tempMaxC != null);
+  if (queue === 'humidity') return entries.filter(([, l]) => l.humidityMaxPct != null);
+  if (queue === 'shock') return entries.filter(([, l]) => l.shockMaxG != null);
+  return entries.filter(([, l]) => l.doorAlarm === true || l.lightMaxLux != null);
+}
+
 /** The limits a shipment is judged against: its own, when set, otherwise its client's; null when neither. */
 // The four sensor rules each ask this for every shipment on every exceptions pass (#1472), and
 // finding a shipment’s own limits meant scanning all its events each time. That scan is cached
