@@ -18,6 +18,7 @@ export function PracticeEdi() {
   const [loadTenderMessage, setLoadTenderMessage] = useState('');
   const [despatchMessage, setDespatchMessage] = useState('');
   const [instructionMessage, setInstructionMessage] = useState('');
+  const [invoiceMessage, setInvoiceMessage] = useState('');
   const rejections = useMemo(() => projectPracticeEdiRejections(k.events), [k.events]);
   if (!k.canSimulate) return null;
   const options = [...k.shipments.values()].filter(s => !!s.plan.sim && s.events.every(e => e.ws !== 'live'));
@@ -147,6 +148,35 @@ export function PracticeEdi() {
       setInstructionMessage(`Simulated EDIFACT IFTMIN transport instruction: instruction ${c.instructionId}, purchase order ${c.purchaseOrder}, journey ${c.journeyId}, by ${c.mode}. Shipment ${c.shipmentDate} from ${c.consignor} (${c.loadPlace.code} ${c.loadPlace.name}) to ${c.consignee} (${c.dischargePlace.code} ${c.dischargePlace.name}), delivery ${c.deliveryDate}. Equipment ${c.equipment.id} (${c.equipment.type}). Goods: ${items}. Total ${c.totalPackages} CT, ${c.totalGrossWeightKg} kg. Review only: nothing was recorded, and no booking, award or staging item was recorded.`);
     } catch (e) { setInstructionMessage(`Sample refused: ${(e as Error).message}`); }
   };
+  const previewInvoice = (kind: 'x12-210' | 'invoic') => {
+    setInvoiceMessage('');
+    try {
+      const ship = options.find(s => s.id === shipment);
+      if (!ship) throw new Error('Choose a practice shipment.');
+      const ref = ship.plan.ref.trim();
+      if (!/^[A-Za-z0-9-]{1,80}$/.test(ref)) throw new Error('This sample needs an alphanumeric shipment reference.');
+      const file = sources.practiceEdi.sample(k.workspace, kind);
+      const result = sources.practiceEdi.read(k.workspace, file.name, file.text.replaceAll('SAMPLE-REF', ref), k.shipments, Date.now(), [...k.loads.values()]);
+      const expectedFormat = kind === 'x12-210' ? 'X12 210' : 'INVOIC';
+      const event = result.events[0];
+      const invoice = event?.type === 'INVOICE_RECEIVED' ? event.invoice : undefined;
+      // The reader returns an invoice event; it is shown and discarded, never recorded.
+      if (result.status !== 'ok' || result.format !== expectedFormat || result.staging
+        || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate || result.transportInstructionCandidate
+        || result.counts.milestones || result.counts.staged || result.counts.ignored || result.counts.known || result.counts.invoices !== 1
+        || result.events.length !== 1 || event?.type !== 'INVOICE_RECEIVED' || event.shipmentId !== ship.id
+        || event.source !== 'sim' || event.ws === 'live' || !invoice
+        || invoice.number !== (kind === 'x12-210' ? 'SIMINV210' : 'SIMINV001') || invoice.ccy !== 'USD'
+        || !invoice.lines.length
+        || invoice.lines.some((line, i) => line.n !== i + 1 || line.ref !== ref || !line.description
+          || !Number.isFinite(line.amount) || line.amount <= 0)
+        || !Number.isFinite(invoice.total) || invoice.total <= 0
+        || Math.abs(invoice.total - invoice.lines.reduce((total, line) => total + line.amount, 0)) > 0.005)
+        throw new Error(result.reason ?? 'The sample does not read as one review candidate.');
+      const lines = invoice.lines.map(line => `${line.description} ${invoice.ccy} ${line.amount}`).join(', ');
+      setInvoiceMessage(`Simulated ${expectedFormat} freight invoice ${invoice.number} for ${ref}: ${lines}. Total ${invoice.ccy} ${invoice.total}. Review only: nothing was recorded, and no invoice was added to Freight audit.`);
+    } catch (e) { setInvoiceMessage(`Sample refused: ${(e as Error).message}`); }
+  };
   const run = async (kind: 'x12-210' | 'invoic', broken = false) => {
     setBusy(true); setMessage('');
     try {
@@ -158,7 +188,7 @@ export function PracticeEdi() {
   return <section aria-label="Practice EDI examples" className="space-y-2 border-b border-line p-5">
     <h2 className="font-semibold">Practice EDI examples (simulated)</h2>
     <p>Choose a practice shipment and run a synthetic freight invoice. Nothing is sent to a carrier; invoices wait in Freight audit for review.</p>
-    <label>Practice shipment <select aria-label="Practice EDI shipment" value={shipment} onChange={e => setShipment(e.target.value)}><option value="">Choose</option>{options.map(s => <option key={s.id} value={s.id}>{s.plan.ref}</option>)}</select></label>
+    <label>Practice shipment <select aria-label="Practice EDI shipment" value={shipment} onChange={e => { setShipment(e.target.value); setInvoiceMessage(''); }}><option value="">Choose</option>{options.map(s => <option key={s.id} value={s.id}>{s.plan.ref}</option>)}</select></label>
     <div className="flex flex-wrap gap-2">
       <Btn kind="line" disabled={!k.canWrite || !shipment || busy} onClick={() => void run('x12-210')}>Run X12 210 sample</Btn>
       <Btn kind="line" disabled={!k.canWrite || !shipment || busy} onClick={() => void run('invoic')}>Run INVOIC sample</Btn>
@@ -213,6 +243,15 @@ export function PracticeEdi() {
         <Btn kind="line" onClick={() => previewIftmin()}>Preview IFTMIN sample</Btn>
       </div>
       {instructionMessage && <p role="status">{instructionMessage}</p>}
+    </section>
+    <section aria-label="Practice invoice EDI previews" className="space-y-2">
+      <h3 className="font-medium">Practice freight invoices (X12 210 and EDIFACT INVOIC)</h3>
+      <p>Preview a simulated freight invoice for the practice shipment chosen above. Review only: nothing is recorded, and no invoice is added to Freight audit.</p>
+      <div className="flex flex-wrap gap-2">
+        <Btn kind="line" disabled={!shipment} onClick={() => previewInvoice('x12-210')}>Preview 210 sample</Btn>
+        <Btn kind="line" disabled={!shipment} onClick={() => previewInvoice('invoic')}>Preview INVOIC sample</Btn>
+      </div>
+      {invoiceMessage && <p role="status">{invoiceMessage}</p>}
     </section>
     <h3 className="font-medium">Refused practice messages</h3>
     {rejections.length ? <ul>{rejections.map(e => <li key={e.id}>{e.name}: {e.reason}</li>)}</ul> : <p>No practice messages refused.</p>}
