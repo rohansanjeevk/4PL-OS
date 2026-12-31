@@ -2,7 +2,7 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, CLIENTS, LOC, MODE_LABEL, canonicalRef } from '@/kernel/ref';
 import { laneVolumes } from '@/kernel/rfq';
-import { BASIS_LABEL, sampleClientRates, type BillRow, type ClientInvoiceState, type RateBasis } from '@/kernel/billing';
+import { BASIS_LABEL, filterClientInvoices, sampleClientRates, type BillRow, type ClientInvoiceQueue, type ClientInvoiceState, type RateBasis } from '@/kernel/billing';
 import type { Mode } from '@/kernel/types';
 import type { Ccy } from '@/kernel/orders';
 import { DEFAULT_GST, GST_STATES, SAC_LABEL, gstPartyErrors, gstSplit, partyState, stateName, type GstSplit } from '@/kernel/gst';
@@ -283,7 +283,9 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
   const k = useKernel();
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState('');
+  const [queue, setQueue] = useState<ClientInvoiceQueue>('all');
   if (!k.clientInvoices.length) return null;
+  const shown = filterClientInvoices(k.clientInvoices, queue);
   const inv = open ? k.clientInvoices.find((i) => i.id === open) : null;
   const tone = (s: ClientInvoiceState['status']) => (s === 'approved' ? 'text-ok' : s === 'void' ? 'text-muted line-through' : 'text-amber');
   const text = (i: ClientInvoiceState) =>
@@ -310,6 +312,23 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
   return (
     <section className="border-b border-line">
       <h2 className="px-5 pb-1.5 pt-3 text-section font-semibold">Client invoices</h2>
+      <div className="flex flex-wrap items-center gap-1 px-5 pb-2">
+        {(
+          [
+            ['draft', 'Needs approval'],
+            ['approved', 'Approved'],
+            ['void', 'Void'],
+            ['all', 'All'],
+          ] as [ClientInvoiceQueue, string][]
+        ).map(([v, label]) => (
+          <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {label}
+          </button>
+        ))}
+        <span className="ml-auto text-[12px] text-muted">
+          Showing {shown.length} of {k.clientInvoices.length}
+        </span>
+      </div>
       <div className="max-lg:overflow-x-auto">
       <table className="w-full border-collapse text-[13px]">
         <thead>
@@ -325,7 +344,7 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
           </tr>
         </thead>
         <tbody>
-          {k.clientInvoices.map((i) => (
+          {shown.map((i) => (
             <tr key={i.id} className={cx('hover:bg-raise', open === i.id && 'bg-aibg')}>
               <td className={cx(cell, 'mono')}>
                 <button className="hover:underline" onClick={() => setOpen(open === i.id ? null : i.id)}>
@@ -358,6 +377,13 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
               </td>
             </tr>
           ))}
+          {!shown.length && (
+            <tr>
+              <td className={cx(cell, 'text-muted')} colSpan={8}>
+                Nothing in this queue.
+              </td>
+            </tr>
+          )}
         </tbody>
       </table>
       </div>

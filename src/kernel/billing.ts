@@ -118,6 +118,11 @@ export interface ClientInvoiceState extends ClientInvoice {
   /** approved credit notes, before GST */
   creditedInr: number;
 }
+export type ClientInvoiceQueue = 'all' | 'draft' | 'approved' | 'void';
+/** One queue at a time (#1860): needs approval is draft, the same status the page head counts. */
+export function filterClientInvoices<T extends Pick<ClientInvoiceState, 'status'>>(invoices: readonly T[], queue: ClientInvoiceQueue): T[] {
+  return queue === 'all' ? [...invoices] : invoices.filter((i) => i.status === queue);
+}
 /** Why a credit note cannot be raised: the invoice must be approved, and credits (not voided) may not exceed its subtotal. */
 export function creditErrors(inv: Pick<ClientInvoiceState, 'status' | 'subtotalInr' | 'credits'> | undefined, amountInr: number, reason: string): string[] {
   const err: string[] = [];
