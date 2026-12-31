@@ -515,6 +515,42 @@ ok('APERAK requires exactly one message', refusedAperak(sampleAperak.text.replac
 ok('APERAK damaged envelope is refused, not partly read', refusedAperak(sampleAperak.text.replace('UNT+9', 'UNT+10'))
   && refusedAperak(sampleAperak.text.replace('UNZ+1+15908', 'UNZ+1+99999')));
 
+
+// ---------- edi/practice: EDIFACT IFCSUM consolidation summary ----------
+const sampleIfcsum = practiceEdiSample('sandbox', 'ifcsum');
+ok('IFCSUM sample is a simulated consolidation summary', sampleIfcsum.name === 'simulated-consolidation-summary-ifcsum.edi' && sampleIfcsum.simulated === true && sampleIfcsum.text.includes('IFCSUM:D:93A:UN'));
+ok('live workspace cannot get or read the IFCSUM sample', throws(() => practiceEdiSample('live', 'ifcsum')) && throws(() => readPracticeEdi('live', sampleIfcsum.name, sampleIfcsum.text, noShips, now)));
+const readIfcsum = (text: string): PracticeEdiResult => readEdi(sampleIfcsum.name, text);
+const ifcsum = readIfcsum(sampleIfcsum.text);
+ok('IFCSUM returns a reviewable consolidation candidate only', ifcsum.status === 'ok' && ifcsum.format === 'IFCSUM' && ifcsum.events.length === 0 && ifcsum.staging === null && !ifcsum.tenderCandidate && !ifcsum.dispatchCandidate && !ifcsum.shipNoticeCandidate && !ifcsum.shippingOrderCandidate && !ifcsum.loadTenderCandidate && !ifcsum.despatchAdviceCandidate && !ifcsum.transportInstructionCandidate && !ifcsum.functionalAckCandidate && !ifcsum.oceanStatusCandidate && !ifcsum.applicationErrorCandidate
+  && JSON.stringify(ifcsum.counts) === JSON.stringify({ milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 }));
+ok('IFCSUM candidate carries journey, equipment, consignments and totals', JSON.stringify(ifcsum.consolidationSummaryCandidate) === JSON.stringify({
+  documentId: 'SIM-CONSOLIDATION-001', documentDate: '2026-12-16', journeyId: 'SIM-JOURNEY-IFCSUM', mode: 'road',
+  equipment: { id: 'SIMU1234567', type: '45G1' },
+  consignments: [
+    { line: 1, id: 'SIM-CONSIGNMENT-001', packages: 10, packageType: 'CT', grossWeightKg: 1000 },
+    { line: 2, id: 'SIM-CONSIGNMENT-002', packages: 5, packageType: 'CT', grossWeightKg: 500 },
+  ],
+  totalPackages: 15, totalGrossWeightKg: 1500, simulated: true,
+}));
+const refusedIfcsum = (text: string) => { const r = readIfcsum(text); return r.status === 'rejected' && r.events.length === 0 && r.staging === null && !r.consolidationSummaryCandidate && !!r.reason; };
+ok('IFCSUM extra or unknown segment is refused', refusedIfcsum(sampleIfcsum.text.replace('UNT+14', "ZZZ+XX'\nUNT+15"))
+  && refusedIfcsum(sampleIfcsum.text.replace('CNI+1', 'ZZZ+1')));
+ok('IFCSUM unsupported header, date, carriage or equipment is refused', refusedIfcsum(sampleIfcsum.text.replace('BGM+87', 'BGM+88'))
+  && refusedIfcsum(sampleIfcsum.text.replace('IFCSUM:D:93A', 'IFCSUM:D:16B'))
+  && refusedIfcsum(sampleIfcsum.text.replace('20261216', '20260230'))
+  && refusedIfcsum(sampleIfcsum.text.replace('TDT+20+SIM-JOURNEY-IFCSUM+3', 'TDT+20+SIM-JOURNEY-IFCSUM+1'))
+  && refusedIfcsum(sampleIfcsum.text.replace('EQD+CN+SIMU1234567', 'EQD+CN+SIM1234567')));
+ok('IFCSUM incomplete or duplicate consignments are refused', refusedIfcsum(sampleIfcsum.text.replace('CNI+2+SIM-CONSIGNMENT-002', 'CNI+2+SIM-CONSIGNMENT-001'))
+  && refusedIfcsum(sampleIfcsum.text.replace('GID+1+10:CT', 'GID+1+0:CT'))
+  && refusedIfcsum(sampleIfcsum.text.replace('KGM:1000', 'KGM:0'))
+  && refusedIfcsum(sampleIfcsum.text.replace('CNT+2:2', 'CNT+2:3'))
+  && refusedIfcsum(sampleIfcsum.text.replace('CNT+7:1500', 'CNT+7:1400')));
+const secondIfcsum = sampleIfcsum.text.slice(sampleIfcsum.text.indexOf('UNH+IFC1000'), sampleIfcsum.text.indexOf('UNZ+1'));
+ok('IFCSUM requires exactly one message', refusedIfcsum(sampleIfcsum.text.replace('UNZ+1+15908', `${secondIfcsum}UNZ+2+15908`)));
+ok('IFCSUM damaged envelope is refused, not partly read', refusedIfcsum(sampleIfcsum.text.replace('UNT+14', 'UNT+15'))
+  && refusedIfcsum(sampleIfcsum.text.replace('UNZ+1+15908', 'UNZ+1+99999')));
+
 // ---------- edi/practice: rejection projection ----------
 const rejection = (id: string, recordedAt: number, extra: Partial<KernelEvent> = {}): KernelEvent =>
   ({ id, aggregateId: ship.id, shipmentId: ship.id, type: 'PRACTICE_EDI_REJECTED', name: 'bad.edi', format: 'X12', reason: `why ${id}`, occurredAt: recordedAt, recordedAt, source: 'sim', actor: 'sim', ...extra } as KernelEvent);
