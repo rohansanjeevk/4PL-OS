@@ -112,10 +112,11 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
   const is = (re: RegExp) => re.test(t);
   const no = CANNOT.find(([re]) => re.test(t));
   if (no) return { kind: 'cannot', why: no[1], sure: true, ...(no[2] ? { open: no[2] } : {}) };
-  // These three blocks have no filters; never drop a requested scope silently.
-  if (!Object.keys(f).length && /^how much money is waiting to be recovered\??$/.test(t)) return { kind: 'page', filter: f, page: { blocks: [{ kind: 'recovery', filter: f }] } };
-  if (!Object.keys(f).length && /^any carrier turning down loads\??$/.test(t)) return { kind: 'page', filter: f, page: { blocks: [{ kind: 'declines', filter: f }] } };
-  if (!Object.keys(f).length && /^what changed since yesterday\??$/.test(t)) return { kind: 'page', filter: f, page: { blocks: [{ kind: 'changes', filter: f }] } };
+  // These three blocks have no filters; never drop a requested scope silently. The words vary, the scope does not:
+  // a named client, carrier, place, mode or period falls through to a page that can carry it, or says what was left out.
+  if (!Object.keys(f).length && is(/\b(recover\w*|get (?:it |that |the money )?back|money back)\b/) && !is(/\bclaims?\b/)) return { kind: 'page', filter: f, page: { blocks: [{ kind: 'recovery', filter: f }] } };
+  if (!Object.keys(f).length && is(/\b(?:turn\w* down|refus\w*|declin\w*|reject\w*)\b[^?]*\b(?:loads?|bookings?|tenders?)\b|\b(?:loads?|bookings?|tenders?)\b[^?]*\b(?:turn\w* down|refus\w*|declin\w*|reject\w*)\b/)) return { kind: 'page', filter: f, page: { blocks: [{ kind: 'declines', filter: f }] } };
+  if (!Object.keys(f).length && is(/\b(?:chang\w*|new|different)\b[^?]*\b(?:since yesterday|overnight|since last night)\b|\b(?:since yesterday|overnight)\b[^?]*\b(?:chang\w*|new)\b/)) return { kind: 'page', filter: f, page: { blocks: [{ kind: 'changes', filter: f }] } };
   // a reference says which shipment by itself
   const who0 = f.refs ? undefined : unknownName(q);
   if (who0) return { kind: 'unknown-name', ...who0 };
@@ -127,7 +128,7 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
   const asked = is(/\b(how (is|are|'s|has|have)|doing|picture|overview|status|summary|summarise|about|tell|going on|happening|happened|keep using|any good|good|bad|reliab\w*|perform\w*|compare|where|map|track|better|worse)\b/) || !notUnderstood(q).length;
   const overview = (r: Reading): Reading => (r.kind === 'page' && !asked ? { ...r, overview: true } : r);
 
-  const upset = is(/\b(unhappy|upset|angry|furious|annoyed|complain\w*|escalat\w*|frustrated|disappointed|leaving)\b/);
+  const upset = is(/\b(unhappy|upset|angry|furious|annoyed|complain\w*|escalat\w*|frustrated|disappointed|leaving)\b|\b(?:threaten\w*|wants?|going) to leave\b/);
   const meeting = is(/\b(review|call with|meeting|brief me|prepare|prep|catch[- ]?up|need to know)\b/);
   if (!f.client && !f.refs && (is(THIS_CLIENT) || (is(THEY) && !f.carrier)) && !clientSafe) {
     if (!ctx.client || !CLIENTS.some((c) => c.id === ctx.client)) return { kind: 'which-client' };
@@ -160,13 +161,13 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
 
   // A daily picture is current work plus today’s delivered figures, not the
   // default 90-day performance dressed up as today.
-  if (is(/\b(?:quick )?(?:picture|summary|overview) of (?:the )?day\b/)) {
+  if (is(/\b(?:quick )?(?:picture|summary|overview) of (?:the day|today)\b|\bhow are things today\b|\bhow is today going\b/)) {
     const today: PageFilter = { ...who, when: 'today' };
     return page([head('decisions', who), { kind: 'decisions', filter: who }, table('exceptions', who), table('shipments', states('late', 'at_risk')), fig('shipments', today), fig('onTime', today), act('exceptions', who)], who);
   }
   // These are triage views of recorded open exceptions; a person decides
   // whom to contact and nothing on the page makes the call.
-  if (is(/\b(?:anything|something|what(?: is|’s|'s)?) on fire\b/) || is(/\bwho should i call first\b/)) {
+  if (is(/\b(?:anything|something|what(?: is|’s|'s)?) on fire\b/) || is(/\bwho should i call first\b/) || is(/\b(?:anything|something|what(?: is|'s)?) critical\b/)) {
     return page([head('decisions', who), table('exceptions', who), { kind: 'decisions', filter: who }, act('exceptions', who)], who);
   }
 
@@ -181,7 +182,7 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
     const dim = by ?? (which && is(CARRIERS) ? 'carrier' : 'lane');
     return page([which && (by || is(CARRIERS)) ? headM('costPerKg', past, dim, end) : headM(is(/per kg|expensive|cheap/) ? 'costPerKg' : 'cost', past), fig('cost', past), fig('costPerKg', past), fig('costPerShipment', past), chart('costPerKg', dim, past), act('invoices', who)], past);
   }
-  if (is(CARBON)) return page([headM('intensity', past, named(by ?? 'mode'), end), fig('co2', past), fig('co2Measured', past), fig('intensity', past), chart('intensity', by ?? 'mode', past)], past);
+  if (is(CARBON)) { const dim = by ?? (is(CARRIERS) ? 'carrier' : 'mode'); return page([headM('intensity', past, named(dim), end), fig('co2', past), fig('co2Measured', past), fig('intensity', past), chart('intensity', dim, past)], past); }
 
   // what to decide
   const decide = is(/\b(decide|decisions?|approv\w*|sign off|sign-off|urgent\w*|priorit\w*|to-?do|focus)\b|\bneeds? (me|my)\b|\bwaiting (for|on)\b|\bdo (first|next|now)\b|\b(should|do) i (start|begin|do|look)\b|\bmy (day|morning|list)\b/);
@@ -191,7 +192,7 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
   const clientPage = (): Reading => page([head('client', who), fig('onTime', past), fig('delay', past), table('shipments', states('late', 'at_risk')), table('exceptions', who), chart('onTime', 'week', past), act('updates', who), act('exceptions', who)], past);
   const general = !f.states && !by;
   if (f.client && (upset || meeting || (general && !f.when && !is(/\b(where|map|arriv\w*|due|land\w*|carriers?|how many|volume|weight|on[- ]time)\b/)))) return upset || meeting ? clientPage() : overview(clientPage());
-  if (!f.client && !by && is(CLIENTS_WORD) && (which || upset || is(/\bworr\w+/))) return page([headM('onTime', past, 'client', end), fig('onTime', past), chart('onTime', 'client', past), table('exceptions', who), act('updates', who)], past);
+  if (!f.client && !by && ((is(CLIENTS_WORD) && (which || upset || is(/\bworr\w+/))) || (upset && is(/^who\b/)))) return page([headM('onTime', past, 'client', end), fig('onTime', past), chart('onTime', 'client', past), table('exceptions', who), act('updates', who)], past);
 
   // carriers against each other, or one of them
   if (!f.carrier && is(CARRIERS) && which && !f.states) return page([headM('onTime', past, 'carrier', end), fig('onTime', past), fig('delay', past), chart('onTime', 'carrier', past)], past);

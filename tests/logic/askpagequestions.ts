@@ -144,3 +144,33 @@ export const FRESH: AskCase[] = [
   { q: 'what did we make on Velo last month', want: ['figure:margin'], f: { client: 'VEL', when: 'last month' } },
   { q: 'exceptions nobody has picked up', want: ['headline', 'table:exceptions'], f: { states: ['exceptions'] } },
 ];
+
+/** A second fresh set, written 31 December 2026 by Muse, who did not write the rules: paraphrases of the three
+ *  projection questions and of the daily picture, triage and unhappy-client pages, beside questions that already
+ *  worked. First run before any rule change for it: see askpagetest.ts. */
+export const SECOND: AskCase[] = [
+  { q: 'how much money can we get back', want: ['recovery'], f: {} },
+  { q: 'money waiting to be recovered', want: ['recovery'], f: {} },
+  { q: 'which carriers refused our loads', want: ['declines'], f: {} },
+  { q: 'carriers turning down our loads', want: ['declines'], f: {} },
+  { q: 'what is new since yesterday', want: ['changes'], f: {} },
+  { q: 'anything changed overnight', want: ['changes'], f: {} },
+  { q: 'who is unhappy with us', want: ['headline', 'chart:onTime:client'], f: {} },
+  { q: 'anything critical', want: ['headline', 'decisions', 'table:exceptions'], f: {} },
+  { q: 'summary of today', want: ['headline', 'decisions', 'table:exceptions', 'figure:shipments', 'figure:onTime'], f: {} },
+  { q: 'how are things today', want: ['headline', 'decisions', 'table:exceptions', 'figure:shipments', 'figure:onTime'], f: {} },
+  { q: 'greenest carrier', want: ['figure:intensity', 'chart:intensity:carrier'], f: {} },
+  { q: 'Kestrel is threatening to leave', want: ['headline', 'figure:onTime', 'table:shipments', 'action:updates'], f: { client: 'KES' } },
+  { q: 'show me delayed containers', want: ['headline', 'table:shipments'], f: { mode: 'ocean', states: ['late'] } },
+  { q: 'where are the trucks', want: ['map', 'table:shipments'], f: { mode: 'road' } },
+  { q: 'brief me before the Velo call', want: ['headline', 'figure:onTime', 'table:shipments'], f: { client: 'VEL' } },
+  { q: 'tonnage by mode', want: ['figure:weight', 'chart:weight:mode'], f: {} },
+  { q: 'held at customs in Mundra', want: ['headline', 'table:shipments'], f: { place: 'INMUN', states: ['customs'] } },
+  { q: 'pending approvals', want: ['decisions'], f: {} },
+  { q: 'worst performing lane', want: ['chart:onTime:lane'], f: {} },
+  { q: 'clients at risk of leaving', want: ['chart:onTime:client'], f: {} },
+  { q: 'what needs a decision from me', want: ['decisions'], f: {} },
+  { q: 'emissions by client', want: ['chart:intensity:client'], f: {} },
+  { q: 'how punctual were we last week', want: ['headline', 'figure:onTime'], f: { when: 'last week' } },
+  { q: 'open exceptions for Aurum', want: ['headline', 'table:exceptions'], f: { client: 'AUR', states: ['exceptions'] } },
+];
