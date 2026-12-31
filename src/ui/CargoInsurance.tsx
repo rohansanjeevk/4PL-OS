@@ -16,6 +16,7 @@ import {
   requestFor,
   type GoodsType,
 } from '@/kernel/insurance';
+import { cargoInsuranceSummary } from '@/kernel/metrics';
 import { Btn, cx } from './bits';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
@@ -173,6 +174,11 @@ export function InsuranceLedger() {
       <h3 className="font-semibold">Cargo insurance</h3>
       <p className="text-muted">{k.canSimulate ? 'Practice: the partner and its policies are simulated.' : NO_LIVE_PARTNER}</p>
       {msg && <p className={msg.ok ? 'text-ok' : 'text-red'}>{msg.t}</p>}
+      {ins.byShipment.size > 0 && (() => { const sum = cargoInsuranceSummary(ins.byShipment.values(), k.now); return (
+        <p className="mt-1 text-muted" data-testid="insurance-summary">
+          {sum.liveQuotes} live {sum.liveQuotes === 1 ? 'quote' : 'quotes'} unbound · {sum.inForce} {sum.inForce === 1 ? 'policy' : 'policies'} in force (cover {inr(sum.coverInr)}, premium {inr(sum.premiumInr)}) · {sum.ended} ended · {sum.claimsSent} {sum.claimsSent === 1 ? 'claim' : 'claims'} sent ({inr(sum.claimsSentInr)})
+        </p>
+      ); })()}
       {policies.length === 0 ? (
         <p className="text-muted">No shipment is insured yet. Ask for a quote from a shipment.</p>
       ) : (
