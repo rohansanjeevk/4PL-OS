@@ -229,6 +229,40 @@ export function earlyPaySummary(
     medianFeeShare: fees.length ? (fees.length % 2 ? fees[(fees.length - 1) / 2] : (fees[fees.length / 2 - 1] + fees[fees.length / 2]) / 2) : null,
   };
 }
+/** Cargo-insurance operator summary (#1829): recorded simulated quotes, policies and claims only, complete counts, no range. */
+export interface CargoInsuranceSummary {
+  /** shipments with a quote still valid and no policy bound yet */
+  liveQuotes: number;
+  policies: number;
+  /** policy period covers now */
+  inForce: number;
+  ended: number;
+  /** cover and premium totals over policies in force, INR */
+  coverInr: number;
+  premiumInr: number;
+  claimsSent: number;
+  /** total amount on claims sent to the partner, INR; sent is not settled */
+  claimsSentInr: number;
+}
+export function cargoInsuranceSummary(
+  states: Iterable<{ quotes: readonly { validTo: number }[]; policy?: { coverInr: number; premiumInr: number; from: number; to: number }; claims: readonly { amountInr: number }[] }>,
+  now: number,
+): CargoInsuranceSummary {
+  const all = [...states];
+  const policies = all.filter((x) => x.policy);
+  const inForce = Number.isFinite(now) ? policies.filter((x) => x.policy!.from <= now && now <= x.policy!.to) : [];
+  const pos = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0);
+  return {
+    liveQuotes: Number.isFinite(now) ? all.filter((x) => !x.policy && x.quotes.some((q) => Number.isFinite(q.validTo) && q.validTo >= now)).length : 0,
+    policies: policies.length,
+    inForce: inForce.length,
+    ended: Number.isFinite(now) ? policies.filter((x) => x.policy!.to < now).length : 0,
+    coverInr: inForce.reduce((n, x) => n + pos(x.policy!.coverInr), 0),
+    premiumInr: inForce.reduce((n, x) => n + pos(x.policy!.premiumInr), 0),
+    claimsSent: all.reduce((n, x) => n + x.claims.length, 0),
+    claimsSentInr: all.reduce((n, x) => n + x.claims.reduce((m, c) => m + pos(c.amountInr), 0), 0),
+  };
+}
 /** New, removed and newly delivered shipments between two recorded snapshots. */
 export function shipmentSnapshotChanges(before: ReadonlyMap<string, ShipmentState>, after: ReadonlyMap<string, ShipmentState>) {
   let added = 0, removed = 0, delivered = 0;
@@ -712,6 +746,7 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   warehouseStoredAge: { name: 'Stock age in locations (simulated)', definition: 'For one practice warehouse customer: count each pallet currently in a location by item and completed days since its recorded putaway: 0 to 30, 31 to 60, 61 to 90, or 91 or more days. Pallets at the dock, picked or dispatched are not in these counts. Missing or future putaway times are counted separately, never guessed. Counts cover the recorded practice stock, so there is no sampling range. Putaway age is not expiry or shelf life.' },
   spotPoolSummary: { name: 'Spot pool summary', definition: 'Over every recorded spot offer: how many are open; how many open offers close within 4 hours with no bid recorded yet; and, over finished offers (awarded or cancelled), the share awarded, the median number of latest bids per offer, and the median hours from opening to award. Complete recorded counts, so no sampling range; practice bids in the sandbox are simulated and counted as recorded.' },
   earlyPaySummary: { name: 'Early payment summary (simulated)', definition: 'Over every recorded early-payment request to the simulated lender in the sandbox: how many offers are waiting for a decision and, from the practice expiry view, how many expire within 24 hours on unpaid invoices outside a payment run; how many accepted requests the payment run has not repaid yet and their simulated advance total in INR; and, over finished requests (refused, expired, declined or settled), the share settled and the median lender fee as a share of the invoice net among finished requests that carried an offer. Complete recorded counts, so no sampling range; made-up terms, no money moves, and our own fee from a lender statement is never in it.' },
+  cargoInsuranceSummary: { name: 'Cargo insurance summary (simulated)', definition: 'Over every recorded cargo-insurance quote, policy and claim with the simulated partner in the sandbox: how many shipments hold a quote still valid with no policy bound yet; how many policies there are, how many are in force now and how many have ended, with the cover and premium totals in INR over the policies in force; and how many claims have been sent to the partner and their total amount in INR. Complete recorded counts, so no sampling range; the partner, its prices and policies are simulated, the OS never underwrites, holds premium or settles a claim, a claim sent is not a claim settled, and commission recorded from the partner\u2019s statement is never in it.' },
   pageRecoveryOpen: { name: 'Open recovery requests', definition: 'The remaining amount asked on open recovery cases, in INR at the recorded rate. This is not money recovered or guaranteed. A complete recorded sum, so no sampling range applies.' },
   tenderSummary: { name: 'Lane tender summary', definition: 'Over every recorded lane tender: how many are open; how many lanes on open tenders have no bid recorded for that lane yet; how many open tenders are due within 7 days and still have such a lane; and, over finished tenders (awarded or cancelled), the share awarded, the median number of distinct carriers with a latest bid, and the median days from opening to award. Complete recorded counts, so no sampling range; practice bids in the sandbox are simulated and counted as recorded.' },
   pageDeclinedTenders: { name: 'Tender refusals', definition: 'Recorded rejected tender responses by carrier in the last 90 days. Unanswered and expired tenders are not refusals. Complete recorded counts, so no sampling range applies.' },
