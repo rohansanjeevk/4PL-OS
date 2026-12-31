@@ -258,3 +258,22 @@ test('a synthetic APERAK preview records no error or acknowledgement', async ({ 
   expect(await storedEvents()).toBe(before);
   expect(app.errors).toEqual([]);
 });
+
+test('a synthetic IFCSUM preview records no consolidation', async ({ app }) => {
+  const { page } = app;
+  await page.addInitScript(() => localStorage.setItem('fourpl.autoSim', '0'));
+  await app.open('intake');
+  await page.getByRole('button', { name: 'Import a file' }).click();
+  const panel = page.getByRole('region', { name: 'Practice EDI examples' });
+  const ifcsum = panel.getByRole('region', { name: 'Practice consolidation summary EDI preview' });
+  const storedEvents = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('fourpl-os-local-v1') ?? '{}') as Record<string, { event?: unknown; events?: unknown[] }>).reduce((n, d) => n + (d.event ? 1 : (d.events?.length ?? 0)), 0));
+  const before = await storedEvents();
+  await ifcsum.getByRole('button', { name: 'Preview IFCSUM sample' }).click();
+  await expect(ifcsum.getByRole('status')).toContainText('Simulated EDIFACT IFCSUM consolidation summary');
+  await expect(ifcsum.getByRole('status')).toContainText('document SIM-CONSOLIDATION-001 dated 2026-12-16, journey SIM-JOURNEY-IFCSUM by road');
+  await expect(ifcsum.getByRole('status')).toContainText('SIM-CONSIGNMENT-001: 10 CT, 1000 kg; SIM-CONSIGNMENT-002: 5 CT, 500 kg');
+  await expect(ifcsum.getByRole('status')).toContainText('Total 15 CT, 1500 kg');
+  await expect(ifcsum.getByRole('status')).toContainText('nothing was recorded, and no consolidation or staging item was recorded');
+  expect(await storedEvents()).toBe(before);
+  expect(app.errors).toEqual([]);
+});
