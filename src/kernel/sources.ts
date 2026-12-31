@@ -23,7 +23,7 @@ import type { SharingBatch } from './datasharing';
 import { noFeedServer, type FeedServer } from './datafeeds';
 import { readTallyXml, writeTallyXml } from './tally';
 import { readSapOrders, readSapDeliveries, sapPracticeSamples } from './sappractice';
-import { practiceEway, practiceEinvoice } from './gstpractice/payload';
+import { practiceEway, practiceEwayCancel, practiceEwayExtend, practiceEwayUpdateVehicle, practiceEinvoice } from './gstpractice/payload';
 import { readRfidPractice, rfidPracticeSamples } from './tracking/rfidpractice';
 import { roadDocumentPracticeSamples, readPracticeVehicles, readPracticeLicences, checkPracticeRoadDocuments } from './roaddocpractice';
 import { readPracticeRoadTracking, roadTrackingSamples } from './tracking/practice';
@@ -123,7 +123,7 @@ export const sources: {
   practiceRail: { enabled: false; samples: typeof railPracticeSamples; read: typeof readRailPractice };
   practiceNetSuite: { live: false; sample: typeof netSuitePracticeSample; orders: typeof readNetSuiteOrders };
   /** Illustrative sandbox GST drafts only; no provider is connected. */
-  practiceGst: { enabled: false; eway: typeof practiceEway; einvoice: typeof practiceEinvoice };
+  practiceGst: { enabled: false; eway: typeof practiceEway; ewayCancel: typeof practiceEwayCancel; ewayExtend: typeof practiceEwayExtend; ewayUpdateVehicle: typeof practiceEwayUpdateVehicle; einvoice: typeof practiceEinvoice };
   /** Offline sample messages only; no provider is connected or polls without a key. */
   practiceRfid: { enabled: false; samples: typeof rfidPracticeSamples; read: typeof readRfidPractice };
   practiceRoadDocuments: { enabled: false; samples: typeof roadDocumentPracticeSamples; vehicles: typeof readPracticeVehicles; licences: typeof readPracticeLicences; check: typeof checkPracticeRoadDocuments };
@@ -186,7 +186,7 @@ export const sources: {
   practiceAir: { enabled: false, samples: airPracticeSamples, read: readAirPractice },
   practiceRail: { enabled: false, samples: railPracticeSamples, read: readRailPractice },
   practiceNetSuite: { live: false, sample: netSuitePracticeSample, orders: readNetSuiteOrders },
-  practiceGst: { enabled: false, eway: practiceEway, einvoice: practiceEinvoice },
+  practiceGst: { enabled: false, eway: practiceEway, ewayCancel: practiceEwayCancel, ewayExtend: practiceEwayExtend, ewayUpdateVehicle: practiceEwayUpdateVehicle, einvoice: practiceEinvoice },
   practiceRfid: { enabled: false, samples: rfidPracticeSamples, read: readRfidPractice },
   practiceRoadDocuments: { enabled: false, samples: roadDocumentPracticeSamples, vehicles: readPracticeVehicles, licences: readPracticeLicences, check: checkPracticeRoadDocuments },
   practiceRoadTracking: { enabled: false, samples: roadTrackingSamples, read: readPracticeRoadTracking },

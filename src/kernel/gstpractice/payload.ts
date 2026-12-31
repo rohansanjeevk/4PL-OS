@@ -59,3 +59,110 @@ export function practiceEinvoice(ws: Workspace, x: InvoiceInput): Draft {
   const party = (p: Party) => ({ Gstin: p.gstin, LglNm: p.name, Addr1: p.address, Loc: p.place, Pin: p.pin, Stcd: p.state });
   return { simulated: true, passesChecks: true, errors: [], data: { Version: '1.1', TranDtls: { TaxSch: 'GST', SupTyp: 'B2B' }, DocDtls: { Typ: 'INV', No: inv.number, Dt: date(x.documentDate) }, SellerDtls: party(x.seller), BuyerDtls: { ...party(x.buyer), Pos: inv.gst.placeOfSupply }, ItemList: lines.map((l, i) => ({ SlNo: String(i + 1), IsServc: 'Y', HsnCd: l.sac, Qty: x.items[i].quantity, Unit: x.items[i].unit, UnitPrice: x.items[i].unitPrice, TotAmt: l.taxableInr, AssAmt: l.taxableInr, GstRt: l.ratePct, CgstAmt: l.cgstInr, SgstAmt: l.sgstInr, IgstAmt: l.igstInr, TotItemVal: money(l.taxableInr + l.cgstInr + l.sgstInr + l.igstInr) })), ValDtls: { AssVal: taxable, CgstVal: cgst, SgstVal: sgst, IgstVal: igst, TotInvVal: inv.totalInr } } };
 }
+
+/** Lifecycle drafts (extend, update vehicle, cancel) for an already-generated practice e-way bill.
+ *  Review only: these build the data object a person would inspect; nothing is sent anywhere. */
+export type EwayExtendReason = 'natural-calamity' | 'law-and-order' | 'transshipment' | 'accident' | 'other';
+export type EwayVehicleReason = 'breakdown' | 'transshipment' | 'other';
+export type EwayCancelReason = 'duplicate' | 'order-cancelled' | 'data-entry-mistake' | 'other';
+interface EwayBillRef { shipment: ShipmentState; ewayBillNumber: string }
+export interface EwayExtendInput extends EwayBillRef {
+  vehicle: string; fromPlace: string; fromState: string; remainingDistanceKm: number;
+  requestedAt: string; currentValidUntil: string; requestedValidUntil: string;
+  reasonCode: EwayExtendReason; remarks: string; transDocNumber?: string; transDocDate?: string;
+}
+export interface EwayUpdateVehicleInput extends EwayBillRef {
+  currentVehicle: string; newVehicle: string; fromPlace: string; fromState: string;
+  reasonCode: EwayVehicleReason; remarks: string; transDocNumber?: string; transDocDate?: string;
+}
+export interface EwayCancelInput extends EwayBillRef {
+  generatedAt: string; cancelRequestedAt: string; reasonCode: EwayCancelReason; remarks: string;
+}
+const EXTEND_REASONS: Record<EwayExtendReason, number> = { 'natural-calamity': 1, 'law-and-order': 2, transshipment: 3, accident: 4, other: 5 };
+const VEHICLE_REASONS: Record<EwayVehicleReason, number> = { breakdown: 1, transshipment: 2, other: 3 };
+const CANCEL_REASONS: Record<EwayCancelReason, number> = { duplicate: 1, 'order-cancelled': 2, 'data-entry-mistake': 3, other: 4 };
+const plate = (v: unknown): v is string => typeof v === 'string' && /^[A-Z]{2}[0-9]{1,2}[A-Z]{1,3}[0-9]{4}$/.test(v) && !v.endsWith('0000');
+const instant = (v: unknown): number | null => {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?Z$/.test(v) || !day(v.slice(0, 10))) return null;
+  const n = Date.parse(v);
+  return Number.isFinite(n) && new Date(n).toISOString().slice(0, 16) === v.slice(0, 16) ? n : null;
+};
+const unknownFields = (x: object, allowed: string[]) => Object.keys(x).filter(k => !allowed.includes(k));
+/** The one simulated road leg carrying this e-way bill, or null when missing or ambiguous. */
+const billLeg = (x: EwayBillRef) => {
+  const s = x?.shipment;
+  if (!s?.plan?.sim || !s.events?.length || s.events.some(ev => ev.ws === 'live')) return null;
+  if (typeof x.ewayBillNumber !== 'string' || !/^[0-9]{12}$/.test(x.ewayBillNumber)) return null;
+  const legs = s.legs.filter(l => l.mode === 'road' && LOC[l.from]?.country === 'IN' && LOC[l.to]?.country === 'IN'
+    && String(l.details.ewayBill ?? '') === x.ewayBillNumber);
+  return legs.length === 1 ? legs[0] : null;
+};
+const reasonErrors = (code: unknown, table: Record<string, number>, remarks: unknown) => {
+  const e: string[] = [];
+  if (typeof code !== 'string' || !(code in table)) e.push('A stated reason code is required; unmodelled reasons need review.');
+  if (typeof remarks !== 'string' || remarks.trim().length < 3 || remarks.length > 100) e.push('Remarks explaining the change are required.');
+  return e;
+};
+const placeErrors = (fromPlace: unknown, fromState: unknown) => {
+  const e: string[] = [];
+  if (typeof fromPlace !== 'string' || !fromPlace.trim() || fromPlace.length > 50) e.push('The place the goods are at is required.');
+  if (typeof fromState !== 'string' || !/^[0-9]{2}$/.test(fromState) || Number(fromState) < 1 || Number(fromState) > 38) e.push('A valid state code is required.');
+  return e;
+};
+const transDocErrors = (x: { transDocNumber?: string; transDocDate?: string }) => {
+  if (x.transDocNumber === undefined && x.transDocDate === undefined) return [];
+  return typeof x.transDocNumber === 'string' && /^[A-Za-z0-9/-]{1,16}$/.test(x.transDocNumber)
+    && typeof x.transDocDate === 'string' && day(x.transDocDate)
+    ? [] : ['Transport document number and date must be stated together and be valid.'];
+};
+const transDoc = (x: { transDocNumber?: string; transDocDate?: string }) =>
+  x.transDocNumber === undefined ? {} : { transDocNo: x.transDocNumber, transDocDate: date(x.transDocDate as string) };
+const REF_FIELDS = ['shipment', 'ewayBillNumber'];
+/** Draft an extension of validity for review; refuses anything not bound to one simulated road leg. */
+export function practiceEwayExtend(ws: Workspace, x: EwayExtendInput): Draft {
+  sandbox(ws); const e: string[] = [];
+  const leg = billLeg(x);
+  if (!leg) e.push('A simulated sandbox road shipment carrying this e-way bill is required.');
+  if (unknownFields(x, [...REF_FIELDS, 'vehicle', 'fromPlace', 'fromState', 'remainingDistanceKm', 'requestedAt', 'currentValidUntil', 'requestedValidUntil', 'reasonCode', 'remarks', 'transDocNumber', 'transDocDate']).length)
+    e.push('Unsupported field; this practice draft does not model it.');
+  if (!plate(x.vehicle) || (leg && String(leg.details.vehicle ?? '') !== x.vehicle)) e.push('The vehicle on the e-way bill, in standard plate format, is required.');
+  e.push(...placeErrors(x.fromPlace, x.fromState), ...reasonErrors(x.reasonCode, EXTEND_REASONS, x.remarks), ...transDocErrors(x));
+  if (!Number.isInteger(x.remainingDistanceKm) || x.remainingDistanceKm < 1 || x.remainingDistanceKm >= 4000) e.push('Remaining road distance is required.');
+  const asked = instant(x.requestedAt), current = instant(x.currentValidUntil), wanted = instant(x.requestedValidUntil);
+  if (asked === null || current === null || wanted === null) e.push('Request and validity times must be stated in UTC.');
+  else {
+    if (wanted <= current) e.push('The requested validity must be later than the current validity.');
+    if (asked > current) e.push('Validity has already lapsed; an extension after expiry needs review.');
+    if (asked >= wanted) e.push('The requested validity must be after the request time.');
+  }
+  if (e.length) return fail(e);
+  return { simulated: true, passesChecks: true, errors: [], data: { action: 'extend-validity', ewbNo: x.ewayBillNumber, vehicleNo: x.vehicle, fromPlace: x.fromPlace, fromStateCode: Number(x.fromState), remainingDistance: x.remainingDistanceKm, transMode: '1', extnRsnCode: EXTEND_REASONS[x.reasonCode], extnRemarks: x.remarks.trim(), requestedAt: x.requestedAt, currentValidUntil: x.currentValidUntil, requestedValidUntil: x.requestedValidUntil, ...transDoc(x) } };
+}
+/** Draft a vehicle update (breakdown or transshipment) for review. */
+export function practiceEwayUpdateVehicle(ws: Workspace, x: EwayUpdateVehicleInput): Draft {
+  sandbox(ws); const e: string[] = [];
+  const leg = billLeg(x);
+  if (!leg) e.push('A simulated sandbox road shipment carrying this e-way bill is required.');
+  if (unknownFields(x, [...REF_FIELDS, 'currentVehicle', 'newVehicle', 'fromPlace', 'fromState', 'reasonCode', 'remarks', 'transDocNumber', 'transDocDate']).length)
+    e.push('Unsupported field; this practice draft does not model it.');
+  if (!plate(x.currentVehicle) || (leg && String(leg.details.vehicle ?? '') !== x.currentVehicle)) e.push('The vehicle currently on the e-way bill, in standard plate format, is required.');
+  if (!plate(x.newVehicle)) e.push('The new vehicle, in standard plate format, is required.');
+  else if (x.newVehicle === x.currentVehicle) e.push('The new vehicle is the vehicle already on the e-way bill.');
+  e.push(...placeErrors(x.fromPlace, x.fromState), ...reasonErrors(x.reasonCode, VEHICLE_REASONS, x.remarks), ...transDocErrors(x));
+  if (e.length) return fail(e);
+  return { simulated: true, passesChecks: true, errors: [], data: { action: 'update-vehicle', ewbNo: x.ewayBillNumber, vehicleNo: x.newVehicle, previousVehicleNo: x.currentVehicle, fromPlace: x.fromPlace, fromStateCode: Number(x.fromState), reasonCode: VEHICLE_REASONS[x.reasonCode], reasonRem: x.remarks.trim(), ...transDoc(x) } };
+}
+/** Draft a cancellation for review; a bill generated over a day ago needs review, not a draft. */
+export function practiceEwayCancel(ws: Workspace, x: EwayCancelInput): Draft {
+  sandbox(ws); const e: string[] = [];
+  if (!billLeg(x)) e.push('A simulated sandbox road shipment carrying this e-way bill is required.');
+  if (unknownFields(x, [...REF_FIELDS, 'generatedAt', 'cancelRequestedAt', 'reasonCode', 'remarks']).length)
+    e.push('Unsupported field; this practice draft does not model it.');
+  e.push(...reasonErrors(x.reasonCode, CANCEL_REASONS, x.remarks));
+  const made = instant(x.generatedAt), asked = instant(x.cancelRequestedAt);
+  if (made === null || asked === null) e.push('Generation and cancellation times must be stated in UTC.');
+  else if (asked <= made) e.push('Cancellation must be after the e-way bill was generated.');
+  else if (asked - made > 24 * 60 * 60 * 1000) e.push('Generated over a day ago; cancellation needs review, not a practice draft.');
+  if (e.length) return fail(e);
+  return { simulated: true, passesChecks: true, errors: [], data: { action: 'cancel', ewbNo: x.ewayBillNumber, cancelRsnCode: CANCEL_REASONS[x.reasonCode], cancelRmrk: x.remarks.trim(), generatedAt: x.generatedAt, cancelRequestedAt: x.cancelRequestedAt } };
+}
