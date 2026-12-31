@@ -219,8 +219,8 @@ export function MadeDocs({ s, canWrite }: { s: ShipmentState; canWrite: boolean 
       {made.length > 0 && (
         <>
           <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Documents made queue">
-            {([['blank', 'Fields left blank'], ['complete', 'Complete'], ['LR', 'Lorry receipts'], ['CHALLAN', 'Delivery challans'], ['SI', 'Shipping instructions'], ['PACKING', 'Packing lists'], ['all', 'All documents']] as [MadeQueue, string][]).map(([val, label]) => (
-              <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {([['blank', 'Fields left blank', 'Show documents with fields left blank'], ['complete', 'Complete', 'Show complete documents'], ['LR', 'Lorry receipts', 'Show lorry-receipt documents'], ['CHALLAN', 'Delivery challans', 'Show delivery-challan documents'], ['SI', 'Shipping instructions', 'Show shipping-instruction documents'], ['PACKING', 'Packing lists', 'Show packing-list documents'], ['all', 'All documents', 'Show all documents']] as [MadeQueue, string, string][]).map(([val, label, aria]) => (
+              <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
                 {label}
               </button>
             ))}
