@@ -277,3 +277,22 @@ test('a synthetic IFCSUM preview records no consolidation', async ({ app }) => {
   expect(await storedEvents()).toBe(before);
   expect(app.errors).toEqual([]);
 });
+
+test('a synthetic 211 preview records no bill of lading', async ({ app }) => {
+  const { page } = app;
+  await page.addInitScript(() => localStorage.setItem('fourpl.autoSim', '0'));
+  await app.open('intake');
+  await page.getByRole('button', { name: 'Import a file' }).click();
+  const panel = page.getByRole('region', { name: 'Practice EDI examples' });
+  const bol = panel.getByRole('region', { name: 'Practice bill of lading EDI preview' });
+  const storedEvents = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('fourpl-os-local-v1') ?? '{}') as Record<string, { event?: unknown; events?: unknown[] }>).reduce((n, d) => n + (d.event ? 1 : (d.events?.length ?? 0)), 0));
+  const before = await storedEvents();
+  await bol.getByRole('button', { name: 'Preview 211 sample' }).click();
+  await expect(bol.getByRole('status')).toContainText('Simulated X12 211 bill of lading');
+  await expect(bol.getByRole('status')).toContainText('SIM-BOL-211 dated 2026-12-16 0600, carrier SIMC, prepaid');
+  await expect(bol.getByRole('status')).toContainText('SIMULATED GOODS ONE: 10 CT, 1000 kg, class 70; SIMULATED GOODS TWO: 5 CT, 500 kg, class 70');
+  await expect(bol.getByRole('status')).toContainText('Total 15 CT, 1500 kg');
+  await expect(bol.getByRole('status')).toContainText('nothing was recorded, and no bill of lading or booking was recorded');
+  expect(await storedEvents()).toBe(before);
+  expect(app.errors).toEqual([]);
+});
