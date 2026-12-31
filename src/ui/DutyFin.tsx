@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { dutyFinBlock, dutyFinRequest, dutyOffer, DUTYFIN_NOTE, practiceDutyAssessments, projectDutyFin } from '@/kernel/dutyfin';
 import { projectLimits } from '@/kernel/ops';
+import { dutyFinSummary } from '@/kernel/metrics';
 import { Btn } from './bits';
 import { day } from './format';
 
@@ -34,6 +35,11 @@ export function DutyFinPanel() {
       <p className="mt-1 max-w-[820px] text-[12px] text-muted">
         An importer whose duty is assessed could finance that duty through a regulated lender. Here a simulated lender shows practice terms beside each simulated assessment, and a person may request the offer. The admin limit for acting alone starts at {inr(limit)}, so nothing is requested without a person, and requesting sends, borrows and pays nothing.
       </p>
+      {(() => { const sum = dutyFinSummary(rows, st); return (
+        <p className="mt-1 max-w-[820px] text-[12px] text-muted" data-testid="dutyfin-summary">
+          {sum.withOffer} of {sum.assessed} simulated assessments have a practice offer: {sum.requested} requested ({inr(sum.requestedAmountInr)} of simulated duty, {inr(sum.requestedFeeInr)} in illustrative fees; nothing sent, borrowed or paid), {sum.waiting} waiting for a person, {sum.noOffer} with no practice offer.
+        </p>
+      ); })()}
       {msg && (
         <p className="mt-1 text-[12px] text-red" role="alert">
           {msg}
