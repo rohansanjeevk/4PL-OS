@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { PARTIES } from '@/kernel/ref';
-import { factorKey, factorLabel, projectFactors, validFactor, type Factor } from '@/kernel/carbonfactors';
+import { factorKey, factorLabel, filterFactors, projectFactors, validFactor, type Factor, type FactorQueue } from '@/kernel/carbonfactors';
+import { cx } from './bits';
 
 const field = 'block w-full rounded border border-line bg-bg px-2 py-1 text-ink';
 
@@ -11,6 +12,8 @@ export function CarbonFactors() {
   const [mode, setMode] = useState<Factor['mode']>('road');
   const [carrier, setCarrier] = useState('');
   const [message, setMessage] = useState('');
+  const [queue, setQueue] = useState<FactorQueue>('all');
+  const shown = filterFactors(rows, queue);
   const admin = k.mode === 'local' && k.can('EMISSION_FACTOR_SET');
   const save = async (row: Factor, removed = false) => {
     if (!validFactor(row)) {
@@ -27,10 +30,32 @@ export function CarbonFactors() {
       <summary className="cursor-pointer font-semibold">Emission factors · {rows.length} saved</summary>
       {k.mode !== 'local' && <p className="my-2 text-muted">Factor entry is available only in local storage until shared permissions are enforced.</p>}
       <p className="my-2 text-muted">Estimates use current rows, including for earlier shipments. Carrier figures take priority. Without a match the estimate uses an indicative mode factor and a simulated carrier index.</p>
-      {rows.map(row => (
-        <div key={factorKey(row)} className="flex flex-wrap justify-between gap-2 border-t border-line py-2">
+      {!!rows.length && (
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          {(
+            [
+              ['carrier', 'Carrier figures'],
+              ['glec', 'GLEC defaults'],
+              ['road', 'Road'],
+              ['ocean', 'Container ship'],
+              ['air', 'Air'],
+              ['all', 'All factors'],
+            ] as const
+          ).map(([val, label]) => (
+            <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto text-[12px] text-muted" data-testid="emission-factors-queue-count">
+            {shown.length} of {rows.length} shown
+          </span>
+        </div>
+      )}
+      {!!rows.length && !shown.length && <p className="my-2 text-muted">No factors in this queue.</p>}
+      {shown.map(row => (
+        <div key={factorKey(row)} className="flex flex-wrap items-center justify-between gap-2 border-t border-line py-2">
           <span>{row.mode} · {factorLabel(row)} · {row.grams} g CO2e per tonne-km</span>
-          {admin && <button className="underline" onClick={() => void save(row, true)}>Remove</button>}
+          {admin && <button className="min-h-[36px] px-1 underline sm:min-h-0" onClick={() => void save(row, true)}>Remove</button>}
         </div>
       ))}
       {admin && (
