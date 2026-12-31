@@ -11,6 +11,14 @@ export interface SensorKey {
   lastUsedAt?: number;
   revokedAt?: number;
 }
+/** The queues the sensor keys list filters by (#1960): the same revoked and last-used facts each row states. */
+export type SensorKeyQueue = 'active' | 'never' | 'revoked' | 'all';
+export function filterSensorKeys(keys: SensorKey[], queue: SensorKeyQueue): SensorKey[] {
+  if (queue === 'all') return keys;
+  if (queue === 'revoked') return keys.filter((x) => x.revokedAt);
+  if (queue === 'never') return keys.filter((x) => !x.revokedAt && !x.lastUsedAt);
+  return keys.filter((x) => !x.revokedAt);
+}
 export interface LinkedDevice {
   deviceId: string;
   shipmentId: string;
