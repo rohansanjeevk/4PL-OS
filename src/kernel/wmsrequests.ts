@@ -16,6 +16,17 @@ export function practiceUnansweredRequests(st: WmsState, canSimulate: boolean) {
   return [...st.requests.values()].filter((r) => r.simulated && st.customers.get(r.customerId)?.simulated && requestStatus(st, r) === 'asked').sort((a, b) => a.wantedAt - b.wantedAt || a.requestId.localeCompare(b.requestId));
 }
 
+/** Simulated requests whose expected pick ID belongs to another customer or a non-practice pick.
+ * These need review; they are neither an answer nor a basis for writing another pick. */
+export function practiceRequestsNeedingChecking(st: WmsState, canSimulate: boolean) {
+  if (!canSimulate) return [];
+  return [...st.requests.values()].filter((r) => {
+    if (!r.simulated || r.declined || !st.customers.get(r.customerId)?.simulated) return false;
+    const pick = st.picks.get(requestPickId(r.requestId));
+    return !!pick && (!pick.simulated || pick.customerId !== r.customerId);
+  }).sort((a, b) => a.wantedAt - b.wantedAt || a.requestId.localeCompare(b.requestId));
+}
+
 /** Practice request past its recorded wanted time and still unanswered. Not physical lateness. */
 export function practiceRequestPastWanted(st: WmsState, requestId: string, customerId: string, now: number, canSimulate: boolean): boolean {
   if (!canSimulate || !Number.isFinite(now) || !st.customers.get(customerId)?.simulated) return false;
