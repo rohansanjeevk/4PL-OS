@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT } from '@/kernel/ref';
-import { ALL_CLIENTS, aiOffFor, clientAiErrors, projectAiSettings, type ClientAiEvent } from '@/kernel/aipolicy';
+import { ALL_CLIENTS, aiOffFor, clientAiErrors, filterAiClients, projectAiSettings, type AiClientQueue, type ClientAiEvent } from '@/kernel/aipolicy';
 import { docReaderErrors, projectReaderChoice, READER_LABEL, type DocReaderEvent, type ReaderId } from '@/kernel/readersetting';
 import { CERT_PLAN, CONTROLS, FAMILIES, eventRows, packMarkdown, PROCESSORS, TABLES, type FamilyId } from '@/kernel/securitypack';
 import { Btn, cx } from './bits';
@@ -26,9 +26,11 @@ export function SecurityPrivacy() {
   const rows = useMemo(() => eventRows(), []);
   const canEdit = k.can('CLIENT_AI_SET') && k.canWrite;
   const [busy, setBusy] = useState(false);
+  const [queue, setQueue] = useState<AiClientQueue>('all');
   const [msg, setMsg] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const clients = Object.values(CLIENT).sort((a, b) => a.name.localeCompare(b.name));
+  const shown = filterAiClients(clients, settings, queue);
   const simulated = k.workspace !== 'live';
   const name = (id: string) => (id === ALL_CLIENTS ? 'every client' : (CLIENT[id]?.name ?? id));
   const families = useMemo(() => {
@@ -113,6 +115,23 @@ export function SecurityPrivacy() {
         {simulated ? ' This is the sandbox: a setting made here holds for the sandbox only.' : ''}
       </p>
       {!canEdit && <p className="mt-1 text-[12.5px] text-muted">Only an admin can change these settings.</p>}
+      <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="AI per client queue">
+        {(
+          [
+            ['off', 'AI off', 'Queue: clients with AI switched off'],
+            ['own', 'Own switch off', 'Queue: clients whose own switch is off'],
+            ['on', 'AI on', 'Queue: clients with AI still on'],
+            ['all', 'All clients', 'Queue: every client in the AI list'],
+          ] as [AiClientQueue, string, string][]
+        ).map(([val, label, aria]) => (
+          <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {label}
+          </button>
+        ))}
+        <span className="ml-2 text-[12px] text-muted" data-testid="ai-queue-count">
+          {shown.length} of {clients.length} shown
+        </span>
+      </div>
       <div className="mt-2 max-w-[80ch]" data-testid="ai-switches">
         <label className="flex items-center gap-2 border-b border-line2 py-1.5 font-semibold">
           <input
@@ -128,7 +147,8 @@ export function SecurityPrivacy() {
             {settings.allOff ? 'AI off' : 'AI on'}
           </span>
         </label>
-        {clients.map((c) => {
+        {shown.length === 0 && <p className="border-b border-line2 py-1.5 text-[12px] text-muted">No clients in this queue.</p>}
+        {shown.map((c) => {
           const off = aiOffFor(settings, c.id);
           return (
             <label key={c.id} className="flex items-center gap-2 border-b border-line2 py-1.5">

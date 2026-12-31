@@ -110,6 +110,17 @@ export function projectAiSettings(events: readonly KernelEvent[]): AiSettings {
 /** Is AI off for this client, by its own switch or the team-wide one? */
 export const aiOffFor = (s: AiSettings, clientId: string) => s.allOff || s.off.has(clientId);
 
+/** The queues the AI-per-client list filters by (#1980): the same own-switch and team-wide facts each row
+ *  states. AI off and AI on partition the list; a client off only by the team-wide switch is not in the
+ *  own-switch queue. */
+export type AiClientQueue = 'off' | 'own' | 'on' | 'all';
+export function filterAiClients<T extends { id: string }>(clients: T[], settings: AiSettings, queue: AiClientQueue): T[] {
+  if (queue === 'all') return clients;
+  if (queue === 'own') return clients.filter((c) => settings.off.has(c.id));
+  if (queue === 'off') return clients.filter((c) => aiOffFor(settings, c.id));
+  return clients.filter((c) => !aiOffFor(settings, c.id));
+}
+
 /** What the guard in ai.ts holds back: everything, or prompts that carry one of these clients' data. */
 export interface AiBlock {
   all: boolean;
