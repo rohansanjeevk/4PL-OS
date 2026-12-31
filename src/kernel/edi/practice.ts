@@ -14,7 +14,7 @@ export function projectPracticeEdiRejections(events: readonly KernelEvent[]) {
   return events.filter((e): e is Extract<KernelEvent, { type: 'PRACTICE_EDI_REJECTED' }> => e.type === 'PRACTICE_EDI_REJECTED' && e.ws !== 'live').sort((a, b) => b.recordedAt - a.recordedAt);
 }
 
-export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic' | 'x12-990' | 'x12-945' | 'x12-856' | 'x12-940' | 'x12-204' | 'desadv' | 'iftmin' | 'x12-997' | 'x12-315' | 'aperak';
+export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic' | 'x12-990' | 'x12-945' | 'x12-856' | 'x12-940' | 'x12-204' | 'desadv' | 'iftmin' | 'x12-997' | 'x12-315' | 'aperak' | 'ifcsum';
 export interface PracticeEdiResult {
   format: string;
   status: 'ok' | 'rejected';
@@ -111,6 +111,18 @@ export interface PracticeEdiResult {
     originalReference: { qualifier: 'ON'; id: string };
     sender: string;
     error: { code: string; description: string; line: number };
+    simulated: true;
+  };
+  /** A consolidation summary for human review, never a consolidation, staging item or booking. */
+  consolidationSummaryCandidate?: {
+    documentId: string;
+    documentDate: string;
+    journeyId: string;
+    mode: 'road';
+    equipment: { id: string; type: string };
+    consignments: { line: number; id: string; packages: number; packageType: 'CT'; grossWeightKg: number }[];
+    totalPackages: number;
+    totalGrossWeightKg: number;
     simulated: true;
   };
   /** A transport instruction for human review, never a booking, award, staging item or event. */
@@ -224,6 +236,14 @@ export function practiceEdiSample(workspace: Workspace, kind: PracticeEdiKind): 
     'BGM+313+SIM-APERAK-001+9', 'DTM+137:20261216:102', 'RFF+ON:SIM-PO-APERAK',
     'NAD+MS+++SIMULATED MESSAGE SENDER', 'ERC+SIM001', 'FTX+AAO+++SIMULATED APPLICATION ERROR',
     'RFF+LI:1', 'UNT+9+APE1000', 'UNZ+1+15908',
+  ].join("'\n") + "'" };
+  if (kind === 'ifcsum') return { name: 'simulated-consolidation-summary-ifcsum.edi', simulated: true, text: [
+    "UNA:+.? '", 'UNB+UNOA:1+SIMULATED-SENDER+SIMULATED-RECEIVER+261216:0600+15908', 'UNH+IFC1000+IFCSUM:D:93A:UN',
+    'BGM+87+SIM-CONSOLIDATION-001+9', 'DTM+137:20261216:102', 'TDT+20+SIM-JOURNEY-IFCSUM+3',
+    'EQD+CN+SIMU1234567+45G1',
+    'CNI+1+SIM-CONSIGNMENT-001', 'GID+1+10:CT', 'MEA+AAE+G+KGM:1000',
+    'CNI+2+SIM-CONSIGNMENT-002', 'GID+1+5:CT', 'MEA+AAE+G+KGM:500',
+    'CNT+2:2', 'CNT+7:1500', 'UNT+14+IFC1000', 'UNZ+1+15908',
   ].join("'\n") + "'" };
   if (kind === 'x12-210') return { name: 'simulated-invoice-210.edi', simulated: true, text: [
     'ISA*00*          *00*          *02*LBD            *ZZ*4PLOS          *261216*0600*U*00401*000000905*0*P*>',
@@ -811,6 +831,84 @@ function readPracticeAperak(segments: Seg[]): PracticeEdiResult {
   };
 }
 
+
+/**
+ * A narrow synthetic IFCSUM: BGM consolidation header, document DTM, TDT main carriage by
+ * road, one EQD container, then CNI consignments each with one GID/MEA goods detail and CNT
+ * consignment and gross-weight totals. Only the codes in the sample are read; every other
+ * segment, element, component or code is refused. The result is a candidate for a person:
+ * no consolidation, event, staging item or booking is produced.
+ */
+function readPracticeIfcsum(segments: Seg[]): PracticeEdiResult {
+  const reject = (reason: string): PracticeEdiResult => ({ format: 'IFCSUM', status: 'rejected', reason, events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } });
+  if (!/^UNH,BGM,DTM,TDT,EQD,(CNI,GID,MEA,)+CNT,CNT,UNT$/.test(segments.map(tag).join(',')))
+    return reject('Practice IFCSUM supports only UNH, BGM, DTM, TDT, EQD, CNI, GID, MEA, CNT and UNT; other segments need review.');
+  const extra = (s: Seg, from: number) => s.slice(from).some(e => e.some(c => c.trim()));
+  const whole = (v: string) => (/^[1-9]\d*$/.test(v) && Number.isSafeInteger(Number(v)) ? Number(v) : 0);
+  const id = (v: string) => /^[A-Za-z0-9][A-Za-z0-9-]{0,29}$/.test(v);
+  const plain = (s: Seg, i: number) => (s[i]?.length ?? 0) <= 1;
+  const unh = segments[0];
+  if (!id(el(unh, 1)) || el(unh, 2, 0) !== 'IFCSUM' || el(unh, 2, 1) !== 'D' || el(unh, 2, 2) !== '93A'
+    || el(unh, 2, 3) !== 'UN' || (unh[2]?.length ?? 0) !== 4 || extra(unh, 3))
+    return reject('Unsupported UNH message header.');
+  const bgm = segments[1], documentId = el(bgm, 2);
+  if (!plain(bgm, 1) || el(bgm, 1) !== '87' || !plain(bgm, 2) || !id(documentId)
+    || !plain(bgm, 3) || el(bgm, 3) !== '9' || extra(bgm, 4))
+    return reject('Unsupported or incomplete BGM consolidation header.');
+  const dtm = segments[2], date = el(dtm, 1, 1);
+  const day = /^(\d{4})(\d{2})(\d{2})$/.exec(date);
+  const when = day ? new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3]))) : null;
+  if (el(dtm, 1, 0) !== '137' || el(dtm, 1, 2) !== '102' || (dtm[1]?.length ?? 0) !== 3 || extra(dtm, 2)
+    || !when || when.getUTCFullYear() !== Number(day![1]) || when.getUTCMonth() !== Number(day![2]) - 1
+    || when.getUTCDate() !== Number(day![3]))
+    return reject('Unsupported or incomplete DTM document date.');
+  const tdt = segments[3], journeyId = el(tdt, 2);
+  if (!plain(tdt, 1) || el(tdt, 1) !== '20' || !plain(tdt, 2) || !id(journeyId)
+    || journeyId === documentId || !plain(tdt, 3) || el(tdt, 3) !== '3' || extra(tdt, 4))
+    return reject('Unsupported or incomplete TDT main carriage by road.');
+  const eqd = segments[4], equipmentId = el(eqd, 2), equipmentType = el(eqd, 3);
+  if (!plain(eqd, 1) || el(eqd, 1) !== 'CN' || !plain(eqd, 2) || !/^[A-Z]{4}\d{7}$/.test(equipmentId)
+    || !plain(eqd, 3) || !/^\d{2}[A-Z]\d$/.test(equipmentType) || extra(eqd, 4))
+    return reject('Unsupported or incomplete EQD container.');
+  const consignments: NonNullable<PracticeEdiResult['consolidationSummaryCandidate']>['consignments'] = [];
+  for (let i = 5; i < segments.length - 3; i += 3) {
+    const cni = segments[i], gid = segments[i + 1], mea = segments[i + 2], line = consignments.length + 1;
+    const consignmentId = el(cni, 2), packages = whole(el(gid, 2, 0)), grossWeightKg = whole(el(mea, 3, 1));
+    if (!plain(cni, 1) || whole(el(cni, 1)) !== line || !plain(cni, 2) || !id(consignmentId)
+      || consignmentId === documentId || consignmentId === journeyId || extra(cni, 3)
+      || consignments.some(c => c.id === consignmentId)
+      || !plain(gid, 1) || whole(el(gid, 1)) !== 1 || !packages || el(gid, 2, 1) !== 'CT'
+      || (gid[2]?.length ?? 0) !== 2 || extra(gid, 3)
+      || !plain(mea, 1) || el(mea, 1) !== 'AAE' || !plain(mea, 2) || el(mea, 2) !== 'G'
+      || el(mea, 3, 0) !== 'KGM' || !grossWeightKg || (mea[3]?.length ?? 0) !== 2 || extra(mea, 4))
+      return reject('Unsupported or incomplete CNI/GID/MEA consignment detail.');
+    consignments.push({ line, id: consignmentId, packages, packageType: 'CT', grossWeightKg });
+  }
+  const totalPackages = consignments.reduce((sum, c) => sum + c.packages, 0);
+  const totalGrossWeightKg = consignments.reduce((sum, c) => sum + c.grossWeightKg, 0);
+  if (!Number.isSafeInteger(totalPackages) || !Number.isSafeInteger(totalGrossWeightKg))
+    return reject('GID/MEA quantities overflow the totals.');
+  const cntLines = segments[segments.length - 3], cntWeight = segments[segments.length - 2];
+  if (el(cntLines, 1, 0) !== '2' || whole(el(cntLines, 1, 1)) !== consignments.length
+    || (cntLines[1]?.length ?? 0) !== 2 || extra(cntLines, 2)
+    || el(cntWeight, 1, 0) !== '7' || whole(el(cntWeight, 1, 1)) !== totalGrossWeightKg
+    || (cntWeight[1]?.length ?? 0) !== 2 || extra(cntWeight, 2))
+    return reject('CNT does not count the CNI consignments and their gross weight.');
+  const unt = segments[segments.length - 1];
+  if (!plain(unt, 1) || whole(el(unt, 1)) !== segments.length || !plain(unt, 2)
+    || el(unt, 2) !== el(unh, 1) || extra(unt, 3))
+    return reject('Unsupported or incomplete UNT trailer.');
+  return {
+    format: 'IFCSUM', status: 'ok', events: [], staging: null,
+    counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 },
+    consolidationSummaryCandidate: {
+      documentId, documentDate: `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`,
+      journeyId, mode: 'road', equipment: { id: equipmentId, type: equipmentType },
+      consignments, totalPackages, totalGrossWeightKg, simulated: true,
+    },
+  };
+}
+
 /** Reuse the server's validated parser and matching rules; nothing is stored or sent here. */
 export function readPracticeEdi(workspace: Workspace, name: string, text: string, ships: Map<string, ShipmentState>, now: number, loads: readonly LoadState[] = []): PracticeEdiResult {
   requireSandbox(workspace);
@@ -826,6 +924,11 @@ export function readPracticeEdi(workspace: Workspace, name: string, text: string
         if (interchange.messages.length !== 1)
           return { format: 'APERAK', status: 'rejected', reason: 'Practice APERAK requires exactly one message.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
         return readPracticeAperak(interchange.messages[0].segs);
+      }
+      if (interchange.messages.some(m => m.type === 'IFCSUM')) {
+        if (interchange.messages.length !== 1)
+          return { format: 'IFCSUM', status: 'rejected', reason: 'Practice IFCSUM requires exactly one message.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+        return readPracticeIfcsum(interchange.messages[0].segs);
       }
       if (interchange.messages.some(m => m.type === 'IFTMIN')) {
         if (interchange.messages.length !== 1)
@@ -908,7 +1011,7 @@ export function readPracticeEdi(workspace: Workspace, name: string, text: string
     return { ...result, events };
   }
   if (result.format !== 'IFTSTA' && result.format !== 'X12 214')
-    return { format: result.format, status: 'rejected', reason: result.reason ?? 'Only IFTSTA, X12 214, INVOIC, X12 210, X12 990, X12 945, X12 856, X12 940, X12 204, DESADV, IFTMIN, X12 997, X12 315 and APERAK files are supported in this practice reader.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+    return { format: result.format, status: 'rejected', reason: result.reason ?? 'Only IFTSTA, X12 214, INVOIC, X12 210, X12 990, X12 945, X12 856, X12 940, X12 204, DESADV, IFTMIN, X12 997, X12 315, APERAK and IFCSUM files are supported in this practice reader.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
   const events = result.events.filter((e) => e.type === 'MILESTONE').map((e) => {
     const { ws: _ws, ...sandboxEvent } = e;
     return { ...sandboxEvent, source: 'sim' as const, note: `Simulated practice EDI: ${e.note ?? name}` } as KernelEvent;
