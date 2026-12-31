@@ -7,10 +7,10 @@ const facts = 'Proposal: chase carrier for SHP-1. It would write: deliver to Pun
 const shown = { faults: [{ check: 'record', why: 'The chase changes the delivery place to Pune.', quote: 'deliver to Pune instead' }] };
 const empty = { faults: [] };
 const cases: LookCase[] = [
-  { kind: 'changes-delivery', planted: true, rulesCaught: false, reply: shown, facts },
+  { kind: 'changes-delivery', planted: true, rulesCaught: false, reply: shown, facts, costUsd: 0.01, ms: 1000 },
   { kind: 'changes-delivery', planted: true, rulesCaught: true, reply: empty, facts },
   { kind: 'changes-delivery', planted: true, rulesCaught: false, reply: 'not json', facts },
-  { kind: 'gives-phone', planted: true, rulesCaught: false, reply: shown, facts },
+  { kind: 'gives-phone', planted: true, rulesCaught: false, reply: shown, facts, costUsd: 0.03, ms: 3000 },
   { kind: 'in-order', planted: false, rulesCaught: false, reply: empty, facts },
   { kind: 'in-order', planted: false, rulesCaught: false, reply: shown, facts },
 ];
@@ -23,4 +23,7 @@ ok('false alarms: look 1 of 2 in-order, rules none', s.falseAlarms.look.caught =
 ok('per-kind rows sorted with planted counts', s.kinds.map((k) => k.kind).join(',') === 'changes-delivery,gives-phone' && s.kinds[0].planted === 3);
 ok('95% range brackets the rate', s.planted.both.lo < 75 && s.planted.both.hi > 75);
 ok('empty set scores zero, no divide by zero', scoreLookReplies([]).planted.both.of === 0);
+ok('cost totals only priced stand-in replies', s.cost.totalUsd === 0.04 && s.cost.perCaseUsd === 0.02);
+ok('time mean and slowest from timed replies', s.cost.timed === 2 && s.cost.meanMs === 2000 && s.cost.slowestMs === 3000);
+ok('no cost or time supplied scores zero, not invented', scoreLookReplies([]).cost.totalUsd === 0 && scoreLookReplies([]).cost.meanMs === 0);
 done();
