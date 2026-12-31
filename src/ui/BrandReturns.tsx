@@ -20,6 +20,7 @@ import {
   type Grade,
   type ReturnSiteKind,
 } from '@/kernel/brandreturns';
+import { brandReturnsSummary } from '@/kernel/metrics';
 import { Btn, Empty, PageHead, rowOpen } from './bits';
 import { day } from './format';
 
@@ -131,6 +132,12 @@ export function BrandReturnsView() {
   return (
     <section className="scroll-y h-full" aria-label="Brand returns">
       <PageHead title="Brand returns" sub="For e-commerce brands: routed by the brand's rules, checked in and graded, with the refund or replacement written for the brand's own system. Webhook messages are held here, not sent." />
+      {st.returns.length > 0 && (() => { const sum = brandReturnsSummary(st.returns); return (
+        <p className="px-5 pt-2 text-[12.5px] text-muted" data-testid="brand-returns-summary">
+          {sum.waitingPickup} waiting for pickup · {sum.pickupBooked} pickup booked, not checked in
+          {sum.checkedIn ? ` · ${sum.checkedIn} checked in (${Math.round((sum.gradeAShare ?? 0) * 100)}% grade A${sum.medianDaysToCheckIn != null ? `, median ${sum.medianDaysToCheckIn.toFixed(1)} days to check-in` : ''})` : ' · none checked in yet'}
+          {sum.lostOrDamaged ? ` · ${sum.lostOrDamaged} lost or damaged (${inr(sum.lostOrDamagedInr)}), ${sum.claimsOpened} with a claim opened` : ''}
+        </p> ); })()}
       {msg && <div className={`px-5 py-2 text-[12.5px] ${msg.ok ? 'text-ok' : 'text-amber'}`}>{msg.t}</div>}
       <div className="grid gap-4 px-5 py-4 lg:grid-cols-2">
         <div className="space-y-4">
