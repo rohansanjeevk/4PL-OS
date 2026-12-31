@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { projectPracticeEdiRejections } from '@/kernel/edi/practice';
 import { practiceEdiTenders } from '@/kernel/practiceeditenders';
-import * as clock from '@/kernel/clock';
+import * as tm from '@/kernel/timemachine';
 import { sources } from '@/kernel/sources';
 import { PARTY } from '@/kernel/ref';
 import { Btn } from './bits';
@@ -36,7 +36,7 @@ export function PracticeEdi() {
       const choice = tenders.find(t => t.key === selectedTender);
       if (!choice) throw new Error('Choose a current practice tender.');
       const file = sources.practiceEdi.sample990(k.workspace, choice.load.ref, PARTY[choice.tender.partyId].code, response);
-      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, clock.now(), [...k.loads.values()]);
+      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
       if (result.status !== 'ok' || result.tenderCandidate?.tenderId !== choice.tender.id) throw new Error(result.reason ?? 'The sample does not uniquely match this tender.');
       setTenderMessage(`Simulated X12 990: ${PARTY[choice.tender.partyId].name} ${response === 'accepted' ? 'accepts' : 'declines'} ${choice.load.ref}. Review only: no response was recorded and no load was booked.`);
     } catch (e) { setTenderMessage(`Sample refused: ${(e as Error).message}`); }
@@ -45,7 +45,7 @@ export function PracticeEdi() {
     setWarehouseMessage('');
     try {
       const file = sources.practiceEdi.sample(k.workspace, kind);
-      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, clock.now(), [...k.loads.values()]);
+      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
       const candidate = result.dispatchCandidate ?? result.shipNoticeCandidate ?? result.shippingOrderCandidate;
       const items = candidate?.items.map(item => `${'quantityShipped' in item ? item.quantityShipped : item.quantityOrdered} ${item.unit} of ${item.productId}`).join(', ');
       if (result.status !== 'ok' || !candidate?.simulated || result.events.length || result.staging
@@ -67,7 +67,7 @@ export function PracticeEdi() {
     setStatusMessage('');
     try {
       const file = sources.practiceEdi.sample(k.workspace, kind);
-      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, clock.now(), [...k.loads.values()]);
+      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
       const expectedFormat = kind === 'x12-214' ? 'X12 214' : 'IFTSTA';
       const candidate = result.staging?.candidates[0];
       const milestone = result.events[0];
@@ -89,7 +89,7 @@ export function PracticeEdi() {
     setLoadTenderMessage('');
     try {
       const file = sources.practiceEdi.sample(k.workspace, 'x12-204');
-      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, clock.now(), [...k.loads.values()]);
+      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
       const c = result.loadTenderCandidate;
       const sum = (role: 'load' | 'unload', field: 'weight' | 'pieces') => c?.stops.filter(s => s.role === role).reduce((total, s) => total + s[field], 0);
       if (result.status !== 'ok' || result.format !== 'X12 204' || !c?.simulated || result.events.length || result.staging
@@ -107,7 +107,7 @@ export function PracticeEdi() {
     setDespatchMessage('');
     try {
       const file = sources.practiceEdi.sample(k.workspace, 'desadv');
-      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, clock.now(), [...k.loads.values()]);
+      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
       const c = result.despatchAdviceCandidate;
       const isoDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
       if (result.status !== 'ok' || result.format !== 'DESADV' || !c?.simulated || result.events.length || result.staging
@@ -130,7 +130,7 @@ export function PracticeEdi() {
     setInstructionMessage('');
     try {
       const file = sources.practiceEdi.sample(k.workspace, 'iftmin');
-      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, clock.now(), [...k.loads.values()]);
+      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
       const c = result.transportInstructionCandidate;
       const isoDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
       if (result.status !== 'ok' || result.format !== 'IFTMIN' || !c?.simulated || result.events.length || result.staging
@@ -163,7 +163,7 @@ export function PracticeEdi() {
       const ref = ship.plan.ref.trim();
       if (!/^[A-Za-z0-9-]{1,80}$/.test(ref)) throw new Error('This sample needs an alphanumeric shipment reference.');
       const file = sources.practiceEdi.sample(k.workspace, kind);
-      const result = sources.practiceEdi.read(k.workspace, file.name, file.text.replaceAll('SAMPLE-REF', ref), k.shipments, clock.now(), [...k.loads.values()]);
+      const result = sources.practiceEdi.read(k.workspace, file.name, file.text.replaceAll('SAMPLE-REF', ref), k.shipments, tm.viewNow(), [...k.loads.values()]);
       const expectedFormat = kind === 'x12-210' ? 'X12 210' : 'INVOIC';
       const event = result.events[0];
       const invoice = event?.type === 'INVOICE_RECEIVED' ? event.invoice : undefined;
@@ -188,7 +188,7 @@ export function PracticeEdi() {
     setAckMessage('');
     try {
       const file = sources.practiceEdi.sample(k.workspace, 'x12-997');
-      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, clock.now(), [...k.loads.values()]);
+      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
       const c = result.functionalAckCandidate;
       if (result.status !== 'ok' || result.format !== 'X12 997' || !c?.simulated || result.events.length || result.staging
         || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate || result.transportInstructionCandidate || result.oceanStatusCandidate
@@ -210,7 +210,7 @@ export function PracticeEdi() {
     setOceanMessage('');
     try {
       const file = sources.practiceEdi.sample(k.workspace, 'x12-315');
-      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, clock.now(), [...k.loads.values()]);
+      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
       const c = result.oceanStatusCandidate;
       const isoDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
       if (result.status !== 'ok' || result.format !== 'X12 315' || !c?.simulated || result.events.length || result.staging
@@ -230,7 +230,7 @@ export function PracticeEdi() {
     setAperakMessage('');
     try {
       const file = sources.practiceEdi.sample(k.workspace, 'aperak');
-      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, clock.now(), [...k.loads.values()]);
+      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
       const c = result.applicationErrorCandidate;
       if (result.status !== 'ok' || result.format !== 'APERAK' || !c?.simulated || result.events.length || result.staging
         || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate || result.transportInstructionCandidate || result.functionalAckCandidate || result.oceanStatusCandidate
@@ -246,7 +246,7 @@ export function PracticeEdi() {
     setIfcsumMessage('');
     try {
       const file = sources.practiceEdi.sample(k.workspace, 'ifcsum');
-      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, clock.now(), [...k.loads.values()]);
+      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
       const c = result.consolidationSummaryCandidate;
       if (result.status !== 'ok' || result.format !== 'IFCSUM' || !c?.simulated || result.events.length || result.staging
         || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate || result.transportInstructionCandidate || result.functionalAckCandidate || result.oceanStatusCandidate || result.applicationErrorCandidate
@@ -268,7 +268,7 @@ export function PracticeEdi() {
     setBolMessage('');
     try {
       const file = sources.practiceEdi.sample(k.workspace, 'x12-211');
-      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, clock.now(), [...k.loads.values()]);
+      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
       const c = result.billOfLadingCandidate;
       if (result.status !== 'ok' || result.format !== 'X12 211' || !c?.simulated || result.events.length || result.staging
         || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate || result.transportInstructionCandidate || result.functionalAckCandidate || result.oceanStatusCandidate || result.applicationErrorCandidate || result.consolidationSummaryCandidate

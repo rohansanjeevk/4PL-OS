@@ -52,6 +52,41 @@ test('a synthetic 990 is reviewed without recording a tender response', async ({
   expect(app.errors).toEqual([]);
 });
 
+test('a practice 990 preview follows the earlier-day view', async ({ app }) => {
+  const { page } = app;
+  // This tender was open in the past view, but has expired at the real clock.
+  const sent = Date.now() - 90 * 60_000;
+  const viewed = sent + 30 * 60_000;
+  const { bookingLoad } = await import('../../src/kernel/lessons/newcases');
+  const practice = bookingLoad({ learner: 'u', lessonId: 'edi-past-review', attempt: 1, now: sent });
+  const loadId = String(practice.facts.loadId);
+  const tender = { id: 'edi-past-sent', aggregateId: loadId, shipmentId: loadId, type: 'TENDER_SENT', tender: { id: 'edi-past-tender', loadId, legSeq: 1, partyId: 'TCI', rank: 1, rate: 100, ccy: 'INR', rateInr: 100, expiresAt: sent + 60 * 60_000 }, occurredAt: sent, recordedAt: sent, source: 'sim', actor: 'sim' };
+  await page.addInitScript(([key, value]) => {
+    localStorage.setItem('fourpl.autoSim', '0');
+    localStorage.setItem(key, value);
+  }, ['fourpl-os-local-v1', JSON.stringify({ 'events/edi-past': { kind: 'batch', source: 'sim', label: 'Practice tender', events: [...practice.events, tender] } })] as const);
+  await app.open('intake');
+  await page.getByRole('button', { name: /^Earlier day/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Open an earlier day' });
+  const date = await page.evaluate((t) => {
+    const d = new Date(t), p = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  }, viewed);
+  await dialog.getByLabel('Day and time').fill(date);
+  await dialog.getByRole('button', { name: 'Open that moment' }).click();
+  await expect(page.getByRole('status', { name: 'Looking at an earlier day' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Import a file' }).click();
+  const panel = page.getByRole('region', { name: 'Practice EDI examples' });
+  const choose = panel.getByLabel('Practice EDI tender');
+  await expect(choose.locator('option').nth(1)).toBeAttached();
+  await choose.selectOption({ index: 1 });
+  await panel.getByRole('button', { name: 'Preview 990 acceptance' }).click();
+  await expect(panel.getByRole('status')).toContainText('accepts');
+  await expect(panel.getByRole('status')).toContainText('no response was recorded');
+  expect(app.errors).toEqual([]);
+});
+
 test('synthetic 945, 856 and 940 previews record nothing', async ({ app }) => {
   const { page } = app;
   await page.addInitScript(() => localStorage.setItem('fourpl.autoSim', '0'));
