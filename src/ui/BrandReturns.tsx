@@ -10,11 +10,14 @@ import {
   GRADE_HOME,
   GRADE_LABEL,
   SITE_KIND_LABEL,
+  BRAND_RETURN_FILTER_LABEL,
   brandRequestErrors,
   claimForReturn,
+  filterBrandReturns,
   projectBrandReturns,
   routeReturn,
   webhookPayload,
+  type BrandReturnFilter,
   type BrandReturnReason,
   type BrandReturnState,
   type Grade,
@@ -35,6 +38,8 @@ export function BrandReturnsView() {
   const st = useMemo(() => projectBrandReturns(k.events), [k.events]);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [sel, setSel] = useState<string | null>(null);
+  const [filter, setFilter] = useState<BrandReturnFilter>('all');
+  const shown = filterBrandReturns(st.returns, filter);
   const [form, setForm] = useState({ brandId: '', orderRef: '', item: '', category: '', qty: '1', reason: 'changed mind' as BrandReturnReason, valueInr: '' });
   const [ruleForm, setRuleForm] = useState({ brandId: '', site: '', siteKind: 'warehouse' as ReturnSiteKind, faultySite: '', webhookUrl: '' });
   const [pickup, setPickup] = useState({ carrierId: PARTIES.find((p) => p.kind === 'road')?.id ?? '', trackingRef: '' });
@@ -191,13 +196,27 @@ export function BrandReturnsView() {
           </div>
 
           <div className="rounded-[4px] border border-line bg-panel p-3">
-            <div className="mb-2 text-section font-semibold">Returns</div>
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <span className="text-section font-semibold">Returns</span>
+              <select aria-label="Filter returns by status" className={input} value={filter} onChange={(e) => setFilter(e.target.value as BrandReturnFilter)}>
+                {(Object.keys(BRAND_RETURN_FILTER_LABEL) as BrandReturnFilter[]).map((x) => (
+                  <option key={x} value={x}>
+                    {BRAND_RETURN_FILTER_LABEL[x]}
+                  </option>
+                ))}
+              </select>
+              <span className="text-[12px] text-muted" data-testid="brand-returns-shown">
+                {shown.length} of {st.returns.length} shown
+              </span>
+            </div>
             {!st.returns.length ? (
               <Empty title="No brand returns yet">Set a brand's routing rules, then record a request.</Empty>
+            ) : !shown.length ? (
+              <Empty title="None in this queue">No returns are {BRAND_RETURN_FILTER_LABEL[filter].toLowerCase()} right now.</Empty>
             ) : (
               <table className="w-full text-[12.5px]" aria-label="Brand returns list">
                 <tbody>
-                  {st.returns.map((r) => (
+                  {shown.map((r) => (
                     <tr key={r.id} className="cursor-pointer border-t border-line hover:bg-hover" {...rowOpen(() => setSel(r.id))}>
                       <td className="py-1.5 pr-2">
                         {r.brandId} · {r.orderRef}
