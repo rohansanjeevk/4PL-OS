@@ -2,7 +2,7 @@ import { TenderAnalysis, TenderLimits } from './TenderAnalysis';
 import { BidCompare } from './BidCompare';
 import { judge, rowsFromLane, type Limits } from '@/kernel/bidcompare';
 import { SpotPool } from './SpotPool';
-import { tenderHistory } from '@/kernel/metrics';
+import { tenderHistory, tenderSummary } from '@/kernel/metrics';
 import { useMemo, useState } from 'react';
 import { ShouldCostLane } from './ShouldCost';
 import { useKernel } from '@/kernel/kernel';
@@ -68,6 +68,11 @@ export function TendersView() {
           New tender
         </Btn>
       </PageHead>
+      {list.length > 0 && (() => { const sum = tenderSummary(list, k.now); return (
+        <p className="border-b border-line px-5 py-2 text-[12.5px] text-muted" data-testid="tender-summary">
+          {sum.open} open{sum.uncoveredLanes ? ` · ${sum.uncoveredLanes} lane${sum.uncoveredLanes === 1 ? '' : 's'} with no bid yet` : ''}{sum.dueSoonUncovered ? ` · ${sum.dueSoonUncovered} due within 7 days still uncovered` : ''}
+          {sum.finished ? ` · ${sum.awarded} of ${sum.finished} finished tenders awarded (${Math.round((sum.awardedShare ?? 0) * 100)}%), median ${sum.medianCarriers} carriers bidding per finished tender${sum.medianDaysToAward != null ? `, median ${sum.medianDaysToAward.toFixed(1)} days to award` : ''}` : ' · no finished tenders yet'}
+        </p> ); })()}
       <SpotPool />
       <TenderCalendar />
       {creating || !cur ? creating ? <NewTender onDone={(id) => (setCreating(false), setSel(id))} /> : <Empty title="No tenders yet">Start one with “New tender”: pick the lanes and the volume on offer.</Empty> : <TenderDetail r={cur} />}
