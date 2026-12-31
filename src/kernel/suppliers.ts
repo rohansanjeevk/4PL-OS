@@ -491,6 +491,17 @@ export function concentration(map: SupplyMap, ships: Iterable<ShipmentState>, or
   return out.sort((a, b) => a.clientId.localeCompare(b.clientId) || a.sku.localeCompare(b.sku));
 }
 
+export type ConcentrationQueue = 'all' | 'one-tier1' | 'chokepoint' | 'one-country';
+/** The Supplier risk concentration list by queue (#1906): one tier 1 supplier, a chokepoint behind
+ *  every tier 1 supplier, or tier 1 suppliers all in one country. The same meanings the row states
+ *  in its Depends on column, so filter and rows never disagree. An item can be in more than one. */
+export function filterConcentration<T extends { tier1: readonly unknown[]; chokepoints: readonly unknown[]; oneCountry?: string }>(list: readonly T[], queue: ConcentrationQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'one-tier1') return list.filter((c) => c.tier1.length === 1);
+  if (queue === 'chokepoint') return list.filter((c) => c.chokepoints.length > 0);
+  return list.filter((c) => !!c.oneCountry);
+}
+
 // ---------- sample map, for the sandbox only ----------
 /** A sample map behind the busiest tier 1 site with lines not yet handed over, and up to two more of the same client's
  *  sites that ship somewhere else, so a loss reaches more than one receiving site; and a closure at its tier 2 supplier. Nothing outside the sandbox: returns no events when `canSimulate` is false. */
