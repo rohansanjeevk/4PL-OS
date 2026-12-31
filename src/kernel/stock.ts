@@ -205,6 +205,15 @@ export function stockAtRisk(ships: Iterable<ShipmentState>, now: number, fc?: Fo
   return { basis: fc ? 'twin' : 'eta', open, shipmentsWithLines: withLines, shipmentsWithout: without, unconfirmed: quiet, lines: risky, sites };
 }
 
+
+export type SiteQueue = 'short' | 'at-risk-only' | 'all';
+/** The sites in one queue (#1946): a site with a short line, a site with only at-risk lines (none short), or
+ *  all sites, using the same short/at-risk counts each site row states. Order is kept. */
+export function filterSites<T extends Pick<SiteRisk, 'short' | 'atRisk'>>(sites: T[], queue: SiteQueue): T[] {
+  if (queue === 'all') return sites;
+  return sites.filter((s) => (queue === 'short' ? s.short > 0 : s.short === 0 && s.atRisk > 0));
+}
+
 // ---------- order-line OTIF ----------
 export interface Rate {
   k: number;
