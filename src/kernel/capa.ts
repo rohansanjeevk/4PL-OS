@@ -70,6 +70,15 @@ export function projectCapa(events: readonly { type: string; actor: string; reco
   return out;
 }
 
+export type CapaQueue = 'all' | 'awaiting' | 'overdue' | 'reviewed';
+/** One queue at a time (#1842): awaiting and overdue mean what the CAPA summary counts. */
+export function filterCapaCases(cases: readonly CapaCase[], queue: CapaQueue, now: number): CapaCase[] {
+  if (queue === 'awaiting') return cases.filter((c) => !c.review);
+  if (queue === 'reviewed') return cases.filter((c) => c.review);
+  if (queue === 'overdue') return Number.isFinite(now) ? cases.filter((c) => c.actions.some((a) => a.closedAt == null && a.dueAt < now)) : [];
+  return [...cases];
+}
+
 /** The processes hub card belongs to this module. */
 export function capaCard(health: string, attention: boolean): ProcessCard {
   return { id: 'quality-capa', issue: 724, title: 'Quality and continuous improvement',
