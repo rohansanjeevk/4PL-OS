@@ -1,4 +1,5 @@
 import { claimAmount } from '@/kernel/claimamount';
+import { claimsSummary } from '@/kernel/metrics';
 import { SeeAsItWas } from './TimeMachine';
 import { InsuranceLedger } from './CargoInsurance';
 import { projectCounts } from '@/kernel/cartons';
@@ -41,9 +42,7 @@ export function Claims() {
   useEffect(() => {
     if (c && c.id !== sel) setSel(c.id);
   }, [c, sel]);
-  const claimed = k.claims.reduce((a, x) => a + x.amountInr, 0);
-  const recovered = k.claims.reduce((a, x) => a + x.recoveredInr, 0);
-  const settledClaimed = k.claims.filter((x) => x.status === 'Settled').reduce((a, x) => a + x.amountInr, 0);
+  const sum = claimsSummary(k.claims, dueSoon.length);
   if (!k.claims.length)
     return (
       <div className="scroll-y h-full">
@@ -62,13 +61,19 @@ export function Claims() {
       <div className="stat-row border-b border-line bg-panel">
         {[
           ['Claims open', String(open.length)],
-          ['Claimed', inr(claimed)],
-          ['Recovered', `${inr(recovered)}${settledClaimed ? ` (${Math.round((recovered / settledClaimed) * 100)}% of settled claims)` : ''}`],
+          ['Claimed', inr(sum.claimedInr)],
+          ['Recovered', `${inr(sum.recoveredInr)}${sum.recoveredShare != null ? ` (${Math.round(sum.recoveredShare * 100)}% of settled claims)` : ''}`],
           ['Deadlines within 3 days or missed', String(dueSoon.length)],
         ].map(([l, v]) => (
           <Stat key={l} label={l} value={v} tone={l.startsWith('Deadlines') && dueSoon.length > 0 ? 'red' : undefined} />
         ))}
       </div>
+      {sum.finished > 0 && (
+        <p className="border-b border-line px-5 py-1.5 text-[12.5px] text-muted" data-testid="claims-summary">
+          {sum.settled} of {sum.finished} finished claims settled ({Math.round((sum.settledShare ?? 0) * 100)}%)
+          {sum.medianDaysToSettle != null ? ` · median ${Math.round(sum.medianDaysToSettle)} days from opening to settlement` : ''}
+        </p>
+      )}
       {k.workspace === 'sandbox' && <p className="border-b border-line bg-amberbg px-5 py-1.5 text-[12px] text-amber">Sandbox: the shipments behind these claims are simulated.</p>}
       <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
         <div className="scroll-y border-r border-line">
