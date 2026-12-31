@@ -120,6 +120,19 @@ export function actionsFor(actions: Map<string, CarrierAction>, partyId: string,
     .sort((a, b) => a.agreedAt - b.agreedAt);
 }
 
+/** The queues the Carrier review agreed-actions list can be filtered to on screen (#1918):
+ *  open is not ticked, overdue is open with a due date before now, carried forward is open
+ *  and carried, done is ticked — the same facts each row already states. Filtering changes
+ *  only what is shown; the printed and downloaded pack keeps every action. */
+export type ActionQueue = 'open' | 'overdue' | 'carried' | 'done' | 'all';
+export function filterActions<T extends { carried: boolean; dueAt: number | null; ticked: boolean }>(rows: readonly T[], queue: ActionQueue, now: number): T[] {
+  if (queue === 'all') return [...rows];
+  if (queue === 'done') return rows.filter((x) => x.ticked);
+  if (queue === 'overdue') return Number.isFinite(now) ? rows.filter((x) => !x.ticked && x.dueAt != null && x.dueAt < now) : [];
+  if (queue === 'carried') return rows.filter((x) => !x.ticked && x.carried);
+  return rows.filter((x) => !x.ticked);
+}
+
 // ---------- the pack ----------
 export interface LaneTransit {
   mode: Mode;
