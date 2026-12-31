@@ -14,6 +14,10 @@ const events = [event('SIM-A', 'sample', [now - 100, now - 10, now + 10]), event
 const s = { ...ship, events: [...ship.events, ...events] };
 const last = practiceSensorLastReadings(s, now, true)!;
 ok('one latest known reading per sample tracker, sorted by device', last.length === 2 && last[0].deviceId === 'SIM-A' && last[0].at === now - 10 && last[1].deviceId === 'SIM-B' && last[1].at === now - 80);
+const delayed = { ...ship, events: [...ship.events, event('SIM-A', 'sample', [now - 100], now - 10), event('SIM-A', 'sample', [now - 20], now - 50), event('SIM-A', 'sample', [now - 1], now + 1), event('SIM-B', 'sample', [now - 80], now)] };
+const times = practiceSensorLastReadings(delayed, now, true)!;
+ok('latest reading and latest upload are independent, even for out-of-order delayed uploads', times[0].at === now - 20 && times[0].uploadedAt === now - 10);
+ok('upload at the clock boundary is included for its own device', times[1].at === now - 80 && times[1].uploadedAt === now);
 ok('future recorded uploads, real providers and non-practice device ids are excluded', !JSON.stringify(last).includes('SIM-C') && !JSON.stringify(last).includes('SIM-D') && !JSON.stringify(last).includes('REAL-E') && !JSON.stringify(last).includes('SIM-LIVE'));
 ok('a reading and upload exactly at the clock boundary are included', practiceSensorLastReadings({ ...ship, events: [...ship.events, event('SIM-Z', 'sample', [now], now)] }, now, true)?.[0].at === now);
 ok('live, real shipment and invalid clock cannot expose practice history', practiceSensorLastReadings(s, now, false) === null && practiceSensorLastReadings({ ...s, plan: { ...s.plan, sim: undefined } }, now, true) === null && practiceSensorLastReadings(s, NaN, true) === null);
