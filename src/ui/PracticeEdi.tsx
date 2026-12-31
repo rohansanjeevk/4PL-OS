@@ -15,6 +15,7 @@ export function PracticeEdi() {
   const [tenderMessage, setTenderMessage] = useState('');
   const [warehouseMessage, setWarehouseMessage] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
+  const [loadTenderMessage, setLoadTenderMessage] = useState('');
   const rejections = useMemo(() => projectPracticeEdiRejections(k.events), [k.events]);
   if (!k.canSimulate) return null;
   const options = [...k.shipments.values()].filter(s => !!s.plan.sim && s.events.every(e => e.ws !== 'live'));
@@ -74,6 +75,24 @@ export function PracticeEdi() {
       setStatusMessage(`Simulated ${expectedFormat} status${reference ? `: reference ${reference},` : ':'} status ${code} at ${location}. Review only: nothing was recorded, and no milestone or staging item was recorded.`);
     } catch (e) { setStatusMessage(`Sample refused: ${(e as Error).message}`); }
   };
+  const preview204 = () => {
+    setLoadTenderMessage('');
+    try {
+      const file = sources.practiceEdi.sample(k.workspace, 'x12-204');
+      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, Date.now(), [...k.loads.values()]);
+      const c = result.loadTenderCandidate;
+      const sum = (role: 'load' | 'unload', field: 'weight' | 'pieces') => c?.stops.filter(s => s.role === role).reduce((total, s) => total + s[field], 0);
+      if (result.status !== 'ok' || result.format !== 'X12 204' || !c?.simulated || result.events.length || result.staging
+        || result.counts.milestones || result.counts.staged || result.counts.invoices
+        || c.stops.length < 2 || c.stops[0].role !== 'load' || c.stops[c.stops.length - 1].role !== 'unload'
+        || c.stops.some((s, i) => s.sequence !== i + 1 || (i > 0 && s.date < c.stops[i - 1].date))
+        || sum('load', 'weight') !== c.totalWeight || sum('unload', 'weight') !== c.totalWeight
+        || sum('load', 'pieces') !== c.totalPieces || sum('unload', 'pieces') !== c.totalPieces)
+        throw new Error(result.reason ?? 'The sample does not read as one review candidate.');
+      const stops = c.stops.map(s => `${s.role} at ${s.party} on ${s.date} (${s.weight} ${s.weightUnit}, ${s.pieces} pieces)`).join('; ');
+      setLoadTenderMessage(`Simulated X12 204 load tender: load ${c.loadId}, purchase order ${c.purchaseOrder}, carrier ${c.carrierCode}, payment ${c.paymentMethod}. Stops: ${stops}. Total ${c.totalWeight} L, ${c.totalPieces} pieces. Review only: nothing was recorded, and no booking, award or staging item was recorded.`);
+    } catch (e) { setLoadTenderMessage(`Sample refused: ${(e as Error).message}`); }
+  };
   const run = async (kind: 'x12-210' | 'invoic', broken = false) => {
     setBusy(true); setMessage('');
     try {
@@ -116,6 +135,14 @@ export function PracticeEdi() {
         <Btn kind="line" onClick={() => previewStatus('iftsta')}>Preview IFTSTA sample</Btn>
       </div>
       {statusMessage && <p role="status">{statusMessage}</p>}
+    </section>
+    <section aria-label="Practice load tender EDI preview" className="space-y-2">
+      <h3 className="font-medium">Practice load tender message (X12 204)</h3>
+      <p>Preview a simulated motor carrier load tender. Review only: nothing is recorded, and no booking, award or staging item is recorded.</p>
+      <div className="flex flex-wrap gap-2">
+        <Btn kind="line" onClick={() => preview204()}>Preview 204 sample</Btn>
+      </div>
+      {loadTenderMessage && <p role="status">{loadTenderMessage}</p>}
     </section>
     <h3 className="font-medium">Refused practice messages</h3>
     {rejections.length ? <ul>{rejections.map(e => <li key={e.id}>{e.name}: {e.reason}</li>)}</ul> : <p>No practice messages refused.</p>}

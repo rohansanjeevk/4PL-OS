@@ -108,3 +108,24 @@ test('synthetic 214 and IFTSTA previews record nothing', async ({ app }) => {
   expect(await storedEvents()).toBe(before);
   expect(app.errors).toEqual([]);
 });
+
+test('a synthetic 204 preview records no booking', async ({ app }) => {
+  const { page } = app;
+  await page.addInitScript(() => localStorage.setItem('fourpl.autoSim', '0'));
+  await app.open('intake');
+  await page.getByRole('button', { name: 'Import a file' }).click();
+  const panel = page.getByRole('region', { name: 'Practice EDI examples' });
+  const tender = panel.getByRole('region', { name: 'Practice load tender EDI preview' });
+  const storedEvents = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('fourpl-os-local-v1') ?? '{}') as Record<string, { event?: unknown; events?: unknown[] }>).reduce((n, d) => n + (d.event ? 1 : (d.events?.length ?? 0)), 0));
+  const before = await storedEvents();
+  await tender.getByRole('button', { name: 'Preview 204 sample' }).click();
+  await expect(tender.getByRole('status')).toContainText('Simulated X12 204 load tender');
+  await expect(tender.getByRole('status')).toContainText('SIM-LOAD-204');
+  await expect(tender.getByRole('status')).toContainText('SIM-PO-204');
+  await expect(tender.getByRole('status')).toContainText('load at SIMULATED SHIP-FROM on 2026-12-18 (1500 L, 15 pieces)');
+  await expect(tender.getByRole('status')).toContainText('unload at SIMULATED SHIP-TO on 2026-12-20 (1500 L, 15 pieces)');
+  await expect(tender.getByRole('status')).toContainText('Total 1500 L, 15 pieces');
+  await expect(tender.getByRole('status')).toContainText('nothing was recorded, and no booking, award or staging item was recorded');
+  expect(await storedEvents()).toBe(before);
+  expect(app.errors).toEqual([]);
+});
