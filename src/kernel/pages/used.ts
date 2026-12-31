@@ -55,6 +55,8 @@ const TOPICS: [RegExp, On][] = [
   [/\b(weight|tonn\w*|kilos?)\b/, measure('weight', 'costPerKg')],
   [/\b(exceptions?|problems?|issues?|stuck|wrong|trouble|incidents?)\b/, either(part((b) => b.kind === 'table' && b.of === 'exceptions'), part((b) => b.kind === 'decisions'))],
   [/\b(customs|clearance)\b/, state('customs')],
+  [/\b(excursions?|damage[ds]?)\b/, part((b) => b.kind === 'table' && b.of === 'exceptions')],
+  [/\breefers?\b/, () => false],
   [/\b(where|map|track)\b(?! should| do i)/, either(shipments, measure('cost'), part((b) => b.kind === 'decisions'))],
   [/\b(right now|currently|at the moment|under ?way|moving|en route|on the (?:water|road|way)|out)\b/, either(state('in_transit', 'late', 'at_risk', 'customs', 'exceptions'), shipments, part((b) => b.kind === 'decisions'))],
   [/\binvoices?\b/, part((b) => b.kind === 'action' && (b.open === 'invoices' || b.open === 'clientInvoices'))],
@@ -72,8 +74,8 @@ const VOCABULARY = new Set(
   accounts account carrier carriers airline airlines haulier hauliers trucker truckers transporter transporters line lines lane lanes route routes mode modes origin origins destination destinations site sites port ports shipment shipments shipping load loads order orders freight cargo container containers consignment consignments delivery deliveries deliver delivered delivers delivering land lands landed landing due eta expected expect
   freight furious unhappy upset angry annoyed complain complains complaining escalate escalating frustrated disappointed leaving review happy
   approve approval approvals plan plans sign off waiting wait morning lunch priority priorities fire turning down changed refused overnight critical threatening leave pending new
-  least fast fastest slow slowest reliable cheapest greenest cleanest rate performance across lately recently number held hold clearance through happens running need money lose loses losing latest news under way moving water sky sea air ocean road truck trucks trucking vessel vessels flight flights plane planes happening happened share kg hit hitting meet meeting promise promised time times monthly date dates name today's move moved moves
-  might may went transit open against check checking sit sits sitting progress state report update updates anybody somebody someone everyone`.split(/\s+/),
+  least highest lowest fast fastest slow slowest reliable cheapest greenest cleanest rate performance across lately recently number held hold clearance through happens running need money lose loses losing latest news under way moving water sky sea air ocean road truck trucks trucking vessel vessels flight flights plane planes happening happened share kg hit hitting meet meeting promise promised time times monthly date dates name today's move moved moves
+  excursion excursions damage damaged reported temperature might may went transit open against check checking sit sits sitting progress state report update updates anybody somebody someone everyone`.split(/\s+/),
 );
 
 /** The words that were not used, as they were written; empty when the page accounts for the whole question. */
