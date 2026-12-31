@@ -63,6 +63,15 @@ export function projectDocMake(events: KernelEvent[]): { team: TeamDetails; team
 }
 const clip = (s: unknown, n = 120) => (typeof s === 'string' ? s.trim().slice(0, n) : '');
 
+export type MadeQueue = 'blank' | 'complete' | MadeKind | 'all';
+/** The documents made in one queue (#1962): printed with fields left blank, complete, one
+ *  kind, or all, using the same kind and missing-fields facts each row states. A document
+ *  with any field left blank is never in the complete queue. Order is kept. */
+export function filterMadeDocs<T extends Pick<MadeDoc, 'kind' | 'missing'>>(docs: T[], queue: MadeQueue): T[] {
+  if (queue === 'all') return docs;
+  return docs.filter((d) => (queue === 'blank' ? d.missing.length > 0 : queue === 'complete' ? d.missing.length === 0 : d.kind === queue));
+}
+
 /** What the documents may use: names and places from master data, the order lines, the team, and the time now. */
 export interface DocContext {
   team: TeamDetails;
