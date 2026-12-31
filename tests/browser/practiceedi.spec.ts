@@ -151,3 +151,27 @@ test('a synthetic DESADV preview records no receipt', async ({ app }) => {
   expect(await storedEvents()).toBe(before);
   expect(app.errors).toEqual([]);
 });
+
+test('a synthetic IFTMIN preview records no booking', async ({ app }) => {
+  const { page } = app;
+  await page.addInitScript(() => localStorage.setItem('fourpl.autoSim', '0'));
+  await app.open('intake');
+  await page.getByRole('button', { name: 'Import a file' }).click();
+  const panel = page.getByRole('region', { name: 'Practice EDI examples' });
+  const instruction = panel.getByRole('region', { name: 'Practice transport instruction EDI preview' });
+  const storedEvents = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('fourpl-os-local-v1') ?? '{}') as Record<string, { event?: unknown; events?: unknown[] }>).reduce((n, d) => n + (d.event ? 1 : (d.events?.length ?? 0)), 0));
+  const before = await storedEvents();
+  await instruction.getByRole('button', { name: 'Preview IFTMIN sample' }).click();
+  await expect(instruction.getByRole('status')).toContainText('Simulated EDIFACT IFTMIN transport instruction');
+  await expect(instruction.getByRole('status')).toContainText('SIM-INSTRUCTION-IFTMIN');
+  await expect(instruction.getByRole('status')).toContainText('SIM-PO-IFTMIN');
+  await expect(instruction.getByRole('status')).toContainText('SIM-JOURNEY-IFTMIN');
+  await expect(instruction.getByRole('status')).toContainText('Shipment 2026-12-18 from SIMULATED CONSIGNOR (INBOM SIMULATED LOAD PLACE) to SIMULATED CONSIGNEE (INDEL SIMULATED DISCHARGE PLACE), delivery 2026-12-20');
+  await expect(instruction.getByRole('status')).toContainText('Equipment SIMU1234567 (45G1)');
+  await expect(instruction.getByRole('status')).toContainText('10 CT (1000 kg)');
+  await expect(instruction.getByRole('status')).toContainText('5 CT (500 kg)');
+  await expect(instruction.getByRole('status')).toContainText('Total 15 CT, 1500 kg');
+  await expect(instruction.getByRole('status')).toContainText('nothing was recorded, and no booking, award or staging item was recorded');
+  expect(await storedEvents()).toBe(before);
+  expect(app.errors).toEqual([]);
+});
