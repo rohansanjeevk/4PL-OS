@@ -1,0 +1,3 @@
+## Claims desk: filter the claim list by queue, including finished (#1854)
+
+The Claims desk list now has a finished queue beside open, urgent and all, with an N of M shown count, so an operator can work one queue at a time. The filter rule is defined once in `kernel/claims.ts` (`filterClaims`), reusing `urgentClaims` for urgent so the queue and the deadline count never disagree; finished means settled, rejected or withdrawn, as in the claims summary. No metrics or README change; no new events; deadline, evidence, settlement and close rules are unchanged. A deadline here is the recorded reminder, not legal advice.

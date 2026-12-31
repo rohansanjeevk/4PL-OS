@@ -227,6 +227,17 @@ export function urgentClaims(claims: readonly ClaimState[], now: number): ClaimS
     .map(({ claim }) => claim);
 }
 
+/** The queues the Claims desk list can be filtered to (#1854). “Urgent” is urgentClaims itself, so the
+ *  queue and the deadline count never disagree; “finished” is settled, rejected or withdrawn, the same
+ *  meaning as the claims summary. A deadline here is the recorded reminder, not legal advice. */
+export type ClaimQueue = 'all' | 'open' | 'urgent' | 'finished';
+export function filterClaims(claims: readonly ClaimState[], queue: ClaimQueue, now: number): ClaimState[] {
+  if (queue === 'all') return [...claims];
+  if (queue === 'urgent') return urgentClaims(claims, now);
+  if (queue === 'finished') return claims.filter((c) => c.status === 'Settled' || c.status === 'Rejected' || c.status === 'Withdrawn');
+  return claims.filter((c) => c.status === 'Open' || c.status === 'Notice given' || c.status === 'Filed');
+}
+
 // ---------- evidence ----------
 export interface Evidence {
   at: number;

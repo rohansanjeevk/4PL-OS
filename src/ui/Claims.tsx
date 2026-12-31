@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, PARTY, MODE_LABEL } from '@/kernel/ref';
 import { ClaimSensors } from './Sensors';
-import { CLAIM_WARNING_HOURS, urgentClaims, KIND_LABEL, pendingClocks, evidenceFor, limitsForLeg, bookingNoticeDeadline, ROAD_ACT, ROAD_RULES, LIMITATION_ACT, shortages, type ClaimKind, type ClaimState } from '@/kernel/claims';
+import { CLAIM_WARNING_HOURS, filterClaims, urgentClaims, KIND_LABEL, pendingClocks, evidenceFor, limitsForLeg, bookingNoticeDeadline, ROAD_ACT, ROAD_RULES, LIMITATION_ACT, shortages, type ClaimKind, type ClaimQueue, type ClaimState } from '@/kernel/claims';
 import { NotesPanel, Unsaved } from './Notes';
 import { useDraft, useHasDraft, useStay } from './drafts';
 import { takeFocus } from './noteopen';
@@ -30,10 +30,10 @@ export function Claims() {
   // opened from a mention in My work (#379): show that claim, whatever its status
   const [focus] = useState(() => takeFocus('claim'));
   const [sel, setSel] = useState<string | null>(focus);
-  const [show, setShow] = useState<'open' | 'urgent' | 'all'>(focus ? 'all' : 'open');
+  const [show, setShow] = useState<ClaimQueue>(focus ? 'all' : 'open');
   const open = useMemo(() => k.claims.filter((x) => x.status === 'Open' || x.status === 'Notice given' || x.status === 'Filed'), [k.claims]);
   const dueSoon = useMemo(() => urgentClaims(k.claims, k.now), [k.claims, k.now]);
-  const list = show === 'urgent' ? dueSoon : show === 'open' ? open : k.claims;
+  const list = filterClaims(k.claims, show, k.now);
   const listed = list.find((x) => x.id === sel);
   // a claim someone is writing about stays, whatever happens to the list; and the one shown is the one selected, so a
   // new claim at the top does not take its place (#1164)
@@ -77,12 +77,13 @@ export function Claims() {
       {k.workspace === 'sandbox' && <p className="border-b border-line bg-amberbg px-5 py-1.5 text-[12px] text-amber">Sandbox: the shipments behind these claims are simulated.</p>}
       <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
         <div className="scroll-y border-r border-line">
-          <div className="flex gap-1 border-b border-line px-3 py-2">
-            {(['open', 'urgent', 'all'] as const).map((v) => (
+          <div className="flex flex-wrap gap-1 border-b border-line px-3 py-2">
+            {(['open', 'urgent', 'finished', 'all'] as const).map((v) => (
               <button key={v} aria-pressed={show === v} onClick={() => setShow(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', show === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {v === 'open' ? 'Open' : v === 'urgent' ? `Urgent (${dueSoon.length})` : 'All'}
+                {v === 'open' ? 'Open' : v === 'urgent' ? `Urgent (${dueSoon.length})` : v === 'finished' ? 'Finished' : 'All'}
               </button>
             ))}
+            <span className="ml-auto self-center text-[12px] text-muted" data-testid="claims-queue-count">{list.length} of {k.claims.length} shown</span>
           </div>
           <ul>
             {list.map((x) => {
@@ -104,7 +105,7 @@ export function Claims() {
                 </li>
               );
             })}
-            {!list.length && <li className="px-3 py-6 text-muted">{show === 'urgent' ? 'No missed deadlines or deadlines due in the next 3 days.' : 'No open claims.'}</li>}
+            {!list.length && <li className="px-3 py-6 text-muted">{show === 'urgent' ? 'No missed deadlines or deadlines due in the next 3 days.' : show === 'finished' ? 'No finished claims yet.' : 'No open claims.'}</li>}
           </ul>
         </div>
         <div className="scroll-y">
