@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { practiceTrustCheck, projectPracticeTrust } from '@/kernel/markettrust';
 import * as clock from '@/kernel/clock';
+import { viewNow } from '@/kernel/timemachine';
 import { Btn, cx, Intro } from './bits';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -9,7 +10,9 @@ const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm
 /** Sandbox example only: no identity verification, real listing changes or data shared between teams. */
 export function PracticeMarketTrust() {
   const k = useKernel(), [award, setAward] = useState(''), [shipment, setShipment] = useState(''), [message, setMessage] = useState('');
-  const trust = useMemo(() => projectPracticeTrust(k.events, k.shipments, k.now), [k.events, k.shipments, k.now]);
+  // The rendered clock ticks every 20 seconds. Re-read the view time when events change so a new check is visible
+  // immediately, while a past view still stays anchored at its selected moment.
+  const trust = useMemo(() => projectPracticeTrust(k.events, k.shipments, viewNow()), [k.events, k.shipments, k.now]);
   const complete = [...k.shipments.values()].filter(s => !!s.plan.sim && s.actualDelivery != null && s.events.every(e => e.ws !== 'live'));
   const check = async (provider: string) => { if (!k.canSimulate || !k.canWrite) return; try { const at = clock.now(); await k.record(practiceTrustCheck(provider, at), 'market', `trust:${provider}:${at}`); } catch (e) { setMessage((e as Error).message); } };
   const link = async () => { if (!k.canSimulate || !k.canWrite || !trust.awards.has(award) || !complete.some(s => s.id === shipment)) return; try { await k.record({ type: 'PRACTICE_AWARD_SHIPMENT_LINKED', awardId: award, shipmentId: shipment }, 'market', `trust-link:${award}:${shipment}`); setMessage('Practice link recorded.'); } catch (e) { setMessage((e as Error).message); } };
