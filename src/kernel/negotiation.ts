@@ -510,6 +510,19 @@ export function guardNegotiation(events: KernelEvent[], now: BookingCtx, also: (
   if (!same(rest, want)) refuse('it does not match what the limits and the bids on record allow.');
 }
 
+// ---------- queues on the desk ----------
+
+/** The queues the Counter-offers list can be filtered to (#1886), in the same status meanings
+ *  each talk already shows: ended is every talk no longer open, and needs-a-person picks out
+ *  the ones passed to a person. Filtering changes only what is shown; it never starts, replies
+ *  to, stops or awards anything. */
+export type NegotiationQueue = 'person' | 'open' | 'settled' | 'stopped' | 'ended' | 'all';
+export function filterNegotiations<T extends Pick<NegotiationState, 'status'>>(list: readonly T[], queue: NegotiationQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'ended') return list.filter((n) => n.status !== 'open');
+  return list.filter((n) => n.status === queue);
+}
+
 // ---------- how they turned out ----------
 /** How much lower the settled prices were than the first bids, % (`agentNegotiationGain` in metrics.ts). Negotiations that
  *  went to a person or were stopped are counted, not measured. */
