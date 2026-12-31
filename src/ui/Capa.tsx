@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { capaEffectiveness, capaSummary, VERDICT_TEXT } from '@/kernel/metrics';
-import { observationProblem, projectCapa, type CapaCase, type CapaEvent, type CapaObservation, type CapaSource } from '@/kernel/capa';
+import { filterCapaCases, observationProblem, projectCapa, type CapaCase, type CapaEvent, type CapaObservation, type CapaQueue, type CapaSource } from '@/kernel/capa';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, PageHead } from './bits';
@@ -16,6 +16,8 @@ export function CapaView() {
   const cases = useMemo(() => projectCapa(k.events), [k.events]);
   const [title, setTitle] = useState(''), [source, setSource] = useState<CapaSource>('exception'), [reference, setReference] = useState('');
   const [msg, setMsg] = useState('');
+  const [queue, setQueue] = useState<CapaQueue>('all');
+  const shown = filterCapaCases([...cases.values()].sort((a, b) => b.openedAt - a.openedAt), queue, k.now);
   const record = async (e: CapaEvent, key: string) => k.record(e as unknown as Payload, 'capa', key);
   const open = async () => {
     if (!title.trim() || !reference.trim()) { setMsg('Give the problem and its source reference.'); return; }
@@ -63,8 +65,19 @@ export function CapaView() {
         {sum.reviewed ? ` · ${sum.improved} of ${sum.reviewed} reviewed improved, ${sum.noClearChange} no clear change, ${sum.worse} worse${sum.medianDaysToClose != null ? `, median ${sum.medianDaysToClose.toLocaleString('en-IN', { maximumFractionDigits: 1 })} days to close the actions` : ''}` : ' · none reviewed yet'}
       </p> ); })()}
     {msg && <p role="status">{msg}</p>}
-    {[...cases.values()].sort((a, b) => b.openedAt - a.openedAt).map((c) => <Case key={c.id} c={c} />)}
+    {cases.size > 0 && (
+      <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Show cases">
+        {([['all', 'All'], ['awaiting', 'Awaiting check'], ['overdue', 'Overdue actions'], ['reviewed', 'Reviewed']] as const).map(([v, label]) => (
+          <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={`h-[26px] rounded-[4px] px-2.5 text-[12px] ${queue === v ? 'bg-ink text-bg' : 'hover:bg-hover'}`}>
+            {label}
+          </button>
+        ))}
+        <span className="text-muted">Showing {shown.length} of {cases.size}</span>
+      </div>
+    )}
+    {shown.map((c) => <Case key={c.id} c={c} />)}
     {!cases.size && <p className="text-muted">No quality cases recorded.</p>}
+    {cases.size > 0 && !shown.length && <p className="text-muted">No cases in this queue.</p>}
     </div>
   </section>;
 }
