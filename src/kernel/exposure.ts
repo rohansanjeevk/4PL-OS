@@ -185,6 +185,18 @@ export function worstDay(s: ExposureSettings): WorstDay {
   };
 }
 
+/** The queues the what-may-act-alone list filters by (#1974): the same per-day spend and earned-acting-alone
+ * facts each row states. Spends money and spends nothing partition the list, and so do earned and not earned yet;
+ * a part that spends nothing is never in the spends-money queue. */
+export type ChannelQueue = 'unearned' | 'spends' | 'free' | 'earned' | 'all';
+export function filterChannels(channels: Channel[], queue: ChannelQueue, earned: ReadonlyMap<string, boolean>): Channel[] {
+  if (queue === 'all') return channels;
+  if (queue === 'spends') return channels.filter((c) => c.perDayInr > 0);
+  if (queue === 'free') return channels.filter((c) => c.perDayInr === 0);
+  if (queue === 'earned') return channels.filter((c) => earned.get(c.id));
+  return channels.filter((c) => !earned.get(c.id));
+}
+
 // ---------- the same limits as an integer model ----------
 const num = (x: number) => (x === 0 ? '0' : x.toPrecision(15).replace(/\.?0+(e|$)/, '$1'));
 /**
