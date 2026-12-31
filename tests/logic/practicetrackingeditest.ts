@@ -117,6 +117,37 @@ for (const s of ediSamples.slice(2)) {
   ok(`${s.name}: a wrong reference is rejected with no events`, wrong.status === 'rejected' && wrong.events.length === 0);
 }
 
+// ---------- edi/practice: X12 945 warehouse shipping advice ----------
+const sample945 = practiceEdiSample('sandbox', 'x12-945');
+ok('945 sample is a simulated shipping advice', sample945.name === 'simulated-warehouse-shipping-advice-945.edi' && sample945.simulated === true && sample945.text.includes('ST*945'));
+ok('live workspace cannot get or read the 945 sample', throws(() => practiceEdiSample('live', 'x12-945')) && throws(() => readPracticeEdi('live', sample945.name, sample945.text, noShips, now)));
+const read945 = (text: string): PracticeEdiResult => readEdi(sample945.name, text);
+const advice = read945(sample945.text);
+ok('945 returns a reviewable dispatch candidate only', advice.status === 'ok' && advice.format === 'X12 945' && advice.events.length === 0 && advice.staging === null && !advice.tenderCandidate
+  && JSON.stringify(advice.counts) === JSON.stringify({ milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 }));
+ok('945 candidate carries header, ship-to, items and total', JSON.stringify(advice.dispatchCandidate) === JSON.stringify({
+  depositorOrder: 'SIM-ORDER-945', warehouseShipmentId: 'SIM-SHIPMENT-945', shipTo: 'SIMULATED SHIP-TO', shippedDate: '2026-12-16',
+  items: [{ line: 1, productId: 'SIM-SKU-001', quantityShipped: 10, unit: 'EA' }, { line: 2, productId: 'SIM-SKU-002', quantityShipped: 5, unit: 'EA' }],
+  totalUnits: 15, simulated: true,
+}));
+const refused945 = (text: string) => { const r = read945(text); return r.status === 'rejected' && r.events.length === 0 && r.staging === null && !r.dispatchCandidate && !!r.reason; };
+ok('945 extra segment is refused', refused945(sample945.text.replace('W03*15', 'N9*BM*SIM-BOL~\nW03*15').replace('SE*9*1001', 'SE*10*1001')));
+ok('945 unknown segment is refused', refused945(sample945.text.replace('N1*ST*SIMULATED SHIP-TO', 'ZZ*ST*SIMULATED SHIP-TO')));
+ok('945 with no item detail is refused', refused945(sample945.text.replace('LX*1~\nW12*CC*10*EA*SK*SIM-SKU-001~\nLX*2~\nW12*CC*5*EA*SK*SIM-SKU-002~\n', '').replace('SE*9*1001', 'SE*5*1001')));
+ok('945 incomplete header is refused', refused945(sample945.text.replace('SIM-ORDER-945', '')) && refused945(sample945.text.replace('SIM-SHIPMENT-945', '')));
+ok('945 unsupported header code, extra element and impossible date are refused',
+  refused945(sample945.text.replace('W06*A*', 'W06*X*')) && refused945(sample945.text.replace('20261216~', '20261216*1200~')) && refused945(sample945.text.replace('20261216~', '20260230~')));
+ok('945 incomplete ship-to is refused', refused945(sample945.text.replace('N1*ST*SIMULATED SHIP-TO', 'N1*SF*SIMULATED SHIP-TO')) && refused945(sample945.text.replace('SIMULATED SHIP-TO', '')));
+ok('945 incomplete item detail is refused',
+  refused945(sample945.text.replace('SIM-SKU-001', '')) && refused945(sample945.text.replace('W12*CC*10*EA', 'W12*CC*0*EA'))
+  && refused945(sample945.text.replace('W12*CC*10*EA', 'W12*CC*10*CS')) && refused945(sample945.text.replace('SIM-SKU-002', 'SIM-SKU-001'))
+  && refused945(sample945.text.replace('LX*2', 'LX*3')) && refused945(sample945.text.replace('SIM-SKU-001~', 'SIM-SKU-001*EXTRA~')));
+ok('945 component elements are refused', refused945(sample945.text.replace('W12*CC*10', 'W12*CC>X*10')));
+ok('945 total must match the items shipped', refused945(sample945.text.replace('W03*15', 'W03*14')) && refused945(sample945.text.replace('W03*15~\n', '').replace('SE*9*1001', 'SE*8*1001')));
+const second945 = sample945.text.slice(sample945.text.indexOf('ST*945'), sample945.text.indexOf('GE*1*905'));
+ok('945 requires exactly one transaction', refused945(sample945.text.replace('GE*1*905', `${second945}GE*2*905`)));
+ok('945 damaged envelope is refused, not partly read', refused945(sample945.text.replace('SE*9*1001', 'SE*10*1001')));
+
 // ---------- edi/practice: rejection projection ----------
 const rejection = (id: string, recordedAt: number, extra: Partial<KernelEvent> = {}): KernelEvent =>
   ({ id, aggregateId: ship.id, shipmentId: ship.id, type: 'PRACTICE_EDI_REJECTED', name: 'bad.edi', format: 'X12', reason: `why ${id}`, occurredAt: recordedAt, recordedAt, source: 'sim', actor: 'sim', ...extra } as KernelEvent);
