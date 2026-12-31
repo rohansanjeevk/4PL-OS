@@ -220,6 +220,64 @@ const second940 = sample940.text.slice(sample940.text.indexOf('ST*940'), sample9
 ok('940 requires exactly one transaction', refused940(sample940.text.replace('GE*1*905', `${second940}GE*2*905`)));
 ok('940 damaged envelope is refused, not partly read', refused940(sample940.text.replace('SE*11*1001', 'SE*12*1001')));
 
+// ---------- edi/practice: X12 204 motor carrier load tender ----------
+const sample204 = practiceEdiSample('sandbox', 'x12-204');
+ok('204 sample is a simulated load tender', sample204.name === 'simulated-load-tender-204.edi' && sample204.simulated === true && sample204.text.includes('ST*204'));
+ok('live workspace cannot get or read the 204 sample', throws(() => practiceEdiSample('live', 'x12-204')) && throws(() => readPracticeEdi('live', sample204.name, sample204.text, noShips, now)));
+const read204 = (text: string): PracticeEdiResult => readEdi(sample204.name, text);
+const tender = read204(sample204.text);
+ok('204 returns a reviewable load-tender candidate only', tender.status === 'ok' && tender.format === 'X12 204' && tender.events.length === 0 && tender.staging === null && !tender.tenderCandidate && !tender.dispatchCandidate && !tender.shipNoticeCandidate && !tender.shippingOrderCandidate
+  && JSON.stringify(tender.counts) === JSON.stringify({ milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 }));
+ok('204 candidate carries carrier, load, order, stops and totals', JSON.stringify(tender.loadTenderCandidate) === JSON.stringify({
+  carrierCode: 'LBD', loadId: 'SIM-LOAD-204', purchaseOrder: 'SIM-PO-204', paymentMethod: 'PP',
+  stops: [
+    { sequence: 1, role: 'load', party: 'SIMULATED SHIP-FROM', date: '2026-12-18', weight: 1500, weightUnit: 'L', pieces: 15 },
+    { sequence: 2, role: 'unload', party: 'SIMULATED SHIP-TO', date: '2026-12-20', weight: 1500, weightUnit: 'L', pieces: 15 },
+  ],
+  totalWeight: 1500, totalPieces: 15, simulated: true,
+}));
+const refused204 = (text: string) => { const r = read204(text); return r.status === 'rejected' && r.events.length === 0 && r.staging === null && !r.loadTenderCandidate && !!r.reason; };
+ok('204 extra segment is refused', refused204(sample204.text.replace('L3*1500*G', 'N9*BM*SIM-BOL~\nL3*1500*G').replace('SE*12*1001', 'SE*13*1001')));
+ok('204 unknown segment is refused', refused204(sample204.text.replace('N1*SH*SIMULATED SHIP-FROM', 'ZZ*SH*SIMULATED SHIP-FROM')));
+ok('204 with only one stop is refused', refused204(sample204.text.replace('S5*2*UL*1500*L*15*PC~\nG62*53*20261220~\nN1*CN*SIMULATED SHIP-TO~\n', '').replace('SE*12*1001', 'SE*9*1001')));
+ok('204 incomplete or unsupported header is refused',
+  refused204(sample204.text.replace('SIM-LOAD-204', '')) && refused204(sample204.text.replace('B2**LBD**', 'B2**lbd**'))
+  && refused204(sample204.text.replace('B2**LBD**', 'B2**TOOLONG**')) && refused204(sample204.text.replace('SIM-LOAD-204', 'SIM LOAD 204'))
+  && refused204(sample204.text.replace('**PP~', '**CC~')) && refused204(sample204.text.replace('**PP~', '**PP*EXTRA~'))
+  && refused204(sample204.text.replace('B2**LBD', 'B2*X*LBD')));
+ok('204 update and cancellation purposes are refused', refused204(sample204.text.replace('B2A*00', 'B2A*04')) && refused204(sample204.text.replace('B2A*00', 'B2A*01')) && refused204(sample204.text.replace('B2A*00~', 'B2A*00*EXTRA~')));
+ok('204 incomplete or unsupported purchase order is refused',
+  refused204(sample204.text.replace('SIM-PO-204', '')) && refused204(sample204.text.replace('SIM-PO-204', 'SIM-LOAD-204'))
+  && refused204(sample204.text.replace('L11*SIM-PO-204*PO', 'L11*SIM-PO-204*BM')) && refused204(sample204.text.replace('SIM-PO-204*PO~', 'SIM-PO-204*PO*EXTRA~')));
+ok('204 bad stops are refused',
+  refused204(sample204.text.replace('S5*2*UL', 'S5*3*UL')) && refused204(sample204.text.replace('S5*1*LD', 'S5*1*XX'))
+  && refused204(sample204.text.replace('S5*1*LD', 'S5*1*UL')) && refused204(sample204.text.replace('S5*2*UL', 'S5*2*LD'))
+  && refused204(sample204.text.replace('SIMULATED SHIP-FROM', '')) && refused204(sample204.text.replace('N1*SH*', 'N1*CN*'))
+  && refused204(sample204.text.replace('SIMULATED SHIP-TO~', 'SIMULATED SHIP-TO*EXTRA~')));
+ok('204 duplicate stop is refused', refused204(sample204.text
+  .replace('L3*1500*G', 'S5*3*UL*0*L*0*PC~\nG62*53*20261220~\nN1*CN*SIMULATED SHIP-TO~\nL3*1500*G')
+  .replace('SE*12*1001', 'SE*15*1001'))
+  && refused204(sample204.text
+    .replace('S5*2*UL*1500*L*15*PC', 'S5*2*UL*750*L*8*PC~\nG62*53*20261220~\nN1*CN*SIMULATED SHIP-TO~\nS5*3*UL*750*L*7*PC')
+    .replace('SE*12*1001', 'SE*15*1001')));
+ok('204 unsupported date qualifier, extra element and impossible or backwards dates are refused',
+  refused204(sample204.text.replace('G62*37*', 'G62*38*')) && refused204(sample204.text.replace('G62*53*', 'G62*54*'))
+  && refused204(sample204.text.replace('20261218~', '20261218*1200~')) && refused204(sample204.text.replace('20261218', '20260230'))
+  && refused204(sample204.text.replace('20261220', '20261217')));
+ok('204 bad weights and pieces are refused',
+  refused204(sample204.text.replace('S5*1*LD*1500*L', 'S5*1*LD*0*L')) && refused204(sample204.text.replace('S5*1*LD*1500*L', 'S5*1*LD*-1500*L'))
+  && refused204(sample204.text.replace('S5*1*LD*1500*L', 'S5*1*LD*1500.5*L')) && refused204(sample204.text.replace('S5*1*LD*1500*L', 'S5*1*LD*1500*K'))
+  && refused204(sample204.text.replace('*15*PC', '*0*PC')) && refused204(sample204.text.replace('*15*PC', '*15*EA'))
+  && refused204(sample204.text.replace('S5*1*LD*1500*L*15*PC~', 'S5*1*LD*1500*L*15*PC*EXTRA~')));
+ok('204 component elements are refused', refused204(sample204.text.replace('S5*1*LD', 'S5*1*LD>X')));
+ok('204 totals must match the stops', refused204(sample204.text.replace('L3*1500*G', 'L3*1400*G'))
+  && refused204(sample204.text.replace('S5*2*UL*1500*L*15*PC', 'S5*2*UL*1400*L*15*PC'))
+  && refused204(sample204.text.replace('S5*2*UL*1500*L*15*PC', 'S5*2*UL*1500*L*14*PC'))
+  && refused204(sample204.text.replace('L3*1500*G', 'L3*1500*X')) && refused204(sample204.text.replace('L3*1500*G~\n', '').replace('SE*12*1001', 'SE*11*1001')));
+const second204 = sample204.text.slice(sample204.text.indexOf('ST*204'), sample204.text.indexOf('GE*1*905'));
+ok('204 requires exactly one transaction', refused204(sample204.text.replace('GE*1*905', `${second204}GE*2*905`)));
+ok('204 damaged envelope is refused, not partly read', refused204(sample204.text.replace('SE*12*1001', 'SE*13*1001')));
+
 // ---------- edi/practice: rejection projection ----------
 const rejection = (id: string, recordedAt: number, extra: Partial<KernelEvent> = {}): KernelEvent =>
   ({ id, aggregateId: ship.id, shipmentId: ship.id, type: 'PRACTICE_EDI_REJECTED', name: 'bad.edi', format: 'X12', reason: `why ${id}`, occurredAt: recordedAt, recordedAt, source: 'sim', actor: 'sim', ...extra } as KernelEvent);
