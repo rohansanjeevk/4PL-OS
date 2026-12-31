@@ -1,0 +1,3 @@
+## Handling instructions: filter the in-force list by scope (#1920)
+
+The Handling instructions in-force list now filters to client, site, lane, item, or all instructions, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there. The rule is defined once in `kernel/instructions.ts` (`filterInstructions`), using the same scope each row already states, so filter and rows never disagree. No metrics or README change; no new events; instruction recording, removal and ticking rules are unchanged, and nothing is recorded from the filter.
