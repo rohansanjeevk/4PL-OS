@@ -7,7 +7,7 @@ import { useKernel } from '@/kernel/kernel';
 import { CLIENT, CLIENTS, LOC, LOCATIONS } from '@/kernel/ref';
 import { bookWmsSlot, pickListFromOrder, pickListFromRequest, pickShortfall, requestStatus, skuRatesFrom, taskRatesFrom, type WmsAsn, type WmsEvent, type WmsLine, type WmsPick, type WmsSlotKind, type WmsState } from '@/kernel/wms';
 import { locationLabel, noticeFor, typedPickId } from '@/kernel/wmsscan';
-import { practiceUnansweredRequests } from '@/kernel/wmsrequests';
+import { practiceUnansweredRequests, practiceRequestPastWanted } from '@/kernel/wmsrequests';
 import { projectWh } from '@/kernel/whtwin';
 import { Btn, cx } from './bits';
 import { day } from './format';
@@ -286,6 +286,7 @@ export function Requests({ st, run, write, busy, practice = false }: FormProps &
           <li key={x.requestId} className="flex flex-wrap items-center gap-2 py-0.5" data-testid="wms-request">
             <span>
               {practice && 'Practice: '}{st.customers.get(x.customerId)?.name} asks to send {x.orderRef} by {day(x.wantedAt)}: {x.lines.map((l) => `${l.sku} ${l.units} units`).join(', ')}
+              {practice && practiceRequestPastWanted(st, x.requestId, x.customerId, k.now, k.workspace === 'sandbox' && k.canSimulate) && <span className="text-amber"> · wanted time passed, no warehouse answer recorded (practice)</span>}
               {x.note ? ` · “${x.note}”` : ''}
               {short.map((y) => <span key={y.sku} className="text-amber"> · short: {y.sku}, {y.stored} {y.stored === 1 ? 'pallet' : 'pallets'} stored</span>)}
             </span>

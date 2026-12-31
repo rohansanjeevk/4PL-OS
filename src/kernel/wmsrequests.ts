@@ -15,3 +15,10 @@ export function practiceUnansweredRequests(st: WmsState, canSimulate: boolean) {
   if (!canSimulate) return [];
   return [...st.requests.values()].filter((r) => r.simulated && st.customers.get(r.customerId)?.simulated && requestStatus(st, r) === 'asked').sort((a, b) => a.wantedAt - b.wantedAt || a.requestId.localeCompare(b.requestId));
 }
+
+/** Practice request past its recorded wanted time and still unanswered. Not physical lateness. */
+export function practiceRequestPastWanted(st: WmsState, requestId: string, customerId: string, now: number, canSimulate: boolean): boolean {
+  if (!canSimulate || !Number.isFinite(now) || !st.customers.get(customerId)?.simulated) return false;
+  const request = st.requests.get(requestId);
+  return !!request && request.customerId === customerId && request.simulated && Number.isFinite(request.wantedAt) && request.wantedAt > 0 && request.wantedAt < now && requestStatus(st, request) === 'asked';
+}

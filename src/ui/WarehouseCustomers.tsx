@@ -10,7 +10,7 @@ import { useKernel } from '@/kernel/kernel';
 import { adjustmentFor, adjustmentNeedsSecondPerson, approveWmsBill, asnDifferences, atDock, bookWmsSlot, carrierLinkFor, carrierLinkUrl, customerView, liveSlotFor, nextPick, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, stockOf, suggestLocation, wmsBill, wmsBillId, wmsInvoiceLine, wmsKey, wmsMonthlyBill, wmsRefusal, yardView, WMS_ADJUST_REASONS, WMS_TASK_KINDS, WMS_TASK_UNITS, WMS_NOTE, WMS_SAC, type WmsAdjustReason, type WmsAsn, type WmsCustomer, type WmsEvent, type WmsPick, type WmsTaskKind, type WmsTaskUnit, type WmsSlot, type WmsSlotKind } from '@/kernel/wms';
 import { draftInvoice } from '@/kernel/billing';
 import { practiceStockAge, practiceExpectedWithoutReceipt } from '@/kernel/wmsage';
-import { practiceDispatchRequests } from '@/kernel/wmsrequests';
+import { practiceDispatchRequests, practiceRequestPastWanted } from '@/kernel/wmsrequests';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { Def } from './Explore';
 import { WarehouseAgeing } from './WarehouseAgeing';
@@ -264,7 +264,7 @@ export function WarehouseCustomers() {
                 {practiceRequests && <section className="mt-4" aria-label="Practice dispatch requests" data-testid="wms-practice-requests">
                   <h3 className="text-section font-semibold">Dispatch requests (practice)</h3>
                   <p className="text-small text-muted">Simulated requests and recorded warehouse status. A request is not a dispatch.</p>
-                  {practiceRequests.length ? <ul>{practiceRequests.map((r) => <li key={r.id}>{r.orderRef} · wanted {day(r.wantedAt)} · {r.status}{r.reason ? ` · ${r.reason}` : ''}: {r.lines.map((line) => `${line.sku} ${line.units.toLocaleString('en-IN')} units`).join(', ')}</li>)}</ul> : <p className="text-small text-muted">No practice dispatch requests for this customer.</p>}
+                  {practiceRequests.length ? <ul>{practiceRequests.map((r) => <li key={r.id}>{r.orderRef} · wanted {day(r.wantedAt)} · {r.status}{practiceRequestPastWanted(st, r.id, as, k.now, k.workspace === 'sandbox' && k.canSimulate) ? ' · wanted time passed, no warehouse answer recorded (practice)' : ''}{r.reason ? ` · ${r.reason}` : ''}: {r.lines.map((line) => `${line.sku} ${line.units.toLocaleString('en-IN')} units`).join(', ')}</li>)}</ul> : <p className="text-small text-muted">No practice dispatch requests for this customer.</p>}
                 </section>}
                 <ul className="mt-2 text-[12.5px]" aria-label="Customer pick lists">
                   {view.pickLists.map((pk) => (
