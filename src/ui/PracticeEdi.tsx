@@ -20,6 +20,7 @@ export function PracticeEdi() {
   const [instructionMessage, setInstructionMessage] = useState('');
   const [invoiceMessage, setInvoiceMessage] = useState('');
   const [ackMessage, setAckMessage] = useState('');
+  const [oceanMessage, setOceanMessage] = useState('');
   const rejections = useMemo(() => projectPracticeEdiRejections(k.events), [k.events]);
   if (!k.canSimulate) return null;
   const options = [...k.shipments.values()].filter(s => !!s.plan.sim && s.events.every(e => e.ws !== 'live'));
@@ -105,7 +106,7 @@ export function PracticeEdi() {
       const c = result.despatchAdviceCandidate;
       const isoDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
       if (result.status !== 'ok' || result.format !== 'DESADV' || !c?.simulated || result.events.length || result.staging
-        || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.transportInstructionCandidate || result.functionalAckCandidate
+        || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.transportInstructionCandidate || result.functionalAckCandidate || result.oceanStatusCandidate
         || result.counts.milestones || result.counts.staged || result.counts.ignored || result.counts.known || result.counts.invoices
         || !c.documentId || !c.purchaseOrder || c.documentId === c.purchaseOrder || !c.shipFrom || !c.shipTo
         || !isoDate(c.documentDate) || !isoDate(c.despatchedDate) || c.despatchedDate < c.documentDate
@@ -128,7 +129,7 @@ export function PracticeEdi() {
       const c = result.transportInstructionCandidate;
       const isoDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
       if (result.status !== 'ok' || result.format !== 'IFTMIN' || !c?.simulated || result.events.length || result.staging
-        || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate || result.functionalAckCandidate
+        || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate || result.functionalAckCandidate || result.oceanStatusCandidate
         || result.counts.milestones || result.counts.staged || result.counts.ignored || result.counts.known || result.counts.invoices
         || !c.instructionId || !c.purchaseOrder || !c.journeyId
         || c.instructionId === c.purchaseOrder || c.instructionId === c.journeyId || c.purchaseOrder === c.journeyId
@@ -163,7 +164,7 @@ export function PracticeEdi() {
       const invoice = event?.type === 'INVOICE_RECEIVED' ? event.invoice : undefined;
       // The reader returns an invoice event; it is shown and discarded, never recorded.
       if (result.status !== 'ok' || result.format !== expectedFormat || result.staging
-        || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate || result.transportInstructionCandidate || result.functionalAckCandidate
+        || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate || result.transportInstructionCandidate || result.functionalAckCandidate || result.oceanStatusCandidate
         || result.counts.milestones || result.counts.staged || result.counts.ignored || result.counts.known || result.counts.invoices !== 1
         || result.events.length !== 1 || event?.type !== 'INVOICE_RECEIVED' || event.shipmentId !== ship.id
         || event.source !== 'sim' || event.ws === 'live' || !invoice
@@ -185,7 +186,7 @@ export function PracticeEdi() {
       const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, Date.now(), [...k.loads.values()]);
       const c = result.functionalAckCandidate;
       if (result.status !== 'ok' || result.format !== 'X12 997' || !c?.simulated || result.events.length || result.staging
-        || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate || result.transportInstructionCandidate
+        || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate || result.transportInstructionCandidate || result.oceanStatusCandidate
         || result.counts.milestones || result.counts.staged || result.counts.ignored || result.counts.known || result.counts.invoices
         || !/^[A-Z]{2}$/.test(c.functionalGroup) || !/^[1-9]\d{0,8}$/.test(c.groupControlNumber)
         || !['accepted', 'accepted-with-errors', 'partially-accepted', 'rejected'].includes(c.acknowledgement)
@@ -199,6 +200,26 @@ export function PracticeEdi() {
         throw new Error(result.reason ?? 'The sample does not read as one review candidate.');
       setAckMessage(`Simulated X12 997 functional acknowledgement: group ${c.functionalGroup}, group control ${c.groupControlNumber}, ${c.acknowledgement.replaceAll('-', ' ')}. Transaction sets included ${c.transactionSetsIncluded}, received ${c.transactionSetsReceived}, accepted ${c.transactionSetsAccepted}. Review only: nothing was recorded, and no acknowledgement was accepted or rejected.`);
     } catch (e) { setAckMessage(`Sample refused: ${(e as Error).message}`); }
+  };
+  const preview315 = () => {
+    setOceanMessage('');
+    try {
+      const file = sources.practiceEdi.sample(k.workspace, 'x12-315');
+      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, Date.now(), [...k.loads.values()]);
+      const c = result.oceanStatusCandidate;
+      const isoDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+      if (result.status !== 'ok' || result.format !== 'X12 315' || !c?.simulated || result.events.length || result.staging
+        || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate || result.transportInstructionCandidate || result.functionalAckCandidate
+        || result.counts.milestones || result.counts.staged || result.counts.ignored || result.counts.known || result.counts.invoices
+        || c.status !== 'loaded-on-vessel' || !isoDate(c.statusDate) || !/^([01]\d|2[0-3])[0-5]\d$/.test(c.statusTime)
+        || !/^[A-Z]{4}\d{7}$/.test(c.equipment.id) || !/^\d{2}[A-Z]\d$/.test(c.equipment.type) || c.equipment.condition !== 'laden'
+        || !/^[A-Z]{5}$/.test(c.location) || !c.billOfLading || !c.booking || c.billOfLading === c.booking
+        || !c.vessel.code || !/^[A-Z]{2}$/.test(c.vessel.country) || !c.vessel.voyage || !c.vessel.name
+        || c.loadPort.code !== c.location || !c.loadPort.name || c.loadPort.country !== c.location.slice(0, 2)
+        || c.loadedDate !== c.statusDate || c.loadedTime !== c.statusTime)
+        throw new Error(result.reason ?? 'The sample does not read as one review candidate.');
+      setOceanMessage(`Simulated X12 315 ocean status: ${c.status.replaceAll('-', ' ')} at ${c.loadPort.code} ${c.loadPort.name} on ${c.loadedDate} ${c.loadedTime}. Equipment ${c.equipment.id} (${c.equipment.type}, ${c.equipment.condition}), bill of lading ${c.billOfLading}, booking ${c.booking}, vessel ${c.vessel.name} (${c.vessel.code}, voyage ${c.vessel.voyage}). Review only: nothing was recorded, and no milestone or staging item was recorded.`);
+    } catch (e) { setOceanMessage(`Sample refused: ${(e as Error).message}`); }
   };
   const run = async (kind: 'x12-210' | 'invoic', broken = false) => {
     setBusy(true); setMessage('');
@@ -283,6 +304,14 @@ export function PracticeEdi() {
         <Btn kind="line" onClick={() => preview997()}>Preview 997 sample</Btn>
       </div>
       {ackMessage && <p role="status">{ackMessage}</p>}
+    </section>
+    <section aria-label="Practice ocean status EDI preview" className="space-y-2">
+      <h3 className="font-medium">Practice ocean status message (X12 315)</h3>
+      <p>Preview a simulated ocean shipment status. Review only: nothing is recorded, and no milestone or staging item is recorded.</p>
+      <div className="flex flex-wrap gap-2">
+        <Btn kind="line" onClick={() => preview315()}>Preview 315 sample</Btn>
+      </div>
+      {oceanMessage && <p role="status">{oceanMessage}</p>}
     </section>
     <h3 className="font-medium">Refused practice messages</h3>
     {rejections.length ? <ul>{rejections.map(e => <li key={e.id}>{e.name}: {e.reason}</li>)}</ul> : <p>No practice messages refused.</p>}
