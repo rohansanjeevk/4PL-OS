@@ -95,6 +95,18 @@ export function electricLane(leg: CostLeg, plan: ElectricPlan, cost: CostInputSt
 export type ElectricLane = ReturnType<typeof electricLane>;
 export interface ElectricModel { plan: ElectricPlan; rows: ElectricLane[]; kmPerL: number }
 
+/** Queue filter for the planner table (#1978): needs attention is a leg whose distance is unavailable, whose
+ * charging plan is not feasible, or with no diesel price to compare against — the same facts each row states.
+ * A leg saving exactly zero money or carbon is in neither savings queue. */
+export type ElectricLaneQueue = 'attention' | 'feasible' | 'savesMoney' | 'savesCarbon' | 'all';
+export function filterElectricLanes(rows: ElectricLane[], queue: ElectricLaneQueue): ElectricLane[] {
+  if (queue === 'all') return rows;
+  if (queue === 'attention') return rows.filter((r) => !r.km || !r.feasible || !r.diesel);
+  if (queue === 'feasible') return rows.filter((r) => !!r.km && r.feasible);
+  if (queue === 'savesMoney') return rows.filter((r) => r.savedInr != null && r.savedInr > 0);
+  return rows.filter((r) => r.savedKg != null && r.savedKg > 0);
+}
+
 /** Match the pathway's directed road legs. Include book lanes without history and
  * delivered legs no longer in the book, but never invent a location or distance. */
 export function electricModel(plan: ElectricPlan, cost: CostInputState, now: number, lanes: Lane[], clientId: string, ships: ShipmentState[], from: number): ElectricModel {
