@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { practiceTrustCheck, projectPracticeTrust } from '@/kernel/markettrust';
+import { practiceTrustCheck, practiceTrustLinkableShipments, projectPracticeTrust } from '@/kernel/markettrust';
 import * as clock from '@/kernel/clock';
 import { viewNow } from '@/kernel/timemachine';
 import { Btn, cx, Intro } from './bits';
@@ -13,9 +13,9 @@ export function PracticeMarketTrust() {
   // The rendered clock ticks every 20 seconds. Re-read the view time when events change so a new check is visible
   // immediately, while a past view still stays anchored at its selected moment.
   const trust = useMemo(() => projectPracticeTrust(k.events, k.shipments, viewNow()), [k.events, k.shipments, k.now]);
-  const complete = [...k.shipments.values()].filter(s => !!s.plan.sim && s.actualDelivery != null && s.events.every(e => e.ws !== 'live'));
+  const complete = practiceTrustLinkableShipments(k.shipments.values(), trust.ratings, viewNow(), k.workspace === 'sandbox' && k.canSimulate);
   const check = async (provider: string) => { if (!k.canSimulate || !k.canWrite) return; try { const at = clock.now(); await k.record(practiceTrustCheck(provider, at), 'market', `trust:${provider}:${at}`); } catch (e) { setMessage((e as Error).message); } };
-  const link = async () => { if (!k.canSimulate || !k.canWrite || !trust.awards.has(award) || !complete.some(s => s.id === shipment)) return; try { await k.record({ type: 'PRACTICE_AWARD_SHIPMENT_LINKED', awardId: award, shipmentId: shipment }, 'market', `trust-link:${award}:${shipment}`); setMessage('Practice link recorded.'); } catch (e) { setMessage((e as Error).message); } };
+  const link = async () => { if (!k.canSimulate || !k.canWrite) return; const at = clock.now(); const current = projectPracticeTrust(k.events, k.shipments, at); if (!current.awards.has(award) || !practiceTrustLinkableShipments(k.shipments.values(), current.ratings, at, k.workspace === 'sandbox').some(s => s.id === shipment)) { setMessage('That practice award or shipment is no longer eligible. Choose again.'); return; } try { await k.record({ type: 'PRACTICE_AWARD_SHIPMENT_LINKED', awardId: award, shipmentId: shipment }, 'market', `trust-link:${award}:${shipment}`); setMessage('Practice link recorded.'); } catch (e) { setMessage((e as Error).message); } };
   if (!k.canSimulate) return null;
   return (
     <section className="mt-6" aria-label="Practice provider trust">
@@ -78,7 +78,7 @@ export function PracticeMarketTrust() {
               ))}
             </select>
           </label>
-          <Btn kind="line" disabled={!k.canWrite || !award || !shipment} onClick={() => void link()}>
+          <Btn kind="line" disabled={!k.canWrite || !trust.awards.has(award) || !complete.some(s => s.id === shipment)} onClick={() => void link()}>
             Link practice shipment
           </Btn>
         </div>
