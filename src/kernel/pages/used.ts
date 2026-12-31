@@ -59,7 +59,9 @@ const TOPICS: [RegExp, On][] = [
   [/\b(right now|currently|at the moment|under ?way|moving|en route|on the (?:water|road|way)|out)\b/, either(state('in_transit', 'late', 'at_risk', 'customs', 'exceptions'), shipments, part((b) => b.kind === 'decisions'))],
   [/\binvoices?\b/, part((b) => b.kind === 'action' && (b.open === 'invoices' || b.open === 'clientInvoices'))],
   [/\bclaims?\b/, part((b) => b.kind === 'action' && b.open === 'claims')],
-  [/\brecover\w*\b/, part((b) => b.kind === 'recovery')],
+  [/\b(?:recover\w*|get (?:it |that |the money )?back|money back)\b/, part((b) => b.kind === 'recovery')],
+  [/\b(?:turn\w* down|refus\w*|declin\w*|reject\w*)\b/, part((b) => b.kind === 'declines')],
+  [/\b(?:chang\w*|new)\b[^?]*\b(?:since yesterday|overnight)\b/, part((b) => b.kind === 'changes')],
   [/\b(?:(?:over|under)?charg\w*|(?:over|under)?bill(?:s|ed|ing)?|refund\w*|disput\w*|owe[ds]?|paid|payments?|diesel|fuel|demurrage|detention|inventory|stock|forecasts?)\b/, () => false],
 ];
 
@@ -69,7 +71,7 @@ const VOCABULARY = new Set(
   `a about again all always am an and any anything are around arrival arrivals arrive arrives arriving arrived as at back be been before being best better between both brief but by call came can causes cause catch client clients come coming compare compared could customer customers day decide decision decisions did do does doing each every everything far few find first focus for from get gets getting give go goes going good got had happen happened happening happens has have hello help hey hi how i in into is it its just keep keeps keeping know lately left let like list look looking make made making many me meeting minute minutes month most much must my need needs next no nobody not now of on one ones or our out over overview per performance performing perform please picked picture point prepare quick right see serve served serving service she should show shows since so some start status still summary tell ten than that the their them then there these they thing things this those through to today tomorrow top track trend trends up urgent us use using versus via vs want was we week weekly weeks well were what whats when where which who whos why will with worried worry worst worse would yes yet yesterday you your
   accounts account carrier carriers airline airlines haulier hauliers trucker truckers transporter transporters line lines lane lanes route routes mode modes origin origins destination destinations site sites port ports shipment shipments shipping load loads order orders freight cargo container containers consignment consignments delivery deliveries deliver delivered delivers delivering land lands landed landing due eta expected expect
   freight furious unhappy upset angry annoyed complain complains complaining escalate escalating frustrated disappointed leaving review happy
-  approve approval approvals plan plans sign off waiting wait morning lunch priority priorities fire turning down changed
+  approve approval approvals plan plans sign off waiting wait morning lunch priority priorities fire turning down changed refused overnight critical threatening leave pending new
   least fast fastest slow slowest reliable cheapest greenest cleanest rate performance across lately recently number held hold clearance through happens running need money lose loses losing latest news under way moving water sky sea air ocean road truck trucks trucking vessel vessels flight flights plane planes happening happened share kg hit hitting meet meeting promise promised time times monthly date dates name today's move moved moves
   might may went transit open against check checking sit sits sitting progress state report update updates anybody somebody someone everyone`.split(/\s+/),
 );

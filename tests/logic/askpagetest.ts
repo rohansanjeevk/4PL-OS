@@ -1,7 +1,7 @@
 // Ask for a screen (#1411): a page is a checked list of parts that holds no figure and cannot act; the rules read the
 // scored questions; and what a role, a team or a client may not see is left out and said.
 import { ok, done } from './_ok';
-import { TUNE, HELD, FRESH } from './askpagequestions';
+import { TUNE, HELD, FRESH, SECOND } from './askpagequestions';
 import { faults, type Got } from './_askpagescore';
 import { cautionsOf, unusedOf } from '../../src/kernel/pages/used';
 import { pageByRules } from '../../src/kernel/pages/rules';
@@ -31,6 +31,11 @@ ok('the first held-aside questions still give the right page', miss(HELD).length
 // Run once at 571b0756: 6 of 10. Four missed: "anything I should tell Aurum about" (padding), the 4PL-2612-0033 one, CMA CGM
 // and Velo. The last three were fixed after, so this set is used as well.
 ok('the ten later questions: the one miss left is the one known', miss(FRESH).map((x) => x.split(':')[0]).join() === 'anything I should tell Aurum about', miss(FRESH).join(' | '));
+// Written 31 December 2026 by Muse, who did not write the rules. First run: 12 of 24. The twelve misses were the
+// three projection questions in other words, the daily picture and triage in other words, "who is unhappy with us",
+// "greenest carrier" charted by mode, and a client threatening to leave stopped as an unknown name. The rules were
+// changed for them after, so this set is used as well: it guards against going backwards.
+ok('the second fresh set all give the right page', miss(SECOND).length === 0, miss(SECOND).join(' | '));
 const read = (q: string) => pageByRules(q, now);
 ok('“latest” is not late', !JSON.stringify(read('show me the latest shipments')).includes('"late"') && JSON.stringify(read('what is late')).includes('"late"'));
 const sends = (q: string, tab: string) => { const r = read(q); return r.kind === 'cannot' && r.open?.tab === tab && !!APP_TABS[r.open.app]?.includes(tab); };
@@ -49,7 +54,7 @@ ok('“this client” is the one open behind the question', (() => { const r = p
 // `unusedOf` now makes impossible to do quietly: it is what these hold, more than the five sentences.
 const pageOf = (q: string) => { const r = pageByRules(q, now); if (r.kind !== 'page') throw new Error(`${q}: ${r.kind}`); return r.page; };
 const left = (q: string, by: 'rules' | 'claude' = 'rules', p = pageOf(q)) => unusedOf(q, p, by).join();
-ok('nothing in the scored questions is said to be left out when it was used', [...TUNE, ...HELD, ...FRESH].filter((c) => c.want).every((c) => left(c.q) === ''), [...TUNE, ...HELD, ...FRESH].filter((c) => c.want && left(c.q)).map((c) => `${c.q}: ${left(c.q)}`).join(' | '));
+ok('nothing in the scored questions is said to be left out when it was used', [...TUNE, ...HELD, ...FRESH, ...SECOND].filter((c) => c.want).every((c) => left(c.q) === ''), [...TUNE, ...HELD, ...FRESH, ...SECOND].filter((c) => c.want && left(c.q)).map((c) => `${c.q}: ${left(c.q)}`).join(' | '));
 ok('a second name the page does not use is said', left('late shipments for Kestrel and Velo') === 'Velo' && /Rotterdam/.test(left('late shipments from Nhava Sheva to Rotterdam')) && left('Kestrel ocean and air shipments that are late') === 'air');
 ok('so is a period, an amount and a word nobody taught it', left('late shipments since monday').includes('since monday') && left('late shipments over 5 tonnes').includes('over 5 tonnes') && left('which carrier is the smelliest') === 'smelliest' && left('on time rate this quarter').includes('this quarter'));
 ok('so is a topic, whoever laid the page out', unusedOf('why does Kestrel cost so much', { blocks: [{ kind: 'figure', measure: 'onTime', filter: { client: 'KES' } }] }, 'claude').join() === 'cost' && unusedOf('Kestrel and Velo on time', { blocks: [{ kind: 'figure', measure: 'onTime', filter: { client: 'KES' } }] }, 'claude').join() === 'Velo' && unusedOf('on time by client for Kestrel and Velo', { blocks: [{ kind: 'chart', measure: 'onTime', by: 'client', filter: {} }] }, 'claude').join() === '');
