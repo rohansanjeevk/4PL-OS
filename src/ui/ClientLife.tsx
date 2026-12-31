@@ -12,8 +12,8 @@ import { ruleName } from '@/kernel/rules';
 import { sources } from '@/kernel/sources';
 import {
   CLIENT_STAGES, REVIEW_KINDS, REVIEW_LABEL, STAGE_LABEL, changeErrors, ciErrors, clientLifeViews,
-  handoverPack, practiceClientLife, projectClientLife, qbrPack, reviewErrors, stageMoveErrors,
-  type ClientStage, type GoLiveItem, type ReviewKind,
+  filterClients, handoverPack, practiceClientLife, projectClientLife, qbrPack, reviewErrors, stageMoveErrors,
+  type ClientQueue, type ClientStage, type GoLiveItem, type ReviewKind,
 } from '@/kernel/clientlife';
 import { Btn, cx, Intro, PageHead } from './bits';
 import { useMarket } from './MarketBeside';
@@ -33,6 +33,7 @@ export function ClientLife() {
   const [msg, setMsg] = useState('');
   const [sel, setSel] = useState<string | null>(null);
   const [pack, setPack] = useState('');
+  const [queue, setQueue] = useState<ClientQueue>('all');
   const state = useMemo(() => projectClientLife(k.events), [k.events]);
   const ships = useMemo(() => [...k.archived.values(), ...k.shipments.values()], [k.archived, k.shipments]);
   const q = quarterOf(k.now);
@@ -49,6 +50,7 @@ export function ClientLife() {
     () => clientLifeViews({ clientIds: CLIENTS.map((c) => c.id), state, contracts: k.clientContracts, now: k.now, service }),
     [state, k.clientContracts, k.now, service],
   );
+  const shownViews = filterClients(views, queue);
   const chosen = views.find((v) => v.clientId === sel) ?? views[0];
   const canStage = k.canWrite && k.can('CLIENT_STAGE_SET');
   const canDecide = k.canWrite && k.can('CLIENT_CHANGE_DECIDED');
@@ -234,8 +236,27 @@ export function ClientLife() {
         </section>
         <section className="rounded-[4px] border border-line bg-raise p-3" aria-label="Clients by health">
           <h2 className="text-section font-semibold">Clients by health</h2>
+          <div className="mt-1 flex flex-wrap items-center gap-1">
+            {(
+              [
+                ['attention', 'Needs attention'],
+                ['overdue', 'Overdue governance'],
+                ['waiting', 'Changes waiting'],
+                ['clear', 'Clear'],
+                ['all', 'All clients'],
+              ] as const
+            ).map(([val, label]) => (
+              <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+            <span className="ml-auto text-[12px] text-muted" data-testid="clientlife-queue-count">
+              {shownViews.length} of {views.length} shown
+            </span>
+          </div>
+          {!shownViews.length && <p className="mt-1 text-muted">No clients in this queue.</p>}
           <ul className="mt-1 space-y-1">
-            {views.map((v) => (
+            {shownViews.map((v) => (
               <li key={v.clientId}>
                 <button className={cx('hover:underline', v.clientId === chosen.clientId && 'font-semibold')} onClick={() => { setSel(v.clientId); setPack(''); }}>
                   {v.name}
