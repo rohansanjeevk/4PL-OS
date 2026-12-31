@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { capaEffectiveness, VERDICT_TEXT } from '@/kernel/metrics';
+import { capaEffectiveness, capaSummary, VERDICT_TEXT } from '@/kernel/metrics';
 import { observationProblem, projectCapa, type CapaCase, type CapaEvent, type CapaObservation, type CapaSource } from '@/kernel/capa';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
@@ -55,6 +55,13 @@ export function CapaView() {
       <Btn kind="line" onClick={() => ui.go('mywork')}>Open playbook drafts</Btn>
     </div>
     <p className="text-muted">References are entered by a person and are not verified here. A playbook draft is reviewed separately in My work.</p>
+    {cases.size > 0 && (() => { const sum = capaSummary(cases.values(), k.now); return (
+      <p className="text-muted" data-testid="capa-summary">
+        {sum.awaitingCheck} case{sum.awaitingCheck === 1 ? '' : 's'} awaiting an effectiveness check
+        {sum.overdueActions ? ` · ${sum.overdueActions} open action${sum.overdueActions === 1 ? '' : 's'} overdue` : ''}
+        {sum.dueSoonActions ? ` · ${sum.dueSoonActions} due within 7 days` : ''}
+        {sum.reviewed ? ` · ${sum.improved} of ${sum.reviewed} reviewed improved, ${sum.noClearChange} no clear change, ${sum.worse} worse${sum.medianDaysToClose != null ? `, median ${sum.medianDaysToClose.toLocaleString('en-IN', { maximumFractionDigits: 1 })} days to close the actions` : ''}` : ' · none reviewed yet'}
+      </p> ); })()}
     {msg && <p role="status">{msg}</p>}
     {[...cases.values()].sort((a, b) => b.openedAt - a.openedAt).map((c) => <Case key={c.id} c={c} />)}
     {!cases.size && <p className="text-muted">No quality cases recorded.</p>}

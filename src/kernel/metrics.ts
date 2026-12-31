@@ -329,36 +329,6 @@ export function warehouseStoredAge(pallets: Iterable<Pick<WmsPallet, 'customerId
   return [...rows.values()].sort((a, b) => a.sku.localeCompare(b.sku));
 }
 
-/** Brand-returns operator summary (#1836): recorded returns only, complete counts, no range. */
-export interface BrandReturnsSummary {
-  waitingPickup: number;
-  pickupBooked: number;
-  checkedIn: number;
-  /** grade A / checked in; null when none checked in */
-  gradeAShare: number | null;
-  medianDaysToCheckIn: number | null;
-  lostOrDamaged: number;
-  lostOrDamagedInr: number;
-  claimsOpened: number;
-}
-export function brandReturnsSummary(
-  returns: Iterable<{ status: 'requested' | 'pickup booked' | 'checked in' | 'lost' | 'damaged'; requestedAt: number; checkedInAt?: number; grade?: string; valueInr: number; claimed: boolean }>,
-): BrandReturnsSummary {
-  const all = [...returns];
-  const checked = all.filter((r) => r.status === 'checked in');
-  const bad = all.filter((r) => r.status === 'lost' || r.status === 'damaged');
-  const days = checked.filter((r) => r.checkedInAt != null && Number.isFinite(r.checkedInAt) && r.checkedInAt >= r.requestedAt).map((r) => (r.checkedInAt! - r.requestedAt) / D).sort((a, b) => a - b);
-  return {
-    waitingPickup: all.filter((r) => r.status === 'requested').length,
-    pickupBooked: all.filter((r) => r.status === 'pickup booked').length,
-    checkedIn: checked.length,
-    gradeAShare: checked.length ? checked.filter((r) => r.grade === 'A').length / checked.length : null,
-    medianDaysToCheckIn: days.length ? (days.length % 2 ? days[(days.length - 1) / 2] : (days[days.length / 2 - 1] + days[days.length / 2]) / 2) : null,
-    lostOrDamaged: bad.length,
-    lostOrDamagedInr: bad.reduce((n, r) => n + (Number.isFinite(r.valueInr) && r.valueInr > 0 ? r.valueInr : 0), 0),
-    claimsOpened: bad.filter((r) => r.claimed).length,
-  };
-}
 /** Lane-tender operator summary (#1819): recorded tenders only, complete counts, no range. */
 export interface TenderSummary {
   open: number;
@@ -398,6 +368,45 @@ export function tenderSummary(
     awardedShare: finished.length ? awarded.length / finished.length : null,
     medianCarriers: median(finished.map((t) => new Set(t.bids.map((b) => b.partyId)).size)),
     medianDaysToAward: median(awarded.filter((t) => t.award && Number.isFinite(t.award.at) && t.award.at >= t.openedAt).map((t) => (t.award!.at - t.openedAt) / D)),
+  };
+}
+
+/** Quality/CAPA operator summary (#1838): recorded cases only, complete counts, no range. */
+export interface CapaSummary {
+  /** cases with no effectiveness check recorded yet */
+  awaitingCheck: number;
+  /** open actions past their due time */
+  overdueActions: number;
+  /** open actions due within 7 days, not already overdue */
+  dueSoonActions: number;
+  reviewed: number;
+  improved: number;
+  noClearChange: number;
+  worse: number;
+  /** median days from opening to the last closed action, over reviewed cases; null when none */
+  medianDaysToClose: number | null;
+}
+export function capaSummary(
+  cases: Iterable<{ openedAt: number; actions: readonly { dueAt: number; closedAt?: number }[]; review?: { before: { total: number; affected: number }; after: { total: number; affected: number } } }>,
+  now: number,
+): CapaSummary {
+  const all = [...cases];
+  const openActions = all.flatMap((c) => c.actions.filter((a) => a.closedAt == null));
+  const reviewed = all.filter((c) => c.review);
+  const verdicts = reviewed.map((c) => capaEffectiveness(c.review!.before, c.review!.after)?.change.verdict);
+  const spans = reviewed.flatMap((c) => {
+    const closed = c.actions.map((a) => a.closedAt).filter((t): t is number => t != null && Number.isFinite(t) && t >= c.openedAt);
+    return closed.length ? [(Math.max(...closed) - c.openedAt) / D] : [];
+  }).sort((a, b) => a - b);
+  return {
+    awaitingCheck: all.length - reviewed.length,
+    overdueActions: Number.isFinite(now) ? openActions.filter((a) => a.dueAt < now).length : 0,
+    dueSoonActions: Number.isFinite(now) ? openActions.filter((a) => a.dueAt >= now && a.dueAt - now <= 7 * D).length : 0,
+    reviewed: reviewed.length,
+    improved: verdicts.filter((v) => v === 'better').length,
+    noClearChange: verdicts.filter((v) => v === 'unclear' || v === 'few').length,
+    worse: verdicts.filter((v) => v === 'worse').length,
+    medianDaysToClose: spans.length ? (spans.length % 2 ? spans[(spans.length - 1) / 2] : (spans[spans.length / 2 - 1] + spans[spans.length / 2]) / 2) : null,
   };
 }
 
@@ -814,7 +823,7 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   cargoInsuranceSummary: { name: 'Cargo insurance summary (simulated)', definition: 'Over every recorded cargo-insurance quote, policy and claim with the simulated partner in the sandbox: how many shipments hold a quote still valid with no policy bound yet; how many policies there are, how many are in force now and how many have ended, with the cover and premium totals in INR over the policies in force; and how many claims have been sent to the partner and their total amount in INR. Complete recorded counts, so no sampling range; the partner, its prices and policies are simulated, the OS never underwrites, holds premium or settles a claim, a claim sent is not a claim settled, and commission recorded from the partner\u2019s statement is never in it.' },
   pageRecoveryOpen: { name: 'Open recovery requests', definition: 'The remaining amount asked on open recovery cases, in INR at the recorded rate. This is not money recovered or guaranteed. A complete recorded sum, so no sampling range applies.' },
   dutyFinSummary: { name: 'Duty financing summary (simulated)', definition: 'Over the simulated duty assessments shown in the sandbox: how many the simulated lender makes a practice offer on (the same dutyOffer check as each row, so the summary and the rows never disagree), how many of those a person has requested, how many still wait, and how many get no practice offer; with the simulated duty total and illustrative fee total on the requested offers. Complete recorded counts, so no sampling range; requesting sends, borrows and pays nothing, and no margin, cost or revenue is in it.' },
-  brandReturnsSummary: { name: 'Brand returns summary', definition: 'Over every recorded brand return: how many wait for pickup and how many have a pickup booked but no check-in; over checked-in returns, the share graded A and the median days from request to check-in; and how many are recorded lost or damaged, their item value in INR, and how many of those have a carrier claim opened. Complete recorded counts, so no sampling range; a held refund or replacement message is not sent, and a claim opened is not a claim settled.' },
+  capaSummary: { name: 'Quality and CAPA summary', definition: 'Over every recorded quality case: how many still await an effectiveness check; how many open actions are overdue and how many fall due within 7 days; and, over cases a person has reviewed with before-and-after counts, how many improved, showed no clear change (including too few shipments to say) or got worse by the same effectiveness verdict each case shows, with the median days from opening to the last closed action. Complete recorded counts, so no sampling range; simulated practice cases are counted as recorded and their counts are not measured.' },
   tenderSummary: { name: 'Lane tender summary', definition: 'Over every recorded lane tender: how many are open; how many lanes on open tenders have no bid recorded for that lane yet; how many open tenders are due within 7 days and still have such a lane; and, over finished tenders (awarded or cancelled), the share awarded, the median number of distinct carriers with a latest bid, and the median days from opening to award. Complete recorded counts, so no sampling range; practice bids in the sandbox are simulated and counted as recorded.' },
   pageDeclinedTenders: { name: 'Tender refusals', definition: 'Recorded rejected tender responses by carrier in the last 90 days. Unanswered and expired tenders are not refusals. Complete recorded counts, so no sampling range applies.' },
   pageShipmentChanges: { name: 'Shipment changes since yesterday', definition: 'Compare the shipment projection now with the event log as recorded 24 hours earlier: shipments added, removed and newly recorded as delivered. This is not every kind of change. Complete recorded counts, so no sampling range applies.' },
