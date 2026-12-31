@@ -8,6 +8,7 @@ import { sources } from '@/kernel/sources';
 import { earlyPayBlock, earlyPayRequest, EARLYPAY_NOTE, paidInvoiceIds, projectEarlyPay, requestFor, type EarlyPayState, type Lender } from '@/kernel/earlypay';
 import type { PayState } from '@/kernel/payables';
 import { earlyPayPage, EARLYPAY_PAGE_SIZE } from '@/kernel/earlypayqueue';
+import { practiceExpiringOffers } from '@/kernel/earlypaypractice';
 import { Btn } from './bits';
 import { abs, day } from './format';
 
@@ -30,6 +31,7 @@ export function EarlyPayPanel({ st }: { st: PayState }) {
   const [visible, setVisible] = useState(EARLYPAY_PAGE_SIZE);
   const paid = useMemo(() => paidInvoiceIds(st.payables, st.runs, now), [st, now]);
   const ep = useMemo(() => projectEarlyPay(k.events, now, paid), [k.events, paid, now]);
+  const expiring = useMemo(() => practiceExpiringOffers(st.payables, k.events, now, k.workspace, k.canSimulate), [st.payables, k.events, now, k.workspace, k.canSimulate]);
   if (k.workspace !== 'sandbox') return null;
   const admin = k.can('EARLYPAY_DECIDED');
   const { rows, hasMore } = earlyPayPage(st.payables, ep, visible);
@@ -67,6 +69,11 @@ export function EarlyPayPanel({ st }: { st: PayState }) {
           {msg}
         </p>
       )}
+      {expiring.total > 0 && <section className="mt-2 text-[12px]" aria-label="Simulated offers nearing expiry">
+        <p className="text-amber">Simulated offers expiring within 24 hours (practice):</p>
+        <ul>{expiring.rows.map((r) => <li key={r.requestId}>Invoice {r.number} · stands until {abs(r.expiresAt)}</li>)}</ul>
+        {expiring.total > expiring.rows.length && <p>And {expiring.total - expiring.rows.length} more simulated offers.</p>}
+      </section>}
       <table className="tnum mt-2 w-full max-w-[1000px]" aria-label="Early payment">
         <thead className="text-left text-[11.5px] text-muted">
           <tr className="border-b border-line">
