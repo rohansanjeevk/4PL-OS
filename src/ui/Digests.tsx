@@ -15,6 +15,7 @@ import { newNumbers } from '@/kernel/briefing';
 import { AiError } from '@/kernel/ai';
 import { digestProse } from '@/kernel/aitasks';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { DOT_SHAPE } from './markshape';
 
 const D = 864e5;
 const L = { carrier: (k: string) => PARTY[k]?.name ?? k, lane: (k: string) => k, client: (k: string) => CLIENT[k]?.short ?? k };
@@ -99,7 +100,7 @@ export function DigestsView({ ships, onOpen }: { ships: Map<string, ShipmentStat
               <ul className="mt-1 space-y-1">
                 {s.items.map((x) => (
                   <li key={x.key} className="flex gap-2">
-                    <i className={cx('mt-[6px] inline-block h-1.5 w-1.5 shrink-0 rounded-full', x.tone === 'warn' ? 'bg-red' : x.tone === 'ok' ? 'bg-ok' : 'bg-muted')} />
+                    <i aria-hidden data-shape={x.tone === 'warn' ? 'triangle' : 'circle'} className={cx('mt-[6px] inline-block h-1.5 w-1.5 shrink-0 rounded-full', x.tone === 'warn' ? `bg-red ${DOT_SHAPE.triangle}` : x.tone === 'ok' ? 'bg-ok' : 'bg-muted')} />
                     <button className="tnum text-left hover:underline" onClick={() => onOpen(x.tab)}>
                       {x.text}
                     </button>
