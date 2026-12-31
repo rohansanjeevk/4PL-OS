@@ -22,7 +22,7 @@ import type { WeatherWarning } from './weather';
 import type { SharingBatch } from './datasharing';
 import { noFeedServer, type FeedServer } from './datafeeds';
 import { readTallyXml, writeTallyXml } from './tally';
-import { readSapOrders, readSapDeliveries, sapPracticeSamples } from './sappractice';
+import { readSapDeliveries, readSapOrders, readSapPurchaseOrders, sapPracticeSamples } from './sappractice';
 import { practiceEway, practiceEwayCancel, practiceEwayExtend, practiceEwayUpdateVehicle, practiceEinvoice, practiceEinvoiceCancel } from './gstpractice/payload';
 import { readRfidPractice, rfidPracticeSamples } from './tracking/rfidpractice';
 import { roadDocumentPracticeSamples, readPracticeVehicles, readPracticeLicences, checkPracticeRoadDocuments } from './roaddocpractice';
@@ -140,7 +140,7 @@ export const sources: {
   practiceOndcStatus: { sample: typeof ondcStatusPracticeSample; read: typeof readOndcStatusPractice };
   practiceOverhaul: { sample: typeof overhaulPracticeSample; read: typeof readOverhaulPractice };
   practiceSapTm: { sample: typeof sapTmPracticeSample; read: typeof readSapTmPractice };
-  practiceSap: { live: false; sample: typeof sapPracticeSamples; orders: typeof readSapOrders; deliveries: typeof readSapDeliveries };
+  practiceSap: { live: false; sample: typeof sapPracticeSamples; orders: typeof readSapOrders; deliveries: typeof readSapDeliveries; purchases: typeof readSapPurchaseOrders };
   /** Recorded VDA 5050 robot messages replayed in the sandbox's 3D warehouse (#281): a file, or the sample. No broker is
    *  connected (live: false); loaded on demand so the first screen does not carry it. Throws outside the sandbox */
   practiceRobots: {
@@ -199,7 +199,7 @@ export const sources: {
   practiceOndcStatus: { sample: ondcStatusPracticeSample, read: readOndcStatusPractice },
   practiceOverhaul: { sample: overhaulPracticeSample, read: readOverhaulPractice },
   practiceSapTm: { sample: sapTmPracticeSample, read: readSapTmPractice },
-  practiceSap: { live: false, sample: sapPracticeSamples, orders: readSapOrders, deliveries: readSapDeliveries },
+  practiceSap: { live: false, sample: sapPracticeSamples, orders: readSapOrders, deliveries: readSapDeliveries, purchases: readSapPurchaseOrders },
   practiceRobots: {
     live: false,
     read: async (ws, name, text) => (await import('./robotreplay')).readRecording(ws, name, text),
