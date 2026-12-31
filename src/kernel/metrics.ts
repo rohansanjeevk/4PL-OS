@@ -153,6 +153,43 @@ export function declinedTenders(tenders: readonly TenderState[], from: number, t
   for (const t of tenders) if (t.status === 'rejected' && t.respondedAt != null && t.respondedAt >= from && t.respondedAt < to) by.set(t.partyId, (by.get(t.partyId) ?? 0) + 1);
   return [...by].map(([partyId, count]) => ({ partyId, count })).sort((a, b) => b.count - a.count || a.partyId.localeCompare(b.partyId));
 }
+/** Spot-pool operator summary (#1817): recorded offers only, complete counts, no range. */
+export interface SpotPoolSummary {
+  open: number;
+  /** open, closing within 4 hours, and no bid recorded yet */
+  closingNoBid: number;
+  finished: number;
+  awarded: number;
+  /** awarded / finished; null when nothing has finished */
+  awardedShare: number | null;
+  /** median latest bids per finished offer; null when nothing has finished */
+  medianBids: number | null;
+  /** median hours from opening to award; null when nothing was awarded */
+  medianHoursToAward: number | null;
+}
+export function spotPoolSummary(
+  offers: Iterable<{ status: 'open' | 'awarded' | 'cancelled'; openedAt: number; closesAt: number; bids: readonly unknown[]; award?: { at: number } }>,
+  now: number,
+): SpotPoolSummary {
+  const all = [...offers];
+  const open = all.filter((o) => o.status === 'open');
+  const finished = all.filter((o) => o.status !== 'open');
+  const awarded = finished.filter((o) => o.status === 'awarded');
+  const median = (xs: number[]) => {
+    if (!xs.length) return null;
+    const v = [...xs].sort((a, b) => a - b);
+    return v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
+  };
+  return {
+    open: open.length,
+    closingNoBid: Number.isFinite(now) ? open.filter((o) => o.bids.length === 0 && o.closesAt >= now && o.closesAt - now <= 4 * H).length : 0,
+    finished: finished.length,
+    awarded: awarded.length,
+    awardedShare: finished.length ? awarded.length / finished.length : null,
+    medianBids: median(finished.map((o) => o.bids.length)),
+    medianHoursToAward: median(awarded.filter((o) => o.award && Number.isFinite(o.award.at) && o.award.at >= o.openedAt).map((o) => (o.award!.at - o.openedAt) / H)),
+  };
+}
 /** New, removed and newly delivered shipments between two recorded snapshots. */
 export function shipmentSnapshotChanges(before: ReadonlyMap<string, ShipmentState>, after: ReadonlyMap<string, ShipmentState>) {
   let added = 0, removed = 0, delivered = 0;
@@ -592,6 +629,7 @@ export const LEG_ADDED_DELAY: Measure = {
 export const OTHER_DEFINITIONS: Record<string, { name: string; definition: string }> = {
   warehouseExpectedWithoutReceipt: { name: 'Practice notices needing a receipt check', definition: 'For one practice warehouse customer, count simulated notices whose valid recorded expected time is before the workspace time and which have no recorded receipt and remain expected. Received and stored notices and missing or invalid times are excluded. This is a count of records, not proof goods or a vehicle are late; no sampling range applies.' },
   warehouseStoredAge: { name: 'Stock age in locations (simulated)', definition: 'For one practice warehouse customer: count each pallet currently in a location by item and completed days since its recorded putaway: 0 to 30, 31 to 60, 61 to 90, or 91 or more days. Pallets at the dock, picked or dispatched are not in these counts. Missing or future putaway times are counted separately, never guessed. Counts cover the recorded practice stock, so there is no sampling range. Putaway age is not expiry or shelf life.' },
+  spotPoolSummary: { name: 'Spot pool summary', definition: 'Over every recorded spot offer: how many are open; how many open offers close within 4 hours with no bid recorded yet; and, over finished offers (awarded or cancelled), the share awarded, the median number of latest bids per offer, and the median hours from opening to award. Complete recorded counts, so no sampling range; practice bids in the sandbox are simulated and counted as recorded.' },
   pageRecoveryOpen: { name: 'Open recovery requests', definition: 'The remaining amount asked on open recovery cases, in INR at the recorded rate. This is not money recovered or guaranteed. A complete recorded sum, so no sampling range applies.' },
   pageDeclinedTenders: { name: 'Tender refusals', definition: 'Recorded rejected tender responses by carrier in the last 90 days. Unanswered and expired tenders are not refusals. Complete recorded counts, so no sampling range applies.' },
   pageShipmentChanges: { name: 'Shipment changes since yesterday', definition: 'Compare the shipment projection now with the event log as recorded 24 hours earlier: shipments added, removed and newly recorded as delivered. This is not every kind of change. Complete recorded counts, so no sampling range applies.' },

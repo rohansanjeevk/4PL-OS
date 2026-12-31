@@ -6,6 +6,7 @@
 import { useMemo, useState } from 'react';
 import { useHabitFile } from './habitFile';
 import { practiceCarriersWithoutBid } from '@/kernel/spotpractice';
+import { spotPoolSummary } from '@/kernel/metrics';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, MODE_LABEL, PARTY } from '@/kernel/ref';
 import { legOffers } from '@/kernel/agreed';
@@ -68,6 +69,11 @@ export function SpotPool() {
       <Intro className="mt-1 max-w-[900px] text-[12.5px] text-muted" more={<>Bids are ranked on cost, the carrier’s on-time record and the leg’s estimated emissions. A carrier blocked for a lapsed document is kept out.</>}>
         Offer one uncovered load leg to a pool of carriers at once, with a closing time, instead of tendering one carrier at a time. An award within the admin’s limit needs no further approval; above it, an admin awards. {k.workspace === 'sandbox' && ' Practice bids and carrier bidding links here are simulated.'}
       </Intro>
+      {list.length > 0 && (() => { const sum = spotPoolSummary(list, k.now); return (
+        <p className="mt-2 text-[12.5px] text-muted" data-testid="spot-pool-summary">
+          {sum.open} open{sum.closingNoBid ? ` · ${sum.closingNoBid} closing within 4 hours with no bid yet` : ''}
+          {sum.finished ? ` · ${sum.awarded} of ${sum.finished} finished offers awarded (${Math.round((sum.awardedShare ?? 0) * 100)}%), median ${sum.medianBids} bids per finished offer${sum.medianHoursToAward != null ? `, median ${sum.medianHoursToAward.toFixed(1)} hours to award` : ''}` : ' · no finished offers yet'}
+        </p> ); })()}
       <SpotLimitsPanel />
       {choices.length > 0 && k.canWrite ? <NewSpotOffer choices={choices} offers={list} /> : !list.length && <p className="mt-2 text-[12.5px] text-muted">No uncovered load leg is free to offer. Plan a load in Orders first, or withdraw a tender that is already out.</p>}
       <div className="mt-3 space-y-3">
