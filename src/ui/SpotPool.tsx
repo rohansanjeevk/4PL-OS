@@ -317,7 +317,7 @@ function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: Re
         <span className="text-muted">Asked: {o.partyIds.map(carrier).join(', ')}</span>
       </div>
       {o.status === 'open' && <p className={cx('mt-1 text-[12.5px]', decision.kind === 'within-limit' ? 'text-ok' : 'text-muted')}>{decision.reason}</p>}
-      {noBid && <p className="mt-1 text-[12px] text-muted" data-testid="spot-practice-no-bid">Practice pool — no current bid: {noBid.length ? noBid.map(carrier).join(', ') : 'none'}. A bid may have been withdrawn; this does not say whether a carrier replied.</p>}
+      {noBid && <p className="mt-1 text-[12px] text-muted" data-testid="spot-practice-no-bid">Practice pool{closed ? ' (bidding closed)' : ''} — no current bid: {noBid.length ? noBid.map(carrier).join(', ') : 'none'}. A bid may have been withdrawn; this does not say whether a carrier replied.</p>}
       {ranked.length > 0 && (
         <table className="mt-2 w-full max-w-[900px] text-[12.5px]" aria-label={`Bids on ${load.ref} leg ${o.legSeq}`}>
           <thead className="text-left text-[11.5px] text-muted">

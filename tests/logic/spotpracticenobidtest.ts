@@ -15,6 +15,8 @@ ok('only invited carriers without a current bid remain, in invitation order', pr
 const withdrawn = projectSpot([offered, submitted, ev({ type: 'SPOT_BID_WITHDRAWN', offerId: 'offer', bidId: 'bid-a' })]).offers.get('offer')!;
 ok('withdrawn bids return the carrier to no current bid without implying no reply', practiceCarriersWithoutBid(withdrawn, load, now, true)?.join() === 'A,B,C');
 ok('live, non-simulated and mismatched loads never expose practice view', practiceCarriersWithoutBid(state, load, now, false) === null && practiceCarriersWithoutBid(state, { ...load, simulated: false }, now, true) === null && practiceCarriersWithoutBid(state, { ...load, id: 'other' }, now, true) === null);
-ok('cancelled, awarded, after closing and invalid clocks do not show an active pool', practiceCarriersWithoutBid({ ...state, status: 'cancelled' }, load, now, true) === null && practiceCarriersWithoutBid({ ...state, status: 'awarded' }, load, now, true) === null && practiceCarriersWithoutBid(state, load, offer.closesAt + 1, true) === null && practiceCarriersWithoutBid(state, load, NaN, true) === null);
+ok('cancelled, awarded and invalid clocks do not show the practice view', practiceCarriersWithoutBid({ ...state, status: 'cancelled' }, load, now, true) === null && practiceCarriersWithoutBid({ ...state, status: 'awarded' }, load, now, true) === null && practiceCarriersWithoutBid(state, load, NaN, true) === null);
+ok('after bidding closes the still-open offer retains the current no-bid list', practiceCarriersWithoutBid(state, load, offer.closesAt + 1, true)?.join() === 'B,C');
+ok('a withdrawn bid remains a no-current-bid, not a claim of no reply, after closing', practiceCarriersWithoutBid(withdrawn, load, offer.closesAt + 1, true)?.join() === 'A,B,C');
 ok('the closing instant follows the existing spot bidding boundary', practiceCarriersWithoutBid(state, load, offer.closesAt, true)?.join() === 'B,C');
 done();
