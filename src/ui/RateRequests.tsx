@@ -8,6 +8,7 @@ import { LOC, PARTIES, PARTY } from '@/kernel/ref';
 import { sources } from '@/kernel/sources';
 import { benchmark } from '@/kernel/spend';
 import {
+  filterRateRequests,
   practiceAnswers,
   projectRateRequests,
   quoteFigures,
@@ -20,6 +21,7 @@ import {
   WEEKDAYS,
   type RateLinkRow,
   type RateRequest,
+  type RateRequestQueue,
 } from '@/kernel/raterequest';
 import { Btn, cx } from './bits';
 import { gapText } from './MarketBeside';
@@ -279,7 +281,9 @@ export function RateRequestsSection() {
   const k = useKernel();
   const st = useMemo(() => projectRateRequests(k.events), [k.events]);
   const [adding, setAdding] = useState(false);
+  const [queue, setQueue] = useState<RateRequestQueue>('all');
   const list = [...st.requests.values()];
+  const shown = filterRateRequests(st, queue, k.now);
   return (
     <section aria-label="Rate requests to transporters" className="space-y-2 px-4 py-3">
       <div className="flex items-center gap-2">
@@ -293,7 +297,20 @@ export function RateRequestsSection() {
       <p className="text-[12px] text-muted">Ask a few transporters each week for their rate on your main road lanes. Each gets a link with no login; you send it yourself. Answers become dated market figures beside your contracted rates.</p>
       {adding && <RequestForm onDone={() => setAdding(false)} />}
       {!list.length && !adding && <p className="text-[12px] text-muted">No rate requests yet{k.role === 'admin' ? '.' : ': an admin sets them up.'}</p>}
-      {list.map((r) => (
+      {list.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1">
+          {([['waiting', 'Waiting for answers'], ['answered', 'All answered'], ['paused', 'Paused'], ['all', 'All requests']] as const).map(([v, label]) => (
+            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto self-center text-[12px] text-muted" data-testid="rate-request-queue-count">
+            {shown.length} of {list.length} shown
+          </span>
+        </div>
+      )}
+      {list.length > 0 && !shown.length && <p className="text-[12px] text-muted">No rate requests in this queue.</p>}
+      {shown.map((r) => (
         <RequestWeek key={r.id} r={r} />
       ))}
     </section>
