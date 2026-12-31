@@ -173,6 +173,18 @@ export function boxes(
 }
 
 export const WARN_DAYS = 2;
+
+// ---------- queues on the desk ----------
+
+/** The queues the running demurrage/detention list can be filtered to (#1890), in the same
+ *  daysToCharge meanings the header stats use: charging once free time has run out, soon while
+ *  it ends within WARN_DAYS, free beyond that. A box with no running clock is in none of them.
+ *  Filtering changes only what is shown; it never records a return or a charge. */
+export type DndQueue = 'charging' | 'soon' | 'free' | 'all';
+export function filterDndBoxes<T extends Pick<Box, 'daysToCharge'>>(list: readonly T[], queue: DndQueue): T[] {
+  if (queue === 'all') return [...list];
+  return list.filter((b) => b.daysToCharge != null && (queue === 'charging' ? b.daysToCharge <= 0 : queue === 'soon' ? b.daysToCharge > 0 && b.daysToCharge <= WARN_DAYS : b.daysToCharge > WARN_DAYS));
+}
 const money = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 /** Exceptions for boxes about to leave free time, or already charging. */
 export function dndHits(bs: Box[], now: number): { shipmentId: string; rule: string; hit: RuleHit }[] {
