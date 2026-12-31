@@ -80,6 +80,17 @@ export interface ProposalState {
   decidedAt?: number;
   note?: string;
 }
+/** The queues the Master data governance change-proposal list can be filtered to (#1884):
+ *  waiting is still proposed; decided is approved or rejected, in the same status meanings each
+ *  row shows. Filtering changes only what is shown; it never proposes, approves or rejects. */
+export type ProposalQueue = 'waiting' | 'decided' | 'approved' | 'rejected' | 'all';
+export function filterProposals<T extends Pick<ProposalState, 'status'>>(proposals: readonly T[], queue: ProposalQueue): T[] {
+  if (queue === 'all') return [...proposals];
+  if (queue === 'waiting') return proposals.filter((p) => p.status === 'proposed');
+  if (queue === 'decided') return proposals.filter((p) => p.status !== 'proposed');
+  return proposals.filter((p) => p.status === queue);
+}
+
 export interface MasterMerge {
   domain: MasterDomain;
   recordKind?: 'carrier' | 'client';
