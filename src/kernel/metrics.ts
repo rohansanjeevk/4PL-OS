@@ -401,50 +401,6 @@ export function tenderSummary(
   };
 }
 
-/** Claims-desk operator summary (#1833): recorded claims only, complete counts, no range. */
-export interface ClaimsSummary {
-  open: number;
-  /** open claims with a deadline within 3 days or missed, counted by urgentClaims */
-  urgent: number;
-  /** total claimed on every recorded claim, INR at the recorded rate */
-  claimedInr: number;
-  /** total recovered on settled claims, INR at the recorded rate */
-  recoveredInr: number;
-  finished: number;
-  settled: number;
-  /** settled / finished; null when nothing has finished */
-  settledShare: number | null;
-  /** recovered / claimed on settled claims; null when no settled claim carries an amount */
-  recoveredShare: number | null;
-  /** median days from opening to settlement; null when nothing settled with both times */
-  medianDaysToSettle: number | null;
-}
-export function claimsSummary(
-  claims: Iterable<{ status: 'Open' | 'Notice given' | 'Filed' | 'Settled' | 'Rejected' | 'Withdrawn'; openedAt: number; settledAt?: number; amountInr: number; recoveredInr: number }>,
-  /** from urgentClaims, so the summary and the urgent list never disagree */
-  urgent: number,
-): ClaimsSummary {
-  const all = [...claims];
-  const open = all.filter((c) => ['Open', 'Notice given', 'Filed'].includes(c.status));
-  const finished = all.filter((c) => ['Settled', 'Rejected', 'Withdrawn'].includes(c.status));
-  const settled = finished.filter((c) => c.status === 'Settled');
-  const sum = (xs: typeof all, f: (c: (typeof all)[number]) => number) => xs.reduce((n, c) => n + (Number.isFinite(f(c)) && f(c) > 0 ? f(c) : 0), 0);
-  const settledClaimed = sum(settled, (c) => c.amountInr);
-  const recoveredInr = sum(settled, (c) => c.recoveredInr);
-  const days = settled.filter((c) => c.settledAt != null && Number.isFinite(c.settledAt) && Number.isFinite(c.openedAt) && c.settledAt >= c.openedAt).map((c) => (c.settledAt! - c.openedAt) / D).sort((a, b) => a - b);
-  return {
-    open: open.length,
-    urgent: Number.isFinite(urgent) && urgent > 0 ? Math.floor(urgent) : 0,
-    claimedInr: sum(all, (c) => c.amountInr),
-    recoveredInr,
-    finished: finished.length,
-    settled: settled.length,
-    settledShare: finished.length ? settled.length / finished.length : null,
-    recoveredShare: settledClaimed > 0 ? recoveredInr / settledClaimed : null,
-    medianDaysToSettle: days.length ? (days.length % 2 ? days[(days.length - 1) / 2] : (days[days.length / 2 - 1] + days[days.length / 2]) / 2) : null,
-  };
-}
-
 // ---------- measures ----------
 export interface Cell {
   value: number | null;
@@ -859,7 +815,6 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   pageRecoveryOpen: { name: 'Open recovery requests', definition: 'The remaining amount asked on open recovery cases, in INR at the recorded rate. This is not money recovered or guaranteed. A complete recorded sum, so no sampling range applies.' },
   dutyFinSummary: { name: 'Duty financing summary (simulated)', definition: 'Over the simulated duty assessments shown in the sandbox: how many the simulated lender makes a practice offer on (the same dutyOffer check as each row, so the summary and the rows never disagree), how many of those a person has requested, how many still wait, and how many get no practice offer; with the simulated duty total and illustrative fee total on the requested offers. Complete recorded counts, so no sampling range; requesting sends, borrows and pays nothing, and no margin, cost or revenue is in it.' },
   brandReturnsSummary: { name: 'Brand returns summary', definition: 'Over every recorded brand return: how many wait for pickup and how many have a pickup booked but no check-in; over checked-in returns, the share graded A and the median days from request to check-in; and how many are recorded lost or damaged, their item value in INR, and how many of those have a carrier claim opened. Complete recorded counts, so no sampling range; a held refund or replacement message is not sent, and a claim opened is not a claim settled.' },
-  claimsSummary: { name: 'Claims desk summary', definition: 'Over every recorded claim against a carrier: how many are open and, from the urgent list, how many have a notice or filing deadline within 3 days or missed; the total claimed and the total recovered on settled claims, in INR at the recorded rate; and, over finished claims (settled, rejected or withdrawn), the share settled, the recovered share of what settled claims asked, and the median days from opening to settlement. Complete recorded counts, so no sampling range; a deadline here is the recorded reminder, not legal advice.' },
   tenderSummary: { name: 'Lane tender summary', definition: 'Over every recorded lane tender: how many are open; how many lanes on open tenders have no bid recorded for that lane yet; how many open tenders are due within 7 days and still have such a lane; and, over finished tenders (awarded or cancelled), the share awarded, the median number of distinct carriers with a latest bid, and the median days from opening to award. Complete recorded counts, so no sampling range; practice bids in the sandbox are simulated and counted as recorded.' },
   pageDeclinedTenders: { name: 'Tender refusals', definition: 'Recorded rejected tender responses by carrier in the last 90 days. Unanswered and expired tenders are not refusals. Complete recorded counts, so no sampling range applies.' },
   pageShipmentChanges: { name: 'Shipment changes since yesterday', definition: 'Compare the shipment projection now with the event log as recorded 24 hours earlier: shipments added, removed and newly recorded as delivered. This is not every kind of change. Complete recorded counts, so no sampling range applies.' },
