@@ -378,6 +378,17 @@ export function arrivalBills(ships: Iterable<ShipmentState>, bills: Map<string, 
   const rank: Record<ArrivalState, number> = { held: 0, none: 1, surrendered: 2, waybill: 2 };
   return out.sort((a, b) => rank[a.state] - rank[b.state] || a.arrival - b.arrival);
 }
+/** The queues the Bills at arrival list can be filtered to (#1900): waiting is every arrival
+ *  whose bill is not surrendered or not recorded, in the same meaning the stat line counts;
+ *  clear is surrendered or on a sea waybill, as the stat line counts. Filtering changes only
+ *  what is shown; it never records or surrenders a bill. */
+export type ArrivalQueue = 'waiting' | 'held' | 'none' | 'clear' | 'all';
+export function filterArrivalBills<T extends { state: ArrivalState }>(rows: readonly T[], queue: ArrivalQueue): T[] {
+  if (queue === 'all') return [...rows];
+  if (queue === 'waiting') return rows.filter((x) => x.state === 'held' || x.state === 'none');
+  if (queue === 'clear') return rows.filter((x) => x.state === 'surrendered' || x.state === 'waybill');
+  return rows.filter((x) => x.state === queue);
+}
 
 // ---------- the eFTI-style data set ----------
 const EU = new Set('AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE'.split(' '));

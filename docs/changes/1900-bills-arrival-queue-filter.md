@@ -1,0 +1,3 @@
+## Bills at arrival: filter the arrival list by queue (#1900)
+
+The Bills at arrival list now filters to arrivals waiting for a bill, those not surrendered, those with no bill recorded, clear arrivals, or all arrivals, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table already scrolls sideways there. The rule is defined once in `kernel/etrade.ts` (`filterArrivalBills`), using the same waiting and clear meanings the stat line already counts (the stats now count through it), so queues and stats never disagree. No metrics or README change; no new events; bill recording, surrender and demurrage rules are unchanged, and nothing is recorded from the filter.
