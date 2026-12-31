@@ -14,7 +14,7 @@ export function projectPracticeEdiRejections(events: readonly KernelEvent[]) {
   return events.filter((e): e is Extract<KernelEvent, { type: 'PRACTICE_EDI_REJECTED' }> => e.type === 'PRACTICE_EDI_REJECTED' && e.ws !== 'live').sort((a, b) => b.recordedAt - a.recordedAt);
 }
 
-export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic' | 'x12-990' | 'x12-945' | 'x12-856' | 'x12-940' | 'x12-204' | 'desadv' | 'iftmin' | 'x12-997' | 'x12-315' | 'aperak' | 'ifcsum';
+export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic' | 'x12-990' | 'x12-945' | 'x12-856' | 'x12-940' | 'x12-204' | 'desadv' | 'iftmin' | 'x12-997' | 'x12-315' | 'aperak' | 'ifcsum' | 'x12-211';
 export interface PracticeEdiResult {
   format: string;
   status: 'ok' | 'rejected';
@@ -123,6 +123,22 @@ export interface PracticeEdiResult {
     consignments: { line: number; id: string; packages: number; packageType: 'CT'; grossWeightKg: number }[];
     totalPackages: number;
     totalGrossWeightKg: number;
+    simulated: true;
+  };
+  /** A bill of lading for human review, never a recorded bill of lading, staging item or booking. */
+  billOfLadingCandidate?: {
+    carrierCode: string;
+    paymentMethod: 'PP';
+    billOfLading: string;
+    date: string;
+    time: string;
+    carrierReference: string;
+    purchaseOrder: string;
+    shipper: string;
+    consignee: string;
+    lines: { line: number; description: string; quantity: number; packageType: 'CT'; weightKg: number; freightClass: string }[];
+    totalQuantity: number;
+    totalWeightKg: number;
     simulated: true;
   };
   /** A transport instruction for human review, never a booking, award, staging item or event. */
@@ -245,6 +261,15 @@ export function practiceEdiSample(workspace: Workspace, kind: PracticeEdiKind): 
     'CNI+2+SIM-CONSIGNMENT-002', 'GID+1+5:CT', 'MEA+AAE+G+KGM:500',
     'CNT+2:2', 'CNT+7:1500', 'UNT+14+IFC1000', 'UNZ+1+15908',
   ].join("'\n") + "'" };
+  if (kind === 'x12-211') return { name: 'simulated-bill-of-lading-211.edi', simulated: true, text: [
+    'ISA*00*          *00*          *02*LBD            *ZZ*4PLOS          *261216*0600*U*00401*000000905*0*P*>',
+    'GS*BL*LBD*4PLOS*20261216*0600*905*X*004010', 'ST*211*1001',
+    'BOL*SIMC*PP*SIM-BOL-211*20261216*0600*SIM-PRO-211', 'B2A*00', 'L11*SIM-PO-211*PO',
+    'N1*SH*SIMULATED SHIPPER', 'N1*CN*SIMULATED CONSIGNEE',
+    'AT1*1', 'AT4*SIMULATED GOODS ONE', 'AT2*10*CT*1000*K*70',
+    'AT1*2', 'AT4*SIMULATED GOODS TWO', 'AT2*5*CT*500*K*70',
+    'SE*13*1001', 'GE*1*905', 'IEA*1*000000905',
+  ].join('~\n') + '~' };
   if (kind === 'x12-210') return { name: 'simulated-invoice-210.edi', simulated: true, text: [
     'ISA*00*          *00*          *02*LBD            *ZZ*4PLOS          *261216*0600*U*00401*000000905*0*P*>',
     'GS*IM*LBD*4PLOS*20261216*0600*905*X*004010', 'ST*210*1001',
@@ -909,6 +934,68 @@ function readPracticeIfcsum(segments: Seg[]): PracticeEdiResult {
   };
 }
 
+
+/**
+ * A narrow synthetic 211: BOL header (prepaid), B2A original, L11 purchase order, N1 shipper
+ * and consignee, then AT1/AT4/AT2 detail lines, and nothing else. Only the codes in the
+ * sample are read; every other segment, element or code is refused. The result is a
+ * candidate for a person: no bill of lading, event, staging item or booking is produced.
+ */
+function readPractice211(segments: Seg[]): PracticeEdiResult {
+  const reject = (reason: string): PracticeEdiResult => ({ format: 'X12 211', status: 'rejected', reason, events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } });
+  if (!/^ST,BOL,B2A,L11,N1,N1,(AT1,AT4,AT2,)+SE,$/.test(segments.map(tag).join(',') + ','))
+    return reject('Practice 211 supports only ST, BOL, B2A, L11, N1, AT1, AT4, AT2 and SE; other segments need review.');
+  if (segments.some(s => s.some(e => e.length > 1 && e.slice(1).some(c => c.trim()))))
+    return reject('Practice 211 does not support component elements; they need review.');
+  const extra = (s: Seg, from: number) => s.slice(from).some(e => e.some(c => c.trim()));
+  const whole = (v: string) => (/^[1-9]\d*$/.test(v) && Number.isSafeInteger(Number(v)) ? Number(v) : 0);
+  const id = (v: string) => /^[A-Za-z0-9][A-Za-z0-9-]{0,29}$/.test(v);
+  const name = (v: string) => /^[A-Za-z0-9][A-Za-z0-9 .&-]{0,59}$/.test(v);
+  const bol = segments[1], carrierCode = el(bol, 1), billOfLading = el(bol, 3), date = el(bol, 4), time = el(bol, 5), carrierReference = el(bol, 6);
+  const day = /^(\d{4})(\d{2})(\d{2})$/.exec(date);
+  const when = day ? new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3]))) : null;
+  if (!/^[A-Z]{2,4}$/.test(carrierCode) || el(bol, 2) !== 'PP' || !id(billOfLading)
+    || !when || when.getUTCFullYear() !== Number(day![1]) || when.getUTCMonth() !== Number(day![2]) - 1
+    || when.getUTCDate() !== Number(day![3]) || !/^([01]\d|2[0-3])[0-5]\d$/.test(time)
+    || !id(carrierReference) || carrierReference === billOfLading || extra(bol, 7))
+    return reject('Unsupported or incomplete BOL header.');
+  const b2a = segments[2];
+  if (el(b2a, 1) !== '00' || extra(b2a, 2)) return reject('Unsupported B2A purpose.');
+  const l11 = segments[3], purchaseOrder = el(l11, 1);
+  if (!id(purchaseOrder) || purchaseOrder === billOfLading || purchaseOrder === carrierReference
+    || el(l11, 2) !== 'PO' || extra(l11, 3))
+    return reject('Unsupported or incomplete L11 purchase order.');
+  const party = (s: Seg, qualifier: string): string =>
+    el(s, 1) === qualifier && name(el(s, 2)) && !extra(s, 3) ? el(s, 2) : '';
+  const shipper = party(segments[4], 'SH'), consignee = party(segments[5], 'CN');
+  if (!shipper || !consignee || shipper === consignee)
+    return reject('Unsupported or incomplete N1 shipper/consignee.');
+  const lines: NonNullable<PracticeEdiResult['billOfLadingCandidate']>['lines'] = [];
+  for (let i = 6; i < segments.length - 1; i += 3) {
+    const at1 = segments[i], at4 = segments[i + 1], at2 = segments[i + 2], line = lines.length + 1;
+    const description = el(at4, 1), quantity = whole(el(at2, 1)), weightKg = whole(el(at2, 3)), freightClass = el(at2, 5);
+    if (whole(el(at1, 1)) !== line || extra(at1, 2) || !name(description) || extra(at4, 2)
+      || lines.some(l => l.description === description)
+      || !quantity || el(at2, 2) !== 'CT' || !weightKg || el(at2, 4) !== 'K'
+      || !/^\d{2,3}$/.test(freightClass) || extra(at2, 6))
+      return reject('Unsupported or incomplete AT1/AT4/AT2 detail line.');
+    lines.push({ line, description, quantity, packageType: 'CT', weightKg, freightClass });
+  }
+  const totalQuantity = lines.reduce((sum, l) => sum + l.quantity, 0);
+  const totalWeightKg = lines.reduce((sum, l) => sum + l.weightKg, 0);
+  if (!Number.isSafeInteger(totalQuantity) || !Number.isSafeInteger(totalWeightKg))
+    return reject('AT2 quantities overflow the totals.');
+  return {
+    format: 'X12 211', status: 'ok', events: [], staging: null,
+    counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 },
+    billOfLadingCandidate: {
+      carrierCode, paymentMethod: 'PP', billOfLading,
+      date: `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`, time,
+      carrierReference, purchaseOrder, shipper, consignee, lines, totalQuantity, totalWeightKg, simulated: true,
+    },
+  };
+}
+
 /** Reuse the server's validated parser and matching rules; nothing is stored or sent here. */
 export function readPracticeEdi(workspace: Workspace, name: string, text: string, ships: Map<string, ShipmentState>, now: number, loads: readonly LoadState[] = []): PracticeEdiResult {
   requireSandbox(workspace);
@@ -980,6 +1067,11 @@ export function readPracticeEdi(workspace: Workspace, name: string, text: string
           return { format: 'X12 315', status: 'rejected', reason: 'Practice 315 requires exactly one transaction.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
         return readPractice315(interchange.messages[0].segs);
       }
+      if (interchange.messages.some(m => m.type === '211')) {
+        if (interchange.messages.length !== 1)
+          return { format: 'X12 211', status: 'rejected', reason: 'Practice 211 requires exactly one transaction.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+        return readPractice211(interchange.messages[0].segs);
+      }
       if (interchange.messages.some(m => m.type === '204')) {
         if (interchange.messages.length !== 1)
           return { format: 'X12 204', status: 'rejected', reason: 'Practice 204 requires exactly one transaction.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
@@ -1011,7 +1103,7 @@ export function readPracticeEdi(workspace: Workspace, name: string, text: string
     return { ...result, events };
   }
   if (result.format !== 'IFTSTA' && result.format !== 'X12 214')
-    return { format: result.format, status: 'rejected', reason: result.reason ?? 'Only IFTSTA, X12 214, INVOIC, X12 210, X12 990, X12 945, X12 856, X12 940, X12 204, DESADV, IFTMIN, X12 997, X12 315, APERAK and IFCSUM files are supported in this practice reader.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+    return { format: result.format, status: 'rejected', reason: result.reason ?? 'Only IFTSTA, X12 214, INVOIC, X12 210, X12 990, X12 945, X12 856, X12 940, X12 204, DESADV, IFTMIN, X12 997, X12 315, APERAK, IFCSUM and X12 211 files are supported in this practice reader.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
   const events = result.events.filter((e) => e.type === 'MILESTONE').map((e) => {
     const { ws: _ws, ...sandboxEvent } = e;
     return { ...sandboxEvent, source: 'sim' as const, note: `Simulated practice EDI: ${e.note ?? name}` } as KernelEvent;

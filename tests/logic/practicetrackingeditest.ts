@@ -551,6 +551,42 @@ ok('IFCSUM requires exactly one message', refusedIfcsum(sampleIfcsum.text.replac
 ok('IFCSUM damaged envelope is refused, not partly read', refusedIfcsum(sampleIfcsum.text.replace('UNT+14', 'UNT+15'))
   && refusedIfcsum(sampleIfcsum.text.replace('UNZ+1+15908', 'UNZ+1+99999')));
 
+
+// ---------- edi/practice: X12 211 bill of lading ----------
+const sample211 = practiceEdiSample('sandbox', 'x12-211');
+ok('211 sample is a simulated bill of lading', sample211.name === 'simulated-bill-of-lading-211.edi' && sample211.simulated === true && sample211.text.includes('ST*211*1001'));
+ok('live workspace cannot get or read the 211 sample', throws(() => practiceEdiSample('live', 'x12-211')) && throws(() => readPracticeEdi('live', sample211.name, sample211.text, noShips, now)));
+const read211 = (text: string): PracticeEdiResult => readEdi(sample211.name, text);
+const bol211 = read211(sample211.text);
+ok('211 returns a reviewable bill-of-lading candidate only', bol211.status === 'ok' && bol211.format === 'X12 211' && bol211.events.length === 0 && bol211.staging === null && !bol211.tenderCandidate && !bol211.dispatchCandidate && !bol211.shipNoticeCandidate && !bol211.shippingOrderCandidate && !bol211.loadTenderCandidate && !bol211.despatchAdviceCandidate && !bol211.transportInstructionCandidate && !bol211.functionalAckCandidate && !bol211.oceanStatusCandidate && !bol211.applicationErrorCandidate && !bol211.consolidationSummaryCandidate
+  && JSON.stringify(bol211.counts) === JSON.stringify({ milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 }));
+ok('211 candidate carries header, parties, lines and totals', JSON.stringify(bol211.billOfLadingCandidate) === JSON.stringify({
+  carrierCode: 'SIMC', paymentMethod: 'PP', billOfLading: 'SIM-BOL-211', date: '2026-12-16', time: '0600',
+  carrierReference: 'SIM-PRO-211', purchaseOrder: 'SIM-PO-211',
+  shipper: 'SIMULATED SHIPPER', consignee: 'SIMULATED CONSIGNEE',
+  lines: [
+    { line: 1, description: 'SIMULATED GOODS ONE', quantity: 10, packageType: 'CT', weightKg: 1000, freightClass: '70' },
+    { line: 2, description: 'SIMULATED GOODS TWO', quantity: 5, packageType: 'CT', weightKg: 500, freightClass: '70' },
+  ],
+  totalQuantity: 15, totalWeightKg: 1500, simulated: true,
+}));
+const refused211 = (text: string) => { const r = read211(text); return r.status === 'rejected' && r.events.length === 0 && r.staging === null && !r.billOfLadingCandidate && !!r.reason; };
+ok('211 extra or unknown segment is refused', refused211(sample211.text.replace('SE*13', 'ZZZ*XX~\nSE*14'))
+  && refused211(sample211.text.replace('AT1*1', 'ZZZ*1')));
+ok('211 unsupported header, purpose or reference is refused', refused211(sample211.text.replace('BOL*SIMC*PP', 'BOL*SIMC*CC'))
+  && refused211(sample211.text.replaceAll('20261216*0600', '20260230*0600'))
+  && refused211(sample211.text.replace('B2A*00', 'B2A*04'))
+  && refused211(sample211.text.replace('L11*SIM-PO-211*PO', 'L11*SIM-BOL-211*PO')));
+ok('211 incomplete parties or lines are refused', refused211(sample211.text.replace('N1*SH', 'N1*CN'))
+  && refused211(sample211.text.replace('SIMULATED CONSIGNEE', 'SIMULATED SHIPPER'))
+  && refused211(sample211.text.replace('AT2*10*CT*1000', 'AT2*0*CT*1000'))
+  && refused211(sample211.text.replace('AT2*5*CT*500*K*70', 'AT2*5*CT*500*L*70'))
+  && refused211(sample211.text.replace('SIMULATED GOODS TWO', 'SIMULATED GOODS ONE')));
+const second211 = sample211.text.slice(sample211.text.indexOf('ST*211'), sample211.text.indexOf('GE*1'));
+ok('211 requires exactly one transaction', refused211(sample211.text.replace('GE*1*905', `${second211}GE*2*905`)));
+ok('211 damaged envelope is refused, not partly read', refused211(sample211.text.replace('SE*13', 'SE*14'))
+  && refused211(sample211.text.replace('IEA*1*000000905', 'IEA*1*000000999')));
+
 // ---------- edi/practice: rejection projection ----------
 const rejection = (id: string, recordedAt: number, extra: Partial<KernelEvent> = {}): KernelEvent =>
   ({ id, aggregateId: ship.id, shipmentId: ship.id, type: 'PRACTICE_EDI_REJECTED', name: 'bad.edi', format: 'X12', reason: `why ${id}`, occurredAt: recordedAt, recordedAt, source: 'sim', actor: 'sim', ...extra } as KernelEvent);
