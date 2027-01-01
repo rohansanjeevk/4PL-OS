@@ -246,4 +246,19 @@ ok('and when a person picks the currency column', picked.items.map((l) => `${l.c
 const unclear = run('Supplier|Bill No|Bill Date|Currency|Amount|Other Amount\nHeronsgate Haulage|X1|03/11/2026|USD|10|800\nHeronsgate Haulage|X1|04/11/2026|USD|10|790\nHeronsgate Haulage|X3|05/11/2026|USD|20|1600');
 ok('where it is not clear which amount is which, a repeat is only worth a look', look(unclear, /more than one currency/), say(unclear));
 ok('a dollar column alone is still dollars', run('Supplier|Bill No|Bill Date|Currency|Amount\nHeronsgate Haulage|X1|03/11/2026|USD|10').pack.lines[0].ccy === 'USD');
+
+// ---- what a file looks like is advice: the person has the last word ----
+const asBills = (text: string, change: Record<string, string> = {}) => { const rows = t(text), map = { ...prospectColumns(rows, 'invoices').map, ...change }; return { advice: readProspectInvoices(rows, map), said: readProspectInvoices(rows, map, { bills: true }) }; };
+const budget = asBills('Budget 2026\nSupplier|Bill No|Bill Date|Amount\nHeronsgate Haulage|E1|03/11/2026|500');
+ok('a list of bills titled Budget 2026 is read when the person says it is one', !budget.advice.items.length && budget.advice.notBills?.looksLike === 'an estimate or a quotation' && budget.said.items.length === 1 && !budget.said.notBills && !budget.said.errors.length, JSON.stringify(budget.said.errors));
+const ledgerText = 'Ledger account\nDate|Particulars|Entry|Debit|Credit|Balance\n03/11/2026|Heronsgate Haulage|V/8|0|500|500\n05/11/2026|Heronsgate Haulage|V/9|0|700|1200';
+const ledger = asBills(ledgerText, { carrier: 'Particulars', invoice: 'Entry', date: 'Date', amount: 'Credit' });
+ok('so is a ledger, with the columns they chose', ledger.said.items.map((x) => `${x.carrier} ${x.invoice} ${x.amount}`).join() === 'Heronsgate Haulage V/8 500,Heronsgate Haulage V/9 700', JSON.stringify(ledger.said));
+ok('choosing every column needed says as much', ledger.advice.items.length === 2, JSON.stringify(ledger.advice));
+const statement = asBills('Statement of account\nParty|Ref|Date|Outstanding\nHeronsgate Haulage|S/1|03/11/2026|500', { invoice: 'Ref', amount: 'Outstanding' });
+ok('so is a statement', statement.said.items.length === 1 && statement.said.items[0].amount === 500, JSON.stringify(statement.said));
+const short = asBills('Budget 2026\nSupplier|Bill Date|Amount\nHeronsgate Haulage|03/11/2026|500');
+ok('a column still missing is asked for by name', !short.said.items.length && /^Missing columns: Invoice number$/.test(short.said.errors[0].msg), JSON.stringify(short.said.errors));
+const doubt = { ...guessProspect({ invoices: t(ledgerText), rates: RATES }, false), lines: readProspectInvoices(t(ledgerText.replace('V/9|0|700|1200', 'V/8|0|500|1000')), { carrier: 'Particulars', invoice: 'Entry', date: 'Date', amount: 'Balance' }, { bills: true }).items };
+ok('and a repeat read from a balance is still no claim', auditProspect(doubt, Date.UTC(2026, 11, 28)).recoverableInr === 0);
 done();
