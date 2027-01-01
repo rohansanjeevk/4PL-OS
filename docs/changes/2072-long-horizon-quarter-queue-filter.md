@@ -1,0 +1,5 @@
+## Long horizon: filter the plan-by-quarter list by queue (#2072)
+
+The Plan by quarter table on Long horizon now filters to needs attention (not enough everywhere), short somewhere, at risk somewhere, not judged somewhere, enough everywhere, or all quarters, with an N of M shown count, an empty-queue message, taller filter buttons on a phone and the table already scrolling sideways there. Filter buttons carry distinct Queue: accessible names that do not substring-match other controls on the screen (the #1963 lesson). All quarters is the default, and the downloaded plan stays whole whatever queue is shown.
+
+The rule is defined once in `kernel/longplan.ts` (`filterPlanQuarters`), using the same per-resource status each row states, a missing status counting as not judged as its cell shows; needs attention and enough everywhere partition the list, and a quarter can be short, at risk and not judged at once on different resources. No `metrics.ts` or README change; no new events; plan figures, gaps, scenarios and sign-off are unchanged.
