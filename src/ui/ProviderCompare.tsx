@@ -10,9 +10,9 @@ import type { ShipmentState } from '@/kernel/types';
 import { LOC, MODE_LABEL, PARTY } from '@/kernel/ref';
 import { MEASURE, buildRows } from '@/kernel/metrics';
 import { projectReported } from '@/kernel/sheets';
-import { COMPARE_MEASURES, THIN_N, compareProviders, type ProviderCell } from '@/kernel/providercompare';
+import { COMPARE_MEASURES, THIN_N, compareProviders, filterLanes, type LaneQueue, type ProviderCell } from '@/kernel/providercompare';
 import { MIN_PEERS } from '@/kernel/peers';
-import { Empty, Intro, PageHead } from './bits';
+import { cx, Empty, Intro, PageHead } from './bits';
 
 const place = (id: string) => LOC[id]?.name ?? id;
 const LANES_SHOWN = 12;
@@ -45,7 +45,9 @@ export function ProviderCompareView({ f, ships }: { f: Filter; ships: Map<string
   const reported = useMemo(() => projectReported(k.events), [k.events]);
   const lanes = useMemo(() => compareProviders(rows, reported), [rows, reported]);
   const [all, setAll] = useState(false);
-  const shown = all ? lanes : lanes.slice(0, LANES_SHOWN);
+  const [queue, setQueue] = useState<LaneQueue>('all');
+  const filtered = filterLanes(lanes, queue);
+  const shown = all ? filtered : filtered.slice(0, LANES_SHOWN);
   return (
     <div className="scroll-y h-full text-body" aria-label="Compare providers" data-testid="provider-compare">
       <PageHead
@@ -65,8 +67,29 @@ export function ProviderCompareView({ f, ships }: { f: Filter; ships: Map<string
           <Empty title="No lane with two providers yet">A lane appears here once two or more providers have delivered on it in the period chosen.</Empty>
         </div>
       ) : (
-        shown.map((l) => (
-          <table key={`${l.mode}|${l.from}|${l.to}`} className="mt-4 w-full max-w-[1200px]" aria-label={`${place(l.from)} to ${place(l.to)}, ${l.mode}`}>
+        <>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                ['attention', 'Needs attention', 'Queue: lanes needing a look'],
+                ['few', 'Too few to rank', 'Queue: lanes with too few ranked providers'],
+                ['thin', 'Has a thin provider', 'Queue: lanes with a provider too thin to rank'],
+                ['ranked', 'Ranked', 'Queue: lanes with ranked providers'],
+                ['all', 'All lanes', 'Queue: every compared lane'],
+              ] as [LaneQueue, string, string][]
+            ).map(([q, label, aria]) => (
+              <button key={q} aria-label={aria} aria-pressed={queue === q} onClick={() => setQueue(q)} className={cx('min-h-[44px] rounded-[4px] border px-2.5 py-1 text-[12px] sm:min-h-0', queue === q ? 'border-ink bg-ink text-bg' : 'border-line bg-raise text-muted hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+            <span className="text-[12px] text-muted">
+              {filtered.length} of {lanes.length} shown
+            </span>
+          </div>
+          {!filtered.length && <p className="mt-3 text-[12.5px] text-muted">No lanes in this queue.</p>}
+          {shown.map((l) => (
+          <div key={`${l.mode}|${l.from}|${l.to}`} className="scroll-x">
+          <table className="mt-4 w-full min-w-[760px] max-w-[1200px]" aria-label={`${place(l.from)} to ${place(l.to)}, ${l.mode}`}>
             <caption className="pb-1 text-left font-semibold">
               {place(l.from)} → {place(l.to)} <span className="font-normal text-muted">· {MODE_LABEL[l.mode as keyof typeof MODE_LABEL] ?? l.mode} · {l.rows.length} providers{l.ranked < MIN_PEERS ? ', too few to rank' : `, ${l.ranked} ranked`}</span>
             </caption>
@@ -109,11 +132,13 @@ export function ProviderCompareView({ f, ships }: { f: Filter; ships: Map<string
               ))}
             </tbody>
           </table>
-        ))
+          </div>
+          ))}
+        </>
       )}
-      {lanes.length > LANES_SHOWN && (
+      {filtered.length > LANES_SHOWN && (
         <button type="button" className="mt-3 text-[12px] underline" onClick={() => setAll(!all)}>
-          {all ? `Show the busiest ${LANES_SHOWN} lanes` : `Show all ${lanes.length} lanes`}
+          {all ? `Show the busiest ${LANES_SHOWN} lanes` : `Show all ${filtered.length} lanes`}
         </button>
       )}
       </div>
