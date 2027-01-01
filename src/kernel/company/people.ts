@@ -136,11 +136,25 @@ export const makeWorld: MakeWorld = (s: RunSettings): OutsideWorld => {
     let ships: Map<string, ShipmentState> | undefined;
     let contractFor: ((sid: string, seq: number) => LegContract) | undefined;
     let docs: ReturnType<typeof projectDocs>['docs'] | undefined;
-    const of = <T extends KernelEvent['type']>(t: T) => L.filter((e): e is Of<T> => e.type === t);
+    // by type, in log order, sorted out once: every part of a step asks for a few types (#1543)
+    let byType: Map<string, KernelEvent[]> | undefined;
+    const of = <T extends KernelEvent['type']>(t: T): Of<T>[] => {
+      if (!byType) {
+        byType = new Map();
+        for (const e of L) {
+          const a = byType.get(e.type);
+          if (a) a.push(e);
+          else byType.set(e.type, [e]);
+        }
+      }
+      return [...(byType.get(t) ?? [])] as Of<T>[];
+    };
+    let ids: Set<string> | undefined;
     const memo = new Map<string, unknown>();
     return {
       L,
       of,
+      has: (id: string) => (ids ??= new Set(L.map((e) => e.id))).has(id),
       once: <T,>(key: string, fn: () => T): T => (memo.has(key) ? (memo.get(key) as T) : (memo.set(key, fn()), memo.get(key) as T)),
       ships: () => (ships ??= project(L, to)),
       contractFor: () => {
@@ -165,7 +179,7 @@ export const makeWorld: MakeWorld = (s: RunSettings): OutsideWorld => {
     const ev = (key: string, at: number, agg: string, sid: string, body: object): KernelEvent =>
       ({ id: evtId('world', s.seed, key), aggregateId: agg, shipmentId: sid, occurredAt: at, recordedAt: at, source: 'sim', actor: 'sim', ...body }) as unknown as KernelEvent;
     const truth = (key: string, t: Omit<Truth, 'id' | 'class'>) => out.truth.push({ id: `tr_${hash(`${s.seed}:${key}`)}`, class: CLASS[t.behaviour], ...t });
-    const has = (id: string) => R.L.some((e) => e.id === id);
+    const has = R.has;
 
     tenders(R, inWindow, ev, truth, has, out);
     chases(R, inWindow, truth, out);
@@ -518,9 +532,11 @@ export const makeWorld: MakeWorld = (s: RunSettings): OutsideWorld => {
       const id = clientMail(out, `change:${o.id}`, at, o.clientId, `Change to ${o.ref}`, ['Hello,', `Our goods for ${o.ref} will not be ready on ${day(o.readyAt)}. Please plan the pickup for ${day(to)} instead.`, 'Thanks']);
       truth(`change:${o.id}`, { at, partyId: o.clientId, behaviour: 'change-order', eventId: id, moneyInr: null, text: `${nameOf(o.clientId)} moved the pickup for ${o.ref} from ${day(o.readyAt)} to ${day(to)}.`, workedIf: [], caughtIf: [{ types: ['ORDER_PICKUP_MOVED'], id: o.id, field: 'orderId' }, { postedFrom: id }] });
     }
+    const createdAt = new Map<string, number>();
+    for (const e of R.of('SHIPMENT_CREATED')) if (!createdAt.has(e.aggregateId)) createdAt.set(e.aggregateId, e.recordedAt);
     for (const sh of ships.values()) {
       const pick = sh.legs[0]?.milestones[0];
-      const created = R.L.find((e) => e.type === 'SHIPMENT_CREATED' && e.aggregateId === sh.id)?.recordedAt;
+      const created = createdAt.get(sh.id);
       if (!pick || created == null || pick.plannedAt - created < D || !sh.plan.sim) continue;
       const r = stream(`change:${sh.id}`);
       const at = created + (pick.plannedAt - created) * (0.2 + 0.5 * r());
