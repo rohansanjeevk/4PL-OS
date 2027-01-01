@@ -25,6 +25,7 @@ import {
 } from '@/kernel/brandreturns';
 import { brandReturnsSummary } from '@/kernel/metrics';
 import { Btn, Empty, PageHead, rowOpen } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -39,7 +40,13 @@ export function BrandReturnsView() {
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [filter, setFilter] = useState<BrandReturnFilter>('all');
-  const shown = filterBrandReturns(st.returns, filter);
+  const queueOptions: readonly QueueOption<BrandReturnFilter>[] = (Object.keys(BRAND_RETURN_FILTER_LABEL) as BrandReturnFilter[]).map((x) => [
+    x,
+    BRAND_RETURN_FILTER_LABEL[x],
+    `Queue: ${x === 'all' ? 'every brand return' : `returns ${BRAND_RETURN_FILTER_LABEL[x].toLowerCase()}`}`,
+    filterBrandReturns(st.returns, x).length,
+  ]);
+  const shown = queueShown(st.returns, filterBrandReturns(st.returns, filter), queueOptions.map((o) => o[3]));
   const [form, setForm] = useState({ brandId: '', orderRef: '', item: '', category: '', qty: '1', reason: 'changed mind' as BrandReturnReason, valueInr: '' });
   const [ruleForm, setRuleForm] = useState({ brandId: '', site: '', siteKind: 'warehouse' as ReturnSiteKind, faultySite: '', webhookUrl: '' });
   const [pickup, setPickup] = useState({ carrierId: PARTIES.find((p) => p.kind === 'road')?.id ?? '', trackingRef: '' });
@@ -198,16 +205,7 @@ export function BrandReturnsView() {
           <div className="rounded-[4px] border border-line bg-panel p-3">
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <span className="text-section font-semibold">Returns</span>
-              <select aria-label="Filter returns by status" className={input} value={filter} onChange={(e) => setFilter(e.target.value as BrandReturnFilter)}>
-                {(Object.keys(BRAND_RETURN_FILTER_LABEL) as BrandReturnFilter[]).map((x) => (
-                  <option key={x} value={x}>
-                    {BRAND_RETURN_FILTER_LABEL[x]}
-                  </option>
-                ))}
-              </select>
-              <span className="text-[12px] text-muted" data-testid="brand-returns-shown">
-                {shown.length} of {st.returns.length} shown
-              </span>
+              <QueueFilter options={queueOptions} value={filter} onChange={setFilter} total={st.returns.length} shown={shown.length} groupLabel="Filter returns by status" countTestId="brand-returns-shown" className="" />
             </div>
             {!st.returns.length ? (
               <Empty title="No brand returns yet">Set a brand's routing rules, then record a request.</Empty>
