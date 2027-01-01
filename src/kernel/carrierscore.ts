@@ -121,6 +121,22 @@ export function scoreCarriers(inp: { ships: ShipmentState[]; invoices: InvoiceSt
   return out.sort((x, y) => (x.mode < y.mode ? -1 : x.mode > y.mode ? 1 : (y.score ?? -1) - (x.score ?? -1)));
 }
 
+
+/** The queues the Carrier scorecards list can be filtered to (#2076), in the same score and
+ *  rests-on meanings each row states: needs attention is no score at all, or a score resting on
+ *  fewer than all five parts (the row says “rests on N of 5”); needs attention and all-five-parts
+ *  partition the list, and scored is rests-on-some plus all-five. Filtering changes only what is
+ *  shown; scores, weights and suggested splits never change with the queue. */
+export type CarrierScoreQueue = 'attention' | 'no-score' | 'some-parts' | 'all-parts' | 'scored' | 'all';
+export function filterCarrierScores<T extends Pick<CarrierScore, 'score' | 'restsOn'>>(list: readonly T[], queue: CarrierScoreQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'attention') return list.filter((s) => s.score == null || s.restsOn.length < PARTS.length);
+  if (queue === 'no-score') return list.filter((s) => s.score == null);
+  if (queue === 'some-parts') return list.filter((s) => s.score != null && s.restsOn.length < PARTS.length);
+  if (queue === 'all-parts') return list.filter((s) => s.score != null && s.restsOn.length >= PARTS.length);
+  return list.filter((s) => s.score != null);
+}
+
 // ---------- suggested split by lane ----------
 export interface Split {
   lane: string;

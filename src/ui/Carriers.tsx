@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { carrierName, DEFAULT_WEIGHTS, PART_LABEL, PARTS, scoreCarriers, suggestSplits, type CarrierScore, type Part } from '@/kernel/carrierscore';
+import { carrierName, DEFAULT_WEIGHTS, filterCarrierScores, PART_LABEL, PARTS, scoreCarriers, suggestSplits, type CarrierScore, type CarrierScoreQueue, type Part } from '@/kernel/carrierscore';
 import { createClaudeDoc, AiError } from '@/kernel/ai';
 import { LOC, MODE_LABEL } from '@/kernel/ref';
 import type { Filter } from '@/kernel/analytics';
@@ -23,6 +23,7 @@ export function CarriersView({ f }: { f: Filter }) {
   const ui = useUi();
   const [w, setW] = useState<Record<Part, number>>(DEFAULT_WEIGHTS);
   const [open, setOpen] = useState<string | null>(null);
+  const [queue, setQueue] = useState<CarrierScoreQueue>('all');
   const [msg, setMsg] = useState<{ ok: boolean; t: string; url?: string } | null>(null);
   const ships = useMemo(() => {
     const all = k.archived.size ? [...k.archived.values(), ...k.shipments.values()] : [...k.shipments.values()];
@@ -31,7 +32,8 @@ export function CarriersView({ f }: { f: Filter }) {
   const scores = useMemo(() => scoreCarriers({ ships, invoices: k.invoices, tenders: k.tenders, from: f.from, to: f.to, weights: w }), [ships, k.invoices, k.tenders, f.from, f.to, w]);
   const splits = useMemo(() => suggestSplits({ ships, scores, cards: k.rateCards, loads: k.loads, from: f.from, to: f.to }), [ships, scores, k.rateCards, k.loads, f.from, f.to]);
   const reported = useMemo(() => projectReported(k.events), [k.events]);
-  const modes = [...new Set(scores.map((s) => s.mode))] as Mode[];
+  const shown = filterCarrierScores(scores, queue);
+  const modes = [...new Set(shown.map((s) => s.mode))] as Mode[];
   const sim = k.workspace === 'sandbox';
   if (!scores.some((s) => s.score != null)) return <Empty title="No carrier activity in this range">Scores need delivered legs. <FirstData practice="Widen the date range, or let the simulator run." widen="Widen the date range" /></Empty>;
   const wsum = PARTS.reduce((a, p) => a + w[p], 0);
@@ -63,11 +65,32 @@ export function CarriersView({ f }: { f: Filter }) {
           </button>
         </div>
       </div>
+      <div className="flex flex-wrap items-center gap-1 border-b border-line px-5 py-2">
+        {(
+          [
+            ['attention', 'Needs attention', 'Queue: scorecards needing a look'],
+            ['no-score', 'No score', 'Queue: scorecards with no score'],
+            ['some-parts', 'Some parts', 'Queue: scorecards resting on some parts'],
+            ['all-parts', 'All five parts', 'Queue: scorecards resting on all five parts'],
+            ['scored', 'Scored', 'Queue: scored scorecards'],
+            ['all', 'All carriers', 'Queue: every scorecard'],
+          ] as const
+        ).map(([v, label, aria]) => (
+          <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {label}
+          </button>
+        ))}
+        <span className="ml-auto text-[12px] text-muted" data-testid="carrier-queue-count">
+          {shown.length} of {scores.length} shown
+        </span>
+      </div>
+      {!shown.length && <p className="px-5 py-3 text-[12.5px] text-muted">No carriers in this queue.</p>}
       {modes.map((m) => (
         <section key={m} className="border-b border-line bg-bg px-5 py-3">
           <h2 className="mb-1 flex items-center gap-1.5 text-section font-semibold">
             <ModeIcon m={m} /> {MODE_LABEL[m]}
           </h2>
+          <div className="overflow-x-auto">
           <table className="w-full text-[12.5px]" aria-label={`${MODE_LABEL[m]} carrier scores`}>
             <thead className="text-left text-[11.5px] text-muted">
               <tr className="border-b border-line">
@@ -83,7 +106,7 @@ export function CarriersView({ f }: { f: Filter }) {
               </tr>
             </thead>
             <tbody>
-              {scores
+              {shown
                 .filter((s) => s.mode === m)
                 .map((s) => (
                   <Fragment key={s.partyId}>
@@ -146,6 +169,7 @@ export function CarriersView({ f }: { f: Filter }) {
                 ))}
             </tbody>
           </table>
+          </div>
         </section>
       ))}
       <CarrierReviewPanel ships={ships} carriers={scores.filter((s) => s.score != null).map((s) => s.partyId)} initial={open && scores.some((s) => s.partyId === open) ? open : (scores.find((s) => s.score != null)?.partyId ?? '')} />
