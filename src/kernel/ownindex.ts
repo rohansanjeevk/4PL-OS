@@ -199,6 +199,21 @@ export function ownIndex(points: PricePoint[], period?: Period): IndexCell[] {
   return out.sort((a, b) => b.weekStart - a.weekStart || a.lane.localeCompare(b.lane) || a.unit.localeCompare(b.unit) || SERIES.indexOf(a.series) - SERIES.indexOf(b.series));
 }
 
+export type IndexRowQueue = 'attention' | 'thin' | 'usable' | 'all';
+/** Lane-week rows by queue (#2048), over the series currently shown: needs attention is a week with no usable
+ * series, too few prices is a week with a thin series, usable is a week with a series that is not thin. Needs
+ * attention and usable partition the rows; a week can be both too few prices and usable. The thin fact each
+ * cell states is the only meaning used, so the filter and the rows never disagree. */
+export function filterIndexRows<T extends { by: Partial<Record<PriceSeries, IndexCell>> }>(rows: readonly T[], queue: IndexRowQueue, series: readonly PriceSeries[] = SERIES): T[] {
+  if (queue === 'all') return [...rows];
+  return rows.filter((r) => {
+    const cells = series.map((s) => r.by[s]).filter((c): c is IndexCell => !!c);
+    if (queue === 'thin') return cells.some((c) => c.thin);
+    const usable = cells.some((c) => !c.thin);
+    return queue === 'usable' ? usable : !usable;
+  });
+}
+
 /** The prices of one workspace's log, filtered here as well as by the kernel, so the live index holds live prices only. */
 export function pricesFromLog(events: KernelEvent[], ws: Workspace, shipments: Map<string, ShipmentState>, now: number): PricePoint[] {
   const evs = events.filter((e) => inWorkspace(e, ws));
