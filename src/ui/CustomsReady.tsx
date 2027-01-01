@@ -11,6 +11,7 @@ import { dutyTable } from '@/kernel/sources';
 import { tariffBook } from '@/kernel/tariff';
 import { useUi } from './Shell';
 import { Btn, Chevron, cx, Empty, Intro, ModeIcon, PageHead, Stat } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 import { absAt, day } from './format';
 
@@ -45,7 +46,16 @@ export function CustomsReady() {
   const proposed = useMemo(() => new Map(waitingFor(book, DUTY).map((p) => [String(p.params?.message), p.id])), [book]);
   const [open, setOpen] = useState<string | null | undefined>(undefined);
   const [queue, setQueue] = useState<ReadyRowQueue>('all');
-  const shownRows = filterReadyRows(rows, queue);
+  const queueOptions: QueueOption<ReadyRowQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: imports still to settle'],
+      ['none', 'No papers yet', 'Queue: imports with no papers on record'],
+      ['waiting', 'Asked, waiting', 'Queue: imports asked and waiting'],
+      ['ready', 'Ready', 'Queue: imports ready to clear'],
+      ['all', 'All imports', 'Queue: every import due'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterReadyRows(rows, v).length]);
+  const shownRows = queueShown(rows, filterReadyRows(rows, queue), queueOptions.map((o) => o[3]));
   const wait = rows.filter((r) => !r.ready);
   const none = wait.filter((r) => r.gaps.some((g) => g.kind === 'none')).length;
   const shown = open === undefined ? rows[0]?.shipmentId : open;
@@ -64,24 +74,7 @@ export function CustomsReady() {
           <div className="border-b border-line px-5 py-3">
             <Intro more={<HowItWorks />}>Nothing is filed with customs from here and no customs code is chosen. A person sends each message.</Intro>
           </div>
-          <div className="flex flex-wrap items-center gap-1 border-b border-line px-5 py-2" role="group" aria-label="Imports by queue">
-            {(
-              [
-                ['attention', 'Needs attention', 'Queue: imports still to settle'],
-                ['none', 'No papers yet', 'Queue: imports with no papers on record'],
-                ['waiting', 'Asked, waiting', 'Queue: imports asked and waiting'],
-                ['ready', 'Ready', 'Queue: imports ready to clear'],
-                ['all', 'All imports', 'Queue: every import due'],
-              ] as [ReadyRowQueue, string, string][]
-            ).map(([v, label, aria]) => (
-              <button key={v} type="button" aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {label}
-              </button>
-            ))}
-            <span className="ml-auto text-[12px] text-muted" data-testid="customs-queue-count">
-              {shownRows.length} of {rows.length} shown
-            </span>
-          </div>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shownRows.length} groupLabel="Imports by queue" countTestId="customs-queue-count" className="border-b border-line px-5 py-2" />
           {shownRows.length ? (
             <ul>
               {shownRows.map((r) => (

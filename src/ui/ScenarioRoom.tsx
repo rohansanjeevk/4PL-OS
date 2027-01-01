@@ -30,6 +30,7 @@ import {
 import { learnedDisruptionDelay, monthOf } from '@/kernel/learndisruption';
 import { LearnedDelayLine, useDisruptionHistory } from './LearnedDelay';
 import { Btn, cx, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 const RUNS = 400;
 const inr = (v: number) => (Math.abs(v) >= 1e7 ? `₹${(v / 1e7).toFixed(2)} crore` : Math.abs(v) >= 1e5 ? `₹${(v / 1e5).toFixed(1)} lakh` : `₹${Math.round(v).toLocaleString('en-IN')}`);
@@ -58,7 +59,16 @@ export function ScenarioRoom({ model, own }: { model: StepModel | null; own: Shi
   const liveN = own.filter((s) => !s.actualDelivery).length;
   const history = useMemo(() => projectScenarios(k.events), [k.events]);
   const [queue, setQueue] = useState<SavedScenarioQueue>('all');
-  const shownHistory = filterSavedScenarios(history, queue);
+  const queueOptions: QueueOption<SavedScenarioQueue>[] = (
+    [
+      ['late', 'Makes deliveries late', 'Queue: saved runs that add late deliveries'],
+      ['no-late', 'No extra late', 'Queue: saved runs that add no late deliveries'],
+      ['moves', 'With moves', 'Queue: saved runs with recovery moves'],
+      ['no-moves', 'No moves', 'Queue: saved runs with no recovery moves'],
+      ['all', 'All saved', 'Queue: every saved run'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterSavedScenarios(history, v).length]);
+  const shownHistory = queueShown(history, filterSavedScenarios(history, queue), queueOptions.map((o) => o[3]));
   const { history: delayHistory, adopted: adoptedDelays } = useDisruptionHistory();
   const problems = form ? checkSettings(form, Date.now()) : [];
   const head = 'border-b border-line px-2 py-1 text-[11.5px] font-medium text-muted';
@@ -305,24 +315,7 @@ export function ScenarioRoom({ model, own }: { model: StepModel | null; own: Shi
           <p className="text-[12.5px] text-muted">None saved yet. Run a scenario and save it to compare it with others.</p>
         ) : (
           <>
-            <div className="mt-1 flex flex-wrap items-center gap-1" role="group" aria-label="Saved scenarios queue">
-              {(
-                [
-                  ['late', 'Makes deliveries late', 'Queue: saved runs that add late deliveries'],
-                  ['no-late', 'No extra late', 'Queue: saved runs that add no late deliveries'],
-                  ['moves', 'With moves', 'Queue: saved runs with recovery moves'],
-                  ['no-moves', 'No moves', 'Queue: saved runs with no recovery moves'],
-                  ['all', 'All saved', 'Queue: every saved run'],
-                ] as [SavedScenarioQueue, string, string][]
-              ).map(([val, label, aria]) => (
-                <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                  {label}
-                </button>
-              ))}
-              <span className="ml-2 text-[12px] text-muted" data-testid="saved-scenario-queue-count">
-                {shownHistory.length} of {history.length} shown
-              </span>
-            </div>
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={history.length} shown={shownHistory.length} groupLabel="Saved scenarios queue" countTestId="saved-scenario-queue-count" className="mt-1" />
             {shownHistory.length === 0 ? (
               <p className="mt-1 text-[12.5px] text-muted">No saved scenario in this queue.</p>
             ) : (

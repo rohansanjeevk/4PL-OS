@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { readEway } from '@/kernel/eway';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { aiMessage, AiError, getSample, haikuDocument, imagesAvailable } from '@/kernel/ai';
 import { privateRead, projectReaderChoice, READER_LABEL, readWithReader } from '@/kernel/readers';
 import { checkReadingWithClaude, extractImages, extractText, readPdf, ruleExtraction } from '@/kernel/aitasks';
@@ -112,7 +113,16 @@ function Fields({ doc, setDoc, ai, onStaged }: { doc: Open; setDoc: (d: Open | n
   const choice = projectReaderChoice(k.events);
   const [asked, setAsked] = useState(false);
   const [queue, setQueue] = useState<ReadFieldQueue>('all');
-  const shown = filterReadFields(r.fields, queue);
+  const queueOptions: QueueOption<ReadFieldQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: fields needing a look'],
+      ['unsure', 'Unsure', 'Queue: fields the reader is unsure of'],
+      ['disagree', 'Claude disagrees', 'Queue: fields Claude reads differently'],
+      ['sure', 'Sure', 'Queue: fields that look sure'],
+      ['all', 'All fields', 'Queue: every field read'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterReadFields(r.fields, v).length]);
+  const shown = queueShown(r.fields, filterReadFields(r.fields, queue), queueOptions.map((o) => o[3]));
   const readClaude = async () => {
     if (!asked) return setAsked(true);
     setBusy('Claude Haiku is reading…');
@@ -188,24 +198,7 @@ function Fields({ doc, setDoc, ai, onStaged }: { doc: Open; setDoc: (d: Open | n
       )}
       <p className="px-4 pt-1 text-[12px] text-faint">How sure is the reader’s estimate: how each value was found, its checks (check digits, dates, totals) and the OCR’s own confidence. It is not a measured accuracy. Below {pct(SURE)} a value is marked unsure.</p>
       {r.fields.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 px-4 pt-2">
-          {(
-            [
-              ['attention', 'Needs attention', 'Queue: fields needing a look'],
-              ['unsure', 'Unsure', 'Queue: fields the reader is unsure of'],
-              ['disagree', 'Claude disagrees', 'Queue: fields Claude reads differently'],
-              ['sure', 'Sure', 'Queue: fields that look sure'],
-              ['all', 'All fields', 'Queue: every field read'],
-            ] as [ReadFieldQueue, string, string][]
-          ).map(([q, label, aria]) => (
-            <button key={q} aria-label={aria} aria-pressed={queue === q} onClick={() => setQueue(q)} className={cx('min-h-[44px] rounded-[4px] border px-2.5 py-1 text-[12px] sm:min-h-0', queue === q ? 'border-ink bg-ink text-bg' : 'border-line bg-raise text-muted hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="text-[12px] text-muted">
-            {shown.length} of {r.fields.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={r.fields.length} shown={shown.length} groupLabel="Filter fields by queue" className="px-4 pt-2" />
       )}
       <div className="scroll-x px-2 pt-2">
         <table className="w-full min-w-[760px] border-collapse text-[12.5px]">
