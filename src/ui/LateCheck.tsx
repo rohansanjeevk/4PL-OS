@@ -38,6 +38,11 @@ const short = (d: number) => new Date(d * 864e5).toLocaleDateString('en-GB', { d
 const th = 'py-1 pr-3 text-left font-normal text-small text-muted';
 const td = 'py-1.5 pr-3 align-top';
 
+/** An answer stands while what it was about is the same; choosing a column also says it is a list of shipments. */
+const keep = (a: ListAnswers, was: SheetMapping, now: SheetMapping): ListAnswers => {
+  const same = (k: string) => was[k] === now[k];
+  return { order: a.order, returns: a.returns, list: 'yes', ...(same('promised') ? { promise: a.promise } : {}), ...(same('promised') && same('ref') ? { rows: a.rows } : {}) };
+};
 export interface LateWords {
   /** the head of the page */
   head: ReactNode;
@@ -127,7 +132,10 @@ export function LateCheck({ now, samples, words, onUpdates }: { now: number; sam
     el.focus({ preventScroll: true });
   }, [stage, sub, st.rows]);
 
-  const onMap = (map: SheetMapping) => set({ ...st, ...chooseColumn(st, map), answers: { list: 'yes' } });
+  const onMap = (map: SheetMapping) => {
+    const next = chooseColumn(st, map);
+    set({ ...st, ...next, answers: keep(st.answers, st.map, next.map) });
+  };
   const select = (key: string) => {
     const f = LIST_FIELDS.find((x) => x.key === key)!;
     return <ColumnSelect key={key} field={f} headers={headers} map={st.map} wrong={f.required && !st.map[key]} onMap={onMap} />;
@@ -257,6 +265,7 @@ function Ask({ q, value, onAnswer }: { q: Question; value?: string; onAnswer: (v
           </button>
         ))}
       </div>
+      {q.list && <Refs rows={q.list} label="Shipments this is about" />}
       {q.stuck && (
         <p className="mt-2 text-body" role="status">
           {q.stuck}
@@ -268,6 +277,21 @@ function Ask({ q, value, onAnswer }: { q: Question; value?: string; onAnswer: (v
 
 function Answer({ read, asks, st, words, onWho, onUpdates }: { read: ListRead; /** questions that do not hold the figure: beside it */ asks: ReactNode; st: Kept; words: LateWords; onWho: (v: string) => void; onUpdates?: () => void }) {
   const page = useRef<HTMLDivElement>(null);
+  // paper can't be opened: every list is printed open, and closed again after
+  useEffect(() => {
+    let shut: HTMLDetailsElement[] = [];
+    const before = () => {
+      shut = [...(page.current?.querySelectorAll('details') ?? [])].filter((d) => !d.open);
+      shut.forEach((d) => (d.open = true));
+    };
+    const after = () => shut.forEach((d) => (d.open = false));
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => {
+      window.removeEventListener('beforeprint', before);
+      window.removeEventListener('afterprint', after);
+    };
+  }, []);
   const s = useMemo(() => scoreList(read.judged), [read]);
   const not = read.left.length + read.open.length + read.notDue;
   const late = useMemo(() => read.judged.filter((x) => x.after > 0).sort((a, b) => b.after - a.after || a.promised - b.promised), [read]);
@@ -282,7 +306,7 @@ function Answer({ read, asks, st, words, onWho, onUpdates }: { read: ListRead; /
           </p>
           {st.simulated && <p className="mt-1 text-body font-medium text-amber">Made-up list: every shipment and carrier in it is invented, for practice.</p>}
           <h2 className="mt-1 text-page font-semibold leading-snug" data-testid="list-headline">
-            {listHeadline(s)}
+            {listHeadline(s, read.left)}
           </h2>
           <p className="mt-1 max-w-[80ch] text-small text-muted" data-testid="list-rule">
             After the promised day means delivered on a later date than promised, by the dates in your file. Times are not used, and nothing is allowed for.
@@ -395,8 +419,8 @@ function Refs({ rows, label, open = false }: { rows: { ref: string; text: string
   const list = (
     <>
       <ul className="tnum mt-1 text-body" aria-label={label}>
-        {rows.slice(0, all ? 300 : SHOW).map((r, i) => (
-          <li key={`${r.ref}|${i}`} className="border-b border-line2 py-1 last:border-b-0">
+        {rows.slice(0, 300).map((r, i) => (
+          <li key={`${r.ref}|${i}`} className={cx('border-b border-line2 py-1 last:border-b-0', i >= SHOW && !all && 'hidden print:list-item')}>
             <span className="mono">{r.ref}</span> <span className="text-muted">{r.text}</span>
           </li>
         ))}
@@ -482,10 +506,10 @@ function Late({ rows }: { rows: Listed[] }) {
           </tr>
         </thead>
         <tbody>
-          {rows.slice(0, all ? 300 : 20).map((x) => {
+          {rows.slice(0, 300).map((x, i) => {
             const where = [x.carrier, x.origin && x.destination && `${x.origin} to ${x.destination}`].filter(Boolean).join(', ');
             return (
-              <tr key={`${x.ref}|${x.rows[0]}`} className="border-b border-line2">
+              <tr key={`${x.ref}|${x.rows[0]}`} className={cx('border-b border-line2', i >= 20 && !all && 'hidden print:table-row')}>
                 <td className={td}>
                   <span className="mono">{x.ref}</span>
                   <span className="block text-small text-muted sm:hidden">{where}</span>
@@ -538,7 +562,7 @@ const sheet = (r: ListRead, s: ListScore, who: string, simulated: boolean): Shee
   audience: 'internal',
   simulated,
   dataLine: 'From your own shipment list, read in the browser and not stored by 4PL OS.',
-  note: [listHeadline(s), 'After the promised day means delivered on a later date than promised, by the dates in the file.', ...r.notes, r.open.length ? `${many(r.open.length, 'shipment')} with no delivery date and a promised day that has passed: not counted as late.` : '', simulated ? 'Made-up list, for practice.' : ''].filter(Boolean).join(' '),
+  note: [listHeadline(s, r.left), 'After the promised day means delivered on a later date than promised, by the dates in the file.', ...r.notes, r.open.length ? `${many(r.open.length, 'shipment')} with no delivery date and a promised day that has passed: not counted as late.` : '', simulated ? 'Made-up list, for practice.' : ''].filter(Boolean).join(' '),
   columns: [
     { key: 'ref', label: 'Shipment' },
     { key: 'carrier', label: 'Carrier' },

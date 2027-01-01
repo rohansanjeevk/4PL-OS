@@ -104,11 +104,11 @@ ok('words: one, none and nothing', listHeadline(scoreList([])) === 'No shipment 
 // ---- what a row says of itself, whatever the columns are called and whichever are chosen
 const R0 = 'Consignment No|Fleet partner|Agreed delivery|POD date and time|parcel_state|Driver note';
 const say = (state: string, note = '') => read(`${R0}\nA|X|2026-11-03|2026-11-09|${state}|${note}\nB|X|2026-11-03|2026-11-03|Delivered|`);
-for (const [state, note, why] of [['RTO', '', 'returned'], ['RTD', '', 'returned'], ['Returned', '', 'returned'], ['returned_to_hub', '', 'returned'], ['Refused by consignee', '', 'returned'], ['CNL', '', 'cancelled'], ['Cancelled', '', 'cancelled'], ['Delivered', 'goods sent back, refused', 'returned'], ['Delivered', 'RTO initiated', 'returned']] as const)
+for (const [state, note, why] of [['RTO', '', 'returned'], ['RTD', '', 'returned'], ['Returned', '', 'returned'], ['returned_to_hub', '', 'returned'], ['Refused by consignee', '', 'returned'], ['CNL', '', 'cancelled'], ['Cancelled', '', 'cancelled'], ['RTO delivered', '', 'returned'], ['Delivered to shipper', '', 'returned'], ['Returned', 'Delivered back at Pune', 'returned']] as const)
   ok(`"${state}${note && `, ${note}`}" is left out`, say(state, note).left[0]?.why === why && say(state, note).judged.length === 1, JSON.stringify(say(state, note).left));
 for (const [state, note] of [['Delivered', 'not returned'], ['Delivered', 'RTO charges paid'], ['Delivered', 'no cancellation'], ['DLVD', '']])
   ok(`"${state}, ${note}" is not`, say(state, note).judged.length === 2, JSON.stringify(say(state, note)));
-for (const [head, yes, no] of [['Returned?', 'Y', 'N'], ['RTO', '1', '0'], ['Return date', '2026-11-12', ''], ['Is cancelled', 'TRUE', 'FALSE']]) {
+for (const [head, yes, no] of [['Returned?', 'Y', 'N'], ['RTO', '1', '0'], ['RTO date', '2026-11-12', ''], ['Is cancelled', 'TRUE', 'FALSE']]) {
   const x = read(`LR|Promised dt|Reached|${head}\nA|2026-11-03|2026-11-09|${yes}\nB|2026-11-03|2026-11-09|${no}`);
   ok(`a column "${head}" is believed`, x.left.map((y) => y.ref).join() === 'A' && x.judged.length === 1 && !x.notes.length, JSON.stringify(x));
 }
@@ -117,7 +117,7 @@ ok('a status nobody knows is named', /“C7” \(1\)/.test(read('LR|Promised dt|
 
 // every choice of every column, for each of the examples: a row that says it came back or was called off is never counted, nor is a total
 const examples: [string, string, string][] = [
-  ['own names', `${R0}\nA|X|2026-11-03|2026-11-09|RTO|\nB|X|2026-11-03|2026-11-05|Delivered|\nC|X|2026-11-04|2026-11-12|Delivered|refused, sent back\nTotal|||||\nSub total||2026-11-03|2026-11-09||`, 'A,C'],
+  ['own names', `${R0}\nA|X|2026-11-03|2026-11-09|RTO|\nB|X|2026-11-03|2026-11-05|Delivered|\nC|X|2026-11-04|2026-11-12|Delivered|\nTotal|||||\nSub total||2026-11-03|2026-11-09||`, 'A'],
   ['a yes or no', 'LR No|Transporter|Due at destination|Actual|Returned?\nA|X|03-Nov-2026|09-Nov-2026|Y\nB|X|03-Nov-2026|04-Nov-2026|N\nGrand Total||||', 'A'],
   ['two rows of headings', 'Shipment||Delivery||Outcome\nNo|Courier partner|Promised|Actual|Remark\nA|X|2026-11-03|2026-11-09|Cancelled by client\nB|X|2026-11-03|2026-11-05|ok', 'A'],
 ];
@@ -127,7 +127,7 @@ for (const [name, text, never] of examples) {
   const bad = new Set(records.filter(({ r }) => never.split(',').includes(Object.values(r)[0]) || /total/i.test(Object.values(r)[0])).map((x) => x.row));
   const auto = listGuess(rows);
   const found = readList(rows, auto, {}, TODAY);
-  ok(`${name}: read with nothing asked`, !!auto.ref && !!auto.promised && !!auto.delivered && !notList(rows) && scoreList(found.judged).late === 1, JSON.stringify([auto, found.judged, found.left]));
+  ok(`${name}: read with nothing asked`, !!auto.ref && !!auto.promised && !!auto.delivered && !notList(rows) && scoreList(found.judged).late === (name === 'own names' ? 2 : 1), JSON.stringify([auto, found.judged, found.left]));
   const any = ['', ...headers.filter(Boolean)];
   let ways = 0;
   const wrongWays: string[] = [];
@@ -138,6 +138,42 @@ for (const [name, text, never] of examples) {
   }
   ok(`${name}: and no choice of columns counts one that came back`, ways > 100 && !wrongWays.length, `${wrongWays.length} of ${ways}: ${wrongWays.slice(0, 2).join(' ')}`);
 }
+
+// ---- a status wins over a remark, and what comes back on an ordinary delivery is no return
+const twenty = (head: string, late: string, rest = late, status = true) => `LR|Transporter|Promised date|Delivered on${status ? '|Status' : ''}|${head}\n${Array.from({ length: 20 }, (_, i) => `L${i}|X|2026-11-10|2026-11-${i < 6 ? 13 : 9 - (i % 2)}${status ? '|Delivered' : ''}|${i < 6 ? late : rest}`).join('\n')}`;
+for (const [name, head, late, rest] of [
+  ['the empty container', 'Remark', 'Empty container returned', ''], ['pallets, in the remark', 'Remark', 'Delivered, pallets returned', ''], ['a slot', 'Remark', 'First slot cancelled, redelivered', ''], ['a count of crates', 'Returned Crates', '4', '0'],
+  ['the signed papers', 'POD Returned', 'Yes', 'Yes'], ['the empty box’s day', 'Empty Return Date', '2026-11-15', '2026-11-15'], ['documents', 'Documents returned?', 'Y', 'Y'], ['a container’s day', 'Container return date', '2026-11-15', ''], ['POD status', 'POD status', 'Returned', 'Returned'],
+] as const)
+  for (const status of [true, false]) {
+    const x = read(twenty(head, late, rest, status));
+    const s = scoreList(x.judged);
+    ok(`${name}${status ? '' : ', with no status'}: all 20 are judged and 6 are late`, s.judged === 20 && s.late === 6 && !x.questions.some((q) => q.id === 'returns'), `${s.late} of ${s.judged} ${JSON.stringify(x.left.slice(0, 1))} ${JSON.stringify(x.questions.map((q) => q.why))}`);
+  }
+const sentBack = twenty('Remark', 'Customer refused, sent back', '');
+ok('delivered by its status and sent back by its remark: judged, listed and asked', scoreList(read(sentBack).judged).late === 6 && read(sentBack).questions.find((q) => q.id === 'returns')?.list?.length === 6 && !held(read(sentBack)) && /^6 shipments marked delivered also mention a return/.test(read(sentBack).questions.find((q) => q.id === 'returns')!.why), JSON.stringify(read(sentBack).questions));
+const yes = read(sentBack, { returns: 'yes' });
+ok('left out when the person says so, and "none" is not said without them', yes.judged.length === 14 && listHeadline(scoreList(yes.judged), yes.left) === 'None of the 14 shipments judged arrived after the promised day. 6 that did were left out: 6 marked returned or refused.', listHeadline(scoreList(yes.judged), yes.left));
+ok('a remark decides where nothing says it arrived', read('LR|Promised date|Delivered on|Remark\nA|2026-11-03||Refused by customer\nB|2026-11-20|2026-11-20|').left[0]?.why === 'returned');
+ok('a return day or a count of pieces is asked about, and decides nothing', ['Returned qty|3', 'Returned|3'].every((x) => { const [h, v] = x.split('|'); const y = read(`LR|Promised date|Delivered on|${h}\nA|2026-11-03|2026-11-09|${v}\nB|2026-11-03|2026-11-03|0\nC|2026-11-03|2026-11-03|0`); return y.judged.length === 3 && y.questions[0]?.id === 'returns'; }));
+
+// the class: whatever words leave rows out, no choice of columns says "none" while a late one is among them, unless it says how many
+for (const [head, late] of [['Remark', 'RTO'], ['Remark', 'Returned to origin'], ['State of parcel', 'Returned'], ['State of parcel', 'In transit'], ['Returned?', 'Y'], ['Remark', 'Cancelled by client'], ['Cancelled', 'Yes']] as const)
+  for (const status of [true, false]) {
+    const rows = t(twenty(head, late, '', status));
+    const { headers } = listTable(rows);
+    const auto = listGuess(rows);
+    const bad: string[] = [];
+    for (const k of ['ref', 'promised', 'delivered', 'status', 'carrier'])
+      for (const h of ['', ...headers]) {
+        const r = readList(rows, { ...auto, [k]: h }, { promise: 'first', rows: 'separate' }, TODAY);
+        const s = scoreList(r.judged);
+        const gone = r.left.filter((x) => x.late).length;
+        const line = listHeadline(s, r.left);
+        if (!s.late && gone && !line.includes(` ${gone} that `)) bad.push(`${k}=${h}: ${line}`);
+      }
+    ok(`"${head}: ${late}"${status ? '' : ', no status'}: none is never said alone`, !bad.length, bad.slice(0, 2).join(' | '));
+  }
 
 // ---- headings
 for (const h of ['Promised dt', 'Promise date', 'Agreed delivery', 'Due at destination', 'Committed Delivery Dt', 'SLA date', 'PromisedDate'])
@@ -151,6 +187,7 @@ ok('"Delivered: yes" is no date, and a state with Maharashtra in it no status', 
 // ---- what is no list of shipments
 ok('a tracking history is called one', notList(t('Shipment|Event|Planned date|Actual date\nA|Picked up|2026-11-03|2026-11-03\nA|Delivered|2026-11-05|2026-11-06\nB|Picked up|2026-11-03|2026-11-03\nB|Delivered|2026-11-05|2026-11-05'))?.looksLike === 'a tracking history');
 ok('a list of bills is called one', notList(t('Bill No|Transporter|Bill Date|Amount\nA|X|2026-11-03|500'))?.looksLike === 'a list of bills');
+ok('a list of bills with a due date and a received date is one too', notList(t('Bill No|Vendor|Due date|Received on|Amount\nA|X|2026-11-03|2026-11-09|500'))?.looksLike === 'a list of bills' && notList(t('Vendor|Bill date|Due date|Received on|Bill amount\nX|2026-11-01|2026-11-03|2026-11-09|500'))?.looksLike === 'a list of bills' && !notList(t('Invoice No|Promised delivery|Delivered on|Invoice amount\nA|2026-11-03|2026-11-09|500')));
 ok('a file with no dates is no list', /None of its columns holds dates/.test(notList(t('Name|City\nRavi|Pune'))?.why ?? ''));
 ok('a list with odd headings is not turned away', !notList(t('LR|Alpha|Beta\nA|2026-11-03|2026-11-09')));
 

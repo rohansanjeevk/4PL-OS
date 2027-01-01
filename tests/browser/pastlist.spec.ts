@@ -136,6 +136,25 @@ test('in doubt it asks, and shows no figure until it is answered', async ({ app 
   await expect(headline(p)).toHaveText('1 of 20 shipments arrived after the promised day.');
   await expect(p.getByTestId('list-notes')).toContainText('We found no status column, so returned or cancelled shipments may be counted.');
   if (shots) await p.screenshot({ path: `${shots}/list-note-390.png` });
+  // delivered by its status, sent back by its remark: judged, listed, and asked beside the figure
+  await file(p).setInputFiles(csv('remark.csv', 'Ref,Promised date,Delivered on,Status,Remark\nA,2026-11-03,2026-11-09,Delivered,Refused and sent back\nB,2026-11-03,2026-11-02,Delivered,Empty container returned\nC,2026-11-03,2026-11-02,Delivered,'));
+  await expect(headline(p)).toHaveText('1 of 3 shipments arrived after the promised day.');
+  await expect(questions).toContainText('1 shipment marked delivered also mentions a return or a cancellation. It is judged as delivered.');
+  if (shots) await p.getByTestId('ask-returns').scrollIntoViewIfNeeded().then(() => p.screenshot({ path: `${shots}/list-returns-390.png` }));
+  // changing a column that has nothing to do with it leaves the answer standing
+  await questions.getByRole('button', { name: 'Yes, leave it out' }).click();
+  await expect(headline(p)).toHaveText('None of the 2 shipments judged arrived after the promised day. 1 that did was left out: 1 marked returned or refused.');
+  await p.getByText('Change a column').click();
+  await p.getByLabel('Column for Carrier').selectOption('Remark');
+  await expect(headline(p)).toContainText('1 that did was left out');
+  await expect(questions.getByRole('button', { name: 'Yes, leave it out' })).toHaveAttribute('aria-pressed', 'true');
+  // on paper every list is open, and it is closed again after
+  const shut = () => report(p).evaluate((e) => [...e.querySelectorAll('details')].filter((d) => !d.open).length);
+  expect(await shut()).toBeGreaterThan(0);
+  await p.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+  expect(await shut()).toBe(0);
+  await p.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  expect(await shut()).toBeGreaterThan(0);
   // a file of something else: said first, with what to bring, and the person has the last word
   const other = p.getByTestId('list-other');
   await file(p).setInputFiles(csv('bills.csv', 'Bill No,Transporter,Bill Date,Amount\nA,X,2026-11-03,500'));
