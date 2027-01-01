@@ -1,7 +1,7 @@
 // A company's own shipment list (#1405): late is after the promised day and nothing else, each shipment is counted once, and where the
 // file argues against a reading the shipment is left out or the person is asked. Every file here is made up.
 import { ok, done } from './_ok';
-import { dateOrder, dayOf, held, LEFT_OUT, LIST_MIN, listColumns, listHeadline, listSheet, listTable, overdueByDay, overdueOn, readList, readText, scoreList, type ListAnswers } from '../../src/kernel/pastlist';
+import { dateOrder, dayOf, held, LEFT_OUT, LIST_MIN, listColumns, listGuess, listHeadline, notList, listSheet, listTable, overdueByDay, overdueOn, readList, readText, scoreList, type ListAnswers } from '../../src/kernel/pastlist';
 import { sampleList } from '../../src/kernel/pastlistsample';
 
 const t = (s: string) => s.trim().split('\n').map((l) => l.split('|').map((c) => c.trim()));
@@ -9,7 +9,7 @@ const TODAY = Date.UTC(2027, 0, 2) / 864e5;
 const day = (s: string) => Date.parse(`${s}T00:00:00Z`) / 864e5;
 const read = (s: string | string[][], answers: ListAnswers = {}, map?: Record<string, string>) => {
   const rows = typeof s === 'string' ? t(s) : s;
-  return readList(rows, { ...listColumns(listTable(rows).headers), ...map }, answers, TODAY);
+  return readList(rows, { ...listGuess(rows), ...map }, answers, TODAY);
 };
 const H = 'Shipment|Carrier|Promised date|Delivered on|Status';
 
@@ -59,21 +59,25 @@ ok('five lines of one late shipment are one', items.shipments === 2 && scoreList
 // one shipment in parts has arrived when its last part has
 const part = (x: string) => read(`${H}\n${x}\nZ|X|2026-11-28|2026-11-28|`);
 ok('parts on different days are one shipment, judged by the last, and nothing is asked', part('A|X|2026-11-03|2026-11-02|\nA|X|2026-11-03|2026-11-06|').judged.find((x) => x.ref === 'A')?.after === 3 && part('A|X|2026-11-03|2026-11-02|\nA|X|2026-11-03|2026-11-06|').shipments === 2 && !part('A|X|2026-11-03|2026-11-02|\nA|X|2026-11-03|2026-11-06|').questions.length);
-ok('legs are judged by the last leg', part('A|X|2026-11-03|2026-11-05|\nA|Y|2026-11-10|2026-11-09|').judged.find((x) => x.ref === 'A')?.after === -1);
+ok('two carriers on one shipment leave it with neither', part('A|X|2026-11-03|2026-11-05|\nA|Y|2026-11-03|2026-11-09|').judged.find((x) => x.ref === 'A')?.carrier === '');
 ok('a part that has not come keeps the whole from being called in', part('A|X|2026-11-03|2026-11-05|\nA|X|2026-11-03||').open[0]?.ref === 'A');
 ok('a cancelled part is no part; a returned one takes the shipment out', part('A|X|2026-11-03|2026-11-03|Delivered\nA|X|2026-11-03||Cancelled').judged.length === 2 && part('A|X|2026-11-03|2026-11-09|Delivered\nA|X|2026-11-03|2026-11-20|RTO').left[0]?.why === 'returned');
-ok('two carriers on one shipment leave it with neither', part('A|X|2026-11-03|2026-11-05|\nA|Y|2026-11-10|2026-11-09|').judged.find((x) => x.ref === 'A')?.carrier === '');
-// a container's number used again is not one shipment
-const again = `${H}\nC1|X|2026-06-03|2026-06-05|\nC1|X|2026-11-10|2026-11-10|\nB|X|2026-11-03|2026-11-03|`;
-ok('one reference months apart is left out and asked about, without holding the rest', !held(read(again)) && read(again).questions[0]?.id === 'rows' && read(again).judged.length === 1 && read(again).left[0].why === 'repeated');
-ok('separate shipments are judged each, and the same row twice still counts once', read(`${again}\nC1|X|2026-06-03|2026-06-05|`, { rows: 'separate' }).judged.map((x) => x.after).join() === '2,0,0');
-ok('not sure leaves them out', read(again, { rows: 'unsure' }).judged.length === 1);
+// one reference with different promised days: four weekly deliveries on one order, or legs. Only the person knows, and it is never an all-clear
+const weekly = `${H}\nPO7|X|2026-11-03|2026-11-06|\nPO7|X|2026-11-10|2026-11-10|\nPO7|X|2026-11-17|2026-11-20|\nPO7|X|2026-11-24|2026-11-24|\nB|X|2026-11-03|2026-11-03|`;
+ok('different promised days under one reference are asked about, and hold the figure when they are much of the list', held(read(weekly)) && read(weekly).questions[0].id === 'rows' && read(weekly).left[0].why === 'repeated');
+ok('separate deliveries are judged each', read(weekly, { rows: 'separate' }).judged.map((x) => x.after).join() === '3,0,3,0,0' && !held(read(weekly, { rows: 'separate' })));
+ok('as legs they are one, judged by the last', read(weekly, { rows: 'one' }).judged.map((x) => x.after).join() === '0,0');
+ok('not sure leaves them out', read(weekly, { rows: 'unsure' }).judged.length === 1 && !held(read(weekly, { rows: 'unsure' })));
+ok('among many shipments the rest is answered meanwhile', !held(read(`${weekly}\n${Array.from({ length: 30 }, (_, i) => `N${i}|X|2026-11-10|2026-11-09|`).join('\n')}`)));
+ok('what was promised together is one delivery even then', read(`${weekly}\nPO7|X|2026-11-03|2026-11-05|`, { rows: 'separate' }).judged.map((x) => x.after).join() === '3,0,3,0,0');
+ok('a number used again months later is asked about too', read(`${H}\nC1|X||2026-06-05|\nC1|X|2026-11-10|2026-11-10|`).questions.some((q) => q.id === 'rows'));
 
 // ---- is it a promise
 const eta = `Shipment|ETA|Delivered on\nA|2026-11-03|2026-11-09`;
 ok('an ETA is asked about, and nothing is shown until it is said to be the promise', held(read(eta)) && read(eta).questions[0].id === 'promise' && !held(read(eta, { promise: 'first' })) && held(read(eta, { promise: 'latest' })) && !!read(eta, { promise: 'unsure' }).questions[0].stuck);
 const same = `${H}\n${Array.from({ length: 12 }, (_, i) => `A${i}|X|2026-11-${10 + i}|2026-11-${i < 8 ? 10 + i : 12 + i}|`).join('\n')}`;
-ok('so is a promise met to the day on most rows', held(read(same)) && /8 of 12 shipments/.test(read(same).questions[0].why), JSON.stringify(read(same).questions));
+ok('a promise met to the day on most rows is a note beside the figure, and never a stop', !held(read(same)) && /8 of 12 shipments.*more shipments were late than this shows/.test(read(same).questions[0].why) && !held(read(same, { promise: 'unsure' })) && held(read(same, { promise: 'latest' })));
+ok('a promise under an estimate’s name that says it is the first one is no estimate', !read('Ref|Original ETA|Delivered on\nA|2026-11-03|2026-11-09').questions.length);
 ok('a promise by its own name comes before an estimate', listColumns(['Ref', 'ETA', 'Promised date', 'Delivery date']).promised === 'Promised date' && listColumns(['Ref', 'ETA', 'Promised date', 'Delivery date']).delivered === 'Delivery date');
 ok('"Delivery date" beside an actual one is the promise', listColumns(['Ref', 'Delivery date', 'Actual delivery date']).promised === 'Delivery date');
 
@@ -96,4 +100,62 @@ ok('titles above the headings are passed over', listTable(t(`Report for November
 ok('the sheet that holds the list is read', listSheet([{ name: 'Notes', rows: t('About|This\nx|y\nz|q\nw|e') }, { name: 'Data', rows: t(`${H}\nA|X|2026-11-03|2026-11-03|`) }])!.name === 'Data');
 ok('a missing column is named', /Missing columns: Actual delivery date/.test(read('Shipment|Promised date\nA|2026-11-03').errors[0].msg));
 ok('words: one, none and nothing', listHeadline(scoreList([])) === 'No shipment in this list could be judged.' && listHeadline(scoreList(read(`${H}\nA|X|2026-11-03|2026-11-09|`).judged)) === 'The one shipment that could be judged arrived 6 days after the promised day.' && /arrived by the promised day/.test(listHeadline(scoreList(read(`${H}\nA|X|2026-11-03|2026-11-03|`).judged))));
+
+// ---- what a row says of itself, whatever the columns are called and whichever are chosen
+const R0 = 'Consignment No|Fleet partner|Agreed delivery|POD date and time|parcel_state|Driver note';
+const say = (state: string, note = '') => read(`${R0}\nA|X|2026-11-03|2026-11-09|${state}|${note}\nB|X|2026-11-03|2026-11-03|Delivered|`);
+for (const [state, note, why] of [['RTO', '', 'returned'], ['RTD', '', 'returned'], ['Returned', '', 'returned'], ['returned_to_hub', '', 'returned'], ['Refused by consignee', '', 'returned'], ['CNL', '', 'cancelled'], ['Cancelled', '', 'cancelled'], ['Delivered', 'goods sent back, refused', 'returned'], ['Delivered', 'RTO initiated', 'returned']] as const)
+  ok(`"${state}${note && `, ${note}`}" is left out`, say(state, note).left[0]?.why === why && say(state, note).judged.length === 1, JSON.stringify(say(state, note).left));
+for (const [state, note] of [['Delivered', 'not returned'], ['Delivered', 'RTO charges paid'], ['Delivered', 'no cancellation'], ['DLVD', '']])
+  ok(`"${state}, ${note}" is not`, say(state, note).judged.length === 2, JSON.stringify(say(state, note)));
+for (const [head, yes, no] of [['Returned?', 'Y', 'N'], ['RTO', '1', '0'], ['Return date', '2026-11-12', ''], ['Is cancelled', 'TRUE', 'FALSE']]) {
+  const x = read(`LR|Promised dt|Reached|${head}\nA|2026-11-03|2026-11-09|${yes}\nB|2026-11-03|2026-11-09|${no}`);
+  ok(`a column "${head}" is believed`, x.left.map((y) => y.ref).join() === 'A' && x.judged.length === 1 && !x.notes.length, JSON.stringify(x));
+}
+ok('with nothing about status in the file, that is said', /no status column, so returned or cancelled shipments may be counted/.test(read('LR|Promised dt|Reached\nA|2026-11-03|2026-11-09').notes[0]));
+ok('a status nobody knows is named', /“C7” \(1\)/.test(read('LR|Promised dt|Reached|Shipment status\nA|2026-11-03|2026-11-09|C7\nB|2026-11-03|2026-11-09|Delivered').notes[0] ?? ''));
+
+// every choice of every column, for each of the examples: a row that says it came back or was called off is never counted, nor is a total
+const examples: [string, string, string][] = [
+  ['own names', `${R0}\nA|X|2026-11-03|2026-11-09|RTO|\nB|X|2026-11-03|2026-11-05|Delivered|\nC|X|2026-11-04|2026-11-12|Delivered|refused, sent back\nTotal|||||\nSub total||2026-11-03|2026-11-09||`, 'A,C'],
+  ['a yes or no', 'LR No|Transporter|Due at destination|Actual|Returned?\nA|X|03-Nov-2026|09-Nov-2026|Y\nB|X|03-Nov-2026|04-Nov-2026|N\nGrand Total||||', 'A'],
+  ['two rows of headings', 'Shipment||Delivery||Outcome\nNo|Courier partner|Promised|Actual|Remark\nA|X|2026-11-03|2026-11-09|Cancelled by client\nB|X|2026-11-03|2026-11-05|ok', 'A'],
+];
+for (const [name, text, never] of examples) {
+  const rows = t(text);
+  const { headers, records } = listTable(rows);
+  const bad = new Set(records.filter(({ r }) => never.split(',').includes(Object.values(r)[0]) || /total/i.test(Object.values(r)[0])).map((x) => x.row));
+  const auto = listGuess(rows);
+  const found = readList(rows, auto, {}, TODAY);
+  ok(`${name}: read with nothing asked`, !!auto.ref && !!auto.promised && !!auto.delivered && !notList(rows) && scoreList(found.judged).late === 1, JSON.stringify([auto, found.judged, found.left]));
+  const any = ['', ...headers.filter(Boolean)];
+  let ways = 0;
+  const wrongWays: string[] = [];
+  for (const ref of any) for (const promised of any) for (const delivered of any) for (const status of any) {
+    const r = readList(rows, { ...auto, ref, promised, delivered, status }, { promise: 'first', order: 'dmy', rows: 'separate' }, TODAY);
+    ways++;
+    if (r.judged.some((x) => x.rows.some((n) => bad.has(n)))) wrongWays.push(JSON.stringify({ ref, promised, delivered, status }));
+  }
+  ok(`${name}: and no choice of columns counts one that came back`, ways > 100 && !wrongWays.length, `${wrongWays.length} of ${ways}: ${wrongWays.slice(0, 2).join(' ')}`);
+}
+
+// ---- headings
+for (const h of ['Promised dt', 'Promise date', 'Agreed delivery', 'Due at destination', 'Committed Delivery Dt', 'SLA date', 'PromisedDate'])
+  ok(`"${h}" is a promise`, listGuess(t(`LR|${h}|Delivered on\nA|2026-11-03|2026-11-09`)).promised === h);
+for (const h of ['POD date and time', 'Actual', 'Reached', 'Actual delivery dt', 'Reached at destination', 'Delivery date'])
+  ok(`"${h}" is an arrival`, listGuess(t(`LR|Promised date|${h}\nA|2026-11-03|2026-11-09`)).delivered === h);
+for (const h of ['Consignment no.', 'Trip', 'Waybill', 'Docket #']) ok(`"${h}" is a reference`, listGuess(t(`${h}|Promised date|Delivered on\nA1|2026-11-03|2026-11-09`)).ref === h);
+for (const h of ['Courier partner', 'Fleet partner', 'Transport company']) ok(`"${h}" is a carrier`, listGuess(t(`LR|${h}|Promised date|Delivered on\nA|X|2026-11-03|2026-11-09`)).carrier === h);
+ok('"Delivered: yes" is no date, and a state with Maharashtra in it no status', listGuess(t('LR|State|Delivered|Promised date|Delivery date\nA|Maharashtra|Yes|2026-11-03|2026-11-09')).delivered === 'Delivery date' && !listGuess(t('LR|State|Promised date|Delivery date\nA|Maharashtra|2026-11-03|2026-11-09')).status);
+
+// ---- what is no list of shipments
+ok('a tracking history is called one', notList(t('Shipment|Event|Planned date|Actual date\nA|Picked up|2026-11-03|2026-11-03\nA|Delivered|2026-11-05|2026-11-06\nB|Picked up|2026-11-03|2026-11-03\nB|Delivered|2026-11-05|2026-11-05'))?.looksLike === 'a tracking history');
+ok('a list of bills is called one', notList(t('Bill No|Transporter|Bill Date|Amount\nA|X|2026-11-03|500'))?.looksLike === 'a list of bills');
+ok('a file with no dates is no list', /None of its columns holds dates/.test(notList(t('Name|City\nRavi|Pune'))?.why ?? ''));
+ok('a list with odd headings is not turned away', !notList(t('LR|Alpha|Beta\nA|2026-11-03|2026-11-09')));
+
+// ---- the middle
+const late_ = (...d: number[]) => scoreList(d.map((n, i) => ({ ref: `M${i}`, rows: [i], carrier: '', origin: '', destination: '', promised: 100, delivered: 100 + n, after: n })));
+ok('the middle of an even count is halfway', late_(1, 1, 2, 9).middle === 1.5 && /half of them by 2 days or more/.test(listHeadline(late_(1, 1, 2, 9))));
+ok('where the middle is the least, it is said another way', /most by 1 day\.$/.test(listHeadline(late_(1, 1, 1, 9))) && /half of them by 3 days or more/.test(listHeadline(late_(1, 3, 9))));
 done();

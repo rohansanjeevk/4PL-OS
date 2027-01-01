@@ -10,6 +10,7 @@
 //   - where the file itself argues against a reading, the shipment is left out with its reason, or the person is asked
 import { change, lateRows, PAST_PROMISED, type Cell } from './metrics';
 import { carrierKey, placeKey, refKey } from './prospect';
+import { joinHeadings } from './prospectwide';
 import { guessMapping, missingFields, toRecords, type Field, type RowError, type SheetMapping } from './sheets';
 import { medianRange } from './stats';
 
@@ -24,40 +25,100 @@ const SAME_MIN = 10;
 const REUSED_DAYS = 45;
 
 export const LIST_FIELDS: Field[] = [
-  { key: 'ref', label: 'Shipment reference', required: true, aliases: ['shipment', 'shipment no', 'shipment number', 'shipment id', 'shipment reference', 'reference', 'reference no', 'ref', 'ref no', 'consignment', 'consignment no', 'consignment number', 'lr', 'lr no', 'lr number', 'docket', 'docket no', 'awb', 'awb no', 'bl', 'bl no', 'container', 'container no', 'job no', 'order no', 'order number', 'delivery no', 'tracking no', 'tracking number'] },
+  { key: 'ref', label: 'Shipment reference', required: true, aliases: ['shipment', 'shipment no', 'shipment number', 'shipment id', 'shipment reference', 'reference', 'reference no', 'ref', 'ref no', 'consignment', 'consignment no', 'consignment number', 'lr', 'lr no', 'lr number', 'docket', 'docket no', 'awb', 'awb no', 'bl', 'bl no', 'container', 'container no', 'job no', 'order no', 'order number', 'delivery no', 'tracking no', 'tracking number', 'trip no', 'trip id', 'trip'] },
   { key: 'promised', label: 'Promised delivery date', required: true, aliases: ['promised', 'promised date', 'promised delivery', 'promised delivery date', 'committed date', 'committed delivery', 'committed delivery date', 'commit date', 'due date', 'due', 'delivery due', 'delivery due date', 'required date', 'required delivery date', 'required by', 'rdd', 'requested delivery date', 'planned delivery', 'planned delivery date', 'scheduled delivery', 'scheduled delivery date', 'target date', 'target delivery date', 'expected delivery', 'expected delivery date', 'expected date', 'estimated delivery', 'estimated delivery date', 'edd', 'eta', 'revised eta', 'latest eta', 'planned arrival'], hint: 'the day first agreed' },
   { key: 'delivered', label: 'Actual delivery date', required: true, aliases: ['delivered', 'delivered on', 'delivered date', 'delivered at', 'actual delivery', 'actual delivery date', 'actual delivered date', 'date delivered', 'date of delivery', 'pod date', 'actual arrival', 'actual arrival date', 'ata', 'actual date', 'received date', 'received on'] },
   { key: 'pickup', label: 'Picked up or sent', aliases: ['pickup', 'pickup date', 'pick up date', 'picked up', 'dispatch date', 'dispatched', 'dispatched on', 'despatch date', 'ship date', 'shipped date', 'shipped on', 'departure date', 'departed', 'atd', 'lr date', 'booking date', 'invoice date'] },
   { key: 'carrier', label: 'Carrier', aliases: ['carrier', 'carrier name', 'transporter', 'transporter name', 'vendor', 'courier', 'shipping line', 'airline', 'line', 'haulier', 'forwarder', 'service provider', 'lsp'] },
   { key: 'origin', label: 'From', aliases: ['from', 'origin', 'origin city', 'pol', 'pickup city', 'source', 'from city', 'ship from', 'dispatch from'] },
   { key: 'destination', label: 'To', aliases: ['to', 'destination', 'destination city', 'pod', 'dest', 'delivery city', 'to city', 'ship to', 'ship to city'] },
-  { key: 'status', label: 'Status', aliases: ['status', 'shipment status', 'current status', 'delivery status', 'state'] },
+  { key: 'status', label: 'Status', aliases: ['status', 'shipment status', 'current status', 'delivery status', 'order status', 'pod status', 'parcel status', 'consignment status', 'tracking status', 'docket status'], hint: 'returned and cancelled shipments are left out' },
 ];
 const key = (h: string) => h.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-/** The heading row and the rows under it; report titles above the headings are passed over. */
-export function listTable(rows: string[][]) {
+type Rec = { row: number; r: Record<string, string> };
+/** The heading row and the rows under it; report titles above are passed over, and a heading over two rows is read as one. */
+export function listTable(given: string[][]): { headers: string[]; records: Rec[] } {
+  const rows = joinHeadings(given, LIST_FIELDS);
   const found = rows.slice(0, 15).map((r) => Object.values(listColumns(r.map((x) => String(x ?? '').trim()))).filter(Boolean).length);
   const best = Math.max(0, ...found);
   return toRecords(rows, best >= 2 ? found.indexOf(best) : undefined);
 }
-/** A promise by its own name comes before an estimate, and "Delivery date" is whichever of the two the file does not name better. */
-export function listColumns(headers: string[]): SheetMapping {
+
+// what a heading means by its words, where it is not one of the names above: "dt" is a date, and "parcel_state" is two words
+const wordsOf = (h: string) => ` ${h.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\b(?:dt|dte)\b/g, 'date').replace(/\b(?:dlvy|dlvry|delvy|delv|deliv)\b/g, 'delivery').replace(/\bact\b/g, 'actual').trim()} `;
+const ELSE_DATE = /\b(?:pick ?up|picked|dispatch\w*|despatch\w*|loading|loaded|depart\w*|booking|booked|invoice|bill|payment|paid|amount|order|created|expiry|valid|return\w*|rto|cancel\w*|ship|shipped|lr|eway|e way|appointment)\b/;
+const PROMISE = /\b(?:promis\w*|commit\w*|agreed|due|sla|tat|target|required|rdd|requested|scheduled|sched|planned|plan|deadline|contracted|original)\b/;
+const GUESS = /\b(?:eta|edd|expected|estimated|est|revised|latest)\b/;
+const ARRIVED = /\b(?:actual|delivered|pod|reached|arrived|arrival|received|completed|completion|handed over|unloaded|ata)\b/;
+const PLAIN = /^ (?:date of |customer |final )?(?:delivery|arrival)(?: date| date time| on| time)? $/;
+const REFS = [/\b(?:consignment|shipment|docket|lr|gr|awb|waybill|tracking|parcel|airway bill|con note|cnote)\b/, /\b(?:trip|load|job|container|booking|bl|challan)\b/, /\b(?:order|po|ref|reference|delivery|invoice)\b/];
+const NOT_REF = /\b(?:date|time|status|state|type|name|qty|quantity|weight|wt|value|amount|partner|by|city|address|phone|mobile|pin|line|sr|sl|remark\w*|mode|size)\b/;
+const CARRIES = /\b(?:carrier|transporter|transport|courier|fleet|haulier|haulage|lsp|3pl|forwarder|shipping line|airline|delivery partner|logistics partner|partner|agency)\b/;
+const NOT_NAME = /\b(?:no|number|id|code|phone|mobile|gst|gstin|date|status|rate|type|charge\w*|remark\w*|vehicle|truck)\b/;
+const STATUS = /\b(?:status|state|stage|outcome|disposition|result|remarks?|comments?|reason|condition|situation)\b/;
+const IS_DATE = (c: string) => dayOf(c, 'dmy') != null || dayOf(c, 'mdy') != null;
+const share = (cells: string[], f: (c: string) => boolean) => { const x = cells.filter((c) => c && !NONE.test(c)); return x.length ? x.filter(f).length / x.length : 0; };
+/** A word a status column has in it, whatever the column is called. */
+const STATUS_WORD = /^(?:not |un)?(?:deliver\w*|dlvd?\b|pod\b|in[ -_]?transit|pending|ofd\b|out for|return\w*|rto\b|rt[dsnv]\b|cancel\w*|cnc?l\b|cxl\b|refus\w*|reject\w*|complete\w*|closed|booked|picked|dispatched|on hold|lost|arrived|reached|en[ -]?route|attempt\w*)/i;
+const saysStatus = (cells: string[]) => share(cells, (c) => STATUS_WORD.test(c)) >= 0.5;
+
+/**
+ * Which column is which. A promise by its own name comes before an estimate, and "Delivery date" is whichever of the two the file does
+ * not name better. With the rows at hand a date column has to hold dates, so "Delivered: yes" is not one.
+ */
+export function listColumns(headers: string[], records?: readonly Rec[]): SheetMapping {
+  const some = records?.slice(0, 400);
+  const col = (h: string) => (some ?? []).map(({ r }) => (r[h] ?? '').trim());
+  const dated = (h: string) => !some || !some.length || share(col(h), IS_DATE) >= 0.5;
+  const named = (h: string) => !some || !some.length || share(col(h), IS_DATE) < 0.5;
   const map = guessMapping(headers, LIST_FIELDS);
-  const used = () => new Set(Object.values(map).filter(Boolean));
+  for (const k of ['promised', 'delivered', 'pickup']) if (map[k] && !dated(map[k])) map[k] = '';
+  for (const k of ['ref', 'carrier', 'origin', 'destination', 'status']) if (map[k] && !named(map[k])) map[k] = '';
+  const free = (k: string) => headers.filter((h) => h && (map[k] === h || !Object.values(map).includes(h)));
   for (const f of LIST_FIELDS.slice(1, 3)) {
     const names = f.aliases.map(key);
-    const best = headers.filter((h) => h && names.includes(key(h)) && (!used().has(h) || map[f.key] === h)).sort((a, b) => names.indexOf(key(a)) - names.indexOf(key(b)))[0];
+    const best = free(f.key).filter((h) => names.includes(key(h)) && dated(h)).sort((a, b) => names.indexOf(key(a)) - names.indexOf(key(b)))[0];
     if (best) map[f.key] = best;
   }
-  const plain = headers.find((h) => /^(date of )?(delivery|arrival)( date)?$/.test(key(h)) && !used().has(h));
-  if (plain && !map.delivered) map.delivered = plain;
-  else if (plain && !map.promised) map.promised = plain;
+  const first = (k: string, test: (w: string, h: string) => boolean) => { if (!map[k]) map[k] = free(k).find((h) => test(wordsOf(h), h)) ?? ''; };
+  first('delivered', (w, h) => ARRIVED.test(w) && !PROMISE.test(w) && !GUESS.test(w) && !ELSE_DATE.test(w) && dated(h) && !/\b(?:status|by|name)\b/.test(w));
+  first('promised', (w, h) => PROMISE.test(w) && !ELSE_DATE.test(w) && !ARRIVED.test(w) && dated(h));
+  first(map.delivered ? 'promised' : 'delivered', (w, h) => PLAIN.test(w) && dated(h));
+  first('promised', (w, h) => PLAIN.test(w) && dated(h));
+  first('promised', (w, h) => GUESS.test(w) && !ELSE_DATE.test(w) && dated(h));
+  for (const re of REFS) first('ref', (w, h) => re.test(w) && !NOT_REF.test(w) && named(h));
+  first('carrier', (w, h) => CARRIES.test(w) && !NOT_NAME.test(w) && named(h));
+  // "State" may be Maharashtra: a status is known by what is in it
+  if (some?.length && map.status && !STATUS.test(wordsOf(map.status).replace(/\bstate\b/, ''))) if (!saysStatus(col(map.status))) map.status = '';
+  if (some?.length) first('status', (_w, h) => saysStatus(col(h)));
+  first('status', (w, h) => STATUS.test(w) && !/\bstate\b/.test(w) && named(h));
   return map;
+}
+/** The columns of a file as it was found, before a person changes any. */
+export const listGuess = (rows: string[][]): SheetMapping => { const t = listTable(rows); return listColumns(t.headers, t.records); };
+
+/** What a file is, when it is no list of shipments: said before anybody is asked for a column it does not have. */
+export function notList(rows: string[][]): { looksLike?: string; why: string; bring: string } | undefined {
+  const { headers, records } = listTable(rows);
+  const m = listColumns(headers, records);
+  const w = headers.map(wordsOf);
+  const bring = 'Bring a list with one row for each shipment, its promised delivery date and its actual delivery date. Most transport, courier and ERP systems export one.';
+  const step = headers.find((_h, i) => /\b(?:milestone|event|step|activity|scan|checkpoint)\b/.test(w[i]) && !/\b(?:date|time|no|id)\b/.test(w[i]));
+  const refs = m.ref ? new Set(records.map(({ r }) => refKey(r[m.ref] ?? ''))).size : 0;
+  if (step && refs && records.length >= refs * 1.5 && new Set(records.map(({ r }) => r[step])).size > 1)
+    return { looksLike: 'a tracking history', why: 'It has a row for each update and not one for each shipment.', bring };
+  if (m.promised && m.delivered) return undefined;
+  const dates = headers.filter((h) => h && share(records.slice(0, 400).map(({ r }) => (r[h] ?? '').trim()), IS_DATE) >= 0.5).length;
+  const any = (re: RegExp) => w.some((x) => re.test(x));
+  if (any(/\b(?:invoice|bill)\b/) && any(/\b(?:amount|total|taxable|gst|igst|cgst)\b/) && !m.promised && !m.delivered) return { looksLike: 'a list of bills', why: 'It has amounts, and no promised or actual delivery dates.', bring };
+  if (any(/\b(?:rate|tariff)\b/) && any(/\b(?:origin|from|lane|route)\b/) && !m.promised && !m.delivered) return { looksLike: 'a list of rates', why: 'It has prices, and no promised or actual delivery dates.', bring };
+  if (dates < 2) return { why: dates ? 'Only one of its columns holds dates, and both the promised and the actual delivery date are needed.' : 'None of its columns holds dates.', bring };
+  return undefined;
 }
 /** Every sheet of a file is offered; the one whose headings say most is read. */
 export function listSheet(sheets: readonly { name: string; rows: string[][] }[]): { name: string; rows: string[][] } | undefined {
-  const known = (rows: string[][]) => Object.values(listColumns(listTable(rows).headers)).filter(Boolean).length;
+  const known = (rows: string[][]) => Object.values(listGuess(rows)).filter(Boolean).length;
   return [...sheets].filter((s) => s.rows.length > 1).sort((a, b) => known(b.rows) - known(a.rows) || b.rows.length - a.rows.length)[0];
 }
 
@@ -109,15 +170,17 @@ export interface ListAnswers {
   order?: Order;
   /** is the promised column the day first promised? */
   promise?: 'first' | 'latest' | 'unsure';
-  /** rows with one reference, weeks apart */
+  /** rows with one reference and different promised days */
   rows?: 'separate' | 'one' | 'unsure';
+  /** the person says it is a list of shipments, whatever it looks like */
+  list?: 'yes';
 }
 export type LeftOut = 'noPromise' | 'repeated' | 'cancelled' | 'returned' | 'onTheWay' | 'beforePickup' | 'future' | 'far' | 'unreadable';
 export const LEFT_OUT: Record<LeftOut, string> = {
   noPromise: 'No promised date',
-  repeated: `One reference on rows more than ${REUSED_DAYS} days apart`,
-  cancelled: 'Cancelled, by its status',
-  returned: 'Returned or refused, by its status',
+  repeated: 'One reference on several rows with different promised days',
+  cancelled: 'Cancelled, by what its row says',
+  returned: 'Returned or refused, by what its row says',
   onTheWay: 'Has a delivery date, but its status says it has not arrived',
   beforePickup: 'Delivered before it was picked up',
   future: 'Has a delivery date that is still to come',
@@ -161,19 +224,38 @@ export interface ListRead {
   notDue: number;
   questions: Question[];
   errors: RowError[];
+  /** said beside the figure: what may make it too high or too low */
+  notes: string[];
   /** something in the file that no answer puts right: no late figure can be shown */
   trouble?: string;
   /** the last day anything was delivered: where the file ends */
   end: number | null;
 }
 const NONE = /^(?:-+|–|—|n\.?a\.?|n\/a|nil|null|none|pending|tbd|tba|awaited|not delivered|in transit|0|0000-00-00)$/i;
-const CANCELLED = /\b(?:cancel\w*|void\w*)\b/i;
-const RETURNED = /\b(?:rto|rts|return\w*|reject\w*|refused)\b/i;
-const ON_THE_WAY = /\b(?:in[ -]?transit|on the way|out for delivery|not (?:yet )?delivered|undelivered|pending|booked|planned|awaiting|yet to|dispatched|en route|departed|picked up)\b/i;
-const ESTIMATE = /\b(?:eta|edd|estimated?|expected|revised|latest|updated|current)\b/i;
+/** Said anywhere on a row, whichever columns are chosen. What is only denied ("not returned") is taken out first. */
+const DENIED = /\b(?:not|no|non|never|without|nor)[ -]+(?:been |yet |to be )?(?:returned?|returns|cancell?ed|cancellations?|rejected|rejections?|refused|refusal|rto)\b/gi;
+const CANCELLED = /\b(?:cancell?ed|cancell?ation|cancel|voided|void)\b/i;
+const RETURNED = /\b(?:rto(?! (?:charge|fine|tax|permit|check|fee|office|paper)\w*)|returned|return(?:ing)? to (?:origin|sender|shipper|consignor|warehouse|hub|depot|seller|vendor)|return (?:initiated|received|delivered|in transit|completed?|accepted)|refused|refusal|rejected|rejection|sent back|brought back)\b/i;
+/** A cell that is nothing but a code. */
+const CODE: [RegExp, Taken][] = [[/^(?:rto|rts|rtd|rtv|rtn|rtnd|rej|rejd)$/i, 'returned'], [/^(?:cnl|cncl|cnld|cxl|cxld|canc)$/i, 'cancelled']];
+/** Codes that are also other things (CAN is Canada), so only in a status. */
+const STATUS_CODE: [RegExp, Taken][] = [[/^(?:ret|return|returns|ref)$/i, 'returned'], [/^can$/i, 'cancelled']];
+const YES = /^(?:y|yes|true|t|x|✓|✔|done)$/i;
+type Taken = 'returned' | 'cancelled';
+/** A column that is about nothing but this: "Returned?", "RTO date", "Cancelled". */
+const flagOf = (h: string): Taken | undefined => {
+  const w = wordsOf(h);
+  if (/\b(?:returnable|charge\w*|amount|cost|fee|value|policy|window|by|due|address|reason|load|trip)\b/.test(w)) return undefined;
+  return /\b(?:return|returned|returns|rto|refused|rejected)\b/.test(w) ? 'returned' : /\bcancel\w*\b/.test(w) ? 'cancelled' : undefined;
+};
+const flagged = (c: string) => YES.test(c) || Number(c) > 0 || IS_DATE(c);
+/** A status that says plainly what became of the shipment; any other is named beside the figure. */
+const KNOWN = /\b(?:deliver\w*|dlvd?|del|dld|pod|complet\w*|closed?|ok|done|received|arrived|reached|signed|success\w*|late|delay\w*|on[ -]?time|early|unloaded|handed|accepted|short|damaged?|partial\w*)\b/i;
+const ON_THE_WAY = /\b(?:in[ -]?transit|on the way|out for delivery|not (?:yet )?delivered|undelivered|pending|booked|planned|awaiting|yet to|dispatched|en route|departed|picked up|lost|ofd|attempt(?:ed)?)\b/i;
+const ESTIMATE = (h: string) => /\b(?:eta|edd|est|estimated?|expected|revised|latest|updated|current)\b/.test(wordsOf(h)) && !/\b(?:original|first|initial|agreed|promis\w*|commit\w*)\b/.test(wordsOf(h));
 
 /** "Delivered, POD pending" has arrived; "Not delivered" has not. */
-const stillOut = (s: string) => ON_THE_WAY.test(s) && !/\bpod\b|\bdelivered\b/i.test(s.replace(/not (?:yet )?delivered|undelivered/gi, ''));
+const stillOut = (s: string) => { const t = s.replace(/_/g, ' '); return ON_THE_WAY.test(t) && !/\bpod\b|\bdelivered\b/i.test(t.replace(/not (?:yet )?delivered|undelivered/gi, '')); };
 
 interface Row {
   row: number;
@@ -182,15 +264,18 @@ interface Row {
   origin: string;
   destination: string;
   status: string;
+  taken?: Taken;
   promised?: number;
   delivered?: number;
   pickup?: number;
   bad?: true;
 }
 
+const TOTALS = /^(?:(?:sub|grand|overall|page|monthly|month)[ -]*)?totals?\b(?![ -]*[a-z]*\d)/i;
+
 /** `today`: the day the check is run, as a day number: nothing has been delivered after it. */
 export function readList(rows: string[][], m: SheetMapping, answers: ListAnswers, today: number): ListRead {
-  const out: ListRead = { rows: 0, shipments: 0, folded: 0, carriers: 0, judged: [], left: [], open: [], notDue: 0, questions: [], errors: [], end: null };
+  const out: ListRead = { rows: 0, shipments: 0, folded: 0, carriers: 0, judged: [], left: [], open: [], notDue: 0, questions: [], errors: [], notes: [], end: null };
   const { headers, records } = listTable(rows);
   const stop = (msg: string) => (out.errors.push({ row: 1, msg }), out);
   const twice = headers.find((h, i) => h && headers.indexOf(h) !== i && Object.values(m).includes(h));
@@ -198,6 +283,27 @@ export function readList(rows: string[][], m: SheetMapping, answers: ListAnswers
   const miss = missingFields(m, LIST_FIELDS);
   if (miss.length) return stop(`Missing columns: ${miss.join(', ')}`);
   const g = (r: Record<string, string>, k: string) => (m[k] ? (r[m[k]] ?? '').trim() : '');
+
+  // ---- what a row says of itself, by the file's own columns, so that no choice of a column can lose it
+  const auto = listColumns(headers, records);
+  const names = new Set(['ref', 'carrier', 'origin', 'destination', 'promised', 'delivered', 'pickup'].map((k) => auto[k]).filter(Boolean));
+  const flags = headers.flatMap((h) => { const f = h && !names.has(h) ? flagOf(h) : undefined; return f ? [[h, f] as const] : []; });
+  const texts = headers.filter((h) => h && !names.has(h));
+  const takenBack = (r: Record<string, string>): Taken | undefined => {
+    for (const [h, f] of flags) if (flagged((r[h] ?? '').trim())) return f;
+    const inStatus = [auto.status, m.status].map((h) => (h ? (r[h] ?? '').trim() : ''));
+    for (const c of inStatus) for (const [re, t] of STATUS_CODE) if (re.test(c)) return t;
+    for (const h of texts) {
+      const c = (r[h] ?? '').replace(/[_]+/g, ' ').trim();
+      if (!c || /^[\d.,]+$/.test(c)) continue;
+      for (const [re, t] of CODE) if (re.test(c)) return t;
+      const said = c.replace(DENIED, ' ');
+      if (RETURNED.test(said)) return 'returned';
+      if (CANCELLED.test(said)) return 'cancelled';
+    }
+    return undefined;
+  };
+  const statusOf = (r: Record<string, string>) => [...new Set([auto.status, m.status].filter(Boolean).map((h) => (r[h] ?? '').trim()).filter(Boolean))].join('; ');
 
   // ---- which way round the dates are
   const cells = records.flatMap(({ r }) => [g(r, 'promised'), g(r, 'delivered'), g(r, 'pickup')]);
@@ -229,13 +335,14 @@ export function readList(rows: string[][], m: SheetMapping, answers: ListAnswers
   for (const { row, r } of records) {
     const ref = g(r, 'ref');
     const dates = ['promised', 'delivered', 'pickup'].map((k) => g(r, k));
-    if (!ref && /^(?:sub ?-?total|grand total|total)\b/i.test(Object.values(r).find((v) => v.trim()) ?? '')) continue;
+    // the file's own totals, whichever column says so
+    if (TOTALS.test(ref) || (Object.values(r).some((v) => TOTALS.test(v.trim())) && !(dayOf(dates[0], 'dmy') ?? dayOf(dates[0], 'mdy')))) continue;
     out.rows++;
     if (!ref) {
       out.errors.push({ row, msg: 'no shipment reference' });
       continue;
     }
-    const x: Row = { row, ref, carrier: g(r, 'carrier'), origin: g(r, 'origin'), destination: g(r, 'destination'), status: g(r, 'status') };
+    const x: Row = { row, ref, carrier: g(r, 'carrier'), origin: g(r, 'origin'), destination: g(r, 'destination'), status: statusOf(r), taken: takenBack(r) };
     (['promised', 'delivered', 'pickup'] as const).forEach((k, i) => {
       if (!dates[i] || NONE.test(dates[i])) return;
       const d = dayOf(dates[i], order);
@@ -252,21 +359,22 @@ export function readList(rows: string[][], m: SheetMapping, answers: ListAnswers
   const by = new Map<string, Row[]>();
   const separate = answers.rows === 'separate';
   for (const x of all) {
-    // rows that agree on everything are one shipment even then
-    const k = separate ? `${refKey(x.ref)}|${x.promised}|${x.delivered ?? ''}` : refKey(x.ref);
+    // separate deliveries under one number are told apart by the day each was promised; what was promised together is still one
+    const k = separate ? `${refKey(x.ref)}|${x.promised ?? `on ${x.delivered ?? ''}`}` : refKey(x.ref);
     (by.get(k) ?? by.set(k, []).get(k)!).push(x);
   }
   const reused: string[] = [];
   const merged: { x: Row; rows: number[]; clash?: true }[] = [];
   for (const every of by.values()) {
     // a part that was cancelled is no part of the shipment, unless all of it was
-    const live = every.filter((r) => !CANCELLED.test(r.status));
+    const live = every.filter((r) => r.taken !== 'cancelled');
     const rs = live.length ? live : every;
-    const rows = every.map((r) => r.row);
+    const rows = rs.map((r) => r.row);
     const given = (k: 'promised' | 'delivered' | 'pickup') => rs.map((r) => r[k]).filter((d): d is number => d != null);
-    const when = given('promised').length ? given('promised') : given('delivered');
-    const spread = when.length > 1 ? Math.max(...when) - Math.min(...when) : 0;
-    if (spread > REUSED_DAYS) {
+    // different promised days may be four weekly deliveries on one order, or the legs of one journey: only the person knows. And a
+    // number used again, as a container's is, may have no promise on one of its rows
+    const far = given('delivered').length > 1 ? Math.max(...given('delivered')) - Math.min(...given('delivered')) : 0;
+    if (!separate && (new Set(given('promised')).size > 1 || far > REUSED_DAYS)) {
       reused.push(rs[0].ref);
       if (answers.rows !== 'one') {
         merged.push({ x: rs[0], rows, clash: true });
@@ -281,7 +389,7 @@ export function readList(rows: string[][], m: SheetMapping, answers: ListAnswers
       rows,
       x: {
         row: rs[0].row, ref: rs[0].ref, carrier: one((r) => r.carrier), origin: rs[0].origin, destination: last.destination,
-        status: rs.find((r) => RETURNED.test(r.status))?.status ?? rs.find((r) => stillOut(r.status))?.status ?? last.status,
+        status: rs.find((r) => stillOut(r.status))?.status ?? last.status, taken: rs.find((r) => r.taken)?.taken,
         ...(rs.some((r) => r.bad) ? { bad: true as const } : {}),
         promised: given('promised').length ? Math.max(...given('promised')) : undefined,
         delivered: given('delivered').length === rs.length ? Math.max(...given('delivered')) : undefined,
@@ -291,22 +399,25 @@ export function readList(rows: string[][], m: SheetMapping, answers: ListAnswers
   }
   out.shipments = merged.length;
   out.carriers = new Set(merged.map(({ x }) => x.carrier && carrierKey(x.carrier)).filter(Boolean)).size;
-  if (reused.length || separate)
+  if (reused.length || separate) {
+    const some = reused.length;
+    const is = some === 1;
     out.questions.push({
       id: 'rows',
-      holds: false,
-      why: reused.length ? `${reused.length.toLocaleString('en-IN')} reference${reused.length === 1 ? ' is' : 's are'} on rows more than ${REUSED_DAYS} days apart, such as ${reused[0]}.${answers.rows === 'one' ? '' : ` ${reused.length === 1 ? 'It is' : 'They are'} left out until you say.`}` : `Some references are on rows more than ${REUSED_DAYS} days apart.`,
+      // with many of them left out, what is left says little about the list
+      holds: !answers.rows && some * 10 > merged.length,
+      why: some ? `${some.toLocaleString('en-IN')} reference${is ? ' is' : 's are'} on several rows with different promised days, such as ${reused[0]}.${answers.rows === 'one' ? '' : ` ${is ? 'It is' : 'They are'} not judged until you say.`}` : 'Some references are on several rows with different promised days.',
       ask: 'What are the rows with one reference?',
-      answers: [['separate', 'Separate shipments'], ['one', 'Legs or parts of one shipment'], ['unsure', 'Not sure']],
+      answers: [['separate', 'Separate deliveries'], ['one', 'Legs or parts of one shipment'], ['unsure', 'Not sure']],
     });
+  }
 
   // ---- what each can be used for
   const ends = merged.filter(({ x, clash: c }) => !c && x.delivered != null && x.delivered <= today && !(x.promised != null && Math.abs(x.delivered - x.promised) > FAR_DAYS)).map(({ x }) => x.delivered!);
   out.end = ends.reduce<number | null>((a, d) => (a == null || d > a ? d : a), null);
   for (const { x, rows: at, clash: c } of merged) {
     const leave = (why: LeftOut) => void out.left.push({ ref: x.ref, rows: at, why });
-    if (CANCELLED.test(x.status)) leave('cancelled');
-    else if (RETURNED.test(x.status)) leave('returned');
+    if (x.taken) leave(x.taken);
     else if (c) leave('repeated');
     else if (x.bad) leave('unreadable');
     else if (x.promised == null) leave('noPromise');
@@ -322,18 +433,31 @@ export function readList(rows: string[][], m: SheetMapping, answers: ListAnswers
 
   // ---- is it a promise at all
   const exact = out.judged.filter((x) => x.after === 0).length;
-  const named = ESTIMATE.test(m.promised.replace(/[_-]+/g, ' '));
+  const named = ESTIMATE(m.promised);
   const same = out.judged.length >= SAME_MIN && exact * 2 > out.judged.length;
   if (named || same) {
     const a = answers.promise;
+    // a good carrier arrives on the day too, so many exact days are a note and not a stop
+    const holds = a === 'latest' || (named && a !== 'first');
     out.questions.unshift({
       id: 'promise',
-      holds: a !== 'first',
-      why: same ? `${exact.toLocaleString('en-IN')} of ${out.judged.length.toLocaleString('en-IN')} shipments were delivered on exactly the day in “${m.promised}”. That happens when the date is updated along the way.` : `“${m.promised}” sounds like an estimate, which may have been updated along the way.`,
+      holds,
+      why: named ? `“${m.promised}” sounds like an estimate, which may have been updated along the way.` : `${exact.toLocaleString('en-IN')} of ${out.judged.length.toLocaleString('en-IN')} shipments arrived on exactly the day in “${m.promised}”. That is good service, or a date that was updated along the way. If it was updated, more shipments were late than this shows.`,
       ask: `Is “${m.promised}” the day first promised?`,
       answers: [['first', 'Yes, as first promised'], ['latest', 'No, the latest estimate'], ['unsure', 'Not sure']],
-      ...(a === 'latest' || a === 'unsure' ? { stuck: 'Against a date that moves, a late shipment looks on time. So no late figure is shown. Choose the column with the day first promised, if the file has one.' } : {}),
+      ...(holds && a ? { stuck: 'Against a date that moves, a late shipment looks on time. So no late figure is shown. Choose the column with the day first promised, if the file has one.' } : {}),
     });
+  }
+
+  // ---- what may make the figure wrong, said beside it
+  const remarks = texts.some((h) => STATUS.test(wordsOf(h)) && !/\bstate\b/.test(wordsOf(h)) && records.some(({ r }) => (r[h] ?? '').trim()));
+  if (!auto.status && !m.status && !flags.length && !remarks) out.notes.push('We found no status column, so returned or cancelled shipments may be counted.');
+  const judgedRows = new Set(out.judged.flatMap((x) => x.rows));
+  const unknown = new Map<string, number>();
+  for (const x of all) if (judgedRows.has(x.row) && x.status && !KNOWN.test(x.status.replace(/_/g, ' ')) && x.status.length <= 24) unknown.set(x.status, (unknown.get(x.status) ?? 0) + 1);
+  if (unknown.size) {
+    const top = [...unknown].sort((a, b) => b[1] - a[1]);
+    out.notes.push(`We don’t know what ${top.length === 1 ? 'this status means' : 'these statuses mean'}: ${top.slice(0, 4).map(([t, k]) => `“${t}” (${k.toLocaleString('en-IN')})`).join(', ')}${top.length > 4 ? ` and ${top.length - 4} more` : ''}. If any means returned or cancelled, those shipments are counted.`);
   }
   return out;
 }
@@ -356,6 +480,8 @@ export interface ListScore {
   cell: Cell;
   /** of the late ones, the middle number of days after the promised day, with its range */
   middle: number | null;
+  /** the same in words: "half of them by 5 days or more", or "most by 1 day" where the middle is also the least */
+  halfBy: { most: boolean; days: number; orMore: boolean } | null;
   middleRange: [number, number] | null;
   worst: number;
   carriers: Group[];
@@ -388,7 +514,8 @@ export function scoreList(js: readonly Listed[]): ListScore {
     judged: js.length,
     late: n,
     cell: PAST_PROMISED.calc(lateRows(js.map((x) => x.after > 0))),
-    middle: n ? days[(n - 1) >> 1] : null,
+    middle: n ? (days[(n - 1) >> 1] + days[n >> 1]) / 2 : null,
+    halfBy: !n ? null : days[n >> 1] === days[0] ? { most: days.filter((d) => d === days[0]).length * 2 > n, days: days[0], orMore: false } : { most: false, days: days[n >> 1], orMore: true },
     middleRange: medianRange(days),
     worst: n ? days[n - 1] : 0,
     carriers: groups(js, (x) => (x.carrier ? { key: carrierKey(x.carrier), name: x.carrier } : null)),
@@ -437,5 +564,5 @@ export function listHeadline(s: ListScore): string {
   if (!s.judged) return 'No shipment in this list could be judged.';
   if (s.judged === 1) return `The one shipment that could be judged arrived ${s.late ? `${many(s.worst, 'day')} after` : 'by'} the promised day.`;
   if (!s.late) return `None of the ${many(s.judged, 'shipment')} arrived after the promised day.`;
-  return `${n0(s.late)} of ${many(s.judged, 'shipment')} arrived after the promised day${s.late > 2 ? `, half of them by ${many(s.middle!, 'day')} or more` : ''}.`;
+  return `${n0(s.late)} of ${many(s.judged, 'shipment')} arrived after the promised day${s.late > 2 ? `, ${s.halfBy!.most ? 'most' : 'half of them'} by ${many(s.halfBy!.days, 'day')}${s.halfBy!.orMore ? ' or more' : ''}` : ''}.`;
 }

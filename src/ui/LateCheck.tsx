@@ -7,7 +7,7 @@
 //
 // What a list can't show is said, not hinted at: it doesn't say what anybody knew on a day, so nothing here speaks of a warning.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { dayText, held, LEFT_OUT, LIST_FIELDS, LIST_MIN, listColumns, listHeadline, listSheet, listTable, overdueByDay, overdueOn, readList, readText, scoreList, type Group, type LeftOut, type ListAnswers, type Listed, type ListRead, type ListScore, type Question } from '@/kernel/pastlist';
+import { dayText, held, LEFT_OUT, LIST_FIELDS, LIST_MIN, listGuess, listHeadline, listSheet, listTable, notList, overdueByDay, overdueOn, readList, readText, scoreList, type Group, type LeftOut, type ListAnswers, type Listed, type ListRead, type ListScore, type Question } from '@/kernel/pastlist';
 import { LIST_SAMPLE_NAME, sampleList } from '@/kernel/pastlistsample';
 import { PAST_PROMISED } from '@/kernel/metrics';
 import { missingFields, type SheetMapping, type SheetSpec } from '@/kernel/sheets';
@@ -76,7 +76,9 @@ export function LateCheck({ now, samples, words, onUpdates }: { now: number; sam
   }, [now, st.simulated]);
   const headers = useMemo(() => (st.rows ? listTable(st.rows).headers.filter(Boolean) : []), [st.rows]);
   const missing = st.rows ? missingFields(st.map, LIST_FIELDS) : [];
-  const read = useMemo(() => (st.rows && !missingFields(st.map, LIST_FIELDS).length ? readList(st.rows, st.map, st.answers, today) : null), [st.rows, st.map, st.answers, today]);
+  // what it looks like is advice: the person has the last word, and choosing a column is a way of saying it
+  const other = useMemo(() => (st.rows && !st.answers.list ? notList(st.rows) : undefined), [st.rows, st.answers.list]);
+  const read = useMemo(() => (st.rows && !other && !missingFields(st.map, LIST_FIELDS).length ? readList(st.rows, st.map, st.answers, today) : null), [st.rows, st.map, st.answers, today, other]);
   const waits = !!read && held(read);
   const broken = read && !read.shipments ? read.errors[0]?.msg : undefined;
 
@@ -90,7 +92,7 @@ export function LateCheck({ now, samples, words, onUpdates }: { now: number; sam
       if (mine !== turn.current) return;
       if (!sheet) return setErr(`${f.name} has no rows under its headings. Choose the file with the list of shipments.`);
       // a person's own file never stands under the made-up company's name
-      set({ ...NOTHING, who: kept.simulated ? '' : kept.who, name: f.name, rows: sheet.rows, map: listColumns(listTable(sheet.rows).headers) });
+      set({ ...NOTHING, who: kept.simulated ? '' : kept.who, name: f.name, rows: sheet.rows, map: listGuess(sheet.rows) });
     } catch {
       if (mine === turn.current) setErr('This file could not be read. Save it as an Excel (.xlsx) or CSV file, then choose it again.');
     } finally {
@@ -100,7 +102,7 @@ export function LateCheck({ now, samples, words, onUpdates }: { now: number; sam
   const sample = () => {
     setErr(null);
     const rows = sampleList(now).rows;
-    set({ ...NOTHING, who: LIST_SAMPLE_NAME, name: 'made-up-shipments.csv', rows, map: listColumns(listTable(rows).headers), simulated: true });
+    set({ ...NOTHING, who: LIST_SAMPLE_NAME, name: 'made-up-shipments.csv', rows, map: listGuess(rows), simulated: true });
   };
   const clear = () => {
     turn.current++;
@@ -112,25 +114,27 @@ export function LateCheck({ now, samples, words, onUpdates }: { now: number; sam
   // what needs an answer comes to the person, and then the answer does
   const need = useRef<HTMLDivElement>(null);
   const answer = useRef<HTMLDivElement>(null);
-  const stage = !st.rows ? '' : missing.length || broken ? 'columns' : waits ? 'question' : 'answer';
-  const was = useRef({ stage, rows: st.rows });
+  const stage = !st.rows ? '' : other || missing.length || broken ? 'columns' : waits ? 'question' : 'answer';
+  const sub = other ? 'other' : '';
+  const was = useRef({ stage: stage + sub, rows: st.rows });
   useEffect(() => {
     const before = was.current;
-    was.current = { stage, rows: st.rows };
-    if (!stage || (before.stage === stage && before.rows === st.rows)) return;
+    was.current = { stage: stage + sub, rows: st.rows };
+    if (!stage || (before.stage === stage + sub && before.rows === st.rows)) return;
     const el = stage === 'answer' ? answer.current : need.current;
     if (!el) return;
     el.scrollIntoView({ block: stage === 'answer' || el.getBoundingClientRect().height > innerHeight - 80 ? 'start' : 'center' });
     el.focus({ preventScroll: true });
-  }, [stage, st.rows]);
+  }, [stage, sub, st.rows]);
 
-  const onMap = (map: SheetMapping) => set({ ...st, ...chooseColumn(st, map), answers: {} });
+  const onMap = (map: SheetMapping) => set({ ...st, ...chooseColumn(st, map), answers: { list: 'yes' } });
   const select = (key: string) => {
     const f = LIST_FIELDS.find((x) => x.key === key)!;
     return <ColumnSelect key={key} field={f} headers={headers} map={st.map} wrong={f.required && !st.map[key]} onMap={onMap} />;
   };
   const label = (key: string) => LIST_FIELDS.find((f) => f.key === key)!.label.toLowerCase();
   const need_ = LIST_FIELDS.filter((f) => f.required && !st.map[f.key]).map((f) => f.key);
+  const asks = (qs: Question[]) => qs.map((q) => <Ask key={q.id} q={q} value={st.answers[q.id]} onAnswer={(v) => set({ ...st, answers: { ...st.answers, [q.id]: v } })} />);
   const used = (key: string) => <b className="font-semibold">{st.map[key]}</b>;
 
   return (
@@ -188,11 +192,22 @@ export function LateCheck({ now, samples, words, onUpdates }: { now: number; sam
             ))}
           </div>
         )}
-        {loaded && (missing.length > 0 || broken) && (
+        {loaded && other && (
+          <div ref={need} tabIndex={-1} className="max-w-[70ch] space-y-2 outline-none" data-testid="list-other">
+            <p className="text-body font-medium">{other.looksLike ? `This looks like ${other.looksLike}.` : 'This does not look like a list of shipments.'}</p>
+            <p className="text-body">
+              {other.why} {other.bring}
+            </p>
+            <Btn kind="line" className="max-sm:!min-h-11" onClick={() => set({ ...st, answers: { ...st.answers, list: 'yes' } })}>
+              It is a list of shipments
+            </Btn>
+          </div>
+        )}
+        {loaded && !other && (missing.length > 0 || broken) && (
           <div ref={need} tabIndex={-1} className="space-y-3 outline-none" data-testid="list-columns">
             {missing.length > 0 ? (
               <p className="max-w-[70ch] text-body" role="status">
-                {need_.length === 3 && 'This does not look like a list of shipments. '}We looked for {need_.map(label).join(need_.length > 2 ? ', ' : ' and ')} in the headings of {st.name} and did not find {need_.length === 1 ? 'it' : 'them'}. Choose the column that holds {need_.length === 1 ? 'it' : 'each'}, or choose another file.
+                We looked for {need_.map(label).join(need_.length > 2 ? ', ' : ' and ')} in the headings of {st.name} and did not find {need_.length === 1 ? 'it' : 'them'}. Choose the column that holds {need_.length === 1 ? 'it' : 'each'}, or choose another file.
               </p>
             ) : (
               <p className="text-body text-red" role="alert">
@@ -202,26 +217,26 @@ export function LateCheck({ now, samples, words, onUpdates }: { now: number; sam
             <div className="grid max-w-[640px] gap-x-3 gap-y-2 sm:grid-cols-2">{(need_.length ? need_ : ['ref', 'promised', 'delivered']).map(select)}</div>
           </div>
         )}
-        {loaded && (
+        {loaded && !other && (
           <details>
             <summary className="cursor-pointer text-small text-muted underline underline-offset-2">{missing.length ? 'More columns' : 'Change a column'}</summary>
             <div className="mt-2 grid max-w-[900px] gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">{LIST_FIELDS.filter((f) => !need_.includes(f.key)).map((f) => select(f.key))}</div>
           </details>
         )}
-        {read && !broken && (read.trouble || read.questions.length > 0) && (
-          <div ref={waits ? need : undefined} tabIndex={-1} className="space-y-2 outline-none" data-testid="list-questions">
+        {read && !broken && (read.trouble || waits) && (
+          <div ref={need} tabIndex={-1} className="space-y-2 outline-none" data-testid="list-questions">
             {read.trouble && (
               <p className="max-w-[80ch] rounded-card border border-line bg-amberbg px-4 py-3 text-body" role="alert">
                 {read.trouble} No figure is shown.
               </p>
             )}
-            {!read.trouble && read.questions.map((q) => <Ask key={q.id} q={q} value={st.answers[q.id]} onAnswer={(v) => set({ ...st, answers: { ...st.answers, [q.id]: v } })} />)}
+            {!read.trouble && asks(read.questions)}
           </div>
         )}
       </section>
       {read && !waits && !broken && (
         <div ref={answer} tabIndex={-1} className="outline-none">
-          <Answer key={`${st.name}|${read.judged.length}|${read.judged[0]?.promised}`} read={read} st={st} words={words} onWho={(who) => set({ ...st, who })} onUpdates={onUpdates} />
+          <Answer key={`${st.name}|${read.judged.length}|${read.judged[0]?.promised}`} read={read} asks={asks(read.questions)} st={st} words={words} onWho={(who) => set({ ...st, who })} onUpdates={onUpdates} />
         </div>
       )}
     </div>
@@ -232,10 +247,10 @@ function Ask({ q, value, onAnswer }: { q: Question; value?: string; onAnswer: (v
   return (
     <div role="group" aria-labelledby={`ask-${q.id}`} className="max-w-[80ch] rounded-card border border-line bg-raise px-4 py-3" data-testid={`ask-${q.id}`}>
       <p className="text-small text-muted">{q.why}</p>
-      <p id={`ask-${q.id}`} className="mt-0.5 text-body font-medium">
+      <p id={`ask-${q.id}`} className="mt-0.5 text-body font-medium print:hidden">
         {q.ask}
       </p>
-      <div className="mt-2 flex flex-wrap gap-2">
+      <div className="mt-2 flex flex-wrap gap-2 print:hidden">
         {q.answers.map(([v, text]) => (
           <button key={v} type="button" aria-pressed={value === v} onClick={() => onAnswer(v)} className={cx('min-h-9 rounded-control border px-3 text-body font-medium max-sm:min-h-11', value === v ? 'border-ink bg-ink text-bg' : 'border-line bg-panel hover:bg-hover')}>
             {text}
@@ -251,7 +266,7 @@ function Ask({ q, value, onAnswer }: { q: Question; value?: string; onAnswer: (v
   );
 }
 
-function Answer({ read, st, words, onWho, onUpdates }: { read: ListRead; st: Kept; words: LateWords; onWho: (v: string) => void; onUpdates?: () => void }) {
+function Answer({ read, asks, st, words, onWho, onUpdates }: { read: ListRead; /** questions that do not hold the figure: beside it */ asks: ReactNode; st: Kept; words: LateWords; onWho: (v: string) => void; onUpdates?: () => void }) {
   const page = useRef<HTMLDivElement>(null);
   const s = useMemo(() => scoreList(read.judged), [read]);
   const not = read.left.length + read.open.length + read.notDue;
@@ -273,12 +288,24 @@ function Answer({ read, st, words, onWho, onUpdates }: { read: ListRead; st: Kep
             After the promised day means delivered on a later date than promised, by the dates in your file. Times are not used, and nothing is allowed for.
           </p>
         </header>
+        {read.notes.length > 0 && (
+          <div className="mt-2 max-w-[80ch] rounded-card border border-line bg-amberbg px-4 py-2 text-body" data-testid="list-notes">
+            {read.notes.map((x) => (
+              <p key={x}>{x}</p>
+            ))}
+          </div>
+        )}
         <div className="my-3 grid grid-cols-2 rounded-card border border-line md:grid-cols-4 [&>div:nth-child(2)]:max-md:border-r-0 [&>div:nth-child(n+3)]:max-md:border-t [&>div:nth-child(n+3)]:max-md:border-line max-sm:[&>div]:px-3" data-testid="list-figures">
           <Stat label={PAST_PROMISED.name} value={n0(s.late)} sub={range || 'nothing to judge'} tone={s.late ? 'red' : undefined} />
           <Stat label="Judged" value={n0(s.judged)} sub="shipments with both dates" />
-          <Stat label="Typical days late" value={s.middle == null ? 'None' : n0(s.middle)} sub={s.middle == null ? 'none was late' : `the middle of the late ones; the longest was ${n0(s.worst)}`} />
+          <Stat label="Typical days late" value={s.middle == null ? 'None' : s.middle.toLocaleString('en-IN')} sub={s.middle == null ? 'none was late' : `the middle of the late ones; the longest was ${n0(s.worst)}`} />
           <Stat label="Not judged" value={n0(not)} sub={not ? 'the reasons are below' : 'every shipment was judged'} />
         </div>
+        {read.questions.length > 0 && (
+          <div className="mb-3 space-y-2" data-testid="list-questions">
+            {asks}
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-2 border-b border-line pb-4 print:hidden">
           <Btn kind="solid" className="max-sm:!min-h-11" onClick={() => printEl(page.current)}>
             Print or save as PDF
@@ -511,7 +538,7 @@ const sheet = (r: ListRead, s: ListScore, who: string, simulated: boolean): Shee
   audience: 'internal',
   simulated,
   dataLine: 'From your own shipment list, read in the browser and not stored by 4PL OS.',
-  note: [listHeadline(s), 'After the promised day means delivered on a later date than promised, by the dates in the file.', r.open.length ? `${many(r.open.length, 'shipment')} with no delivery date and a promised day that has passed: not counted as late.` : '', simulated ? 'Made-up list, for practice.' : ''].filter(Boolean).join(' '),
+  note: [listHeadline(s), 'After the promised day means delivered on a later date than promised, by the dates in the file.', ...r.notes, r.open.length ? `${many(r.open.length, 'shipment')} with no delivery date and a promised day that has passed: not counted as late.` : '', simulated ? 'Made-up list, for practice.' : ''].filter(Boolean).join(' '),
   columns: [
     { key: 'ref', label: 'Shipment' },
     { key: 'carrier', label: 'Carrier' },

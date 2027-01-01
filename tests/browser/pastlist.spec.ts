@@ -75,7 +75,7 @@ test('a company’s own list on a phone: read, answered, counted once, and kept 
   await expect(headline(p)).toBeInViewport({ ratio: 1 });
   await expect(p.getByTestId('list-figures')).toBeInViewport({ ratio: 1 });
   await expect(p.getByTestId('list-open')).toContainText('1 shipment has no delivery date, and the promised day has passed. Did it arrive?');
-  await expect(p.getByTestId('list-left')).toContainText('1: cancelled, by its status');
+  await expect(p.getByTestId('list-left')).toContainText('1: cancelled, by what its row says');
   await expect(report(p).getByRole('table', { name: 'By carrier' })).toContainText('Too few to compare');
   if (shots) await p.screenshot({ path: `${shots}/list-own-390.png` });
   await p.waitForTimeout(1500);
@@ -118,15 +118,34 @@ test('in doubt it asks, and shows no figure until it is answered', async ({ app 
   await expect(report(p)).toHaveCount(0);
   await questions.getByRole('button', { name: '3 Apr 2026' }).click();
   await expect(headline(p)).toContainText('2 days after the promised day');
-  // a reference used again months later is left out, and the rest is answered
-  await file(p).setInputFiles(csv('legs.csv', 'Ref,Promised date,Delivered on\nA,2026-06-03,2026-06-05\nA,2026-11-10,2026-11-10\nB,2026-11-03,2026-11-03\nC,2026-11-03,2026-11-04'));
-  await expect(headline(p)).toHaveText('1 of 2 shipments arrived after the promised day.');
-  await questions.getByRole('button', { name: 'Separate shipments' }).click();
-  await expect(headline(p)).toHaveText('2 of 4 shipments arrived after the promised day.');
-  // a file of something else: what was looked for, and another file
-  await file(p).setInputFiles(csv('junk.csv', 'Name,City\nRavi,Pune'));
-  await expect(p.getByTestId('list-columns')).toContainText('This does not look like a list of shipments. We looked for shipment reference, promised delivery date, actual delivery date in the headings of junk.csv');
-  await expect(p.getByTestId('list-columns').locator('select')).toHaveCount(3);
+  // several deliveries on one order: asked, since folding them could hide a late one
+  await file(p).setInputFiles(csv('order7.csv', 'PO number,Promised date,Delivered on\nA,2026-11-03,2026-11-06\nA,2026-11-10,2026-11-10\nB,2026-11-03,2026-11-03'));
+  await expect(questions).toContainText('What are the rows with one reference?');
   await expect(report(p)).toHaveCount(0);
+  await questions.getByRole('button', { name: 'Separate deliveries' }).click();
+  await expect(headline(p)).toHaveText('1 of 3 shipments arrived after the promised day.');
+  // a good carrier is not stopped: the question stands beside the figure
+  await file(p).setInputFiles(csv('good.csv', `Ref,Promised date,Delivered on\n${Array.from({ length: 20 }, (_, i) => `G${i},2026-11-${10 + (i % 9)},2026-11-${10 + (i % 9) + (i === 3 ? 2 : 0)}`).join('\n')}`));
+  await expect(headline(p)).toHaveText('1 of 20 shipments arrived after the promised day.');
+  await expect(questions).toContainText('If it was updated, more shipments were late than this shows.');
+  await expect(report(p).getByTestId('list-questions'), 'beside the figure').toHaveCount(1);
+  await questions.getByRole('button', { name: 'No, the latest estimate' }).click();
+  await expect(questions).toContainText('So no late figure is shown.');
+  await expect(report(p)).toHaveCount(0);
+  await questions.getByRole('button', { name: 'Yes, as first promised' }).click();
+  await expect(headline(p)).toHaveText('1 of 20 shipments arrived after the promised day.');
+  await expect(p.getByTestId('list-notes')).toContainText('We found no status column, so returned or cancelled shipments may be counted.');
+  if (shots) await p.screenshot({ path: `${shots}/list-note-390.png` });
+  // a file of something else: said first, with what to bring, and the person has the last word
+  const other = p.getByTestId('list-other');
+  await file(p).setInputFiles(csv('bills.csv', 'Bill No,Transporter,Bill Date,Amount\nA,X,2026-11-03,500'));
+  await expect(other).toContainText('This looks like a list of bills.');
+  await expect(p.getByRole('region', { name: 'Shipment list' }).locator('select:visible')).toHaveCount(0);
+  await expect(report(p)).toHaveCount(0);
+  if (shots) await p.screenshot({ path: `${shots}/list-other-390.png` });
+  await other.getByRole('button', { name: 'It is a list of shipments' }).click();
+  await expect(p.getByTestId('list-columns')).toContainText('We looked for');
+  await expect(p.getByTestId('list-columns')).toContainText('in the headings of bills.csv');
+  await expect(p.getByTestId('list-columns')).toBeFocused();
   expect(app.errors).toEqual([]);
 });
