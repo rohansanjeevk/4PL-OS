@@ -4,6 +4,7 @@ import { LOC, MODE_LABEL, PARTIES, PARTY } from '@/kernel/ref';
 import type { Mode } from '@/kernel/types';
 import { backtest, filterAllocationLanes, filterLaneWeeks, laneWeek, penaltiesIncurred, projectAllocations, sampleAllocations, weeklyVolumes, weekStart, WEEK, type Allocation, type AllocationLaneQueue, type LaneWeekQueue } from '@/kernel/allocation';
 import { Btn, cx, Empty, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { planSource, projectDemand, siteIndex } from '@/kernel/demand';
 import { wholeInr as inr } from './numberwords';
 
@@ -32,7 +33,13 @@ export function AllocationsView() {
   }, [vols, allocations, thisWeek]);
   const [sel, setSel] = useState('');
   const [queue, setQueue] = useState<AllocationLaneQueue>('all');
-  const shown = filterAllocationLanes(lanes, allocations, queue);
+  const queueOptions: readonly QueueOption<AllocationLaneQueue>[] = [
+    ['minimum', 'With a minimum', 'Queue: forecast lanes with a minimum', filterAllocationLanes(lanes, allocations, 'minimum').length],
+    ['held', 'Space held', 'Queue: forecast lanes with space held', filterAllocationLanes(lanes, allocations, 'held').length],
+    ['none', 'No space held', 'Queue: forecast lanes with no space held', filterAllocationLanes(lanes, allocations, 'none').length],
+    ['all', 'All lanes', 'Queue: every forecast lane', lanes.length],
+  ];
+  const shown = queueShown(lanes, filterAllocationLanes(lanes, allocations, queue), queueOptions.map((o) => o[3]));
   const lane = shown.some((l) => l.key === sel) ? sel : shown.find((l) => allocations.some((a) => a.laneKey === l.key))?.key ?? shown[0]?.key ?? lanes[0]?.key ?? '';
   const weeks = useMemo(() => Array.from({ length: 9 }, (_, i) => laneWeek(lane, thisWeek + (i - 4) * WEEK, vols, allocations, thisWeek)), [lane, vols, allocations, thisWeek]);
   const [weekQueue, setWeekQueue] = useState<LaneWeekQueue>('all');
@@ -78,23 +85,7 @@ export function AllocationsView() {
             ))}
           </select>
       </PageHead>
-      <div className="flex flex-wrap items-center gap-1 px-5 pt-2">
-        {(
-          [
-            ['minimum', 'With a minimum'],
-            ['held', 'Space held'],
-            ['none', 'No space held'],
-            ['all', 'All lanes'],
-          ] as const
-        ).map(([v, label]) => (
-          <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-            {label}
-          </button>
-        ))}
-        <span className="ml-auto text-[12px] text-muted" data-testid="alloc-queue-count">
-          {shown.length} of {lanes.length} shown
-        </span>
-      </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={lanes.length} shown={shown.length} groupLabel="Forecast lane queue" countTestId="alloc-queue-count" className="px-5 pt-2" />
       {!shown.length && <p className="px-5 py-2 text-[12.5px] text-muted">No lanes in this queue.</p>}
       <div className="border-b border-line px-5 pb-3 pt-2">
         <p className="mt-1 text-[12.5px]" data-testid="alloc-summary">
