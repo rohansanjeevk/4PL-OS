@@ -41,6 +41,7 @@ import { openTab } from './paths';
 import { useUi } from './Shell';
 import { useAgreed } from './useAgreed';
 import { abs, rel } from './format';
+import { PracticeSpotCeiling } from './PracticeSpotCeiling';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
@@ -407,6 +408,7 @@ function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: Re
           </tbody>
         </table>
       )}
+      <PracticeSpotCeiling offer={o} load={load} />
       {habits && o.status === 'open' && ranked.length > 0 && (
         <habits.BidHabits offer={o} loadRef={load.ref} onAskFirst={setAskFirst} />
       )}

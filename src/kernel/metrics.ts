@@ -1612,3 +1612,12 @@ export function turnedOut(chosen: { good: number; n: number }, other: { good: nu
 
 export { practiceDutyFeeRate } from './dutyfinpracticerate';
 export const PRACTICE_DUTY_FEE_RATE_DEFINITION = 'The illustrative full fee divided by the practice amount, multiplied by 365 over the term in days and by 100. This is simple annualisation, not APR or a loan.';
+
+/** Internal sample-bid count against one recorded practice ceiling; not award eligibility. */
+export const PRACTICE_SPOT_CEILING_DEFINITION = { name: 'Simulated sample bids at or below ceiling', definition: 'For an open offer on the selected simulated load, count current sample bids recorded by the view time whose INR amount is at or below the valid recorded ceiling. The count does not establish award eligibility or a market rate.', internal: true } as const;
+export function practiceSpotCeiling(offer: SpotOfferState, load: Pick<LoadState, 'id' | 'simulated'>, now: number, canSimulate: boolean, teamKind: TeamKind, canViewCosts: boolean) {
+  const rates = practiceSpotSampleRates(offer, load, now, canSimulate, teamKind, canViewCosts);
+  if (!rates) return null;
+  const ceiling = offer.ceilingInr;
+  return { count: rates.length, atOrBelow: typeof ceiling === 'number' && Number.isFinite(ceiling) && ceiling > 0 ? rates.filter((r) => r <= ceiling).length : null };
+}

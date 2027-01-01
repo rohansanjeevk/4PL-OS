@@ -278,6 +278,8 @@ In sandbox robot replay, order ID values reported by multiple robots can be revi
 
 The sandbox duty-financing example also shows the full quoted fee as a simple annualised percentage. This is practice arithmetic, not APR or a loan.
 
+In sandbox spot practice, internal 4PL operators can compare simulated sample bids with the recorded ceiling. This does not establish award eligibility or a market rate.
+
 ## Run it
 
 ```bash
