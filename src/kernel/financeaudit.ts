@@ -370,6 +370,23 @@ const disputeCases = (inv: InvoiceState, st: FinanceState) => casesFromInvoice({
 
 /** What needs judgement first, plain approvals last. */
 export const STEP_ORDER: FinanceStep[] = ['escalate', 'settle', 'accept', 'counter', 'dispute', 'question', 'follow', 'chase', 'approve'];
+/** The queues the Finance desk list filters by (#2088). Needs attention is a step needing judgement, or one where a
+ *  credit is already in hand to record, answer or match; the other four queues partition the steps. */
+export type FinanceStepQueue = 'attention' | 'judgement' | 'credit' | 'asking' | 'approve' | 'all';
+export function filterFinanceSteps<T extends { step: FinanceStep }>(rows: readonly T[], queue: FinanceStepQueue): T[] {
+  if (queue === 'all') return [...rows];
+  return rows.filter((r) =>
+    queue === 'attention'
+      ? r.step === 'escalate' || r.step === 'accept' || r.step === 'counter' || r.step === 'settle'
+      : queue === 'judgement'
+        ? r.step === 'escalate'
+        : queue === 'credit'
+          ? r.step === 'follow' || r.step === 'accept' || r.step === 'settle'
+          : queue === 'asking'
+            ? r.step === 'dispute' || r.step === 'question' || r.step === 'counter' || r.step === 'chase'
+            : r.step === 'approve',
+  );
+}
 /** Finance's next step for every invoice that has one: at most one each, what needs judgement first. */
 const proposalsByState = new WeakMap<FinanceState, Map<number, { invoices: FinanceState['invoices']; out: FinanceProposal[] }>>();
 /** Every invoice's next step at one moment, worked out once for that state:

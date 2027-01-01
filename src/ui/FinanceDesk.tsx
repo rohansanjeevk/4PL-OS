@@ -7,7 +7,7 @@ import { PARTY } from '@/kernel/ref';
 import { CHARGE_LABEL, DEFAULT_TOLERANCES, TOL_CODES, money, projectTolerances, toleranceEvent, withArchived, type ChargeCode, type InvoiceState, type Tolerances } from '@/kernel/audit';
 import { projectRecoveries } from '@/kernel/recovery';
 import { projectEua } from '@/kernel/eucarbon';
-import { STEP_LABEL, STEP_ORDER, financeProposals, followed, projectThreads, replyEvent, simulatedReply, type FinanceState, type FinanceStep, type Letter, type Thread } from '@/kernel/financeaudit';
+import { STEP_LABEL, STEP_ORDER, filterFinanceSteps, financeProposals, followed, projectThreads, replyEvent, simulatedReply, type FinanceState, type FinanceStep, type FinanceStepQueue, type Letter, type Thread } from '@/kernel/financeaudit';
 import { aloneToday, comparedCases, isStopped, limitsOf, modeOf, projectAgents, waitingFor, type BookedProposal } from '@/kernel/agents/book';
 import { DUTIES } from '@/kernel/agents/registry';
 import { MODE_LABEL } from '@/kernel/agents/contract';
@@ -29,6 +29,7 @@ export function FinanceDesk() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [sel, setSel] = useState<string | null>(null);
+  const [queue, setQueue] = useState<FinanceStepQueue>('all');
   const mode = modeOf(book, DUTY);
   const stopped = isStopped(book, DUTY);
   const waiting = waitingFor(book, DUTY).sort((a, b) => STEP_ORDER.indexOf(stepOf(a)) - STEP_ORDER.indexOf(stepOf(b)) || (b.moneyInr ?? 0) - (a.moneyInr ?? 0) || a.id.localeCompare(b.id));
@@ -39,7 +40,9 @@ export function FinanceDesk() {
     if (window.innerWidth < 768) requestAnimationFrame(() => detail.current?.scrollIntoView({ block: 'start' }));
   };
   const partyOf = (p: BookedProposal) => nameOf(k.invoices.find((i) => i.id === p.target.id)?.partyId ?? '');
-  const cur = waiting.find((p) => p.id === sel) ?? waiting[0];
+  const shownIds = new Set(filterFinanceSteps(waiting.map((p) => ({ id: p.id, step: stepOf(p) })), queue).map((x) => x.id));
+  const shown = waiting.filter((p) => shownIds.has(p.id));
+  const cur = shown.find((p) => p.id === sel) ?? shown[0];
   const followedInvoices = k.invoices.filter((i) => i.dispute || st.threads.get(i.id)?.asked.length).sort((a, b) => Number(isDone(a)) - Number(isDone(b)) || (b.dispute?.at ?? 0) - (a.dispute?.at ?? 0));
   const open = followedInvoices.filter((i) => !isDone(i)).length;
   const lim = limitsOf(book, DUTY);
@@ -106,9 +109,30 @@ export function FinanceDesk() {
           )}
         </section>
       ) : waiting.length ? (
+        <>
+        <div className="flex flex-wrap items-center gap-1 px-5 pt-3">
+          {(
+            [
+              ['attention', 'Needs attention', 'Queue: finance steps needing a look'],
+              ['judgement', 'Needs judgement', 'Queue: finance steps needing judgement'],
+              ['credit', 'Credit coming back', 'Queue: finance steps following a credit back'],
+              ['asking', 'Asking the carrier', 'Queue: finance steps asking or chasing the carrier'],
+              ['approve', 'Approve to pay', 'Queue: finance steps approving an invoice to pay'],
+              ['all', 'All steps', 'Queue: every finance step waiting'],
+            ] as const
+          ).map(([v, label, aria]) => (
+            <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto text-[12px] text-muted" data-testid="finance-queue-count">
+            {shown.length} of {waiting.length} shown
+          </span>
+        </div>
+        {!shown.length && <p className="px-5 py-2 text-[12.5px] text-muted">No steps in this queue.</p>}
         <section className="mt-3 grid grid-cols-1 border-t border-line md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
           <ul className="scroll-y max-h-[320px] border-b border-line md:max-h-[560px] md:border-b-0 md:border-r" aria-label="Steps waiting">
-            {waiting.map((p) => (
+            {shown.map((p) => (
               <li key={p.id}>
                 <button onClick={() => pick(p.id)} aria-pressed={p.id === cur?.id} className={cx('w-full border-b border-line2 px-5 py-2 text-left hover:bg-hover', p.id === cur?.id && 'bg-sel')}>
                   <span className="flex flex-wrap items-baseline justify-between gap-x-3 text-body">
@@ -125,6 +149,7 @@ export function FinanceDesk() {
           </ul>
           <div ref={detail} className="min-w-0">{cur && <Decide key={cur.id} p={cur} letter={financeProposals(st, k.now).find((x) => x.id === cur.key)?.letter} busy={busy} act={act} />}</div>
         </section>
+        </>
       ) : (
         <p className="px-5 py-3 text-body text-muted">Every invoice is decided, held for its delivery proof, or waiting on the carrier.</p>
       )}
