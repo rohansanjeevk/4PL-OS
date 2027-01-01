@@ -15,3 +15,5 @@
 - An estimate, a ledger with no bill numbers and a statement are named for what they are, with the export to bring instead. A file's own total rows are left out with a note, and nothing is asked of the person.
 - When no price could be checked and nothing was found, the first line says so, and does not read as a clean bill of health.
 - Worth a look, and never claimed: one number written two ways at one amount, a tax that is not the rate its own row names, and a credit note entered as a plus. Quantity times rate is held against the amount where the two columns give it on most rows.
+- **A repeat is claimed only when nothing in the file argues against it.** It is listed as worth a look, with the reason and no amount, when the carrier has a minus entry of about that size, a row of that number could not be read, the amount or the financial year differs, a row says it was cancelled or revised, the currency is in doubt, or the amount runs on like a balance. No money is asked for on a minus entry, and a cancellation under another reference takes its bill with it.
+- Where a file has an amount in another currency and the same amount in rupees, the rupees are used.

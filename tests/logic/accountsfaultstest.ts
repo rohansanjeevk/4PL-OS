@@ -172,7 +172,7 @@ ok('one that charges what it says is not', !says('5', '50').asked && !says('18',
 
 // ---- a credit note entered as a plus ----
 const credit = run('Supplier|Voucher Type|Bill No|Bill Date|Amount|Remarks\nHeronsgate Haulage|Purchase|C1|03/11/2026|900|Freight\nHeronsgate Haulage|Credit Note|CN-4|05/11/2026|200|Short delivery\nHeronsgate Haulage|Purchase|C2|06/11/2026|700|Freight');
-ok('a credit note entered as a plus is taken off, and asked about', credit.r.billedInr === 1400 && credit.r.queries.some((q) => q.kind === 'credit' && q.invoice === 'CN-4' && q.amount === 200) && !credit.found, JSON.stringify([credit.r.billedInr, credit.r.queries]));
+ok('a credit note entered as a plus is taken off, and asked about', credit.r.billedInr === 1400 && credit.r.queries.some((q) => q.kind === 'credit' && q.invoice === 'CN-4' && q.amount === 0 && /₹200/.test(q.why)) && !credit.found, JSON.stringify([credit.r.billedInr, credit.r.queries]));
 ok('one entered as a minus is left as it is', run('Supplier|Voucher Type|Bill No|Bill Date|Amount\nHeronsgate Haulage|Purchase|C1|03/11/2026|900\nHeronsgate Haulage|Credit Note|CN-4|05/11/2026|-200\nHeronsgate Haulage|Purchase|C2|06/11/2026|700').asked === '');
 
 // ---- a currency column by any name ----
@@ -184,4 +184,66 @@ const aed = read('Supplier|Bill No|Bill Date|Amount|Curr\nHeronsgate Haulage|F1|
 ok('a currency we cannot turn into rupees is left out and named', aed.items.length === 1 && /AED/.test(aed.errors[0].msg), JSON.stringify(aed.errors));
 const localAmount = read('Vendor|Document Type|Reference|Document Date|Amount in local currency|Document Currency\nHeronsgate Haulage|RE|F1|03/11/2026|8300.00|USD');
 ok('an amount in local currency is in rupees, whatever the document was in', localAmount.items[0]?.ccy === 'INR', JSON.stringify(localAmount));
+
+// ---- a minus entry is never asked money for ----
+for (const [name, head, row] of [
+  ['with its tax below zero', 'Taxable Value|GST|Invoice Value', '-200|-10|-210'],
+  ['with the minus left off its tax', 'Taxable Value|GST|Invoice Value', '-200|10|-210'],
+  ['with the minus left off its total', 'Taxable Value|GST|Invoice Value', '-200|-10|210'],
+  ['with the tax only in the total', 'Taxable Value|Invoice Value', '-200|-210'],
+  ['in brackets', 'Taxable Value|GST|Invoice Value', '(200)|(10)|(210)'],
+  ['with an odd tax', 'Taxable Value|GST|Invoice Value', '-200|-61|-261'],
+] as const) {
+  const plus = head.includes('GST') ? '1000|50|1050' : '1000|1050';
+  const x = run(`Supplier|Bill No|Bill Date|${head}\nHeronsgate Haulage|M1|03/11/2026|${plus}\nHeronsgate Haulage|M2|04/11/2026|${row}\nHeronsgate Haulage|M3|05/11/2026|${plus}\nHeronsgate Haulage|M4|06/11/2026|${plus}`);
+  ok(`a minus entry ${name} is not asked money for`, !x.found && !x.r.queries.some((q) => q.invoice === 'M2' && q.amount) && !x.r.held, `${x.found} / ${x.asked} / ${JSON.stringify(x.r.held)}`);
+}
+
+// ---- a cancellation under another reference ----
+const H = 'Supplier|Bill No|Bill Date|Amount|Remarks';
+const B = (no: string, date: string, amount: string, text = '') => `Heronsgate Haulage|${no}|${date}|${amount}|${text}`;
+const rest = [B('K8', '20/11/2026', '410'), B('K9', '21/11/2026', '520')];
+const file = (...rows: string[]) => run([H, ...rows, ...rest].join('\n'));
+const k4 = file(B('K4', '03/11/2026', '300'), B('cancels entry 12', '05/11/2026', '-300'), B('K4', '06/11/2026', '300'));
+ok('a cancellation under another reference leaves one bill', !k4.found && !k4.asked && k4.r.counts.invoices === 3 && k4.r.billedInr === 1230, `${k4.found} / ${k4.asked} / ${k4.r.counts.invoices}`);
+ok('with one such bill the minus stays a credit beside it', file(B('K4', '03/11/2026', '300'), B('CN 1', '05/11/2026', '-300')).r.counts.invoices === 4);
+
+// ---- the rule: a repeat is claimed only when nothing in the file argues against it ----
+const look = (x: ReturnType<typeof run>, why: RegExp) => !x.r.findings.some((f) => f.kind === 'duplicate') && x.r.recoverableInr === 0 && x.r.queries.some((q) => q.kind === 'sent-twice' && q.amount === 0 && q.amountInr === 0 && why.test(q.why));
+const say = (x: ReturnType<typeof run>) => `${x.found} / ${x.r.queries.map((q) => `${q.kind} ${q.amount} ${q.why}`).join(' | ')}`;
+const sure = file(B('K4', '03/11/2026', '300'), B('K4', '06/11/2026', '300'));
+ok('with nothing against it, a repeat is claimed', sure.found === 'K4 duplicate 300', say(sure));
+const about = file(B('K4', '03/11/2026', '300'), B('K4', '06/11/2026', '300'), B('CR 7', '09/11/2026', '-295'));
+ok('a minus of about that size from the carrier', look(about, /minus entry of about this amount \(-₹295, CR 7\)/), say(about));
+ok('a minus of quite another size does not argue', file(B('K4', '03/11/2026', '300'), B('K4', '06/11/2026', '300'), B('CR 7', '09/11/2026', '-40')).found === 'K4 duplicate 300');
+ok('nor does another carrier’s', file(B('K4', '03/11/2026', '300'), B('K4', '06/11/2026', '300'), 'Otterbourne Lines|CR 7|09/11/2026|-300|').found === 'K4 duplicate 300');
+const undated = file(B('K4', '03/11/2026', '300'), B('K4', '', '-300'), B('K4', '06/11/2026', '300'));
+ok('a row of that number that could not be read', look(undated, /row 3 of the file belongs with it and could not be read/), say(undated));
+const undated2 = file(B('K4', '03/11/2026', '300'), B('Z1', '', '-300'), B('K4', '06/11/2026', '300'));
+ok('an unread minus of that amount under another number', look(undated2, /row 3 of the file/), say(undated2));
+const garbled = file(B('K4', '03/11/2026', '300'), B('K4', '05/11/2026', 'see note'), B('K4', '06/11/2026', '300'));
+ok('a row of that number with an amount nobody can read', look(garbled, /row 3 of the file/), say(garbled));
+for (const words of ['Cancelled and sent again', 'Revised bill', 'Part payment 2', 'Corrected copy', 'Reversal pending']) { const x = file(B('K4', '03/11/2026', '300'), B('K4', '06/11/2026', '300', words)); ok(`a row that says “${words}”`, look(x, /row 3 says/), say(x)); }
+const second = file(B('K4', '03/11/2026', '300'), B('K4', '06/11/2026', '180'));
+ok('the same number at another amount', look(second, /the amount is not \(₹300 before\)/), say(second));
+const years = file(B('K4', '20/03/2026', '300'), B('K4', '06/11/2026', '300'));
+ok('the same number in another financial year', look(years, /different financial years/), say(years));
+const running = run(`Supplier|Bill No|Bill Date|Charged|Balance Amount\n${[[100, 100], [0, 100], [250, 350], [40, 390], [60, 450]].map(([c, b], i) => `Heronsgate Haulage|${i === 1 ? 'R0' : `R${i}`}|0${i + 3}/11/2026|${c}|${b}`).join('\n')}`);
+ok('an amount that runs on like a balance', !running.r.findings.length && running.r.recoverableInr === 0, say(running));
+const other = run('Supplier|Bill No|Bill Date|LR No|From|To|Particulars|Amount\nHeronsgate Haulage|L1|03/11/2026|LR501|Hubli|Belgaum|Freight|7777\nHeronsgate Haulage|L2|05/11/2026|LR501|Hubli|Belgaum|Freight|7777\nHeronsgate Haulage|CR 1|06/11/2026|LR900|Hubli|Belgaum|Freight|-7700');
+ok('the rule holds for a bill sent under another number', look(other, /minus entry of about this amount/), say(other));
+const inside = run('Supplier|Bill No|Bill Date|LR No|From|To|Particulars|Amount\nHeronsgate Haulage|L1|03/11/2026|LR501|Hubli|Belgaum|Freight|7777\nHeronsgate Haulage|L1|03/11/2026|LR501|Hubli|Belgaum|Loading|100\nHeronsgate Haulage|L1|03/11/2026|LR501|Hubli|Belgaum|Loading|100\nHeronsgate Haulage|CR 1|06/11/2026|LR900|Hubli|Belgaum|Loading|-98');
+ok('and for one line that repeats', look(inside, /minus entry of about this amount/), say(inside));
+
+// ---- two amounts, one in rupees ----
+const both = (head: string) => `Supplier|Bill No|Bill Date|${head}\nHeronsgate Haulage|X1|03/11/2026|USD|10|80|800\nHeronsgate Haulage|X2|04/11/2026|INR|500|1|500\nHeronsgate Haulage|X3|05/11/2026|USD|20|80|1600`;
+for (const head of ['Currency|FC Amount|Ex Rate|Amount', 'Curr|Amount|Rate|INR Value', 'Ccy|Doc Amount|Exchange Rate|Value', 'Currency|Foreign Value|ROE|Rupee Value']) {
+  const x = run(both(head));
+  ok(`the rupee amount is used as rupees: ${head}`, x.pack.lines.map((l) => `${l.ccy} ${l.amount}`).join() === 'INR 800,INR 500,INR 1600' && !x.found, JSON.stringify([x.pack.lines.map((l) => `${l.ccy} ${l.amount}`), x.pack.errors.invoices, x.found]));
+}
+const byHand = t(both('Money of Bill|FC Amount|Ex Rate|Amount')), picked = readProspectInvoices(byHand, { ...prospectColumns(byHand, 'invoices').map, currency: 'Money of Bill' });
+ok('and when a person picks the currency column', picked.items.map((l) => `${l.ccy} ${l.amount}`).join() === 'INR 800,INR 500,INR 1600', JSON.stringify(picked));
+const unclear = run('Supplier|Bill No|Bill Date|Currency|Amount|Other Amount\nHeronsgate Haulage|X1|03/11/2026|USD|10|800\nHeronsgate Haulage|X1|04/11/2026|USD|10|790\nHeronsgate Haulage|X3|05/11/2026|USD|20|1600');
+ok('where it is not clear which amount is which, a repeat is only worth a look', look(unclear, /more than one currency/), say(unclear));
+ok('a dollar column alone is still dollars', run('Supplier|Bill No|Bill Date|Currency|Amount\nHeronsgate Haulage|X1|03/11/2026|USD|10').pack.lines[0].ccy === 'USD');
 done();
