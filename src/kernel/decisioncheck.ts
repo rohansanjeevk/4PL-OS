@@ -17,6 +17,13 @@ export function rankChecks<T extends Move>(moves: readonly T[]) {
   }).sort((a, b) => b.ceiling - a.ceiling || a.move.id.localeCompare(b.move.id));
 }
 
+/** Which moves worth checking are shown, by the lever each move pulls. The three kind queues partition the list. */
+export type CheckQueue = 'PRIORITY_CUSTOMS' | 'HOT_BOX' | 'EXPRESS_ROAD' | 'all';
+export function filterCheckRows<T extends { move: { kind: string } }>(rows: readonly T[], q: CheckQueue): T[] {
+  if (q === 'all') return [...rows];
+  return rows.filter((r) => r.move.kind === q);
+}
+
 export interface CheckInputs {
   response?: number;
   hit?: number;
