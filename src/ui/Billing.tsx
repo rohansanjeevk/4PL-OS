@@ -12,6 +12,7 @@ import { firstRows } from '@/kernel/work';
 import { marketHeads, marketNote, marketTaxRows, type InvoiceTax } from '@/kernel/taxmarkets';
 import { useUi } from './Shell';
 import { Btn, cx, Intro, PageHead, Stat } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 import { ExportXlsx } from './xlsx';
 
@@ -285,7 +286,15 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
   const [copied, setCopied] = useState('');
   const [queue, setQueue] = useState<ClientInvoiceQueue>('all');
   if (!k.clientInvoices.length) return null;
-  const shown = filterClientInvoices(k.clientInvoices, queue);
+  const queueOptions: readonly QueueOption<ClientInvoiceQueue>[] = (
+    [
+      ['draft', 'Needs approval', 'Queue: client invoices needing approval'],
+      ['approved', 'Approved', 'Queue: approved client invoices'],
+      ['void', 'Void', 'Queue: void client invoices'],
+      ['all', 'All', 'Queue: every client invoice'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterClientInvoices(k.clientInvoices, v).length]);
+  const shown = queueShown(k.clientInvoices, filterClientInvoices(k.clientInvoices, queue), queueOptions.map((o) => o[3]));
   const inv = open ? k.clientInvoices.find((i) => i.id === open) : null;
   const tone = (s: ClientInvoiceState['status']) => (s === 'approved' ? 'text-ok' : s === 'void' ? 'text-muted line-through' : 'text-amber');
   const text = (i: ClientInvoiceState) =>
@@ -312,23 +321,7 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
   return (
     <section className="border-b border-line">
       <h2 className="px-5 pb-1.5 pt-3 text-section font-semibold">Client invoices</h2>
-      <div className="flex flex-wrap items-center gap-1 px-5 pb-2">
-        {(
-          [
-            ['draft', 'Needs approval'],
-            ['approved', 'Approved'],
-            ['void', 'Void'],
-            ['all', 'All'],
-          ] as [ClientInvoiceQueue, string][]
-        ).map(([v, label]) => (
-          <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-            {label}
-          </button>
-        ))}
-        <span className="ml-auto text-[12px] text-muted">
-          Showing {shown.length} of {k.clientInvoices.length}
-        </span>
-      </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={k.clientInvoices.length} shown={shown.length} groupLabel="Filter client invoices by queue" className="px-5 pb-2" />
       <div className="max-lg:overflow-x-auto">
       <table className="w-full border-collapse text-[13px]">
         <thead>

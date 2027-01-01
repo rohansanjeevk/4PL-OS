@@ -9,6 +9,7 @@ import type { ShipmentState } from '@/kernel/types';
 import { CLIENT } from '@/kernel/ref';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
@@ -111,7 +112,17 @@ export function ComplianceView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [k.list, k.docs, cleared, k.workspace]);
   const [queue, setQueue] = useState<ComplianceQueue>('all');
-  const shown = filterComplianceRows(rows, queue);
+  const queueOptions: readonly QueueOption<ComplianceQueue>[] = (
+    [
+      ['attention', 'Needs action', 'Queue: compliance shipments needing action'],
+      ['held', 'On hold', 'Queue: compliance shipments on hold'],
+      ['road', 'Road papers to fix', 'Queue: compliance shipments with road papers to fix'],
+      ['duty', 'Duty opportunity', 'Queue: compliance shipments with a duty opportunity'],
+      ['cleared', 'Cleared', 'Queue: cleared compliance shipments'],
+      ['all', 'All shipments', 'Queue: every compliance shipment'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterComplianceRows(rows, v).length]);
+  const shown = queueShown(rows, filterComplianceRows(rows, queue), queueOptions.map((o) => o[3]));
   const held = rows.filter((r) => r.c.held).length;
   const saving = rows.reduce((a, r) => a + (r.c.origin.savingInr ?? 0), 0);
   return (
@@ -132,16 +143,7 @@ export function ComplianceView() {
         {held} on hold. {rows.filter((r) => r.c.road.length).length} with road papers to fix. {saving > 0 ? `About ${inr(saving)} of duty could be saved or is being saved under trade agreements (estimate).` : ''}
       </p>
       {rows.length > 0 && (
-        <div className="mt-2 flex flex-wrap items-center gap-1">
-          {([['attention', 'Needs action'], ['held', 'On hold'], ['road', 'Road papers to fix'], ['duty', 'Duty opportunity'], ['cleared', 'Cleared'], ['all', 'All shipments']] as const).map(([v, label]) => (
-            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto self-center text-[12px] text-muted" data-testid="compliance-queue-count">
-            {shown.length} of {rows.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shown.length} groupLabel="Filter compliance shipments by queue" countTestId="compliance-queue-count" />
       )}
       {!rows.length ? (
         <Empty title="Nothing to act on">No shipment in flight has a possible match, a duty opportunity or a road-paper issue.</Empty>

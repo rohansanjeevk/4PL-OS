@@ -8,6 +8,7 @@ import {
   type DuplicatePair, type MasterDomain, type MasterProposal, type ProposalQueue,
 } from '@/kernel/masterdata';
 import { Btn, cx, Intro } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 // Master data governance (#727): owners, quality scores with the failing rules named, likely
 // duplicates, and the propose → approve queue. A merge approved here records a canonical id; the
@@ -34,7 +35,16 @@ export function MasterGovernance() {
   const duplicates = useMemo(() => findDuplicates(records), [records]);
   const scores = useMemo(() => qualityScores(records, gov.owners, duplicates), [records, gov.owners, duplicates]);
   const waiting = filterProposals(gov.proposals, 'waiting');
-  const shown = filterProposals(gov.proposals, queue);
+  const queueOptions: readonly QueueOption<ProposalQueue>[] = (
+    [
+      ['waiting', 'Waiting for a decision', 'Queue: change proposals waiting for a decision'],
+      ['decided', 'Decided', 'Queue: decided change proposals'],
+      ['approved', 'Approved', 'Queue: approved change proposals'],
+      ['rejected', 'Rejected', 'Queue: rejected change proposals'],
+      ['all', 'All proposals', 'Queue: every change proposal'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterProposals(gov.proposals, v).length]);
+  const shown = queueShown(gov.proposals, filterProposals(gov.proposals, queue), queueOptions.map((o) => o[3]));
   const canDecide = k.canWrite && k.can('MASTER_CHANGE_DECIDED');
   const canPropose = k.canWrite && k.can('MASTER_CHANGE_PROPOSED');
 
@@ -172,24 +182,7 @@ export function MasterGovernance() {
         <p className="mt-1 text-muted">No proposals yet. Propose a merge from a likely duplicate above.</p>
       ) : (
         <>
-          <div className="mt-1 flex flex-wrap items-center gap-1">
-            {(
-              [
-                ['waiting', 'Waiting for a decision'],
-                ['decided', 'Decided'],
-                ['approved', 'Approved'],
-                ['rejected', 'Rejected'],
-                ['all', 'All proposals'],
-              ] as const
-            ).map(([v, label]) => (
-              <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {label}
-              </button>
-            ))}
-            <span className="ml-auto text-[12px] text-muted" data-testid="proposal-queue-count">
-              {shown.length} of {gov.proposals.length} shown
-            </span>
-          </div>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={gov.proposals.length} shown={shown.length} groupLabel="Filter change proposals by queue" countTestId="proposal-queue-count" className="mt-1" />
           {!shown.length && <p className="mt-2 text-muted">No proposals in this queue.</p>}
         <ul className="mt-1 space-y-1">
           {shown.map((p) => (

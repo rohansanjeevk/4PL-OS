@@ -20,6 +20,7 @@ import {
   type SupplierLinkRow,
 } from '@/kernel/inbound';
 import { Btn, cx, Intro } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { readFileRows } from './xlsx';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -34,7 +35,16 @@ export function Inbound() {
   const pos = useMemo(() => projectInbound(k.events), [k.events]);
   const list = useMemo(() => [...pos.values()].sort((a, b) => Math.min(...a.lines.map((l) => l.dueAt)) - Math.min(...b.lines.map((l) => l.dueAt))), [pos]);
   const [queue, setQueue] = useState<InboundQueue>('all');
-  const shown = filterInboundPos(list, queue, k.now);
+  const queueOptions: readonly QueueOption<InboundQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: purchase orders needing attention'],
+      ['late', 'Late line', 'Queue: purchase orders with a late line'],
+      ['silent', 'No word yet', 'Queue: purchase orders with no word yet'],
+      ['moving', 'On track or shipped', 'Queue: purchase orders on track or shipped'],
+      ['all', 'All purchase orders', 'Queue: every purchase order'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterInboundPos(list, v, k.now).length]);
+  const shown = queueShown(list, filterInboundPos(list, queue, k.now), queueOptions.map((o) => o[3]));
   const [paste, setPaste] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const live = k.workspace === 'live';
@@ -140,16 +150,7 @@ export function Inbound() {
       {!live && list.length > 0 && <p className="mt-1 text-muted">Links to suppliers are made in the live workspace, with a team database.</p>}
       {live && !k.supplierLinks && list.length > 0 && <p className="mt-1 text-muted">Links need the team database (standalone, signed in).</p>}
       {list.length > 0 && (
-        <div className="mt-2 flex flex-wrap items-center gap-1">
-          {([['attention', 'Needs attention'], ['late', 'Late line'], ['silent', 'No word yet'], ['moving', 'On track or shipped'], ['all', 'All purchase orders']] as const).map(([v, label]) => (
-            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto self-center text-[12px] text-muted" data-testid="inbound-queue-count">
-            {shown.length} of {list.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={list.length} shown={shown.length} groupLabel="Filter purchase orders by queue" countTestId="inbound-queue-count" />
       )}
       {list.length === 0 ? (
         <p className="mt-2 text-muted" data-testid="inbound-none">
