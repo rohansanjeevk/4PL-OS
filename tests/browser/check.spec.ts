@@ -392,9 +392,17 @@ test('what the readers say of a file: a column refused in its place, a register 
   await page.locator('[data-step="1"]').getByText('Columns', { exact: true }).click();
   await col.selectOption('Vehicle Type');
   const refused = page.getByTestId('refused-invoices');
-  // the same column for two things: both choices are shown, since either may be the wrong one
+  // the page had guessed that column as something else: it says so, and the visitor's choice wins
+  const gave = page.getByTestId('gave-invoices');
+  await expect(gave).toHaveText('We had taken “Vehicle Type” as the truck or container type. You chose it for the charge, so that is what it is now, and no column is set for the truck or container type.');
+  await expect(refused).toContainText('which are not charges');
+  await parts('gave', gave);
+  // the visitor's own two choices of one column: both are shown, since either may be the wrong one
+  await page.getByText('More columns').click();
+  await page.getByLabel('Column for Truck or container type').selectOption('Vehicle Type');
+  await expect(gave).toHaveCount(0);
   await expect(refused).toHaveText('“Vehicle Type” is chosen for both Charge and Truck or container type. Choose a different column for one of them.');
-  await expect(page.getByTestId('columns-invoices').locator('select:visible')).toHaveCount(2);
+  await expect(page.getByTestId('columns-invoices').locator('select[aria-invalid="true"]:visible')).toHaveCount(2);
   await page.getByLabel('Column for Truck or container type').selectOption('');
   await expect(refused).toContainText(/which are not charges.*Choose another column for Charge, below\./);
   await expect(page.getByText(/which are not charges/)).toHaveCount(1);

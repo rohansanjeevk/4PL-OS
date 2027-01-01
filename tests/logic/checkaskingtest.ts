@@ -3,6 +3,7 @@ import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ok, done } from './_ok';
 import { askHeadline, asking, askKinds, askLines, askSheets, askTitle, cannotSay, nothingFound, withoutRates } from '../../src/ui/asking';
+import { chooseColumn } from '../../src/ui/columnchoice';
 import { Held, ListsAllQuestion, oneAmount, ReadAsLine, sentTwice, withoutRefusal } from '../../src/ui/checkreads';
 import { auditProspect, guessProspect, type ProspectReport } from '../../src/kernel/prospect';
 import { invoicesRead } from '../../src/check/understood';
@@ -41,6 +42,20 @@ ok('no rates: the lines left over are counted once, whole', own.uncheckedByReaso
 ok('no rates: what else the audit says of the file is kept', withoutRates({ ...alone, coverage: [...alone.coverage, 'One entry was reversed in the file.'] }).coverage.at(-1) === 'One entry was reversed in the file.');
 const ownSummary = askSheets(own, '', undefined, [], false)[0];
 ok('no rates: nor does the Excel file', !!ownSummary.note?.includes(bills) && ownSummary.rows.some((x) => String(x.item).startsWith('Prices not compared')) && !ownSummary.rows.some((x) => /checked against|your rates/i.test(String(x.item))), ownSummary.rows.map((x) => x.item).join(' | '));
+const ownBook = askSheets(own, '', undefined, [], false);
+const ownCells = ownBook.flatMap((s) => [s.title, s.note ?? '', ...s.columns.map((c) => c.label), ...s.rows.flatMap((x) => s.columns.map((c) => x[c.key])).filter((v): v is string => typeof v === 'string')]);
+ok('no rates: no sheet, heading or cell speaks of an agreed rate or amount, or of lines not checked', own.findings.length > 0 && !ownCells.some((c) => /agreed amount|the agreed rates or|^not checked|why not checked|worked out from the rate/i.test(c)), ownCells.filter((c) => /agreed|not checked/i.test(c)).slice(0, 4).join(' | '));
+ok('no rates: the last sheet is the prices not compared, by the page’s name', ownBook.at(-1)!.title === 'Prices not compared' && ownBook[1].rows.every((x) => x.basis === 'The invoices themselves'));
+ok('with rates the file keeps both', askSheets(r, 'S')[1].columns.some((c) => c.label === 'Agreed amount') && askSheets(r, 'S').at(-1)!.title === 'Not checked');
+
+// one column for two things: the page's guess gives way to the visitor, and comes back when the column is let go
+const guess = { map: { charge: 'Particulars', equipment: 'Vehicle', amount: 'Amount' } };
+const took = chooseColumn(guess, { ...guess.map, charge: 'Vehicle' });
+ok('the visitor’s choice wins over the page’s guess', took.map.charge === 'Vehicle' && !took.map.equipment && took.gave?.[0].key === 'equipment' && took.gave[0].to === 'charge', JSON.stringify(took));
+const back = chooseColumn(took, { ...took.map, charge: 'Particulars' });
+ok('and the guess returns when the column is free again', back.map.equipment === 'Vehicle' && !back.gave?.length, JSON.stringify(back));
+const both = chooseColumn(took, { ...took.map, equipment: 'Vehicle' });
+ok('two choices of the visitor’s own are left to the reader to refuse', both.map.charge === 'Vehicle' && both.map.equipment === 'Vehicle' && !both.gave?.length, JSON.stringify(both));
 ok('no rates and nothing found is no clean bill of health', /^No repeat, wrong sum or wrong tax was found .*This does not say the prices are right\.$/.test(askHeadline({ ...own, recoverableInr: 0, queries: [] }, false)) && nothingFound({ ...own, queries: [] }, false) === 'No repeat or wrong sum');
 const blank = { ...r, recoverableInr: 0, queries: [], lineErrors: { ...r.lineErrors, k: 0, n: 0 } };
 ok('nor are rates that no line could be held to', /^No line could be compared with the rates you gave, so this does not say the bills are right\./.test(askHeadline(blank, true)) && nothingFound(blank, true) === 'Could not be checked' && !!cannotSay(blank, true) && !cannotSay(r, true), askHeadline(blank, true));

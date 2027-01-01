@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Btn, cx } from '@/ui/bits';
 import type { CheckParts } from '@/ui/InvoiceCheck';
-import { ReadAsLine } from '@/ui/checkreads';
+import { GaveWayNote, ReadAsLine } from '@/ui/checkreads';
 import type { ProspectFile } from '@/kernel/prospect';
 import { rowsToFile, saveFile } from '@/ui/xlsx';
 import { blankName, blankRows } from './blank';
@@ -132,6 +132,7 @@ export function Steps({ p }: { p: CheckParts }) {
       <>
         <p className="font-medium">{r.words}</p>
         {p.reads[f]?.readAs && <ReadAsLine r={p.reads[f].readAs} />}
+        <GaveWayNote f={f} gave={p.files[f]?.gave} />
         {r.out.length > 0 && (
           <ul className="mt-1 list-disc pl-5 text-small text-muted">
             {r.out.slice(0, 4).map((x) => (

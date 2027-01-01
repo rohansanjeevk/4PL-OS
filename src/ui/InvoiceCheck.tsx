@@ -20,7 +20,8 @@ import { loadXlsx, readFileRows, saveFile } from './xlsx';
 import { day } from './format';
 import { prospectErrorText } from './prospectErrorText';
 import { askHeadline, asking, cannotSay, looked, nothingFound, withoutRates, askKinds, askLines, askSheets, askTitle } from './asking';
-import { ColumnsNeeded, ColumnSelect, Held, ListsAllQuestion, oneAmount, ReadAsLine, sentTwice, withoutRefusal, type ListsAll } from './checkreads';
+import { ColumnsNeeded, ColumnSelect, GaveWayNote, Held, ListsAllQuestion, oneAmount, ReadAsLine, sentTwice, withoutRefusal, type ListsAll } from './checkreads';
+import { chooseColumn, type GaveWay } from './columnchoice';
 import { FILE_HELP, labelOf, plainly, termsIn } from './freightwords';
 
 // only a prospect with PDFs needs the reader and its table
@@ -33,6 +34,9 @@ type Slot = {
   examples?: number;
   rows: string[][];
   map: SheetMapping;
+  /** the columns the visitor chose, and the page's guesses that gave way to them (columnchoice.ts) */
+  chosen?: string[];
+  gave?: GaveWay[];
   /** invoices confirmed from PDFs: the files, to look at again, and where each row came from */
   pdf?: { files: PdfFile[]; from: Record<number, string> };
   /** rates confirmed from PDFs: the agreements, to look at again (#1402) */
@@ -105,7 +109,7 @@ type Reads = { invoices: ProspectRead<ProspectLine> | null; rates: ProspectRead<
 export interface CheckParts {
   reads: Reads;
   /** the file chosen for each, with how many example rows of the blank sheet were in it; `rows` is another object for each choice */
-  files: Partial<Record<ProspectFile, { name: string; examples: number; rows: unknown }>>;
+  files: Partial<Record<ProspectFile, { name: string; examples: number; rows: unknown; gave?: GaveWay[] }>>;
   simulated: boolean;
   /** something is loaded, or being looked at */
   loaded: boolean;
@@ -345,13 +349,13 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
     columnsAsked.current[f] = { rows: file.rows, keys: [...keys], strange };
     return [...keys];
   };
-  const onMap = (f: ProspectFile) => (map: SheetMapping) => set({ ...st, files: { ...st.files, [f]: { ...st.files[f]!, map } }, report: null, ...(f === 'rates' ? { listsAll: undefined } : {}) });
+  const onMap = (f: ProspectFile) => (map: SheetMapping) => set({ ...st, files: { ...st.files, [f]: { ...st.files[f]!, ...chooseColumn(st.files[f]!, map) } }, report: null, ...(f === 'rates' ? { listsAll: undefined } : {}) });
   const onRemove = (f: ProspectFile) => set({ ...st, files: { ...st.files, [f]: undefined }, report: null });
   const onListsAll = (listsAll: ListsAll) => set({ ...st, listsAll, report: null });
   const need: CheckParts['need'] = (f) => {
     const keys = columnsFor(f);
     const file = st.files[f];
-    if (file && keys.length) return { open: true, columns: true, body: <ColumnsNeeded key={file.name} f={f} name={file.name} rows={file.rows} map={file.map} keys={keys} refused={reads[f]?.refused} onMap={onMap(f)} another={columnsAsked.current[f]?.strange && <ChooseFile f={f} bare chosen fromPdf={false} busy={!!step} onOpen={(files) => openAll(f, files)} onRemove={() => onRemove(f)} />} /> };
+    if (file && keys.length) return { open: true, columns: true, body: <ColumnsNeeded key={file.name} f={f} name={file.name} rows={file.rows} map={file.map} keys={keys} gave={file.gave} refused={reads[f]?.refused} onMap={onMap(f)} another={columnsAsked.current[f]?.strange && <ChooseFile f={f} bare chosen fromPdf={false} busy={!!step} onOpen={(files) => openAll(f, files)} onRemove={() => onRemove(f)} />} /> };
     if (f === 'rates' && asksAll && !reads.rates?.refused) return { open: !st.listsAll, columns: false, body: <ListsAllQuestion value={st.listsAll} onAnswer={onListsAll} /> };
     return null;
   };
@@ -393,7 +397,7 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
       <>
         {layout({
           reads,
-          files: Object.fromEntries(ORDER.flatMap((f) => (st.files[f] ? [[f, { name: st.files[f]!.name, examples: st.files[f]!.examples ?? 0, rows: st.files[f]!.rows }]] : []))),
+          files: Object.fromEntries(ORDER.flatMap((f) => (st.files[f] ? [[f, { name: st.files[f]!.name, examples: st.files[f]!.examples ?? 0, rows: st.files[f]!.rows, gave: st.files[f]!.gave }]] : []))),
           simulated: st.simulated,
           loaded,
           review,
@@ -517,6 +521,7 @@ function FileSlot({ f, bare, asked, help, slot, result: read, asksAll, listsAll,
             </button>
           )}
           {readAs && !bare && <ReadAsLine r={readAs} />}
+          {!bare && <GaveWayNote f={f} gave={slot.gave} />}
           {refused && !bare && (
             <p className="text-body text-red" role="alert" data-testid={`refused-${f}`}>
               {refused.why} Choose another column for {labelOf(spec.fields.find((x) => x.key === refused.field)?.label ?? refused.field)}, below.

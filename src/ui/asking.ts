@@ -110,7 +110,14 @@ export function askSheets(r: ProspectReport, who: string, from?: Record<number, 
   // without rates no price was compared, so no row may say that lines were checked against them
   const named = (row: Record<string, unknown>) => (rates ? row : row.item === 'Not checked (see that sheet)' ? { ...row, item: 'Prices not compared (see that sheet)' } : row);
   const mine = { ...r, byKind: askKinds(r.findings).map((k) => ({ ...k, kind: 'rate' as const })), assumptions: [...r.assumptions, ...limits.map((l) => `Not looked at: ${l}`)] };
-  return reportSheets(mine, who, from, WORDS).map((s, i) => ({
+  const own = (s: SheetSpec): SheetSpec => {
+    if (rates) return s;
+    // the page shows no agreed amount and compares no price, and neither does the file
+    const columns = s.columns.filter((c) => c.key !== 'expected').map((c) => (c.key === 'reason' ? { ...c, label: 'Why' } : c));
+    if (s.title !== 'Not checked') return { ...s, columns, rows: s.rows.map((x) => ('basis' in x ? { ...x, basis: 'The invoices themselves' } : x)) };
+    return { ...s, columns, title: 'Prices not compared', note: 'Lines whose price was not compared, and why. Their bills were still looked at for repeats, sums and tax.' };
+  };
+  return reportSheets(mine, who, from, WORDS).map(own).map((s, i) => ({
     ...s,
     title: asking(s.title),
     note: asking((s.note ?? '').replace(/^Invoice audit for , /, 'Invoice audit, ').replace(/Lines with a finding: .*$/, `${lines.count} ${lines.what}.`)),

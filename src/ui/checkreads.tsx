@@ -3,6 +3,7 @@ import { useMemo, type ReactNode } from 'react';
 import { PROSPECT_FIELDS, prospectTable, type ProspectFile, type ProspectPack, type ProspectRead, type ProspectReport } from '@/kernel/prospect';
 import type { Field, RowError, SheetMapping } from '@/kernel/sheets';
 import { Btn, cx } from './bits';
+import type { GaveWay } from './columnchoice';
 import { labelOf } from './freightwords';
 
 type ReadAs = NonNullable<ProspectRead<unknown>['readAs']>;
@@ -63,9 +64,22 @@ export function ColumnSelect({ field: fl, headers, map, wrong, onMap }: { field:
     </label>
   );
 }
+/** What the page had taken a column for, before the visitor chose it for something else. */
+export function GaveWayNote({ f, gave }: { f: ProspectFile; gave?: GaveWay[] }) {
+  const label = (key: string) => labelOf(PROSPECT_FIELDS[f].fields.find((x) => x.key === key)?.label ?? key).toLowerCase();
+  return gave?.length ? (
+    <ul className="space-y-1 text-body" data-testid={`gave-${f}`}>
+      {gave.map((g) => (
+        <li key={g.key}>
+          We had taken “{g.column}” as the {label(g.key)}. You chose it for the {label(g.to)}, so that is what it is now, and no column is set for the {label(g.key)}.
+        </li>
+      ))}
+    </ul>
+  ) : null;
+}
 const listed = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
 /** What was looked for in the headings and not found, and only the choices that are needed; the rest wait under "More columns". */
-export function ColumnsNeeded({ f, name, rows, map, keys, refused, another, onMap }: { /** the button for another file, where not one heading was known */ another?: ReactNode; f: ProspectFile; name: string; rows: string[][]; map: SheetMapping; keys: string[]; refused?: ProspectRead<unknown>['refused']; onMap: (m: SheetMapping) => void }) {
+export function ColumnsNeeded({ f, name, rows, map, keys, gave, refused, another, onMap }: { gave?: GaveWay[]; /** the button for another file, where not one heading was known */ another?: ReactNode; f: ProspectFile; name: string; rows: string[][]; map: SheetMapping; keys: string[]; refused?: ProspectRead<unknown>['refused']; onMap: (m: SheetMapping) => void }) {
   const fields = PROSPECT_FIELDS[f].fields;
   const headers = useMemo(() => prospectTable(rows, f).headers.filter(Boolean), [rows, f]);
   const label = (x: Field) => labelOf(x.label).toLowerCase();
@@ -82,6 +96,7 @@ export function ColumnsNeeded({ f, name, rows, map, keys, refused, another, onMa
           {another}
         </>
       )}
+      <GaveWayNote f={f} gave={gave} />
       {refused ? (
         <p className="text-body text-red" role="alert" data-testid={`refused-${f}`}>
           {refused.why.replace(/\bEquipment\b/, labelOf('Equipment'))}
