@@ -247,9 +247,15 @@ const unitOnlyNote = (note: string) => {
   return parts.length > 0 && parts.every(unitWordsOnly);
 };
 /** Header matching alone drops recognised units or choices; raw values retain their meaning. */
+const matchKeys = new Map<string, string>(); // the same headings are matched many times over while a file is read
 export const headerMatchKey = (s: string) => {
+  const known = matchKeys.get(s);
+  if (known != null) return known;
   const heading = /^(?:length|width|height)\s*\((?:cm|mm|m)\)\s*$/i.test(s.trim()) ? s : s.replace(/\s*\(([^()]*)\)\s*$/, (all, note: string) => (unitOnlyNote(note) ? '' : all));
-  return normHeader(heading.replace(/#/g, ' number '));
+  const key = normHeader(heading.replace(/#/g, ' number '));
+  if (matchKeys.size > 2000) matchKeys.clear();
+  matchKeys.set(s, key);
+  return key;
 };
 /** Field key -> the file's header name ('' when not mapped). Same shape as intake's GenericMapping. */
 export type SheetMapping = Record<string, string>;
