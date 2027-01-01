@@ -31,19 +31,30 @@ export interface Table {
   headers: string[];
   records: TableRow[];
   readAs?: ReadAs;
+  /** for a column under a name of ours, the file's own heading it stands for */
+  from?: Record<string, string>;
 }
 
 /** The charge of a file that gives one amount for the whole bill. */
 export const NOT_SPLIT = 'Bill amount, not split into charges';
-/** The columns this file adds, named as the fields they are for. */
-const CHARGE = 'Charge', AMOUNT = 'Amount', TOTAL = 'Invoice total', GAP = 'Difference from the total', GAP_COLUMN = 'Column that explains it', CELL = 'Column it came from';
+/** The columns this file adds, named as the fields they are for, with a mark that keeps them apart from a heading of the file's own. */
+const own = (name: string) => `${name}\u200b`;
+const CHARGE = own('Charge'), AMOUNT = own('Amount'), TOTAL = own('Invoice total'), GROSS = own('Gross amount'), CURRENCY = own('Currency'), GAP = 'Difference from the total', GAP_COLUMN = 'Column that explains it', CELL = 'Column it came from';
 export const CELL_KEY = CELL;
+/** Marks on a row for the audit: a credit note that was entered as a plus, and the tax rate a row names where it charges another. */
+const PLUS = own('Credit as a plus'), SAID = own('Tax rate named');
+export const ROW_KEYS = { plus: PLUS, said: SAID };
 export const GAP_KEYS = { gap: GAP, column: GAP_COLUMN };
 
 const words = (h: string) => ` ${h.toLowerCase().replace(/[^a-z0-9%₹]+/g, ' ').trim()} `;
 /** A cell as a number: a minus may stand behind it, and an amount marked Cr is the other side, as the audit's own reader has it. */
 export const cellNum = (raw: string): number => (/\d\s*-$/.test(raw.trim()) ? -cellNum(raw.trim().replace(/\s*-$/, '')) : /\d\s*cr\.?$/i.test(raw.trim()) ? -Math.abs(cellPlain(raw)) : cellPlain(raw));
 const cellPlain = (raw: string) => sheetNum(raw.trim().replace(/\s*\b(?:cr|dr)\.?$/i, '').replace(/^(?:inr|usd|eur|rs\.?|us\$|[₹$€])\s*/i, '').replace(/(?:inr|usd|eur|\/-)$/i, ''));
+/** Short forms and field names of accounting software, written out. */
+const LONG: Record<string, string> = { inv: 'invoice', dt: 'date', amt: 'amount', amnt: 'amount', vch: 'voucher', vou: 'voucher', doc: 'document', supp: 'supplier', vend: 'vendor', vndr: 'vendor', no: 'number', num: 'number', nr: 'number', nbr: 'number', ref: 'reference', curr: 'currency', cur: 'currency', crcy: 'currency', loc: 'local', lc: 'local currency', fc: 'currency', qty: 'quantity', xblnr: 'reference number', belnr: 'document number', lifnr: 'vendor number', name1: 'vendor name', bldat: 'document date', budat: 'posting date', dmbtr: 'amount in local currency', wrbtr: 'amount in document currency', waers: 'currency', blart: 'document type', sgtxt: 'description' };
+const long = (h: string) => ` ${words(h.replace(/#/g, ' number ')).trim().split(' ').map((w) => LONG[w] ?? w).join(' ')} `;
+const DATE_LIKE = /^\d{1,4}[-/. ][\w]{1,9}[-/. ]\d{2,4}(?:\s|$)/;
+const CODES = /^(?:INR|USD|EUR|GBP|AED|SGD|JPY|CNY|AUD|CAD|CHF|SAR|QAR|OMR|KWD|BHD|HKD|THB|MYR|LKR|BDT|NPR|ZAR|SEK|NOK|DKK|RS\.?|₹|\$|US\$|€)$/i;
 const NOT_MONEY = / (rate|rates|%|pct|percent|per|terms?|type|mode|status|no|number|date|weight|wt|wgt|kg|kgs|mt|ton|tons|tonnes?|qty|quantity|km|kms|distance|days?|hours?|hrs|hsn|sac|code|by|to|packages?|pkgs?|pieces|pcs|volume|cbm|name|place|point|port|city|station|address|remarks?|basis|unit|class|zip|zip3|id) /;
 const CHARGE_WORD = / (freight|linehaul|line haul|haulage|cartage|hamali|bilty|builty|loading|unloading|detention|halting|toll|tolls|fastag|fuel|fsc|baf|bunker|diesel|thc|dthc|othc|terminal|documentation|demurrage|storage|ground rent|seal|muc|ssc|myc|caf|pss|handling|surcharge|surcharges|charge|charges|chgs?|fee|fees|x ray|screening|fumigation|lashing|crane|warai|mathadi|octroi|green tax|door delivery|door collection|local delivery) /;
 const TAX_WORD = / (cgst|sgst|utgst|igst|gst|service tax|vat|tax|taxes) /;
@@ -89,10 +100,41 @@ export function chargeColumns(headers: string[], records: TableRow[], fields: Fi
   return { charges, taxes: taxes.filter((h) => !sums.includes(h)) };
 }
 
+/**
+ * Headings on two rows, a group above and its columns below ("Consignment" over "Day" and "Ref"), as one row: the lower word where it says
+ * enough by itself and is there once, and both where it does not. The row numbers stay as they are in the file.
+ */
+export function joinHeadings(rows: string[][], fields: Field[]): string[][] {
+  const cell = (r: string[] | undefined, j: number) => String(r?.[j] ?? '').trim();
+  const wordy = (r: string[] | undefined) => (r ?? []).every((c) => !/\d{2}/.test(String(c ?? '').replace(/\d{1,2}\s*%/g, '')));
+  const known = new Set(fields.flatMap((f) => [f.label, ...f.aliases]).map(headerMatchKey));
+  for (let i = 0; i < Math.min(rows.length - 2, 9); i++) {
+    const top = rows[i], sub = rows[i + 1];
+    const subs = sub.map((_, j) => cell(sub, j)).filter(Boolean);
+    const width = Math.max(top.length, sub.length);
+    const group = Array.from({ length: width }, (_, j) => { let k = j; while (k > 0 && !cell(top, k)) k--; return cell(top, k); });
+    // a group stands over two columns or more, and the row under the headings holds figures
+    const over = Array.from({ length: width }, (_, j) => j).filter((j) => j > 0 && cell(sub, j) && cell(sub, j - 1) && group[j] && group[j] === group[j - 1]).length;
+    if (subs.length < 3 || !over || top.filter((c) => String(c ?? '').trim()).length < 2 || !wordy(top) || !wordy(sub) || wordy(rows[i + 2])) continue;
+    // a title line has its words at the left, and groups reach across
+    if (top.reduce((a, c, j) => (String(c ?? '').trim() ? j : a), 0) < width / 2) continue;
+    const count = (w: string) => subs.filter((x) => headerMatchKey(x) === headerMatchKey(w)).length;
+    const joined = Array.from({ length: width }, (_, j) => {
+      const low = cell(sub, j);
+      if (!low) return cell(top, j);
+      return (known.has(headerMatchKey(low)) && count(low) === 1) || !group[j] || group[j] === low ? low : `${group[j]} ${low}`;
+    });
+    return rows.map((r, k) => (k === i ? r.map(() => '') : k === i + 1 ? joined : r));
+  }
+  return rows;
+}
+
 const ROUTE = /^ (route|lane|sector|from to|origin destination|movement|trip route) $/;
 /** One Route column ("Pune to Chennai") as an origin and a destination, where every filled cell splits in two. */
 export function splitRoute(t: Table, origin: Field, destination: Field): Table {
-  if (named(origin, t.headers) || named(destination, t.headers)) return t;
+  // "Loading" over amounts is a charge and not where the goods were loaded
+  const placed = t.headers.filter((h) => !!h && !isNumeric(t.records, h));
+  if (named(origin, placed) || named(destination, placed)) return t;
   const h = t.headers.find((x) => ROUTE.test(words(x)));
   if (!h) return t;
   const parts = (s: string) => {
@@ -102,7 +144,7 @@ export function splitRoute(t: Table, origin: Field, destination: Field): Table {
     }
     return ['', ''];
   };
-  return { ...t, headers: ['Origin', 'Destination', ...t.headers], records: t.records.map((x) => { const [a, b] = parts((x.r[h] ?? '').trim()); return { ...x, r: { ...x.r, Origin: a, Destination: b } }; }) };
+  return { ...t, headers: [own('Origin'), own('Destination'), ...t.headers], from: { ...t.from, [own('Origin')]: h, [own('Destination')]: h }, records: t.records.map((x) => { const [a, b] = parts((x.r[h] ?? '').trim()); return { ...x, r: { ...x.r, [own('Origin')]: a, [own('Destination')]: b } }; }) };
 }
 
 const PURE = / (freight|charges?|loading|unloading|detention|toll|fuel|handling|surcharge|fee|documentation|gst|tax|for|and|of|the|on|basic|road|ocean|air|hamali|storage|demurrage|terminal|seal) /g;
@@ -117,7 +159,7 @@ export function accountsList(t: Table, fields: Field[]): Table {
   let { headers, records } = t;
   if (!records.length) return t;
   const f = (key: string) => fields.find((x) => x.key === key);
-  const at = (re: RegExp) => headers.find((h) => !!h && re.test(words(h)));
+  const at = (re: RegExp) => headers.find((h) => !!h && re.test(long(h)));
   const was = new Map<string, string>();
   const rename = (from: string, to: string) => {
     was.set(to, was.get(from) ?? from);
@@ -127,31 +169,59 @@ export function accountsList(t: Table, fields: Field[]): Table {
   const first = (h?: string) => { if (h) headers = [h, ...headers.filter((x) => x !== h)]; };
   const notes: string[] = [];
   const party = at(/^ particulars $/);
-  if (party && !named(f('carrier'), headers) && named(f('invoice'), headers) && filled(records, party).filter(pureCharge).length * 2 < filled(records, party).length) rename(party, 'Carrier');
+  if (party && !named(f('carrier'), headers) && named(f('invoice'), headers) && filled(records, party).filter(pureCharge).length * 2 < filled(records, party).length) rename(party, own('Carrier'));
   // the supplier's own number is the one that can come twice; ours is new each time
-  first(at(/^ supplier (invoice|bill) (no|number) $/));
+  first(at(/^ (?:supplier|vendor|party) (?:invoice|bill) number $/));
   // a column is judged by what it holds: "Invoice" over 640.00 is an amount, and the number is then under Ref
   const isAmount = (h: string) => { const c = filled(records, h); return isNumeric(records, h) && c.filter((x) => /[.,]\d{2}\s*(?:-|cr|dr)?$/i.test(x)).length * 2 > c.length; };
   const amountNamed = named(f('amount'), headers) ?? headers.find((h) => !!h && TOTAL_WORD.test(words(h)) && isNumeric(records, h));
   for (const h of headers.filter((x) => !!x && named(f('invoice'), [x]))) {
     if (!isAmount(h) && !(/^ (invoice|bill) $/.test(words(h)) && !amountNamed && isNumeric(records, h))) continue;
-    rename(h, amountNamed ? `${h} (an amount)` : 'Gross amount');
+    rename(h, amountNamed ? own(`${h} (an amount)`) : GROSS);
   }
   if (!named(f('invoice'), headers)) {
     // 1, 2, 3 down the page counts the rows
     const serial = (h: string) => { const v = filled(records, h).map(Number); return v.length > 1 && v.every((x, i) => Number.isInteger(x) && x === v[0] + i) && v[0] <= 1; };
     const number = headers.find((h) => !!h && !serial(h) && /^ (ref|reference|ref no|reference no|no|number|doc|doc no|document|voucher|vch no|entry no) $/.test(words(h)) && !isAmount(h) && filled(records, h).length * 2 > records.length && !filled(records, h).every((c) => /^\d{1,2}[-/. ][\w]{1,9}[-/. ]\d{2,4}$/.test(c)));
-    if (number) rename(number, 'Invoice number');
+    if (number) rename(number, own('Invoice number'));
   }
-  const local = at(/^ (amount in (local|doc|document|company code|loc) (currency|curr|crcy)|amount in lc|amount in dc) $/);
-  const reference = at(/^ reference $/);
+  const local = at(/^ (?:amount (?:in )?(?:local|document|company code) ?(?:currency)?|(?:local|document) currency amount) $/);
+  const reference = at(/^ (?:vendor |supplier )?reference(?: document)?(?: number)? $/);
   if (local && reference) {
-    rename(reference, 'Invoice number');
-    first('Invoice number');
+    rename(reference, own('Invoice number'));
+    first(own('Invoice number'));
   }
   first(at(/^ (vendor|supplier) name $/) ?? (local ? at(/^ name 1 $/) : undefined));
+  // the four every bill has, by what a heading means when its name is not one we list, and by what stands under it
+  const most = (h: string, ok: (c: string) => boolean) => { const c = filled(records, h); return c.length > 0 && c.filter(ok).length >= c.length * 0.8; };
+  const pick = (want: RegExp[], not: RegExp, holds: (h: string) => boolean) => { for (const re of want) { const h = headers.find((x) => !!x && re.test(long(x)) && !not.test(long(x)) && holds(x)); if (h) return h; } return undefined; };
+  const meant: [string, string, RegExp[], RegExp, (h: string) => boolean][] = [
+    ['invoice', 'Invoice number', [/ (invoice|bill) /, / reference /, / (document|voucher|challan) /], / (date|amount|value|type|total|text|name|currency|tax|gst) /, (h) => !isAmount(h) && !most(h, (c) => DATE_LIKE.test(c))],
+    ['carrier', 'Carrier', [/ (name|names) of (the )?(vendor|supplier|party|transporter|creditor|carrier) /, / (vendor|supplier|party|transporter|carrier|creditor|haulier|payee|forwarder) .*name /, / (vendor|supplier|party|transporter|carrier|creditor|haulier|payee|forwarder) /, / (account|ledger) name /], / (number|code|date|amount|gstin|gst|pan|reference|invoice|bill|type|city|state|group) /, (h) => !isNumeric(records, h)],
+    ['date', 'Invoice date', [/ (invoice|bill) date /, / document date /, / date of (invoice|bill) /, / voucher date /, / posting date /, / date /], / (due|delivery|payment|paid|pickup|dispatch|lr|entry|clearing|baseline|eway|from|to) /, (h) => most(h, (c) => DATE_LIKE.test(c) || /^\d{5}(\.\d+)?$/.test(c))],
+  ];
+  for (const [key, name, want, not, holds] of meant) {
+    if (named(f(key), headers)) continue;
+    const h = pick(want, not, holds);
+    if (h) { rename(h, own(name)); first(own(name)); }
+  }
+  if (!local && !named(f('amount'), headers) && !headers.some((h) => !!h && / (total|bill|invoice|grand|gross) /.test(words(h)) && TOTAL_WORD.test(words(h)) && isNumeric(records, h))) {
+    const money = (h: string) => isNumeric(records, h) && !isPercent(records, h);
+    const not = / (tax|cgst|sgst|igst|gst|tds|balance|paid|advance|quantity|rate|number|date) /;
+    const net = pick([/ (taxable|basic|net|assessable) (amount|value) /, / (taxable|basic|net|assessable) /], not, money);
+    const all = net ?? pick([/ (amount|value|gross|total) /, / (debit|credit) /], not, money);
+    if (all) rename(all, net ? AMOUNT : GROSS);
+  }
+  // a currency column by any name, and never the document's beside an amount in our own currency
+  const inOurs = !!local && / (local|company code) /.test(long(local));
+  if (!named(f('currency'), headers) || inOurs) {
+    const had = named(f('currency'), headers);
+    const c = headers.find((h) => !!h && most(h, (x) => CODES.test(x)) && (!inOurs || / local /.test(long(h))));
+    if (c && c !== had) { rename(c, CURRENCY); first(CURRENCY); }
+    else if (inOurs && had && !/ local /.test(long(had))) rename(had, own(`${had} (the document’s)`));
+  }
   // payments, receipts and transfers are not bills
-  const type = at(/^ (document type|doc type|doc ty|type|voucher type|vch type|transaction type|txn type|entry type) $/);
+  const type = at(/^ (document type|document ty|type|voucher type|transaction type|txn type|entry type) $/);
   const paid = type ? records.filter((x) => /^(kz|zp|zv|payment|receipt|contra|bank|pmt|pymt)/i.test((x.r[type] ?? '').trim())) : [];
   if (paid.length && paid.length < records.length) {
     notes.push(`${paid.length} payment row${paid.length === 1 ? '' : 's'} left out.`);
@@ -174,11 +244,18 @@ export function accountsList(t: Table, fields: Field[]): Table {
     notes.push('Bills are negative in this list, as what is owed, so the signs were turned round.');
     records = records.map((x) => ({ ...x, r: { ...x.r, ...Object.fromEntries(turn.filter((h) => (x.r[h] ?? '').trim() && Number.isFinite(cellNum(x.r[h]))).map((h) => [h, money(-n(x.r[h]))])) } }));
   }
+  // a credit note entered as a plus is a credit all the same
+  const about = at(/^ (?:description|narration|remarks?|text|particulars|item text) $/);
+  const isCredit = (x: TableRow) => /^(?:kg|rg|cn|crn)$|credit (?:note|memo)|debit note \(?supplier/i.test(type ? (x.r[type] ?? '').trim() : '') || /^credit (?:note|memo)\b/i.test(about ? (x.r[about] ?? '').trim() : '');
+  if (main) {
+    const cols = headers.filter((h) => !!h && isNumeric(records, h) && (h === main || TAX_WORD.test(words(h)) || TOTAL_WORD.test(words(h)) || CHARGE_WORD.test(words(h))) && !isPercent(records, h));
+    records = records.map((x) => (isCredit(x) && n(x.r[main]) > 0 ? { ...x, r: { ...x.r, ...Object.fromEntries(cols.filter((h) => n(x.r[h])).map((h) => [h, money(-Math.abs(n(x.r[h])))])), [PLUS]: 'yes' } } : x));
+  }
   if (local) {
-    rename(local, 'Gross amount');
+    rename(local, GROSS);
   }
   const number = named(f('invoice'), headers);
-  return { headers, records, readAs: { bills: 0, chargesEach: 0, charges: [], tax: [], leftOut: [], ...(number ? { billNumber: was.get(number) ?? number } : {}), ...(notes.length ? { notes } : {}) } };
+  return { headers, records, from: { ...t.from, ...Object.fromEntries(was) }, readAs: { bills: 0, chargesEach: 0, charges: [], tax: [], leftOut: [], ...(number ? { billNumber: was.get(number) ?? number } : {}), ...(notes.length ? { notes } : {}) } };
 }
 
 /** Invoice rows with a column for each charge, or with the tax inside each line, as one row for each charge. */
@@ -235,15 +312,23 @@ export function unfoldInvoices(t: Table, fields: Field[]): Table {
   const perBill = several.filter((g) => agrees(g[0], g.reduce((a, x) => a + beforeTax(x), 0), rowTax(g[0]))).length;
   const perLine = several.filter((g) => g.every((x) => agrees(x, beforeTax(x), rowTax(x)))).length;
   const once = perBill > perLine;
+  // a rate named on the row ("GST %" 5) beside another charged
+  const pct = (raw: string | undefined) => { const v = Number((raw ?? '').replace(/%/g, '').trim() || NaN); return Number.isFinite(v) ? v : 0; };
+  const rateCols = headers.filter((h) => !!h && !taxes.includes(h) && TAX_WORD.test(words(h)) && !/ (gstin|number|no|type|state|by) /.test(words(h)) && filled(records, h).length > 0 && filled(records, h).every((c) => /^\d{1,2}(?:\.\d+)?\s*%?$/.test(c)));
+  const saidOf = (x: TableRow, base: number) => {
+    const said = rateCols.reduce((a, h) => a + pct(x.r[h]), 0);
+    return !once && said > 0 && base > 0 && rowTax(x) > 0 && Math.abs((rowTax(x) / base) * 100 - said) > 0.3 ? { [SAID]: String(said) } : {};
+  };
   const taxCell = (x: TableRow, h: string) => (once && groups.get(billOf(x))![0] !== x ? 0 : n(x.r[h]));
   const taxOf = (x: TableRow) => taxes.reduce((a, h) => a + taxCell(x, h), 0);
+  const marks = (x: TableRow): Record<string, string> => (x.r[PLUS] ? { [PLUS]: x.r[PLUS] } : {});
   if (listed || !charges.length) {
     const amountCol = named(f('amount'), headers.filter((h) => !/total/i.test(h)));
     // an amount for each charge named, and no tax beside it: the file is already as it is read, but for a tax the amount may hold
-    const asIs = { headers, records, readAs: { bills, chargesEach: Math.max(...[...groups.values()].map((g) => g.length)), charges: [], tax: [], leftOut: [], ...notes } };
+    const asIs = { headers, records, from: t.from, readAs: { bills, chargesEach: Math.max(...[...groups.values()].map((g) => g.length)), charges: [], tax: [], leftOut: [], ...notes } };
     if (listed && !taxes.length && amountCol) return asIs;
     const from = amountCol ?? totals.find((h) => / (total|bill|invoice|grand|gross) /.test(words(h)));
-    if (!from) return { headers, records };
+    if (!from) return { headers, records, from: t.from };
     const qty = named(f('qty'), headers), rate = named(f('unitRate'), headers);
     const votes = records.map((x) => {
       const a = n(x.r[from]), tax = taxOf(x);
@@ -262,17 +347,18 @@ export function unfoldInvoices(t: Table, fields: Field[]): Table {
     const keep = headers.filter((h) => h && h !== from && h !== total && !taxes.includes(h) && !mine.includes(h));
     const chargeName = split ? chargeCol! : CHARGE;
     return {
+      from: { ...t.from, [AMOUNT]: t.from?.[from] ?? from, ...(total ? { [TOTAL]: total } : {}) },
       headers: [...mine, ...keep],
       records: records.flatMap((x) => {
-        const base: Record<string, string> = Object.fromEntries(keep.map((h) => [h, x.r[h] ?? '']));
+        const base: Record<string, string> = { ...Object.fromEntries(keep.map((h) => [h, x.r[h] ?? ''])), ...marks(x) };
         const said = stated.get(billOf(x));
         if (said != null) base[TOTAL] = money(said);
         const raw = x.r[from] ?? '';
         const own = { row: x.row, r: { ...base, [chargeName]: split ? base[chargeName] : NOT_SPLIT, [AMOUNT]: holdsTax && raw.trim() && Number.isFinite(cellNum(raw)) ? money(net(x)) : raw } };
-        const extra = taxes.filter((h) => taxCell(x, h)).map((h) => ({ row: x.row, r: { ...base, ...(qty ? { [qty]: '' } : {}), ...(rate ? { [rate]: '' } : {}), [chargeName]: h, [AMOUNT]: x.r[h] } }));
+        const extra = taxes.filter((h) => taxCell(x, h)).map((h) => ({ row: x.row, r: { ...base, ...(qty ? { [qty]: '' } : {}), ...(rate ? { [rate]: '' } : {}), ...saidOf(x, net(x)), [chargeName]: h, [AMOUNT]: x.r[h] } }));
         return [own, ...extra];
       }),
-      readAs: { bills, chargesEach: 1, charges: [], tax: taxes, leftOut: [], ...(split ? {} : { total: total ?? from }), ...notes },
+      readAs: { bills, chargesEach: 1, charges: [], tax: taxes, leftOut: [], ...(split ? {} : { total: total ?? t.from?.[from] ?? from }), ...notes },
     };
   }
 
@@ -286,23 +372,25 @@ export function unfoldInvoices(t: Table, fields: Field[]): Table {
   const keep = headers.filter((h) => h && !charges.includes(h) && !taxes.includes(h) && !others.includes(h) && h !== total && ![CHARGE, AMOUNT, TOTAL].includes(h));
   const unit = named(f('unitRate'), keep);
   return {
+    from: { ...t.from, ...(total ? { [TOTAL]: total } : {}) },
     headers: [CHARGE, AMOUNT, ...(total ? [TOTAL] : []), ...keep],
     records: records.flatMap((x) => {
       const g = groups.get(billOf(x))!;
       const s = stated.get(billOf(x));
       const gap = s == null ? 0 : s - g.reduce((a, y) => a + sumOf(y), 0);
       const why = gap > 1.5 ? unread.find((h) => near(g.reduce((a, y) => a + n(y.r[h]), 0), gap)) : undefined;
-      const base: Record<string, string> = Object.fromEntries(keep.map((h) => [h, x.r[h] ?? '']));
+      const base: Record<string, string> = { ...Object.fromEntries(keep.map((h) => [h, x.r[h] ?? ''])), ...marks(x) };
       if (s != null) base[TOTAL] = money(s);
       if (Math.abs(gap) > 1.5) base[GAP] = money(gap);
       if (why) base[GAP_COLUMN] = why;
       const cells = [...charges, ...taxes.filter((h) => taxCell(x, h))].filter((h) => (x.r[h] ?? '').trim() && !(n(x.r[h]) === 0 && Number.isFinite(cellNum(x.r[h]))) && !/^(?:-|nil|na|n\/a)$/i.test(x.r[h].trim()));
-      return cells.map((h, i) => ({ row: x.row, r: { ...base, ...(unit && i ? { [unit]: '' } : {}), [CHARGE]: h, [AMOUNT]: x.r[h] } }));
+      return cells.map((h, i) => ({ row: x.row, r: { ...base, ...(unit && i ? { [unit]: '' } : {}), ...(taxes.includes(h) ? saidOf(x, beforeTax(x)) : {}), [CHARGE]: h, [AMOUNT]: x.r[h] } }));
     }),
     readAs: { bills, chargesEach: Math.max(...records.map((x) => charges.filter((h) => n(x.r[h])).length)), charges, tax: taxes, leftOut: others, ...(total ? { total } : {}), ...notes },
   };
 }
 
+const RATE = own('Rate'), PER = own('Per');
 const SIZE = /^(?:rate\s*)?(?:(20|40|45)\s*(?:'|ft|feet|foot)?\s*((?:gp|dv|dc|std|hc|hq|rf|reefer)?(?:\s*\/\s*(?:gp|dv|dc|hc|hq))?)|(\d+(?:\.\d+)?\s*(?:ft|feet|mt|ton|tonne)s?\s*(?:mxl|sxl|xl|open|closed|container|truck)?))$/i;
 /** A heading that names a container or truck size, as the equipment it is for ("40' GP/HC" is two). */
 function sizesOf(h: string): string[] {
@@ -324,50 +412,53 @@ export function unfoldRates(t: Table, fields: Field[]): Table {
   const f = (key: string) => fields.find((x) => x.key === key);
   // From and To are places here unless their cells are dates
   let rows = records;
-  const rename = (from: string, to: string) => {
-    headers = headers.map((h) => (h === from ? to : h));
-    rows = rows.map((x) => { const { [from]: v, ...r } = x.r; return { ...x, r: { ...r, [to]: v ?? '' } }; });
+  const from: Record<string, string> = { ...t.from };
+  const rename = (a: string, to: string) => {
+    from[to] = a;
+    headers = headers.map((h) => (h === a ? to : h));
+    rows = rows.map((x) => { const { [a]: v, ...r } = x.r; return { ...x, r: { ...r, [to]: v ?? '' } }; });
   };
   for (const [key, place] of [['from', 'From place'], ['to', 'To place'], ['loading', 'From place'], ['unloading', 'To place']] as const) {
-    const h = headers.includes(place) ? undefined : headers.find((x) => headerMatchKey(x) === key);
+    const h = headers.includes(own(place)) ? undefined : headers.find((x) => headerMatchKey(x) === key);
     const cells = h ? filled(rows, h) : [];
-    if (h && cells.length && cells.every((c) => /[a-z]{3}/i.test(c) && !/\d{4}|\d[-/ ]/.test(c))) rename(h, place);
+    if (h && cells.length && cells.every((c) => /[a-z]{3}/i.test(c) && !/\d{4}|\d[-/ ]/.test(c))) rename(h, own(place));
   }
   // a port's own charges apply on every lane out of it
   const port = headers.find((h) => / (port|sys port|port name|load port|loading port) $/.test(words(h)));
-  if (port && !named(f('origin'), headers)) rename(port, 'Origin');
+  if (port && !named(f('origin'), headers)) rename(port, own('Origin'));
   if (named(f('origin'), headers) && !named(f('destination'), headers) && port) {
-    headers = [...headers, 'Destination'];
-    rows = rows.map((x) => ({ ...x, r: { ...x.r, Destination: '' } }));
+    headers = [...headers, own('Destination')];
+    rows = rows.map((x) => ({ ...x, r: { ...x.r, [own('Destination')]: '' } }));
   }
   const chargeCol = named(f('charge'), headers);
   const sizes = headers.filter((h) => h && sizesOf(h).length && isNumeric(rows, h));
-  const equipmentCol = named(f('equipment'), headers) ?? 'Equipment';
+  const equipmentCol = named(f('equipment'), headers) ?? own('Equipment');
   const currencyCol = named(f('currency'), headers);
   if (sizes.length) {
-    const keep = headers.filter((h) => !sizes.includes(h) && h !== 'Rate');
-    const out = rows.flatMap((x) => sizes.filter((h) => (x.r[h] ?? '').trim() && !/^(?:-|nil|na|n\/a)$/i.test(x.r[h].trim())).flatMap((h) => sizesOf(h).map((e) => ({ row: x.row, r: { ...x.r, Rate: x.r[h], [equipmentCol]: e, [CELL]: h, ...(!currencyCol && ccyIn(h) ? { Currency: ccyIn(h) } : {}) } as Record<string, string> }))));
-    return { headers: [...new Set(['Rate', equipmentCol, ...(!currencyCol && sizes.some(ccyIn) ? ['Currency'] : []), ...keep])], records: out };
+    const keep = headers.filter((h) => !sizes.includes(h));
+    const out = rows.flatMap((x) => sizes.filter((h) => (x.r[h] ?? '').trim() && !/^(?:-|nil|na|n\/a)$/i.test(x.r[h].trim())).flatMap((h) => sizesOf(h).map((e) => ({ row: x.row, r: { ...x.r, [RATE]: x.r[h], [equipmentCol]: e, [CELL]: h, ...(!currencyCol && ccyIn(h) ? { [CURRENCY]: ccyIn(h) } : {}) } as Record<string, string> }))));
+    return { from, headers: [...new Set([RATE, equipmentCol, ...(!currencyCol && sizes.some(ccyIn) ? [CURRENCY] : []), ...keep])], records: out };
   }
-  if (chargeCol) return { ...t, headers, records: rows };
+  if (chargeCol) return { ...t, from, headers, records: rows };
   const { charges } = chargeColumns(headers, rows, fields);
   const pct = headers.filter((h) => / (fuel|fsc|diesel|baf) /.test(words(h)) && isNumeric(rows, h) && (/%|pct|percent/i.test(h) || filled(rows, h).every((c) => /%/.test(c))));
   const rateCol = headers.find((h) => named(f('rate'), [h]) && isNumeric(rows, h)) ?? headers.find((h) => /^ (rate|price|tariff|base rate|basic freight|freight rate|freight) /.test(words(h)) && !pct.includes(h) && isNumeric(rows, h));
-  if (!rateCol) return { ...t, headers, records: rows };
+  if (!rateCol) return { ...t, from, headers, records: rows };
   const extra = [...charges.filter((h) => h !== rateCol && !pct.includes(h)), ...pct];
   const perCol = named(f('per'), headers);
   const per = perCol ? '' : perIn(rateCol);
-  if (!extra.length && !per && rateCol === named(f('rate'), headers)) return { ...t, headers, records: rows };
-  const keep = headers.filter((h) => !extra.includes(h) && h !== rateCol && h !== 'Rate' && h !== CHARGE && h !== 'Per');
+  if (!extra.length && !per && rateCol === named(f('rate'), headers)) return { ...t, from, headers, records: rows };
+  const keep = headers.filter((h) => !extra.includes(h) && h !== rateCol);
   return {
-    headers: ['Rate', CHARGE, ...(perCol ? [perCol] : ['Per']), ...keep.filter((h) => h !== perCol)],
+    from: { ...from, [RATE]: rateCol },
+    headers: [RATE, CHARGE, ...(perCol ? [perCol] : [PER]), ...keep.filter((h) => h !== perCol)],
     records: rows.flatMap((x) => {
       const base = Object.fromEntries(keep.map((h) => [h, x.r[h] ?? '']));
-      const first = { row: x.row, r: { ...base, Rate: x.r[rateCol] ?? '', [CHARGE]: '', [perCol ?? 'Per']: perCol ? (x.r[perCol] ?? '') : per } };
+      const first = { row: x.row, r: { ...base, [RATE]: x.r[rateCol] ?? '', [CHARGE]: '', [perCol ?? PER]: perCol ? (x.r[perCol] ?? '') : per } };
       const rest = extra.filter((h) => (x.r[h] ?? '').trim() && !(n(x.r[h]) === 0 && Number.isFinite(cellNum(x.r[h])))).map((h) => {
         // a charge by time needs its free time, which a column of its own does not give; fuel in a bare column may be a percentage
         const open = / (detention|halting|demurrage|storage) /.test(words(h));
-        return { row: x.row, r: { ...base, Rate: open ? '' : pct.includes(h) ? `${x.r[h].replace(/%/g, '').trim()}%` : x.r[h], [CHARGE]: h.replace(/%/g, '').trim(), [perCol ?? 'Per']: open ? 'clause' : pct.includes(h) ? 'percent' : perIn(h) || 'shipment' } };
+        return { row: x.row, r: { ...base, [RATE]: open ? '' : pct.includes(h) ? `${x.r[h].replace(/%/g, '').trim()}%` : x.r[h], [CHARGE]: h.replace(/%/g, '').trim(), [perCol ?? PER]: open ? 'clause' : pct.includes(h) ? 'percent' : perIn(h) || 'shipment' } };
       });
       return [first, ...rest];
     }),

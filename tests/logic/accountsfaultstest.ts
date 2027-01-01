@@ -1,5 +1,5 @@
 // The invoice check on accounts exports (#1636): bills that are right must not be accused. Every file here is made up.
-import { auditProspect, countBills, guessProspect, headline, PROSPECT_FIELDS, prospectTable, readProspectInvoices } from '../../src/kernel/prospect';
+import { auditProspect, countBills, guessProspect, headline, PROSPECT_FIELDS, prospectColumns, prospectMissing, prospectTable, readProspectInvoices } from '../../src/kernel/prospect';
 import { guessMapping } from '../../src/kernel/sheets';
 import { ok, done } from './_ok';
 
@@ -123,4 +123,65 @@ for (const [name, x] of [['a bill sent twice', twice], ['a reversal', run('Suppl
   ok(`the page and the report count the same bills: ${name}`, countBills(x.pack.lines) === x.r.counts.invoices, `${countBills(x.pack.lines)} ${x.r.counts.invoices}`);
 const everyWord = [priced, bare, taxed, wrong, twice].map((x) => JSON.stringify([x.r.coverage, x.r.lineErrors.text, x.r.queries.map((q) => q.why)])).join(' ');
 ok('no count says "1 lines" or the like', !/\b1 (?:lines|rows|invoices|bills|carriers|rates|entries|agreed rates|invoice lines)\b|\b1 were\b/.test(everyWord) && /1 line was checked/.test(priced.r.coverage.join(' ')), everyWord.match(/\b1 \w+s\b/)?.[0]);
+
+// ---- the drop-downs hold the file's own headings ----
+const own = (text: string) => { const rows = t(text); return { rows, ...prospectColumns(rows, 'invoices'), missing: (m: Record<string, string>) => prospectMissing(rows, 'invoices', m) }; };
+const reg = own('Supplier|Bill No|Bill Date|Route|Basic Freight|Loading|CGST|SGST|Bill Amount\nHeronsgate Haulage|B1|03/11/2026|Hubli to Belgaum|7777|100|708.93|708.93|9294.86');
+ok('every heading of a register is there, unchanged and in its place', reg.headers.join('|') === 'Supplier|Bill No|Bill Date|Route|Basic Freight|Loading|CGST|SGST|Bill Amount', reg.headers.join('|'));
+ok('the columns found are shown under those headings, and nothing is missing', reg.map.carrier === 'Supplier' && reg.map.origin === 'Route' && reg.map.total === 'Bill Amount' && !reg.missing(reg.map).length && readProspectInvoices(reg.rows, reg.map).items.length === 4, JSON.stringify(reg.map));
+const chose = readProspectInvoices(reg.rows, { ...reg.map, amount: 'Basic Freight' });
+ok('another amount column chosen by a person is used', chose.items.length === 1 && chose.items[0].amount === 7777, JSON.stringify([chose.items, chose.errors]));
+ok('and a wrong one is refused by its own heading', readProspectInvoices(reg.rows, { ...reg.map, charge: 'Bill No' }).refused?.column === 'Bill No');
+
+// ---- two rows of headings ----
+const twoRows = own('Supplier|Bill|||Consignment||Amount|\n|No|Date||Day|Ref|Basic|Tax\nHeronsgate Haulage|B1|03/11/2026||02/11/2026|LR501|1000|50\nHeronsgate Haulage|B2|05/11/2026||04/11/2026|LR502|2000|100');
+ok('a group and its columns are joined, and each can be chosen', ['Bill No', 'Date', 'Consignment Day', 'Ref'].every((h) => twoRows.headers.includes(h)) && new Set(twoRows.headers).size === twoRows.headers.length && !twoRows.missing(twoRows.map).length, twoRows.headers.join('|'));
+const twoRead = readProspectInvoices(twoRows.rows, twoRows.map);
+ok('and the bills under them are read from the right rows', twoRead.items.filter((x) => x.code !== 'TAX').map((x) => `${x.row} ${x.invoice} ${x.ref} ${x.amount}`).join() === '3 B1 LR501 1000,4 B2 LR502 2000', JSON.stringify([twoRead.errors, twoRead.items.map((x) => [x.row, x.invoice, x.ref, x.amount])]));
+
+// ---- short and software headings ----
+for (const [name, head] of [
+  ['short forms', 'Supp|Inv#|Dt|Amt'],
+  ['short forms with dots', 'Party|Inv. No.|Inv. Dt.|Inv. Amt.'],
+  ['SAP field names', 'NAME1|XBLNR|BLDAT|DMBTR'],
+  ['SAP short texts', 'Vendor|Reference|Doc. Date|Amt in loc.cur.'],
+  ['SAP long texts', 'Name of Vendor|Reference Document Number|Document Date|Amount in Local Currency'],
+  ['Tally', 'Party A/c Name|Supplier Inv. No.|Vch Dt|Debit Amt'],
+  ['an ERP', 'Creditor Name|Vendor Ref|Invoice Dt|Net Value'],
+] as const) {
+  const x = read(`${head}\nHeronsgate Haulage|B1|03/11/2026|500.00\nHeronsgate Haulage|B2|05/11/2026|700.00`);
+  ok(`${name} are read: ${head}`, x.items.map((i) => `${i.carrier} ${i.invoice} ${i.amount}`).join() === 'Heronsgate Haulage B1 500,Heronsgate Haulage B2 700', JSON.stringify([x.errors, x.items.length, x.readAs]));
+}
+ok('a list with none of it is still refused', !read('Name|City|Phone\nHeronsgate|Hubli|99').items.length);
+
+// ---- one number written two ways ----
+const ways = run('Supplier|Bill No|Bill Date|Amount\nHeronsgate Haulage|AB/07/0031|03/11/2026|500\nHeronsgate Haulage|AB-07-31|09/11/2026|500\nHeronsgate Haulage|AB/07/0032|10/11/2026|500\nHeronsgate Haulage|AB/07/0033|11/11/2026|640');
+ok('one number written two ways, at one amount, is worth a look', !ways.found && ways.r.queries.length === 1 && ways.r.queries[0].invoice === 'AB-07-31' && /AB\/07\/0031/.test(ways.r.queries[0].why), JSON.stringify(ways.r.queries));
+ok('at another amount it is not', !run('Supplier|Bill No|Bill Date|Amount\nHeronsgate Haulage|AB/07/0031|03/11/2026|500\nHeronsgate Haulage|AB-07-31|09/11/2026|900').asked);
+
+// ---- quantity times rate ----
+const trips = (last: string) => run(`Supplier|Bill No|Bill Date|Trips|Rate|Amount\nHeronsgate Haulage|T1|03/11/2026|2|250|500\nHeronsgate Haulage|T2|04/11/2026|3|250|750\nHeronsgate Haulage|T3|05/11/2026|4|250|${last}`);
+ok('four trips at 250 shown as 1,250 are 250 over', trips('1250').found === 'T3 arithmetic 250', `${trips('1250').found} / ${trips('1250').asked}`);
+ok('and right as 1,000, or with a usual tax in it', !trips('1000').found && !trips('1180').found, trips('1180').found);
+ok('where the two columns never give the amount, they are not what we think, and nothing is claimed', !run('Supplier|Bill No|Bill Date|Trips|Rate|Amount\nHeronsgate Haulage|T1|03/11/2026|2|250|5000\nHeronsgate Haulage|T2|04/11/2026|3|250|9100').found);
+
+// ---- the tax a row names, and the tax it charges ----
+const says = (pct: string, tax: string) => run(`Supplier|Bill No|Bill Date|Taxable Value|GST %|GST Amount|Invoice Value\nHeronsgate Haulage|S1|03/11/2026|1000|${pct}|${tax}|${1000 + Number(tax)}\nHeronsgate Haulage|S2|04/11/2026|2000|18|360|2360`);
+ok('a row that says 5% and charges 18% is worth a look', !says('5', '180').found && says('5', '180').asked === 'S1 gst 130', `${says('5', '180').found} / ${says('5', '180').asked}`);
+ok('one that charges what it says is not', !says('5', '50').asked && !says('18', '180').asked && !says('18%', '180').asked, says('18%', '180').asked);
+
+// ---- a credit note entered as a plus ----
+const credit = run('Supplier|Voucher Type|Bill No|Bill Date|Amount|Remarks\nHeronsgate Haulage|Purchase|C1|03/11/2026|900|Freight\nHeronsgate Haulage|Credit Note|CN-4|05/11/2026|200|Short delivery\nHeronsgate Haulage|Purchase|C2|06/11/2026|700|Freight');
+ok('a credit note entered as a plus is taken off, and asked about', credit.r.billedInr === 1400 && credit.r.queries.some((q) => q.kind === 'credit' && q.invoice === 'CN-4' && q.amount === 200) && !credit.found, JSON.stringify([credit.r.billedInr, credit.r.queries]));
+ok('one entered as a minus is left as it is', run('Supplier|Voucher Type|Bill No|Bill Date|Amount\nHeronsgate Haulage|Purchase|C1|03/11/2026|900\nHeronsgate Haulage|Credit Note|CN-4|05/11/2026|-200\nHeronsgate Haulage|Purchase|C2|06/11/2026|700').asked === '');
+
+// ---- a currency column by any name ----
+for (const head of ['Curr.', 'Crcy', 'Currency Type', 'FC']) {
+  const x = run(`Supplier|Bill No|Bill Date|Amount|${head}\nHeronsgate Haulage|F1|03/11/2026|100|USD\nHeronsgate Haulage|F2|04/11/2026|900|INR`);
+  ok(`dollars are not added as rupees: ${head}`, x.pack.lines.map((l) => l.ccy).join() === 'USD,INR' && x.r.billedInr > 5000, `${x.pack.lines.map((l) => l.ccy)} ${x.r.billedInr}`);
+}
+const aed = read('Supplier|Bill No|Bill Date|Amount|Curr\nHeronsgate Haulage|F1|03/11/2026|100|AED\nHeronsgate Haulage|F2|04/11/2026|900|INR');
+ok('a currency we cannot turn into rupees is left out and named', aed.items.length === 1 && /AED/.test(aed.errors[0].msg), JSON.stringify(aed.errors));
+const localAmount = read('Vendor|Document Type|Reference|Document Date|Amount in local currency|Document Currency\nHeronsgate Haulage|RE|F1|03/11/2026|8300.00|USD');
+ok('an amount in local currency is in rupees, whatever the document was in', localAmount.items[0]?.ccy === 'INR', JSON.stringify(localAmount));
 done();
