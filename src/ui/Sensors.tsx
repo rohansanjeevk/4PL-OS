@@ -13,6 +13,7 @@ import { Btn, cx } from './bits';
 import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { abs } from './format';
 import { practiceUploadTime } from './practiceSensorTime';
+import { PracticeSensorArrival } from './PracticeSensorArrival';
 
 const LINE = '#257de0';
 const W = 560,
@@ -203,6 +204,7 @@ export function ShipmentSensors({ s, live, now }: { s: ShipmentState; live: bool
           <span className="text-[12px] text-muted">No readings from a tracker on this shipment yet.</span>
         )}
       </div>
+      <PracticeSensorArrival shipment={s} now={now} canSimulate={k.workspace === 'sandbox' && k.canSimulate} />
       <p className="mt-1 text-[12.5px]" data-testid="sensor-limits-source">
         {lim ? (
           <>
