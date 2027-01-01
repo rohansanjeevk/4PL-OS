@@ -8,6 +8,7 @@ import type { Recording, RobotObservations } from '@/kernel/robotreplay';
 import { Btn, cx } from './bits';
 import { runTask } from '@/kernel/workers';
 import { AutoWhatIfPanel } from './AutomatedWhatIf';
+import { RecordedRobotOrders } from './RecordedRobotOrders';
 
 const input = 'h-7 w-[64px] rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
 const VIEWS = [
@@ -180,6 +181,7 @@ function RecordedRobots({ rec, note, err, onRec, onErr }: { rec: Recording | nul
       <p className="mt-1 text-[11.5px] text-muted">
         VDA 5050 state messages your robots sent, one JSON message a line (or an MQTT dump with topic and payload), replayed at the time each was recorded. Sandbox only: a recording is past data, so it moves robots in this view and writes nothing.
       </p>
+      {rec && <RecordedRobotOrders rec={rec} />}
       {loading && <p className="mt-1 text-[12px] text-muted">Reading the recording…</p>}
       {err && (
         <p className="mt-1 text-[12px] text-red" role="alert">
