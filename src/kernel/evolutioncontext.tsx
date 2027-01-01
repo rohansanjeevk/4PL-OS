@@ -34,8 +34,9 @@ export const loadEvolution = () => {
   return loading;
 };
 
-let registered: (() => void) | null = null;
-const whenRegistered = () => new Promise<void>((resolve) => (registered = resolve));
+let ready: Promise<void> | null = null;
+let resolveReady: (() => void) | null = null;
+const whenRegistered = () => (ready ??= new Promise<void>((resolve) => (resolveReady = resolve)));
 
 /** Mounts the controller beside the shell: at idle in the background, so its bench and autonomous
  *  effects run as before, only starting after the first paint instead of before it (#2123) — or at
@@ -74,8 +75,7 @@ export function EvolutionLightProvider({ children }: { children: React.ReactNode
       setApi(next);
     }
     setAutonomous((v) => (v === next.autonomous ? v : next.autonomous));
-    registered?.();
-    registered = null;
+    resolveReady?.();
   }, []);
   return <Ctx.Provider value={{ autonomous, api, register }}>{children}</Ctx.Provider>;
 }
