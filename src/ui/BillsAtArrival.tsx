@@ -7,6 +7,7 @@ import { ARRIVAL_LABEL, arrivalBills, filterArrivalBills, FORM_LABEL, NOT_TITLE,
 import { CLIENT, LOC } from '@/kernel/ref';
 import { useUi } from './Shell';
 import { cx, Empty, PageHead, Stat } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 
 const head = 'border-b border-line px-3 py-1.5 text-left text-small font-medium text-muted first:pl-5 last:pr-5';
@@ -22,7 +23,14 @@ export function BillsAtArrival() {
   if (!k.canSimulate) return <Empty title="Practice only for now">The bill of lading record is tried out in the sandbox first. Nothing is recorded for live shipments.</Empty>;
   const held = filterArrivalBills(rows, 'held').length;
   const none = filterArrivalBills(rows, 'none').length;
-  const shown = filterArrivalBills(rows, queue);
+  const queueOptions: readonly QueueOption<ArrivalQueue>[] = [
+    ['waiting', 'Waiting for a bill', 'Queue: arrivals waiting for a bill', filterArrivalBills(rows, 'waiting').length],
+    ['held', 'Not surrendered', 'Queue: arrivals with the bill not surrendered', held],
+    ['none', 'No bill recorded', 'Queue: arrivals with no bill recorded', none],
+    ['clear', 'Clear', 'Queue: clear arrivals', filterArrivalBills(rows, 'clear').length],
+    ['all', 'All arrivals', 'Queue: every arrival', rows.length],
+  ];
+  const shown = queueShown(rows, filterArrivalBills(rows, queue), queueOptions.map((o) => o[3]));
   return (
     <div className="scroll-y h-full text-body" aria-label="Bills at arrival">
       <PageHead title={held ? `${held} arrival${held === 1 ? '' : 's'} with the bill not surrendered` : none ? `${none} arrival${none === 1 ? '' : 's'} with no bill recorded` : 'No arrival is waiting for a bill'} sub={`Containers at their discharge port, or due within 14 days, and not collected. Practice data. ${NOT_TITLE}`} />
@@ -33,24 +41,7 @@ export function BillsAtArrival() {
       </div>
       {rows.length ? (
         <>
-          <div className="flex flex-wrap items-center gap-1 px-5 pt-2">
-            {(
-              [
-                ['waiting', 'Waiting for a bill'],
-                ['held', 'Not surrendered'],
-                ['none', 'No bill recorded'],
-                ['clear', 'Clear'],
-                ['all', 'All arrivals'],
-              ] as const
-            ).map(([v, label]) => (
-              <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {label}
-              </button>
-            ))}
-            <span className="ml-auto text-[12px] text-muted" data-testid="bills-arrival-queue-count">
-              {shown.length} of {rows.length} shown
-            </span>
-          </div>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shown.length} groupLabel="Arrival queue" countTestId="bills-arrival-queue-count" className="px-5 pt-2" />
           {!shown.length && <p className="px-5 pt-2 text-muted">No arrivals in this queue.</p>}
           <div className="overflow-x-auto">
           <table className="w-full border-collapse">
