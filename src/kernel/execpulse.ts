@@ -77,6 +77,16 @@ export function pulseRow(h: HeadlineFigure): PulseRow | null {
   };
 }
 
+/** Which pulse measures a queue shows, by the change mark each row states. A real change that is
+ * neither better nor worse sits with no better or worse, so the three queues partition the measures. */
+export type PulseQueue = 'attention' | 'improved' | 'steady' | 'all';
+export function filterPulseRows<T extends { mark: ChangeMark }>(list: readonly T[], queue: PulseQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'attention') return list.filter((x) => x.mark.real && x.mark.tone === 'worse');
+  if (queue === 'improved') return list.filter((x) => x.mark.real && x.mark.tone === 'better');
+  return list.filter((x) => !(x.mark.real && x.mark.tone !== 'neutral'));
+}
+
 export interface HealthWedge {
   id: string;
   title: string;
