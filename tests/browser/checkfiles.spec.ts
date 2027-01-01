@@ -58,7 +58,8 @@ for (const o of FILES)
       const asked = o.answer.asked ?? [];
       expect((await cells('Also worth a look', -1)).filter(Boolean).map(amount).sort(), 'also worth a look').toEqual(asked.map((a) => a[1]).sort());
       const head = page.getByTestId('prospect-headline');
-      if (!o.answer.found.length) await expect(head).toContainText(asked.length ? 'No clear mistake was found' : 'Nothing to ask about was found');
+      // where no line could be held to a rate, finding nothing is not said as good news
+      if (!o.answer.found.length) await expect(head).toContainText(asked.length ? /No clear mistake was found|No line could be compared with the rates you gave/ : /Nothing to ask about was found|No line could be compared with the rates you gave/);
       if (asked.length) await expect(head).toContainText('also worth a look, below');
       if (o.answer.notChecked?.length) await expect(head).toContainText('was not checked');
     }

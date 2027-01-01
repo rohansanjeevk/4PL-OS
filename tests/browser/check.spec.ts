@@ -107,10 +107,12 @@ test('own files are checked here: no request carries them and nothing keeps them
   await page.getByLabel('Your company’s name').fill('Zqxcompany');
   await run(page).click();
   await expect(page.getByTestId('prospect-headline')).toContainText('No agreed rates were given');
+  await expect(report(page)).toContainText(/Invoices dated 5 Dec 2026 to 9 Dec 2026 · prepared \d+ \w+ \d{4}/);
   // the first line, the four figures and the notes say the same: three bills looked at, and no price compared
   await expect(page.getByTestId('prospect-headline')).toContainText('The 3 bills were looked at for repeats');
   await expect(page.getByTestId('prospect-figures')).toContainText(/Looked at3 billsfor repeats, sums and taxNot comparedPricesno agreed rates were given/);
-  await expect(report(page)).not.toContainText(/not checked|could be checked|checked against|the rates you gave/i);
+  await expect(report(page)).not.toContainText(/was not checked|lines? not checked|could be checked|checked against|the rates you gave/i);
+  if (shots) await page.screenshot({ path: `${shots}/norates-1440.png` });
   // the made-up example does not stand above a real result
   await step(page, 3).click();
   await expect(page.getByText('What a finding looks like, made up')).toHaveCount(0);

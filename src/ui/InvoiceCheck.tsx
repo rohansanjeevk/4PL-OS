@@ -618,6 +618,8 @@ async function downloadReport(r: ProspectReport, who: string, from: Record<numbe
   saveFile(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `invoice-audit-${slug && `${slug}-`}${new Date(r.generatedAt).toISOString().slice(0, 10)}.xlsx`);
 }
 
+/** "5 Dec 2026", the day in India, as in the Excel file. */
+const full = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 const th = 'py-1 pr-3 text-left font-normal text-[11.5px] text-muted';
 const td = 'py-1 pr-3 align-top';
 
@@ -626,6 +628,8 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
   const [all, setAll] = useState(false);
   const shown = all ? r.findings : r.findings.slice(0, 100);
   const ask = !!words.ask;
+  // a report made in January is mostly about last year: its dates carry the year, and so do the lines when the invoices span two
+  const on = r.period && full(r.period.from).slice(-4) !== full(r.period.to).slice(-4) ? full : day;
   const kinds: { label: string; n: number; inr: number }[] = ask ? askKinds(r.findings) : r.byKind.filter((x) => x.n);
   const title = (f: ProspectReport['findings'][number]) => (ask ? askTitle(f) : FINDING_LABEL[f.kind]);
   const amount = ask ? 'To ask about' : 'Recoverable';
@@ -638,7 +642,7 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
       <Btn kind="line" onClick={() => downloadReport(r, who, from, words, rates)}>
         Download Excel
       </Btn>
-      <span className="text-[12px] text-muted">The PDF lists every finding; Excel also lists every line not checked.</span>
+      <span className="text-[12px] text-muted">The PDF lists every finding; Excel also lists every line {ask && !rates ? 'whose price was not compared' : 'not checked'}.</span>
     </div>
   );
   return (
@@ -648,7 +652,7 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
         <header className="border-b border-line pb-3">
           <h2 className="text-[18px] font-semibold">Freight invoice audit{who && ` for ${who}`}</h2>
           <p className="text-[12.5px] text-muted">
-            {r.period ? `Invoices dated ${day(r.period.from)} to ${day(r.period.to)}` : 'No invoice dates'} · prepared {day(r.generatedAt)} · {r.counts.invoices.toLocaleString('en-IN')} invoice{r.counts.invoices === 1 ? '' : 's'} from {r.counts.carriers} carrier{r.counts.carriers === 1 ? '' : 's'}
+            {r.period ? `Invoices dated ${full(r.period.from)} to ${full(r.period.to)}` : 'No invoice dates'} · prepared {full(r.generatedAt)} · {r.counts.invoices.toLocaleString('en-IN')} invoice{r.counts.invoices === 1 ? '' : 's'} from {r.counts.carriers} carrier{r.counts.carriers === 1 ? '' : 's'}
           </p>
           {r.simulated && <p className="mt-1 text-[12.5px] font-medium text-amber">Sample data: every carrier, invoice and rate here is made up for practice. These are not real savings.</p>}
           <p className="mt-2 text-[14px]" data-testid="prospect-headline">
@@ -710,7 +714,7 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
                       <span className="shrink-0 font-semibold">{money(f.recoverable, f.ccy)}</span>
                     </div>
                     <div className="text-muted">
-                      {f.carrier}, {f.invoice}, {day(f.date)}. {f.ref && <span className="mono">{f.ref}</span>} {f.charge}, billed {money(f.billed, f.ccy)}
+                      {f.carrier}, {f.invoice}, {on(f.date)}. {f.ref && <span className="mono">{f.ref}</span>} {f.charge}, billed {money(f.billed, f.ccy)}
                     </div>
                     <div>{f.evidence}</div>
                     <div className="text-small text-muted">Row {f.row} of the invoice file</div>
@@ -734,7 +738,7 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
                     <td className={td}>
                       {f.carrier}
                       <div className="text-muted">
-                        {f.invoice} · {day(f.date)}
+                        {f.invoice} · {on(f.date)}
                       </div>
                     </td>
                     <td className={td}>
@@ -774,7 +778,7 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
                     <td className={td}>
                       {q.carrier}
                       <div className="text-muted">
-                        {q.invoice} · {day(q.date)}
+                        {q.invoice} · {on(q.date)}
                       </div>
                     </td>
                     <td className={cx(td, 'mono')}>{q.ref}</td>
