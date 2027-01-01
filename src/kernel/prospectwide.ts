@@ -111,6 +111,34 @@ export function moneyColumns(rows: string[][], at: number[], headers: string[]):
     return says || (!codes && numbers.some((c) => Math.abs(cellNum(c)) > 28)) ? [j] : [];
   });
 }
+/** Why a column chosen as the bill number can't be one: it holds amounts, words, or the same few values on everyone's bills. */
+export function notNumbers(h: string, rows: { value: string; carrier: string; date: string }[]): string | undefined {
+  const w = words(h), cells = rows.filter((x) => x.value.trim());
+  if (!cells.length) return undefined;
+  const numbers = cells.filter((x) => Number.isFinite(cellNum(x.value)));
+  const named = / (no|number|nos|num|id|ref|reference|code|invoice|bill|document|doc|voucher|vch) /.test(w) && !TOTAL_WORD.test(w);
+  const most = (k: number, of = cells.length) => k * 5 >= of * 4;
+  if (most(numbers.length)) {
+    const v = numbers.map((x) => x.value.trim());
+    const pennies = v.filter((c) => /\.\d{1,2}\s*(?:-|cr|dr)?$|\d,\d{2,3}\b|[₹$€]/i.test(c)).length;
+    const heading = !named && (TOTAL_WORD.test(w) || CHARGE_WORD.test(w) || TAX_WORD.test(w) || NOT_MONEY.test(w) || / (debit|credit|net|taxable|amt|hire) /.test(w));
+    const round = !named && new Set(v).size > 2 && most(v.filter((c) => cellNum(c) % 50 === 0).length, v.length);
+    if (pennies * 2 > v.length || heading || round) return `“${h}” looks like amounts, not bill numbers`;
+  }
+  if (named) return undefined;
+  if (most(cells.filter((x) => !/\d/.test(x.value)).length)) return `“${h}” holds words, not bill numbers`;
+  // one bill has one carrier, and not three dates
+  const by = new Map<string, typeof cells>();
+  for (const x of cells) by.set(x.value.trim().toLowerCase(), [...(by.get(x.value.trim().toLowerCase()) ?? []), x]);
+  const shared = [...by.values()].filter((g) => new Set(g.map((x) => x.carrier.trim().toLowerCase())).size > 1 || new Set(g.map((x) => x.date.trim())).size > 2).reduce((a, g) => a + g.length, 0);
+  return shared > 3 && shared * 2 > cells.length ? `“${h}” has the same few values on many bills, so it is not the bill number` : undefined;
+}
+/** What a column chosen as the amount is by its heading, where that is only a part of a bill: its tax, or one charge beside the freight. */
+export function onlyPart(h: string): string | undefined {
+  const w = words(h);
+  if (TAX_WORD.test(w) && !/ (taxable|excl|excluding|before|incl|including|with|without|plus|net|gross|total) /.test(w)) return 'the tax';
+  return CHARGE_WORD.test(w) && !/ (freight|linehaul|line haul|haulage|cartage|amount|total|charges|net|gross|value) /.test(w) ? 'one charge' : undefined;
+}
 /** The columns that hold a charge each, and those that hold tax. A heading alone is not enough: "Loading" may be a place. */
 export function chargeColumns(headers: string[], records: TableRow[], fields: Field[] = []): { charges: string[]; taxes: string[] } {
   const charges: string[] = [];

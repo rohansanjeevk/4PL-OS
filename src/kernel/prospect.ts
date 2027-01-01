@@ -19,9 +19,10 @@ import { resolveLocation } from './intake';
 import { guessMapping, missingFields, sheetDate, sheetNum, toRecords, type Col, type Field, type RowError, type SheetMapping, type SheetSpec } from './sheets';
 import { rateText, wilson } from './metrics';
 import { canon, doubtsIn, type DoubtRow } from './prospectdoubt';
-import { CELL_KEY, joinHeadings, nameTaxColumns, type Table, GAP_KEYS, ROW_KEYS, looksLikeCharge, NOT_SPLIT, perIn, splitRoute, accountsList, unfoldInvoices, unfoldRates, type ReadAs } from './prospectwide';
+import { CELL_KEY, joinHeadings, nameTaxColumns, notNumbers, onlyPart, moneyColumns, type Table, GAP_KEYS, ROW_KEYS, looksLikeCharge, NOT_SPLIT, perIn, splitRoute, accountsList, unfoldInvoices, unfoldRates, type ReadAs } from './prospectwide';
 import { notBills, notBillsText, type NotBills } from './prospectkinds';
 import { hash } from './ids';
+import * as clock from './clock';
 
 const D = 24 * 3600_000;
 
@@ -201,6 +202,8 @@ export interface ProspectLine {
   reverseCharge?: true;
   /** the heading of the company's own entry number, where the file has no number of the carrier's */
   entryNumber?: string;
+  /** a column chosen that can't be what it was chosen for: the whole reading is in doubt, and nothing is claimed from it */
+  misread?: { field: string; cause: string; fix: string };
   /** what in the file argues against taking this for a bill sent twice, in words */
   doubt?: string[];
   /** rows of the file that may take this bill back, by their amount or its number, whatever columns were chosen */
@@ -425,6 +428,14 @@ function wrongColumn(records: { row: number; r: Record<string, string> }[], m: S
   return undefined;
 }
 
+/** A column a person chose that by its heading or its cells is something else: for the bill number, and for the amount. */
+function misreadOf(headers: string[], records: { r: Record<string, string> }[], m: SheetMapping, changed: Set<string>): ProspectLine['misread'] {
+  const why = changed.has('invoice') && m.invoice ? notNumbers(m.invoice, records.map(({ r }) => ({ value: r[m.invoice] ?? '', carrier: r[m.carrier] ?? '', date: r[m.date] ?? '' }))) : undefined;
+  if (why) return { field: 'invoice', cause: `${why}.`, fix: 'Which column has the number of each bill?' };
+  const part = changed.has('amount') && m.amount ? onlyPart(m.amount) : undefined;
+  const others = headers.filter((h) => h && h !== m.amount && !onlyPart(h) && records.some(({ r }) => amountNum(r[h] ?? '') > 0));
+  return part && moneyColumns([[''], ...records.map(({ r }) => others.map((h) => r[h] ?? ''))], records.map((_, i) => i + 2), others).length ? { field: 'amount', cause: `“${m.amount}” is ${part === 'the tax' ? 'the tax on a bill' : 'one of the charges on a bill'} by its heading, not what the bill comes to.`, fix: 'Which column has the amount of the bill?' } : undefined;
+}
 const fxOf = (raw: string) => { const [foreign, ccy, rate, rupees] = raw.split('|'); return { foreign: Number(foreign), ccy, rate: Number(rate), rupees: Number(rupees) }; };
 /** A row that says the tax is under reverse charge: in a column of its own, or in its text. */
 const underReverseCharge = (r: Record<string, string>) => Object.entries(r).some(([h, c]) => (/reverse charge|\brcm\b/i.test(h) ? /^(?:y|yes|true|rcm|reverse charge|applicable)$/i.test(c.trim()) : /\b(?:reverse charge|rcm)\b/i.test(c) && !/\b(?:no|not|nil|without|non)\b/i.test(c)));
@@ -442,6 +453,19 @@ export function readProspectInvoices(rows: string[][], picked: SheetMapping, { b
   if (duplicate) return { items: [], errors: [duplicate], rows: records.length };
   const wrong = changed.size || !missingFields(m, PROSPECT_FIELDS.invoices.fields).length ? wrongColumn(records, m, PROSPECT_FIELDS.invoices.fields, foreign) : undefined;
   if (wrong) return { items: [], errors: [{ row: 1, msg: wrong.why }], rows: records.length, refused: wrong };
+  // a bill's date is not before 2000 nor more than about a year ahead: a column full of such dates holds something else
+  const noBillDate = (d: number) => d < Date.UTC(2000, 0, 1) || d > clock.now() + 400 * D;
+  if (m.date && records.length) {
+    const cells = records.map(({ r }) => (r[m.date] ?? '').trim()).filter(Boolean), dates = cells.map(dateOf).filter((d): d is number => d != null);
+    const far = dates.filter(noBillDate);
+    const j = headers.indexOf(m.date), isMoney = j >= 0 && !/date|\bdt\b|\bday\b/i.test(m.date) && cells.every((c) => Number.isFinite(amountNum(c))) && moneyColumns(cells.map((c) => [c]), cells.map((_, i) => i + 1), [m.date]).length > 0;
+    if (dates.length && (isMoney || far.length * 2 > dates.length)) {
+      const years = far.map((d) => new Date(d).getUTCFullYear()).sort((a, b) => a - b);
+      const why = isMoney ? `“${m.date}” holds amounts, not dates. Choose the column with the date of each bill.` : `“${m.date}” gives dates in ${years[0] === years[years.length - 1] ? years[0] : `${years[0]} to ${years[years.length - 1]}`}, so it is not the date of the bills. Choose the column with the date of each bill.`;
+      return { items: [], errors: [{ row: 1, msg: why }], rows: records.length, refused: { column: m.date, field: 'date', why } };
+    }
+  }
+  const misread = misreadOf(headers, records, m, changed);
   const miss = missingFields(m, PROSPECT_FIELDS.invoices.fields);
   const other = bills || (changed.size && !miss.length) ? undefined : notBills(rows, miss.length);
   if (other) return { items: [], errors: [{ row: 1, msg: notBillsText(other) }], rows: records.length, notBills: other };
@@ -467,6 +491,7 @@ export function readProspectInvoices(rows: string[][], picked: SheetMapping, { b
     if (!Number.isFinite(amount)) err.push(numberIssue(g('amount'), `amount "${g('amount')}" is not a number`));
     const date = dateOf(g('date'));
     if (date == null) err.push(`unreadable date "${g('date')}"`);
+    else if (noBillDate(date)) err.push(`the date "${g('date')}" is too far off to be a bill’s`);
     const { ccy, error: ccyError } = resolveCcy(g('amount'), g('currency'));
     if (!ccy) err.push(ccyError ?? `currency "${g('currency')}" is not INR, USD or EUR`);
     for (const k of ['invoice', 'carrier', 'charge'] as const) if (!g(k) && (k !== 'charge' || m.charge)) err.push(`no ${PROSPECT_FIELDS.invoices.fields.find((f) => f.key === k)!.label.toLowerCase()}`);
@@ -488,7 +513,7 @@ export function readProspectInvoices(rows: string[][], picked: SheetMapping, { b
       continue;
     }
     const charge = g('charge') || NOT_SPLIT;
-    items.push({ row, invoice: g('invoice'), carrier: g('carrier'), date, ref: g('ref'), origin: g('origin'), destination: g('destination'), charge, code: chargeFromText(charge), amount, ccy, mode: modeOf(g('mode')), equipment: PLATE.test(g('equipment')) ? undefined : g('equipment') || undefined, qty, weightKg, unitRate, total, serviceDate, ...(Number(r[GAP_KEYS.gap]) ? { gap: { amount: Number(r[GAP_KEYS.gap]), ...(r[GAP_KEYS.column] ? { column: r[GAP_KEYS.column] } : {}) } } : {}), ...(parseFloat(r[ROW_KEYS.said]) ? { taxSaid: parseFloat(r[ROW_KEYS.said]), ...(/heading/.test(r[ROW_KEYS.said]) ? { taxSaidAbove: true as const } : {}) } : {}), ...(r[ROW_KEYS.plus] ? { plusCredit: r[ROW_KEYS.plus] as 'said' } : {}), ...(r[ROW_KEYS.fx] ? { fx: fxOf(r[ROW_KEYS.fx]) } : {}), ...(underReverseCharge(r) ? { reverseCharge: true as const } : {}), ...(readAs?.entryNumber && !changed.has('invoice') ? { entryNumber: readAs.billNumber } : {}), ...doubtsOf(r) });
+    items.push({ row, invoice: g('invoice'), carrier: g('carrier'), date, ref: g('ref'), origin: g('origin'), destination: g('destination'), charge, code: chargeFromText(charge), amount, ccy, mode: modeOf(g('mode')), equipment: PLATE.test(g('equipment')) ? undefined : g('equipment') || undefined, qty, weightKg, unitRate, total, serviceDate, ...(Number(r[GAP_KEYS.gap]) ? { gap: { amount: Number(r[GAP_KEYS.gap]), ...(r[GAP_KEYS.column] ? { column: r[GAP_KEYS.column] } : {}) } } : {}), ...(parseFloat(r[ROW_KEYS.said]) ? { taxSaid: parseFloat(r[ROW_KEYS.said]), ...(/heading/.test(r[ROW_KEYS.said]) ? { taxSaidAbove: true as const } : {}) } : {}), ...(r[ROW_KEYS.plus] ? { plusCredit: r[ROW_KEYS.plus] as 'said' } : {}), ...(r[ROW_KEYS.fx] ? { fx: fxOf(r[ROW_KEYS.fx]) } : {}), ...(underReverseCharge(r) ? { reverseCharge: true as const } : {}), ...(readAs?.entryNumber && !changed.has('invoice') ? { entryNumber: readAs.billNumber } : {}), ...doubtsOf(r), ...(misread ? { misread } : {}) });
   }
   // from the file's own rows and headings, so that the same rows count against a claim whichever columns were chosen
   const own = prospectTable(rows, 'invoices');
@@ -1376,6 +1401,8 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
         if (!overSum(pl, m.amount, add) && !overWeight(pl, m.amount, add, ask)) skip(NO_ROUTE);
         continue;
       }
+      // a charge with no agreed price is still held to its own sum
+      if (m.code !== 'TAX' && m.amount > 0 && m.expected == null && m.status !== 'duplicate' && (overSum(pl, m.amount, add) || overWeight(pl, m.amount, add, ask))) continue;
       if (refsIn(pl.ref) > 1 && pl.qty == null && m.code !== 'TAX' && m.status !== 'duplicate') {
         skip(`One amount covers ${refsIn(pl.ref)} references, so it can’t be held to one rate`);
         continue;
@@ -1611,6 +1638,8 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
   const hold = (cause: string, fix: string) => {
     held ??= { cause, fix };
   };
+  const misread = pack.lines.find((l) => l.misread)?.misread;
+  if (misread) hold(misread.cause, misread.fix);
   const nLines = (n: number) => `${n.toLocaleString('en-IN')} freight line${n === 1 ? '' : 's'}`;
   const withTotal = [...groupOf.values()].filter((g) => g.lines.some((l) => l.total != null));
   const off = withTotal.filter((g) => g.lines.some((l) => l.gap) && !taxInTotals && !hidesTax(g));
@@ -1640,8 +1669,10 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
   }
   if (held) {
     // only a bill sent twice stands without the rates: it is listed to check, with no total
-    for (const f of findings.splice(0)) if (f.kind === 'duplicate') queries.push({ id: f.id, kind: 'sent-twice', carrier: f.carrier, invoice: f.invoice, date: f.date, ref: f.ref, row: f.row, ccy: f.ccy, amount: f.billed, amountInr: f.recoverableInr, why: f.evidence });
+    for (const f of findings.splice(0)) if (f.kind === 'duplicate' && misread?.field !== 'invoice') queries.push({ id: f.id, kind: 'sent-twice', carrier: f.carrier, invoice: f.invoice, date: f.date, ref: f.ref, row: f.row, ccy: f.ccy, amount: f.billed, amountInr: f.recoverableInr, why: f.evidence });
     for (let i = queries.length - 1; i >= 0; i--) if (queries[i].kind !== 'sent-twice' && queries[i].kind !== 'near-duplicate') queries.splice(i, 1);
+    // by a number that is none, no two bills are alike either
+    if (misread?.field === 'invoice') queries.splice(0);
     flaggedLines.clear();
   }
 
@@ -1736,7 +1767,7 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
   // our own entry number is new each time: it can show no repeat, unless one is there all the same
   const entry = pack.lines.every((l) => l.entryNumber) && !matched.invoices.some((i) => i.duplicateOf) ? pack.lines[0]?.entryNumber : undefined;
   const noRepeats = entry ? `“${entry}” looks like your own entry number, a new one each time, so a bill sent twice can’t show by it. Add the carrier’s own bill number to look for repeats.` : '';
-  const tested = { bills: matched.invoices.filter((i) => i.total > 0).length, prices: on.prices.size, tax: on.tax.size, totals: on.totals.size, sums: on.sums.size, weights: on.weights.size, repeats: !entry };
+  const tested = { bills: matched.invoices.filter((i) => i.total > 0).length, prices: on.prices.size, tax: on.tax.size, totals: on.totals.size, sums: on.sums.size, weights: on.weights.size, repeats: !entry && misread?.field !== 'invoice' };
 
   // ---- the report ----
   const billedInr = pack.lines.reduce((a, l) => a + inr(l.amount, l.ccy), 0);

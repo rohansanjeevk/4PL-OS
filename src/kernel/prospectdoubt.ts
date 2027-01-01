@@ -7,6 +7,8 @@ import { cellNum, moneyColumns } from './prospectwide';
 export const SECOND_THOUGHT = /\b(?:cancel\w*|revers\w*|void\w*|revis\w*|correct(?:ed|ion|s)\w*|amend\w*|replac\w*|re-?issue\w*|wrongly|by mistake|duplicate entry|part (?:bill|payment|shipment|invoice)|balance (?:bill|amount|payment)|instal\w*|supplementary|storno|contra entry|refund\w*|written off|write off|credit (?:note|memo)|crnote|cr\.? note|credited)\b/i;
 /** One word in a cell by itself, or a document type's code; on most rows it is the side of the ledger or the terms, and says nothing. */
 const ALONE = /^(?:credit|cr\.?|cn|c\/n|crn|kg|rg|contra|deleted?|rejected?|null|nullified)$/i;
+/** An entry of the ledger that is no bill, and takes none back unless it is for the very amount. */
+const NO_BILL = /\b(?:tds|tcs|payments?|paid|receipts?|neft|rtgs|imps|cheque|chq|(?:opening|closing) balance|balance [bc]\/[fd]|brought forward|carried forward|advance|round(?:ing|ed)? off)\b/i;
 const TOTAL_ROW = /^(?:sub[ -]*total|grand total|total)\s*:?$/i;
 
 export interface DoubtRow {
@@ -18,6 +20,8 @@ interface Entry extends DoubtRow {
   carrier: string;
   amounts: number[];
   ids: Set<string>;
+  /** counts only for a bill of exactly its amount */
+  exact: boolean;
 }
 /** A number without what people change when they type it again: AB/07/0031 and AB-07-31 are one. */
 export const canon = (x: string) => (x.toLowerCase().match(/[a-z]+|\d+/g) ?? []).map((w) => w.replace(/^0+(?=\d)/, '')).join(' ');
@@ -56,7 +60,8 @@ export function doubtsIn(rows: string[][], headers: string[], records: { row: nu
     const broken = !total && (unused.has(row) || (number >= 0 && !cells[number]) || (carrier >= 0 && !cells[carrier]) || (date >= 0 && readDate(cells[date]) == null) || (amount >= 0 && !Number.isFinite(cells[amount] ? cellNum(cells[amount]) : NaN)));
     const minus = !total && money.some((j) => signed.has(j) && Math.sign(cellNum(cells[j]) || 0) === back.get(j) && !inside(row, j));
     if (!said && !broken && !minus) continue;
-    entries.push({ row, why: said ? `row ${row} says “${said}”` : broken ? `row ${row} of the file belongs with it and could not be read` : `row ${row} is an entry the other way`, carrier: cells[carrier] ? carrierKey(cells[carrier]) : '', amounts: amountsOf(row), ids: new Set(text.filter((j) => j !== date && j !== carrier).flatMap((j) => idsIn(cells[j] ?? ''))) });
+    const exact = !said && cells.some((c) => NO_BILL.test(c));
+    entries.push({ row, exact, why: said ? `row ${row} says “${said}”` : broken ? `row ${row} of the file belongs with it and could not be read` : `row ${row} is an entry the other way`, carrier: cells[carrier] ? carrierKey(cells[carrier]) : '', amounts: amountsOf(row), ids: new Set(exact ? [canon(cells[number] ?? '')].filter(Boolean) : text.filter((j) => j !== date && j !== carrier).flatMap((j) => idsIn(cells[j] ?? ''))) });
   }
   const sorted = new Map<string, { amount: number; e: Entry }[]>();
   const byId = new Map<string, Entry[]>();
@@ -72,12 +77,14 @@ export function doubtsIn(rows: string[][], headers: string[], records: { row: nu
       const add = (e: Entry) => out.set(e.row, { row: e.row, why: e.why });
       for (const e of [...new Set([canon(no), canon(cell(row, number))])].flatMap((id) => (id ? (byId.get(id) ?? []) : []))) if (!e.carrier || !mine || e.carrier === mine) add(e);
       const amounts = amountsOf(row);
+      // what the bill comes to, with and without its tax: the amount read, and the largest on the row
+      const whole = [Math.abs(cellNum(cell(row, amount))), Math.max(0, ...amounts)];
       for (const key of new Set(mine ? [mine, ''] : sorted.keys())) {
         const list = sorted.get(key) ?? [];
         for (const a of amounts) {
           let lo = 0, hi = list.length;
           while (lo < hi) { const mid = (lo + hi) >> 1; if (list[mid].amount < a * 0.95) lo = mid + 1; else hi = mid; }
-          for (; lo < list.length && list[lo].amount <= a * 1.05; lo++) add(list[lo].e);
+          for (; lo < list.length && list[lo].amount <= a * 1.05; lo++) if (!list[lo].e.exact || whole.some((x) => Math.abs(x - list[lo].amount) <= 1)) add(list[lo].e);
         }
       }
       return [...out.values()].sort((a, b) => a.row - b.row);
