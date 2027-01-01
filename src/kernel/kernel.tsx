@@ -25,7 +25,6 @@ import { compactionPlan, fitDoc, removable } from './compaction';
 import { checkEway, ewayDigits, type EwayInput } from './eway';
 import { postingDocs, toEvents, type Candidate, type StagingItem } from './intake';
 import type { MilestoneCode } from './types';
-import { practicePrices } from './mlratepractice';
 import { buildEquipment, oneClient, nextToTender, projectOrders, scorecards, simResponse, tenderEvent, type Equipment, type LoadState, type Order, type OrderState, type Ranked, type Scorecard, type TenderState } from './orders';
 import { bookLegs } from './sim';
 import { legOffers } from './agreed';
@@ -33,7 +32,6 @@ import { guardLivePrices } from './liveprice';
 import { guardCredits } from './credit';
 import { setFx, type Ccy } from './orders';
 import { BOX_TYPES, oceanLeg } from './boxchoice';
-import { practiceHandling } from './knowhowpractice';
 import { practiceRecoveries, projectRecoveries } from './recovery';
 import type { PracticeResult } from './findings';
 import { recoveryTermsErrors } from './recoveryterms';
@@ -111,7 +109,6 @@ import { unitsFor } from './audit';
 import { mentionable, mentionsFor, noteAggregate, noteErrors, NOTE_SHIPMENT, peopleFromLog, projectNotes, type Note, type NoteTarget, type Person } from './notes';
 import { accruals, archivedBilled, makeContractFor, matchInvoices, projectAudit, type AccrualRow, type CardState, type Invoice, type InvoiceState, type LegContract, type RateCard } from './audit';
 import { projectionWorkersAvailable, runProjectionTask } from './projectionworkers';
-import { sampleSeed } from './samplecards';
 import { nextAttempt, planLessonStart, projectLessons, type Lesson, type LessonProgress } from './academy';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -1724,6 +1721,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   };
   const addPracticePrices = async () => {
     if (wsRef.current !== 'sandbox') throw new Error('Practice prices can be added in the sandbox only.');
+    const { practicePrices } = await import('./mlratepractice'); // on demand (#2123): only this sandbox seeding needs it
+    if (wsRef.current !== 'sandbox') throw new Error('Practice prices can be added in the sandbox only.');
     const evs = practicePrices(clock.now());
     await putBatch(evs, 'sim', 'practice lane prices');
     return evs.length;
@@ -2562,6 +2561,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const t = clock.now();
     const { practiceHistory } = await import('./precedent'); // on demand (#2123), as above
     const hist = practiceHistory([...archived.values(), ...shipments.values()], new Set(exceptions.map((x) => x.id)), t);
+    const { practiceHandling } = await import('./knowhowpractice'); // on demand (#2123), as above
     const evs = [...hist, ...practiceHandling([...events, ...hist], t)];
     if (evs.length) await putBatch(evs, 'sim', `${evs.length} practice handling events`);
     return evs.length;
@@ -2725,6 +2725,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   // simulated shipments, with fixed ids, so a reload or a second open copy adds nothing. Never in Live (rule 6)
   const seedRef = useRef<() => Promise<void>>(async () => {});
   seedRef.current = async () => {
+    if (wsRef.current !== 'sandbox') return;
+    const { sampleSeed } = await import('./samplecards'); // on demand (#2123): only the sandbox seeding needs it
     if (wsRef.current !== 'sandbox') return;
     const evs = sampleSeed({ workspace: wsRef.current, now: clock.now(), cards: auditP.cards, dieselWeeks: new Set(auditP.evidence.diesel.keys()), has: (id) => eventIds.has(id) || queued.current.has(id) });
     if (!evs.length) return;

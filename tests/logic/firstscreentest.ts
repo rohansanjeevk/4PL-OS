@@ -134,3 +134,8 @@ ok('the past-action precedents arrive on demand', reaches('src/kernel/precedent.
 // The simulator's practice papers and their answers (#2123) are only written in the sandbox: the kernel
 // loads practicepapers.ts and practicereplies.ts on demand, so no static import may reach them.
 ok('the practice papers arrive on demand', ['src/kernel/practicepapers.ts', 'src/kernel/practicereplies.ts'].every((f) => reaches(f) === ''), ['src/kernel/practicepapers.ts', 'src/kernel/practicereplies.ts'].map(reaches).join('; '));
+
+// Practice seeding (#2123) only runs in the sandbox: the kernel loads samplecards.ts,
+// mlratepractice.ts and knowhowpractice.ts on demand inside its seeding actions and effect,
+// so no static import may reach any of them from the entry.
+ok('the practice seeding arrives on demand', ['src/kernel/samplecards.ts', 'src/kernel/mlratepractice.ts', 'src/kernel/knowhowpractice.ts'].every((f) => reaches(f) === ''), ['src/kernel/samplecards.ts', 'src/kernel/mlratepractice.ts', 'src/kernel/knowhowpractice.ts'].map(reaches).join('; '));
