@@ -7,7 +7,7 @@ import { acceptance, decidedMoves } from '@/kernel/overrides';
 import { bookingStanding, projectBookings } from '@/kernel/bookingagent';
 import { earnedActions } from '@/kernel/agents/book';
 import { DUTIES } from '@/kernel/agents/registry';
-import { SHARED_ON_LIVE, sharedLimit, sharedParts } from '@/kernel/sharedlimit';
+import { sharedLimit, sharedOn, sharedParts } from '@/kernel/sharedlimit';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { KIND_LABEL } from '@/kernel/outreach';
 import { askRule, changeLine, filterChannels, proveWorstDay, RULES_ASKED, rupees, settingsOf, stepText, withChange, worstDay, type Channel, type ChannelQueue, type ExposureChange, type ExposureSettings, type Proof } from '@/kernel/exposure';
@@ -91,10 +91,10 @@ function SharedLimitForm() {
   const [draft, setDraft] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
   const admin = k.can('AGENT_SHARED_LIMIT_SET');
-  if (k.workspace === 'live' && !SHARED_ON_LIVE)
+  if (!sharedOn(k.workspace, k.sharedGuarded))
     return (
       <p role="note" aria-label="Limit all agents share" className="mt-1 max-w-[90ch] text-muted">
-        One limit for all agents together cannot be set in the live workspace yet, so nothing here spends money without a person.
+        One limit for all agents together cannot be set in the live workspace here, because this store does not check it itself. Nothing here spends money without a person.
       </p>
     );
   const value = draft === null ? now.perDayInr : Math.round(Number(draft));

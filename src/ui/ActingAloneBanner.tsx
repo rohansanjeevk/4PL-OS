@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { limitChanges, type LimitChange } from '@/kernel/ops';
-import { SHARED_ON_LIVE, sharedChanges } from '@/kernel/sharedlimit';
+import { sharedChanges, sharedOn } from '@/kernel/sharedlimit';
 import { inr, reveal, useSharedLimit } from './ActingAlone';
 import { openTab } from './paths';
 import { cx } from './bits';
@@ -19,8 +19,8 @@ export function SharedUnset({ what }: { what: string }) {
   if (useSharedLimit() > 0) return null;
   return (
     <p role="note" aria-label="Limit all agents share" className="max-w-[90ch] text-small text-muted">
-      {k.workspace === 'live' && !SHARED_ON_LIVE
-        ? `The limit all agents share cannot be set in the live workspace yet, so ${what}.`
+      {!sharedOn(k.workspace, k.sharedGuarded)
+        ? `The limit all agents share cannot be set in the live workspace here, so ${what}.`
         : `The limit all agents share is not set, so ${what}. An admin sets it in Ops room, under Everyday work.`}
     </p>
   );
