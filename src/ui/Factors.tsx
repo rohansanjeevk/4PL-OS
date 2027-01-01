@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
 import { OTHER_DEFINITIONS, buildRows } from '@/kernel/metrics';
-import { OUTCOMES, effectWords, factLines, fitFactors, rangeWords, summarize, type FactorResult, type OutcomeId } from '@/kernel/factors';
+import { OUTCOMES, effectWords, factLines, filterRankedFactors, fitFactors, rangeWords, summarize, type FactorResult, type OutcomeId, type RankedFactorQueue } from '@/kernel/factors';
 import { AiError } from '@/kernel/ai';
 import { factorSummary } from '@/kernel/aitasks';
 import type { ShipmentState } from '@/kernel/types';
@@ -16,6 +16,7 @@ const pct = (v: number) => `${(v * 100).toFixed(v < 0.1 ? 1 : 0)}%`;
 export function FactorsView({ f, ships }: { f: Filter; ships: Map<string, ShipmentState> }) {
   const k = useKernel();
   const [oid, setOid] = useState<OutcomeId>('onTime');
+  const [queue, setQueue] = useState<RankedFactorQueue>('all');
   const [open, setOpen] = useState<string | null>(null);
   const [ai, setAi] = useState<{ for: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -45,6 +46,7 @@ export function FactorsView({ f, ships }: { f: Filter; ships: Map<string, Shipme
       </Empty>
     );
   const maxShare = Math.max(0.0001, ...(fit?.factors.map((x) => x.share) ?? [0]));
+  const shownFactors = fit ? filterRankedFactors(fit.factors, queue) : [];
   return (
     <div className="scroll-y h-full text-body" aria-label="What explains it">
       <PageHead
@@ -99,6 +101,27 @@ export function FactorsView({ f, ships }: { f: Filter; ships: Map<string, Shipme
           <p className="mt-2 text-muted" data-testid="factors-basis">
             {fit.n.toLocaleString('en-IN')} delivered shipments fitted{fit.missing ? `, ${fit.missing.toLocaleString('en-IN')} left out (${outcome.missing})` : ''}. The model explains {pct(fit.r2)} of the variation between shipments.
           </p>
+          <div className="mt-2 flex flex-wrap items-center gap-1">
+            {(
+              [
+                ['attention', 'Needs attention', 'Queue: ranked factors needing a look'],
+                ['clear', 'Clear effect', 'Queue: ranked factors with a clear effect'],
+                ['unclear', 'Not clear', 'Queue: ranked factors whose clearest effect is not clear'],
+                ['apart', 'Cannot be told apart', 'Queue: ranked factors that cannot be told apart from another factor'],
+                ['nocomparison', 'No comparison', 'Queue: ranked factors with no comparison possible'],
+                ['all', 'All factors', 'Queue: every ranked factor'],
+              ] as const
+            ).map(([val, label, aria]) => (
+              <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+            <span className="ml-auto text-[12px] text-muted" data-testid="factors-queue-count">
+              {shownFactors.length} of {fit.factors.length} shown
+            </span>
+          </div>
+          {!shownFactors.length && <p className="mt-2 text-muted">No factors in this queue.</p>}
+          <div className="overflow-x-auto">
           <table className="mt-2 w-full max-w-[1100px]" aria-label="Factors ranked">
             <thead className="text-left text-[11.5px] text-muted">
               <tr className="border-b border-line">
@@ -109,11 +132,12 @@ export function FactorsView({ f, ships }: { f: Filter; ships: Map<string, Shipme
               </tr>
             </thead>
             <tbody>
-              {fit.factors.map((x) => (
+              {shownFactors.map((x) => (
                 <FactorRow key={x.id} x={x} open={open === x.id} onToggle={() => setOpen(open === x.id ? null : x.id)} maxShare={maxShare} oid={oid} />
               ))}
             </tbody>
           </table>
+          </div>
           {fit.leftOut.length > 0 && (
             <div className="mt-3 max-w-[980px]" data-testid="factors-left-out">
               <div className="font-medium">Left out or pooled</div>
