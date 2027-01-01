@@ -20,7 +20,7 @@ import type { Behaviour, BehaviourClass, EventMatch, MakeWorld, OutsideWorld, Pa
 import { CHARGE_LABEL, conv, makeContractFor, projectAudit, type LegContract } from '../audit';
 import type { LoadState } from '../orders';
 import { projectOrders } from '../orders';
-import { project } from '../projector';
+import { projectGrowing } from '../projector';
 import { projectDocs } from '../docs';
 import { projectAsked } from '../customsasked';
 import { importLegOf } from '../importleg';
@@ -130,6 +130,14 @@ export const makeWorld: MakeWorld = (s: RunSettings): OutsideWorld => {
   const party = (id: string) => byId.get(id);
   const chance = (p: Party | undefined, b: Behaviour) => p?.odds[b] ?? 0;
 
+  // the shipments as the last step saw them: a step's record only gains events as its end moves on, so delivered shipments
+  // are kept (`projectGrowing`, #1543)
+  let grown: { at: number; p: ReturnType<typeof projectGrowing> } | null = null;
+  const shipsAt = (L: KernelEvent[], to: number) => {
+    const p = projectGrowing(grown && grown.at <= to ? grown.p : null, L, to);
+    grown = { at: to, p };
+    return p.ships;
+  };
   /** The parts of the record a step reads, worked out once a step. */
   const read = (log: readonly KernelEvent[], to: number) => {
     const L = log.filter((e) => e.recordedAt <= to) as KernelEvent[];
@@ -156,10 +164,10 @@ export const makeWorld: MakeWorld = (s: RunSettings): OutsideWorld => {
       of,
       has: (id: string) => (ids ??= new Set(L.map((e) => e.id))).has(id),
       once: <T,>(key: string, fn: () => T): T => (memo.has(key) ? (memo.get(key) as T) : (memo.set(key, fn()), memo.get(key) as T)),
-      ships: () => (ships ??= project(L, to)),
+      ships: () => (ships ??= shipsAt(L, to)),
       contractFor: () => {
         if (!contractFor) {
-          const sh = ships ?? (ships = project(L, to));
+          const sh = ships ?? (ships = shipsAt(L, to));
           // the contract each leg is billed against, as the freight audit works it out (matchInvoices does the same)
           const a = projectAudit(L, sh, projectOrders(L, sh, to).loads, undefined, true);
           const byShipment = new Map<string, LoadState>();

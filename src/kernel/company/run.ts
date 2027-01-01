@@ -82,7 +82,7 @@ import { CUSTOMS_READINESS } from '../agents/customsready';
 import { negotiate } from '../agents/negotiate';
 import planning from '../agents/planning';
 import { refused, type Role } from '../roles';
-import { project } from '../projector';
+import { projectGrowing } from '../projector';
 import { deriveExceptions } from '../rules';
 import { creationEvent, dueEvents, makePlan, bookLegs } from '../sim';
 import { buildEquipment, DEFAULT_WEIGHTS, projectOrders, rankLeg, scorecards, setFx, tenderEvent, toInr, type LoadState, type Ranked } from '../orders';
@@ -248,6 +248,7 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
   // bookkeeping was written, since nothing else changes them
   let now = s.start;
   let ships = new Map<string, ShipmentState>();
+  let grown: ReturnType<typeof projectGrowing> | null = null; // the log only grows: delivered shipments are kept (#1543)
   let exceptions: ExceptionState[] = [];
   let shipsAt = -1;
   let shipsLen = -1;
@@ -259,7 +260,8 @@ export function runCompany(s: RunSettings, watch?: RunWatch, opts: RunOpts = {})
   const factsNow = (): AgentFacts => {
     if (shipsAt !== now || shipsLen !== log.length) {
       if (shipsLen === -1 || shipsAt !== now) {
-        ships = project(log, now);
+        grown = projectGrowing(grown, log, now);
+        ships = grown.ships;
         exceptions = deriveExceptions(ships, log, now);
       }
       shipsAt = now;
