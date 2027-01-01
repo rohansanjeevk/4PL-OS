@@ -392,6 +392,31 @@ test('leaving the page is asked about only with a file of one’s own, and not o
   expect(seen.errors).toEqual([]);
 });
 
+test('the made-up company does not replace files of one’s own without asking', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const seen = await open(page);
+  const ask = page.getByTestId('own-open');
+  await page.getByLabel('Carrier invoices file').setInputFiles(csv('mine.csv', INVOICES));
+  await expect(page.getByTestId('understood-1')).toContainText('3 invoices from 1 carrier');
+  await page.getByRole('button', { name: 'Show me' }).click();
+  const full = page.getByRole('button', { name: 'See a full report' });
+  await full.click();
+  await expect(ask).toContainText('Your own files are open. Open the made-up company’s instead?');
+  await expect(ask).toBeFocused();
+  await expect(ask).toBeInViewport({ ratio: 1 });
+  if (shots) await page.screenshot({ path: `${shots}/ask-check-390.png` });
+  await ask.getByRole('button', { name: 'Keep my files' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(step(page, 1), 'the focus is not lost with the question').toBeFocused();
+  await expect(page.getByTestId('understood-1')).toContainText('3 invoices from 1 carrier');
+  await expect(report(page)).toHaveCount(0);
+  await full.click();
+  await ask.getByRole('button', { name: 'Open the made-up ones' }).click();
+  await expect(report(page)).toContainText('Sample data', { timeout: 30_000 });
+  await expect(ask).toHaveCount(0);
+  expect(seen.errors).toEqual([]);
+});
+
 test('our own entry number, weight times rate, a list of bills, and money chosen as the bill number are each said', async ({ page }) => {
   const seen = await open(page);
   const rows = (n: number, f: (i: number) => string) => Array.from({ length: n }, (_, i) => f(i)).join('\n');

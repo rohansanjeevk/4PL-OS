@@ -131,6 +131,40 @@ test('leaving is asked about only with a file of one’s own, and not once the r
   expect(seen.errors).toEqual([]);
 });
 
+test('the made-up report does not replace a list of one’s own without asking', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const seen = await open(page);
+  const ask = page.getByTestId('own-open');
+  await file(page).setInputFiles(csv('mine.csv', OWN));
+  await expect(headline(page)).toHaveText('1 of 2 shipments arrived after the promised day.');
+  await sample(page).click();
+  await expect(ask).toContainText('Your own list is open. Open the made-up one instead?');
+  await expect(ask).toBeFocused();
+  await expect(ask).toBeInViewport({ ratio: 1 });
+  await expect(headline(page), 'still their own').toHaveText('1 of 2 shipments arrived after the promised day.');
+  if (shots) await page.screenshot({ path: `${shots}/ask-390.png` });
+  await ask.getByRole('button', { name: 'Keep my list' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(file(page), 'the focus is not lost with the question').toBeFocused();
+  await expect(page.getByTestId('list-read')).toContainText('mine.csv');
+  await expect(page.locator('body')).not.toContainText('Made-up list:');
+  // asked again at the next press, and gone with a new file
+  await sample(page).click();
+  await expect(ask).toBeFocused();
+  await file(page).setInputFiles(csv('next.csv', OWN));
+  await expect(page.getByTestId('list-read')).toContainText('next.csv');
+  await expect(ask).toHaveCount(0);
+  await sample(page).click();
+  await ask.getByRole('button', { name: 'Open the made-up list' }).click();
+  await expect(report(page)).toContainText('Made-up list: every shipment');
+  await expect(ask).toHaveCount(0);
+  // the made-up list itself is opened again without a question
+  await sample(page).click();
+  await expect(report(page)).toBeVisible();
+  await expect(ask).toHaveCount(0);
+  expect(seen.errors).toEqual([]);
+});
+
 /** Tab until a control with this name has the focus. */
 async function tabTo(page: Page, name: RegExp) {
   for (let i = 0; i < 60; i++) {
@@ -160,6 +194,9 @@ test('by keyboard, and at both widths in light and dark', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(headline(page)).toHaveText('1 of 2 shipments arrived after the promised day.');
   await sample(page).click();
+  await expect(page.getByTestId('own-open')).toBeFocused();
+  await tabTo(page, /^Open the made-up list$/);
+  await page.keyboard.press('Enter');
   await expect(report(page)).toContainText('Made-up list');
   for (const [w, h] of [[1440, 1000], [390, 844]] as const)
     for (const colorScheme of ['light', 'dark'] as const) {

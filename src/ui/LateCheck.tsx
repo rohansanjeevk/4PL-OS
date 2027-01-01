@@ -15,6 +15,7 @@ import { Btn, cx, Stat, Waiting } from './bits';
 import { ColumnSelect } from './checkreads';
 import { chooseColumn, type GaveWay } from './columnchoice';
 import { printEl } from './InvoiceCheck';
+import { OwnOpen } from './OwnOpen';
 import { ExportXlsx, readTables } from './xlsx';
 
 const MAX_MB = 30;
@@ -97,6 +98,7 @@ export function LateCheck({ now, samples, words, runSample = 0, onUpdates }: { n
 
   const open = async (f: File) => {
     setErr(null);
+    setAsked(false);
     if (f.size > MAX_MB * 1024 * 1024) return setErr(`This file is ${Math.ceil(f.size / 1024 / 1024)} MB; the most is ${MAX_MB} MB. Split it by month and choose one part.`);
     const mine = ++turn.current;
     setBusy(true);
@@ -119,15 +121,19 @@ export function LateCheck({ now, samples, words, runSample = 0, onUpdates }: { n
     const rows = sampleList(now).rows;
     set({ ...NOTHING, who: LIST_SAMPLE_NAME, name: 'made-up-shipments.csv', rows, map: listGuess(rows), simulated: true });
   };
+  const [asked, setAsked] = useState(false);
   const wanted = useRef(0);
   useEffect(() => {
     if (!runSample || wanted.current === runSample) return;
     wanted.current = runSample;
+    // a person's own list, open or being read, is never replaced without asking
+    if (busy || (kept.rows && !kept.simulated)) return setAsked(true);
     sample();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runSample]);
   const clear = () => {
     turn.current++;
+    setAsked(false);
     set(NOTHING);
     setBusy(false);
     setErr(null);
@@ -166,6 +172,7 @@ export function LateCheck({ now, samples, words, runSample = 0, onUpdates }: { n
     <div className="scroll-y h-full">
       {words.head}
       <section className="space-y-3 border-b border-line bg-bg px-5 py-4" aria-label="Shipment list">
+        {asked && <OwnOpen of={runSample} ask="Your own list is open. Open the made-up one instead?" keep="Keep my list" made="Open the made-up list" onKeep={() => setAsked(false)} onMade={() => (setAsked(false), sample())} />}
         <div className="flex flex-wrap items-center gap-2">
           <label className="inline-flex min-h-9 cursor-pointer items-center rounded-control border border-line bg-raise px-3 text-body font-medium focus-within:ring-2 focus-within:ring-ai hover:bg-hover max-sm:min-h-11">
             {loaded ? 'Choose another file' : 'Choose an Excel or CSV file'}
