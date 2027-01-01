@@ -159,3 +159,15 @@ test('on a slow line the headline is there at once, and stays where it is when t
   expect([now.x, now.y].map(Math.round)).toEqual([at.x, at.y].map(Math.round));
   expect(app.errors).toEqual([]);
 });
+
+test('somebody who may only look is told whom to ask, and is offered nothing that would not work', async ({ app }) => {
+  const { page } = app;
+  await page.addInitScript(() => localStorage.setItem('fourpl-role-preview', 'viewer'));
+  await app.open();
+  const main = page.locator('main');
+  await expect(main.getByText('Ask the owner for Contributor access to load data.')).toBeVisible();
+  await expect(main).toContainText('No shipments in the network yet.');
+  await expect(main.getByRole('button', { name: /See a late shipment|Generate 100/ })).toHaveCount(0);
+  await shot(page, 'viewer-1440');
+  expect(app.errors).toEqual([]);
+});

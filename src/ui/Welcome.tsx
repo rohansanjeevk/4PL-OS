@@ -88,6 +88,7 @@ export function Welcome({ onTour, onClose }: { onTour?: () => void; onClose: () 
   const practice = k.canWrite && k.canSimulate; // not while looking at an earlier day, nor for a viewer: nothing can be made then
   return (
     <WelcomeHead line={practice ? undefined : 'No shipments in the network yet.'}>
+        {k.role === 'viewer' && !k.list.length && <p className="mt-4 text-body text-muted">Ask the owner for Contributor access to load data.</p>}
         {practice && <div className="mt-6 grid gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-4">
           <Door id="invoices" first />
           <div className="grid gap-3 lg:gap-4">
