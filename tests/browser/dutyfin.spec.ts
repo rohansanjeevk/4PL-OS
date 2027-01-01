@@ -14,8 +14,11 @@ test('duty financing: practice offer labelled simulated, a person requests it, n
   await expect(panel).toContainText('nothing is sent, borrowed or paid');
   const row = panel.getByTestId('dutyfin-row').first();
   await expect(row).toContainText('simulated, illustrative');
+  await expect(row).toContainText('Illustrative amount plus fee');
+  await expect(row).toContainText('nothing is owed');
   await row.getByRole('button', { name: 'Request the practice offer' }).click();
   await expect(row).toContainText('Requested by');
+  await expect(row).toContainText('Illustrative amount plus fee');
   await expect(row).toContainText('Nothing was sent, borrowed or paid');
   expect(app.errors).toEqual([]);
 });

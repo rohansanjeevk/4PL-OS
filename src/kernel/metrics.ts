@@ -268,6 +268,9 @@ export function dutyFinSummary(assessments: Iterable<DutyAssessment>, requests: 
   return { assessed, withOffer, requested, waiting: withOffer - requested, noOffer: assessed - withOffer, requestedAmountInr, requestedFeeInr };
 }
 
+export { practiceDutyTotal } from './dutyfinpracticecost';
+export const PRACTICE_DUTY_TOTAL_DEFINITION = 'The illustrative practice amount plus its entire quoted fee, using the recorded terms for an existing request. No loan or payment exists.';
+
 /** Early-payment operator summary (#1821): recorded simulated requests only, complete counts, no range. */
 export interface EarlyPaySummary {
   /** offers made and still waiting for a decision */
