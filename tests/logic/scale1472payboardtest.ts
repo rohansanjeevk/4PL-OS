@@ -12,6 +12,8 @@
 // The board hash below was captured from the old code on this seeded log
 // (2,000 shipments), so every figure and reason must stay identical; the
 // planted carbon lines and staged copy check the paths the seeded log lacks.
+// Re-captured for #1628, where simulated road bills carry 18% GST instead of 12%: every row's total, and the doubt on
+// the one duplicate invoice, rise by 1.18/1.12; every outcome, reason and due date is as before.
 import { ok, done } from './_ok';
 import { makePlan, creationEvent, dueEvents } from '../../src/kernel/sim';
 import { papersFor } from '../../src/kernel/practicepapers';
@@ -51,7 +53,7 @@ const board = payBoard({ staging: [], invoices, terms: {}, ships, contractFor: a
 ok('seeded board exists', board.rows.length === 4148, String(board.rows.length));
 ok(
   'board figures and reasons unchanged',
-  hash(JSON.stringify(board.rows.map((r) => [r.id, r.outcome, r.why, r.doubt, r.doubtInr, r.totalInr, r.dueAt ?? 0]))) === 'ee36536b',
+  hash(JSON.stringify(board.rows.map((r) => [r.id, r.outcome, r.why, r.doubt, r.doubtInr, r.totalInr, r.dueAt ?? 0]))) === '8f2a73f3',
   hash(JSON.stringify(board.rows.map((r) => [r.id, r.outcome, r.why, r.doubt, r.doubtInr, r.totalInr, r.dueAt ?? 0]))),
 );
 const outcomes: Record<string, number> = {};
