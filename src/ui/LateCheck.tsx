@@ -1,9 +1,9 @@
 // Which shipments came after the promised day (#1405): a company's own shipment list in, one row a shipment, and the answer out
-// (kernel/pastlist.ts). One component for two places, as the invoice check is: the app, and later a public page, so it takes no
-// kernel and no store, and its words and the way on to the tracking updates are passed in.
+// (kernel/pastlist.ts). One component for two places, as the invoice check is: the app, and the public page /late (src/late, #2160), so
+// it takes no kernel and no store, and its words and the way on to the tracking updates are passed in.
 //
 // The file stays in this page. It is held only in memory, and never recorded as an event, written to the store or browser storage,
-// or sent anywhere. Reloading or closing the page clears it, and the browser asks first.
+// or sent anywhere. Reloading or closing the page clears it, and the browser asks first when it is a person's own file.
 //
 // What a list can't show is said, not hinted at: it doesn't say what anybody knew on a day, so nothing here speaks of a warning.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -50,9 +50,13 @@ export interface LateWords {
   sample: string;
   /** what the button to the tracking updates says; none where there is nothing to open */
   updates?: string;
+  /** what a list can't show, in place of the app's own words about its warnings */
+  cannot?: string;
+  /** who the Excel file is for; the team's own use when not given */
+  audience?: SheetSpec['audience'];
 }
 
-export function LateCheck({ now, samples, words, onUpdates }: { now: number; samples: boolean; words: LateWords; onUpdates?: () => void }) {
+export function LateCheck({ now, samples, words, runSample = 0, onUpdates }: { now: number; samples: boolean; words: LateWords; /** counted up to open the made-up list from outside */ runSample?: number; onUpdates?: () => void }) {
   const [st, setSt] = useState<Kept>(kept);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -62,15 +66,19 @@ export function LateCheck({ now, samples, words, onUpdates }: { now: number; sam
     setSt(next);
   };
   const loaded = !!st.rows;
+  // the browser asks before the page closes or reloads while somebody's own file is open, and not for the made-up list, nor once
+  // the report on the screen has been printed or downloaded
+  const [saved, setSaved] = useState<Kept | null>(null);
+  const atRisk = loaded && !st.simulated && saved !== st;
   useEffect(() => {
-    if (!loaded) return;
+    if (!atRisk) return;
     const warn = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = '';
     };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [loaded]);
+  }, [atRisk]);
   useEffect(() => () => void turn.current++, []);
 
   // the day it is where the person is, as a day number
@@ -105,10 +113,19 @@ export function LateCheck({ now, samples, words, onUpdates }: { now: number; sam
     }
   };
   const sample = () => {
+    turn.current++;
+    setBusy(false);
     setErr(null);
     const rows = sampleList(now).rows;
     set({ ...NOTHING, who: LIST_SAMPLE_NAME, name: 'made-up-shipments.csv', rows, map: listGuess(rows), simulated: true });
   };
+  const wanted = useRef(0);
+  useEffect(() => {
+    if (!runSample || wanted.current === runSample) return;
+    wanted.current = runSample;
+    sample();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runSample]);
   const clear = () => {
     turn.current++;
     set(NOTHING);
@@ -244,7 +261,7 @@ export function LateCheck({ now, samples, words, onUpdates }: { now: number; sam
       </section>
       {read && !waits && !broken && (
         <div ref={answer} tabIndex={-1} className="outline-none">
-          <Answer key={`${st.name}|${read.judged.length}|${read.judged[0]?.promised}`} read={read} asks={asks(read.questions)} st={st} words={words} onWho={(who) => set({ ...st, who })} onUpdates={onUpdates} />
+          <Answer key={`${st.name}|${read.judged.length}|${read.judged[0]?.promised}`} read={read} asks={asks(read.questions)} st={st} words={words} onWho={(who) => set({ ...st, who })} onSaved={() => setSaved(st)} onUpdates={onUpdates} />
         </div>
       )}
     </div>
@@ -275,7 +292,7 @@ function Ask({ q, value, onAnswer }: { q: Question; value?: string; onAnswer: (v
   );
 }
 
-function Answer({ read, asks, st, words, onWho, onUpdates }: { read: ListRead; /** questions that do not hold the figure: beside it */ asks: ReactNode; st: Kept; words: LateWords; onWho: (v: string) => void; onUpdates?: () => void }) {
+function Answer({ read, asks, st, words, onWho, onSaved, onUpdates }: { read: ListRead; /** questions that do not hold the figure: beside it */ asks: ReactNode; st: Kept; words: LateWords; onWho: (v: string) => void; onSaved: () => void; onUpdates?: () => void }) {
   const page = useRef<HTMLDivElement>(null);
   // paper can't be opened: every list is printed open, and closed again after
   useEffect(() => {
@@ -331,10 +348,10 @@ function Answer({ read, asks, st, words, onWho, onUpdates }: { read: ListRead; /
           </div>
         )}
         <div className="flex flex-wrap items-center gap-2 border-b border-line pb-4 print:hidden">
-          <Btn kind="solid" className="max-sm:!min-h-11" onClick={() => printEl(page.current)}>
+          <Btn kind="solid" className="max-sm:!min-h-11" onClick={() => (printEl(page.current), onSaved())}>
             Print or save as PDF
           </Btn>
-          <ExportXlsx label="Download Excel" spec={() => sheet(read, s, who, st.simulated)} />
+          <ExportXlsx label="Download Excel" spec={() => sheet(read, s, who, st.simulated, words.audience)} onDone={onSaved} />
           {!st.simulated && (
             <label className="text-small">
               <span className="mr-2 text-muted">{words.who.label}</span>
@@ -363,7 +380,7 @@ function Answer({ read, asks, st, words, onWho, onUpdates }: { read: ListRead; /
 
         <div className="mt-6 rounded-card border border-line bg-bg px-4 py-3" data-testid="list-cannot">
           <h3 className="text-section font-semibold">What this can’t tell you</h3>
-          <p className="mt-1 max-w-[80ch] text-body">Your list does not show what you knew on each day, so we can’t say which of these shipments the app would have warned you about. It also doesn’t say why a shipment was late, or whose fault it was.</p>
+          <p className="mt-1 max-w-[80ch] text-body">{words.cannot ?? 'Your list does not show what you knew on each day, so we can’t say which of these shipments the app would have warned you about. It also doesn’t say why a shipment was late, or whose fault it was.'}</p>
           {words.updates && onUpdates && (
             <Btn className="mt-2 max-sm:!min-h-11 print:hidden" onClick={onUpdates}>
               {words.updates}
@@ -557,11 +574,11 @@ function Left({ read }: { read: ListRead }) {
 }
 
 const ms = (d: number) => d * 864e5;
-const sheet = (r: ListRead, s: ListScore, who: string, simulated: boolean): SheetSpec => ({
+const sheet = (r: ListRead, s: ListScore, who: string, simulated: boolean, audience: SheetSpec['audience'] = 'internal'): SheetSpec => ({
   title: `Deliveries against the promised day${who ? ` for ${who}` : ''}`,
-  audience: 'internal',
+  audience,
   simulated,
-  dataLine: 'From your own shipment list, read in the browser and not stored by 4PL OS.',
+  dataLine: simulated ? 'From a made-up shipment list.' : 'From your own shipment list, read in the browser and not stored by 4PL OS.',
   note: [listHeadline(s, r.left), 'After the promised day means delivered on a later date than promised, by the dates in the file.', ...r.notes, r.open.length ? `${many(r.open.length, 'shipment')} with no delivery date and a promised day that has passed: not counted as late.` : '', simulated ? 'Made-up list, for practice.' : ''].filter(Boolean).join(' '),
   columns: [
     { key: 'ref', label: 'Shipment' },

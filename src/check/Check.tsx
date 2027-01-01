@@ -81,6 +81,11 @@ export function Check() {
               </a>
             </p>
             <p>
+              <a className={link} href="/late" target="_blank" rel="noopener noreferrer">
+                Which shipments came late? Check a delivery list
+              </a>
+            </p>
+            <p>
               Or go through your invoices together, in a free 20-minute call.{' '}
               <a className={link} href={CALL}>
                 Ask for a time

@@ -63,7 +63,7 @@ export async function downloadWorkbook(spec: SheetSpec, now = Date.now()) {
 }
 
 /** "Export to Excel" for a table: the spec is built when clicked, so a big table costs nothing until then. */
-export function ExportXlsx({ spec, label = 'Export to Excel' }: { spec: () => SheetSpec; label?: string }) {
+export function ExportXlsx({ spec, label = 'Export to Excel', onDone }: { spec: () => SheetSpec; label?: string; /** once the file has been handed to the browser */ onDone?: () => void }) {
   const [busy, setBusy] = useState(false);
   return (
     <Btn busy={!!busy}
@@ -73,6 +73,7 @@ export function ExportXlsx({ spec, label = 'Export to Excel' }: { spec: () => Sh
         setBusy(true);
         try {
           await downloadWorkbook(spec());
+          onDone?.();
         } finally {
           setBusy(false);
         }

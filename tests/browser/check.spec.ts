@@ -70,6 +70,7 @@ test('the answer, then one press, shows the made-up company’s report, marked a
   await expect(page.getByRole('heading', { name: 'What this can’t tell you' })).toHaveCount(1);
   await expect(page.locator('body')).not.toContainText(/prospect/i);
   await expect(page.getByRole('link', { name: 'Try the whole app, no account needed' })).toHaveAttribute('href', '/?try');
+  await expect(page.getByRole('link', { name: /Which shipments came late/ })).toHaveAttribute('href', '/late');
   await expect(page.getByRole('link', { name: 'rohan@mail.ceo-dashboards.com' })).toHaveAttribute('href', /^mailto:rohan@mail\.ceo-dashboards\.com/);
   await expect(page.getByRole('region', { name: 'What to do next' }).getByRole('listitem')).toHaveText([/Look at the evidence/, /Ask the carrier/, /Print or save/]);
   await expect(page.getByRole('region', { name: 'What to do next' })).toContainText('a question to raise, not proof of an overcharge');
