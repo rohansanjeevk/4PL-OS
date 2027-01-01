@@ -414,7 +414,8 @@ function wrongColumn(records: { row: number; r: Record<string, string> }[], m: S
 
 /** Said of a file with hardly any of the columns every bill has. */
 export const NOT_INVOICES = 'This doesn’t look like a list of invoices. It needs a column each for the carrier, the bill number, the date and the amount.';
-export function readProspectInvoices(rows: string[][], picked: SheetMapping): ProspectRead<ProspectLine> {
+/** `bills`: the person has said this is a list of bills. What a file looks like is advice, and they have the last word. */
+export function readProspectInvoices(rows: string[][], picked: SheetMapping, { bills = false }: { bills?: boolean } = {}): ProspectRead<ProspectLine> {
   const { headers, records, ambiguous, readAs, map: m, changed } = chosen(rows, 'invoices', picked);
   if (ambiguous) return { items: [], errors: [{ row: 1, msg: 'More than one possible header row; leave one header row in the file.' }], rows: records.length };
   const duplicate = duplicateHeaderError(rows, headers);
@@ -422,9 +423,9 @@ export function readProspectInvoices(rows: string[][], picked: SheetMapping): Pr
   const wrong = changed.size || !missingFields(m, PROSPECT_FIELDS.invoices.fields).length ? wrongColumn(records, m, PROSPECT_FIELDS.invoices.fields) : undefined;
   if (wrong) return { items: [], errors: [{ row: 1, msg: wrong.why }], rows: records.length, refused: wrong };
   const miss = missingFields(m, PROSPECT_FIELDS.invoices.fields);
-  const other = notBills(rows, miss.length);
+  const other = bills || (changed.size && !miss.length) ? undefined : notBills(rows, miss.length);
   if (other) return { items: [], errors: [{ row: 1, msg: notBillsText(other) }], rows: records.length, notBills: other };
-  if (miss.length > 2) return { items: [], errors: [{ row: 1, msg: NOT_INVOICES }], rows: records.length };
+  if (miss.length > 2 && !bills) return { items: [], errors: [{ row: 1, msg: NOT_INVOICES }], rows: records.length };
   if (miss.length) return { items: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
   const summaries = new Set<number>();
   const refusedRows: { row: number; invoice: string; carrier: string; amount: number }[] = [];
