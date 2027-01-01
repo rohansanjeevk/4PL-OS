@@ -233,6 +233,21 @@ export function filterExemptions<T extends Pick<Exemption, 'from' | 'to'>>(list:
   return list.filter((x) => x.from == null && x.to == null);
 }
 
+/** The queues the Schedules imported list can be filtered to (#2074), in the same sample,
+ *  parts-in and in-use meanings each row states: needs attention is a sample schedule (made-up
+ *  rates) or one with parts still missing, and in use / parts missing / older partition the
+ *  list. A sample schedule can also be in use. Filtering changes only what is shown; the
+ *  schedule in use never changes with the queue. */
+export type ScheduleQueue = 'attention' | 'in-use' | 'sample' | 'parts-missing' | 'older' | 'all';
+export function filterSchedules<T extends Pick<TariffSchedule, 'id' | 'sample' | 'parts' | 'partsIn'>>(list: readonly T[], queue: ScheduleQueue, currentId: string | null): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'attention') return list.filter((s) => s.sample || s.partsIn < s.parts);
+  if (queue === 'in-use') return list.filter((s) => s.id === currentId);
+  if (queue === 'sample') return list.filter((s) => s.sample);
+  if (queue === 'parts-missing') return list.filter((s) => s.id !== currentId && s.partsIn < s.parts);
+  return list.filter((s) => s.id !== currentId && s.partsIn >= s.parts);
+}
+
 /** Exemptions on file that cover a code and hold at a time (the shipment may claim them). */
 export function exemptionsFor(book: Pick<TariffBook, 'exemptions'>, hs: string, at: number): Exemption[] {
   const d = digits(hs);
