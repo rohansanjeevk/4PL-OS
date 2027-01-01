@@ -12,6 +12,10 @@ export interface Ordinary {
   /** the person has said the rate file lists every charge agreed */
   listsAll?: 'yes' | 'no' | 'unsure';
   answer: {
+    /** rows left out with a reason: a register's own total */
+    leftOut?: number;
+    /** lines whose route was read from the description */
+    routes?: number;
     /** lines read, tax lines included */
     lines: number;
     /** what can be claimed: invoice, kind and amount in the invoice's currency */
@@ -30,7 +34,8 @@ export interface Ordinary {
 export const ORDINARY: Ordinary[] = [
   {
     // 48,500 + 1,500 + 8% fuel 3,880 = 53,880; GST 18% 9,698.40; TDS 2% of 53,880 = 1,077.60.
-    // R-02 bills 52,500 where 49,500 is agreed; its fuel 3,960 is 8% of the agreed rate. R-03 is R-01 again with the same number.
+    // R-02 bills 52,500 where 49,500 is agreed; its fuel 3,960 is 8% of the agreed rate. R-03 is R-01 again with the same number:
+    // the whole bill, 63,578.40 with its tax, once.
     // R-04 has two days' detention at 2,000, which the rate file, that does list other charges, does not have.
     name: 'road register, a column for each charge',
     layout: 'a transport register: LR No, Vehicle No, Basic Freight, Loading, Detention, FSC, CGST, SGST, Bill Amount, TDS',
@@ -45,7 +50,7 @@ Transporter|From|To|Vehicle|Rate per trip|Loading|Fuel %
 Tamarind Roadlines|Pune|Chennai|32 FT MXL|48500|1500|8
 Tamarind Roadlines|Pune|Nashik|20 FT|18500|1000|8
 Copperpod Transport|Pune|Chennai|32 FT MXL|49500|1500|8`),
-    answer: { lines: 21, found: [['R-02', 'rate', 3000], ['R-01', 'duplicate', 48500], ['R-01', 'duplicate', 1500], ['R-01', 'duplicate', 3880], ['R-04', 'nobasis', 2000]] },
+    answer: { lines: 21, found: [['R-02', 'rate', 3000], ['R-01', 'duplicate', 63578.4], ['R-04', 'nobasis', 2000]] },
   },
   {
     // a correct file: freight as agreed; the rate file never mentions loading, which is not the same as not agreed.
@@ -60,7 +65,7 @@ BT/121|09-11-2026|Banyan Carriers|Ottertail Home Textiles|TN09BC2204|4417|Coimba
 Transporter|Route|Rate
 Banyan Carriers|Coimbatore to Bengaluru|21000
 Banyan Carriers|Coimbatore to Hyderabad|34000`),
-    answer: { lines: 6, found: [], notChecked: [['Your rate file doesn’t mention unloading', 2]] },
+    answer: { lines: 6, found: [], notChecked: [['Your rate file doesn’t mention “Loading or unloading”', 2]] },
   },
   {
     // the same file when the person has said the list is complete: 900 and 1,200 have no basis. 2,100 of 57,100 is 3.7%.
@@ -209,7 +214,7 @@ HV-12|18/11/2026|Halyard Heavy Haul|HH560|Trichy|Jhansi|21|1900|139650|25137|164
 Transporter|From|To|Rate per MT per km
 Halyard Heavy Haul|Trichy|Haridwar|3.50
 Halyard Heavy Haul|Trichy|Jhansi|3.50`),
-    answer: { lines: 6, found: [['HV-9', 'duplicate', 208320]], notChecked: [['The agreement prices this per tonne per km', 2]] },
+    answer: { lines: 6, found: [['HV-9', 'duplicate', 245817.6]], notChecked: [['The agreement prices this per tonne per km', 2]] },
   },
   {
     // no vehicle on the bills. One rate for Pune to Chennai: 52,500 against 49,500 is a question of 3,000, not a claim.
@@ -297,5 +302,116 @@ T-2|03/11/2026|Tamarind Roadlines|LR2|Pune|Nashik|20000|2400|22400`),
 Transporter|From|To|Rate
 Tamarind Roadlines|Pune|Nashik|20000`),
     answer: { lines: 4, found: [], asked: [['T-2', 1400]] },
+  },
+  // ---- from the accounts side: no shipment, no route, often no charge (#1636) ----
+  {
+    // BC-401 is in the register twice, on two dates: the whole second bill, 23,600 with its tax. CGST and SGST at 9% each are one 18% tax;
+    // K-77 has 5% IGST. There is no route, so neither freight is held to a rate. The voucher number is the company's own.
+    name: 'a purchase register from Tally',
+    layout: 'Tally purchase register, columnar: Date, Particulars, Voucher Type, Voucher No., Supplier Invoice No., Gross Total, a column for each ledger; title lines above, a Grand Total below',
+    invoices: t(`
+Ottertail Home Textiles
+Purchase Register
+1-Nov-26 to 30-Nov-26
+Date|Particulars|Voucher Type|Voucher No.|Supplier Invoice No.|Gross Total|Freight Inward|Input CGST|Input SGST|Input IGST
+1-Nov-26|Banyan Carriers|Purchase|PV/201|BC-401|23600|20000|1800|1800|
+4-Nov-26|Kestrel Freight Movers|Purchase|PV/202|K-77|52500|50000|||2500
+9-Nov-26|Banyan Carriers|Purchase|PV/209|BC-401|23600|20000|1800|1800|
+|Grand Total||||99700|90000|3600|3600|2500`),
+    rates: t(`
+Transporter|From|To|Rate
+Banyan Carriers|Coimbatore|Bengaluru|19000`),
+    answer: { leftOut: 1, lines: 8, found: [['BC-401', 'duplicate', 23600]], notChecked: [['The file has no route', 2]] },
+  },
+  {
+    // 77 names a lane that is in the rates: 12,000 against 11,000. Surat is not in the rates, so 78 and 79 are left alone; they are
+    // the same day and total, which two equal trips would be, so they are worth a look with no amount. 80: 14,000 + 2,520 = 16,520, said 17,020.
+    name: 'an accounts register with the route in the description',
+    layout: 'an accounts export: Vendor, Invoice No, Invoice Date, Description, Basic, CGST 9%, SGST 9%, Invoice Value',
+    invoices: t(`
+Vendor|Invoice No|Invoice Date|Description|Basic|CGST 9%|SGST 9%|Invoice Value
+A1 Movers|77|1-Nov-26|Freight Bhiwandi to Nashik|12000|1080|1080|14160
+A1 Movers|78|3-Nov-26|Freight Bhiwandi to Surat|15000|1350|1350|17700
+A1 Movers|79|3-Nov-26|Freight Bhiwandi to Surat|15000|1350|1350|17700
+A1 Movers|80|5-Nov-26|Freight Bhiwandi to Nashik Road|14000|1260|1260|17020`),
+    rates: t(`
+Vendor|From|To|Rate
+A1 Movers|Bhiwandi|Nashik|11000`),
+    answer: { lines: 12, routes: 1, found: [['77', 'rate', 1000], ['80', 'arithmetic', 500]], asked: [['79', 0]], notChecked: [['The file has no route', 3]] },
+  },
+  {
+    // a vendor's items as SAP lists them: what is owed is negative, with the minus behind. LF-901 is there twice, on two dates. The credit
+    // memo is a credit, the payment is no bill. One amount a bill with the tax in it, so no price is checked, whatever the text says.
+    name: 'a vendor line item list from SAP',
+    layout: 'SAP FBL1N: Vendor, Document Number, Document Type, Reference, Document Date, Amount in local currency, Text',
+    invoices: t(`
+Vendor|Vendor Name|Document Number|Document Type|Reference|Document Date|Posting Date|Amount in local currency|Local Currency|Text
+100231|Larkspur Freight|5100000311|RE|LF-901|03.11.2026|05.11.2026|47,200.00-|INR|Freight Indore to Mundra
+100231|Larkspur Freight|5100000312|RE|LF-902|10.11.2026|12.11.2026|47,200.00-|INR|Freight Indore to Mundra
+100231|Larkspur Freight|5100000330|RE|LF-901|24.11.2026|25.11.2026|47,200.00-|INR|Freight Indore to Mundra
+100231|Larkspur Freight|1700000012|KG|LF-CN7|26.11.2026|26.11.2026|5,900.00|INR|Credit short delivery
+100231|Larkspur Freight|1500000101|KZ|PAY-88|28.11.2026|28.11.2026|94,400.00|INR|Payment run`),
+    rates: t(`
+Vendor|From|To|Rate
+Larkspur Freight|Indore|Mundra|40000`),
+    answer: { lines: 4, found: [['LF-901', 'duplicate', 47200]], notChecked: [['The file gives one amount for the bill', 2]] },
+  },
+  {
+    // no LR, but a route. N-3 is 1,000 over. N-1 and N-2 are the same day and total under two numbers: a look, no amount.
+    // N-4 is in the register twice, and every other bill has one row, so the second is a bill sent twice.
+    name: 'a register with a route and no shipment reference',
+    layout: 'a transport register without an LR column',
+    invoices: t(`
+Transporter|Bill No|Bill Date|From|To|Freight|GST|Total
+Tamarind Roadlines|N-1|02/11/2026|Pune|Nashik|18500|925|19425
+Tamarind Roadlines|N-2|02/11/2026|Pune|Nashik|18500|925|19425
+Tamarind Roadlines|N-3|04/11/2026|Pune|Nashik|19500|975|20475
+Tamarind Roadlines|N-4|06/11/2026|Pune|Nashik|18500|925|19425
+Tamarind Roadlines|N-4|06/11/2026|Pune|Nashik|18500|925|19425`),
+    rates: t(`
+Transporter|From|To|Rate
+Tamarind Roadlines|Pune|Nashik|18500`),
+    answer: { lines: 10, found: [['N-3', 'rate', 1000], ['N-4', 'duplicate', 19425]], asked: [['N-2', 0]] },
+  },
+  {
+    // two equal trips on one bill, a row each and no reference: ordinary, and never a bill sent twice. Rate right.
+    name: 'two equal trips on one bill',
+    layout: 'a bill with a row for each trip and no LR',
+    invoices: t(`
+Transporter|Bill No|Bill Date|From|To|Particulars|Amount
+Willowbend Cargo|E-1|03/11/2026|Kanpur|Delhi|Freight|30000
+Willowbend Cargo|E-1|03/11/2026|Kanpur|Delhi|Freight|30000
+Willowbend Cargo|E-2|05/11/2026|Kanpur|Delhi|Freight|30000
+Willowbend Cargo|E-2|05/11/2026|Kanpur|Delhi|Freight|30000`),
+    rates: t(`
+Transporter|From|To|Rate
+Willowbend Cargo|Kanpur|Delhi|30000`),
+    answer: { lines: 4, found: [] },
+  },
+  {
+    // no tax anywhere in the file and the amount is the rate with 18% on it, to the rupee: 19,000 + 3,420. Asked, never claimed.
+    name: 'an amount that may hold the tax',
+    layout: 'an accounts export with one Amount column',
+    invoices: t(`
+Invoice No|Invoice Date|Carrier|LR No|From|To|Particulars|Amount
+G-1|05/11/2026|Pinecrest Roadways|PR8|Surat|Jaipur|Freight|22420
+G-2|09/11/2026|Pinecrest Roadways|PR9|Surat|Jaipur|Freight|19000`),
+    rates: t(`
+Carrier|From|To|Rate
+Pinecrest Roadways|Surat|Jaipur|19000`),
+    answer: { lines: 2, found: [], asked: [['G-1', 3420]] },
+  },
+  {
+    // no charge and no route, but the tax is there: 28% on 10,000 is 1,000 above the most it can be.
+    name: 'a taxable value and its tax, and nothing else',
+    layout: 'a GST purchase list: Party, Bill No, Bill Date, Taxable Value, IGST, Invoice Value',
+    invoices: t(`
+Party|Bill No|Bill Date|Taxable Value|IGST|Invoice Value
+Saltpan Logistics|T-1|02/11/2026|10000|1800|11800
+Saltpan Logistics|T-2|08/11/2026|10000|2800|12800`),
+    rates: t(`
+Party|From|To|Rate
+Saltpan Logistics|Vizag|Raipur|31000`),
+    answer: { lines: 4, found: [['T-2', 'gst', 1000]], notChecked: [['The file gives one amount for the bill', 2]] },
   },
 ];

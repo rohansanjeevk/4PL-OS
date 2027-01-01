@@ -224,6 +224,8 @@ One made-up company run for 90 days with the agents we have, against carriers, c
 
 The seeds, worlds and settings are the same as the first result: 20 seeds of 90 days, 16 shipments a week, "ordinary" and "rough". It took 11.5 minutes in 8 processes. These are the figures `pnpm check companyscore` printed, unchanged. The first result is kept below as it was.
 
+This result was measured before the GST rates in the practice company changed (#1628); a check on 4 seeds, before and after, showed no verdict changing.
+
 **Both agent ways now leave more decisions for a person than rules with a person, in both worlds, and by more in the rough world.** This is a total per run, so it is not tested and never called better or worse:
 
 | Decisions for a person per run | Rules with a person | Agents that only propose | Agents acting alone |
