@@ -1,6 +1,7 @@
 import * as clock from './clock';
 import * as tm from './timemachine';
 import { currentBranch, wrapBackend, type BranchInfo } from './branches';
+import { COPY_FULL } from './keptwhere';
 import { scheduleErrors } from './freetime';
 import { PRACTICE_KIND_KEY, effectiveKind, type TeamKind } from './teamkind';
 import { planRefusal, planUsage, projectPlan, type PlanAction } from './plans';
@@ -31,6 +32,7 @@ import { buildEquipment, oneClient, nextToTender, projectOrders, scorecards, sim
 import { bookLegs } from './sim';
 import { legOffers } from './agreed';
 import { guardLivePrices } from './liveprice';
+import { guardCredits } from './credit';
 import { setFx, type Ccy } from './orders';
 import { BOX_TYPES, oceanLeg } from './boxchoice';
 import { practiceHistory } from './precedent';
@@ -97,12 +99,14 @@ import { bookingArrival, bookingEvents, bookingTrial, trialKey, cancelBookingEve
 import { guardNegotiation, isNegotiationEvent, openNegotiation, replyEvents, stopNegotiation, type Subject } from './negotiation';
 import { fitSteps } from './twin';
 import type { Rehearsal, Trial } from './agents/rehearse';
-import { guardShared, sharedLeft } from './sharedlimit';
+import { guardShared, sharedLeft, stampShared } from './sharedlimit';
 import { decisionEvents, guardRoom, projectLimits, projectPlans, spentAlone, type Plan, type PlanState } from './ops';
 import { earnedKinds, projectBars, standings } from './autonomy';
 import { acceptance, decidedMoves } from './overrides';
 type Panel = Awaited<ReturnType<(typeof sources)['network']['load']>>;
 import { computeRadar, ObsIndex, radarHits as radarHitsOf, radarRaisedAt, type RadarState } from './radar';
+import { duePredictions, invoiceJudgedEvent, predictionsKeptEvent, projectJudged, projectKept } from './predkeep';
+import { fxRate } from './orders';
 import { LIVE_WORLD, type Overlay, type Shock } from './world';
 import { boxes, dndHits, projectReturns, type Box } from './dnd';
 import { unitsFor } from './audit';
@@ -249,7 +253,7 @@ export interface KernelApi {
   approveInvoice: (inv: InvoiceState, amount: number, note?: string) => Promise<void>;
   /** `pack`: the letter and what was attached, from the dispute pack (#415) */
   disputeInvoice: (inv: InvoiceState, lines: number[], amount: number, note: string, pack?: DisputeRecord) => Promise<void>;
-  settleDispute: (inv: InvoiceState, credit: number, note?: string) => Promise<void>;
+  settleDispute: (inv: InvoiceState, credit: number, note?: string, ref?: string) => Promise<void>;
   exportInvoices: (ids: string[]) => Promise<string>;
   // network sensing
   panel: Panel | null;
@@ -659,6 +663,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
               : `A change could not be saved (${e.code}).`,
         );
       queue.current = q;
+      b.onFull?.((full) => alive && setFatal(full ? COPY_FULL : null));
+      void b.late?.then(() => alive && setLoadNote('Your team’s store has answered. This is a practice copy in this browser: reload the page to open your team’s work.'));
       setBackend(b);
       if (b.identity) {
         try {
@@ -761,7 +767,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     };
   }, []);
   const coarseSlot = Math.floor(now / 300_000);
-  const minuteSlot = Math.floor(now / 60_000);
+  const coarseNow = coarseSlot * 300_000;
 
   // one store, two books: a screen only sees the events of the workspace it is in
   // the past view (#1379) keeps what had been recorded by its moment: what the team knew then
@@ -1054,14 +1060,19 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
           })
       : null,
   );
-  // demurrage and detention clocks, on the carrier terms of each ocean leg
+  // demurrage and detention clocks, on the carrier terms of each ocean leg, on the coarse clock
+  // like the other heavy projections (#1472): on the minute clock every idle minute rebuilt every
+  // box, and the new array’s identity alone re-ran the exceptions projection (and its worker copy
+  // of the whole fleet) although its own key already sat on the coarse slot. The recorded returns
+  // are folded once per return event, not rescanned from the whole log on every rebuild.
+  const returns = useProjection(vk(['CONTAINER_RETURNED']), () => projectReturns(events));
   const dndBoxes = useMemo(() => {
     const loadBy = new Map<string, (typeof ord.loads extends Map<string, infer L> ? L : never)>();
     for (const l of ord.loads.values()) if (l.shipmentId) loadBy.set(l.shipmentId, l);
     const termsFor = (s: ShipmentState, seq: number) => audit.contractFor(s.id, seq).container;
-    return boxes(shipments.values(), termsFor, (s) => unitsFor(s, loadBy.get(s.id)), projectReturns(events), minuteSlot * 60_000, workspace === 'sandbox');
+    return boxes(shipments.values(), termsFor, (s) => unitsFor(s, loadBy.get(s.id)), returns, coarseNow, workspace === 'sandbox');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shipments, vk(['CONTAINER_RETURNED']), minuteSlot, audit, auditP, ord.loads, workspace]);
+  }, [shipments, returns, coarseSlot, audit, auditP, ord.loads, workspace]);
   const docsP = useProjection(vk(['DOC_ATTACHED','DOC_HS_REVIEWED','DOC_MISMATCH_DECIDED']), () => projectDocs(events));
   const pieceCounts = useProjection(vk(['PIECES_COUNTED']), () => projectCounts(events));
   const notices = useProjection(vk(['CLIENT_NOTICE_APPROVED','CLIENT_NOTICE_SKIPPED']), () => projectNotices(events));
@@ -1069,20 +1080,22 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const playbooks = useProjection(vk(['PLAYBOOK_STEP']), () => projectPlaybooks(events));
   const lessons = useProjection(vk(['LESSON_COMPLETED','LESSON_STARTED','LESSON_STEP_DONE']), () => projectLessons(events));
   const keptForecasts = useProjection(vk(['MONTH_FORECAST_KEPT']), () => projectForecasts(events));
-  // partner documents and the carriers a lapsed one blocks from new bookings (#130), rechecked each minute
-  const onboardSlot = minuteSlot;
-  const onboarding = useProjection(vk(['CARRIER_BLOCK_LIFTED','PARTNER_DOC_REMOVED','PARTNER_DOC_SET','PARTNER_STEP_SET','SUPPLIER_NAMED'], onboardSlot), () => projectOnboarding(events, onboardSlot * 60_000));
-  const blocked = useMemo(() => blockedCarriers(onboarding, onboardSlot * 60_000), [onboarding, onboardSlot]);
+  // partner documents and the carriers a lapsed one blocks from new bookings (#130), rechecked on
+  // the coarse clock (#1472): on the minute clock the whole log was rescanned every idle minute,
+  // and the fresh supply hits re-ran the exceptions projection with it. A document lapsing inside
+  // a slot blocks at the next slot, at most five minutes later, as with the other projections.
+  const onboarding = useProjection(vk(['CARRIER_BLOCK_LIFTED','PARTNER_DOC_REMOVED','PARTNER_DOC_SET','PARTNER_STEP_SET','SUPPLIER_NAMED'], coarseSlot), () => projectOnboarding(events, coarseNow));
+  const blocked = useMemo(() => blockedCarriers(onboarding, coarseNow), [onboarding, coarseNow]);
   // supplier risk beyond tier 1 (#419): stock positions are worked out only while a disruption is running
   const supply = useProjection(vk(['SUPPLIER_LINK_SET','SUPPLIER_NODE_SET','SUPPLY_DISRUPTION_SET']), () => projectSupply(events));
   const supplyRiskNow = useMemo(() => {
-    const t = onboardSlot * 60_000;
+    const t = coarseNow;
     if (!activeDisruptions(supply, t).length) return { risks: [], lines: [] } as SupplyRisk;
     const byShip = ordersByShipment(ord.orders);
     return supplyRisk(supply, shipments.values(), ord.orders.values(), t, { byShip, positions: projectInventory(events, shipments.values(), t, undefined, byShip).positions });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [supply, shipments, ord.orders, vk(['SITE_CAPACITY_SET','STOCK_ACTION_APPROVED','STOCK_ACTION_CLOSED','STOCK_COUNTED','STOCK_MOVED']), onboardSlot]);
-  const supplyHits = useMemo(() => supplierHits(supply, supplyRiskNow, onboardSlot * 60_000, onboarding.names), [supply, supplyRiskNow, onboardSlot, onboarding.names]);
+  }, [supply, shipments, ord.orders, vk(['SITE_CAPACITY_SET','STOCK_ACTION_APPROVED','STOCK_ACTION_CLOSED','STOCK_COUNTED','STOCK_MOVED']), coarseSlot]);
+  const supplyHits = useMemo(() => supplierHits(supply, supplyRiskNow, coarseNow, onboarding.names), [supply, supplyRiskNow, coarseNow, onboarding.names]);
   const blockedRef = useRef(blocked);
   blockedRef.current = blocked;
   // what each client's contract says (#126); its target and penalty clause feed the figures below
@@ -1272,8 +1285,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     }
     guardLivePrices(written, () => bookingCtx.current(), wsRef.current); // Live: no price from a formula (#1513)
     guardAutopilot(written, () => bookingCtx.current()); // the autopilot is held to the same limits and record (#1209)
-    guardRoom(written, () => roomLog.current(), clock.now()); // the ops room's ceiling for a day, over every plan (#1395)
-    guardShared(written, () => roomLog.current(), clock.now(), wsRef.current); // and the one limit every agent shares (#1459)
+    guardCredits(written, () => roomLog.current()); // a credit is never more than its bill (#1590)
+    guardRoom(written, () => roomLog.current(), clock.now(), wsRef.current, () => bookingCtx.current().me); // the ops room's ceiling and Live approval (#1395, #1573)
+    const aloneInr = guardShared(written, () => roomLog.current(), clock.now(), wsRef.current); // and the one limit every agent shares (#1459)
     // a live event document has its own path, so the sandbox and live copies of one event never share one (#303)
     // a batch too big for one shared-store document goes as parts that each fit (#918)
     const q = queue.current;
@@ -1282,7 +1296,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const mine = written.filter((e) => whole || e.type === 'AGENT_SHARED_LIMIT_SET' || e.type === 'OPS_PLAN' || e.type === 'OPS_PLAN_DECIDED' || e.type === 'OPS_ACTED_ALONE' || e.type === 'OPS_LIMITS_SET' || e.type === 'MITIGATION').map((event) => ({ ws: wsRef.current, event }));
     if (mine.length) held.current = [...held.current, ...mine];
     try {
-      await Promise.all(fitDoc(workspacePath(path, wsRef.current), stampWorkspace(path, data, wsRef.current)).map((d) => q.put(d.path, d.data)));
+      const parts = fitDoc(workspacePath(path, wsRef.current), stampWorkspace(path, data, wsRef.current));
+      // a live document with a step taken alone says what it adds, for the database's own check of the shared limit (#1464)
+      await Promise.all((wsRef.current === 'live' ? stampShared(parts, aloneInr) : parts).map((d) => q.put(d.path, d.data)));
     } catch (e) {
       if (mine.length) held.current = held.current.filter((x) => !mine.includes(x));
       throw e;
@@ -1552,6 +1568,37 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [radarHits, canWrite, status, viewAt]);
+
+  // ---- keeping what was predicted (#1447): the page writes each prediction and first invoice
+  // judgement once, in the sandbox and in Live; deterministic ids make a repeat harmless. The
+  // scheduled worker writing the same events is the code session's half.
+  const keptSent = useRef(new Set<string>());
+  useEffect(() => {
+    if (!canWrite || status !== 'ready' || viewAt !== null) return;
+    const now = clock.now();
+    const due = duePredictions(shipments.values(), projectKept(events), now).filter((k) => !keptSent.current.has(k.id));
+    if (due.length) void (async () => {
+      // conformal.ts pulls in metrics.ts, which loads with the screens that need it, not the first screen
+      const { adaptive, calibrationErrors, COVERAGE, rangeFor } = await import('./conformal');
+      const delivered = [...shipments.values(), ...archived.values()].filter((s) => s.actualDelivery != null);
+      const cal = delivered.length && delivered.length <= 1500 ? adaptive(calibrationErrors(delivered, (evs, asOf) => [...project(evs, now, asOf).values()][0])).cal : null;
+      const withRange = duePredictions(shipments.values(), projectKept(events), now, (s) => {
+        const r = cal ? rangeFor(s, cal, now) : null;
+        return r ? { lo: r.lo, hi: r.hi, coverage: COVERAGE } : null;
+      }).filter((k) => !keptSent.current.has(k.id));
+      const ev = predictionsKeptEvent(withRange.slice(0, 200), now);
+      if (ev) {
+        withRange.slice(0, 200).forEach((k) => keptSent.current.add(k.id));
+        writeEvent(ev).catch(() => withRange.slice(0, 200).forEach((k) => keptSent.current.delete(k.id)));
+      }
+    })();
+    const judged = projectJudged(events);
+    for (const inv of audit.invoices.filter((i) => !judged.has(i.id) && !keptSent.current.has(`judged|${i.id}`)).slice(0, 40)) {
+      keptSent.current.add(`judged|${inv.id}`);
+      writeEvent(invoiceJudgedEvent(inv, audit.contractFor, fxRate(inv.ccy), now)).catch(() => keptSent.current.delete(`judged|${inv.id}`));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shipments, archived, audit, events, canWrite, status, viewAt]);
 
   // ---- ops room: plans are events; approving one orders its levers and takes ownership of its exceptions ----
   const agentBook = useProjection(vk(AGENT_EVENT_TYPES), () => projectAgents(events));
@@ -2611,7 +2658,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     [writeEvent, me],
   );
   const settleDispute = useCallback(
-    async (inv: InvoiceState, credit: number, note?: string) => writeEvent({ ...ev0(inv.id), id: evtId('manual', inv.id, 'SETTLE'), type: 'DISPUTE_SETTLED', invoiceId: inv.id, credit, note } as KernelEvent),
+    async (inv: InvoiceState, credit: number, note?: string, ref?: string) => writeEvent({ ...ev0(inv.id), id: evtId('manual', inv.id, 'SETTLE'), type: 'DISPUTE_SETTLED', invoiceId: inv.id, credit, note, ...(ref?.trim() ? { ref: ref.trim().slice(0, 60) } : {}) } as KernelEvent),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [writeEvent, me],
   );

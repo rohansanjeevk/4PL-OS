@@ -2,15 +2,16 @@
 // before, each with its likely range) with a marker only where change() called the change real, and a radial view of
 // process health from the Processes hub. Loaded after the home itself. Every figure is the one exechome.ts read from
 // metrics.ts; kernel/execpulse.ts only places them. The tiles and the process lines below carry the same facts in words.
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { MEASURE } from '@/kernel/metrics';
 import type { HeadlineFigure } from '@/kernel/exechome';
 import { HEALTH_TEXT } from '@/kernel/exechome';
 import { PROCESSES } from '@/kernel/processes';
 import type { Health, ProcessStatus } from '@/kernel/processstatus';
-import { healthRadial, pulseRow, wedgePath, type PulseRow } from '@/kernel/execpulse';
+import { filterPulseRows, healthRadial, pulseRow, wedgePath, type PulseQueue, type PulseRow } from '@/kernel/execpulse';
 import { EXEC_WINDOW_D } from '@/kernel/exechome';
 import { cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { reducedMotion } from './viz/particles';
 
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
@@ -18,7 +19,24 @@ const fmt = (id: string, v: number) => (MEASURE[id] ? MEASURE[id].format(v) : pc
 const HEALTH_FILL: Record<Health, string> = { attention: 'var(--amber)', 'in hand': 'var(--ok)', 'not started': 'var(--faint)', coming: 'var(--faint)' };
 
 export function ExecPulse({ figures, status, simulated, onProcess }: { figures: HeadlineFigure[]; status: ReadonlyMap<string, ProcessStatus>; simulated: boolean; onProcess: (id: string) => void }) {
-  const rows = useMemo(() => figures.map((f) => [f, pulseRow(f)] as const).filter((x): x is readonly [HeadlineFigure, PulseRow] => !!x[1]), [figures]);
+  const rows = useMemo(
+    () =>
+      figures.flatMap((f) => {
+        const r = pulseRow(f);
+        return r ? [{ f, r, mark: r.mark }] : [];
+      }),
+    [figures],
+  );
+  const [queue, setQueue] = useState<PulseQueue>('all');
+  const queueOptions: QueueOption<PulseQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: pulse measures needing attention'],
+      ['improved', 'Improved', 'Queue: pulse measures that improved'],
+      ['steady', 'No better or worse', 'Queue: pulse measures no better or worse'],
+      ['all', 'All measures', 'Queue: every pulse measure'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterPulseRows(rows, v).length]);
+  const shown = queueShown(rows, filterPulseRows(rows, queue), queueOptions.map((o) => o[3]));
   const wedges = useMemo(() => healthRadial(PROCESSES, status), [status]);
   const need = wedges.filter((w) => w.health === 'attention').length;
   return (
@@ -38,12 +56,18 @@ export function ExecPulse({ figures, status, simulated, onProcess }: { figures: 
       </div>
       {simulated && <p className="text-small text-amber">Simulated shipments, not real results.</p>}
       <div className="mt-2 grid gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
-        <ul className="space-y-1.5" aria-label="Measures with their ranges">
-          {rows.map(([f, r]) => (
-            <Strip key={f.id} f={f} r={r} />
-          ))}
-          {!rows.length && <li className="text-small text-muted">Nothing to measure yet.</li>}
-        </ul>
+        <div>
+          {rows.length > 0 && (
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shown.length} groupLabel="Filter pulse measures by queue" className="mb-2" />
+          )}
+          <ul className="space-y-1.5" aria-label="Measures with their ranges">
+            {shown.map(({ f, r }) => (
+              <Strip key={f.id} f={f} r={r} />
+            ))}
+            {!rows.length && <li className="text-small text-muted">Nothing to measure yet.</li>}
+            {rows.length > 0 && !shown.length && <li className="text-small text-muted">No measures in this queue.</li>}
+          </ul>
+        </div>
         <figure className="m-0" aria-label="Process health" data-testid="exec-radial">
           <svg viewBox="0 0 240 240" className="mx-auto block w-full max-w-[240px]" role="group" aria-label={`Process health: ${wedges.length} live processes, ${need} needing a person`}>
             <defs>

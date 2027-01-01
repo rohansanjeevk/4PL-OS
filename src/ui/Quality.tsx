@@ -2,7 +2,8 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { COVERAGE, rangeFor } from '@/kernel/conformal';
 import { useArrival } from './useArrival';
-import { project } from '@/kernel/projector';
+import { predictedEtaAsOf } from '@/kernel/projector';
+import type { ShipmentState } from '@/kernel/types';
 import type { Filter } from '@/kernel/analytics';
 import { carrierErrors, carrierLabel, group, LEAD_MIN_H, MIN_N, osErrors, WITHIN_H, type Row } from '@/kernel/quality';
 import type { PromiseCheck } from '@/kernel/promise';
@@ -35,7 +36,9 @@ export function QualityView({ f }: { f: Filter }) {
   }, [ships, f.from, f.to]);
   const os = useMemo(() => {
     const delivered = ships.filter((s) => s.actualDelivery != null && s.actualDelivery >= f.from && s.actualDelivery < f.to);
-    return osErrors(delivered, (evs, asOf) => [...project(evs, k.now, asOf).values()][0]);
+    // osErrors reads only predictedEta and actualDelivery from the replay, so the light
+    // replay that works out just those two stands in for a whole folded state (#1472)
+    return osErrors(delivered, (evs, asOf) => predictedEtaAsOf(evs, k.now, asOf) as ShipmentState | undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ships, f.from, f.to]);
   const rows = useMemo(() => {
@@ -66,7 +69,7 @@ export function QualityView({ f }: { f: Filter }) {
       <PageHead
         title="How good the estimates have been"
         sub={
-          <Intro className="" more={<>Carriers&apos; estimates sent at least {LEAD_MIN_H} h before a step are set against when it happened, and this OS&apos;s predicted delivery as it stood 3 days and 1 day before each delivery is replayed from the log. Error is estimate minus actual, so negative means it happened later than said.</>}>
+          <Intro className="" more={<>Carriers&apos; estimates sent at least {LEAD_MIN_H} h before a step are set against when it happened, and this OS&apos;s predicted delivery as it stood 3 days and 1 day before the planned delivery is replayed from the log, then set against when it actually delivered. Error is estimate minus actual, so negative means it happened later than said.</>}>
             {os3 && os3.verdict !== 'too few' ? `This OS, 3 days ahead: typically off by ${ah(os3.st.maeH)}, leaning ${sh(os3.st.biasH)}, within ${WITHIN_H} h ${pct(os3.st.within)} of the time (${os3.st.n} deliveries). ` : 'Too few deliveries to score this OS yet. '}
             {optimistic.length ? `Routinely optimistic: ${optimistic.map((r) => `${r.label} (median ${sh(r.st.biasH)})`).join(', ')}.` : 'No carrier is routinely optimistic in this range.'}
             {k.workspace === 'sandbox' && ' Practice data.'}
@@ -74,6 +77,7 @@ export function QualityView({ f }: { f: Filter }) {
         }
       />
       {said}
+      <p className="border-b border-line bg-bg px-5 py-2 text-[12px] text-muted">Past check: the arrival-range coverage and learned-model scores below are replayed from deliveries that have already happened, not read from predictions kept as they were said.</p>
       <ArrivalRanges />
       <LearnedEta />
       <section className="bg-bg p-5">
@@ -111,7 +115,7 @@ export function QualityView({ f }: { f: Filter }) {
       </section>
       <div className="grid gap-px border-t border-line bg-line lg:grid-cols-2">
         <LaneTable title="Carrier estimates by lane" rows={lanes} />
-        <LaneTable title="This OS by lane, 3 days ahead" rows={osLanes} />
+        <LaneTable title="This OS by lane, 3 days before planned delivery" rows={osLanes} />
       </div>
       <section className="border-t border-line bg-bg p-5">
         <h2 className="text-section font-semibold">Do the twin&apos;s ranges hold?</h2>
@@ -268,8 +272,13 @@ function ErrorChart({ rows }: { rows: Row[] }) {
 function ArrivalRanges() {
   const k = useKernel();
   const { cal, check, errs, adaptive } = useArrival();
-  const inTransit = [...k.shipments.values()].filter((s) => s.actualDelivery == null);
-  const ranged = inTransit.map((s) => rangeFor(s, cal, k.now)).filter((x): x is NonNullable<typeof x> => !!x);
+  // ranges move by the hour, not every clock tick (#1472): memo the in-transit sweep
+  const slot = Math.floor(k.now / 3600_000);
+  const { inTransit, ranged } = useMemo(() => {
+    const live = [...k.shipments.values()].filter((s) => s.actualDelivery == null);
+    return { inTransit: live, ranged: live.map((s) => rangeFor(s, cal, k.now)).filter((x): x is NonNullable<typeof x> => !!x) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [k.shipments, cal, slot]);
   const c = Math.round(COVERAGE * 100);
   const width = (r: { lo: number; hi: number }) => (r.hi - r.lo) / 3600_000;
   const med = (xs: number[]) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] : null);

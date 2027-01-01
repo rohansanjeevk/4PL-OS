@@ -81,6 +81,14 @@ export function inviteErrors(x: Partial<{ email: string; role: string; clientId:
   return out;
 }
 
+export type MemberQueue = 'admin' | 'contributor' | 'viewer' | 'not-signed-in' | 'all';
+/** The members in one queue (#1950): one role, those who have not signed in yet, or all members, using the
+ *  same role and last-signed-in facts each member row states. Order is kept. */
+export function filterMembers<T extends Pick<TeamMember, 'role' | 'lastSignInAt'>>(members: T[], queue: MemberQueue): T[] {
+  if (queue === 'all') return members;
+  return members.filter((m) => (queue === 'not-signed-in' ? !m.lastSignInAt : m.role === queue));
+}
+
 /** Whether a change would leave the team with no admin: refused in the database too, for anyone signed in. */
 export function leavesNoAdmin(members: TeamMember[], userId: string, newRole: Role | null): boolean {
   const target = members.find((m) => m.userId === userId);

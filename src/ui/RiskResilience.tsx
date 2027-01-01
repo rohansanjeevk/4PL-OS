@@ -6,11 +6,12 @@ import { ordersByShipment } from '@/kernel/stock';
 import { stakes } from '@/kernel/suppliers';
 import { DEFAULT_WEIGHTS, scoreCarriers } from '@/kernel/carrierscore';
 import {
-  ON_TIME_FLOOR, RISK_SCOPES, RISK_SCOPE_LABEL, SUGGESTION_SOURCE_LABEL, playbookErrors, practiceRisk, projectRisk, registerFlags, resilienceNodes,
-  resilienceStress, riskBand, riskEntryErrors, riskScore, suggestRisks, type Playbook, type RiskEntry, type RiskScope, type RiskSuggestion,
+  ON_TIME_FLOOR, RISK_SCOPES, RISK_SCOPE_LABEL, SUGGESTION_SOURCE_LABEL, filterRiskEntries, playbookErrors, practiceRisk, projectRisk, registerFlags, resilienceNodes,
+  resilienceStress, riskBand, riskEntryErrors, riskScore, suggestRisks, type Playbook, type RiskEntry, type RiskQueue, type RiskScope, type RiskSuggestion,
 } from '@/kernel/risk';
 import { twinTtrTts, type TwinTtrTts } from '@/kernel/stress';
 import { Btn, cx, Empty, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { RiskCascade } from './RiskCascade';
 import { useTwinModel } from './twinModel';
 
@@ -77,6 +78,16 @@ export function RiskResilience() {
     };
     step();
   };
+  const [queue, setQueue] = useState<RiskQueue>('all');
+  const queueOptions: readonly QueueOption<RiskQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: risks needing attention', filterRiskEntries(state.entries, state.playbooks, 'attention', k.now).length],
+    ['high', 'High or extreme', 'Queue: high or extreme risks', filterRiskEntries(state.entries, state.playbooks, 'high', k.now).length],
+    ['overdue', 'Review overdue', 'Queue: risks with review overdue', filterRiskEntries(state.entries, state.playbooks, 'overdue', k.now).length],
+    ['uncovered', 'High, no playbook', 'Queue: high risks with no playbook', filterRiskEntries(state.entries, state.playbooks, 'uncovered', k.now).length],
+    ['open', 'Open', 'Queue: open risks', filterRiskEntries(state.entries, state.playbooks, 'open', k.now).length],
+    ['all', 'All risks', 'Queue: every risk on the register', state.entries.length],
+  ];
+  const registerShown = queueShown(state.entries, filterRiskEntries(state.entries, state.playbooks, queue, k.now), queueOptions.map((o) => o[3]));
   const [msg, setMsg] = useState('');
   const [form, setForm] = useState({ scope: 'site' as RiskScope, subject: '', title: '', likelihood: 3, impact: 3, owner: '', mitigation: '' });
   const [pb, setPb] = useState({ scenario: '', title: '', trigger: '', steps: '', owner: '', node: '' });
@@ -141,6 +152,10 @@ export function RiskResilience() {
       {!state.entries.length ? (
         <Empty title="No risks on the register yet">Add the first below, or the practice set in the sandbox.</Empty>
       ) : (
+        <>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={state.entries.length} shown={registerShown.length} groupLabel="Risk queue" countTestId="risk-queue-count" />
+        {!registerShown.length && <p className="mt-2 text-muted">No risks in this queue.</p>}
+        <div className="overflow-x-auto">
         <table className="mt-2 w-full" aria-label="Risk register">
           <thead className="text-left text-[11.5px] text-muted">
             <tr className="border-b border-line">
@@ -151,7 +166,7 @@ export function RiskResilience() {
             </tr>
           </thead>
           <tbody>
-            {state.entries.map((r) => (
+            {registerShown.map((r) => (
               <tr key={r.id} className="border-b border-line2 align-top">
                 <td className="py-1.5">{r.title}{r.simulated && <span className="ml-1 text-[11px] text-amber">simulated</span>}<div className="text-muted">{subjectName(r.scope, r.subject)}</div></td>
                 <td>{RISK_SCOPE_LABEL[r.scope]}</td>
@@ -165,6 +180,8 @@ export function RiskResilience() {
             ))}
           </tbody>
         </table>
+        </div>
+        </>
       )}
       {suggestions.length > 0 && (
         <section className="mt-4" aria-label="Suggested risks">

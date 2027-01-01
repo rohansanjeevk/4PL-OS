@@ -2,15 +2,17 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, CLIENTS, LOC, MODE_LABEL, canonicalRef } from '@/kernel/ref';
 import { laneVolumes } from '@/kernel/rfq';
-import { BASIS_LABEL, sampleClientRates, type BillRow, type ClientInvoiceState, type RateBasis } from '@/kernel/billing';
+import { BASIS_LABEL, filterClientInvoices, sampleClientRates, type BillRow, type ClientInvoiceQueue, type ClientInvoiceState, type RateBasis } from '@/kernel/billing';
 import type { Mode } from '@/kernel/types';
 import type { Ccy } from '@/kernel/orders';
 import { DEFAULT_GST, GST_STATES, SAC_LABEL, gstPartyErrors, gstSplit, partyState, stateName, type GstSplit } from '@/kernel/gst';
 import { invoiceSheet } from '@/kernel/sheets';
 import { unbilledDeliveries } from '@/kernel/orderpath';
+import { firstRows } from '@/kernel/work';
 import { marketHeads, marketNote, marketTaxRows, type InvoiceTax } from '@/kernel/taxmarkets';
 import { useUi } from './Shell';
 import { Btn, cx, Intro, PageHead, Stat } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 import { ExportXlsx } from './xlsx';
 
@@ -36,9 +38,11 @@ export function Billing() {
   const [period, setPeriod] = useState<'this' | 'last' | 'all'>('all');
   const [msg, setMsg] = useState('');
   const [includeWithoutProof, setIncludeWithoutProof] = useState(false);
+  const [allQueue, setAllQueue] = useState(false);
+  const coarseNow = Math.floor(k.now / 300_000) * 300_000; // #1665: queue days and period move on the coarse clock
 
   const rows = useMemo(() => [...new Map([...k.archived, ...k.shipments]).values()].filter((s) => s.actualDelivery != null).map(k.billRow), [k.archived, k.shipments, k.billRow]);
-  const queue = useMemo(() => unbilledDeliveries(rows, k.clientInvoices, k.now), [rows, k.clientInvoices, k.now]);
+  const queue = useMemo(() => unbilledDeliveries(rows, k.clientInvoices, coarseNow), [rows, k.clientInvoices, coarseNow]);
   const orderRefsByShipment = useMemo(() => {
     const result = new Map<string, string[]>();
     for (const load of k.loads.values()) if (load.shipmentId) result.set(load.shipmentId, load.orderIds.map(id => k.orders.get(id)?.ref).filter((v): v is string => !!v));
@@ -49,17 +53,18 @@ export function Billing() {
     <h2 className="text-section font-semibold">Delivered, not yet billed ({queue.length})</h2>
     {k.workspace === 'sandbox' && <p className="text-muted">Simulated shipments</p>}
     <table className="w-full border-collapse text-[12.5px]"><thead><tr><th className={head}>Shipment</th><th className={head}>Client order</th><th className={head}>Days since delivery</th><th className={head}>Amount (INR)</th><th className={head}>What needs attention</th><th className={head}>Next step</th></tr></thead><tbody>
-      {queue.map(({ row, gap, days }) => {
+      {firstRows(queue, 50, allQueue).map(({ row, gap, days }) => {
         const s = row.s;
         const orderRefs = [...new Set([...(orderRefsByShipment.get(s.id) ?? []), ...(s.plan.refs.PO ? [s.plan.refs.PO] : [])])];
         const proof = gap.screen === 'Shipment detail', price = gap.reason === 'The shipment has no complete client price.';
         return <tr key={s.id}><td className={cell}>{s.plan.ref}</td><td className={cell}>{orderRefs.join(', ') || '—'}</td><td className={cell}>{days} {days === 1 ? 'day' : 'days'}</td><td className={cell}>{row.revenueInr == null ? '—' : inr(row.revenueInr)}</td><td className={cell}>{gap.reason}</td><td className={cell}><Btn onClick={() => { if (proof) ui.select(s.id); else if (price) document.getElementById('client-rates')?.scrollIntoView(); else { setPeriod('all'); setClientId(canonicalRef('client', s.plan.clientId)); document.getElementById('client-billing-by-client')?.scrollIntoView(); } }}>{proof ? 'Open shipment' : price ? 'Open client rates' : 'Open client billing'}</Btn></td></tr>;
       })}
     </tbody></table>
+    {queue.length > 50 && <button className="py-2 text-[12.5px] text-ai hover:underline" onClick={() => setAllQueue((v) => !v)}>{allQueue ? 'Show fewer' : `Show all ${queue.length}`}</button>}
     {!queue.length && <p className="text-muted">No delivered shipments are waiting for an invoice.</p>}
   </section>;
-  const [from, to] = period === 'this' ? [monthStart(k.now), k.now + 1] : period === 'last' ? [monthStart(k.now, 1), monthStart(k.now)] : [0, k.now + 1];
-  const inPeriod = rows.filter((r) => r.s.actualDelivery! >= from && r.s.actualDelivery! < to);
+  const [from, to] = period === 'this' ? [monthStart(coarseNow), coarseNow + 300_000] : period === 'last' ? [monthStart(coarseNow, 1), monthStart(coarseNow)] : [0, coarseNow + 300_000];
+  const inPeriod = useMemo(() => rows.filter((r) => r.s.actualDelivery! >= from && r.s.actualDelivery! < to), [rows, from, to]);
   const byClient = useMemo(() => {
     const m = new Map<string, { rows: BillRow[]; ready: BillRow[]; waitingProof: BillRow[]; unpriced: number; billed: number; revenue: number; cost: number; margin: number; marginRev: number }>();
     for (const r of inPeriod) {
@@ -209,7 +214,7 @@ export function Billing() {
           </tbody>
         </table>
         </div>
-        {k.workspace === 'sandbox' && tot.waitingProof > 0 && <details className="px-5 py-2 text-small"><summary>Waiting for proof ({tot.waitingProof})</summary><ul className="list-disc pl-5 text-muted">{byClient.flatMap(([id, c]) => c.waitingProof.map(r => <li key={r.s.id}>{r.s.plan.ref} · {CLIENT[id]?.short ?? id} · delivered {day(r.s.actualDelivery!)}</li>))}</ul></details>}
+        {k.workspace === 'sandbox' && tot.waitingProof > 0 && <details className="px-5 py-2 text-small"><summary>Waiting for proof ({tot.waitingProof})</summary><ul className="list-disc pl-5 text-muted">{firstRows(byClient.flatMap(([id, c]) => c.waitingProof.map(r => ({ id, r }))), 50, false).map(({ id, r }) => <li key={r.s.id}>{r.s.plan.ref} · {CLIENT[id]?.short ?? id} · delivered {day(r.s.actualDelivery!)}</li>)}{tot.waitingProof > 50 && <li>and {tot.waitingProof - 50} more</li>}</ul></details>}
         <div className="flex flex-wrap items-center gap-2 px-5 py-2 text-[12px] text-muted">
           {k.workspace === 'sandbox' && <label className="flex items-center gap-1.5"><input type="checkbox" checked={includeWithoutProof} onChange={(e) => setIncludeWithoutProof(e.target.checked)} /> Include delivered shipments without proof of delivery</label>}
           <label className="flex items-center gap-1.5">
@@ -279,7 +284,17 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
   const k = useKernel();
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState('');
+  const [queue, setQueue] = useState<ClientInvoiceQueue>('all');
   if (!k.clientInvoices.length) return null;
+  const queueOptions: readonly QueueOption<ClientInvoiceQueue>[] = (
+    [
+      ['draft', 'Needs approval', 'Queue: client invoices needing approval'],
+      ['approved', 'Approved', 'Queue: approved client invoices'],
+      ['void', 'Void', 'Queue: void client invoices'],
+      ['all', 'All', 'Queue: every client invoice'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterClientInvoices(k.clientInvoices, v).length]);
+  const shown = queueShown(k.clientInvoices, filterClientInvoices(k.clientInvoices, queue), queueOptions.map((o) => o[3]));
   const inv = open ? k.clientInvoices.find((i) => i.id === open) : null;
   const tone = (s: ClientInvoiceState['status']) => (s === 'approved' ? 'text-ok' : s === 'void' ? 'text-muted line-through' : 'text-amber');
   const text = (i: ClientInvoiceState) =>
@@ -306,6 +321,7 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
   return (
     <section className="border-b border-line">
       <h2 className="px-5 pb-1.5 pt-3 text-section font-semibold">Client invoices</h2>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={k.clientInvoices.length} shown={shown.length} groupLabel="Filter client invoices by queue" className="px-5 pb-2" />
       <div className="max-lg:overflow-x-auto">
       <table className="w-full border-collapse text-[13px]">
         <thead>
@@ -321,7 +337,7 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
           </tr>
         </thead>
         <tbody>
-          {k.clientInvoices.map((i) => (
+          {shown.map((i) => (
             <tr key={i.id} className={cx('hover:bg-raise', open === i.id && 'bg-aibg')}>
               <td className={cx(cell, 'mono')}>
                 <button className="hover:underline" onClick={() => setOpen(open === i.id ? null : i.id)}>
@@ -354,6 +370,13 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
               </td>
             </tr>
           ))}
+          {!shown.length && (
+            <tr>
+              <td className={cx(cell, 'text-muted')} colSpan={8}>
+                Nothing in this queue.
+              </td>
+            </tr>
+          )}
         </tbody>
       </table>
       </div>

@@ -17,6 +17,7 @@ import {
   exportRecord,
   exportTotals,
   fileName,
+  filterVouchers,
   journalCsv,
   payeeErrors,
   presetsOf,
@@ -36,9 +37,11 @@ import {
   type JournalColumn,
   type JournalField,
   type Voucher,
+  type VoucherQueue,
 } from '@/kernel/acctexport';
 import { projectTaxMarkets } from '@/kernel/taxmarkets';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 import { saveFile } from './savefile';
 
@@ -71,6 +74,16 @@ export function AcctExport() {
     [from, to, k.clientInvoices, k.invoices, pay.runs, s, k.gst, markets, ent],
   );
   const totals = exportTotals(vouchers);
+  const [queue, setQueue] = useState<VoucherQueue>('all');
+  const queueOptions: readonly QueueOption<VoucherQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: vouchers that do not balance', filterVouchers(vouchers, 'attention').length],
+    ['sales', 'Sales', 'Queue: sales vouchers', filterVouchers(vouchers, 'sales').length],
+    ['credit', 'Credit notes', 'Queue: credit-note vouchers', filterVouchers(vouchers, 'credit').length],
+    ['purchase', 'Purchase', 'Queue: purchase vouchers', filterVouchers(vouchers, 'purchase').length],
+    ['payment', 'Payment', 'Queue: payment vouchers', filterVouchers(vouchers, 'payment').length],
+    ['all', 'All vouchers', 'Queue: every voucher in the period', filterVouchers(vouchers, 'all').length],
+  ];
+  const shownVouchers = queueShown(vouchers, filterVouchers(vouchers, queue), queueOptions.map(([, , , count]) => count));
   const [msg, setMsg] = useState<string | null>(null);
 
   const log = async (kind: AcctFileKind, content: string, x: Parameters<typeof exportRecord>[2], type: string) => {
@@ -144,32 +157,41 @@ export function AcctExport() {
         )}
       </div>
       {vouchers.length > 0 && (
-        <table className="mt-2 w-full max-w-[960px]" aria-label="Vouchers">
-          <thead className="text-left text-[11.5px] text-muted">
-            <tr className="border-b border-line">
-              <th className="py-1 font-normal">Date</th>
-              <th className="font-normal">Type</th>
-              <th className="font-normal">Number</th>
-              <th className="font-normal">Party</th>
-              <th className="font-normal">Ledger lines</th>
-              <th className="text-right font-normal">Debits = credits</th>
-            </tr>
-          </thead>
-          <tbody>
-            {vouchers.slice(0, 40).map((v) => (
-              <tr key={v.kind + v.sourceId} className="tnum border-b border-line2 align-top [&>td]:py-1.5">
-                <td className="whitespace-nowrap pr-3">{day(v.date)}</td>
-                <td>{VOUCHER_TYPE[v.kind]}</td>
-                <td className="mono">{v.number}</td>
-                <td>{v.party}</td>
-                <td className="text-[12px] text-muted">{v.lines.map((l) => `${l.ledger} ${l.debit ? 'Dr' : 'Cr'} ${inr(l.debit || l.credit)}`).join(' · ')}</td>
-                <td className={cx('text-right', balanced(v) ? 'text-ok' : 'text-red')}>{inr(debits(v))}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={vouchers.length} shown={shownVouchers.length} groupLabel="Vouchers queue" countTestId="acct-queue-count" className="mt-2" />
+          {shownVouchers.length === 0 ? (
+            <p className="mt-1 text-muted">No voucher in this queue.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="mt-2 w-full min-w-[680px] max-w-[960px]" aria-label="Vouchers">
+                <thead className="text-left text-[11.5px] text-muted">
+                  <tr className="border-b border-line">
+                    <th className="py-1 font-normal">Date</th>
+                    <th className="font-normal">Type</th>
+                    <th className="font-normal">Number</th>
+                    <th className="font-normal">Party</th>
+                    <th className="font-normal">Ledger lines</th>
+                    <th className="text-right font-normal">Debits = credits</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shownVouchers.slice(0, 40).map((v) => (
+                    <tr key={v.kind + v.sourceId} className="tnum border-b border-line2 align-top [&>td]:py-1.5">
+                      <td className="whitespace-nowrap pr-3">{day(v.date)}</td>
+                      <td>{VOUCHER_TYPE[v.kind]}</td>
+                      <td className="mono">{v.number}</td>
+                      <td>{v.party}</td>
+                      <td className="text-[12px] text-muted">{v.lines.map((l) => `${l.ledger} ${l.debit ? 'Dr' : 'Cr'} ${inr(l.debit || l.credit)}`).join(' · ')}</td>
+                      <td className={cx('text-right', balanced(v) ? 'text-ok' : 'text-red')}>{inr(debits(v))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
       )}
-      {vouchers.length > 40 && <p className="mt-1 text-muted">and {vouchers.length - 40} more in the files.</p>}
+      {shownVouchers.length > 40 && <p className="mt-1 text-muted">and {shownVouchers.length - 40} more {queue === 'all' ? 'in the files' : 'in this queue'}.</p>}
       {!vouchers.length && <p className="mt-1 text-muted">No approved documents dated in this period.</p>}
 
       <LayoutFiles vouchers={vouchers} from={from} to={to} settings={s} simulated={simulated} unbalanced={totals.unbalanced} onFile={log} />

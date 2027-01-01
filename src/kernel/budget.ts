@@ -197,6 +197,19 @@ export function variance(budget: { inr: number; shipments?: number; lanes: Map<s
   return { total, volume, mix, rate, lanes, split: true };
 }
 
+/** The queues the Freight budget month list can be filtered to (#1936): needs
+ *  attention is a month over budget on invoiced shipments, using the variance
+ *  each row already states. A month with a budget but nothing invoiced yet is
+ *  waiting, neither over nor under. Filtering changes only what is shown. */
+export type BudgetMonthQueue = 'attention' | 'over' | 'under' | 'waiting' | 'no budget' | 'all';
+export function filterBudgetMonths<T extends { budgetInr: number | null; varianceTotal: number | null }>(rows: readonly T[], queue: BudgetMonthQueue): T[] {
+  if (queue === 'all') return [...rows];
+  if (queue === 'attention' || queue === 'over') return rows.filter((x) => x.varianceTotal != null && x.varianceTotal > 0);
+  if (queue === 'under') return rows.filter((x) => x.varianceTotal != null && x.varianceTotal <= 0);
+  if (queue === 'waiting') return rows.filter((x) => x.budgetInr != null && x.varianceTotal == null);
+  return rows.filter((x) => x.budgetInr == null);
+}
+
 // ---------- forecast ----------
 /** The financial year (April to March) holding a month, as its twelve months. */
 export function fyMonths(month: string): string[] {

@@ -207,6 +207,8 @@ const closedAt = (c: HandledCase) => c.actions.find((a) => a.token.startsWith('r
 const handledBy = (f: AgentFacts) => (e: KernelEvent) => !isDesk(e.actor) && e.actor !== 'system' && (e.actor !== 'sim' || f.workspace === 'sandbox');
 /** What people did about a past case until it was first closed. */
 export const didAbout = (c: HandledCase, f: AgentFacts): Did[] => didIn(caseOf(c), c.openedAt, closedAt(c), indexOf(f), handledBy(f));
+/** What one person themselves did about a past case, for offering a routine from their pattern (#1600). */
+export const didBy = (c: HandledCase, f: AgentFacts, who: string): Did[] => didIn(caseOf(c), c.openedAt, closedAt(c), indexOf(f), (e) => e.actor === who);
 
 function replay(r: Routine, c: HandledCase, f: AgentFacts): Replay | null {
   const ix = indexOf(f);
@@ -401,7 +403,14 @@ function outcome(p: Proposal, f: AgentFacts, doneAt: number): Outcome | null {
 }
 const modules = new Map<string, DutyModule>();
 export function taughtModule(id: TaughtId): DutyModule {
-  const m = modules.get(id) ?? { id, propose: (f, now) => propose(id, f, now), effects: (p, f, by) => effects(id, p, f, by), compare, outcome };
+  const m = modules.get(id) ?? {
+    id,
+    propose: (f, now) => propose(id, f, now),
+    draftStands: (p, appended) => appended.every((e) => !/ROUTINE|OUTREACH/.test(e.type) && e.shipmentId !== p.target.shipmentId && e.aggregateId !== p.target.id),
+    effects: (p, f, by) => effects(id, p, f, by),
+    compare,
+    outcome,
+  };
   modules.set(id, m);
   return m;
 }

@@ -78,14 +78,32 @@ export function scoreCarriers(inp: { ships: ShipmentState[]; invoices: InvoiceSt
     r.ids.add(e.sid);
     est.set(e.who, r);
   }
+  // invoices and tenders grouped by carrier once (#1472): filtering both for every carrier
+  // rescanned tens of thousands of invoices per party at 10,000 shipments. Order is kept.
+  const invBy = new Map<string, InvoiceState[]>();
+  for (const i of inp.invoices) {
+    if (i.date < inp.from || i.date >= inp.to || i.duplicateOf) continue;
+    const cp = canonicalRef('party', i.partyId);
+    const rows = invBy.get(cp);
+    if (rows) rows.push(i);
+    else invBy.set(cp, [i]);
+  }
+  const tnBy = new Map<string, TenderState[]>();
+  for (const t of inp.tenders) {
+    if (t.sentAt < inp.from || t.sentAt >= inp.to || (t.status !== 'accepted' && t.status !== 'rejected' && t.status !== 'expired')) continue;
+    const cp = canonicalRef('party', t.partyId);
+    const rows = tnBy.get(cp);
+    if (rows) rows.push(t);
+    else tnBy.set(cp, [t]);
+  }
   const out: CarrierScore[] = [];
   for (const p of PARTIES) {
     if (p.kind === 'warehouse') continue;
     const lg = legs.get(p.id);
     const es = est.get(p.id);
-    const inv = inp.invoices.filter((i) => canonicalRef('party', i.partyId) === p.id && i.date >= inp.from && i.date < inp.to && !i.duplicateOf);
+    const inv = invBy.get(p.id) ?? [];
     const clean = inv.filter((i) => i.overbilledInr <= 0);
-    const tn = inp.tenders.filter((t) => canonicalRef('party', t.partyId) === p.id && t.sentAt >= inp.from && t.sentAt < inp.to && (t.status === 'accepted' || t.status === 'rejected' || t.status === 'expired'));
+    const tn = tnBy.get(p.id) ?? [];
     const acc = tn.filter((t) => t.status === 'accepted');
     const idx = carrierIndex(p.id);
     const parts: Record<Part, PartScore> = {
@@ -101,6 +119,22 @@ export function scoreCarriers(inp: { ships: ShipmentState[]; invoices: InvoiceSt
     out.push({ partyId: p.id, mode: p.kind, parts, score, restsOn });
   }
   return out.sort((x, y) => (x.mode < y.mode ? -1 : x.mode > y.mode ? 1 : (y.score ?? -1) - (x.score ?? -1)));
+}
+
+
+/** The queues the Carrier scorecards list can be filtered to (#2076), in the same score and
+ *  rests-on meanings each row states: needs attention is no score at all, or a score resting on
+ *  fewer than all five parts (the row says “rests on N of 5”); needs attention and all-five-parts
+ *  partition the list, and scored is rests-on-some plus all-five. Filtering changes only what is
+ *  shown; scores, weights and suggested splits never change with the queue. */
+export type CarrierScoreQueue = 'attention' | 'no-score' | 'some-parts' | 'all-parts' | 'scored' | 'all';
+export function filterCarrierScores<T extends Pick<CarrierScore, 'score' | 'restsOn'>>(list: readonly T[], queue: CarrierScoreQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'attention') return list.filter((s) => s.score == null || s.restsOn.length < PARTS.length);
+  if (queue === 'no-score') return list.filter((s) => s.score == null);
+  if (queue === 'some-parts') return list.filter((s) => s.score != null && s.restsOn.length < PARTS.length);
+  if (queue === 'all-parts') return list.filter((s) => s.score != null && s.restsOn.length >= PARTS.length);
+  return list.filter((s) => s.score != null);
 }
 
 // ---------- suggested split by lane ----------

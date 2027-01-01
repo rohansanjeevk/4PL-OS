@@ -219,6 +219,7 @@ export type KernelEvent =
   | (Base & import('./playbooks').PlaybookEvent)
   | (Base & import('./portalask').PortalQuestionEvent)
   | (Base & import('./portalquote').PortalQuoteEvent)
+  | (Base & import('./predkeep').PredKeepEvent) // predictions and invoice judgements kept as said (#1447)
   | (Base & import('./privacy').PrivacyEvent)
   | (Base & import('./processes').ProcessCertEvent) // a dated certificate for a process's Academy track (#728)
   | (Base & import('./product').ProductEvent) // the product master and the guesses by type of goods (#462)
@@ -226,6 +227,7 @@ export type KernelEvent =
   | (Base & import('./quote').QuoteEvent)
   | (Base & import('./railpractice').RailPracticeEvent) // synthetic rake movements (#1288)
   | (Base & import('./raterequest').RateRequestEvent) // weekly rate requests to transporters by link (#406)
+  | (Base & import('./readersetting').DocReaderEvent) // the team’s document reader choice, Private or With Claude (#1368), admin only
   | (Base & import('./recovery').RecoveryEvent) // recovery ledger and gainshare terms (#566)
   | (Base & import('./replan').ReplanEvent) // re-planning proposals and their thresholds (#696)
   | (Base & import('./returns').ReturnEvent)

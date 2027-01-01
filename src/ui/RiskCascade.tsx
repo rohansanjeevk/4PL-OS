@@ -8,12 +8,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { NodeResult } from '@/kernel/risk';
 import { RISK_SCOPE_LABEL } from '@/kernel/risk';
 import type { ShipmentState } from '@/kernel/types';
-import { cascade, cascadeSuppliers, keyDays, outAt, statusAt, STATUS_LABEL, supplierCascade, supplierKey, type Cascade, type CascadeNode, type NodeStatus } from '@/kernel/cascade';
+import { cascade, cascadeSuppliers, filterCascadeNodes, keyDays, outAt, statusAt, STATUS_LABEL, supplierCascade, supplierKey, type Cascade, type CascadeNode, type CascadeNodeQueue, type NodeStatus } from '@/kernel/cascade';
 import type { Position } from '@/kernel/inventory';
 import { supplierName, tierOf, type Stake, type SupplyMap } from '@/kernel/suppliers';
 import { CLIENT } from '@/kernel/ref';
 import { cx } from './bits';
-import { VizFrame, tokenColor, useReducedMotion } from './viz3d/VizFrame';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
+import { VizFrame, useReducedMotion } from './viz3d/VizFrame';
+import { tokenColor, useTokenColors } from './pagecolour';
 import type { CascadeData } from './viz3d/cascadeScene';
 import { placeAround, type Box } from './viz3d/names';
 
@@ -54,6 +56,7 @@ export function RiskCascade({ results, ships, shockDays, recoveryDays, nameOf, s
     return sup ? supplierCascade(sup.ref, supply.map, supply.held, supply.positions, { shockDays, ttrDays: ttr, now: supply.now }) : cascade(failed, ships(), results, { shockDays, ttrDays: ttr });
   }, [failed, results, shockDays, ttr, suppliers, supply]); // eslint-disable-line react-hooks/exhaustive-deps
   const [day, setDay] = useState(0);
+  const [queue, setQueue] = useState<CascadeNodeQueue>('all');
   const [play, setPlay] = useState(false);
   const reduced = useReducedMotion();
   const maxDay = ttr + 2;
@@ -80,10 +83,21 @@ export function RiskCascade({ results, ships, shockDays, recoveryDays, nameOf, s
     for (const n of c?.nodes ?? []) m[n.key] = n.scope === 'client' ? `Client: ${CLIENT[n.subject]?.short ?? n.subject}` : n.scope === 'supplier' ? `Supplier: ${supplierName(supply.map, n.subject, supply.named)}` : `${RISK_SCOPE_LABEL[n.scope]}: ${n.subject ? nameOf(n.scope, n.subject) : 'not recorded'}`;
     return m;
   }, [c, nameOf, supply.map, supply.named]);
-  const colors = useMemo(() => ({ red: tokenColor('--red', '#bf2f1c'), amber: tokenColor('--amber', '#a8660a'), ok: tokenColor('--ok', '#2b7a4b'), line: tokenColor('--line', '#dedbd3'), muted: tokenColor('--muted', '#60646b'), ink: tokenColor('--ink', '#17191c') }), []);
+  const colors = useTokenColors(() => ({ red: tokenColor('--red', '#bf2f1c'), amber: tokenColor('--amber', '#a8660a'), ok: tokenColor('--ok', '#2b7a4b'), line: tokenColor('--line', '#dedbd3'), muted: tokenColor('--muted', '#60646b'), ink: tokenColor('--ink', '#17191c') }));
   const data: CascadeData | null = useMemo(() => (c ? { c, day, names, colors, canPick } : null), [c, day, names, colors, canPick]);
   if (!canPick.size) return null;
   const out = c ? outAt(c, day) : [];
+  const queueOptions: QueueOption<CascadeNodeQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: cascade nodes needing a look'],
+      ['out', 'Run out', 'Queue: cascade nodes that have run out'],
+      ['unknown', 'Cover not recorded', 'Queue: cascade nodes with cover not recorded'],
+      ['drawing', 'Drawing on cover', 'Queue: cascade nodes drawing on cover'],
+      ['other', 'Lost, recovering or back', 'Queue: cascade nodes lost, recovering or back to normal'],
+      ['all', 'All nodes', 'Queue: every cascade node'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, c ? filterCascadeNodes(c, v, day).length : 0]);
+  const shownNodes = c ? queueShown(c.nodes, filterCascadeNodes(c, queue, day), queueOptions.map((o) => o[3])) : [];
   const stops = c ? keyDays(c) : [];
   const unknown = c ? c.nodes.filter((n) => n.hop === 1 && !!n.unrecorded && n.runsOutDay == null) : [];
   const failedName = c ? names[c.failed.key] : '';
@@ -176,6 +190,9 @@ export function RiskCascade({ results, ships, shockDays, recoveryDays, nameOf, s
       {c && (
         <details className="mt-2">
           <summary className="cursor-pointer text-muted">The cascade as a table</summary>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={c.nodes.length} shown={shownNodes.length} groupLabel="Filter cascade nodes by queue" countTestId="cascade-queue-count" className="mt-1" />
+          {!shownNodes.length && <p className="py-2 text-[12.5px] text-muted">No nodes in this queue on day {day}.</p>}
+          <div className="overflow-x-auto">
           <table className="tnum mt-1 w-full text-left" aria-label="Risk cascade as a table">
             <thead className="text-[11.5px] text-muted">
               <tr className="border-b border-line">
@@ -187,7 +204,7 @@ export function RiskCascade({ results, ships, shockDays, recoveryDays, nameOf, s
               </tr>
             </thead>
             <tbody>
-              {c.nodes.map((n) => {
+              {shownNodes.map((n) => {
                 const s = statusAt(c, n, day);
                 return (
                   <tr key={n.key} className="border-b border-line2">
@@ -201,6 +218,7 @@ export function RiskCascade({ results, ships, shockDays, recoveryDays, nameOf, s
               })}
             </tbody>
           </table>
+          </div>
         </details>
       )}
       {c?.lines && c.lines.length > 0 && (

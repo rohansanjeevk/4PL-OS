@@ -41,12 +41,44 @@ function backendConfig(): Plugin {
         res.end(script());
       });
     },
-    transformIndexHtml() {
-      if (!on) return;
+    transformIndexHtml(_html, ctx) {
+      // the public invoice check (#1621) talks to no backend, so it is not told where one is
+      if (!on || ctx.path.endsWith("/check.html")) return;
       return [{ tag: "script", attrs: { src: "/backend-config.js" }, injectTo: "head-prepend" }];
     },
     generateBundle() {
       if (on) this.emitFile({ type: "asset", fileName: "backend-config.js", source: script() });
+    },
+  };
+}
+
+// What a link to the standalone site shows when it is posted elsewhere (#1625). Here and not in index.html: the artifact is
+// built from that file too, and may not name an outside host.
+const SITE = "https://4pl-os.pages.dev";
+const TITLE = "4PL OS: check freight bills and see late shipments coming";
+const ABOUT = "Follow every shipment from order to invoice, check carriers' bills against what was agreed, and see which ones look likely to be late. Try it with made-up shipments, without an account.";
+function shareTags(): Plugin {
+  const meta = (attrs: Record<string, string>) => ({ tag: "meta", attrs, injectTo: "head" as const });
+  return {
+    name: "share-tags",
+    transformIndexHtml: {
+      order: "pre",
+      handler(html, ctx) {
+        if (!ctx.path.endsWith("/index.html")) return; // the pages for drivers, carriers and suppliers keep their own
+        return {
+          html: html.replace(/<title>[^<]*<\/title>/, `<title>${TITLE}</title>`),
+          tags: [
+            meta({ name: "description", content: ABOUT }),
+            meta({ property: "og:type", content: "website" }),
+            meta({ property: "og:site_name", content: "4PL OS" }),
+            meta({ property: "og:title", content: TITLE }),
+            meta({ property: "og:description", content: ABOUT }),
+            meta({ property: "og:url", content: `${SITE}/` }),
+            meta({ property: "og:image", content: `${SITE}/check-share.png` }),
+            meta({ name: "twitter:card", content: "summary_large_image" }),
+          ],
+        };
+      },
     },
   };
 }
@@ -63,10 +95,10 @@ function securityHeaders(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), backendConfig(), securityHeaders()],
+  plugins: [react(), backendConfig(), shareTags(), securityHeaders()],
   // act.html: the page behind alert links (issue #104), pod.html: proof of delivery from the driver's phone (#135),
-  // tender.html: a carrier answers a tender (#381); rates.html: a transporter quotes a weekly rate request (#406); supplier.html: a supplier updates its purchase order lines (#497); supplier-plan.html: a supplier confirms or proposes the quantities a supply plan asks of it (#760); track.html: a consignee follows one shipment (#382); all get the same backend settings as index.html
-  build: { rollupOptions: { input: { main: path.resolve(import.meta.dirname, "index.html"), act: path.resolve(import.meta.dirname, "act.html"), pod: path.resolve(import.meta.dirname, "pod.html"), tender: path.resolve(import.meta.dirname, "tender.html"), rates: path.resolve(import.meta.dirname, "rates.html"), supplier: path.resolve(import.meta.dirname, "supplier.html"), supplierPlan: path.resolve(import.meta.dirname, "supplier-plan.html"), track: path.resolve(import.meta.dirname, "track.html"), consent: path.resolve(import.meta.dirname, "oauth-consent.html") } } },
+  // tender.html: a carrier answers a tender (#381); rates.html: a transporter quotes a weekly rate request (#406); supplier.html: a supplier updates its purchase order lines (#497); supplier-plan.html: a supplier confirms or proposes the quantities a supply plan asks of it (#760); track.html: a consignee follows one shipment (#382); all get the same backend settings as index.html. check.html: anyone checks a freight invoice in their own browser (#1621); it gets no backend settings
+  build: { rollupOptions: { input: { main: path.resolve(import.meta.dirname, "index.html"), act: path.resolve(import.meta.dirname, "act.html"), pod: path.resolve(import.meta.dirname, "pod.html"), tender: path.resolve(import.meta.dirname, "tender.html"), rates: path.resolve(import.meta.dirname, "rates.html"), supplier: path.resolve(import.meta.dirname, "supplier.html"), supplierPlan: path.resolve(import.meta.dirname, "supplier-plan.html"), track: path.resolve(import.meta.dirname, "track.html"), consent: path.resolve(import.meta.dirname, "oauth-consent.html"), check: path.resolve(import.meta.dirname, "check.html") } } },
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),

@@ -2,7 +2,7 @@ import { ok, done } from './_ok';
 import * as X from 'xlsx';
 import { guessMapping, missingFields, orderTable, readOrders, sheetRows } from '../../src/kernel/sheets';
 const head = ['PO number','Customer','Ship from','Ship to','Cargo ready','Due date','SKU','Quantity','Gross weight kg','CBM'];
-const line = ['SIM-1','Kestrel','CNSHA','BHW','05-01-2027','30-01-2027','A1','3','1200','8'];
+const line = ['SIM-1','Kestrel','CNSHA','BHW','2027-01-05','30-01-2027','A1','3','1200','8'];
 const titled = [['Order report'], ['Period','Practice'], head, line];
 const titleTable = orderTable(titled);
 const read = readOrders(titled, guessMapping(titleTable.headers,'orders'), new Set());

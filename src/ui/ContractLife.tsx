@@ -3,11 +3,12 @@ import { useKernel } from '@/kernel/kernel';
 import { CLIENTS, PARTIES } from '@/kernel/ref';
 import { indexErrors, volumeRebates } from '@/kernel/findings';
 import {
-  contractRecordErrors, contractRegister, missedValue, obligationErrors, practiceContract,
+  contractRecordErrors, contractRegister, filterContracts, missedValue, obligationErrors, practiceContract,
   projectContractLife, renewalCalendar,
-  type ContractKind, type ContractRecord, type Obligation,
+  type ContractKind, type ContractQueue, type ContractRecord, type Obligation,
 } from '@/kernel/contractlife';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 // Contract lifecycle (#722): one register across client, carrier and warehouse contracts, the renewal
 // calendar, obligations on both sides, version history, and missed value flagged from the recovery
@@ -21,6 +22,7 @@ export function ContractLife() {
   const k = useKernel();
   const [msg, setMsg] = useState('');
   const [sel, setSel] = useState<string | null>(null);
+  const [queue, setQueue] = useState<ContractQueue>('all');
   const state = useMemo(() => projectContractLife(k.events), [k.events]);
   const register = useMemo(
     () => contractRegister({ clientContracts: k.clientContracts, rateCards: [...k.rateCards.values()], state, now: k.now }),
@@ -39,7 +41,18 @@ export function ContractLife() {
   }, [register, ships, k.invoices, k.rateCards, k.contractFor, k.fxEntries, k.clientRates, k.now, k.workspace]);
   const calendar = renewalCalendar(register);
   const overdue = register.flatMap((r) => r.obligations.filter((o) => o.state === 'overdue').map((o) => ({ r, o })));
-  const chosen = register.find((r) => r.id === sel) ?? register[0];
+  const missedIds = new Set(missed.flags.map((f) => f.contractId));
+  const queueOptions: readonly QueueOption<ContractQueue>[] = (
+    [
+      ['action', 'Needs action', 'Queue: contracts needing action'],
+      ['overdue', 'Overdue obligations', 'Queue: contracts with overdue obligations'],
+      ['renewal', 'Renewal notice', 'Queue: contracts with a renewal notice due'],
+      ['missed', 'Missed value', 'Queue: contracts with missed-value flags'],
+      ['all', 'All contracts', 'Queue: every contract'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterContracts(register, v, missedIds).length]);
+  const shown = queueShown(register, filterContracts(register, queue, missedIds), queueOptions.map((o) => o[3]));
+  const chosen = shown.find((r) => r.id === sel) ?? shown[0] ?? register.find((r) => r.id === sel) ?? register[0];
   const canRecord = k.canWrite && k.can('CONTRACT_RECORD_SET');
   const canOblige = k.canWrite && k.can('CONTRACT_OBLIGATION_SET');
 
@@ -158,12 +171,15 @@ export function ContractLife() {
       </div>
 
       <h2 className="mt-4 text-section font-semibold">Register ({register.length})</h2>
+      {register.length > 0 && (
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={register.length} shown={shown.length} groupLabel="Filter contracts by queue" countTestId="contract-queue-count" className="mt-1" />
+      )}
       {register.length === 0 ? (
         <p className="mt-1 text-muted">No contracts yet. Client contracts and carrier rate cards appear here by themselves; record a carrier or warehouse agreement below.</p>
       ) : (
         <div className="mt-1 grid gap-2 lg:grid-cols-2">
           <ul className="space-y-1">
-            {register.map((r) => (
+            {shown.map((r) => (
               <li key={r.id}>
                 <button
                   onClick={() => setSel(r.id)}
@@ -179,6 +195,7 @@ export function ContractLife() {
                 </button>
               </li>
             ))}
+            {!shown.length && <li className="text-muted">No contract in this queue.</li>}
           </ul>
           {chosen && (
             <section className="rounded-[4px] border border-line bg-raise p-3" aria-label={chosen.title}>

@@ -7,9 +7,10 @@ import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC, MODE_LABEL } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { hash } from '@/kernel/ids';
-import { SCOPES, budgetErrors, budgetFor, forecastRest, fyMonths, monthFigures, projectBudget, readBudget, variance, type BudgetLine, type BudgetScope, type ScopeFilter } from '@/kernel/budget';
+import { SCOPES, budgetErrors, budgetFor, filterBudgetMonths, forecastRest, fyMonths, monthFigures, projectBudget, readBudget, variance, type BudgetLine, type BudgetMonthQueue, type BudgetScope, type ScopeFilter } from '@/kernel/budget';
 import { readFileRows } from './xlsx';
 import { Btn, cx, Intro, PageHead, rowOpen } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -28,6 +29,7 @@ export function FreightBudgetView() {
   const [form, setForm] = useState<{ month: string; inr: string; shipments: string } | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [queue, setQueue] = useState<BudgetMonthQueue>('all');
   const canSet = k.can('FREIGHT_BUDGET_SET') && k.canWrite;
 
   const ships = useMemo(() => new Map(k.list.map((s) => [s.id, s])), [k.list]);
@@ -46,6 +48,21 @@ export function FreightBudgetView() {
   const cur = figs.get(month);
   const b = budgetFor(budget, f, month, ships);
   const v = b && cur && cur.invoicedShipments ? variance(b, { inr: [...cur.lanes.values()].reduce((a, x) => a + x.inr, 0), shipments: cur.invoicedShipments, lanes: cur.lanes }) : null;
+  const monthRows = fy.map((m) => {
+    const x = figs.get(m);
+    const bm = budgetFor(budget, f, m, ships);
+    const vm = bm && x && x.invoicedShipments ? variance(bm, { inr: [...x.lanes.values()].reduce((a, y) => a + y.inr, 0), shipments: x.invoicedShipments, lanes: x.lanes }) : null;
+    return { m, x, bm, vm, budgetInr: bm ? bm.inr : null, varianceTotal: vm ? vm.total : null };
+  });
+  const queueOptions: readonly QueueOption<BudgetMonthQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: budget months needing attention', filterBudgetMonths(monthRows, 'attention').length],
+    ['over', 'Over budget', 'Queue: budget months over budget', filterBudgetMonths(monthRows, 'over').length],
+    ['under', 'Under or on budget', 'Queue: budget months under or on budget', filterBudgetMonths(monthRows, 'under').length],
+    ['waiting', 'Nothing invoiced yet', 'Queue: budget months with nothing invoiced yet', filterBudgetMonths(monthRows, 'waiting').length],
+    ['no budget', 'No budget', 'Queue: budget months with no budget', filterBudgetMonths(monthRows, 'no budget').length],
+    ['all', 'All months', 'Queue: every budget month', filterBudgetMonths(monthRows, 'all').length],
+  ];
+  const shownMonths = queueShown(monthRows, filterBudgetMonths(monthRows, queue), queueOptions.map(([, , , count]) => count));
 
   const save = async (lines: BudgetLine[], label: string) => {
     setBusy(true);
@@ -138,8 +155,10 @@ export function FreightBudgetView() {
       {!canSet && <p className="mt-2 text-[12px] text-muted">Only an admin sets the budget.</p>}
       {msg && <p className={cx('mt-2 text-[12.5px]', !msg.ok && 'text-red')}>{msg.t}</p>}
 
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={monthRows.length} shown={shownMonths.length} groupLabel="Freight budget months queue" countTestId="freight-budget-queue-count" className="mt-4" />
+      {!shownMonths.length && <p className="mt-2 text-[12.5px] text-muted">No months in this queue.</p>}
       <div className="max-lg:overflow-x-auto">
-      <table className="mt-4 w-full max-w-[1000px]" data-testid="budget-table">
+      <table className="mt-2 w-full max-w-[1000px]" data-testid="budget-table">
         <thead>
           <tr className="border-b border-line text-left text-muted">
             <th className="py-1 font-medium">Month</th>
@@ -160,10 +179,7 @@ export function FreightBudgetView() {
           </tr>
         </thead>
         <tbody>
-          {fy.map((m) => {
-            const x = figs.get(m);
-            const bm = budgetFor(budget, f, m, ships);
-            const vm = bm && x && x.invoicedShipments ? variance(bm, { inr: [...x.lanes.values()].reduce((a, y) => a + y.inr, 0), shipments: x.invoicedShipments, lanes: x.lanes }) : null;
+          {shownMonths.map(({ m, x, bm, vm }) => {
             return (
               <tr key={m} className={cx('tnum border-b border-line2', m === month && 'bg-raise')} {...rowOpen(() => setMonth(m))}>
                 <td className="py-1">{monthName(m)}</td>

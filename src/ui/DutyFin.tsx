@@ -3,9 +3,11 @@
 // paid, and every line says so.
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { dutyFinBlock, dutyFinRequest, dutyOffer, DUTYFIN_NOTE, practiceDutyAssessments, projectDutyFin } from '@/kernel/dutyfin';
+import { dutyFinBlock, dutyFinRequest, dutyOffer, filterDutyFin, DUTYFIN_NOTE, practiceDutyAssessments, projectDutyFin, type DutyFinQueue } from '@/kernel/dutyfin';
 import { projectLimits } from '@/kernel/ops';
+import { dutyFinSummary } from '@/kernel/metrics';
 import { Btn } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
@@ -14,9 +16,17 @@ export function DutyFinPanel() {
   const k = useKernel();
   const now = Date.now();
   const [msg, setMsg] = useState('');
+  const [queue, setQueue] = useState<DutyFinQueue>('all');
   const rows = useMemo(() => practiceDutyAssessments(now), []); // eslint-disable-line react-hooks/exhaustive-deps
   const st = useMemo(() => projectDutyFin(k.events), [k.events]);
   const limit = useMemo(() => projectLimits(k.events).perActionInr, [k.events]);
+  const queueOptions: readonly QueueOption<DutyFinQueue>[] = ([
+    ['all', 'All', 'Queue: every simulated assessment'],
+    ['waiting', 'Waiting for a person', 'Queue: assessments waiting for a person'],
+    ['requested', 'Requested', 'Queue: requested assessments'],
+    ['no-offer', 'No practice offer', 'Queue: assessments with no practice offer'],
+  ] as const).map(([v, label, aria]) => [v, label, aria, filterDutyFin(rows, st, v).length]);
+  const shown = queueShown(rows, filterDutyFin(rows, st, queue), queueOptions.map((o) => o[3]));
   if (k.workspace !== 'sandbox') return null;
   const request = (id: string) => {
     const a = rows.find((x) => x.id === id)!;
@@ -34,11 +44,17 @@ export function DutyFinPanel() {
       <p className="mt-1 max-w-[820px] text-[12px] text-muted">
         An importer whose duty is assessed could finance that duty through a regulated lender. Here a simulated lender shows practice terms beside each simulated assessment, and a person may request the offer. The admin limit for acting alone starts at {inr(limit)}, so nothing is requested without a person, and requesting sends, borrows and pays nothing.
       </p>
+      {(() => { const sum = dutyFinSummary(rows, st); return (
+        <p className="mt-1 max-w-[820px] text-[12px] text-muted" data-testid="dutyfin-summary">
+          {sum.withOffer} of {sum.assessed} simulated assessments have a practice offer: {sum.requested} requested ({inr(sum.requestedAmountInr)} of simulated duty, {inr(sum.requestedFeeInr)} in illustrative fees; nothing sent, borrowed or paid), {sum.waiting} waiting for a person, {sum.noOffer} with no practice offer.
+        </p>
+      ); })()}
       {msg && (
         <p className="mt-1 text-[12px] text-red" role="alert">
           {msg}
         </p>
       )}
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shown.length} groupLabel="Show assessments" />
       <table className="tnum mt-2 w-full max-w-[1000px]" aria-label="Duty financing">
         <thead className="text-left text-[11.5px] text-muted">
           <tr className="border-b border-line">
@@ -49,7 +65,7 @@ export function DutyFinPanel() {
           </tr>
         </thead>
         <tbody>
-          {rows.map((a) => {
+          {shown.map((a) => {
             const offer = dutyOffer(a);
             const r = st.get(a.id);
             const block = dutyFinBlock(a, st, k.workspace, { byPerson: true, perActionLimitInr: limit });
@@ -86,6 +102,7 @@ export function DutyFinPanel() {
           })}
         </tbody>
       </table>
+      {!shown.length && <p className="mt-1 text-[12px] text-muted">No simulated assessments in this queue.</p>}
     </section>
   );
 }

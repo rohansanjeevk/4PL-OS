@@ -2,12 +2,13 @@
 // one link per transporter and sends it themselves; the answers arrive as dated market figures, one series per
 // transporter, beside the contracted rates (#398). Internal: never shown to a client.
 import { useEffect, useMemo, useState } from 'react';
+import { rateMoney } from '@/kernel/intl';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, PARTIES, PARTY } from '@/kernel/ref';
-import { money } from '@/kernel/audit';
 import { sources } from '@/kernel/sources';
 import { benchmark } from '@/kernel/spend';
 import {
+  filterRateRequests,
   practiceAnswers,
   projectRateRequests,
   quoteFigures,
@@ -20,13 +21,14 @@ import {
   WEEKDAYS,
   type RateLinkRow,
   type RateRequest,
+  type RateRequestQueue,
 } from '@/kernel/raterequest';
 import { Btn, cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { gapText } from './MarketBeside';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
 const place = (id: string) => LOC[id]?.name ?? id;
-const inr = (v: number) => money(v, 'INR');
 const newId = () => `rr_${Math.random().toString(36).slice(2, 10)}`;
 
 /** Road lanes the team runs: road legs of its lanes, and road rate cards. */
@@ -263,8 +265,8 @@ function Answers({ r, week }: { r: RateRequest; week: string }) {
               {place(f.from)} → {place(f.to)}
             </td>
             <td>{f.truck}</td>
-            <td className="tnum text-right">{inr(f.value)}</td>
-            <td>{contract ? `${PARTY[contract.carrier]?.name ?? contract.carrier}'s contract ${money(contract.rate, contract.ccy)}, ${gapText(contract.diffPct)}` : <span className="text-muted">no contract on this lane and truck</span>}</td>
+            <td className="tnum text-right">{rateMoney(f.value, 'INR')}</td>
+            <td>{contract ? `${PARTY[contract.carrier]?.name ?? contract.carrier}'s contract ${rateMoney(contract.rate, contract.ccy)}, ${gapText(contract.diffPct)}` : <span className="text-muted">no contract on this lane and truck</span>}</td>
           </tr>
         ))}
       </tbody>
@@ -280,7 +282,17 @@ export function RateRequestsSection() {
   const k = useKernel();
   const st = useMemo(() => projectRateRequests(k.events), [k.events]);
   const [adding, setAdding] = useState(false);
+  const [queue, setQueue] = useState<RateRequestQueue>('all');
   const list = [...st.requests.values()];
+  const queueOptions: readonly QueueOption<RateRequestQueue>[] = (
+    [
+      ['waiting', 'Waiting for answers', 'Queue: rate requests waiting for answers'],
+      ['answered', 'All answered', 'Queue: rate requests where every transporter answered'],
+      ['paused', 'Paused', 'Queue: paused rate requests'],
+      ['all', 'All requests', 'Queue: every rate request'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterRateRequests(st, v, k.now).length]);
+  const shown = queueShown(list, filterRateRequests(st, queue, k.now), queueOptions.map((o) => o[3]));
   return (
     <section aria-label="Rate requests to transporters" className="space-y-2 px-4 py-3">
       <div className="flex items-center gap-2">
@@ -294,7 +306,11 @@ export function RateRequestsSection() {
       <p className="text-[12px] text-muted">Ask a few transporters each week for their rate on your main road lanes. Each gets a link with no login; you send it yourself. Answers become dated market figures beside your contracted rates.</p>
       {adding && <RequestForm onDone={() => setAdding(false)} />}
       {!list.length && !adding && <p className="text-[12px] text-muted">No rate requests yet{k.role === 'admin' ? '.' : ': an admin sets them up.'}</p>}
-      {list.map((r) => (
+      {list.length > 0 && (
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={list.length} shown={shown.length} groupLabel="Filter rate requests by queue" countTestId="rate-request-queue-count" className="" />
+      )}
+      {list.length > 0 && !shown.length && <p className="text-[12px] text-muted">No rate requests in this queue.</p>}
+      {shown.map((r) => (
         <RequestWeek key={r.id} r={r} />
       ))}
     </section>

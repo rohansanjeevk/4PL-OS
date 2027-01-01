@@ -4,11 +4,12 @@ import { landedCost } from '@/kernel/landed';
 import { conv } from '@/kernel/audit';
 import { dutyTable, sources } from '@/kernel/sources';
 import { tariffBook } from '@/kernel/tariff';
-import { complianceOf, projectClearances, type Clearances, type ShipCompliance } from '@/kernel/compliance';
+import { complianceOf, filterComplianceRows, projectClearances, type Clearances, type ComplianceQueue, type ShipCompliance } from '@/kernel/compliance';
 import type { ShipmentState } from '@/kernel/types';
 import { CLIENT } from '@/kernel/ref';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
@@ -110,6 +111,18 @@ export function ComplianceView() {
       .sort((a, b) => Number(b.c.held) - Number(a.c.held) || b.c.road.length - a.c.road.length);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [k.list, k.docs, cleared, k.workspace]);
+  const [queue, setQueue] = useState<ComplianceQueue>('all');
+  const queueOptions: readonly QueueOption<ComplianceQueue>[] = (
+    [
+      ['attention', 'Needs action', 'Queue: compliance shipments needing action'],
+      ['held', 'On hold', 'Queue: compliance shipments on hold'],
+      ['road', 'Road papers to fix', 'Queue: compliance shipments with road papers to fix'],
+      ['duty', 'Duty opportunity', 'Queue: compliance shipments with a duty opportunity'],
+      ['cleared', 'Cleared', 'Queue: cleared compliance shipments'],
+      ['all', 'All shipments', 'Queue: every compliance shipment'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterComplianceRows(rows, v).length]);
+  const shown = queueShown(rows, filterComplianceRows(rows, queue), queueOptions.map((o) => o[3]));
   const held = rows.filter((r) => r.c.held).length;
   const saving = rows.reduce((a, r) => a + (r.c.origin.savingInr ?? 0), 0);
   return (
@@ -129,10 +142,16 @@ export function ComplianceView() {
       <p className="mt-2" data-testid="compliance-summary">
         {held} on hold. {rows.filter((r) => r.c.road.length).length} with road papers to fix. {saving > 0 ? `About ${inr(saving)} of duty could be saved or is being saved under trade agreements (estimate).` : ''}
       </p>
+      {rows.length > 0 && (
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shown.length} groupLabel="Filter compliance shipments by queue" countTestId="compliance-queue-count" />
+      )}
       {!rows.length ? (
         <Empty title="Nothing to act on">No shipment in flight has a possible match, a duty opportunity or a road-paper issue.</Empty>
+      ) : !shown.length ? (
+        <p className="mt-2 text-muted">No shipment in this queue.</p>
       ) : (
-        <table className="mt-2 w-full" aria-label="Shipments to act on">
+        <div className="overflow-x-auto">
+        <table className="mt-2 w-full min-w-[640px]" aria-label="Shipments to act on">
           <thead className="text-left text-[11.5px] text-muted">
             <tr className="border-b border-line">
               <th className="py-1 font-normal">Shipment</th>
@@ -143,7 +162,7 @@ export function ComplianceView() {
             </tr>
           </thead>
           <tbody>
-            {rows.slice(0, 200).map(({ s, c }) => (
+            {shown.slice(0, 200).map(({ s, c }) => (
               <tr key={s.id} className="border-b border-line2 align-top">
                 <td className="py-1.5">
                   <button className="mono hover:underline" onClick={() => ui.select(s.id)}>
@@ -158,6 +177,7 @@ export function ComplianceView() {
             ))}
           </tbody>
         </table>
+        </div>
       )}
       </div>
     </div>

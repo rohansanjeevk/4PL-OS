@@ -7,7 +7,7 @@ const line = 'SIM-1;Practice carrier;21/12/2026;REF-1;Alpha;Beta;freight;1200';
 const rows = parseCsv(`${head}\n${line}\nSubtotal;;;;;;;1200\nGrand total;;;;;;;1200`, true);
 const read = readProspectInvoices(rows, guessMapping(prospectTable(rows, 'invoices').headers, PROSPECT_FIELDS.invoices.fields));
 ok('valid invoice is retained without counting the totals as charges', read.items.length === 1 && read.items[0].amount === 1200);
-ok('subtotal and total explain which row to remove', [3, 4].every(row => read.errors.some(e => e.row === row && e.msg.includes('total or subtotal') && e.msg.includes('Remove the summary row'))) && read.errors.length === 2);
+ok('subtotal and total are left out with a note, and nothing is asked of the person', !read.errors.length && read.rows === 1 && !!read.readAs?.notes?.includes('2 total rows left out.'), JSON.stringify(read));
 const complete = parseCsv(`${head}\nTotal;Practice carrier;21/12/2026;REF-2;Alpha;Beta;freight;1200`, true);
 const valid = readProspectInvoices(complete, guessMapping(prospectTable(complete, 'invoices').headers, PROSPECT_FIELDS.invoices.fields));
 ok('a complete invoice line with Total as its identifier is not discarded', valid.items.length === 1 && !valid.errors.length);

@@ -35,6 +35,7 @@
 //   no repeat     the id is made from the plan's cycle, the cell and what left its range, so the same change is one
 //                 decision however often the desk looks; it is a new one only in a new cycle or for a new cause
 import type { KernelEvent } from './types';
+import { dateFormat } from './intl';
 import type { IbpCycle, IbpScenario } from './ibpcycle';
 import type { Position } from './inventory';
 import type { SupplyDisruption } from './suppliers';
@@ -128,6 +129,24 @@ export interface Watched {
   note: string;
   weeks: WeekSeen[];
 }
+/** The queues the Planning desk “What it watches” table filters by (#2116), on the same state each row states:
+ * decision raised / out of range, covered / not judged / in range partition the list. Needs attention is a
+ * decision raised, or out of range but covered. */
+export type WatchedQueue = 'attention' | 'decision' | 'covered' | 'notjudged' | 'inrange' | 'all';
+export function filterWatched<T extends { state: WatchState }>(rows: readonly T[], queue: WatchedQueue): T[] {
+  if (queue === 'all') return [...rows];
+  return rows.filter((r) =>
+    queue === 'attention'
+      ? r.state === 'decision' || r.state === 'left its range, no decision needed'
+      : queue === 'decision'
+        ? r.state === 'decision'
+        : queue === 'covered'
+          ? r.state === 'left its range, no decision needed'
+          : queue === 'notjudged'
+            ? r.state === 'not judged'
+            : r.state === 'in range',
+  );
+}
 export interface DeskView {
   plan: Pick<Plan, 'cycle' | 'grain' | 'asOf' | 'status' | 'simulated'> | null;
   /** closed weeks of sales since the plan was made */
@@ -148,7 +167,7 @@ export interface DeskInputs {
 const n0 = (v: number) => Math.round(v).toLocaleString('en-IN');
 const inr = (v: number) => `₹${n0(v)}`;
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
-const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const day = (t: number) => dateFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(t);
 const place = (site: string) => LOC[site]?.name ?? site;
 const cellKey = (sku: string, site: string) => `${sku}|${site}`;
 

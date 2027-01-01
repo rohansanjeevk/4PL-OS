@@ -175,6 +175,14 @@ export async function suggestDamage(photo: Blob, signal?: AbortSignal): Promise<
   return g;
 }
 
+/** Claude Haiku as the second document reader (#1368), only through here so the daily budget, call log and
+ *  AI-off guard apply. The page asks for the quick tier and never names a model: the standalone proxy maps
+ *  that tier to its simple model (server AI_MODEL_SIMPLE, code session), and the artifact picks its own. */
+export async function haikuDocument(prompt: string, images?: Blob[]): Promise<unknown> {
+  if (images?.length && !(await imagesAvailable())) throw new AiError('images_unavailable', 'Claude cannot look at page images in this view.');
+  return sampleJson(prompt, { modelTier: 'quick', cache: false, ...(images?.length ? { images } : {}) });
+}
+
 /** Claude's look for faults in a proposal (#1189). Read by `readLook` in checker.ts: it can only add a reason for a person to look. */
 export async function checkerLook(prompt: string): Promise<unknown> {
   return sampleJson(prompt, { cache: false, maxTokens: 500 });

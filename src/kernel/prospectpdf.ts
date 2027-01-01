@@ -702,8 +702,11 @@ function check(inv: PdfInvoice): PdfCheck {
   const rows = [HEADERS, ...used.map((l) => FIELDS.map((f) => cellOf(inv, l, f.key as PdfKey).trim()))];
   const read = readProspectInvoices(rows, map);
   const n = new Map<string, number>();
-  for (const e of read.errors) n.set(e.msg, (n.get(e.msg) ?? 0) + 1);
-  for (const e of read.errors) {
+  // a spreadsheet may leave the route out; a PDF nearly always has it, so a person is asked for what was not found
+  const missing = (['origin', 'destination'] as const).flatMap((k) => used.flatMap((l, i) => (cellOf(inv, l, k).trim() ? [] : [{ row: i + 2, msg: `no ${k}` }])));
+  const errors = [...read.errors, ...missing];
+  for (const e of errors) n.set(e.msg, (n.get(e.msg) ?? 0) + 1);
+  for (const e of errors) {
     const text = problem(e.msg);
     // the same thing wrong on every line is wrong with the invoice
     if (n.get(e.msg) === used.length && !/charge|amount "/.test(e.msg)) {

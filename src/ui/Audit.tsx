@@ -1,4 +1,4 @@
-import { csvCell } from '@/kernel/feed';
+import { paymentCsv } from '@/kernel/paymentexport';
 import { describe, example, parseSchedule, type Schedule } from '@/kernel/freetime';
 import { shown } from '@/kernel/teamkind';
 import { PayablesView } from './Payables';
@@ -16,6 +16,7 @@ const BeforePaying = lazy(() => import('./BeforePaying').then((m) => ({ default:
 // how this person usually decides a charge like this (#1413) loads with an invoice in review
 const InvoiceHabit = lazy(() => import('./HabitLines').then((m) => ({ default: m.InvoiceHabit })));
 import { PriceSteps } from './PriceSteps';
+import { SettleDispute } from './SettleDispute';
 import { InvoiceScene } from './InvoiceScene';
 import { Dnd } from './Dnd';
 import { ContractReader } from './ContractReader';
@@ -32,6 +33,8 @@ import { useUi } from './Shell';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat, useDialog } from './bits';
 import { NumberBox } from './NumberBox';
 import { openTab, TabNav, usePathTabs } from './paths';
+import { requestConnectChoice } from './connectChoice';
+import { legCount } from './numberwords';
 import { accruedTotal, CHARGE_LABEL, chargeFromText, conv, marketCards, money, simInvoices, withArchived, type CardState, type ChargeCode, type Invoice, type InvoiceLine, type InvoiceState, type LineStatus, type RateCard } from '@/kernel/audit';
 import { FX_SAMPLE, fxRate, type Ccy } from '@/kernel/orders';
 import { CLIENT, LOC, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
@@ -41,8 +44,8 @@ import { hash } from '@/kernel/ids';
 import { docInvoiceId, draftOf, isInvoiceItem } from '@/kernel/beforepaying';
 import { settleInvoiceItem } from './invoiceitem';
 import type { StagingItem } from '@/kernel/intake';
-import { exactMoney } from '@/kernel/intl';
-import { SIM_NOTE, buildPack, disputeRecord, flaggedLines, keptPassages, letterProblem, ruleLetter } from '@/kernel/dispute';
+import { exactMoney, rateMoney } from '@/kernel/intl';
+import { SIM_NOTE, buildPack, disputeRecord, disputedTotal, flaggedLines, keptPassages, letterProblem, ruleLetter } from '@/kernel/dispute';
 import { PackEvidence, PackExport } from './DisputePack';
 import { invoicesMatched } from '@/kernel/metrics';
 import { abs, day, rel } from './format';
@@ -189,7 +192,7 @@ function RateSheetButton() {
   const k = useKernel();
   const ui = useUi();
   return (
-    <Btn kind="line" disabled={!k.canWrite} onClick={() => (openTab('intake', 'connect'), ui.go('intake'))}>
+    <Btn kind="line" disabled={!k.canWrite} onClick={() => (requestConnectChoice('rates'), openTab('intake', 'connect'), ui.go('intake'))}>
       Bring in a rate sheet
     </Btn>
   );
@@ -205,7 +208,7 @@ function Setup() {
         // sample rates are for the sandbox: here a team brings its own (#1547)
         k.isAdmin ? (
           <>
-            <p className="mb-3">Bring in the sheet your carriers’ rates are kept in (on the next screen, choose Rate cards), or read a contract with the button above.</p>
+            <p className="mb-3">Bring in the sheet your carriers’ rates are kept in, or read a contract with the button above.</p>
             <RateSheetButton />
           </>
         ) : (
@@ -327,11 +330,7 @@ function Invoices({ openId, onRates }: { openId: string | null; onRates: () => v
             disabled={!approvedNotExported.length || !k.canWrite}
             onClick={async () => {
               const batch = await k.exportInvoices(approvedNotExported.map((i) => i.id));
-              const rows = [['Batch', 'Carrier', 'Invoice', 'Date', 'Currency', 'Billed', 'Approved', 'INR', 'Shipments'].join(',')];
-              for (const i of approvedNotExported)
-                // carrier names and invoice numbers come from carriers' documents: quoted, and never run as a formula (#487)
-                rows.push([batch, PARTY[i.partyId]?.name ?? '', i.number, new Date(i.date).toISOString().slice(0, 10), i.ccy, i.total.toFixed(2), (i.approvedAmount ?? i.total).toFixed(2), conv(i.approvedAmount ?? i.total, i.ccy, 'INR').toFixed(0), [...new Set(i.matches.map((m) => shipOf(k, m.shipmentId)?.plan.ref).filter(Boolean))].join(' ')].map((v) => csvCell(v)).join(','));
-              setExported(rows.join('\n'));
+              setExported(paymentCsv(batch, approvedNotExported, { toInr: (v, ccy) => conv(v, ccy, 'INR'), carrier: (id) => PARTY[id]?.name, ref: (id) => shipOf(k, id)?.plan.ref }));
             }}
           >
             Export {approvedNotExported.length} approved
@@ -412,7 +411,6 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
   const [ovReason, setOvReason] = useState('');
   const [disputing, setDisputing] = useState(false);
   const [lead, setLead] = useState<Lead>(null); // this person usually accepts a charge like this, so that comes first (#1413)
-  const [credit, setCredit] = useState(inv.dispute ? String(inv.dispute.amount.toFixed(2)) : '');
   const flagged = inv.matches.filter((m) => m.status === 'over' || m.status === 'included' || m.status === 'unexpected' || m.status === 'duplicate');
   const blocking = inv.matches.filter((m) => m.status === 'no-evidence' || m.status === 'unmatched');
   const open = inv.status === 'Clean' || inv.status === 'Review';
@@ -469,6 +467,7 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
             </span>
           )}
         </div>
+        {inv.repeatOf && <p className="mt-1.5 rounded-[3px] bg-redbg px-2 py-1 text-[12.5px] text-red">{inv.matches[0]?.why}: every line is the same. The whole bill, with its tax, is treated as a duplicate.</p>}
         {inv.duplicateOf && <p className="mt-1.5 rounded-[3px] bg-redbg px-2 py-1 text-[12.5px] text-red">This invoice number was already received. Every line is treated as a duplicate.</p>}
         {inv.holds.map((h) => (
           <p key={h} className="mt-1.5 rounded-[3px] bg-amberbg px-2 py-1 text-[12.5px] text-amber">
@@ -593,7 +592,7 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
                   </Btn>
                 )}
                 <Btn kind={lead && !lead.beyond ? 'line' : 'solid'} disabled={busy || !k.canWrite} onClick={() => setDisputing(true)}>
-                  Dispute {flagged.length} line{flagged.length > 1 ? 's' : ''} ({money(inv.overbilled, inv.ccy)})
+                  Dispute {flagged.length} line{flagged.length > 1 ? 's' : ''} ({exactMoney(disputedTotal(inv), inv.ccy)})
                 </Btn>
               </>
             )}
@@ -604,20 +603,7 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
             </Btn>
           </>
         )}
-        {inv.status === 'Disputed' && (
-          <>
-            <label className="flex items-center gap-1.5 text-[12.5px]">
-              Credit received ({inv.ccy})
-              <input value={credit} onChange={(e) => setCredit(e.target.value)} inputMode="decimal" className="h-7 w-28 rounded-[4px] border border-line bg-raise px-2 text-right text-[16px] sm:text-[12.5px]" />
-            </label>
-            <Btn kind="solid" disabled={busy || sodBlocked || !(Number(credit) >= 0) || !k.canWrite} onClick={() => run(() => k.settleDispute(inv, Number(credit), 'Credit note received'))}>
-              Settle and approve {money(inv.total - (Number(credit) || 0), inv.ccy)}
-            </Btn>
-            <Btn disabled={busy || sodBlocked || !k.canWrite} onClick={() => run(() => k.settleDispute(inv, 0, 'Carrier provided support; paid in full'))}>
-              Carrier was right: pay in full
-            </Btn>
-          </>
-        )}
+        {inv.status === 'Disputed' && <SettleDispute key={inv.id} inv={inv} off={sodBlocked || !k.canWrite} />}
         {(inv.status === 'Approved' || inv.status === 'Exported') && <span className="text-[12.5px] text-muted">{inv.status === 'Exported' ? `Exported in ${inv.exportBatch}` : 'Approved, waiting for the next payment export.'}</span>}
       </div>
       {disputing && <DisputeDialog inv={inv} onClose={() => setDisputing(false)} />}
@@ -966,7 +952,7 @@ function Accruals() {
                   <div className="h-full bg-amber" style={{ width: `${(b.accrue / max) * 100}%` }} title="To accrue" />
                 </div>
                 <span className="tnum text-right">
-                  {inr(b.accrue)} <span className="text-muted">· {b.n} legs</span>
+                  {inr(b.accrue)} <span className="text-muted">· {legCount(b.n)}</span>
                 </span>
               </div>
             ))}
@@ -986,7 +972,7 @@ function Accruals() {
                       {p.name}
                     </span>
                   </td>
-                  <td className="tnum py-1 text-right text-muted">{n} legs</td>
+                  <td className="tnum py-1 text-right text-muted">{legCount(n)}</td>
                   <td className="tnum py-1 text-right">{inr(v)}</td>
                 </tr>
               ))}
@@ -1107,7 +1093,7 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
         <td className="tnum px-2 py-1.5 first:pl-5 last:pr-5">
           {Object.entries(c.base).map(([t, v]) => (
             <div key={t}>
-              {money(v, c.ccy)} <span className="text-muted">{t === '*' ? `per ${c.basis}` : `per ${t}`}</span>
+              {rateMoney(v, c.ccy)} <span className="text-muted">{t === '*' ? `per ${c.basis}` : `per ${t}`}</span>
             </div>
           ))}
           <CardMarketLine c={c} />
@@ -1116,7 +1102,7 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
         <td className="tnum px-2 py-1.5 first:pl-5 last:pr-5 text-muted">
           {c.charges.map((x) => (
             <div key={x.code}>
-              {CHARGE_LABEL[x.code].split(' (')[0]} {money(x.amount, x.ccy)}/{x.per}
+              {CHARGE_LABEL[x.code].split(' (')[0]} {rateMoney(x.amount, x.ccy)}/{x.per}
             </div>
           ))}
           <CardTermsText c={c} />
@@ -1124,7 +1110,7 @@ function CardRow({ c, editing, onEdit }: { c: CardState; editing: boolean; onEdi
         </td>
         <td className="px-2 py-1.5 first:pl-5 last:pr-5 text-muted">
           {c.containerTerms?.map(t => <div key={describe(t)}>{describe(t)}</div>)}
-          {c.demurrage ? `${c.demurrage.freeDays} d free, then ${money(c.demurrage.perDay, c.demurrage.ccy)}/day/ctr` : c.storage ? `${c.storage.freeHours} h free, then ${money(c.storage.perKgDay, c.storage.ccy)}/kg/day` : c.containerTerms?.length ? '' : '—'}
+          {c.demurrage ? `${c.demurrage.freeDays} d free, then ${rateMoney(c.demurrage.perDay, c.demurrage.ccy)}/day/ctr` : c.storage ? `${c.storage.freeHours} h free, then ${rateMoney(c.storage.perKgDay, c.storage.ccy)}/kg/day` : c.containerTerms?.length ? '' : '—'}
         </td>
         <td className="px-2 py-1.5 first:pl-5 last:pr-5">
           v{c.version}
@@ -1253,7 +1239,7 @@ function Fx() {
               return (
                 <tr key={c} className="border-t border-line2">
                   <td className="py-1.5 font-medium">{c}</td>
-                  <td className="tnum py-1.5 text-right">₹{fxRate(c).toFixed(2)}</td>
+                  <td className="tnum py-1.5 text-right">{rateMoney(fxRate(c), 'INR')}</td>
                   <td className="py-1.5 pl-4 text-muted">{l ? `Entered by ${k.nameOf(l.by)} · ${abs(l.at)}` : `Sample rate (₹${FX_SAMPLE[c]})`}</td>
                 </tr>
               );

@@ -3,13 +3,19 @@
 // after the current step are hidden and the current one is outlined. The planner turns the view by dragging.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { glideShare } from './glide';
 import type { Unit3D } from '@/kernel/pack3d';
 
 export interface ViewBox {
   colour: string; // CSS colour
 }
 
-const css = (el: HTMLElement, name: string, fallback: string) => getComputedStyle(el).getPropertyValue(name).trim() || fallback;
+/** The unit's frame and floor, and the outlines and front wall. */
+export interface LoadLines {
+  line: string;
+  ink: string;
+}
+type Drawn = THREE.Object3D & { material: THREE.MeshBasicMaterial | THREE.LineBasicMaterial };
 
 export class LoadScene {
   private renderer: THREE.WebGLRenderer;
@@ -20,6 +26,8 @@ export class LoadScene {
   private unitGroup = new THREE.Group();
   private boxes: THREE.Mesh[] = [];
   private edges: THREE.LineSegments[] = [];
+  private lined: Drawn[] = [];
+  private inked: Drawn[] = [];
   private raf = 0;
   private dirty = true;
 
@@ -37,9 +45,9 @@ export class LoadScene {
     this.scene.add(sun);
     this.scene.add(this.unitGroup);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.1;
-    this.controls.addEventListener('change', () => (this.dirty = true));
+    // it glides to a stop after a turn, unless the person asked for less motion
+    this.controls.enableDamping = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.controls.addEventListener('change', () => this.moved());
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(host);
     this.resize();
@@ -57,6 +65,12 @@ export class LoadScene {
     this.dirty = true;
   }
 
+  /** Draw again, and say where the view is seen from: the canvas's `data-view`, which tests read. */
+  private moved() {
+    this.dirty = true;
+    this.renderer.domElement.dataset.view = this.camera.position.toArray().map((v) => v.toFixed(3)).join(' ');
+  }
+
   private releasePallet?: () => void;
 
   private clear() {
@@ -72,14 +86,21 @@ export class LoadScene {
     this.unitGroup.clear();
     this.boxes = [];
     this.edges = [];
+    this.lined = [];
+    this.inked = [];
+  }
+
+  /** New colours for the lines, with the view and the step as they are. */
+  setLines({ line, ink }: LoadLines) {
+    for (const o of this.lined) o.material.color.set(line);
+    for (const o of this.inked) o.material.color.set(ink);
+    this.dirty = true;
   }
 
   /** Draws a unit. Plan metres map to the scene as x along the length, y up, z across. */
-  setUnit(u: Unit3D, colours: string[]) {
+  setUnit(u: Unit3D, colours: string[], { line, ink }: LoadLines) {
     this.clear();
     const s = u.spec;
-    const line = css(this.host, '--line', '#999');
-    const ink = css(this.host, '--ink', '#222');
     // floor and wire frame of the inside
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(s.l, s.w), new THREE.MeshBasicMaterial({ color: line, transparent: true, opacity: 0.25, side: THREE.DoubleSide }));
     floor.rotation.x = -Math.PI / 2;
@@ -93,6 +114,8 @@ export class LoadScene {
     front.rotation.y = Math.PI / 2;
     front.position.set(0, s.h / 2, s.w / 2);
     this.unitGroup.add(front);
+    this.lined = [floor, frame];
+    this.inked = [front];
     u.boxes.forEach((p, i) => {
       const g = new THREE.BoxGeometry(p.l - 0.01, p.h - 0.01, p.w - 0.01);
       const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: new THREE.Color(colours[i] || '#888') }));
@@ -102,6 +125,7 @@ export class LoadScene {
       this.unitGroup.add(m, e);
       this.boxes.push(m);
       this.edges.push(e);
+      this.inked.push(e);
     });
     // Keep the step controls, outline and plan colours, even while the model loads.
     const boxes = this.boxes;
@@ -130,7 +154,7 @@ export class LoadScene {
     this.camera.far = r * 10;
     this.camera.updateProjectionMatrix();
     this.controls.update();
-    this.dirty = true;
+    this.moved();
   }
 
   /** Shows the boxes up to a loading step (1-based) and outlines that step's box. */
@@ -146,8 +170,11 @@ export class LoadScene {
     this.dirty = true;
   }
 
-  private loop = () => {
+  private last = 0;
+  private loop = (t = 0) => {
     this.raf = requestAnimationFrame(this.loop);
+    this.controls.dampingFactor = glideShare(t - this.last);
+    this.last = t;
     this.controls.update();
     if (!this.dirty) return;
     this.dirty = false;

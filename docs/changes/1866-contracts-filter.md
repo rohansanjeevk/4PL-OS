@@ -1,0 +1,3 @@
+## Contracts: filter the register by queue (#1866)
+
+The Contracts register now filters to contracts needing action, with overdue obligations, with a renewal notice due or passed (or ended), with missed-value flags, or all, with an N of M shown count and an empty-queue message; the filter row wraps on a phone. The rule is defined once in `kernel/contractlife.ts` (`filterContracts`), using the same obligation, renewal and missed-value meanings each register row already shows. No metrics or README change; no new events; recording, obligation and missed-value rules are unchanged, and nothing is raised or sent from the filter.

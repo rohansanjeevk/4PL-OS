@@ -1,7 +1,7 @@
 // Red and amber marks differ in shape in the places #1537 left (#1556): Network's map in every look, its sketch, the radar's and
 // the weather's lists, and the risk cascade. What the pointer meets on the map is the same circle as before.
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, loadDemo, WITH_3D } from './fixtures';
+import { test, expect, loadDemo, WITH_3D, movableClock } from './fixtures';
 import { mostlyRound, spots, triangles } from './_spots';
 
 test.use(WITH_3D);
@@ -66,8 +66,9 @@ const token = (page: Page, name: string) =>
     return c;
   }, name);
 
-for (const [size, width, height] of [['computer', 1440, 900], ['phone', 390, 844]] as const)
-  test(`Network's map: an open exception is a triangle and late a circle, in every look, on a ${size}`, async ({ app, page }) => {
+// the software that draws the map on the test machines is paid by the pixel: a small computer's window (#879)
+for (const [size, width, height] of [['computer', 1120, 720], ['phone', 390, 844]] as const)
+  test(`Network's map: an open exception is a triangle and late a circle, in ${size === 'computer' ? 'every look' : 'two looks'}, on a ${size}`, async ({ app, page }) => {
     test.setTimeout(420_000);
     await page.setViewportSize({ width, height });
     await loadDemo(app);
@@ -102,7 +103,8 @@ for (const [size, width, height] of [['computer', 1440, 900], ['phone', 390, 844
     }
     await page.getByRole('button', { name: 'Fit all' }).click();
     await only(/^Late/, false);
-    for (const [name, id] of LOOKS) {
+    // the colours come from the look, not the width: every look on a computer, and two of them on a phone (#879)
+    for (const [name, id] of LOOKS.filter(([, l]) => size === 'computer' || shots || l === null || l === 'waterline')) {
       await look(page, name, id);
       for (const scheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme: scheme });
@@ -166,7 +168,26 @@ test('Network’s map: a triangle is as easy to point at as the circle was, and 
   const ring = page.getByTestId('livemap-legend').locator('span').filter({ hasText: 'delay flagged by the radar' });
   if (await ring.count()) {
     await expect(ring.locator('svg')).toHaveAttribute('data-shape', 'triangle');
-    expect(triangles(await spots(page, map, red, [28, 50], 90)), 'the ring on the map').toBeGreaterThan(0);
+    // which places are flagged changes with the date, so the rings are looked at alone: no picked journey, and a filter
+    // that leaves no shipment on the map; wide enough for two rings that overlap
+    await page.getByTestId('livemap-card').getByRole('button', { name: /Back to the list/ }).click();
+    await page.getByRole('group', { name: 'State' }).getByRole('button', { name: /^Late/ }).click();
+    const [client, mode] = [page.locator('select').filter({ hasText: 'All clients' }), page.locator('select').filter({ hasText: 'All modes' })];
+    const values = (l: typeof client) => l.locator('option').evaluateAll((o) => o.map((x) => (x as HTMLOptionElement).value).filter(Boolean));
+    const none = async () => {
+      for (const c of await values(client))
+        for (const m of await values(mode)) {
+          await client.selectOption(c);
+          await mode.selectOption(m);
+          await page.waitForTimeout(100);
+          if ((await map.getAttribute('data-ships')) === '0') return true;
+        }
+      return false;
+    };
+    expect(await none(), 'a filter with no late shipment moving').toBe(true);
+    await page.mouse.move(2, 2);
+    await page.waitForTimeout(600);
+    expect(triangles(await spots(page, map, red, [28, 120], 90)), 'the ring on the map').toBeGreaterThan(0);
   }
   // a weather warning keeps its circle, on the map and in the legend
   await page.evaluate(() => (location.hash = 'radar'));
@@ -181,6 +202,9 @@ test('Network’s map: a triangle is as easy to point at as the circle was, and 
 
 test('the radar and the weather list: critical is a diamond, a red warning a triangle, the rest circles', async ({ app, page }) => {
   test.setTimeout(300_000);
+  // which disruptions the radar has found depends on the date, and on some it is only a carrier's, which has no line:
+  // a day with one at a place (#879)
+  await movableClock(page, Date.UTC(2026, 11, 29, 17));
   await loadDemo(app);
   await page.evaluate(() => (location.hash = 'radar'));
   const main = page.locator('main');
@@ -246,7 +270,7 @@ test('the risk cascade: a node lost or run out has a ring round it', async ({ ap
   await page.waitForTimeout(1500);
   await cas.locator('#cascade-day').fill('12');
   await page.waitForTimeout(600);
-  await everywhere(page, 'cascade-3d', () => view, () => Promise.resolve());
+  if (shots) await everywhere(page, 'cascade-3d', () => view, () => Promise.resolve()); // pictures only: scenelook checks that it follows the look
   await redBlind(page, 'cascade-3d-red-blind');
   await cas.getByRole('button', { name: 'Flat', exact: true }).click();
   const flat = page.getByRole('img', { name: 'Risk cascade, flat view' });

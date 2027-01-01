@@ -82,6 +82,16 @@ export interface Budget {
   basis: 'predicted ETA' | 'twin';
 }
 
+/** The queues the SLA budget client list can be filtered to (#1934): needs attention
+ *  is a client whose target is out of reach or at risk, using the verdict each row
+ *  already states. Filtering changes only what is shown. */
+export type BudgetQueue = 'attention' | 'missed' | 'at risk' | 'on track' | 'all';
+export function filterBudgets<T extends { verdict: Budget['verdict'] }>(rows: readonly T[], queue: BudgetQueue): T[] {
+  if (queue === 'all') return [...rows];
+  if (queue === 'attention') return rows.filter((x) => x.verdict === 'missed' || x.verdict === 'at risk');
+  return rows.filter((x) => x.verdict === queue);
+}
+
 export function slaBudget(inp: { ships: Iterable<ShipmentState>; clientId: string; target: Target; now: number; onTimeOf: (s: ShipmentState) => boolean; grids?: Map<string, number[]> }): Budget {
   const { month, from, to } = monthOf(inp.now);
   const mine = [...inp.ships].filter((s) => s.plan.clientId === inp.clientId);

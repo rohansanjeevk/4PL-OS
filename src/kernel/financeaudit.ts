@@ -30,7 +30,8 @@ import type { Gate } from './surcharges';
 import type { FamilyId } from './eventfamily';
 import { FLAGGED, SIM_NOTE, buildPack, disputeRecord, lineEvidence, ruleLetter, type DisputePack } from './dispute';
 import { carbonLines, questionDraft, type CarbonLine, type EuaEntry } from './eucarbon';
-import { casesFromInvoice, chaseDraft, chaseDue, isOpen, type RecoveryLedger, type RecoveryState } from './recovery';
+import { casesFromInvoice, chaseDraft, chaseDue, isOpen, NO_CREDIT_REF, splitCredit, type RecoveryLedger, type RecoveryState } from './recovery';
+export { splitCredit };
 import { claimAmount } from './claimamount';
 import { PARTY } from './ref';
 import { evtId, hash } from './ids';
@@ -216,7 +217,7 @@ const nameOf = (id: string) => PARTY[id]?.name ?? id;
 const isSim = (inv: InvoiceState, st: FinanceState) => st.sandbox || inv.source === 'sim';
 const auditCases = (inv: InvoiceState, st: FinanceState) => st.ledger.cases.filter((c) => c.source.kind === 'audit' && c.source.invoiceId === inv.id);
 const agreedOf = (cs: RecoveryState[]) => cs.filter((c) => isOpen(c) && c.agreedAmount != null).reduce((a, c) => a + c.agreedAmount!, 0);
-const lineText = (m: LineMatch, ccy: Ccy) => `Line ${m.n} ${m.description}: billed ${money(m.amount, ccy)}${m.expected != null ? `, contract ${money(m.expected, ccy)}` : ''}. ${m.why}`;
+const lineText = (m: LineMatch, ccy: Ccy) => `Line ${m.n} ${m.description}: billed ${exactMoney(m.amount, ccy)}${m.expected != null ? `, contract ${exactMoney(m.expected, ccy)}` : ''}. ${m.why}`;
 const packOf = (inv: InvoiceState, st: FinanceState) => buildPack(inv, { shipments: st.ships, cards: st.cards, contractFor: st.contractFor, gates: st.gates, simulated: isSim(inv, st) });
 
 /** Published a rate card this invoice rests on, or widened the tolerance a line of it needs, in the last 7 days: someone else must approve it (separation of duties). */
@@ -276,7 +277,7 @@ function nextStep(inv: InvoiceState, st: FinanceState, carbon: CarbonLine[], now
       const pack = packOf(inv, st);
       const rest = inv.matches.filter((m) => m.status === 'no-evidence' || m.status === 'unmatched');
       return make('dispute', print, {
-        title: `Dispute ${money(pack.amount, inv.ccy)} of ${inv.number} with ${who}`,
+        title: `Dispute ${exactMoney(pack.amount, inv.ccy)} of ${inv.number} with ${who}`,
         reason: `${flagged.length} of ${inv.lines.length} lines ${flagged.length === 1 ? 'is' : 'are'} above or outside the contract.`,
         evidence: [...flagged.map((m) => lineText(m, inv.ccy)), ...pack.lines.flatMap((l) => (l.passage ? [`Line ${l.n}, the contract says: “${l.passage.text}”`] : [])), ...pack.missing.map((m) => `Not held, line ${m.line}: ${m.what}`), ...rest.map((m) => `Also open, line ${m.n}: ${m.why}`)],
         creditAsked: pack.amount,
@@ -369,6 +370,23 @@ const disputeCases = (inv: InvoiceState, st: FinanceState) => casesFromInvoice({
 
 /** What needs judgement first, plain approvals last. */
 export const STEP_ORDER: FinanceStep[] = ['escalate', 'settle', 'accept', 'counter', 'dispute', 'question', 'follow', 'chase', 'approve'];
+/** The queues the Finance desk list filters by (#2088). Needs attention is a step needing judgement, or one where a
+ *  credit is already in hand to record, answer or match; the other four queues partition the steps. */
+export type FinanceStepQueue = 'attention' | 'judgement' | 'credit' | 'asking' | 'approve' | 'all';
+export function filterFinanceSteps<T extends { step: FinanceStep }>(rows: readonly T[], queue: FinanceStepQueue): T[] {
+  if (queue === 'all') return [...rows];
+  return rows.filter((r) =>
+    queue === 'attention'
+      ? r.step === 'escalate' || r.step === 'accept' || r.step === 'counter' || r.step === 'settle'
+      : queue === 'judgement'
+        ? r.step === 'escalate'
+        : queue === 'credit'
+          ? r.step === 'follow' || r.step === 'accept' || r.step === 'settle'
+          : queue === 'asking'
+            ? r.step === 'dispute' || r.step === 'question' || r.step === 'counter' || r.step === 'chase'
+            : r.step === 'approve',
+  );
+}
 /** Finance's next step for every invoice that has one: at most one each, what needs judgement first. */
 const proposalsByState = new WeakMap<FinanceState, Map<number, { invoices: FinanceState['invoices']; out: FinanceProposal[] }>>();
 /** Every invoice's next step at one moment, worked out once for that state:
@@ -382,17 +400,28 @@ export function financeProposals(st: FinanceState, now: number): FinanceProposal
   byNow.set(now, { invoices: st.invoices, out });
   return [...out];
 }
-function financeProposalsNow(st: FinanceState, now: number): FinanceProposal[] {
+function financeProposalsNow(st: FinanceState, now: number, only?: ReadonlySet<string>): FinanceProposal[] {
   const carbon = new Map<string, CarbonLine[]>();
-  const live = st.invoices.filter((i) => i.status === 'Clean' || i.status === 'Review');
+  const live = st.invoices.filter((i) => (i.status === 'Clean' || i.status === 'Review') && (!only || only.has(i.id)));
   for (const c of carbonLines({ ships: st.ships, invoices: live, contractFor: st.contractFor, prices: st.euaPrices ?? [] })) carbon.set(c.invoiceId, [...(carbon.get(c.invoiceId) ?? []), c]);
   const out: FinanceProposal[] = [];
   for (const inv of st.invoices) {
+    if (only && !only.has(inv.id)) continue;
     const p = nextStep(inv, st, carbon.get(inv.id) ?? [], now);
     if (p) out.push(p);
   }
   return out.sort((a, b) => STEP_ORDER.indexOf(a.step) - STEP_ORDER.indexOf(b.step) || b.spendInr - a.spendInr || a.id.localeCompare(b.id));
 }
+/** The next step for these invoices only, in the same order `financeProposals`
+ *  puts them: a duty re-proposing only the invoices whose events changed
+ *  since its last look (#1543). An invoice's step reads its own lines,
+ *  thread and cases, so no other invoice's step moves with it. */
+export const financeProposalsFor = (st: FinanceState, now: number, invoiceIds: ReadonlySet<string>): FinanceProposal[] =>
+  financeProposalsNow(st, now, invoiceIds);
+/** The order `financeProposals` puts steps in, for merging a changed subset
+ *  back into the last look's drafts. */
+export const financeStepOrder = (a: { step: FinanceStep; spendInr: number; id: string }, b: { step: FinanceStep; spendInr: number; id: string }) =>
+  STEP_ORDER.indexOf(a.step) - STEP_ORDER.indexOf(b.step) || b.spendInr - a.spendInr || a.id.localeCompare(b.id);
 
 // ---------- carrying a step out ----------
 /**
@@ -407,26 +436,17 @@ export function mayGoAlone(p: FinanceProposal, inv: InvoiceState | undefined, no
   if (inv.usesCardsBy.some((u) => u.by !== 'system' && now - u.at < 7 * D)) return 'Its rate card or tolerance changed in the last 7 days, so a person approves the invoice.';
   return null;
 }
-/** Shares of a credit across the cases it closes, in proportion to what each asked or agreed; the last takes the rounding. */
-export function splitCredit(cases: Pick<RecoveryState, 'id' | 'amount' | 'agreedAmount'>[], credit: number): Map<string, number> {
-  const w = cases.map((c) => c.agreedAmount ?? c.amount);
-  const sum = w.reduce((a, b) => a + b, 0);
-  const out = new Map<string, number>();
-  let left = r2(Math.min(credit, cases.reduce((a, c) => a + c.amount, 0)));
-  cases.forEach((c, i) => {
-    const v = i === cases.length - 1 ? left : r2((credit * w[i]) / (sum || 1));
-    out.set(c.id, r2(Math.min(v, c.amount, left)));
-    left = r2(left - out.get(c.id)!);
-  });
-  return out;
-}
 /**
  * The events that carry a step out, through the same event types and ids the Audit and Recoveries screens write, so a
  * step done in both places is recorded once. The step is judged again on the state given: one whose facts have changed
  * is refused. `letter` is the text a person may have edited. An escalation has none: the person acts on the invoice.
  */
-export function stepEvents(p: Pick<FinanceProposal, 'id'>, st: FinanceState, who: string, now: number, letter?: Letter): KernelEvent[] {
-  const cur = financeProposals(st, now).find((x) => x.id === p.id);
+export function stepEvents(p: Pick<FinanceProposal, 'id'>, st: FinanceState, who: string, now: number, letter?: Letter, invoiceId?: string): KernelEvent[] {
+  // scoped to its invoice when the caller knows it: working out every
+  // invoice's step again for each decision is the finance desk's biggest
+  // cost in a practice year, and an invoice's step reads only its own
+  // lines, thread and cases (#1627)
+  const cur = (invoiceId ? financeProposalsFor(st, now, new Set([invoiceId])) : financeProposals(st, now)).find((x) => x.id === p.id);
   const inv = cur && st.invoices.find((i) => i.id === cur.invoiceId);
   if (!cur || !inv) throw new Error('The invoice has changed since this was proposed. Look at the new proposal.');
   if (cur.step === 'escalate') throw new Error('This one needs your judgement: decide it on the invoice.');
@@ -467,7 +487,7 @@ export function stepEvents(p: Pick<FinanceProposal, 'id'>, st: FinanceState, who
       const shares = splitCredit(cases, cur.creditAsked);
       return [
         ...cases.filter((c) => shares.get(c.id)! > 0).map((c) => rec(`${c.id}:realise`, { type: 'RECOVERY_REALISED', caseId: c.id, how: 'credit-note', ref, amount: shares.get(c.id)!, amountInr: inrOf(shares.get(c.id)!, c.ccy) })),
-        ev(evtId('manual', inv.id, 'SETTLE'), { type: 'DISPUTE_SETTLED', invoiceId: inv.id, credit: cur.creditAsked, note: `Credit note ${ref} received` }),
+        ev(evtId('manual', inv.id, 'SETTLE'), { type: 'DISPUTE_SETTLED', invoiceId: inv.id, credit: cur.creditAsked, note: `Credit note ${ref} received`, ref }),
       ];
     }
     case 'chase': {
@@ -511,6 +531,6 @@ export function followed(inv: InvoiceState, ledger: Pick<RecoveryLedger, 'cases'
     { label: 'Disputed', at: inv.dispute?.at, ...(inv.dispute ? { detail: money(inv.dispute.amount, inv.ccy) } : {}) },
     { label: 'Carrier replied', at: reply?.at },
     { label: 'Credit agreed', at: first(cs.map((c) => c.agreedAt)), ...(cs.some((c) => c.agreedAmount != null) ? { detail: money(cs.reduce((a, c) => a + (c.agreedAmount ?? 0), 0), inv.ccy) } : {}) },
-    { label: 'Credit note matched', at: first(back.map((c) => c.realisedAt)) ?? (inv.credit ? inv.approvedAt : undefined), ...(back.length ? { detail: [...new Set(back.map((c) => c.realisedRef))].join(', ') } : {}) },
+    { label: 'Credit note matched', at: first(back.map((c) => c.realisedAt)) ?? (inv.credit ? inv.approvedAt : undefined), ...(back.length ? { detail: [...new Set(back.map((c) => c.realisedRef || NO_CREDIT_REF))].join(', ') } : {}) },
   ];
 }

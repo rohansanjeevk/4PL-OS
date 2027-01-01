@@ -3,6 +3,7 @@ import { useKernel } from '@/kernel/kernel';
 import {
   MARKET_MODES,
   compare,
+  filterMarketRequests,
   listingErrors,
   practiceQuotes,
   projectMarket,
@@ -14,10 +15,13 @@ import {
   type MarketMode,
   type MarketQuote,
   type MarketRequest,
+  type MarketRequestQueue,
   type QuoteLine,
 } from '@/kernel/marketplace';
 import { practiceAwardValue, projectPracticeMarket } from '@/kernel/marketpractice';
+import { excludedPracticeAwards } from '@/kernel/marketstatementview';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { PracticeMarketTrust } from './PracticeMarketTrust';
 
 const D = 864e5;
@@ -26,6 +30,8 @@ const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 /** "1 trip a week", "3 containers". */
 const volume = (l: MarketLane) => `${l.volume} ${l.volume === 1 && l.unit !== 'kg' ? l.unit.slice(0, -1) : l.unit}${l.per === 'once' ? '' : ` a ${l.per}`}`;
 const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
+/** Practice statement months are in UTC, so recorded times use the same zone. */
+const practiceRecordedAt = (t: number) => new Date(t).toISOString().replace('T', ' ').replace('Z', ' UTC');
 type Rec = { type: string } & Record<string, unknown>;
 const UNIT_FOR: Record<MarketMode, QuoteLine['unit']> = { road: 'trip', rail: 'container', ocean: 'container', air: 'kg' };
 
@@ -36,6 +42,23 @@ export function Marketplace() {
   const st = useMemo(() => projectMarket(k.events), [k.events]);
   const practice = useMemo(() => projectPracticeMarket(k.events), [k.events]);
   const mine = [...st.requests.values()].sort((a, b) => b.at - a.at);
+  const [queue, setQueue] = useState<MarketRequestQueue>('all');
+  const rows = mine.map((r) => ({
+    r,
+    closed: r.closed,
+    awarded: [...practice.awards.values()].some((a) => a.requestId === r.id),
+    liveQuotes: compare(r, st.received.get(r.id) ?? [], k.now).providers.length,
+  }));
+  const queueOptions: QueueOption<MarketRequestQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: requests still waiting for a live quote'],
+      ['open', 'Open', 'Queue: requests still open'],
+      ['quoted', 'With live quotes', 'Queue: requests with a live quote'],
+      ['finished', 'Finished', 'Queue: requests closed or awarded'],
+      ['all', 'All requests', 'Queue: every lane request'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterMarketRequests(rows, v).length]);
+  const shown = queueShown(rows, filterMarketRequests(rows, queue), queueOptions.map((o) => o[3]));
   return (
     <div className="scroll-y h-full text-body" aria-label="Marketplace">
       <PageHead
@@ -62,7 +85,13 @@ export function Marketplace() {
             No request posted yet.
           </p>
         ) : (
-          mine.map((r) => <RequestCard key={r.id} r={r} quotes={st.received.get(r.id) ?? []} awarded={[...practice.awards.values()].some(a => a.requestId === r.id)} />)
+          <>
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shown.length} groupLabel="Filter lane requests by queue" className="mt-1" />
+            {!shown.length && <p className="mt-2 text-muted">No lane requests in this queue.</p>}
+            {shown.map(({ r, awarded }) => (
+              <RequestCard key={r.id} r={r} quotes={st.received.get(r.id) ?? []} awarded={awarded} />
+            ))}
+          </>
         )}
       </section>
       {k.canSimulate && k.teamKind === '4pl' && <PracticeStatements />}
@@ -463,7 +492,7 @@ function PracticeStatements() {
         const rows = awards.filter((a) => a.provider === provider && new Date(a.at).toISOString().slice(0, 7) === month);
         const statement = state.statements.find((s) => s.provider === provider && s.month === month);
         const visible = statement?.awards ?? rows;
-        const later = rows.length - visible.length;
+        const excluded = excludedPracticeAwards(awards, statement);
         const approve = async () => {
           if (!k.canSimulate || !k.canWrite || statement) return;
           await k.record({ type: 'PRACTICE_FEE_APPROVED', provider, month, awardIds: rows.map((a) => a.id) }, 'market', `practice-statement:${key}`);
@@ -495,6 +524,7 @@ function PracticeStatements() {
                     <tr key={a.id} className="border-t border-line align-top">
                       <td className="px-3 py-1">
                         {title.get(a.requestId) ?? a.requestId} <span className="text-muted">({a.kind})</span>
+                        <div className="text-small text-muted">Practice award recorded {practiceRecordedAt(a.at)}</div>
                         <div className="sm:hidden">
                           Estimated freight {inr(a.amount)} · fee {inr(a.fee)} ({a.feePct}%) · estimated GST {inr(a.gst)} ({a.gstPct}%)
                         </div>
@@ -517,11 +547,15 @@ function PracticeStatements() {
               {statement && (
                 <span className="text-muted">
                   {' '}
-                  · Approved in practice by {statement.approvedBy}
-                  {later > 0 && `; ${later} later award${later === 1 ? ' is' : 's are'} not included`}.
+                  · Approved in practice by {statement.approvedBy} · approval recorded {practiceRecordedAt(statement.approvedAt)}
+                  {excluded.length > 0 && `; ${excluded.length} award${excluded.length === 1 ? ' is' : 's are'} not included`}.
                 </span>
               )}
             </p>
+            {excluded.length > 0 && <div className="border-t border-line px-3 py-1.5" aria-label="Practice awards excluded from approved statement">
+              <p className="text-muted">Practice awards not included in the approved statement (estimated; no payment):</p>
+              <ul>{excluded.map((a) => <li key={a.id}>{title.get(a.requestId) ?? a.requestId} · practice award recorded {practiceRecordedAt(a.at)} · estimated freight {inr(a.amount)} · fee {inr(a.fee)} · estimated GST {inr(a.gst)}</li>)}</ul>
+            </div>}
           </article>
         );
       })}

@@ -2,11 +2,12 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, MODE_LABEL, PARTIES, PARTY } from '@/kernel/ref';
 import type { Mode } from '@/kernel/types';
-import { backtest, laneWeek, penaltiesIncurred, projectAllocations, sampleAllocations, weeklyVolumes, weekStart, WEEK, type Allocation } from '@/kernel/allocation';
+import { backtest, filterAllocationLanes, filterLaneWeeks, laneWeek, penaltiesIncurred, projectAllocations, sampleAllocations, weeklyVolumes, weekStart, WEEK, type Allocation, type AllocationLaneQueue, type LaneWeekQueue } from '@/kernel/allocation';
 import { Btn, cx, Empty, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { planSource, projectDemand, siteIndex } from '@/kernel/demand';
+import { wholeInr as inr } from './numberwords';
 
-const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
 const wk = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const laneLabel = (k: string) => {
@@ -31,8 +32,26 @@ export function AllocationsView() {
     return [...vols.keys()].map((key) => ({ key, n: recent(key) })).filter((x) => x.n > 0 || allocations.some((a) => a.laneKey === x.key)).sort((a, b) => b.n - a.n);
   }, [vols, allocations, thisWeek]);
   const [sel, setSel] = useState('');
-  const lane = lanes.some((l) => l.key === sel) ? sel : lanes.find((l) => allocations.some((a) => a.laneKey === l.key))?.key ?? lanes[0]?.key ?? '';
+  const [queue, setQueue] = useState<AllocationLaneQueue>('all');
+  const queueOptions: readonly QueueOption<AllocationLaneQueue>[] = [
+    ['minimum', 'With a minimum', 'Queue: forecast lanes with a minimum', filterAllocationLanes(lanes, allocations, 'minimum').length],
+    ['held', 'Space held', 'Queue: forecast lanes with space held', filterAllocationLanes(lanes, allocations, 'held').length],
+    ['none', 'No space held', 'Queue: forecast lanes with no space held', filterAllocationLanes(lanes, allocations, 'none').length],
+    ['all', 'All lanes', 'Queue: every forecast lane', lanes.length],
+  ];
+  const shown = queueShown(lanes, filterAllocationLanes(lanes, allocations, queue), queueOptions.map((o) => o[3]));
+  const lane = shown.some((l) => l.key === sel) ? sel : shown.find((l) => allocations.some((a) => a.laneKey === l.key))?.key ?? shown[0]?.key ?? lanes[0]?.key ?? '';
   const weeks = useMemo(() => Array.from({ length: 9 }, (_, i) => laneWeek(lane, thisWeek + (i - 4) * WEEK, vols, allocations, thisWeek)), [lane, vols, allocations, thisWeek]);
+  const [weekQueue, setWeekQueue] = useState<LaneWeekQueue>('all');
+  const weekOptions: readonly QueueOption<LaneWeekQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: lane weeks needing a look', filterLaneWeeks(weeks, 'attention').length],
+    ['space', 'Forecast above space', 'Queue: lane weeks forecast beyond what is held', filterLaneWeeks(weeks, 'space').length],
+    ['minimum', 'Minimum at risk', 'Queue: lane weeks whose minimum is at risk or short', filterLaneWeeks(weeks, 'minimum').length],
+    ['past', 'Past weeks', 'Queue: lane weeks already finished', filterLaneWeeks(weeks, 'past').length],
+    ['coming', 'Coming weeks', 'Queue: lane weeks from this week on', filterLaneWeeks(weeks, 'coming').length],
+    ['all', 'All weeks', 'Queue: every week shown for this lane', weeks.length],
+  ];
+  const shownWeeks = queueShown(weeks, filterLaneWeeks(weeks, weekQueue), weekOptions.map((o) => o[3]));
   const bt = useMemo(() => backtest(vols.get(lane), thisWeek), [vols, lane, thisWeek]);
   // the consensus demand plan at the lane's origin (#712): shown beside the lane forecast, never added to it
   const demand = useMemo(() => (lane ? siteIndex(projectDemand(k.events), lane.split('|')[1], thisWeek, now) : null), [k.events, lane, thisWeek]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -67,13 +86,15 @@ export function AllocationsView() {
         }
       >
           <select className={cx(input, 'max-w-full sm:max-w-[420px]')} aria-label="Lane" value={lane} onChange={(e) => setSel(e.target.value)}>
-            {lanes.map((l) => (
+            {shown.map((l) => (
               <option key={l.key} value={l.key}>
                 {laneLabel(l.key)} ({l.n} in 8 weeks{allocations.some((a) => a.laneKey === l.key) ? ', space held' : ''})
               </option>
             ))}
           </select>
       </PageHead>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={lanes.length} shown={shown.length} groupLabel="Forecast lane queue" countTestId="alloc-queue-count" className="px-5 pt-2" />
+      {!shown.length && <p className="px-5 py-2 text-[12.5px] text-muted">No lanes in this queue.</p>}
       <div className="border-b border-line px-5 pb-3 pt-2">
         <p className="mt-1 text-[12.5px]" data-testid="alloc-summary">
           {bt.weeks ? `Checked against the last ${bt.weeks} weeks on this lane, the forecast’s range held ${bt.inside} times, missing by ${bt.meanMiss.toFixed(1)} shipments on average.` : 'Too little history on this lane to check the forecast yet.'}{' '}
@@ -85,6 +106,9 @@ export function AllocationsView() {
           </p>
         )}
       </div>
+      <QueueFilter options={weekOptions} value={weekQueue} onChange={setWeekQueue} total={weeks.length} shown={shownWeeks.length} groupLabel="Lane week queue" countTestId="alloc-week-queue-count" className="px-5 pt-2" />
+      {!shownWeeks.length && <p className="px-5 py-2 text-[12.5px] text-muted">No weeks in this queue.</p>}
+      <div className="max-lg:overflow-x-auto">
       <table className="w-full text-[12.5px]" aria-label="Weeks on the lane">
         <thead className="text-left text-[11.5px] text-muted">
           <tr className="border-b border-line">
@@ -97,7 +121,7 @@ export function AllocationsView() {
           </tr>
         </thead>
         <tbody>
-          {weeks.map((w) => {
+          {shownWeeks.map((w) => {
             const ag = agreed.get(`${w.laneKey}|${w.week}`);
             const suggested = w.carriers.filter((c) => c.suggested > 0);
             return (
@@ -138,6 +162,7 @@ export function AllocationsView() {
           })}
         </tbody>
       </table>
+      </div>
       <section className="space-y-2 px-5 py-3 text-[12.5px]" aria-label="Allocations on the lane">
         <h2 className="text-section font-semibold">Allocations on this lane</h2>
         {mine.length === 0 && <p className="text-muted">No space is held on this lane yet.</p>}

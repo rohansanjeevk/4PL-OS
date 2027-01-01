@@ -10,6 +10,8 @@ import {
   AGE_BUCKETS,
   HOW_LABEL,
   STATUS_LABEL,
+  CARRIER_RIGHT,
+  NO_CREDIT_REF,
   ageDays,
   ageing,
   candidates,
@@ -19,6 +21,7 @@ import {
   chaseDraft,
   chaseDue,
   clientStatement,
+  filterRecoveries,
   gainshareStatement,
   isOpen,
   monthKey,
@@ -34,6 +37,7 @@ import {
   type GainshareTerms,
   type RealiseHow,
   type RecoveryCase,
+  type RecoveryQueue,
   type RecoveryState,
   shareStatementEvent,
   shareStatementKey,
@@ -43,6 +47,7 @@ import { OTHER_DEFINITIONS, recoveryRate, recoveryRealised, recoveryTime } from 
 import { hash } from '@/kernel/ids';
 import { projectTaxMarkets, taxLabelFor } from '@/kernel/taxmarkets';
 import { Btn, cx, Empty, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 import { Findings } from './RecoveryFindings';
 import { RecoveryFlow } from './RecoveryFlow';
@@ -110,10 +115,16 @@ export function Recoveries() {
 function Ledger({ start }: { start: string | null }) {
   const { k, ledger, ships } = useRecoveries();
   const [sel, setSel] = useState<string | null>(start);
-  const [show, setShow] = useState<'open' | 'all'>(start ? 'all' : 'open');
+  const [show, setShow] = useState<RecoveryQueue>(start ? 'all' : 'open');
   const [msg, setMsg] = useState('');
   const cand = useMemo(() => candidates(k.invoices, k.claims, ships, ledger), [k.invoices, k.claims, ships, ledger]);
-  const list = show === 'open' ? ledger.cases.filter(isOpen) : ledger.cases;
+  const queueOptions: readonly QueueOption<RecoveryQueue>[] = ([
+    ['open', 'Open', 'Queue: open recovery cases'],
+    ['due', 'Due a chase', 'Queue: recovery cases due a chase'],
+    ['finished', 'Finished', 'Queue: finished recovery cases'],
+    ['all', 'All', 'Queue: every recovery case'],
+  ] as const).map(([v, label, aria]) => [v, label, aria, filterRecoveries(ledger.cases, v, k.now).length]);
+  const list = queueShown(ledger.cases, filterRecoveries(ledger.cases, show, k.now), queueOptions.map((o) => o[3]));
   const c = ledger.byId.get(sel ?? '') ?? list[0];
   const raise = async (cs: RecoveryCase[]) => {
     for (const x of cs) await k.record({ type: 'RECOVERY_RAISED', case: x }, 'recovery', `${x.id}:raise`);
@@ -160,15 +171,11 @@ function Ledger({ start }: { start: string | null }) {
         )}
         <ByHand onRaise={(x) => raise([x])} />
         {msg && <p className="px-5 py-1 text-small text-ok">{msg}</p>}
-        <div className="flex gap-1 border-b border-line px-5 py-2">
-          {(['open', 'all'] as const).map((v) => (
-            <button key={v} aria-pressed={show === v} onClick={() => setShow(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', show === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {v === 'open' ? 'Open' : 'All'}
-            </button>
-          ))}
+        <div className="border-b border-line px-5 py-2">
+          <QueueFilter options={queueOptions} value={show} onChange={setShow} total={ledger.cases.length} shown={list.length} groupLabel="Show recovery cases" className="" />
         </div>
         {!list.length ? (
-          <Empty title="No recovery cases">
+          <Empty title={ledger.cases.length ? 'Nothing in this queue' : 'No recovery cases'}>
             <p>Open a case from a flagged carrier invoice or a claim above, or by hand. Only money that actually comes back (a credit note, a deduction from a payment run, or a refund) counts as recovered.</p>
           </Empty>
         ) : (
@@ -180,7 +187,7 @@ function Ledger({ start }: { start: string | null }) {
                     <span className="font-medium">{typeLabel(x.type)}</span>
                     <span className="mono text-[12px] text-muted">{x.ref ?? x.id}</span>
                     {x.simulated && <span className="text-[11px] text-amber">practice</span>}
-                    <span className={cx('ml-auto text-[12px]', TONE[x.status])}>{STATUS_LABEL[x.status]}</span>
+                    <span className={cx('ml-auto text-[12px]', TONE[x.status])}>{statusOf(x)}</span>
                   </div>
                   <div className="flex gap-2 text-[12px] text-muted">
                     <span>{PARTY[x.partyId]?.name ?? x.partyId}</span>
@@ -282,6 +289,9 @@ function ByHand({ onRaise }: { onRaise: (c: RecoveryCase) => void }) {
   );
 }
 
+const statusOf = (c: RecoveryState) => (c.settled && !c.settled.credit ? CARRIER_RIGHT : STATUS_LABEL[c.status]);
+const num = (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+
 function CaseDetail({ c }: { c: RecoveryState }) {
   const k = useKernel();
   const pay = useMemo(() => projectPay(k.events, k.invoices, k.clientInvoices, k.now), [k.events, k.invoices, k.clientInvoices, k.now]);
@@ -313,11 +323,18 @@ function CaseDetail({ c }: { c: RecoveryState }) {
           Asked {c.amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })} {c.ccy} ({inr(c.amountInr)}) · raised {day(c.raisedAt)} · {ageDays(c, k.now)} days{c.carrierRef ? ` · carrier reference ${c.carrierRef}` : ''}
         </div>
         <div className={cx('mt-1 font-medium', TONE[c.status])}>
-          {STATUS_LABEL[c.status]}
+          {statusOf(c)}
           {c.status === 'agreed' && ` at ${c.agreedAmount?.toLocaleString('en-IN')} ${c.ccy}`}
-          {c.status === 'realised' && `: ${inr(c.realisedInr)}, ${HOW_LABEL[c.how!].toLowerCase()}, reference ${c.realisedRef}, ${day(c.realisedAt!)}`}
-          {c.note && ` · ${c.note}`}
+          {c.status === 'realised' && `: ${inr(c.realisedInr)}, ${HOW_LABEL[c.how!].toLowerCase()}, ${c.realisedRef ? `reference ${c.realisedRef}` : NO_CREDIT_REF}, ${day(c.realisedAt!)}`}
+          {c.note && c.note !== CARRIER_RIGHT && ` · ${c.note}`}
         </div>
+        {c.settled && (
+          <div className="text-muted" data-testid="case-settled">
+            {c.settled.credit
+              ? `Dispute settled by ${k.nameOf(c.settled.by)}, ${day(c.settled.at)}: ${num(c.settled.credit)} ${c.ccy} credited of ${num(c.settled.of)} asked${open ? `, ${c.settled.ref ? `credit note ${c.settled.ref}` : NO_CREDIT_REF}. This case is for the rest.` : '.'}`
+              : `Dispute settled by ${k.nameOf(c.settled.by)}, ${day(c.settled.at)}: no credit, the bill was approved in full.`}
+          </div>
+        )}
         {c.nextChase != null && <div className={cx('text-[12px]', chaseDue(c, k.now) ? 'text-red' : 'text-muted')}>Next chase {day(c.nextChase)}</div>}
       </div>
       <div>

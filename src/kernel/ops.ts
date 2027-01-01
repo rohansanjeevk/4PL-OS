@@ -4,8 +4,10 @@
 // until a person approves it, or until it falls inside the limits they set for acting alone.
 // The numbers in a plan come from the twin, never from the language model.
 import * as clock from './clock';
+import { dateFormat } from './intl';
 import { PAYBACK, stillPropose } from './overrides';
-import { exact, greedy, marginal, type Item } from './select';
+import { exact, fits, greedy, marginal } from './select';
+import { paysAlone, priceSets, SET_MOVES, setItems, whyLeft, withBase, type LeftWhy, type OnTop, type SetPrice } from './jointmoves';
 import type { LateCost } from './lateness';
 import type { ExceptionState, KernelEvent, ShipmentState } from './types';
 import { CLIENT, LOC } from './ref';
@@ -15,6 +17,7 @@ import { runTwin, type CostModel, type Effect, type Mods, type StepModel } from 
 import { candidatesFor, defaultCapacity, LEVER, resourceLabel, type Candidate, type LeverKind } from './mitigate';
 import type { FamilyId } from './eventfamily';
 import { checkMoves } from './checker';
+import { isDesk } from './agents/contract';
 
 /** The team: the six who sit in this room, and the desks that only do everyday work (#1180, agents/registry.ts). A job
  *  belongs to one of them; never add a second agent for a job one already has. */
@@ -43,7 +46,11 @@ export interface PlanAction extends Candidate {
   pBase: number; // chance of a late delivery if we do nothing
   pPlan: number; // with this move alone
   savedH: number;
+  /** on the table, what it avoids alone; in a plan, what it adds to the moves before it on the same shipment (jointmoves.ts) */
   avoidedInr: number;
+  onTop?: OnTop;
+  /** it costs more than it avoids, and is proposed to protect a premium client */
+  protects?: true;
   by: AgentId;
   reason: string;
   /** what lateness costs on this shipment, as used to price the move (kernel/lateness.ts) */
@@ -91,6 +98,8 @@ export interface Plan {
   cutForCapacity?: { id: string; ref: string; resource: string }[];
   /** every move the twin priced, chosen or not, for the trade-off frontier (#244) */
   candidates?: PlanAction[];
+  /** sets of moves on one shipment, priced together (#1592) */
+  sets?: SetPrice[];
   /** the plan this one revises, when a person picked another point on the frontier */
   revises?: string;
   /** a weather warning the plan was priced around (#456): its delay is an assumption, in both futures */
@@ -248,10 +257,13 @@ export function spentAlone(events: readonly KernelEvent[], t: number): number {
  * The last check before the ops room's records are written, whoever wrote them (#1395): acting alone is not turned on without a
  * ceiling for the day, and nothing ordered alone takes the day over it. `log` holds what was written here and is not back yet.
  */
-export function guardRoom(written: readonly KernelEvent[], log: () => readonly KernelEvent[], t: number): void {
+export function guardRoom(written: readonly KernelEvent[], log: () => readonly KernelEvent[], t: number, workspace: 'live' | 'sandbox' = 'sandbox', me: () => string = () => ''): void {
   for (const e of written)
     if (e.type === 'OPS_LIMITS_SET' && (!validLimits(e) || (e.level === 2 && !((e.perDayInr ?? 0) > 0))))
       throw new Error('Set the most the ops room may order alone in any 24 hours before it may act alone.');
+  const person = (actor: string) => { const signedIn = me(); return !!signedIn && actor === signedIn && signedIn !== 'system' && signedIn !== 'sim' && !isDesk(signedIn); };
+  if (workspace === 'live' && written.some((e) => (e.type === 'MITIGATION' && !person(e.actor)) || (e.type === 'OPS_ACTED_ALONE' && e.approved.length > 0) || (e.type === 'OPS_PLAN_DECIDED' && e.approved.length > 0 && (e.auto || !person(e.actor)))))
+    throw new Error('The move price is assumed. In Live a person must approve it, whatever the limit.');
   if (!written.some((e) => (e.type === 'MITIGATION' && e.actor === 'system') || e.type === 'OPS_ACTED_ALONE' || (e.type === 'OPS_PLAN_DECIDED' && e.auto && e.approved.length > 0))) return;
   const before = log();
   const was = spentAlone(before, t);
@@ -269,13 +281,19 @@ const overDay = (lim: Limits, spent: number) => `Over the most the ops room may 
  *  (`sharedLeft`, #1459): a plan gets only what is left of both. */
 export function withinLimits(plan: Plan, lim: Limits, earned: Set<LeverKind>, spentInr: number, sharedLeftInr: number): string[] {
   if (!actsAlone(lim) || !(sharedLeftInr > 0)) return [];
-  // only kinds of move that have earned autonomy from their record are ordered alone
-  const actions = plan.actions.filter((a) => earned.has(a.kind));
+  // a plan that its joint forecast shows losing money is for a person, whatever it protects (#1592)
+  if (plan.forecast && plan.forecast.exposureBase - plan.forecast.exposurePlan < plan.forecast.costInr) return [];
+  // only kinds of move that have earned autonomy from their record are ordered alone, and only moves that pay for
+  // themselves by what they add to the others on the same shipment
+  const before = new Set((plan as Partial<PlanState>).decided?.approved ?? []);
+  const actions = paysAlone(plan.actions, before).filter((a) => earned.has(a.kind));
   // only moves that pay for themselves and are within the per-move limit; the best set of them within the
   // plan's budget, what is left of the day and the plan's capacities
   const caps = new Map((plan.resources ?? []).map((r) => [r.id, r.cap]));
   const items = actions.filter((a) => a.costInr >= 0 && a.costInr <= lim.perActionInr && a.avoidedInr >= a.costInr).map((a) => ({ id: a.id, value: Math.max(1, a.avoidedInr - a.costInr), cost: a.costInr, uses: a.uses ?? [] }));
-  return exact(items, { budget: Math.max(0, Math.min(lim.perIncidentInr, lim.perDayInr - spentInr, sharedLeftInr)), capacity: (r) => caps.get(r) ?? defaultCapacity(r) }).ids;
+  const ids = exact(items, { budget: Math.max(0, Math.min(lim.perIncidentInr, lim.perDayInr - spentInr, sharedLeftInr)), capacity: (r) => caps.get(r) ?? defaultCapacity(r) }).ids;
+  // a move on top of another goes only with it
+  return withBase(plan.actions, ids, before);
 }
 
 /** The events that record a person's decision on a plan: the moves ordered, the plan's open exceptions taken
@@ -311,7 +329,8 @@ export function decisionEvents(
     if (over.length) throw new Error(`Not within the limit for acting alone, so a person must approve: ${over.join(', ')}`);
     // the Checker reads each move again (#1189): one with a fault is left in the plan for a person
     const faults = checkMoves(plan, approved, ships);
-    approved = approved.filter((id) => !faults.has(id));
+    // and with it whatever stood on it: its saving was worked out on top of the move that is not going
+    approved = withBase(plan.actions, approved.filter((id) => !faults.has(id)), previous);
     if (!approved.length) return { events: [], moves: 0, exceptions: 0 };
     total = plan.actions.filter((a) => previous.has(a.id) || approved.includes(a.id)).reduce((s, a) => s + a.costInr, 0);
   }
@@ -383,13 +402,16 @@ export interface RoomCtx {
 }
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const pct = (p: number) => `${Math.round(p * 100)}%`;
-const dd = (t: number) => new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short' }).format(t);
+const dd = (t: number) => dateFormat('en-GB', { day: '2-digit', month: 'short' }).format(t);
 const clip = (s: unknown, n: number) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 /** The ops room's rule for a move: its avoided exposure covers its cost, or it cuts a premium client's late chance by 20 points. Shared with the scenario room (#184). */
 export function worthByRule(o: { avoidedInr: number; costInr: number; clientId: string; pBase: number; pPlan: number }): boolean {
   return o.avoidedInr >= o.costInr || (CLIENT[o.clientId]?.sla === 'premium' && o.pBase - o.pPlan >= 0.2);
 }
+
+/** Futures a plan and each of its moves are played on. */
+const FUTURES = 400;
 
 export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: AbortSignal): Promise<Plan> {
   const t = clock.now();
@@ -405,9 +427,12 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
   const affected = [...inc.affected].sort((a, b) => Number(b.willGoLate) - Number(a.willGoLate) || Number(b.premium) - Number(a.premium) || a.dueAt - b.dueAt).slice(0, 16);
   const ships = affected.map((a) => ctx.own.get(a.sid)).filter((s): s is ShipmentState => !!s && !s.actualDelivery);
   const options: PlanAction[] = [];
+  // a shipment is played on the futures it has in the plan's own forecast below, so a move's saving and the plan's add up
+  const place = Object.fromEntries(ships.map((s, i) => [s.id, i]));
+  const play = (s: ShipmentState, ms: { kind: LeverKind; legSeq: number }[]) => runTwin(ctx.model, [s], t, null, ctx.incidents, FUTURES, ctx.cost, new Map([[s.id, ms.map((c) => ({ kind: c.kind, legSeq: c.legSeq }))]]), world, place);
   for (const s of ships) {
     for (const c of candidatesFor(s)) {
-      const r = runTwin(ctx.model, [s], t, null, ctx.incidents, 250, ctx.cost, new Map([[s.id, [{ kind: c.kind, legSeq: c.legSeq }]]]), world);
+      const r = play(s, [c]);
       const x = r.ships[0];
       if (!x) continue;
       const savedH = x.base.p50 - x.scen.p50;
@@ -416,6 +441,11 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
     }
   }
   options.sort((a, b) => b.avoidedInr - b.costInr - (a.avoidedInr - a.costInr));
+  const sets = priceSets(options, (ms) => {
+    const r = play(ctx.own.get(ms[0].sid)!, ms);
+    const x = r.ships[0];
+    return x ? { avoidedInr: Math.round(r.costBase - r.costScen), pPlan: x.scen.pLate, savedH: +(x.base.p50 - x.scen.p50).toFixed(1) } : null;
+  });
   const short = new Map(options.map((o, i) => [`a${i + 1}`, o]));
   const resIds = [...new Set(options.flatMap((o) => o.uses.map((u) => u.resource)))];
   const capOf = (id: string) => ctx.capacity?.[id] ?? defaultCapacity(id);
@@ -426,7 +456,7 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
     return o ? `${o.ref} (${LEVER[o.kind].label.toLowerCase()})` : m;
   });
   const said = (x: unknown, n: number) => named(clip(x, n));
-  const why = (o: PlanAction) => `avoids ${inr(o.avoidedInr)} of exposure for ${inr(o.costInr)}; late chance ${pct(o.pBase)} → ${pct(o.pPlan)}`;
+  const why = (o: PlanAction) => `${o.onTop ? 'adds' : 'avoids'} ${inr(o.avoidedInr)} of exposure ${o.onTop ? 'avoided ' : ''}for ${inr(o.costInr)}; late chance ${pct(o.pBase)} → ${pct(o.pPlan)}`;
   const nothing = runTwin(ctx.model, ships, t, null, ctx.incidents, 300, ctx.cost, undefined, world);
   // an estimate, said as one, with its assumption (rules 8 and 10)
   const wxNote = ctx.weather ? ` Every future here, with and without a move, also assumes ${ctx.weather.name}: an estimated delay, not measured.` : '';
@@ -529,43 +559,62 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
   }
   // the budget and the capacity limits are enforced in code, whoever chose: the best set of the moves
   // chosen, found exactly (kernel/select.ts), with greedy as the baseline it must match or beat
-  const items: Item[] = options
-    .filter((o) => picked.has(o.id))
-    // a move kept to protect a premium client, though it costs more than it avoids, counts as worth ₹1 so it stays when it fits
-    .map((o) => ({ id: o.id, value: Math.max(1, o.avoidedInr - o.costInr), cost: o.costInr, uses: o.uses }));
+  // moves on one shipment work on the same delay, so they are chosen as a set, and each must be worth what it adds to the
+  // others (jointmoves.ts, #1592). This holds whoever picked them
+  const addsUp = (o: PlanAction) => worthByRule(o) && stillPropose(ctx.acceptance, o);
+  const chosenFrom = options.filter((o) => picked.has(o.id));
+  const { items, movesOf } = setItems(chosenFrom, sets, addsUp);
   const lim = { budget: ctx.budgetInr, capacity: capOf };
   const sel = exact(items, lim);
   const base = greedy(items, lim);
-  const keep = new Set(sel.ids);
+  const planned = movesOf(sel.ids);
+  const keep = new Set(planned.map((a) => a.id));
   const used = new Map<string, number>();
-  for (const it of items) if (keep.has(it.id)) for (const u of it.uses) used.set(u.resource, (used.get(u.resource) ?? 0) + u.qty);
+  for (const a of planned) for (const u of a.uses) used.set(u.resource, (used.get(u.resource) ?? 0) + u.qty);
   const spent = sel.cost;
   const trimmed: string[] = [];
   const cutForCapacity: { id: string; ref: string; resource: string }[] = [];
-  for (const o of options) {
-    if (!picked.has(o.id) || keep.has(o.id)) continue;
+  const left: Record<Exclude<LeftWhy, 'room'>, string[]> = { cost: [], refused: [], better: [], unpriced: [] };
+  for (const o of chosenFrom) {
+    if (keep.has(o.id)) continue;
     picked.delete(o.id);
+    const why = whyLeft(o, planned, chosenFrom, sets, addsUp, (ms) => fits(ms, lim));
+    const label = `${LEVER[o.kind].label.toLowerCase()} for ${o.ref}`;
+    if (why.because !== 'room') {
+      const first = why.move?.onTop && chosenFrom.find((a) => a.id === why.move!.onTop!.after[0]);
+      const says = why.move ? `${first ? `on top of ${LEVER[first.kind].label.toLowerCase()} it adds` : 'it avoids'} ${inr(why.move.avoidedInr)}, for ${inr(o.costInr)}` : '';
+      left[why.because].push(says ? `${label} (${says})` : label);
+      continue;
+    }
     const full = o.uses.find((u) => (used.get(u.resource) ?? 0) + u.qty > capOf(u.resource));
     if (full) cutForCapacity.push({ id: o.id, ref: o.ref, resource: full.resource });
     else trimmed.push(o.ref);
   }
   const mg = items.length ? marginal(items, lim, sel) : { perResource: [], budgetStep: 100_000, budgetValue: 0 };
   const selection: Selection = { method: sel.method, value: Math.round(sel.value), greedyValue: Math.round(base.value), bound: Math.round(sel.bound), ms: sel.ms, nodes: sel.nodes, extra: mg.perResource.map((x) => ({ resource: x.resource, label: resourceLabel(x.resource), value: Math.round(x.value) })), budgetStep: mg.budgetStep, budgetValue: Math.round(mg.budgetValue) };
+  if (left.cost.length) say({ agent: 'finance', byRule: true, text: `Left out, as ${left.cost.length === 1 ? 'it costs' : 'they cost'} more than ${left.cost.length === 1 ? 'it saves' : 'they save'}: ${left.cost.join('; ')}.` });
+  if (left.refused.length) say({ agent: 'lead', byRule: true, text: `Left out, as people keep turning down this kind of move and here it pays back less than ${PAYBACK} times its cost: ${left.refused.join('; ')}.` });
+  if (left.better.length) say({ agent: 'finance', byRule: true, text: `Left out, as other moves on the same shipment save more together: ${left.better.join('; ')}.` });
+  if (left.unpriced.length) say({ agent: 'twin', byRule: true, text: `Left out, as I price at most ${SET_MOVES} moves on one shipment together: ${left.unpriced.join('; ')}.` });
   if (cutForCapacity.length) say({ agent: 'lead', byRule: true, text: `Left out for lack of capacity: ${cutForCapacity.map((c) => `${c.ref} (${resourceLabel(c.resource).toLowerCase()} all taken)`).join(', ')}.` });
   if (trimmed.length) say({ agent: 'finance', byRule: true, text: `Trimmed to the ${inr(ctx.budgetInr)} budget: left out ${[...new Set(trimmed)].join(', ')}, keeping the set of moves worth the most.` });
   if (items.length && sel.value > base.value + 1) say({ agent: 'finance', byRule: true, text: `The best set within the limits is worth ${inr(sel.value)} net, against ${inr(base.value)} taking the best moves one by one.` });
 
-  const actions = options.filter((o) => picked.has(o.id)).map((o) => ({ ...o, ...picked.get(o.id)! }));
+  // in the order of the table, a move on top of another right after it, each with what it adds
+  const actions = planned.map((a) => {
+    const p = picked.get(a.id)!;
+    return { ...a, ...p, ...(a.onTop ? { reason: `${AGENT[p.by].name}: ${why(a)}` } : {}), ...(a.avoidedInr < a.costInr ? { protects: true as const } : {}) };
+  });
   const mods: Mods = new Map();
   for (const a of actions) mods.set(a.sid, [...(mods.get(a.sid) ?? []), { kind: a.kind, legSeq: a.legSeq }]);
-  const fc = runTwin(ctx.model, ships, t, null, ctx.incidents, 400, ctx.cost, mods, world);
+  const fc = runTwin(ctx.model, ships, t, null, ctx.incidents, FUTURES, ctx.cost, mods, world);
   const forecast: Forecast = { ships: ships.length, lateBase: +fc.expBase.toFixed(1), latePlan: +fc.expScen.toFixed(1), exposureBase: Math.round(fc.costBase), exposurePlan: Math.round(fc.costScen), costInr: spent, costBasis: fc.ships.every((x) => x.lateCost.assumed) ? 'flat' : fc.ships.some((x) => x.lateCost.assumed) ? 'mixed' : 'own' };
   const perShip = fc.ships.map((x) => ({ sid: x.sid, ref: x.ref, clientId: x.clientId, plannedEta: x.plannedEta, pBase: +x.base.pLate.toFixed(3), pPlan: +x.scen.pLate.toFixed(3), etaPlan: Math.round(x.plannedEta + x.scen.p50 * H) }));
   if (ships.length)
     say({
       agent: 'twin',
       text: actions.length
-        ? `With these ${actions.length} moves: late deliveries ${forecast.lateBase} → ${forecast.latePlan}, exposure ${inr(forecast.exposureBase)} → ${inr(forecast.exposurePlan)}, for ${inr(spent)}. Net ${inr(forecast.exposureBase - forecast.exposurePlan - spent)}.`
+        ? `With ${actions.length === 1 ? 'this move' : `these ${actions.length} moves`}: late deliveries ${forecast.lateBase} → ${forecast.latePlan}, exposure ${inr(forecast.exposureBase)} → ${inr(forecast.exposurePlan)}, for ${inr(spent)}. Net ${inr(forecast.exposureBase - forecast.exposurePlan - spent)}.`
         : `No move was chosen. The forecast stands at ${forecast.lateBase} late and ${inr(forecast.exposureBase)} of exposure.`,
     });
 
@@ -605,7 +654,11 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
     notices = ruleNotices();
     say({ agent: 'comms', byRule: true, text: `Drafted ${notices.length} plain client notices from the forecast dates.` });
   }
-  if (!summary) summary = actions.length ? `${actions.length} moves for ${inr(spent)} bring expected late deliveries from ${forecast.lateBase} to ${forecast.latePlan}. Clients are told now, with dates.` : ships.length ? 'No paid move is worth making. Tell clients early and keep watching.' : 'No exposure. Keep watching.';
+  if (!summary) summary = actions.length ? `${actions.length === 1 ? '1 move' : `${actions.length} moves`} for ${inr(spent)} ${actions.length === 1 ? 'brings' : 'bring'} expected late deliveries from ${forecast.lateBase} to ${forecast.latePlan}. Clients are told now, with dates.` : ships.length ? 'No paid move is worth making. Tell clients early and keep watching.' : 'No exposure. Keep watching.';
+
+  // said by the code whoever wrote the summary: only a move that protects a premium client may cost more than it avoids
+  const loss = spent - (forecast.exposureBase - forecast.exposurePlan);
+  if (actions.length && loss > 0.5) summary += ` It costs ${inr(loss)} more than it avoids, to protect ${[...new Set(actions.filter((a) => a.protects).map((a) => CLIENT[a.clientId]?.name ?? a.clientId))].join(' and ') || 'a premium client'}.`;
 
   const open = ctx.exceptions.filter((x) => (x.state === 'open' || x.state === 'acknowledged') && ships.some((s) => s.id === x.shipmentId)).map((x) => ({ id: x.id, sid: x.shipmentId }));
   const id = `plan_${hash(`${inc.id}|${t}`).slice(0, 9)}`;
@@ -633,5 +686,6 @@ export async function convene(ctx: RoomCtx, onMsg: (m: Msg) => void, signal?: Ab
     resources: resIds.map((id) => ({ id, label: resourceLabel(id), cap: capOf(id), used: used.get(id) ?? 0, source: ctx.capacity?.[id] != null ? 'set' : 'default' })),
     cutForCapacity,
     candidates: options.map((o) => ({ ...o, by: 'twin' as const, reason: '' })),
+    ...(sets.length ? { sets } : {}),
   };
 }

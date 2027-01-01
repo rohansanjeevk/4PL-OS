@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import type { ExceptionState } from '@/kernel/types';
 import { connectorsHere, GMAIL_ONLY_IN_CLAUDE, AiError, gmailCreateDraft } from '@/kernel/ai';
-import { draftEscalation } from '@/kernel/aitasks';
+import { draftEscalation, ruleEscalation } from '@/kernel/aitasks';
 import { PARTY } from '@/kernel/ref';
 import { Btn, cx, useDialog } from './bits';
 
@@ -30,7 +30,11 @@ export function Escalation({ x, onClose }: { x: ExceptionState; onClose: () => v
       setSubject(r.subject);
       setBody(r.body);
     } catch (e) {
-      setErr(e instanceof AiError ? e.message : 'Drafting failed.');
+      // rule 3: Claude unavailable still leaves a labelled rule-written draft to edit, never only an error (#413)
+      const r = ruleEscalation(x, s, tone, k.now);
+      setSubject(r.subject);
+      setBody(r.body);
+      setErr(`${e instanceof AiError ? e.message : 'Drafting failed.'} A rule-written draft is below instead; edit it before sending.`);
     } finally {
       setBusy(null);
     }
@@ -94,6 +98,9 @@ export function Escalation({ x, onClose }: { x: ExceptionState; onClose: () => v
             <Btn kind="ai" disabled={!!busy} onClick={gen}>
               {body ? 'Draft again' : 'Draft with Claude'}
             </Btn>
+            <Btn kind="line" disabled={!!busy} onClick={() => { const r = ruleEscalation(x, s, tone, k.now); setSubject(r.subject); setBody(r.body); setErr(null); setDone({ msg: 'Rule-written draft, from the shipment facts only. Edit it before sending.' }); }}>
+              Write without Claude
+            </Btn>
             {busy?.startsWith('Claude') && (
               <Btn kind="line" onClick={() => ctl.current?.abort()}>
                 Stop
@@ -104,7 +111,7 @@ export function Escalation({ x, onClose }: { x: ExceptionState; onClose: () => v
           <>
             <input value={to} onChange={(e) => setTo(e.target.value)} placeholder="To: carrier contact email(s)" className={cx(field, 'h-8')} aria-label="To" />
             <input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject" className={cx(field, 'h-8 font-medium')} aria-label="Subject" />
-            <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={12} className={cx(field, 'py-2 leading-relaxed')} aria-label="Body" placeholder="Draft with Claude, or write the email here" />
+            <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={12} className={cx(field, 'py-2 leading-relaxed')} aria-label="Body" placeholder="Draft with Claude, write it from the facts without Claude, or write the email here" />
           </>
           {busy && <div className="text-muted">{busy}</div>}
           {err && <div className="text-red">{err}</div>}

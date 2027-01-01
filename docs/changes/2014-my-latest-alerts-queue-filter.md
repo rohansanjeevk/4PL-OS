@@ -1,0 +1,3 @@
+## My latest alerts: filter the alert list by queue (#2014)
+
+The My latest alerts list in Alert settings now filters to failed, held (not sent), waiting for quiet hours, sent, or all alerts, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the filter buttons carry distinct Queue: accessible names that do not substring-match Save my alerts, Add or Replace channel, or Remove. The rule is defined once in `kernel/alertsettings.ts` (`filterMyAlerts`), using the same status each alert row states, so filter and rows never disagree. No metrics or README change; no new events; alert settings, channels and recording are unchanged.

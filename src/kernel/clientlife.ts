@@ -189,7 +189,11 @@ export function projectClientLife(events: KernelEvent[]): ClientLifeState {
   const reviews = new Map<string, ClientReview>();
   const changes = new Map<string, ChangeState>();
   const commitments = new Map<string, CiCommitment>();
-  const sorted = [...events].sort((x, y) => x.recordedAt - y.recordedAt || x.id.localeCompare(y.id));
+  // only these types are read below; filtering first keeps their order and
+  // avoids sorting the whole log (#1472)
+  const sorted = events
+    .filter((e) => e.type === 'CLIENT_STAGE_SET' || e.type === 'CLIENT_REVIEW_SET' || e.type === 'CLIENT_CHANGE_SET' || e.type === 'CLIENT_CHANGE_DECIDED' || e.type === 'CLIENT_CI_SET')
+    .sort((x, y) => x.recordedAt - y.recordedAt || x.id.localeCompare(y.id));
   for (const e of sorted) {
     if (e.type === 'CLIENT_STAGE_SET') {
       const cur = stage.get(e.clientId);
@@ -341,6 +345,22 @@ export function clientLifeViews(input: {
       simulated: rec?.simulated,
     };
   }).sort((a, b) => a.health.score - b.health.score || a.name.localeCompare(b.name));
+}
+
+/** The queues the Client lifecycle clients-by-health list can be filtered to (#1930):
+ *  overdue governance has a review overdue, change requests waiting has one proposed,
+ *  needs attention is either of those or an overdue improvement commitment, and clear
+ *  is none of them — the same facts each client already states. Filtering changes only
+ *  what is shown. */
+export type ClientQueue = 'attention' | 'overdue' | 'waiting' | 'clear' | 'all';
+export function filterClients<T extends Pick<ClientLifeView, 'changes' | 'commitments' | 'due'>>(rows: readonly T[], queue: ClientQueue): T[] {
+  if (queue === 'all') return [...rows];
+  const overdue = (x: T) => x.due.some((d) => d.overdueDays > 0);
+  const waiting = (x: T) => x.changes.some((c) => c.status === 'proposed');
+  const attention = (x: T) => overdue(x) || waiting(x) || x.commitments.some((c) => c.state === 'overdue');
+  if (queue === 'overdue') return rows.filter(overdue);
+  if (queue === 'waiting') return rows.filter(waiting);
+  return rows.filter((x) => attention(x) === (queue === 'attention'));
 }
 
 const ymd = (t: number) => new Date(t).toISOString().slice(0, 10);

@@ -371,7 +371,7 @@ export const makeWorld: MakeWorld = (s: RunSettings): OutsideWorld => {
     }
     if (ccy === 'INR' && l.mode === 'road' && LOC[l.from]?.country === 'IN') {
       const sub = lines.reduce((a, x) => a + x.amount, 0);
-      lines.push({ n: lines.length + 1, code: 'TAX', description: 'GST 12% (GTA)', ref, amount: r2(sub * 0.12) });
+      lines.push({ n: lines.length + 1, code: 'TAX', description: 'GST 18% (GTA)', ref, amount: r2(sub * 0.18) });
     }
     const inv: Invoice = { id: invoiceId(sh.id, seq), partyId: l.partyId, number, date: d.at, ccy, lines, total: r2(lines.reduce((a, x) => a + x.amount, 0)) };
     const dup: Invoice | undefined = twice ? { ...inv, id: `${inv.id}D`, number: `${number}-A`, date: d.dupAt } : undefined;

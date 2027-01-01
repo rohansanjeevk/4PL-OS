@@ -25,6 +25,7 @@
 // passage and number is checked against the document, and nothing is saved until a person approves it.
 // It is in clientcontractread.ts and the review in clientreview.ts: the kernel does not need either at the start (#1392).
 import type { KernelEvent, Mode, ShipmentState } from './types';
+import { numberFormat } from './intl';
 import { canonicalRef } from './ref';
 import { MergedMap, contractsInForce, mergedIds } from './mergedids';
 import { cleanClocks, shipSla, type ClockTerms } from './sla';
@@ -255,7 +256,7 @@ export const renewalText = (r: Renewal) =>
         : `Notice deadline in ${r.days} days`;
 
 // ---------- wording shared by the review and the reader ----------
-export const inr = (v: number) => `₹${v.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+export const inr = (v: number) => `₹${numberFormat('en-IN', { maximumFractionDigits: 0 }).format(v)}`;
 export const hrs = (h: number) => (h >= 48 ? `${(h / 24).toFixed(1).replace(/\.0$/, '')} days` : `${Math.round(h * 10) / 10} hours`);
 
 /** Events this module reads, for the type union. */

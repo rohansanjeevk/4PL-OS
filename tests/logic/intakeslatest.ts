@@ -50,7 +50,7 @@ ok('parseWhen refuses impossible and unreadable dates',
 // --- resolveLocation ---
 ok('location resolves by id, code and name, case and space aside',
   resolveLocation('INNSA') === 'INNSA' && resolveLocation(' innsa ') === 'INNSA' &&
-  resolveLocation('Nhava Sheva') === 'INNSA' && resolveLocation('Mumbai') === 'BOM');
+  resolveLocation('Nhava Sheva') === 'INNSA' && resolveLocation('Mumbai airport') === 'BOM' && resolveLocation('Mumbai') === undefined);
 ok('location aliases land on their places',
   resolveLocation('JNPT') === 'INNSA' && resolveLocation('Gurgaon') === 'GGN' &&
   resolveLocation('Bengaluru') === 'BLR' && resolveLocation('Pune') === 'PNQ');
@@ -111,9 +111,9 @@ ok('template detection needs its own headers',
   const g = genericCandidate(
     { Ref: ' ABC ', Status: 'arrived', When: '13-12-2026', At: '10:00', Where: 'Mumbai', Kind: 'ETA' }, 7,
     { ref: 'Ref', refType: 'shipment', code: 'Status', at: 'When', time: 'At', location: 'Where', classifier: 'Kind' });
-  ok('generic mapping trims the reference, resolves place and zone, and reads ETA as an estimate',
-    g.ref === 'ABC' && g.code === 'ARRIVED' && g.location === 'BOM' && g.classifier === 'EST' &&
-    g.at === Date.UTC(2026, 11, 13, 4, 30));
+  ok('generic mapping leaves an ambiguous city and its local time unresolved',
+    g.ref === 'ABC' && g.code === 'ARRIVED' && g.location === undefined && g.classifier === 'EST' &&
+    g.at === undefined);
   const bare = genericCandidate({}, 8, { ref: 'Ref', refType: 'lr', code: 'Status', at: 'When' });
   ok('generic mapping of an empty row is an included blank candidate, not a crash',
     bare.ref === '' && bare.code === undefined && bare.at === undefined && bare.classifier === 'ACT' && bare.include);

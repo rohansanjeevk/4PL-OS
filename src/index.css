@@ -126,6 +126,11 @@ button { font: inherit; color: inherit; }
   :where(th, td):where(:not(:empty, [colspan])) { min-width: 4.25rem; padding-right: 8px; }
   /* the look switch sits at the end of the search box's row (ui/LookSwitch.tsx, #1506) */
   header > button:first-child:has(+ * [data-look-switch]) { margin-right: 34px; }
+  /* Morning round (#1470): acting controls are thumb-sized on a phone; desk widths keep their compact height. */
+  main[data-route='exceptions'] :where(button, select, input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='hidden'])),
+  main[data-route='mywork'] :where(button, select, input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='hidden'])),
+  main[data-route='ops'] :where(button, select, input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='hidden'])),
+  main[data-route='shipments'] :where(button, select, input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='hidden'])) { min-height: 44px !important; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 /* Motion. Entrances only, over in a third of a second, and nothing waits for them: what arrives can be clicked from its

@@ -1,0 +1,3 @@
+## News to check: filter the leads list by queue (#2044)
+
+The waiting leads in Radar → News to check now filter to several sources, one source, with a free-model note, or all leads, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the filter buttons carry distinct Queue: accessible names that do not substring-match other controls in the section. The rule is defined once in `kernel/worldnews.ts` (`filterLeads`), using the same source count and free-model note each lead row states, so filter and rows never disagree; several-sources and one-source partition the leads. No metrics or README change; no new events; grouping, confirming and dismissing are unchanged.

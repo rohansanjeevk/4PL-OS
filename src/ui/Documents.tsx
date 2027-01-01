@@ -12,10 +12,11 @@ import { useKernel } from '@/kernel/kernel';
 import { AiError, getSample } from '@/kernel/ai';
 import { readDocWithClaude, readPdf } from '@/kernel/aitasks';
 import { sha256 } from '@/kernel/chain';
-import { DOC_LABEL, FIELD_LABEL, mismatches, readDocByRules, sampleDoc, type Doc, type DocKind, type FieldKey, type Mismatch } from '@/kernel/docs';
+import { DOC_LABEL, FIELD_LABEL, filterMismatches, mismatches, readDocByRules, sampleDoc, type Doc, type DocKind, type FieldKey, type Mismatch, type MismatchQueue } from '@/kernel/docs';
 import { hsReviewProblem, type HsReviewReason } from '@/kernel/docEvidence';
 import type { ShipmentState } from '@/kernel/types';
 import { Btn, Chevron, cx, Waiting } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -26,7 +27,14 @@ export function Documents({ s, canWrite }: { s: ShipmentState; canWrite: boolean
   const docs = k.docs.get(s.id) ?? [];
   const mm = mismatches(s, docs, k.docDecisions);
   const [adding, setAdding] = useState(false);
-  const open = mm.filter((m) => !m.decided);
+  const [queue, setQueue] = useState<MismatchQueue>('all');
+  const open = filterMismatches(mm, 'to-settle');
+  const queueOptions: QueueOption<MismatchQueue>[] = ([
+    ['to-settle', 'To settle', 'Queue: document differences to settle'],
+    ['settled', 'Settled', 'Queue: settled document differences'],
+    ['all', 'All differences', 'Queue: every document difference'],
+  ] as const).map(([v, label, aria]) => [v, label, aria, filterMismatches(mm, v).length]);
+  const shown = queueShown(mm, filterMismatches(mm, queue), queueOptions.map((o) => o[3]));
   return (
     <div className="space-y-3 px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -44,8 +52,10 @@ export function Documents({ s, canWrite }: { s: ShipmentState; canWrite: boolean
       {mm.length > 0 && (
         <section>
           <h3 className="text-[12.5px] font-semibold">Differences</h3>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={mm.length} shown={shown.length} groupLabel="Filter document differences by queue" countTestId="difference-queue-count" className="mt-1" />
+          {!shown.length && <p className="mt-2 text-muted">No differences in this queue.</p>}
           <ul className="mt-1 space-y-1.5">
-            {mm.map((m) => (
+            {shown.map((m) => (
               <MismatchRow key={`${m.docId}|${m.field}`} s={s} m={m} canWrite={canWrite} />
             ))}
           </ul>

@@ -22,18 +22,20 @@ import { parseSchedule, describe } from './freetime';
 import type { ShipmentState } from './types';
 import type { CardState, ChargeCode, InvoiceState, LegContract, LineMatch, RateCard } from './audit';
 import { CHARGE_LABEL, gateOut } from './audit';
-import { exactMoney } from './intl';
+import { dateFormat, exactMoney } from './intl';
 import type { Gate } from './surcharges';
 import { deliveryCaptures } from './podlink';
 import { LOC, PARTY } from './ref';
 import { newNumbers } from './briefing';
 
 
+const r2 = (v: number) => Math.round(v * 100) / 100;
 /** The lines a dispute is about: the same set the dispute dialog and the overbilled total use. */
 export const FLAGGED = new Set(['over', 'included', 'unexpected', 'duplicate']);
 export const flaggedLines = (inv: InvoiceState) => inv.matches.filter((m) => FLAGGED.has(m.status));
-
-const r2 = (v: number) => Math.round(v * 100) / 100;
+const disputedOn = (m: LineMatch) => r2(Math.max(0, m.variance));
+/** What a dispute of this invoice asks back: the letter's total, and the figure on the button that opens it (#1589). */
+export const disputedTotal = (inv: InvoiceState) => r2(flaggedLines(inv).reduce((a, m) => a + disputedOn(m), 0));
 
 export interface PackTime {
   label: string;
@@ -111,7 +113,7 @@ export interface PackContext {
 /** A time in the place's own time zone, with its name; India time when the place is unknown. */
 export function when(t: number, loc?: string): string {
   const l = loc ? LOC[loc] : undefined;
-  const f = new Intl.DateTimeFormat('en-GB', { timeZone: l?.tz ?? 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  const f = dateFormat('en-GB', { timeZone: l?.tz ?? 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
   return `${f.format(t)} ${l ? `${l.name} local time` : 'India time'}`;
 }
 const dayFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
@@ -196,7 +198,7 @@ export function buildPack(inv: InvoiceState, ctx: PackContext): DisputePack {
   const lines: PackLine[] = [];
   for (const m of flaggedLines(inv)) {
     // what is payable is what is left, so the three amounts add up as printed (#1574)
-    const disputed = r2(Math.max(0, m.variance));
+    const disputed = disputedOn(m);
     const line: PackLine = { n: m.n, code: m.code, description: m.description, ref: m.ref, status: m.status, billed: m.amount, payable: r2(m.amount - disputed), disputed, why: m.why, times: [], missing: [] };
     lines.push(line);
     const s = m.shipmentId ? ctx.shipments.get(m.shipmentId) : undefined;
@@ -273,7 +275,7 @@ export function buildPack(inv: InvoiceState, ctx: PackContext): DisputePack {
     partyId: inv.partyId,
     date: inv.date,
     ccy: inv.ccy,
-    amount: +lines.reduce((a, l) => a + l.disputed, 0).toFixed(2),
+    amount: disputedTotal(inv),
     lines,
     attached,
     missing: lines.flatMap((l) => l.missing.map((what) => ({ line: l.n, what }))),
@@ -392,3 +394,13 @@ export function packManifest(p: DisputePack): string {
   );
 }
 
+
+/** The dispute-pack evidence queues (#2018): by the missing, proof-of-delivery and passage facts each line states. */
+export type PackLineQueue = 'attention' | 'complete' | 'pod' | 'passage' | 'all';
+export function filterPackLines<T extends Pick<PackLine, 'missing' | 'passage' | 'pod'>>(rows: readonly T[], queue: PackLineQueue): T[] {
+  if (queue === 'all') return [...rows];
+  if (queue === 'attention') return rows.filter((l) => l.missing.length > 0);
+  if (queue === 'complete') return rows.filter((l) => l.missing.length === 0);
+  if (queue === 'pod') return rows.filter((l) => !!l.pod);
+  return rows.filter((l) => !!l.passage);
+}

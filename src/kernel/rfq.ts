@@ -118,6 +118,17 @@ export interface RfqState extends Rfq {
   cancelled?: { by: string; at: number; reason: string };
 }
 
+export type TenderQueue = 'all' | 'open' | 'uncovered' | 'dueSoonUncovered' | 'finished';
+/** One queue at a time (#1846): uncovered and due-soon mean what the lane-tender summary counts. */
+export function filterTenders<T extends Pick<RfqState, 'status' | 'dueAt' | 'lanes' | 'bids'>>(tenders: readonly T[], queue: TenderQueue, now: number): T[] {
+  const uncovered = (t: T) => t.status === 'open' && t.lanes.some((l) => !t.bids.some((b) => b.laneKey === l.key));
+  if (queue === 'open') return tenders.filter((t) => t.status === 'open');
+  if (queue === 'uncovered') return tenders.filter(uncovered);
+  if (queue === 'dueSoonUncovered') return Number.isFinite(now) ? tenders.filter((t) => uncovered(t) && t.dueAt >= now && t.dueAt - now <= 7 * D) : [];
+  if (queue === 'finished') return tenders.filter((t) => t.status !== 'open');
+  return [...tenders];
+}
+
 export const laneKey = (mode: Mode, from: string, to: string) => `${mode}|${from}|${to}`;
 export const bidId = (rfqId: string, partyId: string, lk: string, at: number) => `bid:${rfqId}:${partyId}:${lk}:${at}`;
 

@@ -12,7 +12,7 @@ import { allowedText, extrasFor, fuelLine, projectDiesel, type DieselPrice, type
 import type { FamilyId } from './eventfamily';
 import { NO_MERGES, mergedIds, type MergedIds } from './mergedids';
 import { foldCards } from './mergedcards';
-import { exactMoney, numberFormat } from './intl';
+import { exactMoney, numberFormat, rateMoney } from './intl';
 
 // ---------- types ----------
 export type ChargeCode = 'BASE' | 'FUEL' | 'THC' | 'DO' | 'DOC' | 'DEMURRAGE' | 'STORAGE' | 'DETENTION' | 'TAX' | 'OTHER' | 'LOADING' | 'UNLOADING' | 'STOP' | 'TOLL' | 'ETS' | 'FUELEU';
@@ -101,7 +101,8 @@ export type AuditEvent =
   | { type: 'INVOICE_LINE_OVERRIDE'; invoiceId: string; line: number; reason: string }
   | { type: 'INVOICE_APPROVED'; invoiceId: string; amount: number; note?: string }
   | ({ type: 'INVOICE_DISPUTED'; invoiceId: string; lines: number[]; amount: number; note: string } & Partial<import('./dispute').DisputeRecord>)
-  | { type: 'DISPUTE_SETTLED'; invoiceId: string; credit: number; note?: string }
+  /** `ref` is the credit note's number, when the person had it (#1605) */
+  | { type: 'DISPUTE_SETTLED'; invoiceId: string; credit: number; note?: string; ref?: string }
   | { type: 'INVOICE_EXPORTED'; invoiceIds: string[]; batch: string }
   /** how far a billed line may sit from the contract, per charge (#1219); admin only. The whole set each time */
   | { type: 'AUDIT_TOLERANCE_SET'; tolerances: Tolerances };
@@ -390,13 +391,13 @@ export function legContract(s: ShipmentState, legSeq: number, cards: Map<string,
     out.source = 'ratecard';
     const per = card.base[priced!];
     const qty = lcl ? +wm.toFixed(2) : card.basis === 'kg' ? s.plan.weightKg : card.basis === 'pallet-day' ? Math.max(1, Number(leg.details.pallets ?? 10)) * Math.max(1, Math.round((leg.milestones[leg.milestones.length - 1].plannedAt - leg.milestones[0].plannedAt) / D)) : units;
-    out.expected.push({ code: 'BASE', amount: per * qty, ccy: card.ccy, why: `Rate card v${card.version}: ${exactMoney(per, card.ccy, 4)} per ${lcl ? 'W/M' : card.basis === 'kg' ? 'kg' : card.basis === 'container' ? eqType : card.basis} × ${qty.toLocaleString('en-IN')}` });
+    out.expected.push({ code: 'BASE', amount: per * qty, ccy: card.ccy, why: `Rate card v${card.version}: ${rateMoney(per, card.ccy)} per ${lcl ? 'W/M' : card.basis === 'kg' ? 'kg' : card.basis === 'container' ? eqType : card.basis} × ${qty.toLocaleString('en-IN')}` });
     for (const c of card.charges) {
       if (leg.mode === 'ocean' && (c.code === 'DEMURRAGE' || c.code === 'DETENTION')) continue;
       if (lcl && c.per === 'container') continue;
       if (card.fuel && c.code === 'FUEL') continue; // the fuel clause replaces a flat fuel charge (#387)
       const q = c.per === 'container' ? units : c.per === 'kg' ? s.plan.weightKg : 1;
-      out.expected.push({ code: c.code, amount: c.amount * q, ccy: c.ccy, why: `Rate card v${card.version}: ${exactMoney(c.amount, c.ccy, 4)} per ${c.per}${q > 1 ? ` × ${q.toLocaleString('en-IN')}` : ''}` });
+      out.expected.push({ code: c.code, amount: c.amount * q, ccy: c.ccy, why: `Rate card v${card.version}: ${rateMoney(c.amount, c.ccy)} per ${c.per}${q > 1 ? ` × ${q.toLocaleString('en-IN')}` : ''}` });
     }
   }
   // said in the invoice check, and so in no letter: a line with no evidence is not disputed
@@ -518,6 +519,8 @@ export interface InvoiceState extends Invoice {
   credit?: number;
   exportBatch?: string;
   duplicateOf?: string;
+  /** every line of it, tax and all, is on this earlier invoice under another number: the whole bill is billed twice (#1636) */
+  repeatOf?: string;
   usesCardsBy: { by: string; at: number }[];
 }
 
@@ -683,6 +686,38 @@ export function projectAudit(events: KernelEvent[], shipments: Map<string, Shipm
 /** The GST rates a carrier's freight invoice can carry, percent: goods transport and other logistics services. */
 export const GST_RATES = [5, 12, 18];
 /**
+ * 12% ended for goods transport agencies on 22 September 2025, when the rate for one that charges the tax itself went from 6 + 6 to
+ * 9 + 9% (Notification No. 15/2025-Central Tax (Rate), 17 September 2025, serial 9 (iii)(b)). 5% stays for one that takes no input credit
+ * (serial 9 (iii)(a)) and for goods by sea (Notification No. 11/2017-Central Tax (Rate), serial 9 (ii)). Shipping lines'
+ * published India charge lists say "subject to GST @ 18%" beside terminal and handling charges, and a Directorate General of Shipping paper
+ * puts port services at 18%, so a sea invoice usually has both. This is what is usual, not a ruling: what fits none of it is only asked about.
+ */
+const GST_12_ENDED = Date.UTC(2025, 8, 21, 18, 30); // midnight in India
+/** The rates freight could usually carry on a day. */
+export const gstRatesOn = (date: number) => GST_RATES.filter((r) => r !== 12 || date < GST_12_ENDED);
+type Billed = readonly { code: ChargeCode; amount: number }[];
+const taxOn = (lines: Billed) => lines.reduce((a, l) => a + (l.code === 'TAX' ? l.amount : 0), 0);
+/** The usual ways GST is worked on a freight invoice, and the tax each comes to: one rate on everything, or freight and the rest apart. */
+function gstWays(lines: Billed, date: number): { tax: number; pct: number | null; text: string }[] {
+  const sum = (f: (c: ChargeCode) => boolean) => lines.reduce((a, l) => a + (l.code !== 'TAX' && f(l.code) ? l.amount : 0), 0);
+  const all = sum(() => true);
+  const rates = gstRatesOn(date);
+  const out: { tax: number; pct: number | null; text: string }[] = rates.map((r) => ({ tax: (all * r) / 100, pct: r, text: `GST ${r}% on freight of ${exactMoney(all, 'INR')}` }));
+  // a fuel surcharge is taxed with the freight, or as a charge of its own
+  for (const low of new Set([sum((c) => c === 'BASE'), sum((c) => c === 'BASE' || c === 'FUEL')])) {
+    if (!(low > 0 && low < all)) continue;
+    const said = (f: number, o: number) => `GST ${f ? `${f}%` : 'at nil'} on freight of ${exactMoney(low, 'INR')} and ${o ? `${o}%` : 'nil'} on other charges of ${exactMoney(all - low, 'INR')}`;
+    // the rest is at 18%, or a cost passed on with no tax; freight at nil is on reverse charge
+    for (const [f, o] of [...rates.filter((r) => r !== 18).map((r) => [r, 18]), [0, 18], ...rates.map((r) => [r, 0])]) out.push({ tax: (low * f + (all - low) * o) / 100, pct: null, text: said(f, o) });
+  }
+  return out;
+}
+/** The way an invoice's GST was worked when it is a usual one: its rate, or null for more than one on the invoice. Undefined when none fits. */
+export function gstWay(lines: Billed, date: number, slack = 50): { pct: number | null; text: string } | undefined {
+  const tax = taxOn(lines);
+  return gstWays(lines, date).filter((w) => Math.abs(tax - w.tax) <= Math.max(slack, w.tax * 0.005)).sort((a, b) => Number(a.pct == null) - Number(b.pct == null) || Math.abs(tax - a.tax) - Math.abs(tax - b.tax))[0];
+}
+/**
  * GST on a carrier invoice (#477). A carrier set up as reverse charge bills no GST (the team pays it itself), so any
  * tax it bills would be paid twice. Otherwise, on a rupee invoice, the tax as a share of the freight must sit at one
  * of the GST rates; anything else (tax on the wrong base, a rate that is no rate) goes to review. The check sits on
@@ -696,12 +731,17 @@ function taxLine(inv: InvoiceState, ln: InvoiceLine, base: LineMatch, partyOf: P
   const tax = taxLines.reduce((a, l) => a + l.amount, 0);
   const freight = inv.lines.filter((l) => l.code !== 'TAX').reduce((a, l) => a + l.amount, 0);
   if (freight <= 0 || tax <= 0) return { ...base, status: 'pass', why: 'No freight to check the tax against' };
-  const pct = (tax / freight) * 100;
-  const rate = GST_RATES.reduce((b, r) => (Math.abs(r - pct) < Math.abs(b - pct) ? r : b), GST_RATES[0]);
-  const exp = (freight * rate) / 100;
-  const v = tax - exp;
-  if (Math.abs(v) <= Math.max(50, exp * 0.005)) return { ...base, status: 'ok', expected: +ln.amount.toFixed(2), variance: 0, why: `GST ${rate}% on freight of ${exactMoney(freight, 'INR')}` };
-  return { ...base, status: v > 0 ? 'over' : 'under', expected: +(ln.amount - v).toFixed(2), variance: +v.toFixed(2), why: `GST billed is ${pct.toFixed(2)}% of the freight on this invoice (${exactMoney(tax, 'INR')} on ${exactMoney(freight, 'INR')}); at ${rate}% it would be ${exactMoney(exp, 'INR')}` };
+  const way = gstWay(inv.lines, inv.date);
+  if (way) return { ...base, status: 'ok', expected: +ln.amount.toFixed(2), variance: 0, why: way.text };
+  const said = `GST billed is ${((tax / freight) * 100).toFixed(2)}% of the freight on this invoice (${exactMoney(tax, 'INR')} on ${exactMoney(freight, 'INR')})`;
+  const most = (freight * 18) / 100;
+  // more than the highest rate on everything is over, whatever the charges are
+  if (tax > most) return { ...base, status: 'over', expected: +(ln.amount - (tax - most)).toFixed(2), variance: +(tax - most).toFixed(2), why: `${said}; at 18% it would be ${exactMoney(most, 'INR')}` };
+  // anything else is a question: the invoice does not say which charge is at which rate
+  const ways = gstWays(inv.lines, inv.date).sort((x, y) => x.tax - y.tax);
+  const near = ways.filter((w) => w.tax < tax).pop() ?? ways[0];
+  const off = +(tax - near.tax).toFixed(2);
+  return { ...base, status: 'no-evidence', variance: off, why: `The tax doesn’t match any usual rate. ${said}; ${near.text} would be ${exactMoney(near.tax, 'INR')}, ${exactMoney(Math.abs(off), 'INR')} ${off > 0 ? 'less' : 'more'}` };
 }
 
 /** Who a carrier is, for the match's words and the reverse charge check; the team's reference data unless told otherwise. */
@@ -735,6 +775,11 @@ export function makeContractFor(
   };
 }
 
+/** Two bills with the same charges at the same amounts, in any order. */
+const sameBill = (a: Billed, b: Billed) => {
+  const key = (ls: Billed) => ls.map((l) => `${l.code}|${l.amount.toFixed(2)}`).sort().join(' ');
+  return a.length > 0 && key(a) === key(b);
+};
 export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?: PartyLookup } = {}) {
   const { cards, invoices, flow, loads, evidence, archived, ids = NO_MERGES } = p;
   const shipments = withArchived(p.shipments, archived);
@@ -774,6 +819,7 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
     else if (seenNumber.has(numKey)) inv.duplicateOf = seenNumber.get(numKey);
     else seenNumber.set(numKey, inv.id);
     const used = new Set<string>();
+    const firsts = new Set<string>(); // the invoices that billed this one's charges before it
     const until = decidedAt.get(inv.id) ?? Infinity;
     const inForce = settings.filter((x) => x.at <= until);
     const setting = inForce[inForce.length - 1];
@@ -793,6 +839,7 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
       if (c.card && c.source === 'ratecard') used.add(`${c.card.publishedBy}|${c.card.publishedAt}`);
       const bk = `${sid}|${leg.seq}|${ln.code}`;
       const first = billed.get(bk);
+      if (first && first !== inv.id) firsts.add(first);
       if (first && first !== inv.id) return { ...base, shipmentId: sid, legSeq: leg.seq, status: 'duplicate', variance: ln.amount, why: `Already billed on invoice ${invoices.get(first)?.number}` };
       billed.set(bk, inv.id);
       const exp = c.expected.find((x) => x.code === ln.code);
@@ -821,6 +868,12 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
       if (ov?.has(ln.n)) m = { ...m, status: 'accepted', override: ov.get(ln.n) };
       return m;
     });
+    // a bill sent again under another number would be paid again in full, so its tax is billed twice with it
+    const twin = firsts.size === 1 ? invoices.get([...firsts][0]) : undefined;
+    if (twin && sameBill(inv.lines, twin.lines) && inv.matches.every((m) => m.status === 'duplicate' || (m.code === 'TAX' && m.status !== 'accepted'))) {
+      inv.repeatOf = twin.id;
+      inv.matches = inv.matches.map((m) => (m.code === 'TAX' ? { ...m, status: 'duplicate', expected: undefined, variance: m.amount, why: `Already billed on invoice ${twin.number}` } : m));
+    }
     if (archived.size) for (const m of inv.matches) if (m.shipmentId && archived.has(m.shipmentId)) m.archived = true;
     // POD hold
     for (const sid of new Set(inv.matches.map((m) => m.shipmentId).filter(Boolean) as string[])) {
@@ -889,21 +942,43 @@ export interface AccrualRow {
   state: 'accrue' | 'invoiced';
 }
 export function accruals(shipments: Map<string, ShipmentState>, contractFor: (sid: string, seq: number) => LegContract, invoices: InvoiceState[]): AccrualRow[] {
+  // the FX rates once for the whole call (#1472): conv asked for both rates again on every
+  // non-rupee charge, and at 10,000 shipments the expected charges are some 75,000 of them.
+  // The arithmetic per charge is conv's own, in the same order, so every figure is identical.
+  const inrRate = fxRate('INR');
+  const usdRate = fxRate('USD');
+  const eurRate = fxRate('EUR');
+  const toInr = (v: number, ccy: Ccy) => (ccy === 'INR' ? v : (v * (ccy === 'USD' ? usdRate : eurRate)) / inrRate);
   const approved = new Map<string, number>();
   for (const inv of invoices)
     if (inv.status === 'Approved' || inv.status === 'Exported')
-      for (const m of inv.matches) if (m.shipmentId && m.legSeq) approved.set(`${m.shipmentId}|${m.legSeq}`, (approved.get(`${m.shipmentId}|${m.legSeq}`) ?? 0) + conv(m.amount, inv.ccy, 'INR'));
+      for (const m of inv.matches)
+        if (m.shipmentId && m.legSeq) {
+          const key = `${m.shipmentId}|${m.legSeq}`;
+          approved.set(key, (approved.get(key) ?? 0) + toInr(m.amount, inv.ccy));
+        }
   const rows: AccrualRow[] = [];
+  const months = new Map<number, string>(); // each month word kept for the call: a handful cover every row
   for (const s of shipments.values()) {
     for (const l of s.legs) {
-      if (!l.milestones.some((m) => m.act != null)) continue;
+      let started = false;
+      for (const m of l.milestones)
+        if (m.act != null) {
+          started = true;
+          break;
+        }
+      if (!started) continue;
       const c = contractFor(s.id, l.seq);
       if (c.source === 'none') continue;
-      const exp = c.expected.reduce((a, x) => a + conv(x.amount, x.ccy, 'INR'), 0);
-      const inv = approved.get(`${s.id}|${l.seq}`) ?? 0;
+      let exp = 0;
+      for (const x of c.expected) exp += x.ccy === 'INR' ? x.amount : (x.amount * (x.ccy === 'USD' ? usdRate : eurRate)) / inrRate;
+      const inv = approved.size ? (approved.get(`${s.id}|${l.seq}`) ?? 0) : 0;
       const t = l.milestones[l.milestones.length - 1].act ?? s.predictedEta;
       const d = new Date(t);
-      rows.push({ shipmentId: s.id, legSeq: l.seq, partyId: l.partyId, month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, expectedInr: exp, invoicedInr: inv, state: inv > 0 ? 'invoiced' : 'accrue' });
+      const mk = d.getFullYear() * 12 + d.getMonth();
+      let month = months.get(mk);
+      if (month == null) months.set(mk, (month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`));
+      rows.push({ shipmentId: s.id, legSeq: l.seq, partyId: l.partyId, month, expectedInr: exp, invoicedInr: inv, state: inv > 0 ? 'invoiced' : 'accrue' });
     }
   }
   return rows;
@@ -956,7 +1031,7 @@ export function simInvoices(shipments: Map<string, ShipmentState>, contractFor: 
       }
       if (ccy === 'INR' && l.mode === 'road' && LOC[l.from].country === 'IN') {
         const sub = lines.reduce((a, x) => a + x.amount, 0);
-        lines.push({ n: lines.length + 1, code: 'TAX', description: 'GST 12% (GTA)', ref, amount: +(sub * 0.12).toFixed(2) });
+        lines.push({ n: lines.length + 1, code: 'TAX', description: 'GST 18% (GTA)', ref, amount: +(sub * 0.18).toFixed(2) });
       }
       const inv: Invoice = { id: `I${hash(`inv:${s.id}:${l.seq}`).slice(0, 9).toUpperCase()}`, partyId: l.partyId, number: `${party.code}-${String(Math.floor(r() * 9e6) + 1e6)}`, date, ccy, lines, total: +lines.reduce((a, x) => a + x.amount, 0).toFixed(2) };
       out.push(inv);

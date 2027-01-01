@@ -129,5 +129,17 @@ ok('an archived shipment’s events are put back, once each', (() => {
   return log.length === arrivals.length && JSON.stringify(scoreClaims(log, 'sandbox', later)) === JSON.stringify(a);
 })());
 ok('everything known has an outcome that is known: right and wrong always carry what happened', full.filter((x) => x.fate.state === 'right' || x.fate.state === 'wrong').every((x) => x.fate.why.length > 5) && full.some((x) => x.fate.state === 'unknown'));
+// the log is gathered in one pass (#1472): a log out of recorded order is sorted and gathered
+// again, and live or not-yet-recorded events interleaved in it are cut, either way scoring
+// exactly as the ordered log does — every kind of claim above is in `all`
+ok('a reversed or shuffled log scores exactly as the ordered log', (() => {
+  const shuffled = all.map((e, i) => [(i * 37) % all.length, e] as const).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+  return JSON.stringify(scoreClaims([...all].reverse(), 'sandbox', later)) === JSON.stringify(full) && JSON.stringify(scoreClaims(shuffled, 'sandbox', later)) === JSON.stringify(full);
+})());
+ok('live and future events interleaved in the log are cut, scoring unchanged', (() => {
+  const future = { ...arrivals[0], id: 'future', recordedAt: later + D } as KernelEvent;
+  const mixed = [future, ...live, ...all.slice(0, 40), future, ...all.slice(40), ...live];
+  return JSON.stringify(scoreClaims(mixed, 'sandbox', later)) === JSON.stringify(full);
+})());
 ok('each row says what counts as right, and the gaps are listed with a reason', ROWS.every((r) => r.right.length > 20) && NOT_SCORED.length > 0 && NOT_SCORED.every((x) => x.why.length > 20));
 done();

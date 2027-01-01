@@ -4,11 +4,12 @@ import type { Filter } from '@/kernel/analytics';
 import { CLIENT, LOC, MODE_LABEL, PARTY } from '@/kernel/ref';
 import type { Mode } from '@/kernel/types';
 import {
-  DEFAULT_ASSUMPTIONS, TDABC_ACTIVITIES, TDABC_LABEL, TDABC_UNIT, profileGroups, projectTdabc, rateErrors,
-  serveGroups, serveRows, tdabcRows, tdabcWhatIf, whaleCurve, type ActivityRate, type GroupBy,
+  DEFAULT_ASSUMPTIONS, TDABC_ACTIVITIES, TDABC_LABEL, TDABC_UNIT, filterServeGroups, profileGroups, projectTdabc, rateErrors,
+  serveGroups, serveRows, tdabcRows, tdabcWhatIf, whaleCurve, type ActivityRate, type GroupBy, type ServeQueue,
 } from '@/kernel/costserve';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 const inr = (v: number) => (v < 0 ? '−' : '') + (Math.abs(v) >= 1e7 ? `₹${(Math.abs(v) / 1e7).toFixed(2)} cr` : Math.abs(v) >= 1e5 ? `₹${(Math.abs(v) / 1e5).toFixed(1)} lakh` : `₹${Math.round(Math.abs(v)).toLocaleString('en-IN')}`);
 const pct = (v: number | null) => (v == null ? '—' : `${(v * 100).toFixed(1)}%`);
@@ -26,6 +27,7 @@ export function CostServeView({ f }: { f: Filter }) {
   const k = useKernel();
   const ui = useUi();
   const [by, setBy] = useState<GroupBy>('client');
+  const [queue, setQueue] = useState<ServeQueue>('all');
   const [a, setA] = useState(DEFAULT_ASSUMPTIONS);
   const tdabc = useMemo(() => projectTdabc(k.events), [k.events]);
   const [draftRates, setDraftRates] = useState<ActivityRate[] | null>(null);
@@ -53,6 +55,14 @@ export function CostServeView({ f }: { f: Filter }) {
     [data.rows, tdabc.rates, minOrder, consolidate, service],
   );
   const groups = useMemo(() => serveGroups(data.rows, by, a.targetMargin), [data.rows, by, a.targetMargin]);
+  const queueOptions: readonly QueueOption<ServeQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: groups needing attention', filterServeGroups(groups, 'attention').length],
+    ['losing', 'Shipments at a loss', 'Queue: groups with shipments at a loss', filterServeGroups(groups, 'losing').length],
+    ['below', 'Below target', 'Queue: groups that must reprice', filterServeGroups(groups, 'below').length],
+    ['atTarget', 'At or above target', 'Queue: groups already at the target', filterServeGroups(groups, 'atTarget').length],
+    ['all', 'All groups', 'Queue: every group', groups.length],
+  ];
+  const shownGroups = queueShown(groups, filterServeGroups(groups, queue), queueOptions.map((o) => o[3]));
   const credits = useMemo(() => {
     const m = new Map<string, number>();
     for (const i of k.clientInvoices) for (const c of i.credits) if (c.status === 'approved' && (c.decidedAt ?? 0) >= f.from && (c.decidedAt ?? 0) < f.to) m.set(i.clientId, (m.get(i.clientId) ?? 0) + c.amountInr);
@@ -100,8 +110,12 @@ export function CostServeView({ f }: { f: Filter }) {
           Activity times and rates: {tdabc.setByAdmin ? 'set by an admin, with sources below' : 'stated assumptions until an admin sets them below'}.
         </span>
       </div>
+      {groups.length > 0 && (
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={groups.length} shown={shownGroups.length} groupLabel="Cost-to-serve group queue" className="mt-3" />
+      )}
+      {groups.length > 0 && shownGroups.length === 0 && <p className="mt-2 text-[12.5px] text-muted">No groups in this queue.</p>}
       <div className="max-lg:overflow-x-auto">
-      <table className="mt-2 w-full" aria-label="Cost to serve by group">
+      <table className="mt-2 w-full max-sm:min-w-[980px]" aria-label="Cost to serve by group">
         <thead className="text-left text-[11.5px] text-muted">
           <tr className="border-b border-line">
             <th className="py-1 font-normal capitalize">{by}</th>
@@ -119,7 +133,7 @@ export function CostServeView({ f }: { f: Filter }) {
           </tr>
         </thead>
         <tbody>
-          {groups.map((g) => (
+          {shownGroups.map((g) => (
             <tr key={g.key} className="tnum border-b border-line2">
               <td className="py-1.5">{name(by, g.key)}</td>
               <td className="text-right">

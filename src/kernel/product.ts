@@ -81,7 +81,32 @@ export interface ProductMaster {
 const inRange = (x: unknown, lo: number, hi: number) => typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi;
 const isInt = (x: unknown, lo: number, hi: number) => inRange(x, lo, hi) && Number.isInteger(x);
 /** True when the item gives a whole package size. */
-export const hasSize = (p: Product) => p.l != null && p.w != null && p.h != null;
+export const hasSize = (p: Pick<Product, 'l' | 'w' | 'h'>) => p.l != null && p.w != null && p.h != null;
+
+/** The queues the Items list filters by (#2066): needs attention is no package size on file (the
+ *  planner packs it on a guess) or no gross weight; handling marked is this side up, fragile or
+ *  not for stacking, the same facts each row states. Needs attention and size-and-weight-on-file
+ *  partition the list, and an item can be both no size and no weight. */
+export type ProductQueue = 'attention' | 'nosize' | 'noweight' | 'handling' | 'complete' | 'all';
+export function filterProducts<T extends Pick<Product, 'l' | 'w' | 'h' | 'grossKg' | 'maxStack' | 'thisSideUp' | 'fragile'>>(items: readonly T[], queue: ProductQueue): T[] {
+  if (queue === 'all') return [...items];
+  return items.filter((p) => {
+    const noSize = !hasSize(p);
+    const noWeight = p.grossKg == null;
+    switch (queue) {
+      case 'attention':
+        return noSize || noWeight;
+      case 'nosize':
+        return noSize;
+      case 'noweight':
+        return noWeight;
+      case 'handling':
+        return !!p.thisSideUp || !!p.fragile || p.maxStack === 1;
+      case 'complete':
+        return !noSize && !noWeight;
+    }
+  });
+}
 
 /** What is wrong with an item, in words; empty when it may be written. `categories` are the types of goods on file. */
 export function productErrors(p: Product, categories?: ReadonlyMap<string, Category>): string[] {

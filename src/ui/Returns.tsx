@@ -1,12 +1,14 @@
 // Orders → Returns (#131): returns linked to their shipments, moved through their steps by a person, with their
 // SLAs, the estimated cost apart from the agreed charge, and return rates with ranges.
 import { useMemo, useState } from 'react';
+import { rateMoney } from '@/kernel/intl';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, CLIENTS, LOC, LOCATIONS } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
-import { DISPOSITION_LABEL, REASON_LABEL, STEP_LABEL, chargeFor, costEstimate, dispositionFor, projectGoodsReturns, rateFor, requestErrors, returnLineId, returnRates, returnSla, sampleReturns, suggestSite, type Condition, type Disposition, type RateRow, type ReturnReason, type ReturnState, type Step } from '@/kernel/returns';
+import { DISPOSITION_LABEL, REASON_LABEL, STEP_LABEL, chargeFor, costEstimate, dispositionFor, filterReturns, projectGoodsReturns, rateFor, requestErrors, returnLineId, returnRates, returnSla, sampleReturns, suggestSite, type Condition, type Disposition, type RateRow, type ReturnQueue, type ReturnReason, type ReturnState, type Step } from '@/kernel/returns';
 import { projectBilling } from '@/kernel/billing';
 import { Btn, cx, Empty, PageHead, Stat, rowOpen } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 import { Def } from './Explore';
 
@@ -66,8 +68,16 @@ export function ReturnsView() {
   const rates = useMemo(() => returnRates(allShips.values(), st, from, now), [allShips, st, from, now]);
   const sla = useMemo(() => returnSla(st, from, now), [st, from, now]);
   const admin = k.can('RETURN_DECIDED');
-  const open = st.returns.filter((r) => r.next);
-  const overdue = open.filter((r) => r.steps.some((s) => s.overdue));
+  const [queue, setQueue] = useState<ReturnQueue>('all');
+  const open = filterReturns(st.returns, 'open');
+  const overdue = filterReturns(st.returns, 'overdue');
+  const queueOptions: QueueOption<ReturnQueue>[] = ([
+    ['open', 'Open', 'Queue: open returns'],
+    ['overdue', 'A step overdue', 'Queue: returns with a step overdue'],
+    ['finished', 'Finished', 'Queue: finished returns'],
+    ['all', 'All returns', 'Queue: every return'],
+  ] as const).map(([v, label, aria]) => [v, label, aria, filterReturns(st.returns, v).length]);
+  const shown = queueShown(st.returns, filterReturns(st.returns, queue), queueOptions.map((o) => o[3]));
   const cur = st.returns.find((r) => r.id === sel) ?? null;
   const ship = form.sid ? allShips.get(form.sid) : undefined;
   const sites = ship ? LOCATIONS.filter((l) => l.id !== ship.plan.destination && l.kind !== 'customer') : [];
@@ -182,6 +192,10 @@ export function ReturnsView() {
           {!st.returns.length ? (
             <Empty title="No returns yet">{k.canSimulate ? 'Add sample returns to practise, or request one below for a delivered shipment.' : 'Request a return below for a delivered shipment.'}</Empty>
           ) : (
+            <>
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={st.returns.length} shown={shown.length} groupLabel="Filter returns by queue" countTestId="return-queue-count" className="px-5 pt-2" />
+            {!shown.length && <p className="px-5 py-2 text-muted">No returns in this queue.</p>}
+            <div className="max-lg:overflow-x-auto">
             <table className="w-full text-[12.5px]" aria-label="Returns list">
               <thead>
                 <tr className="text-left text-[11.5px] text-muted">
@@ -194,7 +208,7 @@ export function ReturnsView() {
                 </tr>
               </thead>
               <tbody>
-                {st.returns.slice(0, 60).map((r) => {
+                {shown.slice(0, 60).map((r) => {
                   const nx = r.steps.find((s) => s.step === r.next);
                   return (
                     <tr key={r.id} className={cx('cursor-pointer border-t border-line hover:bg-hover', sel === r.id && 'bg-hover')} {...rowOpen(() => setSel(r.id))}>
@@ -211,6 +225,8 @@ export function ReturnsView() {
                 })}
               </tbody>
             </table>
+            </div>
+            </>
           )}
         </div>
 
@@ -433,7 +449,7 @@ export function ReturnsView() {
             </Btn>
             {(() => {
               const r = rateFor(st.rates, rateForm.clientId, now);
-              return <p className="text-[11.5px] text-muted">{r ? `In force: ${inr(r.perReturnInr)} a return; ${inr(r.perUnitInr.restock)} restocked, ${inr(r.perUnitInr.repair)} repaired, ${inr(r.perUnitInr.scrap)} scrapped a unit.` : 'No return rate for this client yet.'}</p>;
+              return <p className="text-[11.5px] text-muted">{r ? `In force: ${rateMoney(r.perReturnInr, 'INR')} a return; ${rateMoney(r.perUnitInr.restock, 'INR')} restocked, ${rateMoney(r.perUnitInr.repair, 'INR')} repaired, ${rateMoney(r.perUnitInr.scrap, 'INR')} scrapped a unit.` : 'No return rate for this client yet.'}</p>;
             })()}
           </form>
         </div>

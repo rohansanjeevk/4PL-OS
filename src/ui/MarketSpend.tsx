@@ -2,18 +2,20 @@
 // sheet, the history of each source and lane drawn over time, the carriers above the market, and the admin's
 // margin and out-of-date limit. Internal: never shown to a client.
 import { useMemo, useState } from 'react';
+import { aboutRate, rateMoney } from '@/kernel/intl';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, PARTY } from '@/kernel/ref';
 import { money } from '@/kernel/audit';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { benchmark, UNITS, type IndexEntry, type MarketUnit } from '@/kernel/spend';
-import { aboveMarket, DEFAULT_MARKET, isStale, marketRef, marketSettingsErrors, type MarketSeries } from '@/kernel/market';
+import { aboveMarket, DEFAULT_MARKET, filterMarketSeries, isStale, marketRef, marketSettingsErrors, type MarketSeries, type MarketSeriesQueue } from '@/kernel/market';
 import type { Ccy } from '@/kernel/orders';
 import { hash } from '@/kernel/ids';
 import { POOL_MIN_PRICES, POOL_MIN_TEAMS } from '@/kernel/pool';
 import { POOLED_SOURCE, pooledEntries } from '@/kernel/pooledindex';
 import { Btn, cx } from './bits';
 import { Def } from './Explore';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Later, SheetImport } from './screens';
 import { gapText, shortDay, unitText, useMarket } from './MarketBeside';
 
@@ -53,6 +55,18 @@ export function MarketSection() {
   const bench = useMemo(() => new Map(series.filter((s) => s.unit !== 'index').map((s) => [s.key, benchmark([s.latest], k.rateCards)[0]])), [series, k.rateCards]);
   const flag = useMemo(() => aboveMarket(series, k.rateCards, k.now, settings), [series, k.rateCards, k.now, settings]);
   const lanes = useMemo(() => [...new Set([...k.rateCards.values()].filter((c) => c.mode === 'ocean' || c.mode === 'air' || c.mode === 'road').map((c) => `${c.from}→${c.to}`))].sort(), [k.rateCards]);
+  const [queue, setQueue] = useState<MarketSeriesQueue>('all');
+  const queueOptions: QueueOption<MarketSeriesQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: market series out of date'],
+      ['stale', 'Out of date', 'Queue: market series past their date limit'],
+      ['practice', 'Practice figures', 'Queue: practice market series'],
+      ['index', 'Trend indexes', 'Queue: trend-index market series'],
+      ['fresh', 'Up to date', 'Queue: market series still in date'],
+      ['all', 'All series', 'Queue: every market series'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterMarketSeries(series, v).length]);
+  const shownSeries = queueShown(series, filterMarketSeries(series, queue), queueOptions.map((o) => o[3]));
   const [form, setForm] = useState<Form | null>(null);
   const [importing, setImporting] = useState(false);
   const [pooling, setPooling] = useState(false);
@@ -247,10 +261,10 @@ export function MarketSection() {
                     <td className="py-1.5">{i === 0 ? (PARTY[carrier]?.name ?? carrier) : ''}</td>
                     <td>{laneText(f.from, f.to)}</td>
                     <td className="text-right">
-                      {money(f.rate, f.ccy)} <span className="text-muted">{f.equipment === '*' ? `per ${f.unit}` : f.equipment}</span>
+                      {rateMoney(f.rate, f.ccy)} <span className="text-muted">{f.equipment === '*' ? `per ${f.unit}` : f.equipment}</span>
                     </td>
                     <td className="text-right">
-                      {money(f.figure.value, f.figure.ccy)} <span className="text-muted">{unitText(f.figure)}</span>
+                      {rateMoney(f.figure.value, f.figure.ccy)} <span className="text-muted">{unitText(f.figure)}</span>
                     </td>
                     <td className="pl-3 text-muted">
                       {f.figure.source}, {shortDay(f.figure.asOf)}
@@ -274,8 +288,11 @@ export function MarketSection() {
       {series.length === 0 ? (
         <p className="mt-1 text-muted">No market figures entered yet.</p>
       ) : (
+        <>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={series.length} shown={shownSeries.length} groupLabel="Filter market series by queue" />
+          {shownSeries.length === 0 && <p className="mt-2 text-[12.5px] text-muted">No series in this queue.</p>}
         <div className="mt-2 space-y-3" data-testid="benchmarks">
-          {series.map((sr) => {
+          {shownSeries.map((sr) => {
             const b = bench.get(sr.key);
             return (
               <div key={sr.key} className="max-w-[1000px] rounded-[4px] border border-line p-3" data-testid="market-series">
@@ -310,9 +327,9 @@ export function MarketSection() {
                         <tr key={c.cardId} className="tnum border-b border-line2">
                           <td className="py-1">{PARTY[c.carrier]?.name ?? c.carrier}</td>
                           <td className="text-right">
-                            {money(c.rate, c.ccy)} <span className="text-muted">{c.equipment === '*' ? '' : c.equipment}</span>
+                            {rateMoney(c.rate, c.ccy)} <span className="text-muted">{c.equipment === '*' ? '' : c.equipment}</span>
                           </td>
-                          <td className="text-right text-muted">{c.ccy !== sr.latest.ccy ? money(c.inIndexCcy, sr.latest.ccy) : ''}</td>
+                          <td className="text-right text-muted">{c.ccy !== sr.latest.ccy ? aboutRate(c.inIndexCcy, sr.latest.ccy) : ''}</td>
                           <td className={cx('w-[200px] pl-4', sr.stale || c.estimate ? 'text-muted' : c.diffPct > settings.marginPct / 100 ? 'text-red' : c.diffPct < 0 ? 'text-ok' : '')}>{gapText(c.diffPct)}</td>
                           <td className="text-muted">
                             {[c.estimate ? `estimate: ${c.estimate}` : '', c.anyTruck ? 'card has one rate for any truck' : '', c.valid ? '' : 'card not valid on that date'].filter(Boolean).join('; ')}
@@ -348,6 +365,7 @@ export function MarketSection() {
             );
           })}
         </div>
+        </>
       )}
     </section>
   );

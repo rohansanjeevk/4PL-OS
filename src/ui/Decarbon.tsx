@@ -10,8 +10,10 @@ import {
   checkScienceTarget,
   decarbonProgramme,
   exampleTarget,
+  filterLevers,
   projectDecarbon,
   splitEmissions,
+  type LeverQueue,
   type MaccLeverId,
   type ScienceTarget,
 } from '@/kernel/decarbon';
@@ -20,6 +22,7 @@ import { Btn, cx } from './bits';
 import { Def } from './Explore';
 import { CostCurve, perTonne } from './CostCurve';
 import { useWidth } from './useWidth';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 const D = 864e5;
 const t = (v: number) => `${v.toLocaleString('en-IN', { maximumFractionDigits: 1 })} t`;
@@ -82,6 +85,15 @@ export function DecarbonProgramme({ ships }: { ships: Map<string, ShipmentState>
     setMsg(`Levers recorded for ${scopeName}.`);
   };
   const [msg, setMsg] = useState('');
+  const [queue, setQueue] = useState<LeverQueue>('all');
+  const queueOptions: readonly QueueOption<LeverQueue>[] = [
+    ['chosen', 'Chosen', 'Queue: chosen levers', filterLevers(prog.curve, 'chosen').length],
+    ['saving', 'Saves money', 'Queue: levers that save money', filterLevers(prog.curve, 'saving').length],
+    ['costing', 'Costs money', 'Queue: levers that cost money', filterLevers(prog.curve, 'costing').length],
+    ['unpriced', 'Not priced', 'Queue: levers not priced', filterLevers(prog.curve, 'unpriced').length],
+    ['all', 'All levers', 'Queue: every lever', filterLevers(prog.curve, 'all').length],
+  ];
+  const shownLevers = queueShown(prog.curve, filterLevers(prog.curve, queue), queueOptions.map(([, , , count]) => count));
   const trailing = useMemo(() => splitEmissions(list, scope, k.now - 365 * D, k.now), [list, scope, k.now]);
   const thisYear = new Date(k.now).getUTCFullYear();
   const [form, setForm] = useState({ baseYear: String(thisYear - 1), targetYear: String(thisYear + 9), cutPct: '42', measured: '', estimated: '' });
@@ -141,6 +153,8 @@ export function DecarbonProgramme({ ships }: { ships: Map<string, ShipmentState>
           Estimated tonnes saved a year at full effect. Levers apply in pathway order, each on what the earlier ones leave, so no tonne is counted twice. Cost is internal and never added to emissions. A tick is
           recorded at once as the plan; it spends nothing.
         </p>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={prog.curve.length} shown={shownLevers.length} groupLabel="Levers queue" countTestId="decarbon-queue-count" className="mb-2" />
+        {!!prog.curve.length && !shownLevers.length && <p className="mb-2 text-[12px] text-muted">No levers in this queue.</p>}
         <div className="overflow-x-auto">
         <table className="w-full min-w-[720px] text-body" aria-label="Levers by cost per tonne">
           <thead>
@@ -155,7 +169,7 @@ export function DecarbonProgramme({ ships }: { ships: Map<string, ShipmentState>
             </tr>
           </thead>
           <tbody>
-            {prog.curve.map((l) => (
+            {shownLevers.map((l) => (
               <tr key={l.id} className="border-t border-line">
                 <td className="py-1">
                   <input
@@ -193,7 +207,7 @@ export function DecarbonProgramme({ ships }: { ships: Map<string, ShipmentState>
               : ` That covers the estimated series' gap to ${target?.targetYear}, with ${t(Math.abs(prog.estimatedGapTonnes))} a year to spare; lever savings are estimates, so they are never set against measured tonnes.`)}
         </p>
         <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[12px] text-muted" aria-label="Lever assumptions">
-          {prog.curve.map((l) => (
+          {shownLevers.map((l) => (
             <li key={l.id}>
               <span className="text-ink">{l.label}.</span> {l.assumption}
             </li>

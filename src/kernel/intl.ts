@@ -14,9 +14,32 @@ export const numberFormat = once(numbers, (locale, o: Intl.NumberFormatOptions) 
 
 /**
  * An amount as it stands, for anything a carrier reads (#1574): the paise or cents when there are any, none when there are not. Screens
- * round to whole rupees, and a letter whose amounts are each rounded does not add up. `places` is more than 2 only for a price per unit.
+ * round to whole rupees, and a letter whose amounts are each rounded does not add up. A price per unit goes through `rateMoney`.
  */
+// The same card rate is written into the working of every leg it prices (#1472): at 10,000 shipments
+// Stock by site formatted about 97,000 amounts, nearly all repeats of a few dozen rates, and the
+// formatting was most of its route-cost time. Answers are kept by value, currency and places; a
+// value that rounds to zero is not kept, since -0 and 0 write differently and share a key.
+const moneyWords = new Map<string, string>();
+const moneyFormats = new Map<string, Intl.NumberFormat>();
 export const exactMoney = (v: number, c: 'INR' | 'USD' | 'EUR', places = 2) => {
   const x = +v.toFixed(places);
-  return numberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { style: 'currency', currency: c, minimumFractionDigits: Number.isInteger(x) ? 0 : 2, maximumFractionDigits: places }).format(x);
+  const key = x !== 0 && Number.isFinite(x) ? `${c}|${places}|${x}` : null;
+  if (key) {
+    const kept = moneyWords.get(key);
+    if (kept !== undefined) return kept;
+  }
+  const fkey = `${c}|${places}|${Number.isInteger(x) ? 0 : 2}`;
+  let format = moneyFormats.get(fkey);
+  if (!format) moneyFormats.set(fkey, (format = numberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { style: 'currency', currency: c, minimumFractionDigits: Number.isInteger(x) ? 0 : 2, maximumFractionDigits: places })));
+  const words = format.format(x);
+  if (key) {
+    if (moneyWords.size >= 4096) moneyWords.clear();
+    moneyWords.set(key, words);
+  }
+  return words;
 };
+/** A price per kg, tonne, trip or unit, or an exchange rate, with the decimals it was agreed at (#1591): ₹6.35 a kg, never ₹6. */
+export const rateMoney = (v: number, c: 'INR' | 'USD' | 'EUR') => exactMoney(v, c, 4);
+/** A price per unit that is worked out, such as an average: whole from 1,000 up, where the decimals say nothing. */
+export const aboutRate = (v: number, c: 'INR' | 'USD' | 'EUR') => exactMoney(Math.abs(v) >= 1000 ? Math.round(v) : v, c);

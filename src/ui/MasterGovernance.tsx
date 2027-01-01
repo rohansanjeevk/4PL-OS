@@ -3,11 +3,12 @@ import { useKernel } from '@/kernel/kernel';
 import { CLIENTS, LOCATIONS, PARTIES } from '@/kernel/ref';
 import { projectProducts } from '@/kernel/product';
 import {
-  MASTER_DOMAINS, MASTER_DOMAIN_LABEL, findDuplicates, masterRecords, practiceDuplicate,
+  MASTER_DOMAINS, MASTER_DOMAIN_LABEL, filterProposals, findDuplicates, masterRecords, practiceDuplicate,
   projectMasterGovernance, proposalEvent, qualityScores,
-  type DuplicatePair, type MasterDomain, type MasterProposal,
+  type DuplicatePair, type MasterDomain, type MasterProposal, type ProposalQueue,
 } from '@/kernel/masterdata';
 import { Btn, cx, Intro } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 // Master data governance (#727): owners, quality scores with the failing rules named, likely
 // duplicates, and the propose → approve queue. A merge approved here records a canonical id; the
@@ -19,6 +20,7 @@ export function MasterGovernance() {
   const k = useKernel();
   const [msg, setMsg] = useState('');
   const [ownerDraft, setOwnerDraft] = useState<Partial<Record<MasterDomain, string>>>({});
+  const [queue, setQueue] = useState<ProposalQueue>('all');
   const gov = useMemo(() => projectMasterGovernance(k.events), [k.events]);
   const records = useMemo(
     () =>
@@ -32,7 +34,17 @@ export function MasterGovernance() {
   );
   const duplicates = useMemo(() => findDuplicates(records), [records]);
   const scores = useMemo(() => qualityScores(records, gov.owners, duplicates), [records, gov.owners, duplicates]);
-  const waiting = gov.proposals.filter((p) => p.status === 'proposed');
+  const waiting = filterProposals(gov.proposals, 'waiting');
+  const queueOptions: readonly QueueOption<ProposalQueue>[] = (
+    [
+      ['waiting', 'Waiting for a decision', 'Queue: change proposals waiting for a decision'],
+      ['decided', 'Decided', 'Queue: decided change proposals'],
+      ['approved', 'Approved', 'Queue: approved change proposals'],
+      ['rejected', 'Rejected', 'Queue: rejected change proposals'],
+      ['all', 'All proposals', 'Queue: every change proposal'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterProposals(gov.proposals, v).length]);
+  const shown = queueShown(gov.proposals, filterProposals(gov.proposals, queue), queueOptions.map((o) => o[3]));
   const canDecide = k.canWrite && k.can('MASTER_CHANGE_DECIDED');
   const canPropose = k.canWrite && k.can('MASTER_CHANGE_PROPOSED');
 
@@ -169,8 +181,11 @@ export function MasterGovernance() {
       {gov.proposals.length === 0 ? (
         <p className="mt-1 text-muted">No proposals yet. Propose a merge from a likely duplicate above.</p>
       ) : (
+        <>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={gov.proposals.length} shown={shown.length} groupLabel="Filter change proposals by queue" countTestId="proposal-queue-count" className="mt-1" />
+          {!shown.length && <p className="mt-2 text-muted">No proposals in this queue.</p>}
         <ul className="mt-1 space-y-1">
-          {gov.proposals.map((p) => (
+          {shown.map((p) => (
             <li key={p.proposal.id} className="rounded-[4px] border border-line bg-raise px-2 py-1.5">
               <span className="font-medium">
                 {p.proposal.kind === 'merge'
@@ -202,6 +217,7 @@ export function MasterGovernance() {
             </li>
           ))}
         </ul>
+        </>
       )}
       {gov.merges.length > 0 && (
         <p className="mt-2 text-muted">

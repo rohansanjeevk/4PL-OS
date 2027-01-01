@@ -3,10 +3,11 @@
 // the exemption notifications the team adds, which apply to a shipment only when the shipment claims them.
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { exemptionErrors, LEVEL_LABEL, lookupTariff, tariffBook, tariffCode, tariffDate, WORKED_EXAMPLE, type Exemption } from '@/kernel/tariff';
+import { exemptionErrors, filterExemptions, filterSchedules, LEVEL_LABEL, lookupTariff, tariffBook, tariffCode, tariffDate, WORKED_EXAMPLE, type Exemption, type ExemptionQueue, type ScheduleQueue } from '@/kernel/tariff';
 import { scheduleDate } from '@/kernel/sheetreads';
 import { dutyOn } from '@/kernel/landed';
 import { Btn, cx, Intro } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Loading, SheetImport } from './screens';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
@@ -25,6 +26,18 @@ export function TariffMasterView() {
   const book = useTariffBook();
   const t = book.current;
   const [importing, setImporting] = useState(false);
+  const [scheduleQueue, setScheduleQueue] = useState<ScheduleQueue>('all');
+  const scheduleOptions: QueueOption<ScheduleQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: tariff schedules needing a look'],
+      ['in-use', 'In use', 'Queue: the tariff schedule in use'],
+      ['sample', 'Sample', 'Queue: sample tariff schedules'],
+      ['parts-missing', 'Parts missing', 'Queue: tariff schedules with parts still missing'],
+      ['older', 'Older', 'Queue: older tariff schedules'],
+      ['all', 'All schedules', 'Queue: every tariff schedule imported'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterSchedules(book.schedules, v, t?.id ?? null).length]);
+  const shownSchedules = queueShown(book.schedules, filterSchedules(book.schedules, scheduleQueue, t?.id ?? null), scheduleOptions.map((o) => o[3]));
   const [q, setQ] = useState('');
   const hit = useMemo(() => (t && q.replace(/\D/g, '').length >= 2 ? lookupTariff(t, q) : null), [t, q]);
   const w = WORKED_EXAMPLE;
@@ -75,7 +88,11 @@ export function TariffMasterView() {
       {book.schedules.length > 0 && (
         <section className="px-4 py-3 text-[12.5px]" aria-label="Schedules imported">
           <h2 className="text-[13px] font-semibold">Schedules imported</h2>
-          <table className="mt-1 text-[12.5px]">
+          <QueueFilter options={scheduleOptions} value={scheduleQueue} onChange={setScheduleQueue} total={book.schedules.length} shown={shownSchedules.length} groupLabel="Filter tariff schedules by queue" countTestId="schedule-queue-count" />
+          {!shownSchedules.length && <p className="mt-2 text-[12.5px] text-muted">No tariff schedules in this queue.</p>}
+          {shownSchedules.length > 0 && (
+          <div className="overflow-x-auto">
+          <table className="mt-1 text-[12.5px]" aria-label="Tariff schedules imported">
             <thead>
               <tr>
                 <th className={head}>Dated</th>
@@ -85,7 +102,7 @@ export function TariffMasterView() {
               </tr>
             </thead>
             <tbody>
-              {book.schedules.map((s) => (
+              {shownSchedules.map((s) => (
                 <tr key={s.id}>
                   <td className={cell}>{tariffDate(s.asOf)}</td>
                   <td className={cell}>{s.source}{s.sample ? ' (sample)' : ''}</td>
@@ -95,6 +112,8 @@ export function TariffMasterView() {
               ))}
             </tbody>
           </table>
+          </div>
+          )}
         </section>
       )}
     </div>
@@ -137,6 +156,17 @@ function Exemptions() {
     }
   };
   const list = [...book.exemptions.values()].sort((a, b) => a.notification.localeCompare(b.notification));
+  const [queue, setQueue] = useState<ExemptionQueue>('all');
+  const queueOptions: readonly QueueOption<ExemptionQueue>[] = (
+    [
+      ['now', 'Holding now', 'Queue: exemption notifications holding now'],
+      ['not-yet', 'Not yet holding', 'Queue: exemption notifications not yet holding'],
+      ['ended', 'Ended', 'Queue: ended exemption notifications'],
+      ['undated', 'No dates given', 'Queue: exemption notifications with no dates given'],
+      ['all', 'All notifications', 'Queue: every exemption notification'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterExemptions(list, v, k.now).length]);
+  const shown = queueShown(list, filterExemptions(list, queue, k.now), queueOptions.map((o) => o[3]));
   return (
     <section className="border-b border-line px-4 py-3 text-[12.5px]" aria-label="Exemptions">
       <h2 className="text-[13px] font-semibold">Exemption notifications</h2>
@@ -187,6 +217,11 @@ function Exemptions() {
         </p>
       )}
       {list.length > 0 && (
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={list.length} shown={shown.length} groupLabel="Filter exemption notifications by queue" countTestId="exemption-queue-count" />
+      )}
+      {list.length > 0 && !shown.length && <p className="mt-2 text-[12.5px] text-muted">No exemption notifications in this queue.</p>}
+      {shown.length > 0 && (
+        <div className="overflow-x-auto">
         <table className="mt-2 text-[12.5px]" aria-label="Exemption notifications">
           <thead>
             <tr>
@@ -199,7 +234,7 @@ function Exemptions() {
             </tr>
           </thead>
           <tbody>
-            {list.map((e) => (
+            {shown.map((e) => (
               <tr key={e.id}>
                 <td className={cell}>{e.notification}{e.slNo ? `, entry ${e.slNo}` : ''}</td>
                 <td className={cx(cell, 'mono')}>{e.codes.map(tariffCode).join(', ')}</td>
@@ -215,6 +250,7 @@ function Exemptions() {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </section>
   );

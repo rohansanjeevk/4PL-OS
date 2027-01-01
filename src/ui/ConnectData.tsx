@@ -1,12 +1,12 @@
 // Intake → Connect your data (#1204): one place to bring a team's data in. What the team uses gives the list of
 // connections to make; a file is dropped, matched, checked and only then written; and the page says what that switched
 // on. The reading is in kernel/sheetclean.ts and kernel/shipsheet.ts, the list of feeds in kernel/datafeeds.ts.
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { sources } from '@/kernel/sources';
 import { connectorsHere } from '@/kernel/ai';
 import { CLIENTS, PARTIES } from '@/kernel/ref';
-import { ARRIVES, connectionPlan, feedSources, HOLDS, projectDataPlan, projectImports, ROUTE_WORD, SYSTEMS, type ArriveId, type DataPlan, type FeedEnv, type Holds, type SystemId } from '@/kernel/datafeeds';
+import { ARRIVES, connectionPlan, feedSources, filterImports, HOLDS, projectDataPlan, projectImports, ROUTE_WORD, SYSTEMS, type ArriveId, type DataPlan, type FeedEnv, type Holds, type ImportQueue, type SystemId } from '@/kernel/datafeeds';
 import { practice4pl, practiceShipper } from '@/kernel/connectpractice';
 import { connectPracticeOptions, runConnectPractice } from '@/kernel/connectpracticereaders';
 import type { PracticeReaderRun } from '@/kernel/practicereaders';
@@ -17,10 +17,12 @@ import { PRACTICE_FEED, STATE_WORD } from '@/kernel/feedhealth';
 import { openStageWith } from './openStage';
 import { useFeedHealth } from './useFeedHealth';
 import { Btn, Chevron, cx, PageHead, SectionHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { abs } from './format';
 import { readTables } from './xlsx';
 import { ConnectFile, Link, Unlocks, type OpenFile } from './ConnectFile';
 import type { AppId } from '@/kernel/paths';
+import { onConnectChoice, takeConnectChoice } from './connectChoice';
 
 /** What is here, as the plan and the unlocks need it. */
 function useHave() {
@@ -35,6 +37,12 @@ export function ConnectData() {
   const k = useKernel();
   const ui = useUi();
   const [holds, setHolds] = useState<Holds>('shipments');
+  useEffect(() => {
+    const take = () => { const choice = takeConnectChoice(); if (choice) setHolds(choice); };
+    const unsubscribe = onConnectChoice(take);
+    take();
+    return unsubscribe;
+  }, []);
   const [file, setFile] = useState<OpenFile | null>(null);
   const [err, setErr] = useState('');
   const [over, setOver] = useState(false);
@@ -65,7 +73,7 @@ export function ConnectData() {
   const seed = () => 100 + Math.floor(Math.random() * 900);
   return (
     <div className="scroll-y h-full" data-testid="connect-data">
-      <PageHead title={have.shipments ? 'Connect your data' : 'Start with one spreadsheet of your shipments'} sub="Drop the file you already keep. The OS works out the columns, asks about what it cannot tell, and shows every row before anything is saved." />
+      <PageHead title={have.shipments || holds !== 'shipments' ? 'Connect your data' : 'Start with one spreadsheet of your shipments'} sub="Drop the file you already keep. The OS works out the columns, asks about what it cannot tell, and shows every row before anything is saved." />
 
       {env.artifact && (
         <p role="note" className="border-b border-line bg-amberbg px-5 py-2.5 text-body text-amber">
@@ -277,13 +285,23 @@ function Imports() {
   const [reason, setReason] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [queue, setQueue] = useState<ImportQueue>('all');
   if (!list.length) return null;
+  const queueOptions: readonly QueueOption<ImportQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: files with refused rows', filterImports(list, 'attention').length],
+    ['clean', 'Nothing refused', 'Queue: files with nothing refused', filterImports(list, 'clean').length],
+    ['practice', 'Practice files', 'Queue: practice files brought in', filterImports(list, 'practice').length],
+    ['all', 'All files', 'Queue: every file brought in', filterImports(list, 'all').length],
+  ];
+  const shown = queueShown(list, filterImports(list, queue), queueOptions.map((o) => o[3]));
   return (
     <section aria-label="Files brought in" className="border-t border-line pb-8" data-testid="imports">
       <SectionHead title="Files brought in" note="Open one to see its shipments, or to take it back out" />
       {msg && <p role="status" className="px-5 pb-2 text-body text-muted">{msg}</p>}
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={list.length} shown={shown.length} groupLabel="Files brought in queue" className="px-5 pb-2" />
+      {shown.length === 0 && <p className="px-5 pb-2 text-[12.5px] text-muted">No files in this queue.</p>}
       <ul>
-        {list.slice(0, 40).map((r) => {
+        {shown.slice(0, 40).map((r) => {
           const ships = (r.ids ?? []).flatMap((id) => k.shipments.get(id) ?? []);
           const free = ships.filter(untouched);
           const on = open === r.importId;

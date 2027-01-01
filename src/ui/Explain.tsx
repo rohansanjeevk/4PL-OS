@@ -3,9 +3,10 @@ import { measureShown, revenueOfFor } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
 import { DIMENSION, DIMENSIONS, MEASURE, MEASURES, VERDICT_TEXT, buildRows, previous } from '@/kernel/metrics';
-import { clearest, explain, sentence, stageStats, type Driver, type Explanation } from '@/kernel/explain';
+import { clearest, explain, filterDrivers, sentence, stageStats, type Driver, type DriverQueue, type Explanation } from '@/kernel/explain';
 import type { ShipmentState } from '@/kernel/types';
 import { Btn, cx, Empty, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 import { Def, fmtDelta } from './Explore';
 
@@ -210,13 +211,26 @@ function Waterfall({ e, hover, setHover }: { e: Explanation; hover: string | nul
 function DriverTable({ e, hover, setHover }: { e: Explanation; hover: string | null; setHover: (k: string | null) => void }) {
   const m = e.measure;
   const [all, setAll] = useState(false);
-  const rows = all ? e.drivers : e.drivers.slice(0, 8);
+  const [queue, setQueue] = useState<DriverQueue>('all');
+  const queueOptions: readonly QueueOption<DriverQueue>[] = [
+    ['raised', 'Raised it', 'Queue: groups that raised the figure', filterDrivers(e.drivers, 'raised').length],
+    ['lowered', 'Lowered it', 'Queue: groups that lowered the figure', filterDrivers(e.drivers, 'lowered').length],
+    ['none', 'No effect', 'Queue: groups with no effect on the figure', filterDrivers(e.drivers, 'none').length],
+    ['new', 'New', 'Queue: groups new since the period before', filterDrivers(e.drivers, 'new').length],
+    ['gone', 'Gone', 'Queue: groups gone since the period before', filterDrivers(e.drivers, 'gone').length],
+    ['all', 'All groups', 'Queue: every group in the split', filterDrivers(e.drivers, 'all').length],
+  ];
+  const shown = queueShown(e.drivers, filterDrivers(e.drivers, queue), queueOptions.map((o) => o[3]));
+  const rows = all ? shown : shown.slice(0, 8);
   const head = 'border-b border-line px-3 py-1.5 text-[11.5px] font-medium text-muted';
   const cell = 'border-b border-line px-3 py-1.5 tnum';
   const val = (v: number | null) => (v == null ? '—' : m.id === 'delay' ? `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)} h` : m.format(v));
   const eff = (v: number) => (Math.abs(v) < 1e-12 ? '·' : fmtDelta(m, v));
   return (
-    <div className="mt-4 max-w-[1100px] overflow-x-auto">
+    <div className="mt-4 max-w-[1100px]">
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={e.drivers.length} shown={shown.length} groupLabel="Driver groups queue" className="mb-2" />
+      {!shown.length && <p className="mb-2 text-[12.5px] text-muted">No groups in this queue.</p>}
+      <div className="overflow-x-auto">
       <table className="w-full border-collapse text-[12.5px]">
         <thead>
           <tr>
@@ -273,7 +287,8 @@ function DriverTable({ e, hover, setHover }: { e: Explanation; hover: string | n
       </table>
       <div className="mt-1.5 flex items-center gap-3 text-[12px] text-muted">
         <span>The small number beside each figure is the shipments it rests on. The effects add up exactly to the total.</span>
-        {e.drivers.length > 8 && <Btn onClick={() => setAll((v) => !v)}>{all ? 'Show the top 8' : `Show all ${e.drivers.length}`}</Btn>}
+        {shown.length > 8 && <Btn onClick={() => setAll((v) => !v)}>{all ? 'Show the top 8' : `Show all ${shown.length}`}</Btn>}
+      </div>
       </div>
     </div>
   );

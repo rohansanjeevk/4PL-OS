@@ -2,7 +2,7 @@ import { TenderAnalysis, TenderLimits } from './TenderAnalysis';
 import { BidCompare } from './BidCompare';
 import { judge, rowsFromLane, type Limits } from '@/kernel/bidcompare';
 import { SpotPool } from './SpotPool';
-import { tenderHistory } from '@/kernel/metrics';
+import { tenderHistory, tenderSummary } from '@/kernel/metrics';
 import { useMemo, useState } from 'react';
 import { ShouldCostLane } from './ShouldCost';
 import { useKernel } from '@/kernel/kernel';
@@ -12,6 +12,7 @@ import type { Ccy } from '@/kernel/orders';
 import {
   bidId,
   carrierPerf,
+  filterTenders,
   DEFAULT_BASIS,
   DEFAULT_MAX_SHARE,
   laneLabel,
@@ -27,8 +28,10 @@ import {
   type Rfq,
   type RfqLane,
   type RfqState,
+  type TenderQueue,
 } from '@/kernel/rfq';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { BidMarketCell, BidMarketHead } from './MarketBeside';
 import { fmtKg } from '@/kernel/carbon';
 import { day } from './format';
@@ -45,7 +48,16 @@ export function TendersView() {
   const list = [...k.rfqs.values()].sort((a, b) => b.openedAt - a.openedAt);
   const [sel, setSel] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const cur = (sel && k.rfqs.get(sel)) || (!creating ? list[0] : undefined);
+  const [queue, setQueue] = useState<TenderQueue>('all');
+  const queueOptions: readonly QueueOption<TenderQueue>[] = ([
+    ['all', 'All tenders', 'Queue: every lane tender'],
+    ['open', 'Open', 'Queue: open lane tenders'],
+    ['uncovered', 'Lanes with no bid yet', 'Queue: tenders with lanes with no bid yet'],
+    ['dueSoonUncovered', 'Due within 7 days, still uncovered', 'Queue: tenders due within 7 days still uncovered'],
+    ['finished', 'Finished', 'Queue: finished lane tenders'],
+  ] as const).map(([v, label, aria]) => [v, label, aria, filterTenders(list, v, k.now).length]);
+  const shown = queueShown(list, filterTenders(list, queue, k.now), queueOptions.map((o) => o[3]));
+  const cur = (!creating && shown.find((r) => r.id === sel)) || (!creating ? shown[0] : undefined);
   return (
     <div className="scroll-y h-full">
       <PageHead
@@ -59,7 +71,7 @@ export function TendersView() {
           </>
         }
       >
-        {list.map((r) => (
+        {shown.map((r) => (
           <button key={r.id} onClick={() => (setSel(r.id), setCreating(false))} className={cx('h-7 rounded-[4px] px-2.5 text-[12.5px]', cur?.id === r.id ? 'bg-ink text-bg' : 'hover:bg-hover')}>
             {r.title} <span className={cx('text-[11px]', cur?.id === r.id ? 'opacity-70' : 'text-muted')}>· {r.status === 'open' ? 'open' : r.status === 'awarded' ? 'awarded' : 'cancelled'}</span>
           </button>
@@ -68,6 +80,13 @@ export function TendersView() {
           New tender
         </Btn>
       </PageHead>
+      {list.length > 0 && (() => { const sum = tenderSummary(list, k.now); return (
+        <p className="border-b border-line px-5 py-2 text-[12.5px] text-muted" data-testid="tender-summary">
+          {sum.open} open{sum.uncoveredLanes ? ` · ${sum.uncoveredLanes} lane${sum.uncoveredLanes === 1 ? '' : 's'} with no bid yet` : ''}{sum.dueSoonUncovered ? ` · ${sum.dueSoonUncovered} due within 7 days still uncovered` : ''}
+          {sum.finished ? ` · ${sum.awarded} of ${sum.finished} finished tenders awarded (${Math.round((sum.awardedShare ?? 0) * 100)}%), median ${sum.medianCarriers} carriers bidding per finished tender${sum.medianDaysToAward != null ? `, median ${sum.medianDaysToAward.toFixed(1)} days to award` : ''}` : ' · no finished tenders yet'}
+        </p> ); })()}
+      {list.length > 0 && <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={list.length} shown={shown.length} groupLabel="Tender queue" countTestId="tender-queue-count" className="border-b border-line px-5 py-2" />}
+      {list.length > 0 && !shown.length && <p className="border-b border-line px-5 py-2 text-[12.5px] text-muted">No tenders in this queue.</p>}
       <SpotPool />
       <TenderCalendar />
       {creating || !cur ? creating ? <NewTender onDone={(id) => (setCreating(false), setSel(id))} /> : <Empty title="No tenders yet">Start one with “New tender”: pick the lanes and the volume on offer.</Empty> : <TenderDetail r={cur} />}

@@ -1,4 +1,5 @@
 import * as clock from './clock';
+import { dateFormat } from './intl';
 import type { KernelEvent, MilestoneCode, ShipmentState, Source, StoredDoc } from './types';
 import { hash } from './ids';
 import { LOC, LOCATIONS } from './ref';
@@ -21,6 +22,10 @@ export interface Candidate {
   classifier: 'ACT' | 'EST';
   at?: number;
   rawAt?: string;
+  /** Separate time cell, including an empty cell, so a confirmed place can set the correct time zone. */
+  rawTime?: string;
+  /** File date order, or an unresolved choice; absent on non-file candidates. */
+  fileDateOrder?: 'dmy' | 'mdy' | 'ask';
   location?: string; // resolved location id
   rawLocation?: string;
   pod?: boolean;
@@ -107,7 +112,7 @@ export function parseCsv(text: string, preserveRows = false): string[][] {
 // ---------- dates (timezone-aware) ----------
 function tzOffsetMs(tz: string, utc: number): number {
   try {
-    const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const f = dateFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
     const p = Object.fromEntries(f.formatToParts(utc).map((x) => [x.type, x.value]));
     const asUtc = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
     return asUtc - Math.floor(utc / 1000) * 1000;
@@ -133,6 +138,17 @@ const MON: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, ju
 export function parseWhen(raw: string, tz = 'Asia/Kolkata', timeRaw?: string): number | undefined {
   const v = parseWhenRaw(raw, tz, timeRaw);
   return v == null || Number.isNaN(v) ? undefined : v;
+}
+
+/** Preserve a file’s chosen date order when a person later confirms its place. */
+export function candidateWhen(c: Candidate, tz: string): number | undefined {
+  if (!c.rawAt) return undefined;
+  const m = /^(\d{1,2})([-/.])(\d{1,2})\2(\d{2,4})(.*)$/.exec(c.rawAt.trim());
+  if (!m || !c.fileDateOrder) return parseWhen(c.rawAt, tz, c.rawTime || undefined);
+  const a = +m[1], b = +m[3];
+  if (a <= 12 && b <= 12 && a !== b && c.fileDateOrder === 'ask') return undefined;
+  const mdy = b > 12 && a <= 12 ? true : a > 12 ? false : c.fileDateOrder === 'mdy';
+  return parseWhen(`${mdy ? m[3] : m[1]}${m[2]}${mdy ? m[1] : m[3]}${m[2]}${m[4]}${m[5]}`, tz, c.rawTime || undefined);
 }
 function parseWhenRaw(raw: string, tz: string, timeRaw?: string): number | undefined {
   if (!raw) return undefined;
@@ -166,20 +182,43 @@ function parseWhenRaw(raw: string, tz: string, timeRaw?: string): number | undef
 }
 
 // ---------- locations ----------
-export function resolveLocation(raw?: string): string | undefined {
-  if (!raw) return undefined;
-  const taught = active().aliases.location[raw.trim().toLowerCase()];
+const placeAliases: Record<string, string[]> = { jnpt: ['INNSA'], 'nhava sheva': ['INNSA'], mumbai: ['BOM', 'INNSA'], bombay: ['BOM', 'INNSA'], delhi: ['DEL'], chennai: ['INMAA', 'MAA'], madras: ['INMAA', 'MAA'], frankfurt: ['FRA'], 'new york': ['JFK'], bhiwandi: ['BHW'], gurgaon: ['GGN'], gurugram: ['GGN'], bangalore: ['BLR'], bengaluru: ['BLR'], pune: ['PNQ'], duisburg: ['DUS'], newark: ['NWK'], dubai: ['DXB'] };
+/** Possible places are suggestions only; a street containing a place name never confirms that place. */
+export function locationChoices(raw?: string): string[] {
+  const low = raw?.trim().toLowerCase() ?? '';
+  if (!low) return [];
+  const taught = active().aliases.location[low];
+  if (taught && LOC[taught]) return [taught];
+  const exact = LOCATIONS.filter(l => l.id.toLowerCase() === low || l.code.toLowerCase() === low || l.name.toLowerCase() === low).map(l => l.id);
+  if (exact.length) return [...new Set(exact)].slice(0, 3);
+  if (placeAliases[low]) return placeAliases[low].filter(id => !!LOC[id]);
+  if (low.length < 3) return [];
+  const text = ` ${low.replace(/[^a-z0-9]+/g, ' ')} `;
+  const has = (name: string) => name.length >= 3 && text.includes(` ${name.replace(/[^a-z0-9]+/g, ' ').trim()} `);
+  // A city or short site name can suggest longer recorded names, but it must not select one.
+  const suggestions = [...LOCATIONS.filter(l => has(l.name.toLowerCase().split(' (')[0]) || l.name.toLowerCase().startsWith(`${low} `)).map(l => l.id), ...Object.entries(placeAliases).flatMap(([name, ids]) => has(name) ? ids : [])];
+  return [...new Set(suggestions)].filter(id => !!LOC[id]).slice(0, 3);
+}
+/** One place or nothing: a person must confirm suggestions from an address or ambiguous city. */
+export function resolveLocation(raw?: string, mode?: 'air' | 'ocean' | 'road' | 'warehouse'): string | undefined {
+  const low = raw?.trim().toLowerCase() ?? '';
+  if (!low) return;
+  const taught = active().aliases.location[low];
   if (taught && LOC[taught]) return taught;
-  const r = raw.trim().toUpperCase();
-  if (!r) return undefined;
-  const exact = LOCATIONS.find((l) => l.id === r || l.code.toUpperCase() === r);
-  if (exact) return exact.id;
-  const low = raw.trim().toLowerCase();
-  const byName = LOCATIONS.find((l) => l.name.toLowerCase() === low || l.name.toLowerCase().startsWith(low) || low.includes(l.name.toLowerCase().split(' (')[0]));
-  if (byName) return byName.id;
-  const alias: Record<string, string> = { jnpt: 'INNSA', 'nhava sheva': 'INNSA', mumbai: 'BOM', bombay: 'BOM', delhi: 'DEL', chennai: 'INMAA', madras: 'INMAA', frankfurt: 'FRA', 'new york': 'JFK', bhiwandi: 'BHW', gurgaon: 'GGN', gurugram: 'GGN', bangalore: 'BLR', bengaluru: 'BLR', pune: 'PNQ', duisburg: 'DUS', newark: 'NWK', dubai: 'DXB' };
-  for (const [k, v] of Object.entries(alias)) if (low.includes(k)) return v;
-  return undefined;
+  const exact = LOCATIONS.filter(l => l.id.toLowerCase() === low || l.code.toLowerCase() === low || l.name.toLowerCase() === low);
+  if (exact.length === 1) return exact[0].id;
+  if (exact.length > 1) {
+    const matching = mode ? exact.filter(l => mode === 'air' ? l.kind === 'airport' : mode === 'ocean' ? l.kind === 'port' : !['port', 'airport'].includes(l.kind)) : [];
+    return matching.length === 1 ? matching[0].id : undefined;
+  }
+  const aliases = placeAliases[low];
+  if (!aliases) return;
+  const choices = aliases.filter(id => !!LOC[id] && (!mode || (mode === 'air' ? LOC[id].kind === 'airport' : mode === 'ocean' ? LOC[id].kind === 'port' : !['port', 'airport'].includes(LOC[id].kind))));
+  return choices.length === 1 ? choices[0] : undefined;
+}
+export function locationProblem(raw: string): string {
+  const choices = locationChoices(raw).map(id => `${LOC[id].name} (${LOC[id].code})`);
+  return choices.length ? `place "${raw}" needs confirmation; possible places: ${choices.join(', ')}. Choose a place.` : `unknown place "${raw}"`;
 }
 
 // ---------- templates ----------
@@ -254,7 +293,8 @@ export const TEMPLATES: Template[] = [
       c.rawLocation = H(r, 'UNLocationCode', 'location');
       c.location = resolveLocation(c.rawLocation);
       c.rawAt = H(r, 'eventDateTime');
-      c.at = parseWhen(c.rawAt, c.location ? LOC[c.location].tz : 'UTC');
+      c.rawTime = '';
+      c.at = c.rawLocation && !c.location ? undefined : parseWhen(c.rawAt, c.location ? LOC[c.location].tz : 'UTC');
       return c;
     },
   },
@@ -273,7 +313,8 @@ export const TEMPLATES: Template[] = [
       c.rawLocation = H(r, 'Station', 'Airport');
       c.location = resolveLocation(c.rawLocation);
       c.rawAt = H(r, 'EventDateTimeLocal', 'EventDateTime', 'DateTime', 'Date');
-      c.at = parseWhen(c.rawAt, c.location ? LOC[c.location].tz : 'UTC', H(r, 'Time') || undefined);
+      c.rawTime = H(r, 'Time');
+      c.at = c.rawLocation && !c.location ? undefined : parseWhen(c.rawAt, c.location ? LOC[c.location].tz : 'UTC', c.rawTime || undefined);
       return c;
     },
   },
@@ -294,7 +335,8 @@ export const TEMPLATES: Template[] = [
       c.rawLocation = H(r, 'Location', 'City', 'Branch');
       c.location = resolveLocation(c.rawLocation);
       c.rawAt = H(r, 'Date', 'Status Date');
-      c.at = parseWhen(c.rawAt, c.location ? LOC[c.location].tz : 'Asia/Kolkata', H(r, 'Time') || undefined);
+      c.rawTime = H(r, 'Time');
+      c.at = c.rawLocation && !c.location ? undefined : parseWhen(c.rawAt, c.location ? LOC[c.location].tz : 'Asia/Kolkata', c.rawTime || undefined);
       const pod = H(r, 'POD').toLowerCase();
       if (c.code === 'DELIVERED') c.pod = pod === 'y' || pod === 'yes' || pod === 'received';
       return c;
@@ -321,7 +363,8 @@ export function genericCandidate(r: Record<string, string>, i: number, m: Generi
   c.rawLocation = m.location ? r[m.location] : '';
   c.location = resolveLocation(c.rawLocation);
   c.rawAt = r[m.at] ?? '';
-  c.at = parseWhen(c.rawAt, c.location ? LOC[c.location].tz : 'Asia/Kolkata', m.time ? r[m.time] : undefined);
+  c.rawTime = m.time ? r[m.time] ?? '' : '';
+  c.at = c.rawLocation && !c.location ? undefined : parseWhen(c.rawAt, c.location ? LOC[c.location].tz : 'Asia/Kolkata', c.rawTime || undefined);
   const cls = m.classifier ? (r[m.classifier] ?? '').toUpperCase() : '';
   c.classifier = /EST|ETA|EXPECT/.test(cls) ? 'EST' : 'ACT';
   return c;
@@ -346,13 +389,22 @@ export function mappedCandidate(o: unknown, i: number): Candidate {
   c.rawLocation = str(r.location);
   c.location = resolveLocation(c.rawLocation);
   c.rawAt = str(r.date, 40);
-  c.at = parseWhen(c.rawAt, c.location ? LOC[c.location].tz : 'Asia/Kolkata', r.time ? str(r.time, 20) : undefined);
+  c.rawTime = str(r.time, 20);
+  c.at = c.rawLocation && !c.location ? undefined : parseWhen(c.rawAt, c.location ? LOC[c.location].tz : 'Asia/Kolkata', c.rawTime || undefined);
   c.classifier = str(r.classifier).toUpperCase() === 'EST' ? 'EST' : 'ACT';
   return c;
 }
 
 // ---------- matching ----------
-const norm = (s: string) => s.toUpperCase().replace(/[\s-]/g, '');
+// A reference already upper-case with nothing to strip is its own normal form (#1472); anything
+// else (lower-case, spaces, hyphens, other punctuation) takes the general path
+const norm = (s: string) => {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (!((c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c === 35 || c === 46 || c === 47 || c === 58 || c === 95)) return s.toUpperCase().replace(/[\s-]/g, '');
+  }
+  return s;
+};
 export const REF_KEYS: Record<RefType, string[]> = {
   container: ['Container'],
   mbl: ['MBL'],
@@ -369,7 +421,19 @@ export function buildIndex(list: ShipmentState[]) {
   const idx = new Map<string, string>(); // `${type}:${norm}` -> shipmentId
   for (const s of list) {
     idx.set(`shipment:${norm(s.plan.ref)}`, s.id);
-    for (const [t, keys] of Object.entries(REF_KEYS) as [RefType, string[]][]) for (const k of keys) if (s.plan.refs[k]) idx.set(`${t}:${norm(s.plan.refs[k])}`, s.id);
+    // the REF_KEYS fields read directly, in REF_KEYS order (#1472): nine key lookups per
+    // shipment through the entries list dominated matching at 10,000. A new reference key
+    // in REF_KEYS needs its line here
+    const r = s.plan.refs;
+    if (r['Container']) idx.set(`container:${norm(r['Container'])}`, s.id);
+    if (r['MBL']) idx.set(`mbl:${norm(r['MBL'])}`, s.id);
+    if (r['HBL']) idx.set(`hbl:${norm(r['HBL'])}`, s.id);
+    if (r['MAWB']) idx.set(`mawb:${norm(r['MAWB'])}`, s.id);
+    if (r['HAWB']) idx.set(`hawb:${norm(r['HAWB'])}`, s.id);
+    if (r['LR']) idx.set(`lr:${norm(r['LR'])}`, s.id);
+    if (r['E-way bill']) idx.set(`eway:${norm(r['E-way bill'])}`, s.id);
+    if (r['PO']) idx.set(`po:${norm(r['PO'])}`, s.id);
+    if (r['Shipment no']) idx.set(`shipment:${norm(r['Shipment no'])}`, s.id);
     // a message may still quote the e-way bill the shipment came with, after a renewal under a new number (#1220)
     for (const l of s.plan.legs ?? []) if (l.details?.ewayBill) idx.set(`eway:${norm(String(l.details.ewayBill))}`, s.id);
     for (const l of s.legs) {
@@ -388,6 +452,14 @@ export function resolve(c: Candidate, idx: Map<string, string>, ships: Map<strin
   // taught aliases apply to items already waiting in the inbox
   if (!out.code && out.rawCode) out.code = codeFromText(out.rawCode);
   if (!out.location && out.rawLocation) out.location = resolveLocation(out.rawLocation);
+  if (out.location && out.rawLocation) out.errors = out.errors.filter(e => !e.startsWith(`Place "${out.rawLocation!.trim()}" needs confirmation`) && e !== 'Choose the place to read its local time.');
+  if (out.location && out.rawLocation && !resolveLocation(out.rawLocation) && out.rawAt) {
+    // Old staged rows may have lost a separate time cell; never turn that into midnight silently.
+    if (out.rawTime === undefined && !/[T ]\d{1,2}:\d{2}/.test(out.rawAt)) {
+      if (!out.errors.includes('Re-import this row to confirm its time and time zone.')) out.errors.push('Re-import this row to confirm its time and time zone.');
+    }
+    else out.at = candidateWhen(out, LOC[out.location]?.tz ?? 'UTC');
+  }
   if (!out.manualMatch) {
     out.shipmentId = undefined;
     const refs: Partial<Record<RefType, string>> = { ...(c.refs ?? {}) };
@@ -416,7 +488,10 @@ export function resolve(c: Candidate, idx: Map<string, string>, ships: Map<strin
       }
   }
   if (!out.code) out.errors.push(out.rawCode ? `Unknown status "${out.rawCode}"` : 'No milestone');
-  if (out.at == null) out.errors.push(out.rawAt ? `Can't read date "${out.rawAt}"` : 'No date');
+  if (out.at == null) {
+    const problem = out.rawAt && out.rawLocation && !out.location ? 'Choose the place to read its local time.' : out.rawAt ? `Can't read date "${out.rawAt}"` : 'No date';
+    if (!out.errors.includes(problem)) out.errors.push(problem);
+  }
   if (!out.shipmentId) out.errors.push('No matching shipment');
   const s = out.shipmentId ? ships.get(out.shipmentId) : undefined;
   out.legSeq = undefined;
@@ -429,13 +504,11 @@ export function resolve(c: Candidate, idx: Map<string, string>, ships: Map<strin
       out.legSeq = leg.seq;
       const m = leg.milestones.find((x) => x.code === out.code)!;
       if (!out.location) {
-        out.location = m.locationId;
-        // A place the sender named but the OS cannot place must not pass silently
-        // as the planned place (#482): warn, so the checker can teach the alias.
-        if (out.rawLocation?.trim() && !resolveLocation(out.rawLocation)) {
-          const w = `Place "${out.rawLocation.trim()}" not recognised; the planned place (${LOC[m.locationId]?.name ?? m.locationId}) is used`;
-          if (!out.warnings.includes(w)) out.warnings.push(w);
-        }
+        if (out.rawLocation?.trim()) {
+          const choices = locationChoices(out.rawLocation).map(id => LOC[id]?.name ?? id);
+          const problem = `Place "${out.rawLocation.trim()}" needs confirmation${choices.length ? `; possible places: ${choices.join(', ')}` : ''}`;
+          if (!out.errors.includes(problem)) out.errors.push(problem);
+        } else out.location = m.locationId;
       }
       if (out.classifier === 'ACT' && m.act != null && out.at != null) {
         const d = Math.abs(m.act - out.at) / 3600_000;
@@ -502,11 +575,11 @@ export function toEvents(item: StagingItem, cands: Candidate[], actor: string): 
 
 // ---------- samples built from live shipments, so a demo import really matches ----------
 const fmtLocal = (t: number, tz: string, style: 'iso' | 'india') => {
-  const f = new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const f = dateFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const p = Object.fromEntries(f.formatToParts(t).map((x) => [x.type, x.value]));
   return style === 'iso' ? `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}` : `${p.day}-${p.month}-${p.year}`;
 };
-const timeLocal = (t: number, tz: string) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(t);
+const timeLocal = (t: number, tz: string) => dateFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(t);
 
 export function sampleFile(kind: 'dcsa' | 'fsu' | 'road', list: ShipmentState[], now: number): { name: string; text: string } {
   const rows: string[][] = [];
@@ -572,7 +645,7 @@ export function sampleEmail(list: ShipmentState[], now: number): string {
   const arr = l.milestones.find((m) => m.code === 'ARRIVED') ?? l.milestones[l.milestones.length - 1];
   const eta = Math.max(now + 36 * 3600_000, arr.plannedAt + 30 * 3600_000);
   const tz = LOC[arr.locationId]?.tz ?? 'Asia/Kolkata';
-  const f = new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const f = dateFormat('en-GB', { timeZone: tz, weekday: 'short', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   return `From: Customer Service <noreply.cs@carrier-example.com>
 Subject: Arrival notice / revised ETA – B/L ${s.plan.refs.MBL ?? s.plan.ref} – ${l.details.vessel ?? 'vessel'} ${l.details.voyage ?? ''}
 

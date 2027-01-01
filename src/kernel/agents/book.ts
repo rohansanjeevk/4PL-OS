@@ -41,6 +41,9 @@ export interface AgentBook {
   changes: SettingChange[];
   /** calls to Claude, by duty */
   ai: { at: number; duty: DutyId; calls: number; chars: number }[];
+  /** how many decisions, comparisons and outcomes the fold has taken in:
+   *  what a duty has earned can only change when this does (#1543) */
+  recordVersion: number;
 }
 export const modeOf = (b: AgentBook, d: DutyId): AgentMode => b.modes[d] ?? DEFAULT_MODE;
 export const limitsOf = (b: AgentBook, d: DutyId): LimitsInForce => b.limits[d] ?? { ...DEFAULT_AGENT_LIMITS };
@@ -84,7 +87,7 @@ interface FoldState {
   alone: Map<DutyId, { at: number; moneyInr: number | null }[]>;
 }
 const foldStates = new WeakMap<AgentBook, FoldState>();
-const newBook = (): AgentBook => ({ proposals: new Map(), modes: {}, limits: {}, stops: new Map(), changes: [], ai: [] });
+const newBook = (): AgentBook => ({ proposals: new Map(), modes: {}, limits: {}, stops: new Map(), changes: [], ai: [], recordVersion: 0 });
 
 function foldAgents(b: AgentBook, st: FoldState, events: Iterable<KernelEvent>): AgentBook {
   const latest = st.latest;
@@ -116,6 +119,7 @@ function foldAgents(b: AgentBook, st: FoldState, events: Iterable<KernelEvent>):
         if (!p || p.status !== 'waiting' || !person) break;
         p.decided = { at, by: e.actor, decision: e.decision, ...(e.reason ? { reason: e.reason } : {}) };
         p.status = e.decision;
+        b.recordVersion++;
         break;
       }
       case 'AGENT_DONE': {
@@ -124,6 +128,7 @@ function foldAgents(b: AgentBook, st: FoldState, events: Iterable<KernelEvent>):
         const outside = !e.alone ? undefined : isStopped(b, p.duty) ? 'it was stopped' : modeOf(b, p.duty) !== 'alone' ? 'it was not set to act alone' : limitErrors(b, p.duty, e.moneyInr, at)[0];
         p.done = { at, by: e.actor, alone: e.alone, moneyInr: e.moneyInr, effects: e.effects, limits: e.limits, ...(e.limitsSetBy ? { limitsSetBy: e.limitsSetBy } : {}), ...(e.limitsSetAt ? { limitsSetAt: e.limitsSetAt } : {}), ...(outside ? { outside } : {}) };
         p.status = 'done';
+        b.recordVersion++;
         if (e.alone) {
           const list = st.alone.get(p.duty) ?? [];
           list.push({ at, moneyInr: e.moneyInr });
@@ -134,7 +139,7 @@ function foldAgents(b: AgentBook, st: FoldState, events: Iterable<KernelEvent>):
       case 'AGENT_COMPARED':
         for (const x of e.items ?? []) {
           const p = b.proposals.get(x.proposalId);
-          if (p?.shadow && !p.compared) p.compared = { agreed: x.agreed, did: x.did, at };
+          if (p?.shadow && !p.compared) (p.compared = { agreed: x.agreed, did: x.did, at }), b.recordVersion++;
         }
         break;
       case 'AGENT_CHECKED':
@@ -149,7 +154,7 @@ function foldAgents(b: AgentBook, st: FoldState, events: Iterable<KernelEvent>):
       case 'AGENT_OUTCOME':
         for (const x of e.items ?? []) {
           const p = b.proposals.get(x.proposalId);
-          if (p?.done && !p.outcome) p.outcome = { good: x.good, why: x.why, at };
+          if (p?.done && !p.outcome) (p.outcome = { good: x.good, why: x.why, at }), b.recordVersion++;
         }
         break;
       case 'AGENT_MODE_SET':
@@ -320,6 +325,38 @@ export function foldedProjection<T>(
 
 /** What waits for a person. Shadow proposals are never in it: a person must not see the agent's answer before deciding. */
 export const waitingFor = (b: AgentBook, duty?: DutyId) => [...b.proposals.values()].filter((p) => p.status === 'waiting' && (!duty || p.duty === duty));
+/** The queues the waiting-for-a-person list filters by (#2060), on the same money and contacts facts each card states. */
+export type WaitingProposalQueue = 'attention' | 'spends' | 'contacts' | 'quiet' | 'all';
+export interface WaitingProposalRow {
+  moneyInr: number | null;
+  contacts: string;
+}
+export function filterWaitingProposals<T extends WaitingProposalRow>(rows: readonly T[], queue: WaitingProposalQueue): T[] {
+  if (queue === 'all') return [...rows];
+  return rows.filter((p) => {
+    const spends = (p.moneyInr ?? 0) > 0;
+    const contacts = p.contacts !== 'none';
+    const quiet = p.moneyInr === 0 && !contacts;
+    return queue === 'spends' ? spends : queue === 'contacts' ? contacts : queue === 'quiet' ? quiet : !quiet;
+  });
+}
+/** The queues the taught-routines-in-use list filters by (#2114), on the same stopped and mode facts each badge states:
+ * a stopped routine reads Stopped whatever its mode, so the mode queues hold only routines that are not stopped, and
+ * stopped / acts alone / proposes / shadow-or-off partition the list. Needs attention is stopped or set to act alone. */
+export type TaughtRoutineQueue = 'attention' | 'stopped' | 'alone' | 'propose' | 'shadow' | 'all';
+export interface TaughtRoutineRow {
+  stopped: boolean;
+  mode: AgentMode;
+}
+export function filterTaughtRoutines<T extends TaughtRoutineRow>(rows: readonly T[], queue: TaughtRoutineQueue): T[] {
+  if (queue === 'all') return [...rows];
+  return rows.filter((r) => {
+    if (queue === 'attention') return r.stopped || r.mode === 'alone';
+    if (queue === 'stopped') return r.stopped;
+    if (r.stopped) return false;
+    return queue === 'alone' ? r.mode === 'alone' : queue === 'propose' ? r.mode === 'propose' : r.mode === 'shadow' || r.mode === 'off';
+  });
+}
 /** Shadow proposals a person has since decided without seeing: the only ones a screen may show. */
 export const comparedCases = (b: AgentBook, duty?: DutyId) => [...b.proposals.values()].filter((p) => p.shadow && p.compared && (!duty || p.duty === duty));
 
@@ -352,5 +389,21 @@ export function agentStandings(b: AgentBook, duty: DutyId, bars: Bars): ActionSt
     return { action, people, outcomes, ...judge(people && { n: people.n, ok: people.approved, lo: people.lo }, outcomes, bars, { good: 'Turned out well', bad: 'its latest checked choice turned out badly. A later one that turns out well earns it back' }) };
   });
 }
-export const earnedActions = (b: AgentBook, duty: DutyId, events: KernelEvent[]) => new Set(agentStandings(b, duty, projectBars(events)).filter((s) => s.earned).map((s) => s.action));
+const earnedCache = new WeakMap<AgentBook, Map<string, Set<string>>>();
+export function earnedActions(b: AgentBook, duty: DutyId, events: KernelEvent[], workspace = ''): Set<string> {
+  // standings move only when a decision, comparison or outcome is folded in,
+  // and the bars only when they are set: keyed on both, not on the whole log,
+  // so checking one proposal does not re-read every proposal (#1543)
+  const bars = foldedProjection(events, workspace, 'autonomy-bars', ['AUTONOMY_BARS_SET'], (rel) => projectBars(rel));
+  const key = `${duty}|${b.recordVersion}|${bars.approve}|${bars.outcome}`;
+  let byKey = earnedCache.get(b);
+  if (!byKey) earnedCache.set(b, (byKey = new Map()));
+  let held = byKey.get(key);
+  if (!held) {
+    if (byKey.size > 64) byKey.clear();
+    held = new Set(agentStandings(b, duty, bars).filter((s) => s.earned).map((s) => s.action));
+    byKey.set(key, held);
+  }
+  return held;
+}
 export const agentName = (id: AgentId) => AGENT[id].name;

@@ -16,7 +16,7 @@ import { guessMapping, missingFields, type RowError, type SheetMapping, type She
 import type { Mode } from '@/kernel/types';
 import { Btn, cx, Intro, PageHead, Waiting } from './bits';
 import { ExportXlsx } from './xlsx';
-import { printEl } from './ProspectAudit';
+import { printEl } from './InvoiceCheck';
 
 interface Kept {
   who: string;

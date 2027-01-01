@@ -1,11 +1,13 @@
 // Fuel clause and extra charges on a rate card (#387), and the weekly diesel prices behind the clauses.
 // Shown in Freight audit: in the rate card editor, and as the Diesel prices tab.
 import { useMemo, useState } from 'react';
+import { rateMoney } from '@/kernel/intl';
 import { useKernel } from '@/kernel/kernel';
-import { CHARGE_LABEL, money, type ChargeCode, type RateCard } from '@/kernel/audit';
-import { EXTRA_CODES, EXTRA_UNIT_LABEL, fuelErrors, weekLabel, weekStart, type ExtraCharge, type ExtraUnit } from '@/kernel/surcharges';
+import { CHARGE_LABEL, type ChargeCode, type RateCard } from '@/kernel/audit';
+import { EXTRA_CODES, EXTRA_UNIT_LABEL, filterDieselWeeks, fuelErrors, weekLabel, weekStart, type DieselQueue, type ExtraCharge, type ExtraUnit } from '@/kernel/surcharges';
 import { recoveryTermsErrors } from '@/kernel/recoveryterms';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { NumberBox } from './NumberBox';
 import { abs } from './format';
 import { Later, SheetImport } from './screens';
@@ -25,7 +27,7 @@ export function CardTermsText({ c }: { c: RateCard }) {
       )}
       {c.extras?.map((x) => (
         <div key={x.code}>
-          {CHARGE_LABEL[x.code]} {money(x.rate, x.ccy)} {EXTRA_UNIT_LABEL[x.unit]}
+          {CHARGE_LABEL[x.code]} {rateMoney(x.rate, x.ccy)} {EXTRA_UNIT_LABEL[x.unit]}
           {x.freeH != null ? `, ${x.freeH} h free` : ''}
         </div>
       ))}
@@ -199,6 +201,14 @@ export function DieselPrices() {
   const [importing, setImporting] = useState(false);
   const admin = k.can('DIESEL_PRICE_SET') && k.canWrite;
   const rows = useMemo(() => [...k.diesel.values()].sort((a, b) => b.weekStart - a.weekStart), [k.diesel]);
+  const [queue, setQueue] = useState<DieselQueue>('all');
+  const queueOptions: readonly QueueOption<DieselQueue>[] = [
+    ['rose', 'Rose', 'Queue: diesel weeks dearer than the previous recorded week', filterDieselWeeks(rows, 'rose').length],
+    ['fell', 'Fell', 'Queue: diesel weeks cheaper than the previous recorded week', filterDieselWeeks(rows, 'fell').length],
+    ['steady', 'Steady or first', 'Queue: diesel weeks level with the previous recorded week, or the first recorded', filterDieselWeeks(rows, 'steady').length],
+    ['all', 'All weeks', 'Queue: every recorded diesel week', filterDieselWeeks(rows, 'all').length],
+  ];
+  const shownRows = queueShown(rows, filterDieselWeeks(rows, queue), queueOptions.map(([, , , count]) => count));
   const clauses = [...k.rateCards.values()].filter((c) => c.fuel).length;
   const thisWeek = k.diesel.get(weekStart(Date.now()));
   return (
@@ -257,26 +267,35 @@ export function DieselPrices() {
           </div>
         )}
         {rows.length > 0 ? (
-          <table className="w-full text-[12.5px]" aria-label="Diesel prices by week">
-            <thead>
-              <tr className="text-left text-[11.5px] text-muted">
-                <th className="py-1 font-medium">Week of</th>
-                <th className="py-1 text-right font-medium">₹ per litre</th>
-                <th className="py-1 pl-4 font-medium">Entered</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.weekStart} className="border-t border-line2">
-                  <td className="py-1.5">{weekLabel(r.weekStart)}</td>
-                  <td className="tnum py-1.5 text-right">{r.inrPerL.toFixed(2)}</td>
-                  <td className="py-1.5 pl-4 text-muted">
-                    {r.source} · {k.nameOf(r.by)} · {abs(r.at)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <>
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shownRows.length} groupLabel="Diesel prices queue" countTestId="diesel-queue-count" className="" />
+            {shownRows.length === 0 ? (
+              <p className="text-[12.5px] text-muted">No week in this queue.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[520px] text-[12.5px]" aria-label="Diesel prices by week">
+                  <thead>
+                    <tr className="text-left text-[11.5px] text-muted">
+                      <th className="py-1 font-medium">Week of</th>
+                      <th className="py-1 text-right font-medium">₹ per litre</th>
+                      <th className="py-1 pl-4 font-medium">Entered</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shownRows.map((r) => (
+                      <tr key={r.weekStart} className="border-t border-line2">
+                        <td className="py-1.5">{weekLabel(r.weekStart)}</td>
+                        <td className="tnum py-1.5 text-right">{r.inrPerL.toFixed(2)}</td>
+                        <td className="py-1.5 pl-4 text-muted">
+                          {r.source} · {k.nameOf(r.by)} · {abs(r.at)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
         ) : (
           <p className="text-[12.5px] text-muted">No diesel prices yet.</p>
         )}

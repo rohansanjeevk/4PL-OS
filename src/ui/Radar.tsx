@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
-import { backtest, KIND_LABEL, truthFor, type Backtest, type Incident } from '@/kernel/radar';
+import { backtest, filterIncidents, KIND_LABEL, truthFor, type Backtest, type Incident, type IncidentQueue } from '@/kernel/radar';
 import { sources } from '@/kernel/sources';
 import { CLIENT, LOC } from '@/kernel/ref';
 import { incidentBrief } from '@/kernel/aitasks';
 import { ruleIncidentBrief } from '@/kernel/incidentbrief';
 import { Btn, cx, PageHead, rowOpen, Sev, Stat, Waiting } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day, rel } from './format';
 import { FirstData } from './FirstData';
 import { incidentFacts, SimTrigger, Spark, sevDot } from './RadarBits';
@@ -26,7 +27,17 @@ export function Radar() {
     if (ui.radarSel) setSel(ui.radarSel);
   }, [ui.radarSel]);
   const incidents = r?.incidents ?? [];
-  const inc = incidents.find((i) => i.id === sel) ?? incidents[0] ?? null;
+  const [queue, setQueue] = useState<IncidentQueue>('all');
+  const queueOptions: readonly QueueOption<IncidentQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: disruptions needing attention', filterIncidents(incidents, 'attention').length],
+    ['critical', 'Critical', 'Queue: critical disruptions', filterIncidents(incidents, 'critical').length],
+    ['unadvised', 'No carrier word yet', 'Queue: disruptions with no carrier word yet', filterIncidents(incidents, 'unadvised').length],
+    ['late', 'Would go late', 'Queue: disruptions that would go late', filterIncidents(incidents, 'late').length],
+    ['none', 'None of ours', 'Queue: disruptions touching none of ours', filterIncidents(incidents, 'none').length],
+    ['all', 'All disruptions', 'Queue: every disruption', incidents.length],
+  ];
+  const shownIncidents = queueShown(incidents, filterIncidents(incidents, queue), queueOptions.map((o) => o[3]));
+  const inc = shownIncidents.find((i) => i.id === sel) ?? shownIncidents[0] ?? null;
   const exposed = new Set(incidents.flatMap((i) => i.affected.map((a) => a.sid)));
   const unadvised = new Set(incidents.flatMap((i) => i.affected.filter((a) => !a.advised).map((a) => a.sid)));
   const newlyLate = new Set(incidents.flatMap((i) => i.affected.filter((a) => a.willGoLate).map((a) => a.sid)));
@@ -79,7 +90,11 @@ export function Radar() {
               {!!r?.journeys && <div className="text-muted">Every port, customs point, air gateway, road corridor and carrier is within its own recent normal. {k.canSimulate && 'Trigger a disruption below to watch the radar find it, or replay the last 14 days on the globe.'}</div>}
             </div>
           )}
-          {incidents.map((i) => (
+          {!!incidents.length && (
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={incidents.length} shown={shownIncidents.length} groupLabel="Disruption queue" countTestId="radar-queue-count" className="border-b border-line2 px-4 py-2" />
+          )}
+          {!!incidents.length && !shownIncidents.length && <p className="px-4 py-3 text-[12.5px] text-muted">No disruptions in this queue.</p>}
+          {shownIncidents.map((i) => (
             <button key={i.id} onClick={() => (setSel(i.id), ui.setRadarSel(i.id))} className={cx('block w-full border-b border-line2 px-4 py-3 text-left', inc?.id === i.id ? 'bg-sel' : 'hover:bg-hover')}>
               <div className="flex items-start gap-2.5">
                 <i className={cx('mt-[5px] inline-block h-2 w-2 shrink-0 rounded-full', sevDot(i.severity))} />

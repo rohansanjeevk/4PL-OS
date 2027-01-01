@@ -10,6 +10,7 @@
 // on cost per kg and door-to-door time.
 // Consolidation: the open orders the consolidation finder would group, with its own saving.
 // Every saving is an estimate over the shipments in the period shown; it is never added to a measured cost.
+import { aboutRate } from './intl';
 import type { Mode, ShipmentState } from './types';
 import { legContract, conv, type CardState, type LegContract } from './audit';
 import type { LoadState, OrderState } from './orders';
@@ -35,6 +36,17 @@ export interface Opportunity {
   assumption: string;
   evidence: string[]; // shipment ids
 }
+export type OpportunityQueue = 'not-worse' | 'possibly-worse' | 'unknown' | 'all';
+
+/** The service-risk queues on the Opportunities list, by the riskLevel each row states: service not
+ *  worse is lower, possibly lower or similar; possibly worse is possibly higher or higher. */
+export function filterOpportunities<T extends Pick<Opportunity, 'riskLevel'>>(list: readonly T[], queue: OpportunityQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'unknown') return list.filter((o) => o.riskLevel === 'unknown');
+  if (queue === 'possibly-worse') return list.filter((o) => o.riskLevel === 'possibly higher' || o.riskLevel === 'higher');
+  return list.filter((o) => o.riskLevel === 'lower' || o.riskLevel === 'possibly lower' || o.riskLevel === 'similar');
+}
+
 const inr = (e: LegContract) => e.expected.reduce((a, x) => a + conv(x.amount, x.ccy, 'INR'), 0);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const laneName = (a: string, b: string) => `${LOC[a]?.name ?? a} → ${LOC[b]?.name ?? b}`;
@@ -164,7 +176,7 @@ export function findOpportunities(inp: Input): Opportunity[] {
       n: fits.length,
       risk: `Ocean takes about ${days(extraH)} longer door to door on this lane and is on time ${pct(ot / ocean.length)} (${pct(lo)}–${pct(hi)}, ${ocean.length} shipments). Only air shipments that arrived with at least that much time before the order's required date are counted.`,
       riskLevel: ot / ocean.length >= 0.8 ? 'similar' : 'higher',
-      assumption: `Ocean priced at this lane's median contract cost per kg (₹${Math.round(oceanCostKg).toLocaleString('en-IN')}/kg) and emissions per kg; the order's required date would still have been met.`,
+      assumption: `Ocean priced at this lane's median contract cost per kg (${aboutRate(oceanCostKg, 'INR')}/kg) and emissions per kg; the order's required date would still have been met.`,
       evidence: fits.map((s) => s.id),
     });
   }

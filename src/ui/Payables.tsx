@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, PARTY } from '@/kernel/ref';
-import { ageing, cashByWeek, DEFAULT_TERMS, duePayables, openPayables, openReceivables, projectPay, runItems, type Ageing, type PayRun } from '@/kernel/payables';
+import { ageing, cashByWeek, DEFAULT_TERMS, duePayables, filterPayRuns, openPayables, openReceivables, projectPay, runItems, type Ageing, type PayRun, type PayRunQueue } from '@/kernel/payables';
 import { accruedTotal, conv } from '@/kernel/audit';
 import { gstPosition, type GstHeads } from '@/kernel/gst';
 import { TdsPanel } from './Tds';
@@ -9,6 +9,7 @@ import { PayoutSteps } from './PayoutSteps';
 import { EarlyPayPanel } from './EarlyPay';
 import { DutyFinPanel } from './DutyFin';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 
 const D = 864e5;
@@ -41,6 +42,7 @@ export function PayablesView() {
   const admin = k.can('PAYRUN_DECIDED');
   const approvedIds = useMemo(() => new Set(st.runs.filter((r) => r.status === 'approved').map((r) => r.id)), [st.runs]);
   const [recv, setRecv] = useState<Record<string, string>>({});
+  const [runQueue, setRunQueue] = useState<PayRunQueue>('all');
   const draft = async () => {
     const t = Date.now();
     const d = new Date(t);
@@ -50,6 +52,13 @@ export function PayablesView() {
     await k.record({ type: 'PAYRUN_DRAFTED', run }, 'pay', run.id);
   };
   const open = openPayables(st);
+  const queueOptions: readonly QueueOption<PayRunQueue>[] = ([
+    ['draft', 'Needs approval', 'Queue: payment runs needing approval'],
+    ['approved', 'Approved', 'Queue: approved payment runs'],
+    ['void', 'Voided', 'Queue: voided payment runs'],
+    ['all', 'All runs', 'Queue: every payment run'],
+  ] as const).map(([v, label, aria]) => [v, label, aria, filterPayRuns(st.runs, v).length]);
+  const shownRuns = queueShown(st.runs, filterPayRuns(st.runs, runQueue), queueOptions.map((o) => o[3]));
   return (
     <div className="scroll-y h-full text-body" aria-label="Payables and cash">
       <PageHead
@@ -131,7 +140,10 @@ export function PayablesView() {
           Draft a payment run
         </Btn>
       </div>
-      {st.runs.map((r) => (
+      {st.runs.length > 0 && (
+        <QueueFilter options={queueOptions} value={runQueue} onChange={setRunQueue} total={st.runs.length} shown={shownRuns.length} groupLabel="Show payment runs" countTestId="pay-run-queue-count" />
+      )}
+      {shownRuns.map((r) => (
         <div key={r.id} className="mt-2 rounded-[5px] border border-line" data-testid="pay-run">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5">
             <span className="mono font-medium">{r.number}</span>
@@ -165,6 +177,7 @@ export function PayablesView() {
         </div>
       ))}
       {!st.runs.length && <p className="mt-1 text-muted">No payment run yet.</p>}
+      {st.runs.length > 0 && !shownRuns.length && <p className="mt-1 text-muted">No payment run in this queue.</p>}
 
       <TdsPanel st={st} />
 

@@ -84,4 +84,16 @@ ok('the sandbox keeps every sample lane, plus its own', PROFILES.every((p) => la
 ok('sample lanes are open to every client, as before', lanesFor('CNSHA', 'BHW', 'AUR').length === 1 && requestRoutes('AUR').length === requestRoutes().length);
 applyLanes([], true);
 ok('back to the sample lanes alone', allLanes().length === PROFILES.length);
+// the by-ends index (#1472) gives exactly the lanes a scan of the whole book gives, in book order, client or not
+{
+  const ends = [...new Set(allLanes().flatMap((l) => [l.legs[0].from, l.legs[l.legs.length - 1].to]))];
+  let same = true;
+  for (const a of ends)
+    for (const b of ends)
+      for (const c of [undefined, 'AUR', 'NOPE']) {
+        const scan = allLanes().filter((l) => l.legs[0].from === a && l.legs[l.legs.length - 1].to === b && (!c || !l.clients?.length || l.clients.includes(c)));
+        if (lanesFor(a, b, c).map((l) => l.id).join() !== scan.map((l) => l.id).join()) same = false;
+      }
+  ok('lanesFor by index matches a full scan for every pair of ends', same);
+}
 done();

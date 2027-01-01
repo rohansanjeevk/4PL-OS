@@ -4,9 +4,9 @@
 // Exceptions that a radar warning or a self-written rule raised get no proposal: one warning raises one on every shipment
 // it touches, and it is decided once, on the Radar.
 import type { ExceptionState, KernelEvent } from '../types';
-import { effectId, factsKey, isDesk, type AgentFacts, type Comparison, type Doer, type Draft, type DutyModule, type Json, type Outcome, type Proposal } from './contract';
+import { effectId, factsKey, isDesk, type AgentFacts, type ChangedTargets, type Comparison, type Doer, type Draft, type DutyModule, type Json, type Outcome, type Proposal } from './contract';
 import { judgementFirst } from '../leadqueue';
-import { briefsOf, callFor, leadCalls, linkText, type Brief, type LeadAction, type LeadCall, type LeadContext } from '../leadexceptions';
+import { briefsOf, callFor, leadCalls, linkText, REPLY_H, type Brief, type LeadAction, type LeadCall, type LeadContext } from '../leadexceptions';
 import { projectDocks } from '../docks';
 import { gatesFrom } from '../surcharges';
 import { projectFilings } from '../customsfiling';
@@ -81,16 +81,20 @@ export interface BriefMember {
 export const membersOf = (p: Draft): BriefMember[] => (Array.isArray(p.params?.members) ? (p.params.members as unknown as BriefMember[]) : []);
 const seenKey = (x: string, sev: unknown, told: boolean) => `${x}|${String(sev)}|${told}`;
 /** Exceptions a person has already decided a brief on, at the severity they saw: not put in a new brief because of a neighbour. */
-const briefed = (f: AgentFacts) =>
-  f.once('lead.briefed', () => {
-    const m = new Set<string>();
-    for (const p of bookOf(f).proposals.values()) if (p.duty === 'lead.exceptions' && p.action === 'brief' && (p.status === 'done' || p.status === 'refused' || p.status === 'changed')) {
-      const told = p.params?.told === true;
-      if (!membersOf(p).length) m.add(seenKey(p.target.id, p.params?.severity, told));
-      for (const v of membersOf(p)) m.add(seenKey(v.x, v.sev, told));
-    }
-    return m;
-  });
+const briefedCache = new WeakMap<object, { version: number; set: Set<string> }>();
+const briefed = (f: AgentFacts) => {
+  const b = bookOf(f);
+  const held = briefedCache.get(b);
+  if (held && held.version === b.recordVersion) return held.set;
+  const m = new Set<string>();
+  for (const p of b.proposals.values()) if (p.duty === 'lead.exceptions' && p.action === 'brief' && (p.status === 'done' || p.status === 'refused' || p.status === 'changed')) {
+    const told = p.params?.told === true;
+    if (!membersOf(p).length) m.add(seenKey(p.target.id, p.params?.severity, told));
+    for (const v of membersOf(p)) m.add(seenKey(v.x, v.sev, told));
+  }
+  briefedCache.set(b, { version: b.recordVersion, set: m });
+  return m;
+};
 function briefDraft(b: Brief, f: AgentFacts, calls: ReadonlyMap<string, LeadCall>): Draft {
   const ship = (x: ExceptionState) => f.shipments.get(x.shipmentId)!;
   const one = b.shares!.kind === 'shipment';
@@ -124,10 +128,16 @@ function briefDraft(b: Brief, f: AgentFacts, calls: ReadonlyMap<string, LeadCall
   };
 }
 
-function propose(f: AgentFacts, now: number): Draft[] {
-  const open = f.exceptions.filter((x) => !SKIP.has(x.rule));
-  const c = leadContext(f, now);
-  const calls = leadCalls(open, f.shipments, c);
+// The calls from the last look, by exception: at the same moment, a call
+// stands while nothing appended touches its shipment or the shared context
+// (weather, news, filings, chases, notices, dock gates), so a re-propose
+// after a decision works out only the changed shipments' exceptions and
+// regroups the briefs over the rest (#1543).
+const LEAD_GLOBAL = /WEATHER|NEWS|CUSTOMS_FILING|OUTREACH|CLIENT_NOTICE|DOCK|RADAR|INCIDENT/;
+let lastCalls: { key: string; calls: Map<string, LeadCall>; sev: Map<string, string> } | null = null;
+const sevOf = (open: ExceptionState[]) => new Map(open.map((x) => [x.id, `${x.severity}|${x.state}`]));
+const callsKey = (f: AgentFacts) => `${f.workspace}|${f.events[0]?.id ?? ''}`;
+function draftsFrom(f: AgentFacts, open: ExceptionState[], c: LeadContext, calls: Map<string, LeadCall>): Draft[] {
   const done = briefed(f);
   const briefs = briefsOf(open.filter((x) => !done.has(seenKey(x.id, x.severity, calls.get(x.id)?.verdict === 'told'))), calls, c);
   const of = new Map(briefs.flatMap((b) => b.members.map((x) => [x.id, b] as const)));
@@ -148,6 +158,50 @@ function propose(f: AgentFacts, now: number): Draft[] {
     if (d) out.push(d);
   }
   return out;
+}
+function propose(f: AgentFacts, now: number): Draft[] {
+  const open = f.exceptions.filter((x) => !SKIP.has(x.rule));
+  const c = leadContext(f, now);
+  const calls = leadCalls(open, f.shipments, c);
+  lastCalls = { key: callsKey(f), calls: new Map(calls), sev: sevOf(open) };
+  return draftsFrom(f, open, c, calls);
+}
+function proposeChanged(f: AgentFacts, now: number, changed: ChangedTargets): Draft[] | null {
+  if (!lastCalls || lastCalls.key !== callsKey(f)) return null;
+  if ([...changed.types].some((t) => LEAD_GLOBAL.test(t))) return null;
+  // its reasons and evidence say how long ago ("no news for 16 hours"), so every call reads the moment: kept calls are
+  // right only at the moment they were made (#2128)
+  if (changed.timeChanged) return null;
+  const open = f.exceptions.filter((x) => !SKIP.has(x.rule));
+  const ships = new Set(changed.shipmentIds);
+  for (const x of open) if (changed.ids.has(x.id)) ships.add(x.shipmentId);
+  if (changed.timeChanged) {
+    // time alone raises an exception, lifts its severity, or lets the
+    // carrier's reply window run out: those shipments are called again
+    for (const x of open) if (lastCalls.sev.get(x.id) !== `${x.severity}|${x.state}`) ships.add(x.shipmentId);
+    const c0 = leadContext(f, now);
+    for (const v of c0.chases.values()) {
+      const until = (v.sent?.at ?? v.draftedAt) + REPLY_H * 3600_000;
+      if (until > changed.lastNow && until <= now) ships.add(v.shipmentId);
+    }
+  }
+  // a brief decided since the last look changes which exceptions are briefed
+  // already; regrouping below reads that afresh, so it needs no refusal here
+  const c = leadContext(f, now);
+  const calls = new Map(lastCalls.calls);
+  for (const [id, call] of calls) if (ships.has(call.shipmentId)) calls.delete(id);
+  const fresh = leadCalls(open.filter((x) => ships.has(x.shipmentId)), f.shipments, c);
+  for (const [id, call] of fresh) calls.set(id, call);
+  // exceptions no longer open anywhere drop out; the rest stand
+  const openIds = new Set(open.map((x) => x.id));
+  for (const id of calls.keys()) if (!openIds.has(id)) calls.delete(id);
+  lastCalls = { key: callsKey(f), calls: new Map(calls), sev: sevOf(open) };
+  return draftsFrom(f, open, c, calls);
+}
+function leadStands(p: Proposal, appended: readonly KernelEvent[]): boolean {
+  if (membersOf(p).length) return false; // a brief regroups with its neighbours
+  const mine = new Set([p.target.id, p.target.shipmentId ?? '']);
+  return appended.every((e) => !LEAD_GLOBAL.test(e.type) && e.type !== 'AGENT_DECIDED' && e.type !== 'AGENT_DONE' && !mine.has(e.shipmentId) && !mine.has(e.aggregateId) && !Object.values(e).some((v) => typeof v === 'string' && mine.has(v)));
 }
 
 /** The events that carry it out; none when the exception has moved on and the same call no longer holds. */
@@ -223,4 +277,4 @@ function outcome(p: Proposal, f: AgentFacts, doneAt: number): Outcome | null {
   return null;
 }
 
-export const LEAD_EXCEPTIONS: DutyModule = { id: 'lead.exceptions', propose: (f, now) => propose(f, now), effects, compare, outcome };
+export const LEAD_EXCEPTIONS: DutyModule = { id: 'lead.exceptions', propose: (f, now) => propose(f, now), proposeChanged: (f, now, _policy, changed) => proposeChanged(f, now, changed), draftStands: leadStands, effects, compare, outcome };

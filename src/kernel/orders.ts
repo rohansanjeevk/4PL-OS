@@ -10,7 +10,7 @@ import { distanceKm, eligibleParties, PROFILES } from './sim';
 import { laneById, laneDuration, laneLegTemplates } from './lanes';
 import type { FamilyId } from './eventfamily';
 import type { ShipperPlanning } from './practiceshipper';
-import { numberFormat } from './intl';
+import { numberFormat, rateMoney } from './intl';
 
 // ---------- types ----------
 export interface OrderLine {
@@ -236,7 +236,7 @@ export function quote(partyId: string, leg: { mode: Mode; from: string; to: stri
     const chg = Math.max(weightKg, volumeCbm * 167);
     const perKg = +((1.6 + km / 6500) * m).toFixed(2);
     const rate = Math.round(chg * perKg);
-    return { partyId, rate, ccy: 'USD', rateInr: toInr(rate, 'USD'), transitH: leg.transitH * tm, basis: `${fmtMoney(perKg, 'USD').replace(/\.00$/, '')}/kg × ${Math.round(chg)} kg` };
+    return { partyId, rate, ccy: 'USD', rateInr: toInr(rate, 'USD'), transitH: leg.transitH * tm, basis: `${rateMoney(perKg, 'USD')}/kg × ${Math.round(chg)} kg` };
   }
   if (leg.mode === 'warehouse') {
     const pallets = Math.max(1, Math.ceil(volumeCbm / PALLET_CBM));

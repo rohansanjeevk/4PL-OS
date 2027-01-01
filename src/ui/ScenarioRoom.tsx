@@ -15,12 +15,14 @@ import {
   countryName,
   defFromSettings,
   describe,
+  filterSavedScenarios,
   placesFor,
   projectScenarios,
   readScenario,
   runScenario,
   usesHours,
   type Reading,
+  type SavedScenarioQueue,
   type ScenarioKind,
   type ScenarioSettings,
   type ScenarioSummary,
@@ -55,6 +57,8 @@ export function ScenarioRoom({ model, own }: { model: StepModel | null; own: Shi
   const [saved, setSaved] = useState<string | null>(null);
   const liveN = own.filter((s) => !s.actualDelivery).length;
   const history = useMemo(() => projectScenarios(k.events), [k.events]);
+  const [queue, setQueue] = useState<SavedScenarioQueue>('all');
+  const shownHistory = filterSavedScenarios(history, queue);
   const { history: delayHistory, adopted: adoptedDelays } = useDisruptionHistory();
   const problems = form ? checkSettings(form, Date.now()) : [];
   const head = 'border-b border-line px-2 py-1 text-[11.5px] font-medium text-muted';
@@ -300,7 +304,30 @@ export function ScenarioRoom({ model, own }: { model: StepModel | null; own: Shi
         {history.length === 0 ? (
           <p className="text-[12.5px] text-muted">None saved yet. Run a scenario and save it to compare it with others.</p>
         ) : (
-          <table className="mt-1 w-full border-collapse text-[12.5px]" aria-label="Saved scenarios to compare">
+          <>
+            <div className="mt-1 flex flex-wrap items-center gap-1" role="group" aria-label="Saved scenarios queue">
+              {(
+                [
+                  ['late', 'Makes deliveries late', 'Queue: saved runs that add late deliveries'],
+                  ['no-late', 'No extra late', 'Queue: saved runs that add no late deliveries'],
+                  ['moves', 'With moves', 'Queue: saved runs with recovery moves'],
+                  ['no-moves', 'No moves', 'Queue: saved runs with no recovery moves'],
+                  ['all', 'All saved', 'Queue: every saved run'],
+                ] as [SavedScenarioQueue, string, string][]
+              ).map(([val, label, aria]) => (
+                <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                  {label}
+                </button>
+              ))}
+              <span className="ml-2 text-[12px] text-muted" data-testid="saved-scenario-queue-count">
+                {shownHistory.length} of {history.length} shown
+              </span>
+            </div>
+            {shownHistory.length === 0 ? (
+              <p className="mt-1 text-[12.5px] text-muted">No saved scenario in this queue.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="mt-1 w-full min-w-[720px] border-collapse text-[12.5px]" aria-label="Saved scenarios to compare">
             <thead>
               <tr>
                 <th className={cx(head, 'text-left')}>Scenario</th>
@@ -312,7 +339,7 @@ export function ScenarioRoom({ model, own }: { model: StepModel | null; own: Shi
               </tr>
             </thead>
             <tbody>
-              {history.map((h) => (
+                  {shownHistory.map((h) => (
                 <tr key={h.scenarioId}>
                   <td className={cell}>
                     <div className="font-medium">{h.name}</div>
@@ -345,8 +372,11 @@ export function ScenarioRoom({ model, own }: { model: StepModel | null; own: Shi
                   </td>
                 </tr>
               ))}
-            </tbody>
-          </table>
+                    </tbody>
+                </table>
+              </div>
+            )}
+          </>
         )}
         <p className="mt-1.5 text-[12px] text-muted">Each saved run is against the shipments in flight on the day it ran, so runs from different days are not like for like. {OTHER_DEFINITIONS.scenarioImpact.definition}</p>
       </section>
@@ -415,6 +445,7 @@ function Result({ run, name, setName, onSave, saved }: { run: { settings: Scenar
                       </td>
                       <td className={cell}>
                         {m.label} <span className="text-muted">at {m.where}</span>
+                        {m.onTop && <div className="text-small text-muted">On top of the move above, it adds {inr(m.avoidedInr)}. Alone it would avoid {inr(m.onTop.aloneInr)}.</div>}
                       </td>
                       <td className={cx(cell, 'tnum text-right')}>{inr(m.costInr)}</td>
                       <td className={cx(cell, 'tnum text-right')}>{inr(m.avoidedInr)}</td>

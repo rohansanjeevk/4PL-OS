@@ -3,6 +3,7 @@
 // Two kinds of figure are kept strictly apart. Measured figures are sums of things that happened
 // (an invoice line that exceeded its contract). Estimated figures rest on a model or an assumption
 // (what a delay would have cost had a plan not been approved) and always say which.
+import { savingOf } from './jointmoves';
 import type { ExceptionState, ShipmentState } from './types';
 import type { InvoiceState } from './audit';
 import { conv } from './audit';
@@ -34,6 +35,17 @@ export interface Assumptions {
   minutesPerInvoice: number; // checking one carrier invoice by hand
 }
 export const DEFAULT_ASSUMPTIONS: Assumptions = { minutesPerUpdate: 3, minutesPerInvoice: 12 };
+
+export type ValueQueue = 'attention' | 'measured' | 'estimated' | 'delivered' | 'all';
+/** Which value lines a queue shows, by the same basis and amount each line states: needs attention is an estimate
+ *  resting on an assumption, or a line with nothing delivered in the period; delivered is measured with something
+ *  delivered, so the two partition the lines, as do measured and estimated. Exactly nothing delivered needs a look. */
+export function filterValueLines<T extends Pick<ValueLine, 'amount' | 'basis'>>(lines: readonly T[], q: ValueQueue): T[] {
+  if (q === 'all') return [...lines];
+  if (q === 'measured' || q === 'estimated') return lines.filter((l) => l.basis === q);
+  if (q === 'delivered') return lines.filter((l) => l.basis === 'measured' && l.amount > 0);
+  return lines.filter((l) => l.basis === 'estimated' || l.amount <= 0);
+}
 
 export function valueDelivered(
   f: { from: number; to: number; client?: string },
@@ -70,7 +82,7 @@ export function valueDelivered(
     const acts = p.actions.filter((x) => p.decided!.approved.includes(x.id) && (!f.client || x.clientId === f.client));
     if (!acts.length) continue;
     const spend = acts.reduce((s, x) => s + x.costInr, 0);
-    const avoided = acts.reduce((s, x) => s + x.avoidedInr, 0);
+    const avoided = savingOf(acts); // moves on one shipment do not add up (#1592)
     net += avoided - spend;
     // how it turned out, for the shipments that have since been delivered
     const done = p.perShip.filter((x) => ctx.shipments.get(x.sid)?.actualDelivery);

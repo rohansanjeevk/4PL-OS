@@ -5,8 +5,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENTS, CLIENT } from '@/kernel/ref';
-import { HOOK_KIND_WORDS, HOOK_KINDS, hookState, webhookErrors, type HookAttempt, type HookKind, type WebhookRow } from '@/kernel/webhooks';
+import { HOOK_KIND_WORDS, HOOK_KINDS, filterWebhooks, hookState, webhookErrors, type HookAttempt, type HookKind, type WebhookQueue, type WebhookRow } from '@/kernel/webhooks';
 import { Btn, cx, Intro } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { abs } from './format';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -25,6 +26,7 @@ export function ClientWebhooks() {
   const [kinds, setKinds] = useState<HookKind[]>(['milestone', 'eta', 'pod']);
   const [secret, setSecret] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [queue, setQueue] = useState<WebhookQueue>('all');
   const load = useCallback(async () => {
     if (!api) return;
     try {
@@ -61,6 +63,14 @@ export function ClientWebhooks() {
       setUrl('');
     });
   const urlOf = new Map((rows ?? []).map((w) => [w.id, w]));
+  const queueOptions: readonly QueueOption<WebhookQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: hooks needing a look', rows ? filterWebhooks(rows, 'attention').length : 0],
+    ['paused', 'Paused', 'Queue: stopped hooks', rows ? filterWebhooks(rows, 'paused').length : 0],
+    ['failing', 'Failing', 'Queue: hooks with failures in a row', rows ? filterWebhooks(rows, 'failing').length : 0],
+    ['working', 'Working', 'Queue: healthy hooks', rows ? filterWebhooks(rows, 'working').length : 0],
+    ['all', 'All webhooks', 'Queue: every hook', rows ? filterWebhooks(rows, 'all').length : 0],
+  ];
+  const shown = rows ? queueShown(rows, filterWebhooks(rows, queue), queueOptions.map(([, , , count]) => count)) : [];
   const th = 'py-1 pr-3 text-left font-normal text-muted';
   return (
     <section aria-label="Client webhooks" className="mt-5">
@@ -119,7 +129,13 @@ export function ClientWebhooks() {
         </p>
       )}
       {rows && rows.length > 0 && (
-        <table aria-label="Webhooks" className="mt-3 w-full max-w-[860px] text-[12.5px]">
+        <>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shown.length} groupLabel="Webhook queue" countTestId="webhooks-queue-count" className="mt-3 max-w-[860px]" />
+          {shown.length === 0 ? (
+            <p className="mt-2 text-[12px] text-muted">No webhooks in this queue.</p>
+          ) : (
+            <div className="scroll-x max-w-[860px]">
+              <table aria-label="Webhooks" className="mt-2 w-full text-[12.5px]">
           <thead>
             <tr>
               <th className={th}>Client</th>
@@ -130,7 +146,7 @@ export function ClientWebhooks() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((w) => (
+            {shown.map((w) => (
               <tr key={w.id} className="border-t border-line2 align-top">
                 <td className="py-1 pr-3">{clientName(w.clientId)}</td>
                 <td className="mono break-all py-1 pr-3 text-[11.5px]">{w.url}</td>
@@ -151,7 +167,10 @@ export function ClientWebhooks() {
               </tr>
             ))}
           </tbody>
-        </table>
+              </table>
+            </div>
+          )}
+        </>
       )}
       {tries.length > 0 && (
         <details className="mt-2 max-w-[860px] text-[12px]">

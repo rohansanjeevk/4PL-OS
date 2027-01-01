@@ -3,8 +3,9 @@ import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC, MODE_LABEL, PARTIES } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { ordersByShipment } from '@/kernel/stock';
-import { DOC_KIND_LABEL, MAX_LIFT_D, WARN_D, carrierBlock, carrierSubject, checklist, progress, sampleDocs, supplierPerf, supplierSubject, type DocKind, type DocView, type Share } from '@/kernel/onboarding';
+import { DOC_KIND_LABEL, MAX_LIFT_D, WARN_D, carrierBlock, carrierSubject, checklist, filterPartners, progress, sampleDocs, supplierPerf, supplierSubject, type DocKind, type DocView, type PartnerQueue, type Share } from '@/kernel/onboarding';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 
 const D = 864e5;
@@ -21,6 +22,7 @@ export function PartnersView() {
   const o = k.onboarding;
   const sim = k.workspace === 'sandbox';
   const [open, setOpen] = useState<string | null>(null);
+  const [queue, setQueue] = useState<PartnerQueue>('all');
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [doc, setDoc] = useState({ kind: 'insurance' as DocKind, name: '', expires: '' });
   const [lift, setLift] = useState<Record<string, string>>({});
@@ -38,8 +40,15 @@ export function PartnersView() {
     const items = checklist(o, subject, carded.has(p.id));
     return { p, subject, partner, items, prog: progress(items), block: carrierBlock(o, p.id, now) };
   });
-  const blocked = rows.filter((r) => r.block && !r.block.lifted).length;
-  const expiring = rows.filter((r) => r.partner?.docs.some((d) => d.state === 'expiring')).length;
+  const blocked = filterPartners(rows, 'blocked').length;
+  const expiring = filterPartners(rows, 'expiring').length;
+  const queueOptions: readonly QueueOption<PartnerQueue>[] = [
+    ['blocked', 'Blocked', 'Queue: carriers blocked', blocked],
+    ['expiring', 'Document expiring', 'Queue: carriers with a document expiring', expiring],
+    ['incomplete', 'Checklist incomplete', 'Queue: carriers with the checklist incomplete', filterPartners(rows, 'incomplete').length],
+    ['all', 'All', 'Queue: every carrier', rows.length],
+  ];
+  const shown = queueShown(rows, filterPartners(rows, queue), queueOptions.map((o) => o[3]));
   const useSample = async () => {
     if (!k.canSimulate) return;
     const t = Date.now();
@@ -141,6 +150,8 @@ export function PartnersView() {
         )}
       </div>
 
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shown.length} groupLabel="Carrier queue" countTestId="partner-queue-count" />
+      {!shown.length && <p className="mt-1 text-muted">No carriers in this queue.</p>}
       <table className="mt-2 w-full" aria-label="Carriers">
         <thead>
           <tr className="border-b border-line text-left text-muted">
@@ -151,7 +162,7 @@ export function PartnersView() {
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ p, subject, partner, items, prog, block }) => (
+          {shown.map(({ p, subject, partner, items, prog, block }) => (
             <Fragment key={p.id}>
               <tr className="border-b border-line2 align-top">
                 <td className="py-1.5">

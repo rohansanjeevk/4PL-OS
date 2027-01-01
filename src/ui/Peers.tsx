@@ -5,8 +5,9 @@ import type { Filter } from '@/kernel/analytics';
 import type { ShipmentState } from '@/kernel/types';
 import { CLIENT, LOC, PARTY } from '@/kernel/ref';
 import { MEASURE, OTHER_DEFINITIONS, buildRows } from '@/kernel/metrics';
-import { RANKABLE, rank, type PeerKind, type Ranking } from '@/kernel/peers';
+import { RANKABLE, filterRankings, rank, type PeerKind, type Ranking, type RankingQueue } from '@/kernel/peers';
 import { cx, Empty, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -29,14 +30,22 @@ export function PeersView({ f, ships }: { f: Filter; ships: Map<string, Shipment
   const [measure, setMeasure] = useState('onTime');
   const [kind, setKind] = useState<PeerKind>('carrier');
   const [carrier, setCarrier] = useState('');
+  const [queue, setQueue] = useState<RankingQueue>('all');
   const m = MEASURE[measure];
   const all = useMemo(() => rank(rows, kind, measure), [rows, kind, measure]);
   const list = kind === 'carrierLane' && carrier ? all.filter((r) => r.key === carrier) : all;
+  const queueOptions: readonly QueueOption<RankingQueue>[] = [
+    ['bottom', 'Bottom quarter', 'Queue: rankings in the bottom quarter', filterRankings(list, 'bottom').length],
+    ['middle', 'Middle half', 'Queue: rankings in the middle half', filterRankings(list, 'middle').length],
+    ['top', 'Top quarter', 'Queue: rankings in the top quarter', filterRankings(list, 'top').length],
+    ['all', 'All rankings', 'Queue: every peer ranking', filterRankings(list, 'all').length],
+  ];
+  const shown = queueShown(list, filterRankings(list, queue), queueOptions.map(([, , , count]) => count));
   const groups = useMemo(() => {
     const g = new Map<string, Ranking[]>();
-    for (const r of list) g.set(r.group, [...(g.get(r.group) ?? []), r]);
+    for (const r of shown) g.set(r.group, [...(g.get(r.group) ?? []), r]);
     return [...g.values()];
-  }, [list]);
+  }, [shown]);
   const carriers = [...new Set(all.map((r) => r.key))].sort((a, b) => name('carrier', a).localeCompare(name('carrier', b)));
   return (
     <div className="scroll-y h-full text-body" aria-label="Peers">
@@ -75,10 +84,14 @@ export function PeersView({ f, ships }: { f: Filter; ships: Map<string, Shipment
           </select>
         )}
       </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={list.length} shown={shown.length} groupLabel="Peers queue" countTestId="peers-queue-count" className="mt-2" />
+      {!!list.length && !shown.length && <p className="mt-1 text-[12px] text-muted">No rankings in this queue.</p>}
       {groups.length === 0 ? (
+        list.length ? null : (
         <div className="mt-3">
           <Empty title="No peer groups to rank">A group needs at least 3 peers with a value in the period chosen.</Empty>
         </div>
+        )
       ) : (
         groups.map((g) => (
           <div key={g[0].group} className="scroll-x mt-4 max-w-[1000px]">

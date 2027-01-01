@@ -61,7 +61,12 @@ test('a question becomes a page; it is kept, opened again and removed; its butto
   const kept = again.getByRole('region', { name: 'Pages you kept' });
   await expect(kept).toContainText('Why is Kestrel unhappy?');
   await shot(page, 'kept');
-  await kept.getByRole('button', { name: 'Why is Kestrel unhappy?', exact: true }).click();
+  // Reopen the actual kept page directly from the command bar, without asking again.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+k');
+  const search = page.getByRole('dialog', { name: 'Command palette' });
+  await search.getByLabel('Search').fill('Kestrel unhappy');
+  await search.getByRole('button', { name: 'Kept page: Why is Kestrel unhappy?' }).click();
   await expect(again).toContainText('shown with today’s data');
   await expect(again.getByTestId('page-headline')).toContainText('Kestrel');
   await again.getByRole('button', { name: 'Remove from your pages' }).click();
@@ -103,6 +108,23 @@ test('what to decide, a client left unnamed, and a question no record answers', 
   await dlg.getByRole('button', { name: 'Page', exact: true }).click();
   await expect(dlg.getByRole('img', { name: /^Map: \d+ shipments/ })).toBeVisible();
   await shot(page, 'map');
+  // the map takes its colours from the page: a change of look while it is open draws it again (#1585)
+  const map = dlg.getByRole('img', { name: /^Map: \d+ shipments/ });
+  const panel = () => dlg.evaluate((d) => { const i = d.appendChild(document.createElement('i')); i.style.color = 'var(--panel)'; const c = getComputedStyle(i).color.match(/\d+/g)!.slice(0, 3).join(); i.remove(); return c; });
+  const was = await panel();
+  // a point at sea: the map frames the shipments, so by the hour a corner of it is sea or land (#879)
+  const at = await map.evaluate((c, sea) => {
+    const { width, height } = c as HTMLCanvasElement;
+    const { data } = (c as HTMLCanvasElement).getContext('2d')!.getImageData(0, 0, width, height);
+    for (let i = 0; i < width * height; i += 7) if (data.slice(i * 4, i * 4 + 3).join() === sea) return [i % width, Math.floor(i / width)];
+    return null;
+  }, was);
+  expect(at, 'the sea has the colour of the panel').not.toBeNull();
+  const ground = () => map.evaluate((c, [x, y]) => [...(c as HTMLCanvasElement).getContext('2d')!.getImageData(x, y, 1, 1).data].slice(0, 3).join(), at!);
+  await page.evaluate(() => { const s = document.head.appendChild(document.createElement('style')); s.id = 'other-look'; s.textContent = ':root[data-look=other] { --panel: rgb(1, 90, 60); }'; document.documentElement.dataset.look = 'other'; });
+  await expect.poll(ground).toBe('1,90,60');
+  await page.evaluate(() => { delete document.documentElement.dataset.look; document.getElementById('other-look')!.remove(); });
+  await expect.poll(ground).toBe(was);
   await ask('margin by client');
   await expect(dlg).toContainText('Shows cost or margin: for your team, not for a client');
   await shot(page, 'margin');

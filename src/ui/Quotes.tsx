@@ -3,9 +3,10 @@ import { useKernel } from '@/kernel/kernel';
 import { CLIENT, CLIENTS, LOCATIONS, MODE_LABEL, PARTY } from '@/kernel/ref';
 import type { Mode } from '@/kernel/types';
 import { FALLBACK } from '@/kernel/lateness';
-import { clientCopy, laneName, newLane, priceLane, projectQuotes, ratesFromQuote, winRate, type Quote, type QuoteLane, type QuoteState } from '@/kernel/quote';
+import { clientCopy, filterQuotes, laneName, newLane, priceLane, projectQuotes, ratesFromQuote, winRate, type Quote, type QuoteLane, type QuoteQueue, type QuoteState } from '@/kernel/quote';
 import { askedByLabel, offerFor, orderFromRequest, orderIdFor, projectRequests, quoteFromRequest, REQUEST_STATUS, type QuoteRequest, type RequestState, type Via } from '@/kernel/portalquote';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, rowOpen } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { QuoteRequestForm } from './QuoteRequestForm';
 import { day } from './format';
 
@@ -27,9 +28,21 @@ export function QuotesView() {
   const [sel, setSel] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [fromReq, setFromReq] = useState<QuoteRequest | null>(null);
+  const [queue, setQueue] = useState<QuoteQueue>('all');
   const requests = useMemo(() => projectRequests(k.events, quotes, Date.now()), [k.events, quotes]);
   const cur = (sel && quotes.get(sel)) || (!creating ? list[0] : undefined);
   const wr = winRate(list);
+  const queueOptions: readonly QueueOption<QuoteQueue>[] = (
+    [
+      ['draft', 'Draft', 'Queue: draft quotes'],
+      ['sent', 'Out with clients', 'Queue: quotes out with clients'],
+      ['won', 'Won', 'Queue: won quotes'],
+      ['lost', 'Lost', 'Queue: lost quotes'],
+      ['withdrawn', 'Withdrawn', 'Queue: withdrawn quotes'],
+      ['all', 'All quotes', 'Queue: every quote'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterQuotes(list, v).length]);
+  const shown = queueShown(list, filterQuotes(list, queue), queueOptions.map((o) => o[3]));
   return (
     <div className="scroll-y h-full">
       <PageHead
@@ -37,7 +50,7 @@ export function QuotesView() {
         sub={
           <>
             <div data-testid="win-rate">
-              {wr.rate == null ? 'No quote has been won or lost yet.' : `Won ${wr.won} of ${wr.decided} decided: ${pct(wr.rate)} (${pct(wr.lo!)}–${pct(wr.hi!)}).`} {list.filter((q) => q.status === 'sent').length} out with clients.
+              {wr.rate == null ? 'No quote has been won or lost yet.' : `Won ${wr.won} of ${wr.decided} decided: ${pct(wr.rate)} (${pct(wr.lo!)}–${pct(wr.hi!)}).`} {filterQuotes(list, 'sent').length} out with clients.
             </div>
             <Intro className="" more={<>A lane’s price is its contract freight cost (the lowest rate card on the lane, or a cost you enter) divided by one minus the target margin. The lane’s expected lateness cost is an estimate from its carriers’ history and is kept on its own line, as an optional surcharge. The client’s copy shows prices only, never cost or margin. Approving records that a person checked it. Nothing is emailed from here, but a quote that prices a client’s request appears in that client’s portal as soon as it is approved, in the live workspace.</>}>
               Prices come from contract freight cost and the target margin. A person approves each quote.
@@ -51,6 +64,9 @@ export function QuotesView() {
       </PageHead>
       <Requests requests={requests} onPick={(id) => (setSel(id), setCreating(false))} onPrice={(r) => (setFromReq(r), setCreating(true), setSel(null))} />
       {list.length > 0 && (
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={list.length} shown={shown.length} groupLabel="Filter quotes by queue" countTestId="quote-queue-count" className="px-5" />
+      )}
+      {list.length > 0 && (
         <table className="w-full text-[12.5px]" aria-label="Quotes">
           <thead className="text-left text-[11.5px] text-muted">
             <tr className="border-b border-line">
@@ -63,7 +79,7 @@ export function QuotesView() {
             </tr>
           </thead>
           <tbody>
-            {list.map((q) => (
+            {shown.map((q) => (
               <tr key={q.id} {...rowOpen(() => (setSel(q.id), setCreating(false)))} className={cx('cursor-pointer border-b border-line2', cur?.id === q.id ? 'bg-sel' : 'hover:bg-hover')}>
                 <td className="mono px-5 py-1.5">{q.number}</td>
                 <td>{q.clientId ? CLIENT[q.clientId]?.name ?? q.clientId : `${q.prospect ?? 'Prospect'} (prospect)`}</td>
@@ -76,6 +92,7 @@ export function QuotesView() {
           </tbody>
         </table>
       )}
+      {list.length > 0 && !shown.length && <p className="px-5 py-2 text-muted">No quote in this queue.</p>}
       {creating ? <NewQuote key={fromReq?.id ?? 'new'} count={list.length} from={fromReq} onDone={(id) => (setCreating(false), setFromReq(null), setSel(id))} /> : cur ? <QuoteDetail q={cur} /> : <Empty title="No quotes yet">Start one with “New quote”: pick the client, the lanes and the volume.</Empty>}
     </div>
   );

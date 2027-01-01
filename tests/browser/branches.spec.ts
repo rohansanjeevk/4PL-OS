@@ -20,7 +20,14 @@ test('a branch: work in it, move it on ten days, and the workspace has not gaine
   await page.reload();
   await expect(main.getByText('Active shipments', { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => originalEvents(page), { timeout: 10_000 }).toBeGreaterThan(100);
-  await page.waitForTimeout(1000);
+  // the workspace's own radar warnings, sample rate cards and diesel prices land a few seconds after the shipments (#879):
+  // count once the last of them is saved and nothing more has come for 3 s
+  await expect.poll(() => page.evaluate(() => (localStorage.getItem('fourpl-os-local-v1') ?? '').includes('RATECARD_PUBLISHED')), { timeout: 20_000, message: 'sample rate cards saved' }).toBe(true);
+  await expect(async () => {
+    const n = await originalEvents(page);
+    await page.waitForTimeout(3_000);
+    expect(await originalEvents(page)).toBe(n);
+  }).toPass({ timeout: 30_000 });
   const before = await originalEvents(page);
 
   // make a branch and open it

@@ -19,7 +19,16 @@ export function JumpList<T extends string>({ name, sections, box }: { name: stri
     };
     see();
     el.addEventListener('scroll', see, { passive: true });
-    return () => el.removeEventListener('scroll', see);
+    // a section whose content is still loading is a line high; when it arrives the page may not scroll (#879)
+    const ro = new ResizeObserver(see);
+    for (const [id] of sections) {
+      const s = document.getElementById(id);
+      if (s) ro.observe(s);
+    }
+    return () => {
+      el.removeEventListener('scroll', see);
+      ro.disconnect();
+    };
   }, [box, sections]);
   const go = (id: T) => document.getElementById(id)?.scrollIntoView({ block: 'start' });
   return (

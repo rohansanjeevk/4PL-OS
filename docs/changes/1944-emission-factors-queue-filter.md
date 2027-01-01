@@ -1,0 +1,3 @@
+## Emission factors: filter the saved list by queue (#1944)
+
+The Emission factors list now filters to carrier figures, GLEC defaults, road, container ship, air, or all factors, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there. The rule is defined once in `kernel/carbonfactors.ts` (`filterFactors`), using the same mode and party meanings each row already states — a carrier figure names its party and takes priority in estimates, a GLEC default has none — so filter and rows never disagree. No metrics or README change; no new events; factor entry, removal, matching and estimate rules are unchanged.

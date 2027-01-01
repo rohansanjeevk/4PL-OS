@@ -13,6 +13,7 @@
 // It takes the settings as they stand and assumes the worst about everything else: every kind of action has earned acting alone,
 // there is work enough, and each action costs up to its limit. It says nothing about whether a decision would be a good one.
 import type { KernelEvent } from './types';
+import { numberFormat } from './intl';
 import { projectLimits, type Limits } from './ops';
 import { booksAlone, projectBookings, type BookingLimits } from './bookingagent';
 import { KIND_LABEL, projectOutreach, type OutreachKind } from './outreach';
@@ -184,6 +185,18 @@ export function worstDay(s: ExposureSettings): WorstDay {
   };
 }
 
+/** The queues the what-may-act-alone list filters by (#1974): the same per-day spend and earned-acting-alone
+ * facts each row states. Spends money and spends nothing partition the list, and so do earned and not earned yet;
+ * a part that spends nothing is never in the spends-money queue. */
+export type ChannelQueue = 'unearned' | 'spends' | 'free' | 'earned' | 'all';
+export function filterChannels(channels: Channel[], queue: ChannelQueue, earned: ReadonlyMap<string, boolean>): Channel[] {
+  if (queue === 'all') return channels;
+  if (queue === 'spends') return channels.filter((c) => c.perDayInr > 0);
+  if (queue === 'free') return channels.filter((c) => c.perDayInr === 0);
+  if (queue === 'earned') return channels.filter((c) => earned.get(c.id));
+  return channels.filter((c) => !earned.get(c.id));
+}
+
 // ---------- the same limits as an integer model ----------
 const num = (x: number) => (x === 0 ? '0' : x.toPrecision(15).replace(/\.?0+(e|$)/, '$1'));
 /**
@@ -241,7 +254,7 @@ export async function proveWorstDay(s: ExposureSettings): Promise<Proof> {
 }
 
 // ---------- in words ----------
-export const rupees = (v: number) => `₹${v.toLocaleString('en-IN', { maximumFractionDigits: v % 1 ? 2 : 0 })}`;
+export const rupees = (v: number) => `₹${numberFormat('en-IN', { maximumFractionDigits: v % 1 ? 2 : 0 }).format(v)}`;
 const count = (n: number, unit: [string, string]) => `${n.toLocaleString('en-IN')} ${unit[n === 1 ? 0 : 1]}`;
 export function stepText(s: Step): string {
   if (!s.n) return `${count(1, s.unit)} at ${rupees(s.lastInr)}`;

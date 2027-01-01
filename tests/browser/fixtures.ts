@@ -12,8 +12,9 @@ import { startServer } from '../../scripts/serve-artifact.mjs';
 export const ARTIFACT_DIR = resolve(process.env.ARTIFACT ?? 'artifact');
 
 /** For a file whose tests open a map or a 3D view: `test.use(WITH_3D)` at the top. Without it the browser has no WebGL or
- *  WebGPU, so the app shows its flat versions and a 3D view logs an error, which fails a test that checks for none. */
-export const WITH_3D = { launchOptions: { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] } };
+ *  WebGPU, so the app shows its flat versions and a 3D view logs an error, which fails a test that checks for none.
+ *  The test machines draw it in software, where every pixel costs time, so the window is a small computer's (#879). */
+export const WITH_3D = { viewport: { width: 1120, height: 720 }, launchOptions: { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] } };
 
 export interface App {
   page: Page;
@@ -100,6 +101,16 @@ export async function ahead(page: Page, seen: Locator, message: string) {
     if (!(await seen.isVisible())) await page.clock.fastForward(20_000);
     await expect(seen, message).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 180_000 });
+}
+
+/** Waits until the guide has an answer for its step, and gives it: 'found', 'empty' or 'missing'. It asks at every frame:
+ *  over some 190 steps, `expect`'s growing pauses came to 20 s (#879). */
+export async function guideAnswer(page: Page): Promise<string> {
+  const at = await page.waitForFunction(() => {
+    const now = document.querySelector('[aria-label="Guided demo"]')?.getAttribute('data-step');
+    return now && now !== 'looking' ? now : null;
+  }, undefined, { timeout: 20_000 });
+  return (await at.jsonValue())!;
 }
 
 /** Loads the guided demo's practice network (about 100 shipments in flight and 60 days of history), then leaves the demo. */

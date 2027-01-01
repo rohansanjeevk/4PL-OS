@@ -5,8 +5,9 @@
 import { useMemo, useState } from 'react';
 import { portalEvents } from '@/kernel/portal';
 import type { KernelEvent } from '@/kernel/types';
-import { customerView, projectWms, wmsBill, wmsMonthlyBill, type WmsAsn } from '@/kernel/wms';
+import { customerView, filterNotices, projectWms, wmsBill, wmsMonthlyBill, type NoticeQueue, type WmsAsn } from '@/kernel/wms';
 import { Btn, cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { abs, day } from './format';
 import { inr, WarehouseBill } from './WarehouseBill';
 
@@ -39,6 +40,7 @@ function Table({ label, head, children }: { label: string; head: React.ReactNode
 }
 
 export function PortalWarehouse({ events, clientId, now, onNotice, onDispatch }: { events: KernelEvent[]; clientId: string; now: number; onNotice: OnNotice; onDispatch: OnDispatch }) {
+  const [queue, setQueue] = useState<NoticeQueue>('all');
   const log = 'customer copy' as const;
   const x = useMemo(() => {
     const own = portalEvents(events).filter((e) => e.type.startsWith('WMS_'));
@@ -54,6 +56,17 @@ export function PortalWarehouse({ events, clientId, now, onNotice, onDispatch }:
     stock.set(p.sku, { pallets: s.pallets + 1, units: s.units + p.units, since: Math.min(s.since, p.since) });
   }
   const approved = view.approvedBills.find((b) => b.from === month.from && b.to === month.to);
+  const notices = [...view.notices].sort((a, b) => b.expectedAt - a.expectedAt);
+  const queueOptions: QueueOption<NoticeQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: notices with a pallet difference'],
+      ['expected', 'Expected', 'Queue: notices still expected'],
+      ['received', 'Being put away', 'Queue: notices being put away'],
+      ['stored', 'Stored', 'Queue: notices received and stored'],
+      ['all', 'All notices', 'Queue: every notice'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterNotices(notices, v).length]);
+  const shownNotices = queueShown(notices, filterNotices(notices, queue), queueOptions.map((o) => o[3]));
   return (
     <div className="space-y-5 px-4 py-3" aria-label="Your warehouse" data-testid="portal-warehouse">
       <section>
@@ -75,9 +88,13 @@ export function PortalWarehouse({ events, clientId, now, onNotice, onDispatch }:
       </section>
       <section>
         <h2 className="text-section font-semibold">Goods coming in</h2>
-        {view.notices.length > 0 && (
+        {notices.length > 0 && (
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={notices.length} shown={shownNotices.length} groupLabel="Filter notices by queue" />
+        )}
+        {notices.length > 0 && shownNotices.length === 0 && <p className="mt-2 text-[12.5px] text-muted">No notices in this queue.</p>}
+        {shownNotices.length > 0 && (
           <Table label="Your notices" head={<><Th>Notice</Th><Th>Expected</Th><Th>Items</Th><Th>Status</Th></>}>
-            {[...view.notices].sort((a, b) => b.expectedAt - a.expectedAt).map((n) => (
+            {shownNotices.map((n) => (
               <tr key={n.ref} className="border-b border-line2 align-top">
                 <td className="py-1 pr-2">{n.ref}</td>
                 <td className="pr-2">{day(n.expectedAt)}</td>

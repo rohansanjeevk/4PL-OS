@@ -4,9 +4,10 @@ import { lazy, Suspense, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useKernelActions, useKernelData } from '@/kernel/kernel';
 import * as clock from '@/kernel/clock';
-import { aheadOf, listBranches, makeBranch, openBranch, removeBranch, runForward, type BranchInfo } from '@/kernel/branches';
+import { aheadOf, filterBranches, listBranches, makeBranch, openBranch, removeBranch, runForward, type BranchInfo, type BranchQueue } from '@/kernel/branches';
 import { useViewAt } from '@/kernel/timemachine';
 import { cx, useDialog } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 const D = 864e5;
 // compare and bring back (#1381), loaded when opened
@@ -51,6 +52,13 @@ function BranchPanel({ onClose, onCompare }: { onClose: () => void; onCompare: (
   const [name, setName] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [list, setList] = useState(listBranches);
+  const [queue, setQueue] = useState<BranchQueue>('all');
+  const queueOptions: readonly QueueOption<BranchQueue>[] = [
+    ['live', 'From Live', 'Queue: branches from Live', filterBranches(list, 'live').length],
+    ['sandbox', 'From Sandbox', 'Queue: branches from Sandbox', filterBranches(list, 'sandbox').length],
+    ['all', 'All branches', 'Queue: every branch', filterBranches(list, 'all').length],
+  ];
+  const shown = queueShown(list, filterBranches(list, queue), queueOptions.map(([, , , count]) => count));
   const make = () => {
     try {
       const b = makeBranch({ name, maker: k.me, from: k.workspace, leftAt: at ?? undefined });
@@ -60,7 +68,7 @@ function BranchPanel({ onClose, onCompare }: { onClose: () => void; onCompare: (
     }
   };
   return (
-    <div ref={ref} role="dialog" aria-label="Branches" className="absolute right-0 top-8 z-50 w-[340px] rounded-[6px] border border-line bg-panel p-3 text-[12.5px] shadow-lg">
+    <div ref={ref} role="dialog" aria-label="Branches" className="absolute right-0 top-8 z-50 w-[min(340px,calc(100vw-16px))] rounded-[6px] border border-line bg-panel p-3 text-[12.5px] shadow-lg">
       <div className="font-medium">Branches</div>
       <p className="mt-1 text-muted">
         A private copy of the operation, kept in this browser. Book, re-plan, approve or change a rate there and move it on to see where it leads. Nothing leaves a branch: no mail, links, webhooks or calls to Claude, and nothing is written back.
@@ -92,8 +100,12 @@ function BranchPanel({ onClose, onCompare }: { onClose: () => void; onCompare: (
         </div>
       )}
       {list.length > 0 && (
-        <ul className="mt-3 space-y-1.5 border-t border-line pt-2" aria-label="Branches in this browser">
-          {list.map((b) => (
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={list.length} shown={shown.length} groupLabel="Branches queue" countTestId="branch-queue-count" className="mt-3 border-t border-line pt-2" />
+      )}
+      {list.length > 0 && !shown.length && <p className="mt-2 text-muted">No branches in this queue.</p>}
+      {shown.length > 0 && (
+        <ul className="mt-2 space-y-1.5" aria-label="Branches in this browser">
+          {shown.map((b) => (
             <li key={b.id} className="flex items-center gap-2">
               <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: b.colour }} aria-hidden />
               <span className="min-w-0 flex-1 truncate" title={`${wsName(b)} as it stood ${when(b.leftAt)}, made by ${k.nameOf(b.maker)}`}>

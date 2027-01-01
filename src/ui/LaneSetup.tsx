@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, CLIENTS, LOC, LOCATIONS, MODE_LABEL } from '@/kernel/ref';
-import { allLanes, isSampleLane, laneById, laneDuration, laneErrors, LANE_MODES, MAX_LEGS, type Lane, type LaneLeg } from '@/kernel/lanes';
+import { allLanes, filterLanes, isSampleLane, laneById, laneDuration, laneErrors, LANE_MODES, MAX_LEGS, type Lane, type LaneLeg, type LaneQueue } from '@/kernel/lanes';
 import type { Mode } from '@/kernel/types';
 import { refId } from '@/kernel/work';
 import { useUi } from './Shell';
@@ -12,6 +12,7 @@ import { Btn, cx, ModeIcon } from './bits';
 import { dur } from './format';
 import { laneWarnings, windowText, WEATHER_KIND_LABEL } from '@/kernel/weather';
 import { fromFeed } from '@/kernel/openmeteo';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { WeatherCredit } from './WeatherFeed';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
@@ -48,7 +49,16 @@ export function LaneBook() {
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [fail, setFail] = useState<string | null>(null);
+  const [queue, setQueue] = useState<LaneQueue>('all');
   const lanes = allLanes();
+  const queueOptions: readonly QueueOption<LaneQueue>[] = [
+    ['team', 'Added by the team', 'Queue: lanes added by the team', filterLanes(lanes, 'team').length],
+    ['sample', 'Sample', 'Queue: sample lanes', filterLanes(lanes, 'sample').length],
+    ['client', 'For a client', 'Queue: lanes for a client', filterLanes(lanes, 'client').length],
+    ['any', 'Any client', 'Queue: lanes for any client', filterLanes(lanes, 'any').length],
+    ['all', 'All lanes', 'Queue: every lane', filterLanes(lanes, 'all').length],
+  ];
+  const shown = queueShown(lanes, filterLanes(lanes, queue), queueOptions.map(([, , , count]) => count));
   // weather warned ahead on each lane (#418), from the warnings on the radar screen
   const wx = useMemo(() => laneWarnings(k.weatherWarnings, lanes, Date.now()), [k.weatherWarnings, lanes]);
   const draft: Lane = {
@@ -184,7 +194,12 @@ export function LaneBook() {
       {lanes.length === 0 ? (
         <p className="px-4 py-4 text-[12.5px] text-muted">No lanes yet. Add the first one above; orders, quotes and the client portal use them.</p>
       ) : (
-        <table className="w-full text-[13px]" aria-label="Lanes">
+        <>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={lanes.length} shown={shown.length} groupLabel="Lanes queue" countTestId="lanes-queue-count" className="px-4 pt-2" />
+          {shown.length === 0 && <p className="px-4 py-3 text-[12.5px] text-muted">No lanes in this queue.</p>}
+          {shown.length > 0 && (
+            <div className="scroll-x">
+              <table className="w-full text-[13px]" aria-label="Lanes">
           <thead>
             <tr>
               <th className={head}>Lane</th>
@@ -196,7 +211,7 @@ export function LaneBook() {
             </tr>
           </thead>
           <tbody>
-            {lanes.map((l) => {
+            {shown.map((l) => {
               const sample = isSampleLane(l.id);
               return (
                 <tr key={l.id}>
@@ -240,8 +255,11 @@ export function LaneBook() {
                 </tr>
               );
             })}
-          </tbody>
-        </table>
+              </tbody>
+              </table>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

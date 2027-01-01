@@ -10,6 +10,7 @@
 // Connectors that hold credentials run on the server (#551, #552); this file is the seam and the log. The only
 // provider in the browser is the simulated ERP, which runs in the sandbox only (rule 6) and says so (rule 8).
 import type { Order } from './orders';
+import { dateFormat } from './intl';
 import { sampleOrders } from './orders';
 import type { Product, ProductMaster } from './product';
 import { readProducts, sampleProductRows } from './product';
@@ -19,6 +20,7 @@ import { CLIENT, LOC } from './ref';
 import { hash } from './ids';
 import type { FamilyId } from './eventfamily';
 import type { ShipperPlanning } from './practiceshipper';
+import type { DateStyle } from './sheetclean';
 
 export type ConnectorEntity = 'orders' | 'items';
 export const ENTITY_SHEET: Record<ConnectorEntity, SheetKind> = { orders: 'orders', items: 'products' };
@@ -45,6 +47,10 @@ export interface Connection {
   entity: ConnectorEntity;
   mapping: SheetMapping; // OS field key -> the connector's field name
   paused: boolean;
+  /** A person’s choice for columns that cannot settle their own order. */
+  dateStyle?: DateStyle;
+  /** Exact source text a person has matched to a known place, for this connection only. */
+  placeAliases?: Record<string, string>;
 }
 export interface SyncRun {
   connectionId: string;
@@ -79,8 +85,9 @@ export const MAX_REFUSED_LOGGED = 50;
 const ERP_ORDER_FIELDS = ['Purchasing document', 'Sold-to party', 'Shipping point', 'Ship-to location', 'Material availability', 'Requested delivery', 'Incoterms', 'Material', 'Short text', 'Order quantity', 'Gross weight (KG)', 'Volume (M3)'];
 const day = (t: number) => Math.floor(t / 864e5);
 const when = (t: number, tz: string) => {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map((x) => [x.type, x.value]));
-  return `${p.day}-${p.month}-${p.year} ${p.hour}:${p.minute}`;
+  const p = Object.fromEntries(dateFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map((x) => [x.type, x.value]));
+  // year first: 03-01-2027 fits both day first and month first, so on days 1 to 12 every order would be refused
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
 };
 /** The simulated ERP's open orders for a day: the same records all day, so a second sync finds them all already in. Two records do not fit, on purpose. */
 export function simErpOrders(now: number, shipper?: ShipperPlanning): ExternalRecord[] {
@@ -143,6 +150,8 @@ export function connectionErrors(c: Connection): string[] {
   if (!/^[a-z0-9-]{1,40}$/.test(c.id)) e.push('The connection id is not valid.');
   if (!c.name.trim() || c.name.length > 80) e.push('Give the connection a name of at most 80 characters.');
   if (c.entity !== 'orders' && c.entity !== 'items') e.push('A connection reads orders or items.');
+  if (c.dateStyle != null && c.dateStyle !== 'dmy' && c.dateStyle !== 'mdy') e.push('Choose day first or month first for dates.');
+  if (c.placeAliases != null && (typeof c.placeAliases !== 'object' || Array.isArray(c.placeAliases) || Object.entries(c.placeAliases).length > 100 || Object.entries(c.placeAliases).some(([raw, id]) => !raw.trim() || raw.length > 160 || typeof id !== 'string' || !LOC[id]))) e.push('A saved place alias must name a known place.');
   if (Object.keys(c.mapping).length > 40 || Object.values(c.mapping).some((v) => typeof v !== 'string' || v.length > 80)) e.push('The mapping is not valid.');
   return e;
 }
@@ -183,7 +192,15 @@ export function readRecords(c: Connection, records: ExternalRecord[], ctx: { ord
   const base = { connectionId: c.id, entity: c.entity, test, fetched: records.length, attempts, ...(records.length ? { columns: recordFields(records) } : {}), ...(Object.keys(dates).length ? { dates } : {}) };
   const bad = mappingErrors(c.mapping, c.entity, recordFields(records));
   if (records.length && bad.length) return { run: { ...base, taken: 0, already: 0, refused: [{ row: 1, msg: bad.join('; ') }], refusedCount: records.length }, orders: [], products: [] };
-  const rows = toRows(records);
+  const fixed = c.entity === 'orders' && c.placeAliases ? records.map(r => {
+    const next = { ...r };
+    for (const key of ['origin', 'destination']) {
+      const field = c.mapping[key], value = field && r[field], id = value && c.placeAliases?.[value.trim().toLowerCase()];
+      if (field && id && LOC[id]) next[field] = id;
+    }
+    return next;
+  }) : records;
+  const rows = toRows(fixed);
   const refOf = (row: number) => {
     const r = records[row - 2];
     const f = c.mapping[c.entity === 'orders' ? 'po' : 'sku'];
@@ -191,7 +208,7 @@ export function readRecords(c: Connection, records: ExternalRecord[], ctx: { ord
   };
   const refusedOf = (errors: RowError[]) => errors.map((e) => ({ row: e.row, ref: refOf(e.row), msg: e.msg }));
   if (c.entity === 'orders') {
-    const r = readOrders(rows, c.mapping, ctx.orders);
+    const r = readOrders(rows, c.mapping, ctx.orders, c.dateStyle);
     const already = r.errors.filter((e) => / already exists$/.test(e.msg));
     const refused = refusedOf(r.errors.filter((e) => !/ already exists$/.test(e.msg)));
     return { run: { ...base, taken: r.orders.length, already: already.length, refused: refused.slice(0, MAX_REFUSED_LOGGED), refusedCount: rowsIn(refused) }, orders: r.orders, products: [] };
@@ -235,6 +252,18 @@ export function syncLog(events: readonly Ev[], connectionId?: string): (SyncRun 
     out.push({ ...r, refused: Array.isArray(r.refused) ? r.refused : [], at: e0.recordedAt, by: e0.actor });
   }
   return out.sort((a, b) => b.at - a.at);
+}
+/** The queues a Connectors sync log can be filtered to (#1922): needs attention is a
+ *  failed run or one with records refused, in the same error, refused and test facts
+ *  each row already states. Filtering changes only what is shown. */
+export type SyncQueue = 'attention' | 'failed' | 'refused' | 'test' | 'real' | 'all';
+export function filterSyncRuns<T extends Pick<SyncRun, 'error' | 'refused' | 'refusedCount' | 'test'>>(rows: readonly T[], queue: SyncQueue): T[] {
+  const refused = (x: T) => (x.refusedCount ?? x.refused.length) > 0;
+  if (queue === 'all') return [...rows];
+  if (queue === 'attention') return rows.filter((x) => !!x.error || refused(x));
+  if (queue === 'failed') return rows.filter((x) => !!x.error);
+  if (queue === 'refused') return rows.filter(refused);
+  return rows.filter((x) => x.test === (queue === 'test'));
 }
 export const runText = (r: SyncRun) =>
   r.error && !r.fetched

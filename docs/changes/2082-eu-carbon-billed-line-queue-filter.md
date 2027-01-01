@@ -1,0 +1,5 @@
+## EU carbon: filter the billed lines by queue (#2082)
+
+The EU carbon billed lines now filter to needs attention (outside the contract or ask the carrier), outside the contract, ask the carrier, leg outside the EU, nothing to claim here, or all lines, with an N of M shown count, an empty-queue message, and taller filter buttons on a phone. Filter buttons carry distinct Queue: accessible names that do not substring-match Add a practice case, Open a recovery case, Draft the question, Save the price, or other controls on the screen (the #1963 lesson). All lines is the default, so the existing list and detail stay as they were, and the header counts and totals always stay the whole list whatever queue is shown.
+
+The rule is defined once in `kernel/eucarbon.ts` (`filterCarbonLines`), using the same verdict and outside-EU facts each line states; needs attention and nothing-to-claim-here partition the lines. No `metrics.ts` or README change; no new events; checking, estimates, recovery cases and questions are unchanged — the filter changes only which lines are shown.

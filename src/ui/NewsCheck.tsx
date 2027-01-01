@@ -10,8 +10,9 @@ import { useUi } from './Shell';
 import { LOC } from '@/kernel/ref';
 import { AiError } from '@/kernel/ai';
 import { groupNewsAi } from '@/kernel/aitasks';
-import { IMPACT_DEFAULT, IMPACT_LABEL, newsLeads, projectReviews, reviewErrors, setAsideStories, storiesFromAi, type NewsImpact, type NewsLead, type NewsReview, type PlaceNews, type Story } from '@/kernel/worldnews';
+import { filterLeads, IMPACT_DEFAULT, IMPACT_LABEL, newsLeads, projectReviews, reviewErrors, setAsideStories, storiesFromAi, type LeadQueue, type NewsImpact, type NewsLead, type NewsReview, type PlaceNews, type Story } from '@/kernel/worldnews';
 import { Btn, cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { rel } from './format';
 import { NEWS_NAME, useWorldNews } from './GlobeNews';
 
@@ -31,6 +32,16 @@ export function NewsCheck() {
   const leads = useMemo(() => newsLeads(ai?.places ?? places, reviews, st.triage), [ai, places, reviews, st.triage]);
   const sortedOut = useMemo(() => setAsideStories(ai?.places ?? places, reviews, st.triage), [ai, places, reviews, st.triage]);
   const [showSorted, setShowSorted] = useState(false);
+  const [queue, setQueue] = useState<LeadQueue>('all');
+  const queueOptions: QueueOption<LeadQueue>[] = (
+    [
+      ['several', 'Several sources', 'Queue: leads reported by several sources'],
+      ['one', 'One source', 'Queue: leads reported by a single source'],
+      ['noted', 'Free-model note', 'Queue: leads carrying a free-model note'],
+      ['all', 'All leads', 'Queue: every waiting lead'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterLeads(leads, v).length]);
+  const shown = queueShown(leads, filterLeads(leads, queue), queueOptions.map((o) => o[3]));
   const confirmed = [...reviews.values()].filter((r) => r.decision === 'confirmed').sort((a, b) => b.at - a.at);
   const can = k.can('NEWS_STORY_REVIEWED');
   if (!st.scans.length && !confirmed.length) return null;
@@ -80,9 +91,13 @@ export function NewsCheck() {
       {aiMsg && <div className="border-b border-line2 px-3 py-1.5 text-[12px] text-muted">{aiMsg}</div>}
       {msg && <div className={cx('border-b border-line2 px-3 py-1.5 text-[12px]', msg.ok ? 'text-ok' : 'text-red')}>{msg.t}</div>}
       {!leads.length && <div className="px-3 py-3 text-[12.5px] text-muted">Nothing waiting: every story from the last 7 days has been reviewed, or there is none.</div>}
-      {leads.slice(0, 15).map((l) => (
+      {leads.length > 0 && (
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={leads.length} shown={shown.length} groupLabel="Filter leads by queue" className="border-b border-line2 px-3 py-1.5" />
+      )}
+      {shown.slice(0, 15).map((l) => (
         <Lead key={l.story.id} lead={l} can={can} now={k.now} onDecide={decide} />
       ))}
+      {leads.length > 0 && !shown.length && <div className="px-3 py-3 text-[12.5px] text-muted">No leads in this queue.</div>}
       {ai && ai.offTopic.length > 0 && (
         <div className="border-t border-line2 px-3 py-1.5 text-[12px]">
           <button className="text-ai underline" onClick={() => setShowOff(!showOff)}>

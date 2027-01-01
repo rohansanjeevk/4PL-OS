@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { PARTIES } from '@/kernel/ref';
-import { factorKey, factorLabel, projectFactors, validFactor, type Factor } from '@/kernel/carbonfactors';
+import { factorKey, factorLabel, filterFactors, projectFactors, validFactor, type Factor, type FactorQueue } from '@/kernel/carbonfactors';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 const field = 'block w-full rounded border border-line bg-bg px-2 py-1 text-ink';
 
@@ -11,6 +12,16 @@ export function CarbonFactors() {
   const [mode, setMode] = useState<Factor['mode']>('road');
   const [carrier, setCarrier] = useState('');
   const [message, setMessage] = useState('');
+  const [queue, setQueue] = useState<FactorQueue>('all');
+  const queueOptions: readonly QueueOption<FactorQueue>[] = [
+    ['carrier', 'Carrier figures', 'Queue: carrier emission factors', filterFactors(rows, 'carrier').length],
+    ['glec', 'GLEC defaults', 'Queue: GLEC default emission factors', filterFactors(rows, 'glec').length],
+    ['road', 'Road', 'Queue: road emission factors', filterFactors(rows, 'road').length],
+    ['ocean', 'Container ship', 'Queue: container ship emission factors', filterFactors(rows, 'ocean').length],
+    ['air', 'Air', 'Queue: air emission factors', filterFactors(rows, 'air').length],
+    ['all', 'All factors', 'Queue: every emission factor', filterFactors(rows, 'all').length],
+  ];
+  const shown = queueShown(rows, filterFactors(rows, queue), queueOptions.map(([, , , count]) => count));
   const admin = k.mode === 'local' && k.can('EMISSION_FACTOR_SET');
   const save = async (row: Factor, removed = false) => {
     if (!validFactor(row)) {
@@ -27,10 +38,14 @@ export function CarbonFactors() {
       <summary className="cursor-pointer font-semibold">Emission factors · {rows.length} saved</summary>
       {k.mode !== 'local' && <p className="my-2 text-muted">Factor entry is available only in local storage until shared permissions are enforced.</p>}
       <p className="my-2 text-muted">Estimates use current rows, including for earlier shipments. Carrier figures take priority. Without a match the estimate uses an indicative mode factor and a simulated carrier index.</p>
-      {rows.map(row => (
-        <div key={factorKey(row)} className="flex flex-wrap justify-between gap-2 border-t border-line py-2">
+      {!!rows.length && (
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shown.length} groupLabel="Emission factors queue" countTestId="emission-factors-queue-count" className="mt-2" />
+      )}
+      {!!rows.length && !shown.length && <p className="my-2 text-muted">No factors in this queue.</p>}
+      {shown.map(row => (
+        <div key={factorKey(row)} className="flex flex-wrap items-center justify-between gap-2 border-t border-line py-2">
           <span>{row.mode} · {factorLabel(row)} · {row.grams} g CO2e per tonne-km</span>
-          {admin && <button className="underline" onClick={() => void save(row, true)}>Remove</button>}
+          {admin && <button className="min-h-[36px] px-1 underline sm:min-h-0" onClick={() => void save(row, true)}>Remove</button>}
         </div>
       ))}
       {admin && (

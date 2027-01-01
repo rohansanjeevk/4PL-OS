@@ -1,4 +1,5 @@
 import { Fragment, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { COPY_NOTE } from '@/kernel/keptwhere';
 import { useKernel } from '@/kernel/kernel';
 import { readEway } from '@/kernel/eway';
 import { EwayFromItem } from './EwayForm';
@@ -10,10 +11,12 @@ import { readFileRows } from './xlsx';
 import { SheetImport } from './SheetImport';
 import { useEvolution } from '@/kernel/evolution';
 import { runModule } from '@/kernel/sandbox';
-import { buildIndex, mappedCandidate, genericCandidate, parseCsv, postable, resolve, sampleEmail, sampleFile, TEMPLATES, type Candidate, type GenericMapping, type RefType, type StagingItem } from '@/kernel/intake';
+import { buildIndex, locationChoices, mappedCandidate, genericCandidate, parseCsv, postable, resolve, sampleEmail, sampleFile, TEMPLATES, type Candidate, type GenericMapping, type RefType, type StagingItem } from '@/kernel/intake';
+import { fileCandidates } from '@/kernel/intakefile';
+import type { DateStyle } from '@/kernel/sheetclean';
 import { senderOf, stageText } from '@/kernel/intakedesk';
 import { connectorsHere, gmailSearch, gmailThreadText, type MailThread } from '@/kernel/ai';
-import { extractText } from '@/kernel/aitasks';
+import { extractText, ruleExtraction } from '@/kernel/aitasks';
 import { isDesk } from '@/kernel/agents/contract';
 import { DeskBar, DeskChip, DeskNote, useDesk } from './IntakeDesk';
 import { DocImport } from './DocRead';
@@ -78,6 +81,7 @@ export function Intake() {
           </div>
         )}
       </div>
+      {k.mode === 'local' && k.workspace === 'live' && !k.branch && <div className="border-t border-line bg-amberbg px-3 py-1.5 text-body text-amber" data-testid="kept-here">{COPY_NOTE}</div>}
       {!k.canWrite && <div className="border-t border-line bg-amberbg px-3 py-1.5 text-[12.5px] text-amber">You have view-only access, so you can look but not import or post.</div>}
     </div>
   );
@@ -212,7 +216,11 @@ function Review({ item, note }: { item: StagingItem; note: React.ReactNode }) {
                   <td className="tnum whitespace-nowrap px-2 py-1.5" title={c.at ? absAt(c.at, c.location) : undefined}>
                     {c.at ? abs(c.at) : <span className="text-red">{c.rawAt || '—'}</span>}
                   </td>
-                  <td className="px-2 py-1.5">{c.location ? LOC[c.location]?.name : <span className="text-muted">{c.rawLocation || '—'}</span>}</td>
+                  <td className="px-2 py-1.5">{c.location ? LOC[c.location]?.name : <span className="text-muted">{c.rawLocation || '—'}</span>}
+                    {!done && !c.location && c.rawLocation && locationChoices(c.rawLocation).length > 0 && <select value="" onChange={e => e.target.value && patch(c.row, { location: e.target.value })} aria-label={`Choose a place for row ${c.row}`} className="mt-0.5 block h-6 max-w-[220px] rounded-[3px] border border-line bg-raise text-[12px]">
+                      <option value="">Choose a place…</option>{locationChoices(c.rawLocation).map(id => <option key={id} value={id}>{LOC[id]?.name ?? id} ({LOC[id]?.code ?? id})</option>)}
+                    </select>}
+                  </td>
                   <td className="px-2 py-1.5">
                     {s ? (
                       <button className="mono text-left hover:underline" onClick={() => ui.select(s.id)}>
@@ -354,6 +362,7 @@ function FileImport({ onStaged }: { onStaged: (id: string) => void }) {
   const k = useKernel();
   const [table, setTable] = useState<{ name: string; headers: string[]; rows: Record<string, string>[] } | null>(null);
   const [tpl, setTpl] = useState<string>('');
+  const [dateOrder, setDateOrder] = useState<DateStyle | ''>('');
   const [map, setMap] = useState<GenericMapping>({ ref: '', refType: 'container', code: '', at: '' });
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -365,6 +374,7 @@ function FileImport({ onStaged }: { onStaged: (id: string) => void }) {
   const [teach, setTeach] = useState<{ busy: boolean; err?: string; result?: Awaited<ReturnType<typeof ev.teachFormat>> }>({ busy: false });
   const load = (name: string, rows: string[][]) => {
     setTeach({ busy: false });
+    setDateOrder('');
     if (rows.length < 2) return setErr('The file has no data rows.');
     const headers = rows[0];
     const objs = rows.slice(1, 2001).map((r) => Object.fromEntries(headers.map((h, i) => [h, r[i] ?? ''])));
@@ -414,13 +424,14 @@ function FileImport({ onStaged }: { onStaged: (id: string) => void }) {
 
   const candidates = useMemo(() => {
     if (!table) return [];
-    if (tpl.startsWith('mod:')) return modCands?.tpl === tpl ? modCands.cands : [];
+    if (tpl.startsWith('mod:')) return modCands?.tpl === tpl ? fileCandidates(modCands.cands, dateOrder || undefined) : [];
     const t = TEMPLATES.find((x) => x.id === tpl);
-    return table.rows.map((r, i) => (t ? t.toCandidate(r, i + 1) : genericCandidate(r, i + 1, map)));
-  }, [table, tpl, map, modCands]);
+    return fileCandidates(table.rows.map((r, i) => (t ? t.toCandidate(r, i + 1) : genericCandidate(r, i + 1, map))), dateOrder || undefined);
+  }, [table, tpl, map, modCands, dateOrder]);
   const idx = useMemo(() => buildIndex(k.list), [k.list]);
   const preview = useMemo(() => candidates.map((c) => resolve(c, idx, k.shipments)), [candidates, idx, k.shipments]);
   const okN = preview.filter(postable).length;
+  const dateOrderMissing = candidates.some((c) => c.fileDateOrder === 'ask' && c.errors.some((e) => e.includes('Choose the date order.')));
 
   const sel = 'h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[12.5px]';
   return (
@@ -487,6 +498,14 @@ function FileImport({ onStaged }: { onStaged: (id: string) => void }) {
                   <option value="generic">Custom column mapping</option>
                 </select>
               </div>
+              <label className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted">
+                Date order
+                <select className={sel} value={dateOrder} onChange={(e) => setDateOrder(e.target.value as DateStyle | '')} aria-label="Date order">
+                  <option value="">Read from the file</option>
+                  <option value="dmy">Day first</option>
+                  <option value="mdy">Month first</option>
+                </select>
+              </label>
               {tpl === 'generic' && (
                 <div className="flex flex-wrap items-center gap-2 rounded-[4px] border border-line bg-aibg px-3 py-2 text-[12.5px]">
                   <Btn busy={!!teach.busy}
@@ -581,10 +600,11 @@ function FileImport({ onStaged }: { onStaged: (id: string) => void }) {
                 </tbody>
               </table>
               {preview.length > 12 && <div className="text-[12px] text-muted">…and {preview.length - 12} more rows</div>}
+              {dateOrderMissing && <p className="text-[12.5px] text-amber">Choose the date order above before sending these rows.</p>}
               <div className="flex items-center gap-3">
                 <Btn
                   kind="solid"
-                  disabled={busy || !k.canWrite || !candidates.length}
+                  disabled={busy || !k.canWrite || !candidates.length || dateOrderMissing}
                   onClick={async () => {
                     setBusy(true);
                     try {
@@ -659,7 +679,10 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
         setStep(`Reading email ${i + 1} of ${chosen.length}…`);
         const th = await gmailThreadText(t.id);
         setStep(`Claude is extracting events from email ${i + 1} of ${chosen.length}…`);
-        const ex = await extractText('email', th.text, ctl.current.signal);
+        const ex = await extractText('email', th.text, ctl.current.signal).catch((e) => {
+          if (ctl.current?.signal.aborted) throw e;
+          return ruleExtraction('email', th.text);
+        });
         last = await k.stage({
           source: 'email',
           label: (th.subject || t.subject).slice(0, 120),
@@ -681,7 +704,10 @@ function EmailImport({ onStaged }: { onStaged: (id: string) => void }) {
     ctl.current = new AbortController();
     setStep('Claude is extracting events…');
     try {
-      const ex = await extractText('email', paste, ctl.current.signal);
+      const ex = await extractText('email', paste, ctl.current.signal).catch((e) => {
+        if (ctl.current?.signal.aborted) throw e;
+        return ruleExtraction('email', paste);
+      });
       const subj = paste.match(/^Subject:\s*(.+)$/im)?.[1] ?? 'Pasted email';
       const id = await k.stage({
         source: 'email',

@@ -15,9 +15,11 @@ test('plan the long horizon in practice and sign a version', async ({ app }) => 
   const panel = main.getByRole('region', { name: 'Long horizon' });
   await expect(panel.getByRole('heading', { name: /Long horizon: 24 to 36 months/ })).toBeVisible();
   const quarters = panel.getByRole('table', { name: 'Plan by quarter' });
-  await expect(quarters.locator('tbody tr')).toHaveCount(12);
+  // the plan starts next month: 12 quarters when that opens a quarter, otherwise one more, the first and last in part
+  const part = (new Date().getUTCMonth() + 1) % 3 ? 1 : 0;
+  await expect(quarters.locator('tbody tr')).toHaveCount(12 + part);
   await panel.getByLabel('Horizon', { exact: true }).selectOption('24');
-  await expect(quarters.locator('tbody tr')).toHaveCount(8);
+  await expect(quarters.locator('tbody tr')).toHaveCount(8 + part);
   await panel.getByRole('button', { name: 'Add practice long-horizon figures' }).click();
   await expect(panel.getByText(/Practice figures added \(simulated\)/)).toBeVisible();
   await expect(panel.getByText(/Sortation at the main DC \(practice\)/)).toBeVisible();

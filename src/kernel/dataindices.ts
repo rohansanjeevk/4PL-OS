@@ -200,6 +200,19 @@ export function sampleDataIndexContributions(now: number): DataIndexContribution
 
 export const sampleDataIndices = (now: number) => buildDataIndices(sampleDataIndexContributions(now));
 
+export type DataIndexQueue = 'attention' | 'no-rate' | 'no-transit' | 'no-ontime' | 'complete' | 'all';
+
+/** Queue filter for the indices table: a lane week needs attention when any figure is missing (shown as a dash). */
+export function filterDataIndices<T extends Pick<LaneDataIndex, 'rateInr' | 'transitDays' | 'onTimePct'>>(list: readonly T[], queue: DataIndexQueue): T[] {
+  if (queue === 'all') return [...list];
+  const complete = (x: T) => !!x.rateInr && !!x.transitDays && !!x.onTimePct;
+  if (queue === 'complete') return list.filter(complete);
+  if (queue === 'no-rate') return list.filter((x) => !x.rateInr);
+  if (queue === 'no-transit') return list.filter((x) => !x.transitDays);
+  if (queue === 'no-ontime') return list.filter((x) => !x.onTimePct);
+  return list.filter((x) => !complete(x));
+}
+
 export interface DataIndexAccess {
   /** contributors receive the indices free once a live product exists; buyers need a licence and key */
   contributor: boolean;

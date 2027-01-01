@@ -1,0 +1,3 @@
+## Compliance: filter the shipments-to-act-on list by queue (#1874)
+
+The Compliance list now filters to shipments needing action (on hold, road papers to fix, or a lower duty rate that still needs a certificate of origin), on hold, with road papers to fix, with a duty opportunity, with matches cleared, or all, with an N of M shown count and an empty-queue message; the filter row wraps on a phone and the table scrolls sideways there instead of squeezing. The rule is defined once in `kernel/compliance.ts` (`filterComplianceRows`), using the same held, road and origin meanings the screen already shows. No metrics or README change; no new events; screening, clearing, duty and road-paper rules are unchanged, and nothing is cleared or sent from the filter.

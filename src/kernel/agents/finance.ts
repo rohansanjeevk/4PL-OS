@@ -7,8 +7,8 @@ import { projectDocks } from '../docks';
 import { projectOrders } from '../orders';
 import { projectEua } from '../eucarbon';
 import { projectRecoveries } from '../recovery';
-import { financeProposals, mayGoAlone, projectThreads, stepEvents, type FinanceProposal, type FinanceState, type FinanceStep } from '../financeaudit';
-import { effectId, type AgentFacts, type Comparison, type Draft, type DutyModule, type Json, type Outcome, type Proposal } from './contract';
+import { financeProposals, financeProposalsFor, financeStepOrder, mayGoAlone, projectThreads, stepEvents, type FinanceProposal, type FinanceState, type FinanceStep } from '../financeaudit';
+import { effectId, type AgentFacts, type ChangedTargets, type Comparison, type Draft, type DutyModule, type Json, type Outcome, type Proposal } from './contract';
 import { logFingerprint } from './book';
 
 /** With no recovery raised on it this long after, an approved invoice counts as approved rightly. */
@@ -17,7 +17,17 @@ const D = 864e5;
 const CONTACTS = new Set<FinanceStep>(['dispute', 'question', 'counter', 'chase']);
 
 /** The freight audit's projections for these facts, worked out once. */
+// The last state worked out, and the log it was worked out from: between
+// decisions the log grows by events the audit never reads, and rebuilding
+// the whole audit for each of those is its biggest cost in a practice
+// year. Reuse only while the shipments are the very objects it rested on
+// and every appended event is one the audit, recoveries, threads, orders,
+// docks and EUA prices do not read (#1627).
+const FINANCE_READS = /INVOICE|RECOVERY|DISPUTE|RATE|TOLERANCE|CONTRACT|FX|EUA|DOCK|ORDER|LOAD|GAINSHARE|DIESEL|FUEL|AUTONOMY|CONTAINER/;
+let lastState: { workspace: string; count: number; print: string; ships: unknown; archived: unknown; state: FinanceState } | null = null;
 export function financeState(f: AgentFacts): FinanceState {
+  const events0 = f.events as KernelEvent[];
+  if (lastState && lastState.workspace === f.workspace && lastState.ships === f.shipments && lastState.archived === f.archived && lastState.count <= events0.length && logFingerprint(events0, lastState.count) === lastState.print && events0.slice(lastState.count).every((e) => !FINANCE_READS.test(e.type))) return lastState.state;
   return f.once('finance.audit', () => {
     const events = f.events as KernelEvent[];
     const ships = f.shipments as Map<string, ShipmentState>;
@@ -26,9 +36,23 @@ export function financeState(f: AgentFacts): FinanceState {
     const gates = gatesFrom(projectDocks(events, ships, 0, archived));
     const p = projectAudit(events, ships, projectOrders(events, ships, last).loads, gates, f.workspace === 'sandbox', undefined, archived);
     const m = matchInvoices(p);
-    return { invoices: m.invoices, ledger: projectRecoveries(events, last), threads: projectThreads(events), ships: withArchived(ships, archived), cards: p.cards, contractFor: m.contractFor, gates, euaPrices: projectEua(events), sandbox: f.workspace === 'sandbox' };
+    for (const inv of m.invoices) invoiceShips.set(inv.id, new Set(inv.matches.flatMap((x) => (x.shipmentId ? [x.shipmentId] : []))));
+    const state = { invoices: m.invoices, ledger: projectRecoveries(events, last), threads: projectThreads(events), ships: withArchived(ships, archived), cards: p.cards, contractFor: m.contractFor, gates, euaPrices: projectEua(events), sandbox: f.workspace === 'sandbox' };
+    lastState = { workspace: f.workspace, count: events.length, print: logFingerprint(events), ships: f.shipments, archived: f.archived, state };
+    return state;
   });
 }
+/** Which shipments each invoice bills, from the last state worked out: a
+ *  draft stands while nothing appended touches its invoice or those
+ *  shipments (#1543). */
+const invoiceShips = new Map<string, Set<string>>();
+const FINANCE_GLOBAL = /RATE|TOLERANCE|CONTRACT|FX|EUA|DOCK|ORDER|LOAD|GAINSHARE|DIESEL|FUEL|AUTONOMY/;
+const financeStands = (p: Proposal, appended: readonly KernelEvent[]): boolean => {
+  const ships = invoiceShips.get(p.target.id);
+  if (!ships) return false;
+  const mine = new Set([p.target.id, ...ships, String(p.params?.caseId ?? ''), String(p.params?.replyId ?? '')]);
+  return appended.every((e) => e.type.startsWith('AGENT_') || (!FINANCE_GLOBAL.test(e.type) && !mine.has(e.shipmentId) && !mine.has(e.aggregateId) && !Object.values(e).some((v) => typeof v === 'string' && mine.has(v))));
+};
 /** Invoices and their recovery cases by id, indexed once per state (#1543):
  *  compare and outcome run for every finished proposal at every step. */
 const financeIndex = new WeakMap<FinanceState, { invoices: Map<string, FinanceState['invoices'][number]>; cases: Map<string, FinanceState['ledger']['cases']>; heldInvoices: FinanceState['invoices']; heldCases: FinanceState['ledger']['cases'] }>();
@@ -155,7 +179,35 @@ export const financeAudit: DutyModule = {
     const st = financeState(facts);
     return financeProposals(st, now).map((p) => toDraft(p, st, now));
   },
-  effects: (p, facts, by) => (p.action === 'brief' ? [] : stepEvents({ id: p.key }, financeState(facts), by.actor, by.at).map((e, i) => ({ ...e, id: effectId(p, i) }) as KernelEvent)),
+  // Only the invoices whose events changed since the last look, at the same
+  // moment: an invoice's step reads its own lines, thread and cases. A moved
+  // moment (chase dates, the seven-day card rule) or a card, contract or
+  // rate change is asked in full.
+  proposeChanged: (facts, now, _policy, changed: ChangedTargets) => {
+    if ([...changed.types].some((t) => FINANCE_GLOBAL.test(t))) return null;
+    const st = financeState(facts);
+    const scope = new Set([...st.invoices.filter((inv) => changed.ids.has(inv.id) || inv.matches.some((x) => x.shipmentId && changed.shipmentIds.has(x.shipmentId))).map((inv) => inv.id), ...changed.last.filter((d) => changed.ids.has(d.target.id)).map((d) => d.target.id)]);
+    // a recovery event names its case, not the invoice: the case's invoices are worked out again (#2128)
+    for (const c of st.ledger.cases) {
+      if (!changed.ids.has(c.id)) continue;
+      if (c.source.kind === 'audit') scope.add(c.source.invoiceId);
+      else if (c.source.kind === 'finding') for (const l of c.source.lines ?? []) scope.add(l.invoiceId);
+    }
+    if (changed.timeChanged) {
+      // time alone makes a recovery chase due, and ends the week in which
+      // an approval may go alone: those invoices are worked out again
+      for (const c of st.ledger.cases) if (c.source.kind === 'audit' && c.nextChase != null && c.nextChase <= now) scope.add(c.source.invoiceId);
+      for (const inv of st.invoices) if (inv.usesCardsBy.some((u) => u.at + 7 * D > changed.lastNow && u.at + 7 * D <= now)) scope.add(inv.id);
+    }
+    const fresh = financeProposalsFor(st, now, scope).map((p) => ({ p, d: toDraft(p, st, now) }));
+    const kept = changed.last.filter((d) => !scope.has(d.target.id)).map((d) => ({
+      p: { step: d.params?.step as FinanceStep, spendInr: d.moneyInr ?? 0, id: d.key },
+      d,
+    }));
+    return [...kept, ...fresh].sort((a, b) => financeStepOrder(a.p, b.p)).map((x) => x.d);
+  },
+  draftStands: financeStands,
+  effects: (p, facts, by) => (p.action === 'brief' ? [] : stepEvents({ id: p.key }, financeState(facts), by.actor, by.at, undefined, p.target.id).map((e, i) => ({ ...e, id: effectId(p, i) }) as KernelEvent)),
   compare,
   outcome,
 };

@@ -4,10 +4,11 @@ import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
 import type { ShipmentState } from '@/kernel/types';
 import { MEASURE, OTHER_DEFINITIONS, buildRows, type Row } from '@/kernel/metrics';
-import { FC_DIMS, FC_MEASURES, HISTORY_W, bySlice, forecast, leanText, type Forecast } from '@/kernel/mforecast';
+import { FC_DIMS, FC_MEASURES, HISTORY_W, bySlice, filterForecastSlices, forecast, leanText, rangeOff, type Forecast, type ForecastSliceQueue } from '@/kernel/mforecast';
 import { sources } from '@/kernel/sources';
 import { bestPyJobForecasts, type PyJobRunView } from '@/kernel/pyjobs';
 import { cx, Empty, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 
 const D = 864e5;
@@ -169,11 +170,21 @@ export function ForecastsView({ f, ships }: { f: Filter; ships: Map<string, Ship
   const [measure, setMeasure] = useState<string>('onTime');
   const [dim, setDim] = useState<(typeof FC_DIMS)[number]>('carrier');
   const [pick, setPick] = useState<string | null>(null);
+  const [queue, setQueue] = useState<ForecastSliceQueue>('all');
   const revenueOf = useMemo(() => revenueOfFor<ShipmentState>(k.teamKind, k.billRow), [k.teamKind, k.billRow]);
   const rows: Row[] = useMemo(() => buildRows({ ...f, from: now - (HISTORY_W + 1) * 7 * D, to: now }, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [f, now, ships, k.exceptions, k.contractFor, k.orders, k.loads, revenueOf]);
   const whole = useMemo(() => forecast(rows, measure, now)!, [rows, measure, now]);
   const slices = useMemo(() => bySlice(rows, measure, dim, now), [rows, measure, dim, now]);
   const shown = pick ? (slices.find((s) => s.key === pick)?.fc ?? whole) : whole;
+  const queueOptions: readonly QueueOption<ForecastSliceQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: forecast slices needing a look', filterForecastSlices(slices, 'attention').length],
+    ['off', 'Range off', 'Queue: forecast slices whose range is off', filterForecastSlices(slices, 'off').length],
+    ['leaning', 'Leaning one way', 'Queue: forecast slices leaning one way', filterForecastSlices(slices, 'leaning').length],
+    ['unchecked', 'Too few to check', 'Queue: forecast slices with too few past weeks to check', filterForecastSlices(slices, 'unchecked').length],
+    ['steady', 'Checked and steady', 'Queue: forecast slices checked and steady', filterForecastSlices(slices, 'steady').length],
+    ['all', 'All slices', 'Queue: every forecast slice', slices.length],
+  ];
+  const shownSlices = queueShown(slices, filterForecastSlices(slices, queue), queueOptions.map((o) => o[3]));
   const m = MEASURE[measure];
   const sim = k.workspace === 'sandbox';
   const pyRun = useMemo(() => sources.pyjobs.read(k.events, k.workspace), [k.events, k.workspace]);
@@ -220,7 +231,7 @@ export function ForecastsView({ f, ships }: { f: Filter; ships: Map<string, Ship
       ) : (
         <div className="mt-3" data-testid="fc-main">
           <div className="tnum mb-1">
-            Next week: <b>{m.format(shown.ahead[0].mid)}</b> ({m.format(shown.ahead[0].lo)} to {m.format(shown.ahead[0].hi)}) · in 8 weeks {m.format(shown.ahead[7].mid)} ({m.format(shown.ahead[7].lo)} to {m.format(shown.ahead[7].hi)}) · <span className={cx(shown.coverage && shown.coverage.n >= 5 && (shown.coverage.share < 0.65 || shown.coverage.share > 0.95) && 'text-amber')}>{covText(shown)}</span>
+            Next week: <b>{m.format(shown.ahead[0].mid)}</b> ({m.format(shown.ahead[0].lo)} to {m.format(shown.ahead[0].hi)}) · in 8 weeks {m.format(shown.ahead[7].mid)} ({m.format(shown.ahead[7].lo)} to {m.format(shown.ahead[7].hi)}) · <span className={cx(rangeOff(shown) && 'text-amber')}>{covText(shown)}</span>
           </div>
           {leanText(shown) && <p className="mb-1 text-amber" data-testid="fc-lean">{leanText(shown)}</p>}
           <Chart fc={shown} />
@@ -237,7 +248,11 @@ export function ForecastsView({ f, ships }: { f: Filter; ships: Map<string, Ship
       {slices.length === 0 ? (
         <p className="mt-1 text-muted">No {DIM_WORD[dim].toLowerCase()} has 8 weeks with a value yet.</p>
       ) : (
-        <table className="mt-1 w-full max-w-[1100px]" aria-label="Forecasts by slice">
+        <>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={slices.length} shown={shownSlices.length} groupLabel="Forecast slice queue" countTestId="fc-slice-queue-count" />
+        {!shownSlices.length && <p className="mt-2 text-[12.5px] text-muted">No slices in this queue.</p>}
+        <div className="overflow-x-auto">
+        <table className="mt-1 w-full max-w-[1100px] max-sm:min-w-[640px]" aria-label="Forecasts by slice">
           <thead>
             <tr className="border-b border-line text-left text-muted">
               <th className="py-1 font-medium">{DIM_WORD[dim]}</th>
@@ -248,7 +263,7 @@ export function ForecastsView({ f, ships }: { f: Filter; ships: Map<string, Ship
             </tr>
           </thead>
           <tbody>
-            {slices.slice(0, 40).map((s) => (
+            {shownSlices.slice(0, 40).map((s) => (
               <tr key={s.key} className={cx('tnum border-b border-line2', pick === s.key && 'bg-sel/40')}>
                 <td className="py-1.5">
                   <button className="hover:underline" onClick={() => setPick(s.key)}>
@@ -262,7 +277,7 @@ export function ForecastsView({ f, ships }: { f: Filter; ships: Map<string, Ship
                 <td className="text-right">
                   {m.format(s.fc.ahead[7].lo)} to {m.format(s.fc.ahead[7].hi)}
                 </td>
-                <td className={cx('pl-4', s.fc.coverage && s.fc.coverage.n >= 5 && (s.fc.coverage.share < 0.65 || s.fc.coverage.share > 0.95) && 'text-amber')}>
+                <td className={cx('pl-4', rangeOff(s.fc) && 'text-amber')}>
                   {covText(s.fc)}
                   {leanText(s.fc) && <div className="text-small text-amber">{leanText(s.fc)}</div>}
                 </td>
@@ -270,6 +285,8 @@ export function ForecastsView({ f, ships }: { f: Filter; ships: Map<string, Ship
             ))}
           </tbody>
         </table>
+        </div>
+        </>
       )}
       <PyJobsPanel run={pyRun} builtIn={pyBuiltIn} />
       </div>

@@ -10,8 +10,9 @@ export async function spots(page: Page, l: Locator, colour: string, size: [numbe
       const g = new OffscreenCanvas(img.width, img.height).getContext('2d')!;
       g.drawImage(img, 0, 0);
       const { data, width, height } = g.getImageData(0, 0, img.width, img.height);
-      const want = css.match(/\d+/g)!.map(Number);
-      const is = (i: number) => [0, 1, 2].every((k) => Math.abs(data[i * 4 + k] - want[k]) <= near);
+      const [r0, g0, b0] = css.match(/\d+/g)!.map(Number);
+      // asked of every pixel of a big picture, so nothing is made for each (#879)
+      const is = (i: number) => Math.abs(data[i * 4] - r0) <= near && Math.abs(data[i * 4 + 1] - g0) <= near && Math.abs(data[i * 4 + 2] - b0) <= near;
       const seen = new Uint8Array(width * height);
       const out: { x: number; y: number; w: number; h: number; top: number; foot: number }[] = [];
       for (let s = 0; s < seen.length; s++) {

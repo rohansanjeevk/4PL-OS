@@ -3,13 +3,14 @@ import { clientWord } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC, LOCATIONS, SAMPLE_SKUS } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
-import { UNCONFIRMED_D, lineViews, ordersByShipment, stockAtRisk, type Forecast, type LineView, type PlanLine, type SiteRisk } from '@/kernel/stock';
+import { UNCONFIRMED_D, filterSites, lineViews, ordersByShipment, stockAtRisk, type Forecast, type LineView, type PlanLine, type SiteQueue, type SiteRisk } from '@/kernel/stock';
 import { fitSteps, runTwin } from '@/kernel/twin';
 import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Def } from './Explore';
 import { OpenClaim } from './Claims';
 import { Btn, Chevron, cx, rowOpen } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 import { TRANSIT_DAYS, lateInboundLines, projectInbound } from '@/kernel/inbound';
 
@@ -29,6 +30,7 @@ export function StockPanel() {
   const [fc, setFc] = useState<{ map: Forecast; at: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+  const [queue, setQueue] = useState<SiteQueue>('all');
   const byShip = useMemo(() => ordersByShipment(k.orders), [k.orders]);
   const risk = useMemo(() => stockAtRisk(k.shipments.values(), k.now, fc?.map, byShip), [k.shipments, k.now, fc, byShip]);
   const own = useMemo(() => [...k.shipments.values()], [k.shipments]);
@@ -48,6 +50,12 @@ export function StockPanel() {
   const short = risk.lines.filter((l) => l.state === 'short');
   const units = short.reduce((a, l) => a + l.qty, 0);
   const inbound = useMemo(() => lateInboundLines(projectInbound(k.events), k.now), [k.events, k.now]);
+  const queueOptions: readonly QueueOption<SiteQueue>[] = [
+    ['short', 'Short', 'Queue: sites short of stock', filterSites(risk.sites, 'short').length],
+    ['at-risk-only', 'At risk only', 'Queue: sites at risk only', filterSites(risk.sites, 'at-risk-only').length],
+    ['all', 'All sites', 'Queue: every site at risk', filterSites(risk.sites, 'all').length],
+  ];
+  const shownSites = queueShown(risk.sites, filterSites(risk.sites, queue), queueOptions.map(([, , , count]) => count));
   const twinReady = own.length >= 20 || (k.radarSource === 'network' && !!k.panel?.ships.length);
   return (
     <section className="border-b border-line bg-bg" aria-label="Stock at risk">
@@ -92,7 +100,12 @@ export function StockPanel() {
         </p>
       )}
       {risk.sites.length > 0 && (
-        <table className="w-full border-collapse text-[12.5px]">
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={risk.sites.length} shown={shownSites.length} groupLabel="Stock at risk queue" countTestId="stock-site-queue-count" className="px-5 pb-1.5" />
+      )}
+      {!!risk.sites.length && !shownSites.length && <p className="px-5 pb-1.5 text-[12px] text-muted">No sites in this queue.</p>}
+      {shownSites.length > 0 && (
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[720px] border-collapse text-[12.5px]">
           <thead>
             <tr className="text-[11.5px] text-muted">
               <th className="border-y border-line px-5 py-1.5 text-left font-medium">{clientWord(k.teamKind, { capital: true })} and site</th>
@@ -105,13 +118,14 @@ export function StockPanel() {
             </tr>
           </thead>
           <tbody>
-            {risk.sites.slice(0, 8).map((s) => (
+            {shownSites.slice(0, 8).map((s) => (
               <SiteRow key={s.key} s={s} open={open === s.key} onToggle={() => setOpen(open === s.key ? null : s.key)} onShip={(id) => ui.select(id)} />
             ))}
           </tbody>
         </table>
+        </div>
       )}
-      {risk.sites.length > 8 && <p className="px-5 py-1.5 text-[12px] text-muted">The 8 most urgent of {risk.sites.length} client sites.</p>}
+      {shownSites.length > 8 && <p className="px-5 py-1.5 text-[12px] text-muted">The 8 most urgent of {shownSites.length} shown client sites.</p>}
     </section>
   );
 }

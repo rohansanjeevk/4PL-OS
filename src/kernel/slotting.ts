@@ -162,6 +162,18 @@ export function movesBetween(from: Slotting, to: Slotting): Move[] {
   return out.sort((a, b) => a.to.localeCompare(b.to));
 }
 
+export type MoveQueue = 'unslotted' | 'heavy' | 'paired' | 'all';
+/** The moves in one queue (#1942): not slotted yet (no place to move from), heavy or weight not known (floor
+ *  only, as the row states), or ordered most with a partner at the share the row names. An item no longer at
+ *  the site is in no queue but all. Order is kept. */
+export function filterMoves(moves: Move[], items: Pick<Item, 'sku' | 'heavy'>[], pairs: Map<string, { share: number }>, queue: MoveQueue): Move[] {
+  if (queue === 'all') return moves;
+  const heavy = new Map(items.map((i) => [i.sku, i.heavy]));
+  return moves.filter((m) =>
+    queue === 'unslotted' ? !m.from : queue === 'heavy' ? heavy.get(m.sku) === true : (pairs.get(m.sku)?.share ?? 0) >= PAIR_SHARE,
+  );
+}
+
 export type SlotEvent =
   | { type: 'SLOTS_RECORDED'; site: string; slots: Record<string, string>; sample?: boolean }
   | { type: 'SLOTTING_APPROVED'; site: string; ref: string; moves: Move[] }

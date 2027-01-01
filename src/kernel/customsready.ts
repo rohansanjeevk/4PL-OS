@@ -81,10 +81,14 @@ export function papersDue(leg: LegState, arrival: number): { at: number; why: st
  * the ship sails only annoys: it counts as missing a tenth of the passage after it left, or should have. A practice rule.
  */
 export function transportDue(leg: LegState, now: number): boolean {
+  return now >= transportDueAt(leg);
+}
+/** From when the transport document is expected: at once when departure or arrival is not known. */
+export function transportDueAt(leg: LegState): number {
   const left = leg.milestones.find((m) => m.code === 'DEPARTED');
   const arrive = leg.milestones.find((m) => m.code === 'ARRIVED');
-  if (!left || !arrive) return true;
-  return now >= (left.act ?? left.est ?? left.plannedAt) + (leg.mode === 'ocean' ? (arrive.plannedAt - left.plannedAt) / 10 : 0);
+  if (!left || !arrive) return -Infinity;
+  return (left.act ?? left.est ?? left.plannedAt) + (leg.mode === 'ocean' ? (arrive.plannedAt - left.plannedAt) / 10 : 0);
 }
 
 // ---------- the answer ----------
@@ -153,6 +157,18 @@ export interface ReadyRow {
   late: LateCost | null;
   drafts: ChaseDraft[];
   waiting: Waiting[];
+}
+
+/** The queues the Customs papers list can be narrowed to; needs attention and ready partition the imports. */
+export type ReadyRowQueue = 'attention' | 'none' | 'waiting' | 'ready' | 'all';
+export function filterReadyRows<T extends { ready: boolean; gaps: readonly { kind: Gap['kind'] }[]; waiting: readonly unknown[] }>(rows: readonly T[], queue: ReadyRowQueue): T[] {
+  if (queue === 'all') return [...rows];
+  return rows.filter((r) => {
+    if (queue === 'ready') return r.ready;
+    if (queue === 'attention') return !r.ready;
+    if (queue === 'none') return r.gaps.some((g) => g.kind === 'none');
+    return r.waiting.length > 0;
+  });
 }
 export interface ReadyInput {
   ships: Iterable<ShipmentState>;

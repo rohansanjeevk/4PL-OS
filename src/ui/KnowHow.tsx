@@ -3,12 +3,13 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { deriveExceptions } from '@/kernel/rules';
-import { checkReword, creditLine, DRAFT_MIN_CASES, EXPERT_MIN_GOOD_LO, EXPERT_MIN_RESOLVED, hoursOf, knowHow, MIN_COMPARE, personName, personStats, projectReviews, publishEvent, rewordPrompt, stepLine, topicLabel, type Draft, type Group, type Hours, type Share, type TopicStats } from '@/kernel/knowhow';
+import { checkReword, creditLine, DRAFT_MIN_CASES, EXPERT_MIN_GOOD_LO, EXPERT_MIN_RESOLVED, filterWaitingDrafts, hoursOf, knowHow, MIN_COMPARE, personName, personStats, projectReviews, publishEvent, rewordPrompt, stepLine, topicLabel, type Draft, type Group, type Hours, type Share, type TopicStats, type WaitingDraftQueue } from '@/kernel/knowhow';
 import { sharingAllowed } from '@/kernel/datasharing';
 import { rewordPlaybook } from '@/kernel/aitasks';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { isPractice, PRACTICE_TEAM } from '@/kernel/workload';
 import { Btn, cx, Intro } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -260,7 +261,14 @@ export function PlaybookQueue() {
   const { kh, reviews } = useKnowHow();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [queue, setQueue] = useState<WaitingDraftQueue>('all');
   const waiting = kh.topics.filter((t) => t.draft && reviews.published.get(t.topic)?.draftId !== t.draft.id && !reviews.setAside.has(t.draft.id));
+  const queueOptions: readonly QueueOption<WaitingDraftQueue>[] = [
+    ['new', 'New kinds', 'Queue: waiting drafts for kinds of case with nothing published yet', filterWaitingDrafts(waiting, 'new', new Set(reviews.published.keys())).length],
+    ['changed', 'Changed', 'Queue: waiting drafts changed since the version published', filterWaitingDrafts(waiting, 'changed', new Set(reviews.published.keys())).length],
+    ['all', 'All waiting', 'Queue: every draft waiting for review', filterWaitingDrafts(waiting, 'all', new Set(reviews.published.keys())).length],
+  ];
+  const shown = queueShown(waiting, filterWaitingDrafts(waiting, queue, new Set(reviews.published.keys())), queueOptions.map(([, , , count]) => count));
   const without = kh.topics.filter((t) => !t.draft);
   const experts = kh.people.filter((p) => p.experienced);
   const share = sharingAllowed(k.events);
@@ -303,7 +311,11 @@ export function PlaybookQueue() {
         {waiting.length ? `${waiting.length} draft${waiting.length === 1 ? '' : 's'} waiting for review` : 'No drafts waiting for review'}
       </h2>
       {!k.isAdmin && <p className="text-[12.5px] text-amber">Only an admin can publish or set aside a draft.</p>}
-      {waiting.map((t) => (
+      {waiting.length > 0 && (
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={waiting.length} shown={shown.length} groupLabel="Waiting drafts queue" countTestId="waiting-drafts-queue-count" className="" />
+      )}
+      {waiting.length > 0 && shown.length === 0 && <p className="text-[12.5px] text-muted">No drafts in this queue.</p>}
+      {shown.map((t) => (
         <DraftCard key={t.draft!.id} d={t.draft!} t={t} isNew={!reviews.published.has(t.topic)} optedOut={kh.optedOut} />
       ))}
       {without.length > 0 && (

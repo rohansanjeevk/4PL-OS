@@ -164,6 +164,14 @@ export function ratesFromQuote(q: QuoteState, at: number): ClientRate[] {
   });
 }
 
+/** The queues the Quotes list can be filtered to (#1862): draft still needs a person’s approval,
+ *  sent is out with the client, and won, lost and withdrawn are finished. Filtering changes only
+ *  what is shown; it never approves, sends or decides a quote. */
+export type QuoteQueue = QuoteState['status'] | 'all';
+export function filterQuotes<T extends { status: QuoteState['status'] }>(quotes: readonly T[], queue: QuoteQueue): T[] {
+  return queue === 'all' ? [...quotes] : quotes.filter((q) => q.status === queue);
+}
+
 export interface WinRate {
   decided: number;
   won: number;

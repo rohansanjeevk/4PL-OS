@@ -18,6 +18,11 @@ test('a quiet feed and a renamed column are raised once, explained and settled b
   await expect(quiet).toContainText('Monday to Friday, from 20 arrivals');
   await expect(renamed).toContainText('Format changed');
   await expect(page.getByTestId('feed-practice-rate-sheet')).toContainText('Arriving as usual');
+  await box.getByLabel('Show feeds marked simulated only').check();
+  await expect(box).toContainText('The summary above includes all feeds.');
+  await expect(quiet).toBeVisible();
+  await expect(box.getByRole('heading', { name: '2 feeds to check' })).toBeVisible();
+  await box.getByLabel('Show feeds marked simulated only').uncheck();
 
   // the list under Connect your data says the same, and opens it
   await page.getByRole('tab', { name: 'Connect your data' }).or(page.getByRole('button', { name: 'Connect your data' })).first().click();

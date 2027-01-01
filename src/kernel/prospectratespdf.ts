@@ -11,8 +11,9 @@
 import { chargeFromText } from './audit';
 import { readByRules } from './contract';
 import { hash } from './ids';
-import { resolveLocation } from './intake';
-import { ANY_CHARGE, carrierKey, dateOf, modeOf, normEquipment, placeKey, PROSPECT_FIELDS, readProspectRates } from './prospect';
+import { locationChoices, resolveLocation } from './intake';
+import { LOC } from './ref';
+import { ANY_CHARGE, carrierKey, dateOf, modeOf, normEquipment, placeKey, PROSPECT_FIELDS, readProspectRates, LISTS_ALL } from './prospect';
 import { ccysIn, columnOf, COMPANY, dateIn as dateFound, isMoney, labelled, letterhead, linesOf, minConf, POOR_SCAN, SCAN_FLOOR, type Cell, type Line, type PlacedPage } from './prospectpdf';
 import { guessMapping, type Field, type SheetMapping } from './sheets';
 
@@ -179,6 +180,8 @@ const unnumbered = (s: string) => s.replace(NUMBERED, '').trim();
 const tidy = (s: string) => s.replace(/\s*\((?:[A-Z]{5}|[A-Z]{3})\)\s*$/, '').replace(/^[\s:,-]+|[\s:,;.-]+$/g, '').trim();
 const PLACE = String.raw`[A-Z][\w'()]*(?: (?:[A-Z(][\w'()]*|port|airport)){0,3}`;
 const NOT_PLACE = /\b(?:valid|subject|rates?|charges?|prices?|days?|any|the|be|due|according|liable|up|per|this|agree\w*)\b/i;
+// Recognition of a heading is not confirmation of its place; ambiguous cells are held in checkRates.
+const looksLikePlace = (s: string) => !!resolveLocation(s) || locationChoices(s).length > 0;
 /** The two ends of a lane a short line or a cell states. `sure`: it stands where a lane is expected. */
 function laneOf(raw: string, sure = false): [string, string] | undefined {
   const s = unnumbered(raw).replace(/^(?:trade ?)?(?:lanes?|routes?|sectors?|service)\s*[:-]\s*/i, '').replace(/^(?:(?:road|ocean|sea|air|basic|base|fcl|lcl|ftl|import|export)\s+)*(?:freight|rates?|transport(?:ation)?|haulage)?(?:\s+(?:charges?|rates?))?\s*(?:[:–-]|\bfor\b|\bfrom\b|\bex\b)?\s*/i, '');
@@ -347,7 +350,7 @@ function headFrom(cells: (Cell & { over?: string })[]): Head | undefined {
   // places across the top, one end of the lane down the side
   const corner = names[0];
   const side = /^(?:from|origin)\b/i.test(corner) ? 'origin' : /^(?:to|destination)\b/i.test(corner) ? 'destination' : undefined;
-  const places = cells.slice(1).filter((c) => resolveLocation(c.s)).length;
+  const places = cells.slice(1).filter((c) => looksLikePlace(c.s)).length;
   if (side && cells.length > 2 && places * 2 >= cells.length - 1 && cells.slice(1).every((c) => /^[A-Z][A-Za-z .()-]+$/.test(c.s)) && !cells.slice(1).some((c) => TABLE_FIELDS.some((f) => guessMapping([bare(c.s)], [f])[f.key]))) return { cols: cells.map((c, i) => (i ? { x0: c.x0, x1: c.x1, name: c.s, place: c.s } : { x0: c.x0, x1: c.x1, name: corner, key: side })), score: cells.length };
   // two headings with one name map to the first only, as the spreadsheet reader does
   const across = cells.map((c) => (/\s(?:to|[-–])\s/i.test(c.s) && !namesIn(c.s).length ? laneOf(c.s) ?? laneOf(c.s, true) : undefined));
@@ -929,7 +932,7 @@ function sideBySide(ln: Line): { x: number; text: string }[] | undefined {
 /** "Mumbai - Delhi   Pune - Chennai": a lane at the head of each card, at least one of them between places the OS knows. */
 function lanesAcross(ln: Line): { x: number; lane: [string, string] }[] | undefined {
   const out = ln.cells.map((c) => ({ x: c.x0, lane: /\s(?:[-–]|to)\s/i.test(c.s) && !/\d/.test(c.s) ? laneOf(c.s, true) : undefined }));
-  return out.every((o) => o.lane && o.lane.every((x) => /^[A-Z]/.test(x))) && out.some((o) => o.lane!.every((x) => resolveLocation(x))) ? (out as { x: number; lane: [string, string] }[]) : undefined;
+  return out.every((o) => o.lane && o.lane.every((x) => /^[A-Z]/.test(x))) && out.some((o) => o.lane!.every((x) => looksLikePlace(x))) ? (out as { x: number; lane: [string, string] }[]) : undefined;
 }
 interface Para {
   page: number;
@@ -1395,7 +1398,11 @@ export interface RateTable {
 }
 /** The rows a person has confirmed, and only those with a tick. */
 export function rateRows(all: PdfAgreement[]): RateTable {
-  return { rows: [HEADERS, ...layOut(all).rows.map((w) => FIELDS.map((f) => w[f.key as RateKey] ?? ''))], map: guessMapping(HEADERS, FIELDS) };
+  const full = new Set(all.filter((a) => a.others === 'none').map((a) => a.id));
+  const map = guessMapping(HEADERS, FIELDS);
+  const rows = layOut(all).rows.map((w) => ({ w, cells: FIELDS.map((f) => w[f.key as RateKey] ?? '') }));
+  if (!full.size) return { rows: [HEADERS, ...rows.map((r) => r.cells)], map };
+  return { rows: [[...HEADERS, LISTS_ALL], ...rows.map((r) => [...r.cells, full.has(r.w.file) ? 'yes' : ''])], map: { ...map, [LISTS_ALL]: LISTS_ALL } };
 }
 
 export interface RateCheck {
@@ -1434,6 +1441,10 @@ export function checkRates(all: PdfAgreement[]): Record<string, RateCheck> {
   const say = (id: string, t: string) => said.set(id, (said.get(id) ?? new Set()).add(t));
   for (const e of read.errors) if (rows[e.row - 2]) say(rows[e.row - 2].from, readable(e.msg, rows[e.row - 2]));
   for (const w of rows) {
+    for (const [name, place] of [['origin', w.origin], ['destination', w.destination]] as const) {
+      const choices = place ? locationChoices(place) : [];
+      if (place && !resolveLocation(place) && choices.length) say(w.from, `Confirm the ${name} “${place}”; possible places: ${choices.map(id => `${LOC[id].name} (${LOC[id].code})`).join(', ')}.`);
+    }
     if (w.per === 'clause') continue;
     const code = w.charge ? chargeFromText(w.charge) : 'BASE';
     if (!w.currency && !/%$/.test(w.rate ?? '')) say(w.from, 'Enter the currency.');

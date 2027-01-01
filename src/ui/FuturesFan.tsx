@@ -11,7 +11,8 @@ import { CLIENT_SLA, shipSla } from '@/kernel/sla';
 import { runTask } from '@/kernel/workers';
 import { CLIENT } from '@/kernel/ref';
 import { day } from './format';
-import { VizFrame, tokenColor } from './viz3d/VizFrame';
+import { VizFrame } from './viz3d/VizFrame';
+import { tokenColor, useTokenColors } from './pagecolour';
 import type { FanData } from './viz3d/fanScene';
 
 const D = 864e5;
@@ -75,7 +76,7 @@ export function FuturesFan({ res, snap, onOpen }: { res: TwinResult; snap: TwinS
 
   const refLabel = res.scenario ? 'With the event' : 'As things stand';
   const leverLabel = steps[step] ? `With ${step === 1 ? 'the lever' : `${step} levers`}` : '';
-  const colors = useMemo(() => ({ s1: tokenColor('--s1', '#257de0'), s2: tokenColor('--s2', '#f47230'), red: tokenColor('--red', '#bf2f1c'), muted: tokenColor('--muted', '#60646b'), grid: tokenColor('--grid', '#e7e4dc') }), []);
+  const colors = useTokenColors(() => ({ s1: tokenColor('--s1', '#257de0'), s2: tokenColor('--s2', '#f47230'), red: tokenColor('--red', '#bf2f1c'), muted: tokenColor('--muted', '#60646b'), grid: tokenColor('--grid', '#e7e4dc') }));
   const data: FanData | null = useMemo(() => (ref ? { ref, lever: leverFan, colors, fmt: { day, when }, refLabel, leverLabel } : null), [ref, leverFan, colors, refLabel, leverLabel]);
 
   if (!choices.length) return null;

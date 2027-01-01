@@ -10,8 +10,9 @@ import { projectWeather } from '@/kernel/weather';
 import { roadTimeSettings } from '@/kernel/roadtime';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import type { OrderState } from '@/kernel/orders';
-import { approvalSteps, DEFAULT_REPLAN_THRESHOLDS, planGroups, projectReplan, thresholdErrors, tripApproved, truckSet, type PlanGroup, type PlanTotals, type ProposalState, type ProposedTrip, type ReplanThresholds } from '@/kernel/replan';
+import { approvalSteps, DEFAULT_REPLAN_THRESHOLDS, filterDecided, planGroups, projectReplan, thresholdErrors, tripApproved, truckSet, type DecidedQueue, type PlanGroup, type PlanTotals, type ProposalState, type ProposedTrip, type ReplanThresholds } from '@/kernel/replan';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 import { abs } from './format';
 
@@ -33,6 +34,14 @@ export function ReplanView() {
   const fp = new Map(groups.map((g) => [g.key, g.fingerprint]));
   const open = st.proposals.filter((p) => p.status === 'open');
   const decided = st.proposals.filter((p) => p.status !== 'open');
+  const [queue, setQueue] = useState<DecidedQueue>('all');
+  const queueOptions: readonly QueueOption<DecidedQueue>[] = [
+    ['approved', 'Approved', 'Queue: decided proposals approved', filterDecided(decided, 'approved').length],
+    ['turned down', 'Turned down', 'Queue: decided proposals turned down', filterDecided(decided, 'turned down').length],
+    ['all', 'All decided', 'Queue: every decided proposal', decided.length],
+  ];
+  const inQueue = queueShown(decided, filterDecided(decided, queue), queueOptions.map((o) => o[3]));
+  const shownDecided = inQueue.slice(0, 30);
   return (
     <div className="scroll-y h-full text-body" aria-label="Re-planning">
       <PageHead
@@ -59,6 +68,10 @@ export function ReplanView() {
       {decided.length > 0 && (
         <section className="mt-4" aria-label="Decided proposals">
           <h2 className="text-section font-semibold">Decided</h2>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={decided.length} shown={inQueue.length} groupLabel="Decided proposal queue" countTestId="replan-decided-queue-count" />
+          {inQueue.length > shownDecided.length && <p className="mt-1 text-[12px] text-muted">Showing the first {shownDecided.length}.</p>}
+          {!inQueue.length && <p className="mt-2 text-muted">No decided proposals in this queue.</p>}
+          <div className="overflow-x-auto">
           <table className="mt-1 text-[12.5px]">
             <thead className="text-left text-[11.5px] text-muted">
               <tr>
@@ -69,7 +82,7 @@ export function ReplanView() {
               </tr>
             </thead>
             <tbody>
-              {decided.slice(0, 30).map((p) => (
+              {shownDecided.map((p) => (
                 <tr key={p.id} className="border-t border-line2" data-testid="replan-decided">
                   <td className="py-1 pr-3">{abs(p.raisedAt)}</td>
                   <td className="pr-3">
@@ -84,6 +97,7 @@ export function ReplanView() {
               ))}
             </tbody>
           </table>
+          </div>
         </section>
       )}
       <p className="mt-4 text-small text-muted">

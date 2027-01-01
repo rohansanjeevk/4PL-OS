@@ -1,16 +1,17 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, PARTY } from '@/kernel/ref';
-import { money } from '@/kernel/audit';
+import { aboutRate, rateMoney } from '@/kernel/intl';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
-import { collectPrices, compareWithCards, ownIndex, OWN_INDEX_SOURCE, SERIES, SERIES_LABEL, THIN_MIN_CARRIERS, THIN_MIN_PRICES, unitText, type IndexCell, type PriceSeries } from '@/kernel/ownindex';
+import { collectPrices, compareWithCards, filterIndexRows, ownIndex, OWN_INDEX_SOURCE, SERIES, SERIES_LABEL, THIN_MIN_CARRIERS, THIN_MIN_PRICES, unitText, type IndexCell, type IndexRowQueue, type PriceSeries } from '@/kernel/ownindex';
 import { cx, Empty, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 
 const D = 864e5;
 const place = (id: string) => LOC[id]?.name ?? id;
 const MODE: Record<string, string> = { ocean: 'Ocean', air: 'Air', road: 'Road' };
-const inr = (v: number) => money(v, 'INR');
+const inr = (v: number) => aboutRate(v, 'INR'); // every figure here is a price per unit
 const WEEKS = [4, 12, 26] as const;
 const MAX_ROWS = 200;
 
@@ -38,6 +39,7 @@ export function OwnIndexView() {
   const k = useKernel();
   const [series, setSeries] = useState<PriceSeries | 'all'>('all');
   const [weeks, setWeeks] = useState<(typeof WEEKS)[number]>(12);
+  const [queue, setQueue] = useState<IndexRowQueue>('all');
   const points = useMemo(() => collectPrices({ rfqs: k.rfqs.values(), loads: k.loads.values(), invoices: k.invoices, shipments: k.shipments }), [k.rfqs, k.loads, k.invoices, k.shipments]);
   const period = useMemo(() => ({ from: k.now - weeks * 7 * D, to: k.now + D }), [k.now, weeks]);
   const cells = useMemo(() => ownIndex(points, period), [points, period]);
@@ -53,6 +55,15 @@ export function OwnIndexView() {
     }
     return [...m.values()].sort((a, b) => a.lane.localeCompare(b.lane) || a.unit.localeCompare(b.unit) || b.weekStart - a.weekStart);
   }, [cells, shown]);
+  const queueOptions: QueueOption<IndexRowQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: lane weeks with no usable series'],
+      ['thin', 'Too few prices', 'Queue: lane weeks with a series marked too few prices'],
+      ['usable', 'Usable', 'Queue: lane weeks with a usable series'],
+      ['all', 'All lane weeks', 'Queue: every lane week'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterIndexRows(rows, v, shown).length]);
+  const shownRows = queueShown(rows, filterIndexRows(rows, queue, shown), queueOptions.map((o) => o[3]));
   const thin = cells.filter((c) => shown.includes(c.series) && c.thin).length;
   const compared = useMemo(() => shown.map((s) => ({ s, list: compareWithCards(cells, k.rateCards, k.now, s) })), [cells, k.rateCards, k.now, shown]);
   const sim = k.workspace === 'sandbox';
@@ -84,6 +95,7 @@ export function OwnIndexView() {
           </button>
         ))}
       </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shownRows.length} groupLabel="Lane weeks by queue" countTestId="ownindex-queue-count" />
       {rows.length === 0 ? (
         <div className="mt-3">
           <Empty title="No prices in this period">Prices appear here from lane tender bids, load tenders a carrier accepted, and carrier invoices approved in Freight audit.</Empty>
@@ -93,6 +105,8 @@ export function OwnIndexView() {
           <p className="tnum mt-2 text-muted" data-testid="ownindex-summary">
             {rows.length} lane weeks from {points.filter((p) => p.at >= period.from && shown.includes(p.series)).length} prices; {thin} marked too few prices. Figures in INR per unit.
           </p>
+          {!shownRows.length && <p className="mt-2 text-muted">No lane weeks in this queue.</p>}
+          <div className="overflow-x-auto">
           <table className="mt-1 w-full max-w-[1200px]" aria-label="Own index by lane and week">
             <thead>
               <tr className="border-b border-line text-left text-muted">
@@ -107,7 +121,7 @@ export function OwnIndexView() {
               </tr>
             </thead>
             <tbody>
-              {rows.slice(0, MAX_ROWS).map((r) => (
+              {shownRows.slice(0, MAX_ROWS).map((r) => (
                 <tr key={`${r.lane}${r.unit}${r.week}`} className="border-b border-line2 align-top">
                   <td className="py-1 pr-3">
                     {MODE[r.mode] ?? r.mode}: {place(r.from)} → {place(r.to)}
@@ -123,7 +137,8 @@ export function OwnIndexView() {
               ))}
             </tbody>
           </table>
-          {rows.length > MAX_ROWS && <p className="mt-1 text-muted">Showing the first {MAX_ROWS} of {rows.length} lane weeks.</p>}
+          </div>
+          {shownRows.length > MAX_ROWS && <p className="mt-1 text-muted">Showing the first {MAX_ROWS} of {shownRows.length} lane weeks.</p>}
         </>
       )}
       <h2 className="mt-5 text-section font-semibold">Contracted rates against the own index</h2>
@@ -152,7 +167,7 @@ export function OwnIndexView() {
                     {b.contracts.map((c) => (
                       <tr key={c.carrier} className="tnum border-b border-line2">
                         <td className="py-1">{PARTY[c.carrier]?.name ?? c.carrier}</td>
-                        <td className="text-right">{money(c.rate, c.ccy)}</td>
+                        <td className="text-right">{rateMoney(c.rate, c.ccy)}</td>
                         <td className="text-right text-muted">{c.ccy !== 'INR' ? inr(c.inIndexCcy) : ''}</td>
                         <td className={cx('w-[220px] pl-4', c.diffPct > 0.05 ? 'text-red' : c.diffPct < -0.05 ? 'text-ok' : '')}>
                           {Math.abs(c.diffPct) < 0.005 ? 'at the own index' : `${(Math.abs(c.diffPct) * 100).toFixed(1)}% ${c.diffPct > 0 ? 'above' : 'below'} the own index`}

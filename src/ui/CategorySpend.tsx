@@ -4,12 +4,13 @@ import { CLIENT, LOC, PARTY } from '@/kernel/ref';
 import { money } from '@/kernel/audit';
 import { spendLines, UNMATCHED } from '@/kernel/spend';
 import {
-  categoryRows, projectCategoryRisk, sourcingCalendar, spendByClient, tenderSavings,
-  QUADRANT_LABEL, type CategoryId, type CategoryRow,
+  categoryRows, filterCalendarRows, filterCategoryRows, projectCategoryRisk, sourcingCalendar, spendByClient, tenderSavings,
+  QUADRANT_LABEL, type CalendarQueue, type CategoryId, type CategoryQueue, type CategoryRow,
 } from '@/kernel/category';
 import { projectRecoveries } from '@/kernel/recovery';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { Btn, cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 import { day } from './format';
 
@@ -40,6 +41,25 @@ export function CategorySection() {
     [k.events, k.now],
   );
   const [editing, setEditing] = useState<CategoryId | null>(null);
+  const [queue, setQueue] = useState<CalendarQueue>('all');
+  const [catQueue, setCatQueue] = useState<CategoryQueue>('all');
+  const catOptions: readonly QueueOption<CategoryQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: categories needing a look', filterCategoryRows(rows, 'attention').length],
+    ['strategic', 'Strategic', 'Queue: strategic categories', filterCategoryRows(rows, 'strategic').length],
+    ['bottleneck', 'Bottleneck', 'Queue: bottleneck categories', filterCategoryRows(rows, 'bottleneck').length],
+    ['leverage', 'Leverage', 'Queue: leverage categories', filterCategoryRows(rows, 'leverage').length],
+    ['routine', 'Routine', 'Queue: routine categories', filterCategoryRows(rows, 'routine').length],
+    ['all', 'All categories', 'Queue: every category', rows.length],
+  ];
+  const shownRows = queueShown(rows, filterCategoryRows(rows, catQueue), catOptions.map((o) => o[3]));
+  const calendarOptions: readonly QueueOption<CalendarQueue>[] = [
+    ['action', 'Needs action now', 'Queue: sourcing lanes needing action now', filterCalendarRows(calendar, 'action').length],
+    ['due-soon', 'Tender soon', 'Queue: sourcing lanes to tender soon', filterCalendarRows(calendar, 'due-soon').length],
+    ['open-tender', 'Tender open', 'Queue: sourcing lanes with tender open', filterCalendarRows(calendar, 'open-tender').length],
+    ['planned', 'Planned', 'Queue: sourcing lanes planned', filterCalendarRows(calendar, 'planned').length],
+    ['all', 'All lanes', 'Queue: every sourcing lane', calendar.length],
+  ];
+  const shownCalendar = queueShown(calendar, filterCalendarRows(calendar, queue), calendarOptions.map((o) => o[3]));
   const maxShare = Math.max(0.01, ...rows.map((r) => r.share));
 
   return (
@@ -74,8 +94,10 @@ export function CategorySection() {
               <p className="mt-1 max-w-[520px] text-[11.5px] text-muted">By carrier and lane are the breakdown above; by category is the table below. Every grouping adds up to the same approved spend.</p>
             </div>
           </div>
+          <QueueFilter options={catOptions} value={catQueue} onChange={setCatQueue} total={rows.length} shown={shownRows.length} groupLabel="Category queue" countTestId="category-queue-count" className="mt-4" />
+          {!shownRows.length && <p className="mt-2 text-muted">No categories in this queue.</p>}
           <div className="max-lg:overflow-x-auto">
-          <table className="mt-4 w-full max-w-[1100px]" aria-label="Categories">
+          <table className="mt-2 w-full max-w-[1100px]" aria-label="Categories">
             <thead>
               <tr className="border-b border-line text-left text-muted">
                 <th className="py-1 font-medium">Category</th>
@@ -90,7 +112,7 @@ export function CategorySection() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {shownRows.map((r) => (
                 <tr key={r.id} className="tnum border-b border-line2 align-top">
                   <td className="py-1.5">
                     {r.label}
@@ -140,6 +162,10 @@ export function CategorySection() {
       {calendar.length === 0 ? (
         <p className="mt-2 text-muted">No rate cards ending in the next nine months and no lane spending without a contract.</p>
       ) : (
+        <>
+        <QueueFilter options={calendarOptions} value={queue} onChange={setQueue} total={calendar.length} shown={shownCalendar.length} groupLabel="Sourcing calendar queue" countTestId="sourcing-calendar-queue-count" />
+        {!shownCalendar.length && <p className="mt-2 text-muted">No lanes in this queue.</p>}
+        <div className="overflow-x-auto">
         <table className="mt-2 w-full max-w-[1100px]" aria-label="Sourcing calendar">
           <thead>
             <tr className="border-b border-line text-left text-muted">
@@ -152,7 +178,7 @@ export function CategorySection() {
             </tr>
           </thead>
           <tbody>
-            {calendar.slice(0, 30).map((c) => (
+            {shownCalendar.slice(0, 30).map((c) => (
               <tr key={c.key} className="tnum border-b border-line2">
                 <td className="py-1.5">{day(c.tenderBy)}</td>
                 <td>
@@ -167,8 +193,10 @@ export function CategorySection() {
             ))}
           </tbody>
         </table>
+        </div>
+        </>
       )}
-      {calendar.length > 30 && <p className="mt-1 text-muted">Showing the first 30 of {calendar.length}, soonest first.</p>}
+      {shownCalendar.length > 30 && <p className="mt-1 text-muted">Showing the first 30 of {shownCalendar.length} in this queue, soonest first.</p>}
 
       <h4 className="mt-6 text-[12.5px] font-semibold">
         Negotiated against realised savings

@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
-import { practiceName, SHIFT_LABEL, workload, type Med, type Spread } from '@/kernel/workload';
+import { filterPeople, practiceName, SHIFT_LABEL, workload, type Med, type Spread, type WorkloadQueue } from '@/kernel/workload';
 import { Btn, Stat, cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 
 const hours = (h: number) => (h >= 48 ? `${(h / 24).toFixed(1)} d` : h >= 1 ? `${h.toFixed(h < 10 ? 1 : 0)} h` : `${Math.max(1, Math.round(h * 60))} min`);
@@ -16,6 +17,7 @@ export function TeamWorkload() {
   const k = useKernel();
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState<Set<string>>(new Set());
+  const [queue, setQueue] = useState<WorkloadQueue>('all');
   const w = useMemo(() => workload({ exceptions: k.exceptions, ships: k.list, now: k.now, me: k.me, practice: k.canSimulate }), [k.exceptions, k.list, k.now, k.me, k.canSimulate]);
   const name = (id?: string) => practiceName(id) ?? k.nameOf(id);
   const dOpen = OTHER_DEFINITIONS.teamOpen,
@@ -42,9 +44,16 @@ export function TeamWorkload() {
       setBusy(null);
     }
   };
+  const queueOptions: readonly QueueOption<WorkloadQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: people past the clock', filterPeople(w.people, 'attention').length],
+    ['open', 'Has open work', 'Queue: people with open work', filterPeople(w.people, 'open').length],
+    ['clear', 'Clear', 'Queue: people with nothing open', filterPeople(w.people, 'clear').length],
+    ['all', 'All people', 'Queue: every person', filterPeople(w.people, 'all').length],
+  ];
+  const shown = queueShown(w.people, filterPeople(w.people, queue), queueOptions.map((o) => o[3]));
   const groups: { label: string; people: typeof w.people }[] = [
-    ...w.shifts.map((s) => ({ label: SHIFT_LABEL[s.shift], people: w.people.filter((p) => p.shift === s.shift) })),
-    { label: 'Shift not known yet', people: w.people.filter((p) => p.shift === null) },
+    ...w.shifts.map((s) => ({ label: SHIFT_LABEL[s.shift], people: shown.filter((p) => p.shift === s.shift) })),
+    { label: 'Shift not known yet', people: shown.filter((p) => p.shift === null) },
   ].filter((g) => g.people.length);
 
   return (
@@ -112,6 +121,8 @@ export function TeamWorkload() {
           By person <Def name={dOpen.name} text={dOpen.definition} /> <Def name={dResp.name} text={dResp.definition} />
         </h2>
         <p className="mb-2 text-[12px] text-muted">Listed by shift and name, not ranked. For team leads; not shown to clients.</p>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={w.people.length} shown={shown.length} groupLabel="People queue" className="mb-2" />
+        {shown.length === 0 && <p className="mb-2 text-[12.5px] text-muted">Nobody in this queue.</p>}
         <div className="overflow-x-auto">
           <table className="w-full text-[12.5px]" aria-label="Workload by person">
             <thead>

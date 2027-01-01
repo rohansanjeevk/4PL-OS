@@ -134,7 +134,7 @@ export const mountSurface: Mount3D<SurfaceData> = async (el, data, o) => {
   return {
     kind: st.kind,
     update(d) {
-      if (d.s !== cur.s || d.by !== cur.by) build(d);
+      if (d.s !== cur.s || d.by !== cur.by || d.colors !== cur.colors) build(d);
       cur = d;
       st.draw();
     },

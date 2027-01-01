@@ -7,9 +7,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENTS, CLIENT } from '@/kernel/ref';
 import type { Role } from '@/kernel/roles';
-import { inviteErrors, leavesNoAdmin, ROLE_WORDS, teamChanges, type TeamPeople as People } from '@/kernel/team';
+import { filterMembers, inviteErrors, leavesNoAdmin, ROLE_WORDS, teamChanges, type MemberQueue, type TeamPeople as People } from '@/kernel/team';
 import { planRefusal, planUsage, projectPlan } from '@/kernel/plans';
 import { Btn, cx, Waiting } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { abs } from './format';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -110,6 +111,15 @@ export function TeamPeople() {
   const [people, setPeople] = useState<People | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [queue, setQueue] = useState<MemberQueue>('all');
+  const queueOptions: readonly QueueOption<MemberQueue>[] = [
+    ['admin', 'Admins', 'Queue: admin members', filterMembers(people?.members ?? [], 'admin').length],
+    ['contributor', 'Contributors', 'Queue: contributor members', filterMembers(people?.members ?? [], 'contributor').length],
+    ['viewer', 'Viewers', 'Queue: viewer members', filterMembers(people?.members ?? [], 'viewer').length],
+    ['not-signed-in', 'Not signed in yet', 'Queue: members not signed in yet', filterMembers(people?.members ?? [], 'not-signed-in').length],
+    ['all', 'All members', 'Queue: every team member', filterMembers(people?.members ?? [], 'all').length],
+  ];
+  const shownMembers = queueShown(people?.members ?? [], filterMembers(people?.members ?? [], queue), queueOptions.map(([, , , count]) => count));
   const load = useCallback(async () => {
     if (!t) return;
     try {
@@ -170,7 +180,10 @@ export function TeamPeople() {
         !err && <Waiting className="mt-2 text-[12px]">Loading the team…</Waiting>
       ) : (
         <>
-          <table aria-label="Team members" className="mt-3 w-full max-w-[860px] text-[12.5px]">
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={people.members.length} shown={shownMembers.length} groupLabel="Team members queue" countTestId="team-members-queue-count" className="mt-3" />
+          {!!people.members.length && !shownMembers.length && <p className="mt-1 text-[12px] text-muted">No members in this queue.</p>}
+          <div className="overflow-x-auto">
+          <table aria-label="Team members" className="mt-1 w-full min-w-[560px] max-w-[860px] text-[12.5px]">
             <thead>
               <tr>
                 <th className={th}>Member</th>
@@ -180,7 +193,7 @@ export function TeamPeople() {
               </tr>
             </thead>
             <tbody>
-              {people.members.map((m) => (
+              {shownMembers.map((m) => (
                 <tr key={m.userId} className="border-t border-line2">
                   <td className="py-1 pr-3">
                     {m.email}
@@ -221,6 +234,7 @@ export function TeamPeople() {
               ))}
             </tbody>
           </table>
+          </div>
           <h3 className="mt-4 text-[12.5px] font-semibold">Client users</h3>
           {people.clientUsers.length === 0 ? (
             <p className="text-[12px] text-muted">None yet. Invite one above as a client user.</p>

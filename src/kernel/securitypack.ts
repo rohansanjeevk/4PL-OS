@@ -113,6 +113,7 @@ import { PLANWHY_EVENT_FAMILY } from './planwhyevents';
 import { PLAYBOOK_EVENT_FAMILY } from './playbooks';
 import { PORTAL_QUESTION_EVENT_FAMILY } from './portalask';
 import { PORTAL_QUOTE_EVENT_FAMILY } from './portalquote';
+import { PRED_KEEP_EVENT_FAMILY } from './predkeep';
 import { PRIVACY_EVENT_FAMILY } from './privacy';
 import { PROCESS_CERT_EVENT_FAMILY } from './processes';
 import { PRODUCT_EVENT_FAMILY } from './product';
@@ -120,6 +121,7 @@ import { PYJOB_EVENT_FAMILY } from './pyjobs';
 import { QUOTE_EVENT_FAMILY } from './quote';
 import { PRACTICE_RAIL_EVENT_FAMILY } from './railpractice';
 import { RATE_REQUEST_EVENT_FAMILY } from './raterequest';
+import { DOC_READER_EVENT_FAMILY } from './readersetting';
 import { RECOVERY_EVENT_FAMILY } from './recovery';
 import { REPLAN_EVENT_FAMILY } from './replan';
 import { RETURN_EVENT_FAMILY } from './returns';
@@ -235,6 +237,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...DND_EVENT_FAMILY,
   ...DOC_EVENT_FAMILY,
   ...DOC_MAKE_EVENT_FAMILY,
+  ...DOC_READER_EVENT_FAMILY,
   ...DOCK_EVENT_FAMILY,
   ...DUTYFIN_EVENT_FAMILY,
   ...E_TRADE_EVENT_FAMILY,
@@ -289,6 +292,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...PRACTICE_MARKET_EVENT_FAMILY,
   ...PRACTICE_RAIL_EVENT_FAMILY,
   ...PRACTICE_TRUST_EVENT_FAMILY,
+  ...PRED_KEEP_EVENT_FAMILY,
   ...PRIVACY_EVENT_FAMILY,
   ...PROCESS_CERT_EVENT_FAMILY,
   ...PRODUCT_EVENT_FAMILY,
@@ -378,6 +382,8 @@ export const TABLES: Record<string, TableRow> = {
   'public.client_events': { holds: 'The client-safe copy of allowlisted event types, rebuilt from named fields', personal: 'References and place names; the delivery flag only', read: 'That client’s portal users and team members' },
   'public.warehouse_refs': { holds: 'Which client a warehouse notice, pick list, dock slot or dispatch request belongs to', personal: '–', read: 'Members of the team' },
   'public.shipment_clients': { holds: 'Which client a shipment belongs to', personal: '–', read: 'Members of the team' },
+  'public.agent_alone_spend': { holds: 'What each live document added to what agents spent alone, for the limit they share (#1464)', personal: '–', read: 'Nobody; only the database check' },
+  'public.agent_shared_limits': { holds: 'Each team\u2019s latest daily limit all agents share, in the live workspace (#1464)', personal: '–', read: 'Nobody; only the database check' },
   'public.team_reference': { holds: 'Folded lanes, places and clients for the portal', personal: '–', read: 'Nobody signed in (functions only)' },
   'public.ai_calls': { holds: 'Log of Claude calls: size, tokens, cost, outcome. Never the prompt', personal: 'User id', read: 'The person’s own calls; admins the team’s' },
   'public.worker_runs': { holds: 'One row per team per scheduled run', personal: '–', read: 'Admins' },

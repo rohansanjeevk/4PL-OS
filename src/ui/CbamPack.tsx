@@ -1,9 +1,10 @@
 import { Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import {
-  answerErrors, answerEvent, buildCbamPack, CBAM_UNITS, cbamPackCsv, cbamPackMarkdown, lineErrors, lineEvent,
-  projectCbam, quarterPeriod, yearPeriod, type CbamAnswer, type CbamLine, type CbamUnit,
+  answerErrors, answerEvent, buildCbamPack, CBAM_UNITS, cbamPackCsv, cbamPackMarkdown, filterPackRows, lineErrors, lineEvent,
+  projectCbam, quarterPeriod, yearPeriod, type CbamAnswer, type CbamLine, type CbamRowQueue, type CbamUnit,
 } from '@/kernel/cbam';
 
 // CBAM data pack (#513, first slice): goods lines per export shipment, the producing installation's emissions
@@ -34,6 +35,16 @@ export function CbamPack() {
   const [quarter, setQuarter] = useState<'year' | '1' | '2' | '3' | '4'>('year');
   const period = quarter === 'year' ? yearPeriod(year) : quarterPeriod(year, Number(quarter) as 1 | 2 | 3 | 4);
   const pack = useMemo(() => (chosen ? buildCbamPack(state, chosen, period, Date.now()) : null), [state, chosen, period.from, period.to]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [queue, setQueue] = useState<CbamRowQueue>('all');
+  const queueOptions: readonly QueueOption<CbamRowQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: rows with gaps', pack ? filterPackRows(pack.rows, 'attention').length : 0],
+    ['noanswer', 'No covering answer', 'Queue: rows lacking a producer reply', pack ? filterPackRows(pack.rows, 'noanswer').length : 0],
+    ['default', 'Default values', 'Queue: rows on fallback figures', pack ? filterPackRows(pack.rows, 'default').length : 0],
+    ['notverified', 'Not verified', 'Queue: rows whose reply lacks verification', pack ? filterPackRows(pack.rows, 'notverified').length : 0],
+    ['nogaps', 'No gaps', 'Queue: complete rows', pack ? filterPackRows(pack.rows, 'nogaps').length : 0],
+    ['all', 'All rows', 'Queue: every pack row', pack ? filterPackRows(pack.rows, 'all').length : 0],
+  ];
+  const shown = pack ? queueShown(pack.rows, filterPackRows(pack.rows, queue), queueOptions.map(([, , , count]) => count)) : [];
   const canWrite = k.canWrite && k.can('CBAM_LINE_SET');
 
   const saveLine = async (form: HTMLFormElement) => {
@@ -126,13 +137,16 @@ export function CbamPack() {
             (default): {Math.round(pack.totals.embeddedDefaultTco2e * 1000) / 1000} t CO2e. The subtotals are not added together.
             {pack.simulated && ' Simulated figures are in this pack.'}
           </p>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={pack.rows.length} shown={shown.length} groupLabel="CBAM pack rows queue" countTestId="cbam-queue-count" />
+          {shown.length === 0 && <p className="mt-2 text-muted">No pack rows in this queue.</p>}
+          {shown.length > 0 && (
           <div className="mt-2 overflow-x-auto">
             <table className="w-full text-left">
               <thead><tr className="border-b border-line text-muted">
                 {['Shipment', 'Export date', 'CN code', 'Quantity', 'Origin', 'Installation', 'Embedded (t CO2e)', 'Basis', 'Verification', 'Sources', 'Gaps'].map((h) => <th key={h} className="px-2 py-1 font-medium">{h}</th>)}
               </tr></thead>
               <tbody>
-                {pack.rows.map((r) => (
+                {shown.map((r) => (
                   <tr key={r.line.id} className="border-b border-line2 align-top">
                     <td className="px-2 py-1">{r.line.shipmentRef}</td>
                     <td className="px-2 py-1">{r.line.exportDate}</td>
@@ -150,6 +164,7 @@ export function CbamPack() {
               </tbody>
             </table>
           </div>
+          )}
         </>)}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">

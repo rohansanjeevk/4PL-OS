@@ -80,6 +80,17 @@ export interface ProposalState {
   decidedAt?: number;
   note?: string;
 }
+/** The queues the Master data governance change-proposal list can be filtered to (#1884):
+ *  waiting is still proposed; decided is approved or rejected, in the same status meanings each
+ *  row shows. Filtering changes only what is shown; it never proposes, approves or rejects. */
+export type ProposalQueue = 'waiting' | 'decided' | 'approved' | 'rejected' | 'all';
+export function filterProposals<T extends Pick<ProposalState, 'status'>>(proposals: readonly T[], queue: ProposalQueue): T[] {
+  if (queue === 'all') return [...proposals];
+  if (queue === 'waiting') return proposals.filter((p) => p.status === 'proposed');
+  if (queue === 'decided') return proposals.filter((p) => p.status !== 'proposed');
+  return proposals.filter((p) => p.status === queue);
+}
+
 export interface MasterMerge {
   domain: MasterDomain;
   recordKind?: 'carrier' | 'client';
@@ -134,7 +145,11 @@ export function projectMasterGovernance(events: KernelEvent[]): GovernanceState 
   const retired = new Set<string>();
   const refusedDecisions: GovernanceState['refusedDecisions'] = [];
   const directWrites: DirectWrite[] = [];
-  const sorted = [...events].sort((x, y) => x.recordedAt - y.recordedAt || x.id.localeCompare(y.id));
+  // only these types are read below; filtering first keeps their order and
+  // avoids sorting the whole log (#1472)
+  const sorted = events
+    .filter((e) => e.type === 'MASTER_OWNER_SET' || e.type === 'MASTER_CHANGE_PROPOSED' || e.type === 'MASTER_CHANGE_DECIDED' || DIRECT[e.type])
+    .sort((x, y) => x.recordedAt - y.recordedAt || x.id.localeCompare(y.id));
   for (const e of sorted) {
     if (e.type === 'MASTER_OWNER_SET') {
       if (!MASTER_DOMAINS.includes(e.domain)) continue;

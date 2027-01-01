@@ -6,6 +6,7 @@ import { liveCounts, liveShips, type LiveTone } from '@/kernel/livemap';
 import { LOC } from '@/kernel/ref';
 import type { ShipmentState } from '@/kernel/types';
 import { useWidth } from '../charts/parts';
+import { usePageLook } from '../pagecolour';
 import { drawLand } from '../viz/coast';
 import { tokenRgba } from '../viz/particles';
 
@@ -18,7 +19,8 @@ const TONE: Record<LiveTone, { token: string; label: string; r: number }> = {
 export function PageMap({ ships, openExc, now }: { ships: ShipmentState[]; openExc: ReadonlySet<string>; now: number }) {
   const [box, w] = useWidth<HTMLDivElement>();
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
-  const [scheme, setScheme] = useState(0);
+  // the colours are read from the page, so it is drawn again when they change
+  const look = usePageLook();
   const live = useMemo(() => liveShips(ships, now, openExc), [ships, now, openExc]);
   const pts = useMemo(
     () =>
@@ -31,19 +33,6 @@ export function PageMap({ ships, openExc, now }: { ships: ShipmentState[]; openE
   );
   const c = liveCounts(live);
   const h = Math.round(Math.min(340, Math.max(200, w * 0.5)));
-
-  // the colours are read from the page, so they follow a change of light and dark
-  useEffect(() => {
-    const again = () => setScheme((n) => n + 1);
-    const m = matchMedia('(prefers-color-scheme: dark)');
-    m.addEventListener('change', again);
-    const o = new MutationObserver(again);
-    o.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
-    return () => {
-      m.removeEventListener('change', again);
-      o.disconnect();
-    };
-  }, []);
 
   useEffect(() => {
     const g = canvas?.getContext('2d');
@@ -83,7 +72,7 @@ export function PageMap({ ships, openExc, now }: { ships: ShipmentState[]; openE
         g.strokeStyle = css('--bg');
         g.stroke();
       }
-  }, [canvas, w, h, pts, scheme]);
+  }, [canvas, w, h, pts, look]);
 
   const unplaced = live.length - pts.length;
   return (

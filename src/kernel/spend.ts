@@ -95,6 +95,17 @@ export function groupSpend(lines: SpendLine[], d: SpendDim): SpendGroup[] {
   return [...m.values()].sort((a, b) => b.inr - a.inr);
 }
 
+/** The breakdown queues (#2028): a group needs attention when it carries leakage or is the not-matched group,
+ *  by the same leakage figure and key each row states; with-leakage and no-leakage partition the list. */
+export type SpendQueue = 'attention' | 'leakage' | 'unmatched' | 'clean' | 'all';
+export function filterSpendGroups<T extends Pick<SpendGroup, 'key' | 'leakInr'>>(list: readonly T[], queue: SpendQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'leakage') return list.filter((g) => g.leakInr > 0);
+  if (queue === 'unmatched') return list.filter((g) => g.key === UNMATCHED);
+  if (queue === 'clean') return list.filter((g) => !(g.leakInr > 0));
+  return list.filter((g) => g.leakInr > 0 || g.key === UNMATCHED);
+}
+
 // ---------- the market benchmark, typed in ----------
 // #398 widens it: road truckload per trip by truck type and per tonne, and trend indices (unit 'index', a number
 // against a base period). The history, staleness, trend estimates, the above-market flag and the sources seam are in

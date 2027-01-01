@@ -4,9 +4,10 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENTS, LOC, LOCATIONS } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
-import { SCOPE_LABEL, STEPS, STEP_LABEL, dueFor, instructionErrors, missedInstructions, projectInstructions, sampleInstructions, scopeText, type Due, type Instruction, type MissRow, type ScopeKind, type InstructionStep } from '@/kernel/instructions';
+import { SCOPE_LABEL, STEPS, STEP_LABEL, dueFor, filterInstructions, instructionErrors, missedInstructions, projectInstructions, sampleInstructions, scopeText, type Due, type Instruction, type InstructionQueue, type MissRow, type ScopeKind, type InstructionStep } from '@/kernel/instructions';
 import type { ShipmentState } from '@/kernel/types';
 import { Btn, cx, Empty, PageHead, Stat } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 import { Def } from './Explore';
 import { useUi } from './Shell';
@@ -117,6 +118,15 @@ export function InstructionsView() {
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [form, setForm] = useState<{ scope: ScopeKind; value: string; to: string; step: InstructionStep; text: string }>({ scope: 'client', value: CLIENTS[0]?.id ?? '', to: '', step: 'DELIVERED', text: '' });
   const items = useMemo(() => [...new Set(all.flatMap((s) => (s.plan.lines ?? []).map((l) => l.sku)))].sort(), [all]);
+  const [queue, setQueue] = useState<InstructionQueue>('all');
+  const queueOptions: readonly QueueOption<InstructionQueue>[] = [
+    ['client', 'Client', 'Queue: instructions for a client', filterInstructions(st.active, 'client').length],
+    ['site', 'Site', 'Queue: instructions for a site', filterInstructions(st.active, 'site').length],
+    ['lane', 'Lane', 'Queue: instructions for a lane', filterInstructions(st.active, 'lane').length],
+    ['item', 'Item', 'Queue: instructions for an item', filterInstructions(st.active, 'item').length],
+    ['all', 'All instructions', 'Queue: every instruction', st.active.length],
+  ];
+  const shownActive = queueShown(st.active, filterInstructions(st.active, queue), queueOptions.map((o) => o[3]));
 
   const run = async (f: () => Promise<void>, ok: string) => {
     try {
@@ -196,6 +206,10 @@ export function InstructionsView() {
           {!st.active.length ? (
             <Empty title="No handling instructions yet">{k.canSimulate ? 'Add sample instructions to practise, or write one in the form.' : 'Write one in the form: a client, site, lane or item, the step it applies to, and what to do.'}</Empty>
           ) : (
+            <>
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={st.active.length} shown={shownActive.length} groupLabel="Instruction scope queue" countTestId="instructions-queue-count" className="px-3 pt-2 sm:px-5" />
+            {!shownActive.length && <p className="px-3 pt-2 text-[12.5px] text-muted sm:px-5">No instructions in this queue.</p>}
+            <div className="overflow-x-auto">
             <table className="w-full text-[12.5px]" aria-label="Instructions in force">
               <thead>
                 <tr className="text-left text-[11.5px] text-muted">
@@ -206,7 +220,7 @@ export function InstructionsView() {
                 </tr>
               </thead>
               <tbody>
-                {st.active.map((i) => (
+                {shownActive.map((i) => (
                   <tr key={i.id} className="border-t border-line">
                     <td className="px-3 py-1.5 first:pl-5">{i.text}</td>
                     <td className="px-3 py-1.5 first:pl-5">
@@ -222,6 +236,8 @@ export function InstructionsView() {
                 ))}
               </tbody>
             </table>
+            </div>
+            </>
           )}
         </div>
         <form

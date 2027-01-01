@@ -46,7 +46,7 @@ export function guardLivePrices(written: readonly KernelEvent[], ctx: () => Live
       } else if (t.priced === 'typed') {
         if (!isMe(e.actor, c.me)) no('No carrier has an agreed rate for this leg. A person must type the price.');
       } else if (t.priced === 'bid') {
-        const offer = c.events.find((x) => x.type === 'SPOT_OFFERED' && x.offer.loadId === t.loadId && x.offer.legSeq === t.legSeq && c.events.some((b) => b.type === 'SPOT_BID' && b.bid.offerId === x.offer.id && b.bid.partyId === t.partyId && b.bid.rate === t.rate && b.bid.ccy === t.ccy && b.bid.via !== 'sample'));
+        const offer = c.events.find((x) => x.type === 'SPOT_OFFERED' && x.offer.loadId === t.loadId && x.offer.legSeq === t.legSeq && c.events.some((b) => b.type === 'SPOT_BID' && b.bid.offerId === x.offer.id && b.bid.partyId === t.partyId && b.bid.rate === t.rate && b.bid.ccy === t.ccy && b.bid.via === 'manual'));
         if (!isMe(e.actor, c.me) || !offer) no('No bid from this carrier at this price is on record.');
       } else no('This price is not from a rate card, a bid or a person. In Live a carrier is offered only a price somebody agreed or typed.');
     } else if (e.type === 'TENDER_PRICE_SET') {
@@ -55,7 +55,7 @@ export function guardLivePrices(written: readonly KernelEvent[], ctx: () => Live
       const c = ctx();
       if (!isMe(e.actor, c.me) && c.loads.get(e.loadId)?.legs.some((l) => l.accepted?.formula)) no('A price on this load came from a formula, not an agreement. A person must confirm it before it is booked.');
     } else if (e.type === 'SPOT_BID') {
-      if (e.bid.via === 'sample') no('Practice bids are for the sandbox.');
+      if (e.bid.via !== 'manual' || !isMe(e.actor, ctx().me)) no('In Live a signed-in person must enter the carrier’s bid. Practice and link bids are for the sandbox.');
     } else if (e.type === 'SHARED_LOAD_OFFERED' || e.type === 'SHARED_LOAD_BOOKED') {
       no('A shared load is offered and booked in the sandbox only for now.');
     } else if (e.type === 'RATECARD_PUBLISHED') {

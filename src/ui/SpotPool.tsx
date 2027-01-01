@@ -4,6 +4,9 @@
 // practice bids can be generated and say they are simulated. Awarding writes the spot award and
 // then the usual tender at the bid rate with its acceptance, so the leg is covered as usual.
 import { useMemo, useState } from 'react';
+import { useHabitFile } from './habitFile';
+import { practiceCarriersWithoutBid } from '@/kernel/spotpractice';
+import { spotPoolSummary } from '@/kernel/metrics';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, MODE_LABEL, PARTY } from '@/kernel/ref';
 import { legOffers } from '@/kernel/agreed';
@@ -15,6 +18,7 @@ import {
   carrierInvitation,
   linkBid,
   counterDraft,
+  filterSpotOffers,
   isClosed,
   offerErrors,
   projectSpot,
@@ -28,8 +32,12 @@ import {
   type SpotBid,
   type SpotOffer,
   type SpotOfferState,
+  type SpotQueue,
 } from '@/kernel/spot';
 import { Btn, cx, Intro } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
+import { openTab } from './paths';
+import { useUi } from './Shell';
 import { useAgreed } from './useAgreed';
 import { abs, rel } from './format';
 
@@ -49,6 +57,14 @@ export function SpotPool() {
   const k = useKernel();
   const { offers, limits } = useMemo(() => projectSpot(k.events), [k.events]);
   const list = [...offers.values()].sort((a, b) => b.openedAt - a.openedAt);
+  const [queue, setQueue] = useState<SpotQueue>('all');
+  const queueOptions: readonly QueueOption<SpotQueue>[] = ([
+    ['all', 'All offers', 'Queue: every spot offer'],
+    ['open', 'Open', 'Queue: open spot offers'],
+    ['closingNoBid', 'Closing within 4 hours, no bid yet', 'Queue: spot offers closing within 4 hours with no bid yet'],
+    ['finished', 'Finished', 'Queue: finished spot offers'],
+  ] as const).map(([v, label, aria]) => [v, label, aria, filterSpotOffers(list, v, k.now).length]);
+  const shown = queueShown(list, filterSpotOffers(list, queue, k.now), queueOptions.map((o) => o[3]));
   const choices: LegChoice[] = [];
   for (const load of k.loads.values()) {
     if (load.status === 'Booked' || load.status === 'Cancelled') continue;
@@ -64,12 +80,19 @@ export function SpotPool() {
       <Intro className="mt-1 max-w-[900px] text-[12.5px] text-muted" more={<>Bids are ranked on cost, the carrier’s on-time record and the leg’s estimated emissions. A carrier blocked for a lapsed document is kept out.</>}>
         Offer one uncovered load leg to a pool of carriers at once, with a closing time, instead of tendering one carrier at a time. An award within the admin’s limit needs no further approval; above it, an admin awards. {k.workspace === 'sandbox' && ' Practice bids and carrier bidding links here are simulated.'}
       </Intro>
+      {list.length > 0 && (() => { const sum = spotPoolSummary(list, k.now); return (
+        <p className="mt-2 text-[12.5px] text-muted" data-testid="spot-pool-summary">
+          {sum.open} open{sum.closingNoBid ? ` · ${sum.closingNoBid} closing within 4 hours with no bid yet` : ''}
+          {sum.finished ? ` · ${sum.awarded} of ${sum.finished} finished offers awarded (${Math.round((sum.awardedShare ?? 0) * 100)}%), median ${sum.medianBids} bids per finished offer${sum.medianHoursToAward != null ? `, median ${sum.medianHoursToAward.toFixed(1)} hours to award` : ''}` : ' · no finished offers yet'}
+        </p> ); })()}
       <SpotLimitsPanel />
       {choices.length > 0 && k.canWrite ? <NewSpotOffer choices={choices} offers={list} /> : !list.length && <p className="mt-2 text-[12.5px] text-muted">No uncovered load leg is free to offer. Plan a load in Orders first, or withdraw a tender that is already out.</p>}
+      {list.length > 0 && <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={list.length} shown={shown.length} groupLabel="Spot offer queue" countTestId="spot-queue-count" className="mt-3" />}
       <div className="mt-3 space-y-3">
-        {list.map((o) => (
+        {shown.map((o) => (
           <SpotOfferCard key={o.id} offer={o} limits={limits} />
         ))}
+        {list.length > 0 && !shown.length && <p className="text-[12.5px] text-muted">No offers in this queue.</p>}
       </div>
     </section>
   );
@@ -224,6 +247,7 @@ function NewSpotOffer({ choices, offers }: { choices: LegChoice[]; offers: SpotO
   );
 }
 
+// how this person usually answers a bid above the agreed rate (#1413): loads with an open offer that has bids
 function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: ReturnType<typeof projectSpot>['limits'] }) {
   const k = useKernel();
   const load = k.loads.get(o.loadId);
@@ -235,9 +259,13 @@ function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: Re
   const [bidParty, setBidParty] = useState(o.partyIds[0]);
   const [bidRate, setBidRate] = useState('');
   const [bidCcy, setBidCcy] = useState<Ccy>('INR');
+  const [askFirst, setAskFirst] = useState<ReadonlySet<string>>(new Set()); // carriers this person usually asks for a better price
+  const ui = useUi();
+  const { file: habits } = useHabitFile();
 
   if (!load || !leg) return null;
   const closed = isClosed(o, k.now);
+  const noBid = practiceCarriersWithoutBid(o, load, k.now, k.workspace === 'sandbox' && k.canSimulate);
   const run = async (fn: () => Promise<void>) => {
     setErr(null);
     setBusy(true);
@@ -308,6 +336,7 @@ function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: Re
         <span className="text-muted">Asked: {o.partyIds.map(carrier).join(', ')}</span>
       </div>
       {o.status === 'open' && <p className={cx('mt-1 text-[12.5px]', decision.kind === 'within-limit' ? 'text-ok' : 'text-muted')}>{decision.reason}</p>}
+      {noBid && <p className="mt-1 text-[12px] text-muted" data-testid="spot-practice-no-bid">Practice pool{closed ? ' (bidding closed)' : ''} — no current bid: {noBid.length ? noBid.map(carrier).join(', ') : 'none'}. A bid may have been withdrawn; this does not say whether a carrier replied.</p>}
       {ranked.length > 0 && (
         <table className="mt-2 w-full max-w-[900px] text-[12.5px]" aria-label={`Bids on ${load.ref} leg ${o.legSeq}`}>
           <thead className="text-left text-[11.5px] text-muted">
@@ -352,7 +381,12 @@ function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: Re
                   <td className="tnum py-1.5 pr-2 text-right">{r.score.toFixed(3)}</td>
                   <td className="py-1.5 text-right">
                     {o.status === 'open' && (
-                      <span className="flex justify-end gap-1.5">
+                      <span className="flex flex-wrap justify-end gap-1.5">
+                        {askFirst.has(r.bid.partyId) && !closed && (
+                          <Btn kind="line" onClick={() => (openTab('orders', 'booking'), ui.go('orders'))} title="Opens Counter-offers on the Carrier desk">
+                            Ask for a better price
+                          </Btn>
+                        )}
                         <Btn kind="line" disabled={busy || !k.isAdmin || !k.canWrite || bidMandateWithdrawn(r.bid)} title={bidMandateWithdrawn(r.bid) ? 'That outside agent’s mandate was withdrawn, so this bid cannot be awarded' : k.isAdmin ? undefined : 'Awarding a spot leg needs admin access'} onClick={() => award(r.bid.id)}>
                           Award
                         </Btn>
@@ -369,6 +403,9 @@ function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: Re
             })}
           </tbody>
         </table>
+      )}
+      {habits && o.status === 'open' && ranked.length > 0 && (
+        <habits.BidHabits offer={o} loadRef={load.ref} onAskFirst={setAskFirst} />
       )}
       {o.status === 'open' && !closed && k.canWrite && (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px]">

@@ -20,6 +20,7 @@
 //
 // Pure: reads events, writes nothing. The kernel writes through `k.record` (area 'recovery'); the practice cases for
 // the sandbox are built here and written only where `k.canSimulate`.
+import { exactMoney, numberFormat } from './intl';
 import * as clock from './clock';
 import type { KernelEvent, ShipmentState } from './types';
 import type { InvoiceState } from './audit';
@@ -33,7 +34,7 @@ import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 const r2 = (v: number) => Math.round(v * 100) / 100;
-const inrText = (v: number) => `₹${r2(v).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+const inrText = (v: number) => `₹${numberFormat('en-IN', { maximumFractionDigits: 2 }).format(r2(v))}`;
 
 // ---------- types of recovery: an open list ----------
 export interface RecoveryTypeDef {
@@ -213,7 +214,13 @@ export interface RecoveryState extends RecoveryCase {
   /** null once closed */
   nextChase: number | null;
   simulated: boolean;
+  /** what settling the invoice's dispute took off this case (#1605): with it the case asks for the rest, or is closed by it */
+  settled?: { credit: number; at: number; by: string; ref?: string; /** what the case asked before */ of: number };
 }
+/** Said where a credit note's number would stand when nobody recorded one. */
+export const NO_CREDIT_REF = 'credit note number not recorded';
+/** Why a case closed when its dispute was settled with no credit. */
+export const CARRIER_RIGHT = 'The carrier was right';
 export interface TermsVersion {
   terms: GainshareTerms | null;
   from: number;
@@ -237,12 +244,92 @@ export function realiseErrors(c: Pick<RecoveryState, 'status' | 'amount'> | unde
   if (amount > c.amount + 0.005) e.push('More than was asked cannot be realised.');
   return e;
 }
+/** Shares of a credit across the cases it closes, in proportion to what each asked or agreed; the last takes the rounding. */
+export function splitCredit(cases: Pick<RecoveryState, 'id' | 'amount' | 'agreedAmount'>[], credit: number): Map<string, number> {
+  const w = cases.map((c) => c.agreedAmount ?? c.amount);
+  const sum = w.reduce((a, b) => a + b, 0);
+  const out = new Map<string, number>();
+  let left = r2(Math.min(credit, cases.reduce((a, c) => a + c.amount, 0)));
+  cases.forEach((c, i) => {
+    const v = i === cases.length - 1 ? left : r2((credit * w[i]) / (sum || 1));
+    out.set(c.id, r2(Math.min(v, c.amount, left)));
+    left = r2(left - out.get(c.id)!);
+  });
+  return out;
+}
+type Settled = { invoiceId: string; credit: number; at: number; by: string; ref?: string; lines?: number[]; asked?: number };
+/** Whether a case asks for lines the settled dispute was about. Without a dispute on record it is any line of the invoice. */
+function aboutDispute(c: RecoveryCase, s: Settled): boolean {
+  const lines = c.source.kind === 'audit' && c.source.invoiceId === s.invoiceId ? c.source.lines : c.source.kind === 'finding' && c.source.lines?.length && c.source.lines.every((l) => l.invoiceId === s.invoiceId) ? c.source.lines.map((l) => l.n) : null;
+  return !!lines && (!s.lines || lines.every((n) => s.lines!.includes(n)));
+}
+/**
+ * How a settled dispute leaves the open cases about it (#1605). With no credit the carrier was right and they close. A credit
+ * closes what it covers and leaves the rest open: the part that came back becomes a closed case of its own beside it
+ * (`<id>:credit`), so what is asked, what came back and what is open add up wherever cases are counted.
+ */
+function settleCases(byId: Map<string, RecoveryState>, s: Settled, credit: number, only?: RecoveryState) {
+  const cases = (only ? [only] : [...byId.values()]).filter((c) => OPEN.includes(c.status) && aboutDispute(c, s));
+  if (!cases.length) return;
+  if (s.credit === 0) {
+    for (const c of cases) Object.assign(c, { status: 'rejected', note: CARRIER_RIGHT, closedAt: Math.max(s.at, c.raisedAt), lastTouch: Math.max(s.at, c.raisedAt), settled: { credit: 0, at: s.at, by: s.by, of: c.amount } });
+    return;
+  }
+  const shares = splitCredit(cases, credit);
+  for (const c of cases) {
+    const got = shares.get(c.id)!;
+    if (!(got > 0)) continue;
+    const at = Math.max(s.at, c.raisedAt);
+    const settled = { credit: got, at: s.at, by: s.by, ...(s.ref ? { ref: s.ref } : {}), of: c.amount };
+    const back = { status: 'realised' as const, realisedAt: at, realisedAmount: got, realisedInr: r2((c.amountInr * got) / c.amount), how: 'credit-note' as const, realisedRef: s.ref ?? '', closedAt: at, lastTouch: at, settled };
+    const rest = r2(c.amount - got);
+    // an agreed case is done when what was agreed has come
+    if (rest < 0.005 || (c.agreedAmount != null && got >= c.agreedAmount - 0.005)) {
+      Object.assign(c, back);
+      continue;
+    }
+    const part = `${c.id}:credit`;
+    byId.set(part, { ...c, ...back, id: part, amount: got, amountInr: back.realisedInr, chases: [], ...(c.agreedAmount != null ? { agreedAmount: got, agreedInr: back.realisedInr } : {}) });
+    Object.assign(c, {
+      amount: rest,
+      amountInr: r2(c.amountInr - back.realisedInr),
+      ...(c.agreedAmount != null ? { agreedAmount: r2(c.agreedAmount - got), agreedInr: r2((c.agreedInr ?? 0) - back.realisedInr) } : {}),
+      lastTouch: Math.max(c.lastTouch, at),
+      settled,
+    });
+  }
+}
 type Ev = KernelEvent & { type: string; [k: string]: unknown };
 export function projectRecoveries(events: readonly KernelEvent[], now: number): RecoveryLedger {
   const byId = new Map<string, RecoveryState>();
   const terms = new Map<string, TermsVersion[]>();
+  const disputes = new Map<string, { lines: number[]; amount: number }>();
+  const settledBy = new Map<string, Settled>();
+  // A settlement is applied once everything written at the same moment is read: the Finance desk writes the closing of its
+  // cases with it, and that money is not taken off twice. What a case had back before counts towards the credit too
+  let waiting: Settled[] = [];
+  const settle = () => {
+    for (const s of waiting) {
+      settledBy.set(s.invoiceId, s);
+      const back = [...byId.values()].filter((c) => c.status === 'realised' && aboutDispute(c, s)).reduce((a, c) => a + (c.realisedAmount ?? 0), 0);
+      settleCases(byId, s, Math.max(0, r2(s.credit - back)));
+    }
+    waiting = [];
+  };
   for (const e0 of events) {
     const e = e0 as Ev;
+    if (waiting.length && e.recordedAt > waiting[0].at) settle();
+    if (e.type === 'INVOICE_DISPUTED') {
+      const d = e as unknown as { invoiceId: string; lines: number[]; amount: number };
+      if (!settledBy.has(d.invoiceId)) disputes.set(d.invoiceId, { lines: d.lines ?? [], amount: d.amount });
+      continue;
+    }
+    if (e.type === 'DISPUTE_SETTLED') {
+      const d = e as unknown as { invoiceId: string; credit: number; ref?: string };
+      const about = disputes.get(d.invoiceId);
+      if (Number.isFinite(d.credit) && d.credit >= 0) waiting.push({ invoiceId: d.invoiceId, credit: d.credit, at: e.recordedAt, by: e.actor, ...(d.ref ? { ref: d.ref } : {}), ...(about ? { lines: about.lines, asked: about.amount } : {}) });
+      continue;
+    }
     if (!e.type.startsWith('RECOVERY_') && e.type !== 'GAINSHARE_TERMS_SET') continue;
     if (e.type === 'GAINSHARE_TERMS_SET') {
       const t = e.terms as GainshareTerms | null;
@@ -257,6 +344,14 @@ export function projectRecoveries(events: readonly KernelEvent[], now: number): 
       const c = e.case as RecoveryCase;
       if (byId.has(c?.id) || caseErrors(c).length) continue;
       byId.set(c.id, { ...c, evidence: [...c.evidence], status: 'raised', raisedAt: e.occurredAt, raisedBy: e.actor, realisedInr: 0, chases: [], lastTouch: e.occurredAt, nextChase: null, simulated: !!c.sample || e.source === 'sim' });
+      // a case opened after its dispute was settled may ask for the whole amount again (before #1593): all the cases about it
+      // together can ask only for what the credit left
+      const s = c.source.kind === 'audit' || c.source.kind === 'finding' ? [...settledBy.values()].find((x) => aboutDispute(c, x)) : undefined;
+      if (s?.asked != null) {
+        const open = [...byId.values()].filter((x) => OPEN.includes(x.status) && aboutDispute(x, s)).reduce((a, x) => a + x.amount, 0);
+        const over = r2(Math.min(s.credit, open - Math.max(0, s.asked - s.credit)));
+        if (s.credit === 0 || over > 0.005) settleCases(byId, s, Math.min(over, c.amount), byId.get(c.id));
+      }
       continue;
     }
     const c = byId.get(e.caseId as string);
@@ -269,8 +364,11 @@ export function projectRecoveries(events: readonly KernelEvent[], now: number): 
       if (!(amt > 0) || amt > c.amount + 0.005) continue;
       Object.assign(c, { status: 'agreed', agreedAt: e.occurredAt, agreedAmount: amt, agreedInr: e.amountInr as number, carrierRef: (e.ref as string) || c.carrierRef, ackAt: c.ackAt ?? e.occurredAt, lastTouch: e.occurredAt });
     } else if (e.type === 'RECOVERY_REALISED') {
-      if (realiseErrors(c, e.how as string, e.ref as string, e.amount as number).length || !((e.amountInr as number) > 0)) continue;
-      Object.assign(c, { status: 'realised', realisedAt: e.occurredAt, realisedAmount: e.amount, realisedInr: r2(e.amountInr as number), how: e.how, realisedRef: String(e.ref).trim(), runId: e.runId as string | undefined, closedAt: e.occurredAt, lastTouch: e.occurredAt });
+      // money recorded in full on a case the credit had already covered in part: only the rest is new
+      const over = !!c.settled && open && (e.amount as number) > c.amount;
+      const got = over ? { amount: c.amount, inr: c.amountInr } : { amount: e.amount as number, inr: e.amountInr as number };
+      if (realiseErrors(c, e.how as string, e.ref as string, got.amount).length || !(got.inr > 0)) continue;
+      Object.assign(c, { status: 'realised', realisedAt: e.occurredAt, realisedAmount: got.amount, realisedInr: r2(got.inr), how: e.how, realisedRef: String(e.ref).trim(), runId: e.runId as string | undefined, closedAt: e.occurredAt, lastTouch: e.occurredAt });
     } else if ((e.type === 'RECOVERY_REJECTED' || e.type === 'RECOVERY_WRITTEN_OFF') && open) {
       Object.assign(c, { status: e.type === 'RECOVERY_REJECTED' ? 'rejected' : 'written-off', closedAt: e.occurredAt, note: e.note as string, lastTouch: e.occurredAt });
     } else if (e.type === 'RECOVERY_CHASED' && open) {
@@ -278,6 +376,7 @@ export function projectRecoveries(events: readonly KernelEvent[], now: number): 
       c.lastTouch = Math.max(c.lastTouch, e.occurredAt);
     }
   }
+  settle();
   for (const c of byId.values()) {
     const s = c.status;
     c.nextChase = s === 'raised' || s === 'acknowledged' || s === 'agreed' ? c.lastTouch + (c.chaseDays ?? CHASE_DAYS[s]) * D : null;
@@ -290,12 +389,52 @@ export const isOpen = (c: Pick<RecoveryState, 'status'>) => OPEN.includes(c.stat
 export const ageDays = (c: Pick<RecoveryState, 'raisedAt' | 'closedAt'>, now: number) => Math.max(0, Math.floor(((c.closedAt ?? now) - c.raisedAt) / D));
 export const chaseDue = (c: Pick<RecoveryState, 'nextChase'>, now: number) => c.nextChase != null && c.nextChase <= now;
 
+export type RecoveryQueue = 'all' | 'open' | 'due' | 'finished';
+/** One queue at a time (#1856): open and due mean what isOpen and chaseDue say, so the queue and the
+ *  chase count in the page head never disagree. Finished is realised, rejected or written off. */
+export function filterRecoveries<T extends Pick<RecoveryState, 'status' | 'nextChase'>>(cases: readonly T[], queue: RecoveryQueue, now: number): T[] {
+  if (queue === 'all') return [...cases];
+  if (queue === 'open') return cases.filter(isOpen);
+  if (queue === 'due') return cases.filter((c) => isOpen(c) && chaseDue(c, now));
+  return cases.filter((c) => !isOpen(c));
+}
+
 // ---------- opening cases from audit and claims ----------
 const AUDIT_TYPE: Record<string, string> = { over: 'overcharge', included: 'overcharge', unexpected: 'overcharge', duplicate: 'duplicate', 'no-evidence': 'no-evidence' };
+// tax that fits no usual rate is asked about for the part that does not fit, not for the whole tax (#1628)
+const overOf = (m: InvoiceState['matches'][number]) => (m.status === 'duplicate' || (m.status === 'no-evidence' && m.code !== 'TAX') ? m.amount : Math.max(0, m.variance));
+/**
+ * What each flagged line is still over the contract, by line number, once the bill is decided (#1593). The part of the bill
+ * that was not approved, a credit as a rule, is money the team kept or has had back, so it comes off the lines it was
+ * about: those in dispute, or all that are flagged. It is shared in proportion, and the last line takes the rounding.
+ * A dispute settled with no credit means that the person found the carrier right, so nothing is over. Money paid before the
+ * credit was agreed is a finding of its own (`paid-over` in findings.ts), so it is not asked for here as well.
+ */
+function stillOver(inv: InvoiceState): Map<number, number> {
+  const flagged = inv.matches.filter((m) => AUDIT_TYPE[m.status] && overOf(m) > 0);
+  const out = new Map(flagged.map((m) => [m.n, r2(overOf(m))]));
+  if (inv.approvedAmount == null) return out; // not decided: all of it is in question
+  const about = inv.dispute ? flagged.filter((m) => inv.dispute!.lines.includes(m.n)) : flagged;
+  if (inv.credit === 0) {
+    for (const m of about) out.set(m.n, 0);
+    return out;
+  }
+  const sum = about.reduce((a, m) => a + out.get(m.n)!, 0);
+  const whole = Math.min(sum, Math.max(0, r2(inv.total - inv.approvedAmount) || 0));
+  let left = whole;
+  about.forEach((m, i) => {
+    const over = out.get(m.n)!;
+    const off = Math.max(0, Math.min(over, i === about.length - 1 ? left : r2((whole * over) / sum)));
+    out.set(m.n, r2(over - off));
+    left = r2(left - off);
+  });
+  return out;
+}
 /**
  * Cases for an invoice's flagged lines, one per client and type: overcharged, duplicate or unsupported lines. A line
  * already in a case (not rejected) is left out, so opening twice is harmless. The amount asked is the overbilled part
- * (the whole line for a duplicate or a line with no evidence), in the invoice's currency.
+ * (the whole line for a duplicate or a line with no evidence), in the invoice's currency, less what was never paid or has
+ * been credited (`stillOver`).
  */
 export function casesFromInvoice(inv: InvoiceState, ships: Map<string, ShipmentState>, ledger: Pick<RecoveryLedger, 'cases'>, at = clock.now()): RecoveryCase[] {
   const taken = new Set<number>();
@@ -305,10 +444,11 @@ export function casesFromInvoice(inv: InvoiceState, ships: Map<string, ShipmentS
     // a line a person took into a case from a finding (#567) is not offered again
     if (c.source.kind === 'finding') for (const l of c.source.lines ?? []) if (l.invoiceId === inv.id) taken.add(l.n);
   }
+  const over = stillOver(inv);
   const groups = new Map<string, { type: string; clientId?: string; shipmentId?: string; lines: InvoiceState['matches'] }>();
   for (const m of inv.matches) {
     const type = AUDIT_TYPE[m.status];
-    if (!type || taken.has(m.n)) continue;
+    if (!type || taken.has(m.n) || !(over.get(m.n)! > 0)) continue;
     // an EU carbon line with no contract on record is a question to the carrier, not a claim (#1034, eucarbon.ts)
     if (m.status === 'no-evidence' && (m.code === 'ETS' || m.code === 'FUELEU')) continue;
     const s = m.shipmentId ? ships.get(m.shipmentId) : undefined;
@@ -320,11 +460,12 @@ export function casesFromInvoice(inv: InvoiceState, ships: Map<string, ShipmentS
   }
   const out: RecoveryCase[] = [];
   for (const g of groups.values()) {
-    const amount = r2(g.lines.reduce((a, m) => a + (m.status === 'duplicate' || m.status === 'no-evidence' ? m.amount : Math.max(0, m.variance)), 0));
+    const amount = r2(g.lines.reduce((a, m) => a + over.get(m.n)!, 0));
     if (!(amount > 0)) continue;
     const lines = g.lines.map((m) => m.n);
-    const evidence = g.lines.slice(0, 16).map((m) => `Line ${m.n} ${m.description}: billed ${m.amount.toFixed(2)} ${inv.ccy}${m.expected != null ? `, contract ${m.expected.toFixed(2)}` : ''}. ${m.why}`);
+    const evidence = g.lines.slice(0, 16).map((m) => `Line ${m.n} ${m.description}: billed ${exactMoney(m.amount, inv.ccy)}${m.expected != null ? `, contract ${exactMoney(m.variance > 0 ? m.amount - r2(m.variance) : m.expected, inv.ccy)}` : ''}. ${m.why}`);
     if (inv.dispute) evidence.push(`Disputed on ${new Date(inv.dispute.at).toISOString().slice(0, 10)}${inv.dispute.attached?.length ? ` with ${inv.dispute.attached.length} documents attached` : ''}${inv.dispute.letter ? `: "${inv.dispute.letter.subject}"` : ''}`);
+    if (inv.credit) evidence.push(`Settled with a credit of ${exactMoney(inv.credit, inv.ccy)}: what is asked here is what was paid over the contract after it`);
     if (inv.duplicateOf) evidence.push(`Invoice number already received as ${inv.duplicateOf}`);
     const s = g.shipmentId ? ships.get(g.shipmentId) : undefined;
     out.push({
@@ -399,19 +540,23 @@ export const SIM_CHASE_NOTE = 'Practice data: this case is simulated. Do not sen
 /** A chase message by rules, for a person to read, change and send themselves. Nothing is sent from here. */
 export function chaseDraft(c: RecoveryState, now: number): { subject: string; body: string } {
   const carrier = PARTY[c.partyId]?.name ?? c.partyId;
-  const amt = `${c.amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })} ${c.ccy}`;
+  const sum = (v: number) => exactMoney(v, c.ccy);
+  const amt = sum(c.amount);
+  // the dispute was settled for part of it (#1605): thank them for that, and ask only for the rest
+  const part = c.settled?.credit ? c.settled : undefined;
   const days = ageDays(c, now);
   const ref = c.carrierRef ? ` (your reference ${c.carrierRef})` : '';
   const ask =
     c.status === 'agreed'
-      ? `You agreed on ${new Date(c.agreedAt!).toISOString().slice(0, 10)} to ${(c.agreedAmount ?? c.amount).toLocaleString('en-IN', { maximumFractionDigits: 2 })} ${c.ccy}${ref}. Please send the credit note or refund, or confirm we may deduct it from our next payment.`
+      ? `You agreed on ${new Date(c.agreedAt!).toISOString().slice(0, 10)} to ${exactMoney(c.agreedAmount ?? c.amount, c.ccy)}${ref}. Please send the credit note or refund, or confirm we may deduct it from our next payment.`
       : c.status === 'acknowledged'
         ? `You acknowledged it${ref}. Please confirm the amount you will credit and when.`
         : `We have not yet had a reply. Please acknowledge it and confirm the credit.`;
   const lines = [
     `Dear ${carrier} team,`,
     '',
-    `We wrote ${days} day${days === 1 ? '' : 's'} ago asking for ${amt}: ${c.description}.`,
+    `We wrote ${days} day${days === 1 ? '' : 's'} ago asking for ${part ? sum(part.of) : amt}: ${c.description}.`,
+    ...(part ? [`Thank you for the credit of ${sum(part.credit)}${part.ref ? `, credit note ${part.ref}` : ''}, which we recorded on ${new Date(part.at).toISOString().slice(0, 10)}. That leaves ${amt}, and this message is about that amount only.`] : []),
     ask,
     '',
     'What it rests on:',
@@ -454,7 +599,7 @@ export function prevention(invoices: InvoiceState[], ships: Map<string, Shipment
     const weight = new Map<string, number>();
     for (const m of flagged) {
       const cid = (m.shipmentId && ships.get(m.shipmentId)?.plan.clientId) || '';
-      weight.set(cid, (weight.get(cid) ?? 0) + Math.max(0.01, m.status === 'duplicate' || m.status === 'no-evidence' ? m.amount : m.variance));
+      weight.set(cid, (weight.get(cid) ?? 0) + Math.max(0.01, overOf(m)));
     }
     if (!weight.size) weight.set('', 1);
     const w = [...weight.values()].reduce((a, b) => a + b, 0);

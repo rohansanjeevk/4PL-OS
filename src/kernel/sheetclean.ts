@@ -126,9 +126,74 @@ export interface DateRead {
   /** read either way round, and nothing says which */
   ambiguous?: boolean;
 }
+const DAYS_IN = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const validDay = (y: number, mo: number, d: number) =>
+  mo >= 1 && mo <= 12 && d >= 1 && d <= DAYS_IN[mo - 1] + (mo === 2 && y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0) ? 1 : 0) && y >= 2000 && y <= 2100;
+const digit = (s: string, i: number) => s.charCodeAt(i) >= 48 && s.charCodeAt(i) <= 57;
+const sep = (s: string, i: number) => s[i] === '-' || s[i] === '/' || s[i] === '.';
+/** Excel's own day number to the minute, by arithmetic: the same day `new Date(...).toISOString()` gave. */
+const excelDay = (v: number): DateRead => {
+  const minutes = Math.round((v - 25569) * 1440);
+  const days = Math.floor(minutes / 1440);
+  const mins = minutes - days * 1440;
+  // civil from days since 1970-01-01 (Howard Hinnant's algorithm)
+  const z = days + 719468;
+  const era = Math.floor(z / 146097);
+  const doe = z - era * 146097;
+  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const d = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  const mo = mp + (mp < 10 ? 3 : -9);
+  const y = yoe + era * 400 + (mo <= 2 ? 1 : 0);
+  const iso = `${String(y).padStart(4, '0')}-${p2(mo)}-${p2(d)}`;
+  return { iso: iso + (mins ? ` ${p2(Math.floor(mins / 60))}:${p2(mins % 60)}` : ''), hasTime: !!mins };
+};
+
 /** One date cell in a plain form. Without a style, a date that could be read two ways is returned as ambiguous. */
 export function readDate(raw: string, style?: DateStyle): DateRead {
-  const s = raw.trim().replace(/^(mon|tue|wed|thu|fri|sat|sun)[a-z]*[,\s]+/i, '');
+  const trimmed = raw.trim();
+  if (!trimmed) return {};
+  // The shapes a sheet writes most, read without the regex chain below (#1472: a 10,000-row sheet's
+  // date cells are read again by the column check, the order check and the cleaning, and the chain
+  // cost about 0.9 µs a cell). Anything else falls through to the chain, unchanged.
+  if (digit(trimmed, 0)) {
+    const s = trimmed;
+    if (s.length === 10 && sep(s, 4) && sep(s, 7) && digit(s, 1) && digit(s, 2) && digit(s, 3) && digit(s, 5) && digit(s, 6) && digit(s, 8) && digit(s, 9)) {
+      const y = +s.slice(0, 4), mo = +s.slice(5, 7), d = +s.slice(8, 10);
+      return validDay(y, mo, d) ? { iso: `${s.slice(0, 4)}-${s.slice(5, 7)}-${s.slice(8, 10)}` } : {};
+    }
+    if (s.length === 10 && sep(s, 2) && sep(s, 5) && digit(s, 1) && digit(s, 3) && digit(s, 4) && digit(s, 6) && digit(s, 7) && digit(s, 8) && digit(s, 9)) {
+      const a = +s.slice(0, 2), b = +s.slice(3, 5), y = +s.slice(6, 10);
+      if (!style && a <= 12 && b <= 12 && a !== b) return { ambiguous: true };
+      // 13/04 can only be the 13th of April, whatever the rest of the column does
+      const us = a > 12 ? false : b > 12 ? true : style === 'mdy';
+      const mo = us ? a : b, d = us ? b : a;
+      return validDay(y, mo, d) ? { iso: `${s.slice(6, 10)}-${p2(mo)}-${p2(d)}` } : {};
+    }
+    if (/^\d{5}(\.\d+)?$/.test(s)) return +s > 20000 && +s < 80000 ? excelDay(+s) : {};
+    // 3 Dec 2026 / 03 Dec 2026
+    const monAt = s[1] === ' ' ? 2 : s[2] === ' ' ? 3 : -1;
+    if (monAt > 0 && s.length === monAt + 8 && s[monAt + 3] === ' ' && digit(s, monAt + 4) && digit(s, monAt + 5) && digit(s, monAt + 6) && digit(s, monAt + 7)) {
+      const mo = MON.indexOf(s.slice(monAt, monAt + 3).toLowerCase()) + 1;
+      if (mo > 0) {
+        const d = +s.slice(0, monAt - 1), y = +s.slice(monAt + 4);
+        return validDay(y, mo, d) ? { iso: `${s.slice(monAt + 4)}-${p2(mo)}-${p2(d)}` } : {};
+      }
+    }
+    // 2026-12-03 14:30 / 03/12/2026 14:30, the date shapes above with a plain time after them
+    if (s.length === 16 && (s[10] === ' ' || s[10] === 'T') && s[13] === ':' && digit(s, 11) && digit(s, 12) && digit(s, 14) && digit(s, 15)) {
+      const head = readDate(s.slice(0, 10), style);
+      if (!head.iso) return head;
+      const h = +s.slice(11, 13), min = +s.slice(14, 16);
+      return h <= 23 && min <= 59 ? { iso: `${head.iso} ${s.slice(11, 16)}`, hasTime: true } : {};
+    }
+  } else {
+    // a date starts with a digit, a month or a weekday; any other word is not a date
+    const head = trimmed.slice(0, 3).toLowerCase();
+    if (!MON.includes(head) && !['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].includes(head)) return {};
+  }
+  const s = trimmed.replace(/^(mon|tue|wed|thu|fri|sat|sun)[a-z]*[,\s]+/i, '');
   if (!s) return {};
   let y = '', mo = 0, d = 0, rest = '';
   let m: RegExpExecArray | null;
@@ -143,14 +208,11 @@ export function readDate(raw: string, style?: DateStyle): DateRead {
     const us = a > 12 ? false : b > 12 ? true : style === 'mdy';
     [y, mo, d, rest] = [year(m[3]), us ? a : b, us ? b : a, s.slice(m[0].length)];
   } else if (/^\d{5}(\.\d+)?$/.test(s) && +s > 20000 && +s < 80000) {
-    const t = new Date(Math.round((+s - 25569) * 1440) * 60_000); // Excel's own day number, to the minute
-    const time = t.getUTCHours() || t.getUTCMinutes();
-    return { iso: t.toISOString().slice(0, 10) + (time ? ` ${p2(t.getUTCHours())}:${p2(t.getUTCMinutes())}` : ''), hasTime: !!time };
+    return excelDay(+s);
   } else return {};
-  const day = new Date(Date.UTC(+y, mo - 1, d));
-  if (mo < 1 || mo > 12 || day.getUTCDate() !== d || +y < 2000 || +y > 2100) return {};
+  if (!validDay(+y, mo, d)) return {};
   const iso = `${y}-${p2(mo)}-${p2(d)}`;
-  const t = /^[T,\s]*(\d{1,2})[:.](\d\d)(?::\d\d(?:\.\d+)?)?\s*(am|pm)?\s*(z|utc|gmt|[+-]\d\d:?\d\d)?/i.exec(rest);
+  const t = /^[T,\s]*(\d{1,2})[:.](\d\d)(?::\d\d(?:\.\d+)?)?\s*(am|pm)?\s*(z|utc|gmt|[+-]\d\d:?\d\d)?\s*(?:hrs?|lt|local)?\s*$/i.exec(rest);
   if (!t) return rest.trim() && !/^[T,\s]*(hrs?|lt|local)?$/i.test(rest) ? {} : { iso };
   let h = +t[1];
   if (t[3]) h = (h % 12) + (/pm/i.test(t[3]) ? 12 : 0);
@@ -281,7 +343,7 @@ export interface CleanSpec extends FieldKinds {
 const dateAnswer = (t: Table, col: string, a: Answers): { style?: DateStyle; facts: ColumnDates } => {
   const facts = dateStyle(column(t, col));
   const v = a[`date:${col}`];
-  return { facts, style: facts.state === 'known' ? facts.style : facts.state === 'ask' && (v === 'dmy' || v === 'mdy') ? v : undefined };
+  return { facts, style: v === 'dmy' || v === 'mdy' ? v : facts.state === 'known' ? facts.style : undefined };
 };
 /** Every question a person has to answer before the rows can be read, answered ones included, in the order of the columns. */
 export function questions(t: Table, m: SheetMapping, spec: CleanSpec): Question[] {
@@ -315,6 +377,7 @@ export function dateNotes(t: Table, m: SheetMapping, spec: CleanSpec, a: Answers
   return [...new Set(spec.dates.map((k) => m[k]).filter(Boolean))].flatMap((c) => {
     const { facts, style } = dateAnswer(t, c, a);
     const how = style === 'mdy' ? 'month first' : 'day first';
+    if (style && a[`date:${c}`] === style) return [{ column: c, style, text: `“${c}” is ${how}, as you said.` }];
     if (facts.state === 'known') return [{ column: c, style, text: `“${c}” is ${how}: ${facts.example} in row ${facts.row} fits only that way.` }];
     if (facts.state === 'mixed') return [{ column: c, text: `“${c}” mixes day first (${facts.dmy}) and month first (${facts.mdy}). A date that could be either is refused.` }];
     if (facts.state === 'ask' && style) return [{ column: c, style, text: `“${c}” is ${how}, as you said.` }];

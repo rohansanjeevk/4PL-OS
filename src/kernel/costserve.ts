@@ -200,6 +200,20 @@ export function serveGroups(rows: ServeRow[], by: GroupBy, targetMargin: number)
   return out.sort((a, b) => (a.margin ?? 0) - (b.margin ?? 0));
 }
 
+export type ServeQueue = 'attention' | 'losing' | 'below' | 'atTarget' | 'all';
+
+/** The cost-to-serve by-group queue filter (#2026, part of #564): losing is every group with shipments at a
+ *  loss, below is every group that must reprice to reach the target margin, atTarget is every group already
+ *  there, attention is losing or below, all is every group. Below and atTarget partition the list, so filter
+ *  and rows never disagree. */
+export function filterServeGroups<T extends Pick<ServeGroup, 'losing' | 'repriceBy'>>(list: readonly T[], queue: ServeQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'losing') return list.filter((g) => g.losing > 0);
+  if (queue === 'below') return list.filter((g) => g.repriceBy != null);
+  if (queue === 'atTarget') return list.filter((g) => g.repriceBy == null);
+  return list.filter((g) => g.losing > 0 || g.repriceBy != null);
+}
+
 // ---- Time-driven activity-based costing (#721) ----
 // Every figure in this section is an estimate (minutes × a rate), kept apart from the measured figures above:
 // estimated activity cost is summed only with other estimates, never with revenue, freight or contribution.

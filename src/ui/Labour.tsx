@@ -2,9 +2,10 @@ import { Fragment, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { STEPS, STEP_LABEL, type Day, type Step, type WhSetup } from '@/kernel/whtwin';
-import { HORIZON_DAYS, ON_TASK, TYPICAL_RATES, forecastIndex, plan, projectLabour, weekdayProfile, type Index } from '@/kernel/labour';
+import { HORIZON_DAYS, ON_TASK, TYPICAL_RATES, filterShifts, forecastIndex, plan, projectLabour, weekdayProfile, type Index, type LabourQueue } from '@/kernel/labour';
 import { planSource, projectDemand, siteIndex, weekOf } from '@/kernel/demand';
 import { Btn, cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -27,8 +28,16 @@ export function LabourView({ setup, day }: { setup: WhSetup; day: Day }) {
   const [rates, setRates] = useState<{ overtime: string; agency: string } | null>(null);
   const own = st.rates.get(setup.site);
   const r = own ?? TYPICAL_RATES;
-  const short = rows.filter((x) => x.state !== 'covered');
-  const sure = rows.filter((x) => x.state === 'sure short');
+  const [queue, setQueue] = useState<LabourQueue>('all');
+  const short = filterShifts(rows, 'short');
+  const sure = filterShifts(rows, 'sure short');
+  const queueOptions: readonly QueueOption<LabourQueue>[] = [
+    ['short', 'Short', 'Queue: shifts short', filterShifts(rows, 'short').length],
+    ['sure short', 'Short even at the low end', 'Queue: shifts short even at the low end', filterShifts(rows, 'sure short').length],
+    ['covered', 'Covered', 'Queue: shifts covered', filterShifts(rows, 'covered').length],
+    ['all', 'All shifts', 'Queue: every shift', rows.length],
+  ];
+  const shown = queueShown(rows, filterShifts(rows, queue), queueOptions.map((o) => o[3]));
   return (
     <div className="mt-3" aria-label="Labour plan">
       <h3 className="text-[13px] font-semibold">
@@ -50,6 +59,9 @@ export function LabourView({ setup, day }: { setup: WhSetup; day: Day }) {
           Cost to close every gap: overtime {inr(short.reduce((a, x) => a + x.closeInr.overtime, 0))} or agency {inr(short.reduce((a, x) => a + x.closeInr.agency, 0))} ({own ? 'the site’s rates' : 'typical rates until the site’s are entered'}, internal)
         </span>
       </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shown.length} groupLabel="Shift queue" countTestId="labour-queue-count" />
+      {!shown.length && <p className="mt-2 text-muted">No shifts in this queue.</p>}
+      <div className="max-lg:overflow-x-auto">
       <table className="mt-2 w-full max-w-[1100px]" aria-label="Shifts">
         <thead>
           <tr className="border-b border-line text-left text-muted">
@@ -62,7 +74,7 @@ export function LabourView({ setup, day }: { setup: WhSetup; day: Day }) {
           </tr>
         </thead>
         <tbody>
-          {rows.map((x) => {
+          {shown.map((x) => {
             const key = `${x.day}|${x.shift}`;
             return (
               <Fragment key={key}>
@@ -119,6 +131,7 @@ export function LabourView({ setup, day }: { setup: WhSetup; day: Day }) {
           })}
         </tbody>
       </table>
+      </div>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-[12.5px]">
         <span className="text-muted">
           Hourly cost per person: overtime {inr(r.overtime)}, agency {inr(r.agency)} {own ? '' : '(typical, an assumption)'}

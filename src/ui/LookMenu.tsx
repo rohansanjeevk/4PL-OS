@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { cx, Spin } from './bits';
 import { currentLook, currentScheme, LOOKS, onLook, setLook, setScheme, type Look, type Scheme } from './look';
 
@@ -73,6 +73,15 @@ export default function LookMenu({ onClose }: { onClose: () => void }) {
       document.removeEventListener('mousedown', off);
       root.removeEventListener('keydown', key);
     };
+  }, []);
+  // a bar on several rows can leave the button at its left end: the menu then opens to the right of it, not under the rail
+  useLayoutEffect(() => {
+    const el = box.current!;
+    if (getComputedStyle(el).position !== 'absolute') return; // a phone: across the page
+    // by its place in the layout: it is still growing into view now, and measures small
+    const left = el.parentElement!.getBoundingClientRect().left + el.offsetLeft;
+    const over = (el.closest('header')?.getBoundingClientRect().left ?? 0) + 8 - left;
+    if (over > 0) el.style.right = `${-over}px`;
   }, []);
   const look = currentLook();
   const scheme = currentScheme();

@@ -190,3 +190,22 @@ export function complianceOf(s: ShipmentState, docs: Doc[], landed: Landed, tabl
   const screening = screen(s, docs, list, cleared, opts);
   return { screening, origin: originCheck(s, docs, landed, table), road: roadPapers(s, docs, now), held: screening.state === 'hold' };
 }
+
+/** Compliance queues (#1874): a row sits in a queue by the same held, road and origin meanings the
+ *  screen shows. Needs action is a hold, road papers to fix, or a lower duty rate that still needs
+ *  a certificate of origin; a shipment already qualifying, or with its matches cleared and nothing
+ *  else open, is not needs action. The narrower queues overlap on purpose. */
+export type ComplianceQueue = 'attention' | 'held' | 'road' | 'duty' | 'cleared' | 'all';
+export function filterComplianceRows<T extends { c: { held: boolean; origin: Pick<OriginCheck, 'agreement' | 'qualifies'>; road: readonly unknown[]; screening: { hits: readonly unknown[] } } }>(
+  rows: readonly T[],
+  queue: ComplianceQueue,
+): T[] {
+  switch (queue) {
+    case 'held': return rows.filter((r) => r.c.held);
+    case 'road': return rows.filter((r) => r.c.road.length > 0);
+    case 'duty': return rows.filter((r) => !!r.c.origin.agreement);
+    case 'cleared': return rows.filter((r) => !r.c.held && r.c.screening.hits.length > 0);
+    case 'attention': return rows.filter((r) => r.c.held || r.c.road.length > 0 || (!!r.c.origin.agreement && !r.c.origin.qualifies));
+    case 'all': return [...rows];
+  }
+}

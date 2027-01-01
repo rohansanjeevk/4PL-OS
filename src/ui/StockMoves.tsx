@@ -9,9 +9,10 @@ import { dutyTable } from '@/kernel/sources';
 import { assumptionsFor, projectAssumptions } from '@/kernel/lanecost';
 import { laneBook } from '@/kernel/lanes';
 import { suggest, type Inventory, type StockAction } from '@/kernel/inventory';
-import { DEFAULT_COSTS, ROUTE_WINDOW_D, costErrors, costsFor, planErrors, projectTransferSetup, routeCosts, weighTransfers, type ItemPlan, type OptionCost, type Spread, type StockCostAssumptions, type TransferSetup } from '@/kernel/transfercost';
+import { DEFAULT_COSTS, ROUTE_WINDOW_D, costErrors, costsFor, filterItemPlans, planErrors, projectTransferSetup, routeCosts, weighTransfers, type ItemPlan, type ItemPlanQueue, type OptionCost, type Spread, type StockCostAssumptions, type TransferSetup } from '@/kernel/transfercost';
 import type { ShipmentState } from '@/kernel/types';
 import { Btn, cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 
 const D = 864e5;
@@ -26,13 +27,21 @@ export function useStockMoves(inv: Inventory, now: number) {
   const k = useKernel();
   const setup = useMemo(() => projectTransferSetup(k.events), [k.events]);
   const ships = useMemo(() => (k.archived.size ? [...k.archived.values(), ...k.shipments.values()] : [...k.shipments.values()]), [k.archived, k.shipments]);
-  const legCost = useMemo(
-    () => (s: ShipmentState, seq: number) => {
+  // a leg's price is remembered per shipment while the cards and loads stand (#1472): route costs
+  // are worked out again as the clock moves, and repricing every delivered leg each time was the
+  // Stock tab's long task at 10,000 shipments. A changed shipment is a new object, so it reprices.
+  const legCost = useMemo(() => {
+    const kept = new WeakMap<ShipmentState, Map<number, number | null>>();
+    return (s: ShipmentState, seq: number) => {
+      let bySeq = kept.get(s);
+      if (bySeq?.has(seq)) return bySeq.get(seq)!;
       const lc = legContract(s, seq, k.rateCards, k.loads);
-      return lc.source === 'none' ? null : lc.expected.reduce((t, x) => t + conv(x.amount, x.ccy, 'INR'), 0);
-    },
-    [k.rateCards, k.loads],
-  );
+      const cost = lc.source === 'none' ? null : lc.expected.reduce((t, x) => t + conv(x.amount, x.ccy, 'INR'), 0);
+      if (!bySeq) kept.set(s, (bySeq = new Map()));
+      bySeq.set(seq, cost);
+      return cost;
+    };
+  }, [k.rateCards, k.loads]);
   const routes = useMemo(() => (setup.plan.method === 'cost' ? routeCosts(ships, now - ROUTE_WINDOW_D * D, now, legCost) : new Map()), [setup.plan.method, ships, now, legCost]);
   const owner = useMemo(() => {
     const m = new Map<string, string>();
@@ -65,7 +74,16 @@ export function useStockMoves(inv: Inventory, now: number) {
 /** How each item at risk was weighed: every option with its expected cost, its range and what it rests on. */
 export function StockComparison({ plans, windowD }: { plans: ItemPlan[]; windowD: number }) {
   const k = useKernel();
+  const [queue, setQueue] = useState<ItemPlanQueue>('all');
   if (!plans.length) return null;
+  const queueOptions: readonly QueueOption<ItemPlanQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: items at risk needing a look', filterItemPlans(plans, 'attention').length],
+    ['move', 'Move suggested', 'Queue: items at risk with a move suggested', filterItemPlans(plans, 'move').length],
+    ['notcosted', 'An option not costed', 'Queue: items at risk with an option that could not be costed', filterItemPlans(plans, 'notcosted').length],
+    ['nothing', 'Doing nothing cheapest', 'Queue: items at risk where doing nothing is cheapest', filterItemPlans(plans, 'nothing').length],
+    ['all', 'All items at risk', 'Queue: every item at risk weighed by cost', plans.length],
+  ];
+  const shown = queueShown(plans, filterItemPlans(plans, queue), queueOptions.map((o) => o[3]));
   const unpriced = k.rateCards.size === 0 && plans.some((p) => p.options.some((o) => o.kind === 'transfer' && o.notCosted));
   const moves = plans.filter((p) => p.action).length;
   return (
@@ -78,7 +96,9 @@ export function StockComparison({ plans, windowD }: { plans: ItemPlan[]; windowD
         <span>Every cost here is an estimate on the stated assumptions; the measured cost of one shipment on a route is shown apart and never added in.</span>
       </div>
       {unpriced && <p className="mt-1 text-[12px] text-amber">No rate cards are published, so no shipment between sites is priced and transfers cannot be costed. {k.canSimulate ? 'Publish the sample rate cards in Freight audit to cost them.' : 'Add your contracted rates in Freight audit.'}</p>}
-      {plans.map((p) => (
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={plans.length} shown={shown.length} groupLabel="Items at risk queue" />
+      {!shown.length && <p className="mt-2 text-[12.5px] text-muted">No items at risk in this queue.</p>}
+      {shown.map((p) => (
         <div key={p.p.key} className="mt-2 border-t border-line2 pt-1.5">
           <div className="flex flex-wrap items-baseline gap-x-3">
             <span className="mono">{p.p.sku}</span>
@@ -86,7 +106,7 @@ export function StockComparison({ plans, windowD }: { plans: ItemPlan[]; windowD
             {p.clientId && <span className="text-muted">{CLIENT[p.clientId]?.name ?? p.clientId}</span>}
             <span className={cx(p.action ? 'text-ok' : 'text-muted')}>{p.action ? `Cheapest: ${KIND[p.best.kind].toLowerCase()}${p.best.from ? ` from ${place(p.best.from)}` : ''}` : 'Doing nothing is cheapest: no move suggested'}</span>
           </div>
-          <table className="mt-1 w-full" aria-label={`Options for ${p.p.sku} at ${p.p.site}`}>
+          <div className="overflow-x-auto"><table className="mt-1 w-full min-w-[640px]" aria-label={`Options for ${p.p.sku} at ${p.p.site}`}>
             <thead>
               <tr className="text-left text-[11.5px] text-muted">
                 <th className="py-1 font-normal">Option</th>
@@ -130,7 +150,7 @@ export function StockComparison({ plans, windowD }: { plans: ItemPlan[]; windowD
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </div>
       ))}
     </details>

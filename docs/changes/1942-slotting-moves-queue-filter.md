@@ -1,0 +1,3 @@
+## Slotting: filter the moves list by queue (#1942)
+
+The Slotting moves list (proposed or approved) now filters to not slotted yet, heavy or weight not known (floor only), ordered most with a partner, or all moves, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there instead of squeezing. The rule is defined once in `kernel/slotting.ts` (`filterMoves`), using the same heavy and partner-share meanings each row already states, so filter and rows never disagree. No metrics or README change; no new events; proposal, approval and recording rules are unchanged, and nothing moves from the filter.

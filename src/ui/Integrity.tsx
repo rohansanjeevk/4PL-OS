@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { RetentionSettings } from './Retention';
 import { useKernel } from '@/kernel/kernel';
-import { logExport, proofOf, verify, verifyProof, type Verdict } from '@/kernel/chain';
+import { filterVerdicts, logExport, proofOf, verify, verifyProof, type Verdict, type VerdictQueue } from '@/kernel/chain';
 import type { KernelEvent, ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Btn, cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { abs } from './format';
 import { saveFile } from './savefile';
 
@@ -21,6 +22,7 @@ export function HistoryIntegrity() {
   const [res, setRes] = useState<Verdict[] | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [demo, setDemo] = useState<string | null>(null);
+  const [queue, setQueue] = useState<VerdictQueue>('all');
   const all = (): ShipmentState[] => [...k.archived.values(), ...k.shipments.values()];
   const verifyAll = async () => {
     setBusy('Verifying…');
@@ -32,10 +34,19 @@ export function HistoryIntegrity() {
       setBusy(null);
     }
   };
-  const broken = res?.filter((v) => v.status === 'broken') ?? [];
+  const broken = res ? filterVerdicts(res, 'broken') : [];
   const intact = res?.filter((v) => v.status === 'intact') ?? [];
-  const unsealed = res?.filter((v) => v.status === 'unsealed') ?? [];
+  const unsealed = res ? filterVerdicts(res, 'unsealed') : [];
   const pending = res?.reduce((a, v) => a + v.since, 0) ?? 0;
+  const queueOptions: readonly QueueOption<VerdictQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: histories needing attention', filterVerdicts(res ?? [], 'attention').length],
+    ['broken', 'Broken', 'Queue: broken histories', filterVerdicts(res ?? [], 'broken').length],
+    ['unsealed', 'Never sealed', 'Queue: histories never sealed', filterVerdicts(res ?? [], 'unsealed').length],
+    ['since', 'Events since seal', 'Queue: histories with events since their seal', filterVerdicts(res ?? [], 'since').length],
+    ['covered', 'Fully covered', 'Queue: histories fully covered', filterVerdicts(res ?? [], 'covered').length],
+    ['all', 'All histories', 'Queue: every history', filterVerdicts(res ?? [], 'all').length],
+  ];
+  const shown = queueShown(res ?? [], filterVerdicts(res ?? [], queue), queueOptions.map(([, , , count]) => count));
   return (
     <section className="space-y-3 bg-bg p-5" aria-label="History integrity">
       <h2 className="text-[14px] font-semibold">History integrity</h2>
@@ -70,18 +81,34 @@ export function HistoryIntegrity() {
           <p>
             <span className={cx(broken.length ? 'font-medium text-red' : 'text-ok')}>{broken.length ? `${broken.length} broken` : 'None broken'}</span> · {intact.length} intact · {unsealed.length} never sealed{pending ? ` · ${pending} events recorded since their last seal, not yet covered` : ''}.
           </p>
-          {broken.length > 0 && (
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={res.length} shown={shown.length} groupLabel="History integrity queue" countTestId="history-integrity-queue-count" className="mt-2" />
+          {!shown.length && <p className="mt-2 text-muted">No histories in this queue.</p>}
+          {shown.length > 0 && (
             <ul className="mt-1 space-y-1">
-              {broken.slice(0, 10).map((v) => (
+              {shown.slice(0, 25).map((v) => (
                 <li key={v.shipmentId} className="rounded-[4px] border border-line bg-raise px-2.5 py-1.5">
-                  <button className="mono hover:underline" onClick={() => ui.select(v.shipmentId)}>
+                  <button className="mono min-h-[36px] hover:underline sm:min-h-0" onClick={() => ui.select(v.shipmentId)}>
                     {k.shipments.get(v.shipmentId)?.plan.ref ?? k.archived.get(v.shipmentId)?.plan.ref ?? v.shipmentId}
                   </button>{' '}
-                  <span className="text-red">{v.firstBreak?.what}</span> <span className="text-muted">Sealed {when(v.sealedAt)}.</span>
+                  {v.status === 'broken' ? (
+                    <>
+                      <span className="text-red">{v.firstBreak?.what}</span> <span className="text-muted">Sealed {when(v.sealedAt)}.</span>
+                    </>
+                  ) : v.status === 'unsealed' ? (
+                    <span className="text-muted">
+                      Never sealed · {v.since} event{v.since === 1 ? '' : 's'} not yet covered.
+                    </span>
+                  ) : (
+                    <span className="text-muted">
+                      Intact · {v.covered} event{v.covered === 1 ? '' : 's'} {v.covered === 1 ? 'matches' : 'match'} the seal of {when(v.sealedAt)}
+                      {v.since ? `; ${v.since} recorded since, not yet covered` : ''}.
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
           )}
+          {shown.length > 25 && <p className="mt-1 text-muted">First 25 in this queue are listed.</p>}
         </div>
       )}
       <div className="rounded-[4px] border border-line bg-raise p-3 text-[12.5px]">

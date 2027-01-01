@@ -107,13 +107,9 @@ export interface PayState {
   tds: TdsState;
 }
 
-export function projectPay(events: KernelEvent[], invoices: InvoiceState[], clientInvoices: ClientInvoiceState[], now: number): PayState {
+/** Payment terms on record, in days, by carrier and by client. */
+export function payTerms(events: KernelEvent[]): PayState['terms'] {
   const terms: PayState['terms'] = { carrier: {}, client: {} };
-  const payables = new Map<string, Payable>();
-  const tds = projectTds(events);
-  let heldInr = 0,
-    held = 0,
-    inReview = 0;
   // terms set here and the payment terms in a client's contract (#126), in the order they were recorded: the later one holds
   for (const e of events) {
     if (e.type === 'PAY_TERMS_SET') {
@@ -131,6 +127,37 @@ export function projectPay(events: KernelEvent[], invoices: InvoiceState[], clie
     for (const c of projectContracts(events).values())
       if (c.covers && c.terms.paymentDays != null) for (const id of c.covers) if ((setAt.get(id) ?? -Infinity) <= c.at) terms.client[id] = c.terms.paymentDays;
   }
+  return terms;
+}
+export function projectPay(events: KernelEvent[], invoices: InvoiceState[], clientInvoices: ClientInvoiceState[], now: number): PayState {
+  // One pass over the log (#1472): terms, TDS, what was owed and the runs each scanned the
+  // whole log for the handful of types they read — some six scans of 126,000 events at 10,000
+  // shipments. Collect only those types, in log order, and hand each reader its own list:
+  // payTerms reads PAY_TERMS_SET, CLIENT_CONTRACT_SET and the merges (MASTER_CHANGE_*);
+  // projectTds reads TDS_RATES_SET, CARRIER_TAX_SET and TAX_MARKETS_SET. A reader that learns
+  // a new type must have it collected here too (scale1472accrualstest plants each one).
+  const termsEv: KernelEvent[] = [];
+  const tdsEv: KernelEvent[] = [];
+  const owedEv: [number, KernelEvent][] = []; // approvals and disputes, with their place in the log
+  const runEv: [number, KernelEvent][] = [];
+  const receipts = new Map<string, number>();
+  for (let at = 0; at < events.length; at++) {
+    const e = events[at];
+    if (e.type === 'PAY_TERMS_SET' || e.type === 'CLIENT_CONTRACT_SET' || e.type === 'MASTER_CHANGE_PROPOSED' || e.type === 'MASTER_CHANGE_DECIDED') termsEv.push(e);
+    else if (e.type === 'TDS_RATES_SET' || e.type === 'CARRIER_TAX_SET' || e.type === 'TAX_MARKETS_SET') tdsEv.push(e);
+    else if (e.type === 'INVOICE_APPROVED' || e.type === 'DISPUTE_SETTLED' || e.type === 'INVOICE_DISPUTED') owedEv.push([at, e]);
+    else if (e.type === 'PAYRUN_DRAFTED' || e.type === 'PAYRUN_DECIDED') runEv.push([at, e]);
+    else if (e.type === 'RECEIPT_RECORDED') {
+      const x = e as Ev<'RECEIPT_RECORDED'>;
+      if (x.amountInr > 0) receipts.set(x.invoiceId, (receipts.get(x.invoiceId) ?? 0) + x.amountInr);
+    }
+  }
+  const terms = payTerms(termsEv);
+  const payables = new Map<string, Payable>();
+  const tds = projectTds(tdsEv);
+  let heldInr = 0,
+    held = 0,
+    inReview = 0;
   for (const i of invoices) {
     if (i.status === 'Approved' || i.status === 'Exported') {
       const amountInr = Math.round(conv(i.approvedAmount ?? i.total, i.ccy, 'INR') * 100) / 100;
@@ -146,20 +173,21 @@ export function projectPay(events: KernelEvent[], invoices: InvoiceState[], clie
     } else inReview++;
   }
   const runs = new Map<string, PayRunState>();
-  const receipts = new Map<string, number>();
   const inRun = new Map<string, string>(); // invoice → live run
   // What was owed on each invoice as the log unfolded (#581): a run is checked against the amount owed when
   // it was drafted, not the amount approved now, so settling a credit after a run was approved cannot make
   // the run vanish. An invoice with no approval or settlement in the log (seeded state) falls back to what
   // is owed now. A dispute after approval changes nothing, as in the audit projection.
-  const invById = new Map(invoices.map((i) => [i.id, i]));
+  // the invoice index only when an event asks for it: with no approval or run in the log it
+  // was built over every invoice and never read
+  const invById = owedEv.length || runEv.length ? new Map(invoices.map((i) => [i.id, i])) : new Map<string, InvoiceState>();
   const owedLog = new Map<string, { at: number; owedInr: number | null }[]>();
   const owedState = new Map<string, number | null>();
   const setOwed = (at: number, invoiceId: string, owedInr: number | null) => {
     owedState.set(invoiceId, owedInr);
     owedLog.set(invoiceId, [...(owedLog.get(invoiceId) ?? []), { at, owedInr }]);
   };
-  events.forEach((e, at) => {
+  for (const [at, e] of owedEv) {
     if (e.type === 'INVOICE_APPROVED') {
       const x = e as Extract<KernelEvent, { type: 'INVOICE_APPROVED' }>;
       const inv = invById.get(x.invoiceId);
@@ -172,7 +200,7 @@ export function projectPay(events: KernelEvent[], invoices: InvoiceState[], clie
       const x = e as Extract<KernelEvent, { type: 'INVOICE_DISPUTED' }>;
       if (invById.has(x.invoiceId) && owedState.get(x.invoiceId) == null) setOwed(at, x.invoiceId, null);
     }
-  });
+  }
   const owedAt = (at: number, invoiceId: string): number | null => {
     const log = owedLog.get(invoiceId);
     if (!log) return payables.get(invoiceId)?.amountInr ?? null;
@@ -180,7 +208,7 @@ export function projectPay(events: KernelEvent[], invoices: InvoiceState[], clie
     for (const x of log) if (x.at < at) owed = x.owedInr;
     return owed;
   };
-  for (const [at, e] of events.entries()) {
+  for (const [at, e] of runEv) {
     if (e.type === 'PAYRUN_DRAFTED') {
       const r = (e as Ev<'PAYRUN_DRAFTED'>).run;
       if (runs.has(r.id) || !r.items.length) continue;
@@ -202,9 +230,6 @@ export function projectPay(events: KernelEvent[], invoices: InvoiceState[], clie
       if (!r || r.status !== 'draft') continue;
       Object.assign(r, { status: x.decision, decidedBy: e.actor, decidedAt: e.recordedAt });
       if (x.decision === 'void') for (const it of r.items) inRun.delete(it.invoiceId);
-    } else if (e.type === 'RECEIPT_RECORDED') {
-      const x = e as Ev<'RECEIPT_RECORDED'>;
-      if (x.amountInr > 0) receipts.set(x.invoiceId, (receipts.get(x.invoiceId) ?? 0) + x.amountInr);
     }
   }
   for (const [inv, rid] of inRun) {
@@ -281,6 +306,14 @@ export function tdsDepositDue(payOn: number): number {
 
 /** Payables not in any live run and due on or before `dueBy`: what a new run would pick up. */
 export const duePayables = (st: PayState, dueBy: number) => st.payables.filter((p) => !p.runId && p.dueAt <= dueBy);
+
+/** The queues the Payment runs list can be filtered to (#1858): a draft still needs an admin’s decision,
+ *  approved is the instruction for finance or the bank, and void freed its invoices. Filtering changes
+ *  only what is shown; it never approves, voids or pays a run. */
+export type PayRunQueue = PayRunState['status'] | 'all';
+export function filterPayRuns<T extends { status: PayRunState['status'] }>(runs: readonly T[], queue: PayRunQueue): T[] {
+  return queue === 'all' ? [...runs] : runs.filter((r) => r.status === queue);
+}
 
 export interface Ageing {
   notDue: number;

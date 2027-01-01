@@ -4,15 +4,19 @@
 // and carries the range its value could plausibly lie in, so a small or lucky sample is not read as a
 // result. The explorer, the dashboard tiles and the client report all read from this catalogue.
 import type { ExceptionState, Mode, ShipmentState } from './types';
+import { dateFormat, numberFormat } from './intl';
 import { conv, type InvoiceState, type LegContract } from './audit';
-import type { LoadState, OrderState } from './orders';
+import type { LoadState, OrderState, TenderState } from './orders';
+import type { RecoveryState } from './recovery';
+import { dutyOffer, type DutyAssessment, type DutyFinState } from './dutyfin';
+import type { WmsAsn, WmsPallet } from './wms';
 import { CLIENT, LOC, MODE_LABEL, PARTY, canonicalRef } from './ref';
 import { CHECK_DEFINITION } from './decisioncheck';
 import { WEATHER_KINDS, WEATHER_KIND_LABEL, WEATHER_LEVELS, WEATHER_PORT_H, WEATHER_ROAD_SHARE } from './weather';
 import { MODE_SLA } from './sla';
 import { chainKg, shipmentCo2 } from './carbon';
 import { onTime, primaryMode, type Filter } from './analytics';
-import { medianRange, wilson } from './stats';
+import { medianRange, sortedNums, wilson } from './stats';
 
 // the ranges themselves are in stats.ts, a small file the kernel can load without this catalogue (#1392)
 export { medianRange, wilson };
@@ -21,6 +25,12 @@ const H = 36e5,
   D = 864e5;
 
 /** One delivered shipment with everything the measures need, worked out once. */
+/** Recorded practice notices past their expected time with no recorded receipt, for one customer. */
+export function warehouseExpectedWithoutReceipt(notices: Iterable<WmsAsn>, customerId: string, now: number): WmsAsn[] {
+  if (!Number.isFinite(now)) return [];
+  return [...notices].filter((n) => n.customerId === customerId && n.simulated && n.status === 'expected' && !n.received && Number.isFinite(n.expectedAt) && n.expectedAt > 0 && n.expectedAt < now).sort((a, b) => a.expectedAt - b.expectedAt || a.asnId.localeCompare(b.asnId));
+}
+
 export interface Row {
   s: ShipmentState;
   id: string;
@@ -77,7 +87,7 @@ export function legTransitDays(l: ShipmentState['legs'][number]): number | null 
 /** The p-th quantile of `xs` by linear interpolation; null when empty. */
 export function quantile(xs: number[], p: number): number | null {
   if (!xs.length) return null;
-  const s = [...xs].sort((a, b) => a - b);
+  const s = sortedNums(xs);
   const i = (s.length - 1) * p;
   const lo = Math.floor(i);
   return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (i - lo);
@@ -132,6 +142,347 @@ export function buildRows(
 /** Everything a shipment emitted, for an intensity only (carbon.ts chainKg); never shown as tonnes. */
 export const rowChainKg = (r: Pick<Row, 'co2Kg' | 'co2MeasuredKg'>) => chainKg({ estimatedKg: r.co2Kg, measuredKg: r.co2MeasuredKg ?? 0 });
 
+// These are complete recorded counts and sums, not sampled estimates: no confidence range applies.
+/** Open recovery cases only, at their remaining asked amounts in INR. Not money recovered. */
+export function openRecoveryAmount(cases: readonly RecoveryState[]) {
+  const open = cases.filter((c) => ['raised', 'acknowledged', 'agreed'].includes(c.status));
+  return { cases: open.length, askedInr: open.reduce((n, c) => n + c.amountInr, 0) };
+}
+/** Claims-desk operator summary (#1833): recorded claims only, complete counts, no range. */
+export interface ClaimsSummary {
+  open: number;
+  /** open claims with a deadline within 3 days or missed, counted by urgentClaims */
+  urgent: number;
+  /** total claimed on every recorded claim, INR at the recorded rate */
+  claimedInr: number;
+  /** total recovered on settled claims, INR at the recorded rate */
+  recoveredInr: number;
+  finished: number;
+  settled: number;
+  /** settled / finished; null when nothing has finished */
+  settledShare: number | null;
+  /** recovered / claimed on settled claims; null when no settled claim carries an amount */
+  recoveredShare: number | null;
+  /** median days from opening to settlement; null when nothing settled with both times */
+  medianDaysToSettle: number | null;
+}
+export function claimsSummary(
+  claims: Iterable<{ status: 'Open' | 'Notice given' | 'Filed' | 'Settled' | 'Rejected' | 'Withdrawn'; openedAt: number; settledAt?: number; amountInr: number; recoveredInr: number }>,
+  /** from urgentClaims, so the summary and the urgent list never disagree */
+  urgent: number,
+): ClaimsSummary {
+  const all = [...claims];
+  const open = all.filter((c) => ['Open', 'Notice given', 'Filed'].includes(c.status));
+  const finished = all.filter((c) => ['Settled', 'Rejected', 'Withdrawn'].includes(c.status));
+  const settled = finished.filter((c) => c.status === 'Settled');
+  const sum = (xs: typeof all, f: (c: (typeof all)[number]) => number) => xs.reduce((n, c) => n + (Number.isFinite(f(c)) && f(c) > 0 ? f(c) : 0), 0);
+  const settledClaimed = sum(settled, (c) => c.amountInr);
+  const recoveredInr = sum(settled, (c) => c.recoveredInr);
+  const days = settled.filter((c) => c.settledAt != null && Number.isFinite(c.settledAt) && Number.isFinite(c.openedAt) && c.settledAt >= c.openedAt).map((c) => (c.settledAt! - c.openedAt) / D).sort((a, b) => a - b);
+  return {
+    open: open.length,
+    urgent: Number.isFinite(urgent) && urgent > 0 ? Math.floor(urgent) : 0,
+    claimedInr: sum(all, (c) => c.amountInr),
+    recoveredInr,
+    finished: finished.length,
+    settled: settled.length,
+    settledShare: finished.length ? settled.length / finished.length : null,
+    recoveredShare: settledClaimed > 0 ? recoveredInr / settledClaimed : null,
+    medianDaysToSettle: days.length ? (days.length % 2 ? days[(days.length - 1) / 2] : (days[days.length / 2 - 1] + days[days.length / 2]) / 2) : null,
+  };
+}
+/** Recorded tender refusals in [from, to); no response is not a refusal. */
+export function declinedTenders(tenders: readonly TenderState[], from: number, to: number) {
+  const by = new Map<string, number>();
+  for (const t of tenders) if (t.status === 'rejected' && t.respondedAt != null && t.respondedAt >= from && t.respondedAt < to) by.set(t.partyId, (by.get(t.partyId) ?? 0) + 1);
+  return [...by].map(([partyId, count]) => ({ partyId, count })).sort((a, b) => b.count - a.count || a.partyId.localeCompare(b.partyId));
+}
+/** Spot-pool operator summary (#1817): recorded offers only, complete counts, no range. */
+export interface SpotPoolSummary {
+  open: number;
+  /** open, closing within 4 hours, and no bid recorded yet */
+  closingNoBid: number;
+  finished: number;
+  awarded: number;
+  /** awarded / finished; null when nothing has finished */
+  awardedShare: number | null;
+  /** median latest bids per finished offer; null when nothing has finished */
+  medianBids: number | null;
+  /** median hours from opening to award; null when nothing was awarded */
+  medianHoursToAward: number | null;
+}
+export function spotPoolSummary(
+  offers: Iterable<{ status: 'open' | 'awarded' | 'cancelled'; openedAt: number; closesAt: number; bids: readonly unknown[]; award?: { at: number } }>,
+  now: number,
+): SpotPoolSummary {
+  const all = [...offers];
+  const open = all.filter((o) => o.status === 'open');
+  const finished = all.filter((o) => o.status !== 'open');
+  const awarded = finished.filter((o) => o.status === 'awarded');
+  const median = (xs: number[]) => {
+    if (!xs.length) return null;
+    const v = [...xs].sort((a, b) => a - b);
+    return v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
+  };
+  return {
+    open: open.length,
+    closingNoBid: Number.isFinite(now) ? open.filter((o) => o.bids.length === 0 && o.closesAt >= now && o.closesAt - now <= 4 * H).length : 0,
+    finished: finished.length,
+    awarded: awarded.length,
+    awardedShare: finished.length ? awarded.length / finished.length : null,
+    medianBids: median(finished.map((o) => o.bids.length)),
+    medianHoursToAward: median(awarded.filter((o) => o.award && Number.isFinite(o.award.at) && o.award.at >= o.openedAt).map((o) => (o.award!.at - o.openedAt) / H)),
+  };
+}
+/** Duty-financing operator summary (#1824): simulated assessments and recorded practice requests only. */
+export interface DutyFinSummary {
+  assessed: number;
+  /** assessments the simulated lender makes a practice offer on (dutyOffer, counted one way only) */
+  withOffer: number;
+  /** practice offers a person has requested */
+  requested: number;
+  /** practice offers still waiting for a person to request them */
+  waiting: number;
+  /** assessments with no practice offer, with the reason beside each on the panel */
+  noOffer: number;
+  /** simulated duty total on requested offers, INR; nothing was borrowed */
+  requestedAmountInr: number;
+  /** illustrative fee total on requested offers, INR; nothing was paid */
+  requestedFeeInr: number;
+}
+export function dutyFinSummary(assessments: Iterable<DutyAssessment>, requests: ReadonlyMap<string, DutyFinState>): DutyFinSummary {
+  const seen = new Set<string>();
+  let assessed = 0, withOffer = 0, requested = 0, requestedAmountInr = 0, requestedFeeInr = 0;
+  for (const a of assessments) {
+    if (seen.has(a.id)) continue;
+    seen.add(a.id);
+    assessed++;
+    if ('refused' in dutyOffer(a)) continue;
+    withOffer++;
+    const r = requests.get(a.id);
+    if (!r) continue;
+    requested++;
+    requestedAmountInr += r.offer.amountInr;
+    requestedFeeInr += r.offer.feeInr;
+  }
+  return { assessed, withOffer, requested, waiting: withOffer - requested, noOffer: assessed - withOffer, requestedAmountInr, requestedFeeInr };
+}
+
+/** Early-payment operator summary (#1821): recorded simulated requests only, complete counts, no range. */
+export interface EarlyPaySummary {
+  /** offers made and still waiting for a decision */
+  waiting: number;
+  /** waiting offers expiring within 24 hours, counted by the #1785 practice view (unpaid, outside a run) */
+  expiringSoon: number;
+  /** accepted, payment run has not repaid the lender yet */
+  accepted: number;
+  /** simulated advance total on accepted requests, INR */
+  acceptedAdvanceInr: number;
+  finished: number;
+  settled: number;
+  /** settled / finished; null when nothing has finished */
+  settledShare: number | null;
+  /** median lender fee as a share of invoice net, over requests that carried an offer and finished; null when none */
+  medianFeeShare: number | null;
+}
+export function earlyPaySummary(
+  requests: Iterable<{ status: 'requested' | 'offered' | 'refused' | 'expired' | 'declined' | 'accepted' | 'settled'; offer?: { netInr: number; advanceInr: number; feeInr: number; expiresAt: number } }>,
+  /** from practiceExpiringOffers (#1785), so the summary and the expiry list above it never disagree */
+  expiringSoon: number,
+): EarlyPaySummary {
+  const all = [...requests];
+  const waiting = all.filter((r) => r.status === 'offered');
+  const accepted = all.filter((r) => r.status === 'accepted');
+  const finished = all.filter((r) => ['refused', 'expired', 'declined', 'settled'].includes(r.status));
+  const settled = finished.filter((r) => r.status === 'settled');
+  const fees = finished.filter((r) => r.offer && Number.isFinite(r.offer.netInr) && r.offer.netInr > 0 && Number.isFinite(r.offer.feeInr) && r.offer.feeInr >= 0).map((r) => r.offer!.feeInr / r.offer!.netInr).sort((a, b) => a - b);
+  return {
+    waiting: waiting.length,
+    expiringSoon: Number.isFinite(expiringSoon) && expiringSoon > 0 ? Math.floor(expiringSoon) : 0,
+    accepted: accepted.length,
+    acceptedAdvanceInr: accepted.reduce((n, r) => n + (r.offer && Number.isFinite(r.offer.advanceInr) && r.offer.advanceInr > 0 ? r.offer.advanceInr : 0), 0),
+    finished: finished.length,
+    settled: settled.length,
+    settledShare: finished.length ? settled.length / finished.length : null,
+    medianFeeShare: fees.length ? (fees.length % 2 ? fees[(fees.length - 1) / 2] : (fees[fees.length / 2 - 1] + fees[fees.length / 2]) / 2) : null,
+  };
+}
+/** Cargo-insurance operator summary (#1829): recorded simulated quotes, policies and claims only, complete counts, no range. */
+export interface CargoInsuranceSummary {
+  /** shipments with a quote still valid and no policy bound yet */
+  liveQuotes: number;
+  policies: number;
+  /** policy period covers now */
+  inForce: number;
+  ended: number;
+  /** cover and premium totals over policies in force, INR */
+  coverInr: number;
+  premiumInr: number;
+  claimsSent: number;
+  /** total amount on claims sent to the partner, INR; sent is not settled */
+  claimsSentInr: number;
+}
+export function cargoInsuranceSummary(
+  states: Iterable<{ quotes: readonly { validTo: number }[]; policy?: { coverInr: number; premiumInr: number; from: number; to: number }; claims: readonly { amountInr: number }[] }>,
+  now: number,
+): CargoInsuranceSummary {
+  const all = [...states];
+  const policies = all.filter((x) => x.policy);
+  const inForce = Number.isFinite(now) ? policies.filter((x) => x.policy!.from <= now && now <= x.policy!.to) : [];
+  const pos = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0);
+  return {
+    liveQuotes: Number.isFinite(now) ? all.filter((x) => !x.policy && x.quotes.some((q) => Number.isFinite(q.validTo) && q.validTo >= now)).length : 0,
+    policies: policies.length,
+    inForce: inForce.length,
+    ended: Number.isFinite(now) ? policies.filter((x) => x.policy!.to < now).length : 0,
+    coverInr: inForce.reduce((n, x) => n + pos(x.policy!.coverInr), 0),
+    premiumInr: inForce.reduce((n, x) => n + pos(x.policy!.premiumInr), 0),
+    claimsSent: all.reduce((n, x) => n + x.claims.length, 0),
+    claimsSentInr: all.reduce((n, x) => n + x.claims.reduce((m, c) => m + pos(c.amountInr), 0), 0),
+  };
+}
+/** New, removed and newly delivered shipments between two recorded snapshots. */
+export function shipmentSnapshotChanges(before: ReadonlyMap<string, ShipmentState>, after: ReadonlyMap<string, ShipmentState>) {
+  let added = 0, removed = 0, delivered = 0;
+  for (const [id, s] of after) {
+    if (!before.has(id)) added++;
+    if (s.actualDelivery != null && before.get(id)?.actualDelivery == null) delivered++;
+  }
+  for (const id of before.keys()) if (!after.has(id)) removed++;
+  return { added, removed, delivered };
+}
+
+/** Practice warehouse stock in locations, grouped by item and whole days since putaway. */
+export interface WarehouseAgeRow {
+  sku: string;
+  /** 0–30, 31–60, 61–90 and 91 or more completed days. */
+  bands: [number, number, number, number];
+  unknown: number;
+}
+export function warehouseStoredAge(pallets: Iterable<Pick<WmsPallet, 'customerId' | 'sku' | 'at'>>, customerId: string, now: number): WarehouseAgeRow[] {
+  const rows = new Map<string, WarehouseAgeRow>();
+  for (const pallet of pallets) {
+    if (pallet.customerId !== customerId) continue;
+    const row = rows.get(pallet.sku) ?? { sku: pallet.sku, bands: [0, 0, 0, 0] as [number, number, number, number], unknown: 0 };
+    rows.set(pallet.sku, row);
+    if (!Number.isFinite(now) || !Number.isFinite(pallet.at) || pallet.at < 0 || pallet.at > now) { row.unknown++; continue; }
+    const days = Math.floor((now - pallet.at) / D);
+    row.bands[days <= 30 ? 0 : days <= 60 ? 1 : days <= 90 ? 2 : 3]++;
+  }
+  return [...rows.values()].sort((a, b) => a.sku.localeCompare(b.sku));
+}
+
+/** Brand-returns operator summary (#1836): recorded returns only, complete counts, no range. */
+export interface BrandReturnsSummary {
+  waitingPickup: number;
+  pickupBooked: number;
+  checkedIn: number;
+  /** grade A / checked in; null when none checked in */
+  gradeAShare: number | null;
+  medianDaysToCheckIn: number | null;
+  lostOrDamaged: number;
+  lostOrDamagedInr: number;
+  claimsOpened: number;
+}
+export function brandReturnsSummary(
+  returns: Iterable<{ status: 'requested' | 'pickup booked' | 'checked in' | 'lost' | 'damaged'; requestedAt: number; checkedInAt?: number; grade?: string; valueInr: number; claimed: boolean }>,
+): BrandReturnsSummary {
+  const all = [...returns];
+  const checked = all.filter((r) => r.status === 'checked in');
+  const bad = all.filter((r) => r.status === 'lost' || r.status === 'damaged');
+  const days = checked.filter((r) => r.checkedInAt != null && Number.isFinite(r.checkedInAt) && r.checkedInAt >= r.requestedAt).map((r) => (r.checkedInAt! - r.requestedAt) / D).sort((a, b) => a - b);
+  return {
+    waitingPickup: all.filter((r) => r.status === 'requested').length,
+    pickupBooked: all.filter((r) => r.status === 'pickup booked').length,
+    checkedIn: checked.length,
+    gradeAShare: checked.length ? checked.filter((r) => r.grade === 'A').length / checked.length : null,
+    medianDaysToCheckIn: days.length ? (days.length % 2 ? days[(days.length - 1) / 2] : (days[days.length / 2 - 1] + days[days.length / 2]) / 2) : null,
+    lostOrDamaged: bad.length,
+    lostOrDamagedInr: bad.reduce((n, r) => n + (Number.isFinite(r.valueInr) && r.valueInr > 0 ? r.valueInr : 0), 0),
+    claimsOpened: bad.filter((r) => r.claimed).length,
+  };
+}
+/** Lane-tender operator summary (#1819): recorded tenders only, complete counts, no range. */
+export interface TenderSummary {
+  open: number;
+  /** lanes on open tenders with no bid recorded for that lane yet */
+  uncoveredLanes: number;
+  /** open tenders due within 7 days (not already past due) with at least one uncovered lane */
+  dueSoonUncovered: number;
+  finished: number;
+  awarded: number;
+  /** awarded / finished; null when nothing has finished */
+  awardedShare: number | null;
+  /** median distinct carriers with a latest bid, per finished tender; null when nothing has finished */
+  medianCarriers: number | null;
+  /** median days from opening to award; null when nothing was awarded */
+  medianDaysToAward: number | null;
+}
+export function tenderSummary(
+  tenders: Iterable<{ status: 'open' | 'awarded' | 'cancelled'; openedAt: number; dueAt: number; lanes: readonly { key: string }[]; bids: readonly { partyId: string; laneKey: string }[]; award?: { at: number } }>,
+  now: number,
+): TenderSummary {
+  const all = [...tenders];
+  const open = all.filter((t) => t.status === 'open');
+  const finished = all.filter((t) => t.status !== 'open');
+  const awarded = finished.filter((t) => t.status === 'awarded');
+  const uncovered = (t: (typeof all)[number]) => t.lanes.filter((l) => !t.bids.some((b) => b.laneKey === l.key)).length;
+  const median = (xs: number[]) => {
+    if (!xs.length) return null;
+    const v = [...xs].sort((a, b) => a - b);
+    return v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
+  };
+  return {
+    open: open.length,
+    uncoveredLanes: open.reduce((n, t) => n + uncovered(t), 0),
+    dueSoonUncovered: Number.isFinite(now) ? open.filter((t) => uncovered(t) > 0 && t.dueAt >= now && t.dueAt - now <= 7 * D).length : 0,
+    finished: finished.length,
+    awarded: awarded.length,
+    awardedShare: finished.length ? awarded.length / finished.length : null,
+    medianCarriers: median(finished.map((t) => new Set(t.bids.map((b) => b.partyId)).size)),
+    medianDaysToAward: median(awarded.filter((t) => t.award && Number.isFinite(t.award.at) && t.award.at >= t.openedAt).map((t) => (t.award!.at - t.openedAt) / D)),
+  };
+}
+
+/** Quality/CAPA operator summary (#1838): recorded cases only, complete counts, no range. */
+export interface CapaSummary {
+  /** cases with no effectiveness check recorded yet */
+  awaitingCheck: number;
+  /** open actions past their due time */
+  overdueActions: number;
+  /** open actions due within 7 days, not already overdue */
+  dueSoonActions: number;
+  reviewed: number;
+  improved: number;
+  noClearChange: number;
+  worse: number;
+  /** median days from opening to the last closed action, over reviewed cases; null when none */
+  medianDaysToClose: number | null;
+}
+export function capaSummary(
+  cases: Iterable<{ openedAt: number; actions: readonly { dueAt: number; closedAt?: number }[]; review?: { before: { total: number; affected: number }; after: { total: number; affected: number } } }>,
+  now: number,
+): CapaSummary {
+  const all = [...cases];
+  const openActions = all.flatMap((c) => c.actions.filter((a) => a.closedAt == null));
+  const reviewed = all.filter((c) => c.review);
+  const verdicts = reviewed.map((c) => capaEffectiveness(c.review!.before, c.review!.after)?.change.verdict);
+  const spans = reviewed.flatMap((c) => {
+    const closed = c.actions.map((a) => a.closedAt).filter((t): t is number => t != null && Number.isFinite(t) && t >= c.openedAt);
+    return closed.length ? [(Math.max(...closed) - c.openedAt) / D] : [];
+  }).sort((a, b) => a - b);
+  return {
+    awaitingCheck: all.length - reviewed.length,
+    overdueActions: Number.isFinite(now) ? openActions.filter((a) => a.dueAt < now).length : 0,
+    dueSoonActions: Number.isFinite(now) ? openActions.filter((a) => a.dueAt >= now && a.dueAt - now <= 7 * D).length : 0,
+    reviewed: reviewed.length,
+    improved: verdicts.filter((v) => v === 'better').length,
+    noClearChange: verdicts.filter((v) => v === 'unclear' || v === 'few').length,
+    worse: verdicts.filter((v) => v === 'worse').length,
+    medianDaysToClose: spans.length ? (spans.length % 2 ? spans[(spans.length - 1) / 2] : (spans[spans.length / 2 - 1] + spans[spans.length / 2]) / 2) : null,
+  };
+}
+
 // ---------- measures ----------
 export interface Cell {
   value: number | null;
@@ -162,8 +513,8 @@ export interface Measure {
   format: (v: number) => string;
 }
 
-const sorted = (a: number[]) => [...a].sort((x, y) => x - y);
-const quant = (s: number[], p: number) => {
+const sorted = sortedNums;
+const quant = (s: ArrayLike<number>, p: number) => {
   if (!s.length) return NaN;
   const i = (s.length - 1) * p;
   const lo = Math.floor(i);
@@ -538,6 +889,19 @@ export const LEG_ADDED_DELAY: Measure = {
 
 /** Figures shown on the dashboard that are not computed per group of shipments. Same rule: one definition. */
 export const OTHER_DEFINITIONS: Record<string, { name: string; definition: string }> = {
+  warehouseExpectedWithoutReceipt: { name: 'Practice notices needing a receipt check', definition: 'For one practice warehouse customer, count simulated notices whose valid recorded expected time is before the workspace time and which have no recorded receipt and remain expected. Received and stored notices and missing or invalid times are excluded. This is a count of records, not proof goods or a vehicle are late; no sampling range applies.' },
+  warehouseStoredAge: { name: 'Stock age in locations (simulated)', definition: 'For one practice warehouse customer: count each pallet currently in a location by item and completed days since its recorded putaway: 0 to 30, 31 to 60, 61 to 90, or 91 or more days. Pallets at the dock, picked or dispatched are not in these counts. Missing or future putaway times are counted separately, never guessed. Counts cover the recorded practice stock, so there is no sampling range. Putaway age is not expiry or shelf life.' },
+  spotPoolSummary: { name: 'Spot pool summary', definition: 'Over every recorded spot offer: how many are open; how many open offers close within 4 hours with no bid recorded yet; and, over finished offers (awarded or cancelled), the share awarded, the median number of latest bids per offer, and the median hours from opening to award. Complete recorded counts, so no sampling range; practice bids in the sandbox are simulated and counted as recorded.' },
+  earlyPaySummary: { name: 'Early payment summary (simulated)', definition: 'Over every recorded early-payment request to the simulated lender in the sandbox: how many offers are waiting for a decision and, from the practice expiry view, how many expire within 24 hours on unpaid invoices outside a payment run; how many accepted requests the payment run has not repaid yet and their simulated advance total in INR; and, over finished requests (refused, expired, declined or settled), the share settled and the median lender fee as a share of the invoice net among finished requests that carried an offer. Complete recorded counts, so no sampling range; made-up terms, no money moves, and our own fee from a lender statement is never in it.' },
+  cargoInsuranceSummary: { name: 'Cargo insurance summary (simulated)', definition: 'Over every recorded cargo-insurance quote, policy and claim with the simulated partner in the sandbox: how many shipments hold a quote still valid with no policy bound yet; how many policies there are, how many are in force now and how many have ended, with the cover and premium totals in INR over the policies in force; and how many claims have been sent to the partner and their total amount in INR. Complete recorded counts, so no sampling range; the partner, its prices and policies are simulated, the OS never underwrites, holds premium or settles a claim, a claim sent is not a claim settled, and commission recorded from the partner\u2019s statement is never in it.' },
+  pageRecoveryOpen: { name: 'Open recovery requests', definition: 'The remaining amount asked on open recovery cases, in INR at the recorded rate. This is not money recovered or guaranteed. A complete recorded sum, so no sampling range applies.' },
+  claimsSummary: { name: 'Claims desk summary', definition: 'Over every recorded claim against a carrier: how many are open and, from the urgent list, how many have a notice or filing deadline within 3 days or missed; the total claimed and the total recovered on settled claims, in INR at the recorded rate; and, over finished claims (settled, rejected or withdrawn), the share settled, the recovered share of what settled claims asked, and the median days from opening to settlement. Complete recorded counts, so no sampling range; a deadline here is the recorded reminder, not legal advice.' },
+  dutyFinSummary: { name: 'Duty financing summary (simulated)', definition: 'Over the simulated duty assessments shown in the sandbox: how many the simulated lender makes a practice offer on (the same dutyOffer check as each row, so the summary and the rows never disagree), how many of those a person has requested, how many still wait, and how many get no practice offer; with the simulated duty total and illustrative fee total on the requested offers. Complete recorded counts, so no sampling range; requesting sends, borrows and pays nothing, and no margin, cost or revenue is in it.' },
+  brandReturnsSummary: { name: 'Brand returns summary', definition: 'Over every recorded brand return: how many wait for pickup and how many have a pickup booked but no check-in; over checked-in returns, the share graded A and the median days from request to check-in; and how many are recorded lost or damaged, their item value in INR, and how many of those have a carrier claim opened. Complete recorded counts, so no sampling range; a held refund or replacement message is not sent, and a claim opened is not a claim settled.' },
+  capaSummary: { name: 'Quality and CAPA summary', definition: 'Over every recorded quality case: how many still await an effectiveness check; how many open actions are overdue and how many fall due within 7 days; and, over cases a person has reviewed with before-and-after counts, how many improved, showed no clear change (including too few shipments to say) or got worse by the same effectiveness verdict each case shows, with the median days from opening to the last closed action. Complete recorded counts, so no sampling range; simulated practice cases are counted as recorded and their counts are not measured.' },
+  tenderSummary: { name: 'Lane tender summary', definition: 'Over every recorded lane tender: how many are open; how many lanes on open tenders have no bid recorded for that lane yet; how many open tenders are due within 7 days and still have such a lane; and, over finished tenders (awarded or cancelled), the share awarded, the median number of distinct carriers with a latest bid, and the median days from opening to award. Complete recorded counts, so no sampling range; practice bids in the sandbox are simulated and counted as recorded.' },
+  pageDeclinedTenders: { name: 'Tender refusals', definition: 'Recorded rejected tender responses by carrier in the last 90 days. Unanswered and expired tenders are not refusals. Complete recorded counts, so no sampling range applies.' },
+  pageShipmentChanges: { name: 'Shipment changes since yesterday', definition: 'Compare the shipment projection now with the event log as recorded 24 hours earlier: shipments added, removed and newly recorded as delivered. This is not every kind of change. Complete recorded counts, so no sampling range applies.' },
   agentAgreement: { name: 'Agreed with people in shadow', definition: 'In shadow mode an agent records what it would have done and shows nobody. Of the cases a person has since decided, the share they decided the same way, with its 95% range. Cases nobody has decided yet are left out. Agreement is not proof that either was right.' },
   agentTimeSaved: { name: 'Time saved by agents (estimate)', definition: 'For the last 30 days: each action an agent proposed that was carried out, times the minutes that kind of action is assumed to take a person. The assumption is stated on each job. The time a person spent deciding is not taken off, so it is the most it could be. An estimate, never added to a measured figure.' },
   checkerCaught: { name: 'Planted faults the Checker caught', definition: 'In the sandbox: faults of known kinds are planted in copies of the proposals the agents make from simulated work, and this is the share the Checker flags, with its 95% range. Copies of one proposal are alike, so the true range is wider. Simulated. It says how the rules do on these kinds of fault, not how often real proposals are wrong.' },
@@ -739,7 +1103,7 @@ const weekStart = (t: number) => {
   d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
   return d.getTime();
 };
-const dayFmt = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+const dayFmt = (t: number) => dateFormat('en-GB', { day: '2-digit', month: 'short' }).format(t);
 export const DIMENSIONS: Dimension[] = [
   { id: 'client', name: 'Client', key: (r) => r.s.plan.clientId, label: (k) => CLIENT[k]?.short ?? k },
   { id: 'lane', name: 'Lane', key: (r) => `${r.s.plan.origin}>${r.s.plan.destination}`, label: (k) => k.split('>').map(place).join(' → ') },
@@ -756,7 +1120,7 @@ export const DIMENSIONS: Dimension[] = [
       const d = new Date(r.deliveredAt);
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     },
-    label: (k) => new Date(`${k}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }),
+    label: (k) => dateFormat('en-GB', { month: 'short', year: 'numeric' }).format(new Date(`${k}-01T00:00:00`)),
     ordered: true,
   },
 ];
@@ -1139,7 +1503,7 @@ export function perRunMeasure(x: { id: string; name: string; unit: string; bette
       const b = bootMean(xs);
       return { value: xs.reduce((a, v) => a + v, 0) / xs.length, n: xs.length, ...(b ? { lo: b[0], hi: b[1] } : {}) };
     },
-    format: (v) => v.toLocaleString('en-IN', { maximumFractionDigits: 1 }),
+    format: (v) => numberFormat('en-IN', { maximumFractionDigits: 1 }).format(v),
   };
 }
 
@@ -1203,7 +1567,7 @@ export const SAID_DEFINITIONS = {
 // ---------- how a person usually decides (#1413) ----------
 export const HABIT_DEFINITION = {
   name: 'How often you chose this',
-  definition: 'Of your own decisions of one kind in the last 180 days, the share with this choice, with its 95% range. At most three from one day count. A decision made while the choice was already offered first counts only if you went against it. It is shown from 8 decisions on 3 different days, when at least 75% went one way and that is unlikely to be chance after allowing for every kind of decision looked at.',
+  definition: 'Of your own decisions of one kind in the last 180 days, the share with this choice, with its 95% range. At most three from one day count. A decision made while the choice was already offered first counts only if you went against it. It is shown from 8 decisions on 3 different days, when at least 75% went one way and that is unlikely to be chance after allowing for every kind of decision of that sort looked at.',
 };
 /** How one choice turned out against the others, from outcomes on record. The cases may differ, so it shows what followed, not why. */
 export function turnedOut(chosen: { good: number; n: number }, other: { good: number; n: number }): Verdict {

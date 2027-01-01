@@ -27,7 +27,8 @@ import { LiveSite } from './LiveSite';
 import { Btn, cx } from './bits';
 import { useUi } from './Shell';
 import { abs, day, rel, signedH } from './format';
-import { baseStyle, cssColour, mapMaxZoom, useMapExtras, useMapTheme, type TilesStatus } from './mapkit';
+import { baseStyle, mapMaxZoom, useMapExtras, useMapTheme, type TilesStatus } from './mapkit';
+import { cssColour } from './pagecolour';
 
 const SERIES = { ocean: '#257de0', air: '#f47230' } as const;
 const TONES: { id: LiveTone; label: string; dot: string; text: string }[] = [

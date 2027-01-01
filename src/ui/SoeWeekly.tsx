@@ -5,10 +5,11 @@ import { contractCostInr } from '@/kernel/metrics';
 import {
   ACTION_KINDS, ACTION_LABEL, DEFAULT_THRESHOLDS, DIMENSIONS, actionErrors, actionsFor,
   actualsFromShipments, bridge, carryIntoIbp, cycleOfWeek, decisionErrors, decisionsFor,
-  isoDay, plannedWeeks, practiceWeek, projectSoe, suggestedAction, weekKey,
-  type ActionKind, type BridgeCell, type Dimension, type SoeAction, type SoeDecision, type SoePlanLine,
+  filterSoeActions, isoDay, plannedWeeks, practiceWeek, projectSoe, suggestedAction, weekKey,
+  type ActionKind, type BridgeCell, type Dimension, type SoeAction, type SoeActionQueue, type SoeDecision, type SoePlanLine,
 } from '@/kernel/soe';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 // S&OE weekly bridge (#719): plan against actual by client, lane and site, gaps past threshold,
 // short-term actions with owners, the weekly review's decisions log, and what carries into the
@@ -63,6 +64,14 @@ export function SoeWeekly() {
   );
   const b = useMemo(() => bridge(state, week, shipmentActuals), [state, week, shipmentActuals]);
   const actions = actionsFor(state, week);
+  const [actionQueue, setActionQueue] = useState<SoeActionQueue>('all');
+  const queueOptions: readonly QueueOption<SoeActionQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: short-term actions still open past their due day', filterSoeActions(actions, 'attention', k.now).length],
+    ['open', 'Open', 'Queue: short-term actions still open', filterSoeActions(actions, 'open', k.now).length],
+    ['finished', 'Finished', 'Queue: short-term actions done or dropped', filterSoeActions(actions, 'finished', k.now).length],
+    ['all', 'All actions', 'Queue: every short-term action this week', filterSoeActions(actions, 'all', k.now).length],
+  ];
+  const shownActions = queueShown(actions, filterSoeActions(actions, actionQueue, k.now), queueOptions.map(([, , , count]) => count));
   const decisions = decisionsFor(state, week);
   const review = state.reviews.get(week);
   const allBridges = useMemo(
@@ -232,9 +241,10 @@ export function SoeWeekly() {
       <div className="mt-3 grid gap-2 lg:grid-cols-2">
         <section className="rounded-[4px] border border-line bg-raise p-3" aria-label="Short-term actions">
           <h2 className="text-section font-semibold">Short-term actions</h2>
-          {actions.length === 0 ? <p className="mt-1 text-muted">No actions agreed for this week yet.</p> : (
+          <QueueFilter options={queueOptions} value={actionQueue} onChange={setActionQueue} total={actions.length} shown={shownActions.length} groupLabel="Short-term actions queue" countTestId="soe-actions-queue-count" className="mt-2" />
+          {actions.length === 0 ? <p className="mt-1 text-muted">No actions agreed for this week yet.</p> : shownActions.length === 0 ? <p className="mt-1 text-muted">No action in this queue.</p> : (
             <ul className="mt-1 space-y-1">
-              {actions.map((a) => (
+              {shownActions.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-baseline gap-2">
                   <span className={cx(a.status !== 'open' && 'text-muted line-through')}>{ACTION_LABEL[a.kind]}: {a.title}</span>
                   <span className="text-muted">owner {a.owner} · due {isoDay(a.dueAt)} · {a.status}</span>

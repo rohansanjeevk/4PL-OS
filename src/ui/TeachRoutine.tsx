@@ -12,11 +12,13 @@ import { rateText } from '@/kernel/metrics';
 import { knowHow } from '@/kernel/knowhow';
 import { REASON_LABEL } from '@/kernel/precedent';
 import { MODE_LABEL } from '@/kernel/agents/contract';
-import { isStopped, modeOf } from '@/kernel/agents/book';
+import { filterTaughtRoutines, isStopped, modeOf, type TaughtRoutineQueue } from '@/kernel/agents/book';
 import { actionText, backtest, didAbout, FEW_CASES, MODE_WORD, pastCases, stepText, teachErrors, type Backtest } from '@/kernel/agents/taught';
-import { fromCases, readReply, routinePrompt } from '@/kernel/agents/taughtread';
+import { fromCases, readReply, routinePrompt, ruleReadRoutine } from '@/kernel/agents/taughtread';
+import { patternOffers } from '@/kernel/taughtpattern';
 import { CHECK_LABEL, deskFor, LAST_ONLY, LEG_MODES, MAX, projectRoutines, REASONS, SEVERITIES, stable, TAUGHT_ACTIONS, TRIGGERS, type Action, type ActionKind, type Check, type CheckKind, type Routine, type Step, type TaughtRoutine, type Trigger } from '@/kernel/agents/taughtlist';
 import { Btn, cx, Intro, PageHead, SectionHead, Stat } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { rel } from './format';
 
 const FIELD = 'h-8 min-w-0 rounded-control border border-line bg-panel px-2 text-[16px] sm:text-body';
@@ -43,7 +45,21 @@ export function TeachRoutine({ onDesk }: { onDesk: () => void }) {
   const [said, setSaid] = useState<string | null>(null);
   const editor = useRef<HTMLElement>(null);
   const taught = useMemo(() => [...projectRoutines(k.events).values()].reverse(), [k.events]);
+  const offers = useMemo(() => (k.role === 'viewer' ? [] : patternOffers(k.me, k.agentFacts(), k.now, people.map((p) => p.id))), [k.events, k.exceptions, k.me, k.now, k.role, people]); // eslint-disable-line react-hooks/exhaustive-deps
   const used = taught.filter((t) => !t.retired);
+  const [queue, setQueue] = useState<TaughtRoutineQueue>('all');
+  const usedRows = used.map((t) => ({ t, stopped: isStopped(k.agentBook, t.id), mode: modeOf(k.agentBook, t.id) }));
+  const queueOptions: QueueOption<TaughtRoutineQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: in-use routines needing a look'],
+      ['stopped', 'Stopped', 'Queue: in-use routines that are stopped'],
+      ['alone', 'Acts alone', 'Queue: in-use routines set to act alone'],
+      ['propose', 'Proposes', 'Queue: in-use routines that propose'],
+      ['shadow', 'Shadow or off', 'Queue: in-use routines in shadow or off'],
+      ['all', 'All in use', 'Queue: every routine in use'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterTaughtRoutines(usedRows, v).length]);
+  const shownUsed = queueShown(usedRows, filterTaughtRoutines(usedRows, queue), queueOptions.map((o) => o[3])).map((r) => r.t);
   const key = stable([form.on, form.steps]);
   const tested = test?.key === key ? test.b : null;
   const can = k.role !== 'viewer';
@@ -76,9 +92,10 @@ export function TeachRoutine({ onDesk }: { onDesk: () => void }) {
         const r = readReply(await readRoutine(routinePrompt(form.words)), form.words, people);
         open({ ...r.routine, words: form.words }, r.left);
       } catch (e) {
-        // no Claude, or it failed: the same steps, from the list
-        open({ ...form, steps: form.steps }, []);
-        setErr(`${e instanceof AiError && e.message ? `${e.message} ` : 'Claude is not available. '}Build the steps below from the list instead: it makes the same routine.`);
+        // no Claude, or it failed: the description read by fixed words, into the same lists
+        const r = ruleReadRoutine(form.words, people);
+        open({ ...r.routine, words: form.words }, r.left);
+        setErr(`${e instanceof AiError && e.message ? `${e.message} ` : 'Claude is not available. '}The steps below are rule-read from your words; check every one before testing, or build them from the list.`);
       }
     });
   const runTest = () =>
@@ -114,6 +131,16 @@ export function TeachRoutine({ onDesk }: { onDesk: () => void }) {
           A routine is made only from the triggers, checks and actions on a fixed list. It cannot send a message, contact a client or spend money.
         </Intro>
       </div>
+      {can && !shown && offers.map((o) => (
+        <section key={o.key} aria-label="A routine you could teach" className="mx-5 mt-3 max-w-[920px] rounded-card border border-line bg-raise p-3 shadow-rest">
+          <h2 className="text-body font-semibold">You handle {ruleName(o.trigger).toLowerCase()} the same way most times</h2>
+          <p className="mt-1 text-body text-muted">In {o.acted} of your last {o.cases} such cases{o.simulated ? ' (simulated)' : ''} you chose to {actionText(o.routine.steps[0].action, k.nameOf)}. Teach that as a routine? Nothing runs until you check the steps, test it on past cases and start it in shadow mode; anything to a carrier still waits for a person.</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <Btn kind="solid" onClick={() => open(o.routine)}>Show me the steps</Btn>
+            <Btn onClick={() => void k.record({ type: 'HABIT_SET', key: o.key, state: 'no' }, 'habit', `${k.me}:${o.key}:${Date.now()}`)}>No thanks</Btn>
+          </div>
+        </section>
+      ))}
       {said && <p role="status" className="mx-5 mt-3 rounded-card border border-line bg-raise px-3 py-2 text-body text-ok">{said}</p>}
       {!can ? (
         <p className="px-5 pt-4 text-body text-muted">Viewers can see the routines but not teach one.</p>
@@ -199,8 +226,11 @@ export function TeachRoutine({ onDesk }: { onDesk: () => void }) {
         {!used.length ? (
           <p className="px-5 text-body text-muted">No routine yet. Once started it appears here, and in Everyday work under the desk whose work it is.</p>
         ) : (
-          <ul className="space-y-2 px-5">
-            {used.map((t) => (
+          <>
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={used.length} shown={shownUsed.length} groupLabel="Filter routines in use by queue" className="px-5 pb-2" />
+            {!shownUsed.length && <p className="px-5 pb-2 text-body text-muted">No routines in this queue.</p>}
+            <ul className="space-y-2 px-5">
+              {shownUsed.map((t) => (
               <li key={t.id} className="max-w-[920px] rounded-card border border-line bg-raise p-3 shadow-rest" aria-label={t.routine.name}>
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                   <h3 className="text-body font-semibold">{t.routine.name}</h3>
@@ -219,8 +249,9 @@ export function TeachRoutine({ onDesk }: { onDesk: () => void }) {
                   </div>
                 )}
               </li>
-            ))}
-          </ul>
+              ))}
+            </ul>
+          </>
         )}
         {taught.length > used.length && <p className="px-5 pt-2 text-small text-muted">Out of use: {taught.filter((t) => t.retired).slice(0, 8).map((t) => `${t.routine.name} (${rel(t.retired!.at, k.now)}${t.retired!.replacedBy ? ', replaced' : ''})`).join(', ')}.</p>}
       </section>

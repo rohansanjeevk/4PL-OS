@@ -15,12 +15,15 @@ import {
   STATE_LABEL,
   TEAM_KEY_WARNING,
   daysLeft,
+  filterFeedKeys,
   keyState,
   newKeyErrors,
   type FeedKey,
+  type FeedKeyQueue,
   type FeedKeyScope,
 } from '@/kernel/feedkeys';
 import { Btn, cx, Waiting } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { abs } from './format';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -187,6 +190,7 @@ export function FeedKeys() {
   const [keys, setKeys] = useState<FeedKey[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [made, setMade] = useState<{ key: string; name: string; url: string | null } | null>(null);
+  const [queue, setQueue] = useState<FeedKeyQueue>('all');
   const fks = k.feedKeys;
   const show = !!fks && k.isAdmin;
   const load = useCallback(async () => {
@@ -211,6 +215,15 @@ export function FeedKeys() {
   }, [show, fks]);
   if (!show || !fks) return null;
   const teamUrl = fks.feedUrl();
+  const queueOptions: readonly QueueOption<FeedKeyQueue>[] = [
+    ['working', 'Working', 'Queue: still valid', keys ? filterFeedKeys(keys, 'working', k.now).length : 0],
+    ['expiring', 'Expiring soon', 'Queue: ending within a month', keys ? filterFeedKeys(keys, 'expiring', k.now).length : 0],
+    ['never', 'Never used', 'Queue: untouched', keys ? filterFeedKeys(keys, 'never', k.now).length : 0],
+    ['expired', 'Expired', 'Queue: lapsed', keys ? filterFeedKeys(keys, 'expired', k.now).length : 0],
+    ['revoked', 'Revoked', 'Queue: withdrawn', keys ? filterFeedKeys(keys, 'revoked', k.now).length : 0],
+    ['all', 'All keys', 'Queue: every entry', keys ? filterFeedKeys(keys, 'all', k.now).length : 0],
+  ];
+  const shown = keys ? queueShown(keys, filterFeedKeys(keys, queue, k.now), queueOptions.map(([, , , count]) => count)) : [];
   return (
     <section aria-label="Feed keys" className="mt-5">
       <h2 className="text-[13px] font-semibold">Feed keys for Power BI</h2>
@@ -255,7 +268,13 @@ export function FeedKeys() {
       {err && <p className="mt-1 text-[12px] text-red">{err}</p>}
       {keys ? (
         keys.length ? (
-          <table className="mt-2 w-full text-[12.5px]" aria-label="Feed keys">
+          <>
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={keys.length} shown={shown.length} groupLabel="Feed key queue" countTestId="feed-keys-queue-count" />
+            {shown.length === 0 ? (
+              <p className="mt-2 text-[12px] text-muted">No feed keys in this queue.</p>
+            ) : (
+              <div className="scroll-x">
+                <table className="mt-2 w-full text-[12.5px]" aria-label="Feed keys">
             <thead>
               <tr className="text-left text-[11.5px] text-muted">
                 <th className="py-1 pr-3 font-normal">Name</th>
@@ -268,11 +287,14 @@ export function FeedKeys() {
               </tr>
             </thead>
             <tbody>
-              {keys.map((fk) => (
+              {shown.map((fk) => (
                 <KeyRow key={fk.id} fk={fk} now={k.now} onChange={load} />
               ))}
             </tbody>
-          </table>
+                </table>
+              </div>
+            )}
+          </>
         ) : (
           <p className="mt-2 text-[12px] text-muted">No feed keys yet.</p>
         )

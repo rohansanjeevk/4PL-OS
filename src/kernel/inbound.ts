@@ -164,7 +164,7 @@ export function projectInbound(events: readonly Ev[]): Map<string, PoState> {
   return m;
 }
 export type LineStatus = 'shipped' | 'on track' | 'late' | 'no word';
-export function lineStatus(l: LineState, now: number, transitDays = TRANSIT_DAYS): { status: LineStatus; expectedAt?: number; gapD?: number } {
+export function lineStatus(l: Pick<LineState, 'dueAt' | 'qty' | 'qtyShipped' | 'readyAt'>, now: number, transitDays = TRANSIT_DAYS): { status: LineStatus; expectedAt?: number; gapD?: number } {
   if (l.qtyShipped != null && l.qtyShipped >= l.qty) return { status: 'shipped', ...(l.readyAt ? { expectedAt: l.readyAt + transitDays * D } : {}) };
   if (l.readyAt != null) {
     const expectedAt = Math.max(l.readyAt, now) + transitDays * D;
@@ -174,6 +174,26 @@ export function lineStatus(l: LineState, now: number, transitDays = TRANSIT_DAYS
   if (now > l.dueAt) return { status: 'late', gapD: Math.round(((now - l.dueAt) / D) * 10) / 10 };
   return { status: 'no word' };
 }
+/** Purchase-order queues (#1870): a purchase order sits in a queue when one of its lines shows that
+ *  status, read through lineStatus so queue and row agree. Needs attention is a late line or a line
+ *  with no word yet; on track or shipped means every line is one of those, so it never overlaps
+ *  needs attention. The narrower queues overlap on purpose. */
+export type InboundQueue = 'attention' | 'late' | 'silent' | 'moving' | 'all';
+export function filterInboundPos<T extends { lines: readonly Pick<LineState, 'dueAt' | 'qty' | 'qtyShipped' | 'readyAt'>[] }>(
+  pos: readonly T[],
+  queue: InboundQueue,
+  now: number,
+): T[] {
+  const has = (p: T, status: LineStatus) => p.lines.some((l) => lineStatus(l, now).status === status);
+  switch (queue) {
+    case 'late': return pos.filter((p) => has(p, 'late'));
+    case 'silent': return pos.filter((p) => has(p, 'no word'));
+    case 'attention': return pos.filter((p) => has(p, 'late') || has(p, 'no word'));
+    case 'moving': return pos.filter((p) => p.lines.length > 0 && !has(p, 'late') && !has(p, 'no word'));
+    case 'all': return [...pos];
+  }
+}
+
 /** Lines not shipped in full that will miss their due date, worst first: what stock at risk adds for goods not yet shipped. */
 export function lateInboundLines(pos: Map<string, PoState>, now: number, client?: string) {
   const out: { po: PoState; line: LineState; gapD: number; expectedAt?: number }[] = [];

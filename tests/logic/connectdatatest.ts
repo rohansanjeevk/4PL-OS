@@ -49,6 +49,10 @@ ok('an afternoon time stays in the afternoon', readDate('18/12/2026 2:30 PM').is
 ok('Excel day numbers', readDate('46374').iso === '2026-12-18' && readDate('46374.5').iso === '2026-12-18 12:00', JSON.stringify(readDate('46374.5')));
 ok('nonsense and impossible dates are not read', !readDate('31/02/2026').iso && !readDate('next week').iso && !readDate('18/12/2026 or 19').iso);
 ok('a column that contradicts itself is mixed', dateStyle([{ row: 2, v: '13/04/2026' }, { row: 3, v: '04/13/2026' }]).state === 'mixed');
+const sourceDates = { headers: ['Date'], headerRow: 1, rows: [['Date'], ['13/04/2026'], ['03/04/2026']], skipped: [], records: 2 };
+const autoDates = cleanRows(sourceDates, { date: 'Date' }, { dates: ['date'], numbers: [] }, {});
+const savedDates = cleanRows(sourceDates, { date: 'Date' }, { dates: ['date'], numbers: [] }, { 'date:Date': 'mdy' });
+ok('a saved source date order takes precedence for ambiguous cells', autoDates.rows[2][0] === '2026-04-03' && savedDates.rows[2][0] === '2026-03-04' && savedDates.rows[1][0] === '2026-04-13');
 ok('numbers as written in India, the US and Europe', plainNumber('1,23,456') === 123456 && plainNumber('8,400.5') === 8400.5 && plainNumber('8.400,50') === 8400.5 && plainNumber('12,5') === 12.5 && plainNumber('8.400', true) === 8400);
 ok('units named, and "ton" left open', unitIn('Gross Wt (KGS)') === 'kg' && unitIn('12.5MT') === 't' && unitIn('18000lbs') === 'lb' && unitIn('Weight (tons)') === undefined);
 ok('modes', modeOf('FCL') === 'ocean' && modeOf('Air Freight') === 'air' && modeOf('FTL') === 'road' && modeOf('By Rail') === 'rail' && modeOf('Express') === undefined);

@@ -1,12 +1,13 @@
+import { rateMoney } from '@/kernel/intl';
 import { describe, example } from '@/kernel/freetime';
 import { useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { AiError, getSample } from '@/kernel/ai';
 import { readContractWithClaude, readPdf } from '@/kernel/aitasks';
-import { SAMPLE_CONTRACT, draftCards, readByRules, verify, type Reading, type Term } from '@/kernel/contract';
+import { SAMPLE_CONTRACT, draftCards, filterTerms, readByRules, verify, type Reading, type Term, type TermQueue } from '@/kernel/contract';
 import { LOC, LOCATIONS, PARTIES, PARTY } from '@/kernel/ref';
-import { money } from '@/kernel/audit';
 import { Btn, cx, Waiting } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 const toDay = (t?: number) => (t == null ? '' : new Date(t).toISOString().slice(0, 10));
 const fromDay = (v: string, end = false) => (v ? Date.parse(`${v}T00:00:00Z`) + (end ? 864e5 - 1 : 0) : undefined);
@@ -21,6 +22,7 @@ export function ContractReader({ onClose }: { onClose: () => void }) {
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [off, setOff] = useState<Set<string>>(new Set());
+  const [queue, setQueue] = useState<TermQueue>('all');
   const [choose, setChoose] = useState<{ partyId?: string; from?: string; to?: string; validFrom?: number; validTo?: number }>({});
   const [done, setDone] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -48,6 +50,7 @@ export function ContractReader({ onClose }: { onClose: () => void }) {
     if (!text.trim()) return;
     setDone(null);
     setOff(new Set());
+    setQueue('all');
     setChoose({});
     if (how === 'claude') {
       setBusy('Claude is reading the contract…');
@@ -65,6 +68,13 @@ export function ContractReader({ onClose }: { onClose: () => void }) {
     setReading(verify(text, readByRules(text)));
   };
   const terms = useMemo(() => (reading ? reading.terms.filter((t) => !off.has(t.id)) : []), [reading, off]);
+  const termOptions: readonly QueueOption<TermQueue>[] = [
+    ['money', 'Money', 'Queue: contract terms about money', reading ? filterTerms(reading.terms, 'money').length : 0],
+    ['freetime', 'Free time', 'Queue: contract terms about free time', reading ? filterTerms(reading.terms, 'freetime').length : 0],
+    ['parties', 'Who, where and when', 'Queue: contract terms about who, where and when', reading ? filterTerms(reading.terms, 'parties').length : 0],
+    ['all', 'All terms', 'Queue: every contract term read', reading?.terms.length ?? 0],
+  ];
+  const shownTerms = queueShown(reading?.terms ?? [], reading ? filterTerms(reading.terms, queue) : [], termOptions.map((o) => o[3]));
   const draft = useMemo(() => draftCards(terms, choose, k.rateCards), [terms, choose, k.rateCards]);
   const found = {
     partyId: terms.find((t) => t.kind === 'carrier')?.partyId,
@@ -131,6 +141,11 @@ export function ContractReader({ onClose }: { onClose: () => void }) {
           <h3 className="text-[13px] font-semibold">
             {reading.terms.length} terms read {reading.by === 'claude' ? 'by Claude, each checked against the text' : 'by the rule-based reader'}
           </h3>
+          <QueueFilter options={termOptions} value={queue} onChange={setQueue} total={reading.terms.length} shown={shownTerms.length} groupLabel="Contract term queue" className="mt-1.5" />
+          {!shownTerms.length ? (
+            <p className="mt-1.5 text-[12.5px] text-muted">No terms in this queue.</p>
+          ) : (
+          <div className="overflow-x-auto">
           <table className="mt-1.5 w-full border-collapse text-[12.5px]">
             <thead>
               <tr className="text-[11.5px] text-muted">
@@ -140,7 +155,7 @@ export function ContractReader({ onClose }: { onClose: () => void }) {
               </tr>
             </thead>
             <tbody>
-              {reading.terms.map((t) => (
+              {shownTerms.map((t) => (
                 <tr key={t.id} className={cx('align-top', off.has(t.id) && 'opacity-50')}>
                   <td className="border-b border-line2 px-2 py-1.5">
                     <input type="checkbox" checked={!off.has(t.id)} onChange={(e) => setOff((s) => { const n = new Set(s); if (e.target.checked) n.delete(t.id); else n.add(t.id); return n; })} aria-label={`Use ${t.label}`} className="h-4 w-4 accent-[var(--ink)]" />
@@ -153,6 +168,8 @@ export function ContractReader({ onClose }: { onClose: () => void }) {
               ))}
             </tbody>
           </table>
+          </div>
+          )}
           {reading.unclear.length > 0 && (
             <>
               <h3 className="mt-3 text-[13px] font-semibold">Not turned into terms ({reading.unclear.length})</h3>
@@ -214,7 +231,7 @@ export function ContractReader({ onClose }: { onClose: () => void }) {
                   </span>{' '}
                   <span className="text-muted">
                     · version {c.version}
-                    {c.version > 1 ? ' (replaces the current card)' : ''} · {Object.entries(c.base).map(([e, v]) => `${money(v, c.ccy)} per ${e === '*' ? c.basis : e}`).join(', ')}
+                    {c.version > 1 ? ' (replaces the current card)' : ''} · {Object.entries(c.base).map(([e, v]) => `${rateMoney(v, c.ccy)} per ${e === '*' ? c.basis : e}`).join(', ')}
                     {c.charges.length ? ` · ${c.charges.length} surcharge${c.charges.length === 1 ? '' : 's'}` : ''}
                     {c.containerTerms?.map(t => <span key={describe(t)}> · {describe(t)}</span>)}
                     {c.demurrage ? ` · demurrage ${c.demurrage.freeDays} days free` : ''}

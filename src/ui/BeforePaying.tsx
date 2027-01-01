@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { PARTY } from '@/kernel/ref';
 import { money, withArchived } from '@/kernel/audit';
-import { payBoard, toEnter, type PayRow } from '@/kernel/beforepaying';
+import { filterPayRows, payBoard, toEnter, type PayQueue, type PayRow } from '@/kernel/beforepaying';
 import { BEFORE_PAYING, beforePaying } from '@/kernel/metrics';
 import { projectPay } from '@/kernel/payables';
 import { publishedLately } from '@/kernel/financeaudit';
@@ -31,8 +31,12 @@ export function BeforePaying({ onOpen, onComplete }: { onOpen: (invoiceId: strin
   const f = beforePaying(board.rows, k.now);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
-  const of = (o: PayRow['outcome']) => board.rows.filter((r) => r.outcome === o);
-  const agrees = of('agrees');
+  const [queue, setQueue] = useState<PayQueue>('all');
+  const waiting = board.rows.filter((r) => r.outcome !== 'decided');
+  const shown = filterPayRows(board.rows, queue, k.now);
+  const of = (o: PayRow['outcome']) => shown.filter((r) => r.outcome === o);
+  // the filter changes only which rows are shown; approving still covers every invoice that agrees
+  const agrees = board.rows.filter((r) => r.outcome === 'agrees');
   const mine = agrees.filter((r) => publishedLately(r.invoice!, k.me, k.now));
   // a credit note is matched to its dispute, not paid
   const payable = agrees.filter((r) => r.invoice!.total > 0 && !mine.includes(r));
@@ -115,10 +119,32 @@ export function BeforePaying({ onOpen, onComplete }: { onOpen: (invoiceId: strin
         </Empty>
       ) : (
         <div className="pb-6">
+          {waiting.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1 px-5 pt-3" role="group" aria-label="Invoices queue">
+              {(
+                [
+                  ['attention', 'Needs attention', 'Queue: invoices needing a look before paying'],
+                  ['pastdue', 'Past due', 'Queue: invoices past their due day'],
+                  ['duesoon', 'Due within a week', 'Queue: invoices due within a week'],
+                  ['later', 'Due later', 'Queue: invoices due after a week'],
+                  ['nodue', 'No due date', 'Queue: invoices with no due day yet'],
+                  ['all', 'All invoices', 'Queue: every invoice waiting'],
+                ] as [PayQueue, string, string][]
+              ).map(([val, label, aria]) => (
+                <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                  {label}
+                </button>
+              ))}
+              <span className="ml-2 text-[12px] text-muted" data-testid="pay-queue-count">
+                {shown.filter((r) => r.outcome !== 'decided').length} of {waiting.length} shown
+              </span>
+            </div>
+          )}
+          {waiting.length > 0 && shown.every((r) => r.outcome === 'decided') && <p className="px-5 pt-2 text-muted">No invoice in this queue.</p>}
           <Group id="arrived" title="Arrived, not checked yet" rows={of('arrived')} row={row} />
           <Group id="doubtful" title="In doubt" rows={of('doubtful')} row={row} />
           <Group id="cannot" title="Cannot be checked" rows={of('cannot')} row={row} />
-          <Group id="agrees" title="Agrees with the contract" rows={agrees} row={row} />
+          <Group id="agrees" title="Agrees with the contract" rows={of('agrees')} row={row} />
           {board.copies.length > 0 && (
             <section data-testid="pay-copies">
               <SectionHead title="Copies" note="Not counted, and never paid twice" />

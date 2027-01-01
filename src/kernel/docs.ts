@@ -217,6 +217,14 @@ export interface Mismatch {
   evidence: string;
   decided?: { right: 'document' | 'booking'; by: string; at: number; note?: string };
 }
+/** The queues the Documents differences list can be filtered to (#1888): to settle is not yet
+ *  decided, in the same meaning the header count uses; settled carries a person’s decision.
+ *  Filtering changes only what is shown; it never settles a difference or edits a document. */
+export type MismatchQueue = 'to-settle' | 'settled' | 'all';
+export function filterMismatches<T extends Pick<Mismatch, 'decided'>>(list: readonly T[], queue: MismatchQueue): T[] {
+  if (queue === 'all') return [...list];
+  return list.filter((m) => (queue === 'settled') === !!m.decided);
+}
 const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !['pvt', 'ltd', 'limited', 'private', 'gmbh', 'inc', 'llc', 'the', 'and', 'co'].includes(w));
 /** Trade words many companies share; agreeing only on one of these says nothing about which company it is (#479). */
 const GENERIC = new Set([

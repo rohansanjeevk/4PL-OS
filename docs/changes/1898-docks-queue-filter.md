@@ -1,0 +1,3 @@
+## Docks: filter the book-or-move list by queue (#1898)
+
+The Docks “To book and to move” list now filters to to-book, to-move, moves needing their own approval at a client’s own site, or all, with an N of M shown count and an empty-queue message; the filter row wraps on a phone, its buttons are taller there, and the table scrolls sideways there. The rule is defined once in `kernel/docks.ts` (`filterProposals`), using the same kind and client-site meanings the bulk book/move actions already use (they now count through it), so queues and actions never disagree. No metrics or README change; no new events; booking, moving and gate rules are unchanged, and nothing is recorded from the filter.

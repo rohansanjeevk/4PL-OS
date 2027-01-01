@@ -136,6 +136,18 @@ export function notesFor(notes: Map<string, Note>, target: NoteTarget): Note[] {
   return [...notes.values()].filter((n) => n.target.kind === target.kind && n.target.id === target.id).sort((a, b) => a.at - b.at);
 }
 
+export type NoteQueue = 'attention' | 'mentions' | 'edited' | 'all';
+
+/** The Team notes list queue filter (#2008, part of #564): needs attention is a note that mentions me and I
+ *  have not seen yet (the same facts the note row highlights), mentions is any note mentioning someone, edited
+ *  is a note with an earlier version. Defined once here so filter and rows never disagree. */
+export function filterNotes<T extends Pick<Note, 'by' | 'mentions' | 'editedAt' | 'openedBy'>>(list: readonly T[], queue: NoteQueue, me: string): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'attention') return list.filter((n) => n.by !== me && n.mentions.includes(me) && !n.openedBy.has(me));
+  if (queue === 'mentions') return list.filter((n) => n.mentions.length > 0);
+  return list.filter((n) => n.editedAt != null);
+}
+
 /** The notes that mention a person, newest first. `unopened` keeps only those they have not opened yet: what My
  *  work shows, and what the alerts inbox (#378) can read. A note edited to drop the person no longer counts. */
 export function mentionsFor(notes: Map<string, Note>, userId: string, opts: { unopened?: boolean } = {}): Note[] {

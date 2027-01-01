@@ -24,13 +24,15 @@ import type { ShipmentState } from './types';
 import type { Ccy } from './orders';
 import type { DockState } from './docks';
 import { sacFor, type InvoiceLineOut } from './billing';
-import { exactMoney } from './intl';
+import { exactMoney, numberFormat, rateMoney } from './intl';
 import { CHARGE_LABEL, conv, type ChargeCode, type InvoiceState, type RateCard } from './audit';
 import { canonicalRef } from './ref';
 import type { FamilyId } from './eventfamily';
 
 const H = 36e5;
 const D = 864e5;
+// kept once (#1472): the tonne extra is written for every road leg a card prices
+const tonneFormat = numberFormat('en-IN', { maximumFractionDigits: 3 });
 const IST = 5.5 * H;
 
 // ---------- the contract terms ----------
@@ -148,6 +150,21 @@ export function projectPlaceDiesel(events: Iterable<{ type: string; actor: strin
   return m;
 }
 export const dieselFor = (prices: Map<number, DieselPrice>, t: number) => prices.get(weekStart(t));
+/** Which diesel weeks the list shows (#1992, part of #564). */
+export type DieselQueue = 'rose' | 'fell' | 'steady' | 'all';
+/** The weeks in one queue, each compared with the previous recorded week — not the previous calendar
+ *  week, so a missing week invents no movement. The first recorded week has nothing to compare with
+ *  and sits in steady; rose, fell and steady partition the list. The order given is kept. */
+export function filterDieselWeeks<T extends Pick<DieselPrice, 'inrPerL' | 'weekStart'>>(weeks: T[], queue: DieselQueue): T[] {
+  if (queue === 'all') return weeks;
+  const byWeek = [...weeks].sort((a, b) => a.weekStart - b.weekStart);
+  const move = new Map<number, DieselQueue>();
+  byWeek.forEach((w, i) => {
+    const prev = byWeek[i - 1];
+    move.set(w.weekStart, !prev || w.inrPerL === prev.inrPerL ? 'steady' : w.inrPerL > prev.inrPerL ? 'rose' : 'fell');
+  });
+  return weeks.filter((w) => move.get(w.weekStart) === queue);
+}
 /** The diesel price for a leg priced ahead (#1390): the week's own price, or, when that week has none yet and has not
  *  passed by `now`, the latest earlier price on record, flagged as an estimate. A week that has passed never borrows a
  *  price: the freight audit judges it only on that week's own price. */
@@ -234,14 +251,14 @@ export function extrasFor(card: RateCard, s: ShipmentState, leg: Leg, gates: Map
   const out: ExtrasOut = { expected: [], missing: [] };
   for (const x of card.extras ?? []) {
     const name = CHARGE_LABEL[x.code] ?? x.code;
-    const head = `Contract extra v${card.version}: ${name} ${exactMoney(x.rate, x.ccy, 4)} ${EXTRA_UNIT_LABEL[x.unit]}`;
+    const head = `Contract extra v${card.version}: ${name} ${rateMoney(x.rate, x.ccy)} ${EXTRA_UNIT_LABEL[x.unit]}`;
     if (x.unit === 'shipment') out.expected.push({ code: x.code, amount: x.rate, ccy: x.ccy, why: head });
     else if (x.unit === 'container') {
       // less than a container load has no container of its own (`units` 0), so a per-container charge does not apply (#1034)
       if (units > 0) out.expected.push({ code: x.code, amount: Math.round(x.rate * units * 100) / 100, ccy: x.ccy, why: `${head}${units > 1 ? ` × ${units}` : ''}${x.note ? ` (${x.note})` : ''}` });
     } else if (x.unit === 'tonne') {
       const t = s.plan.weightKg / 1000;
-      out.expected.push({ code: x.code, amount: Math.round(x.rate * t * 100) / 100, ccy: x.ccy, why: `${head} × ${t.toLocaleString('en-IN', { maximumFractionDigits: 3 })} t` });
+      out.expected.push({ code: x.code, amount: Math.round(x.rate * t * 100) / 100, ccy: x.ccy, why: `${head} × ${tonneFormat.format(t)} t` });
     } else if (x.unit === 'stop') {
       const n = Number(leg.details?.stops);
       if (!Number.isFinite(n) || n < 1) {
@@ -265,13 +282,19 @@ export function extrasFor(card: RateCard, s: ShipmentState, leg: Leg, gates: Map
   return out;
 }
 
-/** What a card allows, in words, for the audit's "no contract basis" evidence. */
+/** What a card allows, in words, for the audit's "no contract basis" evidence. Kept per card (#1472):
+ *  legContract asks for it on every leg the card prices. */
+const allowedWords = new WeakMap<object, { version: number; charges: unknown; fuel: unknown; extras: unknown; text: string }>();
 export function allowedText(card: Pick<RateCard, 'version' | 'charges' | 'fuel' | 'extras'>): string {
+  const kept = allowedWords.get(card);
+  if (kept && kept.version === card.version && kept.charges === card.charges && kept.fuel === card.fuel && kept.extras === card.extras) return kept.text;
   const names = new Set<string>(['base freight']);
   if (card.fuel) names.add('a fuel surcharge by its diesel clause');
   for (const c of card.charges) if (!(card.fuel && c.code === 'FUEL')) names.add((CHARGE_LABEL[c.code] ?? c.code).toLowerCase());
   for (const x of card.extras ?? []) names.add(`${(CHARGE_LABEL[x.code] ?? x.code).toLowerCase()} ${EXTRA_UNIT_LABEL[x.unit]}${x.freeH != null ? ` (${x.freeH} h free)` : ''}`);
-  return `rate card v${card.version} allows ${[...names].join(', ')}`;
+  const text = `rate card v${card.version} allows ${[...names].join(', ')}`;
+  allowedWords.set(card, { version: card.version, charges: card.charges, fuel: card.fuel, extras: card.extras, text });
+  return text;
 }
 
 // ---------- diesel prices from a sheet ----------

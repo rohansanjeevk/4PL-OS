@@ -10,9 +10,10 @@ import { DUTIES } from '@/kernel/agents/registry';
 import { SHARED_ON_LIVE, sharedLimit, sharedParts } from '@/kernel/sharedlimit';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { KIND_LABEL } from '@/kernel/outreach';
-import { askRule, changeLine, proveWorstDay, RULES_ASKED, rupees, settingsOf, stepText, withChange, worstDay, type Channel, type ExposureChange, type ExposureSettings, type Proof } from '@/kernel/exposure';
+import { askRule, changeLine, filterChannels, proveWorstDay, RULES_ASKED, rupees, settingsOf, stepText, withChange, worstDay, type Channel, type ChannelQueue, type ExposureChange, type ExposureSettings, type Proof } from '@/kernel/exposure';
 import { Def } from './Explore';
 import { Btn, Chevron, cx, SectionHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { rel } from './format';
 
 function useSettings(): ExposureSettings {
@@ -161,14 +162,27 @@ function Detail({ s }: { s: ExposureSettings }) {
   }, [s]);
   const [amount, setAmount] = useState('100000');
   const inr = Math.max(0, Number(amount) || 0);
+  const [queue, setQueue] = useState<ChannelQueue>('all');
+  const queueOptions: readonly QueueOption<ChannelQueue>[] = [
+    ['unearned', 'Not earned yet', 'Queue: parts that have not earned acting alone', filterChannels(w.channels, 'unearned', earned).length],
+    ['spends', 'Spends money', 'Queue: parts that may spend money alone', filterChannels(w.channels, 'spends', earned).length],
+    ['free', 'Spends nothing', 'Queue: parts that spend nothing alone', filterChannels(w.channels, 'free', earned).length],
+    ['earned', 'Earned', 'Queue: parts that have earned acting alone', filterChannels(w.channels, 'earned', earned).length],
+    ['all', 'All', 'Queue: every part that may act alone', filterChannels(w.channels, 'all', earned).length],
+  ];
+  const shown = queueShown(w.channels, filterChannels(w.channels, queue, earned), queueOptions.map(([, , , count]) => count));
   const stepOf = (c: Channel) => w.own.find((x) => x.id === c.id);
   return (
     <div className="mt-1 grid gap-x-8 gap-y-4 lg:grid-cols-2">
       <div>
         <h3 className="font-semibold">What may act alone</h3>
         {!w.channels.length && <p className="mt-1 text-muted">Nothing. Every job proposes and a person decides, or its limits are at zero.</p>}
+        {w.channels.length > 0 && (
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={w.channels.length} shown={shown.length} groupLabel="What may act alone queue" countTestId="exposure-queue-count" className="mt-1" />
+        )}
+        {w.channels.length > 0 && shown.length === 0 && <p className="mt-1 text-muted">Nothing in this queue.</p>}
         <ul className="mt-1 space-y-2" aria-label="What may act alone">
-          {w.channels.map((c) => {
+          {shown.map((c) => {
             const step = stepOf(c);
             return (
               <li key={c.id}>

@@ -4,8 +4,9 @@
 // the admin closes it, and is never stored or shown again.
 import { useCallback, useEffect, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { keyNameErrors, SENSOR_KEY_SHOWN_ONCE, type SensorKey } from '@/kernel/sensorlinks';
+import { filterSensorKeys, keyNameErrors, SENSOR_KEY_SHOWN_ONCE, type SensorKey, type SensorKeyQueue } from '@/kernel/sensorlinks';
 import { Btn } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { abs } from './format';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -19,6 +20,7 @@ export function SensorKeys() {
   const [made, setMade] = useState<{ key: string; name: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [queue, setQueue] = useState<SensorKeyQueue>('all');
   const load = useCallback(async () => {
     if (!api) return;
     try {
@@ -33,6 +35,13 @@ export function SensorKeys() {
   }, [api, k.isAdmin, load]);
   if (!api || !k.isAdmin) return null;
   const url = api.ingestUrl();
+  const queueOptions: readonly QueueOption<SensorKeyQueue>[] = [
+    ['active', 'Active', 'Queue: active sensor keys', keys ? filterSensorKeys(keys, 'active').length : 0],
+    ['never', 'Never used', 'Queue: sensor keys never used', keys ? filterSensorKeys(keys, 'never').length : 0],
+    ['revoked', 'Revoked', 'Queue: revoked sensor keys', keys ? filterSensorKeys(keys, 'revoked').length : 0],
+    ['all', 'All keys', 'Queue: every sensor key', keys ? filterSensorKeys(keys, 'all').length : 0],
+  ];
+  const shown = keys ? queueShown(keys, filterSensorKeys(keys, queue), queueOptions.map(([, , , count]) => count)) : [];
   const make = async () => {
     const e = keyNameErrors(name);
     if (e.length) return setErr(e.join(' '));
@@ -73,6 +82,11 @@ export function SensorKeys() {
       </div>
       {err && <p className="mt-1 text-[12px] text-red">{err}</p>}
       {keys && keys.length > 0 && (
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={keys.length} shown={shown.length} groupLabel="Sensor keys queue" countTestId="sensor-keys-queue-count" />
+      )}
+      {keys && keys.length > 0 && shown.length === 0 && <p className="mt-1 text-[12px] text-muted">No keys in this queue.</p>}
+      {shown.length > 0 && (
+        <div className="scroll-x">
         <table className="mt-2 w-full text-[12.5px]">
           <thead>
             <tr className="text-left text-muted">
@@ -83,7 +97,7 @@ export function SensorKeys() {
             </tr>
           </thead>
           <tbody>
-            {keys.map((x) => (
+            {shown.map((x) => (
               <tr key={x.id} className="border-t border-line2">
                 <td className="py-1">{x.name}</td>
                 <td>{abs(x.createdAt)}</td>
@@ -111,6 +125,7 @@ export function SensorKeys() {
             ))}
           </tbody>
         </table>
+        </div>
       )}
       {keys && keys.length === 0 && <p className="mt-1 text-[12px] text-muted">No keys yet.</p>}
     </section>

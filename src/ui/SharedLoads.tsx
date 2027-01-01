@@ -9,9 +9,10 @@ import { fmtKg } from '@/kernel/carbon';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { profileLabel } from '@/kernel/lanes';
 import { projectInstructions } from '@/kernel/instructions';
-import { approvalErrors, clientShare, findSharedLoads, optedOut, projectSharedLoads, RULE_LABEL, sharedOffers, SPLIT_RULES, stepErrors, WINDOW_D, type PoolState, type SharedPool, type SplitRule } from '@/kernel/sharedloads';
+import { approvalErrors, clientShare, filterSharedPools, findSharedLoads, optedOut, projectSharedLoads, RULE_LABEL, sharedOffers, SPLIT_RULES, stepErrors, WINDOW_D, type PoolState, type SharedPool, type SharedPoolQueue, type SplitRule } from '@/kernel/sharedloads';
 import { PARTY } from '@/kernel/ref';
 import { Btn, cx, Empty, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { abs } from './format';
 import { useAgreed } from './useAgreed';
 import { Def } from './Explore';
@@ -31,6 +32,18 @@ export function SharedLoadsView() {
   const found = useMemo(() => findSharedLoads(k.orders.values(), k.cards, Date.now(), ctx), [k.orders, k.cards, ctx]);
   const approved = [...st.pools.values()].filter((p) => p.status !== 'cancelled' && p.orderIds.every((id) => k.orders.get(id)?.poolId === p.id));
   const [err, setErr] = useState<string | null>(null);
+  const [queue, setQueue] = useState<SharedPoolQueue>('all');
+  const queueOptions: readonly QueueOption<SharedPoolQueue>[] = (
+    [
+      ['attention', 'Needs action', 'Queue: approved shared loads needing action'],
+      ['to-offer', 'Waiting to offer', 'Queue: approved shared loads waiting to offer'],
+      ['waiting', 'Waiting on carriers', 'Queue: approved shared loads waiting on carriers'],
+      ['ready', 'Ready to book', 'Queue: approved shared loads ready to book'],
+      ['booked', 'Booked', 'Queue: booked approved shared loads'],
+      ['all', 'All approved', 'Queue: every approved shared load'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterSharedPools(approved, v).length]);
+  const shownApproved = queueShown(approved, filterSharedPools(approved, queue), queueOptions.map((o) => o[3]));
   const admin = k.can('SHARED_LOAD_RULE_SET');
 
   const approve = async (pool: SharedPool) => {
@@ -157,8 +170,10 @@ export function SharedLoadsView() {
         <section aria-label="Approved shared loads">
           <h2 className="text-section font-semibold">Approved shared loads</h2>
           <p className="mt-0.5 text-[12.5px] text-muted">{k.canSimulate ? 'Sandbox: offer the one load to carriers, record each carrier agreeing, then a person books it. Each client gets its own shipment on the same booking and is invoiced its share of the one carrier bill.' : 'Booking a shared load is sandbox only for now; in the live workspace an approved load stays here.'}</p>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={approved.length} shown={shownApproved.length} groupLabel="Filter approved shared loads by queue" countTestId="shared-queue-count" />
+          {!shownApproved.length && <p className="mt-2 text-[12.5px] text-muted">No approved shared loads in this queue.</p>}
           <div className="mt-2 space-y-2">
-            {approved.map((p) => (
+            {shownApproved.map((p) => (
               <Pool key={p.id} p={p} approved={p} onCancel={() => void cancel(p)} canApprove={k.canWrite} sandbox={k.canSimulate} onOffer={() => void offer(p)} onRespond={(legSeq) => void respond(p, legSeq)} onBook={() => void book(p)} />
             ))}
           </div>

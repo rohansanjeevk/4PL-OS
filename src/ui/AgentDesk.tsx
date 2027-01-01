@@ -1,6 +1,7 @@
 // The control room for agents (#1181): what waits for a person, then every agent's jobs with their mode, limits, record
 // and a stop button. Shadow answers are counted, never shown, until a person has decided the same case.
 import { useMemo, useState } from 'react';
+import { useHabitFile } from './habitFile';
 import { useKernel } from '@/kernel/kernel';
 import { AGENT, type AgentId } from '@/kernel/ops';
 import { projectBars } from '@/kernel/autonomy';
@@ -8,7 +9,7 @@ import { OTHER_DEFINITIONS, rateText } from '@/kernel/metrics';
 import { AGENT_MODES, isDesk, MODE_LABEL, type AgentLimits, type AgentMode, type DutyId, type ExistingId, type StopScope } from '@/kernel/agents/contract';
 import { DUTIES, DUTY_IDS, EXISTING, EXISTING_IDS, isDuty, notTried } from '@/kernel/agents/registry';
 import { isTaughtId, projectRoutines, taughtToRun } from '@/kernel/agents/taughtlist';
-import { agentStandings, isStopped, limitsOf, modeOf, waitingFor, type BookedProposal, type SettingChange } from '@/kernel/agents/book';
+import { agentStandings, filterWaitingProposals, isStopped, limitsOf, modeOf, waitingFor, type BookedProposal, type SettingChange, type WaitingProposalQueue } from '@/kernel/agents/book';
 import { needsAdmin } from '@/kernel/agents/gate';
 import { dutyFigures, existingStatus, FIGURE_DAYS, type DutyFigures, type Share } from '@/kernel/agents/figures';
 import { useUi, type Route } from './Shell';
@@ -23,8 +24,9 @@ import { lastRun, stampRun } from './AgentRuns';
 import { Def } from './Explore';
 import { Btn, Chevron, cx, Intro, PageHead, SectionHead, Stat } from './bits';
 import { dur, rel } from './format';
+import { wholeInr as inr } from './numberwords';
 
-const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
+// proposals of a kind this person usually refuses go last, among those that can wait (#1413)
 /** cards in view before "Show all": the team stays within reach below them */
 const SHOW = 5;
 const share = (s: Share | undefined, none: string) => (s?.n ? rateText(s.k, s.n) : none);
@@ -80,6 +82,12 @@ export function AgentDesk() {
   const figures = useMemo(() => new Map(duties.map((d) => [d, dutyFigures(b, d, now)])), [b, now, duties]);
   const existing = useMemo(() => new Map(EXISTING_IDS.map((id) => [id, existingStatus(id, { events: k.events, plans: k.plans, reviews: k.reviews.values() }, now)])), [k.events, k.plans, k.reviews, now]);
   const waiting = waitingFor(b).sort((x, y) => (y.moneyInr ?? 0) - (x.moneyInr ?? 0) || x.at - y.at);
+  const [order, setOrder] = useState<readonly string[] | null>(null);
+  // which of them this person usually refuses (#1413); under the list when it comes late, so that no card moves
+  const habits = useHabitFile();
+  const lines = habits.file && waiting.length > 0 && <habits.file.ProposalHabits key={k.workspace} waiting={waiting} onOrder={setOrder} late={habits.late} />;
+  // the order is only used while it is about exactly these proposals; a new one is shown where it belongs at once
+  const inOrder = order && order.length === waiting.length && waiting.every((p) => order.includes(p.id)) ? order.map((id) => waiting.find((p) => p.id === id)!) : waiting;
   const f = [...figures.values()];
   const sum = (get: (x: DutyFigures) => number) => f.reduce((n, x) => n + get(x), 0);
   const aloneN = sum((x) => x.aloneToday) + [...existing.values()].reduce((n, x) => n + x.aloneToday, 0);
@@ -88,6 +96,8 @@ export function AgentDesk() {
   const allStopped = b.stops.has('all');
   const act = useDo();
   const [all, setAll] = useState(false);
+  const [queue, setQueue] = useState<WaitingProposalQueue>('all');
+  const shown = filterWaitingProposals(inOrder, queue);
   const [found, setFound] = useState<string | null>(null);
   const last = lastRun(k.workspace);
   const catchUp = last?.gap && now - last.gap.at < 864e5 ? last.gap : null;
@@ -128,18 +138,41 @@ export function AgentDesk() {
       {k.workspace === 'sandbox' && <p className="px-5 pt-3 text-small text-amber">Practice data: what the agents work on here is simulated.</p>}
 
       <section aria-label="Waiting for a person">
-        <SectionHead title="Waiting for a person" note={waiting.length > 0 ? 'Most money first' : undefined} />
+        <SectionHead title="Waiting for a person" note={waiting.length > 0 ? (inOrder === waiting ? 'Most money first' : 'Most money first, after that the kinds you usually refuse') : undefined} />
         {!waiting.length && <p className="px-5 text-body text-muted">Nothing. Agents in shadow mode record their answers without showing them.</p>}
+        {waiting.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 px-5 pb-2">
+            {(
+              [
+                ['attention', 'Needs attention', 'Queue: waiting proposals needing a look'],
+                ['spends', 'Spends money', 'Queue: waiting proposals that spend money'],
+                ['contacts', 'Contacts someone', 'Queue: waiting proposals that contact someone'],
+                ['quiet', 'Spends nothing, contacts nobody', 'Queue: waiting proposals that spend nothing and contact nobody'],
+                ['all', 'All waiting', 'Queue: every waiting proposal'],
+              ] as [WaitingProposalQueue, string, string][]
+            ).map(([q, label, aria]) => (
+              <button key={q} aria-label={aria} aria-pressed={queue === q} onClick={() => setQueue(q)} className={cx('min-h-[44px] rounded-[4px] border px-2.5 py-1 text-[12px] sm:min-h-0', queue === q ? 'border-ink bg-ink text-bg' : 'border-line bg-raise text-muted hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+            <span className="text-[12px] text-muted">
+              {shown.length} of {waiting.length} shown
+            </span>
+          </div>
+        )}
+        {!habits.late && lines}
         <ul className="space-y-2 px-5">
-          {waiting.slice(0, all ? 100 : SHOW).map((p) => (
+          {shown.slice(0, all ? 100 : SHOW).map((p) => (
             <Card key={p.id} p={p} />
           ))}
         </ul>
-        {waiting.length > SHOW && (
+        {waiting.length > 0 && !shown.length && <p className="px-5 pt-2 text-body text-muted">No proposals in this queue.</p>}
+        {shown.length > SHOW && (
           <div className="px-5 pt-2">
-            <Btn onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${waiting.length}`}</Btn>
+            <Btn onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${shown.length}`}</Btn>
           </div>
         )}
+        {habits.late && lines && <div className="pt-2">{lines}</div>}
       </section>
 
       <Exposure />

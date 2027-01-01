@@ -8,6 +8,7 @@
 // window are what the person entered, not a forecast. Nothing runs on the reading alone: a person confirms the
 // settings first. A saved scenario is an event, so the room keeps a history to compare against.
 import type { ShipmentState } from './types';
+import { dateFormat, numberFormat } from './intl';
 import { CLIENT, LOC, LOCATIONS, PARTIES, PARTY } from './ref';
 import { D, H } from './ids';
 import { EAST_OF_SUEZ, EUROPE, runStress, type StressDef, type StressInput, type StressResult } from './stress';
@@ -15,7 +16,8 @@ import { runTwin, type CostModel, type Effect, type Scenario, type StepModel } f
 import type { Incident } from './radar';
 import { candidatesFor, defaultCapacity, LEVER, type LeverKind } from './mitigate';
 import { DEFAULT_LIMITS, worthByRule } from './ops';
-import { exact, type Item } from './select';
+import { exact } from './select';
+import { priceSets, setItems, type OnTop } from './jointmoves';
 import type { FamilyId } from './eventfamily';
 
 // ---------- settings ----------
@@ -93,8 +95,8 @@ export function checkSettings(s: ScenarioSettings, now: number): string[] {
   return out;
 }
 
-const dayText = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-const lakh = (inr: number) => (inr >= 100000 ? `₹${(inr / 100000).toLocaleString('en-IN', { maximumFractionDigits: 1 })} lakh` : `₹${inr.toLocaleString('en-IN')}`);
+const dayText = (t: number) => dateFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).format(t);
+const lakh = (inr: number) => (inr >= 100000 ? `₹${numberFormat('en-IN', { maximumFractionDigits: 1 }).format(inr / 100000)} lakh` : `₹${inr.toLocaleString('en-IN')}`);
 
 /** A short name for the scenario, from its settings. */
 export function describe(s: ScenarioSettings): string {
@@ -465,10 +467,11 @@ export interface ScenarioMove {
   label: string;
   where: string;
   costInr: number;
-  avoidedInr: number; // the cost of lateness it avoids under the scenario, at the assumed rates
+  avoidedInr: number; // the cost of lateness it avoids under the scenario, at the assumed rates; for a chosen move, what it adds
   pBase: number; // late chance under the scenario, doing nothing
   pPlan: number; // with the move
   savedH: number;
+  onTop?: OnTop;
 }
 export interface ScenarioSummary {
   ranAt: number;
@@ -514,6 +517,7 @@ export function movesFor(model: StepModel, own: ShipmentState[], now: number, de
     .sort((a, b) => gain(b) - gain(a) || b.exposure.scen - b.exposure.base - (a.exposure.scen - a.exposure.base))
     .slice(0, opt.maxShips ?? MOVE_SHIPS);
   const options: ScenarioMove[] = [];
+  const legOf = new Map<string, number>();
   for (const t of top) {
     const s = byId.get(t.sid)!;
     const cands = candidatesFor(s);
@@ -525,18 +529,29 @@ export function movesFor(model: StepModel, own: ShipmentState[], now: number, de
       const r = runTwin(model, [s], now, sc, incidents, runs, cost, new Map([[s.id, [{ kind: c.kind, legSeq: c.legSeq }]]]));
       const x = r.ships[0];
       if (!x) continue;
+      legOf.set(c.id, c.legSeq);
       const savedH = y.scen.p50 - x.scen.p50;
       if (savedH < 1 && y.scen.pLate - x.scen.pLate < 0.03) continue;
       options.push({ id: c.id, sid: s.id, ref: s.plan.ref, clientId: s.plan.clientId, kind: c.kind, label: LEVER[c.kind].label, where: c.where, costInr: c.costInr, avoidedInr: Math.round(none.costScen - r.costScen), pBase: y.scen.pLate, pPlan: x.scen.pLate, savedH: +savedH.toFixed(1) });
     }
   }
-  const worth = options.filter((o) => worthByRule(o));
-  const uses = new Map(top.flatMap((t) => candidatesFor(byId.get(t.sid)!)).map((c) => [c.id, c.uses]));
-  const items: Item[] = worth.map((o) => ({ id: o.id, value: Math.max(1, o.avoidedInr - o.costInr), cost: o.costInr, uses: uses.get(o.id) ?? [] }));
+  // moves on one shipment are priced together and each must be worth what it adds, as in the ops room (jointmoves.ts, #1592)
+  const sets = priceSets(options, (ms) => {
+    const s = byId.get(ms[0].sid)!;
+    const none = runTwin(model, [s], now, sc, incidents, runs, cost);
+    const r = runTwin(model, [s], now, sc, incidents, runs, cost, new Map([[s.id, ms.map((m) => ({ kind: m.kind, legSeq: legOf.get(m.id)! }))]]));
+    const x = r.ships[0];
+    return x ? { avoidedInr: Math.round(none.costScen - r.costScen), pPlan: x.scen.pLate, savedH: +(none.ships[0].scen.p50 - x.scen.p50).toFixed(1) } : null;
+  });
+  const all = top.flatMap((t) => candidatesFor(byId.get(t.sid)!));
+  const uses = new Map(all.map((c) => [c.id, c.uses]));
+  const { items, movesOf } = setItems(options.map((o) => ({ ...o, uses: uses.get(o.id) ?? [] })), sets, worthByRule);
   const budget = opt.budgetInr ?? DEFAULT_LIMITS.perIncidentInr;
   const sel = exact(items, { budget, capacity: opt.capacity ?? defaultCapacity });
-  const keep = new Set(sel.ids);
-  const moves = worth.filter((o) => keep.has(o.id)).sort((a, b) => b.avoidedInr - b.costInr - (a.avoidedInr - a.costInr));
+  const best = new Map<string, number>();
+  const picked: ScenarioMove[] = movesOf(sel.ids).map(({ uses: _u, ...m }) => m);
+  for (const m of picked) best.set(m.sid, (best.get(m.sid) ?? 0) + m.avoidedInr - m.costInr);
+  const moves = picked.sort((a, b) => best.get(b.sid)! - best.get(a.sid)! || a.sid.localeCompare(b.sid) || (a.onTop?.after.length ?? 0) - (b.onTop?.after.length ?? 0));
   return { moves, options, considered: top.length, budget, provenBest: sel.method === 'exact' };
 }
 
@@ -603,6 +618,16 @@ export function projectScenarios(events: { type: string; recordedAt: number; act
     else if (e.type === 'SCENARIO_REMOVED' && e.scenarioId) m.delete(e.scenarioId);
   }
   return [...m.values()].sort((a, b) => b.at - a.at);
+}
+
+/** Which saved scenarios the list shows (#1996, part of #564). */
+export type SavedScenarioQueue = 'late' | 'no-late' | 'moves' | 'no-moves' | 'all';
+/** The saved scenarios in one queue, from the same extra-late and moves facts each row states:
+ *  makes-late and no-extra-late partition the list, as do with-moves and no-moves. A run that adds
+ *  no late delivery is never in makes-late, however many moves it has. The order given is kept. */
+export function filterSavedScenarios<T extends { summary: Pick<ScenarioSummary, 'extraLate' | 'moves'> }>(saved: readonly T[], queue: SavedScenarioQueue): T[] {
+  if (queue === 'all') return [...saved];
+  return saved.filter((h) => (queue === 'late' ? h.summary.extraLate > 0 : queue === 'no-late' ? h.summary.extraLate <= 0 : queue === 'moves' ? h.summary.moves.length > 0 : h.summary.moves.length === 0));
 }
 
 /** A client's name for the screen; the room is internal, so cost figures may appear beside it. */

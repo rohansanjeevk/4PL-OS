@@ -1,8 +1,10 @@
 // The alerts inbox (#378), opened from the bell in the header (InboxBell.tsx): the person's own alerts, newest
 // first, each with when it came, how it went out, and a button that opens the plan in the ops room. Read and
 // unread are kept in this browser. Notes that mention the person (#408) stay unread until the note is opened.
-import { INBOX_KIND_LABEL, unreadCount, type InboxItem } from '@/kernel/inbox';
+import { useState } from 'react';
+import { filterInbox, INBOX_KIND_LABEL, unreadCount, type InboxItem, type InboxQueue } from '@/kernel/inbox';
 import { Btn, cx, useDialog, Waiting } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { rel } from './format';
 
 export function Inbox({
@@ -23,6 +25,13 @@ export function Inbox({
   const ref = useDialog(onClose);
   const now = Date.now();
   const unread = items ? unreadCount(items, read) : 0;
+  const [queue, setQueue] = useState<InboxQueue>('all');
+  const queueOptions: readonly QueueOption<InboxQueue>[] = [
+    ['unread', 'Unread', 'Queue: unread alerts', filterInbox(items ?? [], read, 'unread').length],
+    ['read', 'Read', 'Queue: read alerts', filterInbox(items ?? [], read, 'read').length],
+    ['all', 'All alerts', 'Queue: every alert', filterInbox(items ?? [], read, 'all').length],
+  ];
+  const shown = queueShown(items ?? [], filterInbox(items ?? [], read, queue), queueOptions.map(([, , , count]) => count));
   return (
     <div
       ref={ref}
@@ -39,13 +48,17 @@ export function Inbox({
           <Btn onClick={onClose}>Close</Btn>
         </div>
       </div>
+      {!!items?.length && (
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={items.length} shown={shown.length} groupLabel="Alerts queue" countTestId="inbox-queue-count" className="border-b border-line2 px-3 py-1.5" />
+      )}
       <div className="max-h-[420px] overflow-y-auto">
         {error && <p className="px-3 py-2 text-[12px] text-red">Could not read your alerts: {error}</p>}
         {!items && !error && <Waiting className="px-3 py-3 text-[12px]">Reading your alerts…</Waiting>}
         {items && items.length === 0 && (
           <p className="px-3 py-3 text-[12px] text-muted">Nothing yet. When the scheduled worker drafts an ops plan for you to decide, raises a radar warning, or a colleague mentions you in a note, it shows here.</p>
         )}
-        {items?.map((x) => {
+        {!!items?.length && !shown.length && <p className="px-3 py-3 text-[12px] text-muted">No alerts in this queue.</p>}
+        {shown.map((x) => {
           const isNew = !read.has(x.key);
           return (
             <div key={x.key} className={cx('border-b border-line2 px-3 py-2', isNew && 'bg-sel')} aria-label={`${isNew ? 'Unread: ' : ''}${x.subject}`} role="article">

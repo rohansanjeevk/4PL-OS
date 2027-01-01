@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { electricDefaults, validPlan, type ElectricModel, type ElectricPlan } from '@/kernel/electric';
+import { electricDefaults, filterElectricLanes, validPlan, type ElectricLaneQueue, type ElectricModel, type ElectricPlan } from '@/kernel/electric';
 import { TRUCKS, isTruck, type CostInputState } from '@/kernel/shouldcost';
 import { weekLabel } from '@/kernel/surcharges';
 import { LOC } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { Btn } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 
 const fields: [Exclude<keyof ElectricPlan, 'truck' | 'chargers'>, string][] = [
@@ -35,6 +36,15 @@ export function ElectricPlanner({ clientId, model, cost, preview, changed, saved
   const [error, setError] = useState('');
   const [invalid, setInvalid] = useState('');
   const [editing, setEditing] = useState<{ field: string; value: string } | null>(null);
+  const [queue, setQueue] = useState<ElectricLaneQueue>('all');
+  const queueOptions: readonly QueueOption<ElectricLaneQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: electric road legs needing attention', filterElectricLanes(rows, 'attention').length],
+    ['feasible', 'Feasible', 'Queue: electric road legs that can be driven', filterElectricLanes(rows, 'feasible').length],
+    ['savesMoney', 'Saves money', 'Queue: electric road legs that save money', filterElectricLanes(rows, 'savesMoney').length],
+    ['savesCarbon', 'Saves carbon', 'Queue: electric road legs that save carbon', filterElectricLanes(rows, 'savesCarbon').length],
+    ['all', 'All legs', 'Queue: every electric road leg', filterElectricLanes(rows, 'all').length],
+  ];
+  const shown = queueShown(rows, filterElectricLanes(rows, queue), queueOptions.map(([, , , count]) => count));
   const row = rows.find(r => r.from + '|' + r.to === route);
   const add = () => {
     if (!row || !row.km || !site.trim() || !(Number(km) > 0 && Number(km) < row.km) || !(Number(kw) > 0 && Number.isFinite(Number(kw)))) {
@@ -114,10 +124,13 @@ export function ElectricPlanner({ clientId, model, cost, preview, changed, saved
       </div>
       {error && <p role="alert" className="text-red">{error}</p>}
       {!rows.length ? <p>No road legs for this client.</p> : (
+        <>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shown.length} groupLabel="Electric road legs queue" countTestId="electric-queue-count" className="mb-1" />
+        {shown.length === 0 && <p className="mb-1 text-muted">Nothing in this queue.</p>}
         <div className="overflow-auto">
           <table className="tnum w-full text-right text-[12px]" aria-label="Electric road legs by feasibility and carbon saving">
             <thead><tr>{['Road leg', 'Km', 'Charging plan', 'Extra min', 'Diesel ₹/L', 'Diesel ₹/km', 'Electric ₹/km', '₹ saved/trip', 'kg CO₂e saved/trip'].map((h, i) => <th key={h} className={'p-1 font-medium ' + (i === 0 || i === 2 ? 'text-left' : '')}>{h}</th>)}</tr></thead>
-            <tbody>{rows.map(r => (
+            <tbody>{shown.map(r => (
               <tr key={r.from + '|' + r.to} className="border-t border-line">
                 <td className="py-2 text-left">{name(r.from)} → {name(r.to)}</td>
                 <td>{fmt(r.km)}</td>
@@ -132,6 +145,7 @@ export function ElectricPlanner({ clientId, model, cost, preview, changed, saved
             ))}</tbody>
           </table>
         </div>
+        </>
       )}
     </details>
   );

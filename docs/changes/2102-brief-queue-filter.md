@@ -1,0 +1,5 @@
+## Exceptions: filter the Tower lead brief by queue (#2102)
+
+The Tower lead card’s “Exceptions in this brief” list now filters by queue — needs attention (still open and high or critical), still open, settled (resolved or cleared), or all in the brief — with an N of M shown count, an empty-queue message, and taller filter buttons on a phone. Filter buttons carry distinct Queue: accessible names (Queue: brief exceptions needing a look / still open / settled / every exception in the brief) that do not substring-match Take all, Seen, or the exception rows themselves (the #1963 lesson). All in the brief is the default, so the existing list stays as it was, and taking the brief still covers every exception in it whatever queue is shown.
+
+The rule is defined once in `kernel/leadqueue.ts` (`filterBriefMembers`), using the same state and severity each row states, so filter and rows never disagree; still open and settled partition the list, and a settled exception never needs attention however severe it was. No `metrics.ts` or README change; no new events; the brief, its evidence and deciding unchanged — the filter changes only which exceptions are shown.

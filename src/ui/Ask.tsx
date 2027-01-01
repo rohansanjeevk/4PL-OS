@@ -5,7 +5,7 @@ import { askWithClaude } from '@/kernel/aitasks';
 import { answerByRules, factLine, parseQuestion, retrieve, type Answer } from '@/kernel/ask';
 import { CLIENT, LOC } from '@/kernel/ref';
 import { pageByRules } from '@/kernel/pages/rules';
-import type { KeptPage } from '@/kernel/pages/spec';
+import { projectPages, type KeptPage } from '@/kernel/pages/spec';
 import { useUi } from './Shell';
 import { Btn, cx, Status, useDialog, Waiting } from './bits';
 
@@ -24,19 +24,22 @@ const startOn = (q: string, now: number): Tab => {
 const EXAMPLES = ['Why is Kestrel unhappy?', 'What should I decide before lunch?', 'Which Kestrel shipments are at risk this week, and why?', 'What is in customs right now?', 'Which ocean shipments are running late?', 'What did Maersk deliver last week?'];
 
 /** Ask the OS: a question answered from the current workspace, in words that cite their shipments or as a page (#1411). */
-export function Ask({ initial, onClose }: { initial: string; onClose: () => void }) {
+export function Ask({ initial, initialPageId, onClose }: { initial: string; initialPageId?: string | null; onClose: () => void }) {
   const dialog = useDialog(onClose); // focus stays inside, Escape closes, focus returns (#347)
   const k = useKernel();
   const ui = useUi();
-  const [q, setQ] = useState(initial);
-  const [asked, setAsked] = useState(initial);
+  // Recheck ownership and workspace at the moment the saved page is opened.
+  const firstPage = initialPageId ? projectPages(k.events, k.me).find((p) => p.id === initialPageId) : undefined;
+  const firstQuestion = initialPageId ? firstPage?.question ?? '' : initial;
+  const [q, setQ] = useState(firstQuestion);
+  const [asked, setAsked] = useState(firstQuestion);
   const [ans, setAns] = useState<Answer | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const now = k.now;
-  const [tab, setTab] = useState<Tab>(() => (initial.trim() ? startOn(initial, k.now) : 'answer'));
-  const [kept, setKept] = useState<KeptPage | null>(null);
+  const [tab, setTab] = useState<Tab>(() => firstPage ? 'page' : (firstQuestion.trim() ? startOn(firstQuestion, k.now) : 'answer'));
+  const [kept, setKept] = useState<KeptPage | null>(firstPage ?? null);
   const ask = (x: string) => {
     setKept(null);
     setQ(x);

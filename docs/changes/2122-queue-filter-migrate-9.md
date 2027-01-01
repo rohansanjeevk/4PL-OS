@@ -1,0 +1,3 @@
+## QueueFilter migration batch 9 (#2122)
+
+Freight budget months, TDS carrier details, History integrity, Slotting moves, Emission factors, Stock at risk sites, Alerts inbox, Team members, Branches and Peers rankings move onto the shared `QueueFilter`. Each screen keeps its own options and visible labels, gains distinct `Queue:` accessible names, and passes each queue's count counted through its unchanged kernel filter, so the row shows only when the unfiltered list has more than 10 rows and some queue holds some but not all of them; otherwise every row shows. Shown counts and empty-queue messages stay.

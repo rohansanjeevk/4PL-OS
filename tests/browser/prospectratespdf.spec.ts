@@ -101,7 +101,7 @@ test('a line an unknown minimum may explain is shown and not claimed', async ({ 
   await app.open('audit');
   await p.getByRole('button', { name: 'Prospect audit', exact: true }).click();
   await p.getByLabel('Carrier invoices file').setInputFiles({ name: 'invoices.csv', mimeType: 'text/csv', buffer: Buffer.from(INVOICES) });
-  await p.getByLabel('Rate cards and contracts file').setInputFiles({ name: 'rates.csv', mimeType: 'text/csv', buffer: Buffer.from('Carrier,Origin,Destination,Per,Equipment,Rate,Currency,Minimum charge\nKonkan Roadways,Pune,Chakan,trip,32 ft MXL,20000,INR,unknown\n') });
+  await p.getByLabel('Rate cards and contracts file').setInputFiles({ name: 'rates.csv', mimeType: 'text/csv', buffer: Buffer.from('Carrier,Origin,Destination,Charge,Per,Equipment,Rate,Currency,Minimum charge\nKonkan Roadways,Pune,Chakan,Freight,trip,32 ft MXL,20000,INR,unknown\nKonkan Roadways,Pune,Chakan,Loading,trip,,500,INR,\n') });
   await p.getByRole('button', { name: 'Run the audit' }).click();
   await expect(p.getByTestId('prospect-headline')).toContainText('₹900 recoverable'); // the toll the sheet does not allow
   const lines = p.getByRole('table', { name: 'Lines a minimum charge may explain' });

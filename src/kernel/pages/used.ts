@@ -55,11 +55,16 @@ const TOPICS: [RegExp, On][] = [
   [/\b(weight|tonn\w*|kilos?)\b/, measure('weight', 'costPerKg')],
   [/\b(exceptions?|problems?|issues?|stuck|wrong|trouble|incidents?)\b/, either(part((b) => b.kind === 'table' && b.of === 'exceptions'), part((b) => b.kind === 'decisions'))],
   [/\b(customs|clearance)\b/, state('customs')],
+  [/\b(excursions?|damage[ds]?)\b/, part((b) => b.kind === 'table' && b.of === 'exceptions')],
+  [/\breefers?\b/, () => false],
   [/\b(where|map|track)\b(?! should| do i)/, either(shipments, measure('cost'), part((b) => b.kind === 'decisions'))],
   [/\b(right now|currently|at the moment|under ?way|moving|en route|on the (?:water|road|way)|out)\b/, either(state('in_transit', 'late', 'at_risk', 'customs', 'exceptions'), shipments, part((b) => b.kind === 'decisions'))],
   [/\binvoices?\b/, part((b) => b.kind === 'action' && (b.open === 'invoices' || b.open === 'clientInvoices'))],
   [/\bclaims?\b/, part((b) => b.kind === 'action' && b.open === 'claims')],
-  [/\b(?:(?:over|under)?charg\w*|(?:over|under)?bill(?:s|ed|ing)?|refund\w*|disput\w*|recover\w*|owe[ds]?|paid|payments?|diesel|fuel|demurrage|detention|inventory|stock|forecasts?)\b/, () => false],
+  [/\b(?:recover\w*|get (?:it |that |the money )?back|money back)\b/, part((b) => b.kind === 'recovery')],
+  [/\b(?:turn\w* down|refus\w*|declin\w*|reject\w*)\b/, part((b) => b.kind === 'declines')],
+  [/\b(?:chang\w*|new)\b[^?]*\b(?:since yesterday|overnight)\b/, part((b) => b.kind === 'changes')],
+  [/\b(?:(?:over|under)?charg\w*|(?:over|under)?bill(?:s|ed|ing)?|refund\w*|disput\w*|owe[ds]?|paid|payments?|diesel|fuel|demurrage|detention|inventory|stock|forecasts?)\b/, () => false],
 ];
 
 /** Words the rules know, or that ask for nothing by themselves. A word missing here is said to be not understood: that is the
@@ -68,9 +73,9 @@ const VOCABULARY = new Set(
   `a about again all always am an and any anything are around arrival arrivals arrive arrives arriving arrived as at back be been before being best better between both brief but by call came can causes cause catch client clients come coming compare compared could customer customers day decide decision decisions did do does doing each every everything far few find first focus for from get gets getting give go goes going good got had happen happened happening happens has have hello help hey hi how i in into is it its just keep keeps keeping know lately left let like list look looking make made making many me meeting minute minutes month most much must my need needs next no nobody not now of on one ones or our out over overview per performance performing perform please picked picture point prepare quick right see serve served serving service she should show shows since so some start status still summary tell ten than that the their them then there these they thing things this those through to today tomorrow top track trend trends up urgent us use using versus via vs want was we week weekly weeks well were what whats when where which who whos why will with worried worry worst worse would yes yet yesterday you your
   accounts account carrier carriers airline airlines haulier hauliers trucker truckers transporter transporters line lines lane lanes route routes mode modes origin origins destination destinations site sites port ports shipment shipments shipping load loads order orders freight cargo container containers consignment consignments delivery deliveries deliver delivered delivers delivering land lands landed landing due eta expected expect
   freight furious unhappy upset angry annoyed complain complains complaining escalate escalating frustrated disappointed leaving review happy
-  approve approval approvals plan plans sign off waiting wait morning lunch priority priorities
-  least fast fastest slow slowest reliable cheapest greenest cleanest rate performance across lately recently number held hold clearance through happens running need money lose loses losing latest news under way moving water sky sea air ocean road truck trucks trucking vessel vessels flight flights plane planes happening happened share kg hit hitting meet meeting promise promised time times monthly date dates name today's move moved moves
-  might may went transit open against check checking sit sits sitting progress state report update updates anybody somebody someone everyone`.split(/\s+/),
+  approve approval approvals plan plans sign off waiting wait morning lunch priority priorities fire turning down changed refused overnight critical threatening leave pending new
+  least highest lowest fast fastest slow slowest reliable cheapest greenest cleanest rate performance across lately recently number held hold clearance through happens running need money lose loses losing latest news under way moving water sky sea air ocean road truck trucks trucking vessel vessels flight flights plane planes happening happened share kg hit hitting meet meeting promise promised time times monthly date dates name today's move moved moves
+  excursion excursions damage damaged reported temperature might may went transit open against check checking sit sits sitting progress state report update updates anybody somebody someone everyone`.split(/\s+/),
 );
 
 /** The words that were not used, as they were written; empty when the page accounts for the whole question. */
@@ -90,7 +95,7 @@ export function unusedOf(q: string, page: PageSpec, by: 'rules' | 'claude'): str
     if (hit && !on(page)) out.push(hit[0]);
   }
   const when = page.blocks.some((b) => b.filter.when);
-  for (const x of t.match(PERIODS) ?? []) if (!(when && fs.some((f) => f.when && x.includes(f.when)))) out.push(x);
+  for (const x of t.match(PERIODS) ?? []) if (!(when && fs.some((f) => f.when && x.includes(f.when))) && !(x === 'since yesterday' && page.blocks.some((b) => b.kind === 'changes'))) out.push(x);
   for (const x of t.match(AMOUNTS) ?? []) out.push(x.trim());
   if (by === 'rules') out.push(...notUnderstood(q).filter((w) => !out.some((x) => x.includes(w))));
   return [...new Set(out)];
@@ -120,6 +125,8 @@ const SHOWN: [RegExp, On, string][] = [
 export function cautionsOf(q: string, page: PageSpec): string[] {
   const t = q.toLowerCase().replace(/[’]/g, "'");
   const out: string[] = [];
+  if (/\b(?:best|top) (?:client|customer|account)\b/.test(t) && measure('onTime')(page)) out.push('Here “best” means the highest on-time delivery rate among clients with enough delivered shipments, not the most valuable client.');
+  if (/\bwho should i call first\b/.test(t)) out.push('The exceptions are ordered by urgency; decide whom to call from the recorded details.');
   if (OTHER_PERIOD.test(t)) out.push('This page does not compare the two periods you ask about.');
   const what = WHY.test(t) ? SHOWN.find(([re, on]) => re.test(t) && on(page)) : undefined;
   if (what) out.push(`This page shows ${what[2]}, not ${MOVED.test(t) ? `why ${what[2] === 'margin' ? 'it' : 'they'} changed` : `the reason for ${what[2] === 'margin' ? 'it' : 'them'}`}.`);
