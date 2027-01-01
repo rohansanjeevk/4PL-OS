@@ -97,6 +97,16 @@ export function projectImports(events: readonly Ev[]): (ImportRecord & { by: str
     .map((e) => ({ ...(e as unknown as ImportRecord), by: e.actor, at: e.recordedAt }))
     .sort((a, b) => b.at - a.at);
 }
+export type ImportQueue = 'attention' | 'clean' | 'practice' | 'all';
+/** The Files brought in queues (#2002), from the same refused and practice facts each row states: needs
+ * attention is a file with rows refused, clean is one with nothing refused (the two partition the list),
+ * and practice files are the made-up samples, whatever was refused in them. */
+export function filterImports<T extends { refused: number; practice?: boolean }>(list: readonly T[], queue: ImportQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'attention') return list.filter((r) => r.refused > 0);
+  if (queue === 'clean') return list.filter((r) => r.refused === 0);
+  return list.filter((r) => r.practice);
+}
 export function projectDataPlan(events: readonly Ev[]): DataPlan | null {
   let p: DataPlan | null = null;
   for (const e of events) if (e.type === 'DATA_PLAN_SET') p = (e as unknown as { plan: DataPlan }).plan;
