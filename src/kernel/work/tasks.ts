@@ -79,6 +79,9 @@ export const TASKS = {
   mlUnusual: fitUnusual,
   /** the ML bench's weekly rates and carrier on-time shares, with the same forecasts made from past dates (#941) */
   mlSeries: fitSeries,
+  /** a company's own past (#1405): its file read into rows, then the days replayed. Both keep nothing after they answer */
+  pastRows: async (name: string, bytes: ArrayBuffer) => (await import('../pastfile')).pastRows(name, bytes),
+  pastReplay: async (rows: string[][], map: import('../sheets').SheetMapping, mode?: import('../types').Mode) => (await import('../pastreplay')).replayPast(rows, map, mode),
   /** road routes drawn on the maps (#705) */
   roadPaths,
   /** the staffed warehouse twin: a day, RUNS seeds */

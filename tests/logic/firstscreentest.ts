@@ -50,4 +50,15 @@ for (const f of ['metrics', 'aitasks', 'contract', 'docread', 'trips', 'process'
 // sources.practiceEdi loads them on demand, so no static import may reach them from the entry.
 ok('the practice EDI readers arrive on demand', reaches('src/kernel/edi/practice.ts') === '', reaches('src/kernel/edi/practice.ts'));
 
+// The other practice readers (#2123) were the next largest part it never shows: every practice seam in
+// sources.ts is a load(), so none of their modules may be reached by a static import from the entry.
+for (const f of [
+  'dynamicspractice', 'fourkitespractice', 'gstpractice/payload', 'netsuitepractice', 'ondcsearchpractice',
+  'ondcstatuspractice', 'otmpractice', 'overhaulpractice', 'project44practice', 'railpractice',
+  'roaddocpractice', 'sappractice', 'saptmpractice', 'tally', 'tivepractice', 'tracking/airpractice',
+  'tracking/practice', 'tracking/rfidpractice', 'ulippractice', 'zohopractice',
+].map((n) => `src/kernel/${n}.ts`)) {
+  ok(`${f} arrives on demand`, reaches(f) === '', reaches(f));
+}
+
 done();

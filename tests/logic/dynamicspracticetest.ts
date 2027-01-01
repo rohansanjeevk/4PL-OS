@@ -1,8 +1,9 @@
 import { ok, done } from './_ok';
 import { sources } from '../../src/kernel/sources';
+const practiceDynamics = await sources.practiceDynamics.load(); // on demand, so the first screen does not carry it (#2123)
 import type { DynamicsPracticeMapping } from '../../src/kernel/dynamicspractice';
-const s = sources.practiceDynamics.sample('sandbox');
-const read = (headers = s.headers, lines = s.lines, mapping: DynamicsPracticeMapping = s.mapping) => sources.practiceDynamics.orders('sandbox', headers, lines, mapping);
+const s = practiceDynamics.dynamicsPracticeSample('sandbox');
+const read = (headers = s.headers, lines = s.lines, mapping: DynamicsPracticeMapping = s.mapping) => practiceDynamics.readDynamicsOrders('sandbox', headers, lines, mapping);
 const r = read();
 ok('sample maps a simulated order, customer and item with no write', !sources.practiceDynamics.live && r.simulated && r.records.length === 1 && !r.refused.length && r.records[0].order.clientId === 'KES' && r.records[0].order.lines[0].sku === 'SIM-SKU-1' && r.records[0].order.lines[0].qty === 2);
 ok('physical figures and planning details are explicitly mapping-supplied', r.records[0].mappingSupplied && r.records[0].order.weightKg === 10 && r.records[0].order.volumeCbm === 0.2);
@@ -18,5 +19,5 @@ const duplicateHeaders = changed(h, x => x.value.push(structuredClone(x.value[0]
 const duplicateLines = changed(l, x => x.value.push(structuredClone(x.value[0])));
 ok('duplicate header or lot and missing lines are refused', denied(read(duplicateHeaders)) && denied(read(s.headers, duplicateLines)) && denied(read(s.headers, JSON.stringify({ value: [] }))));
 ok('paged, malformed and oversized files are refused', !!read(JSON.stringify({ ...h, '@odata.nextLink': 'more' })).error && !!read('{').error && !!read('x'.repeat(2_000_001)).error);
-ok('live access is inert for reader and sample', !!sources.practiceDynamics.orders('live', s.headers, s.lines, s.mapping).error && (() => { try { sources.practiceDynamics.sample('live'); return false; } catch { return true; } })());
+ok('live access is inert for reader and sample', !!practiceDynamics.readDynamicsOrders('live', s.headers, s.lines, s.mapping).error && (() => { try { practiceDynamics.dynamicsPracticeSample('live'); return false; } catch { return true; } })());
 done();

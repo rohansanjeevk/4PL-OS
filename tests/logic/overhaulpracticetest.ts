@@ -1,11 +1,12 @@
 import { ok, done } from './_ok';
 import { sources } from '../../src/kernel/sources';
+const practiceOverhaul = await sources.practiceOverhaul.load(); // on demand, so the first screen does not carry it (#2123)
 import { readingsOf } from '../../src/kernel/sensors';
 import type { ShipmentState } from '../../src/kernel/types';
-const now = Date.UTC(2026, 11, 16, 7), sample = sources.practiceOverhaul.sample('sandbox'), body = JSON.parse(sample.text);
+const now = Date.UTC(2026, 11, 16, 7), sample = practiceOverhaul.overhaulPracticeSample('sandbox'), body = JSON.parse(sample.text);
 const ship = { id: 'S1', plan: { sim: { seed: 1, profile: 'practice' } }, events: [] } as unknown as ShipmentState;
 const ships = new Map([[ship.id, ship]]), links = [{ deviceId: 'SIM-OVERHAUL-001', shipmentId: 'S1', brokerRef: 'SIM-SHIPMENT' }];
-const read = (p = body, ls = links, ss = ships) => sources.practiceOverhaul.read('sandbox', JSON.stringify(p), ls, ss, now);
+const read = (p = body, ls = links, ss = ships) => practiceOverhaul.readOverhaulPractice('sandbox', JSON.stringify(p), ls, ss, now);
 const clone = () => JSON.parse(JSON.stringify(body));
 const good = read(), e = good.events[0];
 ok('all five kinds reach one simulated sensor event', !!(e?.type === 'SENSOR_READINGS' && e.source === 'sim' && !e.ws && e.readings.tempC?.includes(5.2) && e.readings.humidityPct?.includes(48) && e.readings.shockG?.includes(2.5) && e.readings.lux?.includes(12) && e.readings.lat?.includes(19.07) && e.readings.lon?.includes(72.88)));
@@ -23,5 +24,5 @@ b = clone(); b[0].shipment.id.broker = 'other'; ok('mismatched shipment refused'
 ok('unknown or ambiguous device refused', !read(body, []).events.length && !read(body, [links[0], links[0]]).events.length);
 ok('non-simulated shipment refused', !read(body, links, new Map([['S1', { ...ship, plan: { ...ship.plan, sim: undefined } }]])).events.length);
 b = clone(); b.push(b[0]); ok('duplicate device timestamp refused', read(b).events.length === 1 && read(b).refused.some(x => x.field === 'timestamp.recorded'));
-let denied = 0; try { sources.practiceOverhaul.sample('live'); } catch { denied++; } try { sources.practiceOverhaul.read('live', sample.text, links, ships, now); } catch { denied++; } ok('live workspace refused', denied === 2);
+let denied = 0; try { practiceOverhaul.overhaulPracticeSample('live'); } catch { denied++; } try { practiceOverhaul.readOverhaulPractice('live', sample.text, links, ships, now); } catch { denied++; } ok('live workspace refused', denied === 2);
 done();

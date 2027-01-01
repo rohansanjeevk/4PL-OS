@@ -15,11 +15,12 @@ export function connectPracticeOptions(systems: readonly SystemId[]) {
     return reader ? [{ id, name: reader.name }] : [];
   });
 }
-export function runConnectPractice(id: string, ws: Workspace): PracticeReaderRun {
+export async function runConnectPractice(id: string, ws: Workspace): Promise<PracticeReaderRun> {
   if (ws !== 'sandbox') return { id, simulated: true, candidates: [], refused: ['Practice samples are available only in the sandbox.'], brokenRefused: [] };
   if (id !== 'tally') return runPracticeReader(id, ws);
-  const sample = sources.tally.write({ ledgers: [{ name: 'SIM-LEDGER', parent: 'Practice' }], vouchers: [{ date: '20261222', type: 'Sales', number: 'SIM-VOUCHER', party: 'SIM-CUSTOMER', narration: 'Practice', lines: [{ ledger: 'SIM-LEDGER', amount: '100' }] }] }, false);
-  const ledger = sources.tally.read(sample.ledgers, false), voucher = sources.tally.read(sample.vouchers, false);
-  const broken = sources.tally.read(sample.ledgers.replace('ENVELOPE', 'INVALID'), false);
+  const m = await sources.tally.load(); // on demand (#2123)
+  const sample = m.writeTallyXml({ ledgers: [{ name: 'SIM-LEDGER', parent: 'Practice' }], vouchers: [{ date: '20261222', type: 'Sales', number: 'SIM-VOUCHER', party: 'SIM-CUSTOMER', narration: 'Practice', lines: [{ ledger: 'SIM-LEDGER', amount: '100' }] }] }, false);
+  const ledger = m.readTallyXml(sample.ledgers, false), voucher = m.readTallyXml(sample.vouchers, false);
+  const broken = m.readTallyXml(sample.ledgers.replace('ENVELOPE', 'INVALID'), false);
   return { id, simulated: true, candidates: [...ledger.book.ledgers.map(l => `Ledger ${l.name} (simulated)`), ...voucher.book.vouchers.map(v => `Voucher ${v.number} (simulated)`)], refused: [ledger.error, voucher.error, ...ledger.refused.map(r => r.reason), ...voucher.refused.map(r => r.reason)].filter((s): s is string => !!s), brokenRefused: [broken.error, ...broken.refused.map(r => r.reason)].filter((s): s is string => !!s) };
 }
