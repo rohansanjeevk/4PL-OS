@@ -3,6 +3,7 @@
 // a draft that a person approves (or skips), and approving it records what was approved. Revenue, cost and
 // margin never enter these views (rule 11); only facts recorded on the shipment do (rule 7).
 import { fmtKg, partsText, shipmentCo2 } from './carbon';
+import { dateFormat } from './intl';
 import type { DisruptionKind, Mode, ShipmentState } from './types';
 import { CLIENT, LOC, MILESTONE_LABEL, MODE_LABEL } from './ref';
 import { MODE_SLA } from './sla';
@@ -27,12 +28,18 @@ export interface TrackRow {
   delivered: boolean;
   lateH: number; // expected minus planned, hours; positive = later than planned
   last?: { what: string; where: string; at: number };
-  next?: { what: string; where: string; at: number };
+  next?: { what: string; where: string; at: number; basis: 'planned' | 'expected' };
   refs: Record<string, string>;
   /** estimated emissions of the shipment, kg CO2e (kernel/carbon.ts: indicative factors, ISO 14083 structure) */
   co2Kg: number;
   /** on a carrier figure or an entered GLEC default; shown beside, never added */
   co2MeasuredKg: number;
+}
+
+/** A future step is a plan or estimate, not a reported milestone. */
+export function nextStepTimeNote(next: NonNullable<TrackRow['next']>, now: number): string {
+  const kind = next.basis === 'expected' ? 'Expected' : 'Planned';
+  return next.at < now ? `${kind}; not reported yet` : kind;
 }
 
 /** The rows one client may see. Another client's shipment never enters, and no money field exists on a row. */
@@ -59,7 +66,7 @@ export function trackingView(ships: Iterable<ShipmentState>, clientId: string): 
       delivered: !!s.actualDelivery,
       lateH: (exp - s.plannedEta) / H,
       last: done ? { what: MILESTONE_LABEL[done.code] ?? done.code, where: LOC[done.locationId]?.name ?? done.locationId, at: done.act! } : undefined,
-      next: next && !s.actualDelivery ? { what: MILESTONE_LABEL[next.code] ?? next.code, where: LOC[next.locationId]?.name ?? next.locationId, at: next.est ?? next.plannedAt } : undefined,
+      next: next && !s.actualDelivery ? { what: MILESTONE_LABEL[next.code] ?? next.code, where: LOC[next.locationId]?.name ?? next.locationId, at: next.est ?? next.plannedAt, basis: next.est != null ? 'expected' : 'planned' } : undefined,
       refs,
       co2Kg: co2.estimatedKg,
       co2MeasuredKg: co2.measuredKg,
@@ -128,8 +135,8 @@ export function noticesDue(ships: Iterable<ShipmentState>, clientId: string, not
   return out.sort((a, b) => b.driftH - a.driftH);
 }
 
-const when = (t: number) => new Date(t).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }) + ' UTC';
-const dayOf = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const when = (t: number) => dateFormat('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }).format(t) + ' UTC';
+const dayOf = (t: number) => dateFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(t);
 const span = (h: number) => (h >= 48 ? `${(h / 24).toFixed(1)} days` : `${Math.round(h)} hours`);
 /** The reason given to the client: the latest disruption's kind, in plain words, or none. Never an internal note. */
 const CAUSE: Partial<Record<DisruptionKind, string>> = { PORT_CONGESTION: 'port congestion', MISSED_CONNECTION: 'a missed connection', CUSTOMS_HOLD: 'a customs hold', BREAKDOWN: 'a vehicle breakdown', WEATHER: 'weather' };
@@ -194,17 +201,36 @@ export interface Weekly {
 }
 export function weekly(ships: ShipmentState[], clientId: string, to: number, notices: NoticeRecord[], onTime?: Weekly['onTime']): Weekly {
   const from = to - 7 * D;
-  const mine = ships.filter((s) => s.plan.clientId === clientId);
-  const rows = new Map(trackingView(mine, clientId).map((r) => [r.id, r]));
+  // one pass for the three lists, and tracking rows only for the shipments they name (#1472):
+  // the summary used to build a row (milestones sorted, emissions worked out) for every
+  // shipment the client has ever had, though a week names a handful of them. A repeated
+  // shipment id keeps the old whole-list rows, where the map let one row answer for both.
+  const mine: ShipmentState[] = [];
+  const inTransitShips: ShipmentState[] = [];
+  const deliveredShips: ShipmentState[] = [];
+  const bookedShips: ShipmentState[] = [];
+  const seen = new Set<string>();
+  let repeated = false;
+  for (const s of ships) {
+    if (s.plan.clientId !== clientId) continue;
+    mine.push(s);
+    if (seen.has(s.id)) repeated = true;
+    else seen.add(s.id);
+    if (!s.actualDelivery && s.createdAt < to) inTransitShips.push(s);
+    if (s.actualDelivery && s.actualDelivery >= from && s.actualDelivery < to) deliveredShips.push(s);
+    if (s.createdAt >= from && s.createdAt < to) bookedShips.push(s);
+  }
+  const needed = repeated ? mine : [...new Map([...inTransitShips, ...deliveredShips, ...bookedShips].map((s) => [s.id, s])).values()];
+  const rows = new Map(trackingView(needed, clientId).map((r) => [r.id, r]));
   const row = (s: ShipmentState) => rows.get(s.id)!;
-  const inTransit = mine.filter((s) => !s.actualDelivery && s.createdAt < to).map(row);
-  const delivered = mine.filter((s) => s.actualDelivery && s.actualDelivery >= from && s.actualDelivery < to).map(row);
+  const inTransit = inTransitShips.map(row);
+  const delivered = deliveredShips.map(row);
   return {
     clientId,
     from,
     to,
     delivered,
-    booked: mine.filter((s) => s.createdAt >= from && s.createdAt < to).map(row),
+    booked: bookedShips.map(row),
     inTransit,
     late: inTransit.filter((r) => r.lateH >= noticeAfterH(r.mode)),
     noticesSent: notices.filter((n) => n.clientId === clientId && n.kind === 'delay' && n.at >= from && n.at < to).length,

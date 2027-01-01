@@ -219,6 +219,46 @@ export function laneWeek(laneKey: string, week: number, vols: Volumes, allocatio
   };
 }
 
+/** The queues the Forecast and space lane list can be filtered to (#1914). Space held is
+ *  any allocation on the lane, the same fact the lane option already states; with a
+ *  minimum is the narrower queue where a shortfall can incur a penalty; no space held
+ *  is lanes with recent volume and no allocation yet. Filtering changes only which
+ *  lanes are shown; it never changes a forecast, allocation, minimum or penalty. */
+export type AllocationLaneQueue = 'minimum' | 'held' | 'none' | 'all';
+export function filterAllocationLanes<T extends { key: string }>(
+  lanes: readonly T[],
+  allocations: readonly Pick<Allocation, 'laneKey' | 'minPerWeek'>[],
+  queue: AllocationLaneQueue,
+): T[] {
+  if (queue === 'all') return [...lanes];
+  return lanes.filter((l) => {
+    const mine = allocations.filter((a) => a.laneKey === l.key);
+    if (queue === 'held') return mine.length > 0;
+    if (queue === 'minimum') return mine.some((a) => (a.minPerWeek ?? 0) > 0);
+    return mine.length === 0;
+  });
+}
+
+/** The queues the Forecast and space weeks table can be filtered to (#2092). Needs
+ *  attention is a week whose row already warns: the forecast above the space held, a
+ *  minimum at risk or already short, suggested volume with no space held for it, or a
+ *  carrier over the space held. Past and this-week-and-coming partition the weeks.
+ *  Filtering changes only which week rows are shown; it never changes a forecast,
+ *  allocation, minimum, penalty or suggested split. */
+export type LaneWeekQueue = 'attention' | 'space' | 'minimum' | 'past' | 'coming' | 'all';
+export function filterLaneWeeks<
+  T extends Pick<LaneWeek, 'past' | 'spaceShort' | 'minAtRisk' | 'unallocated'> & { carriers: readonly Pick<CarrierWeek, 'held' | 'used' | 'short'>[] },
+>(weeks: readonly T[], queue: LaneWeekQueue): T[] {
+  if (queue === 'all') return [...weeks];
+  return weeks.filter((w) => {
+    if (queue === 'past') return w.past;
+    if (queue === 'coming') return !w.past;
+    if (queue === 'space') return w.spaceShort > 0;
+    if (queue === 'minimum') return w.minAtRisk > 0 || w.carriers.some((c) => c.short > 0);
+    return w.spaceShort > 0 || w.minAtRisk > 0 || w.unallocated > 0 || w.carriers.some((c) => c.short > 0 || c.used > c.held);
+  });
+}
+
 /** Penalties already incurred: finished weeks short of a minimum, over the weeks given. Measured. */
 export function penaltiesIncurred(vols: Volumes, allocations: Allocation[], fromWeek: number, thisWeek: number): { shipments: number; inr: number } {
   let shipments = 0,

@@ -151,6 +151,7 @@ export const ADMIN_ONLY_AWAITING_DB = new Set<string>([
   'APP_VERSION_ADDED',
   'APP_VERSION_USED',
   'APP_REMOVED',
+  'DOC_READER_SET', // the team’s document reader choice (#1368); database rule for the code session
 ]);
 export const roleFor = (type: string): Role => (ADMIN_ONLY.has(type) || ADMIN_ONLY_AWAITING_DB.has(type) ? 'admin' : 'contributor');
 export const allows = (role: Role, type: string) => RANK[role] >= RANK[roleFor(type)];

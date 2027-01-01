@@ -4,7 +4,7 @@ import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
 import type { ShipmentState } from '@/kernel/types';
 import { MEASURE, OTHER_DEFINITIONS, VERDICT_TEXT, buildRows } from '@/kernel/metrics';
-import { BASE_D, WEEK_D, headline, scan, type Finding } from '@/kernel/changes';
+import { BASE_D, WEEK_D, filterFindings, headline, scan, type Finding, type FindingQueue } from '@/kernel/changes';
 import { POOR, dataQuality, trust } from '@/kernel/dataquality';
 import { PARTY } from '@/kernel/ref';
 import { Btn, cx, Empty, Intro, PageHead } from './bits';
@@ -23,11 +23,14 @@ export function ChangesView({ f, ships, onExplain }: { f: Filter; ships: Map<str
   const k = useKernel();
   const ui = useUi();
   const [open, setOpen] = useState<string | null>(null);
+  const [queue, setQueue] = useState<FindingQueue>('all');
   const now = k.now;
   const revenueOf = useMemo(() => revenueOfFor<ShipmentState>(k.teamKind, k.billRow), [k.teamKind, k.billRow]);
   const rows = useMemo(() => buildRows({ ...f, from: now - (WEEK_D + BASE_D) * D, to: now }, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [f, now, ships, k.exceptions, k.contractFor, k.orders, k.loads, revenueOf]);
   const found = useMemo(() => scan(rows, now, { internal: true }), [rows, now]);
   const h = headline(found);
+  const shown = filterFindings(found, queue);
+  const sh = headline(shown);
   const dq = useMemo(() => dataQuality(ships.values(), now), [ships, now]);
   const sim = k.workspace === 'sandbox';
   const card = (x: Finding) => {
@@ -104,18 +107,40 @@ export function ChangesView({ f, ships, onExplain }: { f: Filter; ships: Map<str
           from {rows.filter((r) => r.deliveredAt >= now - WEEK_D * D).length} shipments delivered in the last 7 days
         </span>
       </div>
+      {found.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-1">
+          {(
+            [
+              ['declines', 'Declines', 'Queue: declines this week'],
+              ['improvements', 'Improvements', 'Queue: improvements this week'],
+              ['other', 'Other changes', 'Queue: other changes this week'],
+              ['explained', 'Explained', 'Queue: changes explained by a narrower one'],
+              ['all', 'All changes', 'Queue: every change this week'],
+            ] as const
+          ).map(([v, label, aria]) => (
+            <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto text-[12px] text-muted">
+            {shown.length} of {found.length} shown
+          </span>
+        </div>
+      )}
       {found.length === 0 ? (
         <div className="mt-3">
           <Empty title="Nothing changed beyond chance">No measure moved by more than chance alone would explain this week, for the book or any slice with at least 8 shipments on each side.</Empty>
         </div>
+      ) : shown.length === 0 ? (
+        <p className="mt-3 text-[12.5px] text-muted">No changes in this queue.</p>
       ) : (
         <>
-          {h.worse.length > 0 && <h2 className="mt-4 text-section font-semibold">Declines</h2>}
-          <ul className="mt-1 max-w-[980px] space-y-2">{h.worse.map(card)}</ul>
-          {h.better.length + h.other.length > 0 && <h2 className="mt-4 text-section font-semibold">Improvements and other changes</h2>}
-          <ul className="mt-1 max-w-[980px] space-y-2">{[...h.better, ...h.other].map(card)}</ul>
-          {h.explained.length > 0 && <h2 className="mt-4 text-section font-semibold">Explained by a narrower change</h2>}
-          <ul className="mt-1 max-w-[980px] space-y-2">{h.explained.map(card)}</ul>
+          {sh.worse.length > 0 && <h2 className="mt-4 text-section font-semibold">Declines</h2>}
+          <ul className="mt-1 max-w-[980px] space-y-2">{sh.worse.map(card)}</ul>
+          {sh.better.length + sh.other.length > 0 && <h2 className="mt-4 text-section font-semibold">{queue === 'improvements' ? 'Improvements' : queue === 'other' ? 'Other changes' : 'Improvements and other changes'}</h2>}
+          <ul className="mt-1 max-w-[980px] space-y-2">{[...sh.better, ...sh.other].map(card)}</ul>
+          {sh.explained.length > 0 && <h2 className="mt-4 text-section font-semibold">Explained by a narrower change</h2>}
+          <ul className="mt-1 max-w-[980px] space-y-2">{sh.explained.map(card)}</ul>
         </>
       )}
       </div>

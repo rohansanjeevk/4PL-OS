@@ -180,6 +180,21 @@ export function projectInsurance(events: readonly Ev[]): { byShipment: Map<strin
   return { byShipment, commission };
 }
 
+export type InsuranceQueue = 'all' | 'in-force' | 'ended' | 'claim-sent';
+/** One queue at a time (#1852): in force and ended mean what the cargo-insurance summary counts
+ *  (kernel/metrics.ts cargoInsuranceSummary), so those queue counts agree with the summary. A policy
+ *  that has not started yet is in neither; claim sent overlaps both and counts policies, not claims. */
+export function filterInsurancePolicies<T extends readonly [string, { policy?: Pick<Policy, 'from' | 'to'>; claims: readonly unknown[] }]>(entries: readonly T[], queue: InsuranceQueue, now: number): T[] {
+  const policies = entries.filter(([, x]) => x.policy);
+  if (queue === 'all') return policies;
+  return policies.filter(([, x]) => {
+    const p = x.policy!;
+    if (queue === 'claim-sent') return x.claims.length > 0;
+    if (!Number.isFinite(now)) return false;
+    return queue === 'in-force' ? p.from <= now && now <= p.to : p.to < now;
+  });
+}
+
 // ---------- the guards ----------
 const live = (canSimulate: boolean) => {
   if (!canSimulate) throw new Error(NO_LIVE_PARTNER);

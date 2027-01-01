@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { CLIENT_PROFILES, LANE_SLA, MODE_SLA, defaultModeSla, defaultProfile, laneSlaKey, type ClientProfile, type ModeThresholds } from '@/kernel/sla';
+import { CLIENT_PROFILES, LANE_SLA, MODE_SLA, defaultModeSla, defaultProfile, filterLaneOverrides, laneSlaKey, type ClientProfile, type LaneOverrideQueue, type ModeThresholds } from '@/kernel/sla';
 import { laneVolumes } from '@/kernel/rfq';
 import { LOC } from '@/kernel/ref';
 import { useMemo } from 'react';
@@ -196,6 +196,8 @@ function LaneSla({ edit }: { edit: boolean }) {
   const [lk, setLk] = useState('');
   const [v, setV] = useState({ etaDriftH: '', milestoneGraceH: '', customsH: '' });
   const rows = Object.entries(LANE_SLA);
+  const [queue, setQueue] = useState<LaneOverrideQueue>('all');
+  const shown = filterLaneOverrides(rows, queue);
   const key = lk || lanes[0]?.key || '';
   const [mode, from, to] = key.split('|') as [Mode, string, string];
   const parsed = Object.fromEntries(Object.entries(v).filter(([, x]) => x !== '').map(([a, x]) => [a, Number(x)]));
@@ -206,6 +208,26 @@ function LaneSla({ edit }: { edit: boolean }) {
       <h2 className="mt-5 text-[13px] font-semibold">Lane overrides</h2>
       <p className="mt-0.5 text-[12px] text-muted">A lane with its own values uses them for delays, overdue milestones and customs time; every other lane uses its mode’s values above.</p>
       {rows.length ? (
+        <>
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          {(
+            [
+              ['customs', 'Sets customs', 'Queue: lane overrides setting customs time'],
+              ['drift', 'Sets ETA drift', 'Queue: lane overrides setting ETA drift'],
+              ['grace', 'Sets grace', 'Queue: lane overrides setting milestone grace'],
+              ['every', 'Sets every value', 'Queue: lane overrides setting every value'],
+              ['all', 'All overrides', 'Queue: every lane override'],
+            ] as const
+          ).map(([v, label, aria]) => (
+            <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto text-[12px] text-muted">
+            {shown.length} of {rows.length} shown
+          </span>
+        </div>
+        {shown.length === 0 && <p className="mt-1 text-[12px] text-muted">No lane override in this queue.</p>}
         <div className="scroll-x mt-2">
           <table className="w-full text-[12.5px]" aria-label="Lane SLA overrides table">
             <thead>
@@ -218,7 +240,7 @@ function LaneSla({ edit }: { edit: boolean }) {
               </tr>
             </thead>
             <tbody>
-              {rows.map(([key, o]) => {
+              {shown.map(([key, o]) => {
                 const [m, f, t] = key.split('|');
                 return (
                   <tr key={key} className="tnum border-t border-line2">
@@ -242,6 +264,7 @@ function LaneSla({ edit }: { edit: boolean }) {
             </tbody>
           </table>
         </div>
+        </>
       ) : (
         <p className="mt-1 text-[12px] text-muted">No lane has its own values yet.</p>
       )}

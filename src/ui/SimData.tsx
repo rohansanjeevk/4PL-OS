@@ -8,14 +8,15 @@ import { TeamPlan } from './TeamPlan';
 import { ClientWebhooks } from './ClientWebhooks';
 import { useRef, useState } from 'react';
 import { HistoryIntegrity } from './Integrity';
-import { COPY_NOTE } from '@/kernel/keptwhere';
+import { COPY_NOTE, NEEDS_ACCOUNT } from '@/kernel/keptwhere';
+import { inPractice } from '@/kernel/practice';
 import { useKernel } from '@/kernel/kernel';
 import { Btn, cx, Intro, ModeIcon, PageHead } from './bits';
 import { JumpList } from './JumpList';
 import { PARTIES, MILESTONE_LABEL, STD_CODE } from '@/kernel/ref';
 import { PROFILES } from '@/kernel/sim';
 import { RULES } from '@/kernel/rules';
-import { SOURCE_MAP } from '@/kernel/sourcemap';
+import { SOURCE_MAP, filterSources, type SourceQueue } from '@/kernel/sourcemap';
 import { SlaEditor } from './SlaEditor';
 import { SensorLimitsEditor } from './Sensors';
 import { LatenessEditor } from './LatenessEditor';
@@ -44,6 +45,8 @@ export function SimData() {
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [gen, setGen] = useState<number | null>(null);
+  const [sourceQueue, setSourceQueue] = useState<SourceQueue>('all');
+  const shownSources = filterSources(SOURCE_MAP, sourceQueue);
   const [scale, setScale] = useState<{ n: number; done: number } | null>(null);
   const active = k.list.filter((s) => !s.actualDelivery).length;
   const docCount = new Set([...k.docIndex.values()].flatMap((s) => [...s])).size;
@@ -183,6 +186,12 @@ export function SimData() {
           <dl className="grid grid-cols-[160px_minmax(0,1fr)] gap-y-1 text-[12.5px]">
             <dt className="text-muted">Where data lives</dt>
             <dd>{k.mode === 'shared' ? 'Shared artifact database (everyone with access)' : COPY_NOTE}</dd>
+            {inPractice && (
+              <>
+                <dt className="text-muted">Needs an account</dt>
+                <dd>{NEEDS_ACCOUNT}</dd>
+              </>
+            )}
             <dt className="text-muted">Events in the log</dt>
             <dd className="tnum">{k.events.length.toLocaleString('en-IN')}</dd>
             <dt className="text-muted">Documents used</dt>
@@ -300,6 +309,26 @@ export function SimData() {
       <section id="sd-sources" className="border-t border-line bg-bg p-5">
         <h2 className={h2}>Data sources: what feeds the OS today, and what replaces it in production</h2>
         <p className="mt-1 max-w-[90ch] text-[12.5px] text-muted">Every input arrives through a named seam in the code. Going to production means swapping the provider behind a seam; the apps on top do not change.</p>
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          {(
+            [
+              ['attention', 'Needs attention', 'Queue: inputs with no live feed yet'],
+              ['simulated', 'Simulated', 'Queue: inputs simulated today'],
+              ['manual', 'Manual', 'Queue: inputs entered by hand'],
+              ['connected', 'Connected', 'Queue: inputs from a connected feed'],
+              ['ai', 'AI', 'Queue: inputs read by AI'],
+              ['all', 'All inputs', 'Queue: every input'],
+            ] as const
+          ).map(([v, label, aria]) => (
+            <button key={v} aria-label={aria} aria-pressed={sourceQueue === v} onClick={() => setSourceQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', sourceQueue === v ? 'bg-ink text-raise' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto text-[12px] text-muted">
+            {shownSources.length} of {SOURCE_MAP.length} shown
+          </span>
+        </div>
+        {shownSources.length === 0 && <p className="mt-2 text-[12.5px] text-muted">No inputs in this queue.</p>}
         <div className="scroll-x mt-2">
           <table className="w-full min-w-[860px] text-[12.5px]">
             <thead>
@@ -311,7 +340,7 @@ export function SimData() {
               </tr>
             </thead>
             <tbody>
-              {SOURCE_MAP.map((r) => (
+              {shownSources.map((r) => (
                 <tr key={r.area} className="border-t border-line2 align-top">
                   <td className="py-1.5 pr-3">
                     <div className="font-medium">{r.area}</div>

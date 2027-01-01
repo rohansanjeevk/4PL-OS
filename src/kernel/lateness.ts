@@ -60,6 +60,15 @@ export function projectLateness(events: { type: string; recordedAt: number; acto
   return s;
 }
 
+export type LatenessQueue = 'attention' | 'set' | 'all';
+/** The client or site rows in one queue (#2004): needs attention is nothing set, costs set is an
+ *  entry held, or all, using the same set/nothing-set fact each row states. The two queues
+ *  partition the rows. Order is kept. */
+export function filterLatenessRows<T extends { cur?: Setting }>(rows: readonly T[], queue: LatenessQueue): T[] {
+  if (queue === 'all') return [...rows];
+  return rows.filter((r) => (queue === 'set' ? !!r.cur : !r.cur));
+}
+
 export interface CostPart {
   label: string;
   perDay: number;

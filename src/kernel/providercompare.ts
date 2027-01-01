@@ -6,7 +6,7 @@
 // sit beside the measured ones and are never mixed into them. Margin is never a measure here.
 // Pure: no React, no storage.
 import { MEASURE, type Cell, type Row } from './metrics';
-import { rank } from './peers';
+import { MIN_PEERS, rank } from './peers';
 import type { ReportedScore } from './sheets';
 
 /** On time, delay against plan, exceptions per shipment, cost per kg and emissions intensity: rankable, none internal. */
@@ -36,6 +36,19 @@ export interface LaneCompare {
   rows: ProviderRow[];
   /** providers with enough shipments to rank; below 3 nothing on the lane is ranked */
   ranked: number;
+}
+
+/** Which lanes the Compare providers list shows (#2054). Needs attention is a lane too few ranked providers
+ *  to rank (below MIN_PEERS, as its caption states) or with a provider too thin to rank (as its row states);
+ *  too few to rank and ranked partition the lanes. A ranked lane can still need attention for a thin provider. */
+export type LaneQueue = 'attention' | 'few' | 'thin' | 'ranked' | 'all';
+export function filterLanes(lanes: readonly LaneCompare[], queue: LaneQueue): LaneCompare[] {
+  if (queue === 'all') return [...lanes];
+  return lanes.filter((l) => {
+    const few = l.ranked < MIN_PEERS;
+    const thin = l.rows.some((r) => r.thin);
+    return queue === 'attention' ? few || thin : queue === 'few' ? few : queue === 'thin' ? thin : !few;
+  });
 }
 
 const laneKey = (r: Row) => `${r.mode}|${r.s.plan.origin}>${r.s.plan.destination}`;

@@ -1,0 +1,3 @@
+## Risk register: filter the risk list by queue (#1908)
+
+The Risk register now filters to risks needing attention (open high or extreme, or review overdue), high or extreme, review overdue, high with no playbook, open, or all risks, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there. The rule is defined once in `kernel/risk.ts` (`filterRiskEntries`), and the register summary counts its overdue and uncovered queues through it, so queues and summary never disagree. No metrics or README change; no new events; risk scoring, playbook and stress-test rules are unchanged, and nothing is recorded from the filter.

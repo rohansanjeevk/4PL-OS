@@ -16,6 +16,7 @@ import { aloneErrors, aloneNow, decideEvents, doneEvents, guardAgents, isAgentDo
 import { isTaughtDoc, isTaughtId, projectRoutines, routineErrors, stable, TAUGHT_ACTIONS, taughtId, taughtToRun, TRIGGERS, type Routine } from '../../src/kernel/agents/taughtlist';
 import { ASK_STEPS, backtest, guardTaught, pastCases, retiredEvent, taughtEvent, taughtModule, teachErrors, TELL_STEPS, type TeachCtx } from '../../src/kernel/agents/taught';
 import { fromCases, readReply } from '../../src/kernel/agents/taughtread';
+import { patternOffers } from '../../src/kernel/taughtpattern';
 
 const H = 36e5;
 const T0 = Date.UTC(2026, 11, 22, 8);
@@ -183,4 +184,25 @@ ok('a stop on its desk stops it too', isStopped(projectAgents([...log, stopEvent
 put([retiredEvent(changed.duty, teach())]);
 now += 60_000;
 ok('taught again after that, it starts afresh', (() => { const e = taughtEvent({ ...quiet, steps: [quiet.steps[0]] }, teach()); return (e.duty as TaughtId) !== changed.duty; })());
+
+// ---------- offered from a pattern (#1600) ----------
+// a seeded log: ten late proofs of delivery over ten days, ana chased the carrier in nine
+const seeded = (n: number, chased: number, who = 'ana'): KernelEvent[] => Array.from({ length: n }, (_, i) => {
+  const at = T0 - (n - i) * 24 * H;
+  const exc = `ship-${who}-${i}:POD_MISSING:0`;
+  const ev = (h: number, body: object, key: string) => ({ id: `${exc}-${key}`, aggregateId: exc, shipmentId: `ship-${who}-${i}`, occurredAt: at + h * H, recordedAt: at + h * H, source: 'manual', actor: who, exceptionId: exc, ...body }) as unknown as KernelEvent;
+  return [...(i < chased ? [ev(5, { type: 'PLAYBOOK_STEP', step: 0, done: true }, 'ask')] : []), ev(9, { type: 'EXC_RESOLVE', reason: 'CARRIER_CONFIRMED_NEW_ETA' }, 'done')];
+}).flat();
+const offer = patternOffers('ana', factsAt(seeded(10, 9), T0), T0, team);
+ok('a pattern in her own handling is offered as a routine inside the fixed actions', offer.length === 1 && offer[0].trigger === 'POD_MISSING' && offer[0].acted === 9 && offer[0].cases === 10 && routineErrors(offer[0].routine).length === 0 && offer[0].routine.steps[0].action.kind === 'chase', stable(offer));
+ok('sandbox and Live both read her own log, labelled as they are', offer[0].simulated && patternOffers('ana', { ...factsAt(seeded(10, 9), T0), workspace: 'live' }, T0, team)[0]?.simulated === false);
+ok('the offer itself writes nothing and starts nothing', !seeded(10, 9).some((e) => e.type === 'ROUTINE_TAUGHT'));
+ok('too few cases, or not nearly always, is no offer', !patternOffers('ana', factsAt(seeded(7, 7), T0), T0, team).length && !patternOffers('ana', factsAt(seeded(10, 7), T0), T0, team).length);
+ok('somebody else\u2019s pattern is not offered to her', !patternOffers('ana', factsAt(seeded(10, 9, 'ben'), T0), T0, team).length && patternOffers('ben', factsAt(seeded(10, 9, 'ben'), T0), T0, team).length === 1);
+ok('saying no, opting out, or already teaching it ends the offer', (() => {
+  const no = { id: 'no', aggregateId: 'habit', shipmentId: '_', type: 'HABIT_SET', key: offer[0].key, state: 'no', occurredAt: T0, recordedAt: T0, source: 'manual', actor: 'ana' } as unknown as KernelEvent;
+  const out = { ...no, id: 'out', type: 'KNOWHOW_OPT_OUT', optOut: true } as unknown as KernelEvent;
+  const taught = taughtEvent(offer[0].routine, { facts: factsAt(seeded(10, 9), T0), me: 'ana', now: T0, people: team });
+  return !patternOffers('ana', factsAt([...seeded(10, 9), no], T0), T0, team).length && !patternOffers('ana', factsAt([...seeded(10, 9), out], T0), T0, team).length && !patternOffers('ana', factsAt([...seeded(10, 9), taught], T0), T0, team).length;
+})());
 done();

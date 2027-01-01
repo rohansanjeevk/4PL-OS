@@ -325,6 +325,21 @@ export function foldedProjection<T>(
 
 /** What waits for a person. Shadow proposals are never in it: a person must not see the agent's answer before deciding. */
 export const waitingFor = (b: AgentBook, duty?: DutyId) => [...b.proposals.values()].filter((p) => p.status === 'waiting' && (!duty || p.duty === duty));
+/** The queues the waiting-for-a-person list filters by (#2060), on the same money and contacts facts each card states. */
+export type WaitingProposalQueue = 'attention' | 'spends' | 'contacts' | 'quiet' | 'all';
+export interface WaitingProposalRow {
+  moneyInr: number | null;
+  contacts: string;
+}
+export function filterWaitingProposals<T extends WaitingProposalRow>(rows: readonly T[], queue: WaitingProposalQueue): T[] {
+  if (queue === 'all') return [...rows];
+  return rows.filter((p) => {
+    const spends = (p.moneyInr ?? 0) > 0;
+    const contacts = p.contacts !== 'none';
+    const quiet = p.moneyInr === 0 && !contacts;
+    return queue === 'spends' ? spends : queue === 'contacts' ? contacts : queue === 'quiet' ? quiet : !quiet;
+  });
+}
 /** Shadow proposals a person has since decided without seeing: the only ones a screen may show. */
 export const comparedCases = (b: AgentBook, duty?: DutyId) => [...b.proposals.values()].filter((p) => p.shadow && p.compared && (!duty || p.duty === duty));
 

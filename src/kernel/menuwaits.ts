@@ -44,6 +44,16 @@ export function otherQueues(x: WaitFacts): HiddenWait[] {
   ];
 }
 
+export type HiddenWaitQueue = 'several' | 'one' | 'all';
+/**
+ * The waiting queues in one queue (#2100), by the same count each line states: several waiting
+ * (more than one in that queue) or one waiting. The two partition the list.
+ */
+export function filterHiddenWaits<T extends { n: number }>(waits: readonly T[], queue: HiddenWaitQueue): T[] {
+  if (queue === 'all') return [...waits];
+  return waits.filter((w) => (queue === 'several' ? w.n > 1 : w.n === 1));
+}
+
 /** Everything waiting in a hidden app, most first. */
 export function hiddenWaits(hidden: readonly AppId[], needs: Record<NeedId, number>, stages: readonly DecisionWaiting[], other: readonly HiddenWait[]): HiddenWait[] {
   const off = (a: string) => (hidden as readonly string[]).includes(a);

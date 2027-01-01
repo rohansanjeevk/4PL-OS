@@ -166,6 +166,7 @@ export function ClientEmissions({ f, ships }: { f: Filter; ships: Map<string, Sh
   const [cut, setCut] = useState('20');
   const [by, setBy] = useState(() => isoDate(k.now + 365 * D));
   const [share, setShare] = useState(0.5);
+  const [allShifts, setAllShifts] = useState(false);
   const [msg, setMsg] = useState('');
   const [levers, setLevers] = useState<LeverId[]>(DEFAULT_PATH_SETTINGS.levers);
   const [fill, setFill] = useState(DEFAULT_PATH_SETTINGS.fillTarget);
@@ -173,6 +174,20 @@ export function ClientEmissions({ f, ships }: { f: Filter; ships: Map<string, Sh
   const target = clientId ? (targets.get(clientId) ?? null) : null;
   const months = useMemo(() => (clientId ? trend(list, clientId, k.now, target) : []), [list, clientId, k.now, target]);
   const shifts = useMemo(() => (clientId ? modalShift(list, clientId, f.from, f.to, share, k.now - 180 * D, k.rateCards, k.loads) : []), [list, clientId, f.from, f.to, share, k.now, k.rateCards, k.loads]);
+  const shiftRows = useMemo(
+    () =>
+      shifts.flatMap((s) =>
+        s.options.slice(0, 3).map((o) => [
+          `${MODE_LABEL[s.base.option.mode]}: ${place(s.base.option.from)} to ${place(s.base.option.to)} (${s.perMonth} a month)`,
+          `${MODE_LABEL[o.alt.option.mode]}: ${place(o.alt.option.from)} to ${place(o.alt.option.to)}`,
+          `${o.savedKgMonth.kg >= 0 ? '' : 'adds '}${fmtKg(Math.abs(o.savedKgMonth.kg))} CO2e`,
+          `${fmtKg(o.savedKgMonth.lo)} to ${fmtKg(o.savedKgMonth.hi)}`,
+          o.transitDelta == null ? 'no history' : `${o.transitDelta > 0 ? '+' : ''}${o.transitDelta} days`,
+          s.base.costInr != null && o.alt.costInr != null ? `${money(Math.round(s.base.costInr), 'INR')} → ${money(Math.round(o.alt.costInr), 'INR')}` : 'no rate',
+        ]),
+      ),
+    [shifts],
+  );
   const [draftPlan, setDraftPlan] = useState<{ key: string; plan: ElectricPlan } | null>(null);
   const planKey = k.workspace + ':' + clientId;
   const preview = draftPlan?.key === planKey ? draftPlan.plan : null;
@@ -324,20 +339,15 @@ export function ClientEmissions({ f, ships }: { f: Filter; ships: Map<string, Sh
         {!shifts.length ? (
           <p className="text-[12.5px] text-muted">No other mode runs between the same regions as this client's lanes in the period.</p>
         ) : (
-          <Table
-            label="Modal shift options"
-            head={['Now', 'Move to', 'Saved a month', 'Likely range', 'Transit change', 'Cost a leg (internal)']}
-            rows={shifts.flatMap((s) =>
-              s.options.slice(0, 3).map((o) => [
-                `${MODE_LABEL[s.base.option.mode]}: ${place(s.base.option.from)} to ${place(s.base.option.to)} (${s.perMonth} a month)`,
-                `${MODE_LABEL[o.alt.option.mode]}: ${place(o.alt.option.from)} to ${place(o.alt.option.to)}`,
-                `${o.savedKgMonth.kg >= 0 ? '' : 'adds '}${fmtKg(Math.abs(o.savedKgMonth.kg))} CO2e`,
-                `${fmtKg(o.savedKgMonth.lo)} to ${fmtKg(o.savedKgMonth.hi)}`,
-                o.transitDelta == null ? 'no history' : `${o.transitDelta > 0 ? '+' : ''}${o.transitDelta} days`,
-                s.base.costInr != null && o.alt.costInr != null ? `${money(Math.round(s.base.costInr), 'INR')} → ${money(Math.round(o.alt.costInr), 'INR')}` : 'no rate',
-              ]),
+          <>
+            <Table label="Modal shift options" head={['Now', 'Move to', 'Saved a month', 'Likely range', 'Transit change', 'Cost a leg (internal)']} rows={allShifts ? shiftRows : shiftRows.slice(0, 50)} />
+            {shiftRows.length > 50 && (
+              <div className="flex items-center gap-3 py-1.5 text-[12px] text-muted">
+                <span>{allShifts ? `All ${shiftRows.length} options.` : `The first 50 of ${shiftRows.length} options.`}</span>
+                <Btn onClick={() => setAllShifts((x) => !x)}>{allShifts ? 'Show fewer' : `Show all ${shiftRows.length}`}</Btn>
+              </div>
             )}
-          />
+          </>
         )}
       </div>
 

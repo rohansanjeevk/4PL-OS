@@ -11,6 +11,7 @@
 //     nothing; what is new in the later file (an actual time, a moved arrival) is added as an event
 //   - an import is corrected by taking its untouched shipments back out (SHIPMENT_WITHDRAWN) and importing again
 import type { KernelEvent, LegPlan, MilestoneCode, Mode, ShipmentPlan, ShipmentState } from './types';
+import { dateFormat } from './intl';
 import type { FamilyId } from './eventfamily';
 import { CLIENTS, LOC, LOCATIONS, PARTIES, PARTY, type Client, type Location, type Party } from './ref';
 import { bareName, clientByText } from './orders';
@@ -254,7 +255,7 @@ export const shipmentId = (key: string, withdrawn: Set<string>) => {
 };
 /** Two shipments under one master bill are not one shipment: a number of their own that differs keeps them apart. */
 const differ = (a: Record<string, string>, b: Record<string, string>) => [OWN_REF, 'HBL', 'HAWB'].some((k) => a[k] && b[k] && norm(a[k]) !== norm(b[k]));
-const dayText = (t: number, tz?: string) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: tz }).format(t);
+const dayText = (t: number, tz?: string) => dateFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: tz }).format(t);
 
 interface Row {
   row: number;

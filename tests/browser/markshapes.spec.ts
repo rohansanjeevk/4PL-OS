@@ -41,24 +41,24 @@ test('what to work first: each severity has its own shape, and marks are as easy
     await expect(inLegend(field, new RegExp(`^ ?${sev}$`, 'i')).locator('[data-shape]')).toHaveAttribute('data-shape', shape);
   }
   await shoot(page, 'work-first');
-  // the pointer meets a mark within the same distance of its middle, whatever its shape, up, down and to the side
+  // Test unobstructed rays at both shapes. Demo marks can be close together: requiring an entirely
+  // isolated mark makes the test depend on the day’s simulated layout, even when hit testing works.
   const plot = field.locator('svg[tabindex="0"]');
   const box = (await plot.boundingBox())!;
   const at = await field.locator('[data-mark]').evaluateAll((els) => els.map((e) => { const m = /translate\(([\d.]+)px, ([\d.]+)px\)/.exec((e as SVGElement).style.transform)!; return { id: e.getAttribute('data-mark')!, sev: e.getAttribute('data-severity')!, x: Number(m[1]), y: Number(m[2]) }; }));
-  let tried = 0;
+  const rays = [[0, -1], [0, 1], [1, 0], [-1, 0], [Math.SQRT1_2, Math.SQRT1_2], [-Math.SQRT1_2, Math.SQRT1_2], [Math.SQRT1_2, -Math.SQRT1_2], [-Math.SQRT1_2, -Math.SQRT1_2]];
   for (const sev of ['high', 'medium']) {
-    const alone = at.find((q) => q.sev === sev && at.every((o) => o.id === q.id || Math.hypot(o.x - q.x, o.y - q.y) > 24));
-    if (!alone) continue;
-    tried++;
-    for (const [dx, dy] of [[0, -9], [0, 9], [9, 0], [-9, 0]]) {
-      await page.mouse.move(box.x + alone.x + 40, box.y + 2);
-      await page.mouse.move(box.x + alone.x + dx, box.y + alone.y + dy);
-      await expect(plot, `${sev} under the pointer at ${dx}, ${dy}`).toHaveClass(/cursor-pointer/);
-    }
-    await page.mouse.move(box.x + alone.x, box.y + alone.y - 13);
-    await expect(plot, `${sev} not under it farther off`).not.toHaveClass(/cursor-pointer/);
+    const candidates = at.filter((q) => q.sev === sev).flatMap((q) => rays.map(([dx, dy]) => ({ q, dx, dy }))).filter(({ q, dx, dy }) => {
+      const x = q.x + dx * 13, y = q.y + dy * 13;
+      return x > 1 && x < box.width - 1 && y > 1 && y < box.height - 1 && at.every((o) => o.id === q.id || (Math.hypot(o.x - x, o.y - y) > 12 && Math.hypot(o.x - q.x - dx * 9, o.y - q.y - dy * 9) > 10));
+    });
+    expect(candidates.length, `${sev} has an unobstructed direction`).toBeGreaterThan(0);
+    const { q, dx, dy } = candidates[0];
+    await page.mouse.move(box.x + q.x + dx * 13, box.y + q.y + dy * 13);
+    await expect(plot, `${sev} outside its hit area`).not.toHaveClass(/cursor-pointer/);
+    await page.mouse.move(box.x + q.x + dx * 9, box.y + q.y + dy * 9);
+    await expect(plot, `${sev} inside its hit area`).toHaveClass(/cursor-pointer/);
   }
-  expect(tried, 'a high and a medium mark standing alone').toBe(2);
   expect(app.errors).toEqual([]);
 });
 

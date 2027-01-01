@@ -14,6 +14,7 @@ import {
   countryName,
   entityErrors,
   entityForClient,
+  filterTaxRates,
   practiceMarkets,
   projectTaxMarkets,
   rateErrors,
@@ -22,6 +23,7 @@ import {
   type BillingEntity,
   type TaxMarketSettings,
   type TaxRate,
+  type TaxRateQueue,
 } from '@/kernel/taxmarkets';
 import { Btn, cx, Intro } from './bits';
 import { day } from './format';
@@ -39,6 +41,7 @@ export function TaxMarkets() {
   const key = JSON.stringify(cleanMarkets(st));
   useEffect(() => setD(cleanMarkets(st)), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const [msg, setMsg] = useState('');
+  const [queue, setQueue] = useState<TaxRateQueue>('all');
   const [open, setOpen] = useState(st.entities.length > 0);
   const [ne, setNe] = useState<BillingEntity>({ id: '', name: '', country: 'DE' });
   const [nr, setNr] = useState<{ country: string; region: string; pct: string; source: string; asOf: string }>({ country: 'DE', region: '', pct: '', source: '', asOf: new Date().toISOString().slice(0, 10) });
@@ -50,6 +53,7 @@ export function TaxMarkets() {
   const eErr = ne.name ? entityErrors(entityDraft) : [];
   const rateDraft: Partial<TaxRate> = { country: nr.country, ...(nr.country === 'US' ? { region: nr.region } : {}), pct: Number(nr.pct), source: nr.source, asOf: nr.asOf };
   const rErr = nr.pct || nr.source ? rateErrors(rateDraft) : [];
+  const shownRates = filterTaxRates(d.rates, queue);
 
   const practice = async () => {
     if (!k.canSimulate) return;
@@ -176,6 +180,22 @@ export function TaxMarkets() {
           <div>
             <h3 className="text-[13px] font-semibold">Rates on record</h3>
             <p className="text-muted">VAT standard rate per country, sales tax per US state. Each with where it comes from and when it was checked.{k.canSimulate ? ' The sandbox falls back to sample rates, shown as samples.' : ' A live invoice needing a rate not listed here cannot be approved.'}</p>
+            <div className="mt-1 flex flex-wrap items-center gap-1" role="group" aria-label="Filter rates by queue">
+              {(
+                [
+                  ['attention', 'Needs attention', 'Queue: sample tax rates that are not current law'],
+                  ['vat', 'VAT', 'Queue: VAT rates by country'],
+                  ['sales', 'US sales tax', 'Queue: sales-tax rates by US state'],
+                  ['recorded', 'Recorded', 'Queue: tax rates recorded from a source'],
+                  ['all', 'All rates', 'Queue: every tax rate on record'],
+                ] as [TaxRateQueue, string, string][]
+              ).map(([v, label, aria]) => (
+                <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[44px] rounded-[4px] border px-2.5 py-1 text-[12px] sm:min-h-0', queue === v ? 'border-ink bg-ink text-bg' : 'border-line bg-raise text-muted hover:bg-hover')}>
+                  {label}
+                </button>
+              ))}
+              <span className="text-muted">{shownRates.length} of {d.rates.length} shown</span>
+            </div>
             <div className="max-lg:overflow-x-auto">
             <table className="mt-1 w-full max-w-[960px] border-collapse" aria-label="Tax rates">
               <thead>
@@ -188,7 +208,7 @@ export function TaxMarkets() {
                 </tr>
               </thead>
               <tbody>
-                {d.rates.map((r) => (
+                {shownRates.map((r) => (
                   <tr key={r.country + (r.region ?? '')}>
                     <td className={cell}>
                       {countryName(r.country)}
@@ -204,10 +224,10 @@ export function TaxMarkets() {
                     </td>
                   </tr>
                 ))}
-                {!d.rates.length && (
+                {!shownRates.length && (
                   <tr>
                     <td className={cx(cell, 'text-muted')} colSpan={5}>
-                      No rates recorded yet.
+                      {d.rates.length ? 'No rates in this queue.' : 'No rates recorded yet.'}
                     </td>
                   </tr>
                 )}

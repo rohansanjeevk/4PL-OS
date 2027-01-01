@@ -2,7 +2,9 @@ import { ok, done } from './_ok';
 import { makePlan, creationEvent } from '../../src/kernel/sim';
 import { project } from '../../src/kernel/projector';
 import { practiceQuotes, type MarketRequest } from '../../src/kernel/marketplace';
-import { projectPracticeTrust } from '../../src/kernel/markettrust';
+import { practiceTrustCheck, practiceTrustLinkableShipments, projectPracticeTrust } from '../../src/kernel/markettrust';
+import * as clock from '../../src/kernel/clock';
+import * as timeMachine from '../../src/kernel/timemachine';
 import type { KernelEvent } from '../../src/kernel/types';
 const now = Date.UTC(2026, 11, 20), p = makePlan(1, 77, now - 30 * 864e5), lastLeg = p.plan.legs[p.plan.legs.length - 1], last = lastLeg.milestones[lastLeg.milestones.length - 1];
 const create = creationEvent(p.id, p.plan, p.createdAt), delivered = { id: 'deliver', type: 'MILESTONE', shipmentId: p.id, aggregateId: p.id, classifier: 'ACT', code: last.code, legSeq: lastLeg.seq, at: Math.min(last.plannedAt, now - 864e5), locationId: last.locationId, actor: 'sim', source: 'sim', occurredAt: now - 864e5, recordedAt: now - 864e5 } as KernelEvent;
@@ -17,9 +19,31 @@ const run = (events: ({ id: string; type: string; actor: string; recordedAt: num
 const state = run([posted, quoted, award, check, link]);
 ok('only synthetic sample verification is shown and an unexpired listing is eligible', state.listings[0]?.verified === true);
 ok('an awarded completed practice shipment contributes exactly once with a range', state.ratings[0]?.count === 1 && Number.isFinite(state.ratings[0].lo) && Number.isFinite(state.ratings[0].hi) && run([posted, quoted, award, check, link, link]).ratings[0].count === 1);
+const unlinked = run([posted, quoted, award, check]);
+const eligible = (s = completed, at = now, canSimulate = true) => practiceTrustLinkableShipments([s], unlinked.ratings, at, canSimulate);
+ok('a recorded completed practice delivery is offered until it is linked', eligible().length === 1 && practiceTrustLinkableShipments([completed], state.ratings, now, true).length === 0);
+ok('future or unsupported deliveries are not offered for linking', eligible({ ...completed, actualDelivery: now + 1 }).length === 0 && eligible({ ...completed, events: completed.events.filter(e => e.type !== 'MILESTONE') }).length === 0);
+ok('a delivery recorded after the review time is not offered', eligible({ ...completed, events: completed.events.map(e => e.type === 'MILESTONE' ? { ...e, recordedAt: now + 1 } : e) }).length === 0);
+ok('live, non-simulated and invalid-time cases are not offered', eligible(completed, now, false).length === 0 && eligible({ ...completed, plan: { ...completed.plan, sim: undefined } }).length === 0 && eligible({ ...completed, events: completed.events.map(e => ({ ...e, ws: 'live' as const })) }).length === 0 && eligible(completed, NaN).length === 0);
 ok('a shipment without delivery is excluded', run([posted, quoted, award, check, link], pending).ratings[0].count === 0);
 ok('an unawarded quote or non-sample request is excluded', run([posted, quoted, check, link]).ratings[0].count === 0 && run([{ ...posted, sample: false }, quoted, award, link]).awards.size === 0);
 ok('an expired document hides the practice listing', run([posted, quoted, { ...check, licenceUntil: now - 1 }]).listings[0].verified === false);
+const madeAt = now + 864e5;
+const simulatedCheck = ev('clock-check', 'PRACTICE_LISTING_CHECKED', practiceTrustCheck(q.provider, madeAt), madeAt);
+const replay = (at: number) => projectPracticeTrust([posted, quoted, simulatedCheck], new Map([[completed.id, completed]]), at);
+ok('a sample check is not known before its recorded sandbox time', !replay(madeAt - 1).listings[0].verified);
+ok('a 30-day sample check remains current through its expiry instant', replay(madeAt).listings[0].verified && replay(madeAt + 30 * 864e5).listings[0].verified);
+ok('the sample check expires just after 30 sandbox days', !replay(madeAt + 30 * 864e5 + 1).listings[0].verified);
+clock.setClock(madeAt, { running: false });
+try {
+  const beforeTick = madeAt - 1;
+  ok('a just-recorded check is visible at the current view time even before the displayed clock ticks', !replay(beforeTick).listings[0].verified && replay(timeMachine.viewNow()).listings[0].verified);
+  timeMachine.openPast(beforeTick);
+  ok('a past view remains anchored before the check', !replay(timeMachine.viewNow()).listings[0].verified);
+} finally {
+  timeMachine.backToNow();
+  clock.resetClock();
+}
 ok('live events and live shipments are excluded', run([posted, quoted, { ...award, ws: 'live' }, check, link]).ratings[0].count === 0 && run([posted, quoted, award, check, link], { ...completed, events: completed.events.map(e => ({ ...e, ws: 'live' as const })) }).ratings[0].count === 0);
 ok('unverified listings have no real GST or provider check', !run([posted, quoted]).listings[0].verified);
 done();

@@ -141,7 +141,11 @@ export function projectContractLife(events: KernelEvent[]): ContractLifeState {
   const obligations = new Map<string, Obligation>();
   const recordHistory = new Map<string, VersionEntry[]>();
   const clientHistory = new Map<string, VersionEntry[]>();
-  const sorted = [...events].sort((x, y) => x.recordedAt - y.recordedAt || x.id.localeCompare(y.id));
+  // only these types are read below; filtering first keeps their order and
+  // avoids sorting the whole log (#1472)
+  const sorted = events
+    .filter((e) => e.type === 'CONTRACT_RECORD_SET' || e.type === 'CONTRACT_OBLIGATION_SET' || e.type === 'CLIENT_CONTRACT_SET')
+    .sort((x, y) => x.recordedAt - y.recordedAt || x.id.localeCompare(y.id));
   // a record, obligation or saved contract that names a merged duplicate reads under the record that stayed (#744)
   const ids = mergedIds(events);
   const partyOf = (kind: ContractKind, id: string) => (kind === 'client' ? ids.contract(id) : ids.carrier(id));
@@ -363,6 +367,27 @@ export function missedValue(input: {
 /** Renewal calendar: every contract with an end date, soonest notice deadline first. */
 export function renewalCalendar(register: RegisterContract[]): RegisterContract[] {
   return register.filter((r) => r.renewal).sort((a, b) => a.renewal!.noticeBy - b.renewal!.noticeBy);
+}
+
+/** Register queues (#1866): the same overdue-obligation, renewal and missed-value meanings each
+ *  register row already shows. Needs action is any of the three; the narrower queues overlap on
+ *  purpose, so a contract can sit in more than one. */
+export type ContractQueue = 'action' | 'overdue' | 'renewal' | 'missed' | 'all';
+export function filterContracts<T extends Pick<RegisterContract, 'id' | 'obligations' | 'renewal'>>(
+  register: readonly T[],
+  queue: ContractQueue,
+  flagged: ReadonlySet<string>,
+): T[] {
+  const overdue = (r: T) => r.obligations.some((o) => o.state === 'overdue');
+  const renewal = (r: T) => r.renewal != null && r.renewal.state !== 'ok';
+  const missed = (r: T) => flagged.has(r.id);
+  switch (queue) {
+    case 'overdue': return register.filter(overdue);
+    case 'renewal': return register.filter(renewal);
+    case 'missed': return register.filter(missed);
+    case 'action': return register.filter((r) => overdue(r) || renewal(r) || missed(r));
+    case 'all': return [...register];
+  }
 }
 
 /** Practice contract for the sandbox (#722 done-when): a client contract whose notice deadline has

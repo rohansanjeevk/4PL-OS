@@ -224,6 +224,16 @@ export function categoryRows(lines: SpendLine[], ships: Map<string, ShipmentStat
   return rows.sort((x, y) => y.inr - x.inr);
 }
 
+export type CategoryQueue = 'attention' | Quadrant | 'all';
+/** The queues the categories table can be filtered to (#2086): needs attention is leakage or
+ *  supply risk 0.5 or more (the high-risk line the quadrant already uses), the rest are one
+ *  quadrant each, in the same facts each category row states. Filtering changes only what is shown. */
+export function filterCategoryRows<T extends { quadrant: Quadrant; leakInr: number; risk: number }>(rows: readonly T[], queue: CategoryQueue): T[] {
+  if (queue === 'all') return [...rows];
+  if (queue === 'attention') return rows.filter((x) => x.leakInr > 0 || x.risk >= 0.5);
+  return rows.filter((x) => x.quadrant === queue);
+}
+
 /** Approved spend by client, from the shipment each line matched; unmatched spend is its own row. */
 export function spendByClient(lines: SpendLine[], ships: Map<string, ShipmentState>): { clientId: string; inr: number; share: number; lines: number }[] {
   const total = lines.reduce((a, l) => a + l.inr, 0);
@@ -257,6 +267,16 @@ export interface CalendarRow {
   spendInr: number; // approved spend on the lane in the lines given
   status: 'overdue' | 'due-soon' | 'planned' | 'open-tender' | 'no-contract';
   note: string;
+}
+
+/** The queues the sourcing calendar can be filtered to (#1912): needs action now is a tender
+ *  overdue or no contract in force, in the same status meanings each row already states; the
+ *  rest are one status each. Filtering changes only what is shown. */
+export type CalendarQueue = 'action' | 'due-soon' | 'open-tender' | 'planned' | 'all';
+export function filterCalendarRows<T extends { status: CalendarRow['status'] }>(rows: readonly T[], queue: CalendarQueue): T[] {
+  if (queue === 'all') return [...rows];
+  if (queue === 'action') return rows.filter((x) => x.status === 'overdue' || x.status === 'no-contract');
+  return rows.filter((x) => x.status === queue);
 }
 
 /**

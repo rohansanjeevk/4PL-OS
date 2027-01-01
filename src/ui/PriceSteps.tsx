@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { money, type InvoiceState } from '@/kernel/audit';
 import { priceSteps, type PriceStep } from '@/kernel/moneyflow';
 import { cx } from './bits';
+import { scaleStart } from './numberwords';
 
 const KIND: Record<PriceStep['kind'], { colour: string; word: string }> = {
   over: { colour: 'var(--red)', word: 'over contract' },
@@ -55,7 +56,7 @@ export function PriceSteps({ inv }: { inv: InvoiceState }) {
         <End label="Billed" v={p.billed} next={false} />
       </ol>
       <p className="mt-1 text-small text-muted">
-        {p.same ? `${p.same} other charge${p.same === 1 ? '' : 's'} billed as agreed. ` : ''}The scale starts at {money(lo, inv.ccy)}, not zero, so the differences can be seen.
+        {p.same ? `${p.same} other charge${p.same === 1 ? '' : 's'} billed as agreed. ` : ''}{scaleStart(money(lo, inv.ccy), money(0, inv.ccy))}
       </p>
     </section>
   );

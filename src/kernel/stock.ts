@@ -59,7 +59,7 @@ export function receivedOf(s: ShipmentState): Map<string, { qty: number; at: num
   for (const e of s.events) if (e.type === 'LINES_RECEIVED' && (!last || e.recordedAt >= last.at)) last = { at: e.recordedAt, lines: e.lines };
   if (!last) return null;
   const m = new Map<string, { qty: number; at: number }>();
-  for (const l of last.lines) m.set(lineKey(l), { qty: (m.get(lineKey(l))?.qty ?? 0) + l.qty, at: last.at });
+  for (const l of last.lines) { const k = lineKey(l); m.set(k, { qty: (m.get(k)?.qty ?? 0) + l.qty, at: last.at }); }
   return m;
 }
 
@@ -203,6 +203,15 @@ export function stockAtRisk(ships: Iterable<ShipmentState>, now: number, fc?: Fo
   sites.sort((a, b) => (b.short > 0 ? 1 : 0) - (a.short > 0 ? 1 : 0) || a.firstNeedBy - b.firstNeedBy);
   quiet.sort((a, b) => a.needBy - b.needBy);
   return { basis: fc ? 'twin' : 'eta', open, shipmentsWithLines: withLines, shipmentsWithout: without, unconfirmed: quiet, lines: risky, sites };
+}
+
+
+export type SiteQueue = 'short' | 'at-risk-only' | 'all';
+/** The sites in one queue (#1946): a site with a short line, a site with only at-risk lines (none short), or
+ *  all sites, using the same short/at-risk counts each site row states. Order is kept. */
+export function filterSites<T extends Pick<SiteRisk, 'short' | 'atRisk'>>(sites: T[], queue: SiteQueue): T[] {
+  if (queue === 'all') return sites;
+  return sites.filter((s) => (queue === 'short' ? s.short > 0 : s.short === 0 && s.atRisk > 0));
 }
 
 // ---------- order-line OTIF ----------

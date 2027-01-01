@@ -35,13 +35,20 @@ const saveProgress = (p: Progress) => {
   }
 };
 
-const waitFor = async (spec: string, ms = 3000) => {
-  const t = Date.now();
-  for (;;) {
-    const el = findTarget(spec);
-    if (el || Date.now() - t > ms) return el;
-    await new Promise((r) => setTimeout(r, 100));
-  }
+/** Looks for a step's parts, up to 3 s for each. Where the screen has said for a second that it has no data (the step's
+ *  `empty` note), it stops at once: three parts looked for in turn kept a person waiting over 6 s for the note (#879). */
+const looker = (empty?: string) => {
+  let since = 0;
+  return async (spec: string, ms = 3000) => {
+    const t = Date.now();
+    for (;;) {
+      const el = findTarget(spec);
+      if (el) return el;
+      since = empty && findTarget(empty) ? since || Date.now() : 0;
+      if (Date.now() - t > ms || (since && Date.now() - since > 1000)) return null;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  };
 };
 
 /** Where the guide is with a step: still looking for its part, on it, on the note that stands in for it until there is
@@ -78,6 +85,7 @@ export function Demo({ go, onExit, onLesson, initial }: { go: (r: Route) => void
     s.enter?.();
     setResult(null);
     let stop = false;
+    const waitFor = looker(s.empty);
     (async () => {
       await new Promise((r) => setTimeout(r, 60));
       for (const c of s.click ?? []) {

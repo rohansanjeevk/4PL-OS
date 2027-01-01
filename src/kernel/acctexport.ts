@@ -491,6 +491,16 @@ export function exportTotals(vs: Voucher[]): ExportTotals {
   for (const v of vs) byKind[v.kind]++;
   return { vouchers: vs.length, byKind, debitInr: r2(vs.reduce((a, v) => a + debits(v), 0)), creditInr: r2(vs.reduce((a, v) => a + credits(v), 0)), unbalanced: vs.filter((v) => !balanced(v)).map((v) => v.number) };
 }
+/** Which vouchers the list shows (#1994, part of #564). */
+export type VoucherQueue = 'attention' | VoucherKind | 'all';
+/** The vouchers in one queue: needs attention is the ones that do not balance, by the same `balanced`
+ *  meaning the summary counts; sales, credit notes, purchase and payment partition the list. The
+ *  order given is kept, and filtering the list never changes what a downloaded file carries. */
+export function filterVouchers<T extends Voucher>(vs: T[], queue: VoucherQueue): T[] {
+  if (queue === 'all') return vs;
+  if (queue === 'attention') return vs.filter((v) => !balanced(v));
+  return vs.filter((v) => v.kind === queue);
+}
 
 // ---------- files ----------
 export interface FileMeta {

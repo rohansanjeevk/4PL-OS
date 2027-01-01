@@ -3,7 +3,7 @@ import { openTab, usePathTabs } from './paths';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT } from '@/kernel/ref';
-import { draftHandover, dueAt, myWork } from '@/kernel/work';
+import { draftHandover, dueAt, filterMyWork, firstRows, myWork, type MyWorkQueue } from '@/kernel/work';
 import type { ExceptionState } from '@/kernel/types';
 import { feedsToCheck, STATE_WORD } from '@/kernel/feedhealth';
 import { openStageWith } from './openStage';
@@ -30,6 +30,8 @@ export function MyWork() {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [allTeam, setAllTeam] = useState(false);
+  const [allMine, setAllMine] = useState(false);
+  const [queue, setQueue] = useState<MyWorkQueue>('all');
   const [older, setOlder] = useState(false);
   const [teamView, setTeamView] = useState(false);
   const [knowView, setKnowView] = useState<null | 'queue' | 'mine' | 'decide'>(null);
@@ -113,6 +115,8 @@ export function MyWork() {
   };
 
   const teamShown = allTeam ? w.team : w.team.slice(0, 8);
+  const mineQueued = filterMyWork(w.mine, queue, k.now);
+  const mineShown = firstRows(mineQueued, 50, allMine);
   if (knowView)
     return (
       <div className="h-full overflow-y-auto">
@@ -264,18 +268,50 @@ export function MyWork() {
             <h2 className="text-section font-semibold">Open with me</h2>
             <span className="text-[12px] text-muted">most urgent first</span>
           </div>
+          {w.mine.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 px-5 pb-2">
+              {(
+                [
+                  ['attention', 'Needs attention', 'Queue: my exceptions needing a look'],
+                  ['past', 'Past the clock', 'Queue: my exceptions past their clock'],
+                  ['duesoon', 'Due within 2 hours', 'Queue: my exceptions due within two hours'],
+                  ['unacked', 'Not yet acknowledged', 'Queue: my exceptions waiting for a first reply'],
+                  ['later', 'Due later', 'Queue: my exceptions due after two hours'],
+                  ['all', 'All open with me', 'Queue: all exceptions assigned to me'],
+                ] as [MyWorkQueue, string, string][]
+              ).map(([q, label, aria]) => (
+                <button key={q} aria-label={aria} aria-pressed={queue === q} onClick={() => setQueue(q)} className={cx('min-h-[44px] rounded-[4px] border px-2.5 py-1 text-[12px] sm:min-h-0', queue === q ? 'border-ink bg-ink text-bg' : 'border-line bg-raise text-muted hover:bg-hover')}>
+                  {label}
+                </button>
+              ))}
+              <span className="text-[12px] text-muted">
+                {mineQueued.length} of {w.mine.length} shown
+              </span>
+            </div>
+          )}
           {w.mine.length ? (
-            <table className="w-full text-[13px]">
-              <tbody>
-                {w.mine.map((x) => (
-                  <Row key={x.id} x={x} />
-                ))}
-              </tbody>
-            </table>
+            mineQueued.length ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-[13px]">
+                  <tbody>
+                    {mineShown.map((x) => (
+                      <Row key={x.id} x={x} />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="px-5 pb-4 text-[12.5px] text-muted">No exceptions in this queue.</p>
+            )
           ) : (
             <p className="px-5 pb-4 text-[12.5px] text-muted">Nothing here. Take something from the team queue, or assign yourself from the Exceptions page (press m on a row).</p>
           )}
 
+          {mineQueued.length > 50 && (
+            <button className="px-5 py-2 text-[12.5px] text-ai hover:underline" onClick={() => setAllMine((v) => !v)}>
+              {allMine ? 'Show fewer' : `Show all ${mineQueued.length}`}
+            </button>
+          )}
           <div className="flex items-baseline justify-between gap-3 border-t border-line px-5 pb-2 pt-4">
             <h2 className="text-section font-semibold">Watching</h2>
             <span className="text-[12px] text-muted">shipments you follow from their detail panel</span>

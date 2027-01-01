@@ -4,7 +4,7 @@ import { landedCost } from '@/kernel/landed';
 import { conv } from '@/kernel/audit';
 import { dutyTable, sources } from '@/kernel/sources';
 import { tariffBook } from '@/kernel/tariff';
-import { complianceOf, projectClearances, type Clearances, type ShipCompliance } from '@/kernel/compliance';
+import { complianceOf, filterComplianceRows, projectClearances, type Clearances, type ComplianceQueue, type ShipCompliance } from '@/kernel/compliance';
 import type { ShipmentState } from '@/kernel/types';
 import { CLIENT } from '@/kernel/ref';
 import { useUi } from './Shell';
@@ -110,6 +110,8 @@ export function ComplianceView() {
       .sort((a, b) => Number(b.c.held) - Number(a.c.held) || b.c.road.length - a.c.road.length);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [k.list, k.docs, cleared, k.workspace]);
+  const [queue, setQueue] = useState<ComplianceQueue>('all');
+  const shown = filterComplianceRows(rows, queue);
   const held = rows.filter((r) => r.c.held).length;
   const saving = rows.reduce((a, r) => a + (r.c.origin.savingInr ?? 0), 0);
   return (
@@ -129,10 +131,25 @@ export function ComplianceView() {
       <p className="mt-2" data-testid="compliance-summary">
         {held} on hold. {rows.filter((r) => r.c.road.length).length} with road papers to fix. {saving > 0 ? `About ${inr(saving)} of duty could be saved or is being saved under trade agreements (estimate).` : ''}
       </p>
+      {rows.length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          {([['attention', 'Needs action'], ['held', 'On hold'], ['road', 'Road papers to fix'], ['duty', 'Duty opportunity'], ['cleared', 'Cleared'], ['all', 'All shipments']] as const).map(([v, label]) => (
+            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto self-center text-[12px] text-muted" data-testid="compliance-queue-count">
+            {shown.length} of {rows.length} shown
+          </span>
+        </div>
+      )}
       {!rows.length ? (
         <Empty title="Nothing to act on">No shipment in flight has a possible match, a duty opportunity or a road-paper issue.</Empty>
+      ) : !shown.length ? (
+        <p className="mt-2 text-muted">No shipment in this queue.</p>
       ) : (
-        <table className="mt-2 w-full" aria-label="Shipments to act on">
+        <div className="overflow-x-auto">
+        <table className="mt-2 w-full min-w-[640px]" aria-label="Shipments to act on">
           <thead className="text-left text-[11.5px] text-muted">
             <tr className="border-b border-line">
               <th className="py-1 font-normal">Shipment</th>
@@ -143,7 +160,7 @@ export function ComplianceView() {
             </tr>
           </thead>
           <tbody>
-            {rows.slice(0, 200).map(({ s, c }) => (
+            {shown.slice(0, 200).map(({ s, c }) => (
               <tr key={s.id} className="border-b border-line2 align-top">
                 <td className="py-1.5">
                   <button className="mono hover:underline" onClick={() => ui.select(s.id)}>
@@ -158,6 +175,7 @@ export function ComplianceView() {
             ))}
           </tbody>
         </table>
+        </div>
       )}
       </div>
     </div>

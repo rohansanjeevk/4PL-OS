@@ -1,0 +1,5 @@
+## EU freight data set: filter the eFTI element list by queue (#2080)
+
+The EU freight data set elements for the chosen leg now filter to needs attention (missing), missing with a reason said, present, or all elements, with an N of M shown count, an empty-queue message, and taller filter buttons on a phone. Filter buttons carry distinct Queue: accessible names that do not substring-match Save the preparation file, the leg picker, or other controls on the screen (the #1963 lesson). All elements is the default, so the missing list and What is present stay as they were, and the present count and the preparation file always stay the whole data set whatever queue is shown.
+
+The rule is defined once in `kernel/etrade.ts` (`filterEftiRows`), using the same value and note each element row states; needs attention and present partition the elements, and a missing element with a reason said is always in needs attention. No `metrics.ts` or README change; no new events; the data set, its sources and the preparation file are unchanged — the filter changes only which elements are shown.

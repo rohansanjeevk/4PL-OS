@@ -12,7 +12,7 @@ import { useKernel } from '@/kernel/kernel';
 import { AiError, getSample } from '@/kernel/ai';
 import { readDocWithClaude, readPdf } from '@/kernel/aitasks';
 import { sha256 } from '@/kernel/chain';
-import { DOC_LABEL, FIELD_LABEL, mismatches, readDocByRules, sampleDoc, type Doc, type DocKind, type FieldKey, type Mismatch } from '@/kernel/docs';
+import { DOC_LABEL, FIELD_LABEL, filterMismatches, mismatches, readDocByRules, sampleDoc, type Doc, type DocKind, type FieldKey, type Mismatch, type MismatchQueue } from '@/kernel/docs';
 import { hsReviewProblem, type HsReviewReason } from '@/kernel/docEvidence';
 import type { ShipmentState } from '@/kernel/types';
 import { Btn, Chevron, cx, Waiting } from './bits';
@@ -26,7 +26,9 @@ export function Documents({ s, canWrite }: { s: ShipmentState; canWrite: boolean
   const docs = k.docs.get(s.id) ?? [];
   const mm = mismatches(s, docs, k.docDecisions);
   const [adding, setAdding] = useState(false);
-  const open = mm.filter((m) => !m.decided);
+  const [queue, setQueue] = useState<MismatchQueue>('all');
+  const open = filterMismatches(mm, 'to-settle');
+  const shown = filterMismatches(mm, queue);
   return (
     <div className="space-y-3 px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -44,8 +46,25 @@ export function Documents({ s, canWrite }: { s: ShipmentState; canWrite: boolean
       {mm.length > 0 && (
         <section>
           <h3 className="text-[12.5px] font-semibold">Differences</h3>
+          <div className="mt-1 flex flex-wrap items-center gap-1">
+            {(
+              [
+                ['to-settle', 'To settle'],
+                ['settled', 'Settled'],
+                ['all', 'All differences'],
+              ] as const
+            ).map(([v, label]) => (
+              <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+            <span className="ml-auto text-[12px] text-muted" data-testid="difference-queue-count">
+              {shown.length} of {mm.length} shown
+            </span>
+          </div>
+          {!shown.length && <p className="mt-2 text-muted">No differences in this queue.</p>}
           <ul className="mt-1 space-y-1.5">
-            {mm.map((m) => (
+            {shown.map((m) => (
               <MismatchRow key={`${m.docId}|${m.field}`} s={s} m={m} canWrite={canWrite} />
             ))}
           </ul>

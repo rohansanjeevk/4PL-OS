@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useKernel } from '@/kernel/kernel';
-import { carrierReview, marketText, previousQuarter, projectCarrierActions, quarterOf, reviewSheets, reviewSummary, actionError, ACTION_TEXT_MAX, type Quarter } from '@/kernel/carrierreview';
+import { carrierReview, filterActions, marketText, previousQuarter, projectCarrierActions, quarterOf, reviewSheets, reviewSummary, actionError, ACTION_TEXT_MAX, type ActionQueue, type Quarter } from '@/kernel/carrierreview';
 import { carrierName } from '@/kernel/carrierscore';
 import { LOC } from '@/kernel/ref';
 import { toWorkbook } from '@/kernel/sheets';
@@ -35,6 +35,7 @@ export function CarrierReviewPanel({ ships, carriers, initial }: { ships: Shipme
   const [msg, setMsg] = useState('');
   const [printing, setPrinting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [queue, setQueue] = useState<ActionQueue>('all');
   useEffect(() => setPartyId(initial), [initial]);
   const qr = quarters[qi];
   const actions = useMemo(() => projectCarrierActions(k.events), [k.events]);
@@ -95,6 +96,7 @@ export function CarrierReviewPanel({ ships, carriers, initial }: { ships: Shipme
   const tick = (actionId: string, done: boolean) => k.record({ type: 'CARRIER_ACTION_DONE', actionId, partyId, done }, 'caction', `${actionId}:${done ? 'done' : 'open'}:${Date.now()}`);
 
   const summary = reviewSummary(r);
+  const shownActions = filterActions(r.actions, queue, k.now);
   return (
     <section className="border-t border-line bg-bg px-5 py-3" data-testid="carrier-review">
       <h3 className="text-[13px] font-semibold">Quarterly review pack for one carrier</h3>
@@ -188,8 +190,28 @@ export function CarrierReviewPanel({ ships, carriers, initial }: { ships: Shipme
       {!r.actions.length ? (
         <p className="text-[12.5px] text-muted">None agreed or carried forward for this quarter.</p>
       ) : (
+        <>
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          {(
+            [
+              ['open', 'Open'],
+              ['overdue', 'Overdue'],
+              ['carried', 'Carried forward'],
+              ['done', 'Done'],
+              ['all', 'All actions'],
+            ] as const
+          ).map(([v, label]) => (
+            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto text-[12px] text-muted" data-testid="carrier-review-action-queue-count">
+            {shownActions.length} of {r.actions.length} shown
+          </span>
+        </div>
+        {!shownActions.length && <p className="mt-2 text-[12.5px] text-muted">No actions in this queue.</p>}
         <ul className="mt-1 space-y-1 text-[12.5px]">
-          {r.actions.map((a) => (
+          {shownActions.map((a) => (
             <li key={a.id} className="flex items-start gap-2">
               <input type="checkbox" aria-label={`Done: ${a.text}`} checked={a.ticked} disabled={!canWrite} onChange={(e) => tick(a.id, e.target.checked)} className="mt-[3px]" />
               <span className={cx(a.ticked && 'text-muted line-through')}>
@@ -203,6 +225,7 @@ export function CarrierReviewPanel({ ships, carriers, initial }: { ships: Shipme
             </li>
           ))}
         </ul>
+        </>
       )}
       {canWrite && (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px]">

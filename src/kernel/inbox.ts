@@ -80,11 +80,18 @@ export function newestFirst(items: InboxItem[]): InboxItem[] {
     .filter((x) => (seen.has(x.key) ? false : (seen.add(x.key), true)));
 }
 
+export type InboxQueue = 'unread' | 'read' | 'all';
+
+/** The inbox queue filter: unread and read use the same read-set meaning as the unread count, so they
+ *  partition the list and the queue count never disagrees with the header. Order is kept. */
+export function filterInbox(items: InboxItem[], read: ReadonlySet<string>, queue: InboxQueue): InboxItem[] {
+  if (queue === 'all') return items;
+  return items.filter((x) => read.has(x.key) === (queue === 'read'));
+}
+
 /** How many items have not been read. */
 export function unreadCount(items: InboxItem[], read: ReadonlySet<string>): number {
-  let n = 0;
-  for (const x of items) if (!read.has(x.key)) n++;
-  return n;
+  return filterInbox(items, read, 'unread').length;
 }
 
 /** The count as the bell shows it. */

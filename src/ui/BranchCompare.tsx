@@ -5,7 +5,7 @@ import { useKernel } from '@/kernel/kernel';
 import * as clock from '@/kernel/clock';
 import { aheadOf, type BranchInfo } from '@/kernel/branches';
 import { browserLayer, copyEvents } from '@/kernel/providers/branch';
-import { branchDecisions, branchOwnEvents, bringBack, compareBranch, stillFits, type Decision, type Today } from '@/kernel/branchmerge';
+import { branchDecisions, branchOwnEvents, bringBack, compareBranch, filterDecisions, stillFits, type Decision, type DecisionQueue, type Today } from '@/kernel/branchmerge';
 import { buildRows } from '@/kernel/metrics';
 import { branchFutures, futuresRefusal, type BranchFutures } from '@/kernel/branchfutures';
 import { fitSteps } from '@/kernel/twin';
@@ -71,6 +71,8 @@ export function BranchCompare({ branch: b, onClose }: { branch: BranchInfo; onCl
     }, 0);
   };
   const why = (d: Decision) => stillFits(d, target, today);
+  const [queue, setQueue] = useState<DecisionQueue>('all');
+  const shown = filterDecisions(decisions, queue, (d) => why(d) == null);
 
   const bring = async () => {
     setBusy(true);
@@ -183,8 +185,28 @@ export function BranchCompare({ branch: b, onClose }: { branch: BranchInfo; onCl
         <section aria-label="Decided in the branch" className="mt-4">
           <h3 className="font-semibold">What was decided in the branch</h3>
           {!decisions.length && <p className="mt-1 text-muted">Nothing has been decided in this branch yet.</p>}
+          {decisions.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+              {(
+                [
+                  ['fits', 'Can come back', 'Queue: decisions that still fit today'],
+                  ['blocked', 'Cannot come back', 'Queue: decisions that no longer fit'],
+                  ['simulated', 'Simulated', 'Queue: simulated decisions, staying put'],
+                  ['all', 'All decisions', 'Queue: every decision in the branch'],
+                ] as const
+              ).map(([v, label, aria]) => (
+                <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                  {label}
+                </button>
+              ))}
+              <span className="ml-auto text-[12px] text-muted">
+                {shown.length} of {decisions.length} shown
+              </span>
+            </div>
+          )}
+          {decisions.length > 0 && shown.length === 0 && <p className="mt-1.5 text-muted">No decisions in this queue.</p>}
           <ul className="mt-1.5 space-y-1.5">
-            {decisions.map((d) => {
+            {shown.map((d) => {
               const no = why(d);
               const r = done.get(d.id);
               return (

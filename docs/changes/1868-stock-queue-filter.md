@@ -1,0 +1,3 @@
+## Stock by site: filter positions by queue (#1868)
+
+The Stock by site positions list now filters to needs attention, recount, out or under the minimum cover, covered, no rate yet or all positions, beside the existing site filter, with an N of M shown count and an empty-queue message; the filter row wraps on a phone. The rule is defined once in `kernel/inventory.ts` (`filterStockPositions`), using the same position state meanings each row already shows. No metrics or README change; no new events; counting, cover, suggestion and approval rules are unchanged, and nothing is ordered or moved from the filter.

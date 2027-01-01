@@ -822,6 +822,15 @@ export function asnDifferences(a: WmsAsn): { sku: string; expected: number; rece
   const skus = [...new Set([...a.lines, ...a.received.lines].map((l) => l.sku))].sort();
   return skus.map((sku) => ({ sku, expected: sum(a.lines, sku, 'pallets'), received: sum(a.received!.lines, sku, 'pallets') })).filter((d) => d.expected !== d.received);
 }
+export type NoticeQueue = 'attention' | 'expected' | 'received' | 'stored' | 'all';
+/** The portal notices list by queue (#2032): needs attention is a notice whose received pallets differ
+ *  from what it said was coming, by the same differences each row states; the three status queues
+ *  partition the list, so filter and rows never disagree. */
+export function filterNotices<T extends { status: WmsAsn['status']; differences: readonly unknown[] }>(list: readonly T[], queue: NoticeQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'attention') return list.filter((n) => n.differences.length > 0);
+  return list.filter((n) => n.status === queue);
+}
 /** Pallets received and not yet put away, per notice and item. */
 export function atDock(st: WmsState, customerId?: string): { asnId: string; customerId: string; sku: string; pallets: number }[] {
   const out: { asnId: string; customerId: string; sku: string; pallets: number }[] = [];
@@ -875,6 +884,15 @@ export interface WmsBill {
   /** set on a monthly bill: the cut-off day it ran to and the minimum it was topped up to, where one is set */
   cutoffDay?: number;
   monthlyMinimumInr?: number;
+}
+export type BillLineQueue = 'storage' | 'handling' | 'task' | 'minimum' | 'all';
+/** The warehouse bill line list by queue (#2036): handling is receiving and putaway plus picking and
+ *  dispatch, by the same `what` kind each line states; the four kind queues partition the lines, so
+ *  filter and rows never disagree. The bill total is the whole bill, whatever queue is shown. */
+export function filterBillLines<T extends { what: WmsBillLine['what'] }>(list: readonly T[], queue: BillLineQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'handling') return list.filter((l) => l.what === 'inbound' || l.what === 'outbound');
+  return list.filter((l) => l.what === queue);
 }
 /** Pallet-days a customer had in storage over [from, to), by item: each day’s pallets in locations at the end of
  *  the day, and picked pallets waiting to leave (storage stops on dispatch, not on picking). */
@@ -1033,9 +1051,13 @@ export function sampleWms(o: { canSimulate: boolean; now: number }): WmsEvent[] 
     { type: 'WMS_CUSTOMER_SET', customerId: 'wc-kiran', name: 'Kiran Foods (practice)', site, storagePalletDayInr: 32, inboundPalletInr: 120, monthlyMinimumInr: 4000, cutoffDay: 20, skuStorageRates: [{ sku: 'RICE-25KG', storagePalletDayInr: 36 }], taskRates: [{ kind: 'kitting', unit: 'units', rateInr: 12 }, { kind: 'labelling', unit: 'units', rateInr: 3 }, { kind: 'repacking', unit: 'cartons', rateInr: 45 }], gstState: '29', simulated: true },
   ];
   const day0 = dayStart(o.now);
+  // the bill covers the most recent completed period (cut-off day 20): the oldest receipt is at least five days before
+  // its end, so the bill has storage on it whatever day the practice warehouse is loaded
+  const billTo = wmsMonthPeriod(o.now, 20).to;
+  const oldest = (ago: number) => Math.max(ago, Math.round((day0 - billTo) / D) + 5);
   const plan = [
-    { c: 'wc-lumen', aisle: 1, notices: [{ ago: 20, lines: [{ sku: 'LAMP-200', pallets: 4, units: 160 }, { sku: 'RUG-140', pallets: 2, units: 40 }] }, { ago: 9, lines: [{ sku: 'LAMP-200', pallets: 3, units: 120 }], short: 1 }, { ago: -2, lines: [{ sku: 'SOFA-3S', pallets: 5, units: 10 }] }] },
-    { c: 'wc-kiran', aisle: 2, notices: [{ ago: 15, lines: [{ sku: 'RICE-25KG', pallets: 6, units: 240 }] }, { ago: 4, lines: [{ sku: 'OIL-15L', pallets: 3, units: 180 }, { sku: 'RICE-25KG', pallets: 2, units: 80 }] }, { ago: -1, lines: [{ sku: 'DAL-30KG', pallets: 4, units: 160 }] }] },
+    { c: 'wc-lumen', aisle: 1, notices: [{ ago: oldest(20), lines: [{ sku: 'LAMP-200', pallets: 4, units: 160 }, { sku: 'RUG-140', pallets: 2, units: 40 }] }, { ago: 9, lines: [{ sku: 'LAMP-200', pallets: 3, units: 120 }], short: 1 }, { ago: -2, lines: [{ sku: 'SOFA-3S', pallets: 5, units: 10 }] }] },
+    { c: 'wc-kiran', aisle: 2, notices: [{ ago: oldest(15), lines: [{ sku: 'RICE-25KG', pallets: 6, units: 240 }] }, { ago: 4, lines: [{ sku: 'OIL-15L', pallets: 3, units: 180 }, { sku: 'RICE-25KG', pallets: 2, units: 80 }] }, { ago: -1, lines: [{ sku: 'DAL-30KG', pallets: 4, units: 160 }] }] },
   ];
   for (const p of plan) {
     let slot = 0;
@@ -1067,7 +1089,6 @@ export function sampleWms(o: { canSimulate: boolean; now: number }): WmsEvent[] 
   );
   // value-added work inside the most recent completed bill period (cut-off day 20), so it is on the
   // monthly bill whatever day the practice warehouse is loaded, not fixed days before today
-  const billTo = wmsMonthPeriod(o.now, 20).to;
   ev.push(
     { type: 'WMS_TASK_DONE', taskId: 'task-practice-kiran-kitting-1', customerId: 'wc-kiran', kind: 'kitting', quantity: 40, unit: 'units', pickId: 'pick-practice-wc-kiran-1', at: billTo - 3 * D + 11 * 3600_000, simulated: true },
     { type: 'WMS_TASK_DONE', taskId: 'task-practice-kiran-kitting-2', customerId: 'wc-kiran', kind: 'kitting', quantity: 25, unit: 'units', at: billTo - 2 * D + 11 * 3600_000, simulated: true },
@@ -1088,6 +1109,11 @@ export function sampleWms(o: { canSimulate: boolean; now: number }): WmsEvent[] 
     { type: 'WMS_TRUCK_GATE', slotId: wmsSlotId('dispatch', 'pick-practice-wc-lumen-1', 1, day0 - 5 * D + 9 * 3600_000), stage: 'arrived', at: day0 - 5 * D + 9 * 3600_000 },
     { type: 'WMS_TRUCK_GATE', slotId: wmsSlotId('dispatch', 'pick-practice-wc-lumen-1', 1, day0 - 5 * D + 9 * 3600_000), stage: 'on dock', at: day0 - 5 * D + 9 * 3600_000 + 20 * 60_000 },
     { type: 'WMS_TRUCK_GATE', slotId: wmsSlotId('dispatch', 'pick-practice-wc-lumen-1', 1, day0 - 5 * D + 9 * 3600_000), stage: 'released', at: day0 - 5 * D + 10 * 3600_000 },
+  );
+  // Append sample requests so existing sample event keys stay stable.
+  ev.push(
+    { type: 'WMS_DISPATCH_REQUESTED', requestId: 'practice-request-lumen', customerId: 'wc-lumen', orderRef: 'PRACTICE-REQUEST-LUMEN', wantedAt: day0 + 2 * D, lines: [{ sku: 'LAMP-200', units: 40 }], simulated: true },
+    { type: 'WMS_DISPATCH_REQUESTED', requestId: 'practice-request-kiran', customerId: 'wc-kiran', orderRef: 'PRACTICE-REQUEST-KIRAN', wantedAt: day0 + D, lines: [{ sku: 'RICE-25KG', units: 40 }], simulated: true },
   );
   return ev;
 }

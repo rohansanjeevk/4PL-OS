@@ -1,0 +1,20 @@
+import { ok, done } from './_ok';
+import { practiceRequestPastWanted } from '../../src/kernel/wmsrequests';
+import { projectWms, sampleWms, pickListFromRequest, type WmsEvent } from '../../src/kernel/wms';
+import type { KernelEvent } from '../../src/kernel/types';
+const now = Date.UTC(2026, 11, 30, 12); let n = 0;
+const wrap = (e: WmsEvent) => ({ ...e, id: `w${n++}`, aggregateId: '_wms', shipmentId: '_wms', occurredAt: now, recordedAt: now + n, source: 'manual', actor: 'u1' }) as unknown as KernelEvent;
+const log = sampleWms({ canSimulate: true, now }).map(wrap); const st = projectWms(log);
+const req = st.requests.get('practice-request-kiran')!;
+const check = (time: number, can = true) => practiceRequestPastWanted(st, req.requestId, req.customerId, time, can);
+ok('only after the wanted time, not at the exact boundary', !check(req.wantedAt) && !check(req.wantedAt - 1) && check(req.wantedAt + 1));
+ok('not in live, for another customer, missing request or invalid now', !check(req.wantedAt + 1, false) && !practiceRequestPastWanted(st, req.requestId, 'wc-lumen', req.wantedAt + 1, true) && !practiceRequestPastWanted(st, 'missing', req.customerId, now, true) && !check(NaN));
+for (const wantedAt of [NaN, Infinity, 0, -1]) { const altered = { ...st, requests: new Map(st.requests).set(req.requestId, { ...req, wantedAt }) }; ok(`invalid wanted time ${wantedAt} is not flagged`, !practiceRequestPastWanted(altered, req.requestId, req.customerId, now, true)); }
+const real = { ...st, requests: new Map(st.requests).set(req.requestId, { ...req, simulated: false }) };
+ok('a non-simulated request is not flagged', !practiceRequestPastWanted(real, req.requestId, req.customerId, req.wantedAt + 1, true));
+const realCustomer = { ...st, customers: new Map(st.customers).set(req.customerId, { ...st.customers.get(req.customerId)!, simulated: false }) };
+ok('a non-simulated customer is not flagged', !practiceRequestPastWanted(realCustomer, req.requestId, req.customerId, req.wantedAt + 1, true));
+const picked = projectWms([...log, wrap(pickListFromRequest(st, req))]);
+const declined = projectWms([...log, wrap({ type: 'WMS_DISPATCH_DECLINED', requestId: req.requestId, reason: 'Practice hold' })]);
+ok('an answered request is not flagged after a pick list or decline', !practiceRequestPastWanted(picked, req.requestId, req.customerId, req.wantedAt + 1, true) && !practiceRequestPastWanted(declined, req.requestId, req.customerId, req.wantedAt + 1, true));
+done();

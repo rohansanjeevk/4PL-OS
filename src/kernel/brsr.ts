@@ -8,6 +8,7 @@
 // its range, and the share of tonne-km behind each kind of factor is the data quality statement. Nothing here
 // carries money (rule 11), and the carrier breakdown is left out: a customer's questionnaire asks for totals.
 import type { Mode, ShipmentState } from './types';
+import { dateFormat } from './intl';
 import { legCo2 } from './carbon';
 import { clientReport, type ClientReport, type Est, type EstParts } from './carbonreport';
 import { CLIENT, LOC, MODE_LABEL } from './ref';
@@ -84,7 +85,7 @@ export function brsrPack(ships: Iterable<ShipmentState>, clientId: string, fy: n
 const tonnes = (kg: number) => +(kg / 1000).toFixed(2);
 const tRange = (e: Est) => `${tonnes(e.kg).toLocaleString('en-IN')} t CO2e (likely ${tonnes(e.lo).toLocaleString('en-IN')} to ${tonnes(e.hi).toLocaleString('en-IN')} t)`;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
-const day = (t: number) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(t);
+const day = (t: number) => dateFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(t);
 const place = (id: string) => LOC[id]?.name ?? id;
 
 /** The two bases apart, each with its range; a basis with nothing in it is left out. */

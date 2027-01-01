@@ -1,0 +1,4 @@
+---
+section: session-log
+---
+- Prediction quality round four (#1472): profiling current main offline at 10,000 (seed 1472, 105,332 events) put `scoreClaims` at about 300 ms best of seven, about 77 ms of it the six projections it calls (kept, plans, agents, recoveries, judged, bookings) each scanning the whole log though none reads a shipment’s own story — milestones, creation, lines received, POD. The one gathering pass now also gathers the rest of the log in recorded order and hands that to the projections; the arrival loop stops copying milestones to find the last, building a kept key when nothing was kept, and asking after a predictor that never turned. Thirty scorings of the seeded 10,000 log: 14.4 s to 7.9 s (seeding included), best single about 300 to about 175 ms; claims hash identical at 10,000 (`8df62056`) and 2,000 (`fecc5349`), interleaved-story differential and every projection-fed row pinned (`scale1472predtest`, `predscoretest`).

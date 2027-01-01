@@ -1,0 +1,3 @@
+## History integrity: filter verification results by queue (#1940)
+
+After “Verify every history”, the History integrity results now filter to needs attention, broken, never sealed, events recorded since the seal, fully covered, or all histories, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the first 25 histories in a queue are listed. The rule is defined once in `kernel/chain.ts` (`filterVerdicts`), using the verdict status and events-since-seal count each result already states, so the summary and queues never disagree. No metrics or README change; no new events; sealing, verification, proof export and log export rules are unchanged.

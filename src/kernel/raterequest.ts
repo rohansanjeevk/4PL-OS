@@ -204,6 +204,21 @@ export function weekSummary(st: RateRequestState, requestId: string, week: strin
   };
 }
 
+/** The operator queues on the rate-request list (#1864): an active request is waiting while any transporter
+ *  asked this week has not answered, and answered once every one has; a paused request is its own queue. The
+ *  week and the answered/not-answered split are `weekOf`/`weekSummary`, the same ones each request card shows. */
+export type RateRequestQueue = 'waiting' | 'answered' | 'paused' | 'all';
+export function filterRateRequests(st: RateRequestState, queue: RateRequestQueue, now: number) {
+  const list = [...st.requests.values()];
+  if (queue === 'all') return list;
+  if (queue === 'paused') return list.filter((r) => !r.active);
+  return list.filter((r) => {
+    if (!r.active) return false;
+    const sum = weekSummary(st, r.id, weekOf(now, r.weekday));
+    return queue === 'waiting' ? (sum?.notAnswered.length ?? 0) > 0 : (sum?.notAnswered.length ?? 1) === 0;
+  });
+}
+
 // ---------- market figures (#398) ----------
 export const RATE_REQUEST_SOURCE = 'Carrier rate request';
 export const quoteSource = (partyId: string) => `${RATE_REQUEST_SOURCE}: ${PARTY[partyId]?.name ?? partyId}`;

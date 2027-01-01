@@ -133,6 +133,24 @@ export function compare(r: Pick<MarketRequest, 'lanes'>, quotes: readonly Market
   return { rows, providers: live.map((q) => q.provider).sort(), expired };
 }
 
+// ---------- filtering your lane requests by queue (#2056) ----------
+export type MarketRequestQueue = 'attention' | 'open' | 'quoted' | 'finished' | 'all';
+/** The facts a request card states: closed or practice-awarded (finished, else open), and how many providers
+ *  have a live quote on it (the `compare` providers count the card's table shows). */
+export interface MarketRequestRow {
+  closed: boolean;
+  awarded: boolean;
+  liveQuotes: number;
+}
+/** Needs attention is still open with no live quote yet; open and finished partition the requests. */
+export function filterMarketRequests<T extends MarketRequestRow>(rows: readonly T[], queue: MarketRequestQueue): T[] {
+  if (queue === 'all') return [...rows];
+  return rows.filter((r) => {
+    const finished = r.closed || r.awarded;
+    return queue === 'attention' ? !finished && r.liveQuotes === 0 : queue === 'open' ? !finished : queue === 'quoted' ? r.liveQuotes > 0 : finished;
+  });
+}
+
 // ---------- the state of this team's own log ----------
 type Ev = { type: string; recordedAt: number };
 export function projectMarket(events: readonly Ev[]) {

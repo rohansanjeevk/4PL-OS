@@ -61,7 +61,7 @@ export function readFilterWords(q: string, now: number): PageFilter {
 const BY: [string, RegExp][] = [
   ['carrier', /\b(by|per|each|across|between) (carrier|airline|haulier|line|transporter)s?\b/],
   ['client', /\b(by|per|each|across|between) (client|customer|account)s?\b/],
-  ['lane', /\b(best|worst|\w+est) (\w+ )?(lane|route)s?\b|\b(which|what) (\w+ )?(lane|route)s?\b|\b(by|per|each|across|between) (lane|route)s?\b/],
+  ['lane', /\b(best|worst|\w+est) (\w+ )?(lane|route)s?\b|\b(which|what) (\w+ )?(lane|route)s?\b|\b(by|per|each|across|between) (lane|route)s?\b|\b(lane|route)s? with (the )?\w+est\b/],
   ['mode', /\b(by|per|each|across|between) modes?\b|\b(which|what) mode\b/],
   ['month', /\b(by|per|each) month\b|\bmonthly\b/],
   ['week', /\b(by|per|each) week\b|\bweekly\b|\bover time\b|\btrends?\b|\b(getting|become|becoming) (better|worse)\b|\bimproving\b/],
@@ -89,9 +89,10 @@ const CANNOT: [RegExp, string, Elsewhere?][] = [
   [/\b(demurrage|detention|free time)\b/, 'No part of a page shows demurrage or detention. They have their own screen.', { app: 'audit', tab: 'dnd', label: 'Open Demurrage and detention' }],
   [/\b(stock|inventory|warehouse space|days of cover)\b(?! price)/, 'No part of a page shows stock. It is counted by site on its own screen.', { app: 'orders', tab: 'stock', label: 'Open Stock by site' }],
   [/\b(forecasts?|predict\w*)\b|\b(will|going to|next (week|month|quarter|year))\b.*\b(costs?|prices?|rates?|spend|margins?|revenue|volumes?|emissions?)\b|\b(costs?|prices?|rates?|spend|margins?|revenue|volumes?|emissions?)\b.*\b(will|going to|next (week|month|quarter|year))\b/, 'A page measures what has been delivered. It does not say what a figure will be.', FORECASTS],
-  [/\b(rain|snow|sunny|temperature|weather)\b/, 'Weather is not something a page can answer from your shipments. Warnings on record are on the map.'],
+  [/\b(rain|snow|sunny|weather)\b|\btemperature\b(?! excursions?| breach)/, 'Weather is not something a page can answer from your shipments. Warnings on record are on the map.'],
   [/\b(share price|stock price|competitors?|rivals?)\b/, 'There is nothing on record about other companies’ prices or markets here.'],
   [/^who (approved|decided|did|changed|wrote|sent|booked|cancelled|signed)\b|\b(person|people|colleagues?|staff|employees?)\b.*\bteam\b|\bmy team\b/, 'A page does not say who did what, or rate the people who work here.'],
+  [/\b(proof of delivery|pod)\b[^?]*\b(missing|not|no)\b|\b(missing|no)\b[^?]*\b(proof of delivery|pod)\b/, 'No part of a page lists deliveries without proof. Proof sits on each shipment, and billing holds what is waiting for it.', { app: 'shipments', label: 'Open Shipments' }],
   [/^how (do|can|would) (i|we|you) (?!know)/, 'A page shows what is on record. It does not explain how to do something; the Academy does.'],
 ];
 
@@ -112,6 +113,11 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
   const is = (re: RegExp) => re.test(t);
   const no = CANNOT.find(([re]) => re.test(t));
   if (no) return { kind: 'cannot', why: no[1], sure: true, ...(no[2] ? { open: no[2] } : {}) };
+  // These three blocks have no filters; never drop a requested scope silently. The words vary, the scope does not:
+  // a named client, carrier, place, mode or period falls through to a page that can carry it, or says what was left out.
+  if (!Object.keys(f).length && is(/\b(recover\w*|get (?:it |that |the money )?back|money back)\b/) && !is(/\bclaims?\b/)) return { kind: 'page', filter: f, page: { blocks: [{ kind: 'recovery', filter: f }] } };
+  if (!Object.keys(f).length && is(/\b(?:turn\w* down|refus\w*|declin\w*|reject\w*)\b[^?]*\b(?:loads?|bookings?|tenders?)\b|\b(?:loads?|bookings?|tenders?)\b[^?]*\b(?:turn\w* down|refus\w*|declin\w*|reject\w*)\b/)) return { kind: 'page', filter: f, page: { blocks: [{ kind: 'declines', filter: f }] } };
+  if (!Object.keys(f).length && is(/\b(?:chang\w*|new|different)\b[^?]*\b(?:since yesterday|overnight|since last night)\b|\b(?:since yesterday|overnight)\b[^?]*\b(?:chang\w*|new)\b/)) return { kind: 'page', filter: f, page: { blocks: [{ kind: 'changes', filter: f }] } };
   // a reference says which shipment by itself
   const who0 = f.refs ? undefined : unknownName(q);
   if (who0) return { kind: 'unknown-name', ...who0 };
@@ -123,7 +129,7 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
   const asked = is(/\b(how (is|are|'s|has|have)|doing|picture|overview|status|summary|summarise|about|tell|going on|happening|happened|keep using|any good|good|bad|reliab\w*|perform\w*|compare|where|map|track|better|worse)\b/) || !notUnderstood(q).length;
   const overview = (r: Reading): Reading => (r.kind === 'page' && !asked ? { ...r, overview: true } : r);
 
-  const upset = is(/\b(unhappy|upset|angry|furious|annoyed|complain\w*|escalat\w*|frustrated|disappointed|leaving)\b/);
+  const upset = is(/\b(unhappy|upset|angry|furious|annoyed|complain\w*|escalat\w*|frustrated|disappointed|leaving)\b|\b(?:threaten\w*|wants?|going) to leave\b/);
   const meeting = is(/\b(review|call with|meeting|brief me|prepare|prep|catch[- ]?up|need to know)\b/);
   if (!f.client && !f.refs && (is(THIS_CLIENT) || (is(THEY) && !f.carrier)) && !clientSafe) {
     if (!ctx.client || !CLIENTS.some((c) => c.id === ctx.client)) return { kind: 'which-client' };
@@ -154,6 +160,18 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
     return page([{ kind: 'headline', about: 'measure', measure: ms[0], filter: a, against: b }, ...ms.flatMap((x) => [fig(x, a), fig(x, b)])], past);
   }
 
+  // A daily picture is current work plus today’s delivered figures, not the
+  // default 90-day performance dressed up as today.
+  if (is(/\b(?:quick )?(?:picture|summary|overview) of (?:the day|today)\b|\bhow are things today\b|\bhow is today going\b/)) {
+    const today: PageFilter = { ...who, when: 'today' };
+    return page([head('decisions', who), { kind: 'decisions', filter: who }, table('exceptions', who), table('shipments', states('late', 'at_risk')), fig('shipments', today), fig('onTime', today), act('exceptions', who)], who);
+  }
+  // These are triage views of recorded open exceptions; a person decides
+  // whom to contact and nothing on the page makes the call.
+  if (is(/\b(?:anything|something|what(?: is|’s|'s)?) on fire\b/) || is(/\bwho should i call first\b/) || is(/\b(?:anything|something|what(?: is|'s)?) critical\b/)) {
+    return page([head('decisions', who), table('exceptions', who), { kind: 'decisions', filter: who }, act('exceptions', who)], who);
+  }
+
   // money and papers
   if (is(/\binvoices?\b/)) return page([head('decisions', who), { kind: 'decisions', filter: who }, act(is(/\bclient|\bcustomer|\bours?\b/) ? 'clientInvoices' : 'invoices', who)], who);
   if (is(/\bclaims?\b/)) return page([head('decisions', who), { kind: 'decisions', filter: who }, act('claims', who)], who);
@@ -165,7 +183,15 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
     const dim = by ?? (which && is(CARRIERS) ? 'carrier' : 'lane');
     return page([which && (by || is(CARRIERS)) ? headM('costPerKg', past, dim, end) : headM(is(/per kg|expensive|cheap/) ? 'costPerKg' : 'cost', past), fig('cost', past), fig('costPerKg', past), fig('costPerShipment', past), chart('costPerKg', dim, past), act('invoices', who)], past);
   }
-  if (is(CARBON)) return page([headM('intensity', past, named(by ?? 'mode'), end), fig('co2', past), fig('co2Measured', past), fig('intensity', past), chart('intensity', by ?? 'mode', past)], past);
+  if (is(CARBON)) { const dim = by ?? (is(CARRIERS) ? 'carrier' : 'mode'); return page([headM('intensity', past, named(dim), end), fig('co2', past), fig('co2Measured', past), fig('intensity', past), chart('intensity', dim, past)], past); }
+
+  // most shipments is a count by kind, never punctuality dressed as volume
+  if (which && is(/\b(most|least|top|fewest)\b/) && is(/\b(shipments?|volumes?|loads?|orders?)\b/) && (is(CLIENTS_WORD) || is(CARRIERS))) {
+    const dim = is(CARRIERS) ? 'carrier' : 'client';
+    return page([headM('shipments', past, dim, is(/\b(least|fewest)\b/) ? 'worst' : 'best'), fig('shipments', past), chart('shipments', dim, past)], past);
+  }
+  // an excursion or damage on record raises an exception; it is not weather, and the page shows those exceptions
+  if (is(/\b(excursions?|damage[ds]?|temperature breach)\b/)) return page([head('decisions', who), table('exceptions', who), act('exceptions', who)], who);
 
   // what to decide
   const decide = is(/\b(decide|decisions?|approv\w*|sign off|sign-off|urgent\w*|priorit\w*|to-?do|focus)\b|\bneeds? (me|my)\b|\bwaiting (for|on)\b|\bdo (first|next|now)\b|\b(should|do) i (start|begin|do|look)\b|\bmy (day|morning|list)\b/);
@@ -175,7 +201,7 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
   const clientPage = (): Reading => page([head('client', who), fig('onTime', past), fig('delay', past), table('shipments', states('late', 'at_risk')), table('exceptions', who), chart('onTime', 'week', past), act('updates', who), act('exceptions', who)], past);
   const general = !f.states && !by;
   if (f.client && (upset || meeting || (general && !f.when && !is(/\b(where|map|arriv\w*|due|land\w*|carriers?|how many|volume|weight|on[- ]time)\b/)))) return upset || meeting ? clientPage() : overview(clientPage());
-  if (!f.client && !by && is(CLIENTS_WORD) && (which || upset || is(/\bworr\w+/))) return page([headM('onTime', past, 'client', end), fig('onTime', past), chart('onTime', 'client', past), table('exceptions', who), act('updates', who)], past);
+  if (!f.client && !by && ((is(CLIENTS_WORD) && (which || upset || is(/\bworr\w+/))) || (upset && is(/^who\b/)))) return page([headM('onTime', past, 'client', end), fig('onTime', past), chart('onTime', 'client', past), table('exceptions', who), act('updates', who)], past);
 
   // carriers against each other, or one of them
   if (!f.carrier && is(CARRIERS) && which && !f.states) return page([headM('onTime', past, 'carrier', end), fig('onTime', past), fig('delay', past), chart('onTime', 'carrier', past)], past);

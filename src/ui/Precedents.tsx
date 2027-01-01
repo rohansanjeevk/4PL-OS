@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, PARTY, MODE_LABEL } from '@/kernel/ref';
-import { MIN_CASES, casesFrom, context, precedents } from '@/kernel/precedent';
+import { MIN_CASES, casesFrom, context, filterSuggestions, precedents, type SuggestionQueue } from '@/kernel/precedent';
 import { missedInstructions, projectInstructions, savedByFollowed } from '@/kernel/instructions';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { Def } from './Explore';
@@ -19,6 +19,7 @@ export function Precedents({ x, s }: { x: ExceptionState; s: ShipmentState }) {
   const k = useKernel();
   const ui = useUi();
   const [open, setOpen] = useState<string | null>(null);
+  const [queue, setQueue] = useState<SuggestionQueue>('all');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const ships = useMemo(() => (k.archived.size ? new Map([...k.archived, ...k.shipments]) : k.shipments), [k.archived, k.shipments]);
@@ -31,6 +32,7 @@ export function Precedents({ x, s }: { x: ExceptionState; s: ShipmentState }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [k.exceptions, k.archived, k.events.length, ships, k.reviews]);
   const p = useMemo(() => precedents(x, s, cases), [x, s, cases]);
+  const shown = filterSuggestions(p.suggestions, queue);
   const me = context(x, s);
   const fromPractice = p.similar.some((c) => c.by === 'sim');
   const hi = useMemo(() => savedByFollowed(p.similar), [p.similar]);
@@ -70,6 +72,26 @@ export function Precedents({ x, s }: { x: ExceptionState; s: ShipmentState }) {
             {p.similar.length} closed exceptions of this kind on other shipments, matched on {p.matchedOn.join(' and ')} ({LOC[me.place]?.name ?? me.place}, {PARTY[me.carrier]?.name ?? 'carrier not set'}, {MODE_LABEL[me.mode]}). Saved means the shipment was then delivered on time. Ranges are wide with few cases.
           </p>
           {fromPractice && <p className="mt-1 text-[12px] text-amber">Some of these cases are practice history: simulated resolutions inferred from the event log.</p>}
+          <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Past actions queue">
+            {(
+              [
+                ['savedMost', 'Saved most', 'Queue: past actions that saved most deliveries'],
+                ['savedHalfOrFewer', 'Saved half or fewer', 'Queue: past actions that saved half or fewer deliveries'],
+                ['notDelivered', 'Not yet delivered', 'Queue: past actions with no delivery yet'],
+                ['all', 'All actions', 'Queue: every past action'],
+              ] as [SuggestionQueue, string, string][]
+            ).map(([val, label, aria]) => (
+              <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+            <span className="ml-auto text-[12px] text-muted" data-testid="precedent-queue-count">
+              {shown.length} of {p.suggestions.length} shown
+            </span>
+          </div>
+          {shown.length === 0 && <p className="mt-2 text-[12.5px] text-muted">No past actions in this queue.</p>}
+          {shown.length > 0 && (
+          <div className="overflow-x-auto">
           <table className="mt-2 w-full border-collapse text-[12.5px]">
             <thead>
               <tr className="text-[11.5px] text-muted">
@@ -80,7 +102,7 @@ export function Precedents({ x, s }: { x: ExceptionState; s: ShipmentState }) {
               </tr>
             </thead>
             <tbody>
-              {p.suggestions.map((g) => (
+              {shown.map((g) => (
                 <Fragment key={g.action}>
                   <tr className={cx('cursor-pointer hover:bg-hover', open === g.action && 'bg-sel')} {...rowOpen(() => setOpen(open === g.action ? null : g.action))} aria-expanded={open === g.action}>
                     <td className="border-b border-line2 px-1.5 py-1">
@@ -129,6 +151,8 @@ export function Precedents({ x, s }: { x: ExceptionState; s: ShipmentState }) {
               ))}
             </tbody>
           </table>
+          </div>
+          )}
           {hi.followed.delivered > 0 && hi.missed.delivered > 0 && (
             <p className="mt-1.5 text-[12px]" data-testid="precedent-instructions">
               Handling instructions: delivered on time in {hi.followed.saved} of {hi.followed.delivered} cases where every instruction was followed ({pct(hi.followed.rate!)}, range {pct(hi.followed.lo)} to {pct(hi.followed.hi)}) and {hi.missed.saved} of {hi.missed.delivered} where one was missed ({pct(hi.missed.rate!)}, range {pct(hi.missed.lo)} to {pct(hi.missed.hi)}).
