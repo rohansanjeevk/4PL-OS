@@ -33,7 +33,6 @@ import { guardLivePrices } from './liveprice';
 import { guardCredits } from './credit';
 import { setFx, type Ccy } from './orders';
 import { BOX_TYPES, oceanLeg } from './boxchoice';
-import { practiceHistory } from './precedent';
 import { practiceHandling } from './knowhowpractice';
 import { practiceRecoveries, projectRecoveries } from './recovery';
 import type { PracticeResult } from './findings';
@@ -2534,6 +2533,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const addPracticeHistory = useCallback(async () => {
     if (wsRef.current === 'live') throw new Error('Practice history is for the sandbox only.');
+    const { practiceHistory } = await import('./precedent'); // on demand (#2123): only this sandbox seeding needs it at the start
     const evs = practiceHistory([...archived.values(), ...shipments.values()], new Set(exceptions.map((x) => x.id)), clock.now());
     if (evs.length) await putBatch(evs, 'sim', `${evs.length / 2} practice resolutions`);
     return evs.length / 2;
@@ -2560,6 +2560,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const addPracticeHandling = useCallback(async () => {
     if (wsRef.current === 'live') throw new Error('Practice handling is for the sandbox only.');
     const t = clock.now();
+    const { practiceHistory } = await import('./precedent'); // on demand (#2123), as above
     const hist = practiceHistory([...archived.values(), ...shipments.values()], new Set(exceptions.map((x) => x.id)), t);
     const evs = [...hist, ...practiceHandling([...events, ...hist], t)];
     if (evs.length) await putBatch(evs, 'sim', `${evs.length} practice handling events`);
