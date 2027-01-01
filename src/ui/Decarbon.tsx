@@ -22,6 +22,7 @@ import { Btn, cx } from './bits';
 import { Def } from './Explore';
 import { CostCurve, perTonne } from './CostCurve';
 import { useWidth } from './useWidth';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 const D = 864e5;
 const t = (v: number) => `${v.toLocaleString('en-IN', { maximumFractionDigits: 1 })} t`;
@@ -85,7 +86,14 @@ export function DecarbonProgramme({ ships }: { ships: Map<string, ShipmentState>
   };
   const [msg, setMsg] = useState('');
   const [queue, setQueue] = useState<LeverQueue>('all');
-  const shownLevers = filterLevers(prog.curve, queue);
+  const queueOptions: readonly QueueOption<LeverQueue>[] = [
+    ['chosen', 'Chosen', 'Queue: chosen levers', filterLevers(prog.curve, 'chosen').length],
+    ['saving', 'Saves money', 'Queue: levers that save money', filterLevers(prog.curve, 'saving').length],
+    ['costing', 'Costs money', 'Queue: levers that cost money', filterLevers(prog.curve, 'costing').length],
+    ['unpriced', 'Not priced', 'Queue: levers not priced', filterLevers(prog.curve, 'unpriced').length],
+    ['all', 'All levers', 'Queue: every lever', filterLevers(prog.curve, 'all').length],
+  ];
+  const shownLevers = queueShown(prog.curve, filterLevers(prog.curve, queue), queueOptions.map(([, , , count]) => count));
   const trailing = useMemo(() => splitEmissions(list, scope, k.now - 365 * D, k.now), [list, scope, k.now]);
   const thisYear = new Date(k.now).getUTCFullYear();
   const [form, setForm] = useState({ baseYear: String(thisYear - 1), targetYear: String(thisYear + 9), cutPct: '42', measured: '', estimated: '' });
@@ -145,16 +153,7 @@ export function DecarbonProgramme({ ships }: { ships: Map<string, ShipmentState>
           Estimated tonnes saved a year at full effect. Levers apply in pathway order, each on what the earlier ones leave, so no tonne is counted twice. Cost is internal and never added to emissions. A tick is
           recorded at once as the plan; it spends nothing.
         </p>
-        <div className="mb-2 flex flex-wrap items-center gap-1" role="group" aria-label="Levers queue">
-          {([['chosen', 'Chosen'], ['saving', 'Saves money'], ['costing', 'Costs money'], ['unpriced', 'Not priced'], ['all', 'All levers']] as [LeverQueue, string][]).map(([val, label]) => (
-            <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted" data-testid="decarbon-queue-count">
-            {shownLevers.length} of {prog.curve.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={prog.curve.length} shown={shownLevers.length} groupLabel="Levers queue" countTestId="decarbon-queue-count" className="mb-2" />
         {!!prog.curve.length && !shownLevers.length && <p className="mb-2 text-[12px] text-muted">No levers in this queue.</p>}
         <div className="overflow-x-auto">
         <table className="w-full min-w-[720px] text-body" aria-label="Levers by cost per tonne">

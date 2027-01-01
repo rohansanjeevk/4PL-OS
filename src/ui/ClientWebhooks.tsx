@@ -7,6 +7,7 @@ import { useKernel } from '@/kernel/kernel';
 import { CLIENTS, CLIENT } from '@/kernel/ref';
 import { HOOK_KIND_WORDS, HOOK_KINDS, filterWebhooks, hookState, webhookErrors, type HookAttempt, type HookKind, type WebhookQueue, type WebhookRow } from '@/kernel/webhooks';
 import { Btn, cx, Intro } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { abs } from './format';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -62,7 +63,14 @@ export function ClientWebhooks() {
       setUrl('');
     });
   const urlOf = new Map((rows ?? []).map((w) => [w.id, w]));
-  const shown = rows ? filterWebhooks(rows, queue) : [];
+  const queueOptions: readonly QueueOption<WebhookQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: hooks needing a look', rows ? filterWebhooks(rows, 'attention').length : 0],
+    ['paused', 'Paused', 'Queue: stopped hooks', rows ? filterWebhooks(rows, 'paused').length : 0],
+    ['failing', 'Failing', 'Queue: hooks with failures in a row', rows ? filterWebhooks(rows, 'failing').length : 0],
+    ['working', 'Working', 'Queue: healthy hooks', rows ? filterWebhooks(rows, 'working').length : 0],
+    ['all', 'All webhooks', 'Queue: every hook', rows ? filterWebhooks(rows, 'all').length : 0],
+  ];
+  const shown = rows ? queueShown(rows, filterWebhooks(rows, queue), queueOptions.map(([, , , count]) => count)) : [];
   const th = 'py-1 pr-3 text-left font-normal text-muted';
   return (
     <section aria-label="Client webhooks" className="mt-5">
@@ -122,24 +130,7 @@ export function ClientWebhooks() {
       )}
       {rows && rows.length > 0 && (
         <>
-          <div className="mt-3 flex max-w-[860px] flex-wrap items-center gap-1" role="group" aria-label="Webhook queue">
-            {(
-              [
-                ['attention', 'Needs attention', 'Queue: hooks needing a look'],
-                ['paused', 'Paused', 'Queue: stopped hooks'],
-                ['failing', 'Failing', 'Queue: hooks with failures in a row'],
-                ['working', 'Working', 'Queue: healthy hooks'],
-                ['all', 'All webhooks', 'Queue: every hook'],
-              ] as [WebhookQueue, string, string][]
-            ).map(([val, label, aria]) => (
-              <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {label}
-              </button>
-            ))}
-            <span className="ml-auto text-[12px] text-muted" data-testid="webhooks-queue-count">
-              {shown.length} of {rows.length} shown
-            </span>
-          </div>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shown.length} groupLabel="Webhook queue" countTestId="webhooks-queue-count" className="mt-3 max-w-[860px]" />
           {shown.length === 0 ? (
             <p className="mt-2 text-[12px] text-muted">No webhooks in this queue.</p>
           ) : (

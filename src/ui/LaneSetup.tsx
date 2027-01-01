@@ -12,6 +12,7 @@ import { Btn, cx, ModeIcon } from './bits';
 import { dur } from './format';
 import { laneWarnings, windowText, WEATHER_KIND_LABEL } from '@/kernel/weather';
 import { fromFeed } from '@/kernel/openmeteo';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { WeatherCredit } from './WeatherFeed';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
@@ -50,7 +51,14 @@ export function LaneBook() {
   const [fail, setFail] = useState<string | null>(null);
   const [queue, setQueue] = useState<LaneQueue>('all');
   const lanes = allLanes();
-  const shown = filterLanes(lanes, queue);
+  const queueOptions: readonly QueueOption<LaneQueue>[] = [
+    ['team', 'Added by the team', 'Queue: lanes added by the team', filterLanes(lanes, 'team').length],
+    ['sample', 'Sample', 'Queue: sample lanes', filterLanes(lanes, 'sample').length],
+    ['client', 'For a client', 'Queue: lanes for a client', filterLanes(lanes, 'client').length],
+    ['any', 'Any client', 'Queue: lanes for any client', filterLanes(lanes, 'any').length],
+    ['all', 'All lanes', 'Queue: every lane', filterLanes(lanes, 'all').length],
+  ];
+  const shown = queueShown(lanes, filterLanes(lanes, queue), queueOptions.map(([, , , count]) => count));
   // weather warned ahead on each lane (#418), from the warnings on the radar screen
   const wx = useMemo(() => laneWarnings(k.weatherWarnings, lanes, Date.now()), [k.weatherWarnings, lanes]);
   const draft: Lane = {
@@ -187,16 +195,7 @@ export function LaneBook() {
         <p className="px-4 py-4 text-[12.5px] text-muted">No lanes yet. Add the first one above; orders, quotes and the client portal use them.</p>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-1 px-4 pt-2" role="group" aria-label="Lanes queue">
-            {([['team', 'Added by the team'], ['sample', 'Sample'], ['client', 'For a client'], ['any', 'Any client'], ['all', 'All lanes']] as [LaneQueue, string][]).map(([val, label]) => (
-              <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {label}
-              </button>
-            ))}
-            <span className="ml-auto text-[12px] text-muted" data-testid="lanes-queue-count">
-              {shown.length} of {lanes.length} shown
-            </span>
-          </div>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={lanes.length} shown={shown.length} groupLabel="Lanes queue" countTestId="lanes-queue-count" className="px-4 pt-2" />
           {shown.length === 0 && <p className="px-4 py-3 text-[12.5px] text-muted">No lanes in this queue.</p>}
           {shown.length > 0 && (
             <div className="scroll-x">

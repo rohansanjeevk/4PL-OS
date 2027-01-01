@@ -9,6 +9,7 @@ import type { ExceptionState, Mode, ShipmentState } from '@/kernel/types';
 import { useTwinModel } from './twinModel';
 import { Def } from './Explore';
 import { Btn, Empty, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { abs, day } from './format';
 
 const pct = (v: number) => (Number.isFinite(v) ? `${Math.round(v * 100)}%` : '—');
@@ -55,7 +56,13 @@ export function MonthEndView({ f }: { f: Filter }) {
     const s = over ? score(x, finalFor(x.month, all, k.exceptions, scope, k)) : null;
     return { x, s, month: x.month, inside: s ? [s.onTime, s.delivered, s.exceptions].filter(Boolean).length : null };
   });
-  const shown = filterKeptForecasts(keptRows, queue, month);
+  const queueOptions: readonly QueueOption<KeptForecastQueue>[] = [
+    ['missed', 'Missed a range', 'Queue: scored forecasts that missed a range', filterKeptForecasts(keptRows, 'missed', month).length],
+    ['inside', 'Inside every range', 'Queue: scored forecasts inside every range', filterKeptForecasts(keptRows, 'inside', month).length],
+    ['waiting', 'Month not over', 'Queue: forecasts whose month is still running', filterKeptForecasts(keptRows, 'waiting', month).length],
+    ['all', 'All kept', 'Queue: every kept forecast', filterKeptForecasts(keptRows, 'all', month).length],
+  ];
+  const shown = queueShown(keptRows, filterKeptForecasts(keptRows, queue, month), queueOptions.map(([, , , count]) => count));
   const sim = k.workspace === 'sandbox';
   if (!m.delivered && !m.open) return <Empty title="Nothing this month">No shipment in scope delivers or is in flight this month.</Empty>;
   return (
@@ -102,21 +109,7 @@ export function MonthEndView({ f }: { f: Filter }) {
           <p className="mt-1 text-[12.5px] text-muted">None kept for this scope yet. Keep one now and again later in the month; once the month is over, each is scored on whether the actual landed inside its range.</p>
         ) : (
           <>
-            <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Kept forecasts queue">
-              {([
-                ['missed', 'Missed a range', 'Queue: scored forecasts that missed a range'],
-                ['inside', 'Inside every range', 'Queue: scored forecasts inside every range'],
-                ['waiting', 'Month not over', 'Queue: forecasts whose month is still running'],
-                ['all', 'All kept', 'Queue: every kept forecast'],
-              ] as [KeptForecastQueue, string, string][]).map(([val, label, aria]) => (
-                <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={`min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px] ${queue === val ? 'bg-ink text-bg' : 'hover:bg-hover'}`}>
-                  {label}
-                </button>
-              ))}
-              <span className="ml-auto text-[12px] text-muted" data-testid="kept-forecast-queue-count">
-                {shown.length} of {kept.length} shown
-              </span>
-            </div>
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={kept.length} shown={shown.length} groupLabel="Kept forecasts queue" countTestId="kept-forecast-queue-count" />
             {shown.length === 0 && <p className="mt-2 text-[12.5px] text-muted">No kept forecasts in this queue.</p>}
             {shown.length > 0 && (
               <div className="mt-2 overflow-x-auto">
