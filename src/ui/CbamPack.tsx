@@ -1,4 +1,5 @@
 import { Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import {
@@ -35,7 +36,15 @@ export function CbamPack() {
   const period = quarter === 'year' ? yearPeriod(year) : quarterPeriod(year, Number(quarter) as 1 | 2 | 3 | 4);
   const pack = useMemo(() => (chosen ? buildCbamPack(state, chosen, period, Date.now()) : null), [state, chosen, period.from, period.to]); // eslint-disable-line react-hooks/exhaustive-deps
   const [queue, setQueue] = useState<CbamRowQueue>('all');
-  const shown = pack ? filterPackRows(pack.rows, queue) : [];
+  const queueOptions: readonly QueueOption<CbamRowQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: rows with gaps', pack ? filterPackRows(pack.rows, 'attention').length : 0],
+    ['noanswer', 'No covering answer', 'Queue: rows lacking a producer reply', pack ? filterPackRows(pack.rows, 'noanswer').length : 0],
+    ['default', 'Default values', 'Queue: rows on fallback figures', pack ? filterPackRows(pack.rows, 'default').length : 0],
+    ['notverified', 'Not verified', 'Queue: rows whose reply lacks verification', pack ? filterPackRows(pack.rows, 'notverified').length : 0],
+    ['nogaps', 'No gaps', 'Queue: complete rows', pack ? filterPackRows(pack.rows, 'nogaps').length : 0],
+    ['all', 'All rows', 'Queue: every pack row', pack ? filterPackRows(pack.rows, 'all').length : 0],
+  ];
+  const shown = pack ? queueShown(pack.rows, filterPackRows(pack.rows, queue), queueOptions.map(([, , , count]) => count)) : [];
   const canWrite = k.canWrite && k.can('CBAM_LINE_SET');
 
   const saveLine = async (form: HTMLFormElement) => {
@@ -128,23 +137,7 @@ export function CbamPack() {
             (default): {Math.round(pack.totals.embeddedDefaultTco2e * 1000) / 1000} t CO2e. The subtotals are not added together.
             {pack.simulated && ' Simulated figures are in this pack.'}
           </p>
-          <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="CBAM pack rows queue">
-            {([
-              ['attention', 'Needs attention', 'Queue: rows with gaps'],
-              ['noanswer', 'No covering answer', 'Queue: rows lacking a producer reply'],
-              ['default', 'Default values', 'Queue: rows on fallback figures'],
-              ['notverified', 'Not verified', 'Queue: rows whose reply lacks verification'],
-              ['nogaps', 'No gaps', 'Queue: complete rows'],
-              ['all', 'All rows', 'Queue: every pack row'],
-            ] as [CbamRowQueue, string, string][]).map(([val, label, aria]) => (
-              <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={`min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px] ${queue === val ? 'bg-ink text-bg' : 'hover:bg-hover'}`}>
-                {label}
-              </button>
-            ))}
-            <span className="ml-auto text-[12px] text-muted" data-testid="cbam-queue-count">
-              {shown.length} of {pack.rows.length} shown
-            </span>
-          </div>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={pack.rows.length} shown={shown.length} groupLabel="CBAM pack rows queue" countTestId="cbam-queue-count" />
           {shown.length === 0 && <p className="mt-2 text-muted">No pack rows in this queue.</p>}
           {shown.length > 0 && (
           <div className="mt-2 overflow-x-auto">
