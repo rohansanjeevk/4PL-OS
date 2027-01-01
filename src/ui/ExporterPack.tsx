@@ -4,7 +4,7 @@ import { hasUnresolvedHs } from '@/kernel/docEvidence';
 import { compareDocumentSet, filterDifferences, suggestHs, type DifferenceQueue } from '@/kernel/exporter';
 import { dutyOn } from '@/kernel/landed';
 import { LOC } from '@/kernel/ref';
-import { dutyTable } from '@/kernel/sources';
+import { dutyTable } from '@/kernel/tariff';
 import { tariffBook, tariffDate } from '@/kernel/tariff';
 import type { ShipmentState } from '@/kernel/types';
 import { useKernel } from '@/kernel/kernel';

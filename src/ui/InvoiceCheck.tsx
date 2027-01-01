@@ -16,7 +16,8 @@ import { money } from '@/kernel/audit';
 import type { PdfFile } from '@/kernel/prospectpdf';
 import type { PdfAgreement } from '@/kernel/prospectratespdf';
 import { Btn, cx, Stat, Waiting } from './bits';
-import { loadXlsx, readFileRows, saveFile } from './xlsx';
+import { OwnOpen } from './OwnOpen';
+import { ExportXlsx, loadXlsx, NoReader, readFileRows, saveFile } from './xlsx';
 import { day } from './format';
 import { prospectErrorText } from './prospectErrorText';
 import { askHeadline, asking, looked, nothingFound, tested, testedOn, testedShort, withoutRates, askKinds, askLines, askSheets, askTitle } from './asking';
@@ -250,8 +251,8 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
       const examples = all.filter((x) => EXAMPLE.test(x[0] ?? '')).length;
       own();
       set({ ...kept, files: { ...kept.files, [f]: { name: file.name, ...(examples ? { examples } : {}), rows, map: prospectColumns(rows, f).map } }, simulated: false, report: null, ...(f === 'invoices' ? { review: undefined } : f === 'rates' ? { rateReview: undefined, listsAll: undefined } : {}) });
-    } catch {
-      setErr('This file could not be read. Save it as an Excel (.xlsx) or CSV file, then choose it again.');
+    } catch (e) {
+      setErr(e instanceof NoReader ? e.message : 'This file could not be read. Save it as an Excel (.xlsx) or CSV file, then choose it again.');
     }
   };
   const sample = () => {
@@ -260,13 +261,19 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
     set({ who: SAMPLE_PROSPECT, files: { invoices: slot('sample-invoices.xlsx', p.invoices, 'invoices'), rates: slot('sample-rate-sheet.xlsx', p.rates, 'rates'), shipments: slot('sample-shipments.xlsx', p.shipments, 'shipments') }, simulated: true, report: null });
   };
   // the made-up company in one press: its files are chosen, and the audit runs once they have been read
+  const [asked, setAsked] = useState(false);
+  const openSample = () => {
+    setAsked(false);
+    setErr(null);
+    sample();
+    setAuto(true);
+  };
   const wanted = useRef(0);
   useEffect(() => {
     if (!runSample || wanted.current === runSample) return;
     wanted.current = runSample;
-    setErr(null);
-    sample();
-    setAuto(true);
+    if (loaded && !st.simulated) return setAsked(true); // somebody's own files are not replaced without asking
+    openSample();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runSample]);
   const [auto, setAuto] = useState(false);
@@ -337,7 +344,10 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
   useEffect(() => {
     if (report) told.current?.();
   }, [report]);
-  const clear = () => set({ who: '', files: {}, simulated: false, report: null });
+  const clear = () => {
+    setAsked(false);
+    set({ who: '', files: {}, simulated: false, report: null });
+  };
 
   // the columns asked for stay on the page until the file can be read, so the one being chosen does not go from under the hand
   const columnsAsked = useRef<Partial<Record<ProspectFile, { rows: unknown; keys: string[]; strange: boolean }>>>({});
@@ -381,6 +391,7 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
   );
   const status = (
     <>
+        {asked && <OwnOpen of={runSample} ask="Your own files are open. Open the made-up company’s instead?" keep="Keep my files" made="Open the made-up ones" onKeep={() => setAsked(false)} onMade={openSample} />}
         {step && (
           <Waiting inline className="text-small">
             {step}
@@ -655,9 +666,7 @@ function Report({ onSaved, r, who, from, words, rates, page: public_, next }: { 
       <Btn kind="solid" onClick={() => { printEl(page.current); onSaved(); }}>
         Print or save as PDF
       </Btn>
-      <Btn kind="line" onClick={() => void downloadReport(r, who, from, words, rates).then(onSaved)}>
-        Download Excel
-      </Btn>
+      <ExportXlsx label="Download Excel" save={() => downloadReport(r, who, from, words, rates)} onDone={onSaved} />
       <span className="text-[12px] text-muted">The PDF lists every finding; Excel also lists every line {ask && !rates ? 'whose price was not compared' : 'not checked'}.</span>
     </div>
   );

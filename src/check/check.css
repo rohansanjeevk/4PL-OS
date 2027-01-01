@@ -122,7 +122,7 @@ button.ck-row:hover { background: color-mix(in srgb, var(--cut) 9%, transparent)
 
 /* ---------- the rest of the page: the steps, the report and what to do with it ----------
    The same paper, type and ink, and quieter. The parts are the app's own, so their colours come from the app's names, set again
-   here; this file is loaded by check.html alone. On screen only: the report prints as it does everywhere, black on white. */
+   here; this file is loaded by check.html and late.html alone. On screen only: the report prints as it does everywhere, black on white. */
 @media screen {
   :root:root {
     color-scheme: light dark;

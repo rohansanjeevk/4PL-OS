@@ -1,0 +1,46 @@
+/* The public delivery check (#2160), on the invoice check's paper and ink (check/check.css). Here: its list, and the
+   report's own parts. Red is for what came late and for nothing else. Imported here, not beside it, so that its rules
+   come first however the build splits the files. */
+@import '../check/check.css';
+.lt .ck-sheet { border-top: 9px solid var(--ink); padding-top: 8px; }
+.lt-key { display: flex; align-items: center; gap: 6px; font-size: 16px; color: var(--soft); padding-bottom: 8px; }
+.lt-key i { position: static; translate: none; }
+.lt-key .lt-d { margin-left: 12px; }
+.lt-row { display: grid; grid-template-columns: 180px 1fr 124px; gap: 4px 20px; align-items: center; min-height: 58px; }
+.lt-what { display: grid; line-height: 1.2; }
+.lt-what small { font-size: 16px; color: var(--soft); }
+.lt-said { text-align: right; }
+.lt-row[data-late] .lt-said { color: var(--pen); font-weight: 700; }
+.lt-days { position: relative; display: block; height: 42px; margin-inline: 12px; background: linear-gradient(var(--rule), var(--rule)) 0 13px / 100% 1px no-repeat; }
+.lt-days > * { position: absolute; }
+.lt-p, .lt-d { display: block; width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--ink); top: 7px; translate: -50% 0; }
+.lt-d { width: 7px; height: 7px; top: 10px; border: 0; background: var(--ink); }
+.lt-key .lt-d { width: 9px; height: 9px; }
+[data-late] .lt-d { width: 13px; height: 13px; top: 7px; background: var(--pen); }
+.lt-ink { top: 11px; height: 5px; background: var(--pen); transform-origin: left; animation: lt-run .45s ease-out backwards; }
+.lt-days em { top: 22px; translate: -50% 0; font-style: normal; font-size: 15px; line-height: 1.2; color: var(--soft); }
+[data-late] .lt-days em:last-child { color: var(--pen); font-weight: 700; }
+.lt-sum { padding-top: 12px; }
+.lt .ck-lines { border-bottom: 1px solid var(--ink); }
+.lt .ck-lines li:nth-last-child(2) { border-bottom-color: var(--rule); }
+.lt .ck-lines li:last-child { border-bottom: 0; }
+@keyframes lt-run { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .lt-ink { animation: none; } }
+@media (max-width: 899px) {
+  .lt { min-height: 0; }
+  .lt .ck-lead { padding-bottom: 12px; }
+  .lt-row { grid-template-columns: 1fr auto; gap: 0 12px; padding-block: 6px 2px; }
+  .lt-days { grid-area: 2 / 1 / 3 / 3; height: 38px; }
+  .lt .ck-head div:first-child { display: grid; }
+  .lt .ck-acts { flex-wrap: wrap; gap: 8px; }
+  .lt .ck-btn { min-height: 46px; }
+}
+@media screen {
+  :root:root { --s1: light-dark(#0f5a4b, #7fc2ae); }
+  #root main [data-testid='list-report'] table { display: table; }
+  #root main [data-testid='list-report'] { border: 0; border-top: 9px solid var(--ink); }
+  #root main [data-testid='list-headline'] { font: 400 clamp(26px, 3vw, 38px)/1.1 'Ck Rozha', Georgia, serif; letter-spacing: -.01em; text-wrap: balance; }
+  #root main [data-testid='list-figures'] .text-page { font: 400 28px/1.1 'Ck Rozha', Georgia, serif; }
+  #root main section[aria-label='Shipment list'] { padding-block: 4px 20px; }
+  #root main section[aria-label='Shipment list'] > * { max-width: 1000px; margin-inline: auto; }
+}

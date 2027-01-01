@@ -7,7 +7,7 @@ import { comparedCases, isStopped, modeOf, projectAgents, waitingFor, type Agent
 import { projectBills } from '@/kernel/etrade';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { CLIENT, LOC } from '@/kernel/ref';
-import { dutyTable } from '@/kernel/sources';
+import { dutyTable } from '@/kernel/tariff';
 import { tariffBook } from '@/kernel/tariff';
 import { useUi } from './Shell';
 import { Btn, Chevron, cx, Empty, Intro, ModeIcon, PageHead, Stat } from './bits';

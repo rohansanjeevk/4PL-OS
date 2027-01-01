@@ -2,7 +2,7 @@
 // is one press from its report; a visitor's own files are checked here, and no request carries them, nothing keeps them.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { checkSite, csv, csvRows } from './_checksite';
+import { book, checkSite, csv, csvRows, NO_READER } from './_checksite';
 import { ORDINARY } from '../logic/_ordinaryfiles';
 
 const shots = process.env.SHOTS;
@@ -70,6 +70,7 @@ test('the answer, then one press, shows the made-up company’s report, marked a
   await expect(page.getByRole('heading', { name: 'What this can’t tell you' })).toHaveCount(1);
   await expect(page.locator('body')).not.toContainText(/prospect/i);
   await expect(page.getByRole('link', { name: 'Try the whole app, no account needed' })).toHaveAttribute('href', '/?try');
+  await expect(page.getByRole('link', { name: /Which shipments came late/ })).toHaveAttribute('href', '/late');
   await expect(page.getByRole('link', { name: 'rohan@mail.ceo-dashboards.com' })).toHaveAttribute('href', /^mailto:rohan@mail\.ceo-dashboards\.com/);
   await expect(page.getByRole('region', { name: 'What to do next' }).getByRole('listitem')).toHaveText([/Look at the evidence/, /Ask the carrier/, /Print or save/]);
   await expect(page.getByRole('region', { name: 'What to do next' })).toContainText('a question to raise, not proof of an overcharge');
@@ -389,6 +390,43 @@ test('leaving the page is asked about only with a file of one’s own, and not o
   await page.getByRole('button', { name: 'Print or save as PDF' }).click();
   await expect.poll(() => asksToLeave(page), 'printed').toBe(false);
   expect(seen.errors).toEqual([]);
+});
+
+test('the made-up company does not replace files of one’s own without asking', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const seen = await open(page);
+  const ask = page.getByTestId('own-open');
+  await page.getByLabel('Carrier invoices file').setInputFiles(csv('mine.csv', INVOICES));
+  await expect(page.getByTestId('understood-1')).toContainText('3 invoices from 1 carrier');
+  await page.getByRole('button', { name: 'Show me' }).click();
+  const full = page.getByRole('button', { name: 'See a full report' });
+  await full.click();
+  await expect(ask).toContainText('Your own files are open. Open the made-up company’s instead?');
+  await expect(ask).toBeFocused();
+  await expect(ask).toBeInViewport({ ratio: 1 });
+  if (shots) await page.screenshot({ path: `${shots}/ask-check-390.png` });
+  await ask.getByRole('button', { name: 'Keep my files' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(step(page, 1), 'the focus is not lost with the question').toBeFocused();
+  await expect(page.getByTestId('understood-1')).toContainText('3 invoices from 1 carrier');
+  await expect(report(page)).toHaveCount(0);
+  await full.click();
+  await ask.getByRole('button', { name: 'Open the made-up ones' }).click();
+  await expect(report(page)).toContainText('Sample data', { timeout: 30_000 });
+  await expect(ask).toHaveCount(0);
+  expect(seen.errors).toEqual([]);
+});
+
+test('with the connection gone, the Excel reader is named and not the file, and the same file is read once it is back', async ({ page, context }) => {
+  await open(page);
+  const mine = await book('mine.xlsx', INVOICES.replaceAll('"24,800"', '24800').replaceAll('"20,000"', '20000').split('\n').map((x) => x.split(',')));
+  await context.setOffline(true);
+  await page.getByLabel('Carrier invoices file').setInputFiles(mine);
+  await expect(page.getByText(NO_READER)).toBeVisible();
+  await context.setOffline(false);
+  await page.getByLabel('Carrier invoices file').setInputFiles(mine);
+  await expect(page.getByTestId('understood-1')).toContainText('3 invoices from 1 carrier');
+  await expect(page.getByText(NO_READER)).toHaveCount(0);
 });
 
 test('our own entry number, weight times rate, a list of bills, and money chosen as the bill number are each said', async ({ page }) => {
