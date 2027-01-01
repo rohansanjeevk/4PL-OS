@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { useEvolution, type Impact } from '@/kernel/evolution';
+import { useEvolution } from '@/kernel/evolutioncontext';
+import type { Impact } from '@/kernel/evolution';
 import type { ModuleState } from '@/kernel/evolve';
 import { GROUP_MIN, MOVE_H, type Group } from '@/kernel/evoimpact';
 import { laneById } from '@/kernel/lanes';

@@ -9,7 +9,7 @@ import { TabRow, usePathTabs } from './paths';
 import { FeedHealth, Loading } from './screens';
 import { readFileRows } from './xlsx';
 import { SheetImport } from './SheetImport';
-import { useEvolution } from '@/kernel/evolution';
+import { useEvolution } from '@/kernel/evolutioncontext';
 import { runModule } from '@/kernel/sandbox';
 import { buildIndex, locationChoices, mappedCandidate, genericCandidate, parseCsv, postable, resolve, sampleEmail, sampleFile, TEMPLATES, type Candidate, type GenericMapping, type RefType, type StagingItem } from '@/kernel/intake';
 import { fileCandidates } from '@/kernel/intakefile';

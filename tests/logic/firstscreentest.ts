@@ -51,4 +51,8 @@ ok('the fonts are asked for only after the first screen is drawn', entry.indexOf
 // sources.practiceEdi loads them on demand, so no static import may reach them from the entry.
 ok('the practice EDI readers arrive on demand', reaches('src/kernel/edi/practice.ts') === '', reaches('src/kernel/edi/practice.ts'));
 
+// The Evolution controller (#2123) wrapped the shell but is never shown on the first screen: the light
+// context carries the autonomous badge, and the controller loads after the first paint at idle.
+ok('the Evolution controller arrives on demand', reaches('src/kernel/evolution.tsx') === '', reaches('src/kernel/evolution.tsx'));
+
 done();

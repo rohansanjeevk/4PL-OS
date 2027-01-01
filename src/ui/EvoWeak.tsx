@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { useEvolution } from '@/kernel/evolution';
+import { useEvolution } from '@/kernel/evolutioncontext';
 import type { GatedKind } from '@/kernel/evolve';
 import { AIM_WORDS_MAX, type Spot } from '@/kernel/evoweak';
 import { laneById } from '@/kernel/lanes';

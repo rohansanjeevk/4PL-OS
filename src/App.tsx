@@ -1,6 +1,6 @@
 import { KernelProvider } from '@/kernel/kernel';
 import { Shell } from '@/ui/Shell';
-import { EvolutionProvider } from '@/kernel/evolution';
+import { EvolutionHost, EvolutionLightProvider } from '@/kernel/evolutioncontext';
 import { ConnectWait } from '@/ui/ConnectWait';
 import { SignInGate } from '@/ui/SignInGate';
 
@@ -9,10 +9,11 @@ export default function App() {
     <SignInGate>
       {(backend) => (
         <KernelProvider backend={backend}>
-          <EvolutionProvider>
+          <EvolutionLightProvider>
             <ConnectWait />
             <Shell />
-          </EvolutionProvider>
+            <EvolutionHost />
+          </EvolutionLightProvider>
         </KernelProvider>
       )}
     </SignInGate>
