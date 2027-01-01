@@ -35,6 +35,7 @@ import {
   type SpotQueue,
 } from '@/kernel/spot';
 import { Btn, cx, Intro } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { openTab } from './paths';
 import { useUi } from './Shell';
 import { useAgreed } from './useAgreed';
@@ -57,7 +58,13 @@ export function SpotPool() {
   const { offers, limits } = useMemo(() => projectSpot(k.events), [k.events]);
   const list = [...offers.values()].sort((a, b) => b.openedAt - a.openedAt);
   const [queue, setQueue] = useState<SpotQueue>('all');
-  const shown = filterSpotOffers(list, queue, k.now);
+  const queueOptions: readonly QueueOption<SpotQueue>[] = ([
+    ['all', 'All offers', 'Queue: every spot offer'],
+    ['open', 'Open', 'Queue: open spot offers'],
+    ['closingNoBid', 'Closing within 4 hours, no bid yet', 'Queue: spot offers closing within 4 hours with no bid yet'],
+    ['finished', 'Finished', 'Queue: finished spot offers'],
+  ] as const).map(([v, label, aria]) => [v, label, aria, filterSpotOffers(list, v, k.now).length]);
+  const shown = queueShown(list, filterSpotOffers(list, queue, k.now), queueOptions.map((o) => o[3]));
   const choices: LegChoice[] = [];
   for (const load of k.loads.values()) {
     if (load.status === 'Booked' || load.status === 'Cancelled') continue;
@@ -80,18 +87,7 @@ export function SpotPool() {
         </p> ); })()}
       <SpotLimitsPanel />
       {choices.length > 0 && k.canWrite ? <NewSpotOffer choices={choices} offers={list} /> : !list.length && <p className="mt-2 text-[12.5px] text-muted">No uncovered load leg is free to offer. Plan a load in Orders first, or withdraw a tender that is already out.</p>}
-      {list.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <label className="text-[12.5px] text-muted" htmlFor="spot-queue">Show</label>
-          <select id="spot-queue" aria-label="Spot offer queue" className={input} value={queue} onChange={(e) => setQueue(e.target.value as SpotQueue)}>
-            <option value="all">All offers</option>
-            <option value="open">Open</option>
-            <option value="closingNoBid">Closing within 4 hours, no bid yet</option>
-            <option value="finished">Finished</option>
-          </select>
-          <span className="text-[12.5px] text-muted" data-testid="spot-queue-count">{shown.length} of {list.length} shown</span>
-        </div>
-      )}
+      {list.length > 0 && <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={list.length} shown={shown.length} groupLabel="Spot offer queue" countTestId="spot-queue-count" className="mt-3" />}
       <div className="mt-3 space-y-3">
         {shown.map((o) => (
           <SpotOfferCard key={o.id} offer={o} limits={limits} />

@@ -4,6 +4,7 @@ import { filterCapaCases, observationProblem, projectCapa, type CapaCase, type C
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
 import { Btn, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 type Payload = { type: string } & Record<string, unknown>;
 const field = 'rounded border border-line bg-raise px-2 py-1 text-[12px]';
@@ -17,7 +18,14 @@ export function CapaView() {
   const [title, setTitle] = useState(''), [source, setSource] = useState<CapaSource>('exception'), [reference, setReference] = useState('');
   const [msg, setMsg] = useState('');
   const [queue, setQueue] = useState<CapaQueue>('all');
-  const shown = filterCapaCases([...cases.values()].sort((a, b) => b.openedAt - a.openedAt), queue, k.now);
+  const allCases = [...cases.values()].sort((a, b) => b.openedAt - a.openedAt);
+  const queueOptions: readonly QueueOption<CapaQueue>[] = ([
+    ['all', 'All', 'Queue: every quality case'],
+    ['awaiting', 'Awaiting check', 'Queue: cases awaiting an effectiveness check'],
+    ['overdue', 'Overdue actions', 'Queue: cases with overdue actions'],
+    ['reviewed', 'Reviewed', 'Queue: reviewed cases'],
+  ] as const).map(([v, label, aria]) => [v, label, aria, filterCapaCases(allCases, v, k.now).length]);
+  const shown = queueShown(allCases, filterCapaCases(allCases, queue, k.now), queueOptions.map((o) => o[3]));
   const record = async (e: CapaEvent, key: string) => k.record(e as unknown as Payload, 'capa', key);
   const open = async () => {
     if (!title.trim() || !reference.trim()) { setMsg('Give the problem and its source reference.'); return; }
@@ -65,16 +73,7 @@ export function CapaView() {
         {sum.reviewed ? ` · ${sum.improved} of ${sum.reviewed} reviewed improved, ${sum.noClearChange} no clear change, ${sum.worse} worse${sum.medianDaysToClose != null ? `, median ${sum.medianDaysToClose.toLocaleString('en-IN', { maximumFractionDigits: 1 })} days to close the actions` : ''}` : ' · none reviewed yet'}
       </p> ); })()}
     {msg && <p role="status">{msg}</p>}
-    {cases.size > 0 && (
-      <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Show cases">
-        {([['all', 'All'], ['awaiting', 'Awaiting check'], ['overdue', 'Overdue actions'], ['reviewed', 'Reviewed']] as const).map(([v, label]) => (
-          <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={`h-[26px] rounded-[4px] px-2.5 text-[12px] ${queue === v ? 'bg-ink text-bg' : 'hover:bg-hover'}`}>
-            {label}
-          </button>
-        ))}
-        <span className="text-muted">Showing {shown.length} of {cases.size}</span>
-      </div>
-    )}
+    {cases.size > 0 && <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={cases.size} shown={shown.length} groupLabel="Show cases" className="" />}
     {shown.map((c) => <Case key={c.id} c={c} />)}
     {!cases.size && <p className="text-muted">No quality cases recorded.</p>}
     {cases.size > 0 && !shown.length && <p className="text-muted">No cases in this queue.</p>}
