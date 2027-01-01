@@ -107,7 +107,17 @@ interface ProspectTable {
   inner?: Table;
   abroad?: Table['foreign'];
 }
+/** Each file's reading, kept with its rows: the page and the readers ask for it a dozen times over. Neither the rows nor a reading is ever changed in place. */
+const readings = new WeakMap<string[][], Map<string, ProspectTable>>();
 export function prospectTable(given: string[][], file: ProspectFile, currencyColumn?: string): ProspectTable {
+  const known = readings.get(given) ?? new Map<string, ProspectTable>();
+  readings.set(given, known);
+  const key = `${file}|${currencyColumn ?? ''}`;
+  const table = known.get(key) ?? readTable(given, file, currencyColumn);
+  known.set(key, table);
+  return table;
+}
+function readTable(given: string[][], file: ProspectFile, currencyColumn?: string): ProspectTable {
   const fields = PROSPECT_FIELDS[file].fields;
   const rows = file === 'invoices' ? nameTaxColumns(joinHeadings(given, fields)) : joinHeadings(given, fields);
   const required = fields.filter(f => f.required).length;
