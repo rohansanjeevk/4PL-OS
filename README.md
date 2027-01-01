@@ -913,6 +913,8 @@ Authorization: Bearer <your Supabase access token, or a feed key>
 
 ## Cargo sensors
 
+In sandbox tracker history, the first known sample upload containing each latest reading can be compared with that reading's timestamp; the elapsed time does not establish device health or cargo condition.
+
 Trackers travelling with the goods (temperature, humidity, shock, light, door, position) post their readings to
 the `sensors` Edge Function (`server/sensors`, `kernel/sensors.ts`, issue #186). They become `SENSOR_READINGS`
 events on the live shipment the device is linked to; excursions against the limits raise exceptions, and the
