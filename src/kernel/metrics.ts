@@ -801,6 +801,24 @@ export const RISK_FOUND: Measure = {
 };
 /** Rows for scoring a way of finding unusual invoices (#939): the ones it put at the top, each with whether something was found. Only INVOICE_FOUND reads them. */
 export const invoiceRows = (found: boolean[]): Row[] => found.map((f, i) => ({ id: `inv${i}`, onTime: !f }) as Row);
+/** Shipments of a company's own list (#1405), each with whether it arrived after the promised day. Only PAST_PROMISED reads them. */
+export const lateRows = (late: boolean[]): Row[] => late.map((l, i) => ({ id: `list${i}`, onTime: !l }) as Row);
+/** Not the on-time rate: that allows each mode some hours, which a visitor with a list of their own would not know of. */
+export const PAST_PROMISED: Measure = {
+  id: 'pastPromised',
+  name: 'Arrived after the promised day',
+  short: 'After the promised day',
+  unit: '%',
+  kind: 'rate',
+  better: 'low',
+  definition: 'Of the shipments in a company\u2019s own list with a promised and an actual delivery date, the share delivered on a later day than promised. Judged by the day, in the file\u2019s own dates, with nothing allowed for. Shipments with no delivery date are not in it. With its 95% range (Wilson).',
+  calc: (r) => {
+    const k = r.filter((x) => !x.onTime).length;
+    const [lo, hi] = wilson(k, r.length);
+    return { value: r.length ? k / r.length : null, n: r.length, lo, hi };
+  },
+  format: (v) => `${Math.round(v * 100)}%`,
+};
 export const INVOICE_FOUND: Measure = {
   ...RISK_FOUND,
   id: 'invoiceFound',

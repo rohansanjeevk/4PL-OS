@@ -103,7 +103,8 @@ test('a company’s own file: checked, replayed, and found nowhere but in the pa
   const { page } = app;
   test.setTimeout(180_000);
   const sent: string[] = [];
-  await page.context().route('**/*', (r) => { sent.push(`${r.request().url()} ${r.request().postData() ?? ''}`); return r.fallback(); });
+  // listened to, not routed: the page's own routes answer first, and a second one would see nothing
+  page.context().on('request', (r) => sent.push(`${r.url()} ${r.postData() ?? ''}`));
   page.on('websocket', (w) => { sent.push(w.url()); w.on('framesent', (f) => sent.push(String(f.payload))); });
   await app.open('audit');
   await open(app);
