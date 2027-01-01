@@ -76,7 +76,7 @@ export function withoutRates(r: ProspectReport): ProspectReport {
     uncheckedByReason: [...by.values()].sort((a, b) => b.inr - a.inr),
     // the notes on how prices are held to the rates are about something that was not done
     assumptions: r.assumptions.filter((a) => !/^The (recoverable )?amounts? (is|are) what the rate cards|^Charges the contract does not allow assume/.test(a)),
-    coverage: [`${n(r.counts.lines)} invoice line${r.counts.lines === 1 ? '' : 's'} on ${looked(r)} from ${n(r.counts.carriers)} carrier${r.counts.carriers === 1 ? '' : 's'}.`, `The ${looked(r)} ${r.counts.invoices === 1 ? 'was' : 'were'} ${LOOKED}. No agreed rates were given, so no price was compared.`],
+    coverage: [`${n(r.counts.lines)} invoice line${r.counts.lines === 1 ? '' : 's'} on ${looked(r)} from ${n(r.counts.carriers)} carrier${r.counts.carriers === 1 ? '' : 's'}.`, `The ${looked(r)} ${r.counts.invoices === 1 ? 'was' : 'were'} ${LOOKED}. No agreed rates were given, so no price was compared.`, ...r.coverage.slice(2)],
   };
 }
 

@@ -216,12 +216,12 @@ test('a file with columns missing: one sentence, and only the choices that are n
   const needs = page.getByTestId('columns-invoices');
   const asked = needs.locator('select:visible');
   await file.setInputFiles(csv('junk.csv', 'Name,City\nRavi,Pune'));
-  await expect(needs.getByRole('status')).toHaveText('We looked for invoice number, carrier, invoice date, shipment reference, origin, destination, charge and amount in the headings of junk.csv and did not find them. Choose the column that holds each if this is the right file.');
+  await expect(needs.getByRole('status')).toHaveText('We looked for invoice number, carrier, invoice date and amount in the headings of junk.csv and did not find them. Choose the column that holds each if this is the right file.');
   // not one heading is known, so it says so first and offers another file before the choices
   await expect(needs.locator('p').first()).toHaveText('This does not look like a list of invoices.');
   await expect(page.locator('#step-1').getByText('Choose another file', { exact: true })).toHaveCount(1);
   expect((await needs.getByText('Choose another file', { exact: true }).boundingBox())!.y).toBeLessThan((await asked.first().boundingBox())!.y);
-  await expect(asked).toHaveCount(8);
+  await expect(asked).toHaveCount(4);
   await expect(page.locator('[data-step="1"]')).not.toContainText(/left out|row 1|rows read|could be read/i);
   await expect(page.getByRole('table', { name: 'Example of an invoice sheet' })).toHaveCount(0);
   await expect(page.locator('#step-1 [data-need="open"]')).toBeFocused();
@@ -231,8 +231,8 @@ test('a file with columns missing: one sentence, and only the choices that are n
   await expect(asked).toHaveCount(16);
 
   // two headings the reader does not know: two choices, and the first stays where it is while the second is chosen
-  await file.setInputFiles(csv('odd.csv', INVOICES.replace('Bill No', 'Zed one').replace('Particulars', 'Zed two')));
-  await expect(needs.getByRole('status')).toContainText('We looked for invoice number and charge in the headings of odd.csv and did not find them.');
+  await file.setInputFiles(csv('odd.csv', INVOICES.replace('Bill No', 'Zed one').replace('Amount', 'Zed two')));
+  await expect(needs.getByRole('status')).toContainText('We looked for invoice number and amount in the headings of odd.csv and did not find them.');
   await expect(needs).not.toContainText('does not look like');
   await expect(asked).toHaveCount(2);
   await waitsInView(page, 1);
@@ -242,8 +242,8 @@ test('a file with columns missing: one sentence, and only the choices that are n
   await first.selectOption('Zed one');
   await expect(first).toBeFocused();
   await expect(asked).toHaveCount(2);
-  await expect(needs.getByRole('status')).toContainText('We looked for charge in the headings of odd.csv and did not find it. Choose the column that holds it,');
-  await page.getByLabel('Column for Charge').selectOption('Zed two');
+  await expect(needs.getByRole('status')).toContainText('We looked for amount in the headings of odd.csv and did not find it. Choose the column that holds it,');
+  await page.getByLabel('Column for Amount').selectOption('Zed two');
   await expect(page.getByTestId('understood-1')).toContainText('3 invoices from 1 carrier');
   await expect(step(page, 2)).toBeFocused();
 

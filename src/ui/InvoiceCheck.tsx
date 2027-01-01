@@ -338,7 +338,7 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
     const before = columnsAsked.current[f];
     const keys = new Set(before?.rows === file.rows ? before.keys : []);
     // two heading rows, or one heading twice, are put right in the file and not by choosing
-    if (!keys.size && !read.refused && !read.errors.some((e) => e.msg.startsWith('Missing columns'))) return [];
+    if (read.errors.some((e) => /^(More than one possible header|Repeated column heading)/.test(e.msg))) return [];
     for (const x of PROSPECT_FIELDS[f].fields) if ((x.required && !file.map[x.key]) || (read.refused && (read.refused.field === x.key || file.map[x.key] === read.refused.column))) keys.add(x.key);
     // not one heading was known when the file came: it is likely the wrong file
     const strange = before?.rows === file.rows ? before.strange : !Object.values(file.map).some(Boolean);
@@ -776,10 +776,8 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
                 {r.queries.slice(0, 60).map((q) => (
                   <tr key={q.id} className="tnum border-b border-line2">
                     <td className={td}>
-                      {q.carrier}
-                      <div className="text-muted">
-                        {q.invoice} · {on(q.date)}
-                      </div>
+                      {q.carrier || 'The file as a whole'}
+                      {q.invoice && <div className="text-muted">{q.invoice} · {on(q.date)}</div>}
                     </td>
                     <td className={cx(td, 'mono')}>{q.ref}</td>
                     <td className={td}>{q.why}</td>
