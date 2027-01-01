@@ -1,5 +1,5 @@
 // The invoice check on accounts exports (#1636): bills that are right must not be accused. Every file here is made up.
-import { auditProspect, guessProspect, PROSPECT_FIELDS, prospectTable, readProspectInvoices } from '../../src/kernel/prospect';
+import { auditProspect, countBills, guessProspect, headline, PROSPECT_FIELDS, prospectTable, readProspectInvoices } from '../../src/kernel/prospect';
 import { guessMapping } from '../../src/kernel/sheets';
 import { ok, done } from './_ok';
 
@@ -101,4 +101,26 @@ ok('on a quarter of them it is claimed', run(many(16, 4)).r.findings.length === 
 ok('and on three of a few bills', run(many(5, 3)).r.findings.length === 3);
 const constant = run(`Supplier|Bill No|Bill Date|Amount\n${Array.from({ length: 8 }, (_, i) => `Heronsgate Haulage|${i % 2 ? 'NORTH' : 'SOUTH'}|${10 + i}/11/2026|${500 + i * 10}`).join('\n')}`);
 ok('a bill number that repeats across the file is asked about, naming the column', !constant.found && constant.r.queries.some((q) => q.kind === 'odd' && /bill number/.test(q.why)), JSON.stringify([constant.found, constant.r.queries]));
+
+// ---- what the file is, when it is not a list of bills ----
+const told = (text: string) => read(text).errors.map((e) => e.msg).join(' ');
+ok('an estimate is called one, even with every column there', /^This looks like an estimate or a quotation\..*Purchase Register/.test(told('Estimate for November\nSupplier|Bill No|Bill Date|Amount\nHeronsgate Haulage|E1|03/11/2026|500')));
+ok('a ledger with no bill numbers is called one', /^This looks like a ledger\..*no supplier bill numbers/.test(told('Heronsgate Haulage\nLedger account\nDate|Particulars|Debit|Credit|Balance\n03/11/2026|Freight for the month||500|500')) && read('Date|Particulars|Debit|Credit|Balance\n03/11/2026|Freight||500|500').notBills?.looksLike === 'a ledger');
+ok('a statement is called one', /^This looks like a statement of account\./.test(told('Statement of account\nParty|0-30|31-60|Total\nHeronsgate Haulage|500|200|700')));
+ok('a word in a description does not make a bill an estimate', read('Supplier|Bill No|Bill Date|Particulars|Amount\nHeronsgate Haulage|E1|03/11/2026|Freight as per estimate|500').items.length === 1);
+ok('a register with a voucher number beside debit and credit is read as bills', read('Supplier|Voucher No|Date|Debit|Credit|Amount\nHeronsgate Haulage|11|03/11/2026||500|500').items.length === 1);
+
+// ---- finding nothing is not a clean bill of health when no price was checked ----
+const bare = run('Supplier|Bill No|Bill Date|Amount\nHeronsgate Haulage|B1|03/11/2026|500\nHeronsgate Haulage|B2|05/11/2026|700');
+ok('only repeats could be looked for, and the first line says so', bare.r.cannotSay === 'We could only look for repeats in this file. No price was checked, so this doesn’t say the bills are right.' && headline(bare.r) === bare.r.cannotSay, bare.r.cannotSay);
+const taxed = run('Supplier|Bill No|Bill Date|Taxable Value|IGST|Invoice Value\nHeronsgate Haulage|B1|03/11/2026|500|90|590');
+ok('with the tax there, it says the tax was checked', /^We could only look for repeats and check the tax and the sums/.test(taxed.r.cannotSay ?? ''), taxed.r.cannotSay);
+const priced = run('Supplier|Bill No|Bill Date|LR No|From|To|Particulars|Amount\nHeronsgate Haulage|B1|03/11/2026|LR501|Hubli|Belgaum|Freight|7777');
+ok('a file whose prices were checked says nothing of the kind, nor one with a finding', !priced.r.cannotSay && !twice.r.cannotSay && !half.r.cannotSay, JSON.stringify([priced.r.cannotSay, half.r.cannotSay]));
+
+// ---- one count of bills, and one line is one line ----
+for (const [name, x] of [['a bill sent twice', twice], ['a reversal', run('Supplier|Bill No|Bill Date|Amount\nHeronsgate Haulage|A7|03/11/2026|900\nHeronsgate Haulage|A7|03/11/2026|-900\nHeronsgate Haulage|A8|04/11/2026|700')], ['plain bills', bare]] as const)
+  ok(`the page and the report count the same bills: ${name}`, countBills(x.pack.lines) === x.r.counts.invoices, `${countBills(x.pack.lines)} ${x.r.counts.invoices}`);
+const everyWord = [priced, bare, taxed, wrong, twice].map((x) => JSON.stringify([x.r.coverage, x.r.lineErrors.text, x.r.queries.map((q) => q.why)])).join(' ');
+ok('no count says "1 lines" or the like', !/\b1 (?:lines|rows|invoices|bills|carriers|rates|entries|agreed rates|invoice lines)\b|\b1 were\b/.test(everyWord) && /1 line was checked/.test(priced.r.coverage.join(' ')), everyWord.match(/\b1 \w+s\b/)?.[0]);
 done();

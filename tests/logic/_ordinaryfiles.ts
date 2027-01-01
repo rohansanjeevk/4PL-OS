@@ -12,8 +12,6 @@ export interface Ordinary {
   /** the person has said the rate file lists every charge agreed */
   listsAll?: 'yes' | 'no' | 'unsure';
   answer: {
-    /** rows left out with a reason: a register's own total */
-    leftOut?: number;
     /** lines whose route was read from the description */
     routes?: number;
     /** lines read, tax lines included */
@@ -321,7 +319,7 @@ Date|Particulars|Voucher Type|Voucher No.|Supplier Invoice No.|Gross Total|Freig
     rates: t(`
 Transporter|From|To|Rate
 Banyan Carriers|Coimbatore|Bengaluru|19000`),
-    answer: { leftOut: 1, lines: 8, found: [['BC-401', 'duplicate', 23600]], notChecked: [['The file has no route', 2]] },
+    answer: { lines: 8, found: [['BC-401', 'duplicate', 23600]], notChecked: [['The file has no route', 2]] },
   },
   {
     // 77 names a lane that is in the rates: 12,000 against 11,000. Surat is not in the rates, so 78 and 79 are left alone; they are

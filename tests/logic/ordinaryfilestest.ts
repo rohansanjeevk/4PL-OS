@@ -8,7 +8,7 @@ const NOW = Date.UTC(2026, 11, 28);
 for (const o of ORDINARY) {
   const pack = guessProspect({ invoices: o.invoices, rates: o.rates }, false);
   const errors = [...pack.errors.invoices, ...pack.errors.rates].map((e) => `${e.row}: ${e.msg}`);
-  ok(`${o.name}: every row is read`, errors.length === (o.answer.leftOut ?? 0) && pack.lines.length === o.answer.lines, `${pack.lines.length} lines; ${errors.join('; ')}`);
+  ok(`${o.name}: every row is read`, !errors.length && pack.lines.length === o.answer.lines, `${pack.lines.length} lines; ${errors.join('; ')}`);
   const r = auditProspect({ ...pack, listsAll: o.listsAll }, NOW);
   const key = (x: readonly (string | number)[]) => x.join(' ');
   const same = (a: string[], b: string[]) => a.slice().sort().join('|') === b.slice().sort().join('|');
@@ -34,7 +34,7 @@ const totals = read(withTotal, { amount: 'Bill Total', total: '' });
 ok('a bill’s total chosen as the amount is refused', !totals.items.length && totals.refused?.field === 'amount', JSON.stringify(totals.refused));
 ok('and the right columns are read', read(withTotal, {}).items.length === 3);
 const as = read(register, {}).readAs;
-ok('the page is told what a register was read as', as?.bills === 3 && as.chargesEach === 4 && as.charges.join() === 'Basic Freight,Loading,Detention,FSC' && as.tax.join() === 'CGST,SGST' && as.leftOut.join() === 'TDS,Net Payable' && as.total === 'Bill Amount', JSON.stringify(as));
+ok('the page is told what a register was read as', as?.bills === 4 && as.chargesEach === 4 && as.charges.join() === 'Basic Freight,Loading,Detention,FSC' && as.tax.join() === 'CGST,SGST' && as.leftOut.join() === 'TDS,Net Payable' && as.total === 'Bill Amount', JSON.stringify(as));
 const cards = (o: (typeof ORDINARY)[number]) => { const t = prospectTable(o.rates, 'rates'); return readProspectRates(o.rates, guessMapping(t.headers, PROSPECT_FIELDS.rates.fields)); };
 ok('the list of what was not checked names the charges', auditProspect(guessProspect(ORDINARY[1], false), NOW).uncheckedByReason.map((u) => u.reason).join() === 'Your rate file doesn’t mention “Loading or unloading”');
 ok('the page is told to ask when the rate file lists only freight', !!cards(ORDINARY[1]).askListsAll && !cards(ORDINARY[0]).askListsAll);
