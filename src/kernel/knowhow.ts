@@ -474,6 +474,24 @@ export interface TopicStats {
   simulated: boolean;
 }
 
+/** Which waiting drafts the review list shows: new kinds of case, changed since published, or all waiting. */
+export type WaitingDraftQueue = 'new' | 'changed' | 'all';
+/**
+ * The waiting drafts in one queue. A topic with nothing published yet is new; a topic whose published
+ * version the waiting draft would replace is changed, the same meaning the draft card states. New and
+ * changed partition the waiting list.
+ */
+export function filterWaitingDrafts<T extends Pick<TopicStats, 'topic'>>(waiting: readonly T[], queue: WaitingDraftQueue, publishedTopics: ReadonlySet<string>): T[] {
+  switch (queue) {
+    case 'new':
+      return waiting.filter((t) => !publishedTopics.has(t.topic));
+    case 'changed':
+      return waiting.filter((t) => publishedTopics.has(t.topic));
+    case 'all':
+      return waiting.filter(() => true);
+  }
+}
+
 function group(cases: readonly HandledCase[]): Group {
   return {
     n: cases.length,
