@@ -234,3 +234,19 @@ function judged(i: InvoiceState, ask: Map<number, string> | undefined, word: Wor
 
 /** The arrived rows as invoices to enter in the audit, each under its own fixed id. */
 export const toEnter = (rows: readonly PayRow[]): { invoice: Invoice; item: StagingItem }[] => rows.flatMap((r) => (r.outcome === 'arrived' && r.item ? [{ invoice: draftOf(r.item) as Invoice, item: r.item }] : []));
+
+export type PayQueue = 'attention' | 'pastdue' | 'duesoon' | 'later' | 'nodue' | 'all';
+
+/** Queue filter for the waiting invoice rows, by the same outcome and due day each row states: needs attention is
+ *  in doubt, cannot be checked, or past due; due within a week is the row's own amber meaning (a week or less
+ *  left, counted in whole days up). Past due, due within a week, due later and no due date partition the waiting
+ *  rows; a decided invoice is in no queue but all. */
+export function filterPayRows<T extends { outcome: PayRow['outcome']; dueAt?: number }>(rows: readonly T[], queue: PayQueue, now: number): T[] {
+  if (queue === 'all') return [...rows];
+  const waiting = rows.filter((r) => r.outcome !== 'decided');
+  if (queue === 'attention') return waiting.filter((r) => r.outcome === 'doubtful' || r.outcome === 'cannot' || (r.dueAt != null && r.dueAt < now));
+  if (queue === 'nodue') return waiting.filter((r) => r.dueAt == null);
+  if (queue === 'pastdue') return waiting.filter((r) => r.dueAt != null && r.dueAt < now);
+  if (queue === 'duesoon') return waiting.filter((r) => r.dueAt != null && r.dueAt >= now && Math.ceil((r.dueAt - now) / D) <= 7);
+  return waiting.filter((r) => r.dueAt != null && Math.ceil((r.dueAt - now) / D) > 7);
+}
