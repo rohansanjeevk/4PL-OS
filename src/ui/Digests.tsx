@@ -10,7 +10,7 @@ import { projectMTargets, views } from '@/kernel/mtargets';
 import { targetFor } from '@/kernel/slabudget';
 import { kpiTree } from '@/kernel/kpitree';
 import { HISTORY_W } from '@/kernel/mforecast';
-import { buildDigest, digestByRules, digestFacts, DIGEST_ROLE_LABEL, type DigestRole, type DigestTab } from '@/kernel/digest';
+import { buildDigest, digestByRules, digestFacts, DIGEST_ROLE_LABEL, filterDigestItems, type DigestQueue, type DigestRole, type DigestTab } from '@/kernel/digest';
 import { newNumbers } from '@/kernel/briefing';
 import { AiError } from '@/kernel/ai';
 import { digestProse } from '@/kernel/aitasks';
@@ -43,6 +43,9 @@ export function DigestsView({ ships, onOpen }: { ships: Map<string, ShipmentStat
   const eff: DigestRole = viewer && role === 'leadership' ? 'ops' : role;
   const d = useMemo(() => buildDigest({ role: eff, now, simulated: k.workspace === 'sandbox', findings, targets, carriers: dq.carrier, clients: dq.client, tree, label: { client: L.client, carrier: L.carrier }, kind: k.teamKind }), [eff, now, k.workspace, findings, targets, dq, tree, k.teamKind]);
   const facts = digestFacts(d);
+  const [queue, setQueue] = useState<DigestQueue>('all');
+  const totalLines = d.sections.reduce((n, s) => n + s.items.length, 0);
+  const shownLines = d.sections.reduce((n, s) => n + filterDigestItems(s.items, queue).length, 0);
   const [claude, setClaude] = useState<{ text: string; key: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -86,6 +89,26 @@ export function DigestsView({ ships, onOpen }: { ships: Map<string, ShipmentStat
       <article className="mt-3 max-w-[820px] rounded-[6px] border border-line bg-raise p-5" aria-label={`Digest for ${DIGEST_ROLE_LABEL[eff]}`}>
         <div className="text-[11.5px] text-muted">Week ending {day(now)} · for {DIGEST_ROLE_LABEL[eff].toLowerCase()}</div>
         <h2 className="mt-1 text-section font-semibold">Your week at the 4PL</h2>
+        {totalLines > 0 && (
+          <div className="mt-2 flex flex-wrap items-center gap-1">
+            {(
+              [
+                ['attention', 'Needs attention', 'Queue: digest lines needing attention'],
+                ['good', 'Good news', 'Queue: digest lines with good news'],
+                ['other', 'Other lines', 'Queue: other digest lines'],
+                ['all', 'All lines', 'Queue: every digest line'],
+              ] as const
+            ).map(([v, label, aria]) => (
+              <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-raise' : 'hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+            <span className="ml-auto text-[12px] text-muted">
+              {shownLines} of {totalLines} shown
+            </span>
+          </div>
+        )}
+        {totalLines > 0 && shownLines === 0 && <p className="mt-2 text-[12.5px] text-muted">No lines in this queue.</p>}
         {d.sections.map((s) => (
           <section key={s.title} className="mt-4">
             <div className="flex items-baseline gap-2">
@@ -96,9 +119,11 @@ export function DigestsView({ ships, onOpen }: { ships: Map<string, ShipmentStat
             </div>
             {s.items.length === 0 ? (
               <p className="mt-1 text-muted">{s.empty}</p>
+            ) : filterDigestItems(s.items, queue).length === 0 ? (
+              <p className="mt-1 text-muted">No lines in this queue here.</p>
             ) : (
               <ul className="mt-1 space-y-1">
-                {s.items.map((x) => (
+                {filterDigestItems(s.items, queue).map((x) => (
                   <li key={x.key} className="flex gap-2">
                     <i aria-hidden data-shape={x.tone === 'warn' ? 'triangle' : 'circle'} className={cx('mt-[6px] inline-block h-1.5 w-1.5 shrink-0 rounded-full', x.tone === 'warn' ? `bg-red ${DOT_SHAPE.triangle}` : x.tone === 'ok' ? 'bg-ok' : 'bg-muted')} />
                     <button className="tnum text-left hover:underline" onClick={() => onOpen(x.tab)}>
