@@ -102,3 +102,7 @@ ok('the workload projection arrives with its screen', reaches('src/kernel/worklo
 // registered in kernel/marketproviders.ts, so market.ts, raterequest.ts and spend.ts must not be
 // reached by a static import from the entry.
 ok('the market sources arrive with their screens', ['src/kernel/market.ts', 'src/kernel/raterequest.ts', 'src/kernel/spend.ts'].every((f) => reaches(f) === ''), ['src/kernel/market.ts', 'src/kernel/raterequest.ts', 'src/kernel/spend.ts'].map(reaches).join('; '));
+
+// The should-cost inputs (#2123): sources.costInputs is a load() seam, so no static import may
+// reach shouldcost.ts from the entry.
+ok('the should-cost inputs arrive on demand', reaches('src/kernel/shouldcost.ts') === '', reaches('src/kernel/shouldcost.ts'));

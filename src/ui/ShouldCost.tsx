@@ -3,13 +3,13 @@
 // place's own diesel price. The estimate is internal and is never added to a contracted or measured figure.
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { sources } from '@/kernel/sources';
 import { conv, money, type RateCard } from '@/kernel/audit';
 import { LOC, LOCATIONS } from '@/kernel/ref';
 import { allLanes } from '@/kernel/lanes';
 import { weekLabel, weekStart } from '@/kernel/surcharges';
 import { DEFAULT_INPUTS, DEFAULT_TRUCK, INPUT_LABEL, TRUCK_LABEL, TRUCKS, filterTolls, gapToRate, inputErrors, isTruck, shouldCost, tollErrors, type CostLeg, type Estimate, type ShouldCostInputs, type TollEntry, type TollQueue, type TruckInputs } from '@/kernel/shouldcost';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { useCostInputs } from './costinputs';
 import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { NumberBox } from './NumberBox';
 import { abs } from './format';
@@ -20,11 +20,6 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 const field = 'mt-0.5 block h-8 rounded-[4px] border border-line bg-raise px-2 text-[16px] text-ink sm:text-[13px]';
 const num = 'h-6 w-20 rounded-[3px] border border-line bg-raise px-1 text-right text-[12px]';
 const placeName = (id: string) => LOC[id]?.name ?? id;
-
-function useCostInputs() {
-  const k = useKernel();
-  return sources.costInputs.read(k.events);
-}
 
 /** The estimate's lines, inputs and assumptions, and what is missing. */
 export function EstimateDetail({ e, rateInr, what }: { e: Estimate; rateInr?: number | null; what?: string }) {

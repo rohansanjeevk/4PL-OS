@@ -12,6 +12,7 @@ import type { ShipmentState } from '@/kernel/types';
 import { DEFAULT_ASSUMPTIONS } from '@/kernel/lanecost';
 import { FREIGHT_LABEL, INCOTERMS, INCOTERM_LABEL, MAX_OPTIONS, MIN_OPTIONS, compareLanded, type FreightSource, type Incoterm, type LandedOption, type OptionResult } from '@/kernel/landedcompare';
 import { Btn, cx, Empty, PageHead } from './bits';
+import { useCostInputs } from './costinputs';
 import { useMarket } from './MarketBeside';
 import { Def } from './Explore';
 
@@ -65,7 +66,7 @@ export function LandedCompareView() {
   }, [k.rateCards, k.loads]);
   const history = useMemo(() => laneHistory(ships, now - 180 * D, now, legCost), [ships, now, legCost]);
   const duty = useMemo(() => dutyTable({ events: k.events, live }), [k.events, live]);
-  const costInputs = useMemo(() => sources.costInputs.read(k.events), [k.events]);
+  const costInputs = useCostInputs();
 
   const options: LandedOption[] = rows.map((r) => ({ label: r.label, laneId: r.laneId, incoterm: r.incoterm, unitPrice: toNum(r.price), ccy: r.ccy, hs: r.hs, preference: r.preference, loads: toNum(r.loads), freight: r.freight, ...(r.freight === 'entered' ? { enteredFreightInr: toNum(r.entered) } : {}) }));
   const inputs = { qty: toNum(order.qty), weightKg: order.weightKg.trim() === '' ? 0 : toNum(order.weightKg), holdingRatePct: toNum(order.holding), serviceLevelPct: toNum(order.service), dailyUse: order.dailyUse.trim() === '' ? null : toNum(order.dailyUse) };

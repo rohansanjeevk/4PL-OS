@@ -88,6 +88,8 @@ import { clientReport, modalShift, projectEmissionTargets, targetStatus, trend }
 import { electricDefaults, electricModel, savedElectric } from '@/kernel/electric';
 import { DEFAULT_TRUCK } from '@/kernel/shouldcost';
 import { sources } from '@/kernel/sources';
+import type { CostInputState } from '@/kernel/shouldcost';
+import { useCostInputs } from './costinputs';
 import { DEFAULT_PATH_SETTINGS, PATH_ASSUMPTIONS, clientPathway, pathway } from '@/kernel/carbonpath';
 
 function EmissionsView({ em, flow, extra }: { em: Emissions; flow: React.ReactNode; extra?: React.ReactNode }) {
@@ -656,7 +658,7 @@ function TableView({ a }: { a: A }) {
 }
 
 // ---------------- client report pack ----------------
-function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof useKernel>, summary?: string, fc?: Map<string, Forecast>) {
+function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof useKernel>, costInputs: CostInputState, summary?: string, fc?: Map<string, Forecast>) {
   const c = CLIENT[clientId];
   const late = [...a.delivered].filter((s) => !onTime(s)).sort((x, y) => y.actualDelivery! - y.plannedEta - (x.actualDelivery! - x.plannedEta)).slice(0, 8);
   const live = k.list.filter((s) => s.plan.clientId === clientId && !s.actualDelivery);
@@ -809,7 +811,7 @@ function buildReport(clientId: string, a: A, f: Filter, k: ReturnType<typeof use
     }
     if (tgt) {
       // client-safe: clientPathway drops every cost field (#183)
-      const electric = electricModel(savedElectric(k.events, clientId) ?? electricDefaults(DEFAULT_TRUCK), sources.costInputs.read(k.events), k.now, sources.lanes.all(), clientId, shipsAll, k.now - PATH_ASSUMPTIONS.windowDays * 864e5);
+      const electric = electricModel(savedElectric(k.events, clientId) ?? electricDefaults(DEFAULT_TRUCK), costInputs, k.now, sources.lanes.all(), clientId, shipsAll, k.now - PATH_ASSUMPTIONS.windowDays * 864e5);
       const pw = clientPathway(pathway(shipsAll, clientId, k.now, tgt, DEFAULT_PATH_SETTINGS, k.rateCards, k.loads, electric));
       const lastM = pw.months[pw.months.length - 1];
       if (pw.shipments && lastM && pw.goal != null) {
@@ -844,6 +846,7 @@ function Report({ a, f }: { a: A; f: Filter }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; t: string; url?: string } | null>(null);
   const model = useTwinModel();
+  const costInputs = useCostInputs();
   const fc = useMemo(() => {
     if (!model || !clientId) return undefined;
     const live = k.list.filter((s) => s.plan.clientId === clientId && !s.actualDelivery);
@@ -851,7 +854,7 @@ function Report({ a, f }: { a: A; f: Filter }) {
     return new Map(runTwin(model, live, Date.now(), null, k.radar?.incidents ?? [], 300).ships.map((t) => [t.sid, forecastOf(t)]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model, clientId, k.list.length]);
-  const md = useMemo(() => (clientId ? buildReport(clientId, a, f, k, summary || undefined, fc) : ''), [clientId, a, f, k, summary, fc]);
+  const md = useMemo(() => (clientId ? buildReport(clientId, a, f, k, costInputs, summary || undefined, fc) : ''), [clientId, a, f, k, costInputs, summary, fc]);
   useEffect(() => {
     setSummary('');
     setMsg(null);
