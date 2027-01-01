@@ -6,6 +6,7 @@ import { runTask } from '@/kernel/workers';
 import { PAIR_SHARE, UPPER_MAX_KG, byCode, filterMoves, itemsAt, locations, movesBetween, orderBaskets, partners, pickDistanceOf, projectSlots, propose, sampleSlots, slottingErrors, walkPerOrder, type MoveQueue } from '@/kernel/slotting';
 import type { Position } from '@/kernel/inventory';
 import { Btn, cx, Empty } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -39,7 +40,13 @@ export function SlottingView({ site, setup, positions, day }: { site: string; se
   const better = baskets.length ? walkAfter < walkNow : pickAfter < pickNow;
   const errNow = recorded ? slottingErrors(recorded, locs, items) : [];
   const listed = pending?.moves ?? moves;
-  const shown = filterMoves(listed, items, pairs, queue);
+  const queueOptions: readonly QueueOption<MoveQueue>[] = [
+    ['unslotted', 'Not slotted yet', 'Queue: moves not slotted yet', filterMoves(listed, items, pairs, 'unslotted').length],
+    ['heavy', 'Heavy, floor only', 'Queue: heavy floor-only moves', filterMoves(listed, items, pairs, 'heavy').length],
+    ['paired', 'Ordered most with a partner', 'Queue: moves ordered most with a partner', filterMoves(listed, items, pairs, 'paired').length],
+    ['all', 'All moves', 'Queue: every slotting move', filterMoves(listed, items, pairs, 'all').length],
+  ];
+  const shown = queueShown(listed, filterMoves(listed, items, pairs, queue), queueOptions.map(([, , , count]) => count));
   // the two days run side by side in background workers
   const runTwin = () =>
     Promise.all([runTask('twin', setup, day, { pickM: pickDistanceOf(items, current, locs) }), runTask('twin', setup, day, { pickM: pickDistanceOf(items, proposal, locs) })]).then(([a, b]) =>
@@ -148,23 +155,7 @@ export function SlottingView({ site, setup, positions, day }: { site: string; se
         )}
       </div>
       {unslotted > 0 && <p className="mt-1 text-amber">{unslotted} items do not fit in the layout’s locations and are left as they are.</p>}
-      <div className="mt-2 flex flex-wrap items-center gap-1">
-        {(
-          [
-            ['unslotted', 'Not slotted yet'],
-            ['heavy', 'Heavy, floor only'],
-            ['paired', 'Ordered most with a partner'],
-            ['all', 'All moves'],
-          ] as const
-        ).map(([val, label]) => (
-          <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-            {label}
-          </button>
-        ))}
-        <span className="ml-auto text-[12px] text-muted" data-testid="slot-queue-count">
-          {shown.length} of {listed.length} shown
-        </span>
-      </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={listed.length} shown={shown.length} groupLabel="Slotting moves queue" countTestId="slot-queue-count" className="mt-2" />
       {!!listed.length && !shown.length && <p className="mt-1 text-muted">No moves in this queue.</p>}
       <div className="overflow-x-auto">
       <table className="mt-2 w-full min-w-[720px] max-w-[1100px]" aria-label="Moves">

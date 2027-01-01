@@ -7,6 +7,7 @@ import { CLIENT, LOC, PARTY } from '@/kernel/ref';
 import { MEASURE, OTHER_DEFINITIONS, buildRows } from '@/kernel/metrics';
 import { RANKABLE, filterRankings, rank, type PeerKind, type Ranking, type RankingQueue } from '@/kernel/peers';
 import { cx, Empty, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -33,7 +34,13 @@ export function PeersView({ f, ships }: { f: Filter; ships: Map<string, Shipment
   const m = MEASURE[measure];
   const all = useMemo(() => rank(rows, kind, measure), [rows, kind, measure]);
   const list = kind === 'carrierLane' && carrier ? all.filter((r) => r.key === carrier) : all;
-  const shown = filterRankings(list, queue);
+  const queueOptions: readonly QueueOption<RankingQueue>[] = [
+    ['bottom', 'Bottom quarter', 'Queue: rankings in the bottom quarter', filterRankings(list, 'bottom').length],
+    ['middle', 'Middle half', 'Queue: rankings in the middle half', filterRankings(list, 'middle').length],
+    ['top', 'Top quarter', 'Queue: rankings in the top quarter', filterRankings(list, 'top').length],
+    ['all', 'All rankings', 'Queue: every peer ranking', filterRankings(list, 'all').length],
+  ];
+  const shown = queueShown(list, filterRankings(list, queue), queueOptions.map(([, , , count]) => count));
   const groups = useMemo(() => {
     const g = new Map<string, Ranking[]>();
     for (const r of shown) g.set(r.group, [...(g.get(r.group) ?? []), r]);
@@ -77,16 +84,7 @@ export function PeersView({ f, ships }: { f: Filter; ships: Map<string, Shipment
           </select>
         )}
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Peers queue">
-        {([['bottom', 'Bottom quarter'], ['middle', 'Middle half'], ['top', 'Top quarter'], ['all', 'All rankings']] as [RankingQueue, string][]).map(([val, label]) => (
-          <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-            {label}
-          </button>
-        ))}
-        <span className="ml-auto text-[12px] text-muted" data-testid="peers-queue-count">
-          {shown.length} of {list.length} shown
-        </span>
-      </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={list.length} shown={shown.length} groupLabel="Peers queue" countTestId="peers-queue-count" className="mt-2" />
       {!!list.length && !shown.length && <p className="mt-1 text-[12px] text-muted">No rankings in this queue.</p>}
       {groups.length === 0 ? (
         list.length ? null : (
