@@ -10,6 +10,7 @@ import { deriveExceptions } from '@/kernel/rules';
 import type { ExceptionState, ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Btn, Chevron, cx, rowOpen } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day, dur } from './format';
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -32,7 +33,13 @@ export function Precedents({ x, s }: { x: ExceptionState; s: ShipmentState }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [k.exceptions, k.archived, k.events.length, ships, k.reviews]);
   const p = useMemo(() => precedents(x, s, cases), [x, s, cases]);
-  const shown = filterSuggestions(p.suggestions, queue);
+  const queueOptions: readonly QueueOption<SuggestionQueue>[] = [
+    ['savedMost', 'Saved most', 'Queue: past actions that saved most deliveries', filterSuggestions(p.suggestions, 'savedMost').length],
+    ['savedHalfOrFewer', 'Saved half or fewer', 'Queue: past actions that saved half or fewer deliveries', filterSuggestions(p.suggestions, 'savedHalfOrFewer').length],
+    ['notDelivered', 'Not yet delivered', 'Queue: past actions with no delivery yet', filterSuggestions(p.suggestions, 'notDelivered').length],
+    ['all', 'All actions', 'Queue: every past action', filterSuggestions(p.suggestions, 'all').length],
+  ];
+  const shown = queueShown(p.suggestions, filterSuggestions(p.suggestions, queue), queueOptions.map(([, , , count]) => count));
   const me = context(x, s);
   const fromPractice = p.similar.some((c) => c.by === 'sim');
   const hi = useMemo(() => savedByFollowed(p.similar), [p.similar]);
@@ -72,23 +79,7 @@ export function Precedents({ x, s }: { x: ExceptionState; s: ShipmentState }) {
             {p.similar.length} closed exceptions of this kind on other shipments, matched on {p.matchedOn.join(' and ')} ({LOC[me.place]?.name ?? me.place}, {PARTY[me.carrier]?.name ?? 'carrier not set'}, {MODE_LABEL[me.mode]}). Saved means the shipment was then delivered on time. Ranges are wide with few cases.
           </p>
           {fromPractice && <p className="mt-1 text-[12px] text-amber">Some of these cases are practice history: simulated resolutions inferred from the event log.</p>}
-          <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Past actions queue">
-            {(
-              [
-                ['savedMost', 'Saved most', 'Queue: past actions that saved most deliveries'],
-                ['savedHalfOrFewer', 'Saved half or fewer', 'Queue: past actions that saved half or fewer deliveries'],
-                ['notDelivered', 'Not yet delivered', 'Queue: past actions with no delivery yet'],
-                ['all', 'All actions', 'Queue: every past action'],
-              ] as [SuggestionQueue, string, string][]
-            ).map(([val, label, aria]) => (
-              <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {label}
-              </button>
-            ))}
-            <span className="ml-auto text-[12px] text-muted" data-testid="precedent-queue-count">
-              {shown.length} of {p.suggestions.length} shown
-            </span>
-          </div>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={p.suggestions.length} shown={shown.length} groupLabel="Past actions queue" countTestId="precedent-queue-count" className="mt-2" />
           {shown.length === 0 && <p className="mt-2 text-[12.5px] text-muted">No past actions in this queue.</p>}
           {shown.length > 0 && (
           <div className="overflow-x-auto">

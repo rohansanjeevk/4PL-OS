@@ -9,6 +9,7 @@ import {
   type ActionKind, type BridgeCell, type Dimension, type SoeAction, type SoeActionQueue, type SoeDecision, type SoePlanLine,
 } from '@/kernel/soe';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 // S&OE weekly bridge (#719): plan against actual by client, lane and site, gaps past threshold,
 // short-term actions with owners, the weekly review's decisions log, and what carries into the
@@ -64,7 +65,13 @@ export function SoeWeekly() {
   const b = useMemo(() => bridge(state, week, shipmentActuals), [state, week, shipmentActuals]);
   const actions = actionsFor(state, week);
   const [actionQueue, setActionQueue] = useState<SoeActionQueue>('all');
-  const shownActions = filterSoeActions(actions, actionQueue, k.now);
+  const queueOptions: readonly QueueOption<SoeActionQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: short-term actions still open past their due day', filterSoeActions(actions, 'attention', k.now).length],
+    ['open', 'Open', 'Queue: short-term actions still open', filterSoeActions(actions, 'open', k.now).length],
+    ['finished', 'Finished', 'Queue: short-term actions done or dropped', filterSoeActions(actions, 'finished', k.now).length],
+    ['all', 'All actions', 'Queue: every short-term action this week', filterSoeActions(actions, 'all', k.now).length],
+  ];
+  const shownActions = queueShown(actions, filterSoeActions(actions, actionQueue, k.now), queueOptions.map(([, , , count]) => count));
   const decisions = decisionsFor(state, week);
   const review = state.reviews.get(week);
   const allBridges = useMemo(
@@ -234,23 +241,7 @@ export function SoeWeekly() {
       <div className="mt-3 grid gap-2 lg:grid-cols-2">
         <section className="rounded-[4px] border border-line bg-raise p-3" aria-label="Short-term actions">
           <h2 className="text-section font-semibold">Short-term actions</h2>
-          <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Short-term actions queue">
-            {(
-              [
-                ['attention', 'Needs attention', 'Queue: short-term actions still open past their due day'],
-                ['open', 'Open', 'Queue: short-term actions still open'],
-                ['finished', 'Finished', 'Queue: short-term actions done or dropped'],
-                ['all', 'All actions', 'Queue: every short-term action this week'],
-              ] as [SoeActionQueue, string, string][]
-            ).map(([val, label, aria]) => (
-              <button key={val} aria-label={aria} aria-pressed={actionQueue === val} onClick={() => setActionQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', actionQueue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {label}
-              </button>
-            ))}
-            <span className="ml-2 text-[12px] text-muted" data-testid="soe-actions-queue-count">
-              {shownActions.length} of {actions.length} shown
-            </span>
-          </div>
+          <QueueFilter options={queueOptions} value={actionQueue} onChange={setActionQueue} total={actions.length} shown={shownActions.length} groupLabel="Short-term actions queue" countTestId="soe-actions-queue-count" className="mt-2" />
           {actions.length === 0 ? <p className="mt-1 text-muted">No actions agreed for this week yet.</p> : shownActions.length === 0 ? <p className="mt-1 text-muted">No action in this queue.</p> : (
             <ul className="mt-1 space-y-1">
               {shownActions.map((a) => (
