@@ -58,6 +58,13 @@ export function projectBoards(events: { type: string; recordedAt: number }[]): M
   for (const [owner, b] of m) out.set(owner, { owner, pins: b.order.map((id) => b.pins.get(id)!).filter(Boolean), shared: b.shared });
   return out;
 }
+export type PinQueue = 'question' | 'query' | 'module' | 'all';
+/** Which pins a queue shows, by the same source kind each pin card states: built by rule from a question, a
+ *  saved workbench query, or written by Claude. The three kind queues partition the pins. */
+export function filterPins<T extends Pick<Pin, 'source'>>(pins: readonly T[], q: PinQueue): T[] {
+  if (q === 'all') return [...pins];
+  return pins.filter((p) => p.source.kind === q);
+}
 /** Move a pin up or down; returns the new order. */
 export function moved(order: string[], id: string, by: -1 | 1): string[] {
   const i = order.indexOf(id);
