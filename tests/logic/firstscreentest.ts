@@ -82,4 +82,9 @@ for (const f of ['src/kernel/agents/figures.ts', 'src/kernel/triage.ts', 'src/ke
 // kernel/feedserver.ts, so datafeeds.ts itself must not be reached by a static import from the entry.
 ok('the feed list arrives with its screens', reaches('src/kernel/datafeeds.ts') === '', reaches('src/kernel/datafeeds.ts'));
 
+// The team workload projection (#2123) is only shown on the Workload screen: the kernel's sandbox seeding
+// credits simulator steps from kernel/workloadseam.ts, so workload.ts itself must not be reached by a
+// static import from the entry.
+ok('the workload projection arrives with its screen', reaches('src/kernel/workload.ts') === '', reaches('src/kernel/workload.ts'));
+
 done();

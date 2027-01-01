@@ -22,7 +22,7 @@ import { ruleName } from './rules';
 import { playbookFor } from './playbooks';
 import { LEVER, type LeverKind } from './mitigate';
 import { medianRange, wilson } from './stats';
-import { creditTo, isPractice, practiceName } from './workload';
+import { creditTo, isPractice, practiceName } from './workloadseam';
 import { hash } from './ids';
 import { REASON_LABEL } from './precedent';
 import type { FamilyId } from './eventfamily';

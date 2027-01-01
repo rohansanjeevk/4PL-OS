@@ -5,7 +5,7 @@
 import type { KernelEvent } from './types';
 import { evtId, hash, H } from './ids';
 import { playbookFor } from './playbooks';
-import { creditTo, PRACTICE_TEAM } from './workload';
+import { creditTo, PRACTICE_TEAM } from './workloadseam';
 
 type Ev = { id: string; type: string; actor: string; recordedAt: number; shipmentId: string; source?: string } & Record<string, unknown>;
 
