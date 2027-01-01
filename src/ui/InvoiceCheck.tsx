@@ -144,16 +144,19 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
     setSt(next);
   };
   const loaded = ORDER.some((f) => st.files[f]) || !!st.review || !!st.rateReview;
-  // the browser asks before the page closes or reloads while a prospect's files are open
+  // the browser asks before the page closes or reloads while somebody's own files are open, and not for the made-up company's,
+  // nor once the report on the screen has been printed or downloaded
+  const [savedReport, setSavedReport] = useState<ProspectReport | null>(null);
+  const atRisk = loaded && !st.simulated && !(st.report && savedReport === st.report);
   useEffect(() => {
-    if (!loaded) return;
+    if (!atRisk) return;
     const warn = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = '';
     };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [loaded]);
+  }, [atRisk]);
 
   const reads: Reads = useMemo(() => {
     const { invoices, rates, shipments } = st.files;
@@ -390,7 +393,7 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
     <>
       {st.report && (
         <div ref={around} tabIndex={-1} className="outline-none">
-          {st.report.held ? <Held h={st.report.held} twice={sentTwice(st.report)} /> : <Report r={st.report} who={st.who.trim() || words.who.none} words={words} rates={!!st.files.rates} page={!!layout} next={next} from={st.files.invoices?.pdf?.from} />}
+          {st.report.held ? <Held h={st.report.held} twice={sentTwice(st.report)} /> : <Report onSaved={() => setSavedReport(st.report)} r={st.report} who={st.who.trim() || words.who.none} words={words} rates={!!st.files.rates} page={!!layout} next={next} from={st.files.invoices?.pdf?.from} />}
         </div>
       )}
     </>
@@ -636,7 +639,7 @@ const full = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'nume
 const th = 'py-1 pr-3 text-left font-normal text-[11.5px] text-muted';
 const td = 'py-1 pr-3 align-top';
 
-function Report({ r, who, from, words, rates, page: public_, next }: { page: boolean; next?: CheckOptions['next']; r: ProspectReport; who: string; from?: Record<number, string>; words: CheckWords; rates: boolean }) {
+function Report({ onSaved, r, who, from, words, rates, page: public_, next }: { onSaved: () => void; page: boolean; next?: CheckOptions['next']; r: ProspectReport; who: string; from?: Record<number, string>; words: CheckWords; rates: boolean }) {
   const page = useRef<HTMLDivElement>(null);
   const [all, setAll] = useState(false);
   const shown = all ? r.findings : r.findings.slice(0, 100);
@@ -649,10 +652,10 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
   const terms = useMemo(() => termsIn([...r.findings.map((f) => `${f.charge} ${title(f)} ${f.evidence}`), ...r.queries.map((q) => q.why), ...r.uncheckedByReason.map((u) => u.reason)].join(' ')), [r]);
   const buttons = (
     <div className="flex flex-wrap items-center gap-2">
-      <Btn kind="solid" onClick={() => printEl(page.current)}>
+      <Btn kind="solid" onClick={() => { printEl(page.current); onSaved(); }}>
         Print or save as PDF
       </Btn>
-      <Btn kind="line" onClick={() => downloadReport(r, who, from, words, rates)}>
+      <Btn kind="line" onClick={() => void downloadReport(r, who, from, words, rates).then(onSaved)}>
         Download Excel
       </Btn>
       <span className="text-[12px] text-muted">The PDF lists every finding; Excel also lists every line {ask && !rates ? 'whose price was not compared' : 'not checked'}.</span>

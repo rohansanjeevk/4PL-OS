@@ -98,4 +98,36 @@ const odd = partial.r.queries.find((q) => q.kind === 'odd');
 ok('the bills with odd totals are listed, ten of them in the sentence and all in the field', !partial.found && odd?.bills?.length === 11 && /The bills: P0, P5, .* and 1 more\.$/.test(odd.why) && !/₹/.test(odd.why), JSON.stringify(odd));
 ok('and all of them in the workbook', reportSheets(partial.r, 'x').some((s) => s.rows.some((x) => /P55\.$/.test(String(x.why ?? '')))));
 ok('the sample of a file read from guessed columns is the same', guessProspect({ invoices: t(fx(0)), rates: t('Supplier|From|To|Rate\nX|A|B|7') }, false).lines.length === 6);
+
+// ---- an ERP's list of documents: its own number, the carrier's under Reference, and a vendor code called "Inv. Vendor" ----
+const erp = (heads: string, ref = true) => `Doc. No.|${heads}|Vendor Name|Year|${ref ? 'Reference|' : ''}Doc. Date|Posting Date|Net Amount|IGST|Gross Amount\n${rows(21, (i) => {
+  const net = 20000 + i * 750, tax = net * 0.18, who = i % 2 ? [S, '300412'] : [O, '300517'];
+  const no = `${i % 2 ? 'HH' : 'LR'}/${i < 2 ? `014/26-27-${i}` : 200 + i}`;
+  return `51000${100 + i}|${who[1]}|${who[0]}|2026|${ref ? `${no}|` : ''}${day(i)}|${day(i + 1)}|${net}|${tax}|${net + tax + (i === 9 ? 4500 : 0)}`;
+})}`;
+for (const code of ['Inv. Vendor', 'Inv. Party', 'Invoice Supplier', 'Vendor']) {
+  const x = run(erp(code));
+  ok(`“${code}” is a code and not the bill number: 21 bills, and the wrong total is found`, x.read.readAs?.billNumber === 'Reference' && x.r.counts.invoices === 21 && x.found === 'HH/209 arithmetic 4500 INR' && !x.asked, say(x));
+  const y = run(erp(code, false));
+  ok('and with no reference the document number is read', y.read.readAs?.billNumber === 'Doc. No.' && y.r.counts.invoices === 21 && y.found === '51000109 arithmetic 4500 INR' && y.r.tested?.repeats === false, say(y));
+}
+for (const column of ['Year', 'Doc. No.']) for (const key of ['amount', 'total']) ok(`“${column}” as the ${key} claims no repeat there`, !/duplicate/.test(run(erp('Inv. Party'), { [key]: column }).found), say(run(erp('Inv. Party'), { [key]: column })));
+const perLine = run(`Bill No|Supplier|Bill Date|Particulars|Amount\n${rows(12, (i) => `H${i >> 2}|${S}|${day(i >> 2)}|${['Freight', 'Loading charges', 'Halting charges', 'Toll'][i % 4]}|${1000 + i * 10}`)}`);
+ok('a number that stands on each charge of its bill is the bill number', perLine.read.readAs?.billNumber === 'Bill No' && perLine.r.counts.invoices === 3, say(perLine));
+
+// ---- one number written two ways, with the tax inside the total ----
+const ways = run(`Supplier|Bill No|Bill Date|Taxable Value|Invoice Value\n${rows(9, (i) => `${S}|${i === 2 ? 'AB-014/26-27' : i === 7 ? 'AB 14 2627' : `AB-${30 + i}/26-27`}|${day(i)}|${i === 7 ? 1200 : 1000 + i * 100}|${(i === 7 ? 1200 : 1000 + i * 100) * 1.18}`)}`);
+ok('the same number in other groups of digits is asked about', !ways.found && ways.asked === 'AB 14 2627 two-ways 1200', say(ways));
+
+// ---- weight and price under two rows of headings ----
+const twoRows = run(`|||Weight (MT)||Rate|Amount|\nSupplier|Bill No|Bill Date|Actual|Charged|Rs. / tonne|Freight|Total\n${rows(10, (i) => `${S}|T${i}|${day(i)}|${8 + i}|${9 + i}|1100|${(9 + i) * 1100 + (i === 6 ? 2200 : 0)}|${(9 + i) * 1100 + (i === 6 ? 2200 : 0)}`)}`);
+ok('weight times rate is tested there', twoRows.r.tested?.weights === 10 && twoRows.found === 'T6 arithmetic 2200 INR', say(twoRows));
+
+// ---- a broker's list: duty and port dues passed on, GST on the agency part only ----
+const broker = (wrong: number) => run(`Broker|Bill No|Bill Date|Agency Charges|Customs Duty|CFS and port dues paid|GST|Bill Total\n${rows(10, (i) => {
+  const a = 3500 + i * 100, duty = 41000 + i * 1300, port = 6200 + (i % 4) * 90;
+  return `${S}|CB${i}|${day(i)}|${a}|${duty}|${port}|${a * 0.18}|${a * 1.18 + duty + port + (i === 4 ? wrong : 0)}`;
+})}`.replace('Broker|', 'Supplier|'));
+ok('a broker’s list that is right is not held, claimed or asked about', !broker(0).r.held && !broker(0).found && !broker(0).asked && broker(0).r.tested?.totals === 10, say(broker(0)));
+ok('and a wrong total in it is found', broker(900).found === 'CB4 arithmetic 900 INR', say(broker(900)));
 done();

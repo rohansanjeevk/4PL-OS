@@ -71,4 +71,23 @@ const claims = heads.flatMap((invoice) => heads.flatMap((amount) => heads.flatMa
   return x.found ? [`${invoice} / ${amount} / ${date}: ${x.found}`] : [];
 })));
 ok('no choice of number, amount and date claims anything in a register that is right', !claims.length, `${claims.length}: ${claims.slice(0, 4).join(' ; ')}`);
+
+// ---- the warning stands whatever else is changed ----
+const layouts: [string, string][] = [['a register', reg], ['with a dash where there is no tax', reg.replace(/\|(\d+(?:\.\d+)?)\|([\d.]+)\|per trip/g, (all, tax: string, total: string, at: number) => (at % 2 ? all : `|-|${total}|per trip`))], ['tax named for the bill', reg.replace('|GST|', '|Bill GST|')]];
+for (const [name, file] of layouts) {
+  const all = prospectColumns(t(file), 'invoices').headers;
+  const quiet = all.filter((h) => /GST|Total|Freight|Halting|Loading/.test(h)).flatMap((invoice) => all.flatMap((amount) => ['', ...all].flatMap((charge) => {
+    const x = run(file, { invoice, amount, charge });
+    return x.read.items.length && !x.r.held ? [`${invoice} / ${amount} / ${charge}`] : [];
+  })));
+  ok(`${name}: money as the bill number is always said`, !quiet.length, `${quiet.length}: ${quiet.slice(0, 4).join(' ; ')}`);
+}
+
+// ---- a column that is no shipment reference ----
+const refs = `Supplier|Bill No|Bill Date|LR No|Paid|Freight|Total\n${rows(10, (i) => `${S}|H${i}|${day(i)}|LR${i}|Yes|${18000 + 1000 * (i >> 1)}|${18000 + 1000 * (i >> 1)}`)}`;
+for (const ref of ['Paid', 'Freight', 'Total']) for (const charge of ['', 'Paid', 'LR No']) {
+  const x = run(refs, { ref, charge });
+  ok(`“${ref}” as the shipment reference, “${charge}” as the charge: nothing claimed`, !x.found && (!x.read.items.length || /not shipment references/.test(x.r.held?.cause ?? '')), say(x));
+}
+ok('a reference of letters and numbers is one', !run(refs, { ref: 'LR No' }).r.held);
 done();

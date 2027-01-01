@@ -76,7 +76,7 @@ ok('one amount a bill is known from its total alone', oneAmount({ readAs: { bill
 const reg = plain(h(ReadAsLine, { r: { bills: 5, chargesEach: 4, charges: ['Freight', 'Loading'], tax: ['GST'], leftOut: ['Remarks'], total: 'Total' } }));
 ok('a register is said back', reg === 'Read as: 5 bills, up to 4 charges each. Charges: Freight, Loading Tax: GST Bill total: Total Left out: Remarks', reg);
 const single = plain(h(ReadAsLine, { r: { bills: 1, chargesEach: 0, charges: [], tax: [], leftOut: [], total: 'Net payable' } }));
-ok('one amount per bill says what can be found', /^Read as: 1 bill, one amount each\. This file has one amount per bill, so only bills sent twice can be found\. Add the charges to have prices checked\./.test(single), single);
+ok('one amount per bill says what can be found', /^Read as: 1 bill, one amount each\. This file has one amount per bill, so bills sent twice can be found, and sums where the file shows them\. Add the charges to have prices checked\./.test(single), single);
 const byRow = plain(h(ReadAsLine, { r: { bills: 2, chargesEach: 1, charges: [], tax: ['IGST'], leftOut: [] } }));
 ok('a row for each charge is not called one charge a bill', byRow === 'Read as: 2 bills, one row for each charge. Tax: IGST', byRow);
 const q = renderToStaticMarkup(h(ListsAllQuestion, { value: 'no', onAnswer: () => {} }));

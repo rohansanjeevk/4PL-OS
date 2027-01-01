@@ -11,3 +11,8 @@
 - **A column chosen that is something else is said to be.** Amounts, words or the same few values chosen as the bill number, and a tax or a single charge chosen as the amount, are asked about, and nothing is claimed from that reading. A date column that holds amounts, or dates before 2000 or more than about a year ahead, is refused with the reason.
 - Tax deducted at source, payments, receipts and opening or closing balances take no bill back, unless they say so or are for exactly its amount.
 - A charge with no agreed price is still held to its own quantity or weight times its rate.
+- **A code that stands on a carrier's bills of many dates is never the bill number.** In a system's list of documents the carrier's number is read under Reference, and the document number where there is none.
+- A money or yes/no column chosen as the shipment reference is asked about, and no repeat is claimed by it. One number written in other groups of digits (AB-014/26-27, AB 14 2627) is asked about.
+- Duty and other sums passed on by a broker are read as charges when nearly every total shows that they are, and the tax is held to the charges that carry it.
+- The page shows what was tested by weight, and says when a file has only your own entry number.
+- **The browser asks before the page is left only when a file of your own is open,** not after the sample, nor once the report has been printed or downloaded.
