@@ -308,6 +308,39 @@ test('a ledger is called one, with what to bring; a two-row heading is read, and
   expect(seen.errors).toEqual([]);
 });
 
+test('a bill taken back in the file is never claimed as sent twice, whichever column is chosen for the amount', async ({ page }) => {
+  const seen = await open(page);
+  const HEAD = 'Supplier,Bill No,Voucher No,Bill Date,Entry Date,Freight,GST,Total,Narration';
+  const bill = (v: string, no: string, day: string, note = 'Freight') => `Heronsgate Haulage,${no},${v},${day}/11/2026,${day}/11/2026,200,10,210,${note}`;
+  const twice = [HEAD, bill('V1', '5', '02'), bill('V3', '5', '06'), 'Heronsgate Haulage,6,V4,07/11/2026,07/11/2026,900,45,945,Freight'];
+  const amount = page.getByLabel('Column for Amount', { exact: true });
+  const check = async (name: string, rows: string[], column: string) => {
+    await page.getByLabel('Carrier invoices file').setInputFiles(csv(name, rows.join('\n')));
+    await expect(page.getByTestId('prospect-invoices-read')).toContainText(`${name}:`);
+    await expect(step(page, 3)).toBeFocused();
+    await step(page, 1).click();
+    if (!(await amount.isVisible())) await page.locator('#step-1').getByText('Columns', { exact: true }).click();
+    if (column) await amount.selectOption(column);
+    await expect(page.getByTestId('understood-1')).toContainText('from 1 carrier');
+    if (!(await run(page).isVisible())) await step(page, 3).click();
+    await run(page).click();
+    await expect(page.getByTestId('prospect-headline')).toBeVisible();
+  };
+  await page.getByLabel('Carrier invoices file').setInputFiles(csv('first.csv', twice.join('\n')));
+  await page.getByRole('button', { name: 'I don’t have my rates to hand' }).click();
+  // with nothing against it the repeat is claimed, so the quiet below means something
+  for (const column of ['', 'Freight', 'Total']) {
+    await check(`twice${column}.csv`, twice, column);
+    await expect(report(page).getByRole('table', { name: 'Findings' }), `a true repeat, amount ${column || 'as found'}`).toContainText('Invoice sent twice');
+  }
+  for (const column of ['', 'Freight', 'Total']) {
+    await check(`void${column}.csv`, [...twice.slice(0, 2), bill('V2', '', '04', 'void'), ...twice.slice(2)], column);
+    await expect(page.getByTestId('prospect-headline'), `a bill made void, amount ${column || 'as found'}`).toContainText('No clear mistake was found');
+    await expect(report(page).getByRole('table', { name: 'Findings' })).toHaveCount(0);
+  }
+  expect(seen.errors).toEqual([]);
+});
+
 test('a price above the agreed one on most bills is asked about, with the dates to check; and what was checked is listed by kind', async ({ page }) => {
   const seen = await open(page);
   const rows = Array.from({ length: 20 }, (_, i) => `C/${i + 1},${String(i + 1).padStart(2, '0')}/11/2026,Heronsgate Haulage,LR${i + 1},Pune,Delhi,32 ft MXL,Freight,${i < 15 ? 48600 : 45000}`);
